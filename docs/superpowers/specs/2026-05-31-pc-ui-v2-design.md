@@ -14,7 +14,7 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
 
 ## Goals
 
-1. **Rich semantic widget catalog (~64: 10 primitives + 50 universal widgets + 4 DOM-only).** Primitives are thin wrappers over browser-native elements (`Input`, `TextArea`, `Checkbox`, `Radio`, `Range`, `NativeSelect`, `FileInput`, plus `Box`/`Text`/`Image`/`Canvas`) — the browser handles IME, mobile keyboards, accessibility, form submission. Universal widgets compose primitives and work on every backend; only four widgets (`RichTextEditor`, `CodeEditor`, `Video`, `Webview`) are DOM-only because they wrap heavyweight DOM-specific subsystems. Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
+1. **Rich semantic widget catalog (~63: 10 primitives + 49 universal widgets + 4 DOM-only).** Primitives are thin wrappers over browser-native elements (`Input`, `TextArea`, `Checkbox`, `Radio`, `Range`, `NativeSelect`, `FileInput`, plus `Box`/`Text`/`Image`/`Canvas`) — the browser handles IME, mobile keyboards, accessibility, form submission. Universal widgets compose primitives and work on every backend; only four widgets (`RichTextEditor`, `CodeEditor`, `Video`, `Webview`) are DOM-only because they wrap heavyweight DOM-specific subsystems. Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
 2. **Zero DOM API access in app code.** Apps run in SES Compartments where `document`, `window`, `Element`, `XMLHttpRequest`, `IndexedDB`, etc. are not in scope. Apps physically cannot reach the DOM — not even if they try.
 3. **Webview `onLoad` callback is the only DOM seam.** Apps that drive foreign HTML (Surf, Mail body preview, Text markdown preview) get a reference to the iframe's contentWindow inside `onLoad`. The lint + module-map setup carves out exactly this one path; everywhere else, DOM is unreachable.
 4. **Lightly-styled apps.** App code reads as widget composition + business logic + service calls. No 50-line `bodyStyle = {...}` objects at module top. No `el.classList.add(...)` for state. No `document.createElement(...)` for structure.
@@ -26,7 +26,7 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
 There are no CSS strings inside widgets. Each widget renders `Box` / `Text` / etc. with `style: {}` objects; emotion turns those into hashed class names at runtime. No `injectGlobalCss(WIDGET_CSS)`, no `*Sheet()` exports, no `app-styles.js` adoption plumbing. The widget IS its style objects.
 
 ```js
-// js/lib/pc-ui-dom/widgets/sidebar.js — illustrative
+// js/lib/pc-ui/widgets/sidebar.js — illustrative
 export function SidebarItem(props) {
   return Box({
     style: {
@@ -114,6 +114,10 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
 │    "pc-os/net-fs"        → js/lib/pc-os/net-fs.js            │
 │    "pc-os/net-web"       → js/lib/pc-os/net-web.js           │
 │    "pc-os/wren"          → js/lib/pc-os/wren.js              │
+│    "pc-os/yjs"           → js/lib/pc-os/yjs.js               │
+│    "pc-os/pdf"           → js/lib/pc-os/pdf.js               │
+│    "pc-os/llm"           → js/lib/pc-os/llm.js               │
+│    "pc-os/worker"        → js/lib/pc-os/worker.js            │
 │    "pc-os-widgets/files"  → js/lib/pc-os-widgets/files.js    │
 │    "pc-os-widgets/collab" → js/lib/pc-os-widgets/collab.js   │
 │                                                              │
@@ -273,7 +277,7 @@ Widget signatures exposed to apps via `pc-ui` are **declarative**. The thing tha
 
 Primitives (`Box`, `Canvas`, etc.) accept an internal `ref: (el: HTMLElement) => void` prop in their host-realm implementation. The SES module map's proxy for `pc-ui` strips `ref` (and any other host-only prop) from compartment-originated calls — apps that pass `{ ref: ... }` get it silently dropped, and the lint rule flags it at PR time.
 
-The same model covers embedded third-party libraries: CodeMirror, ProseMirror, the iframe DOM, `<canvas>` 2D / WebGL contexts, FluidSynth's `<audio>` node — every one of these is instantiated inside a host-realm widget impl, captured in a closure variable, and exposed to apps only through the widget's controller surface. The DOM never crosses into the app compartment.
+The same model covers embedded third-party libraries: CodeMirror, ProseMirror, the iframe DOM, Skia surfaces (CanvasKit-wasm bound to a `<canvas>`), WebGL contexts inside Webview iframes, FluidSynth's `<audio>` node — every one of these is instantiated inside a host-realm widget impl, captured in a closure variable, and exposed to apps only through the widget's controller surface. The DOM never crosses into the app compartment.
 
 `Webview.onLoad(frameWin)` is the only widget that deliberately forwards a host-realm reference *across* the membrane. Every other widget keeps the reference internal.
 
@@ -344,7 +348,7 @@ export function App() {
   // The system mounts this Canvas as the desktop background, behind windows.
   // The Canvas's draw callback runs at canvas-grid layer z-index 0.
   return Canvas({
-    draw: (ctx) => { /* Conway's Game of Life paint */ },
+    draw: (sk) => { /* Conway's Game of Life paint via Skia */ },
   });
 }
 ```
@@ -458,7 +462,7 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 - **`Window({ onBeforeClose?: () => boolean | Promise<boolean> })`** — return `false` to abort the close (used by document apps for "unsaved changes" prompts). Receives no args; the close target is the window itself.
 - **`DocumentWindow` widget** owns save/draft/dirty/rename/recents for document apps. Apps describe the file type and supply the editor body; the widget handles the rest, including the unsaved-changes flow.
 
-## Widget catalog (64: 10 primitives + 50 universal widgets + 4 DOM-only)
+## Widget catalog (63: 10 primitives + 49 universal widgets + 4 DOM-only)
 
 ### Scrolling
 
@@ -572,7 +576,7 @@ Primitives are thin wrappers over native browser elements. The browser handles I
 
 Plus the `styled(Base, {...})` factory in `styled.js` for one-off variant helpers.
 
-### `js/lib/pc-ui/widgets/` — universal widgets (50)
+### `js/lib/pc-ui/widgets/` — universal widgets (49)
 
 Composed from primitives. Identical interface on every backend. The DOM backend's widget impls live in `js/lib/pc-ui-dom/widgets/`; a future canvas backend's would live in `js/lib/pc-ui-canvas/widgets/`.
 
@@ -688,7 +692,7 @@ These four wrap heavyweight DOM-specific subsystems (third-party editors, native
 
 See "System chrome widgets" section below for the listing.
 
-### `js/lib/pc-os/` — services (27 modules)
+### `js/lib/pc-os/` — services (31 modules)
 
 Exposed to app compartments via SES module map. NOT widgets — these are imperative service APIs.
 
@@ -721,6 +725,10 @@ Exposed to app compartments via SES module map. NOT widgets — these are impera
 | `pc-os/net-fs` | P2P file share — `publish(folderPath, opts)`, `subscribe(peerPubkey)`, `transfer(opts)`, `cancel(id)`, `progress(id)`, `library`/`partials` queries. Backs Wire. |
 | `pc-os/net-web` | P2P web-site publishing — `publish(siteId, files)`, `resolve(siteId)`, `fetch(siteId, path)`, `config`. Backs Weave and Surf. |
 | `pc-os/wren` | WASM Wren VM — `createVM(opts?)` returns `{ interpret(source), call(receiver, signature, args), bindForeign(...), dispose() }`. Backs Weave's plugin model. |
+| `pc-os/yjs` | Yjs facade — exposes `Y` (Doc/Text/Array/Map), `awareness` namespace, and `joinSession({...})` (the host/server-model collab session that owns Trystero room + sync + awareness presence). Apps construct `new Y.Doc()` / `new Y.Text()` / `new awareness.Awareness(doc)` and pass to `RichTextEditor` / `CodeEditor` / app-built shapes (Sheet's Y.Map, Slide's Y.Array). Backs Text / Page / Sheet / Paint / Slide collab. |
+| `pc-os/pdf` | PDF facade over pdfjs — `loadDocument(blob): Promise<PdfDoc>`, `PdfDoc.getPage(n)`, `page.render(skCanvas, scale)`, `getOutline`, `getText`. Backs Viewer. |
+| `pc-os/llm` | LLM facade over web-llm — `createEngine(modelId)`, `engine.streamText(prompt, opts) → AsyncIterable<string>`, model registry, progress events. Backs Butler. |
+| `pc-os/worker` | Worker spawn for compute-heavy app code — `spawn(scriptUrl, opts): WorkerProxy` returns a structured-clone RPC channel (post/onMessage/terminate). Apps cannot create raw `Worker`s (SES disables); this is the seam. Backs Butler (LLM inference) and any future heavy-compute app. |
 
 ### `js/lib/pc-os-widgets/` — optional widget libs (4 widgets across 2 libs)
 
@@ -852,7 +860,7 @@ Every widget in the catalog ships with:
 - **Visual diff** — Playwright screenshots every shipped app + every spec-page entry on every PR; pixel-diffs against the baseline. The diff harness is reused from this branch's `scripts/visual/`.
 
 ### Integration
-- **`bunx tsc -p jsconfig.json`** clean on every commit.
+- **`bunx tsc --noEmit`** clean on every commit (against `tsconfig.json`).
 - **Lint rule for the DOM ban**: oxlint or custom AST checker that flags `document.*`/`window.*`/`Element` references outside `js/system/` and outside `Webview` `onLoad` callbacks.
 - **Lint rule for app imports**: app files (`js/apps/**/*.js`) may import only from `pc-ui`, `pc-os/*`, `pc-os-widgets/*`, and bare ES standard libs. No `../../system/...` or similar.
 
@@ -885,8 +893,8 @@ Build widgets driven by app needs, not by spec completeness. Each phase ends wit
 - Demonstrates a singleton app with simple reactive state.
 
 ### Phase 4 — Text editor (1 sprint)
-- Drives: DocumentWindow, TextField, TextArea, CodeEditor (Text is plain-language), CollabStatus (from pc-os-widgets/collab), Webview (markdown preview pane).
-- `Window.onBeforeClose` for dirty-prompt; `pc-os/vfs.followById` for inode-based rename tracking.
+- Drives: DocumentWindow, TextField, `TextArea` primitive, CodeEditor (Text is plain-language), CollabStatus (from pc-os-widgets/collab), Webview (markdown preview pane).
+- `Window.onBeforeClose` for dirty-prompt; `pc-os/vfs.followById` for inode-based rename tracking; `pc-os/yjs` for collab Y.Doc / Y.Text.
 
 ### Phase 5 — Mail (1-2 sprints)
 - Drives: Table, FormField, Webview (HTML body render with `onLoad` callback for link interception), Identicon, Banner.
@@ -991,10 +999,23 @@ DocumentWindow({
   // Extra menu items appended to the document menu (Collab, App Settings, etc.)
   extraMenuItems?: Array<MenuItem | (() => MenuItem | null)>,
 
-  // Body — the editor itself. DocumentWindow renders it inside its Window;
-  // the body should call markDirty / setDirty as the user edits.
+  // Imperative controller — apps call from input/change handlers to flip
+  // dirty on the first local edit (subsequent calls are no-ops within
+  // a save cycle). The widget owns the draft-promotion + close-prompt
+  // logic that keys on this state.
+  controllerRef?: (c: DocumentWindowController) => void,
+
+  // Body — the editor itself. DocumentWindow renders it inside its Window.
   body: WidgetTree,
-})
+});
+
+type DocumentWindowController = {
+  markEdited(): void;                       // flip dirty on first local edit
+  isDirty(): boolean;
+  currentPath(): string | null;             // resolves the inode → path on demand
+  promoteToFile(newPath: string): Promise<void>;
+  revertToDisk(): Promise<void>;
+};
 ```
 
 ### `Webview`
@@ -1502,21 +1523,36 @@ broadcastPresence(state: { roomId: string; payload?: any }): void;
 getPresence(roomId: string): Promise<Array<{ peerId: string; payload: any }>>;
 
 // WebSocket-shaped channel over Trystero. Used by WASM apps (Doom) that
-// bundle code expecting `globalThis.WebSocket` — instead of mutating the
-// global (impossible under SES), the app's shim binds to this service
-// object. Same event shape (open/message/close/error), same send/close
-// methods. Multiplexed across one Trystero room per roomId.
+// bundle code expecting `globalThis.WebSocket` — under SES the app
+// cannot mutate the global, so instead the WASM shim binds to instances
+// returned by this factory. The returned object satisfies enough of the
+// `WebSocket` interface to substitute via `instanceof`-free WASM glue:
+// EventTarget (addEventListener/removeEventListener), readyState +
+// constants, send/close, the four on* handler properties. Multiplexed
+// across one Trystero room per roomId.
 openWebSocket(roomId: string, opts?: { protocols?: string[] }): NetWebSocket;
 
-type NetWebSocket = {
-  readyState: 0 | 1 | 2 | 3;                   // CONNECTING/OPEN/CLOSING/CLOSED
-  send(data: string | ArrayBuffer | Blob): void;
+interface NetWebSocket extends EventTarget {
+  readonly CONNECTING: 0;
+  readonly OPEN: 1;
+  readonly CLOSING: 2;
+  readonly CLOSED: 3;
+  readonly readyState: 0 | 1 | 2 | 3;
+  readonly url: string;
+  binaryType: "arraybuffer" | "blob";
+  send(data: string | ArrayBuffer | Blob | ArrayBufferView): void;
   close(code?: number, reason?: string): void;
-  onopen: ((e: { type: "open" }) => void) | null;
-  onmessage: ((e: { type: "message"; data: string | ArrayBuffer }) => void) | null;
-  onclose: ((e: { type: "close"; code: number; reason: string }) => void) | null;
-  onerror: ((e: { type: "error"; message: string }) => void) | null;
-};
+  onopen: ((e: Event) => void) | null;
+  onmessage: ((e: MessageEvent) => void) | null;
+  onclose: ((e: CloseEvent) => void) | null;
+  onerror: ((e: Event) => void) | null;
+}
+
+// Class statics (so app shims can mirror them):
+NetWebSocket.CONNECTING: 0;
+NetWebSocket.OPEN: 1;
+NetWebSocket.CLOSING: 2;
+NetWebSocket.CLOSED: 3;
 ```
 
 ### `pc-os/identity`
@@ -1577,14 +1613,13 @@ readonly TOPIC_RECEIVED: string;  // pc-os/bus topic — Mail fires this when a 
 
 // Preview renderers contributed by other apps via their manifest's
 // `plugins["pc-os/mail"]`. Mail iterates this list when rendering an
-// inbox row to find a matching renderer for the envelope's body kind
-// (Calendar's invite envelopes, Buddies's vCard previews, etc.). Each
-// renderer is invoked in its providing app's compartment and returns a
-// widget tree which Mail mounts inside its preview pane.
+// inbox row, calling each renderer until one returns non-null. Each
+// renderer is invoked in its providing app's compartment, returns
+// either a widget tree (rendered by Mail in its preview pane) or null
+// (unmatched — Mail tries the next renderer).
 type MailPreviewRenderer = {
-  appId: string;                                   // providing app
-  matches: (mail: Mail) => boolean;                // pure; runs in provider's compartment
-  render: (mail: Mail) => WidgetTree;              // widget tree rendered by Mail
+  appId: string;                                          // providing app id
+  render: (mail: Mail) => WidgetTree | null;
 };
 getPreviewRenderers(): MailPreviewRenderer[];
 ```
@@ -1811,7 +1846,10 @@ dispatchUrl(url: string): Promise<void>;
 ```ts
 // Managed AudioContext — one per page, lazy-created, resumed on first
 // user-gesture call. The first call may show a "click to start audio"
-// affordance if no gesture has happened yet.
+// affordance if no gesture has happened yet. The returned AudioContext
+// is the real Web Audio context (no membrane proxy); apps call its
+// decodeAudioData, createBufferSource, createOscillator, createGain,
+// createBiquadFilter, createAnalyser, etc. directly.
 getAudioCtx(): Promise<AudioContext>;
 
 // Master gain node — apps connect their output here, not to ctx.destination.
@@ -1819,9 +1857,37 @@ getAudioCtx(): Promise<AudioContext>;
 // slider in the taskbar tray acts as a global mute/level.
 getMasterGain(): Promise<GainNode>;
 
+// Master analyser — taps the master bus for app-wide spectrum/waveform
+// access. Used by Amp's tray EQ chip and the Amp spectrum visualizer,
+// future wallpaper-mode visualizers (sonar), and the system-wide
+// volume meter widget.
+getMasterAnalyser(opts?: { fftSize?: number; smoothing?: number }): Promise<AnalyserNode>;
+
 // Helpers for apps that need to bring in script-tag-style audio dependencies.
 loadScript(url: string): Promise<void>;        // loaded once, cached
 loadWorklet(url: string): Promise<AudioWorkletNode>;
+
+// Streaming media playback (Amp MP3s, Flick drum-machine samples). The
+// system owns the underlying <audio> element + MediaElementAudioSourceNode
+// connected to the master bus; the app gets only a typed controller.
+// The `Audio` widget wraps this for declarative lifecycle.
+playMedia(opts: { src: string; loop?: boolean; volume?: number }): MediaController;
+
+type MediaController = {
+  play(): void;
+  pause(): void;
+  stop(): void;
+  seek(seconds: number): void;
+  setVolume(v: number): void;       // 0..1
+  setLoop(loop: boolean): void;
+  isPlaying(): boolean;
+  currentTime(): number;
+  duration(): number;
+  onEnded(handler: () => void): () => void;
+  onTimeUpdate(handler: (seconds: number) => void): () => void;
+  onError(handler: (e: Error) => void): () => void;
+  dispose(): void;                  // tear down the element + source node
+};
 
 // Global volume (taskbar slider drives this; apps may read for display)
 getMasterVolume(): number;                     // 0-1
@@ -1874,6 +1940,18 @@ makePath(): SkPath;                                  // SkPath has moveTo/lineTo
 
 // Image factory — decode a VFS blob into a Skia image.
 makeImage(blob: Blob): Promise<SkImage>;
+
+// Live-video-frame ingest — Cam's per-frame filter pipeline, future
+// effects (video chat). Returns an SkImage of the current frame; cheap
+// to call per-frame because Skia can sample directly from a
+// VideoFrame / HTMLVideoElement texture without a CPU readback.
+makeImageFromVideoStream(stream: MediaStream): VideoSource;
+
+type VideoSource = {
+  currentFrame(): SkImage | null;   // null until first frame arrives
+  onFrame(handler: (img: SkImage) => void): () => void;  // called per RAF
+  dispose(): void;
+};
 
 // SVG parser — turn an SVG string into a list of paths the app can
 // transform and paint individually. For static SVG that's just shown
@@ -2083,6 +2161,110 @@ type WrenVM = {
 createVM(opts?: { stdout?: (line: string) => void; stderr?: (line: string) => void }): Promise<WrenVM>;
 ```
 
+### `pc-os/media`
+
+Facade over `navigator.mediaDevices` (which SES blocks). Required by Cam and any future video-chat / screen-capture feature.
+
+```ts
+getUserMedia(constraints: MediaStreamConstraints): Promise<MediaStream>;
+getDisplayMedia(opts?: DisplayMediaStreamOptions): Promise<MediaStream>;
+enumerateDevices(): Promise<MediaDeviceInfo[]>;
+onDeviceChange(handler: () => void): () => void;
+```
+
+`MediaStream` returned to apps is the real stream object (apps need it to pipe into `pc-os/canvas.makeImageFromVideoStream`). The stream's tracks are real `MediaStreamTrack`s — apps can call `track.stop()` etc. The membrane policy lets `MediaStream` and its tracks cross because they expose no DOM-traversal API.
+
+### `pc-os/yjs`
+
+Yjs is the collab CRDT used by every document-and-shared app: Text, Page, Sheet, Paint, Slide. This service exposes Yjs's surface to apps + owns the Trystero-backed collab session (host/server model, distilled from v1's `js/collab/y-session.js`).
+
+```ts
+// Y constructors — Doc, Text, Array, Map, XmlFragment, etc.
+import * as Y from "pc-os/yjs/Y";       // re-exports the vendored y.js Y namespace
+import { Awareness } from "pc-os/yjs/awareness";
+
+// Or in a single import:
+const Y: typeof YjsTypes;               // Y.Doc, Y.Text, Y.Array, Y.Map, ...
+const Awareness: AwarenessCtor;
+
+// Session — apps call this with their app id, role, and Y.Doc; service
+// joins the Trystero room, runs y-protocols sync + awareness, fires
+// status callbacks.
+joinSession(opts: {
+  appId: string;
+  roomId: string;
+  password: string;                     // shared secret from the invite
+  role: "host" | "peer";
+  ydoc: YDoc;
+  awareness: Awareness;
+  expectHostPubkey?: string;            // for peers — challenge/response against the host pubkey
+  hooks?: {
+    onStatus?: (state: { phase: "connecting" | "connected" | "disconnected"; participants?: number; hostDocName?: string; role: "host" | "peer" }) => void;
+  };
+}): Promise<{ leave(): void }>;
+```
+
+The service is the only place a Y.Doc can be constructed and shared across the SES boundary — the Y types themselves are host-side (vendored under `vendor/yjs/`) but their constructors are exposed through the module map.
+
+### `pc-os/pdf`
+
+PDF rendering. Wraps the vendored pdfjs. Backs Viewer.
+
+```ts
+type PdfDoc = {
+  numPages: number;
+  getPage(n: number): Promise<PdfPage>;
+  getOutline(): Promise<Array<{ title: string; dest: any; items: any[] }>>;
+  destroy(): void;
+};
+
+type PdfPage = {
+  width: number;
+  height: number;
+  render(skCanvas: SkCanvas, scale: number): Promise<void>;
+  getTextContent(): Promise<{ items: Array<{ str: string; transform: number[] }> }>;
+};
+
+loadDocument(blob: Blob, opts?: { password?: string }): Promise<PdfDoc>;
+```
+
+### `pc-os/llm`
+
+LLM facade over web-llm. Backs Butler.
+
+```ts
+type LlmEngine = {
+  streamText(prompt: string, opts?: { temperature?: number; maxTokens?: number; system?: string }): AsyncIterable<string>;
+  generate(prompt: string, opts?: { temperature?: number; maxTokens?: number; system?: string }): Promise<string>;
+  unload(): void;
+};
+
+listModels(): Promise<Array<{ id: string; size: number; loaded: boolean }>>;
+createEngine(modelId: string, opts?: { onProgress?: (loaded: number, total: number) => void }): Promise<LlmEngine>;
+```
+
+The service owns the underlying Web Worker (Web LLM inference runs off the main thread); the engine returned to the app is a typed proxy. Apps never construct a `Worker` directly — see `pc-os/worker` for the general worker-spawn seam.
+
+### `pc-os/worker`
+
+Compute-heavy app code spawns through this service rather than `new Worker(...)` (which SES disables). Returns a structured-clone RPC channel.
+
+```ts
+type WorkerProxy = {
+  post(message: any, transfer?: Transferable[]): void;
+  onMessage(handler: (message: any) => void): () => void;
+  onError(handler: (e: Error) => void): () => void;
+  terminate(): void;
+};
+
+// `script` is a relative path inside the calling app's directory (e.g.
+// "./worker.js" — resolved by the system, not the app, so the app
+// cannot point at arbitrary URLs).
+spawn(script: string, opts?: { type?: "module" | "classic"; name?: string }): WorkerProxy;
+```
+
+Backs Butler's LLM inference worker today and any future heavy-compute app. The worker script runs in its own realm; whether it inherits SES restrictions is a Phase 0 spike item (likely yes — same SES lockdown applied to the worker realm).
+
 ## What carries over from the v1 branch
 
 The v1 branch (`claude/jolly-sagan-aH8AO`) is treated as proof-of-concept. Specifically reusable:
@@ -2127,7 +2309,7 @@ Other lessons baked into this spec:
 - **DragStart effectAllowed timing.** Native DataTransfer's `effectAllowed` must be set synchronously inside the dragstart handler. The `DragPayload` projection's setters must write through immediately; spec requires `onDragStart` handlers to be synchronous (no `await`).
 - **Lint enforcement.** oxlint custom-rule support is the dependency. If oxlint doesn't support a custom DOM-ban rule, falls back to a custom AST script in CI. Carve-out matches AST shape of `onLoad` callback inside a `Webview(...)` call.
 - **Plugin function calls across compartments.** Manifest-declared plugins run in the providing app's compartment; their widget-tree return is rendered in the consuming app's window. Needs a synchronous-ish RPC across SES — likely structured-clone of args + return. Pin this in the Mail / Calendar invite flow in Phase 5.
-- **Spec page authoring effort.** ~64 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
+- **Spec page authoring effort.** ~63 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
 
 ## Out of scope (separate issue)
 

@@ -187,12 +187,12 @@ import "./components/cb-table.js";
 import "./components/cb-tree.js";
 import "./lib/pc-ui-dom/widgets/toolbar.js";
 import "./components/cb-select.js";
-import "./components/cb-share-status.js";
-// cb-empty was absorbed into the pc-ui Empty widget — see
-// js/lib/pc-ui-dom/widgets/empty.js. The module's load-time
-// injectGlobalCss + emptySheet construction is what app-styles.js
-// adopts into every shadow root.
+// cb-empty + cb-share-status were absorbed into the pc-ui Empty +
+// ShareStatus widgets — see js/lib/pc-ui-dom/widgets/empty.js and
+// share-status.js. The widget modules inject their global CSS and
+// expose constructable sheets adopted by app-styles.js.
 import "./lib/pc-ui-dom/widgets/empty.js";
+import "./lib/pc-ui-dom/widgets/share-status.js";
 import { CELL } from "./state.js";
 import { isMobile } from "./mobile.js";
 import { maximizeWindow } from "./window-actions.js";

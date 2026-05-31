@@ -25,10 +25,11 @@ import "./components/cb-window.js";
 // building the constructable chromeSheet that app-styles.js adopts
 // into every shadow root. Without this, the first frame of any
 // eager-mounted window would render unstyled until something else
-// imports the widget indirectly. Same for Empty — its load-time
-// injectGlobalCss + emptySheet construction is what app-styles.js's
-// appBaseSheets pulls into every shadow root.
+// imports the widget indirectly. Same for Empty / ShareStatus —
+// each module's load-time injectGlobalCss + sheet construction is what
+// app-styles.js's appBaseSheets pulls into every shadow root.
 import "./lib/pc-ui-dom/widgets/window.js";
+import "./lib/pc-ui-dom/widgets/share-status.js";
 import "./components/cb-table.js";
 // Load the Empty widget eagerly — module-load injectGlobalCss +
 // emptySheet construction is what app-styles.js pulls into shadow roots.

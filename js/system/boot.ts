@@ -67,8 +67,10 @@ async function main(): Promise<void> {
     return;
   }
 
-  // App-load failures (module-load throw, App() not a function, transpile
-  // syntax error) are recoverable per the spec: log + surface, system survives.
+  // App-load failures (transpile syntax error, unmapped require, App() not a
+  // function — all thrown by loadApp before render) are recoverable: log +
+  // surface, system survives. A throw from *invoking* App() at render time is
+  // caught lower, in mountWidget, and shown in-window (brokenAppFrame).
   try {
     await launchApp("hello");
   } catch (err) {

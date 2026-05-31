@@ -29,6 +29,10 @@ const BANNED = new Set([
 // self.fetch, top.indexedDB, …). The bare-identifier check misses these because
 // the receiver isn't itself banned and the banned word is a property name.
 const GLOBAL_OBJECTS = new Set(["globalThis", "self", "top", "parent", "frames"]);
+// Members flagged on a global object: the DOM/network set plus `Function`
+// (the eval-equivalent constructor — bare `Function` is caught separately, this
+// covers the `globalThis.Function` / `new self.Function(...)` member form).
+const GLOBAL_BANNED_MEMBERS = new Set([...BANNED, "Function"]);
 
 // Files where the DOM ban applies (sandboxed realm). System + DOM-host libs are
 // exempt: js/system/** is the host realm; js/lib/pc-ui-dom/** owns the one DOM
@@ -98,6 +102,9 @@ export function lintSource(code, filePath) {
   // A syntax error leaves the parser with a partial tree, silently skipping
   // banned references in the unparsed span — i.e. a "clean" lint on a file the
   // DOM ban could not actually verify. Fail loud instead of under-reporting.
+  // `parseDiagnostics` is a TS-internal property pre-bound on the SourceFile
+  // (chosen deliberately over the public getPreEmitDiagnostics, which needs a
+  // Program); it's reliably an array — the `&&` guard is belt-and-suspenders.
   const parseDiags = sf.parseDiagnostics;
   if (parseDiags && parseDiags.length > 0) {
     return [{
@@ -162,14 +169,14 @@ export function lintSource(code, filePath) {
       (ts.isPropertyAccessExpression(node) &&
         ts.isIdentifier(node.expression) &&
         GLOBAL_OBJECTS.has(node.expression.text) &&
-        BANNED.has(node.name.text) &&
+        GLOBAL_BANNED_MEMBERS.has(node.name.text) &&
         node.name.text) ||
       (ts.isElementAccessExpression(node) &&
         ts.isIdentifier(node.expression) &&
         GLOBAL_OBJECTS.has(node.expression.text) &&
         node.argumentExpression &&
         ts.isStringLiteral(node.argumentExpression) &&
-        BANNED.has(node.argumentExpression.text) &&
+        GLOBAL_BANNED_MEMBERS.has(node.argumentExpression.text) &&
         node.argumentExpression.text);
     if (globalReach && !insideWebviewOnLoad(node)) {
       findings.push({

@@ -26,9 +26,21 @@
       document.body.textContent = msg + " — reload to retry.";
     };
     const inject = () => {
+      // boot.ts (and any system .ts it imports) is served through the SW's
+      // transpiler. A transpile syntax error serves a throwing module, and a
+      // 404 fails the load — neither fires for free as a visible message, so a
+      // boot-module failure would otherwise be a blank screen with the cause
+      // only in the console. Surface it: script.onerror catches a load/404,
+      // the one-shot window 'error' listener catches a module-eval throw.
+      window.addEventListener(
+        "error",
+        (e) => fail("Boot error: " + ((e && e.message) || "module failed to evaluate")),
+        { once: true },
+      );
       const s = document.createElement("script");
       s.type = "module";
       s.src = "/js/system/boot.ts";
+      s.onerror = () => fail("Boot module failed to load");
       document.body.appendChild(s);
     };
     if (!("serviceWorker" in navigator)) {

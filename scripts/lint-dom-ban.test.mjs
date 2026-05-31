@@ -36,6 +36,10 @@ test("flags top['indexedDB'] element access", () => {
 test("does NOT flag a non-banned global member (structuredClone)", () => {
   expect(lintSource("globalThis.structuredClone({});", APP)).toEqual([]);
 });
+test("flags the globalThis.Function eval-equivalent member form", () => {
+  expect(lintSource("const f = new globalThis.Function('return 1');", APP).length).toBeGreaterThan(0);
+  expect(lintSource("self.Function('x');", APP).length).toBeGreaterThan(0);
+});
 
 // Dynamic import() / require() honor the same allowlist as static imports.
 test("flags dynamic import() escaping the app dir", () => {

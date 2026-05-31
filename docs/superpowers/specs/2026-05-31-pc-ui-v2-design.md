@@ -821,6 +821,37 @@ Window({
 
 The detailed semantics of every option are inherited from the current `js/components/cb-window.js` + `js/app-mount.js` behavioral spec. The new implementation lives in `js/lib/pc-ui-dom/widgets/window.js` and is rewritten from scratch, but the prop surface + observable behavior matches today's parity.
 
+### Window cluster + dock behavior
+
+The cluster algorithm (drag-together math, edge-snap, reflow, persistence, cycle guard) lives in `js/window-clusters.js` (~321 LOC, carried wholesale from v1). The Window widget's impl wires it to props + reactive cluster signals. Amp is the canonical consumer — 4+ subordinate windows (Player, Playlist, Viz, EQ) docked into one logical cluster with mobile-stack reflow.
+
+**Grouping.** Windows with the same `group` attribute form a cluster. Exactly one member declares `groupLead: true` — the lead anchors the reflow root, carries the task button, and its close cascades to the whole cluster. Subordinate members declare `dockTo: <leadOrSiblingTitle>` + `dockSide: "top" | "bottom" | "left" | "right"` + `dockAlign: "start" | "center" | "end"`.
+
+**Drag-together.** Pointerdown on any member collects its dock subtree (lead + all docked descendants). The whole subtree drags with a shared delta; `data-detached` is set during drag so reflow skips them. On pointerup, the system calls `findDockTarget(droppedWindow)` — looks for the nearest cluster edge within `CELL*2` distance with `CELL*3` overlap and snaps. If a snap target is found, the dropped window's `dockTo`/`dockSide`/`dockAlign` get updated and `cb-docks:<group>` localStorage persists. If no target, the member loses `dockTo` and floats free.
+
+**Cycle guard.** `isDescendantOf(A, B)` prevents docking A onto its own descendant (would cause an infinite reflow loop). The system rejects such drops silently — the member snaps back to its previous dock.
+
+**Reflow.** `reflowCluster(group)` does a BFS from the lead, placing each subtree node via `placeDocked` (top/bottom + `align: "start"` inherits parent width; left/right doesn't inherit height; `center`/`end` keep child's own size). Triggered automatically on: window resize, dock topology change, `onLayout` pass, `TOPIC_WINDOWS_CHANGED`, post-restore.
+
+**Cluster bring-to-front.** Clicking ANY member raises the whole cluster. The window manager sorts member z-indices by `offsetLeft + offsetTop` so drop shadows paint correctly. Per-window `onActivate`/`onDeactivate` fire on the cluster lead; subordinates fire `onActivate` only when individually clicked.
+
+**userClosed persistence.** Per-window X clicks stamp `userClosed: true` (subsequent `showWindowGroup(group)` calls skip them). Closing the cluster lead via its X closes the WHOLE cluster — every member also gets `userClosed`. Per-cluster open-state lives at `cb-open:<group>` keyed by window `name`. A `userClosed: true` member is *still mounted* (the widget tree is unchanged), just visually hidden + skipped by reflow — `showWindowGroup` un-hides everyone whose `userClosed` is false.
+
+**Close cascade.** Lead close → all members close + `userClosed` everywhere. Subordinate close → just that node stamps `userClosed`; its children stay docked but become orphans visually (still rendered, just lost their parent). The user re-shows the cluster via the task button (lead window's task button).
+
+**Mobile.** Default rule: hide non-lead group members on mobile (the global CSS rule). Apps that want a custom mobile stacker opt out by adding a class to the lead window's body and implementing `onLayout` for vertical stacking. Amp does this — its `:not([group="amp"])` exception in cb-window.js disables the default hide, and Amp's `onLayout` splits remaining height between subs.
+
+**Persistence keys.**
+```
+cb-docks:<group>         // topology: { name: { dockTo, dockSide, dockAlign } }
+cb-open:<group>          // visibility: { name: { userClosed } }
+```
+Both keyed by window `name` (set by the manifest's `title`).
+
+**Default chain.** `ensureDefaultDocks(group)` fills missing `dockTo` as a bottom-chain sorted by y (legacy fallback, idempotent). New cluster apps that always set `dockTo` explicitly never hit this path; older apps relying on auto-chain inherit the legacy behavior.
+
+**No other v1 consumers.** Despite earlier spec mentions, no app besides Amp uses `group=` clustering in v1. Buddies IM windows are `instanceKey: <peerPubkey>` (per-peer cache), not group members. Filer uses neither. The cluster algorithm is single-app at present; the spec's `pc-os/window.getCluster(group)` API is forward-compatible if other apps adopt it.
+
 ## System code (`js/system/`)
 
 Framework code that is NOT sandboxed. The lint rule allows `document.*` / `window.*` / raw DOM here.
@@ -1825,34 +1856,173 @@ getPreviewRenderers(): MailPreviewRenderer[];
 
 ### `pc-os/buddies`
 
+Facade over `js/buddies/{net,presence,protocol,sounds,debug}.js` (~835 LOC carried wholesale). Owns the lobby (the always-on peer-to-peer presence room), the IM channel, the chat-room registry, the per-buddy crypto helpers (Ed25519 signing, X25519 ECDH encryption, PBKDF2 room keys), and the chime sounds.
+
 ```ts
+// ── Roster shape ─────────────────────────────────────────────────────
+//
+// The roster is the set of peers in the lobby right now. There's no
+// stored "friends list" — roster is who's online. (Apps like Cards
+// that want a persistent friends list build it on top via
+// pc-os/storage.)
+
+type BuddyStatus = "available" | "idle" | "away" | "offline";  // v1 uses "available", not "online"
+
 type Buddy = {
-  pubkey: string;
+  peerId: string;                             // Trystero peer id (per-tab)
+  pubkey: string;                             // Ed25519 signing pubkey (per-identity, 64-hex)
+  ecdhPubkey: string;                         // X25519 encryption pubkey (per-identity, 64-hex)
   screenName: string;
-  status: "online" | "idle" | "away" | "offline";
-  customStatus?: string;
-  lastSeen: number;
+  status: BuddyStatus;
+  awayMsg?: string;                           // when status === "away"
+  profile?: { bio?: string; avatar?: string };
+  rooms?: string[];                           // chat rooms this peer claims to be in (gossiped)
+  nowPlaying?: { app: string; title?: string };  // Amp publishes here
+  playingGame?: { app: string; label?: string }; // Doom/Chopper/Cards/Hearts publish here
+  ts: number;                                 // last update epoch ms
 };
 
-type Room = {
+// Bus topic — fires whenever any roster record changes. v1 apps
+// (Cards, Mail address book, Buddies UI) subscribe via pc-os/bus.on.
+readonly TOPIC_PRESENCE_CHANGED: string;      // "cb.buddies.presence.changed"
+
+// ── Roster access ────────────────────────────────────────────────────
+getRoster(): Buddy[];
+findPeerByPubkey(pubkey: string): Buddy | null;
+getRecord(peerId: string): Buddy | null;
+getStatus(pubkey: string): BuddyStatus;
+getAwayMessage(pubkey: string): string | null;
+onRosterChange(handler: (roster: Buddy[]) => void): () => void;  // convenience around TOPIC_PRESENCE_CHANGED
+
+// ── Local presence broadcast ─────────────────────────────────────────
+//
+// Sets THIS user's status. The service handles broadcasting via the
+// lobby's presence protocol (installPresenceProtocol from pc-os/network).
+// `setRoomList(rooms)` advertises which chat rooms you're in — Doom uses
+// this to publish "🎮 DOOM" so the lobby sees the match without joining.
+
+setStatus(status: BuddyStatus, opts?: { awayMsg?: string }): void;
+setRoomList(rooms: string[]): void;
+broadcastPresence(): void;                    // force-broadcast (rarely needed)
+
+// Screensaver auto-away bridge — call begin when idle starts, end when
+// user activity resumes. Maintains the prior status to restore on end.
+beginAutoAway(awayMsg?: string): void;
+endAutoAway(): void;
+
+// Cleanly leave the lobby on app quit. Emits a goodbye broadcast so
+// peers see you go offline without waiting for the heartbeat to lapse.
+announceGoodbye(): Promise<void>;
+signOff(): Promise<void>;                     // announceGoodbye + leave lobby
+
+// ── Lobby lifecycle ──────────────────────────────────────────────────
+//
+// joinLobby / rejoinLobby are normally invoked by the Buddies app on
+// boot; other apps don't call these directly. listed for completeness.
+joinLobby(): Promise<void>;
+rejoinLobby(): Promise<void>;
+getLobby(): Room | null;                      // the underlying Trystero room
+
+// ── IM channel (lobby DMs) ───────────────────────────────────────────
+//
+// Direct messages run over the lobby room (not per-pair rooms). Each
+// payload is envelope-signed and X25519-encrypted to the recipient's
+// ecdhPubkey. The IM channel also carries control messages (typing,
+// read receipts, warn, invite).
+
+type IncomingIM = {
+  from: string;                               // sender pubkey
+  msgId: string;
+  body: string;
+  at: number;
+};
+
+sendIm(toPubkey: string, body: string): Promise<{ msgId: string }>;
+onIm(handler: (msg: IncomingIM) => void): () => void;
+sendAck(toPubkey: string, msgId: string): Promise<void>;          // delivery acknowledgement
+onAck(handler: (e: { from: string; msgId: string }) => void): () => void;
+sendRead(toPubkey: string, msgId: string): Promise<void>;         // read receipt
+onRead(handler: (e: { from: string; msgId: string }) => void): () => void;
+sendTyping(toPubkey: string, isTyping: boolean): void;            // throttled internally
+onTyping(handler: (e: { from: string; isTyping: boolean }) => void): () => void;
+sendInvite(toPubkey: string, invite: { scheme: string; url: string; label?: string }): Promise<void>;
+onInvite(handler: (e: { from: string; invite: { scheme: string; url: string; label?: string } }) => void): () => void;
+sendWarn(toPubkey: string, level: number): Promise<void>;          // legacy warn level
+onWarn(handler: (e: { from: string; level: number }) => void): () => void;
+
+// ── Chat rooms ───────────────────────────────────────────────────────
+//
+// Rooms are peer-gossiped — you discover them by seeing other peers'
+// `rooms[]` arrays in the lobby (presence broadcasts) and joining ones
+// you want. There is no central registry. Each room has its own
+// Trystero room id derived from the room name (+ password if any).
+
+type ChatRoom = {
   name: string;
   members: Buddy[];
-  send(message: string): Promise<void>;
-  onMessage(handler: (msg: { from: string; body: string; at: number }) => void): () => void;
+  topic: string;
+  // Send a chat message to everyone in the room.
+  send(message: string): Promise<{ msgId: string }>;
+  onMessage(handler: (msg: { from: string; body: string; msgId: string; at: number }) => void): () => void;
+  // Topic, kick, backfill, room metadata — moderation primitives.
+  sendTopic(topic: string): Promise<void>;
+  onTopic(handler: (e: { from: string; topic: string }) => void): () => void;
+  sendKick(targetPubkey: string, reason?: string): Promise<void>;
+  onKick(handler: (e: { from: string; target: string; reason?: string }) => void): () => void;
+  sendBackfillReq(since?: number): Promise<void>;          // request recent message log
+  sendBackfillResp(toPubkey: string, messages: Array<{ body: string; from: string; at: number }>): Promise<void>;
+  onBackfill(handler: (e: { from: string; messages: any[] }) => void): () => void;
+  sendRoomMeta(meta: Record<string, unknown>): Promise<void>;     // arbitrary room-wide settings
+  onRoomMeta(handler: (e: { from: string; meta: Record<string, unknown> }) => void): () => void;
   leave(): void;
 };
 
-getRoster(): Buddy[];
-onRosterChange(handler: (roster: Buddy[]) => void): () => void;
-addBuddy(pubkey: string): Promise<void>;
-removeBuddy(pubkey: string): Promise<void>;
+joinChatRoom(name: string, opts?: { password?: string }): Promise<ChatRoom>;
+leaveChatRoom(name: string): Promise<void>;
+listJoinedRooms(): string[];
+getJoinedRoom(name: string): ChatRoom | null;
 
-getStatus(pubkey: string): Buddy["status"];
-broadcastPresence(state: { status: Buddy["status"]; customStatus?: string }): void;
+// ── Crypto helpers ───────────────────────────────────────────────────
+//
+// Ed25519 sign / verify and X25519 encrypt / decrypt operate on the
+// local identity by default; verify takes a pubkey for cross-peer
+// verification. passwordKey/encryptWithKey/decryptWithKey are for
+// password-protected chat rooms.
 
-joinChatRoom(name: string, opts?: { password?: string }): Promise<Room>;
-listRooms(): Promise<Array<{ name: string; memberCount: number }>>;
+sign(message: Uint8Array): Promise<Uint8Array>;
+verify(message: Uint8Array, signature: Uint8Array, pubkey: string): Promise<boolean>;
+encryptForPeer(toEcdhPubkeyHex: string, plaintext: Uint8Array): Promise<Uint8Array>;
+decryptFromPeer(fromEcdhPubkeyHex: string, ciphertext: Uint8Array): Promise<Uint8Array | null>;
+passwordKey(password: string, salt: Uint8Array): Promise<CryptoKey>;
+encryptWithKey(key: CryptoKey, plaintext: Uint8Array): Promise<Uint8Array>;
+decryptWithKey(key: CryptoKey, ciphertext: Uint8Array): Promise<Uint8Array | null>;
+newMsgId(): string;                           // for de-duping receipts
+
+// ── Sounds ───────────────────────────────────────────────────────────
+//
+// The classic AOL-era chimes — gated on a per-event throttle so a
+// busy lobby doesn't machine-gun your speakers. Apps that want to
+// trigger these explicitly (e.g. a notification on app-specific
+// events) can call them; otherwise they fire automatically from the
+// presence protocol (door open/slam) and IM channel (ding/knock).
+
+sounds: {
+  doorOpen(): void;                           // a buddy came online
+  doorSlam(): void;                           // a buddy went offline
+  messageDing(): void;                        // incoming IM
+  knock(): void;                              // attention attempt (sendWarn high level)
+};
 ```
+
+**Apps consuming pc-os/buddies beyond the Buddies app:**
+- **Cards** subscribes to `TOPIC_PRESENCE_CHANGED` for the online-dot indicator on roster entries; uses `getRoster()` + `findPeerByPubkey` to map game players to roster records.
+- **Doom** publishes the "🎮 DOOM" sentinel via `setRoomList(["🎮 DOOM"])` so the lobby announces an open match. Soft-imports (catches if Buddies isn't installed).
+- **Mail** uses `findPeerByPubkey` for incoming-mail sender display + `encryptForPeer` for sealed envelopes.
+- **Chopper / Hearts / Solitaire / Cards** — game lobby publishing follows Doom's pattern.
+
+**What's NOT here:**
+- A persistent friends-list store (v1 has none; `addBuddy`/`removeBuddy` from the earlier draft were invented and have been removed). Apps that want a friends list build one on top via `pc-os/storage`.
+- A central `listRooms()` endpoint. Room discovery is peer-gossiped — you see other peers' `rooms[]` arrays in their presence broadcasts. Building a "rooms in the lobby right now" view is `getRoster().flatMap(b => b.rooms || []).filter(unique)` — a one-liner, not a service method.
 
 ### `pc-os/storage`
 

@@ -308,17 +308,54 @@ The app registry's manifest format gets a `kind` discriminator. Three runtime ki
 type AppManifest = {
   id: string,
   title: string,
-  icon: string,                          // Icon name
-  kind: "app" | "wallpaper" | "screensaver",   // default "app"
+  icon: string,                          // Icon name — launcher / Start menu glyph
+  fileIcon?: string,                     // Icon name — document glyph for files this app creates
+                                         //   (classic Mac "doc with creator badge" style; defaults to icon)
+  kind: "app" | "game" | "wallpaper" | "screensaver",   // default "app"
+  category?: "tool" | "game" | "internet" | "media" | "studio" | "desk" | "setting" | "shell",
+                                         // drives /Apps/<Category>/<Label>.app VFS folder placement
+  description?: string,                  // one-line summary (Butler's list_apps LLM tool reads this)
+  keywords?: string[],                   // fuzzy search hints (Butler / Run dialog)
+
+  // File types this app opens (drives double-click → app resolution
+  // via pc-os/intent's appForType reverse lookup). Examples:
+  //   opens: ["txt", "md"]                — by file-record type
+  //   opens: ["txt", { type: "file", mime: "application/pdf" }]   — type + mime
+  opens?: Array<string | { type: string; mime?: string; ext?: string }>,
+
+  // File types this app creates (drives the desktop / Filer "New >"
+  // submenu). The system stamps a fresh record with `creator: <this.id>`
+  // and the supplied defaults when the user picks "New > Page" etc.
+  creates?: Array<{
+    label: string;                       // submenu label (e.g. "Page")
+    type: string;                        // file-record type (e.g. "page")
+    defaultName: string;                 // base name (e.g. "Untitled Page")
+    defaultRecord: any;                  // initial body / metadata
+  }>,
 
   // For "app":
   group?: string,                        // shared group key for clustered apps (Amp)
+  groupLead?: boolean,                   // anchors reflow + carries task button
   isSystem?: boolean,                    // hide from Start menu / Quit dialog
   defaultShortcut?: string,              // e.g. "mod+1" for first apps in Start menu
 
-  // For "wallpaper" and "screensaver":
+  // URL scheme registration. By default an app's id IS its scheme
+  // (`filer:`, `paint:`, etc.); these fields override / extend.
+  scheme?: string,                       // primary scheme if it differs from id
+  schemes?: string[],                    // additional aliases this app claims
+                                         // (collisions log a warning; explicit wins over implicit)
+
+  // For "wallpaper" / "screensaver" / "game":
   preview?: string,                      // path to a still preview image (settings UI)
-  // (Mutually exclusive — only one active at a time, enforced by the system.)
+  // wallpaper + screensaver + game share the desktop's full-window
+  // canvas (VISUAL_KINDS = game ∪ wallpaper ∪ saver) — only one is
+  // mounted at a time. Launching a game unmounts the wallpaper;
+  // closing the game restores the previous wallpaper.
+
+  // Tray icon ownership — apps that own multiple tray chips list the
+  // extra ids here so the system can route tray-icon-removed events
+  // back. Default: the app id is the only tray id it owns.
+  trayIds?: string[],
 
   // Plugins this app contributes to other apps. Gathered by the system at
   // boot from all registered manifests. The function refs resolve against
@@ -335,6 +372,8 @@ type AppManifest = {
 ```
 
 **Windowed apps** (`kind: "app"`) — the default. `App()` returns a tree of `Window` widgets. Apps appear in the Start menu, get task buttons, can register tray icons, etc.
+
+**Games** (`kind: "game"`) — windowed but mutually exclusive with wallpapers + screensavers (they share the desktop's full-window canvas). Launching a game unmounts the active wallpaper; closing the game restores it. `isGameActive()` gates the desktop's arrow-key handler so games keep keyboard focus. Examples: Doom, Pinball, Tetris, Mines, Solitaire, Hearts.
 
 **Wallpapers** (`kind: "wallpaper"`) — render BEHIND the desktop. `App()` returns a single root widget (typically a Canvas or animated Box tree); the system mounts it as the desktop background, behind windows. Only one wallpaper is active at a time. No task button, no Start-menu entry — accessed only via Settings. Examples: Conway, Mandelbrot, Sonar, Starfield, Pipes.
 
@@ -551,10 +590,104 @@ type DragPayload = {
   types: string[];
   effectAllowed?: "none" | "copy" | "move" | "link" | "copyMove" | "copyLink" | "linkMove" | "all";
   dropEffect?:    "none" | "copy" | "move" | "link";
+  consumed?: boolean;                   // set by drop targets; read by source onDragEnd
+                                        // to distinguish "drop accepted" from "dropped on
+                                        // nothing" (Desktop reads this for "reposition vs
+                                        // move" — v1's consumeUncaughtDropFlag).
 };
 ```
 
-Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-path", "/Home/Doc.txt")`); drop targets read via `payload.getData(mime)`. Cross-app drags work — the system marshals data through the real DataTransfer.
+`onDragStart` is **synchronous-only** — Native DataTransfer's `effectAllowed`/`dropEffect` must be set inside the dragstart handler; `await` inside loses them. The lint rule rejects `onDragStart: async (payload, point) => ...`.
+
+#### Canonical MIME conventions
+
+The system uses a small fixed set of MIMEs across apps. Apps targeting these targets MUST use the canonical names — Filer's tile drag is `application/x-grid-path`, not `application/x-vfs-path`, and Trash inspects `application/x-grid-icon` to reject system icons.
+
+```
+application/x-grid-path     // VFS file drag — newline-separated absolute paths,
+                            // natively multi-select. The system widget that
+                            // emits this is the Desktop icon, the Filer tile,
+                            // the Folder-View row, the file Quick Look tile.
+                            // Drop targets that accept it: Folder, Trash, app-
+                            // window onFileDrop, Mail attach, Page image drop.
+
+application/x-grid-icon     // Reposition-only sentinel for built-in desktop
+                            // icons (PC, Trash, Network — these aren't VFS-
+                            // backed). Trash + Folder targets reject this so a
+                            // desktop reposition can't accidentally move them
+                            // to a folder.
+
+application/x-cb-ql-reorder  // Quick-Launch strip — pin path payload, intra-
+                            // strip move only. Effect: "move".
+
+application/x-cb-task-reorder // Taskbar buttons — task id payload (randomUUID),
+                            // intra-strip reorder of task buttons. In-memory
+                            // only; not persisted.
+
+"Files"                     // Browser-native MIME for OS file drops (External-
+                            // drop pipeline). Detected via
+                            // pc-os/intent.dataTransferHasFiles(payload). Apps
+                            // typically don't read this directly — Window's
+                            // onFileDrop prop hands them already-VFS-imported
+                            // paths.
+
+DownloadURL                 // Chromium drag-OUT to host OS — the format is
+                            //   "<mime>:<filename>:<absolute-blob-URL>"
+                            // The system prefetches the blob URL on
+                            // pointerenter/pointerdown (so dragstart can set
+                            // it synchronously) and revokes it 60s after
+                            // dragend. App code can opt-in by setting
+                            // dragOutBlob on the source via the system widget
+                            // (Filer + Quick Look do; new apps rarely need this).
+```
+
+App-specific MIMEs should follow the `application/x-cb-<feature>` prefix convention. The system lint warns on unregistered `application/x-cb-…` MIMEs at first emit so apps don't silently collide.
+
+#### Multi-item payload encoding
+
+`application/x-grid-path` packs N paths into one newline-separated string. The system provides parsing helpers (no app rolls its own):
+
+```ts
+// In a drop handler:
+const paths = pcOsIntent.readDragPaths(payload);   // string[] — newline-split, trimmed
+// In a drag-start handler:
+payload.setData("application/x-grid-path", paths.join("\n"));
+// payload.effectAllowed = paths.length > 1 ? "copyMove" : "move";
+```
+
+#### Drop policy
+
+The system widget for "folder drop target" handles the internal-move policy (from v1's `dropOnFolder`):
+
+```
+same folder              → no-op
+same backend             → vfs.move (rename)
+cross-backend            → vfs.copy
+write fails (EROFS/EXDEV) → toast "<Filer> is read-only" + cancel
+name collision           → suffix with " (2)", " (3)", ... via uniqueName
+```
+
+Apps don't reimplement this — they use the system widget `Folder` drop target (in `pc-os-widgets/files`) or call `pc-os/intent.dropOnFolder(srcPath, destFolder)` directly for custom drop areas.
+
+#### Trash semantics
+
+Trash is a distinct drop target — `{ kind: "trash", onAcceptDrop: (paths) => vfs.moveToTrash(...) }`. It sets `dropEffect: "move"`. Tilles dragged to Trash get `moveToTrash` (which writes to `/Home/Trash/` and stamps a deletion timestamp; not a permanent delete). Trash explicitly rejects `application/x-grid-icon` (won't trash PC/Network icons).
+
+#### Drag-OUT to host OS (DownloadURL)
+
+Filer's tile drag supports drag-out — drop the tile onto your real Desktop or another browser/app and the system writes the file. v1 wires this via Chromium's `DownloadURL` MIME — synchronous access during `dragstart` requires the blob URL prefetched. Apps don't manage this directly; the file-tile widget (in `pc-os-widgets/files`) handles the prefetch + revoke lifecycle. New apps that need drag-OUT for non-file payloads can opt-in via the system widget's `dragOutMime` + `dragOutFilename` + `dragOutBlob` props.
+
+#### Drag visuals
+
+The system applies `.dragging` to source elements (with a configurable CSS-variable opacity dim) and `.drop-target` to live targets during `dragover`. `setDragImage(node, x, y)` is **not** exposed — v1 doesn't use it (relies on the browser's default source-element ghost) and adding it would break the no-DOM-refs rule. Multi-drag visual state (the "carrying 12 items" visual) is the responsibility of the source widget (Filer dims sibling selected tiles via the same `.dragging` class).
+
+#### Pointer-based DnD (card games)
+
+`DragPayload` is for HTML5 DnD only. Card games (Solitaire, Hearts), Slide's slide reorder, Sheet's cell-range drag, Paint's color-swap — anything that needs sub-cell pixel precision or live drag-cancel — use pointer events on Box primitives directly (`onPointerDown` + `setPointerCapture` + `onPointerMove` + `onPointerUp`). The card-engine helper (`js/card-engine/dnd.js`) wraps the pattern for cards specifically.
+
+#### System-installed document handlers
+
+The system installs document-level `dragover`/`drop` suppressors at boot — they kill the browser's snap-back animation on any drop outside a registered target, and they set the `consumed` flag on the DragPayload when a registered target accepts a drop. Apps don't install document-level handlers (SES blocks `document.addEventListener` anyway); the system owns the cross-window coordination.
 
 ### `js/lib/pc-ui/primitives.js` — primitives (10 + styled factory)
 
@@ -2187,28 +2320,137 @@ has(id: string): boolean;
 
 ### `pc-os/intent`
 
+Facade over `js/file-opener.js`, `js/url-schemes.js`, `js/external-drop.js`, and `js/app-registry.js` (~1,500 LOC carried wholesale). Owns the full cross-app dispatch surface: file-type → app resolution, URL scheme routing, external file drop sniffing, and the launch / intent-broadcast protocol.
+
 ```ts
+// ── Slots (the canonical intent payload) ─────────────────────────────
+
 type Slot = {
   kind: string;                         // app-defined: "show" | "openFile" | "openFolder" | "compose" | ...
   instanceKey?: string | number;        // stable id when the slot maps to a cached window
   [key: string]: unknown;               // app-defined payload (path, url, draftId, to, subject, body, ...)
 };
 
-// Launch another app (or this one again — "show me").
+// ── App launch / intent dispatch ─────────────────────────────────────
+
+// Launch another app (or this one again — "show me"). The system
+// loads the target app's compartment if not already running, queues
+// the slot, fires onReceive in the target.
 open(appId: string, slot: Slot): Promise<void>;
 
 // Subscribe to intents arriving at the calling app. The initial launch
 // intent is queued and fires once the first handler registers.
 onReceive(handler: (slot: Slot) => void): () => void;
 
-// Route a URL through the scheme dispatcher (filer://, paint://, mail://,
-// each scheme = an app id). Used by the boot link-consumer. Internally
-// equivalent to `open(<scheme>, { kind: "openUrl", url })` — the target
-// app sees the URL through its `onReceive` handler with the standard
-// "openUrl" slot kind. Security: cross-app URL dispatch can be gated by
-// the system (sensitive kinds may require a confirmation prompt).
+// ── File opening (the resolver chain) ────────────────────────────────
+//
+// Given a VFS path, route to the right app by examining the file
+// record's type / creator / mime / extension. The full resolver chain
+// (from js/file-opener.js) handles every record type:
+//
+//   1. Alias indirection — resolve `target` recursively
+//   2. App / game / wallpaper / saver records — launch via openApp,
+//      NOT open-as-file
+//   3. Shortcut records — dispatch to URL (http → window.open;
+//      internal scheme → dispatchUrl; VFS path → recurse)
+//   4. Generic file records — try mime/extension sniff (PDF →
+//      Viewer, etc.) → fall back to object URL in new tab
+//   5. Typed records — use `creator` field if set (overrides
+//      type-based lookup), otherwise `appForType(type)` reverse
+//      lookup walks the registry for a manifest whose `opens` array
+//      matches the type
+//   6. Failure — show the "Can't open" dialog with the file's type
+//      and a hint about which apps might handle it
+
+openFile(path: string): Promise<void>;
+openEntry(entry: Entry): Promise<void>;       // when caller already has the stat record
+
+// Find apps that handle a given type (drives "Open With…" submenus
+// when v2 adds that feature). Returns the registered apps whose
+// `opens` array matches, in registry order.
+appsForType(type: string, mime?: string): AppManifest[];
+
+// ── URL scheme routing ───────────────────────────────────────────────
+//
+// Schemes are an implicit `id = scheme` claim — Filer claims `filer:`
+// by being id "filer", Paint claims `paint:`. Apps can override or
+// add aliases via manifest `scheme` / `schemes[]`. The two-pass index
+// build (explicit-first, implicit-second) means explicit always wins
+// on collisions; collisions log a warning at boot.
+
+parseSchemeUrl(url: string): { scheme: string; path: string; params: URLSearchParams } | null;
+schemeIndex(): Record<string, string>;         // scheme → app id
+appForScheme(scheme: string): AppManifest | null;
+listSchemes(): string[];                       // for diagnostics + Internals
+
+// Route a URL through the scheme dispatcher. Equivalent to
+// `open(<resolvedAppId>, { kind: "openUrl", url, params })`. The
+// target app's onReceive handler sees the standard "openUrl" slot kind.
 dispatchUrl(url: string): Promise<void>;
+
+// ── Portable web-link wrapper (#link=...) ────────────────────────────
+//
+// Internal URLs like `paint:join?s=...&k=...` aren't shareable — they
+// won't open in a browser. The web-link wrapper encodes an internal
+// URL into a real `https://…/#link=<base64url>` carrier the system
+// unwraps on boot. The collab-invite flow depends on this — the host
+// generates the internal URL, the link sharer copies the wrapped form,
+// the peer's browser navigates to the carrier, boot unwraps and
+// dispatches.
+
+toExternalLink(internalUrl: string): string;   // wraps in #link=
+fromExternalLink(url: string): string | null;  // unwraps, returns internal URL
+consumeLinkOnBoot(): void;                     // system calls this once at boot to drain location.hash
+
+// ── External file drop pipeline (OS files onto desktop / app windows) ─
+//
+// The system mounts document-level dragover/drop suppressors to kill
+// the browser's default snap-back. When a real file drop lands on a
+// drop target (desktop, Filer folder, Trash, an app's onFileDrop), the
+// pipeline runs:
+//
+//   1. extractDropFiles(dt) — synchronously pull File[] from the
+//      DataTransfer. Chromium also gets FileSystemFileHandle for the
+//      "Save to original location" later.
+//   2. For each File: magic-byte sniff (NOT extension) via js/magic.js
+//      to classify as text / raster / audio / video / generic.
+//   3. Build a typed record:
+//        text  → { type: "txt",   creator: "text",  body }
+//        raster → { type: "image", creator: "paint", blob, meta }
+//        audio  → { type: "music", creator: "amp",   blob }
+//        video  → { type: "movie", creator: "flick", blob }
+//        other  → { type: "file",  blob, icon: <type hint> }
+//   4. importDropFilesInto(records, destFolder) — writes the records
+//      into the VFS, returns the new VFS paths.
+//   5. Routes to the appropriate app via openFile.
+//
+// Most apps don't call this directly — Window's `onFileDrop` prop
+// hands the already-imported VFS paths to the app. But apps that need
+// to handle raw OS file drops on Box-level targets (Filer, Mail
+// compose attach-file, Paint open-as-layer) can invoke the pipeline.
+
+dataTransferHasFiles(payload: DragPayload): boolean;
+importDroppedFiles(payload: DragPayload, destFolder: string): Promise<string[]>;
+                                              // returns array of new VFS paths
+
+// ── Failure UX ───────────────────────────────────────────────────────
+//
+// Standard "Can't open <name>" dialog. The system shows this from the
+// resolver chain when no app matches; apps can also invoke it explicitly
+// when an opener fails partway through.
+showOpenError(opts: { name: string; type?: string; hint?: string }): void;
 ```
+
+**Canonical slot kinds** (from "Slot — canonical kind values" table earlier):
+- `"show"` — bring app to front, no other args
+- `"openFile"` — `{ path }` — open this file
+- `"openFolder"` — `{ path }` — open this folder (Filer)
+- `"openUrl"` — `{ url, params? }` — route a scheme URL
+- `"compose"` — `{ to?, subject?, body?, draftId?, attachments? }` — Mail / Buddies compose
+- `"edit"` — `{ id, ... }` — open editor for an item
+- `"join"` — `{ inviteUrl }` — collab session join (Text/Page/Sheet/Paint/Slide)
+
+App-defined kinds prefix with the app id to avoid collisions: `"amp:add-to-playlist"`, `"buddies:add-friend"`.
 
 ### `pc-os/audio`
 

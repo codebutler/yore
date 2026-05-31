@@ -112,6 +112,7 @@ function flatten(nodes, expanded) {
  *   className?: any,
  *   hidden?: any,
  *   ref?: (el: HTMLElement) => void,
+ *   style?: Record<string, any>,
  * }} props
  */
 export function Tree(props) {

@@ -236,6 +236,7 @@ export function SidebarSection(props, ...children) {
  *   className?: string,
  *   ariaLabel?: string,
  *   ref?: (el: HTMLElement) => void,
+ *   style?: Record<string, any>,
  * }} props
  */
 export function Sidebar(props, ...children) {
@@ -249,6 +250,7 @@ export function Sidebar(props, ...children) {
     className,
     ariaLabel,
     ref,
+    style,
   } = props || {};
 
   // Declarative-shape body builder — if `sections:` provided, build the
@@ -307,7 +309,8 @@ export function Sidebar(props, ...children) {
   return Box(
     {
       ...passthroughs,
-      style: { className },
+      // Merge caller's style on top of the static className hint.
+      style: { ...(style || null), className },
     },
     ...args,
   );

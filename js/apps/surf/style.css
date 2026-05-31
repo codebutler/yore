@@ -132,16 +132,17 @@
   box-sizing: border-box;
   perspective: 80px;
 }
-.browser-throbber .px-icon {
+/* Icon widget renders as a mask-image span — size + spin target that. */
+.browser-throbber > [data-pcui="image"] {
   width: 18px;
   height: 18px;
   transform-style: preserve-3d;
 }
-.browser-throbber.is-loading .px-icon,
-.browser-throbber:hover .px-icon {
+.browser-throbber.is-loading > [data-pcui="image"],
+.browser-throbber:hover > [data-pcui="image"] {
   animation: surf-throbber-spin 1.6s linear infinite;
 }
-.browser-throbber:hover:not(.is-loading) .px-icon {
+.browser-throbber:hover:not(.is-loading) > [data-pcui="image"] {
   animation-duration: 0.9s;
 }
 .browser-throbber:hover {
@@ -179,7 +180,7 @@
 .browser-sidebar-toggle.is-active {
   color: rgb(var(--c-accent));
 }
-.browser-sidebar-toggle .px-icon {
+.browser-sidebar-toggle [data-pcui="image"] {
   width: 15px;
   height: 15px;
 }

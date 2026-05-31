@@ -21,29 +21,32 @@
 // Real pc-ui port: defineApp is singleton-only and doesn't fit a
 // multi-instance browser app, so Surf drives mountWindow directly per
 // window but builds each window's body declaratively via the pc-ui
-// widget catalog (VStack / HStack / Container / Sidebar / Toolbar /
-// VStack / TextField / Sidebar / Statusbar. Reactive state
+// widget catalog — Box / VStack / HStack / Icon / Label / Sidebar /
+// Toolbar / TextField / Webview / Statusbar / Button. Reactive state
 // (createMutable inside the per-window closure) drives the URL-bar
 // display, back/forward enabled flags, sidebar sections, throbber
 // is-loading, statusbar server count, and the show/hide of the sidebar
-// + splitter. The <iframe> body (src/srcdoc swaps, frame.load handler,
-// link interception) stays imperative and is captured via a ref; the
-// splitter is wired against the divider via its own ref.
+// + splitter. The Webview body (src/srcdoc swaps, frame.load handler,
+// in-page link interception) stays imperative and is captured via a
+// ref; the splitter is wired against the divider via its own ref.
+// The URL bar submits on Enter via the TextField's onKeyDown — no
+// surrounding <form> needed.
 
 import { createMutable } from "solid-js";
 import {
   importCss,
+  Box,
+  HStack,
   VStack,
+  Icon,
+  Label,
   TextField,
   Sidebar,
   Statusbar,
-  Container,
-  Span,
-  Form,
-  Iframe,
   Toolbar,
   ToolButton,
   Button,
+  Webview,
 } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
@@ -818,14 +821,14 @@ async function makeBrowserInstance(initialUrl) {
 
 // ── Declarative body (pc-ui widgets) ───────────────────────────────────
 // Outer VStack: content row (sidebar | main split) over the statusbar.
-// The toolbar / URL form / iframe live inside the main column on the
+// The toolbar / URL bar / Webview live inside the main column on the
 // right. Reactive bindings flip the sidebar + splitter via `hidden`,
 // the throbber via class, and the back/forward buttons via disabled.
 function BrowserBody(state, hooks) {
   return VStack(
     { className: "browser-body" },
-    Container(
-      { class: "browser-content" },
+    HStack(
+      { className: "browser-content" },
       // Sidebar — the OS-level <cb-sidebar> via the pc-ui widget. Hidden
       // via the `hidden` attribute when the toggle flips, so the
       // splitter neighbor can collapse.
@@ -838,15 +841,15 @@ function BrowserBody(state, hooks) {
         hidden: () => !hooks.sidebarVisible(),
         ref: hooks.onSidebar,
       }),
-      Container({
-        class: "browser-sidebar-splitter",
+      Box({
+        className: "browser-sidebar-splitter",
         hidden: () => !hooks.sidebarVisible(),
         ref: hooks.onSplitter,
       }),
-      Container(
-        { class: "browser-main" },
-        Container(
-          { class: "browser-topbar" },
+      VStack(
+        { className: "browser-main" },
+        HStack(
+          { className: "browser-topbar" },
           Toolbar(
             {
               className: "browser-toolbar",
@@ -860,7 +863,7 @@ function BrowserBody(state, hooks) {
                 disabled: () => !hooks.canBack(),
                 ref: (el) => tooltip(el, "Back"),
               },
-              Span({ class: "px-icon px-arrow-left" }),
+              Icon({ name: "px-arrow-left" }),
             ),
             ToolButton(
               {
@@ -870,7 +873,7 @@ function BrowserBody(state, hooks) {
                 disabled: () => !hooks.canForward(),
                 ref: (el) => tooltip(el, "Forward"),
               },
-              Span({ class: "px-icon px-arrow-right" }),
+              Icon({ name: "px-arrow-right" }),
             ),
             ToolButton(
               {
@@ -878,20 +881,22 @@ function BrowserBody(state, hooks) {
                 className: "browser-nav",
                 ref: (el) => tooltip(el, "Reload"),
               },
-              Span({ class: "px-icon px-reload" }),
+              Icon({ name: "px-reload" }),
             ),
-            Form(
-              {
-                class: "browser-url-form",
-                onSubmit: (e) => {
-                  e.preventDefault();
-                  hooks.onSubmit();
-                },
-              },
+            // URL bar — Enter submits via onKeyDown (was wrapped in a
+            // <form> previously; the Box replacement is layout only).
+            Box(
+              { className: "browser-url-form" },
               TextField({
                 className: "cb-input-flat browser-url",
                 value: hooks.urlText,
                 onInput: hooks.onUrlChange,
+                onKeyDown: (e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    hooks.onSubmit();
+                  }
+                },
                 placeholder: "Enter a server name or surf:// address",
                 spellcheck: false,
                 autocomplete: "off",
@@ -904,37 +909,48 @@ function BrowserBody(state, hooks) {
                 className: "browser-nav",
                 ref: (el) => tooltip(el, "Go"),
               },
-              Span({ class: "px-icon px-enter-key" }),
+              // CSS alias .px-enter-key resolves to corner-down-left.svg —
+              // Icon resolves directly off the SVG basename, no alias layer.
+              Icon({ name: "corner-down-left" }),
             ),
           ),
-          Span(
+          // Throbber — reactive `is-loading` class via the thunk-style
+          // pattern (h's per-prop effect-wrap re-runs the whole style
+          // each tick, so the class flip is tracked; same shape weave
+          // uses for its reactive eye/eye-off toggle).
+          Box(
             {
-              class: () => "browser-throbber" + (hooks.loading() ? " is-loading" : ""),
               ref: hooks.onThrobber,
+              style: () => ({
+                className: "browser-throbber" + (hooks.loading() ? " is-loading" : ""),
+              }),
             },
-            Span({ class: "px-icon px-globe" }),
+            Icon({ name: "px-globe" }),
           ),
         ),
-        Iframe({
-          class: "browser-frame",
+        Webview({
+          className: "browser-frame",
           referrerpolicy: "no-referrer",
-          sandbox: "",
           ref: hooks.onFrame,
         }),
       ),
     ),
     Statusbar(
       { className: "browser-status cb-selectable" },
+      // Sidebar toggle — Button's `active: () => bool` flips the
+      // shared `.is-active` class via the widget's state hook (the same
+      // affordance ToolButton uses for pressed-state styling).
       Button({
-        className: () =>
-          "browser-sidebar-toggle" + (hooks.sidebarVisible() ? " is-active" : ""),
+        className: "browser-sidebar-toggle",
+        active: () => hooks.sidebarVisible(),
         "aria-pressed": () => (hooks.sidebarVisible() ? "true" : "false"),
         ariaLabel: () => (hooks.sidebarVisible() ? "Hide sidebar" : "Show sidebar"),
         ref: hooks.onSidebarToggle,
         onClick: hooks.onToggleSidebar,
-        label: Span({ class: "px-icon px-sidebar", "aria-hidden": "true" }),
+        // CSS alias .px-sidebar resolves to v1/layout-sidebar-left.svg.
+        label: Icon({ name: "pixelarticons/v1:layout-sidebar-left" }),
       }),
-      Span({ class: "browser-status-text", text: hooks.serverCountText }),
+      Label({ className: "browser-status-text", text: hooks.serverCountText }),
     ),
   );
 }

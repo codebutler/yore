@@ -12,7 +12,7 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
 
 ## Goals
 
-1. **Rich semantic widget catalog (~49 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
+1. **Rich semantic widget catalog (~50 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
 2. **Zero DOM API access in app code.** Apps run in SES Compartments where `document`, `window`, `Element`, `XMLHttpRequest`, `IndexedDB`, etc. are not in scope. Apps physically cannot reach the DOM — not even if they try.
 3. **Webview `onLoad` callback is the only DOM seam.** Apps that drive foreign HTML (Surf, Mail body preview, Text markdown preview) get a reference to the iframe's contentWindow inside `onLoad`. The lint + module-map setup carves out exactly this one path; everywhere else, DOM is unreachable.
 4. **Lightly-styled apps.** App code reads as widget composition + business logic + service calls. No 50-line `bodyStyle = {...}` objects at module top. No `el.classList.add(...)` for state. No `document.createElement(...)` for structure.
@@ -56,7 +56,7 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
 ## Non-goals
 
 - **Canvas-rendering backend.** Out of scope; tracked in `2026-05-31-pc-ui-canvas-design.md`. The Canvas primitive (`<canvas>` escape hatch) is in this spec because non-canvas apps still occasionally need a canvas (Slide's stage, Paint's surface). The full `pc-ui-canvas` backend that renders widgets to canvas is the separate spec.
-- **Animation primitives.** Apps express animation via CSS keyframes inline through emotion (`style: { "@keyframes ...": {...}, animation: "..." }`). No `useAnimation()` hook, no `<Animated/>` widget. Adequate for the OS-feel transitions current apps have.
+- **Animation primitives beyond CSS.** Apps express animations through emotion `style: {}` using the full CSS animation/transition/transform vocabulary — `transition`, `animation`, `@keyframes`, `transform`, `transform-origin`, `transition-delay`, `animation-iteration-count`, `animation-fill-mode`, `animation-play-state`, hover-triggered transitions, attribute-selector-driven transitions, the works. Reactive style props let signal changes drive CSS animations. A single `Transition` widget handles enter/exit animations for mount/unmount cases (modal fade-out, toast slide-out) where CSS alone can't animate a node that's already gone from the DOM. No `useAnimation()` hook, no JS tweening primitives.
 - **Performance optimization.** Explicitly out of scope for v1. The framework prioritizes correctness, ergonomics, and the "no DOM in apps" property over raw speed. SES Compartments add some startup overhead per app; the per-window emotion instance has hash-lookup cost; the catalog's reactive widgets re-render on signal changes. All of these will be revisited only if real-use shows them blocking.
 - **Backwards compatibility with current apps.** The current branch's apps are throw-and-replace. Business logic copies over; UI code is rewritten from scratch against the new catalog.
 
@@ -188,7 +188,7 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
   - `onPageHide(handler)` — fired on browser `pagehide` event; apps flush state.
 - **`DocumentWindow` widget** owns save/draft/dirty/rename/recents for document apps. Apps describe the file type and supply the editor body; the widget handles the rest.
 
-## Widget catalog (49 widgets)
+## Widget catalog (50 widgets)
 
 ### `js/lib/pc-ui/` — universal (10 widgets)
 
@@ -274,6 +274,12 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 | `video.js` | `Video` |
 | `audio.js` | `Audio` |
 | `webview.js` | `Webview` (`<iframe sandbox>`; `onLoad: (frameWin) => {...}` is the sole DOM seam) |
+
+**Effects (1)**
+
+| Path | Exports |
+|---|---|
+| `transition.js` | `Transition` — enter/exit animations for mount/unmount cases (`in`, `duration`, `enterFrom`/`enterTo`/`exitFrom`/`exitTo` style objects). Internally CSS-driven (no JS tweening). |
 
 **System chrome (4)** — used by `js/system/`; not commonly used by apps but exported uniformly
 
@@ -498,7 +504,7 @@ Other lessons baked into this spec:
 - **Endo module map setup for Solid + emotion.** Both libraries do prototype-frozen-incompatible things in places. May need careful Compartment setup (Solid uses `Symbol.iterator`; emotion uses cssesc). Phase 0 spike will surface specifics.
 - **Webview `onLoad` callback semantics across the SES boundary.** The `frameWin` passed to the callback is a real `Window` (foreign realm). Membrane considerations: the callback runs inside the app's compartment, but `frameWin` is from the host realm. May need a thin proxy.
 - **Lint enforcement.** oxlint custom-rule support is the dependency. If oxlint doesn't support a custom DOM-ban rule, falls back to a custom AST script in CI.
-- **Spec page authoring effort.** ~49 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
+- **Spec page authoring effort.** ~50 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
 
 ## Out of scope (separate issue)
 

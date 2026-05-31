@@ -97,6 +97,9 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
 │    "pc-os/dialog"     → js/lib/pc-os/dialog.js              │
 │    "pc-os/files"      → js/lib/pc-os/files.js               │
 │    "pc-os/notifications" → js/lib/pc-os/notifications.js    │
+│    "pc-os/clipboard"  → js/lib/pc-os/clipboard.js           │
+│    "pc-os/tray"       → js/lib/pc-os/tray.js                │
+│    "pc-os/intent"     → js/lib/pc-os/intent.js              │
 │    "pc-os-widgets/files"  → js/lib/pc-os-widgets/files.js   │
 │    "pc-os-widgets/collab" → js/lib/pc-os-widgets/collab.js  │
 │                                                              │
@@ -105,8 +108,8 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
 │  import { vfs } from "pc-os/vfs";                            │
 │  import { onBeforeQuit } from "pc-os/lifecycle";             │
 │                                                              │
-│  export function App() {                                     │
-│    const files = vfs.list("/Home");                          │
+│  export function App(slot) {                                 │
+│    const files = vfs.list(slot.path ?? "/Home");             │
 │    onBeforeQuit(() => persistState());                       │
 │    return Window({...}, Sidebar({...}), ListView({...}));    │
 │  }                                                           │
@@ -142,7 +145,7 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
   1. Fetch `js/apps/<id>/index.js` source.
   2. Create a new Compartment with `endowments: {}` and `moduleMap: { ... }` resolving `pc-ui` / `pc-os/*` / `pc-os-widgets/*` to the host's already-instantiated module records (Endo's `StaticModuleRecord` flow).
   3. Compartment evaluates the app module. The module exports `App`.
-  4. Host calls `App()` inside the registered window-mount lifecycle; the returned widget tree gets passed to the DOM renderer.
+  4. Host calls `App(slot)` once per window mount with the instance-specific slot; the returned widget tree gets passed to the DOM renderer. Multi-window apps' compartment can be reused across mounts (same module record, multiple `App(slot)` invocations); singleton apps mount once.
 - Apps cannot escape the compartment via:
   - `eval` (disabled by SES)
   - `Function` constructor (disabled by SES)
@@ -165,12 +168,15 @@ import { onBeforeQuit, onBeforeClose } from "pc-os/lifecycle";
 import { pickPath } from "pc-os/files";
 import { PathBar, ViewToggle, FolderView } from "pc-os-widgets/files";
 
-export function App() {
-  // ...
+// `slot` describes what this window instance was spawned for.
+// For Filer it's a folder path; for Mail compose it's a draft id; for
+// the Calc singleton it's just { kind: "show" }.
+export function App(slot) {
+  // slot.kind === "openFolder", slot.path === "/Home/Documents"
   return Window({ title: "Filer", width: 720, height: 480 },
     Toolbar({}, ...),
     Sidebar({...}),
-    FolderView({...}),
+    FolderView({ path: slot.path }),
     Statusbar({...}),
   );
 }
@@ -180,11 +186,11 @@ export function App() {
 
 The system controls the app's lifetime — launch, hide, restore, quit. Apps participate via:
 
-- **`App()` runs every time** the system mounts a window. For singleton apps it runs once. For multi-window apps (Filer with one window per folder, Buddies with one IM window per buddy), the system calls `App()` per window and the returned widget tree is the WindowTree for that window.
+- **`App(slot)` runs every time** the system mounts a window for this app. The `slot` arg carries instance-specific input: `{ kind: "show" | "openFile" | "openUrl" | "openFolder" | ..., instanceKey?, path?, url?, draftId?, ... }`. For singleton apps it runs once with `{ kind: "show" }`. For multi-window apps (Filer per folder, Buddies per buddy, document apps per file), the system calls `App(slot)` per window and the returned widget tree is the WindowTree for that window. **Apps receive no DOM references, no window object, no host context** — just `slot` and their imported `pc-ui` / `pc-os/*` modules.
 - **Solid's reactive lifecycle** handles per-widget mount/unmount and effect/cleanup automatically.
-- **`pc-os/lifecycle` hooks** for cross-cutting concerns:
-  - `onBeforeQuit(handler)` — fired before the system tears the app down via `quitApp(id)`.
-  - `onBeforeClose(win, handler) → boolean` — fired before a specific window closes; returning `false` (or a promise resolving to false) aborts the close. Used by document apps for "unsaved changes" prompts.
+- **`pc-os/lifecycle` hooks** for cross-cutting concerns (each hook is scoped to the current `App(slot)` invocation — i.e. to the window that App was called for):
+  - `onBeforeQuit(handler)` — fired before the system tears the entire app down via `quitApp(id)`. Runs for every live App-instance.
+  - `onBeforeClose(handler) → boolean` — fired before THIS window closes; returning `false` (or a promise resolving to false) aborts the close. Used by document apps for "unsaved changes" prompts.
   - `onPageHide(handler)` — fired on browser `pagehide` event; apps flush state.
 - **`DocumentWindow` widget** owns save/draft/dirty/rename/recents for document apps. Apps describe the file type and supply the editor body; the widget handles the rest.
 
@@ -290,7 +296,7 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 | `start-menu.js` | `StartMenu` |
 | `boot-curtain.js` | `BootCurtain` |
 
-### `js/lib/pc-os/` — services (12 modules)
+### `js/lib/pc-os/` — services (15 modules)
 
 Exposed to app compartments via SES module map. NOT widgets — these are imperative service APIs.
 
@@ -303,11 +309,14 @@ Exposed to app compartments via SES module map. NOT widgets — these are impera
 | `pc-os/buddies` | `getRoster`, `getStatus`, `joinChatRoom`, `broadcastPresence` |
 | `pc-os/storage` | typed key/value (localStorage facade with namespacing per app) |
 | `pc-os/time` | `now()` (mockable wall clock) |
-| `pc-os/lifecycle` | `onBeforeQuit`, `onBeforeClose`, `onPageHide` |
+| `pc-os/lifecycle` | `onBeforeQuit(handler)`, `onBeforeClose(handler)`, `onPageHide(handler)` — all scoped to the current `App(slot)` invocation; no window-ref args |
 | `pc-os/bus` | `on(topic, handler)`, `emit(topic, payload)` |
 | `pc-os/dialog` | imperative: `alertDialog`, `confirmDialog`, `promptDialog`, `customDialog` |
 | `pc-os/files` | imperative: `pickPath`, `showProperties`, `openQuickLook` |
 | `pc-os/notifications` | `showToast`, `showSnackbar` |
+| `pc-os/clipboard` | `readText`, `writeText`, `readFiles` (apps that copy/paste — Page, Sheet, Text, Paint) |
+| `pc-os/tray` | `register({id, icon, label, onClick, onContextMenu, attention?})`, `update(id, partial)`, `unregister(id)`, `flashActivity(id)` (apps that surface a running indicator — Amp, Buddies, Mail, Wire) |
+| `pc-os/intent` | `open(appId, slot)` for cross-app launch (Calendar → `intent.open("mail", { kind: "compose", to, subject })`); `dispatchUrl(url)` for scheme-routed deep links |
 
 ### `js/lib/pc-os-widgets/` — optional widget libs (4 widgets across 2 libs)
 
@@ -354,7 +363,6 @@ Window({
   noActivate?: boolean,
   noTaskButton?: boolean,
   trayId?: string,
-  classNames?: string,
   minimized?: boolean,
   minId?: string,
 
@@ -364,8 +372,10 @@ Window({
   dockAlign?: "start" | "center" | "end",
   userClosed?: boolean,
 
-  // Lifecycle
-  onClose?: (win) => void,
+  // Lifecycle — no host/DOM refs passed in
+  onClose?: () => void,
+  // Drag-drop into this window (system parses the drop, app gets the result)
+  onFileDrop?: (files: Array<{ path: string, name: string, blob: Blob }>) => void,
 }, ...children)
 ```
 

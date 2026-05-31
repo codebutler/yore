@@ -9,36 +9,75 @@
 // or pc-ui-dom).
 //
 // The style bag's `className`, `onClick`, and `state` are pulled off
-// by the renderer's writeStyleProp. `ref` and `hidden` are extracted
-// up here so h()'s ref-invocation and the renderer's attribute writer
-// can act on them at the host-element level.
+// by the renderer's writeStyleProp. `ref` and `hidden` (plus the
+// other DOM-attribute / aria-* / data-* passthroughs) ride at the
+// top level instead so h()'s ref-invocation and the renderer's
+// attribute writer (which also wraps function-valued props in
+// effects) act on them at the host element rather than getting
+// swallowed by the emotion class-generation pass.
 
 import { h } from "pc-ui";
 
-function liftHostProps(style) {
-  if (!style || typeof style !== "object" || Array.isArray(style)) return null;
-  const { ref, hidden, ...rest } = /** @type {any} */ (style);
-  /** @type {Record<string, any>} */
-  const lift = { style: rest };
-  if (ref != null) lift.ref = ref;
-  if (hidden != null) lift.hidden = hidden;
-  return lift;
+// Props that should land on the host element as native attributes /
+// event listeners / IDL props rather than getting collapsed into the
+// emotion style payload.
+const PASSTHROUGH_KEYS = new Set([
+  "ref",
+  "hidden",
+  "id",
+  "title",
+  "role",
+  "tabIndex",
+  "tabindex",
+  "draggable",
+  "contentEditable",
+  "contenteditable",
+  "spellcheck",
+]);
+function isPassthrough(key) {
+  if (PASSTHROUGH_KEYS.has(key)) return true;
+  if (key.startsWith("aria-") || key.startsWith("data-")) return true;
+  return false;
 }
 
-export const Box = (style, ...children) => {
-  const lift = liftHostProps(style);
-  if (lift) return h("box", lift, ...children);
-  return h("box", { style }, ...children);
-};
+// Split a single props bag into the {style, …passthroughs} h() shape.
+// If the caller passed an explicit `style:` key (object or thunk for
+// reactive CSS), honour it verbatim and lift any sibling passthroughs
+// alongside; otherwise treat the whole bag as the style payload and
+// pluck the passthroughs out.
+function splitProps(props) {
+  if (!props) return { style: null };
+  if (typeof props !== "object" || Array.isArray(props) || typeof props === "function") {
+    return { style: props };
+  }
+  if ("style" in props) {
+    const { style, ...rest } = /** @type {any} */ (props);
+    /** @type {Record<string, any>} */
+    const extra = {};
+    for (const [k, v] of Object.entries(rest)) {
+      if (isPassthrough(k)) extra[k] = v;
+    }
+    return { style, ...extra };
+  }
+  /** @type {Record<string, any>} */
+  const style = {};
+  /** @type {Record<string, any>} */
+  const extra = {};
+  for (const [k, v] of Object.entries(props)) {
+    if (isPassthrough(k)) extra[k] = v;
+    else style[k] = v;
+  }
+  return { style, ...extra };
+}
+
+export const Box = (props, ...children) => h("box", splitProps(props), ...children);
 
 export const Text = (style, value) => {
-  const lift = liftHostProps(style);
-  if (lift) return h("text", { ...lift, text: value });
-  return h("text", { style, text: value });
+  const { style: s, ...rest } = splitProps(style);
+  return h("text", { style: s, text: value, ...rest });
 };
 
 export const Image = (style, src) => {
-  const lift = liftHostProps(style);
-  if (lift) return h("image", { ...lift, src });
-  return h("image", { style, src });
+  const { style: s, ...rest } = splitProps(style);
+  return h("image", { style: s, src, ...rest });
 };

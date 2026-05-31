@@ -19,12 +19,10 @@ import {
   importCss,
   VStack,
   HStack,
-  Container,
-  Span,
-  Paragraph,
-  Code,
+  Box,
+  Label,
+  Icon,
   Button,
-  FieldLabel,
   TextField,
   TextArea,
   Tabs,
@@ -33,7 +31,7 @@ import {
   Statusbar,
   Tree,
   Select,
-  Iframe,
+  Webview,
 } from "pc-ui";
 
 import {
@@ -901,7 +899,7 @@ function Weave() {
             tooltip(el, "New page");
           },
         },
-        Span({ class: "px-icon px-plus" }),
+        Icon({ name: "px-plus" }),
       ),
       ToolButton(
         {
@@ -911,9 +909,9 @@ function Weave() {
             tooltip(el, "New folder");
           },
         },
-        Span({ class: "px-icon px-folder" }),
+        Icon({ name: "px-folder" }),
       ),
-      Span({ class: "weave-spacer" }),
+      Box({ className: "weave-spacer" }),
       ToolButton(
         {
           act: "view",
@@ -922,7 +920,7 @@ function Weave() {
             tooltip(el, "Open in Surf");
           },
         },
-        Span({ class: "px-icon px-external-link" }),
+        Icon({ name: "px-external-link" }),
       ),
     ),
     HStack(
@@ -932,8 +930,8 @@ function Weave() {
         hidden: () => !state.treeVisible,
         ref: (el) => mountTree(el),
       }),
-      Container({
-        class: "weave-pages-splitter",
+      Box({
+        className: "weave-pages-splitter",
         hidden: () => !state.treeVisible,
         ref: (el) => {
           // Resizable pages tree (persisted px width).
@@ -951,30 +949,30 @@ function Weave() {
           });
         },
       }),
-      Container(
+      Box(
         {
-          class: "weave-edit",
+          className: "weave-edit",
           ref: (el) => {
             editRowEl = el;
           },
         },
-        Container(
+        Box(
           {
-            class: "weave-area-wrap",
+            className: "weave-area-wrap",
             ref: (el) => {
               areaWrapEl = el;
             },
           },
-          Container({
-            class: "weave-text",
+          Box({
+            className: "weave-text",
             ref: (el) => {
               editorHost = el;
               mountEditor();
             },
           }),
         ),
-        Container({
-          class: "weave-splitter",
+        Box({
+          className: "weave-splitter",
           hidden: () => !state.previewing,
           ref: (el) => {
             wireSplitter(el, {
@@ -992,9 +990,9 @@ function Weave() {
             });
           },
         }),
-        Container(
+        Box(
           {
-            class: "weave-preview",
+            className: "weave-preview",
             hidden: () => !state.previewing,
           },
           Tabs({
@@ -1012,40 +1010,44 @@ function Weave() {
                 value: "console",
                 label: [
                   "Console",
-                  Span({
-                    class: "console-badge",
-                    hidden: () => state.consoleErrorCount === 0,
-                    text: () => (state.consoleErrorCount ? String(state.consoleErrorCount) : ""),
-                  }),
+                  Box(
+                    {
+                      className: "console-badge",
+                      hidden: () => state.consoleErrorCount === 0,
+                    },
+                    Label({
+                      text: () => (state.consoleErrorCount ? String(state.consoleErrorCount) : ""),
+                    }),
+                  ),
                 ],
               },
             ],
           }),
-          Container(
-            { class: "weave-dev-views" },
-            Iframe({
-              class: "weave-preview-frame",
+          Box(
+            { className: "weave-dev-views" },
+            Webview({
+              className: "weave-preview-frame",
               sandbox: "allow-same-origin",
               "aria-label": "Preview",
               ref: (el) => {
                 previewFrameEl = el;
               },
             }),
-            Container({
-              class: "weave-store dev-view",
+            Box({
+              className: "weave-store dev-view",
               hidden: () => state.devView !== "store",
               ref: (el) => {
                 storeEl = el;
               },
             }),
-            Container(
+            Box(
               {
-                class: "weave-request dev-view",
+                className: "weave-request dev-view",
                 hidden: () => state.devView !== "request",
               },
-              FieldLabel(
-                { class: "req-row" },
-                Span({}, "Method"),
+              Box(
+                { className: "req-row" },
+                Label({ text: "Method" }),
                 Select({
                   className: "req-method",
                   options: [
@@ -1058,9 +1060,9 @@ function Weave() {
                   },
                 }),
               ),
-              FieldLabel(
-                { class: "req-row" },
-                Span({}, "Path"),
+              Box(
+                { className: "req-row" },
+                Label({ text: "Path" }),
                 TextField({
                   className: "req-path",
                   spellcheck: false,
@@ -1071,9 +1073,9 @@ function Weave() {
                   },
                 }),
               ),
-              FieldLabel(
-                { class: "req-row" },
-                Span({}, "Query"),
+              Box(
+                { className: "req-row" },
+                Label({ text: "Query" }),
                 TextField({
                   className: "req-query",
                   spellcheck: false,
@@ -1084,9 +1086,9 @@ function Weave() {
                   },
                 }),
               ),
-              FieldLabel(
-                { class: "req-row req-row-area" },
-                Span({}, "POST body"),
+              Box(
+                { className: "req-row req-row-area" },
+                Label({ text: "POST body" }),
                 TextArea({
                   className: "req-post",
                   spellcheck: false,
@@ -1097,21 +1099,21 @@ function Weave() {
                   },
                 }),
               ),
-              Paragraph(
-                { class: "req-hint" },
-                "Read by ",
-                Code({}, "Req.method"),
-                " / ",
-                Code({}, "Req.path"),
-                " / ",
-                Code({}, 'Req.query("…")'),
-                " / ",
-                Code({}, 'Req.post("…")'),
-                ". Previews never persist, so POST handlers are safe to test here.",
+              Box(
+                { className: "req-hint" },
+                Label({ text: "Read by " }),
+                Label({ text: "Req.method", className: "req-hint-code" }),
+                Label({ text: " / " }),
+                Label({ text: "Req.path", className: "req-hint-code" }),
+                Label({ text: " / " }),
+                Label({ text: 'Req.query("…")', className: "req-hint-code" }),
+                Label({ text: " / " }),
+                Label({ text: 'Req.post("…")', className: "req-hint-code" }),
+                Label({ text: ". Previews never persist, so POST handlers are safe to test here." }),
               ),
             ),
-            Container({
-              class: "weave-console dev-view",
+            Box({
+              className: "weave-console dev-view",
               hidden: () => state.devView !== "console",
               ref: (el) => {
                 consoleEl = el;
@@ -1135,10 +1137,10 @@ function Weave() {
           },
           onClick: toggleTree,
         },
-        Span({ class: "px-icon px-sidebar", "aria-hidden": "true" }),
+        Icon({ name: "px-sidebar" }),
       ),
-      Span({
-        class: "weave-status-text",
+      Label({
+        className: "weave-status-text",
         text: () => state.statusText,
       }),
       Button(
@@ -1153,9 +1155,10 @@ function Weave() {
           },
           onClick: togglePreview,
         },
-        Span({
-          class: () => "px-icon " + (state.previewing ? "px-eye" : "px-eye-off"),
-          "aria-hidden": "true",
+        Box({
+          style: () => ({
+            className: "px-icon " + (state.previewing ? "px-eye" : "px-eye-off"),
+          }),
         }),
       ),
     ),

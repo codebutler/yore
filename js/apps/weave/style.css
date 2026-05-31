@@ -194,7 +194,8 @@
 .req-row-area { align-items: flex-start; }
 .req-row textarea { min-height: 60px; resize: vertical; }
 .req-hint { color: rgb(var(--c-fg) / 0.6); font-size: 12px; line-height: 1.5; }
-.req-hint code {
+.req-hint-code {
+  font-family: "Geist Mono", monospace;
   background: rgb(var(--c-accent) / 0.1);
   padding: 0 3px;
   border-radius: 2px;

@@ -1,7 +1,7 @@
 # pc-ui v2 — fresh-start design spec
 
 > **Status:** spec / pre-implementation
-> **Supersedes:** the in-progress refactor on branch `claude/jolly-sagan-aH8AO` (archived as proof of concept; see "Lessons from v1" appendix below)
+> **Supersedes:** the in-progress refactor on branch `claude/jolly-sagan-aH8AO` (archived as proof of concept; see "Lessons from v1" section below)
 > **Related:** canvas backend → separate spec (`2026-05-31-pc-ui-canvas-design.md`)
 
 ## Vision
@@ -12,7 +12,7 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
 
 ## Goals
 
-1. **Rich semantic widget catalog (~59 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
+1. **Rich semantic widget catalog (~60 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
 2. **Zero DOM API access in app code.** Apps run in SES Compartments where `document`, `window`, `Element`, `XMLHttpRequest`, `IndexedDB`, etc. are not in scope. Apps physically cannot reach the DOM — not even if they try.
 3. **Webview `onLoad` callback is the only DOM seam.** Apps that drive foreign HTML (Surf, Mail body preview, Text markdown preview) get a reference to the iframe's contentWindow inside `onLoad`. The lint + module-map setup carves out exactly this one path; everywhere else, DOM is unreachable.
 4. **Lightly-styled apps.** App code reads as widget composition + business logic + service calls. No 50-line `bodyStyle = {...}` objects at module top. No `el.classList.add(...)` for state. No `document.createElement(...)` for structure.
@@ -84,27 +84,35 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
 │ SES Compartment — one per launched app                       │
 │  endowments: {}                                              │
 │  module map:                                                 │
-│    "pc-ui"            → js/lib/pc-ui-dom/index.js           │
-│    "pc-os/vfs"        → js/lib/pc-os/vfs.js                 │
-│    "pc-os/network"    → js/lib/pc-os/network.js             │
-│    "pc-os/identity"   → js/lib/pc-os/identity.js            │
-│    "pc-os/mail"       → js/lib/pc-os/mail.js                │
-│    "pc-os/buddies"    → js/lib/pc-os/buddies.js             │
-│    "pc-os/storage"    → js/lib/pc-os/storage.js             │
-│    "pc-os/time"       → js/lib/pc-os/time.js                │
-│    "pc-os/lifecycle"  → js/lib/pc-os/lifecycle.js           │
-│    "pc-os/bus"        → js/lib/pc-os/bus.js                 │
-│    "pc-os/dialog"     → js/lib/pc-os/dialog.js              │
-│    "pc-os/files"      → js/lib/pc-os/files.js               │
-│    "pc-os/notifications" → js/lib/pc-os/notifications.js    │
-│    "pc-os/clipboard"  → js/lib/pc-os/clipboard.js           │
-│    "pc-os/tray"       → js/lib/pc-os/tray.js                │
-│    "pc-os/intent"     → js/lib/pc-os/intent.js              │
-│    "pc-os/audio"      → js/lib/pc-os/audio.js               │
-│    "pc-os/midi"       → js/lib/pc-os/midi.js                │
-│    "pc-os/window"     → js/lib/pc-os/window.js              │
-│    "pc-os-widgets/files"  → js/lib/pc-os-widgets/files.js   │
-│    "pc-os-widgets/collab" → js/lib/pc-os-widgets/collab.js  │
+│    "pc-ui"               → js/lib/pc-ui-dom/index.js         │
+│    "pc-os/vfs"           → js/lib/pc-os/vfs.js               │
+│    "pc-os/network"       → js/lib/pc-os/network.js           │
+│    "pc-os/identity"      → js/lib/pc-os/identity.js          │
+│    "pc-os/mail"          → js/lib/pc-os/mail.js              │
+│    "pc-os/buddies"       → js/lib/pc-os/buddies.js           │
+│    "pc-os/storage"       → js/lib/pc-os/storage.js           │
+│    "pc-os/time"          → js/lib/pc-os/time.js              │
+│    "pc-os/lifecycle"     → js/lib/pc-os/lifecycle.js         │
+│    "pc-os/bus"           → js/lib/pc-os/bus.js               │
+│    "pc-os/dialog"        → js/lib/pc-os/dialog.js            │
+│    "pc-os/files"         → js/lib/pc-os/files.js             │
+│    "pc-os/notifications" → js/lib/pc-os/notifications.js     │
+│    "pc-os/clipboard"     → js/lib/pc-os/clipboard.js         │
+│    "pc-os/tray"          → js/lib/pc-os/tray.js              │
+│    "pc-os/intent"        → js/lib/pc-os/intent.js            │
+│    "pc-os/audio"         → js/lib/pc-os/audio.js             │
+│    "pc-os/midi"          → js/lib/pc-os/midi.js              │
+│    "pc-os/window"        → js/lib/pc-os/window.js            │
+│    "pc-os/keyboard"      → js/lib/pc-os/keyboard.js          │
+│    "pc-os/media"         → js/lib/pc-os/media.js             │
+│    "pc-os/menu"          → js/lib/pc-os/menu.js              │
+│    "pc-os/wallpaper"     → js/lib/pc-os/wallpaper.js         │
+│    "pc-os/screensaver"   → js/lib/pc-os/screensaver.js       │
+│    "pc-os/net-fs"        → js/lib/pc-os/net-fs.js            │
+│    "pc-os/net-web"       → js/lib/pc-os/net-web.js           │
+│    "pc-os/wren"          → js/lib/pc-os/wren.js              │
+│    "pc-os-widgets/files"  → js/lib/pc-os-widgets/files.js    │
+│    "pc-os-widgets/collab" → js/lib/pc-os-widgets/collab.js   │
 │                                                              │
 │  // js/apps/<id>/index.js, loaded into the compartment       │
 │  import { Window, Sidebar, ListView } from "pc-ui";          │
@@ -155,7 +163,46 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
   - `Function` constructor (disabled by SES)
   - dynamic `import()` (only resolves to the module map)
   - prototype mutation (frozen built-ins)
-- The Webview widget's `onLoad: (frameWin) => {...}` callback is the single carved-out seam. The lint rule allows DOM API access *inside* an `onLoad` callback body. Verified at PR time; not enforceable at runtime (the callback runs inside the compartment, but `frameWin` is a real `Window` reference passed across the boundary).
+
+### DOM seams
+
+The framework has **exactly one** DOM seam exposed to apps:
+
+- **`Webview.onLoad(frameWin)`** — receives the iframe's `contentWindow` after load. DOM access inside this callback body is permitted by the lint rule. Used by Surf, Mail body preview, Text markdown preview.
+
+The lint rule (custom oxlint check or AST script in CI) flags `document.*`, `window.*`, `Element`, `HTMLElement`, `Node`, `Range`, `Selection`, etc. anywhere in `js/apps/**` and `js/lib/{pc-ui,pc-os,pc-os-widgets}/**` except inside an `onLoad` callback whose enclosing widget call is `Webview(...)`. The carve-out is identified by AST shape, not comment.
+
+There are **no other DOM seams in app surfaces**. Specifically:
+
+- `CodeEditor` does NOT expose the underlying CodeMirror `EditorView`. Advanced needs (linting, LSP) go through the controller (`registerLinter`, future `addExtension(spec)`).
+- `customDialog` body is a `WidgetTree`. There is no `onMount(root: HTMLElement)` callback.
+- All other widget controllers (`BoxController`, `RichTextController`, `CodeEditorController`, etc.) expose only typed methods over their owned state; they do not return live DOM nodes.
+
+When a new widget is proposed and its API would require a DOM seam, the proposal must justify why a controller method cannot cover it. The default answer is "extend the controller."
+
+### Widget implementation model
+
+Widget signatures exposed to apps via `pc-ui` are **declarative**. The thing that actually runs in the browser is the host-realm implementation. Two realms, same name.
+
+```
+[Host realm — full DOM access; js/lib/pc-ui-dom/ runs here]
+  Box impl         → host-realm Solid component using <div ref={el => ...}>
+  CodeEditor impl  → grabs ref on a Box, calls EditorView.create({ parent: el, ... })
+  RichTextEditor   → grabs ref on a Box, instantiates ProseMirror against it
+  Spreadsheet      → grabs refs on inner cells for the cell-editor overlay
+  Webview impl     → grabs ref on an <iframe>, listens for load, forwards frameWin to app
+
+[App compartment — DOM-blind]
+  import { CodeEditor } from "pc-ui";
+  CodeEditor({ language: "js", onChange: ... });
+  // ↑ returns a WidgetSpec (plain data). Never sees a ref. No DOM identity.
+```
+
+Primitives (`Box`, `Canvas`, etc.) accept an internal `ref: (el: HTMLElement) => void` prop in their host-realm implementation. The SES module map's proxy for `pc-ui` strips `ref` (and any other host-only prop) from compartment-originated calls — apps that pass `{ ref: ... }` get it silently dropped, and the lint rule flags it at PR time.
+
+The same model covers embedded third-party libraries: CodeMirror, ProseMirror, the iframe DOM, `<canvas>` 2D / WebGL contexts, FluidSynth's `<audio>` node — every one of these is instantiated inside a host-realm widget impl, captured in a closure variable, and exposed to apps only through the widget's controller surface. The DOM never crosses into the app compartment.
+
+`Webview.onLoad(frameWin)` is the only widget that deliberately forwards a host-realm reference *across* the membrane. Every other widget keeps the reference internal.
 
 ### Module imports inside an app
 
@@ -195,6 +242,18 @@ type AppManifest = {
   // For "wallpaper" and "screensaver":
   preview?: string,                      // path to a still preview image (settings UI)
   // (Mutually exclusive — only one active at a time, enforced by the system.)
+
+  // Plugins this app contributes to other apps. Gathered by the system at
+  // boot from all registered manifests. The function refs resolve against
+  // the providing app's compartment exports — Calendar's `previewInvite`
+  // export runs in Calendar's compartment, returns a widget tree, which
+  // Mail renders inside its own window. No imperative cross-app
+  // registration; plugins are declarative and discoverable via grep.
+  plugins?: {
+    [hostService: string]: {                        // e.g. "pc-os/mail"
+      [hookName: string]: string;                   // exported function name
+    };
+  };
 };
 ```
 
@@ -235,6 +294,31 @@ preview(id: string, durationMs?: number): Promise<void>;
 ```
 
 Apps' `App()` functions for wallpapers/screensavers are otherwise identical to windowed apps — they import from `pc-ui` and `pc-os/*` the same way, but their returned widget tree is mounted in a different system slot.
+
+**Manifest plugins** let one app contribute a behavior to another without imperative cross-app registration. Example: Calendar contributes an invite previewer that Mail uses to render calendar-invite envelopes inside its preview pane.
+
+```js
+// js/apps/calendar/manifest.js
+export const manifest = {
+  id: "calendar",
+  title: "Calendar",
+  icon: "calendar",
+  kind: "app",
+  plugins: {
+    "pc-os/mail": {
+      previewRenderer: "renderInvitePreview",   // exported by calendar's index.js
+    },
+  },
+};
+
+// js/apps/calendar/index.js
+export function renderInvitePreview(mail) {
+  if (mail.body.kind !== "calendar-invite") return null;   // unmatched → fall through
+  return Card({ title: mail.body.summary }, /* ...widgets... */);
+}
+```
+
+The system gathers all `plugins[<service>]` entries at boot and exposes the merged list to the host service. Mail's preview pane reads `mail.getPreviewRenderers()` (each entry carries the providing `appId` + `render` callable) and invokes the first one that matches. The renderer is called in Calendar's compartment; its widget-tree return is rendered inside Mail's window.
 
 ## App instance model
 
@@ -301,7 +385,7 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 - **`Window({ onBeforeClose?: () => boolean | Promise<boolean> })`** — return `false` to abort the close (used by document apps for "unsaved changes" prompts). Receives no args; the close target is the window itself.
 - **`DocumentWindow` widget** owns save/draft/dirty/rename/recents for document apps. Apps describe the file type and supply the editor body; the widget handles the rest, including the unsaved-changes flow.
 
-## Widget catalog (59 widgets)
+## Widget catalog (60 widgets)
 
 ### Scrolling
 
@@ -349,7 +433,7 @@ AppRoot({ id: "amp", theme: { "--cb-scrollbar-width": "10px" } }, ...)
   onWheel?: (e: WheelEvent) => void,
 
   // Drag-and-drop (Filer file moves, Slide object reorder, cross-app drag).
-  // The system projects a sanitized DataPayload over the underlying
+  // The system projects a sanitized DragPayload over the underlying
   // DataTransfer — apps can't reach the live DataTransfer (would expose
   // foreign realm DOM refs across compartments).
   onDragStart?: (payload: DragPayload, point: { x: number, y: number }) => void,
@@ -395,7 +479,7 @@ type DragPayload = {
 
 Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-path", "/Home/Doc.txt")`); drop targets read via `payload.getData(mime)`. Cross-app drags work — the system marshals data through the real DataTransfer.
 
-### `js/lib/pc-ui/` — universal (10 widgets)
+### `js/lib/pc-ui/` — universal (11 widgets)
 
 | Path | Exports |
 |---|---|
@@ -408,7 +492,7 @@ Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-pat
 | `widgets/icon.js` | `Icon` (props: `name`, `size`, `color`) |
 | `widgets/tooltip.js` | `Tooltip` (declarative wrapper) |
 
-### `js/lib/pc-ui-dom/widgets/` — DOM backend (39 widgets)
+### `js/lib/pc-ui-dom/widgets/` — DOM backend (49 widgets)
 
 **Form (14)**
 
@@ -458,17 +542,18 @@ Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-pat
 | `tabs.js` | `Tabs` (variants: `default`/`subtle`/`segmented`/`pills`; sizes `sm`/`md`; optional `reorderable?: boolean` for drag-to-reorder — Surf tabs, Wire panes) |
 | `menu.js` | `Menu` (declarative popup) |
 | `context-menu.js` | `ContextMenu` (right-click) |
-| `popover.js` | `Popover` — anchored floating UI. Props: `anchor`, `placement` (12 positions), `open`, `onClose`, optional `arrow`. For Page's link editor on selection, Sheet's cell editor overlay, Slide's selection-following format bar, Calendar's quick-edit, Mail's recipient autocomplete. |
+| `popover.js` | `Popover` — anchored floating UI. Props: `anchor`, `placement` (12 positions), `open`, `onClose`, `arrow?`, `closeOnFocusLoss?`, `closeOnClickOutside?`, `closeOnEsc?`. See "Popup lifecycle and coordination" for cascade defaults. For Page's link editor on selection, Sheet's cell editor overlay, Slide's selection-following format bar, Calendar's quick-edit, Mail's recipient autocomplete. |
 | `list-tile.js` | `ListTile` (leading + title + subtitle + trailing) |
 | `list-view.js` | `ListView` — virtualized list. Props: `layout: "list" \| "grid"` (the grid mode covers Glyphs's 2000-tile 2D virtualization), `tail?: boolean` (auto-pin to bottom on append — ChatLog in Buddies / Wire lobby), `reorderable?: boolean` + `onReorder(from, to)` (drag-to-reorder — Amp playlist, Surf bookmarks). |
 | `virtual-grid.js` | `VirtualGrid` — alias / specialized export. ListView in grid mode is the underlying engine. Exists for discoverability + Glyphs-style 2D scrolls. |
 | `tree.js` | `Tree` (data-driven, expand/collapse + selection) |
 
-**Data (3)**
+**Data (4)**
 
 | Path | Exports |
 |---|---|
-| `table.js` | `Table` (TanStack-backed data grid; variants `default`/`compact`/`comfortable`) |
+| `table.js` | `Table` (TanStack-backed data grid; variants `default`/`compact`/`comfortable`) — read-oriented (sorting, column drag, sticky thead) |
+| `spreadsheet.js` | `Spreadsheet` — editable 2D grid with formula bar, cell-editor overlay, column/row resize, multi-cell selection, image-overlay layer. The editable counterpart to `Table`. Used by Sheet. See "Key widget signatures → Spreadsheet" |
 | `empty.js` | `Empty` (variants: `default`/`overlay`; sizes `sm`/`md`/`lg`) |
 | `progress.js` | `Progress` (variants: `default`/`thin`/`spinner`/`indeterminate-pulse`/`level`) — `level` is a discrete tick indicator (low/medium/high colored segments) for signal strength, audio levels, capacity gauges |
 
@@ -476,8 +561,8 @@ Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-pat
 
 | Path | Exports |
 |---|---|
-| `app-root.js` | `AppRoot` — the root every app returns from `App()`. Props: `id: string` (required, matches registry), `theme?: ThemeOverride` (per-app token overrides). Children: Window(s) + Effects widgets (TrayIcon, etc.). Provides app-level Solid context for nested widgets. |
-| `window.js` | `Window` (full chrome opts via props — see Window Chrome section) |
+| `app-root.js` | `AppRoot` — optional wrapper for apps that need theme overrides on chrome CSS custom properties or want to scope app-level Solid context. Props: `id: string` (matches registry), `theme?: ThemeOverride`. Children: Window(s) + Effects widgets. If an app's `App()` returns a `Window` (or `For`/`Canvas`) directly, the system wraps it in an implicit `AppRoot({ id: <manifestId> })` — so AppRoot is only authored explicitly when overrides are needed (Stickies, Amp, Butler). |
+| `window.js` | `Window` (full chrome opts via props — see "Window chrome" section) |
 | `document-window.js` | `DocumentWindow` (save/draft/dirty/rename/recents/exporter for Page/Sheet/Text/Paint) |
 | `dialog.js` | `Dialog` (base; used by `pc-os/dialog` imperative functions internally) |
 
@@ -488,7 +573,7 @@ Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-pat
 | `img.js` | `Img` (raw `<img>`) |
 | `video.js` | `Video` |
 | `audio.js` | `Audio` |
-| `webview.js` | `Webview` (`<iframe sandbox>`; `onLoad: (frameWin) => {...}` is the sole DOM seam) |
+| `webview.js` | `Webview` (`<iframe sandbox>`; `onLoad: (frameWin) => {...}` is the framework's sole app-visible DOM seam — see "DOM seams" in Architecture) |
 
 **Effects (3)** — widgets that contribute side effects rather than visible DOM inside the parent
 
@@ -496,39 +581,44 @@ Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-pat
 |---|---|
 | `transition.js` | `Transition` — enter/exit animations for mount/unmount cases (`in`, `duration`, `enterFrom`/`enterTo`/`exitFrom`/`exitTo` style objects). Internally CSS-driven (no JS tweening). |
 | `tray-icon.js` | `TrayIcon` — declarative wrapper over `pc-os/tray`. Mount → `register({...})`; reactive prop change → `update`; unmount → `unregister`. Renders no DOM inside the parent; the chip is painted by the system taskbar observing the tray service. |
-| `keyboard-shortcut.js` | `KeyboardShortcut` — declarative wrapper over `pc-os/keyboard`. Props: `{ keys: string \| string[], scope?: "window" \| "app" \| "global", when?: boolean \| (() => boolean), action: () => void, preventDefault?: boolean }`. Mount → register; unmount → unregister. Multiple shortcuts → multiple widgets. |
+| `keyboard-shortcut.js` | `KeyboardShortcut` — declarative wrapper over `pc-os/keyboard`. Props: `{ keys: string \| string[], scope?: "window" \| "app" \| "global", when?: boolean \| (() => boolean), action: (e: KeyboardEvent) => boolean \| void, preventDefault?: boolean }`. `action` may return `true` to consume the event (stops cascade to lower-priority shortcuts / browser default). Mount → register; unmount → unregister. For whole-keyboard apps (Doom, Tetris, Pinball), pair with `Window({ captureKeyboard: true })` to grab capture-phase first. |
 
 **System chrome widgets are NOT in pc-ui.** Taskbar, Desktop, StartMenu, BootCurtain, etc. live in `js/system/widgets/` and are not exported through the `pc-ui` module specifier. The system imports them directly. Apps that try to import them get a module-not-found error (and shouldn't need to — system chrome is system business).
 
 See "System chrome widgets" section below for the listing.
 
-### `js/lib/pc-os/` — services (21 modules)
+### `js/lib/pc-os/` — services (26 modules)
 
 Exposed to app compartments via SES module map. NOT widgets — these are imperative service APIs.
 
 | Module | Surface |
 |---|---|
-| `pc-os/vfs` | `stat`, `list`, `readBlob`, `readURL`, `write`, `mkdir`, `moveToTrash`, `pathFor`, `subscribe` |
-| `pc-os/network` | `ensureOnline`, `getTrystero`, presence helpers |
-| `pc-os/identity` | `current`, `loadOrCreate`, `setScreenName`, `setProfile`, `setPref` |
-| `pc-os/mail` | `sendEnvelope`, `TOPIC_RECEIVED`, store helpers |
-| `pc-os/buddies` | `getRoster`, `getStatus`, `joinChatRoom`, `broadcastPresence` |
+| `pc-os/vfs` | `stat`, `list`, `readBlob`, `readURL`, `write`, `mkdir`, `moveToTrash`, `pathFor`, `statById`, `subscribe`, `followById` (inode-keyed rename/move/delete tracking) |
+| `pc-os/network` | `ensureOnline`, `isOnline`, `onConnectionChange`, `joinRoom`, `broadcastPresence`, `getPresence`, `openWebSocket` (WebSocket-shaped channel over Trystero, used by WASM apps like Doom) |
+| `pc-os/identity` | `current`, `loadOrCreate`, `setScreenName`, `setProfile`, `setPref`, `getPref`, `onChange`, `sign`, `verify` |
+| `pc-os/mail` | `sendEnvelope`, `listInbox`, `get`, `markRead`, `archive`, `moveToTrash`, `TOPIC_RECEIVED`, `getPreviewRenderers` (gathered from app manifests' `plugins['pc-os/mail']`) |
+| `pc-os/buddies` | `getRoster`, `getStatus`, `joinChatRoom`, `broadcastPresence` (scoped to buddies state — distinct from `pc-os/network.broadcastPresence` which is per-room) |
 | `pc-os/storage` | typed key/value (localStorage facade with namespacing per app) |
 | `pc-os/time` | `now()` (mockable wall clock) |
-| `pc-os/lifecycle` | `onBeforeQuit(handler)`, `onBeforeClose(handler)`, `onPageHide(handler)` — all scoped to the current `App(slot)` invocation; no window-ref args |
+| `pc-os/lifecycle` | `onBeforeQuit(handler)`, `onPageHide(handler)`, `quit()` — all scoped to the calling app's compartment. Per-window close hooks live on the `Window` widget (`onClose`/`onBeforeClose` props), not here. |
 | `pc-os/bus` | `on(topic, handler)`, `emit(topic, payload)` |
-| `pc-os/dialog` | imperative: `alertDialog`, `confirmDialog`, `promptDialog`, `customDialog` |
+| `pc-os/dialog` | imperative: `alertDialog`, `confirmDialog`, `promptDialog`, `customDialog`, `aboutDialog` |
 | `pc-os/files` | imperative: `pickPath`, `showProperties`, `openQuickLook` |
 | `pc-os/notifications` | `showToast`, `showSnackbar` |
-| `pc-os/clipboard` | `readText`, `writeText`, `readFiles` (Page, Sheet, Text, Paint) |
-| `pc-os/tray` | `register({id, icon, label, onClick, onContextMenu, attention?})`, `update(id, partial)`, `unregister(id)`, `flashActivity(id)` (Amp, Buddies, Mail, Wire) |
+| `pc-os/clipboard` | `readText`, `writeText`, `read`, `write`, `readImage`/`writeImage`, `readHtmlOrText`, `readFiles`, `hasType` |
+| `pc-os/tray` | `register({id, icon, label, onClick, onContextMenu, attention?, badge?})`, `update(id, partial)`, `unregister(id)`, `flashActivity(id)`, `has(id)` (Amp, Buddies, Mail, Wire) |
 | `pc-os/intent` | `open(appId, slot)` for cross-app launch (Calendar → `intent.open("mail", { kind: "compose", to, subject })`); `onReceive(handler)` to receive intents directed at the calling app; `dispatchUrl(url)` for scheme-routed deep links |
 | `pc-os/audio` | `getAudioCtx()` returns a managed AudioContext (one per page; resumed on first user gesture); `getMasterGain()`; `loadScript(url)` / `loadWorklet(url)` (Amp, Flick, Groove, Tetris — anything that produces sound) |
-| `pc-os/midi` | `FluidSynthBackend` factory (the shared FluidSynth engine — Amp + Tetris instantiate independent instances on top of the same loaded soundfont) |
-| `pc-os/window` | `bringToFront(instanceKey)` — focus an already-open window by its instanceKey, used inside an `onReceive` handler when the requested slot matches an existing window |
-| `pc-os/keyboard` | `register({keys, scope, when, action, preventDefault})`, `unregister(id)` — global/window/app-scoped keyboard shortcuts. Wrapped by the `KeyboardShortcut` widget for declarative use. |
+| `pc-os/midi` | `createFluidSynth(opts?)` — the shared FluidSynth engine. Amp + Tetris instantiate independent instances on top of the same loaded soundfont. |
+| `pc-os/window` | `bringToFront(instanceKey)`, `close(instanceKey)`, `listOpen()`, `getCluster(group)` (reactive read-only cluster state: lead, members, dockLayout — Amp queries this to drive its dock-target chain) |
+| `pc-os/keyboard` | `register({keys, scope, when, action, preventDefault})` returning an unregister function. Global/window/app-scoped keyboard shortcuts. Wrapped by the `KeyboardShortcut` widget for declarative use. |
 | `pc-os/media` | `getUserMedia(constraints)`, `enumerateDevices()`, `getDisplayMedia()` — facade over `navigator.mediaDevices` (which SES blocks). Required by Cam, future video chat features. |
 | `pc-os/menu` | `openMenu({x, y, items, onClose?})`, `openContextMenu(x, y, items)`, `closeAllMenus()` — imperative entry for the same renderer the declarative `Menu` / `MenuButton` / `ContextMenu` widgets use. Apps reach for this when items are computed dynamically at trigger time (tray right-click, custom click handlers in a Canvas, etc.). |
+| `pc-os/wallpaper` | `list`, `getActive`, `setActive`, `getObstacleMask` (reactive list of window-occupied rects), `gridCellSize` (10), `onObstaclesChange(handler)` — used by Settings to pick wallpapers, by wallpaper apps themselves to avoid painting over windows, and by toy-shell wallpapers (Snake, Arkanoid, etc.) to align entities to the desktop grid. |
+| `pc-os/screensaver` | `list`, `getActive`, `setActive`, `getIdleSeconds`, `setIdleSeconds`, `preview` |
+| `pc-os/net-fs` | P2P file share — `publish(folderPath, opts)`, `subscribe(peerPubkey)`, `transfer(opts)`, `cancel(id)`, `progress(id)`, `library`/`partials` queries. Backs Wire. |
+| `pc-os/net-web` | P2P web-site publishing — `publish(siteId, files)`, `resolve(siteId)`, `fetch(siteId, path)`, `config`. Backs Weave and Surf. |
+| `pc-os/wren` | WASM Wren VM — `createVM(opts?)` returns `{ interpret(source), call(receiver, signature, args), bindForeign(...), dispose() }`. Backs Weave's plugin model. |
 
 ### `js/lib/pc-os-widgets/` — optional widget libs (4 widgets across 2 libs)
 
@@ -603,11 +693,19 @@ Window({
 
   // Lifecycle — no host/DOM refs passed in
   onClose?: () => void,
+  onBeforeClose?: () => boolean | Promise<boolean>,   // return false to abort the close (unsaved-changes prompt)
   // Drag-drop into this window (system parses the drop, app gets the result)
   onFileDrop?: (files: Array<{ path: string, name: string, blob: Blob }>) => void,
   // Window focus state (replaces v1's activeWin globals)
   onActivate?: () => void,                       // this window became the focused window
   onDeactivate?: () => void,                     // focus moved off this window
+
+  // Keyboard
+  captureKeyboard?: boolean,                     // when true and the window is focused, this window's
+                                                 // KeyboardShortcuts run capture-phase and can consume
+                                                 // (return true from action). Used by whole-keyboard apps
+                                                 // — Doom takes WASD before browser scroll; Page/Sheet
+                                                 // /Paint trap Cmd+S etc. before the browser save prompt.
 }, ...children)
 ```
 
@@ -668,8 +766,7 @@ Build widgets driven by app needs, not by spec completeness. Each phase ends wit
 - A hello-world app: one Window containing one Label.
 
 ### Phase 1 — Foundation (1 sprint)
-- 5 primitives (Box, Text, Image, Canvas, Stack).
-- 5 universal widgets (Label, Button, Icon, Tooltip, styled).
+- Universal layer: Box, Text, Image, Canvas, VStack/HStack/Grid (Stack family), Label, Button, Icon, Tooltip, plus the `styled()` factory.
 - Window widget with full chrome opt prop surface.
 - Spec page app skeleton.
 
@@ -684,16 +781,16 @@ Build widgets driven by app needs, not by spec completeness. Each phase ends wit
 - Demonstrates a singleton app with simple reactive state.
 
 ### Phase 4 — Text editor (1 sprint)
-- Drives: DocumentWindow, TextField, TextArea, CollabStatus (from pc-os-widgets/collab), Webview (markdown preview pane).
-- `pc-os/lifecycle`: `onBeforeClose` for dirty-prompt.
+- Drives: DocumentWindow, TextField, TextArea, CodeEditor (Text is plain-language), CollabStatus (from pc-os-widgets/collab), Webview (markdown preview pane).
+- `Window.onBeforeClose` for dirty-prompt; `pc-os/vfs.followById` for inode-based rename tracking.
 
 ### Phase 5 — Mail (1-2 sprints)
-- Drives: Table, FormField, Webview (HTML body render with `onLoad` callback for link interception), Avatar/Identicon, Banner.
+- Drives: Table, FormField, Webview (HTML body render with `onLoad` callback for link interception), Identicon, Banner.
 - `pc-os/mail`, `pc-os/identity`, `pc-os/notifications`.
 - Multi-window: compose opens a separate Window.
 
 ### Phase 6 — Page + Sheet (2 sprints)
-- Drives: complex Table interactions, more form widgets, possibly AppBar.
+- Drives: RichTextEditor with `insertCustomBlock` (Page's fancytext + clipart), Spreadsheet (Sheet's editable grid + formula bar + image overlays), more form widgets, possibly AppBar.
 - Document apps fully exercise DocumentWindow.
 
 ### Phase 7 — Calendar + Viewer + Hearts + Solitaire (2-3 sprints)
@@ -704,6 +801,8 @@ Build widgets driven by app needs, not by spec completeness. Each phase ends wit
 ### Phase 8 — Long tail (open-ended)
 - The remaining 30+ apps. Should be mechanical at this point — catalog is settled, patterns are established.
 - Visual-regression apps that don't go through this branch's POC: Notes, Tasks, Groove, Settings, etc.
+- Net apps (Wire / Weave / Surf) port to `pc-os/net-fs` / `pc-os/net-web` / `pc-os/wren`.
+- Wallpapers (Conway, Pipes, Mandelbrot, Sonar, etc.) port through `pc-os/wallpaper`'s obstacle-mask + grid surface; toy-shell wallpapers (Snake, Arkanoid, Chomp, Invaders, Walls, Turing) port at the same time.
 
 ### Canvas-rendering apps
 Doom, Pinball, Mines, Tetris, toy shells, the Paint canvas, the Slide stage canvas, the Amp viz — all wait for the canvas spec (`2026-05-31-pc-ui-canvas-design.md`).
@@ -723,6 +822,8 @@ AppRoot({
   // Plus app-level Solid context (id, theme) available to all descendants
 }, ...children: Array<WindowTree | EffectsWidget>)
 ```
+
+**AppRoot is optional.** Apps that don't need theme overrides simply return their `Window` (or `For` over windows, or `Canvas` for wallpapers/screensavers) directly from `App()`. The system wraps the return in an implicit `AppRoot({ id: <manifestId> })` so app-level Solid context is always available. Apps author an explicit `AppRoot` only when they need to pass `theme` or otherwise override the implicit root.
 
 **Chrome customization happens through `theme` overrides on CSS custom properties.** v1 apps that styled their own window chrome (Stickies's note-paper colors, Amp's compact subordinates, Butler's hidden collapse button + extended title width) did it by injecting global CSS targeting `cb-window[app="x"]`. In v2 the Window widget reads from a defined set of chrome custom properties; apps override them by passing `theme` to `AppRoot`. No global CSS injection, no per-app `cb-window[app=...]` selectors.
 
@@ -744,7 +845,7 @@ Stickies example: `AppRoot({ id: "stickies", theme: { "--cb-titlebar-bg": "rgb(2
 
 ### `Window`
 
-(See Window Chrome section above for the full prop surface.)
+(See "Window chrome" section above for the full prop surface.)
 
 ### `DocumentWindow`
 
@@ -845,12 +946,22 @@ RichTextEditor({
     | "color" | "highlight" | "clearFormat"
   >,
 
+  // Custom-block escape hatch — apps insert their own inline/block content
+  // (Page's fancytext SVGs, clipart images, drag-resizable graphics). The
+  // editor stores the payload as opaque data inside the document; whenever
+  // it needs to render that block it calls `onRenderCustomBlock(payload)`
+  // and mounts the returned widget tree at the block's position. The
+  // tree's lifecycle is owned by the editor (re-renders when payload
+  // changes; unmounts when the block is removed). Payload must be JSON-
+  // serializable so the editor can round-trip it through save/undo/collab.
+  onRenderCustomBlock?: (payload: any) => WidgetTree,
+
   // Events
   onFocus?: () => void,
   onBlur?: () => void,
   onSelectionChange?: (sel: SelectionInfo) => void,
-  onPaste?: (items: ReadableClipboardItem[], event: PasteEvent) => boolean | Promise<boolean>,
-  onDrop?: (items: ReadableClipboardItem[], event: DropEvent) => boolean | Promise<boolean>,
+  onPaste?: (items: ReadableClipboardItem[]) => boolean | Promise<boolean>,
+  onDrop?: (items: ReadableClipboardItem[]) => boolean | Promise<boolean>,
   onCommand?: (cmd: string, payload?: any) => boolean,
 
   // Collab
@@ -879,6 +990,12 @@ type RichTextController = {
   execCommand(cmd: string, payload?: any): void;
   isCommandActive(cmd: string): boolean;       // for ToolButton's active state
   isCommandEnabled(cmd: string): boolean;      // for disabled state
+
+  // Inserts a custom block at the current selection. Payload is opaque to
+  // the editor and is round-tripped through `onRenderCustomBlock` whenever
+  // the block needs to render. Page uses this for fancytext SVGs and
+  // clipart inserts.
+  insertCustomBlock(payload: any): void;
 
   focus(): void;
   blur(): void;
@@ -995,9 +1112,89 @@ type CodeEditorController = {
   setLanguage(language: string): void;
   setTheme(theme: string): void;
 
-  // CodeMirror-specific escape hatch for advanced needs (linting, lsp, etc.)
-  // Returns the live EditorView; only use if you're sure.
-  getView(): EditorView;
+  // Linting / diagnostics. Apps register a linter that returns a list of
+  // diagnostics; the editor renders them as gutter markers + underline.
+  // No raw CodeMirror types — diagnostic ranges are doc-position pairs.
+  registerLinter(linter: (doc: string) => Promise<Diagnostic[]>): () => void;
+};
+
+type Diagnostic = {
+  from: number; to: number;          // doc positions
+  severity: "info" | "warning" | "error";
+  message: string;
+  source?: string;                   // human label, e.g. "eslint"
+};
+```
+
+### `Spreadsheet`
+
+Editable 2D grid with formula bar, cell-editor overlay, column/row resize, multi-cell selection, and an optional image-overlay layer. The editable counterpart to `Table` (which is read-oriented). Used by Sheet.
+
+```ts
+type CellAddress = { col: number; row: number };
+type CellRange = { from: CellAddress; to: CellAddress };
+
+type CellSpec = {
+  value: string;                 // raw cell value (formula starts with "=")
+  display?: string | (() => string);   // computed display (formula result, formatting)
+  format?: {
+    align?: "left" | "center" | "right";
+    bold?: boolean; italic?: boolean;
+    color?: string; bg?: string;
+    numberFormat?: string;       // e.g. "0.00", "$#,##0", "0%"
+  };
+  readOnly?: boolean;
+};
+
+Spreadsheet({
+  // Data — reactive 2D map. Sparse: undefined cells render blank.
+  cells: Map<string, CellSpec> | (() => Map<string, CellSpec>),   // key = "A1", "B2", ...
+  onCellChange: (addr: CellAddress, value: string) => void,
+
+  // Dimensions
+  columns: number,                                    // total column count
+  rows: number,                                       // total row count
+  columnWidths?: Map<number, number>,                 // px; defaults to 80
+  rowHeights?: Map<number, number>,                   // px; defaults to 22
+  onColumnResize?: (col: number, width: number) => void,
+  onRowResize?: (row: number, height: number) => void,
+
+  // Selection
+  selection?: CellRange | (() => CellRange | null),
+  onSelectionChange?: (range: CellRange | null) => void,
+
+  // Formula bar — Spreadsheet renders it inside its frame, but apps can
+  // hide it (Settings, dashboards) and roll their own.
+  showFormulaBar?: boolean,                           // default true
+
+  // Image overlays — sit on top of cells without occupying them
+  overlays?: Array<{
+    id: string;
+    cell: CellAddress;
+    offset?: { x: number; y: number };
+    size: { width: number; height: number };
+    body: WidgetTree;                                 // typically Img or Box
+    onDrag?: (cell: CellAddress, offset: { x: number; y: number }) => void;
+    onResize?: (size: { width: number; height: number }) => void;
+  }>,
+
+  // Frozen panes
+  frozenColumns?: number,                             // default 0
+  frozenRows?: number,                                // default 0 (1 if column headers shown)
+
+  readOnly?: boolean,
+  controllerRef?: (c: SpreadsheetController) => void,
+});
+
+type SpreadsheetController = {
+  getCell(addr: CellAddress): CellSpec | null;
+  setCell(addr: CellAddress, spec: CellSpec): void;
+  selectCell(addr: CellAddress): void;
+  selectRange(range: CellRange): void;
+  startEdit(addr?: CellAddress): void;                // open the cell editor on the focused cell
+  commitEdit(): void;
+  cancelEdit(): void;
+  focus(): void;
 };
 ```
 
@@ -1108,6 +1305,15 @@ moveToTrash(path: string): Promise<void>;
 pathFor(id: number): Promise<string | null>;
 statById(id: number): Promise<Entry | null>;
 subscribe(handler: (event: VfsEvent) => void): () => void;
+
+// Inode-keyed lifecycle subscription. Document apps (Text/Page/Sheet/Paint/
+// Slide) use this to track the file currently open in a window — `onPath`
+// fires when an external rename/move changes the path; `onGone` fires when
+// the file is deleted (window should hide). Returns an unsubscribe fn.
+followById(
+  id: number,
+  hooks: { onPath?: (path: string) => void; onGone?: () => void }
+): () => void;
 ```
 
 ### `pc-os/network`
@@ -1122,9 +1328,28 @@ onConnectionChange(handler: (online: boolean) => void): () => void;
 // Trystero room factory with TURN/relay config pre-injected
 joinRoom(config: { appId: string; password?: string }, roomId: string): Room;
 
-// Presence — periodic broadcast of liveness for the calling app
+// Presence — periodic broadcast of liveness for the calling app (per-room).
+// Distinct from `pc-os/buddies.broadcastPresence` which carries roster
+// status (online/away) regardless of room.
 broadcastPresence(state: { roomId: string; payload?: any }): void;
 getPresence(roomId: string): Promise<Array<{ peerId: string; payload: any }>>;
+
+// WebSocket-shaped channel over Trystero. Used by WASM apps (Doom) that
+// bundle code expecting `globalThis.WebSocket` — instead of mutating the
+// global (impossible under SES), the app's shim binds to this service
+// object. Same event shape (open/message/close/error), same send/close
+// methods. Multiplexed across one Trystero room per roomId.
+openWebSocket(roomId: string, opts?: { protocols?: string[] }): NetWebSocket;
+
+type NetWebSocket = {
+  readyState: 0 | 1 | 2 | 3;                   // CONNECTING/OPEN/CLOSING/CLOSED
+  send(data: string | ArrayBuffer | Blob): void;
+  close(code?: number, reason?: string): void;
+  onopen: ((e: { type: "open" }) => void) | null;
+  onmessage: ((e: { type: "message"; data: string | ArrayBuffer }) => void) | null;
+  onclose: ((e: { type: "close"; code: number; reason: string }) => void) | null;
+  onerror: ((e: { type: "error"; message: string }) => void) | null;
+};
 ```
 
 ### `pc-os/identity`
@@ -1182,6 +1407,19 @@ archive(id: string): Promise<void>;
 moveToTrash(id: string): Promise<void>;
 
 readonly TOPIC_RECEIVED: string;  // pc-os/bus topic — Mail fires this when a new envelope arrives
+
+// Preview renderers contributed by other apps via their manifest's
+// `plugins["pc-os/mail"]`. Mail iterates this list when rendering an
+// inbox row to find a matching renderer for the envelope's body kind
+// (Calendar's invite envelopes, Buddies's vCard previews, etc.). Each
+// renderer is invoked in its providing app's compartment and returns a
+// widget tree which Mail mounts inside its preview pane.
+type MailPreviewRenderer = {
+  appId: string;                                   // providing app
+  matches: (mail: Mail) => boolean;                // pure; runs in provider's compartment
+  render: (mail: Mail) => WidgetTree;              // widget tree rendered by Mail
+};
+getPreviewRenderers(): MailPreviewRenderer[];
 ```
 
 ### `pc-os/buddies`
@@ -1276,7 +1514,11 @@ type CustomDialogOpts<T> = {
   body: WidgetTree;             // arbitrary widget tree rendered inside the dialog
   buttons?: Array<{ label: string; value: T; primary?: boolean }>;
   windowClass?: string;         // CSS class on the dialog window for app-specific sizing
-  onMount?: (root: HTMLElement) => void;  // body widget tree mounts inside the dialog; root for legacy hooks
+  // Optional autofocus target inside the body — by name, e.g. "primary".
+  // Widgets opt-in by passing { autoFocusName: "primary" } so the dialog
+  // host knows which one to focus when the dialog mounts. Replaces v1's
+  // hand-rolled focus-an-input-on-open pattern; no DOM ref required.
+  autoFocus?: string;
 };
 customDialog<T>(opts: CustomDialogOpts<T>): Promise<T | null>;
 
@@ -1389,7 +1631,11 @@ open(appId: string, slot: Slot): Promise<void>;
 onReceive(handler: (slot: Slot) => void): () => void;
 
 // Route a URL through the scheme dispatcher (filer://, paint://, mail://,
-// each scheme = an app id). Used by the boot link-consumer.
+// each scheme = an app id). Used by the boot link-consumer. Internally
+// equivalent to `open(<scheme>, { kind: "openUrl", url })` — the target
+// app sees the URL through its `onReceive` handler with the standard
+// "openUrl" slot kind. Security: cross-app URL dispatch can be gated by
+// the system (sensitive kinds may require a confirmation prompt).
 dispatchUrl(url: string): Promise<void>;
 ```
 
@@ -1481,6 +1727,26 @@ close(instanceKey: string | number): Promise<boolean>;
 
 // Read-only — which window IDs the app currently has open.
 listOpen(): Array<{ instanceKey: string | number; minimized: boolean; focused: boolean }>;
+
+// Reactive read-only cluster state — Amp queries this to drive its dock
+// chain (player → main → playlist → lyrics, etc.). The returned signal
+// reflects current group membership and dock layout for the given `group`
+// attribute. Other apps using `group=` on multi-window setups (Buddies IM
+// cluster, Filer cluster) read it the same way.
+getCluster(group: string): () => ClusterState;
+
+type ClusterState = {
+  lead: { instanceKey: string | number } | null;
+  members: Array<{
+    instanceKey: string | number;
+    dockTo?: string;
+    dockSide?: "top" | "bottom" | "left" | "right";
+    dockAlign?: "start" | "center" | "end";
+    rect: { x: number; y: number; width: number; height: number };
+    focused: boolean;
+    minimized: boolean;
+  }>;
+};
 ```
 
 ### `pc-os/keyboard`
@@ -1502,16 +1768,105 @@ type ShortcutSpec = {
   // Reactive — shortcut only fires when this returns true
   when?: boolean | (() => boolean);
 
-  // Handler. Receives the raw KeyboardEvent for handlers that need it.
-  action: (event: KeyboardEvent) => void;
+  // Handler. Receives a projected KeyboardEvent (key/code/modifier
+  // booleans only — no DOM refs). Return `true` to consume the event
+  // and stop cascade to lower-priority shortcuts / browser default.
+  // Return `false`/undefined to let cascade continue.
+  action: (event: KeyboardEvent) => boolean | void;
 
   // Whether to call event.preventDefault() on a match (default true)
   preventDefault?: boolean;
 };
 
-// Returns an unregister function.
+// Register a shortcut. Returns an unregister function (call it to remove).
 register(spec: ShortcutSpec): () => void;
-unregister(id: number): void;
+```
+
+### `pc-os/wallpaper`
+
+```ts
+// Manage which wallpaper is mounted as the desktop background. Used by
+// Settings (Wallpaper picker) and by wallpaper apps themselves.
+list(): Array<{ id: string; title: string; preview?: string }>;
+getActive(): string | null;
+setActive(id: string | null): Promise<void>;
+
+// Reactive obstacle mask + grid coords — used by wallpaper apps (Conway,
+// Pipes, Sonar, Mandelbrot) to avoid painting over windows, and by
+// toy-shell wallpapers (Snake, Arkanoid, Chomp, Invaders, Walls, Turing)
+// to align entities to the desktop's 10px grid. The mask is a list of
+// occupied rects (cb-windows, dock icons, the desktop watermark).
+getObstacleMask(): () => Array<{ x: number; y: number; width: number; height: number }>;
+readonly gridCellSize: number;                          // 10
+onObstaclesChange(handler: () => void): () => void;
+```
+
+### `pc-os/screensaver`
+
+```ts
+list(): Array<{ id: string; title: string; preview?: string }>;
+getActive(): string | null;
+setActive(id: string | null): Promise<void>;
+
+getIdleSeconds(): number;
+setIdleSeconds(seconds: number): Promise<void>;
+preview(id: string, durationMs?: number): Promise<void>;
+```
+
+### `pc-os/net-fs`
+
+P2P file sharing. Backs Wire. Apps build their own sharing UI; the service owns the transfer protocol, partial-file resume, library/manifest exchange.
+
+```ts
+type ShareEntry = { path: string; size: number; mtime: number; sha?: string };
+type Library = { peer: string; entries: ShareEntry[] };
+
+publish(folderPath: string, opts?: { name?: string }): Promise<{ shareId: string }>;
+unpublish(shareId: string): Promise<void>;
+listPublished(): Array<{ shareId: string; folderPath: string; name: string }>;
+
+subscribe(peerPubkey: string): Promise<() => void>;     // start exchanging libraries
+getLibrary(peerPubkey: string): Library | null;
+
+type TransferOpts = { peerPubkey: string; remotePath: string; localPath: string };
+transfer(opts: TransferOpts): Promise<{ id: string }>;
+cancel(id: string): Promise<void>;
+progress(id: string): { received: number; total: number; rate: number };
+onTransferEvent(handler: (e: { id: string; kind: "progress" | "done" | "error" }) => void): () => void;
+```
+
+### `pc-os/net-web`
+
+P2P web-site publishing + retrieval. Backs Weave (publisher) and Surf (browser).
+
+```ts
+type Site = { id: string; title: string; author: string; updated: number };
+
+publish(siteId: string, files: Array<{ path: string; blob: Blob }>): Promise<void>;
+unpublish(siteId: string): Promise<void>;
+listPublished(): Site[];
+
+resolve(siteId: string): Promise<Site | null>;
+fetch(siteId: string, path: string): Promise<Blob | null>;
+
+getConfig<T>(key: string, fallback: T): T;              // site-wide settings
+setConfig<T>(key: string, value: T): Promise<void>;
+```
+
+### `pc-os/wren`
+
+WASM Wren VM. Used by Weave for user-authored plugins. Apps create a VM, optionally bind foreign methods, then interpret source.
+
+```ts
+type WrenVM = {
+  interpret(module: string, source: string): { ok: true } | { ok: false; error: string };
+  call(receiver: string, signature: string, args?: any[]): any;
+  bindForeign(module: string, className: string, isStatic: boolean, signature: string, fn: (...args: any[]) => any): void;
+  defineModule(module: string, source: string): void;
+  dispose(): void;
+};
+
+createVM(opts?: { stdout?: (line: string) => void; stderr?: (line: string) => void }): Promise<WrenVM>;
 ```
 
 ## What carries over from the v1 branch
@@ -1550,10 +1905,13 @@ Other lessons baked into this spec:
 ## Open questions / risks
 
 - **SES shim weight.** ~70KB. Acceptable per "performance is not a consideration" but flagged.
-- **Endo module map setup for Solid + emotion.** Both libraries do prototype-frozen-incompatible things in places. May need careful Compartment setup (Solid uses `Symbol.iterator`; emotion uses cssesc). Phase 0 spike will surface specifics.
-- **Webview `onLoad` callback semantics across the SES boundary.** The `frameWin` passed to the callback is a real `Window` (foreign realm). Membrane considerations: the callback runs inside the app's compartment, but `frameWin` is from the host realm. May need a thin proxy.
-- **Lint enforcement.** oxlint custom-rule support is the dependency. If oxlint doesn't support a custom DOM-ban rule, falls back to a custom AST script in CI.
-- **Spec page authoring effort.** ~59 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
+- **Endo module map setup for Solid + emotion.** Both libraries do prototype-frozen-incompatible things in places. Solid's reactive system uses module-level `Owner` stacks — if `pc-ui` is shared across compartments, Owner state could bleed; the Phase 0 spike must confirm per-compartment Solid instantiation. Emotion needs `document` to insert sheets — emotion runs host-side; compartments receive a `css(styleObject) → className: string` proxy. Pin both decisions in the Phase 0 deliverable.
+- **Webview `onLoad` callback semantics across the SES boundary.** The `frameWin` passed to the callback is a real `Window` (foreign realm). Membrane considerations: the callback runs inside the app's compartment, but `frameWin` is from the host realm. Needs a thin proxy that's revoked on iframe unload so post-`onLoad` access throws.
+- **Cross-realm binary data.** `Blob`/`ArrayBuffer`/`ReadableStream` returned from services (`vfs.readBlob`, `clipboard.readImage`, etc.) cross the SES membrane by reference (no copy — Filer-scale would be 10× cost). These types expose no DOM-traversal API, so safe. Pin this membrane policy in the Phase 0 sandbox-host design.
+- **DragStart effectAllowed timing.** Native DataTransfer's `effectAllowed` must be set synchronously inside the dragstart handler. The `DragPayload` projection's setters must write through immediately; spec requires `onDragStart` handlers to be synchronous (no `await`).
+- **Lint enforcement.** oxlint custom-rule support is the dependency. If oxlint doesn't support a custom DOM-ban rule, falls back to a custom AST script in CI. Carve-out matches AST shape of `onLoad` callback inside a `Webview(...)` call.
+- **Plugin function calls across compartments.** Manifest-declared plugins run in the providing app's compartment; their widget-tree return is rendered in the consuming app's window. Needs a synchronous-ish RPC across SES — likely structured-clone of args + return. Pin this in the Mail / Calendar invite flow in Phase 5.
+- **Spec page authoring effort.** ~60 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
 
 ## Out of scope (separate issue)
 

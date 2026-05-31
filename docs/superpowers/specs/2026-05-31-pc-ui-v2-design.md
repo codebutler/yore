@@ -243,6 +243,29 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 
 ## Widget catalog (56 widgets)
 
+### Scrolling
+
+Scrolling uses native browser scrollbars throughout. Apps don't style `::-webkit-scrollbar` directly.
+
+- A scrollable Box: `Box({ style: { overflow: "auto" } }, ...)`. Default scrollbar width comes from `--cb-scrollbar-width`.
+- Slim variant: `Box({ scrollbar: "slim" | "default" | "none", style: { overflow: "auto" } }, ...)`. Resolves to the right `::-webkit-scrollbar` / `scrollbar-width` style.
+- Widgets that scroll internally (ListView, Sidebar, Tree, Toolbar overflow, Statusbar's selectable text) own their scrollbar styling and adopt the active chrome tokens (so they go slim automatically inside `utility` Windows).
+
+Chrome custom properties for scrollbars:
+
+```
+--cb-scrollbar-width            // 16px default; 10px in utility windows
+--cb-scrollbar-track-bg
+--cb-scrollbar-thumb-bg
+--cb-scrollbar-thumb-hover-bg
+--cb-scrollbar-button-display   // "block" default; "none" hides chevron buttons
+```
+
+App-wide override (Amp making all scrollbars slim regardless of window kind):
+```ts
+AppRoot({ id: "amp", theme: { "--cb-scrollbar-width": "10px" } }, ...)
+```
+
 ### Standard event props on primitives
 
 `Box` and its layout descendants (`VStack`, `HStack`, `Grid`) accept the following event props. These are the only events apps can listen for — there is no `addEventListener` under SES.
@@ -474,7 +497,7 @@ Window({
   // Chrome opts
   modal?: boolean,
   sheet?: WindowRef,
-  utility?: boolean,
+  utility?: boolean,                          // bundles: compact ~19px titlebar, tight body padding, slim scrollbars, narrower resize handle. Used by Amp subordinates, system dialogs (Info, Preferences).
   sticky?: boolean,
   alwaysOnTop?: boolean,
   noClose?: boolean,
@@ -1336,6 +1359,7 @@ The v1 branch (`claude/jolly-sagan-aH8AO`) is treated as proof-of-concept. Speci
 | Visual diff harness | `scripts/visual/` | Reused as-is |
 | Tokens + cursors + reset | `css/tokens.css`, `css/cursors.css`, `css/reset.css` | Final state of v1's Phase 4 |
 | Window-chrome behavioral spec | Distilled from `js/components/cb-window.js` (v1) into prose in this spec | The new Window widget implements this spec from scratch |
+| Window cluster / dock behavior | Distilled from `js/window-clusters.js` (v1, ~320 LOC: reflow, dock-target discovery, drag-together, save/restore, auto-bottom-chain default) into the Window widget's behavioral contract | Behavior carries; implementation rewritten as part of the new Window widget |
 | Webview widget | `js/lib/pc-ui-dom/widgets/webview.js` (v1) | Concept correct; needs `onLoad` callback added |
 | `styled()` factory | `js/lib/pc-ui/styled.js` (v1) | Correct shape |
 

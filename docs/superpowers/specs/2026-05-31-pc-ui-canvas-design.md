@@ -344,12 +344,23 @@ js/lib/pc-ui-canvas/
 ├── image-cache.js       # raster image load                       (61 LOC)
 ├── layout.js            # single-pass yoga.calculateLayout entry  (20 LOC)
 ├── scheduler.js         # rAF-coalesced repaint queue             (37 LOC)
-├── renderer.js          # createRenderer wiring                   (126 LOC)
 └── index.js             # backend barrel                          (85 LOC)
 
 vendor/canvaskit/        # CanvasKit-wasm bundle, fonts, loader    (~7MB)
 ```
 
-Plus the unit tests: `skia.test.js`, `css-parse.test.js`, `svg-icon.test.js`.
+Plus the unit tests: `skia.test.js` (103 LOC), `css-parse.test.js` (198 LOC), `svg-icon.test.js` (188 LOC).
+
+**Not on `v2-phase0` yet — written in Phase C0:**
+
+- `renderer.js` — Solid universal renderer wiring (`createElement` / `setProperty` / `insertNode` / `removeNode` / `setText` element ops). Phase C0's main deliverable.
+- `jsx-runtime.js` — Solid automatic JSX runtime endpoint that resolves through the canvas renderer.
+
+**Primary spec dependencies (not in this spec's scope; must exist before Phase C0 can ship):**
+
+- `js/lib/pc-ui/` widget implementations for Box, Text, Image, Canvas, Stack family, Checkbox, Radio, Range — currently only `jsx-runtime.js` + `styled.js` exist on `v2-phase0`.
+- `js/lib/pc-os/` service modules — `pc-os/canvas` (font/image loading), `pc-os/theme` (token registry), `pc-os/keyboard` (global shortcuts), `pc-os/window` (cluster z-order). The directory doesn't exist on `v2-phase0` yet.
+- SES sandbox-host with per-app module-map resolution for `pc-ui` and `pc-ui/jsx-runtime`.
+- Primary spec Phase 5 (Mail) shipped — the canvas spec's catalog is keyed off the primitives + universal widget set that primary spec defines, which the spec assumes stabilizes by Phase 5.
 
 Phase C0 picks these up, fills in the gaps (form primitive paint impls, placeholder widgets, JSX runtime endpoint, full-viewport mount target, boot integration), and validates against the primary spec's catalog via the visual-regression harness.

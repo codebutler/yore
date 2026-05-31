@@ -18,16 +18,101 @@ import { pushHandler } from "./keyboard.js";
 import { autogenScreenName } from "./screen-names.js";
 import { mountWindow } from "./app-mount.js";
 import { importCss } from "./css-import.js";
-import { dialogSheet } from "./dialog.js";
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+
+// Boot chrome — the .boot-curtain rules style a light-DOM `<div>` mounted
+// directly under <body>, and the .boot-text/.boot-field/.boot-checkbox/
+// .boot-shuffle rules style content inside the boot panels' modal window
+// shadow roots. So this sheet has to land in BOTH places: injected globally
+// for the curtain, and also exposed as a constructable sheet for the shadow.
+// Selectors unchanged from the former css/boot-session.css.
+const BOOT_CSS = `
+/* Boot session — full-screen curtain shown during boot (and for "Log Off").
+   Covers and disables the desktop until the user proceeds. Mirrors
+   cb-dialog's chrome vocabulary (VT323, accent borders, scanline texture). */
+
+.boot-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 100000; /* above the z-index:10000 full-window game/effect layer */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  transition: opacity 200ms ease-out;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      transparent 0px, transparent 1px,
+      rgb(var(--c-accent) / 0.04) 1px, rgb(var(--c-accent) / 0.04) 2px
+    ),
+    linear-gradient(160deg, rgb(var(--c-accent) / 0.40), var(--bg-window));
+}
+/* Used by makeCurtain() for the Log Off re-entry path — not during initial boot. */
+.boot-curtain.fade-in  { opacity: 0; }
+.boot-curtain.visible  { opacity: 1; }
+.boot-curtain.closing  { opacity: 0; }
+
+/* The login / warning panels are mountWindow modal windows now (chrome +
+   backdrop come from cb-window + the modal host; body/buttons from
+   .cb-dialog-body / .cb-dialog-buttons). Only the curtain and the form-field
+   styling below are boot-specific. */
+
+.boot-text { margin: 0 0 12px; }
+
+.boot-field-label { display: block; margin-bottom: 4px; font-size: 16px; }
+.boot-field { width: 100%; box-sizing: border-box; }
+
+/* Username field + re-roll button on one row. */
+.boot-field-row { display: flex; gap: 6px; align-items: stretch; }
+.boot-field-row .boot-field { flex: 1 1 auto; width: auto; }
+.boot-shuffle {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 0 9px;
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.boot-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 16px;
+  cursor: var(--cursor-pointer);
+}
+`;
+
+injectGlobalCss(BOOT_CSS);
+
+// Constructable copy for the modal shadow root (login form / warning text are
+// inside the shadow; globally-injected rules can't reach them). Built lazily
+// so we don't pay the parse cost in headless environments where CSSStyleSheet
+// might be unavailable.
+let _bootShadowSheet = null;
+function bootShadowSheet() {
+  if (_bootShadowSheet) return _bootShadowSheet;
+  if (typeof CSSStyleSheet !== "function") return null;
+  const sheet = new CSSStyleSheet();
+  try {
+    sheet.replaceSync(BOOT_CSS);
+  } catch {
+    sheet.replace(BOOT_CSS).catch(() => {});
+  }
+  _bootShadowSheet = sheet;
+  return _bootShadowSheet;
+}
 
 // Boot panels render their body (login form / warning) in the modal window's
-// shadow root, so the body styling — the dialog sheet (.cb-dialog-body /
-// buttons, sourced from js/dialog.js) and boot-session.css (.boot-field /
-// checkbox / shuffle) — is adopted there via `styles`. The curtain itself
-// is light-DOM, styled globally.
-const bootSheets = [dialogSheet(), importCss(import.meta.url, "../css/boot-session.css")].filter(
-  Boolean,
-);
+// shadow root, so the body styling — cb-dialog.css (.cb-dialog-body / buttons)
+// and the boot field styles above — is adopted there via `styles`.
+const bootShadow = bootShadowSheet();
+const bootSheets = [
+  importCss(import.meta.url, "../css/cb-dialog.css"),
+  ...(bootShadow ? [bootShadow] : []),
+];
 
 const MOBILE_WARN_KEY = "cb.boot.mobileWarningDismissed";
 

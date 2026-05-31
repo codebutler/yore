@@ -27,6 +27,145 @@ import { makeDraggable, makeFolderDropTarget } from "./drop-targets.js";
 import { dropOnFolder } from "./drop-action.js";
 import { extractDropFiles, importDropFilesInto } from "./external-drop.js";
 import { openIconMenu, openFolderMenu } from "./icon-menu.js";
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+
+// Folder-view chrome — icon grid + list-table body shared by Filer and the
+// file picker. Both consumers render inside shadow roots, so the rules ship
+// two ways: injected globally for any light-DOM caller, and as a constructable
+// sheet (folderViewSheet) consumers adopt into their own shadow roots. Selectors
+// unchanged from the former css/cb-folder-view.css.
+const FOLDER_VIEW_CSS = `
+.cb-folder-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── List-view body ──────────────────────────────────────────────── */
+.cb-folder-view-list-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.cb-folder-view-list-wrap > cb-table {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.cb-folder-view-list-wrap > cb-table tbody tr:hover { cursor: var(--cursor-default); }
+.cb-folder-view-list-wrap > cb-table tbody tr.dragging { opacity: 0.5; }
+.cb-folder-view-list-wrap > cb-table tbody tr.drop-target {
+  outline: 1px solid rgb(var(--c-accent) / 0.85);
+  outline-offset: -1px;
+}
+.cb-folder-view-list-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cb-folder-view-list-glyph {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cb-folder-view-list-glyph .px-icon,
+.cb-folder-view-list-glyph img {
+  width: 18px;
+  height: 18px;
+}
+
+/* ── Icon-view body ──────────────────────────────────────────────── */
+.cb-folder-view-grid {
+  flex: 1 1 auto;
+  /* Positioning context for the absolute-positioned drag-select marquee
+     (see .cb-marquee in cb-desktop-icon.css). */
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 80px);
+  gap: 8px;
+  padding: 10px;
+  align-content: start;
+  justify-content: start;
+  overflow-y: auto;
+  background-image:
+    linear-gradient(to right, rgb(var(--c-accent) / 0.02) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--c-accent) / 0.02) 1px, transparent 1px);
+  background-size: 10px 10px;
+}
+
+.cb-folder-view-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  width: 80px;
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  color: rgb(var(--c-fg) / 0.85);
+}
+.cb-folder-view-tile.is-selected {
+  background: rgb(var(--c-accent) / 0.18);
+  outline: 1px dashed rgb(var(--c-accent) / 0.55);
+}
+.cb-folder-view-tile.drop-target {
+  background: rgb(var(--c-accent) / 0.28);
+  outline: 1px solid rgb(var(--c-accent) / 0.85);
+}
+.cb-folder-view-tile.dragging {
+  opacity: 0.5;
+}
+.cb-folder-view-tile[data-selectable="false"] {
+  opacity: 0.45;
+}
+/* Unfocused window: muted gray selection, matching the desktop's
+   inactive treatment. Only fires when the view is hosted inside a
+   cb-window (Filer). Picker dialogs aren't .active-tracked, so this
+   rule is a no-op there. */
+cb-window:not(.active) .cb-folder-view-tile.is-selected {
+  background: rgb(var(--c-fg) / 0.08);
+  outline-color: rgb(var(--c-fg) / 0.35);
+}
+
+.cb-folder-view-name {
+  text-align: center;
+  word-break: break-word;
+  max-width: 76px;
+  line-height: 1.1;
+}
+
+.cb-folder-view-error {
+  padding: 12px;
+  color: rgb(var(--c-error, 200 60 60) / 1);
+  font-family: 'VT323', monospace;
+}
+`;
+
+injectGlobalCss(FOLDER_VIEW_CSS);
+
+let _shadowSheet = null;
+/**
+ * Constructable stylesheet for shadow-root adoption. Filer + the file picker
+ * pass this into mountWindow's `styles` so the listing paints inside their
+ * isolated shadow roots.
+ * @returns {CSSStyleSheet | null}
+ */
+export function folderViewSheet() {
+  if (_shadowSheet) return _shadowSheet;
+  if (typeof CSSStyleSheet !== "function") return null;
+  const sheet = new CSSStyleSheet();
+  try {
+    sheet.replaceSync(FOLDER_VIEW_CSS);
+  } catch {
+    sheet.replace(FOLDER_VIEW_CSS).catch(() => {});
+  }
+  _shadowSheet = sheet;
+  return _shadowSheet;
+}
 
 function sortEntries(entries) {
   return entries.slice().sort((a, b) => {

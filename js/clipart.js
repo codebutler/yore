@@ -9,11 +9,102 @@
 // the SVGs come from; it just reads manifest.json.
 
 import { customDialog } from "./dialog.js";
-import { importCss } from "./css-import.js";
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
 
-const stylesPromise = importCss(import.meta.url, "../css/clipart.css").then((sheet) => {
-  document.adoptedStyleSheets.push(sheet);
-});
+// Clipart-picker chrome — sizes the host cb-dialog wider (light-DOM rule via
+// `.cb-dialog:has(.cp-picker)`) and styles the grid + tile body, which lives
+// inside the dialog's shadow root. Inject globally for the host-window rule
+// and ALSO adopt a constructable copy into the dialog shadow via `styles`.
+// Selectors unchanged from the former css/clipart.css.
+const CLIPART_CSS = `
+.cb-dialog:has(.cp-picker) {
+  max-width: min(560px, 92vw);
+  width: min(560px, 92vw);
+}
+.cp-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.cp-picker .cp-label {
+  font-family: 'Geist Mono', monospace;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: rgb(var(--c-fg) / 0.6);
+}
+.cp-picker .cp-search {
+  padding: 6px 8px;
+  font-size: 14px;
+  font-family: inherit;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: var(--bg-input);
+  color: rgb(var(--c-fg));
+}
+.cp-picker .cp-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  background: rgb(var(--c-accent) / 0.15);
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  padding: 4px;
+  min-height: 80px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.cp-picker .cp-tile {
+  aspect-ratio: 1 / 1;
+  padding: 4px;
+  background: var(--bg-input);
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  cursor: var(--cursor-pointer);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.cp-picker .cp-tile:hover {
+  background: rgb(var(--c-accent) / 0.08);
+  border-color: rgb(var(--c-accent) / 0.6);
+}
+.cp-picker .cp-tile[data-active="true"] {
+  background: rgb(var(--c-accent) / 0.18);
+  border: 2px solid rgb(var(--c-accent));
+  padding: 3px;
+}
+.cp-picker .cp-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.cp-picker .cp-empty {
+  font-family: 'Geist Mono', monospace;
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.6);
+  text-align: center;
+  padding: 12px;
+}
+`;
+
+injectGlobalCss(CLIPART_CSS);
+
+let _clipartShadowSheet = null;
+function clipartShadowSheet() {
+  if (_clipartShadowSheet) return _clipartShadowSheet;
+  if (typeof CSSStyleSheet !== "function") return null;
+  const sheet = new CSSStyleSheet();
+  try {
+    sheet.replaceSync(CLIPART_CSS);
+  } catch {
+    sheet.replace(CLIPART_CSS).catch(() => {});
+  }
+  _clipartShadowSheet = sheet;
+  return _clipartShadowSheet;
+}
 
 // Document-relative (no leading slash) so the bundle resolves correctly when
 // the app is served under a subpath, not just at the origin root.
@@ -62,7 +153,6 @@ function matches(item, q) {
 
 // Resolves to { dataUrl, title, id } on insert, or null on cancel.
 export async function openClipartPicker() {
-  await stylesPromise;
   let manifest;
   try {
     manifest = await loadManifest();
@@ -146,7 +236,11 @@ export async function openClipartPicker() {
   input.addEventListener("input", refresh);
   refresh();
 
-  const ok = await customDialog({ title: "Insert Clipart", body: wrap });
+  const ok = await customDialog({
+    title: "Insert Clipart",
+    body: wrap,
+    styles: clipartShadowSheet() ? [clipartShadowSheet()] : undefined,
+  });
   if (!ok || !selectedId) return null;
 
   const item = manifest.items.find((i) => i.id === selectedId);

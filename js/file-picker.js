@@ -36,28 +36,218 @@
 // null if there's no selection, so Enter-without-selection cancels.
 
 import { customDialog } from "./dialog.js";
-import { createFolderView } from "./folder-view.js";
+import { createFolderView, folderViewSheet } from "./folder-view.js";
 import { createGlyph } from "./icon-glyph.js";
-import { createPathBar } from "./path-bar.js";
+import { createPathBar, pathBarSheet } from "./path-bar.js";
+import { viewToggleSheet } from "./view-toggle.js";
 import { pushHandler, isTextInput } from "./keyboard.js";
 import { importCss } from "./css-import.js";
-import { desktopIconSheet } from "./lib/pc-ui-dom/widgets/desktop.js";
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
 
 const VIEW_KEY = "cb.file-picker.view";
+
+// File-picker chrome — sizes the host dialog (light DOM, marker class
+// `cb-file-picker-dialog`) and styles the sidebar + pane bodies inside the
+// dialog's shadow root. We inject globally so the host-window rules match in
+// light DOM, and also expose a constructable sheet for shadow adoption.
+// Selectors unchanged from the former css/cb-file-picker.css.
+const FILE_PICKER_CSS = `
+/* The picker is a resizable dialog — the cb-window is tagged
+   .cb-file-picker-dialog (customDialog's windowClass) so we can size it
+   wider than the 440px default cap and let it resize. We target that marker
+   class on the window (light DOM) rather than \`:has(.cb-file-picker)\`, because
+   the picker body now lives in the window's shadow root and \`:has()\` can't
+   pierce the shadow boundary. cb-window already lays out as a flex column
+   (titlebar + cb-body, cb-body filling); we make cb-body a flex column too so
+   the picker body grows with the button row pinned below it, and the whole
+   thing reflows when the user drags the resize grip. \`resize\` shows its grip
+   because cb-window has \`overflow: hidden\`; min-* are the resize floor. */
+cb-window.cb-file-picker-dialog {
+  width: 600px;
+  height: 460px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 32px);
+  min-width: 480px;
+  min-height: 340px;
+  resize: both;
+}
+cb-window.cb-file-picker-dialog cb-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* The body grows to fill cb-body and the picker fills the body. Self-scoped
+   via :has (both nodes are in the same shadow root, where :has works) so it
+   only hits the picker's own dialog body wherever this sheet is adopted. */
+.cb-dialog-body:has(.cb-file-picker) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  white-space: normal;
+}
+
+.cb-file-picker {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  color: rgb(var(--c-fg) / 0.95);
+}
+
+.cb-file-picker-body {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────────────── */
+.cb-file-picker-sidebar {
+  flex: 0 0 70px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: rgb(var(--c-accent) / 0.06);
+  overflow-y: auto;
+}
+/* Slim 10px scrollbar (same as Amp's clustered subordinates / Butler) instead
+   of the default 16px — the narrow places rail can't spare the width. */
+.cb-file-picker-sidebar::-webkit-scrollbar { width: 10px; height: 10px; }
+.cb-file-picker-sidebar::-webkit-scrollbar-button:vertical:start:decrement,
+.cb-file-picker-sidebar::-webkit-scrollbar-button:vertical:end:increment { height: 10px; }
+
+/* Each place is a single-column variant of the grid-view tile: glyph
+   stacked over a centered label (classic Windows "Places bar" look). */
+.cb-file-picker-place {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  gap: 4px;
+  padding: 6px 4px;
+  font: inherit;
+  text-align: center;
+  background: transparent;
+  border: 0;
+  color: rgb(var(--c-fg) / 0.85);
+  cursor: var(--cursor-pointer);
+  user-select: none;
+}
+.cb-file-picker-place:hover { background: rgb(var(--c-accent) / 0.10); }
+.cb-file-picker-place.is-selected {
+  background: rgb(var(--c-accent) / 0.18);
+  outline: 1px dashed rgb(var(--c-accent) / 0.55);
+  outline-offset: -1px;
+}
+/* Match the desktop icon footprint (32×32). */
+.cb-file-picker-place-glyph {
+  --cb-glyph-size: 32px;
+  --cb-glyph-icon: 28px;
+}
+/* One line, ellipsised — never wrap (a wrapped label blows up the tile and
+   misaligns the rail). */
+.cb-file-picker-place-label {
+  width: 100%;
+  font-size: 13px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.1;
+}
+
+/* ── Pane (crumbs + listing) ─────────────────────────────────────── */
+.cb-file-picker-pane {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Topbar = shared path bar (.cb-path-bar) + the view toggle at the right
+   edge. */
+.cb-file-picker-topbar {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+/* List/icon view toggle (.cb-view-toggle) sits at the right edge of the
+   topbar — shared segmented control, styled in js/view-toggle.js. */
+
+/* ── Listing ─────────────────────────────────────────────────────── */
+/* The folder-view fills the pane below the topbar. Inner sizing (grid
+   layout, list-wrap flex) comes from folder-view.js. The border frames
+   the listing to match the bordered sidebar + topbar controls. */
+.cb-file-picker-pane > .cb-folder-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+}
+
+/* ── Save bar (mode: 'save') ─────────────────────────────────────── */
+/* A filename field below the listing. Sits flush in the picker's flex
+   column; the listing above takes the slack. */
+.cb-file-picker-savebar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cb-file-picker-savebar-label {
+  flex: 0 0 auto;
+  color: rgb(var(--c-fg) / 0.85);
+}
+.cb-file-picker-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  padding: 4px 8px;
+  color: rgb(var(--c-fg));
+  background: var(--bg-input);
+  border: 1px solid rgb(var(--c-accent) / 0.45);
+}
+.cb-file-picker-name:focus {
+  outline: none;
+  border-color: rgb(var(--c-accent) / 0.8);
+}
+`;
+
+injectGlobalCss(FILE_PICKER_CSS);
+
+let _filePickerShadowSheet = null;
+function filePickerShadowSheet() {
+  if (_filePickerShadowSheet) return _filePickerShadowSheet;
+  if (typeof CSSStyleSheet !== "function") return null;
+  const sheet = new CSSStyleSheet();
+  try {
+    sheet.replaceSync(FILE_PICKER_CSS);
+  } catch {
+    sheet.replace(FILE_PICKER_CSS).catch(() => {});
+  }
+  _filePickerShadowSheet = sheet;
+  return _filePickerShadowSheet;
+}
 
 // The picker body renders inside the dialog's shadow root, so its styling must
 // be adopted there (global stylesheets can't reach the shadow). It composes
 // the same widgets Filer does — path bar, folder view (grid/list), view-toggle
-// segmented buttons, desktop-icon tiles — so it adopts the same sheet set plus
-// its own cb-file-picker.css. Passed to customDialog's `styles`. The
-// desktop-icon sheet is sourced from the Desktop widget's emotion-injected
-// CSS (was css/cb-desktop-icon.css before the absorption).
+// segmented buttons, desktop-icon tiles — so it adopts the same sheet set
+// plus its own file-picker rules. Passed to customDialog's `styles`.
 const pickerSheets = [
-  importCss(import.meta.url, "../css/cb-file-picker.css"),
-  importCss(import.meta.url, "../css/cb-path-bar.css"),
-  importCss(import.meta.url, "../css/cb-folder-view.css"),
-  importCss(import.meta.url, "../css/cb-view-toggle.css"),
-  desktopIconSheet(),
+  ...(filePickerShadowSheet() ? [filePickerShadowSheet()] : []),
+  ...(pathBarSheet() ? [pathBarSheet()] : []),
+  ...(folderViewSheet() ? [folderViewSheet()] : []),
+  ...(viewToggleSheet() ? [viewToggleSheet()] : []),
+  importCss(import.meta.url, "../css/cb-desktop-icon.css"),
 ];
 
 const SHORTCUTS = [

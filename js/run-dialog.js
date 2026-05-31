@@ -14,18 +14,151 @@ import { paintGlyph, glyphForEntry } from "./icon-glyph.js";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.js";
 import { pickPath } from "./file-picker.js";
 import { importCss } from "./css-import.js";
-import { dialogSheet } from "./dialog.js";
 
 const MAX_SUGGESTIONS = 8;
 
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+
+// Run-dialog chrome — non-modal floating cb-window. The .cb-run-dialog
+// host (light DOM, cb-collapse hide rule), .cb-run-body / -input / -hint /
+// -error (shadow-root body) and the autocomplete popup .cb-run-popup +
+// .cb-run-suggestion-* (mounted in document.body) all live in one sheet.
+// Inject globally for the chrome + popup; adopt the constructable copy into
+// the window's shadow for the body. Selectors unchanged from the former
+// css/cb-run-dialog.css.
+const RUN_DIALOG_CSS = `
+/* No roll-up button — cb-window always stamps <cb-collapse>; suppress it so
+   Run shows only the close button (minimize/maximize suppressed at mount). */
+cb-window.cb-run-dialog cb-collapse { display: none; }
+
+.cb-run-body {
+  padding: 10px 12px 12px;
+  font-size: 15px;
+}
+
+.cb-run-hint {
+  opacity: 0.7;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.cb-run-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: 'VT323', monospace;
+  font-size: 18px;
+  letter-spacing: 0.03em;
+  background: var(--bg-input, var(--bg-window));
+  color: rgb(var(--c-fg) / 0.95);
+  border: 1px solid rgb(var(--c-accent) / 0.6);
+  padding: 4px 8px;
+  outline: none;
+}
+.cb-run-input:focus {
+  border-color: rgb(var(--c-accent) / 0.95);
+  box-shadow: 0 0 0 1px rgb(var(--c-accent) / 0.35);
+}
+
+.cb-run-error {
+  margin-top: 6px;
+  font-size: 13px;
+  color: rgb(var(--c-error, 200 60 60) / 1);
+  display: none;
+}
+.cb-run-error.visible { display: block; }
+
+/* Browse… is the secondary action — push it to the far left so Cancel
+   and the primary Run button stay grouped on the right. */
+.cb-run-browse { margin-right: auto; }
+
+/* Suggestions popup — inherits .cb-context-menu look (border, bg,
+   shadow, open/close transitions). Anchored above the input by the
+   positioning logic in run-dialog.js; transform-origin set here so the
+   scale-in animation reads as "growing toward the input". z-index sits
+   above the dialog so suggestions render on top instead of being clipped
+   by the dialog's chrome. */
+.cb-run-popup {
+  z-index: 100001;
+  transform-origin: bottom left;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.cb-run-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* Override the default cb-context-menu-item padding so rows are a bit
+     denser — the popup is meant to feel like a typeahead list, not a
+     full context menu. */
+  padding: 4px 10px;
+  line-height: 16px;
+}
+
+.cb-run-suggestion-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cb-run-suggestion-icon .px-icon { width: 16px; height: 16px; }
+.cb-run-suggestion-icon .cb-glyph-overlay.px-icon {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 9px;
+  height: 9px;
+  color: rgb(var(--c-accent) / 1);
+  filter:
+    drop-shadow( 1px  0 0 var(--bg-window))
+    drop-shadow(-1px  0 0 var(--bg-window))
+    drop-shadow( 0  1px 0 var(--bg-window))
+    drop-shadow( 0 -1px 0 var(--bg-window));
+}
+
+.cb-run-suggestion-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.cb-run-suggestion-hint {
+  flex: 1 1 auto;
+  text-align: right;
+  opacity: 0.55;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+`;
+
+injectGlobalCss(RUN_DIALOG_CSS);
+
+let _runShadowSheet = null;
+function runShadowSheet() {
+  if (_runShadowSheet) return _runShadowSheet;
+  if (typeof CSSStyleSheet !== "function") return null;
+  const sheet = new CSSStyleSheet();
+  try {
+    sheet.replaceSync(RUN_DIALOG_CSS);
+  } catch {
+    sheet.replace(RUN_DIALOG_CSS).catch(() => {});
+  }
+  _runShadowSheet = sheet;
+  return _runShadowSheet;
+}
+
 // Run's body renders in its window's shadow root, so the styling for its body
-// content — the dialog sheet (.cb-dialog-body / buttons, sourced from
-// js/dialog.js) and cb-run-dialog.css (.cb-run-input / hint / error) — is
-// adopted there via `styles`. (The autocomplete popup is appended to
-// document.body, so it's styled globally.)
-const runSheets = [dialogSheet(), importCss(import.meta.url, "../css/cb-run-dialog.css")].filter(
-  Boolean,
-);
+// content — cb-dialog.css (.cb-dialog-body / buttons) and the run chrome above
+// — is adopted there via `styles`. (The autocomplete popup is appended to
+// document.body, so it's styled by the global injection.)
+const runShadow = runShadowSheet();
+const runSheets = [
+  importCss(import.meta.url, "../css/cb-dialog.css"),
+  ...(runShadow ? [runShadow] : []),
+];
 
 let activeWin = null;
 let activePopup = null;

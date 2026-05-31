@@ -8,6 +8,100 @@
 // of light/dark mode. Sits above everything (saver + lock included) at a
 // dedicated z-index so it's visible even mid-screensaver.
 
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+
+// BSOD chrome — NT-blue panel, monospaced text, top-of-everything. Injected
+// at module load (bsod.js is imported first in main.js) so the styles are
+// present when a fault fires during bootstrap. Selectors unchanged from the
+// former css/bsod.css.
+injectGlobalCss(`
+#bsod {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  background: #0000AA;
+  color: #FFFFFF;
+  font-family: 'Share Tech Mono', 'VT323', monospace;
+  font-size: 18px;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  padding: 6vh 8vw;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  outline: none;
+  cursor: var(--cursor-text);
+  /* Disable any inherited text-shadow/scanline filters from base.css */
+  text-shadow: none;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  /* Force LTR + standard rendering even if the host doc had filters */
+  filter: none;
+}
+
+/* base.css applies \`* { user-select: none }\` to every descendant, which
+   beats a single-selector rule on #bsod. Force selection back on for the
+   whole subtree so users can copy the stack trace. */
+#bsod, #bsod * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+#bsod .bsod-inner {
+  max-width: 920px;
+  margin: 0 auto;
+}
+
+#bsod .bsod-header {
+  background: #FFFFFF;
+  color: #0000AA;
+  padding: 0 10px;
+  width: max-content;
+  margin: 0 auto 1.4em;
+  font-weight: bold;
+}
+
+#bsod p {
+  margin: 0 0 1em;
+  white-space: pre-wrap;
+}
+
+#bsod .bsod-stop {
+  /* Slightly emphasized — matches the all-caps STOP block in the original. */
+  margin: 1.2em 0;
+}
+
+#bsod .bsod-steps {
+  margin: 0 0 1.4em;
+}
+
+#bsod .bsod-stack {
+  margin: 0.6em 0 1.4em;
+  padding: 0;
+  font: inherit;
+  color: #FFFFFF;
+  white-space: pre;
+  overflow-x: auto;
+  opacity: 0.9;
+}
+
+#bsod .bsod-prompt {
+  margin-top: 1.6em;
+  /* Blinking trailing cursor. */
+  animation: bsod-blink 1.1s steps(2, end) infinite;
+}
+
+#bsod .bsod-copy {
+  cursor: var(--cursor-pointer);
+}
+
+@keyframes bsod-blink {
+  0%, 60%   { opacity: 1; }
+  61%, 100% { opacity: 0.55; }
+}
+`);
+
 let shown = false;
 
 function fileLine(filename, lineno, colno) {

@@ -18,6 +18,204 @@
 import { readById, list as vfsList, resolveAlias } from "./vfs/index.js";
 import { paintGlyph, glyphForEntry } from "./icon-glyph.js";
 import { pushHandler } from "./keyboard.js";
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+
+// Quick Look chrome — overlay backdrop + popping centered panel. Mounted into
+// document.body (above windows, below taskbar via `z-index: var(--z-modal)`)
+// so the rules live at the document level. Selectors are unchanged from the
+// former css/cb-quick-look.css.
+injectGlobalCss(`
+.cb-ql-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: rgb(0 0 0 / 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: cb-ql-fade 120ms ease-out;
+}
+.cb-ql-backdrop.closing {
+  animation: cb-ql-fade-out 120ms ease-in forwards;
+}
+@media (prefers-color-scheme: dark) {
+  .cb-ql-backdrop { background: rgb(0 0 0 / 0.45); }
+}
+
+@keyframes cb-ql-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes cb-ql-fade-out {
+  to { opacity: 0; }
+}
+
+.cb-ql-panel {
+  background: var(--bg-window);
+  border: 2px solid rgb(var(--c-accent));
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.25), 8px 8px 0 rgb(var(--c-accent) / 0.18);
+  width: min(720px, 80vw);
+  max-height: 78vh;
+  display: flex;
+  flex-direction: column;
+  font-family: 'VT323', monospace;
+  color: rgb(var(--c-fg));
+  animation: cb-ql-pop 140ms ease-out;
+}
+
+@keyframes cb-ql-pop {
+  from { transform: scale(0.96); opacity: 0; }
+  to   { transform: scale(1);    opacity: 1; }
+}
+
+.cb-ql-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
+  background: rgb(var(--c-accent) / 0.08);
+  flex-shrink: 0;
+}
+/* Structural rules come from .cb-glyph in base.css — only size vars
+   are tuned here (full-bleed 28px icon, larger overlay at -3px). */
+.cb-ql-glyph {
+  --cb-glyph-icon: 28px;
+  --cb-glyph-overlay: 14px;
+  --cb-glyph-overlay-offset: -3px;
+  --cb-glyph-accent: 1;
+}
+.cb-ql-title-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.cb-ql-title {
+  font-size: 18px;
+  line-height: 1.1;
+  color: rgb(var(--c-fg));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cb-ql-sub {
+  font-size: 13px;
+  line-height: 1.1;
+  color: rgb(var(--c-fg) / 0.6);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cb-ql-body {
+  padding: 14px;
+  overflow: auto;
+  flex: 1;
+  min-height: 120px;
+  font-size: 16px;
+}
+
+.cb-ql-loading {
+  text-align: center;
+  color: rgb(var(--c-fg) / 0.4);
+  padding: 32px;
+  font-size: 24px;
+}
+.cb-ql-error {
+  padding: 12px;
+  color: rgb(160 60 60);
+}
+.cb-ql-empty {
+  text-align: center;
+  color: rgb(var(--c-fg) / 0.5);
+  padding: 32px;
+  font-style: italic;
+}
+
+/* Doc preview: monospaced wrap-pre, fixed height with scroll. */
+.cb-ql-doc-wrap, .cb-ql-image-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cb-ql-size {
+  align-self: flex-end;
+  font-size: 13px;
+  color: rgb(var(--c-fg) / 0.55);
+  font-family: 'Geist Mono', 'VT323', monospace;
+}
+.cb-ql-doc {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.4;
+  color: rgb(var(--c-fg) / 0.9);
+  max-height: 60vh;
+}
+
+/* Image preview: centered, pixelated, capped at the panel's content box. */
+.cb-ql-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+}
+.cb-ql-image img {
+  max-width: 100%;
+  max-height: 60vh;
+  image-rendering: pixelated;
+  background:
+    linear-gradient(45deg, rgb(var(--c-accent) / 0.06) 25%, transparent 25%) 0 0 / 16px 16px,
+    linear-gradient(-45deg, rgb(var(--c-accent) / 0.06) 25%, transparent 25%) 0 8px / 16px 16px,
+    linear-gradient(45deg, transparent 75%, rgb(var(--c-accent) / 0.06) 75%) 8px -8px / 16px 16px,
+    linear-gradient(-45deg, transparent 75%, rgb(var(--c-accent) / 0.06) 75%) 8px 0 / 16px 16px;
+}
+
+/* Page preview: full-bleed iframe inside the body. .md gets plain text. */
+.cb-ql-page { width: 100%; height: 60vh; display: flex; }
+.cb-ql-frame {
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgb(var(--c-accent) / 0.3);
+  background: white;
+}
+.cb-ql-md {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.45;
+  font-family: 'Geist Mono', 'VT323', monospace;
+  font-size: 14px;
+  color: rgb(var(--c-fg) / 0.92);
+  max-height: 60vh;
+  overflow: auto;
+  width: 100%;
+}
+
+/* Folder preview: just an item count, centered. */
+.cb-ql-folder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+}
+.cb-ql-folder-count {
+  font-size: 24px;
+  color: rgb(var(--c-fg) / 0.8);
+}
+
+/* "No preview" — shown for any entry without a real preview renderer
+   (music, apps, wallpapers, savers, broken aliases, unknown types).
+   The header already carries name + icon + subtitle, so the body just
+   needs a single muted line. */
+.cb-ql-no-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  color: rgb(var(--c-fg) / 0.45);
+  font-size: 18px;
+  font-style: italic;
+}
+`);
 
 let currentPanel = null;
 let currentEntry = null;

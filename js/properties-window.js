@@ -7,14 +7,113 @@
 // deleted the window closes itself.
 
 import { mountWindow } from "./app-mount.js";
-import { importCss } from "./css-import.js";
-// Properties body is isolated like every app window; adopt its own sheet
-// into the shadow root (it's no longer reachable from the global document).
-const styleSheet = importCss(import.meta.url, "../css/cb-properties.css");
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
 import { restoreFromTrash, isSharedPath } from "./vfs/index.js";
 import { closeWindow } from "./window-actions.js";
 import { followById } from "./follow-by-id.js";
 import { createGlyph, glyphForEntry } from "./icon-glyph.js";
+
+// Properties chrome — body lives in the cb-window's shadow root, so the
+// rules need to land there via a constructable sheet adopted by mountWindow.
+// We also inject globally so the rules apply in any light-DOM contexts that
+// might host a properties body in the future (parity with how every other
+// dialog-body sheet works here). Selectors unchanged from the former
+// css/cb-properties.css.
+const PROPERTIES_CSS = `
+.cb-props {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 12px;
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  color: rgb(var(--c-fg) / 0.9);
+  /* Fill the body and scroll vertically. Without this the inner table
+     overflows the cb-body and gets clipped (the user can resize to see
+     the rest, but the default open should already be usable). */
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.cb-props-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
+}
+/* Glyph defaults from .cb-glyph (28×28 outer, 24px icon) already match
+   Info — no var overrides needed. */
+.cb-props-title {
+  font-size: 16px;
+  font-weight: 500;
+  color: rgb(var(--c-fg));
+  word-break: break-word;
+}
+
+.cb-props-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 12px;
+  row-gap: 4px;
+}
+.cb-props-section {
+  color: rgb(var(--c-fg) / 0.55);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding-top: 4px;
+  border-top: 1px solid rgb(var(--c-accent) / 0.2);
+}
+.cb-props-row {
+  display: contents;
+}
+.cb-props-label {
+  color: rgb(var(--c-fg) / 0.55);
+  text-align: right;
+}
+.cb-props-value {
+  word-break: break-all;
+  color: rgb(var(--c-fg) / 0.9);
+}
+
+.cb-props-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+.cb-props-button {
+  font: inherit;
+  color: rgb(var(--c-fg) / 0.9);
+  background: rgb(var(--c-accent) / 0.08);
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  padding: 4px 10px;
+  cursor: var(--cursor-pointer);
+}
+.cb-props-button:hover {
+  background: rgb(var(--c-accent) / 0.18);
+}
+`;
+
+injectGlobalCss(PROPERTIES_CSS);
+
+// Constructable copy for shadow-root adoption.
+let _propertiesShadowSheet = null;
+function propertiesShadowSheet() {
+  if (_propertiesShadowSheet) return _propertiesShadowSheet;
+  if (typeof CSSStyleSheet !== "function") return null;
+  const sheet = new CSSStyleSheet();
+  try {
+    sheet.replaceSync(PROPERTIES_CSS);
+  } catch {
+    sheet.replace(PROPERTIES_CSS).catch(() => {});
+  }
+  _propertiesShadowSheet = sheet;
+  return _propertiesShadowSheet;
+}
 
 const TRASH_PREFIX = "/Home/Trash/";
 function isInTrash(path) {
@@ -206,7 +305,7 @@ export async function showProperties(entry) {
     width: 360,
     height: 360,
     isolated: true,
-    styles: [styleSheet],
+    styles: propertiesShadowSheet() ? [propertiesShadowSheet()] : [],
     body: () => buildBody(currentEntry, { onRestore }),
   });
 

@@ -572,7 +572,7 @@ Composed from primitives. Identical interface on every backend. The DOM backend'
 
 | Path | Exports |
 |---|---|
-| `table.js` | `Table` (TanStack-backed data grid; variants `default`/`compact`/`comfortable`) — read-oriented (sorting, column drag, sticky thead). TanStack's engine is headless — only row rendering is per-backend. |
+| `table.js` | `Table` — TanStack-backed data grid; variants `default`/`compact`/`comfortable`. Renders as a `Box` tree with ARIA roles (`role="table"`/`"rowgroup"`/`"row"`/`"cell"`/`"columnheader"`), NOT real `<table>` elements — matches AG Grid / MUI DataGrid / TanStack-React examples and is the only way virtualization + column resize + sticky headers cooperate cleanly. TanStack's engine is headless; only Box-based row rendering is per-backend. Sorting, column drag-reorder, column resize, sticky thead. |
 | `spreadsheet.js` | `Spreadsheet` — editable 2D grid with formula bar, cell-editor overlay (wraps `Input`), column/row resize, multi-cell selection, image-overlay layer. The editable counterpart to `Table`. Used by Sheet. See "Key widget signatures → Spreadsheet" |
 | `empty.js` | `Empty` (variants: `default`/`overlay`; sizes `sm`/`md`/`lg`) |
 | `progress.js` | `Progress` (variants: `default`/`thin`/`spinner`/`indeterminate-pulse`/`level`) — `level` is a discrete tick indicator (low/medium/high colored segments) for signal strength, audio levels, capacity gauges |

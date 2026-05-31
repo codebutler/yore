@@ -40,11 +40,13 @@ export function Button(props, ...children) {
     gridRow,
     className: extraClass,
     ref,
+    style: callerStyle,
     ...passthrough
   } = props;
   const reactiveVariant = typeof variant === "function";
   const reactiveActive = typeof active === "function";
-  const baseStyle = (v, isActive) => {
+  const reactiveCallerStyle = typeof callerStyle === "function";
+  const baseStyle = (v, isActive, cs) => {
     const recipe = buttonRecipe({ variant: v });
     const className =
       (v ? `pcui-button pcui-button--${v}` : "pcui-button") +
@@ -54,6 +56,7 @@ export function Button(props, ...children) {
       alignItems: "center",
       justifyContent: "center",
       ...recipe,
+      ...(cs || null),
       className,
     };
     if (isActive) out.state = "active";
@@ -63,9 +66,14 @@ export function Button(props, ...children) {
     return out;
   };
   const style =
-    reactiveVariant || reactiveActive
-      ? () => baseStyle(reactiveVariant ? variant() : variant, reactiveActive ? active() : active)
-      : baseStyle(variant, active);
+    reactiveVariant || reactiveActive || reactiveCallerStyle
+      ? () =>
+          baseStyle(
+            reactiveVariant ? variant() : variant,
+            reactiveActive ? active() : active,
+            reactiveCallerStyle ? callerStyle() : callerStyle,
+          )
+      : baseStyle(variant, active, callerStyle);
   // `label` may be a string, a node from Span()/etc., OR a function
   // for reactive labels. Wrap strings/numbers/functions in Text so the
   // renderer's text prop handles them; pass anything node-shaped through

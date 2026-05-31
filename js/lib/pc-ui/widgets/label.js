@@ -19,35 +19,37 @@ import { labelRecipe } from "../../pc-ui-recipes/label.js";
 /**
  * @param {{
  *   text: any, variant?: any, className?: any, onClick?: any,
- *   ref?: any, title?: any, hidden?: any,
+ *   ref?: any, title?: any, hidden?: any, style?: any,
  * }} props
  */
 export function Label(props) {
-  const { text, variant, className, onClick, ref, title, hidden } = props;
+  const { text, variant, className, onClick, ref, title, hidden, style: callerStyle } = props;
   // `variant` may be a function (reactive); if so, wrap the style in
   // a function too so the backend installs one effect for the whole
   // recipe + className resolution.
   const reactiveVariant = typeof variant === "function";
   const reactiveClassName = typeof className === "function";
-  const baseStyle = (v, extra) => {
+  const reactiveCallerStyle = typeof callerStyle === "function";
+  const baseStyle = (v, extra, cs) => {
     const recipe = labelRecipe({ variant: v });
     // Conventional `pcui-label pcui-label--<variant>` so app CSS
     // (cal-day, clock-time, etc.) can target it without knowing the
     // emotion hash. Apps add per-instance modifiers (is-today,
     // is-other-month) via the `className` prop.
     const variantCls = v ? `pcui-label pcui-label--${v}` : "pcui-label";
-    const out = { ...recipe, className: extra ? `${variantCls} ${extra}` : variantCls };
+    const out = { ...recipe, ...(cs || null), className: extra ? `${variantCls} ${extra}` : variantCls };
     if (onClick != null) out.onClick = onClick;
     return out;
   };
   let style =
-    reactiveVariant || reactiveClassName
+    reactiveVariant || reactiveClassName || reactiveCallerStyle
       ? () =>
           baseStyle(
             reactiveVariant ? variant() : variant,
             reactiveClassName ? className() : className,
+            reactiveCallerStyle ? callerStyle() : callerStyle,
           )
-      : baseStyle(variant, className);
+      : baseStyle(variant, className, callerStyle);
   // Attribute-shaped props live alongside the style payload —
   // splitProps in the primitives layer lifts them off onto the host
   // element. For the function-valued (reactive) style case we can't

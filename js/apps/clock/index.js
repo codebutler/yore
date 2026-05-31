@@ -4,13 +4,9 @@
 // builder when the month or "today" changes.
 
 import { createMutable, onMount, onCleanup } from "solid-js";
-import { defineApp, VStack, HStack, Grid, Label, Button, Canvas, importCss } from "pc-ui";
+import { defineApp, VStack, HStack, Grid, Label, Button, Canvas } from "pc-ui";
 import { now } from "../../time.js";
-
-// App-specific variants (cal-*, clock-*, nav, clock-face) live in this
-// app's style.css — adopted into the cb-body shadow root by defineApp's
-// `styles` config. The library only ships universal widget styles.
-const styles = importCss(import.meta.url, "./style.css");
+import { isMobile } from "../../mobile.js";
 
 const MONTHS = [
   "January",
@@ -28,6 +24,75 @@ const MONTHS = [
 ];
 const DOW = ["S", "M", "T", "W", "T", "F", "S"];
 const pad2 = (n) => (n < 10 ? "0" + n : String(n));
+
+// Mobile flag is set once at boot (see js/mobile.js — pointer:coarse or
+// ?mobile=1) and doesn't flip live, so reading it at module load is fine.
+// All clock styles fork on this flag instead of leaning on a per-window
+// `:host([mobile]) …` sheet (emotion's nested `:host()` doesn't compose
+// correctly with the `&` parent reference inside a shadow).
+const MOBILE = isMobile();
+
+// CSS display dimensions for the canvas face (bitmap stays 140×140 so
+// drawFace's hard-coded W/H math doesn't need to scale; CSS just stretches
+// the bitmap up to 180px on desktop / fluid on mobile).
+const FACE_CSS = MOBILE ? "min(78vw, 320px)" : "180px";
+const applyFaceStyle = (el) => {
+  el.style.width = FACE_CSS;
+  el.style.height = FACE_CSS;
+  el.style.alignSelf = "center";
+};
+
+const timeStyle = {
+  fontFamily: "'Bitcount Single Ink', 'VT323', monospace",
+  fontSize: MOBILE ? 32 : 22,
+  textAlign: "center",
+  color: "rgb(var(--c-accent) / 0.95)",
+  letterSpacing: "0.05em",
+};
+
+const dateStyle = {
+  textAlign: "center",
+  fontSize: MOBILE ? 18 : 14,
+  color: "rgb(var(--c-fg) / 0.7)",
+  letterSpacing: "0.04em",
+};
+
+const calDowStyle = {
+  textAlign: "center",
+  fontSize: MOBILE ? 14 : 11,
+  letterSpacing: "0.05em",
+  padding: "2px 0",
+  color: "rgb(var(--c-accent) / 0.8)",
+};
+
+const calCellBase = {
+  textAlign: "center",
+  fontSize: MOBILE ? 16 : 13,
+  padding: MOBILE ? "8px 0" : "2px 0",
+};
+const calCellOther = { ...calCellBase, color: "rgb(var(--c-fg) / 0.3)" };
+const calCellToday = {
+  ...calCellBase,
+  background: "rgb(var(--c-accent) / 0.25)",
+  color: "rgb(var(--c-accent) / 1)",
+  outline: "1px dashed rgb(var(--c-accent) / 0.6)",
+};
+
+const calTitleStyle = {
+  flex: "1 1 auto",
+  textAlign: "center",
+  fontSize: 14,
+  letterSpacing: "0.06em",
+  color: "rgb(var(--c-accent) / 0.9)",
+};
+
+// Compact icon-only month nav (the < > buttons next to the calendar title).
+const navButtonStyle = {
+  fontSize: 14,
+  lineHeight: 1,
+  padding: "1px 6px",
+  flex: "0 0 auto",
+};
 
 function drawFace(ctx, d) {
   const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -99,37 +164,19 @@ function buildCalendarCells(view, today) {
 
   const cells = [];
   for (const d of DOW) {
-    cells.push(Label({ text: d, variant: "cal-dow" }));
+    cells.push(Label({ text: d, style: calDowStyle }));
   }
   for (let i = firstDow - 1; i >= 0; i--) {
-    cells.push(
-      Label({
-        text: String(daysInPrev - i),
-        variant: "cal-cell",
-        className: "is-other",
-      }),
-    );
+    cells.push(Label({ text: String(daysInPrev - i), style: calCellOther }));
   }
   for (let d = 1; d <= daysInMonth; d++) {
     const isToday = isCurMonth && d === todayDate;
-    cells.push(
-      Label({
-        text: String(d),
-        variant: "cal-cell",
-        className: isToday ? "is-today" : undefined,
-      }),
-    );
+    cells.push(Label({ text: String(d), style: isToday ? calCellToday : calCellBase }));
   }
   const total = firstDow + daysInMonth;
   const trail = (7 - (total % 7)) % 7;
   for (let d = 1; d <= trail; d++) {
-    cells.push(
-      Label({
-        text: String(d),
-        variant: "cal-cell",
-        className: "is-other",
-      }),
-    );
+    cells.push(Label({ text: String(d), style: calCellOther }));
   }
   return cells;
 }
@@ -177,21 +224,21 @@ function Clock() {
     Canvas({
       width: 140,
       height: 140,
-      variant: "clock-face",
+      ref: applyFaceStyle,
       draw: (ctx) => drawFace(ctx, state.tick),
     }),
-    Label({ text: fmtTime, variant: "clock-time" }),
-    Label({ text: fmtDate, variant: "clock-date" }),
+    Label({ text: fmtTime, style: timeStyle }),
+    Label({ text: fmtDate, style: dateStyle }),
     VStack(
       { gap: 4 },
       HStack(
         {},
-        Button({ label: "‹", variant: "nav", onClick: () => navMonth(-1) }),
+        Button({ label: "‹", style: navButtonStyle, onClick: () => navMonth(-1) }),
         Label({
           text: () => `${MONTHS[state.view.month]} ${state.view.year}`,
-          variant: "cal-title",
+          style: calTitleStyle,
         }),
-        Button({ label: "›", variant: "nav", onClick: () => navMonth(+1) }),
+        Button({ label: "›", style: navButtonStyle, onClick: () => navMonth(+1) }),
       ),
       // Function-as-child: cells rebuild when state.view or state.tick
       // changes. Solid's html treats the function as a reactive boundary.
@@ -210,6 +257,5 @@ export const { create } = defineApp({
   noMinimize: true,
   minWidth: 240,
   minHeight: 340,
-  styles: [styles],
   component: Clock,
 });

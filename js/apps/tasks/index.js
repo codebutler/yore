@@ -15,8 +15,8 @@ import {
   Statusbar,
   Empty,
   Button,
-  Span,
-  List,
+  Label,
+  Icon,
 } from "pc-ui";
 
 const styleSheet = importCss(import.meta.url, "./style.css");
@@ -197,7 +197,7 @@ function Tasks() {
         ariaLabel: "Add task",
         disabled: () => s.input.trim() === "",
         onClick: addFromInput,
-        label: Span({ class: "px-icon px-plus" }),
+        label: Icon({ name: "plus" }),
       }),
     ),
 
@@ -225,7 +225,7 @@ function Tasks() {
     // adjacent statics in one parent).
     Box(
       { className: "tasks-list-wrap" },
-      List({ class: "tasks-list" }, () =>
+      VStack({ className: "tasks-list" }, () =>
         visible().map((t) => renderRow(t, s, { commitEdit, cancelEdit, openDueMenu })),
       ),
       Empty({
@@ -239,8 +239,8 @@ function Tasks() {
     // Statusbar: count + clear-completed button.
     Statusbar(
       { className: "tasks-status" },
-      Span({ class: "tasks-count cb-selectable" }, () => countText(s)),
-      Span({ class: "tasks-spacer" }),
+      Label({ className: "tasks-count cb-selectable", text: () => countText(s) }),
+      Box({ className: "tasks-spacer" }),
       Button({
         className: "tasks-clear",
         hidden: () => s.tasks.filter((t) => t.done).length === 0,
@@ -267,10 +267,10 @@ function emptyText(s) {
 }
 
 function renderRow(t, s, actions) {
-  const li = document.createElement("li");
-  li.className = "task-row";
-  li.dataset.id = t.id;
-  if (t.done) li.dataset.done = "";
+  const row = document.createElement("div");
+  row.className = "task-row";
+  row.dataset.id = t.id;
+  if (t.done) row.dataset.done = "";
 
   // Toggle button (checkbox-shaped icon).
   const toggle = document.createElement("button");
@@ -282,7 +282,7 @@ function renderRow(t, s, actions) {
   toggle.addEventListener("click", () => {
     setDone(t.id, !t.done).catch((err) => console.error("[tasks] toggle:", err));
   });
-  li.appendChild(toggle);
+  row.appendChild(toggle);
 
   if (t.id === s.editingId) {
     const inp = document.createElement("input");
@@ -305,7 +305,7 @@ function renderRow(t, s, actions) {
       // would otherwise re-trigger commit on the stale input).
       if (s.editingId === t.id) actions.commitEdit(t.id, inp.value);
     });
-    li.appendChild(inp);
+    row.appendChild(inp);
     // Focus + place caret at end on next microtask, after attach.
     queueMicrotask(() => {
       inp.focus();
@@ -320,7 +320,7 @@ function renderRow(t, s, actions) {
     text.addEventListener("dblclick", () => {
       s.editingId = t.id;
     });
-    li.appendChild(text);
+    row.appendChild(text);
   }
 
   // Due-date button.
@@ -338,7 +338,7 @@ function renderRow(t, s, actions) {
     due.title = "Set due date";
   }
   due.addEventListener("click", () => actions.openDueMenu(t.id, due));
-  li.appendChild(due);
+  row.appendChild(due);
 
   // Delete.
   const del = document.createElement("button");
@@ -349,9 +349,9 @@ function renderRow(t, s, actions) {
   del.addEventListener("click", () => {
     deleteTask(t.id).catch((err) => console.error("[tasks] delete:", err));
   });
-  li.appendChild(del);
+  row.appendChild(del);
 
-  return li;
+  return row;
 }
 
 export const { create } = defineApp({

@@ -13,8 +13,9 @@ import {
   defineApp,
   importCss,
   VStack,
-  Container,
-  Span,
+  Box,
+  Label,
+  Icon,
   TextField,
   Toolbar,
   ToolButton,
@@ -22,6 +23,7 @@ import {
   useKeyHandler,
 } from "pc-ui";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { resolveIconUrl } from "../../lib/pc-ui-recipes/icon.js";
 
 import { on as busOn } from "../../bus.js";
 import { TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
@@ -74,6 +76,8 @@ function Groove() {
   let gridEl = null;
   /** @type {HTMLInputElement | null} */
   let bpmEl = null;
+  /** @type {HTMLElement | null} */
+  let playIconEl = null;
   /** @type {HTMLElement[][]} */
   let cells = [];
   /** @type {ReturnType<typeof setInterval> | null} */
@@ -281,6 +285,16 @@ function Groove() {
     bpmEl.value = String(state.bpm);
   });
 
+  // Swap the play button's icon between play and stop on transport
+  // state. The Icon widget renders via inline mask-image, so toggle
+  // the URL directly rather than the (no-op) px- class.
+  createEffect(() => {
+    if (!playIconEl) return;
+    const url = resolveIconUrl(state.playing ? "pc:stop" : "play");
+    playIconEl.style.maskImage = `url(${url})`;
+    playIconEl.style.webkitMaskImage = `url(${url})`;
+  });
+
   // ── Lifecycle ──────────────────────────────────────────────────────
 
   // Stop transport when this window is closing (not just hidden — hide
@@ -323,13 +337,18 @@ function Groove() {
           title: "Play/Stop",
           className: () => `groove-play${state.playing ? " is-playing" : ""}`,
         },
-        Span({
-          class: () => `groove-play-icon px-icon ${state.playing ? "px-stop" : "px-play"}`,
+        Icon({
+          name: "play",
+          size: 11,
+          className: "groove-play-icon",
+          ref: (el) => {
+            playIconEl = /** @type {any} */ (el);
+          },
         }),
       ),
       FieldLabel(
-        { class: "groove-bpm", title: "Beats per minute" },
-        Span({}, "BPM"),
+        { className: "groove-bpm", title: "Beats per minute" },
+        Label({ text: "BPM" }),
         TextField({
           type: "number",
           min: 40,
@@ -351,9 +370,9 @@ function Groove() {
         }),
       ),
       ToolButton({ act: "clear", title: "Clear all steps" }, "CLEAR"),
-      Container({ class: "spacer" }),
-      Container({
-        class: "groove-step-readout",
+      Box({ className: "spacer" }),
+      Box({
+        className: "groove-step-readout",
         "aria-live": "off",
         ref: (el) => {
           readoutTextRef = el;
@@ -361,8 +380,8 @@ function Groove() {
         },
       }),
     ),
-    Container({
-      class: "groove-grid",
+    Box({
+      className: "groove-grid",
       role: "grid",
       "aria-label": "Step grid",
       ref: (el) => {

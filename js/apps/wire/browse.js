@@ -3,11 +3,11 @@
 // to queue a download.
 //
 // Real pc-ui port: built declaratively with the pc-ui widget catalog
-// (Container / Span / Table / Empty) inside an .pcui-app-body container,
+// (Box / Table / Empty) inside an .pcui-app-body container,
 // same pattern as Surf / Filer. The cb-table data setter + the
 // breadcrumb rebuild stay imperative — high-density, ref-captured.
 
-import { importCss, Container, Span, Table, Empty } from "pc-ui";
+import { importCss, Box, Table, Empty } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -76,19 +76,19 @@ export async function openFor(pubkey) {
       try {
         disposeRoot = render(
           () =>
-            Container(
-              { class: "swap-browse-root" },
-              Container(
-                { class: "swap-browse-path" },
-                Span({
-                  class: "swap-browse-crumb-list",
+            Box(
+              { className: "swap-browse-root" },
+              Box(
+                { className: "swap-browse-path" },
+                Box({
+                  className: "swap-browse-crumb-list",
                   ref: (el) => {
                     crumbHost = el;
                   },
                 }),
               ),
-              Container(
-                { class: "swap-browse-area" },
+              Box(
+                { className: "swap-browse-area" },
                 Table({
                   className: "swap-browse-list",
                   persist: "wire.browse",

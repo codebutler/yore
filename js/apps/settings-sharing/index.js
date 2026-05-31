@@ -11,13 +11,10 @@ import {
   HStack,
   Box,
   Label,
+  Icon,
   Checkbox,
   TextField,
-  Container,
-  Span,
   Button,
-  List,
-  ListItem,
 } from "pc-ui";
 
 import { tooltip } from "../../tooltip.js";
@@ -153,8 +150,8 @@ function SettingsSharing() {
     // Mixed string+element children under one parent confuse Solid's
     // universal insert (the leading text gets dropped); use innerHTML
     // via a ref so the bolded `/Network` lands intact.
-    Container({
-      class: "cb-sharing-blurb",
+    Box({
+      className: "cb-sharing-blurb",
       ref: (el) => {
         el.innerHTML =
           "When on, peers see your computer in their <b>/Network</b> folder and can browse / drop into the folders below.";
@@ -187,7 +184,7 @@ function SettingsSharing() {
             className: "cb-sharing-shuffle",
             onClick: shuffleHostname,
             ref: (el) => tooltip(el, "Generate a new name"),
-            label: Span({ class: "px-icon px-reload" }),
+            label: Icon({ name: "reload" }),
           }),
           Button({ className: "cb-sharing-save", onClick: saveHostname, label: "Save" }),
         ),
@@ -197,9 +194,9 @@ function SettingsSharing() {
       Box(
         { className: "cb-sharing-row" },
         Label({ text: "Shared Folders", className: "cb-sharing-label" }),
-        List({ class: "cb-sharing-folders" }, () =>
+        VStack({ className: "cb-sharing-folders" }, () =>
           s.sharedPaths.length === 0
-            ? [ListItem({ class: "empty-state cb-sharing-folder-empty" }, "No folders shared.")]
+            ? [Box({ className: "empty-state cb-sharing-folder-empty" }, "No folders shared.")]
             : s.sharedPaths.map((p) => renderFolderRow(p, removeFolder)),
         ),
         Box(
@@ -215,9 +212,9 @@ function SettingsSharing() {
       // Status line — always mounted; visibility toggled via the
       // `hidden` attribute so we don't have to deal with the
       // function-children-with-siblings quirk.
-      Container(
+      Box(
         {
-          class: "cb-sharing-status",
+          className: "cb-sharing-status",
           hidden: () => !s.status,
         },
         () => s.status,
@@ -231,8 +228,8 @@ function SettingsSharing() {
       onChange: onWebToggle,
       label: "Serve my web site",
     }),
-    Container({
-      class: "cb-sharing-blurb",
+    Box({
+      className: "cb-sharing-blurb",
       ref: (el) => {
         el.innerHTML =
           "When on, peers can browse your site in <b>Surf</b>. Edit its pages in Weave.";
@@ -242,8 +239,8 @@ function SettingsSharing() {
 }
 
 function renderFolderRow(path, onRemove) {
-  const li = document.createElement("li");
-  li.className = "cb-sharing-folder-row";
+  const row = document.createElement("div");
+  row.className = "cb-sharing-folder-row";
   const name = document.createElement("span");
   name.className = "cb-sharing-folder-name";
   name.textContent = path;
@@ -253,8 +250,8 @@ function renderFolderRow(path, onRemove) {
   rm.title = "Stop sharing";
   rm.innerHTML = '<span class="px-icon px-cancel"></span>';
   rm.addEventListener("click", () => onRemove(path));
-  li.append(name, rm);
-  return li;
+  row.append(name, rm);
+  return row;
 }
 
 export const { create } = defineApp({

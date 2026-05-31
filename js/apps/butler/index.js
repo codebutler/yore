@@ -18,7 +18,6 @@
 import { createMutable, createEffect, onCleanup, onMount } from "solid-js";
 import {
   defineApp,
-  importCss,
   HStack,
   VStack,
   Box,
@@ -28,7 +27,9 @@ import {
   TextArea,
   Checkbox,
   Select,
+  styled,
 } from "pc-ui";
+import { injectGlobalCss } from "../../lib/pc-ui-dom/inject-global.js";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 
@@ -76,19 +77,35 @@ function formatSize(mb) {
   return mb >= 1024 ? `~${(mb / 1024).toFixed(1)} GB` : `~${Math.round(mb)} MB`;
 }
 
-// Per-app stylesheet. ALSO adopted globally so the chrome rules at the
-// top of style.css (hide cb-collapse, narrow the .cb-title reserve)
-// reach the light-DOM titlebar — same dual-adopt pattern as
-// stickies/amp. The body rules in the global copy match nothing because
-// the body lives in the shadow.
-const styleSheet = importCss(import.meta.url, "./style.css");
-styleSheet
-  .then((sheet) => {
-    if (!document.adoptedStyleSheets.includes(sheet)) {
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    }
-  })
-  .catch((e) => console.error("[butler] chrome stylesheet adopt failed:", e));
+// Chrome rules — Butler restyles its own titlebar (hide the default
+// `<cb-collapse>` button, narrow `.cb-title`'s max-width since the
+// utility window only has one chrome button). The chrome elements live
+// in the cb-window's LIGHT DOM, outside the shadow root, so they can't
+// be reached by any shadow-adopted sheet — they have to land in the
+// document head via `injectGlobalCss` at module load.
+//
+// The body styles (sprite + reply + input + scrollbars) all live inline
+// as emotion `style: {...}` on their respective Box / TextArea call
+// sites further down — no per-app `style.css` exists anymore.
+injectGlobalCss(`
+  cb-window[app="butler"] cb-collapse { display: none; }
+  cb-window[app="butler"] .cb-title { max-width: calc(100% - 32px); }
+`);
+
+// Settings-sheet row shapes — repeat twice each in the settings form, so
+// promoted to small styled() helpers rather than inlined per call.
+// SettingsRow stacks a Label above the Select; SettingsCheck inlines a
+// Checkbox with its caption.
+const SettingsRow = styled(Box, {
+  display: "flex",
+  flexDirection: "column",
+  gap: "2px",
+});
+const SettingsCheck = styled(Box, {
+  display: "flex",
+  alignItems: "center",
+  gap: "6px",
+});
 
 function Butler() {
   // All reactive state lives in this closure-local `state` object.
@@ -218,11 +235,16 @@ function Butler() {
     return isReady() && isBusy();
   }
 
-  function shellClass() {
-    const parts = ["butler-shell"];
-    if (isAsleep()) parts.push("is-asleep");
-    if (isReady()) parts.push("is-ready");
-    return parts.join(" ");
+  // Outer-shell visual state: drives the `data-state` attribute on the
+  // root Box, which a nested `&[data-state="asleep"] ...` emotion rule
+  // uses to dim the sprite + mouth and (via the zZz Box's own `hidden`)
+  // show the "zZz" overlay. Three states map to the original CSS class
+  // modifiers: "asleep" → .is-asleep, "ready" → .is-ready, ""+ default
+  // → loading / speaking / generating / synth.
+  function shellState() {
+    if (isAsleep()) return "asleep";
+    if (isReady()) return "ready";
+    return "";
   }
 
   function stateLabelText() {
@@ -257,17 +279,24 @@ function Butler() {
   });
 
   // Render the inline "loading" message (e.g. unknown model warning,
-  // GPU error) below the reply when set. Replaces the imperative
-  // reply.querySelector(.is-loading) injection in the old version.
+  // GPU error) below the reply when set. Imperative DOM, so styles ride
+  // inline on `node.style.X` rather than via a class.
   createEffect(() => {
     if (!replyEl) return;
     const msg = state.loadingMessage;
-    let node = replyEl.querySelector(".butler-message.is-loading");
+    let node = /** @type {HTMLElement | null} */ (
+      replyEl.querySelector("[data-butler-loading]")
+    );
     if (msg) {
       if (!node) {
         replyEl.textContent = "";
         node = document.createElement("div");
-        node.className = "butler-message is-loading";
+        node.dataset.butlerLoading = "1";
+        node.style.padding = "4px 8px";
+        node.style.borderRadius = "4px";
+        node.style.background = "rgb(var(--c-fg) / 0.06)";
+        node.style.color = "rgb(var(--c-fg) / 0.8)";
+        node.style.fontStyle = "italic";
         replyEl.appendChild(node);
       }
       node.textContent = msg.text;
@@ -785,13 +814,14 @@ function Butler() {
     if (!state.chat || !win) return;
 
     // Build the settings form as a Solid tree rendered into a
-    // container div, then hand the div to customDialog. The settings
-    // sheet's shadow root adopts butler's stylesheet via
-    // customDialog's `styles`, so the .butler-settings* rules from
-    // style.css reach the form. Each control commits live; the sheet
-    // has only a "Done" button (no Cancel — every change auto-applies).
+    // container div, then hand the div to customDialog. All styling
+    // lives inline on the Box call sites (was: `.butler-settings*` in
+    // style.css). Each control commits live; the sheet has only a
+    // "Done" button (no Cancel — every change auto-applies).
     const container = document.createElement("div");
-    container.className = "butler-settings";
+    container.style.display = "flex";
+    container.style.flexDirection = "column";
+    container.style.gap = "10px";
 
     function persist() {
       if (!state.chat || !voice) return;
@@ -867,8 +897,8 @@ function Butler() {
       () =>
         VStack(
           { gap: 10 },
-          Box(
-            { className: "butler-settings-row" },
+          SettingsRow(
+            {},
             Label({ text: "Model" }),
             cbSelectFor({
               initialValue: form.model,
@@ -882,8 +912,8 @@ function Butler() {
               },
             }),
           ),
-          Box(
-            { className: "butler-settings-check" },
+          SettingsCheck(
+            {},
             Checkbox({
               checked: () => form.tools,
               onChange: (v) => {
@@ -893,8 +923,8 @@ function Butler() {
               label: "Enable tool calling (recommended only on 3B+ models)",
             }),
           ),
-          Box(
-            { className: "butler-settings-row" },
+          SettingsRow(
+            {},
             Label({ text: "Voice" }),
             cbSelectFor({
               initialValue: form.engine,
@@ -905,8 +935,8 @@ function Butler() {
               },
             }),
           ),
-          Box(
-            { className: "butler-settings-check" },
+          SettingsCheck(
+            {},
             Checkbox({
               checked: () => form.voiceOn,
               onChange: (v) => {
@@ -926,7 +956,6 @@ function Butler() {
       parent: win,
       okLabel: "Done",
       cancel: false,
-      styles: [styleSheet],
     }).finally(() => {
       dispose();
     });
@@ -934,64 +963,246 @@ function Butler() {
 
   // ── Component tree ────────────────────────────────────────────────
   //
-  // Reactive CSS class on the outer shell (the asleep / ready toggle)
-  // uses Box with a function-valued `style` so the whole style payload
-  // (including className) re-runs in an effect — the renderer's
-  // writeStyleProp doesn't track a function inside a nested
-  // `style: {className}` otherwise. Reactive children (the state label
-  // text) pass through unchanged: insert() wraps function children in a
-  // memo for free.
+  // Phase 2 layout: zero className on per-app rules. Visual state rides
+  // on a `data-state` attribute (asleep / ready / ""), which a nested
+  // `&[data-state="asleep"] ...` emotion rule reaches across child
+  // boundaries to dim the sprite + mouth. The "zZz" overlay is its own
+  // sibling Box, reactively `hidden` rather than rendered via `::after`.
 
   return Box(
-    { style: () => ({ className: shellClass() }) },
+    {
+      "data-state": () => shellState(),
+      style: {
+        display: "flex",
+        alignItems: "stretch",
+        height: "100%",
+        boxSizing: "border-box",
+        // Dim the sprite + mouth while asleep — emotion's descendant
+        // selectors reach across child Box boundaries to do the work that
+        // the old `.butler-shell.is-asleep .butler-character` cascade did.
+        '&[data-state="asleep"] [data-butler="character"]': { opacity: 0.55 },
+        '&[data-state="asleep"] [data-butler="mouth"]': { opacity: 0.55 },
+      },
+    },
     HStack(
       { style: { alignItems: "stretch", height: "100%", boxSizing: "border-box" } },
-      // Left column: sprite + Esc/state label.
+      // Left column: sprite + Esc/state label. The square holds the
+      // robot face + mouth; the divider on the right runs full height.
+      // `position: relative` is needed so the zZz overlay can absolute-
+      // position itself against this column.
       Box(
-        { className: "butler-side" },
+        {
+          style: {
+            position: "relative",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "4px",
+            flex: "0 0 auto",
+            width: "120px",
+            padding: "8px",
+            borderRight: "1px solid rgb(var(--c-fg) / 0.25)",
+            boxSizing: "border-box",
+          },
+        },
         Box(
-          { className: "butler-face" },
+          // Sprite + mouth share this square so the canvas can be
+          // positioned in the robot's face coordinate space.
+          {
+            style: {
+              position: "relative",
+              width: "64px",
+              height: "64px",
+              flex: "0 0 auto",
+            },
+          },
           Box({
-            className: "butler-character",
+            // Robot silhouette — masked SVG so it picks up `currentColor`
+            // (the parent's `rgb(var(--c-fg))`). Click pokes Butler.
+            "data-butler": "character",
+            style: {
+              width: "64px",
+              height: "64px",
+              backgroundColor: "rgb(var(--c-fg))",
+              mask: "url(../../../img/icons/noun-project/robot.svg) center/contain no-repeat",
+              WebkitMask: "url(../../../img/icons/noun-project/robot.svg) center/contain no-repeat",
+              cursor: "var(--cursor-pointer)",
+            },
             onClick: onCharacterClick,
           }),
           Canvas({
-            className: "butler-mouth",
+            // Mouth — drawMouth() paints a Bender-style waveform here.
+            // Coords match robot.svg's 8.3% inset viewBox (content ~53px
+            // centered in the 64px box).
+            "data-butler": "mouth",
             "aria-hidden": "true",
+            style: {
+              position: "absolute",
+              left: "20px",
+              top: "22px",
+              width: "23px",
+              height: "13px",
+              pointerEvents: "none",
+            },
             ref: (el) => {
               mouthEl = /** @type {HTMLCanvasElement} */ (el);
             },
           }),
         ),
+        // zZz overlay — only visible while asleep. Absolutely positioned
+        // against the side column so it doesn't push the state label.
         Box(
           {
-            className: "butler-state-label",
+            hidden: () => !isAsleep(),
+            style: {
+              position: "absolute",
+              left: "calc(50% + 4px)",
+              top: "8px",
+              fontFamily: '"VT323", monospace',
+              fontSize: "13px",
+              letterSpacing: "0.1em",
+              color: "rgb(var(--c-fg) / 0.8)",
+              pointerEvents: "none",
+            },
+          },
+          "zZz",
+        ),
+        Box(
+          // State label (Asleep / Ready / Loading / Speaking / …). Click
+          // routes to onEscClicked so the label doubles as a stop button.
+          {
+            style: {
+              fontFamily: '"VT323", monospace',
+              fontSize: "12px",
+              letterSpacing: "0.05em",
+              lineHeight: "1",
+              color: "rgb(var(--c-fg) / 0.6)",
+              minHeight: "12px",
+              textAlign: "center",
+            },
             onClick: onEscClicked,
           },
           () => stateLabelText(),
         ),
       ),
       // Right column: reply on top, input row below. Padding lives on
-      // children so the side-divider runs the full height.
+      // children so the side-divider runs the full height of the shell.
       Box(
         {
-          className: "butler-main",
-          style: { flex: "1 1 auto", display: "flex", flexDirection: "column", minWidth: 0 },
+          style: {
+            flex: "1 1 auto",
+            display: "flex",
+            flexDirection: "column",
+            minWidth: 0,
+            paddingBottom: "1px",
+          },
         },
         Box({
-          className: "butler-reply cb-selectable",
+          // Reply area — accumulated assistant turns + the loading-msg
+          // node injected imperatively by the createEffect above.
+          // `cb-selectable` is a shared utility class from base.css that
+          // re-enables user-select inside the app-wide select-none reset.
+          // Nested `& em` styles the italic stage-directions emitted by
+          // renderActions (`<em>` text nodes wrapped around `*…*`).
+          // The custom scrollbar widths re-declare what the global
+          // `:not([group-lead])` rule doesn't catch for Butler.
+          className: "cb-selectable",
+          style: {
+            flex: "1 1 auto",
+            overflowY: "auto",
+            whiteSpace: "pre-wrap",
+            wordBreak: "break-word",
+            minHeight: 0,
+            padding: "8px 8px 8px 10px",
+            borderBottom: "1px solid rgb(var(--c-fg) / 0.25)",
+            "& em": {
+              fontStyle: "italic",
+              color: "rgb(var(--c-fg) / 0.65)",
+            },
+            "&::-webkit-scrollbar": { width: "10px", height: "10px" },
+            "&::-webkit-scrollbar-button:vertical:start:decrement": { height: "10px" },
+            "&::-webkit-scrollbar-button:vertical:end:increment": { height: "10px" },
+          },
           ref: (el) => {
             replyEl = el;
           },
         }),
         Box(
-          { className: "butler-input-row" },
-          Icon({
-            name: "chevron-right",
-            className: "butler-prompt",
-          }),
+          // Input row — the chevron prompt is absolutely positioned over
+          // the textarea's left padding so the user keyboard input still
+          // lands inside the visible chevron-prefixed line. The
+          // `:focus-within` / `:has(textarea:disabled)` selectors tint
+          // the chevron; the `& textarea` nested rule styles the actual
+          // input (TextArea widget doesn't accept a `style` prop, so we
+          // reach into the descendant rather than wrapping the textarea
+          // in another Box).
+          {
+            style: {
+              flex: "0 0 auto",
+              position: "relative",
+              padding: "0 4px",
+              background: "var(--bg-input)",
+              "&:focus-within [data-butler='prompt']": {
+                color: "rgb(var(--c-accent))",
+              },
+              "&:has(textarea:disabled) [data-butler='prompt']": {
+                opacity: 0.55,
+              },
+              "&:has(textarea:read-only) [data-butler='prompt']": {
+                opacity: 0.55,
+              },
+              // Textarea body — match the original `.butler-input` rules
+              // so the textarea is borderless transparent (the chevron
+              // prompt sits on top of its left padding), auto-grows up
+              // to 5 lines (height managed by autoGrowInput's imperative
+              // height writes; max-height caps so taller content scrolls).
+              "& textarea": {
+                display: "block",
+                width: "100%",
+                resize: "none",
+                background: "transparent",
+                border: "none",
+                padding: "4px 0 4px calc(1em + 4px)",
+                lineHeight: "1.3",
+                boxSizing: "border-box",
+                maxHeight: "calc(1.3em * 5 + 8px)",
+                overflowY: "hidden",
+              },
+              "& textarea:focus": { outline: "none" },
+              "& textarea:read-only": { color: "rgb(var(--c-fg) / 0.55)" },
+              "& textarea::-webkit-scrollbar": { width: "10px", height: "10px" },
+            },
+          },
+          // Chevron prompt — absolutely positioned over the textarea's
+          // left padding so the user keyboard input lands inside the
+          // visible chevron-prefixed line. Icon renders a px-mask span
+          // tinted with currentColor; the wrapping Box positions it and
+          // carries the `data-butler="prompt"` hook the input-row's
+          // `:focus-within` / `:has(:disabled)` selectors above use to
+          // tint the chevron when the field is focused or disabled.
+          Box(
+            {
+              "data-butler": "prompt",
+              style: {
+                position: "absolute",
+                left: "4px",
+                top: "4px",
+                height: "1.3em",
+                display: "flex",
+                alignItems: "center",
+                color: "rgb(var(--c-fg) / 0.7)",
+                pointerEvents: "none",
+                transition: "color 80ms linear",
+              },
+            },
+            Icon({ name: "chevron-right" }),
+          ),
           TextArea({
-            className: "butler-input",
+            // The actual input. Styling lives in the parent Box's
+            // `& textarea` nested rule above (TextArea widget doesn't
+            // pass through inline `style:` yet). Auto-grows up to 5
+            // lines via autoGrowInput's imperative height writes.
             placeholder: "Enter query…",
             rows: 1,
             disabled: () => inputDisabled(),
@@ -1037,6 +1248,5 @@ export const { create } = defineApp({
   dragAnywhere: true,
   center: true,
   minimized: false,
-  styles: [styleSheet],
   component: Butler,
 });

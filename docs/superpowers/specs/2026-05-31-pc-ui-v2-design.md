@@ -55,7 +55,7 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
 
 ## Non-goals
 
-- **Canvas-rendering backend.** Out of scope; tracked in `2026-05-31-pc-ui-canvas-design.md`. The Canvas primitive (`<canvas>` escape hatch) is in this spec because non-canvas apps still occasionally need a canvas (Slide's stage, Paint's surface). The full `pc-ui-canvas` backend that renders widgets to canvas is the separate spec.
+- **Canvas-rendering backend** (the renderer that paints every widget to a single canvas surface — the path that lets pc-ui run in a Tauri/native-mobile shell with no DOM). Out of scope; tracked in `2026-05-31-pc-ui-canvas-design.md`. The `Canvas` primitive *is* in this spec — apps that need to paint their own pixels (Paint surface, Slide stage, Amp viz, Conway, Tetris, …) draw via Skia (CanvasKit-wasm) through the `Canvas` widget. Same Skia API the future canvas-rendered backend uses internally; one paint API across backends.
 - **Animation primitives beyond CSS.** Apps express animations through emotion `style: {}` using the full CSS animation/transition/transform vocabulary — `transition`, `animation`, `@keyframes`, `transform`, `transform-origin`, `transition-delay`, `animation-iteration-count`, `animation-fill-mode`, `animation-play-state`, hover-triggered transitions, attribute-selector-driven transitions, the works. Reactive style props let signal changes drive CSS animations. A single `Transition` widget handles enter/exit animations for mount/unmount cases (modal fade-out, toast slide-out) where CSS alone can't animate a node that's already gone from the DOM. No `useAnimation()` hook, no JS tweening primitives.
 - **Performance optimization.** Explicitly out of scope for v1. The framework prioritizes correctness, ergonomics, and the "no DOM in apps" property over raw speed. SES Compartments add some startup overhead per app; the per-window emotion instance has hash-lookup cost; the catalog's reactive widgets re-render on signal changes. All of these will be revisited only if real-use shows them blocking.
 - **Backwards compatibility with current apps.** The current branch's apps are throw-and-replace. Business logic copies over; UI code is rewritten from scratch against the new catalog.
@@ -102,6 +102,7 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
 │    "pc-os/intent"        → js/lib/pc-os/intent.js            │
 │    "pc-os/audio"         → js/lib/pc-os/audio.js             │
 │    "pc-os/midi"          → js/lib/pc-os/midi.js              │
+│    "pc-os/canvas"        → js/lib/pc-os/canvas.js            │
 │    "pc-os/window"        → js/lib/pc-os/window.js            │
 │    "pc-os/keyboard"      → js/lib/pc-os/keyboard.js          │
 │    "pc-os/media"         → js/lib/pc-os/media.js             │
@@ -485,7 +486,7 @@ Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-pat
 |---|---|
 | `primitives.js` | `Box`, `Text`, `Image` |
 | `styled.js` | `styled` (factory) |
-| `widgets/canvas.js` | `Canvas` |
+| `widgets/canvas.js` | `Canvas` — draws via Skia (CanvasKit-wasm). Apps' `draw(skCanvas)` callback runs against Skia, not HTML Canvas 2D. See "Key widget signatures → Canvas". |
 | `widgets/stack.js` | `VStack`, `HStack`, `Grid` |
 | `widgets/label.js` | `Label` (variants: `default`/`muted`/`caption`/`heading`/`code`/`link`/`value`/`error`; sizes `sm`/`md`/`lg`) |
 | `widgets/button.js` | `Button` (variants: `default`/`primary`/`subtle`/`ghost`/`link`/`toolbar`/`mini`/`iconOnly`/`help`; sizes `sm`/`md`/`lg`) — `help` is the small round "?" button standard in classic dialog corners |
@@ -587,7 +588,7 @@ Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-pat
 
 See "System chrome widgets" section below for the listing.
 
-### `js/lib/pc-os/` — services (26 modules)
+### `js/lib/pc-os/` — services (27 modules)
 
 Exposed to app compartments via SES module map. NOT widgets — these are imperative service APIs.
 
@@ -610,6 +611,7 @@ Exposed to app compartments via SES module map. NOT widgets — these are impera
 | `pc-os/intent` | `open(appId, slot)` for cross-app launch (Calendar → `intent.open("mail", { kind: "compose", to, subject })`); `onReceive(handler)` to receive intents directed at the calling app; `dispatchUrl(url)` for scheme-routed deep links |
 | `pc-os/audio` | `getAudioCtx()` returns a managed AudioContext (one per page; resumed on first user gesture); `getMasterGain()`; `loadScript(url)` / `loadWorklet(url)` (Amp, Flick, Groove, Tetris — anything that produces sound) |
 | `pc-os/midi` | `createFluidSynth(opts?)` — the shared FluidSynth engine. Amp + Tetris instantiate independent instances on top of the same loaded soundfont. |
+| `pc-os/canvas` | Skia / CanvasKit helpers paired with the `Canvas` primitive: `loadFont`, `makeImage`, `makePaint`, `makePath`, `parseColor`, `resolveFontFamily`. The Canvas widget's `draw(skCanvas)` callback receives an `SkCanvas`; this service is where apps get the supporting `SkPaint` / `SkPath` / `SkImage` objects. CanvasKit-wasm is vendored under `vendor/canvaskit/`. |
 | `pc-os/window` | `bringToFront(instanceKey)`, `close(instanceKey)`, `listOpen()`, `getCluster(group)` (reactive read-only cluster state: lead, members, dockLayout — Amp queries this to drive its dock-target chain) |
 | `pc-os/keyboard` | `register({keys, scope, when, action, preventDefault})` returning an unregister function. Global/window/app-scoped keyboard shortcuts. Wrapped by the `KeyboardShortcut` widget for declarative use. |
 | `pc-os/media` | `getUserMedia(constraints)`, `enumerateDevices()`, `getDisplayMedia()` — facade over `navigator.mediaDevices` (which SES blocks). Required by Cam, future video chat features. |
@@ -1198,6 +1200,54 @@ type SpreadsheetController = {
 };
 ```
 
+### `Canvas`
+
+The Canvas primitive draws via **Skia (CanvasKit-wasm)**, not HTML CanvasRenderingContext2D. Same API on both backends — apps don't see a `<canvas>` element or its 2D context.
+
+```ts
+Canvas({
+  width?: number | string,                       // CSS dimension; "100%" on a Stack child
+  height?: number | string,
+
+  // Reactive draw callback. Receives a Skia canvas — methods like
+  // .drawRect(rect, paint), .drawPath(path, paint), .drawText(...),
+  // .drawImage(...), .save() / .restore() / .translate() / .scale() /
+  // .rotate(). Re-runs whenever any reactive source it reads changes,
+  // plus on resize. The renderer manages frame scheduling.
+  draw: (skCanvas: SkCanvas) => void,
+
+  // Hit-testing — apps that paint interactive regions implement this to
+  // map a point to a hit token. The renderer routes pointer events to
+  // onPointer* with the resolved token; apps don't ray-trace from
+  // pointer events.
+  hitTest?: (point: { x: number, y: number }) => string | null,
+  onPointerDown?: (e: PointerEvent, hitToken: string | null) => void,
+  onPointerMove?: (e: PointerEvent, hitToken: string | null) => void,
+  onPointerUp?: (e: PointerEvent, hitToken: string | null) => void,
+})
+```
+
+**Why Skia (not HTML Canvas 2D):**
+- One API, two backends. The DOM backend mounts a `<canvas>` and binds CanvasKit-wasm to it; the future canvas-rendered backend (separate spec) uses Skia natively. Apps draw against the same API regardless.
+- No DOM seam. HTML `CanvasRenderingContext2D.canvas` returns the `HTMLCanvasElement`, which exposes `.getContext("webgl")`, `.toDataURL()`, `.transferControlToOffscreen()`, plus the full `Node` interface (`.parentNode`, `.appendChild`, …). Handing apps that context would defeat the sandbox.
+- Familiar shape. Skia's 2D drawing surface mirrors HTML Canvas 2D (`drawRect`, `drawPath`, `drawText`, `drawImage`, `save`/`restore`, `clip`, `transform`); apps written against either translate readily.
+
+**CanvasKit-wasm** is vendored at `vendor/canvaskit/`. Pure draw work (Paint's brush strokes, Slide's stage, Amp's spectrum viz, Cam's filter pipeline, Conway's painter, Tetris's playfield, etc.) goes through this API. CanvasKit's `readPixels` / `writePixels` cover the per-frame image manipulation that v1 did via `getImageData`/`putImageData`.
+
+**Image data, fonts, and resources.** Bitmap inputs go through `pc-os/vfs.readBlob` → `MakeImageFromEncoded` (CanvasKit). Fonts loaded via `pc-os/audio`-style helpers in `pc-os/canvas` (the small service that owns CanvasKit init + font registry): `loadFont(family, url)` registers a typeface; `makeImage(blob)` returns an SkImage. The Canvas widget reads from those caches.
+
+```ts
+// js/lib/pc-os/canvas.js (paired with the Canvas widget)
+loadFont(family: string, url: string): Promise<void>;
+makeImage(blob: Blob): Promise<SkImage>;
+makePaint(opts: { color?: string; style?: "fill" | "stroke"; strokeWidth?: number; ... }): SkPaint;
+makePath(): SkPath;
+// The full CanvasKit surface is exposed through a typed facade; raw access
+// to globalThis.CanvasKit is system-only.
+```
+
+**WebGL is NOT exposed.** Apps that want hardware acceleration use Skia's GPU-backed surface (the renderer picks WebGL or software internally based on availability). True WebGL apps (Doom WASM, future visualization tools) live behind `Webview.onLoad` — they get their own iframe `<canvas>` and run unsandboxed inside it.
+
 ### Popup lifecycle and coordination
 
 Every popup has an **owner** recorded by the system at open time. Apps don't manage this — the framework tracks it through Solid context (the per-window render scope identifies which window is mounting the popup). On window focus loss / close / app quit / Esc / click-outside, the system cascades close events to owned popups.
@@ -1682,6 +1732,49 @@ type FluidSynth = {
 createFluidSynth(opts?: { soundfont?: string }): Promise<FluidSynth>;
 ```
 
+### `pc-os/canvas`
+
+Skia (CanvasKit-wasm) helpers paired with the `Canvas` primitive. The Canvas widget's `draw(skCanvas)` callback gives apps an `SkCanvas`; this service supplies the supporting objects (paint, path, image, typeface). CanvasKit init + font registry are owned by the host — apps never see `globalThis.CanvasKit`.
+
+```ts
+// Color + font parsing (pure; no async)
+parseColor(css: string): [r: number, g: number, b: number, a: number] | null;
+resolveFontFamily(css: string): string | null;       // picks first non-generic family
+
+// Paint factory — fill, stroke, color, anti-alias, blend mode, dash, shadow.
+makePaint(opts: {
+  color?: string;
+  style?: "fill" | "stroke";
+  strokeWidth?: number;
+  antiAlias?: boolean;
+  blendMode?: "src-over" | "multiply" | "screen" | "overlay" | string;
+  shader?: SkShader;
+  imageFilter?: SkImageFilter;
+}): SkPaint;
+
+// Path factory — paths are mutable; build then draw.
+makePath(): SkPath;                                  // SkPath has moveTo/lineTo/quadTo/cubicTo/arcTo/close/addRect/addOval
+
+// Image factory — decode a VFS blob into a Skia image.
+makeImage(blob: Blob): Promise<SkImage>;
+
+// Shader factories
+makeLinearGradient(p0: Point, p1: Point, colors: string[], stops?: number[]): SkShader;
+makeRadialGradient(center: Point, radius: number, colors: string[], stops?: number[]): SkShader;
+
+// Font / typeface — register a custom font once; widgets and Canvas
+// draws using `font-family` resolve through this registry.
+loadFont(family: string, url: string): Promise<void>;
+hasFont(family: string): boolean;
+
+// Per-frame pixel I/O (replaces v1's getImageData / putImageData paths
+// used by Cam's filter pipeline, Paint's flood-fill, etc.)
+readPixels(skCanvas: SkCanvas, rect: { x: number, y: number, width: number, height: number }): Uint8ClampedArray;
+writePixels(skCanvas: SkCanvas, rect: { x: number, y: number, width: number, height: number }, data: Uint8ClampedArray): void;
+
+type Point = { x: number, y: number };
+```
+
 ### `pc-os/menu`
 
 ```ts
@@ -1885,6 +1978,7 @@ The v1 branch (`claude/jolly-sagan-aH8AO`) is treated as proof-of-concept. Speci
 | Window cluster / dock behavior | Distilled from `js/window-clusters.js` (v1, ~320 LOC: reflow, dock-target discovery, drag-together, save/restore, auto-bottom-chain default) into the Window widget's behavioral contract | Behavior carries; implementation rewritten as part of the new Window widget |
 | Webview widget | `js/lib/pc-ui-dom/widgets/webview.js` (v1) | Concept correct; needs `onLoad` callback added |
 | `styled()` factory | `js/lib/pc-ui/styled.js` (v1) | Correct shape |
+| Skia / CanvasKit-wasm scaffold | `js/lib/pc-ui-canvas/{skia,paint,yoga-bind,css-parse,hit-test,define-app}.js` + `vendor/canvaskit/` | Parked exploratory in v1, but the Skia binding + font registry + paint engine + Yoga layout glue + CSS parser are all working and become v2's `pc-os/canvas` service backing + the canvas-rendered backend's foundation. Skia is the one paint API both DOM Canvas widget and future canvas backend share. |
 
 Explicitly NOT carried over: the rest of the v1 widget files, the per-app UI code, the cb-* custom element registrations (kept on v1 as Inert tags for legacy CSS selectors; new code uses real widgets from day one).
 

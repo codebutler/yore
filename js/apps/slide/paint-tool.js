@@ -5,10 +5,12 @@ const ERASER = "#ffffff";
 // `root` is the window's content root (a ShadowRoot for isolated windows)
 // so the toolbar + card queries pierce the boundary.
 export function attachPaintTool(win, root, { scheduleSave }) {
-  const cardEl = root.querySelector(".slide-card");
-  const subbar = root.querySelector(".slide-paint-toolbar");
-  // slide-paint-active lives on the shadow host (cb-body) so the
-  // shadow-adopted CSS reacts to it via :host(.slide-paint-active).
+  const cardEl = root.querySelector('[data-slide="card"]');
+  const subbar = root.querySelector('[data-slide="paint-toolbar"]');
+  // Host (cb-body) carries data-paint-active="1" while paint mode is on.
+  // We toggle it imperatively + drive the visual side-effects (sub-toolbar
+  // visibility, object pointer-events, card cursor) right next to it —
+  // there's no CSS hook anymore, so no other shadow-adopted sheet to react.
   const host = /** @type {HTMLElement} */ (root.host || win);
   let ptool = "pencil";
   let color = "#000000";
@@ -22,39 +24,49 @@ export function attachPaintTool(win, root, { scheduleSave }) {
     startY = 0;
   let snapshot = null;
 
-  root.querySelectorAll(".slide-paint-tool").forEach((b) => {
+  root.querySelectorAll("[data-paint-tool]").forEach((b) => {
     b.addEventListener("click", () => {
       ptool = b.dataset.ptool;
       subbar.querySelectorAll("button").forEach((x) => {
-        if (x.dataset.ptool === ptool) x.setAttribute("data-active", "");
+        if (x.dataset.ptool === ptool) x.setAttribute("data-active", "true");
         else x.removeAttribute("data-active");
       });
     });
   });
   subbar
-    .querySelector(".slide-paint-color")
+    .querySelector('[data-slide="paint-color"]')
     ?.addEventListener("input", (e) => (color = e.target.value));
   subbar
-    .querySelector(".slide-paint-size")
+    .querySelector('[data-slide="paint-size"]')
     ?.addEventListener("input", (e) => (size = Number(e.target.value)));
 
   function activate() {
     if (active) return;
     active = true;
-    host.classList.add("slide-paint-active");
+    host.dataset.paintActive = "1";
+    // Show the paint sub-toolbar and lock the card into paint-cursor mode.
+    // While in paint mode, slide-obj layers are click-through so the paint
+    // strokes go to the canvas underneath (former .slide-paint-active .slide-obj
+    // pointer-events: none rule).
+    subbar.style.display = "flex";
+    cardEl.style.cursor = "var(--cursor-crosshair)";
+    setObjectsClickable(false);
     const layer = win._instance.editLayer;
     const canvas = /** @type {HTMLCanvasElement | null} */ (
-      cardEl.querySelector(`canvas.slide-paint[data-layer="${layer}"]`)
+      cardEl.querySelector(`canvas[data-paint][data-layer="${layer}"]`)
     );
     if (!canvas) {
       active = false;
-      host.classList.remove("slide-paint-active");
+      host.dataset.paintActive = "0";
+      subbar.style.display = "";
+      cardEl.style.cursor = "";
+      setObjectsClickable(true);
       return;
     }
     ctx = canvas.getContext("2d");
     // Set pencil as default active paint tool.
     subbar.querySelectorAll("button").forEach((x) => {
-      if (x.dataset.ptool === ptool) x.setAttribute("data-active", "");
+      if (x.dataset.ptool === ptool) x.setAttribute("data-active", "true");
       else x.removeAttribute("data-active");
     });
   }
@@ -62,14 +74,26 @@ export function attachPaintTool(win, root, { scheduleSave }) {
   function deactivate() {
     if (!active) return;
     active = false;
-    host.classList.remove("slide-paint-active");
+    delete host.dataset.paintActive;
+    subbar.style.display = "";
+    cardEl.style.cursor = "";
+    setObjectsClickable(true);
     commit();
+  }
+
+  // Toggle pointer-events on every object in the current card so paint
+  // strokes either reach the canvas underneath (false) or buttons / text
+  // catch clicks normally (true).
+  function setObjectsClickable(clickable) {
+    cardEl.querySelectorAll("[data-obj]").forEach((el) => {
+      /** @type {HTMLElement} */ (el).style.pointerEvents = clickable ? "" : "none";
+    });
   }
 
   async function commit() {
     const layer = win._instance.editLayer;
     const canvas = /** @type {HTMLCanvasElement | null} */ (
-      cardEl.querySelector(`canvas.slide-paint[data-layer="${layer}"]`)
+      cardEl.querySelector(`canvas[data-paint][data-layer="${layer}"]`)
     );
     if (!canvas) return;
     const { stack } = win._instance;

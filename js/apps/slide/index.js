@@ -9,7 +9,7 @@
 // "Card N of M" label and the layer chip ("Background" while editing
 // bg). The slide CARD itself (its stacked paint canvases, the objects
 // dragged on top, the floating text-format bar) stays imperative inside
-// a ref-captured `.slide-card` host — that surface is driven by
+// a ref-captured `[data-slide="card"]` host — that surface is driven by
 // author.js / paint-tool.js / render.js, which read/write the DOM
 // directly via shadow-root queries. The toolbar's [data-active] flags
 // (current tool, layer toggle) are also imperative — the author /
@@ -18,12 +18,18 @@
 // model) stays a plain object because share.js / model.js / author.js
 // mutate it directly. The play / present modes mount their own overlays
 // (present mode body-appended per CLAUDE.md); they stay imperative.
+//
+// Phase 2: every former rule in style.css has been inlined onto the
+// element it styled — there's no per-app sheet anymore. Marker hooks
+// for the helper modules' queries use `data-slide` / `data-tool-btn` /
+// `data-paint-tool` attributes, not class names. style.css is deleted.
 
 import { createMutable } from "solid-js";
 import {
   importCss,
   Statusbar,
   Box,
+  Text,
   Label,
   Icon,
   Button,
@@ -43,11 +49,14 @@ import { tooltip } from "../../tooltip.js";
 // reset/flex column behavior since the body component uses it).
 const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
 
-// Adopted into this window's shadow root by mountWindow (via the manifest's
-// `styles`), not the global document — the window is isolated. Tokens/cursor
-// vars still inherit through the boundary. Kept as a promise; resolveAppSheets
-// awaits it.
-const styleSheet = importCss(import.meta.url, "./style.css");
+// Phase 2 — style.css is deleted. Every former rule lives inline on the
+// element it targets: the declarative shell below stamps inline `style:`
+// onto each widget call; render.js writes element.style.X on the elements
+// it builds (canvas, .slide-obj equivalent); author.js / paint-tool.js /
+// play.js own their own state-driven inline writes (selection outline,
+// paint-mode cursor, play-mode chrome hide). Only the present overlay
+// (body-mounted) keeps a tiny CSS file because its backdrop can't be
+// styled inline on something that doesn't exist yet.
 
 import {
   stat as vfsStat,
@@ -72,7 +81,7 @@ const SAVE_DEBOUNCE_MS = 400;
 // Toolbar button specs — small declarative descriptors consumed by the
 // body component below. Behaviour is wired through ref callbacks and
 // (for the author/paint tool buttons) the helper modules' own
-// root.querySelectorAll(".slide-tool"/"…paint-tool") sweeps.
+// root.querySelectorAll('[data-tool-btn]') / [data-paint-tool] sweeps.
 const AUTHOR_TOOL_BTNS = [
   { tool: "pointer", icon: "cursor-minimal", title: "Pointer" },
   { tool: "text", icon: "text-cursor-input", title: "Text" },
@@ -229,7 +238,7 @@ export function create() {
       width: 720,
       height: 540,
       isolated: true,
-      styles: [appBodySheet, styleSheet],
+      styles: [appBodySheet],
       body: () => {
         const container = document.createElement("div");
         container.classList.add("pcui-app-body");
@@ -351,7 +360,7 @@ export function create() {
       width: 720,
       height: 540,
       isolated: true,
-      styles: [appBodySheet, styleSheet],
+      styles: [appBodySheet],
       body: () => {
         const container = document.createElement("div");
         container.classList.add("pcui-app-body");
@@ -418,6 +427,15 @@ export function create() {
       // Refs captured via ref callbacks during mountBody.
       cardEl: null,
       shareStatusEl: null,
+      // Chrome refs — play.js toggles display on these directly to enter /
+      // exit play mode (formerly handled by :host(.slide-play-active) CSS
+      // rules in style.css).
+      toolbarEl: null,
+      paintToolbarEl: null,
+      statusEl: null,
+      playBarEl: null,
+      stageEl: null,
+      frameEl: null,
       // Optional handles installed by author / paint-tool / share.
       author: null,
       paintTool: null,
@@ -523,10 +541,10 @@ export function create() {
     entry.updateStatusLabel = () => updateStatusLabel(entry.win);
 
     // author.js + paint-tool.js still drive their own DOM (tool buttons,
-    // drag-to-place on the .slide-card host, the floating text format
-    // bar). They query the shadow root via .slide-tool / .slide-bg-toggle /
-    // .slide-paint-tool / .slide-card so the declarative shell above
-    // mirrors those class names exactly.
+    // drag-to-place on the card host, the floating text format bar). They
+    // query the shadow root via [data-tool-btn] / [data-slide="bg-toggle"] /
+    // [data-paint-tool] / [data-slide="card"] so the declarative shell
+    // above mirrors those data-attribute names exactly.
     const { attachAuthor } = await import("./author.js");
     entry.author = attachAuthor(entry.win, entry.root, { scheduleSave: (w) => scheduleSave(w) });
 
@@ -651,109 +669,184 @@ export function create() {
   }
 
   // ── declarative body component ───────────────────────────────────────
-  // Mirrors the structure the helper modules expect (.slide-card,
-  // .slide-tool[data-tool], .slide-paint-tool[data-ptool], .slide-bg-toggle,
-  // etc.) since author.js / paint-tool.js / play.js look these up by
-  // class via root.querySelectorAll. The pieces driven by reactive state
-  // are limited to the status-bar card label and the layer chip — none
-  // of the toolbar [data-active] flags, which the helpers toggle
-  // imperatively as part of tool selection.
+  // Marker hooks the helper modules query via data-attributes:
+  //   data-slide="card" / "card-frame" / "paint-toolbar" / "bg-toggle" /
+  //                "clipart" / "play-stop" / "paint-color" / "paint-size"
+  //   data-tool-btn + data-tool="<name>"        (author.js bulk-wires)
+  //   data-paint-tool + data-ptool="<name>"     (paint-tool.js bulk-wires)
+  // Chrome rows (toolbar / play-bar / paint-toolbar / status / stage /
+  // frame) are captured via ref callbacks onto `entry.*El` so play.js can
+  // toggle their inline `display` to enter / exit play mode (formerly the
+  // `:host(.slide-play-active)` rules in style.css).
+  // The pieces driven by reactive state are limited to the status-bar
+  // card label and the layer chip; toolbar [data-active] flags are
+  // toggled imperatively by the helper modules as part of tool selection.
 
   function SlideBody(entry) {
     const ui = entry.ui;
     return Box(
-      { className: "slide-body" },
+      // Former .slide-body rule. .pcui-app-body is already flex-column, so
+      // we just need flex:1 to stretch into the available space so the
+      // stage (also flex:1) can claim the leftover height.
+      {
+        style: { display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0 },
+      },
       // Row 1: author tools + format + card ops + play / present.
       Toolbar(
-        { className: "slide-toolbar" },
+        {
+          ref: (el) => {
+            entry.toolbarEl = /** @type {HTMLElement} */ (el);
+          },
+        },
         ...AUTHOR_TOOL_BTNS.map((spec) => toolBtn(spec)),
         iconBtn({
-          className: "slide-clipart",
+          slot: "clipart",
           icon: "images",
           title: "Insert Clipart",
         }),
         toolBtn({ tool: "paint", icon: "magic-edit", title: "Paint" }),
-        Box({ className: "slide-sep" }),
+        sep(),
         iconBtn({
-          className: "slide-bg-toggle",
+          slot: "bg-toggle",
           icon: "section-copy",
           title: "Edit Background",
         }),
-        Box({ className: "slide-sep" }),
+        sep(),
         iconBtn({
-          className: "slide-newcard",
+          slot: "newcard",
           icon: "plus",
           title: "New Card",
           onClick: () => onNewCard(entry),
         }),
         iconBtn({
-          className: "slide-newbg",
+          slot: "newbg",
           icon: "section-plus",
           title: "New Background",
           onClick: () => onNewBackground(entry),
         }),
         iconBtn({
-          className: "slide-dupcard",
+          slot: "dupcard",
           icon: "copy",
           title: "Duplicate Card",
           onClick: () => onDupCard(entry),
         }),
         iconBtn({
-          className: "slide-deletecard",
+          slot: "deletecard",
           icon: "trash",
           title: "Delete Card",
           onClick: () => onDeleteCard(entry),
         }),
-        Box({ className: "slide-sep" }),
+        sep(),
         iconBtn({
-          className: "slide-play",
+          slot: "play",
           icon: "play",
           title: "Play",
           onClick: () => onPlay(entry),
         }),
         iconBtn({
-          className: "slide-present",
+          slot: "present",
           icon: "expand",
           title: "Present (Fullscreen)",
           onClick: () => onPresent(entry),
         }),
       ),
-      // Play-mode status row — only visible when host carries `.slide-play-active`.
+      // Play-mode status row — hidden by default. play.js flips its
+      // display to "flex" when entering play mode and back to "" on stop.
       Box(
-        { className: "slide-play-bar" },
-        Label({ className: "slide-play-label", text: "Playing" }),
+        {
+          ref: (el) => {
+            entry.playBarEl = /** @type {HTMLElement} */ (el);
+          },
+          style: {
+            display: "none",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "2px 6px",
+            background: "rgb(var(--c-accent) / 0.18)",
+            borderBottom: "1px solid rgb(var(--c-accent) / 0.4)",
+            font: "12px/1 'VT323', monospace",
+            color: "rgb(var(--c-fg) / 0.85)",
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+            flex: "0 0 auto",
+          },
+        },
+        Label({ text: "Playing" }),
         Button({
-          className: "slide-play-stop",
+          "data-slide": "play-stop",
           ref: (el) => tooltip(el, "Stop"),
           label: "Stop",
+          style: {
+            font: "13px/1 'VT323', monospace",
+            padding: "2px 10px",
+            letterSpacing: "0.06em",
+          },
         }),
       ),
-      // Row 2: paint sub-toolbar (visibility driven by :host(.slide-paint-active)).
+      // Row 2: paint sub-toolbar. Hidden by default; paint-tool.js sets
+      // display="flex" on activate() and clears it on deactivate().
       Toolbar(
-        { className: "slide-paint-toolbar" },
+        {
+          "data-slide": "paint-toolbar",
+          ref: (el) => {
+            entry.paintToolbarEl = /** @type {HTMLElement} */ (el);
+          },
+          style: { display: "none" },
+        },
         ...PAINT_TOOL_BTNS.map((spec) => paintToolBtn(spec)),
         Color({
-          className: "slide-paint-color",
+          "data-slide": "paint-color",
           value: "#000000",
           ref: (el) => tooltip(el, "Color"),
         }),
         Slider({
-          className: "slide-paint-size",
           min: 1,
           max: 12,
           value: 1,
-          ref: (el) => tooltip(el, "Size"),
+          // Slider only forwards a known prop allowlist (no `...rest`),
+          // so stamp the [data-slide] marker via ref instead — that's
+          // where paint-tool.js's `[data-slide="paint-size"]` listener
+          // looks for the input element.
+          ref: (el) => {
+            el.dataset.slide = "paint-size";
+            tooltip(el, "Size");
+          },
         }),
       ),
       // Stage — flex-1 scrolling area that holds the slide card frame +
-      // the slide card itself (driven imperatively by render.js).
+      // the slide card itself (driven imperatively by render.js). Former
+      // .slide-stage / .slide-card-frame rules baked in.
       Box(
-        { className: "slide-stage" },
+        {
+          ref: (el) => {
+            entry.stageEl = /** @type {HTMLElement} */ (el);
+          },
+          style: {
+            flex: "1 1 auto",
+            minHeight: 0,
+            overflow: "auto",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "rgb(var(--c-fg) / 0.06)",
+            padding: "20px",
+          },
+        },
         Box(
-          { className: "slide-card-frame" },
+          {
+            "data-slide": "card-frame",
+            ref: (el) => {
+              entry.frameEl = /** @type {HTMLElement} */ (el);
+            },
+            style: {
+              position: "relative",
+              background: "var(--bg-input)",
+              border: "1px solid rgb(var(--c-fg) / 0.3)",
+              boxShadow: "0 4px 12px rgb(0 0 0 / 0.2)",
+            },
+          },
           Box({
-            className: "slide-card",
-            "data-role": "card",
+            "data-slide": "card",
             ref: (el) => {
               entry.cardEl = /** @type {HTMLDivElement} */ (el);
             },
@@ -761,23 +854,52 @@ export function create() {
         ),
       ),
       Statusbar(
-        { className: "slide-status" },
+        {
+          ref: (el) => {
+            entry.statusEl = /** @type {HTMLElement} */ (el);
+          },
+        },
         iconBtn({
-          className: "slide-prev",
+          slot: "prev",
           icon: "chevron-left",
           title: "Previous Card",
           onClick: () => onPrev(entry),
         }),
-        Label({
-          className: "slide-card-label cb-selectable",
-          text: () => ui.cardLabel,
-          ref: (el) => {
-            el.addEventListener("click", (ev) => openJumpMenu(entry.win, ev));
+        // Former .slide-card-label rule. Text primitive so we can attach
+        // an inline style and a click handler; userSelect:text reproduces
+        // the `.cb-selectable` opt-in that lets the card-of-N text be
+        // copy-pasted.
+        Text(
+          {
+            flex: 1,
+            textAlign: "center",
+            cursor: "var(--cursor-pointer)",
+            userSelect: "text",
+            ref: (el) => {
+              el.addEventListener("click", (ev) => openJumpMenu(entry.win, ev));
+            },
           },
-        }),
-        Label({ className: "slide-layer-chip", text: () => ui.layerLabel }),
+          () => ui.cardLabel,
+        ),
+        // Former .slide-layer-chip rule. Empty by default; hides itself
+        // via the `&:empty { display: none }` nested selector when the
+        // reactive `layerLabel` is the empty string.
+        Text(
+          {
+            font: "12px/1 'VT323', monospace",
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+            color: "rgb(var(--c-accent))",
+            padding: "2px 6px",
+            border: "1px solid rgb(var(--c-accent) / 0.5)",
+            borderRadius: "3px",
+            marginRight: "6px",
+            "&:empty": { display: "none" },
+          },
+          () => ui.layerLabel,
+        ),
         iconBtn({
-          className: "slide-next",
+          slot: "next",
           icon: "chevron-right",
           title: "Next Card",
           onClick: () => onNext(entry),
@@ -793,23 +915,24 @@ export function create() {
     );
   }
 
-  // Author-tool button. The class name keeps `slide-tool` + the
-  // `data-tool` attribute so author.js can both bulk-wire click handlers
-  // and toggle the [data-active] flag against the matching node.
+  // Author-tool button. `data-tool-btn` is the bulk-query marker
+  // (`root.querySelectorAll('[data-tool-btn]')` in author.js); `data-tool`
+  // carries the tool name so the helper can both route the click and
+  // toggle the [data-active] flag on the matching node.
   function toolBtn({ tool, icon, title }) {
     return Button({
-      className: "slide-tool",
+      "data-tool-btn": "1",
       "data-tool": tool,
       ref: (el) => tooltip(el, title),
       label: Icon({ name: icon, size: 14 }),
     });
   }
 
-  // Paint sub-toolbar button — same shape but with `slide-paint-tool`
-  // + `data-ptool` so paint-tool.js can route clicks and toggle active.
+  // Paint sub-toolbar button — same shape but with `data-paint-tool` and
+  // `data-ptool` so paint-tool.js can bulk-wire + toggle active.
   function paintToolBtn({ ptool, icon, title }) {
     return Button({
-      className: "slide-paint-tool",
+      "data-paint-tool": "1",
       "data-ptool": ptool,
       ref: (el) => tooltip(el, title),
       label: Icon({ name: icon, size: 14 }),
@@ -817,21 +940,36 @@ export function create() {
   }
 
   // Generic icon button used for the non-tool toolbar entries (clipart,
-  // bg toggle, card ops, play/present, prev/next chevrons). Tooltip is
-  // installed via the per-element API; onClick stays optional so author.js
-  // can wire .slide-bg-toggle / .slide-clipart later through its own query.
+  // bg toggle, card ops, play/present, prev/next chevrons). Marker
+  // `data-slide` tags the slot so author.js can locate clipart/bg-toggle
+  // by attribute selector instead of class name.
   /**
-   * @param {{ className: string, icon: string, title?: string, onClick?: (e: any) => any }} opts
+   * @param {{ slot: string, icon: string, title?: string, onClick?: (e: any) => any }} opts
    */
   function iconBtn(opts) {
-    const { className, icon, title, onClick } = opts;
+    const { slot, icon, title, onClick } = opts;
     return Button({
-      className,
+      "data-slide": slot,
       onClick,
       ref: (el) => {
         if (title) tooltip(el, title);
       },
       label: Icon({ name: icon, size: 14 }),
+    });
+  }
+
+  // Former .slide-sep — a thin vertical accent-tinted line that visually
+  // groups toolbar buttons. Rendered enough to fit the 4+ uses
+  // (`styled(Box, ...)` doesn't help much here — the call sites already
+  // pass nothing else, so a 0-arg helper reads cleaner).
+  function sep() {
+    return Box({
+      style: {
+        width: "1px",
+        alignSelf: "stretch",
+        background: "rgb(var(--c-fg) / 0.2)",
+        margin: "0 4px",
+      },
     });
   }
 
@@ -902,9 +1040,10 @@ export function create() {
 }
 
 // Render the whole deck to a PDF (one card per page) and return the Blob.
-// Cards are rendered into a hidden container *inside the window* so the
-// scoped .slide-card / .slide-obj CSS applies, then rasterized by the
-// shared PDF helper. Present mode drops the author resize handles.
+// Cards are rendered into a hidden container *inside the window* — every
+// rendered element carries its own inline styles (render.js writes them
+// directly), so the host card div just needs position/overflow/dimensions.
+// Present mode drops the author resize handles.
 async function buildDeckPdf(entry) {
   if (!entry?.stack) return null;
   const stack = entry.stack;
@@ -920,7 +1059,10 @@ async function buildDeckPdf(entry) {
     for (const card of stack.cards) {
       const bg = bgForCard(stack, card);
       const el = document.createElement("div");
-      el.className = "slide-card";
+      // Tag the card host so drawPaintLayer's `[data-paint][data-layer=…]`
+      // selector below can find its canvases. renderCard sets the host's
+      // own position/overflow/width/height inline, so no CSS rule needed.
+      el.dataset.slide = "card";
       holder.appendChild(el);
       renderCard(el, card, bg, { mode: "present", width: stack.width, height: stack.height });
       // renderCard paints its canvases on async image load; redraw here
@@ -937,7 +1079,7 @@ async function buildDeckPdf(entry) {
 
 function drawPaintLayer(cardEl, layer, dataURL) {
   if (!dataURL) return Promise.resolve();
-  const canvas = cardEl.querySelector(`canvas.slide-paint[data-layer="${layer}"]`);
+  const canvas = cardEl.querySelector(`canvas[data-paint][data-layer="${layer}"]`);
   if (!canvas) return Promise.resolve();
   return new Promise((resolve) => {
     const img = new Image();

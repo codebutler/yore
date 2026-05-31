@@ -4,6 +4,11 @@
 // Bg-layer DOM is stamped with data-layer="bg"; card-layer with
 // data-layer="card". Click handlers and the author's selection logic
 // use that attribute to resolve the right objects array.
+//
+// Every element's visual styling lives inline (Phase 2 — no shared
+// style.css). Author/paint/play modules layer on top: the resize handle
+// flips to display:block when its parent object is selected, paint mode
+// toggles pointer-events on objects, etc.
 
 import { hasFormatting, renderRich } from "./rich.js";
 
@@ -15,6 +20,10 @@ export function renderCard(targetEl, card, background, opts = {}) {
   targetEl.replaceChildren();
   targetEl.style.width = width + "px";
   targetEl.style.height = height + "px";
+  // .slide-card was { position: relative; overflow: hidden; } — needed for
+  // absolute-positioned object children + the canvas paint layers.
+  targetEl.style.position = "relative";
+  targetEl.style.overflow = "hidden";
 
   appendPaintCanvas(targetEl, background?.paint || "", width, height, "bg");
   if (background) {
@@ -27,14 +36,48 @@ export function renderCard(targetEl, card, background, opts = {}) {
   for (const obj of card.objects) {
     targetEl.appendChild(buildObjectEl(obj, mode, "card"));
   }
+
+  // Apply current layer dim. Author mode dims the inactive layer; present
+  // mode has no notion of an edit layer and gets full opacity throughout.
+  if (mode === "author") applyLayerDim(targetEl);
+}
+
+// Re-apply layer-dim opacity on every object/canvas in `cardEl` based on
+// the host's data-edit-layer attribute. Called after renderCard() (which
+// rebuilds children) and from author.js's syncLayerUI() when the user
+// toggles the bg-edit chip.
+//
+// The host (cb-body, shadow root host) carries `data-edit-layer="bg"` while
+// the bg layer is being edited — author.js sets/clears it. When the
+// attribute is absent (or anything other than "bg"), the card layer is the
+// active one. We resolve the host via cardEl.getRootNode().host because
+// the card lives inside the per-window shadow.
+export function applyLayerDim(cardEl) {
+  const root = /** @type {any} */ (cardEl.getRootNode?.());
+  const host = /** @type {HTMLElement | null} */ (root?.host || null);
+  const editLayer = host?.dataset?.editLayer === "bg" ? "bg" : "card";
+  for (const node of cardEl.children) {
+    const layer = /** @type {HTMLElement} */ (node).dataset.layer;
+    if (!layer) continue;
+    const isActive = layer === editLayer;
+    // Editing card → bg dims to 0.55. Editing bg → card dims to 0.35.
+    const inactiveAlpha = editLayer === "bg" ? "0.35" : "0.55";
+    /** @type {HTMLElement} */ (node).style.opacity = isActive ? "1" : inactiveAlpha;
+  }
 }
 
 function appendPaintCanvas(targetEl, dataURL, width, height, layer) {
   const canvas = document.createElement("canvas");
-  canvas.className = "slide-paint";
+  // Marker so paint-tool.js can locate the right canvas via [data-paint]
+  // (replaces the former `.slide-paint` class).
+  canvas.dataset.paint = "1";
   canvas.dataset.layer = layer;
   canvas.width = width;
   canvas.height = height;
+  // Former .slide-card canvas.slide-paint rule.
+  canvas.style.position = "absolute";
+  canvas.style.inset = "0";
+  canvas.style.imageRendering = "pixelated";
   if (dataURL) {
     const img = new Image();
     img.onload = () => canvas.getContext("2d").drawImage(img, 0, 0);
@@ -45,18 +88,40 @@ function appendPaintCanvas(targetEl, dataURL, width, height, layer) {
 
 function buildObjectEl(obj, mode, layer) {
   const el = document.createElement("div");
-  el.className = "slide-obj slide-obj-" + obj.kind;
+  // Marker hooks formerly carried by .slide-obj + .slide-obj-<kind>.
+  // Author/paint/play modules query via [data-obj] / [data-kind].
+  el.dataset.obj = "1";
+  el.dataset.kind = obj.kind;
   el.dataset.id = obj.id;
   el.dataset.layer = layer;
+  // Former .slide-obj rule.
+  el.style.position = "absolute";
+  el.style.boxSizing = "border-box";
   el.style.left = obj.x + "px";
   el.style.top = obj.y + "px";
   el.style.width = obj.w + "px";
   el.style.height = obj.h + "px";
 
   if (obj.kind === "text") {
+    // Former .slide-obj-text rule.
+    el.style.padding = "4px 6px";
+    el.style.font = "14px/1.3 'VT323', monospace";
+    el.style.color = "rgb(var(--c-fg))";
+    el.style.overflow = "hidden";
     if (hasFormatting(obj.rich)) renderRich(el, obj.rich);
     else el.textContent = obj.content || "";
   } else if (obj.kind === "button") {
+    // Former .slide-obj-button rule.
+    el.style.display = "flex";
+    el.style.alignItems = "center";
+    el.style.justifyContent = "center";
+    el.style.background = "var(--bg-button)";
+    el.style.border = "1px solid rgb(var(--c-fg) / 0.4)";
+    el.style.borderRadius = "4px";
+    el.style.font = "14px/1 'VT323', monospace";
+    el.style.color = "rgb(var(--c-fg))";
+    el.style.userSelect = "none";
+    if (mode === "present") el.style.cursor = "var(--cursor-pointer)";
     el.textContent = obj.label || "Button";
   } else if (obj.kind === "image" && obj.src) {
     const img = document.createElement("img");
@@ -72,7 +137,18 @@ function buildObjectEl(obj, mode, layer) {
 
   if (mode === "author") {
     const handle = document.createElement("div");
-    handle.className = "slide-resize";
+    handle.dataset.resize = "1";
+    // Former .slide-obj .slide-resize rule.
+    handle.style.position = "absolute";
+    handle.style.right = "-4px";
+    handle.style.bottom = "-4px";
+    handle.style.width = "8px";
+    handle.style.height = "8px";
+    handle.style.background = "rgb(var(--c-accent))";
+    handle.style.cursor = "var(--cursor-nwse-resize)";
+    // Hidden until the parent object is selected — author.js's select()
+    // toggles display:block on the handle of the selected object.
+    handle.style.display = "none";
     el.appendChild(handle);
   }
   return el;
@@ -97,6 +173,11 @@ function buildShapeSvg(obj) {
   svg.setAttribute("height", "100%");
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
   svg.setAttribute("preserveAspectRatio", "none");
+  // Former .slide-obj-shape > svg rule.
+  svg.style.display = "block";
+  svg.style.width = "100%";
+  svg.style.height = "100%";
+  svg.style.overflow = "visible";
 
   let shape;
   if (obj.shape === "ellipse") {

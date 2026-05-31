@@ -2,6 +2,11 @@
 // cb-window: edit chrome hidden, card sized to its natural pixels,
 // buttons fire links, arrow keys + Stop button exit back to authoring.
 // Distinct from present.js's fullscreen overlay.
+//
+// Phase 2: chrome visibility is toggled here imperatively rather than via
+// :host(.slide-play-active) rules in a shadow-adopted sheet. The author /
+// paint helpers continue to read host.dataset.play to ignore card
+// interactions while we're playing.
 
 import { renderCard } from "./render.js";
 import { executeLink } from "./link.js";
@@ -18,10 +23,10 @@ export function startPlay(win) {
   // queries + the focus check both go through it (document.activeElement
   // reports the shadow host, not the focused node inside).
   const root = entry.root || win.$root;
-  // slide-play-active lives on the shadow host (cb-body) so the
-  // shadow-adopted CSS reacts to it via :host(.slide-play-active).
+  // Host (cb-body) — author/paint helpers read data-play here to bail on
+  // their own pointer/key handlers while we run.
   const host = /** @type {HTMLElement} */ (root.host || win);
-  const cardEl = root.querySelector(".slide-card");
+  const cardEl = root.querySelector('[data-slide="card"]');
 
   // Snapshot current window size so we can restore on stop. Resize
   // the window to wrap the card snugly: card pixels + a small border.
@@ -36,7 +41,37 @@ export function startPlay(win) {
   win.style.width = stack.width + padPx * 2 + "px";
   win.style.height = stack.height + padPx * 2 + titleBarPx + "px";
 
-  host.classList.add("slide-play-active");
+  host.dataset.play = "1";
+  // Snapshot pre-play chrome state so stop() can restore it byte-for-byte.
+  // Each ref slot maps to one element captured by SlideBody.
+  const toolbarEl = entry.toolbarEl;
+  const paintToolbarEl = entry.paintToolbarEl;
+  const statusEl = entry.statusEl;
+  const playBarEl = entry.playBarEl;
+  const stageEl = entry.stageEl;
+  const frameEl = entry.frameEl;
+  const prevChrome = {
+    toolbar: toolbarEl?.style.display ?? "",
+    paintToolbar: paintToolbarEl?.style.display ?? "",
+    status: statusEl?.style.display ?? "",
+    playBar: playBarEl?.style.display ?? "",
+    stagePadding: stageEl?.style.padding ?? "",
+    stageBg: stageEl?.style.background ?? "",
+    frameBorder: frameEl?.style.border ?? "",
+    frameBoxShadow: frameEl?.style.boxShadow ?? "",
+  };
+  if (toolbarEl) toolbarEl.style.display = "none";
+  if (paintToolbarEl) paintToolbarEl.style.display = "none";
+  if (statusEl) statusEl.style.display = "none";
+  if (playBarEl) playBarEl.style.display = "flex";
+  if (stageEl) {
+    stageEl.style.padding = "0";
+    stageEl.style.background = "#000";
+  }
+  if (frameEl) {
+    frameEl.style.border = "0";
+    frameEl.style.boxShadow = "none";
+  }
 
   // Re-render in present mode so resize handles aren't drawn.
   renderCard(cardEl, stack.cards[stack.current], bgForCard(stack, stack.cards[stack.current]), {
@@ -51,7 +86,7 @@ export function startPlay(win) {
   // to be precise).
   const onClick = (/** @type {MouseEvent} */ e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
-    const btnEl = /** @type {HTMLElement | null} */ (target?.closest(".slide-obj-button"));
+    const btnEl = /** @type {HTMLElement | null} */ (target?.closest('[data-kind="button"]'));
     if (!btnEl) return;
     const id = btnEl.dataset.id;
     const layer = btnEl.dataset.layer;
@@ -110,7 +145,7 @@ export function startPlay(win) {
   window.addEventListener("keydown", onKey);
 
   // Stop button.
-  const stopBtn = root.querySelector(".slide-play-stop");
+  const stopBtn = root.querySelector('[data-slide="play-stop"]');
   const onStop = () => stop();
   stopBtn?.addEventListener("click", onStop);
 
@@ -131,9 +166,22 @@ export function startPlay(win) {
     cardEl.removeEventListener("click", onClick);
     window.removeEventListener("keydown", onKey);
     stopBtn?.removeEventListener("click", onStop);
-    host.classList.remove("slide-play-active");
+    delete host.dataset.play;
     win.style.width = prevSize.width;
     win.style.height = prevSize.height;
+    // Restore the pre-play chrome state.
+    if (toolbarEl) toolbarEl.style.display = prevChrome.toolbar;
+    if (paintToolbarEl) paintToolbarEl.style.display = prevChrome.paintToolbar;
+    if (statusEl) statusEl.style.display = prevChrome.status;
+    if (playBarEl) playBarEl.style.display = prevChrome.playBar;
+    if (stageEl) {
+      stageEl.style.padding = prevChrome.stagePadding;
+      stageEl.style.background = prevChrome.stageBg;
+    }
+    if (frameEl) {
+      frameEl.style.border = prevChrome.frameBorder;
+      frameEl.style.boxShadow = prevChrome.frameBoxShadow;
+    }
     // Re-render back to author mode so handles + edit chrome return.
     const stopCard = stack.cards[stack.current];
     renderCard(cardEl, stopCard, bgForCard(stack, stopCard), {

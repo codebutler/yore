@@ -2,7 +2,7 @@
 // resize, double-click-to-edit. Mutates the live stack on win._instance
 // and re-renders on every committed change.
 
-import { renderCard } from "./render.js";
+import { renderCard, applyLayerDim } from "./render.js";
 import { newObject, bgForCard } from "./model.js";
 import { savedRangeWithin, restoreRange } from "../../shadow-selection.js";
 import { tooltip } from "../../tooltip.js";
@@ -11,11 +11,11 @@ import { tooltip } from "../../tooltip.js";
 // (win.$root) — so body queries pierce the boundary and the inline-text
 // selection helpers operate on the right Selection across engines.
 export function attachAuthor(win, root, { scheduleSave }) {
-  const cardEl = root.querySelector(".slide-card");
-  // Window-state classes (slide-play-active, slide-edit-bg) live on the
-  // shadow host (cb-body) so the shadow-adopted CSS can react to them via
-  // :host(...). `root.host` is that element; fall back to win for any
-  // (now-defunct) non-isolated path.
+  const cardEl = root.querySelector('[data-slide="card"]');
+  // Window-state attributes (data-play, data-paint-active, data-edit-layer)
+  // live on the shadow host (cb-body). Author/paint/play modules toggle
+  // them imperatively, then react to them in JS — no more :host()-driven
+  // CSS, the styling is inline.
   const host = /** @type {HTMLElement} */ (root.host || win);
   // The card must be focusable so it can hold keyboard focus after a
   // pointer interaction — that's what lets the window-level Ctrl+Z / Delete
@@ -29,8 +29,11 @@ export function attachAuthor(win, root, { scheduleSave }) {
     const prev = tool;
     tool = name;
     cardEl.dataset.tool = name;
-    root.querySelectorAll(".slide-tool").forEach((b) => {
-      if (b.dataset.tool === name) b.setAttribute("data-active", "");
+    // Inline cursor: object-insert tools draw a crosshair over the card so
+    // the user sees they're about to plop something. Pointer mode clears it.
+    cardEl.style.cursor = name === "pointer" || name === "paint" ? "" : "var(--cursor-crosshair)";
+    root.querySelectorAll("[data-tool-btn]").forEach((b) => {
+      if (b.dataset.tool === name) b.setAttribute("data-active", "true");
       else b.removeAttribute("data-active");
     });
     if (name !== "pointer") select(null);
@@ -41,7 +44,7 @@ export function attachAuthor(win, root, { scheduleSave }) {
       rerender();
     }
   }
-  root.querySelectorAll(".slide-tool").forEach((b) => {
+  root.querySelectorAll("[data-tool-btn]").forEach((b) => {
     b.addEventListener("click", () => setTool(b.dataset.tool));
   });
   setTool("pointer");
@@ -50,9 +53,9 @@ export function attachAuthor(win, root, { scheduleSave }) {
   // between 'card' and 'bg'. Clears selection on flip — selection IDs are
   // not unique across layers, so the previous selectedId may belong to
   // the now-hidden-from-editing layer.
-  const bgToggleBtn = root.querySelector(".slide-bg-toggle");
+  const bgToggleBtn = root.querySelector('[data-slide="bg-toggle"]');
   bgToggleBtn?.addEventListener("click", () => {
-    if (host.classList.contains("slide-play-active")) return;
+    if (host.dataset.play === "1") return;
     const entry = win._instance;
     // Order matters when paint is active: deactivate FIRST (commits the
     // OLD layer's canvas to the OLD layer's .paint), THEN flip, THEN
@@ -69,18 +72,21 @@ export function attachAuthor(win, root, { scheduleSave }) {
   function syncLayerUI() {
     const { editLayer } = win._instance;
     if (editLayer === "bg") {
-      host.classList.add("slide-edit-bg");
-      bgToggleBtn?.setAttribute("data-active", "");
+      host.dataset.editLayer = "bg";
+      bgToggleBtn?.setAttribute("data-active", "true");
     } else {
-      host.classList.remove("slide-edit-bg");
+      delete host.dataset.editLayer;
       bgToggleBtn?.removeAttribute("data-active");
     }
+    // render.js's helper recomputes the dim opacity for every layered
+    // child based on the host's data-edit-layer.
+    applyLayerDim(cardEl);
   }
   // Default state.
   syncLayerUI();
 
-  root.querySelector(".slide-clipart")?.addEventListener("click", async () => {
-    if (host.classList.contains("slide-play-active")) return;
+  root.querySelector('[data-slide="clipart"]')?.addEventListener("click", async () => {
+    if (host.dataset.play === "1") return;
     setTool("pointer");
     const { openClipartPicker } = await import("../../clipart.js");
     const result = await openClipartPicker();
@@ -101,9 +107,15 @@ export function attachAuthor(win, root, { scheduleSave }) {
   function select(id) {
     selectedId = id;
     const activeLayer = win._instance.editLayer;
-    cardEl.querySelectorAll(".slide-obj").forEach((el) => {
+    cardEl.querySelectorAll("[data-obj]").forEach((el) => {
       const hit = el.dataset.id === id && el.dataset.layer === activeLayer;
-      el.classList.toggle("is-selected", hit);
+      // Selection outline (former .slide-obj.is-selected rule).
+      el.style.outline = hit ? "1px dashed rgb(var(--c-accent))" : "";
+      el.style.outlineOffset = hit ? "2px" : "";
+      // Resize handle is hidden by default (set in render.js); flip to
+      // display:block on the selected object so the corner grabber shows.
+      const handle = /** @type {HTMLElement | null} */ (el.querySelector("[data-resize]"));
+      if (handle) handle.style.display = hit ? "block" : "none";
     });
   }
   function currentCard() {
@@ -133,7 +145,7 @@ export function attachAuthor(win, root, { scheduleSave }) {
 
   cardEl.addEventListener("pointerdown", (e) => {
     // Play mode owns clicks while active — bail.
-    if (host.classList.contains("slide-play-active")) return;
+    if (host.dataset.play === "1") return;
     // While a text field is being edited, let the browser handle caret
     // placement and drag-selection (so you can select a word to format)
     // instead of starting an object move — and don't steal its focus.
@@ -146,8 +158,8 @@ export function attachAuthor(win, root, { scheduleSave }) {
     // Paint mode owns its own pointerdown — bail.
     if (tool === "paint") return;
     const activeLayer = win._instance.editLayer; // 'card' | 'bg'
-    const objEl = /** @type {HTMLElement | null} */ (e.target.closest(".slide-obj"));
-    const handle = e.target.closest(".slide-resize");
+    const objEl = /** @type {HTMLElement | null} */ (e.target.closest("[data-obj]"));
+    const handle = e.target.closest("[data-resize]");
     // Ignore clicks on objects that belong to the inactive layer.
     if (objEl && objEl.dataset.layer !== activeLayer) {
       select(null);
@@ -201,7 +213,7 @@ export function attachAuthor(win, root, { scheduleSave }) {
     currentLayer().objects.push(obj);
     rerender();
     select(obj.id);
-    const newEl = cardEl.querySelector(`.slide-obj[data-id="${obj.id}"]`);
+    const newEl = cardEl.querySelector(`[data-obj][data-id="${obj.id}"]`);
     beginResize(newEl, e, /*fromZero*/ true);
   });
 
@@ -262,20 +274,29 @@ export function attachAuthor(win, root, { scheduleSave }) {
   // floating Bold/Italic/Underline bar. On blur the contenteditable DOM
   // is serialized back into rich runs (never stored as raw HTML).
   cardEl.addEventListener("dblclick", (e) => {
-    if (host.classList.contains("slide-play-active")) return;
+    if (host.dataset.play === "1") return;
     const objEl = /** @type {HTMLElement | null} */ (
-      /** @type {HTMLElement} */ (e.target).closest(".slide-obj-text")
+      /** @type {HTMLElement} */ (e.target).closest('[data-kind="text"]')
     );
     if (!objEl) return;
     const obj = findObj(objEl.dataset.id);
     if (!obj) return;
     objEl.setAttribute("contenteditable", "true");
+    // Former .slide-obj-text[contenteditable="true"] rule: lift the
+    // background + accent halo while typing.
+    objEl.style.background = "var(--bg-input)";
+    objEl.style.boxShadow = "0 0 0 1px rgb(var(--c-accent))";
+    objEl.style.outline = "none";
     objEl.focus();
     editingEl = objEl;
     showFormatBar(obj);
     const endEdit = async () => {
       objEl.removeEventListener("blur", endEdit);
       objEl.removeAttribute("contenteditable");
+      objEl.style.background = "";
+      objEl.style.boxShadow = "";
+      // Don't blank objEl.style.outline — select() applies the dashed
+      // selection outline through the same property.
       if (editingEl === objEl) editingEl = null;
       hideFormatBar();
       const { serializeRich, hasFormatting, richToPlain } = await import("./rich.js");
@@ -300,12 +321,28 @@ export function attachAuthor(win, root, { scheduleSave }) {
   let editingEl = null;
   function ensureFormatBar() {
     if (formatBar) return formatBar;
-    const frame = root.querySelector(".slide-card-frame");
+    const frame = root.querySelector('[data-slide="card-frame"]');
     const bar = document.createElement("div");
-    bar.className = "slide-text-format";
+    // Former .slide-text-format rule. Inline so style.css can stay deleted.
+    bar.style.position = "absolute";
+    bar.style.display = "none";
+    bar.style.zIndex = "20";
+    bar.style.gap = "2px";
+    bar.style.padding = "2px";
+    bar.style.background = "var(--bg-window)";
+    bar.style.border = "1px solid rgb(var(--c-fg) / 0.4)";
+    bar.style.borderRadius = "4px";
+    bar.style.boxShadow = "0 2px 6px rgb(0 0 0 / 0.25)";
     const mkBtn = (cmd, icon, tip) => {
       const b = document.createElement("button");
       b.type = "button";
+      // Former .slide-text-format button rule — square format buttons.
+      b.style.width = "26px";
+      b.style.height = "22px";
+      b.style.display = "flex";
+      b.style.alignItems = "center";
+      b.style.justifyContent = "center";
+      b.style.padding = "0";
       const ic = document.createElement("span");
       ic.className = "px-icon " + icon;
       b.appendChild(ic);
@@ -349,8 +386,8 @@ export function attachAuthor(win, root, { scheduleSave }) {
 
   // Double-click on a button → open properties dialog.
   cardEl.addEventListener("dblclick", async (e) => {
-    if (host.classList.contains("slide-play-active")) return;
-    const objEl = e.target.closest(".slide-obj-button");
+    if (host.dataset.play === "1") return;
+    const objEl = e.target.closest('[data-kind="button"]');
     if (!objEl) return;
     const obj = findObj(objEl.dataset.id);
     if (!obj) return;
@@ -360,9 +397,9 @@ export function attachAuthor(win, root, { scheduleSave }) {
 
   // Double-click on a shape → open shape properties dialog.
   cardEl.addEventListener("dblclick", async (e) => {
-    if (host.classList.contains("slide-play-active")) return;
+    if (host.dataset.play === "1") return;
     const objEl = /** @type {HTMLElement | null} */ (
-      /** @type {HTMLElement} */ (e.target).closest(".slide-obj-shape")
+      /** @type {HTMLElement} */ (e.target).closest('[data-kind="shape"]')
     );
     if (!objEl) return;
     const obj = findObj(objEl.dataset.id);
@@ -374,7 +411,6 @@ export function attachAuthor(win, root, { scheduleSave }) {
   async function openShapeDialog(obj) {
     const { customDialog } = await import("../../dialog.js");
     const wrap = document.createElement("div");
-    wrap.className = "slide-shape-dialog";
 
     const typeRow = document.createElement("label");
     typeRow.append("Shape");
@@ -503,7 +539,6 @@ export function attachAuthor(win, root, { scheduleSave }) {
     const { stack } = win._instance;
 
     const wrap = document.createElement("div");
-    wrap.className = "slide-button-dialog";
 
     const labelRow = document.createElement("label");
     labelRow.append("Label");
@@ -648,7 +683,7 @@ export function attachAuthor(win, root, { scheduleSave }) {
   win.addEventListener("keydown", (e) => {
     if (e.key !== "Delete" && e.key !== "Backspace") return;
     if (!selectedId) return;
-    if (host.classList.contains("slide-play-active")) return;
+    if (host.dataset.play === "1") return;
     if (
       e.composedPath().some((el) => el instanceof Element && el.matches('[contenteditable="true"]'))
     )

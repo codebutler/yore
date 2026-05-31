@@ -31,7 +31,11 @@ export function startPresentation(win) {
   overlay.className = "slide-present-overlay";
 
   const card = document.createElement("div");
-  card.className = "slide-card";
+  // Data-attribute marker matches present.css's `[data-slide="card"]`
+  // selector. render.js paints inline styles onto everything it appends
+  // (objects, canvases, shape SVGs) so the overlay sheet only has to
+  // style the backdrop + card-container box.
+  card.dataset.slide = "card";
   overlay.appendChild(card);
   document.body.appendChild(overlay);
 
@@ -65,7 +69,7 @@ export function startPresentation(win) {
 
   card.addEventListener("click", (e) => {
     const btnEl = /** @type {HTMLElement | null} */ (
-      /** @type {HTMLElement} */ (e.target).closest(".slide-obj-button")
+      /** @type {HTMLElement} */ (e.target).closest('[data-kind="button"]')
     );
     if (!btnEl) return;
     const layer = btnEl.dataset.layer;

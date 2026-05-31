@@ -21,8 +21,8 @@
 //   - emptySheet()     — Empty widget rules (was css/cb-empty.css).
 //   - shareStatusSheet() — ShareStatus widget rules
 //                        (was css/cb-share-status.css).
-//   - selectSheet()    — cb-select rules from the Select widget
-//                        (was in css/base.css).
+//   - selectSheet()    — cb-select rules from the Select widget.
+//   - pc-ui-styles/tree.css — Tree widget row chrome (was css/cb-tree.css).
 //
 // What's NOT here (on purpose):
 //   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
@@ -40,7 +40,7 @@ import { emptySheet } from "./lib/pc-ui-dom/widgets/empty.js";
 import { shareStatusSheet } from "./lib/pc-ui-dom/widgets/share-status.js";
 import { selectSheet } from "./lib/pc-ui-dom/widgets/select.js";
 
-const BASE_FILES = ["../css/base.css", "../css/icons.css"];
+const BASE_FILES = ["../css/base.css", "../css/icons.css", "./lib/pc-ui-styles/tree.css"];
 
 let basePromise = null;
 

@@ -1,6 +1,6 @@
-// Filer's folder-tree sidebar. Drives the shared <cb-tree> component
-// (js/components/cb-tree.js) from the VFS: folders only, lazily loaded
-// on expand so the whole filesystem is never enumerated up front.
+// Filer's folder-tree sidebar. Drives the shared Tree pc-ui widget
+// (js/lib/pc-ui-dom/widgets/tree.js) from the VFS: folders only, lazily
+// loaded on expand so the whole filesystem is never enumerated up front.
 //
 //   const tree = createFilerTree({ onNavigate: (path) => nav(path) });
 //   aside.appendChild(tree.el);
@@ -13,6 +13,7 @@
 // branch (disclosure twist) only when it actually contains subfolders —
 // each load probes one level deep so childless folders render as leaves.
 
+import { Tree } from "pc-ui";
 import { list as vfsList, stat as vfsStat, subscribe as vfsSubscribe } from "../../vfs/index.js";
 import { glyphForEntry } from "../../icon-glyph.js";
 
@@ -53,9 +54,6 @@ function ancestorsOf(path) {
  * @returns {{ el: HTMLElement, setCurrentPath: (p: string) => Promise<void>, destroy: () => void }}
  */
 export function createFilerTree({ onNavigate } = {}) {
-  const treeEl = /** @type {any} */ (document.createElement("cb-tree"));
-  treeEl.className = "cb-filer-tree";
-
   const rootNode = {
     id: "/",
     label: "PC",
@@ -69,7 +67,24 @@ export function createFilerTree({ onNavigate } = {}) {
   let currentPath = "/";
   let destroyed = false;
 
-  // Fetch a folder's subfolders as cb-tree nodes, probing one level deep
+  const treeEl = /** @type {any} */ (
+    Tree({
+      className: "cb-filer-tree",
+      expanded,
+      onSelect: ({ id }) => {
+        if (id) onNavigate?.(id);
+      },
+      onToggle: async ({ id, expanded: isExp }) => {
+        if (isExp) {
+          expanded.add(id);
+          await ensureLoaded(id);
+        } else expanded.delete(id);
+        if (!destroyed) rerender();
+      },
+    })
+  );
+
+  // Fetch a folder's subfolders as Tree nodes, probing one level deep
   // so childless folders render as leaves and folders with subfolders get
   // an (initially empty) children array => an expandable branch.
   async function fetchChildren(path) {
@@ -106,24 +121,10 @@ export function createFilerTree({ onNavigate } = {}) {
   }
 
   function rerender() {
-    treeEl.expanded = expanded;
-    treeEl.nodes = [rootNode];
-    treeEl.value = currentPath;
+    treeEl.setExpanded(expanded);
+    treeEl.setNodes([rootNode]);
+    treeEl.setValue(currentPath);
   }
-
-  treeEl.addEventListener("tree-select", (e) => {
-    const id = /** @type {any} */ (e).detail?.id;
-    if (id) onNavigate?.(id);
-  });
-
-  treeEl.addEventListener("tree-toggle", async (e) => {
-    const { id, expanded: isExp } = /** @type {any} */ (e).detail;
-    if (isExp) {
-      expanded.add(id);
-      await ensureLoaded(id);
-    } else expanded.delete(id);
-    if (!destroyed) rerender();
-  });
 
   // Expand every ancestor of `path` (loading children as needed) so the
   // row for `path` becomes visible.

@@ -31,13 +31,13 @@
 // gate work to the active tab so background tabs don't churn.
 
 import { createMutable, createEffect, onCleanup } from "solid-js";
-import { defineApp, importCss, Box, VStack, Tabs } from "pc-ui";
+import { defineApp, importCss, Box, VStack, Tabs, Tree } from "pc-ui";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { on as busOn } from "../../bus.js";
 import { TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 
 // cb-table is NOT a self-contained component, so its CSS must travel
-// into the shadow too; cb-tree is self-contained and supplies its own.
+// into the shadow too; the Tree widget injects its own emotion rules.
 const styleSheet = importCss(import.meta.url, "./style.css");
 const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
@@ -1596,20 +1596,21 @@ function mountRegistryTab(host) {
   const delBtn = toolbar.querySelector('[data-action="delete"]');
 
   const panes = el("div", "mon-reg-panes");
-  const treeEl = /** @type {any} */ (document.createElement("cb-tree"));
-  treeEl.classList.add("mon-reg-tree");
+  const treeEl = /** @type {any} */ (
+    Tree({
+      className: "mon-reg-tree",
+      onSelect: ({ id, kind }) => {
+        if (kind === "branch") selectBranch(id);
+        else selectLeaf(id);
+      },
+    })
+  );
   panes.appendChild(treeEl);
   const detailPane = el("div", "mon-reg-detail");
   panes.appendChild(detailPane);
   body.appendChild(panes);
 
   host.appendChild(body);
-
-  treeEl.addEventListener("tree-select", (e) => {
-    const { id, kind } = /** @type {any} */ (e).detail;
-    if (kind === "branch") selectBranch(id);
-    else selectLeaf(id);
-  });
 
   function readKeys() {
     const keys = [];
@@ -1675,17 +1676,18 @@ function mountRegistryTab(host) {
     const keys = readKeys();
     state.tree = buildTree(keys.map((k) => ({ fullKey: k, remainder: k })));
     countEl.textContent = `${keys.length} key${keys.length === 1 ? "" : "s"}`;
-    treeEl.nodes = toCbTreeNodes(state.tree, "");
-    treeEl.value =
+    treeEl.setNodes(toCbTreeNodes(state.tree, ""));
+    treeEl.setValue(
       state.selectionKind === "leaf"
         ? state.selectionKey
         : state.selectionKind === "branch"
           ? state.selectionPath
-          : null;
+          : null,
+    );
     delBtn.disabled = state.selectionKind !== "leaf";
   }
 
-  // Convert the localStorage Map-tree into cb-tree's flat array of
+  // Convert the localStorage Map-tree into Tree's flat array of
   // nodes. Branches use the |-joined path as their id (the same
   // shape Internals already stores in selectionPath); leaves use the
   // raw localStorage key.

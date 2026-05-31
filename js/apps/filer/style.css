@@ -93,14 +93,14 @@
    sidebar needs its own collapse rule. */
 .cb-filer-sidebar[hidden] { display: none; }
 
-cb-tree.cb-filer-tree {
+.cb-filer-tree {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   padding: 4px 0;
   /* Folders read uniformly here — the twist + folder icon already signal
-     which rows expand, so the component's bold-branch emphasis is dropped.
-     cb-tree's rows live in its shadow root; flatten the emphasis through the
-     component's custom-property hook rather than reaching into the shadow. */
+     which rows expand, so the widget's bold-branch emphasis is dropped.
+     The Tree widget's branch labels resolve --cb-tree-branch-weight via
+     var(), so this custom property still flows in after absorption. */
   --cb-tree-branch-weight: normal;
 }

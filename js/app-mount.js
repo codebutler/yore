@@ -184,16 +184,14 @@
 
 import "./components/cb-window.js";
 import "./components/cb-table.js";
-import "./components/cb-tree.js";
 import "./lib/pc-ui-dom/widgets/toolbar.js";
-// cb-select is registered by its widget — chrome + custom element in
-// js/lib/pc-ui-dom/widgets/select.js.
+// cb-select / cb-empty / cb-share-status / cb-tree absorbed into pc-ui
+// widgets — each module's import side-effect injects global CSS and
+// exposes a constructable sheet adopted by app-styles.js.
 import "./lib/pc-ui-dom/widgets/select.js";
-// cb-empty + cb-share-status absorbed into pc-ui Empty + ShareStatus
-// widgets — they inject global CSS and expose constructable sheets
-// adopted by app-styles.js.
 import "./lib/pc-ui-dom/widgets/empty.js";
 import "./lib/pc-ui-dom/widgets/share-status.js";
+import "./lib/pc-ui-dom/widgets/tree.js";
 import { CELL } from "./state.js";
 import { isMobile } from "./mobile.js";
 import { maximizeWindow } from "./window-actions.js";

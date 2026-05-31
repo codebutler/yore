@@ -518,10 +518,10 @@
     min-height: 0;
     min-width: 0;
   }
-  /* The registry tree uses the shared <cb-tree> component; row/twist/
-     count chrome lives in css/cb-tree.css. Only the pane sizing +
-     accent gutter is local. */
-  cb-tree.mon-reg-tree {
+  /* The registry tree uses the shared Tree widget (pc-ui); row/twist/
+     count chrome is baked into the widget via emotion. Only the pane
+     sizing + accent gutter is local. */
+  .mon-reg-tree {
     flex: 0 0 220px;
     border-right: 1px solid rgb(var(--c-accent) / 0.3);
     background: rgb(var(--c-accent) / 0.03);

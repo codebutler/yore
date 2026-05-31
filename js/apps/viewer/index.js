@@ -647,7 +647,7 @@ function Viewer() {
     outlineDest.clear();
     if (!outline || !outline.length) {
       if (outlineEl) {
-        outlineEl.nodes = [];
+        outlineEl.setNodes([]);
         outlineEl.hidden = true;
       }
       ui.outlineHidden = true;
@@ -668,8 +668,8 @@ function Viewer() {
     ui.outlineEmptyHidden = true;
     if (outlineEl) {
       outlineEl.hidden = false;
-      outlineEl.nodes = nodes;
-      outlineEl.expanded = new Set(nodes.map((n) => n.id));
+      outlineEl.setNodes(nodes);
+      outlineEl.setExpanded(new Set(nodes.map((n) => n.id)));
     }
   }
 

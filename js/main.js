@@ -38,17 +38,13 @@ import "./lib/pc-ui-dom/widgets/empty.js";
 // injecting the global SIDEBAR_CSS and building the constructable
 // sidebarSheet() that app-styles.js adopts into every shadow root.
 import "./lib/pc-ui-dom/widgets/sidebar.js";
-import "./components/cb-tree.js";
 import "./lib/pc-ui-dom/widgets/toolbar.js";
 // Load the Taskbar widget eagerly: its module-load side effect is
-// injecting the global taskbar CSS (formerly css/cb-taskbar.css +
-// css/cb-quick-launch.css) and registering the eight `cb-*` custom-
-// element classes (cb-taskbar, cb-tray, cb-tray-icon, cb-task-button,
-// cb-start-button, cb-show-desktop, cb-quick-launch-icon, cb-clock).
-// Same pattern as the Window widget above.
+// injecting the global taskbar CSS and registering the eight cb-*
+// custom-element classes. Same pattern as the Window widget above.
 import "./lib/pc-ui-dom/widgets/taskbar.js";
-// cb-start-menu.js absorbed by js/lib/pc-ui-dom/widgets/start-menu.js:
-// the StartMenu widget injects the chrome CSS globally on import.
+// cb-start-menu.js absorbed by js/lib/pc-ui-dom/widgets/start-menu.js.
+// cb-tree.js absorbed by js/lib/pc-ui-dom/widgets/tree.js.
 import "./components/cb-desktop.js";
 // Load the Desktop widget eagerly: its module-load side effect is
 // injecting the global desktop CSS (formerly css/cb-desktop-icon.css)

@@ -178,23 +178,6 @@ function Weave() {
 
   function mountTree(el) {
     treeEl = el;
-    treeEl.dnd = true;
-    treeEl.addEventListener("tree-select", (e) => {
-      if (e.detail.kind === "leaf") {
-        state.selectedFolder = null;
-        selectPage(e.detail.id);
-      } else {
-        state.selectedFolder = e.detail.id;
-      }
-    });
-    treeEl.addEventListener("tree-toggle", (e) => {
-      if (e.detail.expanded) expanded.add(e.detail.id);
-      else expanded.delete(e.detail.id);
-    });
-    treeEl.addEventListener("tree-context", (e) => openTreeMenu(e.detail));
-    treeEl.addEventListener("tree-move", (e) =>
-      moveItem(e.detail.sourceId, e.detail.targetId),
-    );
     treeEl.addEventListener("keydown", onTreeKeydown);
     maybeBootstrap();
   }
@@ -311,14 +294,14 @@ function Weave() {
     const nodes = await buildNodes(SITE_ROOT, sink);
     state.pages = sink;
     if (!treeEl) return;
-    treeEl.nodes = nodes;
-    treeEl.expanded = expanded;
-    if (state.currentPath) treeEl.value = state.currentPath;
+    treeEl.setNodes(nodes);
+    treeEl.setExpanded(expanded);
+    if (state.currentPath) treeEl.setValue(state.currentPath);
   }
 
   async function selectPage(path) {
     state.currentPath = path;
-    if (treeEl) treeEl.value = path;
+    if (treeEl) treeEl.setValue(path);
     let rec = null;
     try {
       rec = await vfsStat(path);
@@ -442,7 +425,7 @@ function Weave() {
     expanded.add(path);
     state.selectedFolder = path;
     await renderPageList();
-    if (treeEl) treeEl.value = path;
+    if (treeEl) treeEl.setValue(path);
   }
 
   // Rename a page or folder in place (within its parent). For a page
@@ -481,7 +464,7 @@ function Weave() {
     }
     if (expanded.delete(path)) expanded.add(dst);
     await renderPageList();
-    if (state.currentPath && treeEl) treeEl.value = state.currentPath;
+    if (state.currentPath && treeEl) treeEl.setValue(state.currentPath);
   }
 
   async function duplicatePage(path) {
@@ -539,7 +522,7 @@ function Weave() {
       else {
         editor?.setValue("");
         editor?.setReadOnly(true);
-        if (treeEl) treeEl.value = null;
+        if (treeEl) treeEl.setValue(null);
       }
     }
     updateStatus();
@@ -569,7 +552,7 @@ function Weave() {
     if (expanded.delete(sourceId)) expanded.add(dst);
     if (targetId) expanded.add(targetId);
     await renderPageList();
-    if (state.currentPath && treeEl) treeEl.value = state.currentPath;
+    if (state.currentPath && treeEl) treeEl.setValue(state.currentPath);
   }
 
   // Right-click menu, tailored to what was clicked (page / folder /
@@ -928,6 +911,21 @@ function Weave() {
       Tree({
         className: "weave-pages",
         hidden: () => !state.treeVisible,
+        dnd: true,
+        onSelect: ({ id, kind }) => {
+          if (kind === "leaf") {
+            state.selectedFolder = null;
+            selectPage(id);
+          } else {
+            state.selectedFolder = id;
+          }
+        },
+        onToggle: ({ id, expanded: isExp }) => {
+          if (isExp) expanded.add(id);
+          else expanded.delete(id);
+        },
+        onContext: (detail) => openTreeMenu(detail),
+        onMove: ({ sourceId, targetId }) => moveItem(sourceId, targetId),
         ref: (el) => mountTree(el),
       }),
       Box({

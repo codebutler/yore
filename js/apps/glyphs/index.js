@@ -22,7 +22,6 @@
 import { createMutable, createEffect, onMount, onCleanup, untrack } from "solid-js";
 import {
   defineApp,
-  importCss,
   VStack,
   HStack,
   Box,
@@ -35,7 +34,117 @@ import {
 } from "pc-ui";
 import { tooltip } from "../../tooltip.js";
 
-const styleSheet = importCss(import.meta.url, "./style.css");
+// Inline style objects for the static JSX-level chrome (body, toolbar,
+// search, main split, sidebar, grid container, statusbar). Per-tile
+// hover/selected states need :hover and class-based descendant rules,
+// so the .glyphs-tile / .glyphs-tile-glyph / .glyphs-sidebar-count /
+// .glyphs-empty rules stay in a per-shadow stylesheet adopted via the
+// manifest's `styles` — same pattern as the tasks row sheet.
+const bodyStyle = {
+  display: "flex",
+  flexDirection: "column",
+  height: "100%",
+  minWidth: 0,
+  boxSizing: "border-box",
+};
+const toolbarStyle = {
+  flex: "0 0 auto",
+  padding: 8,
+  borderBottom: "1px solid rgb(var(--c-accent) / 0.35)",
+  background: "rgb(var(--c-accent) / 0.04)",
+};
+const searchStyle = { width: "100%", boxSizing: "border-box" };
+const mainSplitStyle = {
+  flex: "1 1 auto",
+  display: "flex",
+  minHeight: 0,
+  minWidth: 0,
+};
+const sidebarStyle = { flex: "0 0 160px", minWidth: 160 };
+const gridStyle = {
+  flex: "1 1 auto",
+  overflow: "auto",
+  padding: 8,
+  display: "grid",
+  // Fixed tile size — icon (24px) + 4px padding each side.
+  gridTemplateColumns: "repeat(auto-fill, 32px)",
+  gap: 4,
+  alignContent: "start",
+  justifyContent: "start",
+  // Isolation — see note in original style.css. Prevents 2000+ grid
+  // items from forcing a global layout pass on every system reflow.
+  contain: "layout style",
+};
+const statusbarStyle = { fontVariantNumeric: "tabular-nums" };
+
+const GLYPHS_TILE_CSS = `
+.glyphs-sidebar-count {
+  opacity: 0.55;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+.glyphs-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: var(--cursor-pointer);
+  background: rgb(var(--c-accent) / 0.03);
+  aspect-ratio: 1;
+  content-visibility: auto;
+  contain-intrinsic-size: 32px 32px;
+}
+.glyphs-tile:hover {
+  background: rgb(var(--c-accent) / 0.14);
+  border-color: rgb(var(--c-accent) / 0.5);
+}
+.glyphs-tile.is-selected {
+  background: rgb(var(--c-accent) / 0.28);
+  border-color: rgb(var(--c-accent));
+}
+.glyphs-tile-glyph {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.glyphs-tile-glyph.mono {
+  background-color: currentColor;
+  mask: var(--icon) center/contain no-repeat;
+  -webkit-mask: var(--icon) center/contain no-repeat;
+}
+.glyphs-tile-glyph img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+/* Match the upstream-source link color to the surrounding text — the
+   accent-colored default would highlight the set label out of place. */
+cb-statusbar a { color: inherit; }
+/* Spans the auto-fill grid columns so the "no matches" placeholder
+   centers across the whole row. */
+cb-empty.glyphs-empty {
+  grid-column: 1 / -1;
+  padding: 32px;
+}
+`;
+let _glyphsTileSheet = null;
+function glyphsTileSheet() {
+  if (_glyphsTileSheet) return _glyphsTileSheet;
+  if (typeof CSSStyleSheet !== "function") return null;
+  const sheet = new CSSStyleSheet();
+  try {
+    sheet.replaceSync(GLYPHS_TILE_CSS);
+  } catch {
+    sheet.replace(GLYPHS_TILE_CSS).catch(() => {});
+  }
+  _glyphsTileSheet = sheet;
+  return _glyphsTileSheet;
+}
 
 const ICONS_ROOT = "img/icons/";
 
@@ -605,11 +714,11 @@ function Glyphs() {
   }
 
   return VStack(
-    { className: "glyphs-body" },
+    { style: bodyStyle },
     Box(
-      { className: "glyphs-toolbar" },
+      { style: toolbarStyle },
       TextField({
-        className: "glyphs-search",
+        style: searchStyle,
         placeholder: "Filter by name…",
         autocomplete: "off",
         spellcheck: false,
@@ -630,13 +739,13 @@ function Glyphs() {
       }),
     ),
     HStack(
-      { className: "glyphs-main" },
+      { style: mainSplitStyle },
       // Sidebar's items are populated imperatively by renderSidebar()
       // once the manifest lands (it calls SidebarSection / SidebarItem
       // directly so each rebuild can mutate the DOM without re-routing
       // through Solid). We pass `ref` so renderSidebar gets the host.
       Sidebar({
-        className: "glyphs-sidebar",
+        style: sidebarStyle,
         onChange: (v) => {
           state.active = v;
         },
@@ -645,7 +754,7 @@ function Glyphs() {
         },
       }),
       Box({
-        className: "glyphs-grid",
+        style: gridStyle,
         ref: (el) => {
           gridEl = el;
         },
@@ -656,7 +765,7 @@ function Glyphs() {
       }),
     ),
     Statusbar({
-      className: "glyphs-statusbar",
+      style: statusbarStyle,
       ref: (el) => {
         statusEl = el;
       },
@@ -670,6 +779,6 @@ export const { create } = defineApp({
   size: [640, 540],
   minWidth: 360,
   minHeight: 320,
-  styles: [styleSheet],
+  styles: [glyphsTileSheet()].filter(Boolean),
   component: Glyphs,
 });

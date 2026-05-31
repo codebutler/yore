@@ -27,34 +27,177 @@ import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
 import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
-
-// Stickies' single stylesheet is adopted in TWO places (see the long note
-// at the top of style.css for the why):
-//   1. Into each sticky window's shadow root, via the manifest's `styles` —
-//      this is what styles the BODY (.sticky-body / .sticky-banner /
-//      .sticky-area), which lives inside the isolated window's shadow.
-//   2. Into the global document, just below — this is what styles the
-//      window CHROME (cb-titlebar / cb-close / cb-resize / .cb-title) and the
-//      right-click color SWATCHES, which live in light DOM / document.body,
-//      OUTSIDE every shadow root (a shadow-adopted sheet can't reach a
-//      sibling of its host). It also declares the per-paper custom
-//      properties (--c-accent / --sticky-paper / --sticky-ink / …) on the
-//      cb-window host; those inherit across the boundary so the shadow body
-//      rules read them with var(). Kept as a promise; resolveAppSheets awaits
-//      the manifest copy.
-const styleSheet = importCss(import.meta.url, "./style.css");
-styleSheet
-  .then((sheet) => {
-    if (!document.adoptedStyleSheets.includes(sheet)) {
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    }
-  })
-  .catch((e) => console.error("[stickies] chrome stylesheet adopt failed:", e));
+import { injectGlobalCss } from "../../lib/pc-ui-dom/inject-global.js";
 
 // pc-ui's body wrapper sheet (defineApp's default). Multi-instance apps
 // can't use defineApp, but they still want the `.pcui-app-body` reset /
 // flex-column behavior — same pattern Text and Filer use.
 const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
+
+// Stickies' chrome lives in LIGHT DOM (the cb-window host + cb-titlebar /
+// cb-close / cb-resize children + the context-menu swatches in document.body)
+// — adopt the chrome CSS globally at module-load so it matches wherever the
+// elements land. The per-paper custom properties declared on the cb-window
+// host inherit across the shadow boundary into the body's inline styles,
+// where the textarea's background-image etc. read them via var(...).
+injectGlobalCss(`
+/* Frame accent — overrides the global --c-accent so cb-window's border,
+   titlebar stripes, box-shadow, and bottom rule all inherit a tone that
+   matches the paper. */
+cb-window[app="stickies"]                       { --c-accent: 200 168   0; --sticky-paper: #fff8c4; --sticky-ink: #4a3b00; --sticky-line-color: rgb(0 0 0 / 0.1); --sticky-thumb: #c8a800; }
+cb-window[app="stickies"][data-color="pink"]    { --c-accent: 215  96 144; --sticky-paper: #ffd0e0; --sticky-ink: #4a1a2a; --sticky-thumb: #d76090; }
+cb-window[app="stickies"][data-color="green"]   { --c-accent: 122 176  80; --sticky-paper: #d6f3c2; --sticky-ink: #1f3a0f; --sticky-thumb: #7ab050; }
+cb-window[app="stickies"][data-color="blue"]    { --c-accent:  74 143 200; --sticky-paper: #c8e6ff; --sticky-ink: #0f2a4a; --sticky-thumb: #4a8fc8; }
+cb-window[app="stickies"][data-color="purple"]  { --c-accent: 140 102 200; --sticky-paper: #e4d6ff; --sticky-ink: #2a1a4a; --sticky-thumb: #8c66c8; }
+cb-window[app="stickies"][data-color="gray"]    { --c-accent: 138 138 138; --sticky-paper: #e6e6e6; --sticky-ink: #2a2a2a; --sticky-thumb: #8a8a8a; }
+@media (prefers-color-scheme: dark) {
+  cb-window[app="stickies"]                       { --c-accent: 138 122  64; --sticky-paper: #3a3416; --sticky-ink: #f0e29a; --sticky-line-color: rgb(255 255 255 / 0.1); --sticky-thumb: #8a7a40; }
+  cb-window[app="stickies"][data-color="pink"]    { --c-accent: 160  80 120; --sticky-paper: #3e1c28; --sticky-ink: #f5cad8; --sticky-thumb: #a05078; }
+  cb-window[app="stickies"][data-color="green"]   { --c-accent:  90 128  64; --sticky-paper: #1f3a16; --sticky-ink: #d6f3c2; --sticky-thumb: #5a8040; }
+  cb-window[app="stickies"][data-color="blue"]    { --c-accent:  74 112 152; --sticky-paper: #15314c; --sticky-ink: #c8e6ff; --sticky-thumb: #4a7098; }
+  cb-window[app="stickies"][data-color="purple"]  { --c-accent: 106  80 152; --sticky-paper: #2a1c4a; --sticky-ink: #e4d6ff; --sticky-thumb: #6a5098; }
+  cb-window[app="stickies"][data-color="gray"]    { --c-accent: 112 112 112; --sticky-paper: #2a2a2a; --sticky-ink: #d9d9d9; --sticky-thumb: #707070; }
+}
+
+/* Color-picker swatches in the right-click menu. Matches against menu DOM
+   in document.body. Same palette as --sticky-paper above — keep in sync. */
+.cb-context-menu-icon.sticky-swatch {
+  background: var(--swatch);
+  border: 1px solid rgb(0 0 0 / 0.25);
+  -webkit-mask: none;
+  mask: none;
+}
+.cb-context-menu-icon.sticky-swatch-yellow { --swatch: #fff8c4; }
+.cb-context-menu-icon.sticky-swatch-pink   { --swatch: #ffd0e0; }
+.cb-context-menu-icon.sticky-swatch-green  { --swatch: #d6f3c2; }
+.cb-context-menu-icon.sticky-swatch-blue   { --swatch: #c8e6ff; }
+.cb-context-menu-icon.sticky-swatch-purple { --swatch: #e4d6ff; }
+.cb-context-menu-icon.sticky-swatch-gray   { --swatch: #e6e6e6; }
+@media (prefers-color-scheme: dark) {
+  .cb-context-menu-icon.sticky-swatch-yellow { --swatch: #3a3416; }
+  .cb-context-menu-icon.sticky-swatch-pink   { --swatch: #3e1c28; }
+  .cb-context-menu-icon.sticky-swatch-green  { --swatch: #1f3a16; }
+  .cb-context-menu-icon.sticky-swatch-blue   { --swatch: #15314c; }
+  .cb-context-menu-icon.sticky-swatch-purple { --swatch: #2a1c4a; }
+  .cb-context-menu-icon.sticky-swatch-gray   { --swatch: #2a2a2a; }
+}
+
+/* Resize grabber stays out of the way until the sticky is focused. */
+cb-window[app="stickies"]:not(.active) cb-resize { opacity: 0; pointer-events: none; }
+cb-window[app="stickies"].active cb-resize { opacity: 1; }
+
+/* Titlebar — punch the stripe pattern up from the system default 0.25 to
+   0.5 so the sticky's accent reads as a clearly colored header strip. */
+cb-window[app="stickies"].active cb-titlebar {
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.5) 1px, rgb(var(--c-accent) / 0.5) 2px
+  );
+  border-bottom-color: rgb(var(--c-accent) / 0.75);
+}
+/* Title pill — solid bg (light tint of the sticky's accent) with the
+   full-strength accent for text. */
+cb-window[app="stickies"] .cb-title {
+  background: color-mix(in srgb, rgb(var(--c-accent)) 22%, white);
+  color: rgb(var(--c-accent));
+}
+@media (prefers-color-scheme: dark) {
+  cb-window[app="stickies"] .cb-title {
+    background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black);
+    color: color-mix(in srgb, rgb(var(--c-accent)) 60%, white);
+  }
+}
+/* Close button — pick up the sticky's accent for border + background +
+   glyph so it sits in the same color family as the titlebar. */
+cb-window[app="stickies"] cb-close {
+  border-color: rgb(var(--c-accent) / 0.75);
+  background: color-mix(in srgb, rgb(var(--c-accent)) 18%, white);
+}
+cb-window[app="stickies"] cb-close::before,
+cb-window[app="stickies"] cb-close::after {
+  background: rgb(var(--c-accent));
+}
+@media (prefers-color-scheme: dark) {
+  cb-window[app="stickies"] cb-close {
+    background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black);
+  }
+}
+
+/* Sticky titlebar: same compact form Amp's subordinate cluster members
+   use (14px tall, 11px font, no minimize/maximize). Shown only when
+   active — the JS offset reserves the 14px above so the textarea below
+   doesn't shift on screen when the titlebar appears. */
+cb-window[app="stickies"]:not(.active) cb-titlebar { display: none; }
+cb-window[app="stickies"] cb-titlebar {
+  height: 14px;
+  font-size: 11px;
+  padding: 0 4px;
+  justify-content: flex-start;
+}
+/* Keep the OS-9 "label chip" — center it absolutely so cb-close on the
+   left doesn't shove it sideways. */
+cb-window[app="stickies"] .cb-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  font-size: 11px;
+  height: 12px;
+  line-height: 12px;
+  padding: 0 6px;
+  pointer-events: none;
+}
+cb-window[app="stickies"] cb-close {
+  width: 8px;
+  height: 8px;
+}
+/* Stickies don't use collapse — hide the extra titlebar button. */
+cb-window[app="stickies"] cb-collapse { display: none; }
+`);
+
+// Per-window shadow-internal CSS for the textarea's scrollbar pseudos.
+// `:host` + `:host-context()` are shadow-only selectors so they can't live
+// in injectGlobalCss above. Adopted into each sticky window via the
+// manifest's `styles`.
+const STICKY_SHADOW_CSS = `
+:host ::-webkit-scrollbar { width: 10px; }
+:host ::-webkit-scrollbar-button:vertical:start:decrement,
+:host ::-webkit-scrollbar-button:vertical:end:increment {
+  height: 10px;
+}
+:host ::-webkit-scrollbar-thumb { background: var(--sticky-thumb); }
+:host ::-webkit-scrollbar-thumb:hover {
+  background: var(--sticky-thumb);
+  filter: brightness(0.9);
+}
+:host-context(cb-window[app="stickies"]:not(.active)) ::-webkit-scrollbar-track,
+:host-context(cb-window[app="stickies"]:not(.active)) ::-webkit-scrollbar-corner {
+  background: transparent;
+  border-color: transparent;
+}
+:host-context(cb-window[app="stickies"]:not(.active)) ::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+:host-context(cb-window[app="stickies"]:not(.active)) ::-webkit-scrollbar-button:vertical {
+  background-color: transparent;
+  background-image: none;
+  border-color: transparent;
+}
+`;
+let _stickyScrollbarSheet = null;
+function stickyScrollbarSheet() {
+  if (_stickyScrollbarSheet) return _stickyScrollbarSheet;
+  if (typeof CSSStyleSheet !== "function") return null;
+  const sheet = new CSSStyleSheet();
+  try {
+    sheet.replaceSync(STICKY_SHADOW_CSS);
+  } catch {
+    sheet.replace(STICKY_SHADOW_CSS).catch(() => {});
+  }
+  _stickyScrollbarSheet = sheet;
+  return _stickyScrollbarSheet;
+}
 
 import {
   stat as vfsStat,
@@ -431,8 +574,9 @@ function buildInstance() {
       // across peers / reloads via the file itself, not localStorage).
       rememberGeom: false,
       isolated: true,
-      // pc-ui base body sheet first, then our app sheet.
-      styles: [appBodySheet, styleSheet],
+      // pc-ui base body sheet first, then our shadow-only scrollbar sheet
+      // (chrome rules go through injectGlobalCss at module load above).
+      styles: [appBodySheet, stickyScrollbarSheet()],
       onClose: (closedWin) => confirmDelete(closedWin),
       body: () => {
         const container = document.createElement("div");
@@ -1035,14 +1179,73 @@ function buildInstance() {
   function StickyBody(entry) {
     const state = entry.state;
     return VStack(
-      { className: "sticky-body" },
+      {
+        // Was `.sticky-body` — fills the shadow root, paper-toned bg.
+        style: {
+          width: "100%",
+          height: "100%",
+          boxSizing: "border-box",
+          flexDirection: "column",
+          position: "relative",
+          backgroundColor: "var(--sticky-paper)",
+          color: "var(--sticky-ink)",
+        },
+      },
       Label({
-        className: "sticky-banner",
+        // Was `.sticky-banner` — thin slate row at the top with a dim
+        // gray-on-paper fill that reads on every paper color.
+        style: {
+          flex: "0 0 auto",
+          padding: "4px 10px",
+          backgroundColor: "rgb(0 0 0 / 0.08)",
+          borderBottom: "1px solid rgb(0 0 0 / 0.2)",
+          color: "inherit",
+          fontFamily: '"VT323", monospace',
+          fontSize: 13,
+          lineHeight: 1.2,
+        },
         hidden: () => !state.readOnly,
         text: "Read only",
       }),
       TextArea({
-        className: "sticky-area",
+        // Was `.sticky-area` — ruled-paper textarea with paper-color bg.
+        // The `repeating-linear-gradient` is the faint horizontal rule
+        // lines; the line color flips with the theme via --sticky-line-color
+        // (declared on the cb-window host above, inherited across the shadow).
+        // Custom properties --sticky-pad-y / --sticky-line-height keep the
+        // background-position aligned with the first text row.
+        style: {
+          "--sticky-pad-y": "8px",
+          "--sticky-line-height": "1.5em",
+          flex: "1 1 auto",
+          width: "100%",
+          border: 0,
+          outline: 0,
+          resize: "none",
+          boxSizing: "border-box",
+          padding: "var(--sticky-pad-y) 12px",
+          fontFamily: "'Comic Neue', cursive",
+          fontSize: 16,
+          lineHeight: "var(--sticky-line-height)",
+          backgroundColor: "inherit",
+          color: "inherit",
+          cursor: "var(--cursor-text)",
+          backgroundImage: `repeating-linear-gradient(
+            to bottom,
+            transparent 0,
+            transparent calc(var(--sticky-line-height) - 1px),
+            var(--sticky-line-color) calc(var(--sticky-line-height) - 1px),
+            var(--sticky-line-color) var(--sticky-line-height)
+          )`,
+          backgroundPosition: "0 var(--sticky-pad-y)",
+          backgroundRepeat: "repeat",
+          backgroundAttachment: "local",
+          "&:focus": { outline: 0 },
+          "&::selection": { background: "rgb(0 0 0 / 0.2)" },
+          "@media (prefers-color-scheme: dark)": {
+            "&::selection": { background: "rgb(255 255 255 / 0.2)" },
+          },
+        },
         spellcheck: false,
         ref: (el) => {
           entry.area = el;

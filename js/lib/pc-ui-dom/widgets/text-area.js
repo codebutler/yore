@@ -42,6 +42,7 @@ export function TextArea(props) {
     spellcheck,
     onFocus,
     onBlur,
+    style,
   } = props;
   return h("text-area", {
     value,
@@ -55,6 +56,7 @@ export function TextArea(props) {
     name,
     spellcheck,
     class: className,
+    style,
     "aria-label": ariaLabel,
     onInput: (e) => onInput?.(e.target.value),
     onChange: (e) => onChange?.(e.target.value),

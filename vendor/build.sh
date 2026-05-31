@@ -35,7 +35,8 @@ log() { printf '\033[1;36m[vendor]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[vendor]\033[0m %s\n' "$*" >&2; exit 1; }
 
 command -v bun  >/dev/null || die "bun missing (install: https://bun.sh)"
-command -v node >/dev/null || die "node missing"
+# node is no longer required — the JSON/provenance snippets below run via
+# `bun -e` (bun supports require('fs')/JSON require/process.exit identically).
 
 # Optional positional args = subdirs to rebuild (default = all). Lets a
 # focused vendor change rebuild only the affected bundles instead of
@@ -106,7 +107,7 @@ for build_json in */build.json; do
   # fine (web-llm checks clean), but minified output from packages with
   # JSDoc quirks tsc rejects (trystero's @noble/secp256k1, etc.) trips
   # checkJs. Set `"tsNoCheck": true` in build.json to suppress.
-  if node -e "process.exit(require('./$build_json').tsNoCheck ? 0 : 1)"; then
+  if bun -e "process.exit(require('./$build_json').tsNoCheck ? 0 : 1)"; then
     log "prepending // @ts-nocheck (build.json opted in)"
     { printf '// @ts-nocheck\n'; cat "$out"; } > "$out.tmp" && mv "$out.tmp" "$out"
   fi
@@ -117,7 +118,7 @@ for build_json in */build.json; do
   # context and breaks on missing node:url polyfill bits, which never
   # actually run at browser runtime.
   log "verifying exports"
-  for sym in $(node -e "console.log(require('./$build_json').expects.join(' '))"); do
+  for sym in $(bun -e "console.log(require('./$build_json').expects.join(' '))"); do
     if ! grep -qE "(^|[,{ ])${sym}\\b" "$out"; then
       die "$out missing export: $sym"
     fi
@@ -128,7 +129,7 @@ for build_json in */build.json; do
   # pdf.js's worker bundle, WASM decoders, and font/ICC data dirs. Each
   # ["src","dest"] is src relative to node_modules/, dest relative to
   # the subvendor dir. cp -R handles both single files and whole dirs.
-  copy_pairs="$(node -e "const c=require('./$build_json').copy||[]; console.log(c.map(p=>p.join('\t')).join('\n'))")"
+  copy_pairs="$(bun -e "const c=require('./$build_json').copy||[]; console.log(c.map(p=>p.join('\t')).join('\n'))")"
   if [[ -n "$copy_pairs" ]]; then
     while IFS=$'\t' read -r src dest; do
       [[ -n "$src" ]] || continue
@@ -141,7 +142,7 @@ for build_json in */build.json; do
   fi
 
   log "writing SOURCE.md + LICENSE"
-  node -e "
+  bun -e "
     const fs = require('fs');
     const cfg = require('./$build_json');
     const lock = JSON.parse(fs.readFileSync('./package.json'));

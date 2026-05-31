@@ -725,18 +725,16 @@ function mountPerformanceTab(host) {
 function mountBusTab(host) {
   const body = el("div", "mon-bus-body");
 
-  const subTabs = document.createElement("cb-tabs");
-  subTabs.setAttribute("variant", "subtle");
-  for (const [id, label] of [
-    ["events", "Events"],
-    ["properties", "Properties"],
-  ]) {
-    const t = document.createElement("cb-tab");
-    t.setAttribute("value", id);
-    t.textContent = label;
-    subTabs.appendChild(t);
-  }
-  subTabs.addEventListener("tab-change", (e) => switchSub(/** @type {any} */ (e).detail.value));
+  const subTabs = /** @type {any} */ (
+    Tabs({
+      variant: "subtle",
+      onChange: (v) => switchSub(v),
+      items: [
+        { value: "events", label: "Events" },
+        { value: "properties", label: "Properties" },
+      ],
+    })
+  );
   body.appendChild(subTabs);
 
   const subBody = el("div", "mon-bus-subbody");
@@ -985,18 +983,16 @@ function mountBusTab(host) {
 function mountNetworkTab(host) {
   const body = el("div", "mon-net-body");
 
-  const subTabs = document.createElement("cb-tabs");
-  subTabs.setAttribute("variant", "subtle");
-  for (const [id, label] of [
-    ["status", "Status"],
-    ["messages", "Messages"],
-  ]) {
-    const t = document.createElement("cb-tab");
-    t.setAttribute("value", id);
-    t.textContent = label;
-    subTabs.appendChild(t);
-  }
-  subTabs.addEventListener("tab-change", (e) => switchSub(/** @type {any} */ (e).detail.value));
+  const subTabs = /** @type {any} */ (
+    Tabs({
+      variant: "subtle",
+      onChange: (v) => switchSub(v),
+      items: [
+        { value: "status", label: "Status" },
+        { value: "messages", label: "Messages" },
+      ],
+    })
+  );
   body.appendChild(subTabs);
 
   const subBody = el("div", "mon-bus-subbody");
@@ -1338,19 +1334,17 @@ function mountNetworkTab(host) {
 function mountCatalogTab(host) {
   const body = el("div", "mon-apps-body");
 
-  const subTabs = document.createElement("cb-tabs");
-  subTabs.setAttribute("variant", "subtle");
-  for (const [id, label] of [
-    ["apps", "Apps"],
-    ["types", "File types"],
-    ["schemes", "URL schemes"],
-  ]) {
-    const t = document.createElement("cb-tab");
-    t.setAttribute("value", id);
-    t.textContent = label;
-    subTabs.appendChild(t);
-  }
-  subTabs.addEventListener("tab-change", (e) => switchSub(/** @type {any} */ (e).detail.value));
+  const subTabs = /** @type {any} */ (
+    Tabs({
+      variant: "subtle",
+      onChange: (v) => switchSub(v),
+      items: [
+        { value: "apps", label: "Apps" },
+        { value: "types", label: "File types" },
+        { value: "schemes", label: "URL schemes" },
+      ],
+    })
+  );
   body.appendChild(subTabs);
 
   const subBody = el("div", "mon-bus-subbody");

@@ -33,7 +33,7 @@
 //     custom properties declared on :root. Custom properties are inherited,
 //     so they cross the shadow boundary for free — re-adopting them would
 //     be dead weight.
-//   - Self-contained components (cb-table, cb-tabs, …) carry their own CSS
+//   - Self-contained components (cb-table, …) carry their own CSS
 //     in their own shadow roots, so apps don't adopt those either.
 
 import { importCss } from "./css-import.js";

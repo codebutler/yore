@@ -110,7 +110,7 @@ function Viewer() {
   /** @type {HTMLInputElement | null} */ let pageInputEl = null;
   /** @type {HTMLInputElement | null} */ let searchInputEl = null;
   /** @type {HTMLElement | null} */ let resultsEl = null;
-  /** @type {any} */ let tabsEl = null; // <cb-tabs>
+  /** @type {any} */ let tabsEl = null; // Tabs widget host
   /** @type {HTMLElement | null} */ let appRoot = null; // shadow root container
 
   // Per-document state. Reset on each new load; never mutated reactively

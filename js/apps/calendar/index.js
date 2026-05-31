@@ -232,7 +232,7 @@ function Calendar() {
     Toolbar(
       { className: "cal-toolbar" },
       Tabs({
-        className: "cal-view-tabs",
+        variant: "segmented",
         value: () => s.view,
         onChange: switchView,
         items: [

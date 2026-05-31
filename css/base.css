@@ -2,10 +2,10 @@
 /* Reset UA margins/padding on the HTML elements that actually carry them,
    rather than a blanket `* { margin:0; padding:0 }`. base.css is adopted into
    every app's shadow root, where a universal reset also zeroes shared web
-   components' own padding — cb-tab sets padding from its component sheet,
-   and an outer-tree `*` rule beats that inner-tree `::slotted`/`:host` rule
-   in the cross-tree cascade (regardless of specificity). Listing the real
-   carriers keeps the reset's intent without clobbering components. */
+   components' own padding — outer-tree `*` rules beat inner-tree
+   `::slotted`/`:host` rules in the cross-tree cascade (regardless of
+   specificity). Listing the real carriers keeps the reset's intent
+   without clobbering components. */
 html, body, h1, h2, h3, h4, h5, h6, p, blockquote, figure, figcaption,
 ul, ol, dl, dd, fieldset, legend, menu, pre, table, th, td {
   margin: 0;

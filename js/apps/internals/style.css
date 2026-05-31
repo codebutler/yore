@@ -14,7 +14,7 @@
     min-height: 0;
   }
 
-  /* Tab bar styling lives in css/cb-tabs.css (cb-tabs / cb-tab). */
+  /* Tab bar styling is owned by the Tabs widget (default variant). */
 
   .mon-tab-body {
     flex: 1 1 auto;
@@ -221,7 +221,7 @@
     flex: 1 1 auto;
     min-width: 80px;
   }
-  /* Sub-tab styling lives in css/cb-tabs.css (cb-tabs[variant="subtle"]). */
+  /* Sub-tab styling is owned by the Tabs widget (subtle variant). */
 
   .mon-bus-subbody {
     flex: 1 1 auto;

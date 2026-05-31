@@ -167,8 +167,8 @@ function Tasks() {
 
   // ── Tree ─────────────────────────────────────────────────────────────
 
-  // cb-tabs ref so addFromInput can flip the active tab when bouncing
-  // off the Completed filter on add.
+  // Tabs ref (the Tabs widget host) so addFromInput can flip the active
+  // tab when bouncing off the Completed filter on add.
   let tabsEl = null;
 
   return VStack(
@@ -201,8 +201,9 @@ function Tasks() {
       }),
     ),
 
-    // Filter tabs. Tabs widget handles the cb-tabs/cb-tab DOM + the
-    // tab-change event subscription; we mirror its value into s.filter.
+    // Filter tabs. The Tabs widget stamps the strip + button DOM and
+    // wires the tab-change event subscription; we mirror its value into
+    // s.filter via onChange.
     Tabs({
       className: "tasks-filter",
       value: () => s.filter,

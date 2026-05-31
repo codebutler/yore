@@ -15,7 +15,7 @@
     background: rgb(var(--c-fg) / 0.04);
   }
 
-  /* Tab strip styling lives in css/cb-tabs.css (cb-tabs / cb-tab). */
+  /* Tab strip styling is owned by the Tabs widget (default variant). */
 
   /* ── Panes ──────────────────────────────────────────────────── */
   .swap-pane {

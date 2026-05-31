@@ -27,7 +27,6 @@ import "./components/cb-window.js";
 // eager-mounted window would render unstyled until something else
 // imports the widget indirectly.
 import "./lib/pc-ui-dom/widgets/window.js";
-import "./components/cb-tabs.js";
 import "./components/cb-table.js";
 import "./components/cb-empty.js";
 // Load the Sidebar widget eagerly — its module-load side effect is

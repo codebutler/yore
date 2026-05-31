@@ -1,7 +1,23 @@
 // Type-only declarations for non-TS-aware bits of the project. Pure
 // metadata for `tsc --noEmit`/editor IntelliSense — never loaded at
 // runtime. Picked up automatically because js/types/ falls under the
-// `include` glob in jsconfig.json.
+// `include` glob in tsconfig.json.
+
+// Vendored .mjs bundles are checked in pre-built with `// @ts-nocheck` and
+// resolved by tsc via `allowJs` (their absolute `/vendor/<name>/<name>.mjs`
+// imports yield `any`), so no per-bundle .d.ts is needed.
+
+// bun:test — the test runner's module surface. Tests run under `bun test`,
+// not tsc, but tsc still type-checks the .test.ts files in the program.
+declare module "bun:test" {
+  export const test: (name: string, fn: () => void | Promise<void>) => void;
+  export const expect: any;
+  export const describe: (name: string, fn: () => void) => void;
+  export const beforeAll: (fn: () => void | Promise<void>) => void;
+  export const afterAll: (fn: () => void | Promise<void>) => void;
+  export const beforeEach: (fn: () => void | Promise<void>) => void;
+  export const afterEach: (fn: () => void | Promise<void>) => void;
+}
 
 // Globals exposed via <script> tags in index.html (per CLAUDE.md:
 // third-party JS goes in as a script global, not esm.run).

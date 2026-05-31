@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "allowJs": true,
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "strict": true,
+    "jsx": "preserve",
+    "jsxImportSource": "/js/lib/pc-ui",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": false,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "types": [],
+    "paths": {
+      "/vendor/*": ["./vendor/*"],
+      "/js/*": ["./js/*"],
+      "pc-ui": ["./js/lib/pc-ui/index.ts"],
+      "pc-ui/*": ["./js/lib/pc-ui/*"],
+      "pc-os/*": ["./js/lib/pc-os/*"]
+    }
+  },
+  "include": ["js/**/*.ts", "js/**/*.tsx", "js/types/**/*.d.ts"],
+  "exclude": ["vendor/**", "img/**", "node_modules/**"]
+}

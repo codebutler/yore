@@ -15,7 +15,7 @@
     background: rgb(var(--c-fg) / 0.04);
   }
 
-  /* Tab strip styling is owned by the Tabs widget (default variant). */
+  /* Tab strip styling lives in css/cb-tabs.css (cb-tabs / cb-tab). */
 
   /* ── Panes ──────────────────────────────────────────────────── */
   .swap-pane {
@@ -222,21 +222,22 @@
   .swap-lib-line { color: rgb(var(--c-fg)); }
   .swap-lib-kinds { color: rgb(var(--c-fg) / 0.7); font-size: 14px; }
   .swap-lib-progress { width: 140px; height: 8px; vertical-align: middle; }
-  /* Roots, downloads, uploads, and browse all use <cb-table>; per-app
+  /* Roots, downloads, uploads, and browse all use the pc-ui Table widget
+     (class is applied via Table({ className: "swap-roots" })); per-app
      overrides only need to handle the Remove/Cancel/Open action button
      visuals (small, transparent, bordered). The table chrome itself
-     comes from css/cb-table.css. */
-  cb-table.swap-roots .remove-root,
-  cb-table.swap-downloads .cancel,
-  cb-table.swap-uploads .cancel {
+     comes from the Table widget's emotion-scoped per-window styles. */
+  .swap-roots .remove-root,
+  .swap-downloads .cancel,
+  .swap-uploads .cancel {
     background: transparent; border: 1px solid rgb(var(--c-fg) / 0.3);
     color: rgb(var(--c-fg)); cursor: var(--cursor-pointer); font: inherit;
     padding: 0 6px;
     margin-left: 4px;
   }
-  cb-table.swap-roots .remove-root { padding: 1px 6px; }
-  cb-table.swap-downloads progress,
-  cb-table.swap-uploads progress { width: 100%; height: 8px; }
+  .swap-roots .remove-root { padding: 1px 6px; }
+  .swap-downloads progress,
+  .swap-uploads progress { width: 100%; height: 8px; }
 
   /* ── Library ────────────────────────────────────────────────── */
   .swap-lib-count, .swap-lib-tagged { font-weight: bold; }
@@ -245,8 +246,8 @@
   .swap-xf-section { display: flex; flex-direction: column; gap: 4px; }
   .swap-xf-heading { font-size: 16px; color: rgb(var(--c-fg)); }
   /* Visual chrome from cb-empty. */
-  cb-table.swap-downloads:has(tbody tr) ~ cb-empty.swap-xf-empty,
-  cb-table.swap-uploads:has(tbody tr)   ~ cb-empty.swap-xf-empty { display: none; }
+  .swap-downloads:has(tbody tr) ~ cb-empty.swap-xf-empty,
+  .swap-uploads:has(tbody tr)   ~ cb-empty.swap-xf-empty { display: none; }
 
   .swap-xf-foot { display: flex; justify-content: flex-end; }
 
@@ -324,14 +325,14 @@
     flex-direction: column;
     min-height: 0;
   }
-  .swap-browse-area > cb-table.swap-browse-list {
+  .swap-browse-area > .swap-browse-list {
     flex: 1 1 auto;
     min-height: 0;
   }
-  cb-table.swap-browse-list .px-icon {
+  .swap-browse-list .px-icon {
     vertical-align: middle;
     opacity: 0.7;
   }
-  .swap-browse-area:has(cb-table.swap-browse-list tbody tr) cb-empty.swap-browse-empty {
+  .swap-browse-area:has(.swap-browse-list tbody tr) cb-empty.swap-browse-empty {
     display: none;
   }

@@ -19,7 +19,7 @@
 // via the pc-ui widget catalog (defineApp + Tabs + Container); the
 // seven tab CONTROLLERS stay imperative
 // (`mount(host)` → `{ unmount }`) because each is a complex data-driven
-// view (cb-table for processes, log streams for bus/network, tree-keyed
+// view (Table for processes, log streams for bus/network, tree-keyed
 // editor for registry) where reactive overhead wouldn't pay for itself.
 // A createEffect watches state.activeTab and remounts the right
 // controller into the host div, ensuring previous subs/intervals tear
@@ -31,15 +31,18 @@
 // gate work to the active tab so background tabs don't churn.
 
 import { createMutable, createEffect, onCleanup } from "solid-js";
-import { defineApp, importCss, Box, VStack, Tabs, Tree } from "pc-ui";
+import { defineApp, importCss, Box, VStack, Tabs } from "pc-ui";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { createTableElement } from "../../lib/pc-ui-dom/widgets/table.js";
 import { on as busOn } from "../../bus.js";
 import { TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 
-// cb-table is NOT a self-contained component, so its CSS must travel
-// into the shadow too; the Tree widget injects its own emotion rules.
+// cb-tree is self-contained and supplies its own CSS. The Table widget
+// owns its styling now: declarative `Table()` calls scope themselves via
+// the per-window emotion css(), and the imperative
+// `createTableElement()` host's `.cb-table-legacy` rules are auto-adopted
+// system-wide via app-styles — no per-app cb-table.css adoption needed.
 const styleSheet = importCss(import.meta.url, "./style.css");
-const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
 import { tooltip } from "../../tooltip.js";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
@@ -120,7 +123,7 @@ function makeActionBtn(label, cls, onClick) {
   return b;
 }
 
-// Cell builders for the Processes cb-table. The table receives a flat
+// Cell builders for the Processes table. The table receives a flat
 // list of row objects (apps + services with a discriminator) and these
 // build the label / actions DOM per row.
 function buildProcLabelCell(row) {
@@ -366,7 +369,7 @@ export const { create } = defineApp({
   minHeight: 360,
   noResize: false,
   noMaximize: false,
-  styles: [styleSheet, tableSheet],
+  styles: [styleSheet],
   component: Internals,
 });
 
@@ -377,8 +380,8 @@ export const { create } = defineApp({
 function mountProcessesTab(host) {
   const body = el("div", "mon-proc-body cb-selectable");
 
-  const table = /** @type {any} */ (document.createElement("cb-table"));
-  table.setAttribute("persist", "internals.processes");
+  const table = createTableElement();
+  table.persist = "internals.processes";
   table.columns = [
     {
       id: "label",
@@ -725,16 +728,18 @@ function mountPerformanceTab(host) {
 function mountBusTab(host) {
   const body = el("div", "mon-bus-body");
 
-  const subTabs = /** @type {any} */ (
-    Tabs({
-      variant: "subtle",
-      onChange: (v) => switchSub(v),
-      items: [
-        { value: "events", label: "Events" },
-        { value: "properties", label: "Properties" },
-      ],
-    })
-  );
+  const subTabs = document.createElement("cb-tabs");
+  subTabs.setAttribute("variant", "subtle");
+  for (const [id, label] of [
+    ["events", "Events"],
+    ["properties", "Properties"],
+  ]) {
+    const t = document.createElement("cb-tab");
+    t.setAttribute("value", id);
+    t.textContent = label;
+    subTabs.appendChild(t);
+  }
+  subTabs.addEventListener("tab-change", (e) => switchSub(/** @type {any} */ (e).detail.value));
   body.appendChild(subTabs);
 
   const subBody = el("div", "mon-bus-subbody");
@@ -983,16 +988,18 @@ function mountBusTab(host) {
 function mountNetworkTab(host) {
   const body = el("div", "mon-net-body");
 
-  const subTabs = /** @type {any} */ (
-    Tabs({
-      variant: "subtle",
-      onChange: (v) => switchSub(v),
-      items: [
-        { value: "status", label: "Status" },
-        { value: "messages", label: "Messages" },
-      ],
-    })
-  );
+  const subTabs = document.createElement("cb-tabs");
+  subTabs.setAttribute("variant", "subtle");
+  for (const [id, label] of [
+    ["status", "Status"],
+    ["messages", "Messages"],
+  ]) {
+    const t = document.createElement("cb-tab");
+    t.setAttribute("value", id);
+    t.textContent = label;
+    subTabs.appendChild(t);
+  }
+  subTabs.addEventListener("tab-change", (e) => switchSub(/** @type {any} */ (e).detail.value));
   body.appendChild(subTabs);
 
   const subBody = el("div", "mon-bus-subbody");
@@ -1050,9 +1057,9 @@ function mountNetworkTab(host) {
     sub.appendChild(list);
 
     sub.appendChild(el("div", "mon-net-stats-title", "Per-action breakdown"));
-    const breakdownTable = /** @type {any} */ (document.createElement("cb-table"));
+    const breakdownTable = createTableElement();
     breakdownTable.classList.add("mon-net-breakdown");
-    breakdownTable.setAttribute("persist", "internals.network.breakdown");
+    breakdownTable.persist = "internals.network.breakdown";
     breakdownTable.columns = [
       { id: "action", header: "Action", accessor: (r) => r.action, sortable: true, width: 200 },
       {
@@ -1334,17 +1341,19 @@ function mountNetworkTab(host) {
 function mountCatalogTab(host) {
   const body = el("div", "mon-apps-body");
 
-  const subTabs = /** @type {any} */ (
-    Tabs({
-      variant: "subtle",
-      onChange: (v) => switchSub(v),
-      items: [
-        { value: "apps", label: "Apps" },
-        { value: "types", label: "File types" },
-        { value: "schemes", label: "URL schemes" },
-      ],
-    })
-  );
+  const subTabs = document.createElement("cb-tabs");
+  subTabs.setAttribute("variant", "subtle");
+  for (const [id, label] of [
+    ["apps", "Apps"],
+    ["types", "File types"],
+    ["schemes", "URL schemes"],
+  ]) {
+    const t = document.createElement("cb-tab");
+    t.setAttribute("value", id);
+    t.textContent = label;
+    subTabs.appendChild(t);
+  }
+  subTabs.addEventListener("tab-change", (e) => switchSub(/** @type {any} */ (e).detail.value));
   body.appendChild(subTabs);
 
   const subBody = el("div", "mon-bus-subbody");
@@ -1388,8 +1397,8 @@ function mountCatalogTab(host) {
 }
 
 function mountAppsSub(parent) {
-  const table = /** @type {any} */ (document.createElement("cb-table"));
-  table.setAttribute("persist", "internals.catalog.apps");
+  const table = createTableElement();
+  table.persist = "internals.catalog.apps";
   table.columns = [
     {
       id: "icon",
@@ -1452,8 +1461,8 @@ function mountAppsSub(parent) {
 }
 
 function mountFileTypesSub(parent) {
-  const table = /** @type {any} */ (document.createElement("cb-table"));
-  table.setAttribute("persist", "internals.catalog.types");
+  const table = createTableElement();
+  table.persist = "internals.catalog.types";
   table.columns = [
     { id: "type", header: "Type", accessor: (r) => r.type, sortable: true, width: 140 },
     { id: "handler", header: "Handler", accessor: (r) => r.handler, sortable: true, width: 180 },
@@ -1469,8 +1478,8 @@ function mountFileTypesSub(parent) {
 }
 
 function mountSchemesSub(parent) {
-  const table = /** @type {any} */ (document.createElement("cb-table"));
-  table.setAttribute("persist", "internals.catalog.schemes");
+  const table = createTableElement();
+  table.persist = "internals.catalog.schemes";
   table.columns = [
     { id: "scheme", header: "Scheme", accessor: (r) => r.scheme, sortable: true, width: 140 },
     { id: "handler", header: "Handler", accessor: (r) => r.handler, sortable: true, width: 180 },
@@ -1512,8 +1521,8 @@ function mountVfsTab(host) {
   const mounts = listVfsMounts()
     .slice()
     .sort((a, b) => a.path.localeCompare(b.path));
-  const table = /** @type {any} */ (document.createElement("cb-table"));
-  table.setAttribute("persist", "internals.vfs");
+  const table = createTableElement();
+  table.persist = "internals.vfs";
   table.columns = [
     { id: "path", header: "Path", accessor: (r) => r.path, sortable: true, width: 280 },
     { id: "backend", header: "Backend", accessor: (r) => r.backend, sortable: true, width: 140 },
@@ -1596,21 +1605,20 @@ function mountRegistryTab(host) {
   const delBtn = toolbar.querySelector('[data-action="delete"]');
 
   const panes = el("div", "mon-reg-panes");
-  const treeEl = /** @type {any} */ (
-    Tree({
-      className: "mon-reg-tree",
-      onSelect: ({ id, kind }) => {
-        if (kind === "branch") selectBranch(id);
-        else selectLeaf(id);
-      },
-    })
-  );
+  const treeEl = /** @type {any} */ (document.createElement("cb-tree"));
+  treeEl.classList.add("mon-reg-tree");
   panes.appendChild(treeEl);
   const detailPane = el("div", "mon-reg-detail");
   panes.appendChild(detailPane);
   body.appendChild(panes);
 
   host.appendChild(body);
+
+  treeEl.addEventListener("tree-select", (e) => {
+    const { id, kind } = /** @type {any} */ (e).detail;
+    if (kind === "branch") selectBranch(id);
+    else selectLeaf(id);
+  });
 
   function readKeys() {
     const keys = [];
@@ -1676,18 +1684,17 @@ function mountRegistryTab(host) {
     const keys = readKeys();
     state.tree = buildTree(keys.map((k) => ({ fullKey: k, remainder: k })));
     countEl.textContent = `${keys.length} key${keys.length === 1 ? "" : "s"}`;
-    treeEl.setNodes(toCbTreeNodes(state.tree, ""));
-    treeEl.setValue(
+    treeEl.nodes = toCbTreeNodes(state.tree, "");
+    treeEl.value =
       state.selectionKind === "leaf"
         ? state.selectionKey
         : state.selectionKind === "branch"
           ? state.selectionPath
-          : null,
-    );
+          : null;
     delBtn.disabled = state.selectionKind !== "leaf";
   }
 
-  // Convert the localStorage Map-tree into Tree's flat array of
+  // Convert the localStorage Map-tree into cb-tree's flat array of
   // nodes. Branches use the |-joined path as their id (the same
   // shape Internals already stores in selectionPath); leaves use the
   // raw localStorage key.

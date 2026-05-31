@@ -183,7 +183,7 @@
 // .setKeyHandler(...) or to query for inner elements.
 
 import "./components/cb-window.js";
-import "./components/cb-table.js";
+import "./lib/pc-ui-dom/widgets/table.js";
 import "./lib/pc-ui-dom/widgets/toolbar.js";
 // cb-select / cb-empty / cb-share-status / cb-tree absorbed into pc-ui
 // widgets — each module's import side-effect injects global CSS and

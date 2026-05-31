@@ -14,7 +14,7 @@
     min-height: 0;
   }
 
-  /* Tab bar styling is owned by the Tabs widget (default variant). */
+  /* Tab bar styling lives in css/cb-tabs.css (cb-tabs / cb-tab). */
 
   .mon-tab-body {
     flex: 1 1 auto;
@@ -84,11 +84,13 @@
     height: 100%;
     min-height: 0;
   }
-  /* cb-table doesn't fill by default. For tabs that are nothing-but-a-
-     table, expand it to fill the available height inside the flex column. */
-  .mon-proc-body > cb-table,
-  .mon-apps-body > cb-table,
-  .mon-bus-subbody > cb-table {
+  /* The Table doesn't fill by default. For tabs that are nothing-but-a-
+     table, expand it to fill the available height inside the flex column.
+     These tabs use the imperative `createTableElement()` factory whose
+     host carries the `.cb-table-legacy` class. */
+  .mon-proc-body > .cb-table-legacy,
+  .mon-apps-body > .cb-table-legacy,
+  .mon-bus-subbody > .cb-table-legacy {
     flex: 1 1 auto;
     min-height: 0;
   }
@@ -150,7 +152,7 @@
 
   /* Visual chrome from cb-empty. Only shown when no rows. */
   cb-empty.mon-empty { display: none; }
-  .mon-proc-body[data-empty="1"] cb-table { display: none; }
+  .mon-proc-body[data-empty="1"] .cb-table-legacy { display: none; }
   .mon-proc-body[data-empty="1"] cb-empty.mon-empty { display: block; }
 
 
@@ -221,7 +223,7 @@
     flex: 1 1 auto;
     min-width: 80px;
   }
-  /* Sub-tab styling is owned by the Tabs widget (subtle variant). */
+  /* Sub-tab styling lives in css/cb-tabs.css (cb-tabs[variant="subtle"]). */
 
   .mon-bus-subbody {
     flex: 1 1 auto;
@@ -518,10 +520,10 @@
     min-height: 0;
     min-width: 0;
   }
-  /* The registry tree uses the shared Tree widget (pc-ui); row/twist/
-     count chrome is baked into the widget via emotion. Only the pane
-     sizing + accent gutter is local. */
-  .mon-reg-tree {
+  /* The registry tree uses the shared <cb-tree> component; row/twist/
+     count chrome lives in css/cb-tree.css. Only the pane sizing +
+     accent gutter is local. */
+  cb-tree.mon-reg-tree {
     flex: 0 0 220px;
     border-right: 1px solid rgb(var(--c-accent) / 0.3);
     background: rgb(var(--c-accent) / 0.03);

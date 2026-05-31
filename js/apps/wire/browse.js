@@ -4,7 +4,7 @@
 //
 // Real pc-ui port: built declaratively with the pc-ui widget catalog
 // (Box / Table / Empty) inside an .pcui-app-body container,
-// same pattern as Surf / Filer. The cb-table data setter + the
+// same pattern as Surf / Filer. The Table IDL data setter + the
 // breadcrumb rebuild stay imperative — high-density, ref-captured.
 
 import { importCss, Box, Table, Empty } from "pc-ui";
@@ -15,11 +15,13 @@ import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 
 // Adopted into this browse window's shadow root by mountWindow (manifest
 // `styles`), not the global document — the window is isolated. importCss is
-// per-URL cached, so these resolve to the same shared sheets index.js adopts;
-// the browse markup embeds <cb-table>, so the table chrome is adopted too.
+// per-URL cached, so these resolve to the same shared sheets index.js adopts.
+// The Table widget owns its own styling now (per-window emotion css() for
+// declarative `Table()` calls; `tableLegacySheet()` is auto-adopted by
+// app-styles for any imperative `createTableElement()` hosts), so no
+// cb-table.css adoption is needed here.
 const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
 const styleSheet = importCss(import.meta.url, "./style.css");
-const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
 import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup } from "../../window-actions.js";
@@ -60,7 +62,7 @@ export async function openFor(pubkey) {
     minWidth: 420,
     minHeight: 300,
     isolated: true,
-    styles: [appBodySheet, styleSheet, tableSheet],
+    styles: [appBodySheet, styleSheet],
     body: () => {
       const container = document.createElement("div");
       container.classList.add("pcui-app-body");

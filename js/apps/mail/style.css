@@ -76,7 +76,7 @@
   }
 
   /* Outlook-Express layout: folders on the left, right side is split
-     vertically — message list (cb-table) on top, preview on the bottom.
+     vertically — message list (Table widget) on top, preview on the bottom.
      Both splits are user-resizable via the .mail-splitter divs (drag
      handles wired in index.js via js/splitter.js). */
   .mail-main {
@@ -154,24 +154,24 @@
     flex-direction: column;
     border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
   }
-  cb-table.mail-list {
+  .mail-list {
     flex: 1 1 auto;
     min-height: 0;
   }
   /* VT323 has no bold weight, so use color contrast: read rows dim,
      unread rows full-strength accent. Matches the Outlook Express
      "unread stands out" affordance without relying on font-weight. */
-  cb-table.mail-list tbody tr td { color: rgb(var(--c-fg) / 0.65); }
-  cb-table.mail-list tbody tr.is-unread td { color: rgb(var(--c-fg)); }
-  cb-table.mail-list tbody tr.is-unread td:nth-child(1),
-  cb-table.mail-list tbody tr.is-unread td:nth-child(2) {
+  .mail-list tbody tr td { color: rgb(var(--c-fg) / 0.65); }
+  .mail-list tbody tr.is-unread td { color: rgb(var(--c-fg)); }
+  .mail-list tbody tr.is-unread td:nth-child(1),
+  .mail-list tbody tr.is-unread td:nth-child(2) {
     color: rgb(var(--c-accent));
   }
-  cb-table.mail-list .is-selected,
-  cb-table.mail-list .is-selected:hover {
+  .mail-list .is-selected,
+  .mail-list .is-selected:hover {
     background: rgb(var(--c-accent) / 0.28) !important;
   }
-  cb-table.mail-list .is-selected td { color: rgb(var(--c-fg)) !important; }
+  .mail-list .is-selected td { color: rgb(var(--c-fg)) !important; }
   .mail-list-status {
     display: inline-block;
     margin-left: 6px;

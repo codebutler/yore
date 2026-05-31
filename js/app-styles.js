@@ -23,6 +23,9 @@
 //                        (was css/cb-share-status.css).
 //   - selectSheet()    — cb-select rules from the Select widget.
 //   - pc-ui-styles/tree.css — Tree widget row chrome (was css/cb-tree.css).
+//   - tableLegacySheet() — .cb-table-legacy chrome from the Table widget
+//                        for imperative createTableElement() consumers
+//                        (folder-view, internals) — was css/cb-table.css.
 //
 // What's NOT here (on purpose):
 //   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
@@ -39,6 +42,7 @@ import { toolbarSheet } from "./lib/pc-ui-dom/widgets/toolbar.js";
 import { emptySheet } from "./lib/pc-ui-dom/widgets/empty.js";
 import { shareStatusSheet } from "./lib/pc-ui-dom/widgets/share-status.js";
 import { selectSheet } from "./lib/pc-ui-dom/widgets/select.js";
+import { tableLegacySheet } from "./lib/pc-ui-dom/widgets/table.js";
 
 const BASE_FILES = ["../css/base.css", "../css/icons.css", "./lib/pc-ui-styles/tree.css"];
 
@@ -51,7 +55,7 @@ export function appBaseSheets() {
   if (!basePromise) {
     basePromise = (async () => {
       const fileSheets = await Promise.all(BASE_FILES.map((f) => importCss(import.meta.url, f)));
-      const widgetSheets = [chromeSheet(), sidebarSheet(), toolbarSheet(), emptySheet(), shareStatusSheet(), selectSheet()].filter(Boolean);
+      const widgetSheets = [chromeSheet(), sidebarSheet(), toolbarSheet(), emptySheet(), shareStatusSheet(), selectSheet(), tableLegacySheet()].filter(Boolean);
       return [...fileSheets, ...widgetSheets];
     })();
   }

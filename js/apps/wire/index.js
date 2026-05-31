@@ -24,8 +24,8 @@
 //   - Lobby scrollback <div> (append-only log)
 //   - Lobby members <div> rows
 //   - Wishlist <div> rows
-//   - cb-table (search-results columns, transfer downloads/uploads,
-//     library roots — cb-table's own data setter is imperative).
+//   - Table (search-results columns, transfer downloads/uploads,
+//     library roots — Table's IDL setters are imperative).
 
 import { createMutable } from "solid-js";
 import {
@@ -55,12 +55,12 @@ import { tooltip } from "../../tooltip.js";
 const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
 
 // Adopted into this window's shadow root by mountWindow (via the manifest's
-// `styles`), not the global document — the window is isolated. The browse
-// + main windows embed <cb-table>, whose light-DOM markup needs the shared
-// table chrome inside the shadow boundary, so cb-table.css is adopted too.
-// Kept as promises; resolveAppSheets awaits them.
+// `styles`), not the global document — the window is isolated. The Table
+// widget owns its own styling now (per-window emotion css() for declarative
+// `Table()` calls; `tableLegacySheet()` is auto-adopted by app-styles for
+// any imperative `createTableElement()` hosts), so no cb-table.css adoption
+// is needed here. Kept as a promise; resolveAppSheets awaits it.
 const styleSheet = importCss(import.meta.url, "./style.css");
-const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
@@ -194,7 +194,7 @@ export function create() {
       minWidth: 580,
       minHeight: 380,
       isolated: true,
-      styles: [appBodySheet, styleSheet, tableSheet],
+      styles: [appBodySheet, styleSheet],
       body: () => {
         const container = document.createElement("div");
         container.classList.add("pcui-app-body");

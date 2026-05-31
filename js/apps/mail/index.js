@@ -2,10 +2,10 @@
 // Real-port to pc-ui: defineApp factory, Solid `createMutable` reactive
 // state, declarative shell via the pc-ui widget catalog (Box / VStack /
 // HStack / Label / Icon / Sidebar / Toolbar / Statusbar / Table / Webview /
-// Empty / Button). The cb-table message list and the preview Webview stay
+// Empty / Button). The Table message list and the preview Webview stay
 // imperative (refs + direct mutation in selectFolder/selectMessage) —
-// cb-table's API is set-columns/set-data, and the preview body is foreign
-// HTML content piped into a sandboxed Webview via `iframe.srcdoc`.
+// Table's IDL setter API is set-columns/set-data, and the preview body is
+// foreign HTML content piped into a sandboxed Webview via `iframe.srcdoc`.
 
 import { createMutable, onMount, onCleanup } from "solid-js";
 import {
@@ -45,10 +45,10 @@ import { ensureTray, updateUnread } from "./tray.js";
 import { wireSplitter } from "../../splitter.js";
 
 // Same per-URL-cached sheets the compose sub-window adopts (importCss
-// dedupes by URL). cb-table is not self-contained — adopt its CSS into
-// the shadow alongside Mail's own stylesheet.
+// dedupes by URL). The Table widget owns its own styling now (per-window
+// emotion css() for declarative `Table()` calls — Mail's message list is
+// pure declarative), so no cb-table.css adoption is needed here.
 const styleSheet = importCss(import.meta.url, "./style.css");
-const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
 const FOLDERS = ["Inbox", "Outbox", "Sent", "Drafts"];
 
@@ -153,7 +153,7 @@ function Mail() {
     previewFromName: "",
   });
 
-  // Imperative refs — the cb-table message list needs `el.columns` /
+  // Imperative refs — the Table message list needs `el.columns` /
   // `el.data` writes; the Webview needs `iframe.srcdoc` writes; the
   // splitter handles need their target's bounding rect.
   /** @type {any} */
@@ -749,7 +749,7 @@ const factory = defineApp({
   minHeight: 320,
   noResize: false,
   noMaximize: false,
-  styles: [styleSheet, tableSheet],
+  styles: [styleSheet],
   component: Mail,
 });
 

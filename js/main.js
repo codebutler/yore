@@ -30,7 +30,7 @@ import "./components/cb-window.js";
 // app-styles.js's appBaseSheets pulls into every shadow root.
 import "./lib/pc-ui-dom/widgets/window.js";
 import "./lib/pc-ui-dom/widgets/share-status.js";
-import "./components/cb-table.js";
+import "./lib/pc-ui-dom/widgets/table.js";
 // Load the Empty widget eagerly — module-load injectGlobalCss +
 // emptySheet construction is what app-styles.js pulls into shadow roots.
 import "./lib/pc-ui-dom/widgets/empty.js";

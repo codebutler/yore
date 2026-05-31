@@ -20,19 +20,19 @@ pc-ui renders the same widget catalog to either a real DOM tree (DOM backend, pr
 
 1. `pc-ui-canvas/` provides Skia paint impls for the primitives in scope (see "Catalog on canvas").
 2. The 49 universal widgets work unchanged on canvas (they compose primitives).
-3. Two browser mount targets: **body-only** (canvas inside a cb-window) and **whole-app** (full-viewport canvas painting the entire desktop).
+3. One browser mount target: a full-viewport `<canvas>` painting the entire desktop. The renderer paints everything visible — Taskbar, Desktop, Windows, Dialogs, app bodies — onto that single surface.
 4. Same `pc-os/*` services on both backends — module map unchanged.
 5. Same `.tsx` source on both backends — sucrase's `jsxImportSource` resolves to the canvas runtime via the SES module map when the canvas backend is selected.
 6. Visual parity with DOM backend — pixel diff via the existing `scripts/visual/` harness.
 
 ## Non-goals
 
-- **Text input on canvas.** `Input`, `TextArea` render as red-background placeholders (see "Catalog on canvas"); apps that genuinely need text input declare `backend: "dom"` in their manifest. No hidden input bridge, no IME composition, no caret model, no selection model — none of it. The single most expensive engineering category in canvas-UI projects, explicitly deferred.
+- **Text input on canvas.** `Input`, `TextArea` render as red-background placeholders (see "Catalog on canvas"). The system boots in either DOM or canvas mode — users who need text input boot in DOM mode. No hidden input bridge, no IME composition, no caret model, no selection model — none of it. The single most expensive engineering category in canvas-UI projects, explicitly deferred.
 - **Native shell** — React-Native-style runtime, platform IME, native menus, native window manager, `pc-os/*` native bindings. Separate spec.
 - **`NativeSelect`, `FileInput`** — DOM-shaped form primitives that don't make sense on a pure Skia surface. Render as red placeholders on canvas.
 - **DOM-only widgets** (`RichTextEditor`, `CodeEditor`, `Video`, `Webview`) — already DOM-only in the primary spec; render as red placeholders on canvas.
-- **Accessibility tree mirroring** for whole-app canvas mode. Canvas is opaque to assistive technology. Spec 2 (native shell) revisits via platform AT APIs.
-- **Hybrid widget trees** within a single window — a window is either DOM-rendered or canvas-rendered, not both. Cross-window hybrid (one DOM window + one canvas window on the same desktop) is supported through the existing cluster z-coordination.
+- **Accessibility tree mirroring** for canvas mode. Canvas is opaque to assistive technology. Spec 2 (native shell) revisits via platform AT APIs.
+- **Mixed backends.** The system boots in one backend; every app runs in that backend. No per-app or per-window mix. (The `Canvas` widget escape hatch from the primary spec still works inside a DOM tree for Skia subtrees — that's not a backend mix, just one widget delegating to Skia.)
 
 ## Architecture
 
@@ -60,10 +60,9 @@ const renderer = createCanvasRenderer({
 renderer.mount(widgetTree);                    // returns dispose() fn
 ```
 
-The renderer is **completely agnostic** to where the surface came from. Three concrete hosts:
+The renderer is **completely agnostic** to where the surface came from. Two concrete hosts:
 
-- **Browser body-only** — host creates a `<canvas>` inside a cb-window's body, attaches `pointer*` listeners on it, attaches a hidden `<div tabindex="0">` next to the canvas for keyboard delivery, calls `MakeWebGLCanvasSurface`, hands the surface in.
-- **Browser whole-app** — host creates a full-viewport `<canvas>`, same event wiring, but the rendered tree includes system chrome (Taskbar/Desktop/Windows) rather than one app's body.
+- **Browser** — host creates a full-viewport `<canvas>`, attaches `pointer*` + wheel listeners on it, attaches a hidden `<div tabindex="0">` adjacent to the canvas for keyboard delivery, calls `MakeWebGLCanvasSurface`, hands the surface in. The rendered tree is the entire desktop (system chrome + windows + apps).
 - **Native shell** — host (spec 2) provides a platform `SkSurface` and forwards platform input events. The renderer code doesn't change.
 
 ### Solid universal renderer
@@ -111,7 +110,7 @@ Z-order respects: window stacking (cluster-aware via `pc-os/window`), Popover / 
 - the **focused virtual node** (`focusedNode` signal — set when a widget calls `focus()` via its controller), for widget-local keys: Space toggles Checkbox; ArrowLeft / ArrowRight step Range; Tab moves focus; Enter activates Button; Esc dismisses popovers; OR
 - **global** `KeyboardShortcut` registrations from `pc-os/keyboard` (game keys, app-wide shortcuts).
 
-**No composition / text editing.** The hidden focus catcher is a `<div>`, not an `<input>`. No IME composition events are bridged. Apps that need text input declare `backend: "dom"`.
+**No composition / text editing.** The hidden focus catcher is a `<div>`, not an `<input>`. No IME composition events are bridged. The system boots in DOM mode when text input is needed.
 
 ### Font registry
 
@@ -135,30 +134,21 @@ moduleMap: {
 
 Sucrase emits `import { jsx } from "pc-ui/jsx-runtime"`; the map resolves to the canvas runtime. App `.tsx` source is unchanged.
 
-## Mount targets
+## Mount target
 
-### Body-only (DOM chrome + canvas body)
+The canvas backend has **one mount target**: a single `<canvas>` covering the viewport, painted by the renderer. Everything visible — Taskbar, Desktop, Windows + their chrome (titlebar, resize, close), Dialogs, StartMenu, ToastHost, BootCurtain, app bodies, the lot — paints onto that one Skia surface.
 
-`<canvas>` inside a cb-window's body. DOM cb-window owns chrome (titlebar, resize, close); canvas backend renders the app's widget tree into the body. Today's Paint surface + Slide stage + Amp viz already use this pattern via the `Canvas` widget on DOM backend.
+This works because every system-chrome widget in the primary spec composes only primitives (Taskbar, Desktop, StartMenu, Window, Dialog, etc. are pc-ui-composed). The cluster algorithm operates on positions; backend-agnostic. The boot sequence's mount call hands the canvas surface to `createCanvasRenderer`.
 
-What the canvas backend extends: instead of the app drawing imperatively into a `Canvas` widget, the **whole app body** is canvas-rendered — toolbars, sidebars, statusbars, the lot. This validates that composed widgets work when the renderer is canvas.
+What the mount target needs from the host:
 
-### Whole-app
+- A `<canvas>` element sized to the viewport, with `MakeWebGLCanvasSurface` (or fallback `MakeCanvasSurface` for software rendering).
+- Pointer / wheel listeners on the canvas element, forwarded to the renderer.
+- A hidden `<div tabindex="0">` adjacent to the canvas for keyboard delivery — focused while the desktop has focus.
+- A cursor sprite painted by the host based on hit-test results (no CSS `cursor: pointer` to lean on; the canvas backend's host paints the cursor based on the hit widget's `cursor` prop, using sprites carried from `css/cursors.css`).
+- Window resize → re-create the surface at the new size + repaint.
 
-Single `<canvas>` covers the viewport. Renderer paints the entire desktop: Taskbar, Desktop, Windows, Dialogs, StartMenu, ToastHost, BootCurtain — all in Skia. No DOM cb-window anywhere.
-
-Whole-app mode requires:
-
-- System chrome widgets compose only primitives (already the case in primary spec — Taskbar, Desktop, StartMenu, etc. are pc-ui widgets composing Box / Text / Button / ListView / etc.).
-- The boot sequence renders into the canvas surface (the system's `mount` call passes the surface to `createCanvasRenderer`).
-- The boot curtain (`BootCurtain` widget) paints via Skia.
-- Mouse cursor is painted explicitly (no CSS `cursor: pointer` to lean on; the canvas backend's host paints the cursor sprite based on hit-test results — see open questions).
-
-Use cases:
-
-- Demo / proof that the abstraction holds at the desktop level.
-- Slide present mode (full-screen, single canvas).
-- The path to native shell — same `createCanvasRenderer` call, native surface.
+**Not a mount target** — the `Canvas` widget escape hatch from the primary spec. That's a widget that lets a DOM-backend app paint Skia inside one of its widgets. It works regardless of which backend the system booted in, and it's in the primary spec's scope, not this one. Paint's drawing surface, Slide's stage, Amp's spectrum viz, and Slide present mode all use the Canvas widget — they don't need the canvas backend at all.
 
 ## Catalog on canvas
 
@@ -183,12 +173,13 @@ Use cases:
   ```
   [pc-ui-canvas] <Input> is not supported on the canvas backend.
   See spec section "Catalog on canvas" for the supported set.
-  Apps that need <Input> should declare backend: "dom" in their manifest.
+  Reboot the system in DOM mode (default, or ?backend=dom) if you
+  need text input.
   ```
 - Renders at the widget's allocated layout rect with `--c-warn` background and a small VT323 label inside: `"Input (unsupported on canvas)"`.
 - Does **not** crash the app. The rest of the widget tree keeps rendering.
 
-The same treatment applies to the 4 DOM-only widgets (`RichTextEditor`, `CodeEditor`, `Video`, `Webview`): they're exported as red-background placeholders so an accidentally-imported widget doesn't take down the whole desktop in whole-app canvas mode.
+The same treatment applies to the 4 DOM-only widgets (`RichTextEditor`, `CodeEditor`, `Video`, `Webview`): they're exported as red-background placeholders so an accidentally-imported widget doesn't take down the desktop in canvas mode.
 
 Style of the placeholder is consistent: `--c-warn` background at full opacity, label in white VT323 monospace, no border. Easy to spot visually during development.
 
@@ -206,20 +197,22 @@ The window cluster algorithm (kept from v1 in `js/window-clusters.js`, carried t
 
 ## Backend selection
 
-Per-app via manifest:
+**The backend is system-wide, all-or-nothing.** Selected at boot time; every app's SES compartment receives the same backend's module map. There is no per-app `backend` field on the manifest and no per-window override.
 
-```ts
-type AppManifest = {
-  // ... primary spec fields
-  backend?: "dom" | "canvas";        // default "dom"
-};
+```
+?backend=canvas      → boot the desktop into canvas backend
+                       (every app's pc-ui resolves to pc-ui-canvas)
+?backend=dom         → boot into DOM backend (default)
+                       (every app's pc-ui resolves to pc-ui-dom)
 ```
 
-The backend is **per-app, not per-window**. An app's SES compartment receives one set of widget impls — either DOM or canvas — for all its windows. Apps that need both rendering modes today already have the escape hatch in the primary spec: a DOM-backend app can drop a `Canvas` widget (via `Canvas({ draw: (skCanvas) => ... })`) for the body of one window while the rest of the app stays DOM. That covers Paint's drawing surface, Slide's stage, Amp's spectrum viz, and Slide present mode without needing a per-window backend selector.
+The SES sandbox-host reads the boot flag once and uses the same module map for every compartment it spawns. Apps don't declare a backend preference; they just run on whichever the system booted with.
 
-System whole-app mode (the entire desktop painted by one canvas surface) is selected at boot via a query param: `?backend=canvas` → boot sequence mounts the system chrome and apps into a full-viewport canvas surface. Body-only mode is the default for canvas-backend apps when the system is on DOM backend — each canvas-backend app gets its own `<canvas>` inside its cb-window's body.
+**What this means for apps that can't work on canvas.** An app that imports `Input` or `RichTextEditor` — anything in the "not shipped" set in "Catalog on canvas" — will render those widgets as red-background placeholders when the system is in canvas mode. The app keeps running; the unsupported slot is visible. Users who need text input boot the system in DOM mode.
 
-The SES sandbox-host per-app resolves the `pc-ui` and `pc-ui/jsx-runtime` modules to the appropriate backend.
+**Apps that work in both modes** get a Skia-rendered version of their chrome on canvas backend and a DOM-rendered version on DOM backend, with zero per-app code changes. Games and visualizations are the primary apps that benefit from canvas mode.
+
+**Mixed-rendering within a single app** is not a concern of this spec. A DOM-backend app that wants a Skia-rendered subtree already has the `Canvas` widget escape hatch from the primary spec — `Canvas({ draw: (skCanvas) => ... })` paints Skia inside a DOM tree. Paint's drawing surface, Slide's stage, Amp's spectrum viz, and Slide present mode all use this.
 
 ## Tests
 
@@ -239,47 +232,51 @@ Independent of the primary spec's app-driven rollout. Starts AFTER primary Phase
 - Yoga layout pass + style-prop binding (extend `yoga-bind.js`).
 - Hit-testing (extend `hit-test.js`).
 - Scheduler (rAF + dirty tracking; extend `scheduler.js`).
-- Mount-target contract + browser body-only host.
-- Hello-world: one `Button` rendered to canvas, click handler fires.
+- Mount-target contract + browser host (full-viewport `<canvas>` + pointer + hidden focus-catcher `<div>`).
+- Hello-world: one `Button` rendered to canvas, click handler fires. No system chrome yet — the canvas surface mounts a single tree directly.
 
-### Phase C1 — Visual primitives + first canvas-bodied app (2 sprints)
+### Phase C1 — Visual primitives (2 sprints)
 
 - Box, Text, Image, Canvas, VStack / HStack / Grid paint impls.
 - Composed widgets (Label, Button, Icon, Tooltip) validate for free.
-- First port: a wallpaper (Conway) or a simple toy game (Snake) using body-only mount.
+- The spec page renders to canvas (one widget tree, no Window chrome) — visual diff vs DOM reference establishes the per-pixel tolerance budget.
 
-### Phase C2 — Non-text form primitives + game ports (2 sprints)
+### Phase C2 — Non-text form primitives (2 sprints)
 
 - Checkbox, Radio, Range paint impls.
-- Slider, Select (uses Menu, no text), DatePicker, TimePicker compose for free.
-- Tetris, Mines, Pinball port.
+- Slider, Select (uses Menu, no text), DatePicker, TimePicker, FormField compose for free.
+- Keyboard navigation: Tab cycles focus; Space toggles Checkbox/Radio; Arrow steps Range; Enter activates Button; Esc dismisses popovers.
 
-### Phase C3 — Placeholder rendering + Doom port (1 sprint)
+### Phase C3 — Placeholder rendering (1 sprint)
 
 - Red-background placeholders for Input, TextArea, NativeSelect, FileInput, RichTextEditor, CodeEditor, Video, Webview.
 - Console error logging (once per type per app session).
-- Doom WASM ports (uses Canvas widget at full window; validates WASM integration).
+- Visual-regression test confirms placeholders paint correctly.
 
-### Phase C4 — System chrome + whole-app mode (2-3 sprints)
+### Phase C4 — System chrome + boot integration (2-3 sprints)
 
 - Window widget paint impl + cluster behavior wiring.
 - Taskbar, Desktop, StartMenu, Dialog (without inputs), BootCurtain, ToastHost paint.
-- Boot sequence wiring for whole-app mount target.
-- Mouse-cursor sprite painting (no CSS `cursor` on canvas).
-- Whole-app demo: boot the desktop into canvas mode, launch a few games.
+- Boot sequence wiring: `?backend=canvas` boots the system into canvas mode; `js/system/boot.ts` mounts the full-viewport `<canvas>`, creates the renderer, hands it to the system mount.
+- Mouse-cursor sprite painting (no CSS `cursor` on canvas; host paints sprite based on hit-test result).
+- Demo: boot the desktop into canvas mode, launch a few non-text apps (Clock, Calc, Glyphs).
 
-### Phase C5 — Long tail (open-ended)
+### Phase C5 — App ports + long tail (open-ended)
 
-- Remaining toy shells, Paint surface, Slide stage, Amp viz running canvas-bodied.
+- Doom WASM port (uses Canvas widget at full window; validates WASM integration via the Canvas widget escape hatch).
+- Games: Tetris, Mines, Pinball, Hearts, Solitaire, Reversi, Cards.
+- Wallpapers: Conway, Pipes, Flying Toasters, Mandelbrot, Sonar.
+- Toy shells: Snake, Arkanoid, Chomp, Invaders, Walls, Turing.
+- Visualizations: Amp viz, Slide present mode.
 - Visual-regression coverage for every supported widget.
 - Performance pass if needed (see open questions).
 
 ## Open questions
 
 - **Text rendering fidelity.** CanvasKit uses its own font stack; OS-native rendering differs. Even plain Latin English will diff 1–2 pixels per glyph between backends. Visual-regression tests need a tolerance budget. Apps depending on text metrics (column widths, ellipsis truncation) may misalign. Pin tolerance during C1 against the spec page; revisit per-app during C5.
-- **Repaint strategy.** Full-tree repaint per frame is simple but expensive at desktop scale (5 windows + taskbar + icons = 1000+ widgets considered). Phase C0 ships simple. If performance bites during C4 (whole-app mode is where it would), introduce dirty-rect tracking or layer caching as a focused follow-up.
-- **Focus model.** Without text input, focus is just "which widget is keyboard-active" — Tab cycles in tree order, Shift+Tab reverses. Pin tree-order rules + focus-ring paint during C2. Whole-app mode: focus capture via the hidden `<div tabindex="0">`; releasing focus (e.g. user Tabs out of canvas in body-only mode) lets the surrounding DOM resume.
-- **Mouse-cursor sprite in whole-app mode.** No CSS `cursor: pointer` to lean on. Hit-test resolves which widget the pointer is over; the host paints a cursor sprite based on the widget's `cursor` prop. Cursor sprites carried from `css/cursors.css` (re-rendered as Skia paths). Pin during C4.
+- **Repaint strategy.** Full-tree repaint per frame is simple but expensive at desktop scale (5 windows + taskbar + icons = 1000+ widgets considered). Phase C0 ships simple. If performance bites during C4 (the whole-desktop paint is where it would), introduce dirty-rect tracking or layer caching as a focused follow-up.
+- **Focus model.** Without text input, focus is just "which widget is keyboard-active" — Tab cycles in tree order, Shift+Tab reverses. Pin tree-order rules + focus-ring paint during C2. Focus capture is via the hidden `<div tabindex="0">` adjacent to the canvas; system-wide focus is owned by the canvas surface while the browser tab has it.
+- **Mouse-cursor sprite.** No CSS `cursor: pointer` to lean on. Hit-test resolves which widget the pointer is over; the host paints a cursor sprite based on the widget's `cursor` prop. Cursor sprites carried from `css/cursors.css` (re-rendered as Skia paths). Pin during C4.
 - **`Dialog` without text inputs.** The primary spec's `customDialog` body can be any widget tree; if the tree contains `Input`, it'll show as red on canvas. Dialogs whose only sin is a single inert text field still render mostly-correctly. Confirmation dialogs, About boxes, etc. work fully.
 
 ## What carries over
@@ -307,4 +304,4 @@ vendor/canvaskit/        # CanvasKit-wasm bundle, fonts, loader    (~7MB)
 
 Plus the unit tests: `skia.test.js`, `css-parse.test.js`, `svg-icon.test.js`.
 
-Phase C0 picks these up, fills in the gaps (form primitive paint impls, placeholder widgets, JSX runtime endpoint, whole-app mount target), and validates against the primary spec's catalog via the visual-regression harness.
+Phase C0 picks these up, fills in the gaps (form primitive paint impls, placeholder widgets, JSX runtime endpoint, full-viewport mount target, boot integration), and validates against the primary spec's catalog via the visual-regression harness.

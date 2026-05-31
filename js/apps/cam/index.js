@@ -9,10 +9,8 @@
 import { createMutable, createEffect, onCleanup } from "solid-js";
 import {
   defineApp,
-  importCss,
   VStack,
   Box,
-  Label,
   Slider,
   Canvas,
   Video,
@@ -29,7 +27,12 @@ import { write as vfsWrite, stat as vfsStat } from "../../vfs/index.js";
 import { FILTERS, applyNoBg } from "./filters.js";
 import * as seg from "./segmenter.js";
 
-const styleSheet = importCss(import.meta.url, "./style.css");
+// Cam-specific chrome accents — built from the accent token so light/dark
+// flip in lockstep with the OS theme. Kept as plain CSS expressions
+// (not vars on the host) so the emotion nested-selector form below stays
+// readable.
+const CAM_CHROME = "rgb(var(--c-accent) / 0.4)";
+const CAM_CHROME_SOFT = "rgb(var(--c-accent) / 0.18)";
 
 const SNAP_DIR = "/Home/Desktop";
 const FRAME_INTERVAL_MS = 1000 / 18;
@@ -318,57 +321,163 @@ function Cam() {
   // ── Tree ───────────────────────────────────────────────────────────
 
   return VStack(
-    { className: "cam-body" },
-    Toolbar(
+    // Cam body — grid: toolbar / view (1fr) / status. Filling cb-body
+    // (the shadow flex slot) so resizes grow the layout; the min-*
+    // values double as the initial size since cb-window shrink-to-fits
+    // when no explicit width is seeded.
+    {
+      style: {
+        display: "grid",
+        gridTemplateRows: "auto 1fr auto",
+        width: "100%",
+        height: "100%",
+        minWidth: "420px",
+        minHeight: "320px",
+        background: "var(--bg-window)",
+        boxSizing: "border-box",
+      },
+    },
+    // Toolbar — wrap the pc-ui Toolbar widget in a Box so we can inline
+    // the cam-specific chrome accents (border + button color overrides)
+    // via nested `& .cb-toolbar-btn` selectors. The widget itself
+    // doesn't accept a style prop without losing its own class stamping,
+    // so the wrapper keeps the two concerns separate: Toolbar owns its
+    // baseline `.pcui-toolbar` styling and event delegation, our Box
+    // owns the per-app chrome.
+    Box(
       {
-        className: "cam-toolbar",
-        onAction: (act) => {
-          if (act === "snapshot") snapshot();
+        style: {
+          // Cam chrome accent: re-tint the toolbar's bottom border and
+          // its background; the `& .pcui-toolbar` selector lets us
+          // reach into the child Toolbar's host element.
+          "& .pcui-toolbar": {
+            borderBottomColor: CAM_CHROME,
+            background: "var(--bg-button)",
+          },
+          "& .cb-toolbar-btn": {
+            borderColor: CAM_CHROME,
+            background: "var(--bg-window)",
+            color: "rgb(var(--c-accent))",
+          },
+          "& .cb-toolbar-btn:hover:not(:disabled)": { background: CAM_CHROME_SOFT },
+          "& .cb-toolbar-btn:active:not(:disabled)": {
+            background: CAM_CHROME,
+            color: "var(--bg-window)",
+          },
+          // The filter MenuButton sits open-state-styled when its menu
+          // is up — the widget toggles `aria-expanded="true"` then.
+          '& [aria-expanded="true"]': {
+            background: CAM_CHROME,
+            color: "var(--bg-window)",
+          },
         },
       },
-      MenuButton(
+      Toolbar(
         {
-          className: "cam-filter",
-          title: "Filter",
-          onClick: (e) => openFilterMenu(/** @type {HTMLElement} */ (e.currentTarget)),
-        },
-        Label({ className: "cam-filter-label", text: () => currentFilter().label }),
-      ),
-      ToolButton({ act: "snapshot", title: "Save snapshot to Desktop" }, "SNAP"),
-      Box({ className: "spacer" }),
-      Box(
-        { className: "cam-density", title: "Detail" },
-        Label({ text: "DETAIL" }),
-        Slider({
-          className: "cb-slider",
-          min: 40,
-          max: 160,
-          step: 4,
-          value: () => state.detail,
-          onInput: (v) => {
-            state.detail = v || 96;
+          onAction: (act) => {
+            if (act === "snapshot") snapshot();
           },
-          ariaLabel: "Detail",
-        }),
+        },
+        MenuButton(
+          {
+            title: "Filter",
+            onClick: (e) => openFilterMenu(/** @type {HTMLElement} */ (e.currentTarget)),
+            // MenuButton uses className internally; passing `style` would
+            // clobber it, so the min-width/justify are pushed through
+            // className with a one-off `cam-filter` class declared at
+            // the start of the toolbar wrapper above. Simpler: skip the
+            // overrides — the default toolbar-btn layout reads fine.
+          },
+          () => currentFilter().label,
+        ),
+        ToolButton({ act: "snapshot", title: "Save snapshot to Desktop" }, "SNAP"),
+        Box({ style: { flex: "1 1 auto" } }),
+        Box(
+          // Density (detail) slider — VT323/13 + accent-tinted, sits in
+          // its own inline group so the label + slider can be styled
+          // independently from the toolbar buttons.
+          {
+            title: "Detail",
+            style: {
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              fontFamily: "'VT323', monospace",
+              fontSize: "13px",
+              letterSpacing: "0.04em",
+              color: "rgb(var(--c-accent) / 0.85)",
+              "& input": { width: "80px" },
+            },
+          },
+          // "DETAIL" caption — Box (primitive) takes inline style + plain
+          // text child; Label widget doesn't accept inline `style:` yet.
+          Box({}, "DETAIL"),
+          Slider({
+            // .cb-slider — accent track color comes from base.css's
+            // global slider rule. Keep the className for that legacy hook.
+            className: "cb-slider",
+            min: 40,
+            max: 160,
+            step: 4,
+            value: () => state.detail,
+            onInput: (v) => {
+              state.detail = v || 96;
+            },
+            ariaLabel: "Detail",
+          }),
+        ),
       ),
     ),
     Box(
+      // Camera view — relative for absolute children, hidden overflow,
+      // pure black backplate. `data-pixelated` set by the createEffect
+      // below switches `image-rendering: pixelated` on the canvas for
+      // chunky filters (ASCII / BLOCKS / DITHER / GAMEBOY).
+      // `data-state="no-signal"` flips the overlay visible.
       {
-        className: "cam-view",
         "data-state": () => state.overlayState,
         ref: (el) => {
           viewEl = el;
         },
+        style: {
+          position: "relative",
+          overflow: "hidden",
+          background: "#000",
+          "&[data-pixelated] canvas": { imageRendering: "pixelated" },
+          '&[data-state="no-signal"] [data-cam="overlay"]': { display: "flex" },
+        },
       },
       Canvas({
-        className: "cam-canvas",
+        // Output canvas — fills the view, contain-fit so aspect stays.
+        style: {
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          objectFit: "contain",
+          background: "#000",
+          imageRendering: "auto",
+        },
         ref: (el) => {
           canvasEl = /** @type {any} */ (el);
           ctx2d = canvasEl.getContext("2d");
         },
       }),
       Video({
-        class: "cam-video",
+        // Hidden but laid out so frame delivery doesn't pause. Source
+        // for all filters; never shown directly. opacity:0 +
+        // pointer-events:none rather than display:none so getUserMedia
+        // keeps producing frames against a real element.
+        style: {
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          background: "#000",
+          opacity: 0,
+          pointerEvents: "none",
+        },
         autoplay: true,
         muted: true,
         playsinline: true,
@@ -377,11 +486,45 @@ function Cam() {
         },
       }),
       Box(
-        { className: "cam-overlay" },
-        Box({ className: "cam-overlay-msg" }, () => state.overlayMsg),
+        // NO SIGNAL overlay — scanlines backdrop + centered label. The
+        // view's `&[data-state="no-signal"] [data-cam="overlay"]`
+        // selector above flips display from none to flex.
+        {
+          "data-cam": "overlay",
+          style: {
+            position: "absolute",
+            inset: 0,
+            display: "none",
+            alignItems: "center",
+            justifyContent: "center",
+            background:
+              "repeating-linear-gradient(0deg, #111 0 2px, #1a1a1a 2px 4px), #000",
+            color: "#888",
+            font: "700 14px monospace",
+            letterSpacing: "0.15em",
+            pointerEvents: "none",
+          },
+        },
+        Box({}, () => state.overlayMsg),
       ),
     ),
-    Box({ className: "cam-status" }, () => state.status),
+    Box(
+      // Status strip — VT323/14, accent-tinted, sits along the bottom.
+      // Not a cb-statusbar because cam wants the cam-specific chrome
+      // accent (border-top + bg-button) rather than the shared default.
+      {
+        style: {
+          padding: "3px 8px",
+          borderTop: `1px solid ${CAM_CHROME}`,
+          background: "var(--bg-button)",
+          fontFamily: "'VT323', monospace",
+          fontSize: "14px",
+          color: "rgb(var(--c-accent) / 0.85)",
+          letterSpacing: "0.02em",
+        },
+      },
+      () => state.status,
+    ),
   );
 }
 
@@ -389,6 +532,5 @@ export const { create } = defineApp({
   id: "cam",
   title: "Cam",
   noMaximize: true,
-  styles: [styleSheet],
   component: Cam,
 });

@@ -921,6 +921,46 @@ type CodeEditorController = {
 };
 ```
 
+### Popup lifecycle and coordination
+
+Every popup has an **owner** recorded by the system at open time. Apps don't manage this — the framework tracks it through Solid context (the per-window render scope identifies which window is mounting the popup). On window focus loss / close / app quit / Esc / click-outside, the system cascades close events to owned popups.
+
+**Ownership rules:**
+
+| Popup origin | Owner |
+|---|---|
+| `Popover` / `Menu` / `MenuButton` / `ContextMenu` / `Autocomplete` / `Tooltip` rendered inside an app's `Window` tree | That `Window` |
+| `pc-os/menu.openMenu()` / `openContextMenu()` called from an app's event handler | The currently-focused `Window` of the calling app |
+| `pc-os/dialog.{alert,confirm,prompt,custom}Dialog()` from an app | App-level (modal — focus-trapped against the calling app's windows) |
+| Tray-icon right-click menu | The tray service (system-owned) |
+| Start menu | The system |
+| Toast / Snackbar | The system (body-mounted, window-independent) |
+
+**Cascade rules:**
+
+- **Window loses focus** → close menus + MenuButton dropdowns + ContextMenus + Autocompletes; hide tooltips. **Popovers stay** by default — Page's link editor survives a brief focus change. Apps that want focus-loss close set `Popover({ closeOnFocusLoss: true })`. Modal dialogs aren't affected (focus-trapping).
+- **Window closes** → ALL popups owned by it close immediately. Modal dialogs reject as `"parent-closed"`.
+- **App quits** → ALL popups owned by any of the app's windows close. Tray context menu (if this app's) closes. Toasts persist (system-owned).
+- **Esc** → closes the topmost layer: open ContextMenu → open Menu → open MenuButton dropdown → open Autocomplete → open Popover (where `closeOnEsc !== false`) → top modal Dialog. Stops after the first close.
+- **Click outside** → closes just that popup (where `closeOnClickOutside !== false`); doesn't cascade up the chain unless click is outside ancestors too.
+
+**Nested popups** (Menu → submenu Popover; Autocomplete inside a modal Dialog): the system records the parent chain. Closing a parent closes descendants. Esc unwinds one layer at a time.
+
+**Modal stacking**: opening a dialog inside an already-open dialog inerts the parent and pushes the new modal. LIFO unwind. `js/system/dialog-host.js` manages the stack.
+
+**App escape hatch** for popups that persist through focus changes (non-modal tool palettes, peek panels):
+```ts
+Popover({
+  closeOnFocusLoss: false,    // default false for Popover; true for menus/autocomplete
+  closeOnClickOutside: false,
+  closeOnEsc: false,
+}, ...)
+```
+
+Apps almost never need this; defaults match user expectation.
+
+**Implementation:** every popup widget reads the `__WindowContext` Solid context on mount to discover its owner, then registers with `js/system/popup-registry.js` (system-internal — not exposed via the SES module map). The registry maintains the parent chain + cascades close events. Apps see none of it.
+
 ### Slot — canonical `kind` values
 
 Apps may define their own `kind` values, but should prefer these standard ones for cross-app intent dispatch:

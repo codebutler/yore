@@ -56,3 +56,13 @@ export { Empty } from "./widgets/empty.js";
 export { ShareStatus } from "./widgets/share-status.js";
 export { Tree } from "./widgets/tree.js";
 export { Table } from "./widgets/table.js";
+export {
+  Taskbar,
+  Tray,
+  TrayIcon,
+  TaskButton,
+  StartButton,
+  ShowDesktopButton,
+  QuickLaunchIcon,
+  Clock,
+} from "./widgets/taskbar.js";

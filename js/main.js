@@ -35,7 +35,13 @@ import "./components/cb-empty.js";
 import "./lib/pc-ui-dom/widgets/sidebar.js";
 import "./components/cb-tree.js";
 import "./lib/pc-ui-dom/widgets/toolbar.js";
-import "./components/cb-taskbar.js";
+// Load the Taskbar widget eagerly: its module-load side effect is
+// injecting the global taskbar CSS (formerly css/cb-taskbar.css +
+// css/cb-quick-launch.css) and registering the eight `cb-*` custom-
+// element classes (cb-taskbar, cb-tray, cb-tray-icon, cb-task-button,
+// cb-start-button, cb-show-desktop, cb-quick-launch-icon, cb-clock).
+// Same pattern as the Window widget above.
+import "./lib/pc-ui-dom/widgets/taskbar.js";
 // cb-start-menu.js absorbed by js/lib/pc-ui-dom/widgets/start-menu.js:
 // the StartMenu widget injects the chrome CSS globally on import.
 import "./components/cb-desktop.js";

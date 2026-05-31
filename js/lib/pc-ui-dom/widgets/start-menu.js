@@ -164,11 +164,12 @@ cb-start-menu.closing, .cb-start-menu.closing {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  /* The bare \`.cb-start-label\` rule in cb-taskbar.css paints the start
-     BUTTON's command glyph with c-accent. Menu items reuse the same
-     class name, so without this more-specific override the labels here
-     would render in accent instead of c-fg. Keep this rule in lockstep
-     with \`.cb-start-item\`'s color (icon inherits via currentColor). */
+  /* The bare .cb-start-label rule in the taskbar's injected chrome
+     CSS (js/lib/pc-ui-dom/widgets/taskbar.js) paints the start BUTTON's
+     command glyph with c-accent. Menu items reuse the same class name,
+     so without this more-specific override the labels here would
+     render in accent instead of c-fg. Keep this rule in lockstep with
+     .cb-start-item's color (icon inherits via currentColor). */
   color: rgb(var(--c-fg) / 0.85);
 }
 .cb-start-arrow {

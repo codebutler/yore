@@ -13,6 +13,12 @@ import { initStartMenu } from "./start-menu.js";
 import { initShowDesktop } from "./show-desktop.js";
 import { initTaskbarContextMenu } from "./context-menu.js";
 import { initQuickLaunch } from "./quick-launch.js";
+import {
+  StartButton,
+  ShowDesktopButton,
+  Tray,
+  Clock,
+} from "../lib/pc-ui-dom/widgets/taskbar.js";
 
 export function initTaskbar() {
   const bar = /** @type {HTMLElement} */ (document.querySelector("cb-taskbar"));
@@ -21,14 +27,16 @@ export function initTaskbar() {
   // Stamp child layout. Manual rather than a template so the slots stay
   // in a known order and CSS can target by tag selectors.
   while (bar.firstChild) bar.removeChild(bar.firstChild);
-  const start = document.createElement("cb-start-button");
+  const start = StartButton({
+    onClick: () => document.dispatchEvent(new CustomEvent("cb-start:toggle")),
+  });
   // Quick Launch strip — Win98-style pinned-app launchers between the
   // start button and the task buttons. quick-launch.js owns the icons.
   const quickLaunch = document.createElement("div");
   quickLaunch.className = "cb-quick-launch";
   const tasks = document.createElement("div");
   tasks.className = "cb-tasks";
-  const tray = document.createElement("cb-tray");
+  const tray = Tray();
   // Mobile-only chevron: hides the tray strip behind a button that
   // pops the icons out under the bar. Always present in the DOM so we
   // don't have to fork the bar's layout — CSS flips visibility based on
@@ -37,8 +45,8 @@ export function initTaskbar() {
   trayToggle.className = "cb-tray-toggle";
   trayToggle.setAttribute("role", "button");
   trayToggle.setAttribute("aria-label", "System tray");
-  const clock = document.createElement("cb-clock");
-  const showDesktop = document.createElement("cb-show-desktop");
+  const clock = Clock();
+  const showDesktop = ShowDesktopButton();
   bar.appendChild(start);
   bar.appendChild(quickLaunch);
   bar.appendChild(tasks);
@@ -83,11 +91,8 @@ export function initTaskbar() {
   // the top edge (Windows CE layout) — the WM already supports all four.
   reserveStrut({ edge: isMobile() ? "top" : "bottom", size: () => bar.offsetHeight });
 
-  // Start button click — wired in step 8 (start menu). For now dispatch
-  // a placeholder event so the click is visible during development.
-  start.addEventListener("click", () => {
-    document.dispatchEvent(new CustomEvent("cb-start:toggle"));
-  });
+  // start-button click handler wired above by StartButton({ onClick: … })
+  // — fires the cb-start:toggle event the start-menu module listens for.
 
   initTaskButtons();
   initQuickLaunch();

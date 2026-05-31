@@ -118,9 +118,10 @@
   }
 
 /* Tray attention overlay used to live here when Egg was the first
-   app to wire up an attention dot. The dot now lives in
-   cb-taskbar.css's cb-tray-icon[attention] rule; this file no longer
-   owns dock-icon styling. */
+   app to wire up an attention dot. The dot now lives in the Taskbar
+   widget's injected chrome CSS (js/lib/pc-ui-dom/widgets/taskbar.js,
+   cb-tray-icon[attention] rule); this file no longer owns dock-icon
+   styling. */
 
 /* Mobile: the maximized window makes .tama-body fill the viewport, which
    stretches the egg-shaped .tama-device vertically because flexbox cross-

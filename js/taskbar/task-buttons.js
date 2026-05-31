@@ -25,6 +25,7 @@ import {
   unpinFromQuickLaunch,
   findPinByTarget,
 } from "./quick-launch.js";
+import { TaskButton } from "../lib/pc-ui-dom/widgets/taskbar.js";
 
 let stripEl = null;
 
@@ -129,24 +130,32 @@ function rebuild() {
     const label = titleFor(win);
     let btn = have.get(id);
     if (!btn) {
-      btn = document.createElement("cb-task-button");
-      btn.dataset.target = id;
-      btn.setAttribute("label", label);
-      btn.setAttribute("data-tooltip", label);
+      btn = TaskButton({
+        target: id,
+        label,
+        tooltip: label,
+        onClick: () => clickButton(win),
+        onContextMenu: (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openButtonContextMenu(
+            /** @type {MouseEvent} */ (e).clientX,
+            /** @type {MouseEvent} */ (e).clientY,
+            win,
+          );
+        },
+      });
       // Enter animation: starts at zero width, transitions to natural
       // width on the next frame. CSS owns the actual transition.
       btn.classList.add("entering");
       stripEl.insertBefore(btn, cursor);
       // setIcon needs the inner glyph span — connectedCallback has run
-      // synchronously by this point because we inserted above.
+      // synchronously by this point because we inserted above. We call
+      // it directly (rather than via the TaskButton `icon` prop) because
+      // the prop defers via queueMicrotask which would race the .entering
+      // class-removal frame and leave the glyph blank for one tick.
       btn.setIcon?.(glyphForWindow(win));
       requestAnimationFrame(() => btn.classList.remove("entering"));
-      btn.addEventListener("click", () => clickButton(win));
-      btn.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openButtonContextMenu(e.clientX, e.clientY, win);
-      });
       wireDragReorder(btn);
     } else {
       btn.setLabel?.(label);
@@ -362,9 +371,8 @@ function rebuildMobile() {
 function ensureSwitcherButton() {
   if (switcherBtn && switcherBtn.isConnected) return;
   stripEl.replaceChildren();
-  switcherBtn = document.createElement("cb-task-button");
+  switcherBtn = TaskButton({ onClick: toggleDrawer });
   switcherBtn.classList.add("switcher");
-  switcherBtn.addEventListener("click", toggleDrawer);
   stripEl.appendChild(switcherBtn);
   // Inline close-X for the currently-shown lead window. Sits at the
   // trailing edge of the switcher tab; tap closes that window without

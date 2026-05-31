@@ -1,7 +1,8 @@
 /* Dial-up modal styles for the system Network service. This sheet is adopted
    into the modal window's shadow root (it's isolated like every cb-window),
    so selectors are written bare — the shadow boundary IS the scope. The
-   tray-icon glyph styling that used to live here moved to css/cb-taskbar.css:
+   tray-icon glyph styling that used to live here moved to the Taskbar
+   widget's injected chrome CSS (js/lib/pc-ui-dom/widgets/taskbar.js):
    the tray is light-DOM chrome in a different tree this sheet can't reach. */
 
 .cb-network-dialup {

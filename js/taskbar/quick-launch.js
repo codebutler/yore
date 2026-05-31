@@ -18,6 +18,7 @@ import { APPS, loadAppModule, openApp } from "../app-registry.js";
 import { openEntry } from "../file-opener.js";
 import { paintGlyph, glyphForEntry, glyphForApp } from "../icon-glyph.js";
 import { openContextMenu } from "../context-menu.js";
+import { QuickLaunchIcon } from "../lib/pc-ui-dom/widgets/taskbar.js";
 
 const PIN_DIR = "/Home/Library/Launcher";
 const REORDER_MIME = "application/x-cb-ql-reorder";
@@ -73,8 +74,7 @@ async function rebuild() {
     want.add(pin.path);
     let el = have.get(pin.path);
     if (!el) {
-      el = document.createElement("cb-quick-launch-icon");
-      el.dataset.pinPath = pin.path;
+      el = QuickLaunchIcon({ pinPath: pin.path });
       // Skip the .entering slide-in during the initial bootstrap render
       // so seeded pins paint in place. tray.js takes the same approach
       // via .bootstrapping + finishBootstrap's double-rAF.

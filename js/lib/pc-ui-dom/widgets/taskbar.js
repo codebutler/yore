@@ -1,3 +1,54 @@
+// Taskbar — pc-ui widget family that stamps the bottom taskbar chrome
+// and the eight constituent custom-element pieces. Absorbed from the
+// former <cb-taskbar>-family custom elements + css/cb-taskbar.css +
+// css/cb-quick-launch.css triple: the element tags survive as Inert
+// markers (consumers + selectors across the codebase target
+// `cb-taskbar`/`cb-task-button`/`cb-tray-icon`/etc. by tag), but the
+// chrome stamping in the connectedCallbacks AND the styling now live
+// here. The widget functions are factory helpers — they return the
+// underlying custom element (already populated) so imperative consumers
+// (the `js/taskbar/*.js` modules) can grab a ref and proceed exactly as
+// they did with hand-rolled `document.createElement` calls.
+//
+// Public surface:
+//
+//   Taskbar()             → <cb-taskbar>  (empty host; initTaskbar stamps
+//                                          children)
+//   Tray()                → <cb-tray>     (inert container; auto-starts
+//                                          .is-empty / .bootstrapping)
+//   TrayIcon({ id, icon, label, attention?, playing?, onClick?, onContextMenu? })
+//                         → <cb-tray-icon> (glyph slot, attention dot,
+//                                           Winamp EQ overlay)
+//   TaskButton({ target, label, icon?, onClick?, onContextMenu? })
+//                         → <cb-task-button>
+//   StartButton({ onClick? }) → <cb-start-button>
+//   ShowDesktopButton({ onClick? }) → <cb-show-desktop>
+//   QuickLaunchIcon({ pinPath, tooltip?, onClick?, onContextMenu? })
+//                         → <cb-quick-launch-icon>
+//   Clock({ onClick? })   → <cb-clock>    (exposes setTime / setDate)
+//
+// The widgets are intentionally light — each returns the already-built
+// custom-element node and the heavier per-element state (drag-reorder,
+// FLIP morph targets, live tick) stays in the existing taskbar/*.js
+// consumer modules. Callers that prefer pure `document.createElement` +
+// `setAttribute` for one-off cases still work too, because the custom-
+// element classes below populate themselves on connect.
+//
+// CSS — verbatim port of css/cb-taskbar.css + css/cb-quick-launch.css,
+// injected globally at module-load via emotion's injectGlobal. Selectors
+// are unchanged so every existing rule that target cb-taskbar/cb-tray/
+// .cb-tasks/.cb-tray-glyph/etc. keeps matching.
+
+import { paintGlyph } from "../../../icon-glyph.js";
+import { injectGlobalCss } from "../inject-global.js";
+
+// ── Global chrome CSS ───────────────────────────────────────────────
+// Verbatim port of css/cb-taskbar.css + css/cb-quick-launch.css. The
+// quick-launch block was wrapped in `@scope (cb-taskbar)` in its
+// original file; that scope is preserved here so cb-quick-look's
+// `.cb-ql-glyph` rule doesn't bleed in from outside the taskbar tree.
+
+const CHROME_CSS = `
 /* Bottom taskbar — Win95 layout in the existing CRT aesthetic.
    Start button left, task buttons center, system tray + clock right.
    Same scanline + accent-border treatment as the rest of the chrome
@@ -350,7 +401,7 @@ cb-tray-icon[playing] .cb-tray-eq i:nth-child(3) {
 
 /* Network modem tray glyph — XP-style TX/RX activity flash: a brief
    brightness pop so traffic is visible in the tray. js/taskbar/tray.js
-   re-adds `.is-active` per burst to restart the animation. Lives here (the
+   re-adds \`.is-active\` per burst to restart the animation. Lives here (the
    global taskbar sheet) rather than the Network modal's shadow sheet, since
    the tray icon is light-DOM chrome the modal sheet can't reach. */
 @keyframes cb-network-activity {
@@ -362,7 +413,7 @@ cb-tray-icon[data-id="network"] .cb-tray-glyph.is-active {
 }
 
 /* Shared custom hover tooltip — used by any element carrying
-   `data-tooltip`. Managed by js/tooltip.js; single shared element
+   \`data-tooltip\`. Managed by js/tooltip.js; single shared element
    appended to <body>; JS positions it above (or below, if clipped) the
    hovered target. Replaces native title-attr tooltips where opted in
    so we control timing + styling. */
@@ -502,7 +553,7 @@ cb-clock {
    Taskbar flips to the top edge, all targets grow for touch, the per-
    window task buttons collapse into a single switcher button + drawer.
    Every rule below is additive — desktop layout is untouched when
-   `html.mobile` is absent. */
+   \`html.mobile\` is absent. */
 
 html.mobile cb-taskbar {
     top: 0;
@@ -578,7 +629,7 @@ html.mobile cb-task-button.switcher {
 html.mobile cb-task-button.switcher.empty {
     display: none;
 }
-/* `all-min` = windows are open but all minimized. Keep the switcher
+/* \`all-min\` = windows are open but all minimized. Keep the switcher
    tappable (so the drawer can restore them) but drop the close-X since
    there's no single window to act on, and collapse the icon slot so the
    label sits at the natural inset rather than next to an empty box. */
@@ -774,4 +825,483 @@ html.mobile .cb-switcher-row {
     min-height: 56px;
     padding: 0 18px;
     font-size: 16px;
+}
+
+/* ── Quick Launch (formerly css/cb-quick-launch.css) ────────────────
+   Win98-style pinned-app strip between the start button and the task
+   buttons. The outer rules are scoped to cb-taskbar so the bare
+   .cb-ql-glyph selector inside doesn't collide with css/cb-quick-look's
+   identically-named (but unrelated) rule. */
+
+@scope (cb-taskbar) {
+  .cb-quick-launch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 6px;
+    border-right: 1px solid rgb(var(--c-accent) / 0.35);
+    overflow: hidden;
+    /* Hold the strip's intrinsic width — only .cb-tasks shrinks when the
+       taskbar gets crowded. */
+    flex-shrink: 0;
+    transition:
+      padding-left  180ms ease-out,
+      padding-right 180ms ease-out,
+      border-right-width 180ms ease-out,
+      opacity 180ms ease-out;
+  }
+  .cb-quick-launch.is-empty {
+    padding-left: 0;
+    padding-right: 0;
+    border-right-width: 0;
+    opacity: 0;
+  }
+  .cb-quick-launch.bootstrapping,
+  .cb-quick-launch.bootstrapping * {
+    transition: none !important;
+  }
+
+  cb-quick-launch-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    cursor: var(--cursor-pointer);
+    color: rgb(var(--c-fg) / 0.85);
+    box-sizing: border-box;
+    overflow: hidden;
+    /* Width + opacity + margin animate together so neighbors slide in
+       to fill the gap when a pin is added or removed. Same vocabulary
+       as cb-tray-icon. */
+    transition: width 180ms ease-out, opacity 180ms ease-out, margin-right 180ms ease-out;
+  }
+  cb-quick-launch-icon:hover {
+    color: rgb(var(--c-accent) / 0.95);
+    background: rgb(var(--c-accent) / 0.08);
+  }
+  cb-quick-launch-icon.dragging { opacity: 0.4; }
+  cb-quick-launch-icon.is-broken { opacity: 0.5; }
+  /* Enter/leave: shrink to zero width + fade. Negative margin-right
+     swallows the strip's \`gap\` so the surrounding icons close ranks
+     smoothly instead of leaving a vestigial gap. */
+  cb-quick-launch-icon.entering,
+  cb-quick-launch-icon.leaving {
+    width: 0;
+    opacity: 0;
+    margin-right: -2px;
+  }
+
+  .cb-ql-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    /* cb-quick-look.css owns a bare \`.cb-ql-glyph { color: c-accent }\`
+       rule (different feature, same abbreviation) that leaks into the
+       taskbar. Force inherit so the icon picks up cb-quick-launch-icon's
+       c-fg / 0.85 — matching the start menu items. */
+    color: inherit;
+  }
+  /* The .px-icon child paintGlyph stamps inside .cb-ql-glyph defaults to
+     1em (= taskbar font-size, 15px). Force 16px so the glyph fills the
+     box predictably regardless of inherited font-size. */
+  .cb-ql-glyph > .px-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .cb-ql-broken {
+    width: 12px;
+    height: 12px;
+    border: 1px dashed rgb(var(--c-fg) / 0.45);
+  }
+}
+
+@media (max-width: 640px) {
+  cb-taskbar .cb-quick-launch { max-width: 84px; }
+}
+
+/* Mobile: quick-launch is hidden from the taskbar (no room) and instead
+   gets hosted at the top of the open Start menu — see start-menu.js. */
+html.mobile cb-taskbar .cb-quick-launch { display: none; }
+html.mobile .cb-quick-launch.in-start-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.25);
+  background: rgb(var(--c-accent) / 0.04);
+}
+html.mobile .cb-quick-launch.in-start-menu cb-quick-launch-icon {
+  width: 24px;
+  height: 24px;
+}
+/* Match the glyph + px-icon to the host so the icon fills the tap target
+   instead of swimming in a comparatively empty 56px box. */
+html.mobile .cb-quick-launch.in-start-menu .cb-ql-glyph,
+html.mobile .cb-quick-launch.in-start-menu .cb-ql-glyph > .px-icon {
+  width: 100%;
+  height: 100%;
+}
+`;
+
+injectGlobalCss(CHROME_CSS);
+
+// ── Custom-element registrations ─────────────────────────────────────
+// The element CLASSES below register the eight tag names so the browser
+// upgrades anything `document.createElement('cb-…')` produces — both
+// the widget factories below AND any imperative consumer (legacy or
+// otherwise) get a populated element either way. The connectedCallback
+// stamping is unchanged from the former js/components/cb-taskbar.js
+// file; only the home moved.
+
+// Marker class for tags that exist purely so CSS tag-selectors match.
+class Inert extends HTMLElement {}
+if (!customElements.get("cb-taskbar")) {
+  customElements.define("cb-taskbar", class extends Inert {});
+}
+// cb-tray starts in the .is-empty state — collapsed strip with no
+// border or padding. The first icon registered via tray.add removes
+// the class and the container expands open. `.bootstrapping` suppresses
+// transitions during initial boot (tray.flushPending clears it once
+// the synchronous registrations have painted).
+if (!customElements.get("cb-tray")) {
+  customElements.define(
+    "cb-tray",
+    class extends HTMLElement {
+      connectedCallback() {
+        this.classList.add("is-empty");
+        this.classList.add("bootstrapping");
+      }
+    },
+  );
+}
+
+class CbStartButton extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return;
+    this._built = true;
+    // Apple command symbol — sourced from img/icons/hackernoon/regular/
+    // command.svg via the .px-command mask class so it tints with
+    // currentColor like every other icon.
+    const inner = document.createElement("span");
+    inner.className = "cb-start-label px-icon px-command";
+    this.appendChild(inner);
+    this.setAttribute("aria-label", "Start menu");
+    this.dataset.tooltip = "Start menu";
+    // Click handler is wired in the consumer (taskbar/index.js).
+  }
+}
+if (!customElements.get("cb-start-button")) {
+  customElements.define("cb-start-button", CbStartButton);
+}
+
+// Show Desktop — Win-style toggle that minimizes every visible window
+// (snapshotting them) and restores the same set on next click. Click
+// behavior wired in taskbar/show-desktop.js.
+class CbShowDesktop extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return;
+    this._built = true;
+    const inner = document.createElement("span");
+    inner.className = "cb-show-desktop-glyph px-icon px-grid-2x2";
+    this.appendChild(inner);
+    this.setAttribute("aria-label", "Show desktop");
+    this.dataset.tooltip = "Show desktop";
+  }
+}
+if (!customElements.get("cb-show-desktop")) {
+  customElements.define("cb-show-desktop", CbShowDesktop);
+}
+
+// Pinned-app icon in the Quick Launch strip (lives between the start
+// button and the task buttons). Glyph-only (no label) like a tray icon;
+// click handler + tooltip wired in taskbar/quick-launch.js.
+class CbQuickLaunchIcon extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return;
+    this._built = true;
+    const inner = document.createElement("span");
+    inner.className = "cb-glyph cb-ql-glyph";
+    this.appendChild(inner);
+  }
+}
+if (!customElements.get("cb-quick-launch-icon")) {
+  customElements.define("cb-quick-launch-icon", CbQuickLaunchIcon);
+}
+
+class CbTaskButton extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return;
+    this._built = true;
+    const glyph = document.createElement("span");
+    glyph.className = "cb-task-glyph";
+    this.appendChild(glyph);
+    const inner = document.createElement("span");
+    inner.className = "cb-task-label";
+    inner.textContent = this.getAttribute("label") || "";
+    this.appendChild(inner);
+  }
+  setLabel(text) {
+    const el = this.querySelector(".cb-task-label");
+    if (el) el.textContent = text;
+  }
+  // Accepts any spec paintGlyph understands: a px-* class string,
+  // a { base, overlay? } composed spec, a { img } blueprint raster, or
+  // an { avatarImg } full-color raster (Buddies identicons). Null/empty
+  // clears the slot — it still occupies its reserved width for layout
+  // stability.
+  setIcon(glyph) {
+    const el = this.querySelector(".cb-task-glyph");
+    if (!el) return;
+    el.className = "cb-task-glyph";
+    el.replaceChildren();
+    if (!glyph) return;
+    if (typeof glyph === "string") {
+      el.classList.add("px-icon", glyph);
+      return;
+    }
+    paintGlyph(el, glyph);
+  }
+}
+if (!customElements.get("cb-task-button")) {
+  customElements.define("cb-task-button", CbTaskButton);
+}
+
+class CbTrayIcon extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return;
+    this._built = true;
+    const inner = document.createElement("span");
+    inner.className = "cb-tray-glyph";
+    this.appendChild(inner);
+    // Optional pulsing attention dot, hidden until attribute set.
+    const dot = document.createElement("span");
+    dot.className = "cb-tray-dot";
+    this.appendChild(dot);
+    // Optional Winamp-style EQ bars overlay (bottom-right corner), shown
+    // while [playing]. Three independently-animated vertical bars.
+    const eq = document.createElement("span");
+    eq.className = "cb-tray-eq";
+    eq.appendChild(document.createElement("i"));
+    eq.appendChild(document.createElement("i"));
+    eq.appendChild(document.createElement("i"));
+    this.appendChild(eq);
+  }
+}
+if (!customElements.get("cb-tray-icon")) {
+  customElements.define("cb-tray-icon", CbTrayIcon);
+}
+
+class CbClock extends HTMLElement {
+  connectedCallback() {
+    if (this._built) return;
+    this._built = true;
+    this._time = document.createElement("span");
+    this._time.className = "cb-clock-time";
+    this._date = document.createElement("span");
+    this._date.className = "cb-clock-date";
+    this.appendChild(this._time);
+    this.appendChild(this._date);
+  }
+  setTime(t) {
+    if (this._time) this._time.textContent = t;
+  }
+  setDate(d) {
+    if (this._date) this._date.textContent = d;
+  }
+}
+if (!customElements.get("cb-clock")) {
+  customElements.define("cb-clock", CbClock);
+}
+
+// ── Widget factory helpers ───────────────────────────────────────────
+// Each helper builds and returns a populated host element. Consumers
+// who prefer the raw `document.createElement` style still get the same
+// behavior because the custom-element classes above stamp themselves
+// on connect — these factories are just sugar that pre-fills attributes
+// and event listeners so the call sites read declaratively.
+
+/**
+ * Outer taskbar host. Pass children to append via the second argument.
+ * @param {{ ref?: (el: HTMLElement) => void } | undefined} [props]
+ * @param {...Node} children
+ */
+export function Taskbar(props, ...children) {
+  const el = document.createElement("cb-taskbar");
+  for (const c of children) if (c) el.appendChild(c);
+  props?.ref?.(/** @type {HTMLElement} */ (el));
+  return el;
+}
+
+/**
+ * Inert tray container. Inserts in `.is-empty` + `.bootstrapping` state
+ * on connect (see the element class above).
+ * @param {{ ref?: (el: HTMLElement) => void } | undefined} [props]
+ */
+export function Tray(props) {
+  const el = document.createElement("cb-tray");
+  props?.ref?.(/** @type {HTMLElement} */ (el));
+  return el;
+}
+
+/**
+ * Tray-icon helper. `icon` is anything paintGlyph understands (string
+ * px-class, {base,overlay}, {img}, {avatarImg}). `label` becomes the
+ * tooltip + aria-label. `attention`/`playing` toggle the matching
+ * attribute. `onClick` / `onContextMenu` are wired idempotently.
+ *
+ * Consumers that need finer-grained imperative control (the existing
+ * `js/taskbar/tray.js` module does its own glyph swapping) can ignore
+ * the props and use the host directly — this helper is sugar for
+ * one-off registrations.
+ *
+ * @param {{
+ *   id?: string,
+ *   icon?: any,
+ *   label?: string,
+ *   attention?: boolean,
+ *   playing?: boolean,
+ *   onClick?: (e: Event) => void,
+ *   onContextMenu?: (e: Event) => void,
+ *   ref?: (el: HTMLElement) => void,
+ * } | undefined} [props]
+ */
+export function TrayIcon(props) {
+  const el = /** @type {HTMLElement} */ (document.createElement("cb-tray-icon"));
+  if (props?.id) el.dataset.id = props.id;
+  if (props?.label) {
+    el.dataset.tooltip = props.label;
+    el.setAttribute("aria-label", props.label);
+  }
+  if (props?.attention) el.setAttribute("attention", "");
+  if (props?.playing) el.setAttribute("playing", "");
+  if (props?.icon) {
+    // Defer to a microtask so callers can insertBefore first — the
+    // connectedCallback stamps the inner `.cb-tray-glyph` synchronously
+    // on insertion, so the paint will find it on the next tick.
+    queueMicrotask(() => {
+      const glyph = el.querySelector(".cb-tray-glyph");
+      if (!glyph) return;
+      if (typeof props.icon === "string") {
+        glyph.className = "cb-tray-glyph px-icon " + props.icon;
+      } else if (props.icon instanceof Node) {
+        glyph.className = "cb-tray-glyph";
+        glyph.replaceChildren(props.icon);
+      } else {
+        paintGlyph(/** @type {HTMLElement} */ (glyph), props.icon);
+      }
+    });
+  }
+  if (props?.onClick) {
+    const handler = props.onClick;
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      handler(e);
+    });
+  }
+  if (props?.onContextMenu) {
+    const handler = props.onContextMenu;
+    el.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      handler(e);
+    });
+  }
+  props?.ref?.(el);
+  return el;
+}
+
+/**
+ * Task button (one per open window). `target` becomes the `data-target`
+ * stable id the FLIP morph in window-actions.js targets.
+ *
+ * @param {{
+ *   target?: string,
+ *   label?: string,
+ *   icon?: any,
+ *   tooltip?: string,
+ *   onClick?: (e: Event) => void,
+ *   onContextMenu?: (e: Event) => void,
+ *   ref?: (el: HTMLElement) => void,
+ * } | undefined} [props]
+ */
+export function TaskButton(props) {
+  const el = /** @type {HTMLElement & { setLabel?: (s: string) => void, setIcon?: (g: any) => void }} */ (
+    document.createElement("cb-task-button")
+  );
+  if (props?.target) el.dataset.target = props.target;
+  if (props?.label) {
+    el.setAttribute("label", props.label);
+    el.setAttribute("data-tooltip", props.tooltip || props.label);
+  } else if (props?.tooltip) {
+    el.setAttribute("data-tooltip", props.tooltip);
+  }
+  if (props?.onClick) el.addEventListener("click", props.onClick);
+  if (props?.onContextMenu) el.addEventListener("contextmenu", props.onContextMenu);
+  if (props?.icon !== undefined) {
+    // setIcon reads the inner span the connectedCallback stamps — defer
+    // so it runs after insertion-time stamping.
+    queueMicrotask(() => el.setIcon?.(props.icon));
+  }
+  props?.ref?.(el);
+  return el;
+}
+
+/**
+ * Start menu button.
+ * @param {{ onClick?: (e: Event) => void, ref?: (el: HTMLElement) => void } | undefined} [props]
+ */
+export function StartButton(props) {
+  const el = /** @type {HTMLElement} */ (document.createElement("cb-start-button"));
+  if (props?.onClick) el.addEventListener("click", props.onClick);
+  props?.ref?.(el);
+  return el;
+}
+
+/**
+ * Show Desktop button.
+ * @param {{ onClick?: (e: Event) => void, ref?: (el: HTMLElement) => void } | undefined} [props]
+ */
+export function ShowDesktopButton(props) {
+  const el = /** @type {HTMLElement} */ (document.createElement("cb-show-desktop"));
+  if (props?.onClick) el.addEventListener("click", props.onClick);
+  props?.ref?.(el);
+  return el;
+}
+
+/**
+ * Quick Launch pin icon. `pinPath` becomes the `data-pin-path` attribute
+ * used by the quick-launch consumer to round-trip back to the VFS pin.
+ *
+ * @param {{
+ *   pinPath?: string,
+ *   tooltip?: string,
+ *   onClick?: (e: Event) => void,
+ *   onContextMenu?: (e: Event) => void,
+ *   ref?: (el: HTMLElement) => void,
+ * } | undefined} [props]
+ */
+export function QuickLaunchIcon(props) {
+  const el = /** @type {HTMLElement} */ (document.createElement("cb-quick-launch-icon"));
+  if (props?.pinPath) el.dataset.pinPath = props.pinPath;
+  if (props?.tooltip) el.dataset.tooltip = props.tooltip;
+  if (props?.onClick) el.addEventListener("click", props.onClick);
+  if (props?.onContextMenu) el.addEventListener("contextmenu", props.onContextMenu);
+  props?.ref?.(el);
+  return el;
+}
+
+/**
+ * Clock host. Exposes `setTime(s)` / `setDate(s)` on the returned
+ * element so the consumer's tick loop can update text without DOM
+ * surgery.
+ *
+ * @param {{ onClick?: (e: Event) => void, ref?: (el: HTMLElement) => void } | undefined} [props]
+ */
+export function Clock(props) {
+  const el = /** @type {HTMLElement} */ (document.createElement("cb-clock"));
+  if (props?.onClick) el.addEventListener("click", props.onClick);
+  props?.ref?.(el);
+  return el;
 }

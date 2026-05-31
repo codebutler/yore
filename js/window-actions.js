@@ -181,7 +181,8 @@ export function showWindowGroup(lead, { bringToFront: doBringToFront = true } = 
 }
 
 // Mark a window as requesting attention. The taskbar button pulses
-// (cb-task-button.attention in cb-taskbar.css) until the window is
+// (cb-task-button.attention rule in the Taskbar widget's injected
+// chrome CSS — js/lib/pc-ui-dom/widgets/taskbar.js) until the window is
 // activated, at which point the attribute is cleared by bringToFront in
 // window-manager. Use for events that should surface non-intrusively
 // (e.g. Buddies: incoming IM while the window isn't focused).

@@ -15,8 +15,9 @@
 @import "cb-file-picker.css";
 @import "cb-folder-view.css";
 @import "cb-run-dialog.css";
-@import "cb-taskbar.css";
-@import "cb-quick-launch.css";
+/* cb-taskbar.css + cb-quick-launch.css absorbed by
+   js/lib/pc-ui-dom/widgets/taskbar.js: the Taskbar widget injects the
+   chrome rules globally at module-load. */
 /* cb-start-menu.css absorbed by js/lib/pc-ui-dom/widgets/start-menu.js:
    the StartMenu widget injects the chrome rules globally at module-load. */
 /* cb-desktop-icon.css absorbed by js/lib/pc-ui-dom/widgets/desktop.js:

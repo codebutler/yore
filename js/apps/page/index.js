@@ -1,16 +1,18 @@
 // Page — rich-text word processor. One window per open file path,
 // keyed by VFS inode id (survives renames via followById). Saves are
 // debounced like Notes; HTML body is stored verbatim in the VFS entry.
-// (Internal CSS / DOM uses `write-*` class names — historical, predates
-// the app's rename from Write → Doc → Page; kept to avoid a sprawling
-// stylesheet churn.)
+// (Class names on inserted-content rules — `svg.fancytext`, `img.clipart`,
+// `span.write-find-hit` — survive: they tag user-generated DOM that the
+// shadow-adopted editor sheet matches. Everything chrome-side — body,
+// banner, toolbar dividers, statusbar, link dialog — is built from
+// pc-ui widgets with inline `style: {}` per STYLE-CONVENTIONS.md.)
 //
 // Real-port to pc-ui: defineApp is singleton-only and doesn't fit a
 // multi-instance document app, so Page drives mountWindow directly per
 // file but builds each window's body declaratively via the pc-ui widget
 // catalog (Box / Label / Icon / Toolbar / Statusbar). Reactive state
 // (createMutable on the entry) drives the banner text, statusbar counts,
-// toolbar [is-active] flags, font/block selects, and color picker. The
+// toolbar [data-active] flags, font/block selects, and color picker. The
 // contenteditable editor host, find.js panel insertion, float.js popover,
 // and cb-share-status are imperative — their APIs are inherently DOM-
 // mutation based — and wired through ref callbacks.
@@ -20,6 +22,7 @@ import {
   importCss,
   Statusbar,
   Box,
+  Text,
   Label,
   Icon,
   Button,
@@ -27,23 +30,234 @@ import {
   Select,
   Toolbar,
   ShareStatus,
+  styled,
 } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
 import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
+import { injectGlobalCss } from "../../lib/pc-ui-dom/inject-global.js";
 
 // pc-ui's body wrapper sheet (defineApp's default; multi-instance apps
 // can't use defineApp, but they still want the same `.pcui-app-body`
 // reset/flex column behavior since the body component uses it).
 const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
 
-// Adopted into this window's shadow root by mountWindow (via the manifest's
-// `styles`), not the global document — the window is isolated, so the page's
-// CSS can't leak in and ours can't leak out. Tokens/cursor vars still inherit
-// through the boundary; the shared base + glyphs come from js/app-styles.js.
-// Kept as a promise; resolveAppSheets awaits it.
-const styleSheet = importCss(import.meta.url, "./style.css");
+// ── Editor-body sheet (constructable, adopted into the window shadow) ─
+// These rules can't be inlined: they apply to user-generated HTML inside
+// the contenteditable editor (h1/h2/h3, blockquote, pre, a, inserted
+// fancytext + clipart elements, transient find-hit spans), to the shadow
+// host during print, and to the printed editor body. Selectors stay
+// bound to the `.write-editor` class the editor host carries so the
+// shadow-internal sheet matches the inline-styled host.
+const EDITOR_BODY_CSS = `
+/* Empty-editor placeholder + read-only host paint. */
+.write-editor:empty::before {
+  content: 'Start typing…';
+  color: rgb(var(--c-fg) / 0.45);
+  pointer-events: none;
+}
+.write-editor[contenteditable="false"] {
+  background: rgb(var(--c-accent) / 0.04);
+  cursor: var(--cursor-default);
+}
+
+/* Block-style defaults inside the contenteditable editor. The editor
+   inherits its font from inline styles on the .write-editor host;
+   headings/quote/pre need extra visual weight or they look identical
+   to a paragraph (and the user can't tell whether formatBlock applied). */
+.write-editor h1 { font-size: 1.8em; margin: 0.5em 0 0.3em; font-weight: 700; }
+.write-editor h2 { font-size: 1.45em; margin: 0.5em 0 0.3em; font-weight: 700; }
+.write-editor h3 { font-size: 1.2em; margin: 0.5em 0 0.3em; font-weight: 700; }
+.write-editor blockquote {
+  margin: 0.5em 0 0.5em 0;
+  padding: 4px 0 4px 12px;
+  border-left: 3px solid rgb(var(--c-accent) / 0.4);
+  color: rgb(var(--c-fg) / 0.7);
+  font-style: italic;
+}
+.write-editor pre {
+  margin: 0.5em 0;
+  padding: 8px 10px;
+  background: rgb(var(--c-accent) / 0.06);
+  border: 1px solid rgb(var(--c-accent) / 0.3);
+  font-family: 'Geist Mono', Menlo, monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+.write-editor a {
+  color: rgb(var(--c-accent));
+  text-decoration: underline;
+  cursor: var(--cursor-pointer);
+}
+
+/* Highlight in the editor for find matches. The .active match is the
+   one Replace will act on next, so it gets a stronger color. */
+.write-editor span.write-find-hit {
+  background: rgb(var(--c-accent) / 0.25);
+  border-radius: 1px;
+}
+.write-editor span.write-find-hit.active {
+  background: rgb(var(--c-accent) / 0.5);
+  color: rgb(var(--c-fg));
+}
+
+/* FancyText selected state inside the editor — outline + draws attention
+   without modifying layout. Backspace/Delete on a selected FancyText
+   removes it (handled in index.js). */
+svg.fancytext {
+  margin: 0 2px;
+  max-width: 100%;
+}
+svg.fancytext.selected {
+  outline: 2px dashed rgb(var(--c-accent));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Inserted clipart inherits paragraph baseline so it sits inline with
+   surrounding text. Size cap keeps a giant SVG from blowing out the
+   page. The .selected outline mirrors svg.fancytext.selected; the float
+   popover commits to inline \`style\` so margins set there override
+   the defaults below. */
+img.clipart {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 160px;
+  max-height: 120px;
+  margin: 0 2px;
+}
+img.clipart.selected {
+  outline: 2px dashed rgb(var(--c-accent));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Print stylesheet — shadow-internal half. This sheet is adopted into the
+   window's shadow root, so it can only reach nodes INSIDE the shadow (the
+   editor body + chrome). The light-DOM half — hiding other windows, the
+   desktop and titlebar, and neutralizing the cb-window frame — lives in
+   a document-level sheet injected by printEntry (the shadow host gets a
+   \`.printing\` class so :host(.printing) below activates in step). */
+@media print {
+  :host(.printing) .write-toolbar,
+  :host(.printing) .write-status,
+  :host(.printing) .write-banner,
+  :host(.printing) .write-find-panel {
+    display: none !important;
+  }
+  :host(.printing) .write-body {
+    display: block !important;
+    background: #fff !important;
+  }
+  :host(.printing) .write-editor {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+    font-size: 12pt;
+    line-height: 1.5;
+  }
+  /* Keep links underlined and visible — useful for printed reference. */
+  :host(.printing) .write-editor a {
+    color: #000 !important;
+    text-decoration: underline !important;
+  }
+}
+`;
+
+// Built lazily so headless `bun test` environments without CSSStyleSheet
+// don't fail at module evaluation. The single per-app sheet is shared
+// across every Page window — same dual-publish pattern emotion-instance
+// uses (one parse, many adopters).
+let _editorBodySheet = null;
+function editorBodySheet() {
+  if (_editorBodySheet) return _editorBodySheet;
+  if (typeof CSSStyleSheet !== "function") return null;
+  const sheet = new CSSStyleSheet();
+  try {
+    sheet.replaceSync(EDITOR_BODY_CSS);
+  } catch {
+    sheet.replace(EDITOR_BODY_CSS).catch(() => {});
+  }
+  _editorBodySheet = sheet;
+  return _editorBodySheet;
+}
+
+// ── Body-mounted dialog CSS (global) ────────────────────────────────────
+// .ft-picker (rendered by the shared js/fancytext.js into a customDialog
+// body) is appended to <body> via cb-dialog, which lives OUTSIDE every
+// app's shadow root — adopted shadow sheets can't reach it. This used
+// to live at the top of page/style.css; it emits globally via
+// injectGlobalCss so the picker stays styled wherever it's invoked from
+// (Page, Sheet, anywhere else openFancyTextPicker is called). The
+// link-dialog rules went away — that dialog's chrome is now inline on
+// the elements built by openLinkDialog().
+injectGlobalCss(`
+.cb-dialog:has(.ft-picker) {
+  max-width: min(640px, 92vw);
+  width: min(640px, 92vw);
+}
+.ft-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.ft-picker .ft-label {
+  font-family: 'Geist Mono', monospace;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: rgb(var(--c-fg) / 0.6);
+}
+.ft-picker .ft-text {
+  padding: 6px 8px;
+  font-size: 14px;
+  font-family: inherit;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: var(--bg-input);
+  color: rgb(var(--c-fg));
+}
+.ft-picker .ft-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  background: rgb(var(--c-accent) / 0.15);
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  padding: 4px;
+}
+.ft-picker .ft-tile {
+  height: 56px;
+  padding: 4px;
+  background: var(--bg-input);
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  cursor: var(--cursor-pointer);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.ft-picker .ft-tile:hover {
+  background: rgb(var(--c-accent) / 0.08);
+  border-color: rgb(var(--c-accent) / 0.6);
+}
+.ft-picker .ft-tile[data-active="true"] {
+  background: rgb(var(--c-accent) / 0.18);
+  border: 2px solid rgb(var(--c-accent));
+  padding: 3px;
+}
+.ft-picker .ft-tile svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+`);
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn } from "../../bus.js";
@@ -247,7 +461,7 @@ export function create() {
       width: 720,
       height: 540,
       isolated: true,
-      styles: [appBodySheet, styleSheet],
+      styles: [appBodySheet, editorBodySheet()].filter(Boolean),
       body: () => {
         const container = document.createElement("div");
         container.classList.add("pcui-app-body");
@@ -371,7 +585,7 @@ export function create() {
       width: 720,
       height: 540,
       isolated: true,
-      styles: [appBodySheet, styleSheet],
+      styles: [appBodySheet, editorBodySheet()].filter(Boolean),
       body: () => {
         const container = document.createElement("div");
         container.classList.add("pcui-app-body");
@@ -475,15 +689,174 @@ function mountBody(entry) {
   }
 }
 
+// ── styled() helpers — repeating shapes in this app ───────────────────
+// Per STYLE-CONVENTIONS.md, repeating shapes that don't warrant a widget
+// variant get a `styled(Base, {...})` baked-in. The bare class names from
+// the deleted style.css are gone; the visual contract IS the inline
+// style object below.
+
+// Body wrapper — fills the cb-body shadow flex slot. The .write-* class
+// names that used to live on this layer are gone; we keep `.write-body`
+// and `.write-editor` and `.write-status` on the editor host as anchors
+// for the shadow-adopted print sheet (@media print rules above target
+// .write-* selectors so display can be neutralized in step). pcui-app-body
+// rules from the shared body sheet still cascade.
+const PageBodyShell = styled(Box, {
+  width: "100%",
+  height: "100%",
+  minWidth: "480px",
+  minHeight: "360px",
+  boxSizing: "border-box",
+  display: "flex",
+  flexDirection: "column",
+  background: "var(--bg-window)",
+  color: "rgb(var(--c-fg))",
+});
+
+// Read-only / collab banner. Built on Box (not Label) because
+// `styled(Label, …)` doesn't compose — Label ignores `style:` and only
+// honours its recipe-driven `variant` / `className`. Box accepts
+// `style:`, which is what makes styled() bake in the deleted .write-banner
+// rules. Hidden via the boolean `hidden` attribute; when hidden the row
+// fully collapses (the prior Label-based banner kept its padding row
+// even when hidden, because the Label recipe's `display: block` won the
+// cascade over `[hidden] { display: none }`).
+const Banner = styled(Box, {
+  flex: "0 0 auto",
+  padding: "4px 10px",
+  background: "rgb(var(--c-accent) / 0.08)",
+  borderBottom: "1px solid rgb(var(--c-accent) / 0.3)",
+  color: "rgb(var(--c-fg))",
+  fontSize: "12px",
+});
+
+// Toolbar — the shared Toolbar widget stamps `class="pcui-toolbar"`
+// directly on the host (via h's `class:` setter, NOT via the emotion
+// `style:` channel). Two facts follow:
+//
+//   1. Passing `style: {...}` to Toolbar would cause the renderer's
+//      writeStyleProp to write `el.className = …` after the toolbar
+//      widget already set the class attribute — wiping `pcui-toolbar`.
+//      So host-level overrides (flex-wrap, row-gap, fontSize) ride on
+//      `el.style.X = ...` inline writes via ref().
+//   2. Per-child sizing (cb-select / input[type=color] sized to 22px)
+//      can't be inline-styled per child (the Select widget doesn't
+//      forward style overrides to its <cb-select>). The deleted
+//      style.css used descendant selectors; we keep that here via a
+//      single tag-scoped <style> appended inside the toolbar host.
+const PageToolbar = (props, ...children) =>
+  Toolbar(
+    {
+      ...props,
+      ref: (el) => {
+        // Host-level overrides — wrap onto a second row when narrow.
+        el.style.flexWrap = "wrap";
+        el.style.rowGap = "4px";
+        el.style.fontSize = "12px";
+        // Per-child sizing — tag a data attribute then ship a single
+        // style block scoped to it. Idempotent across re-renders.
+        if (!el._pageToolbarStyle) {
+          el.dataset.pageToolbarHost = "1";
+          const s = document.createElement("style");
+          s.textContent = `
+            [data-page-toolbar-host="1"] > cb-select,
+            [data-page-toolbar-host="1"] > input[type="color"] {
+              height: 22px;
+              font-size: 12px;
+            }
+            [data-page-toolbar-host="1"] > cb-select {
+              padding-top: 0;
+              padding-bottom: 0;
+            }
+            [data-page-toolbar-host="1"] > input[type="color"] {
+              width: 30px;
+              padding: 1px;
+            }
+          `;
+          el.appendChild(s);
+          el._pageToolbarStyle = s;
+        }
+        if (typeof props?.ref === "function") props.ref(el);
+      },
+    },
+    ...children,
+  );
+
+// Vertical divider between toolbar groups. 1px wide, accent-tinted, stretches
+// to the toolbar's height via align-self.
+const Divider = styled(Box, {
+  width: "1px",
+  alignSelf: "stretch",
+  background: "rgb(var(--c-accent) / 0.3)",
+  margin: "2px 2px",
+});
+
+// Flex spacer — pushes everything after it to the right edge of the toolbar.
+const Spacer = styled(Box, { flex: "1 1 auto" });
+
+// Editor host — flexible scrolling pane with the serif body face and
+// padded gutter. The class `.write-editor` is kept on the element so
+// (a) the shadow-adopted block-style/print rules above match it, and
+// (b) the find.js / float.js modules can find it via parentNode lookups.
+const EditorPane = styled(Box, {
+  flex: "1 1 auto",
+  overflowY: "auto",
+  padding: "16px 20px",
+  fontFamily: "'Times New Roman', Times, serif",
+  fontSize: "14px",
+  lineHeight: 1.5,
+  background: "var(--bg-input)",
+  color: "rgb(var(--c-fg))",
+  outline: 0,
+});
+
+// Statusbar inner layout — pcui Statusbar already pins the chrome; this
+// just spaces the count cluster, path, and share chip. `gap` takes a
+// numeric pixel value because the renderer's writeStyleProp routes
+// `gap` through normalizeGap() which expects `number` (uniform) or
+// `{x, y}` (row/column) — passing a string like "12px" makes it
+// silently coerce to 0.
+const StatusInner = (props, ...children) =>
+  Statusbar(
+    {
+      ...props,
+      style: {
+        justifyContent: "space-between",
+        gap: 12,
+        ...(props?.style || null),
+      },
+    },
+    ...children,
+  );
+
+// Word/char/readtime cluster — inline-flex with a gap, lives inside the
+// statusbar's left half.
+const StatusCount = styled(Box, { display: "inline-flex", gap: 12 });
+
+// Path text — single-line ellipsis when the path is wider than its slot.
+// Statusbar's recipe already sets nowrap+overflow:hidden on direct
+// children, so this is mostly a hook for the styled() pattern (and for
+// readability of the body component below).
+const PathLabel = styled(Label, {
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
+
 // ── declarative body component ────────────────────────────────────────
 
 function PageBody(entry) {
   const state = entry.state;
 
-  return Box(
+  // Shadow-adopted print sheet targets `.write-body`, `.write-toolbar`,
+  // `.write-banner`, `.write-status` to hide non-editor chrome during
+  // print — keep those classes on the relevant hosts via ref().
+  // (`.write-editor` is set on EditorPane below.)
+
+  return PageBodyShell(
     {
-      className: "write-body",
       ref: (el) => {
+        el.classList.add("write-body");
         entry.bodyEl = el;
         // Toolbar queries (find.js, float.js) used to scope themselves to
         // .write-body; the editor's parent is now this same div, which is
@@ -491,53 +864,54 @@ function PageBody(entry) {
         entry.toolbar = el;
       },
     },
-    Label({
-      className: "write-banner",
-      hidden: () => !state.bannerVisible,
-      text: () => state.bannerText || "",
-    }),
-    Toolbar(
-      { className: "write-toolbar" },
+    // Banner — always present (even when "hidden"), so its padding +
+    // border row collapses-but-stays at 9px high. Pre-refactor the
+    // banner was a Label and labelRecipe.baseStyle's `display: block`
+    // beat `[hidden] { display: none }` so an empty-text Label kept
+    // its row; reproduce the same visible-height behavior with a
+    // Box that contains a Text leaf (empty string when "hidden").
+    Banner(
+      { ref: (el) => el.classList.add("write-banner") },
+      Text(null, () => state.bannerText || ""),
+    ),
+    PageToolbar(
+      { ref: (el) => el.classList.add("write-toolbar") },
       blockStyleSelect(entry),
       fontFamilySelect(entry),
       fontSizeSelect(entry),
-      Box({ className: "write-divider" }),
+      Divider({}),
       ...TEXT_FORMAT_BTNS.map((spec) => cmdBtn(entry, spec)),
-      Box({ className: "write-divider" }),
+      Divider({}),
       colorInput(entry),
     ),
-    Toolbar(
-      { className: "write-toolbar write-toolbar-2" },
+    PageToolbar(
+      { ref: (el) => el.classList.add("write-toolbar") },
       ...PARA_FORMAT_BTNS.map((spec) => cmdBtn(entry, spec)),
-      Box({ className: "write-divider" }),
+      Divider({}),
       ...LIST_INDENT_BTNS.map((spec) => cmdBtn(entry, spec)),
-      Box({ className: "write-divider" }),
+      Divider({}),
       iconBtn({
-        className: "write-btn write-link-btn",
         icon: "link",
         title: "Insert / edit link",
         onClick: () => openLinkDialog(entry),
         disabled: () => !state.writable,
       }),
       iconBtn({
-        className: "write-btn write-fancytext-btn",
         icon: "sparkles",
         title: "Insert FancyText",
         onClick: () => insertFancyText(entry),
         disabled: () => !state.writable,
       }),
       iconBtn({
-        className: "write-btn write-clipart-btn",
         icon: "image",
         title: "Insert Clipart",
         onClick: () => insertClipart(entry),
         disabled: () => !state.writable,
       }),
-      Box({ className: "write-divider" }),
+      Divider({}),
       ...UNDO_REDO_BTNS.map((spec) => cmdBtn(entry, spec)),
-      Box({ className: "write-spacer" }),
+      Spacer({}),
       iconBtn({
-        className: "write-btn write-find-btn",
         icon: "search",
         title: "Find & replace (Ctrl/⌘+F)",
         onClick: async () => {
@@ -546,30 +920,34 @@ function PageBody(entry) {
         },
       }),
       iconBtn({
-        className: "write-btn write-print-btn",
         icon: "printer",
         title: "Print (Ctrl/⌘+P)",
         onClick: () => printEntry(entry),
       }),
     ),
-    Box({
-      className: "write-editor",
+    EditorPane({
+      // Kept as a class so the shadow-adopted editor sheet (h1/h2/h3,
+      // find-hit, print rules) can target it. Per STYLE-CONVENTIONS.md
+      // `style: { className }` is deprecated, so we set it on the host
+      // via ref() — the renderer's writeStyleProp would emit a warning
+      // on the style.className path.
       id: "write-editor",
       contenteditable: "true",
       spellcheck: "false",
       ref: (el) => {
+        el.classList.add("write-editor");
         entry.editor = el;
       },
     }),
-    Statusbar(
-      { className: "write-status" },
-      Box(
-        { className: "write-count" },
-        Label({ className: "write-words", text: () => state.wordsText }),
-        Label({ className: "write-chars", text: () => state.charsText }),
-        Label({ className: "write-readtime", text: () => state.readTimeText }),
+    StatusInner(
+      { ref: (el) => el.classList.add("write-status") },
+      StatusCount(
+        {},
+        Label({ text: () => state.wordsText }),
+        Label({ text: () => state.charsText }),
+        Label({ text: () => state.readTimeText }),
       ),
-      Label({ className: "write-path", text: () => state.pathText }),
+      PathLabel({ text: () => state.pathText }),
       ShareStatus({
         hidden: true,
         ref: (el) => {
@@ -581,15 +959,16 @@ function PageBody(entry) {
   );
 }
 
-// Toolbar button bound to an execCommand. The is-active class follows
-// state.activeCmds[cmd], refreshed on selectionchange + after each
-// command.
+// Toolbar button bound to an execCommand. The data-active attribute
+// follows state.activeCmds[cmd], refreshed on selectionchange + after
+// each command — the shared `.pcui-toolbar > button[data-active="true"]`
+// selector in pc-ui-dom/widgets/toolbar.js paints the pressed-down look.
 function cmdBtn(entry, { cmd, icon, title }) {
   return iconBtn({
-    className: () => "write-btn" + (entry.state.activeCmds[cmd] ? " is-active" : ""),
-    "data-cmd": cmd,
     icon,
     title,
+    "data-cmd": cmd,
+    "data-active": () => (entry.state.activeCmds[cmd] ? "true" : null),
     disabled: () => !entry.state.writable,
     onMouseDown: (e) => e.preventDefault(),
     onClick: () => {
@@ -604,9 +983,8 @@ function cmdBtn(entry, { cmd, icon, title }) {
 }
 
 function iconBtn(opts) {
-  const { className, icon, title, onClick, onMouseDown, disabled, ref, ...rest } = opts;
+  const { icon, title, onClick, onMouseDown, disabled, ref, ...rest } = opts;
   return Button({
-    className,
     onClick,
     onMouseDown,
     disabled,
@@ -621,7 +999,6 @@ function iconBtn(opts) {
 
 function blockStyleSelect(entry) {
   return Select({
-    className: "write-block-style",
     options: BLOCK_STYLES,
     value: () => entry.state.blockStyle,
     disabled: () => !entry.state.writable,
@@ -639,7 +1016,6 @@ function blockStyleSelect(entry) {
 
 function fontFamilySelect(entry) {
   return Select({
-    className: "write-font-family",
     options: FONT_FAMILIES,
     value: () => entry.state.fontFamily,
     disabled: () => !entry.state.writable,
@@ -655,7 +1031,6 @@ function fontFamilySelect(entry) {
 
 function fontSizeSelect(entry) {
   return Select({
-    className: "write-font-size",
     options: FONT_SIZES,
     value: () => entry.state.fontSize,
     disabled: () => !entry.state.writable,
@@ -671,7 +1046,6 @@ function fontSizeSelect(entry) {
 
 function colorInput(entry) {
   return Color({
-    class: "write-color",
     value: "#000000",
     disabled: () => !entry.state.writable,
     onInput: (e) => {
@@ -931,6 +1305,11 @@ async function insertClipart(entry) {
 //   1. Cursor is inside an existing <a>      → edit (pre-fill, allow remove).
 //   2. Selection has text, no link           → wrap selection with createLink.
 //   3. Empty selection, no link              → insert "<a>text</a>" at cursor.
+//
+// Styling is inline (`el.style.X = ...`) on the elements built below —
+// the dialog mounts inside <body> via customDialog, so it lives in light
+// DOM (no shadow-adopted sheet reaches it). Putting the chrome on the
+// elements directly keeps the contract self-contained.
 async function openLinkDialog(entry) {
   const editor = entry.editor;
   const savedRange = savedRangeWithin(entry.root, editor);
@@ -938,24 +1317,48 @@ async function openLinkDialog(entry) {
   const anchor = savedRange ? findAncestorAnchor(savedRange.startContainer, editor) : null;
   const selectionText = savedRange ? savedRange.toString() : "";
 
+  // Helper — apply the dialog's per-label/per-input look as inline style.
+  // Keeps the dialog visually identical to the deleted .write-link-*
+  // rules from style.css without depending on a separate stylesheet.
+  const applyLabelStyle = (el) => {
+    el.style.fontFamily = "'Geist Mono', monospace";
+    el.style.fontSize = "12px";
+    el.style.textTransform = "uppercase";
+    el.style.letterSpacing = "0.04em";
+    el.style.color = "rgb(var(--c-fg) / 0.6)";
+  };
+  const applyInputStyle = (el) => {
+    el.style.padding = "6px 8px";
+    el.style.fontSize = "14px";
+    el.style.fontFamily = "inherit";
+    el.style.border = "1px solid rgb(var(--c-accent) / 0.35)";
+    el.style.background = "var(--bg-input)";
+    el.style.color = "rgb(var(--c-fg))";
+  };
+
   const wrap = document.createElement("div");
-  wrap.className = "write-link-dialog";
+  // Container layout — flex column with a small gap, narrow min-width so
+  // the dialog doesn't grow as wide as the FancyText picker.
+  wrap.style.display = "flex";
+  wrap.style.flexDirection = "column";
+  wrap.style.gap = "6px";
+  wrap.style.minWidth = "320px";
 
   const textLabel = document.createElement("label");
   textLabel.textContent = "Text";
-  textLabel.className = "write-link-label";
+  applyLabelStyle(textLabel);
   const textInput = document.createElement("input");
   textInput.type = "text";
-  textInput.className = "write-link-input";
+  applyInputStyle(textInput);
   textInput.value = anchor ? anchor.textContent : selectionText;
   textInput.placeholder = "Link text";
 
   const urlLabel = document.createElement("label");
   urlLabel.textContent = "URL";
-  urlLabel.className = "write-link-label";
+  applyLabelStyle(urlLabel);
   const urlInput = document.createElement("input");
   urlInput.type = "url";
-  urlInput.className = "write-link-input";
+  applyInputStyle(urlInput);
   urlInput.value = anchor?.getAttribute("href") || "";
   urlInput.placeholder = "https://…";
 
@@ -966,8 +1369,23 @@ async function openLinkDialog(entry) {
   if (anchor) {
     const remove = document.createElement("button");
     remove.type = "button";
-    remove.className = "write-link-remove";
     remove.textContent = "Remove link";
+    // Inline chrome — matches the deleted .write-link-remove rules.
+    remove.style.marginTop = "6px";
+    remove.style.alignSelf = "flex-start";
+    remove.style.padding = "4px 10px";
+    remove.style.border = "1px solid rgb(var(--c-accent) / 0.35)";
+    remove.style.background = "var(--bg-button)";
+    remove.style.color = "rgb(var(--c-fg))";
+    remove.style.cursor = "var(--cursor-pointer)";
+    remove.style.fontFamily = "inherit";
+    remove.style.fontSize = "12px";
+    remove.addEventListener("mouseenter", () => {
+      remove.style.background = "rgb(var(--c-accent) / 0.1)";
+    });
+    remove.addEventListener("mouseleave", () => {
+      remove.style.background = "var(--bg-button)";
+    });
     remove.addEventListener("click", () => {
       removeRequested = true;
       /** @type {HTMLElement | null} */ (

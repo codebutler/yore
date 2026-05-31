@@ -11,6 +11,14 @@
 // The spans are presentation-only and must not survive a save —
 // stripFindHighlights() in index.js's save path removes them before
 // writeById. Closing the panel also unwraps them.
+//
+// Two class names survive on the inserted DOM: `.write-find-panel`
+// (so the shadow-adopted print stylesheet in index.js can hide it via
+// `:host(.printing) .write-find-panel { display:none }`) and
+// `.write-find-hit` (the active-match span; styled inside the
+// editor-body sheet so the highlight is visible). Everything else —
+// row layout, inputs, buttons, count text, match-case toggle — is
+// styled inline via `el.style.X = ...` per Phase 2 conventions.
 
 import { editorSelection, savedRangeWithin, restoreRange } from "../../shadow-selection.js";
 import { tooltip } from "../../tooltip.js";
@@ -62,6 +70,37 @@ export function stripFindHighlights(root) {
   root.normalize();
 }
 
+// Style helpers — applied to elements as they're built so each
+// element's chrome is self-contained (no per-app stylesheet needed).
+// Replaces the deleted .write-find-* rules from style.css; values are
+// the same modulo the prelude (everything sized 22px / Geist Mono 12).
+
+function styleInput(el) {
+  el.style.flex = "1 1 auto";
+  el.style.minWidth = "80px";
+  el.style.height = "22px";
+  el.style.padding = "0 6px";
+  el.style.fontFamily = "'Geist Mono', monospace";
+  el.style.fontSize = "12px";
+}
+
+function styleButton(el) {
+  el.style.height = "22px";
+  el.style.border = "1px solid rgb(var(--c-accent) / 0.35)";
+  el.style.background = "var(--bg-button)";
+  el.style.color = "rgb(var(--c-fg) / 0.85)";
+  el.style.padding = "0 8px";
+  el.style.fontFamily = "'Geist Mono', monospace";
+  el.style.fontSize = "12px";
+  el.style.cursor = "var(--cursor-pointer)";
+  el.addEventListener("mouseenter", () => {
+    el.style.background = "rgb(var(--c-accent) / 0.1)";
+  });
+  el.addEventListener("mouseleave", () => {
+    el.style.background = "var(--bg-button)";
+  });
+}
+
 function el(tag, attrs = {}, text) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -78,43 +117,59 @@ function el(tag, attrs = {}, text) {
 }
 
 function mountPanel(entry) {
+  // Panel container — class is kept so the shadow-adopted print sheet
+  // can hide it. Layout chrome is inline.
   const panel = el("div", { class: PANEL_CLASS, hidden: true });
+  panel.style.flex = "0 0 auto";
+  panel.style.display = "flex";
+  panel.style.flexDirection = "column";
+  panel.style.gap = "4px";
+  panel.style.padding = "4px 6px";
+  panel.style.background = "rgb(var(--c-accent) / 0.06)";
+  panel.style.borderBottom = "1px solid rgb(var(--c-accent) / 0.3)";
 
   // Row 1: search + count + nav + close.
-  const row1 = el("div", { class: "write-find-row" });
-  const searchInput = el("input", {
-    class: "write-find-search",
-    type: "search",
-    placeholder: "Find",
-  });
-  const countEl = el("span", { class: "write-find-count" }, "0/0");
-  const prevBtn = el("button", {
-    class: "write-find-prev",
-    type: "button",
-    title: "Previous (Shift+Enter)",
-  });
+  const row1 = document.createElement("div");
+  row1.style.display = "flex";
+  row1.style.alignItems = "center";
+  row1.style.gap = "4px";
+  const searchInput = el("input", { type: "search", placeholder: "Find" });
+  styleInput(searchInput);
+  const countEl = el("span", {}, "0/0");
+  // Count chrome — right-aligned narrow column with monospace digits.
+  countEl.style.minWidth = "44px";
+  countEl.style.textAlign = "right";
+  countEl.style.fontFamily = "'Geist Mono', monospace";
+  countEl.style.fontSize = "11px";
+  countEl.style.color = "rgb(var(--c-fg) / 0.6)";
+  const prevBtn = el("button", { type: "button", title: "Previous (Shift+Enter)" });
+  styleButton(prevBtn);
   prevBtn.appendChild(el("span", { class: "px-icon px-chevron-up" }));
-  const nextBtn = el("button", { class: "write-find-next", type: "button", title: "Next (Enter)" });
+  const nextBtn = el("button", { type: "button", title: "Next (Enter)" });
+  styleButton(nextBtn);
   nextBtn.appendChild(el("span", { class: "px-icon px-chevron-down" }));
-  const closeBtn = el("button", {
-    class: "write-find-close",
-    type: "button",
-    title: "Close (Esc)",
-  });
+  const closeBtn = el("button", { type: "button", title: "Close (Esc)" });
+  styleButton(closeBtn);
   closeBtn.appendChild(el("span", { class: "px-icon px-cancel" }));
   row1.append(searchInput, countEl, prevBtn, nextBtn, closeBtn);
 
   // Row 2: replace + actions + match-case toggle.
-  const row2 = el("div", { class: "write-find-row" });
-  const replaceInput = el("input", {
-    class: "write-find-replace",
-    type: "text",
-    placeholder: "Replace",
-  });
-  const replOne = el("button", { class: "write-find-replace-one", type: "button" }, "Replace");
-  const replAll = el("button", { class: "write-find-replace-all", type: "button" }, "Replace all");
-  const caseLabel = el("label", { class: "write-find-toggle" });
-  const caseToggle = el("input", { class: "write-find-case", type: "checkbox" });
+  const row2 = document.createElement("div");
+  row2.style.display = "flex";
+  row2.style.alignItems = "center";
+  row2.style.gap = "4px";
+  const replaceInput = el("input", { type: "text", placeholder: "Replace" });
+  styleInput(replaceInput);
+  const replOne = el("button", { type: "button" }, "Replace");
+  styleButton(replOne);
+  const replAll = el("button", { type: "button" }, "Replace all");
+  styleButton(replAll);
+  const caseLabel = el("label", {});
+  // Match-case toggle text — same monospace dim look as the count.
+  caseLabel.style.fontFamily = "'Geist Mono', monospace";
+  caseLabel.style.fontSize = "11px";
+  caseLabel.style.color = "rgb(var(--c-fg) / 0.7)";
+  const caseToggle = el("input", { type: "checkbox" });
   caseLabel.append(caseToggle, document.createTextNode(" Match case"));
   row2.append(replaceInput, replOne, replAll, caseLabel);
 

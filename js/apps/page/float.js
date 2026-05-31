@@ -7,6 +7,12 @@
 // .write-body container (which is the editor's positioned ancestor).
 // Repositioned on selection change, on editor scroll, and on window
 // resize.
+//
+// Chrome (popover container + buttons) is styled inline via
+// `el.style.X = ...` — no per-app stylesheet involved. The `data-active`
+// attribute drives the pressed-down look (toggled in syncActive); the
+// button hover/active styles are recomputed inside `_syncBg` whenever
+// the data-active or :hover state changes.
 
 import { tooltip } from "../../tooltip.js";
 
@@ -30,19 +36,63 @@ export function hideFloatPopover(entry) {
   dismiss(state);
 }
 
+// Paint a float button's chrome — inline replacement for the deleted
+// .write-float-btn rules. Hover + active styling reads off the live
+// element state so the buttons match the deleted CSS hover/active rules.
+function styleFloatBtn(btn) {
+  btn.style.border = "none";
+  btn.style.background = "transparent";
+  btn.style.color = "rgb(var(--c-fg) / 0.85)";
+  btn.style.width = "26px";
+  btn.style.height = "24px";
+  btn.style.fontSize = "14px";
+  btn.style.lineHeight = "1";
+  btn.style.cursor = "var(--cursor-pointer)";
+  btn.style.borderRadius = "3px";
+
+  const updateBg = () => {
+    if (btn.dataset.active === "true") {
+      btn.style.background = "rgb(var(--c-accent) / 0.3)";
+      btn.style.color = "rgb(var(--c-fg))";
+    } else if (btn.matches(":hover")) {
+      btn.style.background = "rgb(var(--c-accent) / 0.15)";
+      btn.style.color = "rgb(var(--c-fg))";
+    } else {
+      btn.style.background = "transparent";
+      btn.style.color = "rgb(var(--c-fg) / 0.85)";
+    }
+  };
+  btn._syncBg = updateBg;
+  btn.addEventListener("mouseenter", updateBg);
+  btn.addEventListener("mouseleave", updateBg);
+}
+
 function ensurePopover(entry) {
   const existing = popovers.get(entry);
   if (existing) return existing;
 
   const popover = document.createElement("div");
-  popover.className = "write-float-popover";
+  // Popover chrome — absolute-positioned card above the selected image.
+  // z-index 5 keeps it above editor content but well below cb-dialog
+  // (10000+). Inline-styled because it lives inside the window's
+  // shadow root, with no per-app sheet adopting CSS in.
+  popover.style.position = "absolute";
+  popover.style.zIndex = "5";
+  popover.style.display = "flex";
+  popover.style.gap = "2px";
+  popover.style.padding = "2px";
+  popover.style.background = "var(--bg-window)";
+  popover.style.border = "1px solid rgb(var(--c-accent) / 0.5)";
+  popover.style.borderRadius = "4px";
+  popover.style.boxShadow = "0 2px 8px rgb(0 0 0 / 0.3)";
+  popover.style.color = "rgb(var(--c-fg))";
   popover.hidden = true;
 
   const mk = (key, label, title, iconClass) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "write-float-btn";
     b.dataset.float = key;
+    styleFloatBtn(b);
     // Shadow-aware tooltip — the global data-tooltip/native-title scraper
     // can't see buttons inside the window's shadow root.
     tooltip(b, title);
@@ -157,6 +207,10 @@ function syncActive(state) {
   const current = state.target.style.float || FLOAT_NONE;
   for (const btn of state.popover.querySelectorAll("[data-float]")) {
     btn.dataset.active = String(btn.dataset.float === current);
+    // Re-run the inline-style sync so active/hover paint stays in step
+    // with the data-active flip (the CSS hover rules from the deleted
+    // .write-float-btn[data-active="true"] selector now live in JS).
+    btn._syncBg?.();
   }
 }
 

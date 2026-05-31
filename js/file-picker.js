@@ -41,6 +41,7 @@ import { createGlyph } from "./icon-glyph.js";
 import { createPathBar } from "./path-bar.js";
 import { pushHandler, isTextInput } from "./keyboard.js";
 import { importCss } from "./css-import.js";
+import { desktopIconSheet } from "./lib/pc-ui-dom/widgets/desktop.js";
 
 const VIEW_KEY = "cb.file-picker.view";
 
@@ -48,13 +49,15 @@ const VIEW_KEY = "cb.file-picker.view";
 // be adopted there (global stylesheets can't reach the shadow). It composes
 // the same widgets Filer does — path bar, folder view (grid/list), view-toggle
 // segmented buttons, desktop-icon tiles — so it adopts the same sheet set plus
-// its own cb-file-picker.css. Passed to customDialog's `styles`.
+// its own cb-file-picker.css. Passed to customDialog's `styles`. The
+// desktop-icon sheet is sourced from the Desktop widget's emotion-injected
+// CSS (was css/cb-desktop-icon.css before the absorption).
 const pickerSheets = [
   importCss(import.meta.url, "../css/cb-file-picker.css"),
   importCss(import.meta.url, "../css/cb-path-bar.css"),
   importCss(import.meta.url, "../css/cb-folder-view.css"),
   importCss(import.meta.url, "../css/cb-view-toggle.css"),
-  importCss(import.meta.url, "../css/cb-desktop-icon.css"),
+  desktopIconSheet(),
 ];
 
 const SHORTCUTS = [

@@ -27,9 +27,10 @@
 <body>
 <div id="vignette"></div>
 <canvas id="grid"></canvas>
-<!-- cb-desktop must precede #content so windows (which live inside
-     #content at the same z-layer) render above desktop icons. -->
-<cb-desktop></cb-desktop>
+<!-- cb-desktop is stamped from JS by initDesktop() (via Desktop() from
+     pc-ui-dom). The desktop is mounted BEFORE #content in DOM order so
+     windows (which live inside #content at the same z-layer) render
+     above desktop icons. -->
 <div id="content">
   <!-- Every cb-window is mounted from JS now (see js/main.js → mountApp).
        Apps own their markup top-to-bottom; nothing app-specific lives here. -->

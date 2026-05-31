@@ -49,7 +49,7 @@
 .cb-folder-view-grid {
   flex: 1 1 auto;
   /* Positioning context for the absolute-positioned drag-select marquee
-     (see .cb-marquee in cb-desktop-icon.css). */
+     (see .cb-marquee in js/lib/pc-ui-dom/widgets/desktop.js). */
   position: relative;
   display: grid;
   grid-template-columns: repeat(auto-fill, 80px);

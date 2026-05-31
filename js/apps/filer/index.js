@@ -33,6 +33,7 @@ import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
 import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 
 import { importCss } from "../../css-import.js";
+import { desktopIconSheet } from "../../lib/pc-ui-dom/widgets/desktop.js";
 // Adopted into each window's shadow root by mountWindow (manifest `styles`),
 // not the global document — the window is isolated, so the page's CSS can't
 // leak in and ours can't leak out. Kept as promises; resolveAppSheets awaits
@@ -42,14 +43,16 @@ import { importCss } from "../../css-import.js";
 //   cb-path-bar     — the Back/Forward/Up + breadcrumb toolbar
 //   cb-folder-view  — the icon grid / list-table listing body
 //   cb-view-toggle  — the list|icons + sidebar segmented buttons
-//   cb-desktop-icon — supplies .cb-marquee (rubber-band) + .cb-tile-rename,
-//                     both of which mount inside the grid (shadow). Its
-//                     desktop-specific selectors simply don't match here.
+//   desktop widget  — supplies .cb-marquee (rubber-band) + .cb-tile-rename,
+//                     both of which mount inside the grid (shadow). Sourced
+//                     from the Desktop widget's emotion-injected CSS via
+//                     `desktopIconSheet()` (was css/cb-desktop-icon.css).
+//                     Its desktop-specific selectors simply don't match here.
 const styleSheet = importCss(import.meta.url, "./style.css");
 const pathBarSheet = importCss(import.meta.url, "../../../css/cb-path-bar.css");
 const folderSheet = importCss(import.meta.url, "../../../css/cb-folder-view.css");
 const viewToggleSheet = importCss(import.meta.url, "../../../css/cb-view-toggle.css");
-const desktopIconSheet = importCss(import.meta.url, "../../../css/cb-desktop-icon.css");
+const desktopIconSheetForShadow = desktopIconSheet();
 
 import { mountWindow, getInstanceWindow, clearInstanceCache } from "../../app-mount.js";
 import { appWindows } from "../../app-registry.js";
@@ -221,7 +224,7 @@ export async function openFiler(path = "/") {
     width: 420,
     height: 320,
     isolated: true,
-    styles: [styleSheet, pathBarSheet, folderSheet, viewToggleSheet, desktopIconSheet],
+    styles: [styleSheet, pathBarSheet, folderSheet, viewToggleSheet, desktopIconSheetForShadow],
     // Solid renders the declarative shell into this container; refresh()
     // rebuilds the imperative bits (path bar / folder view) into the
     // captured hosts. setup runs after the body lands in the shadow
@@ -235,7 +238,7 @@ export async function openFiler(path = "/") {
     },
   });
 
-  if (typeof /** @type {any} */ (win).applyHeight === "function") {
+  if (typeof (/** @type {any} */ (win).applyHeight) === "function") {
     /** @type {any} */ (win).applyHeight(320);
   }
 
@@ -258,19 +261,23 @@ export async function openFiler(path = "/") {
   activeCss.current = makeEmotionInstance(/** @type {any} */ (win).$root);
   let dispose = null;
   try {
-    dispose = render(() => FilerBody(state, {
-      onMountToolbar: (el) => {
-        toolbarHost = el;
-      },
-      onMountBody: (el) => {
-        viewBodyHost = el;
-      },
-      treeEl: tree.el,
-      onToggleSidebar: () => {
-        state.sidebarVisible = !state.sidebarVisible;
-        setSidebarVisible(state.sidebarVisible);
-      },
-    }), container);
+    dispose = render(
+      () =>
+        FilerBody(state, {
+          onMountToolbar: (el) => {
+            toolbarHost = el;
+          },
+          onMountBody: (el) => {
+            viewBodyHost = el;
+          },
+          treeEl: tree.el,
+          onToggleSidebar: () => {
+            state.sidebarVisible = !state.sidebarVisible;
+            setSidebarVisible(state.sidebarVisible);
+          },
+        }),
+      container,
+    );
   } finally {
     activeWin.current = prevWin;
     activeCss.current = prevCss;

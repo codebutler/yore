@@ -34,10 +34,9 @@ import {
 } from "../vfs/index.js";
 import { openEntry as openFileEntry } from "../file-opener.js";
 import { isGameActive } from "../app-registry.js";
-import { createGlyph, glyphForEntry, glyphForPath } from "../icon-glyph.js";
-import { wireDesktopIconDrag } from "./icon-drag.js";
-import { makeFolderDropTarget, DRAG_TYPE, readDragPaths } from "../drop-targets.js";
-import { wireTileBehaviors, wireMarquee, arrowKeyTileNav } from "../icon-tile.js";
+import { glyphForEntry, glyphForPath } from "../icon-glyph.js";
+import { DRAG_TYPE, readDragPaths } from "../drop-targets.js";
+import { wireMarquee, arrowKeyTileNav } from "../icon-tile.js";
 import { pushHandler, isTextInput } from "../keyboard.js";
 import { restoreWallpaper } from "./wallpaper.js";
 import { openIconMenu } from "../icon-menu.js";
@@ -48,6 +47,7 @@ import { trashPosition, clampToMain, resolvePositions, ICON_W, ICON_H } from "./
 import { dropOnFolder } from "../drop-action.js";
 import { dataTransferHasFiles, extractDropFiles, importDropFilesInto } from "../external-drop.js";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../quick-look.js";
+import { Desktop, DesktopIcon } from "../lib/pc-ui-dom/widgets/desktop.js";
 
 // ── Built-in icon positions ──────────────────────────────────────────
 // PC and Trash live in the DOM only, never in the VFS. A user-dragged
@@ -245,85 +245,34 @@ async function networkSpec() {
 // ── Shared renderer ──────────────────────────────────────────────────
 
 /**
+ * Build one cb-desktop-icon element from an IconSpec. Thin adapter over
+ * the DesktopIcon widget — translates the desktop module's internal
+ * spec shape (open/contextMenu/persistPosition) into the widget's
+ * onOpen/onContextMenu/onReposition callback names, and passes the
+ * cached desktop container through so wireTileBehaviors can do
+ * single-selection sibling deselection without re-querying the parent.
+ *
  * @param {*} spec
  */
 function renderDesktopIcon(spec) {
-  const icon = document.createElement("cb-desktop-icon");
-  icon.dataset.id = spec.id;
-  if (spec.isBuiltin) {
-    icon.dataset.builtin = spec.id;
-    icon.classList.add("is-builtin");
-  } else {
-    icon.dataset.path = spec.id;
-  }
-  // Position is resolved by rerender() (section layout: saved-and-clamped
-  // for placed icons, an auto-flowed free slot otherwise).
-  icon.style.right = spec.position.x + "px";
-  icon.style.top = spec.position.y + "px";
-  icon.title = spec.name;
-
-  icon.appendChild(
-    createGlyph(spec.glyph, {
-      className: "cb-desktop-glyph",
-      isAlias: spec.isAlias,
-      isShared: spec.isShared,
-      fallbackClass: "cb-desktop-mini-window",
-    }),
-  );
-
-  const label = document.createElement("div");
-  label.className = "cb-desktop-name";
-  label.dataset.role = "name";
-  label.textContent = spec.name;
-  icon.appendChild(label);
-
-  // Shared click/dblclick/contextmenu wiring — right-click now
-  // selects the icon before opening the menu (matches Filer).
-  wireTileBehaviors(icon, desktopEl, {
+  return DesktopIcon({
+    id: spec.id,
+    name: spec.name,
+    glyph: spec.glyph,
+    position: spec.position,
+    isBuiltin: spec.isBuiltin,
+    isAlias: spec.isAlias,
+    isShared: spec.isShared,
+    fixed: spec.fixed,
+    srcPath: spec.isBuiltin ? null : spec.id,
+    folderDropPath: spec.folderDropPath,
+    isTrashItself: spec.isTrashItself,
+    container: desktopEl,
     onOpen: () => spec.open(),
-    onContextMenu: (e) => spec.contextMenu(e.clientX, e.clientY),
+    onContextMenu: (cx, cy) => spec.contextMenu(cx, cy),
+    onReposition: spec.persistPosition,
+    onAcceptDrop: spec.onAcceptDrop,
   });
-
-  // Source side: dragging the icon to reposition it within the main
-  // section (clamped out of the trash band by the drag handler). The
-  // Trash is fixed to its own section, so it gets no drag wiring. File
-  // icons also carry their path so folder/Trash drop targets can move
-  // them; built-ins (PC / Network) carry no path (reposition only).
-  if (!spec.fixed) {
-    wireDesktopIconDrag(icon, {
-      srcPath: spec.isBuiltin ? null : spec.id,
-      onReposition: spec.persistPosition,
-    });
-  }
-
-  // Target side: dropping ON this icon, when it's a folder.
-  if (spec.folderDropPath) {
-    icon.dataset.folderDropPath = spec.folderDropPath;
-    makeFolderDropTarget(
-      icon,
-      async (srcPaths) => {
-        for (const sp of srcPaths) await dropOnFolder(sp, spec.folderDropPath);
-      },
-      {
-        accept: (sps) => sps.every((sp) => sp !== spec.id),
-        onExternalDrop: async (dt) => {
-          const files = await extractDropFiles(dt);
-          if (files.length) await importDropFilesInto(files, spec.folderDropPath);
-        },
-      },
-    );
-  }
-  // Target side: Trash. Receives any dropped file and moves it to trash.
-  if (spec.isTrashItself && spec.onAcceptDrop) {
-    makeFolderDropTarget(
-      icon,
-      async (srcPaths) => {
-        for (const sp of srcPaths) await spec.onAcceptDrop(sp);
-      },
-      { dropEffect: "move" },
-    );
-  }
-  return icon;
 }
 
 async function openEntry(entry) {
@@ -467,8 +416,21 @@ async function rerender() {
 }
 
 export async function initDesktop() {
+  // Build the desktop root via the Desktop() widget and insert it
+  // BEFORE #content so windows (which live inside #content at the same
+  // z-layer) render above desktop icons. The static `<cb-desktop>` tag
+  // that used to live in index.html was removed when the widget
+  // absorbed the desktop chrome.
   desktopEl = document.querySelector("cb-desktop");
-  if (!desktopEl) return;
+  if (!desktopEl) {
+    desktopEl = Desktop();
+    const content = document.getElementById("content");
+    if (content && content.parentNode) {
+      content.parentNode.insertBefore(desktopEl, content);
+    } else {
+      document.body.appendChild(desktopEl);
+    }
+  }
   // Kick the net-fs subsystem in the background. It waits for the
   // network to be online before doing anything, so this is cheap and
   // safe — once the user dials (via Buddies / the tray icon / the

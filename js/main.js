@@ -39,6 +39,12 @@ import "./components/cb-taskbar.js";
 // cb-start-menu.js absorbed by js/lib/pc-ui-dom/widgets/start-menu.js:
 // the StartMenu widget injects the chrome CSS globally on import.
 import "./components/cb-desktop.js";
+// Load the Desktop widget eagerly: its module-load side effect is
+// injecting the global desktop CSS (formerly css/cb-desktop-icon.css)
+// and building the constructable desktopIconSheet() that Filer + the
+// file picker adopt into their shadow roots. Without this, the first
+// frame of the desktop would render unstyled.
+import "./lib/pc-ui-dom/widgets/desktop.js";
 import { initWindows } from "./windows.js";
 import { initTaskbar } from "./taskbar/index.js";
 import { initDesktop } from "./desktop/index.js";

@@ -19,7 +19,12 @@
 @import "cb-quick-launch.css";
 /* cb-start-menu.css absorbed by js/lib/pc-ui-dom/widgets/start-menu.js:
    the StartMenu widget injects the chrome rules globally at module-load. */
-@import "cb-desktop-icon.css";
+/* cb-desktop-icon.css absorbed by js/lib/pc-ui-dom/widgets/desktop.js:
+   the Desktop widget injects the cb-desktop / cb-desktop-icon /
+   .cb-marquee / .cb-tile-rename / .cb-toast / .cb-desktop-* rules
+   globally at module-load and re-exposes them via `desktopIconSheet()`
+   for shadow-root adoption (Filer + the file picker mount their own
+   marquee + inline-rename inside their shadow boundary). */
 @import "cb-properties.css";
 @import "cb-quick-look.css";
 @import "bsod.css";

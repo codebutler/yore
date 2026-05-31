@@ -12,7 +12,7 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
 
 ## Goals
 
-1. **Rich semantic widget catalog (~56 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
+1. **Rich semantic widget catalog (~57 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
 2. **Zero DOM API access in app code.** Apps run in SES Compartments where `document`, `window`, `Element`, `XMLHttpRequest`, `IndexedDB`, etc. are not in scope. Apps physically cannot reach the DOM — not even if they try.
 3. **Webview `onLoad` callback is the only DOM seam.** Apps that drive foreign HTML (Surf, Mail body preview, Text markdown preview) get a reference to the iframe's contentWindow inside `onLoad`. The lint + module-map setup carves out exactly this one path; everywhere else, DOM is unreachable.
 4. **Lightly-styled apps.** App code reads as widget composition + business logic + service calls. No 50-line `bodyStyle = {...}` objects at module top. No `el.classList.add(...)` for state. No `document.createElement(...)` for structure.
@@ -241,7 +241,7 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 - **`Window({ onBeforeClose?: () => boolean | Promise<boolean> })`** — return `false` to abort the close (used by document apps for "unsaved changes" prompts). Receives no args; the close target is the window itself.
 - **`DocumentWindow` widget** owns save/draft/dirty/rename/recents for document apps. Apps describe the file type and supply the editor body; the widget handles the rest, including the unsaved-changes flow.
 
-## Widget catalog (56 widgets)
+## Widget catalog (57 widgets)
 
 ### Scrolling
 
@@ -332,7 +332,7 @@ The Event objects passed to handlers are projections — the system synthesizes 
 
 ### `js/lib/pc-ui-dom/widgets/` — DOM backend (39 widgets)
 
-**Form (12)**
+**Form (13)**
 
 | Path | Exports |
 |---|---|
@@ -345,6 +345,7 @@ The Event objects passed to handlers are projections — the system synthesizes 
 | `color-picker.js` | `ColorPicker` |
 | `date-picker.js` | `DatePicker` — calendar grid + month/year nav; compose with `TimePicker` for date+time |
 | `time-picker.js` | `TimePicker` — 12/24h, minute granularity |
+| `autocomplete.js` | `Autocomplete` — TextField + Popover-anchored filtered list + arrow-key navigation. Mail recipient picker, Run dialog commands, Wire search history, Sheet formula functions, Buddies @ mentions. |
 | `form-field.js` | `FormField` (label + helper + error wrapper) |
 | `rich-text-editor.js` | `RichTextEditor` — contenteditable + selection model + command dispatcher. Renders ONLY the editing surface; apps compose their own toolbar using `Toolbar` + `Button` + the editor's controller. Used by Page. Owns its Selection internally so apps don't bridge through shadow boundaries. |
 | `code-editor.js` | `CodeEditor` — CodeMirror-backed code editor with language modes, line numbers, themes. Renders ONLY the editing surface. Used by Text (plain), Weave (dev). Carries over `js/code-editor.js` from v1. |
@@ -421,7 +422,7 @@ The Event objects passed to handlers are projections — the system synthesizes 
 
 See "System chrome widgets" section below for the listing.
 
-### `js/lib/pc-os/` — services (20 modules)
+### `js/lib/pc-os/` — services (21 modules)
 
 Exposed to app compartments via SES module map. NOT widgets — these are imperative service APIs.
 
@@ -447,6 +448,7 @@ Exposed to app compartments via SES module map. NOT widgets — these are impera
 | `pc-os/window` | `bringToFront(instanceKey)` — focus an already-open window by its instanceKey, used inside an `onReceive` handler when the requested slot matches an existing window |
 | `pc-os/keyboard` | `register({keys, scope, when, action, preventDefault})`, `unregister(id)` — global/window/app-scoped keyboard shortcuts. Wrapped by the `KeyboardShortcut` widget for declarative use. |
 | `pc-os/media` | `getUserMedia(constraints)`, `enumerateDevices()`, `getDisplayMedia()` — facade over `navigator.mediaDevices` (which SES blocks). Required by Cam, future video chat features. |
+| `pc-os/menu` | `openMenu({x, y, items, onClose?})`, `openContextMenu(x, y, items)`, `closeAllMenus()` — imperative entry for the same renderer the declarative `Menu` / `MenuButton` / `ContextMenu` widgets use. Apps reach for this when items are computed dynamically at trigger time (tray right-click, custom click handlers in a Canvas, etc.). |
 
 ### `js/lib/pc-os-widgets/` — optional widget libs (4 widgets across 2 libs)
 
@@ -1385,7 +1387,7 @@ Other lessons baked into this spec:
 - **Endo module map setup for Solid + emotion.** Both libraries do prototype-frozen-incompatible things in places. May need careful Compartment setup (Solid uses `Symbol.iterator`; emotion uses cssesc). Phase 0 spike will surface specifics.
 - **Webview `onLoad` callback semantics across the SES boundary.** The `frameWin` passed to the callback is a real `Window` (foreign realm). Membrane considerations: the callback runs inside the app's compartment, but `frameWin` is from the host realm. May need a thin proxy.
 - **Lint enforcement.** oxlint custom-rule support is the dependency. If oxlint doesn't support a custom DOM-ban rule, falls back to a custom AST script in CI.
-- **Spec page authoring effort.** ~56 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
+- **Spec page authoring effort.** ~57 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
 
 ## Out of scope (separate issue)
 

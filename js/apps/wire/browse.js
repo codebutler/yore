@@ -15,13 +15,10 @@ import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 
 // Adopted into this browse window's shadow root by mountWindow (manifest
 // `styles`), not the global document — the window is isolated. importCss is
-// per-URL cached, so these resolve to the same shared sheets index.js adopts.
-// The Table widget owns its own styling now (per-window emotion css() for
-// declarative `Table()` calls; `tableLegacySheet()` is auto-adopted by
-// app-styles for any imperative `createTableElement()` hosts), so no
-// cb-table.css adoption is needed here.
+// per-URL cached, so this resolves to the same shared sheet index.js adopts.
+// No app-local style.css — the browse window's chrome lives inline on the
+// pc-ui call sites below, same Phase 2 contract as wire/index.js.
 const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
-const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup } from "../../window-actions.js";
@@ -62,7 +59,7 @@ export async function openFor(pubkey) {
     minWidth: 420,
     minHeight: 300,
     isolated: true,
-    styles: [appBodySheet, styleSheet],
+    styles: [appBodySheet],
     body: () => {
       const container = document.createElement("div");
       container.classList.add("pcui-app-body");
@@ -79,27 +76,50 @@ export async function openFor(pubkey) {
         disposeRoot = render(
           () =>
             Box(
-              { className: "swap-browse-root" },
+              {
+                style: {
+                  display: "flex",
+                  flexDirection: "column",
+                  height: "100%",
+                  background: "var(--bg-window)",
+                },
+              },
               Box(
-                { className: "swap-browse-path" },
+                {
+                  style: {
+                    padding: "4px 8px",
+                    borderBottom: "1px solid rgb(var(--c-fg) / 0.3)",
+                    background: "rgb(var(--c-fg) / 0.06)",
+                    color: "rgb(var(--c-fg))",
+                  },
+                },
                 Box({
-                  className: "swap-browse-crumb-list",
                   ref: (el) => {
                     crumbHost = el;
                   },
                 }),
               ),
               Box(
-                { className: "swap-browse-area" },
+                {
+                  // `position: relative` so the overlay Empty can anchor.
+                  style: {
+                    position: "relative",
+                    flex: "1 1 auto",
+                    display: "flex",
+                    flexDirection: "column",
+                    minHeight: 0,
+                  },
+                },
                 Table({
-                  className: "swap-browse-list",
                   persist: "wire.browse",
                   ref: (el) => {
                     tableEl = el;
+                    // Match the old `.swap-browse-area > .swap-browse-list`
+                    // rule that filled the available space.
+                    Object.assign(el.style, { flex: "1 1 auto", minHeight: 0 });
                   },
                 }),
                 Empty({
-                  className: "swap-browse-empty",
                   overlay: true,
                   ref: (el) => {
                     emptyEl = el;
@@ -158,8 +178,17 @@ async function navigate(win, state, path) {
           const wrap = document.createElement("span");
           if (r.kind === "folder") {
             const ico = document.createElement("span");
+            // `px-icon px-folder` are global icon classes (css/icons.css,
+            // adopted into every app's shadow root via appBaseSheets) —
+            // not a wire-local style hook. The vertical-align/opacity
+            // tweak that the old `.swap-browse-list .px-icon` rule added
+            // rides here as inline style.
             ico.className = "px-icon px-folder";
-            ico.style.marginRight = "6px";
+            Object.assign(ico.style, {
+              marginRight: "6px",
+              verticalAlign: "middle",
+              opacity: "0.7",
+            });
             wrap.appendChild(ico);
           }
           wrap.appendChild(document.createTextNode(r.name));
@@ -234,21 +263,35 @@ function renderPath(win, state) {
   if (!wrap) return;
   wrap.innerHTML = "";
   const segs = state.path === "/" ? [] : state.path.split("/").filter(Boolean);
-  const root = document.createElement("span");
-  root.className = "crumb";
-  root.textContent = "⌂";
+  const mkCrumb = (label) => {
+    const el = document.createElement("span");
+    Object.assign(el.style, {
+      cursor: "var(--cursor-pointer)",
+      color: "rgb(var(--c-accent))",
+    });
+    el.textContent = label;
+    el.addEventListener("mouseenter", () => {
+      el.style.textDecoration = "underline";
+    });
+    el.addEventListener("mouseleave", () => {
+      el.style.textDecoration = "";
+    });
+    return el;
+  };
+  const mkSep = () => {
+    const el = document.createElement("span");
+    Object.assign(el.style, { color: "rgb(var(--c-fg) / 0.4)", margin: "0 4px" });
+    el.textContent = "/";
+    return el;
+  };
+  const root = mkCrumb("⌂");
   root.addEventListener("click", () => navigate(win, state, "/"));
   wrap.appendChild(root);
   let acc = "";
   for (const s of segs) {
     acc = acc.endsWith("/") ? acc + s : acc + "/" + s;
-    const sep = document.createElement("span");
-    sep.className = "sep";
-    sep.textContent = "/";
-    wrap.appendChild(sep);
-    const c = document.createElement("span");
-    c.className = "crumb";
-    c.textContent = s;
+    wrap.appendChild(mkSep());
+    const c = mkCrumb(s);
     const here = acc;
     c.addEventListener("click", () => navigate(win, state, here));
     wrap.appendChild(c);

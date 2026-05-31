@@ -33,14 +33,15 @@ import {
   VStack,
   Box,
   Label,
+  Text,
   TextField,
   TextArea,
   Tabs,
-  Button,
   Progress,
   Empty,
   Select,
   Table,
+  styled,
 } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
@@ -54,13 +55,12 @@ import { tooltip } from "../../tooltip.js";
 // flex-column behavior — same as Surf / Stickies / Filer.
 const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
 
-// Adopted into this window's shadow root by mountWindow (via the manifest's
-// `styles`), not the global document — the window is isolated. The Table
-// widget owns its own styling now (per-window emotion css() for declarative
-// `Table()` calls; `tableLegacySheet()` is auto-adopted by app-styles for
-// any imperative `createTableElement()` hosts), so no cb-table.css adoption
-// is needed here. Kept as a promise; resolveAppSheets awaits it.
-const styleSheet = importCss(import.meta.url, "./style.css");
+// No app-local style.css — every wire-specific rule lives as an inline
+// `style: {}` on the widget call site, or as an `el.style.X` write inside
+// the imperative renderers (search-results <table>, hot-list rows, lobby
+// scrollback, wishlist drawer). Repeating shapes are lifted to module-top
+// styled() helpers below; pcui-app-body + the shared base sheets handle
+// font + reset.
 
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
@@ -81,6 +81,159 @@ import * as lobby from "./lobby.js";
 import * as wishlist from "./wishlist.js";
 import * as browse from "./browse.js";
 import { current as currentIdentity } from "../../identity.js";
+
+// ── styled() shapes (module-top — repeating composites) ──────────────
+// Pc-ui Button doesn't honor a caller `style:` prop (its recipe owns the
+// style object outright), so wire's small-padded buttons that previously
+// rode on `.swap-go` / `.swap-cancel` / etc. are built as styled(Box) —
+// they read like a button but get exactly the chrome we want without
+// fighting the recipe.
+const SwapButton = styled(Box, {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  appearance: "none",
+  background: "var(--bg-button)",
+  color: "rgb(var(--c-fg))",
+  border: "1px solid rgb(var(--c-fg) / 0.4)",
+  padding: "3px 10px",
+  font: "inherit",
+  cursor: "var(--cursor-pointer)",
+  userSelect: "none",
+  "&:hover": { background: "rgb(var(--c-accent) / 0.2)" },
+  // The :disabled pseudo only matches real <button>s. Style the matching
+  // dim look via an aria-disabled attribute set by the call site (Search
+  // pane sets it from the reactive cancel/get state).
+  '&[aria-disabled="true"]': {
+    opacity: 0.5,
+    cursor: "var(--cursor-not-allowed)",
+    pointerEvents: "none",
+  },
+});
+
+// Cancel/Resume/Open button stamped imperatively into the transfer table's
+// action cells. Same shape as the table-roots remove-root button — a slim
+// pill of a button. The CSS rule was `.swap-roots .remove-root, .swap-
+// downloads .cancel, .swap-uploads .cancel` so they shared the look.
+const SMALL_ROW_BUTTON_CSS = {
+  background: "transparent",
+  border: "1px solid rgb(var(--c-fg) / 0.3)",
+  color: "rgb(var(--c-fg))",
+  cursor: "var(--cursor-pointer)",
+  font: "inherit",
+  padding: "0 6px",
+  marginLeft: "4px",
+};
+
+function applySmallRowButtonStyle(btn) {
+  Object.assign(btn.style, SMALL_ROW_BUTTON_CSS);
+}
+
+// pc-ui's TextField / TextArea / Select widgets render to bare <input> /
+// <textarea> / <cb-select> elements that don't accept a `style:` prop,
+// so the .swap-q / .swap-wish-q / .swap-lobby-text `flex: 1 1 auto`
+// from the old stylesheet has nowhere to live declaratively. The
+// minimal answer: a `ref:` callback that writes `flex` straight onto
+// the host element on mount. (Width: 100% sidekick because the bare
+// <input>'s intrinsic width otherwise wins against flex.)
+function flexGrowInput(el) {
+  if (!el) return;
+  el.style.flex = "1 1 auto";
+  el.style.minWidth = "0";
+}
+
+// Every tab body is a vertical-flex pane with a tiny gap, scrolls on
+// overflow, and shows white-on-themed background. Reused across all
+// five panes.
+const PANE_STYLE = {
+  flex: "1 1 auto",
+  overflow: "auto",
+  padding: 8,
+  background: "var(--bg-window)",
+  display: "flex",
+  flexDirection: "column",
+  gap: 6,
+  minHeight: 0,
+  // [hidden] is set as an HTML attribute by the `hidden:` reactive prop;
+  // browsers honor display:none on it by default, but the nested flex
+  // can resurrect layout if the host has its own display rule, so pin
+  // it explicitly.
+  "&[hidden]": { display: "none" },
+};
+
+// Default & audio-mode column widths for the search-results <table>'s
+// header + tbody cells. Looked up by the imperative renderers when they
+// (re)stamp each <th>/<td>. Keyed by the same css class name the old
+// stylesheet used (.swap-c-name, .swap-c-size, …) so the swap is a
+// one-for-one replacement.
+const RESULT_COL_WIDTHS = {
+  default: {
+    "swap-c-name": "38%",
+    "swap-c-size": "9%",
+    "swap-c-type": "9%",
+    "swap-c-src": "9%",
+    "swap-c-user": "25%",
+    "swap-c-ping": "10%",
+  },
+  audio: {
+    "swap-c-title": "26%",
+    "swap-c-artist": "18%",
+    "swap-c-album": "14%",
+    "swap-c-time": "7%",
+    "swap-c-bitrate": "7%",
+    "swap-c-size": "7%",
+    "swap-c-src": "6%",
+    "swap-c-user": "9%",
+    "swap-c-ping": "6%",
+  },
+};
+const RIGHT_ALIGN_COLS = new Set([
+  "swap-c-size",
+  "swap-c-src",
+  "swap-c-ping",
+  "swap-c-time",
+  "swap-c-bitrate",
+]);
+
+function applyResultTh(th, cls, isAudio) {
+  Object.assign(th.style, {
+    textAlign: RIGHT_ALIGN_COLS.has(cls) ? "right" : "left",
+    background: "rgb(var(--c-fg) / 0.1)",
+    borderBottom: "1px solid rgb(var(--c-fg) / 0.3)",
+    padding: "2px 6px",
+    position: "sticky",
+    top: "0",
+    fontWeight: "normal",
+    color: "rgb(var(--c-fg))",
+    width:
+      (isAudio ? RESULT_COL_WIDTHS.audio[cls] : RESULT_COL_WIDTHS.default[cls]) || undefined,
+  });
+}
+
+function applyResultTd(td, cls, isAudio) {
+  Object.assign(td.style, {
+    padding: "1px 6px",
+    borderBottom: "1px solid rgb(var(--c-fg) / 0.08)",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    textAlign: RIGHT_ALIGN_COLS.has(cls) ? "right" : "left",
+    width:
+      (isAudio ? RESULT_COL_WIDTHS.audio[cls] : RESULT_COL_WIDTHS.default[cls]) || undefined,
+  });
+}
+
+function applyResultTr(tr, { grouped, selected }) {
+  if (grouped) tr.style.cursor = "var(--cursor-pointer)";
+  else tr.style.cursor = "";
+  if (selected) {
+    tr.style.background = "rgb(var(--c-accent) / 0.2)";
+    tr.dataset.selected = "1";
+  } else {
+    tr.style.background = "";
+    delete tr.dataset.selected;
+  }
+}
 
 export function create() {
   // ── Per-instance state (lives in this closure for the lifetime of
@@ -125,6 +278,8 @@ export function create() {
     lobbyText: "",
     wishQuery: "",
     wishKind: "",
+    downloadsCount: 0,
+    uploadsCount: 0,
   });
 
   // Imperative refs captured via the declarative body's ref callbacks.
@@ -194,7 +349,7 @@ export function create() {
       minWidth: 580,
       minHeight: 380,
       isolated: true,
-      styles: [appBodySheet, styleSheet],
+      styles: [appBodySheet],
       body: () => {
         const container = document.createElement("div");
         container.classList.add("pcui-app-body");
@@ -418,31 +573,36 @@ export function create() {
   function renderResults() {
     if (!resultsTbody || !resultsThead || !resultsTable) return;
     const kind = state.searchKind || "";
+    const isAudio = kind === "audio";
     while (resultsTbody.firstChild) resultsTbody.removeChild(resultsTbody.firstChild);
 
-    resultsTable.classList.toggle("cols-audio", kind === "audio");
     while (resultsThead.firstChild) resultsThead.removeChild(resultsThead.firstChild);
-    if (kind === "audio") {
-      appendHeaders(resultsThead, [
-        ["Title", "swap-c-title"],
-        ["Artist", "swap-c-artist"],
-        ["Album", "swap-c-album"],
-        ["Time", "swap-c-time"],
-        ["Bitrate", "swap-c-bitrate"],
-        ["Size", "swap-c-size"],
-        ["Sources", "swap-c-src"],
-        ["User", "swap-c-user"],
-        ["Ping", "swap-c-ping"],
-      ]);
-    } else {
-      appendHeaders(resultsThead, [
-        ["File Name", "swap-c-name"],
-        ["Size", "swap-c-size"],
-        ["Type", "swap-c-type"],
-        ["Sources", "swap-c-src"],
-        ["User", "swap-c-user"],
-        ["Ping", "swap-c-ping"],
-      ]);
+    const headerCols = isAudio
+      ? [
+          ["Title", "swap-c-title"],
+          ["Artist", "swap-c-artist"],
+          ["Album", "swap-c-album"],
+          ["Time", "swap-c-time"],
+          ["Bitrate", "swap-c-bitrate"],
+          ["Size", "swap-c-size"],
+          ["Sources", "swap-c-src"],
+          ["User", "swap-c-user"],
+          ["Ping", "swap-c-ping"],
+        ]
+      : [
+          ["File Name", "swap-c-name"],
+          ["Size", "swap-c-size"],
+          ["Type", "swap-c-type"],
+          ["Sources", "swap-c-src"],
+          ["User", "swap-c-user"],
+          ["Ping", "swap-c-ping"],
+        ];
+    for (const [label, cls] of headerCols) {
+      const th = document.createElement("th");
+      th.dataset.col = cls;
+      th.textContent = label;
+      applyResultTh(th, cls, isAudio);
+      resultsThead.appendChild(th);
     }
 
     const groups = [...searchState.byKey.values()];
@@ -451,8 +611,9 @@ export function create() {
     for (const g of groups) {
       const tr = document.createElement("tr");
       tr.dataset.key = g.key;
-      if (g.peers.size > 1) tr.classList.add("grouped");
-      if (searchState.selected.has(g.key)) tr.classList.add("is-selected");
+      const grouped = g.peers.size > 1;
+      const selected = searchState.selected.has(g.key);
+      applyResultTr(tr, { grouped, selected });
 
       const peers = [...g.peers.values()];
       peers.sort(
@@ -463,28 +624,28 @@ export function create() {
       const primary = peers[0];
       const rtt = peerState.get(primary?.peerId)?.lastPing;
 
-      if (kind === "audio") {
+      if (isAudio) {
         const m = g.file.meta || {};
-        tdAppend(tr, m.title || g.file.name.replace(/\.[^.]+$/, ""), "swap-c-title");
-        tdAppend(tr, m.artist || "", "swap-c-artist");
-        tdAppend(tr, m.album || "", "swap-c-album");
-        tdAppend(tr, m.durationSec ? fmtTime(m.durationSec) : "", "swap-c-time");
-        tdAppend(tr, m.bitrateKbps ? m.bitrateKbps + "k" : "", "swap-c-bitrate");
-        tdAppend(tr, fmtBytes(g.file.size || 0), "swap-c-size");
-        tdAppend(tr, String(g.peers.size), "swap-c-src");
-        tdAppendUser(tr, primary, g);
-        tdAppend(tr, rtt ? Math.round(rtt) + " ms" : "—", "swap-c-ping");
+        tdAppend(tr, m.title || g.file.name.replace(/\.[^.]+$/, ""), "swap-c-title", true);
+        tdAppend(tr, m.artist || "", "swap-c-artist", true);
+        tdAppend(tr, m.album || "", "swap-c-album", true);
+        tdAppend(tr, m.durationSec ? fmtTime(m.durationSec) : "", "swap-c-time", true);
+        tdAppend(tr, m.bitrateKbps ? m.bitrateKbps + "k" : "", "swap-c-bitrate", true);
+        tdAppend(tr, fmtBytes(g.file.size || 0), "swap-c-size", true);
+        tdAppend(tr, String(g.peers.size), "swap-c-src", true);
+        tdAppendUser(tr, primary, g, true);
+        tdAppend(tr, rtt ? Math.round(rtt) + " ms" : "—", "swap-c-ping", true);
       } else {
-        tdAppend(tr, g.file.name, "swap-c-name");
-        tdAppend(tr, fmtBytes(g.file.size || 0), "swap-c-size");
+        tdAppend(tr, g.file.name, "swap-c-name", false, grouped);
+        tdAppend(tr, fmtBytes(g.file.size || 0), "swap-c-size", false);
         const typeText =
           g.file.kind === "image" && g.file.meta?.width
             ? `${g.file.meta.width}×${g.file.meta.height}`
             : g.file.ext || g.file.kind || "";
-        tdAppend(tr, typeText, "swap-c-type");
-        tdAppend(tr, String(g.peers.size), "swap-c-src");
-        tdAppendUser(tr, primary, g);
-        tdAppend(tr, rtt ? Math.round(rtt) + " ms" : "—", "swap-c-ping");
+        tdAppend(tr, typeText, "swap-c-type", false);
+        tdAppend(tr, String(g.peers.size), "swap-c-src", false);
+        tdAppendUser(tr, primary, g, false);
+        tdAppend(tr, rtt ? Math.round(rtt) + " ms" : "—", "swap-c-ping", false);
       }
 
       tr.addEventListener("click", (e) => {
@@ -492,6 +653,13 @@ export function create() {
         if (searchState.selected.has(g.key)) searchState.selected.delete(g.key);
         else searchState.selected.add(g.key);
         renderResults();
+      });
+      // Hover background — the CSS rule was `.swap-list tbody tr:hover`.
+      tr.addEventListener("mouseenter", () => {
+        if (!tr.dataset.selected) tr.style.background = "rgb(var(--c-accent) / 0.08)";
+      });
+      tr.addEventListener("mouseleave", () => {
+        if (!tr.dataset.selected) tr.style.background = "";
       });
       resultsTbody.appendChild(tr);
 
@@ -505,9 +673,9 @@ export function create() {
     state.getDisabled = searchState.selected.size === 0;
   }
 
-  function tdAppendUser(tr, primary, group) {
+  function tdAppendUser(tr, primary, group, isAudio) {
     const td = document.createElement("td");
-    td.className = "swap-c-user";
+    applyResultTd(td, "swap-c-user", isAudio);
     td.textContent = primary?.screenName || "?";
     tooltip(td, "Right-click for actions");
     td.addEventListener("contextmenu", (e) => {
@@ -526,18 +694,43 @@ export function create() {
     for (const b of buddies) {
       const live = peerState.entryForPubkey(b.pubkey);
       const row = document.createElement("div");
-      if (live) row.classList.add("online");
+      Object.assign(row.style, {
+        display: "flex",
+        alignItems: "center",
+        gap: "8px",
+        padding: "4px 8px",
+        borderBottom: "1px solid rgb(var(--c-fg) / 0.08)",
+        cursor: "var(--cursor-default)",
+      });
+      row.addEventListener("mouseenter", () => {
+        row.style.background = "rgb(var(--c-accent) / 0.1)";
+      });
+      row.addEventListener("mouseleave", () => {
+        row.style.background = "";
+      });
       const dot = document.createElement("span");
-      dot.className = "dot";
+      Object.assign(dot.style, {
+        width: "8px",
+        height: "8px",
+        borderRadius: "50%",
+        background: live ? "#3b3" : "rgb(var(--c-fg) / 0.3)",
+        flex: "0 0 auto",
+      });
       tooltip(dot, live ? "Online" : "Offline");
       const name = document.createElement("span");
-      name.className = "name";
+      Object.assign(name.style, { flex: "1 1 auto", color: "rgb(var(--c-fg))" });
       name.textContent = live?.screenName || b.screenName || "anon";
       const lib = document.createElement("span");
-      lib.className = "libcount";
+      Object.assign(lib.style, { color: "rgb(var(--c-fg) / 0.6)", fontSize: "13px" });
       lib.textContent = live ? `${live.libCount || 0} files` : "offline";
       const rm = document.createElement("button");
-      rm.className = "remove";
+      Object.assign(rm.style, {
+        background: "transparent",
+        border: "none",
+        color: "rgb(var(--c-fg) / 0.6)",
+        cursor: "var(--cursor-pointer)",
+        font: "inherit",
+      });
       rm.textContent = "×";
       tooltip(rm, "Remove from Hot List");
       rm.addEventListener("click", () => {
@@ -628,7 +821,9 @@ export function create() {
           align: "right",
           cell: (r) => {
             const btn = document.createElement("button");
-            btn.className = "remove-root";
+            applySmallRowButtonStyle(btn);
+            // remove-root used `padding: 1px 6px` instead of the shared 0 6px.
+            btn.style.padding = "1px 6px";
             btn.textContent = "Remove";
             btn.addEventListener("click", async () => {
               if (settings.getShareRoots().length <= 1) {
@@ -700,20 +895,22 @@ export function create() {
     if (!uploadsTable.columns?.length) uploadsTable.columns = transferColumns("To", "upload");
     downloadsTable.data = snap.downloads;
     uploadsTable.data = snap.uploads;
+    state.downloadsCount = snap.downloads?.length ?? 0;
+    state.uploadsCount = snap.uploads?.length ?? 0;
   }
 
   function transferActionsCell(rec, direction) {
     const wrap = document.createElement("span");
     if (rec.status === "paused" && direction === "download") {
       const r = document.createElement("button");
-      r.className = "cancel";
+      applySmallRowButtonStyle(r);
       r.textContent = "Resume";
       r.addEventListener("click", () => transfer.resumeDownload(rec.reqId));
       wrap.appendChild(r);
     }
     if (rec.status === "transferring" || rec.status === "queued") {
       const c = document.createElement("button");
-      c.className = "cancel";
+      applySmallRowButtonStyle(c);
       c.textContent = "Cancel";
       c.addEventListener("click", () => {
         if (direction === "upload") transfer.cancelUpload(rec.reqId);
@@ -723,7 +920,7 @@ export function create() {
     }
     if (rec.status === "complete" && direction === "download" && rec.savePath) {
       const o = document.createElement("button");
-      o.className = "cancel";
+      applySmallRowButtonStyle(o);
       o.textContent = "Open";
       o.addEventListener("click", () => openSavedFile(rec.savePath));
       wrap.appendChild(o);
@@ -787,10 +984,17 @@ export function create() {
     if (!lobbyMembersEl) return;
     const list = lobbyMembersEl;
     while (list.firstChild) list.removeChild(list.firstChild);
+    const styleMember = (el, self) => {
+      Object.assign(el.style, {
+        padding: "1px 8px",
+        color: "rgb(var(--c-fg))",
+        fontWeight: self ? "bold" : "",
+      });
+    };
     const me = currentIdentity();
     if (me) {
       const row = document.createElement("div");
-      row.className = "self";
+      styleMember(row, true);
       row.textContent = me.screenName || "me";
       list.appendChild(row);
     }
@@ -799,6 +1003,7 @@ export function create() {
       if (seen.has(p.pubkey)) continue;
       seen.add(p.pubkey);
       const row = document.createElement("div");
+      styleMember(row, false);
       row.textContent = p.screenName || "anon";
       list.appendChild(row);
     }
@@ -820,10 +1025,17 @@ export function create() {
     while (sb.firstChild) sb.removeChild(sb.firstChild);
     for (const line of lobby.getScrollback()) {
       const div = document.createElement("div");
-      div.className = "line" + (line.kind === "self" ? " self" : "");
+      div.style.padding = "1px 0";
+      // `.sys`-class lines were dim/italic; `.self` is just a marker (no
+      // visual override in the old CSS). System lines come back from
+      // lobby.getScrollback() with kind: "sys".
+      if (line.kind === "sys") {
+        div.style.color = "rgb(var(--c-fg) / 0.5)";
+        div.style.fontStyle = "italic";
+      }
       const who = document.createElement("span");
-      who.className = "who";
-      who.textContent = line.screenName || "anon";
+      Object.assign(who.style, { color: "rgb(var(--c-accent))", fontWeight: "bold" });
+      who.textContent = (line.screenName || "anon") + ": ";
       const body = document.createElement("span");
       body.textContent = line.body;
       div.appendChild(who);
@@ -849,10 +1061,16 @@ export function create() {
     while (list.firstChild) list.removeChild(list.firstChild);
     for (const w of items) {
       const row = document.createElement("div");
-      if (w.hits > 0) row.classList.add("has-hits");
+      Object.assign(row.style, {
+        display: "flex",
+        alignItems: "center",
+        gap: "6px",
+        padding: "2px 4px",
+        background: w.hits > 0 ? "rgb(var(--c-accent) / 0.18)" : "",
+      });
 
       const text = document.createElement("span");
-      text.className = "wish-text";
+      Object.assign(text.style, { flex: "1 1 auto", cursor: "var(--cursor-pointer)" });
       text.textContent = w.kind ? `${w.query} · ${w.kind}` : w.query;
       tooltip(text, "Click to run this search");
       text.addEventListener("click", () => {
@@ -865,13 +1083,25 @@ export function create() {
 
       if (w.hits > 0) {
         const badge = document.createElement("span");
-        badge.className = "wish-badge";
+        Object.assign(badge.style, {
+          background: "rgb(var(--c-accent))",
+          color: "var(--bg-window)",
+          padding: "0 6px",
+          borderRadius: "8px",
+          fontSize: "12px",
+        });
         badge.textContent = String(w.hits);
         row.appendChild(badge);
       }
 
       const rm = document.createElement("button");
-      rm.className = "wish-remove";
+      Object.assign(rm.style, {
+        background: "transparent",
+        border: "none",
+        color: "rgb(var(--c-fg) / 0.6)",
+        cursor: "var(--cursor-pointer)",
+        font: "inherit",
+      });
       rm.textContent = "×";
       tooltip(rm, "Remove");
       rm.addEventListener("click", () => wishlist.remove(w.id));
@@ -885,7 +1115,16 @@ export function create() {
 
   function WireBody() {
     return VStack(
-      { className: "swap-root" },
+      {
+        style: {
+          display: "flex",
+          flexDirection: "column",
+          height: "100%",
+          background: "rgb(var(--c-fg) / 0.04)",
+          fontSize: 16,
+          lineHeight: 1.15,
+        },
+      },
       Tabs({
         items: [
           { value: "search", label: "Search" },
@@ -908,14 +1147,20 @@ export function create() {
   function SearchPane() {
     return Box(
       {
-        className: "swap-pane",
         "data-pane": "search",
         hidden: () => state.activeTab !== "search",
+        style: PANE_STYLE,
       },
       Box(
-        { className: "swap-search-bar" },
+        {
+          style: {
+            display: "flex",
+            gap: 6,
+            alignItems: "center",
+            flex: "0 0 auto",
+          },
+        },
         TextField({
-          className: "swap-q",
           value: () => state.searchQuery,
           onInput: (v) => {
             state.searchQuery = v;
@@ -926,9 +1171,9 @@ export function create() {
           placeholder: "Search for file name, title, or artist…",
           autocomplete: "off",
           spellcheck: false,
+          ref: flexGrowInput,
         }),
         Select({
-          className: "swap-kind",
           options: [
             { value: "", label: "All Types" },
             { value: "audio", label: "Audio" },
@@ -943,31 +1188,40 @@ export function create() {
             renderResults();
           },
         }),
-        Button(
-          { className: "swap-go", onClick: runSearch },
-          "Search",
-        ),
-        Button(
+        SwapButton({ onClick: runSearch }, "Search"),
+        SwapButton(
           {
-            className: "swap-cancel",
-            disabled: () => state.cancelDisabled,
-            onClick: cancelSearch,
+            "aria-disabled": () => (state.cancelDisabled ? "true" : "false"),
+            onClick: () => {
+              if (!state.cancelDisabled) cancelSearch();
+            },
           },
           "Cancel",
         ),
       ),
       Box(
         {
-          className: "swap-results",
+          style: {
+            flex: "1 1 auto",
+            overflow: "auto",
+            border: "1px solid rgb(var(--c-fg) / 0.3)",
+            background: "var(--bg-input)",
+            minHeight: 120,
+            position: "relative",
+          },
           ref: (el) => {
             // Build the search-results <table> imperatively — its rows
             // are stamped from renderResults() too, so keeping the
             // skeleton imperative as well avoids two paradigms.
             const table = document.createElement("table");
-            table.className = "swap-list";
+            Object.assign(table.style, {
+              width: "100%",
+              borderCollapse: "collapse",
+              tableLayout: "fixed",
+              fontSize: "15px",
+            });
             const thead = document.createElement("thead");
             const headRow = document.createElement("tr");
-            headRow.className = "swap-cols-all";
             for (const [label, cls] of [
               ["File Name", "swap-c-name"],
               ["Size", "swap-c-size"],
@@ -977,69 +1231,98 @@ export function create() {
               ["Ping", "swap-c-ping"],
             ]) {
               const th = document.createElement("th");
-              th.className = cls;
+              th.dataset.col = cls;
               th.textContent = label;
+              applyResultTh(th, cls, false);
               headRow.appendChild(th);
             }
             thead.appendChild(headRow);
             table.appendChild(thead);
             const tbody = document.createElement("tbody");
-            tbody.className = "swap-rows";
             table.appendChild(tbody);
             el.appendChild(table);
+            // Hide the cb-empty overlay when results land — reactive via
+            // state.resultCount, but Empty's `hidden:` prop handles that
+            // outside the table's imperative path.
             resultsTable = table;
             resultsThead = headRow;
             resultsTbody = tbody;
           },
         },
         Empty({
-          className: "swap-empty",
           overlay: true,
           text: "No results yet. Try a search.",
+          hidden: () => state.resultCount > 0,
         }),
       ),
       Box(
-        { className: "swap-search-foot" },
-        Label({
-          className: "swap-result-count",
-          text: () => `${state.resultCount} result${state.resultCount === 1 ? "" : "s"}`,
-        }),
-        Button(
+        {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            flex: "0 0 auto",
+          },
+        },
+        Text(
+          { color: "rgb(var(--c-fg) / 0.7)", fontSize: 14 },
+          () => `${state.resultCount} result${state.resultCount === 1 ? "" : "s"}`,
+        ),
+        SwapButton(
           {
-            className: "swap-get",
-            disabled: () => state.getDisabled,
-            onClick: getSelected,
+            "aria-disabled": () => (state.getDisabled ? "true" : "false"),
+            onClick: () => {
+              if (!state.getDisabled) getSelected();
+            },
           },
           "Get Selected File(s)",
         ),
       ),
       Box(
-        { className: "swap-wishlist-drawer" },
+        {
+          style: {
+            borderTop: "1px solid rgb(var(--c-fg) / 0.2)",
+            paddingTop: 6,
+            flex: "0 0 auto",
+          },
+        },
         Box(
           {
-            className: "swap-wishlist-summary",
             onClick: () => {
               state.wishlistOpen = !state.wishlistOpen;
             },
+            style: {
+              cursor: "var(--cursor-pointer)",
+              userSelect: "none",
+              color: "rgb(var(--c-fg))",
+            },
           },
-          "Wishlist ",
-          Label({ className: "swap-wish-count", text: () => state.wishlistCountText }),
+          // The string + reactive Label intermixed pattern doesn't
+          // reconcile cleanly in this renderer (text node anchor lost
+          // when the reactive child re-runs); compose into a single
+          // reactive Text instead.
+          Text(null, () => `Wishlist${state.wishlistCountText}`),
         ),
         Box(
           {
-            className: "swap-wishlist-body",
             hidden: () => !state.wishlistOpen,
+            style: {
+              marginTop: 6,
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+            },
           },
           VStack({
-            className: "swap-wishlist",
             ref: (el) => {
               wishlistList = el;
             },
+            style: { maxHeight: 100, overflow: "auto" },
           }),
           Box(
-            { className: "swap-wishlist-add" },
+            { style: { display: "flex", gap: 4 } },
             TextField({
-              className: "swap-wish-q",
               value: () => state.wishQuery,
               onInput: (v) => {
                 state.wishQuery = v;
@@ -1048,9 +1331,9 @@ export function create() {
                 if (e.key === "Enter") addWishlistItem();
               },
               placeholder: "Save a search…",
+              ref: flexGrowInput,
             }),
             Select({
-              className: "swap-wish-kind",
               options: [
                 { value: "", label: "All Types" },
                 { value: "audio", label: "Audio" },
@@ -1063,10 +1346,7 @@ export function create() {
                 state.wishKind = v;
               },
             }),
-            Button(
-              { className: "swap-wish-add", onClick: addWishlistItem },
-              "Add",
-            ),
+            SwapButton({ onClick: addWishlistItem }, "Add"),
           ),
         ),
       ),
@@ -1076,26 +1356,35 @@ export function create() {
   function HotListPane() {
     return Box(
       {
-        className: "swap-pane",
         "data-pane": "hotlist",
         hidden: () => state.activeTab !== "hotlist",
+        style: PANE_STYLE,
       },
       Box(
-        { className: "swap-hotlist-head" },
+        {
+          style: {
+            display: "flex",
+            justifyContent: "space-between",
+            color: "rgb(var(--c-fg) / 0.7)",
+          },
+        },
         Label({
-          className: "swap-hotlist-count",
           text: () =>
             `${state.hotlistCount} ${state.hotlistCount === 1 ? "buddy" : "buddies"}`,
         }),
       ),
       VStack({
-        className: "swap-hotlist-rows",
         ref: (el) => {
           hotlistList = el;
         },
+        style: {
+          flex: "1 1 auto",
+          overflow: "auto",
+          border: "1px solid rgb(var(--c-fg) / 0.3)",
+          background: "var(--bg-input)",
+        },
       }),
       Empty({
-        className: "swap-hotlist-empty",
         hidden: () => state.hotlistCount > 0,
         text: "No buddies yet. Right-click a peer in search results to add them.",
       }),
@@ -1105,116 +1394,111 @@ export function create() {
   function LibraryPane() {
     return Box(
       {
-        className: "swap-pane",
         "data-pane": "library",
         hidden: () => state.activeTab !== "library",
+        style: PANE_STYLE,
       },
       Box(
-        { className: "swap-library-head" },
+        {
+          style: {
+            display: "flex",
+            gap: 12,
+            alignItems: "flex-start",
+            justifyContent: "space-between",
+          },
+        },
         Box(
-          { className: "swap-lib-stats" },
+          { style: { flex: "1 1 auto" } },
+          // Each lib stat sits on its own line — wrap the reactive Text
+          // in a block-level Box so the four lines stack vertically
+          // (Text alone is an inline <span>).
           Box(
-            { className: "swap-lib-line" },
-            "Indexed: ",
-            Label({ className: "swap-lib-count", text: () => String(state.libCount) }),
-            " files (",
-            Label({ className: "swap-lib-bytes", text: () => state.libBytes }),
-            ")",
+            { style: { color: "rgb(var(--c-fg))" } },
+            Text(null, () => `Indexed: ${state.libCount} files (${state.libBytes})`),
           ),
           Box(
-            { className: "swap-lib-line" },
-            "Tagged: ",
-            Label({ className: "swap-lib-tagged", text: () => String(state.libTagged) }),
-            "/",
-            Label({ className: "swap-lib-tagged-total", text: () => String(state.libTaggedTotal) }),
-            " ",
+            { style: { color: "rgb(var(--c-fg))", display: "flex", alignItems: "center", gap: 4 } },
+            Text(null, () => `Tagged: ${state.libTagged}/${state.libTaggedTotal}`),
             Progress({
-              className: "swap-lib-progress",
               max: 1,
               value: 0,
               ref: (el) => {
                 libProgress = el;
               },
+              style: { width: 140, height: 8, verticalAlign: "middle" },
             }),
           ),
-          Label({
-            className: "swap-lib-line swap-lib-kinds",
-            text: () => state.libKinds,
-          }),
           Box(
-            { className: "swap-lib-line swap-lib-scan-line" },
-            "Last scan: ",
-            Label({ className: "swap-lib-when", text: () => state.libWhen }),
-            " ",
-            Label({
-              className: "swap-lib-scanning",
-              hidden: () => !state.libScanning,
-              text: "· scanning…",
-            }),
+            { style: { color: "rgb(var(--c-fg) / 0.7)", fontSize: 14 } },
+            Text(null, () => state.libKinds),
+          ),
+          Box(
+            { style: { color: "rgb(var(--c-fg))" } },
+            Text(
+              null,
+              () =>
+                `Last scan: ${state.libWhen}${state.libScanning ? " · scanning…" : ""}`,
+            ),
           ),
         ),
-        Button(
-          { className: "swap-lib-rescan", onClick: () => library.scan() },
-          "Rescan",
-        ),
+        SwapButton({ onClick: () => library.scan() }, "Rescan"),
       ),
       Table({
-        className: "swap-roots",
         persist: "wire.roots",
         ref: (el) => {
           rootsTable = el;
         },
       }),
-      Button(
-        { className: "swap-add-root", onClick: addShareRoot },
-        "Add Folder…",
-      ),
+      SwapButton({ onClick: addShareRoot }, "Add Folder…"),
     );
   }
 
   function TransferPane() {
     return Box(
       {
-        className: "swap-pane",
         "data-pane": "transfer",
         hidden: () => state.activeTab !== "transfer",
+        style: PANE_STYLE,
       },
       Box(
-        { className: "swap-xf-section" },
-        Box({ className: "swap-xf-heading" }, "Downloads"),
+        { style: { display: "flex", flexDirection: "column", gap: 4 } },
+        Box(
+          { style: { fontSize: 16, color: "rgb(var(--c-fg))" } },
+          "Downloads",
+        ),
         Table({
-          className: "swap-downloads",
           persist: "wire.downloads",
           ref: (el) => {
             downloadsTable = el;
           },
         }),
         Empty({
-          className: "swap-xf-empty",
           text: "No downloads.",
+          // The CSS hid this when the downloads table had rows; mirror by
+          // tracking the row count in reactive state (renderTransfers sets it).
+          hidden: () => state.downloadsCount > 0,
         }),
       ),
       Box(
-        { className: "swap-xf-section" },
-        Box({ className: "swap-xf-heading" }, "Uploads"),
+        { style: { display: "flex", flexDirection: "column", gap: 4 } },
+        Box(
+          { style: { fontSize: 16, color: "rgb(var(--c-fg))" } },
+          "Uploads",
+        ),
         Table({
-          className: "swap-uploads",
           persist: "wire.uploads",
           ref: (el) => {
             uploadsTable = el;
           },
         }),
         Empty({
-          className: "swap-xf-empty",
           text: "No uploads.",
+          hidden: () => state.uploadsCount > 0,
         }),
       ),
       Box(
-        { className: "swap-xf-foot" },
-        Button(
-          { className: "swap-xf-clear", onClick: () => transfer.clearCompleted() },
-          "Clear Completed",
-        ),
+        { style: { display: "flex", justifyContent: "flex-end" } },
+        SwapButton({ onClick: () => transfer.clearCompleted() }, "Clear Completed"),
       ),
     );
   }
@@ -1222,34 +1506,68 @@ export function create() {
   function LobbyPane() {
     return Box(
       {
-        className: "swap-pane",
         "data-pane": "lobby",
         hidden: () => state.activeTab !== "lobby",
+        style: PANE_STYLE,
       },
       Box(
-        { className: "swap-lobby-banner" },
+        {
+          style: {
+            background: "rgb(var(--c-accent) / 0.15)",
+            color: "rgb(var(--c-fg))",
+            padding: "4px 8px",
+            border: "1px solid rgb(var(--c-accent) / 0.3)",
+            fontSize: 14,
+            flex: "0 0 auto",
+          },
+        },
         "Public room. Everyone running Wire can read what you type here.",
       ),
       Box(
-        { className: "swap-lobby-body" },
+        {
+          style: {
+            flex: "1 1 auto",
+            display: "flex",
+            gap: 6,
+            minHeight: 0,
+          },
+        },
         Box({
-          className: "swap-lobby-scrollback",
           "aria-live": "polite",
           ref: (el) => {
             lobbyScrollback = el;
           },
+          style: {
+            flex: "1 1 auto",
+            overflow: "auto",
+            border: "1px solid rgb(var(--c-fg) / 0.3)",
+            background: "var(--bg-input)",
+            padding: "4px 6px",
+            minHeight: 0,
+          },
         }),
         VStack({
-          className: "swap-lobby-members",
           ref: (el) => {
             lobbyMembersEl = el;
+          },
+          style: {
+            flex: "0 0 160px",
+            padding: "4px 0",
+            border: "1px solid rgb(var(--c-fg) / 0.3)",
+            background: "var(--bg-input)",
+            overflow: "auto",
           },
         }),
       ),
       Box(
-        { className: "swap-lobby-composer" },
+        {
+          style: {
+            display: "flex",
+            gap: 6,
+            flex: "0 0 auto",
+          },
+        },
         TextArea({
-          className: "swap-lobby-text",
           rows: 2,
           value: () => state.lobbyText,
           onInput: (v) => {
@@ -1262,32 +1580,50 @@ export function create() {
             }
           },
           placeholder: "Say something to the room…",
+          // Same flex-grow trick as the search input — but the lobby
+          // textarea ALSO needs its own background / border / padding /
+          // resize per the original `.swap-lobby-text` rule, since the
+          // base reset doesn't style <textarea>.
+          ref: (el) => {
+            if (!el) return;
+            flexGrowInput(el);
+            Object.assign(el.style, {
+              background: "var(--bg-input)",
+              color: "rgb(var(--c-fg))",
+              border: "1px solid rgb(var(--c-fg) / 0.4)",
+              padding: "4px 6px",
+              font: "inherit",
+              resize: "vertical",
+            });
+          },
         }),
-        Button(
-          { className: "swap-lobby-send", onClick: sendLobbyMessage },
-          "Send",
-        ),
+        SwapButton({ onClick: sendLobbyMessage }, "Send"),
       ),
     );
   }
+
 
   return { show, hide, isVisible, onQuit };
 }
 
 // ── Module-level helpers (no closure deps) ─────────────────────────
 
-function appendHeaders(thead, cols) {
-  for (const [label, cls] of cols) {
-    const th = document.createElement("th");
-    th.className = cls;
-    th.textContent = label;
-    thead.appendChild(th);
-  }
-}
-function tdAppend(tr, text, cls) {
+// Imperative cell append for the search-results <table>. `isAudio` picks
+// the column-width set; `grouped` adds the chevron prefix that the old
+// CSS rule (`tr.grouped .swap-c-name::before { content: '▸ ' }`) gave
+// only to the file-name cell of a grouped row.
+function tdAppend(tr, text, cls, isAudio = false, grouped = false) {
   const td = document.createElement("td");
-  td.className = cls;
-  td.textContent = text;
+  applyResultTd(td, cls, isAudio);
+  if (grouped && cls === "swap-c-name") {
+    const chev = document.createElement("span");
+    chev.textContent = "▸ ";
+    chev.style.color = "rgb(var(--c-accent))";
+    td.appendChild(chev);
+    td.appendChild(document.createTextNode(text));
+  } else {
+    td.textContent = text;
+  }
   tr.appendChild(td);
 }
 function fmtTime(sec) {

@@ -12,7 +12,7 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
 
 ## Goals
 
-1. **Rich semantic widget catalog (~52 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
+1. **Rich semantic widget catalog (~51 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
 2. **Zero DOM API access in app code.** Apps run in SES Compartments where `document`, `window`, `Element`, `XMLHttpRequest`, `IndexedDB`, etc. are not in scope. Apps physically cannot reach the DOM — not even if they try.
 3. **Webview `onLoad` callback is the only DOM seam.** Apps that drive foreign HTML (Surf, Mail body preview, Text markdown preview) get a reference to the iframe's contentWindow inside `onLoad`. The lint + module-map setup carves out exactly this one path; everywhere else, DOM is unreachable.
 4. **Lightly-styled apps.** App code reads as widget composition + business logic + service calls. No 50-line `bodyStyle = {...}` objects at module top. No `el.classList.add(...)` for state. No `document.createElement(...)` for structure.
@@ -45,7 +45,7 @@ The ONLY CSS files in the project are the three globals — `tokens.css` (custom
 Per-window Shadow DOM stays — but it costs far less in v2 than it did in v1, because the rich widget catalog removes the things that drove v1's Shadow DOM complexity:
 
 - **No CSS strings → no `*Sheet()` plumbing.** The `chromeSheet()`/`sidebarSheet()`/`toolbarSheet()`/`emptySheet()`/etc. collect-and-adopt pattern from v1's `app-styles.js` is gone. Emotion's per-window instance is configured with the shadow root as its `container`; hashed-class insertion goes directly into the shadow's style cache. No constructable sheets to maintain.
-- **No `shadow-selection.js` bridging.** Contenteditable lives inside a `RichTextEditor` widget (wrapping the CodeMirror engine at `js/code-editor.js`) and a `CodeEditor` widget. The widget handles its selection model internally; apps don't reach for `document.getSelection()` — and couldn't anyway under SES.
+- **No `shadow-selection.js` bridging.** Contenteditable lives inside a `RichTextEditor` widget (wraps its own contenteditable + Selection model + command dispatcher); the code-editing sibling `CodeEditor` widget wraps CodeMirror (carries from `js/code-editor.js`). Both widgets own their selection model internally and synthesize a `SelectionInfo` object for apps; apps don't reach for `document.getSelection()` — and couldn't anyway under SES.
 - **No `document.activeElement` quirks for apps.** Apps consume widget-provided `onFocus`/`onBlur` props; they don't query focus state through DOM APIs (which they can't anyway under SES).
 - **`composedPath()` walks** survive in ~30 LOC of system code for cross-window drag handlers. Apps never see them.
 
@@ -241,7 +241,7 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 - **`Window({ onBeforeClose?: () => boolean | Promise<boolean> })`** — return `false` to abort the close (used by document apps for "unsaved changes" prompts). Receives no args; the close target is the window itself.
 - **`DocumentWindow` widget** owns save/draft/dirty/rename/recents for document apps. Apps describe the file type and supply the editor body; the widget handles the rest, including the unsaved-changes flow.
 
-## Widget catalog (52 widgets)
+## Widget catalog (51 widgets)
 
 ### `js/lib/pc-ui/` — universal (10 widgets)
 
@@ -258,7 +258,7 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 
 ### `js/lib/pc-ui-dom/widgets/` — DOM backend (39 widgets)
 
-**Form (8)**
+**Form (10)**
 
 | Path | Exports |
 |---|---|
@@ -270,6 +270,8 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 | `select.js` | `Select` (variants: `default`/`inline`; sizes `sm`/`md`) |
 | `color-picker.js` | `ColorPicker` |
 | `form-field.js` | `FormField` (label + helper + error wrapper) |
+| `rich-text-editor.js` | `RichTextEditor` — contenteditable + selection model + command dispatcher + optional toolbar. Used by Page. Wraps its own engine; owns its Selection so apps don't bridge through shadow boundaries. |
+| `code-editor.js` | `CodeEditor` — CodeMirror-backed code editor with language modes, line numbers, themes. Used by Text (plain), Weave (dev). Carries over `js/code-editor.js` from v1. |
 
 **Content (4)**
 
@@ -329,23 +331,19 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 | `audio.js` | `Audio` |
 | `webview.js` | `Webview` (`<iframe sandbox>`; `onLoad: (frameWin) => {...}` is the sole DOM seam) |
 
-**Effects (2)** — widgets that contribute side effects rather than visible DOM inside the parent
+**Effects (3)** — widgets that contribute side effects rather than visible DOM inside the parent
 
 | Path | Exports |
 |---|---|
 | `transition.js` | `Transition` — enter/exit animations for mount/unmount cases (`in`, `duration`, `enterFrom`/`enterTo`/`exitFrom`/`exitTo` style objects). Internally CSS-driven (no JS tweening). |
 | `tray-icon.js` | `TrayIcon` — declarative wrapper over `pc-os/tray`. Mount → `register({...})`; reactive prop change → `update`; unmount → `unregister`. Renders no DOM inside the parent; the chip is painted by the system taskbar observing the tray service. |
+| `keyboard-shortcut.js` | `KeyboardShortcut` — declarative wrapper over `pc-os/keyboard`. Props: `{ keys: string \| string[], scope?: "window" \| "app" \| "global", when?: boolean \| (() => boolean), action: () => void, preventDefault?: boolean }`. Mount → register; unmount → unregister. Multiple shortcuts → multiple widgets. |
 
-**System chrome (4)** — used by `js/system/`; not commonly used by apps but exported uniformly
+**System chrome widgets are NOT in pc-ui.** Taskbar, Desktop, StartMenu, BootCurtain, etc. live in `js/system/widgets/` and are not exported through the `pc-ui` module specifier. The system imports them directly. Apps that try to import them get a module-not-found error (and shouldn't need to — system chrome is system business).
 
-| Path | Exports |
-|---|---|
-| `taskbar.js` | `Taskbar`, `TaskButton`, `TrayChip` (the visual chip painted in the tray; not for apps — apps use the `TrayIcon` Effects widget instead), `Clock`, `StartButton`, `ShowDesktopButton`, `QuickLaunchIcon` |
-| `desktop.js` | `Desktop`, `DesktopIcon` |
-| `start-menu.js` | `StartMenu` |
-| `boot-curtain.js` | `BootCurtain` |
+See "System chrome widgets" section below for the listing.
 
-### `js/lib/pc-os/` — services (18 modules)
+### `js/lib/pc-os/` — services (19 modules)
 
 Exposed to app compartments via SES module map. NOT widgets — these are imperative service APIs.
 
@@ -369,6 +367,7 @@ Exposed to app compartments via SES module map. NOT widgets — these are impera
 | `pc-os/audio` | `getAudioCtx()` returns a managed AudioContext (one per page; resumed on first user gesture); `getMasterGain()`; `loadScript(url)` / `loadWorklet(url)` (Amp, Flick, Groove, Tetris — anything that produces sound) |
 | `pc-os/midi` | `FluidSynthBackend` factory (the shared FluidSynth engine — Amp + Tetris instantiate independent instances on top of the same loaded soundfont) |
 | `pc-os/window` | `bringToFront(instanceKey)` — focus an already-open window by its instanceKey, used inside an `onReceive` handler when the requested slot matches an existing window |
+| `pc-os/keyboard` | `register({keys, scope, when, action, preventDefault})`, `unregister(id)` — global/window/app-scoped keyboard shortcuts. Wrapped by the `KeyboardShortcut` widget for declarative use. |
 
 ### `js/lib/pc-os-widgets/` — optional widget libs (4 widgets across 2 libs)
 
@@ -376,6 +375,19 @@ Exposed to app compartments via SES module map. NOT widgets — these are impera
 |---|---|
 | `pc-os-widgets/files` | `PathBar`, `ViewToggle`, `FolderView` |
 | `pc-os-widgets/collab` | `CollabStatus` (was ShareStatus on v1 branch) |
+
+### `js/system/widgets/` — system chrome (NOT exposed to apps)
+
+Used only by system code to compose the desktop chrome. The SES module map does not expose `js/system/*` to app compartments; apps that try to import these get a module-not-found error.
+
+| Path | Exports |
+|---|---|
+| `taskbar.js` | `Taskbar`, `TaskButton`, `TrayChip` (visual tray-icon chip painted from the registry; apps register chips via the `TrayIcon` Effects widget, not by composing this), `Clock`, `StartButton`, `ShowDesktopButton`, `QuickLaunchIcon` |
+| `desktop.js` | `Desktop`, `DesktopIcon` |
+| `start-menu.js` | `StartMenu` |
+| `boot-curtain.js` | `BootCurtain` |
+| `dialog-host.js` | `DialogHost` (mounts modal `<dialog>` elements that wrap app Dialogs) |
+| `broken-app-frame.js` | `BrokenAppFrame` (rendered by the error boundary that wraps each app's Solid root; shown when a widget throws) |
 
 ## Window chrome
 
@@ -428,6 +440,9 @@ Window({
   onClose?: () => void,
   // Drag-drop into this window (system parses the drop, app gets the result)
   onFileDrop?: (files: Array<{ path: string, name: string, blob: Blob }>) => void,
+  // Window focus state (replaces v1's activeWin globals)
+  onActivate?: () => void,                       // this window became the focused window
+  onDeactivate?: () => void,                     // focus moved off this window
 }, ...children)
 ```
 
@@ -527,6 +542,123 @@ Build widgets driven by app needs, not by spec completeness. Each phase ends wit
 
 ### Canvas-rendering apps
 Doom, Pinball, Mines, Tetris, toy shells, the Paint canvas, the Slide stage canvas, the Amp viz — all wait for the canvas spec (`2026-05-31-pc-ui-canvas-design.md`).
+
+## Key widget signatures
+
+A handful of widgets have non-trivial prop surfaces worth pinning in the spec. The rest are conventional (Button, Card, etc.) and need no spec beyond their variant list.
+
+### `AppRoot`
+
+```ts
+AppRoot({
+  id: string,                    // matches the app's registry id
+  theme?: {
+    [cssVarName: string]: string;  // overrides applied to this app's window roots
+  },
+  // Plus app-level Solid context (id, theme) available to all descendants
+}, ...children: Array<WindowTree | EffectsWidget>)
+```
+
+### `Window`
+
+(See Window Chrome section above for the full prop surface.)
+
+### `DocumentWindow`
+
+Wraps `Window` and owns the save/draft/dirty/rename/recents flow that every document app needs. Apps describe the file type + supply the editor body; the widget handles the rest, including the unsaved-changes prompt on close.
+
+```ts
+DocumentWindow({
+  // Identity
+  type: string,                            // file-record type ("page", "sheet", "txt", "image", ...)
+  appLabel: string,                        // human-cased folder segment under /Home/Library/<AppLabel>/Drafts
+  fileIcon: string,                        // Icon name for the title-bar file glyph
+  folderIcon?: string,                     // fallback for some flows (default: fileIcon)
+
+  // Window pass-throughs — DocumentWindow proxies these to its internal Window
+  width: number, height: number,
+  minWidth?: number, minHeight?: number,
+  instanceKey: string | number,            // typically the file inode (id)
+
+  // Document model
+  path: string | (() => string | null),    // current path; reactive; null while draft is unnamed
+  dirty: boolean | (() => boolean),        // reactive — flips close prompt + red close button
+  onDirtyChange?: (dirty: boolean) => void,
+
+  // Lifecycle hooks
+  onSave: () => Promise<void> | void,      // called on auto-save + manual Save
+  onSaveAs?: (newPath: string) => Promise<void> | void,
+  onDuplicate?: () => Promise<void> | void,
+  onRevert?: () => Promise<void> | void,
+
+  // Draft body (used when a new draft is created from the document menu)
+  draftBody: WriteBody | (() => WriteBody),
+
+  // Export hooks (Print/Export sub-menu)
+  exporter?: {
+    formats: Array<"pdf" | "png" | "html" | "md" | string>,
+    build(format: string): Promise<Blob | string>,
+  },
+
+  // Extra menu items appended to the document menu (Collab, App Settings, etc.)
+  extraMenuItems?: Array<MenuItem | (() => MenuItem | null)>,
+
+  // Body — the editor itself. DocumentWindow renders it inside its Window;
+  // the body should call markDirty / setDirty as the user edits.
+  body: WidgetTree,
+})
+```
+
+### `Webview`
+
+```ts
+Webview({
+  src?: string,                          // URL to load (mutually exclusive with html)
+  html?: string,                         // raw HTML to load via srcdoc (mutually exclusive with src)
+  sandbox?: string,                      // sandbox token list; default "" (most restricted)
+  referrerPolicy?: string,
+  allow?: string,                        // permission policy
+
+  // The single DOM seam. Receives the iframe's contentWindow once loaded.
+  // Inside this callback, DOM access (frameWin.document, addEventListener,
+  // etc.) IS permitted by the lint rule. The frameWin is from the iframe's
+  // realm — different from the app's compartment realm.
+  onLoad?: (frameWin: Window) => void,
+  onError?: (error: Error) => void,
+  onNavigate?: (url: string) => void,    // fires when the iframe internally navigates
+
+  ariaLabel?: string,
+  hidden?: boolean,
+})
+```
+
+### Slot — canonical `kind` values
+
+Apps may define their own `kind` values, but should prefer these standard ones for cross-app intent dispatch:
+
+| `kind` | Meaning | Common payload |
+|---|---|---|
+| `"show"` | Just bring the app up (default Start-menu launch) | — |
+| `"openFile"` | Open this specific file | `{ path: string }` |
+| `"openFolder"` | Open this folder | `{ path: string }` |
+| `"openUrl"` | Route a URL/scheme | `{ url: string }` |
+| `"compose"` | Open compose UI (Mail, Buddies IM) | `{ to?: string, subject?: string, body?: string, attachments?: Blob[] }` |
+| `"edit"` | Open editor for an item | `{ id: string | number, ... }` |
+| `"join"` | Join a collab session | `{ inviteUrl: string }` |
+
+App-defined `kind`s should be prefixed with the app id to avoid collisions: `"amp:add-to-playlist"`, `"buddies:add-friend"`.
+
+## Sandbox failure modes
+
+Apps run inside SES Compartments and can fault in three ways. The system handles each with a uniform recovery path; apps' own widget trees should never see other apps' faults.
+
+| Failure point | System response |
+|---|---|
+| Module load throws (syntax error, import resolution fail, top-level throw) | Sandbox-host catches, logs to console, surfaces a system-level `showSnackbar` to the user (`"<App label> failed to load"`); app is not added to the registry's running set. |
+| `App()` throws synchronously | Sandbox-host catches, tears down the compartment, shows the snackbar; the failed launch attempt is discarded (registry stays clean). |
+| A widget inside the app's tree throws during render or in a Solid effect | The Solid root running that app's tree has an error boundary at the top. Caught errors render an in-window error placeholder (a system `BrokenAppFrame` widget — sad-face icon + "Something went wrong" + a "Reload" button that re-runs `App()`). Other apps' windows are unaffected. |
+
+The system code is NOT inside SES and is held to a higher bar — uncaught throws there boot the BSOD overlay (carried from v1's `js/bsod.js`).
 
 ## Service module signatures
 
@@ -896,6 +1028,37 @@ close(instanceKey: string | number): Promise<boolean>;
 listOpen(): Array<{ instanceKey: string | number; minimized: boolean; focused: boolean }>;
 ```
 
+### `pc-os/keyboard`
+
+```ts
+type ShortcutSpec = {
+  // Accelerator string(s). Modifier order: "ctrl+alt+shift+meta+key".
+  // Use "mod" as a portable alias for ctrl on Linux/Win and meta on macOS.
+  // Examples: "mod+s", "mod+shift+z", "esc", "arrow-down".
+  keys: string | string[];
+
+  // Where this shortcut is live:
+  //   "window" — only when one of this app's windows is focused (default)
+  //   "app"    — when ANY of this app's windows is focused
+  //   "global" — fires from anywhere on the desktop (system limits these
+  //              to reserved combos; reject if conflict)
+  scope?: "window" | "app" | "global";
+
+  // Reactive — shortcut only fires when this returns true
+  when?: boolean | (() => boolean);
+
+  // Handler. Receives the raw KeyboardEvent for handlers that need it.
+  action: (event: KeyboardEvent) => void;
+
+  // Whether to call event.preventDefault() on a match (default true)
+  preventDefault?: boolean;
+};
+
+// Returns an unregister function.
+register(spec: ShortcutSpec): () => void;
+unregister(id: number): void;
+```
+
 ## What carries over from the v1 branch
 
 The v1 branch (`claude/jolly-sagan-aH8AO`) is treated as proof-of-concept. Specifically reusable:
@@ -934,7 +1097,7 @@ Other lessons baked into this spec:
 - **Endo module map setup for Solid + emotion.** Both libraries do prototype-frozen-incompatible things in places. May need careful Compartment setup (Solid uses `Symbol.iterator`; emotion uses cssesc). Phase 0 spike will surface specifics.
 - **Webview `onLoad` callback semantics across the SES boundary.** The `frameWin` passed to the callback is a real `Window` (foreign realm). Membrane considerations: the callback runs inside the app's compartment, but `frameWin` is from the host realm. May need a thin proxy.
 - **Lint enforcement.** oxlint custom-rule support is the dependency. If oxlint doesn't support a custom DOM-ban rule, falls back to a custom AST script in CI.
-- **Spec page authoring effort.** ~52 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
+- **Spec page authoring effort.** ~51 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
 
 ## Out of scope (separate issue)
 

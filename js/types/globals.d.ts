@@ -10,7 +10,13 @@
 // bun:test — the test runner's module surface. Tests run under `bun test`,
 // not tsc, but tsc still type-checks the .test.ts files in the program.
 declare module "bun:test" {
-  export const test: (name: string, fn: () => void | Promise<void>) => void;
+  interface TestFn {
+    (name: string, fn: () => void | Promise<void>): void;
+    if(cond: boolean): (name: string, fn: () => void | Promise<void>) => void;
+    skip(name: string, fn: () => void | Promise<void>): void;
+    only(name: string, fn: () => void | Promise<void>): void;
+  }
+  export const test: TestFn;
   export const expect: any;
   export const describe: (name: string, fn: () => void) => void;
   export const beforeAll: (fn: () => void | Promise<void>) => void;

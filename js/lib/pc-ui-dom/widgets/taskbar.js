@@ -41,6 +41,7 @@
 
 import { paintGlyph } from "../../../icon-glyph.js";
 import { injectGlobalCss } from "../inject-global.js";
+import { applyIconMaskStyle } from "../../pc-ui-recipes/icon.js";
 
 // ── Global chrome CSS ───────────────────────────────────────────────
 // Verbatim port of css/cb-taskbar.css + css/cb-quick-launch.css. The
@@ -982,11 +983,12 @@ class CbStartButton extends HTMLElement {
   connectedCallback() {
     if (this._built) return;
     this._built = true;
-    // Apple command symbol — sourced from img/icons/hackernoon/regular/
-    // command.svg via the .px-command mask class so it tints with
-    // currentColor like every other icon.
+    // Apple command symbol — sourced from img/icons/hackernoon/solid/
+    // command-solid.svg. Painted as a mask so it tints with currentColor
+    // like every other icon.
     const inner = document.createElement("span");
-    inner.className = "cb-start-label px-icon px-command";
+    inner.classList.add("cb-start-label");
+    applyIconMaskStyle(inner, "command");
     this.appendChild(inner);
     this.setAttribute("aria-label", "Start menu");
     this.dataset.tooltip = "Start menu";
@@ -1005,7 +1007,8 @@ class CbShowDesktop extends HTMLElement {
     if (this._built) return;
     this._built = true;
     const inner = document.createElement("span");
-    inner.className = "cb-show-desktop-glyph px-icon px-grid-2x2";
+    inner.classList.add("cb-show-desktop-glyph");
+    applyIconMaskStyle(inner, "grid-2x2");
     this.appendChild(inner);
     this.setAttribute("aria-label", "Show desktop");
     this.dataset.tooltip = "Show desktop";
@@ -1057,9 +1060,12 @@ class CbTaskButton extends HTMLElement {
     if (!el) return;
     el.className = "cb-task-glyph";
     el.replaceChildren();
+    // Reset any inline mask styles left by a previous string-glyph call so
+    // a switch from "px-foo" → blueprint <img> or null clears cleanly.
+    applyIconMaskStyle(el, null);
     if (!glyph) return;
     if (typeof glyph === "string") {
-      el.classList.add("px-icon", glyph);
+      applyIconMaskStyle(el, glyph);
       return;
     }
     paintGlyph(el, glyph);
@@ -1185,7 +1191,8 @@ export function TrayIcon(props) {
       const glyph = el.querySelector(".cb-tray-glyph");
       if (!glyph) return;
       if (typeof props.icon === "string") {
-        glyph.className = "cb-tray-glyph px-icon " + props.icon;
+        glyph.className = "cb-tray-glyph";
+        applyIconMaskStyle(/** @type {HTMLElement} */ (glyph), props.icon);
       } else if (props.icon instanceof Node) {
         glyph.className = "cb-tray-glyph";
         glyph.replaceChildren(props.icon);

@@ -26,6 +26,7 @@ import {
   findPinByTarget,
 } from "./quick-launch.js";
 import { TaskButton } from "../lib/pc-ui-dom/widgets/taskbar.js";
+import { applyIconMaskStyle } from "../lib/pc-ui-recipes/icon.js";
 
 let stripEl = null;
 
@@ -465,7 +466,8 @@ function renderDrawerRows(wins) {
     const sd = document.createElement("div");
     sd.className = "cb-switcher-row cb-switcher-row-action";
     const sdGlyph = document.createElement("span");
-    sdGlyph.className = "cb-switcher-glyph px-icon px-grid-2x2";
+    sdGlyph.classList.add("cb-switcher-glyph");
+    applyIconMaskStyle(sdGlyph, "grid-2x2");
     const sdLabel = document.createElement("span");
     sdLabel.className = "cb-switcher-label";
     sdLabel.textContent = "Show desktop";

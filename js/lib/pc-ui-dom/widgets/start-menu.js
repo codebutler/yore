@@ -31,6 +31,7 @@
 // queries `.cb-start-item`, `.cb-start-submenu`, etc. keeps matching.
 
 import { injectGlobalCss } from "../inject-global.js";
+import { applyIconMaskStyle } from "../../pc-ui-recipes/icon.js";
 
 // ── Global chrome CSS ───────────────────────────────────────────────
 // Verbatim port of css/cb-start-menu.css. The legacy file targeted both
@@ -386,7 +387,8 @@ export function StartMenu(props) {
       if (it.icon) {
         if (typeof it.icon === "string") {
           const ico = document.createElement("span");
-          ico.className = "cb-start-icon px-icon " + it.icon;
+          ico.classList.add("cb-start-icon");
+          applyIconMaskStyle(ico, it.icon);
           row.appendChild(ico);
         } else if (it.icon instanceof Node) {
           row.appendChild(it.icon);

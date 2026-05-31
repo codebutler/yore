@@ -32,6 +32,7 @@ import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
 import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 import { tooltip } from "../../tooltip.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 
 // pc-ui's body wrapper sheet (defineApp's default; multi-instance apps
 // can't use defineApp, but they still want the same `.pcui-app-body`
@@ -921,14 +922,15 @@ export function create() {
               tooltip(el, state.previewOn ? "Hide preview" : "Show preview");
             });
           },
-          // Icon swap (px-eye ↔ px-eye-off) — the px-* glyph classes are
-          // adopted globally via css/icons.css and inherit through the
-          // shadow boundary as utility selectors. Reactive className via
-          // a function-valued style is the cheapest way to swap glyphs.
+          // Icon swap (px-eye ↔ px-eye-off) — mask URL + currentColor
+          // are written inline by applyIconMaskStyle; a reactive ref +
+          // createEffect re-applies on state.previewOn flip.
           label: Box({
-            style: () => ({
-              className: "px-icon " + (state.previewOn ? "px-eye" : "px-eye-off"),
-            }),
+            ref: (el) => {
+              createEffect(() => {
+                applyIconMaskStyle(el, state.previewOn ? "eye" : "eye-off");
+              });
+            },
           }),
         }),
         ShareStatus({

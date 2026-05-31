@@ -15,6 +15,7 @@
 // the data-active or :hover state changes.
 
 import { tooltip } from "../../tooltip.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 
 const FLOAT_LEFT = "left";
 const FLOAT_RIGHT = "right";
@@ -98,7 +99,7 @@ function ensurePopover(entry) {
     tooltip(b, title);
     if (iconClass) {
       const ic = document.createElement("span");
-      ic.className = "px-icon " + iconClass;
+      applyIconMaskStyle(ic, iconClass);
       b.appendChild(ic);
     } else {
       b.textContent = label;

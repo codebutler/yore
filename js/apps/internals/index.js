@@ -493,6 +493,7 @@ function internalsSheet() {
 }
 
 import { tooltip } from "../../tooltip.js";
+import { applyIconMaskStyle, createIconSpan } from "../../lib/pc-ui-recipes/icon.js";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
 import {
   APPS,
@@ -552,7 +553,7 @@ function iconBtn(iconClass, tip, onClick) {
   // the window's shadow root, so wire each element directly.
   tooltip(btn, tip);
   const ic = document.createElement("span");
-  ic.className = "px-icon " + iconClass;
+  applyIconMaskStyle(ic, iconClass);
   btn.appendChild(ic);
   if (onClick) btn.addEventListener("click", onClick);
   return btn;
@@ -560,7 +561,7 @@ function iconBtn(iconClass, tip, onClick) {
 
 function setBtnIcon(btn, iconClass, tip) {
   const ic = btn.querySelector(".px-icon");
-  if (ic) ic.className = "px-icon " + iconClass;
+  if (ic) applyIconMaskStyle(/** @type {HTMLElement} */ (ic), iconClass);
   if (tip != null) tooltip(btn, tip);
 }
 
@@ -581,7 +582,7 @@ function buildProcLabelCell(row) {
     wrap.appendChild(el("span", "mon-kind-tag", "service"));
     return wrap;
   }
-  if (row.icon) wrap.appendChild(el("span", "mon-icon px-icon " + row.icon));
+  if (row.icon) wrap.appendChild(createIconSpan(row.icon, "mon-icon"));
   wrap.appendChild(document.createTextNode(row.label));
   if (row.isVisual) wrap.appendChild(el("span", "mon-kind-tag", row.kind));
   return wrap;
@@ -1857,7 +1858,7 @@ function mountAppsSub(parent) {
       sortable: false,
       resizable: false,
       width: 32,
-      cell: (r) => (r.icon ? el("span", "mon-icon px-icon " + r.icon) : ""),
+      cell: (r) => (r.icon ? createIconSpan(r.icon, "mon-icon") : ""),
     },
     {
       id: "id",

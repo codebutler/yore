@@ -128,6 +128,7 @@ import { createFolderView, folderViewSheet } from "../../folder-view.js";
 import { createPathBar, pathBarSheet } from "../../path-bar.js";
 import { viewToggleSheet } from "../../view-toggle.js";
 import { tooltip } from "../../tooltip.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 import { createFilerTree } from "./tree-sidebar.js";
 import { glyphForPath } from "../../icon-glyph.js";
 
@@ -451,7 +452,7 @@ export async function openFiler(path = "/") {
         btn.dataset.view = v;
         if (v === state.viewMode) btn.classList.add("is-selected");
         const glyph = document.createElement("span");
-        glyph.className = "px-icon " + (v === "list" ? "px-bulletlist" : "px-grid-2x2");
+        applyIconMaskStyle(glyph, v === "list" ? "bulletlist" : "grid-2x2");
         btn.appendChild(glyph);
         const viewLabel = v === "list" ? "List view" : "Icon view";
         tooltip(btn, viewLabel);

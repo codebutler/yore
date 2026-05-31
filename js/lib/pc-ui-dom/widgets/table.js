@@ -53,6 +53,7 @@ import {
   getSortedRowModel,
 } from "../../../../vendor/tanstack-table/tanstack-table.mjs";
 import { h } from "../renderer.js";
+import { applyIconMaskStyle } from "../../pc-ui-recipes/icon.js";
 
 // ── Persistence helpers (verbatim from cb-table.js) ──────────────────
 // Apps opt in via `persist="<key>"`. Only sort, column widths, and
@@ -434,12 +435,12 @@ function installEngine(host) {
           const sorted = header.column.getIsSorted();
           if (sorted) {
             const ind = document.createElement("span");
-            // SVG glyph from icons.css — never unicode arrows. The -2
-            // variants are heavier/more solid than the default, which
-            // reads better at the sort-indicator's small render size.
-            ind.className =
-              "cb-table-sort-ind px-icon " +
-              (sorted === "asc" ? "px-chevron-up-2" : "px-chevron-down-2");
+            ind.classList.add("cb-table-sort-ind");
+            // SVG glyph painted as a mask via applyIconMaskStyle — never
+            // unicode arrows. The -2 variants are heavier / more solid
+            // than the default, which reads better at the sort
+            // indicator's small render size.
+            applyIconMaskStyle(ind, sorted === "asc" ? "chevron-up-2" : "chevron-down-2");
             th.appendChild(ind);
           }
           th.addEventListener("click", (e) => {

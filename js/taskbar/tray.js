@@ -28,6 +28,7 @@
 
 import { registerTrayIcon, unregisterTrayIcon } from "../app-registry.js";
 import { refreshIfShowing as refreshTooltipIfShowing } from "../tooltip.js";
+import { applyIconMaskStyle } from "../lib/pc-ui-recipes/icon.js";
 
 const icons = new Map(); // id → { label, icon, attention, onClick, onContextMenu }
 
@@ -48,10 +49,15 @@ function syncEmptyState() {
 function setGlyph(node, icon) {
   // node is the inner cb-tray-glyph span. Replace its content.
   node.textContent = "";
-  if (!icon) return;
+  // Strip any previous mask before re-applying so the toggle is clean.
+  applyIconMaskStyle(node, null);
+  if (!icon) {
+    node.className = "cb-tray-glyph";
+    return;
+  }
   if (typeof icon === "string") {
-    // Pixelarticon class
-    node.className = "cb-tray-glyph px-icon " + icon;
+    node.className = "cb-tray-glyph";
+    applyIconMaskStyle(node, icon);
   } else if (icon instanceof Node) {
     node.className = "cb-tray-glyph";
     node.appendChild(icon);

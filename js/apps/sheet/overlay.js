@@ -20,6 +20,7 @@ import {
   DEFAULT_ROW_HEIGHT,
 } from "./index.js";
 import { tooltip } from "../../tooltip.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 
 const HEADER_COL_WIDTH = 36;
 const HEADER_ROW_HEIGHT = 22; // matches DEFAULT_ROW_HEIGHT for the header
@@ -408,7 +409,7 @@ function ensurePopover(entry, el) {
     editBtn.className = "sheet-image-btn";
     editBtn.dataset.action = "edit";
     const editIcon = document.createElement("span");
-    editIcon.className = "px-icon px-pencil";
+    applyIconMaskStyle(editIcon, "pencil");
     editBtn.appendChild(editIcon);
     tooltip(editBtn, "Edit FancyText");
     const delBtn = document.createElement("button");
@@ -416,7 +417,7 @@ function ensurePopover(entry, el) {
     delBtn.className = "sheet-image-btn";
     delBtn.dataset.action = "delete";
     const delIcon = document.createElement("span");
-    delIcon.className = "px-icon px-trash";
+    applyIconMaskStyle(delIcon, "trash");
     delBtn.appendChild(delIcon);
     tooltip(delBtn, "Delete (Backspace)");
     pop.append(editBtn, delBtn);

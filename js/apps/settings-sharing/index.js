@@ -18,6 +18,7 @@ import {
 } from "pc-ui";
 
 import { tooltip } from "../../tooltip.js";
+import { createIconSpan } from "../../lib/pc-ui-recipes/icon.js";
 import {
   getIdentity,
   setHostname,
@@ -375,7 +376,7 @@ function renderFolderRow(path, onRemove) {
   });
   rm.type = "button";
   rm.title = "Stop sharing";
-  rm.innerHTML = '<span class="px-icon px-cancel"></span>';
+  rm.appendChild(createIconSpan("cancel"));
   rm.onmouseenter = () => {
     rm.style.color = "rgb(var(--c-accent) / 1)";
     rm.style.borderColor = "rgb(var(--c-accent) / 0.5)";

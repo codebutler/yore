@@ -28,6 +28,7 @@
 import { stat as vfsStat } from "./vfs/index.js";
 import { pushHandler } from "./keyboard.js";
 import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+import { applyIconMaskStyle } from "./lib/pc-ui-recipes/icon.js";
 
 // Path-bar chrome — Back/Forward/Up nav buttons + the breadcrumb/text-input
 // frame. Shared by the file picker (inside a dialog shadow root) and Filer
@@ -242,7 +243,7 @@ export function createPathBar({
     b.setAttribute("aria-label", label);
     if (disabled) b.setAttribute("disabled", "");
     const i = document.createElement("span");
-    i.className = "px-icon " + iconClass;
+    applyIconMaskStyle(i, iconClass);
     b.appendChild(i);
     if (!disabled && onClick) b.addEventListener("click", onClick);
     return b;
@@ -314,7 +315,7 @@ export function createPathBar({
     b.dataset.tooltip = label;
     b.setAttribute("aria-label", label);
     const i = document.createElement("span");
-    i.className = "px-icon px-text-box";
+    applyIconMaskStyle(i, "text-box");
     b.appendChild(i);
     // Keep the input focused when clicking the toggle (so its blur — which
     // would exit edit mode — doesn't race our click).

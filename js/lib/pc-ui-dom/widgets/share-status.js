@@ -37,6 +37,7 @@
 
 import { h } from "../renderer.js";
 import { injectGlobalCss } from "../inject-global.js";
+import { applyIconMaskStyle } from "../../pc-ui-recipes/icon.js";
 
 // ── Global chrome CSS ───────────────────────────────────────────────
 // Verbatim port of css/cb-share-status.css, with :host rules rewritten
@@ -130,7 +131,7 @@ function installShareStatusApi(el) {
   function build() {
     if (glyph) return;
     glyph = document.createElement("span");
-    glyph.className = "px-icon px-handshake";
+    applyIconMaskStyle(glyph, "handshake");
     glyph.setAttribute("aria-hidden", "true");
     label = document.createElement("span");
     label.className = "cb-share-status-label";

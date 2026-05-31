@@ -24,6 +24,7 @@ import { toggleAppVisibility } from "../../app-registry.js";
 import { openMenu } from "../../menu.js";
 import { customDialog } from "../../dialog.js";
 import { now } from "../../time.js";
+import { createIconSpan } from "../../lib/pc-ui-recipes/icon.js";
 
 import {
   loadAll,
@@ -441,7 +442,7 @@ function renderRow(t, s, actions) {
   toggle.setAttribute("role", "checkbox");
   toggle.setAttribute("aria-checked", String(!!t.done));
   toggle.title = t.done ? "Mark as not done" : "Mark as done";
-  toggle.innerHTML = `<span class="px-icon ${t.done ? "px-checkbox-on" : "px-checkbox"}"></span>`;
+  toggle.replaceChildren(createIconSpan(t.done ? "checkbox-on" : "checkbox"));
   toggle.addEventListener("click", () => {
     setDone(t.id, !t.done).catch((err) => console.error("[tasks] toggle:", err));
   });
@@ -497,7 +498,7 @@ function renderRow(t, s, actions) {
     due.title = `Due ${t.due} — click to change`;
   } else {
     due.classList.add("is-empty");
-    due.innerHTML = '<span class="px-icon px-clock"></span>';
+    due.replaceChildren(createIconSpan("clock"));
     due.title = "Set due date";
   }
   due.addEventListener("click", () => actions.openDueMenu(t.id, due));
@@ -508,7 +509,7 @@ function renderRow(t, s, actions) {
   del.className = "task-delete";
   del.title = "Delete task";
   del.setAttribute("aria-label", "Delete task");
-  del.innerHTML = '<span class="px-icon px-trash"></span>';
+  del.replaceChildren(createIconSpan("trash"));
   del.addEventListener("click", () => {
     deleteTask(t.id).catch((err) => console.error("[tasks] delete:", err));
   });

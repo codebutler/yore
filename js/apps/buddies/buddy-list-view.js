@@ -29,6 +29,7 @@ import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { isMobile } from "../../mobile.js";
 import { tooltip } from "../../tooltip.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 import { current as currentIdentity } from "../../identity.js";
 import { getRoster, getStatus, setStatus, TOPIC_PRESENCE_CHANGED } from "../../buddies/presence.js";
 import { on as busOn } from "../../bus.js";
@@ -222,7 +223,7 @@ async function renderBuddyRow(target, listEl, options = {}) {
     const a = document.createElement("span");
     a.className = css ? css(BUDDY_ACTIVITY_STYLE) : "";
     const ic = document.createElement("span");
-    ic.className = "px-icon px-music";
+    applyIconMaskStyle(ic, "music");
     a.appendChild(ic);
     a.appendChild(document.createTextNode(" " + target.nowPlaying));
     textWrap.appendChild(a);
@@ -231,7 +232,7 @@ async function renderBuddyRow(target, listEl, options = {}) {
     const a = document.createElement("span");
     a.className = css ? css(BUDDY_ACTIVITY_STYLE) : "";
     const ic = document.createElement("span");
-    ic.className = "px-icon px-gamepad";
+    applyIconMaskStyle(ic, "gamepad");
     a.appendChild(ic);
     a.appendChild(document.createTextNode(" " + target.playingGame));
     textWrap.appendChild(a);
@@ -272,8 +273,8 @@ function renderRoomRow(slug, info, count) {
   li.className = "cb-talk-room-row" + (baseCls ? " " + baseCls : "");
   li.dataset.slug = slug;
   const icon = document.createElement("span");
-  icon.className =
-    (css ? css(ROOM_ICON_STYLE) + " " : "") + "px-icon " + (info.isPrivate ? "px-lock" : "px-hash");
+  if (css) icon.className = css(ROOM_ICON_STYLE);
+  applyIconMaskStyle(icon, info.isPrivate ? "lock" : "hash");
   li.appendChild(icon);
   const name = document.createElement("span");
   name.textContent = info.label || slug;
@@ -384,7 +385,7 @@ function renderSelfSharing(id) {
       ? css({ ...BUDDY_ACTIVITY_STYLE, fontSize: 12, color: "rgb(var(--c-fg) / 0.7)" })
       : "";
     const ic = document.createElement("span");
-    ic.className = "px-icon px-music";
+    applyIconMaskStyle(ic, "music");
     item.appendChild(ic);
     item.appendChild(document.createTextNode(" " + musicTitle));
     slot.appendChild(item);
@@ -395,7 +396,7 @@ function renderSelfSharing(id) {
       ? css({ ...BUDDY_ACTIVITY_STYLE, fontSize: 12, color: "rgb(var(--c-fg) / 0.7)" })
       : "";
     const ic = document.createElement("span");
-    ic.className = "px-icon px-gamepad";
+    applyIconMaskStyle(ic, "gamepad");
     item.appendChild(ic);
     item.appendChild(document.createTextNode(" " + gameLabel));
     slot.appendChild(item);

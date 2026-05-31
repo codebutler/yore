@@ -13,6 +13,7 @@ import { isMuted, setMuted, play as sfx } from "../../card-engine/sfx.js";
 import { getState, setState, recordWin, recordLoss } from "../../card-engine/persist.js";
 
 import * as hearts from "./hearts.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 
 // Body content styles, adopted into the window's shadow root by mountWindow
 // (manifest `styles`) — the window is isolated. Inlined from the former
@@ -325,7 +326,7 @@ export function create() {
   function refreshChrome() {
     if (muteBtn) {
       const ic = muteBtn.querySelector(".px-icon");
-      if (ic) ic.className = "px-icon " + (isMuted() ? "px-volume-x" : "px-volume-2");
+      if (ic) applyIconMaskStyle(/** @type {HTMLElement} */ (ic), isMuted() ? "volume-x" : "volume-2");
       muteBtn.setAttribute("aria-pressed", isMuted() ? "true" : "false");
     }
   }

@@ -8,6 +8,14 @@ test("resolveIconUrl: bare name defaults to pixelarticons", () => {
   expect(resolveIconUrl("close")).toBe("img/icons/pixelarticons/close.svg");
 });
 
+test("resolveIconUrl: alias resolves to non-default set/path", () => {
+  expect(resolveIconUrl("shuffle-hn")).toBe("img/icons/hackernoon/regular/shuffle.svg");
+  expect(resolveIconUrl("px-shuffle-hn")).toBe("img/icons/hackernoon/regular/shuffle.svg");
+  expect(resolveIconUrl("volume-x")).toBe("img/icons/pixelarticons/v1/volume-x.svg");
+  expect(resolveIconUrl("eject")).toBe("img/icons/pc/eject.svg");
+  expect(resolveIconUrl("trash")).toBe("img/icons/hackernoon/regular/trash.svg");
+});
+
 test("resolveIconUrl: strips px- prefix", () => {
   expect(resolveIconUrl("px-close")).toBe("img/icons/pixelarticons/close.svg");
 });

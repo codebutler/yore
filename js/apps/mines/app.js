@@ -10,6 +10,7 @@ import { importCss } from "../../css-import.js";
 // importCss is per-URL cached, so this shares the one sheet, no duplication.
 const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
 import { createGame } from "./game.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 
 const TITLE = "Mines";
 const APP_ID = "mines-app";
@@ -88,7 +89,7 @@ export function create() {
     mineCountEl = document.createElement("span");
     mineCountEl.className = "mines-stat";
     const mineIcon = document.createElement("span");
-    mineIcon.className = "px-icon px-bomb";
+    applyIconMaskStyle(mineIcon, "bomb");
     const mineVal = document.createElement("span");
     mineVal.className = "mines-stat-val";
     mineVal.textContent = "000";
@@ -96,7 +97,7 @@ export function create() {
     timerEl = document.createElement("span");
     timerEl.className = "mines-stat";
     const clockIcon = document.createElement("span");
-    clockIcon.className = "px-icon px-clock";
+    applyIconMaskStyle(clockIcon, "clock");
     const timerVal = document.createElement("span");
     timerVal.className = "mines-stat-val";
     timerVal.textContent = "000";

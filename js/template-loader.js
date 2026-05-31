@@ -11,6 +11,8 @@
 // loads of the same file are synchronous (the call still returns a
 // promise for API consistency).
 
+import { applyIconMaskStyle } from "./lib/pc-ui-recipes/icon.js";
+
 const docCache = new Map(); // url → Promise<Document>
 
 async function loadDoc(url) {
@@ -27,10 +29,33 @@ async function loadDoc(url) {
 }
 
 // Returns a fresh clone of the template's content. Caller owns the
-// returned node and can appendChild it directly.
+// returned node and can appendChild it directly. Any `<span class="px-icon
+// px-foo">` inside is rewritten in-place via applyIconMaskStyle so the
+// mask URL + currentColor tint are stamped inline (css/icons.css is gone,
+// the per-icon `--icon` URL mapping lives in js/lib/pc-ui-recipes/icon.js
+// now).
 export async function loadTemplate(url, templateId) {
   const doc = await loadDoc(url);
   const tpl = doc.getElementById(templateId);
   if (!tpl) throw new Error(`Template "${templateId}" not found in ${url}`);
-  return tpl.content.cloneNode(true);
+  const frag = /** @type {DocumentFragment} */ (tpl.content.cloneNode(true));
+  stampIconMasks(frag);
+  return frag;
+}
+
+// Walk every element in the fragment, find ones marked .px-icon, and
+// extract the second `px-<name>` token to apply the mask inline.
+function stampIconMasks(frag) {
+  const nodes = frag.querySelectorAll(".px-icon");
+  for (const el of nodes) {
+    let iconName = null;
+    for (const cls of el.classList) {
+      if (cls === "px-icon") continue;
+      if (cls.startsWith("px-")) {
+        iconName = cls.slice(3);
+        break;
+      }
+    }
+    if (iconName) applyIconMaskStyle(/** @type {HTMLElement} */ (el), iconName);
+  }
 }

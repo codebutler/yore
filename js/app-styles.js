@@ -7,12 +7,14 @@
 // adopted into the root explicitly.
 //
 // What's adopted (and why this list, not more):
-//   - css/base.css     — the `*` reset, form-control styling, and the big
+//   - css/base.css     — the `*` reset, form-control styling, the big
 //                        library of shared utility classes (.cb-panel,
 //                        .cb-list-item, .cb-toolbar-btn, .cb-split, …) that
-//                        apps use directly in their markup.
-//   - css/icons.css    — the .px-* glyph classes (mask-image based, so they
-//                        do NOT cross the boundary on their own).
+//                        apps use directly in their markup, AND the base
+//                        `.px-icon` sizing rule (the per-icon `--icon`
+//                        URL map that used to live in css/icons.css is
+//                        gone — js/lib/pc-ui-recipes/icon.js writes the
+//                        mask URL + currentColor tint inline now).
 //   - chromeSheet()    — the cb-window / cb-titlebar / cb-statusbar /
 //                        scrollbar / .cb-body-inner / .cb-scroll /
 //                        .filter-btn rules from the Window widget.
@@ -44,7 +46,7 @@ import { shareStatusSheet } from "./lib/pc-ui-dom/widgets/share-status.js";
 import { selectSheet } from "./lib/pc-ui-dom/widgets/select.js";
 import { tableLegacySheet } from "./lib/pc-ui-dom/widgets/table.js";
 
-const BASE_FILES = ["../css/base.css", "../css/icons.css", "./lib/pc-ui-styles/tree.css"];
+const BASE_FILES = ["../css/base.css", "./lib/pc-ui-styles/tree.css"];
 
 let basePromise = null;
 

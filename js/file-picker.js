@@ -44,6 +44,7 @@ import { desktopIconSheet } from "./lib/pc-ui-dom/widgets/desktop.js";
 import { pushHandler, isTextInput } from "./keyboard.js";
 import { importCss } from "./css-import.js";
 import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+import { applyIconMaskStyle } from "./lib/pc-ui-recipes/icon.js";
 
 const VIEW_KEY = "cb.file-picker.view";
 
@@ -550,7 +551,7 @@ export async function pickPath({
       btn.dataset.view = v;
       if (v === viewMode) btn.classList.add("is-selected");
       const glyph = document.createElement("span");
-      glyph.className = "px-icon " + (v === "list" ? "px-bulletlist" : "px-grid-2x2");
+      applyIconMaskStyle(glyph, v === "list" ? "bulletlist" : "grid-2x2");
       btn.appendChild(glyph);
       const viewLabel = v === "list" ? "List view" : "Icon view";
       btn.dataset.tooltip = viewLabel;

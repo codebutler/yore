@@ -2,7 +2,6 @@
 @import "cursors.css";
 @import "base.css";
 @import "cb-screensaver.css";
-@import "icons.css";
 /* Everything else inlined into its owning JS module. Each one's load-time
    injectGlobalCss adds it to document.head; widgets that need per-shadow
    adoption also export a constructable CSSStyleSheet (chromeSheet,

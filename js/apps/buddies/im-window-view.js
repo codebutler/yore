@@ -22,7 +22,7 @@
 // the same imperative "state bag" shape every other helper here reads.
 
 import { Box, Label, Icon, Img, Button, TextArea, Color } from "pc-ui";
-import { resolveIconUrl } from "../../lib/pc-ui-recipes/icon.js";
+import { resolveIconUrl, applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -115,15 +115,15 @@ function scope(pubkey) {
 // the result so they don't accidentally accumulate icons.
 function receiptIcon(state) {
   const ic = document.createElement("span");
-  const cls =
+  const name =
     state === "read"
-      ? "px-check-double"
+      ? "check-double"
       : state === "delivered"
-        ? "px-check"
+        ? "check"
         : state === "pending"
-          ? "px-clock"
-          : "px-more-h";
-  ic.className = "px-icon " + cls;
+          ? "clock"
+          : "more-h";
+  applyIconMaskStyle(ic, name);
   return ic;
 }
 

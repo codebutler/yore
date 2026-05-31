@@ -31,6 +31,7 @@ import { CATEGORIES } from "./categories.js";
 import { createEvent, updateEvent, deleteEvent, getEvent } from "./store.js";
 import { sendInvite } from "./invites.js";
 import { now } from "../../time.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 
 let counter = 0;
 
@@ -367,7 +368,7 @@ function buildEditorBody() {
     label.dataset.role = "select-label";
     const caret = document.createElement("span");
     applyStyle(caret, SELECT_CARET_STYLE);
-    caret.className = "px-icon px-chevron-down";
+    applyIconMaskStyle(caret, "chevron-down");
     btn.append(swatch, label, caret);
     els.category = btn;
     row.appendChild(btn);
@@ -425,7 +426,7 @@ function buildEditorBody() {
     freqLabel.dataset.role = "select-label";
     const freqCaret = document.createElement("span");
     applyStyle(freqCaret, SELECT_CARET_STYLE);
-    freqCaret.className = "px-icon px-chevron-down";
+    applyIconMaskStyle(freqCaret, "chevron-down");
     freq.append(freqLabel, freqCaret);
     els.freq = freq;
 
@@ -666,7 +667,7 @@ export async function open(opts) {
       x.type = "button";
       applyStyle(x, ATTENDEE_X_STYLE);
       const xIcon = document.createElement("span");
-      xIcon.className = "px-icon px-cancel";
+      applyIconMaskStyle(xIcon, "cancel");
       x.appendChild(xIcon);
       x.title = "Remove";
       x.addEventListener("mouseenter", () => {

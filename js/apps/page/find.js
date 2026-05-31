@@ -22,6 +22,7 @@
 
 import { editorSelection, savedRangeWithin, restoreRange } from "../../shadow-selection.js";
 import { tooltip } from "../../tooltip.js";
+import { createIconSpan } from "../../lib/pc-ui-recipes/icon.js";
 
 const PANEL_CLASS = "write-find-panel";
 const HIT_CLASS = "write-find-hit";
@@ -144,13 +145,13 @@ function mountPanel(entry) {
   countEl.style.color = "rgb(var(--c-fg) / 0.6)";
   const prevBtn = el("button", { type: "button", title: "Previous (Shift+Enter)" });
   styleButton(prevBtn);
-  prevBtn.appendChild(el("span", { class: "px-icon px-chevron-up" }));
+  prevBtn.appendChild(createIconSpan("chevron-up"));
   const nextBtn = el("button", { type: "button", title: "Next (Enter)" });
   styleButton(nextBtn);
-  nextBtn.appendChild(el("span", { class: "px-icon px-chevron-down" }));
+  nextBtn.appendChild(createIconSpan("chevron-down"));
   const closeBtn = el("button", { type: "button", title: "Close (Esc)" });
   styleButton(closeBtn);
-  closeBtn.appendChild(el("span", { class: "px-icon px-cancel" }));
+  closeBtn.appendChild(createIconSpan("cancel"));
   row1.append(searchInput, countEl, prevBtn, nextBtn, closeBtn);
 
   // Row 2: replace + actions + match-case toggle.

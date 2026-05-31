@@ -470,6 +470,32 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   image-rendering: pixelated;
 }
 
+/* `.px-icon` is a marker class kept on every mask-image icon span.
+   The per-icon `--icon: url(...)` mapping used to live in css/icons.css;
+   the mask URL + currentColor tint are now written inline by
+   `applyIconMaskStyle()` (js/lib/pc-ui-recipes/icon.js). This base rule
+   provides the default size (1em) and lays out the box, so external
+   selectors like `.cb-glyph > .px-icon`, `.cb-toolbar-btn--icon
+   .px-icon`, or app-scoped `& .px-icon { width: 18 }` can still
+   override sizing via CSS specificity (helper only writes mask + bg). */
+.px-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  -webkit-mask-size: contain;
+          mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+          mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+          mask-position: center;
+  flex: 0 0 auto;
+}
+.px-icon-lg {
+  width: 22px;
+  height: 22px;
+}
+
 /* Shared glyph wrap. The single source of truth for "icon container"
    styling — used by the desktop, Filer, Info window, Quick Look,
    Quick Launch, and the Start menu. Surfaces tune dimensions via

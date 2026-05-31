@@ -40,7 +40,7 @@ import {
   Webview,
   styled,
 } from "pc-ui";
-import { resolveIconUrl } from "../../lib/pc-ui-recipes/icon.js";
+import { resolveIconUrl, applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 
 import {
   list as vfsList,
@@ -911,7 +911,7 @@ function Weave() {
       btn.style.background = "var(--bg-button)";
     });
     const icon = document.createElement("span");
-    icon.className = "px-icon " + iconClass;
+    applyIconMaskStyle(icon, iconClass);
     btn.appendChild(icon);
     if (label) btn.appendChild(document.createTextNode(label));
     else tooltip(btn, "Delete");

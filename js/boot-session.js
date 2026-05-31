@@ -20,6 +20,7 @@ import { mountWindow } from "./app-mount.js";
 import { importCss } from "./css-import.js";
 import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
 import { dialogSheet } from "./dialog.js";
+import { applyIconMaskStyle } from "./lib/pc-ui-recipes/icon.js";
 
 // Boot chrome — the .boot-curtain rules style a light-DOM `<div>` mounted
 // directly under <body>, and the .boot-text/.boot-field/.boot-checkbox/
@@ -206,7 +207,7 @@ export function showLogin({ required = true, curtain = null } = {}) {
     shuffle.setAttribute("aria-label", "Random name");
     shuffle.setAttribute("data-tooltip", "Random name");
     const shuffleIcon = document.createElement("span");
-    shuffleIcon.className = "px-icon px-shuffle-hn";
+    applyIconMaskStyle(shuffleIcon, "shuffle-hn");
     shuffle.appendChild(shuffleIcon);
 
     const fieldRow = document.createElement("div");

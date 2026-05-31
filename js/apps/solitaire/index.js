@@ -16,6 +16,7 @@ import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
 import { makeHistory } from "../../card-engine/history.js";
 import { isMuted, setMuted, play as sfx } from "../../card-engine/sfx.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 import {
   getMeta,
   setMeta,
@@ -374,7 +375,7 @@ export function create() {
     // Mute icon
     if (muteBtn) {
       const ic = muteBtn.querySelector(".px-icon");
-      if (ic) ic.className = "px-icon " + (isMuted() ? "px-volume-x" : "px-volume-2");
+      if (ic) applyIconMaskStyle(/** @type {HTMLElement} */ (ic), isMuted() ? "volume-x" : "volume-2");
       muteBtn.setAttribute("aria-pressed", isMuted() ? "true" : "false");
     }
     // Active menu button highlight

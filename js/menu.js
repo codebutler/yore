@@ -34,6 +34,7 @@
 import { wireContextMenuKeyboard } from "./context-menu-keyboard.js";
 import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from "./menu-triangle.js";
 import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+import { applyIconMaskStyle } from "./lib/pc-ui-recipes/icon.js";
 
 // ── Global menu CSS ──────────────────────────────────────────────────
 // Verbatim port of the former css/cb-menu.css. Menus mount into
@@ -263,7 +264,8 @@ function buildRow(it, ctrl) {
 
   if (it.icon) {
     const ico = document.createElement("span");
-    ico.className = "cb-context-menu-icon px-icon " + it.icon;
+    ico.classList.add("cb-context-menu-icon");
+    applyIconMaskStyle(ico, it.icon);
     el.appendChild(ico);
   }
   const labelEl = document.createElement("span");

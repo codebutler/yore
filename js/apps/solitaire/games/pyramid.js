@@ -14,6 +14,7 @@ import { makeDeck, shuffle } from "../../../card-engine/deck.js";
 import { makeCardEl, setFaceUp, CARD_W, CARD_H } from "../../../card-engine/card-el.js";
 import { play as sfx } from "../../../card-engine/sfx.js";
 import { moveTo, winWaterfall, fadeOut, staggerSequence } from "../../../card-engine/anim.js";
+import { applyIconMaskStyle } from "../../../lib/pc-ui-recipes/icon.js";
 
 const ROWS = 7;
 const SPACING_X = CARD_W + 6;
@@ -68,7 +69,7 @@ export function mount(boardEl, ctx) {
     const stockLabel = document.createElement("div");
     stockLabel.className = "pile-label";
     const stockIcon = document.createElement("span");
-    stockIcon.className = "px-icon px-reload";
+    applyIconMaskStyle(stockIcon, "reload");
     stockLabel.appendChild(stockIcon);
     stockEl.appendChild(stockLabel);
     boardEl.appendChild(stockEl);

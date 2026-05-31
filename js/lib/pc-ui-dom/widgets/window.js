@@ -74,6 +74,7 @@ import {
 } from "../../../window-clusters.js";
 import { injectGlobalCss } from "../inject-global.js";
 import { makeEmotionInstance } from "../emotion-css.js";
+import { applyIconMaskStyle } from "../../pc-ui-recipes/icon.js";
 
 const SETTLE_MS = 200;
 
@@ -1146,7 +1147,8 @@ export function Window(cfg) {
       titleSpan.setAttribute("data-document-title", "");
       if (fileIcon) {
         const ico = document.createElement("span");
-        ico.className = "cb-title-icon px-icon " + fileIcon;
+        ico.classList.add("cb-title-icon");
+        applyIconMaskStyle(ico, fileIcon);
         titleSpan.appendChild(ico);
       }
     }

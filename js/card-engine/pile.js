@@ -16,6 +16,7 @@
 
 import { CARD_W, CARD_H, makeCardEl } from "./card-el.js";
 import { moveTo } from "./anim.js";
+import { applyIconMaskStyle } from "../lib/pc-ui-recipes/icon.js";
 
 export const PILE_TYPES = [
   "stock",
@@ -69,7 +70,7 @@ export function makePile(opts) {
     lbl.className = "pile-label";
     if (labelIcon) {
       const ic = document.createElement("span");
-      ic.className = "px-icon " + labelIcon;
+      applyIconMaskStyle(ic, labelIcon);
       lbl.appendChild(ic);
     } else {
       lbl.textContent = label;

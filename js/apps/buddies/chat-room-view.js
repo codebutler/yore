@@ -24,6 +24,7 @@ import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
 import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 
 import { mountWindow } from "../../app-mount.js";
 import {
@@ -225,7 +226,8 @@ function renderMembers(state) {
     li.appendChild(name);
     if (isOwnerOrOpOf(state.slug, m.pubkey)) {
       const op = document.createElement("span");
-      op.className = (css ? css(OP_BADGE_STYLE) + " " : "") + "px-icon px-shield";
+      if (css) op.className = css(OP_BADGE_STYLE);
+      applyIconMaskStyle(op, "shield");
       op.title = "Owner/Op";
       li.appendChild(op);
     }

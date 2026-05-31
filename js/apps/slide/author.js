@@ -6,6 +6,7 @@ import { renderCard, applyLayerDim } from "./render.js";
 import { newObject, bgForCard } from "./model.js";
 import { savedRangeWithin, restoreRange } from "../../shadow-selection.js";
 import { tooltip } from "../../tooltip.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 
 // `root` is the window's content root — a ShadowRoot for isolated windows
 // (win.$root) — so body queries pierce the boundary and the inline-text
@@ -344,7 +345,7 @@ export function attachAuthor(win, root, { scheduleSave }) {
       b.style.justifyContent = "center";
       b.style.padding = "0";
       const ic = document.createElement("span");
-      ic.className = "px-icon " + icon;
+      applyIconMaskStyle(ic, icon);
       b.appendChild(ic);
       // Tooltip via the per-element API — the global data-tooltip scraper
       // is a document-level delegate that can't see into the shadow root.

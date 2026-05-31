@@ -26,6 +26,7 @@ import { showWindowGroup } from "../../window-actions.js";
 import * as net from "./net.js";
 import * as peerState from "./peer-state.js";
 import * as transfer from "./transfer.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 
 // Track open browse windows by pubkey so a second "Browse" click on the
 // same peer reuses the existing window.
@@ -178,12 +179,10 @@ async function navigate(win, state, path) {
           const wrap = document.createElement("span");
           if (r.kind === "folder") {
             const ico = document.createElement("span");
-            // `px-icon px-folder` are global icon classes (css/icons.css,
-            // adopted into every app's shadow root via appBaseSheets) —
-            // not a wire-local style hook. The vertical-align/opacity
-            // tweak that the old `.swap-browse-list .px-icon` rule added
-            // rides here as inline style.
-            ico.className = "px-icon px-folder";
+            // Mask-image folder icon, currentColor-tinted; sized via the
+            // shared .px-icon base rule with the row-local margin /
+            // vertical-align / opacity tweak ridden as inline style.
+            applyIconMaskStyle(ico, "folder");
             Object.assign(ico.style, {
               marginRight: "6px",
               verticalAlign: "middle",

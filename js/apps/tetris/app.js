@@ -10,6 +10,7 @@ import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.js";
 import { importCss } from "../../css-import.js";
 import { createGame } from "./game.js";
 import * as music from "./audio.js";
+import { applyIconMaskStyle } from "../../lib/pc-ui-recipes/icon.js";
 
 // The window is isolated (shadow-DOM), so the global `.toy-shell` layout CSS
 // that buildToyShell adopts into `document` doesn't reach the shadow root.
@@ -110,7 +111,7 @@ export function create() {
     musicBtn.className = "cb-toolbar-btn cb-toolbar-btn--icon";
     musicBtn.title = "Music (M)";
     const musicIcon = document.createElement("span");
-    musicIcon.className = "px-icon px-music";
+    applyIconMaskStyle(musicIcon, "music");
     musicBtn.appendChild(musicIcon);
     toolbar.append(restartBtn, pauseBtn, musicBtn);
 

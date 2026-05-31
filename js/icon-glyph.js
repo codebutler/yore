@@ -39,6 +39,7 @@
 
 import { APPS, iconForType } from "./app-registry.js";
 import { stat as vfsStat, resolveAlias } from "./vfs/index.js";
+import { applyIconMaskStyle } from "./lib/pc-ui-recipes/icon.js";
 
 // ── Resolvers ─────────────────────────────────────────────────────────
 
@@ -108,7 +109,7 @@ export function paintGlyph(container, glyph) {
   if (!glyph) return false;
   if (typeof glyph === "string") {
     const g = document.createElement("span");
-    g.className = "px-icon " + glyph;
+    applyIconMaskStyle(g, glyph);
     container.appendChild(g);
     return true;
   }
@@ -130,17 +131,19 @@ export function paintGlyph(container, glyph) {
   }
   if (glyph.base) {
     const b = document.createElement("span");
-    b.className = "px-icon " + glyph.base;
+    applyIconMaskStyle(b, glyph.base);
     container.appendChild(b);
   }
   if (glyph.inside) {
     const i = document.createElement("span");
-    i.className = "cb-glyph-inside px-icon " + glyph.inside;
+    i.classList.add("cb-glyph-inside");
+    applyIconMaskStyle(i, glyph.inside);
     container.appendChild(i);
   }
   if (glyph.overlay) {
     const o = document.createElement("span");
-    o.className = "cb-glyph-overlay px-icon " + glyph.overlay;
+    o.classList.add("cb-glyph-overlay");
+    applyIconMaskStyle(o, glyph.overlay);
     container.appendChild(o);
   }
   return true;

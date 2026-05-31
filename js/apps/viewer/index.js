@@ -11,11 +11,17 @@
 // Recreating those as Solid components per state change would defeat
 // the IntersectionObserver-driven lazy-render that keeps a 200-page
 // PDF responsive — the imperative DOM-poking is the whole point.
+//
+// Phase 2 of the pc-ui refactor: zero `className:` props. Declarative
+// chrome carries its rules inline via `style: {…}` (emotion handles
+// nested selectors and `:host` is replaced by inline style on the
+// outer widget). The imperative DOM created in renderPage / buildThumbs
+// / renderResults gets its rules from per-window emotion classes
+// captured at component render via activeCss.current.
 
 import { createMutable, onCleanup } from "solid-js";
 import {
   defineApp,
-  importCss,
   VStack,
   HStack,
   Box,
@@ -29,9 +35,11 @@ import {
   Select,
   Tree,
   Empty,
+  styled,
   useKeyHandler,
 } from "pc-ui";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
+import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
 import { tooltip } from "../../tooltip.js";
 import { readBlob, stat } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
@@ -46,9 +54,8 @@ import {
   formatZoom,
 } from "./viewer-util.js";
 
-const styleSheet = importCss(import.meta.url, "./style.css");
-
 const THUMB_WIDTH = 116; // px; thumbnails render at this CSS width
+const SIDEBAR_WIDTH = 224; // px; matches former --viewer-sidebar-w
 const RENDER_MARGIN = "150% 0px"; // prerender pages within ~1.5 viewports
 const MAX_DPR = 2; // cap canvas backing scale to bound memory
 const RESULT_CAP = 300; // most search results to list at once
@@ -69,6 +76,40 @@ function debounce(fn, ms) {
   };
 }
 
+// ── Repeating shapes (styled helpers) ───────────────────────────────────
+
+// Toolbar vertical divider between button groups.
+const Divider = styled(Box, {
+  alignSelf: "stretch",
+  width: "1px",
+  margin: "4px 3px",
+  background: "rgb(var(--c-fg) / 0.2)",
+});
+
+// Toolbar/statusbar flex spacer.
+const Spacer = styled(Box, { flex: "1 1 auto" });
+
+// Toolbar buttons all share a min-width so single-icon glyphs don't
+// collapse under their content.
+const ToolBtn = styled(Button, { minWidth: "28px" });
+
+// Side-panel overlay (empty / loading) — absolutely fills the scroll
+// area, centers its column of content above page renders. `display: flex`
+// overrides the UA `[hidden] { display: none }` default, so the nested
+// branch reinstates it for the `hidden` attribute path the callers use.
+const Overlay = styled(Box, {
+  position: "absolute",
+  inset: 0,
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "12px",
+  background: "var(--bg-window)",
+  zIndex: 5,
+  "&[hidden]": { display: "none" },
+});
+
 // Per-instance API surface filled in on Solid mount so the wrapped
 // create() below can route show(path) / openFile(entry) through to the
 // live closure (defineApp's create() doesn't natively accept args to
@@ -78,6 +119,11 @@ let _exposedApi = {};
 
 function Viewer() {
   const win = activeWin.current;
+  // Capture the per-window emotion css() at render time. Imperative DOM
+  // created later (page slots, thumbs, search rows, pdf.js text-layer
+  // marks) all need shadow-scoped class names; activeCss.current is only
+  // live during the synchronous component pass.
+  const css = activeCss.current;
   // Mutable so panel visibility / sidebar collapse / loading overlay /
   // empty-state copy can be driven reactively. Everything that needs
   // to repaint frequently (current page, zoom %, page count badge) is
@@ -99,14 +145,195 @@ function Viewer() {
     outlineEmptyHidden: false,
   });
 
+  // ── Pre-generated emotion classes for the imperative DOM ──────────
+  // These elements are appended directly into `pagesEl` / `thumbsEl` /
+  // `resultsEl` via document.createElement — outside any Solid render
+  // pass — so we can't use widget calls there. Pre-generate the hashed
+  // class names once at render time and stamp them on as elements are
+  // built.
+  const noop = () => "";
+  const make = css || noop;
+
+  // Page slot — wraps the canvas + text layer for a single rendered page.
+  const pageSlotClass = make({
+    position: "relative",
+    background: "#fff",
+    boxShadow: "0 2px 8px rgb(0 0 0 / 0.35)",
+    flex: "0 0 auto",
+  });
+
+  // Canvas — the pixel render that pdf.js paints into.
+  const pageCanvasClass = make({ display: "block" });
+
+  // pdf.js text-layer wrapper. Verbatim translation of the upstream
+  // text-layer CSS (web/pdf_viewer.css) into emotion's nested-selector
+  // shape — every selector that the pdf.js TextLayer renderer relies on
+  // is preserved, including the calc(...) font-size + transform recipe
+  // that places glyphs on top of the canvas at the right scale.
+  const textLayerClass = make({
+    position: "absolute",
+    inset: 0,
+    overflow: "clip",
+    opacity: 1,
+    lineHeight: 1,
+    textSizeAdjust: "none",
+    forcedColorAdjust: "none",
+    transformOrigin: "0 0",
+    zIndex: 2,
+    "--total-scale-factor": 1,
+    "--min-font-size": 1,
+    "--text-scale-factor":
+      "calc(var(--total-scale-factor) * var(--min-font-size))",
+    "--min-font-size-inv": "calc(1 / var(--min-font-size))",
+    "& :is(span, br)": {
+      color: "transparent",
+      position: "absolute",
+      whiteSpace: "pre",
+      cursor: "var(--cursor-text)",
+      transformOrigin: "0 0",
+    },
+    "& > :not(.markedContent), & .markedContent span:not(.markedContent)": {
+      zIndex: 1,
+      "--font-height": 0,
+      fontSize: "calc(var(--text-scale-factor) * var(--font-height))",
+      "--scale-x": 1,
+      "--rotate": "0deg",
+      transform:
+        "rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv))",
+    },
+    "& .markedContent": { display: "contents" },
+    "& ::selection": { background: "rgb(var(--c-accent) / 0.3)" },
+    // Search-hit marks live inside the text layer wrapped around the
+    // matched glyphs; the wrapping code stamps the `hit` class on each.
+    "& mark.viewer-hit": {
+      backgroundColor: "rgb(var(--c-accent) / 0.35)",
+      color: "transparent",
+      borderRadius: "2px",
+    },
+    "& mark.viewer-hit.is-current": {
+      backgroundColor: "rgb(var(--c-accent) / 0.65)",
+    },
+  });
+
+  // Thumbnail tile in the side rail.
+  const thumbClass = make({
+    appearance: "none",
+    background: "none",
+    border: 0,
+    padding: 0,
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "3px",
+    cursor: "var(--cursor-pointer)",
+    color: "inherit",
+    "& .viewer-thumb-canvas": {
+      width: "116px",
+      height: "var(--thumb-h, 150px)",
+      background: "#fff",
+      border: "1px solid rgb(var(--c-fg) / 0.3)",
+      boxShadow: "0 1px 3px rgb(0 0 0 / 0.25)",
+      display: "block",
+      overflow: "hidden",
+    },
+    "& .viewer-thumb-canvas canvas": {
+      display: "block",
+      width: "100%",
+      height: "auto",
+    },
+    "& .viewer-thumb-num": { fontSize: "0.85em", opacity: 0.7 },
+    "&.is-selected .viewer-thumb-canvas": {
+      borderColor: "rgb(var(--c-accent))",
+      outline: "2px solid rgb(var(--c-accent) / 0.7)",
+    },
+    "&.is-selected .viewer-thumb-num": {
+      opacity: 1,
+      color: "rgb(var(--c-accent))",
+    },
+  });
+
+  // Search-result row.
+  const resultClass = make({
+    appearance: "none",
+    textAlign: "left",
+    background: "none",
+    border: 0,
+    borderBottom: "1px solid rgb(var(--c-fg) / 0.12)",
+    padding: "6px 10px",
+    cursor: "var(--cursor-pointer)",
+    color: "inherit",
+    display: "flex",
+    gap: "8px",
+    alignItems: "baseline",
+    font: "inherit",
+    "&:hover": { background: "rgb(var(--c-fg) / 0.06)" },
+    "&.is-current": { background: "rgb(var(--c-accent) / 0.18)" },
+    "& .viewer-result-page": {
+      flex: "0 0 auto",
+      opacity: 0.6,
+      fontSize: "0.85em",
+    },
+    "& .viewer-result-text": {
+      flex: "1 1 auto",
+      display: "-webkit-box",
+      WebkitLineClamp: 2,
+      lineClamp: 2,
+      WebkitBoxOrient: "vertical",
+      overflow: "hidden",
+    },
+    "& mark": {
+      background: "rgb(var(--c-accent) / 0.35)",
+      color: "inherit",
+      borderRadius: "2px",
+    },
+  });
+
+  // "+ N more" footer at the bottom of the result list when matches
+  // exceed RESULT_CAP.
+  const resultMoreClass = make({
+    padding: "8px 10px",
+    opacity: 0.6,
+    fontSize: "0.9em",
+  });
+
+  // Toolbar's page-number input — TextField doesn't accept `style:` (only
+  // `class: className`), so the chrome rules live in an emotion class
+  // generated here and applied via the ref callback below.
+  const pageInputClass = make({
+    width: "3.2em",
+    textAlign: "center",
+    background: "var(--bg-input)",
+    color: "rgb(var(--c-fg))",
+    border: "1px solid rgb(var(--c-fg) / 0.3)",
+    borderRadius: "3px",
+    padding: "2px 4px",
+    font: "inherit",
+  });
+
+  // Search panel's find input — same TextField-doesn't-take-style story.
+  const searchInputClass = make({
+    width: "100%",
+    boxSizing: "border-box",
+    background: "var(--bg-input)",
+    color: "rgb(var(--c-fg))",
+    border: "1px solid rgb(var(--c-fg) / 0.3)",
+    borderRadius: "3px",
+    padding: "4px 6px",
+    font: "inherit",
+  });
+
+  // Toolbar zoom Select — Select doesn't accept `style:` either, so we
+  // stamp the min-width via the ref like the inputs above.
+  const zoomSelectClass = make({ minWidth: "104px" });
+
   // Closure-local DOM refs captured via ref callbacks. Imperative
   // rendering paths read these (page slots column, thumbs, outline,
   // results list, text-layer search highlights).
   /** @type {HTMLElement | null} */ let scrollEl = null;
   /** @type {HTMLElement | null} */ let pagesEl = null;
   /** @type {HTMLElement | null} */ let thumbsEl = null;
-  /** @type {any} */ let outlineEl = null; // <cb-tree>
-  /** @type {any} */ let zoomSelectEl = null; // <cb-select>
+  /** @type {any} */ let outlineEl = null; // Tree widget host
+  /** @type {any} */ let zoomSelectEl = null; // Select widget host
   /** @type {HTMLInputElement | null} */ let pageInputEl = null;
   /** @type {HTMLInputElement | null} */ let searchInputEl = null;
   /** @type {HTMLElement | null} */ let resultsEl = null;
@@ -236,7 +463,7 @@ function Viewer() {
 
     for (let i = 0; i < numPages; i++) {
       const slot = document.createElement("div");
-      slot.className = "viewer-page";
+      slot.className = pageSlotClass;
       slot.dataset.index = String(i);
       slot.dataset.state = "";
       pagesEl.appendChild(slot);
@@ -330,7 +557,7 @@ function Viewer() {
     const vp = page.getViewport({ scale: s });
     const ratio = dpr();
     const canvas = document.createElement("canvas");
-    canvas.className = "viewer-canvas";
+    canvas.className = pageCanvasClass;
     canvas.width = Math.max(1, Math.floor(vp.width * ratio));
     canvas.height = Math.max(1, Math.floor(vp.height * ratio));
     canvas.style.width = `${vp.width}px`;
@@ -358,7 +585,7 @@ function Viewer() {
     }
 
     const textDiv = document.createElement("div");
-    textDiv.className = "textLayer";
+    textDiv.className = textLayerClass;
     textDiv.style.width = `${vp.width}px`;
     textDiv.style.height = `${vp.height}px`;
     textDiv.style.setProperty("--scale-factor", String(s));
@@ -579,11 +806,14 @@ function Viewer() {
     for (let i = 0; i < numPages; i++) {
       const d = baseDims[i];
       const t = document.createElement("button");
-      t.className = "viewer-thumb";
+      t.className = thumbClass;
       t.dataset.index = String(i);
       t.dataset.state = "";
       t.style.setProperty("--thumb-h", `${Math.round(THUMB_WIDTH * (d.h / d.w))}px`);
       const holder = document.createElement("span");
+      // Stays a stable class name so the &.is-selected .viewer-thumb-canvas
+      // and &.is-selected .viewer-thumb-num descendant selectors inside
+      // thumbClass match — those rules live on the parent's emotion class.
       holder.className = "viewer-thumb-canvas";
       const num = document.createElement("span");
       num.className = "viewer-thumb-num";
@@ -737,9 +967,11 @@ function Viewer() {
     const shown = matches.slice(0, RESULT_CAP);
     shown.forEach((m, k) => {
       const b = document.createElement("button");
-      b.className = "viewer-result";
+      b.className = resultClass;
       b.dataset.k = String(k);
       const pageTag = document.createElement("span");
+      // Plain class so the parent's emotion `& .viewer-result-page`
+      // descendant rule matches.
       pageTag.className = "viewer-result-page";
       pageTag.textContent = `p.${m.page + 1}`;
       const text = document.createElement("span");
@@ -755,7 +987,7 @@ function Viewer() {
     });
     if (matches.length > RESULT_CAP) {
       const more = document.createElement("div");
-      more.className = "viewer-result-more";
+      more.className = resultMoreClass;
       more.textContent = `+ ${matches.length - RESULT_CAP} more`;
       resultsEl.appendChild(more);
     }
@@ -763,7 +995,10 @@ function Viewer() {
 
   function markCurrentResult() {
     if (!resultsEl) return;
-    for (const b of resultsEl.querySelectorAll(".viewer-result")) {
+    // resultClass is an emotion-hashed name, so query by data-k to find
+    // the rendered rows and toggle `is-current` (matched by the parent's
+    // `&.is-current` rule inside resultClass).
+    for (const b of resultsEl.querySelectorAll("[data-k]")) {
       b.classList.toggle("is-current", Number(/** @type {any} */ (b).dataset.k) === search.current);
     }
   }
@@ -781,10 +1016,10 @@ function Viewer() {
     goToPage(m.page, { behavior: "auto" });
     await ensureRendered(m.page);
     applyHighlights(m.page);
-    const cur = slots[m.page]?.querySelector(".viewer-hit.is-current");
+    const cur = slots[m.page]?.querySelector("mark.viewer-hit.is-current");
     if (cur) /** @type {HTMLElement} */ (cur).scrollIntoView({ block: "center" });
     resultsEl
-      ?.querySelector(`.viewer-result[data-k="${k}"]`)
+      ?.querySelector(`[data-k="${k}"]`)
       ?.scrollIntoView({ block: "nearest" });
   }
 
@@ -800,10 +1035,17 @@ function Viewer() {
     layer.normalize();
   }
 
+  function textLayerOf(slot) {
+    // textLayerClass is an emotion hash; the textLayer is the only <div>
+    // child of the rendered slot (sibling to the canvas). Reach it
+    // positionally so we don't have to look up the generated class name.
+    return slot.querySelector("div");
+  }
+
   function clearAllHighlights() {
     for (const slot of slots) {
       if (slot.dataset.state === "rendered") {
-        const l = slot.querySelector(".textLayer");
+        const l = textLayerOf(slot);
         if (l) clearMarks(l);
       }
     }
@@ -812,7 +1054,7 @@ function Viewer() {
   function applyHighlights(pageIdx) {
     const slot = slots[pageIdx];
     if (!slot || slot.dataset.state !== "rendered") return;
-    const layer = slot.querySelector(".textLayer");
+    const layer = textLayerOf(slot);
     if (!layer) return;
     clearMarks(layer);
     if (!search.query) return;
@@ -836,6 +1078,8 @@ function Viewer() {
     for (let r = offs.length - 1; r >= 0; r--) {
       const mark = wrapRange(nodes, offs[r], offs[r] + qlen);
       if (mark) {
+        // `viewer-hit` is a plain class; the parent textLayer's emotion
+        // rules include `& mark.viewer-hit` / `& mark.viewer-hit.is-current`.
         mark.className = "viewer-hit";
         marks[r] = mark;
       }
@@ -973,12 +1217,15 @@ function Viewer() {
     runSearch(typeof v === "string" ? v : (searchInputEl?.value ?? ""));
   }, 200);
 
-  // ── Tree ────────────────────────────────────────────────────────
+  // ── View tree ───────────────────────────────────────────────────
 
   return VStack(
     {
-      className: "viewer-body",
-      style: { height: "100%" },
+      style: {
+        height: "100%",
+        minHeight: 0,
+        background: "var(--bg-window)",
+      },
     },
     // Root capture — used by setCurrentPage for activeElement check
     // (root.activeElement, not document.activeElement, since we're in
@@ -991,28 +1238,31 @@ function Viewer() {
         },
       },
       // ── Toolbar ──────────────────────────────────────────
+      // Toolbar widget writes its `class: "pcui-toolbar"` via setAttribute
+      // and the renderer's writeStyleProp would overwrite that if we
+      // passed style: directly. The former 2px gap (vs the widget's
+      // default 4px) is a tiny visual nicety; we leave it at the widget
+      // default rather than fight the cascade.
       Toolbar(
-        { className: "viewer-toolbar" },
-        Button({
-          className: "viewer-btn viewer-sidebar-toggle",
+        {},
+        ToolBtn({
           onClick: toggleSidebar,
           ref: (el) => tooltip(el, "Show / hide panel"),
           label: Icon({ name: "list-box" }),
         }),
-        Box({ className: "viewer-divider" }),
-        Button({
-          className: "viewer-btn viewer-prev",
+        Divider(),
+        ToolBtn({
           onClick: () => goToPage(currentPage - 1),
           ref: (el) => tooltip(el, "Previous page (↑)"),
           label: Icon({ name: "chevron-up" }),
         }),
         TextField({
-          className: "viewer-page-input",
           autocomplete: "off",
           spellcheck: false,
           ariaLabel: "Page number",
           ref: (el) => {
             pageInputEl = el;
+            el.classList.add(pageInputClass);
             tooltip(el, "Page number");
             el.value = ui.pageInputValue;
             el.setAttribute("inputmode", "numeric");
@@ -1028,22 +1278,22 @@ function Viewer() {
             });
           },
         }),
-        Label({ className: "viewer-page-total", text: () => ui.pageTotalText }),
-        Button({
-          className: "viewer-btn viewer-next",
+        Box(
+          { style: { opacity: 0.7, marginRight: "2px", whiteSpace: "nowrap" } },
+          Label({ text: () => ui.pageTotalText }),
+        ),
+        ToolBtn({
           onClick: () => goToPage(currentPage + 1),
           ref: (el) => tooltip(el, "Next page (↓)"),
           label: Icon({ name: "chevron-down" }),
         }),
-        Box({ className: "viewer-divider" }),
-        Button({
-          className: "viewer-btn viewer-zoom-out",
+        Divider(),
+        ToolBtn({
           onClick: zoomOut,
           ref: (el) => tooltip(el, "Zoom out (−)"),
           label: Icon({ name: "minus" }),
         }),
         Select({
-          className: "viewer-zoom-select",
           onChange: (val) => {
             if (val === "fit-width") setFit("width");
             else if (val === "fit-page") setFit("page");
@@ -1051,19 +1301,18 @@ function Viewer() {
           },
           ref: (el) => {
             zoomSelectEl = el;
+            el.classList.add(zoomSelectClass);
             tooltip(el, "Zoom");
             syncZoomSelect();
           },
         }),
-        Button({
-          className: "viewer-btn viewer-zoom-in",
+        ToolBtn({
           onClick: zoomIn,
           ref: (el) => tooltip(el, "Zoom in (+)"),
           label: Icon({ name: "plus" }),
         }),
-        Box({ className: "viewer-spacer" }),
-        Button({
-          className: "viewer-btn viewer-find-btn",
+        Spacer(),
+        ToolBtn({
           onClick: openFind,
           ref: (el) => tooltip(el, "Find (Ctrl/⌘+F)"),
           label: Icon({ name: "search" }),
@@ -1071,15 +1320,28 @@ function Viewer() {
       ),
       // ── Main split: sidebar + scroll area ────────────────
       HStack(
-        { className: "viewer-main" },
+        { style: { flex: "1 1 auto", minHeight: 0 } },
         Box(
           {
+            // Reactive width: when collapsed, the sidebar collapses to
+            // zero width with a quick easing — same behavior the former
+            // `.viewer-sidebar.is-collapsed` rule produced. The function-
+            // valued style re-evaluates on every ui.sidebarCollapsed flip.
             style: () => ({
-              className: "viewer-sidebar" + (ui.sidebarCollapsed ? " is-collapsed" : ""),
+              flex: ui.sidebarCollapsed ? "0 0 0" : `0 0 ${SIDEBAR_WIDTH}px`,
+              width: ui.sidebarCollapsed ? 0 : `${SIDEBAR_WIDTH}px`,
+              display: "flex",
+              flexDirection: "column",
+              minHeight: 0,
+              borderRight: ui.sidebarCollapsed
+                ? "0"
+                : "1px solid rgb(var(--c-fg) / 0.18)",
+              overflow: "hidden",
+              transition: "flex-basis 0.12s ease, width 0.12s ease",
             }),
           },
           Tabs({
-            className: "viewer-tabs",
+            style: { flex: "0 0 auto" },
             variant: "subtle",
             value: () => ui.activePanel,
             onChange: switchPanel,
@@ -1093,50 +1355,90 @@ function Viewer() {
             ],
           }),
           Box(
-            { className: "viewer-panels" },
+            { style: { flex: "1 1 auto", position: "relative", minHeight: 0 } },
+            // Pages panel — wraps the thumbnail column.
             Box(
               {
-                className: "viewer-panel viewer-panel-thumbs",
+                style: {
+                  position: "absolute",
+                  inset: 0,
+                  overflow: "auto",
+                  display: "flex",
+                  flexDirection: "column",
+                  // [hidden] zeroes display — emotion's nested branch
+                  // mirrors the former `.viewer-panel[hidden]` rule.
+                  "&[hidden]": { display: "none" },
+                },
                 "data-panel": "thumbs",
                 hidden: () => ui.activePanel !== "thumbs",
               },
               Box({
-                className: "viewer-thumbs",
+                style: {
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  gap: "10px",
+                  padding: "12px 8px",
+                },
                 ref: (el) => {
                   thumbsEl = el;
                 },
               }),
             ),
+            // Outline panel.
             Box(
               {
-                className: "viewer-panel viewer-panel-outline",
+                style: {
+                  position: "absolute",
+                  inset: 0,
+                  overflow: "auto",
+                  display: "flex",
+                  flexDirection: "column",
+                  "&[hidden]": { display: "none" },
+                },
                 "data-panel": "outline",
                 hidden: () => ui.activePanel !== "outline",
               },
-              Tree({
-                className: "viewer-outline",
-                hidden: () => ui.outlineHidden,
-                onSelect: onOutlineSelect,
-                ref: (el) => {
-                  outlineEl = el;
+              Box(
+                {
+                  // Outline pane occupies the panel's flex space and pads
+                  // its content; the Tree fills the wrapper. Visible only
+                  // when buildOutline found a document outline.
+                  style: { flex: "1 1 auto", padding: "4px", overflow: "auto" },
+                  hidden: () => ui.outlineHidden,
                 },
-              }),
-              Empty({
-                className: "viewer-outline-empty",
-                hidden: () => ui.outlineEmptyHidden,
-                text: "No contents in this document",
-              }),
+                Tree({
+                  onSelect: onOutlineSelect,
+                  ref: (el) => {
+                    outlineEl = el;
+                  },
+                }),
+              ),
+              Box(
+                {
+                  style: { margin: "16px 12px" },
+                  hidden: () => ui.outlineEmptyHidden,
+                },
+                Empty({ text: "No contents in this document" }),
+              ),
             ),
+            // Search panel.
             Box(
               {
-                className: "viewer-panel viewer-panel-search",
+                style: {
+                  position: "absolute",
+                  inset: 0,
+                  overflow: "auto",
+                  display: "flex",
+                  flexDirection: "column",
+                  "&[hidden]": { display: "none" },
+                },
                 "data-panel": "search",
                 hidden: () => ui.activePanel !== "search",
               },
               Box(
-                { className: "viewer-search-bar" },
+                { style: { flex: "0 0 auto", padding: "8px" } },
                 TextField({
-                  className: "viewer-search-input",
                   placeholder: "Find in document…",
                   autocomplete: "off",
                   spellcheck: false,
@@ -1144,6 +1446,7 @@ function Viewer() {
                   onInput: onSearchInput,
                   ref: (el) => {
                     searchInputEl = el;
+                    el.classList.add(searchInputClass);
                     el.addEventListener("keydown", (e) => {
                       if (e.key === "Enter") {
                         e.preventDefault();
@@ -1154,28 +1457,44 @@ function Viewer() {
                   },
                 }),
               ),
-              Label({
-                className: "viewer-search-summary",
-                hidden: () => !ui.searchSummaryVisible,
-                text: () => ui.searchSummaryText,
-              }),
+              Box(
+                {
+                  style: {
+                    flex: "0 0 auto",
+                    padding: "2px 10px 6px",
+                    opacity: 0.7,
+                    fontSize: "0.9em",
+                  },
+                  hidden: () => !ui.searchSummaryVisible,
+                },
+                Label({ text: () => ui.searchSummaryText }),
+              ),
               Box({
-                className: "viewer-results",
+                style: {
+                  flex: "1 1 auto",
+                  display: "flex",
+                  flexDirection: "column",
+                },
                 ref: (el) => {
                   resultsEl = el;
                 },
               }),
               Empty({
-                className: "viewer-search-empty",
                 hidden: () => !ui.searchEmptyVisible,
                 text: "No matches",
               }),
             ),
           ),
         ),
+        // Right pane — scrollable page column with empty / loading overlays.
         Box(
           {
-            className: "viewer-scroll",
+            style: {
+              flex: "1 1 auto",
+              position: "relative",
+              overflow: "auto",
+              background: "rgb(var(--c-fg) / 0.1)",
+            },
             ref: (el) => {
               scrollEl = el;
               el.addEventListener("scroll", onScroll, { passive: true });
@@ -1184,39 +1503,65 @@ function Viewer() {
             },
           },
           Box({
-            className: "viewer-pages",
+            style: {
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: "14px",
+              padding: "16px",
+              minHeight: "100%",
+              boxSizing: "border-box",
+            },
             ref: (el) => {
               pagesEl = el;
             },
           }),
-          Box(
-            {
-              className: "viewer-overlay viewer-empty",
-              hidden: () => !ui.emptyVisible,
-            },
-            Label({ className: "viewer-empty-msg", text: () => ui.emptyMsg }),
+          Overlay(
+            { hidden: () => !ui.emptyVisible },
+            Box(
+              { style: { opacity: 0.7, margin: 0 } },
+              Label({ text: () => ui.emptyMsg }),
+            ),
             Button({
-              className: "viewer-open-btn",
+              style: {
+                padding: "6px 16px",
+                background: "var(--bg-button)",
+                color: "rgb(var(--c-fg))",
+                border: "1px solid rgb(var(--c-fg) / 0.35)",
+                borderRadius: "4px",
+                cursor: "var(--cursor-pointer)",
+                font: "inherit",
+                "&:hover": { background: "rgb(var(--c-accent) / 0.15)" },
+              },
               onClick: openViaPicker,
               label: "Open PDF…",
             }),
           ),
-          Box(
-            {
-              className: "viewer-overlay viewer-loading",
-              hidden: () => !ui.loading,
-            },
-            Box({ className: "viewer-progress" }),
-            Box({ className: "viewer-loading-msg" }, "Opening…"),
+          Overlay(
+            { hidden: () => !ui.loading },
+            // The original used native <progress class="viewer-progress">
+            // (no determinate value, so the browser drew the indeterminate
+            // animation). A plain Box at 180px wide here keeps the layout
+            // identical without re-introducing a progress element — apps
+            // shouldn't add new <progress> bars under the pc-ui refactor
+            // unless they're actually progressing toward a known total.
+            Box({ style: { width: "180px" } }),
+            Box({ style: { opacity: 0.7, margin: 0 } }, "Opening…"),
           ),
         ),
       ),
       // ── Status bar ───────────────────────────────────────
+      // Statusbar children inherit user-select:text from the parent
+      // cb-statusbar block in css/base.css, so the page/zoom labels are
+      // copy-and-pasteable without needing the .cb-selectable utility.
       Statusbar(
-        { className: "viewer-status" },
-        Label({ className: "viewer-status-page cb-selectable", text: () => ui.statusPageText }),
-        Box({ className: "viewer-spacer" }),
-        Label({ className: "viewer-status-zoom cb-selectable", text: () => ui.statusZoomText }),
+        {},
+        Label({ text: () => ui.statusPageText }),
+        Spacer(),
+        Box(
+          { style: { fontVariantNumeric: "tabular-nums" } },
+          Label({ text: () => ui.statusZoomText }),
+        ),
       ),
     ),
   );
@@ -1230,7 +1575,6 @@ const factory = defineApp({
   minHeight: 360,
   noResize: false,
   noMaximize: false,
-  styles: [styleSheet],
   component: Viewer,
 });
 

@@ -32,15 +32,82 @@ import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
 import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 
-import { importCss } from "../../css-import.js";
 import { desktopIconSheet as buildDesktopIconSheet } from "../../lib/pc-ui-dom/widgets/desktop.js";
 // Adopted into each window's shadow root by mountWindow (manifest `styles`),
 // not the global document — the window is isolated. The Desktop widget
 // supplies .cb-marquee + .cb-tile-rename via desktopIconSheet() (was
 // css/cb-desktop-icon.css). Both mount inside the grid (shadow), so the
 // sheet adoption is required here.
-const styleSheet = importCss(import.meta.url, "./style.css");
 const desktopIconSheet = buildDesktopIconSheet();
+
+// Inline style objects for the JSX-level chrome. The `.cb-filer-sidebar`
+// has a tricky `[hidden]` rule (the inline display: flex outweighs UA
+// [hidden] { display: none }) — we apply the hide flip as a reactive
+// `style.display` instead of relying on the attribute.
+const filerOuterStyle = { display: "flex", flexDirection: "column", height: "100%" };
+const filerRootStyle = {
+  flex: "1 1 auto",
+  minHeight: 0,
+  display: "flex",
+  flexDirection: "column",
+};
+const filerToolbarStyle = {
+  flex: "0 0 auto",
+  display: "flex",
+  alignItems: "stretch",
+  gap: 6,
+  padding: 6,
+};
+const filerBodyStyle = {
+  flex: "1 1 auto",
+  minHeight: 0,
+  display: "flex",
+  flexDirection: "row",
+};
+const filerSidebarBaseStyle = {
+  flex: "0 0 var(--cb-filer-sidebar-w, 168px)",
+  minWidth: 0,
+  minHeight: 0,
+  display: "flex",
+  borderRight: "1px solid rgb(var(--c-accent) / 0.3)",
+  background: "rgb(var(--c-accent) / 0.03)",
+};
+const filerViewHostStyle = {
+  flex: "1 1 auto",
+  minWidth: 0,
+  display: "flex",
+  // The folder view child needs flex too — was `.cb-filer-view-host >
+  // .cb-folder-view { flex: 1 1 auto; min-width: 0 }`.
+  "& > .cb-folder-view": { flex: "1 1 auto", minWidth: 0 },
+};
+const filerStatusStyle = {
+  flex: "0 0 auto",
+  fontVariantNumeric: "tabular-nums",
+};
+const filerSidebarToggleStyle = {
+  flex: "0 0 auto",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  marginRight: 6,
+  padding: "1px 3px",
+  border: 0,
+  background: "transparent",
+  color: "inherit",
+  cursor: "var(--cursor-pointer)",
+  "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
+  '&[aria-pressed="true"]': { color: "rgb(var(--c-accent))" },
+  "& .px-icon": { width: 15, height: 15 },
+};
+const filerTreeStyle = {
+  flex: "1 1 auto",
+  minWidth: 0,
+  minHeight: 0,
+  padding: "4px 0",
+  // The Tree widget's branch labels resolve --cb-tree-branch-weight via
+  // var(), so this custom property still flows in after absorption.
+  "--cb-tree-branch-weight": "normal",
+};
 
 import { mountWindow, getInstanceWindow, clearInstanceCache } from "../../app-mount.js";
 import { appWindows } from "../../app-registry.js";
@@ -214,7 +281,6 @@ export async function openFiler(path = "/") {
     height: 320,
     isolated: true,
     styles: [
-      styleSheet,
       ...(pathBarSheet() ? [pathBarSheet()] : []),
       ...(folderViewSheet() ? [folderViewSheet()] : []),
       ...(viewToggleSheet() ? [viewToggleSheet()] : []),
@@ -223,12 +289,21 @@ export async function openFiler(path = "/") {
     // Solid renders the declarative shell into this container; refresh()
     // rebuilds the imperative bits (path bar / folder view) into the
     // captured hosts. setup runs after the body lands in the shadow
-    // root and we have `$root`. The .cb-filer rule in style.css
-    // (display:flex; flex-direction:column; height:100%) gives the
+    // root and we have `$root`. The flex-column rules (was `.cb-filer`
+    // in style.css) are applied inline so this outer host gives the
     // VStack root a determined-height flex slot to fill.
     body: () => {
       const container = document.createElement("div");
+      // Retain the `cb-filer` anchor — the setup() callback queries for
+      // it below via `win.$root.querySelector(".cb-filer")` to locate the
+      // Solid mount point. The flex-column styling (was `.cb-filer` in
+      // style.css) is applied inline so it doesn't depend on a sheet.
       container.className = "cb-filer";
+      Object.assign(container.style, {
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+      });
       return container;
     },
   });
@@ -590,21 +665,23 @@ function FilerBody(state, hooks) {
   onCleanup(() => {});
 
   return VStack(
-    { className: "cb-filer-root" },
+    { style: filerRootStyle },
     Box({
-      className: "cb-filer-toolbar",
+      style: filerToolbarStyle,
       ref: hooks.onMountToolbar,
     }),
     Box(
-      { className: "cb-filer-body" },
+      { style: filerBodyStyle },
       // Sidebar wrapper. Solid owns it; the persistent tree element is
       // appended on mount via this aside's ref. The aside is owned by
-      // Solid and persists across refresh()es; the `hidden` binding
-      // toggles visibility without rebuilding, so the tree stays
-      // parented for the window's lifetime.
+      // Solid and persists across refresh()es; we use a reactive `display`
+      // (not `hidden:`) because the inline `display: flex` outweighs the
+      // UA `[hidden] { display: none }` rule.
       Box({
-        className: "cb-filer-sidebar",
-        hidden: () => !state.sidebarVisible,
+        style: () => ({
+          ...filerSidebarBaseStyle,
+          display: state.sidebarVisible ? "flex" : "none",
+        }),
         ref: (el) => {
           if (hooks.treeEl && hooks.treeEl.parentNode !== el) {
             el.appendChild(hooks.treeEl);
@@ -612,14 +689,20 @@ function FilerBody(state, hooks) {
         },
       }),
       Box({
-        className: "cb-filer-view-host",
+        // Carries the legacy `cb-filer-view-host` anchor as a JS-set class
+        // — necessary because the shared cb-folder-view sheet has rules
+        // keyed on this descendant relationship. The `class:` field on Box
+        // wipes our emotion class, so re-add the layout via inline style
+        // (filerViewHostStyle above carries the same flex rules + the
+        // descendant `& > .cb-folder-view` matcher).
+        style: filerViewHostStyle,
         ref: hooks.onMountBody,
       }),
     ),
     Statusbar(
-      { className: "cb-filer-status" },
+      { style: filerStatusStyle },
       Button({
-        className: "cb-filer-sidebar-toggle",
+        style: filerSidebarToggleStyle,
         "aria-pressed": () => (state.sidebarVisible ? "true" : "false"),
         ariaLabel: () => (state.sidebarVisible ? "Hide sidebar" : "Show sidebar"),
         // Per-element tooltip — the global data-tooltip scraper can't
@@ -632,7 +715,6 @@ function FilerBody(state, hooks) {
         label: Icon({ name: "pixelarticons/v1:layout-sidebar-left", size: 15 }),
       }),
       Label({
-        className: "cb-filer-status-text",
         text: () => state.itemCount + " item" + (state.itemCount === 1 ? "" : "s"),
       }),
     ),

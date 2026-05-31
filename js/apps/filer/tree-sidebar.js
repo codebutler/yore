@@ -69,7 +69,6 @@ export function createFilerTree({ onNavigate } = {}) {
 
   const treeEl = /** @type {any} */ (
     Tree({
-      className: "cb-filer-tree",
       expanded,
       onSelect: ({ id }) => {
         if (id) onNavigate?.(id);
@@ -83,6 +82,19 @@ export function createFilerTree({ onNavigate } = {}) {
       },
     })
   );
+  // Was `.cb-filer-tree` — flex-fill the sidebar's column slot, with
+  // --cb-tree-branch-weight: normal overriding the widget's default bold
+  // branch label (folders read uniformly here — the twist + folder icon
+  // already signal which rows expand). Applied imperatively because Tree
+  // is constructed OUTSIDE any active pc-ui render context here, so a
+  // `style: {}` prop wouldn't get its per-window emotion class generated.
+  Object.assign(treeEl.style, {
+    flex: "1 1 auto",
+    minWidth: "0",
+    minHeight: "0",
+    padding: "4px 0",
+  });
+  treeEl.style.setProperty("--cb-tree-branch-weight", "normal");
 
   // Fetch a folder's subfolders as Tree nodes, probing one level deep
   // so childless folders render as leaves and folders with subfolders get

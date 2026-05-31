@@ -128,6 +128,7 @@ export function Tree(props) {
     className,
     hidden,
     ref,
+    style: callerStyle,
   } = props || {};
 
   // Widget state. Reactive — the children thunk re-reads them so any
@@ -335,7 +336,9 @@ export function Tree(props) {
   const hostProps = {
     role: "tree",
     tabindex: "0",
-    style: { className: hostClass },
+    // Merge caller's style on top of the widget's class hint so apps can
+    // pass `style: {}` and still get the widget's own class composition.
+    style: { ...(callerStyle || null), className: hostClass },
     hidden,
     ref: (el) => {
       host = el;

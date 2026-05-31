@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "sucrase":                   "3.35.0",
     "@mlc-ai/web-llm":           "0.2.83",
     "@browser-ai/web-llm":       "2.1.7",
     "ai":                        "6.0.0",

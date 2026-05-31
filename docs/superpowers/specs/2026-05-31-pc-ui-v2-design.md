@@ -1,0 +1,471 @@
+# pc-ui v2 — fresh-start design spec
+
+> **Status:** spec / pre-implementation
+> **Supersedes:** the in-progress refactor on branch `claude/jolly-sagan-aH8AO` (archived as proof of concept; see "Lessons from v1" appendix below)
+> **Related:** canvas backend → separate spec (`2026-05-31-pc-ui-canvas-design.md`)
+
+## Vision
+
+A web-served desktop SPA where every app is a **pure declarative description** of UI + business logic, composed from a rich widget catalog and a small set of curated services. Apps run inside hardened **SES Compartments** and have no access to DOM globals, network primitives, or storage APIs. The only way an app touches the page is by returning a widget tree; the only way an app touches I/O is by importing curated `pc-os/*` modules whose surface is shaped by the framework.
+
+If this works, "writing an app for pc" looks like writing a Flutter app: import widgets, compose them, no styling boilerplate, no DOM, no perf workarounds. The hosting infrastructure (DOM, Shadow roots, emotion, drag/resize/cluster wiring) becomes invisible to app authors.
+
+## Goals
+
+1. **Rich semantic widget catalog (~49 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
+2. **Zero DOM API access in app code.** Apps run in SES Compartments where `document`, `window`, `Element`, `XMLHttpRequest`, `IndexedDB`, etc. are not in scope. Apps physically cannot reach the DOM — not even if they try.
+3. **Webview `onLoad` callback is the only DOM seam.** Apps that drive foreign HTML (Surf, Mail body preview, Text markdown preview) get a reference to the iframe's contentWindow inside `onLoad`. The lint + module-map setup carves out exactly this one path; everywhere else, DOM is unreachable.
+4. **Lightly-styled apps.** App code reads as widget composition + business logic + service calls. No 50-line `bodyStyle = {...}` objects at module top. No `el.classList.add(...)` for state. No `document.createElement(...)` for structure.
+5. **Behavioral parity with the current desktop.** Every window-chrome feature (drag, resize, modal, sheet, dock, cluster, sticky, alwaysOnTop, utility, document-mode, noTitlebar, dragAnywhere) works from day one via the `Window({...})` widget's prop surface.
+6. **App-driven catalog rollout.** Build widgets only as apps need them. Filer first, then Calc, Text, Mail, Page+Sheet, Calendar+Viewer, then the long tail. The "what variants does Tabs need" question is answered by which apps actually use Tabs.
+
+## Non-goals
+
+- **Canvas-rendering backend.** Out of scope; tracked in `2026-05-31-pc-ui-canvas-design.md`. The Canvas primitive (`<canvas>` escape hatch) is in this spec because non-canvas apps still occasionally need a canvas (Slide's stage, Paint's surface). The full `pc-ui-canvas` backend that renders widgets to canvas is the separate spec.
+- **Animation primitives.** Apps express animation via CSS keyframes inline through emotion (`style: { "@keyframes ...": {...}, animation: "..." }`). No `useAnimation()` hook, no `<Animated/>` widget. Adequate for the OS-feel transitions current apps have.
+- **Performance optimization.** Explicitly out of scope for v1. The framework prioritizes correctness, ergonomics, and the "no DOM in apps" property over raw speed. SES Compartments add some startup overhead per app; the per-window emotion instance has hash-lookup cost; the catalog's reactive widgets re-render on signal changes. All of these will be revisited only if real-use shows them blocking.
+- **Backwards compatibility with current apps.** The current branch's apps are throw-and-replace. Business logic copies over; UI code is rewritten from scratch against the new catalog.
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ index.html + js/system/  (NOT sandboxed; can touch DOM)     │
+│  ├─ boot.js                                                 │
+│  ├─ sandbox-host.js     ── spawns SES Compartments per app  │
+│  ├─ registry.js                                             │
+│  ├─ window-manager/     ── focus, modal/sheet, drag, dock   │
+│  ├─ desktop/            ── icon layout, marquee             │
+│  ├─ taskbar/                                                │
+│  ├─ start-menu/                                             │
+│  ├─ dialog-host.js                                          │
+│  └─ services backing pc-os/* (vfs, network, identity, ...)  │
+│                                                             │
+│  System chrome BUILT FROM widgets (uses pc-ui catalog).     │
+│  Lint rule: `document`/`window`/raw DOM allowed ONLY here.  │
+└─────────────────────────────────────────────────────────────┘
+                              │ spawns
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│ SES Compartment — one per launched app                       │
+│  endowments: {}                                              │
+│  module map:                                                 │
+│    "pc-ui"            → js/lib/pc-ui-dom/index.js           │
+│    "pc-os/vfs"        → js/lib/pc-os/vfs.js                 │
+│    "pc-os/network"    → js/lib/pc-os/network.js             │
+│    "pc-os/identity"   → js/lib/pc-os/identity.js            │
+│    "pc-os/mail"       → js/lib/pc-os/mail.js                │
+│    "pc-os/buddies"    → js/lib/pc-os/buddies.js             │
+│    "pc-os/storage"    → js/lib/pc-os/storage.js             │
+│    "pc-os/time"       → js/lib/pc-os/time.js                │
+│    "pc-os/lifecycle"  → js/lib/pc-os/lifecycle.js           │
+│    "pc-os/bus"        → js/lib/pc-os/bus.js                 │
+│    "pc-os/dialog"     → js/lib/pc-os/dialog.js              │
+│    "pc-os/files"      → js/lib/pc-os/files.js               │
+│    "pc-os/notifications" → js/lib/pc-os/notifications.js    │
+│    "pc-os-widgets/files"  → js/lib/pc-os-widgets/files.js   │
+│    "pc-os-widgets/collab" → js/lib/pc-os-widgets/collab.js  │
+│                                                              │
+│  // js/apps/<id>/index.js, loaded into the compartment       │
+│  import { Window, Sidebar, ListView } from "pc-ui";          │
+│  import { vfs } from "pc-os/vfs";                            │
+│  import { onBeforeQuit } from "pc-os/lifecycle";             │
+│                                                              │
+│  export function App() {                                     │
+│    const files = vfs.list("/Home");                          │
+│    onBeforeQuit(() => persistState());                       │
+│    return Window({...}, Sidebar({...}), ListView({...}));    │
+│  }                                                           │
+└─────────────────────────────────────────────────────────────┘
+                              │ returns
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│ Widget tree (pure data — emitted by app)                    │
+└─────────────────────────────────────────────────────────────┘
+                              │ rendered by
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│ pc-ui-dom renderer (Solid universal renderer)                │
+│  - per-window emotion css() instance                         │
+│  - mounts into Shadow DOM inside cb-body                     │
+│  - Real DOM under the hood; app never sees it                │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Layers
+
+- **`js/lib/pc-ui/`** — universal layer. Primitives + universal widgets that work on any backend.
+- **`js/lib/pc-ui-dom/`** — DOM backend. The renderer (Solid universal renderer + per-window emotion + Shadow DOM mount) plus every widget that's DOM-specific.
+- **`js/lib/pc-os/`** — services apps consume via SES module map. Thin facades over implementations in `js/system/`.
+- **`js/lib/pc-os-widgets/`** — optional widget libraries apps import as needed. `files` (PathBar, ViewToggle, FolderView). `collab` (CollabStatus).
+- **`js/system/`** — framework code. NOT sandboxed. Builds the boot sequence, registry, taskbar, desktop, start menu, window manager, modal host, sandbox host. Uses pc-ui widgets for its own chrome. The only place lint allows `document.*` access.
+- **`js/apps/<id>/`** — each app, loaded into its own SES Compartment when launched.
+
+### Sandboxing
+
+- Endo / SES shim loaded at boot before any app launches.
+- `js/system/sandbox-host.js` exposes `loadApp(id) → Promise<AppModule>`:
+  1. Fetch `js/apps/<id>/index.js` source.
+  2. Create a new Compartment with `endowments: {}` and `moduleMap: { ... }` resolving `pc-ui` / `pc-os/*` / `pc-os-widgets/*` to the host's already-instantiated module records (Endo's `StaticModuleRecord` flow).
+  3. Compartment evaluates the app module. The module exports `App`.
+  4. Host calls `App()` inside the registered window-mount lifecycle; the returned widget tree gets passed to the DOM renderer.
+- Apps cannot escape the compartment via:
+  - `eval` (disabled by SES)
+  - `Function` constructor (disabled by SES)
+  - dynamic `import()` (only resolves to the module map)
+  - prototype mutation (frozen built-ins)
+- The Webview widget's `onLoad: (frameWin) => {...}` callback is the single carved-out seam. The lint rule allows DOM API access *inside* an `onLoad` callback body. Verified at PR time; not enforceable at runtime (the callback runs inside the compartment, but `frameWin` is a real `Window` reference passed across the boundary).
+
+### Module imports inside an app
+
+```js
+// js/apps/filer/index.js — loaded into a SES Compartment
+
+import {
+  Window, Sidebar, SidebarSection, SidebarItem,
+  Toolbar, ToolButton, Statusbar,
+  ListView, ListTile, Tree,
+} from "pc-ui";
+import { vfs } from "pc-os/vfs";
+import { onBeforeQuit, onBeforeClose } from "pc-os/lifecycle";
+import { pickPath } from "pc-os/files";
+import { PathBar, ViewToggle, FolderView } from "pc-os-widgets/files";
+
+export function App() {
+  // ...
+  return Window({ title: "Filer", width: 720, height: 480 },
+    Toolbar({}, ...),
+    Sidebar({...}),
+    FolderView({...}),
+    Statusbar({...}),
+  );
+}
+```
+
+### App lifecycle
+
+The system controls the app's lifetime — launch, hide, restore, quit. Apps participate via:
+
+- **`App()` runs every time** the system mounts a window. For singleton apps it runs once. For multi-window apps (Filer with one window per folder, Buddies with one IM window per buddy), the system calls `App()` per window and the returned widget tree is the WindowTree for that window.
+- **Solid's reactive lifecycle** handles per-widget mount/unmount and effect/cleanup automatically.
+- **`pc-os/lifecycle` hooks** for cross-cutting concerns:
+  - `onBeforeQuit(handler)` — fired before the system tears the app down via `quitApp(id)`.
+  - `onBeforeClose(win, handler) → boolean` — fired before a specific window closes; returning `false` (or a promise resolving to false) aborts the close. Used by document apps for "unsaved changes" prompts.
+  - `onPageHide(handler)` — fired on browser `pagehide` event; apps flush state.
+- **`DocumentWindow` widget** owns save/draft/dirty/rename/recents for document apps. Apps describe the file type and supply the editor body; the widget handles the rest.
+
+## Widget catalog (49 widgets)
+
+### `js/lib/pc-ui/` — universal (10 widgets)
+
+| Path | Exports |
+|---|---|
+| `primitives.js` | `Box`, `Text`, `Image` |
+| `styled.js` | `styled` (factory) |
+| `widgets/canvas.js` | `Canvas` |
+| `widgets/stack.js` | `VStack`, `HStack`, `Grid` |
+| `widgets/label.js` | `Label` (variants: `default`/`muted`/`caption`/`heading`/`code`/`link`/`value`; sizes `sm`/`md`/`lg`) |
+| `widgets/button.js` | `Button` (variants: `default`/`primary`/`subtle`/`ghost`/`link`/`toolbar`/`mini`; sizes `sm`/`md`/`lg`) |
+| `widgets/icon.js` | `Icon` (props: `name`, `size`, `color`) |
+| `widgets/tooltip.js` | `Tooltip` (declarative wrapper) |
+
+### `js/lib/pc-ui-dom/widgets/` — DOM backend (39 widgets)
+
+**Form (8)**
+
+| Path | Exports |
+|---|---|
+| `text-field.js` | `TextField` (variants: `default`/`search`/`inline`; sizes `sm`/`md`) |
+| `text-area.js` | `TextArea` |
+| `checkbox.js` | `Checkbox` (variant: `switch`; sizes `sm`/`md`) |
+| `radio.js` | `Radio` |
+| `slider.js` | `Slider` (variant: `compact`) |
+| `select.js` | `Select` (variants: `default`/`inline`; sizes `sm`/`md`) |
+| `color-picker.js` | `ColorPicker` |
+| `form-field.js` | `FormField` (label + helper + error wrapper) |
+
+**Content (4)**
+
+| Path | Exports |
+|---|---|
+| `identicon.js` | `Identicon` (seeded geometric pattern from a pubkey/hash) |
+| `badge.js` | `Badge` (count or dot) |
+| `banner.js` | `Banner` (read-only, unsaved, info, warning) |
+| `chip.js` | `Chip` (tag/filter/status pill) |
+
+**Layout / chrome (7)**
+
+| Path | Exports |
+|---|---|
+| `card.js` | `Card` (bordered panel) |
+| `splitter.js` | `Splitter` (draggable divider; horizontal/vertical) |
+| `divider.js` | `Divider` (static rule) |
+| `sidebar.js` | `Sidebar`, `SidebarSection`, `SidebarItem` (variants: `default`/`compact`; densities `default`/`tight`) |
+| `toolbar.js` | `Toolbar`, `ToolButton`, `MenuButton` (variants: `default`/`floating`/`card`; densities `default`/`compact`) |
+| `statusbar.js` | `Statusbar` (densities `default`/`compact`; `selectable` flag) |
+| `app-bar.js` | `AppBar` (top action bar; used by document apps and full-page apps) |
+
+**Navigation / selection (6)**
+
+| Path | Exports |
+|---|---|
+| `tabs.js` | `Tabs` (variants: `default`/`subtle`/`segmented`/`pills`; sizes `sm`/`md`) |
+| `menu.js` | `Menu` (declarative popup) |
+| `context-menu.js` | `ContextMenu` (right-click) |
+| `list-tile.js` | `ListTile` (leading + title + subtitle + trailing) |
+| `list-view.js` | `ListView` (**virtualized list — solves the perf gap that pushed Phase 2 apps into imperative DOM**) |
+| `tree.js` | `Tree` (data-driven, expand/collapse + selection) |
+
+**Data (3)**
+
+| Path | Exports |
+|---|---|
+| `table.js` | `Table` (TanStack-backed data grid; variants `default`/`compact`/`comfortable`) |
+| `empty.js` | `Empty` (variants: `default`/`overlay`; sizes `sm`/`md`/`lg`) |
+| `progress.js` | `Progress` (variants: `default`/`thin`/`spinner`/`indeterminate-pulse`) |
+
+**Window (3)**
+
+| Path | Exports |
+|---|---|
+| `window.js` | `Window` (full chrome opts via props — see Window Chrome section) |
+| `document-window.js` | `DocumentWindow` (save/draft/dirty/rename/recents/exporter for Page/Sheet/Text/Paint) |
+| `dialog.js` | `Dialog` (base; used by `pc-os/dialog` imperative functions internally) |
+
+**Media (4)**
+
+| Path | Exports |
+|---|---|
+| `img.js` | `Img` (raw `<img>`) |
+| `video.js` | `Video` |
+| `audio.js` | `Audio` |
+| `webview.js` | `Webview` (`<iframe sandbox>`; `onLoad: (frameWin) => {...}` is the sole DOM seam) |
+
+**System chrome (4)** — used by `js/system/`; not commonly used by apps but exported uniformly
+
+| Path | Exports |
+|---|---|
+| `taskbar.js` | `Taskbar`, `TaskButton`, `TrayIcon`, `Clock`, `StartButton`, `ShowDesktopButton`, `QuickLaunchIcon` |
+| `desktop.js` | `Desktop`, `DesktopIcon` |
+| `start-menu.js` | `StartMenu` |
+| `boot-curtain.js` | `BootCurtain` |
+
+### `js/lib/pc-os/` — services (12 modules)
+
+Exposed to app compartments via SES module map. NOT widgets — these are imperative service APIs.
+
+| Module | Surface |
+|---|---|
+| `pc-os/vfs` | `stat`, `list`, `readBlob`, `readURL`, `write`, `mkdir`, `moveToTrash`, `pathFor`, `subscribe` |
+| `pc-os/network` | `ensureOnline`, `getTrystero`, presence helpers |
+| `pc-os/identity` | `current`, `loadOrCreate`, `setScreenName`, `setProfile`, `setPref` |
+| `pc-os/mail` | `sendEnvelope`, `TOPIC_RECEIVED`, store helpers |
+| `pc-os/buddies` | `getRoster`, `getStatus`, `joinChatRoom`, `broadcastPresence` |
+| `pc-os/storage` | typed key/value (localStorage facade with namespacing per app) |
+| `pc-os/time` | `now()` (mockable wall clock) |
+| `pc-os/lifecycle` | `onBeforeQuit`, `onBeforeClose`, `onPageHide` |
+| `pc-os/bus` | `on(topic, handler)`, `emit(topic, payload)` |
+| `pc-os/dialog` | imperative: `alertDialog`, `confirmDialog`, `promptDialog`, `customDialog` |
+| `pc-os/files` | imperative: `pickPath`, `showProperties`, `openQuickLook` |
+| `pc-os/notifications` | `showToast`, `showSnackbar` |
+
+### `js/lib/pc-os-widgets/` — optional widget libs (4 widgets across 2 libs)
+
+| Path | Exports |
+|---|---|
+| `pc-os-widgets/files` | `PathBar`, `ViewToggle`, `FolderView` |
+| `pc-os-widgets/collab` | `CollabStatus` (was ShareStatus on v1 branch) |
+
+## Window chrome
+
+`Window({...})` accepts every option today's `mountWindow` takes. Behavioral parity from day one.
+
+```ts
+Window({
+  // Identity
+  title: string,
+  label?: string,
+  labelSuffix?: string,
+  group?: string,
+  groupLead?: boolean,
+
+  // Geometry
+  width: number, height: number,
+  minWidth?: number, minHeight?: number,
+  center?: boolean,
+
+  // Caching
+  singleton?: boolean,
+  instanceKey?: string | number,
+
+  // Chrome opts
+  modal?: boolean,
+  sheet?: WindowRef,
+  utility?: boolean,
+  sticky?: boolean,
+  alwaysOnTop?: boolean,
+  noClose?: boolean,
+  noMinimize?: boolean,
+  noMaximize?: boolean,
+  noTitlebar?: boolean,
+  noResize?: boolean,
+  resizeY?: boolean,
+  dragAnywhere?: boolean,
+  noActivate?: boolean,
+  noTaskButton?: boolean,
+  trayId?: string,
+  classNames?: string,
+  minimized?: boolean,
+  minId?: string,
+
+  // Cluster + dock
+  dockTo?: string,
+  dockSide?: "top" | "bottom" | "left" | "right",
+  dockAlign?: "start" | "center" | "end",
+  userClosed?: boolean,
+
+  // Lifecycle
+  onClose?: (win) => void,
+}, ...children)
+```
+
+The detailed semantics of every option are inherited from the current `js/components/cb-window.js` + `js/app-mount.js` behavioral spec. The new implementation lives in `js/lib/pc-ui-dom/widgets/window.js` and is rewritten from scratch, but the prop surface + observable behavior matches today's parity.
+
+## System code (`js/system/`)
+
+Framework code that is NOT sandboxed. The lint rule allows `document.*` / `window.*` / raw DOM here.
+
+```
+js/system/
+├── boot.js                 # entrypoint; loads SES shim, mounts boot curtain
+├── sandbox-host.js         # spawns SES Compartments per app
+├── registry.js             # app registry + launch
+├── window-manager/         # focus stack, modal/sheet host, drag, resize, cluster, dock
+├── desktop/                # icon layout, marquee, multi-select
+├── taskbar/                # consumes pc-ui Taskbar widget; manages tray + task buttons
+├── start-menu/             # consumes pc-ui StartMenu widget; menu data
+├── dialog-host.js          # backs pc-os/dialog imperative functions
+├── modal-host.js           # mounts <dialog> for modal windows
+└── services/               # implementations behind pc-os/* facades
+    ├── vfs/                # was js/vfs/
+    ├── network/            # was js/network/
+    ├── mail/               # was js/mail/
+    ├── buddies/            # was js/buddies/
+    ├── identity.js         # was js/identity.js
+    ├── time.js             # was js/time.js
+    └── bus.js              # was js/bus.js
+```
+
+System chrome (taskbar, desktop, start menu) is **built FROM pc-ui widgets** — the consistency win is that the framework itself uses the same catalog apps use. Lint allows DOM access here for the bits that aren't widget-expressible (Trystero room subscriptions, IndexedDB connections, the SES sandbox spawn itself).
+
+## Test strategy
+
+### Per-widget tests
+Every widget in the catalog ships with:
+1. **Unit test** (bun test) against a fake DOM (likely jsdom or a tiny custom shim). Asserts output structure + variant behavior + reactive prop updates.
+2. **Spec page entry** in a dedicated "Widget Spec" system app (`/Settings/Widget Spec` or similar). Each entry renders the widget across all variants × sizes × states. This serves both as living documentation for app authors and as the visual diff baseline.
+
+### Apps
+- **Playwright smoke** per app — opens the app via the registry, asserts no console errors, asserts a few key DOM nodes are present.
+- **Visual diff** — Playwright screenshots every shipped app + every spec-page entry on every PR; pixel-diffs against the baseline. The diff harness is reused from this branch's `scripts/visual/`.
+
+### Integration
+- **`bunx tsc -p jsconfig.json`** clean on every commit.
+- **Lint rule for the DOM ban**: oxlint or custom AST checker that flags `document.*`/`window.*`/`Element` references outside `js/system/` and outside `Webview` `onLoad` callbacks.
+- **Lint rule for app imports**: app files (`js/apps/**/*.js`) may import only from `pc-ui`, `pc-os/*`, `pc-os-widgets/*`, and bare ES standard libs. No `../../system/...` or similar.
+
+## Rollout (app-driven)
+
+Build widgets driven by app needs, not by spec completeness. Each phase ends with a real, shipping app.
+
+### Phase 0 — Bootstrap (1 sprint)
+- Endo / SES shim loaded at boot.
+- `js/system/sandbox-host.js` minimal: spawn a Compartment, load a hello-world app, mount its widget tree.
+- Solid renderer + per-window emotion + Shadow DOM plumbing (carried from current branch as-is).
+- Lint rule wiring (DOM ban enforced; app-import allowlist enforced).
+- A hello-world app: one Window containing one Label.
+
+### Phase 1 — Foundation (1 sprint)
+- 5 primitives (Box, Text, Image, Canvas, Stack).
+- 5 universal widgets (Label, Button, Icon, Tooltip, styled).
+- Window widget with full chrome opt prop surface.
+- Spec page app skeleton.
+
+### Phase 2 — Filer (1-2 sprints)
+- Drives: Sidebar, Toolbar (+ToolButton/MenuButton), Statusbar, Tree, ListTile, ListView, ContextMenu, Dialog, FormField.
+- Plus `pc-os-widgets/files`: PathBar, ViewToggle, FolderView.
+- Plus `pc-os/vfs`, `pc-os/dialog`, `pc-os/files`.
+- End: Filer fully working, no DOM access from app code, no inline `style: {}` beyond ~3 incidental cases.
+
+### Phase 3 — Calculator (1 day)
+- Tiny app. Drives Button variants × sizes definitively.
+- Demonstrates a singleton app with simple reactive state.
+
+### Phase 4 — Text editor (1 sprint)
+- Drives: DocumentWindow, TextField, TextArea, CollabStatus (from pc-os-widgets/collab), Webview (markdown preview pane).
+- `pc-os/lifecycle`: `onBeforeClose` for dirty-prompt.
+
+### Phase 5 — Mail (1-2 sprints)
+- Drives: Table, FormField, Webview (HTML body render with `onLoad` callback for link interception), Avatar/Identicon, Banner.
+- `pc-os/mail`, `pc-os/identity`, `pc-os/notifications`.
+- Multi-window: compose opens a separate Window.
+
+### Phase 6 — Page + Sheet (2 sprints)
+- Drives: complex Table interactions, more form widgets, possibly AppBar.
+- Document apps fully exercise DocumentWindow.
+
+### Phase 7 — Calendar + Viewer + Hearts + Solitaire (2-3 sprints)
+- Validates Tabs (all 4 variants — Calendar `segmented`, Viewer `subtle`).
+- Hearts / Solitaire validate CSS-keyframe-based card animation.
+- Viewer validates Canvas primitive (for PDF page render) and ListView for thumbnails.
+
+### Phase 8 — Long tail (open-ended)
+- The remaining 30+ apps. Should be mechanical at this point — catalog is settled, patterns are established.
+- Visual-regression apps that don't go through this branch's POC: Notes, Tasks, Groove, Settings, etc.
+
+### Canvas-rendering apps
+Doom, Pinball, Mines, Tetris, toy shells, the Paint canvas, the Slide stage canvas, the Amp viz — all wait for the canvas spec (`2026-05-31-pc-ui-canvas-design.md`).
+
+## What carries over from the v1 branch
+
+The v1 branch (`claude/jolly-sagan-aH8AO`) is treated as proof-of-concept. Specifically reusable:
+
+| What | Where it lives now | Why kept |
+|---|---|---|
+| Solid universal renderer + per-window emotion + Shadow DOM | `js/lib/pc-ui-dom/{renderer,emotion-css,inject-global}.js` | The core works; the failure was the catalog + app shape on top of it |
+| VFS implementation | `js/vfs/` → `js/system/services/vfs/` | Solid; no change needed |
+| Cross-app services (identity, mail, buddies, network) | `js/mail/`, `js/buddies/`, `js/network/`, `js/identity.js` → `js/system/services/*` | Protocol + state; UI was peeled off |
+| Vendored deps + build pipeline | `vendor/` + `vendor/build.sh` | Stable; same toolchain |
+| Visual diff harness | `scripts/visual/` | Reused as-is |
+| Tokens + cursors + reset | `css/tokens.css`, `css/cursors.css`, `css/reset.css` | Final state of v1's Phase 4 |
+| Window-chrome behavioral spec | Distilled from `js/components/cb-window.js` (v1) into prose in this spec | The new Window widget implements this spec from scratch |
+| Webview widget | `js/lib/pc-ui-dom/widgets/webview.js` (v1) | Concept correct; needs `onLoad` callback added |
+| `styled()` factory | `js/lib/pc-ui/styled.js` (v1) | Correct shape |
+
+Explicitly NOT carried over: the rest of the v1 widget files, the per-app UI code, the cb-* custom element registrations (kept on v1 as Inert tags for legacy CSS selectors; new code uses real widgets from day one).
+
+## Lessons from v1 (informing this spec)
+
+The v1 branch made real progress (35 CSS files → 4; 656 className → ~20; full cb-* absorption) but stalled at the architectural goal because the approach was bottom-up: delete CSS, mass-convert className to inline `style: {}`. The result was apps that traded `className: "foo"` + a CSS file for `style: {...}` + a 50-line bodyStyle object at module top — sideways move.
+
+This spec inverts the approach: build the rich widget catalog **first**, then port apps. Apps then express themselves as widget composition + business logic, with inline `style: {}` rare and `el.style.X` impossible (sandbox).
+
+Other lessons baked into this spec:
+
+1. **Widget variants are non-optional.** v1's Button shipped with one variant (`default`) and apps used `styled(Button, {...})` everywhere to make their app-specific variants. The new catalog ships every needed variant in the widget, and `styled()` is for one-off shapes.
+2. **DOM ban needs runtime teeth.** v1 had a lint warning for `className` deprecation; apps still drifted toward imperative DOM as escape hatch. SES Compartments make the escape physically unreachable.
+3. **List virtualization is a primitive, not an optimization.** v1's apps (glyphs 2000 tiles, internals process list, wire search results) reached for imperative `document.createElement` loops because pc-ui had no virtualized list. `ListView` ships as a v1 widget specifically to solve this.
+4. **Domain reusables don't pollute the core catalog.** v1 had PathBar/ViewToggle/FolderView under `js/` root as system utilities; apps imported them ad-hoc. v2 puts them in their own `pc-os-widgets/files` package so the core catalog stays semantic.
+5. **System chrome should consume the same widgets.** v1 had a parallel imperative DOM path for taskbar/desktop/start-menu. v2 has system chrome built from the same pc-ui widgets apps use — one path, one mental model.
+
+## Open questions / risks
+
+- **SES shim weight.** ~70KB. Acceptable per "performance is not a consideration" but flagged.
+- **Endo module map setup for Solid + emotion.** Both libraries do prototype-frozen-incompatible things in places. May need careful Compartment setup (Solid uses `Symbol.iterator`; emotion uses cssesc). Phase 0 spike will surface specifics.
+- **Webview `onLoad` callback semantics across the SES boundary.** The `frameWin` passed to the callback is a real `Window` (foreign realm). Membrane considerations: the callback runs inside the app's compartment, but `frameWin` is from the host realm. May need a thin proxy.
+- **Lint enforcement.** oxlint custom-rule support is the dependency. If oxlint doesn't support a custom DOM-ban rule, falls back to a custom AST script in CI.
+- **Spec page authoring effort.** ~49 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
+
+## Out of scope (separate issue)
+
+Canvas rendering — `pc-ui-canvas` backend + canvas-rendering apps (Doom, Pinball, Mines, Tetris, toy shells, full Paint surface, Slide stage, Amp viz). Tracked in `docs/superpowers/specs/2026-05-31-pc-ui-canvas-design.md`.

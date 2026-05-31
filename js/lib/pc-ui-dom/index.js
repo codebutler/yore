@@ -70,6 +70,7 @@ export { Slider } from "./widgets/slider.js";
 
 // ── Media widgets ────────────────────────────────────────────────────
 export { Iframe, Video, Audio, Progress, Color, Img } from "./widgets/media.js";
+export { Webview } from "./widgets/webview.js";
 
 // ── OS-chrome wrappers (cb-* custom elements) ───────────────────────
 export { Tabs } from "./widgets/tabs.js";

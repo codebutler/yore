@@ -6,16 +6,14 @@
 // parent series; delete prompts for "this instance vs entire series"
 // because skipping a single occurrence (via exdate) is the common case
 // recurring users want.
-
-import { importCss } from "../../css-import.js";
-// Adopted into this window's shadow root by mountWindow (manifest `styles`),
-// not the global document — the window is isolated. Same cached sheet the
-// main Calendar window uses (importCss is per-URL cached).
-const styleSheet = importCss(import.meta.url, "./style.css");
+//
+// Phase 2: the editor body builds its DOM imperatively inline (no
+// template.html, no stylesheet). Element refs are captured directly
+// into the `els` bag as the tree is built — no className-based
+// querySelector dance.
 
 import { mountWindow } from "../../app-mount.js";
 import { isMobile } from "../../mobile.js";
-import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup, closeWindow } from "../../window-actions.js";
 import { confirmDialog } from "../../dialog.js";
 import { openContextMenu } from "../../context-menu.js";
@@ -36,6 +34,528 @@ import { now } from "../../time.js";
 
 let counter = 0;
 
+// ── Style atoms ─────────────────────────────────────────────────────
+const BODY_STYLE = {
+  width: "100%",
+  height: "100%",
+  minWidth: 0,
+  minHeight: 0,
+  boxSizing: "border-box",
+  display: "flex",
+  flexDirection: "column",
+  background: "var(--bg-window)",
+  color: "rgb(var(--c-fg))",
+  fontFamily: "'VT323', monospace",
+  padding: "10px",
+  gap: "8px",
+  overflowY: "auto",
+};
+const ROW_STYLE = {
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  fontSize: "14px",
+};
+const ROW_NOTES_OVERRIDE = {
+  alignItems: "flex-start",
+  flex: "1 1 auto",
+  minHeight: 0,
+};
+const LABEL_STYLE = {
+  flex: "0 0 70px",
+  color: "rgb(var(--c-fg) / 0.7)",
+  fontSize: "13px",
+  textAlign: "right",
+};
+const TEXT_INPUT_STYLE = { flex: "1 1 auto", minWidth: 0 };
+const NOTES_STYLE = {
+  flex: "1 1 auto",
+  width: "100%",
+  resize: "vertical",
+  minHeight: "60px",
+  minWidth: 0,
+};
+const WHEN_WRAP_STYLE = {
+  display: "flex",
+  gap: "4px",
+  alignItems: "center",
+  flexWrap: "wrap",
+  flex: "1 1 auto",
+};
+const DATE_INPUT_STYLE = { flex: "0 1 120px" };
+const TIME_INPUT_STYLE = { flex: "0 1 90px" };
+const DASH_STYLE = { color: "rgb(var(--c-fg) / 0.5)" };
+const CHECKBOX_LABEL_STYLE = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "4px",
+  fontSize: "13px",
+  cursor: "var(--cursor-pointer)",
+};
+// `select-btn` look — mirrors Mail's compose To picker.
+const SELECT_BTN_STYLE = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "6px",
+  flex: "1 1 auto",
+  minWidth: 0,
+  textAlign: "left",
+  background: "var(--bg-input)",
+  padding: "4px 6px",
+  cursor: "var(--cursor-pointer)",
+  border: "1px solid rgb(var(--c-accent) / 0.4)",
+};
+const SELECT_LABEL_STYLE = {
+  flex: "1 1 auto",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+};
+const SELECT_CARET_STYLE = {
+  flex: "0 0 auto",
+  color: "rgb(var(--c-fg) / 0.55)",
+  fontSize: "11px",
+};
+const SELECT_SWATCH_STYLE = {
+  flex: "0 0 auto",
+  width: "10px",
+  height: "10px",
+  borderRadius: "2px",
+};
+const ATTENDEES_WRAP_STYLE = {
+  flex: "1 1 auto",
+  display: "flex",
+  flexDirection: "column",
+  gap: "4px",
+  minWidth: 0,
+};
+const ATTENDEE_CHIPS_STYLE = { display: "flex", flexWrap: "wrap", gap: "4px" };
+const ATTENDEE_CHIP_STYLE = {
+  background: "rgb(var(--c-accent) / 0.18)",
+  border: "1px solid rgb(var(--c-accent) / 0.3)",
+  borderRadius: "10px",
+  padding: "1px 4px 1px 8px",
+  fontSize: "12px",
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "4px",
+};
+const ATTENDEE_X_STYLE = {
+  background: "transparent",
+  border: "none",
+  color: "inherit",
+  font: "inherit",
+  fontSize: "11px",
+  cursor: "var(--cursor-pointer)",
+  padding: "0 2px",
+};
+const ATTENDEE_LIST_STYLE = {
+  marginTop: "4px",
+  border: "1px solid rgb(var(--c-accent) / 0.3)",
+  background: "var(--bg-window)",
+  maxHeight: "140px",
+  overflowY: "auto",
+  display: "flex",
+  flexDirection: "column",
+};
+const ATTENDEE_OPTION_STYLE = {
+  background: "transparent",
+  border: "none",
+  borderBottom: "1px solid rgb(var(--c-accent) / 0.15)",
+  color: "inherit",
+  font: "inherit",
+  fontSize: "13px",
+  padding: "4px 8px",
+  textAlign: "left",
+  cursor: "var(--cursor-pointer)",
+};
+const ATTENDEE_EMPTY_STYLE = {
+  padding: "6px 8px",
+  color: "rgb(var(--c-fg) / 0.6)",
+  fontSize: "12px",
+};
+const ATTENDEE_SUMMARY_STYLE = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  listStyle: "none",
+  cursor: "var(--cursor-pointer)",
+  height: "22px",
+  lineHeight: "20px",
+  padding: "0 8px",
+  fontSize: "13px",
+  borderRadius: "2px",
+  border: "1px solid rgb(var(--c-accent) / 0.4)",
+  background: "var(--bg-button)",
+  color: "rgb(var(--c-fg) / 0.9)",
+};
+const REPEAT_WRAP_STYLE = {
+  display: "flex",
+  alignItems: "center",
+  gap: "6px",
+  flexWrap: "wrap",
+  flex: "1 1 auto",
+};
+const INTERVAL_WRAP_STYLE = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "4px",
+  fontSize: "13px",
+};
+const INTERVAL_INPUT_STYLE = { width: "50px" };
+const BYDAY_WRAP_STYLE = { display: "inline-flex", gap: "4px", flexWrap: "wrap" };
+const BYDAY_LABEL_STYLE = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "2px",
+  fontSize: "12px",
+  padding: "1px 4px",
+  border: "1px solid rgb(var(--c-accent) / 0.3)",
+  borderRadius: "2px",
+  cursor: "var(--cursor-pointer)",
+};
+const REND_WRAP_STYLE = {
+  display: "flex",
+  alignItems: "center",
+  gap: "10px",
+  flexWrap: "wrap",
+  flex: "1 1 auto",
+  fontSize: "12px",
+};
+const UNTIL_INPUT_STYLE = { width: "130px" };
+const COUNT_INPUT_STYLE = { width: "50px" };
+const CATEGORY_BTN_OVERRIDE = { flex: "0 1 auto", minWidth: "140px" };
+const ACTIONS_STYLE = {
+  display: "flex",
+  gap: "4px",
+  alignItems: "center",
+  paddingTop: "6px",
+  borderTop: "1px solid rgb(var(--c-accent) / 0.3)",
+  position: "sticky",
+  bottom: "-10px",
+  marginBottom: "-10px",
+  marginLeft: "-10px",
+  marginRight: "-10px",
+  paddingBottom: "10px",
+  paddingLeft: "10px",
+  paddingRight: "10px",
+  background: "var(--bg-window)",
+};
+const ACTION_BTN_STYLE = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  height: "22px",
+  padding: "0 8px",
+  fontSize: "14px",
+  lineHeight: 1,
+  borderRadius: "2px",
+  border: "1px solid rgb(var(--c-accent) / 0.4)",
+  background: "var(--bg-button)",
+  color: "rgb(var(--c-fg) / 0.9)",
+  cursor: "var(--cursor-pointer)",
+};
+const DELETE_BTN_OVERRIDE = {
+  background: "rgb(201 58 58 / 0.18)",
+  borderColor: "rgb(201 58 58 / 0.5)",
+};
+const SPACER_STYLE = { flex: "1 1 auto" };
+
+function applyStyle(el, style) {
+  for (const [k, v] of Object.entries(style)) {
+    el.style.setProperty(camelToKebab(k), String(v));
+  }
+}
+function camelToKebab(s) {
+  return s.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase());
+}
+
+function createLabeled(label) {
+  const span = document.createElement("span");
+  applyStyle(span, LABEL_STYLE);
+  span.textContent = label;
+  return span;
+}
+function createRow(extraStyle) {
+  const row = document.createElement("div");
+  applyStyle(row, ROW_STYLE);
+  if (extraStyle) applyStyle(row, extraStyle);
+  return row;
+}
+
+// Build the editor body imperatively, returning the body root + an
+// `els` bag of named refs the rest of the editor needs.
+function buildEditorBody() {
+  const els = {};
+
+  const body = document.createElement("div");
+  applyStyle(body, BODY_STYLE);
+
+  // Title row
+  {
+    const row = createRow();
+    row.appendChild(createLabeled("Title"));
+    const title = document.createElement("input");
+    title.type = "text";
+    title.maxLength = 120;
+    title.placeholder = "(no title)";
+    applyStyle(title, TEXT_INPUT_STYLE);
+    els.title = title;
+    row.appendChild(title);
+    body.appendChild(row);
+  }
+
+  // When row
+  {
+    const row = createRow();
+    row.appendChild(createLabeled("When"));
+    const when = document.createElement("div");
+    applyStyle(when, WHEN_WRAP_STYLE);
+    const sd = document.createElement("input");
+    sd.type = "date";
+    applyStyle(sd, DATE_INPUT_STYLE);
+    els.startDate = sd;
+    const st = document.createElement("input");
+    st.type = "time";
+    applyStyle(st, TIME_INPUT_STYLE);
+    els.startTime = st;
+    const dash = document.createElement("span");
+    applyStyle(dash, DASH_STYLE);
+    dash.textContent = "→";
+    const ed = document.createElement("input");
+    ed.type = "date";
+    applyStyle(ed, DATE_INPUT_STYLE);
+    els.endDate = ed;
+    const et = document.createElement("input");
+    et.type = "time";
+    applyStyle(et, TIME_INPUT_STYLE);
+    els.endTime = et;
+    when.append(sd, st, dash, ed, et);
+    row.appendChild(when);
+    body.appendChild(row);
+  }
+
+  // All-day row
+  {
+    const row = createRow();
+    row.appendChild(createLabeled(""));
+    const lbl = document.createElement("label");
+    applyStyle(lbl, CHECKBOX_LABEL_STYLE);
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    els.allDay = cb;
+    const txt = document.createElement("span");
+    txt.textContent = "All-day";
+    lbl.append(cb, txt);
+    row.appendChild(lbl);
+    body.appendChild(row);
+  }
+
+  // Category row
+  {
+    const row = createRow();
+    row.appendChild(createLabeled("Category"));
+    const btn = document.createElement("button");
+    btn.type = "button";
+    applyStyle(btn, SELECT_BTN_STYLE);
+    applyStyle(btn, CATEGORY_BTN_OVERRIDE);
+    const swatch = document.createElement("span");
+    applyStyle(swatch, SELECT_SWATCH_STYLE);
+    swatch.dataset.role = "select-swatch";
+    const label = document.createElement("span");
+    applyStyle(label, SELECT_LABEL_STYLE);
+    label.dataset.role = "select-label";
+    const caret = document.createElement("span");
+    applyStyle(caret, SELECT_CARET_STYLE);
+    caret.className = "px-icon px-chevron-down";
+    btn.append(swatch, label, caret);
+    els.category = btn;
+    row.appendChild(btn);
+    body.appendChild(row);
+  }
+
+  // Location row
+  {
+    const row = createRow();
+    row.appendChild(createLabeled("Location"));
+    const loc = document.createElement("input");
+    loc.type = "text";
+    loc.maxLength = 200;
+    applyStyle(loc, TEXT_INPUT_STYLE);
+    els.location = loc;
+    row.appendChild(loc);
+    body.appendChild(row);
+  }
+
+  // Invite row
+  {
+    const row = createRow();
+    row.appendChild(createLabeled("Invite"));
+    const wrap = document.createElement("div");
+    applyStyle(wrap, ATTENDEES_WRAP_STYLE);
+    const chips = document.createElement("div");
+    applyStyle(chips, ATTENDEE_CHIPS_STYLE);
+    els.attendeeChips = chips;
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    applyStyle(summary, ATTENDEE_SUMMARY_STYLE);
+    summary.textContent = "+ Add buddy";
+    const list = document.createElement("div");
+    applyStyle(list, ATTENDEE_LIST_STYLE);
+    els.attendeeList = list;
+    details.append(summary, list);
+    els.attendeeDetails = details;
+    wrap.append(chips, details);
+    row.appendChild(wrap);
+    body.appendChild(row);
+  }
+
+  // Repeats row
+  {
+    const row = createRow();
+    row.appendChild(createLabeled("Repeats"));
+    const repeat = document.createElement("div");
+    applyStyle(repeat, REPEAT_WRAP_STYLE);
+
+    const freq = document.createElement("button");
+    freq.type = "button";
+    applyStyle(freq, SELECT_BTN_STYLE);
+    const freqLabel = document.createElement("span");
+    applyStyle(freqLabel, SELECT_LABEL_STYLE);
+    freqLabel.dataset.role = "select-label";
+    const freqCaret = document.createElement("span");
+    applyStyle(freqCaret, SELECT_CARET_STYLE);
+    freqCaret.className = "px-icon px-chevron-down";
+    freq.append(freqLabel, freqCaret);
+    els.freq = freq;
+
+    const intervalWrap = document.createElement("span");
+    applyStyle(intervalWrap, INTERVAL_WRAP_STYLE);
+    intervalWrap.hidden = true;
+    intervalWrap.append(document.createTextNode("every "));
+    const interval = document.createElement("input");
+    interval.type = "number";
+    interval.min = "1";
+    interval.max = "99";
+    interval.value = "1";
+    applyStyle(interval, INTERVAL_INPUT_STYLE);
+    els.interval = interval;
+    const intervalUnit = document.createElement("span");
+    els.intervalUnit = intervalUnit;
+    intervalWrap.append(interval, intervalUnit);
+    els.intervalWrap = intervalWrap;
+
+    repeat.append(freq, intervalWrap);
+    row.appendChild(repeat);
+    body.appendChild(row);
+  }
+
+  // ByDay row (hidden unless WEEKLY)
+  {
+    const row = createRow();
+    row.hidden = true;
+    els.rowByday = row;
+    row.appendChild(createLabeled("On"));
+    const byday = document.createElement("div");
+    applyStyle(byday, BYDAY_WRAP_STYLE);
+    els.byday = byday;
+    row.appendChild(byday);
+    body.appendChild(row);
+  }
+
+  // Repeat-end row (hidden unless freq != none)
+  {
+    const row = createRow();
+    row.hidden = true;
+    els.rowRend = row;
+    row.appendChild(createLabeled("Ends"));
+    const rend = document.createElement("div");
+    applyStyle(rend, REND_WRAP_STYLE);
+    const rendInputs = [];
+
+    const mkRendOpt = (value, text, extras) => {
+      const lbl = document.createElement("label");
+      applyStyle(lbl, CHECKBOX_LABEL_STYLE);
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "rend";
+      radio.value = value;
+      if (value === "never") radio.checked = true;
+      rendInputs.push(radio);
+      const span = document.createElement("span");
+      span.textContent = text;
+      lbl.append(radio, span);
+      if (extras) for (const x of extras) lbl.append(x);
+      return lbl;
+    };
+
+    rend.append(mkRendOpt("never", "Never"));
+
+    const until = document.createElement("input");
+    until.type = "date";
+    applyStyle(until, UNTIL_INPUT_STYLE);
+    els.until = until;
+    rend.append(mkRendOpt("on", "On", [until]));
+
+    const count = document.createElement("input");
+    count.type = "number";
+    count.min = "1";
+    count.max = "999";
+    count.value = "10";
+    applyStyle(count, COUNT_INPUT_STYLE);
+    els.count = count;
+    const occurrences = document.createElement("span");
+    occurrences.textContent = "occurrences";
+    rend.append(mkRendOpt("after", "After", [count, occurrences]));
+
+    els.rendInputs = rendInputs;
+    row.appendChild(rend);
+    body.appendChild(row);
+  }
+
+  // Notes row (stretches)
+  {
+    const row = createRow(ROW_NOTES_OVERRIDE);
+    row.appendChild(createLabeled("Notes"));
+    const notes = document.createElement("textarea");
+    notes.rows = 5;
+    notes.spellcheck = false;
+    applyStyle(notes, NOTES_STYLE);
+    els.notes = notes;
+    row.appendChild(notes);
+    body.appendChild(row);
+  }
+
+  // Actions row
+  {
+    const actions = document.createElement("div");
+    applyStyle(actions, ACTIONS_STYLE);
+    const del = document.createElement("button");
+    applyStyle(del, ACTION_BTN_STYLE);
+    applyStyle(del, DELETE_BTN_OVERRIDE);
+    del.type = "button";
+    del.title = "Delete";
+    del.textContent = "Delete";
+    els.delete = del;
+    const spacer = document.createElement("span");
+    applyStyle(spacer, SPACER_STYLE);
+    const cancel = document.createElement("button");
+    applyStyle(cancel, ACTION_BTN_STYLE);
+    cancel.type = "button";
+    cancel.textContent = "Cancel";
+    els.cancel = cancel;
+    const save = document.createElement("button");
+    applyStyle(save, ACTION_BTN_STYLE);
+    save.type = "button";
+    save.textContent = "Save";
+    els.save = save;
+    actions.append(del, spacer, cancel, save);
+    body.appendChild(actions);
+  }
+
+  return { body, els };
+}
+
 // open({ event?, defaultDate? }) — event omitted = new event flow.
 // defaultDate (Date) is used to pre-fill the date picker on a new event,
 // usually from a click in the month grid.
@@ -49,6 +569,11 @@ export async function open(opts) {
   const isRecurring = !!seed.recur;
   const instanceOriginalStart = event?.originalStart;
 
+  // Build the body upfront so the els bag is ready before the
+  // mountWindow's body callback returns. The body callback returns the
+  // root, and we capture els via closure.
+  const { body, els } = buildEditorBody();
+
   const winTitle = "calendar-editor:" + ++counter + ":" + (seed.id || "new");
   const win = await mountWindow({
     app: "calendar",
@@ -60,12 +585,8 @@ export async function open(opts) {
     minWidth: 460,
     minHeight: 420,
     isolated: true,
-    styles: [styleSheet],
-    body: () => loadTemplate("js/apps/calendar/template.html", "tpl-calendar-editor"),
+    body: () => body,
   });
-  // Body content lives in the window's content root (shadow root when
-  // isolated). Query through it rather than the window element.
-  const root = win.$root;
   if (!isMobile()) {
     win.style.width = "520px";
     win.style.height = "620px";
@@ -75,36 +596,6 @@ export async function open(opts) {
     win.style.width = "min(96vw, 520px)";
     win.style.height = "min(92vh, 620px)";
   }
-
-  const els = {
-    title: root.querySelector(".cal-editor-title"),
-    startDate: root.querySelector(".cal-editor-start-date"),
-    startTime: root.querySelector(".cal-editor-start-time"),
-    endDate: root.querySelector(".cal-editor-end-date"),
-    endTime: root.querySelector(".cal-editor-end-time"),
-    allDay: root.querySelector(".cal-editor-allday"),
-    category: root.querySelector(".cal-editor-category"),
-    location: root.querySelector(".cal-editor-location"),
-    notes: root.querySelector(".cal-editor-notes"),
-    save: root.querySelector(".cal-editor-save"),
-    cancel: root.querySelector(".cal-editor-cancel"),
-    delete: root.querySelector(".cal-editor-delete"),
-    freq: root.querySelector(".cal-editor-freq"),
-    intervalWrap: root.querySelector(".cal-editor-interval-wrap"),
-    interval: root.querySelector(".cal-editor-interval"),
-    intervalUnit: root.querySelector(".cal-editor-interval-unit"),
-    rowByday: root.querySelector(".cal-editor-row-byday"),
-    byday: root.querySelector(".cal-editor-byday"),
-    rowRend: root.querySelector(".cal-editor-row-rend"),
-    rendInputs: root.querySelectorAll(
-      'input[type="radio"][value="never"], input[type="radio"][value="on"], input[type="radio"][value="after"]',
-    ),
-    until: root.querySelector(".cal-editor-until"),
-    count: root.querySelector(".cal-editor-count"),
-    attendeeChips: root.querySelector(".cal-editor-attendee-chips"),
-    attendeeList: root.querySelector(".cal-editor-attendee-list"),
-    attendeeDetails: root.querySelector(".cal-editor-attendee-picker"),
-  };
 
   // Selected attendees for this edit session — pubkey → name. Mutating
   // this Map and re-rendering chips is cheaper than rebuilding from
@@ -169,15 +660,21 @@ export async function open(opts) {
     els.attendeeChips.replaceChildren();
     for (const [pubkey, name] of selectedAttendees) {
       const chip = document.createElement("span");
-      chip.className = "cal-editor-attendee-chip";
+      applyStyle(chip, ATTENDEE_CHIP_STYLE);
       chip.textContent = name || pubkey.slice(0, 12) + "…";
       const x = document.createElement("button");
       x.type = "button";
-      x.className = "cal-editor-attendee-x";
+      applyStyle(x, ATTENDEE_X_STYLE);
       const xIcon = document.createElement("span");
       xIcon.className = "px-icon px-cancel";
       x.appendChild(xIcon);
       x.title = "Remove";
+      x.addEventListener("mouseenter", () => {
+        x.style.color = "rgb(201 58 58)";
+      });
+      x.addEventListener("mouseleave", () => {
+        x.style.color = "inherit";
+      });
       x.addEventListener("click", () => {
         selectedAttendees.delete(pubkey);
         newlyInvited.delete(pubkey);
@@ -274,13 +771,13 @@ function newEventSeed(defaultDate) {
   };
 }
 
-// Wire a `.cal-select-btn` so it behaves like a select: clicking opens
+// Wire a select-style button so it behaves like a select: clicking opens
 // the project context menu, picking an item updates dataset.value and
 // the visible label, and fires onChange. `options` may carry a `swatch`
 // color which is reflected in both the menu item and the button face.
 function makeSelect(button, options, onChange) {
-  const labelEl = button.querySelector(".cal-select-label");
-  const swatchEl = button.querySelector(".cal-select-swatch");
+  const labelEl = button.querySelector('[data-role="select-label"]');
+  const swatchEl = button.querySelector('[data-role="select-swatch"]');
   function setValue(value, { fireChange = false } = {}) {
     const opt = options.find((o) => o.value === value) || options[0];
     button.dataset.value = opt.value;
@@ -342,13 +839,13 @@ function populate(els, e, freqSelect, categorySelect) {
     }
   }
   if (r?.until) {
-    els.rowRend.querySelector('input[type="radio"][value="on"]').checked = true;
+    els.rendInputs.find((r) => r.value === "on").checked = true;
     els.until.value = toDateInput(new Date(r.until));
   } else if (r?.count) {
-    els.rowRend.querySelector('input[type="radio"][value="after"]').checked = true;
+    els.rendInputs.find((r) => r.value === "after").checked = true;
     els.count.value = String(r.count);
   } else {
-    els.rowRend.querySelector('input[type="radio"][value="never"]').checked = true;
+    els.rendInputs.find((r) => r.value === "never").checked = true;
   }
   if (!els.until.value) els.until.value = toDateInput(addDays(new Date(e.dtStart), 90));
 }
@@ -357,10 +854,11 @@ function populateByday(host) {
   host.replaceChildren();
   for (let i = 0; i < WEEKDAY_CODES.length; i++) {
     const lbl = document.createElement("label");
-    lbl.className = "cal-editor-byday-day";
+    applyStyle(lbl, BYDAY_LABEL_STYLE);
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.value = WEEKDAY_CODES[i];
+    cb.style.margin = "0";
     const text = document.createElement("span");
     text.textContent = WEEKDAY_SHORT[i];
     lbl.appendChild(cb);
@@ -375,12 +873,22 @@ function applyAllDay(els) {
   els.endTime.disabled = off;
 }
 
+// Toggle visibility on rows that carry explicit inline `display: flex`
+// (legacy CSS used a `.cal-editor-body [hidden] { display: none
+// !important }` rule to outrank the row layout — with the stylesheet
+// gone we set display directly). The element's hidden attribute is
+// still kept in sync for a11y semantics.
+function setRowHidden(el, hidden, displayWhenShown = "flex") {
+  el.hidden = hidden;
+  el.style.display = hidden ? "none" : displayWhenShown;
+}
+
 function applyRecurUI(els) {
   const f = els.freq.dataset.value || "none";
   const off = f === "none";
-  els.intervalWrap.hidden = off;
-  els.rowRend.hidden = off;
-  els.rowByday.hidden = f !== "WEEKLY";
+  setRowHidden(els.intervalWrap, off, "inline-flex");
+  setRowHidden(els.rowRend, off, "flex");
+  setRowHidden(els.rowByday, f !== "WEEKLY", "flex");
   els.intervalUnit.textContent =
     f === "WEEKLY" ? "weeks" : f === "MONTHLY" ? "months" : f === "YEARLY" ? "years" : "";
 }
@@ -398,7 +906,7 @@ async function populateAttendeePicker(els, selected, newlyInvited, onChange) {
   }
   if (peers.length === 0) {
     const empty = document.createElement("div");
-    empty.className = "cal-editor-attendee-empty";
+    applyStyle(empty, ATTENDEE_EMPTY_STYLE);
     empty.textContent = "No known peers yet. Open Buzz or send Mail first.";
     els.attendeeList.appendChild(empty);
     return;
@@ -407,9 +915,15 @@ async function populateAttendeePicker(els, selected, newlyInvited, onChange) {
     if (selected.has(peer.pubkey)) continue;
     const row = document.createElement("button");
     row.type = "button";
-    row.className = "cal-editor-attendee-option";
+    applyStyle(row, ATTENDEE_OPTION_STYLE);
     const display = peer.screenName || "(unnamed)";
     row.textContent = display + "  ·  " + peer.pubkey.slice(0, 12) + "…";
+    row.addEventListener("mouseenter", () => {
+      row.style.background = "rgb(var(--c-accent) / 0.1)";
+    });
+    row.addEventListener("mouseleave", () => {
+      row.style.background = "transparent";
+    });
     row.addEventListener("click", () => {
       selected.set(peer.pubkey, peer.screenName || "");
       newlyInvited.add(peer.pubkey);
@@ -479,7 +993,7 @@ function collectRecur(els, dtStart, freqSelect) {
   } else if (freq === "MONTHLY") {
     rule.bymonthday = new Date(dtStart).getDate();
   }
-  const rendChecked = [...els.rendInputs].find((r) => r.checked)?.value || "never";
+  const rendChecked = els.rendInputs.find((r) => r.checked)?.value || "never";
   if (rendChecked === "on") {
     const until = parseDateInput(els.until.value);
     if (until) {

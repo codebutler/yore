@@ -2,6 +2,10 @@
 // events are absolutely positioned blocks; all-day events sit in the
 // header strip above the timeline. Clicking empty space in a column
 // creates an event starting at the rounded-down hour for that slot.
+//
+// Phase 2: inline styling (no app stylesheet). Event blocks/all-day
+// chips/hourly-rule columns get their styles via the shared style atoms
+// below.
 
 import {
   startOfWeek,
@@ -21,6 +25,128 @@ import { now } from "../../../time.js";
 const HOUR_PX = 30;
 const HOURS = 24;
 
+// ── Style atoms ─────────────────────────────────────────────────────
+const ROOT_STYLE = {
+  flex: "1 1 auto",
+  display: "flex",
+  flexDirection: "column",
+  minHeight: 0,
+  minWidth: 0,
+  width: "100%",
+};
+const HEADER_STYLE = {
+  display: "grid",
+  background: "rgb(var(--c-accent) / 0.06)",
+  borderBottom: "1px solid rgb(var(--c-accent) / 0.3)",
+};
+const GUTTER_CELL_STYLE = {
+  borderRight: "1px solid rgb(var(--c-accent) / 0.2)",
+  fontSize: "11px",
+  color: "rgb(var(--c-fg) / 0.6)",
+  padding: "2px 4px",
+  textAlign: "right",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "flex-end",
+};
+const DAYHEAD_STYLE = {
+  padding: "4px 6px",
+  textAlign: "center",
+  borderRight: "1px solid rgb(var(--c-accent) / 0.15)",
+  display: "flex",
+  flexDirection: "column",
+  gap: "1px",
+  fontSize: "12px",
+};
+const DAYHEAD_TODAY_OVERRIDE = {
+  background: "rgb(var(--c-accent) / 0.18)",
+  fontWeight: "bold",
+};
+const DOW_LABEL_STYLE = { fontWeight: "bold" };
+const DATE_LABEL_STYLE = { fontSize: "11px", color: "rgb(var(--c-fg) / 0.7)" };
+const ALLDAY_CELL_STYLE = {
+  borderRight: "1px solid rgb(var(--c-accent) / 0.15)",
+  padding: "2px",
+  display: "flex",
+  flexDirection: "column",
+  gap: "2px",
+};
+const ALLDAY_CHIP_STYLE = {
+  color: "rgb(255 255 255)",
+  border: "none",
+  textAlign: "left",
+  padding: "1px 4px",
+  font: "inherit",
+  fontSize: "11px",
+  cursor: "var(--cursor-pointer)",
+  borderRadius: "2px",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+};
+const BODY_STYLE = {
+  flex: "1 1 auto",
+  overflow: "auto",
+  position: "relative",
+  display: "grid",
+  gridTemplateColumns: "56px 1fr",
+};
+const GUTTER_STYLE = {
+  position: "relative",
+  borderRight: "1px solid rgb(var(--c-accent) / 0.2)",
+  background: "rgb(var(--c-accent) / 0.03)",
+};
+const HOUR_LABEL_STYLE = {
+  position: "absolute",
+  right: "4px",
+  fontSize: "11px",
+  color: "rgb(var(--c-fg) / 0.55)",
+  transform: "translateY(-50%)",
+};
+const COL_STYLE = {
+  position: "relative",
+  borderRight: "1px solid rgb(var(--c-accent) / 0.12)",
+};
+const EVENT_STYLE = {
+  position: "absolute",
+  left: "2px",
+  right: "2px",
+  color: "rgb(255 255 255)",
+  border: "1px solid rgb(0 0 0 / 0.18)",
+  borderRadius: "2px",
+  font: "inherit",
+  fontSize: "11px",
+  lineHeight: "1.2",
+  padding: "2px 4px",
+  textAlign: "left",
+  cursor: "var(--cursor-pointer)",
+  display: "flex",
+  flexDirection: "column",
+  gap: "1px",
+  overflow: "hidden",
+};
+const EVENT_TIME_STYLE = { fontSize: "10px", opacity: 0.85 };
+const EVENT_TITLE_STYLE = { fontWeight: "bold" };
+const NOW_STYLE = {
+  position: "absolute",
+  left: "56px",
+  right: 0,
+  height: "1px",
+  background: "rgb(201 58 58)",
+  pointerEvents: "none",
+  zIndex: 2,
+  boxShadow: "0 0 4px rgb(201 58 58 / 0.6)",
+};
+
+function applyStyle(el, style) {
+  for (const [k, v] of Object.entries(style)) {
+    el.style.setProperty(camelToKebab(k), String(v));
+  }
+}
+function camelToKebab(s) {
+  return s.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase());
+}
+
 export function render(host, opts) {
   renderTimeline(host, opts, 7);
 }
@@ -31,9 +157,7 @@ export function unmount() {}
 export function renderTimeline(host, { focusDate, events: rawEvents, onCreate, onEdit }, cols) {
   host.replaceChildren();
   const root = document.createElement("div");
-  root.className = "cal-tl";
-  root.style.setProperty("--cal-tl-hour-px", HOUR_PX + "px");
-  root.style.setProperty("--cal-tl-cols", String(cols));
+  applyStyle(root, ROOT_STYLE);
 
   const start = cols === 7 ? startOfWeek(focusDate) : startOfDay(focusDate);
   const days = [];
@@ -43,21 +167,29 @@ export function renderTimeline(host, { focusDate, events: rawEvents, onCreate, o
   const winEnd = addDays(start, cols).getTime();
   const events = expandEvents(rawEvents, { start: winStart, end: winEnd });
 
+  // Hour-rule background (every HOUR_PX px) shared by all columns. We
+  // bake the gradient string once.
+  const colHourBg = `repeating-linear-gradient(to bottom, transparent 0 ${HOUR_PX - 1}px, rgb(var(--c-accent) / 0.18) ${HOUR_PX - 1}px ${HOUR_PX}px)`;
+
   // Header row: blank gutter cell + per-day labels.
   const header = document.createElement("div");
-  header.className = "cal-tl-header";
+  applyStyle(header, HEADER_STYLE);
+  header.style.gridTemplateColumns = `56px repeat(${cols}, 1fr)`;
   const gutterHead = document.createElement("div");
-  gutterHead.className = "cal-tl-gutter-cell";
+  applyStyle(gutterHead, GUTTER_CELL_STYLE);
   header.appendChild(gutterHead);
   for (const day of days) {
     const cell = document.createElement("div");
-    cell.className = "cal-tl-dayhead";
-    if (sameDay(day, today)) cell.dataset.today = "1";
+    applyStyle(cell, DAYHEAD_STYLE);
+    if (sameDay(day, today)) {
+      cell.dataset.today = "1";
+      applyStyle(cell, DAYHEAD_TODAY_OVERRIDE);
+    }
     const dow = document.createElement("span");
-    dow.className = "cal-tl-dow";
+    applyStyle(dow, DOW_LABEL_STYLE);
     dow.textContent = WEEKDAY_LABELS[day.getDay()];
     const dateLbl = document.createElement("span");
-    dateLbl.className = "cal-tl-date";
+    applyStyle(dateLbl, DATE_LABEL_STYLE);
     dateLbl.textContent = formatDateShort(day);
     cell.appendChild(dow);
     cell.appendChild(dateLbl);
@@ -68,15 +200,16 @@ export function renderTimeline(host, { focusDate, events: rawEvents, onCreate, o
   // All-day strip — one row of chips per day. Hidden when no all-day
   // events fall within the visible range.
   const allDayStrip = document.createElement("div");
-  allDayStrip.className = "cal-tl-allday";
+  applyStyle(allDayStrip, HEADER_STYLE);
+  allDayStrip.style.gridTemplateColumns = `56px repeat(${cols}, 1fr)`;
   const gutterAd = document.createElement("div");
-  gutterAd.className = "cal-tl-gutter-cell";
+  applyStyle(gutterAd, GUTTER_CELL_STYLE);
   gutterAd.textContent = "all-day";
   allDayStrip.appendChild(gutterAd);
   let anyAllDay = false;
   for (const day of days) {
     const cell = document.createElement("div");
-    cell.className = "cal-tl-allday-cell";
+    applyStyle(cell, ALLDAY_CELL_STYLE);
     for (const ev of events) {
       if (!ev.allDay) continue;
       if (!eventCoversDay(ev, day)) continue;
@@ -90,12 +223,12 @@ export function renderTimeline(host, { focusDate, events: rawEvents, onCreate, o
   // Scrollable body: gutter (hour labels) + per-day columns with absolute
   // event blocks.
   const body = document.createElement("div");
-  body.className = "cal-tl-body";
+  applyStyle(body, BODY_STYLE);
   const gutter = document.createElement("div");
-  gutter.className = "cal-tl-gutter";
+  applyStyle(gutter, GUTTER_STYLE);
   for (let h = 0; h < HOURS; h++) {
     const hr = document.createElement("div");
-    hr.className = "cal-tl-hour-label";
+    applyStyle(hr, HOUR_LABEL_STYLE);
     hr.style.top = h * HOUR_PX + "px";
     hr.textContent = hourLabel(h);
     gutter.appendChild(hr);
@@ -103,14 +236,20 @@ export function renderTimeline(host, { focusDate, events: rawEvents, onCreate, o
   body.appendChild(gutter);
 
   const grid = document.createElement("div");
-  grid.className = "cal-tl-grid";
+  grid.style.position = "relative";
+  grid.style.display = "grid";
+  grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
   grid.style.height = HOURS * HOUR_PX + "px";
   for (const day of days) {
     const col = document.createElement("div");
-    col.className = "cal-tl-col";
-    if (sameDay(day, today)) col.dataset.today = "1";
+    applyStyle(col, COL_STYLE);
+    col.style.backgroundImage = colHourBg;
+    if (sameDay(day, today)) {
+      col.dataset.today = "1";
+      col.style.backgroundColor = "rgb(var(--c-accent) / 0.04)";
+    }
     col.addEventListener("click", (e) => {
-      if (/** @type {Element} */ (e.target).closest(".cal-tl-event")) return;
+      if (/** @type {Element} */ (e.target).closest('[data-role="tl-event"]')) return;
       const rect = col.getBoundingClientRect();
       const y = e.clientY - rect.top;
       const hour = Math.max(0, Math.min(23, Math.floor(y / HOUR_PX)));
@@ -119,7 +258,7 @@ export function renderTimeline(host, { focusDate, events: rawEvents, onCreate, o
       onCreate(when);
     });
     col.addEventListener("contextmenu", (e) => {
-      if (/** @type {Element} */ (e.target).closest(".cal-tl-event")) return;
+      if (/** @type {Element} */ (e.target).closest('[data-role="tl-event"]')) return;
       e.preventDefault();
       const rect = col.getBoundingClientRect();
       const y = e.clientY - rect.top;
@@ -147,7 +286,7 @@ export function renderTimeline(host, { focusDate, events: rawEvents, onCreate, o
   // Now-marker — only render when "today" is within the visible range.
   if (days.some((d) => sameDay(d, today))) {
     const marker = document.createElement("div");
-    marker.className = "cal-tl-now";
+    applyStyle(marker, NOW_STYLE);
     const minutes = today.getHours() * 60 + today.getMinutes();
     marker.style.top = (minutes / 60) * HOUR_PX + "px";
     body.appendChild(marker);
@@ -166,9 +305,16 @@ function eventCoversDay(ev, day) {
 function makeAllDayChip(ev, onEdit) {
   const chip = document.createElement("button");
   chip.type = "button";
-  chip.className = "cal-tl-allday-chip";
-  chip.style.setProperty("--cal-chip-color", categoryColor(ev.category));
+  applyStyle(chip, ALLDAY_CHIP_STYLE);
+  chip.dataset.role = "tl-event";
+  chip.style.background = categoryColor(ev.category);
   chip.textContent = ev.title || "(untitled)";
+  chip.addEventListener("mouseenter", () => {
+    chip.style.filter = "brightness(1.15)";
+  });
+  chip.addEventListener("mouseleave", () => {
+    chip.style.filter = "";
+  });
   chip.addEventListener("click", (e) => {
     e.stopPropagation();
     onEdit(ev);
@@ -186,8 +332,9 @@ function makeTimedBlock(ev, day, onEdit) {
 
   const block = document.createElement("button");
   block.type = "button";
-  block.className = "cal-tl-event";
-  block.style.setProperty("--cal-chip-color", categoryColor(ev.category));
+  applyStyle(block, EVENT_STYLE);
+  block.dataset.role = "tl-event";
+  block.style.background = categoryColor(ev.category);
   block.style.top = (topMin / 60) * HOUR_PX + "px";
   block.style.height = (heightMin / 60) * HOUR_PX + "px";
   block.title =
@@ -197,13 +344,19 @@ function makeTimedBlock(ev, day, onEdit) {
     " – " +
     formatTime(new Date(ev.dtEnd));
   const timeLbl = document.createElement("span");
-  timeLbl.className = "cal-tl-event-time";
+  applyStyle(timeLbl, EVENT_TIME_STYLE);
   timeLbl.textContent = formatTime(new Date(ev.dtStart));
   const titleLbl = document.createElement("span");
-  titleLbl.className = "cal-tl-event-title";
+  applyStyle(titleLbl, EVENT_TITLE_STYLE);
   titleLbl.textContent = ev.title || "(untitled)";
   block.appendChild(timeLbl);
   block.appendChild(titleLbl);
+  block.addEventListener("mouseenter", () => {
+    block.style.filter = "brightness(1.15)";
+  });
+  block.addEventListener("mouseleave", () => {
+    block.style.filter = "";
+  });
   block.addEventListener("click", (e) => {
     e.stopPropagation();
     onEdit(ev);

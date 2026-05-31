@@ -14,14 +14,13 @@
 import { createMutable, createEffect, onMount, onCleanup } from "solid-js";
 import {
   defineApp,
-  importCss,
+  styled,
   VStack,
   HStack,
   Box,
+  Text,
   Icon,
-  Label,
   Tabs,
-  Button,
   Toolbar,
 } from "pc-ui";
 
@@ -48,10 +47,28 @@ import {
   startOfWeek,
 } from "./util/date.js";
 
-// Adopted into this window's shadow root by defineApp (manifest `styles`).
-// Same cached sheet the editor sub-window uses (importCss is per-URL
-// cached). Tokens/cursor vars still inherit through the shadow boundary.
-const styleSheet = importCss(import.meta.url, "./style.css");
+// Compact toolbar action button. Project default button look (border,
+// background, hover) plus calendar-specific compact sizing. Built on
+// Box (with role=button + onClick) rather than Button widget because
+// Button's recipe-supplied padding/font isn't what we want at this
+// density — the toolbar row needs 22px-tall buttons.
+const CalBtn = styled(Box, {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  height: "22px",
+  padding: "0 8px",
+  fontSize: "14px",
+  lineHeight: 1,
+  borderRadius: "2px",
+  border: "1px solid rgb(var(--c-accent) / 0.4)",
+  background: "var(--bg-button)",
+  color: "rgb(var(--c-fg) / 0.9)",
+  cursor: "var(--cursor-pointer)",
+  userSelect: "none",
+  "&:hover": { background: "rgb(var(--c-accent) / 0.12)" },
+  "&:active": { background: "rgb(var(--c-accent) / 0.2)" },
+});
 
 const VIEWS = {
   month: monthView,
@@ -106,8 +123,18 @@ function Calendar() {
 
   /** @type {HTMLElement | null} */
   let viewHostEl = null;
+  // Direct refs to the mini-month + category-list slots so sidebar.js
+  // doesn't have to walk back through classNames to find them.
   /** @type {HTMLElement | null} */
-  let sidebarEl = null;
+  let mmLabelEl = null;
+  /** @type {HTMLElement | null} */
+  let mmGridEl = null;
+  /** @type {HTMLElement | null} */
+  let mmPrevEl = null;
+  /** @type {HTMLElement | null} */
+  let mmNextEl = null;
+  /** @type {HTMLElement | null} */
+  let catListEl = null;
   /** @type {ReturnType<typeof mountSidebar> | null} */
   let sidebar = null;
   /** @type {(() => void) | null} */
@@ -182,21 +209,24 @@ function Calendar() {
   // the Mail preview renderer. ensureTray is idempotent so re-runs are
   // cheap (Mail/Tasks follow the same on-show install pattern). The
   // sidebar's imperative mount also runs here — by onMount time the
-  // ref callbacks have populated sidebarEl.
+  // ref callbacks have populated the mm + cat refs.
   onMount(async () => {
     ensureTray({ onClick: () => toggleAppVisibility("calendar") });
     watchVfs();
     installMailIntegration();
-    if (sidebarEl) {
-      sidebar = mountSidebar(sidebarEl, {
-        onPick: (d) => {
-          s.focusDate = d;
+    if (mmLabelEl && mmGridEl && mmPrevEl && mmNextEl && catListEl) {
+      sidebar = mountSidebar(
+        { mmLabel: mmLabelEl, mmGrid: mmGridEl, mmPrev: mmPrevEl, mmNext: mmNextEl, catList: catListEl },
+        {
+          onPick: (d) => {
+            s.focusDate = d;
+          },
+          onFilterChange: (set) => {
+            s.activeCategories = set;
+          },
+          getFocus: () => s.focusDate,
         },
-        onFilterChange: (set) => {
-          s.activeCategories = set;
-        },
-        getFocus: () => s.focusDate,
-      });
+      );
       s.activeCategories = sidebar.getActiveCategories();
     }
     try {
@@ -226,11 +256,27 @@ function Calendar() {
   });
 
   return VStack(
-    { className: "cal-body" },
+    {
+      style: {
+        width: "100%",
+        height: "100%",
+        minWidth: 0,
+        minHeight: 0,
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        background: "var(--bg-window)",
+        color: "rgb(var(--c-fg))",
+        fontFamily: "'VT323', monospace",
+      },
+    },
     // Toolbar: view tabs on the left, nav (prev/today/next) + title in
-    // the middle, + new event on the right.
+    // the middle, + new event on the right. Toolbar widget owns its
+    // own flex/padding styling; we leave the legacy `font-size: 13px`
+    // override off so the chrome stays consistent with other apps'
+    // toolbars.
     Toolbar(
-      { className: "cal-toolbar" },
+      null,
       Tabs({
         variant: "segmented",
         value: () => s.view,
@@ -242,79 +288,173 @@ function Calendar() {
           { value: "agenda", label: Icon({ name: "bulletlist" }), title: "Agenda", ariaLabel: "Agenda" },
         ],
       }),
-      Button({
-        className: "cal-btn cal-nav-prev",
-        title: "Previous",
-        ariaLabel: "Previous",
-        onClick: () => navigate(-1),
-        label: Icon({ name: "chevron-left" }),
-      }),
-      Button({
-        className: "cal-btn cal-nav-today",
-        title: "Jump to today",
-        ariaLabel: "Jump to today",
-        onClick: jumpToday,
-        label: Icon({ name: "calendar-2" }),
-      }),
-      Button({
-        className: "cal-btn cal-nav-next",
-        title: "Next",
-        ariaLabel: "Next",
-        onClick: () => navigate(+1),
-        label: Icon({ name: "chevron-right" }),
-      }),
-      Label({ className: "cal-title-label", text: () => headerFor(s.view, s.focusDate) }),
-      Box({ className: "cal-spacer" }),
-      Button({
-        className: "cal-btn cal-new-btn",
-        title: "New event",
-        ariaLabel: "New event",
-        onClick: () =>
-          openEditor({ defaultDate: s.focusDate }).catch((e) =>
-            console.error("[calendar] open editor:", e),
-          ),
-        label: Icon({ name: "plus" }),
-      }),
+      CalBtn(
+        { title: "Previous", "aria-label": "Previous", onClick: () => navigate(-1) },
+        Icon({ name: "chevron-left" }),
+      ),
+      CalBtn(
+        { title: "Jump to today", "aria-label": "Jump to today", onClick: jumpToday },
+        Icon({ name: "calendar-2" }),
+      ),
+      CalBtn(
+        { title: "Next", "aria-label": "Next", onClick: () => navigate(+1) },
+        Icon({ name: "chevron-right" }),
+      ),
+      Text(
+        {
+          minWidth: "12ch",
+          textAlign: "center",
+          fontSize: "16px",
+          fontWeight: "bold",
+          padding: "0 8px",
+        },
+        () => headerFor(s.view, s.focusDate),
+      ),
+      Box({ style: { flex: "1 1 auto" } }),
+      CalBtn(
+        {
+          title: "New event",
+          "aria-label": "New event",
+          onClick: () =>
+            openEditor({ defaultDate: s.focusDate }).catch((e) =>
+              console.error("[calendar] open editor:", e),
+            ),
+        },
+        Icon({ name: "plus" }),
+      ),
     ),
     // Split: sidebar (imperative mini-month + categories) + view host.
     HStack(
-      { className: "cal-split", flex: "1 1 auto" },
+      {
+        style: {
+          flex: "1 1 auto",
+          display: "flex",
+          minHeight: 0,
+          minWidth: 0,
+        },
+      },
       Box(
         {
-          className: "cal-sidebar",
-          ref: (el) => {
-            sidebarEl = el;
+          style: {
+            flex: "0 0 200px",
+            borderRight: "1px solid rgb(var(--c-accent) / 0.3)",
+            padding: "8px",
+            overflowY: "auto",
+            background: "rgb(var(--c-accent) / 0.03)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "14px",
           },
         },
-        // The sidebar shell the imperative `mount` helper expects: it
-        // queries `.cal-minimonth`, `.cal-mm-*`, and `.cal-cat-list` to
-        // hang its own DOM off.
+        // Mini-month picker. The sidebar.js imperative helper hangs its
+        // generated DOM off the refs captured below.
         Box(
-          { className: "cal-minimonth" },
+          { style: { fontSize: "12px" } },
           Box(
-            { className: "cal-mm-head" },
-            Button(
-              { className: "cal-mm-prev", title: "Previous month" },
+            {
+              style: {
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: "4px",
+              },
+            },
+            Box(
+              {
+                style: {
+                  background: "transparent",
+                  border: "1px solid rgb(var(--c-accent) / 0.4)",
+                  color: "inherit",
+                  font: "inherit",
+                  fontSize: "12px",
+                  padding: "0 4px",
+                  cursor: "var(--cursor-pointer)",
+                  lineHeight: "1.2",
+                  "&:hover": { background: "rgb(var(--c-accent) / 0.18)" },
+                },
+                title: "Previous month",
+                ref: (el) => {
+                  mmPrevEl = el;
+                },
+              },
               Icon({ name: "chevron-left" }),
             ),
-            Box({ className: "cal-mm-label" }),
-            Button(
-              { className: "cal-mm-next", title: "Next month" },
+            Box({
+              style: { fontWeight: "bold", fontSize: "13px" },
+              ref: (el) => {
+                mmLabelEl = el;
+              },
+            }),
+            Box(
+              {
+                style: {
+                  background: "transparent",
+                  border: "1px solid rgb(var(--c-accent) / 0.4)",
+                  color: "inherit",
+                  font: "inherit",
+                  fontSize: "12px",
+                  padding: "0 4px",
+                  cursor: "var(--cursor-pointer)",
+                  lineHeight: "1.2",
+                  "&:hover": { background: "rgb(var(--c-accent) / 0.18)" },
+                },
+                title: "Next month",
+                ref: (el) => {
+                  mmNextEl = el;
+                },
+              },
               Icon({ name: "chevron-right" }),
             ),
           ),
-          Box({ className: "cal-mm-grid" }),
+          Box({
+            style: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "1px" },
+            ref: (el) => {
+              mmGridEl = el;
+            },
+          }),
         ),
         Box(
-          { className: "cal-sidebar-section" },
-          Box({ className: "cal-sidebar-heading" }, "Categories"),
-          VStack({ className: "cal-cat-list" }),
+          { style: { fontSize: "13px" } },
+          Box(
+            {
+              style: {
+                fontSize: "12px",
+                textTransform: "uppercase",
+                color: "rgb(var(--c-fg) / 0.6)",
+                marginBottom: "4px",
+                letterSpacing: "0.05em",
+              },
+            },
+            "Categories",
+          ),
+          // Wrapper for category checkboxes. The imperative sidebar
+          // helper appends `<div><label>…</label></div>` rows here.
+          Box({
+            style: { listStyle: "none", padding: 0, margin: 0 },
+            ref: (el) => {
+              catListEl = el;
+            },
+          }),
         ),
       ),
       Box(
-        { className: "cal-main" },
+        {
+          style: {
+            flex: "1 1 auto",
+            display: "flex",
+            flexDirection: "column",
+            minWidth: 0,
+            minHeight: 0,
+            overflow: "hidden",
+          },
+        },
         Box({
-          className: "cal-view-host",
+          style: {
+            flex: "1 1 auto",
+            display: "flex",
+            minHeight: 0,
+            overflow: "auto",
+          },
           ref: (el) => {
             viewHostEl = el;
           },
@@ -332,6 +472,5 @@ export const { create } = defineApp({
   minHeight: 420,
   noResize: false,
   noMaximize: false,
-  styles: [styleSheet],
   component: Calendar,
 });

@@ -270,8 +270,8 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 | `select.js` | `Select` (variants: `default`/`inline`; sizes `sm`/`md`) |
 | `color-picker.js` | `ColorPicker` |
 | `form-field.js` | `FormField` (label + helper + error wrapper) |
-| `rich-text-editor.js` | `RichTextEditor` — contenteditable + selection model + command dispatcher + optional toolbar. Used by Page. Wraps its own engine; owns its Selection so apps don't bridge through shadow boundaries. |
-| `code-editor.js` | `CodeEditor` — CodeMirror-backed code editor with language modes, line numbers, themes. Used by Text (plain), Weave (dev). Carries over `js/code-editor.js` from v1. |
+| `rich-text-editor.js` | `RichTextEditor` — contenteditable + selection model + command dispatcher. Renders ONLY the editing surface; apps compose their own toolbar using `Toolbar` + `Button` + the editor's controller. Used by Page. Owns its Selection internally so apps don't bridge through shadow boundaries. |
+| `code-editor.js` | `CodeEditor` — CodeMirror-backed code editor with language modes, line numbers, themes. Renders ONLY the editing surface. Used by Text (plain), Weave (dev). Carries over `js/code-editor.js` from v1. |
 
 **Content (4)**
 
@@ -630,6 +630,192 @@ Webview({
   ariaLabel?: string,
   hidden?: boolean,
 })
+```
+
+### `RichTextEditor`
+
+Renders ONLY the editing surface. Toolbar is the app's responsibility — apps compose `Toolbar` + `Button` widgets and call into the controller for command execution and active-state queries.
+
+```ts
+RichTextEditor({
+  // Content
+  value: string | (() => string),                  // HTML canonical
+  onChange: (html: string, plain: string) => void,
+  format?: "html" | "markdown",                    // serialization on onChange. Default "html".
+
+  // Engine config
+  placeholder?: string,
+  autofocus?: boolean,
+  spellcheck?: boolean,
+  readOnly?: boolean,
+  height?: number | "auto",                        // "auto" = grow with content; number = fixed scrollable
+
+  // Enabled commands — gates the command dispatcher. Apps that only
+  // expose a subset in their toolbar may still want all enabled here
+  // for keyboard shortcuts. Default: full set.
+  commands?: Array<
+    | "bold" | "italic" | "underline" | "strike" | "code"
+    | "h1" | "h2" | "h3"
+    | "bulletList" | "orderedList" | "indent" | "outdent"
+    | "link" | "image" | "blockquote" | "horizontalRule"
+    | "alignLeft" | "alignCenter" | "alignRight" | "alignJustify"
+    | "color" | "highlight" | "clearFormat"
+  >,
+
+  // Events
+  onFocus?: () => void,
+  onBlur?: () => void,
+  onSelectionChange?: (sel: SelectionInfo) => void,
+  onPaste?: (items: ReadableClipboardItem[], event: PasteEvent) => boolean | Promise<boolean>,
+  onDrop?: (items: ReadableClipboardItem[], event: DropEvent) => boolean | Promise<boolean>,
+  onCommand?: (cmd: string, payload?: any) => boolean,
+
+  // Collab
+  collab?: { yDoc: YDoc; yText: YText; awareness?: Awareness },
+
+  // Imperative controller — the app's seam for toolbar/menu commands
+  controllerRef?: (c: RichTextController) => void,
+});
+
+type SelectionInfo = {
+  empty: boolean;
+  text: string;
+  html: string;
+  formats: Record<string, boolean>;        // {bold: true, italic: false, ...}
+  rect: { x: number, y: number, width: number, height: number } | null;
+};
+
+type RichTextController = {
+  getHtml(): string;
+  getText(): string;
+  getSelection(): SelectionInfo;
+
+  setHtml(html: string): void;
+  setText(text: string): void;
+
+  execCommand(cmd: string, payload?: any): void;
+  isCommandActive(cmd: string): boolean;       // for ToolButton's active state
+  isCommandEnabled(cmd: string): boolean;      // for disabled state
+
+  focus(): void;
+  blur(): void;
+  selectAll(): void;
+  selectRange(start: number, end: number): void;
+
+  undo(): void;
+  redo(): void;
+  canUndo(): boolean;
+  canRedo(): boolean;
+
+  find(query: string, opts?: { caseSensitive?: boolean; whole?: boolean }): number;
+  findNext(): boolean;
+  findPrev(): boolean;
+  replace(replacement: string): void;
+  replaceAll(replacement: string): number;
+};
+```
+
+**Usage pattern** (Page builds its own toolbar):
+
+```js
+import { Toolbar, ToolButton, MenuButton, Icon, RichTextEditor, VStack } from "pc-ui";
+
+function Page() {
+  let controller;
+  const [html, setHtml] = createSignal("<p>Hello</p>");
+
+  return VStack({},
+    Toolbar({},
+      ToolButton({
+        onClick: () => controller.execCommand("bold"),
+        active: () => controller.isCommandActive("bold"),
+        ariaLabel: "Bold",
+      }, Icon({ name: "bold" })),
+      ToolButton({
+        onClick: () => controller.execCommand("italic"),
+        active: () => controller.isCommandActive("italic"),
+      }, Icon({ name: "italic" })),
+      // ... more buttons
+      MenuButton({
+        items: [
+          { label: "Heading 1", onClick: () => controller.execCommand("h1") },
+          { label: "Heading 2", onClick: () => controller.execCommand("h2") },
+          { label: "Body",      onClick: () => controller.execCommand("clearFormat") },
+        ],
+      }, "Format"),
+    ),
+    RichTextEditor({
+      value: html,
+      onChange: setHtml,
+      controllerRef: (c) => { controller = c; },
+    }),
+  );
+}
+```
+
+### `CodeEditor`
+
+Renders ONLY the editing surface. Same toolbar-is-app's-job principle.
+
+```ts
+CodeEditor({
+  value: string | (() => string),
+  onChange: (text: string) => void,
+
+  language?: "plain" | "html" | "css" | "javascript" | "typescript"
+           | "markdown" | "json" | "yaml" | "xml" | "sql"
+           | string,                              // pass-through to CodeMirror loader
+  theme?: "default" | "dark" | "light",
+
+  showLineNumbers?: boolean,                     // default true
+  wordWrap?: boolean,
+  tabSize?: number,                              // default 2
+  readOnly?: boolean,
+  placeholder?: string,
+  autofocus?: boolean,
+  height?: number | "auto",
+
+  // Events
+  onFocus?: () => void,
+  onBlur?: () => void,
+  onSelectionChange?: (sel: CodeSelectionInfo) => void,
+  onPaste?: (items: ReadableClipboardItem[], event: PasteEvent) => boolean | Promise<boolean>,
+
+  // Collab — y-codemirror binding
+  collab?: { yDoc: YDoc; yText: YText; awareness?: Awareness },
+
+  controllerRef?: (c: CodeEditorController) => void,
+});
+
+type CodeSelectionInfo = {
+  empty: boolean;
+  text: string;
+  ranges: Array<{ from: number; to: number; head: number; anchor: number }>;
+  line: number; column: number;             // primary head
+};
+
+type CodeEditorController = {
+  getValue(): string;
+  setValue(text: string): void;
+  insertAtCursor(text: string): void;
+
+  getSelection(): CodeSelectionInfo;
+  setSelection(from: number, to: number): void;
+  selectAll(): void;
+
+  focus(): void;
+  blur(): void;
+
+  undo(): void;
+  redo(): void;
+
+  setLanguage(language: string): void;
+  setTheme(theme: string): void;
+
+  // CodeMirror-specific escape hatch for advanced needs (linting, lsp, etc.)
+  // Returns the live EditorView; only use if you're sure.
+  getView(): EditorView;
+};
 ```
 
 ### Slot — canonical `kind` values

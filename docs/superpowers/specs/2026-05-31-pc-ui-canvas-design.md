@@ -30,19 +30,19 @@ Why canvas at all:
 
 ### Canvas universal renderer
 
-The pc-ui-canvas backend re-implements the Solid universal-renderer interface against a **Skia (CanvasKit-wasm)** surface. The same Skia API the DOM-backed `Canvas` primitive uses for `draw(skCanvas)` is also the canvas backend's internal paint surface — one rendering API, two backends.
+The pc-ui-canvas backend re-implements the Solid universal-renderer interface against a Skia surface — the same Skia API the DOM-backed `Canvas` primitive uses for `draw(skCanvas)`.
 
 - `createElement(kind)` → returns a virtual node (plain object). No real DOM.
 - `setProperty(node, key, value)` → updates the virtual node's properties.
 - `insertNode(parent, child, anchor)` → updates the virtual tree.
 - A reconciler walks the virtual tree on every frame and paints it to the Skia canvas:
-  - `Box` → `skCanvas.drawRect(rect, fillPaint)` + optional `drawRect(rect, strokePaint)` per the style.
+  - `Box` → `skCanvas.drawRect(rect, fillPaint)` + optional stroke per the style.
   - `Text` → `skCanvas.drawText(str, x, y, paint, font)` with typeface from the shared font registry.
   - `Image` → `skCanvas.drawImage(skImage, x, y, paint)` (mask-image emulated via path clip + tint paint).
   - `Stack` → layout pass (Yoga; flexbox-equivalent), then paint children.
   - `Label`, `Button`, `Icon`, `Tooltip` — composed from primitives, layout + paint per the recipe.
 
-The v1 branch's `js/lib/pc-ui-canvas/` carries a working scaffold (status: parked, exploratory): `skia.js` (CanvasKit init + font registry), `paint.js` (tree → Skia draw commands), `yoga-bind.js` (style props → Yoga layout), `css-parse.js` (lightningcss-backed style parsing), `hit-test.js`, `define-app.js`. v2 picks it up as the starting point.
+The v1 branch's `js/lib/pc-ui-canvas/` provides the starting scaffold: `skia.js` (CanvasKit init + font registry), `paint.js` (tree → Skia draw commands), `yoga-bind.js` (style props → Yoga layout), `css-parse.js` (lightningcss-backed style parsing), `hit-test.js`, `define-app.js`.
 
 ### Backend selection
 

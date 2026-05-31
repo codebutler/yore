@@ -19,7 +19,6 @@ import {
   TextField,
   Toolbar,
   ToolButton,
-  FieldLabel,
   useKeyHandler,
 } from "pc-ui";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
@@ -346,7 +345,7 @@ function Groove() {
           },
         }),
       ),
-      FieldLabel(
+      Box(
         { className: "groove-bpm", title: "Beats per minute" },
         Label({ text: "BPM" }),
         TextField({

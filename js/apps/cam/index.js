@@ -19,7 +19,6 @@ import {
   Toolbar,
   ToolButton,
   MenuButton,
-  FieldLabel,
 } from "pc-ui";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 
@@ -337,8 +336,8 @@ function Cam() {
       ),
       ToolButton({ act: "snapshot", title: "Save snapshot to Desktop" }, "SNAP"),
       Box({ className: "spacer" }),
-      FieldLabel(
-        { class: "cam-density", title: "Detail" },
+      Box(
+        { className: "cam-density", title: "Detail" },
         Label({ text: "DETAIL" }),
         Slider({
           className: "cb-slider",

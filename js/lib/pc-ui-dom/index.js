@@ -25,40 +25,6 @@ export { Label } from "../pc-ui/widgets/label.js";
 export { Button } from "../pc-ui/widgets/button.js";
 export { Icon } from "../pc-ui/widgets/icon.js";
 
-// ── HTML-element widgets ─────────────────────────────────────────────
-// Plain semantic wrappers around the HTML tags apps reach for. Use
-// these instead of h("div"), h("span"), h("aside"), etc.
-export {
-  Container,
-  Span,
-  Aside,
-  Section,
-  Main,
-  Nav,
-  Header,
-  Footer,
-  Heading,
-  Paragraph,
-  Pre,
-  Code,
-  Strong,
-  Em,
-  Divider,
-  Anchor,
-  List,
-  ListItem,
-  Details,
-  Summary,
-  FieldLabel,
-  Form,
-  HTMLTable,
-  THead,
-  TBody,
-  TR,
-  TH,
-  TD,
-} from "./widgets/element.js";
-
 // ── Form widgets ─────────────────────────────────────────────────────
 export { Canvas } from "./widgets/canvas.js";
 export { Checkbox } from "./widgets/checkbox.js";
@@ -69,7 +35,7 @@ export { TextArea } from "./widgets/text-area.js";
 export { Slider } from "./widgets/slider.js";
 
 // ── Media widgets ────────────────────────────────────────────────────
-export { Iframe, Video, Audio, Progress, Color, Img } from "./widgets/media.js";
+export { Video, Audio, Progress, Color, Img } from "./widgets/media.js";
 export { Webview } from "./widgets/webview.js";
 
 // ── OS-chrome wrappers (cb-* custom elements) ───────────────────────

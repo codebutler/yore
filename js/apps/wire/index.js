@@ -7,22 +7,23 @@
 // transfers persist across hide(); only onQuit() tears them down.
 //
 // Real pc-ui port: mountWindow with declarative body built from the
-// pc-ui widget catalog (Container, Span, Section, Tabs, TextField,
-// TextArea, Select, Empty, Table, Details, Summary, Heading, List,
-// Button, Progress, Strong) — apps must NOT reach for raw renderer
-// hyperscript. Reactive per-window state lives in a Solid createMutable
-// inside the create() closure (no module-level mutable state). Closure
-// helpers read it; widget props are function-valued so they re-evaluate
-// on state changes.
+// pc-ui widget catalog (Box, Label, VStack, Tabs, TextField, TextArea,
+// Select, Empty, Table, Button, Progress) — apps must NOT reach for raw
+// renderer hyperscript. Reactive per-window state lives in a Solid
+// createMutable inside the create() closure (no module-level mutable
+// state). Closure helpers read it; widget props are function-valued so
+// they re-evaluate on state changes.
 //
 // Imperative bits that stayed imperative (high-density rendering paths
 // where Solid's per-cell reactivity would be heavier than imperative
 // rebuilds):
-//   - Search results <table> (rebuilds on every hit batch)
-//   - Hot List <ul> (rebuilds on every peer-state tick)
+//   - Search results <table> (rebuilds on every hit batch) — the
+//     table skeleton itself is stamped imperatively inside a Box's
+//     ref callback, then renderResults() repopulates thead/tbody.
+//   - Hot List <div> rows (rebuilds on every peer-state tick)
 //   - Lobby scrollback <div> (append-only log)
-//   - Lobby members <ul>
-//   - Wishlist <ul>
+//   - Lobby members <div> rows
+//   - Wishlist <div> rows
 //   - cb-table (search-results columns, transfer downloads/uploads,
 //     library roots — cb-table's own data setter is imperative).
 
@@ -35,21 +36,11 @@ import {
   TextField,
   TextArea,
   Tabs,
-  Section,
   Button,
-  Heading,
-  Strong,
   Progress,
   Empty,
   Select,
   Table,
-  Details,
-  Summary,
-  HTMLTable,
-  THead,
-  TBody,
-  TR,
-  TH,
 } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
@@ -130,6 +121,7 @@ export function create() {
     libScanning: false,
     hotlistCount: 0,
     wishlistCountText: "",
+    wishlistOpen: true,
     lobbyText: "",
     wishQuery: "",
     wishKind: "",
@@ -914,9 +906,9 @@ export function create() {
   }
 
   function SearchPane() {
-    return Section(
+    return Box(
       {
-        class: "swap-pane",
+        className: "swap-pane",
         "data-pane": "search",
         hidden: () => state.activeTab !== "search",
       },
@@ -965,30 +957,41 @@ export function create() {
         ),
       ),
       Box(
-        { className: "swap-results" },
-        HTMLTable(
-          {
-            class: "swap-list",
-            ref: (el) => {
-              resultsTable = el;
-              resultsThead = el.querySelector("thead tr");
-              resultsTbody = el.querySelector("tbody");
-            },
+        {
+          className: "swap-results",
+          ref: (el) => {
+            // Build the search-results <table> imperatively — its rows
+            // are stamped from renderResults() too, so keeping the
+            // skeleton imperative as well avoids two paradigms.
+            const table = document.createElement("table");
+            table.className = "swap-list";
+            const thead = document.createElement("thead");
+            const headRow = document.createElement("tr");
+            headRow.className = "swap-cols-all";
+            for (const [label, cls] of [
+              ["File Name", "swap-c-name"],
+              ["Size", "swap-c-size"],
+              ["Type", "swap-c-type"],
+              ["Sources", "swap-c-src"],
+              ["User", "swap-c-user"],
+              ["Ping", "swap-c-ping"],
+            ]) {
+              const th = document.createElement("th");
+              th.className = cls;
+              th.textContent = label;
+              headRow.appendChild(th);
+            }
+            thead.appendChild(headRow);
+            table.appendChild(thead);
+            const tbody = document.createElement("tbody");
+            tbody.className = "swap-rows";
+            table.appendChild(tbody);
+            el.appendChild(table);
+            resultsTable = table;
+            resultsThead = headRow;
+            resultsTbody = tbody;
           },
-          THead(
-            {},
-            TR(
-              { class: "swap-cols-all" },
-              TH({ class: "swap-c-name" }, "File Name"),
-              TH({ class: "swap-c-size" }, "Size"),
-              TH({ class: "swap-c-type" }, "Type"),
-              TH({ class: "swap-c-src" }, "Sources"),
-              TH({ class: "swap-c-user" }, "User"),
-              TH({ class: "swap-c-ping" }, "Ping"),
-            ),
-          ),
-          TBody({ class: "swap-rows" }),
-        ),
+        },
         Empty({
           className: "swap-empty",
           overlay: true,
@@ -1010,15 +1013,23 @@ export function create() {
           "Get Selected File(s)",
         ),
       ),
-      Details(
-        { class: "swap-wishlist-drawer" },
-        Summary(
-          {},
+      Box(
+        { className: "swap-wishlist-drawer" },
+        Box(
+          {
+            className: "swap-wishlist-summary",
+            onClick: () => {
+              state.wishlistOpen = !state.wishlistOpen;
+            },
+          },
           "Wishlist ",
           Label({ className: "swap-wish-count", text: () => state.wishlistCountText }),
         ),
         Box(
-          { className: "swap-wishlist-body" },
+          {
+            className: "swap-wishlist-body",
+            hidden: () => !state.wishlistOpen,
+          },
           VStack({
             className: "swap-wishlist",
             ref: (el) => {
@@ -1063,9 +1074,9 @@ export function create() {
   }
 
   function HotListPane() {
-    return Section(
+    return Box(
       {
-        class: "swap-pane",
+        className: "swap-pane",
         "data-pane": "hotlist",
         hidden: () => state.activeTab !== "hotlist",
       },
@@ -1092,9 +1103,9 @@ export function create() {
   }
 
   function LibraryPane() {
-    return Section(
+    return Box(
       {
-        class: "swap-pane",
+        className: "swap-pane",
         "data-pane": "library",
         hidden: () => state.activeTab !== "library",
       },
@@ -1105,7 +1116,7 @@ export function create() {
           Box(
             { className: "swap-lib-line" },
             "Indexed: ",
-            Strong({ class: "swap-lib-count", text: () => String(state.libCount) }),
+            Label({ className: "swap-lib-count", text: () => String(state.libCount) }),
             " files (",
             Label({ className: "swap-lib-bytes", text: () => state.libBytes }),
             ")",
@@ -1113,7 +1124,7 @@ export function create() {
           Box(
             { className: "swap-lib-line" },
             "Tagged: ",
-            Strong({ class: "swap-lib-tagged", text: () => String(state.libTagged) }),
+            Label({ className: "swap-lib-tagged", text: () => String(state.libTagged) }),
             "/",
             Label({ className: "swap-lib-tagged-total", text: () => String(state.libTaggedTotal) }),
             " ",
@@ -1162,15 +1173,15 @@ export function create() {
   }
 
   function TransferPane() {
-    return Section(
+    return Box(
       {
-        class: "swap-pane",
+        className: "swap-pane",
         "data-pane": "transfer",
         hidden: () => state.activeTab !== "transfer",
       },
       Box(
         { className: "swap-xf-section" },
-        Heading({ level: 3 }, "Downloads"),
+        Box({ className: "swap-xf-heading" }, "Downloads"),
         Table({
           className: "swap-downloads",
           persist: "wire.downloads",
@@ -1185,7 +1196,7 @@ export function create() {
       ),
       Box(
         { className: "swap-xf-section" },
-        Heading({ level: 3 }, "Uploads"),
+        Box({ className: "swap-xf-heading" }, "Uploads"),
         Table({
           className: "swap-uploads",
           persist: "wire.uploads",
@@ -1209,9 +1220,9 @@ export function create() {
   }
 
   function LobbyPane() {
-    return Section(
+    return Box(
       {
-        class: "swap-pane",
+        className: "swap-pane",
         "data-pane": "lobby",
         hidden: () => state.activeTab !== "lobby",
       },

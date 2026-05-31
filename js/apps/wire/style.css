@@ -143,7 +143,7 @@
     padding-top: 6px;
     flex: 0 0 auto;
   }
-  .swap-wishlist-drawer summary {
+  .swap-wishlist-summary {
     cursor: var(--cursor-pointer);
     user-select: none;
     color: rgb(var(--c-fg));
@@ -238,9 +238,12 @@
   cb-table.swap-downloads progress,
   cb-table.swap-uploads progress { width: 100%; height: 8px; }
 
+  /* ── Library ────────────────────────────────────────────────── */
+  .swap-lib-count, .swap-lib-tagged { font-weight: bold; }
+
   /* ── Transfer ───────────────────────────────────────────────── */
   .swap-xf-section { display: flex; flex-direction: column; gap: 4px; }
-  .swap-xf-section h3 { margin: 0; font-size: 16px; color: rgb(var(--c-fg)); }
+  .swap-xf-heading { font-size: 16px; color: rgb(var(--c-fg)); }
   /* Visual chrome from cb-empty. */
   cb-table.swap-downloads:has(tbody tr) ~ cb-empty.swap-xf-empty,
   cb-table.swap-uploads:has(tbody tr)   ~ cb-empty.swap-xf-empty { display: none; }

@@ -1,12 +1,8 @@
-// Media widgets — <iframe>, <video>, <audio>, <progress>. Thin
-// pc-ui wrappers so apps don't reach for `h()` for these tags.
+// Media widgets — <video>, <audio>, <progress>, <input type=color>,
+// <img>. Thin pc-ui wrappers so apps don't reach for `h()` for these
+// tags. (Foreign HTML content goes through Webview, not a raw iframe.)
 
 import { h } from "../renderer.js";
-
-/** `<iframe>`. Pass `src`, `srcdoc`, `sandbox`, `name`, `referrerpolicy`, etc. */
-export function Iframe(props) {
-  return h("iframe", props || {});
-}
 
 /** `<video>`. Pass `src`, `srcObject` (via ref), `autoplay`, `muted`,
  *  `playsinline`, `controls`, `loop`, etc. */

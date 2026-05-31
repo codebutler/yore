@@ -46,36 +46,6 @@ export function Canvas(props) {
 const stub = () => h("box", { style: null });
 const stubChildren = (_props, ...children) => h("box", { style: null }, ...(children || []));
 
-// HTML-element widgets (semantic wrappers).
-export const Container = stubChildren;
-export const Span = stubChildren;
-export const Aside = stubChildren;
-export const Section = stubChildren;
-export const Main = stubChildren;
-export const Nav = stubChildren;
-export const Header = stubChildren;
-export const Footer = stubChildren;
-export const Heading = stubChildren;
-export const Paragraph = stubChildren;
-export const Pre = stubChildren;
-export const Code = stubChildren;
-export const Strong = stubChildren;
-export const Em = stubChildren;
-export const Divider = stub;
-export const Anchor = stubChildren;
-export const List = stubChildren;
-export const ListItem = stubChildren;
-export const Details = stubChildren;
-export const Summary = stubChildren;
-export const FieldLabel = stubChildren;
-export const Form = stubChildren;
-export const HTMLTable = stubChildren;
-export const THead = stubChildren;
-export const TBody = stubChildren;
-export const TR = stubChildren;
-export const TH = stubChildren;
-export const TD = stubChildren;
-
 // Form widgets.
 export const Checkbox = stub;
 export const Radio = stub;
@@ -85,7 +55,6 @@ export const TextArea = stub;
 export const Slider = stub;
 
 // Media widgets.
-export const Iframe = stub;
 export const Video = stub;
 export const Audio = stub;
 export const Progress = stub;

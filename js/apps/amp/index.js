@@ -21,37 +21,46 @@
 // All cluster state (player, MIDI_FILES, backend handle, roots map…)
 // lives in the create() factory's closure — no module-level mutable state.
 
-import { Slider, Box, Label, Button, Canvas, VStack, Icon } from "pc-ui";
+import { Slider, Box, Label, Button, Canvas, VStack, Icon, styled } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
 import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 
-import { importCss } from "../../css-import.js";
 import { tooltip } from "../../tooltip.js";
-// Amp's single stylesheet is adopted in TWO places (same pattern as
-// Stickies):
-//   1. Into each cluster window's shadow root, via each manifest's `styles` —
-//      this styles the BODY content (.amp-*, .seq-*) which lives inside the
-//      isolated windows' shadow roots. The windows are isolated, so the
-//      page's CSS can't leak in and ours can't leak out. Tokens/cursor vars
-//      still inherit through the boundary; the shared base + glyphs come from
-//      js/app-styles.js.
-//   2. Into the global document, just below — this carries the handful of
-//      CLUSTER CHROME rules that target light-DOM window elements OUTSIDE
-//      every shadow root (a shadow-adopted sheet can't reach a sibling of its
-//      host): the per-subordinate cb-close re-enable
-//      (`cb-window[group="amp"]:not([group-lead]) cb-close`) and the mobile
-//      Viz top-border (`html.mobile cb-window[app="amp"][title="Viz"]`).
-// Kept as a promise; resolveAppSheets awaits the manifest copy.
-const styleSheet = importCss(import.meta.url, "./style.css");
-styleSheet
-  .then((sheet) => {
-    if (!document.adoptedStyleSheets.includes(sheet)) {
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    }
-  })
-  .catch((e) => console.error("[amp] chrome stylesheet adopt failed:", e));
+import { injectGlobalCss } from "../../lib/pc-ui-dom/inject-global.js";
+
+// CHROME + keyframes rules that target light-DOM elements OUTSIDE every
+// shadow root (a shadow-adopted sheet can't reach a sibling of its host):
+//   - Per-subordinate cb-close re-enable so each Amp panel keeps an X
+//     even though non-lead cluster members hide chrome by default.
+//   - Mobile Viz top-border so the empty visualizer reads as its own
+//     stacked section in the mobile cluster.
+//   - @keyframes for the now-playing ticker and playlist-loading dot
+//     animations — keyframe names resolve at document scope.
+const AMP_CHROME_CSS = `
+cb-window[group="amp"]:not([group-lead]) cb-close {
+    display: block;
+    width: 8px;
+    height: 8px;
+}
+cb-window[group="amp"]:not([group-lead]) cb-close::before,
+cb-window[group="amp"]:not([group-lead]) cb-close::after {
+    width: 8px;
+}
+html.mobile cb-window[app="amp"][name="Viz"] {
+    border-top-color: rgb(var(--c-accent) / 0.55) !important;
+}
+@keyframes amp-now-playing-ticker {
+    from { transform: translateX(0); }
+    to { transform: translateX(calc(-1 * var(--scroll-distance, 0px))); }
+}
+@keyframes amp-loading-pulse {
+    0%, 100% { opacity: 0.25; }
+    50% { opacity: 1; }
+}
+`;
+injectGlobalCss(AMP_CHROME_CSS);
 
 import {
   ensureAudio,
@@ -136,6 +145,191 @@ const PANEL_TOGGLES = [
 const VIZ_ZOOM = 1.04; // per-frame outward scale (1.0 = no movement)
 const VIZ_FADE = 0.95; // per-frame alpha (closer to 1.0 = longer trails)
 const VIZ_ROTATE = 0.012; // per-frame radians; corkscrews the trails
+
+// ── Styled helpers (Phase 2: per-app className → inline style) ──────────
+// AmpBody wraps Box with the panel body's flex column + padding shell.
+// Subordinate panels (viz/playlist/sequencer) zero-out the padding +
+// gap via per-call style overrides.
+const AmpBody = styled(Box, {
+  padding: 6,
+  display: "flex",
+  flexDirection: "column",
+  gap: 4,
+  minWidth: 0,
+  height: "100%",
+  boxSizing: "border-box",
+  overflow: "hidden",
+});
+
+// Transport / Winamp action button. Used 9 times in the controls row;
+// styled() owns its base look + hover/disabled/toggle states. Per-call
+// state goes through data-active attribute (true = .is-active look).
+const AmpBtn = styled(Button, {
+  fontFamily: '"VT323", monospace',
+  fontSize: 16,
+  padding: "3px 8px",
+  border: "1px solid rgb(var(--c-accent) / 0.4)",
+  background: "var(--bg-window)",
+  color: "rgb(var(--c-fg) / 0.8)",
+  cursor: "var(--cursor-pointer)",
+  minWidth: 32,
+  lineHeight: 1,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  "&:hover": { background: "rgb(var(--c-accent) / 0.1)" },
+  "&:disabled, &:disabled:hover": {
+    opacity: 0.35,
+    background: "var(--bg-window)",
+    cursor: "var(--cursor-not-allowed)",
+  },
+});
+
+// Toggleable transport button (shuffle/repeat/cat). Dim until is-active,
+// then fills with the accent tint. JS flips `data-active` to switch state.
+const AmpToggleBtn = styled(AmpBtn, {
+  opacity: 0.55,
+  '&[data-active="1"]': {
+    opacity: 1,
+    background: "rgb(var(--c-accent) / 0.22)",
+    borderColor: "rgb(var(--c-accent) / 0.7)",
+    color: "rgb(var(--c-fg) / 0.95)",
+  },
+  // Repeat-one mode: overlay a small "1" badge so the px-repeat icon can
+  // serve all three states (off / all / one). Only the badge appears/dis
+  // appears between modes.
+  position: "relative",
+  '&[data-repeat-mode="one"]::after': {
+    content: '"1"',
+    position: "absolute",
+    bottom: 1,
+    right: 2,
+    fontFamily: '"VT323", monospace',
+    fontSize: 9,
+    lineHeight: 1,
+    color: "rgb(var(--c-fg) / 0.95)",
+    pointerEvents: "none",
+  },
+});
+
+// Small bordered mini-button — Winamp's VZ/PL/SQ/mute aesthetic. Base
+// flips to active via data-active="1".
+const MiniBtn = styled(Button, {
+  fontFamily: '"VT323", monospace',
+  fontSize: 11,
+  letterSpacing: "0.05em",
+  padding: "2px 6px",
+  border: "1px solid rgb(var(--c-accent) / 0.4)",
+  background: "var(--bg-window)",
+  color: "rgb(var(--c-fg) / 0.7)",
+  cursor: "var(--cursor-pointer)",
+  minWidth: 0,
+  lineHeight: 1,
+  "&:hover": { background: "rgb(var(--c-accent) / 0.1)" },
+});
+
+const MiniToggleBtn = styled(MiniBtn, {
+  opacity: 0.55,
+  '&[data-active="1"]': {
+    opacity: 1,
+    background: "rgb(var(--c-accent) / 0.18)",
+    borderColor: "rgb(var(--c-accent) / 0.7)",
+  },
+});
+
+// Volume-mute mini-button: same base as MiniBtn but a different "active"
+// look (uses the warmer 0.25 tint).
+const MiniMuteBtn = styled(MiniBtn, {
+  '&[data-active="1"]': {
+    opacity: 1,
+    background: "rgb(var(--c-accent) / 0.25)",
+    borderColor: "rgb(var(--c-accent) / 0.7)",
+    color: "rgb(var(--c-fg) / 0.95)",
+  },
+});
+
+// Display panel with accent-tinted background + border. Used twice (time
+// + track display); the time variant adds column-flex + min-width.
+const DisplayPanel = styled(Box, {
+  display: "flex",
+  gap: 4,
+  padding: "5px 5px",
+  border: "1px solid rgb(var(--c-accent) / 0.4)",
+  background: "rgb(var(--c-accent) / 0.06)",
+  minWidth: 0,
+  boxSizing: "border-box",
+});
+
+// Flex spacer between transport-button groups — pushes adjacent groups
+// apart while still allowing the row to shrink.
+const Spacer = styled(Box, {
+  flex: "1 1 12px",
+  minWidth: 12,
+});
+const SpacerSm = styled(Box, {
+  flex: "0 0 10px",
+  minWidth: 10,
+});
+
+// ── Inline-style snippets used by imperative DOM (playlist rows,
+//    sequencer rows, now-playing ticker) ───────────────────────────────
+// These are applied via Object.assign(el.style, …) instead of class
+// names, so they live in JS where the per-row stamping happens.
+const PLAYLIST_ITEM_STYLE = {
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  padding: "3px 8px",
+  cursor: "var(--cursor-pointer)",
+  color: "rgb(var(--c-fg) / 0.75)",
+  borderBottom: "1px dashed rgb(var(--c-accent) / 0.15)",
+};
+const PLAYLIST_NUM_STYLE = {
+  color: "rgb(var(--c-fg) / 0.45)",
+  minWidth: "22px",
+  textAlign: "right",
+};
+const PLAYLIST_TITLE_STYLE = {
+  flex: "1 1 auto",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+};
+const PLAYLIST_STATUS_STYLE = {
+  flex: "0 0 auto",
+  minWidth: "12px",
+  textAlign: "right",
+  color: "rgb(var(--c-fg) / 0.55)",
+  fontSize: "12px",
+};
+
+// Apply the playlist row's base look, then layer state-specific styles
+// based on which of (hover, current, loading, dragging) is requested.
+// State flags are tracked via dataset.* so we can re-derive on each
+// state change without losing the others.
+function applyPlaylistItemState(el) {
+  const isCurrent = el.dataset.current === "1";
+  const isDragging = el.dataset.dragging === "1";
+  if (isDragging) {
+    el.style.pointerEvents = "none";
+    el.style.background = "rgb(var(--c-accent) / 0.28)";
+    el.style.outline = "1px solid rgb(var(--c-accent) / 0.7)";
+    el.style.outlineOffset = "-1px";
+    el.style.color = "rgb(var(--c-fg) / 0.75)";
+  } else if (isCurrent) {
+    el.style.pointerEvents = "";
+    el.style.background = "rgb(var(--c-accent) / 0.18)";
+    el.style.outline = "";
+    el.style.outlineOffset = "";
+    el.style.color = "rgb(var(--c-fg) / 1)";
+  } else {
+    el.style.pointerEvents = "";
+    el.style.background = "";
+    el.style.outline = "";
+    el.style.outlineOffset = "";
+    el.style.color = "rgb(var(--c-fg) / 0.75)";
+  }
+}
 
 function formatTime(seconds) {
   const s = Math.max(0, Math.floor(seconds));
@@ -251,29 +445,35 @@ export function create() {
 
   // The now-playing readout never wraps. If the text overflows, scroll it
   // one char-width at a time and wrap around (the text is duplicated with a
-  // separator so the loop is seamless).
+  // separator so the loop is seamless). The animation keyframes live in
+  // AMP_CHROME_CSS at module top so the keyframe name resolves here.
   function setNowPlaying(text) {
     const el = byId("amp-now-playing");
     if (!el) return;
     while (el.firstChild) el.removeChild(el.firstChild);
     const span = document.createElement("span");
-    span.className = "amp-now-playing-text";
+    Object.assign(span.style, {
+      display: "inline-block",
+      willChange: "transform",
+    });
     span.textContent = text;
     el.appendChild(span);
     const measure = () => {
       const singleW = span.scrollWidth;
       if (singleW <= el.clientWidth + 2) {
-        el.classList.remove("is-overflowing");
+        span.style.animation = "";
         return;
       }
       span.textContent = text + NOW_PLAYING_SEPARATOR;
       const unitW = span.scrollWidth;
       span.textContent = text + NOW_PLAYING_SEPARATOR + text + NOW_PLAYING_SEPARATOR;
-      el.classList.add("is-overflowing");
       const charCount = (text + NOW_PLAYING_SEPARATOR).length;
       el.style.setProperty("--scroll-distance", unitW + "px");
-      el.style.setProperty("--scroll-steps", String(charCount));
-      el.style.setProperty("--scroll-duration", (charCount * STEP_MS) / 1000 + "s");
+      // Step animation: each character-width step happens instantly, then
+      // holds for the rest of its interval. Wraps seamlessly because the
+      // text is duplicated with a separator and we translate by exactly one
+      // copy + separator unit.
+      span.style.animation = `amp-now-playing-ticker ${(charCount * STEP_MS) / 1000}s steps(${charCount}) infinite`;
     };
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => requestAnimationFrame(measure));
@@ -317,15 +517,33 @@ export function create() {
   // Kept imperative — the row count is volume-heavy and pointer-drag
   // reorder mutates list children directly. The list root is owned
   // by the declarative shell (via VStack() with a ref), but its rows
-  // are stamped here as plain divs.
+  // are stamped here as plain divs styled via inline el.style writes.
+  // Rows are identified by data-role for hit-testing during reorder
+  // (replaces the .amp-playlist-item class selector).
   function populatePlaylist() {
     const list = ctx.playlistList;
     if (!list) return;
     while (list.firstChild) list.removeChild(list.firstChild);
     ctx.MIDI_FILES.forEach((item, i) => {
       const row = document.createElement("div");
-      row.className = "amp-playlist-item";
+      row.dataset.role = "amp-playlist-item";
       row.dataset.file = item.file;
+      Object.assign(row.style, PLAYLIST_ITEM_STYLE);
+      // Last item drops its dashed separator. Re-derived in
+      // syncPlaylistOrderFromDom after a reorder.
+      if (i === ctx.MIDI_FILES.length - 1) row.style.borderBottom = "none";
+      // Hover state via inline listeners since :hover doesn't apply when
+      // the row is `is-dragging` (pointer-events: none mid-drag).
+      row.addEventListener("pointerenter", () => {
+        if (row.dataset.dragging !== "1" && row.dataset.current !== "1") {
+          row.style.background = "rgb(var(--c-accent) / 0.08)";
+        }
+      });
+      row.addEventListener("pointerleave", () => {
+        if (row.dataset.dragging !== "1" && row.dataset.current !== "1") {
+          row.style.background = "";
+        }
+      });
       row.addEventListener("click", () => {
         if (row._suppressClick) {
           row._suppressClick = false;
@@ -336,17 +554,19 @@ export function create() {
       attachReorderHandlers(row, list);
 
       const num = document.createElement("span");
-      num.className = "amp-playlist-num";
+      num.dataset.role = "amp-playlist-num";
+      Object.assign(num.style, PLAYLIST_NUM_STYLE);
       num.textContent = String(i + 1).padStart(2, "0");
       row.appendChild(num);
 
       const title = document.createElement("span");
-      title.className = "amp-playlist-title";
+      Object.assign(title.style, PLAYLIST_TITLE_STYLE);
       title.textContent = item.title;
       row.appendChild(title);
 
       const status = document.createElement("span");
-      status.className = "amp-playlist-status";
+      status.dataset.role = "amp-playlist-status";
+      Object.assign(status.style, PLAYLIST_STATUS_STYLE);
       row.appendChild(status);
 
       list.appendChild(row);
@@ -366,7 +586,8 @@ export function create() {
         if (!dragging) {
           if (Math.abs(ev.clientY - startY) < 4) return;
           dragging = true;
-          li.classList.add("is-dragging");
+          li.dataset.dragging = "1";
+          applyPlaylistItemState(li);
           document.body.style.cursor = "var(--cursor-grabbing)";
         }
         // The list lives in the Playlist window's shadow root;
@@ -376,7 +597,7 @@ export function create() {
           /** @type {any} */ (list.getRootNode())
         );
         const under = (hitRoot.elementFromPoint(ev.clientX, ev.clientY) || null)?.closest(
-          ".amp-playlist-item",
+          '[data-role="amp-playlist-item"]',
         );
         if (!under || under === li || under.parentNode !== list) return;
         const liIdx = [...list.children].indexOf(li);
@@ -391,7 +612,8 @@ export function create() {
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
         if (!dragging) return;
-        li.classList.remove("is-dragging");
+        delete li.dataset.dragging;
+        applyPlaylistItemState(li);
         document.body.style.cursor = "";
         li._suppressClick = true;
       };
@@ -407,9 +629,12 @@ export function create() {
     ctx.MIDI_FILES = [...list.children]
       .map((el) => byFile.get(el.dataset.file))
       .filter(Boolean);
-    list.querySelectorAll(".amp-playlist-item").forEach((el, i) => {
-      const num = el.querySelector(".amp-playlist-num");
+    const rows = list.querySelectorAll('[data-role="amp-playlist-item"]');
+    rows.forEach((/** @type {HTMLElement} */ el, i) => {
+      const num = el.querySelector('[data-role="amp-playlist-num"]');
       if (num) num.textContent = String(i + 1).padStart(2, "0");
+      // Re-derive the last-row no-border state after reorder.
+      el.style.borderBottom = i === rows.length - 1 ? "none" : "1px dashed rgb(var(--c-accent) / 0.15)";
     });
   }
 
@@ -417,9 +642,30 @@ export function create() {
     ctx.player.loadingFile = on ? file : null;
     const list = ctx.playlistList;
     if (!list) return;
-    list.querySelectorAll(".amp-playlist-item").forEach((/** @type {HTMLElement} */ el) => {
-      el.classList.toggle("is-loading", on && el.dataset.file === file);
-    });
+    list
+      .querySelectorAll('[data-role="amp-playlist-item"]')
+      .forEach((/** @type {HTMLElement} */ el) => {
+        const isLoading = on && el.dataset.file === file;
+        const status = /** @type {HTMLElement} */ (
+          el.querySelector('[data-role="amp-playlist-status"]')
+        );
+        if (!status) return;
+        if (isLoading) {
+          Object.assign(status.style, {
+            WebkitMask: "url(img/icons/pixelarticons/more-horizontal.svg) center/contain no-repeat",
+            mask: "url(img/icons/pixelarticons/more-horizontal.svg) center/contain no-repeat",
+            backgroundColor: "currentColor",
+            display: "inline-block",
+            width: "1em",
+            height: "1em",
+            verticalAlign: "-0.125em",
+            animation: "amp-loading-pulse 0.9s ease-in-out infinite",
+          });
+        } else {
+          status.removeAttribute("style");
+          Object.assign(status.style, PLAYLIST_STATUS_STYLE);
+        }
+      });
   }
 
   async function openAndPlay(item) {
@@ -432,9 +678,13 @@ export function create() {
   function highlightPlaylistItem(file) {
     const list = ctx.playlistList;
     if (!list) return;
-    list.querySelectorAll(".amp-playlist-item").forEach((/** @type {HTMLElement} */ el) => {
-      el.classList.toggle("is-current", el.dataset.file === file);
-    });
+    list
+      .querySelectorAll('[data-role="amp-playlist-item"]')
+      .forEach((/** @type {HTMLElement} */ el) => {
+        if (el.dataset.file === file) el.dataset.current = "1";
+        else delete el.dataset.current;
+        applyPlaylistItemState(el);
+      });
   }
 
   // ── Tray icon plumbing ─────────────────────────────────────────────
@@ -809,7 +1059,8 @@ export function create() {
       const win = /** @type {HTMLElement} */ (panelWin(title));
       if (!btn || !win) continue;
       const isOpen = !win.classList.contains("minimized") && !win.dataset.closed;
-      btn.classList.toggle("is-active", isOpen);
+      if (isOpen) btn.dataset.active = "1";
+      else delete btn.dataset.active;
     }
   }
 
@@ -820,7 +1071,10 @@ export function create() {
   async function toggleCatVocals() {
     const turningOn = !isCatMode();
     const btn = byId("amp-cat-toggle");
-    if (btn) btn.classList.toggle("is-active", turningOn);
+    if (btn) {
+      if (turningOn) btn.dataset.active = "1";
+      else delete btn.dataset.active;
+    }
     try {
       if (turningOn) await swapBackendInternal("hybrid", null);
       else await swapBackendInternal("fluidsynth", "soundfonts/GeneralUser-GS.sf2");
@@ -832,7 +1086,8 @@ export function create() {
   function refreshCatToggleButton() {
     const btn = /** @type {HTMLButtonElement} */ (byId("amp-cat-toggle"));
     if (!btn) return;
-    btn.classList.toggle("is-active", isCatMode());
+    if (isCatMode()) btn.dataset.active = "1";
+    else delete btn.dataset.active;
     const audio = isAudioMode();
     btn.disabled = audio;
     tooltip(btn, audio ? "Cat Mode (MIDI only)" : "Cat Mode");
@@ -848,13 +1103,17 @@ export function create() {
   function updateModeButtons() {
     const sh = byId("amp-shuffle");
     if (sh) {
-      sh.classList.toggle("is-active", ctx.player.shuffle);
+      if (ctx.player.shuffle) sh.dataset.active = "1";
+      else delete sh.dataset.active;
       tooltip(sh, "Shuffle: " + (ctx.player.shuffle ? "on" : "off"));
     }
     const rp = byId("amp-repeat");
     if (rp) {
-      rp.classList.toggle("is-active", ctx.player.repeatMode !== "off");
-      rp.dataset.mode = ctx.player.repeatMode;
+      if (ctx.player.repeatMode !== "off") rp.dataset.active = "1";
+      else delete rp.dataset.active;
+      // data-repeat-mode drives the AmpToggleBtn's "::after { '1' }"
+      // overlay for the repeat-one mode (see styled() above).
+      rp.dataset.repeatMode = ctx.player.repeatMode;
       tooltip(rp, "Repeat: " + ctx.player.repeatMode);
     }
   }
@@ -907,8 +1166,17 @@ export function create() {
   function setDisplayState(state) {
     const el = byId("amp-display-state");
     if (!el) return;
-    el.classList.remove("is-playing", "is-paused", "is-stopped");
-    el.classList.add("is-" + state);
+    // CSS var --ps-icon drives the mask-image on the ::before pseudo;
+    // opacity dims to 0.45 for paused/stopped, 1 for playing. Pre-set
+    // in the AmpBody display block (opacity: 0.45). The state badge's
+    // ::before pseudo references --ps-icon via mask: var(--ps-icon).
+    const icons = {
+      playing: "url(img/icons/pixelarticons/play.svg)",
+      paused: "url(img/icons/pixelarticons/v1/pause.svg)",
+      stopped: "url(img/icons/pc/stop.svg)",
+    };
+    el.style.setProperty("--ps-icon", icons[state] || "none");
+    el.style.opacity = state === "playing" ? "1" : "0.45";
   }
 
   function toggleTimeMode() {
@@ -930,10 +1198,23 @@ export function create() {
     if (slider) slider.value = String(Math.round(getMasterVolume() * 100));
     if (mute) {
       const m = isMuted();
+      // Swap the icon — masked SVG via the Icon-style inline mask-image
+      // pattern. Width/height inherit from the button's font.
+      const iconUrl = m
+        ? "img/icons/pixelarticons/v1/volume-x.svg"
+        : "img/icons/pixelarticons/volume.svg";
       const ic = document.createElement("span");
-      ic.className = "px-icon " + (m ? "px-volume-x" : "px-volume");
+      Object.assign(ic.style, {
+        display: "inline-block",
+        width: "16px",
+        height: "16px",
+        backgroundColor: "currentColor",
+        mask: `url(${iconUrl}) center/contain no-repeat`,
+        WebkitMask: `url(${iconUrl}) center/contain no-repeat`,
+      });
       mute.replaceChildren(ic);
-      mute.classList.toggle("is-active", m);
+      if (m) mute.dataset.active = "1";
+      else delete mute.dataset.active;
       tooltip(mute, m ? "Unmute" : "Mute");
     }
   }
@@ -1250,107 +1531,208 @@ export function create() {
   // runtime content (text, class flips, button visibility) is poked
   // through byId() / refs the same way the imperative wireUp used to do it.
   function ControlsBody() {
-    return Box(
-      { className: "amp-body amp-body--controls" },
+    return AmpBody(
+      null,
+      // Display grid: time box (col 1, both rows) + track box (col 2 row 1)
+      // + volume row (col 2 row 2). Time is auto-sized; track fills.
       Box(
-        { className: "amp-display-grid" },
-        Box(
-          { className: "amp-display amp-display--time" },
-          Box({ className: "amp-display-time", id: "amp-time-cur" }, "0:00"),
+        {
+          style: {
+            display: "grid",
+            gridTemplateColumns: "auto 1fr",
+            gridTemplateRows: "auto auto",
+            gap: "3px 6px",
+            minWidth: 0,
+          },
+        },
+        DisplayPanel(
+          {
+            style: {
+              gridColumn: 1,
+              gridRow: "1 / span 2",
+              flexDirection: "column",
+              alignItems: "flex-end",
+              justifyContent: "center",
+              gap: 0,
+              padding: "5px 10px",
+              minWidth: 88,
+            },
+          },
           Box(
-            { className: "amp-display-meta" },
-            Box({ className: "amp-display-state", id: "amp-display-state" }),
-            Label({ className: "amp-display-tot", text: "─" }),
+            {
+              id: "amp-time-cur",
+              style: {
+                fontFamily: '"Bitcount Single Ink", "VT323", monospace',
+                fontSize: 20,
+                lineHeight: 1,
+                letterSpacing: "0.04em",
+                color: "rgb(var(--c-accent) / 1)",
+                textShadow: "0 0 6px rgb(var(--c-accent) / 0.45)",
+                flex: "0 0 auto",
+                cursor: "var(--cursor-pointer)",
+              },
+            },
+            "0:00",
+          ),
+          Box(
+            {
+              style: {
+                display: "flex",
+                alignItems: "center",
+                gap: 4,
+                fontFamily: '"VT323", monospace',
+                fontSize: 12,
+                color: "rgb(var(--c-fg) / 0.55)",
+                letterSpacing: "0.05em",
+              },
+            },
+            // Display-state badge: SVG mask flipped via inline style on JS
+            // state changes (play/pause/stop). Sized to inherit currentColor.
+            Box({
+              id: "amp-display-state",
+              style: {
+                fontFamily: '"VT323", monospace',
+                fontSize: 12,
+                lineHeight: 1,
+                color: "rgb(var(--c-accent) / 0.9)",
+                opacity: 0.45,
+                "&::before": {
+                  content: '""',
+                  display: "inline-block",
+                  width: "1em",
+                  height: "1em",
+                  verticalAlign: "-0.125em",
+                  backgroundColor: "currentColor",
+                  mask: "var(--ps-icon, none) center/contain no-repeat",
+                  WebkitMask: "var(--ps-icon, none) center/contain no-repeat",
+                },
+              },
+            }),
+            Label({ text: "─" }),
+          ),
+        ),
+        DisplayPanel(
+          {
+            style: {
+              gridColumn: 2,
+              gridRow: 1,
+              alignItems: "center",
+            },
+          },
+          // amp-now-playing: text container with overflow + ticker animation
+          // wired via inline style on the inner span when text overflows.
+          Box(
+            {
+              id: "amp-now-playing",
+              style: {
+                fontFamily: '"Bitcount Single Ink", "VT323", monospace',
+                fontSize: 16,
+                lineHeight: 1.1,
+                textAlign: "left",
+                color: "rgb(var(--c-fg) / 0.85)",
+                overflow: "hidden",
+                whiteSpace: "nowrap",
+                flex: "1 1 auto",
+                minWidth: 0,
+              },
+            },
+            "— No file —",
           ),
         ),
         Box(
-          { className: "amp-display amp-display--track" },
-          Box({ className: "amp-now-playing", id: "amp-now-playing" }, "— No file —"),
-        ),
-        Box(
-          { className: "amp-display-vol" },
-          Button(
-            { className: "cb-mini-btn amp-mute-btn", id: "amp-mute" },
-            Icon({ name: "volume" }),
-          ),
+          {
+            style: {
+              gridColumn: 2,
+              gridRow: 2,
+              display: "flex",
+              alignItems: "center",
+              gap: 4,
+              minWidth: 0,
+            },
+          },
+          MiniMuteBtn({ id: "amp-mute" }, Icon({ name: "volume" })),
           Slider({
-            className: "amp-slider amp-slider--compact",
             min: 0,
             max: 100,
             value: 80,
             ariaLabel: "Volume",
             ref: (el) => {
               el.id = "amp-vol";
+              // Compact volume slider: fixed width that wins over a generic
+              // flex: 1 (default would dominate the row). Also styles the
+              // native track + thumb to match the Winamp aesthetic.
+              Object.assign(el.style, {
+                flex: "0 1 100px",
+                minWidth: "80px",
+                margin: 0,
+                appearance: "none",
+                WebkitAppearance: "none",
+                height: "6px",
+                background: "rgb(var(--c-accent) / 0.18)",
+                cursor: "var(--cursor-pointer)",
+              });
             },
           }),
-          Box({ className: "amp-spacer" }),
-          Button(
-            { className: "cb-mini-btn cb-mini-btn--toggle", id: "amp-toggle-viz" },
-            "VZ",
-          ),
-          Button(
-            { className: "cb-mini-btn cb-mini-btn--toggle", id: "amp-toggle-playlist" },
-            "PL",
-          ),
-          Button(
-            { className: "cb-mini-btn cb-mini-btn--toggle", id: "amp-toggle-sequencer" },
-            "SQ",
-          ),
+          Spacer(),
+          MiniToggleBtn({ id: "amp-toggle-viz" }, "VZ"),
+          MiniToggleBtn({ id: "amp-toggle-playlist" }, "PL"),
+          MiniToggleBtn({ id: "amp-toggle-sequencer" }, "SQ"),
         ),
       ),
-      Box({ className: "amp-progress", id: "amp-progress" }),
+      // amp-progress: SeekBar is appended into here imperatively in initMusicPlayer.
+      Box({ id: "amp-progress", style: { display: "block" } }),
+      // Transport controls — prev / play / pause / stop / next, then eject,
+      // then shuffle/repeat/cat toggles. All buttons share AmpBtn base; the
+      // three toggles add data-active flips for the lit state.
       Box(
-        { className: "amp-controls" },
-        Button(
-          { className: "amp-btn", id: "amp-prev" },
-          Icon({ name: "pixelarticons/v1:prev" }),
-        ),
-        Button(
-          { className: "amp-btn", id: "amp-play" },
-          Icon({ name: "pc:play-solid" }),
-        ),
-        Button(
-          { className: "amp-btn", id: "amp-pause", style: "display: none" },
+        {
+          style: {
+            display: "flex",
+            gap: 4,
+            alignItems: "center",
+            flexWrap: "wrap",
+          },
+        },
+        AmpBtn({ id: "amp-prev" }, Icon({ name: "pixelarticons/v1:prev" })),
+        AmpBtn({ id: "amp-play" }, Icon({ name: "pc:play-solid" })),
+        AmpBtn(
+          { id: "amp-pause", style: { display: "none" } },
           Icon({ name: "pixelarticons/v1:pause" }),
         ),
-        Button(
-          { className: "amp-btn", id: "amp-stop" },
-          Icon({ name: "pc:stop" }),
-        ),
-        Button(
-          { className: "amp-btn", id: "amp-next" },
-          Icon({ name: "pixelarticons/v1:next" }),
-        ),
-        Box({ className: "amp-spacer amp-spacer--sm" }),
-        Button(
-          { className: "amp-btn", id: "amp-eject" },
-          Icon({ name: "pc:eject" }),
-        ),
-        Box({ className: "amp-spacer" }),
-        Button(
-          { className: "amp-btn amp-btn--toggle", id: "amp-shuffle" },
-          Icon({ name: "shuffle" }),
-        ),
-        Button(
-          { className: "amp-btn amp-btn--toggle", id: "amp-repeat" },
-          Icon({ name: "repeat" }),
-        ),
-        Button(
-          { className: "amp-btn amp-btn--toggle", id: "amp-cat-toggle" },
-          Icon({ name: "noun-project:cat-pixel" }),
-        ),
+        AmpBtn({ id: "amp-stop" }, Icon({ name: "pc:stop" })),
+        AmpBtn({ id: "amp-next" }, Icon({ name: "pixelarticons/v1:next" })),
+        SpacerSm(),
+        AmpBtn({ id: "amp-eject" }, Icon({ name: "pc:eject" })),
+        Spacer(),
+        AmpToggleBtn({ id: "amp-shuffle" }, Icon({ name: "shuffle" })),
+        AmpToggleBtn({ id: "amp-repeat" }, Icon({ name: "repeat" })),
+        AmpToggleBtn({ id: "amp-cat-toggle" }, Icon({ name: "noun-project:cat-pixel" })),
       ),
     );
   }
 
   function VizBody() {
-    return Box(
-      { className: "amp-body amp-body--viz" },
+    return AmpBody(
+      // viz body removes the padding + gap so the canvas fills edge-to-edge.
+      { style: { padding: 0, gap: 0 } },
       Canvas({
         id: "amp-viz",
-        className: "amp-viz",
         width: 320,
         height: 120,
+        style: {
+          display: "block",
+          width: "100%",
+          height: "100%",
+          border: "none",
+          background: "rgb(var(--c-accent) / 0.04)",
+          imageRendering: "pixelated",
+          // Mobile: the cluster stacks vertically; bump the bg so an empty
+          // canvas doesn't read as a blank gap.
+          "@media (prefers-color-scheme: dark)": {
+            borderColor: "rgb(120 180 255 / 0.4)",
+            background: "rgb(100 170 255 / 0.03)",
+          },
+        },
         ref: (el) => {
           ctx.vizCanvas = /** @type {HTMLCanvasElement} */ (el);
         },
@@ -1359,11 +1741,22 @@ export function create() {
   }
 
   function PlaylistBody() {
-    return Box(
-      { className: "amp-body amp-body--playlist" },
+    return AmpBody(
+      { style: { padding: 0, gap: 0 } },
       VStack({
         id: "amp-playlist",
-        className: "amp-playlist",
+        style: {
+          listStyle: "none",
+          margin: 0,
+          padding: 0,
+          border: "none",
+          background: "rgb(var(--c-accent) / 0.04)",
+          fontFamily: '"VT323", monospace',
+          fontSize: 14,
+          overflowY: "auto",
+          height: "100%",
+          minHeight: 0,
+        },
         ref: (el) => {
           ctx.playlistList = /** @type {HTMLDivElement} */ (el);
         },
@@ -1372,30 +1765,82 @@ export function create() {
   }
 
   function SequencerBody() {
-    return Box(
+    // The sequencer body is row-flex (two panes: fixed labels on left,
+    // scrolling notes on right). The playhead overlay is positioned over
+    // the scroll pane via inline styles set in sequencer.js's tick(). The
+    // pane children are tagged with data-seq so sequencer.js can find them
+    // (replaces the .amp-sequencer-* class queries).
+    return AmpBody(
       {
-        className: "amp-body amp-body--sequencer",
         id: "amp-sequencer",
+        style: {
+          padding: 0,
+          gap: 0,
+          color: "rgb(var(--c-fg) / 0.85)",
+          flexDirection: "row",
+          position: "relative",
+        },
         ref: (el) => {
           ctx.seqRoot = el;
         },
       },
-      Box({ className: "amp-sequencer-labels" }),
+      Box({
+        "data-seq": "labels",
+        style: {
+          flex: "0 0 auto",
+          width: 90,
+          overflow: "hidden",
+          borderRight: "1px solid rgb(var(--c-accent) / 0.25)",
+          background: "rgb(var(--c-accent) / 0.06)",
+          fontFamily: '"VT323", monospace',
+          fontSize: 12,
+        },
+      }),
       Box(
-        { className: "amp-sequencer-scroll" },
-        Canvas({ className: "amp-sequencer-canvas" }),
+        {
+          "data-seq": "scroll",
+          style: {
+            flex: "1 1 auto",
+            minWidth: 0,
+            overflowX: "auto",
+            overflowY: "auto",
+            background: "rgb(var(--c-accent) / 0.03)",
+            scrollbarWidth: "none",
+            "&::-webkit-scrollbar": { display: "none" },
+          },
+        },
+        Canvas({
+          "data-seq": "canvas",
+          style: {
+            display: "block",
+            // width + height are sized in sequencer.js (duration × PX_PER_SEC,
+            // tracks × ROW_HEIGHT) so the canvas itself drives the scroll.
+          },
+        }),
       ),
-      Box({ className: "amp-sequencer-playhead" }),
+      Box({
+        "data-seq": "playhead",
+        style: {
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          width: 1,
+          background: "rgba(220, 60, 60, 0.95)",
+          pointerEvents: "none",
+          // left is set in sequencer.js so it tracks panel-resize.
+        },
+      }),
     );
   }
 
   // Helper: render a Solid component into a window's body container,
   // bracketed by the activeWin / activeCss switch so emotion classes
-  // land in the right shadow root. The .amp-mount container uses
-  // display:contents so the .amp-body inside takes the full flex slot
-  // from cb-body's shadow root.
+  // land in the right shadow root. The mount container uses
+  // display:contents so the AmpBody inside takes the full flex slot
+  // from cb-body's shadow root. Identified by data-amp-mount instead
+  // of a className so this file ships zero class names.
   function renderInto(win, root, ComponentFn) {
-    const container = root.querySelector(".amp-mount");
+    const container = root.querySelector("[data-amp-mount]");
     if (!container) throw new Error("[amp] body container missing after mount");
     const prevWin = activeWin.current;
     const prevCss = activeCss.current;
@@ -1413,7 +1858,7 @@ export function create() {
 
   function makeBody() {
     const c = document.createElement("div");
-    c.className = "amp-mount";
+    c.dataset.ampMount = "1";
     c.style.display = "contents";
     return c;
   }
@@ -1438,7 +1883,6 @@ export function create() {
         width: PLAYER_W,
         height: CTRL_H,
         isolated: true,
-        styles: [styleSheet],
         // × on the lead = full quit (stops audio, drops tray). Hide-to-tray
         // is the tray-icon toggle path — see ensureTrayIcon's onClick.
         onClose: () => quitApp("amp"),
@@ -1462,7 +1906,6 @@ export function create() {
         dockTo: "Amp",
         dockSide: "bottom",
         isolated: true,
-        styles: [styleSheet],
         body: makeBody,
         setup: (win, root) => {
           ctx.roots.viz = root;
@@ -1483,7 +1926,6 @@ export function create() {
         dockTo: "Amp",
         dockSide: "right",
         isolated: true,
-        styles: [styleSheet],
         body: makeBody,
         setup: (win, root) => {
           ctx.roots.playlist = root;
@@ -1505,7 +1947,6 @@ export function create() {
         dockSide: "bottom",
         userClosed: true,
         isolated: true,
-        styles: [styleSheet],
         body: makeBody,
         setup: (win, root) => {
           ctx.roots.sequencer = root;

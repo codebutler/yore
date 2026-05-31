@@ -16,6 +16,11 @@
 // Labels are plain DOM (so the mute dots stay clickable and don't scroll
 // out of view). Notes are a single offscreen-rendered canvas wider than
 // the scroll pane; tick() just snaps scrollLeft each frame.
+//
+// All styling lives in inline el.style writes — this module ships zero
+// class names. Elements are identified by data-seq= attributes that the
+// SequencerBody shell stamps; mute/cat state tracked via data-state
+// attrs on the per-track rows.
 
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;
@@ -45,11 +50,23 @@ const state = new WeakMap();
 
 function findEls(root) {
   return {
-    labels: root.querySelector(".amp-sequencer-labels"),
-    scroll: root.querySelector(".amp-sequencer-scroll"),
-    canvas: root.querySelector(".amp-sequencer-canvas"),
-    playhead: root.querySelector(".amp-sequencer-playhead"),
+    labels: root.querySelector('[data-seq="labels"]'),
+    scroll: root.querySelector('[data-seq="scroll"]'),
+    canvas: root.querySelector('[data-seq="canvas"]'),
+    playhead: root.querySelector('[data-seq="playhead"]'),
   };
+}
+
+// Apply per-row visual state (muted color tint, cat-mode indicator visibility).
+function applyRowState(row, color, isMuted, isCat) {
+  row.style.color = isMuted ? "rgb(var(--c-fg) / 0.45)" : "rgb(var(--c-fg) / 0.85)";
+  const dot = /** @type {HTMLElement|null} */ (row.querySelector('[data-seq="dot"]'));
+  if (dot) {
+    dot.style.background = isMuted ? "transparent" : color;
+    dot.style.borderColor = isMuted ? color : "transparent";
+  }
+  const cat = /** @type {HTMLElement|null} */ (row.querySelector('[data-seq="cat"]'));
+  if (cat) cat.style.display = isCat ? "inline-block" : "none";
 }
 
 function buildLabels(labelsEl, tracks, ctx) {
@@ -58,24 +75,40 @@ function buildLabels(labelsEl, tracks, ctx) {
   // with the scroll pane's vertical scroll (labelsEl itself has overflow:
   // hidden so it can't scroll natively).
   const inner = document.createElement("div");
-  inner.className = "seq-labels-inner";
+  inner.dataset.seq = "labels-inner";
   ctx.labelsInner = inner;
   labelsEl.appendChild(inner);
   tracks.forEach((t, i) => {
+    const color = colorFor(i);
     const row = document.createElement("div");
-    row.className = "seq-track-label";
-    row.style.height = ROW_HEIGHT + "px";
-    if (ctx.muted.has(i)) row.classList.add("is-muted");
+    row.dataset.seq = "row";
+    Object.assign(row.style, {
+      display: "flex",
+      alignItems: "center",
+      gap: "6px",
+      padding: "0 6px",
+      boxSizing: "border-box",
+      height: ROW_HEIGHT + "px",
+    });
 
     const dot = document.createElement("span");
-    dot.className = "seq-track-dot";
-    dot.style.setProperty("--seq-track-color", colorFor(i));
+    dot.dataset.seq = "dot";
+    Object.assign(dot.style, {
+      flex: "0 0 auto",
+      width: "10px",
+      height: "10px",
+      borderRadius: "50%",
+      background: color,
+      border: "1px solid transparent",
+      cursor: "var(--cursor-pointer)",
+    });
     dot.addEventListener("click", (e) => {
       e.stopPropagation();
       const nowMuted = !ctx.muted.has(i);
       if (nowMuted) ctx.muted.add(i);
       else ctx.muted.delete(i);
-      row.classList.toggle("is-muted", nowMuted);
+      const isCat = typeof t.channel === "number" && ctx.catChannels.has(t.channel);
+      applyRowState(row, color, nowMuted, isCat);
       renderCanvas(ctx);
       if (ctx.onMuteToggle) {
         const channel = typeof t.channel === "number" ? t.channel : -1;
@@ -85,20 +118,35 @@ function buildLabels(labelsEl, tracks, ctx) {
     row.appendChild(dot);
 
     const name = document.createElement("span");
-    name.className = "seq-track-name";
+    Object.assign(name.style, {
+      flex: "1 1 auto",
+      minWidth: 0,
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+    });
     name.textContent = trackName(t, i);
     row.appendChild(name);
 
-    // Cat-mode indicator: shown when this track's channel is currently
-    // being re-routed through the cat synth. Hidden by default; the
-    // .has-cat class on the row makes it visible.
+    // Cat-mode indicator: SVG mask of the cat-pixel icon. Hidden by
+    // default; toggled to inline-block when this track's channel is
+    // routed through the cat synth (see applyRowState).
     const cat = document.createElement("span");
-    cat.className = "seq-track-cat px-icon px-cat";
+    cat.dataset.seq = "cat";
+    Object.assign(cat.style, {
+      display: "none",
+      width: "12px",
+      height: "12px",
+      backgroundColor: "currentColor",
+      mask: "url(img/icons/noun-project/cat-pixel.svg) center/contain no-repeat",
+      WebkitMask: "url(img/icons/noun-project/cat-pixel.svg) center/contain no-repeat",
+    });
     cat.title = "Cat mode: this track is replaced with cat sounds";
     row.appendChild(cat);
 
-    const isCat = typeof t.channel === "number" && ctx.catChannels.has(t.channel);
-    row.classList.toggle("has-cat", isCat);
+    const startMuted = ctx.muted.has(i);
+    const startCat = typeof t.channel === "number" && ctx.catChannels.has(t.channel);
+    applyRowState(row, color, startMuted, startCat);
 
     inner.appendChild(row);
   });
@@ -111,13 +159,15 @@ export function setCatChannels(root, channels) {
   const ctx = state.get(root);
   if (!ctx) return;
   ctx.catChannels = new Set(channels || []);
-  const rows = ctx.labelsInner?.querySelectorAll(".seq-track-label");
+  const rows = ctx.labelsInner?.querySelectorAll('[data-seq="row"]');
   if (!rows) return;
   ctx.tracks.forEach((t, i) => {
     const row = rows[i];
     if (!row) return;
+    const color = colorFor(i);
+    const isMuted = ctx.muted.has(i);
     const isCat = typeof t.channel === "number" && ctx.catChannels.has(t.channel);
-    row.classList.toggle("has-cat", isCat);
+    applyRowState(row, color, isMuted, isCat);
   });
 }
 

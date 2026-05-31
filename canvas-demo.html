@@ -11,8 +11,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Bitcount+Single+Ink&family=VT323&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/cursors.css">
-<link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/cb-window.css">
+<link rel="stylesheet" href="css/reset.css">
+<!-- Form-control + utility CSS, cb-window chrome, icon classes are now
+     all injected globally by their owning JS modules at module-load (see
+     js/lib/pc-ui-styles/form-controls.js, js/lib/pc-ui-styles/utilities.js,
+     js/lib/pc-ui-dom/widgets/window.js, css/icons.css). The icon set is
+     still a <link> below; the rest land in <head> when the modules import
+     them below. -->
+<link rel="stylesheet" href="css/icons.css">
 
 <!-- The ONLY thing that picks the backend: this map. Apps import widgets
      from "pc-ui" and get the canvas implementation here; the main
@@ -59,7 +65,7 @@
 </div>
 <div id="content"></div>
 <script type="module">
-  // base.css starts #content at opacity 0 and waits for a `.fonts-loaded`
+  // main.js starts #content at opacity 0 and waits for a `.fonts-loaded`
   // class (the main boot adds it after fonts settle). On this minimal
   // page we do the same once fonts are ready, so cb-window isn't
   // invisible.
@@ -67,12 +73,19 @@
     document.getElementById("content").classList.add("fonts-loaded");
   });
 
+  // Pull in form-control + utility CSS via their owning JS modules so
+  // any Calc body controls (the button matrix) render with the OS chrome.
+  await import("./js/lib/pc-ui-styles/form-controls.js");
+  await import("./js/lib/pc-ui-styles/utilities.js");
+
   // cb-window is the system chrome (titlebar, drag, resize handles) and
   // is DOM-rendered regardless of which pc-ui backend is in use. Only
   // the BODY content (what the widgets produce) goes through the
   // backend, so a canvas-backend app still gets a normal cb-window
-  // around its painted canvas.
+  // around its painted canvas. Loading the Window widget injects the
+  // global chrome CSS that styles cb-window's titlebar/border/etc.
   await import("./js/components/cb-window.js");
+  await import("./js/lib/pc-ui-dom/widgets/window.js");
 
   const { create } = await import("./js/apps/calc/index.js");
   const app = create();

@@ -1,0 +1,70 @@
+/* Universal reset + body-text selection model.
+ *
+ * This is the minimal "always loaded" sheet:
+ *   - <link>ed into index.html so the desktop chrome (taskbar, vignette,
+ *     #content placeholder, etc.) renders correctly outside any shadow root
+ *   - adopted into every app's shadow root via app-styles.js so app body
+ *     content gets the same box-sizing + selection defaults
+ *
+ * Form-control styling, utility classes (.cb-panel, .cb-list-item, etc.),
+ * the .cb-glyph composition rules, and the legacy landing-page typography
+ * have all moved out. See:
+ *   - js/lib/pc-ui-styles/utilities.js  (.cb-* utility classes + glyph chrome)
+ *   - js/lib/pc-ui-styles/form-controls.js  (input/textarea/select/button/etc.)
+ *   - per-widget impl files for variant-specific styling
+ */
+
+* { box-sizing: border-box; }
+/* Reset UA margins/padding on the HTML elements that actually carry them,
+   rather than a blanket `* { margin:0; padding:0 }`. reset.css is adopted into
+   every app's shadow root, where a universal reset also zeroes shared web
+   components' own padding — outer-tree `*` rules beat inner-tree
+   `::slotted`/`:host` rules in the cross-tree cascade (regardless of
+   specificity). Listing the real carriers keeps the reset's intent
+   without clobbering components. */
+html, body, h1, h2, h3, h4, h5, h6, p, blockquote, figure, figcaption,
+ul, ol, dl, dd, fieldset, legend, menu, pre, table, th, td {
+  margin: 0;
+  padding: 0;
+}
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  /* Default UI typeface for everything in the desktop chrome. Form
+     controls, buttons, etc. already declare 'VT323' explicitly; this
+     baseline catches any app content that doesn't set its own font
+     (e.g. Glyphs tile names, status bars) so apps don't fall through
+     to the browser default. Apps that want a different typeface (Notes
+     editor, Write's contenteditable, narrative #content paragraphs)
+     override locally. */
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  color: rgb(var(--c-fg) / 0.9);
+}
+
+/* Native form controls follow the chosen color-scheme so the caret,
+   autofill highlight, and date-picker chrome all flip with the theme. */
+:root { color-scheme: light dark; }
+
+/* Desktop-OS selection model: chrome is unselectable by default so
+   click-drag on buttons / titlebars / icons doesn't paint a text
+   selection. Form controls + contenteditable opt back in so typing
+   feels normal. A handful of components are always-copyable display
+   surfaces — cb-statusbar (footers everywhere), .cb-toast (transient
+   notifications), .cb-dialog-body (alert/confirm/prompt copy) — they
+   opt back in here so individual call sites don't have to. Anything
+   else with copyable text (chat logs, mail previews, internals panes)
+   opts in via .cb-selectable. */
+* { -webkit-user-select: none; user-select: none; }
+input, textarea, select, [contenteditable], [contenteditable=""], [contenteditable="true"] {
+  -webkit-user-select: auto;
+  user-select: auto;
+}
+cb-statusbar, cb-statusbar *,
+.cb-toast, .cb-toast *,
+.cb-selectable, .cb-selectable * {
+  -webkit-user-select: text;
+  user-select: text;
+}

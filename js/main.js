@@ -7,6 +7,34 @@
 // the bootstrap sequence.
 import "./bsod.js";
 
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+
+// Light-DOM scaffolding owned by this module (and index.html). #content is
+// the windows host; main.js stamps .fonts-loaded onto it once fonts are
+// ready so the desktop only paints once the typeface has loaded. #vignette
+// is the subtle radial darken at screen edges. Absorbed at module load
+// from the deleted css/base.css.
+injectGlobalCss(`
+#content {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-desktop);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+#content > * { pointer-events: auto; }
+#content.fonts-loaded { opacity: 1; }
+
+#vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--z-vignette);
+  background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.07) 100%);
+}
+`);
+
 // Mobile gate. Sets html.mobile from (pointer: coarse) on import — must
 // run before any consumer reads the class. long-press.js is gated by it.
 import "./mobile.js";
@@ -19,6 +47,16 @@ import "./meta-tracker.js";
 import { installCursorPaths } from "./cursor-paths.js";
 import "./canvas-grid.js";
 import "./keyboard.js";
+// Load form-control + utility-class CSS eagerly. Each module's load-time
+// injectGlobalCss puts the rules in <head> (covers light-DOM consumers
+// like file picker, dialogs, properties window, etc.), and the
+// constructable formControlsSheet() / utilitiesSheet() each module
+// exports are what app-styles.js's appBaseSheets pulls into every shadow
+// root. Without these eager imports, the first hand-stamped form control
+// or .cb-* utility class in <body> would render unstyled until something
+// else (an app launch) drags in app-styles.js indirectly.
+import "./lib/pc-ui-styles/form-controls.js";
+import "./lib/pc-ui-styles/utilities.js";
 import "./components/cb-window.js";
 // Load the Window widget eagerly: its module-load side effect is
 // injecting the global chrome CSS (formerly css/cb-window.css) and

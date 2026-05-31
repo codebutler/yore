@@ -1,10 +1,22 @@
 @import "tokens.css";
 @import "cursors.css";
-@import "base.css";
-@import "cb-screensaver.css";
+@import "reset.css";
 /* Everything else inlined into its owning JS module. Each one's load-time
    injectGlobalCss adds it to document.head; widgets that need per-shadow
    adoption also export a constructable CSSStyleSheet (chromeSheet,
    sidebarSheet, toolbarSheet, emptySheet, shareStatusSheet, dialogSheet,
-   pathBarSheet, folderViewSheet, viewToggleSheet, etc.) consumed by
-   js/app-styles.js / file-picker.js / boot-session.js / etc. */
+   formControlsSheet, utilitiesSheet, pathBarSheet, folderViewSheet,
+   viewToggleSheet, etc.) consumed by js/app-styles.js / file-picker.js /
+   boot-session.js / etc.
+
+   What was here pre-Phase-4 that's now gone:
+   - base.css (792 lines) → split into:
+       css/reset.css                           (universal reset + body-text
+                                                selection model)
+       js/lib/pc-ui-styles/form-controls.js    (input/textarea/select/button/
+                                                range/progress chrome)
+       js/lib/pc-ui-styles/utilities.js        (.cb-* shared utility classes
+                                                + .cb-glyph composition)
+       js/canvas-grid.js                       (canvas#grid)
+       js/main.js                              (#content, #vignette)
+   - cb-screensaver.css → js/screensaver-runner.js (light-DOM only). */

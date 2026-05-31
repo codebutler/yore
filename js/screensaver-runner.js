@@ -18,6 +18,40 @@ import { enterSaverMode, exitSaverMode } from "./canvas-grid.js";
 import { pushHandler } from "./keyboard.js";
 import { property as busProperty } from "./bus.js";
 import { closeAllMenus } from "./menu.js";
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+
+// Screen-saver takeover chrome. While `body.saver-active` is set:
+//   - #grid (the canvas-grid background) is lifted above page content via
+//     z-index so the saver's full-screen paint isn't covered by windows.
+//   - #saver-backdrop fades to opaque (covers windows/dock underneath).
+// The grid canvas continues painting — in saver mode it renders pure black
+// + the active saver's layer; the saver-mode flag in canvas-grid.js handles
+// that side. Any input dismisses the saver.
+//
+// Absorbed at module load from the deleted css/cb-screensaver.css. Both
+// #saver-backdrop and the saver-active flag are owned by THIS module — the
+// CSS only matters when the runner is loaded. Injects globally (no shadow
+// adoption needed — both selectors target light-DOM elements).
+injectGlobalCss(`
+#saver-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  z-index: var(--z-saver);
+  opacity: 0;
+  transition: opacity 200ms ease;
+  pointer-events: none;
+}
+
+body.saver-active #saver-backdrop {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+body.saver-active #grid {
+  z-index: calc(var(--z-saver) + 1);
+}
+`);
 
 // Bus property mirroring the active flag. Subscribers fire with (next, prev) —
 // initial call carries (false, undefined). meta-tracker.js mirrors this topic

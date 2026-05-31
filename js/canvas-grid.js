@@ -7,6 +7,14 @@
 // It's an opt-in toy, not core desktop chrome.
 
 import { CELL } from "./state.js";
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+
+// #grid is the <canvas> element this module attaches to (declared in
+// index.html). Absorbed at module load from the deleted css/base.css so the
+// owner module declares the chrome it manages.
+injectGlobalCss(`
+canvas#grid { position: fixed; top: 0; left: 0; z-index: var(--z-background); }
+`);
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("grid"));
 const ctx = canvas.getContext("2d");

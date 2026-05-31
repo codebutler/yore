@@ -176,6 +176,66 @@ export function App() {
 }
 ```
 
+## App kinds and registry
+
+The app registry's manifest format gets a `kind` discriminator. Three runtime kinds:
+
+```ts
+type AppManifest = {
+  id: string,
+  title: string,
+  icon: string,                          // Icon name
+  kind: "app" | "wallpaper" | "screensaver",   // default "app"
+
+  // For "app":
+  group?: string,                        // shared group key for clustered apps (Amp)
+  isSystem?: boolean,                    // hide from Start menu / Quit dialog
+  defaultShortcut?: string,              // e.g. "mod+1" for first apps in Start menu
+
+  // For "wallpaper" and "screensaver":
+  preview?: string,                      // path to a still preview image (settings UI)
+  // (Mutually exclusive — only one active at a time, enforced by the system.)
+};
+```
+
+**Windowed apps** (`kind: "app"`) — the default. `App()` returns a tree of `Window` widgets. Apps appear in the Start menu, get task buttons, can register tray icons, etc.
+
+**Wallpapers** (`kind: "wallpaper"`) — render BEHIND the desktop. `App()` returns a single root widget (typically a Canvas or animated Box tree); the system mounts it as the desktop background, behind windows. Only one wallpaper is active at a time. No task button, no Start-menu entry — accessed only via Settings. Examples: Conway, Mandelbrot, Sonar, Starfield, Pipes.
+
+**Screensavers** (`kind: "screensaver"`) — render as a full-screen overlay during idle. Like wallpapers, the App returns a single root widget. The system mounts it covering everything when idle-trigger fires. Mutually exclusive with other screensavers; mutually exclusive with windows (any user input closes the saver and restores the desktop). Examples: Snow, Matrix, Flying Toasters.
+
+```js
+// js/apps/conway/index.js — wallpaper example
+import { Canvas } from "pc-ui";
+
+export function App() {
+  // The system mounts this Canvas as the desktop background, behind windows.
+  // The Canvas's draw callback runs at canvas-grid layer z-index 0.
+  return Canvas({
+    draw: (ctx) => { /* Conway's Game of Life paint */ },
+  });
+}
+```
+
+The system exposes wallpaper/screensaver control via `pc-os/wallpaper` and `pc-os/screensaver` services for the Settings apps to switch them:
+
+```ts
+// pc-os/wallpaper
+list(): Array<{ id: string; title: string; preview?: string }>;
+getActive(): string | null;
+setActive(id: string | null): Promise<void>;
+
+// pc-os/screensaver (similar)
+list(): Array<{ id: string; title: string; preview?: string }>;
+getActive(): string | null;
+setActive(id: string | null): Promise<void>;
+getIdleSeconds(): number;
+setIdleSeconds(seconds: number): Promise<void>;
+preview(id: string, durationMs?: number): Promise<void>;
+```
+
+Apps' `App()` functions for wallpapers/screensavers are otherwise identical to windowed apps — they import from `pc-ui` and `pc-os/*` the same way, but their returned widget tree is mounted in a different system slot.
+
 ## App instance model
 
 **One app instance per launched id. The app is internally responsible for its own multi-window state.**
@@ -288,10 +348,13 @@ AppRoot({ id: "amp", theme: { "--cb-scrollbar-width": "10px" } }, ...)
   // Wheel (Paint zoom, Sheet scroll)
   onWheel?: (e: WheelEvent) => void,
 
-  // Drag-and-drop (Filer file moves, Slide object reorder)
-  onDragStart?: (e: DragEvent) => void,
-  onDragOver?: (e: DragEvent) => void,
-  onDrop?: (e: DragEvent) => void,
+  // Drag-and-drop (Filer file moves, Slide object reorder, cross-app drag).
+  // The system projects a sanitized DataPayload over the underlying
+  // DataTransfer — apps can't reach the live DataTransfer (would expose
+  // foreign realm DOM refs across compartments).
+  onDragStart?: (payload: DragPayload, point: { x: number, y: number }) => void,
+  onDragOver?:  (payload: DragPayload, point: { x: number, y: number }) => void,
+  onDrop?:      (payload: DragPayload, point: { x: number, y: number }) => void,
 
   // Keyboard (Page/Sheet/Text — anything with focus)
   onKeyDown?: (e: KeyboardEvent) => void,
@@ -316,6 +379,21 @@ type BoxController = {
 ```
 
 The Event objects passed to handlers are projections — the system synthesizes a typed event object from the underlying browser event but does NOT pass the live DOM event (no `target` element references). Apps get a controller for the few imperative operations needed (pointer capture, scroll-into-view, focus, geometry reads).
+
+`DragPayload` is the projected DataTransfer for drag events:
+
+```ts
+type DragPayload = {
+  setData(mime: string, data: string | Blob): void;
+  getData(mime: string): string | Blob | null;
+  hasType(mime: string): boolean;
+  types: string[];
+  effectAllowed?: "none" | "copy" | "move" | "link" | "copyMove" | "copyLink" | "linkMove" | "all";
+  dropEffect?:    "none" | "copy" | "move" | "link";
+};
+```
+
+Apps set drag payloads in `onDragStart` (`payload.setData("application/x-vfs-path", "/Home/Doc.txt")`); drop targets read via `payload.getData(mime)`. Cross-app drags work — the system marshals data through the real DataTransfer.
 
 ### `js/lib/pc-ui/` — universal (10 widgets)
 
@@ -382,7 +460,7 @@ The Event objects passed to handlers are projections — the system synthesizes 
 | `context-menu.js` | `ContextMenu` (right-click) |
 | `popover.js` | `Popover` — anchored floating UI. Props: `anchor`, `placement` (12 positions), `open`, `onClose`, optional `arrow`. For Page's link editor on selection, Sheet's cell editor overlay, Slide's selection-following format bar, Calendar's quick-edit, Mail's recipient autocomplete. |
 | `list-tile.js` | `ListTile` (leading + title + subtitle + trailing) |
-| `list-view.js` | `ListView` — virtualized list. Props include `layout: "list" \| "grid"` (the grid mode covers Glyphs's 2000-tile 2D virtualization) and `tail?: boolean` (auto-pin to bottom when items append; releases when user scrolls up — for ChatLog use case in Buddies / Wire lobby). |
+| `list-view.js` | `ListView` — virtualized list. Props: `layout: "list" \| "grid"` (the grid mode covers Glyphs's 2000-tile 2D virtualization), `tail?: boolean` (auto-pin to bottom on append — ChatLog in Buddies / Wire lobby), `reorderable?: boolean` + `onReorder(from, to)` (drag-to-reorder — Amp playlist, Surf bookmarks). |
 | `virtual-grid.js` | `VirtualGrid` — alias / specialized export. ListView in grid mode is the underlying engine. Exists for discoverability + Glyphs-style 2D scrolls. |
 | `tree.js` | `Tree` (data-driven, expand/collapse + selection) |
 
@@ -1171,6 +1249,10 @@ clearInterval(id: number): void;
 // Handlers fire once for the calling app (which is a singleton compartment).
 onBeforeQuit(handler: () => void | Promise<void>): () => void;
 onPageHide(handler: () => void): () => void;
+
+// Self-quit. Closes all of this app's windows, runs onBeforeQuit handlers,
+// then tears down the compartment. Used by app "Quit" menu items.
+quit(): Promise<void>;
 ```
 
 ### `pc-os/bus`

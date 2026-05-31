@@ -6,6 +6,27 @@ import { makeEmotionInstance } from "/js/lib/pc-ui-dom/emotion-css.ts";
 // The SW one-time-reload guard runs in index.html's inline loader (plain JS,
 // because boot.ts itself can only be served once the SW controls the page and
 // transpiles .ts). By the time this module evaluates, the SW is controlling.
+
+// Launch an app: load it inside a SES Compartment, mount its widget tree into a
+// fresh per-window shadow root with its own emotion instance. Returns the host
+// element. App() runs INSIDE the render scope (mountWidget's withActiveCss) so
+// the primitives' synchronous activeCss(style) calls resolve against this
+// window's emotion instance.
+async function launchApp(id: string): Promise<HTMLElement> {
+  const { App } = await loadApp(id);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = host.attachShadow({ mode: "open" });
+  const css = makeEmotionInstance(root);
+  mountWidget(() => App() as Node, root, css);
+  return host;
+}
+
+// Debug hook for the Phase 0 acceptance spec: SES rejects dynamic import()
+// expressions in evaluated strings, so the Playwright spec can't re-import
+// these modules post-lockdown — it reaches them through this host-realm hook.
+(globalThis as { __pcBoot?: unknown }).__pcBoot = { launchApp };
+
 async function main(): Promise<void> {
   // Phase 0 spike gate A — pinned options. overrideTaming:"severe" is the
   // load-bearing knob (Solid + emotion both assign over inherited frozen
@@ -18,16 +39,7 @@ async function main(): Promise<void> {
     domainTaming: "unsafe",
   });
 
-  const { App } = await loadApp("hello");
-
-  const host = document.createElement("div");
-  document.body.appendChild(host);
-  const root = host.attachShadow({ mode: "open" });
-  const css = makeEmotionInstance(root);
-  // App() runs INSIDE the render scope (via mountWidget's withActiveCss) so the
-  // primitives' synchronous activeCss(style) calls resolve against this
-  // window's emotion instance.
-  mountWidget(() => App() as Node, root, css);
+  await launchApp("hello");
 }
 
 main();

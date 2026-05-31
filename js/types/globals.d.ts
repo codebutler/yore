@@ -37,6 +37,7 @@ interface Window {
   __bsod?: any; // BSOD debug hook
   __buzzDiag?: any; // Buzz debug hook
   cbBus?: any; // js/bus.js DevTools surface
+  __pcBoot?: { launchApp: (id: string) => Promise<HTMLElement> }; // Phase 0 spec hook
 
   // App-specific globals attached at runtime.
   DOOM_CFG_OVERRIDE?: any; // DOOM build-time config override

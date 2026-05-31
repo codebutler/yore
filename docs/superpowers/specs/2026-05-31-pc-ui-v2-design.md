@@ -40,17 +40,18 @@ export function SidebarItem(props) {
 
 The ONLY CSS files in the project are the three globals — `tokens.css` (custom properties), `cursors.css` (URL vars), `reset.css` (universal `*` reset, default font, body-text selectability) — because emotion can't express `:root`-scoped custom properties or `*`-universal selectors. Everything else lives in widget `style: {}` blocks.
 
-### Why no Shadow DOM
+### Shadow DOM: kept, but cheap
 
-v1 used per-window Shadow DOM for CSS isolation. v2 drops it because SES + emotion handle the isolation that Shadow DOM was solving:
+Per-window Shadow DOM stays — but it costs far less in v2 than it did in v1, because the rich widget catalog removes the things that drove v1's Shadow DOM complexity:
 
-- Apps can't reach `document`, can't inject `<style>` tags, can't modify `document.adoptedStyleSheets`, can't call `Element.attachShadow()` (no DOM globals in the compartment).
-- Apps don't write CSS — all styling flows through emotion `style: {}` which generates hashed class names. Hashes prevent cross-app conflicts.
-- The only CSS reaching the page is (a) framework-generated emotion classes (hashed, safe) and (b) the 3 system CSS files (tokens, cursors, reset — non-conflicting).
+- **No CSS strings → no `*Sheet()` plumbing.** The `chromeSheet()`/`sidebarSheet()`/`toolbarSheet()`/`emptySheet()`/etc. collect-and-adopt pattern from v1's `app-styles.js` is gone. Emotion's per-window instance is configured with the shadow root as its `container`; hashed-class insertion goes directly into the shadow's style cache. No constructable sheets to maintain.
+- **No `shadow-selection.js` bridging.** Contenteditable lives inside a `RichTextEditor` widget (wrapping the CodeMirror engine at `js/code-editor.js`) and a `CodeEditor` widget. The widget handles its selection model internally; apps don't reach for `document.getSelection()` — and couldn't anyway under SES.
+- **No `document.activeElement` quirks for apps.** Apps consume widget-provided `onFocus`/`onBlur` props; they don't query focus state through DOM APIs (which they can't anyway under SES).
+- **`composedPath()` walks** survive in ~30 LOC of system code for cross-window drag handlers. Apps never see them.
 
-What dropping Shadow DOM costs: defense-in-depth against browser-extension CSS injection (low-priority threat — extensions have many other ways to mess with a page). What it saves: ~370 LOC across `app-styles.js`, `shadow-selection.js`, and scattered `composedPath()` walks; `document.activeElement` and `document.getSelection()` work normally for contenteditable apps; Playwright + devtools + browser autofill all work without shadow-piercing.
+**Total v2 Shadow DOM cost: ~60 LOC** of `attachShadow` + emotion-instance binding + a few `composedPath` walks in system code. The defense-in-depth benefit (CSS isolation against browser extensions, framework bugs, future third-party widget libs) earns its keep at that price.
 
-Together with the no-CSS-strings rule above, the entire `app-styles.js` plumbing pattern from v1 (the `chromeSheet()` / `sidebarSheet()` / `toolbarSheet()` / `emptySheet()` / `shareStatusSheet()` / `selectSheet()` / `tableLegacySheet()` / `formControlsSheet()` / `utilitiesSheet()` collect-and-adopt pattern) disappears. `app-styles.js` itself is gone in v2.
+The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; Shadow DOM provides the physical CSS isolation boundary for free.
 
 ## Non-goals
 
@@ -119,8 +120,8 @@ Together with the no-CSS-strings rule above, the entire `app-styles.js` plumbing
                               ▼
 ┌─────────────────────────────────────────────────────────────┐
 │ pc-ui-dom renderer (Solid universal renderer)                │
-│  - per-window emotion css() instance (hashed class names)    │
-│  - mounts directly into document.body (NO Shadow DOM)        │
+│  - per-window emotion css() instance, bound to shadow root   │
+│  - mounts into Shadow DOM (defense-in-depth CSS isolation)   │
 │  - Real DOM under the hood; app never sees it                │
 └─────────────────────────────────────────────────────────────┘
 ```

@@ -1,3 +1,45 @@
+// StartMenu — pc-ui widget that stamps the OS Start menu chrome and
+// returns a host element. Absorbed from the former <cb-start-menu>
+// custom-element + css/cb-start-menu.css pair. The chrome stamping,
+// slide animation, outside-click-to-close, and styling all live here;
+// the consumer (js/taskbar/start-menu.js) still owns the imperative
+// content building (lazy submenus, hover-safe-zone, keyboard nav,
+// Quick Launch strip hosting, right-click pin/unpin) because those
+// behaviors are too rich to fold into a declarative API.
+//
+// Public API:
+//
+//   StartMenu({
+//     items?:   Array<{ label, icon?, onClick?, separator?, submenu? }>,
+//     anchor?:  HTMLElement,   // start button — positions the menu
+//     onClose?: () => void,    // invoked on outside-click (excluding anchor/submenus)
+//     visible?: boolean,       // schedules .open class on next frame for slide-in
+//   })
+//
+// Returns: the host element (un-mounted) — a free-form `<cb-start-menu>`
+// HTMLUnknownElement (no longer a registered custom element, but the
+// tag survives so existing tag-name selectors keep matching). The
+// caller appends it to document.body and may also append further
+// content imperatively (the consumer uses this for the sidebar, Quick
+// Launch strip, and async-built rows). The `.cb-start-menu` class is
+// also stamped for consumers that prefer to match by class.
+//
+// CSS — the chrome rules (slide animation, sidebar, list, item rows,
+// submenu, mobile drill-down, back row) are injected globally at
+// module-load via emotion's injectGlobal. Selectors are unchanged from
+// the former css/cb-start-menu.css so existing consumer code that
+// queries `.cb-start-item`, `.cb-start-submenu`, etc. keeps matching.
+
+import { injectGlobalCss } from "../inject-global.js";
+
+// ── Global chrome CSS ───────────────────────────────────────────────
+// Verbatim port of css/cb-start-menu.css. The legacy file targeted both
+// the `cb-start-menu` custom-element tag AND the `.cb-start-menu` class;
+// the widget no longer creates a custom element, so only the class
+// selectors are needed — but we keep the tag rules too for any stray
+// consumer code still building the element by tag name.
+
+const CHROME_CSS = `
 /* Start menu — anchored above the start button. Matches the CRT chrome
    aesthetic: VT323, accent borders, scanline texture, no Win95 bevels. */
 
@@ -46,7 +88,7 @@ cb-start-menu.closing, .cb-start-menu.closing {
   left: 50%;
   bottom: 12px;
   /* Pivot around the unrotated bottom-left corner so the rotated text's
-     bottom edge ends up at `bottom: 12px`. translateX nudges right by
+     bottom edge ends up at \`bottom: 12px\`. translateX nudges right by
      ~half a line-height to keep the rotated strip horizontally centered
      in the 24px sidebar (which is otherwise off-center because the
      rotation extends only to the LEFT of the pivot). */
@@ -122,11 +164,11 @@ cb-start-menu.closing, .cb-start-menu.closing {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  /* The bare `.cb-start-label` rule in cb-taskbar.css paints the start
+  /* The bare \`.cb-start-label\` rule in cb-taskbar.css paints the start
      BUTTON's command glyph with c-accent. Menu items reuse the same
      class name, so without this more-specific override the labels here
      would render in accent instead of c-fg. Keep this rule in lockstep
-     with `.cb-start-item`'s color (icon inherits via currentColor). */
+     with \`.cb-start-item\`'s color (icon inherits via currentColor). */
   color: rgb(var(--c-fg) / 0.85);
 }
 .cb-start-arrow {
@@ -276,4 +318,159 @@ html.mobile .cb-start-label {
 }
 .cb-start-back:active {
   background: rgb(var(--c-accent) / 0.18);
+}
+`;
+
+injectGlobalCss(CHROME_CSS);
+
+// ── StartMenu widget ────────────────────────────────────────────────
+// Returns the host element. The consumer appends it to document.body,
+// fills in its content (sidebar, list rows, Quick Launch strip), wires
+// hover-safe-zone / keyboard nav / right-click pin on the rows, and
+// drives the open/close animation by toggling the `.open` / `.closing`
+// classes (or by passing `visible` for the initial open).
+//
+// All four props are OPTIONAL — the consumer in js/taskbar/start-menu.js
+// is heavily imperative (lazy submenus, hover safe-zone, Quick Launch
+// hosting, right-click context menus) and supplies its own row
+// builder. Today the chrome host + outside-click + open animation flow
+// through the widget; the row-rendering hook here is a convenience for
+// callers that just want a static menu.
+
+/**
+ * @param {{
+ *   items?: Array<{
+ *     label?: string,
+ *     icon?: string|Node,
+ *     onClick?: () => void,
+ *     separator?: boolean,
+ *     submenu?: any,
+ *   }>,
+ *   anchor?: HTMLElement,
+ *   onClose?: () => void,
+ *   visible?: boolean,
+ * }} [props]
+ */
+export function StartMenu(props) {
+  const { items, anchor, onClose, visible } = props || {};
+
+  // Build the host as a `<cb-start-menu>` element. Even though the
+  // custom element class is gone (the tag-name → class mapping was
+  // deleted with cb-start-menu.js), the tag still works — browsers
+  // treat unknown tags as HTMLUnknownElement, which behaves like a
+  // div for layout. Keeping the tag name preserves every existing
+  // outside-click exemption selector that matches `cb-start-menu`
+  // (see drop-targets.js, desktop/context-menu.js, window-manager,
+  // quick-launch.js, crosshair). The `.cb-start-menu` class is also
+  // stamped for consumers that prefer to match by class.
+  const host = document.createElement("cb-start-menu");
+  host.className = "cb-start-menu";
+
+  // If items were passed, render the default row structure. Consumers
+  // that need richer rows (icons, submenu arrows, right-click pins)
+  // skip this path and fill the host imperatively.
+  if (Array.isArray(items) && items.length) {
+    const list = document.createElement("div");
+    list.className = "cb-start-list";
+    host.appendChild(list);
+    for (const it of items) {
+      if (it && it.separator) {
+        const sep = document.createElement("div");
+        sep.className = "cb-start-separator";
+        list.appendChild(sep);
+        continue;
+      }
+      const row = document.createElement("div");
+      row.className = "cb-start-item";
+      if (it.icon) {
+        if (typeof it.icon === "string") {
+          const ico = document.createElement("span");
+          ico.className = "cb-start-icon px-icon " + it.icon;
+          row.appendChild(ico);
+        } else if (it.icon instanceof Node) {
+          row.appendChild(it.icon);
+        }
+      }
+      const lbl = document.createElement("span");
+      lbl.className = "cb-start-label";
+      lbl.textContent = it.label || "";
+      row.appendChild(lbl);
+      if (it.submenu) {
+        const arr = document.createElement("span");
+        arr.className = "cb-start-arrow";
+        arr.textContent = "▸";
+        row.appendChild(arr);
+      }
+      if (it.onClick) {
+        row.addEventListener("click", () => {
+          it.onClick();
+          if (onClose) onClose();
+        });
+      }
+      list.appendChild(row);
+    }
+  }
+
+  // Anchor positioning — desktop default is bottom-aligned with the
+  // anchor's left edge (start button sits at the bottom of the screen,
+  // menu opens upward). Consumers needing mobile (drop-down) positioning
+  // override these styles after mount.
+  if (anchor) {
+    const rect = anchor.getBoundingClientRect();
+    host.style.left = rect.left + "px";
+    host.style.bottom = window.innerHeight - rect.top + "px";
+  }
+
+  // Outside-click → onClose. Deferred via setTimeout(0) so the same
+  // pointerdown that opened the menu doesn't immediately close it. The
+  // handler also exempts the anchor (its own click handler toggles the
+  // menu) and any `.cb-start-submenu` / `.cb-context-menu` overlay the
+  // consumer has mounted onto document.body. The consumer is free to
+  // ignore this and wire its own outside-click handler with richer
+  // exemptions (e.g. its submenuStack); the widget's handler is a
+  // sensible default.
+  let outsideHandler = null;
+  if (onClose) {
+    outsideHandler = (e) => {
+      const t = /** @type {Node} */ (e.target);
+      if (host.contains(t)) return;
+      if (anchor && anchor.contains(t)) return;
+      if (
+        /** @type {HTMLElement} */ (t).closest?.(
+          ".cb-start-submenu, .cb-context-menu",
+        )
+      )
+        return;
+      onClose();
+    };
+    setTimeout(() => {
+      if (host.isConnected) {
+        document.addEventListener("pointerdown", outsideHandler, true);
+      }
+    }, 0);
+  }
+
+  // Tear down the outside-click listener when the host is removed —
+  // consumers that close the menu by removing it from the DOM (rather
+  // than calling onClose first) shouldn't leak a global handler. Exposed
+  // on the host as `_pcuiCleanup` so the consumer can also call it
+  // explicitly during its own close path.
+  /** @type {any} */ (host)._pcuiCleanup = () => {
+    if (outsideHandler) {
+      document.removeEventListener("pointerdown", outsideHandler, true);
+      outsideHandler = null;
+    }
+  };
+
+  // Open animation: if the caller passes `visible: true`, schedule the
+  // class flip on the next frame so the CSS transition runs from the
+  // pre-state. Consumers that want to toggle visibility imperatively
+  // omit `visible` and call `host.classList.add("open")` themselves.
+  if (visible) {
+    requestAnimationFrame(() => {
+      if (host.isConnected) host.classList.add("open");
+    });
+  }
+
+  return host;
 }

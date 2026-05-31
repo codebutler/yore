@@ -34,7 +34,8 @@ import "./components/cb-sidebar.js";
 import "./components/cb-tree.js";
 import "./components/cb-toolbar.js";
 import "./components/cb-taskbar.js";
-import "./components/cb-start-menu.js";
+// cb-start-menu.js absorbed by js/lib/pc-ui-dom/widgets/start-menu.js:
+// the StartMenu widget injects the chrome CSS globally on import.
 import "./components/cb-desktop.js";
 import { initWindows } from "./windows.js";
 import { initTaskbar } from "./taskbar/index.js";

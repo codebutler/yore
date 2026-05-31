@@ -26,6 +26,7 @@ import {
   findPinByTarget,
 } from "./quick-launch.js";
 import { openRunDialog } from "../run-dialog.js";
+import { StartMenu } from "../lib/pc-ui-dom/widgets/start-menu.js";
 
 let menuEl = null;
 let activeUnregister = null;
@@ -82,8 +83,15 @@ async function openMenu() {
   const startBtn = document.querySelector("cb-start-button");
   if (!startBtn) return;
 
-  menuEl = document.createElement("cb-start-menu");
-  menuEl.className = "cb-start-menu";
+  // Build the host via the pc-ui StartMenu widget. The widget stamps a
+  // `<div class="cb-start-menu">`, injects the chrome CSS globally on
+  // first import, and wires up basic positioning + open-animation. The
+  // rich behaviors (lazy submenus, hover safe-zone, keyboard nav, Quick
+  // Launch hosting, right-click pin) stay here in the consumer because
+  // they're too imperative to fold into a declarative widget API — we
+  // skip the widget's onClose hook in favor of `onOutsidePointer` below,
+  // which knows about the submenu stack.
+  menuEl = /** @type {HTMLElement} */ (StartMenu({}));
 
   // Win2k-style vertical sidebar on the left — the machine's net-fs
   // hostname reads bottom-to-top, like the OS-version watermark on a

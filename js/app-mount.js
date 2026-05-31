@@ -186,7 +186,7 @@ import "./components/cb-window.js";
 import "./components/cb-table.js";
 import "./components/cb-empty.js";
 import "./components/cb-tree.js";
-import "./components/cb-toolbar.js";
+import "./lib/pc-ui-dom/widgets/toolbar.js";
 import "./components/cb-select.js";
 import "./components/cb-share-status.js";
 import { CELL } from "./state.js";

@@ -565,32 +565,10 @@ cb-window.maximized {
     background: var(--bg-input);
 }
 
-/* Toolbar — the shared chrome strip every app's toolbar should use.
-   Apps wrap their toolbar buttons in \`<cb-toolbar class="<app>-toolbar">\`
-   so the descendant selectors below give them touch-target sizing,
-   consistent padding, etc. for free on mobile. Per-app CSS adds visual
-   tweaks (gap, custom button borders) without re-declaring layout. */
-cb-toolbar {
-    display: flex;
-    align-items: center;
-    flex: 0 0 auto;
-    min-height: 30px;
-    gap: 4px;
-    padding: 4px 6px;
-    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
-    background: rgb(var(--c-accent) / 0.04);
-    box-sizing: border-box;
-    min-width: 0;
-    /* Default to clipping toolbar overflow — apps with toolbars wider than
-     their windows (Calendar, Mail compose) used to bleed buttons out the
-     right edge. Apps that want a scrolling toolbar can opt in with
-     overflow-x: auto via their per-app stylesheet. */
-    overflow: hidden;
-}
-html.mobile cb-toolbar {
-    flex-wrap: wrap;
-    row-gap: 6px;
-}
+/* Toolbar rules (cb-toolbar / .cb-toolbar-btn / .cb-toolbar-btn--icon /
+   cb-menu-button) live in js/lib/pc-ui-dom/widgets/toolbar.js — that
+   widget injects them globally AND exports a constructable sheet for
+   app-styles.js to dual-adopt into every app shadow root. */
 .filter-btn {
     font-family: "VT323", monospace;
     font-size: 14px;
@@ -827,10 +805,6 @@ cb-statusbar a:hover {
     .cb-title {
         color: rgb(var(--c-fg) / 0.75);
     }
-    cb-toolbar {
-        border-bottom-color: rgb(var(--c-accent) / 0.25);
-        background: rgb(var(--c-accent) / 0.03);
-    }
     .filter-btn {
         color: rgb(var(--c-fg) / 0.85);
     }
@@ -950,8 +924,9 @@ html.mobile cb-window[group="amp"]:not([group-lead]) {
 }
 /* cb-body becomes a flex column so the app body fills the maximized
    window without depending on applyHeight (which doesn't know about
-   per-app toolbar classes like .cb-filer-toolbar). cb-toolbar and
-   cb-statusbar keep their natural size; everything else stretches. */
+   per-app toolbar classes like .cb-filer-toolbar). Toolbars/statusbars
+   keep their natural size via flex: 0 0 auto on their own; everything
+   else stretches. */
 html.mobile cb-window > cb-body {
     display: flex;
     flex-direction: column;
@@ -960,8 +935,8 @@ html.mobile cb-window > cb-body > * {
     flex: 1 1 auto;
     min-height: 0;
 }
-html.mobile cb-window > cb-body > cb-toolbar,
-html.mobile cb-window > cb-body > cb-statusbar {
+html.mobile cb-window > cb-body > cb-statusbar,
+html.mobile cb-window > cb-body > .pcui-toolbar {
     flex: 0 0 auto;
 }
 /* .cb-scroll defaults to calc(100vh - 260px), assuming desktop chrome
@@ -970,35 +945,9 @@ html.mobile cb-window .cb-scroll {
     height: auto;
 }
 
-/* Mobile toolbar sizing — applies to every <cb-toolbar> across the app
-   (Filer, Browser, Cards, Cam, Groove, Registry, …). Apps keep their own
-   button visual styles; this just enforces touch target geometry. */
-html.mobile cb-toolbar {
-    min-height: 44px;
-    padding: 4px 8px;
-    gap: 6px;
-}
-html.mobile cb-toolbar button,
-html.mobile cb-toolbar select {
-    min-height: 36px;
-    min-width: 36px;
-    font-size: 16px;
-}
-html.mobile cb-toolbar .filter-btn {
-    font-size: 17px;
-    padding: 8px 14px;
-    line-height: 20px;
-}
-html.mobile cb-toolbar .px-icon {
-    width: 20px;
-    height: 20px;
-}
-html.mobile cb-toolbar input[type="text"],
-html.mobile cb-toolbar input:not([type]) {
-    font-size: 16px;
-    min-height: 36px;
-    padding: 6px 10px;
-}
+/* Mobile toolbar sizing lives with the Toolbar widget (see
+   js/lib/pc-ui-dom/widgets/toolbar.js TOOLBAR_CSS — html.mobile
+   .pcui-toolbar block). */
 
 /* Drag-anywhere cursor override: while a drag-anywhere window is being
    dragged, the Window widget adds .cb-window-dragging to <html>. Force the

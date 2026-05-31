@@ -15,18 +15,23 @@
 //                        do NOT cross the boundary on their own).
 //   - chromeSheet()    — the cb-window / cb-titlebar / cb-statusbar /
 //                        scrollbar / .cb-body-inner / .cb-scroll /
-//                        .filter-btn / cb-toolbar rules, sourced from the
-//                        Window widget's emotion-injected CHROME_CSS
-//                        (previously imported as `css/cb-window.css`).
-//                        The widget injects them globally for the light-DOM
-//                        chrome host; this re-adopts the body-host chrome
-//                        portion into each shadow root.
+//                        .filter-btn rules, sourced from the Window
+//                        widget's emotion-injected CHROME_CSS (previously
+//                        imported as `css/cb-window.css`). The widget
+//                        injects them globally for the light-DOM chrome
+//                        host; this re-adopts the body-host chrome portion
+//                        into each shadow root.
 //   - sidebarSheet()   — the [data-pcui-sidebar] / [-section] / [-item]
 //                        rules, sourced from the Sidebar widget's
 //                        emotion-injected SIDEBAR_CSS (previously imported
-//                        as `css/cb-sidebar.css`). The widget's body lives
-//                        inside the app shadow, so the rules must be
-//                        adopted into every shadow root.
+//                        as `css/cb-sidebar.css`).
+//   - toolbarSheet()   — the .pcui-toolbar / .cb-toolbar-btn rules from
+//                        the Toolbar widget (previously the legacy
+//                        cb-toolbar block in base.css plus the cb-toolbar
+//                        rules in cb-window.css). Same dual-adopt as
+//                        chromeSheet — global for the toolbar host,
+//                        shadow-adopted for child buttons mounted inside
+//                        an app body.
 //
 // What's NOT here (on purpose):
 //   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
@@ -39,6 +44,7 @@
 import { importCss } from "./css-import.js";
 import { chromeSheet } from "./lib/pc-ui-dom/widgets/window.js";
 import { sidebarSheet } from "./lib/pc-ui-dom/widgets/sidebar.js";
+import { toolbarSheet } from "./lib/pc-ui-dom/widgets/toolbar.js";
 
 const BASE_FILES = ["../css/base.css", "../css/icons.css"];
 
@@ -51,8 +57,8 @@ export function appBaseSheets() {
   if (!basePromise) {
     basePromise = (async () => {
       const fileSheets = await Promise.all(BASE_FILES.map((f) => importCss(import.meta.url, f)));
-      const extras = [chromeSheet(), sidebarSheet()].filter(Boolean);
-      return [...fileSheets, ...extras];
+      const widgetSheets = [chromeSheet(), sidebarSheet(), toolbarSheet()].filter(Boolean);
+      return [...fileSheets, ...widgetSheets];
     })();
   }
   return basePromise;

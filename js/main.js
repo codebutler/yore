@@ -34,7 +34,7 @@ import "./components/cb-empty.js";
 // sidebarSheet() that app-styles.js adopts into every shadow root.
 import "./lib/pc-ui-dom/widgets/sidebar.js";
 import "./components/cb-tree.js";
-import "./components/cb-toolbar.js";
+import "./lib/pc-ui-dom/widgets/toolbar.js";
 import "./components/cb-taskbar.js";
 // cb-start-menu.js absorbed by js/lib/pc-ui-dom/widgets/start-menu.js:
 // the StartMenu widget injects the chrome CSS globally on import.

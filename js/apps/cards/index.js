@@ -219,8 +219,11 @@ export function create() {
   // ─────────────────────────────────────────────────────────────────────
 
   function wireToolbar(entry) {
-    entry.els.toolbar.addEventListener("toolbar-action", (e) => {
-      const act = e.detail.act;
+    entry.els.toolbar.addEventListener("click", (e) => {
+      const btn = /** @type {HTMLElement} */ (e.target).closest("[data-act]");
+      if (!btn || !entry.els.toolbar.contains(btn)) return;
+      if (btn.hasAttribute("disabled")) return;
+      const act = btn.getAttribute("data-act");
       if (act === "prev") navigate(entry, -1);
       else if (act === "next") navigate(entry, +1);
       else if (act === "add") addCard(entry);

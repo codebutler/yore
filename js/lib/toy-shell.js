@@ -61,9 +61,10 @@ function ensureShellCss() {
 }
 
 // Builds the windowed-game DOM scaffold: a flex column wrapper containing
-// cb-toolbar, .toy-area (the canvas host), and cb-statusbar. Callers
-// populate the toolbar/statusbar with per-game widgets and pass
-// `area` into makeWindowedHost as the canvas root.
+// the toolbar (.pcui-toolbar, styled by the Toolbar widget), .toy-area
+// (the canvas host), and cb-statusbar. Callers populate the toolbar /
+// statusbar with per-game widgets and pass `area` into makeWindowedHost
+// as the canvas root.
 //
 // Returns { wrapper, toolbar, area, statusbar } — wrapper goes into
 // mountWindow({ body }), area goes into makeWindowedHost({ root: area, ... }).
@@ -71,8 +72,9 @@ export function buildToyShell() {
   ensureShellCss();
   const wrapper = document.createElement("div");
   wrapper.className = "toy-shell";
-  const toolbar = document.createElement("cb-toolbar");
-  toolbar.className = "toy-toolbar";
+  const toolbar = document.createElement("div");
+  toolbar.className = "pcui-toolbar toy-toolbar";
+  toolbar.setAttribute("role", "toolbar");
   const area = document.createElement("div");
   area.className = "toy-area";
   const statusbar = document.createElement("cb-statusbar");

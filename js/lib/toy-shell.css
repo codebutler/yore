@@ -1,9 +1,10 @@
 /* Shared shell layout for the windowed toy games (Snake, Arkanoid, Chomp,
    Invaders, Mines, Walls, Tetris, Asteroids). Each app's wrapper is
-   .toy-shell — a flex column that stacks cb-toolbar, .toy-area (the
-   canvas host), and cb-statusbar. The toolbar/statusbar styling comes
-   from cb-window.css; this file just handles the layout glue so the
-   canvas area fills the remaining space. */
+   .toy-shell — a flex column that stacks .pcui-toolbar (styled by the
+   Toolbar widget), .toy-area (the canvas host), and cb-statusbar. The
+   toolbar/statusbar styling comes from the Toolbar widget + cb-window.css;
+   this file just handles the layout glue so the canvas area fills the
+   remaining space. */
 
 .toy-shell {
   display: flex;

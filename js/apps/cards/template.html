@@ -1,14 +1,14 @@
 <template id="tpl-cards">
   <div class="cards-body">
-    <cb-toolbar class="cards-toolbar">
-      <cb-tool-button act="prev" title="Previous card"><span class="px-icon px-chevron-left"></span></cb-tool-button>
-      <cb-tool-button act="next" title="Next card"><span class="px-icon px-chevron-right"></span></cb-tool-button>
+    <div class="pcui-toolbar cards-toolbar" role="toolbar">
+      <button class="cb-toolbar-btn" type="button" data-act="prev" title="Previous card"><span class="px-icon px-chevron-left"></span></button>
+      <button class="cb-toolbar-btn" type="button" data-act="next" title="Next card"><span class="px-icon px-chevron-right"></span></button>
       <input class="cb-input-flat cards-jump" type="text" maxlength="1"
              placeholder="Jump to letter…" spellcheck="false" autocomplete="off" />
       <span class="spacer"></span>
-      <cb-tool-button act="add">Add Card</cb-tool-button>
-      <cb-tool-button act="delete">Delete Card</cb-tool-button>
-    </cb-toolbar>
+      <button class="cb-toolbar-btn" type="button" data-act="add">Add Card</button>
+      <button class="cb-toolbar-btn" type="button" data-act="delete">Delete Card</button>
+    </div>
     <div class="cb-split cards-split">
       <ul class="cb-split-left cards-list" tabindex="-1"></ul>
       <div class="cb-split-right cards-editor">

@@ -81,7 +81,9 @@ class CbWindow extends Inert {
 customElements.define("cb-window", CbWindow);
 customElements.define("cb-titlebar", class extends Inert {});
 customElements.define("cb-body", class extends Inert {});
-// cb-toolbar is defined in cb-toolbar.js (it has click-delegation behavior).
+// cb-toolbar is no longer a custom element — the Toolbar / ToolButton /
+// MenuButton pc-ui widgets in js/lib/pc-ui-dom/widgets/toolbar.js stamp
+// plain <div>/<button> elements with class names instead.
 customElements.define("cb-statusbar", class extends Inert {});
 customElements.define("cb-resize", class extends Inert {});
 

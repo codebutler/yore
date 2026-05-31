@@ -1,10 +1,10 @@
 <template id="tpl-pinball">
   <div class="pinball-body">
-    <cb-toolbar class="pinball-toolbar">
-      <button class="cb-toolbar-btn" data-act="new-game">New Game</button>
+    <div class="pcui-toolbar pinball-toolbar" role="toolbar">
+      <button class="cb-toolbar-btn" type="button" data-act="new-game">New Game</button>
       <span class="spacer"></span>
       <span class="pinball-hint">&larr; &rarr; flip · SPACE plunger</span>
-    </cb-toolbar>
+    </div>
     <div class="pinball-stage">
       <canvas class="pinball-canvas" id="pinball-canvas" width="360" height="600"></canvas>
       <div class="pinball-overlay" id="pinball-overlay"></div>

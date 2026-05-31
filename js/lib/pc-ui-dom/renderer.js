@@ -61,7 +61,7 @@ const renderer = createRenderer({
     // Universal primitives go through KIND_TO_TAG (box → div, text →
     // span, image → span, text-field → input, …). Anything not in the
     // table is passed through verbatim to document.createElement —
-    // that covers custom elements with dashes (cb-toolbar, cb-tree, …)
+    // that covers custom elements with dashes (cb-tree, cb-statusbar, …)
     // AND raw HTML names like `button`, `ul`, `li`, `a`, `pre`, `iframe`,
     // `aside` that apps reach for when the pc-ui widget set doesn't
     // cover the case. Typos produce an HTMLUnknownElement (visible

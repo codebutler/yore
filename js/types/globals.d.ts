@@ -75,13 +75,6 @@ interface HTMLElement {
   _closeAction?: (win: HTMLElement) => void;
 }
 
-// cb-toolbar's CbMenuButton uses an imperative `.items` escape hatch
-// alongside the declarative light-DOM children. Declared on the
-// concrete class so its internal _collectItems() typechecks.
-interface CbMenuButton extends HTMLElement {
-  items?: any;
-}
-
 // navigator.userAgentData (UA Client Hints) isn't in TS's DOM lib yet;
 // Butler's mobile-detection probes it behind optional chaining.
 interface Navigator {

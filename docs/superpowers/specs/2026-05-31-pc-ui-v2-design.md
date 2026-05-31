@@ -639,7 +639,7 @@ Exposed to app compartments via SES module map. NOT widgets — these are impera
 | `pc-os/intent` | `open(appId, slot)` for cross-app launch (Calendar → `intent.open("mail", { kind: "compose", to, subject })`); `onReceive(handler)` to receive intents directed at the calling app; `dispatchUrl(url)` for scheme-routed deep links |
 | `pc-os/audio` | `getAudioCtx()` returns a managed AudioContext (one per page; resumed on first user gesture); `getMasterGain()`; `loadScript(url)` / `loadWorklet(url)` (Amp, Flick, Groove, Tetris — anything that produces sound) |
 | `pc-os/midi` | `createFluidSynth(opts?)` — the shared FluidSynth engine. Amp + Tetris instantiate independent instances on top of the same loaded soundfont. |
-| `pc-os/canvas` | Skia factories paired with the `Canvas` primitive: `loadFont`, `makeImage`, `makePaint`, `makePath`, `makeLinearGradient`, `makeRadialGradient`, `readPixels`, `writePixels`, `parseColor`, `resolveFontFamily`. CanvasKit init is host-only. |
+| `pc-os/canvas` | Skia factories paired with the `Canvas` primitive: `loadFont`, `makeImage`, `parseSvg`, `makePaint`, `makePath`, `makeLinearGradient`, `makeRadialGradient`, `readPixels`, `writePixels`, `parseColor`, `resolveFontFamily`. CanvasKit init is host-only. |
 | `pc-os/window` | `bringToFront(instanceKey)`, `close(instanceKey)`, `listOpen()`, `getCluster(group)` (reactive read-only cluster state: lead, members, dockLayout — Amp queries this to drive its dock-target chain) |
 | `pc-os/keyboard` | `register({keys, scope, when, action, preventDefault})` returning an unregister function. Global/window/app-scoped keyboard shortcuts. Wrapped by the `KeyboardShortcut` widget for declarative use. |
 | `pc-os/media` | `getUserMedia(constraints)`, `enumerateDevices()`, `getDisplayMedia()` — facade over `navigator.mediaDevices` (which SES blocks). Required by Cam, future video chat features. |
@@ -1261,6 +1261,37 @@ Bitmaps load via `pc-os/vfs.readBlob` → `pc-os/canvas.makeImage(blob)`. Fonts 
 
 Hardware acceleration is automatic — Skia picks WebGL or software internally. Apps that genuinely need raw WebGL (Doom's WASM) live behind `Webview.onLoad` and bring their own canvas inside the iframe.
 
+### SVG rendering
+
+The framework does not expose SVG primitives (`Svg`, `Path`, `Rect`, etc.). Apps render SVG content through two existing primitives:
+
+**Static SVG → `Image` primitive.** Whether the SVG is a file on disk, a vendored asset, or a generated string, it's passed to Image as a `src` URL or `data:image/svg+xml,...` URI. The DOM backend renders an `<img>` whose browser-native rendering rasterizes the SVG; the canvas backend decodes the SVG via CanvasKit's `MakeSVGFromString` and paints via `skCanvas.drawImage`. Covers icons (CSS mask-image points at SVG files), identicons (generated SVG strings → data URI), clipart picker (Write/Page), Glyphs app's icon grid, anything where the SVG is an opaque image.
+
+**Dynamic / animated / interactive vector graphics → `Canvas` widget.** When the app needs to mutate paths frame-by-frame, hit-test individual shapes, or animate without re-encoding (game sprites, custom diagrams, visualizations), it draws to a `Canvas` via `pc-os/canvas.makePath()` + `skCanvas.drawPath(path, paint)`. Skia's path API is full SVG-path-equivalent (moveTo/lineTo/quadraticTo/cubicTo/arcTo/close). For apps that already have an SVG string and want to manipulate it, `pc-os/canvas.parseSvg(str)` returns a list of paths the app can transform and paint individually.
+
+```ts
+// Static icon — Image primitive with mask
+Icon({ name: "px-folder" });           // → Image with mask-image: url('img/icons/pixelarticons/folder.svg')
+
+// Generated identicon — Image primitive with data URI
+const svg = await identiconSvg(pubkey, 48);
+Image({ src: `data:image/svg+xml,${encodeURIComponent(svg)}`, width: 48, height: 48 });
+
+// Custom shape — Canvas widget with Skia path
+Canvas({
+  draw: (sk) => {
+    const path = pcOsCanvas.makePath();
+    path.moveTo(50, 0);
+    path.lineTo(100, 100);
+    path.lineTo(0, 100);
+    path.close();
+    sk.drawPath(path, pcOsCanvas.makePaint({ color: "#888", style: "fill" }));
+  },
+});
+```
+
+The Icon widget uses the Image-primitive path: on DOM it's a `Box` with `mask-image: url(...)` + `background-color`. On canvas, it loads the SVG via CanvasKit, paints the silhouette with the tint color. Same widget, two impls, same `name`/`size`/`color` props.
+
 ### Popup lifecycle and coordination
 
 Every popup has an **owner** recorded by the system at open time. Apps don't manage this — the framework tracks it through Solid context (the per-window render scope identifies which window is mounting the popup). On window focus loss / close / app quit / Esc / click-outside, the system cascades close events to owned popups.
@@ -1770,6 +1801,11 @@ makePath(): SkPath;                                  // SkPath has moveTo/lineTo
 
 // Image factory — decode a VFS blob into a Skia image.
 makeImage(blob: Blob): Promise<SkImage>;
+
+// SVG parser — turn an SVG string into a list of paths the app can
+// transform and paint individually. For static SVG that's just shown
+// as-is, pass the SVG as a data: URI to the Image primitive instead.
+parseSvg(svg: string): { paths: SkPath[]; viewBox: { x: number, y: number, width: number, height: number } };
 
 // Shader factories
 makeLinearGradient(p0: Point, p1: Point, colors: string[], stops?: number[]): SkShader;

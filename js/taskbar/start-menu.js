@@ -315,13 +315,20 @@ function buildRow(it) {
   row.className = "cb-start-item";
   if (it.icon) {
     const e = it.vfsEntry;
-    row.appendChild(
-      createGlyph(it.icon, {
-        className: "cb-start-icon",
-        isAlias: e && (e.type === "alias" || e.type === "shortcut"),
-        isShared: e && e.type === "folder" && isSharedPath(e.path),
-      }),
-    );
+    const glyph = createGlyph(it.icon, {
+      isAlias: e && (e.type === "alias" || e.type === "shortcut"),
+      isShared: e && e.type === "folder" && isSharedPath(e.path),
+    });
+    // Tight 16px glyph for menu rows; smaller overlay/badge so they
+    // don't eat half a 16px icon. Used to be the .cb-start-icon class
+    // (still owned by the StartMenu widget for its own row builder).
+    glyph.style.setProperty("--cb-glyph-size", "16px");
+    glyph.style.setProperty("--cb-glyph-icon", "16px");
+    glyph.style.setProperty("--cb-glyph-overlay", "9px");
+    glyph.style.setProperty("--cb-glyph-overlay-offset", "-3px");
+    glyph.style.setProperty("--cb-glyph-badge", "6px");
+    glyph.style.setProperty("--cb-glyph-accent", "1");
+    row.appendChild(glyph);
   }
   const label = document.createElement("span");
   label.className = "cb-start-label";

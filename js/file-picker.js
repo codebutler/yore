@@ -146,11 +146,6 @@ cb-window.cb-file-picker-dialog cb-body {
   outline: 1px dashed rgb(var(--c-accent) / 0.55);
   outline-offset: -1px;
 }
-/* Match the desktop icon footprint (32×32). */
-.cb-file-picker-place-glyph {
-  --cb-glyph-size: 32px;
-  --cb-glyph-icon: 28px;
-}
 /* One line, ellipsised — never wrap (a wrapped label blows up the tile and
    misaligns the rail). */
 .cb-file-picker-place-label {
@@ -530,8 +525,13 @@ export async function pickPath({
       btn.className = "cb-file-picker-place";
       if (sc.path === active) btn.classList.add("is-selected");
       // Same glyph rendering as the grid-view tiles so the places column
-      // reads as a single-column variant of the icon view.
-      btn.appendChild(createGlyph(sc.icon, { className: "cb-file-picker-place-glyph" }));
+      // reads as a single-column variant of the icon view. 32×32 footprint
+      // (the desktop-icon size) was the former .cb-file-picker-place-glyph
+      // class — now inlined as CSS vars.
+      const placeGlyph = createGlyph(sc.icon);
+      placeGlyph.style.setProperty("--cb-glyph-size", "32px");
+      placeGlyph.style.setProperty("--cb-glyph-icon", "28px");
+      btn.appendChild(placeGlyph);
       const label = document.createElement("span");
       label.className = "cb-file-picker-place-label";
       label.textContent = sc.label;

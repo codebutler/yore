@@ -65,18 +65,6 @@ const FOLDER_VIEW_CSS = `
   align-items: center;
   gap: 6px;
 }
-.cb-folder-view-list-glyph {
-  width: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.cb-folder-view-list-glyph .px-icon,
-.cb-folder-view-list-glyph img {
-  width: 18px;
-  height: 18px;
-}
 
 /* ── Icon-view body ──────────────────────────────────────────────── */
 .cb-folder-view-grid {
@@ -379,7 +367,6 @@ export function createFolderView(opts) {
 
     tile.appendChild(
       createGlyph(glyphForEntry(entry), {
-        className: "cb-folder-view-glyph",
         isAlias: entry.type === "alias" || entry.type === "shortcut",
         isShared: entry.type === "folder" && isSharedPath(entry.path),
         fallbackClass: "cb-glyph-fallback",
@@ -495,13 +482,17 @@ export function createFolderView(opts) {
         cell: (r) => {
           const wrap = document.createElement("span");
           wrap.className = "cb-folder-view-list-name";
-          wrap.appendChild(
-            createGlyph(glyphForEntry(r), {
-              className: "cb-folder-view-list-glyph",
-              isAlias: r.type === "alias" || r.type === "shortcut",
-              isShared: r.type === "folder" && isSharedPath(r.path),
-            }),
-          );
+          // 18px glyph for the list-view name cell — tighter than the
+          // default 28×28 so it lines up with the row's text height.
+          // The shared .cb-glyph rules size from these vars (was the
+          // former .cb-folder-view-list-glyph class).
+          const listGlyph = createGlyph(glyphForEntry(r), {
+            isAlias: r.type === "alias" || r.type === "shortcut",
+            isShared: r.type === "folder" && isSharedPath(r.path),
+          });
+          listGlyph.style.setProperty("--cb-glyph-size", "18px");
+          listGlyph.style.setProperty("--cb-glyph-icon", "18px");
+          wrap.appendChild(listGlyph);
           const label = document.createElement("span");
           label.textContent = r.label || r.name || "";
           wrap.appendChild(label);

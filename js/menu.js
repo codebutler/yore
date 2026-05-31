@@ -12,7 +12,7 @@
 //   - Viewport clamping (flip up/left when near an edge)
 //
 // API:
-//   openMenu({ x, y, items, className?, onClose? })
+//   openMenu({ x, y, items, onClose? })
 //     items: [{
 //       label, icon?, action?, items?,
 //       current?, disabled?, separator?, header?,
@@ -288,7 +288,6 @@ function buildRow(it, ctrl) {
       if (!ctrl.el?.isConnected) return;
       openMenuInternal({
         items,
-        className: ctrl.className,
         attachTo: { parentRow: el, parentMenu: ctrl.el },
         depth: ctrl.depth + 1,
         cursor,
@@ -352,17 +351,16 @@ function buildRow(it, ctrl) {
 }
 
 /**
- * @param {{ x?: any, y?: any, items: any, className?: any, attachTo?: any, depth?: number, cursor?: any, onClose?: any }} opts
+ * @param {{ x?: any, y?: any, items: any, attachTo?: any, depth?: number, cursor?: any, onClose?: any }} opts
  */
-function openMenuInternal({ x, y, items, className, attachTo, depth = 0, cursor, onClose }) {
+function openMenuInternal({ x, y, items, attachTo, depth = 0, cursor, onClose }) {
   // Close any flyouts at this depth or deeper before adding ours.
   closeFrom(depth);
 
   const el = document.createElement("div");
-  el.className = "cb-context-menu" + (className ? " " + className : "");
+  el.className = "cb-context-menu";
   const ctrl = {
     el,
-    className,
     depth,
     openedAt: performance.now(),
     onClose,
@@ -485,8 +483,8 @@ function openMenuInternal({ x, y, items, className, attachTo, depth = 0, cursor,
 }
 
 /**
- * @param {{ x: any, y: any, items: any, className?: any, onClose?: any }} opts
+ * @param {{ x: any, y: any, items: any, onClose?: any }} opts
  */
-export function openMenu({ x, y, items, className, onClose }) {
-  return openMenuInternal({ x, y, items, className, onClose });
+export function openMenu({ x, y, items, onClose }) {
+  return openMenuInternal({ x, y, items, onClose });
 }

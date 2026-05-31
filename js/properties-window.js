@@ -208,7 +208,6 @@ function buildBody(entry, { onRestore } = {}) {
   head.className = "cb-props-head";
   head.appendChild(
     createGlyph(glyphForEntry(entry), {
-      className: "cb-props-icon",
       isAlias: entry.type === "alias" || entry.type === "shortcut",
       isShared: entry.type === "folder" && isSharedPath(entry.path),
       fallbackClass: "cb-glyph-fallback",

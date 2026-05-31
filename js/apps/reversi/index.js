@@ -6,15 +6,145 @@
 // Board representation: a flat Int8Array of length 64. 0 = empty, 1 = black,
 // 2 = white. Index = row * 8 + col.
 
-import { importCss } from "../../css-import.js";
-// Adopted into the window's shadow root by mountWindow (via the manifest's
-// `styles`), not the global document — the window is isolated.
-const styleSheet = importCss(import.meta.url, "./style.css");
-
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { activateWindow } from "../../windows.js";
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
+
+// Body content styles, adopted into the window's shadow root by mountWindow
+// (manifest `styles`) — the window is isolated. Inlined from the former
+// js/apps/reversi/style.css; the file was deleted in the Phase 2 sweep.
+const APP_CSS = `
+.reversi-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  font-family: 'VT323', monospace;
+}
+
+.reversi-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  border: 1px solid rgb(var(--c-accent) / 0.3);
+  background: rgb(var(--c-accent) / 0.04);
+  font-size: 18px;
+  color: rgb(var(--c-fg) / 0.9);
+}
+
+.reversi-scores {
+  display: flex;
+  gap: 10px;
+}
+
+.reversi-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+}
+
+.reversi-pip {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.reversi-pip--black {
+  background: rgb(var(--c-fg) / 0.9);
+}
+.reversi-pip--white {
+  background: rgb(var(--c-bg) / 1);
+  border: 1px solid rgb(var(--c-fg) / 0.7);
+  /* Compensate for the border so the visual size matches the black pip */
+  width: 12px;
+  height: 12px;
+}
+
+.reversi-status {
+  flex: 1;
+  text-align: center;
+  font-size: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reversi-new {
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  padding: 4px 10px;
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  background: var(--bg-button);
+  color: rgb(var(--c-fg) / 0.9);
+  cursor: var(--cursor-pointer);
+}
+.reversi-new:hover  { background: rgb(var(--c-accent) / 0.16); }
+.reversi-new:active { background: rgb(var(--c-accent) / 0.28); }
+
+.reversi-board {
+  display: grid;
+  grid-template-columns: repeat(8, 40px);
+  grid-template-rows: repeat(8, 40px);
+  gap: 0;
+  border: 2px solid rgb(var(--c-fg) / 0.6);
+  background: rgb(var(--c-accent) / 0.1);
+  width: max-content;
+  align-self: center;
+  /* Faint green-felt vibe via a layered accent tint */
+  box-shadow: inset 0 0 0 1px rgb(var(--c-fg) / 0.2);
+}
+
+.reversi-cell {
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  border: 1px solid rgb(var(--c-fg) / 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: var(--cursor-default);
+  position: relative;
+  background: rgb(var(--c-accent) / 0.05);
+}
+
+.reversi-cell.is-legal {
+  cursor: var(--cursor-pointer);
+}
+.reversi-cell.is-legal:hover::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgb(var(--c-fg) / 0.18);
+}
+
+.reversi-disc {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  transition: background 200ms, border-color 200ms;
+  box-sizing: border-box;
+}
+
+.reversi-disc--black {
+  background: rgb(var(--c-fg) / 0.9);
+  border: 1px solid rgb(var(--c-fg) / 0.9);
+}
+
+.reversi-disc--white {
+  background: rgb(var(--c-bg) / 1);
+  border: 1px solid rgb(var(--c-fg) / 0.8);
+}
+`;
+
+const styleSheet = new CSSStyleSheet();
+styleSheet.replaceSync(APP_CSS);
 
 const EMPTY = 0;
 const BLACK = 1;

@@ -28,6 +28,7 @@ import {
   TextField,
   Toolbar,
   ShareStatus,
+  styled,
 } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
@@ -40,11 +41,329 @@ import { tooltip } from "../../tooltip.js";
 // reset/flex column behavior since the body component uses it).
 const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
 
-// Adopted into this window's shadow root by mountWindow (via the manifest's
-// `styles`), not the global document — the window is isolated, so the page's
-// CSS can't leak in and ours can't leak out. Tokens/cursor vars still inherit
-// through the boundary; the shared base + glyphs come from js/app-styles.js.
-const styleSheet = importCss(import.meta.url, "./style.css");
+// Grid + overlay CSS — the spreadsheet table and its image overlay are
+// built imperatively (per-cell <td>, per-image <div>) so the rules can't
+// live on pc-ui widget call sites. We embed the CSS as a JS string and
+// adopt it via a constructable stylesheet into each window's shadow
+// root (the manifest's `styles:` array does the adoption).
+const SHEET_GRID_CSS = `
+.sheet-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  /* table-layout: fixed only takes effect when width is not auto;
+     max-content sums the <col> widths so column resizing actually
+     changes the rendered width instead of squishing to fit. */
+  width: max-content;
+  font-size: 12px;
+  color: rgb(var(--c-fg));
+  background: var(--bg-window);
+}
+.sheet-grid th,
+.sheet-grid td {
+  border-right: 1px solid rgb(var(--c-accent) / 0.15);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.15);
+  padding: 0;
+  min-width: 24px;
+  height: 22px;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sheet-grid thead th {
+  background: rgb(var(--c-accent) / 0.08);
+  color: rgb(var(--c-fg));
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-right: 1px solid rgb(var(--c-accent) / 0.3);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+}
+.sheet-grid tbody th {
+  background: rgb(var(--c-accent) / 0.08);
+  color: rgb(var(--c-fg));
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  border-right: 1px solid rgb(var(--c-accent) / 0.3);
+  width: 36px;
+  min-width: 36px;
+}
+.sheet-grid thead th.sheet-corner {
+  left: 0;
+  z-index: 3;
+  width: 36px;
+  min-width: 36px;
+}
+.sheet-grid td.sheet-cell {
+  cursor: var(--cursor-cell);
+  background: var(--bg-window);
+}
+.sheet-grid td.sheet-cell .sheet-cell-text {
+  display: block;
+  padding: 2px 6px;
+  min-height: 18px;
+  line-height: 18px;
+  box-sizing: border-box;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sheet-grid td.sheet-cell.active {
+  outline: 2px solid rgb(var(--c-accent));
+  outline-offset: -2px;
+  position: relative;
+  z-index: 1;
+}
+.sheet-grid td.sheet-cell.in-range {
+  background: rgb(var(--c-accent) / 0.12);
+}
+.sheet-grid td.sheet-cell.in-range.active {
+  background: var(--bg-window);
+}
+.sheet-grid td.sheet-cell.active .sheet-fill-handle {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 8px;
+  height: 8px;
+  background: rgb(var(--c-accent));
+  border: 1px solid var(--bg-window);
+  cursor: var(--cursor-crosshair);
+  z-index: 2;
+}
+.sheet-grid td.sheet-cell.editing {
+  outline: 2px solid rgb(var(--c-accent));
+  outline-offset: -2px;
+  background: var(--bg-window);
+}
+.sheet-grid td.sheet-cell[data-align="center"] .sheet-cell-text { text-align: center; }
+.sheet-grid td.sheet-cell[data-align="right"]  .sheet-cell-text { text-align: right; }
+.sheet-grid td.sheet-cell[data-bold="1"]   .sheet-cell-text { font-weight: 700; }
+.sheet-grid td.sheet-cell[data-italic="1"] .sheet-cell-text { font-style: italic; }
+.sheet-grid td.sheet-cell.error .sheet-cell-text { color: rgb(200, 60, 60); }
+.sheet-grid thead th .sheet-resize-col {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 4px;
+  height: 100%;
+  cursor: var(--cursor-col-resize);
+}
+.sheet-grid tbody th .sheet-resize-row {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 4px;
+  cursor: var(--cursor-row-resize);
+}
+.sheet-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.sheet-overlay .sheet-image {
+  position: absolute;
+  pointer-events: auto;
+  cursor: var(--cursor-grab);
+  box-sizing: border-box;
+}
+.sheet-overlay .sheet-image.dragging { cursor: var(--cursor-grabbing); }
+.sheet-overlay .sheet-image.selected {
+  outline: 2px dashed rgb(var(--c-accent));
+  outline-offset: 2px;
+}
+.sheet-overlay .sheet-image > img,
+.sheet-overlay .sheet-image > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.sheet-overlay .sheet-handle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent));
+  pointer-events: auto;
+}
+.sheet-overlay .sheet-handle.nw { top: -5px; left: -5px;     cursor: var(--cursor-nwse-resize); }
+.sheet-overlay .sheet-handle.ne { top: -5px; right: -5px;    cursor: var(--cursor-nesw-resize); }
+.sheet-overlay .sheet-handle.sw { bottom: -5px; left: -5px;  cursor: var(--cursor-nesw-resize); }
+.sheet-overlay .sheet-handle.se { bottom: -5px; right: -5px; cursor: var(--cursor-nwse-resize); }
+.sheet-overlay .sheet-image-popover {
+  position: absolute;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.5);
+  z-index: 5;
+  pointer-events: auto;
+}
+/* \`display: flex\` above outranks the UA \`[hidden]\` rule, so the JS
+   \`el.hidden = true\` (deselect / delete) couldn't dismiss the popover —
+   it stayed stuck on the grid after an image was inserted. */
+.sheet-overlay .sheet-image-popover[hidden] { display: none; }
+.sheet-overlay .sheet-image-btn {
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  background: var(--bg-button);
+  color: rgb(var(--c-fg));
+  width: 26px;
+  height: 22px;
+  font-size: 12px;
+  cursor: var(--cursor-pointer);
+}
+.sheet-overlay .sheet-image-btn:hover { background: rgb(var(--c-accent) / 0.15); }
+`;
+
+// Build the constructable stylesheet once. Adopted into every sheet
+// window's shadow root via mountWindow's `styles:` array.
+const sheetGridSheet = (() => {
+  if (typeof CSSStyleSheet !== "function") return Promise.resolve(null);
+  const s = new CSSStyleSheet();
+  try {
+    s.replaceSync(SHEET_GRID_CSS);
+  } catch {
+    s.replace(SHEET_GRID_CSS).catch(() => {});
+  }
+  return Promise.resolve(s);
+})();
+
+// ── styled() shapes ─────────────────────────────────────────────────────
+// Module-top styled() helpers for the sheet chrome. The body wraps a
+// column-flex container fill the cb-window; the toolbar / formula bar /
+// grid wrapper / statusbar stack vertically inside it.
+
+const BodyShell = styled(Box, {
+  width: "100%",
+  height: "100%",
+  minWidth: 0,
+  minHeight: 0,
+  boxSizing: "border-box",
+  display: "flex",
+  flexDirection: "column",
+  background: "var(--bg-window)",
+  color: "rgb(var(--c-fg))",
+});
+
+// Banner above the toolbar — visible only when a banner message is set
+// (peer disconnected / read-only / connecting). Box + Text rather than
+// the Label widget so the styled() base properly merges (Label doesn't
+// expose a `style:` channel).
+const Banner = styled(Box, {
+  flex: "0 0 auto",
+  padding: "4px 10px",
+  background: "rgb(var(--c-accent) / 0.08)",
+  borderBottom: "1px solid rgb(var(--c-accent) / 0.3)",
+  color: "rgb(var(--c-fg))",
+  fontSize: "12px",
+});
+
+// 1-px vertical separator between toolbar groups.
+const ToolbarDivider = styled(Box, {
+  width: "1px",
+  alignSelf: "stretch",
+  background: "rgb(var(--c-accent) / 0.25)",
+  margin: "2px 2px",
+});
+
+// "A1" cell-reference label on the left of the toolbar. Box + Text so
+// the styled() base flows through (Label drops `style:` on the floor).
+const CellRef = styled(Box, {
+  minWidth: "48px",
+  padding: "0 6px",
+  height: "22px",
+  lineHeight: "22px",
+  background: "var(--bg-window)",
+  border: "1px solid rgb(var(--c-accent) / 0.4)",
+  fontFamily: "'VT323', monospace",
+  fontSize: "14px",
+  textAlign: "center",
+});
+
+// Formula bar wrapper — sits between the toolbar and the grid.
+const FormulaBar = styled(Box, {
+  flex: "0 0 auto",
+  display: "flex",
+  alignItems: "stretch",
+  background: "var(--bg-window)",
+  borderBottom: "1px solid rgb(var(--c-accent) / 0.3)",
+});
+
+// "fx" label on the left of the formula bar. Box + literal text child
+// so the styled() base flows through.
+const FormulaLabel = styled(Box, {
+  width: "36px",
+  textAlign: "center",
+  lineHeight: "22px",
+  fontSize: "12px",
+  fontStyle: "italic",
+  color: "rgb(var(--c-fg) / 0.7)",
+  borderRight: "1px solid rgb(var(--c-accent) / 0.25)",
+  background: "rgb(var(--c-accent) / 0.04)",
+});
+
+// TextField doesn't expose a `style:` channel; the formula input's
+// look (flex, height, transparent bg) is set imperatively on the
+// captured <input> ref — see the call site below.
+const FORMULA_INPUT_STYLE = {
+  flex: "1 1 auto",
+  minWidth: "0",
+  height: "22px",
+  border: "0",
+  padding: "0 6px",
+  background: "transparent",
+  color: "rgb(var(--c-fg))",
+  fontSize: "12px",
+  outline: "none",
+};
+
+// Grid wrapper provides the scroll region. min-width:0 / min-height:0
+// break the default flex `min-content` rule so the table's intrinsic
+// width can't inflate the parent past the cb-window's bounds.
+const GridWrap = styled(Box, {
+  flex: "1 1 auto",
+  minWidth: 0,
+  minHeight: 0,
+  overflow: "hidden",
+  position: "relative",
+});
+
+const GridScroller = styled(Box, {
+  width: "100%",
+  height: "100%",
+  overflow: "auto",
+  position: "relative",
+});
+
+// Statusbar — left-aligned summary + right-aligned path, ShareStatus
+// chip at the far right.
+const SheetStatusbar = styled(Statusbar, {
+  justifyContent: "space-between",
+  gap: 12,
+});
+
+// Statusbar path label — ellipsizes when the path is too long. Box +
+// reactive text-child so the styled() base actually applies (Label
+// drops `style:`); behaves like a Label call site otherwise.
+const PathLabel = styled(Box, {
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
 
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn } from "../../bus.js";
@@ -242,7 +561,7 @@ export function create() {
       width: 720,
       height: 460,
       isolated: true,
-      styles: [appBodySheet, styleSheet],
+      styles: [appBodySheet, sheetGridSheet],
       body: () => {
         const container = document.createElement("div");
         container.classList.add("pcui-app-body");
@@ -371,7 +690,7 @@ export function create() {
       width: 720,
       height: 460,
       isolated: true,
-      styles: [appBodySheet, styleSheet],
+      styles: [appBodySheet, sheetGridSheet],
       body: () => {
         const container = document.createElement("div");
         container.classList.add("pcui-app-body");
@@ -417,30 +736,49 @@ export function create() {
   function SheetBody(entry) {
     const ui = entry.ui;
 
-    return Box(
+    return BodyShell(
       {
-        className: "sheet-body",
         ref: (el) => {
           entry.bodyEl = el;
         },
       },
-      Label({
-        className: "sheet-banner",
-        hidden: () => ui.bannerText == null,
-        text: () => ui.bannerText || "",
-      }),
+      Banner(
+        { hidden: () => ui.bannerText == null },
+        () => ui.bannerText || "",
+      ),
       Toolbar(
-        { className: "sheet-toolbar" },
-        Label({ className: "sheet-cellref", text: () => ui.cellRef }),
-        Box({ className: "sheet-divider" }),
+        {
+          // The renderer's writeStyleProp() resets `el.className` after
+          // the class attr was stamped, dropping `pcui-toolbar`. We
+          // restate the must-have defaults (the toolbar widget's
+          // baseline display/gap/padding/etc) here so the chrome looks
+          // right, plus the sheet-specific flexWrap/rowGap/font-size.
+          style: {
+            display: "flex",
+            alignItems: "center",
+            flex: "0 0 auto",
+            minHeight: "30px",
+            gap: 4,
+            padding: "4px 6px",
+            borderBottom: "1px solid rgb(var(--c-accent) / 0.3)",
+            background: "rgb(var(--c-accent) / 0.04)",
+            boxSizing: "border-box",
+            minWidth: 0,
+            overflow: "hidden",
+            flexWrap: "wrap",
+            rowGap: "4px",
+            fontSize: "12px",
+          },
+        },
+        CellRef(null, () => ui.cellRef),
+        ToolbarDivider(null),
         ...STYLE_BTNS.map((spec) => cmdBtn(entry, spec)),
-        Box({ className: "sheet-divider" }),
+        ToolbarDivider(null),
         ...ALIGN_BTNS.map((spec) => cmdBtn(entry, spec)),
-        Box({ className: "sheet-divider" }),
+        ToolbarDivider(null),
         ...NUMFMT_BTNS.map((spec) => fmtBtn(entry, spec)),
-        Box({ className: "sheet-divider" }),
+        ToolbarDivider(null),
         iconBtn({
-          className: "sheet-btn sheet-fancytext-btn",
           icon: "sparkles",
           title: "Insert FancyText",
           disabled: () => !ui.writable,
@@ -450,7 +788,6 @@ export function create() {
           },
         }),
         iconBtn({
-          className: "sheet-btn sheet-clipart-btn",
           icon: "image",
           title: "Insert Clipart",
           disabled: () => !ui.writable,
@@ -460,31 +797,35 @@ export function create() {
           },
         }),
       ),
-      Box(
-        { className: "sheet-formula-bar" },
-        Label({ className: "sheet-formula-label", text: "fx" }),
+      FormulaBar(
+        null,
+        FormulaLabel(null, "fx"),
         TextField({
-          className: "sheet-formula-input",
           placeholder: "",
           readOnly: () => !ui.writable,
           // The input's .value is driven imperatively from setActive
           // (single source of truth for "what's in the active cell").
           // Not bound back here so the user's in-progress typing isn't
           // clobbered by a re-render.
+          // TextField doesn't expose a `style:` channel; we set the
+          // inline look on the captured <input> ref.
           ref: (el) => {
             entry.formulaInput = el;
+            Object.assign(el.style, FORMULA_INPUT_STYLE);
           },
         }),
       ),
-      Box(
-        { className: "sheet-grid-wrap" },
-        Box({
-          className: "sheet-grid-scroller",
+      GridWrap(
+        null,
+        GridScroller({
           ref: (el) => {
             // The grid (2.6k cells, per-cell paint on edit) and the
             // image overlay stay imperative inside this host. We stamp
             // the bones here so the refs are captured on first render;
             // renderGrid() / overlay.mountOverlay() fill them in later.
+            // The `.sheet-grid` / `.sheet-overlay` selectors used here
+            // are styled by SHEET_GRID_CSS (constructable stylesheet
+            // adopted into the shadow root via mountWindow `styles:`).
             entry.gridHost = el;
             const table = document.createElement("table");
             table.className = "sheet-grid";
@@ -499,10 +840,10 @@ export function create() {
           },
         }),
       ),
-      Statusbar(
-        { className: "sheet-status" },
-        Label({ className: "sheet-stat-summary", text: () => ui.statusSummary }),
-        Label({ className: "sheet-stat-path", text: () => ui.statusPath }),
+      SheetStatusbar(
+        null,
+        Label({ text: () => ui.statusSummary }),
+        PathLabel(null, () => ui.statusPath),
         ShareStatus({
           hidden: true,
           ref: (el) => {
@@ -515,13 +856,15 @@ export function create() {
   }
 
   // Toolbar button bound to a number-format toggle (number/currency/
-  // percent). is-active reflects entry.ui.activeFmt.
+  // percent). `data-active` reflects entry.ui.activeFmt — the global
+  // `.cb-toolbar-btn[data-active="true"]` rule in the toolbar widget's
+  // stylesheet (toolbar.js's TOOLBAR_CSS) gives it the pressed look.
   function fmtBtn(entry, { fmt, icon, title }) {
     return iconBtn({
-      className: () => "sheet-btn" + (entry.ui.activeFmt === fmt ? " is-active" : ""),
       icon,
       title,
       "data-fmt": fmt,
+      active: () => entry.ui.activeFmt === fmt,
       disabled: () => !entry.ui.writable,
       onClick: () => {
         applyCellMutation(entry, (cell) => {
@@ -532,25 +875,34 @@ export function create() {
   }
 
   // Toolbar button bound to a style/align toggle (bold/italic/align*).
-  // is-active reflects entry.ui.activeCmds[cmd].
   function cmdBtn(entry, { cmd, icon, title }) {
     return iconBtn({
-      className: () => "sheet-btn" + (entry.ui.activeCmds[cmd] ? " is-active" : ""),
       icon,
       title,
       "data-cmd": cmd,
+      active: () => !!entry.ui.activeCmds[cmd],
       disabled: () => !entry.ui.writable,
       onClick: () => applyCellMutation(entry, STYLE_MUTATORS[cmd]),
     });
   }
 
+  // Toolbar icon button. Wraps the Button widget — the `active` prop
+  // flips the shared `is-active` class via Button's state hook. Since
+  // passing `style:` to Button would override its recipe-derived style
+  // (Button's `...passthrough` spreads after its own `style` in h's
+  // props bag), we apply the sheet-specific sizing imperatively on the
+  // captured ref.
   function iconBtn(opts) {
-    const { className, icon, title, onClick, disabled, ref, ...rest } = opts;
+    const { icon, title, onClick, disabled, active, ref, ...rest } = opts;
     return Button({
-      className,
       onClick,
       disabled,
+      active,
       ref: (el) => {
+        // Compact toolbar sizing — 22px high to match the cell-ref pill.
+        el.style.height = "22px";
+        el.style.minWidth = "22px";
+        el.style.fontSize = "12px";
         if (title) tooltip(el, title);
         if (typeof ref === "function") ref(el);
       },

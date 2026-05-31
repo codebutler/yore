@@ -6,21 +6,26 @@
    and re-exposes them via `chromeSheet()` for shadow-root adoption. */
 @import "cb-table.css";
 @import "cb-shareinfo.css";
-/* cb-menu.css absorbed by js/menu.js — injectGlobalCss at module load. */
+@import "cb-menu.css";
 @import "cb-kb-help.css";
 @import "cb-screensaver.css";
-/* cb-dialog.css absorbed by js/dialog.js — injectGlobalCss at module load,
-   plus dialogSheet() exported for shadow-root adoption. */
+@import "cb-dialog.css";
 @import "cb-path-bar.css";
 @import "cb-view-toggle.css";
 @import "cb-file-picker.css";
 @import "cb-folder-view.css";
 @import "cb-run-dialog.css";
-@import "cb-taskbar.css";
-@import "cb-quick-launch.css";
+/* cb-taskbar.css + cb-quick-launch.css absorbed by
+   js/lib/pc-ui-dom/widgets/taskbar.js: the Taskbar widget injects the
+   chrome rules globally at module-load. */
 /* cb-start-menu.css absorbed by js/lib/pc-ui-dom/widgets/start-menu.js:
    the StartMenu widget injects the chrome rules globally at module-load. */
-@import "cb-desktop-icon.css";
+/* cb-desktop-icon.css absorbed by js/lib/pc-ui-dom/widgets/desktop.js:
+   the Desktop widget injects the cb-desktop / cb-desktop-icon /
+   .cb-marquee / .cb-tile-rename / .cb-toast / .cb-desktop-* rules
+   globally at module-load and re-exposes them via `desktopIconSheet()`
+   for shadow-root adoption (Filer + the file picker mount their own
+   marquee + inline-rename inside their shadow boundary). */
 @import "cb-properties.css";
 @import "cb-quick-look.css";
 @import "bsod.css";

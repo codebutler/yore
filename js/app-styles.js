@@ -22,16 +22,17 @@
 //                        host; this re-adopts the body-host chrome portion
 //                        into each shadow root.
 //   - sidebarSheet()   — the [data-pcui-sidebar] / [-section] / [-item]
-//                        rules, sourced from the Sidebar widget's
-//                        emotion-injected SIDEBAR_CSS (previously imported
-//                        as `css/cb-sidebar.css`).
+//                        rules from the Sidebar widget (previously
+//                        `css/cb-sidebar.css`).
 //   - toolbarSheet()   — the .pcui-toolbar / .cb-toolbar-btn rules from
-//                        the Toolbar widget (previously the legacy
-//                        cb-toolbar block in base.css plus the cb-toolbar
-//                        rules in cb-window.css). Same dual-adopt as
-//                        chromeSheet — global for the toolbar host,
-//                        shadow-adopted for child buttons mounted inside
-//                        an app body.
+//                        the Toolbar widget (previously the cb-toolbar
+//                        block in base.css plus the cb-toolbar rules in
+//                        cb-window.css).
+//   - emptySheet()     — the cb-empty placeholder rules from the Empty
+//                        widget (previously `css/cb-empty.css`).
+//                        Direct-createElement consumers (Internals,
+//                        Glyphs) get the same default chrome as the
+//                        widget path.
 //
 // What's NOT here (on purpose):
 //   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
@@ -45,6 +46,7 @@ import { importCss } from "./css-import.js";
 import { chromeSheet } from "./lib/pc-ui-dom/widgets/window.js";
 import { sidebarSheet } from "./lib/pc-ui-dom/widgets/sidebar.js";
 import { toolbarSheet } from "./lib/pc-ui-dom/widgets/toolbar.js";
+import { emptySheet } from "./lib/pc-ui-dom/widgets/empty.js";
 
 const BASE_FILES = ["../css/base.css", "../css/icons.css"];
 
@@ -57,7 +59,7 @@ export function appBaseSheets() {
   if (!basePromise) {
     basePromise = (async () => {
       const fileSheets = await Promise.all(BASE_FILES.map((f) => importCss(import.meta.url, f)));
-      const widgetSheets = [chromeSheet(), sidebarSheet(), toolbarSheet()].filter(Boolean);
+      const widgetSheets = [chromeSheet(), sidebarSheet(), toolbarSheet(), emptySheet()].filter(Boolean);
       return [...fileSheets, ...widgetSheets];
     })();
   }

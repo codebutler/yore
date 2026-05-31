@@ -18,16 +18,15 @@ import { pushHandler } from "./keyboard.js";
 import { autogenScreenName } from "./screen-names.js";
 import { mountWindow } from "./app-mount.js";
 import { importCss } from "./css-import.js";
-import { dialogSheet } from "./dialog.js";
 
 // Boot panels render their body (login form / warning) in the modal window's
-// shadow root, so the body styling — the dialog sheet (.cb-dialog-body /
-// buttons, sourced from js/dialog.js) and boot-session.css (.boot-field /
-// checkbox / shuffle) — is adopted there via `styles`. The curtain itself
-// is light-DOM, styled globally.
-const bootSheets = [dialogSheet(), importCss(import.meta.url, "../css/boot-session.css")].filter(
-  Boolean,
-);
+// shadow root, so the body styling — cb-dialog.css (.cb-dialog-body / buttons)
+// and boot-session.css (.boot-field / checkbox / shuffle) — is adopted there
+// via `styles`. The curtain itself is light-DOM, styled globally.
+const bootSheets = [
+  importCss(import.meta.url, "../css/cb-dialog.css"),
+  importCss(import.meta.url, "../css/boot-session.css"),
+];
 
 const MOBILE_WARN_KEY = "cb.boot.mobileWarningDismissed";
 

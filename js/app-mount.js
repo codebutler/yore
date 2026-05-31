@@ -184,11 +184,15 @@
 
 import "./components/cb-window.js";
 import "./components/cb-table.js";
-import "./components/cb-empty.js";
 import "./components/cb-tree.js";
 import "./lib/pc-ui-dom/widgets/toolbar.js";
 import "./components/cb-select.js";
 import "./components/cb-share-status.js";
+// cb-empty was absorbed into the pc-ui Empty widget — see
+// js/lib/pc-ui-dom/widgets/empty.js. The module's load-time
+// injectGlobalCss + emptySheet construction is what app-styles.js
+// adopts into every shadow root.
+import "./lib/pc-ui-dom/widgets/empty.js";
 import { CELL } from "./state.js";
 import { isMobile } from "./mobile.js";
 import { maximizeWindow } from "./window-actions.js";

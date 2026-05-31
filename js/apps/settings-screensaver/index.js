@@ -9,7 +9,6 @@
 import { createMutable } from "solid-js";
 import {
   defineApp,
-  importCss,
   VStack,
   HStack,
   Box,
@@ -23,10 +22,39 @@ import {
 import { APPS, eligibleSaverIds } from "../../app-registry.js";
 import { getConfig, setConfig, previewSaver } from "../../screensaver-orchestrator.js";
 
-// `.settings-screensaver-body` + .row + .pool + .saver-row + .empty-hint
-// live in the shared screensaver sheet — adopt it into this window's
-// shadow root so the class-based styling works inside the isolated body.
-const styleSheet = importCss(import.meta.url, "../../../css/cb-screensaver.css");
+// Body chrome — was `.settings-screensaver-body` in cb-screensaver.css.
+const bodyStyle = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 12,
+  padding: "12px 14px",
+  fontFamily: '"Share Tech Mono", "VT323", monospace',
+  fontSize: 13,
+  minWidth: 280,
+  color: "rgb(var(--c-fg) / 0.9)",
+};
+// Row of label + control (idle timeout, Preview button bar).
+const rowStyle = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 8,
+};
+// Saver list with bounded height + scroll.
+const poolStyle = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 4,
+  maxHeight: 220,
+  overflowY: "auto",
+};
+// Single saver row (checkbox + radio + label).
+const saverRowStyle = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  cursor: "var(--cursor-pointer)",
+};
 
 const TIMEOUT_OPTIONS = [
   { value: "15", label: "15 seconds" },
@@ -75,15 +103,17 @@ function SettingsScreensaver() {
   // a style prop is safe for Solid universal insert in a way that
   // returning null/element from a function child isn't (function
   // children mixed with later static siblings lose markers under the
-  // universal renderer).
+  // universal renderer). The was-empty-hint accent color + slight fade
+  // are baked in here too.
   const hintStyle = () => ({
-    className: "empty-hint",
+    color: "rgb(var(--c-accent) / 0.9)",
+    opacity: 0.85,
     display: savers.some((id) => s.enabled[id] !== false) ? "none" : "block",
   });
   return VStack(
-    { className: "settings-screensaver-body" },
+    { style: bodyStyle },
     HStack(
-      { className: "row" },
+      { style: rowStyle },
       Label({ text: "Idle timeout" }),
       Select({
         value: () => (s.timeoutSec == null ? "null" : String(s.timeoutSec)),
@@ -92,10 +122,10 @@ function SettingsScreensaver() {
       }),
     ),
     VStack(
-      { className: "pool" },
+      { style: poolStyle },
       ...savers.map((id) =>
         HStack(
-          { className: "saver-row" },
+          { style: saverRowStyle },
           Checkbox({
             checked: () => s.enabled[id] !== false,
             onChange: onEnabledChange(id),
@@ -110,7 +140,24 @@ function SettingsScreensaver() {
       ),
     ),
     Box(hintStyle, Label({ text: "Enable at least one saver." })),
-    HStack({ className: "row" }, Button({ label: "Preview", onClick: onPreview })),
+    HStack(
+      { style: rowStyle },
+      Button({
+        label: "Preview",
+        onClick: onPreview,
+        // Compact button styling to match the original .settings-screensaver-body
+        // `button` rule (font: inherit, 4px 8px padding, dimmer accent fill).
+        style: {
+          font: "inherit",
+          color: "rgb(var(--c-fg) / 0.9)",
+          background: "rgb(var(--c-accent) / 0.08)",
+          border: "1px solid rgb(var(--c-accent) / 0.35)",
+          padding: "4px 8px",
+          cursor: "var(--cursor-pointer)",
+          "&:hover": { background: "rgb(var(--c-accent) / 0.18)" },
+        },
+      }),
+    ),
   );
 }
 
@@ -120,6 +167,5 @@ export const { create } = defineApp({
   size: [320, 380],
   noResize: true,
   noMaximize: true,
-  styles: [styleSheet],
   component: SettingsScreensaver,
 });

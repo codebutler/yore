@@ -24,9 +24,167 @@
 // For custom-chrome menus (e.g. the start menu's sidebar + slide
 // animation) use menu-triangle.js + context-menu-keyboard.js directly —
 // don't try to shoehorn those into openMenu.
+//
+// CSS — all `.cb-context-menu*` rules are injected globally at module-load
+// via emotion's injectGlobal (no `.css` file). The class names are
+// preserved so external callers that compose with the menu chrome
+// (run-dialog's autocomplete popup re-uses `.cb-context-menu` /
+// `.cb-context-menu-item` / `.is-highlighted`) keep matching.
 
 import { wireContextMenuKeyboard } from "./context-menu-keyboard.js";
 import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from "./menu-triangle.js";
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+
+// ── Global menu CSS ──────────────────────────────────────────────────
+// Verbatim port of the former css/cb-menu.css. Menus mount into
+// document.body so the rules need to live in the document head, not in
+// any shadow root.
+injectGlobalCss(`
+/* Generic context menu — used everywhere a menu pops up: desktop
+   right-click, Filer file menus, taskbar task-button menus, tray-icon
+   menus, app-toolbar dropdowns. Opens with a brief scale + fade so the
+   menu grows from its anchor (transform-origin: top left matches the
+   menu's positioned corner — for right-/bottom-flipped menus the origin
+   is still that corner, which is the click point after the flip). */
+.cb-context-menu {
+  position: fixed;
+  /* Above any cb-dialog backdrop (100000) and the run-dialog (100001)
+     so menus opened from inside a custom dialog (e.g. cb-select in
+     Butler's old Settings, future picker dialogs) render in front of
+     the dialog instead of being hidden behind its backdrop. */
+  z-index: 110000;
+  min-width: 120px;
+  border: 1px solid rgb(var(--c-accent) / 0.55);
+  background: var(--bg-window);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  transform-origin: top left;
+  transform: scale(0.94);
+  opacity: 0;
+  transition: transform 100ms ease-out, opacity 100ms ease-out;
+}
+.cb-context-menu.open    { transform: scale(1);    opacity: 1; }
+.cb-context-menu.closing { transform: scale(0.94); opacity: 0; pointer-events: none; }
+.cb-context-menu-header {
+  padding: 4px 10px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: rgb(var(--c-fg) / 0.55);
+}
+.cb-context-menu-header:not(:first-child) {
+  border-top: 1px solid rgb(var(--c-accent) / 0.4);
+}
+.cb-context-menu-item {
+  padding: 6px 10px;
+  cursor: var(--cursor-pointer);
+  color: rgb(var(--c-fg) / 0.85);
+}
+.cb-context-menu-item:hover { background: rgb(var(--c-accent) / 0.1); }
+/* While a submenu is open and the user is sweeping the cursor toward
+   it, suppress the :hover highlight on sibling rows so the row under
+   the cursor doesn't visually flash. The open submenu-parent row
+   (.is-open) and the keyboard-highlighted row (.is-highlighted) keep
+   their explicit states. */
+.cb-context-menu.safe-zone-active .cb-context-menu-item:not(.is-open):not(.is-highlighted):hover {
+  background: transparent;
+}
+.cb-context-menu-item.is-current { background: rgb(var(--c-accent) / 0.18); }
+.cb-context-menu-item.is-current::after {
+  content: '';
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-left: 6px;
+  vertical-align: -0.125em;
+  background-color: currentColor;
+  mask: url(img/icons/pixelarticons/check.svg) center/contain no-repeat;
+  -webkit-mask: url(img/icons/pixelarticons/check.svg) center/contain no-repeat;
+  opacity: 0.7;
+}
+/* Opt-in indicator variants: right-aligned radio circle / check box.
+   Items with these classes lay the label + indicator in a flex row so
+   the indicator hugs the right edge regardless of label length. */
+.cb-context-menu-item.has-radio,
+.cb-context-menu-item.has-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: transparent; /* drop the .is-current row tint — indicator carries the state */
+}
+.cb-context-menu-item.has-radio::after,
+.cb-context-menu-item.has-check::after {
+  content: '';
+  margin-left: 0;
+  width: 0.9em;
+  height: 0.9em;
+  background-color: currentColor;
+  opacity: 0.7;
+}
+.cb-context-menu-item.has-radio::after {
+  mask: url(img/icons/pixelarticons/circle.svg) center/contain no-repeat;
+  -webkit-mask: url(img/icons/pixelarticons/circle.svg) center/contain no-repeat;
+  opacity: 0.35;
+}
+.cb-context-menu-item.has-radio.is-current::after {
+  mask: url(img/icons/pc/radio-on.svg) center/contain no-repeat;
+  -webkit-mask: url(img/icons/pc/radio-on.svg) center/contain no-repeat;
+  opacity: 1;
+}
+.cb-context-menu-item.has-check::after {
+  mask: url(img/icons/pixelarticons/checkbox.svg) center/contain no-repeat;
+  -webkit-mask: url(img/icons/pixelarticons/checkbox.svg) center/contain no-repeat;
+  opacity: 0.45;
+}
+.cb-context-menu-item.has-check.is-current::after {
+  mask: url(img/icons/pixelarticons/checkbox-on.svg) center/contain no-repeat;
+  -webkit-mask: url(img/icons/pixelarticons/checkbox-on.svg) center/contain no-repeat;
+  opacity: 1;
+}
+.cb-context-menu-item.is-highlighted {
+  background: rgb(var(--c-accent) / 0.32);
+  outline: 1px solid rgb(var(--c-accent) / 0.7);
+  outline-offset: -1px;
+}
+.cb-context-menu-item.is-disabled {
+  cursor: var(--cursor-default);
+  color: rgb(var(--c-fg) / 0.35);
+  pointer-events: none;
+}
+.cb-context-menu-separator {
+  height: 1px;
+  margin: 2px 0;
+  background: rgb(var(--c-accent) / 0.35);
+}
+/* Submenu-parent rows: chevron pinned to the right edge, plus a held
+   "open" state while the flyout is visible. */
+.cb-context-menu-item.has-submenu {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cb-context-menu-item.has-submenu.is-open {
+  background: rgb(var(--c-accent) / 0.18);
+}
+.cb-context-menu-arrow {
+  opacity: 0.7;
+  font-size: 0.9em;
+}
+/* Rows with an icon use a 3-column inline layout (icon + label + arrow). */
+.cb-context-menu-icon {
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -0.18em;
+  flex: 0 0 auto;
+}
+.cb-context-menu-label {
+  flex: 1 1 auto;
+}
+`);
 
 // Grace period after a menu opens before hover-to-open fires on a
 // submenu parent. Prevents the cursor's initial position from

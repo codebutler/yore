@@ -9,6 +9,57 @@
 //
 // Imported eagerly from index.js so the listeners are live before any
 // app windows mount.
+//
+// CSS — the `.cb-tooltip` rules are injected globally at module-load via
+// emotion's injectGlobal (formerly lived in css/cb-taskbar.css). The
+// tooltip element mounts directly to `document.body`, so the rules live
+// in <head>.
+
+import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+
+injectGlobalCss(`
+/* Shared custom hover tooltip — used by any element carrying
+   \`data-tooltip\`. Managed by js/tooltip.js; single shared element
+   appended to <body>; JS positions it above (or below, if clipped) the
+   hovered target. Replaces native title-attr tooltips where opted in
+   so we control timing + styling. */
+.cb-tooltip {
+  position: fixed;
+  z-index: 1100; /* above taskbar (1000), below modals/saver */
+  padding: 3px 8px;
+  border: 1px solid rgb(var(--c-accent) / 0.6);
+  background: var(--bg-window);
+  box-shadow: 1px 1px 0 rgb(var(--c-accent) / 0.25);
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: rgb(var(--c-fg) / 0.95);
+  max-width: 280px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity 90ms ease-out,
+    transform 90ms ease-out;
+}
+.cb-tooltip.open {
+  opacity: 1;
+  transform: translateY(0);
+}
+/* While measuring (before final placement), keep the element invisible
+   AND off-screen so the unpositioned first frame doesn't flash in the
+   corner. opacity-suppress preserves the .open class's fade-in once
+   measuring is done and the class is removed. */
+.cb-tooltip.measuring {
+  left: -10000px !important;
+  top: -10000px !important;
+  opacity: 0 !important;
+  transition: none;
+}
+`);
 
 let tooltipEl = null;
 let tooltipShowTimer = 0;

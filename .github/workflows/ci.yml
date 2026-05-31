@@ -22,13 +22,15 @@ jobs:
       fail-fast: false
       matrix:
         # Each maps to a script in package.json:
-        #   typecheck = tsc -p jsconfig.json (checked-JS)
+        #   typecheck = tsc -p tsconfig.json (v2 TS/TSX tree)
         #   lint = oxlint (zero warnings tolerated)
+        #   lint:dom = AST DOM-ban + app-import allowlist (sandbox contract)
         #   format:check = oxfmt --check
         #   test = bun test (pure-logic unit tests)
         task:
           - "typecheck"
           - "lint"
+          - "lint:dom"
           - "format:check"
           - "test"
     steps:

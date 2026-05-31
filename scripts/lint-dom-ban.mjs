@@ -25,12 +25,21 @@ const BANNED = new Set([
   "eval",
 ]);
 
+// Global objects whose members can reach the banned set (globalThis.document,
+// self.fetch, top.indexedDB, …). The bare-identifier check misses these because
+// the receiver isn't itself banned and the banned word is a property name.
+const GLOBAL_OBJECTS = new Set(["globalThis", "self", "top", "parent", "frames"]);
+
 // Files where the DOM ban applies (sandboxed realm). System + DOM-host libs are
 // exempt: js/system/** is the host realm; js/lib/pc-ui-dom/** owns the one DOM
 // seam the renderer needs.
 function isScopedFile(file) {
   const f = file.split(sep).join("/");
   if (f.includes("/pc-ui-dom/")) return false;
+  // hello-evil is a NEGATIVE-TEST fixture whose whole job is to ATTEMPT the
+  // forbidden DOM access so the e2e can prove SES seals it. The e2e is its
+  // check; exempt it from the static ban (real app code stays covered).
+  if (f.includes("/apps/hello-evil/")) return false;
   return (
     f.includes("js/apps/") ||
     f.includes("js/lib/pc-ui/") ||
@@ -86,6 +95,17 @@ export function lintSource(code, filePath) {
     /* setParentNodes */ true,
     filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
+  // A syntax error leaves the parser with a partial tree, silently skipping
+  // banned references in the unparsed span — i.e. a "clean" lint on a file the
+  // DOM ban could not actually verify. Fail loud instead of under-reporting.
+  const parseDiags = sf.parseDiagnostics;
+  if (parseDiags && parseDiags.length > 0) {
+    return [{
+      file: filePath,
+      line: 1,
+      message: `failed to parse (${parseDiags.length} syntax error(s)) — DOM ban could not be verified`,
+    }];
+  }
   const appScope = isAppFile(filePath);
 
   const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
@@ -134,7 +154,33 @@ export function lintSource(code, filePath) {
       });
     }
 
-    // Import allowlist (app files only).
+    // Member / element access into a global object that reaches a banned name:
+    // globalThis.document, self.fetch, top["indexedDB"], … (the bare-identifier
+    // check above can't see these). SES seals them at runtime; this catches the
+    // mistake at authoring time.
+    const globalReach =
+      (ts.isPropertyAccessExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        GLOBAL_OBJECTS.has(node.expression.text) &&
+        BANNED.has(node.name.text) &&
+        node.name.text) ||
+      (ts.isElementAccessExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        GLOBAL_OBJECTS.has(node.expression.text) &&
+        node.argumentExpression &&
+        ts.isStringLiteral(node.argumentExpression) &&
+        BANNED.has(node.argumentExpression.text) &&
+        node.argumentExpression.text);
+    if (globalReach && !insideWebviewOnLoad(node)) {
+      findings.push({
+        file: filePath,
+        line: lineOf(node),
+        message: `banned DOM/network access '${node.expression.text}.${globalReach}' in sandboxed code`,
+      });
+    }
+
+    // Import allowlist (app files only) — static imports/exports AND dynamic
+    // import() / require() (the dynamic forms bypass the declaration check).
     if (
       appScope &&
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -152,6 +198,24 @@ export function lintSource(code, filePath) {
           line: lineOf(node),
           message: `app may only import pc-ui / pc-os/* / pc-os-widgets/* or same-dir siblings, not '${spec}'`,
         });
+      }
+    }
+    if (appScope && ts.isCallExpression(node)) {
+      const isDynImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
+      const isRequire = ts.isIdentifier(node.expression) && node.expression.text === "require";
+      if (
+        (isDynImport || isRequire) &&
+        node.arguments.length > 0 &&
+        ts.isStringLiteral(node.arguments[0])
+      ) {
+        const spec = node.arguments[0].text;
+        if (!(spec.startsWith("./") || ALLOWED_BARE.test(spec))) {
+          findings.push({
+            file: filePath,
+            line: lineOf(node),
+            message: `app may only ${isRequire ? "require" : "import()"} pc-ui / pc-os/* / pc-os-widgets/* or same-dir siblings, not '${spec}'`,
+          });
+        }
       }
     }
 

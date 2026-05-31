@@ -24,3 +24,37 @@ test("flags disallowed import from app code", () => {
 test("allows pc-ui / pc-os imports from app code", () => {
   expect(lintSource("import { Window } from 'pc-ui';\nimport { vfs } from 'pc-os/vfs';", APP)).toEqual([]);
 });
+
+// Global member-access back-channels (the bare-identifier check misses these).
+test("flags globalThis.document / self.fetch member access", () => {
+  expect(lintSource("const x = globalThis.document;", APP).length).toBeGreaterThan(0);
+  expect(lintSource("self.fetch('/x');", APP).length).toBeGreaterThan(0);
+});
+test("flags top['indexedDB'] element access", () => {
+  expect(lintSource("const d = top['indexedDB'];", APP).length).toBeGreaterThan(0);
+});
+test("does NOT flag a non-banned global member (structuredClone)", () => {
+  expect(lintSource("globalThis.structuredClone({});", APP)).toEqual([]);
+});
+
+// Dynamic import() / require() honor the same allowlist as static imports.
+test("flags dynamic import() escaping the app dir", () => {
+  expect(lintSource("await import('../../system/x.ts');", APP).length).toBeGreaterThan(0);
+});
+test("flags require() of a system path", () => {
+  expect(lintSource("const x = require('/js/system/x.ts');", APP).length).toBeGreaterThan(0);
+});
+test("allows dynamic import() of an SDK specifier", () => {
+  expect(lintSource("await import('pc-os/vfs');", APP)).toEqual([]);
+});
+
+// A syntax error must fail loud, not silently pass (the file's ban is unverified).
+test("a file that fails to parse is flagged, not silently clean", () => {
+  expect(lintSource("const x = (((;", APP).length).toBeGreaterThan(0);
+});
+
+// The hello-evil negative-test fixture is exempt (it deliberately probes the
+// escape so the e2e can prove SES seals it).
+test("hello-evil fixture is exempt from the ban", () => {
+  expect(lintSource("const x = globalThis.document;", "js/apps/hello-evil/index.tsx")).toEqual([]);
+});

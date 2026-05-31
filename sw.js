@@ -53,16 +53,27 @@ async function transpileAndServe(req, pathname) {
   const res = await fetch(req, { cache: "no-cache" });
   if (!res.ok) return res;
   const src = await res.text();
-  const code = transform(src, {
-    transforms: pathname.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
-    jsxRuntime: "automatic",
-    jsxImportSource: "/js/lib/pc-ui",
-    // production:true → stable `jsx`/`jsxs` automatic runtime (jsx-runtime).
-    // Keep in sync with js/system/transpile.ts.
-    production: true,
-    filePath: pathname,
-    sourceMapOptions: { compiledFilename: pathname },
-  }).code;
+  let code;
+  try {
+    code = transform(src, {
+      transforms: pathname.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
+      jsxRuntime: "automatic",
+      jsxImportSource: "/js/lib/pc-ui",
+      // production:true → stable `jsx`/`jsxs` automatic runtime (jsx-runtime).
+      // Keep in sync with js/system/transpile.ts.
+      production: true,
+      filePath: pathname,
+      sourceMapOptions: { compiledFilename: pathname },
+    }).code;
+  } catch (err) {
+    // A sucrase syntax error would otherwise reject respondWith() and surface
+    // as an opaque "Failed to load module script" with no file/line. Instead
+    // serve a VALID module whose evaluation throws the real message (path +
+    // location) so devtools points at the actual mistake.
+    const msg = String((err && err.message) || err);
+    console.error("[sw] transpile failed:", pathname, msg);
+    code = "throw new SyntaxError(" + JSON.stringify("[transpile] " + pathname + ": " + msg) + ");";
+  }
   return new Response(code, {
     headers: { "Content-Type": "text/javascript", "Cache-Control": "no-store" },
   });

@@ -105,7 +105,28 @@ export function mountWidget(
   // scope must still be active then. Scoping only around appRoot() would exit
   // before realize runs.
   const dispose: unknown = withActiveCss(css, () =>
-    r.render(() => realize(appRoot()), shadowRoot as unknown as HTMLElement),
+    r.render(() => {
+      // A throw while building the tree (App() or realize) must not escape the
+      // app's root and crash boot — render an in-window placeholder instead
+      // (spec §"Sandbox failure modes" row 3). This Phase-0 stub stands in for
+      // the real BrokenAppFrame widget + a proper Solid ErrorBoundary, which
+      // arrive with the reactive widget catalog in Phase 1.
+      try {
+        return realize(appRoot());
+      } catch (err) {
+        console.error("[pc-ui] app render failed", err);
+        return brokenAppFrame(err);
+      }
+    }, shadowRoot as unknown as HTMLElement),
   );
   return dispose as () => void;
+}
+
+function brokenAppFrame(err: unknown): Node {
+  const el = document.createElement("div");
+  el.setAttribute("role", "alert");
+  el.style.cssText = "padding:12px;font:13px/1.45 ui-monospace,monospace;color:#a33;white-space:pre-wrap;";
+  const msg = String((err as { message?: string })?.message ?? err);
+  el.textContent = "⚠ Something went wrong\n\n" + msg;
+  return el;
 }

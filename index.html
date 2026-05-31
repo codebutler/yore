@@ -21,24 +21,46 @@
      v1 boot scripts intentionally removed for the v2 dev loop. -->
 <script>
   (async () => {
-    if ("serviceWorker" in navigator) {
-      try {
-        await navigator.serviceWorker.register("/sw.js", { type: "module" });
-      } catch (e) {
-        console.error("SW registration failed", e);
-      }
-      if (!navigator.serviceWorker.controller) {
-        // First load: SW registered but not controlling. Wait for it to take
-        // control, then reload so boot.ts is served transpiled.
-        await navigator.serviceWorker.ready;
-        location.reload();
+    const fail = (msg) => {
+      console.error("[boot-loader]", msg);
+      document.body.textContent = msg + " — reload to retry.";
+    };
+    const inject = () => {
+      const s = document.createElement("script");
+      s.type = "module";
+      s.src = "/js/system/boot.ts";
+      document.body.appendChild(s);
+    };
+    if (!("serviceWorker" in navigator)) {
+      fail("This app needs a service worker to run (.ts/.tsx are transpiled in-browser)");
+      return;
+    }
+    let registered = false;
+    try {
+      await navigator.serviceWorker.register("/sw.js", { type: "module" });
+      registered = true;
+    } catch (e) {
+      console.error("SW registration failed", e);
+    }
+    if (!navigator.serviceWorker.controller) {
+      // First load: SW registered but not yet controlling. Wait for it to take
+      // control, then reload so boot.ts is served transpiled. Guard against an
+      // SW that never activates (e.g. its sucrase import throws) — otherwise
+      // this awaits forever on a blank page.
+      if (!registered) {
+        fail("Service worker failed to register");
         return;
       }
+      const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("sw-timeout")), 8000));
+      try {
+        await Promise.race([navigator.serviceWorker.ready, timeout]);
+        location.reload();
+      } catch {
+        fail("Service worker did not activate");
+      }
+      return;
     }
-    const s = document.createElement("script");
-    s.type = "module";
-    s.src = "/js/system/boot.ts";
-    document.body.appendChild(s);
+    inject();
   })();
 </script>
 </body>

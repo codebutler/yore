@@ -29,19 +29,57 @@ async function launchApp(id: string): Promise<HTMLElement> {
 // these modules post-lockdown — it reaches them through this host-realm hook.
 (globalThis as { __pcBoot?: unknown }).__pcBoot = { launchApp };
 
+// Visible fault surfaces. The spec's real widgets (showSnackbar for app-load
+// failure, Bsod for system faults — §"Sandbox failure modes") land in later
+// phases; these Phase-0 stubs uphold the only invariant that matters now: a
+// fault is NEVER silent. A blank screen with the error buried in devtools is
+// the exact failure mode this guards against.
+function paintFault(title: string, detail: string, bg: string): void {
+  const el = document.createElement("div");
+  el.setAttribute("role", "alert");
+  el.style.cssText =
+    "position:fixed;left:0;right:0;top:0;z-index:2147483647;padding:10px 14px;" +
+    "font:13px/1.45 ui-monospace,monospace;color:#fff;white-space:pre-wrap;background:" + bg;
+  el.textContent = title + "\n\n" + detail;
+  document.body.appendChild(el);
+}
+function describe(err: unknown): string {
+  return String((err as { stack?: string })?.stack ?? (err as { message?: string })?.message ?? err);
+}
+
 async function main(): Promise<void> {
   // Phase 0 spike gate A — pinned options. overrideTaming:"severe" is the
   // load-bearing knob (Solid + emotion both assign over inherited frozen
   // data props); the others keep V8 stacks/console intact for debugging.
-  lockdown({
-    errorTaming: "unsafe",
-    overrideTaming: "severe",
-    stackFiltering: "verbose",
-    consoleTaming: "unsafe",
-    domainTaming: "unsafe",
-  });
+  // A lockdown throw is a system fault (not an app fault) → surface, don't
+  // proceed into app launch on a half-locked realm.
+  try {
+    lockdown({
+      errorTaming: "unsafe",
+      overrideTaming: "severe",
+      stackFiltering: "verbose",
+      consoleTaming: "unsafe",
+      domainTaming: "unsafe",
+    });
+  } catch (err) {
+    console.error("[boot] lockdown failed", err);
+    paintFault("System fault: lockdown failed", describe(err), "#1f3a7a");
+    return;
+  }
 
-  await launchApp("hello");
+  // App-load failures (module-load throw, App() not a function, transpile
+  // syntax error) are recoverable per the spec: log + surface, system survives.
+  try {
+    await launchApp("hello");
+  } catch (err) {
+    console.error('[boot] app "hello" failed to load', err);
+    paintFault('App "hello" failed to load', describe(err), "#7a1f1f");
+  }
 }
 
-main();
+// A throw escaping main() itself is a system fault → visible, never a silent
+// unhandled rejection.
+main().catch((err) => {
+  console.error("[boot] fatal system error", err);
+  paintFault("System fault during boot", describe(err), "#1f3a7a");
+});

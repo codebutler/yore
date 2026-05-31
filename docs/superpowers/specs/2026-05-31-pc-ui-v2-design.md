@@ -223,7 +223,7 @@ export function App() {
 - **`js/lib/pc-ui/`** — universal layer. Primitives + universal widgets that work on any backend.
 - **`js/lib/pc-ui-dom/`** — DOM backend. The renderer (Solid universal renderer + per-window emotion + Shadow DOM mount) plus every widget that's DOM-specific.
 - **`js/lib/pc-os/`** — services apps consume via SES module map. Thin facades over implementations in `js/system/`.
-- **`js/lib/pc-os-widgets/`** — optional widget libraries apps import as needed. `files` (PathBar, ViewToggle, FolderView). `collab` (CollabStatus).
+- **`js/lib/pc-os-widgets/`** — optional widget libraries apps import as needed. `files` (PathBar, ViewToggle, FolderView). `collab` (CollabStatus chip + ShareInfoDialog + createCollabController).
 - **`js/system/`** — framework code. NOT sandboxed. Builds the boot sequence, registry, taskbar, desktop, start menu, window manager, modal host, sandbox host. Uses pc-ui widgets for its own chrome. The only place lint allows `document.*` access.
 - **`js/apps/<id>/`** — each app, loaded into its own SES Compartment when launched.
 
@@ -735,7 +735,7 @@ Exposed to app compartments via SES module map. NOT widgets — these are impera
 | Path | Exports |
 |---|---|
 | `pc-os-widgets/files` | `PathBar`, `ViewToggle`, `FolderView` |
-| `pc-os-widgets/collab` | `CollabStatus` (was ShareStatus on v1 branch) |
+| `pc-os-widgets/collab` | `CollabStatus` (statusbar chip — was ShareStatus on v1 branch), `ShareInfoDialog` (participant list + Copy-link + Stop/Leave; lifecycle-child of its document window, toggled by clicking the chip), `createCollabController` (factory that returns a reactive `{ status, participants, role, link, stop }` API the chip + dialog bind to — wraps `pc-os/yjs.createDocCollab`). |
 
 ### `js/system/widgets/` — system chrome (NOT exposed to apps)
 
@@ -893,8 +893,9 @@ Build widgets driven by app needs, not by spec completeness. Each phase ends wit
 - Demonstrates a singleton app with simple reactive state.
 
 ### Phase 4 — Text editor (1 sprint)
-- Drives: DocumentWindow, TextField, `TextArea` primitive, CodeEditor (Text is plain-language), CollabStatus (from pc-os-widgets/collab), Webview (markdown preview pane).
-- `Window.onBeforeClose` for dirty-prompt; `pc-os/vfs.followById` for inode-based rename tracking; `pc-os/yjs` for collab Y.Doc / Y.Text.
+- Drives: DocumentWindow, TextField, `TextArea` primitive, CodeEditor (Text is plain-language), CollabStatus + ShareInfoDialog + createCollabController (from pc-os-widgets/collab), Webview (markdown preview pane).
+- `Window.onBeforeClose` for dirty-prompt; `pc-os/vfs.followById` for inode-based rename tracking.
+- **First collab-enabled app — exercises the full `pc-os/yjs` pipeline end-to-end**: `Y.Doc` + `Y.Text` + `Awareness`, `joinSession` host + peer, invite minting (`randomSecret` + `buildJoinUrl`), invite parsing (`parseJoinParams`), host verification (`signRoomNonce` + `verifyRoomNonce`), `CodeEditor.collab` binding (y-codemirror.next + `UndoManager`), cursor color resolver. The "join" intent slot kind drives peer entry. Phase 4 is where the whole collab architecture gets real.
 
 ### Phase 5 — Mail (1-2 sprints)
 - Drives: Table, FormField, Webview (HTML body render with `onLoad` callback for link interception), Identicon, Banner.
@@ -904,6 +905,7 @@ Build widgets driven by app needs, not by spec completeness. Each phase ends wit
 ### Phase 6 — Page + Sheet (2 sprints)
 - Drives: RichTextEditor with `insertCustomBlock` (Page's fancytext + clipart), Spreadsheet (Sheet's editable grid + formula bar + image overlays), more form widgets, possibly AppBar.
 - Document apps fully exercise DocumentWindow.
+- **Collab variants beyond Y.Text**: Page extends Phase 4's CodeEditor binding to `RichTextEditor.collab` (y-prosemirror). Sheet exercises `pc-os/yjs.createDocCollab` + `snapshotUnits`/`pushUnits`/`readUnits` model-diff helpers against Y.Map(s) — the keyed-collection collab pattern.
 
 ### Phase 7 — Calendar + Viewer + Hearts + Solitaire (2-3 sprints)
 - Validates Tabs (all 4 variants — Calendar `segmented`, Viewer `subtle`).
@@ -1090,7 +1092,18 @@ RichTextEditor({
   onCommand?: (cmd: string, payload?: any) => boolean,
 
   // Collab
-  collab?: { yDoc: YDoc; yText: YText; awareness?: Awareness },
+  // Collab — when set, the editor wires its native Yjs binding
+  // (y-prosemirror for RichTextEditor, y-codemirror.next for CodeEditor).
+  // Apps construct the Y types via pc-os/yjs and pass them in;
+  // the editor handles content sync, awareness cursor rendering, and
+  // (when undoManager is supplied) per-user undo scoped to local edits.
+  collab?: {
+    yDoc: YDoc;
+    yText: YText;
+    awareness?: Awareness;
+    undoManager?: YUndoManager;     // scoped to local origin so Ctrl+Z only undoes own edits
+    cursorColor?: (pubkey: string) => string;  // default: pc-os/yjs.cursorColorForPubkey
+  },
 
   // Imperative controller — the app's seam for toolbar/menu commands
   controllerRef?: (c: RichTextController) => void,
@@ -1207,7 +1220,18 @@ CodeEditor({
   onPaste?: (items: ReadableClipboardItem[], event: PasteEvent) => boolean | Promise<boolean>,
 
   // Collab — y-codemirror binding
-  collab?: { yDoc: YDoc; yText: YText; awareness?: Awareness },
+  // Collab — when set, the editor wires its native Yjs binding
+  // (y-prosemirror for RichTextEditor, y-codemirror.next for CodeEditor).
+  // Apps construct the Y types via pc-os/yjs and pass them in;
+  // the editor handles content sync, awareness cursor rendering, and
+  // (when undoManager is supplied) per-user undo scoped to local edits.
+  collab?: {
+    yDoc: YDoc;
+    yText: YText;
+    awareness?: Awareness;
+    undoManager?: YUndoManager;     // scoped to local origin so Ctrl+Z only undoes own edits
+    cursorColor?: (pubkey: string) => string;  // default: pc-os/yjs.cursorColorForPubkey
+  },
 
   controllerRef?: (c: CodeEditorController) => void,
 });
@@ -1385,6 +1409,77 @@ Canvas({
 ```
 
 The Icon widget uses the Image-primitive path: on DOM it's a `Box` with `mask-image: url(...)` + `background-color`. On canvas, it loads the SVG via CanvasKit, paints the silhouette with the tint color. Same widget, two impls, same `name`/`size`/`color` props.
+
+### Real-time collaboration
+
+Document apps (Text, Page, Sheet, Paint, Slide) collaborate via Yjs CRDTs over Trystero. The pieces:
+
+```
+                            invite link (in-app URL)
+   <scheme>:join?s=<secret>&k=<hostPubkey>
+                            │
+                            ▼ host mints / peer parses
+   ┌────────────────────────────────────────────────────────────┐
+   │ pc-os/yjs.{randomSecret, buildJoinUrl, parseJoinParams}    │
+   │ pc-os/yjs.{signRoomNonce, verifyRoomNonce}                 │
+   └────────────────────────────────────────────────────────────┘
+                            │
+                            ▼
+   ┌────────────────────────────────────────────────────────────┐
+   │ pc-os/yjs.joinSession({appId, roomId, password, role,      │
+   │                        ydoc, awareness, expectHostPubkey,  │
+   │                        hooks})                             │
+   │                                                            │
+   │  - opens Trystero room (encrypted by `password`)            │
+   │  - runs y-protocols sync (state-vector handshake +          │
+   │    incremental updates) on a `y-sync` channel              │
+   │  - runs y-protocols/awareness on a `y-aware` channel       │
+   │  - tracks member list via installPresenceProtocol          │
+   │  - for peers with expectHostPubkey: nonce challenge/        │
+   │    response on `hv-chal` + `hv-resp`                       │
+   │  - fires onStatusChange / onTeardown                       │
+   └────────────────────────────────────────────────────────────┘
+                            │            ▲
+              local updates │            │ remote updates
+                            ▼            │
+                  ┌──────────────────────┐
+                  │   Y.Doc (the CRDT)   │
+                  │   - Y.Text           │ ← editor content (Text, Page)
+                  │   - Y.Map(s)         │ ← cell/card data (Sheet, Slide)
+                  │   - Y.Array          │ ← stroke list (Paint)
+                  │                      │
+                  │   + Awareness        │ ← peer cursor / selection / user
+                  └──────────────────────┘
+                            │
+                            ▼
+   ┌────────────────────────────────────────────────────────────┐
+   │ Editor binding (in the widget impl, NOT in app code):      │
+   │  RichTextEditor ↔ y-prosemirror                             │
+   │  CodeEditor     ↔ y-codemirror.next yCollab                 │
+   │  Sheet / Slide  ↔ pc-os/yjs.{snapshotUnits, pushUnits,      │
+   │                                readUnits} via createBinding │
+   │  Paint          ↔ bespoke stroke-array observer             │
+   └────────────────────────────────────────────────────────────┘
+                            │
+                            ▼
+   ┌────────────────────────────────────────────────────────────┐
+   │ UI from pc-os-widgets/collab:                              │
+   │  CollabStatus chip (statusbar)                             │
+   │  ShareInfoDialog (participants, Copy link, Stop)           │
+   │  createCollabController (binds reactive status →           │
+   │                          chip + dialog props)              │
+   └────────────────────────────────────────────────────────────┘
+```
+
+**Trust model.** Whoever holds the invite link holds the capability. The `secret` is the Trystero room password (signaling is encrypted → MITM-resistant) AND seeds the (unguessable) `roomId`. The `hostPubkey` from the link is verified via nonce challenge/response, so a fellow secret-holder can't spoof the host. Peers stay read-only until a verified host is present.
+
+**Connection state.** Hosts are always `connected`. Peers move `connecting → connected` (host present + verified within 8s) or `connecting → disconnected` (timeout). Host going away flips peers to `disconnected`; host returning flips them back to `connected` (auto-recover).
+
+**One session per app, by design.** Both `pc-os/yjs.createDocCollab` and v1's bespoke text/paint share modules enforce at-most-one active session per app — starting a second window's share leaves the first. This is intentional (simpler reasoning about identity + member counts); apps that want multi-doc collab would build their own session manager on `joinSession` directly.
+
+**App entry point.** Apps register their scheme (= their app id) for invite URLs via `pc-os/intent`. Receiving `<scheme>:join?s=...&k=...` triggers `onReceive({ kind: "join", inviteUrl })`; the app passes `inviteUrl` to `parseJoinParams`, opens the relevant document window, and calls `startPeer(entry, descriptor)`.
+
+**Widgets that consume Yjs.** `RichTextEditor` and `CodeEditor` accept `collab: { yDoc, yText, awareness, undoManager?, cursorColor? }` — the editor instantiates `y-prosemirror` or `y-codemirror.next` internally. Sheet/Slide/Paint don't have a single Y.Text — they bind app-defined shapes (Y.Map, Y.Array) through the `createDocCollab({ createBinding })` hook.
 
 ### Popup lifecycle and coordination
 
@@ -2176,35 +2271,163 @@ onDeviceChange(handler: () => void): () => void;
 
 ### `pc-os/yjs`
 
-Yjs is the collab CRDT used by every document-and-shared app: Text, Page, Sheet, Paint, Slide. This service exposes Yjs's surface to apps + owns the Trystero-backed collab session (host/server model, distilled from v1's `js/collab/y-session.js`).
+Yjs is the collab CRDT used by every document-and-shared app: Text, Page, Sheet, Paint, Slide. This service owns the entire collab pipeline — the Yjs library surface, the Trystero-backed session lifecycle, the invite-link minting/parsing crypto, the diff helpers app bindings build on, the cursor-color resolver. Distilled from v1's `js/collab/` directory.
 
 ```ts
-// Y constructors — Doc, Text, Array, Map, XmlFragment, etc.
-import * as Y from "pc-os/yjs/Y";       // re-exports the vendored y.js Y namespace
-import { Awareness } from "pc-os/yjs/awareness";
+// ── Yjs library surface ──────────────────────────────────────────────
+//
+// The Y namespace re-exports the vendored y.js library: data types,
+// undo manager, encoding/decoding for raw protocol use. Apps construct
+// their own Y.Doc and the shapes their document needs.
 
-// Or in a single import:
-const Y: typeof YjsTypes;               // Y.Doc, Y.Text, Y.Array, Y.Map, ...
-const Awareness: AwarenessCtor;
+const Y: {
+  Doc: typeof YDoc;
+  Text: typeof YText;
+  Array: typeof YArray;
+  Map: typeof YMap;
+  XmlFragment: typeof YXmlFragment;
+  XmlElement: typeof YXmlElement;
+  XmlText: typeof YXmlText;
+  UndoManager: typeof YUndoManager;
+  encoding: typeof lib0Encoding;          // for raw protocol writes (rarely needed)
+  decoding: typeof lib0Decoding;
+};
 
-// Session — apps call this with their app id, role, and Y.Doc; service
-// joins the Trystero room, runs y-protocols sync + awareness, fires
-// status callbacks.
+class Awareness {
+  constructor(doc: YDoc);
+  clientID: number;
+  setLocalState(state: any | null): void;
+  setLocalStateField(field: string, value: any): void;
+  getLocalState(): any | null;
+  getStates(): Map<number, any>;            // clientID → state
+  on(event: "update" | "change", handler: (changes: AwarenessChanges, origin: any) => void): void;
+  off(event: string, handler: Function): void;
+  destroy(): void;
+}
+
+// ── Session lifecycle (low-level) ───────────────────────────────────
+//
+// Joins a Trystero room, runs the state-vector handshake on peer-join,
+// broadcasts local Y.Doc updates, runs the awareness protocol,
+// maintains the member list, fires status callbacks. Apps own the
+// editor↔Y.Doc binding (cursor rendering, content sync — see editor
+// widgets' `collab` prop which wires y-codemirror / y-prosemirror).
+
 joinSession(opts: {
-  appId: string;
-  roomId: string;
-  password: string;                     // shared secret from the invite
+  appId: string;                            // app's registry id (Trystero appId)
+  roomId: string;                           // derived from secret via roomIdForSecret
+  password: string;                         // shared secret from the invite (room encryption)
   role: "host" | "peer";
   ydoc: YDoc;
   awareness: Awareness;
-  expectHostPubkey?: string;            // for peers — challenge/response against the host pubkey
+  expectHostPubkey?: string;                // peer-only: required for host verification
+  docName?: string;                         // host-only: surfaced to peers via status
   hooks?: {
-    onStatus?: (state: { phase: "connecting" | "connected" | "disconnected"; participants?: number; hostDocName?: string; role: "host" | "peer" }) => void;
+    onStatusChange?: (s: CollabStatus) => void;
+    onTeardown?: () => void;                // fires on remote disconnect / network drop
   };
-}): Promise<{ leave(): void }>;
+}): Promise<{ leave(): Promise<void> }>;
+
+type CollabStatus = {
+  state: "connecting" | "connected" | "disconnected";
+  role: "host" | "peer";
+  memberCount: number;
+  hostName: string;                         // verified host's screen name (peer only)
+  hostDocName: string;                      // verified host's document name (peer only)
+  participants: Array<{ name: string; role: "host" | "peer"; isSelf: boolean }>;
+};
+
+// ── High-level helper (recommended for document apps) ────────────────
+//
+// Wraps joinSession with the common pattern Sheet/Slide/Page use:
+// one session per app, app supplies the binding factory, helper owns
+// the Y.Doc + Awareness + lifecycle + teardown + host-key check. Text
+// and Paint have bespoke variants for editor-bound + cursor-overlay
+// needs; new collab apps build on createDocCollab.
+
+createDocCollab(opts: {
+  appId: string;
+  scheme: string;                           // url scheme (= app id), for buildJoinUrl
+  createBinding: (ctx: { ydoc: YDoc; awareness: Awareness; entry: any }) => DocCollabBinding;
+}): {
+  isSharing(entry: any): boolean;
+  startHost(entry: any, hooks?: CollabHooks): Promise<string>;     // returns invite link
+  startPeer(entry: any, descriptor: { roomId: string; secret: string; hostPubkey: string }, hooks?: CollabHooks): Promise<void>;
+  pushLocal(entry: any): void;
+  stopSharing(entry: any): Promise<void>;
+  stopActive(): Promise<void>;              // for app onQuit
+};
+
+type DocCollabBinding = {
+  seed?(): void;                            // host: copy entry's model into the Y types
+  push?(): void;                            // local → shared: diff entry's model into the Y doc
+  observe?(): void;                         // wire Y observers; called once on start
+  unobserve?(): void;                       // detach observers on stop
+};
+
+type CollabHooks = {
+  onStart?: (inviteLink: string) => void;
+  onStop?: () => void;
+  onStatus?: (s: CollabStatus) => void;
+};
+
+// ── Invite-link crypto (capability-based; secret-holder = collaborator) ─
+//
+// An invite is an internal URL `<scheme>:join?s=<secret>&k=<hostPubkey>`.
+// The secret is the Trystero room password (encrypts signaling →
+// MITM-resistant) and seeds an unguessable roomId. The host pubkey
+// authenticates the host via signed-nonce challenge/response — defeats
+// a fellow secret-holder spoofing the host.
+
+randomSecret(): string;                                          // 32 random bytes, b64url
+randomNonce(): string;                                           // 16 random bytes, b64url
+roomIdForSecret(secret: string): Promise<string>;                // SHA-256("cb-room|" + secret)
+buildJoinUrl(opts: { scheme: string; secret: string; hostPubkey: string }): string;
+parseJoinParams(url: URL): { secret: string; hostPubkey: string } | null;
+signRoomNonce(privateKey: CryptoKey, roomId: string, nonce: string): Promise<Uint8Array>;
+verifyRoomNonce(hostPubkeyHex: string, roomId: string, nonce: string, sig: Uint8Array): Promise<boolean>;
+
+// ── Text-diff helpers (string-backed bindings) ──────────────────────
+//
+// For apps whose document is a string they push into a Y.Text on
+// debounced save (Page's contenteditable HTML, any string-snapshot
+// model). The diff is the minimal single-splice between two strings.
+
+computeTextDiff(prev: string, next: string): { start: number; delLen: number; insStr: string } | null;
+applyTextDiff(yText: YText, prev: string, next: string): void;
+adjustCaretAcrossDelta(selStart: number, selEnd: number, delta: any[]): [number, number];
+
+// ── Model-diff helpers (keyed-collection bindings) ──────────────────
+//
+// For apps with structured documents (Sheet cells, Slide cards). The
+// document is one or more Y.Maps holding plain-JSON units keyed by
+// stable id. On each local mutation, the binding diffs current model
+// vs last-pushed snapshot and writes only changed/removed keys —
+// concurrent edits to different units merge, same-unit edits are
+// last-writer-wins.
+
+stableStringify(value: unknown): string;
+snapshotUnits(units: Record<string, unknown>): Record<string, string>;
+diffSnapshots(prev: Record<string, string>, next: Record<string, string>): { set: string[]; del: string[] };
+pushUnits(ymap: YMap, prevSnap: Record<string, string>, units: Record<string, unknown>): Record<string, string>;
+readUnits(ymap: YMap): Record<string, unknown>;
+
+// ── Cursor colors ────────────────────────────────────────────────────
+//
+// Deterministic per-peer color from a pubkey. Same pubkey → same color
+// across windows + sessions. Used by the y-prosemirror / y-codemirror
+// remote-cursor renderers (the `cursorColor` prop on editor `collab`
+// configs falls back to this).
+
+cursorColorForPubkey(pubkey: string): string;                    // CSS color
 ```
 
-The service is the only place a Y.Doc can be constructed and shared across the SES boundary — the Y types themselves are host-side (vendored under `vendor/yjs/`) but their constructors are exposed through the module map.
+**Why one big service:** the Y library, the session lifecycle, the invite crypto, the diff helpers, and the cursor-color helper are all only useful together. Splitting them across services would force apps to import from 4-5 places for one feature. Keeping them in `pc-os/yjs` matches v1's `js/collab/` directory shape and the way apps use it.
+
+**What's NOT here:**
+- `y-codemirror` and `y-prosemirror` bindings — these live INSIDE the `CodeEditor` and `RichTextEditor` widget impls, hidden behind the editor's `collab` prop. Apps never call `yCollab(yText, awareness)` directly; they pass `collab: { yDoc, yText, awareness }` and the editor wires its native binding.
+- UI chrome — the share-status chip and the share-info dialog live in `pc-os-widgets/collab` (`CollabStatus`, `ShareInfoDialog`). See the widget-lib section.
+- App-specific business logic (host/peer entry points keyed to a Filer file, etc.) — apps own that.
 
 ### `pc-os/pdf`
 

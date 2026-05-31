@@ -19,7 +19,7 @@
 // functions keep their elements.* shape. Per-window state in the
 // closure-captured Map entry (same pattern as IM windows).
 
-import { Box, Label, Icon, Img, Button, TextArea, Color } from "pc-ui";
+import { Box, Label, Icon, Img, TextArea, Color } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -53,8 +53,73 @@ import { identiconImg } from "./identicon.js";
 import { wireComposer } from "./composer.js";
 import { openPopover, closePopover } from "./popover.js";
 import { renderMentions, containsMentionOf, getMentionContext, commitMention } from "./mentions.js";
-// Shared per-window stylesheet, adopted into each room window's shadow root.
-import { styleSheet } from "./index.js";
+import { TalkButton, Tool, ToolBox } from "./styled-helpers.js";
+
+// ── Inline-style bags for imperative chat-room row/member DOM
+// (appendSystem, appendLine, renderMembers). Mounted via the per-
+// window emotion css() captured on state.css.
+
+const MSG_SYSTEM_STYLE = {
+  margin: "4px 0",
+  textAlign: "center",
+  fontFamily: "'VT323', monospace",
+  fontSize: 12,
+  letterSpacing: "0.03em",
+  color: "rgb(var(--c-fg) / 0.5)",
+  fontStyle: "italic",
+  "&::before, &::after": { content: '" — "', color: "rgb(var(--c-accent) / 0.4)" },
+};
+
+const ROOM_MSG_STYLE = { margin: "2px 0", wordWrap: "break-word" };
+const ROOM_MSG_MENTIONS_SELF_STYLE = {
+  background: "rgb(var(--c-accent) / 0.06)",
+  borderLeft: "2px solid rgb(var(--c-accent) / 0.8)",
+  paddingLeft: 6,
+  marginLeft: -8,
+};
+
+const MSG_WHO_STYLE = {
+  fontFamily: "'VT323', monospace",
+  fontSize: 14,
+  letterSpacing: "0.03em",
+  marginRight: 6,
+};
+const MSG_WHO_SELF_COLOR = "rgb(var(--c-accent) / 1)";
+const MSG_WHO_OTHER_COLOR = "rgb(var(--c-fg) / 0.85)";
+
+const MSG_AVATAR_STYLE = {
+  display: "inline-block",
+  width: 16,
+  height: 16,
+  verticalAlign: -3,
+  marginRight: 4,
+  imageRendering: "pixelated",
+};
+
+const MSG_TS_STYLE = {
+  fontFamily: "'VT323', monospace",
+  fontSize: 11,
+  color: "rgb(var(--c-fg) / 0.4)",
+  marginLeft: 6,
+};
+
+const ROOM_MEMBER_STYLE = {
+  display: "flex",
+  alignItems: "center",
+  gap: 6,
+  padding: "2px 8px",
+  fontFamily: "'VT323', monospace",
+  fontSize: 13,
+  color: "rgb(var(--c-fg) / 0.85)",
+  cursor: "var(--cursor-default)",
+  "&:hover": { background: "rgb(var(--c-accent) / 0.1)" },
+  "@media (max-width: 768px)": { padding: "10px 14px", fontSize: 16, minHeight: 44 },
+};
+
+const OP_BADGE_STYLE = {
+  color: "rgb(var(--c-accent) / 1)",
+  fontSize: 12,
+};
 
 const windows = new Map(); // slug -> { win, elements, unsub, slug }
 let onOpenIm = null;
@@ -82,27 +147,29 @@ export function setCallbacks(cbs) {
 
 function appendSystem(state, text) {
   const row = document.createElement("div");
-  row.className = "cb-talk-msg-system";
+  row.className = state.css ? state.css(MSG_SYSTEM_STYLE) : "";
   row.textContent = text;
   state.elements.log.appendChild(row);
   state.elements.log.scrollTop = state.elements.log.scrollHeight;
 }
 
 function appendLine(state, { fromPubkey, screenName, body, ts, fromSelf }) {
+  const css = state.css;
   const row = document.createElement("div");
-  row.className = "cb-talk-room-msg " + (fromSelf ? "cb-talk-msg-self" : "cb-talk-msg-other");
+  row.className = css ? css(ROOM_MSG_STYLE) : "";
   const mySelf = currentIdentity().screenName;
-  // Tag the whole row when someone else @-mentions me — used by CSS to
-  // give the message a subtle highlight band so I can spot it scrolling.
+  // Highlight the whole row when someone else @-mentions me.
   const mentionsMe = !fromSelf && containsMentionOf(body.text, mySelf);
-  if (mentionsMe) row.classList.add("cb-talk-msg-mentions-self");
+  if (mentionsMe && css) row.classList.add(css(ROOM_MSG_MENTIONS_SELF_STYLE));
   if (fromPubkey) {
     const avatar = identiconImg(fromPubkey, 16, screenName || "");
-    avatar.classList.add("cb-talk-msg-avatar");
+    if (css) avatar.classList.add(css(MSG_AVATAR_STYLE));
     row.appendChild(avatar);
   }
   const who = document.createElement("span");
-  who.className = "cb-talk-msg-who";
+  who.className = css
+    ? css({ ...MSG_WHO_STYLE, color: fromSelf ? MSG_WHO_SELF_COLOR : MSG_WHO_OTHER_COLOR })
+    : "";
   who.textContent = (screenName || "(unknown)") + ":";
   if (fromPubkey)
     who.addEventListener("contextmenu", (e) => {
@@ -125,7 +192,7 @@ function appendLine(state, { fromPubkey, screenName, body, ts, fromSelf }) {
   }
   row.appendChild(tx);
   const tsEl = document.createElement("span");
-  tsEl.className = "cb-talk-msg-ts";
+  tsEl.className = css ? css(MSG_TS_STYLE) : "";
   tsEl.textContent = new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   row.appendChild(tsEl);
   state.elements.log.appendChild(row);
@@ -136,6 +203,7 @@ function appendLine(state, { fromPubkey, screenName, body, ts, fromSelf }) {
 }
 
 function renderMembers(state) {
+  const css = state.css;
   const list = state.elements.members;
   list.replaceChildren();
   const members = roomMembers(state.slug);
@@ -148,17 +216,16 @@ function renderMembers(state) {
   for (const m of members) byPubkey.set(m.pubkey, m);
   for (const m of byPubkey.values()) {
     const li = document.createElement("li");
-    li.className = "cb-talk-room-member";
+    li.className = css ? css(ROOM_MEMBER_STYLE) : "";
     li.dataset.pubkey = m.pubkey;
     const icon = identiconImg(m.pubkey, 16, m.screenName || "");
     li.appendChild(icon);
     const name = document.createElement("span");
-    name.className = "cb-talk-member-name";
     name.textContent = m.screenName || "(unknown)";
     li.appendChild(name);
     if (isOwnerOrOpOf(state.slug, m.pubkey)) {
       const op = document.createElement("span");
-      op.className = "cb-talk-op-badge px-icon px-shield";
+      op.className = (css ? css(OP_BADGE_STYLE) + " " : "") + "px-icon px-shield";
       op.title = "Owner/Op";
       li.appendChild(op);
     }
@@ -250,16 +317,18 @@ function attachHandlers(state) {
     if (next !== null) await setTopic(state.slug, next);
   });
   // Mobile-only Members drawer toggle. The button is hidden on desktop
-  // via CSS; the open class flips the side panel into a slide-in overlay.
+  // via CSS; toggling data-show-members on the root flips the side
+  // panel into a slide-in overlay (see &[data-show-members="1"]
+  // selector inside MEMBERS_PANEL_STYLE in RoomBody).
   const { membersBtn, membersClose, root } = state.elements;
   if (membersBtn && root) {
     membersBtn.addEventListener("click", () => {
-      root.classList.toggle("cb-show-members");
+      root.dataset.showMembers = root.dataset.showMembers === "1" ? "0" : "1";
     });
   }
   if (membersClose && root) {
     membersClose.addEventListener("click", () => {
-      root.classList.remove("cb-show-members");
+      root.dataset.showMembers = "0";
     });
   }
 }
@@ -435,44 +504,138 @@ async function doSend(state) {
 function RoomBody({ els }) {
   return Box(
     {
-      className: "cb-talk-room",
+      "data-show-members": "0",
+      style: {
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        width: "100%",
+        "@media (max-width: 768px)": { minWidth: 0, minHeight: 0 },
+        // Mobile-only: when data-show-members="1", slide the members
+        // panel in from the right. The panel itself sits absolutely-
+        // positioned inside the body and starts off-screen.
+        '&[data-show-members="1"] [data-members-panel]': {
+          transform: "translateX(0)",
+        },
+      },
       ref: (el) => (els.root = el),
     },
     Box(
-      { className: "cb-talk-room-head" },
+      {
+        style: {
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "6px 10px",
+          borderBottom: "1px solid rgb(var(--c-accent) / 0.3)",
+          background: "rgb(var(--c-accent) / 0.04)",
+          "@media (max-width: 768px)": { padding: "10px 14px", gap: 10 },
+        },
+      },
       Box({
-        className: "cb-talk-room-topic",
+        style: {
+          flex: 1,
+          minWidth: 0,
+          fontFamily: "'VT323', monospace",
+          fontSize: 13,
+          color: "rgb(var(--c-fg) / 0.55)",
+          fontStyle: "italic",
+          minHeight: 16,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+          "@media (max-width: 768px)": { fontSize: 15, minHeight: 22 },
+        },
         ref: (el) => (els.topic = el),
       }),
-      Button(
+      Tool(
         {
-          className: "cb-talk-tool cb-talk-room-members-btn",
+          // Members toggle button — only meaningful on mobile (the
+          // panel is always visible on desktop). Desktop hides it.
+          style: {
+            display: "none",
+            "@media (max-width: 768px)": {
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              minWidth: 44,
+              minHeight: 36,
+              padding: "6px 10px",
+              "& .px-icon": { width: 18, height: 18 },
+            },
+          },
           title: "Members",
           ariaLabel: "Show members",
           ref: (el) => (els.membersBtn = el),
         },
         Icon({ name: "px-users" }),
       ),
-      Button({
-        className: "cb-talk-tool cb-talk-room-topic-btn",
+      Tool({
+        style: {
+          "@media (max-width: 768px)": {
+            fontSize: 14,
+            padding: "6px 12px",
+            minHeight: 36,
+          },
+        },
         title: "Set Topic",
         ref: (el) => (els.topicBtn = el),
         label: "Topic",
       }),
     ),
     Box(
-      { className: "cb-talk-room-body" },
+      {
+        style: {
+          flex: 1,
+          display: "flex",
+          minHeight: 0,
+          "@media (max-width: 768px)": { position: "relative" },
+        },
+      },
       Box(
-        { className: "cb-talk-room-main" },
+        {
+          style: {
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            minWidth: 0,
+            minHeight: 0,
+          },
+        },
         Box({
-          className: "cb-talk-room-log cb-selectable",
+          style: {
+            flex: "1 1 auto",
+            minHeight: 80,
+            overflowY: "auto",
+            padding: "6px 10px",
+            background: "var(--bg-window)",
+            fontFamily: "'Cairo', 'Geist Mono', sans-serif",
+            fontSize: 13,
+            lineHeight: 1.45,
+            color: "rgb(var(--c-fg) / 0.9)",
+            userSelect: "text",
+            WebkitUserSelect: "text",
+            "& *": { userSelect: "text", WebkitUserSelect: "text" },
+            "@media (max-width: 768px)": { padding: "10px 14px", fontSize: 15 },
+          },
           ref: (el) => (els.log = el),
         }),
         Box(
-          { className: "cb-talk-room-toolbar" },
-          Button(
+          {
+            style: {
+              flex: "0 0 auto",
+              display: "flex",
+              alignItems: "center",
+              gap: 4,
+              padding: "4px 6px",
+              borderTop: "1px solid rgb(var(--c-accent) / 0.2)",
+              borderBottom: "1px solid rgb(var(--c-accent) / 0.2)",
+              background: "rgb(var(--c-accent) / 0.04)",
+              "@media (max-width: 768px)": { gap: 6, padding: "6px 8px" },
+            },
+          },
+          Tool(
             {
-              className: "cb-talk-tool",
               "data-fmt": "bold",
               title: "Bold",
               ariaLabel: "Bold",
@@ -482,9 +645,8 @@ function RoomBody({ els }) {
             // .px-bold-solid mapping in css/icons.css).
             Icon({ name: "hackernoon/solid:bold-solid" }),
           ),
-          Button(
+          Tool(
             {
-              className: "cb-talk-tool",
               "data-fmt": "italic",
               title: "Italic",
               ariaLabel: "Italic",
@@ -492,9 +654,8 @@ function RoomBody({ els }) {
             },
             Icon({ name: "hackernoon/solid:italics-solid" }),
           ),
-          Button(
+          Tool(
             {
-              className: "cb-talk-tool",
               "data-fmt": "underline",
               title: "Underline",
               ariaLabel: "Underline",
@@ -502,26 +663,32 @@ function RoomBody({ els }) {
             },
             Icon({ name: "hackernoon/solid:underline-solid" }),
           ),
-          // Color-picker slot — bare Box (was FieldLabel; no caption
-          // to associate, just the toolbar position).
-          Box(
-            { className: "cb-talk-tool cb-talk-tool-color", title: "Color" },
+          ToolBox(
+            { title: "Color" },
             Color({
               value: "#000000",
               ref: (el) => (els.color = el),
             }),
           ),
-          Button(
+          Tool(
             {
-              className: "cb-talk-tool cb-talk-smiley-btn",
               title: "Insert emoji",
               ariaLabel: "Insert emoji",
               "aria-haspopup": "true",
               "aria-expanded": "false",
+              style: {
+                padding: "2px 4px",
+                "@media (max-width: 768px)": { "& img": { width: 22, height: 22 } },
+              },
               ref: (el) => (els.smileyBtn = el),
             },
             Img({
-              className: "cb-talk-smiley-btn-img",
+              style: {
+                display: "block",
+                width: 16,
+                height: 16,
+                imageRendering: "pixelated",
+              },
               src: "img/icons/dotto/smiling_face_with_smiling_eyes.svg",
               alt: "",
               width: 16,
@@ -530,14 +697,45 @@ function RoomBody({ els }) {
           ),
         ),
         Box(
-          { className: "cb-talk-room-input" },
+          {
+            style: {
+              flex: "0 0 auto",
+              display: "flex",
+              gap: 6,
+              padding: "4px 6px",
+              background: "rgb(var(--c-accent) / 0.04)",
+              "@media (max-width: 768px)": {
+                gap: 8,
+                padding: "8px 10px calc(8px + env(safe-area-inset-bottom))",
+                alignItems: "stretch",
+              },
+            },
+          },
           TextArea({
-            className: "cb-talk-room-textarea",
+            style: {
+              flex: 1,
+              resize: "none",
+              fontFamily: "'Cairo', 'Geist Mono', sans-serif",
+              fontSize: 13,
+              lineHeight: 1.4,
+              padding: "4px 6px",
+              "@media (max-width: 768px)": {
+                fontSize: 16,
+                padding: "8px 10px",
+                minHeight: 44,
+              },
+            },
             rows: 2,
             ref: (el) => (els.text = el),
           }),
-          Button({
-            className: "cb-talk-button cb-talk-room-send",
+          TalkButton({
+            style: {
+              "@media (max-width: 768px)": {
+                minHeight: 44,
+                padding: "0 18px",
+                fontSize: 15,
+              },
+            },
             ref: (el) => (els.send = el),
             label: "Send",
           }),
@@ -545,15 +743,68 @@ function RoomBody({ els }) {
       ),
       Box(
         {
-          className: "cb-talk-room-members",
+          "data-members-panel": "",
+          style: {
+            width: 140,
+            borderLeft: "1px solid rgb(var(--c-accent) / 0.3)",
+            background: "rgb(var(--c-accent) / 0.04)",
+            display: "flex",
+            flexDirection: "column",
+            "@media (max-width: 768px)": {
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              background: "var(--bg-window)",
+              transform: "translateX(100%)",
+              transition: "transform 0.2s ease-out",
+              zIndex: 2,
+            },
+          },
           ref: (el) => (els.membersPanel = el),
         },
         Box(
-          { className: "cb-talk-room-members-head" },
+          {
+            style: {
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 6,
+              padding: "3px 8px",
+              fontFamily: "'VT323', monospace",
+              fontSize: 12,
+              letterSpacing: "0.08em",
+              textTransform: "uppercase",
+              color: "rgb(var(--c-fg) / 0.7)",
+              borderBottom: "1px solid rgb(var(--c-accent) / 0.2)",
+              "@media (max-width: 768px)": {
+                padding: "12px 14px",
+                fontSize: 14,
+                minHeight: 44,
+              },
+            },
+          },
           Label({ text: "In Room" }),
-          Button(
+          // Close button — only meaningful on mobile (the panel is
+          // always shown on desktop). Desktop hides it.
+          TalkButton(
             {
-              className: "cb-talk-room-members-close",
+              style: {
+                display: "none",
+                background: "transparent",
+                border: 0,
+                padding: 4,
+                color: "rgb(var(--c-fg) / 0.7)",
+                cursor: "var(--cursor-pointer)",
+                "@media (max-width: 768px)": {
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  minWidth: 36,
+                  minHeight: 36,
+                  padding: 6,
+                  "& .px-icon": { width: 18, height: 18 },
+                },
+              },
               title: "Close",
               ariaLabel: "Close member list",
               ref: (el) => (els.membersClose = el),
@@ -562,7 +813,12 @@ function RoomBody({ els }) {
           ),
         ),
         Box({
-          className: "cb-talk-room-members-list",
+          style: {
+            listStyle: "none",
+            margin: 0,
+            padding: "4px 0",
+            overflowY: "auto",
+          },
           ref: (el) => (els.members = el),
         }),
       ),
@@ -588,7 +844,6 @@ export async function openFor(slug, password = null) {
     minWidth: "content",
     minHeight: "content",
     isolated: true,
-    styles: [styleSheet],
     body: () => {
       const container = document.createElement("div");
       container.style.display = "contents";
@@ -598,7 +853,13 @@ export async function openFor(slug, password = null) {
       const prevWin = activeWin.current;
       const prevCss = activeCss.current;
       activeWin.current = /** @type {any} */ (mountedWin);
-      activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      const css = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      activeCss.current = css;
+      // Stash per-window emotion css() so imperative chat-row /
+      // member-row builders (appendSystem, appendLine, renderMembers)
+      // can mint classes on the fly. state.css mirrors it just below
+      // when we build the state bag.
+      els.css = css;
       try {
         render(() => RoomBody({ els }), root);
       } finally {
@@ -616,7 +877,7 @@ export async function openFor(slug, password = null) {
   // Tag the window so the global TOPIC_BEFORE_MINIMIZE listener can identify
   // it and translate close → leaveRoom.
   win.dataset.roomSlug = slug;
-  const state = { win, elements: els, slug, unsub: null };
+  const state = { win, elements: els, css: els.css, slug, unsub: null };
   windows.set(slug, state);
   attachHandlers(state);
   await joinRoom(slug, password);

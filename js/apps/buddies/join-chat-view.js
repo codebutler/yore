@@ -12,7 +12,7 @@
 // closure; Enter on either field triggers Go Chat via TextField's
 // onKeyDown.
 
-import { Box, Label, Button, TextField } from "pc-ui";
+import { Box, Label, TextField } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -21,8 +21,7 @@ import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { slugify } from "./rooms.js";
-// Shared per-window stylesheet, adopted into this window's shadow root.
-import { styleSheet } from "./index.js";
+import { DialogBody, DialogTitle, Field, TalkButton, TalkInput } from "./styled-helpers.js";
 
 let win = null;
 let mountPromise = null;
@@ -39,14 +38,13 @@ export function setOnJoin(fn) {
 }
 
 function JoinBody({ onCancel, onGo }) {
-  return Box(
-    { className: "cb-talk-join" },
-    Label({ className: "cb-talk-join-title", text: "Join a Chat" }),
-    Box(
-      { className: "cb-talk-field" },
-      Label({ className: "cb-talk-field-caption", text: "Chat name" }),
-      TextField({
-        className: "cb-talk-input cb-talk-join-name",
+  return DialogBody(
+    {},
+    DialogTitle({ text: "Join a Chat" }),
+    Field(
+      {},
+      Label({ text: "Chat name" }),
+      TalkInput({
         placeholder: "#cool-lounge",
         autocomplete: "off",
         onKeyDown: (e) => {
@@ -57,15 +55,11 @@ function JoinBody({ onCancel, onGo }) {
         },
       }),
     ),
-    Box(
-      { className: "cb-talk-field" },
-      Label({
-        className: "cb-talk-field-caption",
-        text: "Password (optional, makes it private)",
-      }),
-      TextField({
+    Field(
+      {},
+      Label({ text: "Password (optional, makes it private)" }),
+      TalkInput({
         type: "password",
-        className: "cb-talk-input cb-talk-join-pw",
         autocomplete: "off",
         onKeyDown: (e) => {
           if (e.key === "Enter") onGo();
@@ -75,18 +69,20 @@ function JoinBody({ onCancel, onGo }) {
         },
       }),
     ),
+    // Action row — flex / gap 6 / justify-end (the .cb-actions base
+    // utility) inlined here.
     Box(
-      { className: "cb-actions cb-talk-join-actions" },
-      Button({
-        className: "cb-talk-button cb-talk-join-cancel",
-        onClick: onCancel,
-        label: "Cancel",
-      }),
-      Button({
-        className: "cb-talk-button cb-talk-join-go",
-        onClick: onGo,
-        label: "Go Chat",
-      }),
+      {
+        style: {
+          display: "flex",
+          gap: 6,
+          alignItems: "center",
+          justifyContent: "flex-end",
+          flex: "0 0 auto",
+        },
+      },
+      TalkButton({ onClick: onCancel, label: "Cancel" }),
+      TalkButton({ onClick: onGo, label: "Go Chat" }),
     ),
   );
 }
@@ -106,7 +102,6 @@ async function buildWindow() {
     noMaximize: true,
     noResize: true,
     isolated: true,
-    styles: [styleSheet],
     body: () => {
       const container = document.createElement("div");
       container.style.display = "contents";

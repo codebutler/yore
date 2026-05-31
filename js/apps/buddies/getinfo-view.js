@@ -8,7 +8,7 @@
 // level are resolved asynchronously and set on the refs captured via
 // Img + Label ref callbacks.
 
-import { Box, Label, Img } from "pc-ui";
+import { Box, Label, Img, styled } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -19,20 +19,38 @@ import { showWindowGroup } from "../../window-actions.js";
 import { identiconSvg } from "./identicon.js";
 import { findPeerByPubkey, getRecord } from "../../buddies/presence.js";
 import { warnLevel } from "./warnings.js";
+import { DialogBody } from "./styled-helpers.js";
 // Shared per-window stylesheet, adopted into this window's shadow root.
-import { styleSheet } from "./index.js";
+
+// Get Info section block — repeats 3× in this view (Profile / Warning
+// / Pubkey). Cairo body font, dim foreground. The small uppercase
+// caption label inside each section is GetInfoCaption.
+const GetInfoSection = styled(Box, {
+  fontFamily: "'Cairo', sans-serif",
+  fontSize: 13,
+  color: "rgb(var(--c-fg) / 0.9)",
+});
+
+const GetInfoCaption = styled(Label, {
+  fontFamily: "'VT323', monospace",
+  fontSize: 11,
+  textTransform: "uppercase",
+  letterSpacing: "0.06em",
+  color: "rgb(var(--c-fg) / 0.5)",
+  marginBottom: 2,
+});
 
 function GetInfoBody({ pubkey, rec, refsBag }) {
-  return Box(
-    { className: "cb-talk-getinfo" },
+  return DialogBody(
+    {},
     Box(
-      { className: "cb-talk-getinfo-head" },
+      { style: { display: "flex", gap: 10, alignItems: "center" } },
       // Identicon avatar — Img is the catalog primitive for arbitrary
-      // <img> with class/alt/width/height (sister widget to Image,
-      // which is the mask-image icon trick). The ref captures it so
-      // the async identiconSvg resolution can set src after mount.
+      // <img> with class/alt/width/height. The ref captures it so the
+      // async identiconSvg resolution can set src after mount. The
+      // `imageRendering: pixelated` keeps the identicon crisp.
       Img({
-        className: "cb-talk-getinfo-icon cb-talk-identicon",
+        style: { imageRendering: "pixelated" },
         alt: "",
         width: 48,
         height: 48,
@@ -43,42 +61,73 @@ function GetInfoBody({ pubkey, rec, refsBag }) {
       Box(
         {},
         Label({
-          className: "cb-talk-getinfo-name",
+          style: {
+            fontFamily: "'VT323', monospace",
+            fontSize: 16,
+            color: "rgb(var(--c-fg) / 0.95)",
+          },
           text: rec?.screenName || "(unknown)",
         }),
         Label({
-          className: "cb-talk-getinfo-status",
+          style: {
+            fontFamily: "'VT323', monospace",
+            fontSize: 12,
+            color: "rgb(var(--c-fg) / 0.55)",
+          },
           text: rec ? rec.status : "offline",
         }),
       ),
     ),
-    Box(
-      { className: "cb-talk-getinfo-section" },
-      Label({ className: "cb-talk-getinfo-label", text: "Profile" }),
+    GetInfoSection(
+      {},
+      GetInfoCaption({ text: "Profile" }),
       Label({
-        className: "cb-talk-getinfo-profile cb-selectable",
+        style: {
+          padding: "5px 7px",
+          background: "rgb(var(--c-accent) / 0.04)",
+          border: "1px solid rgb(var(--c-accent) / 0.2)",
+          minHeight: 30,
+          userSelect: "text",
+          WebkitUserSelect: "text",
+          "& *": { userSelect: "text", WebkitUserSelect: "text" },
+        },
         text: rec?.profile || "(no profile)",
       }),
     ),
-    Box(
-      { className: "cb-talk-getinfo-section" },
-      Label({ className: "cb-talk-getinfo-label", text: "Warning Level" }),
+    GetInfoSection(
+      {},
+      GetInfoCaption({ text: "Warning Level" }),
       Label({
-        className: "cb-talk-getinfo-warn",
+        style: {
+          fontFamily: "'Bitcount Single Ink', 'VT323', monospace",
+          fontSize: 18,
+          color: "rgb(var(--c-fg) / 0.85)",
+        },
         text: "",
         ref: (el) => {
           refsBag.warn = el;
         },
       }),
     ),
-    Box(
-      { className: "cb-talk-getinfo-section" },
-      Label({ className: "cb-talk-getinfo-label", text: "Pubkey" }),
+    GetInfoSection(
+      {},
+      GetInfoCaption({ text: "Pubkey" }),
       // Pubkey is monospace text rendered through the catalog's Label
-      // (no semantic <code> / <pre> needed — the .cb-talk-getinfo-
-      // pubkey class sets font-family + display:block).
+      // (no semantic <code> / <pre> needed — the inline style sets
+      // font-family + display:block).
       Label({
-        className: "cb-talk-getinfo-pubkey cb-selectable",
+        style: {
+          display: "block",
+          padding: "5px 7px",
+          background: "rgb(var(--c-accent) / 0.04)",
+          border: "1px solid rgb(var(--c-accent) / 0.2)",
+          fontFamily: "'Geist Mono', monospace",
+          fontSize: 10,
+          wordBreak: "break-all",
+          color: "rgb(var(--c-fg) / 0.75)",
+          userSelect: "text",
+          WebkitUserSelect: "text",
+        },
         text: pubkey,
       }),
     ),
@@ -98,7 +147,6 @@ export async function open(pubkey) {
     noMaximize: true,
     noResize: true,
     isolated: true,
-    styles: [styleSheet],
     body: () => {
       const container = document.createElement("div");
       container.style.display = "contents";

@@ -13,7 +13,7 @@
 // without per-input refs.
 
 import { createMutable } from "solid-js";
-import { Box, Label, Button, TextField, TextArea, Checkbox } from "pc-ui";
+import { Box, Label, Checkbox } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -23,8 +23,16 @@ import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { current as currentIdentity, setScreenName, setProfile, setPref } from "../../identity.js";
 import { broadcastPresence } from "../../buddies/presence.js";
+import {
+  CheckboxRow,
+  DialogBody,
+  DialogTitle,
+  Field,
+  TalkButton,
+  TalkInput,
+  TalkTextArea,
+} from "./styled-helpers.js";
 // Shared per-window stylesheet, adopted into this window's shadow root.
-import { styleSheet } from "./index.js";
 
 let win = null;
 let mountPromise = null;
@@ -38,25 +46,23 @@ const refs = {
 };
 
 function PrefsBody({ state, onCancel, onSave }) {
-  return Box(
-    { className: "cb-talk-prefs" },
-    Label({ className: "cb-talk-prefs-title", text: "Preferences" }),
-    Box(
-      { className: "cb-talk-field" },
-      Label({ className: "cb-talk-field-caption", text: "Screen Name" }),
-      TextField({
-        className: "cb-talk-input cb-talk-prefs-name",
+  return DialogBody(
+    {},
+    DialogTitle({ text: "Preferences" }),
+    Field(
+      {},
+      Label({ text: "Screen Name" }),
+      TalkInput({
         autocomplete: "off",
         ref: (el) => {
           refs.name = el;
         },
       }),
     ),
-    Box(
-      { className: "cb-talk-field" },
-      Label({ className: "cb-talk-field-caption", text: "Profile" }),
-      TextArea({
-        className: "cb-talk-input cb-talk-prefs-profile",
+    Field(
+      {},
+      Label({ text: "Profile" }),
+      TalkTextArea({
         rows: 3,
         ref: (el) => {
           refs.profile = el;
@@ -66,12 +72,10 @@ function PrefsBody({ state, onCancel, onSave }) {
     // The Checkbox widget bundles its own label via the `label` prop —
     // Solid's universal insert drops a leading-text-then-element children
     // mix under a single host element, so we can't compose a bare
-    // Checkbox + " text" string as siblings (settings-sharing has the
-    // same gotcha noted in its source). Box.cb-talk-checkbox keeps the
-    // CSS hook (.cb-talk-prefs label:not(.cb-talk-checkbox) selector
-    // depends on the class being PRESENT on the row).
-    Box(
-      { className: "cb-talk-checkbox" },
+    // Checkbox + " text" string as siblings. CheckboxRow is the layout
+    // wrapper (was the .cb-talk-checkbox Box).
+    CheckboxRow(
+      {},
       Checkbox({
         checked: () => state.sounds,
         onChange: (v) => {
@@ -80,8 +84,8 @@ function PrefsBody({ state, onCancel, onSave }) {
         label: "Play sounds",
       }),
     ),
-    Box(
-      { className: "cb-talk-checkbox" },
+    CheckboxRow(
+      {},
       Checkbox({
         checked: () => state.receipts,
         onChange: (v) => {
@@ -90,8 +94,8 @@ function PrefsBody({ state, onCancel, onSave }) {
         label: "Send read receipts",
       }),
     ),
-    Box(
-      { className: "cb-talk-checkbox" },
+    CheckboxRow(
+      {},
       Checkbox({
         checked: () => state.activity,
         onChange: (v) => {
@@ -100,18 +104,19 @@ function PrefsBody({ state, onCancel, onSave }) {
         label: "Share what I'm listening to and playing",
       }),
     ),
+    // Action row — inline .cb-actions base utility.
     Box(
-      { className: "cb-actions cb-talk-prefs-actions" },
-      Button({
-        className: "cb-talk-button cb-talk-prefs-cancel",
-        onClick: onCancel,
-        label: "Cancel",
-      }),
-      Button({
-        className: "cb-talk-button cb-talk-prefs-save",
-        onClick: onSave,
-        label: "Save",
-      }),
+      {
+        style: {
+          display: "flex",
+          gap: 6,
+          alignItems: "center",
+          justifyContent: "flex-end",
+          flex: "0 0 auto",
+        },
+      },
+      TalkButton({ onClick: onCancel, label: "Cancel" }),
+      TalkButton({ onClick: onSave, label: "Save" }),
     ),
   );
 }
@@ -142,7 +147,6 @@ async function buildWindow() {
     noTaskButton: true,
     noResize: true,
     isolated: true,
-    styles: [styleSheet],
     body: () => {
       const container = document.createElement("div");
       container.style.display = "contents";

@@ -39,8 +39,118 @@ import { CURATED_ROOMS } from "./curated-rooms.js";
 import { warningsFor } from "./storage.js";
 import * as away from "./away-view.js";
 import { openPopover, closePopover } from "./popover.js";
+import { ActionBtnIconOnly } from "./styled-helpers.js";
 // Shared per-window stylesheet, adopted into this window's shadow root.
-import { styleSheet } from "./index.js";
+
+// ── Per-row inline-style bags. Used by the imperative row builders
+// (renderBuddyRow, renderRoomRow, renderSelfSharing) — they create
+// the DOM via document.createElement rather than the pc-ui widget
+// tree, so we mint classes per-window via `els.css` and assign them
+// as element.className. Each shape is a plain emotion-style bag —
+// nested selectors (&:hover) and pseudo-classes work the same way.
+
+const BUDDY_ROW_STYLE = {
+  display: "flex",
+  alignItems: "center",
+  gap: 6,
+  padding: "2px 8px",
+  fontFamily: "'VT323', monospace",
+  fontSize: 14,
+  color: "rgb(var(--c-fg) / 0.85)",
+  cursor: "var(--cursor-pointer)",
+  "&:hover": { background: "rgb(var(--c-accent) / 0.1)" },
+  "&.is-selected": {
+    background: "rgb(var(--c-accent) / 0.22)",
+    color: "rgb(var(--c-fg) / 1)",
+  },
+  "@media (max-width: 768px)": {
+    padding: "10px 16px",
+    fontSize: 18,
+    minHeight: 44,
+    gap: 12,
+  },
+};
+
+const BUDDY_TEXT_STYLE = {
+  flex: 1,
+  minWidth: 0,
+  display: "flex",
+  flexDirection: "column",
+  lineHeight: 1.15,
+};
+
+const BUDDY_ACTIVITY_STYLE = {
+  fontSize: 11,
+  color: "rgb(var(--c-fg) / 0.55)",
+  letterSpacing: "0.02em",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  display: "flex",
+  alignItems: "center",
+  gap: 4,
+  "& .px-icon": {
+    color: "rgb(var(--c-accent) / 0.7)",
+    fontSize: 10,
+  },
+};
+
+const BUDDY_NAME_STYLE = {
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  "&.cb-talk-warned": { textDecoration: "line-through", opacity: 0.75 },
+};
+
+const WARN_BADGE_STYLE = {
+  fontFamily: "'VT323', monospace",
+  fontSize: 11,
+  background: "rgb(var(--c-accent) / 0.2)",
+  color: "rgb(var(--c-fg) / 0.85)",
+  border: "1px solid rgb(var(--c-accent) / 0.4)",
+  padding: "0 4px",
+  letterSpacing: "0.05em",
+};
+
+const STATUS_DOT_STYLES = {
+  base: {
+    display: "inline-block",
+    width: 7,
+    height: 7,
+    borderRadius: "50%",
+    flexShrink: 0,
+  },
+  green: {
+    background: "rgb(var(--c-accent) / 0.85)",
+    boxShadow: "0 0 0 1px rgb(var(--c-accent) / 0.4) inset",
+  },
+  yellow: {
+    background: "rgb(var(--c-accent) / 0.45)",
+    boxShadow: "0 0 0 1px rgb(var(--c-accent) / 0.6) inset",
+  },
+  gray: { background: "rgb(var(--c-fg) / 0.25)" },
+};
+
+const OFFLINE_ROW_STYLE = {
+  opacity: 0.65,
+  "& .cb-talk-buddy-name": { color: "rgb(var(--c-fg) / 0.6)" },
+};
+
+const ROOM_ICON_STYLE = {
+  fontFamily: "'VT323', monospace",
+  color: "rgb(var(--c-accent) / 0.8)",
+  width: 14,
+  textAlign: "center",
+};
+
+const ROOM_COUNT_STYLE = {
+  fontSize: 11,
+  color: "rgb(var(--c-fg) / 0.5)",
+};
+
+// Identicon img tag (left-side avatar in each row). Just the pixelated
+// rendering — sizing is via width/height on the <img>.
+const IDENTICON_STYLE = { imageRendering: "pixelated" };
 
 let win = null;
 let mountPromise = null;
@@ -81,29 +191,36 @@ async function warnLevelFor(pubkey) {
 }
 
 async function renderBuddyRow(target, listEl, options = {}) {
+  const css = elements?.css;
   const li = document.createElement("li");
-  li.className = "cb-talk-buddy-row";
+  // .cb-talk-buddy-row marker class kept so the footer "Send IM" button
+  // can find the selected row via querySelector; the actual paint lives
+  // in the per-window emotion-hashed class.
+  const baseCls = css ? css(BUDDY_ROW_STYLE) : "";
+  li.className = "cb-talk-buddy-row" + (baseCls ? " " + baseCls : "");
   li.dataset.pubkey = target.pubkey;
   if (target.peerId) li.dataset.peerId = target.peerId;
 
   const icon = identiconImg(target.pubkey, 16, target.screenName || "");
-  icon.classList.add("cb-talk-buddy-icon");
   li.appendChild(icon);
 
   const statusDot = document.createElement("span");
-  statusDot.className =
-    "cb-talk-status-dot cb-talk-status-" + (STATUS_COLOR[target.status] || "gray");
+  statusDot.className = css
+    ? css({ ...STATUS_DOT_STYLES.base, ...STATUS_DOT_STYLES[STATUS_COLOR[target.status] || "gray"] })
+    : "";
   li.appendChild(statusDot);
 
   const textWrap = document.createElement("div");
-  textWrap.className = "cb-talk-buddy-text";
+  textWrap.className = css ? css(BUDDY_TEXT_STYLE) : "";
   const name = document.createElement("span");
-  name.className = "cb-talk-buddy-name";
+  // marker class survives so WARN_BADGE_STYLE's & .cb-talk-buddy-name
+  // descendant can target it (OFFLINE_ROW_STYLE does the same).
+  name.className = "cb-talk-buddy-name" + (css ? " " + css(BUDDY_NAME_STYLE) : "");
   name.textContent = target.screenName || "(unknown)";
   textWrap.appendChild(name);
   if (target.nowPlaying) {
     const a = document.createElement("span");
-    a.className = "cb-talk-buddy-activity";
+    a.className = css ? css(BUDDY_ACTIVITY_STYLE) : "";
     const ic = document.createElement("span");
     ic.className = "px-icon px-music";
     a.appendChild(ic);
@@ -112,7 +229,7 @@ async function renderBuddyRow(target, listEl, options = {}) {
   }
   if (target.playingGame) {
     const a = document.createElement("span");
-    a.className = "cb-talk-buddy-activity";
+    a.className = css ? css(BUDDY_ACTIVITY_STYLE) : "";
     const ic = document.createElement("span");
     ic.className = "px-icon px-gamepad";
     a.appendChild(ic);
@@ -124,13 +241,13 @@ async function renderBuddyRow(target, listEl, options = {}) {
   const warn = await warnLevelFor(target.pubkey);
   if (warn > 0) {
     const badge = document.createElement("span");
-    badge.className = "cb-talk-warn-badge";
+    badge.className = css ? css(WARN_BADGE_STYLE) : "";
     badge.textContent = warn + "%";
     li.appendChild(badge);
     if (warn >= 60) name.classList.add("cb-talk-warned");
   }
 
-  if (options.greyed) li.classList.add("cb-talk-offline-row");
+  if (options.greyed && css) li.classList.add(css(OFFLINE_ROW_STYLE));
   if (target.awayMsg) li.title = target.awayMsg;
 
   li.addEventListener("dblclick", () => onOpenIm && onOpenIm(target.pubkey));
@@ -147,19 +264,23 @@ async function renderBuddyRow(target, listEl, options = {}) {
 }
 
 function renderRoomRow(slug, info, count) {
+  const css = elements?.css;
   const li = document.createElement("li");
-  li.className = "cb-talk-room-row";
+  // .cb-talk-room-row marker kept so the footer/buddy-list-foot styling
+  // can match if needed; paint via the emotion-hashed class.
+  const baseCls = css ? css(BUDDY_ROW_STYLE) : "";
+  li.className = "cb-talk-room-row" + (baseCls ? " " + baseCls : "");
   li.dataset.slug = slug;
   const icon = document.createElement("span");
-  icon.className = "cb-talk-room-icon px-icon " + (info.isPrivate ? "px-lock" : "px-hash");
+  icon.className =
+    (css ? css(ROOM_ICON_STYLE) + " " : "") + "px-icon " + (info.isPrivate ? "px-lock" : "px-hash");
   li.appendChild(icon);
   const name = document.createElement("span");
-  name.className = "cb-talk-room-name";
   name.textContent = info.label || slug;
   li.appendChild(name);
   if (count) {
     const badge = document.createElement("span");
-    badge.className = "cb-talk-room-count";
+    badge.className = css ? css(ROOM_COUNT_STYLE) : "";
     badge.textContent = "(" + count + ")";
     li.appendChild(badge);
   }
@@ -243,6 +364,7 @@ async function blockBuddy(target) {
 // user that this is being sent out, not just a local "now playing" badge.
 function renderSelfSharing(id) {
   const slot = elements?.selfShare;
+  const css = elements?.css;
   if (!slot) return;
   slot.replaceChildren();
   const shareActivity = id?.prefs?.shareActivity !== false;
@@ -258,7 +380,9 @@ function renderSelfSharing(id) {
   slot.title = "Visible to other buddies";
   if (musicTitle) {
     const item = document.createElement("span");
-    item.className = "cb-talk-buddy-activity";
+    item.className = css
+      ? css({ ...BUDDY_ACTIVITY_STYLE, fontSize: 12, color: "rgb(var(--c-fg) / 0.7)" })
+      : "";
     const ic = document.createElement("span");
     ic.className = "px-icon px-music";
     item.appendChild(ic);
@@ -267,7 +391,9 @@ function renderSelfSharing(id) {
   }
   if (gameLabel) {
     const item = document.createElement("span");
-    item.className = "cb-talk-buddy-activity";
+    item.className = css
+      ? css({ ...BUDDY_ACTIVITY_STYLE, fontSize: 12, color: "rgb(var(--c-fg) / 0.7)" })
+      : "";
     const ic = document.createElement("span");
     ic.className = "px-icon px-gamepad";
     item.appendChild(ic);
@@ -384,23 +510,38 @@ export function showBanner(text, kind = "info") {
   }
   elements.banner.hidden = false;
   elements.banner.textContent = text;
-  elements.banner.className = "cb-talk-buddy-list-banner cb-talk-banner-" + kind;
+  // The banner's base paint is set once at body-build time (see
+  // BuddyListBody → els.banner). `kind` ("info"/"warn"/etc.) is
+  // currently informational — no per-kind styling rules exist yet
+  // — so we just stamp the data attribute. If we add accent variants
+  // later, key them off [data-kind="warn"] via a nested selector in
+  // the BANNER_STYLE.
+  elements.banner.dataset.kind = kind;
 }
 
-// Header click toggles the collapsed state of the parent group div.
+// Header click toggles the data-collapsed state of the parent group div.
 function toggleGroup(e) {
   const header = /** @type {HTMLElement} */ (e.currentTarget);
-  header.parentElement?.classList.toggle("collapsed");
+  const group = header.parentElement;
+  if (!group) return;
+  const collapsed = group.dataset.collapsed === "1";
+  group.dataset.collapsed = collapsed ? "0" : "1";
 }
 
 // One collapsible group block (header + row container). The container
 // is captured via the ref so render() can mutate its children
 // directly. Header is a Box with onClick toggling the parent's
-// .collapsed class; chevron is an Icon (was a px-icon-classed span).
+// data-collapsed state; the twisty Icon (data-twisty) rotates on
+// collapse via descendant selector. The list slot (data-list) hides
+// on collapse the same way.
 function Group({ id, label, listRef, countRef, groupRef }) {
   return Box(
     {
-      className: "cb-talk-group",
+      style: {
+        margin: 0,
+        '&[data-collapsed="1"] [data-twisty]': { transform: "rotate(-90deg)" },
+        '&[data-collapsed="1"] [data-list]': { display: "none" },
+      },
       "data-group": id,
       ref: (el) => {
         if (groupRef) groupRef(el);
@@ -411,12 +552,50 @@ function Group({ id, label, listRef, countRef, groupRef }) {
     // twist + label + count in a `() => [...]` array child so Solid
     // reconciles them as a fragment.
     Box(
-      { className: "cb-talk-group-header", onClick: toggleGroup },
+      {
+        style: {
+          padding: "3px 8px",
+          fontFamily: "'VT323', monospace",
+          fontSize: 12,
+          letterSpacing: "0.08em",
+          textTransform: "uppercase",
+          color: "rgb(var(--c-fg) / 0.7)",
+          background: "rgb(var(--c-accent) / 0.05)",
+          borderBottom: "1px solid rgb(var(--c-accent) / 0.2)",
+          cursor: "var(--cursor-pointer)",
+          "@media (max-width: 768px)": {
+            padding: "12px 16px",
+            fontSize: 14,
+            minHeight: 44,
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+          },
+        },
+        onClick: toggleGroup,
+      },
       () => [
-        Icon({ name: "px-chevron-down", className: "cb-talk-group-twisty" }),
+        // Box wrapper carries data-twisty so the parent's collapse
+        // selector can rotate it; Icon doesn't pass data-* through.
+        Box(
+          {
+            "data-twisty": "",
+            style: {
+              display: "inline-block",
+              width: "1em",
+              color: "rgb(var(--c-accent) / 0.7)",
+            },
+          },
+          Icon({ name: "px-chevron-down" }),
+        ),
         " " + label + " ",
         Label({
-          className: "cb-talk-group-count",
+          style: {
+            color: "rgb(var(--c-fg) / 0.45)",
+            fontSize: 11,
+            marginLeft: 4,
+            "@media (max-width: 768px)": { fontSize: 13 },
+          },
           text: "",
           ref: (el) => {
             if (countRef) countRef(el);
@@ -425,7 +604,13 @@ function Group({ id, label, listRef, countRef, groupRef }) {
       ],
     ),
     Box({
-      className: "cb-talk-group-list",
+      "data-list": "",
+      style: {
+        listStyle: "none",
+        margin: 0,
+        padding: "2px 0",
+        "@media (max-width: 768px)": { padding: "4px 0" },
+      },
       ref: (el) => {
         if (listRef) listRef(el);
       },
@@ -435,21 +620,55 @@ function Group({ id, label, listRef, countRef, groupRef }) {
 
 function BuddyListBody({ els }) {
   return Box(
-    { className: "cb-talk-buddy-list" },
+    {
+      "data-list-root": "",
+      style: {
+        display: "flex",
+        flexDirection: "column",
+        width: "100%",
+        height: "100%",
+      },
+    },
     Box({
-      className: "cb-talk-buddy-list-banner",
+      style: {
+        flex: "0 0 auto",
+        background: "rgb(var(--c-accent) / 0.06)",
+        borderBottom: "1px solid rgb(var(--c-accent) / 0.3)",
+        padding: "4px 8px",
+        fontFamily: "'VT323', monospace",
+        fontSize: 12,
+        color: "rgb(var(--c-fg) / 0.7)",
+      },
       hidden: true,
       ref: (el) => {
         els.banner = el;
       },
     }),
     Box(
-      { className: "cb-talk-self" },
+      {
+        style: {
+          display: "flex",
+          gap: 6,
+          alignItems: "flex-start",
+          padding: "6px 8px",
+          borderBottom: "1px solid rgb(var(--c-accent) / 0.3)",
+          background: "rgb(var(--c-accent) / 0.04)",
+          flex: "0 0 auto",
+          "@media (max-width: 768px)": {
+            padding: "12px 16px",
+            gap: 12,
+            alignItems: "center",
+          },
+        },
+      },
       // Self identicon — Img (catalog primitive for arbitrary <img>
       // with class/alt/width/height). The ref captures it so render()
       // can swap its `src` reactively after identiconSvg resolves.
       Img({
-        className: "cb-talk-self-icon cb-talk-identicon",
+        style: {
+          imageRendering: "pixelated",
+          "@media (max-width: 768px)": { width: 40, height: 40 },
+        },
         alt: "",
         width: 20,
         height: 20,
@@ -458,9 +677,15 @@ function BuddyListBody({ els }) {
         },
       }),
       Box(
-        { className: "cb-talk-self-info" },
+        { style: { flex: 1, minWidth: 0 } },
         Box({
-          className: "cb-talk-self-name",
+          style: {
+            fontFamily: "'VT323', monospace",
+            fontSize: 14,
+            color: "rgb(var(--c-fg) / 0.9)",
+            letterSpacing: "0.03em",
+            "@media (max-width: 768px)": { fontSize: 18 },
+          },
           ref: (el) => {
             els.selfName = el;
             // Double-click to IM yourself — same gesture as a buddy
@@ -473,7 +698,15 @@ function BuddyListBody({ els }) {
           },
         }),
         Select({
-          className: "cb-talk-self-status",
+          style: {
+            fontSize: 12,
+            background: "var(--bg-button)",
+            "@media (max-width: 768px)": {
+              fontSize: 16,
+              padding: "6px 26px 6px 8px",
+              minHeight: 36,
+            },
+          },
           options: [
             { value: "available", label: "Available" },
             { value: "away", label: "Away" },
@@ -496,7 +729,14 @@ function BuddyListBody({ els }) {
           },
         }),
         Box({
-          className: "cb-talk-self-sharing",
+          style: {
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
+            gap: 2,
+            marginTop: 3,
+            fontFamily: "'VT323', monospace",
+          },
           hidden: true,
           ref: (el) => {
             els.selfShare = el;
@@ -505,7 +745,13 @@ function BuddyListBody({ els }) {
       ),
     ),
     Box(
-      { className: "cb-talk-buddy-list-body" },
+      {
+        style: {
+          flex: 1,
+          overflowY: "auto",
+          minHeight: 0,
+        },
+      },
       Group({
         id: "online",
         label: "Online Now",
@@ -540,17 +786,31 @@ function BuddyListBody({ els }) {
       }),
     ),
     Box(
-      { className: "cb-talk-buddy-list-foot" },
-      Button(
+      {
+        "data-foot": "",
+        style: {
+          display: "flex",
+          gap: 4,
+          padding: 6,
+          borderTop: "1px solid rgb(var(--c-accent) / 0.3)",
+          background: "rgb(var(--c-accent) / 0.04)",
+          flex: "0 0 auto",
+          "@media (max-width: 768px)": {
+            gap: 8,
+            padding: "10px 12px calc(10px + env(safe-area-inset-bottom))",
+            justifyContent: "space-around",
+          },
+        },
+      },
+      ActionBtnIconOnly(
         {
-          className: "cb-talk-actionbtn cb-talk-bl-im",
           ariaLabel: "Send Instant Message",
           ref: (el) => {
             els.btnIm = el;
             tooltip(el, "Send Instant Message");
             el.addEventListener("click", () => {
               const sel = els.onlineList?.parentElement
-                ?.closest(".cb-talk-buddy-list")
+                ?.closest("[data-list-root]")
                 ?.querySelector(".cb-talk-buddy-row.is-selected");
               if (sel && onOpenIm) onOpenIm(sel.dataset.pubkey);
             });
@@ -558,9 +818,8 @@ function BuddyListBody({ els }) {
         },
         Icon({ name: "px-message", size: 22 }),
       ),
-      Button(
+      ActionBtnIconOnly(
         {
-          className: "cb-talk-actionbtn cb-talk-bl-chat",
           ariaLabel: "Join a Chat",
           ref: (el) => {
             els.btnChat = el;
@@ -570,9 +829,8 @@ function BuddyListBody({ els }) {
         },
         Icon({ name: "px-users", size: 22 }),
       ),
-      Button(
+      ActionBtnIconOnly(
         {
-          className: "cb-talk-actionbtn cb-talk-bl-prefs",
           ariaLabel: "Preferences",
           ref: (el) => {
             els.btnPrefs = el;
@@ -582,9 +840,8 @@ function BuddyListBody({ els }) {
         },
         Icon({ name: "px-settings-cog", size: 22 }),
       ),
-      Button(
+      ActionBtnIconOnly(
         {
-          className: "cb-talk-actionbtn cb-talk-bl-signoff",
           ariaLabel: "Sign Off",
           ref: (el) => {
             els.btnSignoff = el;
@@ -620,7 +877,6 @@ async function buildWindow() {
     minWidth: "content",
     minHeight: "content",
     isolated: true,
-    styles: [styleSheet],
     body: () => {
       const container = document.createElement("div");
       container.style.display = "contents";
@@ -630,7 +886,15 @@ async function buildWindow() {
       const prevWin = activeWin.current;
       const prevCss = activeCss.current;
       activeWin.current = /** @type {any} */ (mountedWin);
-      activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      const css = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      activeCss.current = css;
+      // Stash the per-window emotion css() so the imperative row
+      // builders (renderBuddyRow / renderRoomRow / renderSelfSharing
+      // / showBanner) can mint emotion classes on the fly. Without
+      // this they'd write `el.className = "cb-talk-foo"` and depend
+      // on a global style sheet — the whole point of Phase 2 is to
+      // not have one.
+      els.css = css;
       try {
         solidRender(() => BuddyListBody({ els }), root);
       } finally {

@@ -71,6 +71,12 @@ export function makeEmojiImg(shortcode) {
   img.src = SHORTCODE_TO_IMG[shortcode] || DEFAULT_SMILEY_SRC;
   img.alt = shortcode;
   img.title = shortcode;
-  img.className = "cb-talk-emoji";
+  // Inline-styled (was .cb-talk-emoji) so this leaf helper doesn't
+  // depend on a per-window or global stylesheet.
+  img.style.display = "inline-block";
+  img.style.width = "16px";
+  img.style.height = "16px";
+  img.style.verticalAlign = "-3px";
+  img.style.imageRendering = "pixelated";
   return img;
 }

@@ -31,9 +31,16 @@ import { ensureOnline } from "../../network/index.js";
 import { quitApp } from "../../app-registry.js";
 import { joinLobby } from "../../buddies/net.js";
 import { autogenScreenName } from "../../screen-names.js";
-// Shared per-window stylesheet (one constructable sheet, dedup'd by URL),
-// adopted into this window's shadow root via the manifest `styles`.
-import { styleSheet } from "./index.js";
+import { Field } from "./styled-helpers.js";
+
+// Progress-bar marquee animation. Inlined keyframes — emotion supports
+// raw @keyframes blocks inside the style object.
+const SIGNON_PROGRESS_KEYFRAMES = {
+  "@keyframes cb-talk-progress": {
+    "0%": { left: "-30%" },
+    "100%": { left: "100%" },
+  },
+};
 
 let win = null;
 let mountPromise = null;
@@ -123,24 +130,89 @@ async function doSignOn() {
 
 function SignonBody({ state, nameRef }) {
   return Box(
-    { className: "cb-talk-signon" },
+    {
+      // Sign-on card. The :host(:not([mobile])) override (width 220
+      // / height auto) on the original .cb-talk-signon rule was the
+      // desktop "compact card" form factor; pc-ui can't observe the
+      // host attribute, so use a @media query that flips on the
+      // desktop viewport-width breakpoint (matches isMobile()'s
+      // 768px threshold).
+      style: {
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        "@media (min-width: 769px)": { width: 220, height: "auto" },
+      },
+    },
     Box(
-      { className: "cb-talk-signon-logo" },
+      {
+        style: {
+          flex: "1 1 auto",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "32px 20px",
+          background: "rgb(var(--c-accent) / 0.06)",
+          borderBottom: "1px solid rgb(var(--c-accent) / 0.3)",
+          color: "rgb(var(--c-accent) / 0.9)",
+          "@media (min-width: 769px)": { flex: "0 0 auto", padding: "22px 12px 16px" },
+        },
+      },
       // Pager glyph as the BUZZ branding. The asset lives under the
       // `pc/` icon set (not pixelarticons), so use the `pc:pager`
       // set-prefixed name so resolveIconUrl routes to the right path.
-      // (`.px-pager` in css/icons.css is the legacy mask-class form;
-      // the Icon widget bakes the URL into style.maskImage directly.)
-      Icon({ name: "pc:pager", className: "cb-talk-signon-icon", size: 160 }),
-      Label({ className: "cb-talk-signon-wordmark", text: "BUZZ" }),
+      // Render at 160 by default (Icon's `size` prop sets width+height
+      // directly via inline style), then override with @media at the
+      // desktop breakpoint via Box-wrapped child style — emotion's
+      // inline override beats Icon's px-set width/height.
+      Box(
+        {
+          style: {
+            "@media (min-width: 769px)": {
+              "& > span": { width: "96px !important", height: "96px !important" },
+            },
+          },
+        },
+        Icon({ name: "pc:pager", size: 160 }),
+      ),
+      Label({
+        style: {
+          marginTop: 20,
+          fontFamily: "'VT323', monospace",
+          fontSize: 20,
+          letterSpacing: "0.06em",
+          color: "rgb(var(--c-fg) / 0.75)",
+          textAlign: "center",
+          "@media (min-width: 769px)": { marginTop: 12, fontSize: 14 },
+        },
+        text: "BUZZ",
+      }),
     ),
     Box(
-      { className: "cb-talk-signon-form" },
-      Box(
-        { className: "cb-talk-field" },
-        Label({ className: "cb-talk-field-caption", text: "Screen Name" }),
+      {
+        style: {
+          display: "flex",
+          flexDirection: "column",
+          gap: 14,
+          padding: "20px 24px 8px",
+          "@media (min-width: 769px)": { gap: 10, padding: "14px 14px 4px" },
+        },
+      },
+      Field(
+        {
+          // Signon's bigger desktop label / mobile font tweak.
+          style: {
+            fontSize: 14,
+            "@media (min-width: 769px)": { fontSize: 12 },
+            "@media (max-width: 768px)": {
+              "& input": { fontSize: 18, padding: "10px 12px" },
+            },
+          },
+        },
+        Label({ text: "Screen Name" }),
         TextField({
-          className: "cb-talk-signon-name",
           autocomplete: "off",
           spellcheck: false,
           disabled: () => state.busy,
@@ -152,33 +224,83 @@ function SignonBody({ state, nameRef }) {
       ),
       // Status banner — Label with reactive text + hidden when empty.
       Label({
-        className: "cb-talk-signon-status",
+        style: {
+          fontFamily: "'VT323', monospace",
+          fontSize: 16,
+          color: "rgb(var(--c-accent) / 0.9)",
+          fontStyle: "italic",
+          "@media (min-width: 769px)": { fontSize: 12 },
+        },
         hidden: () => !state.statusText,
         text: () => state.statusText,
       }),
       // Progress bar — pure chrome (no editable state to convey). The
       // outer Box is the slot that shows/hides on busy; the inner
-      // Boxes are the bar / fill (CSS draws the animation).
+      // Box is the bar; the fill is an absolutely-positioned child
+      // running the marquee keyframe.
       Box(
-        {
-          className: "cb-talk-signon-progress",
-          hidden: () => !state.busy,
-        },
+        { hidden: () => !state.busy },
         Box(
-          { className: "cb-talk-progressbar" },
-          Box({ className: "cb-talk-progressbar-fill" }),
+          {
+            style: {
+              height: 6,
+              background: "rgb(var(--c-accent) / 0.06)",
+              border: "1px solid rgb(var(--c-accent) / 0.3)",
+              overflow: "hidden",
+              position: "relative",
+            },
+          },
+          Box({
+            style: {
+              ...SIGNON_PROGRESS_KEYFRAMES,
+              position: "absolute",
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: "30%",
+              background: "rgb(var(--c-accent) / 0.4)",
+              animation: "cb-talk-progress 1.4s linear infinite",
+            },
+          }),
         ),
       ),
       Label({
-        className: "cb-talk-signon-error",
+        style: {
+          fontFamily: "'VT323', monospace",
+          fontSize: 16,
+          color: "rgb(var(--c-fg) / 0.9)",
+          background: "rgb(var(--c-accent) / 0.06)",
+          border: "1px solid rgb(var(--c-accent) / 0.3)",
+          padding: "5px 7px",
+          "@media (min-width: 769px)": { fontSize: 13 },
+        },
         hidden: () => !state.errorText,
         text: () => state.errorText,
       }),
     ),
     Box(
-      { className: "cb-talk-signon-actions" },
+      {
+        style: {
+          display: "flex",
+          justifyContent: "stretch",
+          padding: "12px 24px 28px",
+          "@media (min-width: 769px)": {
+            justifyContent: "flex-end",
+            padding: "8px 14px 14px",
+          },
+        },
+      },
       Button({
-        className: "cb-talk-signon-go",
+        style: {
+          flex: "1 1 auto",
+          minHeight: 48,
+          fontSize: 16,
+          "@media (min-width: 769px)": {
+            flex: "0 0 auto",
+            minHeight: 0,
+            fontSize: "inherit",
+          },
+        },
         disabled: () => state.busy,
         onClick: doSignOn,
         label: () => (state.busy ? "Signing on…" : "Sign On"),
@@ -212,7 +334,6 @@ async function buildWindow() {
     noResize: true,
     center: true,
     isolated: true,
-    styles: [styleSheet],
     // × on the sign-on screen = full quit. The user isn't connected yet,
     // so there's nothing to "hide to" — the only sensible non-sign-on
     // state at this point is "Buddies is closed".

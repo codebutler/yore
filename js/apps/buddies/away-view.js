@@ -13,7 +13,7 @@
 // "hand-cache" exception in CLAUDE.md). The textarea ref is captured
 // in the build closure.
 
-import { Box, Label, Button, TextArea } from "pc-ui";
+import { Box, Label, TextArea } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -23,8 +23,15 @@ import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { current as currentIdentity, setPref } from "../../identity.js";
 import { setStatus } from "../../buddies/presence.js";
-// Shared per-window stylesheet, adopted into this window's shadow root.
-import { styleSheet } from "./index.js";
+import { DialogTitle, TalkButton } from "./styled-helpers.js";
+
+// Inline emphasis token (%n/%d/%t in the var-legend). Inline so it
+// flows in the sentence; Label widget defaults to display:block.
+const AWAY_VAR_STYLE = {
+  display: "inline",
+  color: "rgb(var(--c-accent) / 0.9)",
+  fontWeight: 400,
+};
 
 let win = null;
 let mountPromise = null;
@@ -33,14 +40,44 @@ const refs = { textarea: null };
 
 function AwayBody({ onCancel, onConfirm, areaRef }) {
   return Box(
-    { className: "cb-talk-away" },
-    Label({ className: "cb-talk-away-title", text: "Edit Away Message" }),
+    {
+      style: {
+        width: 380,
+        padding: "14px 16px 14px",
+        display: "flex",
+        flexDirection: "column",
+        gap: 10,
+      },
+    },
+    DialogTitle({ text: "Edit Away Message" }),
     Label({
-      className: "cb-talk-away-hint",
+      style: {
+        fontFamily: "'VT323', monospace",
+        fontSize: 12,
+        color: "rgb(var(--c-fg) / 0.55)",
+        letterSpacing: "0.02em",
+      },
       text: "people who message you while you're away will see this:",
     }),
     TextArea({
-      className: "cb-talk-away-message",
+      style: {
+        width: "100%",
+        fontFamily: "'Comic Neue', 'Comic Sans MS', cursive",
+        fontWeight: 700,
+        fontSize: 18,
+        lineHeight: 1.35,
+        padding: "10px 12px",
+        border: "1px solid rgb(var(--c-accent) / 0.4)",
+        background: "rgb(var(--c-accent) / 0.08)",
+        color: "rgb(var(--c-accent) / 1)",
+        resize: "vertical",
+        minHeight: 90,
+        boxSizing: "border-box",
+        "&:focus": {
+          outline: "1px solid rgb(var(--c-accent) / 0.6)",
+          outlineOffset: -1,
+        },
+      },
       rows: 4,
       placeholder: "I am away from my computer right now.",
       ref: areaRef,
@@ -55,28 +92,45 @@ function AwayBody({ onCancel, onConfirm, areaRef }) {
     // Solid's universal insert drops leading pre-built element children
     // when mixed with string siblings via variadic args; wrap each
     // legend pair in a `() => [...]` array child so Solid reconciles
-    // them as a fragment. The "%n" / "%d" / "%t" tokens are highlighted
-    // via the .cb-talk-away-var class (styled in style.css).
+    // them as a fragment. The "%n" / "%d" / "%t" tokens render as
+    // inline Labels via AWAY_VAR_STYLE so the legend reads as one line.
     Box(
-      { className: "cb-talk-away-vars" },
+      {
+        style: {
+          fontFamily: "'VT323', monospace",
+          fontSize: 12,
+          color: "rgb(var(--c-fg) / 0.55)",
+          letterSpacing: "0.02em",
+        },
+      },
       () => [
-        Label({ className: "cb-talk-away-var", text: "%n" }),
+        Label({ style: AWAY_VAR_STYLE, text: "%n" }),
         " = their screen name  ·  ",
-        Label({ className: "cb-talk-away-var", text: "%d" }),
+        Label({ style: AWAY_VAR_STYLE, text: "%d" }),
         " = date  ·  ",
-        Label({ className: "cb-talk-away-var", text: "%t" }),
+        Label({ style: AWAY_VAR_STYLE, text: "%t" }),
         " = time",
       ],
     ),
+    // Action row — mirrors the .cb-actions base utility (flex, gap 6,
+    // justify-end) with the away-specific top border.
     Box(
-      { className: "cb-actions cb-talk-away-actions" },
-      Button({
-        className: "cb-talk-away-cancel",
+      {
+        style: {
+          display: "flex",
+          gap: 6,
+          alignItems: "center",
+          justifyContent: "flex-end",
+          flex: "0 0 auto",
+          paddingTop: 4,
+          borderTop: "1px solid rgb(var(--c-accent) / 0.2)",
+        },
+      },
+      TalkButton({
         onClick: onCancel,
         label: "Cancel",
       }),
-      Button({
-        className: "cb-talk-away-go cb-talk-action-primary",
+      TalkButton({
         onClick: onConfirm,
         label: "I'm Away",
       }),
@@ -99,7 +153,6 @@ async function buildWindow() {
     noMaximize: true,
     noResize: true,
     isolated: true,
-    styles: [styleSheet],
     body: () => {
       const container = document.createElement("div");
       container.style.display = "contents";

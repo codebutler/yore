@@ -40,9 +40,14 @@ export function containsMentionOf(text, screenName) {
 }
 
 // Render `text` into a DocumentFragment, wrapping each mention in a
-// <span class="cb-talk-mention">. Mentions that match `selfScreenName`
-// get an extra .cb-talk-mention-self class so the recipient sees their
-// own callouts highlighted distinctly.
+// styled inline <span>. Mentions that match `selfScreenName` pick up
+// the highlighted-recipient look so the user sees their own callouts
+// distinctly.
+//
+// Styling is written inline (no per-window emotion access here — this
+// is a leaf module called from chat-room-view's imperative log
+// builder; the mention chip's inline-set styles bypass the shadow
+// boundary the same way the surrounding row's styles do).
 //
 // `inner` is an optional function (substring) => Node that turns the
 // non-mention runs of text into nodes — used by chat-room-view to also
@@ -59,8 +64,14 @@ export function renderMentions(text, { selfScreenName = null, inner = null } = {
       frag.appendChild(inner ? inner(before) : document.createTextNode(before));
     }
     const span = document.createElement("span");
-    span.className = "cb-talk-mention";
-    if (me && m.name.toLowerCase() === me) span.classList.add("cb-talk-mention-self");
+    span.style.fontWeight = "600";
+    span.style.color = "rgb(var(--c-accent) / 0.95)";
+    if (me && m.name.toLowerCase() === me) {
+      span.style.background = "rgb(var(--c-accent) / 0.18)";
+      span.style.color = "rgb(var(--c-fg) / 1)";
+      span.style.padding = "0 3px";
+      span.style.borderRadius = "2px";
+    }
     span.textContent = "@" + m.name;
     frag.appendChild(span);
     cursor = m.index + m.length;

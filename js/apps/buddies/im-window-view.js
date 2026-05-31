@@ -55,8 +55,40 @@ import { messageDing } from "../../buddies/sounds.js";
 import { identiconSvg } from "./identicon.js";
 import { wireComposer } from "./composer.js";
 import * as buddyList from "./buddy-list-view.js";
+import { ActionBtn, ActionBtnPrimary, Tool, ToolBox } from "./styled-helpers.js";
 // Shared per-window stylesheet, adopted into each IM window's shadow root.
-import { styleSheet } from "./index.js";
+
+// ── Inline-style bags for the imperative message rows (rowFor /
+// appendSystemRow). Used via the per-window emotion css() captured
+// on state.css.
+
+const MSG_ROW_STYLE = { margin: "2px 0", wordWrap: "break-word" };
+const MSG_WHO_STYLE = {
+  fontFamily: "'VT323', monospace",
+  fontSize: 14,
+  letterSpacing: "0.03em",
+  marginRight: 6,
+};
+const MSG_WHO_SELF_COLOR = "rgb(var(--c-accent) / 1)";
+const MSG_WHO_OTHER_COLOR = "rgb(var(--c-fg) / 0.85)";
+const MSG_RECEIPT_STYLE = {
+  fontFamily: "'VT323', monospace",
+  fontSize: 12,
+  color: "rgb(var(--c-fg) / 0.4)",
+  marginLeft: 6,
+  '&[data-state="delivered"]': { color: "rgb(var(--c-accent) / 0.7)" },
+  '&[data-state="read"]': { color: "rgb(var(--c-accent) / 1)" },
+};
+const MSG_SYSTEM_STYLE = {
+  margin: "4px 0",
+  textAlign: "center",
+  fontFamily: "'VT323', monospace",
+  fontSize: 12,
+  letterSpacing: "0.03em",
+  color: "rgb(var(--c-fg) / 0.5)",
+  fontStyle: "italic",
+  "&::before, &::after": { content: '" — "', color: "rgb(var(--c-accent) / 0.4)" },
+};
 
 const windows = new Map(); // pubkey -> { win, root, elements, ui state }
 
@@ -109,22 +141,33 @@ function renderText(body) {
   return span;
 }
 
-function rowFor(state, fromSelf, screenName, body, ts, msgId) {
+function rowFor(stateArg, fromSelf, screenName, body, ts, msgId, stateBag) {
+  const css = stateBag?.css;
   const row = document.createElement("div");
-  row.className = "cb-talk-msg " + (fromSelf ? "cb-talk-msg-self" : "cb-talk-msg-other");
+  // .cb-talk-msg / .cb-talk-msg-other markers kept so the read-
+  // receipt scan (`querySelectorAll(".cb-talk-msg-other[data-msg-id]")`)
+  // and the receipt-tooltip query (`.cb-talk-msg[data-msg-id]…`) still
+  // find rows.
+  const variantCls = fromSelf ? "cb-talk-msg-self" : "cb-talk-msg-other";
+  row.className =
+    "cb-talk-msg " + variantCls + (css ? " " + css(MSG_ROW_STYLE) : "");
   if (msgId) row.dataset.msgId = msgId;
   row.title = new Date(ts).toLocaleString();
   const who = document.createElement("span");
-  who.className = "cb-talk-msg-who";
+  who.className = css
+    ? css({ ...MSG_WHO_STYLE, color: fromSelf ? MSG_WHO_SELF_COLOR : MSG_WHO_OTHER_COLOR })
+    : "";
   who.textContent = screenName + ":";
   row.appendChild(who);
   row.appendChild(document.createTextNode(" "));
   row.appendChild(renderText(body));
   if (fromSelf) {
     const receipt = document.createElement("span");
-    receipt.className = "cb-talk-msg-receipt";
-    receipt.dataset.state = state || "sending";
-    receipt.appendChild(receiptIcon(state));
+    // .cb-talk-msg-receipt marker kept for the receipt-tooltip selector.
+    receipt.className =
+      "cb-talk-msg-receipt" + (css ? " " + css(MSG_RECEIPT_STYLE) : "");
+    receipt.dataset.state = stateArg || "sending";
+    receipt.appendChild(receiptIcon(stateArg));
     row.appendChild(receipt);
   }
   return row;
@@ -137,7 +180,7 @@ async function loadHistory(state) {
   for (const m of msgs) {
     const fromSelf = m.direction === "out";
     const screenName = fromSelf ? currentIdentity().screenName : state.screenName || "(unknown)";
-    const row = rowFor(m.state, fromSelf, screenName, m.body, m.ts, m.msgId);
+    const row = rowFor(m.state, fromSelf, screenName, m.body, m.ts, m.msgId, state);
     state.elements.log.appendChild(row);
   }
   state.elements.log.scrollTop = state.elements.log.scrollHeight;
@@ -170,7 +213,9 @@ async function send(state) {
     body,
     state: initialState,
   });
-  state.elements.log.appendChild(rowFor(initialState, true, id.screenName, body, ts, msgId));
+  state.elements.log.appendChild(
+    rowFor(initialState, true, id.screenName, body, ts, msgId, state),
+  );
   state.elements.log.scrollTop = state.elements.log.scrollHeight;
   state.elements.text.value = "";
 
@@ -394,21 +439,62 @@ export function setCallbacks(cbs) {
 // from identiconSvg().
 function ImBody({ els }) {
   return Box(
-    { className: "cb-talk-im" },
+    {
+      style: {
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        width: "100%",
+        "@media (max-width: 768px)": { minWidth: 0, minHeight: 0 },
+      },
+    },
+    // IM log — selectable text (user-select: text), scrolling chat area.
     Box({
-      className: "cb-talk-im-log cb-selectable",
+      style: {
+        flex: "1 1 auto",
+        minHeight: 80,
+        overflowY: "auto",
+        padding: "6px 10px",
+        background: "var(--bg-window)",
+        fontFamily: "'Cairo', 'Geist Mono', sans-serif",
+        fontSize: 13,
+        lineHeight: 1.45,
+        color: "rgb(var(--c-fg) / 0.9)",
+        userSelect: "text",
+        WebkitUserSelect: "text",
+        "& *": { userSelect: "text", WebkitUserSelect: "text" },
+        "@media (max-width: 768px)": { padding: "10px 14px", fontSize: 15 },
+      },
       ref: (el) => (els.log = el),
     }),
     Box({
-      className: "cb-talk-im-typing",
+      style: {
+        flex: "0 0 auto",
+        padding: "2px 10px",
+        fontFamily: "'VT323', monospace",
+        fontSize: 12,
+        fontStyle: "italic",
+        color: "rgb(var(--c-fg) / 0.55)",
+      },
       hidden: true,
       ref: (el) => (els.typing = el),
     }),
     Box(
-      { className: "cb-talk-im-toolbar" },
-      Button(
+      {
+        style: {
+          display: "flex",
+          alignItems: "center",
+          gap: 4,
+          padding: "4px 6px",
+          borderTop: "1px solid rgb(var(--c-accent) / 0.2)",
+          borderBottom: "1px solid rgb(var(--c-accent) / 0.2)",
+          background: "rgb(var(--c-accent) / 0.04)",
+          flex: "0 0 auto",
+          "@media (max-width: 768px)": { gap: 6, padding: "6px 8px" },
+        },
+      },
+      Tool(
         {
-          className: "cb-talk-tool",
           "data-fmt": "bold",
           title: "Bold",
           ariaLabel: "Bold",
@@ -419,9 +505,8 @@ function ImBody({ els }) {
         // solid/bold-solid.svg) mapping in css/icons.css.
         Icon({ name: "hackernoon/solid:bold-solid" }),
       ),
-      Button(
+      Tool(
         {
-          className: "cb-talk-tool",
           "data-fmt": "italic",
           title: "Italic",
           ariaLabel: "Italic",
@@ -429,9 +514,8 @@ function ImBody({ els }) {
         },
         Icon({ name: "hackernoon/solid:italics-solid" }),
       ),
-      Button(
+      Tool(
         {
-          className: "cb-talk-tool",
           "data-fmt": "underline",
           title: "Underline",
           ariaLabel: "Underline",
@@ -439,26 +523,35 @@ function ImBody({ els }) {
         },
         Icon({ name: "hackernoon/solid:underline-solid" }),
       ),
-      // Color-picker slot — bare Box (was FieldLabel; there's no
-      // caption to associate, just the toolbar position).
-      Box(
-        { className: "cb-talk-tool cb-talk-tool-color", title: "Color" },
+      // Color-picker slot — ToolBox wrapper (no Button semantics);
+      // the inner <input type=color> drives the bounds.
+      ToolBox(
+        { title: "Color" },
         Color({
           value: "#000000",
           ref: (el) => (els.color = el),
         }),
       ),
-      Button(
+      Tool(
         {
-          className: "cb-talk-tool cb-talk-smiley-btn",
           title: "Insert emoji",
           ariaLabel: "Insert emoji",
           "aria-haspopup": "true",
           "aria-expanded": "false",
           ref: (el) => (els.smileyBtn = el),
+          // Tighten padding for the icon-only smiley button.
+          style: {
+            padding: "2px 4px",
+            "@media (max-width: 768px)": { "& img": { width: 22, height: 22 } },
+          },
         },
         Img({
-          className: "cb-talk-smiley-btn-img",
+          style: {
+            display: "block",
+            width: 16,
+            height: 16,
+            imageRendering: "pixelated",
+          },
           src: "img/icons/dotto/smiling_face_with_smiling_eyes.svg",
           alt: "",
           width: 16,
@@ -467,41 +560,91 @@ function ImBody({ els }) {
       ),
     ),
     Box(
-      { className: "cb-talk-im-input" },
+      {
+        style: {
+          display: "flex",
+          gap: 6,
+          padding: "4px 6px",
+          background: "rgb(var(--c-accent) / 0.04)",
+          flex: "0 0 auto",
+          "@media (max-width: 768px)": { padding: "8px 10px" },
+        },
+      },
       TextArea({
-        className: "cb-talk-im-textarea",
+        style: {
+          flex: 1,
+          resize: "none",
+          fontFamily: "'Cairo', 'Geist Mono', sans-serif",
+          fontSize: 13,
+          lineHeight: 1.4,
+          padding: "4px 6px",
+          "@media (max-width: 768px)": {
+            fontSize: 16,
+            padding: "8px 10px",
+            minHeight: 44,
+          },
+        },
         rows: 3,
         ref: (el) => (els.text = el),
       }),
     ),
     Box(
-      { className: "cb-talk-im-actionbar" },
+      {
+        style: {
+          display: "flex",
+          alignItems: "center",
+          gap: 4,
+          padding: "6px 8px",
+          borderTop: "1px solid rgb(var(--c-accent) / 0.3)",
+          background: "rgb(var(--c-accent) / 0.06)",
+          flex: "0 0 auto",
+          "@media (max-width: 768px)": {
+            gap: 8,
+            padding: "8px 10px calc(8px + env(safe-area-inset-bottom))",
+          },
+        },
+      },
       Box(
         {
-          className: "cb-talk-im-avatar",
+          style: {
+            flex: "0 0 auto",
+            width: 48,
+            height: 48,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            marginRight: 6,
+            border: "1px solid rgb(var(--c-accent) / 0.35)",
+            background: "rgb(var(--c-accent) / 0.06)",
+            padding: 1,
+          },
           title: "",
           ref: (el) => (els.avatar = el),
         },
         Img({
-          className: "cb-talk-im-avatar-img cb-talk-identicon",
+          style: { display: "block", width: 44, height: 44, imageRendering: "pixelated" },
           alt: "",
           width: 44,
           height: 44,
           ref: (el) => (els.avatarImg = el),
         }),
       ),
-      Button(
+      // Warn / Block / Add-buddy / Get-info: secondary actions. On mobile
+      // they collapse via the per-button `@media (max-width: 768px)`
+      // `display: none` override (matches the old `:host([mobile])
+      // .cb-talk-im-warn { display: none }`).
+      ActionBtn(
         {
-          className: "cb-talk-actionbtn cb-talk-im-warn",
+          style: { "@media (max-width: 768px)": { display: "none" } },
           title: "Raise this user's warning level",
           ref: (el) => (els.warnBtn = el),
         },
         Icon({ name: "px-zap", size: 22 }),
         Label({ text: "Warn" }),
       ),
-      Button(
+      ActionBtn(
         {
-          className: "cb-talk-actionbtn cb-talk-im-block",
+          style: { "@media (max-width: 768px)": { display: "none" } },
           title: "Block this user (local mute)",
           ref: (el) => (els.blockBtn = el),
         },
@@ -514,9 +657,9 @@ function ImBody({ els }) {
       // them out by selector. Image's mask is set via style.maskImage
       // / webkitMaskImage (see writeImageSrc in the renderer);
       // refreshBuddyButton swaps the URL directly.
-      Button(
+      ActionBtn(
         {
-          className: "cb-talk-actionbtn cb-talk-im-addbuddy",
+          style: { "@media (max-width: 768px)": { display: "none" } },
           title: "Add to buddy list",
           ref: (el) => (els.addBuddyBtn = el),
         },
@@ -530,20 +673,29 @@ function ImBody({ els }) {
           ref: (el) => (els.addBuddyLabel = el),
         }),
       ),
-      Button(
+      ActionBtn(
         {
-          className: "cb-talk-actionbtn cb-talk-im-getinfo",
+          style: { "@media (max-width: 768px)": { display: "none" } },
           title: "Get Info",
           ref: (el) => (els.infoBtn = el),
         },
         Icon({ name: "px-info-box", size: 22 }),
         Label({ text: "Get Info" }),
       ),
-      Box({ className: "cb-talk-actionbar-spacer" }),
-      Button(
+      // Spacer pushes Send to the right edge.
+      Box({ style: { flex: 1 } }),
+      ActionBtnPrimary(
         {
-          className:
-            "cb-talk-actionbtn cb-talk-actionbtn-primary cb-talk-im-send",
+          style: {
+            "@media (max-width: 768px)": {
+              minHeight: 48,
+              padding: "0 18px",
+              fontSize: 15,
+              flexDirection: "row",
+              gap: 6,
+              "& .px-icon": { width: 20, height: 20 },
+            },
+          },
           title: "Send (Enter)",
           ref: (el) => (els.send = el),
         },
@@ -577,7 +729,6 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
     minWidth: "content",
     minHeight: "content",
     isolated: true,
-    styles: [styleSheet],
     body: () => {
       const container = document.createElement("div");
       container.style.display = "contents";
@@ -587,7 +738,13 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
       const prevWin = activeWin.current;
       const prevCss = activeCss.current;
       activeWin.current = /** @type {any} */ (mountedWin);
-      activeCss.current = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      const css = makeEmotionInstance(/** @type {any} */ (mountedWin).$root);
+      activeCss.current = css;
+      // Stash per-window emotion css() onto the els bag so rowFor /
+      // appendSystemRow (called outside setup) can mint emotion
+      // classes for the imperative message DOM. state.css mirrors it
+      // for the per-conversation helpers.
+      els.css = css;
       try {
         render(() => ImBody({ els }), root);
       } finally {
@@ -608,6 +765,10 @@ export async function openFor(pubkey, { focusInput = true, bringToFront = true }
   state = {
     win,
     elements: els,
+    // Mirror the per-window emotion css() onto state so rowFor /
+    // appendSystemRow can mint classes from the appendSystemRow path
+    // (which receives `state`, not `els`).
+    css: els.css,
     pubkey,
     screenName,
     lastStatus: record?.status || "offline",
@@ -708,7 +869,7 @@ export async function onIncoming({ pubkey, screenName, msgId, body, ts }) {
   // indicator immediately — no point in showing "X is typing…" once
   // their message has landed.
   hideTyping(state);
-  const row = rowFor(null, false, screenName || state.screenName, body, storeTs, msgId);
+  const row = rowFor(null, false, screenName || state.screenName, body, storeTs, msgId, state);
   state.elements.log.appendChild(row);
   state.elements.log.scrollTop = state.elements.log.scrollHeight;
   if (state.win.classList.contains("active") && !state.win.classList.contains("minimized")) {
@@ -787,7 +948,7 @@ function renameWindow(win, screenName) {
 
 function appendSystemRow(state, text) {
   const row = document.createElement("div");
-  row.className = "cb-talk-msg-system";
+  row.className = state.css ? state.css(MSG_SYSTEM_STYLE) : "";
   row.textContent = text;
   state.elements.log.appendChild(row);
   state.elements.log.scrollTop = state.elements.log.scrollHeight;

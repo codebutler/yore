@@ -19,15 +19,38 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
 5. **Behavioral parity with the current desktop.** Every window-chrome feature (drag, resize, modal, sheet, dock, cluster, sticky, alwaysOnTop, utility, document-mode, noTitlebar, dragAnywhere) works from day one via the `Window({...})` widget's prop surface.
 6. **App-driven catalog rollout.** Build widgets only as apps need them. Filer first, then Calc, Text, Mail, Page+Sheet, Calendar+Viewer, then the long tail. The "what variants does Tabs need" question is answered by which apps actually use Tabs.
 
+### CSS model: widget styles ARE `style: {}` objects
+
+There are no CSS strings inside widgets. Each widget renders `Box` / `Text` / etc. with `style: {}` objects; emotion turns those into hashed class names at runtime. No `injectGlobalCss(WIDGET_CSS)`, no `*Sheet()` exports, no `app-styles.js` adoption plumbing. The widget IS its style objects.
+
+```js
+// js/lib/pc-ui-dom/widgets/sidebar.js — illustrative
+export function SidebarItem(props) {
+  return Box({
+    style: {
+      padding: "4px 8px",
+      cursor: "var(--cursor-pointer)",
+      "&:hover": { background: "rgb(var(--c-accent) / 0.1)" },
+      ...(props.active && { background: "rgb(var(--c-accent) / 0.2)", color: "rgb(var(--c-accent))" }),
+    },
+    onClick: () => props.onSelect?.(props.value),
+  }, props.label);
+}
+```
+
+The ONLY CSS files in the project are the three globals — `tokens.css` (custom properties), `cursors.css` (URL vars), `reset.css` (universal `*` reset, default font, body-text selectability) — because emotion can't express `:root`-scoped custom properties or `*`-universal selectors. Everything else lives in widget `style: {}` blocks.
+
 ### Why no Shadow DOM
 
-v1 used per-window Shadow DOM for CSS isolation. v2 drops it because SES handles the isolation that Shadow DOM was solving:
+v1 used per-window Shadow DOM for CSS isolation. v2 drops it because SES + emotion handle the isolation that Shadow DOM was solving:
 
 - Apps can't reach `document`, can't inject `<style>` tags, can't modify `document.adoptedStyleSheets`, can't call `Element.attachShadow()` (no DOM globals in the compartment).
-- Apps don't write CSS files — all styling flows through emotion `style: {}` which generates hashed class names. The per-window emotion instance namespaces them.
+- Apps don't write CSS — all styling flows through emotion `style: {}` which generates hashed class names. Hashes prevent cross-app conflicts.
 - The only CSS reaching the page is (a) framework-generated emotion classes (hashed, safe) and (b) the 3 system CSS files (tokens, cursors, reset — non-conflicting).
 
-What dropping Shadow DOM costs: defense-in-depth against browser-extension CSS injection (a low-priority threat — extensions have many other ways to mess with a page). What it saves: ~370 LOC across `app-styles.js`, `shadow-selection.js`, and scattered `composedPath()` walks; one CSS-injection path instead of two; `document.activeElement` and `document.getSelection()` work normally for contenteditable apps; Playwright + devtools + browser autofill all work without shadow-piercing.
+What dropping Shadow DOM costs: defense-in-depth against browser-extension CSS injection (low-priority threat — extensions have many other ways to mess with a page). What it saves: ~370 LOC across `app-styles.js`, `shadow-selection.js`, and scattered `composedPath()` walks; `document.activeElement` and `document.getSelection()` work normally for contenteditable apps; Playwright + devtools + browser autofill all work without shadow-piercing.
+
+Together with the no-CSS-strings rule above, the entire `app-styles.js` plumbing pattern from v1 (the `chromeSheet()` / `sidebarSheet()` / `toolbarSheet()` / `emptySheet()` / `shareStatusSheet()` / `selectSheet()` / `tableLegacySheet()` / `formControlsSheet()` / `utilitiesSheet()` collect-and-adopt pattern) disappears. `app-styles.js` itself is gone in v2.
 
 ## Non-goals
 

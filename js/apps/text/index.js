@@ -23,7 +23,6 @@ import {
   VStack,
   Statusbar,
   Box,
-  Label,
   Webview,
   Button,
   ShareStatus,
@@ -36,15 +35,13 @@ import { tooltip } from "../../tooltip.js";
 
 // pc-ui's body wrapper sheet (defineApp's default; multi-instance apps
 // can't use defineApp, but they still want the same `.pcui-app-body`
-// reset/flex column behavior since the body component uses it).
+// reset/flex column behavior since the body component uses it). This is
+// the ONLY sheet the text app adopts — every per-Box / banner / splitter
+// / statusbar rule lives inline as emotion `style: {...}` further down,
+// including the `& .cm-ySelectionInfo` override for y-codemirror's
+// remote-cursor name label (nested under the editor host so it adopts
+// into the same per-window emotion cache).
 const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
-
-// Adopted into this window's shadow root by mountWindow (via the manifest's
-// `styles`), not the global document — the window is isolated, so the
-// page's CSS can't leak in and ours can't leak out. Tokens/cursor vars
-// still inherit through the boundary; the shared base + glyphs come from
-// js/app-styles.js. Kept as a promise; resolveAppSheets awaits it.
-const styleSheet = importCss(import.meta.url, "./style.css");
 
 import {
   stat as vfsStat,
@@ -243,8 +240,9 @@ export function create() {
       width: wide ? 760 : 480,
       height: wide ? 460 : 360,
       isolated: true,
-      // pc-ui base body sheet first, then our app sheet.
-      styles: [appBodySheet, styleSheet],
+      // Only the shared pc-ui app-body sheet — everything app-specific is
+      // inline emotion (see TextBody). No per-app style.css anymore.
+      styles: [appBodySheet],
       body: () => {
         // The body holds a single placeholder div. The setup callback
         // (which runs after the shadow root + adopted sheets are in
@@ -602,7 +600,7 @@ export function create() {
       width: 480,
       height: 360,
       isolated: true,
-      styles: [appBodySheet, styleSheet],
+      styles: [appBodySheet],
       body: () => {
         const container = document.createElement("div");
         container.classList.add("pcui-app-body");
@@ -742,31 +740,92 @@ export function create() {
     });
 
     return VStack(
-      { className: "text-body" },
-      Label({
-        className: "text-banner",
-        hidden: () => state.bannerText == null,
-        text: () => state.bannerText || "",
-      }),
+      // Outer column — fill the cb-body shadow flex slot.
+      {
+        style: {
+          width: "100%",
+          height: "100%",
+          boxSizing: "border-box",
+          display: "flex",
+          flexDirection: "column",
+        },
+      },
+      // Read-only / share-session banner. Hidden when state.bannerText
+      // is null; otherwise renders an accent-tinted strip above the editor.
+      // Box (primitive) takes inline style + reactive text child; Label
+      // would force the recipe's `pcui-label` baseline which we don't
+      // want for a strip-of-text banner.
       Box(
         {
-          className: "text-split",
+          style: {
+            flex: "0 0 auto",
+            padding: "4px 10px",
+            background: "rgb(var(--c-accent) / 0.12)",
+            borderBottom: "1px solid rgb(var(--c-accent) / 0.35)",
+            color: "rgb(var(--c-fg) / 0.85)",
+            fontSize: "13px",
+            lineHeight: "1.2",
+          },
+          hidden: () => state.bannerText == null,
+        },
+        () => state.bannerText || "",
+      ),
+      Box(
+        // Editor + optional preview row. The column flex on the outer
+        // VStack gives this row the height between banner and statusbar.
+        {
+          style: {
+            flex: "1 1 auto",
+            display: "flex",
+            minHeight: 0,
+          },
           ref: (el) => {
             entry.splitEl = el;
           },
         },
         Box({
-          className: "text-area-wrap",
+          // Editor host. CodeMirror mounts .cm-editor as a direct child
+          // here (createCodeEditor in wireTextWindow). The nested `&
+          // .cm-ySelectionInfo` selector restyles y-codemirror's remote-
+          // cursor name label inside the editor: y-codemirror's baseTheme
+          // attaches into the CM view (StyleModule crosses the shadow
+          // boundary), but our app-level override belongs on the editor
+          // host so it nests inside the same per-window emotion cache.
+          style: {
+            flex: "1 1 0",
+            position: "relative",
+            minHeight: 0,
+            minWidth: 0,
+            "& .cm-ySelectionInfo": {
+              fontFamily: "'VT323', monospace",
+              fontSize: "13px",
+            },
+          },
           ref: (el) => {
             entry.areaWrapEl = el;
-            // The CodeMirror editor host lives here; createCodeEditor
-            // mounts its .cm-editor as a direct child of this div in
-            // wireTextWindow.
             entry.editorHost = el;
           },
         }),
         Box({
-          className: "text-splitter",
+          // Draggable 1px divider between editor and preview (wired in
+          // the ref via js/splitter.js). The track stays exactly 1px wide
+          // — hover and the `.is-dragging` class wireSplitter adds only
+          // re-tint it. A wider invisible ::before grab strip keeps the
+          // 1px line easy to grab.
+          style: {
+            flex: "0 0 1px",
+            position: "relative",
+            background: "rgb(var(--c-fg) / 0.18)",
+            cursor: "var(--cursor-col-resize)",
+            zIndex: 1,
+            "&::before": {
+              content: '""',
+              position: "absolute",
+              inset: "0 -4px",
+            },
+            "&:hover": { background: "rgb(var(--c-accent) / 0.6)" },
+            "&.is-dragging": { background: "rgb(var(--c-accent) / 0.6)" },
+          },
           hidden: () => !showPreviewPane(state),
           ref: (el) => {
             entry.splitterEl = el;
@@ -786,12 +845,30 @@ export function create() {
           },
         }),
         Box(
+          // Preview pane — flex column holding the sandboxed iframe. Shown
+          // only for .md / .html files when the toggle is on (`hidden`
+          // reactively toggles via showPreviewPane). The explicit `[hidden]`
+          // branch is required because the inline `display: flex` would
+          // otherwise override the browser default `[hidden]` rule and the
+          // pane would keep taking layout width.
           {
-            className: "text-preview",
+            style: {
+              flex: "1 1 0",
+              minWidth: 0,
+              display: "flex",
+              "&[hidden]": { display: "none" },
+            },
             hidden: () => !showPreviewPane(state),
           },
           Webview({
-            className: "text-preview-frame",
+            // Preview iframe. Webview defaults to `sandbox=""` so a user
+            // .html file's `<script>` can't run against the host page.
+            style: {
+              flex: "1",
+              width: "100%",
+              border: 0,
+              background: "var(--bg-window)",
+            },
             "aria-label": "Preview",
             ref: (el) => {
               entry.previewFrameEl = el;
@@ -800,27 +877,54 @@ export function create() {
         ),
       ),
       Statusbar(
-        { className: "text-status" },
-        Label({ className: "text-linecol", text: () => state.lineColText }),
-        Label({ className: "text-sep", text: "·" }),
-        Label({ className: "text-words", text: () => state.wordsText }),
-        Label({ className: "text-sep", text: "·" }),
-        Label({ className: "text-chars", text: () => state.charsText }),
+        {},
+        Box(
+          // Line/col counter — tabular-nums so digits don't reflow as the
+          // counter advances. Plain Box (not Label) because the pc-ui
+          // Label widget doesn't accept inline `style:` yet — Box is the
+          // primitive that does, and the Statusbar's `& > *` rule covers
+          // the truncate/min-width treatment regardless of child element.
+          { style: { fontVariantNumeric: "tabular-nums" } },
+          () => state.lineColText,
+        ),
+        Box({ style: SEP_STYLE }, "·"),
+        Box({}, () => state.wordsText),
+        Box({ style: SEP_STYLE }, "·"),
+        Box(
+          { style: { fontVariantNumeric: "tabular-nums" } },
+          () => state.charsText,
+        ),
         Button({
-          className: () =>
-            "text-preview-toggle" + (state.previewOn ? " is-active" : ""),
+          // Preview-toggle eye — right-aligned via margin-left:auto, just
+          // left of the share-status chip. Borderless, accent-colored when
+          // the toggle is on; tooltip text follows the state.
+          style: () => ({
+            marginLeft: "auto",
+            flex: "0 0 auto",
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "1px 3px",
+            border: 0,
+            background: "transparent",
+            color: state.previewOn ? "rgb(var(--c-accent))" : "inherit",
+            "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
+            "& .px-icon": { width: "15px", height: "15px" },
+          }),
           hidden: () => !previewKindForPath(state.path),
           "aria-pressed": () => (state.previewOn ? "true" : "false"),
           onClick: () => {
             state.previewOn = !state.previewOn;
           },
           ref: (el) => {
-            // Tooltip text follows the toggle state; the icon swap
-            // (px-eye ↔ px-eye-off) is reactive on the inner Box.
             createEffect(() => {
               tooltip(el, state.previewOn ? "Hide preview" : "Show preview");
             });
           },
+          // Icon swap (px-eye ↔ px-eye-off) — the px-* glyph classes are
+          // adopted globally via css/icons.css and inherit through the
+          // shadow boundary as utility selectors. Reactive className via
+          // a function-valued style is the cheapest way to swap glyphs.
           label: Box({
             style: () => ({
               className: "px-icon " + (state.previewOn ? "px-eye" : "px-eye-off"),
@@ -837,6 +941,11 @@ export function create() {
       ),
     );
   }
+
+  // Statusbar separator dot — repeats inline three times, so factored
+  // out as a constant rather than promoted to a styled() helper (this
+  // is the only place it lives).
+  const SEP_STYLE = { opacity: 0.45, padding: "0 2px" };
 
   function showPreviewPane(state) {
     return !!previewKindForPath(state.path) && state.previewOn;

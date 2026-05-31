@@ -12,7 +12,14 @@
  */
 export function createVideoBackend({ stage, callbacks }) {
   const el = document.createElement("video");
-  el.className = "flick-video";
+  // Was `.flick-video` — fill stage, contain to preserve aspect, black bg.
+  el.style.display = "block";
+  el.style.maxWidth = "100%";
+  el.style.maxHeight = "100%";
+  el.style.width = "100%";
+  el.style.height = "100%";
+  el.style.objectFit = "contain";
+  el.style.background = "#000";
   el.playsInline = true;
   el.preload = "metadata";
   stage.appendChild(el);

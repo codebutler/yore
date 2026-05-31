@@ -17,7 +17,7 @@
 // window — same pattern as Player's main window.
 
 import { createMutable, onCleanup } from "solid-js";
-import { defineApp, importCss, VStack, Box, Button, Icon } from "pc-ui";
+import { defineApp, VStack, Box, Button, Icon } from "pc-ui";
 import { resolveIconUrl } from "../../lib/pc-ui-recipes/icon.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 
@@ -31,7 +31,80 @@ import { tooltip } from "../../tooltip.js";
 import { storage } from "../../app-state.js";
 import { readURL as vfsReadURL } from "../../vfs/index.js";
 
-const styleSheet = importCss(import.meta.url, "./style.css");
+// Was `.flick-body`. The grid + min sizes drive the whole window's layout.
+const FLICK_CHROME = "rgb(var(--c-accent) / 0.4)";
+const FLICK_CHROME_SOFT = "rgb(var(--c-accent) / 0.18)";
+const bodyStyle = {
+  display: "grid",
+  gridTemplateRows: "1fr auto",
+  width: "100%",
+  height: "100%",
+  minWidth: 520,
+  minHeight: 280,
+  background: "var(--bg-window)",
+  boxSizing: "border-box",
+};
+const stageStyle = {
+  background: "#000",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  overflow: "hidden",
+};
+const screenStyle = {
+  margin: 0,
+  color: "#b6ffb6",
+  // Courier is what Simon Jansen built ASCIImation in.
+  fontFamily: "'Courier', 'Courier New', monospace",
+  lineHeight: 1.0,
+  letterSpacing: 0,
+  whiteSpace: "pre",
+  textAlign: "left",
+  // width + font-size are set inline from JS to lock the screen at the
+  // canonical 67-col × 13-row frame box.
+};
+const transportStyle = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  padding: "6px 8px",
+  borderTop: `1px solid ${FLICK_CHROME}`,
+  background: "var(--bg-button)",
+};
+// Was `.flick-btn`. Playing-state branch toggles via inline mutation below
+// (no nested `&.is-playing` rule — we drive bg/color imperatively to avoid
+// adding another class to the button host).
+const btnStyle = {
+  height: 22,
+  padding: "0 10px",
+  border: `1px solid ${FLICK_CHROME}`,
+  background: "var(--bg-window)",
+  color: "rgb(var(--c-accent))",
+  fontFamily: "'VT323', monospace",
+  fontSize: 14,
+  letterSpacing: "0.04em",
+  lineHeight: 1,
+  cursor: "var(--cursor-pointer)",
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+  "&:hover": { background: FLICK_CHROME_SOFT },
+  "&:active": { background: FLICK_CHROME, color: "var(--bg-window)" },
+};
+const seekSlotStyle = {
+  flex: 1,
+  display: "flex",
+  alignItems: "center",
+  "& .cb-seek": { flex: 1 },
+};
+const progressStyle = {
+  fontFamily: "'VT323', monospace",
+  fontSize: 14,
+  color: "rgb(var(--c-accent) / 0.85)",
+  letterSpacing: "0.04em",
+  minWidth: 96,
+  textAlign: "right",
+};
 
 // Canonical ASCIImation viewport. Jansen's original player ran at a
 // fixed 67×13 grid; locking the on-screen <pre> to those dimensions
@@ -69,6 +142,8 @@ function Flick() {
   /** @type {HTMLButtonElement | null} */
   let playBtnEl = null;
   /** @type {HTMLElement | null} */
+  let playIconEl = null;
+  /** @type {HTMLElement | null} */
   let progressEl = null;
   /** @type {ReturnType<typeof SeekBar> | null} */
   let seek = null;
@@ -83,8 +158,17 @@ function Flick() {
   function setPlayIcon(playing) {
     state.playing = playing;
     if (!playBtnEl) return;
-    playBtnEl.classList.toggle("is-playing", playing);
-    const icon = /** @type {HTMLElement|null} */ (playBtnEl.querySelector(".flick-play-icon"));
+    // Was `.flick-play.is-playing { background, color }` — apply inline
+    // since the button doesn't have a per-state class anymore.
+    if (playing) {
+      playBtnEl.style.background = FLICK_CHROME;
+      playBtnEl.style.color = "var(--bg-window)";
+    } else {
+      playBtnEl.style.background = "var(--bg-window)";
+      playBtnEl.style.color = "rgb(var(--c-accent))";
+    }
+    // Captured at render time below — `playIconEl` is the Icon's <span>.
+    const icon = playIconEl;
     if (!icon) return;
     const url = resolveIconUrl(playing ? "pixelarticons/v1:pause" : "play");
     icon.style.maskImage = `url(${url})`;
@@ -260,18 +344,30 @@ function Flick() {
     onCleanup(() => /** @type {any} */ (win).setKeyHandler?.(null));
   }
 
+  // Icon node captured by ref so setPlayIcon can swap its mask-image.
+  // Per-icon styling — was `.flick-play-icon { font-size: 11px }` — is
+  // applied via the ref since Icon's API doesn't surface `style:`.
+  const playIcon = Icon({
+    name: "play",
+    size: 11,
+    ref: (el) => {
+      playIconEl = el;
+      el.style.fontSize = "11px";
+      el.style.lineHeight = "1";
+    },
+  });
   return VStack(
-    { className: "flick-body" },
+    { style: bodyStyle },
     Box(
       {
-        className: "flick-stage",
+        style: stageStyle,
         ref: (el) => {
           stageEl = el;
           installResizeObserver();
         },
       },
       Box({
-        className: "flick-screen",
+        style: screenStyle,
         "aria-hidden": "true",
         ref: (el) => {
           screenEl = /** @type {any} */ (el);
@@ -280,19 +376,19 @@ function Flick() {
       }),
     ),
     Box(
-      { className: "flick-transport" },
+      { style: transportStyle },
       Button({
-        className: "flick-btn flick-play",
+        style: btnStyle,
         onClick: () => togglePlay(),
         ariaLabel: "Play / Pause",
         ref: (el) => {
           playBtnEl = /** @type {any} */ (el);
           tooltip(playBtnEl, "Play / Pause");
         },
-        label: Icon({ name: "play", size: 11, className: "flick-play-icon" }),
+        label: playIcon,
       }),
       Box({
-        className: "flick-seek-slot",
+        style: seekSlotStyle,
         ref: (slot) => {
           seek = SeekBar({
             ariaLabel: "Seek",
@@ -311,7 +407,7 @@ function Flick() {
         },
       }),
       Box({
-        className: "flick-progress",
+        style: progressStyle,
         "aria-live": "off",
         ref: (el) => {
           progressEl = el;
@@ -337,7 +433,6 @@ function formatTime(ms) {
 const factory = defineApp({
   id: "flick",
   title: "Flick",
-  styles: [styleSheet],
   component: Flick,
 });
 

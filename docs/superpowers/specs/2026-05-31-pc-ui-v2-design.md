@@ -222,9 +222,9 @@ export function App() {
 
 - **`js/lib/pc-ui/`** — universal layer. Primitives + universal widgets that work on any backend.
 - **`js/lib/pc-ui-dom/`** — DOM backend. The renderer (Solid universal renderer + per-window emotion + Shadow DOM mount) plus every widget that's DOM-specific.
-- **`js/lib/pc-os/`** — services apps consume via SES module map. Thin facades over implementations in `js/system/`.
+- **`js/lib/pc-os/`** — services apps consume via SES module map. **Curated facades over `js/system/services/*` — the services themselves are carried wholesale from v1.** The facade IS the API surface apps see; the implementation behind it is v1's working code (network, identity, mail, buddies, collab/y-session, audio, midi, file-opener, url-schemes, external-drop, window-clusters, dialog hosts, vfs, …). The job of each `pc-os/*` module signature in this spec is **faithful exposure of what v1 already provides**, not invention.
 - **`js/lib/pc-os-widgets/`** — optional widget libraries apps import as needed. `files` (PathBar, ViewToggle, FolderView). `collab` (CollabStatus chip + ShareInfoDialog + createCollabController).
-- **`js/system/`** — framework code. NOT sandboxed. Builds the boot sequence, registry, taskbar, desktop, start menu, window manager, modal host, sandbox host. Uses pc-ui widgets for its own chrome. The only place lint allows `document.*` access.
+- **`js/system/`** — framework code. NOT sandboxed. Builds the boot sequence, registry, taskbar, desktop, start menu, window manager, modal host, sandbox host. Uses pc-ui widgets for its own chrome. **`js/system/services/*` houses the carried-from-v1 implementation behind each `pc-os/*` facade.** The only place lint allows `document.*` access.
 - **`js/apps/<id>/`** — each app, loaded into its own SES Compartment when launched.
 
 ### Sandboxing
@@ -1601,30 +1601,128 @@ followById(
 
 ### `pc-os/network`
 
+Facade over `js/network/{index,presence,sounds}.js` (~1,374 LOC carried wholesale). Owns Trystero singleton, the dial-up modal lifecycle, the WebRTC + relay reachability probes, the presence protocol helper, the instrumented `joinRoom` (peer-event fan-out + tx/rx counters + message log), the tray icon, the mock-net for tests, and the diagnostics API the Internals app consumes.
+
 ```ts
 import type { Room } from "@trystero-p2p/core";  // shape only; actual import inside service
 
-ensureOnline(): Promise<void>;                    // opens dial-up modal if offline
-isOnline(): boolean;
-onConnectionChange(handler: (online: boolean) => void): () => void;
+// ── Connection state machine ────────────────────────────────────────
+//
+// v1's three-state machine (offline / connecting / online) + last
+// error code. `online` is the "ready to joinRoom" state; `connecting`
+// is shown while the dial-up modal is up; `offline` is the initial /
+// disconnected state.
 
-// Trystero room factory with TURN/relay config pre-injected
+type ConnectionState = "offline" | "connecting" | "online";
+type ConnectionError =
+  | "webrtc-blocked"            // local WebRTC unavailable / disabled
+  | "relays-unreachable"        // none of the configured signaling relays answered
+  | "cancelled"                 // user pressed Cancel on the modal
+  | "network-down"              // browser reported offline
+  | null;
+
+ensureOnline(opts?: { silent?: boolean }): Promise<void>;
+                                              // resolves when state === "online"
+                                              // opts.silent: don't auto-open the modal
+                                              // (caller will render its own UI)
+isOnline(): boolean;
+getConnectionState(): ConnectionState;
+getLastError(): ConnectionError;
+disconnect(): void;                           // user-initiated; flips to "offline"
+onStateChange(handler: (state: ConnectionState, lastError: ConnectionError) => void): () => void;
+
+// Bus topics fired by the network service. Apps that want the broker
+// pattern subscribe via pc-os/bus.on(TOPIC_*, handler):
+readonly TOPIC_NETWORK_STATE: string;         // (state, lastError) payload
+readonly TOPIC_NETWORK_PEER_STATS: string;    // per-room aggregate (peer count, tx/rx)
+readonly TOPIC_NETWORK_MESSAGE: string;       // per-message log entry (Internals consumer)
+
+// ── Trystero room factory ────────────────────────────────────────────
+//
+// Instrumented wrapper around `trystero.joinRoom`. Adds:
+//   - peer-event fan-out (multiple subscribers can call onPeerJoin/
+//     onPeerLeave on the same room without clobbering each other —
+//     v1 plain Trystero is last-writer-wins)
+//   - per-room TX/RX byte counters (drives Internals' diagnostics)
+//   - message log ring buffer (the network service tags every
+//     send/recv with the room id + action, ring caps at 200 entries)
+//   - SELF loopback symbol (sends addressed to SELF re-enter the
+//     room's recv side locally — used by mail self-addressed envelopes)
+//   - TURN/relay config pre-injected (no per-call config)
+
 joinRoom(config: { appId: string; password?: string }, roomId: string): Room;
 
-// Presence — periodic broadcast of liveness for the calling app (per-room).
-// Distinct from `pc-os/buddies.broadcastPresence` which carries roster
-// status (online/away) regardless of room.
+readonly SELF: symbol;                        // pass as peerId target for self-loopback
+
+// Direct access to the Trystero module (the raw `joinRoom`,
+// `getRelaySockets`, etc.) for advanced diagnostic use cases.
+// Internals + collab/y-session use this for socket-level introspection;
+// the lint allowlist permits it inside `js/system/services/*` and
+// inside any `pc-os/*` consumer that explicitly requests it via the
+// manifest `requires: ["pc-os/network/trystero"]` flag.
+getTrystero(): typeof Trystero;
+
+// ── Presence protocol helper ─────────────────────────────────────────
+//
+// `installPresenceProtocol` is the proven pattern: send your local
+// state targeted to every peer on join, retry N times with backoff
+// in case of mid-room churn, and heartbeat every `heartbeatMs` so
+// long-lived rooms don't drift. Apps supply `build()` (compute the
+// current state to broadcast) and `recv(payload, peerId)` (apply
+// remote state into the app's roster). Returns a `{ stop }` handle.
+//
+// Consumed by: collab/y-session.js, buddies, mail, doom, wire, net-fs,
+// net-web. Without this helper, each app re-implements the dance.
+
+installPresenceProtocol(room: Room, opts: {
+  action: string;                             // Trystero action name (e.g. "presence")
+  heartbeatMs?: number;                       // default 15_000
+  retryDelays?: number[];                     // default [1_000, 3_000, 6_000]
+  build: () => any | null;                    // your local state; null skips broadcast
+  recv: (payload: any, peerId: string) => void;
+}): { stop(): void };
+
+// ── Convenience presence ─────────────────────────────────────────────
+//
+// Thin wrapper around installPresenceProtocol for the simple case
+// (single per-room state, no custom retry/heartbeat). Apps that need
+// finer control use installPresenceProtocol directly.
 broadcastPresence(state: { roomId: string; payload?: any }): void;
 getPresence(roomId: string): Promise<Array<{ peerId: string; payload: any }>>;
 
-// WebSocket-shaped channel over Trystero. Used by WASM apps (Doom) that
-// bundle code expecting `globalThis.WebSocket` — under SES the app
-// cannot mutate the global, so instead the WASM shim binds to instances
-// returned by this factory. The returned object satisfies enough of the
-// `WebSocket` interface to substitute via `instanceof`-free WASM glue:
-// EventTarget (addEventListener/removeEventListener), readyState +
-// constants, send/close, the four on* handler properties. Multiplexed
-// across one Trystero room per roomId.
+// ── Activity / tray ──────────────────────────────────────────────────
+//
+// noteActivity() pulses the tray icon's signal-strength glyph briefly
+// when network traffic flows. Throttled — frequent calls coalesce into
+// one pulse per ~200ms. Tray icon registration + click + context-menu
+// (Reconnect / Disconnect / Status…) are owned by the network service,
+// not by user apps.
+noteActivity(): void;
+
+// ── Mock-net (test harness) ──────────────────────────────────────────
+//
+// When `?mocknet=1` is on the URL, the WebRTC + relay reachability
+// probes short-circuit to success and `ensureOnline()` resolves
+// immediately. Visual-regression + Playwright runs use this so the
+// dial-up modal's post-connect UI is reachable without real signaling.
+readonly MOCK_NET: boolean;                   // matches `?mocknet=1`
+
+// ── Diagnostics (Internals app) ──────────────────────────────────────
+//
+// Used by the Internals app's Network tab. Reactive read-only state.
+getConnections(): Array<{ roomId: string; appId: string; peerCount: number; txBytes: number; rxBytes: number }>;
+getPeerStats(roomId: string): Array<{ peerId: string; rtt?: number; txBytes: number; rxBytes: number; lastSeen: number }>;
+getMessageLog(): Array<{ ts: number; roomId: string; action: string; dir: "tx" | "rx"; peerId: string | null; bytes: number }>;
+clearMessageLog(): void;
+
+// ── WebSocket-shaped channel over Trystero ──────────────────────────
+//
+// Used by WASM apps (Doom) that bundle code expecting `globalThis.WebSocket`.
+// Under SES the app cannot mutate the global; the WASM shim binds to
+// instances returned by this factory. The returned object satisfies
+// the WebSocket interface (EventTarget + readyState constants + send/
+// close + the four on* handler properties) so the WASM glue's
+// prototype-shimming works. Multiplexed across one Trystero room per roomId.
 openWebSocket(roomId: string, opts?: { protocols?: string[] }): NetWebSocket;
 
 interface NetWebSocket extends EventTarget {
@@ -1649,6 +1747,12 @@ NetWebSocket.OPEN: 1;
 NetWebSocket.CLOSING: 2;
 NetWebSocket.CLOSED: 3;
 ```
+
+**TURN config.** v1's `TURN_SERVERS` const (`js/network/index.js`) lists the public free Metered openrelay endpoints. The service injects this into every Trystero `joinRoom` call so apps don't think about TURN. Apps that pass their own `turnConfig` to `joinRoom` win; otherwise the central list is used. Lives in system code, not in app surface.
+
+**Dial-up modal.** The network service owns the modal — its mount, show/hide, the Connect / Cancel / Retry / Disconnect buttons, the "Reaching relays (N/M)…" progress text, the live stats panel (peers / rooms / relays / tx / rx), the modem screech + DTMF audio pacing, and the error banner ("Last attempt failed: <error>"). Apps trigger it implicitly via `ensureOnline()`; the modal is system-mounted and owned. See `NetworkDialUpModal` in the system-widgets section.
+
+**WebRTC + relay probes.** v1's `probeWebrtc` (multi-STUN with `onHost` + `onSrflx` callbacks) and `probeRelays` (parallel reachability checks against each signaling URL) run during `connecting`. These are system-internal — the only app-visible result is the connection-state transition + `lastError` code.
 
 ### `pc-os/identity`
 
@@ -2490,24 +2594,57 @@ Backs Butler's LLM inference worker today and any future heavy-compute app. The 
 
 ## What carries over from the v1 branch
 
-The v1 branch (`claude/jolly-sagan-aH8AO`) is treated as proof-of-concept. Specifically reusable:
+**~70% of v1's source code is kept wholesale.** What gets rewritten is the UI layer (widgets + app code + per-window CSS plumbing) on top. The services, vendored deps, build infrastructure, and one big paint scaffold all carry over.
 
-| What | Where it lives now | Why kept |
+### Service implementations (kept; `js/system/services/*`)
+
+Every `pc-os/*` facade in this spec is a thin, curated wrapper over one of these. The audit work that uncovered `pc-os/yjs`'s missing surface revealed the same pattern across every service: v1 has the code, the spec's job is faithful exposure.
+
+| `pc-os/*` facade | Carried-from-v1 implementation (LOC) | What it provides |
 |---|---|---|
-| Solid universal renderer + per-window emotion + Shadow DOM | `js/lib/pc-ui-dom/{renderer,emotion-css,inject-global}.js` | The core works; the failure was the catalog + app shape on top of it |
-| VFS implementation | `js/vfs/` → `js/system/services/vfs/` | Solid; no change needed |
-| Cross-app services (identity, mail, buddies, network) | `js/mail/`, `js/buddies/`, `js/network/`, `js/identity.js` → `js/system/services/*` | Protocol + state; UI was peeled off |
-| Vendored deps + build pipeline | `vendor/` + `vendor/build.sh` | Stable; same toolchain |
-| Service worker (sw.js) | `sw.js` (defeats GitHub Pages' fixed `max-age=600` so ordinary reload picks up new deploys) | Extended in Phase 0 to add the `.ts` / `.tsx` transpile path (sucrase) — same SW, two responsibilities. |
+| `pc-os/vfs` | `js/vfs/` (~1.2k) | mount table, file types (folder/alias/note/image/music/movie/file), network shares under `/Network/<peer>/`, drafts, recents, events, `followById` |
+| `pc-os/network` | `js/network/index.js` (~1k), `presence.js` (~105), `sounds.js` (~213) | Trystero singleton + instrumented `joinRoom`, dial-up modal w/ Connect/Cancel/Retry, state machine, `installPresenceProtocol`, TURN config, WebRTC + relay probes, `getTrystero` escape hatch, tray + signal-strength glyph, diagnostics (peer stats, message log) |
+| `pc-os/identity` | `js/identity.js` | Ed25519 + X25519 keypairs, IDB persistence, profile, prefs, sign/verify |
+| `pc-os/mail` | `js/mail/` (~5 modules) | envelope protocol, threading, drafts, attachments, send, identity, preview-renderer registry |
+| `pc-os/buddies` | `js/buddies/{net,presence,protocol,sounds,debug}.js` (~835) | lobby join/leave, roster + presence (`TOPIC_PRESENCE_CHANGED`), IM channel (send/recv/ack/read/typing/invite/warn), chat rooms (topic/kick/backfill/meta), `setRoomList`, auto-away, screensaver bridge, sounds (door open/slam/ding/knock), `encryptForPeer`/`decryptFromPeer`, password-key derivation |
+| `pc-os/yjs` | `js/collab/{y-session,doc-collab,invite,text-diff,model-diff,share-dialogs}.js` (~1.2k) | full Yjs surface, joinSession lifecycle, createDocCollab high-level helper, invite crypto, text + model diff helpers, cursor color resolver |
+| `pc-os/audio` | `js/audio.js`, `js/midi-fluidsynth.js` | managed AudioContext, master gain, master analyser, script/worklet loaders, playMedia + MediaController, master volume |
+| `pc-os/midi` | `js/midi-fluidsynth.js` | FluidSynth engine, soundfont loading |
+| `pc-os/dialog`, `pc-os/files`, `pc-os/menu` | `js/dialog.js`, `js/file-picker.js`, `js/menu.js`, `js/quick-look.js`, `js/properties-window.js` | imperative dialog helpers, file picker, menus, Quick Look, Properties |
+| `pc-os/intent` | `js/file-opener.js`, `js/url-schemes.js`, `js/external-drop.js`, `js/app-registry.js` | full file-type resolver chain (alias indirection, shortcut, creator override, `appForType` reverse lookup, "Can't open" error), URL-scheme dispatcher (implicit `id = scheme`, explicit overrides, `#link=` web-link wrapper), external-drop pipeline (magic-byte sniff, kind→record routing, FileSystemFileHandle preservation) |
+| `pc-os/window` | `js/window-clusters.js` (~321) + `js/window-manager/*` + `js/window-actions.js` | cluster algorithm (drag-together, edge-snap, reflow, cycle guard), bring-to-front + cluster co-activation, `userClosed` persistence, save/restore positions |
+| `pc-os/tray`, `pc-os/storage`, `pc-os/time`, `pc-os/lifecycle`, `pc-os/bus`, `pc-os/notifications`, `pc-os/clipboard`, `pc-os/keyboard`, `pc-os/media` | various `js/*` modules | each a thin facade over the existing helper module |
+| `pc-os/wallpaper`, `pc-os/screensaver` | `js/canvas-grid.js`, `js/desktop-obstacles.js`, `js/screensaver-orchestrator.js` | layer registration, obstacle mask, grid cell size, idle-trigger lifecycle |
+| `pc-os/net-fs`, `pc-os/net-web`, `pc-os/wren` | `js/net-fs/`, `js/net-web/`, `js/wren/` | P2P file share, web-site publishing, Wren VM |
+| `pc-os/pdf`, `pc-os/llm`, `pc-os/worker` | wraps `vendor/pdfjs/`, `vendor/web-llm/`, system-level worker spawn | PDF rendering, LLM inference, compute workers |
+| `pc-os/canvas` | `js/lib/pc-ui-canvas/skia.js` + `vendor/canvaskit/` | Skia paint/path/image factories, font registry, video-frame ingest |
+
+### Other kept infrastructure
+
+| What | Where it lives | Why |
+|---|---|---|
+| Solid universal renderer + per-window emotion + Shadow DOM | `js/lib/pc-ui-dom/{renderer,emotion-css,inject-global}.js` | Renderer core works |
+| Vendored deps | `vendor/yjs/`, `vendor/trystero/`, `vendor/canvaskit/`, `vendor/tanstack-table/`, `vendor/pdfjs/`, `vendor/web-llm/`, `vendor/doom/`, `vendor/wren/`, `vendor/fluidsynth/`, etc. | Plus `vendor/sucrase/` added in Phase 0 |
+| Build pipeline | `vendor/build.sh` + bun + `vendor/package.json` | Stable; same toolchain |
+| Service worker | `sw.js` | Phase 0 extends it to add the `.ts` / `.tsx` transpile path (sucrase); same SW, two responsibilities |
 | Visual diff harness | `scripts/visual/` | Reused as-is |
 | Tokens + cursors + reset | `css/tokens.css`, `css/cursors.css`, `css/reset.css` | Final state of v1's Phase 4 |
-| Window-chrome behavioral spec | Distilled from `js/components/cb-window.js` (v1) into prose in this spec | The new Window widget implements this spec from scratch |
-| Window cluster / dock behavior | Distilled from `js/window-clusters.js` (v1, ~320 LOC: reflow, dock-target discovery, drag-together, save/restore, auto-bottom-chain default) into the Window widget's behavioral contract | Behavior carries; implementation rewritten as part of the new Window widget |
-| Webview widget | `js/lib/pc-ui-dom/widgets/webview.js` (v1) | Concept correct; needs `onLoad` callback added |
-| `styled()` factory | `js/lib/pc-ui/styled.js` (v1) | Correct shape |
-| Skia / CanvasKit-wasm scaffold | `js/lib/pc-ui-canvas/{skia,paint,yoga-bind,css-parse,hit-test,define-app}.js` + `vendor/canvaskit/` | Skia binding + font registry + paint engine + Yoga layout glue + CSS parser. Backs `pc-os/canvas` in v2 and the canvas-rendered backend in the secondary spec. |
+| Webview widget impl | `js/lib/pc-ui-dom/widgets/webview.js` | Concept correct; needs `onLoad` callback added |
+| `styled()` factory | `js/lib/pc-ui/styled.js` | Correct shape |
+| Skia / CanvasKit scaffold | `js/lib/pc-ui-canvas/{skia,paint,yoga-bind,css-parse,hit-test,define-app}.js` | Skia binding + Yoga layout + lightningcss parser. Backs `pc-os/canvas` + the canvas-rendered backend. |
 
-Explicitly NOT carried over: the rest of the v1 widget files, the per-app UI code, the cb-* custom element registrations (kept on v1 as Inert tags for legacy CSS selectors; new code uses real widgets from day one).
+### What IS being rewritten
+
+- All UI widgets (`cb-window`, `cb-table`, `cb-sidebar`, `cb-tabs`, …) → pc-ui catalog widgets
+- All app code (`js/apps/*`) → `.tsx` using pc-ui declaratively
+- Per-window CSS plumbing (`app-styles.js`, `injectGlobalCss`) → emotion-css per shadow root
+- Window widget impl (currently spread across cb-window.js + app-mount.js + window-actions.js — but the cluster algorithm in `window-clusters.js` is kept)
+- `h()` calls → JSX
+- JSDoc types → real TS types
+- SES sandbox-host (new)
+- `pc-os/*` facade module map (new — exposes the kept services)
+
+Explicitly NOT carried over: the rest of the v1 widget files, the per-app UI code, the cb-* custom element registrations (kept on v1 as inert tags for legacy CSS selectors; new code uses real widgets from day one).
 
 ## Lessons from v1 (informing this spec)
 

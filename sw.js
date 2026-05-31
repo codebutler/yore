@@ -35,6 +35,13 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (url.pathname.endsWith(".ts") || url.pathname.endsWith(".tsx")) {
+    // `?raw` passthrough: the sandbox-host fetches app source untranspiled so
+    // it can transpile to CommonJS itself (SES Compartment evaluates a CJS
+    // program with a host-controlled require, not a browser ESM import).
+    if (url.searchParams.has("raw")) {
+      event.respondWith(fetch(req, { cache: "no-cache" }));
+      return;
+    }
     event.respondWith(transpileAndServe(req, url.pathname));
     return;
   }

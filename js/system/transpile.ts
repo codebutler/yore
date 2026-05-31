@@ -20,3 +20,22 @@ export function transpileSource(src: string, pathname: string): string {
   });
   return out.code;
 }
+
+// CommonJS transpile for SES Compartment evaluation. The Compartment evaluates
+// a program (not a browser ESM import — this SES build ships no ModuleSource),
+// so app source must use `require(...)`/`exports`, where the sandbox-host
+// supplies a `require` resolving `pc-ui` / `pc-os/*` / the jsx-runtime to the
+// host module map. The extra "imports" transform rewrites ESM import/export
+// into require/exports.
+export function transpileToCjs(src: string, pathname: string): string {
+  const out = transform(src, {
+    transforms: pathname.endsWith(".tsx")
+      ? ["typescript", "jsx", "imports"]
+      : ["typescript", "imports"],
+    jsxRuntime: "automatic",
+    jsxImportSource: "/js/lib/pc-ui",
+    production: true,
+    filePath: pathname,
+  });
+  return out.code;
+}

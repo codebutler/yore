@@ -57,9 +57,12 @@ export function mountWidget(
   shadowRoot: ShadowRoot,
   css: (s: object) => string,
 ): () => void {
-  const dispose: unknown = r.render(
-    () => withActiveCss(css, tree),
-    shadowRoot as unknown as HTMLElement,
+  // Wrap the WHOLE r.render in the active-css scope: Solid resolves component
+  // bodies (where primitives call activeCss) during render's synchronous pass,
+  // which is after the inner tree() thunk returns its createComponent wrapper.
+  // Scoping only the thunk would exit before those bodies execute.
+  const dispose: unknown = withActiveCss(css, () =>
+    r.render(tree, shadowRoot as unknown as HTMLElement),
   );
   return dispose as () => void;
 }

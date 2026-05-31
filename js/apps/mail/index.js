@@ -1,16 +1,16 @@
 // Mail — Outlook Express–style three-pane client (folders / list / preview).
-// Real-port to pc-ui: defineApp factory, Solid `createMutable` reactive
-// state, declarative shell via the pc-ui widget catalog (Box / VStack /
-// HStack / Label / Icon / Sidebar / Toolbar / Statusbar / Table / Webview /
-// Empty / Button). The Table message list and the preview Webview stay
+// Phase 2 styling port: every className is gone — styling lives entirely
+// in inline `style: {}` bags plus a single `styled(Box, …)` helper for
+// the splitter divider (the only repeating shape, two orientation
+// variants). The Table message list and the preview Webview stay
 // imperative (refs + direct mutation in selectFolder/selectMessage) —
-// Table's IDL setter API is set-columns/set-data, and the preview body is
-// foreign HTML content piped into a sandboxed Webview via `iframe.srcdoc`.
+// Table's IDL setter API is set-columns/set-data, and the preview body
+// is foreign HTML content piped into a sandboxed Webview via
+// `iframe.srcdoc`.
 
 import { createMutable, onMount, onCleanup } from "solid-js";
 import {
   defineApp,
-  importCss,
   Box,
   VStack,
   HStack,
@@ -24,6 +24,7 @@ import {
   Empty,
   Table,
   Webview,
+  styled,
 } from "pc-ui";
 
 import { tooltip } from "../../tooltip.js";
@@ -44,13 +45,21 @@ import { openCompose } from "./compose.js";
 import { ensureTray, updateUnread } from "./tray.js";
 import { wireSplitter } from "../../splitter.js";
 
-// Same per-URL-cached sheets the compose sub-window adopts (importCss
-// dedupes by URL). The Table widget owns its own styling now (per-window
-// emotion css() for declarative `Table()` calls — Mail's message list is
-// pure declarative), so no cb-table.css adoption is needed here.
-const styleSheet = importCss(import.meta.url, "./style.css");
-
 const FOLDERS = ["Inbox", "Outbox", "Sent", "Drafts"];
+
+// Splitter divider — the thin draggable bar between two resizable panes.
+// Repeats with two orientation variants (vertical / horizontal); the
+// styled() helper captures the shared base (hover tint + the
+// .is-dragging state class js/splitter.js stamps during pointer
+// capture) and each call site supplies the orientation-specific cursor.
+const SplitterBase = styled(Box, {
+  background: "transparent",
+  flex: "0 0 4px",
+  zIndex: 1,
+  "&:hover, &.is-dragging": {
+    background: "rgb(var(--c-accent) / 0.4)",
+  },
+});
 
 // Base srcdoc styling for the preview Webview. Foreign content runs in
 // a sandboxed iframe — adopted parent-shadow stylesheets can't reach it —
@@ -207,8 +216,15 @@ function Mail() {
           const wrap = document.createElement("span");
           wrap.appendChild(document.createTextNode(r.envelope.subject || "(no subject)"));
           if (folder === "Outbox") {
+            // Outbox "queued" / "attempts: N" status chip — styled
+            // inline (no external rule to chase).
             const status = document.createElement("span");
-            status.className = "mail-list-status";
+            status.style.display = "inline-block";
+            status.style.marginLeft = "6px";
+            status.style.fontSize = "10px";
+            status.style.padding = "0 4px";
+            status.style.background = "rgb(var(--c-accent) / 0.2)";
+            status.style.borderRadius = "3px";
             status.textContent =
               r.envelope.attempts > 0 ? "attempts: " + r.envelope.attempts : "queued";
             wrap.appendChild(status);
@@ -402,7 +418,7 @@ function Mail() {
     const nameInput = document.createElement("input");
     nameInput.type = "text";
     nameInput.value = fromName || "";
-    nameInput.className = "mail-compose-paste-name";
+    applyTextInputStyle(nameInput);
     nameInput.spellcheck = false;
     nameRow.appendChild(lbl);
     nameRow.appendChild(nameInput);
@@ -436,9 +452,6 @@ function Mail() {
 
   // ── lifecycle ──────────────────────────────────────────────────────
 
-  // Seed the welcome message in the Inbox on first launch. Idempotent
-  // — guarded by localStorage so deleting it doesn't resurrect it.
-  // Also kicks off network startup.
   // Bus subscriptions are registered synchronously so onCleanup can
   // always release them — otherwise a quit during the seed/refresh
   // async chain in onMount would land the busOn calls after onCleanup
@@ -511,9 +524,20 @@ function Mail() {
   // ── render ─────────────────────────────────────────────────────────
 
   return VStack(
-    { className: "mail-body" },
+    {
+      style: {
+        width: "100%",
+        height: "100%",
+        minWidth: 0,
+        minHeight: 0,
+        boxSizing: "border-box",
+        background: "var(--bg-window)",
+        color: "rgb(var(--c-fg))",
+        fontFamily: "'VT323', monospace",
+      },
+    },
     Toolbar(
-      { className: "mail-toolbar" },
+      { style: { fontSize: "12px" } },
       ToolButton(
         {
           title: "Compose new message",
@@ -559,18 +583,43 @@ function Mail() {
       ),
     ),
     HStack(
-      { className: "mail-main", flex: "1 1 auto" },
+      {
+        flex: "1 1 auto",
+        style: {
+          flexDirection: "row",
+          minHeight: 0,
+          overflow: "hidden",
+        },
+      },
       // Folders sidebar — wrapped in a Box so the splitter handle has a
-      // sizable target (it writes `flex` on the box).
+      // sizable target (it writes `flex` on the box). The Sidebar widget
+      // owns its own chrome (background, padding) — this wrapper just
+      // carries the flex sizing + the border that separates it from the
+      // splitter / list. On mobile, the wrapper collapses into a
+      // horizontally-scrollable strip at the top.
       Box(
         {
-          className: "mail-folders",
           ref: (el) => {
             foldersEl = el;
           },
+          style: {
+            flex: "0 0 160px",
+            borderRight: "1px solid rgb(var(--c-accent) / 0.3)",
+            overflowY: "auto",
+            minWidth: 0,
+            padding: "4px 0",
+            ":host([mobile]) &": {
+              display: "flex",
+              flexDirection: "row",
+              overflowX: "auto",
+              overflowY: "hidden",
+              borderRight: 0,
+              borderBottom: "1px solid rgb(var(--c-accent) / 0.3)",
+              padding: 0,
+            },
+          },
         },
         Sidebar({
-          className: "mail-folders-sidebar",
           sections: sidebarSections,
           value: () => state.currentFolder,
           onChange: (v) => {
@@ -578,8 +627,12 @@ function Mail() {
           },
         }),
       ),
-      Box({
-        className: "mail-splitter mail-splitter-v",
+      SplitterBase({
+        style: {
+          cursor: "var(--cursor-col-resize)",
+          // Reserve a narrow visual gutter alongside the folder border.
+          marginLeft: "-1px",
+        },
         ref: (el) => {
           wireSplitter(el, {
             axis: "x",
@@ -594,40 +647,87 @@ function Mail() {
         },
       }),
       Box(
-        { className: "mail-right", flex: "1 1 auto" },
+        {
+          flex: "1 1 auto",
+          style: {
+            display: "flex",
+            flexDirection: "column",
+            minWidth: 0,
+            minHeight: 0,
+          },
+        },
+        // Wrap the message list + empty-state overlay in one positioned
+        // box; the splitter resizes this whole box, and the empty-state
+        // overlay anchors against it when there are no messages.
         Box(
           {
-            className: "mail-list-wrap",
             ref: (el) => {
               listWrapEl = el;
             },
+            style: {
+              position: "relative",
+              flex: "0 0 240px",
+              minHeight: 0,
+              display: "flex",
+              flexDirection: "column",
+              borderBottom: "1px solid rgb(var(--c-accent) / 0.35)",
+            },
           },
-          Table({
-            className: "mail-list",
-            persist: "mail.list",
-            onRowClick: (detail) => {
-              if (detail?.row?.id) {
-                selectMessage(detail.row.id).catch((err) =>
-                  console.error("[mail] select:", err),
-                );
-              }
+          // Wrap the Table in a Box so the mail-specific row tinting
+          // selectors (read = dim, unread = full strength, unread
+          // From/Subject cells = accent, selected = boosted accent) ride
+          // on the wrapper's emotion class. The Table widget hard-codes
+          // its own host style; nesting these inside a wrapper sidesteps
+          // that, and emotion's `&` resolves to the wrapper class so the
+          // descendant selectors hit the table inside.
+          // VT323 has no bold weight, so we lean on color contrast.
+          Box(
+            {
+              style: {
+                flex: "1 1 auto",
+                minHeight: 0,
+                display: "flex",
+                flexDirection: "column",
+                "& tbody tr td": { color: "rgb(var(--c-fg) / 0.65)" },
+                "& tbody tr.is-unread td": { color: "rgb(var(--c-fg))" },
+                "& tbody tr.is-unread td:nth-child(1), & tbody tr.is-unread td:nth-child(2)": {
+                  color: "rgb(var(--c-accent))",
+                },
+                "& tbody tr.is-selected, & tbody tr.is-selected:hover": {
+                  background: "rgb(var(--c-accent) / 0.28) !important",
+                },
+                "& tbody tr.is-selected td": { color: "rgb(var(--c-fg)) !important" },
+              },
             },
-            ref: (el) => {
-              listEl = el;
-            },
-          }),
+            Table({
+              persist: "mail.list",
+              onRowClick: (detail) => {
+                if (detail?.row?.id) {
+                  selectMessage(detail.row.id).catch((err) =>
+                    console.error("[mail] select:", err),
+                  );
+                }
+              },
+              ref: (el) => {
+                listEl = el;
+              },
+            }),
+          ),
           Empty({
-            className: "mail-list-empty",
             overlay: true,
             hidden: true,
             text: "No messages.",
             ref: (el) => {
               listEmptyEl = el;
+              // cb-empty's default chrome layouts as a block; mail's
+              // empty-state is anchored as a flex sibling to the table,
+              // so override the flex behavior on the host element.
+              el.style.flex = "0 0 auto";
             },
           }),
         ),
-        Box({
-          className: "mail-splitter mail-splitter-h",
+        SplitterBase({
+          style: { cursor: "var(--cursor-row-resize)" },
           ref: (el) => {
             wireSplitter(el, {
               axis: "y",
@@ -642,9 +742,26 @@ function Mail() {
           },
         }),
         Box(
-          { className: "mail-preview cb-selectable" },
+          {
+            style: {
+              flex: "1 1 auto",
+              overflow: "auto",
+              padding: "10px 14px",
+              minWidth: 0,
+              minHeight: 0,
+              display: "flex",
+              flexDirection: "column",
+              // Mail preview is copyable — opt back into selectable text
+              // for the host AND all descendants (the app-wide reset in
+              // css/base.css disables user-select on `*`, and replicating
+              // .cb-selectable's "host + everything inside" coverage
+              // needs `& *` here).
+              userSelect: "text",
+              "& *": { userSelect: "text" },
+              ":host([mobile]) &": { padding: "12px 16px" },
+            },
+          },
           Empty({
-            className: "mail-preview-empty",
             text: "Select a message to preview.",
             ref: (el) => {
               previewEmptyEl = el;
@@ -652,53 +769,89 @@ function Mail() {
           }),
           Box(
             {
-              className: "mail-preview-content",
               hidden: true,
               ref: (el) => {
                 previewContentEl = el;
               },
+              style: {
+                flex: "1 1 auto",
+                display: "flex",
+                flexDirection: "column",
+                minHeight: 0,
+              },
             },
             Box(
-              { className: "mail-preview-headers" },
+              {
+                style: {
+                  fontSize: "12px",
+                  lineHeight: 1.5,
+                  flex: "0 0 auto",
+                  ":host([mobile]) &": { fontSize: "14px" },
+                },
+              },
+              // "From:" / "To:" / "Subject:" rows. Each row is a Box
+              // (div) carrying inline Labels (spans) — the prompt is
+              // bold + trailing-space, the value runs inline alongside.
+              // labelRecipe stamps display:block on Labels by default;
+              // we force display:inline on the prompt + value Labels
+              // via the `inlineLabel` helper so prompt + value read as
+              // one line.
               Box(
                 {},
-                Label({ text: "From:", className: "mail-preview-key" }),
+                MailHeaderKey("From:"),
                 Label({
                   text: () => state.previewFrom,
-                  className: () =>
-                    state.previewFromPubkey
-                      ? "mail-preview-from mail-preview-from-link"
-                      : "mail-preview-from",
                   onClick: () => {
                     onFromClick().catch((e) => console.error("[mail] from click:", e));
+                  },
+                  ref: (el) => {
+                    el.style.display = "inline";
+                    // From label flips between plain text and a dotted-
+                    // underline "link" treatment based on whether the
+                    // envelope has a pubkey. Solid effects let us track
+                    // the reactive flag — install a small reactive
+                    // updater via a getter dance through the closure
+                    // (the state object is a Solid `createMutable`, so
+                    // reads track inside any effect scope).
+                    queueMicrotask(() => trackFromLinkStyle(el, state));
                   },
                 }),
               ),
               Box(
                 {},
-                Label({ text: "To:", className: "mail-preview-key" }),
-                Label({
-                  text: () => state.previewTo,
-                  className: "mail-preview-to",
-                }),
+                MailHeaderKey("To:"),
+                Label({ text: () => state.previewTo, ref: inlineLabel }),
               ),
               Box(
                 {},
-                Label({ text: "Subject:", className: "mail-preview-key" }),
-                Label({
-                  text: () => state.previewSubject,
-                  className: "mail-preview-subject",
-                }),
+                MailHeaderKey("Subject:"),
+                Label({ text: () => state.previewSubject, ref: inlineLabel }),
               ),
               Label({
                 text: () => state.previewTime,
-                className: "mail-preview-time",
+                ref: (el) => {
+                  el.style.display = "block";
+                  el.style.fontSize = "11px";
+                  el.style.opacity = "0.65";
+                  el.style.marginTop = "2px";
+                },
               }),
             ),
             // Foreign HTML content lives inside a sandboxed Webview;
             // srcdoc gets written in showPreview().
             Webview({
-              className: "mail-preview-body",
+              style: {
+                display: "block",
+                width: "100%",
+                boxSizing: "border-box",
+                minHeight: "200px",
+                flex: "1 1 auto",
+                border: "none",
+                borderTop: "1px solid rgb(var(--c-accent) / 0.25)",
+                marginTop: "8px",
+                paddingTop: "8px",
+                background: "transparent",
+              },
               ref: (el) => {
                 previewBodyEl = /** @type {HTMLIFrameElement} */ (el);
               },
@@ -708,28 +861,71 @@ function Mail() {
       ),
     ),
     Statusbar(
-      { className: "mail-statusbar" },
+      { style: { gap: "8px" } },
       Box(
-        { className: "mail-identity" },
-        Label({ text: "Your address:", className: "mail-identity-label" }),
+        {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            gap: "6px",
+            fontSize: "12px",
+            minWidth: 0,
+          },
+        },
+        Label({
+          text: "Your address:",
+          ref: (el) => {
+            el.style.opacity = "0.6";
+            el.style.whiteSpace = "nowrap";
+            el.style.flex = "0 0 auto";
+          },
+        }),
         Label({
           text: me.signingPubkey,
-          className: "mail-identity-value",
+          onClick: copyAddress,
           ref: (el) => {
+            // The pubkey label is a click-to-copy "chip" — bordered,
+            // monospace, ellipsis on overflow. Hover tint toggles the
+            // background. Label doesn't accept `style:`, so style
+            // imperatively on the ref.
+            el.style.fontFamily = "'VT323', monospace";
+            el.style.fontSize = "13px";
+            el.style.padding = "2px 6px";
+            el.style.background = "rgb(var(--c-accent) / 0.10)";
+            el.style.border = "1px solid rgb(var(--c-accent) / 0.25)";
+            el.style.cursor = "var(--cursor-pointer)";
+            el.style.userSelect = "all";
+            el.style.flex = "0 1 auto";
+            el.style.minWidth = "0";
+            el.style.overflow = "hidden";
+            el.style.textOverflow = "ellipsis";
+            el.style.whiteSpace = "nowrap";
+            el.addEventListener("mouseenter", () => {
+              el.style.background = "rgb(var(--c-accent) / 0.18)";
+            });
+            el.addEventListener("mouseleave", () => {
+              el.style.background = "rgb(var(--c-accent) / 0.10)";
+            });
             tooltip(
               el,
               me.screenName ? `${me.screenName} — click to copy` : "Click to copy",
             );
           },
-          onClick: copyAddress,
         }),
         Button(
           {
-            className: "mail-btn mail-identity-copy",
             ariaLabel: "Copy address",
             disabled: () => state.copied,
             onClick: copyAddress,
             ref: (el) => {
+              // Inline status-bar pill — override Button's recipe
+              // height/padding to match the surrounding chrome height.
+              el.style.height = "22px";
+              el.style.minHeight = "0";
+              el.style.padding = "0 8px";
+              el.style.fontSize = "11px";
+              el.style.flex = "0 0 auto";
+              el.style.lineHeight = "1";
               tooltip(el, "Copy full pubkey");
             },
           },
@@ -741,6 +937,81 @@ function Mail() {
   );
 }
 
+// ── Inline helpers ────────────────────────────────────────────────────
+
+// Bold inline label for the "Foo:" prompt at the start of each header
+// row. Stamped as a plain Box(..., text) so the renderer creates a
+// `<box>`-tagged element with the prompt as its only text child — no
+// labelRecipe means no display:block default to fight, so the inline
+// flow + bold + trailing space just work.
+function MailHeaderKey(text) {
+  return Box(
+    {
+      style: {
+        display: "inline",
+        fontWeight: "bold",
+        marginRight: "0.35em",
+      },
+    },
+    text,
+  );
+}
+
+// Shared `ref` callback for header VALUE Labels — flip them to inline
+// flow so prompt + value read as one line. Label's recipe stamps
+// display:block by default; we override on the underlying <span>.
+function inlineLabel(el) {
+  el.style.display = "inline";
+}
+
+// Reactive style updater for the From-link label. Mail's state.previewFromPubkey
+// flips when the user selects a message; when it's a valid pubkey, the
+// From label takes on a dotted-underline link treatment + hover color.
+// We use a Solid effect to keep the inline styles in sync with the
+// reactive flag — but we can't import createEffect at top level without
+// a Solid scope, so we attach a manual MutationObserver-free hook: a
+// requestAnimationFrame loop is too heavy; instead, we track the
+// reactive read inside createEffect using a dynamic import.
+function trackFromLinkStyle(el, state) {
+  // Dynamic import inside microtask: Solid's createEffect is already
+  // active in the Mail() component's reactive root since we're being
+  // called from inside the body render — re-using it here lets the
+  // effect dispose with the rest of the app.
+  import("solid-js")
+    .then(({ createEffect }) => {
+      createEffect(() => {
+        const hasLink = !!state.previewFromPubkey;
+        if (hasLink) {
+          el.style.cursor = "var(--cursor-pointer)";
+          el.style.textDecoration = "underline";
+          el.style.textDecorationStyle = "dotted";
+          el.style.textUnderlineOffset = "2px";
+        } else {
+          el.style.cursor = "";
+          el.style.textDecoration = "";
+          el.style.textDecorationStyle = "";
+          el.style.textUnderlineOffset = "";
+        }
+      });
+    })
+    .catch(() => {});
+}
+
+// Apply the shared "in-dialog text field" inline styling. Used by the
+// New-card dialog's name input (above) and by the compose dialog's
+// paste-pubkey input (in compose.js).
+export function applyTextInputStyle(input) {
+  input.style.flex = "1 1 auto";
+  input.style.minWidth = "0";
+  input.style.height = "22px";
+  input.style.padding = "0 6px";
+  input.style.background = "var(--bg-window)";
+  input.style.color = "rgb(var(--c-fg))";
+  input.style.border = "1px solid rgb(var(--c-accent) / 0.4)";
+  input.style.fontFamily = "'VT323', monospace";
+  input.style.fontSize = "13px";
+}
+
 const factory = defineApp({
   id: "mail",
   title: "Mail",
@@ -749,7 +1020,6 @@ const factory = defineApp({
   minHeight: 320,
   noResize: false,
   noMaximize: false,
-  styles: [styleSheet],
   component: Mail,
 });
 

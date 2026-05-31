@@ -1,12 +1,12 @@
-import { importCss } from "../../css-import.js";
-// Same per-URL-cached sheet the main window adopts (importCss dedupes by
-// URL), adopted into each compose window's shadow root via the manifest
-// `styles`. The window is isolated, so the page's CSS can't leak in.
-const styleSheet = importCss(import.meta.url, "./style.css");
+// Mail compose window — multi-instance compose sub-window for the Mail
+// app. Phase 2 styling port: the body is built imperatively (no
+// template.html, no className anywhere) with inline `el.style.*` writes.
+// State is plain closure-local — no Solid reactivity here because every
+// surface is hand-mutated already (statusEl.textContent, toBtn.dataset
+// .value, etc.).
 
 import { mountWindow } from "../../app-mount.js";
 import { isMobile } from "../../mobile.js";
-import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn, emit as busEmit } from "../../bus.js";
 import { removeById, pathFor, move as vfsMove, stat as vfsStat } from "../../vfs/index.js";
@@ -22,6 +22,7 @@ import {
   TOPIC_ROSTER,
   TOPIC_OUTBOX,
 } from "../../mail/net.js";
+import { applyTextInputStyle } from "./index.js";
 
 const AUTOSAVE_MS = 400;
 const composeWindows = new Map(); // sessionId → entry
@@ -59,6 +60,211 @@ export async function openCompose({ to, toName, subject, body, draftId } = {}) {
   return entry;
 }
 
+// Build the compose body imperatively — vanilla DOM with inline styles.
+// Captures element refs onto `entry` for later mutation. No template.html
+// and no className anywhere — body is self-contained per Phase 2.
+function buildComposeBody(entry) {
+  const root = document.createElement("div");
+  root.style.width = "100%";
+  root.style.height = "100%";
+  root.style.minWidth = "0";
+  root.style.minHeight = "0";
+  root.style.boxSizing = "border-box";
+  root.style.display = "flex";
+  root.style.flexDirection = "column";
+  root.style.background = "var(--bg-window)";
+  root.style.color = "rgb(var(--c-fg))";
+  root.style.fontFamily = "'VT323', monospace";
+
+  // Headers section — "To: [recipient picker]" + "Subject: [field]".
+  const headers = document.createElement("div");
+  headers.style.flex = "0 0 auto";
+  headers.style.padding = "6px 8px";
+  headers.style.display = "flex";
+  headers.style.flexDirection = "column";
+  headers.style.gap = "4px";
+  headers.style.borderBottom = "1px solid rgb(var(--c-accent) / 0.3)";
+
+  // ── To: row ──────────────────────────────────────────────────────
+  const toRow = document.createElement("div");
+  applyComposeRowStyle(toRow);
+  const toLbl = document.createElement("span");
+  applyComposeLabelStyle(toLbl);
+  toLbl.textContent = "To:";
+
+  // Recipient picker — a styled button that opens a context menu of
+  // known peers / address-book entries / "Paste pubkey…".
+  const toBtn = document.createElement("button");
+  toBtn.type = "button";
+  toBtn.dataset.value = "";
+  applyComposeFieldStyle(toBtn);
+  toBtn.style.textAlign = "left";
+  toBtn.style.cursor = "var(--cursor-pointer)";
+  toBtn.style.display = "flex";
+  toBtn.style.alignItems = "center";
+  toBtn.style.justifyContent = "space-between";
+  toBtn.style.gap = "6px";
+  toBtn.addEventListener("mouseenter", () => {
+    if (!toBtn.disabled) toBtn.style.background = "rgb(var(--c-accent) / 0.06)";
+  });
+  toBtn.addEventListener("mouseleave", () => {
+    toBtn.style.background = "var(--bg-window)";
+  });
+
+  const toLabelEl = document.createElement("span");
+  toLabelEl.style.flex = "1 1 auto";
+  toLabelEl.style.overflow = "hidden";
+  toLabelEl.style.textOverflow = "ellipsis";
+  toLabelEl.style.whiteSpace = "nowrap";
+  toLabelEl.textContent = "Select recipient…";
+
+  // Caret glyph — inlined mask-image instead of `.px-icon
+  // .px-chevron-down` so the compose body owns zero class names. Same
+  // pattern css/icons.css uses (currentColor mask via the SVG).
+  const caret = document.createElement("span");
+  caret.style.display = "inline-block";
+  caret.style.width = "1em";
+  caret.style.height = "1em";
+  caret.style.verticalAlign = "-0.125em";
+  caret.style.backgroundColor = "currentColor";
+  caret.style.mask = "url(img/icons/pixelarticons/chevron-down.svg) center/contain no-repeat";
+  caret.style.webkitMask = "url(img/icons/pixelarticons/chevron-down.svg) center/contain no-repeat";
+  caret.style.opacity = "0.6";
+  caret.style.flex = "0 0 auto";
+
+  toBtn.appendChild(toLabelEl);
+  toBtn.appendChild(caret);
+  toRow.appendChild(toLbl);
+  toRow.appendChild(toBtn);
+  headers.appendChild(toRow);
+
+  // ── Subject: row ─────────────────────────────────────────────────
+  const subjRow = document.createElement("label");
+  applyComposeRowStyle(subjRow);
+  const subjLbl = document.createElement("span");
+  applyComposeLabelStyle(subjLbl);
+  subjLbl.textContent = "Subject:";
+
+  const subjEl = document.createElement("input");
+  subjEl.type = "text";
+  applyComposeFieldStyle(subjEl);
+
+  subjRow.appendChild(subjLbl);
+  subjRow.appendChild(subjEl);
+  headers.appendChild(subjRow);
+
+  root.appendChild(headers);
+
+  // ── Body textarea ────────────────────────────────────────────────
+  const bodyEl = document.createElement("textarea");
+  bodyEl.spellcheck = false;
+  bodyEl.style.flex = "1 1 auto";
+  bodyEl.style.minHeight = "0";
+  bodyEl.style.width = "100%";
+  bodyEl.style.boxSizing = "border-box";
+  bodyEl.style.border = "none";
+  bodyEl.style.background = "var(--bg-window)";
+  bodyEl.style.color = "rgb(var(--c-fg))";
+  bodyEl.style.padding = "8px 10px";
+  bodyEl.style.fontFamily = "'VT323', monospace";
+  bodyEl.style.fontSize = "13px";
+  bodyEl.style.lineHeight = "1.45";
+  bodyEl.style.resize = "none";
+  bodyEl.style.outline = "none";
+  root.appendChild(bodyEl);
+
+  // ── Footer actions row ───────────────────────────────────────────
+  // Reuses the Toolbar's flex/accent-tint chrome but anchored to the
+  // bottom — flip the border to the top edge.
+  const actions = document.createElement("div");
+  actions.style.flex = "0 0 auto";
+  actions.style.display = "flex";
+  actions.style.alignItems = "center";
+  actions.style.gap = "4px";
+  actions.style.padding = "4px 6px";
+  actions.style.background = "rgb(var(--c-accent) / 0.04)";
+  actions.style.borderTop = "1px solid rgb(var(--c-accent) / 0.3)";
+  actions.style.fontSize = "12px";
+
+  const statusEl = document.createElement("span");
+  statusEl.style.fontSize = "11px";
+  statusEl.style.opacity = "0.65";
+  actions.appendChild(statusEl);
+
+  const spacer = document.createElement("span");
+  spacer.style.flex = "1 1 auto";
+  actions.appendChild(spacer);
+
+  const discardBtn = document.createElement("button");
+  discardBtn.type = "button";
+  applyComposeButtonStyle(discardBtn);
+  discardBtn.textContent = "Discard";
+  actions.appendChild(discardBtn);
+
+  const sendBtn = document.createElement("button");
+  sendBtn.type = "button";
+  applyComposeButtonStyle(sendBtn);
+  sendBtn.textContent = "Send";
+  actions.appendChild(sendBtn);
+
+  root.appendChild(actions);
+
+  entry.toBtn = toBtn;
+  entry.toLabelEl = toLabelEl;
+  entry.subjEl = subjEl;
+  entry.bodyEl = bodyEl;
+  entry.discardBtn = discardBtn;
+  entry.sendBtn = sendBtn;
+  entry.statusEl = statusEl;
+
+  return root;
+}
+
+// Compose row layout — "<label>  <field>" inline group.
+function applyComposeRowStyle(row) {
+  row.style.display = "flex";
+  row.style.alignItems = "center";
+  row.style.gap = "6px";
+  row.style.fontSize = "12px";
+}
+
+// Compose label cell — fixed-width right-aligned prompt.
+function applyComposeLabelStyle(lbl) {
+  lbl.style.width = "60px";
+  lbl.style.textAlign = "right";
+}
+
+// Compose field — text-input shape used by both the To-button and the
+// Subject input.
+function applyComposeFieldStyle(field) {
+  field.style.flex = "1 1 auto";
+  field.style.height = "22px";
+  field.style.background = "var(--bg-window)";
+  field.style.color = "rgb(var(--c-fg))";
+  field.style.border = "1px solid rgb(var(--c-accent) / 0.4)";
+  field.style.padding = "0 6px";
+  field.style.fontSize = "12px";
+  field.style.fontFamily = "inherit";
+  field.style.boxSizing = "border-box";
+}
+
+// Footer action button (Discard / Send) — small inline pill.
+function applyComposeButtonStyle(btn) {
+  btn.style.height = "22px";
+  btn.style.padding = "0 10px";
+  btn.style.border = "1px solid rgb(var(--c-accent) / 0.4)";
+  btn.style.background = "var(--bg-button)";
+  btn.style.color = "rgb(var(--c-fg))";
+  btn.style.fontSize = "12px";
+  btn.style.cursor = "var(--cursor-pointer)";
+  btn.addEventListener("mouseenter", () => {
+    if (!btn.disabled) btn.style.background = "rgb(var(--c-accent) / 0.12)";
+  });
+  btn.addEventListener("mouseleave", () => {
+    btn.style.background = "var(--bg-button)";
+  });
+}
+
 async function buildComposeWindow(entry) {
   entry.win = await mountWindow({
     app: "mail",
@@ -66,28 +272,16 @@ async function buildComposeWindow(entry) {
     label: "New Message",
     minimized: true,
     isolated: true,
-    styles: [styleSheet],
-    body: () => loadTemplate("js/apps/mail/template.html", "tpl-mail-compose"),
-    // The window is isolated, so its content lives in a shadow root passed
-    // here as `root`; capture it for all body queries (chrome stays on the
-    // window element). Each compose window has its own root.
+    width: isMobile() ? undefined : 480,
+    height: isMobile() ? undefined : 380,
+    body: () => buildComposeBody(entry),
+    // The window is isolated, so its content lives in a shadow root
+    // passed here as `root`; capture it (chrome stays on the window
+    // element). Each compose window has its own root.
     setup: (win, root) => {
       entry.root = root;
     },
   });
-  if (!isMobile()) {
-    entry.win.style.width = "480px";
-    entry.win.style.height = "380px";
-  }
-
-  const root = entry.root;
-  entry.toBtn = root.querySelector(".mail-compose-to");
-  entry.toLabelEl = root.querySelector(".mail-compose-to-label");
-  entry.subjEl = root.querySelector(".mail-compose-subject");
-  entry.bodyEl = root.querySelector(".mail-compose-body-text");
-  entry.discardBtn = root.querySelector(".mail-compose-discard");
-  entry.sendBtn = root.querySelector(".mail-compose-send");
-  entry.statusEl = root.querySelector(".mail-compose-status");
 
   entry.rosterUnsub = busOn(TOPIC_ROSTER, () => refreshToLabel(entry));
 
@@ -121,8 +315,10 @@ function refreshToLabel(entry, knownName) {
   const pubkey = entry.toBtn.dataset.value || "";
   if (!pubkey) {
     entry.toLabelEl.textContent = "Select recipient…";
+    entry.toLabelEl.style.opacity = "0.55";
     return;
   }
+  entry.toLabelEl.style.opacity = "";
   let name = knownName;
   if (name === undefined) {
     const peer = getKnownPeers().find((p) => p.pubkey === pubkey);
@@ -183,19 +379,38 @@ async function openToPicker(entry) {
 
 async function promptForPubkey(entry) {
   const body = document.createElement("div");
+
   const input = document.createElement("input");
   input.type = "text";
-  input.className = "mail-compose-paste-input";
   input.placeholder = "64 hex characters";
   input.spellcheck = false;
+  // Wider field for the 64-char hex pubkey paste.
+  input.style.width = "100%";
+  input.style.boxSizing = "border-box";
+  input.style.height = "26px";
+  input.style.padding = "0 8px";
+  input.style.background = "var(--bg-window)";
+  input.style.color = "rgb(var(--c-fg))";
+  input.style.border = "1px solid rgb(var(--c-accent) / 0.4)";
+  input.style.fontFamily = "'VT323', monospace";
+  input.style.fontSize = "13px";
   body.appendChild(input);
+
   const help = document.createElement("div");
-  help.className = "mail-compose-paste-help";
   help.textContent = "Ask the recipient to copy their Mail address from the Mail toolbar.";
+  help.style.marginTop = "6px";
+  help.style.fontSize = "11px";
+  help.style.opacity = "0.65";
   body.appendChild(help);
 
   const saveRow = document.createElement("div");
-  saveRow.className = "mail-compose-paste-save";
+  saveRow.style.display = "flex";
+  saveRow.style.alignItems = "center";
+  saveRow.style.gap = "4px";
+  saveRow.style.marginTop = "10px";
+  saveRow.style.fontFamily = "'VT323', monospace";
+  saveRow.style.fontSize = "13px";
+
   const cb = document.createElement("input");
   cb.type = "checkbox";
   cb.id = "mail-compose-paste-save";
@@ -204,9 +419,9 @@ async function promptForPubkey(entry) {
   cbLabel.textContent = " Save to Address Book as: ";
   const nameInput = document.createElement("input");
   nameInput.type = "text";
-  nameInput.className = "mail-compose-paste-name";
   nameInput.placeholder = "Name";
   nameInput.spellcheck = false;
+  applyTextInputStyle(nameInput);
   saveRow.appendChild(cb);
   saveRow.appendChild(cbLabel);
   saveRow.appendChild(nameInput);

@@ -302,7 +302,7 @@ export function App() {
 
 ## App kinds and registry
 
-The app registry's manifest format gets a `kind` discriminator. Three runtime kinds:
+The app registry's manifest format gets a `kind` discriminator. Four runtime kinds:
 
 ```ts
 type AppManifest = {
@@ -835,9 +835,9 @@ Exposed to app compartments via SES module map. NOT widgets — these are impera
 | `pc-os/network` | `ensureOnline`, `isOnline`, `onConnectionChange`, `joinRoom`, `broadcastPresence`, `getPresence`, `openWebSocket` (WebSocket-shaped channel over Trystero, used by WASM apps like Doom) |
 | `pc-os/identity` | `current`, `loadOrCreate`, `setScreenName`, `setProfile`, `setPref`, `getPref`, `onChange`, `sign`, `verify` |
 | `pc-os/mail` | `sendEnvelope`, `listInbox`, `get`, `markRead`, `archive`, `moveToTrash`, `TOPIC_RECEIVED`, `getPreviewRenderers` (gathered from app manifests' `plugins['pc-os/mail']`) |
-| `pc-os/buddies` | `getRoster`, `getStatus`, `joinChatRoom`, `broadcastPresence` (scoped to buddies state — distinct from `pc-os/network.broadcastPresence` which is per-room) |
-| `pc-os/storage` | typed key/value (localStorage facade with namespacing per app) |
-| `pc-os/time` | `now()` (mockable wall clock) |
+| `pc-os/buddies` | Roster (`getRoster`, `findPeerByPubkey`, `getStatus`, `TOPIC_PRESENCE_CHANGED`), local presence (`setStatus`, `setRoomList`, `beginAutoAway`/`endAutoAway`, `announceGoodbye`/`signOff`), IM channel (`sendIm`/`onIm` + ack/read/typing/invite/warn), chat rooms (`joinChatRoom` returning `ChatRoom` with topic/kick/backfill/meta moderation), crypto (`sign`/`verify`, `encryptForPeer`/`decryptFromPeer`, `passwordKey`), sounds. See detailed signature for the full surface. |
+| `pc-os/storage` | typed key/value (localStorage facade with namespacing per app); `get`/`set`/`getJson`/`setJson`/`remove`/`clear`/`subscribe(key, handler)` |
+| `pc-os/time` | mockable wall clock + timers: `now()`, `setTimeout`/`clearTimeout`, `setInterval`/`clearInterval` (tests can swap impl to advance time deterministically) |
 | `pc-os/lifecycle` | `onBeforeQuit(handler)`, `onPageHide(handler)`, `quit()` — all scoped to the calling app's compartment. Per-window close hooks live on the `Window` widget (`onClose`/`onBeforeClose` props), not here. |
 | `pc-os/bus` | `on(topic, handler)`, `emit(topic, payload)` |
 | `pc-os/dialog` | imperative: `alertDialog`, `confirmDialog`, `promptDialog`, `customDialog`, `aboutDialog` |
@@ -893,8 +893,11 @@ Used only by system code to compose the desktop chrome. The SES module map does 
 ```ts
 Window({
   // Identity
-  title: string,
-  label?: string,
+  title: string,                              // also the window's "name" — unique per app;
+                                              // identifies the window for cluster topology
+                                              // (cb-docks:<group>/cb-open:<group> keying) and
+                                              // for pc-os/window's listOpen/getCluster output
+  label?: string,                             // display label if it differs from title
   labelSuffix?: string,
   group?: string,
   groupLead?: boolean,
@@ -1128,6 +1131,8 @@ Stickies example: `AppRoot({ id: "stickies", theme: { "--cb-titlebar-bg": "rgb(2
 ### `DocumentWindow`
 
 Wraps `Window` and owns the save/draft/dirty/rename/recents flow that every document app needs. Apps describe the file type + supply the editor body; the widget handles the rest, including the unsaved-changes prompt on close.
+
+**v2 vs v1 lifecycle.** v1's document-window helper exposed an imperative `open(path)` callback in the manifest; v2 inverts this. Apps subscribe to file-open intents via `pc-os/intent.onReceive((slot) => ...)`, push the path into their own reactive open-set, and the `DocumentWindow`'s `path` prop reads from that signal. Same end behavior; the model is now reactive and declarative rather than imperative.
 
 ```ts
 DocumentWindow({
@@ -2204,6 +2209,19 @@ on(topic: string, handler: (payload: any) => void): () => void;
 emit(topic: string, payload?: any): void;
 ```
 
+**Standard topic constants** — each service exports its own `readonly TOPIC_*` strings rather than centralizing them here, so apps subscribe via service-relative names:
+
+| Topic constant | Exported by | Payload |
+|---|---|---|
+| `TOPIC_NETWORK_STATE` | `pc-os/network` | `(state, lastError)` |
+| `TOPIC_NETWORK_PEER_STATS` | `pc-os/network` | per-room peer/byte aggregates |
+| `TOPIC_NETWORK_MESSAGE` | `pc-os/network` | per-message log entry |
+| `TOPIC_PRESENCE_CHANGED` | `pc-os/buddies` | roster delta |
+| `TOPIC_RECEIVED` | `pc-os/mail` | inbound envelope |
+| `TOPIC_WINDOWS_CHANGED` | `pc-os/window` | open-window-set delta |
+
+Apps' own topics should be namespaced: `cb.<app-id>.<event>` (matching v1's `cb.buddies.presence.changed` convention).
+
 ### `pc-os/dialog`
 
 ```ts
@@ -2619,30 +2637,41 @@ closeAllMenus(): void;
 ### `pc-os/window`
 
 ```ts
+// Window identity — both methods accept either an instanceKey (for
+// instanceKey-cached windows) or the literal "singleton" sentinel
+// (for singleton windows). `null` matches when an app has exactly one
+// non-cached window. The system resolves to the calling app's own
+// open-set; cross-app focus requires pc-os/intent.open instead.
+type WinId = string | number | "singleton" | null;
+
 // Tells the system to focus an already-open window of the calling app
-// (matched by instanceKey on the <Window> widget). Returns false if no
+// (matched by id on the <Window> widget). Returns false if no
 // matching window is open.
-bringToFront(instanceKey: string | number): boolean;
+bringToFront(id: WinId): boolean;
 
 // Programmatic close — same flow as user clicking the close button
 // (runs onBeforeClose; honors return value).
-close(instanceKey: string | number): Promise<boolean>;
+close(id: WinId): Promise<boolean>;
 
-// Read-only — which window IDs the app currently has open.
-listOpen(): Array<{ instanceKey: string | number; minimized: boolean; focused: boolean }>;
+// Read-only — which windows the app currently has open. `id` matches
+// the window's identity for bringToFront / close above.
+listOpen(): Array<{ id: WinId; minimized: boolean; focused: boolean }>;
 
 // Reactive read-only cluster state — Amp queries this to drive its dock
-// chain (player → main → playlist → lyrics, etc.). The returned signal
-// reflects current group membership and dock layout for the given `group`
-// attribute. Other apps using `group=` on multi-window setups (Buddies IM
-// cluster, Filer cluster) read it the same way.
+// chain (Player → main → Playlist → Viz, etc.). The returned signal
+// reflects current group membership and dock layout for the given
+// `group` attribute. Members are identified by window `name` (which
+// equals the window's manifest `title` field — see Window props).
+//
+// Today only Amp uses group= clustering; the API is forward-compatible
+// for any future multi-window app that opts in.
 getCluster(group: string): () => ClusterState;
 
 type ClusterState = {
-  lead: { instanceKey: string | number } | null;
+  lead: { name: string } | null;                // window name (= manifest title)
   members: Array<{
-    instanceKey: string | number;
-    dockTo?: string;
+    name: string;                               // window name (= manifest title)
+    dockTo?: string;                            // refs another member's name
     dockSide?: "top" | "bottom" | "left" | "right";
     dockAlign?: "start" | "center" | "end";
     rect: { x: number; y: number; width: number; height: number };

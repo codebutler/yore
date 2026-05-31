@@ -12,7 +12,7 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
 
 ## Goals
 
-1. **Rich semantic widget catalog (~51 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
+1. **Rich semantic widget catalog (~56 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
 2. **Zero DOM API access in app code.** Apps run in SES Compartments where `document`, `window`, `Element`, `XMLHttpRequest`, `IndexedDB`, etc. are not in scope. Apps physically cannot reach the DOM — not even if they try.
 3. **Webview `onLoad` callback is the only DOM seam.** Apps that drive foreign HTML (Surf, Mail body preview, Text markdown preview) get a reference to the iframe's contentWindow inside `onLoad`. The lint + module-map setup carves out exactly this one path; everywhere else, DOM is unreachable.
 4. **Lightly-styled apps.** App code reads as widget composition + business logic + service calls. No 50-line `bodyStyle = {...}` objects at module top. No `el.classList.add(...)` for state. No `document.createElement(...)` for structure.
@@ -241,7 +241,58 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 - **`Window({ onBeforeClose?: () => boolean | Promise<boolean> })`** — return `false` to abort the close (used by document apps for "unsaved changes" prompts). Receives no args; the close target is the window itself.
 - **`DocumentWindow` widget** owns save/draft/dirty/rename/recents for document apps. Apps describe the file type and supply the editor body; the widget handles the rest, including the unsaved-changes flow.
 
-## Widget catalog (51 widgets)
+## Widget catalog (56 widgets)
+
+### Standard event props on primitives
+
+`Box` and its layout descendants (`VStack`, `HStack`, `Grid`) accept the following event props. These are the only events apps can listen for — there is no `addEventListener` under SES.
+
+```ts
+{
+  onClick?: (e: MouseEvent) => void,
+  onDoubleClick?: (e: MouseEvent) => void,
+  onContextMenu?: (e: MouseEvent) => void,
+
+  // Pointer events — required for drag, paint, custom interactions
+  onPointerDown?: (e: PointerEvent) => void,
+  onPointerMove?: (e: PointerEvent) => void,
+  onPointerUp?: (e: PointerEvent) => void,
+  onPointerCancel?: (e: PointerEvent) => void,
+  onPointerEnter?: (e: PointerEvent) => void,
+  onPointerLeave?: (e: PointerEvent) => void,
+  onLostPointerCapture?: (e: PointerEvent) => void,
+
+  // Wheel (Paint zoom, Sheet scroll)
+  onWheel?: (e: WheelEvent) => void,
+
+  // Drag-and-drop (Filer file moves, Slide object reorder)
+  onDragStart?: (e: DragEvent) => void,
+  onDragOver?: (e: DragEvent) => void,
+  onDrop?: (e: DragEvent) => void,
+
+  // Keyboard (Page/Sheet/Text — anything with focus)
+  onKeyDown?: (e: KeyboardEvent) => void,
+  onKeyUp?: (e: KeyboardEvent) => void,
+
+  // Focus
+  onFocus?: (e: FocusEvent) => void,
+  onBlur?: (e: FocusEvent) => void,
+
+  // Methods on the controller (apps reach via `controllerRef`)
+  controllerRef?: (c: BoxController) => void,
+}
+
+type BoxController = {
+  setPointerCapture(pointerId: number): void;
+  releasePointerCapture(pointerId: number): void;
+  focus(opts?: FocusOptions): void;
+  blur(): void;
+  scrollIntoView(opts?: ScrollIntoViewOptions): void;
+  getBoundingClientRect(): DOMRect;          // safe: just a struct, no live ref
+};
+```
+
+The Event objects passed to handlers are projections — the system synthesizes a typed event object from the underlying browser event but does NOT pass the live DOM event (no `target` element references). Apps get a controller for the few imperative operations needed (pointer capture, scroll-into-view, focus, geometry reads).
 
 ### `js/lib/pc-ui/` — universal (10 widgets)
 
@@ -251,24 +302,26 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 | `styled.js` | `styled` (factory) |
 | `widgets/canvas.js` | `Canvas` |
 | `widgets/stack.js` | `VStack`, `HStack`, `Grid` |
-| `widgets/label.js` | `Label` (variants: `default`/`muted`/`caption`/`heading`/`code`/`link`/`value`; sizes `sm`/`md`/`lg`) |
-| `widgets/button.js` | `Button` (variants: `default`/`primary`/`subtle`/`ghost`/`link`/`toolbar`/`mini`; sizes `sm`/`md`/`lg`) |
+| `widgets/label.js` | `Label` (variants: `default`/`muted`/`caption`/`heading`/`code`/`link`/`value`/`error`; sizes `sm`/`md`/`lg`) |
+| `widgets/button.js` | `Button` (variants: `default`/`primary`/`subtle`/`ghost`/`link`/`toolbar`/`mini`/`iconOnly`; sizes `sm`/`md`/`lg`) |
 | `widgets/icon.js` | `Icon` (props: `name`, `size`, `color`) |
 | `widgets/tooltip.js` | `Tooltip` (declarative wrapper) |
 
 ### `js/lib/pc-ui-dom/widgets/` — DOM backend (39 widgets)
 
-**Form (10)**
+**Form (12)**
 
 | Path | Exports |
 |---|---|
-| `text-field.js` | `TextField` (variants: `default`/`search`/`inline`; sizes `sm`/`md`) |
+| `text-field.js` | `TextField` (variants: `default`/`search`/`inline`/`numeric`/`password`; sizes `sm`/`md`) |
 | `text-area.js` | `TextArea` |
 | `checkbox.js` | `Checkbox` (variant: `switch`; sizes `sm`/`md`) |
 | `radio.js` | `Radio` |
 | `slider.js` | `Slider` (variant: `compact`) |
 | `select.js` | `Select` (variants: `default`/`inline`; sizes `sm`/`md`) |
 | `color-picker.js` | `ColorPicker` |
+| `date-picker.js` | `DatePicker` — calendar grid + month/year nav; compose with `TimePicker` for date+time |
+| `time-picker.js` | `TimePicker` — 12/24h, minute granularity |
 | `form-field.js` | `FormField` (label + helper + error wrapper) |
 | `rich-text-editor.js` | `RichTextEditor` — contenteditable + selection model + command dispatcher. Renders ONLY the editing surface; apps compose their own toolbar using `Toolbar` + `Button` + the editor's controller. Used by Page. Owns its Selection internally so apps don't bridge through shadow boundaries. |
 | `code-editor.js` | `CodeEditor` — CodeMirror-backed code editor with language modes, line numbers, themes. Renders ONLY the editing surface. Used by Text (plain), Weave (dev). Carries over `js/code-editor.js` from v1. |
@@ -294,15 +347,17 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 | `statusbar.js` | `Statusbar` (densities `default`/`compact`; `selectable` flag) |
 | `app-bar.js` | `AppBar` (top action bar; used by document apps and full-page apps) |
 
-**Navigation / selection (6)**
+**Navigation / selection (8)**
 
 | Path | Exports |
 |---|---|
 | `tabs.js` | `Tabs` (variants: `default`/`subtle`/`segmented`/`pills`; sizes `sm`/`md`) |
 | `menu.js` | `Menu` (declarative popup) |
 | `context-menu.js` | `ContextMenu` (right-click) |
+| `popover.js` | `Popover` — anchored floating UI. Props: `anchor`, `placement` (12 positions), `open`, `onClose`, optional `arrow`. For Page's link editor on selection, Sheet's cell editor overlay, Slide's selection-following format bar, Calendar's quick-edit, Mail's recipient autocomplete. |
 | `list-tile.js` | `ListTile` (leading + title + subtitle + trailing) |
-| `list-view.js` | `ListView` (**virtualized list — solves the perf gap that pushed Phase 2 apps into imperative DOM**) |
+| `list-view.js` | `ListView` — virtualized list. Props include `layout: "list" \| "grid"` (the grid mode covers Glyphs's 2000-tile 2D virtualization) and `tail?: boolean` (auto-pin to bottom when items append; releases when user scrolls up — for ChatLog use case in Buddies / Wire lobby). |
+| `virtual-grid.js` | `VirtualGrid` — alias / specialized export. ListView in grid mode is the underlying engine. Exists for discoverability + Glyphs-style 2D scrolls. |
 | `tree.js` | `Tree` (data-driven, expand/collapse + selection) |
 
 **Data (3)**
@@ -343,7 +398,7 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 
 See "System chrome widgets" section below for the listing.
 
-### `js/lib/pc-os/` — services (19 modules)
+### `js/lib/pc-os/` — services (20 modules)
 
 Exposed to app compartments via SES module map. NOT widgets — these are imperative service APIs.
 
@@ -368,6 +423,7 @@ Exposed to app compartments via SES module map. NOT widgets — these are impera
 | `pc-os/midi` | `FluidSynthBackend` factory (the shared FluidSynth engine — Amp + Tetris instantiate independent instances on top of the same loaded soundfont) |
 | `pc-os/window` | `bringToFront(instanceKey)` — focus an already-open window by its instanceKey, used inside an `onReceive` handler when the requested slot matches an existing window |
 | `pc-os/keyboard` | `register({keys, scope, when, action, preventDefault})`, `unregister(id)` — global/window/app-scoped keyboard shortcuts. Wrapped by the `KeyboardShortcut` widget for declarative use. |
+| `pc-os/media` | `getUserMedia(constraints)`, `enumerateDevices()`, `getDisplayMedia()` — facade over `navigator.mediaDevices` (which SES blocks). Required by Cam, future video chat features. |
 
 ### `js/lib/pc-os-widgets/` — optional widget libs (4 widgets across 2 libs)
 
@@ -388,6 +444,9 @@ Used only by system code to compose the desktop chrome. The SES module map does 
 | `boot-curtain.js` | `BootCurtain` |
 | `dialog-host.js` | `DialogHost` (mounts modal `<dialog>` elements that wrap app Dialogs) |
 | `broken-app-frame.js` | `BrokenAppFrame` (rendered by the error boundary that wraps each app's Solid root; shown when a widget throws) |
+| `bsod.js` | `Bsod` — full-screen overlay for system-level faults (uncaught throws in `js/system/*`). Different from `BrokenAppFrame` which is per-app. |
+| `network-modal.js` | `NetworkDialUpModal` — system-mounted modal shown during `ensureOnline()` while signaling/relay handshake is in progress. |
+| `toast-host.js` | `ToastHost` — mounts `pc-os/notifications.showToast` / `showSnackbar` calls in a body-mounted stack. |
 
 ## Window chrome
 
@@ -406,6 +465,7 @@ Window({
   width: number, height: number,
   minWidth?: number, minHeight?: number,
   center?: boolean,
+  persistPosition?: boolean | string,         // remember last x/y/w/h; string = storage key suffix
 
   // Caching
   singleton?: boolean,
@@ -558,6 +618,24 @@ AppRoot({
   // Plus app-level Solid context (id, theme) available to all descendants
 }, ...children: Array<WindowTree | EffectsWidget>)
 ```
+
+**Chrome customization happens through `theme` overrides on CSS custom properties.** v1 apps that styled their own window chrome (Stickies's note-paper colors, Amp's compact subordinates, Butler's hidden collapse button + extended title width) did it by injecting global CSS targeting `cb-window[app="x"]`. In v2 the Window widget reads from a defined set of chrome custom properties; apps override them by passing `theme` to `AppRoot`. No global CSS injection, no per-app `cb-window[app=...]` selectors.
+
+Defined chrome custom properties (all default to `tokens.css` values):
+
+```
+--cb-titlebar-bg          --cb-titlebar-fg          --cb-titlebar-border
+--cb-titlebar-height      --cb-titlebar-font        --cb-titlebar-padding
+--cb-close-tint           --cb-close-hover-bg
+--cb-minimize-tint        --cb-maximize-tint
+--cb-collapse-display     // "none" hides the collapse button for that app
+--cb-body-bg              --cb-body-border
+--cb-resize-tint
+--cb-statusbar-bg         --cb-statusbar-fg         --cb-statusbar-border
+--cb-window-shadow        --cb-window-border-radius
+```
+
+Stickies example: `AppRoot({ id: "stickies", theme: { "--cb-titlebar-bg": "rgb(255 224 100)", "--cb-titlebar-fg": "rgb(60 50 0)", "--cb-window-shadow": "0 2px 4px rgba(0,0,0,0.2)", "--cb-close-tint": "rgb(60 50 0 / 0.7)" } }, ...)` — no global CSS, no `injectGlobalCss`, no chrome variant prop.
 
 ### `Window`
 
@@ -1283,7 +1361,7 @@ Other lessons baked into this spec:
 - **Endo module map setup for Solid + emotion.** Both libraries do prototype-frozen-incompatible things in places. May need careful Compartment setup (Solid uses `Symbol.iterator`; emotion uses cssesc). Phase 0 spike will surface specifics.
 - **Webview `onLoad` callback semantics across the SES boundary.** The `frameWin` passed to the callback is a real `Window` (foreign realm). Membrane considerations: the callback runs inside the app's compartment, but `frameWin` is from the host realm. May need a thin proxy.
 - **Lint enforcement.** oxlint custom-rule support is the dependency. If oxlint doesn't support a custom DOM-ban rule, falls back to a custom AST script in CI.
-- **Spec page authoring effort.** ~51 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
+- **Spec page authoring effort.** ~56 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
 
 ## Out of scope (separate issue)
 

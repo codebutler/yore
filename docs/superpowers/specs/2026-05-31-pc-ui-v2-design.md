@@ -12,7 +12,7 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
 
 ## Goals
 
-1. **Rich semantic widget catalog (~57 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
+1. **Rich semantic widget catalog (~59 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
 2. **Zero DOM API access in app code.** Apps run in SES Compartments where `document`, `window`, `Element`, `XMLHttpRequest`, `IndexedDB`, etc. are not in scope. Apps physically cannot reach the DOM — not even if they try.
 3. **Webview `onLoad` callback is the only DOM seam.** Apps that drive foreign HTML (Surf, Mail body preview, Text markdown preview) get a reference to the iframe's contentWindow inside `onLoad`. The lint + module-map setup carves out exactly this one path; everywhere else, DOM is unreachable.
 4. **Lightly-styled apps.** App code reads as widget composition + business logic + service calls. No 50-line `bodyStyle = {...}` objects at module top. No `el.classList.add(...)` for state. No `document.createElement(...)` for structure.
@@ -241,7 +241,7 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 - **`Window({ onBeforeClose?: () => boolean | Promise<boolean> })`** — return `false` to abort the close (used by document apps for "unsaved changes" prompts). Receives no args; the close target is the window itself.
 - **`DocumentWindow` widget** owns save/draft/dirty/rename/recents for document apps. Apps describe the file type and supply the editor body; the widget handles the rest, including the unsaved-changes flow.
 
-## Widget catalog (57 widgets)
+## Widget catalog (59 widgets)
 
 ### Scrolling
 
@@ -326,13 +326,13 @@ The Event objects passed to handlers are projections — the system synthesizes 
 | `widgets/canvas.js` | `Canvas` |
 | `widgets/stack.js` | `VStack`, `HStack`, `Grid` |
 | `widgets/label.js` | `Label` (variants: `default`/`muted`/`caption`/`heading`/`code`/`link`/`value`/`error`; sizes `sm`/`md`/`lg`) |
-| `widgets/button.js` | `Button` (variants: `default`/`primary`/`subtle`/`ghost`/`link`/`toolbar`/`mini`/`iconOnly`; sizes `sm`/`md`/`lg`) |
+| `widgets/button.js` | `Button` (variants: `default`/`primary`/`subtle`/`ghost`/`link`/`toolbar`/`mini`/`iconOnly`/`help`; sizes `sm`/`md`/`lg`) — `help` is the small round "?" button standard in classic dialog corners |
 | `widgets/icon.js` | `Icon` (props: `name`, `size`, `color`) |
 | `widgets/tooltip.js` | `Tooltip` (declarative wrapper) |
 
 ### `js/lib/pc-ui-dom/widgets/` — DOM backend (39 widgets)
 
-**Form (13)**
+**Form (14)**
 
 | Path | Exports |
 |---|---|
@@ -346,6 +346,7 @@ The Event objects passed to handlers are projections — the system synthesizes 
 | `date-picker.js` | `DatePicker` — calendar grid + month/year nav; compose with `TimePicker` for date+time |
 | `time-picker.js` | `TimePicker` — 12/24h, minute granularity |
 | `autocomplete.js` | `Autocomplete` — TextField + Popover-anchored filtered list + arrow-key navigation. Mail recipient picker, Run dialog commands, Wire search history, Sheet formula functions, Buddies @ mentions. |
+| `token-field.js` | `TokenField` — TextField that displays selected items as inline removable chips. Mail "To:" field, tag editors, multi-select inputs. Wraps an `Autocomplete` for the typing experience. NSTokenField on Mac. |
 | `form-field.js` | `FormField` (label + helper + error wrapper) |
 | `rich-text-editor.js` | `RichTextEditor` — contenteditable + selection model + command dispatcher. Renders ONLY the editing surface; apps compose their own toolbar using `Toolbar` + `Button` + the editor's controller. Used by Page. Owns its Selection internally so apps don't bridge through shadow boundaries. |
 | `code-editor.js` | `CodeEditor` — CodeMirror-backed code editor with language modes, line numbers, themes. Renders ONLY the editing surface. Used by Text (plain), Weave (dev). Carries over `js/code-editor.js` from v1. |
@@ -359,11 +360,12 @@ The Event objects passed to handlers are projections — the system synthesizes 
 | `banner.js` | `Banner` (read-only, unsaved, info, warning) |
 | `chip.js` | `Chip` (tag/filter/status pill) |
 
-**Layout / chrome (7)**
+**Layout / chrome (8)**
 
 | Path | Exports |
 |---|---|
-| `card.js` | `Card` (bordered panel) |
+| `card.js` | `Card` — bordered panel. Optional `title?: string \| WidgetTree` prop renders a label in the top border (Settings sections, dialog groupings, About box subsections — covers what classic frameworks called GroupBox / GtkFrame / BBox). Without `title`, plain bordered card. |
+| `expander.js` | `Expander` — collapsible section with a disclosure triangle. Wire wishlist drawer, Settings "advanced options", Internals collapsible info groups. Props: `title`, `expanded`, `onExpandedChange`. Mac Disclosure Triangle / GTK GtkExpander. |
 | `splitter.js` | `Splitter` (draggable divider; horizontal/vertical) |
 | `divider.js` | `Divider` (static rule) |
 | `sidebar.js` | `Sidebar`, `SidebarSection`, `SidebarItem` (variants: `default`/`compact`; densities `default`/`tight`) |
@@ -375,7 +377,7 @@ The Event objects passed to handlers are projections — the system synthesizes 
 
 | Path | Exports |
 |---|---|
-| `tabs.js` | `Tabs` (variants: `default`/`subtle`/`segmented`/`pills`; sizes `sm`/`md`) |
+| `tabs.js` | `Tabs` (variants: `default`/`subtle`/`segmented`/`pills`; sizes `sm`/`md`; optional `reorderable?: boolean` for drag-to-reorder — Surf tabs, Wire panes) |
 | `menu.js` | `Menu` (declarative popup) |
 | `context-menu.js` | `ContextMenu` (right-click) |
 | `popover.js` | `Popover` — anchored floating UI. Props: `anchor`, `placement` (12 positions), `open`, `onClose`, optional `arrow`. For Page's link editor on selection, Sheet's cell editor overlay, Slide's selection-following format bar, Calendar's quick-edit, Mail's recipient autocomplete. |
@@ -390,7 +392,7 @@ The Event objects passed to handlers are projections — the system synthesizes 
 |---|---|
 | `table.js` | `Table` (TanStack-backed data grid; variants `default`/`compact`/`comfortable`) |
 | `empty.js` | `Empty` (variants: `default`/`overlay`; sizes `sm`/`md`/`lg`) |
-| `progress.js` | `Progress` (variants: `default`/`thin`/`spinner`/`indeterminate-pulse`) |
+| `progress.js` | `Progress` (variants: `default`/`thin`/`spinner`/`indeterminate-pulse`/`level`) — `level` is a discrete tick indicator (low/medium/high colored segments) for signal strength, audio levels, capacity gauges |
 
 **Window / app root (4)**
 
@@ -1195,6 +1197,17 @@ type CustomDialogOpts<T> = {
   onMount?: (root: HTMLElement) => void;  // body widget tree mounts inside the dialog; root for legacy hooks
 };
 customDialog<T>(opts: CustomDialogOpts<T>): Promise<T | null>;
+
+// Standard About dialog — every app gets a consistent layout
+aboutDialog(opts: {
+  appName: string,
+  version: string,
+  icon?: string,                // Icon name (resolved through Icon registry)
+  copyright?: string,
+  credits?: string | WidgetTree,
+  license?: string,
+  url?: string,
+}): Promise<void>;
 ```
 
 ### `pc-os/files`
@@ -1341,6 +1354,37 @@ type FluidSynth = {
 createFluidSynth(opts?: { soundfont?: string }): Promise<FluidSynth>;
 ```
 
+### `pc-os/menu`
+
+```ts
+// The shared MenuItem shape. Used by pc-os/menu's imperative API AND by
+// the declarative `Menu` / `MenuButton` / `ContextMenu` widget `items`
+// props — same type, same renderer.
+type MenuItem = {
+  label: string;
+  icon?: string;                              // Icon registry name; rendered as leading mask-image
+  shortcut?: string;                          // Display-only accelerator (e.g. "⌘S" or "Ctrl+S"); pair with pc-os/keyboard.register for actual binding
+  onClick?: () => void;
+  submenu?: MenuItem[];                       // nested menu (Popover-anchored)
+  separator?: boolean;                        // when true, renders as a horizontal separator (other fields ignored)
+  disabled?: boolean | (() => boolean);
+  kind?: "default" | "checkbox" | "radio";    // default: "default"
+  checked?: boolean | (() => boolean);        // shows ✓ or • indicator for checkbox/radio
+  radioGroup?: string;                        // groups radio items so only one is checked at a time
+};
+
+openMenu(opts: {
+  x: number;
+  y: number;
+  items: MenuItem[];
+  onClose?: () => void;
+  anchorWidth?: number;                       // for "match anchor width" cases (autocomplete dropdowns)
+}): void;
+
+openContextMenu(x: number, y: number, items: MenuItem[]): void;   // shim around openMenu
+closeAllMenus(): void;
+```
+
 ### `pc-os/window`
 
 ```ts
@@ -1427,7 +1471,7 @@ Other lessons baked into this spec:
 - **Endo module map setup for Solid + emotion.** Both libraries do prototype-frozen-incompatible things in places. May need careful Compartment setup (Solid uses `Symbol.iterator`; emotion uses cssesc). Phase 0 spike will surface specifics.
 - **Webview `onLoad` callback semantics across the SES boundary.** The `frameWin` passed to the callback is a real `Window` (foreign realm). Membrane considerations: the callback runs inside the app's compartment, but `frameWin` is from the host realm. May need a thin proxy.
 - **Lint enforcement.** oxlint custom-rule support is the dependency. If oxlint doesn't support a custom DOM-ban rule, falls back to a custom AST script in CI.
-- **Spec page authoring effort.** ~57 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
+- **Spec page authoring effort.** ~59 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
 
 ## Out of scope (separate issue)
 

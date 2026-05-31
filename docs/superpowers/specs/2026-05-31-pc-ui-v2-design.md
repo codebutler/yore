@@ -528,6 +528,374 @@ Build widgets driven by app needs, not by spec completeness. Each phase ends wit
 ### Canvas-rendering apps
 Doom, Pinball, Mines, Tetris, toy shells, the Paint canvas, the Slide stage canvas, the Amp viz — all wait for the canvas spec (`2026-05-31-pc-ui-canvas-design.md`).
 
+## Service module signatures
+
+Detailed surface for each `pc-os/*` module. Types are TypeScript-flavored pseudo-code; actual implementation is plain JS with JSDoc. Where a return type is `Promise`, the implementation may resolve synchronously when nothing async is needed.
+
+### `pc-os/vfs`
+
+```ts
+type Entry = {
+  id: number;           // stable inode (survives rename/move)
+  path: string;         // current path
+  name: string;         // basename
+  type: "folder" | "alias" | "note" | "image" | "music" | "movie" | "file";
+  size: number;         // bytes; 0 for folders
+  mtime: number;        // ms since epoch
+  meta?: Record<string, unknown>;  // type-specific extras (image dims, audio bitrate, etc.)
+};
+
+type WriteBody =
+  | { type: "folder" }
+  | { type: "note"; body: string }
+  | { type: "image" | "music" | "movie" | "file"; blob: Blob; meta?: Record<string, unknown> }
+  | { type: "alias"; target: string };
+
+type VfsEvent =
+  | { kind: "write";  path: string; entry: Entry }
+  | { kind: "delete"; path: string; id: number }
+  | { kind: "move";   from: string; to: string; id: number }
+  | { kind: "rename"; from: string; to: string; id: number };
+
+stat(path: string): Promise<Entry>;
+list(path: string): Promise<Entry[]>;
+readBlob(path: string): Promise<Blob>;
+readURL(path: string): Promise<string>;          // managed object URL; revoked by VFS on timeout
+write(path: string, body: WriteBody): Promise<Entry>;
+mkdir(path: string): Promise<Entry>;
+moveToTrash(path: string): Promise<void>;
+pathFor(id: number): Promise<string | null>;
+statById(id: number): Promise<Entry | null>;
+subscribe(handler: (event: VfsEvent) => void): () => void;
+```
+
+### `pc-os/network`
+
+```ts
+import type { Room } from "@trystero-p2p/core";  // shape only; actual import inside service
+
+ensureOnline(): Promise<void>;                    // opens dial-up modal if offline
+isOnline(): boolean;
+onConnectionChange(handler: (online: boolean) => void): () => void;
+
+// Trystero room factory with TURN/relay config pre-injected
+joinRoom(config: { appId: string; password?: string }, roomId: string): Room;
+
+// Presence — periodic broadcast of liveness for the calling app
+broadcastPresence(state: { roomId: string; payload?: any }): void;
+getPresence(roomId: string): Promise<Array<{ peerId: string; payload: any }>>;
+```
+
+### `pc-os/identity`
+
+```ts
+type Identity = {
+  pubkey: string;        // 64-hex Ed25519
+  xpub: string;          // 64-hex X25519 (for encryption)
+  screenName: string;
+  profile: Profile;
+  prefs: Record<string, unknown>;
+};
+
+type Profile = {
+  bio?: string;
+  avatar?: string;       // path to image in VFS, or null
+  away?: { message: string; since: number };
+};
+
+current(): Identity;
+loadOrCreate(): Promise<Identity>;
+setScreenName(name: string): Promise<void>;
+setProfile(p: Partial<Profile>): Promise<void>;
+setPref<T>(key: string, value: T): Promise<void>;
+getPref<T>(key: string, fallback: T): T;
+onChange(handler: (id: Identity) => void): () => void;
+
+// Crypto seam (apps that sign things — Calendar invites, Buddies messages)
+sign(message: Uint8Array): Promise<Uint8Array>;
+verify(message: Uint8Array, signature: Uint8Array, pubkey: string): Promise<boolean>;
+```
+
+### `pc-os/mail`
+
+```ts
+type Mail = {
+  id: string;
+  from: { pubkey: string; screenName: string };
+  to: string[];          // pubkeys
+  subject: string;
+  body: string;          // markdown
+  attachments?: Array<{ name: string; size: number; blob: Blob }>;
+  received: number;      // ms epoch
+  read: boolean;
+  flags?: { archived?: boolean; flagged?: boolean };
+};
+
+type Envelope = Omit<Mail, "id" | "received" | "read" | "flags"> & { draftId?: string };
+
+sendEnvelope(envelope: Envelope): Promise<{ id: string }>;
+listInbox(opts?: { unreadOnly?: boolean }): Promise<Mail[]>;
+get(id: string): Promise<Mail | null>;
+markRead(id: string): Promise<void>;
+archive(id: string): Promise<void>;
+moveToTrash(id: string): Promise<void>;
+
+readonly TOPIC_RECEIVED: string;  // pc-os/bus topic — Mail fires this when a new envelope arrives
+```
+
+### `pc-os/buddies`
+
+```ts
+type Buddy = {
+  pubkey: string;
+  screenName: string;
+  status: "online" | "idle" | "away" | "offline";
+  customStatus?: string;
+  lastSeen: number;
+};
+
+type Room = {
+  name: string;
+  members: Buddy[];
+  send(message: string): Promise<void>;
+  onMessage(handler: (msg: { from: string; body: string; at: number }) => void): () => void;
+  leave(): void;
+};
+
+getRoster(): Buddy[];
+onRosterChange(handler: (roster: Buddy[]) => void): () => void;
+addBuddy(pubkey: string): Promise<void>;
+removeBuddy(pubkey: string): Promise<void>;
+
+getStatus(pubkey: string): Buddy["status"];
+broadcastPresence(state: { status: Buddy["status"]; customStatus?: string }): void;
+
+joinChatRoom(name: string, opts?: { password?: string }): Promise<Room>;
+listRooms(): Promise<Array<{ name: string; memberCount: number }>>;
+```
+
+### `pc-os/storage`
+
+```ts
+// All keys are namespaced under the calling app id automatically.
+// No cross-app key collision possible — `storage.get("foo")` from filer
+// and `storage.get("foo")` from amp are different storage slots.
+
+get<T>(key: string, fallback: T): T;
+set<T>(key: string, value: T): void;
+getJson<T = unknown>(key: string): T | null;
+setJson(key: string, value: unknown): void;
+remove(key: string): void;
+clear(): void;
+subscribe(key: string, handler: (value: unknown) => void): () => void;
+```
+
+### `pc-os/time`
+
+```ts
+// Mockable wall clock. Tests can swap out the impl to make
+// deterministic time-based assertions work.
+now(): number;                  // ms since epoch
+setTimeout(fn: () => void, ms: number): number;
+clearTimeout(id: number): void;
+setInterval(fn: () => void, ms: number): number;
+clearInterval(id: number): void;
+```
+
+### `pc-os/lifecycle`
+
+```ts
+// Handlers fire once for the calling app (which is a singleton compartment).
+onBeforeQuit(handler: () => void | Promise<void>): () => void;
+onPageHide(handler: () => void): () => void;
+```
+
+### `pc-os/bus`
+
+```ts
+on(topic: string, handler: (payload: any) => void): () => void;
+emit(topic: string, payload?: any): void;
+```
+
+### `pc-os/dialog`
+
+```ts
+type DialogOpts = { title?: string; okLabel?: string; cancelLabel?: string };
+
+alertDialog(message: string, opts?: { title?: string; okLabel?: string }): Promise<void>;
+confirmDialog(message: string, opts?: DialogOpts): Promise<boolean>;
+promptDialog(message: string, opts?: DialogOpts & { defaultValue?: string; trim?: boolean }): Promise<string | null>;
+
+type CustomDialogOpts<T> = {
+  title?: string;
+  body: WidgetTree;             // arbitrary widget tree rendered inside the dialog
+  buttons?: Array<{ label: string; value: T; primary?: boolean }>;
+  windowClass?: string;         // CSS class on the dialog window for app-specific sizing
+  onMount?: (root: HTMLElement) => void;  // body widget tree mounts inside the dialog; root for legacy hooks
+};
+customDialog<T>(opts: CustomDialogOpts<T>): Promise<T | null>;
+```
+
+### `pc-os/files`
+
+```ts
+type PickPathOpts = {
+  title?: string;
+  mode: "directory" | "file" | "any" | "save";
+  startPath?: string;           // default "/"
+  okLabel?: string;             // default "Choose"
+  filter?: (entry: Entry) => boolean;  // hide entries that fail
+  // For mode: "save"
+  defaultName?: string;
+};
+pickPath(opts: PickPathOpts): Promise<string | null>;
+
+showProperties(entry: Entry): void;        // opens Properties window
+openQuickLook(entry: Entry): void;         // opens Quick Look preview
+```
+
+### `pc-os/notifications`
+
+```ts
+type ToastOpts = { duration?: number; kind?: "info" | "warn" | "error" };
+
+showToast(message: string, opts?: ToastOpts): void;
+showSnackbar(message: string, action?: { label: string; run: () => void }): void;
+```
+
+### `pc-os/clipboard`
+
+```ts
+// === Simple text (90% of cases) ===
+readText(): Promise<string>;
+writeText(text: string): Promise<void>;
+
+// === Rich content ===
+type WritableClipboardItem = {
+  [mime: string]: Blob | (() => Promise<Blob>);
+};
+type ReadableClipboardItem = {
+  types: string[];
+  getType(mime: string): Promise<Blob>;
+};
+read(): Promise<ReadableClipboardItem[]>;
+write(items: WritableClipboardItem | WritableClipboardItem[]): Promise<void>;
+
+// === Convenience ===
+readImage(): Promise<Blob | null>;           // image/png, image/jpeg, image/webp
+writeImage(blob: Blob): Promise<void>;
+readHtmlOrText(): Promise<{ html: string | null; text: string }>;
+readFiles(): Promise<File[]>;                // Windows-style "Copy file" from Explorer
+hasType(mime: string): Promise<boolean>;     // for enabling/disabling Paste buttons
+
+// Paste interception is NOT here — it's a widget prop:
+//   TextField({ onPaste(items, event) {...} })
+//   TextArea({ onPaste(items, event) {...} })
+//   RichTextEditor({ onPaste(items, event) {...} })
+```
+
+### `pc-os/tray`
+
+```ts
+type TraySpec = {
+  id: string;                          // unique within the app (only one tray slot per id)
+  icon: string;                        // resolved through Icon's name registry
+  label: string | (() => string);      // reactive — re-renders chip on change
+  onClick?: () => void;
+  onContextMenu?: (anchor: { x: number; y: number }) => void;
+  attention?: boolean | (() => boolean); // pulses the chip when true
+  // Optional cosmetic theming the system honors:
+  iconColor?: string | (() => string);
+  badge?: string | number | (() => string | number | null);
+};
+
+register(spec: TraySpec): () => void;     // returns an unregister fn
+update(id: string, partial: Partial<TraySpec>): void;
+unregister(id: string): void;
+flashActivity(id: string): void;          // brief animation; app-internal "you have new mail" flicker
+has(id: string): boolean;
+```
+
+### `pc-os/intent`
+
+```ts
+type Slot = {
+  kind: string;                         // app-defined: "show" | "openFile" | "openFolder" | "compose" | ...
+  instanceKey?: string | number;        // stable id when the slot maps to a cached window
+  [key: string]: unknown;               // app-defined payload (path, url, draftId, to, subject, body, ...)
+};
+
+// Launch another app (or this one again — "show me").
+open(appId: string, slot: Slot): Promise<void>;
+
+// Subscribe to intents arriving at the calling app. The initial launch
+// intent is queued and fires once the first handler registers.
+onReceive(handler: (slot: Slot) => void): () => void;
+
+// Route a URL through the scheme dispatcher (filer://, paint://, mail://,
+// each scheme = an app id). Used by the boot link-consumer.
+dispatchUrl(url: string): Promise<void>;
+```
+
+### `pc-os/audio`
+
+```ts
+// Managed AudioContext — one per page, lazy-created, resumed on first
+// user-gesture call. The first call may show a "click to start audio"
+// affordance if no gesture has happened yet.
+getAudioCtx(): Promise<AudioContext>;
+
+// Master gain node — apps connect their output here, not to ctx.destination.
+// The system mixes all app outputs through this single chain so the volume
+// slider in the taskbar tray acts as a global mute/level.
+getMasterGain(): Promise<GainNode>;
+
+// Helpers for apps that need to bring in script-tag-style audio dependencies.
+loadScript(url: string): Promise<void>;        // loaded once, cached
+loadWorklet(url: string): Promise<AudioWorkletNode>;
+
+// Global volume (taskbar slider drives this; apps may read for display)
+getMasterVolume(): number;                     // 0-1
+setMasterVolume(value: number): void;
+isMuted(): boolean;
+setMuted(muted: boolean): void;
+onVolumeChange(handler: (v: number) => void): () => void;
+```
+
+### `pc-os/midi`
+
+```ts
+type FluidSynth = {
+  loadSoundfont(url: string): Promise<void>;
+  noteOn(channel: number, note: number, velocity: number): void;
+  noteOff(channel: number, note: number): void;
+  programChange(channel: number, program: number): void;
+  controlChange(channel: number, controller: number, value: number): void;
+  pitchBend(channel: number, value: number): void;
+  panic(): void;                                // all notes off
+  output: AudioNode;                            // connect to your gain or to getMasterGain()
+  dispose(): void;
+};
+
+createFluidSynth(opts?: { soundfont?: string }): Promise<FluidSynth>;
+```
+
+### `pc-os/window`
+
+```ts
+// Tells the system to focus an already-open window of the calling app
+// (matched by instanceKey on the <Window> widget). Returns false if no
+// matching window is open.
+bringToFront(instanceKey: string | number): boolean;
+
+// Programmatic close — same flow as user clicking the close button
+// (runs onBeforeClose; honors return value).
+close(instanceKey: string | number): Promise<boolean>;
+
+// Read-only — which window IDs the app currently has open.
+listOpen(): Array<{ instanceKey: string | number; minimized: boolean; focused: boolean }>;
+```
+
 ## What carries over from the v1 branch
 
 The v1 branch (`claude/jolly-sagan-aH8AO`) is treated as proof-of-concept. Specifically reusable:

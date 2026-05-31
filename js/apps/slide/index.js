@@ -23,8 +23,9 @@ import { createMutable } from "solid-js";
 import {
   importCss,
   Statusbar,
-  Container,
-  Span,
+  Box,
+  Label,
+  Icon,
   Button,
   Color,
   Slider,
@@ -73,21 +74,21 @@ const SAVE_DEBOUNCE_MS = 400;
 // (for the author/paint tool buttons) the helper modules' own
 // root.querySelectorAll(".slide-tool"/"…paint-tool") sweeps.
 const AUTHOR_TOOL_BTNS = [
-  { tool: "pointer", icon: "px-cursor", title: "Pointer" },
-  { tool: "text", icon: "px-text-box", title: "Text" },
-  { tool: "button", icon: "px-square", title: "Button" },
-  { tool: "image", icon: "px-image", title: "Image" },
-  { tool: "shape", icon: "px-shapes", title: "Shape" },
+  { tool: "pointer", icon: "cursor-minimal", title: "Pointer" },
+  { tool: "text", icon: "text-cursor-input", title: "Text" },
+  { tool: "button", icon: "square", title: "Button" },
+  { tool: "image", icon: "image", title: "Image" },
+  { tool: "shape", icon: "shapes", title: "Shape" },
 ];
 
 const PAINT_TOOL_BTNS = [
-  { ptool: "pencil", icon: "px-pencil", title: "Pencil" },
-  { ptool: "brush", icon: "px-brush", title: "Brush" },
-  { ptool: "eraser", icon: "px-delete", title: "Eraser" },
-  { ptool: "line", icon: "px-edit", title: "Line" },
-  { ptool: "rect", icon: "px-square", title: "Rect" },
-  { ptool: "ellipse", icon: "px-circle", title: "Ellipse" },
-  { ptool: "fill", icon: "px-zap", title: "Fill" },
+  { ptool: "pencil", icon: "noun-project:pencil", title: "Pencil" },
+  { ptool: "brush", icon: "brush", title: "Brush" },
+  { ptool: "eraser", icon: "delete", title: "Eraser" },
+  { ptool: "line", icon: "magic-edit", title: "Line" },
+  { ptool: "rect", icon: "square", title: "Rect" },
+  { ptool: "ellipse", icon: "circle", title: "Ellipse" },
+  { ptool: "fill", icon: "zap", title: "Fill" },
 ];
 
 // Undo equality: the serialized stack carries `current` (which card is
@@ -660,67 +661,67 @@ export function create() {
 
   function SlideBody(entry) {
     const ui = entry.ui;
-    return Container(
-      { class: "slide-body" },
+    return Box(
+      { className: "slide-body" },
       // Row 1: author tools + format + card ops + play / present.
       Toolbar(
         { className: "slide-toolbar" },
         ...AUTHOR_TOOL_BTNS.map((spec) => toolBtn(spec)),
         iconBtn({
           className: "slide-clipart",
-          icon: "px-images",
+          icon: "images",
           title: "Insert Clipart",
         }),
-        toolBtn({ tool: "paint", icon: "px-edit", title: "Paint" }),
-        Span({ class: "slide-sep" }),
+        toolBtn({ tool: "paint", icon: "magic-edit", title: "Paint" }),
+        Box({ className: "slide-sep" }),
         iconBtn({
           className: "slide-bg-toggle",
-          icon: "px-section-copy",
+          icon: "section-copy",
           title: "Edit Background",
         }),
-        Span({ class: "slide-sep" }),
+        Box({ className: "slide-sep" }),
         iconBtn({
           className: "slide-newcard",
-          icon: "px-plus",
+          icon: "plus",
           title: "New Card",
           onClick: () => onNewCard(entry),
         }),
         iconBtn({
           className: "slide-newbg",
-          icon: "px-section-plus",
+          icon: "section-plus",
           title: "New Background",
           onClick: () => onNewBackground(entry),
         }),
         iconBtn({
           className: "slide-dupcard",
-          icon: "px-copy",
+          icon: "copy",
           title: "Duplicate Card",
           onClick: () => onDupCard(entry),
         }),
         iconBtn({
           className: "slide-deletecard",
-          icon: "px-trash",
+          icon: "trash",
           title: "Delete Card",
           onClick: () => onDeleteCard(entry),
         }),
-        Span({ class: "slide-sep" }),
+        Box({ className: "slide-sep" }),
         iconBtn({
           className: "slide-play",
-          icon: "px-play",
+          icon: "play",
           title: "Play",
           onClick: () => onPlay(entry),
         }),
         iconBtn({
           className: "slide-present",
-          icon: "px-expand",
+          icon: "expand",
           title: "Present (Fullscreen)",
           onClick: () => onPresent(entry),
         }),
       ),
       // Play-mode status row — only visible when host carries `.slide-play-active`.
-      Container(
-        { class: "slide-play-bar" },
-        Span({ class: "slide-play-label" }, "Playing"),
+      Box(
+        { className: "slide-play-bar" },
+        Label({ className: "slide-play-label", text: "Playing" }),
         Button({
           className: "slide-play-stop",
           ref: (el) => tooltip(el, "Stop"),
@@ -732,7 +733,7 @@ export function create() {
         { className: "slide-paint-toolbar" },
         ...PAINT_TOOL_BTNS.map((spec) => paintToolBtn(spec)),
         Color({
-          class: "slide-paint-color",
+          className: "slide-paint-color",
           value: "#000000",
           ref: (el) => tooltip(el, "Color"),
         }),
@@ -746,12 +747,12 @@ export function create() {
       ),
       // Stage — flex-1 scrolling area that holds the slide card frame +
       // the slide card itself (driven imperatively by render.js).
-      Container(
-        { class: "slide-stage" },
-        Container(
-          { class: "slide-card-frame" },
-          Container({
-            class: "slide-card",
+      Box(
+        { className: "slide-stage" },
+        Box(
+          { className: "slide-card-frame" },
+          Box({
+            className: "slide-card",
             "data-role": "card",
             ref: (el) => {
               entry.cardEl = /** @type {HTMLDivElement} */ (el);
@@ -763,21 +764,21 @@ export function create() {
         { className: "slide-status" },
         iconBtn({
           className: "slide-prev",
-          icon: "px-chevron-left",
+          icon: "chevron-left",
           title: "Previous Card",
           onClick: () => onPrev(entry),
         }),
-        Span({
-          class: "slide-card-label cb-selectable",
+        Label({
+          className: "slide-card-label cb-selectable",
           text: () => ui.cardLabel,
           ref: (el) => {
             el.addEventListener("click", (ev) => openJumpMenu(entry.win, ev));
           },
         }),
-        Span({ class: "slide-layer-chip", text: () => ui.layerLabel }),
+        Label({ className: "slide-layer-chip", text: () => ui.layerLabel }),
         iconBtn({
           className: "slide-next",
-          icon: "px-chevron-right",
+          icon: "chevron-right",
           title: "Next Card",
           onClick: () => onNext(entry),
         }),
@@ -800,7 +801,7 @@ export function create() {
       className: "slide-tool",
       "data-tool": tool,
       ref: (el) => tooltip(el, title),
-      label: Span({ class: "px-icon " + icon }),
+      label: Icon({ name: icon, size: 14 }),
     });
   }
 
@@ -811,7 +812,7 @@ export function create() {
       className: "slide-paint-tool",
       "data-ptool": ptool,
       ref: (el) => tooltip(el, title),
-      label: Span({ class: "px-icon " + icon }),
+      label: Icon({ name: icon, size: 14 }),
     });
   }
 
@@ -830,7 +831,7 @@ export function create() {
       ref: (el) => {
         if (title) tooltip(el, title);
       },
-      label: Span({ class: "px-icon " + icon }),
+      label: Icon({ name: icon, size: 14 }),
     });
   }
 

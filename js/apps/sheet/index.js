@@ -21,8 +21,9 @@ import { createMutable } from "solid-js";
 import {
   importCss,
   Statusbar,
-  Container,
-  Span,
+  Box,
+  Label,
+  Icon,
   Button,
   TextField,
   Toolbar,
@@ -78,22 +79,22 @@ const HEADER_COL_WIDTH = 36;
 // selection. The is-active class on the rendered button reflects
 // entry.ui.activeFmt.
 const NUMFMT_BTNS = [
-  { fmt: "number", icon: "px-hash", title: "Number" },
-  { fmt: "currency", icon: "px-dollar", title: "Currency" },
-  { fmt: "percent", icon: "px-percent", title: "Percent" },
+  { fmt: "number", icon: "hash", title: "Number" },
+  { fmt: "currency", icon: "pixelarticons/v1:dollar", title: "Currency" },
+  { fmt: "percent", icon: "pixelarticons/v1:percent", title: "Percent" },
 ];
 
 // Style buttons (bold/italic). is-active reflects entry.ui.activeCmds.
 const STYLE_BTNS = [
-  { cmd: "bold", icon: "px-bold-solid", title: "Bold" },
-  { cmd: "italic", icon: "px-italics-solid", title: "Italic" },
+  { cmd: "bold", icon: "hackernoon/solid:bold-solid", title: "Bold" },
+  { cmd: "italic", icon: "hackernoon/solid:italics-solid", title: "Italic" },
 ];
 
 // Alignment buttons. is-active reflects entry.ui.activeCmds.
 const ALIGN_BTNS = [
-  { cmd: "alignLeft", icon: "px-text-align-left", title: "Align left" },
-  { cmd: "alignCenter", icon: "px-text-align-center", title: "Align center" },
-  { cmd: "alignRight", icon: "px-text-align-right", title: "Align right" },
+  { cmd: "alignLeft", icon: "text-align-left", title: "Align left" },
+  { cmd: "alignCenter", icon: "text-align-center", title: "Align center" },
+  { cmd: "alignRight", icon: "text-align-right", title: "Align right" },
 ];
 
 const STYLE_MUTATORS = {
@@ -416,31 +417,31 @@ export function create() {
   function SheetBody(entry) {
     const ui = entry.ui;
 
-    return Container(
+    return Box(
       {
-        class: "sheet-body",
+        className: "sheet-body",
         ref: (el) => {
           entry.bodyEl = el;
         },
       },
-      Container({
-        class: "sheet-banner",
+      Label({
+        className: "sheet-banner",
         hidden: () => ui.bannerText == null,
         text: () => ui.bannerText || "",
       }),
       Toolbar(
         { className: "sheet-toolbar" },
-        Span({ class: "sheet-cellref", text: () => ui.cellRef }),
-        Span({ class: "sheet-divider" }),
+        Label({ className: "sheet-cellref", text: () => ui.cellRef }),
+        Box({ className: "sheet-divider" }),
         ...STYLE_BTNS.map((spec) => cmdBtn(entry, spec)),
-        Span({ class: "sheet-divider" }),
+        Box({ className: "sheet-divider" }),
         ...ALIGN_BTNS.map((spec) => cmdBtn(entry, spec)),
-        Span({ class: "sheet-divider" }),
+        Box({ className: "sheet-divider" }),
         ...NUMFMT_BTNS.map((spec) => fmtBtn(entry, spec)),
-        Span({ class: "sheet-divider" }),
+        Box({ className: "sheet-divider" }),
         iconBtn({
           className: "sheet-btn sheet-fancytext-btn",
-          icon: "px-sparkles",
+          icon: "sparkles",
           title: "Insert FancyText",
           disabled: () => !ui.writable,
           onClick: async () => {
@@ -450,7 +451,7 @@ export function create() {
         }),
         iconBtn({
           className: "sheet-btn sheet-clipart-btn",
-          icon: "px-image",
+          icon: "image",
           title: "Insert Clipart",
           disabled: () => !ui.writable,
           onClick: async () => {
@@ -459,9 +460,9 @@ export function create() {
           },
         }),
       ),
-      Container(
-        { class: "sheet-formula-bar" },
-        Span({ class: "sheet-formula-label" }, "fx"),
+      Box(
+        { className: "sheet-formula-bar" },
+        Label({ className: "sheet-formula-label", text: "fx" }),
         TextField({
           className: "sheet-formula-input",
           placeholder: "",
@@ -475,10 +476,10 @@ export function create() {
           },
         }),
       ),
-      Container(
-        { class: "sheet-grid-wrap" },
-        Container({
-          class: "sheet-grid-scroller",
+      Box(
+        { className: "sheet-grid-wrap" },
+        Box({
+          className: "sheet-grid-scroller",
           ref: (el) => {
             // The grid (2.6k cells, per-cell paint on edit) and the
             // image overlay stay imperative inside this host. We stamp
@@ -500,8 +501,8 @@ export function create() {
       ),
       Statusbar(
         { className: "sheet-status" },
-        Span({ class: "sheet-stat-summary", text: () => ui.statusSummary }),
-        Span({ class: "sheet-stat-path", text: () => ui.statusPath }),
+        Label({ className: "sheet-stat-summary", text: () => ui.statusSummary }),
+        Label({ className: "sheet-stat-path", text: () => ui.statusPath }),
         ShareStatus({
           hidden: true,
           ref: (el) => {
@@ -553,7 +554,7 @@ export function create() {
         if (title) tooltip(el, title);
         if (typeof ref === "function") ref(el);
       },
-      label: Span({ class: "px-icon " + icon }),
+      label: Icon({ name: icon, size: 14 }),
       ...rest,
     });
   }

@@ -7,20 +7,21 @@
 //
 // Real-port to pc-ui: defineApp is singleton-only and doesn't fit a
 // multi-instance document app, so Page drives mountWindow directly per
-// file but builds each window's body declaratively via the pc-ui widget catalog (Container /
-// Statusbar. Reactive state (createMutable on the entry) drives the
-// banner text, statusbar counts, toolbar [is-active] flags, font/block
-// selects, and color picker. The contenteditable editor host, find.js
-// panel insertion, float.js popover, and cb-share-status are imperative
-// — their APIs are inherently DOM-mutation based — and wired through
-// ref callbacks.
+// file but builds each window's body declaratively via the pc-ui widget
+// catalog (Box / Label / Icon / Toolbar / Statusbar). Reactive state
+// (createMutable on the entry) drives the banner text, statusbar counts,
+// toolbar [is-active] flags, font/block selects, and color picker. The
+// contenteditable editor host, find.js panel insertion, float.js popover,
+// and cb-share-status are imperative — their APIs are inherently DOM-
+// mutation based — and wired through ref callbacks.
 
 import { createMutable, createEffect } from "solid-js";
 import {
   importCss,
   Statusbar,
-  Container,
-  Span,
+  Box,
+  Label,
+  Icon,
   Button,
   Color,
   Select,
@@ -103,29 +104,29 @@ const FONT_SIZES = [
 // drives an execCommand and reads back via queryCommandState into
 // `state.activeCmds`, which the declarative body binds to is-active.
 const TEXT_FORMAT_BTNS = [
-  { cmd: "bold", icon: "px-bold-solid", title: "Bold" },
-  { cmd: "italic", icon: "px-italics-solid", title: "Italic" },
-  { cmd: "underline", icon: "px-underline-solid", title: "Underline" },
-  { cmd: "strikeThrough", icon: "px-strike-solid", title: "Strikethrough" },
-  { cmd: "subscript", icon: "px-chevron-down", title: "Subscript" },
-  { cmd: "superscript", icon: "px-chevron-up", title: "Superscript" },
+  { cmd: "bold", icon: "hackernoon/solid:bold-solid", title: "Bold" },
+  { cmd: "italic", icon: "hackernoon/solid:italics-solid", title: "Italic" },
+  { cmd: "underline", icon: "hackernoon/solid:underline-solid", title: "Underline" },
+  { cmd: "strikeThrough", icon: "hackernoon/solid:strike-through-solid", title: "Strikethrough" },
+  { cmd: "subscript", icon: "chevron-down", title: "Subscript" },
+  { cmd: "superscript", icon: "chevron-up", title: "Superscript" },
 ];
 
 // Format-button specs for the second toolbar (paragraph + structure).
 const PARA_FORMAT_BTNS = [
-  { cmd: "justifyLeft", icon: "px-text-align-left", title: "Align left" },
-  { cmd: "justifyCenter", icon: "px-text-align-center", title: "Align center" },
-  { cmd: "justifyRight", icon: "px-text-align-right", title: "Align right" },
+  { cmd: "justifyLeft", icon: "text-align-left", title: "Align left" },
+  { cmd: "justifyCenter", icon: "text-align-center", title: "Align center" },
+  { cmd: "justifyRight", icon: "text-align-right", title: "Align right" },
 ];
 const LIST_INDENT_BTNS = [
-  { cmd: "insertUnorderedList", icon: "px-bulletlist", title: "Bulleted list" },
-  { cmd: "insertOrderedList", icon: "px-numbered-list", title: "Numbered list" },
-  { cmd: "outdent", icon: "px-outdent", title: "Decrease indent" },
-  { cmd: "indent", icon: "px-indent", title: "Increase indent" },
+  { cmd: "insertUnorderedList", icon: "bulletlist", title: "Bulleted list" },
+  { cmd: "insertOrderedList", icon: "hackernoon/regular:numbered-list", title: "Numbered list" },
+  { cmd: "outdent", icon: "hackernoon/regular:outdent", title: "Decrease indent" },
+  { cmd: "indent", icon: "hackernoon/regular:indent", title: "Increase indent" },
 ];
 const UNDO_REDO_BTNS = [
-  { cmd: "undo", icon: "px-undo", title: "Undo" },
-  { cmd: "redo", icon: "px-redo", title: "Redo" },
+  { cmd: "undo", icon: "undo", title: "Undo" },
+  { cmd: "redo", icon: "redo", title: "Redo" },
 ];
 
 // Per-window state lives on `win._instance`. The framework caches each
@@ -479,9 +480,9 @@ function mountBody(entry) {
 function PageBody(entry) {
   const state = entry.state;
 
-  return Container(
+  return Box(
     {
-      class: "write-body",
+      className: "write-body",
       ref: (el) => {
         entry.bodyEl = el;
         // Toolbar queries (find.js, float.js) used to scope themselves to
@@ -490,8 +491,8 @@ function PageBody(entry) {
         entry.toolbar = el;
       },
     },
-    Container({
-      class: "write-banner",
+    Label({
+      className: "write-banner",
       hidden: () => !state.bannerVisible,
       text: () => state.bannerText || "",
     }),
@@ -500,44 +501,44 @@ function PageBody(entry) {
       blockStyleSelect(entry),
       fontFamilySelect(entry),
       fontSizeSelect(entry),
-      Span({ class: "write-divider" }),
+      Box({ className: "write-divider" }),
       ...TEXT_FORMAT_BTNS.map((spec) => cmdBtn(entry, spec)),
-      Span({ class: "write-divider" }),
+      Box({ className: "write-divider" }),
       colorInput(entry),
     ),
     Toolbar(
       { className: "write-toolbar write-toolbar-2" },
       ...PARA_FORMAT_BTNS.map((spec) => cmdBtn(entry, spec)),
-      Span({ class: "write-divider" }),
+      Box({ className: "write-divider" }),
       ...LIST_INDENT_BTNS.map((spec) => cmdBtn(entry, spec)),
-      Span({ class: "write-divider" }),
+      Box({ className: "write-divider" }),
       iconBtn({
         className: "write-btn write-link-btn",
-        icon: "px-link",
+        icon: "link",
         title: "Insert / edit link",
         onClick: () => openLinkDialog(entry),
         disabled: () => !state.writable,
       }),
       iconBtn({
         className: "write-btn write-fancytext-btn",
-        icon: "px-sparkles",
+        icon: "sparkles",
         title: "Insert FancyText",
         onClick: () => insertFancyText(entry),
         disabled: () => !state.writable,
       }),
       iconBtn({
         className: "write-btn write-clipart-btn",
-        icon: "px-image",
+        icon: "image",
         title: "Insert Clipart",
         onClick: () => insertClipart(entry),
         disabled: () => !state.writable,
       }),
-      Span({ class: "write-divider" }),
+      Box({ className: "write-divider" }),
       ...UNDO_REDO_BTNS.map((spec) => cmdBtn(entry, spec)),
-      Span({ class: "write-spacer" }),
+      Box({ className: "write-spacer" }),
       iconBtn({
         className: "write-btn write-find-btn",
-        icon: "px-search",
+        icon: "search",
         title: "Find & replace (Ctrl/⌘+F)",
         onClick: async () => {
           const { openFind } = await import("./find.js");
@@ -546,13 +547,13 @@ function PageBody(entry) {
       }),
       iconBtn({
         className: "write-btn write-print-btn",
-        icon: "px-printer",
+        icon: "printer",
         title: "Print (Ctrl/⌘+P)",
         onClick: () => printEntry(entry),
       }),
     ),
-    Container({
-      class: "write-editor",
+    Box({
+      className: "write-editor",
       id: "write-editor",
       contenteditable: "true",
       spellcheck: "false",
@@ -562,13 +563,13 @@ function PageBody(entry) {
     }),
     Statusbar(
       { className: "write-status" },
-      Span(
-        { class: "write-count" },
-        Span({ class: "write-words", text: () => state.wordsText }),
-        Span({ class: "write-chars", text: () => state.charsText }),
-        Span({ class: "write-readtime", text: () => state.readTimeText }),
+      Box(
+        { className: "write-count" },
+        Label({ className: "write-words", text: () => state.wordsText }),
+        Label({ className: "write-chars", text: () => state.charsText }),
+        Label({ className: "write-readtime", text: () => state.readTimeText }),
       ),
-      Span({ class: "write-path", text: () => state.pathText }),
+      Label({ className: "write-path", text: () => state.pathText }),
       ShareStatus({
         hidden: true,
         ref: (el) => {
@@ -613,7 +614,7 @@ function iconBtn(opts) {
       if (title) tooltip(el, title);
       if (typeof ref === "function") ref(el);
     },
-    label: Span({ class: "px-icon " + icon }),
+    label: Icon({ name: icon, size: 14 }),
     ...rest,
   });
 }

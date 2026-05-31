@@ -157,6 +157,23 @@ export const h = makeHyperscript({ createElement, setProp, insert, effect });
 
 // ── per-prop writers ─────────────────────────────────────────────────
 
+// One-time deprecation warning per call-site for `style: { className }` /
+// `style: { class }`. Phase 0 — Phase 5 will remove the props entirely
+// and apps must use `style: {}` exclusively. We dedupe on the stringified
+// className value because that's the cheapest stable per-call-site key
+// available at runtime (the renderer doesn't see file/line info).
+const _classNameDeprecationSeen = /** @type {Set<string>} */ (new Set());
+function warnClassNameDeprecated(value) {
+  const key = String(value);
+  if (_classNameDeprecationSeen.has(key)) return;
+  _classNameDeprecationSeen.add(key);
+  console.warn(
+    "[pc-ui] className/class is deprecated; use style: {} for inline styles. " +
+      "See <repo>/js/lib/pc-ui/STYLE-CONVENTIONS.md " +
+      `(seen on: ${JSON.stringify(key)})`,
+  );
+}
+
 function writeStyleProp(el, style) {
   if (!style) {
     el.className = "";
@@ -169,6 +186,7 @@ function writeStyleProp(el, style) {
     gridColumn,
     gridRow,
     className,
+    class: classAlias,
     gridTemplateColumns,
     gridTemplateRows,
     gap,
@@ -190,6 +208,15 @@ function writeStyleProp(el, style) {
     if (g) rest.gap = `${g.row}px ${g.column}px`;
   }
 
+  // className / class inside style — DEPRECATED. We still apply it so
+  // nothing breaks during the multi-phase refactor, but warn once per
+  // value so app authors see the trail and can convert. Phase 5 will
+  // delete these branches and apps will go through `style: {}` only.
+  // The `class` alias is treated the same way for symmetry — the two
+  // names appear in app code interchangeably.
+  if (className != null) warnClassNameDeprecated(className);
+  if (classAlias != null) warnClassNameDeprecated(classAlias);
+
   // Capture the per-window emotion css() at first style-write (when
   // activeCss.current is live — set by defineApp/text/filer/etc.
   // around the synchronous Solid render call). Later effect-driven
@@ -203,6 +230,7 @@ function writeStyleProp(el, style) {
   if (css) cls.push(css(rest));
   if (state === "active") cls.push("is-active");
   if (className) cls.push(className);
+  if (classAlias) cls.push(classAlias);
   el.className = cls.join(" ");
 
   if (gridColumn != null) el.style.gridColumn = placementToCss(gridColumn) || "";

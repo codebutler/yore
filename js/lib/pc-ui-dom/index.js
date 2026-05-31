@@ -25,6 +25,13 @@ export { Label } from "../pc-ui/widgets/label.js";
 export { Button } from "../pc-ui/widgets/button.js";
 export { Icon } from "../pc-ui/widgets/icon.js";
 
+// ── Composition helpers ──────────────────────────────────────────────
+// styled(Base, baseStyle) — wrap any widget that takes `style: {}` and
+// bake in a base style; the caller's style merges over it (including
+// reactive thunks). For repeating named variations prefer a `variant`
+// prop on the widget itself; see STYLE-CONVENTIONS.md.
+export { styled } from "../pc-ui/styled.js";
+
 // ── Form widgets ─────────────────────────────────────────────────────
 export { Canvas } from "./widgets/canvas.js";
 export { Checkbox } from "./widgets/checkbox.js";

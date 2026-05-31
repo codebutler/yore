@@ -22,9 +22,9 @@ import {
   importCss,
   VStack,
   Statusbar,
-  Container,
-  Span,
-  Iframe,
+  Box,
+  Label,
+  Webview,
   Button,
   ShareStatus,
 } from "pc-ui";
@@ -743,20 +743,20 @@ export function create() {
 
     return VStack(
       { className: "text-body" },
-      Container({
-        class: "text-banner",
+      Label({
+        className: "text-banner",
         hidden: () => state.bannerText == null,
         text: () => state.bannerText || "",
       }),
-      Container(
+      Box(
         {
-          class: "text-split",
+          className: "text-split",
           ref: (el) => {
             entry.splitEl = el;
           },
         },
-        Container({
-          class: "text-area-wrap",
+        Box({
+          className: "text-area-wrap",
           ref: (el) => {
             entry.areaWrapEl = el;
             // The CodeMirror editor host lives here; createCodeEditor
@@ -765,8 +765,8 @@ export function create() {
             entry.editorHost = el;
           },
         }),
-        Container({
-          class: "text-splitter",
+        Box({
+          className: "text-splitter",
           hidden: () => !showPreviewPane(state),
           ref: (el) => {
             entry.splitterEl = el;
@@ -785,14 +785,13 @@ export function create() {
             });
           },
         }),
-        Container(
+        Box(
           {
-            class: "text-preview",
+            className: "text-preview",
             hidden: () => !showPreviewPane(state),
           },
-          Iframe({
-            class: "text-preview-frame",
-            sandbox: "",
+          Webview({
+            className: "text-preview-frame",
             "aria-label": "Preview",
             ref: (el) => {
               entry.previewFrameEl = el;
@@ -802,11 +801,11 @@ export function create() {
       ),
       Statusbar(
         { className: "text-status" },
-        Span({ class: "text-linecol", text: () => state.lineColText }),
-        Span({ class: "text-sep" }, "·"),
-        Span({ class: "text-words", text: () => state.wordsText }),
-        Span({ class: "text-sep" }, "·"),
-        Span({ class: "text-chars", text: () => state.charsText }),
+        Label({ className: "text-linecol", text: () => state.lineColText }),
+        Label({ className: "text-sep", text: "·" }),
+        Label({ className: "text-words", text: () => state.wordsText }),
+        Label({ className: "text-sep", text: "·" }),
+        Label({ className: "text-chars", text: () => state.charsText }),
         Button({
           className: () =>
             "text-preview-toggle" + (state.previewOn ? " is-active" : ""),
@@ -817,14 +816,15 @@ export function create() {
           },
           ref: (el) => {
             // Tooltip text follows the toggle state; the icon swap
-            // (px-eye ↔ px-eye-off) is reactive on the inner span.
+            // (px-eye ↔ px-eye-off) is reactive on the inner Box.
             createEffect(() => {
               tooltip(el, state.previewOn ? "Hide preview" : "Show preview");
             });
           },
-          label: Span({
-            class: () => "px-icon " + (state.previewOn ? "px-eye" : "px-eye-off"),
-            "aria-hidden": "true",
+          label: Box({
+            style: () => ({
+              className: "px-icon " + (state.previewOn ? "px-eye" : "px-eye-off"),
+            }),
           }),
         }),
         ShareStatus({

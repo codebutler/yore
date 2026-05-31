@@ -11,8 +11,8 @@ import {
   defineApp,
   importCss,
   VStack,
-  Container,
-  Span,
+  Box,
+  Label,
   Slider,
   Canvas,
   Video,
@@ -333,13 +333,13 @@ function Cam() {
           title: "Filter",
           onClick: (e) => openFilterMenu(/** @type {HTMLElement} */ (e.currentTarget)),
         },
-        Span({ class: "cam-filter-label" }, () => currentFilter().label),
+        Label({ className: "cam-filter-label", text: () => currentFilter().label }),
       ),
       ToolButton({ act: "snapshot", title: "Save snapshot to Desktop" }, "SNAP"),
-      Container({ class: "spacer" }),
+      Box({ className: "spacer" }),
       FieldLabel(
         { class: "cam-density", title: "Detail" },
-        Span({}, "DETAIL"),
+        Label({ text: "DETAIL" }),
         Slider({
           className: "cb-slider",
           min: 40,
@@ -353,9 +353,9 @@ function Cam() {
         }),
       ),
     ),
-    Container(
+    Box(
       {
-        class: "cam-view",
+        className: "cam-view",
         "data-state": () => state.overlayState,
         ref: (el) => {
           viewEl = el;
@@ -377,12 +377,12 @@ function Cam() {
           videoEl = /** @type {any} */ (el);
         },
       }),
-      Container(
-        { class: "cam-overlay" },
-        Container({ class: "cam-overlay-msg" }, () => state.overlayMsg),
+      Box(
+        { className: "cam-overlay" },
+        Box({ className: "cam-overlay-msg" }, () => state.overlayMsg),
       ),
     ),
-    Container({ class: "cam-status" }, () => state.status),
+    Box({ className: "cam-status" }, () => state.status),
   );
 }
 

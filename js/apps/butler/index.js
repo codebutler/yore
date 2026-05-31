@@ -22,8 +22,8 @@ import {
   HStack,
   VStack,
   Box,
-  Container,
-  Span,
+  Icon,
+  Label,
   Canvas,
   TextArea,
   Checkbox,
@@ -869,7 +869,7 @@ function Butler() {
           { gap: 10 },
           Box(
             { className: "butler-settings-row" },
-            Span({}, "Model"),
+            Label({ text: "Model" }),
             cbSelectFor({
               initialValue: form.model,
               options: MODELS.map((m) => ({
@@ -895,7 +895,7 @@ function Butler() {
           ),
           Box(
             { className: "butler-settings-row" },
-            Span({}, "Voice"),
+            Label({ text: "Voice" }),
             cbSelectFor({
               initialValue: form.engine,
               options: VOICE_ENGINES.map((e) => ({ value: e.id, label: e.label })),
@@ -935,17 +935,15 @@ function Butler() {
   // ── Component tree ────────────────────────────────────────────────
   //
   // Reactive CSS class on the outer shell (the asleep / ready toggle)
-  // and the state label text use Container with function-valued `class`
-  // and child — h.js installs an effect per such prop. The widget
-  // primitives (Box, VStack, HStack) take static className strings
-  // since the renderer's writeStyleProp doesn't track functions inside
-  // a nested `style: {className}`. Where the layout needs a static
-  // class, we use the widgets; where it needs a reactive class, we
-  // use Container / Span directly. The same applies to children that need to
-  // re-render on state changes (the state label).
+  // uses Box with a function-valued `style` so the whole style payload
+  // (including className) re-runs in an effect — the renderer's
+  // writeStyleProp doesn't track a function inside a nested
+  // `style: {className}` otherwise. Reactive children (the state label
+  // text) pass through unchanged: insert() wraps function children in a
+  // memo for free.
 
-  return Container(
-    { class: () => shellClass() },
+  return Box(
+    { style: () => ({ className: shellClass() }) },
     HStack(
       { style: { alignItems: "stretch", height: "100%", boxSizing: "border-box" } },
       // Left column: sprite + Esc/state label.
@@ -953,8 +951,8 @@ function Butler() {
         { className: "butler-side" },
         Box(
           { className: "butler-face" },
-          Container({
-            class: "butler-character",
+          Box({
+            className: "butler-character",
             onClick: onCharacterClick,
           }),
           Canvas({
@@ -965,9 +963,9 @@ function Butler() {
             },
           }),
         ),
-        Container(
+        Box(
           {
-            class: "butler-state-label",
+            className: "butler-state-label",
             onClick: onEscClicked,
           },
           () => stateLabelText(),
@@ -980,17 +978,17 @@ function Butler() {
           className: "butler-main",
           style: { flex: "1 1 auto", display: "flex", flexDirection: "column", minWidth: 0 },
         },
-        Container({
-          class: "butler-reply cb-selectable",
+        Box({
+          className: "butler-reply cb-selectable",
           ref: (el) => {
             replyEl = el;
           },
         }),
         Box(
           { className: "butler-input-row" },
-          Span({
-            class: "px-icon px-chevron-right butler-prompt",
-            "aria-hidden": "true",
+          Icon({
+            name: "chevron-right",
+            className: "butler-prompt",
           }),
           TextArea({
             className: "butler-input",

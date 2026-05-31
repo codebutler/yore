@@ -26,7 +26,6 @@ import {
   VStack,
   HStack,
   Box,
-  Container,
   TextField,
   Sidebar,
   Statusbar,
@@ -643,8 +642,8 @@ function Glyphs() {
           sidebarEl = el;
         },
       }),
-      Container({
-        class: "glyphs-grid",
+      Box({
+        className: "glyphs-grid",
         ref: (el) => {
           gridEl = el;
         },

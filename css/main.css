@@ -1,7 +1,6 @@
 @import "tokens.css";
 @import "cursors.css";
 @import "base.css";
-@import "cb-table.css";
 @import "cb-screensaver.css";
 @import "icons.css";
 /* Everything else inlined into its owning JS module. Each one's load-time

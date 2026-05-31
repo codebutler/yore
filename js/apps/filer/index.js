@@ -33,20 +33,14 @@ import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
 import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 
 import { importCss } from "../../css-import.js";
+import { desktopIconSheet as buildDesktopIconSheet } from "../../lib/pc-ui-dom/widgets/desktop.js";
 // Adopted into each window's shadow root by mountWindow (manifest `styles`),
-// not the global document — the window is isolated, so the page's CSS can't
-// leak in and ours can't leak out. Kept as promises; resolveAppSheets awaits
-// them. Filer's body is the shared folder-view (grid/list) + path bar +
-// view/sidebar toggles, so the sheets that style those shared widgets are
-// adopted alongside Filer's own style.css:
-//   cb-path-bar     — the Back/Forward/Up + breadcrumb toolbar
-//   cb-folder-view  — the icon grid / list-table listing body
-//   cb-view-toggle  — the list|icons + sidebar segmented buttons
-//   cb-desktop-icon — supplies .cb-marquee (rubber-band) + .cb-tile-rename,
-//                     both of which mount inside the grid (shadow). Its
-//                     desktop-specific selectors simply don't match here.
+// not the global document — the window is isolated. The Desktop widget
+// supplies .cb-marquee + .cb-tile-rename via desktopIconSheet() (was
+// css/cb-desktop-icon.css). Both mount inside the grid (shadow), so the
+// sheet adoption is required here.
 const styleSheet = importCss(import.meta.url, "./style.css");
-const desktopIconSheet = importCss(import.meta.url, "../../../css/cb-desktop-icon.css");
+const desktopIconSheet = buildDesktopIconSheet();
 
 import { mountWindow, getInstanceWindow, clearInstanceCache } from "../../app-mount.js";
 import { appWindows } from "../../app-registry.js";
@@ -224,7 +218,7 @@ export async function openFiler(path = "/") {
       ...(pathBarSheet() ? [pathBarSheet()] : []),
       ...(folderViewSheet() ? [folderViewSheet()] : []),
       ...(viewToggleSheet() ? [viewToggleSheet()] : []),
-      desktopIconSheet,
+      ...(desktopIconSheet ? [desktopIconSheet] : []),
     ],
     // Solid renders the declarative shell into this container; refresh()
     // rebuilds the imperative bits (path bar / folder view) into the

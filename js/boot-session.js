@@ -19,6 +19,7 @@ import { autogenScreenName } from "./screen-names.js";
 import { mountWindow } from "./app-mount.js";
 import { importCss } from "./css-import.js";
 import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+import { dialogSheet } from "./dialog.js";
 
 // Boot chrome — the .boot-curtain rules style a light-DOM `<div>` mounted
 // directly under <body>, and the .boot-text/.boot-field/.boot-checkbox/
@@ -110,7 +111,7 @@ function bootShadowSheet() {
 // and the boot field styles above — is adopted there via `styles`.
 const bootShadow = bootShadowSheet();
 const bootSheets = [
-  importCss(import.meta.url, "../css/cb-dialog.css"),
+  ...(dialogSheet() ? [dialogSheet()] : []),
   ...(bootShadow ? [bootShadow] : []),
 ];
 

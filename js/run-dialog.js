@@ -18,6 +18,7 @@ import { importCss } from "./css-import.js";
 const MAX_SUGGESTIONS = 8;
 
 import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
+import { dialogSheet } from "./dialog.js";
 
 // Run-dialog chrome — non-modal floating cb-window. The .cb-run-dialog
 // host (light DOM, cb-collapse hide rule), .cb-run-body / -input / -hint /
@@ -156,7 +157,7 @@ function runShadowSheet() {
 // document.body, so it's styled by the global injection.)
 const runShadow = runShadowSheet();
 const runSheets = [
-  importCss(import.meta.url, "../css/cb-dialog.css"),
+  ...(dialogSheet() ? [dialogSheet()] : []),
   ...(runShadow ? [runShadow] : []),
 ];
 

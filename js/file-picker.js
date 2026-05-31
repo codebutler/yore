@@ -40,6 +40,7 @@ import { createFolderView, folderViewSheet } from "./folder-view.js";
 import { createGlyph } from "./icon-glyph.js";
 import { createPathBar, pathBarSheet } from "./path-bar.js";
 import { viewToggleSheet } from "./view-toggle.js";
+import { desktopIconSheet } from "./lib/pc-ui-dom/widgets/desktop.js";
 import { pushHandler, isTextInput } from "./keyboard.js";
 import { importCss } from "./css-import.js";
 import { injectGlobalCss } from "./lib/pc-ui-dom/inject-global.js";
@@ -247,7 +248,7 @@ const pickerSheets = [
   ...(pathBarSheet() ? [pathBarSheet()] : []),
   ...(folderViewSheet() ? [folderViewSheet()] : []),
   ...(viewToggleSheet() ? [viewToggleSheet()] : []),
-  importCss(import.meta.url, "../css/cb-desktop-icon.css"),
+  ...(desktopIconSheet() ? [desktopIconSheet()] : []),
 ];
 
 const SHORTCUTS = [

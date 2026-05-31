@@ -591,7 +591,7 @@ Composed from primitives. Identical interface on every backend. The DOM backend'
 | Path | Exports |
 |---|---|
 | `img.js` | `Img` — image presentation with object-fit, lazy-load, fallback. Wraps the `Image` primitive on DOM, paints via `skCanvas.drawImage(skImage)` on canvas. |
-| `audio.js` | `Audio` — invisible widget (no visible DOM); manages playback lifecycle. |
+| `audio.js` | `Audio` — invisible widget; emits no DOM. Wraps `pc-os/audio` for declarative lifecycle: mount plays, unmount stops, prop changes update source/volume/loop. The system service owns the actual `<audio>` element (for streaming) or `AudioBufferSourceNode` (for short sounds) — apps and the widget itself never see either. |
 
 **Effects (3)** — widgets that contribute side effects rather than visible DOM inside the parent
 

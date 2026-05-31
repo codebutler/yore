@@ -97,7 +97,7 @@ import {
 import { openContextMenu } from "../../context-menu.js";
 import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.js";
 import { setMusic, clearMusic } from "../../activity.js";
-import { createSeekBar } from "../../components/seek-bar.js";
+import { SeekBar } from "../../lib/pc-ui-dom/widgets/seek-bar.js";
 import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.js";
 import { initBackendMenu } from "./menu.js";
 
@@ -1597,7 +1597,7 @@ export function create() {
     }
     const progress = byId("amp-progress");
     if (progress) {
-      ctx.trackSeek = createSeekBar(
+      ctx.trackSeek = SeekBar(
         /** @type {any} */ ({
           ariaLabel: "Track position",
           onScrub: (ms) => {

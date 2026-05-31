@@ -61,6 +61,16 @@ export const Progress = stub;
 export const Color = stub;
 export const Img = stub;
 export const Webview = stub;
+// SeekBar is a factory (not a widget) — returns control object the
+// caller drives imperatively. Stub it as a noop returning the same
+// shape so a canvas-backed render won't NPE if it happens to invoke it.
+export const SeekBar = () => ({
+  el: stub(),
+  setMax() {},
+  setValue() {},
+  getValue() { return 0; },
+  isScrubbing() { return false; },
+});
 
 // OS chrome.
 export const Tabs = stub;

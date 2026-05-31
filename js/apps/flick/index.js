@@ -26,7 +26,7 @@ import { TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { FRAME_ROWS } from "./asciimation.js";
 import { createAsciimationBackend } from "./asciimation-backend.js";
 import { createVideoBackend } from "./video-backend.js";
-import { createSeekBar } from "../../components/seek-bar.js";
+import { SeekBar } from "../../lib/pc-ui-dom/widgets/seek-bar.js";
 import { tooltip } from "../../tooltip.js";
 import { storage } from "../../app-state.js";
 import { readURL as vfsReadURL } from "../../vfs/index.js";
@@ -70,7 +70,7 @@ function Flick() {
   let playBtnEl = null;
   /** @type {HTMLElement | null} */
   let progressEl = null;
-  /** @type {ReturnType<typeof createSeekBar> | null} */
+  /** @type {ReturnType<typeof SeekBar> | null} */
   let seek = null;
   /** @type {any} */
   let backend = null;
@@ -294,7 +294,7 @@ function Flick() {
       Box({
         className: "flick-seek-slot",
         ref: (slot) => {
-          seek = createSeekBar({
+          seek = SeekBar({
             ariaLabel: "Seek",
             onScrubStart() {
               wasPlayingBeforeScrub = !!backend?.isPlaying();

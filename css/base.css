@@ -135,47 +135,10 @@ input:disabled, textarea:disabled, select:disabled {
   cursor: var(--cursor-not-allowed);
 }
 
-/* cb-select — custom drop-in for <select>. Styled to match the native
-   select; opens via openMenu so the popup matches the rest of the OS
-   chrome. See js/components/cb-select.js. */
-cb-select {
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  letter-spacing: 0.03em;
-  color: rgb(var(--c-fg) / 0.9);
-  background: var(--bg-input);
-  border: 1px solid rgb(var(--c-accent) / 0.4);
-  padding: 4px 22px 4px 6px;
-  position: relative;
-  cursor: var(--cursor-pointer);
-  display: inline-block;
-  box-sizing: border-box;
-  user-select: none;
-  line-height: 18px;
-}
-/* Light-DOM <option>s are metadata only — the element reads them once. */
-cb-select > option { display: none; }
-cb-select::after {
-  content: '';
-  position: absolute;
-  right: 3px;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  margin-top: -7px;
-  background: currentColor;
-  mask: url(../img/icons/pixelarticons/chevron-down-2.svg) center/contain no-repeat;
-  -webkit-mask: url(../img/icons/pixelarticons/chevron-down-2.svg) center/contain no-repeat;
-  opacity: 0.55;
-  pointer-events: none;
-}
-cb-select:hover { background: rgb(var(--c-accent) / 0.05); }
-cb-select:focus,
-cb-select[aria-expanded="true"] {
-  outline: 1px solid rgb(var(--c-accent) / 0.6);
-  outline-offset: -1px;
-}
-cb-select[disabled] { opacity: 0.55; cursor: var(--cursor-not-allowed); }
+/* cb-select chrome — absorbed into the Select widget; the rules live
+   in js/lib/pc-ui-dom/widgets/select.js (injected globally via emotion).
+   This section was previously here in base.css; removed during the
+   pc-ui absorption phase. */
 
 input[type="checkbox"], input[type="radio"] {
   accent-color: rgb(var(--c-accent) / 0.9);

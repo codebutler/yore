@@ -15,19 +15,14 @@
 //                        do NOT cross the boundary on their own).
 //   - chromeSheet()    — the cb-window / cb-titlebar / cb-statusbar /
 //                        scrollbar / .cb-body-inner / .cb-scroll /
-//                        .filter-btn rules, sourced from the Window
-//                        widget's emotion-injected CHROME_CSS (previously
-//                        imported as `css/cb-window.css`).
-//   - sidebarSheet()   — the [data-pcui-sidebar] / [-section] / [-item]
-//                        rules from the Sidebar widget (previously
-//                        `css/cb-sidebar.css`).
-//   - toolbarSheet()   — the .pcui-toolbar / .cb-toolbar-btn rules from
-//                        the Toolbar widget.
-//   - emptySheet()     — the cb-empty placeholder rules from the Empty
-//                        widget (previously `css/cb-empty.css`).
-//   - shareStatusSheet() — the cb-share-status chip rules from the
-//                        ShareStatus widget (previously
-//                        `css/cb-share-status.css`).
+//                        .filter-btn rules from the Window widget.
+//   - sidebarSheet()   — Sidebar widget rules (was css/cb-sidebar.css).
+//   - toolbarSheet()   — Toolbar widget rules.
+//   - emptySheet()     — Empty widget rules (was css/cb-empty.css).
+//   - shareStatusSheet() — ShareStatus widget rules
+//                        (was css/cb-share-status.css).
+//   - selectSheet()    — cb-select rules from the Select widget
+//                        (was in css/base.css).
 //
 // What's NOT here (on purpose):
 //   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
@@ -43,6 +38,7 @@ import { sidebarSheet } from "./lib/pc-ui-dom/widgets/sidebar.js";
 import { toolbarSheet } from "./lib/pc-ui-dom/widgets/toolbar.js";
 import { emptySheet } from "./lib/pc-ui-dom/widgets/empty.js";
 import { shareStatusSheet } from "./lib/pc-ui-dom/widgets/share-status.js";
+import { selectSheet } from "./lib/pc-ui-dom/widgets/select.js";
 
 const BASE_FILES = ["../css/base.css", "../css/icons.css"];
 
@@ -55,7 +51,7 @@ export function appBaseSheets() {
   if (!basePromise) {
     basePromise = (async () => {
       const fileSheets = await Promise.all(BASE_FILES.map((f) => importCss(import.meta.url, f)));
-      const widgetSheets = [chromeSheet(), sidebarSheet(), toolbarSheet(), emptySheet(), shareStatusSheet()].filter(Boolean);
+      const widgetSheets = [chromeSheet(), sidebarSheet(), toolbarSheet(), emptySheet(), shareStatusSheet(), selectSheet()].filter(Boolean);
       return [...fileSheets, ...widgetSheets];
     })();
   }

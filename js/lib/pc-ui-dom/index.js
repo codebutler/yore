@@ -44,6 +44,10 @@ export { Slider } from "./widgets/slider.js";
 // ── Media widgets ────────────────────────────────────────────────────
 export { Video, Audio, Progress, Color, Img } from "./widgets/media.js";
 export { Webview } from "./widgets/webview.js";
+// SeekBar({ ariaLabel, onScrub, onScrubStart, onScrubEnd }) — factory
+// returning { el, setMax, setValue, getValue, isScrubbing }. Imperative
+// scrubbing bar, consumed by Amp + Flick.
+export { SeekBar } from "./widgets/seek-bar.js";
 
 // ── OS-chrome wrappers (cb-* custom elements) ───────────────────────
 export { Window } from "./widgets/window.js";

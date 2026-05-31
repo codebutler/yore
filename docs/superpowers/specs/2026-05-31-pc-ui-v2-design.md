@@ -12,7 +12,7 @@ If this works, "writing an app for pc" looks like writing a Flutter app: import 
 
 ## Goals
 
-1. **Rich semantic widget catalog (~50 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
+1. **Rich semantic widget catalog (~52 widgets).** Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
 2. **Zero DOM API access in app code.** Apps run in SES Compartments where `document`, `window`, `Element`, `XMLHttpRequest`, `IndexedDB`, etc. are not in scope. Apps physically cannot reach the DOM — not even if they try.
 3. **Webview `onLoad` callback is the only DOM seam.** Apps that drive foreign HTML (Surf, Mail body preview, Text markdown preview) get a reference to the iframe's contentWindow inside `onLoad`. The lint + module-map setup carves out exactly this one path; everywhere else, DOM is unreachable.
 4. **Lightly-styled apps.** App code reads as widget composition + business logic + service calls. No 50-line `bodyStyle = {...}` objects at module top. No `el.classList.add(...)` for state. No `document.createElement(...)` for structure.
@@ -100,16 +100,20 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
 │    "pc-os/clipboard"  → js/lib/pc-os/clipboard.js           │
 │    "pc-os/tray"       → js/lib/pc-os/tray.js                │
 │    "pc-os/intent"     → js/lib/pc-os/intent.js              │
+│    "pc-os/audio"      → js/lib/pc-os/audio.js               │
+│    "pc-os/midi"       → js/lib/pc-os/midi.js                │
+│    "pc-os/window"     → js/lib/pc-os/window.js              │
 │    "pc-os-widgets/files"  → js/lib/pc-os-widgets/files.js   │
 │    "pc-os-widgets/collab" → js/lib/pc-os-widgets/collab.js  │
 │                                                              │
 │  // js/apps/<id>/index.js, loaded into the compartment       │
 │  import { Window, Sidebar, ListView } from "pc-ui";          │
 │  import { vfs } from "pc-os/vfs";                            │
+│  import { onReceive } from "pc-os/intent";                   │
 │  import { onBeforeQuit } from "pc-os/lifecycle";             │
 │                                                              │
-│  export function App(slot) {                                 │
-│    const files = vfs.list(slot.path ?? "/Home");             │
+│  export function App() {                                     │
+│    onReceive((slot) => /* update reactive open-set */);      │
 │    onBeforeQuit(() => persistState());                       │
 │    return Window({...}, Sidebar({...}), ListView({...}));    │
 │  }                                                           │
@@ -145,7 +149,7 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
   1. Fetch `js/apps/<id>/index.js` source.
   2. Create a new Compartment with `endowments: {}` and `moduleMap: { ... }` resolving `pc-ui` / `pc-os/*` / `pc-os-widgets/*` to the host's already-instantiated module records (Endo's `StaticModuleRecord` flow).
   3. Compartment evaluates the app module. The module exports `App`.
-  4. Host calls `App(slot)` once per window mount with the instance-specific slot; the returned widget tree gets passed to the DOM renderer. Multi-window apps' compartment can be reused across mounts (same module record, multiple `App(slot)` invocations); singleton apps mount once.
+  4. Host calls `App()` exactly once per app launch (lifetime = first launch to `quitApp(id)`); the returned widget tree (often a reactive `For` over an open-set, rendering one `<Window>` per item) is passed to the DOM renderer. Subsequent launches + cross-app intents arrive via `pc-os/intent.onReceive` in the already-running compartment.
 - Apps cannot escape the compartment via:
   - `eval` (disabled by SES)
   - `Function` constructor (disabled by SES)
@@ -155,29 +159,71 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
 
 ### Module imports inside an app
 
-```js
-// js/apps/filer/index.js — loaded into a SES Compartment
+See the "App instance model" section below for the canonical multi-window Filer example. A minimal singleton (Calc) is just:
 
-import {
-  Window, Sidebar, SidebarSection, SidebarItem,
-  Toolbar, ToolButton, Statusbar,
-  ListView, ListTile, Tree,
-} from "pc-ui";
+```js
+// js/apps/calc/index.js
+
+import { Window, VStack, Button, Label } from "pc-ui";
+import { storage } from "pc-os/storage";
+
+export function App() {
+  // ... reactive calc state
+  return Window({ title: "Calculator", width: 240, height: 320, singleton: true },
+    Label({ text: () => display() }),
+    // ... button grid
+  );
+}
+```
+
+## App instance model
+
+**One app instance per launched id. The app is internally responsible for its own multi-window state.**
+
+- The system spawns ONE SES Compartment per app, on first launch, lifetime until `quitApp(id)`.
+- `App()` runs **once** in that compartment. No `slot` arg. Returns a widget tree.
+- For singleton apps (Calc, Clock, Mail, Calendar): the tree contains one `<Window>`.
+- For multi-document apps (Filer per folder, Buddies per peer, Text/Page/Sheet/Paint per file, Amp cluster): the tree contains a reactive `For` over the app's own open-set, rendering one `<Window>` per item. The app owns the open-set; the system never spawns or destroys windows on its own.
+- Subsequent launches and cross-app intents arrive via `pc-os/intent.onReceive((slot) => ...)`. The app decides whether to add a window, focus an existing one (via the `<Window>` widget's IDL setter for activation), or do nothing.
+
+```js
+// js/apps/filer/index.js — runs ONCE per app launch
+
+import { createSignal, For } from "solid-js";
+import { Window, Sidebar, SidebarSection, SidebarItem, Toolbar, Statusbar } from "pc-ui";
 import { vfs } from "pc-os/vfs";
-import { onBeforeQuit, onBeforeClose } from "pc-os/lifecycle";
-import { pickPath } from "pc-os/files";
+import { onReceive } from "pc-os/intent";
+import { onBeforeQuit } from "pc-os/lifecycle";
 import { PathBar, ViewToggle, FolderView } from "pc-os-widgets/files";
 
-// `slot` describes what this window instance was spawned for.
-// For Filer it's a folder path; for Mail compose it's a draft id; for
-// the Calc singleton it's just { kind: "show" }.
-export function App(slot) {
-  // slot.kind === "openFolder", slot.path === "/Home/Documents"
-  return Window({ title: "Filer", width: 720, height: 480 },
-    Toolbar({}, ...),
-    Sidebar({...}),
-    FolderView({ path: slot.path }),
-    Statusbar({...}),
+export function App() {
+  const [openFolders, setOpenFolders] = createSignal(new Map());
+
+  // Initial launch + every subsequent intent.open("filer", slot) call.
+  // The initial intent is queued by the system until the handler registers.
+  onReceive((slot) => {
+    if (slot.kind === "openFolder") {
+      const path = slot.path ?? "/";
+      const next = new Map(openFolders());
+      if (!next.has(path)) next.set(path, { key: path });
+      setOpenFolders(next);
+    }
+  });
+
+  onBeforeQuit(() => /* persist last-open folders, flush state */ {});
+
+  return For({ each: () => [...openFolders().values()] }, (entry) =>
+    Window(
+      { title: basename(entry.key), width: 720, height: 480, instanceKey: entry.key,
+        onClose: () => {
+          const next = new Map(openFolders()); next.delete(entry.key); setOpenFolders(next);
+        }
+      },
+      Toolbar({}, /* ... */),
+      Sidebar({}, /* ... */),
+      FolderView({ path: entry.key }),
+      Statusbar({}, /* ... */),
+    )
   );
 }
 ```
@@ -186,15 +232,16 @@ export function App(slot) {
 
 The system controls the app's lifetime — launch, hide, restore, quit. Apps participate via:
 
-- **`App(slot)` runs every time** the system mounts a window for this app. The `slot` arg carries instance-specific input: `{ kind: "show" | "openFile" | "openUrl" | "openFolder" | ..., instanceKey?, path?, url?, draftId?, ... }`. For singleton apps it runs once with `{ kind: "show" }`. For multi-window apps (Filer per folder, Buddies per buddy, document apps per file), the system calls `App(slot)` per window and the returned widget tree is the WindowTree for that window. **Apps receive no DOM references, no window object, no host context** — just `slot` and their imported `pc-ui` / `pc-os/*` modules.
-- **Solid's reactive lifecycle** handles per-widget mount/unmount and effect/cleanup automatically.
-- **`pc-os/lifecycle` hooks** for cross-cutting concerns (each hook is scoped to the current `App(slot)` invocation — i.e. to the window that App was called for):
-  - `onBeforeQuit(handler)` — fired before the system tears the entire app down via `quitApp(id)`. Runs for every live App-instance.
-  - `onBeforeClose(handler) → boolean` — fired before THIS window closes; returning `false` (or a promise resolving to false) aborts the close. Used by document apps for "unsaved changes" prompts.
-  - `onPageHide(handler)` — fired on browser `pagehide` event; apps flush state.
-- **`DocumentWindow` widget** owns save/draft/dirty/rename/recents for document apps. Apps describe the file type and supply the editor body; the widget handles the rest.
+- **`App()` runs once** in the app's SES Compartment on first launch. Apps receive no DOM references, no window object, no host context — they have only their imported `pc-ui` / `pc-os/*` modules.
+- **Solid's reactive lifecycle** handles per-widget mount/unmount and effect/cleanup automatically. A `<Window>` widget that unmounts (because the app removed it from its open-set) triggers cleanups for everything inside it.
+- **`pc-os/lifecycle` hooks** for cross-cutting app-wide concerns:
+  - `onBeforeQuit(handler)` — fired once before the system tears the app down via `quitApp(id)`. App-wide.
+  - `onPageHide(handler)` — fired on browser `pagehide`; app flushes state.
+- **`Window({ onClose?: () => void })`** is the per-window close hook. Apps drive their own multi-window state in response.
+- **`Window({ onBeforeClose?: () => boolean | Promise<boolean> })`** — return `false` to abort the close (used by document apps for "unsaved changes" prompts). Receives no args; the close target is the window itself.
+- **`DocumentWindow` widget** owns save/draft/dirty/rename/recents for document apps. Apps describe the file type and supply the editor body; the widget handles the rest, including the unsaved-changes flow.
 
-## Widget catalog (50 widgets)
+## Widget catalog (52 widgets)
 
 ### `js/lib/pc-ui/` — universal (10 widgets)
 
@@ -264,10 +311,11 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 | `empty.js` | `Empty` (variants: `default`/`overlay`; sizes `sm`/`md`/`lg`) |
 | `progress.js` | `Progress` (variants: `default`/`thin`/`spinner`/`indeterminate-pulse`) |
 
-**Window (3)**
+**Window / app root (4)**
 
 | Path | Exports |
 |---|---|
+| `app-root.js` | `AppRoot` — the root every app returns from `App()`. Props: `id: string` (required, matches registry), `theme?: ThemeOverride` (per-app token overrides). Children: Window(s) + Effects widgets (TrayIcon, etc.). Provides app-level Solid context for nested widgets. |
 | `window.js` | `Window` (full chrome opts via props — see Window Chrome section) |
 | `document-window.js` | `DocumentWindow` (save/draft/dirty/rename/recents/exporter for Page/Sheet/Text/Paint) |
 | `dialog.js` | `Dialog` (base; used by `pc-os/dialog` imperative functions internally) |
@@ -281,22 +329,23 @@ The system controls the app's lifetime — launch, hide, restore, quit. Apps par
 | `audio.js` | `Audio` |
 | `webview.js` | `Webview` (`<iframe sandbox>`; `onLoad: (frameWin) => {...}` is the sole DOM seam) |
 
-**Effects (1)**
+**Effects (2)** — widgets that contribute side effects rather than visible DOM inside the parent
 
 | Path | Exports |
 |---|---|
 | `transition.js` | `Transition` — enter/exit animations for mount/unmount cases (`in`, `duration`, `enterFrom`/`enterTo`/`exitFrom`/`exitTo` style objects). Internally CSS-driven (no JS tweening). |
+| `tray-icon.js` | `TrayIcon` — declarative wrapper over `pc-os/tray`. Mount → `register({...})`; reactive prop change → `update`; unmount → `unregister`. Renders no DOM inside the parent; the chip is painted by the system taskbar observing the tray service. |
 
 **System chrome (4)** — used by `js/system/`; not commonly used by apps but exported uniformly
 
 | Path | Exports |
 |---|---|
-| `taskbar.js` | `Taskbar`, `TaskButton`, `TrayIcon`, `Clock`, `StartButton`, `ShowDesktopButton`, `QuickLaunchIcon` |
+| `taskbar.js` | `Taskbar`, `TaskButton`, `TrayChip` (the visual chip painted in the tray; not for apps — apps use the `TrayIcon` Effects widget instead), `Clock`, `StartButton`, `ShowDesktopButton`, `QuickLaunchIcon` |
 | `desktop.js` | `Desktop`, `DesktopIcon` |
 | `start-menu.js` | `StartMenu` |
 | `boot-curtain.js` | `BootCurtain` |
 
-### `js/lib/pc-os/` — services (15 modules)
+### `js/lib/pc-os/` — services (18 modules)
 
 Exposed to app compartments via SES module map. NOT widgets — these are imperative service APIs.
 
@@ -314,9 +363,12 @@ Exposed to app compartments via SES module map. NOT widgets — these are impera
 | `pc-os/dialog` | imperative: `alertDialog`, `confirmDialog`, `promptDialog`, `customDialog` |
 | `pc-os/files` | imperative: `pickPath`, `showProperties`, `openQuickLook` |
 | `pc-os/notifications` | `showToast`, `showSnackbar` |
-| `pc-os/clipboard` | `readText`, `writeText`, `readFiles` (apps that copy/paste — Page, Sheet, Text, Paint) |
-| `pc-os/tray` | `register({id, icon, label, onClick, onContextMenu, attention?})`, `update(id, partial)`, `unregister(id)`, `flashActivity(id)` (apps that surface a running indicator — Amp, Buddies, Mail, Wire) |
-| `pc-os/intent` | `open(appId, slot)` for cross-app launch (Calendar → `intent.open("mail", { kind: "compose", to, subject })`); `dispatchUrl(url)` for scheme-routed deep links |
+| `pc-os/clipboard` | `readText`, `writeText`, `readFiles` (Page, Sheet, Text, Paint) |
+| `pc-os/tray` | `register({id, icon, label, onClick, onContextMenu, attention?})`, `update(id, partial)`, `unregister(id)`, `flashActivity(id)` (Amp, Buddies, Mail, Wire) |
+| `pc-os/intent` | `open(appId, slot)` for cross-app launch (Calendar → `intent.open("mail", { kind: "compose", to, subject })`); `onReceive(handler)` to receive intents directed at the calling app; `dispatchUrl(url)` for scheme-routed deep links |
+| `pc-os/audio` | `getAudioCtx()` returns a managed AudioContext (one per page; resumed on first user gesture); `getMasterGain()`; `loadScript(url)` / `loadWorklet(url)` (Amp, Flick, Groove, Tetris — anything that produces sound) |
+| `pc-os/midi` | `FluidSynthBackend` factory (the shared FluidSynth engine — Amp + Tetris instantiate independent instances on top of the same loaded soundfont) |
+| `pc-os/window` | `bringToFront(instanceKey)` — focus an already-open window by its instanceKey, used inside an `onReceive` handler when the requested slot matches an existing window |
 
 ### `js/lib/pc-os-widgets/` — optional widget libs (4 widgets across 2 libs)
 
@@ -514,7 +566,7 @@ Other lessons baked into this spec:
 - **Endo module map setup for Solid + emotion.** Both libraries do prototype-frozen-incompatible things in places. May need careful Compartment setup (Solid uses `Symbol.iterator`; emotion uses cssesc). Phase 0 spike will surface specifics.
 - **Webview `onLoad` callback semantics across the SES boundary.** The `frameWin` passed to the callback is a real `Window` (foreign realm). Membrane considerations: the callback runs inside the app's compartment, but `frameWin` is from the host realm. May need a thin proxy.
 - **Lint enforcement.** oxlint custom-rule support is the dependency. If oxlint doesn't support a custom DOM-ban rule, falls back to a custom AST script in CI.
-- **Spec page authoring effort.** ~50 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
+- **Spec page authoring effort.** ~52 widgets × ~5 variants average × ~3 states = ~700 spec entries. The spec page is its own non-trivial app; possibly auto-generate from a per-widget metadata file.
 
 ## Out of scope (separate issue)
 

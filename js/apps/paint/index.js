@@ -22,7 +22,7 @@
 // API is the imperative 2D context + pointer-capture surface).
 
 import { createMutable, createEffect } from "solid-js";
-import { importCss, Statusbar, Box, Label, Button, Canvas, ShareStatus } from "pc-ui";
+import { importCss, styled, Statusbar, Box, Text, Canvas, ShareStatus } from "pc-ui";
 import { render } from "../../lib/pc-ui-dom/renderer.js";
 import { activeWin } from "../../lib/pc-ui-dom/active-win.js";
 import { activeCss } from "../../lib/pc-ui-dom/active-emotion.js";
@@ -32,13 +32,6 @@ import { makeEmotionInstance } from "../../lib/pc-ui-dom/emotion-css.js";
 // can't use defineApp, but they still want the same `.pcui-app-body`
 // reset/flex column behavior since the body component uses it).
 const appBodySheet = importCss(import.meta.url, "../../lib/pc-ui-styles/app-body.css");
-
-// Adopted into this window's shadow root by mountWindow (via the manifest's
-// `styles`), not the global document — the window is isolated, so the
-// page's CSS can't leak in and ours can't leak out. Tokens/cursor vars
-// still inherit through the boundary; the shared base + glyphs come from
-// js/app-styles.js. Kept as a promise; resolveAppSheets awaits it.
-const styleSheet = importCss(import.meta.url, "./style.css");
 
 import { tooltip } from "../../tooltip.js";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
@@ -238,7 +231,7 @@ export function create() {
       width: 580,
       height: 440,
       isolated: true,
-      styles: [appBodySheet, styleSheet],
+      styles: [appBodySheet],
       body: () => {
         const container = document.createElement("div");
         container.classList.add("pcui-app-body");
@@ -343,7 +336,7 @@ export function create() {
       width: 580,
       height: 440,
       isolated: true,
-      styles: [appBodySheet, styleSheet],
+      styles: [appBodySheet],
       body: () => {
         const container = document.createElement("div");
         container.classList.add("pcui-app-body");
@@ -490,6 +483,82 @@ function mountBody(entry) {
   }
 }
 
+// ── styled() bake-ins for repeating shapes ────────────────────────────
+// CSS custom properties used across the body. Defined on the root Box so
+// every nested element can reference them — keeps the bevel/chrome alpha
+// values DRY without an app sheet.
+const PAINT_VARS = {
+  "--paint-toolbox-w": "56px",
+  "--paint-canvas-w": "480px",
+  "--paint-canvas-h": "320px",
+  "--paint-chrome": "rgb(var(--c-accent) / 0.4)",
+  "--paint-chrome-soft": "rgb(var(--c-accent) / 0.18)",
+};
+
+// Tool palette button. Faux-3D bevel via inset shadows so it reads as
+// pressed/unpressed against both light and dark backgrounds. `state:
+// "active"` (set by the renderer when the prop is "active") drives the
+// `&.is-active` invert.
+const ToolBtn = styled(Box, {
+  appearance: "none",
+  background: "var(--bg-button)",
+  border: "1px solid var(--paint-chrome)",
+  boxShadow:
+    "inset 1px 1px 0 rgb(var(--c-accent) / 0.05), inset -1px -1px 0 rgb(var(--c-accent) / 0.3)",
+  width: "22px",
+  height: "22px",
+  padding: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  cursor: "var(--cursor-pointer)",
+  color: "rgb(var(--c-fg) / 0.85)",
+  "& svg": { width: "14px", height: "14px", fill: "currentColor" },
+  "&:hover": { background: "rgb(var(--c-accent) / 0.1)" },
+  "&.is-active": {
+    background: "rgb(var(--c-accent) / 0.22)",
+    boxShadow:
+      "inset 1px 1px 0 rgb(var(--c-accent) / 0.45), inset -1px -1px 0 rgb(var(--c-accent) / 0.05)",
+  },
+});
+
+// Brush-size pip. Slim rectangular control housing a center bar whose
+// height encodes the brush thickness.
+const SizeBtn = styled(Box, {
+  appearance: "none",
+  background: "var(--bg-window)",
+  border: "1px solid var(--paint-chrome)",
+  height: "14px",
+  padding: "0 4px",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  cursor: "var(--cursor-pointer)",
+  "&:hover": { background: "rgb(var(--c-accent) / 0.08)" },
+  "&.is-active": { background: "rgb(var(--c-accent) / 0.22)" },
+});
+
+// Canvas resize handle — small filled square. Visible only when the
+// pointer is near (`is-near`) or the wrap is mid-resize. JS toggles the
+// classes as the pointer moves / a drag starts.
+const Handle = styled(Box, {
+  position: "absolute",
+  width: "7px",
+  height: "7px",
+  background: "rgb(var(--c-fg) / 0.85)",
+  border: "1px solid var(--bg-window)",
+  boxSizing: "content-box",
+  zIndex: 5,
+  touchAction: "none",
+  opacity: 0,
+  pointerEvents: "none",
+  transition: "opacity 80ms linear",
+  "&.is-near": { opacity: 1, pointerEvents: "auto" },
+  '&[data-edge="right"]': { cursor: "var(--cursor-ew-resize)" },
+  '&[data-edge="bottom"]': { cursor: "var(--cursor-ns-resize)" },
+  '&[data-edge="corner"]': { cursor: "var(--cursor-nwse-resize)" },
+});
+
 // ── declarative body component ────────────────────────────────────────
 // Toolbox + canvas-wrap + palette row stacked above a Statusbar. The
 // drawing canvas + handles + palette swatches are captured via ref
@@ -498,36 +567,118 @@ function mountBody(entry) {
 function PaintBody(entry) {
   const state = entry.state;
   return Box(
-    { className: "paint-body" },
+    {
+      style: {
+        ...PAINT_VARS,
+        display: "flex",
+        flexDirection: "column",
+        background: "var(--bg-window)",
+        width: "100%",
+        height: "100%",
+        boxSizing: "border-box",
+      },
+    },
     Box(
-      { className: "paint-workspace" },
+      {
+        style: {
+          flex: "1 1 auto",
+          minHeight: 0,
+          display: "grid",
+          gridTemplateColumns: "var(--paint-toolbox-w) minmax(0, 1fr)",
+          gridTemplateRows: "minmax(0, 1fr) auto",
+          gridTemplateAreas: '"toolbox canvas" "toolbox palette"',
+          gap: "6px",
+          padding: "8px",
+          boxSizing: "border-box",
+        },
+      },
+      // ── Toolbox ─────────────────────────────────────────────────────
       Box(
-        { className: "paint-toolbox" },
+        {
+          style: {
+            gridArea: "toolbox",
+            display: "flex",
+            flexDirection: "column",
+            gap: "6px",
+            border: "1px solid var(--paint-chrome)",
+            background: "var(--bg-button)",
+            padding: "4px",
+            boxSizing: "border-box",
+          },
+        },
         Box(
-          { className: "paint-tools" },
+          {
+            style: {
+              display: "grid",
+              gridTemplateColumns: "repeat(2, 1fr)",
+              gap: "2px",
+            },
+          },
           ...TOOL_BTNS.map((spec) => toolBtn(entry, spec)),
         ),
         Box(
-          { className: "paint-sizes" },
+          {
+            style: {
+              display: "flex",
+              flexDirection: "column",
+              gap: "2px",
+              borderTop: "1px solid var(--paint-chrome-soft)",
+              paddingTop: "4px",
+            },
+          },
           ...SIZE_PIPS.map((spec) => sizeBtn(entry, spec)),
         ),
       ),
+      // ── Canvas wrap ────────────────────────────────────────────────
       Box(
         {
-          className: "paint-canvas-wrap",
+          style: {
+            gridArea: "canvas",
+            position: "relative",
+            // Fill the canvas grid cell at whatever size the window grants
+            // us — small windows scroll the bitmap, large windows show
+            // empty paper around it. The bitmap dimensions live inline on
+            // the canvas element itself (set by loadInto() per-file).
+            width: "100%",
+            height: "100%",
+            minWidth: 0,
+            minHeight: 0,
+            boxSizing: "border-box",
+            overflow: "auto",
+            // Beveled inset frame around the canvas — top-left dark,
+            // bottom-right light = the classic "sunken" Win95
+            // client-area look.
+            borderTop: "1px solid rgb(var(--c-accent) / 0.55)",
+            borderLeft: "1px solid rgb(var(--c-accent) / 0.55)",
+            borderRight: "1px solid rgb(var(--c-accent) / 0.15)",
+            borderBottom: "1px solid rgb(var(--c-accent) / 0.15)",
+            boxShadow: "inset 1px 1px 0 rgb(var(--c-accent) / 0.25)",
+            // Window bg, not white — the canvas itself paints its own
+            // paper. Putting white here made scrollbar gutters and any
+            // padding outside the canvas read as "broken white frame".
+            background: "var(--bg-window)",
+          },
           ref: (el) => {
             entry.canvasWrapEl = el;
           },
         },
         Canvas({
-          className: () => {
-            const base = "paint-canvas";
-            const t = state.tool;
-            if (t === "fill") return base + " tool-fill";
-            if (t === "picker") return base + " tool-picker";
-            if (t === "eraser") return base + " tool-eraser";
-            return base;
-          },
+          style: () => ({
+            position: "absolute",
+            top: "1px",
+            left: "1px",
+            display: "block",
+            imageRendering: "pixelated",
+            touchAction: "none",
+            cursor:
+              state.tool === "fill"
+                ? "var(--cursor-cell)"
+                : state.tool === "picker"
+                  ? "var(--cursor-copy)"
+                  : state.tool === "eraser"
+                    ? "var(--cursor-not-allowed)"
+                    : "var(--cursor-crosshair)",
+          }),
           width: 480,
           height: 320,
           ref: (el) => {
@@ -536,7 +687,14 @@ function PaintBody(entry) {
           },
         }),
         Canvas({
-          className: "paint-preview",
+          style: {
+            position: "absolute",
+            top: "1px",
+            left: "1px",
+            display: "block",
+            imageRendering: "pixelated",
+            pointerEvents: "none",
+          },
           width: 480,
           height: 320,
           ref: (el) => {
@@ -547,7 +705,14 @@ function PaintBody(entry) {
         // Cursor overlay for shared sessions. Hidden until Share is on;
         // kept in the DOM so its size/position track the canvas layer.
         Canvas({
-          className: "paint-cursors",
+          style: {
+            position: "absolute",
+            top: "1px",
+            left: "1px",
+            display: "block",
+            imageRendering: "pixelated",
+            pointerEvents: "none",
+          },
           width: 480,
           height: 320,
           hidden: true,
@@ -558,7 +723,16 @@ function PaintBody(entry) {
         // Dashed outline shown while dragging a handle to preview the
         // new canvas size before commit.
         Box({
-          className: "paint-resize-outline",
+          style: {
+            position: "absolute",
+            top: "1px",
+            left: "1px",
+            border: "1px dashed rgb(var(--c-accent))",
+            boxSizing: "border-box",
+            pointerEvents: "none",
+            zIndex: 4,
+            "&[hidden]": { display: "none" },
+          },
           hidden: true,
           ref: (el) => {
             entry.resizeOutlineEl = /** @type {HTMLDivElement} */ (el);
@@ -566,27 +740,93 @@ function PaintBody(entry) {
         }),
         ...HANDLE_EDGES.map((spec) => handleEl(entry, spec)),
       ),
+      // ── Palette row ─────────────────────────────────────────────────
       Box(
-        { className: "paint-palette-row" },
+        {
+          style: {
+            gridArea: "palette",
+            display: "flex",
+            alignItems: "stretch",
+            gap: "8px",
+            border: "1px solid var(--paint-chrome)",
+            background: "var(--bg-button)",
+            padding: "4px 6px",
+            minHeight: "36px",
+            boxSizing: "border-box",
+          },
+        },
         Box(
-          { className: "paint-swatches" },
+          {
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              flex: "0 0 auto",
+            },
+          },
+          // fg/bg overlay swatch, like Win95 Paint's selected-color
+          // indicator. Click swaps fg ↔ bg.
           Box(
-            { className: "paint-current", onClick: () => swapSwatches(entry) },
-            // Reactive `style` and `class` props both flow through the
-            // emotion path in the renderer (writeStyleProp). For reactive
-            // inline backgrounds we capture the element via ref and
-            // write `style.background` directly inside a createEffect.
+            {
+              style: {
+                position: "relative",
+                width: "26px",
+                height: "26px",
+                flex: "0 0 auto",
+              },
+              onClick: () => swapSwatches(entry),
+            },
+            // Reactive backgrounds: capture the element via ref and write
+            // `style.background` directly inside a createEffect (avoids
+            // re-rebuilding the emotion class every signal tick).
             Box({
-              className: "paint-swatch-bg",
+              style: {
+                position: "absolute",
+                width: "16px",
+                height: "16px",
+                border: "1px solid rgb(0 0 0 / 0.6)",
+                boxShadow: "inset 1px 1px 0 rgb(255 255 255 / 0.25)",
+                right: 0,
+                bottom: 0,
+                background: "#ffffff",
+              },
               ref: (el) => createEffect(() => (el.style.background = state.bg)),
             }),
             Box({
-              className: "paint-swatch-fg",
+              style: {
+                position: "absolute",
+                width: "16px",
+                height: "16px",
+                border: "1px solid rgb(0 0 0 / 0.6)",
+                boxShadow: "inset 1px 1px 0 rgb(255 255 255 / 0.25)",
+                left: 0,
+                top: 0,
+                background: "#000000",
+                zIndex: 1,
+              },
               ref: (el) => createEffect(() => (el.style.background = state.fg)),
             }),
           ),
           Box({
-            className: "paint-palette",
+            style: {
+              display: "grid",
+              gridTemplateRows: "repeat(2, 1fr)",
+              gridAutoFlow: "column",
+              gridAutoColumns: "14px",
+              gap: "2px",
+              "& button": {
+                appearance: "none",
+                width: "14px",
+                height: "14px",
+                padding: 0,
+                border: "1px solid rgb(0 0 0 / 0.55)",
+                cursor: "var(--cursor-pointer)",
+              },
+              "& button:hover": {
+                outline: "1px solid rgb(var(--c-accent) / 0.6)",
+                outlineOffset: "1px",
+              },
+            },
             ref: (el) => {
               entry.paletteEl = /** @type {HTMLDivElement} */ (el);
               buildPaletteInto(el);
@@ -596,10 +836,20 @@ function PaintBody(entry) {
       ),
     ),
     Statusbar(
-      { className: "paint-statusbar" },
-      Label({ className: "paint-status", text: () => state.statusText }),
-      Label({ className: "paint-coords", text: () => state.coordsText }),
-      Box({ className: "paint-spacer" }),
+      { style: { gap: "10px" } },
+      Text(
+        { color: "rgb(var(--c-fg) / 0.85)", minWidth: "60px" },
+        () => state.statusText,
+      ),
+      Text(
+        {
+          color: "rgb(var(--c-fg) / 0.55)",
+          fontVariantNumeric: "tabular-nums",
+          minWidth: "70px",
+        },
+        () => state.coordsText,
+      ),
+      Box({ style: { flex: "1 1 auto" } }),
       ShareStatus({
         hidden: true,
         ref: (el) => {
@@ -612,40 +862,62 @@ function PaintBody(entry) {
 }
 
 function toolBtn(entry, { id, title, path }) {
-  return Button({
-    className: () =>
-      "paint-tool" + (entry.state.tool === id ? " is-active" : ""),
-    "data-tool": id,
-    ref: (el) => {
-      tooltip(el, title);
-      el.addEventListener("click", () => {
-        activateWindow(entry.win);
-        setTool(entry, id);
-      });
+  return ToolBtn(
+    {
+      "data-tool": id,
+      // state ride inside style so writeStyleProp sees it (passthrough
+      // splitting in primitives.js doesn't lift `state` out of the rest
+      // bag). Reactive on entry.state.tool so the `is-active` flips
+      // live as the user changes tools.
+      style: () => ({
+        state: entry.state.tool === id ? "active" : null,
+      }),
+      ref: (el) => {
+        tooltip(el, title);
+        el.addEventListener("click", () => {
+          activateWindow(entry.win);
+          setTool(entry, id);
+        });
+      },
     },
-    label: svgPath(path),
-  });
+    svgPath(path),
+  );
 }
 
 function sizeBtn(entry, { size, title, indicator }) {
-  return Button({
-    className: () =>
-      "paint-size" + (entry.state.size === size ? " is-active" : ""),
-    "data-size": size,
-    ref: (el) => {
-      tooltip(el, title);
-      el.addEventListener("click", () => {
-        activateWindow(entry.win);
-        setSize(entry, size);
-      });
+  return SizeBtn(
+    {
+      "data-size": size,
+      style: () => ({
+        state: entry.state.size === size ? "active" : null,
+      }),
+      ref: (el) => {
+        tooltip(el, title);
+        el.addEventListener("click", () => {
+          activateWindow(entry.win);
+          setSize(entry, size);
+        });
+      },
     },
-    label: Box({ style: { height: indicator + "px" } }),
-  });
+    // Center bar — height encodes brush thickness, width fills 80% of
+    // the button's content area. (The legacy `.paint-size span` CSS
+    // rule was a dead selector because the inner element was a `div`,
+    // not a `span` — the supplied baseline PNG shows visible bars, so
+    // we restore that intent here in the inline style.)
+    Box({
+      style: {
+        display: "block",
+        width: "80%",
+        background: "rgb(var(--c-fg) / 0.85)",
+        borderRadius: "1px",
+        height: indicator + "px",
+      },
+    }),
+  );
 }
 
 function handleEl(entry, { edge, tooltip: tip }) {
-  return Box({
-    className: "paint-handle",
+  return Handle({
     "data-edge": edge,
     ref: (el) => {
       tooltip(el, tip);
@@ -905,6 +1177,10 @@ function clampDim(v) {
 // inside the canvas wrap — distracting while drawing in open paper away
 // from the edges.
 const HANDLE_NEAR_PX = 28;
+// While the user is mid-drag the wrap carries an internal "resizing" flag
+// (used to mute pointer-proximity updates so a flailing pointer doesn't
+// hide the handle being dragged). Lives as an element-private field so we
+// don't pollute the DOM with a marker class.
 function wireHandleProximity(entry) {
   const wrap = entry.canvasWrapEl;
   if (!wrap || !entry.handleEls.length) return;
@@ -923,11 +1199,11 @@ function wireHandleProximity(entry) {
     }
   };
   wrap.addEventListener("pointermove", (e) => {
-    if (wrap.classList.contains("is-resizing")) return;
+    if (wrap._paintResizing) return;
     update(e.clientX, e.clientY);
   });
   wrap.addEventListener("pointerleave", () => {
-    if (wrap.classList.contains("is-resizing")) return;
+    if (wrap._paintResizing) return;
     for (const handle of handles) handle.classList.remove("is-near");
   });
 }
@@ -938,7 +1214,12 @@ function wireResizeHandle(entry, handle, edge) {
     activateWindow(entry.win);
     handle.setPointerCapture(e.pointerId);
     const wrap = entry.canvasWrapEl;
-    wrap?.classList.add("is-resizing");
+    if (wrap) wrap._paintResizing = true;
+    // Force ALL handles visible during the drag — the canvas's two extra
+    // edge handles should stay visible even as the dragged one moves
+    // away from the pointer. (Replaces the legacy
+    // `.paint-canvas-wrap.is-resizing .paint-handle { opacity: 1 }` rule.)
+    for (const h of entry.handleEls) h.classList.add("is-near");
     const startW = entry.base.width;
     const startH = entry.base.height;
     const startX = e.clientX;
@@ -960,7 +1241,7 @@ function wireResizeHandle(entry, handle, edge) {
       handle.removeEventListener("pointerup", onUp);
       handle.removeEventListener("pointercancel", onUp);
       handle.releasePointerCapture?.(ev.pointerId);
-      wrap?.classList.remove("is-resizing");
+      if (wrap) wrap._paintResizing = false;
       hideResizeOutline(entry);
       if (newW !== startW || newH !== startH) {
         preserveResize(entry, newW, newH);

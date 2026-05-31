@@ -62,7 +62,7 @@ renderer.mount(widgetTree);                    // returns dispose() fn
 
 The renderer is **completely agnostic** to where the surface came from. Two concrete hosts:
 
-- **Browser** — host creates a full-viewport `<canvas>`, attaches `pointer*` + wheel listeners on it, attaches a hidden `<div tabindex="0">` adjacent to the canvas for keyboard delivery, calls `MakeWebGLCanvasSurface`, hands the surface in. The rendered tree is the entire desktop (system chrome + windows + apps).
+- **Browser** — host creates a full-viewport `<canvas tabindex="0">`, attaches `pointer*` + wheel + `keydown` / `keyup` listeners on it, calls `MakeWebGLCanvasSurface`, hands the surface in. The rendered tree is the entire desktop (system chrome + windows + apps).
 - **Native shell** — host (spec 2) provides a platform `SkSurface` and forwards platform input events. The renderer code doesn't change.
 
 ### Solid universal renderer
@@ -105,12 +105,12 @@ Z-order respects: window stacking (cluster-aware via `pc-os/window`), Popover / 
 
 **Pointer.** Browser host attaches `pointerdown` / `pointermove` / `pointerup` / `pointercancel` / `wheel` listeners on the `<canvas>` DOM element. Each event projects to surface coordinates, routes through hit-test, and is delivered to the widget's pointer prop. Same `ProjectedPointerEvent` shape as the DOM backend (no live DOM `target` ref).
 
-**Keyboard (non-text only).** Browser host maintains a hidden `<div tabindex="0">` adjacent to the canvas. While the canvas surface has focus, that div is the active element. The host attaches `keydown` / `keyup` listeners on it and forwards events to the renderer. The renderer routes to either:
+**Keyboard (non-text only).** The `<canvas>` element carries `tabindex="0"` so it can be focused and receive keyboard events. The host attaches `keydown` / `keyup` listeners directly on the canvas and forwards events to the renderer. The renderer routes to either:
 
 - the **focused virtual node** (`focusedNode` signal — set when a widget calls `focus()` via its controller), for widget-local keys: Space toggles Checkbox; ArrowLeft / ArrowRight step Range; Tab moves focus; Enter activates Button; Esc dismisses popovers; OR
 - **global** `KeyboardShortcut` registrations from `pc-os/keyboard` (game keys, app-wide shortcuts).
 
-**No composition / text editing.** The hidden focus catcher is a `<div>`, not an `<input>`. No IME composition events are bridged. The system boots in DOM mode when text input is needed.
+**No composition / text editing.** The keyboard listeners are on a `<canvas>`, not an `<input>` — no `compositionstart` / `compositionupdate` / `compositionend` events to bridge. The system boots in DOM mode when text input is needed.
 
 ### Font registry
 
@@ -144,7 +144,7 @@ What the mount target needs from the host:
 
 - A `<canvas>` element sized to the viewport, with `MakeWebGLCanvasSurface` (or fallback `MakeCanvasSurface` for software rendering).
 - Pointer / wheel listeners on the canvas element, forwarded to the renderer.
-- A hidden `<div tabindex="0">` adjacent to the canvas for keyboard delivery — focused while the desktop has focus.
+- `tabindex="0"` on the `<canvas>` element so it can be focused; `keydown` / `keyup` listeners attached directly to the canvas.
 - A cursor sprite painted by the host based on hit-test results (no CSS `cursor: pointer` to lean on; the canvas backend's host paints the cursor based on the hit widget's `cursor` prop, using sprites carried from `css/cursors.css`).
 - Window resize → re-create the surface at the new size + repaint.
 
@@ -232,7 +232,7 @@ Independent of the primary spec's app-driven rollout. Starts AFTER primary Phase
 - Yoga layout pass + style-prop binding (extend `yoga-bind.js`).
 - Hit-testing (extend `hit-test.js`).
 - Scheduler (rAF + dirty tracking; extend `scheduler.js`).
-- Mount-target contract + browser host (full-viewport `<canvas>` + pointer + hidden focus-catcher `<div>`).
+- Mount-target contract + browser host (full-viewport `<canvas tabindex="0">` + pointer + keyboard listeners).
 - Hello-world: one `Button` rendered to canvas, click handler fires. No system chrome yet — the canvas surface mounts a single tree directly.
 
 ### Phase C1 — Visual primitives (2 sprints)
@@ -275,7 +275,7 @@ Independent of the primary spec's app-driven rollout. Starts AFTER primary Phase
 
 - **Text rendering fidelity.** CanvasKit uses its own font stack; OS-native rendering differs. Even plain Latin English will diff 1–2 pixels per glyph between backends. Visual-regression tests need a tolerance budget. Apps depending on text metrics (column widths, ellipsis truncation) may misalign. Pin tolerance during C1 against the spec page; revisit per-app during C5.
 - **Repaint strategy.** Full-tree repaint per frame is simple but expensive at desktop scale (5 windows + taskbar + icons = 1000+ widgets considered). Phase C0 ships simple. If performance bites during C4 (the whole-desktop paint is where it would), introduce dirty-rect tracking or layer caching as a focused follow-up.
-- **Focus model.** Without text input, focus is just "which widget is keyboard-active" — Tab cycles in tree order, Shift+Tab reverses. Pin tree-order rules + focus-ring paint during C2. Focus capture is via the hidden `<div tabindex="0">` adjacent to the canvas; system-wide focus is owned by the canvas surface while the browser tab has it.
+- **Focus model.** Without text input, focus is just "which widget is keyboard-active" — Tab cycles in tree order, Shift+Tab reverses. Pin tree-order rules + focus-ring paint during C2. System-wide focus is owned by the `<canvas tabindex="0">` element while the browser tab has it; per-widget focus lives in the renderer's `focusedNode` signal.
 - **Mouse-cursor sprite.** No CSS `cursor: pointer` to lean on. Hit-test resolves which widget the pointer is over; the host paints a cursor sprite based on the widget's `cursor` prop. Cursor sprites carried from `css/cursors.css` (re-rendered as Skia paths). Pin during C4.
 - **`Dialog` without text inputs.** The primary spec's `customDialog` body can be any widget tree; if the tree contains `Input`, it'll show as red on canvas. Dialogs whose only sin is a single inert text field still render mostly-correctly. Confirmation dialogs, About boxes, etc. work fully.
 

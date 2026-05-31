@@ -189,11 +189,39 @@
     padding: 10px 14px;
     min-width: 0;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* When a message is selected the headers stack on top, the iframe
+     body takes the rest of the pane. */
+  .mail-preview-content {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
   }
   /* Visual chrome from cb-empty. */
   .mail-preview-headers {
     font-size: 12px;
     line-height: 1.5;
+    flex: 0 0 auto;
+  }
+  /* Header rows ("From:" / "To:" / "Subject:") — each row is a Box
+     (div) holding two Labels (spans). Labels default to display:block
+     via the pc-ui labelRecipe, so the prompt + value would otherwise
+     stack — opt back into inline flow so the two read as one line. */
+  .mail-preview-from,
+  .mail-preview-to,
+  .mail-preview-subject,
+  .mail-preview-key {
+    display: inline;
+  }
+  /* The "From:" / "To:" / "Subject:" prompt labels. Bold + trailing
+     space; VT323 has no true bold, but the browser fallback for
+     `font-weight: bold` still nudges the glyphs heavier on most stacks. */
+  .mail-preview-key {
+    font-weight: bold;
+    margin-right: 0.35em;
   }
   .mail-preview-from-link {
     cursor: var(--cursor-pointer);
@@ -205,21 +233,26 @@
     color: rgb(var(--c-accent));
   }
   .mail-preview-time {
+    display: block;
     font-size: 11px;
     opacity: 0.65;
     margin-top: 2px;
   }
-  .mail-preview-rule {
+  /* The preview body is a sandboxed Webview (iframe). Internal
+     typography is set in the srcdoc's <style> block (PREVIEW_BASE_CSS
+     in index.js) — this rule only sizes the iframe inside the pane and
+     gives it the rule separating it from the headers. */
+  iframe.mail-preview-body {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 200px;
+    flex: 1 1 auto;
     border: none;
     border-top: 1px solid rgb(var(--c-accent) / 0.25);
-    margin: 8px 0;
-  }
-  .mail-preview-body {
-    white-space: pre-wrap;
-    font-family: 'VT323', monospace;
-    font-size: 13px;
-    line-height: 1.45;
-    word-wrap: break-word;
+    margin-top: 8px;
+    padding-top: 8px;
+    background: transparent;
   }
 
   .mail-compose-headers {

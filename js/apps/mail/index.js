@@ -1,29 +1,29 @@
 // Mail — Outlook Express–style three-pane client (folders / list / preview).
 // Real-port to pc-ui: defineApp factory, Solid `createMutable` reactive
-// state, declarative shell via the pc-ui widget catalog (Sidebar / Toolbar / Statusbar
-// widgets. The cb-table message list and the preview body stay imperative
-// (refs + direct mutation in selectFolder/selectMessage) — cb-table's API
-// is set-columns/set-data, and the preview body must rebuild via the
-// `getPreviewRenderer` registry into a container we own, so reactive
-// child trees there don't pay off.
+// state, declarative shell via the pc-ui widget catalog (Box / VStack /
+// HStack / Label / Icon / Sidebar / Toolbar / Statusbar / Table / Webview /
+// Empty / Button). The cb-table message list and the preview Webview stay
+// imperative (refs + direct mutation in selectFolder/selectMessage) —
+// cb-table's API is set-columns/set-data, and the preview body is foreign
+// HTML content piped into a sandboxed Webview via `iframe.srcdoc`.
 
 import { createMutable, onMount, onCleanup } from "solid-js";
 import {
   defineApp,
   importCss,
+  Box,
   VStack,
   HStack,
+  Label,
+  Icon,
   Sidebar,
   Toolbar,
   ToolButton,
   Statusbar,
-  Container,
-  Span,
-  Strong,
-  Divider,
   Button,
   Empty,
   Table,
+  Webview,
 } from "pc-ui";
 
 import { tooltip } from "../../tooltip.js";
@@ -51,6 +51,65 @@ const styleSheet = importCss(import.meta.url, "./style.css");
 const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
 const FOLDERS = ["Inbox", "Outbox", "Sent", "Drafts"];
+
+// Base srcdoc styling for the preview Webview. Foreign content runs in
+// a sandboxed iframe — adopted parent-shadow stylesheets can't reach it —
+// so the typography and the few colors the body relies on are inlined
+// here. Custom-kind renderers (calendar invites etc.) include their own
+// markup; we wrap whatever the renderer produced in this base shell.
+const PREVIEW_BASE_CSS = `
+  :root { color-scheme: light dark; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font-family: 'VT323', monospace;
+    font-size: 13px;
+    line-height: 1.45;
+    word-wrap: break-word;
+  }
+  body { padding: 4px 2px; }
+  pre.mail-preview-text {
+    margin: 0;
+    white-space: pre-wrap;
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+  }
+`;
+
+function escapeHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Render an envelope to an HTML string suitable for `iframe.srcdoc`.
+// Custom-kind renderers (e.g. calendar-invite) mutate a host node
+// imperatively — we run them into a detached div and capture the
+// resulting innerHTML. Plain text falls back to a <pre> wrapper that
+// preserves whitespace.
+function envelopeToSrcdoc(env) {
+  let bodyHtml;
+  const renderer = env.kind ? getPreviewRenderer(env.kind) : null;
+  if (renderer) {
+    try {
+      const sandbox = document.createElement("div");
+      renderer(env, sandbox);
+      bodyHtml = sandbox.innerHTML;
+    } catch (e) {
+      console.error("[mail] preview renderer threw:", e);
+      bodyHtml = `<pre class="mail-preview-text">${escapeHtml(env.body || "")}</pre>`;
+    }
+  } else {
+    bodyHtml = `<pre class="mail-preview-text">${escapeHtml(env.body || "")}</pre>`;
+  }
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${PREVIEW_BASE_CSS}</style></head><body>${bodyHtml}</body></html>`;
+}
 
 function shortPub(p) {
   if (!p) return "";
@@ -83,10 +142,20 @@ function Mail() {
     counts: { Inbox: 0, Outbox: 0 },
     hasSelection: false,
     copied: false,
+    // Reactive header values + the From-link's pubkey/name backing the
+    // address-book intent — exposing these on `state` keeps the header
+    // labels declarative (Label({ text: () => state.previewFrom })).
+    previewFrom: "",
+    previewTo: "",
+    previewSubject: "",
+    previewTime: "",
+    previewFromPubkey: "",
+    previewFromName: "",
   });
 
-  // Imperative refs — the cb-table message list and the preview body
-  // are filled by createEffect.
+  // Imperative refs — the cb-table message list needs `el.columns` /
+  // `el.data` writes; the Webview needs `iframe.srcdoc` writes; the
+  // splitter handles need their target's bounding rect.
   /** @type {any} */
   let listEl = null;
   /** @type {HTMLElement | null} */
@@ -95,15 +164,7 @@ function Mail() {
   let previewEmptyEl = null;
   /** @type {HTMLElement | null} */
   let previewContentEl = null;
-  /** @type {HTMLElement | null} */
-  let previewFromEl = null;
-  /** @type {HTMLElement | null} */
-  let previewToEl = null;
-  /** @type {HTMLElement | null} */
-  let previewSubjectEl = null;
-  /** @type {HTMLElement | null} */
-  let previewTimeEl = null;
-  /** @type {HTMLElement | null} */
+  /** @type {HTMLIFrameElement | null} */
   let previewBodyEl = null;
   /** @type {HTMLElement | null} */
   let foldersEl = null;
@@ -208,34 +269,27 @@ function Mail() {
   function clearPreview() {
     if (previewEmptyEl) previewEmptyEl.hidden = false;
     if (previewContentEl) previewContentEl.hidden = true;
+    if (previewBodyEl) previewBodyEl.srcdoc = "";
+    state.previewFrom = "";
+    state.previewTo = "";
+    state.previewSubject = "";
+    state.previewTime = "";
+    state.previewFromPubkey = "";
+    state.previewFromName = "";
   }
 
   function showPreview(env) {
-    if (!previewEmptyEl || !previewContentEl || !previewFromEl || !previewToEl ||
-        !previewSubjectEl || !previewTimeEl || !previewBodyEl) return;
+    if (!previewEmptyEl || !previewContentEl || !previewBodyEl) return;
     previewEmptyEl.hidden = true;
     previewContentEl.hidden = false;
-    previewFromEl.textContent = (env.fromName || "") + " <" + shortPub(env.from) + ">";
-    previewFromEl.dataset.pubkey = env.from || "";
-    previewFromEl.dataset.fromName = env.fromName || "";
-    previewFromEl.classList.toggle("mail-preview-from-link", !!env.from);
-    previewToEl.textContent = (env.toName || "") + " <" + shortPub(env.to) + ">";
-    previewSubjectEl.textContent = env.subject || "(no subject)";
-    previewTimeEl.textContent = new Date(env.sentAt).toLocaleString();
-    // Custom-kind renderer (e.g. calendar-invite). The renderer owns the
-    // body's DOM — Mail just hands over the container and the envelope.
-    const renderer = env.kind ? getPreviewRenderer(env.kind) : null;
-    previewBodyEl.replaceChildren();
-    if (renderer) {
-      try {
-        renderer(env, previewBodyEl);
-      } catch (e) {
-        console.error("[mail] preview renderer threw:", e);
-        previewBodyEl.textContent = env.body || "";
-      }
-    } else {
-      previewBodyEl.textContent = env.body || "";
-    }
+    state.previewFrom = (env.fromName || "") + " <" + shortPub(env.from) + ">";
+    state.previewFromPubkey = env.from || "";
+    state.previewFromName = env.fromName || "";
+    state.previewTo = (env.toName || "") + " <" + shortPub(env.to) + ">";
+    state.previewSubject = env.subject || "(no subject)";
+    state.previewTime = new Date(env.sentAt).toLocaleString();
+    // Foreign HTML body lives in the sandboxed Webview — see envelopeToSrcdoc.
+    previewBodyEl.srcdoc = envelopeToSrcdoc(env);
   }
 
   async function selectMessage(id) {
@@ -324,10 +378,9 @@ function Mail() {
   }
 
   async function onFromClick() {
-    if (!previewFromEl) return;
-    const pubkey = previewFromEl.dataset.pubkey || "";
+    const pubkey = state.previewFromPubkey;
     if (!/^[0-9a-f]{64}$/.test(pubkey)) return;
-    const fromName = previewFromEl.dataset.fromName || "";
+    const fromName = state.previewFromName;
     const ab = await import("../../address-book.js");
     await ab.load();
     const existing = ab.findByMailPubkey(pubkey);
@@ -469,7 +522,7 @@ function Mail() {
             el.addEventListener("click", onCompose);
           },
         },
-        Span({ class: "px-icon px-pen-square" }),
+        Icon({ name: "px-pen-square" }),
       ),
       ToolButton(
         {
@@ -480,7 +533,7 @@ function Mail() {
             el.addEventListener("click", onReply);
           },
         },
-        Span({ class: "px-icon px-undo" }),
+        Icon({ name: "px-undo" }),
       ),
       ToolButton(
         {
@@ -491,7 +544,7 @@ function Mail() {
             el.addEventListener("click", onForward);
           },
         },
-        Span({ class: "px-icon px-forward" }),
+        Icon({ name: "px-forward" }),
       ),
       ToolButton(
         {
@@ -502,16 +555,16 @@ function Mail() {
             el.addEventListener("click", onDelete);
           },
         },
-        Span({ class: "px-icon px-delete" }),
+        Icon({ name: "px-delete" }),
       ),
     ),
     HStack(
       { className: "mail-main", flex: "1 1 auto" },
-      // Folders sidebar (declarative pc-ui Sidebar widget — own
-      // shadow root, own CSS, doesn't need adoption).
-      Container(
+      // Folders sidebar — wrapped in a Box so the splitter handle has a
+      // sizable target (it writes `flex` on the box).
+      Box(
         {
-          class: "mail-folders",
+          className: "mail-folders",
           ref: (el) => {
             foldersEl = el;
           },
@@ -525,8 +578,8 @@ function Mail() {
           },
         }),
       ),
-      Container({
-        class: "mail-splitter mail-splitter-v",
+      Box({
+        className: "mail-splitter mail-splitter-v",
         ref: (el) => {
           wireSplitter(el, {
             axis: "x",
@@ -540,11 +593,11 @@ function Mail() {
           });
         },
       }),
-      Container(
-        { class: "mail-right", style: { flex: "1 1 auto" } },
-        Container(
+      Box(
+        { className: "mail-right", flex: "1 1 auto" },
+        Box(
           {
-            class: "mail-list-wrap",
+            className: "mail-list-wrap",
             ref: (el) => {
               listWrapEl = el;
             },
@@ -573,8 +626,8 @@ function Mail() {
             },
           }),
         ),
-        Container({
-          class: "mail-splitter mail-splitter-h",
+        Box({
+          className: "mail-splitter mail-splitter-h",
           ref: (el) => {
             wireSplitter(el, {
               axis: "y",
@@ -588,8 +641,8 @@ function Mail() {
             });
           },
         }),
-        Container(
-          { class: "mail-preview cb-selectable" },
+        Box(
+          { className: "mail-preview cb-selectable" },
           Empty({
             className: "mail-preview-empty",
             text: "Select a message to preview.",
@@ -597,64 +650,57 @@ function Mail() {
               previewEmptyEl = el;
             },
           }),
-          Container(
+          Box(
             {
-              class: "mail-preview-content",
+              className: "mail-preview-content",
               hidden: true,
               ref: (el) => {
                 previewContentEl = el;
               },
             },
-            Container(
-              { class: "mail-preview-headers" },
-              Container(
+            Box(
+              { className: "mail-preview-headers" },
+              Box(
                 {},
-                Strong({}, "From:"),
-                " ",
-                Span({
-                  class: "mail-preview-from",
-                  ref: (el) => {
-                    previewFromEl = el;
-                    el.addEventListener("click", () => {
-                      onFromClick().catch((e) => console.error("[mail] from click:", e));
-                    });
+                Label({ text: "From:", className: "mail-preview-key" }),
+                Label({
+                  text: () => state.previewFrom,
+                  className: () =>
+                    state.previewFromPubkey
+                      ? "mail-preview-from mail-preview-from-link"
+                      : "mail-preview-from",
+                  onClick: () => {
+                    onFromClick().catch((e) => console.error("[mail] from click:", e));
                   },
                 }),
               ),
-              Container(
+              Box(
                 {},
-                Strong({}, "To:"),
-                " ",
-                Span({
-                  class: "mail-preview-to",
-                  ref: (el) => {
-                    previewToEl = el;
-                  },
+                Label({ text: "To:", className: "mail-preview-key" }),
+                Label({
+                  text: () => state.previewTo,
+                  className: "mail-preview-to",
                 }),
               ),
-              Container(
+              Box(
                 {},
-                Strong({}, "Subject:"),
-                " ",
-                Span({
-                  class: "mail-preview-subject",
-                  ref: (el) => {
-                    previewSubjectEl = el;
-                  },
+                Label({ text: "Subject:", className: "mail-preview-key" }),
+                Label({
+                  text: () => state.previewSubject,
+                  className: "mail-preview-subject",
                 }),
               ),
-              Container({
-                class: "mail-preview-time",
-                ref: (el) => {
-                  previewTimeEl = el;
-                },
+              Label({
+                text: () => state.previewTime,
+                className: "mail-preview-time",
               }),
             ),
-            Divider({ class: "mail-preview-rule" }),
-            Container({
-              class: "mail-preview-body",
+            // Foreign HTML content lives inside a sandboxed Webview;
+            // srcdoc gets written in showPreview().
+            Webview({
+              className: "mail-preview-body",
               ref: (el) => {
-                previewBodyEl = el;
+                previewBodyEl = /** @type {HTMLIFrameElement} */ (el);
               },
             }),
           ),
@@ -663,39 +709,32 @@ function Mail() {
     ),
     Statusbar(
       { className: "mail-statusbar" },
-      Container(
-        { class: "mail-identity" },
-        Span({ class: "mail-identity-label" }, "Your address:"),
-        Span(
-          {
-            class: "mail-identity-value",
-            ref: (el) => {
-              tooltip(
-                el,
-                me.screenName ? `${me.screenName} — click to copy` : "Click to copy",
-              );
-              el.addEventListener("click", copyAddress);
-            },
+      Box(
+        { className: "mail-identity" },
+        Label({ text: "Your address:", className: "mail-identity-label" }),
+        Label({
+          text: me.signingPubkey,
+          className: "mail-identity-value",
+          ref: (el) => {
+            tooltip(
+              el,
+              me.screenName ? `${me.screenName} — click to copy` : "Click to copy",
+            );
           },
-          me.signingPubkey,
-        ),
+          onClick: copyAddress,
+        }),
         Button(
           {
             className: "mail-btn mail-identity-copy",
             ariaLabel: "Copy address",
             disabled: () => state.copied,
+            onClick: copyAddress,
             ref: (el) => {
               tooltip(el, "Copy full pubkey");
-              el.addEventListener("click", copyAddress);
             },
           },
-          Span({
-            class: "px-icon px-copy",
-            hidden: () => state.copied,
-          }),
-          Span({
-            text: () => (state.copied ? "Copied!" : ""),
-          }),
+          Icon({ name: "px-copy", hidden: () => state.copied }),
+          Label({ text: () => (state.copied ? "Copied!" : "") }),
         ),
       ),
     ),

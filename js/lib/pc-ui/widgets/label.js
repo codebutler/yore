@@ -3,15 +3,21 @@
 //
 // `text` may be a string OR a function for reactive labels (the
 // backend installs an effect on the Text primitive's value).
+// `onClick` and `ref` are forwarded onto the style bag so the
+// renderer's writeStyleProp (onClick) and h() (ref) wire them onto
+// the underlying span.
 
 import { Text } from "../primitives.js";
 import { labelRecipe } from "../../pc-ui-recipes/label.js";
 
 /**
- * @param {{ text: any, variant?: any, className?: any }} props
+ * @param {{
+ *   text: any, variant?: any, className?: any,
+ *   onClick?: any, ref?: any, hidden?: any,
+ * }} props
  */
 export function Label(props) {
-  const { text, variant, className } = props;
+  const { text, variant, className, onClick, ref, hidden } = props;
   // `variant` may be a function (reactive); if so, wrap the style in
   // a function too so the backend installs one effect for the whole
   // recipe + className resolution.
@@ -24,7 +30,11 @@ export function Label(props) {
     // emotion hash. Apps add per-instance modifiers (is-today,
     // is-other-month) via the `className` prop.
     const variantCls = v ? `pcui-label pcui-label--${v}` : "pcui-label";
-    return { ...recipe, className: extra ? `${variantCls} ${extra}` : variantCls };
+    const out = { ...recipe, className: extra ? `${variantCls} ${extra}` : variantCls };
+    if (onClick != null) out.onClick = onClick;
+    if (ref != null) out.ref = ref;
+    if (hidden != null) out.hidden = hidden;
+    return out;
   };
   const style =
     reactiveVariant || reactiveClassName

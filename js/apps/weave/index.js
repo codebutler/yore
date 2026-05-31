@@ -12,16 +12,22 @@
 // hatches that stay imperative are (1) the CodeMirror editor host, (2) the
 // cb-tree, and (3) the Store inspector table — each driven by a ref + raw
 // DOM because their existing API is imperative.
+//
+// Phase 2: styling lives in `style: {}` props (emotion-hashed via the
+// per-window instance), not in a co-located .css file. The few repeating
+// shapes (splitter bar, dev-view pane, console row, statusbar toggle
+// button) are hoisted into `styled(...)` helpers at the top of this
+// module.
 
 import { createMutable, createEffect, onCleanup } from "solid-js";
 import {
   defineApp,
-  importCss,
   VStack,
   HStack,
   Box,
   Label,
   Icon,
+  Image,
   Button,
   TextField,
   TextArea,
@@ -32,7 +38,9 @@ import {
   Tree,
   Select,
   Webview,
+  styled,
 } from "pc-ui";
+import { resolveIconUrl } from "../../lib/pc-ui-recipes/icon.js";
 
 import {
   list as vfsList,
@@ -57,8 +65,6 @@ import { wrapPageDoc, isHtmlPath } from "../../markdown.js";
 import { createCodeEditor } from "../../code-editor.js";
 import { tooltip } from "../../tooltip.js";
 import { wireSplitter } from "../../splitter.js";
-
-const styleSheet = importCss(import.meta.url, "./style.css");
 
 const PREVIEW_DEBOUNCE_MS = 250;
 // Editor/preview split as the editor's fraction of the row width, so it
@@ -100,6 +106,91 @@ The counter above is a \`<?wren ?>\` script. It runs on this machine every
 time the page is served, and keeps its tally in a sandboxed store.
 `;
 }
+
+// ── Styled() helpers — repeating shapes ─────────────────────────────
+
+// Draggable 1px divider with a wider invisible grab strip. Used twice
+// (tree↔editor splitter, editor↔preview splitter); the splitter helper
+// (`js/splitter.js`) sets `.is-dragging` on pointerdown to keep the bar
+// highlighted while a drag is in flight. The `&[hidden]` branch forces
+// `display: none` — the UA stylesheet's default is overridden the
+// instant a `display:` rule lands on the element (the Splitter has
+// `position: relative` but no `display`, so the box is `display: block`
+// + `[hidden]` works fine; defensive override stays in case a caller
+// passes a display override via the style: prop).
+const Splitter = styled(Box, {
+  flex: "0 0 1px",
+  position: "relative",
+  background: "rgb(var(--c-fg) / 0.18)",
+  cursor: "var(--cursor-col-resize)",
+  zIndex: 1,
+  "&::before": {
+    content: "''",
+    position: "absolute",
+    inset: "0 -4px",
+  },
+  "&:hover": { background: "rgb(var(--c-accent) / 0.6)" },
+  "&.is-dragging": { background: "rgb(var(--c-accent) / 0.6)" },
+  "&[hidden]": { display: "none" },
+});
+
+// A right-pane view (Store / Request / Console). One is visible at a
+// time; the iframe-backed Preview view uses the Webview at the top of
+// the dev-views stack. The `&[hidden]` branch is required because the
+// pane's own `display: flex` would otherwise win over the UA
+// stylesheet's `[hidden] { display: none }` and leave the pane
+// stubbornly visible.
+const DevView = styled(Box, {
+  flex: "1 1 auto",
+  width: "100%",
+  minHeight: 0,
+  border: 0,
+  boxSizing: "border-box",
+  overflow: "auto",
+  padding: "8px 10px",
+  fontSize: "13px",
+  "&[hidden]": { display: "none" },
+});
+
+// One row of the Request simulator (Method / Path / Query / POST body).
+const ReqRow = styled(HStack, {
+  alignItems: "center",
+  gap: 8,
+  marginBottom: 8,
+});
+
+// A request-row's gutter label (Method / Path / Query / POST body).
+// Fixed 70px gutter so the field column aligns across rows.
+const ReqLabel = styled(Label, {
+  flex: "0 0 70px",
+  color: "rgb(var(--c-fg) / 0.7)",
+});
+
+// A statusbar icon button (tree toggle on the left, preview toggle on
+// the right). Transparent until hover/active; the active tint follows
+// the accent color.
+const StatusToggleButton = styled(Button, {
+  flex: "0 0 auto",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "1px 3px",
+  border: 0,
+  background: "transparent",
+  color: "inherit",
+  cursor: "var(--cursor-pointer)",
+  "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
+  '&[data-active="true"]': { color: "rgb(var(--c-accent))" },
+  "& .px-icon": { width: 15, height: 15 },
+});
+
+// Inline-code snippet inside the request-simulator hint line.
+const CodeChip = styled(Label, {
+  fontFamily: '"Geist Mono", monospace',
+  background: "rgb(var(--c-accent) / 0.1)",
+  padding: "0 3px",
+  borderRadius: 2,
+});
 
 function Weave() {
   // Reactive state — everything that drives reactive class/attr bindings.
@@ -173,11 +264,22 @@ function Weave() {
         schedulePreview();
       },
     });
+    // CodeMirror's editor host fills its parent — without `.cm-editor`
+    // sized to 100% the editor collapses. style.css used to do this via
+    // `.weave-text .cm-editor { height: 100% }`; do it imperatively
+    // now that the .css file is gone.
+    const cm = editorHost.querySelector(".cm-editor");
+    if (cm) /** @type {HTMLElement} */ (cm).style.height = "100%";
     maybeBootstrap();
   }
 
   function mountTree(el) {
     treeEl = el;
+    // Initial sizing for the pages tree (the splitter then mutates flex
+    // + width directly on this element from its own ref callback).
+    el.style.flex = "0 0 168px";
+    el.style.width = "168px";
+    el.style.minWidth = "0";
     treeEl.addEventListener("keydown", onTreeKeydown);
     maybeBootstrap();
   }
@@ -694,7 +796,7 @@ function Weave() {
     consoleEl.replaceChildren();
     if (entries.length === 0) {
       const ok = document.createElement("div");
-      ok.className = "console-ok";
+      Object.assign(ok.style, CONSOLE_OK_STYLE);
       ok.textContent = "No output yet — call Console.log(…) in a script to print here.";
       consoleEl.appendChild(ok);
       return;
@@ -702,11 +804,11 @@ function Weave() {
     for (const e of entries) {
       const row = document.createElement("div");
       if (e.kind === "log") {
-        row.className = "console-log";
+        Object.assign(row.style, CONSOLE_LOG_STYLE);
         row.textContent = e.message;
       } else {
         const kind = e.type === 0 ? "compile" : e.type === 1 ? "runtime" : "trace";
-        row.className = "console-error";
+        Object.assign(row.style, CONSOLE_ERROR_STYLE);
         row.textContent = `${kind} error · line ${e.line}\n${e.message}`;
       }
       consoleEl.appendChild(row);
@@ -726,7 +828,7 @@ function Weave() {
     } catch {}
 
     const bar = document.createElement("div");
-    bar.className = "store-bar";
+    Object.assign(bar.style, STORE_BAR_STYLE);
     bar.appendChild(mkButton("Refresh", "px-reload", renderStore));
     bar.appendChild(
       mkButton("Clear all", "px-trash", async () => {
@@ -742,23 +844,31 @@ function Weave() {
     const keys = Object.keys(snap).sort();
     if (keys.length === 0) {
       const empty = document.createElement("div");
-      empty.className = "console-ok";
+      Object.assign(empty.style, CONSOLE_OK_STYLE);
       empty.textContent = "Store is empty.";
       storeEl.appendChild(empty);
       return;
     }
 
     const table = document.createElement("table");
-    table.className = "store-table";
+    Object.assign(table.style, STORE_TABLE_STYLE);
     for (const k of keys) {
       const tr = document.createElement("tr");
       const tdKey = document.createElement("td");
-      tdKey.className = "store-key";
+      Object.assign(tdKey.style, STORE_KEY_STYLE);
+      Object.assign(tdKey.style, STORE_TD_STYLE);
       tdKey.textContent = k;
       const tdVal = document.createElement("td");
-      tdVal.className = "store-val";
+      Object.assign(tdVal.style, STORE_VAL_STYLE);
+      Object.assign(tdVal.style, STORE_TD_STYLE);
       tdVal.textContent = String(snap[k]);
       tooltip(tdVal, "Click to edit");
+      tdVal.addEventListener("mouseenter", () => {
+        tdVal.style.background = "rgb(var(--c-accent) / 0.08)";
+      });
+      tdVal.addEventListener("mouseleave", () => {
+        tdVal.style.background = "";
+      });
       tdVal.addEventListener("click", async () => {
         const next = await promptDialog(`Value for "${k}"`, { defaultValue: String(snap[k]) });
         if (next == null) return;
@@ -767,7 +877,8 @@ function Weave() {
         schedulePreview();
       });
       const tdDel = document.createElement("td");
-      tdDel.className = "store-del";
+      Object.assign(tdDel.style, STORE_DEL_STYLE);
+      Object.assign(tdDel.style, STORE_TD_STYLE);
       tdDel.appendChild(
         mkButton("", "px-close", async () => {
           await kvDelete(k);
@@ -791,6 +902,14 @@ function Weave() {
   function mkButton(label, iconClass, onClick) {
     const btn = document.createElement("button");
     btn.type = "button";
+    Object.assign(btn.style, STORE_BUTTON_STYLE);
+    if (!label) Object.assign(btn.style, STORE_DEL_BUTTON_STYLE);
+    btn.addEventListener("mouseenter", () => {
+      btn.style.background = "rgb(var(--c-accent) / 0.12)";
+    });
+    btn.addEventListener("mouseleave", () => {
+      btn.style.background = "var(--bg-button)";
+    });
     const icon = document.createElement("span");
     icon.className = "px-icon " + iconClass;
     btn.appendChild(icon);
@@ -861,13 +980,29 @@ function Weave() {
     state.previewing = !state.previewing;
   }
 
-  // ── Tree ───────────────────────────────────────────────────────────
+  // Shared inline-style helper for req-row labels — gives them a fixed
+  // 70px gutter so the field column aligns vertically across rows.
+  function reqFieldStyle(el) {
+    el.style.flex = "1 1 auto";
+    el.style.minWidth = "0";
+    el.style.fontFamily = '"Geist Mono", monospace';
+    el.style.fontSize = "12px";
+  }
+
+  // ── View tree ──────────────────────────────────────────────────────
 
   return VStack(
-    { className: "weave-body" },
+    {
+      style: {
+        width: "100%",
+        height: "100%",
+        minWidth: 360,
+        minHeight: 240,
+        boxSizing: "border-box",
+      },
+    },
     Toolbar(
       {
-        className: "weave-toolbar",
         onAction: (act) => {
           if (act === "new") newPage(targetDir());
           else if (act === "new-folder") newFolder(targetDir());
@@ -894,7 +1029,7 @@ function Weave() {
         },
         Icon({ name: "px-folder" }),
       ),
-      Box({ className: "weave-spacer" }),
+      Box({ style: { flex: "1 1 auto" } }),
       ToolButton(
         {
           act: "view",
@@ -907,9 +1042,13 @@ function Weave() {
       ),
     ),
     HStack(
-      { className: "weave-main" },
+      {
+        style: {
+          flex: "1 1 auto",
+          minHeight: 0,
+        },
+      },
       Tree({
-        className: "weave-pages",
         hidden: () => !state.treeVisible,
         dnd: true,
         onSelect: ({ id, kind }) => {
@@ -928,8 +1067,7 @@ function Weave() {
         onMove: ({ sourceId, targetId }) => moveItem(sourceId, targetId),
         ref: (el) => mountTree(el),
       }),
-      Box({
-        className: "weave-pages-splitter",
+      Splitter({
         hidden: () => !state.treeVisible,
         ref: (el) => {
           // Resizable pages tree (persisted px width).
@@ -949,28 +1087,40 @@ function Weave() {
       }),
       Box(
         {
-          className: "weave-edit",
+          style: {
+            flex: "1 1 auto",
+            minWidth: 0,
+            display: "flex",
+          },
           ref: (el) => {
             editRowEl = el;
           },
         },
         Box(
           {
-            className: "weave-area-wrap",
+            style: {
+              flex: "1 1 0",
+              minWidth: 0,
+              display: "flex",
+            },
             ref: (el) => {
               areaWrapEl = el;
             },
           },
           Box({
-            className: "weave-text",
+            style: {
+              flex: "1 1 auto",
+              minWidth: 0,
+              minHeight: 0,
+              overflow: "hidden",
+            },
             ref: (el) => {
               editorHost = el;
               mountEditor();
             },
           }),
         ),
-        Box({
-          className: "weave-splitter",
+        Splitter({
           hidden: () => !state.previewing,
           ref: (el) => {
             wireSplitter(el, {
@@ -990,11 +1140,23 @@ function Weave() {
         }),
         Box(
           {
-            className: "weave-preview",
+            style: {
+              flex: "1 1 0",
+              minWidth: 0,
+              display: "flex",
+              flexDirection: "column",
+              // Inline `display: flex` would otherwise win over the UA
+              // stylesheet's `[hidden] { display: none }`, so the pane
+              // would stay visible when `previewing` is false.
+              "&[hidden]": { display: "none" },
+            },
             hidden: () => !state.previewing,
           },
           Tabs({
-            className: "weave-devtabs",
+            style: {
+              flex: "0 0 auto",
+              borderBottom: "1px solid rgb(var(--c-fg) / 0.15)",
+            },
             variant: "subtle",
             value: () => state.devView,
             onChange: (v) => {
@@ -1010,7 +1172,14 @@ function Weave() {
                   "Console",
                   Box(
                     {
-                      className: "console-badge",
+                      style: {
+                        marginLeft: 5,
+                        padding: "0 5px",
+                        borderRadius: 8,
+                        fontSize: 11,
+                        background: "rgb(var(--c-accent) / 0.25)",
+                        color: "rgb(var(--c-fg))",
+                      },
                       hidden: () => state.consoleErrorCount === 0,
                     },
                     Label({
@@ -1022,32 +1191,42 @@ function Weave() {
             ],
           }),
           Box(
-            { className: "weave-dev-views" },
+            {
+              style: {
+                flex: "1 1 auto",
+                minHeight: 0,
+                display: "flex",
+              },
+            },
             Webview({
-              className: "weave-preview-frame",
+              style: {
+                flex: "1 1 auto",
+                width: "100%",
+                minHeight: 0,
+                border: 0,
+                boxSizing: "border-box",
+                background: "var(--bg-window)",
+              },
               sandbox: "allow-same-origin",
               "aria-label": "Preview",
               ref: (el) => {
                 previewFrameEl = el;
               },
             }),
-            Box({
-              className: "weave-store dev-view",
+            DevView({
               hidden: () => state.devView !== "store",
               ref: (el) => {
                 storeEl = el;
               },
             }),
-            Box(
+            DevView(
               {
-                className: "weave-request dev-view",
                 hidden: () => state.devView !== "request",
               },
-              Box(
-                { className: "req-row" },
-                Label({ text: "Method" }),
+              ReqRow(
+                null,
+                ReqLabel({ text: "Method" }),
                 Select({
-                  className: "req-method",
                   options: [
                     { value: "GET", label: "GET" },
                     { value: "POST", label: "POST" },
@@ -1058,60 +1237,69 @@ function Weave() {
                   },
                 }),
               ),
-              Box(
-                { className: "req-row" },
-                Label({ text: "Path" }),
+              ReqRow(
+                null,
+                ReqLabel({ text: "Path" }),
                 TextField({
-                  className: "req-path",
                   spellcheck: false,
                   placeholder: "/index.md",
                   onInput: (v) => {
                     reqPath = v;
                     schedulePreview();
                   },
+                  ref: reqFieldStyle,
                 }),
               ),
-              Box(
-                { className: "req-row" },
-                Label({ text: "Query" }),
+              ReqRow(
+                null,
+                ReqLabel({ text: "Query" }),
                 TextField({
-                  className: "req-query",
                   spellcheck: false,
                   placeholder: "name=World&sort=asc",
                   onInput: (v) => {
                     reqQuery = v;
                     schedulePreview();
                   },
+                  ref: reqFieldStyle,
                 }),
               ),
-              Box(
-                { className: "req-row req-row-area" },
-                Label({ text: "POST body" }),
+              ReqRow(
+                { style: { alignItems: "flex-start" } },
+                ReqLabel({ text: "POST body" }),
                 TextArea({
-                  className: "req-post",
                   spellcheck: false,
                   placeholder: "entry=Hello",
                   onInput: (v) => {
                     reqPost = v;
                     schedulePreview();
                   },
+                  ref: (el) => {
+                    reqFieldStyle(el);
+                    el.style.minHeight = "60px";
+                    el.style.resize = "vertical";
+                  },
                 }),
               ),
               Box(
-                { className: "req-hint" },
+                {
+                  style: {
+                    color: "rgb(var(--c-fg) / 0.6)",
+                    fontSize: 12,
+                    lineHeight: 1.5,
+                  },
+                },
                 Label({ text: "Read by " }),
-                Label({ text: "Req.method", className: "req-hint-code" }),
+                CodeChip({ text: "Req.method" }),
                 Label({ text: " / " }),
-                Label({ text: "Req.path", className: "req-hint-code" }),
+                CodeChip({ text: "Req.path" }),
                 Label({ text: " / " }),
-                Label({ text: 'Req.query("…")', className: "req-hint-code" }),
+                CodeChip({ text: 'Req.query("…")' }),
                 Label({ text: " / " }),
-                Label({ text: 'Req.post("…")', className: "req-hint-code" }),
+                CodeChip({ text: 'Req.post("…")' }),
                 Label({ text: ". Previews never persist, so POST handlers are safe to test here." }),
               ),
             ),
-            Box({
-              className: "weave-console dev-view",
+            DevView({
               hidden: () => state.devView !== "console",
               ref: (el) => {
                 consoleEl = el;
@@ -1122,10 +1310,13 @@ function Weave() {
       ),
     ),
     Statusbar(
-      { className: "weave-status cb-selectable" },
-      Button(
+      {
+        selectable: true,
+        style: { fontVariantNumeric: "tabular-nums" },
+      },
+      StatusToggleButton(
         {
-          className: "weave-tree-toggle",
+          style: { marginRight: 6 },
           active: () => state.treeVisible,
           "aria-pressed": () => (state.treeVisible ? "true" : "false"),
           ref: (el) => {
@@ -1138,12 +1329,11 @@ function Weave() {
         Icon({ name: "px-sidebar" }),
       ),
       Label({
-        className: "weave-status-text",
         text: () => state.statusText,
       }),
-      Button(
+      StatusToggleButton(
         {
-          className: "weave-preview-toggle",
+          style: { marginLeft: "auto" },
           active: () => state.previewing,
           "aria-pressed": () => (state.previewing ? "true" : "false"),
           ref: (el) => {
@@ -1153,15 +1343,104 @@ function Weave() {
           },
           onClick: togglePreview,
         },
-        Box({
-          style: () => ({
-            className: "px-icon " + (state.previewing ? "px-eye" : "px-eye-off"),
-          }),
-        }),
+        // Eye icon swaps between px-eye (preview on) and px-eye-off
+        // (preview off). Image accepts a function-valued `src` so the
+        // mask URL re-resolves whenever state.previewing flips —
+        // hence the thunk and the explicit h() call (Image's
+        // positional `src` arg is set verbatim).
+        Image(
+          { width: 15, height: 15, display: "inline-block" },
+          () => resolveIconUrl(state.previewing ? "px-eye" : "px-eye-off"),
+        ),
       ),
     ),
   );
 }
+
+// ── Imperative DOM style snippets (Store + Console tables) ────────────
+// Used by renderStore / renderConsole / mkButton — they build DOM
+// nodes directly because their data model is imperative, so a style
+// object passed to Object.assign(el.style, ...) is the only way to
+// reach those elements without resurrecting className.
+
+const STORE_BAR_STYLE = {
+  display: "flex",
+  gap: "6px",
+  marginBottom: "8px",
+};
+
+const STORE_TABLE_STYLE = {
+  width: "100%",
+  borderCollapse: "collapse",
+};
+
+const STORE_TD_STYLE = {
+  borderBottom: "1px solid rgb(var(--c-fg) / 0.1)",
+  padding: "4px 6px",
+  verticalAlign: "top",
+};
+
+const STORE_KEY_STYLE = {
+  fontWeight: "600",
+  whiteSpace: "nowrap",
+  color: "rgb(var(--c-accent))",
+};
+
+const STORE_VAL_STYLE = {
+  width: "100%",
+  whiteSpace: "pre-wrap",
+  wordBreak: "break-word",
+  cursor: "var(--cursor-text)",
+};
+
+const STORE_DEL_STYLE = {
+  textAlign: "right",
+};
+
+const STORE_BUTTON_STYLE = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "4px",
+  padding: "2px 8px",
+  border: "1px solid rgb(var(--c-fg) / 0.2)",
+  borderRadius: "3px",
+  background: "var(--bg-button)",
+  color: "rgb(var(--c-fg))",
+  cursor: "var(--cursor-pointer)",
+  fontSize: "12px",
+};
+
+const STORE_DEL_BUTTON_STYLE = {
+  padding: "1px 4px",
+};
+
+const CONSOLE_OK_STYLE = {
+  color: "rgb(var(--c-fg) / 0.55)",
+  fontStyle: "italic",
+};
+
+const CONSOLE_LOG_STYLE = {
+  fontFamily: '"Geist Mono", monospace',
+  fontSize: "12px",
+  lineHeight: "1.5",
+  padding: "3px 6px",
+  marginBottom: "2px",
+  borderLeft: "3px solid rgb(var(--c-fg) / 0.25)",
+  whiteSpace: "pre-wrap",
+  wordBreak: "break-word",
+};
+
+const CONSOLE_ERROR_STYLE = {
+  fontFamily: '"Geist Mono", monospace',
+  fontSize: "12px",
+  lineHeight: "1.5",
+  padding: "4px 6px",
+  marginBottom: "4px",
+  borderLeft: "3px solid rgb(220 60 60)",
+  background: "rgb(220 60 60 / 0.08)",
+  whiteSpace: "pre-wrap",
+  wordBreak: "break-word",
+};
 
 export const { create } = defineApp({
   id: "weave",
@@ -1169,6 +1448,5 @@ export const { create } = defineApp({
   size: [720, 480],
   noResize: false,
   noMaximize: false,
-  styles: [styleSheet],
   component: Weave,
 });

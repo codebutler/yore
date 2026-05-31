@@ -10,6 +10,8 @@ A web-served desktop SPA where every app is a **pure declarative description** o
 
 If this works, "writing an app for pc" looks like writing a Flutter app: import widgets, compose them, no styling boilerplate, no DOM, no perf workarounds. The hosting infrastructure (DOM, Shadow roots, emotion, drag/resize/cluster wiring) becomes invisible to app authors.
 
+**Source language: TypeScript + JSX**, with **no build step**. The repo ships `.ts` / `.tsx` files; a service worker transpiles them on the fly via vendored sucrase WASM. See "Architecture → Source language" for the full mechanism — this lands in Phase 0 before everything else.
+
 ## Goals
 
 1. **Rich semantic widget catalog (~64: 10 primitives + 50 universal widgets + 4 DOM-only).** Primitives are thin wrappers over browser-native elements (`Input`, `TextArea`, `Checkbox`, `Radio`, `Range`, `NativeSelect`, `FileInput`, plus `Box`/`Text`/`Image`/`Canvas`) — the browser handles IME, mobile keyboards, accessibility, form submission. Universal widgets compose primitives and work on every backend; only four widgets (`RichTextEditor`, `CodeEditor`, `Video`, `Webview`) are DOM-only because they wrap heavyweight DOM-specific subsystems. Apps almost never need inline `style: {}` because the catalog provides the right shape for the right job (`ListTile`, `FormField`, `Card`, `Sidebar`, `Statusbar`, etc.). When they do need bespoke styling, `styled(Base, {...})` is the escape.
@@ -141,6 +143,76 @@ The combination: SES blocks JS-level DOM access; emotion-per-shadow scopes CSS; 
 │  - Real DOM under the hood; app never sees it                │
 └─────────────────────────────────────────────────────────────┘
 ```
+
+### Source language: TypeScript + JSX, no build step
+
+The repo ships **`.ts` and `.tsx` source files**, served as-is from disk by GitHub Pages. The browser sees only JS — a **service worker transpiles `.ts` / `.tsx` requests on the fly** via a vendored WASM transpiler (sucrase, ~200 KB). The "no build step" rule is preserved: there is no on-disk compile before commit, before push, before deploy. The transpile happens in the user's browser, once per file, on demand.
+
+This is the **foundational dev-loop decision** and lands in Phase 0 before anything else — every later phase writes `.ts` / `.tsx` directly.
+
+**How it works:**
+
+```js
+// sw.js — extends the existing service worker
+import { transform } from "/vendor/sucrase/sucrase.mjs";
+
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (url.pathname.endsWith(".ts") || url.pathname.endsWith(".tsx")) {
+    e.respondWith(transpileAndServe(e.request));
+  }
+});
+
+async function transpileAndServe(req) {
+  // Caching is disabled initially — transpile every request.
+  // Add a cache layer later (keyed on file mtime via ETag from the
+  // dev server, or content hash) once the rest of the system settles.
+  const src = await (await fetch(req)).text();
+  const out = transform(src, {
+    transforms: ["typescript", "jsx"],
+    jsxRuntime: "automatic",
+    jsxImportSource: "/js/lib/pc-ui",       // resolves /js/lib/pc-ui/jsx-runtime.js
+    production: false,                       // keep readable output + inline source maps
+  });
+  return new Response(out.code, {
+    headers: { "Content-Type": "text/javascript" },
+  });
+}
+```
+
+Apps and pc-ui write JSX natively:
+
+```tsx
+// js/apps/calc/index.tsx
+import { Window, VStack, Button, Label } from "pc-ui";
+import { storage } from "pc-os/storage";
+
+export function App() {
+  const [display, setDisplay] = createSignal("0");
+  return (
+    <Window title="Calculator" width={240} height={320} singleton>
+      <Label>{display()}</Label>
+      {/* ...button grid */}
+    </Window>
+  );
+}
+```
+
+**JSX runtime.** `pc-ui` exports a `jsx-runtime.js` module that re-exports Solid's automatic JSX runtime (`jsx`, `jsxs`, `Fragment`). Sucrase emits the `jsxImportSource`-relative import; the browser resolves it the same way it resolves any pc-ui import.
+
+**SW activation gotcha.** First-load: the SW registers but doesn't control the page until the next navigation. Boot script does `if (!navigator.serviceWorker.controller) location.reload()` after registration to ensure the SW intercepts before any `.ts` request fires.
+
+**Caching policy.** Disabled in Phase 0 — every request transpiles fresh. The dev server already sends `Cache-Control: no-store`, so HTTP-level caching is also off in dev. Once the catalog is stable and transpile time becomes noticeable, add a per-file cache keyed on response ETag (or content hash). Until then, transparent re-transpile keeps the dev experience identical to today's "edit + reload" loop.
+
+**Type checking.** `tsconfig.json` replaces `jsconfig.json`. `bunx tsc --noEmit` runs in CI exactly as before — it doesn't emit anything, just verifies types. Apps and pc-ui ship `.tsx` + `.ts`; no `.js` artifacts.
+
+**`bun test`.** Bun natively understands `.ts` / `.tsx`. Tests live next to source as `*.test.ts` and run without the service worker. Same dependency-light rule as before — leaf modules must import cleanly headless.
+
+**Playwright.** Drives a real browser; the SW transpiles transparently. No test-harness changes.
+
+**Transpiler choice.** Vendored under `vendor/sucrase/` per the existing vendor rules (`vendor/build.sh`, `SOURCE.md`, etc.). Sucrase is type-strip only — it doesn't validate types (that's `tsc --noEmit`'s job) and rejects fancy TS features (const enum, decorators, parameter properties, namespaces). For this codebase, where TS is a typed dialect for type safety + JSX syntax, that's exactly the right scope. If we ever genuinely need full TS semantics, swap in `swc-wasm` (~6 MB) or `esbuild-wasm` (~10 MB) at the same SW seam.
+
+**Subpath hosting.** SW scope is path-based — registering at `/pc/sw.js` (and `/pc/pr-preview/pr-<N>/sw.js`) scopes correctly. Already works for the current SW; no change.
 
 ### Layers
 
@@ -789,11 +861,12 @@ Every widget in the catalog ships with:
 Build widgets driven by app needs, not by spec completeness. Each phase ends with a real, shipping app.
 
 ### Phase 0 — Bootstrap (1 sprint)
+- **`.ts` / `.tsx` via service worker.** Vendor sucrase under `vendor/sucrase/`. Extend `sw.js` to intercept `.ts` / `.tsx` requests and transpile via sucrase (caching disabled — every request transpiles fresh). Add `/js/lib/pc-ui/jsx-runtime.js` re-exporting Solid's automatic runtime. Replace `jsconfig.json` with `tsconfig.json`. One-time-reload-after-SW-register on first load. **This lands before anything else** — every subsequent phase writes `.ts` / `.tsx` directly. See "Architecture → Source language" for full details.
 - Endo / SES shim loaded at boot.
 - `js/system/sandbox-host.js` minimal: spawn a Compartment, load a hello-world app, mount its widget tree.
 - Solid renderer + per-window emotion + Shadow DOM plumbing (carried from current branch as-is).
 - Lint rule wiring (DOM ban enforced; app-import allowlist enforced).
-- A hello-world app: one Window containing one Label.
+- A hello-world app: one Window containing one Label, written in `.tsx`.
 
 ### Phase 1 — Foundation (1 sprint)
 - Primitives: Box, Text, Image, Canvas, Input, TextArea, Checkbox, Radio, Range, NativeSelect, FileInput, plus the `styled()` factory.
@@ -2020,6 +2093,7 @@ The v1 branch (`claude/jolly-sagan-aH8AO`) is treated as proof-of-concept. Speci
 | VFS implementation | `js/vfs/` → `js/system/services/vfs/` | Solid; no change needed |
 | Cross-app services (identity, mail, buddies, network) | `js/mail/`, `js/buddies/`, `js/network/`, `js/identity.js` → `js/system/services/*` | Protocol + state; UI was peeled off |
 | Vendored deps + build pipeline | `vendor/` + `vendor/build.sh` | Stable; same toolchain |
+| Service worker (sw.js) | `sw.js` (defeats GitHub Pages' fixed `max-age=600` so ordinary reload picks up new deploys) | Extended in Phase 0 to add the `.ts` / `.tsx` transpile path (sucrase) — same SW, two responsibilities. |
 | Visual diff harness | `scripts/visual/` | Reused as-is |
 | Tokens + cursors + reset | `css/tokens.css`, `css/cursors.css`, `css/reset.css` | Final state of v1's Phase 4 |
 | Window-chrome behavioral spec | Distilled from `js/components/cb-window.js` (v1) into prose in this spec | The new Window widget implements this spec from scratch |

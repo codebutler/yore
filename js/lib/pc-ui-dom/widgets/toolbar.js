@@ -233,16 +233,25 @@ export function Toolbar(props, ...children) {
     className,
     hidden,
     ref,
+    style: callerStyle,
     ...rest
   } = props || {};
   const cls = ["pcui-toolbar"];
   if (variant && variant !== "default") cls.push(`pcui-toolbar--${variant}`);
   if (density === "compact") cls.push("pcui-toolbar--compact");
   if (className) cls.push(className);
+  // Merge the toolbar's static class list into the style object's className
+  // field so the renderer's writeStyleProp preserves it alongside the
+  // emotion-generated class for callerStyle. Passing class+style separately
+  // would let h()'s setProperty('class') clobber whichever set ran last.
+  const classString = cls.join(" ");
+  const style = callerStyle
+    ? { ...callerStyle, className: classString }
+    : { className: classString };
   return h(
     "div",
     {
-      class: cls.join(" "),
+      style,
       role: "toolbar",
       hidden,
       ref: (el) => {

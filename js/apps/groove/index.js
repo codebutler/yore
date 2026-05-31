@@ -11,7 +11,6 @@
 import { createMutable, createEffect, onCleanup } from "solid-js";
 import {
   defineApp,
-  importCss,
   VStack,
   Box,
   Label,
@@ -30,12 +29,139 @@ import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
 import { storage } from "../../app-state.js";
 import { VOICES } from "./drums.js";
 
-const styleSheet = importCss(import.meta.url, "./style.css");
-
 const STEP_COUNT = 16;
 const LOOKAHEAD_MS = 25;
 const SCHEDULE_AHEAD_S = 0.1;
 const STORAGE_KEY = "cb-groove-state";
+
+const GROOVE_CHROME = "rgb(var(--c-accent) / 0.4)";
+const GROOVE_CHROME_SOFT = "rgb(var(--c-accent) / 0.18)";
+const GROOVE_CELL_PX = 28;
+const GROOVE_LABEL_PX = 64;
+
+// Per-window stylesheet for the imperatively-built grid cells. 128 cells
+// per pattern × ~30 fps when playing = a lot of state toggles; class
+// selectors win over inline-style writes for both perf and readability.
+// Adopted into the cb-body shadow root via the manifest's `styles`. The
+// rules are scoped to the .groove-grid container so they can't leak into
+// other apps if app-styles ever cross-pollinates.
+const GROOVE_GRID_CSS = `
+.groove-row-label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 8px;
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  color: rgb(var(--c-accent) / 0.8);
+  letter-spacing: 0.04em;
+}
+.groove-cell {
+  border: 1px solid ${GROOVE_CHROME};
+  background: var(--bg-window);
+  cursor: var(--cursor-pointer);
+  box-sizing: border-box;
+  transition: background-color 80ms ease;
+}
+.groove-cell[data-beat="1"] { background: rgb(var(--c-accent) / 0.06); }
+.groove-cell:hover { background: rgb(var(--c-accent) / 0.12); }
+.groove-cell.is-on {
+  background: rgb(var(--c-accent) / 0.7);
+  border-color: rgb(var(--c-accent) / 0.85);
+}
+.groove-cell.is-on:hover { background: rgb(var(--c-accent) / 0.85); }
+.groove-cell.is-current {
+  outline: 1px solid rgb(var(--c-accent));
+  outline-offset: -1px;
+}
+.groove-cell.is-on.is-current {
+  background: rgb(var(--c-accent));
+}
+`;
+let _grooveGridSheet = null;
+function grooveGridSheet() {
+  if (_grooveGridSheet) return _grooveGridSheet;
+  if (typeof CSSStyleSheet !== "function") return null;
+  const sheet = new CSSStyleSheet();
+  try {
+    sheet.replaceSync(GROOVE_GRID_CSS);
+  } catch {
+    sheet.replace(GROOVE_GRID_CSS).catch(() => {});
+  }
+  _grooveGridSheet = sheet;
+  return _grooveGridSheet;
+}
+
+// Inline style objects for the static chrome (body, toolbar, BPM input,
+// readout, grid container).
+const bodyStyle = {
+  display: "grid",
+  gridTemplateRows: "auto 1fr",
+  width: "100%",
+  height: "100%",
+  minWidth: GROOVE_LABEL_PX + 16 * GROOVE_CELL_PX + 24,
+  minHeight: 40 + 8 * GROOVE_CELL_PX + 16,
+  background: "var(--bg-window)",
+  boxSizing: "border-box",
+};
+const toolbarStyle = {
+  gap: 6,
+  padding: "4px 8px",
+  borderBottomColor: GROOVE_CHROME,
+  background: "var(--bg-button)",
+  color: "rgb(var(--c-accent))",
+  // Toolbar buttons inside the toolbar
+  "& .cb-toolbar-btn": {
+    borderColor: GROOVE_CHROME,
+    background: "var(--bg-window)",
+    color: "rgb(var(--c-accent))",
+  },
+  "& .cb-toolbar-btn:hover:not(:disabled)": { background: GROOVE_CHROME_SOFT },
+  "& .cb-toolbar-btn:active:not(:disabled)": { background: GROOVE_CHROME, color: "var(--bg-window)" },
+};
+const playBtnBase = {
+  // When playing, ToolButton's host gets a `data-active`-like flip via
+  // this app's own style update (see setPlayingStyle below).
+};
+const bpmBoxStyle = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 4,
+  fontFamily: "'VT323', monospace",
+  fontSize: 14,
+  letterSpacing: "0.04em",
+  // Input inside the bpm box.
+  "& input": {
+    width: 48,
+    height: 22,
+    padding: "0 4px",
+    border: `1px solid ${GROOVE_CHROME}`,
+    background: "var(--bg-window)",
+    color: "rgb(var(--c-accent))",
+    fontFamily: "'VT323', monospace",
+    fontSize: 14,
+    textAlign: "right",
+  },
+};
+const spacerStyle = { flex: 1 };
+const readoutStyle = {
+  fontFamily: "'VT323', monospace",
+  fontSize: 14,
+  color: "rgb(var(--c-accent) / 0.85)",
+  letterSpacing: "0.04em",
+  minWidth: 56,
+  textAlign: "right",
+};
+const gridStyle = {
+  display: "grid",
+  gridTemplateColumns: `${GROOVE_LABEL_PX}px repeat(16, ${GROOVE_CELL_PX}px)`,
+  gridAutoRows: `${GROOVE_CELL_PX}px`,
+  gap: 2,
+  padding: 8,
+  overflow: "auto",
+  alignContent: "start",
+};
+const playIconStyle = { fontSize: 11, lineHeight: 1 };
 
 function blankPattern() {
   return VOICES.map(() => Array(STEP_COUNT).fill(false));
@@ -77,6 +203,8 @@ function Groove() {
   let bpmEl = null;
   /** @type {HTMLElement | null} */
   let playIconEl = null;
+  /** @type {HTMLButtonElement | null} */
+  let playBtnEl = null;
   /** @type {HTMLElement[][]} */
   let cells = [];
   /** @type {ReturnType<typeof setInterval> | null} */
@@ -294,6 +422,20 @@ function Groove() {
     playIconEl.style.webkitMaskImage = `url(${url})`;
   });
 
+  // Play-button "is-playing" coloring — was `.groove-play.is-playing`.
+  // Apply via inline style flips on the button host so we don't need a
+  // per-state className.
+  createEffect(() => {
+    if (!playBtnEl) return;
+    if (state.playing) {
+      playBtnEl.style.background = GROOVE_CHROME;
+      playBtnEl.style.color = "var(--bg-window)";
+    } else {
+      playBtnEl.style.background = "";
+      playBtnEl.style.color = "";
+    }
+  });
+
   // ── Lifecycle ──────────────────────────────────────────────────────
 
   // Stop transport when this window is closing (not just hidden — hide
@@ -321,10 +463,10 @@ function Groove() {
   // ── Tree ───────────────────────────────────────────────────────────
 
   return VStack(
-    { className: "groove-body" },
+    { style: bodyStyle },
     Toolbar(
       {
-        className: "groove-toolbar",
+        style: toolbarStyle,
         onAction: (act) => {
           if (act === "play") togglePlay();
           else if (act === "clear") clearPattern();
@@ -334,19 +476,26 @@ function Groove() {
         {
           act: "play",
           title: "Play/Stop",
-          className: () => `groove-play${state.playing ? " is-playing" : ""}`,
+          // Was `.groove-play.is-playing` — keep state on a `data-*` attr
+          // and style off it via the toolbar's nested-selector style above,
+          // OR (here) flip inline style directly when the state changes
+          // via the playEffect below. We need a stable ref to the button
+          // for that.
+          ref: (el) => { playBtnEl = /** @type {any} */ (el); },
         },
         Icon({
           name: "play",
           size: 11,
-          className: "groove-play-icon",
           ref: (el) => {
             playIconEl = /** @type {any} */ (el);
+            // Was `.groove-play-icon { font-size: 11px; line-height: 1 }`.
+            el.style.fontSize = playIconStyle.fontSize + "px";
+            el.style.lineHeight = String(playIconStyle.lineHeight);
           },
         }),
       ),
       Box(
-        { className: "groove-bpm", title: "Beats per minute" },
+        { style: bpmBoxStyle, title: "Beats per minute" },
         Label({ text: "BPM" }),
         TextField({
           type: "number",
@@ -369,9 +518,9 @@ function Groove() {
         }),
       ),
       ToolButton({ act: "clear", title: "Clear all steps" }, "CLEAR"),
-      Box({ className: "spacer" }),
+      Box({ style: spacerStyle }),
       Box({
-        className: "groove-step-readout",
+        style: readoutStyle,
         "aria-live": "off",
         ref: (el) => {
           readoutTextRef = el;
@@ -380,11 +529,15 @@ function Groove() {
       }),
     ),
     Box({
-      className: "groove-grid",
+      style: gridStyle,
       role: "grid",
       "aria-label": "Step grid",
       ref: (el) => {
         gridEl = el;
+        // `groove-grid` is a JS-tagged anchor only — the grid CSS (cell /
+        // row-label rules) lives in the per-shadow `grooveGridSheet()` and
+        // targets `.groove-cell` / `.groove-row-label` directly (those
+        // names appear on the cells we build below).
         buildGrid();
       },
       onMouseDown: (e) => {
@@ -407,6 +560,10 @@ function Groove() {
 export const { create } = defineApp({
   id: "groove",
   title: "Groove",
-  styles: [styleSheet],
+  // grooveGridSheet() returns a constructable CSSStyleSheet for the
+  // imperatively-built grid cells (.groove-cell / .groove-row-label rules
+  // — the static chrome is inline). filter(Boolean) drops the null we'd
+  // get in a headless test env without CSSStyleSheet support.
+  styles: [grooveGridSheet()].filter(Boolean),
   component: Groove,
 });

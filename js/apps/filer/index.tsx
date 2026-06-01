@@ -18,6 +18,7 @@ import { openContextMenu } from "pc-os/menu";
 import { mkdir, moveToTrash } from "pc-os/vfs";
 import { promptDialog, confirmDialog } from "pc-os/dialog";
 import { createFilerTree } from "./tree-sidebar.ts";
+import { createFilerFind } from "./find.ts";
 
 type ViewMode = "icons" | "list";
 
@@ -68,6 +69,21 @@ export function App() {
   const tree = createFilerTree({ onNavigate: goTo, currentPath: () => path() });
   createEffect(() => {
     void tree.reveal(path());
+  });
+
+  // Find — recursive name search rooted at the current folder; results pipe
+  // into FolderView via its entries-override. Navigating closes it (results
+  // are scoped to the folder Find opened in).
+  const find = createFilerFind({ getCurrentPath: () => path() });
+  const toggleFind = (): void => {
+    if (find.isOpen()) find.close();
+    else find.open();
+  };
+  // Navigating closes Find — its results are scoped to the folder it opened in,
+  // and clicking a result folder should land there with a normal listing.
+  createEffect(() => {
+    path();
+    find.close();
   });
 
   // New Folder — prompt for a name (defaulting to the first free "untitled
@@ -163,6 +179,31 @@ export function App() {
       children: [vtBtn("px-bulletlist", "list", "List view", true), vtBtn("px-grid-2x2", "icons", "Icon view", false)],
     });
 
+  // Find toggle — opens/closes the recursive search bar (v1 .cb-filer-find-btn).
+  const findBtn = () => {
+    const active = find.isOpen();
+    const spec = Box({
+      role: "button",
+      tabIndex: 0,
+      style: {
+        flex: "0 0 auto",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "1px 6px",
+        border: "1px solid rgb(var(--c-accent) / 0.3)",
+        background: active ? "rgb(var(--c-accent) / 0.18)" : "var(--bg-button)",
+        color: active ? "rgb(var(--c-accent))" : "inherit",
+        cursor: "var(--cursor-pointer)",
+        "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
+      },
+      onClick: toggleFind,
+      children: Icon({ name: "px-search", size: 15 }),
+    });
+    spec.attrs = { ...(spec.attrs ?? {}), "aria-label": "Find", "data-find-toggle": "", ...(active ? { "data-active": "" } : {}) };
+    return spec;
+  };
+
   // Tree sidebar (left rail) — faithful to v1 .cb-filer-sidebar (bordered,
   // faint accent tint). Holds the reactive Tree (tree.render accessor child).
   const sidebar = () =>
@@ -225,12 +266,15 @@ export function App() {
             canGoUp={() => path() !== "/"}
           />
           {() => viewToggle()}
+          {() => findBtn()}
         </Box>
+        {() => find.render()}
         <Box style={{ display: "flex", flexDirection: "row", flex: "1 1 auto", minHeight: 0 }}>
           {() => ((sidebarOpen() as boolean) ? sidebar() : null)}
           <FolderView
             path={() => path()}
             viewMode={() => view() as ViewMode}
+            entries={() => find.results() as FolderEntry[] | null}
             multi
             style={{ flex: "1 1 auto", minWidth: 0 }}
             onOpen={(entry: FolderEntry) => {

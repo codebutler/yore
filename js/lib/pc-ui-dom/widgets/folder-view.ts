@@ -49,6 +49,11 @@ export interface FolderViewProps {
   // "icons" (default) icon grid, or "list" — a Table with Name/Kind/Size/
   // Modified columns. An accessor lets the host toggle it reactively.
   viewMode?: "icons" | "list" | (() => "icons" | "list");
+  // Entries OVERRIDE — when this accessor returns a non-null array, the view
+  // renders those entries instead of listing `path` (Filer's Find pipes its
+  // recursive results here so selection / open / styling all apply unchanged).
+  // Returns null ⇒ normal path listing. Reactive: toggling it re-renders.
+  entries?: () => FolderEntry[] | null;
   // true → shift-range + cmd/ctrl-toggle multi-select (v1 Filer default).
   multi?: boolean;
   // dblclick / folder-descend. The host decides: folder → navigate, file → open.
@@ -220,10 +225,19 @@ export function FolderView(props: FolderViewProps): ElementSpec {
   };
 
   // Re-list + re-subscribe on every path change; clear selection (v1 navigate).
+  // When an entries-override is active (Find results), render those instead —
+  // no path listing, no vfs subscription.
   createEffect(() => {
-    const p = getPath();
+    const override = typeof props.entries === "function" ? props.entries() : null;
     anchor = null;
     setSelected(new Set());
+    if (override != null) {
+      const sorted = sortEntries(override as FolderEntry[]);
+      setEntries(sorted);
+      props.onList?.(sorted);
+      return;
+    }
+    const p = getPath();
     void refetch(p);
     const unsub = vfsSubscribe(p, () => void refetch(p));
     onCleanup(() => unsub());

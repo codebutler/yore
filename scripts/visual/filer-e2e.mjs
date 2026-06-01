@@ -165,6 +165,34 @@ try{
   for(let i=0;i<4;i++)await raf(page); await page.waitForTimeout(60);
   check("sidebar toggle shows the tree again", await page.evaluate(()=>!!globalThis.__h.shadowRoot.querySelector("[data-tree]")));
 
+  // --- 8. Find: recursive name search → results in the folder-view ---------
+  // switch to icons mode + seed a nested file so the match is NOT a top-level entry
+  await page.evaluate(async()=>{
+    globalThis.__h.shadowRoot.querySelector('[data-view="icons"]').dispatchEvent(new MouseEvent("click",{bubbles:true}));
+    try{ await globalThis.__pcBoot.vfs.write("/Home/Documents/findme_xyz.txt",{type:"note",body:"x"}); }catch{}
+  });
+  for(let i=0;i<4;i++)await raf(page); await page.waitForTimeout(60);
+  await page.evaluate(()=>globalThis.__h.shadowRoot.querySelector("[data-find-toggle]").dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  for(let i=0;i<4;i++)await raf(page); await page.waitForTimeout(80);
+  check("find bar opens", await page.evaluate(()=>!!globalThis.__h.shadowRoot.querySelector("[data-find-bar]") && !!globalThis.__h.shadowRoot.querySelector("[data-find-input]")));
+  await page.evaluate(()=>{
+    const input=globalThis.__h.shadowRoot.querySelector("[data-find-input]");
+    input.value="findme_xyz"; input.dispatchEvent(new Event("input",{bubbles:true}));
+  });
+  for(let i=0;i<12;i++)await raf(page); await page.waitForTimeout(300);
+  const found=await page.evaluate(()=>[...globalThis.__h.shadowRoot.querySelectorAll("[data-path]")].map(t=>t.getAttribute("data-path")));
+  console.log("find results:",JSON.stringify(found));
+  check("find returns the recursively-nested match", found.includes("/Home/Documents/findme_xyz.txt"), JSON.stringify(found));
+  check("find filtered to matches only", found.length>0 && found.every(p=>/findme_xyz/i.test(p)));
+  // close find → back to the /Home listing
+  await page.evaluate(()=>globalThis.__h.shadowRoot.querySelector("[data-find-close]").dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  for(let i=0;i<6;i++)await raf(page); await page.waitForTimeout(120);
+  const afterClose=await page.evaluate(()=>({
+    barGone:!globalThis.__h.shadowRoot.querySelector("[data-find-bar]"),
+    paths:[...globalThis.__h.shadowRoot.querySelectorAll("[data-path]")].map(t=>t.getAttribute("data-path")),
+  }));
+  check("closing find restores the /Home listing", afterClose.barGone && afterClose.paths.includes("/Home/Documents") && !afterClose.paths.includes("/Home/Documents/findme_xyz.txt"), JSON.stringify(afterClose));
+
   check("no console/page errors", errs.length===0, errs.join(" | "));
   await page.screenshot({path:join(REPO,"scripts","visual","filer-v2.png")});
   await browser.close();

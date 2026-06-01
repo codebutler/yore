@@ -21,7 +21,7 @@ export async function loadApp(id: string): Promise<AppModule> {
   const src = await (await fetch(`${path}?raw=1`, { cache: "no-cache" })).text();
   const cjs = transpileToCjs(src, path);
 
-  const moduleMap = buildModuleMap();
+  const moduleMap = buildModuleMap(id);
   const require = harden((spec: string): object => {
     if (Object.prototype.hasOwnProperty.call(moduleMap, spec)) return moduleMap[spec];
     throw new Error(`app "${id}" required unmapped specifier: ${spec}`);

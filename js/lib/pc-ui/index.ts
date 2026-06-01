@@ -28,6 +28,10 @@ export type { ButtonProps, ButtonVariant, ButtonSize } from "./widgets/button.ts
 export { Tooltip } from "./widgets/tooltip.ts";
 export type { TooltipProps } from "./widgets/tooltip.ts";
 
+// ── Phase 2 (Filer) navigation/data widgets ──────────────────────────────────
+export { Statusbar } from "./widgets/statusbar.ts";
+export type { StatusbarProps } from "./widgets/statusbar.ts";
+
 // The real Window widget (Phase 1 Task 8). It lives under pc-ui-dom/** because
 // its interaction wiring (drag/resize/min/max/close, window-manager
 // registration, cluster/dock reflow) needs the realized node — but it still

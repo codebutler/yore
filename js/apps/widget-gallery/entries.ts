@@ -26,6 +26,8 @@ import {
   Sidebar, SidebarSection, SidebarItem, Toolbar, Statusbar,
   ListTile, ListView, Table, Tree, FormField, Autocomplete, TokenField, Video,
   Dialog, Spreadsheet, Progress, Identicon, DocumentWindow,
+  Slider, Select, TimePicker, Badge, Banner, Chip, Card, Expander, Splitter,
+  Divider, Menu, ContextMenu, Popover, Empty,
 } from "pc-ui";
 import type { ElementSpec, StyleObject, WidgetTree } from "pc-ui";
 
@@ -226,9 +228,34 @@ export function tooltip(): ElementSpec {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Form — text-field / slider / select / time-picker NOT built (placeholders);
+// Form — text-field NOT built (placeholder); slider / select / time-picker /
 // autocomplete / token-field / form-field are real exports.
 // ════════════════════════════════════════════════════════════════════════════
+export function slider(): ElementSpec {
+  // The extracted v2 widget: the Range primitive (v1 pixel-art track + square
+  // accent thumb) wrapped in v1's .cam-density label-plus-value row chrome.
+  // Manifest sample: value 60 / 0–100, value readout shown, 160px track.
+  return pad(Slider({ value: 60, min: 0, max: 100, showValue: true, width: 160 }));
+}
+export function select(): ElementSpec {
+  // Manifest sample: value "two", 3 options, 160px — closed/rest surface showing
+  // the selected label "Two" with the chevron-down glyph, accent-tinted border.
+  return pad(Select({
+    value: "two",
+    options: [{ value: "one", label: "One" }, { value: "two", label: "Two" }, { value: "three", label: "Three" }],
+    width: 160,
+  }));
+}
+export function timePicker(): ElementSpec {
+  // The extracted v2 widget (js/lib/pc-ui/widgets/time-picker.tsx). chrome-only
+  // match: a native <input type="time"> carrying v1's form-control reset chrome
+  // (recipes/form-control.ts). Manifest sample: value "14:30" (24h is the native
+  // 24-hour value string, not a prop — the UA renders the spinner per locale).
+  return Box({
+    style: { padding: "10px 12px", display: "flex", alignItems: "center", height: "100%" },
+    children: TimePicker({ value: "14:30" }),
+  });
+}
 export function autocomplete(): ElementSpec {
   // The extracted v2 widget (re-creates v1's input chrome + the popover-anchored
   // .cb-context-menu option list exactly). Manifest sample: value "ali", open,
@@ -259,8 +286,49 @@ export function formField(): ElementSpec {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Content — badge / banner / chip NOT built (placeholders); identicon is real.
+// Content — badge / banner / chip / identicon are all real exports.
 // ════════════════════════════════════════════════════════════════════════════
+export function badge(): ElementSpec {
+  // Sample mirrors the manifest modes: [{count:3},{count:42},{dot:true}] — two
+  // accent-tint count pills + the red attention dot, laid out on the neutral cell
+  // so both read clearly.
+  return pad(
+    HStack({
+      gap: 14, align: "center",
+      children: [
+        Badge({ count: 3 }),
+        Badge({ count: 42 }),
+        Badge({ variant: "dot" }),
+      ],
+    }),
+  );
+}
+export function banner(): ElementSpec {
+  // readonly (canonical) + info + warning, stacked to fill the 260x170 cell.
+  // The readonly text is the literal v1 string.
+  return Box({
+    style: { display: "flex", flexDirection: "column", gap: "8px", padding: "0", height: "100%", boxSizing: "border-box" },
+    children: [
+      Banner({ variant: "readonly", children: "Read only — this file lives on another machine." }),
+      Banner({ variant: "info", children: "Serving at http://localhost:8080" }),
+      Banner({ variant: "warning", children: "This folder is shared with the whole network." }),
+    ],
+  });
+}
+export function chip(): ElementSpec {
+  // The extracted v2 widget (js/lib/pc-ui/widgets/chip.tsx) re-creates v1's
+  // calendar attendee chip (.cal-editor-attendee-chip). Manifest sample:
+  // [{label:"Alice"},{label:"Bob"},{label:"Carol"}]. onRemove is a no-op so the
+  // trailing × renders (v1's renderChips always appends it).
+  const sample = [{ label: "Alice" }, { label: "Bob" }, { label: "Carol" }];
+  return Box({
+    style: { display: "flex", alignItems: "center", justifyContent: "center", height: "100%" },
+    children: HStack({
+      style: { gap: "4px", flexWrap: "wrap" },
+      children: sample.map((c) => Chip({ label: c.label, onRemove: () => {} })),
+    }),
+  });
+}
 // Identicon — the extracted v2 widget (js/lib/pc-ui/widgets/identicon.ts)
 // re-creates v1's seeded 5×5 symmetric avatar EXACTLY: it SHA-256s the seed (pure
 // in-compartment JS, since SES has no crypto.subtle) and emits the byte-identical
@@ -274,9 +342,74 @@ export function identicon(): ElementSpec {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Layout / chrome — card / expander / splitter / divider NOT built
-// (placeholders); sidebar / toolbar / statusbar are real exports.
+// Layout / chrome — card / expander / splitter / divider / sidebar / toolbar /
+// statusbar are all real exports.
 // ════════════════════════════════════════════════════════════════════════════
+export function card(): ElementSpec {
+  // Manifest sample: uppercase dim title row over a two-line content body —
+  // mirrors v1's Internals .cb-panel Storage-usage render.
+  return Card({
+    title: "Storage usage",
+    style: { width: "100%", boxSizing: "border-box" },
+    children: Text({
+      style: { ...FONT, color: "rgb(var(--c-fg) / 0.85)", whiteSpace: "pre-line" },
+      children: "VFS footprint\n12.4 MB / 50 MB",
+    }),
+  });
+}
+export function expander(): ElementSpec {
+  // Manifest sample: title "Online Now", expanded, count 3, body "3 buddies online".
+  return Expander({
+    title: "Online Now",
+    expanded: true,
+    count: 3,
+    children: Box({ style: { padding: "4px 12px", fontSize: "14px", color: "rgb(var(--c-fg) / 0.85)" }, children: "3 buddies online" }),
+  });
+}
+export function splitter(): ElementSpec {
+  // The divider at REST between a "Sidebar" pane and a "Content" pane
+  // (orientation: vertical), matching Mail's thin gutter + col-resize affordance.
+  return HStack({
+    style: { height: "100%", width: "100%", alignItems: "stretch" },
+    children: [
+      Box({
+        style: {
+          flex: "0 0 96px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          borderRight: "1px solid rgb(var(--c-accent) / 0.3)",
+          color: "rgb(var(--c-fg) / 0.7)",
+          fontSize: "13px",
+        },
+        children: Text({ children: "Sidebar" }),
+      }),
+      Splitter({ orientation: "vertical" }),
+      Box({
+        style: {
+          flex: "1 1 auto",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          color: "rgb(var(--c-fg) / 0.7)",
+          fontSize: "13px",
+        },
+        children: Text({ children: "Content" }),
+      }),
+    ],
+  });
+}
+export function divider(): ElementSpec {
+  // Canonical 1px context-menu separator, vertically centered in the cell so the
+  // hairline is visible against the manifest's 200×80 frame.
+  return Box({
+    style: {
+      width: "100%", height: "100%", boxSizing: "border-box",
+      display: "flex", flexDirection: "column", justifyContent: "center", padding: "12px",
+    },
+    children: Divider({ orientation: "horizontal" }),
+  });
+}
 export function sidebar(): ElementSpec {
   return Sidebar({
     style: { height: "100%", boxSizing: "border-box", borderRight: "1px solid rgb(var(--c-accent) / 0.25)" },
@@ -316,9 +449,50 @@ export function statusbar(): ElementSpec {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Navigation / selection — tabs / menu / context-menu / popover NOT built
-// (placeholders); list-tile / list-view / virtual-grid / tree are real exports.
+// Navigation / selection — tabs NOT built (placeholder); menu / context-menu /
+// popover / list-tile / list-view / virtual-grid / tree are real exports.
 // ════════════════════════════════════════════════════════════════════════════
+export function menu(): ElementSpec {
+  // The extracted v2 panel (js/lib/pc-ui/widgets/menu.tsx) re-creates v1's
+  // .cb-context-menu surface (cb-menu.css) exactly. Manifest sample: a flat
+  // accelerator-bearing menu with a separator, rendered open/settled.
+  return Box({
+    style: { display: "flex", alignItems: "center", justifyContent: "center", height: "100%", padding: "8px", boxSizing: "border-box" },
+    children: Menu({
+      items: [
+        { label: "New", accel: "Ctrl+N" },
+        { label: "Open…", accel: "Ctrl+O" },
+        { separator: true },
+        { label: "Quit", accel: "Ctrl+Q" },
+      ],
+    }),
+  });
+}
+export function contextMenu(): ElementSpec {
+  // Manifest sample: Filer's openFileMenu (js/icon-menu.js:184) — the canonical
+  // v1 file-icon context menu. Rendered statically (the floating host owns
+  // anchoring/animation), top-left in the ~200x140 cell.
+  return Box({
+    style: { padding: "8px", height: "100%", boxSizing: "border-box" },
+    children: ContextMenu({
+      items: [
+        { label: "Open" },
+        { label: "Quick Look" },
+        { separator: true },
+        { label: "Rename" },
+        { label: "Move to Trash" },
+      ],
+    }),
+  });
+}
+export function popover(): ElementSpec {
+  // Manifest sample: open, placement "above", arrow false (v1 has NO tail),
+  // a small text body — rendered centered in the 220×120 cell.
+  return Box({
+    style: { display: "flex", alignItems: "center", justifyContent: "center", height: "100%", padding: "8px", boxSizing: "border-box" },
+    children: Popover({ open: true, placement: "above", arrow: false, body: "Popover body content." }),
+  });
+}
 export function listTile(): ElementSpec {
   // Manifest sample: grid layout, px-file glyph, "report.txt", unselected, 80px.
   return Box({
@@ -386,8 +560,14 @@ export function tree(): ElementSpec {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Data — empty NOT built (placeholder); table / spreadsheet / progress are real.
+// Data — empty / table / spreadsheet / progress are all real exports.
 // ════════════════════════════════════════════════════════════════════════════
+export function empty(): ElementSpec {
+  return Box({
+    style: { padding: "8px", width: "240px", height: "80px", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center" },
+    children: Empty({ text: "No messages yet", size: "md" }),
+  });
+}
 export function table(): ElementSpec {
   const rows = [
     { name: "report.txt", size: "12 KB" },

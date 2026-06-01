@@ -73,6 +73,44 @@ export type { TokenFieldProps } from "./widgets/token-field.tsx";
 export { Identicon } from "./widgets/identicon.tsx";
 export type { IdenticonProps } from "./widgets/identicon.tsx";
 
+// ── Form widgets ─────────────────────────────────────────────────────────────
+export { Slider } from "./widgets/slider.tsx";
+export type { SliderProps } from "./widgets/slider.tsx";
+export { Select } from "./widgets/select.tsx";
+export type { SelectProps, SelectOption } from "./widgets/select.tsx";
+export { TimePicker } from "./widgets/time-picker.tsx";
+export type { TimePickerProps } from "./widgets/time-picker.tsx";
+
+// ── Content widgets ──────────────────────────────────────────────────────────
+export { Badge } from "./widgets/badge.tsx";
+export type { BadgeProps, BadgeVariant } from "./widgets/badge.tsx";
+export { Banner } from "./widgets/banner.tsx";
+export type { BannerProps, BannerVariant } from "./widgets/banner.tsx";
+export { Chip } from "./widgets/chip.tsx";
+export type { ChipProps, ChipVariant } from "./widgets/chip.tsx";
+
+// ── Layout / chrome widgets ──────────────────────────────────────────────────
+export { Card } from "./widgets/card.tsx";
+export type { CardProps, CardVariant } from "./widgets/card.tsx";
+export { Expander } from "./widgets/expander.tsx";
+export type { ExpanderProps } from "./widgets/expander.tsx";
+export { Splitter } from "./widgets/splitter.tsx";
+export type { SplitterProps, SplitterOrientation } from "./widgets/splitter.tsx";
+export { Divider } from "./widgets/divider.tsx";
+export type { DividerProps, DividerVariant, DividerOrientation } from "./widgets/divider.tsx";
+
+// ── Navigation / selection widgets ───────────────────────────────────────────
+export { Menu } from "./widgets/menu.tsx";
+export type { MenuProps, MenuItem, MenuHeader, MenuSeparator, MenuEntry } from "./widgets/menu.tsx";
+export { ContextMenu } from "./widgets/context-menu.tsx";
+export type { ContextMenuProps, ContextMenuItem } from "./widgets/context-menu.tsx";
+export { Popover } from "./widgets/popover.tsx";
+export type { PopoverProps, PopoverPlacement } from "./widgets/popover.tsx";
+
+// ── Data widgets ─────────────────────────────────────────────────────────────
+export { Empty } from "./widgets/empty.tsx";
+export type { EmptyProps, EmptyVariant, EmptySize } from "./widgets/empty.tsx";
+
 // Video — the box + control-bar chrome around a native <video> (host realm:
 // embeds a native stage; pure inert-spec builder). DOM-only media widget.
 export { Video } from "/js/lib/pc-ui-dom/widgets/video.tsx";

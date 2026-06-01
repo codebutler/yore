@@ -1,0 +1,37 @@
+// Expander recipe — the collapsed/expanded state matrix for the disclosure
+// group (widget-variants-via-recipes: declarative recipe, NOT a hand-rolled
+// if/else). Faithful port of v1's `.cb-buzz-group` rules
+// (js/apps/buzz/style.css): the group is a zero-margin block; the
+// `data-collapsed` state branch rotates the twisty -90deg and hides the body,
+// driven through emotion descendant selectors keyed off the marker attrs the
+// widget stamps (data-expander-twisty / data-expander-body).
+//
+// State is a data-attr ([data-collapsed]), not a v1 `.collapsed` class — the v2
+// CSS model paints selection/state off data hooks. Token-only colors.
+import { defineRecipe } from "../recipe.ts";
+
+// Marker attrs the recipe's descendant rules reach through; kept in sync with
+// widgets/expander.tsx.
+export const TWISTY_ATTR = "data-expander-twisty";
+export const BODY_ATTR = "data-expander-body";
+
+export const expanderRecipe = defineRecipe({
+  // The group wrapper — v1 `.cb-buzz-group { margin: 0 }`, laid out as a
+  // column so the header sits above the body.
+  baseStyle: {
+    display: "flex",
+    flexDirection: "column",
+    margin: "0",
+  },
+  variants: {
+    // Expanded (default) — twisty upright, body visible.
+    open: {},
+    // Collapsed — v1 `.cb-buzz-group.collapsed`: rotate the twisty -90deg and
+    // pull the body out of flow.
+    collapsed: {
+      [`& [${TWISTY_ATTR}]`]: { transform: "rotate(-90deg)" },
+      [`& [${BODY_ATTR}]`]: { display: "none" },
+    },
+  },
+  defaultProps: { variant: "open" },
+});

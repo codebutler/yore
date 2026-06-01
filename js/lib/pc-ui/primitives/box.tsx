@@ -4,6 +4,7 @@
 // through as attrs so a Box can be focusable / a native drag source. Returns an
 // inert ElementSpec (see ./spec.ts for the sandbox invariant).
 import type { ElementSpec, StyleObject, StandardEventProps, WidgetTree } from "../types.ts";
+import { dataAriaAttrs } from "./spec.ts";
 
 export interface BoxProps extends StandardEventProps {
   style?: StyleObject;
@@ -13,6 +14,10 @@ export interface BoxProps extends StandardEventProps {
   draggable?: boolean;
   role?: string;
   children?: WidgetTree;
+  /** `data-*` selector hooks set directly on JSX, forwarded to the element's attrs. */
+  [key: `data-${string}`]: string | undefined;
+  /** `aria-*` accessibility attributes set directly on JSX, forwarded to the element's attrs. */
+  [key: `aria-${string}`]: string | undefined;
 }
 
 export function Box(props: BoxProps = {}): ElementSpec {
@@ -20,8 +25,11 @@ export function Box(props: BoxProps = {}): ElementSpec {
   // a direct call used — same tag ("div"), same attr allowlist
   // (tabIndex/draggable/role/scrollbar become attrs; everything else is style/
   // class/controllerRef/children/events), so the emitted spec is identical.
+  // data-*/aria-* keys present on props are spread onto the intrinsic so the JSX
+  // rest-key path forwards them into attrs (e.g. `<Box data-toolbar="">`).
   return (
     <div
+      {...dataAriaAttrs(props)}
       tabIndex={props.tabIndex}
       draggable={props.draggable}
       role={props.role}

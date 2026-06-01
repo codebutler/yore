@@ -22,5 +22,7 @@ export { Icon } from "./widgets/icon.ts";
 export type { IconProps } from "./widgets/icon.ts";
 export { Button } from "./widgets/button.ts";
 export type { ButtonProps, ButtonVariant, ButtonSize } from "./widgets/button.ts";
+export { Tooltip } from "./widgets/tooltip.ts";
+export type { TooltipProps } from "./widgets/tooltip.ts";
 
 export { Window } from "./phase0-stubs.ts";

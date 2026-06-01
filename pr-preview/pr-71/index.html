@@ -20,6 +20,21 @@
      the <script type=module> import of boot.ts (transpiled to JS by the SW).
      v1 boot scripts intentionally removed for the v2 dev loop. -->
 <script>
+  // Dynamic import map — runs FIRST (before any module loads). The build's
+  // modules import via root-absolute "/js/…" + "/vendor/…" specifiers, but the
+  // app is served under a base path that varies by deploy (dev "/", prod "/pc/",
+  // PR preview "/pc/pr-preview/pr-N/"). Remap those prefixes to the actual base
+  // (the directory of this document) so the same code runs anywhere. Service
+  // workers don't honor this map, so sw.js uses relative imports of its own.
+  (function () {
+    var base = location.pathname.replace(/[^/]*$/, "");
+    var im = document.createElement("script");
+    im.type = "importmap";
+    im.textContent = JSON.stringify({ imports: { "/js/": base + "js/", "/vendor/": base + "vendor/" } });
+    document.head.appendChild(im);
+  })();
+</script>
+<script>
   (async () => {
     const fail = (msg) => {
       console.error("[boot-loader]", msg);
@@ -39,7 +54,9 @@
       );
       const s = document.createElement("script");
       s.type = "module";
-      s.src = "/js/system/boot.ts";
+      // Relative (an import map does NOT remap a <script src>); resolves against
+      // this document's base path so it works under any deploy subpath.
+      s.src = "js/system/boot.ts";
       s.onerror = () => fail("Boot module failed to load");
       document.body.appendChild(s);
     };
@@ -49,7 +66,9 @@
     }
     let registered = false;
     try {
-      await navigator.serviceWorker.register("/sw.js", { type: "module" });
+      // Relative registration → the SW's scope defaults to this document's
+      // directory (the deploy base), so it controls the app under any subpath.
+      await navigator.serviceWorker.register("sw.js", { type: "module" });
       registered = true;
     } catch (e) {
       console.error("SW registration failed", e);

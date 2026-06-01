@@ -18,7 +18,11 @@
 // full 200 when the deploy changed), so an ordinary reload always reflects
 // the latest push. No Cache Storage is used, so there is no stale-forever
 // failure mode and no offline support.
-import { transform } from "/vendor/sucrase/sucrase.mjs";
+// Relative to the SW's own URL (not root-absolute): the app is served under a
+// base path on GitHub Pages (/pc/, /pc/pr-preview/pr-N/), and a SW module's
+// imports are NOT remapped by the page's import map — so "/vendor/…" would 404
+// off the origin root. "./vendor/…" resolves against the SW's location.
+import { transform } from "./vendor/sucrase/sucrase.mjs";
 
 self.addEventListener("install", () => self.skipWaiting());
 

@@ -22,12 +22,16 @@
 // stylesheet is cheap to adopt into many roots). `baseURL: /css/` makes any
 // relative url(...) resolve regardless of the document's served path.
 
-const RESET_SHEET_HREF = "/css/reset.css";
+// Resolve RELATIVE to the document so it works under any deploy base (dev "/",
+// prod "/pc/", PR preview "/pc/pr-preview/pr-N/") — a root-absolute "/css/…"
+// would 404 off the origin root on a subpath. fetch() URLs aren't remapped by
+// the page's import map, so resolve here against location.href.
+const RESET_SHEET_HREF = new URL("css/reset.css", location.href).href;
 
 let cached: Promise<CSSStyleSheet> | null = null;
 
 function loadResetSheet(): Promise<CSSStyleSheet> {
-  const baseURL = new URL("/css/", location.href).href;
+  const baseURL = new URL("css/", location.href).href;
   return (async () => {
     const res = await fetch(RESET_SHEET_HREF, { cache: "no-cache" });
     if (!res.ok) throw new Error(`reset-sheet: failed to load ${RESET_SHEET_HREF} (${res.status})`);

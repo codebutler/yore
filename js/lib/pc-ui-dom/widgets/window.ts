@@ -25,8 +25,18 @@
 // it is bun-testable without a DOM; the DOM-coupled wiring (`wireWindow`) is
 // exercised in Playwright.
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
+import { Icon } from "/js/lib/pc-ui/widgets/icon.ts";
 import { resolveIconUrl } from "/js/lib/pc-ui/recipes/icon.ts";
 import { setMountHook } from "/js/lib/pc-ui-dom/host-hooks.ts";
+// Reuse the realize seam's event projection so the document-title click handlers
+// hand the app the SAME sanitized event shape every other handler gets — never a
+// live DOM event (which would leak el.ownerDocument into the compartment).
+import { projectEvent, safeInvoke } from "/js/lib/pc-ui-dom/primitives-impl.ts";
+// The shared host Solid instance (Phase 0 gate B) — the SAME runtime the app's
+// createSignal/createEffect resolve to (pc-ui re-exports it from here). Used for
+// the reactive `dirty` flag: a host effect toggles [data-dirty] when the app's
+// dirty accessor changes, exactly as a function-child becomes a reactive slot.
+import { createEffect } from "/vendor/solid/solid.mjs";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
 import {
   registerWindow,
@@ -51,10 +61,27 @@ export interface WindowRef {
   instanceKey: string;
 }
 
+// Document-window titlebar config (file-backed editors: Text, Page, Sheet,
+// Paint). When set, the titlebar trades its uppercase title chip for a
+// file-icon | filename | chevron row that doubles as the document-menu click
+// target — matching v1's .cb-title-icon / .cb-title-label / .cb-title-chevron.
+// The filename is the window `label` (which, in document mode, may be a reactive
+// accessor so a followById rename retitles live) and is NOT uppercased (it's a
+// user-controlled name, not OS chrome).
+export interface WindowDocumentChrome {
+  // Leading file glyph — an icon name resolved via recipes/icon.ts (e.g.
+  // "file", "file-text"). Drawn 12×12 in currentColor, like v1's .cb-title-icon.
+  fileIcon: string;
+}
+
 export interface WindowProps {
   // Identity
   title: string;
-  label?: string;
+  // The titlebar label. A plain string for ordinary windows (uppercased into the
+  // OS-9 chip). For document windows it MAY be an accessor (`() => string`) so the
+  // renderer wires it as a reactive slot — a followById rename updates the
+  // filename in place without remounting the window.
+  label?: string | (() => string);
   labelSuffix?: string;
   group?: string;
   groupLead?: boolean;
@@ -98,6 +125,22 @@ export interface WindowProps {
   dockSide?: "top" | "bottom" | "left" | "right";
   dockAlign?: "start" | "center" | "end";
   userClosed?: boolean;
+
+  // Document window
+  document?: WindowDocumentChrome;
+  // Fired on a SINGLE click of the document title, after a 250ms defer so a
+  // double-click (inline rename) can pre-empt it — matching v1's app-mount
+  // disambiguation. Document apps open their document menu here. Ignored unless
+  // `document` is set.
+  onTitleClick?: (e: MouseEvent) => void;
+  // Fired IMMEDIATELY on a double-click of the title label; cancels the pending
+  // single-click timer so the menu never opens. Document apps begin inline rename
+  // here. Ignored unless `document` is set.
+  onTitleDoubleClick?: (e: MouseEvent) => void;
+  // Unsaved-changes flag → a [data-dirty] attr on the frame → red close-button
+  // tint (v1 parity, css/cb-window.css `cb-window[data-dirty] cb-close`). Pass an
+  // accessor so the tint tracks edits reactively without remounting the window.
+  dirty?: boolean | (() => boolean);
 
   // Lifecycle
   onClose?: () => void;
@@ -157,8 +200,15 @@ export interface ResolvedChrome {
   center: boolean;
   // localStorage suffix for persisted geometry, or null if not persisting.
   persistKey: string | null;
-  // The label rendered in the titlebar (label ?? title, + labelSuffix).
+  // The label rendered in the titlebar (label ?? title, + labelSuffix). For the
+  // standard (uppercase) chip only; document mode reads props.label directly so a
+  // reactive accessor stays a live binding rather than being flattened to a string.
   displayLabel: string;
+  // Document-window mode: render the file-icon | filename | chevron row (a click
+  // target for the document menu) instead of the uppercase title chip.
+  documentTitle: boolean;
+  // The leading file glyph name when documentTitle is set, else null.
+  fileIcon: string | null;
   // Frame className (stable hooks for tests/e2e; merged with call-site class).
   className: string;
   // Frame attributes (data-* / aria) the realized root carries.
@@ -189,7 +239,11 @@ export function resolveWindowChrome(props: WindowProps, instanceKey: string): Re
         ? props.persistPosition
         : null;
 
-  const displayLabel = (props.label ?? props.title) + (props.labelSuffix ?? "");
+  // A callable label (document mode) can't be flattened to a string here without
+  // losing its reactive binding — fall back to the title for the chip path; doc
+  // mode reads props.label directly in renderTitlebar.
+  const labelStr = typeof props.label === "string" ? props.label : undefined;
+  const displayLabel = (labelStr ?? props.title) + (props.labelSuffix ?? "");
 
   const attrs: Record<string, string> = {
     "data-wm-key": instanceKey,
@@ -225,6 +279,8 @@ export function resolveWindowChrome(props: WindowProps, instanceKey: string): Re
     center: props.center === true,
     persistKey,
     displayLabel,
+    documentTitle: props.document != null,
+    fileIcon: props.document?.fileIcon ?? null,
     className: classNameFor(props),
     attrs,
   };
@@ -321,6 +377,15 @@ function chromeGlyph(kind: ChromeKind): StyleObject {
         opacity: 0, transition: GLYPH_TRANSITION,
       },
       "&:hover::after": { opacity: 1 },
+      // Dirty (unsaved-changes) windows tint the close button red so the
+      // delete-draft prompt isn't a surprise — v1's cb-window[data-dirty] cb-close.
+      // Keyed off the ANCESTOR frame's [data-dirty] attr (emotion compiles
+      // "[data-dirty] &" → "[data-dirty] .css-x"), so the button lights up when the
+      // frame is marked dirty without needing its own state. The X stays hidden
+      // until hover (opacity above) but inherits the red tint.
+      "[data-dirty] &": { background: "color-mix(in srgb, rgb(200, 60, 60) 28%, var(--bg-button))" },
+      "[data-dirty] &:active": { background: "color-mix(in srgb, rgb(200, 60, 60) 38%, var(--bg-button))" },
+      "[data-dirty] &::after": { backgroundColor: "rgb(200, 60, 60)" },
     };
   }
   if (kind === "maximize") {
@@ -407,7 +472,7 @@ export function Window(props: WindowProps): ElementSpec {
   }
   const c = resolveWindowChrome(props, deriveInstanceKey(props));
 
-  const titlebar = c.titlebar ? renderTitlebar(c) : null;
+  const titlebar = c.titlebar ? renderTitlebar(c, props) : null;
 
   const body = withAttrs(
     Box({
@@ -454,7 +519,7 @@ export function Window(props: WindowProps): ElementSpec {
   return frameWithAttrs;
 }
 
-function renderTitlebar(c: ResolvedChrome): ElementSpec {
+function renderTitlebar(c: ResolvedChrome, props: WindowProps): ElementSpec {
   const sz = c.utility ? 8 : 11;
   const buttons: ElementSpec[] = [];
   // v1 layout: close/min/max clustered on the LEFT (6/20/34px; utility 4/14/24),
@@ -467,10 +532,21 @@ function renderTitlebar(c: ResolvedChrome): ElementSpec {
   if (c.showCollapse)
     buttons.push(chromeButton("collapse", { right: c.utility ? "4px" : "6px" }, sz));
 
-  // v1 title: an uppercase VT323 label on a bg-button chip floating over the
-  // pinstripe, ellipsized, width-capped so it never overlaps the absolute
-  // buttons (~50px reserved each side). Queried host-side via [data-title-label].
-  const label = withAttrs(
+  const label = c.documentTitle ? renderDocumentTitle(c, props) : renderTitleChip(c);
+
+  // The drag surface: stamped data-wm-drag so the WM's composedPath() pointer
+  // handler moves this window (and its cluster) on titlebar drag.
+  return withAttrs(Box({ style: titlebarStyle(c), children: [...buttons, label] }), {
+    "data-wm-drag": c.instanceKey,
+    "data-titlebar": "",
+  });
+}
+
+// Standard window title: an uppercase VT323 label on a bg-button chip floating
+// over the pinstripe, ellipsized, width-capped so it never overlaps the absolute
+// buttons (~50px reserved each side). Queried host-side via [data-title-label].
+function renderTitleChip(c: ResolvedChrome): ElementSpec {
+  return withAttrs(
     Text({
       style: {
         fontFamily: '"VT323", monospace',
@@ -492,13 +568,78 @@ function renderTitlebar(c: ResolvedChrome): ElementSpec {
     }),
     { "data-title-label": "" },
   );
+}
 
-  // The drag surface: stamped data-wm-drag so the WM's composedPath() pointer
-  // handler moves this window (and its cluster) on titlebar drag.
-  return withAttrs(Box({ style: titlebarStyle(c), children: [...buttons, label] }), {
-    "data-wm-drag": c.instanceKey,
-    "data-titlebar": "",
+// Document-window title: a file-icon | filename | chevron row that doubles as the
+// document-menu click target — v1's .cb-title[data-document-title] layout. The
+// filename is NON-uppercased (a user-controlled name) and may be a reactive
+// accessor (props.label as a function child → the renderer wires it as a reactive
+// slot, so a followById rename retitles in place). The whole row is interactive:
+// data-no-drag keeps a click here from starting a window drag (so it can open the
+// menu instead, matching v1's exclusion of [data-document-title] from drag), and
+// the host wiring (wireDocumentTitle) attaches the 250ms-deferred single-click →
+// onTitleClick and the dblclick → onTitleDoubleClick.
+function renderDocumentTitle(c: ResolvedChrome, props: WindowProps): ElementSpec {
+  const icon = c.fileIcon
+    ? Icon({ name: c.fileIcon, size: 12, style: { flex: "0 0 auto" } })
+    : null;
+  // string → static text; function → reactive child (live retitle on rename).
+  const labelChild: WidgetTree =
+    typeof props.label === "function"
+      ? (props.label as () => string)
+      : (props.label ?? props.title);
+  const labelText = withAttrs(
+    Text({
+      style: {
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+        minWidth: "0",
+        textTransform: "none",
+        // inline-rename editing state (v1 .cb-title-label[contenteditable]).
+        "&[contenteditable]": {
+          textTransform: "none",
+          cursor: "var(--cursor-text)",
+          outline: "none",
+          background: "var(--bg-input)",
+        },
+      },
+      children: labelChild,
+    }),
+    { "data-title-label": "" },
+  );
+  // Down chevron — an SVG glyph, NOT the ▾ text char v1 used (v2 rule: glyphs are
+  // SVG masks only). Dimmed to match v1's .cb-title-chevron weight.
+  const chevron = Icon({
+    name: "chevron-down",
+    size: 12,
+    style: { flex: "0 0 auto", color: "rgb(var(--c-fg) / 0.6)" },
   });
+  return withAttrs(
+    Box({
+      style: {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "4px",
+        cursor: "var(--cursor-pointer)",
+        textTransform: "none",
+        maxWidth: "calc(100% - 100px)",
+        overflow: "visible",
+        height: c.utility ? "12px" : "18px",
+        lineHeight: c.utility ? "12px" : "18px",
+        padding: "0 8px",
+        fontFamily: '"VT323", monospace',
+        fontSize: c.utility ? "11px" : "16px",
+        color: "var(--cb-title-fg, rgb(var(--c-fg) / 0.75))",
+        background: "var(--cb-title-bg, var(--bg-button))",
+        // hover/active feedback only when NOT renaming (v1 :not(:has([contenteditable]))).
+        "&:not(:has([contenteditable])):hover": { background: "rgb(var(--c-accent) / 0.15)" },
+        "&:not(:has([contenteditable])):active": { background: "rgb(var(--c-accent) / 0.25)" },
+      },
+      children: [icon, labelText, chevron].filter(Boolean) as WidgetTree,
+    }),
+    { "data-document-title": "", "data-no-drag": "" },
+  );
 }
 
 function renderResizeHandle(c: ResolvedChrome): ElementSpec {
@@ -555,6 +696,21 @@ function makeFileDrop(
 function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): void {
   installDragHandlers(document);
   applyGeometry(el, c);
+
+  // Reactive dirty flag → [data-dirty] on the frame (drives the red close-button
+  // tint, chromeGlyph('close')). A boolean sets it once; an accessor drives a host
+  // effect on the shared Solid runtime — the SAME instance the app's signals use —
+  // so edits toggle the tint live without remounting. Created synchronously inside
+  // this _mount hook, so the effect is owned by the app's render root (and torn
+  // down with it); deferring to the queueMicrotask below would orphan it.
+  if (typeof props.dirty === "function") {
+    const dirtyFn = props.dirty;
+    createEffect(() => {
+      el.toggleAttribute("data-dirty", dirtyFn() === true);
+    });
+  } else if (props.dirty === true) {
+    el.setAttribute("data-dirty", "");
+  }
 
   // Cluster/dock (Step 6): stamp the carried-code attribute shape so
   // window-clusters.js can find + place this member, then reflow the group so
@@ -651,6 +807,7 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     if (closed) return;
     wireChromeButtons(el, c, { close, props });
     if (c.resize) wireResize(el, c, props);
+    if (c.documentTitle) wireDocumentTitle(el, props);
   });
   if (c.modal) {
     pushModal({ id: c.instanceKey, parentKey: props.sheet?.instanceKey ?? null, el });
@@ -828,6 +985,47 @@ function wireResize(el: HTMLElement, c: ResolvedChrome, props: WindowProps): voi
     window.addEventListener("pointermove", onMove, true);
     window.addEventListener("pointerup", onUp, true);
     void props; // (reserved: future onResize hook)
+  });
+}
+
+// Wire the document title's click affordances — v1's app-mount single/double
+// disambiguation. A single click opens the document menu after a 250ms defer; a
+// double-click pre-empts it (cancels the timer) so the menu never appears, and
+// fires onTitleDoubleClick (the app begins inline rename there). The click target
+// is the [data-document-title] zone; its [data-title-label] child is the rename
+// field. Both app callbacks receive a PROJECTED event (no DOM ref crosses the
+// membrane), invoked through safeInvoke so an app throw can't poison the dispatch.
+function wireDocumentTitle(el: HTMLElement, props: WindowProps): void {
+  const zone = el.querySelector("[data-document-title]") as HTMLElement | null;
+  if (!zone) return;
+  let clickTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearTimer = (): void => {
+    if (clickTimer != null) {
+      clearTimeout(clickTimer);
+      clickTimer = null;
+    }
+  };
+  zone.addEventListener("click", (e) => {
+    // While renaming (the label is contenteditable), a click belongs to the
+    // editor, not the menu.
+    const label = zone.querySelector("[data-title-label]") as HTMLElement | null;
+    if (label?.isContentEditable) return;
+    clearTimer();
+    const projected = projectEvent(e);
+    clickTimer = setTimeout(() => {
+      clickTimer = null;
+      if (props.onTitleClick) {
+        safeInvoke("titleClick", props.onTitleClick as (...a: unknown[]) => void, [projected]);
+      }
+    }, 250);
+  });
+  zone.addEventListener("dblclick", (e) => {
+    clearTimer();
+    e.preventDefault();
+    e.stopPropagation();
+    if (props.onTitleDoubleClick) {
+      safeInvoke("titleDoubleClick", props.onTitleDoubleClick as (...a: unknown[]) => void, [projectEvent(e)]);
+    }
   });
 }
 

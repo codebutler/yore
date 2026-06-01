@@ -7,6 +7,15 @@ const SYS = "js/system/boot.ts";
 test("flags document.* in app code", () => {
   expect(lintSource("const x = document.querySelector('a');", APP).length).toBeGreaterThan(0);
 });
+test("does NOT flag a JSX attribute NAME that collides with a banned global", () => {
+  // Window's document-window config prop is named `document` (v1 manifest key).
+  // A JSX attribute name is prop-API, not a reference to the DOM global.
+  expect(lintSource("const w = <Window document={{ fileIcon: 'file' }} />;", APP)).toEqual([]);
+});
+test("STILL flags a banned global in a JSX attribute VALUE", () => {
+  // Only the NAME is exempt; the value expression is walked normally.
+  expect(lintSource("const w = <Window document={document} />;", APP).length).toBeGreaterThan(0);
+});
 test("allows DOM in js/system", () => {
   expect(lintSource("const x = document.body;", SYS)).toEqual([]);
 });

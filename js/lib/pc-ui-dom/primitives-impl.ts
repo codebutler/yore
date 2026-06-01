@@ -36,7 +36,7 @@ const PROPERTY_ATTRS = new Set(["value", "checked", "readOnly", "disabled", "aut
 // A sanitized snapshot of a pointer/mouse/keyboard event — the safe subset apps
 // read. NO `target`/`currentTarget`/`view` (those carry host DOM refs). Methods
 // proxy through to the live event for the documented imperatives.
-function projectEvent(e: Event): Record<string, unknown> {
+export function projectEvent(e: Event): Record<string, unknown> {
   const me = e as MouseEvent & PointerEvent & WheelEvent & KeyboardEvent;
   return {
     type: e.type,
@@ -113,7 +113,7 @@ const FORM_VALUE_EVENTS = new Set(["change", "input"]);
 // minimal, plan-aligned containment is: catch + report at the source
 // (console.error), and swallow so the event dispatch completes normally. The
 // app's UI stays up; the throw is logged, not propagated.
-function safeInvoke(type: string, handler: (...a: unknown[]) => void, args: unknown[]): void {
+export function safeInvoke(type: string, handler: (...a: unknown[]) => void, args: unknown[]): void {
   try {
     handler(...args);
   } catch (err) {

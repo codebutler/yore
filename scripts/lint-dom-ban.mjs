@@ -181,6 +181,13 @@ export function lintSource(code, filePath) {
           ts.isVariableDeclaration(node.parent) ||
           ts.isBindingElement(node.parent)) &&
         node.parent.name === node;
+      // A JSX attribute NAME (`<Window document={…}>`) is part of the component's
+      // prop API, not a reference to the DOM global — Window's document-window
+      // config prop is legitimately named `document` (matching v1's manifest key).
+      // The attribute VALUE expression is still walked, so `document={document}`
+      // would still flag the value.
+      const isJsxAttributeName =
+        node.parent && ts.isJsxAttribute(node.parent) && node.parent.name === node;
       // Type-only references (`x: Node`, `<Node>`, `as Node`) are erased at
       // transpile and never reach the sandboxed runtime — only VALUE references
       // to DOM globals are dangerous.
@@ -188,7 +195,7 @@ export function lintSource(code, filePath) {
       // A name locally bound in this file is the local binding, not the DOM
       // global (the pc-ui `Range` primitive shadows DOM `Range`).
       const isLocallyBound = localBindings.has(node.text);
-      if (!isPropertyName && !isMemberKey && !isBindingName && !isTypeRef && !isLocallyBound && !insideWebviewOnLoad(node)) {
+      if (!isPropertyName && !isMemberKey && !isBindingName && !isJsxAttributeName && !isTypeRef && !isLocallyBound && !insideWebviewOnLoad(node)) {
         findings.push({
           file: filePath,
           line: lineOf(node),

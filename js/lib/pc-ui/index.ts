@@ -31,6 +31,16 @@ export type { TooltipProps } from "./widgets/tooltip.ts";
 // ── Phase 2 (Filer) navigation/data widgets ──────────────────────────────────
 export { Statusbar } from "./widgets/statusbar.ts";
 export type { StatusbarProps } from "./widgets/statusbar.ts";
+export { Sidebar, SidebarSection, SidebarItem } from "./widgets/sidebar.ts";
+export type {
+  SidebarProps, SidebarSectionProps, SidebarItemProps, SidebarVariant, SidebarDensity,
+} from "./widgets/sidebar.ts";
+export { Toolbar } from "./widgets/toolbar.ts";
+export type { ToolbarProps, ToolbarVariant, ToolbarDensity } from "./widgets/toolbar.ts";
+export { ToolButton } from "./widgets/tool-button.ts";
+export type { ToolButtonProps } from "./widgets/tool-button.ts";
+export { ListTile } from "./widgets/list-tile.ts";
+export type { ListTileProps, ListTileLayout } from "./widgets/list-tile.ts";
 
 // The real Window widget (Phase 1 Task 8). It lives under pc-ui-dom/** because
 // its interaction wiring (drag/resize/min/max/close, window-manager

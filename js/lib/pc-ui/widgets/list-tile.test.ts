@@ -1,0 +1,127 @@
+import { test, expect } from "bun:test";
+import { ListTile } from "./list-tile.ts";
+import type { ElementSpec } from "../types.ts";
+
+// Spec-output tests: ListTile is an emotion-styled <div> (role=option) carrying
+// a [data-list-tile] hook, composing the listTileRecipe layout axis over a Box
+// with an Icon + Label child. Selection is a [data-selected] data-attr +
+// accent-tint emotion — NOT the v1 `.is-selected` class. Assert tag/hooks, the
+// recipe layout values, the selected tint, glyph sizing, label/child forward,
+// token-only colors, and no class. Visual rendering is the spec-page baseline.
+
+function children(t: ElementSpec): ElementSpec[] {
+  return (t.children as ElementSpec[]).filter((c) => c && (c as ElementSpec)._pcui === "el");
+}
+
+test("ListTile → div, role=option, [data-list-tile], grid default", () => {
+  const t = ListTile({ icon: "folder", label: "Documents" });
+  expect(t.tag).toBe("div");
+  expect(t.attrs).toMatchObject({ role: "option", "data-list-tile": "" });
+  // grid layout = vertical column, centered, 80px cell (v1 .cb-folder-view-tile).
+  expect(t.style).toMatchObject({
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    width: "80px",
+    gap: "2px",
+    padding: "6px 4px",
+  });
+});
+
+test("list layout = horizontal row (icon left of label)", () => {
+  const t = ListTile({ icon: "file", label: "readme.txt", layout: "list" });
+  expect(t.style).toMatchObject({
+    flexDirection: "row",
+    alignItems: "center",
+    gap: "6px",
+    width: "100%",
+  });
+});
+
+test("composes Icon glyph + Label name; label text forwards", () => {
+  const t = ListTile({ icon: "folder", label: "Pictures" });
+  const kids = children(t);
+  // [Icon span, Label span]
+  expect(kids).toHaveLength(2);
+  expect(kids[0].tag).toBe("span"); // Icon
+  expect(String(kids[0].style!.mask)).toContain("folder.svg");
+  expect(kids[1].tag).toBe("span"); // Label
+  expect(kids[1].children).toBe("Pictures");
+});
+
+test("glyph sizes per layout (32px grid / 18px list), matching v1", () => {
+  const grid = children(ListTile({ icon: "folder", label: "x" }))[0];
+  expect(grid.style).toMatchObject({ width: "32px", height: "32px" });
+  const list = children(ListTile({ icon: "folder", label: "x", layout: "list" }))[0];
+  expect(list.style).toMatchObject({ width: "18px", height: "18px" });
+});
+
+test("icon is optional — label-only tile renders just the Label", () => {
+  const t = ListTile({ label: "Untitled", layout: "list" });
+  const kids = children(t);
+  expect(kids).toHaveLength(1);
+  expect(kids[0].children).toBe("Untitled");
+});
+
+test("selected stamps [data-selected] + accent-tint emotion (NOT .is-selected)", () => {
+  const t = ListTile({ icon: "folder", label: "x", selected: true });
+  expect(t.attrs).toMatchObject({ "data-selected": "" });
+  // The selected look keys off the SAME data attr we stamp (sidebar idiom).
+  const sel = t.style!["&[data-selected]"] as Record<string, unknown>;
+  // v1 folder-tile selected = accent wash ONLY (no dashed outline — that's the
+  // separate cb-desktop-icon component, not the folder/list cell).
+  expect(sel.background).toBe("rgb(var(--c-accent) / 0.18)");
+  expect(sel.outline).toBeUndefined();
+  // The class hook is forbidden — selection is a data-attr, never a classname.
+  expect(t.class).toBeUndefined();
+});
+
+test("unselected omits the [data-selected] attr (style branch is inert)", () => {
+  const t = ListTile({ icon: "folder", label: "x" });
+  expect(t.attrs!["data-selected"]).toBeUndefined();
+  // The base box carries no resting fill/outline (only the dormant branch does).
+  expect(t.style!.background).toBeUndefined();
+  expect(t.style!.outline).toBeUndefined();
+});
+
+test("no hover wash + default cursor (v1 file tiles have neither pointer nor hover fill)", () => {
+  const t = ListTile({ icon: "folder", label: "x" });
+  expect(t.style!["&:hover"]).toBeUndefined();
+  expect(t.style!.cursor).toBe("var(--cursor-default)");
+});
+
+test("interaction handlers project onto the spec's `on` map", () => {
+  const onClick = () => {};
+  const onDoubleClick = () => {};
+  const onContextMenu = () => {};
+  const t = ListTile({ icon: "folder", label: "x", onClick, onDoubleClick, onContextMenu });
+  expect(t.on!.click).toBe(onClick);
+  expect(t.on!.dblclick).toBe(onDoubleClick);
+  expect(t.on!.contextmenu).toBe(onContextMenu);
+});
+
+test("trailing children forward after the label (e.g. list-view size column)", () => {
+  const extra = { _pcui: "el", tag: "span", children: "4 KB" } as ElementSpec;
+  const t = ListTile({ icon: "file", label: "a.txt", layout: "list", children: extra });
+  const kids = children(t);
+  // [Icon, Label, extra]
+  expect(kids).toHaveLength(3);
+  expect(kids[2]).toBe(extra);
+});
+
+test("call-site style wins over the recipe/selected base", () => {
+  const t = ListTile({ icon: "folder", label: "x", selected: true, style: { width: "120px", background: "transparent" } });
+  expect(t.style!.width).toBe("120px");
+  expect(t.style!.background).toBe("transparent");
+});
+
+test("colors are token-only (no hex literals) and no class hook", () => {
+  for (const layout of ["grid", "list"] as const) {
+    for (const selected of [false, true]) {
+      const t = ListTile({ icon: "folder", label: "x", layout, selected });
+      expect(t.class).toBeUndefined();
+      const json = JSON.stringify(t.style);
+      expect(json).not.toMatch(/#[0-9a-f]{3,}/i);
+    }
+  }
+});

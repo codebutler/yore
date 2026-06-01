@@ -3,6 +3,7 @@ import * as jsxRuntime from "/js/lib/pc-ui/jsx-runtime.ts";
 import * as pcosMenu from "/js/lib/pc-os/menu.ts";
 import * as pcosVfs from "/js/lib/pc-os/vfs.ts";
 import * as pcosDialog from "/js/lib/pc-os/dialog.ts";
+import * as pcosTime from "/js/lib/pc-os/time.ts";
 import { createStorage } from "/js/lib/pc-os/storage.ts";
 
 // The require-resolution map the app Compartment sees. Specifier → a host
@@ -31,6 +32,7 @@ export function buildModuleMap(appId: string): Record<string, object> {
     "pc-os/menu": pcosMenu,
     "pc-os/vfs": pcosVfs,
     "pc-os/dialog": pcosDialog,
+    "pc-os/time": pcosTime,
     "pc-os/storage": createStorage(appId),
     // No-op pc-os/lifecycle entry (full module is a later phase).
     "pc-os/lifecycle": {

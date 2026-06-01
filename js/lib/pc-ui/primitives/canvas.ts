@@ -4,10 +4,10 @@
 // impl hands it a CanvasRenderingContext2D. Returns an inert ElementSpec (see
 // ./spec.ts for the sandbox invariant).
 import { buildSpec } from "./spec.ts";
-import type { ElementSpec, StyleObject, StandardEventProps, WidgetTree } from "../types.ts";
+import type { ElementSpec, StyleObject, StandardEventProps, CanvasController, WidgetTree } from "../types.ts";
 
 export interface CanvasProps extends Pick<StandardEventProps,
-  "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onWheel" | "controllerRef"> {
+  "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onWheel"> {
   style?: StyleObject;
   class?: string;
   width?: number;
@@ -15,6 +15,9 @@ export interface CanvasProps extends Pick<StandardEventProps,
   // Host-realm draw callback. The DOM backend passes a 2D context; the canvas
   // backend will pass an SkCanvas. Apps treat it as opaque draw target.
   draw?: (ctx: unknown) => void;
+  // Receives a CanvasController (BoxController + redraw()) once realized — call
+  // redraw() from a frame/interval loop (pc-os/time) to animate.
+  controllerRef?: (c: CanvasController) => void;
   children?: WidgetTree;
 }
 

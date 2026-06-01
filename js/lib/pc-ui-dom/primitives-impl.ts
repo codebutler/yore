@@ -318,8 +318,10 @@ export function applyElementSpec(el: Element, spec: ElementSpec): void {
   }
 
   // Canvas: run the 2D-context draw path (host-realm callback off spec.host).
-  if (spec.tag === "canvas" && typeof host?.draw === "function") {
-    applyCanvasDraw(el as HTMLCanvasElement, host.draw);
+  const canvasDraw =
+    spec.tag === "canvas" && typeof host?.draw === "function" ? (host.draw as (ctx: unknown) => void) : null;
+  if (canvasDraw) {
+    applyCanvasDraw(el as HTMLCanvasElement, canvasDraw);
   }
 
   // Tooltip: wire the per-element manager API (host-realm data off spec.host).
@@ -328,7 +330,16 @@ export function applyElementSpec(el: Element, spec: ElementSpec): void {
   }
 
   if (typeof spec.controllerRef === "function") {
-    spec.controllerRef(makeController(el as HTMLElement));
+    const controller = makeController(el as HTMLElement);
+    // A canvas controller adds redraw() — re-invokes the draw callback (the
+    // animation seam: a pc-os/time frame/interval loop calls redraw() per tick).
+    // The canvas controller carries an extra redraw(); cast to BoxController at
+    // the call (CanvasController extends it — a sound widening for the loose
+    // ElementSpec.controllerRef slot; the app's typed controllerRef reads redraw).
+    const finalController = canvasDraw
+      ? { ...controller, redraw: () => applyCanvasDraw(el as HTMLCanvasElement, canvasDraw) }
+      : controller;
+    spec.controllerRef(finalController as BoxController);
   }
 
   // Host-realm element hook (Window widget only). Read ONLY from the

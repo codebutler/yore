@@ -11,9 +11,9 @@ export {
 export { styled } from "./styled.ts";
 export type {
   ElementSpec, WidgetTree, StyleObject, StyleValue, Widget,
-  StandardEventProps, BoxController, DragPayload, EffectAllowed, DropEffect,
+  StandardEventProps, BoxController, CanvasController, DragPayload, EffectAllowed, DropEffect,
 } from "./types.ts";
-export { For, Show, createSignal, createEffect } from "/vendor/solid/solid.mjs";
+export { For, Show, createSignal, createEffect, onCleanup } from "/vendor/solid/solid.mjs";
 
 // ── Foundation widgets (Phase 1) ─────────────────────────────────────────────
 // Thin compositions over the primitives above. Each returns an inert ElementSpec.

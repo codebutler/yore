@@ -175,6 +175,15 @@ export interface BoxController {
   getBoundingClientRect(): DOMRect;
 }
 
+// A Canvas's controller adds redraw() — re-invokes the `draw` callback against
+// the (freshly cleared-or-not, app's choice) 2D surface. The animation seam:
+// the `draw` callback runs once at mount, and a frame/interval loop (pc-os/time)
+// calls redraw() each tick to animate. (The DOM backend's 2D fallback; the Skia
+// surface keeps the same controller shape.)
+export interface CanvasController extends BoxController {
+  redraw(): void;
+}
+
 // ── DragPayload ─────────────────────────────────────────────────────────
 // The sanitized projection of the native DataTransfer for drag events. Apps
 // never touch the live DataTransfer (it carries foreign-realm refs).

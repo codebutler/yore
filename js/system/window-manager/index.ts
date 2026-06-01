@@ -200,10 +200,13 @@ export function setMinimized(instanceKey: string, minimized: boolean): void {
 
 // ── Modal / sheet host registry ──────────────────────────────────────────
 // A modal blocks interaction with its owner (full-screen modal) or with the
-// window it's a sheet of. The registry tracks the active modal stack so the
-// orchestrator can render a scrim and gate pointer/keyboard routing. The
-// scrim DOM is owned by the Window/Dialog widget impls; this is the bookkeeping
-// + the "is X blocked?" query.
+// window it's a sheet of. The registry tracks the active modal stack, bumps the
+// modal's z, AND creates a SCRIM — a host-realm element that physically
+// intercepts pointer events on whatever the modal covers (the whole viewport
+// for a desktop modal, or the parent window's rect for a sheet). Without the
+// scrim, `isBlockedByModal` only gated the WM's drag handler, so clicks / typing
+// / chrome buttons on the window behind a "modal" stayed fully live — a
+// click-through bypass of a confirm-style modal (Phase 1 code-review HIGH).
 export interface ModalEntry {
   // Stable id of the modal surface.
   id: string;
@@ -211,20 +214,87 @@ export interface ModalEntry {
   parentKey: string | null;
   // Bumped z so the modal paints above its parent / the window layer.
   el: HTMLElement;
+  // The scrim element created on push, removed on pop (host-owned).
+  scrim?: HTMLElement;
 }
 
 const modals: ModalEntry[] = [];
 
+// Build the pointer-intercepting scrim for a modal. Desktop modal (parentKey
+// null) → fixed full-viewport. Sheet → absolutely positioned over its parent
+// window's current rect. The scrim sits one z below its own modal (above the
+// previous modal / the window layer) so it traps everything beneath the modal
+// without occluding the modal surface itself.
+function makeScrim(entry: ModalEntry, z: number): HTMLElement {
+  const scrim = document.createElement("div");
+  scrim.setAttribute("data-modal-scrim", entry.id);
+  scrim.style.zIndex = String(z - 1);
+  // Block interaction: catch + swallow pointer events so they never reach the
+  // window behind. cursor:not-allowed signals the block (via the cursor var, not
+  // a bare keyword — CLAUDE.md). Transparent so the parent stays visible.
+  scrim.style.cursor = "var(--cursor-not-allowed)";
+  scrim.style.position = "fixed";
+  const parent = entry.parentKey ? entries.get(entry.parentKey)?.el : null;
+  if (parent) {
+    // Cover the parent window's rect. getBoundingClientRect can read 0×0 when
+    // the parent isn't laid out yet (the sheet's _mount fires synchronously,
+    // pre-paint), so position from the parent's INLINE geometry (applyGeometry
+    // sets left/top/width/height synchronously) and refine from the live rect on
+    // the next frame once layout has settled. A sheet blocks its parent dragging,
+    // so the rect won't move after that.
+    const sizeToParent = (): void => {
+      const r = parent.getBoundingClientRect();
+      const left = r.width ? r.left : parseFloat(parent.style.left) || 0;
+      const top = r.height ? r.top : parseFloat(parent.style.top) || 0;
+      const width = r.width || parseFloat(parent.style.width) || 0;
+      const height = r.height || parseFloat(parent.style.height) || 0;
+      scrim.style.left = `${left}px`;
+      scrim.style.top = `${top}px`;
+      scrim.style.width = `${width}px`;
+      scrim.style.height = `${height}px`;
+    };
+    sizeToParent();
+    requestAnimationFrame(sizeToParent);
+  } else {
+    scrim.style.inset = "0";
+  }
+  // Stop every interaction class from reaching beneath the scrim. pointerdown
+  // (capture) + click handle the common cases; the scrim being opaque to hit
+  // testing already blocks hover/drag on covered windows.
+  const swallow = (e: Event): void => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  scrim.addEventListener("pointerdown", swallow, true);
+  scrim.addEventListener("mousedown", swallow, true);
+  scrim.addEventListener("click", swallow, true);
+  return scrim;
+}
+
 export function pushModal(entry: ModalEntry): void {
   modals.push(entry);
-  // Modals ride the modal band, above every window band.
-  entry.el.style.zIndex = String(Z.modal + modals.length);
+  // Modals ride the modal band, above every window band. Leave a slot below
+  // each modal for its scrim (×2 so scrim z = modalZ-1 never collides with a
+  // lower modal's z).
+  const z = Z.modal + modals.length * 2;
+  entry.el.style.zIndex = String(z);
+  // Scrim creation is DOM-coupled; the headless bun test (fakeEl, no `document`)
+  // exercises only the registry/`isBlockedByModal` bookkeeping, so guard on a
+  // real document being present.
+  if (typeof document !== "undefined") {
+    const scrim = makeScrim(entry, z);
+    entry.scrim = scrim;
+    document.body.appendChild(scrim);
+  }
   emitChange();
 }
 
 export function popModal(id: string): void {
   const i = modals.findIndex((m) => m.id === id);
-  if (i >= 0) modals.splice(i, 1);
+  if (i >= 0) {
+    modals[i].scrim?.remove();
+    modals.splice(i, 1);
+  }
   emitChange();
 }
 
@@ -274,9 +344,20 @@ interface DragState {
 }
 let drag: DragState | null = null;
 
+// Interactive elements that must keep their own pointer behavior (text
+// selection, focus, click) even when they live inside a dragAnywhere frame.
+const INTERACTIVE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A", "OPTION", "LABEL"]);
+
+// Walk composedPath() OUTWARD (target → root). Return the first data-wm-drag
+// key found — UNLESS a closer node is an interactive control / marked
+// [data-no-drag], in which case the gesture belongs to that control, not the
+// window drag (matters for dragAnywhere, where the whole frame is a drag
+// surface but its inputs/buttons must still work).
 function dragKeyFromPath(path: EventTarget[]): string | null {
   for (const node of path) {
-    if (node instanceof HTMLElement && node.dataset.wmDrag) return node.dataset.wmDrag;
+    if (!(node instanceof HTMLElement)) continue;
+    if (INTERACTIVE_TAGS.has(node.tagName) || node.dataset.noDrag != null) return null;
+    if (node.dataset.wmDrag) return node.dataset.wmDrag;
   }
   return null;
 }
@@ -325,6 +406,7 @@ export function _resetForTest(): void {
   entries.clear();
   stack = [];
   activeKey = null;
+  for (const m of modals) m.scrim?.remove();
   modals.length = 0;
   drag = null;
   // Clear any cluster-reflow fn registered by an importing module (e.g. the

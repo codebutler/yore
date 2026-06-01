@@ -56,7 +56,9 @@ export function App() {
     const cy = FACE / 2;
     const r = Math.min(cx, cy) - 3;
     const ink = `rgb(${themeColor("--c-fg")} / 0.95)`;
-    const second = `rgb(${themeColor("--c-warn") || themeColor("--c-accent")} / 0.95)`;
+    // Red second hand — v1's rgba(170,30,30)/rgba(255,120,120), now the --c-alert
+    // token (was wrongly amber via --c-warn).
+    const second = `rgb(${themeColor("--c-alert")} / 0.95)`;
     const d = new Date(now());
     ctx.clearRect(0, 0, FACE, FACE);
     // Outer circle.

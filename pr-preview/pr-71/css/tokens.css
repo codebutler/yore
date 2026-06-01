@@ -12,6 +12,7 @@
   --c-accent: 40 70 140;
   --c-fg: 40 60 120;
   --c-warn: 184 78 20;        /* amber — attention/disconnected states */
+  --c-alert: 170 30 30;       /* red — clock second hand, error/destructive */
   --c-share: 16 138 96;       /* teal-green — live sharing session */
 
   --bg-window: #f2f6fa;
@@ -39,6 +40,7 @@
     --c-accent: 120 180 255;
     --c-fg: 180 215 255;
     --c-warn: 255 176 84;       /* amber — attention/disconnected states */
+    --c-alert: 255 120 120;     /* red — clock second hand, error/destructive */
     --c-share: 80 214 162;      /* teal-green — live sharing session */
 
     --bg-window: #151e2c;

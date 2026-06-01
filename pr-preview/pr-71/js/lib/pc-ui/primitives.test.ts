@@ -3,6 +3,7 @@ import {
   Box, Text, Image, Canvas, Input, TextArea, Checkbox, Radio, Range,
   NativeSelect, FileInput,
 } from "./primitives.ts";
+import { jsx } from "./jsx-runtime.ts";
 
 // Spec-output tests: each primitive returns INERT spec data ({_pcui:"el",...}),
 // never a DOM node. DOM-only behavior (focus, typing, drag) is verified in
@@ -46,11 +47,34 @@ test("Box scrollbar variant + tabIndex/draggable land in attrs", () => {
   expect(spec.attrs).toMatchObject({ scrollbar: "slim", tabIndex: 0, draggable: true });
 });
 
+test("Box forwards data-*/aria-* props into attrs (direct call)", () => {
+  const spec = Box({ "data-foo": "x", "aria-label": "y" });
+  expect(spec.attrs).toMatchObject({ "data-foo": "x", "aria-label": "y" });
+});
+
+test("Box drops a data-* prop whose value is undefined (conditional hook)", () => {
+  const active = false;
+  const spec = Box({ "data-active": active ? "" : undefined });
+  expect(spec.attrs?.["data-active"]).toBeUndefined();
+});
+
+test("<Box data-foo aria-label> (JSX path) lands data-*/aria-* in attrs", () => {
+  // `<Box data-foo="x" aria-label="y" />` compiles to this jsx() call; asserting
+  // through the runtime keeps this a plain .ts test while exercising the JSX path.
+  const spec = jsx(Box, { "data-foo": "x", "aria-label": "y" }) as { attrs?: Record<string, unknown> };
+  expect(spec.attrs).toMatchObject({ "data-foo": "x", "aria-label": "y" });
+});
+
 test("Text → span, title passes through", () => {
   const spec = Text({ title: "hi", children: "x" });
   expect(spec.tag).toBe("span");
   expect(spec.attrs).toMatchObject({ title: "hi" });
   expect(spec.children).toBe("x");
+});
+
+test("Text forwards data-*/aria-* props into attrs", () => {
+  const spec = Text({ "data-label": "x", "aria-hidden": "true" });
+  expect(spec.attrs).toMatchObject({ "data-label": "x", "aria-hidden": "true" });
 });
 
 test("Image → img with src/alt/width/height", () => {

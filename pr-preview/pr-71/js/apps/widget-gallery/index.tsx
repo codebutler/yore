@@ -59,40 +59,40 @@ const WIDGETS: GalleryWidget[] = [
   { id: "button", size: { w: 160, h: 320 }, build: E.button },
   { id: "icon", size: { w: 200, h: 48 }, build: E.icon },
   { id: "tooltip", size: { w: 180, h: 80 }, build: E.tooltip },
-  // ── Form (text-field / slider / select / time-picker not built yet) ──
+  // ── Form (text-field not built yet) ──
   { id: "text-field", size: { w: 220, h: 90 }, build: notBuilt("text-field") },
-  { id: "slider", size: { w: 220, h: 56 }, build: notBuilt("slider") },
-  { id: "select", size: { w: 200, h: 56 }, build: notBuilt("select") },
-  { id: "time-picker", size: { w: 200, h: 80 }, build: notBuilt("time-picker") },
+  { id: "slider", size: { w: 220, h: 56 }, build: E.slider },
+  { id: "select", size: { w: 200, h: 56 }, build: E.select },
+  { id: "time-picker", size: { w: 200, h: 80 }, build: E.timePicker },
   { id: "autocomplete", size: { w: 220, h: 130 }, build: E.autocomplete },
   { id: "token-field", size: { w: 260, h: 70 }, build: E.tokenField },
   { id: "form-field", size: { w: 240, h: 100 }, build: E.formField },
-  // ── Content (badge / banner / chip not built yet) ──
+  // ── Content ──
   { id: "identicon", size: { w: 80, h: 80 }, build: E.identicon },
-  { id: "badge", size: { w: 160, h: 60 }, build: notBuilt("badge") },
-  { id: "banner", size: { w: 260, h: 170 }, build: notBuilt("banner") },
-  { id: "chip", size: { w: 240, h: 50 }, build: notBuilt("chip") },
-  // ── Layout / chrome (card / expander / splitter / divider not built yet) ──
-  { id: "card", size: { w: 240, h: 120 }, build: notBuilt("card") },
-  { id: "expander", size: { w: 240, h: 110 }, build: notBuilt("expander") },
-  { id: "splitter", size: { w: 240, h: 120 }, build: notBuilt("splitter") },
-  { id: "divider", size: { w: 200, h: 80 }, build: notBuilt("divider") },
+  { id: "badge", size: { w: 160, h: 60 }, build: E.badge },
+  { id: "banner", size: { w: 260, h: 170 }, build: E.banner },
+  { id: "chip", size: { w: 240, h: 50 }, build: E.chip },
+  // ── Layout / chrome ──
+  { id: "card", size: { w: 240, h: 120 }, build: E.card },
+  { id: "expander", size: { w: 240, h: 110 }, build: E.expander },
+  { id: "splitter", size: { w: 240, h: 120 }, build: E.splitter },
+  { id: "divider", size: { w: 200, h: 80 }, build: E.divider },
   { id: "sidebar", size: { w: 180, h: 200 }, build: E.sidebar },
   { id: "toolbar", size: { w: 260, h: 56 }, build: E.toolbar },
   { id: "statusbar", size: { w: 240, h: 40 }, build: E.statusbar },
-  // ── Navigation / selection (tabs / menu / context-menu / popover not built yet) ──
+  // ── Navigation / selection (tabs not built yet) ──
   { id: "tabs", size: { w: 260, h: 48 }, build: notBuilt("tabs") },
-  { id: "menu", size: { w: 200, h: 140 }, build: notBuilt("menu") },
-  { id: "context-menu", size: { w: 200, h: 140 }, build: notBuilt("context-menu") },
-  { id: "popover", size: { w: 220, h: 120 }, build: notBuilt("popover") },
+  { id: "menu", size: { w: 200, h: 140 }, build: E.menu },
+  { id: "context-menu", size: { w: 200, h: 140 }, build: E.contextMenu },
+  { id: "popover", size: { w: 220, h: 120 }, build: E.popover },
   { id: "list-tile", size: { w: 260, h: 56 }, build: E.listTile },
   { id: "list-view", size: { w: 240, h: 140 }, build: E.listView },
   { id: "virtual-grid", size: { w: 240, h: 180 }, build: E.virtualGrid },
   { id: "tree", size: { w: 220, h: 130 }, build: E.tree },
-  // ── Data (empty not built yet) ──
+  // ── Data ──
   { id: "table", size: { w: 300, h: 140 }, build: E.table },
   { id: "spreadsheet", size: { w: 280, h: 140 }, build: E.spreadsheet },
-  { id: "empty", size: { w: 240, h: 80 }, build: notBuilt("empty") },
+  { id: "empty", size: { w: 240, h: 80 }, build: E.empty },
   { id: "progress", size: { w: 220, h: 110 }, build: E.progress },
   // ── Window / app root (the real Window widget self-registers with the WM, so
   // it can't render inert in a cell — placeholder rather than a chrome mock) ──

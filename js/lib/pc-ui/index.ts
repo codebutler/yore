@@ -11,4 +11,12 @@ export type {
   StandardEventProps, BoxController, DragPayload, EffectAllowed, DropEffect,
 } from "./types.ts";
 export { For, Show, createSignal, createEffect } from "/vendor/solid/solid.mjs";
-export { Window, Label } from "./phase0-stubs.ts";
+
+// ── Foundation widgets (Phase 1) ─────────────────────────────────────────────
+// Thin compositions over the primitives above. Each returns an inert ElementSpec.
+export { VStack, HStack, Grid } from "./widgets/stack.ts";
+export type { StackProps, GridProps } from "./widgets/stack.ts";
+export { Label } from "./widgets/label.ts";
+export type { LabelProps, LabelVariant, LabelSize } from "./widgets/label.ts";
+
+export { Window } from "./phase0-stubs.ts";

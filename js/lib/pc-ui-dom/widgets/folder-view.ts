@@ -18,12 +18,17 @@
 // an always-present `&[data-selected]` emotion branch (the ListTile idiom: v2
 // uses data-attr selector hooks, never the v1 `.is-selected` class).
 //
-// DEFERRED (noted, follow-up units): list/table view (needs a cb-table port),
-// drag/drop + external file import, marquee rubber-band select, inline rename,
-// alias/shared corner-mark overlays, arrow-key tile navigation.
+// Two view modes (the `viewMode` prop): "icons" (the grid above) and "list" (a
+// Table — Name glyph+label / Kind / Size / Modified, matching v1 buildListBody).
+//
+// DEFERRED (noted, follow-up units): drag/drop + external file import, marquee
+// rubber-band select, inline rename, alias/shared corner-mark overlays,
+// arrow-key tile navigation, and the list view's own per-row context menu (a
+// right-click in list mode currently routes to the folder-background menu).
 import { createSignal, createEffect, onCleanup } from "/vendor/solid/solid.mjs";
 import { Box, Text, Image } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.ts";
+import { Table, type TableColumn } from "/js/lib/pc-ui-dom/widgets/table.ts";
 import { list as vfsList, subscribe as vfsSubscribe } from "/js/vfs/index.js";
 import { glyphForEntry } from "/js/icon-glyph.js";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
@@ -41,6 +46,9 @@ export interface FolderEntry {
 export interface FolderViewProps {
   // Folder to list. An accessor `() => string` drives reactive navigation.
   path: string | (() => string);
+  // "icons" (default) icon grid, or "list" — a Table with Name/Kind/Size/
+  // Modified columns. An accessor lets the host toggle it reactively.
+  viewMode?: "icons" | "list" | (() => "icons" | "list");
   // true → shift-range + cmd/ctrl-toggle multi-select (v1 Filer default).
   multi?: boolean;
   // dblclick / folder-descend. The host decides: folder → navigate, file → open.
@@ -131,21 +139,22 @@ interface ComposedGlyph {
   overlay?: string;
   inside?: string;
 }
-function glyphChild(entry: FolderEntry): WidgetTree {
+function glyphChild(entry: FolderEntry, size = 24): WidgetTree {
   const g = glyphForEntry(entry as never) as string | ComposedGlyph | null;
-  if (typeof g === "string") return Icon({ name: g, size: 24 });
+  const px = `${size}px`;
+  if (typeof g === "string") return Icon({ name: g, size });
   if (g && typeof g === "object") {
-    if (g.img) return Image({ src: g.img, alt: "", style: { width: "24px", height: "24px" } });
+    if (g.img) return Image({ src: g.img, alt: "", style: { width: px, height: px } });
     if (g.avatarImg) {
-      return Image({ src: g.avatarImg, alt: "", style: { width: "24px", height: "24px", borderRadius: "2px" } });
+      return Image({ src: g.avatarImg, alt: "", style: { width: px, height: px, borderRadius: "2px" } });
     }
     if (g.base) {
-      const layers: WidgetTree[] = [Icon({ name: g.base, size: 24 })];
+      const layers: WidgetTree[] = [Icon({ name: g.base, size })];
       if (g.inside) {
         layers.push(
           Icon({
             name: g.inside,
-            size: 11,
+            size: Math.round(size * 0.46),
             style: { position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)" },
           }),
         );
@@ -154,26 +163,34 @@ function glyphChild(entry: FolderEntry): WidgetTree {
         layers.push(
           Icon({
             name: g.overlay,
-            size: 12,
+            size: Math.round(size * 0.5),
             color: "rgb(var(--c-accent))",
             style: { position: "absolute", right: "-2px", bottom: "-2px" },
           }),
         );
       }
       return Box({
-        style: {
-          position: "relative",
-          width: "24px",
-          height: "24px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        },
+        style: { position: "relative", width: px, height: px, display: "flex", alignItems: "center", justifyContent: "center" },
         children: layers,
       });
     }
   }
-  return Box({ style: { width: "24px", height: "24px" } });
+  return Box({ style: { width: px, height: px } });
+}
+
+// ── List-view (Table) column helpers — faithful to v1 buildListBody ──────────
+function kindLabel(entry: FolderEntry): string {
+  if (entry.type === "folder") return "Folder";
+  if (entry.type === "alias") return "Alias";
+  if (entry.type === "shortcut") return "Shortcut";
+  return entry.type ? entry.type.charAt(0).toUpperCase() + entry.type.slice(1) : "File";
+}
+function formatBytes(n: number): string {
+  if (!n) return "0 B";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 export function FolderView(props: FolderViewProps): ElementSpec {
@@ -275,21 +292,74 @@ export function FolderView(props: FolderViewProps): ElementSpec {
     return spec;
   }
 
-  // Reactive child: re-windows the whole grid when entries() or selected()
-  // changes (the renderer's insert slot re-runs this). Full rebuild matches v1's
-  // refresh-based repaint; targeted per-tile updates are a perf follow-up.
-  const content = (): WidgetTree => {
+  const mode = (): "icons" | "list" =>
+    typeof props.viewMode === "function" ? (props.viewMode as () => "icons" | "list")() : (props.viewMode ?? "icons");
+
+  // ICON grid — re-renders when entries() or selected() change (the insert slot
+  // re-runs this). Full rebuild matches v1's refresh repaint; per-tile diffing is
+  // a perf follow-up. The outer container owns the empty-area handlers.
+  const iconGrid = (): ElementSpec => {
     const list = entries() as FolderEntry[];
     const sel = selected() as Set<string>;
-    return list.map((entry) => tile(entry, sel.has(entry.path)));
+    return Box({ style: GRID_STYLE, children: list.map((entry) => tile(entry, sel.has(entry.path))) });
   };
 
-  const grid = Box({
-    style: { ...GRID_STYLE, ...(props.style ?? {}) },
-    // Empty-area click clears selection; empty-area right-click → folder menu.
-    // Tile handlers stopPropagation, so these only see clicks on the background.
+  // LIST view — a Table (Name glyph+label / Kind / Size / Modified), matching
+  // v1 buildListBody. Row click selects (multi via the event modifiers, same as
+  // tiles), dblclick opens. Entries arrive folders-first (sortEntries); clicking
+  // a column header re-sorts (Table's own 3-state sort), as in v1.
+  const listColumns: TableColumn<FolderEntry>[] = [
+    {
+      id: "name",
+      header: "Name",
+      accessor: (r) => (r.label || r.name).toLowerCase(),
+      width: 280,
+      cell: (r) =>
+        Box({
+          style: { display: "inline-flex", alignItems: "center", gap: "6px" },
+          children: [
+            Box({ style: { width: "18px", height: "18px", display: "inline-flex", alignItems: "center", justifyContent: "center" }, children: glyphChild(r, 18) }),
+            Text({ children: r.label || r.name }),
+          ],
+        }),
+    },
+    { id: "kind", header: "Kind", accessor: (r) => kindLabel(r), width: 110 },
+    {
+      id: "size",
+      header: "Size",
+      accessor: (r) => (r.type === "folder" ? -1 : r.size || 0),
+      align: "right",
+      width: 90,
+      cell: (r) => (r.type === "folder" ? "—" : formatBytes(r.size || 0)),
+    },
+    {
+      id: "modified",
+      header: "Modified",
+      accessor: (r) => r.modifiedAt || 0,
+      width: 150,
+      cell: (r) => (r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—"),
+    },
+  ];
+  const listTable = (): ElementSpec =>
+    Table({
+      columns: listColumns,
+      data: () => entries() as FolderEntry[],
+      onRowClick: (row: FolderEntry, _i: number, e: MouseEvent) => {
+        e.stopPropagation();
+        onTileClick(row, e);
+      },
+      onRowDblClick: (row: FolderEntry) => props.onOpen?.(row),
+      isRowSelected: (row: FolderEntry) => (selected() as Set<string>).has(row.path),
+      style: { flex: "1 1 auto", minHeight: 0 },
+    });
+
+  const outer = Box({
+    style: { display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, position: "relative", ...(props.style ?? {}) },
+    // Empty-area click clears selection (icon mode only — list rows stop their
+    // own click). Empty-area right-click → folder background menu (both modes;
+    // tiles/rows that want their own menu stopPropagation it first).
     onClick: () => {
-      if ((selected() as Set<string>).size) {
+      if (mode() === "icons" && (selected() as Set<string>).size) {
         anchor = null;
         commit(new Set());
       }
@@ -298,8 +368,8 @@ export function FolderView(props: FolderViewProps): ElementSpec {
       e.preventDefault();
       props.onContextMenu?.(null, e.clientX, e.clientY);
     },
-    children: content,
+    children: () => (mode() === "list" ? listTable() : iconGrid()),
   });
-  grid.attrs = { ...(grid.attrs ?? {}), "data-folder-view": "" };
-  return grid;
+  outer.attrs = { ...(outer.attrs ?? {}), "data-folder-view": "" };
+  return outer;
 }

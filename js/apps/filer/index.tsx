@@ -4,16 +4,20 @@
 // Owns the path-history stack + selection; New Folder + Refresh + Open run
 // through the context menu (pc-os/menu) and pc-os/vfs.
 //
-// SCOPE (this slice): browse + select + New Folder + Refresh + Open-folder. The
-// folder background / entry context menus are wired. DEFERRED until the Dialog
-// facade + cross-app file-open land (noted): Rename, Delete (needs a confirm),
-// Get Info, opening a FILE in its owning app, the tree sidebar, Find, view-mode
-// toggle (list/table), drag/drop. Faithful to v1 js/apps/filer/ + js/folder-view.js.
-import { Window, Box, Text, Statusbar, FolderView, PathBar, createSignal } from "pc-ui";
+// SCOPE: browse + select + New Folder (prompt) + Move to Trash (confirm) +
+// Open-folder + an icons/list view toggle (the choice persists via pc-os/storage,
+// like v1's localStorage). Folder background / entry context menus are wired.
+// DEFERRED until cross-app file-open lands (noted): Rename (needs a pc-os/vfs
+// rename op, not in the documented surface), Get Info, opening a FILE in its
+// owning app, the tree sidebar, Find, drag/drop. Faithful to v1 js/apps/filer/ +
+// js/folder-view.js + css/cb-view-toggle.css.
+import { Window, Box, Statusbar, FolderView, PathBar, Icon, Text, createSignal } from "pc-ui";
 import type { FolderEntry } from "pc-ui";
 import { openContextMenu } from "pc-os/menu";
 import { mkdir, moveToTrash } from "pc-os/vfs";
 import { promptDialog, confirmDialog } from "pc-os/dialog";
+
+type ViewMode = "icons" | "list";
 
 export function App() {
   // History stack + cursor — Filer owns history; PathBar reports intent.
@@ -21,6 +25,12 @@ export function App() {
   const [idx, setIdx] = createSignal(0);
   const [count, setCount] = createSignal(0);
   const [selCount, setSelCount] = createSignal(0);
+  // View mode (icons | list). DEFERRED: persisting it across launches — v1 uses
+  // localStorage; the v2 pc-os/storage facade's app-facing type (it binds a
+  // per-app instance, but the specifier resolves to the createStorage factory)
+  // needs reconciling first, so this is in-session only for now.
+  const [view, setView] = createSignal("icons");
+  const setViewMode = (m: ViewMode): void => setView(m);
   // Current listing — kept for unique New-Folder naming (FolderView owns the
   // fetch; onList hands us the sorted entries each refresh).
   let entries: FolderEntry[] = [];
@@ -106,10 +116,43 @@ export function App() {
     return sc > 0 ? `${items}, ${sc} selected` : items;
   };
 
+  // List/icons segmented toggle — faithful to css/cb-view-toggle.css (bordered
+  // group, 28px transparent icon buttons, accent-wash on the selected one).
+  // Reactive: re-renders when `view` changes so the active state tracks.
+  const vtBtn = (icon: string, m: ViewMode, label: string, first: boolean) => {
+    const active = (view() as ViewMode) === m;
+    const spec = Box({
+      role: "button",
+      tabIndex: 0,
+      style: {
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: "28px",
+        padding: 0,
+        background: active ? "rgb(var(--c-accent) / 0.22)" : "transparent",
+        border: 0,
+        color: active ? "rgb(var(--c-accent))" : "inherit",
+        cursor: "var(--cursor-pointer)",
+        ...(first ? {} : { borderLeft: "1px solid rgb(var(--c-accent) / 0.35)" }),
+        ...(active ? {} : { "&:hover": { background: "rgb(var(--c-accent) / 0.12)" } }),
+      },
+      onClick: () => setViewMode(m),
+      children: Icon({ name: icon, size: 16 }),
+    });
+    spec.attrs = { ...(spec.attrs ?? {}), "aria-label": label, "data-view": m, ...(active ? { "data-active": "" } : {}) };
+    return spec;
+  };
+  const viewToggle = () =>
+    Box({
+      style: { display: "flex", flex: "0 0 auto", border: "1px solid rgb(var(--c-accent) / 0.35)", background: "rgb(var(--c-accent) / 0.06)" },
+      children: [vtBtn("px-bulletlist", "list", "List view", true), vtBtn("px-grid-2x2", "icons", "Icon view", false)],
+    });
+
   return (
     <Window title="Filer" width={520} height={400} singleton>
       <Box style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-        <Box style={{ display: "flex", padding: "6px", flex: "0 0 auto" }}>
+        <Box style={{ display: "flex", gap: "6px", padding: "6px", flex: "0 0 auto" }}>
           <PathBar
             path={() => path()}
             onNavigate={goTo}
@@ -120,9 +163,11 @@ export function App() {
             canGoForward={() => (idx() as number) < (hist() as string[]).length - 1}
             canGoUp={() => path() !== "/"}
           />
+          {() => viewToggle()}
         </Box>
         <FolderView
           path={() => path()}
+          viewMode={() => view() as ViewMode}
           multi
           onOpen={(entry: FolderEntry) => {
             if (entry.type === "folder") goTo(entry.path);

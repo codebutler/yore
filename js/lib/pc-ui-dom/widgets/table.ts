@@ -59,6 +59,7 @@ export interface TableProps<T> {
   sortable?: boolean;
   initialSort?: TableSort;
   onRowClick?: (row: T, index: number, e: MouseEvent) => void;
+  onRowDblClick?: (row: T, index: number, e: MouseEvent) => void;
   // true → the row carries [data-selected] (the v2 hook for v1's .is-selected).
   isRowSelected?: (row: T, index: number) => boolean;
   style?: StyleObject;
@@ -124,7 +125,12 @@ const SORT_IND_STYLE: StyleObject = { marginLeft: "4px", verticalAlign: "middle"
 // `cb-window` frame. Box's style/attrs/on are tag-agnostic, so this is sound.
 function tableTag(
   tag: "table" | "thead" | "tbody" | "tr" | "th" | "td",
-  props: { style?: StyleObject; children?: WidgetTree; onClick?: (e: MouseEvent) => void },
+  props: {
+    style?: StyleObject;
+    children?: WidgetTree;
+    onClick?: (e: MouseEvent) => void;
+    onDoubleClick?: (e: MouseEvent) => void;
+  },
 ): ElementSpec {
   const spec = Box(props);
   spec.tag = tag;
@@ -194,6 +200,7 @@ export function Table<T>(props: TableProps<T>): ElementSpec {
       const tr = tableTag("tr", {
         style: TR_STYLE,
         onClick: props.onRowClick ? (e: MouseEvent) => props.onRowClick!(row, i, e) : undefined,
+        onDoubleClick: props.onRowDblClick ? (e: MouseEvent) => props.onRowDblClick!(row, i, e) : undefined,
         children: cells,
       });
       if (props.isRowSelected?.(row, i)) tr.attrs = { ...(tr.attrs ?? {}), "data-selected": "" };

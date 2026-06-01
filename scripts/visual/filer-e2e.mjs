@@ -113,6 +113,37 @@ try{
   s=await read();
   check("navigated into /Home/Documents (crumbs)", s.crumbs.includes("/Home/Documents"), JSON.stringify(s.crumbs));
 
+  // --- 6. view toggle: switch to LIST mode → a <table> renders -------------
+  // back to /Home first (Documents is empty)
+  await page.evaluate(()=>{
+    const root=globalThis.__h.shadowRoot;
+    root.querySelector('[data-pathbar-crumb="/Home"]').dispatchEvent(new MouseEvent("click",{bubbles:true}));
+  });
+  for(let i=0;i<6;i++)await raf(page); await page.waitForTimeout(120);
+  const before6=await page.evaluate(()=>({hasTable:!!globalThis.__h.shadowRoot.querySelector("table"), hasGrid:!!globalThis.__h.shadowRoot.querySelector("[data-folder-view] [data-path]")}));
+  check("icons mode: grid tiles, no table", !before6.hasTable && before6.hasGrid);
+  await page.evaluate(()=>globalThis.__h.shadowRoot.querySelector('[data-view="list"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  for(let i=0;i<8;i++)await raf(page); await page.waitForTimeout(150);
+  const list=await page.evaluate(()=>{
+    const root=globalThis.__h.shadowRoot;
+    const headers=[...root.querySelectorAll("thead th")].map(th=>th.querySelector("span")?.textContent||th.textContent);
+    const rows=root.querySelectorAll("tbody tr").length;
+    return {hasTable:!!root.querySelector("table"), headers, rows, noGrid:!root.querySelector("[data-path]")};
+  });
+  console.log("list mode:",JSON.stringify(list));
+  check("list mode renders a <table> with Name/Kind/Size/Modified", list.hasTable && JSON.stringify(list.headers)===JSON.stringify(["Name","Kind","Size","Modified"]), JSON.stringify(list.headers));
+  check("list mode shows the folder rows", list.rows>0, "rows="+list.rows);
+
+  // dblclick a row that's a folder → navigates (Documents)
+  await page.evaluate(()=>{
+    const rows=[...globalThis.__h.shadowRoot.querySelectorAll("tbody tr")];
+    const r=rows.find(tr=>/Documents/.test(tr.textContent||""));
+    r.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));
+  });
+  for(let i=0;i<6;i++)await raf(page); await page.waitForTimeout(120);
+  s=await read();
+  check("list-mode row dblclick navigates", s.crumbs.includes("/Home/Documents"), JSON.stringify(s.crumbs));
+
   check("no console/page errors", errs.length===0, errs.join(" | "));
   await page.screenshot({path:join(REPO,"scripts","visual","filer-v2.png")});
   await browser.close();

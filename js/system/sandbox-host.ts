@@ -23,6 +23,16 @@ export type AppModule = { App: () => unknown };
 
 const isRelative = (spec: string): boolean => spec.startsWith("./") || spec.startsWith("../");
 
+// The app is served under a deploy base path that varies by host: dev "/", prod
+// "/pc/", PR preview "/pc/pr-preview/pr-N/". App-source paths are LOGICAL
+// "/js/apps/<id>/…" (used for confinement + module keys); the actual FETCH must
+// hit the deploy base. fetch() URLs are NOT remapped by the page's import map
+// (that only rewrites `import` specifiers), so resolve them here. js/system is
+// the DOM-allowed realm, so reading location is permitted.
+const DEPLOY_BASE = ((globalThis as { location?: { pathname?: string } }).location?.pathname ?? "/").replace(/[^/]*$/, "");
+// Logical "/js/apps/…" → the deploy-base URL "<base>js/apps/…".
+const toFetchUrl = (logicalPath: string): string => DEPLOY_BASE + logicalPath.replace(/^\//, "");
+
 // Resolve a relative specifier against the importing module's absolute path.
 function resolveModulePath(fromPath: string, spec: string): string {
   return new URL(spec, `app:${fromPath}`).pathname;
@@ -41,7 +51,7 @@ async function loadSources(
   confine: (resolved: string) => string,
 ): Promise<void> {
   if (sources.has(path)) return;
-  const res = await fetch(`${path}?raw=1`, { cache: "no-cache" });
+  const res = await fetch(`${toFetchUrl(path)}?raw=1`, { cache: "no-cache" });
   if (!res.ok) throw new Error(`app "${id}" module fetch failed: ${path} (${res.status})`);
   const cjs = transpileToCjs(await res.text(), path);
   sources.set(path, cjs);

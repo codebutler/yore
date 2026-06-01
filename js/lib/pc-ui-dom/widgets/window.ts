@@ -10,15 +10,16 @@
 // wiring through the `_mount` host-callback attr (see primitives-impl.ts); no
 // DOM node ever crosses into the app compartment.
 //
-// SCOPE (this task): identity/geometry/caching/chrome-opts/keyboard prop
-// surface (spec §"Window chrome"), titlebar render, drag (titlebar /
-// dragAnywhere), resize (+resizeY-only), minimize/maximize/close, the no*
-// flags, utility/sticky/alwaysOnTop/modal/sheet, lifecycle hooks (onClose/
-// onBeforeClose/onFileDrop/onActivate/onDeactivate), captureKeyboard wiring.
-// NOT this task: cluster/dock wiring (group/dockTo/reflow — Step 6) and AppRoot
-// (Step 7). The cluster props are accepted + forwarded to the window-manager
-// entry so the focus-stack already groups them, but the dock geometry adapter
-// is deferred.
+// SCOPE: identity/geometry/caching/chrome-opts/keyboard prop surface (spec
+// §"Window chrome"), titlebar render, drag (titlebar / dragAnywhere), resize
+// (+resizeY-only), minimize/maximize/close, the no* flags,
+// utility/sticky/alwaysOnTop/modal/sheet, lifecycle hooks (onClose/
+// onBeforeClose/onFileDrop/onActivate/onDeactivate), captureKeyboard wiring, and
+// (Step 6) cluster/dock wiring: a CLUSTERED window (props.group set) renders its
+// frame with tag `cb-window` (so the carried window-clusters.js selectors find
+// it) and its host-side wiring stamps the carried attribute shape via the
+// clusters adapter + cascades close through the cluster. AppRoot is its own
+// widget (js/lib/pc-ui/widgets/app-root.ts, Step 7).
 //
 // The flag→attr/style RESOLUTION is a pure function (`resolveWindowChrome`) so
 // it is bun-testable without a DOM; the DOM-coupled wiring (`wireWindow`) is
@@ -34,8 +35,14 @@ import {
   pushModal,
   popModal,
   installDragHandlers,
+  reflowCluster,
   type WindowEntry,
 } from "/js/system/window-manager/index.ts";
+import {
+  isClustered,
+  applyClusterAttrs,
+  closeCascade,
+} from "/js/system/window-manager/clusters.ts";
 
 // ── Public prop surface (spec §"Window chrome") ──────────────────────────────
 export interface WindowRef {
@@ -357,6 +364,11 @@ export function Window(props: WindowProps): ElementSpec {
     style: frameStyle(c, props.style),
     children: [titlebar, body, resize].filter(Boolean) as WidgetTree,
   });
+  // A clustered window's frame is realized as a `cb-window` element (not the
+  // Box default `div`) so the carried window-clusters.js `cb-window[group]`
+  // selectors match it. Box hardcodes tag:"div"; we override the inert spec's
+  // tag host-side (this widget already lives in the DOM-exempt pc-ui-dom realm).
+  if (isClustered(props)) frame.tag = "cb-window";
   // The host-realm element hook wires interaction once the frame is realized;
   // it rides on attrs (stripped before setAttribute by the impl), unreachable
   // from the app compartment.
@@ -369,13 +381,14 @@ export function Window(props: WindowProps): ElementSpec {
 function renderTitlebar(c: ResolvedChrome): ElementSpec {
   const sz = c.utility ? 8 : 11;
   const buttons: ElementSpec[] = [];
-  if (c.showClose) buttons.push(chromeButton("close", "close", { left: c.utility ? "4px" : "6px" }, sz));
-  if (c.showMinimize) buttons.push(chromeButton("minimize", "minus", { left: c.utility ? "14px" : "20px" }, sz));
-  if (c.showMaximize) buttons.push(chromeButton("maximize", "plus", { left: c.utility ? "24px" : "34px" }, sz));
+  if (c.showClose)
+    buttons.push(chromeButton("close", "close", { left: c.utility ? "4px" : "6px" }, sz));
+  if (c.showMinimize)
+    buttons.push(chromeButton("minimize", "minus", { left: c.utility ? "14px" : "20px" }, sz));
+  if (c.showMaximize)
+    buttons.push(chromeButton("maximize", "plus", { left: c.utility ? "24px" : "34px" }, sz));
   if (c.showCollapse) {
-    buttons.push(
-      chromeButton("collapse", "chevron-up", { right: c.utility ? "4px" : "6px" }, sz),
-    );
+    buttons.push(chromeButton("collapse", "chevron-up", { right: c.utility ? "4px" : "6px" }, sz));
   }
 
   const label = Text({
@@ -453,6 +466,16 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
   installDragHandlers(document);
   applyGeometry(el, c);
 
+  // Cluster/dock (Step 6): stamp the carried-code attribute shape so
+  // window-clusters.js can find + place this member, then reflow the group so
+  // a freshly-mounted subordinate snaps to its dock target. Cluster moves on
+  // drag/activate are driven by the WM's reflowCluster bridge.
+  const clustered = isClustered(props);
+  if (clustered) {
+    applyClusterAttrs(el, props);
+    reflowCluster(props.group!);
+  }
+
   let closed = false;
   const close = async (): Promise<void> => {
     if (closed) return;
@@ -462,6 +485,16 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     }
     closed = true;
     if (c.modal) popModal(c.instanceKey);
+    // Cluster close cascade: a lead close takes the whole cluster down; a
+    // subordinate close just removes itself (stamping userClosed). For a
+    // non-clustered window this is a no-op past `el`.
+    if (clustered) {
+      for (const member of closeCascade(el)) {
+        const key = member.dataset.wmKey;
+        if (key && key !== c.instanceKey) unregisterWindow(key);
+        member.remove();
+      }
+    }
     unregisterWindow(c.instanceKey);
     el.remove();
     props.onClose?.();
@@ -586,7 +619,12 @@ function wireChromeButtons(
   maxBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     if (!maximized) {
-      preMax = { left: el.style.left, top: el.style.top, width: el.style.width, height: el.style.height };
+      preMax = {
+        left: el.style.left,
+        top: el.style.top,
+        width: el.style.width,
+        height: el.style.height,
+      };
       el.style.left = "0px";
       el.style.top = "0px";
       el.style.width = `${window.innerWidth || 1024}px`;

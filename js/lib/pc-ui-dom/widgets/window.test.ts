@@ -110,7 +110,9 @@ test("displayLabel = label ?? title + labelSuffix", () => {
 
 test("persistKey: true → title; string → custom suffix; absent → null", () => {
   expect(resolveWindowChrome({ ...base, persistPosition: true }).persistKey).toBe("Calc");
-  expect(resolveWindowChrome({ ...base, persistPosition: "calc-main" }).persistKey).toBe("calc-main");
+  expect(resolveWindowChrome({ ...base, persistPosition: "calc-main" }).persistKey).toBe(
+    "calc-main",
+  );
   expect(resolveWindowChrome(base).persistKey).toBe(null);
 });
 
@@ -164,6 +166,20 @@ test("noResize Window tree omits the resize handle", () => {
 test("dragAnywhere is resolved on the chrome", () => {
   expect(resolveWindowChrome({ ...base, dragAnywhere: true }).dragAnywhere).toBe(true);
   expect(resolveWindowChrome(base).dragAnywhere).toBe(false);
+});
+
+test("a non-clustered Window frame is a <div>; a clustered one is <cb-window>", () => {
+  // The carried window-clusters.js selectors target `cb-window[group]`, so a
+  // clustered frame must realize as that tag (Step 6). Non-clustered windows
+  // stay the Box default <div>.
+  expect(Window(base).tag).toBe("div");
+  expect(Window({ ...base, group: "amp", groupLead: true }).tag).toBe("cb-window");
+  expect(Window({ ...base, group: "amp", dockTo: "Calc", dockSide: "bottom" }).tag).toBe(
+    "cb-window",
+  );
+  // The group/lead frame attrs ride on the spec for the WM; the carried
+  // name/dock attrs are stamped host-side at _mount (DOM), not in the spec.
+  expect(Window({ ...base, group: "amp" }).attrs?.["data-group"]).toBe("amp");
 });
 
 test("colors come from tokens / chrome vars; cursors from cursor vars (no bare keywords)", () => {

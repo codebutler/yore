@@ -4,14 +4,21 @@
 // output: the flags every chrome opt resolves to, the spec tree shape, and that
 // colors/cursors come from tokens/cursor vars (CLAUDE.md).
 import { test, expect } from "bun:test";
-import { Window, resolveWindowChrome, type WindowProps } from "./window.ts";
+import { Window, resolveWindowChrome, deriveInstanceKey, type WindowProps } from "./window.ts";
 import { getMountHook } from "../host-hooks.ts";
 import type { ElementSpec } from "/js/lib/pc-ui/types.ts";
 
 const base: WindowProps = { title: "Calc", width: 240, height: 320 };
 
+// resolveWindowChrome is now PURE — it takes the instanceKey IN (fresh-id
+// allocation moved to deriveInstanceKey). These flag tests don't care about the
+// key, so pass a fixed one.
+function rc(props: WindowProps) {
+  return resolveWindowChrome(props, "k");
+}
+
 test("resolveWindowChrome: defaults — full chrome, both-axis resize, normal band", () => {
-  const c = resolveWindowChrome(base);
+  const c = rc(base);
   expect(c.titlebar).toBe(true);
   expect(c.titlebarHeight).toBe(20);
   expect(c.showClose).toBe(true);
@@ -28,22 +35,29 @@ test("resolveWindowChrome: defaults — full chrome, both-axis resize, normal ba
 });
 
 test("missing width/height falls back to 600×420", () => {
-  const c = resolveWindowChrome({ title: "X", width: 0, height: 0 } as WindowProps);
+  const c = rc({ title: "X", width: 0, height: 0 } as WindowProps);
   expect(c.width).toBe(600);
   expect(c.height).toBe(420);
 });
 
-test("instanceKey: explicit > singleton(title-keyed) > fresh-per-call", () => {
-  expect(resolveWindowChrome({ ...base, instanceKey: "n7" }).instanceKey).toBe("n7");
-  expect(resolveWindowChrome({ ...base, singleton: true }).instanceKey).toBe("singleton:Calc");
-  const a = resolveWindowChrome(base).instanceKey;
-  const b = resolveWindowChrome(base).instanceKey;
-  expect(a).not.toBe(b); // fresh per call
+test("deriveInstanceKey: explicit > singleton(title-keyed) > fresh-per-call", () => {
+  expect(deriveInstanceKey({ ...base, instanceKey: "n7" })).toBe("n7");
+  expect(deriveInstanceKey({ ...base, singleton: true })).toBe("singleton:Calc");
+  const a = deriveInstanceKey(base);
+  const b = deriveInstanceKey(base);
+  expect(a).not.toBe(b); // fresh per call (the only impure arm)
   expect(a.startsWith("win:Calc:")).toBe(true);
 });
 
+test("resolveWindowChrome is pure — same args yield the same instanceKey", () => {
+  // The fresh-id side effect lives in deriveInstanceKey, NOT here: passing the
+  // same key twice must produce the same resolved key (referential transparency).
+  expect(resolveWindowChrome(base, "fixed").instanceKey).toBe("fixed");
+  expect(resolveWindowChrome(base, "fixed").instanceKey).toBe("fixed");
+});
+
 test("utility compacts the titlebar height", () => {
-  const c = resolveWindowChrome({ ...base, utility: true });
+  const c = rc({ ...base, utility: true });
   expect(c.titlebarHeight).toBe(14);
   expect(c.utility).toBe(true);
   expect(c.attrs["data-utility"]).toBe("");
@@ -51,7 +65,7 @@ test("utility compacts the titlebar height", () => {
 });
 
 test("noTitlebar omits the titlebar and all its buttons", () => {
-  const c = resolveWindowChrome({ ...base, noTitlebar: true });
+  const c = rc({ ...base, noTitlebar: true });
   expect(c.titlebar).toBe(false);
   expect(c.showClose).toBe(false);
   expect(c.showMinimize).toBe(false);
@@ -60,61 +74,59 @@ test("noTitlebar omits the titlebar and all its buttons", () => {
 });
 
 test("noResize omits the resize handle", () => {
-  expect(resolveWindowChrome({ ...base, noResize: true }).resize).toBe(false);
+  expect(rc({ ...base, noResize: true }).resize).toBe(false);
 });
 
 test("resizeY restricts the resize axis to vertical", () => {
-  expect(resolveWindowChrome({ ...base, resizeY: true }).resizeAxis).toBe("y");
+  expect(rc({ ...base, resizeY: true }).resizeAxis).toBe("y");
 });
 
 test("no* flags drop individual chrome buttons", () => {
-  expect(resolveWindowChrome({ ...base, noClose: true }).showClose).toBe(false);
-  expect(resolveWindowChrome({ ...base, noMinimize: true }).showMinimize).toBe(false);
-  expect(resolveWindowChrome({ ...base, noMaximize: true }).showMaximize).toBe(false);
+  expect(rc({ ...base, noClose: true }).showClose).toBe(false);
+  expect(rc({ ...base, noMinimize: true }).showMinimize).toBe(false);
+  expect(rc({ ...base, noMaximize: true }).showMaximize).toBe(false);
 });
 
 test("sticky / alwaysOnTop set band flags + frame attrs", () => {
-  const s = resolveWindowChrome({ ...base, sticky: true });
+  const s = rc({ ...base, sticky: true });
   expect(s.sticky).toBe(true);
   expect(s.attrs["data-sticky"]).toBe("");
   expect(s.className).toContain("cb-window-sticky");
-  const a = resolveWindowChrome({ ...base, alwaysOnTop: true });
+  const a = rc({ ...base, alwaysOnTop: true });
   expect(a.alwaysOnTop).toBe(true);
   expect(a.attrs["data-always-on-top"]).toBe("");
 });
 
 test("modal | sheet → modal flag + attr/class", () => {
-  expect(resolveWindowChrome({ ...base, modal: true }).modal).toBe(true);
-  const sheet = resolveWindowChrome({ ...base, sheet: { instanceKey: "parent" } });
+  expect(rc({ ...base, modal: true }).modal).toBe(true);
+  const sheet = rc({ ...base, sheet: { instanceKey: "parent" } });
   expect(sheet.modal).toBe(true);
-  expect(resolveWindowChrome({ ...base, modal: true }).attrs["data-modal"]).toBe("");
-  expect(resolveWindowChrome({ ...base, modal: true }).className).toContain("cb-window-modal");
+  expect(rc({ ...base, modal: true }).attrs["data-modal"]).toBe("");
+  expect(rc({ ...base, modal: true }).className).toContain("cb-window-modal");
 });
 
 test("cluster subordinate (group, non-lead) drops close/min/max", () => {
-  const sub = resolveWindowChrome({ ...base, group: "amp" });
+  const sub = rc({ ...base, group: "amp" });
   expect(sub.showClose).toBe(false);
   expect(sub.showMinimize).toBe(false);
   expect(sub.showMaximize).toBe(false);
   expect(sub.attrs["data-group"]).toBe("amp");
   // The lead keeps full chrome.
-  const lead = resolveWindowChrome({ ...base, group: "amp", groupLead: true });
+  const lead = rc({ ...base, group: "amp", groupLead: true });
   expect(lead.showClose).toBe(true);
   expect(lead.attrs["data-group-lead"]).toBe("");
 });
 
 test("displayLabel = label ?? title + labelSuffix", () => {
-  expect(resolveWindowChrome(base).displayLabel).toBe("Calc");
-  expect(resolveWindowChrome({ ...base, label: "Calculator" }).displayLabel).toBe("Calculator");
-  expect(resolveWindowChrome({ ...base, labelSuffix: " — 1" }).displayLabel).toBe("Calc — 1");
+  expect(rc(base).displayLabel).toBe("Calc");
+  expect(rc({ ...base, label: "Calculator" }).displayLabel).toBe("Calculator");
+  expect(rc({ ...base, labelSuffix: " — 1" }).displayLabel).toBe("Calc — 1");
 });
 
 test("persistKey: true → title; string → custom suffix; absent → null", () => {
-  expect(resolveWindowChrome({ ...base, persistPosition: true }).persistKey).toBe("Calc");
-  expect(resolveWindowChrome({ ...base, persistPosition: "calc-main" }).persistKey).toBe(
-    "calc-main",
-  );
-  expect(resolveWindowChrome(base).persistKey).toBe(null);
+  expect(rc({ ...base, persistPosition: true }).persistKey).toBe("Calc");
+  expect(rc({ ...base, persistPosition: "calc-main" }).persistKey).toBe("calc-main");
+  expect(rc(base).persistKey).toBe(null);
 });
 
 // ── Spec-tree output ─────────────────────────────────────────────────────────
@@ -169,8 +181,22 @@ test("noResize Window tree omits the resize handle", () => {
 });
 
 test("dragAnywhere is resolved on the chrome", () => {
-  expect(resolveWindowChrome({ ...base, dragAnywhere: true }).dragAnywhere).toBe(true);
-  expect(resolveWindowChrome(base).dragAnywhere).toBe(false);
+  expect(rc({ ...base, dragAnywhere: true }).dragAnywhere).toBe(true);
+  expect(rc(base).dragAnywhere).toBe(false);
+});
+
+test("dragAnywhere stamps data-wm-drag on the FRAME (not only the titlebar)", () => {
+  // The WM's composedPath() drag handler keys off data-wm-drag; without the
+  // frame stamp the flag was dead (a body drag found no key, and a
+  // noTitlebar+dragAnywhere window had no drag surface at all).
+  const w = Window({ ...base, dragAnywhere: true });
+  expect(w.attrs?.["data-wm-drag"]).toBe(w.attrs?.["data-wm-key"]);
+  // A normal window does NOT stamp the frame (only the titlebar is draggable).
+  expect(Window(base).attrs?.["data-wm-drag"]).toBeUndefined();
+  // noTitlebar + dragAnywhere: the frame is the only drag surface.
+  const nt = Window({ ...base, noTitlebar: true, dragAnywhere: true });
+  expect(nt.attrs?.["data-wm-drag"]).toBe(nt.attrs?.["data-wm-key"]);
+  expect(findClass(nt, "cb-titlebar")).toBe(null);
 });
 
 test("a non-clustered Window frame is a <div>; a clustered one is <cb-window>", () => {

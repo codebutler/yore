@@ -123,9 +123,14 @@ const TITLEBAR_H_UTILITY = 14;
 // Resolves the prop flags into the concrete render decisions: titlebar
 // presence/height, which chrome buttons exist, resize-handle presence + axis,
 // the frame attributes (data-* markers the wiring keys off), the geometry style,
-// and the derived instanceKey + persistence key. Reads no DOM and no `--cb-*`
-// vars (those resolve at render via CSS); it only computes structure + the
-// numeric fallbacks the layout needs up front.
+// and the persistence key. Reads no DOM and no `--cb-*` vars (those resolve at
+// render via CSS); it only computes structure + the numeric fallbacks the
+// layout needs up front.
+//
+// PURE: the instanceKey is passed IN (not derived here), so this function is
+// genuinely referentially transparent — calling it twice with the same args
+// yields the same result. Key derivation (which has a fresh-id side effect for
+// non-singleton windows) lives in `deriveInstanceKey`, called once by Window().
 export interface ResolvedChrome {
   instanceKey: string;
   titlebar: boolean;
@@ -157,20 +162,22 @@ export interface ResolvedChrome {
   attrs: Record<string, string>;
 }
 
-export function resolveWindowChrome(props: WindowProps): ResolvedChrome {
+// Derive the stable instanceKey for a window. NOT pure: the non-singleton arm
+// allocates a fresh module-global id (so each launch is its own window), so this
+// must be called EXACTLY ONCE per Window() — never speculatively for inspection,
+// or it burns an id and desyncs the key the WM uses from the key a caller saw.
+export function deriveInstanceKey(props: WindowProps): string {
+  // explicit wins; singleton apps key by title; otherwise a fresh unique key.
+  if (props.instanceKey != null) return String(props.instanceKey);
+  if (props.singleton) return `singleton:${props.title}`;
+  return `win:${props.title}:${freshId()}`;
+}
+
+export function resolveWindowChrome(props: WindowProps, instanceKey: string): ResolvedChrome {
   const width = props.width || DEFAULT_W;
   const height = props.height || DEFAULT_H;
   const utility = props.utility === true;
   const titlebar = props.noTitlebar !== true;
-
-  // instanceKey: explicit wins; singleton apps key by title; otherwise a fresh
-  // unique key per call (so each launch is its own window).
-  const instanceKey =
-    props.instanceKey != null
-      ? String(props.instanceKey)
-      : props.singleton
-        ? `singleton:${props.title}`
-        : `win:${props.title}:${freshId()}`;
 
   const persistKey =
     props.persistPosition === true
@@ -340,7 +347,7 @@ export function Window(props: WindowProps): ElementSpec {
       `[pc-ui] Window("${props.title}") missing width/height — falling back to ${DEFAULT_W}×${DEFAULT_H}`,
     );
   }
-  const c = resolveWindowChrome(props);
+  const c = resolveWindowChrome(props, deriveInstanceKey(props));
 
   const titlebar = c.titlebar ? renderTitlebar(c) : null;
 
@@ -370,7 +377,15 @@ export function Window(props: WindowProps): ElementSpec {
   // selectors match it. Box hardcodes tag:"div"; we override the inert spec's
   // tag host-side (this widget already lives in the DOM-exempt pc-ui-dom realm).
   if (isClustered(props)) frame.tag = "cb-window";
-  const frameWithAttrs = withAttrs(frame, { ...c.attrs });
+  // dragAnywhere: stamp data-wm-drag on the FRAME itself (in addition to the
+  // titlebar) so the WM's composedPath() drag handler matches a drag started
+  // anywhere in the window body — not just the titlebar. Without this the flag
+  // was resolved (c.dragAnywhere) but never wired; a noTitlebar+dragAnywhere
+  // window had no drag surface at all. Interactive children (form controls,
+  // [data-no-drag]) are still excluded by the WM handler. The titlebar keeps its
+  // own stamp for the normal case.
+  const frameDrag = c.dragAnywhere ? { "data-wm-drag": c.instanceKey } : {};
+  const frameWithAttrs = withAttrs(frame, { ...c.attrs, ...frameDrag });
   // The host-realm element hook wires interaction once the frame is realized.
   // It is registered in a host-private WeakMap (host-hooks.ts) keyed by the
   // spec OBJECT — NOT on attrs — so an app cannot forge it on a fabricated spec
@@ -460,9 +475,11 @@ function makeFileDrop(
 // ── Host-side wiring (DOM-coupled; Playwright-verified) ──────────────────────
 // Runs once when the frame element is realized. Registers the window with the
 // window manager, applies center/persisted geometry, installs the resize drag,
-// wires the chrome buttons, the modal scrim, and captureKeyboard. The titlebar
-// MOVE drag is owned by the window manager's global composedPath handlers
-// (data-wm-drag), installed here idempotently.
+// wires the chrome buttons and captureKeyboard, and (for a modal/sheet) calls
+// pushModal — which both bumps z AND creates the pointer-blocking scrim
+// (scrim DOM is WM-owned, see index.ts). The titlebar MOVE drag is owned by the
+// window manager's global composedPath handlers (data-wm-drag), installed here
+// idempotently.
 function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): void {
   installDragHandlers(document);
   applyGeometry(el, c);
@@ -478,11 +495,35 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
   }
 
   let closed = false;
+  // Synchronous in-flight guard: close() awaits onBeforeClose, so two triggers
+  // that arrive before that await resolves (a fast double-click on the close
+  // button, a programmatic close() racing the user click) would BOTH pass a
+  // `closed`-only guard while onBeforeClose is pending and run teardown twice —
+  // onBeforeClose invoked twice, onClose fired twice (apps do real work there:
+  // save / network teardown / tray cleanup). `closing` covers the await window.
+  let closing = false;
   const close = async (): Promise<void> => {
-    if (closed) return;
+    if (closed || closing) return;
+    closing = true;
     if (props.onBeforeClose) {
-      const ok = await props.onBeforeClose();
-      if (ok === false) return;
+      let ok: boolean | undefined;
+      try {
+        ok = await props.onBeforeClose();
+      } catch (err) {
+        // A REJECTED onBeforeClose (an app bug, or a save() that throws) must
+        // not become an unhandled promise rejection that leaves the close
+        // button silently dead. Surface it (devtools) and abort the close so
+        // the window stays open and the user can retry — never swallow.
+        console.error(`[pc-ui] Window("${props.title}") onBeforeClose threw — close aborted`, err);
+        closing = false;
+        return;
+      }
+      // Contract: only an explicit `false` aborts (matches v1). Any other
+      // return (true / undefined / truthy) proceeds with the close.
+      if (ok === false) {
+        closing = false;
+        return;
+      }
     }
     closed = true;
     if (c.modal) popModal(c.instanceKey);

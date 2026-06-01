@@ -51,6 +51,16 @@ try {
   await page.goto(`${BASE}/index.html`, { waitUntil: "networkidle" });
   await page.waitForTimeout(800);
 
+  // Each launchApp() appends a fresh host <div> (+ any modal scrim) to <body>;
+  // they persist across launches. Between probe sections, remove the prior
+  // windows + scrims so a leftover modal scrim can't cover the next window.
+  const cleanup = () => page.evaluate(() => {
+    for (const s of document.querySelectorAll("[data-modal-scrim]")) s.remove();
+    for (const d of [...document.body.children]) {
+      if (d instanceof HTMLDivElement && d.shadowRoot?.querySelector(".cb-window")) d.remove();
+    }
+  });
+
   const host = await page.evaluateHandle(async () => {
     const h = await globalThis.__pcBoot.launchApp("hello");
     await new Promise((r) => requestAnimationFrame(r));
@@ -106,6 +116,137 @@ try {
     await page.mouse.click(cb.x + cb.w / 2, cb.y + cb.h / 2);
     await page.waitForTimeout(60);
     check("Close button removes the window", !(await exists(".cb-window")));
+  }
+
+  // 4. MODAL SCRIM blocks interaction with the window behind it. The
+  //    window-probe app mounts a Base window + a MODAL SHEET over it; each has a
+  //    clickable marker that focuses itself on click. The scrim (host-owned,
+  //    body-level [data-modal-scrim]) must swallow a click aimed at the Base
+  //    marker (blocked) while the Sheet marker (above the scrim) stays live.
+  await cleanup();
+  {
+    const modalHost = await page.evaluateHandle(async () => {
+      const h = await globalThis.__pcBoot.launchApp("window-probe");
+      await new Promise((r) => requestAnimationFrame(r));
+      await new Promise((r) => setTimeout(r, 30)); // let the deferred wiring + pushModal run
+      return h;
+    });
+    const scrimExists = await page.evaluate(() => !!document.querySelector("[data-modal-scrim]"));
+    check("Modal scrim element is created (body-level)", scrimExists);
+
+    const rect = (sel) => modalHost.evaluate((h, s) => {
+      const el = h.shadowRoot.querySelector(s);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    }, sel);
+    const activeMarker = () => modalHost.evaluate((h) => {
+      const a = h.shadowRoot.activeElement;
+      return a ? a.className : null;
+    });
+
+    const baseM = await rect(".probe-base-marker");
+    // Click where the base marker is — but the scrim covers the base window, so
+    // the click must NOT reach the marker (no focus). activeElement.className
+    // carries an emotion prefix, so match by substring.
+    await page.mouse.click(baseM.x + baseM.w / 2, baseM.y + baseM.h / 2);
+    await page.waitForTimeout(40);
+    const afterBaseClick = (await activeMarker()) ?? "";
+    check(
+      "Modal scrim blocks a click on the window behind it",
+      !afterBaseClick.includes("probe-base-marker"),
+      `active=${afterBaseClick}`,
+    );
+
+    // The sheet marker (above the scrim) is still clickable.
+    const sheetM = await rect(".probe-sheet-marker");
+    await page.mouse.click(sheetM.x + sheetM.w / 2, sheetM.y + sheetM.h / 2);
+    await page.waitForTimeout(40);
+    const afterSheetClick = (await activeMarker()) ?? "";
+    check(
+      "Sheet (modal surface) stays interactive above the scrim",
+      afterSheetClick.includes("probe-sheet-marker"),
+      `active=${afterSheetClick}`,
+    );
+  }
+
+  // 5. dragAnywhere — a noTitlebar window drags by its BODY (data-wm-drag on the
+  //    frame), and an interactive child (input) does NOT trigger a window move.
+  await cleanup();
+  {
+    const dHost = await page.evaluateHandle(async () => {
+      const h = await globalThis.__pcBoot.launchApp("window-drag-probe");
+      await new Promise((r) => requestAnimationFrame(r));
+      await new Promise((r) => setTimeout(r, 30));
+      return h;
+    });
+    const dRect = (sel) => dHost.evaluate((h, s) => {
+      const el = h.shadowRoot.querySelector(s);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    }, sel);
+    const dFramePos = () => dHost.evaluate((h) => {
+      const f = h.shadowRoot.querySelector(".cb-window");
+      return { left: f.style.left, top: f.style.top };
+    });
+
+    check("dragAnywhere window has no titlebar", !(await dRect(".cb-titlebar")));
+    const beforeBody = await dFramePos();
+    const dbody = await dRect(".drag-body");
+    await page.mouse.move(dbody.x + dbody.w / 2, dbody.y + dbody.h / 2);
+    await page.mouse.down();
+    await page.mouse.move(dbody.x + dbody.w / 2 + 70, dbody.y + dbody.h / 2 + 50, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(40);
+    const afterBody = await dFramePos();
+    check(
+      "dragAnywhere: body drag moves the window",
+      afterBody.left !== beforeBody.left || afterBody.top !== beforeBody.top,
+      JSON.stringify({ beforeBody, afterBody }),
+    );
+
+    // A drag starting on the input must NOT move the window (interactive guard).
+    const beforeInput = await dFramePos();
+    const dinput = await dRect(".drag-input");
+    await page.mouse.move(dinput.x + dinput.w / 2, dinput.y + dinput.h / 2);
+    await page.mouse.down();
+    await page.mouse.move(dinput.x + dinput.w / 2 + 70, dinput.y + dinput.h / 2 + 50, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(40);
+    const afterInput = await dFramePos();
+    check(
+      "dragAnywhere: a drag on an input does NOT move the window",
+      afterInput.left === beforeInput.left && afterInput.top === beforeInput.top,
+      JSON.stringify({ beforeInput, afterInput }),
+    );
+  }
+
+  // 6. onBeforeClose ABORT — close is gated: first close click is aborted
+  //    (window stays), second proceeds (window gone). Covers the await-then-
+  //    abort branch + the synchronous in-flight guard.
+  await cleanup();
+  {
+    const cHost = await page.evaluateHandle(async () => {
+      const h = await globalThis.__pcBoot.launchApp("window-close-probe");
+      await new Promise((r) => requestAnimationFrame(r));
+      await new Promise((r) => setTimeout(r, 30));
+      return h;
+    });
+    const cExists = () => cHost.evaluate((h) => !!h.shadowRoot.querySelector(".cb-window"));
+    const cClose = () => cHost.evaluate((h) => {
+      const el = h.shadowRoot.querySelector(".cb-close");
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    });
+    const cb1 = await cClose();
+    await page.mouse.click(cb1.x + cb1.w / 2, cb1.y + cb1.h / 2);
+    await page.waitForTimeout(60);
+    check("onBeforeClose:false aborts — window stays open", await cExists());
+    const cb2 = await cClose();
+    await page.mouse.click(cb2.x + cb2.w / 2, cb2.y + cb2.h / 2);
+    await page.waitForTimeout(60);
+    check("onBeforeClose:true proceeds — window closes", !(await cExists()));
   }
 
   check("zero console errors", consoleErrors.length === 0, consoleErrors.join(" | "));

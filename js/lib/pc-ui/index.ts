@@ -1,8 +1,9 @@
 // The `pc-ui` module specifier (resolved by the SES module map).
 // Phase 1: the full 10-primitive port surface + styled() factory + the
 // foundation widgets (VStack/HStack/Grid, Label, Icon, Button, Tooltip) + the
-// real `Window` widget (chrome + drag/resize/min/max/close + lifecycle hooks;
-// cluster/dock wiring + AppRoot land in later Task-8 steps).
+// real `Window` widget (chrome + drag/resize/min/max/close + lifecycle hooks +
+// cluster/dock wiring) + `AppRoot` (theme overrides + app context). The Phase-0
+// stub Window/AppRoot are gone (phase0-stubs.ts deleted, Task 8 Step 8).
 export {
   Box, Text, Image, Canvas, Input, TextArea, Checkbox, Radio, Range,
   NativeSelect, FileInput,
@@ -29,9 +30,15 @@ export type { TooltipProps } from "./widgets/tooltip.ts";
 
 // The real Window widget (Phase 1 Task 8). It lives under pc-ui-dom/** because
 // its interaction wiring (drag/resize/min/max/close, window-manager
-// registration) needs the realized node — but it still returns an inert
-// ElementSpec, so this host-instantiated re-export hands the app compartment a
-// pure data builder, never a DOM node. (AppRoot + cluster/dock wiring land in
-// later Task-8 steps.)
+// registration, cluster/dock reflow) needs the realized node — but it still
+// returns an inert ElementSpec, so this host-instantiated re-export hands the
+// app compartment a pure data builder, never a DOM node.
 export { Window } from "/js/lib/pc-ui-dom/widgets/window.ts";
 export type { WindowProps, WindowRef } from "/js/lib/pc-ui-dom/widgets/window.ts";
+
+// AppRoot (Phase 1 Task 8 Step 7) — optional app-level wrapper for theme CSS-var
+// overrides + app context. A pure widget (returns an inert Box spec). Apps that
+// don't override chrome simply return their Window directly; the system wraps it
+// in an implicit AppRoot({ id: manifestId }).
+export { AppRoot } from "./widgets/app-root.ts";
+export type { AppRootProps, ThemeOverride } from "./widgets/app-root.ts";

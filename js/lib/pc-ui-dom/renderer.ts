@@ -1,5 +1,6 @@
 import { createRenderer, ErrorBoundary } from "/vendor/solid/solid.mjs";
 import { withActiveCss, activeCss } from "./active-emotion.ts";
+import { globalCss } from "./global-emotion.ts";
 import { applyElementSpec } from "./primitives-impl.ts";
 import type { ElementSpec } from "/js/lib/pc-ui/primitives.ts";
 import type { StyleObject, StyleValue } from "/js/lib/pc-ui/types.ts";
@@ -206,6 +207,35 @@ export function mountWidget(
     ),
   );
   return dispose as () => void;
+}
+
+// Mount an inert spec into a BODY-MOUNTED floating layer — the shared seam for
+// popovers / menus / context menus / modal dialogs that float ABOVE app windows
+// (not inline in the app's shadow root). The content is realized under the
+// GLOBAL emotion css (globalCss → document.head), because outside the shadow the
+// window's shadow-scoped emotion <style> wouldn't reach it; theme tokens still
+// inherit from :root. Returns the layer element (the caller positions it via
+// computePlacement + registers it with the popup-registry) and a dispose() that
+// removes it. Host-realm; the layer is fixed-positioned above windows.
+export function mountInBody(spec: unknown): { el: HTMLElement; dispose: () => void } {
+  const layer = document.createElement("div");
+  layer.dataset.pcuiFloat = "";
+  // Float above app windows; the caller sets left/top from computePlacement.
+  layer.style.cssText = "position:fixed;left:0;top:0;z-index:100000;";
+  let node: Node | null = null;
+  // realize()'s classFor calls activeCss(); a floater has no per-window scope, so
+  // its style:{} resolves against the global (head) emotion instance instead.
+  withActiveCss(globalCss, () => {
+    node = realize(spec);
+  });
+  if (node) layer.appendChild(node);
+  document.body.appendChild(layer);
+  return {
+    el: layer,
+    dispose: () => {
+      if (layer.parentNode) layer.parentNode.removeChild(layer);
+    },
+  };
 }
 
 // In-window error placeholder (spec §"Sandbox failure modes" row 3). Renders the

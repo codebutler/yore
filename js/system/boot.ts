@@ -1,6 +1,6 @@
 import { lockdown } from "/vendor/ses/ses.mjs";
 import { loadApp } from "./sandbox-host.ts";
-import { mountWidget } from "/js/lib/pc-ui-dom/renderer.ts";
+import { mountWidget, mountInBody } from "/js/lib/pc-ui-dom/renderer.ts";
 import { makeEmotionInstance } from "/js/lib/pc-ui-dom/emotion-css.ts";
 import { adoptResetSheet } from "/js/lib/pc-ui-dom/base-sheets.ts";
 import { implicitlyWrap } from "/js/lib/pc-ui/widgets/app-root.ts";
@@ -43,7 +43,7 @@ async function launchApp(id: string): Promise<HTMLElement> {
 // Debug hook for the Phase 0 acceptance spec: SES rejects dynamic import()
 // expressions in evaluated strings, so the Playwright spec can't re-import
 // these modules post-lockdown — it reaches them through this host-realm hook.
-(globalThis as { __pcBoot?: unknown }).__pcBoot = { launchApp };
+(globalThis as { __pcBoot?: unknown }).__pcBoot = { launchApp, mountInBody };
 
 // Visible fault surfaces. The spec's real widgets (showSnackbar for app-load
 // failure, Bsod for system faults — §"Sandbox failure modes") land in later

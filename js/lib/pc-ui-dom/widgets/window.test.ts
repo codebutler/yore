@@ -264,6 +264,15 @@ test("document Window with an accessor label keeps it as a reactive function chi
   expect((label!.children as () => string)()).toBe("Live.txt");
 });
 
+test("bodyPadding overrides the default body inset (full-bleed editors)", () => {
+  const def = findAttr(Window(base), "data-window-body");
+  expect((def!.style as Record<string, unknown>).padding).toBe("8px");
+  const zero = findAttr(Window({ ...base, bodyPadding: 0 }), "data-window-body");
+  expect((zero!.style as Record<string, unknown>).padding).toBe("0px");
+  const css = findAttr(Window({ ...base, bodyPadding: "4px 0" }), "data-window-body");
+  expect((css!.style as Record<string, unknown>).padding).toBe("4px 0");
+});
+
 test("close button carries the dirty-tint rule keyed off the frame's [data-dirty]", () => {
   // The red unsaved-changes tint (v1 cb-window[data-dirty] cb-close) is an emotion
   // ancestor selector on the close button; the host wiring toggles [data-dirty] on

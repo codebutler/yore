@@ -152,6 +152,11 @@ export interface WindowProps {
   // Keyboard
   captureKeyboard?: boolean;
 
+  // Body inset. Defaults to 8px (6px for utility windows). Set 0 for a full-bleed
+  // body — editors (Text/Page) + content views whose own chrome (statusbar,
+  // toolbar) should span edge-to-edge, matching v1's padding-less app bodies.
+  bodyPadding?: number | string;
+
   style?: StyleObject;
   class?: string;
   children?: WidgetTree;
@@ -482,7 +487,14 @@ export function Window(props: WindowProps): ElementSpec {
         flex: "1 1 auto",
         minHeight: "0",
         overflow: "auto",
-        padding: c.utility ? "6px" : "8px",
+        padding:
+          props.bodyPadding != null
+            ? typeof props.bodyPadding === "number"
+              ? `${props.bodyPadding}px`
+              : props.bodyPadding
+            : c.utility
+              ? "6px"
+              : "8px",
         background: "var(--cb-body-bg, var(--bg-window))",
       },
       children: props.children,

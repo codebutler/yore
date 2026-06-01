@@ -24,8 +24,10 @@ import { createFilerFind } from "./find.ts";
 type ViewMode = "icons" | "list";
 
 export function App() {
-  // History stack + cursor — Filer owns history; PathBar reports intent.
-  const [hist, setHist] = createSignal(["/Home"]);
+  // History stack + cursor — Filer owns history; PathBar reports intent. Opens at
+  // the VFS root "/" (the "PC" view — the mount tree Apps/Home/Network/System),
+  // matching v1's openFiler("/") default.
+  const [hist, setHist] = createSignal(["/"]);
   const [idx, setIdx] = createSignal(0);
   const [count, setCount] = createSignal(0);
   const [selCount, setSelCount] = createSignal(0);
@@ -44,6 +46,8 @@ export function App() {
   let entries: FolderEntry[] = [];
 
   const path = (): string => (hist() as string[])[idx() as number];
+  // Titlebar label = the current folder's name; "/" shows "PC" (v1 pathLabel).
+  const pathLabel = (p: string): string => (p === "/" ? "PC" : p.slice(p.lastIndexOf("/") + 1) || "/");
 
   const goTo = (p: string): void => {
     if (p === path()) return;
@@ -258,7 +262,7 @@ export function App() {
   };
 
   return (
-    <Window title="Filer" width={580} height={400} singleton>
+    <Window title="Filer" label={() => pathLabel(path())} width={420} height={320} minWidth={200} minHeight={180} singleton>
       <Box style={{ display: "flex", flexDirection: "column", height: "100%" }}>
         <Box style={{ display: "flex", gap: "6px", padding: "6px", flex: "0 0 auto" }}>
           <PathBar

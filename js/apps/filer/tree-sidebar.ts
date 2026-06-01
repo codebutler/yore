@@ -50,7 +50,12 @@ export function createFilerTree(opts: { onNavigate: (path: string) => void; curr
   const loaded = new Set<string>();
   const expanded = new Set<string>(["/"]);
   const [ver, setVer] = createSignal(0);
-  const bump = (): void => setVer((ver() as number) + 1);
+  // Functional updater — does NOT read ver(), so calling bump() inside a reactive
+  // scope (e.g. the reveal() effect, which runs synchronously when revealing a
+  // path with no ancestors like "/") never subscribes that scope to ver. Reading
+  // ver() here would: the reveal effect would track ver, bump would write it, and
+  // it'd re-run forever (a sync runUpdates↔completeUpdates stack overflow at "/").
+  const bump = (): void => setVer((v: number) => v + 1);
 
   // Fetch a folder's subfolders as Tree nodes, probing one level deep so
   // childless folders render as leaves and folders-with-subfolders get an

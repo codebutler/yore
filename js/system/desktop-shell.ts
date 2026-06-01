@@ -112,7 +112,7 @@ const TASK_BTN_ACTIVE: StyleObject = {
 // point-wise with "bottom-start" + flips near a viewport edge, so a point at the
 // taskbar top renders the menu growing UPWARD above the bar.
 function openStartMenu(launch: (id: string) => void): void {
-  const items = APPS.map((a) => ({ label: a.title, icon: a.icon, onClick: () => launch(a.id) }));
+  const items = APPS.map((a) => ({ label: a.label ?? a.title, icon: a.icon, onClick: () => launch(a.id) }));
   const vh = window.innerHeight || 768;
   openMenuAt({ x: 4, y: vh - TASKBAR_H - 2, items, kind: "menu", ownerWindow: null });
 }

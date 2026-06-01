@@ -554,7 +554,7 @@ function renderTitlebar(c: ResolvedChrome, props: WindowProps): ElementSpec {
   if (c.showCollapse)
     buttons.push(chromeButton("collapse", { right: c.utility ? "4px" : "6px" }, sz));
 
-  const label = c.documentTitle ? renderDocumentTitle(c, props) : renderTitleChip(c);
+  const label = c.documentTitle ? renderDocumentTitle(c, props) : renderTitleChip(c, props);
 
   // The drag surface: stamped data-wm-drag so the WM's composedPath() pointer
   // handler moves this window (and its cluster) on titlebar drag.
@@ -567,7 +567,12 @@ function renderTitlebar(c: ResolvedChrome, props: WindowProps): ElementSpec {
 // Standard window title: an uppercase VT323 label on a bg-button chip floating
 // over the pinstripe, ellipsized, width-capped so it never overlaps the absolute
 // buttons (~50px reserved each side). Queried host-side via [data-title-label].
-function renderTitleChip(c: ResolvedChrome): ElementSpec {
+// A CALLABLE label (e.g. Filer's current-folder name) renders as a reactive child
+// so the title retitles live as the app navigates — the v2 equivalent of v1's
+// imperative win.setTitle(); a string renders once.
+function renderTitleChip(c: ResolvedChrome, props: WindowProps): ElementSpec {
+  const labelChild: WidgetTree =
+    typeof props.label === "function" ? (props.label as () => string) : c.displayLabel;
   return withAttrs(
     Text({
       style: {
@@ -586,7 +591,7 @@ function renderTitleChip(c: ResolvedChrome): ElementSpec {
         textOverflow: "ellipsis",
         pointerEvents: "none",
       },
-      children: c.displayLabel,
+      children: labelChild,
     }),
     { "data-title-label": "" },
   );

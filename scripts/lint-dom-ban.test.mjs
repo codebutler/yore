@@ -81,3 +81,13 @@ test("still flags globalThis.Range even when Range is locally bound", () => {
 test("hello-evil fixture is exempt from the ban", () => {
   expect(lintSource("const x = globalThis.document;", "js/apps/hello-evil/index.tsx")).toEqual([]);
 });
+
+// A co-located app bun test is exempt from the IMPORT-ALLOWLIST (it imports
+// `bun:test`), but the DOM-ban still applies to it.
+test("app *.test.ts may import bun:test (import-allowlist relaxed)", () => {
+  const code = "import { test } from 'bun:test';\nimport { App } from './index.tsx';";
+  expect(lintSource(code, "js/apps/widget-spec/index.test.ts")).toEqual([]);
+});
+test("app *.test.ts is STILL subject to the DOM ban", () => {
+  expect(lintSource("const x = document.body;", "js/apps/widget-spec/index.test.ts").length).toBeGreaterThan(0);
+});

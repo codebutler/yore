@@ -51,8 +51,20 @@ function isScopedFile(file) {
     f.includes("js/lib/pc-os-widgets/")
   );
 }
+// The import-allowlist (no sibling-app / system / vendor imports) applies to
+// SANDBOXED app SOURCE only. A co-located bun test (`*.test.ts(x)`) is NOT
+// sandboxed app code — it runs under `bun test` (host realm) and legitimately
+// imports `bun:test` to assert the inert spec output of its app's widgets. The
+// DOM-ban itself STILL applies to test files (a test must not poke DOM either);
+// only the import-allowlist is relaxed. (App source files cannot import
+// `bun:test` because they'd ship that specifier into the compartment, which the
+// require map can't resolve — so the carve-out can't leak into real app code.)
+function isTestFile(file) {
+  const f = file.split(sep).join("/");
+  return f.endsWith(".test.ts") || f.endsWith(".test.tsx");
+}
 function isAppFile(file) {
-  return file.split(sep).join("/").includes("js/apps/");
+  return file.split(sep).join("/").includes("js/apps/") && !isTestFile(file);
 }
 
 // Is `node` lexically inside a `Webview({ onLoad: fn })` callback body?

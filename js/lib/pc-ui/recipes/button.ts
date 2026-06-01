@@ -1,44 +1,109 @@
-// Button recipe — library universals only. The base button style + the
-// `subtle` / `primary` emphasis variants. Apps that need more variants
-// extend in their own recipe and pass it to the widget (TBD widget API)
-// or call `defineRecipe` themselves.
+// Button recipe — the full variant matrix (spec §Widget catalog; Lessons-from-v1
+// #1: all 9 variants ship). This is the single source of the variant×base
+// composition the Button widget renders through (widget-variants-via-recipes:
+// declarative recipe, NOT hand-rolled per-widget if/else or lookup maps).
 //
-// Carried verbatim from branch claude/jolly-sagan-aH8AO
-// (js/lib/pc-ui-recipes/button.js), ported to TS: `defineStyleConfig` →
-// the already-carried `defineRecipe` (js/lib/pc-ui/recipe.ts). The
-// emotion style objects (VT323, token colors, &:hover / &:active /
-// &.is-active state branches) are unchanged — they resolve to a MERGED
-// StyleObject the widgets feed straight to emotion.
+// Shape note: the recipe owns baseStyle + the 9 `variants` (the variant axis).
+// SIZE is intentionally NOT a recipe axis here — defineRecipe applies sizes
+// AFTER variants (size wins; pinned by recipe.test.ts), but several variants
+// (link/mini/toolbar/help) define their OWN geometry that must win over the size
+// prop. So the widget applies SIZE_STYLE *before* the variant blob (baseStyle
+// carries no padding/font-size/min-height, so size and base never conflict).
+// State branches are emotion nested selectors (&:hover / &:active) inside each
+// style block — they resolve to a MERGED StyleObject the widget feeds to emotion.
+//
+// Derived from branch claude/jolly-sagan-aH8AO (js/lib/pc-ui-recipes/button.js,
+// base + subtle/primary) and EXPANDED to the v2 catalog with v1-matching values.
 import { defineRecipe } from "../recipe.ts";
 
 export const buttonRecipe = defineRecipe({
+  // The shared base every variant builds on: an inline-flex row, centered, with
+  // a pointer cursor and the inherited UI font. Token-only colors throughout.
+  // Carries NO padding/font-size/min-height — those are the size axis (applied
+  // by the widget) and the geometry-defining variants.
   baseStyle: {
-    fontFamily: '"VT323", monospace',
-    fontSize: 18,
-    padding: "8px 0",
-    border: "1px solid rgb(var(--c-accent) / 0.4)",
-    background: "var(--bg-button)",
-    color: "rgb(var(--c-fg) / 0.9)",
-    cursor: "var(--cursor-pointer)",
-    textAlign: "center",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "6px",
+    letterSpacing: "0.05em",
+    lineHeight: "18px",
     userSelect: "none",
+    cursor: "var(--cursor-pointer)",
+    border: "1px solid transparent",
+    color: "rgb(var(--c-fg) / 0.9)",
+    background: "var(--bg-button)",
+    borderColor: "rgb(var(--c-accent) / 0.4)",
     "&:hover": { background: "rgb(var(--c-accent) / 0.1)" },
     "&:active": { background: "rgb(var(--c-accent) / 0.18)" },
   },
   variants: {
+    default: {},
+    primary: {
+      background: "rgb(var(--c-accent) / 0.5)",
+      borderColor: "rgb(var(--c-accent) / 0.8)",
+      color: "rgb(var(--c-fg))",
+      "&:hover": { background: "rgb(var(--c-accent) / 0.6)" },
+      "&:active": { background: "rgb(var(--c-accent) / 0.7)" },
+    },
+    // Borderless until hover — a low-emphasis chrome button.
     subtle: {
-      background: "rgb(var(--c-accent) / 0.07)",
-      fontWeight: "600",
-      "&:hover": { background: "rgb(var(--c-accent) / 0.16)" },
-      "&.is-active": {
-        background: "rgb(var(--c-accent) / 0.28)",
-        color: "rgb(var(--c-fg) / 1)",
+      background: "transparent",
+      borderColor: "transparent",
+      "&:hover": {
+        background: "rgb(var(--c-accent) / 0.08)",
+        borderColor: "rgb(var(--c-accent) / 0.25)",
       },
     },
-    primary: {
-      background: "rgb(var(--c-accent) / 0.18)",
-      fontWeight: "600",
-      "&:hover": { background: "rgb(var(--c-accent) / 0.28)" },
+    // Fully transparent, text-link feel; tint only on hover.
+    ghost: {
+      background: "transparent",
+      borderColor: "transparent",
+      "&:hover": {
+        background: "rgb(var(--c-accent) / 0.1)",
+        borderColor: "rgb(var(--c-accent) / 0.3)",
+      },
+    },
+    // Renders as an inline accent link.
+    link: {
+      background: "transparent",
+      borderColor: "transparent",
+      color: "rgb(var(--c-accent))",
+      padding: "0",
+      minHeight: "0",
+      "&:hover": { background: "transparent", textDecoration: "underline" },
+    },
+    // Compact toolbar button.
+    toolbar: {
+      background: "var(--bg-button)",
+      borderColor: "rgb(var(--c-accent) / 0.3)",
+      padding: "2px 8px",
+      minHeight: "22px",
+      "&:hover": { background: "rgb(var(--c-accent) / 0.1)" },
+    },
+    // Tiny dense button (Winamp SHUF/REP feel).
+    mini: {
+      padding: "0 6px",
+      fontSize: "11px",
+      minHeight: "16px",
+      lineHeight: "1",
+    },
+    // Square icon button — padding collapsed in the widget's iconOnly merge.
+    iconOnly: {
+      background: "transparent",
+      borderColor: "transparent",
+      "&:hover": { background: "rgb(var(--c-accent) / 0.12)" },
+    },
+    // Classic round "?" help button.
+    help: {
+      borderRadius: "50%",
+      aspectRatio: "1 / 1",
+      padding: "0",
+      minWidth: "20px",
+      minHeight: "20px",
+      fontWeight: "bold",
+      borderColor: "rgb(var(--c-accent) / 0.6)",
     },
   },
+  defaultProps: { variant: "default" },
 });

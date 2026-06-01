@@ -1,43 +1,60 @@
-// Pins the carried button recipe (claude/jolly-sagan-aH8AO) — exact
-// base style + the subtle/primary variants with their &:hover / &:active
-// / &.is-active state branches.
+// Pins the button recipe — baseStyle + the 9-variant matrix (v2 catalog, v1
+// values). Size is NOT a recipe axis here (the widget applies it before the
+// variant blob; see button.ts). Token-only colors, state branches preserved.
 import { test, expect } from "bun:test";
 import { buttonRecipe } from "./button.ts";
 
-test("base style: VT323, token colors, hover/active branches", () => {
-  expect(buttonRecipe()).toEqual({
-    fontFamily: '"VT323", monospace',
-    fontSize: 18,
-    padding: "8px 0",
-    border: "1px solid rgb(var(--c-accent) / 0.4)",
-    background: "var(--bg-button)",
-    color: "rgb(var(--c-fg) / 0.9)",
+test("base style: inline-flex, token colors, hover/active branches, no geometry", () => {
+  const b = buttonRecipe(); // defaultProps → variant:"default" (empty), so == base
+  expect(b).toMatchObject({
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
     cursor: "var(--cursor-pointer)",
-    textAlign: "center",
-    userSelect: "none",
+    color: "rgb(var(--c-fg) / 0.9)",
+    background: "var(--bg-button)",
+    borderColor: "rgb(var(--c-accent) / 0.4)",
     "&:hover": { background: "rgb(var(--c-accent) / 0.1)" },
     "&:active": { background: "rgb(var(--c-accent) / 0.18)" },
   });
+  // Geometry (padding/font-size/min-height) is the size axis, not the base.
+  expect(b.padding).toBeUndefined();
+  expect(b.fontSize).toBeUndefined();
 });
 
-test("subtle variant overrides background + adds is-active branch", () => {
-  const out = buttonRecipe({ variant: "subtle" });
-  expect(out.background).toBe("rgb(var(--c-accent) / 0.07)");
-  expect(out.fontWeight).toBe("600");
-  expect(out["&:hover"]).toEqual({ background: "rgb(var(--c-accent) / 0.16)" });
-  expect(out["&.is-active"]).toEqual({
-    background: "rgb(var(--c-accent) / 0.28)",
-    color: "rgb(var(--c-fg) / 1)",
-  });
-  // Base keys not touched by the variant survive the merge.
-  expect(out.fontFamily).toBe('"VT323", monospace');
-  expect(out["&:active"]).toEqual({ background: "rgb(var(--c-accent) / 0.18)" });
-});
-
-test("primary variant overrides background + hover, keeps base active", () => {
+test("primary fills with accent, overrides hover/active", () => {
   const out = buttonRecipe({ variant: "primary" });
-  expect(out.background).toBe("rgb(var(--c-accent) / 0.18)");
-  expect(out.fontWeight).toBe("600");
-  expect(out["&:hover"]).toEqual({ background: "rgb(var(--c-accent) / 0.28)" });
-  expect(out["&:active"]).toEqual({ background: "rgb(var(--c-accent) / 0.18)" });
+  expect(out.background).toBe("rgb(var(--c-accent) / 0.5)");
+  expect(out.borderColor).toBe("rgb(var(--c-accent) / 0.8)");
+  expect(out.color).toBe("rgb(var(--c-fg))");
+  expect(out["&:hover"]).toEqual({ background: "rgb(var(--c-accent) / 0.6)" });
+  expect(out["&:active"]).toEqual({ background: "rgb(var(--c-accent) / 0.7)" });
+});
+
+test("ghost/subtle are transparent until hover; base keys survive the merge", () => {
+  const ghost = buttonRecipe({ variant: "ghost" });
+  expect(ghost.background).toBe("transparent");
+  expect(ghost.borderColor).toBe("transparent");
+  expect(ghost["&:hover"]).toMatchObject({ background: "rgb(var(--c-accent) / 0.1)" });
+  expect(ghost.display).toBe("inline-flex"); // base survives
+  expect(buttonRecipe({ variant: "subtle" }).background).toBe("transparent");
+});
+
+test("link is an accent inline link; mini/help carry their own geometry", () => {
+  const link = buttonRecipe({ variant: "link" });
+  expect(link.color).toBe("rgb(var(--c-accent))");
+  expect(link.padding).toBe("0");
+  expect(link["&:hover"]).toMatchObject({ textDecoration: "underline" });
+  expect(buttonRecipe({ variant: "mini" }).fontSize).toBe("11px");
+  expect(buttonRecipe({ variant: "help" }).borderRadius).toBe("50%");
+});
+
+test("every variant resolves token-only (no hex)", () => {
+  const variants = ["default", "primary", "subtle", "ghost", "link", "toolbar", "mini", "iconOnly", "help"];
+  for (const variant of variants) {
+    const s = buttonRecipe({ variant });
+    for (const [, v] of Object.entries(s)) {
+      if (typeof v === "string") expect(v).not.toMatch(/#[0-9a-f]{3,}/i);
+    }
+  }
 });

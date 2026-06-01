@@ -12,6 +12,7 @@
 // (change/input on Input/Checkbox/Radio/Range/NativeSelect) are projected to
 // the *value* (string / boolean / number) the app actually wants.
 import type { ElementSpec, BoxController, DragPayload, EffectAllowed, DropEffect } from "/js/lib/pc-ui/types.ts";
+import { getMountHook } from "/js/lib/pc-ui-dom/host-hooks.ts";
 
 // Props that carry HOST CALLBACKS (not real DOM attributes) and must be stripped
 // from the attr-apply pass — the impl consumes them directly. `_mount` is the
@@ -20,7 +21,12 @@ import type { ElementSpec, BoxController, DragPayload, EffectAllowed, DropEffect
 // host-realm pc-ui-dom widgets (the Window widget) attach it, to drive DOM
 // wiring that genuinely needs the node (window-manager registration, resize,
 // titlebar buttons) while still returning an inert spec the renderer realizes.
-const HOST_CALLBACK_ATTRS = new Set(["draw", "onPick", "options", "_mount"]);
+// Callback-bearing keys carried on `attrs` by the app-facing primitives
+// (Canvas.draw, FileInput.onPick, NativeSelect.options) — stripped from the
+// setAttribute pass and consumed directly. NOTE: the host-element hook is NOT
+// here anymore — it moved off `attrs` into the unforgeable host-hooks WeakMap
+// (host-hooks.ts) so an app can't forge/inject it (code-review CRITICAL #1/#3).
+const HOST_CALLBACK_ATTRS = new Set(["draw", "onPick", "options"]);
 // Attrs that must be set as DOM PROPERTIES (not setAttribute) to behave.
 const PROPERTY_ATTRS = new Set(["value", "checked", "readOnly", "disabled", "autofocus", "multiple"]);
 
@@ -158,9 +164,48 @@ function applyOptions(sel: HTMLSelectElement, options: unknown, value: unknown):
 // Wire a Canvas's host-realm `draw` callback against a 2D context (the DOM
 // backend's fallback paint path; the Skia binding lands with the canvas
 // backend). Runs after the element sizes itself.
+// Safe 2D drawing methods + props forwarded to app `draw` callbacks. The raw
+// CanvasRenderingContext2D is NEVER handed over: `ctx.canvas` is the live host
+// <canvas> and `ctx.canvas.ownerDocument.defaultView` is the host realm — a
+// full sandbox escape (Phase 1 code-review CRITICAL #2). Instead `draw` gets a
+// frozen facade exposing only the drawing API, with no `.canvas` and no path to
+// a DOM node — mirroring projectEvent / projectDragPayload. (The Phase-1 DOM
+// backend is a 2D fallback; the Skia surface replaces this with the canvas spec.)
+const CANVAS_METHODS = [
+  "save", "restore", "scale", "rotate", "translate", "transform", "setTransform", "resetTransform",
+  "clearRect", "fillRect", "strokeRect", "beginPath", "closePath", "moveTo", "lineTo",
+  "bezierCurveTo", "quadraticCurveTo", "arc", "arcTo", "ellipse", "rect", "roundRect",
+  "fill", "stroke", "clip", "isPointInPath", "isPointInStroke",
+  "fillText", "strokeText", "measureText",
+  "createLinearGradient", "createRadialGradient", "createConicGradient",
+  "getImageData", "putImageData", "createImageData", "setLineDash", "getLineDash",
+] as const;
+const CANVAS_PROPS = [
+  "fillStyle", "strokeStyle", "lineWidth", "lineCap", "lineJoin", "miterLimit", "lineDashOffset",
+  "font", "textAlign", "textBaseline", "direction", "globalAlpha", "globalCompositeOperation",
+  "shadowBlur", "shadowColor", "shadowOffsetX", "shadowOffsetY", "imageSmoothingEnabled",
+] as const;
+
+function makeDrawSurface(ctx: CanvasRenderingContext2D): object {
+  const surface: Record<string, unknown> = {};
+  const raw = ctx as unknown as Record<string, unknown>;
+  for (const m of CANVAS_METHODS) {
+    const fn = raw[m];
+    if (typeof fn === "function") surface[m] = (...args: unknown[]) => (fn as (...a: unknown[]) => unknown).apply(ctx, args);
+  }
+  for (const p of CANVAS_PROPS) {
+    Object.defineProperty(surface, p, {
+      enumerable: true,
+      get: () => raw[p],
+      set: (v) => { raw[p] = v; },
+    });
+  }
+  return Object.freeze(surface);
+}
+
 function applyCanvasDraw(canvas: HTMLCanvasElement, draw: (ctx: unknown) => void): void {
   const ctx = canvas.getContext("2d");
-  if (ctx) draw(ctx);
+  if (ctx) draw(makeDrawSurface(ctx));
 }
 
 // Wire a FileInput: hide it, project the file list on change, and expose a
@@ -175,6 +220,11 @@ function applyFileInput(input: HTMLInputElement, onPick: (files: File[]) => void
 // Apply a single attr to the element (property vs setAttribute), with the
 // camelCase→DOM-name fixups native elements need.
 function applyAttr(el: Element, name: string, value: unknown): void {
+  // Refuse inline event-handler attributes (onclick/onerror/onload/...). Real
+  // event wiring goes through the projected `on` map, never DOM attributes — so
+  // a forged app spec cannot inject an executable handler via attrs (Phase 1
+  // code-review CRITICAL #3).
+  if (/^on/i.test(name)) return;
   if (name === "scrollbar") {
     applyScrollbar(el as HTMLElement, String(value));
     return;
@@ -237,9 +287,9 @@ export function applyElementSpec(el: Element, spec: ElementSpec): void {
     spec.controllerRef(makeController(el as HTMLElement));
   }
 
-  // Host-realm element hook (pc-ui-dom widgets only — see HOST_CALLBACK_ATTRS).
-  // Fires AFTER attrs/events/controller so the wiring sees a fully-applied node.
-  if (typeof attrs._mount === "function") {
-    (attrs._mount as (el: HTMLElement) => void)(el as HTMLElement);
-  }
+  // Host-realm element hook (Window widget only). Read ONLY from the
+  // unforgeable host-private WeakMap keyed by this spec object — never from
+  // app-supplied attrs — so a forged or mutated spec can't trigger host-element
+  // wiring (Phase 1 code-review CRITICAL #1/#3). Fires last, on the applied node.
+  getMountHook(spec)?.(el as HTMLElement);
 }

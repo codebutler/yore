@@ -5,6 +5,7 @@
 // colors/cursors come from tokens/cursor vars (CLAUDE.md).
 import { test, expect } from "bun:test";
 import { Window, resolveWindowChrome, type WindowProps } from "./window.ts";
+import { getMountHook } from "../host-hooks.ts";
 import type { ElementSpec } from "/js/lib/pc-ui/types.ts";
 
 const base: WindowProps = { title: "Calc", width: 240, height: 320 };
@@ -129,13 +130,17 @@ function findClass(spec: ElementSpec, cls: string): ElementSpec | null {
   return null;
 }
 
-test("Window returns an inert ElementSpec (NEVER a DOM node)", () => {
+test("Window returns an inert ElementSpec (NEVER a DOM node); host hook is NOT app-reachable", () => {
   const w = Window(base);
   expect(w._pcui).toBe("el");
   expect(w.tag).toBe("div");
-  // The frame carries the wm key + the host-realm _mount hook on attrs.
-  expect(w.attrs?.["data-wm-key"]).toBe(w.attrs?.["data-wm-key"]);
-  expect(typeof (w.attrs as Record<string, unknown>)._mount).toBe("function");
+  expect(w.attrs?.["data-wm-key"]).toBeDefined();
+  // SECURITY (code-review CRITICAL #1): the host-element wiring hook must NOT
+  // ride on attrs (an app fully controls its App() return, so an attrs callback
+  // is forgeable/injectable). It lives in the host-private WeakMap, keyed by
+  // the spec object — present via getMountHook, absent from attrs.
+  expect((w.attrs as Record<string, unknown>)._mount).toBeUndefined();
+  expect(typeof getMountHook(w)).toBe("function");
 });
 
 test("Window tree contains titlebar (drag surface), body, and resize handle", () => {

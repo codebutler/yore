@@ -50,13 +50,28 @@ function isElementSpec(v: unknown): v is ElementSpec {
   return typeof v === "object" && v !== null && (v as { _pcui?: string })._pcui === "el";
 }
 
+// App() returns arbitrary data across the SES membrane, so realize must treat
+// every spec's `tag` as untrusted: a forged spec must not be able to create a
+// script / navigation / unsandboxed-external-load element (Phase 1 code-review
+// CRITICAL #3). Denied tags render as an inert <div>. Custom elements (cb-*)
+// and ordinary content/form tags pass through.
+const DENIED_TAGS = new Set([
+  "script", "iframe", "object", "embed", "link", "style", "meta", "base",
+  "frame", "frameset", "form", "input[type=image]",
+]);
+
 export function realize(spec: unknown): Node {
   // Solid's automatic JSX runtime wraps a component's `children` in a lazy
   // getter function (for reactivity). Resolve it the way Solid's own `insert`
   // does — call it and realize the result — rather than stringifying it.
   if (typeof spec === "function") return realize((spec as () => unknown)());
   if (isElementSpec(spec)) {
-    const el = document.createElement(spec.tag);
+    let tag = String(spec.tag);
+    if (DENIED_TAGS.has(tag.toLowerCase())) {
+      console.warn(`[pc-ui] refusing to realize <${tag}> — rendered inert <div>`);
+      tag = "div";
+    }
+    const el = document.createElement(tag);
     const cls = classFor(spec);
     if (cls) el.setAttribute("class", cls);
     // The host-realm primitive impl applies native attrs, wires projected

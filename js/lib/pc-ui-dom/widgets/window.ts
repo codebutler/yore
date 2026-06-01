@@ -26,6 +26,7 @@
 // exercised in Playwright.
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.ts";
+import { setMountHook } from "/js/lib/pc-ui-dom/host-hooks.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
 import {
   registerWindow,
@@ -369,13 +370,13 @@ export function Window(props: WindowProps): ElementSpec {
   // selectors match it. Box hardcodes tag:"div"; we override the inert spec's
   // tag host-side (this widget already lives in the DOM-exempt pc-ui-dom realm).
   if (isClustered(props)) frame.tag = "cb-window";
-  // The host-realm element hook wires interaction once the frame is realized;
-  // it rides on attrs (stripped before setAttribute by the impl), unreachable
-  // from the app compartment.
-  return withAttrs(frame, {
-    ...c.attrs,
-    _mount: (el: HTMLElement) => wireWindow(el, props, c),
-  });
+  const frameWithAttrs = withAttrs(frame, { ...c.attrs });
+  // The host-realm element hook wires interaction once the frame is realized.
+  // It is registered in a host-private WeakMap (host-hooks.ts) keyed by the
+  // spec OBJECT — NOT on attrs — so an app cannot forge it on a fabricated spec
+  // nor inject it by mutating a real one (Phase 1 code-review CRITICAL #1).
+  setMountHook(frameWithAttrs, (el: HTMLElement) => wireWindow(el, props, c));
+  return frameWithAttrs;
 }
 
 function renderTitlebar(c: ResolvedChrome): ElementSpec {

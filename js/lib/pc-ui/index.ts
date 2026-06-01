@@ -18,5 +18,7 @@ export { VStack, HStack, Grid } from "./widgets/stack.ts";
 export type { StackProps, GridProps } from "./widgets/stack.ts";
 export { Label } from "./widgets/label.ts";
 export type { LabelProps, LabelVariant, LabelSize } from "./widgets/label.ts";
+export { Icon } from "./widgets/icon.ts";
+export type { IconProps } from "./widgets/icon.ts";
 
 export { Window } from "./phase0-stubs.ts";

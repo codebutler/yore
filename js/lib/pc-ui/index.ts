@@ -54,6 +54,10 @@ export type { FolderViewProps, FolderEntry } from "/js/lib/pc-ui-dom/widgets/fol
 // validates a typed path via vfs.stat). Returns an inert spec.
 export { PathBar } from "/js/lib/pc-ui-dom/widgets/path-bar.ts";
 export type { PathBarProps } from "/js/lib/pc-ui-dom/widgets/path-bar.ts";
+// Table — declarative data grid (host-realm: sort-state signal + real table
+// elements) returning an inert spec. The v2 port of v1's <cb-table>.
+export { Table } from "/js/lib/pc-ui-dom/widgets/table.ts";
+export type { TableProps, TableColumn, TableAlign, TableSort } from "/js/lib/pc-ui-dom/widgets/table.ts";
 export { Tree } from "./widgets/tree.ts";
 export type { TreeProps, TreeNode, TreeSelectDetail, TreeToggleDetail } from "./widgets/tree.ts";
 export { FormField } from "./widgets/form-field.ts";

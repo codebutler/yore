@@ -20,5 +20,7 @@ export { Label } from "./widgets/label.ts";
 export type { LabelProps, LabelVariant, LabelSize } from "./widgets/label.ts";
 export { Icon } from "./widgets/icon.ts";
 export type { IconProps } from "./widgets/icon.ts";
+export { Button } from "./widgets/button.ts";
+export type { ButtonProps, ButtonVariant, ButtonSize } from "./widgets/button.ts";
 
 export { Window } from "./phase0-stubs.ts";

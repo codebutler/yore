@@ -58,10 +58,25 @@ export type { PathBarProps } from "/js/lib/pc-ui-dom/widgets/path-bar.ts";
 // elements) returning an inert spec. The v2 port of v1's <cb-table>.
 export { Table } from "/js/lib/pc-ui-dom/widgets/table.ts";
 export type { TableProps, TableColumn, TableAlign, TableSort } from "/js/lib/pc-ui-dom/widgets/table.ts";
+export { Spreadsheet } from "./widgets/spreadsheet.ts";
+export type { SpreadsheetProps } from "./widgets/spreadsheet.ts";
+export { Progress } from "./widgets/progress.ts";
+export type { ProgressProps, ProgressSize } from "./widgets/progress.ts";
 export { Tree } from "./widgets/tree.ts";
 export type { TreeProps, TreeNode, TreeSelectDetail, TreeToggleDetail } from "./widgets/tree.ts";
 export { FormField } from "./widgets/form-field.ts";
 export type { FormFieldProps } from "./widgets/form-field.ts";
+export { Autocomplete } from "./widgets/autocomplete.ts";
+export type { AutocompleteProps } from "./widgets/autocomplete.ts";
+export { TokenField } from "./widgets/token-field.ts";
+export type { TokenFieldProps } from "./widgets/token-field.ts";
+export { Identicon } from "./widgets/identicon.ts";
+export type { IdenticonProps } from "./widgets/identicon.ts";
+
+// Video — the box + control-bar chrome around a native <video> (host realm:
+// embeds a native stage; pure inert-spec builder). DOM-only media widget.
+export { Video } from "/js/lib/pc-ui-dom/widgets/video.ts";
+export type { VideoProps } from "/js/lib/pc-ui-dom/widgets/video.ts";
 
 // The real Window widget (Phase 1 Task 8). It lives under pc-ui-dom/** because
 // its interaction wiring (drag/resize/min/max/close, window-manager
@@ -77,3 +92,18 @@ export type { WindowProps, WindowRef, WindowDocumentChrome } from "/js/lib/pc-ui
 // in an implicit AppRoot({ id: manifestId }).
 export { AppRoot } from "./widgets/app-root.ts";
 export type { AppRootProps, ThemeOverride } from "./widgets/app-root.ts";
+
+// Dialog — the system alert/confirm/custom dialog chrome (window frame +
+// scanline titlebar + action row). A pure inert-spec builder; the imperative
+// pc-os/dialog facade composes it. The v2 port of v1's cb-window.cb-dialog
+// (js/dialog.js + css/cb-dialog.css).
+export { Dialog } from "./widgets/dialog.ts";
+export type { DialogProps, DialogButton, DialogButtonKind } from "./widgets/dialog.ts";
+
+// DocumentWindow — the file-backed editor window chrome (scanline titlebar +
+// four pixel-art chrome squares + the icon|label|chevron document-title pill +
+// the unsaved-changes close-button red tint + resize handle). A pure inert-spec
+// builder. The v2 port of v1's cb-window document chrome (js/document-window.js
+// + js/components/cb-window.js + css/cb-window.css).
+export { DocumentWindow } from "./widgets/document-window.ts";
+export type { DocumentWindowProps } from "./widgets/document-window.ts";

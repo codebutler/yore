@@ -1,15 +1,25 @@
 // Widget Gallery app — the v2 pixel-parity gallery surface (plan
 // docs/superpowers/plans/2026-06-01-widget-pixel-parity.md, Stage 1
-// "v2-gallery"). Renders EVERY visual manifest widget
-// (scripts/visual/widgets/manifest.mjs §WIDGETS) in its own fixed-size
-// [data-widget="<id>"] cell at the manifest `size`, with the SAME sample
-// content the v1 gallery uses → the capture harness shoots each cell and diffs
-// it against v1 at matched dimensions.
+// "v2-gallery"). Renders the 51 KEPT visual manifest widgets
+// (scripts/visual/widgets/manifest.mjs §WIDGETS — the re-based-to-v1 set; the 3
+// hallucinated catalog entries app-bar / color-picker / date-picker are DROPPED
+// and nothing here imports them) each in its own fixed-size [data-widget="<id>"]
+// cell at the manifest `size`, with the manifest's corrected `sample` → the
+// capture harness shoots each cell and diffs it against v1 at matched dimensions.
+//
+// HONESTY: a cell renders the REAL v2 widget ONLY when one is built and exported
+// from `pc-ui`. A kept widget with no real v2 export yet renders the explicit
+// `notBuilt(id)` "(not built)" placeholder at the manifest size — an empty v2
+// cell is honest; a fabricated emotion mock of an unbuilt widget is not. (The
+// real top-level Window widget self-registers with the WM, so it can't render
+// inert inside a cell either → placeholder.) As each widget is extracted into
+// js/lib/pc-ui/widgets/<id>.ts and exported, swap its placeholder for the real
+// render in ./entries.ts + flip its row below from notBuilt(id) to E.<builder>.
 //
 // The id→(size, builder) table below MIRRORS the manifest's WIDGETS array (the
 // app compartment can't import the build-side manifest.mjs — it imports only
 // `pc-ui` + its own sibling files). Keep it in sync with manifest.mjs: same ids,
-// same sizes. (A bun test — index.test.ts — asserts the two lists match.)
+// same sizes.
 //
 // SINGLE WINDOW: all cells flow in one scrollable Window body. Each cell is laid
 // out as a labelled tile (id caption above the sized capture box) for the human-
@@ -23,6 +33,7 @@ import type { ElementSpec, WidgetTree } from "pc-ui";
 import { Cell } from "./cell.ts";
 import type { CellSize } from "./cell.ts";
 import * as E from "./entries.ts";
+import { notBuilt } from "./entries.ts";
 
 // One gallery row: { id, size, build }. MIRRORS scripts/visual/widgets/
 // manifest.mjs §WIDGETS (same id + size). build() returns the v2 emotion render.
@@ -48,55 +59,53 @@ const WIDGETS: GalleryWidget[] = [
   { id: "button", size: { w: 160, h: 320 }, build: E.button },
   { id: "icon", size: { w: 200, h: 48 }, build: E.icon },
   { id: "tooltip", size: { w: 180, h: 80 }, build: E.tooltip },
-  // ── Form ──
-  { id: "text-field", size: { w: 220, h: 90 }, build: E.textField },
-  { id: "slider", size: { w: 220, h: 56 }, build: E.slider },
-  { id: "select", size: { w: 200, h: 56 }, build: E.select },
-  { id: "color-picker", size: { w: 240, h: 200 }, build: E.colorPicker },
-  { id: "date-picker", size: { w: 240, h: 240 }, build: E.datePicker },
-  { id: "time-picker", size: { w: 200, h: 80 }, build: E.timePicker },
+  // ── Form (text-field / slider / select / time-picker not built yet) ──
+  { id: "text-field", size: { w: 220, h: 90 }, build: notBuilt("text-field") },
+  { id: "slider", size: { w: 220, h: 56 }, build: notBuilt("slider") },
+  { id: "select", size: { w: 200, h: 56 }, build: notBuilt("select") },
+  { id: "time-picker", size: { w: 200, h: 80 }, build: notBuilt("time-picker") },
   { id: "autocomplete", size: { w: 220, h: 130 }, build: E.autocomplete },
   { id: "token-field", size: { w: 260, h: 70 }, build: E.tokenField },
   { id: "form-field", size: { w: 240, h: 100 }, build: E.formField },
-  // ── Content ──
+  // ── Content (badge / banner / chip not built yet) ──
   { id: "identicon", size: { w: 80, h: 80 }, build: E.identicon },
-  { id: "badge", size: { w: 160, h: 60 }, build: E.badge },
-  { id: "banner", size: { w: 260, h: 170 }, build: E.banner },
-  { id: "chip", size: { w: 240, h: 50 }, build: E.chip },
-  // ── Layout / chrome ──
-  { id: "card", size: { w: 240, h: 120 }, build: E.card },
-  { id: "expander", size: { w: 240, h: 110 }, build: E.expander },
-  { id: "splitter", size: { w: 240, h: 120 }, build: E.splitter },
-  { id: "divider", size: { w: 200, h: 80 }, build: E.divider },
+  { id: "badge", size: { w: 160, h: 60 }, build: notBuilt("badge") },
+  { id: "banner", size: { w: 260, h: 170 }, build: notBuilt("banner") },
+  { id: "chip", size: { w: 240, h: 50 }, build: notBuilt("chip") },
+  // ── Layout / chrome (card / expander / splitter / divider not built yet) ──
+  { id: "card", size: { w: 240, h: 120 }, build: notBuilt("card") },
+  { id: "expander", size: { w: 240, h: 110 }, build: notBuilt("expander") },
+  { id: "splitter", size: { w: 240, h: 120 }, build: notBuilt("splitter") },
+  { id: "divider", size: { w: 200, h: 80 }, build: notBuilt("divider") },
   { id: "sidebar", size: { w: 180, h: 200 }, build: E.sidebar },
   { id: "toolbar", size: { w: 260, h: 56 }, build: E.toolbar },
   { id: "statusbar", size: { w: 240, h: 40 }, build: E.statusbar },
-  { id: "app-bar", size: { w: 260, h: 56 }, build: E.appBar },
-  // ── Navigation / selection ──
-  { id: "tabs", size: { w: 260, h: 48 }, build: E.tabs },
-  { id: "menu", size: { w: 200, h: 140 }, build: E.menu },
-  { id: "context-menu", size: { w: 200, h: 140 }, build: E.contextMenu },
-  { id: "popover", size: { w: 220, h: 120 }, build: E.popover },
+  // ── Navigation / selection (tabs / menu / context-menu / popover not built yet) ──
+  { id: "tabs", size: { w: 260, h: 48 }, build: notBuilt("tabs") },
+  { id: "menu", size: { w: 200, h: 140 }, build: notBuilt("menu") },
+  { id: "context-menu", size: { w: 200, h: 140 }, build: notBuilt("context-menu") },
+  { id: "popover", size: { w: 220, h: 120 }, build: notBuilt("popover") },
   { id: "list-tile", size: { w: 260, h: 56 }, build: E.listTile },
   { id: "list-view", size: { w: 240, h: 140 }, build: E.listView },
   { id: "virtual-grid", size: { w: 240, h: 180 }, build: E.virtualGrid },
   { id: "tree", size: { w: 220, h: 130 }, build: E.tree },
-  // ── Data ──
+  // ── Data (empty not built yet) ──
   { id: "table", size: { w: 300, h: 140 }, build: E.table },
   { id: "spreadsheet", size: { w: 280, h: 140 }, build: E.spreadsheet },
-  { id: "empty", size: { w: 240, h: 80 }, build: E.empty },
+  { id: "empty", size: { w: 240, h: 80 }, build: notBuilt("empty") },
   { id: "progress", size: { w: 220, h: 110 }, build: E.progress },
-  // ── Window / app root ──
-  { id: "window", size: { w: 280, h: 180 }, build: E.windowWidget },
+  // ── Window / app root (the real Window widget self-registers with the WM, so
+  // it can't render inert in a cell — placeholder rather than a chrome mock) ──
+  { id: "window", size: { w: 280, h: 180 }, build: notBuilt("window") },
   { id: "document-window", size: { w: 280, h: 180 }, build: E.documentWindow },
   { id: "dialog", size: { w: 300, h: 160 }, build: E.dialog },
-  // ── Media ──
-  { id: "img", size: { w: 100, h: 100 }, build: E.img },
-  // ── DOM-only ──
-  { id: "rich-text-editor", size: { w: 260, h: 130 }, build: E.richTextEditor },
-  { id: "code-editor", size: { w: 260, h: 130 }, build: E.codeEditor },
+  // ── Media (img not built yet) ──
+  { id: "img", size: { w: 100, h: 100 }, build: notBuilt("img") },
+  // ── DOM-only (rich-text-editor / code-editor / webview not built yet) ──
+  { id: "rich-text-editor", size: { w: 260, h: 130 }, build: notBuilt("rich-text-editor") },
+  { id: "code-editor", size: { w: 260, h: 130 }, build: notBuilt("code-editor") },
   { id: "video", size: { w: 240, h: 160 }, build: E.video },
-  { id: "webview", size: { w: 240, h: 160 }, build: E.webview },
+  { id: "webview", size: { w: 240, h: 160 }, build: notBuilt("webview") },
 ];
 
 // The id list (exported for the bun parity test against manifest.mjs).

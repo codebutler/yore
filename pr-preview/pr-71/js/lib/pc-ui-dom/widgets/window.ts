@@ -674,8 +674,28 @@ function renderDocumentTitle(c: ResolvedChrome, props: WindowProps): ElementSpec
   );
 }
 
+// v1's cb-resize glyph: three nested diagonal lines in the bottom-right corner,
+// drawn in a 0 0 10 10 viewBox (css/cb-window.css cb-resize background-image).
+// v1 hardcodes the stroke per-theme (#284870 light / #a0c8ff dark); we instead
+// paint it as a CSS mask tinted with a token color so it flips with the theme
+// automatically — the same glyph geometry, token-driven. The SVG markup is
+// percent-encoded (angle-brackets/spaces) so the data: URI parses as a valid
+// mask source across browsers (an unencoded `<` silently fails the mask, which
+// clips the ::after to nothing). The mask is alpha-driven, so the path color is
+// irrelevant — the tint comes from backgroundColor below.
+const RESIZE_GLYPH_URL =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'>" +
+      "<path stroke='black' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>",
+  );
+
 function renderResizeHandle(c: ResolvedChrome): ElementSpec {
   const yOnly = c.resizeAxis === "y";
+  // The y-only handle is an edge grip (no diagonal glyph in v1 — clusters get a
+  // bare ns-resize edge). The both-axis handle matches v1's 10×10 corner box
+  // painting the diagonal-lines glyph.
+  const resizeMask = `url("${RESIZE_GLYPH_URL}") center / contain no-repeat`;
   const handle = Box({
     style: yOnly
       ? {
@@ -685,16 +705,27 @@ function renderResizeHandle(c: ResolvedChrome): ElementSpec {
           bottom: "0",
           height: c.utility ? "4px" : "6px",
           cursor: "var(--cursor-ns-resize)",
-          color: "var(--cb-resize-tint, transparent)",
         }
       : {
+          // v1 cb-resize: a 10×10 box pinned bottom-right, z-index 10, painting
+          // the three-diagonal-line glyph. The glyph is a ::after mask tinted
+          // via --cb-resize-tint (default accent/0.6, matching v1's #284870).
           position: "absolute",
           right: "0",
           bottom: "0",
-          width: c.utility ? "10px" : "14px",
-          height: c.utility ? "10px" : "14px",
+          width: "10px",
+          height: "10px",
+          zIndex: 10,
+          touchAction: "none",
           cursor: "var(--cursor-nwse-resize)",
-          color: "var(--cb-resize-tint, rgb(var(--c-accent) / 0.5))",
+          "&::after": {
+            content: '""',
+            position: "absolute",
+            inset: 0,
+            backgroundColor: "var(--cb-resize-tint, rgb(var(--c-accent) / 0.6))",
+            WebkitMask: resizeMask,
+            mask: resizeMask,
+          },
         },
   });
   return withAttrs(handle, {

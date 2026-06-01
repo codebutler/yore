@@ -45,6 +45,11 @@ export type { ListTileProps, ListTileLayout } from "./widgets/list-tile.ts";
 // signal — but returns an inert spec, so the compartment gets a pure builder.
 export { ListView } from "/js/lib/pc-ui-dom/widgets/list-view.ts";
 export type { ListViewProps } from "/js/lib/pc-ui-dom/widgets/list-view.ts";
+// FolderView is host-realm too (reads the VFS + subscribes to live changes +
+// owns selection) but likewise returns an inert spec — the directory-listing
+// body shared by Filer + the file picker.
+export { FolderView } from "/js/lib/pc-ui-dom/widgets/folder-view.ts";
+export type { FolderViewProps, FolderEntry } from "/js/lib/pc-ui-dom/widgets/folder-view.ts";
 export { Tree } from "./widgets/tree.ts";
 export type { TreeProps, TreeNode, TreeSelectDetail, TreeToggleDetail } from "./widgets/tree.ts";
 export { FormField } from "./widgets/form-field.ts";

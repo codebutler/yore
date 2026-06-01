@@ -6,6 +6,8 @@ import { adoptResetSheet } from "/js/lib/pc-ui-dom/base-sheets.ts";
 import { implicitlyWrap } from "/js/lib/pc-ui/widgets/app-root.ts";
 import { installPopupTriggers } from "/js/system/popup-registry.ts";
 import { openMenuAt } from "/js/lib/pc-ui-dom/menu-host.ts";
+import { init as initVFS } from "/js/vfs/index.js";
+import * as vfs from "/js/vfs/index.js";
 
 // The SW one-time-reload guard runs in index.html's inline loader (plain JS,
 // because boot.ts itself can only be served once the SW controls the page and
@@ -45,7 +47,9 @@ async function launchApp(id: string): Promise<HTMLElement> {
 // Debug hook for the Phase 0 acceptance spec: SES rejects dynamic import()
 // expressions in evaluated strings, so the Playwright spec can't re-import
 // these modules post-lockdown — it reaches them through this host-realm hook.
-(globalThis as { __pcBoot?: unknown }).__pcBoot = { launchApp, mountInBody, openMenuAt };
+// `vfs` is the curated host VFS (page realm, NOT the app compartment), so e2es
+// can seed/inspect the filesystem (FolderView / Filer) the same way.
+(globalThis as { __pcBoot?: unknown }).__pcBoot = { launchApp, mountInBody, openMenuAt, vfs };
 
 // Visible fault surfaces. The spec's real widgets (showSnackbar for app-load
 // failure, Bsod for system faults — §"Sandbox failure modes") land in later
@@ -91,6 +95,20 @@ async function main(): Promise<void> {
   // Wire the global popup close-triggers (Esc closes the topmost layer;
   // pointerdown outside a popup closes it) — see js/system/popup-registry.ts.
   installPopupTriggers(document);
+
+  // Bring up the VFS: open the IndexedDB store, seed the root inode, mount
+  // /Home as a live writable folder. Every file-backed app (Filer first, in
+  // Phase 2) needs this. Default-folder seeding (seedSystemDefaults) is heavier
+  // and lands when the apps that populate those folders do — init() alone gives
+  // a working, initially-bare /Home. A failure here is a system fault: surface
+  // it (a file app on a dead VFS would fail opaquely), but DON'T abort boot —
+  // VFS-free apps (hello, calc) still run.
+  try {
+    await initVFS();
+  } catch (err) {
+    console.error("[boot] VFS init failed", err);
+    paintFault("System fault: VFS init failed", describe(err), "#7a4a1f");
+  }
 
   // App-load failures (transpile syntax error, unmapped require, App() not a
   // function — all thrown by loadApp before render) are recoverable: log +

@@ -27,7 +27,21 @@ export async function loadApp(id: string): Promise<AppModule> {
     throw new Error(`app "${id}" required unmapped specifier: ${spec}`);
   });
 
-  const compartment = new Compartment({ globals: {}, __options__: true } as never);
+  // A safe `console` for the compartment. The compartment otherwise has NO
+  // globals (no document/window/fetch — gate D), but app code legitimately logs
+  // (debugging; many carried v1 apps call console.*), and without this those
+  // calls throw "Cannot read properties of undefined". This is a hardened
+  // FORWARDING facade (app-id prefixed) — it exposes no host object to the app
+  // (the methods take app data and print it; nothing host-realm is returned), so
+  // it opens no escape. Only the common methods; anything else is undefined.
+  const appConsole = harden({
+    log: (...args: unknown[]): void => console.log(`[${id}]`, ...args),
+    warn: (...args: unknown[]): void => console.warn(`[${id}]`, ...args),
+    error: (...args: unknown[]): void => console.error(`[${id}]`, ...args),
+    info: (...args: unknown[]): void => console.info(`[${id}]`, ...args),
+    debug: (...args: unknown[]): void => console.debug(`[${id}]`, ...args),
+  });
+  const compartment = new Compartment({ globals: { console: appConsole }, __options__: true } as never);
   // Wrap the CJS program in a factory so module/exports/require are scoped
   // locals, not compartment globals (keeps the global namespace clean).
   const factory = (compartment as { evaluate: (s: string) => unknown }).evaluate(

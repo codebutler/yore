@@ -1,43 +1,56 @@
-// FolderView probe (NOT a shipping app) — see scripts/visual/folder-view-e2e.mjs.
-// Lists /Home in the reactive icon grid: dblclick a folder navigates (path
-// signal → FolderView re-lists + re-subscribes), "Up" walks back, selection is
-// reported. Proves reactive navigation + vfs.subscribe live updates + selection.
-import { Window, Box, Text, Button, FolderView, createSignal } from "pc-ui";
+// FolderView + PathBar probe (NOT a shipping app) — a mini-Filer used by
+// scripts/visual/folder-view-e2e.mjs + scripts/visual/path-bar-e2e.mjs.
+// Owns a path-history stack (so Back/Forward/Up are exercised); FolderView lists
+// the current path, PathBar drives navigation. Proves reactive navigation,
+// vfs.subscribe live updates, selection, and the path-bar crumbs/type-a-path.
+import { Window, Box, FolderView, PathBar, createSignal } from "pc-ui";
 import type { FolderEntry } from "pc-ui";
 
 export function App() {
-  const [path, setPath] = createSignal("/Home");
+  // History stack + cursor — the host owns history; PathBar just reports intent.
+  const [hist, setHist] = createSignal(["/Home"]);
+  const [idx, setIdx] = createSignal(0);
+  const path = (): string => (hist() as string[])[idx() as number];
 
+  const goTo = (p: string): void => {
+    if (p === path()) return;
+    const h = (hist() as string[]).slice(0, (idx() as number) + 1);
+    h.push(p);
+    setHist(h);
+    setIdx(h.length - 1);
+  };
+  const goBack = (): void => {
+    if ((idx() as number) > 0) setIdx((idx() as number) - 1);
+  };
+  const goForward = (): void => {
+    if ((idx() as number) < (hist() as string[]).length - 1) setIdx((idx() as number) + 1);
+  };
   const goUp = (): void => {
-    const p = path() as string;
+    const p = path();
     const i = p.lastIndexOf("/");
-    if (i > 0) setPath(p.slice(0, i));
+    if (i > 0) goTo(p.slice(0, i));
   };
 
   return (
-    <Window title="Folder Probe" width={440} height={360}>
+    <Window title="Folder Probe" width={460} height={360}>
       <Box style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-        <Box
-          style={{
-            display: "flex",
-            gap: "6px",
-            padding: "6px",
-            alignItems: "center",
-            flex: "0 0 auto",
-          }}
-        >
-          <Button variant="default" size="sm" onClick={goUp}>
-            Up
-          </Button>
-          <Text style={{ fontFamily: "'VT323', monospace", fontSize: "14px" }}>
-            {() => path()}
-          </Text>
+        <Box style={{ display: "flex", padding: "6px", flex: "0 0 auto" }}>
+          <PathBar
+            path={() => path()}
+            onNavigate={goTo}
+            goBack={goBack}
+            goForward={goForward}
+            goUp={goUp}
+            canGoBack={() => (idx() as number) > 0}
+            canGoForward={() => (idx() as number) < (hist() as string[]).length - 1}
+            canGoUp={() => path() !== "/"}
+          />
         </Box>
         <FolderView
-          path={() => path() as string}
+          path={() => path()}
           multi
           onOpen={(entry: FolderEntry) => {
-            if (entry.type === "folder") setPath(entry.path);
+            if (entry.type === "folder") goTo(entry.path);
           }}
           onSelectionChange={(paths: Set<string>) =>
             console.log("[folder-probe] selected", [...paths])

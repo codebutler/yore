@@ -50,6 +50,10 @@ export type { ListViewProps } from "/js/lib/pc-ui-dom/widgets/list-view.ts";
 // body shared by Filer + the file picker.
 export { FolderView } from "/js/lib/pc-ui-dom/widgets/folder-view.ts";
 export type { FolderViewProps, FolderEntry } from "/js/lib/pc-ui-dom/widgets/folder-view.ts";
+// PathBar — Back/Forward/Up + breadcrumb/type-a-path toolbar (host-realm:
+// validates a typed path via vfs.stat). Returns an inert spec.
+export { PathBar } from "/js/lib/pc-ui-dom/widgets/path-bar.ts";
+export type { PathBarProps } from "/js/lib/pc-ui-dom/widgets/path-bar.ts";
 export { Tree } from "./widgets/tree.ts";
 export type { TreeProps, TreeNode, TreeSelectDetail, TreeToggleDetail } from "./widgets/tree.ts";
 export { FormField } from "./widgets/form-field.ts";

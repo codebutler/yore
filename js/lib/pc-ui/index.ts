@@ -1,6 +1,7 @@
 // The `pc-ui` module specifier (resolved by the SES module map).
-// Phase 1: the full 10-primitive port surface + styled() factory. Window/Label
-// remain Phase-0 stubs until Task 8 replaces them with the real widgets.
+// Phase 1: the full 10-primitive port surface + styled() factory + the
+// foundation widgets (VStack/HStack/Grid, Label, Icon, Button, Tooltip). Only
+// `Window` remains a Phase-0 stub until Task 8 replaces it with the real widget.
 export {
   Box, Text, Image, Canvas, Input, TextArea, Checkbox, Radio, Range,
   NativeSelect, FileInput,

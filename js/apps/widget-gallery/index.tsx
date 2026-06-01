@@ -33,7 +33,6 @@ import type { ElementSpec, WidgetTree } from "pc-ui";
 import { Cell } from "./cell.ts";
 import type { CellSize } from "./cell.ts";
 import * as E from "./entries.ts";
-import { notBuilt } from "./entries.ts";
 
 // One gallery row: { id, size, build }. MIRRORS scripts/visual/widgets/
 // manifest.mjs §WIDGETS (same id + size). build() returns the v2 emotion render.
@@ -59,8 +58,8 @@ const WIDGETS: GalleryWidget[] = [
   { id: "button", size: { w: 160, h: 320 }, build: E.button },
   { id: "icon", size: { w: 200, h: 48 }, build: E.icon },
   { id: "tooltip", size: { w: 180, h: 80 }, build: E.tooltip },
-  // ── Form (text-field not built yet) ──
-  { id: "text-field", size: { w: 220, h: 90 }, build: notBuilt("text-field") },
+  // ── Form ──
+  { id: "text-field", size: { w: 220, h: 90 }, build: E.textField },
   { id: "slider", size: { w: 220, h: 56 }, build: E.slider },
   { id: "select", size: { w: 200, h: 56 }, build: E.select },
   { id: "time-picker", size: { w: 200, h: 80 }, build: E.timePicker },
@@ -80,8 +79,8 @@ const WIDGETS: GalleryWidget[] = [
   { id: "sidebar", size: { w: 180, h: 200 }, build: E.sidebar },
   { id: "toolbar", size: { w: 260, h: 56 }, build: E.toolbar },
   { id: "statusbar", size: { w: 240, h: 40 }, build: E.statusbar },
-  // ── Navigation / selection (tabs not built yet) ──
-  { id: "tabs", size: { w: 260, h: 48 }, build: notBuilt("tabs") },
+  // ── Navigation / selection ──
+  { id: "tabs", size: { w: 260, h: 48 }, build: E.tabs },
   { id: "menu", size: { w: 200, h: 140 }, build: E.menu },
   { id: "context-menu", size: { w: 200, h: 140 }, build: E.contextMenu },
   { id: "popover", size: { w: 220, h: 120 }, build: E.popover },
@@ -94,18 +93,18 @@ const WIDGETS: GalleryWidget[] = [
   { id: "spreadsheet", size: { w: 280, h: 140 }, build: E.spreadsheet },
   { id: "empty", size: { w: 240, h: 80 }, build: E.empty },
   { id: "progress", size: { w: 220, h: 110 }, build: E.progress },
-  // ── Window / app root (the real Window widget self-registers with the WM, so
-  // it can't render inert in a cell — placeholder rather than a chrome mock) ──
-  { id: "window", size: { w: 280, h: 180 }, build: notBuilt("window") },
+  // ── Window / app root (windowPreview renders the real Window chrome inert —
+  // same pixels as the live Window, without WM self-registration) ──
+  { id: "window", size: { w: 280, h: 180 }, build: E.window },
   { id: "document-window", size: { w: 280, h: 180 }, build: E.documentWindow },
   { id: "dialog", size: { w: 300, h: 160 }, build: E.dialog },
-  // ── Media (img not built yet) ──
-  { id: "img", size: { w: 100, h: 100 }, build: notBuilt("img") },
-  // ── DOM-only (rich-text-editor / code-editor / webview not built yet) ──
-  { id: "rich-text-editor", size: { w: 260, h: 130 }, build: notBuilt("rich-text-editor") },
-  { id: "code-editor", size: { w: 260, h: 130 }, build: notBuilt("code-editor") },
+  // ── Media ──
+  { id: "img", size: { w: 100, h: 100 }, build: E.img },
+  // ── DOM-only ──
+  { id: "rich-text-editor", size: { w: 260, h: 130 }, build: E.richTextEditor },
+  { id: "code-editor", size: { w: 260, h: 130 }, build: E.codeEditor },
   { id: "video", size: { w: 240, h: 160 }, build: E.video },
-  { id: "webview", size: { w: 240, h: 160 }, build: notBuilt("webview") },
+  { id: "webview", size: { w: 240, h: 160 }, build: E.webview },
 ];
 
 // The id list (exported for the bun parity test against manifest.mjs).

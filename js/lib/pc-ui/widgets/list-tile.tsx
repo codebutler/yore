@@ -11,13 +11,16 @@
 // 28×28 flex-centered box tinted `rgb(var(--c-accent) / 0.85)` (its
 // --cb-glyph-accent), holding a 24×24 inner glyph (`.cb-glyph > .px-icon`). The
 // list layout uses v1's `.cb-folder-view-list-glyph` (18×18 box / 18px glyph).
-// v1's `.px-icon` paints `background-color: currentColor` masked by the glyph
-// SVG; the folder/list cell's resting tint is the wrapper's accent-0.85, so the
-// glyph reads in accent — NOT the dim-fg label color. When the icon name is one
-// v1's css/icons.css never defined (e.g. `px-file`, which has no `--icon`), the
-// mask is unset and v1 renders the inner box as a SOLID accent square — that
-// undefined-glyph fallback is the canonical file-tile render, reproduced here as
-// the inner glyph's solid `currentColor` fill (no mask).
+// The inner glyph is the Icon widget (recipes/icon.ts mask resolver): v1's
+// `.px-icon` paints `background-color: currentColor` masked by the glyph SVG, so
+// `px-folder` reads as the outlined folder shape, tinted by the wrapper's
+// accent-0.85 (NOT the dim-fg label color). When the icon name is one v1's
+// css/icons.css never defined (e.g. `px-file`, which has no `--icon`),
+// resolveIconUrl returns null → the Icon emits no mask and the box fills as a
+// SOLID accent square — exactly v1's undefined-glyph file-tile render. Earlier
+// the inner box was ALWAYS a solid square (it ignored the icon name), which
+// flattened every folder tile to a square and inflated the list-view /
+// virtual-grid diff; routing through Icon restores the real folder outline.
 //
 // SELECTED state is the accent-tint wash from v1's
 // `.cb-folder-view-tile.is-selected` (background: rgb(var(--c-accent) / 0.18) —
@@ -31,6 +34,7 @@
 // ElementSpec composed only from primitives + the Label widget.
 import { Box } from "../primitives.ts";
 import { Label } from "./label.tsx";
+import { Icon } from "./icon.tsx";
 import { listTileRecipe } from "../recipes/list-tile.ts";
 import type { BoxProps } from "../primitives.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
@@ -54,17 +58,26 @@ const ITEM_SELECTED_STYLE: StyleObject = {
   },
 };
 
-// The name label's per-layout shape. grid wraps + centers (v1
-// `.cb-folder-view-name`: max-width 76px, word-break, centered, line-height
-// 1.1); list is a single ellipsized line that fills the row.
+// The name label's per-layout shape. Both pin v1's tile text metrics, overriding
+// the Label widget's own size/variant axes (merged last in Label, so these win):
+//   - `fontSize: 13px` — v1's name span inherits `.cb-folder-view-tile`'s 13px,
+//     NOT the Label `size="sm"` default (12px).
+//   - `color: rgb(var(--c-fg) / 0.85)` — v1's tile fg alpha, vs the default Label
+//     variant's 0.9.
+// grid wraps + centers (v1 `.cb-folder-view-name`: max-width 76px, word-break,
+// centered, line-height 1.1); list is a single ellipsized line that fills the row.
 const LABEL_STYLE: Record<ListTileLayout, StyleObject> = {
   grid: {
+    fontSize: "13px",
+    color: "rgb(var(--c-fg) / 0.85)",
     textAlign: "center",
     wordBreak: "break-word",
     maxWidth: "76px",
     lineHeight: "1.1",
   },
   list: {
+    fontSize: "13px",
+    color: "rgb(var(--c-fg) / 0.85)",
     minWidth: 0,
     overflow: "hidden",
     whiteSpace: "nowrap",
@@ -73,11 +86,13 @@ const LABEL_STYLE: Record<ListTileLayout, StyleObject> = {
 };
 
 // Glyph child — v1's `.cb-glyph` wrapper (flex-centered, accent-0.85 tint) over
-// the inner glyph. The inner element is a SOLID accent square: it reproduces
-// v1's undefined-`px-icon` fallback (no `--icon` mask → `background-color:
-// currentColor` fills the box), which is exactly what the file-tile sample
-// renders. Sized per layout from GLYPH_BOX / GLYPH_ICON.
-function glyph(layout: ListTileLayout): ElementSpec {
+// the inner glyph. The inner element is the Icon widget keyed on the entry's
+// glyph name: a resolvable name (e.g. `px-folder`) paints the masked SVG outline
+// in the inherited accent tint, while an unmasked name (`px-file`) resolves to no
+// URL → Icon emits a SOLID accent square (v1's undefined-`px-icon` fallback, the
+// canonical file-tile render). currentColor flows from the wrapper, so both read
+// in accent. Sized per layout from GLYPH_BOX / GLYPH_ICON.
+function glyph(layout: ListTileLayout, name: string): ElementSpec {
   const box = GLYPH_BOX[layout];
   const icon = GLYPH_ICON[layout];
   return (
@@ -94,26 +109,18 @@ function glyph(layout: ListTileLayout): ElementSpec {
         color: "rgb(var(--c-accent) / 0.85)",
       }}
     >
-      <Box
-        style={{
-          width: `${icon}px`,
-          height: `${icon}px`,
-          flex: "0 0 auto",
-          // v1 `.px-icon` paints currentColor; with no `--icon` mask the box
-          // fills solid (the canonical file-tile glyph render).
-          background: "currentColor",
-        }}
-      />
+      <Icon name={name} size={icon} style={{ verticalAlign: "0" }} />
     </Box>
   ) as ElementSpec;
 }
 
 export interface ListTileProps extends Pick<BoxProps,
   "onClick" | "onDoubleClick" | "onContextMenu" | "onPointerDown" | "controllerRef"> {
-  // Glyph name. Currently a presence flag — when set, the tile renders v1's
-  // accent glyph box (the undefined-`px-icon` solid square the file-tile sample
-  // shows). Optional — a label-only tile renders without a glyph (some list rows
-  // are textual).
+  // Glyph name, resolved by recipes/icon.ts (e.g. "px-folder", "px-file"). Drives
+  // the masked Icon inside the accent glyph box: resolvable names paint the SVG
+  // outline, unmasked names (`px-file`) fall back to the solid accent square.
+  // Optional — a label-only tile renders without a glyph (some list rows are
+  // textual).
   icon?: string;
   label: string;
   selected?: boolean;
@@ -135,7 +142,7 @@ export function ListTile(props: ListTileProps): ElementSpec {
     ...props.style,
   };
 
-  const iconNode = props.icon ? glyph(layout) : null;
+  const iconNode = props.icon ? glyph(layout, props.icon) : null;
   const labelNode = (
     <Label size="sm" style={LABEL_STYLE[layout]}>{props.label}</Label>
   );

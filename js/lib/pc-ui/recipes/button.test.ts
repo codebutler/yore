@@ -23,13 +23,18 @@ test("base style: inline-flex, token colors, hover/active branches, no geometry"
   expect(b.fontSize).toBeUndefined();
 });
 
-test("primary fills with accent, overrides hover/active", () => {
+test("primary matches .cb-dialog-btn.primary (accent/0.18 fill, own geometry)", () => {
+  // v1's real primary = .cb-dialog-btn.primary (css/cb-dialog.css:89): accent/0.18
+  // fill, accent/0.7 border, accent/0.95 label, with the dialog button's own
+  // 15px / 3px 16px / 72px-min-width geometry carried by the variant.
   const out = buttonRecipe({ variant: "primary" });
-  expect(out.background).toBe("rgb(var(--c-accent) / 0.5)");
-  expect(out.borderColor).toBe("rgb(var(--c-accent) / 0.8)");
-  expect(out.color).toBe("rgb(var(--c-fg))");
-  expect(out["&:hover"]).toEqual({ background: "rgb(var(--c-accent) / 0.6)" });
-  expect(out["&:active"]).toEqual({ background: "rgb(var(--c-accent) / 0.7)" });
+  expect(out.background).toBe("rgb(var(--c-accent) / 0.18)");
+  expect(out.borderColor).toBe("rgb(var(--c-accent) / 0.7)");
+  expect(out.color).toBe("rgb(var(--c-accent) / 0.95)");
+  expect(out.fontSize).toBe("15px");
+  expect(out.padding).toBe("3px 16px");
+  expect(out.minWidth).toBe("72px");
+  expect(out["&:hover"]).toEqual({ background: "rgb(var(--c-accent) / 0.28)" });
 });
 
 test("ghost/subtle are transparent until hover; base keys survive the merge", () => {

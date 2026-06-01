@@ -358,6 +358,15 @@ function titlebarStyle(c: ResolvedChrome): StyleObject {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
+    // v1 chrome runs under a global `* { box-sizing: border-box }`, so the
+    // titlebar's `height: 20px` INCLUDES its 1px border-bottom (20px total box;
+    // 19px of pinstripe + the 1px line). v2 has no such global reset, so without
+    // an explicit border-box the content-box default makes the bar 21px tall —
+    // 1px too tall, which pushes the bottom border down a row AND shifts the
+    // 0deg pinstripe gradient's phase (it's measured from the box's bottom edge),
+    // landing the hatch on the opposite scanlines from v1. Pinning border-box
+    // restores both the height and the stripe phase to pixel parity.
+    boxSizing: "border-box",
     height: `var(--cb-titlebar-height, ${c.titlebarHeight}px)`,
     padding: "var(--cb-titlebar-padding, 0 6px)",
     // v1 pinstripe: a 1px-on/1px-off horizontal hatch in the accent color.
@@ -744,7 +753,10 @@ function renderDocumentTitle(c: ResolvedChrome, props: WindowProps): ElementSpec
 // drawn in a 0 0 10 10 viewBox (css/cb-window.css cb-resize background-image).
 // v1 hardcodes the stroke per-theme (#284870 light / #a0c8ff dark); we instead
 // paint it as a CSS mask tinted with a token color so it flips with the theme
-// automatically — the same glyph geometry, token-driven. The SVG markup is
+// automatically — the same glyph geometry, token-driven. v1's #284870 is the
+// dark ink (low blue), matched by the --c-fg token (40 60 120) at 0.6, NOT the
+// bluer --c-accent (40 70 140) — accent renders the grip too saturated against
+// v1. The SVG markup is
 // percent-encoded (angle-brackets/spaces) so the data: URI parses as a valid
 // mask source across browsers (an unencoded `<` silently fails the mask, which
 // clips the ::after to nothing). The mask is alpha-driven, so the path color is
@@ -777,7 +789,7 @@ function renderResizeHandle(c: ResolvedChrome): ElementSpec {
           : {
               // v1 cb-resize: a 10×10 box pinned bottom-right, z-index 10, painting
               // the three-diagonal-line glyph. The glyph is a ::after mask tinted
-              // via --cb-resize-tint (default accent/0.6, matching v1's #284870).
+              // via --cb-resize-tint (default --c-fg/0.6, matching v1's #284870 ink).
               position: "absolute",
               right: "0",
               bottom: "0",
@@ -790,7 +802,7 @@ function renderResizeHandle(c: ResolvedChrome): ElementSpec {
                 content: '""',
                 position: "absolute",
                 inset: 0,
-                backgroundColor: "var(--cb-resize-tint, rgb(var(--c-accent) / 0.6))",
+                backgroundColor: "var(--cb-resize-tint, rgb(var(--c-fg) / 0.6))",
                 WebkitMask: resizeMask,
                 mask: resizeMask,
               },

@@ -7,17 +7,18 @@ import type { ElementSpec } from "../types.ts";
 // with a glyph box + Label child. Selection is a [data-selected] data-attr +
 // accent-tint emotion — NOT the v1 `.is-selected` class. Assert tag/hooks, the
 // recipe layout values, the selected tint, the v1 `.cb-glyph` glyph box (28/24
-// grid, 18/18 list, accent-0.85 tint, solid currentColor inner square),
-// label/child forward, token-only colors, and no class. Visual rendering is the
-// spec-page baseline.
+// grid, 18/18 list, accent-0.85 tint) with the inner Icon — a real SVG mask for
+// resolvable names (px-folder) and a solid currentColor square for unmasked ones
+// (px-file) — label/child forward, token-only colors, and no class. Visual
+// rendering is the spec-page baseline.
 
 function children(t: ElementSpec): ElementSpec[] {
   return (t.children as ElementSpec[]).filter((c) => c && (c as ElementSpec)._pcui === "el");
 }
 
 // The glyph child is the `.cb-glyph` wrapper; its single element child is the
-// inner solid square (`.cb-glyph > .px-icon`). A lone child is stored as the
-// spec itself (not wrapped in an array), so normalize before reading.
+// inner Icon span (`.cb-glyph > .px-icon` equivalent). A lone child is stored as
+// the spec itself (not wrapped in an array), so normalize before reading.
 function innerGlyph(wrap: ElementSpec): ElementSpec {
   const kids = Array.isArray(wrap.children) ? wrap.children : [wrap.children];
   return (kids as ElementSpec[]).filter((c) => c && (c as ElementSpec)._pcui === "el")[0];
@@ -62,7 +63,7 @@ test("composes a `.cb-glyph` box + Label name; label text forwards", () => {
 
 test("glyph box sizes per layout (28/24 grid, 18/18 list), matching v1 .cb-glyph", () => {
   const grid = children(ListTile({ icon: "folder", label: "x" }))[0];
-  // Outer wrapper = v1 --cb-glyph-size (28px); inner solid square = --cb-glyph-icon (24px).
+  // Outer wrapper = v1 --cb-glyph-size (28px); inner Icon = --cb-glyph-icon (24px).
   expect(grid.style).toMatchObject({ width: "28px", height: "28px" });
   expect(innerGlyph(grid).style).toMatchObject({ width: "24px", height: "24px" });
   const list = children(ListTile({ icon: "folder", label: "x", layout: "list" }))[0];
@@ -70,12 +71,22 @@ test("glyph box sizes per layout (28/24 grid, 18/18 list), matching v1 .cb-glyph
   expect(innerGlyph(list).style).toMatchObject({ width: "18px", height: "18px" });
 });
 
-test("inner glyph is a solid currentColor square (v1 undefined-px-icon fallback)", () => {
+test("masked glyph: a resolvable name (px-folder) paints the SVG mask", () => {
+  // The inner glyph is the Icon widget keyed on the entry's name. `px-folder`
+  // resolves to a real SVG (recipes/icon.ts), so Icon emits a mask — v1's folder
+  // outline, NOT a solid square. This is the fix that restored the folder tile.
+  const inner = innerGlyph(children(ListTile({ icon: "px-folder", label: "Docs" }))[0]);
+  expect(inner.style!.mask).toContain("folder.svg");
+  expect(inner.style!.backgroundColor).toBe("currentColor");
+});
+
+test("unmasked glyph (px-file) → solid currentColor square, no mask (v1 fallback)", () => {
   // v1's file-tile sample uses `px-file`, which css/icons.css never defines, so
-  // the masked .px-icon falls back to a solid currentColor fill — reproduced as
-  // the inner square's `background: currentColor` (no mask).
-  const inner = innerGlyph(children(ListTile({ icon: "file", label: "report.txt" }))[0]);
-  expect(inner.style!.background).toBe("currentColor");
+  // the masked .px-icon falls back to a solid currentColor fill. resolveIconUrl
+  // returns null for it → Icon emits the box with `backgroundColor: currentColor`
+  // and no mask = the same solid square.
+  const inner = innerGlyph(children(ListTile({ icon: "px-file", label: "report.txt" }))[0]);
+  expect(inner.style!.backgroundColor).toBe("currentColor");
   expect(inner.style!.mask).toBeUndefined();
 });
 

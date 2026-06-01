@@ -4,6 +4,16 @@
 // covered exhaustively by the bun unit test (window.test.ts); this is the
 // DOM-only interaction the unit test can't observe. Standalone Playwright (named
 // *-e2e so `bun test` doesn't launch a browser); mirrors primitives-e2e.mjs.
+//
+// SELECTORS: the v2 Window is the `cb-window` TAG (so carried clusters.ts
+// selectors match) with data-attr hooks — NOT v1 `.cb-*` classes (the v2 model
+// is emotion + data-attrs, no classname hooks). Frame = `[data-wm-key]` (the
+// frame is a plain div unless clustered, when it becomes the `cb-window` tag —
+// so key off the per-window data-wm-key the WM stamps), titlebar =
+// `[data-titlebar]`, close = `[data-chrome="close"]`, body = `[data-window-body]`,
+// title = `[data-title-label]`, resize = `[data-wm-resize]`. (Earlier this file
+// queried v1 classes the v2 Window never emits and failed wholesale; the styling
+// side is covered by window-chrome-verify.mjs, the behavior by this file.)
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -57,7 +67,7 @@ try {
   const cleanup = () => page.evaluate(() => {
     for (const s of document.querySelectorAll("[data-modal-scrim]")) s.remove();
     for (const d of [...document.body.children]) {
-      if (d instanceof HTMLDivElement && d.shadowRoot?.querySelector(".cb-window")) d.remove();
+      if (d instanceof HTMLDivElement && d.shadowRoot?.querySelector("[data-wm-key]")) d.remove();
     }
   });
 
@@ -74,19 +84,19 @@ try {
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   }, sel);
   const frameStyle = () => host.evaluate((h) => {
-    const f = h.shadowRoot.querySelector(".cb-window");
+    const f = h.shadowRoot.querySelector("[data-wm-key]");
     return f ? { left: f.style.left, top: f.style.top, display: f.style.display } : null;
   });
   const exists = (sel) => host.evaluate((h, s) => !!h.shadowRoot.querySelector(s), sel);
 
   // 1. Chrome renders: frame + titlebar + close button + body + resize handle.
-  check("Window frame renders (.cb-window)", await exists(".cb-window"));
-  check("Titlebar renders (.cb-titlebar)", await exists(".cb-titlebar"));
-  check("Close button renders (.cb-close)", await exists(".cb-close"));
-  check("Body renders (.cb-window-body)", await exists(".cb-window-body"));
-  check("Resize handle renders (.cb-resize)", await exists(".cb-resize"));
+  check("Window frame renders ([data-wm-key])", await exists("[data-wm-key]"));
+  check("Titlebar renders ([data-titlebar])", await exists("[data-titlebar]"));
+  check("Close button renders ([data-chrome=close])", await exists('[data-chrome="close"]'));
+  check("Body renders ([data-window-body])", await exists("[data-window-body]"));
+  check("Resize handle renders ([data-wm-resize])", await exists("[data-wm-resize]"));
   {
-    const label = await host.evaluate((h) => h.shadowRoot.querySelector(".cb-title-label")?.textContent);
+    const label = await host.evaluate((h) => h.shadowRoot.querySelector("[data-title-label]")?.textContent);
     check("Titlebar shows the window label", label === "Hello", String(label));
   }
 
@@ -94,7 +104,7 @@ try {
   // pointer handler (data-wm-drag) owns the move; we drive a real pointer drag.
   const before = await frameStyle();
   {
-    const tb = await q(".cb-titlebar");
+    const tb = await q("[data-titlebar]");
     const startX = tb.x + tb.w / 2;
     const startY = tb.y + tb.h / 2;
     await page.mouse.move(startX, startY);
@@ -112,10 +122,10 @@ try {
 
   // 3. Close button removes the window from the DOM.
   {
-    const cb = await q(".cb-close");
+    const cb = await q('[data-chrome="close"]');
     await page.mouse.click(cb.x + cb.w / 2, cb.y + cb.h / 2);
     await page.waitForTimeout(60);
-    check("Close button removes the window", !(await exists(".cb-window")));
+    check("Close button removes the window", !(await exists("[data-wm-key]")));
   }
 
   // 4. MODAL SCRIM blocks interaction with the window behind it. The
@@ -187,11 +197,11 @@ try {
       return { x: r.x, y: r.y, w: r.width, h: r.height };
     }, sel);
     const dFramePos = () => dHost.evaluate((h) => {
-      const f = h.shadowRoot.querySelector(".cb-window");
+      const f = h.shadowRoot.querySelector("[data-wm-key]");
       return { left: f.style.left, top: f.style.top };
     });
 
-    check("dragAnywhere window has no titlebar", !(await dRect(".cb-titlebar")));
+    check("dragAnywhere window has no titlebar", !(await dRect("[data-titlebar]")));
     const beforeBody = await dFramePos();
     const dbody = await dRect(".drag-body");
     await page.mouse.move(dbody.x + dbody.w / 2, dbody.y + dbody.h / 2);
@@ -233,9 +243,9 @@ try {
       await new Promise((r) => setTimeout(r, 30));
       return h;
     });
-    const cExists = () => cHost.evaluate((h) => !!h.shadowRoot.querySelector(".cb-window"));
+    const cExists = () => cHost.evaluate((h) => !!h.shadowRoot.querySelector("[data-wm-key]"));
     const cClose = () => cHost.evaluate((h) => {
-      const el = h.shadowRoot.querySelector(".cb-close");
+      const el = h.shadowRoot.querySelector('[data-chrome="close"]');
       const r = el.getBoundingClientRect();
       return { x: r.x, y: r.y, w: r.width, h: r.height };
     });
@@ -258,7 +268,7 @@ try {
     return h;
   });
   const fb = await shotHost.evaluate((h) => {
-    const f = h.shadowRoot.querySelector(".cb-window");
+    const f = h.shadowRoot.querySelector("[data-wm-key]");
     const r = f.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   });

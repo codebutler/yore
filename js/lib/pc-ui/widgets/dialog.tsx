@@ -197,13 +197,23 @@ export function Dialog(props: DialogProps = {}): ElementSpec {
       </Box>
 
       {/* ── Body region: owns the window's bottom 1px accent edge (v1's cb-body
-          ::after line). The frame itself carries no bottom border. ─────────── */}
+          ::after line). The frame itself carries no bottom border.
+
+          The accent edge is an ABSOLUTELY-POSITIONED 1px overlay (the
+          `::after` Box below), NOT a `border-bottom` on this region. v1 renders
+          it as `cb-body::after { position: absolute; bottom: 0; height: 1px }`
+          (css/cb-window.css:59-67) precisely so it consumes ZERO layout height.
+          A real `border-bottom` here adds a 1px layout row beneath the action
+          row's 12px bottom padding; because the frame is shrink-to-fit, that
+          extra row pushed the whole button block UP 1px (button top y=110 vs
+          v1's y=111), tracking the button labels' glyph AA off by a row. The
+          overlay restores v1's pixel-identical button-block placement. ─────── */}
       <Box
         style={{
+          position: "relative",
           flex: "1 1 auto",
           display: "flex",
           flexDirection: "column",
-          borderBottom: "1px solid rgb(var(--c-accent) / 0.55)",
         }}
       >
         {/* ── Body: message text (or custom node) ─────────────────────────── */}
@@ -230,6 +240,19 @@ export function Dialog(props: DialogProps = {}): ElementSpec {
             </Box>
           ))}
         </Box>
+
+        {/* v1's cb-body::after — the 1px accent bottom edge as a zero-height
+            overlay (see the body-region note above). */}
+        <Box
+          style={{
+            position: "absolute",
+            left: "0",
+            right: "0",
+            bottom: "0",
+            height: "1px",
+            background: "rgb(var(--c-accent) / 0.55)",
+          }}
+        />
       </Box>
     </Box>
   ) as ElementSpec;

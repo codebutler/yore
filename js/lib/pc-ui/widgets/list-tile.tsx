@@ -22,10 +22,15 @@
 // flattened every folder tile to a square and inflated the list-view /
 // virtual-grid diff; routing through Icon restores the real folder outline.
 //
-// SELECTED state is the accent-tint wash from v1's
-// `.cb-folder-view-tile.is-selected` (background: rgb(var(--c-accent) / 0.18) —
-// wash ONLY; the dashed outline is the separate cb-desktop-icon component, not
-// the folder/list cell, so it is NOT applied here). Expressed as emotion off the
+// SELECTED state is v1's `.cb-folder-view-tile.is-selected`
+// (css/cb-folder-view.css): the accent-tint wash (background: rgb(var(--c-accent)
+// / 0.18)) AND a 1px dashed accent marquee outline (outline: 1px dashed
+// rgb(var(--c-accent) / 0.55)) around the cell. Earlier this carried the wash
+// only — the outline was wrongly attributed to the separate cb-desktop-icon
+// component, but the folder/list cell rule itself draws it, so the selected grid
+// tile lost its marquee (the virtual-grid parity hole). The grid cell carries no
+// `overflow: hidden`, and the outline draws at the border-box edge inside the
+// surrounding 8px grid gap, so it renders unclipped. Expressed as emotion off the
 // `selected` prop and surfaced as a [data-selected] hook, NOT the v1
 // `.is-selected` class (v2 rule: selection is a data-attr, emotion paints; no
 // classnames as selector hooks). No hover fill (v1 tiles have none).
@@ -47,14 +52,17 @@ export type ListTileLayout = "grid" | "list";
 const GLYPH_BOX: Record<ListTileLayout, number> = { grid: 28, list: 18 };
 const GLYPH_ICON: Record<ListTileLayout, number> = { grid: 24, list: 18 };
 
-// SELECTED visual — the accent wash from v1's `.cb-folder-view-tile.is-selected`
-// (background only). Carried under the [data-selected] branch (the sidebar.ts
-// idiom) so the selected look keys off the SAME data attr we stamp — never the
-// v1 `.is-selected` class. Always part of the style; the attr's presence toggles
-// whether it matches. Token-only color.
+// SELECTED visual — v1's `.cb-folder-view-tile.is-selected` (the accent wash AND
+// the dashed marquee outline). Carried under the [data-selected] branch (the
+// sidebar.ts idiom) so the selected look keys off the SAME data attr we stamp —
+// never the v1 `.is-selected` class. Always part of the style; the attr's
+// presence toggles whether it matches. The outline (not a border) draws outside
+// the border box without reflowing the cell and sits in the grid gap, so it
+// shows even though the scroller clips overflow. Token-only colors.
 const ITEM_SELECTED_STYLE: StyleObject = {
   "&[data-selected]": {
     background: "rgb(var(--c-accent) / 0.18)",
+    outline: "1px dashed rgb(var(--c-accent) / 0.55)",
   },
 };
 

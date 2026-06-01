@@ -4,36 +4,74 @@ import { transpileToCjs } from "./transpile.ts";
 
 export type AppModule = { App: () => unknown };
 
-// Fetch the app's raw .tsx source, transpile it to CommonJS host-side, and
-// evaluate it inside a SES Compartment with endowments:{} and a `require`
-// bound to the pc-ui/pc-os module map. The compartment has no document/window/
-// fetch/indexedDB reachable (gate D) — only the mapped specifiers + the inert
-// widget spec its App() returns cross the membrane.
+// Load an app into a SES Compartment and return its module exports. The app's
+// .tsx source is fetched (?raw=1 → untranspiled) + transpiled to CommonJS
+// host-side, then evaluated with `require` bound to (a) the pc-ui/pc-os module
+// map and (b) the app's OWN relative modules (an app is multi-file: index.tsx +
+// engine.ts + …). The compartment has no document/window/fetch/indexedDB
+// reachable (gate D) — only mapped specifiers + the inert spec App() returns
+// cross the membrane.
 //
-// NOTE on the API shape: this SES build ships no native ModuleSource, so the
-// documented `compartment.import()` ESM path is unavailable. We evaluate a CJS
-// program (`compartment.evaluate`) instead — the spike-pinned contract (sealed
-// DOM, host-realm reactivity, inert specs) holds regardless of which API does
-// the evaluation.
+// Relative imports within an app: `require` is synchronous but fetch is not, so
+// we PRE-LOAD the whole app module graph (entry + transitive `./` / `../` deps)
+// up front, then a sync require resolves among the pre-loaded sources. Modules
+// evaluate lazily on first require, cached by resolved path (circular-safe:
+// the exports object is registered before the factory runs).
+//
+// This SES build ships no native ModuleSource, so we evaluate a CJS program
+// (`compartment.evaluate`) rather than the ESM `compartment.import()` path.
+
+const isRelative = (spec: string): boolean => spec.startsWith("./") || spec.startsWith("../");
+
+// Resolve a relative specifier against the importing module's absolute path.
+function resolveModulePath(fromPath: string, spec: string): string {
+  return new URL(spec, `app:${fromPath}`).pathname;
+}
+
+// Every relative require(...) in a transpiled CJS module (so we can pre-fetch
+// the dep graph). Matches require("./x") / require('../y').
+const RELATIVE_REQUIRE = /require\(\s*(['"])(\.\.?\/[^'"]+)\1\s*\)/g;
+
+// Recursively fetch + transpile the entry and all its transitive relative deps
+// into `sources` (resolvedPath → CJS). Async; runs before any evaluation.
+async function loadSources(
+  path: string,
+  sources: Map<string, string>,
+  id: string,
+  confine: (resolved: string) => string,
+): Promise<void> {
+  if (sources.has(path)) return;
+  const res = await fetch(`${path}?raw=1`, { cache: "no-cache" });
+  if (!res.ok) throw new Error(`app "${id}" module fetch failed: ${path} (${res.status})`);
+  const cjs = transpileToCjs(await res.text(), path);
+  sources.set(path, cjs);
+  const deps = new Set<string>();
+  for (const m of cjs.matchAll(RELATIVE_REQUIRE)) deps.add(confine(resolveModulePath(path, m[2])));
+  for (const dep of deps) await loadSources(dep, sources, id, confine);
+}
+
 export async function loadApp(id: string): Promise<AppModule> {
-  const path = `/js/apps/${id}/index.tsx`;
-  // `?raw` makes the SW serve the source untranspiled so we transpile to CJS.
-  const src = await (await fetch(`${path}?raw=1`, { cache: "no-cache" })).text();
-  const cjs = transpileToCjs(src, path);
+  const entryPath = `/js/apps/${id}/index.tsx`;
+  // CONFINEMENT: an app's relative imports may only reach its OWN directory.
+  // Without this, `require("../../system/…")` would fetch + evaluate arbitrary
+  // host source inside the compartment — apps must compose from their own files
+  // + the module-map specifiers, nothing else (no cross-app, no system reach).
+  const appDir = `/js/apps/${id}/`;
+  const confine = (resolved: string): string => {
+    if (!resolved.startsWith(appDir)) {
+      throw new Error(`app "${id}" relative import escapes its directory: ${resolved}`);
+    }
+    return resolved;
+  };
+  const sources = new Map<string, string>();
+  await loadSources(entryPath, sources, id, confine);
 
-  const moduleMap = buildModuleMap(id);
-  const require = harden((spec: string): object => {
-    if (Object.prototype.hasOwnProperty.call(moduleMap, spec)) return moduleMap[spec];
-    throw new Error(`app "${id}" required unmapped specifier: ${spec}`);
-  });
+  const baseModuleMap = buildModuleMap(id);
 
-  // A safe `console` for the compartment. The compartment otherwise has NO
-  // globals (no document/window/fetch — gate D), but app code legitimately logs
-  // (debugging; many carried v1 apps call console.*), and without this those
-  // calls throw "Cannot read properties of undefined". This is a hardened
-  // FORWARDING facade (app-id prefixed) — it exposes no host object to the app
-  // (the methods take app data and print it; nothing host-realm is returned), so
-  // it opens no escape. Only the common methods; anything else is undefined.
+  // A safe `console` for the compartment (otherwise globals are {} — gate D — so
+  // app console.* would throw). Hardened FORWARDING facade (app-id prefixed); it
+  // exposes no host object (takes app data, prints, returns nothing host-realm),
+  // so it opens no escape.
   const appConsole = harden({
     log: (...args: unknown[]): void => console.log(`[${id}]`, ...args),
     warn: (...args: unknown[]): void => console.warn(`[${id}]`, ...args),
@@ -42,20 +80,39 @@ export async function loadApp(id: string): Promise<AppModule> {
     debug: (...args: unknown[]): void => console.debug(`[${id}]`, ...args),
   });
   const compartment = new Compartment({ globals: { console: appConsole }, __options__: true } as never);
-  // Wrap the CJS program in a factory so module/exports/require are scoped
-  // locals, not compartment globals (keeps the global namespace clean).
-  const factory = (compartment as { evaluate: (s: string) => unknown }).evaluate(
-    `(function (module, exports, require) {\n${cjs}\n})`,
-  ) as (
-    m: { exports: Record<string, unknown> },
-    e: Record<string, unknown>,
-    r: typeof require,
-  ) => void;
 
-  const moduleObj = { exports: {} as Record<string, unknown> };
-  factory(moduleObj, moduleObj.exports, require);
+  // resolvedPath → module exports (cached; circular-safe).
+  const evaluated = new Map<string, Record<string, unknown>>();
 
-  const App = moduleObj.exports.App;
+  function evalModule(path: string): Record<string, unknown> {
+    const cached = evaluated.get(path);
+    if (cached) return cached;
+    const cjs = sources.get(path);
+    if (cjs == null) throw new Error(`app "${id}" module not pre-loaded: ${path}`);
+    const moduleObj = { exports: {} as Record<string, unknown> };
+    // Register BEFORE running the factory so a circular require returns the
+    // (partial) exports rather than re-evaluating.
+    evaluated.set(path, moduleObj.exports);
+    // Wrap as a factory so module/exports/require are scoped locals.
+    const factory = (compartment as { evaluate: (s: string) => unknown }).evaluate(
+      `(function (module, exports, require) {\n${cjs}\n})`,
+    ) as (m: { exports: Record<string, unknown> }, e: Record<string, unknown>, r: (s: string) => object) => void;
+    factory(moduleObj, moduleObj.exports, makeRequire(path));
+    // A module may reassign module.exports wholesale.
+    evaluated.set(path, moduleObj.exports);
+    return moduleObj.exports;
+  }
+
+  function makeRequire(fromPath: string): (spec: string) => object {
+    return harden((spec: string): object => {
+      if (isRelative(spec)) return evalModule(confine(resolveModulePath(fromPath, spec)));
+      if (Object.prototype.hasOwnProperty.call(baseModuleMap, spec)) return baseModuleMap[spec];
+      throw new Error(`app "${id}" required unmapped specifier: ${spec}`);
+    });
+  }
+
+  const exports = evalModule(entryPath);
+  const App = exports.App;
   if (typeof App !== "function") {
     throw new Error(`app "${id}" must export a function App()`);
   }

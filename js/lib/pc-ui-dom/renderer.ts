@@ -1,5 +1,5 @@
 import { createRenderer, ErrorBoundary } from "/vendor/solid/solid.mjs";
-import { withActiveCss, activeCss } from "./active-emotion.ts";
+import { withActiveCss, activeCss, getActiveCss } from "./active-emotion.ts";
 import { globalCss } from "./global-emotion.ts";
 import { applyElementSpec } from "./primitives-impl.ts";
 import type { ElementSpec } from "/js/lib/pc-ui/primitives.ts";
@@ -125,7 +125,17 @@ function appendChildren(parent: Node, children: unknown): void {
     // insert defers the accessor into its own render-effect so the signals it
     // reads re-run only this binding.
     const marker = parent.appendChild(document.createTextNode(""));
-    insert(parent, () => toInsertable((children as () => unknown)()), marker);
+    // Capture the active window css NOW (we're inside the synchronous render
+    // scope). The insert effect re-runs LATER (on a signal change), outside that
+    // scope — so re-establish the css before realize() resolves any style:{}, or
+    // a reactive re-render of a STYLED spec throws "activeCss called outside a
+    // window render scope". (A string/text child needs no css; the wrap is cheap
+    // and correct for both.)
+    const css = getActiveCss();
+    const accessor = css
+      ? (): unknown => withActiveCss(css, () => toInsertable((children as () => unknown)()))
+      : (): unknown => toInsertable((children as () => unknown)());
+    insert(parent, accessor, marker);
     return;
   }
   if (Array.isArray(children)) {

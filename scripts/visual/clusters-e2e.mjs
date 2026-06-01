@@ -116,7 +116,24 @@ try {
     const cascade = closeCascade(lead).map((m) => m.getAttribute("name"));
     const cascadeOk = cascade.length === 2 && cascade[cascade.length - 1] === "Amp";
 
-    return { attrsOk, snappedRight, topAligned, subL, subT, leadR, leadT, stateOk, cascade, cascadeOk };
+    // A group name with CSS-special chars (a `"`) must NOT throw — getClusterState
+    // / closeCascade query `cb-window[group]` and filter in JS, not interpolate the
+    // name into a selector (regression for the unescaped-interpolation finding).
+    let injectionThrew = false;
+    let injectionState = null;
+    try {
+      const evil = mk(700, 100, 100, 80);
+      applyClusterAttrs(evil, { title: "Evil", group: 'a"]b', groupLead: true });
+      injectionState = getClusterState('a"]b');
+      closeCascade(evil);
+      evil.remove();
+    } catch {
+      injectionThrew = true;
+    }
+    const injectionOk =
+      !injectionThrew && injectionState && injectionState.members.length === 1;
+
+    return { attrsOk, snappedRight, topAligned, subL, subT, leadR, leadT, stateOk, cascade, cascadeOk, injectionOk };
   });
 
   check("applyClusterAttrs stamps the carried attribute shape", result.attrsOk);
@@ -127,6 +144,7 @@ try {
   check("getClusterState reports lead + 2 members + dock topology", result.stateOk);
   check("lead close cascades to the whole cluster (lead last)", result.cascadeOk,
     JSON.stringify(result.cascade));
+  check("group name with CSS-special chars does not throw the cluster query", result.injectionOk);
   check("zero console errors", consoleErrors.length === 0, consoleErrors.join(" | "));
 
   await browser.close();

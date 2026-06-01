@@ -136,9 +136,22 @@ export interface ClusterState {
   members: ClusterMember[];
 }
 
+// Find every realized `cb-window` frame in `group`. The group name is
+// app-controlled (WindowProps.group), so it must NOT be interpolated into a CSS
+// attribute selector: a value with a `"`, `\`, `]`, or other CSS-special char
+// makes the selector invalid and querySelectorAll THROWS a SyntaxError — which,
+// in closeCascade's `void close()` path, surfaces as an unhandled rejection that
+// aborts the cluster teardown midway. Query the attribute-presence selector
+// (always valid) and filter by exact value in JS instead.
+function clusterFrames(group: string): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>("cb-window[group]")).filter(
+    (f) => f.getAttribute("group") === group,
+  );
+}
+
 export function getClusterState(group: string): ClusterState {
   if (!group) return { lead: null, members: [] };
-  const frames = Array.from(document.querySelectorAll<HTMLElement>(`cb-window[group="${group}"]`));
+  const frames = clusterFrames(group);
   let lead: { name: string } | null = null;
   const members: ClusterMember[] = frames.map((f) => {
     const name = f.getAttribute("name") ?? "";
@@ -173,7 +186,7 @@ export function closeCascade(frame: HTMLElement): HTMLElement[] {
     return [frame];
   }
   // Lead: the whole cluster closes.
-  const members = Array.from(document.querySelectorAll<HTMLElement>(`cb-window[group="${group}"]`));
+  const members = clusterFrames(group);
   for (const m of members) m.dataset.userClosed = "1";
   // Lead last so subordinates unregister before the lead's reflow root vanishes.
   const subs = members.filter((m) => !m.hasAttribute("group-lead"));

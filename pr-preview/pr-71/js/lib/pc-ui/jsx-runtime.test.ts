@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import { jsx, jsxs, Fragment } from "./jsx-runtime.ts";
+import { buildSpec } from "./primitives/spec.ts";
 
 // The CUSTOM inert-spec jsx (NOT Solid's, which RESOLVED function children at
 // build time and broke reactive bindings). jsx(Widget, props) calls the widget
@@ -7,7 +8,17 @@ import { jsx, jsxs, Fragment } from "./jsx-runtime.ts";
 // renderer needs to wire it as a reactive slot). The DOM behaviour is proven
 // end-to-end by reactive-e2e / hello-e2e.
 
-type Spec = { _pcui?: string; tag?: string; children?: unknown; attrs?: unknown; got?: unknown };
+type Spec = {
+  _pcui?: string;
+  tag?: string;
+  children?: unknown;
+  attrs?: Record<string, unknown>;
+  on?: Record<string, unknown>;
+  controllerRef?: unknown;
+  style?: unknown;
+  class?: unknown;
+  got?: unknown;
+};
 
 test("jsx calls a widget function with its props and returns its spec", () => {
   const Widget = (p: Record<string, unknown>): unknown => ({ _pcui: "el", tag: "div", got: p });
@@ -43,11 +54,55 @@ test("intrinsic string tag → minimal inert ElementSpec (style/class lifted, re
     class: "c",
     id: "x",
     children: "k",
-  }) as Spec & { style?: unknown; class?: unknown };
+  }) as Spec;
   expect(out._pcui).toBe("el");
   expect(out.tag).toBe("div");
   expect(out.style).toEqual({ color: "red" });
   expect(out.class).toBe("c");
   expect(out.children).toBe("k");
   expect(out.attrs).toEqual({ id: "x" });
+});
+
+test("intrinsic delegates to buildSpec → events project to lowercase keys + controllerRef survives", () => {
+  // The unification guarantee: a JSX intrinsic must wire events/controllerRef
+  // EXACTLY as a primitive does (buildSpec), not silently drop them into attrs.
+  const onClick = (): void => {};
+  const onPointerDown = (): void => {};
+  const onDragStart = (): void => {};
+  const ref = (): void => {};
+  const out = jsx("div", {
+    style: { padding: "4px" },
+    title: "hi",
+    onClick,
+    onPointerDown,
+    onDragStart,
+    controllerRef: ref,
+  }) as Spec;
+  expect(out.tag).toBe("div");
+  expect(out.style).toEqual({ padding: "4px" });
+  expect(out.on!.click).toBe(onClick);
+  expect(out.on!.pointerdown).toBe(onPointerDown);
+  expect(out.on!.dragstart).toBe(onDragStart);
+  expect(out.controllerRef).toBe(ref);
+  // Event props + controllerRef must NOT leak into the inert attrs bag.
+  expect(out.attrs).toEqual({ title: "hi" });
+  expect(out.attrs!.onClick).toBeUndefined();
+  expect(out.attrs!.controllerRef).toBeUndefined();
+});
+
+test("intrinsic spec is byte-identical to buildSpec for the same props", () => {
+  const onClick = (): void => {};
+  const ref = (): void => {};
+  const props = {
+    style: { color: "blue" },
+    class: "z",
+    title: "t",
+    id: "i",
+    onClick,
+    controllerRef: ref,
+    children: "kids",
+  };
+  const fromJsx = jsx("span", props) as Spec;
+  const fromBuild = buildSpec("span", props, ["title", "id"]) as Spec;
+  expect(fromJsx).toEqual(fromBuild);
 });

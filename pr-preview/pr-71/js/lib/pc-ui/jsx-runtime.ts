@@ -13,9 +13,13 @@
 //
 // `<Box>` (a capitalized identifier) → jsx(Box, props) → Box(props) → ElementSpec.
 // `<div>` (a lowercase intrinsic; apps use widgets, not raw tags, but support it)
-// → a minimal inert ElementSpec carrying tag/style/class/children. The future
-// canvas backend swaps its own jsx-runtime via the SES module map.
-import type { ElementSpec, StyleObject, WidgetTree } from "./types.ts";
+// → an inert ElementSpec built by the SAME buildSpec() every primitive uses, so
+// events/controllerRef/style/class/children are projected IDENTICALLY (an
+// intrinsic must not silently drop event wiring or controllerRef — that
+// divergence would bite anyone converting a primitive to a JSX intrinsic). The
+// future canvas backend swaps its own jsx-runtime via the SES module map.
+import type { StyleObject, WidgetTree } from "./types.ts";
+import { buildSpec, EVENT_PROP_TO_KEY } from "./primitives/spec.ts";
 
 type Props = Record<string, unknown> & {
   children?: WidgetTree;
@@ -29,18 +33,21 @@ export function jsx(type: unknown, props?: Props): unknown {
   if (typeof type === "function") {
     return (type as (p: Props) => unknown)(props ?? {});
   }
-  // Intrinsic tag (string): a minimal inert ElementSpec. Non-style/class props
-  // become attrs. (Apps compose from widgets; raw tags are the rare escape.)
-  const { children, style, class: cls, ...rest } = props ?? {};
-  const attrKeys = Object.keys(rest);
-  return {
-    _pcui: "el",
-    tag: String(type),
-    style,
-    class: cls,
-    attrs: attrKeys.length ? (rest as Record<string, unknown>) : undefined,
-    children,
-  } satisfies ElementSpec;
+  // Intrinsic tag (string): delegate to buildSpec so events/controllerRef/
+  // style/class/children are handled exactly as for a primitive. attrKeys = all
+  // own-enumerable props EXCEPT the ones buildSpec handles itself (style, class,
+  // children, controllerRef, and every event prop) — everything else becomes a
+  // native attr. (Apps compose from widgets; raw tags are the rare escape.)
+  const p = props ?? {};
+  const restKeys = Object.keys(p).filter(
+    (k) =>
+      k !== "style" &&
+      k !== "class" &&
+      k !== "children" &&
+      k !== "controllerRef" &&
+      !(k in EVENT_PROP_TO_KEY),
+  );
+  return buildSpec(String(type), p, restKeys);
 }
 
 // jsxs (static-children variant) is identical for our purposes — the children
@@ -51,4 +58,27 @@ export const jsxs = jsx;
 // arrays). No wrapper element.
 export function Fragment(props?: Props): unknown {
   return props?.children;
+}
+
+// JSX type surface for the automatic runtime (resolved via `jsxImportSource`).
+// These are this project's CUSTOM inert-spec tags — NOT React/DOM JSX. A JSX
+// expression is the inert tree jsx() returns; widget primitives cast the result
+// to ElementSpec, and widget-composition files pass JSX children straight into
+// other widgets' `children: WidgetTree`. `Element = any` preserves that flow
+// (and matches the prior no-namespace behavior, where a missing JSX namespace
+// left elements permissive) while we declare `IntrinsicElements` so a lowercase
+// tag typechecks: at runtime it delegates to buildSpec(), which projects style/
+// class/controllerRef/children/events plus every other key as a native attr (see
+// jsx() above). The permissive index signature mirrors that — there is no fixed
+// DOM attribute schema here; apps compose from Capitalized widgets, raw
+// intrinsics are the rare escape hatch.
+export namespace JSX {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export type Element = any;
+  export interface ElementChildrenAttribute {
+    children: Props["children"];
+  }
+  export interface IntrinsicElements {
+    [tag: string]: Props;
+  }
 }

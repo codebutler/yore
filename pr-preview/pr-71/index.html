@@ -30,7 +30,12 @@
     var base = location.pathname.replace(/[^/]*$/, "");
     var im = document.createElement("script");
     im.type = "importmap";
-    im.textContent = JSON.stringify({ imports: { "/js/": base + "js/", "/vendor/": base + "vendor/" } });
+    // The exact "/js/lib/pc-ui/jsx-runtime" key (no extension) maps sucrase's
+    // automatic-runtime import — emitted extensionless from jsxImportSource — to
+    // the real .ts the SW transpiles. Exact keys win over the "/js/" prefix, so
+    // pc-ui's own .tsx modules (loaded via browser-ESM at boot) resolve it; app
+    // .tsx loaded inside the SES host resolve jsx-runtime host-side via require.
+    im.textContent = JSON.stringify({ imports: { "/js/lib/pc-ui/jsx-runtime": base + "js/lib/pc-ui/jsx-runtime.ts", "/js/": base + "js/", "/vendor/": base + "vendor/" } });
     document.head.appendChild(im);
   })();
 </script>

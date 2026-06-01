@@ -120,6 +120,22 @@ test("displayLabel = label ?? title + labelSuffix", () => {
   expect(rc({ ...base, labelSuffix: " — 1" }).displayLabel).toBe("Calc — 1");
 });
 
+test("displayLabel is callable-safe — an accessor label falls back to title for the chip", () => {
+  // A document-mode reactive label (`() => string`) must NOT be flattened into
+  // the chip string (that would stringify the function); the chip path falls back
+  // to the title. Document mode reads props.label directly in renderTitlebar.
+  const c = rc({ ...base, label: () => "Notes.txt" });
+  expect(c.displayLabel).toBe("Calc");
+});
+
+test("document config resolves documentTitle + fileIcon; absent → false/null", () => {
+  expect(rc(base).documentTitle).toBe(false);
+  expect(rc(base).fileIcon).toBe(null);
+  const d = rc({ ...base, document: { fileIcon: "file-text" } });
+  expect(d.documentTitle).toBe(true);
+  expect(d.fileIcon).toBe("file-text");
+});
+
 test("persistKey: true → title; string → custom suffix; absent → null", () => {
   expect(rc({ ...base, persistPosition: true }).persistKey).toBe("Calc");
   expect(rc({ ...base, persistPosition: "calc-main" }).persistKey).toBe("calc-main");
@@ -214,6 +230,47 @@ test("a non-clustered Window frame is a <div>; a clustered one is <cb-window>", 
   // The group/lead frame attrs ride on the spec for the WM; the carried
   // name/dock attrs are stamped host-side at _mount (DOM), not in the spec.
   expect(Window({ ...base, group: "amp" }).attrs?.["data-group"]).toBe("amp");
+});
+
+// ── Document-window titlebar ───────────────────────────────────────────────
+test("standard Window renders the uppercase chip, NOT a document-title zone", () => {
+  const w = Window(base);
+  expect(findAttr(w, "data-title-label")).not.toBe(null); // the chip
+  expect(findAttr(w, "data-document-title")).toBe(null); // no doc zone
+});
+
+test("document Window renders a file-icon | label | chevron click zone", () => {
+  const w = Window({ ...base, document: { fileIcon: "file-text" }, label: "Notes.txt" });
+  const zone = findAttr(w, "data-document-title");
+  expect(zone).not.toBe(null);
+  // The zone opts OUT of window drag (a click opens the menu instead) — matching
+  // v1's exclusion of [data-document-title] from the titlebar drag.
+  expect(zone!.attrs?.["data-no-drag"]).toBe("");
+  // Interactive (NOT the chip's pointerEvents:none) so clicks reach the handler.
+  expect((zone!.style as Record<string, unknown>).pointerEvents).toBeUndefined();
+  // The filename is a child Text [data-title-label] — the inline-rename target.
+  const label = findAttr(w, "data-title-label");
+  expect(label).not.toBe(null);
+  expect(label!.children).toBe("Notes.txt");
+});
+
+test("document Window with an accessor label keeps it as a reactive function child", () => {
+  // A `() => string` label must reach the label Text AS A FUNCTION (the renderer
+  // wires function children as reactive slots), so a followById rename retitles
+  // in place rather than being frozen at build time.
+  const w = Window({ ...base, document: { fileIcon: "file" }, label: () => "Live.txt" });
+  const label = findAttr(w, "data-title-label");
+  expect(typeof label!.children).toBe("function");
+  expect((label!.children as () => string)()).toBe("Live.txt");
+});
+
+test("close button carries the dirty-tint rule keyed off the frame's [data-dirty]", () => {
+  // The red unsaved-changes tint (v1 cb-window[data-dirty] cb-close) is an emotion
+  // ancestor selector on the close button; the host wiring toggles [data-dirty] on
+  // the frame (verified in Playwright). Assert the CSS seam is present.
+  const close = findAttr(Window(base), "data-chrome", "close");
+  const style = close!.style as Record<string, unknown>;
+  expect(style["[data-dirty] &"]).toBeDefined();
 });
 
 test("colors come from tokens / chrome vars; cursors from cursor vars (no bare keywords)", () => {

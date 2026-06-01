@@ -69,7 +69,7 @@ export type { FormFieldProps } from "./widgets/form-field.ts";
 // returns an inert ElementSpec, so this host-instantiated re-export hands the
 // app compartment a pure data builder, never a DOM node.
 export { Window } from "/js/lib/pc-ui-dom/widgets/window.ts";
-export type { WindowProps, WindowRef } from "/js/lib/pc-ui-dom/widgets/window.ts";
+export type { WindowProps, WindowRef, WindowDocumentChrome } from "/js/lib/pc-ui-dom/widgets/window.ts";
 
 // AppRoot (Phase 1 Task 8 Step 7) — optional app-level wrapper for theme CSS-var
 // overrides + app context. A pure widget (returns an inert Box spec). Apps that

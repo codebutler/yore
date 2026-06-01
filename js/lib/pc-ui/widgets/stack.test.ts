@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { VStack, HStack, Grid } from "./stack.ts";
+import { VStack, HStack, Grid } from "./stack.tsx";
 
 // Spec-output tests: layout widgets are thin Box variants. They return INERT
 // specs (tag "div" from Box), with the flex/grid style computed. Numeric gap →

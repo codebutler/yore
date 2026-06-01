@@ -25,7 +25,7 @@
 // it is bun-testable without a DOM; the DOM-coupled wiring (`wireWindow`) is
 // exercised in Playwright.
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
-import { Icon } from "/js/lib/pc-ui/widgets/icon.ts";
+import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
 import { resolveIconUrl } from "/js/lib/pc-ui/recipes/icon.ts";
 import { setMountHook } from "/js/lib/pc-ui-dom/host-hooks.ts";
 // Reuse the realize seam's event projection so the document-title click handlers
@@ -453,24 +453,26 @@ function chromeGlyph(kind: ChromeKind): StyleObject {
 function chromeButton(kind: ChromeKind, pos: StyleObject, size: number): ElementSpec {
   const tintVar = `--cb-${kind}-tint`;
   return withAttrs(
-    Box({
-      role: "button",
-      style: {
-        position: "absolute",
-        top: "50%",
-        transform: "translateY(-50%)",
-        width: `${size}px`,
-        height: `${size}px`,
-        boxSizing: "border-box",
-        border: "1px solid rgb(var(--c-fg) / 0.7)",
-        background: `var(${tintVar}, var(--bg-button))`,
-        color: "rgb(var(--c-fg) / 0.7)",
-        cursor: "var(--cursor-pointer)",
-        ...pos,
-        "&:active": { background: "color-mix(in srgb, rgb(var(--c-fg)) 10%, var(--bg-button))" },
-        ...chromeGlyph(kind),
-      },
-    }),
+    (
+      <Box
+        role="button"
+        style={{
+          position: "absolute",
+          top: "50%",
+          transform: "translateY(-50%)",
+          width: `${size}px`,
+          height: `${size}px`,
+          boxSizing: "border-box",
+          border: "1px solid rgb(var(--c-fg) / 0.7)",
+          background: `var(${tintVar}, var(--bg-button))`,
+          color: "rgb(var(--c-fg) / 0.7)",
+          cursor: "var(--cursor-pointer)",
+          ...pos,
+          "&:active": { background: "color-mix(in srgb, rgb(var(--c-fg)) 10%, var(--bg-button))" },
+          ...chromeGlyph(kind),
+        }}
+      />
+    ) as ElementSpec,
     { "data-chrome": kind },
   );
 }
@@ -483,6 +485,37 @@ function withAttrs(spec: ElementSpec, extra: Record<string, unknown>): ElementSp
   return spec;
 }
 
+// Build the window BODY spec — the scrollable content host inset by bodyPadding.
+// Shared by the live Window() and the static windowPreview() so they render an
+// identical body box.
+function renderBody(c: ResolvedChrome, props: WindowProps): ElementSpec {
+  return withAttrs(
+    (
+      <Box
+        onDragOver={props.onFileDrop ? noopDragOver : undefined}
+        onDrop={props.onFileDrop ? makeFileDrop(props.onFileDrop) : undefined}
+        style={{
+          flex: "1 1 auto",
+          minHeight: "0",
+          overflow: "auto",
+          padding:
+            props.bodyPadding != null
+              ? typeof props.bodyPadding === "number"
+                ? `${props.bodyPadding}px`
+                : props.bodyPadding
+              : c.utility
+                ? "6px"
+                : "8px",
+          background: "var(--cb-body-bg, var(--bg-window))",
+        }}
+      >
+        {props.children}
+      </Box>
+    ) as ElementSpec,
+    { "data-window-body": "" },
+  );
+}
+
 // ── The widget ───────────────────────────────────────────────────────────────
 export function Window(props: WindowProps): ElementSpec {
   if (!props.width || !props.height) {
@@ -493,37 +526,14 @@ export function Window(props: WindowProps): ElementSpec {
   const c = resolveWindowChrome(props, deriveInstanceKey(props));
 
   const titlebar = c.titlebar ? renderTitlebar(c, props) : null;
-
-  const body = withAttrs(
-    Box({
-      onDragOver: props.onFileDrop ? noopDragOver : undefined,
-      onDrop: props.onFileDrop ? makeFileDrop(props.onFileDrop) : undefined,
-      style: {
-        flex: "1 1 auto",
-        minHeight: "0",
-        overflow: "auto",
-        padding:
-          props.bodyPadding != null
-            ? typeof props.bodyPadding === "number"
-              ? `${props.bodyPadding}px`
-              : props.bodyPadding
-            : c.utility
-              ? "6px"
-              : "8px",
-        background: "var(--cb-body-bg, var(--bg-window))",
-      },
-      children: props.children,
-    }),
-    { "data-window-body": "" },
-  );
-
+  const body = renderBody(c, props);
   const resize = c.resize ? renderResizeHandle(c) : null;
 
-  const frame = Box({
-    class: c.className,
-    style: frameStyle(c, props.style),
-    children: [titlebar, body, resize].filter(Boolean) as WidgetTree,
-  });
+  const frame = (
+    <Box class={c.className} style={frameStyle(c, props.style)}>
+      {[titlebar, body, resize].filter(Boolean) as WidgetTree}
+    </Box>
+  ) as ElementSpec;
   // A clustered window's frame is realized as a `cb-window` element (not the
   // Box default `div`) so the carried window-clusters.js `cb-window[group]`
   // selectors match it. Box hardcodes tag:"div"; we override the inert spec's
@@ -546,6 +556,40 @@ export function Window(props: WindowProps): ElementSpec {
   return frameWithAttrs;
 }
 
+// ── Static preview (widget gallery / docs) ───────────────────────────────────
+// The live Window() self-registers with the window manager on mount (via the
+// `_mount` hook → wireWindow): it sets position:absolute, applies a cascade/
+// center geometry, and installs global drag handlers. None of that belongs in a
+// gallery CELL — it would yank the frame out of flow and register a phantom
+// window. windowPreview() returns the IDENTICAL chrome as a pure inert spec (no
+// mount hook, no WM registration), re-positioned `relative` so it lays out in
+// the cell, for an apples-to-apples pixel diff against v1's static cb-window.
+// It reuses renderTitlebar / renderBody / renderResizeHandle / frameStyle, so
+// every titlebar bevel, button square, body inset, and resize grip pixel is the
+// same as the real widget.
+export function windowPreview(props: WindowProps): ElementSpec {
+  const c = resolveWindowChrome(props, `preview:${props.title}`);
+  const titlebar = c.titlebar ? renderTitlebar(c, props) : null;
+  const body = renderBody(c, props);
+  const resize = c.resize ? renderResizeHandle(c) : null;
+  const frame = (
+    <Box
+      class={c.className}
+      style={frameStyle(c, {
+        // In-flow (the cell positions it), not the live widget's absolute layer.
+        position: "relative",
+        ...(props.style ?? {}),
+      })}
+    >
+      {[titlebar, body, resize].filter(Boolean) as WidgetTree}
+    </Box>
+  ) as ElementSpec;
+  // Static-only [data-dirty] so the red close-button tint shows in the preview
+  // without the reactive host effect (which only runs for an accessor at mount).
+  const dirty = props.dirty === true ? { "data-dirty": "" } : {};
+  return withAttrs(frame, { ...c.attrs, ...dirty });
+}
+
 function renderTitlebar(c: ResolvedChrome, props: WindowProps): ElementSpec {
   const sz = c.utility ? 8 : 11;
   const buttons: ElementSpec[] = [];
@@ -563,10 +607,13 @@ function renderTitlebar(c: ResolvedChrome, props: WindowProps): ElementSpec {
 
   // The drag surface: stamped data-wm-drag so the WM's composedPath() pointer
   // handler moves this window (and its cluster) on titlebar drag.
-  return withAttrs(Box({ style: titlebarStyle(c), children: [...buttons, label] }), {
-    "data-wm-drag": c.instanceKey,
-    "data-titlebar": "",
-  });
+  return withAttrs(
+    (<Box style={titlebarStyle(c)}>{[...buttons, label]}</Box>) as ElementSpec,
+    {
+      "data-wm-drag": c.instanceKey,
+      "data-titlebar": "",
+    },
+  );
 }
 
 // Standard window title: an uppercase VT323 label on a bg-button chip floating
@@ -579,25 +626,28 @@ function renderTitleChip(c: ResolvedChrome, props: WindowProps): ElementSpec {
   const labelChild: WidgetTree =
     typeof props.label === "function" ? (props.label as () => string) : c.displayLabel;
   return withAttrs(
-    Text({
-      style: {
-        fontFamily: '"VT323", monospace',
-        fontSize: c.utility ? "11px" : "16px",
-        letterSpacing: "0.05em",
-        textTransform: "uppercase",
-        height: c.utility ? "12px" : "18px",
-        lineHeight: c.utility ? "12px" : "18px",
-        padding: "0 10px",
-        color: "var(--cb-title-fg, rgb(var(--c-fg) / 0.75))",
-        background: "var(--cb-title-bg, var(--bg-button))",
-        maxWidth: "calc(100% - 100px)",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        pointerEvents: "none",
-      },
-      children: labelChild,
-    }),
+    (
+      <Text
+        style={{
+          fontFamily: '"VT323", monospace',
+          fontSize: c.utility ? "11px" : "16px",
+          letterSpacing: "0.05em",
+          textTransform: "uppercase",
+          height: c.utility ? "12px" : "18px",
+          lineHeight: c.utility ? "12px" : "18px",
+          padding: "0 10px",
+          color: "var(--cb-title-fg, rgb(var(--c-fg) / 0.75))",
+          background: "var(--cb-title-bg, var(--bg-button))",
+          maxWidth: "calc(100% - 100px)",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          pointerEvents: "none",
+        }}
+      >
+        {labelChild}
+      </Text>
+    ) as ElementSpec,
     { "data-title-label": "" },
   );
 }
@@ -613,7 +663,7 @@ function renderTitleChip(c: ResolvedChrome, props: WindowProps): ElementSpec {
 // onTitleClick and the dblclick → onTitleDoubleClick.
 function renderDocumentTitle(c: ResolvedChrome, props: WindowProps): ElementSpec {
   const icon = c.fileIcon
-    ? Icon({ name: c.fileIcon, size: 12, style: { flex: "0 0 auto" } })
+    ? ((<Icon name={c.fileIcon} size={12} style={{ flex: "0 0 auto" }} />) as ElementSpec)
     : null;
   // string → static text; function → reactive child (live retitle on rename).
   const labelChild: WidgetTree =
@@ -621,55 +671,63 @@ function renderDocumentTitle(c: ResolvedChrome, props: WindowProps): ElementSpec
       ? (props.label as () => string)
       : (props.label ?? props.title);
   const labelText = withAttrs(
-    Text({
-      style: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-        minWidth: "0",
-        textTransform: "none",
-        // inline-rename editing state (v1 .cb-title-label[contenteditable]).
-        "&[contenteditable]": {
+    (
+      <Text
+        style={{
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+          minWidth: "0",
           textTransform: "none",
-          cursor: "var(--cursor-text)",
-          outline: "none",
-          background: "var(--bg-input)",
-        },
-      },
-      children: labelChild,
-    }),
+          // inline-rename editing state (v1 .cb-title-label[contenteditable]).
+          "&[contenteditable]": {
+            textTransform: "none",
+            cursor: "var(--cursor-text)",
+            outline: "none",
+            background: "var(--bg-input)",
+          },
+        }}
+      >
+        {labelChild}
+      </Text>
+    ) as ElementSpec,
     { "data-title-label": "" },
   );
   // Down chevron — an SVG glyph, NOT the ▾ text char v1 used (v2 rule: glyphs are
   // SVG masks only). Dimmed to match v1's .cb-title-chevron weight.
-  const chevron = Icon({
-    name: "chevron-down",
-    size: 12,
-    style: { flex: "0 0 auto", color: "rgb(var(--c-fg) / 0.6)" },
-  });
+  const chevron = (
+    <Icon
+      name="chevron-down"
+      size={12}
+      style={{ flex: "0 0 auto", color: "rgb(var(--c-fg) / 0.6)" }}
+    />
+  ) as ElementSpec;
   return withAttrs(
-    Box({
-      style: {
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "4px",
-        cursor: "var(--cursor-pointer)",
-        textTransform: "none",
-        maxWidth: "calc(100% - 100px)",
-        overflow: "visible",
-        height: c.utility ? "12px" : "18px",
-        lineHeight: c.utility ? "12px" : "18px",
-        padding: "0 8px",
-        fontFamily: '"VT323", monospace',
-        fontSize: c.utility ? "11px" : "16px",
-        color: "var(--cb-title-fg, rgb(var(--c-fg) / 0.75))",
-        background: "var(--cb-title-bg, var(--bg-button))",
-        // hover/active feedback only when NOT renaming (v1 :not(:has([contenteditable]))).
-        "&:not(:has([contenteditable])):hover": { background: "rgb(var(--c-accent) / 0.15)" },
-        "&:not(:has([contenteditable])):active": { background: "rgb(var(--c-accent) / 0.25)" },
-      },
-      children: [icon, labelText, chevron].filter(Boolean) as WidgetTree,
-    }),
+    (
+      <Box
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "4px",
+          cursor: "var(--cursor-pointer)",
+          textTransform: "none",
+          maxWidth: "calc(100% - 100px)",
+          overflow: "visible",
+          height: c.utility ? "12px" : "18px",
+          lineHeight: c.utility ? "12px" : "18px",
+          padding: "0 8px",
+          fontFamily: '"VT323", monospace',
+          fontSize: c.utility ? "11px" : "16px",
+          color: "var(--cb-title-fg, rgb(var(--c-fg) / 0.75))",
+          background: "var(--cb-title-bg, var(--bg-button))",
+          // hover/active feedback only when NOT renaming (v1 :not(:has([contenteditable]))).
+          "&:not(:has([contenteditable])):hover": { background: "rgb(var(--c-accent) / 0.15)" },
+          "&:not(:has([contenteditable])):active": { background: "rgb(var(--c-accent) / 0.25)" },
+        }}
+      >
+        {[icon, labelText, chevron].filter(Boolean) as WidgetTree}
+      </Box>
+    ) as ElementSpec,
     { "data-document-title": "", "data-no-drag": "" },
   );
 }
@@ -696,38 +754,42 @@ function renderResizeHandle(c: ResolvedChrome): ElementSpec {
   // bare ns-resize edge). The both-axis handle matches v1's 10×10 corner box
   // painting the diagonal-lines glyph.
   const resizeMask = `url("${RESIZE_GLYPH_URL}") center / contain no-repeat`;
-  const handle = Box({
-    style: yOnly
-      ? {
-          position: "absolute",
-          left: "0",
-          right: "0",
-          bottom: "0",
-          height: c.utility ? "4px" : "6px",
-          cursor: "var(--cursor-ns-resize)",
-        }
-      : {
-          // v1 cb-resize: a 10×10 box pinned bottom-right, z-index 10, painting
-          // the three-diagonal-line glyph. The glyph is a ::after mask tinted
-          // via --cb-resize-tint (default accent/0.6, matching v1's #284870).
-          position: "absolute",
-          right: "0",
-          bottom: "0",
-          width: "10px",
-          height: "10px",
-          zIndex: 10,
-          touchAction: "none",
-          cursor: "var(--cursor-nwse-resize)",
-          "&::after": {
-            content: '""',
-            position: "absolute",
-            inset: 0,
-            backgroundColor: "var(--cb-resize-tint, rgb(var(--c-accent) / 0.6))",
-            WebkitMask: resizeMask,
-            mask: resizeMask,
-          },
-        },
-  });
+  const handle = (
+    <Box
+      style={
+        yOnly
+          ? {
+              position: "absolute",
+              left: "0",
+              right: "0",
+              bottom: "0",
+              height: c.utility ? "4px" : "6px",
+              cursor: "var(--cursor-ns-resize)",
+            }
+          : {
+              // v1 cb-resize: a 10×10 box pinned bottom-right, z-index 10, painting
+              // the three-diagonal-line glyph. The glyph is a ::after mask tinted
+              // via --cb-resize-tint (default accent/0.6, matching v1's #284870).
+              position: "absolute",
+              right: "0",
+              bottom: "0",
+              width: "10px",
+              height: "10px",
+              zIndex: 10,
+              touchAction: "none",
+              cursor: "var(--cursor-nwse-resize)",
+              "&::after": {
+                content: '""',
+                position: "absolute",
+                inset: 0,
+                backgroundColor: "var(--cb-resize-tint, rgb(var(--c-accent) / 0.6))",
+                WebkitMask: resizeMask,
+                mask: resizeMask,
+              },
+            }
+      }
+    />
+  ) as ElementSpec;
   return withAttrs(handle, {
     "data-wm-resize": c.instanceKey,
     "data-resize-axis": c.resizeAxis,

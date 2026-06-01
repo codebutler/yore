@@ -4,7 +4,7 @@
 // output: the flags every chrome opt resolves to, the spec tree shape, and that
 // colors/cursors come from tokens/cursor vars (CLAUDE.md).
 import { test, expect } from "bun:test";
-import { Window, resolveWindowChrome, deriveInstanceKey, type WindowProps } from "./window.ts";
+import { Window, resolveWindowChrome, deriveInstanceKey, type WindowProps } from "./window.tsx";
 import { getMountHook } from "../host-hooks.ts";
 import type { ElementSpec } from "/js/lib/pc-ui/types.ts";
 

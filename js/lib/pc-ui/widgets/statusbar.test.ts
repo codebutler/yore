@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { Statusbar } from "./statusbar.ts";
+import { Statusbar } from "./statusbar.tsx";
 
 // Spec-output tests: Statusbar is an emotion-styled <div> (data-statusbar hook,
 // no cb-* tag/class) composing the statusbar recipe. Assert tag/hook, the base

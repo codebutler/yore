@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
-import { Tree } from "./tree.ts";
-import type { TreeNode } from "./tree.ts";
+import { Tree } from "./tree.tsx";
+import type { TreeNode } from "./tree.tsx";
 import type { ElementSpec } from "../types.ts";
 
 // Spec-output tests: Tree is an emotion-styled <div role=tree> carrying a

@@ -29,7 +29,7 @@
 // passing onRowClick siblings later.
 import { createSignal } from "/vendor/solid/solid.mjs";
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
-import { Icon } from "/js/lib/pc-ui/widgets/icon.ts";
+import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
 
 export type TableAlign = "left" | "right" | "center";
@@ -118,6 +118,9 @@ const TD_STYLE: StyleObject = {
   textOverflow: "ellipsis",
   boxSizing: "border-box",
 };
+// v1 .cb-table-th-label — inline-block + middle so the label baseline aligns
+// with the middle-aligned sort chevron beside it.
+const TH_LABEL_STYLE: StyleObject = { display: "inline-block", verticalAlign: "middle" };
 const SORT_IND_STYLE: StyleObject = { marginLeft: "4px", verticalAlign: "middle", opacity: 0.85 };
 
 // A Box spec with its tag overridden to a table element. The inert-spec
@@ -132,7 +135,13 @@ function tableTag(
     onDoubleClick?: (e: MouseEvent) => void;
   },
 ): ElementSpec {
-  const spec = Box(props);
+  // Author the Box via JSX (same buildSpec path as a direct Box({...}) call), then
+  // override its tag host-side — identical seam to Window's `frame.tag = "cb-window"`.
+  const spec = (
+    <Box style={props.style} onClick={props.onClick} onDoubleClick={props.onDoubleClick}>
+      {props.children}
+    </Box>
+  ) as ElementSpec;
   spec.tag = tag;
   return spec;
 }
@@ -171,9 +180,12 @@ export function Table<T>(props: TableProps<T>): ElementSpec {
     return props.columns.map((col) => {
       const sortable = col.sortable !== false && props.sortable !== false && !!col.accessor;
       const active = s?.columnId === col.id;
-      const kids: WidgetTree[] = [Text({ children: col.header })];
+      const kids: WidgetTree[] = [<Text style={TH_LABEL_STYLE}>{col.header}</Text>];
       if (active) {
-        kids.push(Icon({ name: s!.dir === "asc" ? "chevron-up" : "chevron-down", size: 12, style: SORT_IND_STYLE }));
+        // v1 uses the heavier `-2` chevron variants for the sort indicator
+        // (css/cb-table.css: px-chevron-up-2 / px-chevron-down-2) — they read
+        // more solid at the 12px sort-indicator size than the default glyphs.
+        kids.push(<Icon name={s!.dir === "asc" ? "chevron-up-2" : "chevron-down-2"} size={12} style={SORT_IND_STYLE} />);
       }
       return tableTag("th", {
         style: {
@@ -214,9 +226,12 @@ export function Table<T>(props: TableProps<T>): ElementSpec {
   const table = (): ElementSpec =>
     tableTag("table", { style: TABLE_STYLE, children: [tableTag("thead", { children: tableTag("tr", { children: headerCells() }) }), tableTag("tbody", { children: bodyRows() })] });
 
-  return Box({
-    scrollbar: "default",
-    style: { ...SCROLL_STYLE, ...(props.style ?? {}) },
-    children: table,
-  });
+  // The reactive `table` accessor is passed as a function child: the inert
+  // jsx-runtime preserves function children, so the renderer's insert slot re-runs
+  // it on sort/data change — IDENTICAL to passing `children: table` to Box directly.
+  return (
+    <Box scrollbar="default" style={{ ...SCROLL_STYLE, ...(props.style ?? {}) }}>
+      {table}
+    </Box>
+  ) as ElementSpec;
 }

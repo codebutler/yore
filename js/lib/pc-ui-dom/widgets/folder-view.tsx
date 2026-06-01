@@ -27,8 +27,8 @@
 // right-click in list mode currently routes to the folder-background menu).
 import { createSignal, createEffect, onCleanup } from "/vendor/solid/solid.mjs";
 import { Box, Text, Image } from "/js/lib/pc-ui/primitives.ts";
-import { Icon } from "/js/lib/pc-ui/widgets/icon.ts";
-import { Table, type TableColumn } from "/js/lib/pc-ui-dom/widgets/table.ts";
+import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
+import { Table, type TableColumn } from "/js/lib/pc-ui-dom/widgets/table.tsx";
 import { list as vfsList, subscribe as vfsSubscribe } from "/js/vfs/index.js";
 import { glyphForEntry } from "/js/icon-glyph.js";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
@@ -152,44 +152,47 @@ interface ComposedGlyph {
 function glyphChild(entry: FolderEntry, size = 24): WidgetTree {
   const g = glyphForEntry(entry as never) as string | ComposedGlyph | null;
   const px = `${size}px`;
-  if (typeof g === "string") return Icon({ name: g, size });
+  if (typeof g === "string") return <Icon name={g} size={size} />;
   if (g && typeof g === "object") {
-    if (g.img) return Image({ src: g.img, alt: "", style: { width: px, height: px } });
+    if (g.img) return <Image src={g.img} alt="" style={{ width: px, height: px }} />;
     if (g.avatarImg) {
-      return Image({ src: g.avatarImg, alt: "", style: { width: px, height: px, borderRadius: "2px" } });
+      return <Image src={g.avatarImg} alt="" style={{ width: px, height: px, borderRadius: "2px" }} />;
     }
     if (g.base) {
-      const layers: WidgetTree[] = [Icon({ name: g.base, size })];
+      const layers: WidgetTree[] = [<Icon name={g.base} size={size} />];
       if (g.inside) {
         // v1 `.cb-glyph-inside.px-icon`: full accent color, sized via
         // --cb-glyph-inside = --cb-glyph-icon * 0.45, biased downward (top 55%)
         // so it sits in the folder body rather than over the tab.
         layers.push(
-          Icon({
-            name: g.inside,
-            size: Math.round(size * 0.45),
-            color: "rgb(var(--c-accent))",
-            style: { position: "absolute", left: "50%", top: "55%", transform: "translate(-50%, -50%)" },
-          }),
+          <Icon
+            name={g.inside}
+            size={Math.round(size * 0.45)}
+            color="rgb(var(--c-accent))"
+            style={{ position: "absolute", left: "50%", top: "55%", transform: "translate(-50%, -50%)" }}
+          />,
         );
       }
       if (g.overlay) {
         layers.push(
-          Icon({
-            name: g.overlay,
-            size: Math.round(size * 0.5),
-            color: "rgb(var(--c-accent))",
-            style: { position: "absolute", right: "-2px", bottom: "-2px" },
-          }),
+          <Icon
+            name={g.overlay}
+            size={Math.round(size * 0.5)}
+            color="rgb(var(--c-accent))"
+            style={{ position: "absolute", right: "-2px", bottom: "-2px" }}
+          />,
         );
       }
-      return Box({
-        style: { position: "relative", width: px, height: px, display: "flex", alignItems: "center", justifyContent: "center" },
-        children: layers,
-      });
+      return (
+        <Box
+          style={{ position: "relative", width: px, height: px, display: "flex", alignItems: "center", justifyContent: "center" }}
+        >
+          {layers}
+        </Box>
+      );
     }
   }
-  return Box({ style: { width: px, height: px } });
+  return <Box style={{ width: px, height: px }} />;
 }
 
 // ── List-view (Table) column helpers — faithful to v1 buildListBody ──────────
@@ -285,27 +288,28 @@ export function FolderView(props: FolderViewProps): ElementSpec {
   };
 
   function tile(entry: FolderEntry, isSel: boolean): ElementSpec {
-    const spec = Box({
-      style: TILE_STYLE,
-      // stopPropagation so the grid's empty-area click/menu doesn't also fire.
-      onClick: (e: MouseEvent) => {
-        e.stopPropagation();
-        onTileClick(entry, e);
-      },
-      onDoubleClick: (e: MouseEvent) => {
-        e.stopPropagation();
-        props.onOpen?.(entry);
-      },
-      onContextMenu: (e: MouseEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        props.onContextMenu?.(entry, e.clientX, e.clientY);
-      },
-      children: [
-        Box({ style: GLYPH_BOX, children: glyphChild(entry) }),
-        Text({ style: NAME_STYLE, children: entry.label || entry.name }),
-      ],
-    });
+    const spec = (
+      <Box
+        style={TILE_STYLE}
+        // stopPropagation so the grid's empty-area click/menu doesn't also fire.
+        onClick={(e: MouseEvent) => {
+          e.stopPropagation();
+          onTileClick(entry, e);
+        }}
+        onDoubleClick={(e: MouseEvent) => {
+          e.stopPropagation();
+          props.onOpen?.(entry);
+        }}
+        onContextMenu={(e: MouseEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          props.onContextMenu?.(entry, e.clientX, e.clientY);
+        }}
+      >
+        <Box style={GLYPH_BOX}>{glyphChild(entry)}</Box>
+        <Text style={NAME_STYLE}>{entry.label || entry.name}</Text>
+      </Box>
+    ) as ElementSpec;
     spec.attrs = {
       ...(spec.attrs ?? {}),
       "data-path": entry.path,
@@ -324,7 +328,9 @@ export function FolderView(props: FolderViewProps): ElementSpec {
   const iconGrid = (): ElementSpec => {
     const list = entries() as FolderEntry[];
     const sel = selected() as Set<string>;
-    return Box({ style: GRID_STYLE, children: list.map((entry) => tile(entry, sel.has(entry.path))) });
+    return (
+      <Box style={GRID_STYLE}>{list.map((entry) => tile(entry, sel.has(entry.path)))}</Box>
+    ) as ElementSpec;
   };
 
   // LIST view — a Table (Name glyph+label / Kind / Size / Modified), matching
@@ -337,27 +343,26 @@ export function FolderView(props: FolderViewProps): ElementSpec {
       header: "Name",
       accessor: (r) => (r.label || r.name).toLowerCase(),
       width: 280,
-      cell: (r) =>
-        Box({
-          // v1 `.cb-folder-view-list-name`: inline-flex, center, 6px gap.
-          style: { display: "inline-flex", alignItems: "center", gap: "6px" },
-          children: [
-            // v1 `.cb-folder-view-list-glyph`: 18px box; glyph still inherits the
-            // shared .cb-glyph accent tint (rgb(var(--c-accent) / 0.85)).
-            Box({
-              style: {
-                width: "18px",
-                height: "18px",
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "rgb(var(--c-accent) / 0.85)",
-              },
-              children: glyphChild(r, 18),
-            }),
-            Text({ children: r.label || r.name }),
-          ],
-        }),
+      cell: (r) => (
+        // v1 `.cb-folder-view-list-name`: inline-flex, center, 6px gap.
+        <Box style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+          {/* v1 `.cb-folder-view-list-glyph`: 18px box; glyph still inherits the
+              shared .cb-glyph accent tint (rgb(var(--c-accent) / 0.85)). */}
+          <Box
+            style={{
+              width: "18px",
+              height: "18px",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "rgb(var(--c-accent) / 0.85)",
+            }}
+          >
+            {glyphChild(r, 18)}
+          </Box>
+          <Text>{r.label || r.name}</Text>
+        </Box>
+      ),
     },
     { id: "kind", header: "Kind", accessor: (r) => kindLabel(r), width: 110 },
     {
@@ -377,35 +382,43 @@ export function FolderView(props: FolderViewProps): ElementSpec {
     },
   ];
   const listTable = (): ElementSpec =>
-    Table({
-      columns: listColumns,
-      data: () => entries() as FolderEntry[],
-      onRowClick: (row: FolderEntry, _i: number, e: MouseEvent) => {
-        e.stopPropagation();
-        onTileClick(row, e);
-      },
-      onRowDblClick: (row: FolderEntry) => props.onOpen?.(row),
-      isRowSelected: (row: FolderEntry) => (selected() as Set<string>).has(row.path),
-      style: { flex: "1 1 auto", minHeight: 0 },
-    });
+    (
+      <Table
+        columns={listColumns}
+        data={() => entries() as FolderEntry[]}
+        onRowClick={(row: FolderEntry, _i: number, e: MouseEvent) => {
+          e.stopPropagation();
+          onTileClick(row, e);
+        }}
+        onRowDblClick={(row: FolderEntry) => props.onOpen?.(row)}
+        isRowSelected={(row: FolderEntry) => (selected() as Set<string>).has(row.path)}
+        style={{ flex: "1 1 auto", minHeight: 0 }}
+      />
+    ) as ElementSpec;
 
-  const outer = Box({
-    style: { display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, position: "relative", ...(props.style ?? {}) },
-    // Empty-area click clears selection (icon mode only — list rows stop their
-    // own click). Empty-area right-click → folder background menu (both modes;
-    // tiles/rows that want their own menu stopPropagation it first).
-    onClick: () => {
-      if (mode() === "icons" && (selected() as Set<string>).size) {
-        anchor = null;
-        commit(new Set());
-      }
-    },
-    onContextMenu: (e: MouseEvent) => {
-      e.preventDefault();
-      props.onContextMenu?.(null, e.clientX, e.clientY);
-    },
-    children: () => (mode() === "list" ? listTable() : iconGrid()),
-  });
+  const outer = (
+    <Box
+      style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, position: "relative", ...(props.style ?? {}) }}
+      // Empty-area click clears selection (icon mode only — list rows stop their
+      // own click). Empty-area right-click → folder background menu (both modes;
+      // tiles/rows that want their own menu stopPropagation it first).
+      onClick={() => {
+        if (mode() === "icons" && (selected() as Set<string>).size) {
+          anchor = null;
+          commit(new Set());
+        }
+      }}
+      onContextMenu={(e: MouseEvent) => {
+        e.preventDefault();
+        props.onContextMenu?.(null, e.clientX, e.clientY);
+      }}
+    >
+      {/* Reactive child: the function survives as a function (inert jsx-runtime
+          preserves function children), so the insert slot re-runs it on signal
+          change — IDENTICAL to passing `children: () => …` to Box directly. */}
+      {() => (mode() === "list" ? listTable() : iconGrid())}
+    </Box>
+  ) as ElementSpec;
   outer.attrs = { ...(outer.attrs ?? {}), "data-folder-view": "" };
   return outer;
 }

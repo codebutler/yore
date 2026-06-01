@@ -23,7 +23,7 @@
 // Input's own onKeyDown + stopPropagation, so they never reach the host.
 import { createSignal } from "/vendor/solid/solid.mjs";
 import { Box, Text, Input } from "/js/lib/pc-ui/primitives.ts";
-import { Icon } from "/js/lib/pc-ui/widgets/icon.ts";
+import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
 import { stat as vfsStat } from "/js/vfs/index.js";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
 
@@ -144,13 +144,16 @@ export function PathBar(props: PathBarProps): ElementSpec {
   let typed = "";
 
   const navBtn = (icon: string, label: string, onClick: (() => void) | undefined, enabled: boolean, first: boolean): ElementSpec => {
-    const spec = Box({
-      role: "button",
-      tabIndex: enabled ? 0 : -1,
-      style: navBtnStyle(!enabled, first),
-      onClick: enabled ? () => onClick?.() : undefined,
-      children: Icon({ name: icon, size: 16 }),
-    });
+    const spec = (
+      <Box
+        role="button"
+        tabIndex={enabled ? 0 : -1}
+        style={navBtnStyle(!enabled, first)}
+        onClick={enabled ? () => onClick?.() : undefined}
+      >
+        <Icon name={icon} size={16} />
+      </Box>
+    ) as ElementSpec;
     spec.attrs = {
       ...(spec.attrs ?? {}),
       "data-pathbar-nav": label.toLowerCase(),
@@ -162,15 +165,18 @@ export function PathBar(props: PathBarProps): ElementSpec {
 
   const editToggle = (): ElementSpec => {
     const active = editMode() as boolean;
-    const spec = Box({
-      role: "button",
-      style: editToggleStyle(active),
-      // preventDefault on pointerdown keeps the focused input from blurring
-      // before the click toggles — so the pencil reliably enters/exits.
-      onPointerDown: (e: PointerEvent) => e.preventDefault(),
-      onClick: () => setEditMode(!(editMode() as boolean)),
-      children: Icon({ name: "px-text-box", size: 15 }),
-    });
+    const spec = (
+      <Box
+        role="button"
+        style={editToggleStyle(active)}
+        // preventDefault on pointerdown keeps the focused input from blurring
+        // before the click toggles — so the pencil reliably enters/exits.
+        onPointerDown={(e: PointerEvent) => e.preventDefault()}
+        onClick={() => setEditMode(!(editMode() as boolean))}
+      >
+        <Icon name="px-text-box" size={15} />
+      </Box>
+    ) as ElementSpec;
     spec.attrs = {
       ...(spec.attrs ?? {}),
       "data-pathbar-edit": "",
@@ -196,27 +202,29 @@ export function PathBar(props: PathBarProps): ElementSpec {
     let children: WidgetTree;
     if (editing) {
       typed = getPath();
-      const field = Input({
-        value: getPath(),
-        autofocus: true,
-        autocomplete: "off",
-        style: PATH_INPUT_STYLE,
-        onInput: (v: string) => {
-          typed = v;
-        },
-        onKeyDown: (e: KeyboardEvent) => {
-          if (e.key === "Enter") {
-            e.stopPropagation();
-            e.preventDefault();
-            void commit();
-          } else if (e.key === "Escape") {
-            e.stopPropagation();
-            e.preventDefault();
-            setEditMode(false);
-          }
-        },
-        onBlur: () => setEditMode(false),
-      });
+      const field = (
+        <Input
+          value={getPath()}
+          autofocus
+          autocomplete="off"
+          style={PATH_INPUT_STYLE}
+          onInput={(v: string) => {
+            typed = v;
+          }}
+          onKeyDown={(e: KeyboardEvent) => {
+            if (e.key === "Enter") {
+              e.stopPropagation();
+              e.preventDefault();
+              void commit();
+            } else if (e.key === "Escape") {
+              e.stopPropagation();
+              e.preventDefault();
+              setEditMode(false);
+            }
+          }}
+          onBlur={() => setEditMode(false)}
+        />
+      ) as ElementSpec;
       field.attrs = { ...(field.attrs ?? {}), "data-pathbar-input": "", spellcheck: "false", autocapitalize: "off" };
       children = [field, editToggle()];
     } else {
@@ -224,53 +232,59 @@ export function PathBar(props: PathBarProps): ElementSpec {
       const crumbs: WidgetTree[] = [];
       // Root "/" — always present; the current crumb when at root.
       const atRoot = segments.length === 0;
-      const rootCrumb = Box({
-        role: "button",
-        tabIndex: atRoot ? -1 : 0,
-        style: crumbStyle(atRoot),
-        onClick: atRoot ? undefined : () => props.onNavigate("/"),
-        children: Text({ children: "/" }),
-      });
+      const rootCrumb = (
+        <Box
+          role="button"
+          tabIndex={atRoot ? -1 : 0}
+          style={crumbStyle(atRoot)}
+          onClick={atRoot ? undefined : () => props.onNavigate("/")}
+        >
+          <Text>/</Text>
+        </Box>
+      ) as ElementSpec;
       rootCrumb.attrs = { ...(rootCrumb.attrs ?? {}), "data-pathbar-crumb": "/", ...(atRoot ? { "data-current": "" } : {}) };
       crumbs.push(rootCrumb);
       let acc = "";
       segments.forEach((seg, i) => {
-        if (i > 0) crumbs.push(Text({ style: SEP_STYLE, children: "/" }));
+        if (i > 0) crumbs.push(<Text style={SEP_STYLE}>/</Text>);
         acc = acc === "" ? "/" + seg : acc + "/" + seg;
         const isCurrent = i === segments.length - 1;
         const target = acc;
-        const crumb = Box({
-          role: "button",
-          tabIndex: isCurrent ? -1 : 0,
-          style: crumbStyle(isCurrent),
-          onClick: isCurrent ? undefined : () => props.onNavigate(target),
-          children: Text({ children: seg }),
-        });
+        const crumb = (
+          <Box
+            role="button"
+            tabIndex={isCurrent ? -1 : 0}
+            style={crumbStyle(isCurrent)}
+            onClick={isCurrent ? undefined : () => props.onNavigate(target)}
+          >
+            <Text>{seg}</Text>
+          </Box>
+        ) as ElementSpec;
         crumb.attrs = { ...(crumb.attrs ?? {}), "data-pathbar-crumb": target, ...(isCurrent ? { "data-current": "" } : {}) };
         crumbs.push(crumb);
       });
       crumbs.push(editToggle());
       children = crumbs;
     }
-    return Box({
-      style: { ...CRUMBS_BASE, background: editing ? "var(--bg-input)" : "rgb(var(--c-accent) / 0.06)" },
-      children,
-    });
+    return (
+      <Box style={{ ...CRUMBS_BASE, background: editing ? "var(--bg-input)" : "rgb(var(--c-accent) / 0.06)" }}>
+        {children}
+      </Box>
+    ) as ElementSpec;
   };
 
   // Whole bar re-renders on path / editMode change — matches v1's setPath →
   // renderNavButtons + renderCrumbs (so canGo*() re-evaluate on navigation).
   const content = (): WidgetTree => {
-    const navGroup = Box({
-      style: NAV_GROUP,
-      children: [
-        navBtn("px-arrow-left", "Back", props.goBack, !!props.canGoBack?.(), true),
-        navBtn("px-arrow-right", "Forward", props.goForward, !!props.canGoForward?.(), false),
-        navBtn("px-arrow-up", "Up", props.goUp, !!props.canGoUp?.(), false),
-      ],
-    });
+    const navGroup = (
+      <Box style={NAV_GROUP}>
+        {navBtn("px-arrow-left", "Back", props.goBack, !!props.canGoBack?.(), true)}
+        {navBtn("px-arrow-right", "Forward", props.goForward, !!props.canGoForward?.(), false)}
+        {navBtn("px-arrow-up", "Up", props.goUp, !!props.canGoUp?.(), false)}
+      </Box>
+    );
     return [navGroup, crumbsFrame()];
   };
 
-  return Box({ style: BAR_STYLE, children: content });
+  return (<Box style={BAR_STYLE}>{content}</Box>) as ElementSpec;
 }

@@ -16,7 +16,7 @@
 // only the title today), and v1 cb-taskbar pixel parity (this matches the general
 // shape — bottom bar, accent-tinted, token-themed).
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
-import { Icon } from "/js/lib/pc-ui/widgets/icon.ts";
+import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
 import type { ElementSpec, StyleObject } from "/js/lib/pc-ui/types.ts";
 import { realize } from "/js/lib/pc-ui-dom/renderer.ts";
 import { withActiveCss } from "/js/lib/pc-ui-dom/active-emotion.ts";

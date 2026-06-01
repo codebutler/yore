@@ -70,60 +70,69 @@ export function Autocomplete(props: AutocompleteProps): ElementSpec {
   const width = props.width ?? 180;
 
   // ── The text field (base.css input chrome) ──────────────────────────────────
-  const field = Input({
-    type: "text",
-    value,
-    style: { ...autocompleteFieldRecipe(), width: `${width}px` },
-    onInput: props.onInput,
-  });
+  const field = (
+    <Input
+      type="text"
+      value={value}
+      style={{ ...autocompleteFieldRecipe(), width: `${width}px` }}
+      onInput={props.onInput}
+    />
+  );
 
   // ── The popover-anchored option list (.cb-context-menu) ──────────────────────
   const boxChildren: WidgetTree[] = [field];
   if (open && options.length) {
     const items: WidgetTree[] = options.map((opt, i) => {
       const variant = i === highlightedIndex ? "highlighted" : "default";
-      const item = Box({
-        style: autocompleteItemRecipe({ variant }),
-        children: opt,
-        onClick: props.onSelect ? () => props.onSelect!(opt, i) : undefined,
-      });
-      return item;
+      return (
+        <Box
+          style={autocompleteItemRecipe({ variant })}
+          onClick={props.onSelect ? () => props.onSelect!(opt, i) : undefined}
+        >
+          {opt}
+        </Box>
+      );
     });
-    const menu = Box({
-      // v1 anchors the menu with `min-width: <width>`; since its content is
-      // narrower than the field, it resolves to exactly the field width (the
-      // border-box 1px frame included), flush with the input's right edge.
-      style: { ...autocompleteMenuRecipe(), width: `${width}px` },
-      children: items,
-    });
+    // v1 anchors the menu with `min-width: <width>`; since its content is
+    // narrower than the field, it resolves to exactly the field width (the
+    // border-box 1px frame included), flush with the input's right edge.
+    const menu = (
+      <Box style={{ ...autocompleteMenuRecipe(), width: `${width}px` }}>
+        {items}
+      </Box>
+    );
     boxChildren.push(menu);
   }
 
   // The positioned box (relative, inline-block, NO padding): its layout box is
   // JUST the field, so it centers in the stage at the field's height — the
   // absolute dropdown overflows below exactly as v1's does.
-  const box = Box({
-    style: { position: "relative", display: "inline-block" },
-    children: boxChildren,
-  });
+  const box = (
+    <Box style={{ position: "relative", display: "inline-block" }}>
+      {boxChildren}
+    </Box>
+  );
 
   // v1's gallery stage centers the autocomplete (flex center + 6px pad); the v2
   // cell does NOT, so the root wrapper replicates that placement. The
   // [data-autocomplete] hook lives here (Box's builder only carries BOX_ATTRS,
   // so it's stamped after build — the Sidebar/Toolbar/ColorPicker idiom).
-  const root = Box({
-    style: {
-      width: "100%",
-      height: "100%",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: "6px",
-      boxSizing: "border-box",
-      ...(props.style ?? {}),
-    },
-    children: box,
-  });
+  const root: ElementSpec = (
+    <Box
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "6px",
+        boxSizing: "border-box",
+        ...(props.style ?? {}),
+      }}
+    >
+      {box}
+    </Box>
+  );
   root.attrs = { ...(root.attrs ?? {}), [ROOT_ATTR]: "" };
   return root;
 }

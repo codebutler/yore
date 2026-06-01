@@ -44,9 +44,15 @@
 //
 // Pure data builder, no DOM (lives under js/lib/pc-ui/) — returns an inert
 // ElementSpec composed only from primitives (Box/Text) + the Icon/Label widgets.
+// Authored in JSX: <Box>/<Icon>/<Label> (capitalized) route through the SAME
+// component fns the prior direct calls used (jsx(Box, props) → Box(props)), so
+// the emitted inert spec is byte-for-byte identical. All host-realm logic (the
+// onClick/onToggle handlers, the recursive buildRows walk, the post-build
+// attr-stamping for [data-tree]/[data-tree-node]/[data-selected]) is unchanged —
+// only the returned spec tree becomes JSX.
 import { Box } from "../primitives.ts";
-import { Icon } from "./icon.ts";
-import { Label } from "./label.ts";
+import { Icon } from "./icon.tsx";
+import { Label } from "./label.tsx";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
 // ── Marker attributes — tests + future host queries key off these. ───────────
@@ -196,31 +202,40 @@ function buildRow(node: TreeNode, depth: number, props: TreeProps): ElementSpec 
   // because it's a distinct child element, the renderer wires its click handler
   // separately from the row's, replacing v1's `e.target.dataset.role === 'twist'`
   // hit-test (which the inert-spec model can't do — there's no live target).
-  const lead: ElementSpec = isBranch
-    ? Box({
-        role: "button",
-        tabIndex: -1,
-        style: TWIST_STYLE,
-        // stopPropagation so a twist click ONLY toggles — it must not bubble to
-        // the row's select handler (v1 hit-tested `dataset.role === 'twist'`).
-        onClick: onToggle
+  const lead: ElementSpec = isBranch ? (
+    <Box
+      role="button"
+      tabIndex={-1}
+      style={TWIST_STYLE}
+      // stopPropagation so a twist click ONLY toggles — it must not bubble to
+      // the row's select handler (v1 hit-tested `dataset.role === 'twist'`).
+      onClick={
+        onToggle
           ? (e?: MouseEvent) => {
               e?.stopPropagation();
               onToggle({ id: node.id, node, expanded: !isExpanded });
             }
-          : undefined,
-        children: Icon({ name: isExpanded ? "chevron-down" : "chevron-right", size: 14 }),
-      })
-    : Box({ style: SPACER_STYLE });
+          : undefined
+      }
+    >
+      <Icon name={isExpanded ? "chevron-down" : "chevron-right"} size={14} />
+    </Box>
+  ) : (
+    <Box style={SPACER_STYLE} />
+  );
 
   // Optional node glyph between the twist/spacer and the label (v1's
   // `.cb-tree-icon`, 16px). Folder/computer glyphs in Filer's tree, etc.
-  const iconNode: ElementSpec | null = node.icon ? Icon({ name: node.icon, size: 16, style: ICON_STYLE }) : null;
+  const iconNode: ElementSpec | null = node.icon ? <Icon name={node.icon} size={16} style={ICON_STYLE} /> : null;
 
-  const labelNode = Label({ size: "md", style: labelStyle(isBranch), children: node.label ?? "" });
+  const labelNode = (
+    <Label size="md" style={labelStyle(isBranch)}>
+      {node.label ?? ""}
+    </Label>
+  );
 
   const countNode: ElementSpec | null =
-    node.count != null ? Box({ style: COUNT_STYLE, children: `(${node.count})` }) : null;
+    node.count != null ? <Box style={COUNT_STYLE}>{`(${node.count})`}</Box> : null;
 
   const children: WidgetTree = [lead, ...(iconNode ? [iconNode] : []), labelNode, ...(countNode ? [countNode] : [])];
 
@@ -243,13 +258,11 @@ function buildRow(node: TreeNode, depth: number, props: TreeProps): ElementSpec 
       }
     : undefined;
 
-  const row = Box({
-    role: "treeitem",
-    tabIndex: 0,
-    style: rowStyle(depth),
-    onClick: rowClick,
-    children,
-  });
+  const row = (
+    <Box role="treeitem" tabIndex={0} style={rowStyle(depth)} onClick={rowClick}>
+      {children}
+    </Box>
+  ) as ElementSpec;
 
   const attrs: Record<string, unknown> = {
     ...(row.attrs ?? {}),
@@ -280,7 +293,11 @@ export function Tree(props: TreeProps): ElementSpec {
   buildRows(props.nodes ?? [], 0, props, rows);
 
   const style: StyleObject = { ...ROOT_STYLE, ...(props.style ?? {}) };
-  const spec = Box({ role: "tree", tabIndex: 0, style, children: rows });
+  const spec = (
+    <Box role="tree" tabIndex={0} style={style}>
+      {rows}
+    </Box>
+  ) as ElementSpec;
   // [data-tree] is the query hook (host / tests find the tree); Box's spec
   // builder only carries the BOX_ATTRS allowlist, so stamp it here.
   spec.attrs = { ...(spec.attrs ?? {}), [ROOT_ATTR]: "" };

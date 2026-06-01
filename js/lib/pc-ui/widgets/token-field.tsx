@@ -30,7 +30,7 @@
 // builder, no DOM (lives under js/lib/pc-ui/).
 import { Box } from "../primitives.ts";
 import { Input } from "../primitives.ts";
-import { Icon } from "./icon.ts";
+import { Icon } from "./icon.tsx";
 import {
   tokenFieldFrameRecipe,
   tokenFieldTokenRecipe,
@@ -64,58 +64,59 @@ export function TokenField(props: TokenFieldProps): ElementSpec {
     // px-close glyph: currentColor (= the pill's fg/0.9) at 0.6 opacity,
     // matching v1's `opacity:0.6` close mask. The remove click lives on the
     // glyph (wrapped in a Box so it can carry onClick — Icon → Text takes none).
-    const close = Icon({
-      name: "close",
-      size: 11,
-      color: "currentColor",
-      style: { opacity: 0.6 },
-    });
-    return Box({
-      style: tokenFieldTokenRecipe(),
-      children: [
-        t,
-        props.onRemove
-          ? Box({
-              style: { display: "inline-flex", cursor: "var(--cursor-pointer)" },
-              children: close,
-              onClick: () => props.onRemove!(t, i),
-            })
-          : close,
-      ],
-    });
+    const close = (
+      <Icon name="close" size={11} color="currentColor" style={{ opacity: 0.6 }} />
+    );
+    return (
+      <Box style={tokenFieldTokenRecipe()}>
+        {t}
+        {props.onRemove ? (
+          <Box
+            style={{ display: "inline-flex", cursor: "var(--cursor-pointer)" }}
+            onClick={() => props.onRemove!(t, i)}
+          >
+            {close}
+          </Box>
+        ) : (
+          close
+        )}
+      </Box>
+    );
   });
   children.push(
-    Input({
-      type: "text",
-      placeholder,
-      style: tokenFieldInputRecipe(),
-      onInput: props.onInput,
-    }),
+    <Input
+      type="text"
+      placeholder={placeholder}
+      style={tokenFieldInputRecipe()}
+      onInput={props.onInput}
+    />,
   );
 
   // ── The bordered frame (the mail compose recipient row) ──────────────────────
-  const frame = Box({
-    style: { ...tokenFieldFrameRecipe(), width: `${width}px` },
-    children,
-  });
+  const frame = (
+    <Box style={{ ...tokenFieldFrameRecipe(), width: `${width}px` }}>{children}</Box>
+  );
 
   // v1's gallery stage centers the field (flex center + 6px pad); the v2 cell
   // does NOT, so the root wrapper replicates that placement. The
   // [data-token-field] hook lives here (Box's builder only carries BOX_ATTRS,
   // so it's stamped after build — the Sidebar/Toolbar/Autocomplete idiom).
-  const root = Box({
-    style: {
-      width: "100%",
-      height: "100%",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: "6px",
-      boxSizing: "border-box",
-      ...(props.style ?? {}),
-    },
-    children: frame,
-  });
+  const root: ElementSpec = (
+    <Box
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "6px",
+        boxSizing: "border-box",
+        ...(props.style ?? {}),
+      }}
+    >
+      {frame}
+    </Box>
+  );
   root.attrs = { ...(root.attrs ?? {}), [ROOT_ATTR]: "" };
   return root;
 }

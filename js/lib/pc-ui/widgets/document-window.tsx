@@ -63,7 +63,9 @@
 //   DocumentWindow({ fileIcon: "file", title: "Draft", dirty: true,
 //                    width: 240, height: 140, body: "Document body." })
 //
-// Pure data builder, no DOM (lives under js/lib/pc-ui/).
+// Pure data builder, no DOM (lives under js/lib/pc-ui/). Authored in JSX — the
+// custom inert-spec jsx-runtime routes `<Box>`/`<Text>` through the SAME widget
+// functions a direct call used, so the emitted spec is identical.
 import { Box } from "../primitives.ts";
 import { Text } from "../primitives.ts";
 import { titlebarButtonRecipe } from "../recipes/document-window.ts";
@@ -112,7 +114,7 @@ function titleIcon(mask?: string): ElementSpec {
     base.mask = m;
     base.WebkitMask = m;
   }
-  return Box({ style: base });
+  return <Box style={base} />;
 }
 
 export function DocumentWindow(props: DocumentWindowProps = {}): ElementSpec {
@@ -122,8 +124,9 @@ export function DocumentWindow(props: DocumentWindowProps = {}): ElementSpec {
 
   // ── Chrome squares — absolute-positioned; glyphs are hover-only in v1, so
   // omitted at rest (matches the capture). ─────────────────────────────────────
-  const square = (variant: "default" | "dirty", pos: StyleObject): ElementSpec =>
-    Box({ style: { ...titlebarButtonRecipe({ variant }), position: "absolute", top: "50%", transform: "translateY(-50%)", ...pos } });
+  const square = (variant: "default" | "dirty", pos: StyleObject): ElementSpec => (
+    <Box style={{ ...titlebarButtonRecipe({ variant }), position: "absolute", top: "50%", transform: "translateY(-50%)", ...pos }} />
+  );
 
   const closeBtn = square(dirty ? "dirty" : "default", { left: "6px" });
   const minBtn = square("default", { left: "20px" });
@@ -133,148 +136,170 @@ export function DocumentWindow(props: DocumentWindowProps = {}): ElementSpec {
   // ── Title pill — icon | label | chevron on a bg-button chip, flex-centered. ──
   const titleChildren: WidgetTree[] = [
     titleIcon(props.fileIconMask),
-    Text({
-      style: {
+    <Text
+      style={{
         overflow: "hidden",
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
         minWidth: "0",
-      },
-      children: props.title ?? "",
-    }),
-    Text({
-      style: {
+      }}
+    >
+      {props.title ?? ""}
+    </Text>,
+    <Text
+      style={{
         flex: "0 0 auto",
         fontSize: "12px",
         lineHeight: "1",
         color: "rgb(var(--c-fg) / 0.6)",
         textTransform: "none",
-      },
-      children: "▾", // ▾
-    }),
+      }}
+    >
+      {"▾"}
+    </Text>,
   ];
 
-  const titlePill = Box({
-    style: {
-      display: "inline-flex",
-      alignItems: "center",
-      gap: "4px",
-      maxWidth: "calc(100% - 100px)",
-      boxSizing: "border-box",
-      height: "18px",
-      lineHeight: "18px",
-      padding: "0 10px",
-      fontFamily: '"VT323", monospace',
-      fontSize: "16px",
-      letterSpacing: "0.05em",
-      textTransform: "none",
-      color: "rgb(var(--c-fg) / 0.75)",
-      background: "var(--bg-button)",
-      cursor: "var(--cursor-pointer)",
-    },
-    children: titleChildren,
-  });
+  const titlePill = (
+    <Box
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "4px",
+        maxWidth: "calc(100% - 100px)",
+        boxSizing: "border-box",
+        height: "18px",
+        lineHeight: "18px",
+        padding: "0 10px",
+        fontFamily: '"VT323", monospace',
+        fontSize: "16px",
+        letterSpacing: "0.05em",
+        textTransform: "none",
+        color: "rgb(var(--c-fg) / 0.75)",
+        background: "var(--bg-button)",
+        cursor: "var(--cursor-pointer)",
+      }}
+    >
+      {titleChildren}
+    </Box>
+  );
 
   // ── Titlebar: scanline + absolute chrome squares + flex-centered title. ──────
-  const titlebar = Box({
-    style: {
-      position: "relative",
-      flex: "0 0 auto",
-      height: "20px",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: "0 6px",
-      boxSizing: "border-box",
-      borderBottom: "1px solid rgb(var(--c-accent) / 0.55)",
-      background: TITLEBAR_SCANLINE,
-    },
-    children: [closeBtn, minBtn, maxBtn, collapseBtn, titlePill],
-  });
+  const titlebar = (
+    <Box
+      style={{
+        position: "relative",
+        flex: "0 0 auto",
+        height: "20px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "0 6px",
+        boxSizing: "border-box",
+        borderBottom: "1px solid rgb(var(--c-accent) / 0.55)",
+        background: TITLEBAR_SCANLINE,
+      }}
+    >
+      {[closeBtn, minBtn, maxBtn, collapseBtn, titlePill]}
+    </Box>
+  );
 
   // ── Body region: the inner content + the window's bottom 1px accent edge
   // (v1's cb-body::after line, replicated as the region's border-bottom). The
   // resize handle pins to the region's bottom-right (cb-resize). ───────────────
-  const bodyInner = Box({
-    style: {
-      flex: "1 1 auto",
-      minHeight: "0",
-      padding: "10px 12px",
-      // The v1 gallery body inherits the desktop default cascade (css/base.css
-      // html,body): VT323 14px / letter-spacing 0.03em — NOT the 16px titlebar
-      // font — with the color overridden to fg/0.85.
-      fontFamily: '"VT323", monospace',
-      fontSize: "14px",
-      letterSpacing: "0.03em",
-      color: "rgb(var(--c-fg) / 0.85)",
-    },
-    children: props.body ?? "",
-  });
+  const bodyInner = (
+    <Box
+      style={{
+        flex: "1 1 auto",
+        minHeight: "0",
+        padding: "10px 12px",
+        // The v1 gallery body inherits the desktop default cascade (css/base.css
+        // html,body): VT323 14px / letter-spacing 0.03em — NOT the 16px titlebar
+        // font — with the color overridden to fg/0.85.
+        fontFamily: '"VT323", monospace',
+        fontSize: "14px",
+        letterSpacing: "0.03em",
+        color: "rgb(var(--c-fg) / 0.85)",
+      }}
+    >
+      {props.body ?? ""}
+    </Box>
+  );
 
-  const resizeHandle = Box({
-    style: {
-      position: "absolute",
-      bottom: "0",
-      right: "0",
-      width: "10px",
-      height: "10px",
-      backgroundRepeat: "no-repeat",
-      backgroundPosition: "center",
-      backgroundImage:
-        "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23284870' stroke-opacity='0.6' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>\")",
-      cursor: "var(--cursor-nwse-resize)",
-    },
-  });
+  const resizeHandle = (
+    <Box
+      style={{
+        position: "absolute",
+        bottom: "0",
+        right: "0",
+        width: "10px",
+        height: "10px",
+        backgroundRepeat: "no-repeat",
+        backgroundPosition: "center",
+        backgroundImage:
+          "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23284870' stroke-opacity='0.6' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>\")",
+        cursor: "var(--cursor-nwse-resize)",
+      }}
+    />
+  );
 
-  const bodyRegion = Box({
-    style: {
-      position: "relative",
-      flex: "1 1 auto",
-      minHeight: "0",
-      display: "flex",
-      flexDirection: "column",
-      borderBottom: "1px solid rgb(var(--c-accent) / 0.55)",
-    },
-    children: [bodyInner, resizeHandle],
-  });
+  const bodyRegion = (
+    <Box
+      style={{
+        position: "relative",
+        flex: "1 1 auto",
+        minHeight: "0",
+        display: "flex",
+        flexDirection: "column",
+        borderBottom: "1px solid rgb(var(--c-accent) / 0.55)",
+      }}
+    >
+      {[bodyInner, resizeHandle]}
+    </Box>
+  );
 
   // ── Window frame ─────────────────────────────────────────────────────────────
-  const frame = Box({
-    style: {
-      width: `${width}px`,
-      height: `${height}px`,
-      boxSizing: "border-box",
-      display: "flex",
-      flexDirection: "column",
-      background: "var(--bg-window)",
-      border: "1px solid rgb(var(--c-accent) / 0.55)",
-      // The frame's bottom edge is owned by the body region, so no bottom border
-      // here — matching v1's border-bottom-width:0.
-      borderBottom: "0",
-      boxShadow: "2px 2px 0 rgb(var(--c-accent) / 0.2)",
-      overflow: "hidden",
-      textAlign: "left",
-      ...(props.style ?? {}),
-    },
-    children: [titlebar, bodyRegion],
-  });
+  const frame = (
+    <Box
+      style={{
+        width: `${width}px`,
+        height: `${height}px`,
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        background: "var(--bg-window)",
+        border: "1px solid rgb(var(--c-accent) / 0.55)",
+        // The frame's bottom edge is owned by the body region, so no bottom border
+        // here — matching v1's border-bottom-width:0.
+        borderBottom: "0",
+        boxShadow: "2px 2px 0 rgb(var(--c-accent) / 0.2)",
+        overflow: "hidden",
+        textAlign: "left",
+        ...(props.style ?? {}),
+      }}
+    >
+      {[titlebar, bodyRegion]}
+    </Box>
+  );
 
   // The v1 gallery stage centers the window in its cell (flex center + 6px pad);
   // the v2 cell does NOT, so the widget root replicates that placement. The
   // [data-document-window] hook lives on the root (stamped after build — the
   // Dialog/ColorPicker idiom).
-  const root = Box({
-    style: {
-      width: "100%",
-      height: "100%",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: "6px",
-      boxSizing: "border-box",
-    },
-    children: frame,
-  });
+  const root = (
+    <Box
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "6px",
+        boxSizing: "border-box",
+      }}
+    >
+      {frame}
+    </Box>
+  ) as ElementSpec;
   root.attrs = { ...(root.attrs ?? {}), [ROOT_ATTR]: "" };
   return root;
 }

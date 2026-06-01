@@ -145,17 +145,19 @@ export function Identicon(props: IdenticonProps): ElementSpec {
   // src here, so the <img> rasterizes identical pixels. `image-rendering:
   // pixelated` matches the v1 gallery's render (crisp scaling of the SVG raster).
   const src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
-  return Image({
-    src,
-    alt: props.alt ?? "",
-    width: size,
-    height: size,
-    class: props.class,
-    style: {
-      width: `${size}px`,
-      height: `${size}px`,
-      imageRendering: "pixelated",
-      ...(props.style ?? {}),
-    },
-  });
+  return (
+    <Image
+      src={src}
+      alt={props.alt ?? ""}
+      width={size}
+      height={size}
+      class={props.class}
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        imageRendering: "pixelated",
+        ...(props.style ?? {}),
+      }}
+    />
+  ) as ElementSpec;
 }

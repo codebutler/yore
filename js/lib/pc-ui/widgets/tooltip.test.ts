@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
-import { Tooltip } from "./tooltip.ts";
-import { Button } from "./button.ts";
+import { Tooltip } from "./tooltip.tsx";
+import { Button } from "./button.tsx";
 
 // Spec-output tests: Tooltip wraps a child and carries the tooltip text on the
 // typed host channel (`spec.host.tooltip`) — NEVER a native title="" and NEVER

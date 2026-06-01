@@ -25,7 +25,12 @@
 //     emotion. onSelect fires onClick with the item's value.
 //
 // Token-only colors (rgb(var(--c-*) / α)); cursor via var(--cursor-pointer).
-// Pure data builders, no DOM (lives under js/lib/pc-ui/).
+// Pure data builders, no DOM (lives under js/lib/pc-ui/). Authored in JSX: the
+// <Box> intrinsic-component path calls the SAME Box(props) builder, so the
+// emitted inert spec is identical to the prior direct calls — the post-build
+// attr stamping (data-sidebar / data-sidebar-section / data-sidebar-item +
+// data-header / data-value / data-selected) stays verbatim, since Box only
+// carries BOX_ATTRS.
 import { Box } from "../primitives.ts";
 import { sidebarRecipe } from "../recipes/sidebar.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
@@ -53,7 +58,11 @@ export function Sidebar(props: SidebarProps = {}): ElementSpec {
     ...sidebarRecipe({ variant: props.variant ?? "default", size: props.density ?? "default" }),
     ...(props.style ?? {}),
   };
-  const spec = Box({ role: "navigation", style, children: props.children });
+  const spec = (
+    <Box role="navigation" style={style}>
+      {props.children}
+    </Box>
+  ) as ElementSpec;
   // [data-sidebar] is the query/selection hook the recipe's descendant rules
   // reach through; Box's spec builder only carries BOX_ATTRS, so stamp it here.
   spec.attrs = { ...(spec.attrs ?? {}), [ROOT_ATTR]: "" };
@@ -86,7 +95,11 @@ const SECTION_STYLE: StyleObject = {
 
 export function SidebarSection(props: SidebarSectionProps = {}): ElementSpec {
   const style: StyleObject = { ...SECTION_STYLE, ...(props.style ?? {}) };
-  const spec = Box({ role: "group", style, children: props.children });
+  const spec = (
+    <Box role="group" style={style}>
+      {props.children}
+    </Box>
+  ) as ElementSpec;
   const attrs: Record<string, unknown> = { ...(spec.attrs ?? {}), [SECTION_ATTR]: "" };
   if (props.header != null) attrs["data-header"] = String(props.header);
   spec.attrs = attrs;
@@ -137,13 +150,16 @@ export function SidebarItem(props: SidebarItemProps): ElementSpec {
     ...(props.style ?? {}),
   };
   const onSelect = props.onSelect;
-  const spec = Box({
-    role: "button",
-    tabIndex: 0,
-    style,
-    onClick: onSelect ? () => onSelect(props.value) : undefined,
-    children: props.children,
-  });
+  const spec = (
+    <Box
+      role="button"
+      tabIndex={0}
+      style={style}
+      onClick={onSelect ? () => onSelect(props.value) : undefined}
+    >
+      {props.children}
+    </Box>
+  ) as ElementSpec;
   const attrs: Record<string, unknown> = {
     ...(spec.attrs ?? {}),
     [ITEM_ATTR]: "",

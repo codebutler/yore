@@ -1,0 +1,222 @@
+// Table — declarative data grid (spec §Widget catalog; the v2 port of v1's
+// <cb-table>). HOST REALM (pc-ui-dom): it owns the sort-state signal and renders
+// real <table>/<thead>/<tbody> elements, but returns an INERT spec (a scrolling
+// container Box whose single accessor child rebuilds the table on sort / data
+// change), so an app compartment gets a pure builder.
+//
+//   Table({
+//     columns: [
+//       { id: "name", header: "Name", accessor: r => r.name, width: 220 },
+//       { id: "size", header: "Size", accessor: r => r.size, align: "right",
+//         cell: r => formatBytes(r.size) },
+//     ],
+//     data: rows,                       // T[] | () => T[] (accessor → live data)
+//     onRowClick: (row, i, e) => …,
+//     isRowSelected: (row, i) => sel.has(row.id),   // → [data-selected] hook
+//   })
+//
+// Click a sortable header to cycle asc → desc → unsorted (tanstack's 3-state
+// default); the active column shows a chevron. Faithful port of css/cb-table.css
+// (sticky tinted-opaque thead, odd-row stripe, hover, [data-selected] = v1's
+// .is-selected). The <table>/<tr>/<td> tags are Box specs with `.tag` overridden
+// host-side (same seam Window uses for its `cb-window` frame) — the inert-spec
+// primitives are div/span only.
+//
+// DEFERRED (noted): column resize-drag, column reorder-drag, localStorage
+// `persist`, and the tanstack-table engine (sort here is a plain accessor
+// compare — enough for the folder list + most grids; tanstack returns when a
+// consumer needs its column model). row-dblclick / contextmenu can be added by
+// passing onRowClick siblings later.
+import { createSignal } from "/vendor/solid/solid.mjs";
+import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
+import { Icon } from "/js/lib/pc-ui/widgets/icon.ts";
+import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
+
+export type TableAlign = "left" | "right" | "center";
+
+export interface TableColumn<T> {
+  id: string;
+  header: string;
+  // Sort value + default cell text. Omit for a non-sortable display-only column.
+  accessor?: (row: T) => unknown;
+  // Custom cell renderer; defaults to String(accessor(row)).
+  cell?: (row: T) => WidgetTree;
+  // Default true (false → header not clickable, no sort).
+  sortable?: boolean;
+  width?: number;
+  align?: TableAlign;
+}
+
+export interface TableSort {
+  columnId: string;
+  dir: "asc" | "desc";
+}
+
+export interface TableProps<T> {
+  columns: TableColumn<T>[];
+  data: T[] | (() => T[]);
+  // Global sort toggle (default true); a column's own `sortable` still wins.
+  sortable?: boolean;
+  initialSort?: TableSort;
+  onRowClick?: (row: T, index: number, e: MouseEvent) => void;
+  onRowDblClick?: (row: T, index: number, e: MouseEvent) => void;
+  // true → the row carries [data-selected] (the v2 hook for v1's .is-selected).
+  isRowSelected?: (row: T, index: number) => boolean;
+  style?: StyleObject;
+}
+
+// ── Styles (faithful emotion port of css/cb-table.css) ───────────────────────
+const SCROLL_STYLE: StyleObject = {
+  display: "block",
+  minWidth: 0,
+  minHeight: 0,
+  overflow: "auto",
+  position: "relative",
+};
+const TABLE_STYLE: StyleObject = {
+  width: "100%",
+  borderCollapse: "collapse",
+  fontFamily: "'VT323', monospace",
+  fontSize: "15px",
+  color: "rgb(var(--c-fg) / 0.9)",
+  tableLayout: "fixed",
+};
+const TH_STYLE: StyleObject = {
+  position: "sticky",
+  top: 0,
+  zIndex: 1,
+  textAlign: "left",
+  fontWeight: 600,
+  padding: "2px 10px",
+  // Opaque (bg-window) + accent tint so scrolled rows don't show through.
+  backgroundColor: "var(--bg-window)",
+  backgroundImage: "linear-gradient(rgb(var(--c-accent) / 0.12), rgb(var(--c-accent) / 0.12))",
+  color: "rgb(var(--c-fg) / 0.95)",
+  borderBottom: "1px solid rgb(var(--c-accent) / 0.4)",
+  userSelect: "none",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  boxSizing: "border-box",
+};
+const TH_SORTABLE: StyleObject = {
+  cursor: "var(--cursor-pointer)",
+  "&:hover": { backgroundImage: "linear-gradient(rgb(var(--c-accent) / 0.22), rgb(var(--c-accent) / 0.22))" },
+};
+const TR_STYLE: StyleObject = {
+  borderBottom: "1px solid rgb(var(--c-accent) / 0.12)",
+  // Order matters: selected > hover > odd-stripe (later same-specificity wins).
+  "&:nth-child(odd)": { background: "rgb(var(--c-accent) / 0.04)" },
+  "&:hover": { background: "rgb(var(--c-accent) / 0.1)", cursor: "var(--cursor-pointer)" },
+  "&[data-selected]": { background: "rgb(var(--c-accent) / 0.22)" },
+};
+const TD_STYLE: StyleObject = {
+  padding: "4px 10px",
+  verticalAlign: "middle",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  boxSizing: "border-box",
+};
+const SORT_IND_STYLE: StyleObject = { marginLeft: "4px", verticalAlign: "middle", opacity: 0.85 };
+
+// A Box spec with its tag overridden to a table element. The inert-spec
+// primitives are div/span only; Window uses the same `.tag =` seam for its
+// `cb-window` frame. Box's style/attrs/on are tag-agnostic, so this is sound.
+function tableTag(
+  tag: "table" | "thead" | "tbody" | "tr" | "th" | "td",
+  props: {
+    style?: StyleObject;
+    children?: WidgetTree;
+    onClick?: (e: MouseEvent) => void;
+    onDoubleClick?: (e: MouseEvent) => void;
+  },
+): ElementSpec {
+  const spec = Box(props);
+  spec.tag = tag;
+  return spec;
+}
+
+export function Table<T>(props: TableProps<T>): ElementSpec {
+  const [sort, setSort] = createSignal(props.initialSort ?? null);
+  const getData = (): T[] => (typeof props.data === "function" ? (props.data as () => T[])() : props.data);
+
+  const toggleSort = (colId: string): void => {
+    const s = sort() as TableSort | null;
+    if (!s || s.columnId !== colId) setSort({ columnId: colId, dir: "asc" });
+    else if (s.dir === "asc") setSort({ columnId: colId, dir: "desc" });
+    else setSort(null); // 3rd click clears (tanstack default)
+  };
+
+  const sortedRows = (): T[] => {
+    const rows = getData().slice();
+    const s = sort() as TableSort | null;
+    if (!s) return rows;
+    const col = props.columns.find((c) => c.id === s.columnId);
+    if (!col?.accessor) return rows;
+    const acc = col.accessor;
+    rows.sort((a, b) => {
+      const av = acc(a) as number | string;
+      const bv = acc(b) as number | string;
+      if (av < bv) return -1;
+      if (av > bv) return 1;
+      return 0;
+    });
+    if (s.dir === "desc") rows.reverse();
+    return rows;
+  };
+
+  const headerCells = (): WidgetTree => {
+    const s = sort() as TableSort | null;
+    return props.columns.map((col) => {
+      const sortable = col.sortable !== false && props.sortable !== false && !!col.accessor;
+      const active = s?.columnId === col.id;
+      const kids: WidgetTree[] = [Text({ children: col.header })];
+      if (active) {
+        kids.push(Icon({ name: s!.dir === "asc" ? "chevron-up" : "chevron-down", size: 12, style: SORT_IND_STYLE }));
+      }
+      return tableTag("th", {
+        style: {
+          ...TH_STYLE,
+          textAlign: col.align ?? "left",
+          ...(col.width ? { width: `${col.width}px` } : {}),
+          ...(sortable ? TH_SORTABLE : {}),
+        },
+        onClick: sortable ? () => toggleSort(col.id) : undefined,
+        children: kids,
+      });
+    });
+  };
+
+  const bodyRows = (): WidgetTree => {
+    const rows = sortedRows();
+    return rows.map((row, i) => {
+      const cells = props.columns.map((col) => {
+        const content: WidgetTree = col.cell
+          ? col.cell(row)
+          : String(col.accessor ? (col.accessor(row) ?? "") : "");
+        return tableTag("td", { style: { ...TD_STYLE, textAlign: col.align ?? "left" }, children: content });
+      });
+      const tr = tableTag("tr", {
+        style: TR_STYLE,
+        onClick: props.onRowClick ? (e: MouseEvent) => props.onRowClick!(row, i, e) : undefined,
+        onDoubleClick: props.onRowDblClick ? (e: MouseEvent) => props.onRowDblClick!(row, i, e) : undefined,
+        children: cells,
+      });
+      if (props.isRowSelected?.(row, i)) tr.attrs = { ...(tr.attrs ?? {}), "data-selected": "" };
+      return tr;
+    });
+  };
+
+  // The WHOLE table is the reactive child of the scroll container (a div, so the
+  // insert marker is a valid text node — a stray text node inside <table>/<tr>
+  // would be hoisted out by the parser). Rebuilds on sort OR data change.
+  const table = (): ElementSpec =>
+    tableTag("table", { style: TABLE_STYLE, children: [tableTag("thead", { children: tableTag("tr", { children: headerCells() }) }), tableTag("tbody", { children: bodyRows() })] });
+
+  return Box({
+    scrollbar: "default",
+    style: { ...SCROLL_STYLE, ...(props.style ?? {}) },
+    children: table,
+  });
+}

@@ -1,0 +1,79 @@
+// The `pc-ui` module specifier (resolved by the SES module map).
+// Phase 1: the full 10-primitive port surface + styled() factory + the
+// foundation widgets (VStack/HStack/Grid, Label, Icon, Button, Tooltip) + the
+// real `Window` widget (chrome + drag/resize/min/max/close + lifecycle hooks +
+// cluster/dock wiring) + `AppRoot` (theme overrides + app context). The Phase-0
+// stub Window/AppRoot are gone (phase0-stubs.ts deleted, Task 8 Step 8).
+export {
+  Box, Text, Image, Canvas, Input, TextArea, Checkbox, Radio, Range,
+  NativeSelect, FileInput,
+} from "./primitives.ts";
+export { styled } from "./styled.ts";
+export type {
+  ElementSpec, WidgetTree, StyleObject, StyleValue, Widget,
+  StandardEventProps, BoxController, CanvasController, DragPayload, EffectAllowed, DropEffect,
+} from "./types.ts";
+export { For, Show, createSignal, createEffect, onCleanup } from "/vendor/solid/solid.mjs";
+
+// ── Foundation widgets (Phase 1) ─────────────────────────────────────────────
+// Thin compositions over the primitives above. Each returns an inert ElementSpec.
+export { VStack, HStack, Grid } from "./widgets/stack.ts";
+export type { StackProps, GridProps } from "./widgets/stack.ts";
+export { Label } from "./widgets/label.ts";
+export type { LabelProps, LabelVariant, LabelSize } from "./widgets/label.ts";
+export { Icon } from "./widgets/icon.ts";
+export type { IconProps } from "./widgets/icon.ts";
+export { Button } from "./widgets/button.ts";
+export type { ButtonProps, ButtonVariant, ButtonSize } from "./widgets/button.ts";
+export { Tooltip } from "./widgets/tooltip.ts";
+export type { TooltipProps } from "./widgets/tooltip.ts";
+
+// ── Phase 2 (Filer) navigation/data widgets ──────────────────────────────────
+export { Statusbar } from "./widgets/statusbar.ts";
+export type { StatusbarProps } from "./widgets/statusbar.ts";
+export { Sidebar, SidebarSection, SidebarItem } from "./widgets/sidebar.ts";
+export type {
+  SidebarProps, SidebarSectionProps, SidebarItemProps, SidebarVariant, SidebarDensity,
+} from "./widgets/sidebar.ts";
+export { Toolbar } from "./widgets/toolbar.ts";
+export type { ToolbarProps, ToolbarVariant, ToolbarDensity } from "./widgets/toolbar.ts";
+export { ToolButton } from "./widgets/tool-button.ts";
+export type { ToolButtonProps } from "./widgets/tool-button.ts";
+export { ListTile } from "./widgets/list-tile.ts";
+export type { ListTileProps, ListTileLayout } from "./widgets/list-tile.ts";
+// ListView is host-realm (pc-ui-dom) — needs the scroll container + scrollTop
+// signal — but returns an inert spec, so the compartment gets a pure builder.
+export { ListView } from "/js/lib/pc-ui-dom/widgets/list-view.ts";
+export type { ListViewProps } from "/js/lib/pc-ui-dom/widgets/list-view.ts";
+// FolderView is host-realm too (reads the VFS + subscribes to live changes +
+// owns selection) but likewise returns an inert spec — the directory-listing
+// body shared by Filer + the file picker.
+export { FolderView } from "/js/lib/pc-ui-dom/widgets/folder-view.ts";
+export type { FolderViewProps, FolderEntry } from "/js/lib/pc-ui-dom/widgets/folder-view.ts";
+// PathBar — Back/Forward/Up + breadcrumb/type-a-path toolbar (host-realm:
+// validates a typed path via vfs.stat). Returns an inert spec.
+export { PathBar } from "/js/lib/pc-ui-dom/widgets/path-bar.ts";
+export type { PathBarProps } from "/js/lib/pc-ui-dom/widgets/path-bar.ts";
+// Table — declarative data grid (host-realm: sort-state signal + real table
+// elements) returning an inert spec. The v2 port of v1's <cb-table>.
+export { Table } from "/js/lib/pc-ui-dom/widgets/table.ts";
+export type { TableProps, TableColumn, TableAlign, TableSort } from "/js/lib/pc-ui-dom/widgets/table.ts";
+export { Tree } from "./widgets/tree.ts";
+export type { TreeProps, TreeNode, TreeSelectDetail, TreeToggleDetail } from "./widgets/tree.ts";
+export { FormField } from "./widgets/form-field.ts";
+export type { FormFieldProps } from "./widgets/form-field.ts";
+
+// The real Window widget (Phase 1 Task 8). It lives under pc-ui-dom/** because
+// its interaction wiring (drag/resize/min/max/close, window-manager
+// registration, cluster/dock reflow) needs the realized node — but it still
+// returns an inert ElementSpec, so this host-instantiated re-export hands the
+// app compartment a pure data builder, never a DOM node.
+export { Window } from "/js/lib/pc-ui-dom/widgets/window.ts";
+export type { WindowProps, WindowRef } from "/js/lib/pc-ui-dom/widgets/window.ts";
+
+// AppRoot (Phase 1 Task 8 Step 7) — optional app-level wrapper for theme CSS-var
+// overrides + app context. A pure widget (returns an inert Box spec). Apps that
+// don't override chrome simply return their Window directly; the system wraps it
+// in an implicit AppRoot({ id: manifestId }).
+export { AppRoot } from "./widgets/app-root.ts";
+export type { AppRootProps, ThemeOverride } from "./widgets/app-root.ts";

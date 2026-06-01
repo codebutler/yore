@@ -1,0 +1,34 @@
+// Statusbar widget — the OS-standard footer for app windows (spec §UI
+// custom-elements; CLAUDE.md §UI primitives — every app window's footer goes
+// through this, never a bespoke `.app-statusbar` div). Phase 2 Task 6.
+//
+// Composes the statusbarRecipe (recipes/statusbar.ts) over a Box. Density picks
+// the recipe's size axis; `selectable` opts inner text into user-select (for
+// copyable status content). The element is a plain emotion-styled <div> carrying
+// a [data-statusbar] hook — NOT a `cb-statusbar` tag or `.cb-*` class (v2 model:
+// emotion paints, data-* is the query surface). Pure data builder, no DOM.
+import { Box } from "../primitives.ts";
+import { statusbarRecipe } from "../recipes/statusbar.ts";
+import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
+
+export interface StatusbarProps {
+  // "compact" trims height/padding/font (the recipe's size axis).
+  density?: "default" | "compact";
+  // Make inner text user-selectable (copyable counts/paths).
+  selectable?: boolean;
+  style?: StyleObject;
+  children?: WidgetTree;
+}
+
+export function Statusbar(props: StatusbarProps = {}): ElementSpec {
+  const style: StyleObject = {
+    ...statusbarRecipe({ size: props.density ?? "default" }),
+    ...(props.selectable ? { userSelect: "text" } : {}),
+    ...(props.style ?? {}),
+  };
+  const spec = Box({ style, children: props.children });
+  // [data-statusbar] is the query hook (window chrome / tests find the footer);
+  // Box's spec builder only carries the BOX_ATTRS allowlist, so stamp it here.
+  spec.attrs = { ...(spec.attrs ?? {}), "data-statusbar": "" };
+  return spec;
+}

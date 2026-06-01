@@ -1,0 +1,5 @@
+{
+  "packages": ["@dectalk/dectalk"],
+  "expects": ["ModuleFactory"],
+  "tsNoCheck": true
+}

@@ -1,0 +1,5 @@
+{
+  "packages": ["ses"],
+  "expects": ["lockdown", "Compartment", "harden"],
+  "tsNoCheck": true
+}

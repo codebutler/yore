@@ -1,0 +1,130 @@
+import { lockdown } from "/vendor/ses/ses.mjs";
+import { loadApp } from "./sandbox-host.ts";
+import { mountWidget, mountInBody } from "/js/lib/pc-ui-dom/renderer.ts";
+import { makeEmotionInstance } from "/js/lib/pc-ui-dom/emotion-css.ts";
+import { adoptResetSheet } from "/js/lib/pc-ui-dom/base-sheets.ts";
+import { implicitlyWrap } from "/js/lib/pc-ui/widgets/app-root.ts";
+import { installPopupTriggers } from "/js/system/popup-registry.ts";
+import { openMenuAt } from "/js/lib/pc-ui-dom/menu-host.ts";
+import { init as initVFS } from "/js/vfs/index.js";
+import * as vfs from "/js/vfs/index.js";
+
+// The SW one-time-reload guard runs in index.html's inline loader (plain JS,
+// because boot.ts itself can only be served once the SW controls the page and
+// transpiles .ts). By the time this module evaluates, the SW is controlling.
+
+// Launch an app: load it inside a SES Compartment, mount its widget tree into a
+// fresh per-window shadow root with its own emotion instance. Returns the host
+// element. App() runs INSIDE the render scope (mountWidget's withActiveCss) so
+// the primitives' synchronous activeCss(style) calls resolve against this
+// window's emotion instance.
+async function launchApp(id: string): Promise<HTMLElement> {
+  const { App } = await loadApp(id);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = host.attachShadow({ mode: "open" });
+  // Adopt the ONE global selector-based sheet (reset.css) into this shadow root.
+  // It restores what doesn't cross the boundary on its own — box-sizing, UA
+  // margins, and form-control font/color inheritance. Everything else (chrome,
+  // layout, form-control look, icon masks) is emotion `style:{}` on the widget;
+  // tokens/cursors/font inherit via :root. (No base.css/icons.css — that was the
+  // v1 classname-styling path the v2 emotion-only model forbids.)
+  await adoptResetSheet(root);
+  const css = makeEmotionInstance(root);
+  // App() runs in the compartment and returns an inert spec; the system wraps a
+  // bare return (a Window / For / Canvas) in an implicit AppRoot({ id }) so the
+  // app context + theme-var scope is always present (an app that returns an
+  // explicit AppRoot is left untouched — see implicitlyWrap). mountWidget's
+  // realize() (host-realm) turns the spec into DOM. No DOM node crosses the
+  // membrane.
+  // App()'s return crosses the SES membrane typed `unknown`; it is an inert
+  // WidgetTree (a Window/For/Canvas spec) — implicitlyWrap + realize treat it
+  // structurally, so the cast is the membrane seam, not a behavioral assumption.
+  mountWidget(() => implicitlyWrap(App() as Parameters<typeof implicitlyWrap>[0], id), root, css);
+  return host;
+}
+
+// Debug hook for the Phase 0 acceptance spec: SES rejects dynamic import()
+// expressions in evaluated strings, so the Playwright spec can't re-import
+// these modules post-lockdown — it reaches them through this host-realm hook.
+// `vfs` is the curated host VFS (page realm, NOT the app compartment), so e2es
+// can seed/inspect the filesystem (FolderView / Filer) the same way.
+(globalThis as { __pcBoot?: unknown }).__pcBoot = { launchApp, mountInBody, openMenuAt, vfs };
+
+// Visible fault surfaces. The spec's real widgets (showSnackbar for app-load
+// failure, Bsod for system faults — §"Sandbox failure modes") land in later
+// phases; these Phase-0 stubs uphold the only invariant that matters now: a
+// fault is NEVER silent. A blank screen with the error buried in devtools is
+// the exact failure mode this guards against.
+function paintFault(title: string, detail: string, bg: string): void {
+  const el = document.createElement("div");
+  el.setAttribute("role", "alert");
+  el.style.cssText =
+    "position:fixed;left:0;right:0;top:0;z-index:2147483647;padding:10px 14px;" +
+    "font:13px/1.45 ui-monospace,monospace;color:#fff;white-space:pre-wrap;background:" +
+    bg;
+  el.textContent = title + "\n\n" + detail;
+  document.body.appendChild(el);
+}
+function describe(err: unknown): string {
+  return String(
+    (err as { stack?: string })?.stack ?? (err as { message?: string })?.message ?? err,
+  );
+}
+
+async function main(): Promise<void> {
+  // Phase 0 spike gate A — pinned options. overrideTaming:"severe" is the
+  // load-bearing knob (Solid + emotion both assign over inherited frozen
+  // data props); the others keep V8 stacks/console intact for debugging.
+  // A lockdown throw is a system fault (not an app fault) → surface, don't
+  // proceed into app launch on a half-locked realm.
+  try {
+    lockdown({
+      errorTaming: "unsafe",
+      overrideTaming: "severe",
+      stackFiltering: "verbose",
+      consoleTaming: "unsafe",
+      domainTaming: "unsafe",
+    });
+  } catch (err) {
+    console.error("[boot] lockdown failed", err);
+    paintFault("System fault: lockdown failed", describe(err), "#1f3a7a");
+    return;
+  }
+
+  // Wire the global popup close-triggers (Esc closes the topmost layer;
+  // pointerdown outside a popup closes it) — see js/system/popup-registry.ts.
+  installPopupTriggers(document);
+
+  // Bring up the VFS: open the IndexedDB store, seed the root inode, mount
+  // /Home as a live writable folder. Every file-backed app (Filer first, in
+  // Phase 2) needs this. Default-folder seeding (seedSystemDefaults) is heavier
+  // and lands when the apps that populate those folders do — init() alone gives
+  // a working, initially-bare /Home. A failure here is a system fault: surface
+  // it (a file app on a dead VFS would fail opaquely), but DON'T abort boot —
+  // VFS-free apps (hello, calc) still run.
+  try {
+    await initVFS();
+  } catch (err) {
+    console.error("[boot] VFS init failed", err);
+    paintFault("System fault: VFS init failed", describe(err), "#7a4a1f");
+  }
+
+  // App-load failures (transpile syntax error, unmapped require, App() not a
+  // function — all thrown by loadApp before render) are recoverable: log +
+  // surface, system survives. A throw from *invoking* App() at render time is
+  // caught lower, in mountWidget, and shown in-window (brokenAppFrame).
+  try {
+    await launchApp("hello");
+  } catch (err) {
+    console.error('[boot] app "hello" failed to load', err);
+    paintFault('App "hello" failed to load', describe(err), "#7a1f1f");
+  }
+}
+
+// A throw escaping main() itself is a system fault → visible, never a silent
+// unhandled rejection.
+main().catch((err) => {
+  console.error("[boot] fatal system error", err);
+  paintFault("System fault during boot", describe(err), "#1f3a7a");
+});

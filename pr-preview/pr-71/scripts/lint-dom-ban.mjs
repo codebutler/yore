@@ -1,0 +1,351 @@
+// CI AST checker enforcing the pc-ui v2 sandbox contract on app + widget code:
+//   1. DOM ban — app/widget code must not reference DOM/network globals. The
+//      SES Compartment already makes them unreachable at runtime (gate D); this
+//      lint catches the mistake at authoring time with a clear message.
+//   2. App-import allowlist — app code may only import `pc-ui`, `pc-os/*`,
+//      `pc-os-widgets/*`, or relative siblings within its own app dir. No
+//      reaching into `js/system/**`, `/vendor/**`, or absolute `/js/...`.
+//
+// The Webview carve-out: a banned reference is allowed when it is lexically
+// inside the function passed as the `onLoad` property of an object literal that
+// is an argument to a `Webview(...)` call (the documented escape hatch for code
+// that drives an embedded frame's own document). Matched by AST shape, never by
+// comment.
+//
+// Parsing uses the TypeScript compiler API (already a devDependency) so .ts/.tsx
+// parse natively. Run: `bun scripts/lint-dom-ban.mjs` (globs the scoped dirs,
+// exits non-zero on any finding). `lintSource(code, filePath)` is the unit.
+import ts from "typescript";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
+const BANNED = new Set([
+  "document", "window", "Element", "HTMLElement", "Node", "Range", "Selection",
+  "XMLHttpRequest", "fetch", "indexedDB", "localStorage", "WebSocket", "Worker",
+  "eval",
+]);
+
+// Global objects whose members can reach the banned set (globalThis.document,
+// self.fetch, top.indexedDB, …). The bare-identifier check misses these because
+// the receiver isn't itself banned and the banned word is a property name.
+const GLOBAL_OBJECTS = new Set(["globalThis", "self", "top", "parent", "frames"]);
+// Members flagged on a global object: the DOM/network set plus `Function`
+// (the eval-equivalent constructor — bare `Function` is caught separately, this
+// covers the `globalThis.Function` / `new self.Function(...)` member form).
+const GLOBAL_BANNED_MEMBERS = new Set([...BANNED, "Function"]);
+
+// Files where the DOM ban applies (sandboxed realm). System + DOM-host libs are
+// exempt: js/system/** is the host realm; js/lib/pc-ui-dom/** owns the one DOM
+// seam the renderer needs.
+function isScopedFile(file) {
+  const f = file.split(sep).join("/");
+  if (f.includes("/pc-ui-dom/")) return false;
+  // hello-evil is a NEGATIVE-TEST fixture whose whole job is to ATTEMPT the
+  // forbidden DOM access so the e2e can prove SES seals it. The e2e is its
+  // check; exempt it from the static ban (real app code stays covered).
+  if (f.includes("/apps/hello-evil/")) return false;
+  return (
+    f.includes("js/apps/") ||
+    f.includes("js/lib/pc-ui/") ||
+    f.includes("js/lib/pc-os/") ||
+    f.includes("js/lib/pc-os-widgets/")
+  );
+}
+// The import-allowlist (no sibling-app / system / vendor imports) applies to
+// SANDBOXED app SOURCE only. A co-located bun test (`*.test.ts(x)`) is NOT
+// sandboxed app code — it runs under `bun test` (host realm) and legitimately
+// imports `bun:test` to assert the inert spec output of its app's widgets. The
+// DOM-ban itself STILL applies to test files (a test must not poke DOM either);
+// only the import-allowlist is relaxed. (App source files cannot import
+// `bun:test` because they'd ship that specifier into the compartment, which the
+// require map can't resolve — so the carve-out can't leak into real app code.)
+function isTestFile(file) {
+  const f = file.split(sep).join("/");
+  return f.endsWith(".test.ts") || f.endsWith(".test.tsx");
+}
+function isAppFile(file) {
+  return file.split(sep).join("/").includes("js/apps/") && !isTestFile(file);
+}
+
+// Is `node` lexically inside a `Webview({ onLoad: fn })` callback body?
+function insideWebviewOnLoad(node) {
+  let fn = null;
+  for (let p = node.parent; p; p = p.parent) {
+    if (ts.isArrowFunction(p) || ts.isFunctionExpression(p)) {
+      // Is this function the value of an `onLoad` property?
+      const prop = p.parent;
+      if (
+        prop &&
+        ts.isPropertyAssignment(prop) &&
+        prop.name &&
+        prop.name.getText() === "onLoad"
+      ) {
+        const objLit = prop.parent;
+        if (objLit && ts.isObjectLiteralExpression(objLit)) {
+          const call = objLit.parent;
+          if (
+            call &&
+            ts.isCallExpression(call) &&
+            ts.isIdentifier(call.expression) &&
+            call.expression.text === "Webview"
+          ) {
+            fn = p;
+            break;
+          }
+        }
+      }
+    }
+  }
+  return fn != null;
+}
+
+const ALLOWED_BARE = /^(pc-ui|pc-os|pc-os-widgets)(\/.*)?$/;
+
+export function lintSource(code, filePath) {
+  if (!isScopedFile(filePath)) return [];
+  const findings = [];
+  const sf = ts.createSourceFile(
+    filePath,
+    code,
+    ts.ScriptTarget.Latest,
+    /* setParentNodes */ true,
+    filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  // A syntax error leaves the parser with a partial tree, silently skipping
+  // banned references in the unparsed span — i.e. a "clean" lint on a file the
+  // DOM ban could not actually verify. Fail loud instead of under-reporting.
+  // `parseDiagnostics` is a TS-internal property pre-bound on the SourceFile
+  // (chosen deliberately over the public getPreEmitDiagnostics, which needs a
+  // Program); it's reliably an array — the `&&` guard is belt-and-suspenders.
+  const parseDiags = sf.parseDiagnostics;
+  if (parseDiags && parseDiags.length > 0) {
+    return [{
+      file: filePath,
+      line: 1,
+      message: `failed to parse (${parseDiags.length} syntax error(s)) — DOM ban could not be verified`,
+    }];
+  }
+  const appScope = isAppFile(filePath);
+
+  const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+
+  // Collect identifiers that are LOCALLY BOUND in this file (function/class
+  // declarations, imports, top-level/scoped const/let/var). A reference to such
+  // a name is the local binding, NOT the DOM global — e.g. the `Range`
+  // PRIMITIVE (a spec'd pc-ui widget) shadows the DOM `Range` interface. The
+  // dangerous global-value form (`new Range()` with no local `Range` in scope,
+  // or `globalThis.Range`) is still caught: the member-access path is unchanged,
+  // and a bare `Range` with no local binding remains flagged. This is name-level
+  // (not true scope) shadowing — sufficient because pc-ui never both declares a
+  // `Range` and means the DOM global in the same file.
+  const localBindings = new Set();
+  function collectBindings(node) {
+    if (
+      (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) &&
+      node.name &&
+      ts.isIdentifier(node.name)
+    ) {
+      localBindings.add(node.name.text);
+    }
+    if (ts.isImportSpecifier(node) && ts.isIdentifier(node.name)) localBindings.add(node.name.text);
+    // `export { Range } from "./primitives.ts"` re-exports a module binding, not
+    // the DOM global — the specifier name (and any `as` alias) is bound.
+    if (ts.isExportSpecifier(node)) {
+      if (ts.isIdentifier(node.name)) localBindings.add(node.name.text);
+      if (node.propertyName && ts.isIdentifier(node.propertyName)) localBindings.add(node.propertyName.text);
+    }
+    if (ts.isImportClause(node) && node.name && ts.isIdentifier(node.name)) {
+      localBindings.add(node.name.text);
+    }
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      localBindings.add(node.name.text);
+    }
+    ts.forEachChild(node, collectBindings);
+  }
+  collectBindings(sf);
+
+  function walk(node) {
+    // Banned global references (skip property names like obj.document).
+    if (ts.isIdentifier(node) && BANNED.has(node.text)) {
+      const isPropertyName =
+        node.parent &&
+        ts.isPropertyAccessExpression(node.parent) &&
+        node.parent.name === node;
+      const isMemberKey =
+        node.parent &&
+        (ts.isPropertyAssignment(node.parent) || ts.isPropertySignature(node.parent)) &&
+        node.parent.name === node;
+      const isBindingName =
+        node.parent &&
+        (ts.isParameter(node.parent) ||
+          ts.isVariableDeclaration(node.parent) ||
+          ts.isBindingElement(node.parent)) &&
+        node.parent.name === node;
+      // Type-only references (`x: Node`, `<Node>`, `as Node`) are erased at
+      // transpile and never reach the sandboxed runtime — only VALUE references
+      // to DOM globals are dangerous.
+      const isTypeRef = node.parent && ts.isTypeReferenceNode(node.parent);
+      // A name locally bound in this file is the local binding, not the DOM
+      // global (the pc-ui `Range` primitive shadows DOM `Range`).
+      const isLocallyBound = localBindings.has(node.text);
+      if (!isPropertyName && !isMemberKey && !isBindingName && !isTypeRef && !isLocallyBound && !insideWebviewOnLoad(node)) {
+        findings.push({
+          file: filePath,
+          line: lineOf(node),
+          message: `banned DOM/network reference '${node.text}' in sandboxed code`,
+        });
+      }
+    }
+
+    // onDragStart must be SYNCHRONOUS (spec §DragStart timing): the native
+    // dragstart handler has to write effectAllowed/dropEffect through to the
+    // DataTransfer DURING the event dispatch — an `async` handler returns a
+    // promise and its body runs after the microtask drain, by which point the
+    // browser has frozen the drag image and ignores late mutations. The type
+    // comment documents this invariant; enforce it here. Flags an async arrow/
+    // function expression that is the value of an `onDragStart` property
+    // (object-literal prop or JSX attribute).
+    const asyncDragStart =
+      (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
+      node.modifiers &&
+      node.modifiers.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword) &&
+      node.parent &&
+      ((ts.isPropertyAssignment(node.parent) &&
+        node.parent.name &&
+        node.parent.name.getText() === "onDragStart") ||
+        (ts.isJsxAttribute(node.parent.parent ?? {}) &&
+          ts.isJsxExpression(node.parent) &&
+          node.parent.parent.name &&
+          node.parent.parent.name.getText() === "onDragStart"));
+    if (asyncDragStart) {
+      findings.push({
+        file: filePath,
+        line: lineOf(node),
+        message:
+          "onDragStart must be synchronous — an async handler can't write effectAllowed/dropEffect during the dragstart dispatch",
+      });
+    }
+
+    // Function constructor (eval-equivalent).
+    if (
+      (ts.isNewExpression(node) || ts.isCallExpression(node)) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "Function" &&
+      !insideWebviewOnLoad(node)
+    ) {
+      findings.push({
+        file: filePath,
+        line: lineOf(node),
+        message: "banned 'Function' constructor in sandboxed code",
+      });
+    }
+
+    // Member / element access into a global object that reaches a banned name:
+    // globalThis.document, self.fetch, top["indexedDB"], … (the bare-identifier
+    // check above can't see these). SES seals them at runtime; this catches the
+    // mistake at authoring time.
+    const globalReach =
+      (ts.isPropertyAccessExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        GLOBAL_OBJECTS.has(node.expression.text) &&
+        GLOBAL_BANNED_MEMBERS.has(node.name.text) &&
+        node.name.text) ||
+      (ts.isElementAccessExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        GLOBAL_OBJECTS.has(node.expression.text) &&
+        node.argumentExpression &&
+        ts.isStringLiteral(node.argumentExpression) &&
+        GLOBAL_BANNED_MEMBERS.has(node.argumentExpression.text) &&
+        node.argumentExpression.text);
+    if (globalReach && !insideWebviewOnLoad(node)) {
+      findings.push({
+        file: filePath,
+        line: lineOf(node),
+        message: `banned DOM/network access '${node.expression.text}.${globalReach}' in sandboxed code`,
+      });
+    }
+
+    // Import allowlist (app files only) — static imports/exports AND dynamic
+    // import() / require() (the dynamic forms bypass the declaration check).
+    if (
+      appScope &&
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      const spec = node.moduleSpecifier.text;
+      // Allowed: same-dir/subdir relative (./…) or the SDK bare specifiers.
+      // Rejected: parent-escaping relatives (../…), absolute /js or /vendor,
+      // and any other bare specifier (sibling apps, system, vendor).
+      const ok = spec.startsWith("./") || ALLOWED_BARE.test(spec);
+      if (!ok) {
+        findings.push({
+          file: filePath,
+          line: lineOf(node),
+          message: `app may only import pc-ui / pc-os/* / pc-os-widgets/* or same-dir siblings, not '${spec}'`,
+        });
+      }
+    }
+    if (appScope && ts.isCallExpression(node)) {
+      const isDynImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
+      const isRequire = ts.isIdentifier(node.expression) && node.expression.text === "require";
+      if (
+        (isDynImport || isRequire) &&
+        node.arguments.length > 0 &&
+        ts.isStringLiteral(node.arguments[0])
+      ) {
+        const spec = node.arguments[0].text;
+        if (!(spec.startsWith("./") || ALLOWED_BARE.test(spec))) {
+          findings.push({
+            file: filePath,
+            line: lineOf(node),
+            message: `app may only ${isRequire ? "require" : "import()"} pc-ui / pc-os/* / pc-os-widgets/* or same-dir siblings, not '${spec}'`,
+          });
+        }
+      }
+    }
+
+    ts.forEachChild(node, walk);
+  }
+  walk(sf);
+  return findings;
+}
+
+function collect(dir, out) {
+  let entries;
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return;
+  }
+  for (const name of entries) {
+    const p = join(dir, name);
+    const st = statSync(p);
+    if (st.isDirectory()) collect(p, out);
+    else if ((p.endsWith(".ts") || p.endsWith(".tsx")) && !p.endsWith(".d.ts")) out.push(p);
+  }
+}
+
+function main() {
+  const root = process.cwd();
+  const files = [];
+  for (const d of ["js/apps", "js/lib/pc-ui", "js/lib/pc-os", "js/lib/pc-os-widgets"]) {
+    collect(join(root, d), files);
+  }
+  let total = 0;
+  for (const file of files) {
+    const rel = relative(root, file);
+    const findings = lintSource(readFileSync(file, "utf8"), rel);
+    for (const f of findings) {
+      total++;
+      console.error(`${f.file}:${f.line}  ${f.message}`);
+    }
+  }
+  if (total) {
+    console.error(`\nlint-dom-ban: ${total} finding(s)`);
+    process.exit(1);
+  }
+  console.log("lint-dom-ban: clean");
+}
+
+if (import.meta.main) main();

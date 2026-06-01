@@ -1,0 +1,80 @@
+// Service worker: transpile .ts/.tsx on the fly + defeat GitHub Pages'
+// fixed `Cache-Control: max-age=600`.
+//
+// pc-ui v2 ships .ts/.tsx source with no on-disk build step. This SW
+// intercepts same-origin .ts/.tsx GETs and transpiles them via the
+// vendored sucrase WASM bundle (type-strip + JSX → automatic runtime).
+// Transpilation is uncached in Phase 0 — every request transpiles fresh
+// so the edit→reload loop stays instant. The transform options below
+// MUST stay in sync with js/system/transpile.ts (the headless-testable
+// twin); the SW inlines them because a SW module importing transpile.ts
+// would itself be a .ts file the SW can't transpile to bootstrap.
+//
+// For everything else: Pages serves every file with a 10-minute freshness
+// window and stable filenames (no build step / content hashing), so a
+// normal reload inside that window replays the cached HTML/JS/CSS. This SW
+// forces every same-origin GET to revalidate with the origin
+// (`cache: 'no-cache'` → conditional request, cheap 304 when unchanged,
+// full 200 when the deploy changed), so an ordinary reload always reflects
+// the latest push. No Cache Storage is used, so there is no stale-forever
+// failure mode and no offline support.
+import { transform } from "/vendor/sucrase/sucrase.mjs";
+
+self.addEventListener("install", () => self.skipWaiting());
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  // Let cross-origin requests (Google Fonts, unpkg, relays) pass through
+  // untouched — only our own same-origin assets carry the stale-cache bug.
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (url.pathname.endsWith(".ts") || url.pathname.endsWith(".tsx")) {
+    // `?raw` passthrough: the sandbox-host fetches app source untranspiled so
+    // it can transpile to CommonJS itself (SES Compartment evaluates a CJS
+    // program with a host-controlled require, not a browser ESM import).
+    if (url.searchParams.has("raw")) {
+      event.respondWith(fetch(req, { cache: "no-cache" }));
+      return;
+    }
+    event.respondWith(transpileAndServe(req, url.pathname));
+    return;
+  }
+  event.respondWith(fetch(req, { cache: "no-cache" }));
+});
+
+async function transpileAndServe(req, pathname) {
+  // Caching disabled in Phase 0 — transpile every request fresh.
+  const res = await fetch(req, { cache: "no-cache" });
+  if (!res.ok) return res;
+  const src = await res.text();
+  let code;
+  try {
+    code = transform(src, {
+      transforms: pathname.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
+      jsxRuntime: "automatic",
+      jsxImportSource: "/js/lib/pc-ui",
+      // production:true → stable `jsx`/`jsxs` automatic runtime (jsx-runtime).
+      // Keep in sync with js/system/transpile.ts.
+      production: true,
+      filePath: pathname,
+      sourceMapOptions: { compiledFilename: pathname },
+    }).code;
+  } catch (err) {
+    // A sucrase syntax error would otherwise reject respondWith() and surface
+    // as an opaque "Failed to load module script" with no file/line. Instead
+    // serve a VALID module whose evaluation throws the real message (path +
+    // location) so devtools points at the actual mistake.
+    const msg = String((err && err.message) || err);
+    console.error("[sw] transpile failed:", pathname, msg);
+    code = "throw new SyntaxError(" + JSON.stringify("[transpile] " + pathname + ": " + msg) + ");";
+  }
+  return new Response(code, {
+    headers: { "Content-Type": "text/javascript", "Cache-Control": "no-store" },
+  });
+}

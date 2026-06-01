@@ -25,8 +25,8 @@ export { Icon } from "./widgets/icon.tsx";
 export type { IconProps } from "./widgets/icon.tsx";
 export { Button } from "./widgets/button.tsx";
 export type { ButtonProps, ButtonVariant, ButtonSize } from "./widgets/button.tsx";
-export { Tooltip } from "./widgets/tooltip.tsx";
-export type { TooltipProps } from "./widgets/tooltip.tsx";
+export { Tooltip, TooltipBubble, TOOLTIP_BUBBLE_STYLE } from "./widgets/tooltip.tsx";
+export type { TooltipProps, TooltipBubbleProps } from "./widgets/tooltip.tsx";
 
 // ── Phase 2 (Filer) navigation/data widgets ──────────────────────────────────
 export { Statusbar } from "./widgets/statusbar.tsx";
@@ -74,6 +74,8 @@ export { Identicon } from "./widgets/identicon.tsx";
 export type { IdenticonProps } from "./widgets/identicon.tsx";
 
 // ── Form widgets ─────────────────────────────────────────────────────────────
+export { TextField } from "./widgets/text-field.tsx";
+export type { TextFieldProps, TextFieldVariant } from "./widgets/text-field.tsx";
 export { Slider } from "./widgets/slider.tsx";
 export type { SliderProps } from "./widgets/slider.tsx";
 export { Select } from "./widgets/select.tsx";
@@ -106,15 +108,38 @@ export { ContextMenu } from "./widgets/context-menu.tsx";
 export type { ContextMenuProps, ContextMenuItem } from "./widgets/context-menu.tsx";
 export { Popover } from "./widgets/popover.tsx";
 export type { PopoverProps, PopoverPlacement } from "./widgets/popover.tsx";
+export { Tabs, Tab } from "./widgets/tabs.tsx";
+export type { TabsProps, TabProps, TabsVariant } from "./widgets/tabs.tsx";
 
 // ── Data widgets ─────────────────────────────────────────────────────────────
 export { Empty } from "./widgets/empty.tsx";
 export type { EmptyProps, EmptyVariant, EmptySize } from "./widgets/empty.tsx";
 
+// Img — the Media-group raster image widget: a fixed box + object-fit around a
+// native <img> (chrome-only — the bitmap pixels are the browser's). Pure
+// inert-spec builder over the Image primitive.
+export { Img } from "./widgets/img.tsx";
+export type { ImgProps, ImgFit } from "./widgets/img.tsx";
+
 // Video — the box + control-bar chrome around a native <video> (host realm:
 // embeds a native stage; pure inert-spec builder). DOM-only media widget.
 export { Video } from "/js/lib/pc-ui-dom/widgets/video.tsx";
 export type { VideoProps } from "/js/lib/pc-ui-dom/widgets/video.tsx";
+
+// CodeEditor — the framed gutter + code surface chrome around a vendored
+// CodeMirror EditorView (host realm; pure inert-spec builder). DOM-only.
+export { CodeEditor } from "/js/lib/pc-ui-dom/widgets/code-editor.tsx";
+export type { CodeEditorProps } from "/js/lib/pc-ui-dom/widgets/code-editor.tsx";
+
+// RichTextEditor — the framed editing-surface chrome around a native
+// contenteditable region (host realm; pure inert-spec builder). DOM-only.
+export { RichTextEditor } from "/js/lib/pc-ui-dom/widgets/rich-text-editor.tsx";
+export type { RichTextEditorProps } from "/js/lib/pc-ui-dom/widgets/rich-text-editor.tsx";
+
+// Webview — the bordered frame chrome around a native <iframe> (host realm;
+// pure inert-spec builder). DOM-only media widget.
+export { Webview } from "/js/lib/pc-ui-dom/widgets/webview.tsx";
+export type { WebviewProps } from "/js/lib/pc-ui-dom/widgets/webview.tsx";
 
 // The real Window widget (Phase 1 Task 8). It lives under pc-ui-dom/** because
 // its interaction wiring (drag/resize/min/max/close, window-manager
@@ -122,6 +147,11 @@ export type { VideoProps } from "/js/lib/pc-ui-dom/widgets/video.tsx";
 // returns an inert ElementSpec, so this host-instantiated re-export hands the
 // app compartment a pure data builder, never a DOM node.
 export { Window } from "/js/lib/pc-ui-dom/widgets/window.tsx";
+// windowPreview — the IDENTICAL window chrome as a pure inert spec (no WM
+// registration, position:relative), for the widget-parity gallery cell where the
+// live self-registering Window can't render inert. Same titlebar/body/resize
+// pixels as Window().
+export { windowPreview } from "/js/lib/pc-ui-dom/widgets/window.tsx";
 export type { WindowProps, WindowRef, WindowDocumentChrome } from "/js/lib/pc-ui-dom/widgets/window.tsx";
 
 // AppRoot (Phase 1 Task 8 Step 7) — optional app-level wrapper for theme CSS-var

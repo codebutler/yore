@@ -19,8 +19,15 @@ export const BODY_ATTR = "data-expander-body";
 export const expanderRecipe = defineRecipe({
   // The group wrapper — v1's disclosure box: a 220px-wide block framed by a
   // 1px accent/0.3 border, with the header + body stacked in normal flow.
+  // box-sizing:border-box so the 1px border sits INSIDE the 220px width (v1's
+  // base.css applies `* { box-sizing: border-box }`; v2's reset is out-cascaded
+  // by the emotion class on this element, so the box-sizing must be declared on
+  // the recipe — matching every other fixed-width bordered recipe). Without it
+  // the box renders 222px wide (220 content + 2×1px border), shifting both
+  // verticals 1px outward off v1's 220px frame.
   baseStyle: {
     width: "220px",
+    boxSizing: "border-box",
     border: "1px solid rgb(var(--c-accent) / 0.3)",
   },
   variants: {

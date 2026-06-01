@@ -133,12 +133,21 @@ function tableTag(
     children?: WidgetTree;
     onClick?: (e: MouseEvent) => void;
     onDoubleClick?: (e: MouseEvent) => void;
+    // Selection hook for a row — passed straight onto the JSX so Box forwards it
+    // into the element's attrs (the documented data-* path), rather than the
+    // caller mutating `spec.attrs` after build. `undefined` omits the attr.
+    selected?: boolean;
   },
 ): ElementSpec {
   // Author the Box via JSX (same buildSpec path as a direct Box({...}) call), then
   // override its tag host-side — identical seam to Window's `frame.tag = "cb-window"`.
   const spec = (
-    <Box style={props.style} onClick={props.onClick} onDoubleClick={props.onDoubleClick}>
+    <Box
+      style={props.style}
+      onClick={props.onClick}
+      onDoubleClick={props.onDoubleClick}
+      data-selected={props.selected ? "" : undefined}
+    >
       {props.children}
     </Box>
   ) as ElementSpec;
@@ -209,14 +218,14 @@ export function Table<T>(props: TableProps<T>): ElementSpec {
           : String(col.accessor ? (col.accessor(row) ?? "") : "");
         return tableTag("td", { style: { ...TD_STYLE, textAlign: col.align ?? "left" }, children: content });
       });
-      const tr = tableTag("tr", {
+      return tableTag("tr", {
         style: TR_STYLE,
         onClick: props.onRowClick ? (e: MouseEvent) => props.onRowClick!(row, i, e) : undefined,
         onDoubleClick: props.onRowDblClick ? (e: MouseEvent) => props.onRowDblClick!(row, i, e) : undefined,
+        // [data-selected] is the v2 hook for v1's `tr.is-selected` (0.22 accent fill).
+        selected: props.isRowSelected?.(row, i) ?? false,
         children: cells,
       });
-      if (props.isRowSelected?.(row, i)) tr.attrs = { ...(tr.attrs ?? {}), "data-selected": "" };
-      return tr;
     });
   };
 
@@ -230,7 +239,7 @@ export function Table<T>(props: TableProps<T>): ElementSpec {
   // jsx-runtime preserves function children, so the renderer's insert slot re-runs
   // it on sort/data change — IDENTICAL to passing `children: table` to Box directly.
   return (
-    <Box scrollbar="default" style={{ ...SCROLL_STYLE, ...(props.style ?? {}) }}>
+    <Box scrollbar="default" style={{ ...SCROLL_STYLE, ...props.style }}>
       {table}
     </Box>
   ) as ElementSpec;

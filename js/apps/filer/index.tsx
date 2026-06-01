@@ -17,6 +17,7 @@ import type { FolderEntry } from "pc-ui";
 import { openContextMenu } from "pc-os/menu";
 import { mkdir, moveToTrash } from "pc-os/vfs";
 import { promptDialog, confirmDialog } from "pc-os/dialog";
+import { get as getPref, set as setPref } from "pc-os/storage";
 import { createFilerTree } from "./tree-sidebar.ts";
 import { createFilerFind } from "./find.ts";
 
@@ -28,15 +29,16 @@ export function App() {
   const [idx, setIdx] = createSignal(0);
   const [count, setCount] = createSignal(0);
   const [selCount, setSelCount] = createSignal(0);
-  // View mode (icons | list). DEFERRED: persisting it across launches — v1 uses
-  // localStorage; the v2 pc-os/storage facade's app-facing type (it binds a
-  // per-app instance, but the specifier resolves to the createStorage factory)
-  // needs reconciling first, so this is in-session only for now.
-  const [view, setView] = createSignal("icons");
-  const setViewMode = (m: ViewMode): void => setView(m);
-  // Folder-tree sidebar (default visible, like v1). In-session visibility —
-  // persistence is blocked on the pc-os/storage typing gap (see view mode).
-  const [sidebarOpen, setSidebarOpen] = createSignal(true);
+  // View mode (icons | list) + folder-tree sidebar visibility — both persist
+  // across launches via pc-os/storage (per-app namespaced), matching v1's
+  // localStorage. Defaults: icons view, sidebar visible (only an explicit "0"
+  // hides it — mirrors v1's filer.sidebar key).
+  const [view, setView] = createSignal(getPref("viewMode") === "list" ? "list" : "icons");
+  const setViewMode = (m: ViewMode): void => {
+    setView(m);
+    setPref("viewMode", m);
+  };
+  const [sidebarOpen, setSidebarOpen] = createSignal(getPref("sidebar") !== "0");
   // Current listing — kept for unique New-Folder naming (FolderView owns the
   // fetch; onList hands us the sorted entries each refresh).
   let entries: FolderEntry[] = [];
@@ -239,7 +241,11 @@ export function App() {
         cursor: "var(--cursor-pointer)",
         "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
       },
-      onClick: () => setSidebarOpen(!(sidebarOpen() as boolean)),
+      onClick: () => {
+        const next = !(sidebarOpen() as boolean);
+        setSidebarOpen(next);
+        setPref("sidebar", next ? "1" : "0");
+      },
       children: Icon({ name: "px-sidebar", size: 15 }),
     });
     spec.attrs = {

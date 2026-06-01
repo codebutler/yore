@@ -7,7 +7,7 @@ import { buildSpec } from "./spec.ts";
 import type { ElementSpec, StyleObject, StandardEventProps, CanvasController, WidgetTree } from "../types.ts";
 
 export interface CanvasProps extends Pick<StandardEventProps,
-  "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onWheel"> {
+  "onClick" | "onContextMenu" | "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onWheel"> {
   style?: StyleObject;
   class?: string;
   width?: number;

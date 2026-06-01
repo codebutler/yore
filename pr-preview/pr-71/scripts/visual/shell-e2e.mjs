@@ -60,7 +60,45 @@ try {
     [...document.body.querySelectorAll("div")].some(d => d.shadowRoot && d.shadowRoot.querySelector('[data-app="Calc"]')),
   );
   check("clicking an app launches its window", launched);
+
+  // --- 4. a task button appears for the open window -------------------------
+  await page.waitForTimeout(150);
+  const taskBtns = () => page.evaluate(() => [...document.querySelectorAll("[data-task-button]")].map(b => b.textContent));
+  const activeBtn = () => page.evaluate(() => document.querySelector("[data-task-button][data-active]")?.textContent ?? null);
+  const calcDisplay = () => page.evaluate(() => {
+    const host = [...document.body.querySelectorAll("div")].find(d => d.shadowRoot && d.shadowRoot.querySelector('[data-app="Calc"]'));
+    const frame = host?.shadowRoot.querySelector('[data-app="Calc"]');
+    return frame ? frame.style.display : null;
+  });
+  const clickStartItem = (name) => page.evaluate((n) => {
+    document.querySelector("[data-start-button]").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    return n;
+  }, name).then(() => page.waitForTimeout(220)).then(() => page.evaluate((n) => {
+    const f = document.querySelector("[data-pcui-float]");
+    const it = [...f.querySelectorAll('[role="menuitem"]')].find(r => (r.textContent || "").includes(n));
+    if (it) it.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  }, name)).then(() => page.waitForTimeout(450));
+  const clickTask = (name) => page.evaluate((n) => {
+    const b = [...document.querySelectorAll("[data-task-button]")].find(x => (x.textContent || "").includes(n));
+    if (b) b.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  }, name).then(() => page.waitForTimeout(160));
+
+  check("a task button appears for the launched window", (await taskBtns()).includes("Calc"), JSON.stringify(await taskBtns()));
+
+  // --- 5. a second launch adds a second task button (the new one active) ----
+  await clickStartItem("Text");
+  const two = (await taskBtns()).sort();
+  check("a second launch adds a second task button", two.length === 2 && two.includes("Calc") && two.includes("Text"), JSON.stringify(two));
+  check("the newly launched window's button is active", (await activeBtn()) === "Text", `active=${await activeBtn()}`);
   await page.screenshot({ path: join(REPO, "scripts", "visual", "shell-desktop.png") });
+
+  // --- 6. task buttons switch / minimize / restore --------------------------
+  await clickTask("Calc");
+  check("clicking a background window's button focuses it", (await activeBtn()) === "Calc", `active=${await activeBtn()}`);
+  await clickTask("Calc");
+  check("clicking the active window's button minimizes it", (await calcDisplay()) === "none", `display=${await calcDisplay()}`);
+  await clickTask("Calc");
+  check("clicking a minimized window's button restores it", (await calcDisplay()) !== "none", `display=${await calcDisplay()}`);
 
   check("no console/page errors", errs.length === 0, errs.join(" | "));
   await browser.close();

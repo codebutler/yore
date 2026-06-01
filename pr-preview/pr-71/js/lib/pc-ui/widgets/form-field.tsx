@@ -27,8 +27,16 @@
 //
 // `error` REPLACES `helper`; with neither, no message element is emitted.
 // Pure data builder, no DOM (lives under js/lib/pc-ui/).
+//
+// Authored in JSX (spec line 187): the `<Box>`/`<Label>` tags call the SAME
+// widget functions a direct `Box({...})` / `Label({...})` call used, so the
+// emitted inert spec is identical. `data-form-field`/`data-error` (root) and
+// `data-form-message` (message) are stamped AFTER build — Box's/Label's builders
+// only carry their own attr allowlist, so the data-* query hooks (the recipe's
+// descendant selector + the dialogs/tests key off them) are added here, exactly
+// as before the JSX conversion.
 import { Box } from "../primitives.ts";
-import { Label } from "./label.ts";
+import { Label } from "./label.tsx";
 import { formFieldRecipe } from "../recipes/form-field.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
@@ -61,25 +69,32 @@ export function FormField(props: FormFieldProps): ElementSpec {
     ...(props.style ?? {}),
   };
 
-  // The field label — plain inherited foreground (v1 labels carry no special
-  // transform), composed from the Label widget.
-  const labelEl = Label({ children: props.label });
-
   // The helper/error message — the Label widget too, helper as "muted", error
   // as "error" (→ --c-warn). It also carries the [data-form-message] hook the
   // recipe's descendant rule targets (stamped after build, since Label's spec
   // builder doesn't carry that attr).
   let messageEl: ElementSpec | undefined;
   if (hasMessage) {
-    messageEl = Label({ variant: hasError ? "error" : "muted", size: "sm", children: messageText });
+    messageEl = (
+      <Label variant={hasError ? "error" : "muted"} size="sm">
+        {messageText}
+      </Label>
+    ) as ElementSpec;
     messageEl.attrs = { ...(messageEl.attrs ?? {}), [MESSAGE_ATTR]: "" };
   }
 
-  const children: WidgetTree = messageEl
-    ? [labelEl, props.children, messageEl]
-    : [labelEl, props.children];
+  // Vertical stack: the field label (default Label variant — inherited fg, no v1
+  // transform), then the caller's control (props.children) verbatim as the middle
+  // child, then the message (when present) trailing. JSX collects these into the
+  // same flat children array a direct `Box({ children: [...] })` built.
+  const spec = (
+    <Box style={style}>
+      <Label>{props.label}</Label>
+      {props.children}
+      {hasMessage && messageEl}
+    </Box>
+  ) as ElementSpec;
 
-  const spec = Box({ style, children });
   // [data-form-field] is the query hook (dialogs / tests find the field); the
   // recipe also reaches through it. Box's builder only carries BOX_ATTRS, so
   // stamp it (+ [data-error] as a state query hook) here.

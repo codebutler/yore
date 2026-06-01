@@ -4,6 +4,16 @@
 // grid `style:{}` and forward `gap`/`align`/`justify` plus every standard Box
 // prop (events, controllerRef, class, children) straight through. Numeric `gap`
 // is normalized to `px`. Pure data builders — no DOM (live under js/lib/pc-ui/).
+//
+// Authored in JSX (spec line 187): `<Box .../>` → jsx(Box, props) → Box(props),
+// the SAME call the prior direct `Box({...})` made (capitalized tags route
+// through the component fn), so the emitted inert spec is identical. The layout
+// props are stripped first and the computed layout `style` merged UNDER the
+// call-site style; the leftover Box props (`rest`, which carries `children` +
+// events + controllerRef + class + tabIndex/…) are spread as JSX attributes
+// (`{...rest}`) — `jsx()` assembles `{ ...rest, style }`, byte-for-byte what
+// `Box({ ...rest, style })` built. A reactive function child therefore still
+// reaches the spec as a function (it rides through `rest.children` untouched).
 import { Box } from "../primitives.ts";
 import type { BoxProps } from "../primitives.ts";
 import type { ElementSpec, StyleObject } from "../types.ts";
@@ -40,7 +50,7 @@ function layoutBox(
     ...(wrap ? { flexWrap: "wrap" } : {}),
     ...(callSiteStyle ?? {}),
   };
-  return Box({ ...rest, style });
+  return (<Box {...rest} style={style} />) as ElementSpec;
 }
 
 export function VStack(props: StackProps = {}): ElementSpec {
@@ -73,5 +83,5 @@ export function Grid(props: GridProps = {}): ElementSpec {
     ...(justify !== undefined ? { justifyContent: justify } : {}),
     ...(callSiteStyle ?? {}),
   };
-  return Box({ ...rest, style });
+  return (<Box {...rest} style={style} />) as ElementSpec;
 }

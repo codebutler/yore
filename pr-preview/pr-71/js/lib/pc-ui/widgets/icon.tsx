@@ -42,8 +42,15 @@ export function Icon(props: IconProps): ElementSpec {
     height: `${size}px`,
     verticalAlign: "-0.125em",
     backgroundColor: props.color ?? "currentColor",
+    // v1 `.px-icon` carries `flex: 0 0 auto` so the glyph never grows/shrinks
+    // when it sits inside a flex container (buttons, toolbars, list rows).
+    flex: "0 0 auto",
     ...(mask ? { WebkitMask: mask, mask } : {}),
     ...(props.style ?? {}),
   };
-  return Text({ style, title: props.title });
+  // Authored via JSX over the Text primitive — the capitalized <Text/> tag routes
+  // through the component fn (the same `Text({ style, title })` call), so the
+  // emitted spec is identical to the prior direct call: a masked <span> with the
+  // computed style, only `title` as an attr, and no children.
+  return (<Text style={style} title={props.title} />) as ElementSpec;
 }

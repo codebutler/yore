@@ -3,7 +3,7 @@ import { loadApp } from "./sandbox-host.ts";
 import { mountWidget, mountInBody } from "/js/lib/pc-ui-dom/renderer.ts";
 import { makeEmotionInstance } from "/js/lib/pc-ui-dom/emotion-css.ts";
 import { adoptResetSheet } from "/js/lib/pc-ui-dom/base-sheets.ts";
-import { implicitlyWrap } from "/js/lib/pc-ui/widgets/app-root.ts";
+import { implicitlyWrap } from "/js/lib/pc-ui/widgets/app-root.tsx";
 import { installPopupTriggers } from "/js/system/popup-registry.ts";
 import { openMenuAt } from "/js/lib/pc-ui-dom/menu-host.ts";
 import { mountDesktopShell } from "/js/system/desktop-shell.ts";

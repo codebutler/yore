@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
-import { Label } from "./label.ts";
-import type { LabelVariant, LabelSize } from "./label.ts";
+import { Label } from "./label.tsx";
+import type { LabelVariant, LabelSize } from "./label.tsx";
 
 // Spec-output tests: Label is a Text (<span>) with a variant→style + size→style
 // map. Assert tag, the representative variant/size matrix, token-only colors,

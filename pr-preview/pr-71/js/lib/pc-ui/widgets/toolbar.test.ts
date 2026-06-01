@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { Toolbar } from "./toolbar.ts";
+import { Toolbar } from "./toolbar.tsx";
 
 // Spec-output tests: Toolbar is an emotion-styled <div> (role=toolbar,
 // data-toolbar hook, no cb-*/pcui-* tag/class) composing the toolbar recipe.

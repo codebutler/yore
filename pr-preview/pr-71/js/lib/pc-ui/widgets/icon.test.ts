@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { Icon } from "./icon.ts";
+import { Icon } from "./icon.tsx";
 
 // Spec-output tests: Icon is a masked <span> — emotion-only, NO px-* class. The
 // glyph is the SVG resolved by recipes/icon.ts applied as a CSS mask, tinted by

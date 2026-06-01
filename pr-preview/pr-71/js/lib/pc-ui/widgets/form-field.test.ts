@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { FormField } from "./form-field.ts";
+import { FormField } from "./form-field.tsx";
 import { formFieldRecipe } from "../recipes/form-field.ts";
 import { Input } from "../primitives.ts";
 import type { ElementSpec } from "../types.ts";

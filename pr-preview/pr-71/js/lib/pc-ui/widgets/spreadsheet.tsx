@@ -28,6 +28,13 @@
 // Pure data builder, no DOM (lives under js/lib/pc-ui/) — returns an inert
 // ElementSpec composed only from the Box primitive (string children render
 // directly, the way the v1 td text content does).
+//
+// Authored in JSX (spec line 187): each `<Box>` tag calls the SAME Box widget a
+// direct `Box({...})` call used (capitalized tags route through the component fn),
+// so the emitted inert spec is byte-identical to the function-composition form —
+// the looped/conditional children array is forwarded to Box's `children` exactly
+// as before, and the `data-spreadsheet` hook is still stamped onto the root spec
+// AFTER build (Box's builder carries only its own attr allowlist).
 import { Box } from "../primitives.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
@@ -86,12 +93,16 @@ export interface SpreadsheetProps {
 export function Spreadsheet(props: SpreadsheetProps): ElementSpec {
   const { cols, rowCount, cells = {}, activeCell } = props;
 
-  const headerCell = (label: string): WidgetTree =>
-    Box({ style: HEADER, children: label });
+  // Cell builders — JSX `<Box>` calls the SAME Box widget a direct
+  // `Box({...})` call used, so the emitted spec is identical. String children
+  // render directly (the way the v1 td text content does).
+  const headerCell = (label: string): WidgetTree => (
+    <Box style={HEADER}>{label}</Box>
+  );
 
   const dataCell = (key: string): WidgetTree => {
     const style: StyleObject = key === activeCell ? { ...DATA, ...ACTIVE } : DATA;
-    return Box({ style, children: cells[key] ?? "" });
+    return <Box style={style}>{cells[key] ?? ""}</Box>;
   };
 
   const children: WidgetTree[] = [];
@@ -105,35 +116,43 @@ export function Spreadsheet(props: SpreadsheetProps): ElementSpec {
   }
 
   // The grid itself — border-collapse look: top+left edge on the container, the
-  // right+bottom edge on each cell. Fixed 54px tracks (table-layout: fixed).
-  const grid = Box({
-    style: {
-      display: "grid",
-      // Auto-layout like v1's table: each track is ≥54px but grows to fit its
-      // widest cell (so "Apples" / "Item" widen column A instead of clipping).
-      gridTemplateColumns: `repeat(${cols.length + 1}, minmax(54px, max-content))`,
-      borderTop: "1px solid rgb(var(--c-accent) / 0.3)",
-      borderLeft: "1px solid rgb(var(--c-accent) / 0.3)",
-      fontFamily: '"VT323", monospace',
-      fontSize: "14px",
-      color: "rgb(var(--c-fg) / 0.9)",
-    },
-    children,
-  });
+  // right+bottom edge on each cell. Fixed 54px tracks (table-layout: fixed). The
+  // prebuilt `children` array is passed straight through as the JSX child — the
+  // runtime forwards it to Box's `children`, exactly as `children: children` did.
+  const grid = (
+    <Box
+      style={{
+        display: "grid",
+        // Auto-layout like v1's table: each track is ≥54px but grows to fit its
+        // widest cell (so "Apples" / "Item" widen column A instead of clipping).
+        gridTemplateColumns: `repeat(${cols.length + 1}, minmax(54px, max-content))`,
+        borderTop: "1px solid rgb(var(--c-accent) / 0.3)",
+        borderLeft: "1px solid rgb(var(--c-accent) / 0.3)",
+        fontFamily: '"VT323", monospace',
+        fontSize: "14px",
+        color: "rgb(var(--c-fg) / 0.9)",
+      }}
+    >
+      {children}
+    </Box>
+  );
 
   // Root fills the host and centers the grid (mirrors v1's centered gallery cell).
-  const spec = Box({
-    style: {
-      width: "100%",
-      height: "100%",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      boxSizing: "border-box",
-      ...(props.style ?? {}),
-    },
-    children: grid,
-  });
+  const spec = (
+    <Box
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        boxSizing: "border-box",
+        ...(props.style ?? {}),
+      }}
+    >
+      {grid}
+    </Box>
+  ) as ElementSpec;
   spec.attrs = { ...(spec.attrs ?? {}), "data-spreadsheet": "" };
   return spec;
 }

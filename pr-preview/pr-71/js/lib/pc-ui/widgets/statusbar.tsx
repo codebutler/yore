@@ -7,6 +7,12 @@
 // copyable status content). The element is a plain emotion-styled <div> carrying
 // a [data-statusbar] hook — NOT a `cb-statusbar` tag or `.cb-*` class (v2 model:
 // emotion paints, data-* is the query surface). Pure data builder, no DOM.
+//
+// Authored in JSX (spec line 187): `<Box style={...}>{children}</Box>` calls
+// Box(props) → the SAME inert ElementSpec a direct `Box({...})` call produced, so
+// the emitted spec is byte-identical (tag/style/children unchanged). children
+// forward verbatim — a FUNCTION child survives as a function for the renderer's
+// reactive slot wiring; we never call it here.
 import { Box } from "../primitives.ts";
 import { statusbarRecipe } from "../recipes/statusbar.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
@@ -26,7 +32,7 @@ export function Statusbar(props: StatusbarProps = {}): ElementSpec {
     ...(props.selectable ? { userSelect: "text" } : {}),
     ...(props.style ?? {}),
   };
-  const spec = Box({ style, children: props.children });
+  const spec = (<Box style={style}>{props.children}</Box>) as ElementSpec;
   // [data-statusbar] is the query hook (window chrome / tests find the footer);
   // Box's spec builder only carries the BOX_ATTRS allowlist, so stamp it here.
   spec.attrs = { ...(spec.attrs ?? {}), "data-statusbar": "" };

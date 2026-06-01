@@ -47,5 +47,14 @@ export function Label(props: LabelProps = {}): ElementSpec {
     ...labelRecipe({ variant }),
     ...(props.style ?? {}),
   };
-  return Text({ style, class: props.class, title: props.title, children: props.children });
+  // JSX over the Text primitive: `<Text .../>` → jsx(Text, props) → Text(props),
+  // identical to the prior direct `Text({...})` call (same merged style, same
+  // class/title/children channels) — the emitted <span> spec is unchanged. The
+  // children pass through verbatim, so a reactive function child survives as a
+  // function for the renderer's reactive slot.
+  return (
+    <Text style={style} class={props.class} title={props.title}>
+      {props.children}
+    </Text>
+  ) as ElementSpec;
 }

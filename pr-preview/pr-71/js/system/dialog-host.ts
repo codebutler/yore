@@ -22,9 +22,9 @@
 import { mountWidget } from "/js/lib/pc-ui-dom/renderer.ts";
 import { makeEmotionInstance } from "/js/lib/pc-ui-dom/emotion-css.ts";
 import { adoptResetSheet } from "/js/lib/pc-ui-dom/base-sheets.ts";
-import { Window } from "/js/lib/pc-ui-dom/widgets/window.ts";
+import { Window } from "/js/lib/pc-ui-dom/widgets/window.tsx";
 import { Box } from "/js/lib/pc-ui/primitives.ts";
-import { Button, type ButtonVariant } from "/js/lib/pc-ui/widgets/button.ts";
+import { Button, type ButtonVariant } from "/js/lib/pc-ui/widgets/button.tsx";
 import { closeWindow } from "/js/system/window-manager/index.ts";
 import type { WidgetTree } from "/js/lib/pc-ui/types.ts";
 

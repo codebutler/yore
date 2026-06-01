@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { ListTile } from "./list-tile.ts";
+import { ListTile } from "./list-tile.tsx";
 import type { ElementSpec } from "../types.ts";
 
 // Spec-output tests: ListTile is an emotion-styled <div> (role=option) carrying

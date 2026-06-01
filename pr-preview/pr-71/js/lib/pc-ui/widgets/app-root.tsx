@@ -49,14 +49,17 @@ export function AppRoot(props: AppRootProps): ElementSpec {
   // They are valid style keys ("--cb-titlebar-bg": "rgb(...)") that emotion
   // emits verbatim and that inherit into descendant Window chrome.
   const style: StyleObject = { ...(props.theme ?? {}), ...(props.style ?? {}) };
-  const spec = Box({
-    class: props.class,
-    style,
-    // `display: contents` would drop the box from layout, but Windows are
-    // position:absolute so the wrapper needs no geometry of its own; keep it a
-    // zero-impact block that simply scopes the inherited vars.
-    children: props.children,
-  });
+  // Authored as a <Box> wrapper. The marker datasets (data-app-root/-app-id) are
+  // NOT Box props, so they can't ride the JSX element — they're stamped onto the
+  // emitted spec afterward, exactly as before, keeping the spec output identical.
+  // `display: contents` would drop the box from layout, but Windows are
+  // position:absolute so the wrapper needs no geometry of its own; it stays a
+  // zero-impact block that simply scopes the inherited vars.
+  const spec = (
+    <Box class={props.class} style={style}>
+      {props.children}
+    </Box>
+  ) as ElementSpec;
   spec.attrs = {
     ...(spec.attrs ?? {}),
     [APP_ROOT_ATTR]: "",

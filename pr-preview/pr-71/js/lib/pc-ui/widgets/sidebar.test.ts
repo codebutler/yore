@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { Sidebar, SidebarSection, SidebarItem } from "./sidebar.ts";
+import { Sidebar, SidebarSection, SidebarItem } from "./sidebar.tsx";
 import { sidebarRecipe } from "../recipes/sidebar.ts";
 
 // Spec-output tests: the Sidebar trio are emotion-styled <div>s (data-* hooks,

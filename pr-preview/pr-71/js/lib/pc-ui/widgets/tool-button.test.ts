@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { ToolButton } from "./tool-button.ts";
+import { ToolButton } from "./tool-button.tsx";
 
 // Spec-output tests: ToolButton composes Button(variant:"toolbar") into an
 // icon-forward, borderless toolbar button. Assert tag/role (inherited from

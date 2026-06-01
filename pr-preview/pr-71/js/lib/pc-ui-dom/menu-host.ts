@@ -13,7 +13,7 @@ import { mountInBody } from "./renderer.ts";
 import { computePlacement } from "./popover-placement.ts";
 import { registerPopup, closePopup, type PopupKind } from "/js/system/popup-registry.ts";
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
-import { Icon } from "/js/lib/pc-ui/widgets/icon.ts";
+import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
 
 export interface MenuItem {

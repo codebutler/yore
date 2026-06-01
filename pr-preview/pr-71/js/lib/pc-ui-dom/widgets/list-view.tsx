@@ -27,16 +27,40 @@ import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.t
 // → tinted. Token-only colors that flip with the theme; the hover cursor uses the
 // cursor var (no bare keyword). The selected wash lives on the item the caller
 // renders (ListTile's [data-selected] 0.18), not on this wrapper.
-function listRowStyle(index: number): StyleObject {
+function listRowStyle(index: number, selected: boolean): StyleObject {
+  // A selected row gets v1's full-row accent wash (cb-table.css:
+  // `tbody tr.is-selected { background: rgb(var(--c-accent) / 0.22); }`),
+  // overriding the odd-stripe; unselected rows keep the odd/even stripe. The
+  // hover fill (0.1) sits below the selected wash, so selected rows stay solid.
   return {
     borderBottom: "1px solid rgb(var(--c-accent) / 0.12)",
-    ...(index % 2 === 0 ? { background: "rgb(var(--c-accent) / 0.04)" } : {}),
+    ...(selected
+      ? { background: "rgb(var(--c-accent) / 0.22)" }
+      : index % 2 === 0
+        ? { background: "rgb(var(--c-accent) / 0.04)" }
+        : {}),
     "&:hover": {
-      background: "rgb(var(--c-accent) / 0.1)",
+      ...(selected ? {} : { background: "rgb(var(--c-accent) / 0.1)" }),
       cursor: "var(--cursor-pointer)",
     },
   };
 }
+
+// Grid-mode scroller chrome — replicates v1's `.cb-folder-view-grid`
+// (css/cb-folder-view.css:55-66): 10px padding, 8px gap between tiles, and the
+// faint 10px graph-paper background (two 1px accent-tinted gradients at 0.02).
+// FolderView uses a native CSS grid for the same effect; ListView is virtualized
+// (absolute-positioned cells), so the padding offsets every cell and the gap is
+// folded into the cell pitch (see the grid branch below). Token-only colors that
+// flip with the theme.
+const GRID_PADDING = 10;
+const GRID_GAP = 8;
+const GRID_BACKGROUND: StyleObject = {
+  backgroundImage:
+    "linear-gradient(to right, rgb(var(--c-accent) / 0.02) 1px, transparent 1px), " +
+    "linear-gradient(to bottom, rgb(var(--c-accent) / 0.02) 1px, transparent 1px)",
+  backgroundSize: "10px 10px",
+};
 
 export interface ListViewProps<T> {
   items: T[] | (() => T[]);
@@ -46,7 +70,17 @@ export interface ListViewProps<T> {
   cellWidth?: number;
   cellHeight?: number;
   renderItem: (item: T, index: number) => WidgetTree;
+  // list only — when an item is selected the ROW gets v1's full-row accent wash
+  // (cb-table `tbody tr.is-selected`, 0.22), matching how v1 list mode paints
+  // selection on the <tr> rather than the cell. Omit and rows stripe normally.
+  isSelected?: (item: T, index: number) => boolean;
   overscan?: number;
+  // grid only — inter-cell gap + container padding (default v1's 8px / 10px,
+  // from .cb-folder-view-grid). The graph-paper background is on by default in
+  // grid mode (set `false` to suppress for non-folder grids).
+  gap?: number;
+  padding?: number;
+  gridBackground?: boolean;
   style?: StyleObject;
 }
 
@@ -55,6 +89,9 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
   const itemHeight = props.itemHeight ?? 28;
   const cellW = props.cellWidth ?? 80;
   const cellH = props.cellHeight ?? 80;
+  const gap = props.gap ?? GRID_GAP;
+  const pad = props.padding ?? GRID_PADDING;
+  const gridBg = props.gridBackground ?? true;
   const getItems = (): T[] =>
     typeof props.items === "function" ? (props.items as () => T[])() : props.items;
 
@@ -67,12 +104,21 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
   const content = (): WidgetTree => {
     const items = getItems();
     if (layout === "grid") {
+      // Fold the inter-cell gap into the windowing PITCH (cell box + gap), so
+      // column count + total height stay consistent with the gapped layout. The
+      // cell BOX renders at cellW×cellH; cells advance by the pitch. The 10px
+      // container padding (subtracted from the measured width before column
+      // math, then re-added as an origin offset) reproduces v1's
+      // `.cb-folder-view-grid` { padding: 10px; gap: 8px; }.
+      const pitchW = cellW + gap;
+      const pitchH = cellH + gap;
+      const innerW = Math.max(0, containerW() - pad * 2);
       const w = computeGridWindow({
-        scrollTop: scrollTop(),
+        scrollTop: Math.max(0, scrollTop() - pad),
         viewportHeight: viewportH(),
-        cellWidth: cellW,
-        cellHeight: cellH,
-        containerWidth: containerW(),
+        cellWidth: pitchW,
+        cellHeight: pitchH,
+        containerWidth: innerW,
         count: items.length,
         overscan: props.overscan,
       });
@@ -81,19 +127,23 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
         const row = Math.floor(i / w.columns);
         const col = i % w.columns;
         cells.push(
-          Box({
-            style: {
+          <Box
+            style={{
               position: "absolute",
-              top: `${row * cellH}px`,
-              left: `${col * cellW}px`,
+              top: `${pad + row * pitchH}px`,
+              left: `${pad + col * pitchW}px`,
               width: `${cellW}px`,
               height: `${cellH}px`,
-            },
-            children: props.renderItem(items[i], i),
-          }),
+            }}
+          >
+            {props.renderItem(items[i], i)}
+          </Box>,
         );
       }
-      return Box({ style: { position: "relative", height: `${w.totalHeight}px` }, children: cells });
+      // totalHeight (rows × pitch) trims the trailing gap and re-adds the top +
+      // bottom padding for an accurate scroll spacer.
+      const spacerH = w.totalHeight > 0 ? w.totalHeight - gap + pad * 2 : 0;
+      return <Box style={{ position: "relative", height: `${spacerH}px` }}>{cells}</Box>;
     }
     const w = computeListWindow({
       scrollTop: scrollTop(),
@@ -104,9 +154,10 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
     });
     const rows: WidgetTree[] = [];
     for (let i = w.startIndex; i < w.endIndex; i++) {
+      const sel = props.isSelected ? props.isSelected(items[i], i) : false;
       rows.push(
-        Box({
-          style: {
+        <Box
+          style={{
             position: "absolute",
             top: `${i * itemHeight}px`,
             left: "0",
@@ -115,20 +166,32 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
             boxSizing: "border-box",
             display: "flex",
             alignItems: "center",
-            ...listRowStyle(i),
-          },
-          children: props.renderItem(items[i], i),
-        }),
+            ...listRowStyle(i, sel),
+          }}
+        >
+          {props.renderItem(items[i], i)}
+        </Box>,
       );
     }
-    return Box({ style: { position: "relative", height: `${w.totalHeight}px` }, children: rows });
+    return <Box style={{ position: "relative", height: `${w.totalHeight}px` }}>{rows}</Box>;
   };
 
-  const container = Box({
-    scrollbar: "default",
-    style: { overflow: "auto", position: "relative", ...(props.style ?? {}) },
-    children: content,
-  });
+  const container = (
+    <Box
+      scrollbar="default"
+      style={{
+        overflow: "auto",
+        position: "relative",
+        // Grid mode paints v1's faint 10px graph-paper background on the scroller
+        // (FolderView puts it on its native grid; here it rides the container so it
+        // tiles under the absolute-positioned cells). props.style wins last.
+        ...(layout === "grid" && gridBg ? GRID_BACKGROUND : {}),
+        ...(props.style ?? {}),
+      }}
+    >
+      {content}
+    </Box>
+  ) as ElementSpec;
 
   // Host wiring: track scrollTop + measure the viewport. clientHeight is 0 until
   // the node is attached + laid out, so a ResizeObserver supplies the real size

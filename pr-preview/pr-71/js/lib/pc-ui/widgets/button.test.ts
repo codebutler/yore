@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
-import { Button } from "./button.ts";
-import type { ButtonVariant, ButtonSize } from "./button.ts";
+import { Button } from "./button.tsx";
+import type { ButtonVariant, ButtonSize } from "./button.tsx";
 
 // Spec-output tests: Button is a clickable Box (role="button") with a
 // variant→style + size→style map. Assert the matrix, onClick passthrough,

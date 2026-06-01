@@ -12,8 +12,11 @@
 // channel (the system per-element tooltip manager wires it), NEVER a native
 // title="" (CLAUDE.md §UI primitives: native title breaks the desktop illusion).
 //
-// Pure data builder, no DOM (lives under js/lib/pc-ui/).
-import { Button } from "./button.ts";
+// Pure data builder, no DOM (lives under js/lib/pc-ui/). Authored in JSX: a
+// `<Button>` (capitalized) routes through jsx() → Button(props), so the emitted
+// inert ElementSpec is identical to the prior direct `Button({...})` call; the
+// post-build attr/host stamps stay verbatim host-realm spec wiring.
+import { Button } from "./button.tsx";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
 export interface ToolButtonProps {
@@ -64,14 +67,22 @@ export function ToolButton(props: ToolButtonProps = {}): ElementSpec {
     ...(props.style ?? {}),
   };
 
-  const spec = Button({
-    variant: "toolbar",
-    icon: props.icon,
-    disabled,
-    onClick: props.onClick,
-    style,
-    children: props.children,
-  });
+  // <Button> (capitalized) routes through jsx() → Button(props), producing the
+  // SAME Box-based ElementSpec as the prior `Button({...})` direct call. The
+  // single `{props.children}` expression child sets props.children verbatim
+  // (undefined when absent) — so a label child / reactive function child reaches
+  // Button (and thence Box) uncalled, exactly as before.
+  const spec = (
+    <Button
+      variant="toolbar"
+      icon={props.icon}
+      disabled={disabled}
+      onClick={props.onClick}
+      style={style}
+    >
+      {props.children}
+    </Button>
+  ) as ElementSpec;
 
   // [data-active] is the state/query hook the &[data-active] branch keys off
   // (the v2 replacement for v1's .is-active class). Button returns a Box-based

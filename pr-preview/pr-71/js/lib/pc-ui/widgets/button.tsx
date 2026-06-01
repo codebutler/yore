@@ -14,9 +14,12 @@
 // geometry-defining variants (link/mini/toolbar/help) win over the size prop —
 // which the recipe's own size-after-variant order could not express.
 //
-// Pure data builder, no DOM (lives under js/lib/pc-ui/).
+// Pure data builder, no DOM (lives under js/lib/pc-ui/). Authored in JSX: a
+// `<Box>` (capitalized) routes through jsx() → Box(props), and `<Icon/>` →
+// Icon(props), so the emitted inert ElementSpec is identical to the prior
+// direct function-call composition.
 import { Box } from "../primitives.ts";
-import { Icon } from "./icon.ts";
+import { Icon } from "./icon.tsx";
 import { buttonRecipe } from "../recipes/button.ts";
 import type { BoxProps } from "../primitives.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
@@ -47,12 +50,16 @@ const ACTIVE_STYLE: StyleObject = {
   borderColor: "rgb(var(--c-accent) / 0.5)",
 };
 
-// Disabled visuals + interaction lock (emotion nested selector keys off the
-// aria-disabled attribute we stamp). onClick is ALSO suppressed at build time.
+// Disabled visuals + interaction lock. Mirrors v1 `button:disabled`
+// (css/base.css): dim to 0.45, not-allowed cursor, and reset the fill back to
+// the neutral --bg-button so a disabled primary/danger reverts to the plain
+// look (v1 explicitly re-asserts background here). onClick is ALSO suppressed
+// at build time.
 const DISABLED_STYLE: StyleObject = {
   opacity: 0.45,
   cursor: "var(--cursor-not-allowed)",
   pointerEvents: "none",
+  background: "var(--bg-button)",
 };
 
 export interface ButtonProps extends Pick<BoxProps,
@@ -77,7 +84,7 @@ export function Button(props: ButtonProps = {}): ElementSpec {
   const disabled = props.disabled === true;
 
   const iconSize = size === "lg" ? 20 : size === "sm" ? 12 : 16;
-  const iconNode = props.icon ? Icon({ name: props.icon, size: iconSize }) : null;
+  const iconNode = props.icon ? <Icon name={props.icon} size={iconSize} /> : null;
 
   // iconOnly collapses to a square: equal padding sized to the glyph.
   const iconOnlySquare: StyleObject = props.iconOnly
@@ -96,23 +103,33 @@ export function Button(props: ButtonProps = {}): ElementSpec {
     ...(props.style ?? {}),
   };
 
+  // When there's a leading icon, children become a [icon, ...label?] array;
+  // otherwise the raw children value passes through verbatim (so a single
+  // string/accessor child reaches the spec unwrapped — and reactive FUNCTION
+  // children survive uncalled). This computed value is handed to <Box> as a
+  // single JSX expression child, so jsx() sets props.children to it exactly,
+  // and Box forwards it to buildSpec unchanged → the emitted spec is identical
+  // to the prior `Box({ …, children })` direct call.
   const children: WidgetTree = iconNode
     ? [iconNode, ...(props.children == null ? [] : [props.children])]
     : (props.children as WidgetTree);
 
-  return Box({
-    role: "button",
-    tabIndex: disabled ? -1 : 0,
-    style,
-    class: props.class,
-    // disabled suppresses onClick (CLAUDE.md / spec: disabled buttons are inert).
-    onClick: disabled ? undefined : props.onClick,
-    onPointerDown: props.onPointerDown,
-    onPointerUp: props.onPointerUp,
-    onKeyDown: props.onKeyDown,
-    onFocus: props.onFocus,
-    onBlur: props.onBlur,
-    controllerRef: props.controllerRef,
-    children,
-  } as BoxProps);
+  return (
+    <Box
+      role="button"
+      tabIndex={disabled ? -1 : 0}
+      style={style}
+      class={props.class}
+      // disabled suppresses onClick (CLAUDE.md / spec: disabled buttons are inert).
+      onClick={disabled ? undefined : props.onClick}
+      onPointerDown={props.onPointerDown}
+      onPointerUp={props.onPointerUp}
+      onKeyDown={props.onKeyDown}
+      onFocus={props.onFocus}
+      onBlur={props.onBlur}
+      controllerRef={props.controllerRef}
+    >
+      {children}
+    </Box>
+  ) as ElementSpec;
 }

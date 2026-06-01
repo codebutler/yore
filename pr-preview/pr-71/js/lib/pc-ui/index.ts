@@ -17,93 +17,93 @@ export { For, Show, createSignal, createEffect, onCleanup } from "/vendor/solid/
 
 // ── Foundation widgets (Phase 1) ─────────────────────────────────────────────
 // Thin compositions over the primitives above. Each returns an inert ElementSpec.
-export { VStack, HStack, Grid } from "./widgets/stack.ts";
-export type { StackProps, GridProps } from "./widgets/stack.ts";
-export { Label } from "./widgets/label.ts";
-export type { LabelProps, LabelVariant, LabelSize } from "./widgets/label.ts";
-export { Icon } from "./widgets/icon.ts";
-export type { IconProps } from "./widgets/icon.ts";
-export { Button } from "./widgets/button.ts";
-export type { ButtonProps, ButtonVariant, ButtonSize } from "./widgets/button.ts";
-export { Tooltip } from "./widgets/tooltip.ts";
-export type { TooltipProps } from "./widgets/tooltip.ts";
+export { VStack, HStack, Grid } from "./widgets/stack.tsx";
+export type { StackProps, GridProps } from "./widgets/stack.tsx";
+export { Label } from "./widgets/label.tsx";
+export type { LabelProps, LabelVariant, LabelSize } from "./widgets/label.tsx";
+export { Icon } from "./widgets/icon.tsx";
+export type { IconProps } from "./widgets/icon.tsx";
+export { Button } from "./widgets/button.tsx";
+export type { ButtonProps, ButtonVariant, ButtonSize } from "./widgets/button.tsx";
+export { Tooltip } from "./widgets/tooltip.tsx";
+export type { TooltipProps } from "./widgets/tooltip.tsx";
 
 // ── Phase 2 (Filer) navigation/data widgets ──────────────────────────────────
-export { Statusbar } from "./widgets/statusbar.ts";
-export type { StatusbarProps } from "./widgets/statusbar.ts";
-export { Sidebar, SidebarSection, SidebarItem } from "./widgets/sidebar.ts";
+export { Statusbar } from "./widgets/statusbar.tsx";
+export type { StatusbarProps } from "./widgets/statusbar.tsx";
+export { Sidebar, SidebarSection, SidebarItem } from "./widgets/sidebar.tsx";
 export type {
   SidebarProps, SidebarSectionProps, SidebarItemProps, SidebarVariant, SidebarDensity,
-} from "./widgets/sidebar.ts";
-export { Toolbar } from "./widgets/toolbar.ts";
-export type { ToolbarProps, ToolbarVariant, ToolbarDensity } from "./widgets/toolbar.ts";
-export { ToolButton } from "./widgets/tool-button.ts";
-export type { ToolButtonProps } from "./widgets/tool-button.ts";
-export { ListTile } from "./widgets/list-tile.ts";
-export type { ListTileProps, ListTileLayout } from "./widgets/list-tile.ts";
+} from "./widgets/sidebar.tsx";
+export { Toolbar } from "./widgets/toolbar.tsx";
+export type { ToolbarProps, ToolbarVariant, ToolbarDensity } from "./widgets/toolbar.tsx";
+export { ToolButton } from "./widgets/tool-button.tsx";
+export type { ToolButtonProps } from "./widgets/tool-button.tsx";
+export { ListTile } from "./widgets/list-tile.tsx";
+export type { ListTileProps, ListTileLayout } from "./widgets/list-tile.tsx";
 // ListView is host-realm (pc-ui-dom) — needs the scroll container + scrollTop
 // signal — but returns an inert spec, so the compartment gets a pure builder.
-export { ListView } from "/js/lib/pc-ui-dom/widgets/list-view.ts";
-export type { ListViewProps } from "/js/lib/pc-ui-dom/widgets/list-view.ts";
+export { ListView } from "/js/lib/pc-ui-dom/widgets/list-view.tsx";
+export type { ListViewProps } from "/js/lib/pc-ui-dom/widgets/list-view.tsx";
 // FolderView is host-realm too (reads the VFS + subscribes to live changes +
 // owns selection) but likewise returns an inert spec — the directory-listing
 // body shared by Filer + the file picker.
-export { FolderView } from "/js/lib/pc-ui-dom/widgets/folder-view.ts";
-export type { FolderViewProps, FolderEntry } from "/js/lib/pc-ui-dom/widgets/folder-view.ts";
+export { FolderView } from "/js/lib/pc-ui-dom/widgets/folder-view.tsx";
+export type { FolderViewProps, FolderEntry } from "/js/lib/pc-ui-dom/widgets/folder-view.tsx";
 // PathBar — Back/Forward/Up + breadcrumb/type-a-path toolbar (host-realm:
 // validates a typed path via vfs.stat). Returns an inert spec.
-export { PathBar } from "/js/lib/pc-ui-dom/widgets/path-bar.ts";
-export type { PathBarProps } from "/js/lib/pc-ui-dom/widgets/path-bar.ts";
+export { PathBar } from "/js/lib/pc-ui-dom/widgets/path-bar.tsx";
+export type { PathBarProps } from "/js/lib/pc-ui-dom/widgets/path-bar.tsx";
 // Table — declarative data grid (host-realm: sort-state signal + real table
 // elements) returning an inert spec. The v2 port of v1's <cb-table>.
-export { Table } from "/js/lib/pc-ui-dom/widgets/table.ts";
-export type { TableProps, TableColumn, TableAlign, TableSort } from "/js/lib/pc-ui-dom/widgets/table.ts";
-export { Spreadsheet } from "./widgets/spreadsheet.ts";
-export type { SpreadsheetProps } from "./widgets/spreadsheet.ts";
-export { Progress } from "./widgets/progress.ts";
-export type { ProgressProps, ProgressSize } from "./widgets/progress.ts";
-export { Tree } from "./widgets/tree.ts";
-export type { TreeProps, TreeNode, TreeSelectDetail, TreeToggleDetail } from "./widgets/tree.ts";
-export { FormField } from "./widgets/form-field.ts";
-export type { FormFieldProps } from "./widgets/form-field.ts";
-export { Autocomplete } from "./widgets/autocomplete.ts";
-export type { AutocompleteProps } from "./widgets/autocomplete.ts";
-export { TokenField } from "./widgets/token-field.ts";
-export type { TokenFieldProps } from "./widgets/token-field.ts";
-export { Identicon } from "./widgets/identicon.ts";
-export type { IdenticonProps } from "./widgets/identicon.ts";
+export { Table } from "/js/lib/pc-ui-dom/widgets/table.tsx";
+export type { TableProps, TableColumn, TableAlign, TableSort } from "/js/lib/pc-ui-dom/widgets/table.tsx";
+export { Spreadsheet } from "./widgets/spreadsheet.tsx";
+export type { SpreadsheetProps } from "./widgets/spreadsheet.tsx";
+export { Progress } from "./widgets/progress.tsx";
+export type { ProgressProps, ProgressSize } from "./widgets/progress.tsx";
+export { Tree } from "./widgets/tree.tsx";
+export type { TreeProps, TreeNode, TreeSelectDetail, TreeToggleDetail } from "./widgets/tree.tsx";
+export { FormField } from "./widgets/form-field.tsx";
+export type { FormFieldProps } from "./widgets/form-field.tsx";
+export { Autocomplete } from "./widgets/autocomplete.tsx";
+export type { AutocompleteProps } from "./widgets/autocomplete.tsx";
+export { TokenField } from "./widgets/token-field.tsx";
+export type { TokenFieldProps } from "./widgets/token-field.tsx";
+export { Identicon } from "./widgets/identicon.tsx";
+export type { IdenticonProps } from "./widgets/identicon.tsx";
 
 // Video — the box + control-bar chrome around a native <video> (host realm:
 // embeds a native stage; pure inert-spec builder). DOM-only media widget.
-export { Video } from "/js/lib/pc-ui-dom/widgets/video.ts";
-export type { VideoProps } from "/js/lib/pc-ui-dom/widgets/video.ts";
+export { Video } from "/js/lib/pc-ui-dom/widgets/video.tsx";
+export type { VideoProps } from "/js/lib/pc-ui-dom/widgets/video.tsx";
 
 // The real Window widget (Phase 1 Task 8). It lives under pc-ui-dom/** because
 // its interaction wiring (drag/resize/min/max/close, window-manager
 // registration, cluster/dock reflow) needs the realized node — but it still
 // returns an inert ElementSpec, so this host-instantiated re-export hands the
 // app compartment a pure data builder, never a DOM node.
-export { Window } from "/js/lib/pc-ui-dom/widgets/window.ts";
-export type { WindowProps, WindowRef, WindowDocumentChrome } from "/js/lib/pc-ui-dom/widgets/window.ts";
+export { Window } from "/js/lib/pc-ui-dom/widgets/window.tsx";
+export type { WindowProps, WindowRef, WindowDocumentChrome } from "/js/lib/pc-ui-dom/widgets/window.tsx";
 
 // AppRoot (Phase 1 Task 8 Step 7) — optional app-level wrapper for theme CSS-var
 // overrides + app context. A pure widget (returns an inert Box spec). Apps that
 // don't override chrome simply return their Window directly; the system wraps it
 // in an implicit AppRoot({ id: manifestId }).
-export { AppRoot } from "./widgets/app-root.ts";
-export type { AppRootProps, ThemeOverride } from "./widgets/app-root.ts";
+export { AppRoot } from "./widgets/app-root.tsx";
+export type { AppRootProps, ThemeOverride } from "./widgets/app-root.tsx";
 
 // Dialog — the system alert/confirm/custom dialog chrome (window frame +
 // scanline titlebar + action row). A pure inert-spec builder; the imperative
 // pc-os/dialog facade composes it. The v2 port of v1's cb-window.cb-dialog
 // (js/dialog.js + css/cb-dialog.css).
-export { Dialog } from "./widgets/dialog.ts";
-export type { DialogProps, DialogButton, DialogButtonKind } from "./widgets/dialog.ts";
+export { Dialog } from "./widgets/dialog.tsx";
+export type { DialogProps, DialogButton, DialogButtonKind } from "./widgets/dialog.tsx";
 
 // DocumentWindow — the file-backed editor window chrome (scanline titlebar +
 // four pixel-art chrome squares + the icon|label|chevron document-title pill +
 // the unsaved-changes close-button red tint + resize handle). A pure inert-spec
 // builder. The v2 port of v1's cb-window document chrome (js/document-window.js
 // + js/components/cb-window.js + css/cb-window.css).
-export { DocumentWindow } from "./widgets/document-window.ts";
-export type { DocumentWindowProps } from "./widgets/document-window.ts";
+export { DocumentWindow } from "./widgets/document-window.tsx";
+export type { DocumentWindowProps } from "./widgets/document-window.tsx";

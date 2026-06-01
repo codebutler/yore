@@ -19,8 +19,8 @@
 // Pure data builder, no DOM (lives under js/lib/pc-ui/) — returns an inert
 // ElementSpec composed only from primitives + the Icon/Label widgets.
 import { Box } from "../primitives.ts";
-import { Icon } from "./icon.ts";
-import { Label } from "./label.ts";
+import { Icon } from "./icon.tsx";
+import { Label } from "./label.tsx";
 import { listTileRecipe } from "../recipes/list-tile.ts";
 import type { BoxProps } from "../primitives.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
@@ -86,9 +86,11 @@ export function ListTile(props: ListTileProps): ElementSpec {
   };
 
   const iconNode = props.icon
-    ? Icon({ name: props.icon, size: ICON_SIZE[layout] })
+    ? (<Icon name={props.icon} size={ICON_SIZE[layout]} />)
     : null;
-  const labelNode = Label({ size: "sm", style: LABEL_STYLE[layout], children: props.label });
+  const labelNode = (
+    <Label size="sm" style={LABEL_STYLE[layout]}>{props.label}</Label>
+  );
 
   const children: WidgetTree = [
     ...(iconNode ? [iconNode] : []),
@@ -96,17 +98,20 @@ export function ListTile(props: ListTileProps): ElementSpec {
     ...(props.children == null ? [] : [props.children]),
   ];
 
-  const spec = Box({
-    role: "option",
-    style,
-    class: props.class,
-    onClick: props.onClick,
-    onDoubleClick: props.onDoubleClick,
-    onContextMenu: props.onContextMenu,
-    onPointerDown: props.onPointerDown,
-    controllerRef: props.controllerRef,
-    children,
-  } as BoxProps);
+  const spec = (
+    <Box
+      role="option"
+      style={style}
+      class={props.class}
+      onClick={props.onClick}
+      onDoubleClick={props.onDoubleClick}
+      onContextMenu={props.onContextMenu}
+      onPointerDown={props.onPointerDown}
+      controllerRef={props.controllerRef}
+    >
+      {children}
+    </Box>
+  ) as ElementSpec;
 
   // [data-selected] is the selection query hook (FolderView's marquee / keyboard
   // nav / tests find selected tiles by it) — NOT the v1 `.is-selected` class.

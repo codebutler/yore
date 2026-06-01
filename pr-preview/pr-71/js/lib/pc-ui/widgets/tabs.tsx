@@ -72,12 +72,14 @@ export interface TabProps {
 export function Tab(props: TabProps): ElementSpec {
   const disabled = props.disabled === true;
   const style: StyleObject = { ...(props.style ?? {}) };
-  const spec = Box({
-    role: "tab",
-    tabIndex: disabled ? -1 : 0,
-    style,
-    children: props.children,
-  });
+  // The Box(...) call is now authored as a <Box> JSX element — the jsx runtime
+  // calls Box({ role, tabIndex, style, children }) with these same props, so the
+  // emitted spec is identical to the prior direct call.
+  const spec = (
+    <Box role="tab" tabIndex={disabled ? -1 : 0} style={style}>
+      {props.children}
+    </Box>
+  ) as ElementSpec;
   const attrs: Record<string, unknown> = {
     ...(spec.attrs ?? {}),
     [TAB_ATTR]: "",
@@ -125,7 +127,13 @@ export function Tabs(props: TabsProps = {}): ElementSpec {
 
   const children = wire(props.children as WidgetTree);
 
-  const spec = Box({ role: "tablist", style, children });
+  // The Box(...) call is now authored as a <Box> JSX element — same role/style/
+  // children props → same emitted spec; the [data-tabs] stamp below is unchanged.
+  const spec = (
+    <Box role="tablist" style={style}>
+      {children}
+    </Box>
+  ) as ElementSpec;
   // [data-tabs] is the query/selection hook the recipe's descendant rules reach
   // through; Box's spec builder only carries BOX_ATTRS, so stamp it here.
   spec.attrs = { ...(spec.attrs ?? {}), [ROOT_ATTR]: "" };

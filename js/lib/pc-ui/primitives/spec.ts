@@ -28,7 +28,7 @@ import type {
 // key the renderer wires a native listener for (pointerdown). Drag props map to
 // the dragstart/dragover/drop keys; the host impl projects the native
 // DataTransfer into a DragPayload before calling them.
-const EVENT_PROP_TO_KEY: Record<string, string> = {
+export const EVENT_PROP_TO_KEY: Record<string, string> = {
   onClick: "click",
   onDoubleClick: "dblclick",
   onContextMenu: "contextmenu",

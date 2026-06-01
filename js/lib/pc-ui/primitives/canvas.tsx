@@ -3,7 +3,6 @@
 // canvas backend. `draw` is carried so Viewer (Phase 7) can use it now; the DOM
 // impl hands it a CanvasRenderingContext2D. Returns an inert ElementSpec (see
 // ./spec.ts for the sandbox invariant).
-import { buildSpec } from "./spec.ts";
 import type { ElementSpec, StyleObject, StandardEventProps, CanvasController, WidgetTree } from "../types.ts";
 
 export interface CanvasProps extends Pick<StandardEventProps,
@@ -22,12 +21,33 @@ export interface CanvasProps extends Pick<StandardEventProps,
 }
 
 export function Canvas(props: CanvasProps = {}): ElementSpec {
-  const spec = buildSpec("canvas", props as Record<string, unknown>, ["width", "height"]);
+  // Authored via the JSX intrinsic path, which delegates to the SAME buildSpec()
+  // a direct call used — same tag ("canvas"), same attr allowlist (width/height
+  // become attrs; everything else is style/class/controllerRef/children/events),
+  // so the emitted spec is identical.
+  const spec = (
+    <canvas
+      width={props.width}
+      height={props.height}
+      style={props.style}
+      class={props.class}
+      controllerRef={props.controllerRef}
+      onClick={props.onClick}
+      onContextMenu={props.onContextMenu}
+      onPointerDown={props.onPointerDown}
+      onPointerMove={props.onPointerMove}
+      onPointerUp={props.onPointerUp}
+      onPointerCancel={props.onPointerCancel}
+      onWheel={props.onWheel}
+    >
+      {props.children}
+    </canvas>
+  ) as ElementSpec;
   // `draw` is a host-realm callback, not a DOM attribute — it goes on the typed
   // `host` channel (NOT `attrs`), so the inert DOM-attr bag never carries an
   // executable callback (the impl reads spec.host.draw directly).
   if (typeof props.draw === "function") {
-    spec.host = { ...(spec.host ?? {}), draw: props.draw };
+    spec.host = { ...spec.host, draw: props.draw };
   }
   return spec;
 }

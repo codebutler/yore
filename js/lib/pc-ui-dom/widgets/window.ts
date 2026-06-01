@@ -25,7 +25,7 @@
 // it is bun-testable without a DOM; the DOM-coupled wiring (`wireWindow`) is
 // exercised in Playwright.
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
-import { Icon } from "/js/lib/pc-ui/widgets/icon.ts";
+import { resolveIconUrl } from "/js/lib/pc-ui/recipes/icon.ts";
 import { setMountHook } from "/js/lib/pc-ui-dom/host-hooks.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
 import {
@@ -227,16 +227,14 @@ export function resolveWindowChrome(props: WindowProps, instanceKey: string): Re
   };
 }
 
-// The frame className: a stable "cb-window" hook + state modifier classes the
-// e2e / system CSS can target, plus the call-site class.
+// The frame className is JUST the call-site class. Window STATE
+// (utility/sticky/modal/group) lives in `data-*` attrs (resolveWindowChrome →
+// attrs), not styling classes — the v2 model paints via emotion and queries via
+// data-attrs, so there are no `.cb-window-*` modifier classes. (Clustered frames
+// additionally realize as the `cb-window` TAG for the carried clusters.ts
+// selectors — a tag, not a class; see Window().)
 function classNameFor(props: WindowProps): string {
-  const parts = ["cb-window"];
-  if (props.utility) parts.push("cb-window-utility");
-  if (props.sticky) parts.push("cb-window-sticky");
-  if (props.modal || props.sheet) parts.push("cb-window-modal");
-  if (props.group) parts.push(`cb-window-group`);
-  if (props.class) parts.push(props.class);
-  return parts.join(" ");
+  return props.class ?? "";
 }
 
 function isSubordinate(props: WindowProps): boolean {
@@ -283,7 +281,9 @@ function titlebarStyle(c: ResolvedChrome): StyleObject {
     justifyContent: "center",
     height: `var(--cb-titlebar-height, ${c.titlebarHeight}px)`,
     padding: "var(--cb-titlebar-padding, 0 6px)",
-    background: "var(--cb-titlebar-bg, rgb(var(--c-accent) / 0.25))",
+    // v1 pinstripe: a 1px-on/1px-off horizontal hatch in the accent color.
+    background:
+      "var(--cb-titlebar-bg, repeating-linear-gradient(0deg, transparent 0px, transparent 1px, rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px))",
     color: "var(--cb-titlebar-fg, rgb(var(--c-fg)))",
     borderBottom: "var(--cb-titlebar-border, 1px solid rgb(var(--c-accent) / 0.55))",
     font: "var(--cb-titlebar-font, inherit)",
@@ -294,42 +294,97 @@ function titlebarStyle(c: ResolvedChrome): StyleObject {
   };
 }
 
-// A square chrome button (close/min/max/collapse). Positioned absolutely in the
-// titlebar. The tint var lets AppRoot recolor it (Stickies pattern).
-function chromeButton(
-  kind: "close" | "minimize" | "maximize" | "collapse",
-  glyph: string,
-  pos: StyleObject,
-  size: number,
-): ElementSpec {
-  const tintVar =
-    kind === "close"
-      ? "--cb-close-tint"
-      : kind === "minimize"
-        ? "--cb-minimize-tint"
-        : kind === "maximize"
-          ? "--cb-maximize-tint"
-          : "--cb-collapse-tint";
-  return Box({
-    class: `cb-${kind}`,
-    role: "button",
-    style: {
-      position: "absolute",
-      top: "50%",
-      transform: "translateY(-50%)",
-      width: `${size}px`,
-      height: `${size}px`,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      cursor: "var(--cursor-pointer)",
-      borderRadius: "2px",
-      color: `var(${tintVar}, rgb(var(--c-fg) / 0.7))`,
-      ...pos,
-      "&:hover": { background: "var(--cb-close-hover-bg, rgb(var(--c-accent) / 0.25))" },
+type ChromeKind = "close" | "minimize" | "maximize" | "collapse";
+
+// The glyph for each control, drawn as a `::after` pseudo-element exactly like
+// v1: opacity 0 by default, revealed (opacity 1) on the button's :hover. Close +
+// maximize are SVG masks; minimize + collapse are 1px lines. The collapse button
+// additionally swaps to a two-line "shade down" glyph (via ::before) when it
+// carries data-collapsed (set host-side by the collapse handler) — keeping the
+// state per-element so it composes in emotion without an ancestor selector.
+const CLOSE_SVG = resolveIconUrl("close"); // pixelarticons/close
+const EXPAND_SVG = resolveIconUrl("hackernoon/regular:expand"); // v1 maximize glyph
+const GLYPH_TRANSITION = "opacity 0.15s ease";
+function maskFor(url: string | null): StyleObject {
+  const m = url ? `url("${url}") center / contain no-repeat` : undefined;
+  return m ? { WebkitMask: m, mask: m } : {};
+}
+function chromeGlyph(kind: ChromeKind): StyleObject {
+  if (kind === "close") {
+    return {
+      "&::after": {
+        content: '""', position: "absolute", inset: 0,
+        backgroundColor: "rgb(var(--c-fg))", ...maskFor(CLOSE_SVG),
+        opacity: 0, transition: GLYPH_TRANSITION,
+      },
+      "&:hover::after": { opacity: 1 },
+    };
+  }
+  if (kind === "maximize") {
+    return {
+      "&::after": {
+        content: '""', position: "absolute", inset: "1px",
+        backgroundColor: "currentColor", ...maskFor(EXPAND_SVG),
+        opacity: 0, transition: GLYPH_TRANSITION,
+      },
+      "&:hover::after": { opacity: 1 },
+    };
+  }
+  if (kind === "minimize") {
+    return {
+      "&::after": {
+        content: '""', position: "absolute", left: "2px", right: "2px", bottom: "1px",
+        height: "1px", background: "currentColor", opacity: 0, transition: GLYPH_TRANSITION,
+      },
+      "&:hover::after": { opacity: 1 },
+    };
+  }
+  // collapse — single center line; two-line "shade down" when data-collapsed.
+  return {
+    "&::after": {
+      content: '""', position: "absolute", left: "2px", right: "2px", top: "50%",
+      height: "1px", background: "currentColor", transform: "translateY(-50%)",
+      opacity: 0, transition: GLYPH_TRANSITION,
     },
-    children: Icon({ name: glyph, size, color: "currentColor" }),
-  });
+    "&:hover::after": { opacity: 1 },
+    "&[data-collapsed]::after": { display: "none" },
+    "&[data-collapsed]::before": {
+      content: '""', position: "absolute", left: "2px", right: "2px", top: "50%",
+      height: "1px", background: "transparent", transform: "translateY(-50%)",
+      boxShadow: "0 -2px 0 currentColor, 0 2px 0 currentColor",
+      opacity: 0, transition: GLYPH_TRANSITION,
+    },
+    "&[data-collapsed]:hover::before": { opacity: 1 },
+  };
+}
+
+// A square chrome button (close/min/max/collapse), positioned absolutely in the
+// titlebar. v1 aesthetic: an empty bordered square over the button bg; the glyph
+// only appears on hover (chromeGlyph). The per-kind tint var lets AppRoot recolor
+// the square (Stickies pattern). Queried host-side via [data-chrome="<kind>"].
+function chromeButton(kind: ChromeKind, pos: StyleObject, size: number): ElementSpec {
+  const tintVar = `--cb-${kind}-tint`;
+  return withAttrs(
+    Box({
+      role: "button",
+      style: {
+        position: "absolute",
+        top: "50%",
+        transform: "translateY(-50%)",
+        width: `${size}px`,
+        height: `${size}px`,
+        boxSizing: "border-box",
+        border: "1px solid rgb(var(--c-fg) / 0.7)",
+        background: `var(${tintVar}, var(--bg-button))`,
+        color: "rgb(var(--c-fg) / 0.7)",
+        cursor: "var(--cursor-pointer)",
+        ...pos,
+        "&:active": { background: "color-mix(in srgb, rgb(var(--c-fg)) 10%, var(--bg-button))" },
+        ...chromeGlyph(kind),
+      },
+    }),
+    { "data-chrome": kind },
+  );
 }
 
 // Merge extra native/host attrs onto an already-built spec. Box's spec builder
@@ -351,19 +406,21 @@ export function Window(props: WindowProps): ElementSpec {
 
   const titlebar = c.titlebar ? renderTitlebar(c) : null;
 
-  const body = Box({
-    class: "cb-window-body",
-    onDragOver: props.onFileDrop ? noopDragOver : undefined,
-    onDrop: props.onFileDrop ? makeFileDrop(props.onFileDrop) : undefined,
-    style: {
-      flex: "1 1 auto",
-      minHeight: "0",
-      overflow: "auto",
-      padding: c.utility ? "6px" : "8px",
-      background: "var(--cb-body-bg, var(--bg-window))",
-    },
-    children: props.children,
-  });
+  const body = withAttrs(
+    Box({
+      onDragOver: props.onFileDrop ? noopDragOver : undefined,
+      onDrop: props.onFileDrop ? makeFileDrop(props.onFileDrop) : undefined,
+      style: {
+        flex: "1 1 auto",
+        minHeight: "0",
+        overflow: "auto",
+        padding: c.utility ? "6px" : "8px",
+        background: "var(--cb-body-bg, var(--bg-window))",
+      },
+      children: props.children,
+    }),
+    { "data-window-body": "" },
+  );
 
   const resize = c.resize ? renderResizeHandle(c) : null;
 
@@ -397,41 +454,53 @@ export function Window(props: WindowProps): ElementSpec {
 function renderTitlebar(c: ResolvedChrome): ElementSpec {
   const sz = c.utility ? 8 : 11;
   const buttons: ElementSpec[] = [];
-  if (c.showClose)
-    buttons.push(chromeButton("close", "close", { left: c.utility ? "4px" : "6px" }, sz));
+  // v1 layout: close/min/max clustered on the LEFT (6/20/34px; utility 4/14/24),
+  // collapse on the RIGHT. The glyph for each is drawn by chromeGlyph().
+  if (c.showClose) buttons.push(chromeButton("close", { left: c.utility ? "4px" : "6px" }, sz));
   if (c.showMinimize)
-    buttons.push(chromeButton("minimize", "minus", { left: c.utility ? "14px" : "20px" }, sz));
+    buttons.push(chromeButton("minimize", { left: c.utility ? "14px" : "20px" }, sz));
   if (c.showMaximize)
-    buttons.push(chromeButton("maximize", "plus", { left: c.utility ? "24px" : "34px" }, sz));
-  if (c.showCollapse) {
-    buttons.push(chromeButton("collapse", "chevron-up", { right: c.utility ? "4px" : "6px" }, sz));
-  }
+    buttons.push(chromeButton("maximize", { left: c.utility ? "24px" : "34px" }, sz));
+  if (c.showCollapse)
+    buttons.push(chromeButton("collapse", { right: c.utility ? "4px" : "6px" }, sz));
 
-  const label = Text({
-    class: "cb-title-label",
-    style: {
-      fontSize: c.utility ? "11px" : "13px",
-      whiteSpace: "nowrap",
-      overflow: "hidden",
-      textOverflow: "ellipsis",
-      maxWidth: "70%",
-      pointerEvents: "none",
-    },
-    children: c.displayLabel,
-  });
+  // v1 title: an uppercase VT323 label on a bg-button chip floating over the
+  // pinstripe, ellipsized, width-capped so it never overlaps the absolute
+  // buttons (~50px reserved each side). Queried host-side via [data-title-label].
+  const label = withAttrs(
+    Text({
+      style: {
+        fontFamily: '"VT323", monospace',
+        fontSize: c.utility ? "11px" : "16px",
+        letterSpacing: "0.05em",
+        textTransform: "uppercase",
+        height: c.utility ? "12px" : "18px",
+        lineHeight: c.utility ? "12px" : "18px",
+        padding: "0 10px",
+        color: "var(--cb-title-fg, rgb(var(--c-fg) / 0.75))",
+        background: "var(--cb-title-bg, var(--bg-button))",
+        maxWidth: "calc(100% - 100px)",
+        whiteSpace: "nowrap",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        pointerEvents: "none",
+      },
+      children: c.displayLabel,
+    }),
+    { "data-title-label": "" },
+  );
 
   // The drag surface: stamped data-wm-drag so the WM's composedPath() pointer
   // handler moves this window (and its cluster) on titlebar drag.
-  return withAttrs(
-    Box({ class: "cb-titlebar", style: titlebarStyle(c), children: [...buttons, label] }),
-    { "data-wm-drag": c.instanceKey },
-  );
+  return withAttrs(Box({ style: titlebarStyle(c), children: [...buttons, label] }), {
+    "data-wm-drag": c.instanceKey,
+    "data-titlebar": "",
+  });
 }
 
 function renderResizeHandle(c: ResolvedChrome): ElementSpec {
   const yOnly = c.resizeAxis === "y";
   const handle = Box({
-    class: yOnly ? "cb-resize cb-resize-y" : "cb-resize",
     style: yOnly
       ? {
           position: "absolute",
@@ -642,13 +711,13 @@ function wireChromeButtons(
   c: ResolvedChrome,
   ctx: { close: () => void; props: WindowProps },
 ): void {
-  const closeBtn = el.querySelector(".cb-close");
+  const closeBtn = el.querySelector('[data-chrome="close"]');
   closeBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     void ctx.close();
   });
 
-  const minBtn = el.querySelector(".cb-minimize");
+  const minBtn = el.querySelector('[data-chrome="minimize"]');
   minBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     el.style.display = "none";
@@ -657,7 +726,7 @@ function wireChromeButtons(
 
   let maximized = false;
   let preMax: { left: string; top: string; width: string; height: string } | null = null;
-  const maxBtn = el.querySelector(".cb-maximize");
+  const maxBtn = el.querySelector('[data-chrome="maximize"]');
   maxBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     if (!maximized) {
@@ -680,21 +749,25 @@ function wireChromeButtons(
 
   let collapsed = false;
   let preCollapseHeight = "";
-  const collapseBtn = el.querySelector(".cb-collapse");
+  const collapseBtn = el.querySelector('[data-chrome="collapse"]');
   collapseBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
-    const body = el.querySelector(".cb-window-body") as HTMLElement | null;
-    const resize = el.querySelector(".cb-resize") as HTMLElement | null;
+    const body = el.querySelector("[data-window-body]") as HTMLElement | null;
+    const resize = el.querySelector("[data-wm-resize]") as HTMLElement | null;
     if (!collapsed) {
       preCollapseHeight = el.style.height;
       if (body) body.style.display = "none";
       if (resize) resize.style.display = "none";
       el.style.height = `var(--cb-titlebar-height, ${c.titlebarHeight}px)`;
+      // data-collapsed swaps the collapse glyph to the two-line "shade down"
+      // form (chromeGlyph's &[data-collapsed] branches).
+      collapseBtn.setAttribute("data-collapsed", "");
       collapsed = true;
     } else {
       if (body) body.style.display = "";
       if (resize) resize.style.display = "";
       el.style.height = preCollapseHeight || `${c.height}px`;
+      collapseBtn.removeAttribute("data-collapsed");
       collapsed = false;
     }
   });
@@ -703,7 +776,7 @@ function wireChromeButtons(
 // Install the resize-handle pointer drag. Honors minWidth/minHeight and the
 // resizeY-only axis. Persists the new size when persistPosition is set.
 function wireResize(el: HTMLElement, c: ResolvedChrome, props: WindowProps): void {
-  const handle = el.querySelector(".cb-resize") as HTMLElement | null;
+  const handle = el.querySelector("[data-wm-resize]") as HTMLElement | null;
   if (!handle) return;
   let startX = 0;
   let startY = 0;

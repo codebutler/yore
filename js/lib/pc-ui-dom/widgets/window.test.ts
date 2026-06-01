@@ -61,7 +61,6 @@ test("utility compacts the titlebar height", () => {
   expect(c.titlebarHeight).toBe(14);
   expect(c.utility).toBe(true);
   expect(c.attrs["data-utility"]).toBe("");
-  expect(c.className).toContain("cb-window-utility");
 });
 
 test("noTitlebar omits the titlebar and all its buttons", () => {
@@ -91,7 +90,6 @@ test("sticky / alwaysOnTop set band flags + frame attrs", () => {
   const s = rc({ ...base, sticky: true });
   expect(s.sticky).toBe(true);
   expect(s.attrs["data-sticky"]).toBe("");
-  expect(s.className).toContain("cb-window-sticky");
   const a = rc({ ...base, alwaysOnTop: true });
   expect(a.alwaysOnTop).toBe(true);
   expect(a.attrs["data-always-on-top"]).toBe("");
@@ -102,7 +100,6 @@ test("modal | sheet → modal flag + attr/class", () => {
   const sheet = rc({ ...base, sheet: { instanceKey: "parent" } });
   expect(sheet.modal).toBe(true);
   expect(rc({ ...base, modal: true }).attrs["data-modal"]).toBe("");
-  expect(rc({ ...base, modal: true }).className).toContain("cb-window-modal");
 });
 
 test("cluster subordinate (group, non-lead) drops close/min/max", () => {
@@ -130,12 +127,18 @@ test("persistKey: true → title; string → custom suffix; absent → null", ()
 });
 
 // ── Spec-tree output ─────────────────────────────────────────────────────────
-function findClass(spec: ElementSpec, cls: string): ElementSpec | null {
-  if (spec._pcui === "el" && (spec.class ?? "").split(" ").includes(cls)) return spec;
+// Selector hooks are data-* attributes (NOT classnames): [data-titlebar],
+// [data-window-body], [data-wm-resize], [data-chrome="close"], … (the v2 model
+// paints via emotion + queries via data-attrs).
+function findAttr(spec: ElementSpec, attr: string, value?: string): ElementSpec | null {
+  const a = spec.attrs as Record<string, unknown> | undefined;
+  if (spec._pcui === "el" && a && attr in a && (value === undefined || a[attr] === value)) {
+    return spec;
+  }
   const kids = Array.isArray(spec.children) ? spec.children : [spec.children];
   for (const k of kids) {
     if (k && typeof k === "object" && (k as ElementSpec)._pcui === "el") {
-      const found = findClass(k as ElementSpec, cls);
+      const found = findAttr(k as ElementSpec, attr, value);
       if (found) return found;
     }
   }
@@ -158,26 +161,26 @@ test("Window returns an inert ElementSpec (NEVER a DOM node); host hook is NOT a
 test("Window tree contains titlebar (drag surface), body, and resize handle", () => {
   const w = Window(base);
   const frameKey = w.attrs?.["data-wm-key"];
-  const tb = findClass(w, "cb-titlebar");
+  const tb = findAttr(w, "data-titlebar");
   expect(tb).not.toBe(null);
   // The titlebar is stamped with the same wm key so the WM's composedPath()
   // drag handler moves THIS window.
   expect(tb!.attrs?.["data-wm-drag"]).toBe(frameKey);
-  expect(findClass(w, "cb-window-body")).not.toBe(null);
-  const resize = findClass(w, "cb-resize");
+  expect(findAttr(w, "data-window-body")).not.toBe(null);
+  const resize = findAttr(w, "data-wm-resize");
   expect(resize).not.toBe(null);
   expect(resize!.attrs?.["data-wm-resize"]).toBe(frameKey);
-  expect(findClass(w, "cb-close")).not.toBe(null);
+  expect(findAttr(w, "data-chrome", "close")).not.toBe(null);
 });
 
 test("noTitlebar Window tree omits the titlebar node", () => {
   const w = Window({ ...base, noTitlebar: true });
-  expect(findClass(w, "cb-titlebar")).toBe(null);
-  expect(findClass(w, "cb-window-body")).not.toBe(null);
+  expect(findAttr(w, "data-titlebar")).toBe(null);
+  expect(findAttr(w, "data-window-body")).not.toBe(null);
 });
 
 test("noResize Window tree omits the resize handle", () => {
-  expect(findClass(Window({ ...base, noResize: true }), "cb-resize")).toBe(null);
+  expect(findAttr(Window({ ...base, noResize: true }), "data-wm-resize")).toBe(null);
 });
 
 test("dragAnywhere is resolved on the chrome", () => {
@@ -196,7 +199,7 @@ test("dragAnywhere stamps data-wm-drag on the FRAME (not only the titlebar)", ()
   // noTitlebar + dragAnywhere: the frame is the only drag surface.
   const nt = Window({ ...base, noTitlebar: true, dragAnywhere: true });
   expect(nt.attrs?.["data-wm-drag"]).toBe(nt.attrs?.["data-wm-key"]);
-  expect(findClass(nt, "cb-titlebar")).toBe(null);
+  expect(findAttr(nt, "data-titlebar")).toBe(null);
 });
 
 test("a non-clustered Window frame is a <div>; a clustered one is <cb-window>", () => {

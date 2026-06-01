@@ -42,7 +42,7 @@ import {
   registerWindow,
   unregisterWindow,
   activate,
-  setMinimized,
+  minimizeWindow,
   pushModal,
   popModal,
   installDragHandlers,
@@ -198,6 +198,9 @@ export interface ResolvedChrome {
   sticky: boolean;
   alwaysOnTop: boolean;
   modal: boolean;
+  // Whether this window earns a taskbar task button (normal titled window, not
+  // utility/modal/noTaskButton, not a non-lead cluster subordinate).
+  taskbarEligible: boolean;
   width: number;
   height: number;
   minWidth: number;
@@ -277,6 +280,13 @@ export function resolveWindowChrome(props: WindowProps, instanceKey: string): Re
     sticky: props.sticky === true,
     alwaysOnTop: props.alwaysOnTop === true,
     modal: props.modal === true || props.sheet != null,
+    taskbarEligible:
+      titlebar &&
+      !utility &&
+      props.modal !== true &&
+      props.sheet == null &&
+      props.noTaskButton !== true &&
+      !isSubordinate(props),
     width,
     height,
     minWidth: props.minWidth ?? 120,
@@ -785,6 +795,8 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
   const entry: WindowEntry = {
     instanceKey: c.instanceKey,
     el,
+    title: props.title,
+    taskbarEligible: c.taskbarEligible,
     group: props.group ?? null,
     sticky: c.sticky,
     alwaysOnTop: c.alwaysOnTop,
@@ -798,7 +810,6 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
   };
   registerWindow(entry);
   if (props.minimized) el.style.display = "none";
-  if (props.noActivate !== true) activate(c.instanceKey);
 
   // Activate on any pointerdown inside the frame (cheap focus parity; the WM's
   // global handler already activates on titlebar drag, but a body click should
@@ -817,6 +828,13 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
   // by which point the synchronous realize pass has attached every descendant.
   queueMicrotask(() => {
     if (closed) return;
+    // Activate AFTER realize() has appended the frame to the document. activate()
+    // fires the WM change notifier, and chrome (the taskbar) derives the active
+    // window by isConnected eligibility — activating pre-connect (synchronously in
+    // this _mount hook, before realize appends) would notify while the frame is
+    // still detached, leaving a just-launched window un-highlighted in the taskbar
+    // until the next interaction.
+    if (props.noActivate !== true) activate(c.instanceKey);
     wireChromeButtons(el, c, { close, props });
     if (c.resize) wireResize(el, c, props);
     if (c.documentTitle) wireDocumentTitle(el, props);
@@ -896,8 +914,7 @@ function wireChromeButtons(
   const minBtn = el.querySelector('[data-chrome="minimize"]');
   minBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
-    el.style.display = "none";
-    setMinimized(c.instanceKey, true);
+    minimizeWindow(c.instanceKey);
   });
 
   let maximized = false;

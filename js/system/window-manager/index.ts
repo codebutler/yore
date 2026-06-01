@@ -39,6 +39,12 @@ export type { WindowBand };
 export interface WindowEntry {
   instanceKey: string;
   el: HTMLElement;
+  // The window's title (Window `title` prop) — the taskbar task-button label.
+  title?: string;
+  // Whether this window earns a taskbar task button: a normal titled window —
+  // not utility / modal / noTaskButton, and not a non-lead cluster subordinate
+  // (the lead represents the whole cluster). Computed by the Window widget.
+  taskbarEligible?: boolean;
   group?: string | null;
   sticky?: boolean;
   alwaysOnTop?: boolean;
@@ -209,6 +215,26 @@ export function setMinimized(instanceKey: string, minimized: boolean): void {
     if (prev) activate(prev);
   }
   emitChange();
+}
+
+// Minimize / restore a window by key — the display toggle the titlebar minimize
+// button does, hoisted here so the taskbar's task buttons drive the SAME path
+// (a task-button click on the active window minimizes it; on a minimized or
+// background window, restores + focuses it). minimizeWindow hides the frame +
+// marks it minimized (setMinimized hands focus to the previous window);
+// restoreWindow re-shows it, clears minimized, and activates it.
+export function minimizeWindow(instanceKey: string): void {
+  const e = entries.get(instanceKey);
+  if (!e) return;
+  e.el.style.display = "none";
+  setMinimized(instanceKey, true);
+}
+export function restoreWindow(instanceKey: string): void {
+  const e = entries.get(instanceKey);
+  if (!e) return;
+  e.el.style.display = "";
+  setMinimized(instanceKey, false);
+  activate(instanceKey);
 }
 
 // ── Modal / sheet host registry ──────────────────────────────────────────

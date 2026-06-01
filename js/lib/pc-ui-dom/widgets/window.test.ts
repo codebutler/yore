@@ -136,6 +136,18 @@ test("document config resolves documentTitle + fileIcon; absent → false/null",
   expect(d.fileIcon).toBe("file-text");
 });
 
+test("taskbarEligible: normal window yes; utility/modal/noTaskButton/subordinate no", () => {
+  expect(rc(base).taskbarEligible).toBe(true);
+  expect(rc({ ...base, utility: true }).taskbarEligible).toBe(false);
+  expect(rc({ ...base, modal: true }).taskbarEligible).toBe(false);
+  expect(rc({ ...base, sheet: { instanceKey: "p" } }).taskbarEligible).toBe(false);
+  expect(rc({ ...base, noTaskButton: true }).taskbarEligible).toBe(false);
+  expect(rc({ ...base, noTitlebar: true }).taskbarEligible).toBe(false);
+  // cluster lead keeps a button; a non-lead subordinate does not.
+  expect(rc({ ...base, group: "amp", groupLead: true }).taskbarEligible).toBe(true);
+  expect(rc({ ...base, group: "amp" }).taskbarEligible).toBe(false);
+});
+
 test("persistKey: true → title; string → custom suffix; absent → null", () => {
   expect(rc({ ...base, persistPosition: true }).persistKey).toBe("Calc");
   expect(rc({ ...base, persistPosition: "calc-main" }).persistKey).toBe("calc-main");

@@ -1,0 +1,55 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pc-ui v1↔v2 parity</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 14px/1.5 ui-monospace, monospace; margin: 0; padding: 20px; background: #f4f6fb; color: #1a2238; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; color: #5a6478; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #c4ccdd; padding: 10px; vertical-align: top; text-align: left; background: #fff; }
+  th { background: #e6ebf5; position: sticky; top: 0; }
+  td.name { font-weight: 600; white-space: nowrap; }
+  td.name .meta { font-weight: 400; color: #6a7488; font-size: 12px; margin-top: 6px; white-space: normal; max-width: 180px; }
+  img { max-width: 360px; display: block; background:
+    repeating-conic-gradient(#eee 0% 25%, #fff 0% 50%) 50% / 16px 16px; image-rendering: pixelated; }
+  .none { color: #9aa3b5; }
+  .warn { color: #c44; }
+</style></head><body>
+<h1>pc-ui — v1 ↔ v2 window parity</h1>
+<p class="sub">Manual review target: v2 should match v1 exactly. The diff pads both shots to a common canvas and pixel-matches — red = differing pixels (misalignment, missing/extra elements, size mismatch). Regenerate: <code>bun scripts/visual/parity.mjs</code> (v1 refs via <code>scripts/visual/ref-v1.sh</code>).</p>
+<table>
+  <tr><th>app</th><th>v1 (target)</th><th>v2 (current)</th><th>diff</th></tr>
+  
+    <tr>
+      <td class="name">Calculator<div class="meta">18.7% differ<br>v1 202×291 · v2 224×300<br><span class="warn">size mismatch</span></div></td>
+      <td><img src="v1/calc.png" loading="lazy"></td>
+      <td><img src="v2/calc.png" loading="lazy"></td>
+      <td><img src="diff/calc.png" loading="lazy"></td>
+    </tr>
+    <tr>
+      <td class="name">Clock<div class="meta">8.3% differ<br>v1 240×420 · v2 240×420</div></td>
+      <td><img src="v1/clock.png" loading="lazy"></td>
+      <td><img src="v2/clock.png" loading="lazy"></td>
+      <td><img src="diff/clock.png" loading="lazy"></td>
+    </tr>
+    <tr>
+      <td class="name">Filer<div class="meta">11.3% differ<br>v1 420×320 · v2 580×400<br><span class="warn">size mismatch</span></div></td>
+      <td><img src="v1/filer.png" loading="lazy"></td>
+      <td><img src="v2/filer.png" loading="lazy"></td>
+      <td><img src="diff/filer.png" loading="lazy"></td>
+    </tr>
+    <tr>
+      <td class="name">Text<div class="meta">4.9% differ<br>v1 480×360 · v2 560×440<br><span class="warn">size mismatch</span></div></td>
+      <td><img src="v1/text.png" loading="lazy"></td>
+      <td><img src="v2/text.png" loading="lazy"></td>
+      <td><img src="diff/text.png" loading="lazy"></td>
+    </tr>
+    <tr>
+      <td class="name">Mines<div class="meta"><span class="warn">no v1 ref</span> (capture via ref-v1.sh)</div></td>
+      <td><span class="none">—</span></td>
+      <td><img src="v2/mines.png" loading="lazy"></td>
+      <td><span class="none">—</span></td>
+    </tr>
+</table>
+</body></html>

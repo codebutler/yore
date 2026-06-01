@@ -121,6 +121,11 @@ export function tooltip(el, text) {
 let installed = false;
 export function installTooltipManager() {
   if (installed) return;
+  // Headless-safe: this module is now in the v2 host-stack import graph
+  // (primitives-impl imports the per-element `tooltip()` API), and bun unit
+  // tests import that graph with no DOM. Skip the global listener install when
+  // there's no document; the browser path (document present) is unchanged.
+  if (typeof document === "undefined") return;
   installed = true;
   document.addEventListener("pointerover", (e) => {
     const tgt = /** @type {HTMLElement | null} */ (e.target);

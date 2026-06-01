@@ -6,6 +6,7 @@ import { adoptResetSheet } from "/js/lib/pc-ui-dom/base-sheets.ts";
 import { implicitlyWrap } from "/js/lib/pc-ui/widgets/app-root.ts";
 import { installPopupTriggers } from "/js/system/popup-registry.ts";
 import { openMenuAt } from "/js/lib/pc-ui-dom/menu-host.ts";
+import { mountDesktopShell } from "/js/system/desktop-shell.ts";
 import { init as initVFS } from "/js/vfs/index.js";
 import * as vfs from "/js/vfs/index.js";
 
@@ -110,15 +111,24 @@ async function main(): Promise<void> {
     paintFault("System fault: VFS init failed", describe(err), "#7a4a1f");
   }
 
-  // App-load failures (transpile syntax error, unmapped require, App() not a
-  // function — all thrown by loadApp before render) are recoverable: log +
-  // surface, system survives. A throw from *invoking* App() at render time is
-  // caught lower, in mountWidget, and shown in-window (brokenAppFrame).
+  // Mount the desktop shell — the taskbar + Start-menu launcher that makes every
+  // registered app reachable (Phase 0 booted straight into a lone "hello"
+  // window). The shell is host chrome, not an app. Each launch is independently
+  // guarded: an app-load failure (transpile error, unmapped require, App() not a
+  // function — thrown by loadApp before render) is recoverable; a throw from
+  // *invoking* App() at render time is caught lower in mountWidget and shown
+  // in-window (brokenAppFrame). A failure to mount the shell itself is a system
+  // fault — surface it (an unreachable launcher is a blank desktop).
   try {
-    await launchApp("hello");
+    mountDesktopShell((id) => {
+      void launchApp(id).catch((err) => {
+        console.error(`[boot] app "${id}" failed to launch`, err);
+        paintFault(`App "${id}" failed to launch`, describe(err), "#7a1f1f");
+      });
+    });
   } catch (err) {
-    console.error('[boot] app "hello" failed to load', err);
-    paintFault('App "hello" failed to load', describe(err), "#7a1f1f");
+    console.error("[boot] desktop shell failed to mount", err);
+    paintFault("System fault: desktop shell failed to mount", describe(err), "#7a1f1f");
   }
 }
 

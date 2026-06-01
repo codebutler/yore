@@ -157,6 +157,11 @@ function labelStyle(isBranch: boolean): StyleObject {
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
+    // v1's `.cb-tree-label` is a bare <span> that inherits `line-height: normal`
+    // from `:host` (neither rule sets line-height). The `Label` widget's `size`
+    // axis would otherwise force `line-height: 1.4`, inflating the row height
+    // past v1's ~18px. Pin it back to `normal` so rows match v1 pixel-for-pixel.
+    lineHeight: "normal",
     // v1's `--cb-tree-branch-weight` (default 600); a host can flatten the
     // branch emphasis by setting the var on the Tree root (Filer sets `normal`).
     ...(isBranch ? { fontWeight: "var(--cb-tree-branch-weight, 600)" } : {}),
@@ -212,7 +217,7 @@ function buildRow(node: TreeNode, depth: number, props: TreeProps): ElementSpec 
   // `.cb-tree-icon`, 16px). Folder/computer glyphs in Filer's tree, etc.
   const iconNode: ElementSpec | null = node.icon ? Icon({ name: node.icon, size: 16, style: ICON_STYLE }) : null;
 
-  const labelNode = Label({ size: "md", style: labelStyle(isBranch), children: node.label || "" });
+  const labelNode = Label({ size: "md", style: labelStyle(isBranch), children: node.label ?? "" });
 
   const countNode: ElementSpec | null =
     node.count != null ? Box({ style: COUNT_STYLE, children: `(${node.count})` }) : null;

@@ -117,12 +117,17 @@ const TILE_STYLE: StyleObject = {
 };
 
 // 28px box / 24px glyph — matches v1's --cb-glyph-size / --cb-glyph-icon.
+// v1 `.cb-glyph` sets color: rgb(var(--c-accent) / var(--cb-glyph-accent)),
+// with --cb-glyph-accent: 0.85, so the masked glyph (currentColor) renders in
+// the theme accent at 0.85 — NOT the tile's foreground. Set it here so v2's
+// accent-tinted Filer glyphs match v1 rather than rendering in fg text color.
 const GLYPH_BOX: StyleObject = {
   width: "28px",
   height: "28px",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
+  color: "rgb(var(--c-accent) / 0.85)",
 };
 
 const NAME_STYLE: StyleObject = {
@@ -156,11 +161,15 @@ function glyphChild(entry: FolderEntry, size = 24): WidgetTree {
     if (g.base) {
       const layers: WidgetTree[] = [Icon({ name: g.base, size })];
       if (g.inside) {
+        // v1 `.cb-glyph-inside.px-icon`: full accent color, sized via
+        // --cb-glyph-inside = --cb-glyph-icon * 0.45, biased downward (top 55%)
+        // so it sits in the folder body rather than over the tab.
         layers.push(
           Icon({
             name: g.inside,
-            size: Math.round(size * 0.46),
-            style: { position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)" },
+            size: Math.round(size * 0.45),
+            color: "rgb(var(--c-accent))",
+            style: { position: "absolute", left: "50%", top: "55%", transform: "translate(-50%, -50%)" },
           }),
         );
       }
@@ -330,9 +339,22 @@ export function FolderView(props: FolderViewProps): ElementSpec {
       width: 280,
       cell: (r) =>
         Box({
+          // v1 `.cb-folder-view-list-name`: inline-flex, center, 6px gap.
           style: { display: "inline-flex", alignItems: "center", gap: "6px" },
           children: [
-            Box({ style: { width: "18px", height: "18px", display: "inline-flex", alignItems: "center", justifyContent: "center" }, children: glyphChild(r, 18) }),
+            // v1 `.cb-folder-view-list-glyph`: 18px box; glyph still inherits the
+            // shared .cb-glyph accent tint (rgb(var(--c-accent) / 0.85)).
+            Box({
+              style: {
+                width: "18px",
+                height: "18px",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "rgb(var(--c-accent) / 0.85)",
+              },
+              children: glyphChild(r, 18),
+            }),
             Text({ children: r.label || r.name }),
           ],
         }),

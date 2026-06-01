@@ -124,7 +124,18 @@ export function createFilerTree(opts: { onNavigate: (path: string) => void; curr
       value: opts.currentPath(),
       onSelect,
       onToggle,
-      style: { flex: "1 1 auto", minHeight: 0, "--cb-tree-branch-weight": "normal" } as never,
+      // Host-layout to match v1's `cb-tree.cb-filer-tree` (filer/style.css):
+      // fill the sidebar (flex + min-width/min-height:0 so it can shrink), a
+      // 4px top/bottom scroll gutter, and the flattened branch emphasis
+      // (folders read uniformly here — the twist + folder icon already signal
+      // expandability, so v1 drops cb-tree's bold-branch default).
+      style: {
+        flex: "1 1 auto",
+        minWidth: 0,
+        minHeight: 0,
+        padding: "4px 0",
+        "--cb-tree-branch-weight": "normal",
+      } as never,
     });
   };
 

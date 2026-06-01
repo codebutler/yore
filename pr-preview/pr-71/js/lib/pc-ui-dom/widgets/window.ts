@@ -337,9 +337,14 @@ function frameStyle(c: ResolvedChrome, callSite?: StyleObject): StyleObject {
     minWidth: `${c.minWidth}px`,
     minHeight: `${c.minHeight}px`,
     background: "var(--cb-body-bg, var(--bg-window))",
+    // v1 cb-window chrome (css/cb-window.css): 1px accent/0.55 border, NO
+    // rounding, a hard 2px offset shadow in accent/0.2. (v1 zeroes the bottom
+    // border and redraws it as a cb-body::after pseudo-line so it collapses with
+    // the shade animation; the rendered result is the SAME 1px bottom line, so a
+    // plain 4-side border is pixel-identical at rest.)
     border: "var(--cb-body-border, 1px solid rgb(var(--c-accent) / 0.55))",
-    borderRadius: "var(--cb-window-border-radius, 4px)",
-    boxShadow: "var(--cb-window-shadow, 2px 2px 0 rgb(var(--c-fg) / 0.25))",
+    borderRadius: "var(--cb-window-border-radius, 0)",
+    boxShadow: "var(--cb-window-shadow, 2px 2px 0 rgb(var(--c-accent) / 0.2))",
     color: "rgb(var(--c-fg))",
     overflow: "hidden",
     ...(callSite ?? {}),

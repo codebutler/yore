@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>V1 widget gallery — pixel-parity reference</title>
+
+    <!-- v1's real stylesheets. Each widget cell renders exactly as v1 would.
+         tokens (theme vars) + cursors (cursor vars) must come first so the
+         var(--c-*) / var(--cursor-*) references in the others resolve. -->
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/css/cursors.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/icons.css" />
+    <!-- chrome / component sheets used by the rendered widgets -->
+    <link rel="stylesheet" href="/css/cb-window.css" />
+    <link rel="stylesheet" href="/css/cb-dialog.css" />
+    <link rel="stylesheet" href="/css/cb-menu.css" />
+    <link rel="stylesheet" href="/css/cb-table.css" />
+    <link rel="stylesheet" href="/css/cb-folder-view.css" />
+    <link rel="stylesheet" href="/css/cb-path-bar.css" />
+    <link rel="stylesheet" href="/css/cb-taskbar.css" />
+    <!-- (self-contained components — cb-tree / cb-tabs / cb-sidebar / cb-empty /
+         cb-select — carry their own CSS via adopted sheets in their shadow
+         roots, so no <link> is needed for those.) -->
+
+    <!-- Web fonts so VT323 / Cairo render exactly as in the app. Pulled from
+         the same source the app uses; harmless if offline (falls back to the
+         declared monospace/sans, which is the same fallback the app uses). -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=VT323&family=Cairo:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+
+    <style>
+      /* Gallery scaffold ONLY — never styles the widgets themselves (each
+         widget cell holds the authentic v1 markup + v1 CSS). */
+      html,
+      body {
+        overflow: auto;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: var(--bg-window);
+        font-family: "VT323", monospace;
+      }
+      #gallery {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 28px;
+        align-items: flex-start;
+      }
+      .wgroup {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .wgroup-id {
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        color: rgb(var(--c-fg) / 0.55);
+      }
+      /* The capture target. Sized to the manifest entry `size`; the widget is
+         centered inside. Light checker so transparent edges are visible in the
+         shot but the box itself contributes a clean, constant background. */
+      .wcell {
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg-window);
+        outline: 1px solid rgb(var(--c-accent) / 0.12);
+      }
+      .wlabel {
+        display: none; /* the cell shows ONLY the widget; id label is outside */
+      }
+      .wstage {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6px;
+        overflow: visible;
+      }
+      .wmiss {
+        font-size: 12px;
+        color: rgb(200 60 60);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="gallery"></div>
+    <script type="module" src="./boot.js"></script>
+  </body>
+</html>

@@ -1,6 +1,7 @@
 import * as pcui from "/js/lib/pc-ui/index.ts";
 import * as jsxRuntime from "/js/lib/pc-ui/jsx-runtime.ts";
 import * as pcosMenu from "/js/lib/pc-os/menu.ts";
+import * as pcosVfs from "/js/lib/pc-os/vfs.ts";
 
 // The require-resolution map the app Compartment sees. Specifier → a host
 // module namespace. Host-instantiated: the compartment shares the host's ONE
@@ -12,12 +13,18 @@ import * as pcosMenu from "/js/lib/pc-os/menu.ts";
 // rewrites `<Box/>` to `require("/js/lib/pc-ui/jsx-runtime").jsx(...)`.
 //
 // pc-os/* are imperative service facades (NOT widgets) — thin curated wrappers
-// over host-side engines (menu-host, window-manager, …). Added as built.
+// over host-side engines (menu-host, window-manager, …) + carried v1 services
+// (vfs). Added as built. NOTE: some facades (pc-os/vfs) wrap browser-only v1
+// code (window/IDB at load), so this module — and anything importing it — is
+// NOT headless-importable; the map's correctness is verified in the browser
+// (the per-app e2es), and headless tests import individual headless-safe facades
+// directly (see js/lib/pc-os/menu.test.ts).
 export function buildModuleMap(): Record<string, object> {
   return {
     "pc-ui": pcui,
     "/js/lib/pc-ui/jsx-runtime": jsxRuntime,
     "pc-os/menu": pcosMenu,
+    "pc-os/vfs": pcosVfs,
     // No-op pc-os/lifecycle entry (full module is a later phase).
     "pc-os/lifecycle": {
       onBeforeQuit: (_h: () => void) => {},

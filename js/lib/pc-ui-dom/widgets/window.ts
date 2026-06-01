@@ -492,8 +492,15 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     true,
   );
 
-  wireChromeButtons(el, c, { close, props });
-  if (c.resize) wireResize(el, c, props);
+  // The chrome buttons + resize handle are realize()'d as CHILDREN of this
+  // frame, appended AFTER this _mount hook fires (realize applies the spec, then
+  // appends children). So defer the querySelector-based wiring to a microtask,
+  // by which point the synchronous realize pass has attached every descendant.
+  queueMicrotask(() => {
+    if (closed) return;
+    wireChromeButtons(el, c, { close, props });
+    if (c.resize) wireResize(el, c, props);
+  });
   if (c.modal) {
     pushModal({ id: c.instanceKey, parentKey: props.sheet?.instanceKey ?? null, el });
   }

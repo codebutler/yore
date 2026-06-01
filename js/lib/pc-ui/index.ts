@@ -41,6 +41,10 @@ export { ToolButton } from "./widgets/tool-button.ts";
 export type { ToolButtonProps } from "./widgets/tool-button.ts";
 export { ListTile } from "./widgets/list-tile.ts";
 export type { ListTileProps, ListTileLayout } from "./widgets/list-tile.ts";
+export { Tree } from "./widgets/tree.ts";
+export type { TreeProps, TreeNode, TreeSelectDetail, TreeToggleDetail } from "./widgets/tree.ts";
+export { FormField } from "./widgets/form-field.ts";
+export type { FormFieldProps } from "./widgets/form-field.ts";
 
 // The real Window widget (Phase 1 Task 8). It lives under pc-ui-dom/** because
 // its interaction wiring (drag/resize/min/max/close, window-manager

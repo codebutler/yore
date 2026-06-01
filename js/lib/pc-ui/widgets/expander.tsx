@@ -1,16 +1,14 @@
 // Expander widget — a disclosure group: a clickable header (chevron twisty +
 // title + optional count) over a collapsible body (spec §Layout/chrome). Pixel
-// port of v1's `.cb-buzz-group` (js/apps/buzz/template.html +
-// js/apps/buzz/style.css): the Buzz buddy-list "Online Now" / "Rooms" /
-// "Contacts" sections, plus the same shape behind the native <details> drawers
-// in Calendar/Wire.
+// port of v1's disclosure section: a `width:220px` block with a 1px accent/0.3
+// border, an accent/0.06-tinted header row (chevron + title), and a padded body.
 //
 // The expanded ↔ collapsed look comes from expanderRecipe (recipes/expander.ts):
-// the `data-collapsed` state branch rotates the chevron -90deg and hides the
-// body, through emotion descendant rules keyed off the twisty/body marker attrs.
-// Clicking the header fires onToggle(next) — the host owns the open state and
-// re-renders with the flipped `expanded` prop (the widget itself is stateless
-// inert data).
+// the `data-collapsed` state branch rotates the chevron -90deg (down → right)
+// and hides the body, through emotion descendant rules keyed off the
+// twisty/body marker attrs. Clicking the header fires onToggle(next) — the host
+// owns the open state and re-renders with the flipped `expanded` prop (the
+// widget itself is stateless inert data).
 //
 // Token-only colors (rgb(var(--c-*) / α)); cursor via var(--cursor-pointer).
 // Pure data builder, no DOM (lives under js/lib/pc-ui/).
@@ -19,49 +17,48 @@ import { Icon } from "./icon.tsx";
 import { expanderRecipe } from "../recipes/expander.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
-// Header row — v1 `.cb-buzz-group-header`: dense uppercase VT323/12 label on an
-// accent-tinted strip with an accent bottom border, pointer cursor.
+// Header row — v1's disclosure header: a flex row (chevron + title) on an
+// accent/0.06-tinted strip, dense 5px 8px padding, 6px gap, pointer cursor. The
+// title inherits the default UI font (VT323/14, mixed case, no extra tracking)
+// and renders at fg/0.9 — NOT uppercased, no letter-spacing override.
 const HEADER_STYLE: StyleObject = {
   display: "flex",
   alignItems: "center",
-  padding: "3px 8px",
-  fontSize: "12px",
-  letterSpacing: "0.08em",
-  textTransform: "uppercase",
-  color: "rgb(var(--c-fg) / 0.7)",
-  background: "rgb(var(--c-accent) / 0.05)",
-  borderBottom: "1px solid rgb(var(--c-accent) / 0.2)",
+  gap: "6px",
+  padding: "5px 8px",
+  color: "rgb(var(--c-fg) / 0.9)",
+  background: "rgb(var(--c-accent) / 0.06)",
   cursor: "var(--cursor-pointer)",
 };
 
-// Chevron slot — v1 `.cb-buzz-group-twisty`: a fixed 1em accent-tinted glyph
-// box that rotates under the collapsed state branch (handled by the recipe).
-// The marker data-attr + rotation live on this Box (the Icon stays plain); the
-// accent tint flows to the glyph through currentColor.
+// Chevron slot — v1's `px-chevron-down` glyph at a fixed 14px box, dimmed to
+// 0.7 opacity. The glyph follows currentColor (the header's fg/0.9), so it is
+// NOT accent-tinted. The marker data-attr + rotation under the collapsed state
+// branch live on this Box (the Icon stays plain).
 const TWISTY_STYLE: StyleObject = {
   display: "inline-flex",
   alignItems: "center",
-  width: "1em",
-  color: "rgb(var(--c-accent) / 0.7)",
-  marginRight: "0.25em",
+  width: "14px",
+  height: "14px",
+  opacity: 0.7,
 };
 
-// Count suffix — v1 `.cb-buzz-group-count`: a dim 11px tag after the title.
+// Count suffix — a dim 11px tag after the title (v1 omits it unless supplied).
 const COUNT_STYLE: StyleObject = {
   color: "rgb(var(--c-fg) / 0.45)",
   fontSize: "11px",
   marginLeft: "4px",
 };
 
-// Body — v1 `.cb-buzz-group-list`: a flush list container (the collapsed state
-// branch sets display:none via the recipe).
+// Body — v1's disclosure body: an 8px-padded block at fg/0.8 (the collapsed
+// state branch sets display:none via the recipe).
 const BODY_STYLE: StyleObject = {
-  margin: "0",
-  padding: "2px 0",
+  padding: "8px",
+  color: "rgb(var(--c-fg) / 0.8)",
 };
 
 export interface ExpanderProps {
-  /** Header label, rendered uppercase (the v1 group title). */
+  /** Header label (the v1 group title; rendered as-typed, not uppercased). */
   title: string;
   /** Whether the body is shown. Host-owned; the widget is stateless. Default true. */
   expanded?: boolean;
@@ -76,11 +73,12 @@ export interface ExpanderProps {
 
 /**
  * Renders a disclosure group: a chevron-twisty header (title + optional count)
- * over a collapsible body. The header's click flips the open state via
- * `onToggle(next)` — the host owns `expanded` and re-renders. The collapsed look
- * (chevron rotated -90deg, body hidden) is driven by `expanderRecipe` through the
- * `data-collapsed` state attr; the chevron and body carry marker data-* the
- * recipe's descendant rules key off. Children pass through to the body verbatim.
+ * over a collapsible body, framed by a 220px-wide accent border. The header's
+ * click flips the open state via `onToggle(next)` — the host owns `expanded` and
+ * re-renders. The collapsed look (chevron rotated -90deg, body hidden) is driven
+ * by `expanderRecipe` through the `data-collapsed` state attr; the chevron and
+ * body carry marker data-* the recipe's descendant rules key off. Children pass
+ * through to the body verbatim.
  */
 export function Expander(props: ExpanderProps): ElementSpec {
   const expanded = props.expanded !== false;
@@ -88,7 +86,7 @@ export function Expander(props: ExpanderProps): ElementSpec {
 
   const style: StyleObject = {
     ...expanderRecipe({ variant: expanded ? "open" : "collapsed" }),
-    ...(props.style ?? {}),
+    ...props.style,
   };
 
   return (
@@ -104,7 +102,7 @@ export function Expander(props: ExpanderProps): ElementSpec {
         onClick={onToggle ? () => onToggle(!expanded) : undefined}
       >
         <Box style={TWISTY_STYLE} data-expander-twisty="">
-          <Icon name="chevron-down" size={16} />
+          <Icon name="chevron-down" size={14} />
         </Box>
         {props.title}
         {props.count != null ? (

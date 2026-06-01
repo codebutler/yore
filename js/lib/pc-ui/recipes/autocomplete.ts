@@ -39,12 +39,13 @@ export const autocompleteFieldRecipe: () => StyleObject = defineRecipe({
 });
 
 // .cb-context-menu (css/cb-menu.css) — the floating option list surface, in its
-// settled open state (full opacity, no scale/transition).
+// settled open state (full opacity, no scale/transition). Anchored at top:34px
+// (left:0), matching the Run-dialog popup's offset below the input box.
 export const autocompleteMenuRecipe: () => StyleObject = defineRecipe({
   baseStyle: {
     position: "absolute",
     left: "0",
-    top: "30px",
+    top: "34px",
     border: "1px solid rgb(var(--c-accent) / 0.55)",
     background: "var(--bg-window)",
     boxShadow: "2px 2px 0 rgb(var(--c-accent) / 0.2)",
@@ -54,10 +55,16 @@ export const autocompleteMenuRecipe: () => StyleObject = defineRecipe({
   },
 });
 
-// .cb-context-menu-item (+ .is-highlighted) — one option row.
+// .cb-context-menu-item.cb-run-suggestion (+ .is-highlighted) — one option row:
+// an icon slot + label laid out in a flex row (gap:10px), the denser 4px 10px
+// typeahead padding, and a 16px line-height so the glyph + text share a baseline.
 export const autocompleteItemRecipe = defineRecipe({
   baseStyle: {
-    padding: "6px 10px",
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    padding: "4px 10px",
+    lineHeight: "16px",
     cursor: "var(--cursor-pointer)",
     color: "rgb(var(--c-fg) / 0.85)",
   },

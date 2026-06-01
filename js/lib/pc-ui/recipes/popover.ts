@@ -24,12 +24,18 @@ const BORDER = "rgb(var(--c-accent) / 0.55)";
 
 export const popoverRecipe = defineRecipe({
   // The v1 panel chrome shared by every variant: the bg-window fill, the 1px
-  // accent border, and the 2px 2px 0 accent/0.2 hard offset shadow. No padding
-  // here — padding is the content's concern (the smiley grid used 4px, the
-  // mention list 2px), so the widget applies it per call.
+  // accent border, the 2px 2px 0 accent/0.2 hard offset shadow, and the 200px
+  // min-width every v1 panel carries (.cb-buzz-mention-popover / -context-menu
+  // both set min-width, the smiley grid is min-width via its 4×28px columns) —
+  // so a short body still fills out to the panel's natural width instead of
+  // shrinking to the text. content-box (v1's default — none of the v1 panels
+  // set box-sizing) so the 200px is the CONTENT width, with padding+border
+  // outside it. No padding here — padding is the content's concern (the smiley
+  // grid used 4px, the mention list 2px), so the widget applies it per call.
   baseStyle: {
     position: "relative",
-    boxSizing: "border-box",
+    boxSizing: "content-box",
+    minWidth: "200px",
     background: "var(--bg-window)",
     border: `1px solid ${BORDER}`,
     boxShadow: "2px 2px 0 rgb(var(--c-accent) / 0.2)",

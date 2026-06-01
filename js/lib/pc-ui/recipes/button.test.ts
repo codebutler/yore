@@ -7,6 +7,7 @@ import { buttonRecipe } from "./button.ts";
 test("base style: inline-flex, token colors, hover/active branches, no geometry", () => {
   const b = buttonRecipe(); // defaultProps → variant:"default" (empty), so == base
   expect(b).toMatchObject({
+    boxSizing: "border-box", // min-height is the TOTAL box height (v1 button parity: 26px, not content-box 32px)
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",

@@ -45,6 +45,11 @@ export interface CodeEditorProps {
 // v1 chrome constants (v1-gallery boot.js `code-editor(s)`).
 const FONT_FAMILY = "'VT323', monospace";
 const FONT_SIZE = "14px";
+// v1 renders inside css/base.css, whose `html, body` set `letter-spacing: 0.03em`
+// — an INHERITED property the code-editor box (and its gutter / code rows) pick
+// up. The v2 shadow only adopts reset.css (no letter-spacing baseline), so we
+// re-declare the 0.03em here to match v1's exact glyph advance / column widths.
+const LETTER_SPACING = "0.03em";
 const GUTTER_PAD = "6px 6px";
 const CODE_PAD = "6px 8px";
 
@@ -104,8 +109,9 @@ export function CodeEditor(props: CodeEditorProps = {}): ElementSpec {
         background: "var(--bg-input)",
         fontFamily: FONT_FAMILY,
         fontSize: FONT_SIZE,
+        letterSpacing: LETTER_SPACING,
         overflow: "hidden",
-        ...(props.style ?? {}),
+        ...props.style,
       }}
     >
       {gutter}

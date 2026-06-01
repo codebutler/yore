@@ -21,13 +21,23 @@ export type LabelVariant =
   | "error";
 export type LabelSize = "sm" | "md" | "lg";
 
-// Size → font-size / line-height. md is the inherited UI baseline. (The variant
-// axis lives in labelRecipe; size is layered here. No variant sets font-size, so
-// the two axes never conflict.)
+// Shared baseline mirroring v1's base.css body typography (font-family 'VT323',
+// letter-spacing 0.03em, line-height normal) — applied to every Label so its
+// rendering is independent of whatever the host shadow inherits. v1 has no
+// explicit line-height on its label rows, so `normal` (the font's own metrics)
+// is the faithful value, not a numeric multiplier.
+const BASE_STYLE: StyleObject = {
+  fontFamily: '"VT323", monospace',
+  letterSpacing: "0.03em",
+  lineHeight: "normal",
+};
+
+// Size → font-size. md is v1's body baseline (14px); the size-overriding
+// variants (caption/heading/value) replace it via the recipe spread below.
 const SIZE_STYLE: Record<LabelSize, StyleObject> = {
-  sm: { fontSize: "12px", lineHeight: "1.3" },
-  md: { fontSize: "14px", lineHeight: "1.4" },
-  lg: { fontSize: "18px", lineHeight: "1.4" },
+  sm: { fontSize: "12px" },
+  md: { fontSize: "14px" },
+  lg: { fontSize: "18px" },
 };
 
 export interface LabelProps {
@@ -43,9 +53,10 @@ export function Label(props: LabelProps = {}): ElementSpec {
   const variant = props.variant ?? "default";
   const size = props.size ?? "md";
   const style: StyleObject = {
+    ...BASE_STYLE,
     ...SIZE_STYLE[size],
     ...labelRecipe({ variant }),
-    ...(props.style ?? {}),
+    ...props.style,
   };
   // JSX over the Text primitive: `<Text .../>` → jsx(Text, props) → Text(props),
   // identical to the prior direct `Text({...})` call (same merged style, same

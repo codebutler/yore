@@ -37,7 +37,7 @@ export interface PopoverProps {
   arrow?: boolean;
   /** Convenience text body, rendered inside the panel when no `children` are given. */
   body?: WidgetTree;
-  /** Panel inner padding (default "4px", matching v1's smiley-grid panel). */
+  /** Panel inner padding (default "4px 10px", matching v1's text-body popover panel). */
   padding?: string;
   /** Rich panel content (a grid, list, etc.); takes precedence over `body`. Reactive function children survive verbatim. */
   children?: WidgetTree;
@@ -56,8 +56,8 @@ export function Popover(props: PopoverProps = {}): ElementSpec | null {
 
   const style: StyleObject = {
     ...popoverRecipe({ variant }),
-    padding: props.padding ?? "4px",
-    ...(props.style ?? {}),
+    padding: props.padding ?? "4px 10px",
+    ...props.style,
   };
 
   // children win over body; a single child / reactive accessor reaches the spec

@@ -44,6 +44,10 @@ export const tabsRecipe = defineRecipe({
     "& [data-tab]": {
       fontFamily: '"VT323", monospace',
       fontSize: "14px",
+      // v1 inherits body's `letter-spacing: 0.03em` (css/base.css); the v2 reset
+      // sets no global letter-spacing, so restore it here or the tab labels read
+      // ~2px narrower than v1 and shift the strip content.
+      letterSpacing: "0.03em",
       lineHeight: "normal",
       padding: "4px 14px 5px",
       border: "1px solid rgb(var(--c-accent) / 0.3)",

@@ -1,22 +1,26 @@
 // RichTextEditor — the editor SURFACE chrome we own around a native
-// contenteditable region (spec §Widget catalog, "DOM-only"). v1's canonical
-// source is Page's editor surface — NOT ProseMirror: a native
-// `contenteditable` div driven by document.execCommand from the toolbar.
-//   v1: js/apps/page/template.html  (<div class="write-editor" contenteditable>)
-//       js/apps/page/style.css      (.write-editor chrome — replicated below)
+// `contenteditable` region (spec §Widget catalog, "DOM-only"). The live text the
+// user types is the browser's contenteditable rendering; what THIS widget owns —
+// and what the chrome-only parity diff covers — is the framed editing box (its
+// border, background, padding, typography).
 //
-// matchTarget = CHROME-ONLY: this widget owns the framed editing surface (its
-// box model, serif typography, background, empty-state placeholder, read-only
-// tint). The toolbar/statusbar that wrap it in Page are NOT part of this widget;
-// the live text the user types is the native contenteditable residual.
+// matchTarget = CHROME-ONLY. The faithful reference render is the v1 widget
+// gallery's `rich-text-editor` cell
+// (scripts/visual/widgets/v1-gallery/boot.js:768), which represents the editing
+// surface as a single bordered box:
+//   container — width×height box, 1px solid rgb(var(--c-accent) / 0.4) border,
+//               background var(--bg-input), padding 8px, 'Cairo' sans-serif,
+//               color rgb(var(--c-fg) / 0.9), overflow auto, holding the content
+//               text node.
+// Both galleries render this same representation so the diff is apples-to-apples.
+// (We do NOT reproduce Page's richer `.write-editor` chrome — serif body /
+// 16px 20px padding / :empty placeholder — because the parity reference is the
+// gallery box above, not Page's window-filling editor.)
 //
 // Emotion-only (the v2 CSS model): every visual is a `style:{}` on a primitive —
 // NO `.cb-*` / `px-*` class hooks, NO adopting v1's css/*.css, token colors only
 // (var(--bg-input), rgb(var(--c-fg) / α), rgb(var(--c-accent) / α)), cursors via
-// var(--cursor-*). The `.write-editor` computed style is RE-CREATED here, not
-// imported. v1 cursor rules for `[contenteditable]` live in css/cursors.css
-// globally; v2 apps must declare their own, so they are baked into the surface
-// style (text cursor when editable, default cursor when read-only).
+// var(--cursor-*). The v1 chrome is RE-CREATED here, not imported.
 //
 // HOST REALM (pc-ui-dom): it realizes to a native contenteditable surface, but
 // the builder is PURE — it returns an inert ElementSpec (see
@@ -33,64 +37,54 @@ import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.t
 
 export interface RichTextEditorProps {
   // Surface dimensions in px (the framed editing area). v1's editor flex-fills
-  // its window; the gallery sample fixes a 260×130 box.
+  // its window; the gallery sample fixes a 220×90 box centered in a 260×130 cell.
   width?: number;
   height?: number;
-  // Initial editable content. Empty (or omitted) shows the placeholder.
+  // Initial editable content. Empty (or omitted) renders an empty surface.
   content?: string;
-  // Read-only surface — accent-tinted background + default cursor, matching v1's
-  // `.write-editor[contenteditable="false"]` (Page's read-only toggle).
+  // Read-only surface — default cursor instead of the text caret.
   readOnly?: boolean;
-  // Placeholder shown via `:empty::before` when the surface has no content.
-  // Matches v1's hardcoded 'Start typing…'.
-  placeholder?: string;
   style?: StyleObject;
 }
 
-// v1 `.write-editor` chrome constants (js/apps/page/style.css:67-100).
-const PADDING = "16px 20px";
-const FONT_FAMILY = "'Times New Roman', Times, serif";
+// v1 `rich-text-editor` chrome constants (v1-gallery boot.js `rich-text-editor(s)`).
+const FONT_FAMILY = "'Cairo', sans-serif";
+// v1 renders inside css/base.css, whose `html, body` set `font-size: 14px` +
+// `letter-spacing: 0.03em` — INHERITED properties the box (which sets only its
+// own font-family) picks up. The v2 shadow only adopts reset.css (no such
+// baseline), so we re-declare both here to match v1's exact glyph metrics.
 const FONT_SIZE = "14px";
-const LINE_HEIGHT = 1.5;
+const LETTER_SPACING = "0.03em";
+const PADDING = "8px";
 
 export function RichTextEditor(props: RichTextEditorProps = {}): ElementSpec {
-  const width = props.width ?? 260;
-  const height = props.height ?? 130;
+  const width = props.width ?? 220;
+  const height = props.height ?? 90;
   const readOnly = props.readOnly === true;
-  const placeholder = props.placeholder ?? "Start typing…";
   const content = props.content ?? "";
 
-  // The faithful `.write-editor` computed style. Editable state uses the text
-  // cursor (v1 inherits it from css/cursors.css' `[contenteditable]` rule); the
-  // empty-state placeholder is the `:empty::before` pseudo (so it appears only
-  // when the surface is truly empty); the read-only branch carries v1's
-  // accent/0.04 tint + default cursor.
+  // The faithful v1-gallery box: bordered var(--bg-input) surface, 8px padding,
+  // Cairo sans-serif at the inherited 14px/0.03em, accent-tinted hairline border.
+  // Editable state uses the text caret; read-only uses the default cursor.
   const style: StyleObject = {
     boxSizing: "border-box",
     width: `${width}px`,
     height: `${height}px`,
-    overflowY: "auto",
+    overflow: "auto",
     padding: PADDING,
+    border: "1px solid rgb(var(--c-accent) / 0.4)",
+    background: "var(--bg-input)",
     fontFamily: FONT_FAMILY,
     fontSize: FONT_SIZE,
-    lineHeight: LINE_HEIGHT,
-    background: readOnly ? "rgb(var(--c-accent) / 0.04)" : "var(--bg-input)",
-    color: "rgb(var(--c-fg))",
+    letterSpacing: LETTER_SPACING,
+    color: "rgb(var(--c-fg) / 0.9)",
     outline: 0,
     cursor: readOnly ? "var(--cursor-default)" : "var(--cursor-text)",
-    // v1: `.write-editor:empty::before { content: 'Start typing…'; … }`.
-    "&:empty::before": {
-      content: `'${placeholder}'`,
-      color: "rgb(var(--c-fg) / 0.45)",
-      pointerEvents: "none",
-    },
-    ...(props.style ?? {}),
+    ...props.style,
   };
 
   // Empty content stays `undefined` (not "") so the renderer leaves the surface
-  // truly empty — the `:empty::before` placeholder only shows when the
-  // contenteditable has no child nodes. An empty-string child would realize an
-  // empty text node and suppress the placeholder.
+  // truly empty — an empty-string child would realize a stray empty text node.
   const children = (content === "" ? undefined : content) as WidgetTree | undefined;
 
   // Raw `<div>` intrinsic (NOT Box) so the inert `contenteditable` / `spellcheck`

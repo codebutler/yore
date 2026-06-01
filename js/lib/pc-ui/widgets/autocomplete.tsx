@@ -11,10 +11,12 @@
 //     + 6px pad), so the widget root carries that same centering wrapper.
 //   • field   : a real <input type=text> (base.css input[type=text] chrome),
 //                width = `width` (180 in the sample), value = the query.
-//   • dropdown: `.cb-context-menu.open` anchored left:0 / top:30px, min-width =
+//   • dropdown: `.cb-context-menu.open` anchored left:0 / top:34px, min-width =
 //                `width`, the bg-window surface + 1px accent/0.55 border + the
 //                2px 2px 0 accent/0.2 hard shadow.
-//   • items   : `.cb-context-menu-item` rows (6px 10px pad, fg/0.85); the
+//   • items   : `.cb-run-suggestion` rows (flex, 4px 10px pad, 16px line-height,
+//                fg/0.85) — a 16px zap glyph slot + 10px gap + a nowrap label,
+//                exactly as run-dialog.js stamps each typeahead row. The
 //                highlighted row (.is-highlighted) gets the accent/0.32 fill +
 //                a 1px accent/0.7 inset outline.
 //
@@ -35,6 +37,8 @@
 // (lives under js/lib/pc-ui/).
 import { Box } from "../primitives.ts";
 import { Input } from "../primitives.ts";
+import { Text } from "../primitives.ts";
+import { Icon } from "./icon.tsx";
 import {
   autocompleteFieldRecipe,
   autocompleteMenuRecipe,
@@ -84,12 +88,16 @@ export function Autocomplete(props: AutocompleteProps): ElementSpec {
   if (open && options.length) {
     const items: WidgetTree[] = options.map((opt, i) => {
       const variant = i === highlightedIndex ? "highlighted" : "default";
+      // Each row mirrors the Run-dialog .cb-run-suggestion: a 16px icon slot (the
+      // launcher's zap glyph, masked + tinted by the row's fg color) followed by a
+      // nowrap label — laid out by the item recipe's flex row + 10px gap.
       return (
         <Box
           style={autocompleteItemRecipe({ variant })}
           onClick={props.onSelect ? () => props.onSelect!(opt, i) : undefined}
         >
-          {opt}
+          <Icon name="zap" size={16} />
+          <Text style={{ whiteSpace: "nowrap" }}>{opt}</Text>
         </Box>
       );
     });
@@ -104,11 +112,11 @@ export function Autocomplete(props: AutocompleteProps): ElementSpec {
     boxChildren.push(menu);
   }
 
-  // The positioned box (relative, inline-block, NO padding): its layout box is
-  // JUST the field, so it centers in the stage at the field's height — the
-  // absolute dropdown overflows below exactly as v1's does.
+  // The positioned box (relative, inline-block, explicit `width`, NO padding): its
+  // layout box is JUST the field, so it centers in the stage at the field's height
+  // — the absolute dropdown overflows below exactly as v1's gallery render does.
   const box = (
-    <Box style={{ position: "relative", display: "inline-block" }}>
+    <Box style={{ position: "relative", display: "inline-block", width: `${width}px` }}>
       {boxChildren}
     </Box>
   );
@@ -127,12 +135,12 @@ export function Autocomplete(props: AutocompleteProps): ElementSpec {
         justifyContent: "center",
         padding: "6px",
         boxSizing: "border-box",
-        ...(props.style ?? {}),
+        ...props.style,
       }}
     >
       {box}
     </Box>
   );
-  root.attrs = { ...(root.attrs ?? {}), [ROOT_ATTR]: "" };
+  root.attrs = { ...root.attrs, [ROOT_ATTR]: "" };
   return root;
 }

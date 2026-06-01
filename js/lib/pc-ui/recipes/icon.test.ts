@@ -63,6 +63,15 @@ test("resolveIconUrl: empty file portion after set prefix → null", () => {
   expect(resolveIconUrl("pc:")).toBe(null);
 });
 
+test("resolveIconUrl: unmasked names (no --icon in v1) → null (solid square)", () => {
+  // v1's css/icons.css has NO .px-file rule, so the empty mask paints the full
+  // currentColor box. The resolver returns null so the Icon emits no mask.
+  expect(resolveIconUrl("file")).toBe(null);
+  expect(resolveIconUrl("px-file")).toBe(null);
+  // A real glyph that DOES exist stays resolvable.
+  expect(resolveIconUrl("file-text")).toBe("img/icons/pixelarticons/file-text.svg");
+});
+
 // ── resolveIconClass ──────────────────────────────────────────────────
 
 test("resolveIconClass: bare name adds px- prefix", () => {

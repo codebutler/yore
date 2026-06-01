@@ -3,9 +3,10 @@
 // primitive already bakes v1's pixel-art track + square accent thumb
 // (recipes/range.ts, from css/base.css input[type=range]); this recipe owns the
 // SURROUNDING row layout + the optional leading-label / trailing-value text,
-// matched to v1's `.cam-density` label-plus-slider chrome (origin/main
-// js/apps/cam/style.css): an inline-flex row, 6px gap, centered, VT323 13px,
-// accent-tinted text.
+// matched to v1's bare label-plus-slider markup (origin/main amp/cam/slide
+// templates wrap the `input[type=range]` in a flex row): an inline-flex,
+// vertically centered row with an 8px gap, the VT323 UI font inherited verbatim
+// (no row-level size / letter-spacing / color), and a secondary-fg value readout.
 //
 // The only real state v1 expresses on a slider is enabled vs disabled, so that
 // is the recipe's variant axis: `disabled` dims the whole row (the Range
@@ -14,16 +15,19 @@
 import { defineRecipe } from "../recipe.ts";
 
 export const sliderRecipe = defineRecipe({
-  // The row that lays out [label?] [slider] [value?]. Matches v1 `.cam-density`:
-  // inline-flex, centered, 6px gap, the VT323 UI font (inherited), accent text.
+  // The row that lays out [label?] [slider] [value?]. Matches v1's bare
+  // label-plus-slider markup (origin/main amp/cam/slide templates wrap the
+  // `input[type=range]` in a flex row): inline-flex, vertically centered, an 8px
+  // gap between the slider and its value readout. The row imposes NO font size /
+  // letter-spacing / color of its own — the value readout and any leading label
+  // inherit the surrounding VT323 UI font verbatim, exactly as v1's plain row
+  // `<div>` does (a row-level fontSize/letterSpacing would shrink + track the
+  // value text away from v1's inherited 16px glyphs).
   baseStyle: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "6px",
+    gap: "8px",
     fontFamily: '"VT323", monospace',
-    fontSize: "13px",
-    letterSpacing: "0.04em",
-    color: "rgb(var(--c-accent) / 0.85)",
   },
   variants: {
     default: {},
@@ -34,14 +38,14 @@ export const sliderRecipe = defineRecipe({
   defaultProps: { variant: "default" },
 });
 
-// The trailing value readout — a tabular-numeric span so the number doesn't jitter
-// as the slider moves. Inherits the row's VT323/accent text; bumped to a slightly
-// dimmer fg tint so it reads as a secondary readout, not a heading.
+// The trailing value readout — a tabular-numeric span so the digits don't jitter
+// as the slider moves. Matches v1's value `<span>` exactly (origin/main slider
+// markup): the inherited VT323 UI font (no width reservation / no right-align, so
+// the number sits flush after the 8px row gap, just as v1 renders it) at the
+// secondary `rgb(var(--c-fg) / 0.7)` fg tint.
 import type { StyleObject } from "../types.ts";
 
 export const sliderValueStyle: StyleObject = {
-  minWidth: "2.5em",
-  textAlign: "right",
   fontVariantNumeric: "tabular-nums",
-  color: "rgb(var(--c-fg) / 0.75)",
+  color: "rgb(var(--c-fg) / 0.7)",
 };

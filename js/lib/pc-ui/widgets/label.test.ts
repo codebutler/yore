@@ -10,35 +10,46 @@ test("Label → span, default variant/size, children forward", () => {
   const t = Label({ children: "Hi" });
   expect(t.tag).toBe("span");
   expect(t.children).toBe("Hi");
-  expect(t.style).toMatchObject({ color: "rgb(var(--c-fg))", fontSize: "14px" });
+  // v1 body baseline: VT323 / 14px / fg-at-0.9 / line-height normal.
+  expect(t.style).toMatchObject({
+    color: "rgb(var(--c-fg) / 0.9)",
+    fontSize: "14px",
+    fontFamily: '"VT323", monospace',
+    lineHeight: "normal",
+  });
 });
 
-test("heading is bold and larger at lg", () => {
-  const t = Label({ variant: "heading", size: "lg", children: "Title" });
-  expect(t.style).toMatchObject({ fontWeight: "bold", fontSize: "18px" });
+test("heading is 18px at fg/0.95 (v1 sizes, not weight); variant font-size wins over size axis", () => {
+  const t = Label({ variant: "heading", size: "sm", children: "Title" });
+  // The heading variant pins 18px, overriding the sm (12px) size baseline.
+  expect(t.style).toMatchObject({ fontSize: "18px", color: "rgb(var(--c-fg) / 0.95)" });
 });
 
-test("muted dims the fg via a token alpha", () => {
-  expect(Label({ variant: "muted" }).style!.color).toBe("rgb(var(--c-fg) / 0.6)");
+test("muted dims the fg to 0.55 (v1)", () => {
+  expect(Label({ variant: "muted" }).style!.color).toBe("rgb(var(--c-fg) / 0.55)");
 });
 
-test("code uses a monospace family", () => {
-  expect(Label({ variant: "code" }).style!.fontFamily).toBe("ui-monospace, monospace");
+test("code uses the VT323 monospace family at fg/0.9", () => {
+  const s = Label({ variant: "code" }).style!;
+  expect(s.fontFamily).toBe('"VT323", monospace');
+  expect(s.color).toBe("rgb(var(--c-fg) / 0.9)");
 });
 
-test("link is accent-colored with underline on hover (nested selector)", () => {
+test("link is accent/0.95 + statically underlined (v1)", () => {
   const s = Label({ variant: "link" }).style!;
-  expect(s.color).toBe("rgb(var(--c-accent))");
+  expect(s.color).toBe("rgb(var(--c-accent) / 0.95)");
   expect(s.cursor).toBe("var(--cursor-pointer)");
-  expect(s["&:hover"]).toMatchObject({ textDecoration: "underline" });
+  expect(s.textDecoration).toBe("underline");
 });
 
-test("error uses the warn token (no hardcoded palette)", () => {
-  expect(Label({ variant: "error" }).style!.color).toBe("rgb(var(--c-warn))");
+test("error uses the destructive --c-alert red token (no hardcoded palette)", () => {
+  expect(Label({ variant: "error" }).style!.color).toBe("rgb(var(--c-alert))");
 });
 
-test("value uses tabular numerals", () => {
-  expect(Label({ variant: "value" }).style!.fontVariantNumeric).toBe("tabular-nums");
+test("value is 18px + tabular numerals (v1)", () => {
+  const s = Label({ variant: "value" }).style!;
+  expect(s.fontSize).toBe("18px");
+  expect(s.fontVariantNumeric).toBe("tabular-nums");
 });
 
 test("caption is uppercase + dim", () => {
@@ -63,8 +74,9 @@ test("every variant × size produces a token-only color (no hex literals)", () =
 });
 
 test("call-site style wins over the variant/size base", () => {
-  const t = Label({ variant: "heading", style: { fontWeight: "normal", padding: "2px" } });
-  expect(t.style!.fontWeight).toBe("normal");
+  const t = Label({ variant: "heading", style: { fontSize: "9px", padding: "2px" } });
+  // props.style is spread last, so it overrides even the variant's pinned 18px.
+  expect(t.style!.fontSize).toBe("9px");
   expect(t.style!.padding).toBe("2px");
 });
 

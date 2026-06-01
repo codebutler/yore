@@ -15,19 +15,19 @@
 //              row's --bg-input fill, and a trailing px-close clear button. The
 //              row itself is the bordered field; the input drops its own border.
 //
-// v1 search-bar geometry (filer Find bar, the canonical search render):
-//   • frame : display:flex; align-items:center; gap:6px; padding:4px 6px;
-//             border 1px accent/0.3; --bg-input fill; box-sizing:border-box.
-//             (Filer's own find bar uses border-BOTTOM only because it docks
-//             under a toolbar; a standalone search field gets a full 1px border
-//             — the css/base.css input border — so it reads as a field.)
-//   • glyph : 14×14; flex:0 0 auto; color fg/0.6 (the search icon tint).
+// v1 search-bar geometry (the standalone search field, v1 gallery boot.js
+// "text-field" — leading px-search glyph + borderless input + px-close clear):
+//   • frame : inline-flex; align-items:center; gap:6px; padding:3px 6px;
+//             border 1px accent/0.4; --bg-input fill; box-sizing:border-box.
+//   • glyph : 14×14; flex:0 0 auto; the px-glyph painted in currentColor (the
+//             body fg/0.9) at opacity 0.6 → effective fg alpha 0.54.
 //   • input : flex:1 1 auto; min-width:0; the inherited VT323/14 font; bg
-//             --bg-input; NO own border (border:0) / padding 0 — it blends into
+//             transparent; NO own border (border:0) / padding 0 — it blends into
 //             the frame; fg/0.9 text; focus has no own outline (the frame is the
 //             field).  ::placeholder fg/0.4.
-//   • clear : a borderless button; flex:0 0 auto; color fg/0.6; hover fg/0.85;
-//             the px-close glyph at 14×14.
+//   • clear : a borderless button; flex:0 0 auto; the px-close glyph at 13×13 in
+//             currentColor (fg/0.9) at opacity 0.55 → effective fg alpha ≈ 0.5;
+//             hover brightens to fg/0.85.
 //
 // Token-only colors (rgb(var(--c-*) / α)) + var(--cursor-*); flips light/dark
 // automatically. Pure data — no DOM (lives under js/lib/pc-ui/).
@@ -35,14 +35,14 @@ import { defineRecipe } from "../recipe.ts";
 import type { StyleObject } from "../types.ts";
 
 // The bordered row that hosts the search glyph + input + clear button. Mirrors
-// the Filer find bar frame, but with the full css/base.css field border (1px
-// accent/0.4) so a standalone search field reads as an input box, and the
-// 4px 6px field padding from base.css.
+// the standalone search-field frame (v1 gallery boot.js "text-field"): an
+// inline-flex row, 6px gap, the full css/base.css field border (1px accent/0.4)
+// + var(--bg-input) fill so it reads as an input box, and 3px 6px padding.
 export const textFieldSearchFrame: StyleObject = {
-  display: "flex",
+  display: "inline-flex",
   alignItems: "center",
   gap: "6px",
-  padding: "4px 6px",
+  padding: "3px 6px",
   background: "var(--bg-input)",
   border: "1px solid rgb(var(--c-accent) / 0.4)",
   boxSizing: "border-box",
@@ -51,11 +51,16 @@ export const textFieldSearchFrame: StyleObject = {
   "&:focus-within": { outline: "1px solid rgb(var(--c-accent) / 0.6)", outlineOffset: "-1px" },
 };
 
-// The leading search glyph tint + the trailing clear button. Both follow the
-// Filer find-bar glyph color (fg/0.6); the clear button brightens on hover
-// (fg/0.85), exactly like .cb-filer-find-close:hover.
-export const textFieldSearchGlyphColor = "rgb(var(--c-fg) / 0.6)";
+// The leading search glyph tint. v1 paints the px-glyph with currentColor (the
+// body's rgb(var(--c-fg)/0.9)) at opacity 0.6 → an effective alpha of 0.9×0.6 =
+// 0.54. We bake that resolved alpha so the glyph matches regardless of the
+// host's inherited color.
+export const textFieldSearchGlyphColor = "rgb(var(--c-fg) / 0.54)";
 
+// The trailing clear button. v1 paints its px-glyph with currentColor (fg/0.9)
+// at opacity 0.55 → effective alpha 0.9×0.55 ≈ 0.5. The button brightens on
+// hover (matching .cb-filer-find-close:hover's fg/0.85). The glyph follows
+// currentColor so the hover-brighten reaches it.
 export const textFieldClearButton: StyleObject = {
   flex: "0 0 auto",
   display: "inline-flex",
@@ -64,7 +69,7 @@ export const textFieldClearButton: StyleObject = {
   padding: "0",
   border: "0",
   background: "transparent",
-  color: "rgb(var(--c-fg) / 0.6)",
+  color: "rgb(var(--c-fg) / 0.5)",
   cursor: "var(--cursor-pointer)",
   "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
 };

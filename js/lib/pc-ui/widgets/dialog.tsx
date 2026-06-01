@@ -131,96 +131,90 @@ export function Dialog(props: DialogProps = {}): ElementSpec {
   // ── Body: message text (or custom node) ──────────────────────────────────────
   const bodyContent: WidgetTree = props.body != null ? props.body : (props.message ?? "");
 
-  // The v1 gallery stage centers the dialog (flex center + 6px pad); the v2 cell
-  // does NOT, so the widget root replicates that placement.
+  // The widget root IS the window frame. The gallery Cell (and v1's `.wstage`)
+  // already centers the dialog with a 6px stage padding, so the frame must NOT
+  // add its own centering wrapper — a second padding layer shrinks + offsets the
+  // frame off the v1 box (it lands at the min-width clamp, 4px right of v1).
+  // At 288px the frame fills the cell's inner width (300px cell − 2×6px stage
+  // pad) exactly, matching v1's measured 288px box (left border x=6 → right
+  // border x=293, + the 2px accent shadow).
   const root = (
-    // ── Centering root → window frame → titlebar / body region ─────────────────
+    // ── Window frame → titlebar / body region ───────────────────────────────
     <Box
       style={{
-        width: "100%",
-        height: "100%",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "6px",
+        width: `${width}px`,
+        // Real-chrome clamp (cb-dialog.css min-width 280 / max-width 440); inert
+        // at the fixed gallery width but kept for callers that omit `width`.
+        minWidth: "280px",
+        maxWidth: "440px",
         boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        background: "var(--bg-window)",
+        border: "1px solid rgb(var(--c-accent) / 0.55)",
+        // The frame's bottom edge is owned by the body region (below), so no
+        // bottom border here — matching v1's border-bottom-width:0.
+        borderBottom: "0",
+        boxShadow: "2px 2px 0 rgb(var(--c-accent) / 0.2)",
+        overflow: "hidden",
+        textAlign: "left",
+        ...props.style,
       }}
     >
-      {/* ── Window frame ────────────────────────────────────────────────────── */}
+      {/* ── Titlebar: scanline texture + cb-close square + centered title pill ── */}
       <Box
         style={{
-          width: `${width}px`,
-          minWidth: "280px",
-          maxWidth: "440px",
-          boxSizing: "border-box",
+          position: "relative",
+          height: "20px",
+          flex: "0 0 auto",
           display: "flex",
-          flexDirection: "column",
-          background: "var(--bg-window)",
-          border: "1px solid rgb(var(--c-accent) / 0.55)",
-          // The frame's bottom edge is owned by the body region (below), so no
-          // bottom border here — matching v1's border-bottom-width:0.
-          borderBottom: "0",
-          boxShadow: "2px 2px 0 rgb(var(--c-accent) / 0.2)",
-          overflow: "hidden",
-          textAlign: "left",
-          ...(props.style ?? {}),
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "0 6px",
+          boxSizing: "border-box",
+          borderBottom: "1px solid rgb(var(--c-accent) / 0.55)",
+          // The OS-9 scanline texture (1px accent/0.25 stripes over transparent).
+          background:
+            "repeating-linear-gradient(0deg, transparent 0px, transparent 1px, rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px)",
         }}
       >
-        {/* ── Titlebar: scanline texture + cb-close square + centered title pill ── */}
+        <Box style={CLOSE_STYLE} />
+        <Box style={TITLE_STYLE}>{props.title ?? ""}</Box>
+      </Box>
+
+      {/* ── Body region: owns the window's bottom 1px accent edge (v1's cb-body
+          ::after line). The frame itself carries no bottom border. ─────────── */}
+      <Box
+        style={{
+          flex: "1 1 auto",
+          display: "flex",
+          flexDirection: "column",
+          borderBottom: "1px solid rgb(var(--c-accent) / 0.55)",
+        }}
+      >
+        {/* ── Body: message text (or custom node) ─────────────────────────── */}
+        <Box style={BODY_STYLE}>{bodyContent}</Box>
+
+        {/* ── Action row: right-aligned buttons via the dialog-button recipe ─ */}
         <Box
           style={{
-            position: "relative",
-            height: "20px",
-            flex: "0 0 auto",
             display: "flex",
             alignItems: "center",
-            justifyContent: "center",
-            padding: "0 6px",
-            boxSizing: "border-box",
-            borderBottom: "1px solid rgb(var(--c-accent) / 0.55)",
-            // The OS-9 scanline texture (1px accent/0.25 stripes over transparent).
-            background:
-              "repeating-linear-gradient(0deg, transparent 0px, transparent 1px, rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px)",
+            justifyContent: "flex-end",
+            gap: "8px",
+            padding: "0 12px 12px",
           }}
         >
-          <Box style={CLOSE_STYLE} />
-          <Box style={TITLE_STYLE}>{props.title ?? ""}</Box>
-        </Box>
-
-        {/* ── Body region: owns the window's bottom 1px accent edge (v1's cb-body
-            ::after line). The frame itself carries no bottom border. ─────────── */}
-        <Box
-          style={{
-            flex: "1 1 auto",
-            display: "flex",
-            flexDirection: "column",
-            borderBottom: "1px solid rgb(var(--c-accent) / 0.55)",
-          }}
-        >
-          {/* ── Body: message text (or custom node) ─────────────────────────── */}
-          <Box style={BODY_STYLE}>{bodyContent}</Box>
-
-          {/* ── Action row: right-aligned buttons via the dialog-button recipe ─ */}
-          <Box
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "flex-end",
-              gap: "8px",
-              padding: "0 12px 12px",
-            }}
-          >
-            {buttons.map((b) => (
-              <Box
-                role="button"
-                tabIndex={0}
-                style={dialogButtonRecipe({ variant: b.kind ?? "default" })}
-                onClick={b.onClick}
-              >
-                {b.label}
-              </Box>
-            ))}
-          </Box>
+          {buttons.map((b) => (
+            <Box
+              role="button"
+              tabIndex={0}
+              style={dialogButtonRecipe({ variant: b.kind ?? "default" })}
+              onClick={b.onClick}
+            >
+              {b.label}
+            </Box>
+          ))}
         </Box>
       </Box>
     </Box>
@@ -228,6 +222,6 @@ export function Dialog(props: DialogProps = {}): ElementSpec {
 
   // The [data-dialog] hook lives on the root (the Box builder only carries
   // BOX_ATTRS, so it's stamped after build — the ColorPicker/Sidebar idiom).
-  root.attrs = { ...(root.attrs ?? {}), [ROOT_ATTR]: "" };
+  root.attrs = { ...root.attrs, [ROOT_ATTR]: "" };
   return root;
 }

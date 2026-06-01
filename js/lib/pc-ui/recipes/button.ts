@@ -22,6 +22,13 @@ export const buttonRecipe = defineRecipe({
   // Carries NO padding/font-size/min-height — those are the size axis (applied
   // by the widget) and the geometry-defining variants.
   baseStyle: {
+    // border-box so the size axis's min-height is the TOTAL box height (v1's
+    // `* { box-sizing: border-box }` reset gives its <button> the same): without
+    // it the emotion box falls to content-box and min-height inflates the box by
+    // padding+border (24px min-height + 3px×2 pad + 1px×2 border = 32px instead
+    // of v1's 26px). Mirrors text-field / form-control recipes, which set it for
+    // the same reason.
+    boxSizing: "border-box",
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",

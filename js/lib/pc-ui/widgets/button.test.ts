@@ -62,9 +62,11 @@ test("icon prop renders a leading Icon child", () => {
   const t = Button({ icon: "trash", children: "Delete" });
   const kids = t.children as unknown[];
   expect(Array.isArray(kids)).toBe(true);
-  const iconChild = kids[0] as { tag: string; class?: string };
+  const iconChild = kids[0] as { tag: string; style?: { mask?: string } };
   expect(iconChild.tag).toBe("span");
-  expect(iconChild.class).toContain("px-trash");
+  // Emotion-mask Icon (no px-* class): the glyph is a mask-image URL. "trash"
+  // aliases to the hackernoon set (see recipes/icon.ts ALIASES).
+  expect(String(iconChild.style!.mask)).toContain("img/icons/hackernoon/regular/trash.svg");
   expect(kids[1]).toBe("Delete");
 });
 

@@ -2,7 +2,7 @@ import { lockdown } from "/vendor/ses/ses.mjs";
 import { loadApp } from "./sandbox-host.ts";
 import { mountWidget } from "/js/lib/pc-ui-dom/renderer.ts";
 import { makeEmotionInstance } from "/js/lib/pc-ui-dom/emotion-css.ts";
-import { adoptBaseSheets } from "/js/lib/pc-ui-dom/base-sheets.ts";
+import { adoptResetSheet } from "/js/lib/pc-ui-dom/base-sheets.ts";
 import { implicitlyWrap } from "/js/lib/pc-ui/widgets/app-root.ts";
 
 // The SW one-time-reload guard runs in index.html's inline loader (plain JS,
@@ -19,12 +19,13 @@ async function launchApp(id: string): Promise<HTMLElement> {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = host.attachShadow({ mode: "open" });
-  // Adopt the global selector-based sheets (base.css form-control/.cb-* rules +
-  // icons.css px- mask machinery) into this shadow root — they don't cross the
-  // boundary on their own, so without this every px- glyph (incl. the window
-  // close/min/max controls) renders blank and form controls fall back to UA
-  // chrome (Phase 1 visual-review finding). tokens/cursors inherit via :root.
-  await adoptBaseSheets(root);
+  // Adopt the ONE global selector-based sheet (reset.css) into this shadow root.
+  // It restores what doesn't cross the boundary on its own — box-sizing, UA
+  // margins, and form-control font/color inheritance. Everything else (chrome,
+  // layout, form-control look, icon masks) is emotion `style:{}` on the widget;
+  // tokens/cursors/font inherit via :root. (No base.css/icons.css — that was the
+  // v1 classname-styling path the v2 emotion-only model forbids.)
+  await adoptResetSheet(root);
   const css = makeEmotionInstance(root);
   // App() runs in the compartment and returns an inert spec; the system wraps a
   // bare return (a Window / For / Canvas) in an implicit AppRoot({ id }) so the

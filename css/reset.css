@@ -1,0 +1,63 @@
+/* pc-ui v2 reset — the ONE selector-based stylesheet adopted into every app's
+ * per-window shadow root (js/lib/pc-ui-dom/base-sheets.ts → boot.ts launchApp).
+ *
+ * This is deliberately a *reset only*. The v2 CSS model is emotion-only: widget
+ * chrome, layout, form-control look, and icon masks are all `style:{}` emotion
+ * hashes on the widget — NOT global classes. So this file carries ZERO `.cb-*`
+ * utilities, ZERO form-control styling, and ZERO `.px-*` icon masks (those were
+ * the v1 base.css/icons.css concerns; they do not belong in a reset).
+ *
+ * Why a reset must be adopted into the shadow at all, given tokens/cursors/font
+ * inherit across the boundary for free: INHERITED properties (font-family,
+ * color, cursor, the --c-*/--cursor-* custom props) cross via inheritance, but
+ * (a) box-sizing and UA margins are not inherited, and (b) UA form controls set
+ * their OWN font/color and thus break inheritance — so without this, inputs fall
+ * back to UA Arial/chrome inside the shadow. This restores those, nothing more.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Strip UA margins/padding so emotion layout is the only source of spacing. */
+h1, h2, h3, h4, h5, h6,
+p, blockquote, figure, figcaption,
+ul, ol, dl, dd, fieldset, legend, pre {
+  margin: 0;
+  padding: 0;
+}
+ul, ol {
+  list-style: none;
+}
+
+/* Form controls don't inherit the host's font/color by default — the UA sets
+ * its own, which breaks the VT323 UI font + token color from reaching them
+ * across the shadow boundary. Restore inheritance; everything else inherits for
+ * free. (Look — borders, background, focus ring — is the widget's emotion job.) */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* Desktop-OS selection model: chrome is unselectable by default; form controls
+ * + contenteditable opt back in so typing and editing select normally. Body-text
+ * surfaces that want selectable copy opt in per-widget via emotion (user-select),
+ * not a global .cb-selectable class. */
+* {
+  -webkit-user-select: none;
+  user-select: none;
+}
+input,
+textarea,
+select,
+[contenteditable],
+[contenteditable=""],
+[contenteditable="true"] {
+  -webkit-user-select: auto;
+  user-select: auto;
+}

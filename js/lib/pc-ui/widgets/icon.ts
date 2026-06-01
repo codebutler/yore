@@ -1,44 +1,49 @@
 // Icon widget — an SVG-mask glyph (spec §Icons; CLAUDE.md §Icons).
 //
-// Maps `name` → the `px-<name>` mask class defined once in css/icons.css (the
-// `.px-icon` base is a 1em inline-block whose `background-color: currentColor`
-// is masked by the glyph SVG). NEVER a text character or emoji — glyphs are SVG
-// masks only. `size` sizes the box (px); `color` tints the mask (it is the
-// `currentColor` source, defaulting to the fg token).
+// Emotion-only: emits a <span> whose `background-color` (the tint) is masked by
+// the glyph SVG, the URL resolved by recipes/icon.ts. NO px-* class, NO
+// icons.css — the v2 CSS model is emotion-only (see base-sheets.ts). This is a
+// faithful style:{} port of v1's `.px-icon` rule (display:inline-block;
+// width/height:1em; vertical-align:-0.125em; background-color:currentColor;
+// mask: var(--icon) center/contain no-repeat). NEVER a text character or emoji —
+// glyphs are SVG masks only.
 //
-// Adding a NEW glyph is unchanged from v1: drop the SVG in img/icons/<set>/,
-// run scripts/build-icon-manifest.py, register a `px-<name>` class in
-// css/icons.css. This widget only references existing classes.
+// `name` → the SVG URL via resolveIconUrl (pixelarticons default; "set:name" or
+// an alias for the other sets). `size` sizes the box (px). `color` overrides the
+// tint; by default the glyph follows the inherited text color (currentColor), so
+// an icon inside a button / hover context tints with its surroundings, as in v1.
 //
 // Thin composition over Text (<span>). Pure data builder, no DOM.
 import { Text } from "../primitives.ts";
+import { resolveIconUrl } from "../recipes/icon.ts";
 import type { ElementSpec, StyleObject } from "../types.ts";
 
 export interface IconProps {
-  // The glyph basename: "trash" → class "px-trash".
+  // Glyph name: "trash", "px-trash", "set:name" — resolved by recipes/icon.ts.
   name: string;
-  // Box size in px (sets width/height/font-size so the 1em mask scales).
+  // Box size in px (width + height).
   size?: number;
-  // currentColor source for the mask tint. Defaults to the fg token.
+  // Tint = the masked background-color. Defaults to currentColor so the glyph
+  // follows the surrounding text color (matches v1's .px-icon).
   color?: string;
   style?: StyleObject;
-  class?: string;
   title?: string;
 }
 
 export function Icon(props: IconProps): ElementSpec {
   const size = props.size ?? 16;
-  const cls = `px-icon px-${props.name}`;
+  const url = resolveIconUrl(props.name);
+  // Quote the URL so paths with parens/spaces stay valid. A null url (empty or
+  // unresolvable name) yields no mask — an empty inline box, not a broken glyph.
+  const mask = url ? `url("${url}") center / contain no-repeat` : undefined;
   const style: StyleObject = {
+    display: "inline-block",
     width: `${size}px`,
     height: `${size}px`,
-    fontSize: `${size}px`,
-    color: props.color ?? "rgb(var(--c-fg))",
+    verticalAlign: "-0.125em",
+    backgroundColor: props.color ?? "currentColor",
+    ...(mask ? { WebkitMask: mask, mask } : {}),
     ...(props.style ?? {}),
   };
-  return Text({
-    style,
-    class: props.class ? `${cls} ${props.class}` : cls,
-    title: props.title,
-  });
+  return Text({ style, title: props.title });
 }

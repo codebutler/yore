@@ -1,40 +1,47 @@
 import { test, expect } from "bun:test";
 import { Icon } from "./icon.ts";
 
-// Spec-output tests: Icon is a masked <span> carrying the px-<name> class from
-// css/icons.css (SVG mask only — never text/emoji). Assert tag, the class map,
-// size application, and token-default tint.
+// Spec-output tests: Icon is a masked <span> — emotion-only, NO px-* class. The
+// glyph is the SVG resolved by recipes/icon.ts applied as a CSS mask, tinted by
+// background-color (SVG mask only — never text/emoji). Assert tag, the mask URL
+// (incl. alias resolution), size, the currentColor-default tint, and no class.
 
-test("Icon → span with px-icon + px-<name> class", () => {
-  const t = Icon({ name: "trash" });
+test("Icon → span with a mask-image, no class", () => {
+  const t = Icon({ name: "close" });
   expect(t.tag).toBe("span");
-  expect(t.class).toBe("px-icon px-trash");
+  expect(t.class).toBeUndefined();
+  // Non-aliased name resolves under the default pixelarticons set.
+  expect(t.style!.WebkitMask).toBe(
+    'url("img/icons/pixelarticons/close.svg") center / contain no-repeat',
+  );
+  expect(t.style!.mask).toBe(t.style!.WebkitMask);
   // No text children — a glyph is an SVG mask, never a character.
   expect(t.children).toBeUndefined();
 });
 
-test("size applies to width/height/font-size (px)", () => {
-  const t = Icon({ name: "check", size: 24 });
-  expect(t.style).toMatchObject({ width: "24px", height: "24px", fontSize: "24px" });
+test("aliased name resolves to its non-default set", () => {
+  // ALIASES maps "trash" → hackernoon/regular/trash.
+  const t = Icon({ name: "trash" });
+  expect(String(t.style!.mask)).toContain("img/icons/hackernoon/regular/trash.svg");
 });
 
-test("default size is 16px", () => {
-  const t = Icon({ name: "close" });
-  expect(t.style!.width).toBe("16px");
+test("size applies to width/height (px); default 16", () => {
+  expect(Icon({ name: "check", size: 24 }).style).toMatchObject({ width: "24px", height: "24px" });
+  expect(Icon({ name: "close" }).style!.width).toBe("16px");
 });
 
-test("color defaults to the fg token (the mask's currentColor source)", () => {
-  expect(Icon({ name: "copy" }).style!.color).toBe("rgb(var(--c-fg))");
+test("tint defaults to currentColor (follows surrounding text color, as v1)", () => {
+  expect(Icon({ name: "copy" }).style!.backgroundColor).toBe("currentColor");
 });
 
 test("explicit color tints the mask, token-only (no hex literal)", () => {
   const t = Icon({ name: "bug", color: "rgb(var(--c-accent))" });
-  expect(t.style!.color).toBe("rgb(var(--c-accent))");
-  expect(String(t.style!.color)).not.toMatch(/#[0-9a-f]/i);
+  expect(t.style!.backgroundColor).toBe("rgb(var(--c-accent))");
+  expect(String(t.style!.backgroundColor)).not.toMatch(/#[0-9a-f]/i);
 });
 
-test("extra class is appended after the glyph classes", () => {
-  expect(Icon({ name: "play", class: "spin" }).class).toBe("px-icon px-play spin");
+test("vertical-align matches v1 .px-icon", () => {
+  expect(Icon({ name: "play" }).style!.verticalAlign).toBe("-0.125em");
 });
 
 test("call-site style merges over the base", () => {

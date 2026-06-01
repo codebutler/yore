@@ -15,6 +15,10 @@ import { manifest as mines } from "/js/apps/mines/manifest.ts";
 export interface AppEntry {
   id: string;
   title: string;
+  // Launcher/display name when it differs from the window-identity title (v1's
+  // registry "label" — e.g. Filer's window identity is "Filer" but it launches
+  // as "PC"). The Start menu shows `label ?? title`.
+  label?: string;
   // px-style glyph name (resolved by recipes/icon.ts — "px-" optional).
   icon: string;
   kind: string;

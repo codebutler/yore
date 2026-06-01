@@ -266,6 +266,15 @@ test("document Window renders a file-icon | label | chevron click zone", () => {
   expect(label!.children).toBe("Notes.txt");
 });
 
+test("standard (non-document) title chip accepts a reactive label accessor", () => {
+  // Filer retitles to the current folder name via a callable label (v2 equivalent
+  // of v1's win.setTitle); the chip must keep it as a reactive function child.
+  const w = Window({ ...base, label: () => "Live Folder" });
+  const chip = findAttr(w, "data-title-label");
+  expect(typeof chip!.children).toBe("function");
+  expect((chip!.children as () => string)()).toBe("Live Folder");
+});
+
 test("document Window with an accessor label keeps it as a reactive function child", () => {
   // A `() => string` label must reach the label Text AS A FUNCTION (the renderer
   // wires function children as reactive slots), so a followById rename retitles

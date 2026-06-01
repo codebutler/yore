@@ -40,7 +40,12 @@ try {
     await new Promise((r) => requestAnimationFrame(r));
     const root = host.shadowRoot;
     const before = root.textContent;
-    const btn = root.querySelector('[role="button"]');
+    // Click the "inc" button specifically — NOT the first [role="button"], which
+    // in a Window is the close CHROME control (clicking it closes the window and
+    // looks like a "wipe"). Match by its label text.
+    const btn = [...root.querySelectorAll('[role="button"]')].find((b) =>
+      (b.textContent || "").includes("inc"),
+    );
     btn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await new Promise((r) => requestAnimationFrame(r));
     await new Promise((r) => setTimeout(r, 30));

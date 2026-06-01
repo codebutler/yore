@@ -18,6 +18,26 @@ import { computeListWindow, computeGridWindow } from "/js/lib/pc-ui-dom/list-win
 import { setMountHook } from "/js/lib/pc-ui-dom/host-hooks.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
 
+// List-row chrome — replicates v1's cb-table tbody row look (css/cb-table.css):
+//   tbody tr               { border-bottom: 1px solid rgb(var(--c-accent) / 0.12); }
+//   tbody tr:nth-child(odd){ background:     rgb(var(--c-accent) / 0.04); }
+//   tbody tr:hover         { background:     rgb(var(--c-accent) / 0.1); cursor: pointer; }
+// Striping keys off the ITEM index (not :nth-child — rows are virtualized, so DOM
+// order ≠ item order): index 0 is v1's first tbody row, which is 1-indexed `odd`
+// → tinted. Token-only colors that flip with the theme; the hover cursor uses the
+// cursor var (no bare keyword). The selected wash lives on the item the caller
+// renders (ListTile's [data-selected] 0.18), not on this wrapper.
+function listRowStyle(index: number): StyleObject {
+  return {
+    borderBottom: "1px solid rgb(var(--c-accent) / 0.12)",
+    ...(index % 2 === 0 ? { background: "rgb(var(--c-accent) / 0.04)" } : {}),
+    "&:hover": {
+      background: "rgb(var(--c-accent) / 0.1)",
+      cursor: "var(--cursor-pointer)",
+    },
+  };
+}
+
 export interface ListViewProps<T> {
   items: T[] | (() => T[]);
   layout?: "list" | "grid";
@@ -86,7 +106,17 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
     for (let i = w.startIndex; i < w.endIndex; i++) {
       rows.push(
         Box({
-          style: { position: "absolute", top: `${i * itemHeight}px`, left: "0", right: "0", height: `${itemHeight}px` },
+          style: {
+            position: "absolute",
+            top: `${i * itemHeight}px`,
+            left: "0",
+            right: "0",
+            height: `${itemHeight}px`,
+            boxSizing: "border-box",
+            display: "flex",
+            alignItems: "center",
+            ...listRowStyle(i),
+          },
           children: props.renderItem(items[i], i),
         }),
       );

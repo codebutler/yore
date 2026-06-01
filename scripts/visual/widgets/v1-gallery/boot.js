@@ -170,28 +170,29 @@ const RENDER = {
     return box;
   },
   button(s) {
-    // v1 button variants from base.css (plain + data-kind + data-compact +
-    // .cb-toolbar-btn + .cb-mini-btn + .filter-btn). One per row.
+    // v1's REAL buttons (audit): the DEFAULT base.css `button {}` look in its
+    // four states (rest/hover/active/disabled) + v1's actual "primary" button,
+    // which is .cb-dialog-btn.primary (css/cb-dialog.css) — NOT the dead
+    // button[data-kind=primary|danger|ghost] / [data-compact] variants, which
+    // no v1 markup ever sets. We force :hover/:active visuals (the gallery is a
+    // static shot) by replaying the exact base.css state rules inline.
     const box = el("div", { style: "display:flex;flex-direction:column;gap:8px;align-items:flex-start" });
-    const make = (cfg) => {
-      const b = el("button", { text: cfg.text == null ? s.label : cfg.text });
-      if (cfg.kind) b.setAttribute("data-kind", cfg.kind);
-      if (cfg.compact) b.setAttribute("data-compact", "");
-      if (cfg.class) b.className = cfg.class;
-      if (cfg.html != null) b.innerHTML = cfg.html;
-      return b;
-    };
-    box.appendChild(make({})); // default
-    box.appendChild(make({ kind: "primary" })); // primary
-    box.appendChild(make({ class: "cb-mini-btn", text: s.label })); // subtle/mini look
-    box.appendChild(make({ kind: "ghost" })); // ghost
-    box.appendChild(make({ class: "filter-btn", text: s.label })); // link/filter
-    box.appendChild(make({ class: "cb-toolbar-btn", text: s.label })); // toolbar
-    box.appendChild(make({ compact: true })); // mini (compact)
-    const iconOnly = el("button", { class: "cb-toolbar-btn cb-toolbar-btn--icon" });
-    iconOnly.appendChild(px(s.iconOnlyGlyph));
-    box.appendChild(iconOnly); // iconOnly
-    box.appendChild(make({ kind: "ghost", text: s.helpGlyph })); // help
+
+    // Default base button — rest.
+    box.appendChild(el("button", { text: s.label }));
+    // Default base button — hover (replays `button:hover` from base.css).
+    box.appendChild(
+      el("button", { text: s.label, style: "background:rgb(var(--c-accent) / 0.1)" }),
+    );
+    // Default base button — active (replays `button:active`).
+    box.appendChild(
+      el("button", { text: s.label, style: "background:rgb(var(--c-accent) / 0.18)" }),
+    );
+    // Default base button — disabled (the `button:disabled` rule applies live).
+    box.appendChild(el("button", { text: s.label, disabled: true }));
+
+    // v1's real affirmative button = .cb-dialog-btn.primary (cb-dialog.css).
+    box.appendChild(el("button", { class: "cb-dialog-btn primary", text: s.label }));
     return box;
   },
   icon(s) {
@@ -264,73 +265,6 @@ const RENDER = {
     sel.value = s.value;
     return sel;
   },
-  "color-picker"(s) {
-    // v1 has no custom color picker — base.css form aesthetic: a swatch + hex field.
-    const box = el("div", { style: "display:flex;flex-direction:column;gap:10px" });
-    const top = el("div", { style: "display:flex;align-items:center;gap:8px" });
-    top.appendChild(
-      el("div", {
-        style:
-          `width:${s.swatchSize}px;height:${s.swatchSize}px;background:${s.value};` +
-          "border:1px solid rgb(var(--c-accent) / 0.5)",
-      }),
-    );
-    if (s.showHexField)
-      top.appendChild(el("input", { type: "text", value: s.value, style: "width:90px" }));
-    box.appendChild(top);
-    // a simple hue strip + brightness square approximation (chrome we own)
-    box.appendChild(
-      el("div", {
-        style:
-          "width:200px;height:90px;border:1px solid rgb(var(--c-accent) / 0.4);" +
-          `background:linear-gradient(to right,#fff,${s.value}),linear-gradient(to top,#000,transparent);background-blend-mode:multiply`,
-      }),
-    );
-    box.appendChild(
-      el("div", {
-        style:
-          "width:200px;height:12px;border:1px solid rgb(var(--c-accent) / 0.4);" +
-          "background:linear-gradient(to right,red,#ff0,#0f0,#0ff,#00f,#f0f,red)",
-      }),
-    );
-    return box;
-  },
-  "date-picker"(s) {
-    // v1: calendar month grid markup (base.css form aesthetic).
-    const [y, m] = s.month.split("-").map(Number);
-    const selDay = Number(s.selected.split("-")[2]);
-    const box = el("div", {
-      style:
-        "width:220px;border:1px solid rgb(var(--c-accent) / 0.4);background:var(--bg-input);padding:8px",
-    });
-    box.appendChild(
-      el("div", {
-        text: "June 2003",
-        style: "text-align:center;color:rgb(var(--c-fg) / 0.9);margin-bottom:6px",
-      }),
-    );
-    const grid = el("div", {
-      style: "display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:13px",
-    });
-    for (const d of ["S", "M", "T", "W", "T", "F", "S"])
-      grid.appendChild(el("div", { text: d, style: "color:rgb(var(--c-fg) / 0.5);font-size:11px" }));
-    const first = new Date(y, m - 1, 1).getDay();
-    const days = new Date(y, m, 0).getDate();
-    for (let i = 0; i < first; i++) grid.appendChild(el("div", {}));
-    for (let d = 1; d <= days; d++) {
-      const cell = el("div", {
-        text: String(d),
-        style:
-          "padding:2px 0;cursor:var(--cursor-pointer);color:rgb(var(--c-fg) / 0.85)" +
-          (d === selDay
-            ? ";background:rgb(var(--c-accent) / 0.22);color:rgb(var(--c-fg));outline:1px solid rgb(var(--c-accent) / 0.55)"
-            : ""),
-      });
-      grid.appendChild(cell);
-    }
-    box.appendChild(grid);
-    return box;
-  },
   "time-picker"(s) {
     // v1 has no custom time picker — base.css form aesthetic (two number fields).
     const box = el("div", { style: "display:flex;align-items:center;gap:4px" });
@@ -341,51 +275,70 @@ const RENDER = {
     return box;
   },
   autocomplete(s) {
-    // v1: input chrome + the menu styling (cb-menu.css) for the filtered popover.
-    const box = el("div", { style: "position:relative;display:inline-block" });
-    box.appendChild(el("input", { type: "text", value: s.value, style: `width:${s.width}px` }));
-    const menu = el("div", {
-      class: "cb-context-menu open",
-      style: `position:absolute;left:0;top:30px;transform:none;opacity:1;min-width:${s.width}px`,
+    // v1's REAL autocomplete (audit): the Run-dialog typeahead — the
+    // .cb-run-input text field with the .cb-context-menu.cb-run-popup
+    // suggestions popup of .cb-run-suggestion rows (js/run-dialog.js
+    // renderSuggestions; styled by css/cb-run-dialog.css + css/cb-menu.css),
+    // one row .is-highlighted. Each row is icon-slot + label (the path-hint
+    // span only appears for path suggestions; app-name suggestions omit it).
+    const box = el("div", { style: `position:relative;display:inline-block;width:${s.width}px` });
+    box.appendChild(
+      el("input", {
+        class: "cb-run-input",
+        type: "text",
+        value: s.value,
+        spellcheck: false,
+        autocomplete: "off",
+      }),
+    );
+    const popup = el("div", {
+      class: "cb-context-menu cb-run-popup open",
+      style: `position:absolute;left:0;top:34px;transform:none;opacity:1;min-width:${s.width}px`,
     });
     s.options.forEach((opt, i) => {
-      menu.appendChild(
-        el("div", {
-          class: "cb-context-menu-item" + (i === s.highlightedIndex ? " is-highlighted" : ""),
-          text: opt,
-        }),
-      );
+      const row = el("div", {
+        class: "cb-context-menu-item cb-run-suggestion" + (i === s.highlightedIndex ? " is-highlighted" : ""),
+      });
+      const ico = el("span", { class: "cb-run-suggestion-icon" });
+      ico.appendChild(px("px-zap")); // run suggestions stamp a glyph via paintGlyph
+      row.appendChild(ico);
+      row.appendChild(el("span", { class: "cb-run-suggestion-label", text: opt }));
+      popup.appendChild(row);
     });
-    box.appendChild(menu);
+    box.appendChild(popup);
     return box;
   },
   "token-field"(s) {
-    // v1: mail compose recipient row — pill tokens inside a bordered field.
-    const frame = el("div", {
-      style:
-        `display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:${s.width}px;` +
-        "border:1px solid rgb(var(--c-accent) / 0.4);background:var(--bg-input);padding:4px 6px;min-height:30px",
-    });
+    // v1's REAL token field (audit) = Calendar event-editor attendee chips:
+    // a flex-wrap row of .cal-editor-attendee-chip pills (accent-tinted, rounded,
+    // each with a px-cancel "x") ABOVE a "+ Add invitee" <details>/<summary>
+    // picker affordance. NOT Mail compose (whose To: is a single-recipient
+    // dropdown, not a multi-token chip row).
+    const box = el("div", { style: `display:flex;flex-direction:column;gap:4px;width:${s.width}px` });
+    const chips = el("div", { style: "display:flex;flex-wrap:wrap;gap:4px" });
     for (const t of s.tokens) {
-      const pill = el("span", {
+      const chip = el("span", {
         style:
-          "display:inline-flex;align-items:center;gap:3px;padding:1px 6px;font-size:13px;" +
-          "background:rgb(var(--c-accent) / 0.16);border:1px solid rgb(var(--c-accent) / 0.4);color:rgb(var(--c-fg) / 0.9)",
+          "background:rgb(var(--c-accent) / 0.18);border:1px solid rgb(var(--c-accent) / 0.3);" +
+          "border-radius:10px;padding:1px 4px 1px 8px;font-size:12px;display:inline-flex;align-items:center;gap:4px",
       });
-      pill.appendChild(document.createTextNode(t));
-      const x = px("px-close");
-      x.style.cssText = "width:11px;height:11px;opacity:0.6";
-      pill.appendChild(x);
-      frame.appendChild(pill);
+      chip.appendChild(document.createTextNode(t));
+      const x = el("button", {
+        style: "background:transparent;border:none;color:inherit;font:inherit;font-size:11px;padding:0 2px;cursor:var(--cursor-pointer)",
+      });
+      x.appendChild(px("px-cancel"));
+      chip.appendChild(x);
+      chips.appendChild(chip);
     }
-    frame.appendChild(
-      el("input", {
-        type: "text",
-        placeholder: s.placeholder,
-        style: "flex:1 1 60px;min-width:60px;border:0;background:transparent;padding:0;outline:none",
+    box.appendChild(chips);
+    // "+ Add invitee" picker affordance (the <summary> of the attendee picker).
+    box.appendChild(
+      el("div", {
+        text: s.placeholder,
+        style: "font-size:13px;color:rgb(var(--c-accent) / 0.9);cursor:var(--cursor-pointer)",
       }),
     );
-    return frame;
+    return box;
   },
   "form-field"(s) {
     // v1: label + input + helper (base.css typography/spacing).
@@ -410,14 +363,20 @@ const RENDER = {
     return img;
   },
   badge(s) {
-    // v1: ad-hoc count/dot badge — accent pill (cb-share-status / base aesthetic).
+    // v1's REAL badges (audit):
+    //   count — the weave .console-badge count pill: accent-tinted
+    //     (rgb(var(--c-accent)/0.25)) rounded (radius 8px) pill, rgb(var(--c-fg))
+    //     text, 11px, padding 0 5px.
+    //   dot   — the css/cb-taskbar.css .cb-tray-dot notification dot: 6px round
+    //     #f44 dot with a soft red glow.
     const row = el("div", { style: "display:flex;align-items:center;gap:18px" });
     for (const mode of s.modes) {
       if (mode.dot) {
         row.appendChild(
           el("span", {
             style:
-              "width:9px;height:9px;border-radius:50%;background:rgb(var(--c-alert));display:inline-block",
+              "width:6px;height:6px;border-radius:50%;background:#f44;display:inline-block;" +
+              "box-shadow:0 0 4px rgba(255, 80, 80, 0.7)",
           }),
         );
       } else {
@@ -425,8 +384,8 @@ const RENDER = {
           el("span", {
             text: String(mode.count),
             style:
-              "display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;" +
-              "padding:0 5px;border-radius:9px;background:rgb(var(--c-alert));color:#fff;font-size:12px;line-height:1",
+              "display:inline-block;padding:0 5px;border-radius:8px;font-size:11px;line-height:14px;" +
+              "background:rgb(var(--c-accent) / 0.25);color:rgb(var(--c-fg))",
           }),
         );
       }
@@ -434,38 +393,54 @@ const RENDER = {
     return row;
   },
   banner(s) {
-    // v1: read-only banner (cb-share-status) + accent info/warning tints.
+    // v1's REAL banners (audit):
+    //   readonly — the page/sheet/text accent-tint strip (.text-banner):
+    //     padding 4px 10px, bg accent/0.12, border-bottom 1px accent/0.35.
+    //   info     — the server notice (.server-banner): padding 6px 10px,
+    //     border-left 3px accent/0.5, bg accent/0.06.
+    //   warning  — the server warning (.server-banner-warn): same as info but
+    //     border-left-color 220 60 60/0.7 + bg 220 60 60/0.08.
     const box = el("div", { style: "display:flex;flex-direction:column;gap:8px;width:240px" });
     const styles = {
       readonly:
-        "background:rgb(var(--c-accent) / 0.1);border:1px solid rgb(var(--c-accent) / 0.4);color:rgb(var(--c-fg) / 0.8)",
-      unsaved:
-        "background:rgb(var(--c-warn) / 0.12);border:1px solid rgb(var(--c-warn) / 0.45);color:rgb(var(--c-warn))",
+        "padding:4px 10px;font-size:13px;line-height:1.2;background:rgb(var(--c-accent) / 0.12);" +
+        "border-bottom:1px solid rgb(var(--c-accent) / 0.35);color:rgb(var(--c-fg) / 0.85)",
       info:
-        "background:rgb(var(--c-accent) / 0.1);border:1px solid rgb(var(--c-accent) / 0.4);color:rgb(var(--c-fg) / 0.85)",
+        "padding:6px 10px;font-size:13px;line-height:1.45;border-left:3px solid rgb(var(--c-accent) / 0.5);" +
+        "background:rgb(var(--c-accent) / 0.06);color:rgb(var(--c-fg) / 0.78)",
       warning:
-        "background:rgb(var(--c-warn) / 0.12);border:1px solid rgb(var(--c-warn) / 0.45);color:rgb(var(--c-warn))",
+        "padding:6px 10px;font-size:13px;line-height:1.45;border-left:3px solid rgb(220 60 60 / 0.7);" +
+        "background:rgb(220 60 60 / 0.08);color:rgb(var(--c-fg) / 0.78)",
     };
     const labels = {
       readonly: s.text,
-      unsaved: "Unsaved changes.",
-      info: "Heads up: this is informational.",
-      warning: "Warning: check your input.",
+      info: "Listening on port 8080.",
+      warning: "This server is reachable by anyone on your network.",
     };
     for (const v of s.variants) {
-      box.appendChild(
-        el("div", { text: labels[v], style: "padding:5px 10px;font-size:13px;" + styles[v] }),
-      );
+      box.appendChild(el("div", { text: labels[v], style: styles[v] }));
     }
     return box;
   },
   chip(s) {
-    // v1 filter pill (.filter-btn / .filter-btn.active from cb-window.css).
-    const row = el("div", { style: "display:flex;gap:6px;align-items:center" });
+    // v1's REAL chip (audit) = Calendar event-editor attendee token
+    // (.cal-editor-attendee-chip): accent-tinted (rgb(var(--c-accent)/0.18))
+    // rounded (radius 10px) pill, 1px accent/0.3 border, 12px font, with a
+    // px-cancel "x" remove button. NOT .filter-btn (dead CSS, no v1 markup).
+    const row = el("div", { style: "display:flex;flex-wrap:wrap;gap:4px;align-items:center" });
     for (const c of s.chips) {
-      row.appendChild(
-        el("button", { class: "filter-btn" + (c.active ? " active" : ""), text: c.label }),
-      );
+      const chip = el("span", {
+        style:
+          "background:rgb(var(--c-accent) / 0.18);border:1px solid rgb(var(--c-accent) / 0.3);" +
+          "border-radius:10px;padding:1px 4px 1px 8px;font-size:12px;display:inline-flex;align-items:center;gap:4px",
+      });
+      chip.appendChild(document.createTextNode(c.label));
+      const x = el("button", {
+        style: "background:transparent;border:none;color:inherit;font:inherit;font-size:11px;padding:0 2px;cursor:var(--cursor-pointer)",
+      });
+      x.appendChild(px("px-cancel"));
+      chip.appendChild(x);
+      row.appendChild(chip);
     }
     return row;
   },
@@ -522,17 +497,13 @@ const RENDER = {
     return split;
   },
   divider(s) {
-    // v1: dashed rule (base.css #content h2::before) + menu separator look.
-    const box = el("div", { style: "display:flex;align-items:center;gap:20px" });
-    box.appendChild(
-      el("div", {
-        style: "width:120px;border-top:1px dashed rgb(var(--c-accent) / 0.3);height:0",
-      }),
-    );
-    box.appendChild(
-      el("div", { style: "height:50px;border-left:1px dashed rgb(var(--c-accent) / 0.3);width:0" }),
-    );
-    return box;
+    // v1's REAL divider (audit) = the canonical menu/start-menu separator
+    // (.cb-context-menu-separator): a 1px horizontal rule, rgb(var(--c-accent)/0.35),
+    // margin 2px 0. v1 only ever renders horizontal 1px rules — NOT the dead
+    // #content h2 dashed rule, and there is no vertical-divider render site.
+    return el("div", {
+      style: "width:160px;height:1px;background:rgb(var(--c-accent) / 0.35);margin:2px 0",
+    });
   },
   sidebar(s) {
     const sb = el("cb-sidebar", { style: "width:160px;height:100%" });
@@ -561,23 +532,6 @@ const RENDER = {
     const sb = el("cb-statusbar", { text: s.text, style: `width:${s.width}px` });
     return sb;
   },
-  "app-bar"(s) {
-    // v1: top action bar built from cb-toolbar (document apps).
-    const tb = el("cb-toolbar", { style: "width:240px" });
-    tb.appendChild(
-      el("span", {
-        text: s.title,
-        style: "color:rgb(var(--c-fg) / 0.9);font-size:15px;flex:1 1 auto",
-      }),
-    );
-    for (const a of s.actions) {
-      const btn = el("button", {});
-      btn.appendChild(px(a.glyph));
-      btn.appendChild(document.createTextNode(a.label));
-      tb.appendChild(btn);
-    }
-    return tb;
-  },
 
   // ── Navigation / selection ──────────────────────────────────────
   tabs(s) {
@@ -596,41 +550,36 @@ const RENDER = {
     return buildMenu(s.items, "cb-context-menu");
   },
   popover(s) {
-    // v1: popovers reuse the menu/dialog floating-panel chrome (cb-menu.css).
-    const wrap = el("div", { style: "position:relative;padding-top:14px" });
-    const pop = el("div", {
-      class: "cb-context-menu open",
-      style: "position:relative;transform:none;opacity:1;min-width:200px;padding:8px 10px",
+    // v1's REAL popover (audit) = Buzz's openPopover primitive panel
+    // (.cb-buzz-smiley-popover, js/apps/buzz/popover-styles.css): a plain
+    // body-mounted bordered panel — var(--bg-window) bg, 1px accent/0.55 border,
+    // 2px 2px 0 accent/0.2 box-shadow, 4px padding. v1 has NO arrow tail.
+    return el("div", {
+      style:
+        "background:var(--bg-window);border:1px solid rgb(var(--c-accent) / 0.55);" +
+        "box-shadow:2px 2px 0 rgb(var(--c-accent) / 0.2);padding:4px 10px;min-width:200px;" +
+        "font-family:'VT323',monospace;font-size:14px;color:rgb(var(--c-fg) / 0.85)",
+      text: s.body,
     });
-    pop.textContent = s.body;
-    if (s.arrow) {
-      const arrow = el("div", {
-        style:
-          "position:absolute;top:-6px;left:24px;width:10px;height:10px;background:var(--bg-window);" +
-          "border-left:1px solid rgb(var(--c-accent) / 0.55);border-top:1px solid rgb(var(--c-accent) / 0.55);transform:rotate(45deg)",
-      });
-      pop.appendChild(arrow);
-    }
-    wrap.appendChild(pop);
-    return wrap;
   },
   "list-tile"(s) {
-    // v1: folder-view list row idiom — leading glyph + title + subtitle + trailing.
-    const row = el("div", {
-      class: "cb-list-item" + (s.selected ? " is-selected" : ""),
-      style: `width:${s.width}px;gap:8px`,
+    // v1 ListTile (audit) = the folder-view tile: icon + label ONLY (no subtitle/
+    // trailing — size/date are separate cb-table columns, not baked into the
+    // tile). grid layout = .cb-folder-view-tile (80px vertical cell, centered
+    // glyph + name); list layout = .cb-folder-view-list-name (inline glyph+label).
+    if (s.layout === "list") {
+      const name = el("span", { class: "cb-folder-view-list-name" });
+      name.appendChild(glyphWrap(s.icon, "cb-folder-view-list-glyph"));
+      name.appendChild(el("span", { text: s.label }));
+      return name;
+    }
+    const tile = el("div", {
+      class: "cb-folder-view-tile" + (s.selected ? " is-selected" : ""),
+      style: `width:${s.width}px`,
     });
-    row.appendChild(glyphWrap(s.leadingGlyph, "cb-folder-view-list-glyph"));
-    const main = el("div", { style: "flex:1 1 auto;min-width:0;display:flex;flex-direction:column" });
-    main.appendChild(el("span", { text: s.title }));
-    main.appendChild(
-      el("span", { text: s.subtitle, style: "font-size:12px;color:rgb(var(--c-fg) / 0.55)" }),
-    );
-    row.appendChild(main);
-    row.appendChild(
-      el("span", { text: s.trailing, style: "font-size:12px;color:rgb(var(--c-fg) / 0.55)" }),
-    );
-    return row;
+    tile.appendChild(glyphWrap(s.icon, "cb-folder-view-glyph"));
+    tile.appendChild(el("div", { class: "cb-folder-view-name", text: s.label }));
+    return tile;
   },
   "list-view"(s) {
     // v1: folder-view list layout (cb-table-backed) — but the manifest sample
@@ -772,17 +721,15 @@ const RENDER = {
     return el("cb-empty", { text: s.text, style: "width:220px" });
   },
   progress(s) {
+    // v1 <progress> (audit) styled by css/base.css: always 8px tall. Determinate
+    // (wire value/max bar) + indeterminate (viewer, no value → -45deg hatch).
+    // The "thin" variant has no v1 basis — dropped.
     const box = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
     for (const v of s.variants) {
-      if (v.variant === "indeterminate-pulse") {
-        box.appendChild(el("progress", { style: `width:${s.width}px` })); // no value = indeterminate
+      if (v.variant === "indeterminate") {
+        box.appendChild(el("progress", { style: `width:${s.width}px` })); // no value = indeterminate hatch
       } else {
-        const p = el("progress", {
-          value: v.value,
-          max: 1,
-          style: `width:${s.width}px` + (v.variant === "thin" ? ";height:4px" : ""),
-        });
-        box.appendChild(p);
+        box.appendChild(el("progress", { value: v.value, max: 1, style: `width:${s.width}px` }));
       }
     }
     return box;
@@ -848,22 +795,62 @@ const RENDER = {
     return box;
   },
   video(s) {
-    // v1: native <video> + control bar; we own the box + bar chrome.
-    const box = el("div", {
-      style: `width:${s.width}px;height:${s.height}px;background:#000;position:relative;border:1px solid rgb(var(--c-accent) / 0.4)`,
-    });
-    const bar = el("div", {
+    // v1's REAL video chrome (audit) = Flick's stage + transport, replicating
+    // js/apps/flick/template.html + style.css. NOT an accent-overlay bar.
+    //   .flick-body  — grid: [stage 1fr] / [transport auto]
+    //   .flick-stage — #000 background, the native <video> object-fit:contain
+    //   .flick-transport — a SEPARATE row BELOW the stage: var(--bg-button) bg,
+    //     border-top 1px accent/0.4, padding 6px 8px, gap 8px
+    //   .flick-btn   — bordered button (1px accent/0.4, var(--bg-window) bg,
+    //     accent fg, h22 padding 0 10px) holding a px-play glyph
+    //   .flick-seek-slot — flex:1 holding the cb-seek slider track
+    //   .flick-progress  — right-aligned frame counter text "— / —"
+    const body = el("div", {
       style:
-        "position:absolute;left:0;right:0;bottom:0;height:24px;background:rgb(var(--c-accent) / 0.85);display:flex;align-items:center;gap:8px;padding:0 8px",
+        `width:${s.width}px;height:${s.height}px;display:grid;grid-template-rows:1fr auto;` +
+        "box-sizing:border-box;background:var(--bg-window);border:1px solid rgb(var(--c-accent) / 0.4)",
     });
-    const play = px("px-play");
-    play.style.cssText = "width:14px;height:14px;color:#fff";
-    bar.appendChild(play);
-    bar.appendChild(
-      el("div", { style: "flex:1 1 auto;height:4px;background:rgba(255,255,255,0.35)" }),
+    // Stage — black box with the native <video> (poster frame; no src).
+    const stage = el("div", {
+      style: "background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden",
+    });
+    stage.appendChild(
+      el("video", {
+        style: "display:block;max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;background:#000",
+      }),
     );
-    box.appendChild(bar);
-    return box;
+    body.appendChild(stage);
+    // Transport row BELOW the stage.
+    const transport = el("div", {
+      style:
+        "display:flex;align-items:center;gap:8px;padding:6px 8px;" +
+        "border-top:1px solid rgb(var(--c-accent) / 0.4);background:var(--bg-button)",
+    });
+    const btn = el("button", {
+      style:
+        "height:22px;padding:0 10px;border:1px solid rgb(var(--c-accent) / 0.4);" +
+        "background:var(--bg-window);color:rgb(var(--c-accent));font-family:'VT323',monospace;" +
+        "font-size:14px;letter-spacing:0.04em;line-height:1;display:inline-flex;align-items:center;gap:6px",
+    });
+    const playIco = px("px-play");
+    playIco.style.cssText = "font-size:11px;line-height:1";
+    btn.appendChild(playIco);
+    transport.appendChild(btn);
+    // Seek slot (cb-seek slider) — flex-fill track.
+    const seekSlot = el("div", { style: "flex:1;display:flex;align-items:center" });
+    seekSlot.appendChild(el("input", { type: "range", min: 0, max: 100, value: 0, style: "flex:1;width:100%" }));
+    transport.appendChild(seekSlot);
+    // Progress counter.
+    transport.appendChild(
+      el("div", {
+        text: "— / —",
+        style:
+          "font-family:'VT323',monospace;font-size:14px;color:rgb(var(--c-accent) / 0.85);" +
+          "letter-spacing:0.04em;min-width:96px;text-align:right",
+      }),
+    );
+    body.appendChild(transport);
+    return body;
   },
   webview(s) {
     // v1: native <iframe sandbox>; chrome we own is the bordered frame.
@@ -964,11 +951,10 @@ function buildDialog(s) {
   bodyEl.appendChild(dlgBody);
   const btns = el("div", { class: "cb-actions cb-dialog-buttons" });
   for (const b of s.buttons) {
+    // v1's affirmative button is .cb-dialog-btn.primary — there is NO .danger
+    // variant in cb-dialog.css, so the affirmative action renders the primary
+    // (accent-tinted) look regardless of its semantic kind.
     const btn = el("button", { class: "cb-dialog-btn" + (b.kind ? " primary" : ""), text: b.label });
-    if (b.kind === "danger") {
-      btn.style.cssText =
-        "border-color:rgb(200 60 60 / 0.7);color:rgb(200 60 60);background:rgb(200 60 60 / 0.12)";
-    }
     btns.appendChild(btn);
   }
   bodyEl.appendChild(btns);

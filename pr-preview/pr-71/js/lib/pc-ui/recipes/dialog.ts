@@ -28,8 +28,11 @@
 //             the base `.cb-dialog-btn`. A hardcoded alert red is the one
 //             legitimate non-token color here — it mirrors v1's own literal.
 //
-// Hover branches use emotion nested selectors (`&:hover`), matching the v1
-// rules (cb-dialog.css:80-84, 94-96). Cursors via var(--cursor-*).
+// Hover + focus branches use emotion nested selectors (`&:hover`, `&:focus`),
+// matching the v1 rules (cb-dialog.css:80-87, 94-96). The focus branch is v1's
+// `.cb-dialog-btn:focus` dashed accent ring (outline-offset 2px) — the default
+// (OK) button carries it when the dialog focuses it on open. Cursors via
+// var(--cursor-*).
 import { defineRecipe } from "../recipe.ts";
 
 export const dialogButtonRecipe = defineRecipe({
@@ -53,6 +56,12 @@ export const dialogButtonRecipe = defineRecipe({
       background: "rgb(var(--c-accent) / 0.12)",
       borderColor: "rgb(var(--c-accent) / 0.7)",
       color: "rgb(var(--c-accent) / 1)",
+    },
+    // v1 `.cb-dialog-btn:focus` (cb-dialog.css:85-87): a dashed accent ring set
+    // 2px off the border — the focus affordance on the default (OK) button.
+    "&:focus": {
+      outline: "1px dashed rgb(var(--c-accent) / 0.55)",
+      outlineOffset: "2px",
     },
   },
   variants: {

@@ -24,14 +24,22 @@ import { makeEmotionInstance } from "/js/lib/pc-ui-dom/emotion-css.ts";
 import { adoptResetSheet } from "/js/lib/pc-ui-dom/base-sheets.ts";
 import { Window } from "/js/lib/pc-ui-dom/widgets/window.tsx";
 import { Box } from "/js/lib/pc-ui/primitives.ts";
-import { Button, type ButtonVariant } from "/js/lib/pc-ui/widgets/button.tsx";
+import { dialogButtonRecipe } from "/js/lib/pc-ui/recipes/dialog.ts";
 import { closeWindow } from "/js/system/window-manager/index.ts";
 import type { WidgetTree } from "/js/lib/pc-ui/types.ts";
+
+// The action-row button look. v1 styles BOTH the Cancel and OK buttons with the
+// same `.cb-dialog-btn` (css/cb-dialog.css) — only the affirmative one adds
+// `.primary`. So a dialog button is rendered through dialogButtonRecipe (the
+// shared v1-`.cb-dialog-btn` port) with a `primary` variant for the default
+// action, NOT the generic Button widget (whose `default` md geometry — 14px /
+// 3px 12px — is narrower than v1's 15px / 3px 16px / 72px-min Cancel button).
+export type DialogButtonVariant = "default" | "primary";
 
 export interface DialogButton {
   label: string;
   value: unknown;
-  variant?: ButtonVariant;
+  variant?: DialogButtonVariant;
 }
 
 export interface DialogConfig {
@@ -75,9 +83,26 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
     };
 
     const buttonRow = Box({
-      style: { display: "flex", justifyContent: "flex-end", gap: "8px", padding: "0 12px 12px" },
+      // v1 `.cb-dialog-buttons` (cb-dialog.css:64-67 + .cb-actions base): a
+      // right-aligned, center-cross-axis flex row, gap 8px, padding 0 12px 12px.
+      style: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "flex-end",
+        gap: "8px",
+        padding: "0 12px 12px",
+      },
+      // Each button is a `.cb-dialog-btn` (the default action also `.primary`),
+      // rendered via dialogButtonRecipe so its 15px / 3px-16px / 72px-min sizing
+      // and the OK focus ring match v1 — same look the widget-parity Dialog uses.
       children: cfg.buttons.map((b) =>
-        Button({ variant: b.variant ?? "default", onClick: () => settle(b.value), children: b.label }),
+        Box({
+          role: "button",
+          tabIndex: 0,
+          style: dialogButtonRecipe({ variant: b.variant ?? "default" }),
+          onClick: () => settle(b.value),
+          children: b.label,
+        }),
       ),
     });
     const bodyWrap = Box({
@@ -90,8 +115,14 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
       instanceKey: key,
       modal: true,
       center: true,
-      width: cfg.width ?? 340,
-      height: cfg.height ?? 156,
+      // v1 dialogs are shrink-to-fit, clamped `min-width: 280px` (cb-dialog.css)
+      // with the height following the body + action row — a confirm lands at
+      // ~280×116 (the v1 shell-parity ref). v2 windows need explicit dims, so a
+      // dialog with no caller-set size defaults to that measured v1 box rather
+      // than the looser 340×156 it carried before. Prompt/custom callers still
+      // pass their own width/height.
+      width: cfg.width ?? 280,
+      height: cfg.height ?? 116,
       noMinimize: true,
       noMaximize: true,
       noCollapse: true,
@@ -122,15 +153,24 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
       document.addEventListener("keydown", onKey, true);
       offKeys = () => document.removeEventListener("keydown", onKey, true);
 
-      if (cfg.initialFocus === "input") {
-        requestAnimationFrame(() => {
+      // Initial focus (v1 `(field || ok || win).focus()`): a body input when one
+      // is requested (prompt/custom), else the default action button so its
+      // dashed focus ring shows (v1's confirm/alert focus the OK button). The
+      // action row's last [role="button"] is the primary/OK.
+      requestAnimationFrame(() => {
+        if (cfg.initialFocus === "input") {
           const field = shadow.querySelector("input, textarea") as
             | (HTMLElement & { select?: () => void })
             | null;
-          field?.focus();
-          field?.select?.();
-        });
-      }
+          if (field) {
+            field.focus();
+            field.select?.();
+            return;
+          }
+        }
+        const buttons = shadow.querySelectorAll('[role="button"]');
+        (buttons[buttons.length - 1] as HTMLElement | undefined)?.focus();
+      });
     });
   });
 }

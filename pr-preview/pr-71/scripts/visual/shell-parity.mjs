@@ -228,7 +228,10 @@ function buildSurfaces(regions) {
           globalThis.__shellMenu = globalThis.__pcBoot.openMenuAt({
             x: 420, y: 320,
             items: [
-              { label: "Open", icon: "folder" },
+              // v1 parity: the sample items are label-only (no leading glyph) —
+              // matches the v1 shoot-shell.mjs sample. menu-host.ts still SUPPORTS
+              // an item `icon` (as v1 js/menu.js does), it's just not exercised here.
+              { label: "Open" },
               { label: "Get Info" },
               { separator: true },
               { label: "Move to Trash" },

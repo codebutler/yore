@@ -34,3 +34,17 @@ Format per entry: what it is · where · what v1 does instead · disposition · 
 - **v1 does instead:** v1 alerts (`js/dialog.js` + `css/cb-dialog.css`) and banners are text-only — no leading icon.
 - **Disposition:** flagged; remove the leading icon for v1 parity when banner/dialog are finalized.
 - **Decision (TBD):** add status icons deliberately (info/warn/error) as a v2 affordance, or stay text-only like v1.
+
+## Per-item icon on the shell context-menu sample
+- **What:** the shell-parity context-menu sample rendered a leading folder glyph before "Open" (`{ label: "Open", icon: "folder" }`), giving every shell context menu an icon column.
+- **Where:** `scripts/visual/shell-parity.mjs` (the `contextmenu` capture's mock items). The render support lives in `js/lib/pc-ui-dom/menu-host.ts` (an item `icon` → leading `Icon`).
+- **v1 does instead:** the equivalent v1 sample (`scripts/visual/shoot-shell.mjs`) is label-only — `{ label: "Open" }` — and the desktop/Filer context menus v1 actually opens carry no per-item glyph for these entries. (v1 `js/menu.js` *can* render an item `icon`, but the shell context menu doesn't use one here.)
+- **Disposition:** REMOVED from the parity sample for v1 parity (the harness items are now label-only). `menu-host.ts` keeps the `icon` render support (matching v1 `js/menu.js`), it's just not exercised by the shell context-menu sample.
+- **Decision (TBD):** add leading glyphs to shell context-menu entries deliberately (a real desktop affordance — Filer's Open/Get Info/Trash could all carry icons) project-wide, or stay glyph-less like v1.
+
+## "Widget Gallery" in the Start launcher
+- **What:** the v2 Start menu listed a "Widget Gallery" entry alongside the real apps (it was a flat 6-app list: Calculator, Clock, PC, Text, Mines, Widget Gallery).
+- **Where:** `js/system/desktop-shell.ts` (the old flat `APPS.map(...)` start-menu items) — driven straight off `js/system/app-registry.ts`, whose `widget-gallery` manifest has NO `category`.
+- **v1 does instead:** v1 has no Widget Gallery app at all — it's a v2-only pixel-parity capture surface (`js/apps/widget-gallery/`, renders every manifest widget for the diff harness), not user-facing software. v1's Start menu reads `/Apps/<Category>` VFS folders, and a dev/parity tool would never be mounted there.
+- **Disposition:** REMOVED from the launcher for v1 parity. The rebuilt structured Start menu iterates the registry **by category** (Desk/Games/Internet/Media/Studio/Tools); `widget-gallery` has no `category`, so it's excluded by construction (only categories with ≥1 app render a row). It's still launchable by the parity harness via `__pcBoot.launchApp("widget-gallery")`.
+- **Decision (TBD):** keep the gallery a harness-only surface (current), or give it an explicit dev/internal category if a "show all widgets" launcher entry is ever wanted in-world.

@@ -1,0 +1,127 @@
+// Popover / Menu placement math — the PURE positioning core (host realm,
+// pc-ui-dom; no DOM access, headless-testable). Given an anchor rect, the
+// popover's measured size, a requested placement, and the viewport, it returns
+// the final {x, y} plus the placement actually used after flip-on-overflow.
+// Spec §Widget catalog: Popover has 12 placements; v1 js/menu.js does the same
+// "flip near an edge + clamp inside the viewport" so a popup never renders
+// off-screen. The Popover/Menu host wiring measures the rects and calls this.
+//
+// Placement grammar: a side ("top"|"bottom"|"left"|"right") optionally suffixed
+// with an alignment ("-start"|"-end"); the bare side is center alignment. That
+// is 4 sides × 3 alignments = the 12 positions.
+
+export type Side = "top" | "bottom" | "left" | "right";
+export type Align = "start" | "center" | "end";
+export type Placement = Side | `${Side}-start` | `${Side}-end`;
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+export interface Size {
+  width: number;
+  height: number;
+}
+export interface PlacementResult {
+  x: number;
+  y: number;
+  // The placement actually used — the side may differ from the request if it
+  // was flipped to avoid overflow; the alignment is preserved.
+  placement: Placement;
+}
+
+export function parsePlacement(p: Placement): { side: Side; align: Align } {
+  const dash = p.indexOf("-");
+  if (dash < 0) return { side: p as Side, align: "center" };
+  return { side: p.slice(0, dash) as Side, align: p.slice(dash + 1) as Align };
+}
+
+function formatPlacement(side: Side, align: Align): Placement {
+  return align === "center" ? side : (`${side}-${align}` as Placement);
+}
+
+const OPPOSITE: Record<Side, Side> = { top: "bottom", bottom: "top", left: "right", right: "left" };
+
+// Primary-axis coordinate for a side (the popover edge offset by `gap` from the
+// anchor). Returns the popover's top (for top/bottom) or left (for left/right).
+function primaryCoord(side: Side, anchor: Rect, size: Size, gap: number): number {
+  switch (side) {
+    case "bottom":
+      return anchor.y + anchor.height + gap;
+    case "top":
+      return anchor.y - size.height - gap;
+    case "right":
+      return anchor.x + anchor.width + gap;
+    case "left":
+      return anchor.x - size.width - gap;
+  }
+}
+
+// Does `side` fit within the viewport at its primary coordinate?
+function sideFits(side: Side, anchor: Rect, size: Size, viewport: Size, gap: number): boolean {
+  const c = primaryCoord(side, anchor, size, gap);
+  if (side === "top" || side === "bottom") return c >= 0 && c + size.height <= viewport.height;
+  return c >= 0 && c + size.width <= viewport.width;
+}
+
+// Cross-axis coordinate for an alignment. For top/bottom the cross axis is x
+// (aligned to the anchor's horizontal span); for left/right it is y.
+function crossCoord(side: Side, align: Align, anchor: Rect, size: Size): number {
+  const horizontal = side === "top" || side === "bottom";
+  const anchorStart = horizontal ? anchor.x : anchor.y;
+  const anchorExtent = horizontal ? anchor.width : anchor.height;
+  const sizeExtent = horizontal ? size.width : size.height;
+  switch (align) {
+    case "start":
+      return anchorStart;
+    case "end":
+      return anchorStart + anchorExtent - sizeExtent;
+    case "center":
+      return anchorStart + (anchorExtent - sizeExtent) / 2;
+  }
+}
+
+function clamp(v: number, min: number, max: number): number {
+  // If the popover is larger than the available span, pin to min (top/left).
+  if (max < min) return min;
+  return Math.min(Math.max(v, min), max);
+}
+
+// Resolve the final position. `gap` is the offset between anchor and popover;
+// `pad` keeps the popover off the viewport edge after clamping.
+export function computePlacement(
+  anchor: Rect,
+  size: Size,
+  placement: Placement,
+  viewport: Size,
+  gap = 6,
+  pad = 4,
+): PlacementResult {
+  const { side: requested, align } = parsePlacement(placement);
+
+  // Flip to the opposite side if the requested side overflows AND the opposite
+  // fits (matches v1's flip-near-an-edge). Otherwise keep the requested side
+  // (clamping below still keeps it on-screen).
+  let side = requested;
+  if (!sideFits(requested, anchor, size, viewport, gap) && sideFits(OPPOSITE[requested], anchor, size, viewport, gap)) {
+    side = OPPOSITE[requested];
+  }
+
+  const horizontal = side === "top" || side === "bottom";
+  const primary = primaryCoord(side, anchor, size, gap);
+  const cross = crossCoord(side, align, anchor, size);
+
+  let x: number;
+  let y: number;
+  if (horizontal) {
+    y = clamp(primary, pad, viewport.height - size.height - pad);
+    x = clamp(cross, pad, viewport.width - size.width - pad);
+  } else {
+    x = clamp(primary, pad, viewport.width - size.width - pad);
+    y = clamp(cross, pad, viewport.height - size.height - pad);
+  }
+
+  return { x, y, placement: formatPlacement(side, align) };
+}

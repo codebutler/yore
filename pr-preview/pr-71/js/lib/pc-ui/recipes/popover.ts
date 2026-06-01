@@ -28,13 +28,16 @@ export const popoverRecipe = defineRecipe({
   // min-width every v1 panel carries (.cb-buzz-mention-popover / -context-menu
   // both set min-width, the smiley grid is min-width via its 4×28px columns) —
   // so a short body still fills out to the panel's natural width instead of
-  // shrinking to the text. content-box (v1's default — none of the v1 panels
-  // set box-sizing) so the 200px is the CONTENT width, with padding+border
-  // outside it. No padding here — padding is the content's concern (the smiley
-  // grid used 4px, the mention list 2px), so the widget applies it per call.
+  // shrinking to the text. border-box, because v1's panels inherit the global
+  // `* { box-sizing: border-box }` from base.css — so the 200px is the OUTER
+  // width (border + padding + content), NOT the content width. A content-box
+  // 200px would render 222px wide (200 + 20 padding + 2 border) and overflow,
+  // which was the parity miss. No padding here — padding is the content's
+  // concern (the smiley grid used 4px, the mention list 2px), so the widget
+  // applies it per call (inside the 200px box, border-box).
   baseStyle: {
     position: "relative",
-    boxSizing: "content-box",
+    boxSizing: "border-box",
     minWidth: "200px",
     background: "var(--bg-window)",
     border: `1px solid ${BORDER}`,

@@ -77,10 +77,16 @@ const GRID_BACKGROUND: StyleObject = {
 // (non-scrolling, non-virtualized) strip above the scroller when `header` is set.
 // Token-only colors that flip with the theme; the 15px VT323 matches the table's
 // own `.cb-table-el` font sizing (rows inherit the UI font otherwise).
+// The vertical padding is 4px-top / 2px-bottom, not v1's nominal 2px/2px: a real
+// `<thead><tr><th>` in a collapsed table reserves ~2px of extra leading ABOVE the
+// label (UA table-row layout), so the authentic v1 band is 22px tall with the
+// label sitting 2px below center. The static strip has no table-row layout to
+// supply that, so the asymmetric padding reproduces the measured v1 band (label
+// top + bottom border both land at the v1 y-positions, diff → 0).
 const LIST_HEADER_STYLE: StyleObject = {
   flex: "0 0 auto",
   boxSizing: "border-box",
-  padding: "2px 10px",
+  padding: "4px 10px 2px",
   fontFamily: '"VT323", monospace',
   fontSize: "15px",
   fontWeight: 600,

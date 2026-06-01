@@ -21,13 +21,13 @@
 // SANDBOX: this is app code (runs in the SES compartment) — it imports only
 // `pc-ui`. No DOM, no host reach.
 import {
-  Box, Text, Label, Icon, Button, Tooltip, Input, TextArea, Checkbox, Radio,
+  Box, Text, Label, Icon, Button, TooltipBubble, Input, TextArea, Checkbox, Radio,
   Range, NativeSelect, Image, Canvas, HStack,
   Sidebar, SidebarSection, SidebarItem, Toolbar, Statusbar,
-  ListTile, ListView, Table, Tree, FormField, Autocomplete, TokenField, Video,
-  Dialog, Spreadsheet, Progress, Identicon, DocumentWindow,
-  Slider, Select, TimePicker, Badge, Banner, Chip, Card, Expander, Splitter,
-  Divider, Menu, ContextMenu, Popover, Empty,
+  ListTile, ListView, Table, Tree, FormField, Autocomplete, TokenField, Img, Video, Webview, CodeEditor, RichTextEditor,
+  Dialog, Spreadsheet, Progress, Identicon, DocumentWindow, windowPreview,
+  TextField, Slider, Select, TimePicker, Badge, Banner, Chip, Card, Expander, Splitter,
+  Divider, Menu, ContextMenu, Popover, Empty, Tabs, Tab,
 } from "pc-ui";
 import type { ElementSpec, StyleObject, WidgetTree } from "pc-ui";
 
@@ -115,8 +115,16 @@ export function nativeSelect(): ElementSpec {
   }));
 }
 export function fileInput(): ElementSpec {
-  // v1's chrome is the trigger Button (the native <input type=file> is hidden).
-  return pad(Button({ icon: "upload", children: "Choose File…" }));
+  // v1's chrome is the trigger Button (the native <input type=file> is hidden):
+  // a bare base.css <button> with NO leading glyph — just the trigger label. The
+  // default+md Button already matches v1's box model (3px 12px padding, 14px /
+  // 0.05em / 18px-line VT323, 1px α0.4 accent border, --bg-button fill), so the
+  // ONLY divergence to kill is the upload icon (+ its 6px gap), which v1 has no
+  // counterpart for — dropping it shrinks the chrome to v1's content width and
+  // collapses the row back to the single 18px line box (no 16px glyph inflating
+  // the height). The native picker glyph itself is the hidden-input's territory
+  // (chrome-only widget), not ours to draw.
+  return pad(Button({ children: "Choose File…" }));
 }
 export function canvas(): ElementSpec {
   // v1 parity: a BARE <canvas> (no border / padding / background — the widget
@@ -173,64 +181,101 @@ export function image(): ElementSpec {
 // ════════════════════════════════════════════════════════════════════════════
 const LABEL_VARIANTS = ["default", "muted", "caption", "heading", "code", "link", "value", "error"] as const;
 export function label(): ElementSpec {
+  // Mirror the v1 gallery's `label` cell exactly: one row per variant, every row
+  // the SAME "Sample text" string, stacked in a gap:8px flex column with no extra
+  // wrapper padding (the cell's wstage supplies the 6px + centering). v1 does NOT
+  // vary the text per variant, so neither do we — the styling is the only signal.
   return Box({
-    style: { padding: "8px 10px", display: "flex", flexDirection: "column", gap: "5px" },
-    children: LABEL_VARIANTS.map((v) =>
-      Label({ variant: v, children: v === "value" ? "1,234.50" : v === "code" ? "code()" : "Sample text" }),
-    ),
+    style: { display: "flex", flexDirection: "column", gap: "8px" },
+    children: LABEL_VARIANTS.map((v) => Label({ variant: v, children: "Sample text" })),
   });
 }
 export function button(): ElementSpec {
-  // Manifest sample: the DEFAULT base button only, in its four states
-  // (rest / hover / active / disabled) — the v1 gallery's button cell. The
-  // data-kind/primary/subtle/ghost variants are DEAD CSS (no v1 render site), so
-  // we render ONLY the default variant. hover/active can't be statically
-  // :hover-forced in a screenshot, so we replay their look via the `active` prop
-  // and a bg override, matching the v1 gallery's forced-state replays.
+  // MIRROR the v1 gallery's button cell EXACTLY (scripts/visual/widgets/
+  // v1-gallery/boot.js `button`): FIVE buttons stacked in a
+  // `display:flex; flex-direction:column; gap:8px; align-items:flex-start`
+  // column with NO wrapper padding (the .wstage / Cell supplies the 6px stage
+  // pad + flex-start). The set is the DEFAULT base button in its four states
+  // (rest / hover / active / disabled) PLUS v1's real "primary" — which is
+  // `.cb-dialog-btn.primary` (css/cb-dialog.css:89), rendered here as our Button
+  // `variant="primary"` (the recipe now matches that look exactly). hover/active
+  // can't be :hover-forced in a static shot, so we replay their look via a bg
+  // override + the `active` prop, matching the v1 gallery's forced-state replays.
   return Box({
-    style: { padding: "8px 10px", display: "flex", flexDirection: "column", gap: "8px", alignItems: "flex-start" },
+    style: { display: "flex", flexDirection: "column", gap: "8px", alignItems: "flex-start" },
     children: [
       Button({ children: "Button" }),                                              // rest
-      Button({ children: "Button", style: { background: "rgb(var(--c-accent) / 0.1)" } }),  // hover
-      Button({ children: "Button", active: true }),                                // active
+      Button({ children: "Button", style: { background: "rgb(var(--c-accent) / 0.1)" } }),  // hover (button:hover)
+      Button({ children: "Button", style: { background: "rgb(var(--c-accent) / 0.18)" } }), // active (button:active — bg only, matching v1's rule)
       Button({ children: "Button", disabled: true }),                              // disabled
+      Button({ variant: "primary", children: "Button" }),                          // v1's .cb-dialog-btn.primary
     ],
   });
 }
 export function icon(): ElementSpec {
+  // Mirror the v1 gallery's icon cell EXACTLY (scripts/visual/widgets/
+  // v1-gallery/boot.js): a flex row, `gap:10px`, `align-items:center`,
+  // `font-size:16px`, tinted `rgb(var(--c-accent) / 0.9)` — every glyph follows
+  // that accent color via currentColor. `px-file` has NO --icon in v1's
+  // icons.css, so it renders as a solid accent square (the resolver returns null
+  // for "file" → the Icon emits no mask → a filled box). Names match v1's row.
   const names = ["folder", "file", "check", "close", "trash", "search"];
   return Box({
-    style: { padding: "12px 10px", display: "flex", gap: "12px", alignItems: "center" },
+    style: {
+      display: "flex",
+      gap: "10px",
+      alignItems: "center",
+      fontSize: "16px",
+      color: "rgb(var(--c-accent) / 0.9)",
+    },
     children: names.map((n) => Icon({ name: n, size: 16 })),
   });
 }
 export function tooltip(): ElementSpec {
-  // forceVisible: render the bubble statically above the anchor (the v1 gallery
-  // freezes the same bubble visible — the live hover bubble can't be captured).
+  // Mirror the v1 gallery's tooltip cell EXACTLY (scripts/visual/widgets/
+  // v1-gallery/boot.js): a `position:relative; display:inline-block` wrapper with
+  // 34px of top padding, the real `.cb-tooltip.open` bubble pinned absolutely at
+  // top:0 (centered), and the plain "hover" anchor button below. The widget's own
+  // `TooltipBubble` builder renders the authentic bubble chrome (border / bg /
+  // shadow / VT323) — no hand-rolled look-alike — and the centering cell lands
+  // the whole wrapper at the cell center the same way v1's `.wstage` does.
   return Box({
-    style: { padding: "8px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "10px", height: "100%" },
+    style: { position: "relative", display: "inline-block", paddingTop: "34px" },
     children: [
-      // Static tooltip bubble (v1 .tooltip: dark surface, small, pointer arrow).
-      Box({
-        style: {
-          position: "relative",
-          background: "rgb(var(--c-fg) / 0.9)",
-          color: "var(--bg-window)",
-          fontSize: "12px",
-          padding: "3px 7px",
-          whiteSpace: "nowrap",
-        },
-        children: "Tooltip text",
+      TooltipBubble({
+        text: "Tooltip text",
+        style: { position: "absolute", top: "0", left: "50%", transform: "translateX(-50%)" },
       }),
-      Tooltip({ text: "Tooltip text", children: Button({ children: "hover" }) }),
+      Button({ children: "hover" }),
     ],
   });
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Form — text-field NOT built (placeholder); slider / select / time-picker /
-// autocomplete / token-field / form-field are real exports.
+// Form — text-field / slider / select / time-picker / autocomplete /
+// token-field / form-field are all real exports.
 // ════════════════════════════════════════════════════════════════════════════
+export function textField(): ElementSpec {
+  // The extracted v2 widget (js/lib/pc-ui/widgets/text-field.tsx). Manifest
+  // sample: a default bare input (value "query") stacked above the search
+  // variant (leading px-search glyph + borderless input placeholder
+  // "Find in document…" + trailing px-close clear), both 180px wide — mirrors
+  // the v1 gallery's two-row text-field cell (column flow, 10px gap). No own
+  // padding — the gallery Cell centers + pads (6px) exactly like v1's .wstage.
+  return Box({
+    style: { display: "flex", flexDirection: "column", gap: "10px" },
+    children: [
+      TextField({ value: "query", width: 180 }),
+      TextField({
+        variant: "search",
+        placeholder: "Find in document…",
+        searchGlyph: "px-search",
+        clearGlyph: "px-close",
+        width: 180,
+      }),
+    ],
+  });
+}
 export function slider(): ElementSpec {
   // The extracted v2 widget: the Range primitive (v1 pixel-art track + square
   // accent thumb) wrapped in v1's .cam-density label-plus-value row chrome.
@@ -248,13 +293,12 @@ export function select(): ElementSpec {
 }
 export function timePicker(): ElementSpec {
   // The extracted v2 widget (js/lib/pc-ui/widgets/time-picker.tsx). chrome-only
-  // match: a native <input type="time"> carrying v1's form-control reset chrome
-  // (recipes/form-control.ts). Manifest sample: value "14:30" (24h is the native
-  // 24-hour value string, not a prop — the UA renders the spinner per locale).
-  return Box({
-    style: { padding: "10px 12px", display: "flex", alignItems: "center", height: "100%" },
-    children: TimePicker({ value: "14:30" }),
-  });
+  // match: v1's two-field time entry (hour : minute text boxes carrying the
+  // form-control reset chrome, recipes/form-control.ts) — NOT a native
+  // <input type="time"> (v1 never renders the UA spinner in this surface). The
+  // widget shrinks to its content, so center it the way v1's .wstage does (the
+  // Cell already centers; no extra padding/height that would shift it).
+  return TimePicker({ value: "14:30" });
 }
 export function autocomplete(): ElementSpec {
   // The extracted v2 widget (re-creates v1's input chrome + the popover-anchored
@@ -292,9 +336,11 @@ export function badge(): ElementSpec {
   // Sample mirrors the manifest modes: [{count:3},{count:42},{dot:true}] — two
   // accent-tint count pills + the red attention dot, laid out on the neutral cell
   // so both read clearly.
+  // v1's gallery row uses gap:18px between the pills + dot — match it so the
+  // centered group lines up element-for-element (not just the box geometry).
   return pad(
     HStack({
-      gap: 14, align: "center",
+      gap: 18, align: "center",
       children: [
         Badge({ count: 3 }),
         Badge({ count: 42 }),
@@ -304,14 +350,17 @@ export function badge(): ElementSpec {
   );
 }
 export function banner(): ElementSpec {
-  // readonly (canonical) + info + warning, stacked to fill the 260x170 cell.
-  // The readonly text is the literal v1 string.
+  // readonly + info + warning, stacked to mirror the v1 gallery banner cell
+  // (scripts/visual/widgets/v1-gallery/boot.js): a 240px-wide flex column with
+  // an 8px gap and NO height fill, and the exact per-variant v1 sample strings
+  // (readonly = the literal manifest text; info/warning = the server notices),
+  // so the v1↔v2 banner pixels line up character-for-character.
   return Box({
-    style: { display: "flex", flexDirection: "column", gap: "8px", padding: "0", height: "100%", boxSizing: "border-box" },
+    style: { display: "flex", flexDirection: "column", gap: "8px", width: "240px" },
     children: [
       Banner({ variant: "readonly", children: "Read only — this file lives on another machine." }),
-      Banner({ variant: "info", children: "Serving at http://localhost:8080" }),
-      Banner({ variant: "warning", children: "This folder is shared with the whole network." }),
+      Banner({ variant: "info", children: "Listening on port 8080." }),
+      Banner({ variant: "warning", children: "This server is reachable by anyone on your network." }),
     ],
   });
 }
@@ -349,8 +398,12 @@ export function card(): ElementSpec {
   // Manifest sample: uppercase dim title row over a two-line content body —
   // mirrors v1's Internals .cb-panel Storage-usage render.
   return Card({
+    // v1's `.cb-panel` Storage-usage render is fixed at width:220px (the
+    // v1-gallery card() builder), centered in the cell — NOT cell-filling. Match
+    // that intrinsic width so the panel box + every text run land on the v1
+    // pixels (width:100% pushed the panel 4px left + 8px wider → all-red diff).
     title: "Storage usage",
-    style: { width: "100%", boxSizing: "border-box" },
+    style: { width: "220px", boxSizing: "border-box" },
     children: Text({
       style: { ...FONT, color: "rgb(var(--c-fg) / 0.85)", whiteSpace: "pre-line" },
       children: "VFS footprint\n12.4 MB / 50 MB",
@@ -358,41 +411,55 @@ export function card(): ElementSpec {
   });
 }
 export function expander(): ElementSpec {
-  // Manifest sample: title "Online Now", expanded, count 3, body "3 buddies online".
+  // Manifest sample: title "Online Now", expanded, body "3 buddies online".
+  // The body text is dropped straight in — the widget's own 8px-padded body
+  // box (matching v1's disclosure body) provides the spacing/color.
   return Expander({
     title: "Online Now",
     expanded: true,
-    count: 3,
-    children: Box({ style: { padding: "4px 12px", fontSize: "14px", color: "rgb(var(--c-fg) / 0.85)" }, children: "3 buddies online" }),
+    children: "3 buddies online",
   });
 }
 export function splitter(): ElementSpec {
   // The divider at REST between a "Sidebar" pane and a "Content" pane
-  // (orientation: vertical), matching Mail's thin gutter + col-resize affordance.
+  // (orientation: vertical), mirroring v1's gallery render of the mail splitter:
+  // a 220×90 bordered frame holding a fixed 90px left pane (top-left label, faint
+  // accent wash, accent border-right) + the 4px col-resize seam + a flexible
+  // right pane (top-left label). The frame is shrink-to-content (220×90) so the
+  // cell's flex centering lands it exactly where v1 sits — NOT a 100%-fill box.
+  // The seam advertises its rest-state via the gallery's display tint
+  // (rgb(var(--c-accent) / 0.2)), applied as a style override on the widget; the
+  // Splitter itself stays transparent at rest, faithful to the live mail gutter.
   return HStack({
-    style: { height: "100%", width: "100%", alignItems: "stretch" },
+    style: {
+      width: "220px",
+      height: "90px",
+      alignItems: "stretch",
+      border: "1px solid rgb(var(--c-accent) / 0.3)",
+      boxSizing: "border-box",
+    },
     children: [
       Box({
         style: {
-          flex: "0 0 96px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          borderRight: "1px solid rgb(var(--c-accent) / 0.3)",
-          color: "rgb(var(--c-fg) / 0.7)",
-          fontSize: "13px",
+          ...FONT,
+          flex: "0 0 90px",
+          padding: "8px",
+          background: "rgb(var(--c-accent) / 0.04)",
+          borderRight: "1px solid rgb(var(--c-accent) / 0.25)",
+          color: "rgb(var(--c-fg) / 0.8)",
         },
         children: Text({ children: "Sidebar" }),
       }),
-      Splitter({ orientation: "vertical" }),
+      Splitter({
+        orientation: "vertical",
+        style: { background: "rgb(var(--c-accent) / 0.2)", marginLeft: "0" },
+      }),
       Box({
         style: {
+          ...FONT,
           flex: "1 1 auto",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: "rgb(var(--c-fg) / 0.7)",
-          fontSize: "13px",
+          padding: "8px",
+          color: "rgb(var(--c-fg) / 0.8)",
         },
         children: Text({ children: "Content" }),
       }),
@@ -411,8 +478,13 @@ export function divider(): ElementSpec {
   });
 }
 export function sidebar(): ElementSpec {
+  // Mirror v1's gallery render (cb-sidebar style="width:160px;height:100%"): a
+  // fixed 160px rail in the 180px cell, the recipe's own 0.3-alpha border-right
+  // (do NOT re-declare it at a different alpha here, or the border column drifts
+  // off v1). Without the explicit width the rail shrinks-to-content (flex 0 0
+  // auto) and reads as a centered narrow box vs v1's 160px → a width/offset diff.
   return Sidebar({
-    style: { height: "100%", boxSizing: "border-box", borderRight: "1px solid rgb(var(--c-accent) / 0.25)" },
+    style: { width: "160px", height: "100%", boxSizing: "border-box" },
     children: [
       SidebarSection({
         header: "Places",
@@ -429,29 +501,49 @@ export function sidebar(): ElementSpec {
   });
 }
 export function toolbar(): ElementSpec {
-  return Box({
-    style: { padding: "0", display: "flex", alignItems: "center", height: "100%" },
-    children: Toolbar({
-      style: { width: "100%" },
-      children: [
-        Button({ variant: "toolbar", icon: "folder", children: "New" }),
-        Button({ variant: "toolbar", icon: "trash", children: "Delete" }),
-        Button({ variant: "toolbar", icon: "search", children: "Find" }),
-      ],
-    }),
+  // Fixture mirrors v1's gallery toolbar (boot.js: `el("cb-toolbar",
+  // { style: "width:240px" })`) — a fixed 240px strip the Cell centers, NOT a
+  // wrapper-collapsed width:100% (which shrank to ~232px content width and read
+  // as a 4px horizontal shift in the diff against v1's 240px box).
+  return Toolbar({
+    style: { width: "240px" },
+    children: [
+      Button({ variant: "toolbar", icon: "folder", children: "New" }),
+      Button({ variant: "toolbar", icon: "trash", children: "Delete" }),
+      Button({ variant: "toolbar", icon: "search", children: "Find" }),
+    ],
   });
 }
 export function statusbar(): ElementSpec {
-  return Box({
-    style: { display: "flex", flexDirection: "column", justifyContent: "flex-end", height: "100%" },
-    children: Statusbar({ selectable: true, children: "12 items" }),
-  });
+  // Fixture mirrors v1's gallery statusbar (boot.js: `el("cb-statusbar",
+  // { style: "width:220px" })`) — a fixed 220px footer the Cell centers BOTH
+  // axes (v1's `.wstage` is `align-items:center; justify-content:center`). The
+  // prior column-wrapper (`flex-direction:column; justify-content:flex-end;
+  // height:100%`) pinned the bar to the cell bottom AND collapsed it to content
+  // width, so its left-aligned text read as centered + vertically-offset against
+  // v1's centered 220px box. Render the bar directly, matching v1's markup.
+  return Statusbar({ selectable: true, style: { width: "220px" }, children: "12 items" });
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Navigation / selection — tabs NOT built (placeholder); menu / context-menu /
-// popover / list-tile / list-view / virtual-grid / tree are real exports.
+// Navigation / selection — menu / context-menu / popover / list-tile /
+// list-view / virtual-grid / tree / tabs are real exports.
 // ════════════════════════════════════════════════════════════════════════════
+export function tabs(): ElementSpec {
+  // Manifest sample: a default-variant strip of three tabs with "Inbox" active.
+  // The v1 gallery renders the strip at a FIXED width:240px (boot.js tabs()), so
+  // the centering cell lands it the same way — match that width here, or the
+  // flex:0 0 auto strip shrinks to its tabs and reads as a width/offset diff.
+  return Tabs({
+    value: "a",
+    style: { width: "240px" },
+    children: [
+      Tab({ value: "a", children: "Inbox" }),
+      Tab({ value: "b", children: "Sent" }),
+      Tab({ value: "c", children: "Drafts" }),
+    ],
+  });
+}
 export function menu(): ElementSpec {
   // The extracted v2 panel (js/lib/pc-ui/widgets/menu.tsx) re-creates v1's
   // .cb-context-menu surface (cb-menu.css) exactly. Manifest sample: a flat
@@ -506,16 +598,29 @@ export function listView(): ElementSpec {
     { icon: "folder", label: "Pictures", selected: false },
     { icon: "file", label: "notes.txt", selected: true },
   ];
-  return Box({
-    style: { padding: "8px", height: "100%", boxSizing: "border-box" },
-    children: ListView({
-      items: rows,
-      layout: "list",
-      itemHeight: 28,
-      style: { width: "220px", height: "100%", border: "1px solid rgb(var(--c-accent) / 0.25)" },
-      renderItem: (r: { icon: string; label: string; selected: boolean }) =>
-        ListTile({ layout: "list", icon: r.icon, label: r.label, selected: r.selected, style: { width: "100%" } }),
-    }),
+  // v1 renders list mode through a cb-table: a "Name" header + 29px rows in a
+  // fixed 220×120 wrap with a 0.3-alpha accent border, centered in the cell. Match
+  // that box model exactly (the Cell already centers + applies the 6px stage pad).
+  return ListView({
+    items: rows,
+    layout: "list",
+    header: "Name",
+    itemHeight: 29,
+    isSelected: (r: { icon: string; label: string; selected: boolean }) => r.selected,
+    style: { width: "220px", height: "120px", border: "1px solid rgb(var(--c-accent) / 0.3)" },
+    renderItem: (r: { icon: string; label: string; selected: boolean }) =>
+      ListTile({
+        layout: "list",
+        icon: r.icon,
+        label: r.label,
+        // v1 paints selection on the table ROW (cb-table `tr.is-selected`, 0.22),
+        // NOT the name cell — so the wash comes from ListView's `isSelected` and
+        // the tile stays unselected (no extra cell tint to double up). Match v1's
+        // `td` box: 4px/10px padding, 15px VT323 text; the td owns the left inset,
+        // so the tile fills the row and supplies the cell padding here.
+        selected: false,
+        style: { width: "100%", padding: "4px 10px", fontSize: "15px" },
+      }),
   });
 }
 export function virtualGrid(): ElementSpec {
@@ -525,31 +630,44 @@ export function virtualGrid(): ElementSpec {
     { icon: "folder", label: "Network", selected: false },
     { icon: "folder", label: "System", selected: false },
   ];
-  return Box({
-    style: { padding: "8px", height: "100%", boxSizing: "border-box" },
-    children: ListView({
-      items: tiles,
-      layout: "grid",
-      cellWidth: 72,
-      cellHeight: 72,
-      style: { width: "100%", height: "100%", border: "1px solid rgb(var(--c-accent) / 0.25)" },
-      renderItem: (t: { icon: string; label: string; selected: boolean }) =>
-        ListTile({ layout: "grid", icon: t.icon, label: t.label, selected: t.selected }),
-    }),
+  // MIRROR the v1 gallery (scripts/visual/widgets/v1-gallery/boot.js `virtual-grid`):
+  // v1 renders `.cb-folder-view-grid` DIRECTLY into the centered cell at a fixed
+  // 160px height, where it fills the cell width as the `flex: 1 1 auto` child of
+  // the centering `.wstage` (and carries NO border — only the graph-paper bg). So
+  // the v2 grid is the cell's direct flex child too — `flex: 1 1 auto` (fills the
+  // cell width) + the same fixed 160px height, NO border, and NO extra wrapper
+  // padding that would shift the grid off v1's offset. The 80px tiles + 8px gap +
+  // 10px padding come from the widget; cellWidth seeds the auto-fill track
+  // (clamped up to the 80px tile via minmax(…, max-content)).
+  return ListView({
+    items: tiles,
+    layout: "grid",
+    cellWidth: 72,
+    cellHeight: 72,
+    style: { flex: "1 1 auto", alignSelf: "stretch", height: "160px", maxHeight: "100%" },
+    renderItem: (t: { icon: string; label: string; selected: boolean }) =>
+      ListTile({ layout: "grid", icon: t.icon, label: t.label, selected: t.selected }),
   });
 }
 export function tree(): ElementSpec {
   // Manifest sample: PC > Home > {Documents(sel), Pictures}, Network > Shared.
+  // MIRROR the v1 gallery (scripts/visual/widgets/v1-gallery/boot.js `tree`): it
+  // renders `<cb-tree style="width:200px;height:110px">` directly into the
+  // centered cell (NO extra wrapper padding) and its `toNodes` forces
+  // `icon: "px-folder"` on EVERY node — branches AND leaves. So the v2 cell uses
+  // a fixed 200×110 box (not height:100% fill) and folder glyphs everywhere, or
+  // the icons/offset read as a whole-widget diff that's a harness-input artifact,
+  // not a widget defect (the Tree widget itself renders whatever icons it's fed).
   return Box({
-    style: { padding: "6px", height: "100%", boxSizing: "border-box" },
+    style: { width: "200px", height: "110px", boxSizing: "border-box" },
     children: Tree({
       nodes: [
-        { id: "/", label: "PC", icon: "px-computer", children: [
-          { id: "home", label: "Home", icon: "px-home", children: [
-            { id: "docs", label: "Documents" },
-            { id: "pics", label: "Pictures" },
+        { id: "/", label: "PC", icon: "px-folder", children: [
+          { id: "home", label: "Home", icon: "px-folder", children: [
+            { id: "docs", label: "Documents", icon: "px-folder" },
+            { id: "pics", label: "Pictures", icon: "px-folder" },
           ] },
-          { id: "net", label: "Network", icon: "px-network", children: [{ id: "shared", label: "Shared" }] },
+          { id: "net", label: "Network", icon: "px-folder", children: [{ id: "shared", label: "Shared", icon: "px-folder" }] },
         ] },
       ],
       expanded: new Set(["/", "home"]),
@@ -574,6 +692,13 @@ export function table(): ElementSpec {
     { name: "photo.png", size: "1.2 MB" },
     { name: "notes.md", size: "3 KB" },
   ];
+  // Match the v1 gallery render of this sample EXACTLY: v1's cb-table cell
+  // (scripts/visual/widgets/v1-gallery/boot.js) sets the sample's sortCol/sortDir
+  // but the in-place tanstack state mutation never re-sorts the row model, so v1
+  // ships the rows in DATA ORDER with no sort chevron. Pass no `initialSort` so v2
+  // renders the same unsorted, chevron-free header → pixel parity (the widget's
+  // box/typography/stripes already match perfectly; the only residual diff was the
+  // chevron + the asc reorder this initialSort introduced).
   return Box({
     style: { padding: "8px", height: "100%", boxSizing: "border-box" },
     children: Table({
@@ -582,7 +707,6 @@ export function table(): ElementSpec {
         { id: "size", header: "Size", accessor: (r: { size: string }) => r.size, align: "right" },
       ],
       data: rows,
-      initialSort: { columnId: "name", dir: "asc" },
       style: { width: "260px" },
     } as Parameters<typeof Table>[0]),
   });
@@ -615,10 +739,17 @@ export function progress(): ElementSpec {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Window / app root — `window` NOT renderable in-cell (the real Window widget
-// self-registers with the WM; an inert chrome mock would be a fabrication →
-// placeholder). document-window / dialog are pure inert builders → real renders.
+// Window / app root — `window` renders the REAL Window chrome via windowPreview
+// (the live Window self-registers with the WM, so its inert twin — same
+// titlebar/body/resize pixels, no WM registration — fills the cell). The Cell
+// flex-centers + 6px-pads the 240×140 frame, mirroring v1's gallery stage.
+// document-window / dialog are pure inert builders → real renders.
 // ════════════════════════════════════════════════════════════════════════════
+export function window(): ElementSpec {
+  // Manifest sample: title "Untitled" (uppercased into the OS-9 title chip),
+  // 240×140 frame, body "Window body content.".
+  return windowPreview({ title: "Untitled", width: 240, height: 140, children: "Window body content." });
+}
 export function documentWindow(): ElementSpec {
   // The extracted DocumentWindow widget (js/lib/pc-ui/widgets/document-window.ts)
   // re-creates v1's cb-window document chrome to ~0% diff — same sample as the
@@ -638,9 +769,35 @@ export function dialog(): ElementSpec {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Media / DOM-only — img / rich-text-editor / code-editor / webview NOT built
-// (placeholders); video is a real export.
+// Media / DOM-only — webview NOT built (placeholder); img + video + code-editor
+// + rich-text-editor are real exports.
 // ════════════════════════════════════════════════════════════════════════════
+export function richTextEditor(): ElementSpec {
+  // Delegate to the extracted RichTextEditor widget (js/lib/pc-ui-dom/widgets/
+  // rich-text-editor.tsx). v1's gallery renders the contenteditable surface as a
+  // bordered 220×90 Cairo box centered in the 260×130 cell (.wstage: flex center
+  // + 6px padding), so the v2 builder hands the widget the same 220×90 + the
+  // sample content and lets the cell's center+pad place it identically to v1.
+  return RichTextEditor({ width: 220, height: 90, content: "Editable text." });
+}
+
+export function codeEditor(): ElementSpec {
+  // Delegate to the extracted CodeEditor widget (js/lib/pc-ui-dom/widgets/
+  // code-editor.tsx). v1's gallery renders the CodeMirror chrome as a 220×90
+  // gutter + code box centered in the 260×130 cell (.wstage: flex center + 6px
+  // padding), so the v2 builder hands the widget the same 220×90 + the sample
+  // source and lets the cell's center+pad place it identically to v1.
+  return CodeEditor({ width: 220, height: 90, content: "const x = 1;\nconsole.log(x);" });
+}
+
+export function img(): ElementSpec {
+  // The extracted Img widget (js/lib/pc-ui/widgets/img.tsx) renders v1's bare
+  // <img object-fit:contain; image-rendering:pixelated> at the sample's 64×64
+  // box. The cell's flex-center + 6px padding mirrors v1's `.wstage`, so no
+  // extra wrapper — the 64×64 image lands centered in the 100×100 cell exactly
+  // like the v1 reference. chrome-only: the bitmap pixels are the browser's.
+  return Img({ src: "img/icons/pixelarticons/image.svg", fit: "contain", width: 64, height: 64, alt: "image" });
+}
 export function video(): ElementSpec {
   // Delegate to the extracted Video widget (js/lib/pc-ui-dom/widgets/video.ts).
   // The 200×120 stage is centered in the 240×160 cell exactly like the v1 gallery
@@ -648,5 +805,17 @@ export function video(): ElementSpec {
   return Box({
     style: { width: "100%", height: "100%", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", padding: "6px" },
     children: Video({ width: 200, height: 120 }),
+  });
+}
+export function webview(): ElementSpec {
+  // Delegate to the extracted Webview widget (js/lib/pc-ui-dom/widgets/webview.tsx).
+  // v1's gallery renders the bordered frame at the sample's 200×120 (boot.js
+  // `webview(s)`: 1px accent/0.5 border + bg-input + inset accent/0.12 hairline),
+  // centered in the 240×160 cell by .wstage (flex center + 6px padding). The v2
+  // builder hands the widget the same 200×120 and mirrors that center+pad so the
+  // shot aligns with v1. chrome-only: the native <iframe> pixels are the browser's.
+  return Box({
+    style: { width: "100%", height: "100%", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", padding: "6px" },
+    children: Webview({ width: 200, height: 120 }),
   });
 }

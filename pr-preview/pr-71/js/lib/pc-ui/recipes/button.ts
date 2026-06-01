@@ -46,12 +46,22 @@ export const buttonRecipe = defineRecipe({
   },
   variants: {
     default: {},
+    // The affirmative action button. v1's real "primary" is NOT a base.css
+    // `button[data-kind=primary]` (dead CSS, no render site) — it is
+    // `.cb-dialog-btn.primary` (css/cb-dialog.css:89), so this variant matches
+    // that exactly: an accent/0.18 fill with an accent/0.7 border and accent/0.95
+    // label, plus the dialog button's own geometry (15px font, 3px 16px padding,
+    // 72px min-width) — which, like link/mini/toolbar/help, the variant carries
+    // itself so it wins over the size axis the widget applies first.
     primary: {
-      background: "rgb(var(--c-accent) / 0.5)",
-      borderColor: "rgb(var(--c-accent) / 0.8)",
-      color: "rgb(var(--c-fg))",
-      "&:hover": { background: "rgb(var(--c-accent) / 0.6)" },
-      "&:active": { background: "rgb(var(--c-accent) / 0.7)" },
+      background: "rgb(var(--c-accent) / 0.18)",
+      borderColor: "rgb(var(--c-accent) / 0.7)",
+      color: "rgb(var(--c-accent) / 0.95)",
+      fontSize: "15px",
+      padding: "3px 16px",
+      minWidth: "72px",
+      "&:hover": { background: "rgb(var(--c-accent) / 0.28)" },
+      "&:active": { background: "rgb(var(--c-accent) / 0.28)" },
     },
     // Borderless until hover — a low-emphasis chrome button.
     subtle: {

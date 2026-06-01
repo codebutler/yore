@@ -9,6 +9,15 @@
 //   border 1px solid rgb(var(--c-fg) / 0.55), color rgb(var(--c-fg) / 0.9),
 //   padding 3px 16px, min-width 72px, cursor pointer.
 //
+// Box model — match v1's NATIVE <button> exactly. v1 buttons inherit
+// `line-height: 18px` from base.css's `button {}` rule (css/base.css:264) and
+// center their label on that 18px line-box, NOT via flexbox. An inline-flex +
+// `align-items: center` + `line-height: 1.2` box rounds its fractional height
+// 1px taller in the action row's `align-items: center` flow, shifting the whole
+// button row up 1px off v1. So this uses the SAME `display: inline-block` +
+// `text-align: center` + `line-height: 18px` text layout a real button gets —
+// the row then lands pixel-identical to v1.
+//
 // Variants:
 //   default — the base look (Cancel button).
 //   primary — `.cb-dialog-btn.primary` (cb-dialog.css:89-93): accent-tinted
@@ -25,14 +34,15 @@ import { defineRecipe } from "../recipe.ts";
 
 export const dialogButtonRecipe = defineRecipe({
   baseStyle: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
+    // Native-button text layout (see header): inline-block + centered text on an
+    // 18px line-box, matching css/base.css's `button {}` — NOT flex centering.
+    display: "inline-block",
+    textAlign: "center",
     boxSizing: "border-box",
     fontFamily: '"VT323", monospace',
     fontSize: "15px",
     letterSpacing: "0.05em",
-    lineHeight: "1.2",
+    lineHeight: "18px",
     background: "var(--bg-button)",
     border: "1px solid rgb(var(--c-fg) / 0.55)",
     color: "rgb(var(--c-fg) / 0.9)",

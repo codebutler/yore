@@ -120,7 +120,10 @@ const BODY_STYLE: StyleObject = {
   fontSize: "17px",
   lineHeight: "1.3",
   whiteSpace: "pre-wrap",
-  color: "rgb(var(--c-fg) / 0.9)",
+  // v1's `.cb-dialog-body` sets NO color (css/cb-dialog.css:55-60) — it inherits
+  // the full-strength `--c-fg` window text, so don't dim it to 0.9 (that rendered
+  // the message a few RGB units lighter than v1).
+  color: "rgb(var(--c-fg))",
   fontFamily: '"VT323", monospace',
 };
 

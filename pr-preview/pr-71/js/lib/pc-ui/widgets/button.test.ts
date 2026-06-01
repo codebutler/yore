@@ -33,10 +33,15 @@ test("disabled suppresses onClick, sets the disabled style, and untabs", () => {
   expect(t.attrs!.tabIndex).toBe(-1);
 });
 
-test("primary is accent-filled (token-only)", () => {
+test("primary matches .cb-dialog-btn.primary (accent/0.18 fill, own geometry wins over size)", () => {
   const s = Button({ variant: "primary" }).style!;
-  expect(s.background).toBe("rgb(var(--c-accent) / 0.5)");
-  expect(s["&:hover"]).toMatchObject({ background: "rgb(var(--c-accent) / 0.6)" });
+  expect(s.background).toBe("rgb(var(--c-accent) / 0.18)");
+  expect(s.color).toBe("rgb(var(--c-accent) / 0.95)");
+  // The variant's geometry overrides the md size axis (15px / 3px 16px / 72px).
+  expect(s.fontSize).toBe("15px");
+  expect(s.padding).toBe("3px 16px");
+  expect(s.minWidth).toBe("72px");
+  expect(s["&:hover"]).toMatchObject({ background: "rgb(var(--c-accent) / 0.28)" });
 });
 
 test("ghost is transparent until hover", () => {

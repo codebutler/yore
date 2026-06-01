@@ -12,36 +12,53 @@
 //
 // Token-only colors (rgb(var(--c-*) / α)); cursor via var(--cursor-pointer).
 // Pure data builder, no DOM (lives under js/lib/pc-ui/).
-import { Box } from "../primitives.ts";
-import { Icon } from "./icon.tsx";
+import { Box, Text } from "../primitives.ts";
+import { resolveIconUrl } from "../recipes/icon.ts";
 import { expanderRecipe } from "../recipes/expander.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
 // Header row — v1's disclosure header: a flex row (chevron + title) on an
 // accent/0.06-tinted strip, dense 5px 8px padding, 6px gap, pointer cursor. The
-// title inherits the default UI font (VT323/14, mixed case, no extra tracking)
-// and renders at fg/0.9 — NOT uppercased, no letter-spacing override.
+// header carries NO explicit color — it inherits the body default (fg/0.9), so
+// the chevron tints at fg/0.9 just as in v1. The title gets its fg/0.9 on its
+// own span (below), matching v1's `<span style="color:fg/0.9">` markup.
 const HEADER_STYLE: StyleObject = {
   display: "flex",
   alignItems: "center",
   gap: "6px",
   padding: "5px 8px",
-  color: "rgb(var(--c-fg) / 0.9)",
   background: "rgb(var(--c-accent) / 0.06)",
   cursor: "var(--cursor-pointer)",
 };
 
-// Chevron slot — v1's `px-chevron-down` glyph at a fixed 14px box, dimmed to
-// 0.7 opacity. The glyph follows currentColor (the header's fg/0.9), so it is
-// NOT accent-tinted. The marker data-attr + rotation under the collapsed state
-// branch live on this Box (the Icon stays plain).
+// Chevron glyph — v1's `px-chevron-down`: a SINGLE masked `.px-icon` span
+// (display:inline-block, vertical-align:-0.125em, mask center/contain) at a
+// fixed 14px box dimmed to 0.7 opacity. The glyph follows currentColor (the
+// header's inherited fg/0.9), so it is NOT accent-tinted. Built as ONE element
+// (not an Icon wrapped in a flex box — that extra wrapper shifted the glyph's
+// baseline off v1's inline-block alignment). The marker data-attr + the
+// collapsed-state rotation live directly on this span.
+const TWISTY_URL = resolveIconUrl("chevron-down");
 const TWISTY_STYLE: StyleObject = {
-  display: "inline-flex",
-  alignItems: "center",
+  display: "inline-block",
   width: "14px",
   height: "14px",
+  verticalAlign: "-0.125em",
+  flex: "0 0 auto",
   opacity: 0.7,
+  backgroundColor: "currentColor",
+  ...(TWISTY_URL
+    ? {
+        WebkitMask: `url("${TWISTY_URL}") center / contain no-repeat`,
+        mask: `url("${TWISTY_URL}") center / contain no-repeat`,
+      }
+    : {}),
 };
+
+// Title span — v1 wraps the label in `<span style="color:fg/0.9">`; the text
+// inherits the default UI font (VT323/14, mixed case, the body's 0.03em
+// tracking) — NOT uppercased, no letter-spacing override.
+const TITLE_STYLE: StyleObject = { color: "rgb(var(--c-fg) / 0.9)" };
 
 // Count suffix — a dim 11px tag after the title (v1 omits it unless supplied).
 const COUNT_STYLE: StyleObject = {
@@ -101,10 +118,8 @@ export function Expander(props: ExpanderProps): ElementSpec {
         style={HEADER_STYLE}
         onClick={onToggle ? () => onToggle(!expanded) : undefined}
       >
-        <Box style={TWISTY_STYLE} data-expander-twisty="">
-          <Icon name="chevron-down" size={14} />
-        </Box>
-        {props.title}
+        <Text style={TWISTY_STYLE} data-expander-twisty="" />
+        <Text style={TITLE_STYLE}>{props.title}</Text>
         {props.count != null ? (
           <Box data-expander-count="" style={COUNT_STYLE}>
             {String(props.count)}

@@ -2,6 +2,7 @@ import { lockdown } from "/vendor/ses/ses.mjs";
 import { loadApp } from "./sandbox-host.ts";
 import { mountWidget } from "/js/lib/pc-ui-dom/renderer.ts";
 import { makeEmotionInstance } from "/js/lib/pc-ui-dom/emotion-css.ts";
+import { implicitlyWrap } from "/js/lib/pc-ui/widgets/app-root.ts";
 
 // The SW one-time-reload guard runs in index.html's inline loader (plain JS,
 // because boot.ts itself can only be served once the SW controls the page and
@@ -18,9 +19,16 @@ async function launchApp(id: string): Promise<HTMLElement> {
   document.body.appendChild(host);
   const root = host.attachShadow({ mode: "open" });
   const css = makeEmotionInstance(root);
-  // App() runs in the compartment and returns an inert spec; mountWidget's
-  // realize() (host-realm) turns it into DOM. No DOM node crosses the membrane.
-  mountWidget(() => App(), root, css);
+  // App() runs in the compartment and returns an inert spec; the system wraps a
+  // bare return (a Window / For / Canvas) in an implicit AppRoot({ id }) so the
+  // app context + theme-var scope is always present (an app that returns an
+  // explicit AppRoot is left untouched — see implicitlyWrap). mountWidget's
+  // realize() (host-realm) turns the spec into DOM. No DOM node crosses the
+  // membrane.
+  // App()'s return crosses the SES membrane typed `unknown`; it is an inert
+  // WidgetTree (a Window/For/Canvas spec) — implicitlyWrap + realize treat it
+  // structurally, so the cast is the membrane seam, not a behavioral assumption.
+  mountWidget(() => implicitlyWrap(App() as Parameters<typeof implicitlyWrap>[0], id), root, css);
   return host;
 }
 
@@ -39,12 +47,15 @@ function paintFault(title: string, detail: string, bg: string): void {
   el.setAttribute("role", "alert");
   el.style.cssText =
     "position:fixed;left:0;right:0;top:0;z-index:2147483647;padding:10px 14px;" +
-    "font:13px/1.45 ui-monospace,monospace;color:#fff;white-space:pre-wrap;background:" + bg;
+    "font:13px/1.45 ui-monospace,monospace;color:#fff;white-space:pre-wrap;background:" +
+    bg;
   el.textContent = title + "\n\n" + detail;
   document.body.appendChild(el);
 }
 function describe(err: unknown): string {
-  return String((err as { stack?: string })?.stack ?? (err as { message?: string })?.message ?? err);
+  return String(
+    (err as { stack?: string })?.stack ?? (err as { message?: string })?.message ?? err,
+  );
 }
 
 async function main(): Promise<void> {

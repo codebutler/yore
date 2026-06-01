@@ -46,6 +46,10 @@ export interface FolderViewProps {
   // dblclick / folder-descend. The host decides: folder → navigate, file → open.
   onOpen?: (entry: FolderEntry) => void;
   onSelectionChange?: (paths: Set<string>) => void;
+  // Fires after each listing fetch+sort with the (sorted) entries — lets the
+  // host drive its own status bar / unique-name logic without re-fetching the
+  // directory (mirrors v1 createFolderView's onListChange).
+  onList?: (entries: FolderEntry[]) => void;
   // Right-click. `entry === null` → empty-area (folder background) menu.
   onContextMenu?: (entry: FolderEntry | null, x: number, y: number) => void;
   // Extra style merged onto the grid container (e.g. an explicit height).
@@ -193,7 +197,9 @@ export function FolderView(props: FolderViewProps): ElementSpec {
       next = [];
     }
     if (my !== reqId) return;
-    setEntries(sortEntries(next));
+    const sorted = sortEntries(next);
+    setEntries(sorted);
+    props.onList?.(sorted);
   };
 
   // Re-list + re-subscribe on every path change; clear selection (v1 navigate).
@@ -278,7 +284,7 @@ export function FolderView(props: FolderViewProps): ElementSpec {
     return list.map((entry) => tile(entry, sel.has(entry.path)));
   };
 
-  return Box({
+  const grid = Box({
     style: { ...GRID_STYLE, ...(props.style ?? {}) },
     // Empty-area click clears selection; empty-area right-click → folder menu.
     // Tile handlers stopPropagation, so these only see clicks on the background.
@@ -294,4 +300,6 @@ export function FolderView(props: FolderViewProps): ElementSpec {
     },
     children: content,
   });
+  grid.attrs = { ...(grid.attrs ?? {}), "data-folder-view": "" };
+  return grid;
 }

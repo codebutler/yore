@@ -77,6 +77,11 @@ export interface WindowDocumentChrome {
 export interface WindowProps {
   // Identity
   title: string;
+  // The window's icon — an icon name resolvable by recipes/icon.ts (e.g.
+  // "px-calculator" or a bare "calculator"). Forwarded to the WM entry so the
+  // taskbar can draw it beside the task-button label. Defaults to the app id
+  // (title) when omitted; boot/launchApp can pass the manifest icon.
+  icon?: string;
   // The titlebar label. A plain string for ordinary windows (uppercased into the
   // OS-9 chip). For document windows it MAY be an accessor (`() => string`) so the
   // renderer wires it as a reactive slot — a followById rename updates the
@@ -201,6 +206,10 @@ export interface ResolvedChrome {
   // Whether this window earns a taskbar task button (normal titled window, not
   // utility/modal/noTaskButton, not a non-lead cluster subordinate).
   taskbarEligible: boolean;
+  // The taskbar task-button icon (props.icon, defaulting to the app title). An
+  // icon name resolved by recipes/icon.ts. Carried to the WM entry; the taskbar
+  // reads it via listWindows().
+  icon: string;
   width: number;
   height: number;
   minWidth: number;
@@ -287,6 +296,7 @@ export function resolveWindowChrome(props: WindowProps, instanceKey: string): Re
       props.sheet == null &&
       props.noTaskButton !== true &&
       !isSubordinate(props),
+    icon: props.icon ?? props.title,
     width,
     height,
     minWidth: props.minWidth ?? 120,
@@ -347,6 +357,26 @@ function frameStyle(c: ResolvedChrome, callSite?: StyleObject): StyleObject {
     boxShadow: "var(--cb-window-shadow, 2px 2px 0 rgb(var(--c-accent) / 0.2))",
     color: "rgb(var(--c-fg))",
     overflow: "hidden",
+    // ── Active vs inactive chrome (v1 css/cb-window.css:72-89) ───────────────
+    // The WM stamps `data-active` on the focused window/group's frame (and
+    // clears it on the deactivated one — see window-manager setActiveAttr), so
+    // every inactive window reactively dims here as focus moves. v1 values:
+    //   - the window dims to opacity 0.92
+    //   - the titlebar pinstripe gradient blanks to `background: none`
+    //   - the title chip bg blanks
+    //   - inner buttons go `pointer-events: none` (an activation click on a
+    //     background window must NOT flash its button press — the frame itself
+    //     stays clickable so pointerdown still activates).
+    // Keyed off the FRAME via `&:not([data-active])`, with descendant selectors
+    // for the titlebar / title chip / buttons so this whole concern lives in one
+    // place (mirrors the [data-dirty] close-tint pattern in chromeGlyph).
+    "&:not([data-active])": { opacity: 0.92 },
+    "&:not([data-active]) [data-titlebar]": { background: "none" },
+    // Standard title chip carries its bg on [data-title-label]; the document
+    // title carries it on the [data-document-title] row — blank both.
+    "&:not([data-active]) [data-title-label]": { background: "none" },
+    "&:not([data-active]) [data-document-title]": { background: "none" },
+    "&:not([data-active]) :is(button, [role=\"button\"])": { pointerEvents: "none" },
     ...callSite,
   };
 }
@@ -604,7 +634,10 @@ export function windowPreview(props: WindowProps): ElementSpec {
   // Static-only [data-dirty] so the red close-button tint shows in the preview
   // without the reactive host effect (which only runs for an accessor at mount).
   const dirty = props.dirty === true ? { "data-dirty": "" } : {};
-  return withAttrs(frame, { ...c.attrs, ...dirty });
+  // Static preview renders in the ACTIVE state (full pinstripe, no dim) — there's
+  // no WM to stamp data-active in the gallery, and an inactive-looking preview
+  // would falsely diff against v1's active cb-window reference.
+  return withAttrs(frame, { ...c.attrs, ...dirty, "data-active": "" });
 }
 
 function renderTitlebar(c: ResolvedChrome, props: WindowProps): ElementSpec {
@@ -919,6 +952,7 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     instanceKey: c.instanceKey,
     el,
     title: props.title,
+    icon: c.icon,
     taskbarEligible: c.taskbarEligible,
     group: props.group ?? null,
     sticky: c.sticky,

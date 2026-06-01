@@ -4,6 +4,8 @@ import { mountWidget, mountInBody } from "/js/lib/pc-ui-dom/renderer.ts";
 import { makeEmotionInstance } from "/js/lib/pc-ui-dom/emotion-css.ts";
 import { adoptResetSheet } from "/js/lib/pc-ui-dom/base-sheets.ts";
 import { implicitlyWrap } from "/js/lib/pc-ui/widgets/app-root.ts";
+import { installPopupTriggers } from "/js/system/popup-registry.ts";
+import { openMenuAt } from "/js/lib/pc-ui-dom/menu-host.ts";
 
 // The SW one-time-reload guard runs in index.html's inline loader (plain JS,
 // because boot.ts itself can only be served once the SW controls the page and
@@ -43,7 +45,7 @@ async function launchApp(id: string): Promise<HTMLElement> {
 // Debug hook for the Phase 0 acceptance spec: SES rejects dynamic import()
 // expressions in evaluated strings, so the Playwright spec can't re-import
 // these modules post-lockdown — it reaches them through this host-realm hook.
-(globalThis as { __pcBoot?: unknown }).__pcBoot = { launchApp, mountInBody };
+(globalThis as { __pcBoot?: unknown }).__pcBoot = { launchApp, mountInBody, openMenuAt };
 
 // Visible fault surfaces. The spec's real widgets (showSnackbar for app-load
 // failure, Bsod for system faults — §"Sandbox failure modes") land in later
@@ -85,6 +87,10 @@ async function main(): Promise<void> {
     paintFault("System fault: lockdown failed", describe(err), "#1f3a7a");
     return;
   }
+
+  // Wire the global popup close-triggers (Esc closes the topmost layer;
+  // pointerdown outside a popup closes it) — see js/system/popup-registry.ts.
+  installPopupTriggers(document);
 
   // App-load failures (transpile syntax error, unmapped require, App() not a
   // function — all thrown by loadApp before render) are recoverable: log +

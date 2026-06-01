@@ -1,4 +1,4 @@
-import { createRenderer } from "/vendor/solid/solid.mjs";
+import { createRenderer, ErrorBoundary } from "/vendor/solid/solid.mjs";
 import { withActiveCss, activeCss } from "./active-emotion.ts";
 import { applyElementSpec } from "./primitives-impl.ts";
 import type { ElementSpec } from "/js/lib/pc-ui/primitives.ts";
@@ -115,33 +115,97 @@ export function mountWidget(
   shadowRoot: ShadowRoot,
   css: (s: object) => string,
 ): () => void {
-  // Wrap the WHOLE r.render in the active-css scope: Solid runs the inner thunk
-  // (which calls App() then realize()) during render's synchronous pass, so the
-  // scope must still be active then. Scoping only around appRoot() would exit
-  // before realize runs.
+  // Spec §"Sandbox failure modes" row 3: the Solid root running an app's tree
+  // has an error boundary at the top. Phase 1 ships reactivity (For/Show/
+  // createSignal/createEffect), so a throw can happen long AFTER the first
+  // synchronous pass — inside an app's createEffect, a For re-render on a signal
+  // change, or a memo recompute. Wrapping the tree in Solid's ErrorBoundary
+  // catches all of them: a caught throw renders the in-window BrokenAppFrame
+  // (+ a Reload button) instead of escaping as an uncaught error that crashes
+  // the shared host Solid instance / blanks the desktop. Other apps' windows
+  // are unaffected (each app gets its own r.render root → its own boundary).
+  //
+  // The build of the app tree MUST run inside the boundary's catchError owner
+  // so that the app's reactive computations (effects/For/memos) inherit the
+  // boundary's error handler and route their later throws to it. ErrorBoundary
+  // reads `props.children` *inside* its catchError scope (the vendored impl does
+  // `catchError(() => props.children, setErrored)`), so we expose `children` as
+  // a GETTER: reading it triggers realize(App()) under the catchError owner. A
+  // plain pre-built value (or an eagerly-called thunk) would build the tree
+  // OUTSIDE the boundary, leaving the app's effects unowned by it — and a
+  // reactive throw would then escape uncaught (the exact failure-mode this
+  // guards against; verified by errorboundary-e2e.mjs).
+  //
+  // Wrap the WHOLE r.render in the active-css scope too: Solid runs the render
+  // thunk (which reads `children` → App() → realize) during render's
+  // synchronous pass, so the css scope must still be active then. The getter
+  // also re-wraps in withActiveCss so the Reload (reset) rebuild — which runs
+  // later, outside this synchronous scope — still resolves style:{} against this
+  // window's emotion instance.
+  const buildTree = (): unknown => {
+    try {
+      return realize(appRoot());
+    } catch (err) {
+      // Belt-and-suspenders: log the build-time throw at the source, then
+      // re-throw so the boundary's signal flips (rendering BrokenAppFrame and
+      // keeping `reset()` able to re-run App()). catchError catches both this
+      // synchronous throw and later reactive ones.
+      console.error("[pc-ui] app render failed (build-time)", err);
+      throw err;
+    }
+  };
+  // realize() builds the app's DOM eagerly (bypassing Solid's per-node
+  // tracking), so when the boundary trips Solid disposes the reactive owner but
+  // can't remove the already-inserted broken subtree. Track the realized app
+  // root and remove it explicitly in the fallback, so the BrokenAppFrame
+  // REPLACES the broken tree rather than rendering alongside it. The emotion
+  // <style> child + the adopted base sheets are untouched (we remove only the
+  // app-root node, not all shadow children).
+  let appRootNode: Node | null = null;
   const dispose: unknown = withActiveCss(css, () =>
-    r.render(() => {
-      // A throw while building the tree (App() or realize) must not escape the
-      // app's root and crash boot — render an in-window placeholder instead
-      // (spec §"Sandbox failure modes" row 3). This Phase-0 stub stands in for
-      // the real BrokenAppFrame widget + a proper Solid ErrorBoundary, which
-      // arrive with the reactive widget catalog in Phase 1.
-      try {
-        return realize(appRoot());
-      } catch (err) {
-        console.error("[pc-ui] app render failed", err);
-        return brokenAppFrame(err);
-      }
-    }, shadowRoot as unknown as HTMLElement),
+    r.render(
+      () =>
+        createComponent(ErrorBoundary, {
+          // (err, reset) — `reset` re-reads `children` (re-runs App() + realize),
+          // the Reload affordance the spec asks for.
+          fallback: (err: unknown, reset: () => void) => {
+            console.error("[pc-ui] app render failed (caught by ErrorBoundary)", err);
+            if (appRootNode && appRootNode.parentNode) appRootNode.parentNode.removeChild(appRootNode);
+            appRootNode = null;
+            return brokenAppFrame(err, reset);
+          },
+          get children(): unknown {
+            const node = withActiveCss(css, buildTree);
+            appRootNode = node as Node;
+            return node;
+          },
+        }),
+      shadowRoot as unknown as HTMLElement,
+    ),
   );
   return dispose as () => void;
 }
 
-function brokenAppFrame(err: unknown): Node {
+// In-window error placeholder (spec §"Sandbox failure modes" row 3). Renders the
+// caught error + a Reload button that re-runs the app's App() via the
+// ErrorBoundary `reset` callback. Built with raw DOM (host-realm) so it can't
+// itself re-enter the app's failing tree.
+function brokenAppFrame(err: unknown, reload?: () => void): Node {
   const el = document.createElement("div");
   el.setAttribute("role", "alert");
-  el.style.cssText = "padding:12px;font:13px/1.45 ui-monospace,monospace;color:#a33;white-space:pre-wrap;";
-  const msg = String((err as { message?: string })?.message ?? err);
-  el.textContent = "⚠ Something went wrong\n\n" + msg;
+  el.style.cssText =
+    "padding:12px;font:13px/1.45 ui-monospace,monospace;color:rgb(var(--c-fg) / 0.92);" +
+    "white-space:pre-wrap;display:flex;flex-direction:column;gap:10px;align-items:flex-start;";
+  const msg = document.createElement("div");
+  msg.textContent = "⚠ Something went wrong\n\n" + String((err as { message?: string })?.message ?? err);
+  el.appendChild(msg);
+  if (reload) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "Reload";
+    btn.style.cursor = "var(--cursor-pointer)";
+    btn.addEventListener("click", () => reload());
+    el.appendChild(btn);
+  }
   return el;
 }

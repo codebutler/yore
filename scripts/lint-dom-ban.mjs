@@ -197,6 +197,35 @@ export function lintSource(code, filePath) {
       }
     }
 
+    // onDragStart must be SYNCHRONOUS (spec §DragStart timing): the native
+    // dragstart handler has to write effectAllowed/dropEffect through to the
+    // DataTransfer DURING the event dispatch — an `async` handler returns a
+    // promise and its body runs after the microtask drain, by which point the
+    // browser has frozen the drag image and ignores late mutations. The type
+    // comment documents this invariant; enforce it here. Flags an async arrow/
+    // function expression that is the value of an `onDragStart` property
+    // (object-literal prop or JSX attribute).
+    const asyncDragStart =
+      (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
+      node.modifiers &&
+      node.modifiers.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword) &&
+      node.parent &&
+      ((ts.isPropertyAssignment(node.parent) &&
+        node.parent.name &&
+        node.parent.name.getText() === "onDragStart") ||
+        (ts.isJsxAttribute(node.parent.parent ?? {}) &&
+          ts.isJsxExpression(node.parent) &&
+          node.parent.parent.name &&
+          node.parent.parent.name.getText() === "onDragStart"));
+    if (asyncDragStart) {
+      findings.push({
+        file: filePath,
+        line: lineOf(node),
+        message:
+          "onDragStart must be synchronous — an async handler can't write effectAllowed/dropEffect during the dragstart dispatch",
+      });
+    }
+
     // Function constructor (eval-equivalent).
     if (
       (ts.isNewExpression(node) || ts.isCallExpression(node)) &&

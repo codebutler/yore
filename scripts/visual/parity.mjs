@@ -119,8 +119,21 @@ try {
 
   const rows = [];
   for (const app of APPS) {
-    // 1. capture v2 — launch, pin the frame to a fixed spot, screenshot it, drop it.
-    const rect = await page.evaluate(async (id) => {
+    const refPath = join(REF, `${app.id}.png`);
+    const hasRef = await exists(refPath);
+    // Render v2 at the SAME dimensions as the v1 reference so the diff is a true
+    // overlay (content/styling), not dominated by a window-size offset. We force
+    // the v2 window frame to the v1 png's exact width×height before capture; the
+    // window's own intrinsic size shows as a [data-window-size] attr for the
+    // separate size-fidelity check below.
+    let v1dims = null;
+    if (hasRef) {
+      const v1png = PNG.sync.read(await readFile(refPath));
+      v1dims = { w: v1png.width, h: v1png.height };
+    }
+
+    // 1. capture v2 — launch, pin to a fixed spot, force v1's dims, screenshot, drop.
+    const cap = await page.evaluate(async ({ id, dims }) => {
       const h = await globalThis.__pcBoot.launchApp(id);
       globalThis.__cur = h;
       for (let i = 0; i < 10; i++) await new Promise(r => requestAnimationFrame(r));
@@ -128,27 +141,34 @@ try {
       const frame = h.shadowRoot.querySelector("[data-wm-key]");
       if (!frame) return null;
       frame.style.left = "20px"; frame.style.top = "20px";
+      const intrinsic = { w: Math.round(frame.getBoundingClientRect().width), h: Math.round(frame.getBoundingClientRect().height) };
+      if (dims) { frame.style.width = `${dims.w}px`; frame.style.height = `${dims.h}px`; }
+      // let the forced size settle (canvas apps re-layout)
+      await new Promise(r => setTimeout(r, 120));
       const r = frame.getBoundingClientRect();
-      return { x: r.x, y: r.y, w: r.width, h: r.height };
-    }, app.id);
+      return { x: r.x, y: r.y, w: r.width, h: r.height, intrinsic };
+    }, { id: app.id, dims: v1dims });
     let v2rel = null;
-    if (rect && rect.w > 0) {
-      await page.screenshot({ path: join(OUT, "v2", `${app.id}.png`), clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h } });
+    if (cap && cap.w > 0) {
+      await page.screenshot({ path: join(OUT, "v2", `${app.id}.png`), clip: { x: cap.x, y: cap.y, width: cap.w, height: cap.h } });
       v2rel = `v2/${app.id}.png`;
     }
     await page.evaluate(() => { try { globalThis.__cur?.remove?.(); } catch {} });
     await page.waitForTimeout(120);
 
-    // 2. v1 ref (if captured) + 3. diff.
-    const refPath = join(REF, `${app.id}.png`);
+    // 2. v1 ref + 3. diff (now at matched dimensions → no size-offset noise).
     let v1rel = null, diffrel = null, meta = "";
-    if (await exists(refPath)) {
+    if (hasRef) {
       await copyFile(refPath, join(OUT, "v1", `${app.id}.png`));
       v1rel = `v1/${app.id}.png`;
       if (v2rel) {
         const d = await makeDiff(refPath, join(OUT, "v2", `${app.id}.png`), join(OUT, "diff", `${app.id}.png`));
         diffrel = `diff/${app.id}.png`;
-        meta = `${d.pct.toFixed(1)}% differ<br>v1 ${d.sizeV1} · v2 ${d.sizeV2}` + (d.sizeMismatch ? `<br><span class="warn">size mismatch</span>` : "");
+        // Intrinsic-size fidelity: does v2's NATURAL window size match v1's?
+        const sizeOff = cap && (cap.intrinsic.w !== v1dims.w || cap.intrinsic.h !== v1dims.h);
+        meta = `${d.pct.toFixed(1)}% differ @ ${v1dims.w}×${v1dims.h}` +
+          `<br>v2 intrinsic ${cap.intrinsic.w}×${cap.intrinsic.h}` +
+          (sizeOff ? ` <span class="warn">(≠ v1 ${v1dims.w}×${v1dims.h})</span>` : ` ✓`);
       }
     } else {
       meta = `<span class="warn">no v1 ref</span> (capture via ref-v1.sh)`;

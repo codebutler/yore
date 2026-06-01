@@ -14,19 +14,15 @@
 import type { ElementSpec, BoxController, DragPayload, EffectAllowed, DropEffect } from "/js/lib/pc-ui/types.ts";
 import { getMountHook } from "/js/lib/pc-ui-dom/host-hooks.ts";
 
-// Props that carry HOST CALLBACKS (not real DOM attributes) and must be stripped
-// from the attr-apply pass — the impl consumes them directly. `_mount` is the
-// host-realm element hook: a callback receiving the realized HTMLElement. It is
-// NOT reachable from the app compartment (primitives.ts never sets it); only
-// host-realm pc-ui-dom widgets (the Window widget) attach it, to drive DOM
-// wiring that genuinely needs the node (window-manager registration, resize,
-// titlebar buttons) while still returning an inert spec the renderer realizes.
-// Callback-bearing keys carried on `attrs` by the app-facing primitives
-// (Canvas.draw, FileInput.onPick, NativeSelect.options) — stripped from the
-// setAttribute pass and consumed directly. NOTE: the host-element hook is NOT
-// here anymore — it moved off `attrs` into the unforgeable host-hooks WeakMap
-// (host-hooks.ts) so an app can't forge/inject it (code-review CRITICAL #1/#3).
-const HOST_CALLBACK_ATTRS = new Set(["draw", "onPick", "options"]);
+// Host-realm spec extras (Canvas.draw, FileInput.onPick, NativeSelect.options)
+// now ride a SEPARATE typed channel — `spec.host` (HostSpecProps in types.ts) —
+// NOT the `attrs` bag. So the attr-apply pass no longer needs to filter them
+// out: `attrs` is, by type, inert DOM attributes only, and the impl reads the
+// host extras directly off `spec.host` (Phase 1 code-review HIGH — separating
+// the inert DOM-attr channel from the host-callback channel). The host-element
+// `_mount` hook lives even further out, in the unforgeable host-hooks WeakMap
+// (host-hooks.ts), so an app can't forge/inject it (code-review CRITICAL #1/#3).
+//
 // Attrs that must be set as DOM PROPERTIES (not setAttribute) to behave.
 const PROPERTY_ATTRS = new Set(["value", "checked", "readOnly", "disabled", "autofocus", "multiple"]);
 
@@ -66,9 +62,12 @@ function projectEvent(e: Event): Record<string, unknown> {
 // synchronously (required for dragstart — see spec §DragStart timing).
 function projectDragPayload(dt: DataTransfer | null): DragPayload {
   return {
-    setData(mime: string, data: string | Blob): void {
-      if (typeof data === "string") dt?.setData(mime, data);
-      else dt?.items.add(new File([data], "blob", { type: data.type }));
+    // String data only — matches DragPayload's type. The native getData is
+    // string-by-MIME, so a Blob written via items.add() could never be read back
+    // through getData; Blob/File transfer waits for a future async `files`
+    // accessor on the projection (see types.ts DragPayload note).
+    setData(mime: string, data: string): void {
+      dt?.setData(mime, data);
     },
     getData(mime: string): string | null {
       return dt ? dt.getData(mime) : null;
@@ -251,18 +250,21 @@ function applyAttr(el: Element, name: string, value: unknown): void {
 }
 
 // Entry point: the renderer calls this after `document.createElement(spec.tag)`.
-// It applies attrs, wires projected events, builds NativeSelect options, runs
-// Canvas draw / FileInput wiring, and hands the controller to controllerRef.
+// It applies the inert `attrs`, wires projected events, and consumes the typed
+// `spec.host` extras (NativeSelect options, Canvas draw, FileInput pick), then
+// hands the controller to controllerRef.
 export function applyElementSpec(el: Element, spec: ElementSpec): void {
   const attrs = spec.attrs ?? {};
+  const host = spec.host;
 
-  // NativeSelect: build <option>s from the options callback-attr.
-  if (spec.tag === "select" && "options" in attrs) {
-    applyOptions(el as HTMLSelectElement, attrs.options, attrs.value);
+  // NativeSelect: build <option>s from the typed host channel's option data.
+  if (spec.tag === "select" && host?.options) {
+    applyOptions(el as HTMLSelectElement, host.options, attrs.value);
   }
 
+  // `attrs` is inert DOM attributes only — host callbacks/data live on
+  // spec.host, so this pass applies every entry without filtering.
   for (const [name, value] of Object.entries(attrs)) {
-    if (HOST_CALLBACK_ATTRS.has(name)) continue;
     if (value === undefined) continue;
     applyAttr(el, name, value);
   }
@@ -273,14 +275,14 @@ export function applyElementSpec(el: Element, spec: ElementSpec): void {
     }
   }
 
-  // FileInput: hide + project picks.
-  if (spec.tag === "input" && typeof attrs.onPick === "function") {
-    applyFileInput(el as HTMLInputElement, attrs.onPick as (f: File[]) => void);
+  // FileInput: hide + project picks (host-realm callback off spec.host).
+  if (spec.tag === "input" && typeof host?.onPick === "function") {
+    applyFileInput(el as HTMLInputElement, host.onPick);
   }
 
-  // Canvas: run the 2D-context draw path.
-  if (spec.tag === "canvas" && typeof attrs.draw === "function") {
-    applyCanvasDraw(el as HTMLCanvasElement, attrs.draw as (c: unknown) => void);
+  // Canvas: run the 2D-context draw path (host-realm callback off spec.host).
+  if (spec.tag === "canvas" && typeof host?.draw === "function") {
+    applyCanvasDraw(el as HTMLCanvasElement, host.draw);
   }
 
   if (typeof spec.controllerRef === "function") {

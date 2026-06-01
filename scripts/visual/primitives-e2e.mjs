@@ -127,6 +127,14 @@ try {
     check("Range onChange handler ran", (await activeMarker()).includes("marker-range"), await activeMarker());
   }
 
+  // Range clamp-order: min/max apply BEFORE value, so a value above the default
+  // 0–100 range survives. probe-range-clamp is min=200/max=300/value=250 — if
+  // value were applied first the browser would clamp it to 100 permanently.
+  {
+    const v = Number(await nativeProp(".probe-range-clamp", "value"));
+    check("Range value not clamped (min/max applied before value)", v === 250, String(v));
+  }
+
   // NativeSelect: built options + change → onChange handler.
   {
     const optCount = await host.evaluate((h) => h.shadowRoot.querySelector(".probe-select").options.length);

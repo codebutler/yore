@@ -41,6 +41,11 @@ export function App() {
       <Range class="probe-range" min={0} max={10} value={2} onChange={fire("range")} />
       <Box class="marker-range" tabIndex={-1} controllerRef={mark("range")}>g</Box>
 
+      {/* Clamp-order probe: a range whose [min,max] is entirely ABOVE the
+          default 0–100. If `value` were applied before min/max the browser
+          would clamp 250→100 and never recover; the e2e asserts value===250. */}
+      <Range class="probe-range-clamp" min={200} max={300} value={250} />
+
       <NativeSelect
         class="probe-select"
         value="a"

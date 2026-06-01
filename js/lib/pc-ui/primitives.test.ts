@@ -59,13 +59,15 @@ test("Image → img with src/alt/width/height", () => {
   expect(spec.attrs).toMatchObject({ src: "/a.png", alt: "a", width: 16, height: 16 });
 });
 
-test("Canvas → canvas; draw callback rides on attrs, pointer events project", () => {
+test("Canvas → canvas; draw callback rides on the typed host channel, pointer events project", () => {
   const draw = () => {};
   const onPointerDown = () => {};
   const spec = Canvas({ width: 100, height: 50, draw, onPointerDown });
   expect(spec.tag).toBe("canvas");
   expect(spec.attrs).toMatchObject({ width: 100, height: 50 });
-  expect(spec.attrs!.draw).toBe(draw);
+  // draw is a host-realm callback — on spec.host, NOT the inert attrs bag.
+  expect(spec.attrs!.draw).toBeUndefined();
+  expect(spec.host!.draw).toBe(draw);
   expect(spec.on!.pointerdown).toBe(onPointerDown);
 });
 
@@ -111,18 +113,32 @@ test("Range → input[type=range] with min/max/step", () => {
   expect(spec.attrs).toMatchObject({ type: "range", value: 5, min: 0, max: 10, step: 1 });
 });
 
-test("NativeSelect → select; options ride on attrs", () => {
+test("Range applies min/max BEFORE value so the browser doesn't clamp it", () => {
+  // attrs key order is the apply order the impl iterates; bounds must precede
+  // value (a native range clamps value to its current [min,max] when set).
+  const spec = Range({ value: 250, min: 200, max: 300, step: 1 });
+  const keys = Object.keys(spec.attrs!);
+  expect(keys.indexOf("min")).toBeLessThan(keys.indexOf("value"));
+  expect(keys.indexOf("max")).toBeLessThan(keys.indexOf("value"));
+  expect(keys.indexOf("step")).toBeLessThan(keys.indexOf("value"));
+});
+
+test("NativeSelect → select; options ride the typed host channel", () => {
   const opts = [{ value: "a", label: "A" }, { value: "b", label: "B", disabled: true }];
   const spec = NativeSelect({ value: "a", options: opts });
   expect(spec.tag).toBe("select");
   expect(spec.attrs!.value).toBe("a");
-  expect(spec.attrs!.options).toEqual(opts);
+  // options is structured host data — on spec.host, NOT the inert attrs bag.
+  expect(spec.attrs!.options).toBeUndefined();
+  expect(spec.host!.options).toEqual(opts);
 });
 
-test("FileInput → hidden input[type=file]; onPick rides on attrs", () => {
+test("FileInput → hidden input[type=file]; onPick rides the typed host channel", () => {
   const onPick = () => {};
   const spec = FileInput({ accept: "image/*", multiple: true, onPick });
   expect(spec.tag).toBe("input");
   expect(spec.attrs).toMatchObject({ type: "file", accept: "image/*", multiple: true });
-  expect(spec.attrs!.onPick).toBe(onPick);
+  // onPick is a host-realm callback — on spec.host, NOT the inert attrs bag.
+  expect(spec.attrs!.onPick).toBeUndefined();
+  expect(spec.host!.onPick).toBe(onPick);
 });

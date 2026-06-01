@@ -21,9 +21,11 @@ import type {
   BoxController,
   EventHandler,
   WidgetTree,
+  NativeSelectOption,
 } from "./types.ts";
 
 export type { ElementSpec } from "./types.ts";
+export type { NativeSelectOption } from "./types.ts";
 
 // ── Event-prop → projected `on` map ──────────────────────────────────────────
 // Maps the camelCase prop name apps write (onPointerDown) to the lowercase
@@ -158,10 +160,11 @@ export interface CanvasProps extends Pick<StandardEventProps,
 
 export function Canvas(props: CanvasProps = {}): ElementSpec {
   const spec = buildSpec("canvas", props as Record<string, unknown>, ["width", "height"]);
-  // `draw` rides on attrs so the impl can pick it up; it is a host-realm
-  // callback, not a real DOM attribute (impl strips it before setAttribute).
+  // `draw` is a host-realm callback, not a DOM attribute — it goes on the typed
+  // `host` channel (NOT `attrs`), so the inert DOM-attr bag never carries an
+  // executable callback (the impl reads spec.host.draw directly).
   if (typeof props.draw === "function") {
-    spec.attrs = { ...(spec.attrs ?? {}), draw: props.draw };
+    spec.host = { ...(spec.host ?? {}), draw: props.draw };
   }
   return spec;
 }
@@ -267,13 +270,13 @@ export interface RangeProps extends Pick<StandardEventProps, "onFocus" | "onBlur
 
 export function Range(props: RangeProps = {}): ElementSpec {
   const p = { ...props, type: "range" } as Record<string, unknown>;
-  return buildSpec("input", p, ["type", "value", "min", "max", "step", "disabled", "name"]);
-}
-
-export interface NativeSelectOption {
-  value: string;
-  label: string;
-  disabled?: boolean;
+  // ORDER MATTERS: min/max/step must apply BEFORE value. A native range input
+  // clamps `value` to its CURRENT [min,max] (default 0–100) at the instant it's
+  // set, so applying value first clamps it against the wrong range (e.g.
+  // value=250 with min=200/max=300 clamps to 100, then widening the range can't
+  // un-clamp it). attrs preserves insertion order, and the impl iterates attrs
+  // in order, so listing the bounds first is what keeps the value intact.
+  return buildSpec("input", p, ["type", "min", "max", "step", "value", "disabled", "name"]);
 }
 
 export interface NativeSelectProps extends Pick<StandardEventProps, "onFocus" | "onBlur"> {
@@ -290,8 +293,9 @@ export function NativeSelect(props: NativeSelectProps): ElementSpec {
   const spec = buildSpec("select", props as unknown as Record<string, unknown>, [
     "value", "disabled", "name",
   ]);
-  // options ride on attrs; the impl builds <option> children from them.
-  spec.attrs = { ...(spec.attrs ?? {}), options: props.options ?? [] };
+  // options is structured data, not a DOM attribute — it goes on the typed
+  // `host` channel (the impl builds <option> children from it).
+  spec.host = { ...(spec.host ?? {}), options: props.options ?? [] };
   return spec;
 }
 
@@ -309,11 +313,11 @@ export interface FileInputProps {
 export function FileInput(props: FileInputProps = {}): ElementSpec {
   const p = { ...props, type: "file" } as Record<string, unknown>;
   const spec = buildSpec("input", p, ["type", "accept", "multiple"]);
-  // onPick rides on attrs (a host-realm callback the impl wires to `change`,
-  // projecting the file list); the impl hides the element + exposes a trigger
-  // via controllerRef.
+  // onPick is a host-realm callback (the impl wires it to `change`, projecting
+  // the file list); it goes on the typed `host` channel, NOT `attrs`. The impl
+  // hides the element + exposes a trigger via controllerRef.
   if (typeof props.onPick === "function") {
-    spec.attrs = { ...(spec.attrs ?? {}), onPick: props.onPick };
+    spec.host = { ...(spec.host ?? {}), onPick: props.onPick };
   }
   return spec;
 }

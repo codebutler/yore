@@ -12,9 +12,15 @@
 // never a DOM node. The host renderer's realize() is the sole DOM-creation seam.
 
 // ── Style ──────────────────────────────────────────────────────────────────
-// An emotion-style object. Values may be static (`"8px"`, `12`) or reactive
-// thunks (`() => value`) that the host renderer resolves at render time. Nested
-// selectors (`"&:hover"`, `"& .child"`, `"@media …"`) carry nested StyleObjects.
+// An emotion-style object. Values may be static (`"8px"`, `12`) or render-time
+// thunks (`() => value`). The host renderer's resolveStyle() (renderer.ts)
+// EVALUATES each thunk at the realize() seam and passes the resulting plain
+// object to emotion — necessary because emotion's css(obj) silently DROPS a
+// function value (it only invokes function interpolations on the `styled` props
+// path). This is a render-time SNAPSHOT, not a live reactive binding: the thunk
+// re-runs on the next realize pass, not automatically when its reads change.
+// Nested selectors (`"&:hover"`, `"& .child"`, `"@media …"`) carry nested
+// StyleObjects (resolveStyle recurses into them).
 export type StyleValue = string | number | undefined | StyleObject | (() => string | number | undefined);
 export interface StyleObject {
   [key: string]: StyleValue;
@@ -30,10 +36,21 @@ export interface ElementSpec {
   tag: string;
   style?: StyleObject;
   class?: string;
-  // Native HTML attributes/properties passed straight through to the realized
-  // element (value, placeholder, disabled, type, name, …). The renderer's
-  // setup applies these; primitives never touch the DOM.
+  // INERT native HTML attributes/properties ONLY (value, placeholder, disabled,
+  // type, name, src, …) — plain data that becomes setAttribute/property writes.
+  // The renderer's setup applies these; primitives never touch the DOM. Host-
+  // realm callbacks (Canvas draw, FileInput pick) and non-attr structured data
+  // (NativeSelect options) do NOT live here — they're a SEPARATE typed `host`
+  // channel below — so the inert-attr channel can't smuggle an executable
+  // callback past the realize() seam (Phase 1 code-review HIGH).
   attrs?: Record<string, unknown>;
+  // Host-realm spec extras the DOM impl consumes DIRECTLY (never setAttribute'd).
+  // This is a deliberately NARROW, TYPED channel — distinct from `attrs` — so the
+  // few primitives that need more than DOM attrs (a draw callback, a pick
+  // callback, structured option data) declare exactly what they carry, instead
+  // of stuffing it into the untyped attr bag where it's indistinguishable from a
+  // real DOM attribute. The impl reads only these named keys.
+  host?: HostSpecProps;
   // Projected event handlers, keyed by the projected event name (e.g. "click",
   // "pointerdown", "dragstart"). The host impl wires native listeners and calls
   // these with synthesized event objects — apps never see the live DOM event.
@@ -41,6 +58,27 @@ export interface ElementSpec {
   // controllerRef receives the BoxController once the element is realized.
   controllerRef?: (c: BoxController) => void;
   children?: WidgetTree;
+}
+
+// The typed host-realm channel on ElementSpec (see `host` above). Each field is
+// consumed by the DOM impl (primitives-impl.ts) and NEVER written to the DOM as
+// an attribute:
+//   - draw    — Canvas's host-realm draw(ctx) callback (gets a sanitized 2D
+//               drawing facade, not the live context).
+//   - onPick  — FileInput's host-realm pick callback (gets the projected File[]).
+//   - options — NativeSelect's structured option data (built into <option>s).
+export interface HostSpecProps {
+  draw?: (ctx: unknown) => void;
+  onPick?: (files: File[]) => void;
+  options?: NativeSelectOption[];
+}
+
+// One <select> option's data. Lives here (not in primitives.ts) because the
+// ElementSpec.host channel references it.
+export interface NativeSelectOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
 }
 
 // A widget tree is anything realize() accepts: an element spec, a leaf
@@ -82,7 +120,12 @@ export interface PointerHandlers {
 
 export interface DragHandlers {
   // onDragStart is SYNCHRONOUS-ONLY — effectAllowed/dropEffect must be written
-  // through inside the handler; the lint rejects an `async` onDragStart.
+  // through inside the handler, during the native dragstart dispatch (an async
+  // handler's body runs after the microtask drain, too late to affect the drag).
+  // A `() => void` return type can't enforce this (TS lets an `async` arrow
+  // satisfy a void-returning callback slot), so the DOM-ban lint
+  // (scripts/lint-dom-ban.mjs) is the real gate: it rejects an `async`
+  // onDragStart at the AST level — type comment documents intent, lint enforces.
   onDragStart?: (payload: DragPayload, point: { x: number; y: number }) => void;
   onDragOver?: (payload: DragPayload, point: { x: number; y: number }) => void;
   onDrop?: (payload: DragPayload, point: { x: number; y: number }) => void;
@@ -131,13 +174,22 @@ export type EffectAllowed =
 export type DropEffect = "none" | "copy" | "move" | "link";
 
 export interface DragPayload {
-  setData(mime: string, data: string | Blob): void;
-  getData(mime: string): string | Blob | null;
+  // STRING data only. The native DataTransfer's synchronous get/setData is
+  // string-keyed-by-MIME; Blob/File transfer rides the async items API on drop,
+  // which this synchronous projection does not expose (Phase 1 — a `files`
+  // accessor is a later addition, wired when an app needs file drag-in). Keeping
+  // setData/getData string-only makes the type match the impl: getData can only
+  // ever return a string the source set, never a Blob.
+  setData(mime: string, data: string): void;
+  getData(mime: string): string | null;
   hasType(mime: string): boolean;
   readonly types: string[];
   effectAllowed?: EffectAllowed;
   dropEffect?: DropEffect;
-  // Set by drop targets; read by the source's onDragEnd to distinguish
-  // "accepted" from "dropped on nothing".
-  consumed?: boolean;
+  // NOTE: a `consumed` round-trip flag (drop target marks accepted → source's
+  // onDragEnd reads it) is intentionally NOT here in Phase 1. onDragEnd is not
+  // yet a wired handler, and each event projects a FRESH DragPayload over its
+  // own DataTransfer, so a flag set on the drop projection could never reach a
+  // dragend projection. Re-introduce it together with onDragEnd + a payload
+  // that persists across the source's drag lifecycle.
 }

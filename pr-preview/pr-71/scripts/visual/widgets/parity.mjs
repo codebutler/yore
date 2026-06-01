@@ -88,7 +88,12 @@ async function captureV1(page) {
   await page.goto(V1_GALLERY, { waitUntil: "networkidle" });
   // boot.js sets data-gallery-ready="1" on <html> when every cell is stamped.
   await page.waitForSelector("html[data-gallery-ready]", { timeout: 15000 });
-  await page.waitForTimeout(500); // identicon SVG / web-font settle
+  // Wait for the web fonts (VT323 / Cairo) to be fully loaded + laid out before
+  // clipping — networkidle alone doesn't guarantee glyph metrics are settled, so
+  // text edges would fringe in the diff if v1/v2 settle the font at different
+  // moments. document.fonts.ready resolves once every @font-face has loaded.
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(500); // identicon SVG settle
   await page.addStyleTag({ content: FREEZE });
   await page.waitForTimeout(100);
 
@@ -122,10 +127,14 @@ async function captureV2(page) {
   await page.goto(`${BASE}/index.html`, { waitUntil: "networkidle" });
   await page.waitForTimeout(800);
 
+  // Same font-readiness wait as the v1 capture — settle VT323 / Cairo metrics
+  // before launching + clipping so text edges don't fringe in the diff.
+  await page.evaluate(() => document.fonts.ready);
   const host = await page.evaluateHandle(async () => {
     const h = await globalThis.__pcBoot.launchApp("widget-gallery");
     await new Promise((r) => requestAnimationFrame(r));
     await new Promise((r) => setTimeout(r, 400));
+    await document.fonts.ready;
     return h;
   });
   // Freeze animations INSIDE the window's shadow root (a document-level sheet

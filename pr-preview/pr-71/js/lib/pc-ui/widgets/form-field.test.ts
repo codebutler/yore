@@ -37,8 +37,19 @@ test("EXACT API: label/helper/error/style/children — label renders as a Label 
   const labelEl = kids[0];
   expect(labelEl.tag).toBe("span");
   expect(labelEl.children).toBe("Folder name");
-  // field label uses the default Label variant → inherited foreground.
-  expect(labelEl.style).toMatchObject({ color: "rgb(var(--c-fg))" });
+  // field label uses the default Label variant → v1's body fg-at-0.9 (its own
+  // inline style), and carries the [data-form-label] hook the recipe targets. The
+  // form-field recipe's descendant rule (asserted below) pins the same 0.9.
+  expect(labelEl.style).toMatchObject({ color: "rgb(var(--c-fg) / 0.9)" });
+  expect(labelEl.attrs).toMatchObject({ "data-form-label": "" });
+  // The recipe's descendant rule resolves the label to v1's exact label box:
+  // `rgb(var(--c-fg) / 0.9)` at the browser-default `normal` line-height,
+  // overriding the Label md variant's 1.4 line-height (a taller line-box that
+  // would grow the centered field block and shift the whole stack vs v1).
+  expect(t.style!["& [data-form-label]"]).toMatchObject({
+    color: "rgb(var(--c-fg) / 0.9)",
+    lineHeight: "normal",
+  });
 });
 
 test("control (children) is forwarded as the middle child verbatim", () => {
@@ -60,11 +71,18 @@ test("helper → muted small Label below the control, carrying [data-form-messag
   expect(msg.tag).toBe("span");
   expect(msg.children).toBe("Letters and numbers only.");
   expect(msg.attrs).toMatchObject({ "data-form-message": "" });
-  // muted variant + sm size (a dim helper hint).
-  expect(msg.style).toMatchObject({ color: "rgb(var(--c-fg) / 0.6)", fontSize: "12px" });
+  // muted variant + sm size (a dim helper hint) — the Label's own inline style;
+  // the v1-faithful muted alpha is 0.55, which the form-field recipe also pins.
+  expect(msg.style).toMatchObject({ color: "rgb(var(--c-fg) / 0.55)", fontSize: "12px" });
   // not in error state.
   expect(t.attrs!["data-error"]).toBeUndefined();
-  expect(t.style!["& [data-form-message]"]).toMatchObject({ color: "rgb(var(--c-fg) / 0.6)" });
+  // The recipe's descendant rule resolves the helper to v1's exact dim secondary
+  // text — `rgb(var(--c-fg) / 0.55)` at the browser-default `normal` line-height,
+  // overriding the Label muted variant's 0.6 / sm 1.3 line-height.
+  expect(t.style!["& [data-form-message]"]).toMatchObject({
+    color: "rgb(var(--c-fg) / 0.55)",
+    lineHeight: "normal",
+  });
 });
 
 test("error REPLACES helper, flips error state, and recolors the message to the warn token", () => {
@@ -79,8 +97,10 @@ test("error REPLACES helper, flips error state, and recolors the message to the 
   // error text shown, helper text gone.
   expect(msg.children).toBe("That name is taken.");
   expect(JSON.stringify(t.children)).not.toContain("Letters and numbers only.");
-  // error Label variant → --c-warn (the project's attention token).
-  expect(msg.style).toMatchObject({ color: "rgb(var(--c-warn))" });
+  // error Label variant → the destructive --c-alert red (the Label's own inline
+  // style). The form-field recipe still recolors the rendered slot to --c-warn
+  // via its descendant rule (asserted below), which wins over the inline.
+  expect(msg.style).toMatchObject({ color: "rgb(var(--c-alert))" });
   expect(msg.attrs).toMatchObject({ "data-form-message": "" });
   // root carries the error state hook + the recipe recolors the message slot.
   expect(t.attrs).toMatchObject({ "data-error": "" });
@@ -106,7 +126,7 @@ test("empty-string error is treated as no error (helper still shows, default sta
   const kids = specs(t.children);
   const msg = kids[kids.length - 1];
   expect(msg.children).toBe("hint");
-  expect(msg.style).toMatchObject({ color: "rgb(var(--c-fg) / 0.6)" });
+  expect(msg.style).toMatchObject({ color: "rgb(var(--c-fg) / 0.55)" });
   expect(t.attrs!["data-error"]).toBeUndefined();
 });
 

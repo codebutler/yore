@@ -77,7 +77,7 @@ export function TextField(props: TextFieldProps = {}): ElementSpec {
         onInput={props.onInput}
         onChange={props.onChange}
         class={props.class}
-        style={{ ...widthStyle, ...(props.style ?? {}) }}
+        style={{ ...widthStyle, ...props.style }}
       />
     ) as ElementSpec;
   }
@@ -114,7 +114,7 @@ export function TextField(props: TextFieldProps = {}): ElementSpec {
       style={textFieldClearButton}
       onClick={props.onClear ? () => props.onClear!() : undefined}
     >
-      <Icon name={props.clearGlyph ?? "close"} size={14} color="currentColor" />
+      <Icon name={props.clearGlyph ?? "close"} size={13} color="currentColor" />
     </Box>
   );
 
@@ -124,7 +124,7 @@ export function TextField(props: TextFieldProps = {}): ElementSpec {
       style={{
         ...textFieldRecipe({ variant: "search" }),
         ...widthStyle,
-        ...(props.style ?? {}),
+        ...props.style,
       }}
     >
       {[glyph, input, clear]}

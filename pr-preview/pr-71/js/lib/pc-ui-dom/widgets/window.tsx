@@ -347,7 +347,7 @@ function frameStyle(c: ResolvedChrome, callSite?: StyleObject): StyleObject {
     boxShadow: "var(--cb-window-shadow, 2px 2px 0 rgb(var(--c-accent) / 0.2))",
     color: "rgb(var(--c-fg))",
     overflow: "hidden",
-    ...(callSite ?? {}),
+    ...callSite,
   };
 }
 
@@ -481,14 +481,15 @@ function chromeButton(kind: ChromeKind, pos: StyleObject, size: number): Element
 // only carries the BOX_ATTRS allowlist, so window-specific markers
 // (data-wm-key/drag/resize) and the host-realm `_mount` hook are attached here.
 function withAttrs(spec: ElementSpec, extra: Record<string, unknown>): ElementSpec {
-  spec.attrs = { ...(spec.attrs ?? {}), ...extra };
+  spec.attrs = { ...spec.attrs, ...extra };
   return spec;
 }
 
 // Build the window BODY spec — the scrollable content host inset by bodyPadding.
-// Shared by the live Window() and the static windowPreview() so they render an
-// identical body box.
-function renderBody(c: ResolvedChrome, props: WindowProps): ElementSpec {
+// Shared by the live Window() and the static windowPreview(). `bodyStyle` lets
+// the static preview match v1's gallery body box (10px 12px padding + fg/0.85
+// text) without changing the live window's app-body default inset.
+function renderBody(c: ResolvedChrome, props: WindowProps, bodyStyle?: StyleObject): ElementSpec {
   return withAttrs(
     (
       <Box
@@ -507,6 +508,7 @@ function renderBody(c: ResolvedChrome, props: WindowProps): ElementSpec {
                 ? "6px"
                 : "8px",
           background: "var(--cb-body-bg, var(--bg-window))",
+          ...bodyStyle,
         }}
       >
         {props.children}
@@ -570,7 +572,13 @@ export function Window(props: WindowProps): ElementSpec {
 export function windowPreview(props: WindowProps): ElementSpec {
   const c = resolveWindowChrome(props, `preview:${props.title}`);
   const titlebar = c.titlebar ? renderTitlebar(c, props) : null;
-  const body = renderBody(c, props);
+  // v1's static gallery body (scripts/visual/widgets/v1-gallery/boot.js
+  // buildWindow): a content div with padding 10px 12px + color fg/0.85, distinct
+  // from the live window's 8px app-body inset (which an app fills itself).
+  const body = renderBody(c, props, {
+    padding: "10px 12px",
+    color: "rgb(var(--c-fg) / 0.85)",
+  });
   const resize = c.resize ? renderResizeHandle(c) : null;
   const frame = (
     <Box
@@ -578,7 +586,7 @@ export function windowPreview(props: WindowProps): ElementSpec {
       style={frameStyle(c, {
         // In-flow (the cell positions it), not the live widget's absolute layer.
         position: "relative",
-        ...(props.style ?? {}),
+        ...props.style,
       })}
     >
       {[titlebar, body, resize].filter(Boolean) as WidgetTree}

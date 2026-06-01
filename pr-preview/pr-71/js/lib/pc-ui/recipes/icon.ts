@@ -104,6 +104,14 @@ const ALIASES: Record<string, string> = {
   "volume-x": "pixelarticons/v1/volume-x",
 };
 
+// Names v1's css/icons.css deliberately leaves WITHOUT a `--icon` rule, so
+// `.px-icon.px-<name>` resolves `mask: var(--icon)` to nothing → the empty
+// mask paints the full currentColor box, i.e. a SOLID square. `px-file` is the
+// canonical case (used as the generic file glyph + DocumentWindow title icon).
+// Returning `null` here makes the Icon widget emit no mask → the same solid
+// square v1 renders. Keep bare basenames (no `px-` prefix).
+const UNMASKED = new Set<string>(["file"]);
+
 function isUrlish(s: string): boolean {
   return /^(\.{1,2}\/|\/|https?:|data:)/.test(s);
 }
@@ -128,6 +136,8 @@ export function resolveIconUrl(name: unknown, opts: ResolveIconOpts = {}): strin
   file = name;
   if (file.startsWith("px-")) file = file.slice(3);
   if (!file) return null;
+  // Names v1 leaves unmasked (no `--icon`) → no URL → solid-square fallback.
+  if (UNMASKED.has(file)) return null;
   // Alias lookup for class names whose URL doesn't follow the default
   // pixelarticons/<name>.svg shape (the 60 or so entries that used to
   // live as `--icon` overrides in css/icons.css).

@@ -47,12 +47,17 @@ function listRowStyle(index: number, selected: boolean): StyleObject {
 }
 
 // Grid-mode scroller chrome — replicates v1's `.cb-folder-view-grid`
-// (css/cb-folder-view.css:55-66): 10px padding, 8px gap between tiles, and the
-// faint 10px graph-paper background (two 1px accent-tinted gradients at 0.02).
-// FolderView uses a native CSS grid for the same effect; ListView is virtualized
-// (absolute-positioned cells), so the padding offsets every cell and the gap is
-// folded into the cell pitch (see the grid branch below). Token-only colors that
-// flip with the theme.
+// (css/cb-folder-view.css:55-66): a native CSS grid of `repeat(auto-fill, …)`
+// columns with 10px padding, an 8px gap between tiles, `align/justify-content:
+// start`, and the faint 10px graph-paper background (two 1px accent-tinted
+// gradients at 0.02). Grid mode lays the visible window out IN FLOW through this
+// same native grid (not absolute-positioned cells): a real grid sizes its column
+// count from its own width via auto-fill, so it renders correctly even before the
+// host measurement settles and inside an indefinite-width flex parent (the cell
+// host) where a `width: 100%` collapse would otherwise zero out absolute cells.
+// Off-window rows are reserved by full-row spacers (gridColumn: 1 / -1) so the
+// scroll height stays accurate for large lists. Token-only colors that flip with
+// the theme.
 const GRID_PADDING = 10;
 const GRID_GAP = 8;
 const GRID_BACKGROUND: StyleObject = {
@@ -61,6 +66,62 @@ const GRID_BACKGROUND: StyleObject = {
     "linear-gradient(to bottom, rgb(var(--c-accent) / 0.02) 1px, transparent 1px)",
   backgroundSize: "10px 10px",
 };
+
+// List-mode column header — replicates v1's cb-table `thead th` (css/cb-table.css):
+//   font-family: VT323 15px; font-weight: 600; text-align: left;
+//   padding: 2px 10px; color: rgb(var(--c-fg) / 0.95);
+//   background: var(--bg-window) + a flat rgb(var(--c-accent) / 0.12) overlay;
+//   border-bottom: 1px solid rgb(var(--c-accent) / 0.4).
+// v1 list mode (folder-view) renders the rows through a cb-table whose single
+// "Name" column carries this header band; ListView reproduces it as a static
+// (non-scrolling, non-virtualized) strip above the scroller when `header` is set.
+// Token-only colors that flip with the theme; the 15px VT323 matches the table's
+// own `.cb-table-el` font sizing (rows inherit the UI font otherwise).
+const LIST_HEADER_STYLE: StyleObject = {
+  flex: "0 0 auto",
+  boxSizing: "border-box",
+  padding: "2px 10px",
+  fontFamily: '"VT323", monospace',
+  fontSize: "15px",
+  fontWeight: 600,
+  textAlign: "left",
+  color: "rgb(var(--c-fg) / 0.95)",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  backgroundColor: "var(--bg-window)",
+  backgroundImage:
+    "linear-gradient(rgb(var(--c-accent) / 0.12), rgb(var(--c-accent) / 0.12))",
+  borderBottom: "1px solid rgb(var(--c-accent) / 0.4)",
+  userSelect: "none",
+};
+
+// Resolve the inline size actually available to the grid scroller. The scroller
+// carries `width: 100%`, but that collapses when an ancestor shrink-wraps it (a
+// centering flex host cell with no definite main size). Climb to the offset
+// parent — the nearest positioned ancestor, which the host cell establishes
+// (position: relative) — summing the horizontal padding+border of every element
+// crossed on the way (including the offset parent's own padding, which its
+// clientWidth still counts). The remainder is the content box the grid auto-fill
+// should size against. Falls back to the scroller's clientWidth if there is no
+// offset parent (detached / unpositioned context) or the result is degenerate.
+function availableInlineWidth(el: HTMLElement): number {
+  const host = el.offsetParent as HTMLElement | null;
+  if (!host) return el.clientWidth;
+  let inset = 0;
+  for (let node: HTMLElement | null = el; node && node !== host; node = node.parentElement) {
+    const cs = getComputedStyle(node);
+    inset +=
+      parseFloat(cs.paddingLeft) +
+      parseFloat(cs.paddingRight) +
+      parseFloat(cs.borderLeftWidth) +
+      parseFloat(cs.borderRightWidth);
+  }
+  const hostCs = getComputedStyle(host);
+  inset += parseFloat(hostCs.paddingLeft) + parseFloat(hostCs.paddingRight);
+  const avail = host.clientWidth - inset;
+  return avail > 0 ? avail : el.clientWidth;
+}
 
 export interface ListViewProps<T> {
   items: T[] | (() => T[]);
@@ -74,6 +135,11 @@ export interface ListViewProps<T> {
   // (cb-table `tbody tr.is-selected`, 0.22), matching how v1 list mode paints
   // selection on the <tr> rather than the cell. Omit and rows stripe normally.
   isSelected?: (item: T, index: number) => boolean;
+  // list only — a single-column header label (v1's cb-table "Name" thead). When
+  // set, a static header strip (LIST_HEADER_STYLE) renders above the scroller and
+  // the container becomes a flex column wrapping header + scroller. Omit and the
+  // list is headerless (a bare scrolling column).
+  header?: string;
   overscan?: number;
   // grid only — inter-cell gap + container padding (default v1's 8px / 10px,
   // from .cb-folder-view-grid). The graph-paper background is on by default in
@@ -104,46 +170,72 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
   const content = (): WidgetTree => {
     const items = getItems();
     if (layout === "grid") {
-      // Fold the inter-cell gap into the windowing PITCH (cell box + gap), so
-      // column count + total height stay consistent with the gapped layout. The
-      // cell BOX renders at cellW×cellH; cells advance by the pitch. The 10px
-      // container padding (subtracted from the measured width before column
-      // math, then re-added as an origin offset) reproduces v1's
-      // `.cb-folder-view-grid` { padding: 10px; gap: 8px; }.
-      const pitchW = cellW + gap;
+      // Lay the window out through a native auto-fill CSS grid (v1's
+      // `.cb-folder-view-grid`): the grid derives its own column count from its
+      // width, so it renders correctly without a settled host measurement and
+      // without collapsing inside an indefinite-width flex parent. The windowing
+      // math still slices which rows are live (so a 2000-tile grid stays cheap);
+      // off-window rows are reserved by full-row spacers above/below the live
+      // cells (gridColumn: 1 / -1) so the scrollable height is accurate.
+      //
+      // Column count for the windowing slice tracks the grid's own auto-fill
+      // rule — `floor((innerW + gap) / (cellW + gap))` — so the row math agrees
+      // with what the browser lays out; before the host width is measured we
+      // window against the full list (columns ≈ 1), which over-renders harmlessly
+      // until the ResizeObserver supplies the real width.
       const pitchH = cellH + gap;
       const innerW = Math.max(0, containerW() - pad * 2);
+      const columns = Math.max(1, Math.floor((innerW + gap) / (cellW + gap)));
       const w = computeGridWindow({
         scrollTop: Math.max(0, scrollTop() - pad),
         viewportHeight: viewportH(),
-        cellWidth: pitchW,
+        cellWidth: cellW + gap,
         cellHeight: pitchH,
         containerWidth: innerW,
         count: items.length,
         overscan: props.overscan,
       });
+      const startRow = Math.floor(w.startIndex / columns);
+      const endRow = Math.ceil(w.endIndex / columns);
+      const rowsBefore = startRow;
+      const totalRows = Math.ceil(items.length / columns);
+      const rowsAfter = Math.max(0, totalRows - endRow);
       const cells: WidgetTree[] = [];
-      for (let i = w.startIndex; i < w.endIndex; i++) {
-        const row = Math.floor(i / w.columns);
-        const col = i % w.columns;
+      // Leading spacer: reserves the un-rendered rows above the window so the
+      // live cells sit at their true scroll offset (height = rows × pitch − the
+      // trailing gap the grid would not draw above the first live row).
+      if (rowsBefore > 0) {
         cells.push(
-          <Box
-            style={{
-              position: "absolute",
-              top: `${pad + row * pitchH}px`,
-              left: `${pad + col * pitchW}px`,
-              width: `${cellW}px`,
-              height: `${cellH}px`,
-            }}
-          >
-            {props.renderItem(items[i], i)}
-          </Box>,
+          <Box style={{ gridColumn: "1 / -1", height: `${rowsBefore * pitchH}px` }} />,
         );
       }
-      // totalHeight (rows × pitch) trims the trailing gap and re-adds the top +
-      // bottom padding for an accurate scroll spacer.
-      const spacerH = w.totalHeight > 0 ? w.totalHeight - gap + pad * 2 : 0;
-      return <Box style={{ position: "relative", height: `${spacerH}px` }}>{cells}</Box>;
+      for (let i = w.startIndex; i < w.endIndex; i++) {
+        // Place the cell directly as a grid item (no width-clamping wrapper) so
+        // the track sizes to the tile's natural width — v1's `.cb-folder-view-tile`
+        // is a fixed 80px, which the `minmax(cellW, max-content)` track honors.
+        cells.push(props.renderItem(items[i], i));
+      }
+      // Trailing spacer: reserves the rows below the window. −gap trims the
+      // extra gap the grid would add after the last spanned row.
+      if (rowsAfter > 0) {
+        cells.push(
+          <Box style={{ gridColumn: "1 / -1", height: `${Math.max(0, rowsAfter * pitchH - gap)}px` }} />,
+        );
+      }
+      return (
+        <Box
+          style={{
+            display: "grid",
+            gridTemplateColumns: `repeat(auto-fill, minmax(${cellW}px, max-content))`,
+            gap: `${gap}px`,
+            padding: `${pad}px`,
+            alignContent: "start",
+            justifyContent: "start",
+          }}
+        >
+          {cells}
+        </Box>
+      );
     }
     const w = computeListWindow({
       scrollTop: scrollTop(),
@@ -176,30 +268,54 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
     return <Box style={{ position: "relative", height: `${w.totalHeight}px` }}>{rows}</Box>;
   };
 
-  const container = (
+  // A list-mode header band turns the widget into a flex column (header strip +
+  // scroller) so the header stays put while the body scrolls — v1's sticky
+  // cb-table thead. props.style (border/width/height) rides the OUTER wrapper in
+  // that case so the frame encloses both; the scroller just fills the rest. With
+  // no header the scroller IS the container and carries props.style directly.
+  const hasHeader = layout === "list" && props.header != null;
+
+  const scroller = (
     <Box
       scrollbar="default"
       style={{
         overflow: "auto",
         position: "relative",
+        // The header'd layout makes the scroller flex-fill the column below the
+        // strip; otherwise it's the outer frame and takes props.style's box.
+        ...(hasHeader ? { flex: "1 1 auto", minHeight: 0 } : {}),
+        // Grid mode fills its parent like v1's `.cb-folder-view-grid` (flex: 1 1
+        // auto): grow + shrink to the available box and never let the auto-fill
+        // grid push the scroller below the cell. props.style wins last.
+        ...(layout === "grid" ? { flex: "1 1 auto", minWidth: 0, minHeight: 0 } : {}),
         // Grid mode paints v1's faint 10px graph-paper background on the scroller
         // (FolderView puts it on its native grid; here it rides the container so it
-        // tiles under the absolute-positioned cells). props.style wins last.
+        // tiles under the grid cells). props.style wins last.
         ...(layout === "grid" && gridBg ? GRID_BACKGROUND : {}),
-        ...(props.style ?? {}),
+        ...(hasHeader ? {} : (props.style ?? {})),
       }}
     >
       {content}
     </Box>
   ) as ElementSpec;
 
-  // Host wiring: track scrollTop + measure the viewport. clientHeight is 0 until
-  // the node is attached + laid out, so a ResizeObserver supplies the real size
-  // post-attach (which re-windows via the signal).
-  setMountHook(container, (el: HTMLElement) => {
+  // Host wiring: track scrollTop + measure the viewport. clientHeight/clientWidth
+  // are 0 until the node is attached + laid out, so a ResizeObserver supplies the
+  // real size post-attach (which re-windows via the signal). Always observe the
+  // SCROLLER — its clientHeight is the windowing viewport, not the
+  // header-inclusive wrapper.
+  setMountHook(scroller, (el: HTMLElement) => {
     const measure = (): void => {
       setViewportH(el.clientHeight);
-      setContainerW(el.clientWidth);
+      // Grid mode needs the AVAILABLE inline size to choose the auto-fill column
+      // count — but the scroller's own clientWidth collapses to ~0 when an
+      // ancestor shrink-wraps it (a `width: 100%` chain through a flex item with
+      // no definite main size, e.g. a centering host cell). Resolve the real
+      // available width from the nearest definite-width ancestor (the offset
+      // parent / containing block) minus the horizontal insets crossed to reach
+      // it. v1's grid sidesteps this because it is itself the `flex: 1 1 auto`
+      // child of that container; ListView reconstructs the same available width.
+      setContainerW(layout === "grid" ? availableInlineWidth(el) : el.clientWidth);
     };
     measure();
     el.addEventListener("scroll", () => setScrollTop(el.scrollTop), { passive: true });
@@ -208,5 +324,20 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
       ro.observe(el);
     }
   });
-  return container;
+
+  if (!hasHeader) return scroller;
+  return (
+    <Box
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        boxSizing: "border-box",
+        overflow: "hidden",
+        ...props.style,
+      }}
+    >
+      <Box style={LIST_HEADER_STYLE}>{props.header}</Box>
+      {scroller}
+    </Box>
+  ) as ElementSpec;
 }

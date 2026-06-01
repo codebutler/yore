@@ -26,12 +26,24 @@ export const formFieldRecipe = defineRecipe({
     display: "flex",
     flexDirection: "column",
     gap: "4px",
+    // The field label matches v1's plain form label (boot-session's
+    // .boot-field-label / run-dialog markup over base.css): the inherited 14px
+    // VT323 at `rgb(var(--c-fg) / 0.9)` with the browser-default `normal`
+    // line-height. The descendant rule overrides the Label widget's md size
+    // (which would otherwise set lineHeight 1.4 — a taller line-box that grows
+    // the centered field block and shifts the whole stack vs v1).
+    "& [data-form-label]": {
+      lineHeight: "normal",
+      color: "rgb(var(--c-fg) / 0.9)",
+    },
     // The message line is muted by default (a helper hint), matching v1's dim
-    // secondary text. The error variant recolors it below.
+    // secondary text exactly: 12px at `rgb(var(--c-fg) / 0.55)` with the
+    // browser-default `normal` line-height (v1's helper div sets neither
+    // line-height nor a 0.6 alpha). The error variant recolors it below.
     "& [data-form-message]": {
       fontSize: "12px",
-      lineHeight: "1.3",
-      color: "rgb(var(--c-fg) / 0.6)",
+      lineHeight: "normal",
+      color: "rgb(var(--c-fg) / 0.55)",
     },
   },
   // The "state" axis (carried as the recipe `variant` slot): error recolors the

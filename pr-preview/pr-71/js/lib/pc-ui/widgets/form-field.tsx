@@ -18,7 +18,9 @@
 //
 // EMOTION-ONLY, data-* HOOKS (v2 CSS model — no .cb-*/tag classes):
 //   - root    → [data-form-field] + formFieldRecipe (default/error state axis).
-//   - label   → the Label widget (variant "default" — inherited fg, like v1).
+//   - label   → the Label widget carrying [data-form-label]; the recipe's
+//     descendant rule resolves it to v1's exact label box (14px / `normal`
+//     line-height / rgb(var(--c-fg) / 0.9)), overriding the Label md line-height.
 //   - message → the Label widget carrying [data-form-message]; helper renders as
 //     the "muted" variant, error as the "error" variant (which routes through
 //     --c-warn, the project's attention token — there is NO separate error
@@ -30,11 +32,11 @@
 //
 // Authored in JSX (spec line 187): the `<Box>`/`<Label>` tags call the SAME
 // widget functions a direct `Box({...})` / `Label({...})` call used, so the
-// emitted inert spec is identical. `data-form-field`/`data-error` (root) and
-// `data-form-message` (message) are stamped AFTER build — Box's/Label's builders
-// only carry their own attr allowlist, so the data-* query hooks (the recipe's
-// descendant selector + the dialogs/tests key off them) are added here, exactly
-// as before the JSX conversion.
+// emitted inert spec is identical. `data-form-field`/`data-error` (root),
+// `data-form-label` (label) and `data-form-message` (message) are stamped AFTER
+// build — Box's/Label's builders only carry their own attr allowlist, so the
+// data-* query hooks (the recipe's descendant selectors + the dialogs/tests key
+// off them) are added here, exactly as before the JSX conversion.
 import { Box } from "../primitives.ts";
 import { Label } from "./label.tsx";
 import { formFieldRecipe } from "../recipes/form-field.ts";
@@ -43,6 +45,7 @@ import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 // ── Marker attributes — the recipe's descendant selector keys off the message
 // marker, so it must stay in sync with recipes/form-field.ts. ────────────────
 const ROOT_ATTR = "data-form-field";
+const LABEL_ATTR = "data-form-label";
 const MESSAGE_ATTR = "data-form-message";
 
 export interface FormFieldProps {
@@ -66,8 +69,15 @@ export function FormField(props: FormFieldProps): ElementSpec {
 
   const style: StyleObject = {
     ...formFieldRecipe({ variant: hasError ? "error" : "default" }),
-    ...(props.style ?? {}),
+    ...props.style,
   };
+
+  // The field label — the default Label variant (inherited fg, no v1 transform),
+  // carrying the [data-form-label] hook the recipe's descendant rule targets so
+  // it resolves to v1's exact label box (14px / `normal` line-height /
+  // rgb(var(--c-fg) / 0.9)), overriding the Label md size's 1.4 line-height.
+  const labelEl = (<Label>{props.label}</Label>) as ElementSpec;
+  labelEl.attrs = { ...labelEl.attrs, [LABEL_ATTR]: "" };
 
   // The helper/error message — the Label widget too, helper as "muted", error
   // as "error" (→ --c-warn). It also carries the [data-form-message] hook the
@@ -80,7 +90,7 @@ export function FormField(props: FormFieldProps): ElementSpec {
         {messageText}
       </Label>
     ) as ElementSpec;
-    messageEl.attrs = { ...(messageEl.attrs ?? {}), [MESSAGE_ATTR]: "" };
+    messageEl.attrs = { ...messageEl.attrs, [MESSAGE_ATTR]: "" };
   }
 
   // Vertical stack: the field label (default Label variant — inherited fg, no v1
@@ -89,7 +99,7 @@ export function FormField(props: FormFieldProps): ElementSpec {
   // same flat children array a direct `Box({ children: [...] })` built.
   const spec = (
     <Box style={style}>
-      <Label>{props.label}</Label>
+      {labelEl}
       {props.children}
       {hasMessage && messageEl}
     </Box>
@@ -98,7 +108,7 @@ export function FormField(props: FormFieldProps): ElementSpec {
   // [data-form-field] is the query hook (dialogs / tests find the field); the
   // recipe also reaches through it. Box's builder only carries BOX_ATTRS, so
   // stamp it (+ [data-error] as a state query hook) here.
-  const attrs: Record<string, unknown> = { ...(spec.attrs ?? {}), [ROOT_ATTR]: "" };
+  const attrs: Record<string, unknown> = { ...spec.attrs, [ROOT_ATTR]: "" };
   if (hasError) attrs["data-error"] = "";
   spec.attrs = attrs;
   return spec;

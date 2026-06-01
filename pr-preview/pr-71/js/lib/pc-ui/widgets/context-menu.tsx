@@ -15,7 +15,9 @@
 //   - { header: "Label" }              → a dim, letter-spaced section heading.
 //   - { label, icon?, disabled?, current?, hasSubmenu? } → a selectable row.
 // `icon` renders a 14px leading glyph; `hasSubmenu` pins a ▸ arrow to the right;
-// `current` carries the accent-tint checked state; `disabled` dims + inert.
+// `current` carries the accent-tint checked state; `disabled` dims + inert. Plain
+// text rows are block <div>s (v1's default item layout); only icon/submenu rows
+// adopt v1's `.has-submenu` flex strip — so the label baseline matches v1 exactly.
 //
 // EMOTION-ONLY, data-* HOOKS (v2 CSS model — no .cb-*/px- classes):
 //   - panel → [data-context-menu]; rows → [data-context-menu-item] /
@@ -57,11 +59,11 @@ export interface ContextMenuProps {
 }
 
 // ── Panel surface — v1 `.cb-context-menu` (sans the fixed positioning + open
-// animation, which the floating host owns). min-width 120px, accent hairline
-// border + offset accent shadow, window-background fill, VT323/14. ──
+// animation, which the floating host owns). A plain BLOCK container (v1's
+// `.cb-context-menu` is not flex), so rows stack on the normal block flow and
+// inherit v1's exact vertical metrics. min-width 120px, accent hairline border +
+// offset accent shadow, window-background fill, VT323/14. ──
 const PANEL_STYLE: StyleObject = {
-  display: "flex",
-  flexDirection: "column",
   minWidth: "120px",
   border: "1px solid rgb(var(--c-accent) / 0.55)",
   background: "var(--bg-window)",
@@ -70,14 +72,13 @@ const PANEL_STYLE: StyleObject = {
   fontSize: "14px",
 };
 
-// ── Selectable row — v1 `.cb-context-menu-item`. Icon rows lay out as an inline
-// flex strip (icon + label, optional right-pinned arrow). Hover tints the row;
-// [data-current] carries the accent-tint checked state; [data-disabled] dims +
-// blocks pointer events. ──
+// ── Selectable row — v1 `.cb-context-menu-item`. A plain block <div> (NOT a flex
+// box) so the inline label flows on the block baseline exactly as v1 does — the
+// flex layout is opt-in (icon/submenu rows only), matching v1 where `display:
+// flex` lives on `.has-submenu`/`.has-radio`/`.has-check`, never the base row.
+// Hover tints the row; [data-current] carries the accent-tint checked state;
+// [data-disabled] dims + blocks pointer events. ──
 const ITEM_STYLE: StyleObject = {
-  display: "flex",
-  alignItems: "center",
-  gap: "6px",
   padding: "6px 10px",
   cursor: "var(--cursor-pointer)",
   color: "rgb(var(--c-fg) / 0.85)",
@@ -90,9 +91,28 @@ const ITEM_STYLE: StyleObject = {
   },
 };
 
-// v1 `.cb-context-menu-label` — the label fills the row so a submenu arrow hugs
-// the right edge.
+// v1's `.cb-context-menu-item.has-submenu` flex layout — applied ONLY to rows
+// that carry a leading icon or a right-pinned submenu arrow, so the label can
+// fill the row (`.cb-context-menu-label { flex: 1 1 auto }`) and the arrow hugs
+// the right edge. Plain text rows stay block (see ITEM_STYLE).
+const ITEM_FLEX_STYLE: StyleObject = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "12px",
+};
+
+// v1 `.cb-context-menu-label` — fills the row (only meaningful in the flex
+// layout) so a submenu arrow hugs the right edge.
 const LABEL_STYLE: StyleObject = { flex: "1 1 auto" };
+
+// v1 `.cb-context-menu-icon` — the 14px leading glyph with a 6px right gap and a
+// slight optical baseline drop.
+const ICON_STYLE: StyleObject = {
+  marginRight: "6px",
+  verticalAlign: "-0.18em",
+  flex: "0 0 auto",
+};
 
 // v1 `.cb-context-menu-arrow` — the dim ▸ submenu indicator.
 const ARROW_STYLE: StyleObject = { opacity: 0.7, fontSize: "0.9em" };
@@ -126,18 +146,25 @@ function row(it: ContextMenuItem): ElementSpec {
       </Box>
     ) as ElementSpec;
   }
-  const children: WidgetTree = [
-    it.icon ? <Icon name={it.icon} size={14} /> : null,
-    <Text style={LABEL_STYLE}>{it.label}</Text>,
-    it.hasSubmenu ? <Text style={ARROW_STYLE}>{"▸"}</Text> : null,
-  ];
+  // A plain text row is a block <div> with an inline label span (v1's default
+  // layout). Only rows carrying an icon or a submenu arrow switch to the flex
+  // strip — matching v1, where `display: flex` is opt-in via `.has-submenu`.
+  const needsFlex = !!it.icon || !!it.hasSubmenu;
+  const children: WidgetTree = needsFlex
+    ? [
+        it.icon ? <Icon name={it.icon} size={14} style={ICON_STYLE} /> : null,
+        <Text style={LABEL_STYLE}>{it.label}</Text>,
+        it.hasSubmenu ? <Text style={ARROW_STYLE}>{"▸"}</Text> : null,
+      ]
+    : it.label;
+  const style: StyleObject = needsFlex ? { ...ITEM_STYLE, ...ITEM_FLEX_STYLE } : ITEM_STYLE;
   return (
     <Box
       role="menuitem"
       data-context-menu-item=""
       data-disabled={it.disabled ? "" : undefined}
       data-current={it.current ? "" : undefined}
-      style={ITEM_STYLE}
+      style={style}
       onClick={it.disabled ? undefined : it.onSelect}
     >
       {children}
@@ -153,7 +180,7 @@ function row(it: ContextMenuItem): ElementSpec {
  * are the floating host's job; this is the panel the host mounts.
  */
 export function ContextMenu(props: ContextMenuProps): ElementSpec {
-  const style: StyleObject = { ...PANEL_STYLE, ...(props.style ?? {}) };
+  const style: StyleObject = { ...PANEL_STYLE, ...props.style };
   return (
     <Box role="menu" data-context-menu="" style={style}>
       {props.items.map(row)}

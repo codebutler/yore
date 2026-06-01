@@ -4,13 +4,23 @@ import type { ElementSpec } from "../types.ts";
 
 // Spec-output tests: ListTile is an emotion-styled <div> (role=option) carrying
 // a [data-list-tile] hook, composing the listTileRecipe layout axis over a Box
-// with an Icon + Label child. Selection is a [data-selected] data-attr +
+// with a glyph box + Label child. Selection is a [data-selected] data-attr +
 // accent-tint emotion — NOT the v1 `.is-selected` class. Assert tag/hooks, the
-// recipe layout values, the selected tint, glyph sizing, label/child forward,
-// token-only colors, and no class. Visual rendering is the spec-page baseline.
+// recipe layout values, the selected tint, the v1 `.cb-glyph` glyph box (28/24
+// grid, 18/18 list, accent-0.85 tint, solid currentColor inner square),
+// label/child forward, token-only colors, and no class. Visual rendering is the
+// spec-page baseline.
 
 function children(t: ElementSpec): ElementSpec[] {
   return (t.children as ElementSpec[]).filter((c) => c && (c as ElementSpec)._pcui === "el");
+}
+
+// The glyph child is the `.cb-glyph` wrapper; its single element child is the
+// inner solid square (`.cb-glyph > .px-icon`). A lone child is stored as the
+// spec itself (not wrapped in an array), so normalize before reading.
+function innerGlyph(wrap: ElementSpec): ElementSpec {
+  const kids = Array.isArray(wrap.children) ? wrap.children : [wrap.children];
+  return (kids as ElementSpec[]).filter((c) => c && (c as ElementSpec)._pcui === "el")[0];
 }
 
 test("ListTile → div, role=option, [data-list-tile], grid default", () => {
@@ -38,22 +48,35 @@ test("list layout = horizontal row (icon left of label)", () => {
   });
 });
 
-test("composes Icon glyph + Label name; label text forwards", () => {
+test("composes a `.cb-glyph` box + Label name; label text forwards", () => {
   const t = ListTile({ icon: "folder", label: "Pictures" });
   const kids = children(t);
-  // [Icon span, Label span]
+  // [glyph wrapper div, Label span]
   expect(kids).toHaveLength(2);
-  expect(kids[0].tag).toBe("span"); // Icon
-  expect(String(kids[0].style!.mask)).toContain("folder.svg");
+  expect(kids[0].tag).toBe("div"); // glyph wrapper
+  // v1 `.cb-glyph` tints the box with accent at 0.85, the glyph inherits it.
+  expect(kids[0].style!.color).toBe("rgb(var(--c-accent) / 0.85)");
   expect(kids[1].tag).toBe("span"); // Label
   expect(kids[1].children).toBe("Pictures");
 });
 
-test("glyph sizes per layout (32px grid / 18px list), matching v1", () => {
+test("glyph box sizes per layout (28/24 grid, 18/18 list), matching v1 .cb-glyph", () => {
   const grid = children(ListTile({ icon: "folder", label: "x" }))[0];
-  expect(grid.style).toMatchObject({ width: "32px", height: "32px" });
+  // Outer wrapper = v1 --cb-glyph-size (28px); inner solid square = --cb-glyph-icon (24px).
+  expect(grid.style).toMatchObject({ width: "28px", height: "28px" });
+  expect(innerGlyph(grid).style).toMatchObject({ width: "24px", height: "24px" });
   const list = children(ListTile({ icon: "folder", label: "x", layout: "list" }))[0];
   expect(list.style).toMatchObject({ width: "18px", height: "18px" });
+  expect(innerGlyph(list).style).toMatchObject({ width: "18px", height: "18px" });
+});
+
+test("inner glyph is a solid currentColor square (v1 undefined-px-icon fallback)", () => {
+  // v1's file-tile sample uses `px-file`, which css/icons.css never defines, so
+  // the masked .px-icon falls back to a solid currentColor fill — reproduced as
+  // the inner square's `background: currentColor` (no mask).
+  const inner = innerGlyph(children(ListTile({ icon: "file", label: "report.txt" }))[0]);
+  expect(inner.style!.background).toBe("currentColor");
+  expect(inner.style!.mask).toBeUndefined();
 });
 
 test("icon is optional — label-only tile renders just the Label", () => {

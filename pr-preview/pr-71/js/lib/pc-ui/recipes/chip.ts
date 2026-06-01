@@ -28,11 +28,16 @@ export const chipRecipe = defineRecipe({
     padding: "1px 4px 1px 8px",
     borderRadius: "10px",
     fontSize: "12px",
-    lineHeight: "1.4",
+    // v1's `.cal-editor-attendee-chip` sets no line-height — the span inherits
+    // the body's default (`normal`), so the pill is exactly its 12px content +
+    // `normal` leading + 1px×2 padding + 1px×2 border tall. Forcing 1.4 here
+    // inflated the height ~2.4px, which read as a vertical-offset border ring in
+    // the diff. Match v1: `normal`.
+    lineHeight: "normal",
     border: "1px solid transparent",
+    // v1 inherits the body foreground (base.css `body { color: rgb(var(--c-fg)
+    // / 0.9) }`) — restated here so the chip renders identically in any host.
     color: "rgb(var(--c-fg) / 0.9)",
-    userSelect: "none",
-    whiteSpace: "nowrap",
   },
   variants: {
     // The calendar attendee chip — accent-tinted fill + accent border.

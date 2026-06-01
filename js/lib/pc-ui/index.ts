@@ -41,6 +41,10 @@ export { ToolButton } from "./widgets/tool-button.ts";
 export type { ToolButtonProps } from "./widgets/tool-button.ts";
 export { ListTile } from "./widgets/list-tile.ts";
 export type { ListTileProps, ListTileLayout } from "./widgets/list-tile.ts";
+// ListView is host-realm (pc-ui-dom) — needs the scroll container + scrollTop
+// signal — but returns an inert spec, so the compartment gets a pure builder.
+export { ListView } from "/js/lib/pc-ui-dom/widgets/list-view.ts";
+export type { ListViewProps } from "/js/lib/pc-ui-dom/widgets/list-view.ts";
 export { Tree } from "./widgets/tree.ts";
 export type { TreeProps, TreeNode, TreeSelectDetail, TreeToggleDetail } from "./widgets/tree.ts";
 export { FormField } from "./widgets/form-field.ts";

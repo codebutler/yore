@@ -50,6 +50,11 @@ export interface WindowEntry {
   // App key-handler bridge: refreshed on activation (capture-phase shortcut
   // priority, Task 8 Step 5). Stored opaque; the Window widget owns wiring.
   keyHandler?: ((e: KeyboardEvent) => boolean) | null;
+  // Programmatic close: the Window widget's own close() (runs onBeforeClose →
+  // popModal → cluster cascade → unregister → el.remove → onClose). Stored so a
+  // host-realm caller that only has the instanceKey (the dialog host, a Quit
+  // action) can trigger the SAME teardown the × button does — see closeWindow().
+  close?: () => void | Promise<void>;
 }
 
 // ── Registry + stack state ─────────────────────────────────────────────────
@@ -93,6 +98,14 @@ export function unregisterWindow(instanceKey: string): void {
 
 export function getWindow(instanceKey: string): WindowEntry | undefined {
   return entries.get(instanceKey);
+}
+
+// Programmatically close a window by key — triggers the SAME teardown path as
+// the titlebar × (onBeforeClose guard, modal pop, cluster cascade, onClose). A
+// no-op if the key is unknown. Used by the dialog host (OK/Cancel resolve →
+// close) and any "Quit"/"Done" affordance that closes a window it didn't build.
+export function closeWindow(instanceKey: string): void {
+  void entries.get(instanceKey)?.close?.();
 }
 
 export function listWindows(): WindowEntry[] {

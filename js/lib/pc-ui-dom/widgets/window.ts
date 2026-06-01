@@ -80,6 +80,9 @@ export interface WindowProps {
   noClose?: boolean;
   noMinimize?: boolean;
   noMaximize?: boolean;
+  // Suppress the titlebar roll-up/collapse affordance (dialogs, Butler — a modal
+  // shouldn't roll up). Parallel to noMinimize/noMaximize.
+  noCollapse?: boolean;
   noTitlebar?: boolean;
   noResize?: boolean;
   resizeY?: boolean;
@@ -207,7 +210,7 @@ export function resolveWindowChrome(props: WindowProps, instanceKey: string): Re
     showClose: titlebar && props.noClose !== true && !isSubordinate(props),
     showMinimize: titlebar && props.noMinimize !== true && !isSubordinate(props),
     showMaximize: titlebar && props.noMaximize !== true && !isSubordinate(props),
-    showCollapse: titlebar,
+    showCollapse: titlebar && props.noCollapse !== true,
     resize: props.noResize !== true,
     resizeAxis: props.resizeY === true ? "y" : "both",
     dragAnywhere: props.dragAnywhere === true,
@@ -620,6 +623,10 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     minimized: props.minimized === true,
     onActivate: props.onActivate,
     onDeactivate: props.onDeactivate,
+    // Expose the local close() so window-manager.closeWindow(key) can trigger
+    // the full teardown for a caller that only holds the instanceKey (dialog
+    // host OK/Cancel, a Quit action).
+    close,
   };
   registerWindow(entry);
   if (props.minimized) el.style.display = "none";

@@ -52,6 +52,23 @@ export const EVENT_PROP_TO_KEY: Record<string, string> = {
   onInput: "input",
 };
 
+// Pick the `data-*` / `aria-*` keys present on a component primitive's props so
+// they can be spread onto its inner intrinsic element — the JSX rest-key path
+// then forwards them into the emitted spec's `attrs`. Lets a widget set selector
+// hooks / accessibility attrs directly on JSX (`<Box data-active="">`) instead of
+// mutating `spec.attrs` after building. `undefined` values are dropped (so a
+// conditional `data-active={on ? "" : undefined}` omits the attr when off).
+export function dataAriaAttrs(props: object): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const bag = props as Record<string, unknown>;
+  for (const k of Object.keys(bag)) {
+    if ((k.startsWith("data-") || k.startsWith("aria-")) && bag[k] !== undefined) {
+      out[k] = bag[k];
+    }
+  }
+  return out;
+}
+
 function collectEvents(props: Record<string, unknown>): Record<string, EventHandler> | undefined {
   const on: Record<string, EventHandler> = {};
   for (const [prop, key] of Object.entries(EVENT_PROP_TO_KEY)) {

@@ -60,6 +60,9 @@ export interface TreeNode {
   label: string;
   count?: number;
   children?: TreeNode[];
+  // Optional glyph drawn before the label (v1 cb-tree's node `icon`, e.g.
+  // "px-folder" / "px-computer"). 16px, matching v1's `.cb-tree-icon`.
+  icon?: string;
 }
 
 export interface TreeSelectDetail {
@@ -134,6 +137,9 @@ const TWIST_STYLE: StyleObject = {
   "&:hover": { opacity: 1 },
 };
 
+// Node glyph — v1's `.cb-tree-icon` (16px box, no shrink).
+const ICON_STYLE: StyleObject = { flex: "0 0 16px", width: "16px", height: "16px" };
+
 // Leaf spacer — reserves the twist's width so leaf labels align with branch
 // labels at the same depth (v1's `.cb-tree-leaf-spacer`).
 const SPACER_STYLE: StyleObject = {
@@ -151,7 +157,9 @@ function labelStyle(isBranch: boolean): StyleObject {
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
-    ...(isBranch ? { fontWeight: 600 } : {}),
+    // v1's `--cb-tree-branch-weight` (default 600); a host can flatten the
+    // branch emphasis by setting the var on the Tree root (Filer sets `normal`).
+    ...(isBranch ? { fontWeight: "var(--cb-tree-branch-weight, 600)" } : {}),
   };
 }
 
@@ -188,19 +196,28 @@ function buildRow(node: TreeNode, depth: number, props: TreeProps): ElementSpec 
         role: "button",
         tabIndex: -1,
         style: TWIST_STYLE,
+        // stopPropagation so a twist click ONLY toggles — it must not bubble to
+        // the row's select handler (v1 hit-tested `dataset.role === 'twist'`).
         onClick: onToggle
-          ? () => onToggle({ id: node.id, node, expanded: !isExpanded })
+          ? (e?: MouseEvent) => {
+              e?.stopPropagation();
+              onToggle({ id: node.id, node, expanded: !isExpanded });
+            }
           : undefined,
         children: Icon({ name: isExpanded ? "chevron-down" : "chevron-right", size: 14 }),
       })
     : Box({ style: SPACER_STYLE });
+
+  // Optional node glyph between the twist/spacer and the label (v1's
+  // `.cb-tree-icon`, 16px). Folder/computer glyphs in Filer's tree, etc.
+  const iconNode: ElementSpec | null = node.icon ? Icon({ name: node.icon, size: 16, style: ICON_STYLE }) : null;
 
   const labelNode = Label({ size: "md", style: labelStyle(isBranch), children: node.label || "" });
 
   const countNode: ElementSpec | null =
     node.count != null ? Box({ style: COUNT_STYLE, children: `(${node.count})` }) : null;
 
-  const children: WidgetTree = [lead, labelNode, ...(countNode ? [countNode] : [])];
+  const children: WidgetTree = [lead, ...(iconNode ? [iconNode] : []), labelNode, ...(countNode ? [countNode] : [])];
 
   // Row click → select. v1 auto-expands a collapsed branch when its label/row is
   // clicked ("show me what's in here"); we surface the post-select expand by

@@ -144,6 +144,27 @@ try{
   s=await read();
   check("list-mode row dblclick navigates", s.crumbs.includes("/Home/Documents"), JSON.stringify(s.crumbs));
 
+  // --- 7. tree sidebar: present, lazy-loaded, navigates, toggles -----------
+  let tree=await page.evaluate(()=>({
+    hasTree:!!globalThis.__h.shadowRoot.querySelector("[data-tree]"),
+    nodes:[...globalThis.__h.shadowRoot.querySelectorAll("[data-node-id]")].map(n=>n.getAttribute("data-node-id")),
+  }));
+  console.log("tree nodes:",JSON.stringify(tree.nodes));
+  check("sidebar tree present (PC root + /Home)", tree.hasTree && tree.nodes.includes("/") && tree.nodes.includes("/Home"), JSON.stringify(tree.nodes));
+  check("tree lazy-loaded /Home's subfolders (reveal of current path)", tree.nodes.includes("/Home/Documents"));
+  // click the /Home tree row → navigate up to /Home
+  await page.evaluate(()=>globalThis.__h.shadowRoot.querySelector('[data-node-id="/Home"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  for(let i=0;i<6;i++)await raf(page); await page.waitForTimeout(120);
+  s=await read();
+  check("tree node click navigates", s.crumbs.length===2 && s.crumbs[1]==="/Home", JSON.stringify(s.crumbs));
+  // toggle the sidebar off then on
+  await page.evaluate(()=>globalThis.__h.shadowRoot.querySelector("[data-sidebar-toggle]").dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  for(let i=0;i<4;i++)await raf(page); await page.waitForTimeout(60);
+  check("sidebar toggle hides the tree", await page.evaluate(()=>!globalThis.__h.shadowRoot.querySelector("[data-tree]")));
+  await page.evaluate(()=>globalThis.__h.shadowRoot.querySelector("[data-sidebar-toggle]").dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  for(let i=0;i<4;i++)await raf(page); await page.waitForTimeout(60);
+  check("sidebar toggle shows the tree again", await page.evaluate(()=>!!globalThis.__h.shadowRoot.querySelector("[data-tree]")));
+
   check("no console/page errors", errs.length===0, errs.join(" | "));
   await page.screenshot({path:join(REPO,"scripts","visual","filer-v2.png")});
   await browser.close();

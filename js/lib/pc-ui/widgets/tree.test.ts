@@ -124,11 +124,12 @@ test("leaf row = spacer + Label (no twist, no aria-expanded); count optional", (
   expect(elChildren(leafWithCount)[2].children).toBe("(2)");
 });
 
-test("branch label is emphasized (font-weight 600); leaf label is not", () => {
+test("branch label is emphasized (--cb-tree-branch-weight, default 600); leaf is not", () => {
   const rows = elChildren(Tree({ nodes: SAMPLE, expanded: new Set(["a"]) }));
   const branchLabel = elChildren(rows[0])[1];
   const leafLabel = elChildren(rows[1])[1];
-  expect(branchLabel.style!.fontWeight).toBe(600);
+  // v1's `--cb-tree-branch-weight` hook (default 600); a host can flatten it.
+  expect(branchLabel.style!.fontWeight).toBe("var(--cb-tree-branch-weight, 600)");
   expect(leafLabel.style!.fontWeight).toBeUndefined();
 });
 

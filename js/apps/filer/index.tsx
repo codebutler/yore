@@ -7,15 +7,17 @@
 // SCOPE: browse + select + New Folder (prompt) + Move to Trash (confirm) +
 // Open-folder + an icons/list view toggle (the choice persists via pc-os/storage,
 // like v1's localStorage). Folder background / entry context menus are wired.
-// DEFERRED until cross-app file-open lands (noted): Rename (needs a pc-os/vfs
-// rename op, not in the documented surface), Get Info, opening a FILE in its
-// owning app, the tree sidebar, Find, drag/drop. Faithful to v1 js/apps/filer/ +
-// js/folder-view.js + css/cb-view-toggle.css.
-import { Window, Box, Statusbar, FolderView, PathBar, Icon, Text, createSignal } from "pc-ui";
+// The left tree sidebar (lazy-loaded VFS folders, ./tree-sidebar.ts) toggles via
+// the statusbar button. DEFERRED until cross-app file-open lands (noted): Rename
+// (needs a pc-os/vfs rename op, not in the documented surface), Get Info, opening
+// a FILE in its owning app, Find, drag/drop. Faithful to v1 js/apps/filer/ +
+// js/folder-view.js + css/cb-view-toggle.css + css/cb-tree.css.
+import { Window, Box, Statusbar, FolderView, PathBar, Icon, Text, createSignal, createEffect } from "pc-ui";
 import type { FolderEntry } from "pc-ui";
 import { openContextMenu } from "pc-os/menu";
 import { mkdir, moveToTrash } from "pc-os/vfs";
 import { promptDialog, confirmDialog } from "pc-os/dialog";
+import { createFilerTree } from "./tree-sidebar.ts";
 
 type ViewMode = "icons" | "list";
 
@@ -31,6 +33,9 @@ export function App() {
   // needs reconciling first, so this is in-session only for now.
   const [view, setView] = createSignal("icons");
   const setViewMode = (m: ViewMode): void => setView(m);
+  // Folder-tree sidebar (default visible, like v1). In-session visibility —
+  // persistence is blocked on the pc-os/storage typing gap (see view mode).
+  const [sidebarOpen, setSidebarOpen] = createSignal(true);
   // Current listing — kept for unique New-Folder naming (FolderView owns the
   // fetch; onList hands us the sorted entries each refresh).
   let entries: FolderEntry[] = [];
@@ -55,6 +60,15 @@ export function App() {
     const i = p.lastIndexOf("/");
     if (i > 0) goTo(p.slice(0, i));
   };
+
+  // Folder-tree sidebar controller (lazy-loads folders from the VFS). Selecting
+  // a node navigates; reveal() expands the ancestors of the current path so the
+  // tree mirrors the main pane as it navigates (createEffect owned by the render
+  // root tracks path()).
+  const tree = createFilerTree({ onNavigate: goTo, currentPath: () => path() });
+  createEffect(() => {
+    void tree.reveal(path());
+  });
 
   // New Folder — prompt for a name (defaulting to the first free "untitled
   // folder[ N]" among the current entries), then mkdir. vfs.subscribe re-lists
@@ -149,8 +163,55 @@ export function App() {
       children: [vtBtn("px-bulletlist", "list", "List view", true), vtBtn("px-grid-2x2", "icons", "Icon view", false)],
     });
 
+  // Tree sidebar (left rail) — faithful to v1 .cb-filer-sidebar (bordered,
+  // faint accent tint). Holds the reactive Tree (tree.render accessor child).
+  const sidebar = () =>
+    Box({
+      style: {
+        flex: "0 0 168px",
+        minWidth: 0,
+        minHeight: 0,
+        display: "flex",
+        borderRight: "1px solid rgb(var(--c-accent) / 0.3)",
+        background: "rgb(var(--c-accent) / 0.03)",
+        padding: "4px 0",
+      },
+      children: tree.render,
+    });
+
+  // Statusbar sidebar toggle (left of the item count) — v1 .cb-filer-sidebar-toggle.
+  const sidebarToggle = () => {
+    const open = sidebarOpen() as boolean;
+    const spec = Box({
+      role: "button",
+      tabIndex: 0,
+      style: {
+        flex: "0 0 auto",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        marginRight: "6px",
+        padding: "1px 3px",
+        border: 0,
+        background: "transparent",
+        color: open ? "rgb(var(--c-accent))" : "inherit",
+        cursor: "var(--cursor-pointer)",
+        "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
+      },
+      onClick: () => setSidebarOpen(!(sidebarOpen() as boolean)),
+      children: Icon({ name: "px-sidebar", size: 15 }),
+    });
+    spec.attrs = {
+      ...(spec.attrs ?? {}),
+      "aria-label": open ? "Hide sidebar" : "Show sidebar",
+      "data-sidebar-toggle": "",
+      ...(open ? { "data-active": "" } : {}),
+    };
+    return spec;
+  };
+
   return (
-    <Window title="Filer" width={520} height={400} singleton>
+    <Window title="Filer" width={580} height={400} singleton>
       <Box style={{ display: "flex", flexDirection: "column", height: "100%" }}>
         <Box style={{ display: "flex", gap: "6px", padding: "6px", flex: "0 0 auto" }}>
           <PathBar
@@ -165,23 +226,28 @@ export function App() {
           />
           {() => viewToggle()}
         </Box>
-        <FolderView
-          path={() => path()}
-          viewMode={() => view() as ViewMode}
-          multi
-          onOpen={(entry: FolderEntry) => {
-            if (entry.type === "folder") goTo(entry.path);
-          }}
-          onList={(es: FolderEntry[]) => {
-            entries = es;
-            setCount(es.length);
-          }}
-          onSelectionChange={(paths: Set<string>) => setSelCount(paths.size)}
-          onContextMenu={(entry: FolderEntry | null, x: number, y: number) =>
-            entry ? entryMenu(entry, x, y) : bgMenu(x, y)
-          }
-        />
+        <Box style={{ display: "flex", flexDirection: "row", flex: "1 1 auto", minHeight: 0 }}>
+          {() => ((sidebarOpen() as boolean) ? sidebar() : null)}
+          <FolderView
+            path={() => path()}
+            viewMode={() => view() as ViewMode}
+            multi
+            style={{ flex: "1 1 auto", minWidth: 0 }}
+            onOpen={(entry: FolderEntry) => {
+              if (entry.type === "folder") goTo(entry.path);
+            }}
+            onList={(es: FolderEntry[]) => {
+              entries = es;
+              setCount(es.length);
+            }}
+            onSelectionChange={(paths: Set<string>) => setSelCount(paths.size)}
+            onContextMenu={(entry: FolderEntry | null, x: number, y: number) =>
+              entry ? entryMenu(entry, x, y) : bgMenu(x, y)
+            }
+          />
+        </Box>
         <Statusbar selectable>
+          {() => sidebarToggle()}
           <Text>{() => status()}</Text>
         </Statusbar>
       </Box>

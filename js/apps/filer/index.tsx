@@ -12,7 +12,8 @@
 import { Window, Box, Text, Statusbar, FolderView, PathBar, createSignal } from "pc-ui";
 import type { FolderEntry } from "pc-ui";
 import { openContextMenu } from "pc-os/menu";
-import { mkdir } from "pc-os/vfs";
+import { mkdir, moveToTrash } from "pc-os/vfs";
+import { promptDialog, confirmDialog } from "pc-os/dialog";
 
 export function App() {
   // History stack + cursor — Filer owns history; PathBar reports intent.
@@ -45,16 +46,34 @@ export function App() {
     if (i > 0) goTo(p.slice(0, i));
   };
 
-  // New Folder — pick the first free "untitled folder[ N]" among the current
-  // entries, mkdir it. vfs.subscribe re-lists the view (no manual refresh).
+  // New Folder — prompt for a name (defaulting to the first free "untitled
+  // folder[ N]" among the current entries), then mkdir. vfs.subscribe re-lists
+  // the view (no manual refresh). Cancelling the prompt aborts.
   const newFolder = async (): Promise<void> => {
     const names = new Set(entries.map((e) => (e.label || e.name).toLowerCase()));
-    let name = "untitled folder";
-    for (let n = 2; names.has(name.toLowerCase()); n++) name = `untitled folder ${n}`;
+    let suggested = "untitled folder";
+    for (let n = 2; names.has(suggested.toLowerCase()); n++) suggested = `untitled folder ${n}`;
+    const name = await promptDialog("Folder name:", { title: "New Folder", defaultValue: suggested });
+    if (name == null || name === "") return;
     try {
       await mkdir(`${path()}/${name}`);
     } catch (err) {
       console.error("[filer] New Folder failed", err);
+    }
+  };
+
+  // Move to Trash — confirm, then moveToTrash. The view re-lists via subscribe.
+  const trashEntry = async (entry: FolderEntry): Promise<void> => {
+    const label = entry.label || entry.name;
+    const ok = await confirmDialog(`Move "${label}" to the Trash?`, {
+      title: "Move to Trash",
+      okLabel: "Move to Trash",
+    });
+    if (!ok) return;
+    try {
+      await moveToTrash(entry.path);
+    } catch (err) {
+      console.error("[filer] Move to Trash failed", err);
     }
   };
 
@@ -77,6 +96,7 @@ export function App() {
       },
       { separator: true },
       { label: "New Folder", icon: "px-folder-plus", onClick: () => void newFolder() },
+      { label: "Move to Trash", icon: "px-trash", onClick: () => void trashEntry(entry) },
     ]);
   };
 

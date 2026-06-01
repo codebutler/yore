@@ -25,6 +25,10 @@ try{
     const vfs=globalThis.__pcBoot.vfs;
     try{ await vfs.mkdir("/Home/Documents"); }catch{}
     globalThis.__h=await globalThis.__pcBoot.launchApp("filer");
+    // dialog helpers (the dialog mounts in its OWN body-level host shadow)
+    globalThis.__dlg=()=>[...document.body.children].map(d=>d.shadowRoot).filter(Boolean).find(sr=>sr.querySelector("[data-modal]"));
+    globalThis.__dbtn=(label)=>{const d=globalThis.__dlg();return d?[...d.querySelectorAll('[role="button"]')].find(b=>b.textContent.trim()===label):null;};
+    globalThis.__menuitem=(label)=>[...document.querySelectorAll('[role="menuitem"]')].find(m=>m.textContent.trim()===label);
   });
   for(let i=0;i<8;i++)await raf(page); await page.waitForTimeout(150);
 
@@ -54,7 +58,7 @@ try{
   s=await read();
   check("status reflects selection", /, 1 selected$/.test(s.status||""), "status="+JSON.stringify(s.status));
 
-  // --- 3. New Folder via the background context menu -----------------------
+  // --- 3. New Folder via the background context menu → prompt dialog -------
   const before=(await read()).tiles;
   await page.evaluate(()=>{
     const root=globalThis.__h.shadowRoot;
@@ -63,26 +67,43 @@ try{
     grid.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,clientX:r.x+r.width-20,clientY:r.y+r.height-20}));
   });
   await raf(page); await page.waitForTimeout(80);
-  const menu=await page.evaluate(()=>{
-    const items=[...document.querySelectorAll('[role="menuitem"]')].map(m=>m.textContent.trim());
-    return {items};
-  });
-  console.log("bg menu:",JSON.stringify(menu.items));
-  check("background context menu offers New Folder", menu.items.includes("New Folder"));
-  // click it
-  const made=await page.evaluate(async()=>{
-    const item=[...document.querySelectorAll('[role="menuitem"]')].find(m=>m.textContent.trim()==="New Folder");
-    if(!item) return {noItem:true};
-    item.dispatchEvent(new MouseEvent("click",{bubbles:true}));
+  check("background context menu offers New Folder", await page.evaluate(()=>!!globalThis.__menuitem("New Folder")));
+  // click New Folder → a prompt dialog opens; type a name + OK
+  await page.evaluate(()=>globalThis.__menuitem("New Folder").dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  for(let i=0;i<6;i++)await raf(page); await page.waitForTimeout(150);
+  const promptUp=await page.evaluate(()=>{
+    const d=globalThis.__dlg(); const input=d&&d.querySelector("input");
+    if(!input) return {noInput:true};
+    input.value="My New Folder"; input.dispatchEvent(new Event("input",{bubbles:true}));
+    globalThis.__dbtn("OK").dispatchEvent(new MouseEvent("click",{bubbles:true}));
     return {};
   });
-  for(let i=0;i<8;i++)await raf(page); await page.waitForTimeout(180);
+  check("New Folder opens a prompt dialog", !promptUp.noInput);
+  for(let i=0;i<8;i++)await raf(page); await page.waitForTimeout(200);
   s=await read();
-  const hasUntitled=await page.evaluate(()=>[...globalThis.__h.shadowRoot.querySelectorAll("[data-path]")].some(t=>/untitled folder/i.test(t.textContent||"")));
-  check("New Folder created (tile count grew)", s.tiles===before+1, `before=${before} after=${s.tiles}`);
-  check("a new 'untitled folder' tile appeared", hasUntitled);
+  const hasNamed=await page.evaluate(()=>[...globalThis.__h.shadowRoot.querySelectorAll("[data-path]")].some(t=>(t.textContent||"").includes("My New Folder")));
+  check("New Folder created with the typed name (count grew)", s.tiles===before+1 && hasNamed, `before=${before} after=${s.tiles} named=${hasNamed}`);
 
-  // --- 4. navigate into Documents via dblclick -----------------------------
+  // --- 4. Move to Trash via the entry menu → confirm dialog ----------------
+  const beforeTrash=(await read()).tiles;
+  await page.evaluate(()=>{
+    const root=globalThis.__h.shadowRoot;
+    const t=[...root.querySelectorAll("[data-path]")].find(x=>(x.textContent||"").includes("My New Folder"));
+    const r=t.getBoundingClientRect();
+    t.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,clientX:r.x+5,clientY:r.y+5}));
+  });
+  await raf(page); await page.waitForTimeout(80);
+  check("entry menu offers Move to Trash", await page.evaluate(()=>!!globalThis.__menuitem("Move to Trash")));
+  await page.evaluate(()=>globalThis.__menuitem("Move to Trash").dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  for(let i=0;i<6;i++)await raf(page); await page.waitForTimeout(150);
+  check("Move to Trash opens a confirm dialog", await page.evaluate(()=>!!globalThis.__dlg()));
+  await page.evaluate(()=>globalThis.__dbtn("Move to Trash").dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  for(let i=0;i<8;i++)await raf(page); await page.waitForTimeout(220);
+  s=await read();
+  const gone=await page.evaluate(()=>![...globalThis.__h.shadowRoot.querySelectorAll("[data-path]")].some(t=>(t.textContent||"").includes("My New Folder")));
+  check("confirmed Move to Trash removes the entry (count shrank)", s.tiles===beforeTrash-1 && gone, `before=${beforeTrash} after=${s.tiles} gone=${gone}`);
+
+  // --- 5. navigate into Documents via dblclick -----------------------------
   await page.evaluate(()=>{
     const root=globalThis.__h.shadowRoot;
     const t=[...root.querySelectorAll("[data-path]")].find(x=>x.getAttribute("data-path")==="/Home/Documents");

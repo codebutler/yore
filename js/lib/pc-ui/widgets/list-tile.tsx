@@ -68,6 +68,12 @@ const ITEM_SELECTED_STYLE: StyleObject = {
 // centered, line-height 1.1); list is a single ellipsized line that fills the row.
 const LABEL_STYLE: Record<ListTileLayout, StyleObject> = {
   grid: {
+    // v1's `.cb-folder-view-name` is a `<div>` (block); the Label widget renders
+    // a `<span>` (inline). Inline vs block resolves the `line-height: 1.1` line
+    // box's half-leading to a different sub-pixel baseline, which fringes the
+    // glyph anti-aliasing in the pixel diff. Force `display: block` so the name's
+    // baseline math matches v1's div exactly.
+    display: "block",
     fontSize: "13px",
     color: "rgb(var(--c-fg) / 0.85)",
     textAlign: "center",
@@ -153,9 +159,16 @@ export function ListTile(props: ListTileProps): ElementSpec {
     ...(props.children == null ? [] : [props.children]),
   ];
 
-  const spec = (
+  // [data-list-tile] marks the tile; [data-selected] is the selection query hook
+  // (FolderView's marquee / keyboard nav / tests find selected tiles by it) — NOT
+  // the v1 `.is-selected` class. Both are set directly on the JSX (the
+  // dataAriaAttrs rest-key path forwards them into attrs); a conditional
+  // `data-selected={… : undefined}` omits the attr entirely when unselected.
+  return (
     <Box
       role="option"
+      data-list-tile=""
+      data-selected={selected ? "" : undefined}
       style={style}
       class={props.class}
       onClick={props.onClick}
@@ -167,14 +180,4 @@ export function ListTile(props: ListTileProps): ElementSpec {
       {children}
     </Box>
   ) as ElementSpec;
-
-  // [data-selected] is the selection query hook (FolderView's marquee / keyboard
-  // nav / tests find selected tiles by it) — NOT the v1 `.is-selected` class.
-  // Box's spec builder only carries the BOX_ATTRS allowlist, so stamp it here.
-  spec.attrs = {
-    ...spec.attrs,
-    "data-list-tile": "",
-    ...(selected ? { "data-selected": "" } : {}),
-  };
-  return spec;
 }

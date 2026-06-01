@@ -63,7 +63,16 @@ export interface ContextMenuProps {
 // `.cb-context-menu` is not flex), so rows stack on the normal block flow and
 // inherit v1's exact vertical metrics. min-width 120px, accent hairline border +
 // offset accent shadow, window-background fill, VT323/14. ──
+//
+// box-sizing: border-box is LOAD-BEARING. v1 chrome runs under base.css's global
+// `* { box-sizing: border-box }`, so its `min-width: 120px` is the BORDER-box
+// width (the 1px border lives inside the 120px). v2 emotion-realized widgets have
+// no such global reset and default to content-box — without this pin, the 1px
+// border sits OUTSIDE the 120px min-width, rendering a 122px-wide panel (2px too
+// wide), which reads as a panel-position + width shift across the whole diff.
+// Same fix the window titlebar / table / webview widgets carry.
 const PANEL_STYLE: StyleObject = {
+  boxSizing: "border-box",
   minWidth: "120px",
   border: "1px solid rgb(var(--c-accent) / 0.55)",
   background: "var(--bg-window)",

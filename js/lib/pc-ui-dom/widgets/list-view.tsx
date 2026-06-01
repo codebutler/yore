@@ -32,15 +32,29 @@ function listRowStyle(index: number, selected: boolean): StyleObject {
   // `tbody tr.is-selected { background: rgb(var(--c-accent) / 0.22); }`),
   // overriding the odd-stripe; unselected rows keep the odd/even stripe. The
   // hover fill (0.1) sits below the selected wash, so selected rows stay solid.
+  //
+  // `backgroundClip: padding-box` clips every row's fill to the padding box so
+  // it does NOT paint under the 1px bottom divider. v1's cb-table draws its
+  // border-collapsed `tbody tr` divider BETWEEN rows over the window bg, so the
+  // semi-transparent 0.12 divider reads as `accent/0.12 over bg`. The default
+  // border-box fill paints the row's own background under the border, which on a
+  // selected row composites the 0.12 divider over the 0.22 wash (a much darker
+  // line) and on a striped row over the 0.04 stripe — both diverging from v1.
+  // Clipping to the padding box lets the divider composite over bg on every row,
+  // matching v1's between-row hairline exactly.
+  // Use the `backgroundColor` LONGHAND (not the `background` shorthand) for the
+  // fills: the shorthand resets `background-clip` to its initial `border-box`,
+  // which would silently undo the padding-box clip below regardless of key order.
   return {
     borderBottom: "1px solid rgb(var(--c-accent) / 0.12)",
+    backgroundClip: "padding-box",
     ...(selected
-      ? { background: "rgb(var(--c-accent) / 0.22)" }
+      ? { backgroundColor: "rgb(var(--c-accent) / 0.22)" }
       : index % 2 === 0
-        ? { background: "rgb(var(--c-accent) / 0.04)" }
+        ? { backgroundColor: "rgb(var(--c-accent) / 0.04)" }
         : {}),
     "&:hover": {
-      ...(selected ? {} : { background: "rgb(var(--c-accent) / 0.1)" }),
+      ...(selected ? {} : { backgroundColor: "rgb(var(--c-accent) / 0.1)" }),
       cursor: "var(--cursor-pointer)",
     },
   };
@@ -99,6 +113,14 @@ const LIST_HEADER_STYLE: StyleObject = {
   backgroundImage:
     "linear-gradient(rgb(var(--c-accent) / 0.12), rgb(var(--c-accent) / 0.12))",
   borderBottom: "1px solid rgb(var(--c-accent) / 0.4)",
+  // Clip the band fill to the padding box so the 0.4 border-bottom composites
+  // over the window bg below, not over the tinted band above. v1's collapsed
+  // `thead th` draws its divider between the header and the first body row over
+  // bg (`accent/0.4 over bg`); a default border-box fill would paint the 0.12
+  // tint under the border and darken it (`accent/0.4 over the tinted band`),
+  // diverging from v1. (The window bg shows through the cleared border strip
+  // since the strip's backdrop is the same `var(--bg-window)`.)
+  backgroundClip: "padding-box",
   userSelect: "none",
 };
 
@@ -264,6 +286,16 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
             boxSizing: "border-box",
             display: "flex",
             alignItems: "center",
+            // v1's list rows render through a cb-table whose `td` carries
+            // `padding: 4px 10px` (css/cb-table.css) — the row's *cell* owns the
+            // horizontal inset, so the name glyph starts 10px in. The ROW (this
+            // td-equivalent) supplies that 10px here so the rendered cell content
+            // sits at v1's offset; vertical padding is unneeded since the row is a
+            // fixed `itemHeight` flex box that centers its content. Consumers
+            // render the bare ListTile cell (no per-tile horizontal pad) and
+            // inherit this inset, matching v1's box model.
+            paddingLeft: "10px",
+            paddingRight: "10px",
             ...listRowStyle(i, sel),
           }}
         >

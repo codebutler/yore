@@ -20,7 +20,9 @@
 //   .flick-btn   — bordered button (1px accent/0.4, var(--bg-window) bg, accent
 //                  fg, height 22, padding 0 10, VT323/14, letter-spacing 0.04em)
 //                  holding an 11px px-play glyph.
-//   .flick-seek-slot — flex:1 holding the seek track (cb-seek).
+//   .flick-seek-slot — flex:1 holding the seek track: a thin light groove plus
+//                  the playback head (the native range thumb parked at value=0),
+//                  an accent square pinned to the left of the track.
 //   .flick-progress  — right-aligned VT323/14 frame counter (accent/0.85,
 //                  letter-spacing 0.04em, min-width 96px), text "— / —".
 //
@@ -54,7 +56,9 @@ const TRANSPORT_PAD = "6px 8px";
 const BTN_HEIGHT = "22px";
 const BTN_PAD = "0 10px";
 const PLAY_GLYPH_SIZE = 11; // .flick-play-icon { font-size: 11px } → 1em box
-const SEEK_TRACK_HEIGHT = "4px";
+const SEEK_TRACK_HEIGHT = "2px"; // the native range groove the v1 gallery renders (a thin light track)
+const PLAYHEAD_W = "10px"; // native range thumb the v1 gallery shows at value=0 (left of the track)
+const PLAYHEAD_H = "14px";
 const PROGRESS_MIN_WIDTH = "96px";
 
 export function Video(props: VideoProps = {}): ElementSpec {
@@ -111,17 +115,24 @@ export function Video(props: VideoProps = {}): ElementSpec {
     </Box>
   );
 
-  // .flick-seek-slot — flex:1, holding the seek track (cb-seek look: a thin
-  // flex-fill track). The native slider's thumb/fill is the inner surface; the
-  // chrome we own is the track.
+  // .flick-seek-slot — flex:1, holding the seek track. The v1 gallery renders a
+  // native <input type=range> here, so its CHROME = a thin light groove with the
+  // playback head (the native range thumb) parked at the left at value=0. We
+  // re-create both: a relative track row carrying (1) the thin groove and (2) the
+  // playhead — an accent-filled square at the left edge, vertically centered in
+  // the row (matching the v1 reference: a ~10×14 thumb over a 2px groove).
   const seekSlot = (
     <Box
+      data-seek=""
       style={{
         flex: "1 1 auto",
+        position: "relative",
         display: "flex",
         alignItems: "center",
+        minHeight: PLAYHEAD_H, // reserve the playhead's height so the row doesn't collapse to the groove
       }}
     >
+      {/* the native range groove — a thin light track spanning the slot */}
       <Box
         style={{
           flex: "1 1 auto",
@@ -129,6 +140,23 @@ export function Video(props: VideoProps = {}): ElementSpec {
           background: "rgb(var(--c-accent) / 0.18)",
           border: "1px solid rgb(var(--c-accent) / 0.4)",
           boxSizing: "border-box",
+        }}
+      />
+      {/* the playback head — the native range thumb at value=0, an accent square
+          pinned to the left of the track and centered on the groove */}
+      <Box
+        data-playhead=""
+        style={{
+          position: "absolute",
+          left: "0",
+          top: "50%",
+          transform: "translateY(-50%)",
+          width: PLAYHEAD_W,
+          height: PLAYHEAD_H,
+          background: "rgb(var(--c-accent))",
+          border: "1px solid rgb(var(--c-accent) / 0.55)",
+          boxSizing: "border-box",
+          pointerEvents: "none",
         }}
       />
     </Box>
@@ -183,7 +211,7 @@ export function Video(props: VideoProps = {}): ElementSpec {
         background: "var(--bg-window)",
         border: "1px solid rgb(var(--c-accent) / 0.4)",
         overflow: "hidden",
-        ...(props.style ?? {}),
+        ...props.style,
       }}
     >
       {stage}

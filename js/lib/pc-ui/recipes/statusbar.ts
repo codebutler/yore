@@ -12,6 +12,15 @@ export const statusbarRecipe = defineRecipe({
   baseStyle: {
     display: "flex",
     alignItems: "center",
+    // Pin border-box so `minHeight` + `padding` resolve to a 26px total bar
+    // (padding eats into the min-height) — matching v1, where css/base.css's
+    // global `* { box-sizing: border-box }` reaches cb-statusbar. The v2 reset
+    // sets the same `*` rule, but the proven pixel-exact primitives
+    // (formControlStyle: Input/FileInput at 0.00%) pin it on the style anyway
+    // rather than trust the cross-shadow cascade; without it the bar renders
+    // content-box (min-height as content + padding ≈ 34px), ~9px too tall and
+    // off-center vs v1's 26px.
+    boxSizing: "border-box",
     minHeight: "26px",
     borderTop: "1px solid rgb(var(--c-accent) / 0.3)",
     padding: "4px 10px",

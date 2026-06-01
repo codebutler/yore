@@ -78,7 +78,12 @@ export function input(): ElementSpec {
   return pad(Input({ value: "Untitled", placeholder: "Enter name", style: { width: "180px", ...INPUT_STYLE } }));
 }
 export function textarea(): ElementSpec {
-  return pad(TextArea({ value: "Line one\nLine two", placeholder: "Notes…", rows: 3, style: { width: "200px", resize: "none", ...INPUT_STYLE } }));
+  // v1's textarea renders EMPTY with just the placeholder: boot.js sets the
+  // textarea's `value` via setAttribute("value", …), but a <textarea>'s displayed
+  // text comes from child text nodes — NOT a `value` attribute — so v1 shows the
+  // bare "Notes…" placeholder, no content. Match that: empty value + same
+  // placeholder (the 2-line value was a v2-only divergence).
+  return pad(TextArea({ value: "", placeholder: "Notes…", rows: 3, style: { width: "200px", resize: "none", ...INPUT_STYLE } }));
 }
 export function checkbox(): ElementSpec {
   return pad(
@@ -442,6 +447,11 @@ export function splitter(): ElementSpec {
       Box({
         style: {
           ...FONT,
+          // v1's left pane is border-box (the cb-split pane sizes its 90px
+          // flex-basis INCLUSIVE of its 8px padding + 1px border-right). Without
+          // border-box the pane grows to 107px content-box and shoves the seam
+          // ~17px right of v1. Match v1 exactly.
+          boxSizing: "border-box",
           flex: "0 0 90px",
           padding: "8px",
           background: "rgb(var(--c-accent) / 0.04)",
@@ -563,9 +573,14 @@ export function menu(): ElementSpec {
 export function contextMenu(): ElementSpec {
   // Manifest sample: Filer's openFileMenu (js/icon-menu.js:184) — the canonical
   // v1 file-icon context menu. Rendered statically (the floating host owns
-  // anchoring/animation), top-left in the ~200x140 cell.
+  // anchoring/animation). Centered in the ~200x140 cell to mirror v1's
+  // `.wstage` (flex center + padding) EXACTLY — same as the sibling menu()/
+  // popover() entries. A top-left wrapper lands the panel at a fractional x so
+  // its accent border + every glyph misregister by ~1px against v1's centered
+  // reference (a harness-fairness artifact, not a widget defect): that drove the
+  // whole-panel offset diff. Integer-centered, border + text land pixel-exact.
   return Box({
-    style: { padding: "8px", height: "100%", boxSizing: "border-box" },
+    style: { display: "flex", alignItems: "center", justifyContent: "center", height: "100%", padding: "8px", boxSizing: "border-box" },
     children: ContextMenu({
       items: [
         { label: "Open" },
@@ -593,21 +608,29 @@ export function listTile(): ElementSpec {
   });
 }
 export function listView(): ElementSpec {
+  // Feed the SAME glyph names v1's gallery list-view rows use (manifest sample:
+  // glyph "px-folder" / "px-file", piped through v1's glyphWrap). px-folder paints
+  // the folder outline; px-file has no --icon → the glyph box fills as the solid
+  // accent square (v1's undefined-glyph file render) — NOT a placeholder swatch.
   const rows = [
-    { icon: "folder", label: "Documents", selected: false },
-    { icon: "folder", label: "Pictures", selected: false },
-    { icon: "file", label: "notes.txt", selected: true },
+    { icon: "px-folder", label: "Documents", selected: false },
+    { icon: "px-folder", label: "Pictures", selected: false },
+    { icon: "px-file", label: "notes.txt", selected: true },
   ];
-  // v1 renders list mode through a cb-table: a "Name" header + 29px rows in a
-  // fixed 220×120 wrap with a 0.3-alpha accent border, centered in the cell. Match
-  // that box model exactly (the Cell already centers + applies the 6px stage pad).
+  // v1 renders list mode through a cb-table whose tbody rows have a ~30px pitch
+  // (4px/10px td padding + 15px VT323 line) in a 120px-tall wrap with a 0.3-alpha
+  // accent border, centered in the cell. v1's box renders 228px OUTER (the
+  // cb-table's intrinsic content forces the nominal 220px wrap wider), so it lands
+  // at left=6 in the 240px cell — NOT the 220px box v2 was producing (left=10, a
+  // 4px shift). Match v1's outer width (228px) so the centering lands the box at
+  // v1's left=6. The Cell centers + applies the 6px stage pad.
   return ListView({
     items: rows,
     layout: "list",
     header: "Name",
-    itemHeight: 29,
+    itemHeight: 30,
     isSelected: (r: { icon: string; label: string; selected: boolean }) => r.selected,
-    style: { width: "220px", height: "120px", border: "1px solid rgb(var(--c-accent) / 0.3)" },
+    style: { width: "228px", height: "120px", border: "1px solid rgb(var(--c-accent) / 0.3)" },
     renderItem: (r: { icon: string; label: string; selected: boolean }) =>
       ListTile({
         layout: "list",
@@ -615,11 +638,14 @@ export function listView(): ElementSpec {
         label: r.label,
         // v1 paints selection on the table ROW (cb-table `tr.is-selected`, 0.22),
         // NOT the name cell — so the wash comes from ListView's `isSelected` and
-        // the tile stays unselected (no extra cell tint to double up). Match v1's
-        // `td` box: 4px/10px padding, 15px VT323 text; the td owns the left inset,
-        // so the tile fills the row and supplies the cell padding here.
+        // the tile stays unselected (no extra cell tint to double up). v1's `td`
+        // owns the 10px left inset — now supplied by ListView's ROW (the
+        // td-equivalent) — so the tile adds NO horizontal padding (v1's
+        // `.cb-folder-view-list-name` has none); `padding: 0` clears the list
+        // recipe's nominal inset so the row's 10px is the sole inset. Just the
+        // 15px VT323 cell text remains app-specific here.
         selected: false,
-        style: { width: "100%", padding: "4px 10px", fontSize: "15px" },
+        style: { width: "100%", padding: 0, fontSize: "15px" },
       }),
   });
 }
@@ -635,10 +661,13 @@ export function virtualGrid(): ElementSpec {
   // 160px height, where it fills the cell width as the `flex: 1 1 auto` child of
   // the centering `.wstage` (and carries NO border — only the graph-paper bg). So
   // the v2 grid is the cell's direct flex child too — `flex: 1 1 auto` (fills the
-  // cell width) + the same fixed 160px height, NO border, and NO extra wrapper
-  // padding that would shift the grid off v1's offset. The 80px tiles + 8px gap +
-  // 10px padding come from the widget; cellWidth seeds the auto-fill track
-  // (clamped up to the 80px tile via minmax(…, max-content)).
+  // cell width → the auto-fill track lays the 4 tiles out as a 2-col grid, just
+  // like v1) + `alignSelf: stretch` + the same fixed 160px height, NO border, and
+  // NO extra wrapper padding. The round-3 swap to `flex: none` (dropping
+  // `alignSelf: stretch`) collapsed the grid to its natural single-column width
+  // and REGRESSED the diff 4.08% → 18.52%; reverted here to the ~4% config.
+  // The 80px tiles + 8px gap + 10px padding come from the widget; cellWidth seeds
+  // the auto-fill track.
   return ListView({
     items: tiles,
     layout: "grid",
@@ -699,12 +728,21 @@ export function table(): ElementSpec {
   // renders the same unsorted, chevron-free header → pixel parity (the widget's
   // box/typography/stripes already match perfectly; the only residual diff was the
   // chevron + the asc reorder this initialSort introduced).
+  // v1's table cell wrapper is a bare `width:260px;height:120px;overflow:auto` div
+  // with ZERO padding (boot.js `table`), centered by the cell. The v2 wrapper must
+  // mirror that box EXACTLY — no padding AND the same fixed 120px height. The prior
+  // `height:100%` filled the cell-inner (128px) so the table sat ~4px higher than
+  // v1's centered 120px box; pinning the wrapper to 260×120 makes the centering
+  // land the table on v1's pixels.
   return Box({
-    style: { padding: "8px", height: "100%", boxSizing: "border-box" },
+    style: { width: "260px", height: "120px", overflow: "auto", boxSizing: "border-box" },
     children: Table({
       columns: [
-        { id: "name", header: "Name", accessor: (r: { name: string }) => r.name },
-        { id: "size", header: "Size", accessor: (r: { size: string }) => r.size, align: "right" },
+        // Mirror the v1 gallery's explicit column widths (name=180, size=80, sum
+        // 260 = container) so the fixed-layout column boundaries land on the same
+        // integer pixels as v1 instead of an auto 130/130 split.
+        { id: "name", header: "Name", accessor: (r: { name: string }) => r.name, width: 180 },
+        { id: "size", header: "Size", accessor: (r: { size: string }) => r.size, align: "right", width: 80 },
       ],
       data: rows,
       style: { width: "260px" },

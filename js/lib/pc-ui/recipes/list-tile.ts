@@ -44,13 +44,15 @@ export const listTileRecipe = defineRecipe({
       width: "80px",
       textAlign: "center",
     },
-    // Horizontal row: icon left of a single-line ellipsized label. The 6px gap
-    // + 2px/4px padding match v1's `.cb-folder-view-list-name` row.
+    // Horizontal row: icon left of a single-line ellipsized label. v1's
+    // `.cb-folder-view-list-name` is `inline-flex; align-items:center; gap:6px`
+    // with NO padding — a list ROW's horizontal inset comes from the cb-table
+    // cell, NOT this name wrapper. So carry only the 6px glyph↔label gap; an
+    // own `padding: 2px 4px` was invented (it double-insets the row) — drop it.
     list: {
       flexDirection: "row",
       alignItems: "center",
       gap: "6px",
-      padding: "2px 4px",
       width: "100%",
       minWidth: 0,
     },

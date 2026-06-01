@@ -12,7 +12,10 @@
 // Box(props) → the SAME inert ElementSpec a direct `Box({...})` call produced, so
 // the emitted spec is byte-identical (tag/style/children unchanged). children
 // forward verbatim — a FUNCTION child survives as a function for the renderer's
-// reactive slot wiring; we never call it here.
+// reactive slot wiring; we never call it here. The [data-statusbar] query hook
+// (window chrome / tests find the footer) rides directly on the JSX — Box
+// forwards data-* through to the element's attrs (the Banner/Splitter idiom), so
+// no post-build spec.attrs mutation is needed.
 import { Box } from "../primitives.ts";
 import { statusbarRecipe } from "../recipes/statusbar.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
@@ -30,11 +33,11 @@ export function Statusbar(props: StatusbarProps = {}): ElementSpec {
   const style: StyleObject = {
     ...statusbarRecipe({ size: props.density ?? "default" }),
     ...(props.selectable ? { userSelect: "text" } : {}),
-    ...(props.style ?? {}),
+    ...props.style,
   };
-  const spec = (<Box style={style}>{props.children}</Box>) as ElementSpec;
-  // [data-statusbar] is the query hook (window chrome / tests find the footer);
-  // Box's spec builder only carries the BOX_ATTRS allowlist, so stamp it here.
-  spec.attrs = { ...(spec.attrs ?? {}), "data-statusbar": "" };
-  return spec;
+  return (
+    <Box data-statusbar="" style={style}>
+      {props.children}
+    </Box>
+  ) as ElementSpec;
 }

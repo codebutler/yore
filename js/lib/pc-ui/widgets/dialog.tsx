@@ -120,10 +120,21 @@ const BODY_STYLE: StyleObject = {
   fontSize: "17px",
   lineHeight: "1.3",
   whiteSpace: "pre-wrap",
-  // v1's `.cb-dialog-body` sets NO color (css/cb-dialog.css:55-60) — it inherits
-  // the full-strength `--c-fg` window text, so don't dim it to 0.9 (that rendered
-  // the message a few RGB units lighter than v1).
-  color: "rgb(var(--c-fg))",
+  // v1's `.cb-dialog-body` sets NO color and NO letter-spacing
+  // (css/cb-dialog.css:55-60); it inherits both from `html, body` (css/base.css):
+  // `color: rgb(var(--c-fg) / 0.9)` and `letter-spacing: 0.03em`. v2's shadow root
+  // doesn't carry that body cascade, so the widget restates both.
+  color: "rgb(var(--c-fg) / 0.9)",
+  // CSS `letter-spacing` INHERITS as a computed absolute length, not the raw
+  // `em` — so v1's body inherits 0.03em RESOLVED AT THE 14px `html, body`
+  // font-size (= 0.42px), NOT re-evaluated at this rule's 17px. Restating the
+  // raw `0.03em` here resolves it against 17px (= 0.51px), tracking every glyph
+  // ~0.1px wider per gap; that cumulative rightward drift lands each glyph at a
+  // sub-pixel x, so no column reaches full coverage and the whole message reads
+  // ~6% lighter than v1's pixel-snapped text. Bake the inherited computed length
+  // (14px × 0.03 = 0.42px) so the tracking — and the glyph rasterization —
+  // matches v1 exactly.
+  letterSpacing: "0.42px",
   fontFamily: '"VT323", monospace',
 };
 

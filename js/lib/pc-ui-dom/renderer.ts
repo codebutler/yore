@@ -2,6 +2,7 @@ import { createRenderer, ErrorBoundary } from "/vendor/solid/solid.mjs";
 import { withActiveCss, activeCss } from "./active-emotion.ts";
 import { applyElementSpec } from "./primitives-impl.ts";
 import type { ElementSpec } from "/js/lib/pc-ui/primitives.ts";
+import type { StyleObject, StyleValue } from "/js/lib/pc-ui/types.ts";
 
 // Solid universal renderer wired to real DOM node ops. Host-realm code: the
 // app compartment never imports this — it builds its widget tree by calling
@@ -86,8 +87,29 @@ export function realize(spec: unknown): Node {
   return document.createTextNode(spec == null ? "" : String(spec));
 }
 
+// Resolve a StyleObject's reactive thunks to their snapshot values BEFORE
+// handing the object to emotion. The type surface (types.ts StyleValue) advertises
+// `() => value` thunks that "resolve at render time", but emotion's css(obj)
+// only invokes a function interpolation when called with props (the `styled`
+// path) — a bare css(obj) leaves `mergedProps` undefined, so the function case
+// falls through and the property is SILENTLY DROPPED. We evaluate each thunk
+// here, at the host-realm realize() seam (which is exactly "render time"), so a
+// `() => "8px"` lands as "8px" rather than vanishing. Nested StyleObjects
+// (`&:hover`, `@media …`) recurse. This is a render-time snapshot, not a live
+// reactive binding — re-resolution happens on the next realize pass.
+function resolveStyle(style: StyleObject): StyleObject {
+  const out: StyleObject = {};
+  for (const key in style) {
+    let v: StyleValue = style[key];
+    if (typeof v === "function") v = v();
+    if (v !== null && typeof v === "object") out[key] = resolveStyle(v as StyleObject);
+    else out[key] = v;
+  }
+  return out;
+}
+
 function classFor(spec: ElementSpec): string | undefined {
-  const styleClass = spec.style ? activeCss(spec.style) : undefined;
+  const styleClass = spec.style ? activeCss(resolveStyle(spec.style)) : undefined;
   if (styleClass && spec.class) return `${styleClass} ${spec.class}`;
   return styleClass ?? spec.class;
 }

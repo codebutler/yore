@@ -24,7 +24,12 @@ import type { StyleObject } from "./types.ts";
 
 export interface RecipeConfig {
   baseStyle?: StyleObject;
-  variants?: Record<string, Record<string, StyleObject>>;
+  // FLAT, keyed by variant VALUE → StyleObject (the resolver reads
+  // `variants[p.variant]` as one merged style block — the sv()/Chakra-v2
+  // single-`variant`-axis shape, not a per-prop variant matrix). A
+  // StyleObject's own nested selector blocks (`&:hover`, `&.is-active`)
+  // carry the state branches.
+  variants?: Record<string, StyleObject>;
   sizes?: Record<string, StyleObject>;
   defaultProps?: Record<string, string>;
   compoundVariants?: Array<Record<string, string | StyleObject> & { css: StyleObject }>;

@@ -192,10 +192,20 @@ export function lintSource(code, filePath) {
       // transpile and never reach the sandboxed runtime — only VALUE references
       // to DOM globals are dangerous.
       const isTypeRef = node.parent && ts.isTypeReferenceNode(node.parent);
+      // A type-DECLARATION name that shadows a DOM global is also type-only —
+      // erased at transpile, never a runtime value. The pc-ui jsx-runtime's
+      // `JSX` namespace must declare members named `Element`/`IntrinsicElements`
+      // (fixed names the TS JSX machinery looks up), and a type alias / interface
+      // named `Element` is a declaration, not a reference to the DOM global.
+      const isTypeDeclName =
+        node.parent &&
+        (ts.isTypeAliasDeclaration(node.parent) ||
+          ts.isInterfaceDeclaration(node.parent)) &&
+        node.parent.name === node;
       // A name locally bound in this file is the local binding, not the DOM
       // global (the pc-ui `Range` primitive shadows DOM `Range`).
       const isLocallyBound = localBindings.has(node.text);
-      if (!isPropertyName && !isMemberKey && !isBindingName && !isJsxAttributeName && !isTypeRef && !isLocallyBound && !insideWebviewOnLoad(node)) {
+      if (!isPropertyName && !isMemberKey && !isBindingName && !isJsxAttributeName && !isTypeRef && !isTypeDeclName && !isLocallyBound && !insideWebviewOnLoad(node)) {
         findings.push({
           file: filePath,
           line: lineOf(node),

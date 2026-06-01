@@ -39,11 +39,16 @@
 //       0.75), background var(--bg-button), height 18px / line-height 18px,
 //       padding 0 10px
 //     • .cb-title-icon: 12×12 masked-SVG glyph in the title color (currentColor).
-//       NOTE: the v1 gallery passes `px-file`, which has NO --icon registered in
-//       css/icons.css → the empty mask renders the FULL currentColor rectangle,
-//       i.e. a solid 12×12 square. The captured v1 target IS that solid square,
-//       so the widget's default fileIcon renders a solid square (a glyph mask can
-//       be supplied via `fileIconMask` for real document apps).
+//       The v1 gallery passes `px-file-text` (`.px-icon.px-file-text`), which
+//       css/icons.css maps to `mask: url(.../pixelarticons/file-text.svg)
+//       center/contain` → the masked page/document OUTLINE. This widget resolves
+//       the `fileIcon` px-name through recipes/icon.ts's resolveIconUrl (the same
+//       resolver the Icon widget uses) to that URL and masks the glyph in the
+//       title color, so its v2 shot pixel-matches the v1 outline. Names v1 leaves
+//       WITHOUT a `--icon` rule (e.g. `px-file`) resolve to null → the empty mask
+//       falls back to the FULL currentColor rectangle (a solid 12×12 square), the
+//       v1 behavior for those. A raw masked-SVG `url(...)` may also be supplied
+//       directly via `fileIconMask` to override the name resolution.
 //     • .cb-title-chevron: the "▾" character, font-size 12px, line-height 1,
 //       color rgb(var(--c-fg) / 0.6)
 //
@@ -69,6 +74,7 @@
 import { Box } from "../primitives.ts";
 import { Text } from "../primitives.ts";
 import { titlebarButtonRecipe } from "../recipes/document-window.ts";
+import { resolveIconUrl } from "../recipes/icon.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
 const ROOT_ATTR = "data-document-window";
@@ -79,13 +85,14 @@ export interface DocumentWindowProps {
   title?: string;
   // Body content — plain text or a rich node/tree.
   body?: WidgetTree;
-  // The document file-icon glyph. Optional masked-SVG url for real apps; when
-  // omitted the icon renders as a solid 12×12 square (the v1 gallery's px-file
-  // fallback — see header). Pass a `url(...)` mask via `fileIconMask`.
+  // The document file-icon glyph as a px- name (e.g. "px-file-text"), resolved to
+  // its masked-SVG URL via recipes/icon.ts. A name v1 leaves unmasked ("px-file")
+  // or an unresolvable name falls back to a solid 12×12 square (v1 behavior). A
+  // raw `url(...)` mask passed via `fileIconMask` overrides this resolution.
   fileIcon?: string;
-  // Optional masked-SVG url (e.g. "url(/img/icons/pixelarticons/file-text.svg)")
-  // for the title file glyph. When set the glyph is masked in the title color;
-  // when omitted the glyph is a solid square (matching the v1 capture target).
+  // Optional raw masked-SVG url (e.g. "url(/img/icons/pixelarticons/file-text.svg)")
+  // for the title file glyph — an explicit override of the `fileIcon` name
+  // resolution. When set the glyph is masked in the title color.
   fileIconMask?: string;
   // Unsaved-changes flag — tints the close square red (cb-window[data-dirty]).
   dirty?: boolean;
@@ -100,21 +107,33 @@ export interface DocumentWindowProps {
 const TITLEBAR_SCANLINE =
   "repeating-linear-gradient(0deg, transparent 0px, transparent 1px, rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px)";
 
-// .cb-title-icon — 12×12 document glyph. Solid square (empty mask fallback) by
-// default; masked-SVG when a url is supplied.
-function titleIcon(mask?: string): ElementSpec {
+// .cb-title-icon — 12×12 document glyph. The background is the title-color fill;
+// when a mask CSS url is supplied the glyph is masked to that SVG's outline
+// (center/contain) — exactly v1's `.px-icon` rule. An empty mask leaves the full
+// fill rectangle, i.e. v1's solid-square fallback for px-names without a --icon.
+function titleIcon(maskUrl?: string): ElementSpec {
   const base: StyleObject = {
     width: "12px",
     height: "12px",
     flex: "0 0 auto",
     background: "rgb(var(--c-fg) / 0.75)",
   };
-  if (mask) {
-    const m = `${mask} center / contain no-repeat`;
+  if (maskUrl) {
+    const m = `${maskUrl} center / contain no-repeat`;
     base.mask = m;
     base.WebkitMask = m;
   }
   return <Box style={base} />;
+}
+
+// Resolve the title glyph's CSS mask: an explicit `fileIconMask` url(...) wins;
+// otherwise the `fileIcon` px-name routes through resolveIconUrl (the Icon
+// widget's resolver). A null resolution (unmasked v1 name like `px-file`, or an
+// unresolvable name) yields undefined → the solid-square fallback.
+function fileIconMaskUrl(fileIcon?: string, fileIconMask?: string): string | undefined {
+  if (fileIconMask) return fileIconMask;
+  const url = resolveIconUrl(fileIcon);
+  return url ? `url("${url}")` : undefined;
 }
 
 export function DocumentWindow(props: DocumentWindowProps = {}): ElementSpec {
@@ -135,7 +154,7 @@ export function DocumentWindow(props: DocumentWindowProps = {}): ElementSpec {
 
   // ── Title pill — icon | label | chevron on a bg-button chip, flex-centered. ──
   const titleChildren: WidgetTree[] = [
-    titleIcon(props.fileIconMask),
+    titleIcon(fileIconMaskUrl(props.fileIcon, props.fileIconMask)),
     <Text
       style={{
         overflow: "hidden",
@@ -274,7 +293,7 @@ export function DocumentWindow(props: DocumentWindowProps = {}): ElementSpec {
         boxShadow: "2px 2px 0 rgb(var(--c-accent) / 0.2)",
         overflow: "hidden",
         textAlign: "left",
-        ...(props.style ?? {}),
+        ...props.style,
       }}
     >
       {[titlebar, bodyRegion]}
@@ -300,6 +319,6 @@ export function DocumentWindow(props: DocumentWindowProps = {}): ElementSpec {
       {frame}
     </Box>
   ) as ElementSpec;
-  root.attrs = { ...(root.attrs ?? {}), [ROOT_ATTR]: "" };
+  root.attrs = { ...root.attrs, [ROOT_ATTR]: "" };
   return root;
 }

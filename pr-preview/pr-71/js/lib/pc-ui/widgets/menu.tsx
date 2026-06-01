@@ -14,8 +14,9 @@
 //
 // Each item row is the v1 `.cb-context-menu-item`: a 6px 10px line, fg/0.85,
 // with the accent/0.1 hover tint. Rows lay out as a flex row (icon? + label +
-// trailing accel/check/arrow), matching v1's `has-submenu`/`has-radio`/`icon`
+// trailing check/arrow), matching v1's `has-submenu`/`has-radio`/`icon`
 // layouts — the trailing slot hugs the right edge regardless of label length.
+// v1 has NO accelerator column, so an item's `accel` is never rendered.
 // State (highlighted / current / disabled / submenu-open) resolves through
 // menuItemRecipe (recipes/menu.ts); the panel / header / separator chrome
 // through menuPanelRecipe / menuHeaderRecipe / menuSeparatorRecipe.
@@ -41,11 +42,12 @@ import {
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
 /** One activatable row: a label, an optional leading icon, a trailing
- * accelerator hint or submenu arrow, plus the v1 selection/disabled states. */
+ * submenu arrow / current-check, plus the v1 selection/disabled states. */
 export interface MenuItem {
   /** Row text. */
   label: string;
-  /** Right-aligned keyboard accelerator hint (e.g. "Ctrl+N"), dimmed. */
+  /** Accepted in the data shape for callers, but NOT rendered — v1's menu has
+   * no accelerator column, so the row shows its label only (v1 parity). */
   accel?: string;
   /** Leading 14px glyph name (resolved by Icon → pixelarticons by default). */
   icon?: string;
@@ -100,17 +102,12 @@ function itemState(it: MenuItem): string {
 }
 
 // A row's label fills the line; the icon (if any) leads, the trailing slot
-// (accel / check / chevron) hugs the right edge. v1 lays the icon-/submenu-
-// /indicator rows out as a flex row for exactly this — we apply it uniformly
-// so the accel column lines up.
+// (check / chevron) hugs the right edge. v1 lays the icon-/submenu-/indicator
+// rows out as a flex row for exactly this — we apply it uniformly so the
+// trailing slot lines up. v1's menu has NO accelerator column, so an item's
+// `accel` is intentionally not rendered (label-only parity).
 const LABEL_STYLE: StyleObject = { flex: "1 1 auto" };
 const ICON_STYLE: StyleObject = { marginRight: "6px" };
-// Right-aligned accelerator hint — dimmed, matching v1's secondary-text feel.
-const ACCEL_STYLE: StyleObject = {
-  marginLeft: "12px",
-  flex: "0 0 auto",
-  color: "rgb(var(--c-fg) / 0.45)",
-};
 // The submenu chevron (v1 `.cb-context-menu-arrow`: 0.9em, 0.7 opacity).
 const ARROW_STYLE: StyleObject = {
   marginLeft: "12px",
@@ -145,13 +142,12 @@ function MenuItemRow(it: MenuItem): ElementSpec {
       {it.label}
     </Text>,
   );
-  // Trailing slot: a submenu chevron, else the current-check, else the accel.
+  // Trailing slot: a submenu chevron, else the current-check. v1's menu has no
+  // accelerator column, so `accel` is never rendered (label-only parity).
   if (it.submenu) {
     children.push(<Text style={ARROW_STYLE}>▸</Text>);
   } else if (it.current) {
     children.push(<Icon name="check" size={13} style={CHECK_STYLE} />);
-  } else if (it.accel) {
-    children.push(<Text style={ACCEL_STYLE}>{it.accel}</Text>);
   }
 
   return (
@@ -194,7 +190,7 @@ export function Menu(props: MenuProps): ElementSpec {
     <Box
       role="menu"
       data-menu=""
-      style={{ ...menuPanelRecipe(), ...(props.style ?? {}) }}
+      style={{ ...menuPanelRecipe(), ...props.style }}
     >
       {rows}
     </Box>

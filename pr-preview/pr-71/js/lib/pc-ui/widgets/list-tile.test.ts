@@ -102,10 +102,12 @@ test("selected stamps [data-selected] + accent-tint emotion (NOT .is-selected)",
   expect(t.attrs).toMatchObject({ "data-selected": "" });
   // The selected look keys off the SAME data attr we stamp (sidebar idiom).
   const sel = t.style!["&[data-selected]"] as Record<string, unknown>;
-  // v1 folder-tile selected = accent wash ONLY (no dashed outline — that's the
-  // separate cb-desktop-icon component, not the folder/list cell).
+  // v1 folder-tile selected (`.cb-folder-view-tile.is-selected`) = accent wash
+  // AND a 1px dashed accent marquee outline around the cell — the folder/list
+  // cell rule itself draws both (the outline was earlier mis-attributed to the
+  // separate cb-desktop-icon component, which lost the grid tile its marquee).
   expect(sel.background).toBe("rgb(var(--c-accent) / 0.18)");
-  expect(sel.outline).toBeUndefined();
+  expect(sel.outline).toBe("1px dashed rgb(var(--c-accent) / 0.55)");
   // The class hook is forbidden — selection is a data-attr, never a classname.
   expect(t.class).toBeUndefined();
 });

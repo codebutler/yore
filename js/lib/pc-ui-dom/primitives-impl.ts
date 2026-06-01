@@ -1,0 +1,234 @@
+// Host-realm (DOM) implementation of the 10 primitives. This file lives under
+// js/lib/pc-ui-dom/** — the ONE realm exempt from the DOM ban, where inert
+// specs become real elements. The renderer's realize() calls `applyElementSpec`
+// after creating the bare element; everything DOM-touching (native attrs,
+// listener wiring, event projection, controller, NativeSelect <option>s,
+// Canvas 2D draw, FileInput hidden trigger) happens here, never in the
+// compartment-shared primitives.ts.
+//
+// Event projection contract (spec §"Standard event props"): handlers receive a
+// SYNTHESIZED event object, never the live DOM event — no `target` element refs
+// that would leak the host realm into the app compartment. Form events
+// (change/input on Input/Checkbox/Radio/Range/NativeSelect) are projected to
+// the *value* (string / boolean / number) the app actually wants.
+import type { ElementSpec, BoxController, DragPayload, EffectAllowed, DropEffect } from "/js/lib/pc-ui/types.ts";
+
+// Props that carry HOST CALLBACKS (not real DOM attributes) and must be stripped
+// from the attr-apply pass — the impl consumes them directly.
+const HOST_CALLBACK_ATTRS = new Set(["draw", "onPick", "options"]);
+// Attrs that must be set as DOM PROPERTIES (not setAttribute) to behave.
+const PROPERTY_ATTRS = new Set(["value", "checked", "readOnly", "disabled", "autofocus", "multiple"]);
+
+// ── Event projection ─────────────────────────────────────────────────────
+// A sanitized snapshot of a pointer/mouse/keyboard event — the safe subset apps
+// read. NO `target`/`currentTarget`/`view` (those carry host DOM refs). Methods
+// proxy through to the live event for the documented imperatives.
+function projectEvent(e: Event): Record<string, unknown> {
+  const me = e as MouseEvent & PointerEvent & WheelEvent & KeyboardEvent;
+  return {
+    type: e.type,
+    // pointer / mouse
+    clientX: me.clientX,
+    clientY: me.clientY,
+    button: me.button,
+    buttons: me.buttons,
+    pointerId: me.pointerId,
+    pointerType: me.pointerType,
+    deltaX: me.deltaX,
+    deltaY: me.deltaY,
+    // keyboard
+    key: me.key,
+    code: me.code,
+    // modifiers
+    shiftKey: me.shiftKey,
+    ctrlKey: me.ctrlKey,
+    altKey: me.altKey,
+    metaKey: me.metaKey,
+    repeat: me.repeat,
+    preventDefault: () => e.preventDefault(),
+    stopPropagation: () => e.stopPropagation(),
+  };
+}
+
+// Project the native DataTransfer into the sanitized DragPayload (string/Blob
+// data only — never element refs). effectAllowed/dropEffect write through
+// synchronously (required for dragstart — see spec §DragStart timing).
+function projectDragPayload(dt: DataTransfer | null): DragPayload {
+  return {
+    setData(mime: string, data: string | Blob): void {
+      if (typeof data === "string") dt?.setData(mime, data);
+      else dt?.items.add(new File([data], "blob", { type: data.type }));
+    },
+    getData(mime: string): string | null {
+      return dt ? dt.getData(mime) : null;
+    },
+    hasType(mime: string): boolean {
+      return dt ? Array.from(dt.types).includes(mime) : false;
+    },
+    get types(): string[] {
+      return dt ? Array.from(dt.types) : [];
+    },
+    get effectAllowed(): EffectAllowed | undefined {
+      return dt ? (dt.effectAllowed as EffectAllowed) : undefined;
+    },
+    set effectAllowed(v: EffectAllowed | undefined) {
+      if (dt && v) dt.effectAllowed = v;
+    },
+    get dropEffect(): DropEffect | undefined {
+      return dt ? (dt.dropEffect as DropEffect) : undefined;
+    },
+    set dropEffect(v: DropEffect | undefined) {
+      if (dt && v) dt.dropEffect = v;
+    },
+  };
+}
+
+const FORM_VALUE_EVENTS = new Set(["change", "input"]);
+
+// Wire one projected handler to a native listener on `el`.
+function wireEvent(el: Element, type: string, handler: (...a: unknown[]) => void): void {
+  if (type === "dragstart" || type === "dragover" || type === "drop") {
+    el.addEventListener(type, (e: Event) => {
+      const de = e as DragEvent;
+      const payload = projectDragPayload(de.dataTransfer);
+      handler(payload, { x: de.clientX, y: de.clientY });
+    });
+    return;
+  }
+  if (FORM_VALUE_EVENTS.has(type)) {
+    el.addEventListener(type, (e: Event) => {
+      const t = e.currentTarget as HTMLInputElement | HTMLSelectElement;
+      if (t instanceof HTMLInputElement && t.type === "checkbox") handler(t.checked);
+      else if (t instanceof HTMLInputElement && t.type === "radio") handler(t.checked);
+      else if (t instanceof HTMLInputElement && t.type === "range") handler(Number(t.value));
+      else handler(t.value);
+    });
+    return;
+  }
+  el.addEventListener(type, (e: Event) => handler(projectEvent(e)));
+}
+
+// ── BoxController ──────────────────────────────────────────────────────────
+// Imperative ops over the realized element. Returns only structs (DOMRect) or
+// void — never the element itself, preserving the realm boundary.
+function makeController(el: HTMLElement): BoxController {
+  return {
+    setPointerCapture: (id) => el.setPointerCapture(id),
+    releasePointerCapture: (id) => el.releasePointerCapture(id),
+    focus: (opts) => el.focus(opts),
+    blur: () => el.blur(),
+    scrollIntoView: (opts) => el.scrollIntoView(opts),
+    getBoundingClientRect: () => el.getBoundingClientRect(),
+  };
+}
+
+// Resolve the `scrollbar` Box variant to inline style on the element.
+function applyScrollbar(el: HTMLElement, variant: string): void {
+  if (variant === "none") {
+    el.style.scrollbarWidth = "none";
+    (el.style as unknown as Record<string, string>)["msOverflowStyle"] = "none";
+    el.dataset.scrollbar = "none";
+  } else if (variant === "slim") {
+    el.style.scrollbarWidth = "thin";
+    el.dataset.scrollbar = "slim";
+  } else {
+    el.dataset.scrollbar = "default";
+  }
+}
+
+// Build <option> children for a NativeSelect from its `options` attr.
+function applyOptions(sel: HTMLSelectElement, options: unknown, value: unknown): void {
+  sel.replaceChildren();
+  const list = Array.isArray(options) ? options : [];
+  for (const o of list as Array<{ value: string; label: string; disabled?: boolean }>) {
+    const opt = document.createElement("option");
+    opt.value = o.value;
+    opt.textContent = o.label;
+    if (o.disabled) opt.disabled = true;
+    sel.appendChild(opt);
+  }
+  if (typeof value === "string") sel.value = value;
+}
+
+// Wire a Canvas's host-realm `draw` callback against a 2D context (the DOM
+// backend's fallback paint path; the Skia binding lands with the canvas
+// backend). Runs after the element sizes itself.
+function applyCanvasDraw(canvas: HTMLCanvasElement, draw: (ctx: unknown) => void): void {
+  const ctx = canvas.getContext("2d");
+  if (ctx) draw(ctx);
+}
+
+// Wire a FileInput: hide it, project the file list on change, and expose a
+// programmatic trigger via controllerRef (so a visible Button can open it).
+function applyFileInput(input: HTMLInputElement, onPick: (files: File[]) => void): void {
+  input.style.display = "none";
+  input.addEventListener("change", () => {
+    onPick(Array.from(input.files ?? []));
+  });
+}
+
+// Apply a single attr to the element (property vs setAttribute), with the
+// camelCase→DOM-name fixups native elements need.
+function applyAttr(el: Element, name: string, value: unknown): void {
+  if (name === "scrollbar") {
+    applyScrollbar(el as HTMLElement, String(value));
+    return;
+  }
+  if (name === "tabIndex") {
+    (el as HTMLElement).tabIndex = Number(value);
+    return;
+  }
+  if (name === "autocomplete" || name === "inputMode") {
+    // inputMode → inputmode property; autocomplete is fine as attribute.
+    if (name === "inputMode") (el as HTMLElement).inputMode = String(value);
+    else el.setAttribute("autocomplete", String(value));
+    return;
+  }
+  if (PROPERTY_ATTRS.has(name)) {
+    (el as unknown as Record<string, unknown>)[name] = value;
+    return;
+  }
+  if (value === false || value == null) {
+    el.removeAttribute(name);
+    return;
+  }
+  el.setAttribute(name, String(value));
+}
+
+// Entry point: the renderer calls this after `document.createElement(spec.tag)`.
+// It applies attrs, wires projected events, builds NativeSelect options, runs
+// Canvas draw / FileInput wiring, and hands the controller to controllerRef.
+export function applyElementSpec(el: Element, spec: ElementSpec): void {
+  const attrs = spec.attrs ?? {};
+
+  // NativeSelect: build <option>s from the options callback-attr.
+  if (spec.tag === "select" && "options" in attrs) {
+    applyOptions(el as HTMLSelectElement, attrs.options, attrs.value);
+  }
+
+  for (const [name, value] of Object.entries(attrs)) {
+    if (HOST_CALLBACK_ATTRS.has(name)) continue;
+    if (value === undefined) continue;
+    applyAttr(el, name, value);
+  }
+
+  if (spec.on) {
+    for (const [type, handler] of Object.entries(spec.on)) {
+      if (typeof handler === "function") wireEvent(el, type, handler as (...a: unknown[]) => void);
+    }
+  }
+
+  // FileInput: hide + project picks.
+  if (spec.tag === "input" && typeof attrs.onPick === "function") {
+    applyFileInput(el as HTMLInputElement, attrs.onPick as (f: File[]) => void);
+  }
+
+  // Canvas: run the 2D-context draw path.
+  if (spec.tag === "canvas" && typeof attrs.draw === "function") {
+    applyCanvasDraw(el as HTMLCanvasElement, attrs.draw as (c: unknown) => void);
+  }
+
+  if (typeof spec.controllerRef === "function") {
+    spec.controllerRef(makeController(el as HTMLElement));
+  }
+}

@@ -57,6 +57,25 @@ test("a file that fails to parse is flagged, not silently clean", () => {
   expect(lintSource("const x = (((;", APP).length).toBeGreaterThan(0);
 });
 
+// A banned name that is LOCALLY BOUND (the pc-ui `Range` primitive shadows DOM
+// `Range`) is the local binding, not the global — exported + called freely.
+test("a locally-declared banned name (Range primitive) is not flagged", () => {
+  const code = "export function Range(p) { return p; }\nconst x = Range({});";
+  expect(lintSource(code, "js/lib/pc-ui/primitives.ts")).toEqual([]);
+});
+test("an imported banned name (Range) is not flagged", () => {
+  const code = "import { Range } from './primitives.ts';\nconst x = Range({});";
+  expect(lintSource(code, "js/lib/pc-ui/index.ts")).toEqual([]);
+});
+test("still flags a bare banned global with NO local binding", () => {
+  expect(lintSource("const r = new Range();", APP).length).toBeGreaterThan(0);
+  expect(lintSource("const s = new Selection();", APP).length).toBeGreaterThan(0);
+});
+test("still flags globalThis.Range even when Range is locally bound", () => {
+  const code = "function Range(){}\nconst r = globalThis.Range;";
+  expect(lintSource(code, APP).length).toBeGreaterThan(0);
+});
+
 // The hello-evil negative-test fixture is exempt (it deliberately probes the
 // escape so the e2e can prove SES seals it).
 test("hello-evil fixture is exempt from the ban", () => {

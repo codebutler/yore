@@ -1,5 +1,6 @@
 import { createRenderer } from "/vendor/solid/solid.mjs";
 import { withActiveCss, activeCss } from "./active-emotion.ts";
+import { applyElementSpec } from "./primitives-impl.ts";
 import type { ElementSpec } from "/js/lib/pc-ui/primitives.ts";
 
 // Solid universal renderer wired to real DOM node ops. Host-realm code: the
@@ -58,11 +59,10 @@ export function realize(spec: unknown): Node {
     const el = document.createElement(spec.tag);
     const cls = classFor(spec);
     if (cls) el.setAttribute("class", cls);
-    if (spec.on) {
-      for (const [type, handler] of Object.entries(spec.on)) {
-        if (typeof handler === "function") el.addEventListener(type, handler as EventListener);
-      }
-    }
+    // The host-realm primitive impl applies native attrs, wires projected
+    // events (sanitized — no DOM `target` leaks), builds NativeSelect options,
+    // runs Canvas draw / FileInput wiring, and hands out the BoxController.
+    applyElementSpec(el, spec);
     appendChildren(el, spec.children);
     return el;
   }

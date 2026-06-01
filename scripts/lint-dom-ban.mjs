@@ -117,6 +117,41 @@ export function lintSource(code, filePath) {
 
   const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 
+  // Collect identifiers that are LOCALLY BOUND in this file (function/class
+  // declarations, imports, top-level/scoped const/let/var). A reference to such
+  // a name is the local binding, NOT the DOM global — e.g. the `Range`
+  // PRIMITIVE (a spec'd pc-ui widget) shadows the DOM `Range` interface. The
+  // dangerous global-value form (`new Range()` with no local `Range` in scope,
+  // or `globalThis.Range`) is still caught: the member-access path is unchanged,
+  // and a bare `Range` with no local binding remains flagged. This is name-level
+  // (not true scope) shadowing — sufficient because pc-ui never both declares a
+  // `Range` and means the DOM global in the same file.
+  const localBindings = new Set();
+  function collectBindings(node) {
+    if (
+      (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) &&
+      node.name &&
+      ts.isIdentifier(node.name)
+    ) {
+      localBindings.add(node.name.text);
+    }
+    if (ts.isImportSpecifier(node) && ts.isIdentifier(node.name)) localBindings.add(node.name.text);
+    // `export { Range } from "./primitives.ts"` re-exports a module binding, not
+    // the DOM global — the specifier name (and any `as` alias) is bound.
+    if (ts.isExportSpecifier(node)) {
+      if (ts.isIdentifier(node.name)) localBindings.add(node.name.text);
+      if (node.propertyName && ts.isIdentifier(node.propertyName)) localBindings.add(node.propertyName.text);
+    }
+    if (ts.isImportClause(node) && node.name && ts.isIdentifier(node.name)) {
+      localBindings.add(node.name.text);
+    }
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      localBindings.add(node.name.text);
+    }
+    ts.forEachChild(node, collectBindings);
+  }
+  collectBindings(sf);
+
   function walk(node) {
     // Banned global references (skip property names like obj.document).
     if (ts.isIdentifier(node) && BANNED.has(node.text)) {
@@ -138,7 +173,10 @@ export function lintSource(code, filePath) {
       // transpile and never reach the sandboxed runtime — only VALUE references
       // to DOM globals are dangerous.
       const isTypeRef = node.parent && ts.isTypeReferenceNode(node.parent);
-      if (!isPropertyName && !isMemberKey && !isBindingName && !isTypeRef && !insideWebviewOnLoad(node)) {
+      // A name locally bound in this file is the local binding, not the DOM
+      // global (the pc-ui `Range` primitive shadows DOM `Range`).
+      const isLocallyBound = localBindings.has(node.text);
+      if (!isPropertyName && !isMemberKey && !isBindingName && !isTypeRef && !isLocallyBound && !insideWebviewOnLoad(node)) {
         findings.push({
           file: filePath,
           line: lineOf(node),

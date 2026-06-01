@@ -14,8 +14,13 @@
 import type { ElementSpec, BoxController, DragPayload, EffectAllowed, DropEffect } from "/js/lib/pc-ui/types.ts";
 
 // Props that carry HOST CALLBACKS (not real DOM attributes) and must be stripped
-// from the attr-apply pass — the impl consumes them directly.
-const HOST_CALLBACK_ATTRS = new Set(["draw", "onPick", "options"]);
+// from the attr-apply pass — the impl consumes them directly. `_mount` is the
+// host-realm element hook: a callback receiving the realized HTMLElement. It is
+// NOT reachable from the app compartment (primitives.ts never sets it); only
+// host-realm pc-ui-dom widgets (the Window widget) attach it, to drive DOM
+// wiring that genuinely needs the node (window-manager registration, resize,
+// titlebar buttons) while still returning an inert spec the renderer realizes.
+const HOST_CALLBACK_ATTRS = new Set(["draw", "onPick", "options", "_mount"]);
 // Attrs that must be set as DOM PROPERTIES (not setAttribute) to behave.
 const PROPERTY_ATTRS = new Set(["value", "checked", "readOnly", "disabled", "autofocus", "multiple"]);
 
@@ -230,5 +235,11 @@ export function applyElementSpec(el: Element, spec: ElementSpec): void {
 
   if (typeof spec.controllerRef === "function") {
     spec.controllerRef(makeController(el as HTMLElement));
+  }
+
+  // Host-realm element hook (pc-ui-dom widgets only — see HOST_CALLBACK_ATTRS).
+  // Fires AFTER attrs/events/controller so the wiring sees a fully-applied node.
+  if (typeof attrs._mount === "function") {
+    (attrs._mount as (el: HTMLElement) => void)(el as HTMLElement);
   }
 }

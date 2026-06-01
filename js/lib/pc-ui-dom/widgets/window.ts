@@ -1,0 +1,675 @@
+// The real `Window` widget (Phase 1 Task 8, Steps 3-5) — a full rewrite of v1's
+// cb-window + app-mount + window-actions chrome, expressed in the pc-ui v2
+// inert-spec model.
+//
+// HOST REALM: lives under js/lib/pc-ui-dom/** (the one DOM-exempt seam besides
+// js/system/**), because the window's INTERACTION (drag/resize/min/max/close,
+// modal scrim, window-manager registration) genuinely needs the realized node.
+// But the widget still returns an INERT ElementSpec — the renderer's realize()
+// remains the sole DOM-creation seam. The node is handed back to the host-side
+// wiring through the `_mount` host-callback attr (see primitives-impl.ts); no
+// DOM node ever crosses into the app compartment.
+//
+// SCOPE (this task): identity/geometry/caching/chrome-opts/keyboard prop
+// surface (spec §"Window chrome"), titlebar render, drag (titlebar /
+// dragAnywhere), resize (+resizeY-only), minimize/maximize/close, the no*
+// flags, utility/sticky/alwaysOnTop/modal/sheet, lifecycle hooks (onClose/
+// onBeforeClose/onFileDrop/onActivate/onDeactivate), captureKeyboard wiring.
+// NOT this task: cluster/dock wiring (group/dockTo/reflow — Step 6) and AppRoot
+// (Step 7). The cluster props are accepted + forwarded to the window-manager
+// entry so the focus-stack already groups them, but the dock geometry adapter
+// is deferred.
+//
+// The flag→attr/style RESOLUTION is a pure function (`resolveWindowChrome`) so
+// it is bun-testable without a DOM; the DOM-coupled wiring (`wireWindow`) is
+// exercised in Playwright.
+import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
+import { Icon } from "/js/lib/pc-ui/widgets/icon.ts";
+import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
+import {
+  registerWindow,
+  unregisterWindow,
+  activate,
+  setMinimized,
+  pushModal,
+  popModal,
+  installDragHandlers,
+  type WindowEntry,
+} from "/js/system/window-manager/index.ts";
+
+// ── Public prop surface (spec §"Window chrome") ──────────────────────────────
+export interface WindowRef {
+  // The stable instanceKey of the parent window a sheet attaches to.
+  instanceKey: string;
+}
+
+export interface WindowProps {
+  // Identity
+  title: string;
+  label?: string;
+  labelSuffix?: string;
+  group?: string;
+  groupLead?: boolean;
+
+  // Geometry
+  width: number;
+  height: number;
+  minWidth?: number;
+  minHeight?: number;
+  center?: boolean;
+  persistPosition?: boolean | string;
+
+  // Caching
+  singleton?: boolean;
+  instanceKey?: string | number;
+
+  // Chrome opts
+  modal?: boolean;
+  sheet?: WindowRef;
+  utility?: boolean;
+  sticky?: boolean;
+  alwaysOnTop?: boolean;
+  noClose?: boolean;
+  noMinimize?: boolean;
+  noMaximize?: boolean;
+  noTitlebar?: boolean;
+  noResize?: boolean;
+  resizeY?: boolean;
+  dragAnywhere?: boolean;
+  noActivate?: boolean;
+  noTaskButton?: boolean;
+  trayId?: string;
+  minimized?: boolean;
+  minId?: string;
+
+  // Cluster + dock (forwarded to the WM entry; full adapter is Step 6)
+  dockTo?: string;
+  dockSide?: "top" | "bottom" | "left" | "right";
+  dockAlign?: "start" | "center" | "end";
+  userClosed?: boolean;
+
+  // Lifecycle
+  onClose?: () => void;
+  onBeforeClose?: () => boolean | Promise<boolean>;
+  onFileDrop?: (files: Array<{ path: string; name: string; blob: Blob }>) => void;
+  onActivate?: () => void;
+  onDeactivate?: () => void;
+
+  // Keyboard
+  captureKeyboard?: boolean;
+
+  style?: StyleObject;
+  class?: string;
+  children?: WidgetTree;
+}
+
+// Default window size if a caller forgets width/height (spec UI-primitives rule
+// — warn + fall back to 600×420, matching v1 mountWindow).
+const DEFAULT_W = 600;
+const DEFAULT_H = 420;
+// Standard titlebar height; utility windows compact it (spec §chrome opts).
+const TITLEBAR_H = 20;
+const TITLEBAR_H_UTILITY = 14;
+
+// ── Pure chrome resolution (bun-tested) ──────────────────────────────────────
+// Resolves the prop flags into the concrete render decisions: titlebar
+// presence/height, which chrome buttons exist, resize-handle presence + axis,
+// the frame attributes (data-* markers the wiring keys off), the geometry style,
+// and the derived instanceKey + persistence key. Reads no DOM and no `--cb-*`
+// vars (those resolve at render via CSS); it only computes structure + the
+// numeric fallbacks the layout needs up front.
+export interface ResolvedChrome {
+  instanceKey: string;
+  titlebar: boolean;
+  titlebarHeight: number;
+  showClose: boolean;
+  showMinimize: boolean;
+  showMaximize: boolean;
+  showCollapse: boolean;
+  resize: boolean;
+  // "both" | "y" — y is the resizeY-only (vertical) handle.
+  resizeAxis: "both" | "y";
+  dragAnywhere: boolean;
+  utility: boolean;
+  sticky: boolean;
+  alwaysOnTop: boolean;
+  modal: boolean;
+  width: number;
+  height: number;
+  minWidth: number;
+  minHeight: number;
+  center: boolean;
+  // localStorage suffix for persisted geometry, or null if not persisting.
+  persistKey: string | null;
+  // The label rendered in the titlebar (label ?? title, + labelSuffix).
+  displayLabel: string;
+  // Frame className (stable hooks for tests/e2e; merged with call-site class).
+  className: string;
+  // Frame attributes (data-* / aria) the realized root carries.
+  attrs: Record<string, string>;
+}
+
+export function resolveWindowChrome(props: WindowProps): ResolvedChrome {
+  const width = props.width || DEFAULT_W;
+  const height = props.height || DEFAULT_H;
+  const utility = props.utility === true;
+  const titlebar = props.noTitlebar !== true;
+
+  // instanceKey: explicit wins; singleton apps key by title; otherwise a fresh
+  // unique key per call (so each launch is its own window).
+  const instanceKey =
+    props.instanceKey != null
+      ? String(props.instanceKey)
+      : props.singleton
+        ? `singleton:${props.title}`
+        : `win:${props.title}:${freshId()}`;
+
+  const persistKey =
+    props.persistPosition === true
+      ? props.title
+      : typeof props.persistPosition === "string"
+        ? props.persistPosition
+        : null;
+
+  const displayLabel = (props.label ?? props.title) + (props.labelSuffix ?? "");
+
+  const attrs: Record<string, string> = {
+    "data-wm-key": instanceKey,
+    "data-app": props.title,
+  };
+  if (utility) attrs["data-utility"] = "";
+  if (props.sticky) attrs["data-sticky"] = "";
+  if (props.alwaysOnTop) attrs["data-always-on-top"] = "";
+  if (props.group) attrs["data-group"] = props.group;
+  if (props.groupLead) attrs["data-group-lead"] = "";
+  if (props.modal) attrs["data-modal"] = "";
+
+  return {
+    instanceKey,
+    titlebar,
+    titlebarHeight: utility ? TITLEBAR_H_UTILITY : TITLEBAR_H,
+    // Cluster subordinates (group, non-lead) drop close/min/max — matches v1.
+    showClose: titlebar && props.noClose !== true && !isSubordinate(props),
+    showMinimize: titlebar && props.noMinimize !== true && !isSubordinate(props),
+    showMaximize: titlebar && props.noMaximize !== true && !isSubordinate(props),
+    showCollapse: titlebar,
+    resize: props.noResize !== true,
+    resizeAxis: props.resizeY === true ? "y" : "both",
+    dragAnywhere: props.dragAnywhere === true,
+    utility,
+    sticky: props.sticky === true,
+    alwaysOnTop: props.alwaysOnTop === true,
+    modal: props.modal === true || props.sheet != null,
+    width,
+    height,
+    minWidth: props.minWidth ?? 120,
+    minHeight: props.minHeight ?? (utility ? 40 : 80),
+    center: props.center === true,
+    persistKey,
+    displayLabel,
+    className: classNameFor(props),
+    attrs,
+  };
+}
+
+// The frame className: a stable "cb-window" hook + state modifier classes the
+// e2e / system CSS can target, plus the call-site class.
+function classNameFor(props: WindowProps): string {
+  const parts = ["cb-window"];
+  if (props.utility) parts.push("cb-window-utility");
+  if (props.sticky) parts.push("cb-window-sticky");
+  if (props.modal || props.sheet) parts.push("cb-window-modal");
+  if (props.group) parts.push(`cb-window-group`);
+  if (props.class) parts.push(props.class);
+  return parts.join(" ");
+}
+
+function isSubordinate(props: WindowProps): boolean {
+  return props.group != null && props.groupLead !== true;
+}
+
+let _idCounter = 0;
+function freshId(): string {
+  _idCounter += 1;
+  return String(_idCounter);
+}
+
+// ── Frame style ──────────────────────────────────────────────────────────────
+// All chrome colors come from the `--cb-*` custom properties (spec §AppRoot
+// chrome props), which inherit through the shadow boundary from :root and are
+// overridable per-app by AppRoot (Step 7). We provide fallbacks via var(--cb-x,
+// <token-default>) so a window renders correctly with no AppRoot override.
+function frameStyle(c: ResolvedChrome, callSite?: StyleObject): StyleObject {
+  return {
+    position: "absolute",
+    boxSizing: "border-box",
+    display: "flex",
+    flexDirection: "column",
+    width: `${c.width}px`,
+    height: `${c.height}px`,
+    minWidth: `${c.minWidth}px`,
+    minHeight: `${c.minHeight}px`,
+    background: "var(--cb-body-bg, var(--bg-window))",
+    border: "var(--cb-body-border, 1px solid rgb(var(--c-accent) / 0.55))",
+    borderRadius: "var(--cb-window-border-radius, 4px)",
+    boxShadow: "var(--cb-window-shadow, 2px 2px 0 rgb(var(--c-fg) / 0.25))",
+    color: "rgb(var(--c-fg))",
+    overflow: "hidden",
+    ...(callSite ?? {}),
+  };
+}
+
+function titlebarStyle(c: ResolvedChrome): StyleObject {
+  return {
+    position: "relative",
+    flex: "0 0 auto",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    height: `var(--cb-titlebar-height, ${c.titlebarHeight}px)`,
+    padding: "var(--cb-titlebar-padding, 0 6px)",
+    background: "var(--cb-titlebar-bg, rgb(var(--c-accent) / 0.25))",
+    color: "var(--cb-titlebar-fg, rgb(var(--c-fg)))",
+    borderBottom: "var(--cb-titlebar-border, 1px solid rgb(var(--c-accent) / 0.55))",
+    font: "var(--cb-titlebar-font, inherit)",
+    cursor: "var(--cursor-grab)",
+    touchAction: "none",
+    userSelect: "none",
+    flexShrink: 0,
+  };
+}
+
+// A square chrome button (close/min/max/collapse). Positioned absolutely in the
+// titlebar. The tint var lets AppRoot recolor it (Stickies pattern).
+function chromeButton(
+  kind: "close" | "minimize" | "maximize" | "collapse",
+  glyph: string,
+  pos: StyleObject,
+  size: number,
+): ElementSpec {
+  const tintVar =
+    kind === "close"
+      ? "--cb-close-tint"
+      : kind === "minimize"
+        ? "--cb-minimize-tint"
+        : kind === "maximize"
+          ? "--cb-maximize-tint"
+          : "--cb-collapse-tint";
+  return Box({
+    class: `cb-${kind}`,
+    role: "button",
+    style: {
+      position: "absolute",
+      top: "50%",
+      transform: "translateY(-50%)",
+      width: `${size}px`,
+      height: `${size}px`,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      cursor: "var(--cursor-pointer)",
+      borderRadius: "2px",
+      color: `var(${tintVar}, rgb(var(--c-fg) / 0.7))`,
+      ...pos,
+      "&:hover": { background: "var(--cb-close-hover-bg, rgb(var(--c-accent) / 0.25))" },
+    },
+    children: Icon({ name: glyph, size, color: "currentColor" }),
+  });
+}
+
+// Merge extra native/host attrs onto an already-built spec. Box's spec builder
+// only carries the BOX_ATTRS allowlist, so window-specific markers
+// (data-wm-key/drag/resize) and the host-realm `_mount` hook are attached here.
+function withAttrs(spec: ElementSpec, extra: Record<string, unknown>): ElementSpec {
+  spec.attrs = { ...(spec.attrs ?? {}), ...extra };
+  return spec;
+}
+
+// ── The widget ───────────────────────────────────────────────────────────────
+export function Window(props: WindowProps): ElementSpec {
+  if (!props.width || !props.height) {
+    console.warn(
+      `[pc-ui] Window("${props.title}") missing width/height — falling back to ${DEFAULT_W}×${DEFAULT_H}`,
+    );
+  }
+  const c = resolveWindowChrome(props);
+
+  const titlebar = c.titlebar ? renderTitlebar(c) : null;
+
+  const body = Box({
+    class: "cb-window-body",
+    onDragOver: props.onFileDrop ? noopDragOver : undefined,
+    onDrop: props.onFileDrop ? makeFileDrop(props.onFileDrop) : undefined,
+    style: {
+      flex: "1 1 auto",
+      minHeight: "0",
+      overflow: "auto",
+      padding: c.utility ? "6px" : "8px",
+      background: "var(--cb-body-bg, var(--bg-window))",
+    },
+    children: props.children,
+  });
+
+  const resize = c.resize ? renderResizeHandle(c) : null;
+
+  const frame = Box({
+    class: c.className,
+    style: frameStyle(c, props.style),
+    children: [titlebar, body, resize].filter(Boolean) as WidgetTree,
+  });
+  // The host-realm element hook wires interaction once the frame is realized;
+  // it rides on attrs (stripped before setAttribute by the impl), unreachable
+  // from the app compartment.
+  return withAttrs(frame, {
+    ...c.attrs,
+    _mount: (el: HTMLElement) => wireWindow(el, props, c),
+  });
+}
+
+function renderTitlebar(c: ResolvedChrome): ElementSpec {
+  const sz = c.utility ? 8 : 11;
+  const buttons: ElementSpec[] = [];
+  if (c.showClose) buttons.push(chromeButton("close", "close", { left: c.utility ? "4px" : "6px" }, sz));
+  if (c.showMinimize) buttons.push(chromeButton("minimize", "minus", { left: c.utility ? "14px" : "20px" }, sz));
+  if (c.showMaximize) buttons.push(chromeButton("maximize", "plus", { left: c.utility ? "24px" : "34px" }, sz));
+  if (c.showCollapse) {
+    buttons.push(
+      chromeButton("collapse", "chevron-up", { right: c.utility ? "4px" : "6px" }, sz),
+    );
+  }
+
+  const label = Text({
+    class: "cb-title-label",
+    style: {
+      fontSize: c.utility ? "11px" : "13px",
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      maxWidth: "70%",
+      pointerEvents: "none",
+    },
+    children: c.displayLabel,
+  });
+
+  // The drag surface: stamped data-wm-drag so the WM's composedPath() pointer
+  // handler moves this window (and its cluster) on titlebar drag.
+  return withAttrs(
+    Box({ class: "cb-titlebar", style: titlebarStyle(c), children: [...buttons, label] }),
+    { "data-wm-drag": c.instanceKey },
+  );
+}
+
+function renderResizeHandle(c: ResolvedChrome): ElementSpec {
+  const yOnly = c.resizeAxis === "y";
+  const handle = Box({
+    class: yOnly ? "cb-resize cb-resize-y" : "cb-resize",
+    style: yOnly
+      ? {
+          position: "absolute",
+          left: "0",
+          right: "0",
+          bottom: "0",
+          height: c.utility ? "4px" : "6px",
+          cursor: "var(--cursor-ns-resize)",
+          color: "var(--cb-resize-tint, transparent)",
+        }
+      : {
+          position: "absolute",
+          right: "0",
+          bottom: "0",
+          width: c.utility ? "10px" : "14px",
+          height: c.utility ? "10px" : "14px",
+          cursor: "var(--cursor-nwse-resize)",
+          color: "var(--cb-resize-tint, rgb(var(--c-accent) / 0.5))",
+        },
+  });
+  return withAttrs(handle, {
+    "data-wm-resize": c.instanceKey,
+    "data-resize-axis": c.resizeAxis,
+  });
+}
+
+// onFileDrop plumbing. The dragover handler arms the drop zone; the drop handler
+// parses the native payload into the app-safe shape. The DragPayload projection
+// carries string/Blob data only — the VFS path parser that turns a dropped file
+// record into { path, name, blob } lands in Phase 2; Phase 1 wires the live
+// seam (the app's hook fires on drop) with an empty list until then.
+function noopDragOver(): void {
+  /* arm the drop zone; actual parse happens on drop */
+}
+function makeFileDrop(
+  cb: (files: Array<{ path: string; name: string; blob: Blob }>) => void,
+): () => void {
+  return () => cb([]);
+}
+
+// ── Host-side wiring (DOM-coupled; Playwright-verified) ──────────────────────
+// Runs once when the frame element is realized. Registers the window with the
+// window manager, applies center/persisted geometry, installs the resize drag,
+// wires the chrome buttons, the modal scrim, and captureKeyboard. The titlebar
+// MOVE drag is owned by the window manager's global composedPath handlers
+// (data-wm-drag), installed here idempotently.
+function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): void {
+  installDragHandlers(document);
+  applyGeometry(el, c);
+
+  let closed = false;
+  const close = async (): Promise<void> => {
+    if (closed) return;
+    if (props.onBeforeClose) {
+      const ok = await props.onBeforeClose();
+      if (ok === false) return;
+    }
+    closed = true;
+    if (c.modal) popModal(c.instanceKey);
+    unregisterWindow(c.instanceKey);
+    el.remove();
+    props.onClose?.();
+  };
+
+  const entry: WindowEntry = {
+    instanceKey: c.instanceKey,
+    el,
+    group: props.group ?? null,
+    sticky: c.sticky,
+    alwaysOnTop: c.alwaysOnTop,
+    minimized: props.minimized === true,
+    onActivate: props.onActivate,
+    onDeactivate: props.onDeactivate,
+  };
+  registerWindow(entry);
+  if (props.minimized) el.style.display = "none";
+  if (props.noActivate !== true) activate(c.instanceKey);
+
+  // Activate on any pointerdown inside the frame (cheap focus parity; the WM's
+  // global handler already activates on titlebar drag, but a body click should
+  // raise too).
+  el.addEventListener(
+    "pointerdown",
+    () => {
+      if (props.noActivate !== true) activate(c.instanceKey);
+    },
+    true,
+  );
+
+  wireChromeButtons(el, c, { close, props });
+  if (c.resize) wireResize(el, c, props);
+  if (c.modal) {
+    pushModal({ id: c.instanceKey, parentKey: props.sheet?.instanceKey ?? null, el });
+  }
+  if (props.captureKeyboard) wireCaptureKeyboard(el, c, props);
+}
+
+// Apply initial geometry: restore persisted x/y/w/h, else center, else a small
+// cascade offset. Geometry lives in inline style (the WM drag handler reads
+// style.left/top).
+function applyGeometry(el: HTMLElement, c: ResolvedChrome): void {
+  const persisted = c.persistKey ? readPersisted(c.persistKey) : null;
+  if (persisted) {
+    el.style.left = `${persisted.x}px`;
+    el.style.top = `${persisted.y}px`;
+    if (persisted.w) el.style.width = `${persisted.w}px`;
+    if (persisted.h) el.style.height = `${persisted.h}px`;
+    return;
+  }
+  if (c.center) {
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 768;
+    el.style.left = `${Math.max(0, Math.round((vw - c.width) / 2))}px`;
+    el.style.top = `${Math.max(0, Math.round((vh - c.height) / 2))}px`;
+    return;
+  }
+  // Small cascade so successive windows don't stack exactly.
+  const offset = (cascade++ % 8) * 24;
+  el.style.left = `${40 + offset}px`;
+  el.style.top = `${40 + offset}px`;
+}
+let cascade = 0;
+
+interface PersistedGeometry {
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+}
+function persistKeyFor(suffix: string): string {
+  return `cb.window.pos:${suffix}`;
+}
+function readPersisted(suffix: string): PersistedGeometry | null {
+  try {
+    const raw = localStorage.getItem(persistKeyFor(suffix));
+    if (!raw) return null;
+    const v = JSON.parse(raw) as PersistedGeometry;
+    if (typeof v.x === "number" && typeof v.y === "number") return v;
+  } catch {
+    /* corrupt entry → ignore */
+  }
+  return null;
+}
+function writePersisted(suffix: string, g: PersistedGeometry): void {
+  try {
+    localStorage.setItem(persistKeyFor(suffix), JSON.stringify(g));
+  } catch {
+    /* storage full / disabled → best-effort */
+  }
+}
+
+// Wire the close / minimize / maximize / collapse chrome buttons by class.
+function wireChromeButtons(
+  el: HTMLElement,
+  c: ResolvedChrome,
+  ctx: { close: () => void; props: WindowProps },
+): void {
+  const closeBtn = el.querySelector(".cb-close");
+  closeBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    void ctx.close();
+  });
+
+  const minBtn = el.querySelector(".cb-minimize");
+  minBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    el.style.display = "none";
+    setMinimized(c.instanceKey, true);
+  });
+
+  let maximized = false;
+  let preMax: { left: string; top: string; width: string; height: string } | null = null;
+  const maxBtn = el.querySelector(".cb-maximize");
+  maxBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!maximized) {
+      preMax = { left: el.style.left, top: el.style.top, width: el.style.width, height: el.style.height };
+      el.style.left = "0px";
+      el.style.top = "0px";
+      el.style.width = `${window.innerWidth || 1024}px`;
+      el.style.height = `${window.innerHeight || 768}px`;
+      maximized = true;
+    } else {
+      if (preMax) Object.assign(el.style, preMax);
+      maximized = false;
+    }
+  });
+
+  let collapsed = false;
+  let preCollapseHeight = "";
+  const collapseBtn = el.querySelector(".cb-collapse");
+  collapseBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const body = el.querySelector(".cb-window-body") as HTMLElement | null;
+    const resize = el.querySelector(".cb-resize") as HTMLElement | null;
+    if (!collapsed) {
+      preCollapseHeight = el.style.height;
+      if (body) body.style.display = "none";
+      if (resize) resize.style.display = "none";
+      el.style.height = `var(--cb-titlebar-height, ${c.titlebarHeight}px)`;
+      collapsed = true;
+    } else {
+      if (body) body.style.display = "";
+      if (resize) resize.style.display = "";
+      el.style.height = preCollapseHeight || `${c.height}px`;
+      collapsed = false;
+    }
+  });
+}
+
+// Install the resize-handle pointer drag. Honors minWidth/minHeight and the
+// resizeY-only axis. Persists the new size when persistPosition is set.
+function wireResize(el: HTMLElement, c: ResolvedChrome, props: WindowProps): void {
+  const handle = el.querySelector(".cb-resize") as HTMLElement | null;
+  if (!handle) return;
+  let startX = 0;
+  let startY = 0;
+  let startW = 0;
+  let startH = 0;
+  let resizing = false;
+
+  const onMove = (e: PointerEvent): void => {
+    if (!resizing) return;
+    if (c.resizeAxis !== "y") {
+      el.style.width = `${Math.max(c.minWidth, startW + (e.clientX - startX))}px`;
+    }
+    el.style.height = `${Math.max(c.minHeight, startH + (e.clientY - startY))}px`;
+  };
+  const onUp = (e: PointerEvent): void => {
+    if (!resizing) return;
+    resizing = false;
+    handle.releasePointerCapture?.(e.pointerId);
+    window.removeEventListener("pointermove", onMove, true);
+    window.removeEventListener("pointerup", onUp, true);
+    if (c.persistKey) {
+      writePersisted(c.persistKey, {
+        x: parseFloat(el.style.left) || 0,
+        y: parseFloat(el.style.top) || 0,
+        w: el.offsetWidth,
+        h: el.offsetHeight,
+      });
+    }
+  };
+  handle.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    resizing = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    startW = el.offsetWidth;
+    startH = el.offsetHeight;
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic pointer */
+    }
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerup", onUp, true);
+    void props; // (reserved: future onResize hook)
+  });
+}
+
+// captureKeyboard: when this window is the active one, its key handler runs
+// capture-phase and can consume (return true). The full KeyboardShortcuts model
+// arrives in Phase 4/7; here we wire the flag so a focused captureKeyboard
+// window receives keydown before the browser default, matching the spec intent.
+function wireCaptureKeyboard(el: HTMLElement, _c: ResolvedChrome, _props: WindowProps): void {
+  // Phase 1 wires the seam: a focusable frame so keydown lands here first. The
+  // per-app shortcut routing lands with the editor phases.
+  if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+}

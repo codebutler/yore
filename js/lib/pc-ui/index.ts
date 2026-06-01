@@ -1,7 +1,8 @@
 // The `pc-ui` module specifier (resolved by the SES module map).
 // Phase 1: the full 10-primitive port surface + styled() factory + the
-// foundation widgets (VStack/HStack/Grid, Label, Icon, Button, Tooltip). Only
-// `Window` remains a Phase-0 stub until Task 8 replaces it with the real widget.
+// foundation widgets (VStack/HStack/Grid, Label, Icon, Button, Tooltip) + the
+// real `Window` widget (chrome + drag/resize/min/max/close + lifecycle hooks;
+// cluster/dock wiring + AppRoot land in later Task-8 steps).
 export {
   Box, Text, Image, Canvas, Input, TextArea, Checkbox, Radio, Range,
   NativeSelect, FileInput,
@@ -26,4 +27,11 @@ export type { ButtonProps, ButtonVariant, ButtonSize } from "./widgets/button.ts
 export { Tooltip } from "./widgets/tooltip.ts";
 export type { TooltipProps } from "./widgets/tooltip.ts";
 
-export { Window } from "./phase0-stubs.ts";
+// The real Window widget (Phase 1 Task 8). It lives under pc-ui-dom/** because
+// its interaction wiring (drag/resize/min/max/close, window-manager
+// registration) needs the realized node — but it still returns an inert
+// ElementSpec, so this host-instantiated re-export hands the app compartment a
+// pure data builder, never a DOM node. (AppRoot + cluster/dock wiring land in
+// later Task-8 steps.)
+export { Window } from "/js/lib/pc-ui-dom/widgets/window.ts";
+export type { WindowProps, WindowRef } from "/js/lib/pc-ui-dom/widgets/window.ts";

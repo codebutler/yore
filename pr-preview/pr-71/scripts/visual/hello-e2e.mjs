@@ -55,6 +55,11 @@ try {
   await page.goto(`${BASE}/index.html`, { waitUntil: "networkidle" });
   await page.waitForTimeout(800);
 
+  // Boot now lands on the desktop shell (taskbar), not a lone hello window —
+  // launch hello explicitly to exercise the Phase-0 SES→spec→shadow pipeline.
+  await page.evaluate(() => globalThis.__pcBoot.launchApp("hello"));
+  await page.waitForTimeout(250);
+
   // 1. Greeting visible through the full pipeline.
   const probe = await page.evaluate(() => {
     const host = [...document.body.querySelectorAll("div")].find((d) => d.shadowRoot);

@@ -113,7 +113,7 @@ try {
   await mkdir(join(OUT, "diff"), { recursive: true });
   await waitForServer();
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
-  const page = await browser.newPage({ viewport: { width: 1200, height: 820 } });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   await page.goto(`${BASE}/index.html`, { waitUntil: "networkidle" }); await page.waitForTimeout(1200);
   await page.goto(`${BASE}/index.html`, { waitUntil: "networkidle" }); await page.waitForTimeout(800);
 
@@ -176,6 +176,48 @@ try {
     if (!v2rel) meta += `<br><span class="warn">v2 capture failed</span>`;
     rows.push({ title: app.title, meta, v1: v1rel, v2: v2rel, diff: diffrel });
     console.log(`${app.id}: v1=${!!v1rel} v2=${!!v2rel} diff=${!!diffrel}`);
+  }
+
+  // ── Chrome surfaces (taskbar, Start menu) — captured by selector off the live
+  // v2 desktop, not as app windows. v1 refs come from ref-v1-chrome.sh. (Eric:
+  // "you also need to include things like the taskbar".) The apps were each
+  // removed after capture, so the desktop is clean here.
+  const SURFACES = [
+    { id: "taskbar", title: "Taskbar", capture: () => page.$("[data-taskbar]") },
+    {
+      id: "startmenu",
+      title: "Start menu",
+      capture: async () => {
+        await page.evaluate(() => document.querySelector("[data-start-button]")?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+        await page.waitForTimeout(250);
+        return page.$("[data-pcui-float]");
+      },
+    },
+  ];
+  for (const s of SURFACES) {
+    const el = await s.capture().catch(() => null);
+    let v2rel = null;
+    if (el) {
+      await el.screenshot({ path: join(OUT, "v2", `${s.id}.png`) });
+      v2rel = `v2/${s.id}.png`;
+    }
+    await page.keyboard.press("Escape").catch(() => {});
+    const refPath = join(REF, `${s.id}.png`);
+    let v1rel = null, diffrel = null, meta = "";
+    if (await exists(refPath)) {
+      await copyFile(refPath, join(OUT, "v1", `${s.id}.png`));
+      v1rel = `v1/${s.id}.png`;
+      if (v2rel) {
+        const d = await makeDiff(refPath, join(OUT, "v2", `${s.id}.png`), join(OUT, "diff", `${s.id}.png`));
+        diffrel = `diff/${s.id}.png`;
+        meta = `${d.pct.toFixed(1)}% differ<br>v1 ${d.sizeV1} · v2 ${d.sizeV2}` + (d.sizeMismatch ? `<br><span class="warn">size mismatch</span>` : "");
+      }
+    } else {
+      meta = `<span class="warn">no v1 ref</span> (ref-v1-chrome.sh)`;
+    }
+    if (!v2rel) meta += `<br><span class="warn">v2 capture failed</span>`;
+    rows.push({ title: s.title, meta, v1: v1rel, v2: v2rel, diff: diffrel });
+    console.log(`${s.id}: v1=${!!v1rel} v2=${!!v2rel} diff=${!!diffrel}`);
   }
 
   await writeFile(join(OUT, "index.html"), html(rows));

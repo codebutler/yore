@@ -11,8 +11,14 @@
 // that would leak the host realm into the app compartment. Form events
 // (change/input on Input/Checkbox/Radio/Range/NativeSelect) are projected to
 // the *value* (string / boolean / number) the app actually wants.
-import type { ElementSpec, BoxController, DragPayload, EffectAllowed, DropEffect } from "/js/lib/pc-ui/types.ts";
+import type { ElementSpec, BoxController, DragPayload, EffectAllowed, DropEffect, TooltipSpecProps } from "/js/lib/pc-ui/types.ts";
 import { getMountHook } from "/js/lib/pc-ui-dom/host-hooks.ts";
+// System tooltip manager (DOM-host realm). The per-element API wires hover/focus
+// listeners DIRECTLY on the element so it works inside the app's per-window
+// shadow root — where the global `data-tooltip` scraper is blind (pointerover
+// retargets to the shadow host). pc-ui-dom is the one DOM-allowed realm, so this
+// host import is legitimate here (it would be banned in pc-ui/**).
+import { tooltip as wireTooltip } from "/js/tooltip.js";
 
 // Host-realm spec extras (Canvas.draw, FileInput.onPick, NativeSelect.options)
 // now ride a SEPARATE typed channel — `spec.host` (HostSpecProps in types.ts) —
@@ -95,27 +101,49 @@ function projectDragPayload(dt: DataTransfer | null): DragPayload {
 
 const FORM_VALUE_EVENTS = new Set(["change", "input"]);
 
+// Invoke an app's projected event handler with the throw CONTAINED. App
+// handlers run synchronously inside the native event dispatch, OUTSIDE any
+// Solid owner — the renderer's ErrorBoundary catches render/reactive-computation
+// throws, NOT an exception thrown from inside an addEventListener callback. An
+// unguarded throw here would surface as a GLOBAL uncaught error
+// (window.onerror), which is cross-app contamination: one app's bad click
+// handler pollutes the shared host realm's error channel and never reaches that
+// app's in-window BrokenAppFrame. We can't reactively swap to BrokenAppFrame
+// from here (there's no Solid owner / no boundary on the dispatch stack), so the
+// minimal, plan-aligned containment is: catch + report at the source
+// (console.error), and swallow so the event dispatch completes normally. The
+// app's UI stays up; the throw is logged, not propagated.
+function safeInvoke(type: string, handler: (...a: unknown[]) => void, args: unknown[]): void {
+  try {
+    handler(...args);
+  } catch (err) {
+    console.error(`[pc-ui] app "${type}" handler threw`, err);
+  }
+}
+
 // Wire one projected handler to a native listener on `el`.
 function wireEvent(el: Element, type: string, handler: (...a: unknown[]) => void): void {
   if (type === "dragstart" || type === "dragover" || type === "drop") {
     el.addEventListener(type, (e: Event) => {
       const de = e as DragEvent;
       const payload = projectDragPayload(de.dataTransfer);
-      handler(payload, { x: de.clientX, y: de.clientY });
+      safeInvoke(type, handler, [payload, { x: de.clientX, y: de.clientY }]);
     });
     return;
   }
   if (FORM_VALUE_EVENTS.has(type)) {
     el.addEventListener(type, (e: Event) => {
       const t = e.currentTarget as HTMLInputElement | HTMLSelectElement;
-      if (t instanceof HTMLInputElement && t.type === "checkbox") handler(t.checked);
-      else if (t instanceof HTMLInputElement && t.type === "radio") handler(t.checked);
-      else if (t instanceof HTMLInputElement && t.type === "range") handler(Number(t.value));
-      else handler(t.value);
+      let value: unknown;
+      if (t instanceof HTMLInputElement && t.type === "checkbox") value = t.checked;
+      else if (t instanceof HTMLInputElement && t.type === "radio") value = t.checked;
+      else if (t instanceof HTMLInputElement && t.type === "range") value = Number(t.value);
+      else value = t.value;
+      safeInvoke(type, handler, [value]);
     });
     return;
   }
-  el.addEventListener(type, (e: Event) => handler(projectEvent(e)));
+  el.addEventListener(type, (e: Event) => safeInvoke(type, handler, [projectEvent(e)]));
 }
 
 // ── BoxController ──────────────────────────────────────────────────────────
@@ -216,6 +244,15 @@ function applyFileInput(input: HTMLInputElement, onPick: (files: File[]) => void
   });
 }
 
+// Wire the Tooltip widget's host-channel data to the system tooltip manager.
+// The per-element API (tooltip(el, text)) attaches pointer/focus listeners and a
+// body-mounted floater directly to `el` — the cross-shadow-boundary path. The
+// `placement` hint is carried on the spec but not yet honored by the manager
+// (it auto-positions); forwarded for when the manager gains placement support.
+function applyTooltip(el: Element, tip: TooltipSpecProps): void {
+  if (tip && typeof tip.text === "string") wireTooltip(el as HTMLElement, tip.text);
+}
+
 // Apply a single attr to the element (property vs setAttribute), with the
 // camelCase→DOM-name fixups native elements need.
 function applyAttr(el: Element, name: string, value: unknown): void {
@@ -283,6 +320,11 @@ export function applyElementSpec(el: Element, spec: ElementSpec): void {
   // Canvas: run the 2D-context draw path (host-realm callback off spec.host).
   if (spec.tag === "canvas" && typeof host?.draw === "function") {
     applyCanvasDraw(el as HTMLCanvasElement, host.draw);
+  }
+
+  // Tooltip: wire the per-element manager API (host-realm data off spec.host).
+  if (host?.tooltip) {
+    applyTooltip(el, host.tooltip);
   }
 
   if (typeof spec.controllerRef === "function") {

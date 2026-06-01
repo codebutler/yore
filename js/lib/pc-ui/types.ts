@@ -67,10 +67,26 @@ export interface ElementSpec {
 //               drawing facade, not the live context).
 //   - onPick  — FileInput's host-realm pick callback (gets the projected File[]).
 //   - options — NativeSelect's structured option data (built into <option>s).
+//   - tooltip — Tooltip widget's hover/focus text. The DOM impl wires it via the
+//               system tooltip manager's per-element API (tooltip(el, text)),
+//               which attaches listeners DIRECTLY to the realized element — the
+//               only path that works inside the app's per-window shadow root
+//               (the global `data-tooltip` scraper can't see through it, because
+//               pointerover retargets to the shadow host). NOT a DOM attribute.
 export interface HostSpecProps {
   draw?: (ctx: unknown) => void;
   onPick?: (files: File[]) => void;
   options?: NativeSelectOption[];
+  tooltip?: TooltipSpecProps;
+}
+
+// One Tooltip widget's host-realm data (see HostSpecProps.tooltip). The DOM impl
+// feeds `text` to the system tooltip manager. `placement` is a forward-looking
+// hint; the current manager auto-positions (above, flipping below near the top
+// edge) and does not yet honor it.
+export interface TooltipSpecProps {
+  text: string;
+  placement?: "top" | "bottom" | "left" | "right";
 }
 
 // One <select> option's data. Lives here (not in primitives.ts) because the

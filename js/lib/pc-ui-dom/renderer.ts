@@ -118,7 +118,14 @@ function classFor(spec: ElementSpec): string | undefined {
 function appendChildren(parent: Node, children: unknown): void {
   if (children == null || children === false) return;
   if (typeof children === "function") {
-    appendChildren(parent, (children as () => unknown)());
+    // A FUNCTION child is a reactive binding (a `() => …` expression / signal
+    // accessor / Solid For/Show output). Give it its own reactive slot: a marker
+    // text node anchors the slot end (so insert manages only THIS child's nodes,
+    // not the whole parent — markerless insert clobbers static siblings), and
+    // insert defers the accessor into its own render-effect so the signals it
+    // reads re-run only this binding.
+    const marker = parent.appendChild(document.createTextNode(""));
+    insert(parent, () => toInsertable((children as () => unknown)()), marker);
     return;
   }
   if (Array.isArray(children)) {
@@ -126,6 +133,17 @@ function appendChildren(parent: Node, children: unknown): void {
     return;
   }
   parent.appendChild(realize(children));
+}
+
+// Map a reactive binding's CURRENT value to something Solid's `insert` can
+// reconcile: specs → realized Nodes (recursively, incl. their own reactive
+// children), arrays → mapped, nested accessors → resolved, primitives →
+// passthrough (insert makes a text node). Runs inside insert's effect per change.
+function toInsertable(v: unknown): unknown {
+  if (typeof v === "function") return toInsertable((v as () => unknown)());
+  if (Array.isArray(v)) return v.map(toInsertable);
+  if (isElementSpec(v)) return realize(v);
+  return v;
 }
 
 // Mount an app's widget tree into a shadow root with its emotion scope.

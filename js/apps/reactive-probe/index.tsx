@@ -1,11 +1,6 @@
-// Reactivity probe (NOT a shipping app) — determines empirically whether the
-// inert-spec renderer propagates Solid signal changes to the DOM. sucrase does
-// NO Solid reactive-compile transform, so reactivity depends on (a) passing
-// accessor FUNCTIONS as children and (b) the renderer wiring those reactively
-// (r.insert / effect) rather than calling them once. The count Label takes a
-// function child `() => "count:" + n()`; the button increments the signal.
-// reactive-e2e.mjs reads the count, clicks, and re-reads: if it changes, reactive
-// DOM works; if it stays, the renderer is eager (a foundation gap to fix).
+// Reactivity probe (NOT a shipping app) — see scripts/visual/reactive-e2e.mjs.
+// The real app shape: a Window with a signal-bound Label + an increment Button.
+// REACTIVE means the renderer propagates Solid signal changes to the DOM.
 import { Window, Label, Button, createSignal } from "pc-ui";
 
 export function App() {

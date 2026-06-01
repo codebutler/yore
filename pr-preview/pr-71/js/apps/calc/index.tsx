@@ -12,8 +12,13 @@ import { Window, Label, Button, Grid, createSignal } from "pc-ui";
 import type { StyleObject } from "pc-ui";
 import { createCalc } from "./engine.ts";
 
-// v1 .calc-display — the LCD strip.
+// v1 .calc-display — the LCD strip. It spans the FULL window width (Label is a
+// <span>, inline by default — so block + width:100% to fill the body, matching
+// v1; without it the display hugs its content in the top-left corner).
 const DISPLAY_STYLE: StyleObject = {
+  display: "block",
+  width: "100%",
+  boxSizing: "border-box",
   fontFamily: '"Bitcount Single Ink", "VT323", monospace',
   fontSize: "26px",
   lineHeight: "1.05",

@@ -40,6 +40,11 @@ test("missing width/height falls back to 600×420", () => {
   expect(c.height).toBe(420);
 });
 
+test("taskbar icon defaults to the title, or uses props.icon when given", () => {
+  expect(rc(base).icon).toBe("Calc");
+  expect(rc({ ...base, icon: "px-calculator" }).icon).toBe("px-calculator");
+});
+
 test("deriveInstanceKey: explicit > singleton(title-keyed) > fresh-per-call", () => {
   expect(deriveInstanceKey({ ...base, instanceKey: "n7" })).toBe("n7");
   expect(deriveInstanceKey({ ...base, singleton: true })).toBe("singleton:Calc");

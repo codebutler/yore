@@ -41,6 +41,10 @@ export interface WindowEntry {
   el: HTMLElement;
   // The window's title (Window `title` prop) — the taskbar task-button label.
   title?: string;
+  // The window's icon (Window `icon` prop) — an icon name (px-/recipes/icon.ts
+  // resolvable) the taskbar draws beside the task-button label. Data only; the
+  // Window widget populates it and the taskbar reads it via listWindows().
+  icon?: string;
   // Whether this window earns a taskbar task button: a normal titled window —
   // not utility / modal / noTaskButton, and not a non-lead cluster subordinate
   // (the lead represents the whole cluster). Computed by the Window widget.
@@ -92,6 +96,9 @@ export function unregisterWindow(instanceKey: string): void {
   // If it was the active window, hand focus to the previous eligible one
   // before dropping it from the stack.
   const wasActive = activeKey === instanceKey;
+  // Clear the active-chrome attribute on the closing frame before it leaves the
+  // registry (so a re-realized same-key window doesn't inherit a stale state).
+  e.el.removeAttribute("data-active");
   entries.delete(instanceKey);
   stack = drop(stack, instanceKey);
   if (wasActive) {
@@ -129,11 +136,29 @@ function isEligible(key: string): boolean {
   return e.el.isConnected;
 }
 
+// ── Active-chrome attribute (single source of truth for the window LOOK) ─────
+// v1 drives all inactive-window styling off one `.active` class that
+// bringToFront removes from every other cb-window and adds to the focused group
+// (js/window-manager/index.js:199-218). v2 mirrors that with a `data-active`
+// attribute the WM stamps on the frame element: the Window widget's emotion
+// keys its active-vs-inactive titlebar pinstripe, frame dim, and inert buttons
+// off `&:not([data-active])`. This is the ONE place the attribute is toggled, so
+// the chrome reactively follows focus on activate / minimize / close — without
+// the Window widget needing to subscribe to the WM. (App onActivate/onDeactivate
+// hooks fire separately and are unaffected.)
+function setActiveAttr(entry: WindowEntry, active: boolean): void {
+  // Group focus is shared in v1: the whole cluster lights active together. So
+  // when the entry carries a group, mark every registered member.
+  for (const m of groupMembers(entry)) m.el.toggleAttribute("data-active", active);
+}
+
 // ── Activation ──────────────────────────────────────────────────────────────
 // activate() raises a window (and its whole cluster group) to the top of the
 // focus stack, assigns fresh z within each member's band, fires
 // onDeactivate on the previously-active window and onActivate on the new one,
-// and reflows the cluster so co-activated members stay stacked correctly.
+// stamps `data-active` on the new window/group (clearing it on the previously-
+// active one so its chrome dims) and reflows the cluster so co-activated members
+// stay stacked correctly.
 export function activate(instanceKey: string): void {
   const entry = entries.get(instanceKey);
   if (!entry) return;
@@ -158,12 +183,18 @@ export function activate(instanceKey: string): void {
   }
 
   // Fire deactivate on the previously-active (if it isn't part of this group),
-  // then activate on the clicked window.
+  // then activate on the clicked window. The `data-active` attribute moves with
+  // the activation so the previously-active window's chrome dims and the new
+  // one's lights up (v1's `.active` class swap — see setActiveAttr).
   if (prevActive && prevActive !== instanceKey) {
     const prevEntry = entries.get(prevActive);
-    if (prevEntry && !members.includes(prevEntry)) prevEntry.onDeactivate?.();
+    if (prevEntry && !members.includes(prevEntry)) {
+      setActiveAttr(prevEntry, false);
+      prevEntry.onDeactivate?.();
+    }
   }
   activeKey = instanceKey;
+  setActiveAttr(entry, true);
   entry.onActivate?.();
 
   // Co-activated cluster members reflow so they stay snapped together.
@@ -210,6 +241,7 @@ export function setMinimized(instanceKey: string, minimized: boolean): void {
   e.minimized = minimized;
   if (minimized && wasActive) {
     activeKey = null;
+    setActiveAttr(e, false);
     e.onDeactivate?.();
     const prev = pickPrevious(stack, isEligible, instanceKey);
     if (prev) activate(prev);

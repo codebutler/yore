@@ -511,7 +511,7 @@ function chromeButton(kind: ChromeKind, pos: StyleObject, size: number): Element
           ...chromeGlyph(kind),
         }}
       />
-    ) as ElementSpec,
+    ),
     { "data-chrome": kind },
   );
 }
@@ -552,7 +552,7 @@ function renderBody(c: ResolvedChrome, props: WindowProps, bodyStyle?: StyleObje
       >
         {props.children}
       </Box>
-    ) as ElementSpec,
+    ),
     { "data-window-body": "" },
   );
 }
@@ -574,7 +574,7 @@ export function Window(props: WindowProps): ElementSpec {
     <Box class={c.className} style={frameStyle(c, props.style)}>
       {[titlebar, body, resize].filter(Boolean) as WidgetTree}
     </Box>
-  ) as ElementSpec;
+  );
   // A clustered window's frame is realized as a `cb-window` element (not the
   // Box default `div`) so the carried window-clusters.js `cb-window[group]`
   // selectors match it. Box hardcodes tag:"div"; we override the inert spec's
@@ -630,7 +630,7 @@ export function windowPreview(props: WindowProps): ElementSpec {
     >
       {[titlebar, body, resize].filter(Boolean) as WidgetTree}
     </Box>
-  ) as ElementSpec;
+  );
   // Static-only [data-dirty] so the red close-button tint shows in the preview
   // without the reactive host effect (which only runs for an accessor at mount).
   const dirty = props.dirty === true ? { "data-dirty": "" } : {};
@@ -658,7 +658,7 @@ function renderTitlebar(c: ResolvedChrome, props: WindowProps): ElementSpec {
   // The drag surface: stamped data-wm-drag so the WM's composedPath() pointer
   // handler moves this window (and its cluster) on titlebar drag.
   return withAttrs(
-    (<Box style={titlebarStyle(c)}>{[...buttons, label]}</Box>) as ElementSpec,
+    <Box style={titlebarStyle(c)}>{[...buttons, label]}</Box>,
     {
       "data-wm-drag": c.instanceKey,
       "data-titlebar": "",
@@ -697,7 +697,7 @@ function renderTitleChip(c: ResolvedChrome, props: WindowProps): ElementSpec {
       >
         {labelChild}
       </Text>
-    ) as ElementSpec,
+    ),
     { "data-title-label": "" },
   );
 }
@@ -713,7 +713,7 @@ function renderTitleChip(c: ResolvedChrome, props: WindowProps): ElementSpec {
 // onTitleClick and the dblclick → onTitleDoubleClick.
 function renderDocumentTitle(c: ResolvedChrome, props: WindowProps): ElementSpec {
   const icon = c.fileIcon
-    ? ((<Icon name={c.fileIcon} size={12} style={{ flex: "0 0 auto" }} />) as ElementSpec)
+    ? <Icon name={c.fileIcon} size={12} style={{ flex: "0 0 auto" }} />
     : null;
   // string → static text; function → reactive child (live retitle on rename).
   const labelChild: WidgetTree =
@@ -740,7 +740,7 @@ function renderDocumentTitle(c: ResolvedChrome, props: WindowProps): ElementSpec
       >
         {labelChild}
       </Text>
-    ) as ElementSpec,
+    ),
     { "data-title-label": "" },
   );
   // Down chevron — an SVG glyph, NOT the ▾ text char v1 used (v2 rule: glyphs are
@@ -751,7 +751,7 @@ function renderDocumentTitle(c: ResolvedChrome, props: WindowProps): ElementSpec
       size={12}
       style={{ flex: "0 0 auto", color: "rgb(var(--c-fg) / 0.6)" }}
     />
-  ) as ElementSpec;
+  );
   return withAttrs(
     (
       <Box
@@ -777,7 +777,7 @@ function renderDocumentTitle(c: ResolvedChrome, props: WindowProps): ElementSpec
       >
         {[icon, labelText, chevron].filter(Boolean) as WidgetTree}
       </Box>
-    ) as ElementSpec,
+    ),
     { "data-document-title": "", "data-no-drag": "" },
   );
 }
@@ -842,7 +842,7 @@ function renderResizeHandle(c: ResolvedChrome): ElementSpec {
             }
       }
     />
-  ) as ElementSpec;
+  );
   return withAttrs(handle, {
     "data-wm-resize": c.instanceKey,
     "data-resize-axis": c.resizeAxis,

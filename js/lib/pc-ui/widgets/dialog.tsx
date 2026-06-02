@@ -255,7 +255,7 @@ export function Dialog(props: DialogProps = {}): ElementSpec {
         />
       </Box>
     </Box>
-  ) as ElementSpec;
+  );
 
   // The [data-dialog] hook lives on the root (the Box builder only carries
   // BOX_ATTRS, so it's stamped after build — the ColorPicker/Sidebar idiom).

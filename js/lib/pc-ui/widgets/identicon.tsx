@@ -159,5 +159,5 @@ export function Identicon(props: IdenticonProps): ElementSpec {
         ...(props.style ?? {}),
       }}
     />
-  ) as ElementSpec;
+  );
 }

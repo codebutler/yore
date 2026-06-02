@@ -79,7 +79,7 @@ export function Tab(props: TabProps): ElementSpec {
     <Box role="tab" tabIndex={disabled ? -1 : 0} style={style}>
       {props.children}
     </Box>
-  ) as ElementSpec;
+  );
   const attrs: Record<string, unknown> = {
     ...(spec.attrs ?? {}),
     [TAB_ATTR]: "",
@@ -133,7 +133,7 @@ export function Tabs(props: TabsProps = {}): ElementSpec {
     <Box role="tablist" style={style}>
       {children}
     </Box>
-  ) as ElementSpec;
+  );
   // [data-tabs] is the query/selection hook the recipe's descendant rules reach
   // through; Box's spec builder only carries BOX_ATTRS, so stamp it here.
   spec.attrs = { ...(spec.attrs ?? {}), [ROOT_ATTR]: "" };

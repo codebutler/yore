@@ -76,7 +76,7 @@ export function FormField(props: FormFieldProps): ElementSpec {
   // carrying the [data-form-label] hook the recipe's descendant rule targets so
   // it resolves to v1's exact label box (14px / `normal` line-height /
   // rgb(var(--c-fg) / 0.9)), overriding the Label md size's 1.4 line-height.
-  const labelEl = (<Label>{props.label}</Label>) as ElementSpec;
+  const labelEl = <Label>{props.label}</Label>;
   labelEl.attrs = { ...labelEl.attrs, [LABEL_ATTR]: "" };
 
   // The helper/error message — the Label widget too, helper as "muted", error
@@ -89,7 +89,7 @@ export function FormField(props: FormFieldProps): ElementSpec {
       <Label variant={hasError ? "error" : "muted"} size="sm">
         {messageText}
       </Label>
-    ) as ElementSpec;
+    );
     messageEl.attrs = { ...messageEl.attrs, [MESSAGE_ATTR]: "" };
   }
 
@@ -103,7 +103,7 @@ export function FormField(props: FormFieldProps): ElementSpec {
       {props.children}
       {hasMessage && messageEl}
     </Box>
-  ) as ElementSpec;
+  );
 
   // [data-form-field] is the query hook (dialogs / tests find the field); the
   // recipe also reaches through it. Box's builder only carries BOX_ATTRS, so

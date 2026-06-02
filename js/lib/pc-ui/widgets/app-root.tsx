@@ -59,7 +59,7 @@ export function AppRoot(props: AppRootProps): ElementSpec {
     <Box class={props.class} style={style}>
       {props.children}
     </Box>
-  ) as ElementSpec;
+  );
   spec.attrs = {
     ...(spec.attrs ?? {}),
     [APP_ROOT_ATTR]: "",

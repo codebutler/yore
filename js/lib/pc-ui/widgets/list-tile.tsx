@@ -125,7 +125,7 @@ function glyph(layout: ListTileLayout, name: string): ElementSpec {
     >
       <Icon name={name} size={icon} style={{ verticalAlign: "0" }} />
     </Box>
-  ) as ElementSpec;
+  );
 }
 
 export interface ListTileProps extends Pick<BoxProps,
@@ -187,5 +187,5 @@ export function ListTile(props: ListTileProps): ElementSpec {
     >
       {children}
     </Box>
-  ) as ElementSpec;
+  );
 }

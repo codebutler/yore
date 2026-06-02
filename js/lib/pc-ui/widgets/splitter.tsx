@@ -57,5 +57,5 @@ export function Splitter(props: SplitterProps = {}): ElementSpec {
       onPointerCancel={props.onPointerCancel}
       controllerRef={props.controllerRef}
     />
-  ) as ElementSpec;
+  );
 }

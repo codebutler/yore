@@ -30,5 +30,5 @@ export function Text(props: TextProps = {}): ElementSpec {
     >
       {props.children}
     </span>
-  ) as ElementSpec;
+  );
 }

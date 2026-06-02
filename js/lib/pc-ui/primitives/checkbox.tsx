@@ -34,5 +34,5 @@ export function Checkbox(props: CheckboxProps = {}): ElementSpec {
       onFocus={props.onFocus}
       onBlur={props.onBlur}
     />
-  ) as ElementSpec;
+  );
 }

@@ -152,7 +152,7 @@ export function Spreadsheet(props: SpreadsheetProps): ElementSpec {
     >
       {grid}
     </Box>
-  ) as ElementSpec;
+  );
   spec.attrs = { ...(spec.attrs ?? {}), "data-spreadsheet": "" };
   return spec;
 }

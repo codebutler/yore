@@ -34,7 +34,7 @@ export function NativeSelect(props: NativeSelectProps): ElementSpec {
       onFocus={props.onFocus}
       onBlur={props.onBlur}
     />
-  ) as ElementSpec;
+  );
   // options is structured data, not a DOM attribute — it goes on the typed
   // `host` channel (the impl builds <option> children from it).
   spec.host = { ...spec.host, options: props.options ?? [] };

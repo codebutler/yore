@@ -82,7 +82,7 @@ export function ToolButton(props: ToolButtonProps = {}): ElementSpec {
     >
       {props.children}
     </Button>
-  ) as ElementSpec;
+  );
 
   // [data-active] is the state/query hook the &[data-active] branch keys off
   // (the v2 replacement for v1's .is-active class). Button returns a Box-based

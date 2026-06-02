@@ -60,6 +60,6 @@ export function Empty(props: EmptyProps = {}): ElementSpec {
     <Box role="status" data-empty="" style={style}>
       {children}
     </Box>
-  ) as ElementSpec;
+  );
   return spec;
 }

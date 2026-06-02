@@ -130,5 +130,5 @@ export function Expander(props: ExpanderProps): ElementSpec {
         {props.children}
       </Box>
     </Box>
-  ) as ElementSpec;
+  );
 }

@@ -146,14 +146,14 @@ const HEADER_STYLE: StyleObject = {
 
 function row(it: ContextMenuItem): ElementSpec {
   if (it.separator) {
-    return (<Box data-context-menu-separator="" style={SEPARATOR_STYLE} />) as ElementSpec;
+    return <Box data-context-menu-separator="" style={SEPARATOR_STYLE} />;
   }
   if (it.header != null) {
     return (
       <Box data-context-menu-header="" style={HEADER_STYLE}>
         {it.header}
       </Box>
-    ) as ElementSpec;
+    );
   }
   // A plain text row is a block <div> with an inline label span (v1's default
   // layout). Only rows carrying an icon or a submenu arrow switch to the flex
@@ -178,7 +178,7 @@ function row(it: ContextMenuItem): ElementSpec {
     >
       {children}
     </Box>
-  ) as ElementSpec;
+  );
 }
 
 /**
@@ -194,5 +194,5 @@ export function ContextMenu(props: ContextMenuProps): ElementSpec {
     <Box role="menu" data-context-menu="" style={style}>
       {props.items.map(row)}
     </Box>
-  ) as ElementSpec;
+  );
 }

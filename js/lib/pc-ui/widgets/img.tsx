@@ -51,5 +51,5 @@ export function Img(props: ImgProps): ElementSpec {
       // caller's style merges last so per-call overrides still win.
       style={{ ...style, ...(props.style ?? {}) }}
     />
-  ) as ElementSpec;
+  );
 }

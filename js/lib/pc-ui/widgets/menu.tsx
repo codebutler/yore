@@ -162,7 +162,7 @@ function MenuItemRow(it: MenuItem): ElementSpec {
     >
       {children}
     </Box>
-  ) as ElementSpec;
+  );
 }
 
 /** Renders the context-menu panel: a token-styled surface stacking the given
@@ -174,14 +174,14 @@ export function Menu(props: MenuProps): ElementSpec {
     if (isSeparator(entry)) {
       return (
         <Box data-menu-separator="" style={menuSeparatorRecipe()} />
-      ) as ElementSpec;
+      );
     }
     if (isHeader(entry)) {
       return (
         <Box role="presentation" data-menu-header="" style={menuHeaderRecipe()}>
           {entry.header}
         </Box>
-      ) as ElementSpec;
+      );
     }
     return MenuItemRow(entry);
   });
@@ -194,5 +194,5 @@ export function Menu(props: MenuProps): ElementSpec {
     >
       {rows}
     </Box>
-  ) as ElementSpec;
+  );
 }

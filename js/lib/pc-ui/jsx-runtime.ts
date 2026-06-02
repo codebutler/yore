@@ -18,7 +18,7 @@
 // intrinsic must not silently drop event wiring or controllerRef — that
 // divergence would bite anyone converting a primitive to a JSX intrinsic). The
 // future canvas backend swaps its own jsx-runtime via the SES module map.
-import type { StyleObject, WidgetTree } from "./types.ts";
+import type { ElementSpec, StyleObject, WidgetTree } from "./types.ts";
 import { buildSpec, EVENT_PROP_TO_KEY } from "./primitives/spec.ts";
 
 type Props = Record<string, unknown> & {
@@ -55,26 +55,36 @@ export function jsx(type: unknown, props?: Props): unknown {
 export const jsxs = jsx;
 
 // <>…</> — a Fragment returns its children verbatim (the renderer flattens
-// arrays). No wrapper element.
-export function Fragment(props?: Props): unknown {
+// arrays). No wrapper element — so it returns WidgetTree, NOT an ElementSpec.
+export function Fragment(props?: Props): WidgetTree {
   return props?.children;
 }
 
 // JSX type surface for the automatic runtime (resolved via `jsxImportSource`).
 // These are this project's CUSTOM inert-spec tags — NOT React/DOM JSX. A JSX
-// expression is the inert tree jsx() returns; widget primitives cast the result
-// to ElementSpec, and widget-composition files pass JSX children straight into
-// other widgets' `children: WidgetTree`. `Element = any` preserves that flow
-// (and matches the prior no-namespace behavior, where a missing JSX namespace
-// left elements permissive) while we declare `IntrinsicElements` so a lowercase
-// tag typechecks: at runtime it delegates to buildSpec(), which projects style/
-// class/controllerRef/children/events plus every other key as a native attr (see
-// jsx() above). The permissive index signature mirrors that — there is no fixed
-// DOM attribute schema here; apps compose from Capitalized widgets, raw
-// intrinsics are the rare escape hatch.
+// expression is the inert tree jsx() returns; `Element = ElementSpec` types
+// every `<Foo/>` expression as the inert spec it actually produces, so widget
+// return sites no longer need an `as ElementSpec` cast on a JSX expression, and
+// widget-composition files still pass JSX children straight into other widgets'
+// `children: WidgetTree` (ElementSpec is a member of that union). We declare
+// `IntrinsicElements` so a lowercase tag typechecks: at runtime it delegates to
+// buildSpec(), which projects style/class/controllerRef/children/events plus
+// every other key as a native attr (see jsx() above). The permissive index
+// signature mirrors that — there is no fixed DOM attribute schema here; apps
+// compose from Capitalized widgets, raw intrinsics are the rare escape hatch.
+//
+// NOTE: `Element = ElementSpec` removes the NEED to cast a JSX expression at a
+// widget return site, but it does NOT make a fragment ill-typed there: a
+// fragment expression (`<>…</>`) is also typed `JSX.Element` = `ElementSpec`, so
+// returning one where an `ElementSpec` is expected typechecks — even though its
+// runtime value is `WidgetTree` (a string/array/thunk), since `Fragment()`'s
+// `WidgetTree` annotation only fires on a direct `Fragment(...)` call, which no
+// one writes. "No widget returns a bare fragment" is a CONVENTION, not a type
+// guarantee; the renderer flattens one if it appears. Wrap a fragment's children
+// in a real element at a return site by convention, not because the type forces
+// it.
 export namespace JSX {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  export type Element = any;
+  export type Element = ElementSpec;
   export interface ElementChildrenAttribute {
     children: Props["children"];
   }

@@ -335,7 +335,7 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
     >
       {content}
     </Box>
-  ) as ElementSpec;
+  );
 
   // Host wiring: track scrollTop + measure the viewport. clientHeight/clientWidth
   // are 0 until the node is attached + laid out, so a ResizeObserver supplies the
@@ -377,5 +377,5 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
       <Box style={LIST_HEADER_STYLE}>{props.header}</Box>
       {scroller}
     </Box>
-  ) as ElementSpec;
+  );
 }

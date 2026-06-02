@@ -45,5 +45,5 @@ export function TextArea(props: TextAreaProps = {}): ElementSpec {
       onFocus={props.onFocus}
       onBlur={props.onBlur}
     />
-  ) as ElementSpec;
+  );
 }

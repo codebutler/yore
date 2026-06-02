@@ -150,7 +150,7 @@ function tableTag(
     >
       {props.children}
     </Box>
-  ) as ElementSpec;
+  );
   spec.tag = tag;
   return spec;
 }
@@ -242,5 +242,5 @@ export function Table<T>(props: TableProps<T>): ElementSpec {
     <Box scrollbar="default" style={{ ...SCROLL_STYLE, ...props.style }}>
       {table}
     </Box>
-  ) as ElementSpec;
+  );
 }

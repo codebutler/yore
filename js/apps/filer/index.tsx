@@ -127,7 +127,7 @@ export function App() {
     // The view auto-refreshes via vfs.subscribe, so there's no manual Refresh
     // item this slice — New Folder is the meaningful background action.
     openContextMenu(x, y, [
-      { label: "New Folder", icon: "px-folder-plus", onClick: () => void newFolder() },
+      { label: "New Folder", icon: "px-folder-plus", onSelect: () => void newFolder() },
     ]);
   };
 
@@ -136,13 +136,13 @@ export function App() {
       {
         label: "Open",
         icon: entry.type === "folder" ? "px-folder" : "px-external-link",
-        onClick: () => {
+        onSelect: () => {
           if (entry.type === "folder") goTo(entry.path);
         },
       },
       { separator: true },
-      { label: "New Folder", icon: "px-folder-plus", onClick: () => void newFolder() },
-      { label: "Move to Trash", icon: "px-trash", onClick: () => void trashEntry(entry) },
+      { label: "New Folder", icon: "px-folder-plus", onSelect: () => void newFolder() },
+      { label: "Move to Trash", icon: "px-trash", onSelect: () => void trashEntry(entry) },
     ]);
   };
 

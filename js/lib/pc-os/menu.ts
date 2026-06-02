@@ -10,17 +10,21 @@
 // focused window from the window-manager (host-side); apps never manage it.
 //
 // Host-instantiated (shared into the compartment via module-map.ts). The `items`
-// carry the app's onClick callbacks; the host calls them when a row is chosen —
+// carry the app's onSelect callbacks; the host calls them when a row is chosen —
 // they run in the app's context, like any projected event handler.
-import { openMenuAt, type MenuItem } from "/js/lib/pc-ui-dom/menu-host.ts";
+//
+// The row type is THE canonical menu-row union (menu.tsx MenuEntry): a true
+// discriminated union (action | header | separator) with ONE callback name,
+// `onSelect`. Apps build `MenuItem`/separator/header rows from this surface.
+import { openMenuAt, type MenuEntry } from "/js/lib/pc-ui-dom/menu-host.ts";
 import { activeWindow } from "/js/system/window-manager/index.ts";
 
-export type { MenuItem } from "/js/lib/pc-ui-dom/menu-host.ts";
+export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/lib/pc-ui-dom/menu-host.ts";
 
 export interface OpenMenuArgs {
   x: number;
   y: number;
-  items: MenuItem[];
+  items: MenuEntry[];
   onClose?: () => void;
 }
 
@@ -36,6 +40,6 @@ export function openMenu(args: OpenMenuArgs): { close: () => void } {
 
 // Open a context menu at a viewport point (typically from an onContextMenu
 // handler's e.x / e.y).
-export function openContextMenu(x: number, y: number, items: MenuItem[]): { close: () => void } {
+export function openContextMenu(x: number, y: number, items: MenuEntry[]): { close: () => void } {
   return openMenuAt({ x, y, items, kind: "contextmenu", ownerWindow: ownerKey() });
 }

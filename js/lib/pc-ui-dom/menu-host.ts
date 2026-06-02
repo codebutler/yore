@@ -5,9 +5,10 @@
 // The pc-os/menu imperative facade and the declarative Menu/ContextMenu widgets
 // both drive this. Faithful emotion port of v1 css/cb-menu.css.
 //
-// SCOPE (this slice): flat items — item / separator / header, with icon + label,
-// disabled lock, click→action→close, plus v1's initial-highlight on the first
-// activatable row (a freshly-opened menu matches v1's settled open look).
+// SCOPE (this slice): the canonical MenuEntry rows — action / separator / header,
+// with icon + label, disabled lock, click→action→close, plus v1's initial-
+// highlight on the first activatable row (a freshly-opened menu matches v1's
+// settled open look).
 // DEFERRED (noted for follow-up): nested submenus (hover-open + safe-zone),
 // interactive keyboard nav (arrow/Enter moving the highlight), radio/check
 // indicators, the scale+fade entrance animation.
@@ -16,26 +17,32 @@ import { computePlacement } from "./popover-placement.ts";
 import { registerPopup, closePopup, type PopupKind } from "/js/system/popup-registry.ts";
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
+import type { MenuEntry, MenuItem } from "/js/lib/pc-ui/widgets/menu.tsx";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
 
-export interface MenuItem {
-  label?: string;
-  icon?: string;
-  onClick?: () => void;
-  separator?: boolean;
-  header?: string;
-  disabled?: boolean;
-}
+// The host consumes THE canonical menu-row union (menu.tsx MenuEntry) — a true
+// discriminated union (action | header | separator) with ONE callback name
+// (`onSelect`). The old divergent flat-bag `MenuItem` (optional everything, an
+// `onClick` callback) is GONE: copying a menu spec across surfaces can no longer
+// silently attach a wrong-named callback that no-ops with no type error.
+export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/lib/pc-ui/widgets/menu.tsx";
 
 export interface OpenMenuOpts {
   x: number;
   y: number;
-  items: MenuItem[];
+  items: MenuEntry[];
   // "contextmenu" (default) | "menu" — drives Esc precedence in the registry.
   kind?: PopupKind;
   // Owning window instanceKey (window-close/app-quit cascade); null = system.
   ownerWindow?: string | null;
   onClose?: () => void;
+}
+
+function isSeparator(e: MenuEntry): e is { separator: true } {
+  return (e as { separator?: boolean }).separator === true;
+}
+function isHeader(e: MenuEntry): e is { header: string } {
+  return typeof (e as { header?: unknown }).header === "string";
 }
 
 // ── Styles (verbatim port of css/cb-menu.css) ────────────────────────────────
@@ -87,19 +94,20 @@ const SEPARATOR_STYLE: StyleObject = {
   background: "rgb(var(--c-accent) / 0.35)",
 };
 
-function renderMenu(items: MenuItem[], onSelect: (it: MenuItem) => void): ElementSpec {
+function renderMenu(items: MenuEntry[], onSelect: (it: MenuItem) => void): ElementSpec {
   // v1 auto-highlights the first activatable row on open (the first `is-current`
   // item if any, else the first non-disabled item). Match that initial state.
   const firstActive = items.findIndex(
-    (it) => !it.separator && it.header == null && it.disabled !== true,
+    (e) => !isSeparator(e) && !isHeader(e) && e.disabled !== true,
   );
-  const rows: WidgetTree[] = items.map((it, i) => {
-    if (it.separator) return Box({ style: SEPARATOR_STYLE });
-    if (it.header != null) return Box({ style: HEADER_STYLE, children: it.header });
+  const rows: WidgetTree[] = items.map((entry, i) => {
+    if (isSeparator(entry)) return Box({ style: SEPARATOR_STYLE });
+    if (isHeader(entry)) return Box({ style: HEADER_STYLE, children: entry.header });
+    const it: MenuItem = entry;
     const disabled = it.disabled === true;
     const kids: WidgetTree = [];
     if (it.icon) kids.push(Icon({ name: it.icon, size: 14, style: { marginRight: "6px" } }));
-    kids.push(Text({ children: it.label ?? "" }));
+    kids.push(Text({ children: it.label }));
     const style: StyleObject = disabled
       ? { ...ITEM_STYLE, ...ITEM_DISABLED }
       : i === firstActive
@@ -127,7 +135,7 @@ export function openMenuAt(opts: OpenMenuOpts): { close: () => void } {
       // Close the menu first, then run the action (an action may open another
       // popup/dialog; the menu should already be gone).
       closePopup(id);
-      it.onClick?.();
+      it.onSelect();
     }),
   );
 

@@ -17,10 +17,10 @@
 // meanwhile); the markdown/html preview pane + splitter; collab (share.js / Yjs).
 // Multi-window (one window per open file) is the next slice.
 import { Window, Box, Text, TextArea, Statusbar, createSignal } from "pc-ui";
-import type { StyleObject } from "pc-ui";
+import type { ElementSpec, StyleObject } from "pc-ui";
 import { readBlob, write } from "pc-os/vfs";
 import { openMenu } from "pc-os/menu";
-import type { MenuItem } from "pc-os/menu";
+import type { MenuEntry } from "pc-os/menu";
 import * as docs from "pc-os/documents";
 import type { DocumentConfig } from "pc-os/documents";
 
@@ -132,23 +132,23 @@ export function App() {
     const p = path();
     const draft = docs.isDraftPath(CFG, p);
     const recents = docs.loadRecents(CFG).filter((r) => r !== p);
-    const items: MenuItem[] = [
-      { label: "New", onClick: () => void doNew() },
-      { label: "Open…", onClick: () => void doOpen() },
+    const items: MenuEntry[] = [
+      { label: "New", onSelect: () => void doNew() },
+      { label: "Open…", onSelect: () => void doOpen() },
     ];
     if (recents.length) {
       items.push({ separator: true });
       // Flat items (the menu has no submenus yet) — recents as basename rows.
-      for (const r of recents.slice(0, 10)) items.push({ label: basename(r), onClick: () => void load(r) });
+      for (const r of recents.slice(0, 10)) items.push({ label: basename(r), onSelect: () => void load(r) });
     }
     items.push({ separator: true });
-    if (draft) items.push({ label: "Save…", disabled: !p, onClick: () => void doSave() });
-    items.push({ label: "Duplicate", disabled: !p, onClick: () => void doDuplicate() });
+    if (draft) items.push({ label: "Save…", disabled: !p, onSelect: () => void doSave() });
+    items.push({ label: "Duplicate", disabled: !p, onSelect: () => void doDuplicate() });
     openMenu({ x: e.clientX, y: e.clientY, items });
   }
 
   // The editor rebuilds only when loadGen changes (a file load) — see above.
-  const editor = (): unknown => {
+  const editor = (): ElementSpec => {
     loadGen();
     return TextArea({ value: loaded, onInput, style: EDITOR_STYLE });
   };

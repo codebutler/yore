@@ -10,11 +10,11 @@
 // pc-os menu host, which mounts this surface into a body-level shadow. The
 // gallery renders the panel statically.
 //
-// ITEM SHAPE (mirrors v1's item objects):
+// ITEM SHAPE is the canonical MenuEntry union (menu.tsx) — a discriminated union:
 //   - { separator: true }              → a hairline separator row.
 //   - { header: "Label" }              → a dim, letter-spaced section heading.
-//   - { label, icon?, disabled?, current?, hasSubmenu? } → a selectable row.
-// `icon` renders a 14px leading glyph; `hasSubmenu` pins a ▸ arrow to the right;
+//   - { label, onSelect, icon?, disabled?, current?, submenu? } → a selectable row.
+// `icon` renders a 14px leading glyph; `submenu` pins a ▸ arrow to the right;
 // `current` carries the accent-tint checked state; `disabled` dims + inert. Plain
 // text rows are block <div>s (v1's default item layout); only icon/submenu rows
 // adopt v1's `.has-submenu` flex strip — so the label baseline matches v1 exactly.
@@ -28,34 +28,28 @@
 // builder, no DOM. data-* attrs are set DIRECTLY on the JSX.
 import { Box, Text } from "../primitives.ts";
 import { Icon } from "./icon.tsx";
+import type { MenuEntry, MenuItem } from "./menu.tsx";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
-// One menu item — a selectable row, a separator, or a section header. The three
-// forms are distinguished by which discriminant key is present (matches v1's
-// buildRow: `separator` / `header` first, otherwise a labelled row).
-export interface ContextMenuItem {
-  // Row label (selectable rows). Ignored when `separator`/`header` is set.
-  label?: string;
-  // A hairline separator instead of a row.
-  separator?: boolean;
-  // A dim section heading instead of a selectable row.
-  header?: string;
-  // Leading 14px glyph name (resolved by recipes/icon.ts).
-  icon?: string;
-  // Dimmed + non-interactive (v1 .is-disabled).
-  disabled?: boolean;
-  // Accent-tinted "checked"/selected state (v1 .is-current).
-  current?: boolean;
-  // Pins a right-edge ▸ arrow marking a submenu parent (v1 .has-submenu).
-  hasSubmenu?: boolean;
-  // Fires on row activation (suppressed when disabled). The pc-os host wires
-  // close-on-activate; the surface only forwards the click.
-  onSelect?: () => void;
-}
+// The row shape is THE canonical menu-row union (menu.tsx MenuEntry) — a true
+// discriminated union (action | header | separator) with ONE callback name
+// (`onSelect`). `ContextMenuItem` is kept as an alias for back-compat, but it
+// IS MenuEntry; there is no divergent flat-bag/`hasSubmenu`/`onClick` shape.
+// (The v1 `.has-submenu` arrow is the action variant's `submenu` flag.)
+export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "./menu.tsx";
+/** @deprecated Alias of {@link MenuEntry} — the single canonical menu-row type. */
+export type ContextMenuItem = MenuEntry;
 
 export interface ContextMenuProps {
-  items: ContextMenuItem[];
+  items: MenuEntry[];
   style?: StyleObject;
+}
+
+function isSeparator(e: MenuEntry): e is { separator: true } {
+  return (e as { separator?: boolean }).separator === true;
+}
+function isHeader(e: MenuEntry): e is { header: string } {
+  return typeof (e as { header?: unknown }).header === "string";
 }
 
 // ── Panel surface — v1 `.cb-context-menu` (sans the fixed positioning + open
@@ -144,26 +138,27 @@ const HEADER_STYLE: StyleObject = {
   color: "rgb(var(--c-fg) / 0.55)",
 };
 
-function row(it: ContextMenuItem): ElementSpec {
-  if (it.separator) {
+function row(entry: MenuEntry): ElementSpec {
+  if (isSeparator(entry)) {
     return <Box data-context-menu-separator="" style={SEPARATOR_STYLE} />;
   }
-  if (it.header != null) {
+  if (isHeader(entry)) {
     return (
       <Box data-context-menu-header="" style={HEADER_STYLE}>
-        {it.header}
+        {entry.header}
       </Box>
     );
   }
+  const it: MenuItem = entry;
   // A plain text row is a block <div> with an inline label span (v1's default
   // layout). Only rows carrying an icon or a submenu arrow switch to the flex
   // strip — matching v1, where `display: flex` is opt-in via `.has-submenu`.
-  const needsFlex = !!it.icon || !!it.hasSubmenu;
+  const needsFlex = !!it.icon || !!it.submenu;
   const children: WidgetTree = needsFlex
     ? [
         it.icon ? <Icon name={it.icon} size={14} style={ICON_STYLE} /> : null,
         <Text style={LABEL_STYLE}>{it.label}</Text>,
-        it.hasSubmenu ? <Text style={ARROW_STYLE}>{"▸"}</Text> : null,
+        it.submenu ? <Text style={ARROW_STYLE}>{"▸"}</Text> : null,
       ]
     : it.label;
   const style: StyleObject = needsFlex ? { ...ITEM_STYLE, ...ITEM_FLEX_STYLE } : ITEM_STYLE;

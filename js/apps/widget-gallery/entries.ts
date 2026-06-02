@@ -562,10 +562,10 @@ export function menu(): ElementSpec {
     style: { display: "flex", alignItems: "center", justifyContent: "center", height: "100%", padding: "8px", boxSizing: "border-box" },
     children: Menu({
       items: [
-        { label: "New", accel: "Ctrl+N" },
-        { label: "Open…", accel: "Ctrl+O" },
+        { label: "New", accel: "Ctrl+N", onSelect: () => {} },
+        { label: "Open…", accel: "Ctrl+O", onSelect: () => {} },
         { separator: true },
-        { label: "Quit", accel: "Ctrl+Q" },
+        { label: "Quit", accel: "Ctrl+Q", onSelect: () => {} },
       ],
     }),
   });
@@ -583,11 +583,11 @@ export function contextMenu(): ElementSpec {
     style: { display: "flex", alignItems: "center", justifyContent: "center", height: "100%", padding: "8px", boxSizing: "border-box" },
     children: ContextMenu({
       items: [
-        { label: "Open" },
-        { label: "Quick Look" },
+        { label: "Open", onSelect: () => {} },
+        { label: "Quick Look", onSelect: () => {} },
         { separator: true },
-        { label: "Rename" },
-        { label: "Move to Trash" },
+        { label: "Rename", onSelect: () => {} },
+        { label: "Move to Trash", onSelect: () => {} },
       ],
     }),
   });

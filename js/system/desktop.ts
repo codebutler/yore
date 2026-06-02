@@ -287,9 +287,9 @@ function pcSpec(launch: (id: string) => void): IconSpec {
         x,
         y,
         items: [
-          { label: "Open", icon: "px-computer", onClick: open },
+          { label: "Open", icon: "px-computer", onSelect: open },
           { separator: true },
-          { label: "About PC", onClick: () => void alertDialog("PC\n\n© 2026 Eric Butler", { title: "About PC" }) },
+          { label: "About PC", onSelect: () => void alertDialog("PC\n\n© 2026 Eric Butler", { title: "About PC" }) },
         ],
       }),
   };
@@ -303,7 +303,7 @@ function networkSpec(launch: (id: string) => void): IconSpec {
     glyph: "px-server",
     pos: { x: 0, y: 0 },
     open,
-    contextMenu: (x, y) => openMenuAt({ x, y, items: [{ label: "Open", icon: "px-server", onClick: open }] }),
+    contextMenu: (x, y) => openMenuAt({ x, y, items: [{ label: "Open", icon: "px-server", onSelect: open }] }),
   };
 }
 
@@ -328,9 +328,9 @@ async function trashSpec(launch: (id: string) => void): Promise<IconSpec> {
         x,
         y,
         items: [
-          { label: "Open", icon: "trash", onClick: open },
+          { label: "Open", icon: "trash", onSelect: open },
           { separator: true },
-          { label: "Empty Trash", icon: "trash-filled", disabled: isEmpty, onClick: () => void vfs.emptyTrash() },
+          { label: "Empty Trash", icon: "trash-filled", disabled: isEmpty, onSelect: () => void vfs.emptyTrash() },
         ],
       }),
   };
@@ -364,7 +364,7 @@ function vfsEntrySpec(entry: VfsEntry, launch: (id: string) => void): IconSpec {
     glyph,
     pos: { x: 0, y: 0 },
     open,
-    contextMenu: (x, y) => openMenuAt({ x, y, items: [{ label: "Open", icon: glyph, onClick: open }] }),
+    contextMenu: (x, y) => openMenuAt({ x, y, items: [{ label: "Open", icon: glyph, onSelect: open }] }),
   };
 }
 

@@ -1,7 +1,7 @@
 // pc-os/vfs — the curated VFS surface exposed to app compartments via the SES
 // module map. A THIN curated re-export over the carried v1 filesystem
 // (js/vfs/index.js + js/follow-by-id.js); it exposes ONLY the documented app
-// API and hides the rest (patch/copy/move/remove/rename/init/mount internals).
+// API and hides the rest (patch/remove/init/mount internals).
 //
 // Host-instantiated (browser-only): the v1 VFS chain touches window/indexedDB
 // through its mount table + backends, so this module is NOT headless-importable
@@ -10,8 +10,15 @@
 // resolves to this host namespace; the functions execute host-side (IDB/network
 // stay out of the sandbox) and return data/promises across the membrane.
 //
+// The bare `pc-os/vfs` specifier type-resolves through the `pc-os/*` paths
+// wildcard straight to THIS module, so re-exporting an op is sufficient for an
+// app's `import { rename } from "pc-os/vfs"` to type-check — no separate
+// ambient .d.ts is needed (unlike pc-os/storage, whose specifier had to be
+// redirected because it bound an instance, not the exported factory).
+//
 // Surface (spec §pc-os/vfs): stat, list, readBlob, readURL, write, mkdir,
-// moveToTrash, pathFor, statById, subscribe, followById.
+// rename, move, renameById, copy, moveToTrash, pathFor, statById, subscribe,
+// followById.
 export {
   stat,
   list,
@@ -23,6 +30,10 @@ export {
   pathFor,
   statById,
   subscribe,
+  rename,
+  move,
+  renameById,
+  copy,
 } from "/js/vfs/index.js";
 
 // Inode-keyed rename/move/delete tracking lives in its own v1 module.

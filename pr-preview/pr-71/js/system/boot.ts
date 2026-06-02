@@ -9,6 +9,8 @@ import { installPopupTriggers } from "/js/system/popup-registry.ts";
 import { openMenuAt } from "/js/lib/pc-ui-dom/menu-host.ts";
 import { mountDesktopShell } from "/js/system/desktop-shell.ts";
 import { mountDesktop } from "/js/system/desktop.ts";
+import { launchVisual, stopVisual, currentVisualId } from "/js/system/launch-visual.ts";
+import { APPS } from "/js/system/app-registry.ts";
 import { init as initVFS } from "/js/vfs/index.js";
 import * as vfs from "/js/vfs/index.js";
 
@@ -53,8 +55,20 @@ async function launchApp(id: string): Promise<HTMLElement> {
 // these modules post-lockdown — it reaches them through this host-realm hook.
 // `vfs` is the curated host VFS (page realm, NOT the app compartment), so e2es
 // can seed/inspect the filesystem (FolderView / Filer) the same way.
+// `launchVisual` is also exposed so e2es and the dev console can launch visual-kind
+// apps manually (e.g. `__pcBoot.launchVisual('starfield', 'wallpaper')`); the
+// paired `stopVisual` + `currentVisualId` let them tear it down and inspect which
+// visual is active (SES blocks import() in evaluate, so this is the only seam).
 // oxlint-disable-next-line typescript/consistent-type-assertions
-(globalThis as { __pcBoot?: unknown }).__pcBoot = { launchApp, mountInBody, openMenuAt, vfs };
+(globalThis as { __pcBoot?: unknown }).__pcBoot = {
+  launchApp,
+  launchVisual,
+  stopVisual,
+  currentVisualId,
+  mountInBody,
+  openMenuAt,
+  vfs,
+};
 
 // Visible fault surfaces. The spec's real widgets (showSnackbar for app-load
 // failure, Bsod for system faults — §"Sandbox failure modes") land in later
@@ -147,6 +161,20 @@ async function main(): Promise<void> {
   } catch (err) {
     console.error("[boot] desktop surface failed to mount", err);
     paintFault("System fault: desktop surface failed to mount", describe(err), "#7a4a1f");
+  }
+
+  // Auto-launch registered wallpaper-kind apps. Wallpapers replace the blueprint
+  // grid; only one runs at a time (visual-manager enforces mutual exclusion).
+  // Failures are non-fatal — the blueprint grid stays as the default background.
+  // NOTE: screensavers (kind "saver") are NOT auto-launched here; the idle-detection
+  // orchestrator (a later phase) owns their lifecycle.
+  for (const entry of APPS) {
+    if (entry.kind === "wallpaper") {
+      void launchVisual(entry.id, "wallpaper").catch((err) => {
+        console.error(`[boot] wallpaper "${entry.id}" failed to launch`, err);
+      });
+      break; // Only the first registered wallpaper auto-launches at boot.
+    }
   }
 }
 

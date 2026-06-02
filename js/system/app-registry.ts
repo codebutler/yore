@@ -12,6 +12,7 @@ import { manifest as filer } from "/js/apps/filer/manifest.ts";
 import { manifest as text } from "/js/apps/text/manifest.ts";
 import { manifest as mines } from "/js/apps/mines/manifest.ts";
 import { manifest as widgetGallery } from "/js/apps/widget-gallery/manifest.ts";
+import { manifest as starfield } from "/js/apps/starfield/manifest.ts";
 
 export interface AppEntry {
   id: string;
@@ -26,5 +27,5 @@ export interface AppEntry {
   category?: string;
 }
 
-// Launcher order: tools first, then games. New apps slot in as their phases land.
-export const APPS: readonly AppEntry[] = [calc, clock, filer, text, mines, widgetGallery];
+// Launcher order: tools first, games, then wallpapers. New apps slot in as their phases land.
+export const APPS: readonly AppEntry[] = [calc, clock, filer, text, mines, widgetGallery, starfield];

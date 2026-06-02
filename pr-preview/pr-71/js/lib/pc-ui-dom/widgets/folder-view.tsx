@@ -217,6 +217,11 @@ export function FolderView(props: FolderViewProps): ElementSpec {
 
   const [entries, setEntries] = createSignal([]);
   const [selected, setSelected] = createSignal(new Set());
+  // Listing-failure flag: vfs.list returns [] for an empty-but-existing dir and
+  // only THROWS on a real backend failure, so an empty list and a failed list
+  // are DISTINCT states. When set, the body shows an error placeholder instead
+  // of collapsing to the "empty folder" look (which would mask the failure).
+  const [listError, setListError] = createSignal(null as string | null);
   let anchor: string | null = null;
 
   // Stale-response guard: a slow vfs.list for a previous path must not clobber a
@@ -224,13 +229,21 @@ export function FolderView(props: FolderViewProps): ElementSpec {
   let reqId = 0;
   const refetch = async (p: string): Promise<void> => {
     const my = ++reqId;
-    let next: FolderEntry[] = [];
+    let next: FolderEntry[];
     try {
       next = (await vfsList(p)) as FolderEntry[];
-    } catch {
-      next = [];
+    } catch (err) {
+      if (my !== reqId) return;
+      // A genuine listing failure — surface it (log + error state), never
+      // silently empty (that masks the failure as an empty folder upstream).
+      console.error(`FolderView: vfs.list failed for ${p}`, err);
+      setListError(String((err as Error)?.message ?? err));
+      setEntries([]);
+      props.onList?.([]);
+      return;
     }
     if (my !== reqId) return;
+    setListError(null);
     const sorted = sortEntries(next);
     setEntries(sorted);
     props.onList?.(sorted);
@@ -244,6 +257,10 @@ export function FolderView(props: FolderViewProps): ElementSpec {
     anchor = null;
     setSelected(new Set());
     if (override != null) {
+      // Invalidate any in-flight refetch (from a prior path): bump reqId so a
+      // late vfs.list resolution can't clobber these Find results (my !== reqId).
+      ++reqId;
+      setListError(null);
       const sorted = sortEntries(override as FolderEntry[]);
       setEntries(sorted);
       props.onList?.(sorted);
@@ -381,6 +398,32 @@ export function FolderView(props: FolderViewProps): ElementSpec {
       cell: (r) => (r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—"),
     },
   ];
+  // Listing-failure placeholder — shown when vfs.list THREW (distinct from an
+  // empty directory, which renders the normal empty grid/table). Centered, dim
+  // alert-tinted copy, matching the token palette (--c-alert / --c-fg).
+  const errorBody = (): ElementSpec =>
+    (
+      <Box
+        style={{
+          flex: "1 1 auto",
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "4px",
+          padding: "24px",
+          textAlign: "center",
+          color: "rgb(var(--c-alert) / 0.9)",
+        }}
+      >
+        <Text>Couldn’t list this folder.</Text>
+        <Text style={{ color: "rgb(var(--c-fg) / 0.55)", fontSize: "0.85em" }}>
+          {() => listError() ?? ""}
+        </Text>
+      </Box>
+    ) as ElementSpec;
+
   const listTable = (): ElementSpec =>
     (
       <Table
@@ -416,7 +459,7 @@ export function FolderView(props: FolderViewProps): ElementSpec {
       {/* Reactive child: the function survives as a function (inert jsx-runtime
           preserves function children), so the insert slot re-runs it on signal
           change — IDENTICAL to passing `children: () => …` to Box directly. */}
-      {() => (mode() === "list" ? listTable() : iconGrid())}
+      {() => (listError() != null ? errorBody() : mode() === "list" ? listTable() : iconGrid())}
     </Box>
   ) as ElementSpec;
   outer.attrs = { ...(outer.attrs ?? {}), "data-folder-view": "" };

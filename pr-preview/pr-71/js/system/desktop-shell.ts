@@ -50,6 +50,7 @@ import {
   type WindowEntry,
 } from "/js/system/window-manager/index.ts";
 import { installKeyboardBroker, pushHandler, type KeyEvent } from "/js/lib/pc-os/keyboard.ts";
+import { wireMenuKeyboardNav, snapshotNavStates, type NavItem, type MenuKeyboardNavOpts } from "/js/lib/pc-ui-dom/menu-keyboard-nav.ts";
 
 // v1 cb-taskbar height (css/cb-taskbar.css: `height: 28px`). Was 30 in the slice.
 export const TASKBAR_H = 28;
@@ -479,11 +480,13 @@ function appsInCategory(catId: string): AppEntry[] {
 }
 
 // A start-menu leaf row: glyph + label, click → action.
+// data-start-nav-item carries the label so the keyboard helper can discover
+// this row and use its text for typeahead matching.
 function leafRow(icon: string | undefined, label: string, onClick: () => void): ElementSpec {
   const kids: ElementSpec[] = [];
   if (icon) kids.push(Icon({ name: icon, size: 16, style: { flex: "0 0 auto" } }));
   kids.push(Text({ style: ITEM_LABEL_STYLE, children: label }));
-  return Box({ role: "menuitem", style: ITEM_STYLE, onClick, children: kids });
+  return Box({ role: "menuitem", style: ITEM_STYLE, onClick, children: kids, "data-start-nav-item": label });
 }
 
 // A disabled start-menu folder row for a category that has no registered apps.
@@ -534,10 +537,36 @@ function folderRow(
       Text({ style: ITEM_ARROW_STYLE, children: "▸" }), // ▸ right-pointing triangle
     ],
     "data-start-folder": label,
+    // data-start-nav-item marks this row for the keyboard-nav helper discovery.
+    "data-start-nav-item": label,
   });
 }
 
+// Highlight applied directly to Start-menu item elements (emotion-inline-styled,
+// no `[data-state]` CSS selector). Mirrors ITEM_STYLE's hover/active palette.
+const startMenuHighlight: MenuKeyboardNavOpts["onHighlightChange"] = (el, highlighted) => {
+  if (highlighted) {
+    el.style.background = "rgb(var(--c-accent) / 0.32)";
+    el.style.outline = "1px solid rgb(var(--c-accent) / 0.7)";
+    el.style.outlineOffset = "-1px";
+  } else {
+    el.style.background = "";
+    el.style.outline = "";
+    el.style.outlineOffset = "";
+  }
+};
+
 let startSeq = 0;
+
+// Descriptor for a single keyboard-navigable Start-menu row, built in
+// declaration order alongside the spec rows. Married to a realized HTMLElement
+// after mountInBody to form a NavItem.
+interface StartNavDef {
+  label: string;
+  activate: () => void;
+  /** Provided for folder rows (ArrowRight opens the flyout). */
+  expand?: () => void;
+}
 
 // Open the structured Start launcher above the start button. Returns a handle.
 // `launch(id)` is the boot's launchApp. The menu floats via mountInBody (which
@@ -545,6 +574,8 @@ let startSeq = 0;
 // parity harness screenshots the [data-pcui-float] [role=menu] element, and the
 // whole menu — sidebar included — must be inside it). Registered as a "menu"
 // popup so Esc / click-outside / focus-loss dismiss it via popup-registry.
+// Keyboard nav (ArrowUp/Down/Home/End/Enter/Space/Escape/Tab/ArrowRight/Left/
+// typeahead) is wired via menu-keyboard-nav.ts + pc-os/keyboard.pushHandler.
 function openStartMenu(
   launch: (id: string) => void,
   hostName: string,
@@ -554,6 +585,10 @@ function openStartMenu(
   // One flyout submenu open at a time (v1 keeps the top level + one flyout).
   let openSubHandle: { el: HTMLElement; dispose: () => void } | null = null;
   let openSubFor: object | null = null;
+  let unregisterSubKb: (() => void) | null = null;
+  // Unregisters the flyout's own popup-registry entry (registered in openSub,
+  // removed in closeSub). Separate from unregisterSubKb (the keyboard handler).
+  let unregisterSubPopup: (() => void) | null = null;
   const subId = `${id}-sub`;
 
   const close = (): void => closePopup(id);
@@ -563,6 +598,14 @@ function openStartMenu(
   };
 
   const closeSub = (): void => {
+    if (unregisterSubKb) {
+      unregisterSubKb();
+      unregisterSubKb = null;
+    }
+    if (unregisterSubPopup) {
+      unregisterSubPopup();
+      unregisterSubPopup = null;
+    }
     if (openSubHandle) {
       openSubHandle.dispose();
       openSubHandle = null;
@@ -574,17 +617,24 @@ function openStartMenu(
   // hovered/clicked row. Re-opening the same row (identified by `token`) is a
   // no-op; a different row swaps the flyout. `getRect` calls the row's
   // BoxController.getBoundingClientRect() for placement (no raw HTMLElement).
+  // When opened via keyboard (token = the shared folder-row token, getRect from
+  // the BoxController), keyboard nav is also wired on the flyout so ArrowLeft
+  // collapses it back to the parent.
   const openSub = (catId: string, token: object, getRect: () => DOMRect): void => {
     if (openSubFor === token) return;
     closeSub();
     openSubFor = token;
     const apps = appsInCategory(catId);
+    // Build spec rows and a parallel NavDef list for keyboard nav.
+    const subNavDefs: StartNavDef[] = [];
     const rows: ElementSpec[] =
       apps.length === 0
         ? [Box({ style: EMPTY_STYLE, children: [Text({ children: "(empty)" })] })]
-        : apps.map((a) =>
-            leafRow(a.icon, a.label ?? a.title, () => launchAndClose(a.id)),
-          );
+        : apps.map((a) => {
+            const appLabel = a.label ?? a.title;
+            subNavDefs.push({ label: appLabel, activate: () => launchAndClose(a.id) });
+            return leafRow(a.icon, appLabel, () => launchAndClose(a.id));
+          });
     const sub = Box({ role: "menu", style: SUBMENU_STYLE, children: rows, "data-start-submenu": catId });
     openSubHandle = mountInBody(sub);
     // Position to the right of the row, clamped into the viewport.
@@ -598,6 +648,48 @@ function openStartMenu(
     if (top + sRect.height > vh - 8) top = Math.max(8, vh - 8 - sRect.height);
     openSubHandle.el.style.left = `${left}px`;
     openSubHandle.el.style.top = `${top}px`;
+
+    // Wire keyboard nav on the flyout submenu. ArrowLeft / Escape close just
+    // this flyout and resume the parent's keyboard handler (the parent's
+    // pushHandler is still in the broker stack below this one).
+    if (subNavDefs.length > 0 && openSubHandle) {
+      const subEl = openSubHandle.el;
+      const subNavEls = Array.from(subEl.querySelectorAll<HTMLElement>("[data-start-nav-item]"));
+      const subNavItems: NavItem[] = subNavDefs.slice(0, subNavEls.length).map((def, i) => ({
+        el: subNavEls[i],
+        label: def.label,
+        activate: () => {
+          def.activate();
+        },
+      }));
+      snapshotNavStates(subNavItems);
+      unregisterSubKb = wireMenuKeyboardNav(subNavItems, {
+        onClose: closeSub,
+        // ArrowLeft on the submenu closes just the flyout (parent resumes).
+        onLeft: closeSub,
+        handlerName: `start-sub-kb:${id}`,
+        onHighlightChange: startMenuHighlight,
+      });
+    }
+    // Register the open flyout in the popup stack as a closeOnEsc:true child of
+    // the root. When the flyout is open, closeTopmost() finds it first (most
+    // recently registered) and calls closeSub() — collapsing the flyout only.
+    // A second Escape then reaches the root and closes the whole launcher.
+    // This replaces the prior static subId registration (closeOnEsc:false / no-op
+    // close), which left the root as the only Esc target and so collapsed the
+    // whole menu on the first Escape press (v1 closes flyout-first, root-second).
+    const capturedSubHandle = openSubHandle;
+    unregisterSubPopup = registerPopup({
+      id: subId,
+      kind: "menu",
+      ownerWindow: null,
+      parent: id,
+      closeOnFocusLoss: false,
+      closeOnClickOutside: false,
+      closeOnEsc: true,
+      close: closeSub,
+      el: () => capturedSubHandle?.el ?? null,
+    });
   };
 
   // Sidebar (vertical host-name banner).
@@ -609,31 +701,64 @@ function openStartMenu(
   // List rows: all 6 category folders (v1 always shows all — empty ones are
   // dimmed/disabled), separator, PC, separator, Settings + Run…, separator,
   // Lock + Log Off… (v1 start-menu.js bottom block).
+  // navDefs is built in parallel — one entry per [data-start-nav-item] row.
   const rows: ElementSpec[] = [];
+  const navDefs: StartNavDef[] = [];
+
   for (const cat of CATEGORIES) {
     const hasApps = appsInCategory(cat.id).length > 0;
     if (hasApps) {
+      // Folder row: trigger is shared between pointer-enter/click AND ArrowRight.
+      // We capture a stable rowToken per-category so openSub's dedup works.
+      const rowToken = {};
+      const trigger = (): void => {
+        // For keyboard-triggered expand we need a getRect — the BoxController
+        // is captured inside folderRow via controllerRef. We can't access it
+        // here, so folderRow's own trigger handles pointer/click. For keyboard
+        // ArrowRight we call the same openSub with a getRect that reads the
+        // nav item's element (available after mount) — resolved via closure
+        // after mount (see buildRootNav below).
+        //
+        // folderRow already installs onPointerEnter + onClick pointing to the
+        // same openSub call; the expand fn below is only for keyboard ArrowRight.
+      };
+      void trigger; // suppress "unused" — documented above
       rows.push(folderRow(cat.icon, cat.label, (token, getRect) => openSub(cat.id, token, getRect)));
+      navDefs.push({
+        label: cat.label,
+        // activate = open the submenu (same as click). Returns false to keep
+        // parent open while flyout appears — v1 Enter on a folder row opens
+        // the flyout and keeps the menu open.
+        activate: () => {
+          // Expand will be wired after mount — see buildRootNav below.
+        },
+        // expand placeholder — filled after mount with the real openSub call.
+        expand: undefined,
+      });
     } else {
-      // Category is registered but no apps in it yet — render disabled for
-      // v1 height/structure parity. Non-interactive: no submenu, no hover.
       rows.push(disabledFolderRow(cat.icon, cat.label));
+      // Disabled rows have no data-start-nav-item, so no navDef entry.
     }
   }
   // PC — opens the Filer/PC app (registry shell entry). launchAndClose dismisses
   // the whole launcher (which closes the flyout too via the registry cascade).
   const pc = APPS.find((a) => a.id === "filer");
   rows.push(Box({ style: SEPARATOR_STYLE }));
+  navDefs.push({ label: pc?.label ?? "PC", activate: () => launchAndClose("filer") });
   rows.push(leafRow(pc?.icon ?? "px-computer", pc?.label ?? "PC", () => launchAndClose("filer")));
   rows.push(Box({ style: SEPARATOR_STYLE }));
   // Settings / Run… / Lock / Log Off… — the v1 system-action block. None have a
   // v2 host implementation yet, so the rows are present (parity) but their only
   // action is to dismiss the launcher (like any v1 menu item click does); their
   // real behaviors land when the host facades (settings/run/lock/session) exist.
+  navDefs.push({ label: "Settings", activate: close });
   rows.push(leafRow("px-settings-cog", "Settings", close));
+  navDefs.push({ label: "Run…", activate: close });
   rows.push(leafRow("px-terminal", "Run…", close));
   rows.push(Box({ style: SEPARATOR_STYLE }));
+  navDefs.push({ label: "Lock", activate: close });
   rows.push(leafRow("px-lock", "Lock", close));
+  navDefs.push({ label: "Log Off…", activate: close });
   rows.push(leafRow("px-logout", "Log Off…", close));
 
   const list = Box({ style: LIST_STYLE, children: rows, "data-start-list": "" });
@@ -649,6 +774,57 @@ function openStartMenu(
     // target may be any EventTarget (text nodes, SVG nodes, etc.); only
     // HTMLElements support .closest(), so guard before calling it.
     if (e.target instanceof HTMLElement && !e.target.closest("[data-start-folder]")) closeSub();
+  });
+
+  // Build the root nav items now that the DOM exists. Each [data-start-nav-item]
+  // in the root list (NOT the submenu — that's mounted separately) corresponds
+  // 1:1 with a navDef entry. Folder rows also get their expand fn wired here
+  // (they need the realized element's getBoundingClientRect for placement).
+  const buildRootNav = (): NavItem[] => {
+    const listEl = handle.el.querySelector("[data-start-list]");
+    if (!listEl) return [];
+    const navEls = Array.from(listEl.querySelectorAll<HTMLElement>(":scope > [data-start-nav-item]"));
+    const navItems: NavItem[] = [];
+    let defIdx = 0;
+    for (const el of navEls) {
+      const def = navDefs[defIdx++];
+      if (!def) break;
+      const isFolderEl = el.dataset["startFolder"] !== undefined;
+      const catLabel = el.dataset["startFolder"];
+      const catDef = isFolderEl ? CATEGORIES.find((c) => c.label === catLabel) : undefined;
+      const item: NavItem = {
+        el,
+        label: def.label,
+        activate: () => {
+          if (isFolderEl && catDef) {
+            // Folder activation via keyboard (Enter/Space): open the flyout and
+            // return false so the parent menu stays open (v1 parity — the
+            // Start menu doesn't close when a folder row is Enter-pressed).
+            openSub(catDef.id, {} /* fresh token = always opens */, () => el.getBoundingClientRect());
+            return false;
+          }
+          def.activate();
+          return undefined;
+        },
+        expand: isFolderEl && catDef
+          ? (): void => {
+              openSub(catDef.id, {} /* fresh token */, () => el.getBoundingClientRect());
+            }
+          : undefined,
+      };
+      navItems.push(item);
+    }
+    return navItems;
+  };
+
+  const rootNavItems = buildRootNav();
+  snapshotNavStates(rootNavItems);
+  const unregisterRootKb = wireMenuKeyboardNav(rootNavItems, {
+    onClose: close,
+    // ArrowLeft on the root menu is not consumed (no parent).
+    onLeft: null,
+    handlerName: `start-kb:${id}`,
+    onHighlightChange: startMenuHighlight,
   });
 
   // Anchor: bottom-left of the menu sits at the taskbar's top-left, so the menu
@@ -667,27 +843,18 @@ function openStartMenu(
     closeOnClickOutside: true,
     closeOnEsc: true,
     close: () => {
+      unregisterRootKb();
       closeSub();
       handle.dispose();
     },
     el: () => handle.el,
   });
-  // Register the flyout AND the start button as child popups so a click inside
-  // either counts as "inside the start-menu subtree" (popup-registry
-  // subtreeContains walks the chain) and doesn't dismiss the launcher. Including
-  // the start button means a click on it is NOT an outside-click — the menu
-  // stays up, and the start button's own onClick is the sole toggle (closes it).
-  registerPopup({
-    id: subId,
-    kind: "menu",
-    ownerWindow: null,
-    parent: id,
-    closeOnFocusLoss: false,
-    closeOnClickOutside: false,
-    closeOnEsc: false,
-    close: () => {},
-    el: () => openSubHandle?.el ?? null,
-  });
+  // Register the start button as a child popup so a click on it counts as
+  // "inside the start-menu subtree" (popup-registry subtreeContains walks the
+  // chain) and doesn't dismiss the launcher. The start button's own onClick is
+  // the sole toggle (closes it). The flyout entry is registered dynamically in
+  // openSub (closeOnEsc:true so first Escape collapses only the flyout) and
+  // unregistered in closeSub — no static subId entry here.
   registerPopup({
     id: `${id}-btn`,
     kind: "menu",

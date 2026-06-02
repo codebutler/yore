@@ -43,13 +43,32 @@ Each auditor:
 - Is told: do NOT flatter v2; assume v2 is incomplete until proven; every row
   carries a real `file:line` on the v1 side and a `file:line` OR `absent` on v2.
 
-### 2. RENDER — one eyes-on pass (real browser)
-Render v1 vs v2 at MATCHED dimensions and enumerate every VISIBLE divergence,
-then cross-check against the static auditors. This catches what reading cannot —
-e.g. start-button `#FCFFFF` vs `#EBEEEE` and bar `#C5CFE1` vs `#E4E9F0` where BOTH
-sources "reference `var(--bg-window)`" but composite differently. Also exercise
-interactions the static read can't prove (drag a quick-launch icon — does anything
-happen? open the menu — does it cover the bar?).
+### 2. RENDER — computed pixel diff + measurement, NOT "eyes-on a side-by-side"
+A human glance at two screenshots misses a 1px shift, a 6px corner dot, a 1–2px
+glyph-size diff — all of which shipped on the taskbar under an "eyes-on" pass.
+The render step is therefore THREE mandatory mechanical checks, not a look:
+1. **Computed pixel-overlay diff** — capture v1 and v2 at IDENTICAL dimensions
+   AND identical seed/state, run the existing `scripts/visual/png-diff.mjs`, and
+   treat EVERY non-matching pixel cluster as a defect-until-explained. Each
+   cluster is either a divergence to fix or an explicitly-gated deferral — none
+   may be silently ignored. This is the only check that catches *unknowns*.
+2. **Element measurement** — `getBoundingClientRect` (and computed style) for the
+   key elements in BOTH v1 and v2; compare width/height/x/y to the pixel (icon
+   boxes, the menu's top/bottom offset, paddings, gaps). "It renders" is not
+   "it renders at the right size/position."
+3. **Spurious-artifact scan** — source-driven auditing only finds what v1 HAS;
+   it is blind to what v2 wrongly SHOWS. Explicitly scan for anything v2 renders
+   that v1 does not (the all-tray-icons red-dot regression: a paused
+   `animation`'s 0% keyframe re-applied `opacity:1` over the inline `opacity:0`).
+   Every v2 fix must be re-rendered + re-diffed against v1 to catch artifacts the
+   fix itself introduced.
+
+Known traps these catch that reading + eyes-on did not: start-button `#FCFFFF`
+vs `#EBEEEE` (same token, different composite); the command/grid glyphs (same
+asset + `size:16`, yet perceived different — measure the rendered box); the
+Start menu 1px-too-high (the bar's `border-top:1px` not counted in the offset);
+red dots on every tray icon. Also exercise interactions a static read can't
+prove (drag a pin; does the menu cover the bar?).
 
 ### 3. SYNTHESIZE — one opus merge
 - Merge + dedupe all auditors + the render into ONE severity-ranked list.

@@ -61,7 +61,7 @@ export function Webview(props: WebviewProps = {}): ElementSpec {
         background: "var(--bg-input)",
         boxShadow: "inset 0 0 0 1px rgb(var(--c-accent) / 0.12)",
         overflow: "hidden",
-        ...(props.style ?? {}),
+        ...props.style,
       }}
     />
   );

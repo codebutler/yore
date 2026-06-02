@@ -85,7 +85,8 @@ export function RichTextEditor(props: RichTextEditorProps = {}): ElementSpec {
 
   // Empty content stays `undefined` (not "") so the renderer leaves the surface
   // truly empty — an empty-string child would realize a stray empty text node.
-  const children = (content === "" ? undefined : content) as WidgetTree | undefined;
+  // Annotation (not assertion): string and undefined are both members of WidgetTree.
+  const children: WidgetTree | undefined = content === "" ? undefined : content;
 
   // Raw `<div>` intrinsic (NOT Box) so the inert `contenteditable` / `spellcheck`
   // attrs pass through to the realized surface. jsx() routes these extra props

@@ -8,7 +8,7 @@ import { withActiveCss, activeCss } from "./active-emotion.ts";
 // class whose rule lands INSIDE the shadow root — is proven in the Playwright
 // spec (Task 13). Under bun we assert the module surface + the active-css scope.
 const hasDom =
-  typeof document !== "undefined" && typeof (document as any).createElement === "function";
+  typeof document !== "undefined" && typeof document.createElement === "function";
 
 test("makeEmotionInstance is exported as a function", () => {
   expect(typeof makeEmotionInstance).toBe("function");

@@ -49,7 +49,7 @@ export function Empty(props: EmptyProps = {}): ElementSpec {
     // variant stays flex-centered with no padding (v1 `:host([data-overlay])`).
     ...(variant === "overlay" ? { padding: "0" } : {}),
     ...(props.hidden ? { display: "none" } : {}),
-    ...(props.style ?? {}),
+    ...props.style,
   };
 
   // Children win over `text`; a reactive function child passes through verbatim.

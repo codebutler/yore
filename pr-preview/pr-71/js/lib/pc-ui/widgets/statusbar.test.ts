@@ -1,9 +1,19 @@
 import { test, expect } from "bun:test";
 import { Statusbar } from "./statusbar.tsx";
+import type { ElementSpec, StyleObject } from "../types.ts";
 
 // Spec-output tests: Statusbar is an emotion-styled <div> (data-statusbar hook,
 // no cb-* tag/class) composing the statusbar recipe. Assert tag/hook, the base
 // style, density, selectable, children forward, and call-site override.
+
+// Statusbar always constructs a StyleObject (the spread in statusbar.tsx is
+// unconditional). ElementSpec.style is typed optional, so this guard turns a
+// wrong-production assertion into a descriptive throw rather than a silent
+// undefined dereference.
+function requireStyle(spec: ElementSpec, ctx = "Statusbar"): StyleObject {
+  if (spec.style == null) throw new Error(`${ctx}: expected style to be defined`);
+  return spec.style;
+}
 
 test("Statusbar → div with [data-statusbar], base footer style, children forward", () => {
   const t = Statusbar({ children: "42 items" });
@@ -19,18 +29,22 @@ test("Statusbar → div with [data-statusbar], base footer style, children forwa
 });
 
 test("compact density trims the footer", () => {
-  expect(Statusbar({ density: "compact" }).style!.minHeight).toBe("20px");
+  const s = requireStyle(Statusbar({ density: "compact" }), "compact");
+  expect(s.minHeight).toBe("20px");
 });
 
 test("selectable opts inner text into user-select", () => {
-  expect(Statusbar({ selectable: true }).style!.userSelect).toBe("text");
-  expect(Statusbar().style!.userSelect).toBeUndefined();
+  expect(requireStyle(Statusbar({ selectable: true }), "selectable").userSelect).toBe("text");
+  expect(requireStyle(Statusbar(), "default").userSelect).toBeUndefined();
 });
 
 test("call-site style wins over the recipe base", () => {
-  const t = Statusbar({ style: { minHeight: "40px", background: "transparent" } });
-  expect(t.style!.minHeight).toBe("40px");
-  expect(t.style!.background).toBe("transparent");
+  const s = requireStyle(
+    Statusbar({ style: { minHeight: "40px", background: "transparent" } }),
+    "override",
+  );
+  expect(s.minHeight).toBe("40px");
+  expect(s.background).toBe("transparent");
 });
 
 test("no class (emotion-only); colors token-only (no hex)", () => {

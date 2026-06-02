@@ -27,10 +27,29 @@
 // compare — enough for the folder list + most grids; tanstack returns when a
 // consumer needs its column model). row-dblclick / contextmenu can be added by
 // passing onRowClick siblings later.
-import { createSignal } from "/vendor/solid/solid.mjs";
+import { createSignal as _createSignal } from "/vendor/solid/solid.mjs";
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
+
+// Typed wrapper: the vendored solid.mjs has no accompanying .d.ts, so
+// _createSignal resolves as any.  This wrapper restores the expected Signal<T>
+// shape so callers never touch `any` and every subsequent `sort()` / `setSort`
+// call is fully typed without casts.
+function createSignal<T>(init: T): [get: () => T, set: (v: T) => void] {
+  // _createSignal returns any[] from the untyped vendor mjs — narrowest correct cast.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  return _createSignal(init) as [() => T, (v: T) => void];
+}
+
+// The narrowest type that the `<` / `>` comparison operators accept without
+// error under strict.  An accessor returning a non-primitive (e.g. an object)
+// would produce "[object Object]" comparisons — callers are expected to return
+// a primitive per the interface doc.  We cast only at the comparison boundary,
+// converting null/undefined to the empty string so the sort is stable and the
+// `<` / `>` operators remain well-typed (they reject null/undefined under
+// strictNullChecks).
+type SortableValue = string | number | boolean;
 
 export type TableAlign = "left" | "right" | "center";
 
@@ -156,11 +175,11 @@ function tableTag(
 }
 
 export function Table<T>(props: TableProps<T>): ElementSpec {
-  const [sort, setSort] = createSignal(props.initialSort ?? null);
-  const getData = (): T[] => (typeof props.data === "function" ? (props.data as () => T[])() : props.data);
+  const [sort, setSort] = createSignal<TableSort | null>(props.initialSort ?? null);
+  const getData = (): T[] => (typeof props.data === "function" ? props.data() : props.data);
 
   const toggleSort = (colId: string): void => {
-    const s = sort() as TableSort | null;
+    const s = sort();
     if (!s || s.columnId !== colId) setSort({ columnId: colId, dir: "asc" });
     else if (s.dir === "asc") setSort({ columnId: colId, dir: "desc" });
     else setSort(null); // 3rd click clears (tanstack default)
@@ -168,14 +187,19 @@ export function Table<T>(props: TableProps<T>): ElementSpec {
 
   const sortedRows = (): T[] => {
     const rows = getData().slice();
-    const s = sort() as TableSort | null;
+    const s = sort();
     if (!s) return rows;
     const col = props.columns.find((c) => c.id === s.columnId);
     if (!col?.accessor) return rows;
     const acc = col.accessor;
+    // acc returns `unknown`; we need a comparable primitive for `<`/`>`.
+    // Null / undefined values sort as empty string (stable, no operator error).
+    const toSortable = (v: unknown): SortableValue =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions
+      v == null ? "" : (v as SortableValue);
     rows.sort((a, b) => {
-      const av = acc(a) as number | string;
-      const bv = acc(b) as number | string;
+      const av = toSortable(acc(a));
+      const bv = toSortable(acc(b));
       if (av < bv) return -1;
       if (av > bv) return 1;
       return 0;
@@ -185,16 +209,17 @@ export function Table<T>(props: TableProps<T>): ElementSpec {
   };
 
   const headerCells = (): WidgetTree => {
-    const s = sort() as TableSort | null;
+    const s = sort();
     return props.columns.map((col) => {
       const sortable = col.sortable !== false && props.sortable !== false && !!col.accessor;
-      const active = s?.columnId === col.id;
+      const active = s !== null && s.columnId === col.id;
       const kids: WidgetTree[] = [<Text style={TH_LABEL_STYLE}>{col.header}</Text>];
       if (active) {
         // v1 uses the heavier `-2` chevron variants for the sort indicator
         // (css/cb-table.css: px-chevron-up-2 / px-chevron-down-2) — they read
         // more solid at the 12px sort-indicator size than the default glyphs.
-        kids.push(<Icon name={s!.dir === "asc" ? "chevron-up-2" : "chevron-down-2"} size={12} style={SORT_IND_STYLE} />);
+        // `active` is only true when `s !== null`, so s.dir is safe here.
+        kids.push(<Icon name={s.dir === "asc" ? "chevron-up-2" : "chevron-down-2"} size={12} style={SORT_IND_STYLE} />);
       }
       return tableTag("th", {
         style: {
@@ -218,10 +243,11 @@ export function Table<T>(props: TableProps<T>): ElementSpec {
           : String(col.accessor ? (col.accessor(row) ?? "") : "");
         return tableTag("td", { style: { ...TD_STYLE, textAlign: col.align ?? "left" }, children: content });
       });
+      const { onRowClick, onRowDblClick } = props;
       return tableTag("tr", {
         style: TR_STYLE,
-        onClick: props.onRowClick ? (e: MouseEvent) => props.onRowClick!(row, i, e) : undefined,
-        onDoubleClick: props.onRowDblClick ? (e: MouseEvent) => props.onRowDblClick!(row, i, e) : undefined,
+        onClick: onRowClick ? (e: MouseEvent) => onRowClick(row, i, e) : undefined,
+        onDoubleClick: onRowDblClick ? (e: MouseEvent) => onRowDblClick(row, i, e) : undefined,
         // [data-selected] is the v2 hook for v1's `tr.is-selected` (0.22 accent fill).
         selected: props.isRowSelected?.(row, i) ?? false,
         children: cells,

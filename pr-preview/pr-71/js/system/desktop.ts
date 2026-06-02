@@ -40,7 +40,7 @@
 //   - Empty Trash → vfs.emptyTrash(). Functional now.
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
-import type { ElementSpec, StyleObject } from "/js/lib/pc-ui/types.ts";
+import type { StyleObject } from "/js/lib/pc-ui/types.ts";
 import { realize } from "/js/lib/pc-ui-dom/renderer.ts";
 import { withActiveCss } from "/js/lib/pc-ui-dom/active-emotion.ts";
 import { globalCss } from "/js/lib/pc-ui-dom/global-emotion.ts";
@@ -309,11 +309,11 @@ function networkSpec(launch: (id: string) => void): IconSpec {
 
 async function trashSpec(launch: (id: string) => void): Promise<IconSpec> {
   // Content-aware glyph: px-trash when empty, px-trash-filled when something's in.
-  const items = await vfs.list("/Home/Trash").catch((err: unknown) => {
+  const items: unknown[] = await vfs.list("/Home/Trash").catch((err: unknown) => {
     // A real VFS failure must stay visible — otherwise a broken mount looks
     // like an empty Trash (and silently disables Empty Trash).
     console.error("[desktop] vfs.list failed for /Home/Trash:", err);
-    return [] as unknown[];
+    return [];
   });
   const isEmpty = items.length === 0;
   const open = (): void => openFiler(launch, "/Home/Trash");
@@ -383,6 +383,7 @@ function renderIcon(spec: IconSpec): HTMLElement {
   // Realize under the GLOBAL emotion scope (the desktop is body-level chrome,
   // outside any per-window shadow) so the icon's style:{} resolves — same seam
   // the desktop shell uses for its body-level chrome.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
   const el = withActiveCss(globalCss, () =>
     realize(
       Box({
@@ -403,15 +404,16 @@ function renderIcon(spec: IconSpec): HTMLElement {
         e.preventDefault();
         e.stopPropagation();
         selectIcon(el);
-        spec.contextMenu((e as MouseEvent).clientX, (e as MouseEvent).clientY);
+        spec.contextMenu(e.clientX, e.clientY);
       },
       children: [
         Box({ style: GLYPH_WRAP_STYLE, children: [Icon({ name: spec.glyph, size: 28 })] }),
         Text({ style: NAME_STYLE, children: spec.name }),
       ],
       "data-desktop-icon": spec.id,
-    }) as ElementSpec,
+    }),
     ),
+  // realize() returns Node; Box() always produces an HTMLElement at the host boundary.
   ) as HTMLElement;
   // Right/top anchored, per the section layout.
   el.style.right = `${spec.pos.x}px`;
@@ -450,12 +452,14 @@ async function rerenderIcons(launch: (id: string) => void): Promise<void> {
     ),
   );
 
-  const entries = (await vfs.list("/Home/Desktop").catch((err: unknown) => {
+  // vfs.list() is an untyped .js export; VfsEntry is the narrowest correct shape
+  // for the fields this module actually reads from each record.
+  const entries: VfsEntry[] = await vfs.list("/Home/Desktop").catch((err: unknown) => {
     // A real VFS failure must stay visible — otherwise a broken mount renders
     // as a blank desktop instead of surfacing the error.
     console.error("[desktop] vfs.list failed for /Home/Desktop:", err);
     return [];
-  })) as VfsEntry[];
+  });
   if (myGen !== renderGen) return;
   // v1 auto-flow order: PC, Network, then VFS entries by ordinal then name.
   entries.sort((a, b) => {
@@ -490,7 +494,8 @@ async function mountWelcomeSticky(): Promise<void> {
   // Read the seeded note body if present; fall back to the canonical copy.
   let body = WELCOME_BODY;
   try {
-    const rec = (await vfs.stat("/Home/Library/Stickies/Welcome")) as { body?: string } | null;
+    // vfs.stat() is an untyped .js export; narrowest shape for the field read here.
+    const rec: { body?: string } | null = await vfs.stat("/Home/Library/Stickies/Welcome");
     if (rec && typeof rec.body === "string" && rec.body.trim()) body = rec.body;
   } catch {
     /* not seeded yet — use the canonical copy */
@@ -539,6 +544,8 @@ async function mountWelcomeSticky(): Promise<void> {
     ],
     "data-welcome-sticky": "",
   });
+  // realize() returns Node; Box() always produces an HTMLElement at the host boundary.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
   const node = withActiveCss(globalCss, () => realize(sticky)) as HTMLElement;
   document.body.appendChild(node);
 }
@@ -575,8 +582,7 @@ function wireShowDesktop(): void {
   document.addEventListener(
     "pointerdown",
     (e) => {
-      const t = e.target as HTMLElement;
-      if (t.closest && t.closest("[data-show-desktop]")) return;
+      if (e.target instanceof Element && e.target.closest("[data-show-desktop]")) return;
       // A click anywhere that isn't the show-desktop button clears the captured
       // restore set, so the toggle re-arms to "minimize all".
       if (showDesktopMinimized) showDesktopMinimized = null;
@@ -610,12 +616,13 @@ async function seedDesktop(): Promise<void> {
   if (stored === DESKTOP_SEED_VERSION) return;
   // Wipe any prior-version seed, then write the current set.
   try {
-    const existing = (await vfs.list("/Home/Desktop").catch((err: unknown) => {
+    // vfs.list() is an untyped .js export; VfsEntry is the narrowest shape for fields read here.
+    const existing: VfsEntry[] = await vfs.list("/Home/Desktop").catch((err: unknown) => {
       // A real VFS failure must stay visible — otherwise seeding silently
       // skips wiping prior-version icons (treats the dir as already empty).
       console.error("[desktop] vfs.list failed for /Home/Desktop (seed):", err);
       return [];
-    })) as VfsEntry[];
+    });
     for (const e of existing) await vfs.remove(e.path).catch(() => {});
     for (const item of DESKTOP_ITEMS) {
       const path = "/Home/Desktop/" + item.name;
@@ -650,12 +657,13 @@ export async function mountDesktop(launch: (id: string) => void): Promise<void> 
   mountGridCanvas();
 
   // 3. Desktop-icon layer (z = 10). Empty-area click deselects.
+  // realize() returns Node; Box() always produces an HTMLElement at the host boundary.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
   const layer = withActiveCss(globalCss, () =>
-    realize(Box({ style: DESKTOP_LAYER_STYLE, "data-desktop": "" }) as ElementSpec),
+    realize(Box({ style: DESKTOP_LAYER_STYLE, "data-desktop": "" })),
   ) as HTMLElement;
   layer.addEventListener("pointerdown", (e) => {
-    const t = e.target as HTMLElement;
-    if (t.closest && t.closest("[data-desktop-icon]")) return;
+    if (e.target instanceof Element && e.target.closest("[data-desktop-icon]")) return;
     clearSelection();
   });
   document.body.appendChild(layer);

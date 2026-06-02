@@ -55,7 +55,7 @@ export function Divider(props: DividerProps = {}): ElementSpec {
   const style: StyleObject = {
     ...base,
     ...geometry,
-    ...(props.style ?? {}),
+    ...props.style,
   };
 
   // [data-divider] is the query/selection hook; vertical also carries

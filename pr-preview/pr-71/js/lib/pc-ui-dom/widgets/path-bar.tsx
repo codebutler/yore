@@ -21,11 +21,20 @@
 // stays open), Escape / blur cancels. v1 claimed Enter/Escape through the
 // keyboard broker (on top of the host's window handler); v2 handles them on the
 // Input's own onKeyDown + stopPropagation, so they never reach the host.
-import { createSignal } from "/vendor/solid/solid.mjs";
+import { createSignal as _createSignal } from "/vendor/solid/solid.mjs";
 import { Box, Text, Input } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
 import { stat as vfsStat } from "/js/vfs/index.js";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
+
+// solid.mjs is bundled with @ts-nocheck so createSignal is typed any[]. This
+// wrapper captures the Solid signal-pair shape once at the host boundary so all
+// call sites get a fully typed [getter, setter] without any downstream casts.
+function createSignal<T>(init: T): [get: () => T, set: (v: T) => void] {
+  // _createSignal returns any[] from the untyped mjs — cast to the correct shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  return _createSignal(init) as [() => T, (v: T) => void];
+}
 
 export interface PathBarProps {
   path: string | (() => string);
@@ -137,7 +146,7 @@ function editToggleStyle(active: boolean): StyleObject {
 
 export function PathBar(props: PathBarProps): ElementSpec {
   const getPath = (): string =>
-    typeof props.path === "function" ? (props.path as () => string)() : props.path;
+    typeof props.path === "function" ? props.path() : props.path;
   const [editMode, setEditMode] = createSignal(false);
   // Uncontrolled-ish: the input is native; we mirror keystrokes here so Enter
   // can validate without a per-keystroke re-render (which would drop focus).
@@ -155,7 +164,7 @@ export function PathBar(props: PathBarProps): ElementSpec {
       </Box>
     );
     spec.attrs = {
-      ...(spec.attrs ?? {}),
+      ...spec.attrs,
       "data-pathbar-nav": label.toLowerCase(),
       "aria-label": label,
       ...(enabled ? {} : { "aria-disabled": "true" }),
@@ -164,7 +173,7 @@ export function PathBar(props: PathBarProps): ElementSpec {
   };
 
   const editToggle = (): ElementSpec => {
-    const active = editMode() as boolean;
+    const active = editMode();
     const spec = (
       <Box
         role="button"
@@ -172,13 +181,13 @@ export function PathBar(props: PathBarProps): ElementSpec {
         // preventDefault on pointerdown keeps the focused input from blurring
         // before the click toggles — so the pencil reliably enters/exits.
         onPointerDown={(e: PointerEvent) => e.preventDefault()}
-        onClick={() => setEditMode(!(editMode() as boolean))}
+        onClick={() => setEditMode(!editMode())}
       >
         <Icon name="px-text-box" size={15} />
       </Box>
     );
     spec.attrs = {
-      ...(spec.attrs ?? {}),
+      ...spec.attrs,
       "data-pathbar-edit": "",
       "aria-label": active ? "Browse path" : "Type a path",
       ...(active ? { "data-active": "" } : {}),
@@ -195,9 +204,12 @@ export function PathBar(props: PathBarProps): ElementSpec {
       // the backend models as "not found"). Distinguish the two: a real error is
       // logged (so a broken mount is diagnosable) rather than masquerading as a
       // typo. Either way the field stays open so the user sees the input persist.
-      let s: { type?: string } | null;
+      let s: { type: string } | null;
       try {
-        s = (await vfsStat(target)) as { type?: string } | null;
+        // vfsStat is a .js module (checkJs: false) so its return is `any`; cast
+        // to the narrowest shape we actually inspect — the record's `type` field.
+        // oxlint-disable-next-line typescript/consistent-type-assertions
+        s = (await vfsStat(target)) as { type: string } | null;
       } catch (err) {
         console.error("PathBar: vfs.stat failed for", target, err);
         return; // backend error → keep editing
@@ -209,7 +221,7 @@ export function PathBar(props: PathBarProps): ElementSpec {
   };
 
   const crumbsFrame = (): ElementSpec => {
-    const editing = editMode() as boolean;
+    const editing = editMode();
     let children: WidgetTree;
     if (editing) {
       typed = getPath();
@@ -236,7 +248,7 @@ export function PathBar(props: PathBarProps): ElementSpec {
           onBlur={() => setEditMode(false)}
         />
       );
-      field.attrs = { ...(field.attrs ?? {}), "data-pathbar-input": "", spellcheck: "false", autocapitalize: "off" };
+      field.attrs = { ...field.attrs, "data-pathbar-input": "", spellcheck: "false", autocapitalize: "off" };
       children = [field, editToggle()];
     } else {
       const segments = splitPath(getPath());
@@ -253,7 +265,7 @@ export function PathBar(props: PathBarProps): ElementSpec {
           <Text>/</Text>
         </Box>
       );
-      rootCrumb.attrs = { ...(rootCrumb.attrs ?? {}), "data-pathbar-crumb": "/", ...(atRoot ? { "data-current": "" } : {}) };
+      rootCrumb.attrs = { ...rootCrumb.attrs, "data-pathbar-crumb": "/", ...(atRoot ? { "data-current": "" } : {}) };
       crumbs.push(rootCrumb);
       let acc = "";
       segments.forEach((seg, i) => {
@@ -271,7 +283,7 @@ export function PathBar(props: PathBarProps): ElementSpec {
             <Text>{seg}</Text>
           </Box>
         );
-        crumb.attrs = { ...(crumb.attrs ?? {}), "data-pathbar-crumb": target, ...(isCurrent ? { "data-current": "" } : {}) };
+        crumb.attrs = { ...crumb.attrs, "data-pathbar-crumb": target, ...(isCurrent ? { "data-current": "" } : {}) };
         crumbs.push(crumb);
       });
       crumbs.push(editToggle());

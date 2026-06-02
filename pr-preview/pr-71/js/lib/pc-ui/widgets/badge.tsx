@@ -37,7 +37,7 @@ export function Badge(props: BadgeProps = {}): ElementSpec {
   const variant: BadgeVariant = props.variant ?? "count";
   const style: StyleObject = {
     ...badgeRecipe({ variant }),
-    ...(props.style ?? {}),
+    ...props.style,
   };
 
   // The dot carries no content; the count pill renders `children` (override) or
@@ -47,7 +47,7 @@ export function Badge(props: BadgeProps = {}): ElementSpec {
       ? null
       : props.children != null
         ? props.children
-        : (props.count as WidgetTree);
+        : props.count;
 
   return (
     <Box

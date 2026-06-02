@@ -117,10 +117,14 @@ export interface MenuProps {
 }
 
 function isSeparator(e: MenuEntry): e is MenuSeparator {
-  return (e as MenuSeparator).separator === true;
+  // `separator` is typed `true | undefined` across the union (never on the
+  // other two members), so it is directly accessible without a cast.
+  return e.separator === true;
 }
 function isHeader(e: MenuEntry): e is MenuHeader {
-  return typeof (e as MenuHeader).header === "string";
+  // `header` is typed `string | undefined` across the union (never on the
+  // other two members), so the typeof check is directly accessible.
+  return typeof e.header === "string";
 }
 
 // The active state for menuItemRecipe — highlighted wins over current/open,

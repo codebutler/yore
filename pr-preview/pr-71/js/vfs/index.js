@@ -513,14 +513,29 @@ export async function patch(path, partial) {
   return entry;
 }
 
+/**
+ * Renames or relocates a record by path. A thin alias over {@link move}:
+ * a rename is just a move to a new path in the same parent. The destination
+ * must be writable (EROFS outside /Home), so this exposes no new mutation
+ * surface beyond {@link write}/{@link mkdir}. Emits a `move` change event and
+ * resolves to the renamed record (data, never a host node).
+ * @param {string} srcPath existing path
+ * @param {string} dstPath new path
+ */
 export async function rename(srcPath, dstPath) {
   return move(srcPath, dstPath);
 }
 
-// Copy a single file from src to dst. Unlike move, copy works across
-// mount boundaries — e.g. dragging a local file into /Network/<peer>/Drop
-// Box. Source need not be writable (read-only mounts are valid sources);
-// destination must be writable.
+/**
+ * Copies a single file from src to dst, resolving to the new record. Unlike
+ * {@link move}, copy works across mount boundaries — e.g. dragging a local
+ * file into /Network/<peer>/Drop Box. The source need not be writable
+ * (read-only mounts are valid sources); the destination must be writable
+ * (EROFS otherwise). Folders are not supported (throws EISDIR — copy is not
+ * recursive); a missing source throws ENOENT.
+ * @param {string} srcPath existing file path
+ * @param {string} dstPath destination path
+ */
 export async function copy(srcPath, dstPath) {
   srcPath = normalize(srcPath);
   dstPath = normalize(dstPath);
@@ -545,6 +560,16 @@ export async function copy(srcPath, dstPath) {
   return write(dstPath, payload);
 }
 
+/**
+ * Moves a record from srcPath to dstPath, resolving to the moved record. The
+ * inode is preserved across the move (same `id` on both sides), so editor
+ * apps that follow a file by id stay attached. Both endpoints must be writable
+ * (EROFS outside /Home) and share a backend — a cross-mount move throws EXDEV
+ * (use {@link copy} to cross boundaries). Emits a `move` change event on both
+ * the old and new paths. Returns data, never a host node.
+ * @param {string} srcPath existing path
+ * @param {string} dstPath destination path
+ */
 export async function move(srcPath, dstPath) {
   srcPath = normalize(srcPath);
   dstPath = normalize(dstPath);
@@ -798,8 +823,14 @@ export async function removeById(id) {
 // Rename or move within the same backend by id. `name` (and optionally
 // `parentId`) override the existing values. Id stays the same.
 /**
- * @param {any} id
- * @param {{ name?: any, parentId?: any }} [opts]
+ * Renames and/or reparents a record identified by inode id, resolving to the
+ * updated record. Keyed by id rather than path so it survives concurrent
+ * renames/moves of the same file. Pass `name` to rename in place, `parentId`
+ * to reparent, or both. The target backend must be writable (EROFS otherwise);
+ * a missing id throws ENOENT. Emits a `move` change event on both the old and
+ * new paths. Returns data, never a host node.
+ * @param {any} id inode id of the record to update
+ * @param {{ name?: any, parentId?: any }} [opts] new name and/or new parent id
  */
 export async function renameById(id, { name, parentId } = {}) {
   if (isListingId(id)) erofs("renameById", id);

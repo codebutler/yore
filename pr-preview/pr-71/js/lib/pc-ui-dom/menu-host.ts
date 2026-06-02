@@ -17,7 +17,7 @@ import { computePlacement } from "./popover-placement.ts";
 import { registerPopup, closePopup, type PopupKind } from "/js/system/popup-registry.ts";
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
-import type { MenuEntry, MenuItem } from "/js/lib/pc-ui/widgets/menu.tsx";
+import type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/lib/pc-ui/widgets/menu.tsx";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
 
 // The host consumes THE canonical menu-row union (menu.tsx MenuEntry) — a true
@@ -38,11 +38,13 @@ export interface OpenMenuOpts {
   onClose?: () => void;
 }
 
-function isSeparator(e: MenuEntry): e is { separator: true } {
-  return (e as { separator?: boolean }).separator === true;
+// All three MenuEntry members declare `separator` and `header` (as their
+// discriminant value or as `never`), so accessing them needs no cast.
+function isSeparator(e: MenuEntry): e is MenuSeparator {
+  return e.separator === true;
 }
-function isHeader(e: MenuEntry): e is { header: string } {
-  return typeof (e as { header?: unknown }).header === "string";
+function isHeader(e: MenuEntry): e is MenuHeader {
+  return typeof e.header === "string";
 }
 
 // ── Styles (verbatim port of css/cb-menu.css) ────────────────────────────────
@@ -105,7 +107,7 @@ function renderMenu(items: MenuEntry[], onSelect: (it: MenuItem) => void): Eleme
     if (isHeader(entry)) return Box({ style: HEADER_STYLE, children: entry.header });
     const it: MenuItem = entry;
     const disabled = it.disabled === true;
-    const kids: WidgetTree = [];
+    const kids: WidgetTree[] = [];
     if (it.icon) kids.push(Icon({ name: it.icon, size: 14, style: { marginRight: "6px" } }));
     kids.push(Text({ children: it.label }));
     const style: StyleObject = disabled

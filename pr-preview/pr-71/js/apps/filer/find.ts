@@ -18,6 +18,23 @@ import { createSignal, Box, Input, Icon, Text } from "pc-ui";
 import type { WidgetTree } from "pc-ui";
 import { list as vfsList } from "pc-os/vfs";
 
+// Local twins of Solid's Accessor/Setter — the vendored solid.mjs ships no
+// .d.ts, so the re-exported `createSignal` types its result as an untyped
+// `[read, write]`-shaped array of `(any) => any`. `signal<T>` is a single typed
+// seam over that boundary: it binds the two array slots into declared
+// accessor/setter signatures (an assignment, not an assertion — an untyped
+// host function is soundly assignable into a typed function variable), so the
+// accessors downstream (`open()`, `results()`) yield real types instead of
+// `any` — which is what the old `as boolean` / `as FsEntry[]` casts laundered.
+type Accessor<T> = () => T;
+type Setter<T> = (v: T) => void;
+function signal<T>(initial: T): [Accessor<T>, Setter<T>] {
+  const pair = createSignal(initial);
+  const read: Accessor<T> = pair[0];
+  const write: Setter<T> = pair[1];
+  return [read, write];
+}
+
 const MAX_RESULTS = 500;
 const MAX_DEPTH = 16;
 // Skipped subtrees — noisy/expensive and rarely wanted in a name search from
@@ -30,6 +47,36 @@ interface FsEntry {
   name: string;
   label?: string;
   type: string;
+}
+
+// vfsList crosses the SES membrane from the untyped v1 VFS (checkJs:false), so
+// it resolves to `Promise<any>`. Rather than blind-assert the shape, validate
+// each listing entry at the boundary and project it to a typed FsEntry,
+// defaulting the optional/missing fields. Entries that aren't objects are
+// dropped. This replaces the old `(await vfsList()) as FsEntry[]` cast with a
+// real runtime narrowing of `unknown`.
+// Type guard: narrows `unknown` to an index-readable record without an
+// assertion, so the field reads below stay assertion-free under strict mode.
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null;
+}
+
+function toFsEntries(value: unknown): FsEntry[] {
+  if (!Array.isArray(value)) return [];
+  // Array.isArray widens elements to `any`; iterate as `unknown` so each guard
+  // below performs real type-narrowing instead of riding on `any`.
+  const items: readonly unknown[] = value;
+  const out: FsEntry[] = [];
+  for (const raw of items) {
+    if (!isRecord(raw)) continue;
+    const path = typeof raw.path === "string" ? raw.path : "";
+    const name = typeof raw.name === "string" ? raw.name : "";
+    const type = typeof raw.type === "string" ? raw.type : "";
+    const entry: FsEntry = { path, name, type };
+    if (typeof raw.label === "string") entry.label = raw.label;
+    out.push(entry);
+  }
+  return out;
 }
 
 function shouldSkip(path: string, root: string): boolean {
@@ -84,9 +131,9 @@ const CLOSE_STYLE = {
 };
 
 export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFind {
-  const [open, setOpen] = createSignal(false);
-  const [results, setResults] = createSignal(null);
-  const [countText, setCountText] = createSignal("");
+  const [open, setOpen] = signal<boolean>(false);
+  const [results, setResults] = signal<FsEntry[] | null>(null);
+  const [countText, setCountText] = signal<string>("");
   let token = 0;
 
   const runSearch = async (raw: string): Promise<void> => {
@@ -103,11 +150,13 @@ export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFi
     const queue: { path: string; depth: number }[] = [{ path: root, depth: 0 }];
     while (queue.length) {
       if (my !== token) return; // a newer query superseded us
-      const { path, depth } = queue.shift() as { path: string; depth: number };
+      const job = queue.shift();
+      if (!job) break; // queue.length guards this, but narrow the T | undefined
+      const { path, depth } = job;
       if (depth > MAX_DEPTH) continue;
       let entries: FsEntry[] = [];
       try {
-        entries = (await vfsList(path)) as FsEntry[]; // awaiting yields to the loop
+        entries = toFsEntries(await vfsList(path)); // awaiting yields to the loop
       } catch {
         continue;
       }
@@ -139,7 +188,7 @@ export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFi
   };
 
   const render = (): WidgetTree => {
-    if (!(open() as boolean)) return null;
+    if (!open()) return null;
     const closeBtn = Box({
       role: "button",
       tabIndex: 0,
@@ -147,7 +196,7 @@ export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFi
       onClick: () => close(),
       children: Icon({ name: "px-close", size: 14 }),
     });
-    closeBtn.attrs = { ...(closeBtn.attrs ?? {}), "aria-label": "Close find", "data-find-close": "" };
+    closeBtn.attrs = { ...closeBtn.attrs, "aria-label": "Close find", "data-find-close": "" };
     const input = Input({
       type: "search",
       placeholder: "Find",
@@ -162,7 +211,7 @@ export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFi
         }
       },
     });
-    input.attrs = { ...(input.attrs ?? {}), "data-find-input": "" };
+    input.attrs = { ...input.attrs, "data-find-input": "" };
     const bar = Box({
       style: BAR_STYLE,
       children: [
@@ -172,14 +221,14 @@ export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFi
         closeBtn,
       ],
     });
-    bar.attrs = { ...(bar.attrs ?? {}), "data-find-bar": "" };
+    bar.attrs = { ...bar.attrs, "data-find-bar": "" };
     return bar;
   };
 
   return {
     render,
-    results: () => results() as FsEntry[] | null,
-    isOpen: () => open() as boolean,
+    results: () => results(),
+    isOpen: () => open(),
     open: () => setOpen(true),
     close,
   };

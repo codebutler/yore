@@ -1,4 +1,5 @@
 import { createInstance } from "/vendor/emotion/emotion.mjs";
+import type { CSSObject } from "./emotion-css.ts";
 
 // Emotion instance for BODY-MOUNTED floaters — popovers, menus, context menus,
 // modal dialogs — that render into document.body, OUTSIDE any app's per-window
@@ -14,9 +15,23 @@ import { createInstance } from "/vendor/emotion/emotion.mjs";
 // document. One instance is shared across all floaters (emotion hashes are
 // unique, so no cross-floater collision).
 
-let css: ((style: object) => string) | null = null;
+// Minimal structural type for the emotion instance we actually use.
+interface EmotionLike {
+  css(style: CSSObject): string;
+}
 
-export function globalCss(style: object): string {
-  css ??= createInstance({ key: "pcui-float", container: document.head }).css as (s: object) => string;
-  return css(style);
+let instance: EmotionLike | null = null;
+
+function getInstance(): EmotionLike {
+  if (instance === null) {
+    // createInstance returns any (vendor bundle carries // @ts-nocheck); cast
+    // to the narrowest structural type covering the one method we call.
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    instance = createInstance({ key: "pcui-float", container: document.head }) as EmotionLike;
+  }
+  return instance;
+}
+
+export function globalCss(style: CSSObject): string {
+  return getInstance().css(style);
 }

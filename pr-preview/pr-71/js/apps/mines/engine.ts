@@ -113,8 +113,11 @@ export function createMinesEngine(
 
   function reveal(c: number, r: number): void {
     const stack: Array<[number, number]> = [[c, r]];
-    while (stack.length) {
-      const [cc, rr] = stack.pop() as [number, number];
+    while (stack.length > 0) {
+      // length guard above makes pop() always defined; destructure after check.
+      const top = stack.pop();
+      if (top === undefined) break;
+      const [cc, rr] = top;
       const cell = state.cells[idx(cc, rr)];
       if (!cell || cell.revealed || cell.flagged) continue;
       cell.revealed = true;
@@ -146,8 +149,8 @@ export function createMinesEngine(
         placeMines(c, r);
         state.phase = "playing";
       }
-      reveal(c, r); // may set phase to "lost" (TS can't see the closure mutation)
-      if ((state.phase as MinePhase) !== "lost" && checkWin()) {
+      reveal(c, r); // may mutate state.phase to "lost" via closure
+      if (state.phase === "playing" && checkWin()) {
         state.phase = "won";
         // Auto-flag the remaining mines (v1 parity).
         for (const m of state.cells) {

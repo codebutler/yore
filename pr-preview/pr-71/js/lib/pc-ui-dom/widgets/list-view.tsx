@@ -134,8 +134,10 @@ const LIST_HEADER_STYLE: StyleObject = {
 // should size against. Falls back to the scroller's clientWidth if there is no
 // offset parent (detached / unpositioned context) or the result is degenerate.
 function availableInlineWidth(el: HTMLElement): number {
-  const host = el.offsetParent as HTMLElement | null;
-  if (!host) return el.clientWidth;
+  // offsetParent is Element | null per the DOM spec, but clientWidth / parentElement
+  // are only on HTMLElement; guard with instanceof so we narrow without a cast.
+  const host = el.offsetParent;
+  if (!(host instanceof HTMLElement)) return el.clientWidth;
   let inset = 0;
   for (let node: HTMLElement | null = el; node && node !== host; node = node.parentElement) {
     const cs = getComputedStyle(node);
@@ -187,7 +189,7 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
   const pad = props.padding ?? GRID_PADDING;
   const gridBg = props.gridBackground ?? true;
   const getItems = (): T[] =>
-    typeof props.items === "function" ? (props.items as () => T[])() : props.items;
+    typeof props.items === "function" ? props.items() : props.items;
 
   // Scroll + viewport are host-realm signals; the accessor child reads them so a
   // change re-windows just this binding (the renderer's reactive insert slot).

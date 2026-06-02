@@ -233,8 +233,11 @@ export function installPopupTriggers(doc: Document): void {
   doc.addEventListener(
     "pointerdown",
     (e: PointerEvent) => {
-      // composedPath()[0] is the real (shadow-pierced) target.
-      const target = (e.composedPath?.()[0] as Node) ?? (e.target as Node);
+      // composedPath()[0] is the real (shadow-pierced) target; both slots are
+      // EventTarget (DOM spec), so narrow to Node before handing to the pure op.
+      const raw: EventTarget | undefined =
+        e.composedPath?.()[0] ?? e.target ?? undefined;
+      const target: Node | null = raw instanceof Node ? raw : null;
       onClickOutside(target);
     },
     true,

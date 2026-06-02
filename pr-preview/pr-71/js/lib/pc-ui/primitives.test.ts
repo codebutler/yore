@@ -35,9 +35,9 @@ test("Box → div, full event surface projects to lowercase keys + controllerRef
   expect(spec.tag).toBe("div");
   expect(spec.style).toMatchObject({ padding: "4px" });
   expect(spec.class).toBe("panel");
-  expect(spec.on!.click).toBe(onClick);
-  expect(spec.on!.pointerdown).toBe(onPointerDown);
-  expect(spec.on!.dragstart).toBe(onDragStart);
+  expect(spec.on?.click).toBe(onClick);
+  expect(spec.on?.pointerdown).toBe(onPointerDown);
+  expect(spec.on?.dragstart).toBe(onDragStart);
   expect(typeof spec.controllerRef).toBe("function");
   expect(ctrl).toBeUndefined(); // controllerRef is only invoked at realize, not build
 });
@@ -61,7 +61,13 @@ test("Box drops a data-* prop whose value is undefined (conditional hook)", () =
 test("<Box data-foo aria-label> (JSX path) lands data-*/aria-* in attrs", () => {
   // `<Box data-foo="x" aria-label="y" />` compiles to this jsx() call; asserting
   // through the runtime keeps this a plain .ts test while exercising the JSX path.
-  const spec = jsx(Box, { "data-foo": "x", "aria-label": "y" }) as { attrs?: Record<string, unknown> };
+  const result = jsx(Box, { "data-foo": "x", "aria-label": "y" });
+  // jsx() returns WidgetTree; when called with a widget function it returns ElementSpec.
+  // Narrow via the discriminant (_pcui:"el") rather than casting to an ad-hoc type.
+  if (typeof result !== "object" || result === null || Array.isArray(result) || !("_pcui" in result)) {
+    throw new Error("expected ElementSpec from jsx(Box, ...)");
+  }
+  const spec = result; // narrowed to ElementSpec by the guards above
   expect(spec.attrs).toMatchObject({ "data-foo": "x", "aria-label": "y" });
 });
 
@@ -90,9 +96,9 @@ test("Canvas → canvas; draw callback rides on the typed host channel, pointer 
   expect(spec.tag).toBe("canvas");
   expect(spec.attrs).toMatchObject({ width: 100, height: 50 });
   // draw is a host-realm callback — on spec.host, NOT the inert attrs bag.
-  expect(spec.attrs!.draw).toBeUndefined();
-  expect(spec.host!.draw).toBe(draw);
-  expect(spec.on!.pointerdown).toBe(onPointerDown);
+  expect(spec.attrs?.draw).toBeUndefined();
+  expect(spec.host?.draw).toBe(draw);
+  expect(spec.on?.pointerdown).toBe(onPointerDown);
 });
 
 test("Input → input[type=text default], documented props pass through, onChange projects", () => {
@@ -106,11 +112,11 @@ test("Input → input[type=text default], documented props pass through, onChang
     type: "text", value: "hi", placeholder: "name", autofocus: true,
     readOnly: true, inputMode: "numeric", autocomplete: "off", name: "x",
   });
-  expect(spec.on!.change).toBe(onChange);
+  expect(spec.on?.change).toBe(onChange);
 });
 
 test("Input honors explicit type", () => {
-  expect(Input({ type: "password" }).attrs!.type).toBe("password");
+  expect(Input({ type: "password" }).attrs?.type).toBe("password");
 });
 
 test("TextArea → textarea with rows/wrap", () => {
@@ -124,7 +130,7 @@ test("Checkbox → input[type=checkbox] with checked/name", () => {
   const spec = Checkbox({ checked: true, name: "c", onChange });
   expect(spec.tag).toBe("input");
   expect(spec.attrs).toMatchObject({ type: "checkbox", checked: true, name: "c" });
-  expect(spec.on!.change).toBe(onChange);
+  expect(spec.on?.change).toBe(onChange);
 });
 
 test("Radio → input[type=radio] with value/name grouping", () => {
@@ -141,7 +147,9 @@ test("Range applies min/max BEFORE value so the browser doesn't clamp it", () =>
   // attrs key order is the apply order the impl iterates; bounds must precede
   // value (a native range clamps value to its current [min,max] when set).
   const spec = Range({ value: 250, min: 200, max: 300, step: 1 });
-  const keys = Object.keys(spec.attrs!);
+  expect(spec.attrs).toBeDefined();
+  if (!spec.attrs) return; // narrows spec.attrs to Record<string, unknown> for Object.keys
+  const keys = Object.keys(spec.attrs);
   expect(keys.indexOf("min")).toBeLessThan(keys.indexOf("value"));
   expect(keys.indexOf("max")).toBeLessThan(keys.indexOf("value"));
   expect(keys.indexOf("step")).toBeLessThan(keys.indexOf("value"));
@@ -151,10 +159,10 @@ test("NativeSelect → select; options ride the typed host channel", () => {
   const opts = [{ value: "a", label: "A" }, { value: "b", label: "B", disabled: true }];
   const spec = NativeSelect({ value: "a", options: opts });
   expect(spec.tag).toBe("select");
-  expect(spec.attrs!.value).toBe("a");
+  expect(spec.attrs?.value).toBe("a");
   // options is structured host data — on spec.host, NOT the inert attrs bag.
-  expect(spec.attrs!.options).toBeUndefined();
-  expect(spec.host!.options).toEqual(opts);
+  expect(spec.attrs?.options).toBeUndefined();
+  expect(spec.host?.options).toEqual(opts);
 });
 
 test("FileInput → hidden input[type=file]; onPick rides the typed host channel", () => {
@@ -163,6 +171,6 @@ test("FileInput → hidden input[type=file]; onPick rides the typed host channel
   expect(spec.tag).toBe("input");
   expect(spec.attrs).toMatchObject({ type: "file", accept: "image/*", multiple: true });
   // onPick is a host-realm callback — on spec.host, NOT the inert attrs bag.
-  expect(spec.attrs!.onPick).toBeUndefined();
-  expect(spec.host!.onPick).toBe(onPick);
+  expect(spec.attrs?.onPick).toBeUndefined();
+  expect(spec.host?.onPick).toBe(onPick);
 });

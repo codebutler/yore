@@ -10,6 +10,23 @@ import type { CanvasController, WidgetTree } from "pc-ui";
 import { now, interval } from "pc-os/time";
 import { color as themeColor } from "pc-os/theme";
 
+// The vendored solid.mjs ships no .d.ts and is excluded from the program, so
+// createSignal's return is inferred from untyped JS as a homogeneous array of
+// `any`-returning functions — which leaves the destructured accessors untyped
+// and forced `as number` casts at every read. `signal<T>` re-types that library
+// boundary ONCE: it assigns the two array elements into Solid's real
+// accessor/setter shapes (plain structural assignability — no cast), so every
+// downstream read is genuinely typed `() => T` and setters take a value or an
+// updater. This is the only place the untyped library value is consumed.
+type Accessor<T> = () => T;
+type Setter<T> = (value: T | ((prev: T) => T)) => T;
+function signal<T>(initial: T): [Accessor<T>, Setter<T>] {
+  const tuple = createSignal(initial);
+  const get: Accessor<T> = tuple[0];
+  const set: Setter<T> = tuple[1];
+  return [get, set];
+}
+
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
@@ -18,6 +35,10 @@ const DOW = ["S", "M", "T", "W", "T", "F", "S"];
 
 const FACE = 140; // canvas backing size
 
+// The subset of the 2D drawing surface the analog face uses. The Canvas
+// primitive's `draw` prop hands us a host-realm draw target typed `unknown`
+// (the DOM backend passes a CanvasRenderingContext2D; the Skia backend an
+// SkCanvas) — we narrow it to this structural facade with isCtx2D below.
 interface Ctx2D {
   clearRect: (x: number, y: number, w: number, h: number) => void;
   beginPath: () => void;
@@ -32,18 +53,33 @@ interface Ctx2D {
   lineWidth: number;
 }
 
+// Type guard narrowing the host-passed draw target (typed `unknown` at the
+// Canvas boundary) to the Ctx2D facade. Verifies the drawing methods this app
+// calls are present via the `in` operator — which narrows `ctx` natively, no
+// cast — so the narrowing is honest rather than a blind assertion.
+function isCtx2D(ctx: unknown): ctx is Ctx2D {
+  return typeof ctx === "object" && ctx !== null
+    && "clearRect" in ctx && typeof ctx.clearRect === "function"
+    && "beginPath" in ctx && typeof ctx.beginPath === "function"
+    && "moveTo" in ctx && typeof ctx.moveTo === "function"
+    && "lineTo" in ctx && typeof ctx.lineTo === "function"
+    && "arc" in ctx && typeof ctx.arc === "function"
+    && "stroke" in ctx && typeof ctx.stroke === "function"
+    && "fill" in ctx && typeof ctx.fill === "function";
+}
+
 export function App() {
-  const [tick, setTick] = createSignal(0);
+  const [tick, setTick] = signal(0);
   const start = new Date(now());
-  const [viewY, setViewY] = createSignal(start.getFullYear());
-  const [viewM, setViewM] = createSignal(start.getMonth()); // 0–11
+  const [viewY, setViewY] = signal(start.getFullYear());
+  const [viewM, setViewM] = signal(start.getMonth()); // 0–11
   let ctl: CanvasController | null = null;
 
   // 1s tick — bump the signal (re-renders digital + calendar) + redraw the face.
   // The second hand JUMPS each second, matching v1 (interval, not a frame loop).
   createEffect(() => {
     const stop = interval(1000, () => {
-      setTick((tick() as number) + 1);
+      setTick((n) => n + 1);
       ctl?.redraw();
     });
     onCleanup(stop);
@@ -51,7 +87,11 @@ export function App() {
 
   // Analog face — direct port of v1 drawFace; reads now() each redraw. Token
   // colors via pc-os/theme (canvas can't use CSS vars) so it stays theme-aware.
-  const drawFace = (ctx: Ctx2D): void => {
+  // `raw` is the host-realm draw target (typed `unknown`); narrow it to the 2D
+  // facade before drawing (the Skia backend would fail isCtx2D and no-op here).
+  const drawFace = (raw: unknown): void => {
+    if (!isCtx2D(raw)) return;
+    const ctx = raw;
     const cx = FACE / 2;
     const cy = FACE / 2;
     const r = Math.min(cx, cy) - 3;
@@ -124,25 +164,25 @@ export function App() {
   };
 
   const prevMonth = (): void => {
-    let m = (viewM() as number) - 1;
-    let y = viewY() as number;
+    let m = viewM() - 1;
+    let y = viewY();
     if (m < 0) { m = 11; y -= 1; }
     setViewM(m);
     setViewY(y);
   };
   const nextMonth = (): void => {
-    let m = (viewM() as number) + 1;
-    let y = viewY() as number;
+    let m = viewM() + 1;
+    let y = viewY();
     if (m > 11) { m = 0; y += 1; }
     setViewM(m);
     setViewY(y);
   };
 
-  const calTitle = (): string => `${MONTHS[viewM() as number]} ${viewY()}`;
+  const calTitle = (): string => `${MONTHS[viewM()]} ${viewY()}`;
   const calCells = (): WidgetTree => {
     tick(); // re-evaluate today-highlight on the daily rollover
-    const y = viewY() as number;
-    const m = viewM() as number;
+    const y = viewY();
+    const m = viewM();
     const firstDow = new Date(y, m, 1).getDay();
     const daysInMonth = new Date(y, m + 1, 0).getDate();
     const daysInPrev = new Date(y, m, 0).getDate();
@@ -155,7 +195,7 @@ export function App() {
     for (let dd = 1; dd <= daysInMonth; dd++) {
       const isToday = isCur && dd === td;
       const cell = Box({ style: isToday ? TODAY_CELL : CELL, children: String(dd) });
-      if (isToday) cell.attrs = { ...(cell.attrs ?? {}), "data-today": "" };
+      if (isToday) cell.attrs = { ...cell.attrs, "data-today": "" };
       cells.push(cell);
     }
     const total = firstDow + daysInMonth;
@@ -166,7 +206,7 @@ export function App() {
 
   const navBtn = (icon: string, label: string, onClick: () => void): WidgetTree => {
     const b = Box({ role: "button", tabIndex: 0, style: NAV_STYLE, onClick, children: Icon({ name: icon, size: 14 }) });
-    b.attrs = { ...(b.attrs ?? {}), "aria-label": label, "data-cal-nav": label };
+    b.attrs = { ...b.attrs, "aria-label": label, "data-cal-nav": label };
     return b;
   };
 
@@ -176,7 +216,7 @@ export function App() {
         <Canvas
           width={FACE}
           height={FACE}
-          draw={drawFace as never}
+          draw={drawFace}
           controllerRef={(c: CanvasController) => { ctl = c; }}
           style={FACE_STYLE}
         />

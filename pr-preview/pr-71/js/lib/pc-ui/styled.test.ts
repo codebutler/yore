@@ -22,7 +22,7 @@ test("styled accepts a function of props", () => {
 
 test("call-site style wins over styled defaults", () => {
   const Panel = styled(Box, { padding: "8px" });
-  expect(Panel({ style: { padding: "2px" } }).style!.padding).toBe("2px");
+  expect(Panel({ style: { padding: "2px" } }).style?.padding).toBe("2px");
 });
 
 test("non-style props and children forward to the base", () => {
@@ -30,7 +30,7 @@ test("non-style props and children forward to the base", () => {
   const onClick = () => {};
   const tree = Panel({ onClick, class: "x", children: ["a", "b"] });
   expect(tree.class).toBe("x");
-  expect(tree.on!.click).toBe(onClick);
+  expect(tree.on?.click).toBe(onClick);
   expect(tree.children).toEqual(["a", "b"]);
 });
 

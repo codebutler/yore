@@ -42,7 +42,7 @@ export function Banner(props: BannerProps = {}): ElementSpec {
   const variant: BannerVariant = props.variant ?? "readonly";
   const style: StyleObject = {
     ...bannerRecipe({ variant }),
-    ...(props.style ?? {}),
+    ...props.style,
   };
   // data-banner / data-variant set directly on the JSX — Box forwards data-*
   // through to the element's attrs, so no spec.attrs mutation is needed.

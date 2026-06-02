@@ -100,7 +100,7 @@ export function Button(props: ButtonProps = {}): ElementSpec {
     ...iconOnlySquare,
     ...(props.active ? ACTIVE_STYLE : {}),
     ...(disabled ? DISABLED_STYLE : {}),
-    ...(props.style ?? {}),
+    ...props.style,
   };
 
   // When there's a leading icon, children become a [icon, ...label?] array;
@@ -112,7 +112,7 @@ export function Button(props: ButtonProps = {}): ElementSpec {
   // to the prior `Box({ …, children })` direct call.
   const children: WidgetTree = iconNode
     ? [iconNode, ...(props.children == null ? [] : [props.children])]
-    : (props.children as WidgetTree);
+    : props.children;
 
   return (
     <Box

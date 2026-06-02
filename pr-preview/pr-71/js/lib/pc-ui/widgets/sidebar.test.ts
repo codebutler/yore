@@ -22,32 +22,32 @@ test("Sidebar → div with [data-sidebar], navigation role, recipe base, childre
 });
 
 test("default variant/density carry no descendant tweaks", () => {
-  const t = Sidebar();
-  expect(t.style!["& [data-sidebar-section][data-header]::before"]).toBeUndefined();
-  expect(t.style!["& [data-sidebar-item]"]).toBeUndefined();
+  const { style = {} } = Sidebar();
+  expect(style["& [data-sidebar-section][data-header]::before"]).toBeUndefined();
+  expect(style["& [data-sidebar-item]"]).toBeUndefined();
 });
 
 test("compact variant hides section headers via a descendant rule", () => {
-  const t = Sidebar({ variant: "compact" });
-  expect(t.style!["& [data-sidebar-section][data-header]::before"]).toMatchObject({
+  const { style = {} } = Sidebar({ variant: "compact" });
+  expect(style["& [data-sidebar-section][data-header]::before"]).toMatchObject({
     display: "none",
   });
 });
 
 test("tight density trims item vertical padding via a descendant rule", () => {
-  const t = Sidebar({ density: "tight" });
-  expect(t.style!["& [data-sidebar-item]"]).toMatchObject({
+  const { style = {} } = Sidebar({ density: "tight" });
+  expect(style["& [data-sidebar-item]"]).toMatchObject({
     paddingTop: "1px",
     paddingBottom: "1px",
   });
 });
 
 test("variant + density compose (both descendant rules present)", () => {
-  const t = Sidebar({ variant: "compact", density: "tight" });
-  expect(t.style!["& [data-sidebar-section][data-header]::before"]).toMatchObject({
+  const { style = {} } = Sidebar({ variant: "compact", density: "tight" });
+  expect(style["& [data-sidebar-section][data-header]::before"]).toMatchObject({
     display: "none",
   });
-  expect(t.style!["& [data-sidebar-item]"]).toMatchObject({ paddingTop: "1px" });
+  expect(style["& [data-sidebar-item]"]).toMatchObject({ paddingTop: "1px" });
 });
 
 test("Sidebar composes the recipe output verbatim (default)", () => {
@@ -55,25 +55,29 @@ test("Sidebar composes the recipe output verbatim (default)", () => {
 });
 
 test("call-site style wins over the recipe base", () => {
-  const t = Sidebar({ style: { padding: "0", background: "transparent" } });
-  expect(t.style!.padding).toBe("0");
-  expect(t.style!.background).toBe("transparent");
+  const { style = {} } = Sidebar({ style: { padding: "0", background: "transparent" } });
+  expect(style.padding).toBe("0");
+  expect(style.background).toBe("transparent");
 });
 
 test("SidebarSection → div with [data-sidebar-section], group role, no header", () => {
   const t = SidebarSection({ children: "items" });
   expect(t.tag).toBe("div");
   expect(t.attrs).toMatchObject({ "data-sidebar-section": "", role: "group" });
-  expect(t.attrs!["data-header"]).toBeUndefined();
+  const attrs = t.attrs ?? {};
+  expect(attrs["data-header"]).toBeUndefined();
   expect(t.children).toBe("items");
 });
 
 test("SidebarSection header → data-header attr + ::before content from it", () => {
   const t = SidebarSection({ header: "Pixelarticons" });
-  expect(t.attrs!["data-header"]).toBe("Pixelarticons");
-  const before = t.style!["&[data-header]::before"] as Record<string, unknown>;
+  const attrs = t.attrs ?? {};
+  expect(attrs["data-header"]).toBe("Pixelarticons");
+  const { style = {} } = t;
   // v1-matching heading: attr-driven content, 11px uppercase muted label.
-  expect(before).toMatchObject({
+  // StyleValue for a nested selector is a StyleObject (plain object) — pass
+  // directly to toMatchObject which accepts unknown; no cast needed.
+  expect(style["&[data-header]::before"]).toMatchObject({
     content: "attr(data-header)",
     fontSize: "11px",
     textTransform: "uppercase",
@@ -105,9 +109,9 @@ test("SidebarItem → div with [data-sidebar-item], button role, focusable, data
 });
 
 test("SidebarItem hover/focus tints are inline emotion nested selectors", () => {
-  const s = SidebarItem({ value: "x" }).style!;
-  expect(s["&:hover"]).toMatchObject({ background: "rgb(var(--c-accent) / 0.08)" });
-  expect(s["&:focus-visible"]).toMatchObject({
+  const { style = {} } = SidebarItem({ value: "x" });
+  expect(style["&:hover"]).toMatchObject({ background: "rgb(var(--c-accent) / 0.08)" });
+  expect(style["&:focus-visible"]).toMatchObject({
     outline: "1px dotted rgb(var(--c-accent) / 0.85)",
     outlineOffset: "-3px",
   });
@@ -115,10 +119,13 @@ test("SidebarItem hover/focus tints are inline emotion nested selectors", () => 
 
 test("active marks [data-selected] (NOT .is-selected) + accent-tint selected style", () => {
   const t = SidebarItem({ value: "px", active: true });
-  expect(t.attrs!["data-selected"]).toBe("");
+  const attrs = t.attrs ?? {};
+  expect(attrs["data-selected"]).toBe("");
   expect(t.class).toBeUndefined();
-  const selected = t.style!["&[data-selected]"] as Record<string, unknown>;
-  expect(selected).toMatchObject({
+  const { style = {} } = t;
+  // StyleValue for a nested selector is a StyleObject — toMatchObject accepts
+  // unknown, so no cast needed; the match fails loudly if the value is missing.
+  expect(style["&[data-selected]"]).toMatchObject({
     background: "rgb(var(--c-accent) / 0.22)",
     color: "rgb(var(--c-fg))",
     fontWeight: 600,
@@ -126,15 +133,17 @@ test("active marks [data-selected] (NOT .is-selected) + accent-tint selected sty
 });
 
 test("inactive item has no data-selected", () => {
-  const t = SidebarItem({ value: "px" });
-  expect(t.attrs!["data-selected"]).toBeUndefined();
+  const attrs = SidebarItem({ value: "px" }).attrs ?? {};
+  expect(attrs["data-selected"]).toBeUndefined();
 });
 
 test("onSelect fires onClick with the item value", () => {
   let got: string | null = null;
   const t = SidebarItem({ value: "folders", onSelect: (v) => (got = v) });
-  expect(typeof t.on!.click).toBe("function");
-  (t.on!.click as () => void)();
+  const on = t.on ?? {};
+  expect(typeof on.click).toBe("function");
+  // EventHandler is (...args: unknown[]) => void — callable with no args.
+  on.click?.();
   expect(got).toBe("folders");
 });
 
@@ -143,9 +152,9 @@ test("no onSelect → no click handler", () => {
 });
 
 test("SidebarItem call-site style wins over the base", () => {
-  const t = SidebarItem({ value: "x", style: { padding: "0", fontSize: "16px" } });
-  expect(t.style!.padding).toBe("0");
-  expect(t.style!.fontSize).toBe("16px");
+  const { style = {} } = SidebarItem({ value: "x", style: { padding: "0", fontSize: "16px" } });
+  expect(style.padding).toBe("0");
+  expect(style.fontSize).toBe("16px");
 });
 
 test("no class anywhere (emotion-only); colors token-only (no hex)", () => {

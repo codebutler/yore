@@ -13,7 +13,22 @@ import {
   reflowCluster,
   listWindows,
   _resetForTest,
+  type WindowEntry,
 } from "./index.ts";
+
+// Exact subset of HTMLElement that index.ts touches: style.(zIndex/left/top),
+// dataset, isConnected, offsetLeft, offsetTop, toggleAttribute, removeAttribute,
+// hasAttribute. Named so the cast below is structurally grounded, not opaque.
+interface FakeEl {
+  style: { zIndex: string; left: string; top: string };
+  dataset: Record<string, string | undefined>;
+  isConnected: boolean;
+  offsetLeft: number;
+  offsetTop: number;
+  toggleAttribute(name: string, force?: boolean): boolean;
+  removeAttribute(name: string): void;
+  hasAttribute(name: string): boolean;
+}
 
 // Minimal HTMLElement stand-in: the orchestrator only touches .style (zIndex/
 // left/top), .dataset, .isConnected, .offset{Left,Top}, and the active-chrome
@@ -21,9 +36,13 @@ import {
 // map so a test can assert [data-active]). We fake those so the activation /
 // modal / reflow bookkeeping is testable under bun without a DOM. (Full
 // drag/render behavior is Playwright's job — Task 8 Step 4.)
+//
+// Cast to HTMLElement: WindowEntry.el requires HTMLElement; this headless fake
+// implements only the orchestrator-used subset (FakeEl above). The named
+// intermediate type documents the shape; the cast is unavoidable without a DOM.
 function fakeEl(left = 0, top = 0): HTMLElement {
   const attrs = new Map<string, string>();
-  return {
+  const fake: FakeEl = {
     style: { zIndex: "", left: `${left}px`, top: `${top}px` },
     dataset: {},
     isConnected: true,
@@ -41,7 +60,17 @@ function fakeEl(left = 0, top = 0): HTMLElement {
     hasAttribute(name: string): boolean {
       return attrs.has(name);
     },
-  } as unknown as HTMLElement;
+  };
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  return fake as unknown as HTMLElement;
+}
+
+// Retrieve a window that was just registered — throws a clear error if missing
+// so a test never silently operates on undefined state.
+function mustGetWindow(key: string): WindowEntry {
+  const w = getWindow(key);
+  if (!w) throw new Error(`window "${key}" not found in registry`);
+  return w;
 }
 
 beforeEach(() => _resetForTest());
@@ -77,8 +106,8 @@ test("activating a second window deactivates the first", () => {
 test("the [data-active] chrome attribute follows focus", () => {
   registerWindow({ instanceKey: "a", el: fakeEl() });
   registerWindow({ instanceKey: "b", el: fakeEl() });
-  const a = getWindow("a")!.el;
-  const b = getWindow("b")!.el;
+  const a = mustGetWindow("a").el;
+  const b = mustGetWindow("b").el;
   activate("a");
   expect(a.hasAttribute("data-active")).toBe(true);
   expect(b.hasAttribute("data-active")).toBe(false);
@@ -100,9 +129,9 @@ test("a whole group co-lights [data-active] when any member activates", () => {
   registerWindow({ instanceKey: "calc", el: fakeEl() });
   activate("calc");
   activate("amp");
-  expect(getWindow("amp")!.el.hasAttribute("data-active")).toBe(true);
-  expect(getWindow("viz")!.el.hasAttribute("data-active")).toBe(true);
-  expect(getWindow("calc")!.el.hasAttribute("data-active")).toBe(false);
+  expect(mustGetWindow("amp").el.hasAttribute("data-active")).toBe(true);
+  expect(mustGetWindow("viz").el.hasAttribute("data-active")).toBe(true);
+  expect(mustGetWindow("calc").el.hasAttribute("data-active")).toBe(false);
 });
 
 test("re-activating the already-active window does not re-fire hooks", () => {

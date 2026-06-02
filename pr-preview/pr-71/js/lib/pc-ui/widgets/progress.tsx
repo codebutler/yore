@@ -39,7 +39,9 @@ export function Progress(props: ProgressProps = {}): ElementSpec {
   const size = props.size ?? "default";
   const indeterminate = props.value == null;
   const max = props.max ?? 1;
-  const frac = indeterminate ? 0 : Math.max(0, Math.min(1, (props.value as number) / max));
+  // `indeterminate` being false guarantees props.value is a number, but TS can't
+  // narrow through a boolean variable — ?? 0 satisfies the type without a cast.
+  const frac = indeterminate ? 0 : Math.max(0, Math.min(1, (props.value ?? 0) / max));
 
   const widthStyle: StyleObject =
     props.width == null
@@ -52,7 +54,7 @@ export function Progress(props: ProgressProps = {}): ElementSpec {
     // `::-webkit-progress-bar`); determinate keeps the recipe's flat tint.
     ...(indeterminate ? { background: progressIndeterminateBackground } : {}),
     ...widthStyle,
-    ...(props.style ?? {}),
+    ...props.style,
   };
 
   const spec = (
@@ -64,6 +66,6 @@ export function Progress(props: ProgressProps = {}): ElementSpec {
   );
   // [data-progress] is the query hook (Box's spec builder only carries the
   // BOX_ATTRS allowlist, so stamp it directly — same idiom as Statusbar).
-  spec.attrs = { ...(spec.attrs ?? {}), "data-progress": "" };
+  spec.attrs = { ...spec.attrs, "data-progress": "" };
   return spec;
 }

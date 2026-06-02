@@ -8,22 +8,23 @@ import type { FolderEntry } from "pc-ui";
 
 export function App() {
   // History stack + cursor — the host owns history; PathBar just reports intent.
+  // createSignal infers Signal<string[]> and Signal<number> from the initializers.
   const [hist, setHist] = createSignal(["/Home"]);
   const [idx, setIdx] = createSignal(0);
-  const path = (): string => (hist() as string[])[idx() as number];
+  const path = (): string => hist()[idx()];
 
   const goTo = (p: string): void => {
     if (p === path()) return;
-    const h = (hist() as string[]).slice(0, (idx() as number) + 1);
+    const h = hist().slice(0, idx() + 1);
     h.push(p);
     setHist(h);
     setIdx(h.length - 1);
   };
   const goBack = (): void => {
-    if ((idx() as number) > 0) setIdx((idx() as number) - 1);
+    if (idx() > 0) setIdx(idx() - 1);
   };
   const goForward = (): void => {
-    if ((idx() as number) < (hist() as string[]).length - 1) setIdx((idx() as number) + 1);
+    if (idx() < hist().length - 1) setIdx(idx() + 1);
   };
   const goUp = (): void => {
     const p = path();
@@ -41,8 +42,8 @@ export function App() {
             goBack={goBack}
             goForward={goForward}
             goUp={goUp}
-            canGoBack={() => (idx() as number) > 0}
-            canGoForward={() => (idx() as number) < (hist() as string[]).length - 1}
+            canGoBack={() => idx() > 0}
+            canGoForward={() => idx() < hist().length - 1}
             canGoUp={() => path() !== "/"}
           />
         </Box>

@@ -46,10 +46,14 @@ export interface ContextMenuProps {
 }
 
 function isSeparator(e: MenuEntry): e is { separator: true } {
-  return (e as { separator?: boolean }).separator === true;
+  // All three union members declare `separator` (true | never | undefined),
+  // so the property is reachable without a cast — no `as` needed.
+  return e.separator === true;
 }
 function isHeader(e: MenuEntry): e is { header: string } {
-  return typeof (e as { header?: unknown }).header === "string";
+  // All three union members declare `header` (string | never | undefined),
+  // so the property is reachable without a cast — no `as` needed.
+  return typeof e.header === "string";
 }
 
 // ── Panel surface — v1 `.cb-context-menu` (sans the fixed positioning + open

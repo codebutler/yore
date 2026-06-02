@@ -2,11 +2,31 @@
   "compilerOptions": {
     "noEmit": true,
     "allowJs": true,
+    // checkJs MUST stay false: the v1 legacy .js tree is pulled into the
+    // program (it's imported by v2 .ts/.tsx, and allowJs lets TS infer its
+    // exports), but it must NOT be strict-type-checked — that would cascade
+    // thousands of implicit-any/null errors through untyped legacy code that
+    // is out of scope for v2 strict typing. With checkJs:false, TS parses .js
+    // for inference but reports no errors inside .js. Strict applies to v2
+    // .ts/.tsx only.
+    "checkJs": false,
     "target": "esnext",
     "module": "esnext",
     "moduleResolution": "bundler",
     "lib": ["esnext", "dom", "dom.iterable"],
+    // strict:true turns on the whole strict family below. They are also listed
+    // explicitly so the v2 strict contract is documented and survives any
+    // future toggle of `strict`.
     "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "strictFunctionTypes": true,
+    "strictBindCallApply": true,
+    "strictPropertyInitialization": true,
+    "strictBuiltinIteratorReturn": true,
+    "noImplicitThis": true,
+    "useUnknownInCatchVariables": true,
+    "alwaysStrict": true,
     "jsx": "preserve",
     "jsxImportSource": "/js/lib/pc-ui",
     "allowImportingTsExtensions": true,

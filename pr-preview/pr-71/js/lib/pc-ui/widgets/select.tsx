@@ -85,7 +85,7 @@ export function Select(props: SelectProps): ElementSpec {
     ...selectRecipe({ variant }),
     "&::after": afterStyle,
     ...(props.width != null ? { width: `${props.width}px` } : {}),
-    ...(props.style ?? {}),
+    ...props.style,
   };
 
   return (

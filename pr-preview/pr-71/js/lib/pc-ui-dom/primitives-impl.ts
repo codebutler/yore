@@ -11,7 +11,7 @@
 // that would leak the host realm into the app compartment. Form events
 // (change/input on Input/Checkbox/Radio/Range/NativeSelect) are projected to
 // the *value* (string / boolean / number) the app actually wants.
-import type { ElementSpec, BoxController, DragPayload, EffectAllowed, DropEffect, TooltipSpecProps } from "/js/lib/pc-ui/types.ts";
+import type { ElementSpec, BoxController, CanvasController, DragPayload, EffectAllowed, DropEffect, TooltipSpecProps, NativeSelectOption } from "/js/lib/pc-ui/types.ts";
 import { getMountHook } from "/js/lib/pc-ui-dom/host-hooks.ts";
 // System tooltip manager (DOM-host realm). The per-element API wires hover/focus
 // listeners DIRECTLY on the element so it works inside the app's per-window
@@ -32,35 +32,100 @@ import { tooltip as wireTooltip } from "/js/tooltip.js";
 // Attrs that must be set as DOM PROPERTIES (not setAttribute) to behave.
 const PROPERTY_ATTRS = new Set(["value", "checked", "readOnly", "disabled", "autofocus", "multiple"]);
 
-// ── Event projection ─────────────────────────────────────────────────────
+// ── Synthesized event shape ───────────────────────────────────────────────
+// The safe cross-realm snapshot: only scalar fields, no DOM refs. Apps receive
+// this object from all projected event handlers.
+interface SynthEvent {
+  type: string;
+  clientX: number;
+  clientY: number;
+  button: number;
+  buttons: number;
+  pointerId: number;
+  pointerType: string;
+  deltaX: number;
+  deltaY: number;
+  key: string;
+  code: string;
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+  repeat: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+// ── Event projection ─────────────────────────────────────────────────────────
 // A sanitized snapshot of a pointer/mouse/keyboard event — the safe subset apps
 // read. NO `target`/`currentTarget`/`view` (those carry host DOM refs). Methods
 // proxy through to the live event for the documented imperatives.
-export function projectEvent(e: Event): Record<string, unknown> {
-  const me = e as MouseEvent & PointerEvent & WheelEvent & KeyboardEvent;
+export function projectEvent(e: Event): SynthEvent {
+  // Use instanceof narrowing so TypeScript resolves the subtype properties
+  // without casts. The event is one of several subtypes (MouseEvent,
+  // PointerEvent, WheelEvent, KeyboardEvent) or a plain Event; each branch
+  // contributes the fields it owns; the rest default to zero / empty / false.
+  //
+  // Note: PointerEvent extends MouseEvent (so instanceof MouseEvent is true for
+  // pointer events too). KeyboardEvent and WheelEvent each stand alone.
+  let clientX = 0, clientY = 0, button = 0, buttons = 0;
+  let pointerId = 0, pointerType = "";
+  let deltaX = 0, deltaY = 0;
+  let key = "", code = "";
+  let shiftKey = false, ctrlKey = false, altKey = false, metaKey = false;
+  let repeat = false;
+
+  if (e instanceof MouseEvent) {
+    clientX = e.clientX; clientY = e.clientY;
+    button = e.button; buttons = e.buttons;
+    shiftKey = e.shiftKey; ctrlKey = e.ctrlKey;
+    altKey = e.altKey; metaKey = e.metaKey;
+  }
+  if (e instanceof PointerEvent) {
+    pointerId = e.pointerId; pointerType = e.pointerType;
+  }
+  if (e instanceof WheelEvent) {
+    deltaX = e.deltaX; deltaY = e.deltaY;
+  }
+  if (e instanceof KeyboardEvent) {
+    key = e.key; code = e.code;
+    shiftKey = e.shiftKey; ctrlKey = e.ctrlKey;
+    altKey = e.altKey; metaKey = e.metaKey;
+    repeat = e.repeat;
+  }
+
   return {
     type: e.type,
-    // pointer / mouse
-    clientX: me.clientX,
-    clientY: me.clientY,
-    button: me.button,
-    buttons: me.buttons,
-    pointerId: me.pointerId,
-    pointerType: me.pointerType,
-    deltaX: me.deltaX,
-    deltaY: me.deltaY,
-    // keyboard
-    key: me.key,
-    code: me.code,
-    // modifiers
-    shiftKey: me.shiftKey,
-    ctrlKey: me.ctrlKey,
-    altKey: me.altKey,
-    metaKey: me.metaKey,
-    repeat: me.repeat,
+    clientX, clientY, button, buttons,
+    pointerId, pointerType,
+    deltaX, deltaY,
+    key, code,
+    shiftKey, ctrlKey, altKey, metaKey,
+    repeat,
     preventDefault: () => e.preventDefault(),
     stopPropagation: () => e.stopPropagation(),
   };
+}
+
+// ── effectAllowed / dropEffect converters ────────────────────────────────────
+// The DOM lib types DataTransfer.effectAllowed and .dropEffect as `string`, but
+// the HTML spec constrains them to known literal values. Use typed Maps so the
+// lookup returns the correctly-typed value directly — no cast at the return site,
+// and an out-of-spec UA string surfaces as `undefined` rather than a lie.
+const EFFECT_ALLOWED_MAP = new Map<string, EffectAllowed>([
+  ["none","none"], ["copy","copy"], ["move","move"], ["link","link"],
+  ["copyMove","copyMove"], ["copyLink","copyLink"], ["linkMove","linkMove"],
+  ["all","all"],
+]);
+function toEffectAllowed(v: string): EffectAllowed | undefined {
+  return EFFECT_ALLOWED_MAP.get(v);
+}
+
+const DROP_EFFECT_MAP = new Map<string, DropEffect>([
+  ["none","none"], ["copy","copy"], ["move","move"], ["link","link"],
+]);
+function toDropEffect(v: string): DropEffect | undefined {
+  return DROP_EFFECT_MAP.get(v);
 }
 
 // Project the native DataTransfer into the sanitized DragPayload (string/Blob
@@ -85,13 +150,13 @@ function projectDragPayload(dt: DataTransfer | null): DragPayload {
       return dt ? Array.from(dt.types) : [];
     },
     get effectAllowed(): EffectAllowed | undefined {
-      return dt ? (dt.effectAllowed as EffectAllowed) : undefined;
+      return dt ? toEffectAllowed(dt.effectAllowed) : undefined;
     },
     set effectAllowed(v: EffectAllowed | undefined) {
       if (dt && v) dt.effectAllowed = v;
     },
     get dropEffect(): DropEffect | undefined {
-      return dt ? (dt.dropEffect as DropEffect) : undefined;
+      return dt ? toDropEffect(dt.dropEffect) : undefined;
     },
     set dropEffect(v: DropEffect | undefined) {
       if (dt && v) dt.dropEffect = v;
@@ -125,15 +190,21 @@ export function safeInvoke(type: string, handler: (...a: unknown[]) => void, arg
 function wireEvent(el: Element, type: string, handler: (...a: unknown[]) => void): void {
   if (type === "dragstart" || type === "dragover" || type === "drop") {
     el.addEventListener(type, (e: Event) => {
-      const de = e as DragEvent;
-      const payload = projectDragPayload(de.dataTransfer);
-      safeInvoke(type, handler, [payload, { x: de.clientX, y: de.clientY }]);
+      // Only DragEvents carry dataTransfer; guard so non-drag firings are silently
+      // ignored rather than read as undefined (should never happen in practice).
+      if (!(e instanceof DragEvent)) return;
+      const payload = projectDragPayload(e.dataTransfer);
+      safeInvoke(type, handler, [payload, { x: e.clientX, y: e.clientY }]);
     });
     return;
   }
   if (FORM_VALUE_EVENTS.has(type)) {
     el.addEventListener(type, (e: Event) => {
-      const t = e.currentTarget as HTMLInputElement | HTMLSelectElement;
+      // currentTarget is the element the listener was attached to — always an
+      // HTMLInputElement or HTMLSelectElement for form change/input events. Guard
+      // so an unexpected non-input firing is ignored rather than misread.
+      const t = e.currentTarget;
+      if (!(t instanceof HTMLInputElement) && !(t instanceof HTMLSelectElement)) return;
       let value: unknown;
       if (t instanceof HTMLInputElement && t.type === "checkbox") value = t.checked;
       else if (t instanceof HTMLInputElement && t.type === "radio") value = t.checked;
@@ -164,7 +235,10 @@ function makeController(el: HTMLElement): BoxController {
 function applyScrollbar(el: HTMLElement, variant: string): void {
   if (variant === "none") {
     el.style.scrollbarWidth = "none";
-    (el.style as unknown as Record<string, string>)["msOverflowStyle"] = "none";
+    // msOverflowStyle is a non-standard IE/Edge vendor property absent from
+    // TypeScript's CSSStyleDeclaration. Object.assign sets it dynamically
+    // without requiring a cast on the typed `style` object.
+    Object.assign(el.style, { msOverflowStyle: "none" });
     el.dataset.scrollbar = "none";
   } else if (variant === "slim") {
     el.style.scrollbarWidth = "thin";
@@ -174,11 +248,12 @@ function applyScrollbar(el: HTMLElement, variant: string): void {
   }
 }
 
-// Build <option> children for a NativeSelect from its `options` attr.
-function applyOptions(sel: HTMLSelectElement, options: unknown, value: unknown): void {
+// Build <option> children for a NativeSelect from its typed option data.
+// Receives NativeSelectOption[] directly from the host channel (spec.host.options
+// is typed NativeSelectOption[] in HostSpecProps), so no runtime coercion needed.
+function applyOptions(sel: HTMLSelectElement, options: NativeSelectOption[], value: unknown): void {
   sel.replaceChildren();
-  const list = Array.isArray(options) ? options : [];
-  for (const o of list as Array<{ value: string; label: string; disabled?: boolean }>) {
+  for (const o of options) {
     const opt = document.createElement("option");
     opt.value = o.value;
     opt.textContent = o.label;
@@ -215,16 +290,22 @@ const CANVAS_PROPS = [
 
 function makeDrawSurface(ctx: CanvasRenderingContext2D): object {
   const surface: Record<string, unknown> = {};
-  const raw = ctx as unknown as Record<string, unknown>;
   for (const m of CANVAS_METHODS) {
-    const fn = raw[m];
-    if (typeof fn === "function") surface[m] = (...args: unknown[]) => (fn as (...a: unknown[]) => unknown).apply(ctx, args);
+    // Reflect.get retrieves the method by name without requiring an index
+    // signature on CanvasRenderingContext2D. The value is callable (checked
+    // below) and is bound to `ctx` via Reflect.apply so `this` is correct.
+    const fn: unknown = Reflect.get(ctx, m);
+    if (typeof fn === "function") {
+      // typeof narrows fn to Function; Reflect.apply accepts Function as its
+      // first argument, so no cast is needed here.
+      surface[m] = (...args: unknown[]) => Reflect.apply(fn, ctx, args);
+    }
   }
   for (const p of CANVAS_PROPS) {
     Object.defineProperty(surface, p, {
       enumerable: true,
-      get: () => raw[p],
-      set: (v) => { raw[p] = v; },
+      get: () => Reflect.get(ctx, p),
+      set: (v: unknown) => { Reflect.set(ctx, p, v); },
     });
   }
   return Object.freeze(surface);
@@ -249,34 +330,43 @@ function applyFileInput(input: HTMLInputElement, onPick: (files: File[]) => void
 // body-mounted floater directly to `el` — the cross-shadow-boundary path. The
 // `placement` hint is carried on the spec but not yet honored by the manager
 // (it auto-positions); forwarded for when the manager gains placement support.
-function applyTooltip(el: Element, tip: TooltipSpecProps): void {
-  if (tip && typeof tip.text === "string") wireTooltip(el as HTMLElement, tip.text);
+// Accepts HTMLElement: tooltips are always wired to interactive host elements,
+// never to bare SVGElement or other non-HTML element types.
+function applyTooltip(el: HTMLElement, tip: TooltipSpecProps): void {
+  if (tip && typeof tip.text === "string") wireTooltip(el, tip.text);
 }
 
 // Apply a single attr to the element (property vs setAttribute), with the
-// camelCase→DOM-name fixups native elements need.
-function applyAttr(el: Element, name: string, value: unknown): void {
+// camelCase→DOM-name fixups native elements need. Accepts HTMLElement because
+// document.createElement always returns HTMLElement (or HTMLUnknownElement, a
+// subtype) — SVGElement and non-HTML elements are never created by the renderer.
+function applyAttr(el: HTMLElement, name: string, value: unknown): void {
   // Refuse inline event-handler attributes (onclick/onerror/onload/...). Real
   // event wiring goes through the projected `on` map, never DOM attributes — so
   // a forged app spec cannot inject an executable handler via attrs (Phase 1
   // code-review CRITICAL #3).
   if (/^on/i.test(name)) return;
   if (name === "scrollbar") {
-    applyScrollbar(el as HTMLElement, String(value));
+    applyScrollbar(el, String(value));
     return;
   }
   if (name === "tabIndex") {
-    (el as HTMLElement).tabIndex = Number(value);
+    el.tabIndex = Number(value);
     return;
   }
   if (name === "autocomplete" || name === "inputMode") {
     // inputMode → inputmode property; autocomplete is fine as attribute.
-    if (name === "inputMode") (el as HTMLElement).inputMode = String(value);
+    if (name === "inputMode") el.inputMode = String(value);
     else el.setAttribute("autocomplete", String(value));
     return;
   }
   if (PROPERTY_ATTRS.has(name)) {
-    (el as unknown as Record<string, unknown>)[name] = value;
+    // Reflect.set writes a named property on the element without requiring an
+    // index signature on HTMLElement. The names in PROPERTY_ATTRS are DOM
+    // property names (value, checked, readOnly, disabled, autofocus, multiple)
+    // that are defined on specific element subtypes but inherited from the
+    // HTMLElement prototype chain — Reflect.set finds them correctly.
+    Reflect.set(el, name, value);
     return;
   }
   if (value === false || value == null) {
@@ -290,13 +380,17 @@ function applyAttr(el: Element, name: string, value: unknown): void {
 // It applies the inert `attrs`, wires projected events, and consumes the typed
 // `spec.host` extras (NativeSelect options, Canvas draw, FileInput pick), then
 // hands the controller to controllerRef.
-export function applyElementSpec(el: Element, spec: ElementSpec): void {
+// The element is created by the renderer via document.createElement, so it is
+// always an HTMLElement (document.createElement returns HTMLElement for any tag,
+// including unknown ones — the only non-HTMLElement creation paths are
+// createElementNS for SVG/MathML, which the renderer never uses).
+export function applyElementSpec(el: HTMLElement, spec: ElementSpec): void {
   const attrs = spec.attrs ?? {};
   const host = spec.host;
 
   // NativeSelect: build <option>s from the typed host channel's option data.
-  if (spec.tag === "select" && host?.options) {
-    applyOptions(el as HTMLSelectElement, host.options, attrs.value);
+  if (spec.tag === "select" && host?.options && el instanceof HTMLSelectElement) {
+    applyOptions(el, host.options, attrs.value);
   }
 
   // `attrs` is inert DOM attributes only — host callbacks/data live on
@@ -308,20 +402,27 @@ export function applyElementSpec(el: Element, spec: ElementSpec): void {
 
   if (spec.on) {
     for (const [type, handler] of Object.entries(spec.on)) {
-      if (typeof handler === "function") wireEvent(el, type, handler as (...a: unknown[]) => void);
+      // spec.on is Record<string, EventHandler>; handler is already typed as
+      // EventHandler = (...args: unknown[]) => void — the typeof guard is a
+      // defense-in-depth runtime check, not a type narrowing step.
+      if (typeof handler === "function") wireEvent(el, type, handler);
     }
   }
 
   // FileInput: hide + project picks (host-realm callback off spec.host).
-  if (spec.tag === "input" && typeof host?.onPick === "function") {
-    applyFileInput(el as HTMLInputElement, host.onPick);
+  if (spec.tag === "input" && el instanceof HTMLInputElement && typeof host?.onPick === "function") {
+    applyFileInput(el, host.onPick);
   }
 
   // Canvas: run the 2D-context draw path (host-realm callback off spec.host).
-  const canvasDraw =
-    spec.tag === "canvas" && typeof host?.draw === "function" ? (host.draw as (ctx: unknown) => void) : null;
-  if (canvasDraw) {
-    applyCanvasDraw(el as HTMLCanvasElement, canvasDraw);
+  // host.draw is typed (ctx: unknown) => void in HostSpecProps; no cast needed
+  // after the typeof guard. Use a local variable so the canvas redraw closure
+  // captures a non-null reference.
+  const canvasDraw = spec.tag === "canvas" && el instanceof HTMLCanvasElement && typeof host?.draw === "function"
+    ? host.draw
+    : null;
+  if (canvasDraw && el instanceof HTMLCanvasElement) {
+    applyCanvasDraw(el, canvasDraw);
   }
 
   // Tooltip: wire the per-element manager API (host-realm data off spec.host).
@@ -330,21 +431,33 @@ export function applyElementSpec(el: Element, spec: ElementSpec): void {
   }
 
   if (typeof spec.controllerRef === "function") {
-    const controller = makeController(el as HTMLElement);
+    const controller = makeController(el);
     // A canvas controller adds redraw() — re-invokes the draw callback (the
     // animation seam: a pc-os/time frame/interval loop calls redraw() per tick).
-    // The canvas controller carries an extra redraw(); cast to BoxController at
-    // the call (CanvasController extends it — a sound widening for the loose
-    // ElementSpec.controllerRef slot; the app's typed controllerRef reads redraw).
-    const finalController = canvasDraw
-      ? { ...controller, redraw: () => applyCanvasDraw(el as HTMLCanvasElement, canvasDraw) }
-      : controller;
-    spec.controllerRef(finalController as BoxController);
+    // Build a CanvasController (which extends BoxController) when the element is
+    // a canvas with a draw callback; the ternary resolves to BoxController in
+    // both branches (CanvasController satisfies BoxController by extension), so
+    // controllerRef receives the correct base type for its generic slot.
+    let finalController: BoxController;
+    if (canvasDraw && el instanceof HTMLCanvasElement) {
+      // Typed as CanvasController to verify the shape, then widened to
+      // BoxController by the assignment — sound because CanvasController extends
+      // BoxController (types.ts line ~183). The canvasDraw closure is captured
+      // here; el is an HTMLCanvasElement by the instanceof guard above.
+      const canvasController: CanvasController = {
+        ...controller,
+        redraw: () => applyCanvasDraw(el, canvasDraw),
+      };
+      finalController = canvasController;
+    } else {
+      finalController = controller;
+    }
+    spec.controllerRef(finalController);
   }
 
   // Host-realm element hook (Window widget only). Read ONLY from the
   // unforgeable host-private WeakMap keyed by this spec object — never from
   // app-supplied attrs — so a forged or mutated spec can't trigger host-element
   // wiring (Phase 1 code-review CRITICAL #1/#3). Fires last, on the applied node.
-  getMountHook(spec)?.(el as HTMLElement);
+  getMountHook(spec)?.(el);
 }

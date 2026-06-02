@@ -64,7 +64,7 @@ export function ToolButton(props: ToolButtonProps = {}): ElementSpec {
   const disabled = props.disabled === true;
   const style: StyleObject = {
     ...TOOL_BUTTON_STYLE,
-    ...(props.style ?? {}),
+    ...props.style,
   };
 
   // <Button> (capitalized) routes through jsx() → Button(props), producing the
@@ -88,11 +88,11 @@ export function ToolButton(props: ToolButtonProps = {}): ElementSpec {
   // (the v2 replacement for v1's .is-active class). Button returns a Box-based
   // spec whose attr allowlist doesn't carry it, so stamp it here (same pattern
   // as widgets/statusbar.ts).
-  if (props.active) spec.attrs = { ...(spec.attrs ?? {}), "data-active": "" };
+  if (props.active) spec.attrs = { ...spec.attrs, "data-active": "" };
   // Hover tooltip rides the host channel (per-element tooltip manager wires it),
   // never a native title="" — see widgets/tooltip.ts / primitives-impl applyTooltip.
   if (props.title !== undefined) {
-    spec.host = { ...(spec.host ?? {}), tooltip: { text: props.title } };
+    spec.host = { ...spec.host, tooltip: { text: props.title } };
   }
   return spec;
 }

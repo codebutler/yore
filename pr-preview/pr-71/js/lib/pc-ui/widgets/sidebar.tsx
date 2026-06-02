@@ -56,7 +56,7 @@ export interface SidebarProps {
 export function Sidebar(props: SidebarProps = {}): ElementSpec {
   const style: StyleObject = {
     ...sidebarRecipe({ variant: props.variant ?? "default", size: props.density ?? "default" }),
-    ...(props.style ?? {}),
+    ...props.style,
   };
   const spec = (
     <Box role="navigation" style={style}>
@@ -65,7 +65,7 @@ export function Sidebar(props: SidebarProps = {}): ElementSpec {
   );
   // [data-sidebar] is the query/selection hook the recipe's descendant rules
   // reach through; Box's spec builder only carries BOX_ATTRS, so stamp it here.
-  spec.attrs = { ...(spec.attrs ?? {}), [ROOT_ATTR]: "" };
+  spec.attrs = { ...spec.attrs, [ROOT_ATTR]: "" };
   return spec;
 }
 
@@ -94,13 +94,13 @@ const SECTION_STYLE: StyleObject = {
 };
 
 export function SidebarSection(props: SidebarSectionProps = {}): ElementSpec {
-  const style: StyleObject = { ...SECTION_STYLE, ...(props.style ?? {}) };
+  const style: StyleObject = { ...SECTION_STYLE, ...props.style };
   const spec = (
     <Box role="group" style={style}>
       {props.children}
     </Box>
   );
-  const attrs: Record<string, unknown> = { ...(spec.attrs ?? {}), [SECTION_ATTR]: "" };
+  const attrs: Record<string, unknown> = { ...spec.attrs, [SECTION_ATTR]: "" };
   if (props.header != null) attrs["data-header"] = String(props.header);
   spec.attrs = attrs;
   return spec;
@@ -147,7 +147,7 @@ export function SidebarItem(props: SidebarItemProps): ElementSpec {
   const style: StyleObject = {
     ...ITEM_STYLE,
     ...ITEM_SELECTED_STYLE,
-    ...(props.style ?? {}),
+    ...props.style,
   };
   const onSelect = props.onSelect;
   const spec = (
@@ -161,7 +161,7 @@ export function SidebarItem(props: SidebarItemProps): ElementSpec {
     </Box>
   );
   const attrs: Record<string, unknown> = {
-    ...(spec.attrs ?? {}),
+    ...spec.attrs,
     [ITEM_ATTR]: "",
     "data-value": String(props.value),
   };

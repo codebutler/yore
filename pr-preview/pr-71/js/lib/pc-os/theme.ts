@@ -19,6 +19,7 @@ interface ThemeHost {
   getComputedStyle?: (el: Element) => { getPropertyValue(name: string): string };
   matchMedia?: (q: string) => { matches: boolean };
 }
+// oxlint-disable-next-line typescript/consistent-type-assertions
 const host = globalThis as ThemeHost;
 
 // Resolved value of a CSS custom property on :root (e.g. "--c-fg" → "20 40 90").

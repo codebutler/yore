@@ -27,11 +27,21 @@ type Props = Record<string, unknown> & {
   class?: string;
 };
 
-export function jsx(type: unknown, props?: Props): unknown {
+export function jsx(
+  // The JSX transform supplies `type` as either a string (intrinsic tag) or any
+  // component function; no single constraint covers all component prop shapes,
+  // so `unknown` is the correct host-boundary input type here.
+  type: unknown,
+  props?: Props,
+): ElementSpec | WidgetTree {
   // Widget / component: call it with its props; it returns an inert spec (or
   // whatever the component returns — e.g. Fragment returns its children).
   if (typeof type === "function") {
-    return (type as (p: Props) => unknown)(props ?? {});
+    // The JSX transform passes a component function of any props shape; after
+    // the typeof guard we know it's callable. Cast to the narrowest correct
+    // return type: widgets return ElementSpec, Fragment returns WidgetTree.
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    return (type as (p: Props) => ElementSpec | WidgetTree)(props ?? {});
   }
   // Intrinsic tag (string): delegate to buildSpec so events/controllerRef/
   // style/class/children are handled exactly as for a primitive. attrKeys = all

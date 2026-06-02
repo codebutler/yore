@@ -183,7 +183,7 @@ const COUNT_STYLE: StyleObject = {
   flex: "0 0 auto",
 };
 
-function isBranchNode(node: TreeNode): boolean {
+function isBranchNode(node: TreeNode): node is TreeNode & { children: TreeNode[] } {
   return Array.isArray(node.children);
 }
 
@@ -265,7 +265,7 @@ function buildRow(node: TreeNode, depth: number, props: TreeProps): ElementSpec 
   );
 
   const attrs: Record<string, unknown> = {
-    ...(row.attrs ?? {}),
+    ...row.attrs,
     [NODE_ATTR]: "",
     "data-node-id": String(node.id),
   };
@@ -283,7 +283,7 @@ function buildRows(nodes: TreeNode[], depth: number, props: TreeProps, out: Elem
   for (const node of nodes) {
     out.push(buildRow(node, depth, props));
     if (isBranchNode(node) && expandedSet != null && expandedSet.has(node.id)) {
-      buildRows(node.children as TreeNode[], depth + 1, props, out);
+      buildRows(node.children, depth + 1, props, out);
     }
   }
 }
@@ -292,7 +292,7 @@ export function Tree(props: TreeProps): ElementSpec {
   const rows: ElementSpec[] = [];
   buildRows(props.nodes ?? [], 0, props, rows);
 
-  const style: StyleObject = { ...ROOT_STYLE, ...(props.style ?? {}) };
+  const style: StyleObject = { ...ROOT_STYLE, ...props.style };
   const spec = (
     <Box role="tree" tabIndex={0} style={style}>
       {rows}
@@ -300,6 +300,6 @@ export function Tree(props: TreeProps): ElementSpec {
   );
   // [data-tree] is the query hook (host / tests find the tree); Box's spec
   // builder only carries the BOX_ATTRS allowlist, so stamp it here.
-  spec.attrs = { ...(spec.attrs ?? {}), [ROOT_ATTR]: "" };
+  spec.attrs = { ...spec.attrs, [ROOT_ATTR]: "" };
   return spec;
 }

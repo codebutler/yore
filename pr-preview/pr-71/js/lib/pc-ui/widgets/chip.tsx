@@ -65,7 +65,7 @@ export function Chip(props: ChipProps = {}): ElementSpec {
 
   const style: StyleObject = {
     ...chipRecipe({ variant }),
-    ...(props.style ?? {}),
+    ...props.style,
   };
 
   // The label is the children value if supplied, else the `label` prop — passed

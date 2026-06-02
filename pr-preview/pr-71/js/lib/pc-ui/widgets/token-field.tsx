@@ -63,13 +63,17 @@ export function TokenField(props: TokenFieldProps): ElementSpec {
   const width = props.width ?? 220;
 
   // ── The pills ────────────────────────────────────────────────────────────────
+  // Capture onRemove in a const so the per-token closure closes over the
+  // narrowed non-optional reference rather than the optional props field
+  // (control flow does not narrow through the closure boundary).
+  const onRemove = props.onRemove;
   const chipNodes: WidgetTree[] = tokens.map((t, i) => {
     // cancel glyph (px-cancel): currentColor at 1em (= the button's 11px),
     // full opacity — matching v1's `.px-icon` default inside the remove button.
     const remove = (
       <Box
         style={tokenFieldRemoveRecipe()}
-        onClick={props.onRemove ? () => props.onRemove!(t, i) : undefined}
+        onClick={onRemove ? () => onRemove(t, i) : undefined}
       >
         <Icon name="cancel" size={11} title="Remove" />
       </Box>

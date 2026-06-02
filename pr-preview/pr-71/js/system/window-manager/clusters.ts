@@ -79,12 +79,15 @@ export interface ResolvedClusterAttrs {
 
 export function resolveClusterAttrs(props: ClusterProps): ResolvedClusterAttrs | null {
   if (!isClustered(props)) return null;
+  // isClustered() guarantees group is a non-empty string; default to "" to
+  // satisfy strict-null without a non-null assertion.
+  const group = props.group ?? "";
   return {
     attrs: {
       // `name` is the carried cluster identity (= manifest title); `group` ties
       // members together; `group-lead` marks the reflow root + task-button owner.
       name: props.title,
-      group: props.group!,
+      group,
       "group-lead": props.groupLead ? "" : null,
     },
     dataset: {
@@ -136,6 +139,17 @@ export interface ClusterState {
   members: ClusterMember[];
 }
 
+// Validate a dataset string against a fixed union. Returns the value when it
+// is one of the allowed members, otherwise undefined. Used instead of "as"
+// casts when reading data-dock-side / data-dock-align from the DOM — dataset
+// entries are always string | undefined and may be stale or externally set.
+function asDockSide(v: string | undefined): ClusterMember["dockSide"] {
+  return v === "top" || v === "bottom" || v === "left" || v === "right" ? v : undefined;
+}
+function asDockAlign(v: string | undefined): ClusterMember["dockAlign"] {
+  return v === "start" || v === "center" || v === "end" ? v : undefined;
+}
+
 // Find every realized `cb-window` frame in `group`. The group name is
 // app-controlled (WindowProps.group), so it must NOT be interpolated into a CSS
 // attribute selector: a value with a `"`, `\`, `]`, or other CSS-special char
@@ -159,8 +173,8 @@ export function getClusterState(group: string): ClusterState {
     return {
       name,
       dockTo: f.dataset.dockTo,
-      dockSide: f.dataset.dockSide as ClusterMember["dockSide"],
-      dockAlign: f.dataset.dockAlign as ClusterMember["dockAlign"],
+      dockSide: asDockSide(f.dataset.dockSide),
+      dockAlign: asDockAlign(f.dataset.dockAlign),
       rect: {
         x: parseFloat(f.style.left) || 0,
         y: parseFloat(f.style.top) || 0,

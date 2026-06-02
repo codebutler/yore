@@ -25,13 +25,22 @@
 // rubber-band select, inline rename, alias/shared corner-mark overlays,
 // arrow-key tile navigation, and the list view's own per-row context menu (a
 // right-click in list mode currently routes to the folder-background menu).
-import { createSignal, createEffect, onCleanup } from "/vendor/solid/solid.mjs";
+import { createSignal as _createSignal, createEffect, onCleanup } from "/vendor/solid/solid.mjs";
 import { Box, Text, Image } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
 import { Table, type TableColumn } from "/js/lib/pc-ui-dom/widgets/table.tsx";
 import { list as vfsList, subscribe as vfsSubscribe } from "/js/vfs/index.js";
 import { glyphForEntry } from "/js/icon-glyph.js";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
+
+// solid.mjs is bundled with @ts-nocheck so createSignal is typed any[]. This
+// wrapper captures the Solid signal-pair shape once at the host boundary so all
+// call sites get a fully typed [getter, setter] without any downstream casts.
+function createSignal<T>(init: T): [get: () => T, set: (v: T) => void] {
+  // _createSignal returns any[] from the untyped mjs — cast to the correct shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  return _createSignal(init) as [() => T, (v: T) => void];
+}
 
 export interface FolderEntry {
   path: string;
@@ -150,7 +159,10 @@ interface ComposedGlyph {
   inside?: string;
 }
 function glyphChild(entry: FolderEntry, size = 24): WidgetTree {
-  const g = glyphForEntry(entry as never) as string | ComposedGlyph | null;
+  // glyphForEntry is a JS module (checkJs:false) — its parameter is inferred any,
+  // so FolderEntry passes cleanly; return is any → narrow to the documented shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  const g = glyphForEntry(entry) as string | ComposedGlyph | null;
   const px = `${size}px`;
   if (typeof g === "string") return <Icon name={g} size={size} />;
   if (g && typeof g === "object") {
@@ -212,16 +224,16 @@ function formatBytes(n: number): string {
 
 export function FolderView(props: FolderViewProps): ElementSpec {
   const getPath = (): string =>
-    typeof props.path === "function" ? (props.path as () => string)() : props.path;
+    typeof props.path === "function" ? props.path() : props.path;
   const multi = !!props.multi;
 
-  const [entries, setEntries] = createSignal([]);
-  const [selected, setSelected] = createSignal(new Set());
+  const [entries, setEntries] = createSignal<FolderEntry[]>([]);
+  const [selected, setSelected] = createSignal<Set<string>>(new Set());
   // Listing-failure flag: vfs.list returns [] for an empty-but-existing dir and
   // only THROWS on a real backend failure, so an empty list and a failed list
   // are DISTINCT states. When set, the body shows an error placeholder instead
   // of collapsing to the "empty folder" look (which would mask the failure).
-  const [listError, setListError] = createSignal(null as string | null);
+  const [listError, setListError] = createSignal<string | null>(null);
   let anchor: string | null = null;
 
   // Stale-response guard: a slow vfs.list for a previous path must not clobber a
@@ -231,13 +243,16 @@ export function FolderView(props: FolderViewProps): ElementSpec {
     const my = ++reqId;
     let next: FolderEntry[];
     try {
+      // vfsList is a JS module (checkJs:false) — return is any; cast to the
+      // documented FolderEntry shape that the VFS contract guarantees.
+      // oxlint-disable-next-line typescript/consistent-type-assertions
       next = (await vfsList(p)) as FolderEntry[];
     } catch (err) {
       if (my !== reqId) return;
       // A genuine listing failure — surface it (log + error state), never
       // silently empty (that masks the failure as an empty folder upstream).
       console.error(`FolderView: vfs.list failed for ${p}`, err);
-      setListError(String((err as Error)?.message ?? err));
+      setListError(err instanceof Error ? err.message : String(err));
       setEntries([]);
       props.onList?.([]);
       return;
@@ -261,7 +276,7 @@ export function FolderView(props: FolderViewProps): ElementSpec {
       // late vfs.list resolution can't clobber these Find results (my !== reqId).
       ++reqId;
       setListError(null);
-      const sorted = sortEntries(override as FolderEntry[]);
+      const sorted = sortEntries(override);
       setEntries(sorted);
       props.onList?.(sorted);
       return;
@@ -278,8 +293,8 @@ export function FolderView(props: FolderViewProps): ElementSpec {
   };
 
   const onTileClick = (entry: FolderEntry, e: MouseEvent): void => {
-    const list = entries() as FolderEntry[];
-    const cur = new Set(selected() as Set<string>);
+    const list = entries();
+    const cur = new Set(selected());
     if (multi && e.shiftKey && anchor) {
       const ai = list.findIndex((x) => x.path === anchor);
       const bi = list.findIndex((x) => x.path === entry.path);
@@ -328,7 +343,7 @@ export function FolderView(props: FolderViewProps): ElementSpec {
       </Box>
     );
     spec.attrs = {
-      ...(spec.attrs ?? {}),
+      ...spec.attrs,
       "data-path": entry.path,
       "data-type": entry.type,
       ...(isSel ? { "data-selected": "" } : {}),
@@ -337,14 +352,14 @@ export function FolderView(props: FolderViewProps): ElementSpec {
   }
 
   const mode = (): "icons" | "list" =>
-    typeof props.viewMode === "function" ? (props.viewMode as () => "icons" | "list")() : (props.viewMode ?? "icons");
+    typeof props.viewMode === "function" ? props.viewMode() : (props.viewMode ?? "icons");
 
   // ICON grid — re-renders when entries() or selected() change (the insert slot
   // re-runs this). Full rebuild matches v1's refresh repaint; per-tile diffing is
   // a perf follow-up. The outer container owns the empty-area handlers.
   const iconGrid = (): ElementSpec => {
-    const list = entries() as FolderEntry[];
-    const sel = selected() as Set<string>;
+    const list = entries();
+    const sel = selected();
     return (
       <Box style={GRID_STYLE}>{list.map((entry) => tile(entry, sel.has(entry.path)))}</Box>
     );
@@ -428,25 +443,25 @@ export function FolderView(props: FolderViewProps): ElementSpec {
     (
       <Table
         columns={listColumns}
-        data={() => entries() as FolderEntry[]}
+        data={() => entries()}
         onRowClick={(row: FolderEntry, _i: number, e: MouseEvent) => {
           e.stopPropagation();
           onTileClick(row, e);
         }}
         onRowDblClick={(row: FolderEntry) => props.onOpen?.(row)}
-        isRowSelected={(row: FolderEntry) => (selected() as Set<string>).has(row.path)}
+        isRowSelected={(row: FolderEntry) => selected().has(row.path)}
         style={{ flex: "1 1 auto", minHeight: 0 }}
       />
     );
 
   const outer = (
     <Box
-      style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, position: "relative", ...(props.style ?? {}) }}
+      style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, position: "relative", ...props.style }}
       // Empty-area click clears selection (icon mode only — list rows stop their
       // own click). Empty-area right-click → folder background menu (both modes;
       // tiles/rows that want their own menu stopPropagation it first).
       onClick={() => {
-        if (mode() === "icons" && (selected() as Set<string>).size) {
+        if (mode() === "icons" && selected().size) {
           anchor = null;
           commit(new Set());
         }
@@ -462,6 +477,6 @@ export function FolderView(props: FolderViewProps): ElementSpec {
       {() => (listError() != null ? errorBody() : mode() === "list" ? listTable() : iconGrid())}
     </Box>
   );
-  outer.attrs = { ...(outer.attrs ?? {}), "data-folder-view": "" };
+  outer.attrs = { ...outer.attrs, "data-folder-view": "" };
   return outer;
 }

@@ -26,36 +26,44 @@ test("heading is 18px at fg/0.95 (v1 sizes, not weight); variant font-size wins 
 });
 
 test("muted dims the fg to 0.55 (v1)", () => {
-  expect(Label({ variant: "muted" }).style!.color).toBe("rgb(var(--c-fg) / 0.55)");
+  const { style } = Label({ variant: "muted" });
+  if (style === undefined) { expect(style).toBeDefined(); return; }
+  expect(style.color).toBe("rgb(var(--c-fg) / 0.55)");
 });
 
 test("code uses the VT323 monospace family at fg/0.9", () => {
-  const s = Label({ variant: "code" }).style!;
-  expect(s.fontFamily).toBe('"VT323", monospace');
-  expect(s.color).toBe("rgb(var(--c-fg) / 0.9)");
+  const { style } = Label({ variant: "code" });
+  if (style === undefined) { expect(style).toBeDefined(); return; }
+  expect(style.fontFamily).toBe('"VT323", monospace');
+  expect(style.color).toBe("rgb(var(--c-fg) / 0.9)");
 });
 
 test("link is accent/0.95 + statically underlined (v1)", () => {
-  const s = Label({ variant: "link" }).style!;
-  expect(s.color).toBe("rgb(var(--c-accent) / 0.95)");
-  expect(s.cursor).toBe("var(--cursor-pointer)");
-  expect(s.textDecoration).toBe("underline");
+  const { style } = Label({ variant: "link" });
+  if (style === undefined) { expect(style).toBeDefined(); return; }
+  expect(style.color).toBe("rgb(var(--c-accent) / 0.95)");
+  expect(style.cursor).toBe("var(--cursor-pointer)");
+  expect(style.textDecoration).toBe("underline");
 });
 
 test("error uses the destructive --c-alert red token (no hardcoded palette)", () => {
-  expect(Label({ variant: "error" }).style!.color).toBe("rgb(var(--c-alert))");
+  const { style } = Label({ variant: "error" });
+  if (style === undefined) { expect(style).toBeDefined(); return; }
+  expect(style.color).toBe("rgb(var(--c-alert))");
 });
 
 test("value is 18px + tabular numerals (v1)", () => {
-  const s = Label({ variant: "value" }).style!;
-  expect(s.fontSize).toBe("18px");
-  expect(s.fontVariantNumeric).toBe("tabular-nums");
+  const { style } = Label({ variant: "value" });
+  if (style === undefined) { expect(style).toBeDefined(); return; }
+  expect(style.fontSize).toBe("18px");
+  expect(style.fontVariantNumeric).toBe("tabular-nums");
 });
 
 test("caption is uppercase + dim", () => {
-  const s = Label({ variant: "caption" }).style!;
-  expect(s.textTransform).toBe("uppercase");
-  expect(s.color).toBe("rgb(var(--c-fg) / 0.55)");
+  const { style } = Label({ variant: "caption" });
+  if (style === undefined) { expect(style).toBeDefined(); return; }
+  expect(style.textTransform).toBe("uppercase");
+  expect(style.color).toBe("rgb(var(--c-fg) / 0.55)");
 });
 
 test("every variant × size produces a token-only color (no hex literals)", () => {
@@ -65,10 +73,13 @@ test("every variant × size produces a token-only color (no hex literals)", () =
   const sizes: LabelSize[] = ["sm", "md", "lg"];
   for (const variant of variants) {
     for (const size of sizes) {
-      const s = Label({ variant, size }).style!;
-      expect(typeof s.fontSize).toBe("string");
-      const color = s.color as string | undefined;
-      if (color) expect(color).not.toMatch(/#[0-9a-f]/i);
+      const { style } = Label({ variant, size });
+      if (style === undefined) { expect(style).toBeDefined(); return; }
+      expect(typeof style.fontSize).toBe("string");
+      // StyleValue can be string | number | StyleObject | function | undefined.
+      // Only check the hex-literal rule when the color resolves to a plain string.
+      const color = style.color;
+      if (typeof color === "string") expect(color).not.toMatch(/#[0-9a-f]/i);
     }
   }
 });
@@ -76,8 +87,9 @@ test("every variant × size produces a token-only color (no hex literals)", () =
 test("call-site style wins over the variant/size base", () => {
   const t = Label({ variant: "heading", style: { fontSize: "9px", padding: "2px" } });
   // props.style is spread last, so it overrides even the variant's pinned 18px.
-  expect(t.style!.fontSize).toBe("9px");
-  expect(t.style!.padding).toBe("2px");
+  if (t.style === undefined) { expect(t.style).toBeDefined(); return; }
+  expect(t.style.fontSize).toBe("9px");
+  expect(t.style.padding).toBe("2px");
 });
 
 test("title + class pass through to the Text spec", () => {

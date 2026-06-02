@@ -20,7 +20,7 @@
 // The DOM backend hands the merged object straight to emotion.css(); a canvas
 // backend walks it and picks the branch from its own state lookup — one idiom,
 // both backends (the recipe stays backend-agnostic).
-import type { StyleObject } from "./types.ts";
+import type { StyleObject, StyleValue } from "./types.ts";
 
 export interface RecipeConfig {
   baseStyle?: StyleObject;
@@ -29,8 +29,8 @@ export interface RecipeConfig {
   // single-`variant`-axis shape, not a per-prop variant matrix). A
   // StyleObject's own nested selector blocks (`&:hover`, `&.is-active`)
   // carry the state branches.
-  variants?: Record<string, StyleObject>;
-  sizes?: Record<string, StyleObject>;
+  variants?: Partial<Record<string, StyleObject>>;
+  sizes?: Partial<Record<string, StyleObject>>;
   defaultProps?: Record<string, string>;
   compoundVariants?: Array<Record<string, string | StyleObject> & { css: StyleObject }>;
 }
@@ -48,11 +48,13 @@ export function defineRecipe(cfg: RecipeConfig): (props?: RecipeProps) => StyleO
   return function resolve(props: RecipeProps = {}): StyleObject {
     const p: Record<string, string | undefined> = { ...defaultProps, ...props };
     const merged = clone(baseStyle);
-    if (p.variant && variants[p.variant]) deepMerge(merged, variants[p.variant]);
-    if (p.size && sizes[p.size]) deepMerge(merged, sizes[p.size]);
+    const variantStyle = p.variant !== undefined ? variants[p.variant] : undefined;
+    if (variantStyle !== undefined) deepMerge(merged, variantStyle);
+    const sizeStyle = p.size !== undefined ? sizes[p.size] : undefined;
+    if (sizeStyle !== undefined) deepMerge(merged, sizeStyle);
     for (const cv of compoundVariants) {
       const matches = Object.keys(cv).every((k) => k === "css" || cv[k] === p[k]);
-      if (matches && cv.css) deepMerge(merged, cv.css as StyleObject);
+      if (matches) deepMerge(merged, cv.css);
     }
     return merged;
   };
@@ -66,14 +68,16 @@ function clone(o: StyleObject): StyleObject {
 // selector blocks) recurse; everything else overwrites.
 function deepMerge(a: StyleObject, b: StyleObject): StyleObject {
   for (const [k, v] of Object.entries(b)) {
-    const av = (a as Record<string, unknown>)[k];
-    if (isPlainObject(v) && isPlainObject(av)) deepMerge(av as StyleObject, v as StyleObject);
-    else if (isPlainObject(v)) (a as Record<string, unknown>)[k] = clone(v as StyleObject);
-    else (a as Record<string, unknown>)[k] = v;
+    const av: StyleValue = a[k];
+    if (isStyleObject(v) && isStyleObject(av)) deepMerge(av, v);
+    else if (isStyleObject(v)) a[k] = clone(v);
+    else a[k] = v;
   }
   return a;
 }
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
+// Narrows a StyleValue to StyleObject. Any plain-object StyleValue is a nested
+// StyleObject by construction — StyleObject is the only object-typed StyleValue.
+function isStyleObject(v: StyleValue): v is StyleObject {
   return v != null && typeof v === "object" && !Array.isArray(v);
 }

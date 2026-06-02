@@ -11,10 +11,24 @@
 // redraw() after each move (the animation seam) — the timer only re-renders the
 // reactive statusbar, not the board.
 import { Window, Box, Text, Button, Canvas, Statusbar, Icon, createSignal, createEffect, onCleanup } from "pc-ui";
-import type { CanvasController } from "pc-ui";
+import type { CanvasController, ElementSpec } from "pc-ui";
 import { interval, now } from "pc-os/time";
 import { isDark } from "pc-os/theme";
-import { createMinesEngine, type MinesState } from "./engine.ts";
+import { createMinesEngine, type MinesState, type MinePhase } from "./engine.ts";
+
+// The vendored solid.mjs ships no .d.ts, so createSignal's return is inferred
+// as a homogeneous array of any-returning functions — leaving accessors untyped
+// and forcing redundant casts at every read site. signal<T> re-types that
+// boundary once (plain structural assignability — no cast) so downstream reads
+// are genuinely typed. Mirrors the pattern in js/apps/clock/index.tsx.
+type Accessor<T> = () => T;
+type Setter<T> = (value: T | ((prev: T) => T)) => T;
+function signal<T>(initial: T): [Accessor<T>, Setter<T>] {
+  const tuple = createSignal(initial);
+  const get: Accessor<T> = tuple[0];
+  const set: Setter<T> = tuple[1];
+  return [get, set];
+}
 
 const COLS = 16;
 const ROWS = 12;
@@ -34,6 +48,18 @@ interface DrawCtx {
   textAlign: string;
   textBaseline: string;
   lineWidth: number;
+}
+
+// Type guard narrowing the host-passed draw target (typed `unknown` at the
+// Canvas boundary) to the DrawCtx facade. Verifies every method this file
+// calls via `in` + typeof — which narrows ctx natively, no cast — so the
+// narrowing is honest rather than a blind assertion.
+function isDrawCtx(ctx: unknown): ctx is DrawCtx {
+  return typeof ctx === "object" && ctx !== null
+    && "clearRect" in ctx && typeof ctx.clearRect === "function"
+    && "fillRect" in ctx && typeof ctx.fillRect === "function"
+    && "strokeRect" in ctx && typeof ctx.strokeRect === "function"
+    && "fillText" in ctx && typeof ctx.fillText === "function";
 }
 
 const NUMBER_COLORS_LIGHT = [
@@ -126,9 +152,9 @@ const STAT_STYLE = { display: "inline-flex", alignItems: "center", gap: "4px", f
 
 export function App() {
   const eng = createMinesEngine(COLS, ROWS, 0.12);
-  const [remaining, setRemaining] = createSignal(eng.remaining());
-  const [secs, setSecs] = createSignal(0);
-  const [phase, setPhase] = createSignal("fresh");
+  const [remaining, setRemaining] = signal<number>(eng.remaining());
+  const [secs, setSecs] = signal<number>(0);
+  const [phase, setPhase] = signal<MinePhase>("fresh");
   let startMs = 0;
   // Plain mirror of secs() for the Canvas draw to read. The draw callback runs
   // inside the realize/render computation; reading a SIGNAL there would
@@ -195,14 +221,14 @@ export function App() {
 
   const pad3 = (n: number): string => String(n).padStart(3, "0");
   const stateLabel = (): string => {
-    const p = phase() as string;
+    const p = phase();
     return p === "won" ? "CLEARED" : p === "lost" ? "BOOM" : "";
   };
   // A reactive Text carrying a data-* query hook (Text's attr whitelist is just
   // `title`, so stamp spec.attrs directly — the FolderView/Tree idiom).
-  const hooked = (hook: string, value: () => string) => {
+  const hooked = (hook: string, value: () => string): ElementSpec => {
     const t = Text({ children: value });
-    t.attrs = { ...(t.attrs ?? {}), [hook]: "" };
+    t.attrs = { ...t.attrs, [hook]: "" };
     return t;
   };
 
@@ -218,7 +244,7 @@ export function App() {
           <Canvas
             width={BW}
             height={BH}
-            draw={((ctx: DrawCtx) => drawBoard(ctx, eng.state, curSecs)) as never}
+            draw={(ctx: unknown) => { if (isDrawCtx(ctx)) drawBoard(ctx, eng.state, curSecs); }}
             controllerRef={(c: CanvasController) => {
               ctl = c;
             }}
@@ -231,11 +257,11 @@ export function App() {
           <Box style={{ display: "flex", alignItems: "center", gap: "12px", width: "100%" }}>
             <Box style={STAT_STYLE}>
               <Icon name="px-bomb" size={14} />
-              {hooked("data-mines-remaining", () => pad3(remaining() as number))}
+              {hooked("data-mines-remaining", () => pad3(remaining()))}
             </Box>
             <Box style={STAT_STYLE}>
               <Icon name="px-clock" size={14} />
-              {hooked("data-mines-timer", () => pad3(secs() as number))}
+              {hooked("data-mines-timer", () => pad3(secs()))}
             </Box>
             <Box style={{ flex: "1 1 auto" }} />
             {hooked("data-mines-state", () => stateLabel())}

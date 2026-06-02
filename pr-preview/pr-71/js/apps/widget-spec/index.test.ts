@@ -13,7 +13,7 @@ import {
 } from "./index.tsx";
 
 function isSpec(v: unknown): v is ElementSpec {
-  return typeof v === "object" && v !== null && (v as { _pcui?: string })._pcui === "el";
+  return typeof v === "object" && v !== null && "_pcui" in v && v._pcui === "el";
 }
 
 // Flatten a spec tree's children into a leaf list.
@@ -72,7 +72,7 @@ test("Label entry renders all 8 variants × 3 sizes (24 swatches)", () => {
 
 test("Button entry renders all 9 variants × 3 sizes (+ a 6-swatch states row)", () => {
   const buttons = flatten(ButtonEntry()).filter(
-    (n): n is ElementSpec => isSpec(n) && (n.attrs as Record<string, unknown> | undefined)?.role === "button",
+    (n): n is ElementSpec => isSpec(n) && n.attrs?.["role"] === "button",
   );
   expect(buttons.length).toBe(27 + 6);
 });
@@ -88,18 +88,18 @@ test("Icon entry renders masked px-* glyphs only (no text glyph)", () => {
 
 test("Tooltip entry carries data-tooltip, never a native title", () => {
   const tips = flatten(TooltipEntry()).filter(
-    (n): n is ElementSpec => isSpec(n) && !!n.attrs && "data-tooltip" in (n.attrs as object),
+    (n): n is ElementSpec => isSpec(n) && !!n.attrs && "data-tooltip" in n.attrs,
   );
   expect(tips.length).toBeGreaterThanOrEqual(3);
   for (const t of tips) {
-    expect((t.attrs as Record<string, unknown>)["data-tooltip"]).toBeTruthy();
-    expect((t.attrs as Record<string, unknown>).title).toBeUndefined();
+    expect(t.attrs?.["data-tooltip"]).toBeTruthy();
+    expect(t.attrs?.["title"]).toBeUndefined();
   }
 });
 
 test("Window entry stays inert — chrome mockups + one AppRoot theme override", () => {
   const appRoots = flatten(WindowEntry()).filter(
-    (n): n is ElementSpec => isSpec(n) && !!n.attrs && "data-app-root" in (n.attrs as object),
+    (n): n is ElementSpec => isSpec(n) && !!n.attrs && "data-app-root" in n.attrs,
   );
   expect(appRoots.length).toBe(1);
 });

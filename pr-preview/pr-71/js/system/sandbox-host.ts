@@ -4,6 +4,12 @@ import { transpileToCjs } from "./transpile.ts";
 
 export type AppModule = { App: () => unknown };
 
+// Narrows an unknown value to the AppModule.App signature so evalModule's
+// untyped Record<string,unknown> result can be returned without an unsafe cast.
+function isAppFn(v: unknown): v is () => unknown {
+  return typeof v === "function";
+}
+
 // Load an app into a SES Compartment and return its module exports. The app's
 // .tsx source is fetched (?raw=1 → untranspiled) + transpiled to CommonJS
 // host-side, then evaluated with `require` bound to (a) the pc-ui/pc-os module
@@ -29,7 +35,9 @@ const isRelative = (spec: string): boolean => spec.startsWith("./") || spec.star
 // hit the deploy base. fetch() URLs are NOT remapped by the page's import map
 // (that only rewrites `import` specifiers), so resolve them here. js/system is
 // the DOM-allowed realm, so reading location is permitted.
-const DEPLOY_BASE = ((globalThis as { location?: { pathname?: string } }).location?.pathname ?? "/").replace(/[^/]*$/, "");
+// location is a DOM-declared var (lib.dom.d.ts); this module runs in the
+// browser window realm (js/system is the DOM-allowed realm per CLAUDE.md).
+const DEPLOY_BASE = location.pathname.replace(/[^/]*$/, "");
 // Logical "/js/apps/…" → the deploy-base URL "<base>js/apps/…".
 const toFetchUrl = (logicalPath: string): string => DEPLOY_BASE + logicalPath.replace(/^\//, "");
 
@@ -89,7 +97,9 @@ export async function loadApp(id: string): Promise<AppModule> {
     info: (...args: unknown[]): void => console.info(`[${id}]`, ...args),
     debug: (...args: unknown[]): void => console.debug(`[${id}]`, ...args),
   });
-  const compartment = new Compartment({ globals: { console: appConsole }, __options__: true } as never);
+  // Compartment comes from ses.mjs (allowJs, checkJs:false) → typed any; the
+  // constructor accepts any argument shape without a cast.
+  const compartment = new Compartment({ globals: { console: appConsole }, __options__: true });
 
   // resolvedPath → module exports (cached; circular-safe).
   const evaluated = new Map<string, Record<string, unknown>>();
@@ -99,14 +109,18 @@ export async function loadApp(id: string): Promise<AppModule> {
     if (cached) return cached;
     const cjs = sources.get(path);
     if (cjs == null) throw new Error(`app "${id}" module not pre-loaded: ${path}`);
-    const moduleObj = { exports: {} as Record<string, unknown> };
+    const moduleObj: { exports: Record<string, unknown> } = { exports: {} };
     // Register BEFORE running the factory so a circular require returns the
     // (partial) exports rather than re-evaluating.
     evaluated.set(path, moduleObj.exports);
     // Wrap as a factory so module/exports/require are scoped locals.
-    const factory = (compartment as { evaluate: (s: string) => unknown }).evaluate(
-      `(function (module, exports, require) {\n${cjs}\n})`,
-    ) as (m: { exports: Record<string, unknown> }, e: Record<string, unknown>, r: (s: string) => object) => void;
+    // compartment is any-typed (ses.mjs, checkJs:false); evaluate() returns any.
+    // The variable annotation fixes the type without a cast expression.
+    const factory: (
+      m: { exports: Record<string, unknown> },
+      e: Record<string, unknown>,
+      r: (s: string) => object,
+    ) => void = compartment.evaluate(`(function (module, exports, require) {\n${cjs}\n})`);
     factory(moduleObj, moduleObj.exports, makeRequire(path));
     // A module may reassign module.exports wholesale.
     evaluated.set(path, moduleObj.exports);
@@ -123,8 +137,8 @@ export async function loadApp(id: string): Promise<AppModule> {
 
   const exports = evalModule(entryPath);
   const App = exports.App;
-  if (typeof App !== "function") {
+  if (!isAppFn(App)) {
     throw new Error(`app "${id}" must export a function App()`);
   }
-  return { App: App as () => unknown };
+  return { App };
 }

@@ -63,7 +63,11 @@ export function createFilerTree(opts: { onNavigate: (path: string) => void; curr
   async function fetchChildren(path: string): Promise<TreeNode[]> {
     let items: FsEntry[] = [];
     try {
-      items = (await vfsList(path)) as FsEntry[];
+      // vfsList comes from a checkJs:false v1 JS module; it returns Promise<any>.
+      // FsEntry is the narrowest correct shape (path/name/type fields always present).
+      const raw: unknown = await vfsList(path);
+      // oxlint-disable-next-line typescript/consistent-type-assertions
+      items = Array.isArray(raw) ? (raw as FsEntry[]) : [];
     } catch {
       return [];
     }
@@ -75,7 +79,10 @@ export function createFilerTree(opts: { onNavigate: (path: string) => void; curr
         const node: TreeNode = { id: e.path, label: e.name || e.path, icon: "px-folder" };
         let hasSub = false;
         try {
-          hasSub = ((await vfsList(e.path)) as FsEntry[]).some((c) => c.type === "folder");
+          // Same host-boundary cast as above; Array.isArray guard narrows unknown→array first.
+          const subRaw: unknown = await vfsList(e.path);
+          // oxlint-disable-next-line typescript/consistent-type-assertions
+          hasSub = Array.isArray(subRaw) && (subRaw as FsEntry[]).some((c) => c.type === "folder");
         } catch {
           /* unreadable → treat as leaf */
         }
@@ -135,7 +142,7 @@ export function createFilerTree(opts: { onNavigate: (path: string) => void; curr
         minHeight: 0,
         padding: "4px 0",
         "--cb-tree-branch-weight": "normal",
-      } as never,
+      },
     });
   };
 

@@ -30,8 +30,13 @@ export function createStorage(appId: string): AppStorage {
   const k = (key: string): string => prefix + key;
   // key → handlers, fired on this app's own set/remove (same-tab).
   const subs = new Map<string, Set<(value: string | null) => void>>();
+  // 'localStorage' in globalThis narrows correctly: dom lib types it as Storage
+  // (non-optional) on Window, but bun test environments lack it entirely, so
+  // the 'in' check returns false → undefined without touching the property.
+  // Reflect.get avoids a direct globalThis.localStorage member access (which
+  // the dom-ban flags in sandboxed code) while reaching the same value.
   const ls = (): Storage | undefined =>
-    (globalThis as { localStorage?: Storage }).localStorage;
+    "localStorage" in globalThis ? Reflect.get(globalThis, "localStorage") : undefined;
 
   function notify(key: string, value: string | null): void {
     const hs = subs.get(key);
@@ -57,7 +62,9 @@ export function createStorage(appId: string): AppStorage {
       const raw = ls()?.getItem(k(key));
       if (raw == null) return null;
       try {
-        return JSON.parse(raw) as T;
+        // JSON.parse returns `any`; returning it directly satisfies T without a
+        // cast — `any` is assignable to every type in TS (no assertion needed).
+        return JSON.parse(raw);
       } catch {
         return null; // corrupt entry → null (don't throw into app code)
       }

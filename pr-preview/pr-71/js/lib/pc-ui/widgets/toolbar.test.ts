@@ -24,7 +24,8 @@ test("Toolbar → div, role=toolbar + [data-toolbar], base strip style, children
 });
 
 test("floating variant is a bordered raised palette (token-only)", () => {
-  const s = Toolbar({ variant: "floating" }).style!;
+  const s = Toolbar({ variant: "floating" }).style;
+  if (s === undefined) throw new Error("Toolbar must produce a style object");
   expect(s.position).toBe("absolute");
   expect(s.border).toBe("1px solid rgb(var(--c-accent) / 0.45)");
   expect(s.background).toBe("var(--bg-window)");
@@ -32,13 +33,15 @@ test("floating variant is a bordered raised palette (token-only)", () => {
 });
 
 test("card variant drops the chrome line + background", () => {
-  const s = Toolbar({ variant: "card" }).style!;
+  const s = Toolbar({ variant: "card" }).style;
+  if (s === undefined) throw new Error("Toolbar must produce a style object");
   expect(s.borderBottom).toBe("none");
   expect(s.background).toBe("transparent");
 });
 
 test("compact density (size axis) trims height/padding/gap", () => {
-  const s = Toolbar({ density: "compact" }).style!;
+  const s = Toolbar({ density: "compact" }).style;
+  if (s === undefined) throw new Error("Toolbar must produce a style object");
   expect(s.minHeight).toBe("22px");
   expect(s.padding).toBe("2px 4px");
   expect(s.gap).toBe("2px");
@@ -46,9 +49,11 @@ test("compact density (size axis) trims height/padding/gap", () => {
 
 test("call-site style wins over the recipe base", () => {
   const t = Toolbar({ style: { minHeight: "40px", overflow: "auto", overflowX: "auto" } });
-  expect(t.style!.minHeight).toBe("40px");
-  expect(t.style!.overflow).toBe("auto");
-  expect(t.style!.overflowX).toBe("auto");
+  const s = t.style;
+  if (s === undefined) throw new Error("Toolbar must produce a style object");
+  expect(s.minHeight).toBe("40px");
+  expect(s.overflow).toBe("auto");
+  expect(s.overflowX).toBe("auto");
 });
 
 test("no class (emotion-only); colors token-only (no hex)", () => {
@@ -63,7 +68,8 @@ test("every variant × density resolves a token-only style (no hex)", () => {
   const densities = ["default", "compact"] as const;
   for (const variant of variants) {
     for (const density of densities) {
-      const s = Toolbar({ variant, density }).style!;
+      const s = Toolbar({ variant, density }).style;
+      if (s === undefined) throw new Error("Toolbar must produce a style object");
       expect(typeof s.display).toBe("string");
       for (const [, v] of Object.entries(s)) {
         if (typeof v === "string") expect(v).not.toMatch(/#[0-9a-f]{3,}/i);

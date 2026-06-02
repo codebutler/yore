@@ -11,5 +11,35 @@
   // NOTE: `bun run lint` runs `oxlint --max-warnings 0 js`, so this config only
   // stays gate-neutral while the jsdoc rules report clean. They do today; if a
   // future doc comment trips one, fix the comment (the point of surfacing it).
+  //
+  // ── v2 unsafe-type ban (Eric: ban `any` and other unsafe casts) ───────────
+  // These typescript-plugin rules only match TS type syntax, so they affect
+  // the v2 .ts/.tsx tree exclusively — the legacy v1 .js tree carries no TS
+  // type syntax and is untouched. oxlint is a SYNTAX-only linter with NO type
+  // checker, so the genuinely type-aware typescript-eslint rules
+  // (no-unsafe-assignment / -argument / -call / -member-access / -return,
+  // no-unnecessary-type-assertion) CANNOT be enforced here — those need full
+  // type information and live in tsc's domain (strict mode) instead.
+  "rules": {
+    // Ban `any` outright (covers `: any`, `<any>`, `as any`, `any[]`, …).
+    "typescript/no-explicit-any": "error",
+    // Non-null-assertion abuse: `x!` and its degenerate forms.
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-non-null-asserted-optional-chain": "error",
+    "typescript/no-confusing-non-null-assertion": "error",
+    "typescript/no-extra-non-null-assertion": "error",
+    // Banned-as-cast: the only "no unsafe cast" lever oxlint offers is
+    // consistent-type-assertions with assertionStyle:"never", which forbids
+    // EVERY type assertion (`x as T` and `<T>x`) and steers toward type
+    // annotations / `satisfies`. There is no oxlint option to ban only the
+    // *unsafe* subset (e.g. `as any` / double-assertions through `unknown`).
+    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
+    // Other unsafe-type smells oxlint can catch syntactically.
+    "typescript/no-unsafe-declaration-merging": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/no-wrapper-object-types": "error",
+    "typescript/prefer-as-const": "error",
+    "typescript/ban-ts-comment": "error"
+  },
   "plugins": ["unicorn", "typescript", "oxc", "jsdoc"]
 }

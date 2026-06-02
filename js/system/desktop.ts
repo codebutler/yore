@@ -1,8 +1,8 @@
 // The v2 DESKTOP surface — host-realm system chrome that sits BEHIND windows and
 // BELOW the taskbar. It is the cb-desktop equivalent: a blueprint grid wallpaper
-// canvas, the top-right desktop-icon column, and the seeded "welcome to pc."
-// sticky note. Mirrors v1 (js/desktop/index.js + js/canvas-grid.js +
-// css/cb-desktop.css + css/cb-desktop-icon.css + js/desktop/section-layout.js).
+// canvas and the top-right desktop-icon column. Mirrors v1 (js/desktop/index.js +
+// js/canvas-grid.js + css/cb-desktop.css + css/cb-desktop-icon.css +
+// js/desktop/section-layout.js).
 //
 // HOST REALM (js/system/**, DOM-allowed): the desktop is NOT a SES app — it has
 // no compartment. It builds inert pc-ui specs and realizes them under the GLOBAL
@@ -17,8 +17,6 @@
 //       v1 section-layout geometry (top-right anchor, COL_W 96 / ROW_H 80, Trash
 //       pinned to its own bottom band). Re-renders on vfs.subscribe('/Home/Desktop')
 //       + ('/Home/Trash') + window resize.
-// A third layer holds the welcome sticky at Z.sticky (50) — between icons and
-// windows, matching v1's --z-sticky band.
 //
 // SEED: v2 vfs.init() only creates an empty /Home/Desktop, so this module ports
 // v1 system-defaults.seedDesktop() (version-gated) to write the four default
@@ -160,30 +158,6 @@ const NAME_STYLE: StyleObject = {
   lineHeight: "1.1",
   wordBreak: "break-word",
 };
-
-// ── Welcome sticky (a static host-realm representation of the seeded note) ─────
-// The "welcome to pc." note is a Stickies WINDOW in v1 (z-sticky band, seeded at
-// /Home/Library/Stickies/Welcome + launched via a Startup shortcut). Neither the
-// Stickies app nor the boot-time startup runner exists in v2, so this draws a
-// STATIC, non-editable sticky panel that matches the screenshot — reading the
-// seeded note body from the VFS when present. It is NOT the full Stickies app;
-// the editable window tracks with a future Stickies port (DEFERRED, noted).
-const STICKY_PAPER = "#fff8c4"; // v1 stickies default --sticky-paper
-const STICKY_INK = "#4a3b00"; // v1 stickies default --sticky-ink
-const STICKY_LINE = "rgb(0 0 0 / 0.1)"; // v1 --sticky-line-color (light)
-const STICKY_ACCENT = "rgb(200 168 0 / 0.5)"; // v1 stickies accent, titlebar strength
-// Seeded geometry from system-defaults.seedStickies(): x:80, y:80, w:260, h:220.
-const STICKY_X = 80;
-const STICKY_Y = 80;
-const STICKY_W = 260;
-const STICKY_H = 220;
-const WELCOME_BODY = `welcome to pc.
-
-poke around. start menu's
-down there ↓
-
-vibe-coded with claude code
-by @codebutler`;
 
 // ── Grid canvas (port of js/canvas-grid.js blueprint draw, CELL = 10) ─────────
 const CELL = 10;
@@ -489,67 +463,6 @@ async function rerenderIcons(launch: (id: string) => void): Promise<void> {
   layerEl.replaceChildren(...nodes);
 }
 
-// ── Welcome sticky ──────────────────────────────────────────────────────────
-async function mountWelcomeSticky(): Promise<void> {
-  // Read the seeded note body if present; fall back to the canonical copy.
-  let body = WELCOME_BODY;
-  try {
-    // vfs.stat() is an untyped .js export; narrowest shape for the field read here.
-    const rec: { body?: string } | null = await vfs.stat("/Home/Library/Stickies/Welcome");
-    if (rec && typeof rec.body === "string" && rec.body.trim()) body = rec.body;
-  } catch {
-    /* not seeded yet — use the canonical copy */
-  }
-  // Ruled-paper sticky: pale-yellow fill, accent header strip, faint rule lines
-  // behind the text (matches the v1 stickies body look in the desktop.png).
-  const sticky = Box({
-    style: {
-      position: "fixed",
-      left: `${STICKY_X}px`,
-      top: `${STICKY_Y}px`,
-      width: `${STICKY_W}px`,
-      height: `${STICKY_H}px`,
-      zIndex: String(Z.sticky),
-      background: STICKY_PAPER,
-      color: STICKY_INK,
-      boxShadow: "2px 2px 0 rgb(0 0 0 / 0.15)",
-      display: "flex",
-      flexDirection: "column",
-      overflow: "hidden",
-      pointerEvents: "auto",
-    },
-    children: [
-      // Header strip (the sticky titlebar accent, sans chrome buttons).
-      Box({
-        style: {
-          flex: "0 0 auto",
-          height: "10px",
-          background: `repeating-linear-gradient(0deg, transparent 0px, transparent 1px, ${STICKY_ACCENT} 1px, ${STICKY_ACCENT} 2px)`,
-          borderBottom: `1px solid ${STICKY_ACCENT}`,
-        },
-      }),
-      // Body — ruled lines via a repeating gradient; text on top.
-      Box({
-        style: {
-          flex: "1 1 auto",
-          padding: "4px 8px",
-          fontFamily: '"VT323", monospace',
-          fontSize: "16px",
-          lineHeight: "24px",
-          whiteSpace: "pre-wrap",
-          backgroundImage: `repeating-linear-gradient(0deg, transparent 0px, transparent 23px, ${STICKY_LINE} 23px, ${STICKY_LINE} 24px)`,
-        },
-        children: [Text({ children: body })],
-      }),
-    ],
-    "data-welcome-sticky": "",
-  });
-  // realize() returns Node; Box() always produces an HTMLElement at the host boundary.
-  // oxlint-disable-next-line typescript/consistent-type-assertions
-  const node = withActiveCss(globalCss, () => realize(sticky)) as HTMLElement;
-  document.body.appendChild(node);
-}
-
 // ── Show-desktop wiring ───────────────────────────────────────────────────────
 // v1 cb-show-desktop toggles: first click minimizes every visible window;
 // second click restores exactly those it minimized (so windows the user
@@ -650,7 +563,7 @@ async function seedDesktop(): Promise<void> {
 
 // ── Mount ───────────────────────────────────────────────────────────────────
 // Build the desktop surface: seed /Home/Desktop, draw the grid wallpaper, mount
-// the icon layer + welcome sticky, and wire the taskbar's show-desktop button.
+// the icon layer, and wire the taskbar's show-desktop button.
 // `launch` is boot's launchApp. Call AFTER initVFS() and AROUND mountDesktopShell
 // (the show-desktop wiring needs the taskbar button to exist).
 export async function mountDesktop(launch: (id: string) => void): Promise<void> {
@@ -688,9 +601,6 @@ export async function mountDesktop(launch: (id: string) => void): Promise<void> 
     }, 100);
   });
 
-  // 4. Welcome sticky (z = 50, between icons and windows).
-  await mountWelcomeSticky();
-
-  // 5. Wire the taskbar's show-desktop button (minimize-all / restore toggle).
+  // 4. Wire the taskbar's show-desktop button (minimize-all / restore toggle).
   wireShowDesktop();
 }

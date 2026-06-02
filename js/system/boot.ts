@@ -7,6 +7,7 @@ import { implicitlyWrap } from "/js/lib/pc-ui/widgets/app-root.tsx";
 import { installPopupTriggers } from "/js/system/popup-registry.ts";
 import { openMenuAt } from "/js/lib/pc-ui-dom/menu-host.ts";
 import { mountDesktopShell } from "/js/system/desktop-shell.ts";
+import { mountDesktop } from "/js/system/desktop.ts";
 import { init as initVFS } from "/js/vfs/index.js";
 import * as vfs from "/js/vfs/index.js";
 
@@ -119,16 +120,29 @@ async function main(): Promise<void> {
   // *invoking* App() at render time is caught lower in mountWidget and shown
   // in-window (brokenAppFrame). A failure to mount the shell itself is a system
   // fault — surface it (an unreachable launcher is a blank desktop).
-  try {
-    mountDesktopShell((id) => {
-      void launchApp(id).catch((err) => {
-        console.error(`[boot] app "${id}" failed to launch`, err);
-        paintFault(`App "${id}" failed to launch`, describe(err), "#7a1f1f");
-      });
+  const launch = (id: string): void => {
+    void launchApp(id).catch((err) => {
+      console.error(`[boot] app "${id}" failed to launch`, err);
+      paintFault(`App "${id}" failed to launch`, describe(err), "#7a1f1f");
     });
+  };
+  try {
+    mountDesktopShell(launch);
   } catch (err) {
     console.error("[boot] desktop shell failed to mount", err);
     paintFault("System fault: desktop shell failed to mount", describe(err), "#7a1f1f");
+  }
+
+  // Mount the desktop SURFACE — the grid wallpaper + desktop-icon column + welcome
+  // sticky that sit BEHIND windows and BELOW the taskbar (the cb-desktop
+  // equivalent). It also wires the taskbar's show-desktop button (minimize-all /
+  // restore). Mounted AFTER the shell so that button exists. A failure here is
+  // non-fatal (the launcher + apps still work) — surface it, don't abort.
+  try {
+    await mountDesktop(launch);
+  } catch (err) {
+    console.error("[boot] desktop surface failed to mount", err);
+    paintFault("System fault: desktop surface failed to mount", describe(err), "#7a4a1f");
   }
 }
 

@@ -2,23 +2,22 @@
 // screensavers). Analogous to boot's `launchApp` for windowed apps, but instead
 // of a shadow-root host div + mountWidget, it:
 //
-//   1. Loads the app source into a SES Compartment (same path as windowed apps).
-//   2. Builds a per-launch pc-os/canvas module object (bound to the host canvas).
-//   3. Calls App() — must return { start(): void; stop(): void; isActive(): boolean }.
-//   4. Creates the host canvas via visual-manager (mutual exclusion enforced).
-//   5. Populates the canvas facade with live methods bound to the real element.
-//   6. Calls inst.start() to begin the animation loop.
+//   1. Loads the app source into a SES Compartment (shared compartment-loader),
+//      merging a per-launch pc-os/canvas module into the regular app map.
+//   2. Calls App() — must return { start(): void; stop(): void; isActive(): boolean }.
+//   3. Creates the host canvas via visual-manager (mutual exclusion enforced).
+//   4. Populates the canvas facade with live methods bound to the real element.
+//   5. Calls inst.start() to begin the animation loop.
 //
 // The canvas element stays 100% host-realm. No DOM reference crosses the membrane:
 // the compartment reaches the canvas only through the narrow pc-os/canvas facade.
 //
 // HOST REALM: DOM-aware, not sandboxed. Import only from js/system/**.
 
+import { loadCompartmentModule } from "./compartment-loader.ts";
 import { buildModuleMap } from "./module-map.ts";
 import { buildCanvasFacade } from "/js/lib/pc-os/canvas.ts";
 import { startVisual, stopVisual, currentVisualId } from "./visual-manager.ts";
-import { Compartment, harden } from "/vendor/ses/ses.mjs";
-import { transpileToCjs } from "./transpile.ts";
 
 /** The surface a visual-kind App() factory returns (inert value, compartment-safe). */
 interface VisualInstance {
@@ -37,102 +36,27 @@ function isVisualInstance(v: unknown): v is VisualInstance {
   return hasKey(v, "start") && hasKey(v, "stop") && hasKey(v, "isActive");
 }
 
-// ── Module loading (mirrors sandbox-host.ts internals) ───────────────────────
-// loadAppWithExtras is a thin clone of sandbox-host.loadApp that merges extra
-// module-map entries before evaluating — used here so visual apps can require
-// "pc-os/canvas" without modifying the global default map (windowed apps never
-// need the canvas facade).
-
-const isRelative = (spec: string): boolean => spec.startsWith("./") || spec.startsWith("../");
-
-const DEPLOY_BASE = location.pathname.replace(/[^/]*$/, "");
-const toFetchUrl = (logicalPath: string): string => DEPLOY_BASE + logicalPath.replace(/^\//, "");
-
-function resolveModulePath(fromPath: string, spec: string): string {
-  return new URL(spec, `app:${fromPath}`).pathname;
-}
-
-const RELATIVE_REQUIRE = /require\(\s*(['"])(\.\.?\/[^'"]+)\1\s*\)/g;
-
-async function loadSources(
-  path: string,
-  sources: Map<string, string>,
-  id: string,
-  confine: (resolved: string) => string,
-): Promise<void> {
-  if (sources.has(path)) return;
-  const res = await fetch(`${toFetchUrl(path)}?raw=1`, { cache: "no-cache" });
-  if (!res.ok) throw new Error(`app "${id}" module fetch failed: ${path} (${res.status})`);
-  const cjs = transpileToCjs(await res.text(), path);
-  sources.set(path, cjs);
-  const deps = new Set<string>();
-  for (const m of cjs.matchAll(RELATIVE_REQUIRE)) deps.add(confine(resolveModulePath(path, m[2])));
-  for (const dep of deps) await loadSources(dep, sources, id, confine);
-}
-
-type AppFn = () => unknown;
-interface LoadedApp { App: AppFn; }
-
-function isAppFn(v: unknown): v is AppFn {
+function isAppFn(v: unknown): v is () => unknown {
   return typeof v === "function";
 }
 
-async function loadAppWithExtras(
-  id: string,
-  extras: Record<string, object>,
-): Promise<LoadedApp> {
-  const entryPath = `/js/apps/${id}/index.tsx`;
-  const appDir = `/js/apps/${id}/`;
-  const confine = (resolved: string): string => {
-    if (!resolved.startsWith(appDir))
-      throw new Error(`app "${id}" relative import escapes its directory: ${resolved}`);
-    return resolved;
-  };
-  const sources = new Map<string, string>();
-  await loadSources(entryPath, sources, id, confine);
-
-  const moduleMap: Record<string, object> = { ...buildModuleMap(id), ...extras };
-
-  const appConsole = harden({
-    log: (...args: unknown[]): void => console.log(`[${id}]`, ...args),
-    warn: (...args: unknown[]): void => console.warn(`[${id}]`, ...args),
-    error: (...args: unknown[]): void => console.error(`[${id}]`, ...args),
-    info: (...args: unknown[]): void => console.info(`[${id}]`, ...args),
-    debug: (...args: unknown[]): void => console.debug(`[${id}]`, ...args),
+/**
+ * Load a visual-kind app's App() factory. The regular app module map is merged
+ * with `extras` (here, the live pc-os/canvas namespace) so the app can require
+ * "pc-os/canvas" without modifying the global default map — windowed apps never
+ * need the canvas facade.
+ */
+async function loadVisualApp(id: string, extras: Record<string, object>): Promise<() => unknown> {
+  const exports = await loadCompartmentModule({
+    id,
+    entryPath: `/js/apps/${id}/index.tsx`,
+    moduleMap: { ...buildModuleMap(id), ...extras },
+    confineRoot: `/js/apps/${id}/`,
+    escapeMessage: (resolved) => `app "${id}" relative import escapes its directory: ${resolved}`,
   });
-  const compartment = new Compartment({ globals: { console: appConsole }, __options__: true });
-
-  const evaluated = new Map<string, Record<string, unknown>>();
-
-  function evalModule(path: string): Record<string, unknown> {
-    const cached = evaluated.get(path);
-    if (cached) return cached;
-    const cjs = sources.get(path);
-    if (cjs == null) throw new Error(`app "${id}" module not pre-loaded: ${path}`);
-    const moduleObj: { exports: Record<string, unknown> } = { exports: {} };
-    evaluated.set(path, moduleObj.exports);
-    const factory: (
-      m: { exports: Record<string, unknown> },
-      e: Record<string, unknown>,
-      r: (s: string) => object,
-    ) => void = compartment.evaluate(`(function (module, exports, require) {\n${cjs}\n})`);
-    factory(moduleObj, moduleObj.exports, makeRequire(path));
-    evaluated.set(path, moduleObj.exports);
-    return moduleObj.exports;
-  }
-
-  function makeRequire(fromPath: string): (spec: string) => object {
-    return harden((spec: string): object => {
-      if (isRelative(spec)) return evalModule(confine(resolveModulePath(fromPath, spec)));
-      if (Object.prototype.hasOwnProperty.call(moduleMap, spec)) return moduleMap[spec];
-      throw new Error(`app "${id}" required unmapped specifier: ${spec}`);
-    });
-  }
-
-  const exports = evalModule(entryPath);
   const App = exports.App;
   if (!isAppFn(App)) throw new Error(`app "${id}" must export a function App()`);
-  return { App };
+  return App;
 }
 
 // ── Canvas module namespace object ────────────────────────────────────────────
@@ -182,7 +106,7 @@ export async function launchVisual(id: string, kind: "wallpaper" | "saver"): Pro
   // (sucrase's _interopRequireWildcard returns it as-is due to __esModule flag).
   const canvasNs = makeCanvasModuleNs();
 
-  const { App } = await loadAppWithExtras(id, { "pc-os/canvas": canvasNs });
+  const App = await loadVisualApp(id, { "pc-os/canvas": canvasNs });
 
   // App() builds the closure (captures `canvasNs` indirectly via module-level
   // binding). The factory runs; `start()` is NOT yet called.

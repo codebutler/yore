@@ -14,26 +14,11 @@
 // monotonic token cancels a stale walk — so a fast typist's overlapping walks
 // resolve correctly without a debounce timer. The walk is capped + depth-bounded
 // so a search at "/" can't blow up the UI.
-import { createSignal, Box, Input, Icon, Text } from "pc-ui";
+import { Box, Input, Icon, Text } from "pc-ui";
+import { createSignal } from "solid";
 import type { WidgetTree } from "pc-ui";
 import { list as vfsList } from "pc-os/vfs";
 
-// Local twins of Solid's Accessor/Setter — the vendored solid.mjs ships no
-// .d.ts, so the re-exported `createSignal` types its result as an untyped
-// `[read, write]`-shaped array of `(any) => any`. `signal<T>` is a single typed
-// seam over that boundary: it binds the two array slots into declared
-// accessor/setter signatures (an assignment, not an assertion — an untyped
-// host function is soundly assignable into a typed function variable), so the
-// accessors downstream (`open()`, `results()`) yield real types instead of
-// `any` — which is what the old `as boolean` / `as FsEntry[]` casts laundered.
-type Accessor<T> = () => T;
-type Setter<T> = (v: T) => void;
-function signal<T>(initial: T): [Accessor<T>, Setter<T>] {
-  const pair = createSignal(initial);
-  const read: Accessor<T> = pair[0];
-  const write: Setter<T> = pair[1];
-  return [read, write];
-}
 
 const MAX_RESULTS = 500;
 const MAX_DEPTH = 16;
@@ -131,9 +116,9 @@ const CLOSE_STYLE = {
 };
 
 export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFind {
-  const [open, setOpen] = signal<boolean>(false);
-  const [results, setResults] = signal<FsEntry[] | null>(null);
-  const [countText, setCountText] = signal<string>("");
+  const [open, setOpen] = createSignal<boolean>(false);
+  const [results, setResults] = createSignal<FsEntry[] | null>(null);
+  const [countText, setCountText] = createSignal<string>("");
   let token = 0;
 
   const runSearch = async (raw: string): Promise<void> => {

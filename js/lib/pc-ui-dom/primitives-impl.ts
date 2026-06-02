@@ -11,8 +11,9 @@
 // that would leak the host realm into the app compartment. Form events
 // (change/input on Input/Checkbox/Radio/Range/NativeSelect) are projected to
 // the *value* (string / boolean / number) the app actually wants.
-import type { ElementSpec, BoxController, CanvasController, DragPayload, EffectAllowed, DropEffect, TooltipSpecProps, NativeSelectOption } from "/js/lib/pc-ui/types.ts";
+import type { ElementSpec, BoxController, DrawSurface, DragPayload, EffectAllowed, DropEffect, TooltipSpecProps, NativeSelectOption } from "/js/lib/pc-ui/types.ts";
 import { getMountHook } from "/js/lib/pc-ui-dom/host-hooks.ts";
+import { effect } from "/js/lib/pc-ui-dom/renderer-instance.ts";
 // System tooltip manager (DOM-host realm). The per-element API wires hover/focus
 // listeners DIRECTLY on the element so it works inside the app's per-window
 // shadow root — where the global `data-tooltip` scraper is blind (pointerover
@@ -263,16 +264,14 @@ function applyOptions(sel: HTMLSelectElement, options: NativeSelectOption[], val
   if (typeof value === "string") sel.value = value;
 }
 
-// Wire a Canvas's host-realm `draw` callback against a 2D context (the DOM
-// backend's fallback paint path; the Skia binding lands with the canvas
-// backend). Runs after the element sizes itself.
-// Safe 2D drawing methods + props forwarded to app `draw` callbacks. The raw
-// CanvasRenderingContext2D is NEVER handed over: `ctx.canvas` is the live host
-// <canvas> and `ctx.canvas.ownerDocument.defaultView` is the host realm — a
-// full sandbox escape (Phase 1 code-review CRITICAL #2). Instead `draw` gets a
-// frozen facade exposing only the drawing API, with no `.canvas` and no path to
-// a DOM node — mirroring projectEvent / projectDragPayload. (The Phase-1 DOM
-// backend is a 2D fallback; the Skia surface replaces this with the canvas spec.)
+// Safe 2D drawing methods + props forwarded to app `draw` callbacks (the
+// DrawSurface op set). The raw CanvasRenderingContext2D is NEVER handed over:
+// `ctx.canvas` is the live host <canvas> and `ctx.canvas.ownerDocument
+// .defaultView` is the host realm — a full sandbox escape (Phase 1 code-review
+// CRITICAL #2). Instead `draw` gets a frozen DrawSurface exposing only the
+// drawing API, with no `.canvas` and no path to a DOM node — mirroring
+// projectEvent / projectDragPayload. (The DOM backend uses a 2D context; the
+// Skia surface keeps the same DrawSurface shape.)
 const CANVAS_METHODS = [
   "save", "restore", "scale", "rotate", "translate", "transform", "setTransform", "resetTransform",
   "clearRect", "fillRect", "strokeRect", "beginPath", "closePath", "moveTo", "lineTo",
@@ -289,16 +288,16 @@ const CANVAS_PROPS = [
 ] as const;
 
 /**
- * Build a frozen draw-surface from a host `CanvasRenderingContext2D`.
+ * Build a frozen {@link DrawSurface} from a host `CanvasRenderingContext2D`.
  *
  * The returned object exposes only the safe subset of 2D drawing methods and
- * properties. It carries NO `.canvas` property, so a draw callback cannot
- * walk `ctx.canvas.ownerDocument.defaultView` to reach the host realm.
- * Used by both the windowed Canvas primitive (here) and the pc-os/canvas
- * wallpaper/saver facade (`buildCanvasFacade` in pc-os/canvas.ts) so the
- * same sanitization path covers every app kind.
+ * properties (CANVAS_METHODS + CANVAS_PROPS). It carries NO `.canvas` property,
+ * so a draw callback cannot walk `ctx.canvas.ownerDocument.defaultView` to reach
+ * the host realm. Used by both the windowed Canvas primitive (here) and the
+ * pc-os/canvas wallpaper/saver facade (`buildCanvasFacade` in pc-os/canvas.ts)
+ * so the same sanitization path covers every app kind.
  */
-export function makeDrawSurface(ctx: CanvasRenderingContext2D): object {
+export function makeDrawSurface(ctx: CanvasRenderingContext2D): DrawSurface {
   const surface: Record<string, unknown> = {};
   for (const m of CANVAS_METHODS) {
     // Reflect.get retrieves the method by name without requiring an index
@@ -318,12 +317,24 @@ export function makeDrawSurface(ctx: CanvasRenderingContext2D): object {
       set: (v: unknown) => { Reflect.set(ctx, p, v); },
     });
   }
-  return Object.freeze(surface);
+  // The runtime object carries exactly the DrawSurface op set (CANVAS_METHODS +
+  // CANVAS_PROPS); the structural Record<string, unknown> build is opaque to TS,
+  // so assert the concrete surface type (via unknown) at the one construction site.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  return Object.freeze(surface) as unknown as DrawSurface;
 }
 
-function applyCanvasDraw(canvas: HTMLCanvasElement, draw: (ctx: unknown) => void): void {
+// Wire a Canvas's host-realm `draw` callback REACTIVELY: run it inside a Solid
+// render-effect so any signal the callback reads subscribes it, and a later
+// signal change re-runs draw against a fresh frozen surface (the animation +
+// state-repaint seam — an app drives a frame/time/state signal the draw reads).
+// The effect is owned by the surrounding render owner (realize runs under the
+// app's mount root), so it is disposed when the window tears down.
+function applyCanvasDraw(canvas: HTMLCanvasElement, draw: (s: DrawSurface) => void): void {
   const ctx = canvas.getContext("2d");
-  if (ctx) draw(makeDrawSurface(ctx));
+  if (!ctx) return;
+  const surface = makeDrawSurface(ctx);
+  effect(() => draw(surface));
 }
 
 // Wire a FileInput: hide it, project the file list on change, and expose a
@@ -424,15 +435,11 @@ export function applyElementSpec(el: HTMLElement, spec: ElementSpec): void {
     applyFileInput(el, host.onPick);
   }
 
-  // Canvas: run the 2D-context draw path (host-realm callback off spec.host).
-  // host.draw is typed (ctx: unknown) => void in HostSpecProps; no cast needed
-  // after the typeof guard. Use a local variable so the canvas redraw closure
-  // captures a non-null reference.
-  const canvasDraw = spec.tag === "canvas" && el instanceof HTMLCanvasElement && typeof host?.draw === "function"
-    ? host.draw
-    : null;
-  if (canvasDraw && el instanceof HTMLCanvasElement) {
-    applyCanvasDraw(el, canvasDraw);
+  // Canvas: wire the reactive 2D draw (host-realm callback off spec.host). The
+  // draw runs inside a render-effect, so signals it reads repaint it — there is
+  // no imperative redraw handle; animation drives a signal the draw reads.
+  if (spec.tag === "canvas" && el instanceof HTMLCanvasElement && typeof host?.draw === "function") {
+    applyCanvasDraw(el, host.draw);
   }
 
   // Tooltip: wire the per-element manager API (host-realm data off spec.host).
@@ -441,28 +448,7 @@ export function applyElementSpec(el: HTMLElement, spec: ElementSpec): void {
   }
 
   if (typeof spec.controllerRef === "function") {
-    const controller = makeController(el);
-    // A canvas controller adds redraw() — re-invokes the draw callback (the
-    // animation seam: a pc-os/time frame/interval loop calls redraw() per tick).
-    // Build a CanvasController (which extends BoxController) when the element is
-    // a canvas with a draw callback; the ternary resolves to BoxController in
-    // both branches (CanvasController satisfies BoxController by extension), so
-    // controllerRef receives the correct base type for its generic slot.
-    let finalController: BoxController;
-    if (canvasDraw && el instanceof HTMLCanvasElement) {
-      // Typed as CanvasController to verify the shape, then widened to
-      // BoxController by the assignment — sound because CanvasController extends
-      // BoxController (types.ts line ~183). The canvasDraw closure is captured
-      // here; el is an HTMLCanvasElement by the instanceof guard above.
-      const canvasController: CanvasController = {
-        ...controller,
-        redraw: () => applyCanvasDraw(el, canvasDraw),
-      };
-      finalController = canvasController;
-    } else {
-      finalController = controller;
-    }
-    spec.controllerRef(finalController);
+    spec.controllerRef(makeController(el));
   }
 
   // Host-realm element hook (Window widget only). Read ONLY from the

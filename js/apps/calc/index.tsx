@@ -11,7 +11,8 @@
 // reproduces that exactly: the Window is sized to v1's measured 202×291 with a
 // zero-pad body, and an inner VStack mirrors `.calc-body` (200px, pad 10, gap 8).
 // Operator glyphs are the calculator's key LABELS (content), not chrome icons.
-import { Window, Label, Button, Grid, VStack, createSignal } from "pc-ui";
+import { Window, Label, Button, Grid, VStack } from "pc-ui";
+import { createSignal } from "solid";
 import type { StyleObject } from "pc-ui";
 import { createCalc } from "./engine.ts";
 

@@ -5,19 +5,23 @@
 // compartment's module map (by launch-visual.ts) and exposes exactly two
 // capabilities:
 //
-//   getSize(): { w: number; h: number }   — current canvas dimensions (CSS px)
-//   redraw(fn: (ctx: unknown) => void): void  — request one paint frame
+//   getSize(): { w: number; h: number }      — current canvas dimensions (CSS px)
+//   redraw(fn: (s: DrawSurface) => void): void  — request one paint frame
 //
-// The draw callback receives a FROZEN SURFACE (not the raw CanvasRenderingContext2D)
-// via `makeDrawSurface` from pc-ui-dom/primitives-impl.ts — the same sanitization
-// the windowed Canvas primitive uses. The surface has NO `.canvas` property, so
-// a wallpaper draw callback cannot walk `ctx.canvas.ownerDocument.defaultView`
-// to reach the host realm (the vector a raw ctx would expose).
+// The draw callback receives a FROZEN DrawSurface (not the raw
+// CanvasRenderingContext2D) via `makeDrawSurface` from pc-ui-dom/primitives-impl
+// .ts — the same sanitization the windowed Canvas primitive uses. The surface
+// has NO `.canvas` property, so a wallpaper draw callback cannot walk
+// `ctx.canvas.ownerDocument.defaultView` to reach the host realm (the vector a
+// raw ctx would expose). Unlike the windowed Canvas (whose draw is reactive),
+// the visual-kind surface has no Solid render tree — apps run via start/stop, so
+// redraw(fn) is the imperative paint primitive a pc-os/time loop drives.
 //
 // Each visual launch creates a FRESH instance of this facade bound to its own
 // canvas element (buildCanvasFacade in launch-visual.ts). The instance is
 // hardened before insertion into the module map.
 import { makeDrawSurface } from "/js/lib/pc-ui-dom/primitives-impl.ts";
+import type { DrawSurface } from "/js/lib/pc-ui/types.ts";
 
 /** Resolved canvas dimensions in CSS pixels. */
 export interface CanvasSize {
@@ -30,11 +34,11 @@ export interface CanvasFacade {
   /** Current canvas dimensions (CSS pixels). Re-read each draw frame to handle resize. */
   getSize(): CanvasSize;
   /**
-   * Invoke `fn` with a frozen draw surface (NOT the raw CanvasRenderingContext2D).
-   * The surface exposes only safe 2D drawing methods and props — no `.canvas`
-   * property, so the host-realm escape chain is severed.
+   * Invoke `fn` with a frozen {@link DrawSurface} (NOT the raw
+   * CanvasRenderingContext2D). The surface exposes only safe 2D drawing methods
+   * and props — no `.canvas` property, so the host-realm escape chain is severed.
    */
-  redraw(fn: (ctx: unknown) => void): void;
+  redraw(fn: (s: DrawSurface) => void): void;
 }
 
 /**
@@ -51,7 +55,7 @@ export function buildCanvasFacade(canvas: HTMLCanvasElement): CanvasFacade {
       // Read backing-store dimensions (set by the DPR-aware resize observer).
       return { w: canvas.width, h: canvas.height };
     },
-    redraw(fn: (ctx: unknown) => void): void {
+    redraw(fn: (s: DrawSurface) => void): void {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       try {

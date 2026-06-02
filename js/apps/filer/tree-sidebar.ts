@@ -10,7 +10,8 @@
 // subfolders — each load probes one level deep so childless folders are leaves.
 // State (the node map / loaded / expanded sets) is plain bookkeeping; a version
 // signal triggers the reactive re-render so those reads don't create cycles.
-import { createSignal, Tree } from "pc-ui";
+import { Tree } from "pc-ui";
+import { createSignal } from "solid";
 import type { TreeNode, WidgetTree } from "pc-ui";
 import { list as vfsList } from "pc-os/vfs";
 

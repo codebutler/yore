@@ -1,52 +1,19 @@
-import { createRenderer, ErrorBoundary } from "/vendor/solid/solid.mjs";
+import { ErrorBoundary } from "solid";
 import { withActiveCss, activeCss, getActiveCss } from "./active-emotion.ts";
 import { globalCss } from "./global-emotion.ts";
 import { applyElementSpec } from "./primitives-impl.ts";
+import { effect, memo, createComponent, insert, spread, mergeProps, render } from "./renderer-instance.ts";
 import type { ElementSpec } from "/js/lib/pc-ui/primitives.ts";
 import type { StyleObject, StyleValue } from "/js/lib/pc-ui/types.ts";
 
-// Solid universal renderer wired to real DOM node ops. Host-realm code: the
-// app compartment never imports this — it builds its widget tree by calling
-// the host-instantiated pc-ui primitives (which run here, host-side), so all
+// Host-realm rendering. The single Solid universal renderer lives in
+// renderer-instance.ts (so primitives-impl.ts can reach `effect` without a
+// cycle); this module owns realize() / mountWidget() / mountInBody(). The app
+// compartment never imports either — it builds its widget tree by calling the
+// host-instantiated pc-ui primitives (which run here, host-side), so all
 // reactivity is created in the host's single Solid instance (Phase 0 spike
-// gate B). The renderer is "universal" so a canvas backend can swap node ops
-// later without touching widget code.
-//
-// `createRenderer` comes from the `// @ts-nocheck` vendor bundle (typed any),
-// so the option callbacks carry explicit param types here under strict TS.
-const r = createRenderer({
-  createElement: (tag: string): Node => document.createElement(tag),
-  createTextNode: (t: string): Node => document.createTextNode(t),
-  replaceText: (node: Node, t: string): void => {
-    // Solid only calls replaceText on nodes it created via createTextNode.
-    if (!(node instanceof Text)) return;
-    node.data = t;
-  },
-  setProperty: (node: Node, name: string, value: unknown): void => {
-    // Solid only calls setProperty on nodes it created via createElement.
-    if (!(node instanceof Element)) return;
-    if (name === "class") node.setAttribute("class", String(value));
-    else if (name.startsWith("on") && typeof value === "function") {
-      // value is Function; EventListener is the narrowest DOM event-handler type.
-      // value is a function (guarded above); EventListener is the narrowest DOM type.
-      // oxlint-disable-next-line typescript/consistent-type-assertions
-      node.addEventListener(name.slice(2).toLowerCase(), value as EventListener);
-    } else if (value == null) node.removeAttribute(name);
-    else node.setAttribute(name, String(value));
-  },
-  insertNode: (parent: Node, node: Node, anchor?: Node): void => {
-    parent.insertBefore(node, anchor ?? null);
-  },
-  removeNode: (parent: Node, node: Node): void => {
-    parent.removeChild(node);
-  },
-  isTextNode: (node: Node): boolean => node.nodeType === 3,
-  getParentNode: (node: Node): Node | undefined => node.parentNode ?? undefined,
-  getFirstChild: (node: Node): Node | undefined => node.firstChild ?? undefined,
-  getNextSibling: (node: Node): Node | undefined => node.nextSibling ?? undefined,
-});
-
-export const { effect, memo, createComponent, insert, spread, mergeProps } = r;
+// gate B).
+export { effect, memo, createComponent, insert, spread, mergeProps };
 
 // Realize an inert widget spec (the plain DATA an app's primitives emit) into a
 // host DOM node. This is the ONE place DOM is created. Primitives return specs,
@@ -253,7 +220,7 @@ export function mountWidget(
   // to control-flow analysis. At runtime createRoot calls the callback
   // synchronously, so disposer is always set. The ?? fallback makes the type
   // () => void without a cast; the no-op branch is dead code at runtime.
-  const dispose = withActiveCss(css, () => r.render(treeBuilder, shadowRoot) ?? (() => {}));
+  const dispose = withActiveCss(css, () => render(treeBuilder, shadowRoot) ?? (() => {}));
   return dispose;
 }
 

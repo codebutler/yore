@@ -21,7 +21,7 @@
 // stays open), Escape / blur cancels. v1 claimed Enter/Escape through the
 // keyboard broker (on top of the host's window handler); v2 handles them on the
 // Input's own onKeyDown + stopPropagation, so they never reach the host.
-import { createSignal as _createSignal } from "/vendor/solid/solid.mjs";
+import { createSignal as _createSignal } from "solid";
 import { Box, Text, Input } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
 import { stat as vfsStat } from "/js/vfs/index.js";

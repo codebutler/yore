@@ -25,7 +25,7 @@
 // rubber-band select, inline rename, alias/shared corner-mark overlays,
 // arrow-key tile navigation, and the list view's own per-row context menu (a
 // right-click in list mode currently routes to the folder-background menu).
-import { createSignal as _createSignal, createEffect, onCleanup } from "/vendor/solid/solid.mjs";
+import { createSignal as _createSignal, createEffect, onCleanup } from "solid";
 import { Box, Text, Image } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
 import { Table, type TableColumn } from "/js/lib/pc-ui-dom/widgets/table.tsx";

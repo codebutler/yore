@@ -36,7 +36,7 @@ import { projectEvent, safeInvoke } from "/js/lib/pc-ui-dom/primitives-impl.ts";
 // createSignal/createEffect resolve to (pc-ui re-exports it from here). Used for
 // the reactive `dirty` flag: a host effect toggles [data-dirty] when the app's
 // dirty accessor changes, exactly as a function-child becomes a reactive slot.
-import { createEffect } from "/vendor/solid/solid.mjs";
+import { createEffect } from "solid";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
 import {
   registerWindow,

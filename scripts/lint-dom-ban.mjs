@@ -99,11 +99,9 @@ function insideWebviewOnLoad(node) {
   return fn != null;
 }
 
-const ALLOWED_BARE = /^(pc-ui|pc-os|pc-os-widgets)(\/.*)?$/;
-// Absolute vendor paths permitted in compartment/app source. /vendor/solid is
-// the one shared host Solid instance; apps that import reactivity directly (not
-// via the pc-ui barrel) use this path.
-const ALLOWED_ABSOLUTE = new Set(["/vendor/solid/solid.mjs"]);
+// Bare specifiers permitted in compartment/app source: the pc-* SDK surfaces +
+// the vendored Solid runtime exposed through the module map.
+const ALLOWED_BARE = /^(pc-ui|pc-os|pc-os-widgets|solid)(\/.*)?$/;
 
 export function lintSource(code, filePath) {
   if (!isScopedFile(filePath)) return [];
@@ -299,7 +297,7 @@ export function lintSource(code, filePath) {
       // an explicitly whitelisted absolute vendor path (ALLOWED_ABSOLUTE).
       // Rejected: parent-escaping relatives (../…), other absolute /js or
       // /vendor paths, and any other bare specifier (sibling apps, system).
-      const ok = spec.startsWith("./") || ALLOWED_BARE.test(spec) || ALLOWED_ABSOLUTE.has(spec);
+      const ok = spec.startsWith("./") || ALLOWED_BARE.test(spec);
       if (!ok) {
         findings.push({
           file: filePath,
@@ -317,7 +315,7 @@ export function lintSource(code, filePath) {
         ts.isStringLiteral(node.arguments[0])
       ) {
         const spec = node.arguments[0].text;
-        if (!(spec.startsWith("./") || ALLOWED_BARE.test(spec) || ALLOWED_ABSOLUTE.has(spec))) {
+        if (!(spec.startsWith("./") || ALLOWED_BARE.test(spec))) {
           findings.push({
             file: filePath,
             line: lineOf(node),

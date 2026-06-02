@@ -4,7 +4,8 @@
 // boundary that throw escapes the app's Solid root as an uncaught error and can
 // crash the shared host instance; with the boundary it must render the in-window
 // BrokenAppFrame ("Something went wrong") and leave other windows alone.
-import { Window, Label, createEffect } from "pc-ui";
+import { Window, Label } from "pc-ui";
+import { createEffect } from "solid";
 
 export function App() {
   createEffect(() => {

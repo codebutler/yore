@@ -3,7 +3,8 @@
 // Owns a path-history stack (so Back/Forward/Up are exercised); FolderView lists
 // the current path, PathBar drives navigation. Proves reactive navigation,
 // vfs.subscribe live updates, selection, and the path-bar crumbs/type-a-path.
-import { Window, Box, FolderView, PathBar, createSignal } from "pc-ui";
+import { Window, Box, FolderView, PathBar } from "pc-ui";
+import { createSignal } from "solid";
 import type { FolderEntry } from "pc-ui";
 
 export function App() {

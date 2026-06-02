@@ -3,7 +3,7 @@ import * as jsxRuntime from "/js/lib/pc-ui/jsx-runtime.ts";
 // Solid reactivity is listed as an explicit dependency so compartment code can
 // import it directly from the vendor path instead of going through the pc-ui
 // barrel. One host instance is shared across all realms.
-import * as solid from "/vendor/solid/solid.mjs";
+import * as solid from "solid";
 import * as pcosMenu from "/js/lib/pc-os/menu.ts";
 import * as pcosVfs from "/js/lib/pc-os/vfs.ts";
 import * as pcosDialog from "/js/lib/pc-os/dialog.ts";
@@ -39,10 +39,10 @@ export function buildModuleMap(appId: string): Record<string, object> {
   return {
     "pc-ui": pcui,
     "/js/lib/pc-ui/jsx-runtime": jsxRuntime,
-    // Solid reactivity — the one host Solid instance shared across realms.
-    // Listed here so compartment code can import it directly from the vendor
-    // path rather than going through the pc-ui barrel.
-    "/vendor/solid/solid.mjs": solid,
+    // Solid reactivity — the one host Solid instance, shared across realms.
+    // Compartment code imports it as the bare "solid" specifier (never through
+    // the pc-ui barrel); host modules resolve the same specifier via the import map.
+    "solid": solid,
     "pc-os/menu": pcosMenu,
     "pc-os/vfs": pcosVfs,
     "pc-os/dialog": pcosDialog,

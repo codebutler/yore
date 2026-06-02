@@ -3,7 +3,8 @@
 // (resolved promise value) is reported reactively. Proves the imperative dialog
 // facade works end-to-end across the membrane: modal Window + button/Enter/Esc
 // resolution.
-import { Window, Box, Button, Text, createSignal } from "pc-ui";
+import { Window, Box, Button, Text } from "pc-ui";
+import { createSignal } from "solid";
 import { alertDialog, confirmDialog, promptDialog } from "pc-os/dialog";
 
 export function App() {

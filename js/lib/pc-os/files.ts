@@ -12,7 +12,7 @@
 // folder descends; select + Open resolves it). DEFERRED: save mode (a filename
 // field + folder pick), selectableTypes filtering, multi-select. Faithful to v1
 // pickPath's open flow + the file-picker chrome (PathBar + bordered folder view).
-import { createSignal } from "/vendor/solid/solid.mjs";
+import { createSignal } from "solid";
 import { Box, PathBar, FolderView } from "/js/lib/pc-ui/index.ts";
 import type { FolderEntry } from "/js/lib/pc-ui/index.ts";
 import { customDialog } from "/js/lib/pc-os/dialog.ts";

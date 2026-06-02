@@ -165,9 +165,23 @@ function checkR1(sf, findings, filePath) {
   walk(sf);
 }
 
+// Calendar-name heuristic: a string whose value consists solely of ASCII
+// letters (no digits, hyphens, parens, spaces) and is ≤12 chars — matches
+// month/weekday names ("S", "Jan", "January") but not color strings
+// ("rgb(31,95,191)"), icon names ("settings-cog"), or TypeScript variant
+// strings in arrays whose variable name does NOT include a calendar keyword.
+const CALENDAR_VAR_RE = /month|week|day|dow|calendar/i;
+function isCalendarString(text) {
+  return /^[A-Za-z]{1,12}$/.test(text);
+}
+
 /**
- * R3: Array literal with ≥7 string elements in a const/let variable or as a
- * direct expression in a non-test file. Catches hardcoded month/weekday arrays.
+ * R3: Module-scope array of ≥7 calendar-name strings (month/weekday). Catches
+ * hardcoded month/weekday literal arrays that should use Intl.DateTimeFormat.
+ * Narrowed to only fire when EITHER the variable name contains a calendar
+ * keyword (month/week/day/dow/calendar) OR ALL string elements look like
+ * calendar names (ASCII-letters-only, ≤12 chars). Game color arrays,
+ * icon-name arrays, and typed-union variant arrays are exempt.
  * Hard rule.
  */
 function checkR3(sf, findings, filePath) {
@@ -176,15 +190,25 @@ function checkR3(sf, findings, filePath) {
     if (ts.isArrayLiteralExpression(node)) {
       const strElems = node.elements.filter((e) => ts.isStringLiteral(e));
       if (strElems.length >= 7) {
-        // Only flag when the parent is a variable declaration or export, not a
-        // call argument (e.g. openMenu([...items])). Module-scope arrays are
-        // the problem.
         const p = node.parent;
         const isModuleLevel =
           ts.isVariableDeclaration(p) ||
           (ts.isPropertyAssignment(p) &&
             ts.isVariableDeclaration(p.parent?.parent ?? {}));
-        if (isModuleLevel) {
+        // Narrow: only flag when variable name suggests calendar data OR ALL
+        // string values look like calendar names (pure ASCII letters, ≤12 chars).
+        // Guarded (not early-returned) so the walk always recurses into children.
+        let varName = "";
+        if (ts.isVariableDeclaration(p) && ts.isIdentifier(p.name)) {
+          varName = p.name.text;
+        }
+        const hasCalendarVarName = CALENDAR_VAR_RE.test(varName);
+        // Calendar arrays have exactly 7 (days of week) or 12 (months) elements.
+        const isCalendarSize = strElems.length === 7 || strElems.length === 12;
+        const allLookLikeCalendarNames = isCalendarSize && strElems.every(
+          (e) => isCalendarString(e.text),
+        );
+        if (isModuleLevel && (hasCalendarVarName || allLookLikeCalendarNames)) {
           findings.push({
             rule: "R3",
             severity: "error",

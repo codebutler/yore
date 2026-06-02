@@ -38,6 +38,7 @@
       "/vendor/*": ["./vendor/*"],
       "/js/*": ["./js/*"],
       "solid": ["./js/lib/solid.ts"],
+      "temporal": ["./js/lib/temporal.ts"],
       "pc-ui": ["./js/lib/pc-ui/index.ts"],
       "pc-ui/*": ["./js/lib/pc-ui/*"],
       "pc-os/storage": ["./js/types/pc-os-storage.d.ts"],

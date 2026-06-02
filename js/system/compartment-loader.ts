@@ -5,8 +5,9 @@
 // A unit's .tsx/.ts source is fetched (?raw=1 → untranspiled) and transpiled to
 // CommonJS host-side, then evaluated inside a SES Compartment whose only
 // reachable capabilities are (a) a per-id forwarding `console`, (b) the
-// locale-only `Intl` intrinsic, (c) any `extraGlobals` the caller endows, and
-// (d) the supplied module map. The compartment has no document/window/fetch/
+// locale-only `Intl` intrinsic, (c) the frozen 2003-pinned `Temporal` (its `Now`
+// reflects the pinned instant), (d) any `extraGlobals` the caller endows, and
+// (e) the supplied module map. The compartment has no document/window/fetch/
 // indexedDB (gate D) — only mapped specifiers and the unit's OWN relative
 // modules (a unit is multi-file: index.tsx + engine.ts + …) cross the membrane.
 //
@@ -29,6 +30,7 @@
 
 import { Compartment, harden } from "/vendor/ses/ses.mjs";
 import { transpileToCjs } from "./transpile.ts";
+import { Temporal } from "./tamed-temporal.ts";
 
 const isRelative = (spec: string): boolean => spec.startsWith("./") || spec.startsWith("../");
 
@@ -110,7 +112,9 @@ export interface CompartmentLoadOptions {
  *
  * Intl is endowed for ALL units (a frozen, locale-only intrinsic — no host/DOM
  * reach — that SES omits by default) so unit code can format dates/numbers
- * directly.
+ * directly. Temporal is likewise endowed: the frozen vendored polyfill with a
+ * 2003-pinned `Now` (see tamed-temporal.ts), so Temporal.Now.plainDateISO() et
+ * al. read the pinned instant rather than the real clock.
  */
 export async function loadCompartmentModule(
   opts: CompartmentLoadOptions,
@@ -132,7 +136,7 @@ export async function loadCompartmentModule(
   // Compartment comes from ses.mjs (allowJs, checkJs:false) → typed any; the
   // constructor accepts any argument shape without a cast.
   const compartment = new Compartment({
-    globals: { console: makeConsole(id), Intl, ...extraGlobals },
+    globals: { console: makeConsole(id), Intl, Temporal, ...extraGlobals },
     __options__: true,
   });
 

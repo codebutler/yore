@@ -83,11 +83,21 @@ prove (drag a pin; does the menu cover the bar?).
   with a counts header + top-issues list. This is the durable fix backlog.
 
 ### 4. FIX to zero, then re-audit
-Work the punch-list (highest severity first), and **verify each fix by a real
-side-by-side render the user can eyeball** — never a self-graded %. A surface is
+Work the punch-list (highest severity first), and **verify each fix by the step-2
+checks** (pixel-diff + measure + spurious-scan) — never a self-graded %. A surface is
 "done" only when a re-run audit shows `divergent + missing + faked = 0` (deferrals
 must be explicit + backlog-logged with a named gate, e.g. "tray EQ bars gated on
 the Amp port") — and the user agrees it matches.
+
+**Visual-clean is NOT done — also EXERCISE every interactive element.** The pixel
+checks can't see a dead click or a menu hidden behind the bar. Before "done":
+click every button/icon, right-click every surface, open every menu + select every
+item, drag every draggable — and assert the action fires, the result is correct,
+and nothing is z-occluded. The taskbar shipped pixel-clean with a no-op quick-launch
+click and a context menu rendered *behind* the bar (a float z-index below the
+taskbar's); only clicking caught them. v1 menus are `z-index:110000` (above the
+bar); only the Start menu sits at `--z-modal` (below, to emerge from behind it) —
+do not lump all floats at one z.
 
 ## Notes for the orchestrator
 - This is read-only of code (it writes only the report doc). NEVER run it

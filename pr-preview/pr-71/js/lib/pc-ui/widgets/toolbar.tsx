@@ -35,11 +35,7 @@ export function Toolbar(props: ToolbarProps = {}): ElementSpec {
     ...toolbarRecipe({ variant: props.variant ?? "default", size: props.density ?? "default" }),
     ...props.style,
   };
-  // JSX <Box> routes through jsx(Box, props) → Box(props) → the SAME inert spec
-  // a direct Box({…}) call produced (role/style/children projected identically).
-  const spec = <Box role="toolbar" style={style}>{props.children}</Box>;
-  // [data-toolbar] is the query hook (window chrome / tests find the strip);
-  // Box's spec builder only carries the BOX_ATTRS allowlist, so stamp it here.
-  spec.attrs = { ...spec.attrs, "data-toolbar": "" };
-  return spec;
+  // [data-toolbar] is the query hook (window chrome / tests find the strip), set
+  // directly on the Box JSX.
+  return <Box role="toolbar" style={style} data-toolbar="">{props.children}</Box>;
 }

@@ -46,8 +46,6 @@ import {
 } from "../recipes/autocomplete.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
-const ROOT_ATTR = "data-autocomplete";
-
 export interface AutocompleteProps {
   // The current query text (drives the field value).
   value: string;
@@ -127,10 +125,10 @@ export function Autocomplete(props: AutocompleteProps): ElementSpec {
 
   // v1's gallery stage centers the autocomplete (flex center + 6px pad); the v2
   // cell does NOT, so the root wrapper replicates that placement. The
-  // [data-autocomplete] hook lives here (Box's builder only carries BOX_ATTRS,
-  // so it's stamped after build — the Sidebar/Toolbar/ColorPicker idiom).
-  const root: ElementSpec = (
+  // [data-autocomplete] hook is set directly on the Box JSX.
+  return (
     <Box
+      data-autocomplete=""
       style={{
         width: "100%",
         height: "100%",
@@ -145,6 +143,4 @@ export function Autocomplete(props: AutocompleteProps): ElementSpec {
       {box}
     </Box>
   );
-  root.attrs = { ...root.attrs, [ROOT_ATTR]: "" };
-  return root;
 }

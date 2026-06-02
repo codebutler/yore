@@ -17,8 +17,8 @@
 //
 // Token-only colors that flip with light/dark automatically — NO per-app
 // @media (prefers-color-scheme) override (css-model rule). The descendant
-// selector keys off the message marker (data-form-message) stamped by
-// widgets/form-field.ts, kept in sync with MESSAGE_ATTR there.
+// selector keys off the message marker (data-form-message) inlined as a
+// literal in widgets/form-field.tsx.
 import { defineRecipe } from "../recipe.ts";
 
 export const formFieldRecipe = defineRecipe({

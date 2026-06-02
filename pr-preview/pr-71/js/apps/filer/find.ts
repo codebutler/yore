@@ -174,18 +174,22 @@ export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFi
 
   const render = (): WidgetTree => {
     if (!open()) return null;
+    // data-*/aria- hooks are declared at construction in each widget's props bag
+    // (Box/Input forward them into the emitted spec's attrs).
     const closeBtn = Box({
       role: "button",
       tabIndex: 0,
       style: CLOSE_STYLE,
+      "aria-label": "Close find",
+      "data-find-close": "",
       onClick: () => close(),
       children: Icon({ name: "px-close", size: 14 }),
     });
-    closeBtn.attrs = { ...closeBtn.attrs, "aria-label": "Close find", "data-find-close": "" };
     const input = Input({
       type: "search",
       placeholder: "Find",
       autofocus: true,
+      "data-find-input": "",
       style: INPUT_STYLE,
       onInput: (v: string) => void runSearch(v),
       onKeyDown: (e: KeyboardEvent) => {
@@ -196,9 +200,9 @@ export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFi
         }
       },
     });
-    input.attrs = { ...input.attrs, "data-find-input": "" };
     const bar = Box({
       style: BAR_STYLE,
+      "data-find-bar": "",
       children: [
         Icon({ name: "px-search", size: 14, style: { flex: "0 0 auto", color: "rgb(var(--c-fg) / 0.6)" } }),
         input,
@@ -206,7 +210,6 @@ export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFi
         closeBtn,
       ],
     });
-    bar.attrs = { ...bar.attrs, "data-find-bar": "" };
     return bar;
   };
 

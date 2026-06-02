@@ -49,23 +49,16 @@ export function AppRoot(props: AppRootProps): ElementSpec {
   // They are valid style keys ("--cb-titlebar-bg": "rgb(...)") that emotion
   // emits verbatim and that inherit into descendant Window chrome.
   const style: StyleObject = { ...props.theme, ...props.style };
-  // Authored as a <Box> wrapper. The marker datasets (data-app-root/-app-id) are
-  // NOT Box props, so they can't ride the JSX element — they're stamped onto the
-  // emitted spec afterward, exactly as before, keeping the spec output identical.
-  // `display: contents` would drop the box from layout, but Windows are
-  // position:absolute so the wrapper needs no geometry of its own; it stays a
-  // zero-impact block that simply scopes the inherited vars.
-  const spec = (
-    <Box class={props.class} style={style}>
+  // Authored as a <Box> wrapper carrying the marker datasets directly on JSX
+  // (Box forwards data-* into the emitted attrs). `display: contents` would drop
+  // the box from layout, but Windows are position:absolute so the wrapper needs
+  // no geometry of its own; it stays a zero-impact block that simply scopes the
+  // inherited vars.
+  return (
+    <Box class={props.class} style={style} data-app-root="" data-app-id={props.id}>
       {props.children}
     </Box>
   );
-  spec.attrs = {
-    ...spec.attrs,
-    [APP_ROOT_ATTR]: "",
-    [APP_ID_ATTR]: props.id,
-  };
-  return spec;
 }
 
 // Is this spec an AppRoot (already wrapped)? Used by the system's implicit-wrap

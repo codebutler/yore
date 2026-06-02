@@ -13,10 +13,9 @@
 // data-* is the query/selector surface, never a .cb-*/tag hook).
 //
 // The descendant selectors key off the SidebarSection/SidebarItem data hooks
-// (data-sidebar-section / data-sidebar-item), kept in sync with widgets/
-// sidebar.ts (SECTION_ATTR / ITEM_ATTR there). defineRecipe applies the size
-// axis after the variant axis, but the two write disjoint selectors, so order
-// is moot.
+// (data-sidebar-section / data-sidebar-item inlined as literals in the widget).
+// defineRecipe applies the size axis after the variant axis, but the two write
+// disjoint selectors, so order is moot.
 import { defineRecipe } from "../recipe.ts";
 
 export const sidebarRecipe = defineRecipe({

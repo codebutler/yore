@@ -15,8 +15,8 @@
 //   width  — convenience for the common fixed-width case (else use `style`).
 //
 // Composes progressTrackRecipe / progressValueRecipe (recipes/progress.ts) over
-// Boxes; carries a [data-progress] query hook (Box only carries BOX_ATTRS, so it
-// is stamped here — same idiom as Statusbar/Toolbar). Pure data builder, no DOM.
+// Boxes; carries a [data-progress] query hook set directly on the track Box JSX.
+// Pure data builder, no DOM.
 import { Box } from "../primitives.ts";
 import {
   progressTrackRecipe,
@@ -57,15 +57,12 @@ export function Progress(props: ProgressProps = {}): ElementSpec {
     ...props.style,
   };
 
-  const spec = (
-    <Box style={trackStyle}>
+  // [data-progress] is the query hook, set directly on the track Box JSX.
+  return (
+    <Box style={trackStyle} data-progress="">
       {indeterminate ? null : (
         <Box style={{ ...progressValueRecipe(), width: `${frac * 100}%` }} />
       )}
     </Box>
   );
-  // [data-progress] is the query hook (Box's spec builder only carries the
-  // BOX_ATTRS allowlist, so stamp it directly — same idiom as Statusbar).
-  spec.attrs = { ...spec.attrs, "data-progress": "" };
-  return spec;
 }

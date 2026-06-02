@@ -138,8 +138,10 @@ export function Spreadsheet(props: SpreadsheetProps): ElementSpec {
   );
 
   // Root fills the host and centers the grid (mirrors v1's centered gallery cell).
-  const spec = (
+  // [data-spreadsheet] is set directly on the root Box JSX.
+  return (
     <Box
+      data-spreadsheet=""
       style={{
         width: "100%",
         height: "100%",
@@ -153,6 +155,4 @@ export function Spreadsheet(props: SpreadsheetProps): ElementSpec {
       {grid}
     </Box>
   );
-  spec.attrs = { ...spec.attrs, "data-spreadsheet": "" };
-  return spec;
 }

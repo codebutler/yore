@@ -54,8 +54,6 @@ import { Box } from "../primitives.ts";
 import { dialogButtonRecipe } from "../recipes/dialog.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
-const ROOT_ATTR = "data-dialog";
-
 export type DialogButtonKind = "default" | "primary" | "danger";
 
 export interface DialogButton {
@@ -152,9 +150,11 @@ export function Dialog(props: DialogProps = {}): ElementSpec {
   // At 288px the frame fills the cell's inner width (300px cell − 2×6px stage
   // pad) exactly, matching v1's measured 288px box (left border x=6 → right
   // border x=293, + the 2px accent shadow).
-  const root = (
+  // The [data-dialog] hook is set directly on the root Box JSX.
+  return (
     // ── Window frame → titlebar / body region ───────────────────────────────
     <Box
+      data-dialog=""
       style={{
         width: `${width}px`,
         // Real-chrome clamp (cb-dialog.css min-width 280 / max-width 440); inert
@@ -256,9 +256,4 @@ export function Dialog(props: DialogProps = {}): ElementSpec {
       </Box>
     </Box>
   );
-
-  // The [data-dialog] hook lives on the root (the Box builder only carries
-  // BOX_ATTRS, so it's stamped after build — the ColorPicker/Sidebar idiom).
-  root.attrs = { ...root.attrs, [ROOT_ATTR]: "" };
-  return root;
 }

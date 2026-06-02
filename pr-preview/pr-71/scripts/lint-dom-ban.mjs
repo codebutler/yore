@@ -328,6 +328,202 @@ export function lintSource(code, filePath) {
   return findings;
 }
 
+// ───────────────────────────────────────────────────────────────────────────
+// Project-rule scan (REPORT MODE — counts + lists, never affects exit code).
+//
+// Surfaces v2-convention violations the #22 cleanup will remove. These are
+// intentionally NOT thrown: the gate stays green until the existing debt is
+// cleared, then we flip these to errors (raise their count into the exit path).
+//
+//   (a) post-hoc-attrs    — `spec.attrs = …` / `x.attrs = …` stamping after a
+//                           spec is built. Attrs should be declared on the spec
+//                           at construction, not mutated in place afterward.
+//   (b) history-comment   — mistake/parity-debt comment markers ("was X",
+//                           "(was ", "DEAD CSS", "Lessons-from-v1",
+//                           "legacy path"). v1-narrative the rebuilt code
+//                           shouldn't carry forward.
+//   (c) adhoc-style-spread — an object literal in a STYLE context (var :StyleObject,
+//                           `style`/`*Style` const, or a `style` JSX attr / prop)
+//                           assembled from 3+ `...spread`s. Should be a recipe().
+//   (d) cb-px-classname   — a `cb-*` / `px-*` string literal used as a `class` /
+//                           `className` value in a pc-ui(.tsx) widget. v2 styling
+//                           is emotion + data-* hooks, never legacy classnames.
+//                           (Comments and Icon glyph-NAMES like "px-folder" are
+//                           NOT flagged — only real class values.)
+// ───────────────────────────────────────────────────────────────────────────
+
+// v2 source the project rules apply to (skip declarations, tests, and the
+// SES negative-test fixture — none are convention-bearing app/widget source).
+function isProjectRuleFile(file) {
+  const f = file.split(sep).join("/");
+  if (f.endsWith(".d.ts")) return false;
+  if (isTestFile(f)) return false;
+  if (f.includes("/apps/hello-evil/")) return false;
+  return (
+    f.includes("js/apps/") ||
+    f.includes("js/lib/pc-ui/") ||
+    f.includes("js/lib/pc-ui-dom/") ||
+    f.includes("js/lib/pc-os/") ||
+    f.includes("js/lib/pc-os-widgets/")
+  );
+}
+// Rule (d) is scoped to the pc-ui WIDGET tree only (the task's "pc-ui .tsx").
+function isPcUiWidgetFile(file) {
+  const f = file.split(sep).join("/");
+  return (
+    f.endsWith(".tsx") &&
+    (f.includes("js/lib/pc-ui/") || f.includes("js/lib/pc-ui-dom/"))
+  );
+}
+
+// Markers (b) — matched against COMMENT text only (so prose in a string literal
+// or a legit identifier never trips it). The bare "was <word>" form is the
+// v1-narrative tell ("X was Y", "(was Z)"); the rest are fixed phrases.
+const HISTORY_MARKERS = [
+  { re: /\bdead css\b/i, label: '"DEAD CSS"' },
+  { re: /lessons-from-v1/i, label: '"Lessons-from-v1"' },
+  { re: /\(was\s/i, label: '"(was "' },
+  { re: /\blegacy path\b/i, label: '"legacy path"' },
+  { re: /\bwas\s+[A-Za-z]/i, label: '"was X"' },
+];
+
+// Does this object-literal node sit in a STYLE context? (rule c)
+function isStyleContext(node, sf) {
+  const p = node.parent;
+  if (!p) return false;
+  // const style: StyleObject = { … }  /  const fooStyle = { … }
+  if (ts.isVariableDeclaration(p) && ts.isIdentifier(p.name)) {
+    if (p.type && p.type.getText(sf).includes("StyleObject")) return true;
+    if (/style$/i.test(p.name.text)) return true;
+  }
+  // <El style={{ … }}>
+  if (ts.isJsxExpression(p) && p.parent && ts.isJsxAttribute(p.parent)) {
+    return p.parent.name.getText() === "style";
+  }
+  // { style: { … } }
+  if (ts.isPropertyAssignment(p) && p.name && p.name.getText() === "style") return true;
+  // (… as StyleObject)
+  if (ts.isAsExpression(p) && p.type && p.type.getText(sf).includes("StyleObject")) return true;
+  return false;
+}
+
+// Is `str` (a StringLiteral / first template span text) a class value? I.e. the
+// value of a `class`/`className` JSX attribute or object property. (rule d)
+function isClassValue(node) {
+  const p = node.parent;
+  if (!p) return false;
+  // class="cb-x" / className="px-y"
+  if (ts.isJsxAttribute(p) && p.name && /^class(Name)?$/.test(p.name.getText())) return true;
+  // class={"cb-x"} / className={"px-y"}
+  if (
+    ts.isJsxExpression(p) &&
+    p.parent &&
+    ts.isJsxAttribute(p.parent) &&
+    /^class(Name)?$/.test(p.parent.name.getText())
+  ) {
+    return true;
+  }
+  // { class: "cb-x" } / { className: "px-y" }
+  if (ts.isPropertyAssignment(p) && p.name && /^class(Name)?$/.test(p.name.getText())) return true;
+  return false;
+}
+
+const PROJECT_RULES = ["post-hoc-attrs", "history-comment", "adhoc-style-spread", "cb-px-classname"];
+
+// Returns { rule, file, line, message }[] — all report-only.
+export function projectRuleScan(code, filePath) {
+  if (!isProjectRuleFile(filePath)) return [];
+  const findings = [];
+  const sf = ts.createSourceFile(
+    filePath,
+    code,
+    ts.ScriptTarget.Latest,
+    /* setParentNodes */ true,
+    filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  if (sf.parseDiagnostics && sf.parseDiagnostics.length > 0) return []; // lintSource already reports the parse failure
+  const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+  const pcUiWidget = isPcUiWidgetFile(filePath);
+
+  function walk(node) {
+    // (a) post-hoc-attrs: `<anything>.attrs = …` assignment.
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isPropertyAccessExpression(node.left) &&
+      node.left.name.text === "attrs"
+    ) {
+      findings.push({
+        rule: "post-hoc-attrs",
+        file: filePath,
+        line: lineOf(node),
+        message: `post-hoc spec stamping '${node.left.getText(sf)} = …' — declare attrs on the spec at construction`,
+      });
+    }
+
+    // (c) adhoc-style-spread: object literal in a style context with 3+ spreads.
+    if (ts.isObjectLiteralExpression(node)) {
+      const spreads = node.properties.filter((p) => ts.isSpreadAssignment(p)).length;
+      if (spreads >= 3 && isStyleContext(node, sf)) {
+        findings.push({
+          rule: "adhoc-style-spread",
+          file: filePath,
+          line: lineOf(node),
+          message: `ad-hoc style assembled from ${spreads} spreads — factor into a recipe()`,
+        });
+      }
+    }
+
+    // (d) cb-px-classname: a cb-*/px- string used as a class value (pc-ui widgets).
+    if (pcUiWidget && ts.isStringLiteral(node) && /^(cb-|px-)[a-z]/.test(node.text) && isClassValue(node)) {
+      findings.push({
+        rule: "cb-px-classname",
+        file: filePath,
+        line: lineOf(node),
+        message: `legacy classname '${node.text}' — v2 styling uses emotion + data-* hooks, not cb-*/px- classes`,
+      });
+    }
+
+    ts.forEachChild(node, walk);
+  }
+  walk(sf);
+
+  // (b) history-comment: scan COMMENT ranges (leading + trailing) across the
+  // file text. Walking comments via the scanner avoids matching prose inside
+  // string literals or identifiers. Each comment is matched once per marker.
+  const seen = new Set();
+  const scanComments = (ranges) => {
+    if (!ranges) return;
+    for (const r of ranges) {
+      const key = `${r.pos}:${r.end}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const text = code.slice(r.pos, r.end);
+      const line = sf.getLineAndCharacterOfPosition(r.pos).line + 1;
+      for (const m of HISTORY_MARKERS) {
+        if (m.re.test(text)) {
+          findings.push({
+            rule: "history-comment",
+            file: filePath,
+            line,
+            message: `history/mistake comment marker ${m.label} — rebuilt v2 code should not carry v1 narrative`,
+          });
+          break; // one finding per comment is enough signal
+        }
+      }
+    }
+  };
+  // Visit every node and read the comment ranges attached around it.
+  const collectComments = (node) => {
+    scanComments(ts.getLeadingCommentRanges(code, node.getFullStart()));
+    scanComments(ts.getTrailingCommentRanges(code, node.end));
+    ts.forEachChild(node, collectComments);
+  };
+  collectComments(sf);
+
+  return findings;
+}
+
 function collect(dir, out) {
   let entries;
   try {
@@ -345,24 +541,51 @@ function collect(dir, out) {
 
 function main() {
   const root = process.cwd();
+  // pc-ui-dom is exempt from the DOM ban (it owns the renderer's DOM seam) but
+  // the project-rule REPORT covers it too — collect the full v2 tree once and
+  // let each pass apply its own scope filter (isScopedFile / isProjectRuleFile).
   const files = [];
-  for (const d of ["js/apps", "js/lib/pc-ui", "js/lib/pc-os", "js/lib/pc-os-widgets"]) {
+  for (const d of ["js/apps", "js/lib/pc-ui", "js/lib/pc-ui-dom", "js/lib/pc-os", "js/lib/pc-os-widgets"]) {
     collect(join(root, d), files);
   }
+
+  // ── Pass 1: DOM ban + import allowlist (HARD — exit 1 on any finding). ──
   let total = 0;
+  // ── Pass 2: project-rule convention REPORT (SOFT — never affects exit). ──
+  const ruleCounts = Object.fromEntries(PROJECT_RULES.map((r) => [r, 0]));
+  const ruleLines = [];
+
   for (const file of files) {
     const rel = relative(root, file);
-    const findings = lintSource(readFileSync(file, "utf8"), rel);
-    for (const f of findings) {
+    const code = readFileSync(file, "utf8");
+
+    for (const f of lintSource(code, rel)) {
       total++;
       console.error(`${f.file}:${f.line}  ${f.message}`);
     }
+
+    for (const f of projectRuleScan(code, rel)) {
+      ruleCounts[f.rule]++;
+      ruleLines.push(`  [${f.rule}] ${f.file}:${f.line}  ${f.message}`);
+    }
   }
+
+  // Report block (stdout — informational, gate-independent).
+  const ruleTotal = Object.values(ruleCounts).reduce((a, b) => a + b, 0);
+  console.log(`\nlint-dom-ban: project-rule report (REPORT MODE — not gating; flip to error after #22)`);
+  for (const r of PROJECT_RULES) console.log(`  ${r}: ${ruleCounts[r]}`);
+  console.log(`  total: ${ruleTotal}`);
+  if (ruleLines.length) {
+    console.log("");
+    for (const l of ruleLines) console.log(l);
+  }
+
+  // Exit code is governed ONLY by the hard DOM-ban pass.
   if (total) {
     console.error(`\nlint-dom-ban: ${total} finding(s)`);
     process.exit(1);
   }
-  console.log("lint-dom-ban: clean");
+  console.log("\nlint-dom-ban: clean");
 }
 
 if (import.meta.main) main();

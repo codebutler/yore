@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
+  // pc oxlint config.
+  //
+  // The default plugins (unicorn / typescript / oxc) are KEPT, and the `jsdoc`
+  // plugin is ADDED so JSDoc doc-comment problems on exported symbols surface
+  // in CI. The jsdoc rules run at WARN level (oxlint's default severity for the
+  // plugin's rules) — report mode: a malformed/mismatched doc comment is
+  // flagged but the `lint` gate's behavior is unchanged for clean code.
+  //
+  // NOTE: `bun run lint` runs `oxlint --max-warnings 0 js`, so this config only
+  // stays gate-neutral while the jsdoc rules report clean. They do today; if a
+  // future doc comment trips one, fix the comment (the point of surfacing it).
+  "plugins": ["unicorn", "typescript", "oxc", "jsdoc"]
+}

@@ -1,5 +1,5 @@
 // Sidebar / SidebarSection / SidebarItem — the left-rail category nav (spec
-// §UI custom-elements cb-sidebar; Phase 2 Task 5). Absorbs v1's
+// §UI custom-elements cb-sidebar). Absorbs v1's
 // <cb-sidebar> / <cb-sidebar-section> / <cb-sidebar-item> trio + css/
 // cb-sidebar.css into a Box-based family of pure data builders.
 //

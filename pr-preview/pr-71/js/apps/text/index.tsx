@@ -1,6 +1,6 @@
-// Text (Phase 4) — the v2 plain-text editor: a single document Window over the
-// pc-os/documents facade + the Window `document` titlebar seams. Proves the
-// single-window document lifecycle end to end:
+// Text — the v2 plain-text editor: a single document Window over the
+// pc-os/documents facade + the Window `document` titlebar seams. Implements
+// the single-window document lifecycle:
 //   • a draft is created (or restored) at launch; the titlebar shows the file
 //     glyph + non-uppercased filename (the reactive `label` accessor)
 //   • the first edit flips `edited` → the red close-button tint (`dirty` accessor)
@@ -82,7 +82,7 @@ export function App() {
   // content as its build-time value — keystrokes (which only setContent) leave
   // loadGen untouched, so the native textarea keeps its focus + caret.
   const [loadGen, setLoadGen] = createSignal(0);
-  let loaded = ""; // the content the current editor instance was seeded with
+  let loaded = ""; // initial content of the current editor instance
 
   async function load(p: string, seedEdited = false): Promise<void> {
     let body = "";

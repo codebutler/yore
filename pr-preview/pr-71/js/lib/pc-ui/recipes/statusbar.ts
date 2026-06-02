@@ -1,5 +1,5 @@
 // Statusbar recipe — the OS-standard window footer (spec §UI custom-elements;
-// Phase 2 Task 6). Density is the size axis: "default" (26px) / "compact" (trim).
+// Density is the size axis: "default" (26px) / "compact" (trim).
 // Declarative recipe, not a hand-rolled map (widget-variants-via-recipes).
 //
 // Token-only colors that flip with light/dark automatically — NO per-app

@@ -70,8 +70,8 @@ async function launchApp(id: string): Promise<HTMLElement> {
   // It restores what doesn't cross the boundary on its own — box-sizing, UA
   // margins, and form-control font/color inheritance. Everything else (chrome,
   // layout, form-control look, icon masks) is emotion `style:{}` on the widget;
-  // tokens/cursors/font inherit via :root. (No base.css/icons.css — that was the
-  // v1 classname-styling path the v2 emotion-only model forbids.)
+  // tokens/cursors/font inherit via :root. (base.css/icons.css are absent — the
+  // v2 emotion-only model uses style:{} on each widget instead of classnames.)
   await adoptResetSheet(root);
   const css = makeEmotionInstance(root);
   // App() runs in the compartment and returns an inert spec; the system wraps a
@@ -88,9 +88,9 @@ async function launchApp(id: string): Promise<HTMLElement> {
   return host;
 }
 
-// Debug hook for the Phase 0 acceptance spec: SES rejects dynamic import()
-// expressions in evaluated strings, so the Playwright spec can't re-import
-// these modules post-lockdown — it reaches them through this host-realm hook.
+// Debug hook for e2e acceptance: SES rejects dynamic import() expressions in
+// evaluated strings, so the Playwright spec can't re-import these modules
+// post-lockdown — it reaches them through this host-realm hook.
 // `vfs` is the curated host VFS (page realm, NOT the app compartment), so e2es
 // can seed/inspect the filesystem (FolderView / Filer) the same way.
 // `launchVisual` is also exposed so e2es and the dev console can launch visual-kind
@@ -108,11 +108,9 @@ async function launchApp(id: string): Promise<HTMLElement> {
   vfs,
 };
 
-// Visible fault surfaces. The spec's real widgets (showSnackbar for app-load
-// failure, Bsod for system faults — §"Sandbox failure modes") land in later
-// phases; these Phase-0 stubs uphold the only invariant that matters now: a
-// fault is NEVER silent. A blank screen with the error buried in devtools is
-// the exact failure mode this guards against.
+// Visible fault surfaces. Uphold the invariant that faults are NEVER silent —
+// a blank screen with the error buried in devtools is the exact failure mode
+// this guards against. The spec's showSnackbar / Bsod widgets are deferred.
 function paintFault(title: string, detail: string, bg: string): void {
   const el = document.createElement("div");
   el.setAttribute("role", "alert");
@@ -131,9 +129,9 @@ function describe(err: unknown): string {
 }
 
 async function main(): Promise<void> {
-  // Phase 0 spike gate A — pinned options. overrideTaming:"severe" is the
-  // load-bearing knob (Solid + emotion both assign over inherited frozen
-  // data props); the others keep V8 stacks/console intact for debugging.
+  // Pinned lockdown options. overrideTaming:"severe" is the load-bearing knob
+  // (Solid + emotion both assign over inherited frozen data props); the others
+  // keep V8 stacks/console intact for debugging.
   // A lockdown throw is a system fault (not an app fault) → surface, don't
   // proceed into app launch on a half-locked realm.
   try {
@@ -155,12 +153,11 @@ async function main(): Promise<void> {
   installPopupTriggers(document);
 
   // Bring up the VFS: open the IndexedDB store, seed the root inode, mount
-  // /Home as a live writable folder. Every file-backed app (Filer first, in
-  // Phase 2) needs this. Default-folder seeding (seedSystemDefaults) is heavier
-  // and lands when the apps that populate those folders do — init() alone gives
-  // a working, initially-bare /Home. A failure here is a system fault: surface
-  // it (a file app on a dead VFS would fail opaquely), but DON'T abort boot —
-  // VFS-free apps (hello, calc) still run.
+  // /Home as a live writable folder. Default-folder seeding (seedSystemDefaults)
+  // is heavier and lands when the apps that populate those folders do — init()
+  // alone gives a working, initially-bare /Home. A failure here is a system
+  // fault: surface it (a file app on a dead VFS would fail opaquely), but DON'T
+  // abort boot — VFS-free apps (hello, calc) still run.
   try {
     await initVFS();
   } catch (err) {
@@ -169,13 +166,13 @@ async function main(): Promise<void> {
   }
 
   // Mount the desktop shell — the taskbar + Start-menu launcher that makes every
-  // registered app reachable (Phase 0 booted straight into a lone "hello"
-  // window). The shell is host chrome, not an app. Each launch is independently
-  // guarded: an app-load failure (transpile error, unmapped require, App() not a
-  // function — thrown by loadApp before render) is recoverable; a throw from
-  // *invoking* App() at render time is caught lower in mountWidget and shown
-  // in-window (brokenAppFrame). A failure to mount the shell itself is a system
-  // fault — surface it (an unreachable launcher is a blank desktop).
+  // registered app reachable. The shell is host chrome, not an app. Each launch
+  // is independently guarded: an app-load failure (transpile error, unmapped
+  // require, App() not a function — thrown by loadApp before render) is
+  // recoverable; a throw from *invoking* App() at render time is caught lower in
+  // mountWidget and shown in-window (brokenAppFrame). A failure to mount the
+  // shell itself is a system fault — surface it (an unreachable launcher is a
+  // blank desktop).
   const launch = (id: string): void => {
     void launchApp(id).catch((err) => {
       console.error(`[boot] app "${id}" failed to launch`, err);

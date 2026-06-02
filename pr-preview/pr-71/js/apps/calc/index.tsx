@@ -1,8 +1,8 @@
-// Calculator (Phase 3) — a singleton Window with a reactive display + a 4-col
-// keypad Grid of Buttons. The FIRST real app exercising v2 reactivity (c37b713f):
-// the display Label takes an accessor child `{() => display()}` that re-renders
-// on signal change; each operator key takes an accessor that re-highlights when
-// it is the pending op. Pure arithmetic lives in engine.ts (bun-tested).
+// Calculator — a singleton Window with a reactive display + a 4-col keypad Grid
+// of Buttons. The display Label takes an accessor child `{() => display()}` that
+// re-renders on signal change; each operator key takes an accessor that
+// re-highlights when it is the pending op. Pure arithmetic lives in engine.ts
+// (bun-tested).
 //
 // PIXEL PARITY with v1 js/apps/calc (style.css + template.html): the v1 calc is
 // a shrink-to-fit window (mountWindow with noResize + no width/height) that ends

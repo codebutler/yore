@@ -1,5 +1,5 @@
 // Sidebar recipe — the left-rail nav container (spec §UI custom-elements
-// cb-sidebar; Phase 2 Task 5). The variant×density matrix lives here as a
+// cb-sidebar). The variant×density matrix lives here as a
 // declarative recipe (widget-variants-via-recipes: NOT a hand-rolled lookup
 // map). Both axes resolve to DESCENDANT-SELECTOR blocks that reach into the
 // rail's section/item markers — `variant: "compact"` hides section headers,

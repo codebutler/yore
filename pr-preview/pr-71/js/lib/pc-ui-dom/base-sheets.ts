@@ -13,9 +13,8 @@
 // deliberately does NOT carry v1's base.css `.cb-*` utilities / form-control
 // styling or icons.css `.px-*` masks; those are emotion's job now (Icon emits
 // style:{ maskImage, background:currentColor }; form widgets carry their own
-// look). Adopting base.css + icons.css here was the v1 appBaseSheets() carry-over
-// — removed, because it reintroduced the classname-styling path the v2 model
-// forbids.
+// look). base.css + icons.css are intentionally absent — adopting them would
+// reintroduce the classname-styling path the v2 emotion-only model forbids.
 //
 // Host-realm (pc-ui-dom): touches fetch + CSSStyleSheet, runs outside the SES
 // compartment. The sheet is fetched + parsed ONCE and shared (one constructable

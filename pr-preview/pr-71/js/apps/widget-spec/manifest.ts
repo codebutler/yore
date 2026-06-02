@@ -1,4 +1,4 @@
-// Widget Spec app — the living catalog + visual-diff baseline (Phase 1 Task 9).
+// Widget Spec app — the living catalog + visual-diff baseline.
 // One entry per foundation widget, rendered across variants × sizes × states.
 export const manifest = {
   id: "widget-spec",

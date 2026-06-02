@@ -23,7 +23,7 @@ import * as pcosSession from "/js/lib/pc-os/session.ts";
 // The require-resolution map the app Compartment sees. Specifier → a host
 // module namespace. Host-instantiated: the compartment shares the host's ONE
 // pc-ui (and jsx-runtime) instance, so Solid + emotion stay host-realm and all
-// reactivity is created host-side (Phase 0 spike gate B). The compartment's
+// reactivity is created host-side. The compartment's
 // CJS code calls `require(spec)` (supplied by sandbox-host) which reads this.
 //
 // The jsx-runtime entry is needed because sucrase's automatic JSX runtime

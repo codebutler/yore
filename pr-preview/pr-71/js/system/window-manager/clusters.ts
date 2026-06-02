@@ -1,11 +1,11 @@
-// Cluster + dock adapter (Phase 1, Task 8 Step 6).
+// Cluster + dock adapter.
 //
 // Thin binding layer between the pc-ui v2 `Window` widget's reactive prop
 // surface (group / groupLead / dockTo / dockSide / dockAlign / userClosed) and
-// the carried-from-v1 `js/window-clusters.js` cluster ALGORITHM (drag-together
-// math, edge-snap, reflow, cycle guard, cb-docks:<group> / cb-open:<group>
-// persistence). The algorithm is byte-for-byte v1; this adapter only translates
-// between v2 prop names and the DOM attribute shape the carried code reads.
+// the carried `js/window-clusters.js` cluster algorithm (drag-together math,
+// edge-snap, reflow, cycle guard, cb-docks:<group> / cb-open:<group>
+// persistence). This adapter translates between v2 prop names and the DOM
+// attribute shape the carried code reads.
 //
 // HOST REALM: lives under js/system/** (DOM permitted). App/widget code never
 // imports this — the Window WIDGET impl (js/lib/pc-ui-dom/widgets/window.ts)
@@ -22,11 +22,10 @@
 // side-effect, wiring the carried reflow into the window-manager so
 // activate()/drag co-reflow the cluster.
 //
-// SHADOW-DOM CAVEAT (deferred to Phase 8 / Amp). The carried `document.query*`
-// can only see cluster frames that live in the SAME queryable scope. v2's boot
-// mounts each app into its own shadow root, so multi-window cluster reflow
-// across that boundary is an Amp-port (Phase 8) concern — the plan defers full
-// validation there. Phase 1 wires the prop→attr binding + a 2-window smoke
+// SHADOW-DOM CAVEAT (deferred). The carried `document.query*` can only see
+// cluster frames in the SAME queryable scope. v2's boot mounts each app into its
+// own shadow root, so multi-window cluster reflow across that boundary is deferred
+// to the Amp port. The prop→attr binding is exercised by the 2-window smoke
 // (scripts/visual/clusters-e2e.mjs) that drives the adapter host-side.
 
 import { reflowCluster as carriedReflow } from "/js/window-clusters.js";
@@ -123,7 +122,7 @@ export function applyClusterAttrs(frame: HTMLElement, props: ClusterProps): void
 // ── Reactive read-only cluster state (pc-os/window `getCluster`) ────────────
 // Snapshot the current membership + dock layout of a group, identified by the
 // carried `name`/`group`/`group-lead`/`data-dock-*` attributes the Window
-// widget stamps. Spec §pc-os/window ClusterState. Read-only — Amp (Phase 8)
+// widget stamps. Spec §pc-os/window ClusterState. Read-only — the Amp app
 // queries this to drive its dock-target chain. Returns null lead + empty
 // members when the group has no realized windows yet.
 export interface ClusterMember {

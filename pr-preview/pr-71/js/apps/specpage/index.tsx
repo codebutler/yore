@@ -1,12 +1,10 @@
-// Spec Page app (Phase 1 Task 10) — the project's "About pc-ui v2" docs page,
-// rendered as a real windowed app. The first non-hello CONTENT app: it proves
-// the Phase 1 foundation (real Window + VStack/HStack/Label/Box/Icon) carries
-// real prose + structure, not just toy hello text.
+// Spec Page app — the project's "About pc-ui v2" docs page, rendered as a real
+// windowed app.
 //
-// SINGLE-MODULE BY DESIGN (same as widget-spec): the Phase-0/1 sandbox loader
-// evaluates one compartment module, so the page composes inline. Authored as
-// plain pc-ui function CALLS (not JSX) so the module is plain TS that `bun test`
-// can import to assert its inert spec output.
+// SINGLE-MODULE BY DESIGN (same as widget-spec): the sandbox loader evaluates
+// one compartment module, so the page composes inline. Authored as plain pc-ui
+// function CALLS (not JSX) so the module is plain TS that `bun test` can import
+// to assert its inert spec output.
 //
 // Pure pc-ui — no DOM (this dir is covered by the DOM-ban lint).
 import { Window, VStack, HStack, Box, Label, Icon } from "pc-ui";

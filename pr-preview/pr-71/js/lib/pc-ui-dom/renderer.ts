@@ -11,16 +11,14 @@ import type { StyleObject, StyleValue } from "/js/lib/pc-ui/types.ts";
 // cycle); this module owns realize() / mountWidget() / mountInBody(). The app
 // compartment never imports either — it builds its widget tree by calling the
 // host-instantiated pc-ui primitives (which run here, host-side), so all
-// reactivity is created in the host's single Solid instance (Phase 0 spike
-// gate B).
+// reactivity is created in the host's single Solid instance.
 export { effect, memo, createComponent, insert, spread, mergeProps };
 
 // Realize an inert widget spec (the plain DATA an app's primitives emit) into a
 // host DOM node. This is the ONE place DOM is created. Primitives return specs,
 // never nodes, so the app compartment can never reach the host realm through a
-// returned node's `.ownerDocument` (Phase 0 spike gate C / the sandbox
-// invariant). `style:{}` is resolved here, host-side, against the active
-// window's emotion css.
+// returned node's `.ownerDocument` (the sandbox invariant). `style:{}` is
+// resolved here, host-side, against the active window's emotion css.
 function isElementSpec(v: unknown): v is ElementSpec {
   // Probe the _pcui discriminant via the narrowest structural type covering it.
   // oxlint-disable-next-line typescript/consistent-type-assertions
@@ -29,9 +27,9 @@ function isElementSpec(v: unknown): v is ElementSpec {
 
 // App() returns arbitrary data across the SES membrane, so realize must treat
 // every spec's `tag` as untrusted: a forged spec must not be able to create a
-// script / navigation / unsandboxed-external-load element (Phase 1 code-review
-// CRITICAL #3). Denied tags render as an inert <div>. Custom elements (cb-*)
-// and ordinary content/form tags pass through.
+// script / navigation / unsandboxed-external-load element. Denied tags render as
+// an inert <div>. Custom elements (cb-*) and ordinary content/form tags pass
+// through.
 const DENIED_TAGS = new Set([
   "script", "iframe", "object", "embed", "link", "style", "meta", "base",
   "frame", "frameset", "form", "input[type=image]",
@@ -147,8 +145,7 @@ export function mountWidget(
   css: (s: object) => string,
 ): () => void {
   // Spec §"Sandbox failure modes" row 3: the Solid root running an app's tree
-  // has an error boundary at the top. Phase 1 ships reactivity (For/Show/
-  // createSignal/createEffect), so a throw can happen long AFTER the first
+  // has an error boundary at the top. A throw can happen long AFTER the first
   // synchronous pass — inside an app's createEffect, a For re-render on a signal
   // change, or a memo recompute. Wrapping the tree in Solid's ErrorBoundary
   // catches all of them: a caught throw renders the in-window BrokenAppFrame

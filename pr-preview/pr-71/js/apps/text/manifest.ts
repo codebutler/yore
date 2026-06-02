@@ -1,4 +1,4 @@
-// Text app manifest (Phase 4) — plain-text editor, one document window.
+// Text app manifest — plain-text editor, one document window.
 export const manifest = {
   id: "text",
   title: "Text",

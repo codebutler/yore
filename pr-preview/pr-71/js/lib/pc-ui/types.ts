@@ -42,7 +42,7 @@ export interface ElementSpec {
   // realm callbacks (Canvas draw, FileInput pick) and non-attr structured data
   // (NativeSelect options) do NOT live here — they're a SEPARATE typed `host`
   // channel below — so the inert-attr channel can't smuggle an executable
-  // callback past the realize() seam (Phase 1 code-review HIGH).
+  // callback past the realize() seam.
   attrs?: Record<string, unknown>;
   // Host-realm spec extras the DOM impl consumes DIRECTLY (never setAttribute'd).
   // This is a deliberately NARROW, TYPED channel — distinct from `attrs` — so the
@@ -285,10 +285,10 @@ export type DropEffect = "none" | "copy" | "move" | "link";
 export interface DragPayload {
   // STRING data only. The native DataTransfer's synchronous get/setData is
   // string-keyed-by-MIME; Blob/File transfer rides the async items API on drop,
-  // which this synchronous projection does not expose (Phase 1 — a `files`
-  // accessor is a later addition, wired when an app needs file drag-in). Keeping
-  // setData/getData string-only makes the type match the impl: getData can only
-  // ever return a string the source set, never a Blob.
+  // which this synchronous projection does not expose (a `files` accessor is a
+  // later addition, wired when an app needs file drag-in). Keeping setData/getData
+  // string-only makes the type match the impl: getData can only ever return a
+  // string the source set, never a Blob.
   setData(mime: string, data: string): void;
   getData(mime: string): string | null;
   hasType(mime: string): boolean;
@@ -296,7 +296,7 @@ export interface DragPayload {
   effectAllowed?: EffectAllowed;
   dropEffect?: DropEffect;
   // NOTE: a `consumed` round-trip flag (drop target marks accepted → source's
-  // onDragEnd reads it) is intentionally NOT here in Phase 1. onDragEnd is not
+  // onDragEnd reads it) is intentionally NOT here. onDragEnd is not
   // yet a wired handler, and each event projects a FRESH DragPayload over its
   // own DataTransfer, so a flag set on the drop projection could never reach a
   // dragend projection. Re-introduce it together with onDragEnd + a payload

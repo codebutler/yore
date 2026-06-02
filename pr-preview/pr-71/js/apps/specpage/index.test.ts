@@ -1,7 +1,7 @@
-// Spec-output assertions for the Spec Page app (Phase 1 Task 10).
+// Spec-output assertions for the Spec Page app.
 //
 // The page is a pure pc-ui composition returning an inert ElementSpec tree —
-// asserted here without a DOM (the Phase-0 inert-spec model). The visual half is
+// asserted here without a DOM (the inert-spec model). The visual half is
 // the Playwright smoke (scripts/visual/specpage-e2e.mjs).
 import { test, expect } from "bun:test";
 import type { ElementSpec } from "pc-ui";

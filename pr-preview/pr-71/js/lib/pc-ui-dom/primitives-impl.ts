@@ -25,10 +25,9 @@ import { tooltip as wireTooltip } from "/js/tooltip.js";
 // now ride a SEPARATE typed channel — `spec.host` (HostSpecProps in types.ts) —
 // NOT the `attrs` bag. So the attr-apply pass no longer needs to filter them
 // out: `attrs` is, by type, inert DOM attributes only, and the impl reads the
-// host extras directly off `spec.host` (Phase 1 code-review HIGH — separating
-// the inert DOM-attr channel from the host-callback channel). The host-element
-// `_mount` hook lives even further out, in the unforgeable host-hooks WeakMap
-// (host-hooks.ts), so an app can't forge/inject it (code-review CRITICAL #1/#3).
+// host extras directly off `spec.host` — separating the inert DOM-attr channel
+// from the host-callback channel. The host-element `_mount` hook lives in the
+// unforgeable host-hooks WeakMap (host-hooks.ts), so an app can't forge/inject it.
 //
 // Attrs that must be set as DOM PROPERTIES (not setAttribute) to behave.
 const PROPERTY_ATTRS = new Set(["value", "checked", "readOnly", "disabled", "autofocus", "multiple"]);
@@ -266,12 +265,11 @@ function applyOptions(sel: HTMLSelectElement, options: NativeSelectOption[], val
 
 // Safe 2D drawing methods + props forwarded to app `draw` callbacks (the
 // DrawSurface op set). The raw CanvasRenderingContext2D is NEVER handed over:
-// `ctx.canvas` is the live host <canvas> and `ctx.canvas.ownerDocument
-// .defaultView` is the host realm — a full sandbox escape (Phase 1 code-review
-// CRITICAL #2). Instead `draw` gets a frozen DrawSurface exposing only the
-// drawing API, with no `.canvas` and no path to a DOM node — mirroring
-// projectEvent / projectDragPayload. (The DOM backend uses a 2D context; the
-// Skia surface keeps the same DrawSurface shape.)
+// `ctx.canvas` is the live host <canvas> and `.ownerDocument.defaultView` is
+// the host realm — a full sandbox escape. Instead `draw` gets a frozen
+// DrawSurface exposing only the drawing API, with no `.canvas` and no path to a
+// DOM node — mirroring projectEvent / projectDragPayload. (The DOM backend uses
+// a 2D context; the Skia surface keeps the same DrawSurface shape.)
 const CANVAS_METHODS = [
   "save", "restore", "scale", "rotate", "translate", "transform", "setTransform", "resetTransform",
   "clearRect", "fillRect", "strokeRect", "beginPath", "closePath", "moveTo", "lineTo",
@@ -364,8 +362,7 @@ function applyTooltip(el: HTMLElement, tip: TooltipSpecProps): void {
 function applyAttr(el: HTMLElement, name: string, value: unknown): void {
   // Refuse inline event-handler attributes (onclick/onerror/onload/...). Real
   // event wiring goes through the projected `on` map, never DOM attributes — so
-  // a forged app spec cannot inject an executable handler via attrs (Phase 1
-  // code-review CRITICAL #3).
+  // a forged app spec cannot inject an executable handler via attrs.
   if (/^on/i.test(name)) return;
   if (name === "scrollbar") {
     applyScrollbar(el, String(value));
@@ -454,6 +451,6 @@ export function applyElementSpec(el: HTMLElement, spec: ElementSpec): void {
   // Host-realm element hook (Window widget only). Read ONLY from the
   // unforgeable host-private WeakMap keyed by this spec object — never from
   // app-supplied attrs — so a forged or mutated spec can't trigger host-element
-  // wiring (Phase 1 code-review CRITICAL #1/#3). Fires last, on the applied node.
+  // wiring. Fires last, on the applied node.
   getMountHook(spec)?.(el);
 }

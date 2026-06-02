@@ -1,4 +1,4 @@
-// Visual + e2e probe for the document-window titlebar seams (Phase 4, slice 1a).
+// Visual + e2e probe for the document-window titlebar seams.
 // NOT a shipping app — it exercises Window's `document` config in isolation:
 //   • file-icon | non-uppercased filename | chevron click zone
 //   • a REACTIVE label accessor (rename retitles in place)

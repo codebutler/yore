@@ -1,4 +1,4 @@
-// AppRoot — the optional app-level wrapper (Phase 1, Task 8 Step 7).
+// AppRoot — the optional app-level wrapper.
 //
 // `AppRoot({ id, theme }, ...children)` does two jobs (spec §AppRoot):
 //   1. Applies `theme` CSS-custom-property overrides to the app's window roots.

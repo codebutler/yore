@@ -1,5 +1,5 @@
 // ListTile widget — the icon+label cell FolderView / ListView render for a file
-// (spec §Widget catalog; Phase-2 plan Task 8).
+// (spec §Widget catalog).
 //
 // Composes the listTileRecipe (recipes/list-tile.ts — the grid/list layout
 // axis) over a Box, with a glyph child and a Label child for the name. `grid`
@@ -17,23 +17,20 @@
 // accent-0.85 (NOT the dim-fg label color). When the icon name is one v1's
 // css/icons.css never defined (e.g. `px-file`, which has no `--icon`),
 // resolveIconUrl returns null → the Icon emits no mask and the box fills as a
-// SOLID accent square — exactly v1's undefined-glyph file-tile render. Earlier
-// the inner box was ALWAYS a solid square (it ignored the icon name), which
-// flattened every folder tile to a square and inflated the list-view /
-// virtual-grid diff; routing through Icon restores the real folder outline.
+// SOLID accent square — exactly v1's undefined-glyph file-tile render. The Icon
+// widget routes the glyph through resolveIconUrl so folder tiles render as the
+// outlined folder shape rather than a solid square.
 //
 // SELECTED state is v1's `.cb-folder-view-tile.is-selected`
 // (css/cb-folder-view.css): the accent-tint wash (background: rgb(var(--c-accent)
 // / 0.18)) AND a 1px dashed accent marquee outline (outline: 1px dashed
-// rgb(var(--c-accent) / 0.55)) around the cell. Earlier this carried the wash
-// only — the outline was wrongly attributed to the separate cb-desktop-icon
-// component, but the folder/list cell rule itself draws it, so the selected grid
-// tile lost its marquee (the virtual-grid parity hole). The grid cell carries no
-// `overflow: hidden`, and the outline draws at the border-box edge inside the
-// surrounding 8px grid gap, so it renders unclipped. Expressed as emotion off the
-// `selected` prop and surfaced as a [data-selected] hook, NOT the v1
-// `.is-selected` class (v2 rule: selection is a data-attr, emotion paints; no
-// classnames as selector hooks). No hover fill (v1 tiles have none).
+// rgb(var(--c-accent) / 0.55)) around the cell. The folder/list cell rule draws
+// both the wash and the outline. The grid cell carries no `overflow: hidden`, and
+// the outline draws at the border-box edge inside the surrounding 8px grid gap,
+// so it renders unclipped. Expressed as emotion off the `selected` prop and
+// surfaced as a [data-selected] hook, NOT the v1 `.is-selected` class (v2 rule:
+// selection is a data-attr, emotion paints; no classnames as selector hooks). No
+// hover fill (v1 tiles have none).
 //
 // Pure data builder, no DOM (lives under js/lib/pc-ui/) — returns an inert
 // ElementSpec composed only from primitives + the Label widget.

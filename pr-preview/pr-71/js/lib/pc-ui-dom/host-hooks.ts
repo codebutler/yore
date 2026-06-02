@@ -1,12 +1,11 @@
 // Unforgeable host-element wiring channel.
 //
-// SECURITY (Phase 1 code-review CRITICAL #1/#3): host-realm pc-ui-dom widgets
-// (the Window widget) need the realized HTMLElement to wire window-manager
-// registration / drag / resize / titlebar buttons. Carrying that callback on
-// the spec's `attrs` (the old `_mount` attr) was a full sandbox escape: an app
-// `App()` returns an arbitrary object, so it could forge — or mutate onto a
-// real spec — `attrs._mount = (el) => el.ownerDocument.defaultView.fetch(...)`
-// and the renderer would hand it a live host element + the host realm.
+// SECURITY: host-realm pc-ui-dom widgets (the Window widget) need the realized
+// HTMLElement to wire window-manager registration / drag / resize / titlebar
+// buttons. Carrying that callback on the spec's `attrs` would be a full sandbox
+// escape: an app `App()` returns an arbitrary object, so it could forge — or
+// mutate onto a real spec — `attrs._mount = (el) => el.ownerDocument.defaultView
+// .fetch(...)` and the renderer would hand it a live host element + host realm.
 //
 // Instead the hook lives in a module-private WeakMap keyed by the spec OBJECT.
 // Only host-realm code that imports this module (window.ts, primitives-impl.ts)

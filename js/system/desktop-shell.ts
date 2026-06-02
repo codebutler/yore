@@ -32,7 +32,7 @@
 // implementation yet, so their rows are present (parity) but inert.
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
-import type { ElementSpec, StyleObject } from "/js/lib/pc-ui/types.ts";
+import type { BoxController, ElementSpec, StyleObject } from "/js/lib/pc-ui/types.ts";
 import { realize, mountInBody } from "/js/lib/pc-ui-dom/renderer.ts";
 import { withActiveCss } from "/js/lib/pc-ui-dom/active-emotion.ts";
 import { globalCss } from "/js/lib/pc-ui-dom/global-emotion.ts";
@@ -77,13 +77,21 @@ const TASKBAR_STYLE: StyleObject = {
 
 // v1 cb-start-button: glyph-only command symbol, 28px horizontal padding, a
 // lightened bg lifted off bg-window, accent right border. NO "START" text.
+// Dark mode bumps chroma so the lifted bg reads as saturated navy rather than
+// gray (bg-window's chroma is near zero in dark mode). Mirrors the
+// @media(prefers-color-scheme:dark) override in v1 css/cb-taskbar.css.
 const START_STYLE: StyleObject = {
   display: "inline-flex",
   alignItems: "center",
   flex: "0 0 auto",
   padding: "0 28px",
   cursor: "var(--cursor-pointer)",
-  background: "oklch(from var(--bg-window) calc(l + 0.12) c h)",
+  background:
+    "oklch(from var(--bg-window) calc(l + 0.12) c h)",
+  "@media (prefers-color-scheme: dark)": {
+    background:
+      "oklch(from var(--bg-window) calc(l + 0.12) calc(c + 0.06) h)",
+  },
   borderRight: "1px solid rgb(var(--c-accent) / 0.35)",
   color: "rgb(var(--c-fg) / 0.85)",
   userSelect: "none",
@@ -449,6 +457,17 @@ const EMPTY_STYLE: StyleObject = {
   fontStyle: "italic",
 };
 
+// v1 parity: an empty-category folder row renders dimmed, non-interactive.
+// No submenu arrow (nothing to open), no hover bg — same icon + label as a
+// normal folder row so the menu height/structure exactly matches v1 even when
+// no apps are registered in that category.
+const DISABLED_FOLDER_STYLE: StyleObject = {
+  ...ITEM_STYLE,
+  cursor: "var(--cursor-default)",
+  opacity: 0.4,
+  "&:hover": {}, // suppress hover highlight
+};
+
 // All registered apps in a given listing-category (registry `category` field).
 // Sorted by display label. `widget-gallery` (no category — a v2-only parity
 // tool, not a v1 app) is excluded so it never surfaces in the launcher.
@@ -466,17 +485,48 @@ function leafRow(icon: string | undefined, label: string, onClick: () => void): 
   return Box({ role: "menuitem", style: ITEM_STYLE, onClick, children: kids });
 }
 
+// A disabled start-menu folder row for a category that has no registered apps.
+// Shows the icon + label (same structure as an active folder row) but without a
+// submenu arrow, pointer cursor, or hover highlight — purely for v1 height/
+// structure parity (all 6 categories are always visible; empty ones are dimmed).
+function disabledFolderRow(icon: string, label: string): ElementSpec {
+  return Box({
+    role: "menuitem",
+    "aria-disabled": "true",
+    style: DISABLED_FOLDER_STYLE,
+    children: [
+      Icon({ name: icon, size: 16, style: { flex: "0 0 auto" } }),
+      Text({ style: { ...ITEM_LABEL_STYLE, flex: "1 1 auto" }, children: label }),
+    ],
+    "data-start-folder-disabled": label,
+  });
+}
+
 // A start-menu folder row: glyph + label + right chevron. Hovering or clicking
 // opens its flyout submenu to the right; the controller (openSub) closes any
 // sibling flyout first, so only one is ever open (v1's top-level + one flyout).
-function folderRow(icon: string, label: string, openSub: (rowEl: HTMLElement) => void): ElementSpec {
+//
+// Event handlers receive a sanitized SynthEvent (no `currentTarget`) because the
+// renderer projects events through the SES membrane even for host-realm code.
+// We capture the BoxController via `controllerRef` so the handler can call
+// getBoundingClientRect() for submenu placement — no raw HTMLElement needed.
+// A stable closure token (`rowToken`) lets openSub skip re-opening the same row.
+function folderRow(
+  icon: string,
+  label: string,
+  openSub: (token: object, getRect: () => DOMRect) => void,
+): ElementSpec {
+  const rowToken = {}; // stable per-row identity — compared by reference
+  let ctrl: BoxController | null = null;
+  const trigger = (): void => {
+    if (ctrl) openSub(rowToken, () => ctrl?.getBoundingClientRect() ?? new DOMRect());
+  };
   return Box({
     role: "menuitem",
     style: ITEM_STYLE,
-    // currentTarget is the element that registered the listener — always the
-    // realized Box div (an HTMLElement). Guard with instanceof to satisfy strict null.
-    onPointerEnter: (e) => { if (e.currentTarget instanceof HTMLElement) openSub(e.currentTarget); },
-    onClick: (e) => { if (e.currentTarget instanceof HTMLElement) openSub(e.currentTarget); },
+    controllerRef: (c) => { ctrl = c; },
+    onPointerEnter: trigger,
+    onClick: trigger,
     children: [
       Icon({ name: icon, size: 16, style: { flex: "0 0 auto" } }),
       Text({ style: ITEM_LABEL_STYLE, children: label }),
@@ -502,7 +552,7 @@ function openStartMenu(
   const id = `startmenu-${++startSeq}`;
   // One flyout submenu open at a time (v1 keeps the top level + one flyout).
   let openSubHandle: { el: HTMLElement; dispose: () => void } | null = null;
-  let openSubFor: HTMLElement | null = null;
+  let openSubFor: object | null = null;
   const subId = `${id}-sub`;
 
   const close = (): void => closePopup(id);
@@ -520,13 +570,13 @@ function openStartMenu(
   };
 
   // Build + place a flyout submenu of the category's apps to the right of the
-  // hovered/clicked row. Re-opening the same row is a no-op; a different row
-  // swaps the flyout.
-  const openSub = (catId: string, rowEl: HTMLElement): void => {
-    if (!rowEl) return;
-    if (openSubFor === rowEl) return;
+  // hovered/clicked row. Re-opening the same row (identified by `token`) is a
+  // no-op; a different row swaps the flyout. `getRect` calls the row's
+  // BoxController.getBoundingClientRect() for placement (no raw HTMLElement).
+  const openSub = (catId: string, token: object, getRect: () => DOMRect): void => {
+    if (openSubFor === token) return;
     closeSub();
-    openSubFor = rowEl;
+    openSubFor = token;
     const apps = appsInCategory(catId);
     const rows: ElementSpec[] =
       apps.length === 0
@@ -537,7 +587,7 @@ function openStartMenu(
     const sub = Box({ role: "menu", style: SUBMENU_STYLE, children: rows, "data-start-submenu": catId });
     openSubHandle = mountInBody(sub);
     // Position to the right of the row, clamped into the viewport.
-    const rRect = rowEl.getBoundingClientRect();
+    const rRect = getRect();
     const sRect = openSubHandle.el.getBoundingClientRect();
     const vw = window.innerWidth || 1024;
     const vh = window.innerHeight || 768;
@@ -555,12 +605,19 @@ function openStartMenu(
     children: [Text({ style: SIDEBAR_TEXT_STYLE, children: hostName })],
   });
 
-  // List rows: category folders, separator, PC, separator, Settings + Run…,
-  // separator, Lock + Log Off… (v1 start-menu.js bottom block).
+  // List rows: all 6 category folders (v1 always shows all — empty ones are
+  // dimmed/disabled), separator, PC, separator, Settings + Run…, separator,
+  // Lock + Log Off… (v1 start-menu.js bottom block).
   const rows: ElementSpec[] = [];
   for (const cat of CATEGORIES) {
-    if (appsInCategory(cat.id).length === 0) continue; // only categories with apps
-    rows.push(folderRow(cat.icon, cat.label, (rowEl) => openSub(cat.id, rowEl)));
+    const hasApps = appsInCategory(cat.id).length > 0;
+    if (hasApps) {
+      rows.push(folderRow(cat.icon, cat.label, (token, getRect) => openSub(cat.id, token, getRect)));
+    } else {
+      // Category is registered but no apps in it yet — render disabled for
+      // v1 height/structure parity. Non-interactive: no submenu, no hover.
+      rows.push(disabledFolderRow(cat.icon, cat.label));
+    }
   }
   // PC — opens the Filer/PC app (registry shell entry). launchAndClose dismisses
   // the whole launcher (which closes the flyout too via the registry cascade).

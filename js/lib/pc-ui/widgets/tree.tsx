@@ -55,10 +55,6 @@ import { Icon } from "./icon.tsx";
 import { Label } from "./label.tsx";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
-// ── Marker attributes — tests + future host queries key off these. ───────────
-const ROOT_ATTR = "data-tree";
-const NODE_ATTR = "data-tree-node";
-
 // One tree node. `children` present (an array) ⇒ branch; absent ⇒ leaf. Matches
 // v1's node shape (id/label/count/children).
 export interface TreeNode {
@@ -258,22 +254,24 @@ function buildRow(node: TreeNode, depth: number, props: TreeProps): ElementSpec 
       }
     : undefined;
 
-  const row = (
-    <Box role="treeitem" tabIndex={0} style={rowStyle(depth)} onClick={rowClick}>
+  // [data-tree-node] + [data-node-id] (the tests + host queries key off these) +
+  // the branch [aria-expanded] state + the [data-selected] selection hook (NOT
+  // v1's .is-selected class) are set directly on the row Box JSX; aria-expanded
+  // is omitted on a leaf and data-selected on an unselected row.
+  return (
+    <Box
+      role="treeitem"
+      tabIndex={0}
+      style={rowStyle(depth)}
+      onClick={rowClick}
+      data-tree-node=""
+      data-node-id={String(node.id)}
+      aria-expanded={isBranch ? (isExpanded ? "true" : "false") : undefined}
+      data-selected={isSelected ? "" : undefined}
+    >
       {children}
     </Box>
   );
-
-  const attrs: Record<string, unknown> = {
-    ...row.attrs,
-    [NODE_ATTR]: "",
-    "data-node-id": String(node.id),
-  };
-  if (isBranch) attrs["aria-expanded"] = isExpanded ? "true" : "false";
-  // Selection is a data-attr, NOT v1's .is-selected class.
-  if (isSelected) attrs["data-selected"] = "";
-  row.attrs = attrs;
-  return row;
 }
 
 // Recursively flatten the node tree into rows, rendering a branch's children
@@ -293,13 +291,11 @@ export function Tree(props: TreeProps): ElementSpec {
   buildRows(props.nodes ?? [], 0, props, rows);
 
   const style: StyleObject = { ...ROOT_STYLE, ...props.style };
-  const spec = (
-    <Box role="tree" tabIndex={0} style={style}>
+  // [data-tree] is the query hook (host / tests find the tree), set directly on
+  // the root Box JSX.
+  return (
+    <Box role="tree" tabIndex={0} style={style} data-tree="">
       {rows}
     </Box>
   );
-  // [data-tree] is the query hook (host / tests find the tree); Box's spec
-  // builder only carries the BOX_ATTRS allowlist, so stamp it here.
-  spec.attrs = { ...spec.attrs, [ROOT_ATTR]: "" };
-  return spec;
 }

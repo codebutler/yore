@@ -314,9 +314,14 @@ export function FolderView(props: FolderViewProps): ElementSpec {
   };
 
   function tile(entry: FolderEntry, isSel: boolean): ElementSpec {
-    const spec = (
+    // [data-path] / [data-type] / the [data-selected] selection hook (omitted on
+    // an unselected tile) are set directly on the tile Box JSX.
+    return (
       <Box
         style={TILE_STYLE}
+        data-path={entry.path}
+        data-type={entry.type}
+        data-selected={isSel ? "" : undefined}
         // stopPropagation so the grid's empty-area click/menu doesn't also fire.
         onClick={(e: MouseEvent) => {
           e.stopPropagation();
@@ -336,13 +341,6 @@ export function FolderView(props: FolderViewProps): ElementSpec {
         <Text style={NAME_STYLE}>{entry.label || entry.name}</Text>
       </Box>
     );
-    spec.attrs = {
-      ...spec.attrs,
-      "data-path": entry.path,
-      "data-type": entry.type,
-      ...(isSel ? { "data-selected": "" } : {}),
-    };
-    return spec;
   }
 
   const mode = (): "icons" | "list" =>
@@ -448,8 +446,10 @@ export function FolderView(props: FolderViewProps): ElementSpec {
       />
     );
 
-  const outer = (
+  // [data-folder-view] is set directly on the outer Box JSX.
+  return (
     <Box
+      data-folder-view=""
       style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, position: "relative", ...props.style }}
       // Empty-area click clears selection (icon mode only — list rows stop their
       // own click). Empty-area right-click → folder background menu (both modes;
@@ -471,6 +471,4 @@ export function FolderView(props: FolderViewProps): ElementSpec {
       {() => (listError() != null ? errorBody() : mode() === "list" ? listTable() : iconGrid())}
     </Box>
   );
-  outer.attrs = { ...outer.attrs, "data-folder-view": "" };
-  return outer;
 }

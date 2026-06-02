@@ -30,23 +30,14 @@
 // `error` REPLACES `helper`; with neither, no message element is emitted.
 // Pure data builder, no DOM (lives under js/lib/pc-ui/).
 //
-// Authored in JSX (spec line 187): the `<Box>`/`<Label>` tags call the SAME
-// widget functions a direct `Box({...})` / `Label({...})` call used, so the
-// emitted inert spec is identical. `data-form-field`/`data-error` (root),
-// `data-form-label` (label) and `data-form-message` (message) are stamped AFTER
-// build — Box's/Label's builders only carry their own attr allowlist, so the
-// data-* query hooks (the recipe's descendant selectors + the dialogs/tests key
-// off them) are added here, exactly as before the JSX conversion.
+// Authored in JSX: the `<Box>`/`<Label>` tags call the SAME widget functions a
+// direct `Box({...})` / `Label({...})` call used. The data-* query hooks (the
+// recipe's descendant selectors + the dialogs/tests key off them) are set
+// directly on JSX — Box and Label forward data-* into the emitted attrs.
 import { Box } from "../primitives.ts";
 import { Label } from "./label.tsx";
 import { formFieldRecipe } from "../recipes/form-field.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
-
-// ── Marker attributes — the recipe's descendant selector keys off the message
-// marker, so it must stay in sync with recipes/form-field.ts. ────────────────
-const ROOT_ATTR = "data-form-field";
-const LABEL_ATTR = "data-form-label";
-const MESSAGE_ATTR = "data-form-message";
 
 export interface FormFieldProps {
   // The field label, rendered above the control.
@@ -76,40 +67,30 @@ export function FormField(props: FormFieldProps): ElementSpec {
   // carrying the [data-form-label] hook the recipe's descendant rule targets so
   // it resolves to v1's exact label box (14px / `normal` line-height /
   // rgb(var(--c-fg) / 0.9)), overriding the Label md size's 1.4 line-height.
-  const labelEl = <Label>{props.label}</Label>;
-  labelEl.attrs = { ...labelEl.attrs, [LABEL_ATTR]: "" };
+  const labelEl = <Label data-form-label="">{props.label}</Label>;
 
   // The helper/error message — the Label widget too, helper as "muted", error
-  // as "error" (→ --c-warn). It also carries the [data-form-message] hook the
-  // recipe's descendant rule targets (stamped after build, since Label's spec
-  // builder doesn't carry that attr).
+  // as "error" (→ --c-warn). It carries the [data-form-message] hook the recipe's
+  // descendant rule targets.
   let messageEl: ElementSpec | undefined;
   if (hasMessage) {
     messageEl = (
-      <Label variant={hasError ? "error" : "muted"} size="sm">
+      <Label data-form-message="" variant={hasError ? "error" : "muted"} size="sm">
         {messageText}
       </Label>
     );
-    messageEl.attrs = { ...messageEl.attrs, [MESSAGE_ATTR]: "" };
   }
 
-  // Vertical stack: the field label (default Label variant — inherited fg, no v1
-  // transform), then the caller's control (props.children) verbatim as the middle
-  // child, then the message (when present) trailing. JSX collects these into the
-  // same flat children array a direct `Box({ children: [...] })` built.
-  const spec = (
-    <Box style={style}>
+  // Vertical stack: the field label, then the caller's control (props.children)
+  // verbatim as the middle child, then the message (when present) trailing.
+  // [data-form-field] is the query hook (dialogs / tests find the field; the
+  // recipe reaches through it); [data-error] is the state hook, omitted when the
+  // field is valid. Both set directly on the Box JSX.
+  return (
+    <Box style={style} data-form-field="" data-error={hasError ? "" : undefined}>
       {labelEl}
       {props.children}
       {hasMessage && messageEl}
     </Box>
   );
-
-  // [data-form-field] is the query hook (dialogs / tests find the field); the
-  // recipe also reaches through it. Box's builder only carries BOX_ATTRS, so
-  // stamp it (+ [data-error] as a state query hook) here.
-  const attrs: Record<string, unknown> = { ...spec.attrs, [ROOT_ATTR]: "" };
-  if (hasError) attrs["data-error"] = "";
-  spec.attrs = attrs;
-  return spec;
 }

@@ -33,9 +33,9 @@ import { Box } from "../primitives.ts";
 import { tabsRecipe } from "../recipes/tabs.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
-// ── Marker attributes — the recipe's descendant selectors key off these, so
-// they must stay in sync with recipes/tabs.ts. ──────────────────────────────
-const ROOT_ATTR = "data-tabs";
+// ── Marker attribute the strip's wire() pass reads off each child Tab spec. The
+// recipe's descendant selectors key off it, so it must stay in sync with
+// recipes/tabs.ts. ──────────────────────────────────────────────────────────
 const TAB_ATTR = "data-tab";
 
 export type TabsVariant = "default" | "subtle";
@@ -56,38 +56,33 @@ export interface TabProps {
   children?: WidgetTree;
 }
 
-// Internal: the strip passes its active value + onChange down to each Tab via a
-// module-scoped context object set during the Tabs() call. Pure builders run
-// synchronously top-down, so this is safe (no async between Tabs() and its Tab()
-// children being constructed by the caller). Tabs() reads it back off the specs
-// it was handed — see resolveTabs below — so a Tab built OUTSIDE a Tabs() still
-// renders (resting state), it just won't wire selection/onChange.
-//
-// We don't use a context global: instead Tabs() post-processes its children's
-// specs, stamping [data-selected] on the matching Tab and wiring its onClick.
-// That keeps Tab() a standalone pure builder (no hidden coupling) while letting
-// the strip own selection — the v1 model where <cb-tabs>.value drove the active
+// Tab() is a standalone pure builder with no coupling to the strip: a Tab built
+// OUTSIDE a Tabs() still renders in its resting state, it just gets no selection
+// or onChange wiring. The strip owns selection — Tabs()'s wire() pass reads the
+// [data-tab]/[data-value] markers off each slotted child spec, returns a NEW
+// spec for the active one ([data-selected] added) and for each enabled one
+// (onClick → onChange wired), and leaves the inert children the caller built
+// untouched. This mirrors the v1 model where <cb-tabs>.value drove the active
 // child.
 
 export function Tab(props: TabProps): ElementSpec {
   const disabled = props.disabled === true;
   const style: StyleObject = { ...props.style };
-  // The Box(...) call is now authored as a <Box> JSX element — the jsx runtime
-  // calls Box({ role, tabIndex, style, children }) with these same props, so the
-  // emitted spec is identical to the prior direct call.
-  const spec = (
-    <Box role="tab" tabIndex={disabled ? -1 : 0} style={style}>
+  // [data-tab] (the strip's wire() marker) + [data-value] + the disabled state
+  // [aria-disabled] are set directly on the Box JSX; aria-disabled is omitted on
+  // an enabled tab.
+  return (
+    <Box
+      role="tab"
+      tabIndex={disabled ? -1 : 0}
+      style={style}
+      data-tab=""
+      data-value={String(props.value)}
+      aria-disabled={disabled ? "true" : undefined}
+    >
       {props.children}
     </Box>
   );
-  const attrs: Record<string, unknown> = {
-    ...spec.attrs,
-    [TAB_ATTR]: "",
-    "data-value": String(props.value),
-  };
-  if (disabled) attrs["aria-disabled"] = "true";
-  spec.attrs = attrs;
-  return spec;
 }
 
 export function Tabs(props: TabsProps = {}): ElementSpec {
@@ -99,43 +94,37 @@ export function Tabs(props: TabsProps = {}): ElementSpec {
   const active = props.value ?? null;
   const onChange = props.onChange;
 
-  // Post-process the slotted Tab specs: mark the active one [data-selected] and
-  // wire each enabled tab's click → onChange(value). This keeps Tab() a pure
-  // standalone builder while the strip owns selection (v1's <cb-tabs>.value).
-  // Events live on spec.on (keyed by the projected event name) — set on.click
-  // directly, the same channel buildSpec collects onClick into.
+  // Resolve the slotted Tab specs: the active one gets [data-selected] and each
+  // enabled tab's click wires to onChange(value). This keeps Tab() a pure
+  // standalone builder while the strip owns selection (v1's <cb-tabs>.value). A
+  // matched Tab is RETURNED AS A NEW SPEC (attrs + on merged), never mutated in
+  // place — the inert child the caller built is left untouched. Events live on
+  // spec.on (keyed by the projected event name), the channel buildSpec collects
+  // onClick into.
   const wire = (node: WidgetTree): WidgetTree => {
-    if (Array.isArray(node)) {
-      node.forEach(wire);
-      return node;
-    }
+    if (Array.isArray(node)) return node.map(wire);
     if (node == null || typeof node !== "object" || !("_pcui" in node)) return node;
     const spec: ElementSpec = node;
     const attrs = spec.attrs;
-    if (attrs && TAB_ATTR in attrs) {
-      const value = String(attrs["data-value"]);
-      const disabled = attrs["aria-disabled"] != null;
-      if (active != null && value === active) {
-        spec.attrs = { ...attrs, "data-selected": "" };
-      }
-      if (!disabled && onChange) {
-        spec.on = { ...spec.on, click: () => onChange(value) };
-      }
-    }
-    return node;
+    if (!attrs || !(TAB_ATTR in attrs)) return node;
+    const value = String(attrs["data-value"]);
+    const disabled = attrs["aria-disabled"] != null;
+    const selected = active != null && value === active;
+    if (!selected && (disabled || !onChange)) return node;
+    return {
+      ...spec,
+      attrs: selected ? { ...attrs, "data-selected": "" } : attrs,
+      on: !disabled && onChange ? { ...spec.on, click: () => onChange(value) } : spec.on,
+    };
   };
 
   const children = wire(props.children);
 
-  // The Box(...) call is now authored as a <Box> JSX element — same role/style/
-  // children props → same emitted spec; the [data-tabs] stamp below is unchanged.
-  const spec = (
-    <Box role="tablist" style={style}>
+  // [data-tabs] is the query/selection hook the recipe's descendant rules reach
+  // through, set directly on the root Box JSX.
+  return (
+    <Box role="tablist" style={style} data-tabs="">
       {children}
     </Box>
   );
-  // [data-tabs] is the query/selection hook the recipe's descendant rules reach
-  // through; Box's spec builder only carries BOX_ATTRS, so stamp it here.
-  spec.attrs = { ...spec.attrs, [ROOT_ATTR]: "" };
-  return spec;
 }

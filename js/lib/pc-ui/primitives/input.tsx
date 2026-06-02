@@ -2,6 +2,7 @@
 // validation. `value`/`onChange`/`onInput` etc. pass straight through. Returns
 // an inert ElementSpec (see ./spec.ts for the sandbox invariant).
 import { formControlStyle, mergeFormStyle } from "../recipes/form-control.ts";
+import { dataAriaAttrs } from "./spec.ts";
 import type { ElementSpec, StyleObject, StandardEventProps } from "../types.ts";
 
 export interface InputProps extends Pick<StandardEventProps, "onKeyDown" | "onKeyUp" | "onFocus" | "onBlur"> {
@@ -17,24 +18,29 @@ export interface InputProps extends Pick<StandardEventProps, "onKeyDown" | "onKe
   disabled?: boolean;
   inputMode?: string;
   autocomplete?: string;
+  spellcheck?: "true" | "false";
+  autocapitalize?: string;
   name?: string;
   min?: number | string;
   max?: number | string;
   step?: number | string;
+  /** `data-*` selector hooks set directly on JSX, forwarded to the element's attrs. */
+  [key: `data-${string}`]: string | undefined;
+  /** `aria-*` accessibility attributes set directly on JSX, forwarded to the element's attrs. */
+  [key: `aria-${string}`]: string | undefined;
 }
 
 export function Input(props: InputProps = {}): ElementSpec {
-  // Authored via the JSX intrinsic path, which delegates to the SAME buildSpec()
-  // a direct call used — same tag ("input"), same attr allowlist (type/value/
-  // placeholder/autofocus/readOnly/disabled/inputMode/autocomplete/name/min/max/
-  // step, in that order, become attrs; everything else is style/class/events),
-  // so the emitted spec is identical to the prior `buildSpec("input", p,
-  // INPUT_ATTRS)`.
-  // - `type` defaults to "text" (matching the prior `p.type ??= "text"`).
+  // Authored via the JSX intrinsic path: type/value/placeholder/autofocus/
+  // readOnly/disabled/inputMode/autocomplete/spellcheck/autocapitalize/name/min/
+  // max/step become attrs; data-*/aria- keys are spread on so the JSX rest-key
+  // path forwards them into attrs; everything else is style/class/events.
+  // - `type` defaults to "text".
   // - Bake v1's base.css form chrome (font/color/bg/border/padding/placeholder/
   //   focus/disabled), with the caller's `style` merged on top (caller wins).
   return (
     <input
+      {...dataAriaAttrs(props)}
       type={props.type ?? "text"}
       value={props.value}
       placeholder={props.placeholder}
@@ -43,6 +49,8 @@ export function Input(props: InputProps = {}): ElementSpec {
       disabled={props.disabled}
       inputMode={props.inputMode}
       autocomplete={props.autocomplete}
+      spellcheck={props.spellcheck}
+      autocapitalize={props.autocapitalize}
       name={props.name}
       min={props.min}
       max={props.max}

@@ -12,9 +12,8 @@
 // real widget defect). Widgets that fill the cell (height:100% entries) self-
 // position and the centering is a no-op for them — identical to v1.
 //
-// data-widget is stamped onto spec.attrs directly (the Box spec builder only
-// carries the BOX_ATTRS allowlist), the same idiom Sidebar/Toolbar/Statusbar
-// use to attach their own marker attrs. Pure data builder — no DOM.
+// data-widget is declared at construction in the Box props bag (Box forwards
+// data-* into the emitted spec's attrs). Pure data builder — no DOM.
 import { Box } from "pc-ui";
 import type { ElementSpec, WidgetTree, StyleObject } from "pc-ui";
 
@@ -41,7 +40,5 @@ export function Cell(id: string, size: CellSize, content: WidgetTree): ElementSp
     justifyContent: "center",
     padding: "6px",
   };
-  const spec = Box({ style, children: content });
-  spec.attrs = { ...spec.attrs, "data-widget": id };
-  return spec;
+  return Box({ style, "data-widget": id, children: content });
 }

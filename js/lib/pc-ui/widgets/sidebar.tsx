@@ -26,20 +26,13 @@
 //
 // Token-only colors (rgb(var(--c-*) / α)); cursor via var(--cursor-pointer).
 // Pure data builders, no DOM (lives under js/lib/pc-ui/). Authored in JSX: the
-// <Box> intrinsic-component path calls the SAME Box(props) builder, so the
-// emitted inert spec is identical to the prior direct calls — the post-build
-// attr stamping (data-sidebar / data-sidebar-section / data-sidebar-item +
-// data-header / data-value / data-selected) stays verbatim, since Box only
-// carries BOX_ATTRS.
+// data-* hooks (data-sidebar / data-sidebar-section / data-sidebar-item +
+// data-header / data-value / data-selected) are set directly on the Box JSX,
+// which forwards data-* into the emitted attrs. The recipe's descendant
+// selectors key off these, so they must stay in sync with recipes/sidebar.ts.
 import { Box } from "../primitives.ts";
 import { sidebarRecipe } from "../recipes/sidebar.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
-
-// ── Marker attributes — the recipe's descendant selectors key off these, so
-// they must stay in sync with recipes/sidebar.ts. ──────────────────────────
-const ROOT_ATTR = "data-sidebar";
-const SECTION_ATTR = "data-sidebar-section";
-const ITEM_ATTR = "data-sidebar-item";
 
 export type SidebarVariant = "default" | "compact";
 export type SidebarDensity = "default" | "tight";
@@ -58,15 +51,13 @@ export function Sidebar(props: SidebarProps = {}): ElementSpec {
     ...sidebarRecipe({ variant: props.variant ?? "default", size: props.density ?? "default" }),
     ...props.style,
   };
-  const spec = (
-    <Box role="navigation" style={style}>
+  // [data-sidebar] is the query/selection hook the recipe's descendant rules
+  // reach through, set directly on the Box JSX.
+  return (
+    <Box role="navigation" style={style} data-sidebar="">
       {props.children}
     </Box>
   );
-  // [data-sidebar] is the query/selection hook the recipe's descendant rules
-  // reach through; Box's spec builder only carries BOX_ATTRS, so stamp it here.
-  spec.attrs = { ...spec.attrs, [ROOT_ATTR]: "" };
-  return spec;
 }
 
 export interface SidebarSectionProps {
@@ -95,15 +86,19 @@ const SECTION_STYLE: StyleObject = {
 
 export function SidebarSection(props: SidebarSectionProps = {}): ElementSpec {
   const style: StyleObject = { ...SECTION_STYLE, ...props.style };
-  const spec = (
-    <Box role="group" style={style}>
+  // [data-sidebar-section] + the [data-header] label (the section heading is a
+  // `::before` pseudo reading this attr) are set directly on the Box JSX;
+  // data-header is omitted for a label-less group.
+  return (
+    <Box
+      role="group"
+      style={style}
+      data-sidebar-section=""
+      data-header={props.header != null ? String(props.header) : undefined}
+    >
       {props.children}
     </Box>
   );
-  const attrs: Record<string, unknown> = { ...spec.attrs, [SECTION_ATTR]: "" };
-  if (props.header != null) attrs["data-header"] = String(props.header);
-  spec.attrs = attrs;
-  return spec;
 }
 
 export interface SidebarItemProps {
@@ -150,23 +145,20 @@ export function SidebarItem(props: SidebarItemProps): ElementSpec {
     ...props.style,
   };
   const onSelect = props.onSelect;
-  const spec = (
+  // [data-sidebar-item] + [data-value] + the [data-selected] state (NOT v1's
+  // .is-selected class) are set directly on the Box JSX; data-selected is omitted
+  // when the row is inactive.
+  return (
     <Box
       role="button"
       tabIndex={0}
       style={style}
       onClick={onSelect ? () => onSelect(props.value) : undefined}
+      data-sidebar-item=""
+      data-value={String(props.value)}
+      data-selected={active ? "" : undefined}
     >
       {props.children}
     </Box>
   );
-  const attrs: Record<string, unknown> = {
-    ...spec.attrs,
-    [ITEM_ATTR]: "",
-    "data-value": String(props.value),
-  };
-  // Selection is a data-attr, NOT v1's .is-selected class.
-  if (active) attrs["data-selected"] = "";
-  spec.attrs = attrs;
-  return spec;
 }

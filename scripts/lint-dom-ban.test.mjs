@@ -102,13 +102,13 @@ test("app *.test.ts is STILL subject to the DOM ban", () => {
   expect(lintSource("const x = document.body;", "js/apps/widget-spec/index.test.ts").length).toBeGreaterThan(0);
 });
 
-// ── projectRuleScan: REPORT-MODE v2 convention checks (count + list, never
-//    throw). These return findings tagged with `rule`; the runner counts them
-//    but the exit code is governed only by lintSource. ──
+// ── projectRuleScan: v2 convention checks. These return findings tagged with
+//    `rule`. post-hoc-attrs is HARD (the runner routes it into the exit code);
+//    history-comment / adhoc-style-spread / cb-px-classname stay report-only. ──
 
 const rules = (code, file = APP) => projectRuleScan(code, file).map((f) => f.rule);
 
-// (a) post-hoc-attrs
+// (a) post-hoc-attrs (HARD — gates the exit code)
 test("flags post-hoc spec.attrs = stamping", () => {
   expect(rules("const s = Box({});\ns.attrs = { 'data-x': '' };")).toContain("post-hoc-attrs");
 });

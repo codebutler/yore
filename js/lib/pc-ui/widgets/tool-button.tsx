@@ -67,11 +67,13 @@ export function ToolButton(props: ToolButtonProps = {}): ElementSpec {
     ...props.style,
   };
 
-  // <Button> (capitalized) routes through jsx() → Button(props), producing the
-  // SAME Box-based ElementSpec as the prior `Button({...})` direct call. The
-  // single `{props.children}` expression child sets props.children verbatim
-  // (undefined when absent) — so a label child / reactive function child reaches
-  // Button (and thence Box) uncalled, exactly as before.
+  // <Button> (capitalized) routes through jsx() → Button(props), producing a
+  // Box-based ElementSpec. [data-active] — the state/query hook the &[data-active]
+  // branch keys off (the v2 replacement for v1's .is-active class) — is set
+  // directly on the Button JSX (Button forwards data-* into its Box's attrs),
+  // omitted when the button is inactive. The single `{props.children}` expression
+  // child passes verbatim (undefined when absent) — a label / reactive function
+  // child reaches Button uncalled.
   const spec = (
     <Button
       variant="toolbar"
@@ -79,16 +81,12 @@ export function ToolButton(props: ToolButtonProps = {}): ElementSpec {
       disabled={disabled}
       onClick={props.onClick}
       style={style}
+      data-active={props.active ? "" : undefined}
     >
       {props.children}
     </Button>
   );
 
-  // [data-active] is the state/query hook the &[data-active] branch keys off
-  // (the v2 replacement for v1's .is-active class). Button returns a Box-based
-  // spec whose attr allowlist doesn't carry it, so stamp it here (same pattern
-  // as widgets/statusbar.ts).
-  if (props.active) spec.attrs = { ...spec.attrs, "data-active": "" };
   // Hover tooltip rides the host channel (per-element tooltip manager wires it),
   // never a native title="" — see widgets/tooltip.ts / primitives-impl applyTooltip.
   if (props.title !== undefined) {

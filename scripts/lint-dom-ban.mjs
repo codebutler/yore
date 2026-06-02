@@ -332,27 +332,27 @@ export function lintSource(code, filePath) {
 }
 
 // ───────────────────────────────────────────────────────────────────────────
-// Project-rule scan (REPORT MODE — counts + lists, never affects exit code).
-//
-// Surfaces v2-convention violations the #22 cleanup will remove. These are
-// intentionally NOT thrown: the gate stays green until the existing debt is
-// cleared, then we flip these to errors (raise their count into the exit path).
+// Project-rule scan.
 //
 //   (a) post-hoc-attrs    — `spec.attrs = …` / `x.attrs = …` stamping after a
-//                           spec is built. Attrs should be declared on the spec
-//                           at construction, not mutated in place afterward.
+//                           spec is built. HARD ERROR (gates the exit code):
+//                           every site is migrated to declare data-*/aria- on the
+//                           JSX element at construction (Box/Label/Input/Button +
+//                           the data-* index-signature forwarding), so this can
+//                           never recur.
 //   (b) history-comment   — mistake/parity-debt comment markers ("was X",
 //                           "(was ", "DEAD CSS", "Lessons-from-v1",
 //                           "legacy path"). v1-narrative the rebuilt code
-//                           shouldn't carry forward.
+//                           shouldn't carry forward. REPORT MODE.
 //   (c) adhoc-style-spread — an object literal in a STYLE context (var :StyleObject,
 //                           `style`/`*Style` const, or a `style` JSX attr / prop)
 //                           assembled from 3+ `...spread`s. Should be a recipe().
+//                           REPORT MODE.
 //   (d) cb-px-classname   — a `cb-*` / `px-*` string literal used as a `class` /
 //                           `className` value in a pc-ui(.tsx) widget. v2 styling
 //                           is emotion + data-* hooks, never legacy classnames.
 //                           (Comments and Icon glyph-NAMES like "px-folder" are
-//                           NOT flagged — only real class values.)
+//                           NOT flagged — only real class values.) REPORT MODE.
 // ───────────────────────────────────────────────────────────────────────────
 
 // v2 source the project rules apply to (skip declarations, tests, and the
@@ -431,7 +431,9 @@ function isClassValue(node) {
   return false;
 }
 
-const PROJECT_RULES = ["post-hoc-attrs", "history-comment", "adhoc-style-spread", "cb-px-classname"];
+// post-hoc-attrs is a HARD rule (gates the exit code); the rest stay report-only.
+const HARD_PROJECT_RULES = new Set(["post-hoc-attrs"]);
+const REPORT_PROJECT_RULES = ["history-comment", "adhoc-style-spread", "cb-px-classname"];
 
 // Returns { rule, file, line, message }[] — all report-only.
 export function projectRuleScan(code, filePath) {
@@ -552,10 +554,11 @@ function main() {
     collect(join(root, d), files);
   }
 
-  // ── Pass 1: DOM ban + import allowlist (HARD — exit 1 on any finding). ──
+  // ── Pass 1: DOM ban + import allowlist + the HARD project rules (post-hoc-
+  //    attrs) — exit 1 on any finding. ──
   let total = 0;
-  // ── Pass 2: project-rule convention REPORT (SOFT — never affects exit). ──
-  const ruleCounts = Object.fromEntries(PROJECT_RULES.map((r) => [r, 0]));
+  // ── Pass 2: report-only project-rule conventions (never affect exit). ──
+  const ruleCounts = Object.fromEntries(REPORT_PROJECT_RULES.map((r) => [r, 0]));
   const ruleLines = [];
 
   for (const file of files) {
@@ -568,6 +571,11 @@ function main() {
     }
 
     for (const f of projectRuleScan(code, rel)) {
+      if (HARD_PROJECT_RULES.has(f.rule)) {
+        total++;
+        console.error(`${f.file}:${f.line}  [${f.rule}] ${f.message}`);
+        continue;
+      }
       ruleCounts[f.rule]++;
       ruleLines.push(`  [${f.rule}] ${f.file}:${f.line}  ${f.message}`);
     }
@@ -575,15 +583,15 @@ function main() {
 
   // Report block (stdout — informational, gate-independent).
   const ruleTotal = Object.values(ruleCounts).reduce((a, b) => a + b, 0);
-  console.log(`\nlint-dom-ban: project-rule report (REPORT MODE — not gating; flip to error after #22)`);
-  for (const r of PROJECT_RULES) console.log(`  ${r}: ${ruleCounts[r]}`);
+  console.log(`\nlint-dom-ban: project-rule report (REPORT MODE — not gating)`);
+  for (const r of REPORT_PROJECT_RULES) console.log(`  ${r}: ${ruleCounts[r]}`);
   console.log(`  total: ${ruleTotal}`);
   if (ruleLines.length) {
     console.log("");
     for (const l of ruleLines) console.log(l);
   }
 
-  // Exit code is governed ONLY by the hard DOM-ban pass.
+  // Exit code is governed by the hard DOM-ban pass + the hard project rules.
   if (total) {
     console.error(`\nlint-dom-ban: ${total} finding(s)`);
     process.exit(1);

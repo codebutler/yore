@@ -41,8 +41,6 @@ import {
 } from "../recipes/token-field.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
-const ROOT_ATTR = "data-token-field";
-
 export interface TokenFieldProps {
   // The token (pill) strings currently in the field.
   tokens?: string[];
@@ -87,16 +85,13 @@ export function TokenField(props: TokenFieldProps): ElementSpec {
   });
 
   // ── The bare column box: chips row + "+ Add …" line ──────────────────────────
-  const root: ElementSpec = (
-    <Box style={{ ...tokenFieldFrameRecipe(), width: `${width}px`, ...props.style }}>
+  // [data-token-field] hook set directly on the root Box JSX.
+  return (
+    <Box data-token-field="" style={{ ...tokenFieldFrameRecipe(), width: `${width}px`, ...props.style }}>
       <Box style={tokenFieldChipsRecipe()}>{chipNodes}</Box>
       <Box style={tokenFieldAddRecipe()} onClick={props.onAdd}>
         {placeholder}
       </Box>
     </Box>
   );
-  // [data-token-field] hook (Box's builder only carries BOX_ATTRS, so it's
-  // stamped after build — the Sidebar/Toolbar/Autocomplete idiom).
-  root.attrs = { ...root.attrs, [ROOT_ATTR]: "" };
-  return root;
 }

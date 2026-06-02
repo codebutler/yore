@@ -77,8 +77,6 @@ import { titlebarButtonRecipe } from "../recipes/document-window.ts";
 import { resolveIconUrl } from "../recipes/icon.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
-const ROOT_ATTR = "data-document-window";
-
 export interface DocumentWindowProps {
   // The titlebar filename label. Rendered as-typed (text-transform:none) —
   // document titles are user-controlled filenames, not shouted OS-9 labels.
@@ -302,10 +300,10 @@ export function DocumentWindow(props: DocumentWindowProps = {}): ElementSpec {
 
   // The v1 gallery stage centers the window in its cell (flex center + 6px pad);
   // the v2 cell does NOT, so the widget root replicates that placement. The
-  // [data-document-window] hook lives on the root (stamped after build — the
-  // Dialog/ColorPicker idiom).
-  const root = (
+  // [data-document-window] hook is set directly on the root Box JSX.
+  return (
     <Box
+      data-document-window=""
       style={{
         width: "100%",
         height: "100%",
@@ -319,6 +317,4 @@ export function DocumentWindow(props: DocumentWindowProps = {}): ElementSpec {
       {frame}
     </Box>
   );
-  root.attrs = { ...root.attrs, [ROOT_ATTR]: "" };
-  return root;
 }

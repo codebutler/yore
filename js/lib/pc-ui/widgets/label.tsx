@@ -7,6 +7,7 @@
 // (css/tokens.css) — never a hardcoded palette (CLAUDE.md §CSS conventions).
 // Pure data builder, no DOM (lives under js/lib/pc-ui/).
 import { Text } from "../primitives.ts";
+import { dataAriaAttrs } from "../primitives/spec.ts";
 import { labelRecipe } from "../recipes/label.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
@@ -47,6 +48,10 @@ export interface LabelProps {
   class?: string;
   title?: string;
   children?: WidgetTree;
+  /** `data-*` selector hooks set directly on JSX, forwarded to the element's attrs. */
+  [key: `data-${string}`]: string | undefined;
+  /** `aria-*` accessibility attributes set directly on JSX, forwarded to the element's attrs. */
+  [key: `aria-${string}`]: string | undefined;
 }
 
 export function Label(props: LabelProps = {}): ElementSpec {
@@ -58,13 +63,12 @@ export function Label(props: LabelProps = {}): ElementSpec {
     ...labelRecipe({ variant }),
     ...props.style,
   };
-  // JSX over the Text primitive: `<Text .../>` → jsx(Text, props) → Text(props),
-  // identical to the prior direct `Text({...})` call (same merged style, same
-  // class/title/children channels) — the emitted <span> spec is unchanged. The
-  // children pass through verbatim, so a reactive function child survives as a
-  // function for the renderer's reactive slot.
+  // JSX over the Text primitive: the merged style/class/title pass through their
+  // own channels and the children survive verbatim (a reactive function child
+  // stays a function for the renderer's reactive slot). data-*/aria- keys present
+  // on props are spread onto Text so they forward into the emitted <span> attrs.
   return (
-    <Text style={style} class={props.class} title={props.title}>
+    <Text {...dataAriaAttrs(props)} style={style} class={props.class} title={props.title}>
       {props.children}
     </Text>
   );

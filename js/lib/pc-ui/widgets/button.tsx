@@ -19,6 +19,7 @@
 // Icon(props), so the emitted inert ElementSpec is identical to the prior
 // direct function-call composition.
 import { Box } from "../primitives.ts";
+import { dataAriaAttrs } from "../primitives/spec.ts";
 import { Icon } from "./icon.tsx";
 import { buttonRecipe } from "../recipes/button.ts";
 import type { BoxProps } from "../primitives.ts";
@@ -76,6 +77,10 @@ export interface ButtonProps extends Pick<BoxProps,
   style?: StyleObject;
   class?: string;
   children?: WidgetTree;
+  /** `data-*` selector hooks set directly on JSX, forwarded to the element's attrs. */
+  [key: `data-${string}`]: string | undefined;
+  /** `aria-*` accessibility attributes set directly on JSX, forwarded to the element's attrs. */
+  [key: `aria-${string}`]: string | undefined;
 }
 
 export function Button(props: ButtonProps = {}): ElementSpec {
@@ -116,6 +121,7 @@ export function Button(props: ButtonProps = {}): ElementSpec {
 
   return (
     <Box
+      {...dataAriaAttrs(props)}
       role="button"
       tabIndex={disabled ? -1 : 0}
       style={style}

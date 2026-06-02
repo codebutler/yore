@@ -153,28 +153,28 @@ export function PathBar(props: PathBarProps): ElementSpec {
   let typed = "";
 
   const navBtn = (icon: string, label: string, onClick: (() => void) | undefined, enabled: boolean, first: boolean): ElementSpec => {
-    const spec = (
+    // [data-pathbar-nav] + [aria-label] + the disabled [aria-disabled] state
+    // (omitted when enabled) set directly on the Box JSX.
+    return (
       <Box
         role="button"
         tabIndex={enabled ? 0 : -1}
         style={navBtnStyle(!enabled, first)}
         onClick={enabled ? () => onClick?.() : undefined}
+        data-pathbar-nav={label.toLowerCase()}
+        aria-label={label}
+        aria-disabled={enabled ? undefined : "true"}
       >
         <Icon name={icon} size={16} />
       </Box>
     );
-    spec.attrs = {
-      ...spec.attrs,
-      "data-pathbar-nav": label.toLowerCase(),
-      "aria-label": label,
-      ...(enabled ? {} : { "aria-disabled": "true" }),
-    };
-    return spec;
   };
 
   const editToggle = (): ElementSpec => {
     const active = editMode();
-    const spec = (
+    // [data-pathbar-edit] + [aria-label] + the [data-active] state (omitted when
+    // inactive) set directly on the Box JSX.
+    return (
       <Box
         role="button"
         style={editToggleStyle(active)}
@@ -182,17 +182,13 @@ export function PathBar(props: PathBarProps): ElementSpec {
         // before the click toggles — so the pencil reliably enters/exits.
         onPointerDown={(e: PointerEvent) => e.preventDefault()}
         onClick={() => setEditMode(!editMode())}
+        data-pathbar-edit=""
+        aria-label={active ? "Browse path" : "Type a path"}
+        data-active={active ? "" : undefined}
       >
         <Icon name="px-text-box" size={15} />
       </Box>
     );
-    spec.attrs = {
-      ...spec.attrs,
-      "data-pathbar-edit": "",
-      "aria-label": active ? "Browse path" : "Type a path",
-      ...(active ? { "data-active": "" } : {}),
-    };
-    return spec;
   };
 
   const commit = async (): Promise<void> => {
@@ -225,11 +221,16 @@ export function PathBar(props: PathBarProps): ElementSpec {
     let children: WidgetTree;
     if (editing) {
       typed = getPath();
+      // [data-pathbar-input] + spellcheck/autocapitalize set directly on the
+      // Input JSX (Input forwards data-* and carries the native attrs).
       const field = (
         <Input
           value={getPath()}
           autofocus
           autocomplete="off"
+          spellcheck="false"
+          autocapitalize="off"
+          data-pathbar-input=""
           style={PATH_INPUT_STYLE}
           onInput={(v: string) => {
             typed = v;
@@ -248,24 +249,26 @@ export function PathBar(props: PathBarProps): ElementSpec {
           onBlur={() => setEditMode(false)}
         />
       );
-      field.attrs = { ...field.attrs, "data-pathbar-input": "", spellcheck: "false", autocapitalize: "off" };
       children = [field, editToggle()];
     } else {
       const segments = splitPath(getPath());
       const crumbs: WidgetTree[] = [];
       // Root "/" — always present; the current crumb when at root.
       const atRoot = segments.length === 0;
+      // [data-pathbar-crumb] + the [data-current] state (omitted off the current
+      // crumb) set directly on the Box JSX.
       const rootCrumb = (
         <Box
           role="button"
           tabIndex={atRoot ? -1 : 0}
           style={crumbStyle(atRoot)}
           onClick={atRoot ? undefined : () => props.onNavigate("/")}
+          data-pathbar-crumb="/"
+          data-current={atRoot ? "" : undefined}
         >
           <Text>/</Text>
         </Box>
       );
-      rootCrumb.attrs = { ...rootCrumb.attrs, "data-pathbar-crumb": "/", ...(atRoot ? { "data-current": "" } : {}) };
       crumbs.push(rootCrumb);
       let acc = "";
       segments.forEach((seg, i) => {
@@ -273,17 +276,20 @@ export function PathBar(props: PathBarProps): ElementSpec {
         acc = acc === "" ? "/" + seg : acc + "/" + seg;
         const isCurrent = i === segments.length - 1;
         const target = acc;
+        // [data-pathbar-crumb] + the [data-current] state (omitted off the
+        // current crumb) set directly on the Box JSX.
         const crumb = (
           <Box
             role="button"
             tabIndex={isCurrent ? -1 : 0}
             style={crumbStyle(isCurrent)}
             onClick={isCurrent ? undefined : () => props.onNavigate(target)}
+            data-pathbar-crumb={target}
+            data-current={isCurrent ? "" : undefined}
           >
             <Text>{seg}</Text>
           </Box>
         );
-        crumb.attrs = { ...crumb.attrs, "data-pathbar-crumb": target, ...(isCurrent ? { "data-current": "" } : {}) };
         crumbs.push(crumb);
       });
       crumbs.push(editToggle());

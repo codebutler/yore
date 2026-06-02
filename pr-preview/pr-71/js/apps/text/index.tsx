@@ -33,9 +33,10 @@ const CFG: DocumentConfig = {
   draftBody: { type: "txt", creator: "text", body: "" },
 };
 
-function basename(p: string | null): string {
-  if (!p) return "Untitled";
-  return p.slice(p.lastIndexOf("/") + 1) || "Untitled";
+// Resolve a possibly-null path to its filename, falling back to "Untitled" for
+// the window label and recent-list rows when no file is open yet.
+function fileLabel(p: string | null): string {
+  return (p && docs.basename(p)) || "Untitled";
 }
 function wordCount(s: string): number {
   const t = s.trim();
@@ -143,7 +144,7 @@ export function App() {
     if (recents.length) {
       items.push({ separator: true });
       // Flat items (the menu has no submenus yet) — recents as basename rows.
-      for (const r of recents.slice(0, 10)) items.push({ label: basename(r), onSelect: () => void load(r) });
+      for (const r of recents.slice(0, 10)) items.push({ label: fileLabel(r), onSelect: () => void load(r) });
     }
     items.push({ separator: true });
     if (draft) items.push({ label: "Save…", disabled: !p, onSelect: () => void doSave() });
@@ -165,7 +166,7 @@ export function App() {
       singleton
       bodyPadding={0}
       document={{ fileIcon: CFG.fileIcon }}
-      label={() => basename(path())}
+      label={() => fileLabel(path())}
       dirty={() => edited()}
       onTitleClick={openTitleMenu}
       onBeforeClose={() => docs.confirmClose(CFG, path(), edited())}

@@ -112,6 +112,11 @@ export type { PopoverProps, PopoverPlacement } from "./widgets/popover.tsx";
 export { Tabs, Tab } from "./widgets/tabs.tsx";
 export type { TabsProps, TabProps, TabsVariant } from "./widgets/tabs.tsx";
 
+// ── Utilities ────────────────────────────────────────────────────────────────
+// Pure display helpers exposed so app compartments can import them from `pc-ui`
+// without reaching outside their confinement root into /js/lib/util/*.
+export { formatBytes } from "/js/lib/util/format.ts";
+
 // ── Data widgets ─────────────────────────────────────────────────────────────
 export { Empty } from "./widgets/empty.tsx";
 export type { EmptyProps, EmptyVariant, EmptySize } from "./widgets/empty.tsx";

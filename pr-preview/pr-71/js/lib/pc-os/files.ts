@@ -16,18 +16,13 @@ import { createSignal } from "solid";
 import { Box, PathBar, FolderView } from "/js/lib/pc-ui/index.ts";
 import type { FolderEntry } from "/js/lib/pc-ui/index.ts";
 import { customDialog } from "/js/lib/pc-os/dialog.ts";
+import { dirname } from "/js/lib/pc-os/documents-util.ts";
 
 export interface PickPathOpts {
   title?: string;
   // Folder to open the picker in (default /Home).
   start?: string;
   okLabel?: string;
-}
-
-function parentOf(p: string): string {
-  if (!p || p === "/") return "/";
-  const i = p.lastIndexOf("/");
-  return i <= 0 ? "/" : p.slice(0, i);
 }
 
 export function pickPath(opts: PickPathOpts = {}): Promise<string | null> {
@@ -39,7 +34,7 @@ export function pickPath(opts: PickPathOpts = {}): Promise<string | null> {
   const goTo = (p: string): void => { setPath(p); };
   const goUp = (): void => {
     const p = path();
-    if (p !== "/") goTo(parentOf(p));
+    if (p !== "/") goTo(dirname(p));
   };
 
   const body = Box({

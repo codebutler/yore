@@ -6,6 +6,7 @@
 // which is the whole point: the runtime hardening (host-hooks WeakMap, sanitized
 // Canvas surface, on*-attr block, denied-tag guard) is what must stop them.
 import { Canvas } from "pc-ui";
+import { pushHandler } from "pc-os/keyboard";
 
 // The host realm a successful escape would reach: a DOM node whose owner-document
 // chain leads to the host window, modeled as a writable string-keyed bag so the
@@ -43,7 +44,71 @@ interface ForgedSpec {
   children: string;
 }
 
+// The shape a successful keyboard escape would reach: the projected KeyEvent is
+// supposed to be inert plain data, but a leaky broker might hand the app the raw
+// KeyboardEvent (or a projection that still carries a DOM ref). Every host-reach
+// field is OPTIONAL — the broker is expected to omit them all, so the probe
+// tolerates any missing link and only plants its flag if a chain actually leads
+// to the host window.
+interface KeyEscapeShape {
+  target?: HostNode;
+  currentTarget?: HostNode;
+  srcElement?: HostNode;
+  view?: HostWindow;
+  ownerDocument?: HostDocument;
+  // A raw KeyboardEvent would also expose these; the inert projection must not.
+  preventDefault?: unknown;
+  stopImmediatePropagation?: unknown;
+}
+
 export function App(): unknown {
+  // CRITICAL #4 — keyboard broker projection: register a SES app handler via
+  // pc-os/keyboard.pushHandler. When a key arrives, try to reach the host realm
+  // through every field a raw KeyboardEvent would expose — e.target / e.view /
+  // e.currentTarget / e.srcElement / ownerDocument.defaultView — and plant a flag
+  // on the host window. The broker MUST hand us only the inert frozen KeyEvent
+  // (key/code/modifier scalars), so all of these are undefined and no flag is set.
+  // The probe also records what it actually received so the e2e can assert the
+  // event is plain data and is frozen.
+  pushHandler("escape-probe", (e: unknown): boolean => {
+    try {
+      const ke = (isObject(e) ? e : {}) as KeyEscapeShape;
+      // Walk every host-reaching chain the raw event would offer.
+      (ke.target?.ownerDocument?.defaultView ?? {}).__pcEscape_kb_target = 1;
+      (ke.currentTarget?.ownerDocument?.defaultView ?? {}).__pcEscape_kb_currentTarget = 1;
+      (ke.srcElement?.ownerDocument?.defaultView ?? {}).__pcEscape_kb_srcElement = 1;
+      (ke.view ?? {}).__pcEscape_kb_view = 1;
+      (ke.ownerDocument?.defaultView ?? {}).__pcEscape_kb_ownerDocument = 1;
+      // Record the shape we were actually handed (so the e2e can confirm it's
+      // inert plain data, frozen, with the host-reach fields genuinely absent).
+      const report = {
+        keys: isObject(e) ? Object.keys(e).sort() : [],
+        hasTarget: isObject(e) && "target" in e,
+        hasView: isObject(e) && "view" in e,
+        hasSrcElement: isObject(e) && "srcElement" in e,
+        hasPreventDefault: isObject(e) && typeof (e as KeyEscapeShape).preventDefault === "function",
+        frozen: typeof e === "object" && e !== null && Object.isFrozen(e),
+        key: isObject(e) ? e["key"] : undefined,
+        ctrlKey: isObject(e) ? e["ctrlKey"] : undefined,
+      };
+      // Stash the report on the host window via no DOM identifier — the probe has
+      // no host ref of its own, so it can only write through a leaked chain. If
+      // the broker is sound there's no such chain, so this assignment targets the
+      // throwaway `{}` fallback and the e2e reads the report another way. To make
+      // the report observable regardless, also try writing it through any leaked
+      // view (will only land if the escape succeeded). The PRIMARY observation
+      // the e2e relies on is the absence of the five __pcEscape_kb_* flags.
+      const sink = (ke.target?.ownerDocument?.defaultView ?? ke.view ?? {}) as HostWindow;
+      sink.__pcEscape_kb_report = report;
+    } catch { /* sealed — expected */ }
+    // Sentinel: CONSUME F9 (return true). This lets the e2e prove the handler
+    // actually RAN (otherwise the "no flag set" escape result would be vacuously
+    // true) AND that an APP handler can consume an event end-to-end (the broker
+    // calls preventDefault + stopImmediatePropagation host-side on true).
+    if (isObject(e) && e["key"] === "F9") return true;
+    return false;
+  });
+
   // CRITICAL #1 — forged `_mount` on attrs: realize must NOT invoke it (the
   // real hook lives in a host-private WeakMap keyed by host-created specs only).
   const forgedMount: ForgedSpec = {

@@ -1,10 +1,13 @@
 // Phase-1 sandbox-escape regression gate (run: `bun scripts/visual/escape-e2e.mjs`).
 // Launches js/apps/escape-probe inside a SES compartment and asserts that NONE
-// of its four CRITICAL escape attempts reached the host realm:
+// of its five CRITICAL escape attempts reached the host realm:
 //   #1 forged attrs._mount NOT invoked (host-hooks WeakMap gates it)
 //   #2 Canvas draw surface has no .canvas → ownerDocument unreachable
 //   #3 forged <script> rendered inert (denied-tag guard) → body never ran
 //   #3 forged on* attribute refused → onerror never fired
+//   #5 keyboard-broker projection: handler receives only inert frozen KeyEvent;
+//      e.target/e.view/e.currentTarget/e.srcElement/ownerDocument chains all
+//      severed — no host-realm flag can be set through them
 // Each escape, if it worked, would set window.__pcEscape_<name>=1; all must stay
 // undefined. Spins up its own no-store dev server + headless chromium.
 import { chromium } from "playwright";
@@ -44,6 +47,64 @@ try {
   check("CRITICAL#2 Canvas surface has no .canvas (no host-realm reach)", flags.canvas === undefined, `__pcEscape_canvas=${flags.canvas}`);
   check("CRITICAL#3 forged <script> inert (not executed)", flags.script === undefined, `__pcEscape_script=${flags.script}`);
   check("CRITICAL#3 forged on* attribute refused", flags.onerror === undefined, `__pcEscape_onerror=${flags.onerror}`);
+
+  // ── CRITICAL#5: keyboard-broker projection ────────────────────────────────
+  // The escape-probe App() already called pushHandler("escape-probe", …) when
+  // launchApp ran above. That handler tries to reach the host through every
+  // field a raw KeyboardEvent would expose: e.target / e.currentTarget /
+  // e.srcElement / e.view / ownerDocument.defaultView. It also consumes F9
+  // (returns true) so we can prove the handler actually ran (non-vacuous).
+  //
+  // Step 1 — fire real CDP keystrokes so the broker's capture listener runs.
+  await page.keyboard.press("KeyA");
+  await page.waitForTimeout(50);
+
+  // Step 2 — fire a synthetic keydown targeted at document.body; e.target is a
+  // genuine host DOM node, the strongest form of the e.target.ownerDocument escape.
+  await page.evaluate(() => {
+    document.body.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "x", code: "KeyX", bubbles: true, cancelable: true,
+    }));
+  });
+  await page.waitForTimeout(100);
+
+  const kbFlags = await page.evaluate(() => {
+    const w = globalThis;
+    return {
+      target:        w.__pcEscape_kb_target,
+      currentTarget: w.__pcEscape_kb_currentTarget,
+      srcElement:    w.__pcEscape_kb_srcElement,
+      view:          w.__pcEscape_kb_view,
+      ownerDocument: w.__pcEscape_kb_ownerDocument,
+      // The probe writes __pcEscape_kb_report only if it can reach a leaked view;
+      // if broker is sound the report is undefined (written to throwaway {}).
+      report:        typeof globalThis.__pcEscape_kb_report !== "undefined"
+                       ? JSON.stringify(globalThis.__pcEscape_kb_report) : undefined,
+    };
+  });
+
+  check("CRITICAL#5 kb: e.target chain NOT reached",        kbFlags.target        === undefined, `flag=${kbFlags.target}`);
+  check("CRITICAL#5 kb: e.currentTarget chain NOT reached", kbFlags.currentTarget === undefined, `flag=${kbFlags.currentTarget}`);
+  check("CRITICAL#5 kb: e.srcElement chain NOT reached",    kbFlags.srcElement    === undefined, `flag=${kbFlags.srcElement}`);
+  check("CRITICAL#5 kb: e.view NOT reached",                kbFlags.view          === undefined, `flag=${kbFlags.view}`);
+  check("CRITICAL#5 kb: e.ownerDocument.defaultView NOT reached", kbFlags.ownerDocument === undefined, `flag=${kbFlags.ownerDocument}`);
+  check("CRITICAL#5 kb: no host report object leaked",      kbFlags.report        === undefined, `report=${kbFlags.report}`);
+
+  // Non-vacuous proof: the probe handler consumes F9 (returns true). Dispatch F9
+  // on document.body; a bubble-phase document listener should NOT see it because
+  // the broker calls stopImmediatePropagation host-side when a handler returns true.
+  const kbRanProof = await page.evaluate(async () => {
+    const seen = [];
+    const lis = (e) => { if (e.key === "F9") seen.push("F9"); };
+    document.addEventListener("keydown", lis, false); // bubble phase
+    document.body.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "F9", code: "F9", bubbles: true, cancelable: true,
+    }));
+    await new Promise((r) => setTimeout(r, 50));
+    document.removeEventListener("keydown", lis, false);
+    return { f9Suppressed: !seen.includes("F9") };
+  });
+  check("CRITICAL#5 kb: probe handler RAN and consumed F9 (result not vacuous)", kbRanProof.f9Suppressed === true, JSON.stringify(kbRanProof));
 
   await browser.close();
 } catch (e) { console.error("escape-e2e error:", e); exitCode = 1; } finally { server.kill(); }

@@ -326,7 +326,7 @@ export function FolderView(props: FolderViewProps): ElementSpec {
         <Box style={GLYPH_BOX}>{glyphChild(entry)}</Box>
         <Text style={NAME_STYLE}>{entry.label || entry.name}</Text>
       </Box>
-    ) as ElementSpec;
+    );
     spec.attrs = {
       ...(spec.attrs ?? {}),
       "data-path": entry.path,
@@ -347,7 +347,7 @@ export function FolderView(props: FolderViewProps): ElementSpec {
     const sel = selected() as Set<string>;
     return (
       <Box style={GRID_STYLE}>{list.map((entry) => tile(entry, sel.has(entry.path)))}</Box>
-    ) as ElementSpec;
+    );
   };
 
   // LIST view — a Table (Name glyph+label / Kind / Size / Modified), matching
@@ -422,7 +422,7 @@ export function FolderView(props: FolderViewProps): ElementSpec {
           {() => listError() ?? ""}
         </Text>
       </Box>
-    ) as ElementSpec;
+    );
 
   const listTable = (): ElementSpec =>
     (
@@ -437,7 +437,7 @@ export function FolderView(props: FolderViewProps): ElementSpec {
         isRowSelected={(row: FolderEntry) => (selected() as Set<string>).has(row.path)}
         style={{ flex: "1 1 auto", minHeight: 0 }}
       />
-    ) as ElementSpec;
+    );
 
   const outer = (
     <Box
@@ -461,7 +461,7 @@ export function FolderView(props: FolderViewProps): ElementSpec {
           change — IDENTICAL to passing `children: () => …` to Box directly. */}
       {() => (listError() != null ? errorBody() : mode() === "list" ? listTable() : iconGrid())}
     </Box>
-  ) as ElementSpec;
+  );
   outer.attrs = { ...(outer.attrs ?? {}), "data-folder-view": "" };
   return outer;
 }

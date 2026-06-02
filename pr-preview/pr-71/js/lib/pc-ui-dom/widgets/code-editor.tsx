@@ -117,5 +117,5 @@ export function CodeEditor(props: CodeEditorProps = {}): ElementSpec {
       {gutter}
       {code}
     </Box>
-  ) as ElementSpec;
+  );
 }

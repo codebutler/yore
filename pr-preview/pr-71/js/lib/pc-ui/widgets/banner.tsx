@@ -50,5 +50,5 @@ export function Banner(props: BannerProps = {}): ElementSpec {
     <Box role="status" data-banner="" data-variant={variant} style={style}>
       {props.children}
     </Box>
-  ) as ElementSpec;
+  );
 }

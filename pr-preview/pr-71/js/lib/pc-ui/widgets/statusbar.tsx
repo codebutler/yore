@@ -39,5 +39,5 @@ export function Statusbar(props: StatusbarProps = {}): ElementSpec {
     <Box data-statusbar="" style={style}>
       {props.children}
     </Box>
-  ) as ElementSpec;
+  );
 }

@@ -79,7 +79,7 @@ export function TextField(props: TextFieldProps = {}): ElementSpec {
         class={props.class}
         style={{ ...widthStyle, ...props.style }}
       />
-    ) as ElementSpec;
+    );
   }
 
   // ── search ──────────────────────────────────────────────────────────────────
@@ -129,5 +129,5 @@ export function TextField(props: TextFieldProps = {}): ElementSpec {
     >
       {[glyph, input, clear]}
     </Box>
-  ) as ElementSpec;
+  );
 }

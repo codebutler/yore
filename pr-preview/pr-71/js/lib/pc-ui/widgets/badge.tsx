@@ -59,5 +59,5 @@ export function Badge(props: BadgeProps = {}): ElementSpec {
     >
       {content}
     </Box>
-  ) as ElementSpec;
+  );
 }

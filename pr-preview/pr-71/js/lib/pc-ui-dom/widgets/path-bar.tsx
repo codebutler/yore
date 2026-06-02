@@ -153,7 +153,7 @@ export function PathBar(props: PathBarProps): ElementSpec {
       >
         <Icon name={icon} size={16} />
       </Box>
-    ) as ElementSpec;
+    );
     spec.attrs = {
       ...(spec.attrs ?? {}),
       "data-pathbar-nav": label.toLowerCase(),
@@ -176,7 +176,7 @@ export function PathBar(props: PathBarProps): ElementSpec {
       >
         <Icon name="px-text-box" size={15} />
       </Box>
-    ) as ElementSpec;
+    );
     spec.attrs = {
       ...(spec.attrs ?? {}),
       "data-pathbar-edit": "",
@@ -235,7 +235,7 @@ export function PathBar(props: PathBarProps): ElementSpec {
           }}
           onBlur={() => setEditMode(false)}
         />
-      ) as ElementSpec;
+      );
       field.attrs = { ...(field.attrs ?? {}), "data-pathbar-input": "", spellcheck: "false", autocapitalize: "off" };
       children = [field, editToggle()];
     } else {
@@ -252,7 +252,7 @@ export function PathBar(props: PathBarProps): ElementSpec {
         >
           <Text>/</Text>
         </Box>
-      ) as ElementSpec;
+      );
       rootCrumb.attrs = { ...(rootCrumb.attrs ?? {}), "data-pathbar-crumb": "/", ...(atRoot ? { "data-current": "" } : {}) };
       crumbs.push(rootCrumb);
       let acc = "";
@@ -270,7 +270,7 @@ export function PathBar(props: PathBarProps): ElementSpec {
           >
             <Text>{seg}</Text>
           </Box>
-        ) as ElementSpec;
+        );
         crumb.attrs = { ...(crumb.attrs ?? {}), "data-pathbar-crumb": target, ...(isCurrent ? { "data-current": "" } : {}) };
         crumbs.push(crumb);
       });
@@ -281,7 +281,7 @@ export function PathBar(props: PathBarProps): ElementSpec {
       <Box style={{ ...CRUMBS_BASE, background: editing ? "var(--bg-input)" : "rgb(var(--c-accent) / 0.06)" }}>
         {children}
       </Box>
-    ) as ElementSpec;
+    );
   };
 
   // Whole bar re-renders on path / editMode change — matches v1's setPath →
@@ -297,5 +297,5 @@ export function PathBar(props: PathBarProps): ElementSpec {
     return [navGroup, crumbsFrame()];
   };
 
-  return (<Box style={BAR_STYLE}>{content}</Box>) as ElementSpec;
+  return <Box style={BAR_STYLE}>{content}</Box>;
 }

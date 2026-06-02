@@ -90,5 +90,5 @@ export function Chip(props: ChipProps = {}): ElementSpec {
       {labelNode}
       {remove}
     </Box>
-  ) as ElementSpec;
+  );
 }

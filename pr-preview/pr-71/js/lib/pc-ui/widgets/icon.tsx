@@ -52,5 +52,5 @@ export function Icon(props: IconProps): ElementSpec {
   // through the component fn (the same `Text({ style, title })` call), so the
   // emitted spec is identical to the prior direct call: a masked <span> with the
   // computed style, only `title` as an attr, and no children.
-  return (<Text style={style} title={props.title} />) as ElementSpec;
+  return <Text style={style} title={props.title} />;
 }

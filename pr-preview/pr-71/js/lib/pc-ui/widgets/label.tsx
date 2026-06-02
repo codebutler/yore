@@ -67,5 +67,5 @@ export function Label(props: LabelProps = {}): ElementSpec {
     <Text style={style} class={props.class} title={props.title}>
       {props.children}
     </Text>
-  ) as ElementSpec;
+  );
 }

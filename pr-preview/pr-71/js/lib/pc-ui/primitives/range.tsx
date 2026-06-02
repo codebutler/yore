@@ -50,5 +50,5 @@ export function Range(props: RangeProps = {}): ElementSpec {
       onFocus={props.onFocus}
       onBlur={props.onBlur}
     />
-  ) as ElementSpec;
+  );
 }

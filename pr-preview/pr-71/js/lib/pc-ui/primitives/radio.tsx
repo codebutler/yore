@@ -36,5 +36,5 @@ export function Radio(props: RadioProps = {}): ElementSpec {
       onFocus={props.onFocus}
       onBlur={props.onBlur}
     />
-  ) as ElementSpec;
+  );
 }

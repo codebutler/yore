@@ -217,5 +217,5 @@ export function Video(props: VideoProps = {}): ElementSpec {
       {stage}
       {transport}
     </Box>
-  ) as ElementSpec;
+  );
 }

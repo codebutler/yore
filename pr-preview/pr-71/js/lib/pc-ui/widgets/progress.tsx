@@ -61,7 +61,7 @@ export function Progress(props: ProgressProps = {}): ElementSpec {
         <Box style={{ ...progressValueRecipe(), width: `${frac * 100}%` }} />
       )}
     </Box>
-  ) as ElementSpec;
+  );
   // [data-progress] is the query hook (Box's spec builder only carries the
   // BOX_ATTRS allowlist, so stamp it directly — same idiom as Statusbar).
   spec.attrs = { ...(spec.attrs ?? {}), "data-progress": "" };

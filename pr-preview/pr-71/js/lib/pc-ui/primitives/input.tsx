@@ -56,5 +56,5 @@ export function Input(props: InputProps = {}): ElementSpec {
       onFocus={props.onFocus}
       onBlur={props.onBlur}
     />
-  ) as ElementSpec;
+  );
 }

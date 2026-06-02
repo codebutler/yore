@@ -58,5 +58,5 @@ export function Box(props: BoxProps = {}): ElementSpec {
     >
       {props.children}
     </div>
-  ) as ElementSpec;
+  );
 }

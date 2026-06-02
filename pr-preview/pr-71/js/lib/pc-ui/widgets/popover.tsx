@@ -68,5 +68,5 @@ export function Popover(props: PopoverProps = {}): ElementSpec | null {
     <Box role="dialog" data-popover="" style={style}>
       {content}
     </Box>
-  ) as ElementSpec;
+  );
 }

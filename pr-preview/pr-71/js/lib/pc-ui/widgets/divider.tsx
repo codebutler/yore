@@ -69,5 +69,5 @@ export function Divider(props: DividerProps = {}): ElementSpec {
       aria-orientation={orientation}
       style={style}
     />
-  ) as ElementSpec;
+  );
 }

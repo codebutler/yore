@@ -64,5 +64,5 @@ export function Webview(props: WebviewProps = {}): ElementSpec {
         ...(props.style ?? {}),
       }}
     />
-  ) as ElementSpec;
+  );
 }

@@ -42,7 +42,7 @@ export function Canvas(props: CanvasProps = {}): ElementSpec {
     >
       {props.children}
     </canvas>
-  ) as ElementSpec;
+  );
   // `draw` is a host-realm callback, not a DOM attribute — it goes on the typed
   // `host` channel (NOT `attrs`), so the inert DOM-attr bag never carries an
   // executable callback (the impl reads spec.host.draw directly).

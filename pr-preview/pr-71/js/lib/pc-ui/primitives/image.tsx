@@ -34,5 +34,5 @@ export function Image(props: ImageProps = {}): ElementSpec {
     >
       {props.children}
     </img>
-  ) as ElementSpec;
+  );
 }

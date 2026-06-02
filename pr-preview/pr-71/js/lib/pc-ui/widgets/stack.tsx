@@ -50,7 +50,7 @@ function layoutBox(
     ...(wrap ? { flexWrap: "wrap" } : {}),
     ...(callSiteStyle ?? {}),
   };
-  return (<Box {...rest} style={style} />) as ElementSpec;
+  return <Box {...rest} style={style} />;
 }
 
 export function VStack(props: StackProps = {}): ElementSpec {
@@ -83,5 +83,5 @@ export function Grid(props: GridProps = {}): ElementSpec {
     ...(justify !== undefined ? { justifyContent: justify } : {}),
     ...(callSiteStyle ?? {}),
   };
-  return (<Box {...rest} style={style} />) as ElementSpec;
+  return <Box {...rest} style={style} />;
 }

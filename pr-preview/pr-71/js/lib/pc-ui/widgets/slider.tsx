@@ -64,7 +64,7 @@ function valueReadout(props: SliderProps): WidgetTree {
   if (!sv) return null;
   const v = props.value ?? props.min ?? 0;
   const content: WidgetTree = typeof sv === "function" ? sv(v) : String(v);
-  return (<Text style={sliderValueStyle}>{content}</Text>) as ElementSpec;
+  return <Text style={sliderValueStyle}>{content}</Text>;
 }
 
 export function Slider(props: SliderProps = {}): ElementSpec {
@@ -75,7 +75,7 @@ export function Slider(props: SliderProps = {}): ElementSpec {
   };
 
   const labelNode: WidgetTree =
-    props.label == null ? null : (<Text>{props.label}</Text> as ElementSpec);
+    props.label == null ? null : <Text>{props.label}</Text>;
 
   const slider = (
     <Range
@@ -89,7 +89,7 @@ export function Slider(props: SliderProps = {}): ElementSpec {
       onInput={props.onInput}
       style={widthStyle(props.width)}
     />
-  ) as ElementSpec;
+  );
 
   // Row: [label?] [slider] [value?]. Composed over the Box primitive (the v2
   // widget convention) carrying the slider's row chrome. Function children (a
@@ -100,5 +100,5 @@ export function Slider(props: SliderProps = {}): ElementSpec {
       {slider}
       {valueReadout(props)}
     </Box>
-  ) as ElementSpec;
+  );
 }

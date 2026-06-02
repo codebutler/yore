@@ -262,7 +262,7 @@ function buildRow(node: TreeNode, depth: number, props: TreeProps): ElementSpec 
     <Box role="treeitem" tabIndex={0} style={rowStyle(depth)} onClick={rowClick}>
       {children}
     </Box>
-  ) as ElementSpec;
+  );
 
   const attrs: Record<string, unknown> = {
     ...(row.attrs ?? {}),
@@ -297,7 +297,7 @@ export function Tree(props: TreeProps): ElementSpec {
     <Box role="tree" tabIndex={0} style={style}>
       {rows}
     </Box>
-  ) as ElementSpec;
+  );
   // [data-tree] is the query hook (host / tests find the tree); Box's spec
   // builder only carries the BOX_ATTRS allowlist, so stamp it here.
   spec.attrs = { ...(spec.attrs ?? {}), [ROOT_ATTR]: "" };

@@ -66,5 +66,5 @@ export function Card(props: CardProps = {}): ElementSpec {
     <Box data-card="" role="group" style={style}>
       {children}
     </Box>
-  ) as ElementSpec;
+  );
 }

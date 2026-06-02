@@ -30,7 +30,7 @@ export function FileInput(props: FileInputProps = {}): ElementSpec {
       class={props.class}
       controllerRef={props.controllerRef}
     />
-  ) as ElementSpec;
+  );
   // onPick is a host-realm callback (the impl wires it to `change`, projecting
   // the file list); it goes on the typed `host` channel, NOT `attrs`. So it is
   // attached after building the spec, never passed as a JSX attribute (which

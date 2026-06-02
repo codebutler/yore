@@ -79,7 +79,7 @@ export function TooltipBubble(props: TooltipBubbleProps): ElementSpec {
     <Box class={props.class} style={{ ...TOOLTIP_BUBBLE_STYLE, ...(props.style ?? {}) }}>
       {props.text}
     </Box>
-  ) as ElementSpec;
+  );
 }
 
 export interface TooltipProps {
@@ -142,7 +142,7 @@ export function Tooltip(props: TooltipProps): ElementSpec {
     <Box style={wrapStyle} class={props.class}>
       {children}
     </Box>
-  ) as ElementSpec;
+  );
   // Carry the tooltip text (+ placement) on the typed host channel — NOT a DOM
   // attribute. The DOM impl reads spec.host.tooltip and wires the per-element
   // manager API on the realized element. Mirrors the host-channel pattern of

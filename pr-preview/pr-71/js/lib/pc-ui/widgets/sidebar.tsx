@@ -62,7 +62,7 @@ export function Sidebar(props: SidebarProps = {}): ElementSpec {
     <Box role="navigation" style={style}>
       {props.children}
     </Box>
-  ) as ElementSpec;
+  );
   // [data-sidebar] is the query/selection hook the recipe's descendant rules
   // reach through; Box's spec builder only carries BOX_ATTRS, so stamp it here.
   spec.attrs = { ...(spec.attrs ?? {}), [ROOT_ATTR]: "" };
@@ -99,7 +99,7 @@ export function SidebarSection(props: SidebarSectionProps = {}): ElementSpec {
     <Box role="group" style={style}>
       {props.children}
     </Box>
-  ) as ElementSpec;
+  );
   const attrs: Record<string, unknown> = { ...(spec.attrs ?? {}), [SECTION_ATTR]: "" };
   if (props.header != null) attrs["data-header"] = String(props.header);
   spec.attrs = attrs;
@@ -159,7 +159,7 @@ export function SidebarItem(props: SidebarItemProps): ElementSpec {
     >
       {props.children}
     </Box>
-  ) as ElementSpec;
+  );
   const attrs: Record<string, unknown> = {
     ...(spec.attrs ?? {}),
     [ITEM_ATTR]: "",

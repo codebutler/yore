@@ -318,7 +318,7 @@ export function DocumentWindow(props: DocumentWindowProps = {}): ElementSpec {
     >
       {frame}
     </Box>
-  ) as ElementSpec;
+  );
   root.attrs = { ...root.attrs, [ROOT_ATTR]: "" };
   return root;
 }

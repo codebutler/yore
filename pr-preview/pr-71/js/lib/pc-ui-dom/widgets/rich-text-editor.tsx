@@ -99,5 +99,5 @@ export function RichTextEditor(props: RichTextEditorProps = {}): ElementSpec {
     >
       {children}
     </div>
-  ) as ElementSpec;
+  );
 }

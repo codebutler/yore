@@ -103,5 +103,5 @@ export function Select(props: SelectProps): ElementSpec {
           (font preview), so it renders in its own typeface when shut. */}
       <Text style={current?.style}>{labelText}</Text>
     </Box>
-  ) as ElementSpec;
+  );
 }

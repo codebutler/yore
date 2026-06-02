@@ -131,5 +131,5 @@ export function Button(props: ButtonProps = {}): ElementSpec {
     >
       {children}
     </Box>
-  ) as ElementSpec;
+  );
 }

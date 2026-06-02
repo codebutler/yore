@@ -41,8 +41,8 @@ test("missing width/height falls back to 600×420", () => {
   expect(c.height).toBe(420);
 });
 
-test("taskbar icon defaults to the title, or uses props.icon when given", () => {
-  expect(rc(base).icon).toBe("Calc");
+test("taskbar icon: undefined when omitted (iconForWindow handles fallback), or uses props.icon when given", () => {
+  expect(rc(base).icon).toBeUndefined();
   expect(rc({ ...base, icon: "px-calculator" }).icon).toBe("px-calculator");
 });
 

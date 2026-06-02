@@ -24,6 +24,7 @@ export const Z = Object.freeze({
   alwaysOnTop: 700, // always-on-top band — capped < modal
   modal: 800, // modal/sheet overlays, menus, toasts
   taskbar: 1000, // taskbar — always above the bands below
+  saver: 2000, // screensaver canvas — above taskbar + all windows (mirrors v1 --z-saver: 2000)
 });
 
 // The three window bands, each as a [base, ceiling) half-open range. Counters

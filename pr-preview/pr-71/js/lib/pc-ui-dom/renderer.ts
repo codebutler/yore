@@ -262,10 +262,15 @@ export function mountWidget(
 // (not inline in the app's shadow root). The content is realized under the
 // GLOBAL emotion css (globalCss → document.head), because outside the shadow the
 // window's shadow-scoped emotion <style> wouldn't reach it; theme tokens still
-// inherit from :root. Returns the layer element (the caller positions it via
-// computePlacement + registers it with the popup-registry) and a dispose() that
-// removes it. Host-realm; the layer is fixed-positioned above windows.
-export function mountInBody(spec: unknown): { el: HTMLElement; dispose: () => void } {
+// inherit from :root. Returns:
+//   el         — the outer position:fixed wrapper (use for left/top placement +
+//                getBoundingClientRect + event listeners + querySelector)
+//   contentEl  — the first realized child inside the wrapper (use for data-state
+//                / data-* / aria-* attribute mutations — the emotion CSS selectors
+//                `&[data-state="open"]` live on the styled child, not the wrapper)
+//   dispose()  — removes the layer
+// Host-realm; the layer is fixed-positioned above windows.
+export function mountInBody(spec: unknown): { el: HTMLElement; contentEl: HTMLElement; dispose: () => void } {
   const layer = document.createElement("div");
   layer.dataset.pcuiFloat = "";
   // Float above app windows; the caller sets left/top from computePlacement.
@@ -278,8 +283,12 @@ export function mountInBody(spec: unknown): { el: HTMLElement; dispose: () => vo
   });
   if (node) layer.appendChild(node);
   document.body.appendChild(layer);
+  // contentEl: the realized styled child. Emotion &[data-state] selectors live on
+  // this element; data-state must be set here, not on the wrapper.
+  const contentEl = (layer.firstElementChild instanceof HTMLElement ? layer.firstElementChild : layer);
   return {
     el: layer,
+    contentEl,
     dispose: () => {
       if (layer.parentNode) layer.parentNode.removeChild(layer);
     },

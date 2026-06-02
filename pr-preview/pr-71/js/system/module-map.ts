@@ -4,6 +4,10 @@ import * as jsxRuntime from "/js/lib/pc-ui/jsx-runtime.ts";
 // import it directly from the vendor path instead of going through the pc-ui
 // barrel. One host instance is shared across all realms.
 import * as solid from "solid";
+// Temporal — the frozen vendored polyfill with a 2003-pinned `Now`. The SAME
+// tamed namespace the compartment-loader endows as a global, so `import
+// { Temporal } from "temporal"` and the ambient `Temporal` agree on the pin.
+import { Temporal as temporalNs, toTemporalInstant } from "./tamed-temporal.ts";
 import * as pcosMenu from "/js/lib/pc-os/menu.ts";
 import * as pcosVfs from "/js/lib/pc-os/vfs.ts";
 import * as pcosDialog from "/js/lib/pc-os/dialog.ts";
@@ -43,6 +47,9 @@ export function buildModuleMap(appId: string): Record<string, object> {
     // Compartment code imports it as the bare "solid" specifier (never through
     // the pc-ui barrel); host modules resolve the same specifier via the import map.
     "solid": solid,
+    // Temporal — bound to the tamed namespace (2003-pinned Now), matching the
+    // ambient global the compartment-loader endows so both seams agree.
+    "temporal": { Temporal: temporalNs, toTemporalInstant },
     "pc-os/menu": pcosMenu,
     "pc-os/vfs": pcosVfs,
     "pc-os/dialog": pcosDialog,

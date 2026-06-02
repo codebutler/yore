@@ -100,8 +100,8 @@ function insideWebviewOnLoad(node) {
 }
 
 // Bare specifiers permitted in compartment/app source: the pc-* SDK surfaces +
-// the vendored Solid runtime exposed through the module map.
-const ALLOWED_BARE = /^(pc-ui|pc-os|pc-os-widgets|solid)(\/.*)?$/;
+// the vendored Solid + Temporal runtimes exposed through the module map.
+const ALLOWED_BARE = /^(pc-ui|pc-os|pc-os-widgets|solid|temporal)(\/.*)?$/;
 
 export function lintSource(code, filePath) {
   if (!isScopedFile(filePath)) return [];

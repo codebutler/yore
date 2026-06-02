@@ -309,7 +309,12 @@ function networkSpec(launch: (id: string) => void): IconSpec {
 
 async function trashSpec(launch: (id: string) => void): Promise<IconSpec> {
   // Content-aware glyph: px-trash when empty, px-trash-filled when something's in.
-  const items = await vfs.list("/Home/Trash").catch(() => [] as unknown[]);
+  const items = await vfs.list("/Home/Trash").catch((err: unknown) => {
+    // A real VFS failure must stay visible — otherwise a broken mount looks
+    // like an empty Trash (and silently disables Empty Trash).
+    console.error("[desktop] vfs.list failed for /Home/Trash:", err);
+    return [] as unknown[];
+  });
   const isEmpty = items.length === 0;
   const open = (): void => openFiler(launch, "/Home/Trash");
   return {
@@ -445,7 +450,12 @@ async function rerenderIcons(launch: (id: string) => void): Promise<void> {
     ),
   );
 
-  const entries = (await vfs.list("/Home/Desktop").catch(() => [])) as VfsEntry[];
+  const entries = (await vfs.list("/Home/Desktop").catch((err: unknown) => {
+    // A real VFS failure must stay visible — otherwise a broken mount renders
+    // as a blank desktop instead of surfacing the error.
+    console.error("[desktop] vfs.list failed for /Home/Desktop:", err);
+    return [];
+  })) as VfsEntry[];
   if (myGen !== renderGen) return;
   // v1 auto-flow order: PC, Network, then VFS entries by ordinal then name.
   entries.sort((a, b) => {
@@ -600,7 +610,12 @@ async function seedDesktop(): Promise<void> {
   if (stored === DESKTOP_SEED_VERSION) return;
   // Wipe any prior-version seed, then write the current set.
   try {
-    const existing = (await vfs.list("/Home/Desktop").catch(() => [])) as VfsEntry[];
+    const existing = (await vfs.list("/Home/Desktop").catch((err: unknown) => {
+      // A real VFS failure must stay visible — otherwise seeding silently
+      // skips wiping prior-version icons (treats the dir as already empty).
+      console.error("[desktop] vfs.list failed for /Home/Desktop (seed):", err);
+      return [];
+    })) as VfsEntry[];
     for (const e of existing) await vfs.remove(e.path).catch(() => {});
     for (const item of DESKTOP_ITEMS) {
       const path = "/Home/Desktop/" + item.name;

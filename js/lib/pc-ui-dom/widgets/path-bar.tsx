@@ -190,8 +190,19 @@ export function PathBar(props: PathBarProps): ElementSpec {
     const raw = typed.trim();
     const target = raw === "/" ? "/" : raw.replace(/\/+$/, "") || "/";
     if (target !== "/") {
-      const s = await vfsStat(target).catch(() => null);
-      if (!s || (s as { type?: string }).type !== "folder") return; // invalid → keep editing
+      // vfsStat THROWS on a genuine VFS backend error but returns a record for
+      // an existing path; a typo resolves to a non-folder record (or a rejection
+      // the backend models as "not found"). Distinguish the two: a real error is
+      // logged (so a broken mount is diagnosable) rather than masquerading as a
+      // typo. Either way the field stays open so the user sees the input persist.
+      let s: { type?: string } | null;
+      try {
+        s = (await vfsStat(target)) as { type?: string } | null;
+      } catch (err) {
+        console.error("PathBar: vfs.stat failed for", target, err);
+        return; // backend error → keep editing
+      }
+      if (!s || s.type !== "folder") return; // not a folder → keep editing
     }
     setEditMode(false);
     if (target !== getPath()) props.onNavigate(target);

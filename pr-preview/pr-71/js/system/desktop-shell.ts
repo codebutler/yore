@@ -49,7 +49,7 @@ import {
   setChangeNotifier,
   type WindowEntry,
 } from "/js/system/window-manager/index.ts";
-import { installKeyboardBroker, pushHandler } from "/js/lib/pc-os/keyboard.ts";
+import { installKeyboardBroker, pushHandler, type KeyEvent } from "/js/lib/pc-os/keyboard.ts";
 
 // v1 cb-taskbar height (css/cb-taskbar.css: `height: 28px`). Was 30 in the slice.
 export const TASKBAR_H = 28;
@@ -893,7 +893,13 @@ export function mountDesktopShell(launch: (id: string) => void): HTMLElement {
   // Ctrl+Esc → Start (v1 parity — an explicit chord, not a tap detection).
   // Registered via the broker so it participates in the priority stack (an open
   // modal's handler can return true to prevent this from firing, for example).
-  pushHandler("desktop:ctrl+esc", (e: KeyboardEvent) => {
+  // Ctrl+Esc → toggle Start menu. The handler receives an inert KeyEvent (the
+  // broker projects the raw event before calling any handler — SES contract).
+  // We explicitly check !altKey/!shiftKey/!metaKey to avoid shadowing real
+  // chords. The popup-registry's plain-Escape handler excludes ctrlKey, so
+  // this is the sole owner of Ctrl+Esc: toggleStart() checks the DOM to decide
+  // open vs. close, and the broker returns true to consume the event.
+  pushHandler("desktop:ctrl+esc", (e: KeyEvent) => {
     if (e.key === "Escape" && e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
       toggleStart();
       return true;

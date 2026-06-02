@@ -16,6 +16,16 @@
 // `globalThis.*` so the DOM-ban lint stays clean — same convention as
 // pc-os/theme and pc-os/storage.
 //
+// SES SAFETY — inert-data contract:
+// The broker NEVER passes the raw host KeyboardEvent into app compartment
+// handlers. Instead it projects the event into a frozen KeyEvent plain-data
+// object exposing only safe scalar fields (key, code, keyCode, ctrlKey,
+// altKey, shiftKey, metaKey, repeat, isComposing). The raw event is kept
+// host-side; if a handler returns `true` the broker (host-side) calls
+// e.preventDefault() + e.stopImmediatePropagation() on it. This closes the
+// e.target.ownerDocument.defaultView escape hatch that the raw event would
+// otherwise provide.
+//
 // Usage (app compartment via require("pc-os/keyboard")):
 //   const off = pushHandler("myapp", (e) => {
 //     if (e.key === "Escape") { closeMenu(); return true; }
@@ -32,14 +42,48 @@
 //
 // Debug: `globalThis.__kbStack?.()` lists active handlers top-→-bottom.
 
+// ── Inert projection type ─────────────────────────────────────────────────────
+// What app handlers receive — plain frozen data, no DOM references. The broker
+// projects a raw KeyboardEvent into this shape before calling any handler.
+// Exposed fields mirror the KeyboardEvent properties that apps legitimately
+// need for shortcut matching; nothing with .ownerDocument / .view / .target is
+// included. This is the ONLY type that crosses the host→compartment seam.
+export interface KeyEvent {
+  readonly key: string;
+  readonly code: string;
+  readonly keyCode: number;
+  readonly ctrlKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+  readonly metaKey: boolean;
+  readonly repeat: boolean;
+  readonly isComposing: boolean;
+}
+
+// Project a live KeyboardEvent into an inert frozen KeyEvent. Called host-side
+// in dispatch() — the raw event never leaves this module.
+function projectEvent(e: KeyboardEvent): KeyEvent {
+  return Object.freeze({
+    key: e.key,
+    code: e.code,
+    keyCode: e.keyCode,
+    ctrlKey: e.ctrlKey,
+    altKey: e.altKey,
+    shiftKey: e.shiftKey,
+    metaKey: e.metaKey,
+    repeat: e.repeat,
+    isComposing: e.isComposing,
+  });
+}
+
 interface KbHandler {
   name: string;
-  handler: (e: KeyboardEvent) => boolean;
+  handler: (e: KeyEvent) => boolean;
 }
 
 interface WindowHandler {
   instanceKey: string;
-  handler: (e: KeyboardEvent) => boolean;
+  handler: (e: KeyEvent) => boolean;
 }
 
 // Global handler stack (top of stack = last element = highest priority).
@@ -60,8 +104,10 @@ let _getActiveKey: (() => string | null) | null = null;
 
 /** Push a named global handler onto the broker stack.
  *  Returns an unregister function — call it when the component closes.
- *  The optional `name` is for debugging only (`globalThis.__kbStack()`). */
-export function pushHandler(name: string, handler: (e: KeyboardEvent) => boolean): () => void {
+ *  The optional `name` is for debugging only (`globalThis.__kbStack()`).
+ *  The handler receives a KeyEvent (inert plain-data projection), NOT the raw
+ *  KeyboardEvent — this enforces the SES isolation contract. */
+export function pushHandler(name: string, handler: (e: KeyEvent) => boolean): () => void {
   const entry: KbHandler = { name, handler };
   stack.push(entry);
   return (): void => {
@@ -73,10 +119,12 @@ export function pushHandler(name: string, handler: (e: KeyboardEvent) => boolean
 /** Register a key handler scoped to a specific window (identified by its
  *  instanceKey). The broker routes keydown to this handler FIRST when the
  *  given window is active. Replaces any prior handler for that window.
- *  Returns an unregister function. */
+ *  Returns an unregister function.
+ *  The handler receives a KeyEvent (inert plain-data projection), NOT the raw
+ *  KeyboardEvent — this enforces the SES isolation contract. */
 export function pushWindowHandler(
   instanceKey: string,
-  handler: (e: KeyboardEvent) => boolean,
+  handler: (e: KeyEvent) => boolean,
 ): () => void {
   const entry: WindowHandler = { instanceKey, handler };
   windowHandlers.set(instanceKey, entry);
@@ -85,19 +133,23 @@ export function pushWindowHandler(
   };
 }
 
-/** True when the focused element is a text input where the user is typing.
- *  Global shortcut handlers that bind plain letters or space should bail early
- *  when this is true so they don't swallow editor keystrokes. */
-export function isTextInput(e: KeyboardEvent): boolean {
-  // Access HTMLElement via globalThis.* to satisfy the DOM-ban lint (the same
-  // convention used by pc-os/theme and pc-os/storage for host-DOM access).
-  // We avoid naming 'HTMLElement' in any type position — the linter flags bare
-  // identifiers even in `typeof HTMLElement` type queries. Cast through unknown.
+/** True when the currently focused element is a text input where the user is
+ *  typing. Global shortcut handlers that bind plain letters or space should
+ *  bail early when this is true so they don't swallow editor keystrokes.
+ *  Reads document.activeElement host-side (no DOM ref is needed from the
+ *  caller — works with both host-realm and app-compartment call sites). */
+export function isTextInput(_e?: KeyEvent): boolean {
+  // Access host DOM via globalThis.* to satisfy the DOM-ban lint (same
+  // convention as pc-os/theme and pc-os/storage).
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  const doc = (globalThis as Record<string, unknown>)["document"] as Record<string, unknown> | undefined;
+  if (!doc) return false;
   // oxlint-disable-next-line typescript/consistent-type-assertions
   const HE = (globalThis as Record<string, unknown>)["HTMLElement"] as (new (...args: unknown[]) => object) | undefined;
-  const t = e.target;
+  const t = doc["activeElement"];
   if (!HE || !(t instanceof HE)) return false;
   // At this point we know t is an HTMLElement; access props via bracket notation.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
   const el = t as Record<string, unknown>;
   const tag = el["tagName"];
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
@@ -108,6 +160,14 @@ export function isTextInput(e: KeyboardEvent): boolean {
 // ── Internal dispatch ─────────────────────────────────────────────────────────
 
 function dispatch(e: KeyboardEvent): void {
+  // Project the raw host event into an inert frozen KeyEvent BEFORE calling any
+  // handler. This closes the SES escape: app code only ever sees plain data
+  // (key, code, modifier flags) and cannot reach e.target / e.view /
+  // e.srcElement / ownerDocument.defaultView. The raw `e` stays host-side;
+  // we call e.preventDefault() + e.stopImmediatePropagation() here if a
+  // handler returns true — the handler itself never touches the DOM.
+  const ke = projectEvent(e);
+
   // 1. Active-window handler first (focus-priority, like v1 window-shortcuts.js).
   const activeKey = _getActiveKey?.() ?? null;
   if (activeKey) {
@@ -115,7 +175,7 @@ function dispatch(e: KeyboardEvent): void {
     if (wh) {
       let consumed = false;
       try {
-        consumed = wh.handler(e) === true;
+        consumed = wh.handler(ke) === true;
       } catch (err) {
         console.error(`[keyboard] window handler "${activeKey}" threw:`, err);
       }
@@ -131,7 +191,7 @@ function dispatch(e: KeyboardEvent): void {
   for (let i = stack.length - 1; i >= 0; i--) {
     let consumed = false;
     try {
-      consumed = stack[i].handler(e) === true;
+      consumed = stack[i].handler(ke) === true;
     } catch (err) {
       console.error(`[keyboard] handler "${stack[i].name}" threw:`, err);
     }

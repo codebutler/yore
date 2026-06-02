@@ -223,8 +223,14 @@ export function installPopupTriggers(doc: Document): void {
   doc.addEventListener(
     "keydown",
     (e: KeyboardEvent) => {
-      if (e.key === "Escape" && closeTopmost()) {
-        e.stopPropagation();
+      // Plain Escape (no Ctrl) closes the topmost popup. Ctrl+Esc is the
+      // Start-menu toggle — owned by the keyboard broker's "desktop:ctrl+esc"
+      // handler — so we explicitly exclude it here to avoid the race where
+      // the registry closes the Start menu and the broker re-opens it.
+      // stopImmediatePropagation prevents subsequent capture listeners (the
+      // broker) from also handling the same Escape keystroke.
+      if (e.key === "Escape" && !e.ctrlKey && closeTopmost()) {
+        e.stopImmediatePropagation();
         e.preventDefault();
       }
     },

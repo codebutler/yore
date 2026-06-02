@@ -6,9 +6,11 @@
 // both drive this. Faithful emotion port of v1 css/cb-menu.css.
 //
 // SCOPE (this slice): flat items — item / separator / header, with icon + label,
-// disabled lock, click→action→close. DEFERRED (noted for follow-up): nested
-// submenus (hover-open + safe-zone), keyboard nav (arrow/Enter/highlight),
-// radio/check indicators, the scale+fade entrance animation.
+// disabled lock, click→action→close, plus v1's initial-highlight on the first
+// activatable row (a freshly-opened menu matches v1's settled open look).
+// DEFERRED (noted for follow-up): nested submenus (hover-open + safe-zone),
+// interactive keyboard nav (arrow/Enter moving the highlight), radio/check
+// indicators, the scale+fade entrance animation.
 import { mountInBody } from "./renderer.ts";
 import { computePlacement } from "./popover-placement.ts";
 import { registerPopup, closePopup, type PopupKind } from "/js/system/popup-registry.ts";
@@ -60,6 +62,16 @@ const ITEM_DISABLED: StyleObject = {
   cursor: "var(--cursor-default)",
   pointerEvents: "none",
 };
+// v1 css/cb-menu.css `.cb-context-menu-item.is-highlighted` — the row the
+// keyboard wiring (js/context-menu-keyboard.js) auto-selects on open (first
+// activatable item, or the first `is-current` item if any). It's an accent
+// fill + a 1px inset outline. We render this initial-highlight state so a
+// freshly-opened menu matches v1's settled open look.
+const ITEM_HIGHLIGHTED: StyleObject = {
+  background: "rgb(var(--c-accent) / 0.32)",
+  outline: "1px solid rgb(var(--c-accent) / 0.7)",
+  outlineOffset: "-1px",
+};
 const HEADER_STYLE: StyleObject = {
   padding: "4px 10px",
   borderBottom: "1px solid rgb(var(--c-accent) / 0.4)",
@@ -68,22 +80,34 @@ const HEADER_STYLE: StyleObject = {
   color: "rgb(var(--c-fg) / 0.55)",
 };
 const SEPARATOR_STYLE: StyleObject = {
+  // v1 css/cb-menu.css `.cb-context-menu-separator`: a 1px accent rule with a
+  // 2px (not 4px) vertical margin — a thin gap, not a tall blank band.
   height: "1px",
-  margin: "4px 0",
+  margin: "2px 0",
   background: "rgb(var(--c-accent) / 0.35)",
 };
 
 function renderMenu(items: MenuItem[], onSelect: (it: MenuItem) => void): ElementSpec {
-  const rows: WidgetTree[] = items.map((it) => {
+  // v1 auto-highlights the first activatable row on open (the first `is-current`
+  // item if any, else the first non-disabled item). Match that initial state.
+  const firstActive = items.findIndex(
+    (it) => !it.separator && it.header == null && it.disabled !== true,
+  );
+  const rows: WidgetTree[] = items.map((it, i) => {
     if (it.separator) return Box({ style: SEPARATOR_STYLE });
     if (it.header != null) return Box({ style: HEADER_STYLE, children: it.header });
     const disabled = it.disabled === true;
     const kids: WidgetTree = [];
     if (it.icon) kids.push(Icon({ name: it.icon, size: 14, style: { marginRight: "6px" } }));
     kids.push(Text({ children: it.label ?? "" }));
+    const style: StyleObject = disabled
+      ? { ...ITEM_STYLE, ...ITEM_DISABLED }
+      : i === firstActive
+        ? { ...ITEM_STYLE, ...ITEM_HIGHLIGHTED }
+        : ITEM_STYLE;
     return Box({
       role: "menuitem",
-      style: disabled ? { ...ITEM_STYLE, ...ITEM_DISABLED } : ITEM_STYLE,
+      style,
       onClick: disabled ? undefined : () => onSelect(it),
       children: kids,
     });

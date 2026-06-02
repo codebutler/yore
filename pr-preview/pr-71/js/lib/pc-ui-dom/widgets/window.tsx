@@ -207,10 +207,12 @@ export interface ResolvedChrome {
   // Whether this window earns a taskbar task button (normal titled window, not
   // utility/modal/noTaskButton, not a non-lead cluster subordinate).
   taskbarEligible: boolean;
-  // The taskbar task-button icon (props.icon, defaulting to the app title). An
-  // icon name resolved by recipes/icon.ts. Carried to the WM entry; the taskbar
-  // reads it via listWindows().
-  icon: string;
+  // The taskbar task-button icon — the explicit `icon` prop when provided,
+  // undefined when omitted. An icon name resolved by recipes/icon.ts. Carried to
+  // the WM entry; the taskbar resolves the final glyph via iconForWindow(), which
+  // falls back to the app-registry icon matched by title (never a bare title
+  // string that has no matching SVG asset).
+  icon?: string;
   width: number;
   height: number;
   minWidth: number;
@@ -297,7 +299,10 @@ export function resolveWindowChrome(props: WindowProps, instanceKey: string): Re
       props.sheet == null &&
       props.noTaskButton !== true &&
       !isSubordinate(props),
-    icon: props.icon ?? props.title,
+    // Only carry the explicit icon prop; omit the fallback so the taskbar's
+    // iconForWindow() uses the app-registry lookup (appForTitle → registry icon)
+    // instead of a bare title string that has no matching SVG asset.
+    icon: props.icon,
     width,
     height,
     minWidth: props.minWidth ?? 120,

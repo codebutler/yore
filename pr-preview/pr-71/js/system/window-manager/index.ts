@@ -65,6 +65,11 @@ export interface WindowEntry {
   // host-realm caller that only has the instanceKey (the dialog host, a Quit
   // action) can trigger the SAME teardown the × button does — see closeWindow().
   close?: () => void | Promise<void>;
+  // Maximize state tracked here so toggleMaximize() can be called from the
+  // taskbar context menu (Fixer 2 / task-button Maximize/Unmaximize item).
+  maximized?: boolean;
+  /** Geometry snapshot taken just before maximizing — restored on un-maximize. */
+  preMaxGeometry?: { left: string; top: string; width: string; height: string };
 }
 
 // ── Registry + stack state ─────────────────────────────────────────────────
@@ -180,6 +185,9 @@ export function activate(instanceKey: string): void {
   for (const m of members) {
     assignZ(m);
     stack = raise(stack, m.instanceKey);
+    // Activating a window clears any pending attention pulse — matches v1
+    // js/window-manager/index.js:219-221 bringToFront attention removal.
+    if (m.el.hasAttribute("attention")) m.el.removeAttribute("attention");
   }
 
   // Fire deactivate on the previously-active (if it isn't part of this group),
@@ -267,6 +275,48 @@ export function restoreWindow(instanceKey: string): void {
   e.el.style.display = "";
   setMinimized(instanceKey, false);
   activate(instanceKey);
+}
+
+/** Taskbar height used when maximizing so windows don't cover the bar. */
+const TASKBAR_H_FOR_MAX = 28;
+
+// Maximize / restore geometry — mirrors v1 js/window-manager/index.js
+// toggleMaximize (called from taskbar context-menu Maximize/Unmaximize item).
+// Geometry before maximize is saved on the entry so the WM owns the round-trip.
+// The window.ts chrome-button handler manages its own closure-local `maximized`
+// toggle on maximize-BUTTON click; this WM-level version is the seam for
+// EXTERNAL callers (task-button context menu, keyboard shortcut).
+export function maximizeWindow(instanceKey: string): void {
+  const e = entries.get(instanceKey);
+  if (!e || e.maximized) return;
+  e.preMaxGeometry = {
+    left: e.el.style.left,
+    top: e.el.style.top,
+    width: e.el.style.width,
+    height: e.el.style.height,
+  };
+  e.el.style.left = "0px";
+  e.el.style.top = "0px";
+  e.el.style.width = `${window.innerWidth || 1024}px`;
+  e.el.style.height = `${(window.innerHeight || 768) - TASKBAR_H_FOR_MAX}px`;
+  e.maximized = true;
+  emitChange();
+}
+
+export function unmaximizeWindow(instanceKey: string): void {
+  const e = entries.get(instanceKey);
+  if (!e || !e.maximized) return;
+  if (e.preMaxGeometry) Object.assign(e.el.style, e.preMaxGeometry);
+  e.maximized = false;
+  emitChange();
+}
+
+/** Toggle maximize/unmaximize — used by the taskbar task-button context menu. */
+export function toggleMaximize(instanceKey: string): void {
+  const e = entries.get(instanceKey);
+  if (!e) return;
+  if (e.maximized) unmaximizeWindow(instanceKey);
+  else maximizeWindow(instanceKey);
 }
 
 // ── Modal / sheet host registry ──────────────────────────────────────────

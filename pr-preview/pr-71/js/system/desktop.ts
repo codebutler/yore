@@ -45,7 +45,6 @@ import { globalCss } from "/js/lib/pc-ui-dom/global-emotion.ts";
 import { openMenuAt } from "/js/lib/pc-ui-dom/menu-host.ts";
 import { alertDialog } from "/js/lib/pc-os/dialog.ts";
 import { Z } from "/js/system/window-manager/focus-stack.ts";
-import { listWindows, minimizeWindow, restoreWindow } from "/js/system/window-manager/index.ts";
 import * as vfs from "/js/vfs/index.js";
 
 // ── Section-layout geometry (pure port of js/desktop/section-layout.js) ───────
@@ -463,47 +462,6 @@ async function rerenderIcons(launch: (id: string) => void): Promise<void> {
   layerEl.replaceChildren(...nodes);
 }
 
-// ── Show-desktop wiring ───────────────────────────────────────────────────────
-// v1 cb-show-desktop toggles: first click minimizes every visible window;
-// second click restores exactly those it minimized (so windows the user
-// minimized independently aren't disturbed). Wired here onto the taskbar button
-// the shell already renders ([data-show-desktop]).
-let showDesktopMinimized: string[] | null = null;
-function toggleShowDesktop(): void {
-  if (showDesktopMinimized && showDesktopMinimized.length) {
-    // Restore the set we minimized.
-    for (const key of showDesktopMinimized) restoreWindow(key);
-    showDesktopMinimized = null;
-    return;
-  }
-  // Minimize every currently-visible (non-minimized) window; remember them.
-  const visible = listWindows().filter((w) => !w.minimized && w.el.isConnected);
-  showDesktopMinimized = visible.map((w) => w.instanceKey);
-  for (const key of showDesktopMinimized) minimizeWindow(key);
-}
-
-function wireShowDesktop(): void {
-  const btn = document.querySelector<HTMLElement>("[data-show-desktop]");
-  if (!btn) {
-    console.warn("[desktop] show-desktop button not found (taskbar not mounted yet?)");
-    return;
-  }
-  btn.addEventListener("click", toggleShowDesktop);
-  // Any independent window activation invalidates the "restore set" — once the
-  // user touches a window, a second show-desktop click should re-minimize-all
-  // rather than restore a stale set.
-  document.addEventListener(
-    "pointerdown",
-    (e) => {
-      if (e.target instanceof Element && e.target.closest("[data-show-desktop]")) return;
-      // A click anywhere that isn't the show-desktop button clears the captured
-      // restore set, so the toggle re-arms to "minimize all".
-      if (showDesktopMinimized) showDesktopMinimized = null;
-    },
-    true,
-  );
-}
-
 // ── Seed /Home/Desktop (port of system-defaults.seedDesktop, version-gated) ────
 // Bump DESKTOP_SEED_VERSION whenever the canonical set changes so existing
 // profiles get the revised desktop on next load.
@@ -562,10 +520,9 @@ async function seedDesktop(): Promise<void> {
 }
 
 // ── Mount ───────────────────────────────────────────────────────────────────
-// Build the desktop surface: seed /Home/Desktop, draw the grid wallpaper, mount
-// the icon layer, and wire the taskbar's show-desktop button.
-// `launch` is boot's launchApp. Call AFTER initVFS() and AROUND mountDesktopShell
-// (the show-desktop wiring needs the taskbar button to exist).
+// Build the desktop surface: seed /Home/Desktop, draw the grid wallpaper, and
+// mount the icon layer.
+// `launch` is boot's launchApp. Call AFTER initVFS().
 export async function mountDesktop(launch: (id: string) => void): Promise<void> {
   // 1. Seed the default /Home/Desktop entries (no-op after first boot).
   await seedDesktop();
@@ -600,7 +557,4 @@ export async function mountDesktop(launch: (id: string) => void): Promise<void> 
       void rerenderIcons(launch);
     }, 100);
   });
-
-  // 4. Wire the taskbar's show-desktop button (minimize-all / restore toggle).
-  wireShowDesktop();
 }

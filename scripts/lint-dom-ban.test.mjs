@@ -1,8 +1,9 @@
 import { test, expect } from "bun:test";
-import { lintSource } from "./lint-dom-ban.mjs";
+import { lintSource, projectRuleScan } from "./lint-dom-ban.mjs";
 
 const APP = "js/apps/hello/index.tsx";
 const SYS = "js/system/boot.ts";
+const WIDGET = "js/lib/pc-ui/widgets/foo.tsx";
 
 test("flags document.* in app code", () => {
   expect(lintSource("const x = document.querySelector('a');", APP).length).toBeGreaterThan(0);
@@ -99,4 +100,66 @@ test("app *.test.ts may import bun:test (import-allowlist relaxed)", () => {
 });
 test("app *.test.ts is STILL subject to the DOM ban", () => {
   expect(lintSource("const x = document.body;", "js/apps/widget-spec/index.test.ts").length).toBeGreaterThan(0);
+});
+
+// ── projectRuleScan: REPORT-MODE v2 convention checks (count + list, never
+//    throw). These return findings tagged with `rule`; the runner counts them
+//    but the exit code is governed only by lintSource. ──
+
+const rules = (code, file = APP) => projectRuleScan(code, file).map((f) => f.rule);
+
+// (a) post-hoc-attrs
+test("flags post-hoc spec.attrs = stamping", () => {
+  expect(rules("const s = Box({});\ns.attrs = { 'data-x': '' };")).toContain("post-hoc-attrs");
+});
+test("does NOT flag reading or destructuring .attrs", () => {
+  expect(rules("const a = spec.attrs;\nconst { attrs } = spec;")).not.toContain("post-hoc-attrs");
+});
+
+// (b) history-comment (matched in COMMENT text only)
+test("flags history/mistake comment markers", () => {
+  expect(rules("// DEAD CSS — no render site\nconst x = 1;")).toContain("history-comment");
+  expect(rules("// the inner box was ALWAYS a square\nconst x = 1;")).toContain("history-comment");
+  expect(rules("// red second hand (was amber)\nconst x = 1;")).toContain("history-comment");
+  expect(rules("// Lessons-from-v1 header\nconst x = 1;")).toContain("history-comment");
+  expect(rules("// the legacy path is gone\nconst x = 1;")).toContain("history-comment");
+});
+test("does NOT flag 'was' inside a STRING literal (only comments)", () => {
+  expect(rules('const msg = "it was here";')).not.toContain("history-comment");
+});
+
+// (c) adhoc-style-spread (3+ spreads in a style context)
+test("flags 3+ style spreads in a StyleObject var", () => {
+  const code = "const style: StyleObject = { ...a, ...b, ...c };";
+  expect(rules(code, WIDGET)).toContain("adhoc-style-spread");
+});
+test("flags 3+ spreads in a style JSX attr", () => {
+  expect(rules("const n = <Box style={{ ...a, ...b, ...c }} />;", WIDGET)).toContain("adhoc-style-spread");
+});
+test("does NOT flag 2 style spreads, nor 3 spreads in a NON-style object", () => {
+  expect(rules("const style: StyleObject = { ...a, ...b };", WIDGET)).not.toContain("adhoc-style-spread");
+  expect(rules("const merged = { ...a, ...b, ...c };", WIDGET)).not.toContain("adhoc-style-spread");
+});
+
+// (d) cb-px-classname (pc-ui widget .tsx only; class VALUE only)
+test("flags a cb-/px- classname used as a class value in a pc-ui widget", () => {
+  expect(rules('const n = <Box class="cb-foo" />;', WIDGET)).toContain("cb-px-classname");
+  expect(rules('const n = Box({ className: "px-trash" });', WIDGET)).toContain("cb-px-classname");
+});
+test("does NOT flag a px- glyph NAME passed as a non-class value (Icon name)", () => {
+  expect(rules('const n = Icon({ name: "px-folder" });', WIDGET)).not.toContain("cb-px-classname");
+});
+test("does NOT flag cb-/px- inside a comment", () => {
+  expect(rules('// resolves "px-folder" to the masked SVG\nconst x = 1;', WIDGET)).not.toContain("cb-px-classname");
+});
+test("cb-px-classname rule is scoped to pc-ui widgets, not arbitrary app code", () => {
+  expect(rules('const n = <Box class="cb-foo" />;', APP)).not.toContain("cb-px-classname");
+});
+
+// Scope: declarations / test files / hello-evil are exempt from the project rules.
+test("projectRuleScan skips .d.ts, *.test, and hello-evil", () => {
+  const probe = "const s = Box({});\ns.attrs = { x: '' };";
+  expect(projectRuleScan(probe, "js/lib/pc-ui/types.d.ts")).toEqual([]);
+  expect(projectRuleScan(probe, "js/apps/foo/index.test.ts")).toEqual([]);
+  expect(projectRuleScan(probe, "js/apps/hello-evil/index.tsx")).toEqual([]);
 });

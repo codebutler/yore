@@ -16,7 +16,8 @@
 // double-click rename (needs host Window wiring — the Save… menu promotes
 // meanwhile); the markdown/html preview pane + splitter; collab (share.js / Yjs).
 // Multi-window (one window per open file) is the next slice.
-import { Window, Box, Text, TextArea, Statusbar, createSignal } from "pc-ui";
+import { Window, Box, Text, TextArea, Statusbar } from "pc-ui";
+import { createSignal } from "solid";
 import type { ElementSpec, StyleObject } from "pc-ui";
 import { readBlob, write } from "pc-os/vfs";
 import { openMenu } from "pc-os/menu";

@@ -1,7 +1,8 @@
 // pc-os/files pickPath probe (NOT a shipping app) — see scripts/visual/file-picker-e2e.mjs.
 // An "Open…" button invokes the file picker through the SES module map; the
 // resolved path (or null on cancel) is reported reactively.
-import { Window, Box, Button, Text, createSignal } from "pc-ui";
+import { Window, Box, Button, Text } from "pc-ui";
+import { createSignal } from "solid";
 import { pickPath } from "pc-os/files";
 
 export function App() {

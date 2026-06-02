@@ -3,7 +3,8 @@
 // columns (Size right-aligned with a custom cell), click-to-sort, row selection
 // via [data-selected]. Proves declarative columns/data, the 3-state sort cycle,
 // and row-click selection.
-import { Window, Box, Table, createSignal } from "pc-ui";
+import { Window, Box, Table } from "pc-ui";
+import { createSignal } from "solid";
 import type { TableColumn } from "pc-ui";
 
 interface Row {

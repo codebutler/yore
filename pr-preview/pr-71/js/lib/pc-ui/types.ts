@@ -63,8 +63,9 @@ export interface ElementSpec {
 // The typed host-realm channel on ElementSpec (see `host` above). Each field is
 // consumed by the DOM impl (primitives-impl.ts) and NEVER written to the DOM as
 // an attribute:
-//   - draw    — Canvas's host-realm draw(ctx) callback (gets a sanitized 2D
-//               drawing facade, not the live context).
+//   - draw    — Canvas's host-realm draw(surface) callback (gets a sanitized 2D
+//               DrawSurface, not the live context). The DOM impl re-runs it
+//               inside a render-effect, so signal reads inside draw subscribe it.
 //   - onPick  — FileInput's host-realm pick callback (gets the projected File[]).
 //   - options — NativeSelect's structured option data (built into <option>s).
 //   - tooltip — Tooltip widget's hover/focus text. The DOM impl wires it via the
@@ -74,7 +75,7 @@ export interface ElementSpec {
 //               (the global `data-tooltip` scraper can't see through it, because
 //               pointerover retargets to the shadow host). NOT a DOM attribute.
 export interface HostSpecProps {
-  draw?: (ctx: unknown) => void;
+  draw?: (s: DrawSurface) => void;
   onPick?: (files: File[]) => void;
   options?: NativeSelectOption[];
   tooltip?: TooltipSpecProps;
@@ -175,13 +176,96 @@ export interface BoxController {
   getBoundingClientRect(): DOMRect;
 }
 
-// A Canvas's controller adds redraw() — re-invokes the `draw` callback against
-// the (freshly cleared-or-not, app's choice) 2D surface. The animation seam:
-// the `draw` callback runs once at mount, and a frame/interval loop (pc-os/time)
-// calls redraw() each tick to animate. (The DOM backend's 2D fallback; the Skia
-// surface keeps the same controller shape.)
-export interface CanvasController extends BoxController {
-  redraw(): void;
+/**
+ * The frozen, sanitized 2D drawing surface a Canvas `draw` callback receives.
+ *
+ * This is the EXACT op set `makeDrawSurface` (pc-ui-dom/primitives-impl.ts)
+ * exposes off a host `CanvasRenderingContext2D` — and the SAME surface the
+ * pc-os/canvas facade hands wallpaper/saver draw callbacks. It carries NO
+ * `.canvas` property, so a draw callback cannot walk
+ * `ctx.canvas.ownerDocument.defaultView` to reach the host realm.
+ *
+ * Methods/structs that would return a live host object (gradients, image data,
+ * text metrics) are typed `unknown` here: the surface forwards the real return
+ * value (it isn't a DOM node, but it is a foreign-realm object), so apps treat
+ * it as opaque and pass it back into `fillStyle`/`putImageData`/etc.
+ */
+export interface DrawSurface {
+  // ── State / transform ─────────────────────────────────────────────────────
+  save(): void;
+  restore(): void;
+  scale(x: number, y: number): void;
+  rotate(angle: number): void;
+  translate(x: number, y: number): void;
+  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  resetTransform(): void;
+
+  // ── Rects ─────────────────────────────────────────────────────────────────
+  clearRect(x: number, y: number, w: number, h: number): void;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  strokeRect(x: number, y: number, w: number, h: number): void;
+
+  // ── Paths ─────────────────────────────────────────────────────────────────
+  beginPath(): void;
+  closePath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  bezierCurveTo(cp1x: number, cp1y: number, cp2x: number, cp2y: number, x: number, y: number): void;
+  quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void;
+  arc(x: number, y: number, r: number, a0: number, a1: number, counterclockwise?: boolean): void;
+  arcTo(x1: number, y1: number, x2: number, y2: number, r: number): void;
+  ellipse(x: number, y: number, rx: number, ry: number, rotation: number, a0: number, a1: number, counterclockwise?: boolean): void;
+  rect(x: number, y: number, w: number, h: number): void;
+  roundRect(x: number, y: number, w: number, h: number, radii?: number | number[]): void;
+
+  // ── Path painting ─────────────────────────────────────────────────────────
+  fill(): void;
+  stroke(): void;
+  clip(): void;
+  isPointInPath(x: number, y: number): boolean;
+  isPointInStroke(x: number, y: number): boolean;
+
+  // ── Text ──────────────────────────────────────────────────────────────────
+  fillText(text: string, x: number, y: number, maxWidth?: number): void;
+  strokeText(text: string, x: number, y: number, maxWidth?: number): void;
+  // Returns a host TextMetrics — opaque to apps (read `.width` etc. off it).
+  measureText(text: string): unknown;
+
+  // ── Gradients (return opaque host objects, assigned to fill/strokeStyle) ────
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): unknown;
+  createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): unknown;
+  createConicGradient(startAngle: number, x: number, y: number): unknown;
+
+  // ── Image data (opaque host ImageData) ─────────────────────────────────────
+  getImageData(sx: number, sy: number, sw: number, sh: number): unknown;
+  putImageData(imageData: unknown, dx: number, dy: number): void;
+  createImageData(sw: number, sh: number): unknown;
+
+  // ── Line dash ───────────────────────────────────────────────────────────────
+  setLineDash(segments: number[]): void;
+  getLineDash(): number[];
+
+  // ── Properties ───────────────────────────────────────────────────────────────
+  // fill/strokeStyle accept a color string OR an opaque gradient/pattern.
+  fillStyle: string | unknown;
+  strokeStyle: string | unknown;
+  lineWidth: number;
+  lineCap: string;
+  lineJoin: string;
+  miterLimit: number;
+  lineDashOffset: number;
+  font: string;
+  textAlign: string;
+  textBaseline: string;
+  direction: string;
+  globalAlpha: number;
+  globalCompositeOperation: string;
+  shadowBlur: number;
+  shadowColor: string;
+  shadowOffsetX: number;
+  shadowOffsetY: number;
+  imageSmoothingEnabled: boolean;
 }
 
 // ── DragPayload ─────────────────────────────────────────────────────────

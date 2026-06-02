@@ -6,7 +6,8 @@
 //   • onTitleClick / onTitleDoubleClick (logged so the e2e can assert they fire)
 // Driven by scripts/visual/docwindow-e2e.mjs. The body buttons flip the signals
 // so the e2e can capture clean → dirty → renamed deterministically.
-import { Window, Box, Button, createSignal } from "pc-ui";
+import { Window, Box, Button } from "pc-ui";
+import { createSignal } from "solid";
 
 export function App() {
   const [name, setName] = createSignal("My Notes.txt");

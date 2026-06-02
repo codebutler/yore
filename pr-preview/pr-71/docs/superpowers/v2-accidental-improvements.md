@@ -56,3 +56,9 @@ Format per entry: what it is · where · what v1 does instead · disposition · 
 - **v1 does instead:** v1 has **exactly one** `@media (prefers-reduced-motion: reduce)` block in the entire codebase — `css/cb-taskbar.css` line 345, freezing ONLY the EQ-bar animation (`cb-tray-icon[playing] .cb-tray-eq i { transform: scaleY(0.6) }`). Every other motion in v1 (window fade, context menu scale, start menu slide, tray transitions) has NO reduced-motion override.
 - **Disposition:** REMOVED from all seven locations for v1 parity (#36 corrective pass). The EQ-bar reduced-motion block is deferred (along with the EQ-bar animation itself) to when Amp is ported and the v2 tray API exists.
 - **Decision (TBD):** add `prefers-reduced-motion` coverage deliberately as a v2-wide accessibility policy — cover all animated surfaces (window, menu, start-menu, tray, task-button) in a single governed pass, rather than ad-hoc per surface.
+
+## Clock analog-face ink → `--c-fg` token (vs v1's bespoke navy literal)
+- **What / where:** `js/apps/clock/index.tsx` `drawFace` — the dial circle, hour/minute hands, ticks, and hub use `rgb(var(--c-fg) / 0.95)` (resolved canvas-side via `pc-os/theme.color("--c-fg")`).
+- **v1 does instead:** `js/apps/clock/index.js` used bespoke literals `rgba(20,40,90,0.95)` (light) / `rgba(230,240,255,0.95)` (dark) — a darker, less-saturated navy than `--c-fg` (`40 60 120` / `180 215 255`).
+- **Disposition:** KEPT the token (Eric, 2026-06-02: "accept tokenized color"). The v2 canvas convention is `themeColor(var)` for theme-aware repaint; tokenizing beats re-introducing a one-off literal. A slight navy shift from v1 is the accepted trade.
+- **Decision:** SETTLED — tokenized via `--c-fg`. (The second hand already matches v1 exactly via `--c-alert`.)

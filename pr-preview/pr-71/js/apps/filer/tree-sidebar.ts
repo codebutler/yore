@@ -10,7 +10,8 @@
 // subfolders — each load probes one level deep so childless folders are leaves.
 // State (the node map / loaded / expanded sets) is plain bookkeeping; a version
 // signal triggers the reactive re-render so those reads don't create cycles.
-import { createSignal, Tree } from "pc-ui";
+import { Tree } from "pc-ui";
+import { createSignal } from "solid";
 import type { TreeNode, WidgetTree } from "pc-ui";
 import { list as vfsList } from "pc-os/vfs";
 
@@ -55,7 +56,7 @@ export function createFilerTree(opts: { onNavigate: (path: string) => void; curr
   // path with no ancestors like "/") never subscribes that scope to ver. Reading
   // ver() here would: the reveal effect would track ver, bump would write it, and
   // it'd re-run forever (a sync runUpdates↔completeUpdates stack overflow at "/").
-  const bump = (): void => setVer((v: number) => v + 1);
+  const bump = (): void => { setVer((v: number) => v + 1); };
 
   // Fetch a folder's subfolders as Tree nodes, probing one level deep so
   // childless folders render as leaves and folders-with-subfolders get an

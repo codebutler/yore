@@ -99,7 +99,9 @@ function insideWebviewOnLoad(node) {
   return fn != null;
 }
 
-const ALLOWED_BARE = /^(pc-ui|pc-os|pc-os-widgets)(\/.*)?$/;
+// Bare specifiers permitted in compartment/app source: the pc-* SDK surfaces +
+// the vendored Solid runtime exposed through the module map.
+const ALLOWED_BARE = /^(pc-ui|pc-os|pc-os-widgets|solid)(\/.*)?$/;
 
 export function lintSource(code, filePath) {
   if (!isScopedFile(filePath)) return [];
@@ -291,9 +293,10 @@ export function lintSource(code, filePath) {
       ts.isStringLiteral(node.moduleSpecifier)
     ) {
       const spec = node.moduleSpecifier.text;
-      // Allowed: same-dir/subdir relative (./…) or the SDK bare specifiers.
-      // Rejected: parent-escaping relatives (../…), absolute /js or /vendor,
-      // and any other bare specifier (sibling apps, system, vendor).
+      // Allowed: same-dir/subdir relative (./…), the SDK bare specifiers, or
+      // an explicitly whitelisted absolute vendor path (ALLOWED_ABSOLUTE).
+      // Rejected: parent-escaping relatives (../…), other absolute /js or
+      // /vendor paths, and any other bare specifier (sibling apps, system).
       const ok = spec.startsWith("./") || ALLOWED_BARE.test(spec);
       if (!ok) {
         findings.push({

@@ -12,7 +12,8 @@
 // (needs a pc-os/vfs rename op, not in the documented surface), Get Info, opening
 // a FILE in its owning app, Find, drag/drop. Faithful to v1 js/apps/filer/ +
 // js/folder-view.js + css/cb-view-toggle.css + css/cb-tree.css.
-import { Window, Box, Statusbar, FolderView, PathBar, Icon, Text, createSignal, createEffect } from "pc-ui";
+import { Window, Box, Statusbar, FolderView, PathBar, Icon, Text } from "pc-ui";
+import { createSignal, createEffect } from "solid";
 import type { FolderEntry, ElementSpec } from "pc-ui";
 import { openContextMenu } from "pc-os/menu";
 import { mkdir, moveToTrash } from "pc-os/vfs";
@@ -23,42 +24,25 @@ import { createFilerFind } from "./find.ts";
 
 type ViewMode = "icons" | "list";
 
-// The vendored solid.mjs ships no .d.ts and is excluded from the program, so
-// createSignal's return is inferred from untyped JS as a homogeneous array of
-// `any`-returning functions — which leaves the destructured accessors untyped
-// and would force `as` casts at every read. `signal<T>` re-types that library
-// boundary ONCE: it assigns the two array elements into Solid's real
-// accessor/setter shapes (plain structural assignment — no cast), so every
-// downstream read is genuinely typed `() => T` and setters take a value or an
-// updater. This is the only place the untyped library value is consumed.
-// (Mirrors the helper in js/apps/clock/index.tsx.)
-type Accessor<T> = () => T;
-type Setter<T> = (value: T | ((prev: T) => T)) => T;
-function signal<T>(initial: T): [Accessor<T>, Setter<T>] {
-  const tuple = createSignal(initial);
-  const get: Accessor<T> = tuple[0];
-  const set: Setter<T> = tuple[1];
-  return [get, set];
-}
 
 export function App() {
   // History stack + cursor — Filer owns history; PathBar reports intent. Opens at
   // the VFS root "/" (the "PC" view — the mount tree Apps/Home/Network/System),
   // matching v1's openFiler("/") default.
-  const [hist, setHist] = signal<string[]>(["/"]);
-  const [idx, setIdx] = signal(0);
-  const [count, setCount] = signal(0);
-  const [selCount, setSelCount] = signal(0);
+  const [hist, setHist] = createSignal<string[]>(["/"]);
+  const [idx, setIdx] = createSignal(0);
+  const [count, setCount] = createSignal(0);
+  const [selCount, setSelCount] = createSignal(0);
   // View mode (icons | list) + folder-tree sidebar visibility — both persist
   // across launches via pc-os/storage (per-app namespaced), matching v1's
   // localStorage. Defaults: icons view, sidebar visible (only an explicit "0"
   // hides it — mirrors v1's filer.sidebar key).
-  const [view, setView] = signal<ViewMode>(getPref("viewMode") === "list" ? "list" : "icons");
+  const [view, setView] = createSignal<ViewMode>(getPref("viewMode") === "list" ? "list" : "icons");
   const setViewMode = (m: ViewMode): void => {
     setView(m);
     setPref("viewMode", m);
   };
-  const [sidebarOpen, setSidebarOpen] = signal(getPref("sidebar") !== "0");
+  const [sidebarOpen, setSidebarOpen] = createSignal(getPref("sidebar") !== "0");
   // Current listing — kept for unique New-Folder naming (FolderView owns the
   // fetch; onList hands us the sorted entries each refresh).
   let entries: FolderEntry[] = [];

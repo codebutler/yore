@@ -35,7 +35,9 @@ const DEPLOY_BASE = location.pathname.replace(/[^/]*$/, "");
 const toFetchUrl = (logicalPath: string): string => DEPLOY_BASE + logicalPath.replace(/^\//, "");
 
 function resolveModulePath(fromPath: string, spec: string): string {
-  return new URL(spec, `chrome:${fromPath}`).pathname;
+  // `app:` (a non-special scheme) so URL resolution keeps the full pathname —
+  // Chromium mangles the special `chrome:` scheme (drops the leading /js segment).
+  return new URL(spec, `app:${fromPath}`).pathname;
 }
 
 const RELATIVE_REQUIRE = /require\(\s*(['"])(\.\.?\/[^'"]+)\1\s*\)/g;
@@ -113,7 +115,9 @@ export async function loadChrome(
   });
 
   const compartment = new Compartment({
-    globals: { console: chromeConsole },
+    // Intl endowed (frozen, locale-only intrinsic; SES omits it by default) so
+    // chrome units can format dates/numbers directly.
+    globals: { console: chromeConsole, Intl },
     __options__: true,
   });
 

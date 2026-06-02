@@ -99,7 +99,9 @@ export async function loadApp(id: string): Promise<AppModule> {
   });
   // Compartment comes from ses.mjs (allowJs, checkJs:false) → typed any; the
   // constructor accepts any argument shape without a cast.
-  const compartment = new Compartment({ globals: { console: appConsole }, __options__: true });
+  // Intl is endowed (a frozen, locale-only intrinsic — no host/DOM reach) so app
+  // code can format dates/numbers directly; SES does not provide it by default.
+  const compartment = new Compartment({ globals: { console: appConsole, Intl }, __options__: true });
 
   // resolvedPath → module exports (cached; circular-safe).
   const evaluated = new Map<string, Record<string, unknown>>();

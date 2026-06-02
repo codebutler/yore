@@ -1,9 +1,10 @@
-// Canvas — <canvas> drawing surface. Phase 1 wires the element + a 2D-context
-// fallback draw path; the Skia binding (`draw(skCanvas)`) arrives with the
-// canvas backend. `draw` is carried so Viewer (Phase 7) can use it now; the DOM
-// impl hands it a CanvasRenderingContext2D. Returns an inert ElementSpec (see
-// ./spec.ts for the sandbox invariant).
-import type { ElementSpec, StyleObject, StandardEventProps, CanvasController, WidgetTree } from "../types.ts";
+// Canvas — <canvas> drawing surface. The DOM backend hands `draw` a frozen
+// DrawSurface (the sanitized 2D facade); the Skia backend will hand it an
+// SkCanvas-backed DrawSurface. The draw is REACTIVE: the host re-runs it inside
+// a render-effect, so a signal read inside draw subscribes it and a signal
+// change repaints — no imperative redraw() handle. Returns an inert ElementSpec
+// (see ./spec.ts for the sandbox invariant).
+import type { ElementSpec, StyleObject, StandardEventProps, BoxController, DrawSurface, WidgetTree } from "../types.ts";
 
 export interface CanvasProps extends Pick<StandardEventProps,
   "onClick" | "onContextMenu" | "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onWheel"> {
@@ -11,12 +12,19 @@ export interface CanvasProps extends Pick<StandardEventProps,
   class?: string;
   width?: number;
   height?: number;
-  // Host-realm draw callback. The DOM backend passes a 2D context; the canvas
-  // backend will pass an SkCanvas. Apps treat it as opaque draw target.
-  draw?: (ctx: unknown) => void;
-  // Receives a CanvasController (BoxController + redraw()) once realized — call
-  // redraw() from a frame/interval loop (pc-os/time) to animate.
-  controllerRef?: (c: CanvasController) => void;
+  /**
+   * Host-realm draw callback, run against a frozen {@link DrawSurface}. REACTIVE:
+   * any signal read inside `draw` subscribes it, so updating that signal repaints
+   * the canvas — drive animation by writing a frame/time/state signal the draw
+   * reads (from a pc-os/time loop), not by calling an imperative redraw.
+   */
+  draw?: (s: DrawSurface) => void;
+  /**
+   * Receives a {@link BoxController} once realized — for imperative ops the
+   * draw can't do (getBoundingClientRect for client→canvas hit-testing, focus).
+   * Painting is reactive via `draw`; this is NOT a repaint handle.
+   */
+  controllerRef?: (c: BoxController) => void;
   children?: WidgetTree;
 }
 

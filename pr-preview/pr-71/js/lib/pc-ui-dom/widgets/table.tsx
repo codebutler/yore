@@ -27,7 +27,7 @@
 // compare — enough for the folder list + most grids; tanstack returns when a
 // consumer needs its column model). row-dblclick / contextmenu can be added by
 // passing onRowClick siblings later.
-import { createSignal as _createSignal } from "/vendor/solid/solid.mjs";
+import { createSignal as _createSignal } from "solid";
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";

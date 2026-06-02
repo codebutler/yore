@@ -12,7 +12,7 @@
 //
 // DEFERRED (noted): `tail` (auto-pin to bottom on append — shouldPinTail is
 // ready in list-window.ts) and `reorderable` + onReorder (pointer DnD).
-import { createSignal } from "/vendor/solid/solid.mjs";
+import { createSignal } from "solid";
 import { Box } from "/js/lib/pc-ui/primitives.ts";
 import { computeListWindow, computeGridWindow } from "/js/lib/pc-ui-dom/list-window.ts";
 import { setMountHook } from "/js/lib/pc-ui-dom/host-hooks.ts";

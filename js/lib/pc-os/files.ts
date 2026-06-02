@@ -36,7 +36,7 @@ export function pickPath(opts: PickPathOpts = {}): Promise<string | null> {
   // the latest. (customDialog resolves a bool; we map true → the picked path.)
   let selected: string | null = null;
 
-  const goTo = (p: string): void => setPath(p);
+  const goTo = (p: string): void => { setPath(p); };
   const goUp = (): void => {
     const p = path();
     if (p !== "/") goTo(parentOf(p));

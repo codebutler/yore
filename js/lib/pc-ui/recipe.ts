@@ -60,6 +60,57 @@ export function defineRecipe(cfg: RecipeConfig): (props?: RecipeProps) => StyleO
   };
 }
 
+/** Multi-slot variant grammar config (Chakra-v2 / slot-recipe shape). */
+export interface SlotRecipeConfig {
+  /** Named render slots (e.g. ["root", "label", "icon"]). */
+  slots: string[];
+  /** Per-slot base styles applied before any variant resolution. */
+  baseStyle?: Partial<Record<string, StyleObject>>;
+  /** Per-variant, per-slot style overrides. */
+  variants?: Partial<Record<string, Partial<Record<string, StyleObject>>>>;
+  /** Per-size, per-slot style overrides. */
+  sizes?: Partial<Record<string, Partial<Record<string, StyleObject>>>>;
+  /** Default variant/size props applied when the caller omits them. */
+  defaultProps?: Record<string, string>;
+  /** Compound variants that match when ALL listed prop keys equal their values. */
+  compoundVariants?: Array<Record<string, string | Record<string, StyleObject>> & { css: Record<string, StyleObject> }>;
+}
+
+/**
+ * Multi-slot sibling of defineRecipe. Returns a resolver that produces a
+ * Record<slot, StyleObject> — one merged style object per declared slot.
+ *
+ * Resolution order per slot (later layers win):
+ *   baseStyle[slot] → variants[p.variant]?.[slot] → sizes[p.size]?.[slot]
+ *   → matching compoundVariants' css[slot]
+ */
+export function defineSlotRecipe(cfg: SlotRecipeConfig): (props?: RecipeProps) => Record<string, StyleObject> {
+  const slots = cfg.slots;
+  const baseStyle = cfg.baseStyle ?? {};
+  const variants = cfg.variants ?? {};
+  const sizes = cfg.sizes ?? {};
+  const defaultProps = cfg.defaultProps ?? {};
+  const compoundVariants = cfg.compoundVariants ?? [];
+
+  return function resolve(props: RecipeProps = {}): Record<string, StyleObject> {
+    const p: Record<string, string | undefined> = { ...defaultProps, ...props };
+    const result: Record<string, StyleObject> = {};
+    for (const slot of slots) {
+      const merged = clone(baseStyle[slot] ?? {});
+      const variantSlot = p.variant !== undefined ? variants[p.variant]?.[slot] : undefined;
+      if (variantSlot !== undefined) deepMerge(merged, variantSlot);
+      const sizeSlot = p.size !== undefined ? sizes[p.size]?.[slot] : undefined;
+      if (sizeSlot !== undefined) deepMerge(merged, sizeSlot);
+      for (const cv of compoundVariants) {
+        const matches = Object.keys(cv).every((k) => k === "css" || cv[k] === p[k]);
+        if (matches && cv.css[slot] !== undefined) deepMerge(merged, cv.css[slot]);
+      }
+      result[slot] = merged;
+    }
+    return result;
+  };
+}
+
 function clone(o: StyleObject): StyleObject {
   return deepMerge({}, o);
 }

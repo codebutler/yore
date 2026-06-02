@@ -55,7 +55,7 @@ export function createFilerTree(opts: { onNavigate: (path: string) => void; curr
   // path with no ancestors like "/") never subscribes that scope to ver. Reading
   // ver() here would: the reveal effect would track ver, bump would write it, and
   // it'd re-run forever (a sync runUpdates↔completeUpdates stack overflow at "/").
-  const bump = (): void => setVer((v: number) => v + 1);
+  const bump = (): void => { setVer((v: number) => v + 1); };
 
   // Fetch a folder's subfolders as Tree nodes, probing one level deep so
   // childless folders render as leaves and folders-with-subfolders get an

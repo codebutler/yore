@@ -56,3 +56,7 @@ export function frame(fn: (t: number) => void): () => void {
     cancelAnimationFrame(raf);
   };
 }
+
+// Pure Intl formatters (headless-safe) — re-exported here so app compartments
+// can import time helpers from a single pc-os/time specifier.
+export { formatTime, formatDate, formatMonthYear } from "./time-format.ts";

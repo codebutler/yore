@@ -141,10 +141,8 @@ async function resolvePin(pin: PinEntry): Promise<ResolvedPin | null> {
     // oxlint-disable-next-line typescript/consistent-type-assertions
     const target = await resolveAlias(pin.path) as PinEntry | null;
     if (!target) return null;
-    const appId: string | null = (target.type === "app" ? target.name : null) ??
-      // The resolved target may carry .appId on its record (v1 app aliases do).
-      // oxlint-disable-next-line typescript/consistent-type-assertions
-      ((target as PinEntry & { appId?: string }).appId ?? null);
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    const appId: string | null = (target as PinEntry & { appId?: string }).appId ?? null;
     const appEntry = appId ? APPS.find((a) => a.id === appId) : undefined;
     const appGlyph = appEntry
       ? (appEntry.icon.startsWith("px-") ? appEntry.icon : "px-" + appEntry.icon)

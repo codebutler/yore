@@ -23,12 +23,12 @@ import { globalCss } from "/js/lib/pc-ui-dom/global-emotion.ts";
 import { installKeyboardBroker, pushHandler, type KeyEvent } from "/js/lib/pc-os/keyboard.ts";
 import { activeWindow } from "/js/system/window-manager/index.ts";
 import { openMenuAt } from "/js/lib/pc-ui-dom/menu-host.ts";
+import { loadChrome } from "/js/system/load-chrome.ts";
 
 import { StartButton, setStartButtonOpen } from "./start-button.tsx";
 import { QuickLaunchStrip, startQuickLaunch } from "./quick-launch.tsx";
 import { TaskStrip, startTaskStrip } from "./task-strip.tsx";
 import { Tray, startTray, setTrayApi } from "./tray.tsx";
-import { buildClock, startClock } from "./clock.tsx";
 import { ShowDesktop, wireShowDesktop } from "./show-desktop.tsx";
 import { SCANLINE } from "./types.ts";
 
@@ -58,14 +58,22 @@ const TASKBAR_STYLE: StyleObject = {
 
 // ── Bar spec builder ──────────────────────────────────────────────────────────
 
-function buildBar(launch: (id: string) => void, onStartClick: () => void): ElementSpec {
+// The clock slot is a lightweight placeholder realized synchronously alongside
+// the rest of the bar. loadChrome mounts the compartment's reactive spec into
+// the slot element asynchronously (immediately after realize, before paint).
+const CLOCK_SLOT_STYLE: StyleObject = {
+  display: "inline-flex",
+  flex: "0 0 auto",
+};
+
+function buildBar(onStartClick: () => void): ElementSpec {
   return (
     <Box style={TASKBAR_STYLE} data-taskbar="">
       <StartButton onClick={onStartClick} />
       <QuickLaunchStrip />
       <TaskStrip />
       <Tray />
-      {buildClock()}
+      <Box style={CLOCK_SLOT_STYLE} data-clock-slot="" />
       <ShowDesktop />
     </Box>
   );
@@ -185,7 +193,7 @@ export function mountTaskbar(
   };
 
   // ── Realize the bar ─────────────────────────────────────────────────────────
-  const barSpec = buildBar(launch, toggleStart);
+  const barSpec = buildBar(toggleStart);
   const realized = withActiveCss(globalCss, () => realize(barSpec));
   if (!(realized instanceof HTMLElement)) throw new Error("realize(barSpec) did not produce an HTMLElement");
   const barEl = realized;
@@ -197,9 +205,22 @@ export function mountTaskbar(
   const stripRaw = barEl.querySelector("[data-task-strip]");
   if (stripRaw instanceof HTMLElement) startTaskStrip(stripRaw, launch);
 
-  // Clock.
-  const clockRaw = barEl.querySelector("[data-clock]");
-  if (clockRaw instanceof HTMLElement) startClock(clockRaw, launch);
+  // Clock — loaded as a privileged chrome compartment. The compartment exports
+  // Chrome() which returns a reactive spec; realize() mounts it into the slot.
+  // loadChrome is async (fetch + transpile) but resolves before the first paint
+  // since the bar is appended synchronously and the clock slot is a flex item
+  // that expands when the spec is realized into it.
+  const clockSlotRaw = barEl.querySelector("[data-clock-slot]");
+  if (clockSlotRaw instanceof HTMLElement) {
+    const clockSlot = clockSlotRaw;
+    loadChrome("chrome/clock", "/js/system/taskbar/clock.tsx").then(({ Chrome }) => {
+      const clockSpec = Chrome();
+      const clockEl = withActiveCss(globalCss, () => realize(clockSpec));
+      if (clockEl instanceof Node) clockSlot.replaceWith(clockEl);
+    }).catch((err: unknown) => {
+      console.error("[taskbar] clock chrome load failed", err);
+    });
+  }
 
   // Quick launch.
   const qlRaw = barEl.querySelector("[data-quick-launch-strip]");

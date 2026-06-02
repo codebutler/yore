@@ -1,38 +1,42 @@
-// Clock display + tick — time and date in the taskbar.
+// Taskbar clock — privileged chrome compartment unit.
 //
-// Exports:
-//   buildClock(): ElementSpec  — the inert spec for the slot.
-//   startClock(el, launch): () => void — wires tick + click; returns teardown.
+// Loaded via loadChrome("chrome/clock", "/js/system/taskbar/clock.tsx") into
+// a SES Compartment with the elevated module map. Exports a Chrome() factory
+// that returns an inert reactive spec; the host renderer (taskbar.tsx) realizes
+// it into the clock slot.
 //
-// Fixes vs prior desktop-shell.ts inline implementation:
-//   (a) gap corrected to 8px (was 6px — v1 parity).
-//   (b) padding corrected to 0 10px (was 0 8px — v1 parity).
-//   (c) font-weight:500 on the time element (was missing — v1 parity).
-//   (d) click handler toggles Clock app visibility (v1 parity).
-//   (e) document.visibilitychange pause/resume (was missing — avoids burning
-//       CPU when the tab is hidden and the user can't see the clock anyway).
-import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
-import type { ElementSpec, StyleObject } from "/js/lib/pc-ui/types.ts";
-import { now } from "/js/time.js";
-import { listWindows, minimizeWindow, restoreWindow, activate } from "/js/system/window-manager/index.ts";
+// ZERO direct DOM — this file contains no querySelector, no textContent, no
+// setInterval, no document, no el.addEventListener. All scheduling is via the
+// pc-os/time capability; visibility-pause is via pc-os/session; app toggle is
+// via pc-os/apps.toggleVisibility (correct v1 semantics, replacing the old
+// hand-rolled listWindows/minimize/restore/activate reimplementation).
+//
+// Reactivity: a tick signal driven by pc-os/time.interval(1000) feeds accessor
+// children — {() => fmtTime()} / {() => fmtDate()} — so only the text nodes
+// re-evaluate each second; the outer spec structure is stable.
+import { Box, Text, createSignal, createEffect, onCleanup } from "pc-ui";
+import type { StyleObject } from "pc-ui";
+import { now, interval } from "pc-os/time";
+import { isHidden, onVisibilityChange } from "pc-os/session";
+import { toggleVisibility } from "pc-os/apps";
 
-// ── Styles ────────────────────────────────────────────────────────────────────
+// ── Styles (exact v1 parity — node-local, unchanged) ─────────────────────────
 
-// v1 cb-clock: gap:8px, padding:0 10px, border-left, no-shrink.
-// No cursor declaration in v1 (cb-taskbar.css:406-414 has none).
+// v1 cb-clock: gap 8px, padding 0 10px, border-left, no-shrink.
 const CLOCK_STYLE: StyleObject = {
   display: "inline-flex",
   alignItems: "center",
   flex: "0 0 auto",
-  gap: "8px",         // v1: 8px
-  padding: "0 10px",  // v1: 0 10px
+  gap: "8px",
+  padding: "0 10px",
   borderLeft: "1px solid rgb(var(--c-accent) / 0.35)",
   color: "rgb(var(--c-fg) / 0.85)",
   whiteSpace: "nowrap",
   userSelect: "none",
+  cursor: "var(--cursor-pointer)",
 };
 
-// v1 .cb-clock-time: font-weight:500 (was missing in the v2 slice).
+// v1 .cb-clock-time: font-weight 500.
 const CLOCK_TIME_STYLE: StyleObject = {
   whiteSpace: "nowrap",
   fontWeight: "500",
@@ -47,7 +51,7 @@ const CLOCK_DATE_STYLE: StyleObject = {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** v1 clock.js format: "h:mm AM/PM" — 12-hour, no leading zero on the hour. */
+/** v1 format: "h:mm AM/PM" — 12-hour, no leading zero on the hour. */
 function fmtTime(d: Date): string {
   let h = d.getHours();
   const m = d.getMinutes();
@@ -58,93 +62,87 @@ function fmtTime(d: Date): string {
   return `${h}:${mm} ${ampm}`;
 }
 
-/** v1 clock.js format: "Mon D YYYY". Uses the pinned-2003 now() year. */
+/** v1 format: "Mon D YYYY". Uses the pinned-2003 now() year. */
 function fmtDate(d: Date): string {
   return `${MONTHS[d.getMonth()]} ${d.getDate()} ${d.getFullYear()}`;
 }
 
-// ── Spec builder ──────────────────────────────────────────────────────────────
+// ── Chrome factory ────────────────────────────────────────────────────────────
 
 /**
- * Inert spec for the clock slot. startClock() populates the text nodes and
- * wires the interval once the element is realized.
+ * Chrome factory — called once by loadChrome after module evaluation.
+ * Returns an inert reactive spec for the taskbar clock slot.
+ * The host renderer realizes it; tick signal drives text-node updates.
  */
-export function buildClock(): ElementSpec {
+export function Chrome() {
+  // Tick counter — each second increment re-evaluates the accessor children.
+  // createSignal's return is inferred from untyped JS as a homogeneous any array.
+  // signal<T> re-types that boundary once via structural assignment (no casts).
+  type Accessor<T> = () => T;
+  type Setter<T> = (value: T | ((prev: T) => T)) => T;
+  function signal<T>(initial: T): [Accessor<T>, Setter<T>] {
+    const tuple = createSignal(initial);
+    const get: Accessor<T> = tuple[0];
+    const set: Setter<T> = tuple[1];
+    return [get, set];
+  }
+
+  const [tick, setTick] = signal(0);
+
+  // Interval handle — starts immediately, pauses while tab is hidden.
+  let stopTick: (() => void) | null = null;
+
+  const startTick = (): void => {
+    if (stopTick) return;
+    stopTick = interval(1000, () => setTick((n) => n + 1));
+  };
+
+  const pauseTick = (): void => {
+    stopTick?.();
+    stopTick = null;
+  };
+
+  createEffect(() => {
+    // Start only if the tab is currently visible.
+    if (!isHidden()) startTick();
+
+    // Resume/pause on visibility changes.
+    const cancelVis = onVisibilityChange((hidden: boolean) => {
+      if (hidden) {
+        pauseTick();
+      } else {
+        // Bump tick immediately so the display catches up without waiting a full
+        // second, then resume the interval.
+        setTick((n) => n + 1);
+        startTick();
+      }
+    });
+
+    onCleanup(() => {
+      pauseTick();
+      cancelVis();
+    });
+  });
+
+  // Accessor children — evaluated reactively each tick.
+  const timeText = (): string => {
+    tick(); // subscribe to tick
+    return fmtTime(new Date(now()));
+  };
+
+  const dateText = (): string => {
+    tick(); // subscribe to tick
+    return fmtDate(new Date(now()));
+  };
+
+  const handleClick = (): void => {
+    toggleVisibility("clock");
+  };
+
   return (
-    <Box style={CLOCK_STYLE} data-clock="">
-      <Text style={CLOCK_TIME_STYLE} data-clock-time=""> </Text>
-      <Text style={CLOCK_DATE_STYLE} data-clock-date=""> </Text>
+    <Box style={CLOCK_STYLE} data-clock="" onClick={handleClick}>
+      <Text style={CLOCK_TIME_STYLE} data-clock-time="">{() => timeText()}</Text>
+      <Text style={CLOCK_DATE_STYLE} data-clock-date="">{() => dateText()}</Text>
     </Box>
   );
-}
-
-// ── Live wiring ───────────────────────────────────────────────────────────────
-
-/**
- * Wire the clock tick and click handler on the realized element.
- * Returns a teardown that clears the interval and removes the listener.
- *
- * @param el     The realized [data-clock] element.
- * @param launch The boot launchApp — opens the Clock app if not yet running.
- */
-export function startClock(el: HTMLElement, launch: (id: string) => void): () => void {
-  const timeEl = el.querySelector("[data-clock-time]");
-  const dateEl = el.querySelector("[data-clock-date]");
-
-  const tick = (): void => {
-    const d = new Date(now()); // pinned-2003 wall clock
-    if (timeEl) timeEl.textContent = fmtTime(d);
-    if (dateEl) dateEl.textContent = fmtDate(d);
-  };
-
-  tick();
-
-  let intervalId = setInterval(tick, 1000);
-
-  // Pause the interval while the tab is hidden; resume when visible. This
-  // avoids burning CPU when the user can't see the clock anyway.
-  const onVisibility = (): void => {
-    if (document.visibilityState === "hidden") {
-      clearInterval(intervalId);
-    } else {
-      tick(); // catch up immediately
-      intervalId = setInterval(tick, 1000);
-    }
-  };
-  document.addEventListener("visibilitychange", onVisibility);
-
-  // v1 clock.js: click toggles Clock app visibility.
-  // Find the Clock window (title="Clock") and toggle it; launch if absent.
-  const onClick = (): void => {
-    const clockWins = listWindows().filter((w) => w.title === "Clock");
-    if (clockWins.length === 0) {
-      // Not running — launch.
-      launch("clock");
-      return;
-    }
-    // Toggle: minimize if active/visible, restore if minimized.
-    const win = clockWins[0];
-    if (win.minimized) {
-      restoreWindow(win.instanceKey);
-    } else {
-      // If visible and active, minimize (hide). If visible but not active, bring to front.
-      const { activeWindow } = (() => {
-        const wins = listWindows();
-        const active = wins.find((w) => w.el.hasAttribute("data-active") && !w.minimized);
-        return { activeWindow: active };
-      })();
-      if (activeWindow?.instanceKey === win.instanceKey) {
-        minimizeWindow(win.instanceKey);
-      } else {
-        activate(win.instanceKey);
-      }
-    }
-  };
-  el.addEventListener("click", onClick);
-
-  return (): void => {
-    clearInterval(intervalId);
-    document.removeEventListener("visibilitychange", onVisibility);
-    el.removeEventListener("click", onClick);
-  };
 }

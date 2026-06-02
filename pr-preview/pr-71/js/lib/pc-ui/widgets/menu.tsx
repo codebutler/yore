@@ -41,11 +41,28 @@ import {
 } from "../recipes/menu.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
-/** One activatable row: a label, an optional leading icon, a trailing
- * submenu arrow / current-check, plus the v1 selection/disabled states. */
+// ── THE canonical menu-row union ─────────────────────────────────────────────
+// `MenuEntry` is the SINGLE menu-row type for the whole project — the declarative
+// Menu/ContextMenu widget surfaces AND the imperative pc-os/menu + menu-host
+// floating engine all consume it. It is a true DISCRIMINATED UNION (action |
+// header | separator), so an illegal row is a hard compile error rather than a
+// silent no-op:
+//   - a separator/header carrying a `label`/`onSelect` doesn't match any member;
+//   - an action with no `onSelect` doesn't satisfy MenuItem (onSelect REQUIRED).
+// There is exactly ONE callback name: `onSelect`. (The old menu-host `onClick`
+// flat-bag is gone — copying a spec across surfaces can no longer attach a
+// wrong-named callback that no-ops with no type error.)
+
+/** One activatable row: a label + its action, an optional leading icon, a
+ * trailing submenu arrow / current-check, plus the v1 selection/disabled
+ * states. `onSelect` is REQUIRED — an action row with nothing to do is almost
+ * always a mistake (a non-action row is a header/separator); a row that should
+ * render inert passes `disabled: true` (its onSelect is then suppressed). */
 export interface MenuItem {
   /** Row text. */
   label: string;
+  /** Fired on click for a non-disabled row. Required — see the union note. */
+  onSelect: () => void;
   /** Accepted in the data shape for callers, but NOT rendered — v1's menu has
    * no accelerator column, so the row shows its label only (v1 parity). */
   accel?: string;
@@ -61,20 +78,35 @@ export interface MenuItem {
   submenu?: boolean;
   /** Held-open submenu parent (v1 `.has-submenu.is-open`). */
   open?: boolean;
-  /** Fired on click for a non-disabled leaf row. */
-  onSelect?: () => void;
+  // The other variants' discriminants are forbidden on an action row, so a
+  // miswired literal (e.g. `{ separator: true, label }`) can't masquerade as a
+  // partial action — TS's union excess-property check otherwise lets a literal
+  // carry any key present in ANY member, defeating the discriminant.
+  separator?: never;
+  header?: never;
 }
 
 /** A non-interactive section caption (v1 `.cb-context-menu-header`). */
 export interface MenuHeader {
   header: string;
+  // Forbid the action/separator keys so a header can't carry a stray label or
+  // a wrong-named callback (see MenuItem's note).
+  label?: never;
+  onSelect?: never;
+  separator?: never;
 }
 
 /** A horizontal rule between rows (v1 `.cb-context-menu-separator`). */
 export interface MenuSeparator {
   separator: true;
+  // Forbid the action/header keys so a separator can't carry a stray label or
+  // a wrong-named callback (see MenuItem's note).
+  label?: never;
+  onSelect?: never;
+  header?: never;
 }
 
+/** THE canonical menu-row type (see the union note above). */
 export type MenuEntry = MenuItem | MenuHeader | MenuSeparator;
 
 export interface MenuProps {
@@ -158,7 +190,7 @@ function MenuItemRow(it: MenuItem): ElementSpec {
       data-current={it.current ? "" : undefined}
       data-disabled={it.disabled ? "" : undefined}
       style={style}
-      onClick={it.disabled || !it.onSelect ? undefined : () => it.onSelect!()}
+      onClick={it.disabled ? undefined : () => it.onSelect()}
     >
       {children}
     </Box>

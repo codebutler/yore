@@ -288,7 +288,17 @@ const CANVAS_PROPS = [
   "shadowBlur", "shadowColor", "shadowOffsetX", "shadowOffsetY", "imageSmoothingEnabled",
 ] as const;
 
-function makeDrawSurface(ctx: CanvasRenderingContext2D): object {
+/**
+ * Build a frozen draw-surface from a host `CanvasRenderingContext2D`.
+ *
+ * The returned object exposes only the safe subset of 2D drawing methods and
+ * properties. It carries NO `.canvas` property, so a draw callback cannot
+ * walk `ctx.canvas.ownerDocument.defaultView` to reach the host realm.
+ * Used by both the windowed Canvas primitive (here) and the pc-os/canvas
+ * wallpaper/saver facade (`buildCanvasFacade` in pc-os/canvas.ts) so the
+ * same sanitization path covers every app kind.
+ */
+export function makeDrawSurface(ctx: CanvasRenderingContext2D): object {
   const surface: Record<string, unknown> = {};
   for (const m of CANVAS_METHODS) {
     // Reflect.get retrieves the method by name without requiring an index

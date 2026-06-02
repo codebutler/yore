@@ -43,15 +43,17 @@
   },
   "plugins": ["unicorn", "typescript", "oxc", "jsdoc"],
   // ── Adversarial probe carve-out ───────────────────────────────────────────
-  // escape-probe is a NEGATIVE-TEST fixture: it deliberately uses `as`
-  // assertions to cast across the host boundary and verify the SES runtime
-  // severs the chain. The type-assertion ban applies project-wide; the probe
-  // is the one file where intentional unsafe casts are the whole point.
-  // Exclude it from consistent-type-assertions (only) so the probe's attempts
-  // stay syntactically intact while the rule still covers all real app code.
+  // escape-probe and visual-escape-probe are NEGATIVE-TEST fixtures: they
+  // deliberately use `as` assertions to cast across the host boundary and
+  // verify the SES runtime severs the chain. The type-assertion ban applies
+  // project-wide; these probes are the one place where intentional unsafe
+  // casts are the whole point.
+  // Exclude them from consistent-type-assertions (only) so the probe's
+  // attempts stay syntactically intact while the rule still covers all real
+  // app code.
   "overrides": [
     {
-      "files": ["js/apps/escape-probe/**"],
+      "files": ["js/apps/escape-probe/**", "js/apps/visual-escape-probe/**"],
       "rules": {
         "typescript/consistent-type-assertions": "off"
       }

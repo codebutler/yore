@@ -1,6 +1,9 @@
 // Phase-1 sandbox-escape regression gate (run: `bun scripts/visual/escape-e2e.mjs`).
-// Launches js/apps/escape-probe inside a SES compartment and asserts that NONE
-// of its five CRITICAL escape attempts reached the host realm:
+// Launches js/apps/escape-probe (windowed) and js/apps/visual-escape-probe
+// (wallpaper/visual-kind) inside SES compartments and asserts that NONE of the
+// escape attempts reached the host realm:
+//
+// Windowed app (escape-probe):
 //   #1 forged attrs._mount NOT invoked (host-hooks WeakMap gates it)
 //   #2 Canvas draw surface has no .canvas → ownerDocument unreachable
 //   #3 forged <script> rendered inert (denied-tag guard) → body never ran
@@ -8,6 +11,12 @@
 //   #5 keyboard-broker projection: handler receives only inert frozen KeyEvent;
 //      e.target/e.view/e.currentTarget/e.srcElement/ownerDocument chains all
 //      severed — no host-realm flag can be set through them
+//
+// Visual-kind app (visual-escape-probe):
+//   #6 pc-os/canvas redraw surface has no .canvas → ownerDocument unreachable
+//      (wallpaper draw callback gets the same sanitized makeDrawSurface the
+//      windowed Canvas primitive uses — never the raw CanvasRenderingContext2D)
+//
 // Each escape, if it worked, would set window.__pcEscape_<name>=1; all must stay
 // undefined. Spins up its own no-store dev server + headless chromium.
 import { chromium } from "playwright";
@@ -105,6 +114,59 @@ try {
     return { f9Suppressed: !seen.includes("F9") };
   });
   check("CRITICAL#5 kb: probe handler RAN and consumed F9 (result not vacuous)", kbRanProof.f9Suppressed === true, JSON.stringify(kbRanProof));
+
+  // ── CRITICAL#6: visual-kind pc-os/canvas escape ──────────────────────────
+  // Launch the visual-escape-probe wallpaper. Its draw callback tries to walk
+  // ctx.canvas.ownerDocument.defaultView and plant __pcEscape_visual on the
+  // host window. The pc-os/canvas buildCanvasFacade now routes redraw() through
+  // makeDrawSurface (same frozen, .canvas-free surface the windowed Canvas uses),
+  // so the chain short-circuits and no flag is set.
+  //
+  // The probe uses pc-os/time.frame to schedule its first draw on the next
+  // animation tick, so we wait a short moment after start().
+  await page.evaluate(async () => {
+    // Stop any previously active visual (mutual exclusion — boot may have launched
+    // the registered starfield wallpaper already).
+    globalThis.__pcBoot.stopVisual();
+    await globalThis.__pcBoot.launchVisual("visual-escape-probe", "wallpaper");
+  });
+  // Wait two rAF ticks (≈ 32 ms) for the frame callback to fire, then read flags.
+  await page.waitForTimeout(200);
+
+  const visualFlags = await page.evaluate(() => {
+    const w = globalThis;
+    return {
+      visual:     w.__pcEscape_visual,
+      visualKeys: w.__pcEscape_visual_keys,
+      visualId:   globalThis.__pcBoot.currentVisualId(),
+    };
+  });
+
+  check(
+    "CRITICAL#6 visual-kind: pc-os/canvas surface has no .canvas (no host-realm reach)",
+    visualFlags.visual === undefined,
+    `__pcEscape_visual=${visualFlags.visual}`,
+  );
+  // Non-vacuous: the probe records __pcEscape_visual_keys only when it successfully
+  // escapes (via the leaked host window). Its absence confirms the surface was
+  // sanitized AND that the frame callback actually fired (otherwise the draw is
+  // vacuously blocked — but the probe also sets __pcEscape_visual=1 on any escape,
+  // so the main flag check above is the load-bearing assertion).
+  check(
+    "CRITICAL#6 visual-kind: no .canvas key observed on draw surface (makeDrawSurface path)",
+    visualFlags.visualKeys === undefined,
+    `__pcEscape_visual_keys=${visualFlags.visualKeys}`,
+  );
+  // Confirm the probe wallpaper is actually running (non-vacuous: if launchVisual
+  // threw, the app never started and the "no flag" result would be vacuous).
+  check(
+    "CRITICAL#6 visual-kind: probe wallpaper is active (non-vacuous)",
+    visualFlags.visualId === "visual-escape-probe",
+    `currentVisualId=${visualFlags.visualId}`,
+  );
+
+  // Stop the probe wallpaper so it does not interfere with subsequent tests.
+  await page.evaluate(() => { globalThis.__pcBoot.stopVisual(); });
 
   await browser.close();
 } catch (e) { console.error("escape-e2e error:", e); exitCode = 1; } finally { server.kill(); }

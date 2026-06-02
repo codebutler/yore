@@ -137,7 +137,8 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
 
     void adoptResetSheet(shadow).then(() => {
       const css = makeEmotionInstance(shadow);
-      dispose = mountWidget(() => winSpec, shadow, css) as () => void;
+      // mountWidget returns () => void — no cast needed.
+      dispose = mountWidget(() => winSpec, shadow, css);
 
       // Esc → cancel, Enter → accept. Capture-phase document listener so it wins
       // over app handlers while the dialog is up (v1 used the keyboard broker).
@@ -159,17 +160,21 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
       // action row's last [role="button"] is the primary/OK.
       requestAnimationFrame(() => {
         if (cfg.initialFocus === "input") {
-          const field = shadow.querySelector("input, textarea") as
-            | (HTMLElement & { select?: () => void })
-            | null;
-          if (field) {
+          // querySelector returns Element|null; narrow to the two concrete types
+          // that can match "input, textarea" — both carry a native .select().
+          const field = shadow.querySelector("input, textarea");
+          if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
             field.focus();
-            field.select?.();
+            field.select();
             return;
           }
         }
         const buttons = shadow.querySelectorAll('[role="button"]');
-        (buttons[buttons.length - 1] as HTMLElement | undefined)?.focus();
+        // NodeList[n] is Element in DOM types (no undefined); guard both the
+        // out-of-bounds case (length === 0) and the HTMLElement subtype before
+        // calling .focus() (focus lives on HTMLElement, not Element).
+        const last = buttons.length > 0 ? buttons[buttons.length - 1] : null;
+        if (last instanceof HTMLElement) last.focus();
       });
     });
   });

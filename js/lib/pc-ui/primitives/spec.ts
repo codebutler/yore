@@ -52,28 +52,53 @@ export const EVENT_PROP_TO_KEY: Record<string, string> = {
   onInput: "input",
 };
 
+// The known structural keys that buildSpec extracts from a props bag.  Typed
+// explicitly so buildSpec can read them without casting `unknown` field values.
+interface KnownSpecProps {
+  style?: StyleObject;
+  class?: string;
+  controllerRef?: (c: BoxController) => void;
+  children?: WidgetTree;
+}
+
+// The full props type buildSpec accepts: the known structural keys above plus
+// an open bag for arbitrary native attrs and event handlers.
+type SpecProps = KnownSpecProps & Record<string, unknown>;
+
 // Pick the `data-*` / `aria-*` keys present on a component primitive's props so
 // they can be spread onto its inner intrinsic element — the JSX rest-key path
 // then forwards them into the emitted spec's `attrs`. Lets a widget set selector
 // hooks / accessibility attrs directly on JSX (`<Box data-active="">`) instead of
 // mutating `spec.attrs` after building. `undefined` values are dropped (so a
 // conditional `data-active={on ? "" : undefined}` omits the attr when off).
+//
+// `props: object` accepts any typed props interface without requiring a general
+// string-index signature.  Object.entries on `object` yields [string, unknown][]
+// in TS 6 (the any-return was corrected), so no cast is needed to read values.
 export function dataAriaAttrs(props: object): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  const bag = props as Record<string, unknown>;
-  for (const k of Object.keys(bag)) {
-    if ((k.startsWith("data-") || k.startsWith("aria-")) && bag[k] !== undefined) {
-      out[k] = bag[k];
+  for (const [k, v] of Object.entries(props)) {
+    if ((k.startsWith("data-") || k.startsWith("aria-")) && v !== undefined) {
+      out[k] = v;
     }
   }
   return out;
 }
 
-function collectEvents(props: Record<string, unknown>): Record<string, EventHandler> | undefined {
+// Returns true and narrows `v` to EventHandler when `v` is a function.  Used in
+// place of an `as EventHandler` cast: the props bag is Record<string,unknown>, so
+// a `typeof` guard alone widens to `Function`, which is not directly assignable
+// to the typed EventHandler signature in strict mode.  The predicate gives TS a
+// concrete narrowed type without laundering through `any`.
+function isEventHandler(v: unknown): v is EventHandler {
+  return typeof v === "function";
+}
+
+function collectEvents(props: SpecProps): Record<string, EventHandler> | undefined {
   const on: Record<string, EventHandler> = {};
   for (const [prop, key] of Object.entries(EVENT_PROP_TO_KEY)) {
     const handler = props[prop];
-    if (typeof handler === "function") on[key] = handler as EventHandler;
+    if (isEventHandler(handler)) on[key] = handler;
   }
   return Object.keys(on).length ? on : undefined;
 }
@@ -82,22 +107,22 @@ function collectEvents(props: Record<string, unknown>): Record<string, EventHand
 // attributes/properties on the realized element (passed through `attrs`).
 export function buildSpec(
   tag: string,
-  props: Record<string, unknown>,
+  props: SpecProps,
   attrKeys: readonly string[] = [],
 ): ElementSpec {
   const attrs: Record<string, unknown> = {};
   for (const k of attrKeys) {
     if (props[k] !== undefined) attrs[k] = props[k];
   }
-  const controllerRef = props.controllerRef as ((c: BoxController) => void) | undefined;
+  const { controllerRef, style, class: cls, children } = props;
   return {
     _pcui: "el",
     tag,
-    style: props.style as StyleObject | undefined,
-    class: props.class as string | undefined,
+    style,
+    class: cls,
     attrs: Object.keys(attrs).length ? attrs : undefined,
     on: collectEvents(props),
     controllerRef: typeof controllerRef === "function" ? controllerRef : undefined,
-    children: props.children as WidgetTree | undefined,
+    children,
   };
 }

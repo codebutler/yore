@@ -13,7 +13,15 @@ test("Tooltip wraps the child and carries text on the host channel (no native ti
   const child = Button({ children: "Save" });
   // children arrive via props.children (the automatic JSX runtime).
   const wrapped = Tooltip({ text: "Save the file", children: child });
-  expect(wrapped.host!.tooltip!.text).toBe("Save the file");
+  // Narrow host and tooltip before accessing fields — Tooltip always sets both,
+  // so a missing value is a real spec failure and the throw surfaces it clearly.
+  const host = wrapped.host;
+  expect(host).toBeDefined();
+  if (!host) throw new Error("host must be defined");
+  const tip = host.tooltip;
+  expect(tip).toBeDefined();
+  if (!tip) throw new Error("host.tooltip must be defined");
+  expect(tip.text).toBe("Save the file");
   // Never a native title, never the shadow-blind data-tooltip attribute.
   expect(wrapped.attrs?.title).toBeUndefined();
   expect(wrapped.attrs?.["data-tooltip"]).toBeUndefined();
@@ -30,16 +38,33 @@ test("wrapper produces a real layout box (inline-flex) so the per-element toolti
 
 test("placement rides through on the host channel", () => {
   const t = Tooltip({ text: "tip", placement: "bottom" });
-  expect(t.host!.tooltip!.placement).toBe("bottom");
+  const host = t.host;
+  expect(host).toBeDefined();
+  if (!host) throw new Error("host must be defined");
+  const tip = host.tooltip;
+  expect(tip).toBeDefined();
+  if (!tip) throw new Error("host.tooltip must be defined");
+  expect(tip.placement).toBe("bottom");
 });
 
 test("no placement → no placement field", () => {
   const t = Tooltip({ text: "tip" });
-  expect(t.host!.tooltip!.placement).toBeUndefined();
+  const host = t.host;
+  expect(host).toBeDefined();
+  if (!host) throw new Error("host must be defined");
+  const tip = host.tooltip;
+  expect(tip).toBeDefined();
+  if (!tip) throw new Error("host.tooltip must be defined");
+  expect(tip.placement).toBeUndefined();
 });
 
 test("class + extra style merge onto the wrapper", () => {
   const t = Tooltip({ text: "tip", class: "wrap", style: { display: "inline-block" } });
   expect(t.class).toBe("wrap");
-  expect(t.style!.display).toBe("inline-block"); // call-site wins
+  // Narrow style before field access — Tooltip always builds a wrapStyle object,
+  // so undefined here would be a real implementation regression.
+  const style = t.style;
+  expect(style).toBeDefined();
+  if (!style) throw new Error("style must be defined");
+  expect(style.display).toBe("inline-block"); // call-site wins
 });

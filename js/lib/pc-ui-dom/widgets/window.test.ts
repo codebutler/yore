@@ -6,7 +6,7 @@
 import { test, expect } from "bun:test";
 import { Window, resolveWindowChrome, deriveInstanceKey, type WindowProps } from "./window.tsx";
 import { getMountHook } from "../host-hooks.ts";
-import type { ElementSpec } from "/js/lib/pc-ui/types.ts";
+import type { ElementSpec, StyleValue, WidgetTree } from "/js/lib/pc-ui/types.ts";
 
 const base: WindowProps = { title: "Calc", width: 240, height: 320 };
 
@@ -35,7 +35,8 @@ test("resolveWindowChrome: defaults — full chrome, both-axis resize, normal ba
 });
 
 test("missing width/height falls back to 600×420", () => {
-  const c = rc({ title: "X", width: 0, height: 0 } as WindowProps);
+  // width/height are valid `number` — 0 is falsy, triggering the fallback.
+  const c = rc({ title: "X", width: 0, height: 0 });
   expect(c.width).toBe(600);
   expect(c.height).toBe(420);
 });
@@ -163,19 +164,43 @@ test("persistKey: true → title; string → custom suffix; absent → null", ()
 // Selector hooks are data-* attributes (NOT classnames): [data-titlebar],
 // [data-window-body], [data-wm-resize], [data-chrome="close"], … (the v2 model
 // paints via emotion + queries via data-attrs).
+// Type guard for ElementSpec — narrows any WidgetTree node without a cast.
+function isElementSpec(v: unknown): v is ElementSpec {
+  // After typeof+null checks TS narrows to `object`; a cast to { _pcui?: unknown }
+  // is the narrowest shape that lets us read the discriminant field for the guard.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  return typeof v === "object" && v !== null && (v as { _pcui?: unknown })._pcui === "el";
+}
+
 function findAttr(spec: ElementSpec, attr: string, value?: string): ElementSpec | null {
-  const a = spec.attrs as Record<string, unknown> | undefined;
+  // attrs is already typed as Record<string, unknown> | undefined — no cast needed.
+  const a = spec.attrs;
   if (spec._pcui === "el" && a && attr in a && (value === undefined || a[attr] === value)) {
     return spec;
   }
   const kids = Array.isArray(spec.children) ? spec.children : [spec.children];
   for (const k of kids) {
-    if (k && typeof k === "object" && (k as ElementSpec)._pcui === "el") {
-      const found = findAttr(k as ElementSpec, attr, value);
+    if (isElementSpec(k)) {
+      const found = findAttr(k, attr, value);
       if (found) return found;
     }
   }
   return null;
+}
+
+// Narrows an ElementSpec | null to ElementSpec, throwing with a descriptive
+// message when null so the failing test prints the attr name. Replaces ! in
+// every test that asserts `expect(x).not.toBe(null)` then immediately reads x.
+function assertFound(spec: ElementSpec | null, desc: string): ElementSpec {
+  if (spec === null) throw new Error(`Expected to find ${desc} in spec tree, got null`);
+  return spec;
+}
+
+// Reads a StyleObject key as a StyleValue (string | number | undefined | …).
+// StyleObject is { [key: string]: StyleValue }, so indexing by key is type-safe
+// without a cast.
+function styleValue(spec: ElementSpec, key: string): StyleValue | undefined {
+  return spec.style?.[key];
 }
 
 test("Window returns an inert ElementSpec (NEVER a DOM node); host hook is NOT app-reachable", () => {
@@ -187,22 +212,21 @@ test("Window returns an inert ElementSpec (NEVER a DOM node); host hook is NOT a
   // ride on attrs (an app fully controls its App() return, so an attrs callback
   // is forgeable/injectable). It lives in the host-private WeakMap, keyed by
   // the spec object — present via getMountHook, absent from attrs.
-  expect((w.attrs as Record<string, unknown>)._mount).toBeUndefined();
+  // attrs is Record<string, unknown> | undefined — no cast needed.
+  expect(w.attrs?.["_mount"]).toBeUndefined();
   expect(typeof getMountHook(w)).toBe("function");
 });
 
 test("Window tree contains titlebar (drag surface), body, and resize handle", () => {
   const w = Window(base);
   const frameKey = w.attrs?.["data-wm-key"];
-  const tb = findAttr(w, "data-titlebar");
-  expect(tb).not.toBe(null);
+  const tb = assertFound(findAttr(w, "data-titlebar"), "[data-titlebar]");
   // The titlebar is stamped with the same wm key so the WM's composedPath()
   // drag handler moves THIS window.
-  expect(tb!.attrs?.["data-wm-drag"]).toBe(frameKey);
+  expect(tb.attrs?.["data-wm-drag"]).toBe(frameKey);
   expect(findAttr(w, "data-window-body")).not.toBe(null);
-  const resize = findAttr(w, "data-wm-resize");
-  expect(resize).not.toBe(null);
-  expect(resize!.attrs?.["data-wm-resize"]).toBe(frameKey);
+  const resize = assertFound(findAttr(w, "data-wm-resize"), "[data-wm-resize]");
+  expect(resize.attrs?.["data-wm-resize"]).toBe(frameKey);
   expect(findAttr(w, "data-chrome", "close")).not.toBe(null);
 });
 
@@ -258,26 +282,29 @@ test("standard Window renders the uppercase chip, NOT a document-title zone", ()
 
 test("document Window renders a file-icon | label | chevron click zone", () => {
   const w = Window({ ...base, document: { fileIcon: "file-text" }, label: "Notes.txt" });
-  const zone = findAttr(w, "data-document-title");
-  expect(zone).not.toBe(null);
+  const zone = assertFound(findAttr(w, "data-document-title"), "[data-document-title]");
   // The zone opts OUT of window drag (a click opens the menu instead) — matching
   // v1's exclusion of [data-document-title] from the titlebar drag.
-  expect(zone!.attrs?.["data-no-drag"]).toBe("");
+  expect(zone.attrs?.["data-no-drag"]).toBe("");
   // Interactive (NOT the chip's pointerEvents:none) so clicks reach the handler.
-  expect((zone!.style as Record<string, unknown>).pointerEvents).toBeUndefined();
+  // StyleObject is { [key: string]: StyleValue } — index directly, no cast needed.
+  expect(styleValue(zone, "pointerEvents")).toBeUndefined();
   // The filename is a child Text [data-title-label] — the inline-rename target.
-  const label = findAttr(w, "data-title-label");
-  expect(label).not.toBe(null);
-  expect(label!.children).toBe("Notes.txt");
+  const label = assertFound(findAttr(w, "data-title-label"), "[data-title-label]");
+  expect(label.children).toBe("Notes.txt");
 });
 
 test("standard (non-document) title chip accepts a reactive label accessor", () => {
   // Filer retitles to the current folder name via a callable label (v2 equivalent
   // of v1's win.setTitle); the chip must keep it as a reactive function child.
   const w = Window({ ...base, label: () => "Live Folder" });
-  const chip = findAttr(w, "data-title-label");
-  expect(typeof chip!.children).toBe("function");
-  expect((chip!.children as () => string)()).toBe("Live Folder");
+  const chip = assertFound(findAttr(w, "data-title-label"), "[data-title-label]");
+  expect(typeof chip.children).toBe("function");
+  // WidgetTree includes () => WidgetTree; call it and compare the returned value.
+  // The narrowest correct type here: WidgetTree includes the function arm exactly.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  const chipFn = chip.children as () => WidgetTree;
+  expect(chipFn()).toBe("Live Folder");
 });
 
 test("document Window with an accessor label keeps it as a reactive function child", () => {
@@ -285,27 +312,32 @@ test("document Window with an accessor label keeps it as a reactive function chi
   // wires function children as reactive slots), so a followById rename retitles
   // in place rather than being frozen at build time.
   const w = Window({ ...base, document: { fileIcon: "file" }, label: () => "Live.txt" });
-  const label = findAttr(w, "data-title-label");
-  expect(typeof label!.children).toBe("function");
-  expect((label!.children as () => string)()).toBe("Live.txt");
+  const label = assertFound(findAttr(w, "data-title-label"), "[data-title-label]");
+  expect(typeof label.children).toBe("function");
+  // WidgetTree includes () => WidgetTree; the narrowest correct type for the call.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  const labelFn = label.children as () => WidgetTree;
+  expect(labelFn()).toBe("Live.txt");
 });
 
 test("bodyPadding overrides the default body inset (full-bleed editors)", () => {
-  const def = findAttr(Window(base), "data-window-body");
-  expect((def!.style as Record<string, unknown>).padding).toBe("8px");
-  const zero = findAttr(Window({ ...base, bodyPadding: 0 }), "data-window-body");
-  expect((zero!.style as Record<string, unknown>).padding).toBe("0px");
-  const css = findAttr(Window({ ...base, bodyPadding: "4px 0" }), "data-window-body");
-  expect((css!.style as Record<string, unknown>).padding).toBe("4px 0");
+  // StyleObject is { [key: string]: StyleValue } — styleValue() indexes it without
+  // a cast; the result is StyleValue | undefined which toBe() compares correctly.
+  const def = assertFound(findAttr(Window(base), "data-window-body"), "[data-window-body]");
+  expect(styleValue(def, "padding")).toBe("8px");
+  const zero = assertFound(findAttr(Window({ ...base, bodyPadding: 0 }), "data-window-body"), "[data-window-body]");
+  expect(styleValue(zero, "padding")).toBe("0px");
+  const css = assertFound(findAttr(Window({ ...base, bodyPadding: "4px 0" }), "data-window-body"), "[data-window-body]");
+  expect(styleValue(css, "padding")).toBe("4px 0");
 });
 
 test("close button carries the dirty-tint rule keyed off the frame's [data-dirty]", () => {
   // The red unsaved-changes tint (v1 cb-window[data-dirty] cb-close) is an emotion
   // ancestor selector on the close button; the host wiring toggles [data-dirty] on
   // the frame (verified in Playwright). Assert the CSS seam is present.
-  const close = findAttr(Window(base), "data-chrome", "close");
-  const style = close!.style as Record<string, unknown>;
-  expect(style["[data-dirty] &"]).toBeDefined();
+  // StyleObject is { [key: string]: StyleValue } — styleValue() indexes it without a cast.
+  const close = assertFound(findAttr(Window(base), "data-chrome", "close"), '[data-chrome="close"]');
+  expect(styleValue(close, "[data-dirty] &")).toBeDefined();
 });
 
 test("colors come from tokens / chrome vars; cursors from cursor vars (no bare keywords)", () => {

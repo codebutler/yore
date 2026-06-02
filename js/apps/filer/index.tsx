@@ -13,7 +13,7 @@
 // a FILE in its owning app, Find, drag/drop. Faithful to v1 js/apps/filer/ +
 // js/folder-view.js + css/cb-view-toggle.css + css/cb-tree.css.
 import { Window, Box, Statusbar, FolderView, PathBar, Icon, Text, createSignal, createEffect } from "pc-ui";
-import type { FolderEntry } from "pc-ui";
+import type { FolderEntry, ElementSpec } from "pc-ui";
 import { openContextMenu } from "pc-os/menu";
 import { mkdir, moveToTrash } from "pc-os/vfs";
 import { promptDialog, confirmDialog } from "pc-os/dialog";
@@ -23,44 +23,62 @@ import { createFilerFind } from "./find.ts";
 
 type ViewMode = "icons" | "list";
 
+// The vendored solid.mjs ships no .d.ts and is excluded from the program, so
+// createSignal's return is inferred from untyped JS as a homogeneous array of
+// `any`-returning functions — which leaves the destructured accessors untyped
+// and would force `as` casts at every read. `signal<T>` re-types that library
+// boundary ONCE: it assigns the two array elements into Solid's real
+// accessor/setter shapes (plain structural assignment — no cast), so every
+// downstream read is genuinely typed `() => T` and setters take a value or an
+// updater. This is the only place the untyped library value is consumed.
+// (Mirrors the helper in js/apps/clock/index.tsx.)
+type Accessor<T> = () => T;
+type Setter<T> = (value: T | ((prev: T) => T)) => T;
+function signal<T>(initial: T): [Accessor<T>, Setter<T>] {
+  const tuple = createSignal(initial);
+  const get: Accessor<T> = tuple[0];
+  const set: Setter<T> = tuple[1];
+  return [get, set];
+}
+
 export function App() {
   // History stack + cursor — Filer owns history; PathBar reports intent. Opens at
   // the VFS root "/" (the "PC" view — the mount tree Apps/Home/Network/System),
   // matching v1's openFiler("/") default.
-  const [hist, setHist] = createSignal(["/"]);
-  const [idx, setIdx] = createSignal(0);
-  const [count, setCount] = createSignal(0);
-  const [selCount, setSelCount] = createSignal(0);
+  const [hist, setHist] = signal<string[]>(["/"]);
+  const [idx, setIdx] = signal(0);
+  const [count, setCount] = signal(0);
+  const [selCount, setSelCount] = signal(0);
   // View mode (icons | list) + folder-tree sidebar visibility — both persist
   // across launches via pc-os/storage (per-app namespaced), matching v1's
   // localStorage. Defaults: icons view, sidebar visible (only an explicit "0"
   // hides it — mirrors v1's filer.sidebar key).
-  const [view, setView] = createSignal(getPref("viewMode") === "list" ? "list" : "icons");
+  const [view, setView] = signal<ViewMode>(getPref("viewMode") === "list" ? "list" : "icons");
   const setViewMode = (m: ViewMode): void => {
     setView(m);
     setPref("viewMode", m);
   };
-  const [sidebarOpen, setSidebarOpen] = createSignal(getPref("sidebar") !== "0");
+  const [sidebarOpen, setSidebarOpen] = signal(getPref("sidebar") !== "0");
   // Current listing — kept for unique New-Folder naming (FolderView owns the
   // fetch; onList hands us the sorted entries each refresh).
   let entries: FolderEntry[] = [];
 
-  const path = (): string => (hist() as string[])[idx() as number];
+  const path = (): string => hist()[idx()];
   // Titlebar label = the current folder's name; "/" shows "PC" (v1 pathLabel).
   const pathLabel = (p: string): string => (p === "/" ? "PC" : p.slice(p.lastIndexOf("/") + 1) || "/");
 
   const goTo = (p: string): void => {
     if (p === path()) return;
-    const h = (hist() as string[]).slice(0, (idx() as number) + 1);
+    const h = hist().slice(0, idx() + 1);
     h.push(p);
     setHist(h);
     setIdx(h.length - 1);
   };
   const goBack = (): void => {
-    if ((idx() as number) > 0) setIdx((idx() as number) - 1);
+    if (idx() > 0) setIdx(idx() - 1);
   };
   const goForward = (): void => {
-    if ((idx() as number) < (hist() as string[]).length - 1) setIdx((idx() as number) + 1);
+    if (idx() < hist().length - 1) setIdx(idx() + 1);
   };
   const goUp = (): void => {
     const p = path();
@@ -147,19 +165,22 @@ export function App() {
   };
 
   const status = (): string => {
-    const items = `${count()} item${(count() as number) === 1 ? "" : "s"}`;
-    const sc = selCount() as number;
+    const items = `${count()} item${count() === 1 ? "" : "s"}`;
+    const sc = selCount();
     return sc > 0 ? `${items}, ${sc} selected` : items;
   };
 
   // List/icons segmented toggle — faithful to css/cb-view-toggle.css (bordered
   // group, 28px transparent icon buttons, accent-wash on the selected one).
   // Reactive: re-renders when `view` changes so the active state tracks.
-  const vtBtn = (icon: string, m: ViewMode, label: string, first: boolean) => {
-    const active = (view() as ViewMode) === m;
-    const spec = Box({
+  const vtBtn = (icon: string, m: ViewMode, label: string, first: boolean): ElementSpec => {
+    const active = view() === m;
+    return Box({
       role: "button",
       tabIndex: 0,
+      "aria-label": label,
+      "data-view": m,
+      "data-active": active ? "" : undefined,
       style: {
         display: "inline-flex",
         alignItems: "center",
@@ -176,8 +197,6 @@ export function App() {
       onClick: () => setViewMode(m),
       children: Icon({ name: icon, size: 16 }),
     });
-    spec.attrs = { ...(spec.attrs ?? {}), "aria-label": label, "data-view": m, ...(active ? { "data-active": "" } : {}) };
-    return spec;
   };
   const viewToggle = () =>
     Box({
@@ -186,11 +205,14 @@ export function App() {
     });
 
   // Find toggle — opens/closes the recursive search bar (v1 .cb-filer-find-btn).
-  const findBtn = () => {
+  const findBtn = (): ElementSpec => {
     const active = find.isOpen();
-    const spec = Box({
+    return Box({
       role: "button",
       tabIndex: 0,
+      "aria-label": "Find",
+      "data-find-toggle": "",
+      "data-active": active ? "" : undefined,
       style: {
         flex: "0 0 auto",
         display: "inline-flex",
@@ -206,8 +228,6 @@ export function App() {
       onClick: toggleFind,
       children: Icon({ name: "px-search", size: 15 }),
     });
-    spec.attrs = { ...(spec.attrs ?? {}), "aria-label": "Find", "data-find-toggle": "", ...(active ? { "data-active": "" } : {}) };
-    return spec;
   };
 
   // Tree sidebar (left rail) — faithful to v1 .cb-filer-sidebar (bordered,
@@ -227,11 +247,14 @@ export function App() {
     });
 
   // Statusbar sidebar toggle (left of the item count) — v1 .cb-filer-sidebar-toggle.
-  const sidebarToggle = () => {
-    const open = sidebarOpen() as boolean;
-    const spec = Box({
+  const sidebarToggle = (): ElementSpec => {
+    const open = sidebarOpen();
+    return Box({
       role: "button",
       tabIndex: 0,
+      "aria-label": open ? "Hide sidebar" : "Show sidebar",
+      "data-sidebar-toggle": "",
+      "data-active": open ? "" : undefined,
       style: {
         flex: "0 0 auto",
         display: "inline-flex",
@@ -246,19 +269,12 @@ export function App() {
         "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
       },
       onClick: () => {
-        const next = !(sidebarOpen() as boolean);
+        const next = !sidebarOpen();
         setSidebarOpen(next);
         setPref("sidebar", next ? "1" : "0");
       },
       children: Icon({ name: "px-sidebar", size: 15 }),
     });
-    spec.attrs = {
-      ...(spec.attrs ?? {}),
-      "aria-label": open ? "Hide sidebar" : "Show sidebar",
-      "data-sidebar-toggle": "",
-      ...(open ? { "data-active": "" } : {}),
-    };
-    return spec;
   };
 
   return (
@@ -271,8 +287,8 @@ export function App() {
             goBack={goBack}
             goForward={goForward}
             goUp={goUp}
-            canGoBack={() => (idx() as number) > 0}
-            canGoForward={() => (idx() as number) < (hist() as string[]).length - 1}
+            canGoBack={() => idx() > 0}
+            canGoForward={() => idx() < hist().length - 1}
             canGoUp={() => path() !== "/"}
           />
           {() => viewToggle()}
@@ -280,11 +296,11 @@ export function App() {
         </Box>
         {() => find.render()}
         <Box style={{ display: "flex", flexDirection: "row", flex: "1 1 auto", minHeight: 0 }}>
-          {() => ((sidebarOpen() as boolean) ? sidebar() : null)}
+          {() => (sidebarOpen() ? sidebar() : null)}
           <FolderView
             path={() => path()}
-            viewMode={() => view() as ViewMode}
-            entries={() => find.results() as FolderEntry[] | null}
+            viewMode={() => view()}
+            entries={() => find.results()}
             multi
             style={{ flex: "1 1 auto", minWidth: 0 }}
             onOpen={(entry: FolderEntry) => {

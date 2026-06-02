@@ -86,6 +86,10 @@ export function Autocomplete(props: AutocompleteProps): ElementSpec {
   // ── The popover-anchored option list (.cb-context-menu) ──────────────────────
   const boxChildren: WidgetTree[] = [field];
   if (open && options.length) {
+    // Capture onSelect before the map closure so TypeScript's narrowing holds
+    // inside each arrow function body (props.onSelect is mutable from TS's
+    // perspective; a local const is provably stable).
+    const onSelect = props.onSelect;
     const items: WidgetTree[] = options.map((opt, i) => {
       const variant = i === highlightedIndex ? "highlighted" : "default";
       // Each row mirrors the Run-dialog .cb-run-suggestion: a 16px icon slot (the
@@ -94,7 +98,7 @@ export function Autocomplete(props: AutocompleteProps): ElementSpec {
       return (
         <Box
           style={autocompleteItemRecipe({ variant })}
-          onClick={props.onSelect ? () => props.onSelect!(opt, i) : undefined}
+          onClick={onSelect ? () => onSelect(opt, i) : undefined}
         >
           <Icon name="zap" size={16} />
           <Text style={{ whiteSpace: "nowrap" }}>{opt}</Text>

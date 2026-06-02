@@ -151,22 +151,19 @@ export function canvas(): ElementSpec {
       width: W, height: H,
       style: { width: `${W}px`, height: `${H}px`, display: "block" },
       draw: (ctx: unknown) => {
-        const c = ctx as {
-          fillStyle: string; strokeStyle: string; lineWidth: number; globalAlpha: number;
-          fillRect: (x: number, y: number, w: number, h: number) => void;
-          beginPath: () => void; moveTo: (x: number, y: number) => void;
-          lineTo: (x: number, y: number) => void; stroke: () => void;
-        };
-        c.fillStyle = ACCENT;
-        c.globalAlpha = 0.4;
-        c.fillRect(8, 8, W - 16, H - 16);
-        c.globalAlpha = 1;
-        c.strokeStyle = ACCENT;
-        c.lineWidth = 2;
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.lineTo(W, H);
-        c.stroke();
+        // The DOM backend passes a CanvasRenderingContext2D; narrow via instanceof
+        // rather than casting so the type is verified, not asserted.
+        if (!(ctx instanceof CanvasRenderingContext2D)) return;
+        ctx.fillStyle = ACCENT;
+        ctx.globalAlpha = 0.4;
+        ctx.fillRect(8, 8, W - 16, H - 16);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = ACCENT;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(W, H);
+        ctx.stroke();
       },
     }),
     // Center the canvas in its cell exactly as the v1 gallery's `.wstage`
@@ -716,7 +713,8 @@ export function empty(): ElementSpec {
   });
 }
 export function table(): ElementSpec {
-  const rows = [
+  type FileRow = { name: string; size: string };
+  const rows: FileRow[] = [
     { name: "report.txt", size: "12 KB" },
     { name: "photo.png", size: "1.2 MB" },
     { name: "notes.md", size: "3 KB" },
@@ -741,12 +739,12 @@ export function table(): ElementSpec {
         // Mirror the v1 gallery's explicit column widths (name=180, size=80, sum
         // 260 = container) so the fixed-layout column boundaries land on the same
         // integer pixels as v1 instead of an auto 130/130 split.
-        { id: "name", header: "Name", accessor: (r: { name: string }) => r.name, width: 180 },
-        { id: "size", header: "Size", accessor: (r: { size: string }) => r.size, align: "right", width: 80 },
+        { id: "name", header: "Name", accessor: (r: FileRow) => r.name, width: 180 },
+        { id: "size", header: "Size", accessor: (r: FileRow) => r.size, align: "right", width: 80 },
       ],
       data: rows,
       style: { width: "260px" },
-    } as Parameters<typeof Table>[0]),
+    }),
   });
 }
 export function spreadsheet(): ElementSpec {

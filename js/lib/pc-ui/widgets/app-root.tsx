@@ -48,7 +48,7 @@ export function AppRoot(props: AppRootProps): ElementSpec {
   // The theme vars become custom-property declarations in the wrapper's style.
   // They are valid style keys ("--cb-titlebar-bg": "rgb(...)") that emotion
   // emits verbatim and that inherit into descendant Window chrome.
-  const style: StyleObject = { ...(props.theme ?? {}), ...(props.style ?? {}) };
+  const style: StyleObject = { ...props.theme, ...props.style };
   // Authored as a <Box> wrapper. The marker datasets (data-app-root/-app-id) are
   // NOT Box props, so they can't ride the JSX element — they're stamped onto the
   // emitted spec afterward, exactly as before, keeping the spec output identical.
@@ -61,7 +61,7 @@ export function AppRoot(props: AppRootProps): ElementSpec {
     </Box>
   );
   spec.attrs = {
-    ...(spec.attrs ?? {}),
+    ...spec.attrs,
     [APP_ROOT_ATTR]: "",
     [APP_ID_ATTR]: props.id,
   };
@@ -71,13 +71,18 @@ export function AppRoot(props: AppRootProps): ElementSpec {
 // Is this spec an AppRoot (already wrapped)? Used by the system's implicit-wrap
 // so an app that returns an explicit AppRoot isn't double-wrapped.
 export function isAppRoot(spec: unknown): spec is ElementSpec {
-  return (
-    typeof spec === "object" &&
-    spec !== null &&
-    (spec as ElementSpec)._pcui === "el" &&
-    !!(spec as ElementSpec).attrs &&
-    APP_ROOT_ATTR in ((spec as ElementSpec).attrs as Record<string, unknown>)
-  );
+  if (typeof spec !== "object" || spec === null) return false;
+  // Read each field through the narrowest honest structural type: `in` confirms
+  // the property exists before widening the access to `{ prop: unknown }`.
+  // These casts are to { single-property: unknown } — the minimum shape needed
+  // to read one field off a confirmed-object value without asserting the whole
+  // ElementSpec structure prematurely.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  if (!("_pcui" in spec) || (spec as { _pcui: unknown })._pcui !== "el") return false;
+  if (!("attrs" in spec)) return false;
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  const attrs = (spec as { attrs: unknown }).attrs;
+  return typeof attrs === "object" && attrs !== null && APP_ROOT_ATTR in attrs;
 }
 
 // Wrap a bare App() return in an implicit AppRoot({ id }) unless it already IS
@@ -92,6 +97,10 @@ export function implicitlyWrap(appReturn: WidgetTree, manifestId: string): Eleme
 // AppRoot spec. Host-side helper; returns null for a non-AppRoot spec.
 export function appContextFromSpec(spec: unknown): { id: string } | null {
   if (!isAppRoot(spec)) return null;
-  const attrs = (spec as ElementSpec).attrs as Record<string, unknown>;
+  // isAppRoot narrows spec to ElementSpec; attrs is Record<string,unknown>|undefined
+  // but isAppRoot already verified typeof attrs === "object" && attrs !== null,
+  // so the fallback {} is unreachable in practice — it satisfies the type without
+  // a cast or non-null assertion.
+  const attrs: Record<string, unknown> = spec.attrs ?? {};
   return { id: String(attrs[APP_ID_ATTR] ?? "") };
 }

@@ -58,6 +58,9 @@ const ROW_STYLE: StyleObject = { display: "flex", alignItems: "center", gap: "4p
 export function TimePicker(props: TimePickerProps = {}): ElementSpec {
   const [hh = "", mm = ""] = (props.value ?? "").split(":");
   const recombine = (h: string, m: string): string => `${h}:${m}`;
+  // Capture optional callbacks into narrowed consts so the inner arrows close
+  // over a definitely-present binding — no "!" assertion needed.
+  const { onInput, onChange } = props;
   return Box({
     style: { ...ROW_STYLE, ...props.style },
     class: props.class,
@@ -70,8 +73,8 @@ export function TimePicker(props: TimePickerProps = {}): ElementSpec {
         autofocus: props.autofocus,
         name: props.name ? `${props.name}-hour` : undefined,
         style: FIELD_STYLE,
-        onInput: props.onInput ? (v) => props.onInput!(recombine(v, mm)) : undefined,
-        onChange: props.onChange ? (v) => props.onChange!(recombine(v, mm)) : undefined,
+        onInput: onInput ? (v) => onInput(recombine(v, mm)) : undefined,
+        onChange: onChange ? (v) => onChange(recombine(v, mm)) : undefined,
         onKeyDown: props.onKeyDown,
         onKeyUp: props.onKeyUp,
         onFocus: props.onFocus,
@@ -85,8 +88,8 @@ export function TimePicker(props: TimePickerProps = {}): ElementSpec {
         readOnly: props.readOnly,
         name: props.name ? `${props.name}-minute` : undefined,
         style: FIELD_STYLE,
-        onInput: props.onInput ? (v) => props.onInput!(recombine(hh, v)) : undefined,
-        onChange: props.onChange ? (v) => props.onChange!(recombine(hh, v)) : undefined,
+        onInput: onInput ? (v) => onInput(recombine(hh, v)) : undefined,
+        onChange: onChange ? (v) => onChange(recombine(hh, v)) : undefined,
         onKeyDown: props.onKeyDown,
         onKeyUp: props.onKeyUp,
       }),

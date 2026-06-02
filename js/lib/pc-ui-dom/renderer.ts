@@ -18,15 +18,21 @@ const r = createRenderer({
   createElement: (tag: string): Node => document.createElement(tag),
   createTextNode: (t: string): Node => document.createTextNode(t),
   replaceText: (node: Node, t: string): void => {
-    (node as Text).data = t;
+    // Solid only calls replaceText on nodes it created via createTextNode.
+    if (!(node instanceof Text)) return;
+    node.data = t;
   },
   setProperty: (node: Node, name: string, value: unknown): void => {
-    const el = node as Element;
-    if (name === "class") el.setAttribute("class", value as string);
+    // Solid only calls setProperty on nodes it created via createElement.
+    if (!(node instanceof Element)) return;
+    if (name === "class") node.setAttribute("class", String(value));
     else if (name.startsWith("on") && typeof value === "function") {
-      el.addEventListener(name.slice(2).toLowerCase(), value as EventListener);
-    } else if (value == null) el.removeAttribute(name);
-    else el.setAttribute(name, String(value));
+      // value is Function; EventListener is the narrowest DOM event-handler type.
+      // value is a function (guarded above); EventListener is the narrowest DOM type.
+      // oxlint-disable-next-line typescript/consistent-type-assertions
+      node.addEventListener(name.slice(2).toLowerCase(), value as EventListener);
+    } else if (value == null) node.removeAttribute(name);
+    else node.setAttribute(name, String(value));
   },
   insertNode: (parent: Node, node: Node, anchor?: Node): void => {
     parent.insertBefore(node, anchor ?? null);
@@ -49,6 +55,8 @@ export const { effect, memo, createComponent, insert, spread, mergeProps } = r;
 // invariant). `style:{}` is resolved here, host-side, against the active
 // window's emotion css.
 function isElementSpec(v: unknown): v is ElementSpec {
+  // Probe the _pcui discriminant via the narrowest structural type covering it.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
   return typeof v === "object" && v !== null && (v as { _pcui?: string })._pcui === "el";
 }
 
@@ -66,6 +74,7 @@ export function realize(spec: unknown): Node {
   // Solid's automatic JSX runtime wraps a component's `children` in a lazy
   // getter function (for reactivity). Resolve it the way Solid's own `insert`
   // does — call it and realize the result — rather than stringifying it.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
   if (typeof spec === "function") return realize((spec as () => unknown)());
   if (isElementSpec(spec)) {
     let tag = String(spec.tag);
@@ -103,7 +112,7 @@ function resolveStyle(style: StyleObject): StyleObject {
   for (const key in style) {
     let v: StyleValue = style[key];
     if (typeof v === "function") v = v();
-    if (v !== null && typeof v === "object") out[key] = resolveStyle(v as StyleObject);
+    if (v !== null && typeof v === "object") out[key] = resolveStyle(v);
     else out[key] = v;
   }
   return out;
@@ -132,9 +141,12 @@ function appendChildren(parent: Node, children: unknown): void {
     // window render scope". (A string/text child needs no css; the wrap is cheap
     // and correct for both.)
     const css = getActiveCss();
+    // children is narrowed to function above; cast to the callable shape.
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    const childFn = children as () => unknown;
     const accessor = css
-      ? (): unknown => withActiveCss(css, () => toInsertable((children as () => unknown)()))
-      : (): unknown => toInsertable((children as () => unknown)());
+      ? (): unknown => withActiveCss(css, () => toInsertable(childFn()))
+      : (): unknown => toInsertable(childFn());
     insert(parent, accessor, marker);
     return;
   }
@@ -150,6 +162,7 @@ function appendChildren(parent: Node, children: unknown): void {
 // children), arrays → mapped, nested accessors → resolved, primitives →
 // passthrough (insert makes a text node). Runs inside insert's effect per change.
 function toInsertable(v: unknown): unknown {
+  // oxlint-disable-next-line typescript/consistent-type-assertions
   if (typeof v === "function") return toInsertable((v as () => unknown)());
   if (Array.isArray(v)) return v.map(toInsertable);
   if (isElementSpec(v)) return realize(v);
@@ -193,7 +206,7 @@ export function mountWidget(
   // also re-wraps in withActiveCss so the Reload (reset) rebuild — which runs
   // later, outside this synchronous scope — still resolves style:{} against this
   // window's emotion instance.
-  const buildTree = (): unknown => {
+  const buildTree = (): Node => {
     try {
       return realize(appRoot());
     } catch (err) {
@@ -213,28 +226,35 @@ export function mountWidget(
   // <style> child + the adopted base sheets are untouched (we remove only the
   // app-root node, not all shadow children).
   let appRootNode: Node | null = null;
-  const dispose: unknown = withActiveCss(css, () =>
-    r.render(
-      () =>
-        createComponent(ErrorBoundary, {
-          // (err, reset) — `reset` re-reads `children` (re-runs App() + realize),
-          // the Reload affordance the spec asks for.
-          fallback: (err: unknown, reset: () => void) => {
-            console.error("[pc-ui] app render failed (caught by ErrorBoundary)", err);
-            if (appRootNode && appRootNode.parentNode) appRootNode.parentNode.removeChild(appRootNode);
-            appRootNode = null;
-            return brokenAppFrame(err, reset);
-          },
-          get children(): unknown {
-            const node = withActiveCss(css, buildTree);
-            appRootNode = node as Node;
-            return node;
-          },
-        }),
-      shadowRoot as unknown as HTMLElement,
-    ),
-  );
-  return dispose as () => void;
+  // ErrorBoundary's JSX.Element return (= ElementSpec, the inert spec type) is
+  // structurally incompatible with the Renderer<Node> type parameter. At runtime
+  // the renderer maps ElementSpec → Node via realize(); cast the tree-builder to
+  // the NodeType-returning shape expected by r.render so TS accepts the call.
+  // oxlint-disable typescript/consistent-type-assertions
+  const treeBuilder = (): Node =>
+    createComponent(ErrorBoundary, {
+      // (err, reset) — `reset` re-reads `children` (re-runs App() + realize),
+      // the Reload affordance the spec asks for.
+      fallback: (err: unknown, reset: () => void) => {
+        console.error("[pc-ui] app render failed (caught by ErrorBoundary)", err);
+        if (appRootNode && appRootNode.parentNode) appRootNode.parentNode.removeChild(appRootNode);
+        appRootNode = null;
+        return brokenAppFrame(err, reset);
+      },
+      get children(): Node {
+        const node = withActiveCss(css, buildTree);
+        appRootNode = node;
+        return node;
+      },
+    }) as Node;
+  // oxlint-enable typescript/consistent-type-assertions
+  // r.render is from the @ts-nocheck vendor bundle; TS infers its return as
+  // undefined because the createRoot callback's let-disposer pattern is opaque
+  // to control-flow analysis. At runtime createRoot calls the callback
+  // synchronously, so disposer is always set. The ?? fallback makes the type
+  // () => void without a cast; the no-op branch is dead code at runtime.
+  const dispose = withActiveCss(css, () => r.render(treeBuilder, shadowRoot) ?? (() => {}));
+  return dispose;
 }
 
 // Mount an inert spec into a BODY-MOUNTED floating layer — the shared seam for
@@ -277,7 +297,7 @@ function brokenAppFrame(err: unknown, reload?: () => void): Node {
     "padding:12px;font:13px/1.45 ui-monospace,monospace;color:rgb(var(--c-fg) / 0.92);" +
     "white-space:pre-wrap;display:flex;flex-direction:column;gap:10px;align-items:flex-start;";
   const msg = document.createElement("div");
-  msg.textContent = "⚠ Something went wrong\n\n" + String((err as { message?: string })?.message ?? err);
+  msg.textContent = "⚠ Something went wrong\n\n" + (err instanceof Error ? err.message : String(err));
   el.appendChild(msg);
   if (reload) {
     const btn = document.createElement("button");

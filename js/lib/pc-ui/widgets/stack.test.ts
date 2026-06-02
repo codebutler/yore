@@ -29,8 +29,11 @@ test("Grid is display:grid with numeric columns → repeat(N, 1fr)", () => {
 
 test("Grid accepts a raw template string for columns/rows", () => {
   const t = Grid({ columns: "1fr 2fr", rows: "auto" });
-  expect(t.style!.gridTemplateColumns).toBe("1fr 2fr");
-  expect(t.style!.gridTemplateRows).toBe("auto");
+  // Grid always produces a style object; narrow before property access.
+  const { style } = t;
+  if (style === undefined) throw new Error("Grid must emit a style object");
+  expect(style.gridTemplateColumns).toBe("1fr 2fr");
+  expect(style.gridTemplateRows).toBe("auto");
 });
 
 test("align/justify/wrap map to flex props", () => {
@@ -43,19 +46,30 @@ test("align/justify/wrap map to flex props", () => {
 });
 
 test("string gap passes through unchanged", () => {
-  expect(VStack({ gap: "1rem" }).style!.gap).toBe("1rem");
+  const t = VStack({ gap: "1rem" });
+  // VStack always produces a style object; narrow before property access.
+  const { style } = t;
+  if (style === undefined) throw new Error("VStack must emit a style object");
+  expect(style.gap).toBe("1rem");
 });
 
 test("call-site style wins over the layout base", () => {
   const t = VStack({ style: { display: "inline-flex", padding: "2px" } });
-  expect(t.style!.display).toBe("inline-flex");
-  expect(t.style!.padding).toBe("2px");
+  // VStack always produces a style object; narrow before property access.
+  const { style } = t;
+  if (style === undefined) throw new Error("VStack must emit a style object");
+  expect(style.display).toBe("inline-flex");
+  expect(style.padding).toBe("2px");
 });
 
 test("standard Box props (events, class, controllerRef) forward through", () => {
   const onClick = () => {};
   const t = HStack({ onClick, class: "bar", tabIndex: 0 });
   expect(t.class).toBe("bar");
-  expect(t.on!.click).toBe(onClick);
+  // Box always populates `on` when at least one handler is forwarded; narrow
+  // before keyed access so the undefined branch is handled explicitly.
+  const { on } = t;
+  if (on === undefined) throw new Error("HStack with onClick must emit an `on` map");
+  expect(on.click).toBe(onClick);
   expect(t.attrs).toMatchObject({ tabIndex: 0 });
 });

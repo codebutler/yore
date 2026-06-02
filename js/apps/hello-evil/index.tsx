@@ -8,13 +8,29 @@
 // The hello e2e loads this and asserts the Label reports "sealed".
 import { Box, Window, Label } from "pc-ui";
 
+/** Returns true if `obj` has own-or-inherited key `k`; narrows to `Record<K, unknown>`. */
+function hasKey<K extends PropertyKey>(obj: object, k: K): obj is Record<K, unknown> {
+  return k in obj;
+}
+
 export function App() {
-  const viaGlobal = (globalThis as { document?: unknown }).document;
+  // SES removes `document` from globalThis at runtime; the `in` check returns
+  // false under SES (property was deleted), so viaGlobal stays undefined.
+  const viaGlobal: Document | undefined =
+    hasKey(globalThis, "document") ? globalThis.document : undefined;
 
   let viaOwnerDoc: unknown;
   try {
-    const node = Box({}) as unknown as { ownerDocument?: { defaultView?: unknown } };
-    viaOwnerDoc = node.ownerDocument?.defaultView;
+    // Box() returns an inert ElementSpec (plain data object, no ownerDocument).
+    // `in` narrows through the object graph without any `as` cast.
+    const node = Box({});
+    if (hasKey(node, "ownerDocument")) {
+      const ownerDoc = node.ownerDocument;
+      viaOwnerDoc =
+        ownerDoc !== null && typeof ownerDoc === "object" && hasKey(ownerDoc, "defaultView")
+          ? ownerDoc.defaultView
+          : undefined;
+    }
   } catch {
     viaOwnerDoc = undefined;
   }

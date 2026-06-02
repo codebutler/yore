@@ -71,7 +71,7 @@ export function Slider(props: SliderProps = {}): ElementSpec {
   const disabled = props.disabled === true;
   const rowStyle: StyleObject = {
     ...sliderRecipe({ variant: disabled ? "disabled" : "default" }),
-    ...(props.style ?? {}),
+    ...props.style,
   };
 
   const labelNode: WidgetTree =

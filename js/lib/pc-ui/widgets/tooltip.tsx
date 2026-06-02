@@ -76,7 +76,7 @@ export function TooltipBubble(props: TooltipBubbleProps): ElementSpec {
   // JSX delegates to the same Box() call as before — identical tag/style/class/
   // children, so the emitted spec is unchanged.
   return (
-    <Box class={props.class} style={{ ...TOOLTIP_BUBBLE_STYLE, ...(props.style ?? {}) }}>
+    <Box class={props.class} style={{ ...TOOLTIP_BUBBLE_STYLE, ...props.style }}>
       {props.text}
     </Box>
   );
@@ -112,8 +112,8 @@ export function Tooltip(props: TooltipProps): ElementSpec {
   // statically-rendered bubble pinned above the child (matching the manager's
   // default placement: centered, 6px gap above — GAP_PX in js/tooltip.js).
   const wrapStyle: StyleObject = props.forceVisible
-    ? { display: "inline-flex", position: "relative", ...(props.style ?? {}) }
-    : { display: "inline-flex", ...(props.style ?? {}) };
+    ? { display: "inline-flex", position: "relative", ...props.style }
+    : { display: "inline-flex", ...props.style };
 
   const bubble: ElementSpec | null = props.forceVisible
     ? TooltipBubble({
@@ -132,7 +132,7 @@ export function Tooltip(props: TooltipProps): ElementSpec {
     : null;
 
   const children: WidgetTree = bubble
-    ? [bubble, ...(props.children == null ? [] : [props.children as ElementSpec])]
+    ? [bubble, ...(props.children == null ? [] : [props.children])]
     : props.children;
 
   // JSX delegates to the same Box() call — passing the precomputed `children`
@@ -148,7 +148,7 @@ export function Tooltip(props: TooltipProps): ElementSpec {
   // manager API on the realized element. Mirrors the host-channel pattern of
   // Canvas (draw) / FileInput (onPick) / NativeSelect (options).
   spec.host = {
-    ...(spec.host ?? {}),
+    ...spec.host,
     tooltip: { text: props.text, ...(props.placement ? { placement: props.placement } : {}) },
   };
   return spec;

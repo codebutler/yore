@@ -48,7 +48,7 @@ function layoutBox(
     ...(align !== undefined ? { alignItems: align } : {}),
     ...(justify !== undefined ? { justifyContent: justify } : {}),
     ...(wrap ? { flexWrap: "wrap" } : {}),
-    ...(callSiteStyle ?? {}),
+    ...callSiteStyle,
   };
   return <Box {...rest} style={style} />;
 }
@@ -73,7 +73,7 @@ function tracks(v: number | string | undefined): string | undefined {
 }
 
 export function Grid(props: GridProps = {}): ElementSpec {
-  const { columns, rows, gap, align, justify, wrap, style: callSiteStyle, ...rest } = props;
+  const { columns, rows, gap, align, justify, wrap: _wrap, style: callSiteStyle, ...rest } = props;
   const style: StyleObject = {
     display: "grid",
     ...(tracks(columns) !== undefined ? { gridTemplateColumns: tracks(columns) } : {}),
@@ -81,7 +81,7 @@ export function Grid(props: GridProps = {}): ElementSpec {
     ...(px(gap) !== undefined ? { gap: px(gap) } : {}),
     ...(align !== undefined ? { alignItems: align } : {}),
     ...(justify !== undefined ? { justifyContent: justify } : {}),
-    ...(callSiteStyle ?? {}),
+    ...callSiteStyle,
   };
   return <Box {...rest} style={style} />;
 }

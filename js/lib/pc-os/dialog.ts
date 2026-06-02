@@ -28,7 +28,8 @@ export function alertDialog(message: string, opts: AlertOpts = {}): Promise<void
     body: Text({ children: message ?? "" }),
     buttons: [{ label: opts.okLabel ?? "OK", value: undefined, variant: "primary" }],
     cancelValue: undefined,
-  }) as Promise<void>;
+    // Only one button; resolved value is always undefined — discard it.
+  }).then(() => undefined);
 }
 
 export interface ConfirmOpts {
@@ -46,7 +47,8 @@ export function confirmDialog(message: string, opts: ConfirmOpts = {}): Promise<
     ],
     cancelValue: false,
     acceptValue: true,
-  }) as Promise<boolean>;
+    // Buttons and cancelValue are all boolean literals — compare to narrow unknown → boolean.
+  }).then((v) => v === true);
 }
 
 export interface CustomOpts {
@@ -72,7 +74,8 @@ export function customDialog(opts: CustomOpts): Promise<boolean> {
     width: opts.width,
     height: opts.height,
     initialFocus: "input",
-  }) as Promise<boolean>;
+    // Buttons and cancelValue are all boolean literals — compare to narrow unknown → boolean.
+  }).then((v) => v === true);
 }
 
 export interface PromptOpts {

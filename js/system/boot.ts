@@ -4,6 +4,7 @@ import { mountWidget, mountInBody } from "/js/lib/pc-ui-dom/renderer.ts";
 import { makeEmotionInstance } from "/js/lib/pc-ui-dom/emotion-css.ts";
 import { adoptResetSheet } from "/js/lib/pc-ui-dom/base-sheets.ts";
 import { implicitlyWrap } from "/js/lib/pc-ui/widgets/app-root.tsx";
+import type { WidgetTree } from "/js/lib/pc-ui/types.ts";
 import { installPopupTriggers } from "/js/system/popup-registry.ts";
 import { openMenuAt } from "/js/lib/pc-ui-dom/menu-host.ts";
 import { mountDesktopShell } from "/js/system/desktop-shell.ts";
@@ -42,7 +43,8 @@ async function launchApp(id: string): Promise<HTMLElement> {
   // App()'s return crosses the SES membrane typed `unknown`; it is an inert
   // WidgetTree (a Window/For/Canvas spec) — implicitlyWrap + realize treat it
   // structurally, so the cast is the membrane seam, not a behavioral assumption.
-  mountWidget(() => implicitlyWrap(App() as Parameters<typeof implicitlyWrap>[0], id), root, css);
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  mountWidget(() => implicitlyWrap(App() as WidgetTree, id), root, css);
   return host;
 }
 
@@ -51,6 +53,7 @@ async function launchApp(id: string): Promise<HTMLElement> {
 // these modules post-lockdown — it reaches them through this host-realm hook.
 // `vfs` is the curated host VFS (page realm, NOT the app compartment), so e2es
 // can seed/inspect the filesystem (FolderView / Filer) the same way.
+// oxlint-disable-next-line typescript/consistent-type-assertions
 (globalThis as { __pcBoot?: unknown }).__pcBoot = { launchApp, mountInBody, openMenuAt, vfs };
 
 // Visible fault surfaces. The spec's real widgets (showSnackbar for app-load
@@ -69,9 +72,10 @@ function paintFault(title: string, detail: string, bg: string): void {
   document.body.appendChild(el);
 }
 function describe(err: unknown): string {
-  return String(
-    (err as { stack?: string })?.stack ?? (err as { message?: string })?.message ?? err,
-  );
+  // instanceof Error covers all built-in subclasses; stack (V8) already includes
+  // the message, with message as the fallback for environments that omit it.
+  if (err instanceof Error) return err.stack ?? err.message;
+  return String(err);
 }
 
 async function main(): Promise<void> {

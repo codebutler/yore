@@ -5,6 +5,16 @@
 import { test, expect } from "bun:test";
 import { isClustered, resolveClusterAttrs, type ClusterProps } from "./clusters.ts";
 
+// Narrows T | null to T; throws (fails the test) if the value is null.
+// Preferred over the `!` non-null-assertion operator because it is an actual
+// runtime check: a regression that makes resolveClusterAttrs return null for a
+// clustered window surfaces as a meaningful test failure, not a silent
+// "undefined is not an object" crash elsewhere in the test body.
+function assertNonNull<T>(value: T | null, label: string): T {
+  if (value === null) throw new Error(`Expected non-null: ${label}`);
+  return value;
+}
+
 const base: ClusterProps = { title: "Amp" };
 
 test("isClustered: true only when group is a non-empty string", () => {
@@ -18,7 +28,10 @@ test("resolveClusterAttrs returns null for a non-clustered window", () => {
 });
 
 test("lead member: name=title, group, group-lead present, no dock topology", () => {
-  const r = resolveClusterAttrs({ title: "Amp", group: "amp", groupLead: true })!;
+  const r = assertNonNull(
+    resolveClusterAttrs({ title: "Amp", group: "amp", groupLead: true }),
+    "lead member",
+  );
   expect(r.attrs.name).toBe("Amp");
   expect(r.attrs.group).toBe("amp");
   expect(r.attrs["group-lead"]).toBe(""); // present (empty boolean attr)
@@ -30,13 +43,16 @@ test("lead member: name=title, group, group-lead present, no dock topology", () 
 });
 
 test("subordinate member: group-lead removed (null), dock topology stamped", () => {
-  const r = resolveClusterAttrs({
-    title: "Playlist",
-    group: "amp",
-    dockTo: "Amp",
-    dockSide: "right",
-    dockAlign: "start",
-  })!;
+  const r = assertNonNull(
+    resolveClusterAttrs({
+      title: "Playlist",
+      group: "amp",
+      dockTo: "Amp",
+      dockSide: "right",
+      dockAlign: "start",
+    }),
+    "subordinate member",
+  );
   expect(r.attrs.name).toBe("Playlist");
   expect(r.attrs.group).toBe("amp");
   expect(r.attrs["group-lead"]).toBe(null); // absent for subordinates
@@ -46,21 +62,27 @@ test("subordinate member: group-lead removed (null), dock topology stamped", () 
 });
 
 test("userClosed stamps both data-user-closed and data-closed (carried model)", () => {
-  const open = resolveClusterAttrs({
-    title: "Viz",
-    group: "amp",
-    dockTo: "Amp",
-    dockSide: "bottom",
-  })!;
+  const open = assertNonNull(
+    resolveClusterAttrs({
+      title: "Viz",
+      group: "amp",
+      dockTo: "Amp",
+      dockSide: "bottom",
+    }),
+    "open subordinate",
+  );
   expect(open.dataset.userClosed).toBe(null);
   expect(open.dataset.closed).toBe(null);
-  const closed = resolveClusterAttrs({
-    title: "Viz",
-    group: "amp",
-    dockTo: "Amp",
-    dockSide: "bottom",
-    userClosed: true,
-  })!;
+  const closed = assertNonNull(
+    resolveClusterAttrs({
+      title: "Viz",
+      group: "amp",
+      dockTo: "Amp",
+      dockSide: "bottom",
+      userClosed: true,
+    }),
+    "closed subordinate",
+  );
   expect(closed.dataset.userClosed).toBe("1");
   expect(closed.dataset.closed).toBe("1");
 });

@@ -147,12 +147,12 @@ export function Spreadsheet(props: SpreadsheetProps): ElementSpec {
         alignItems: "center",
         justifyContent: "center",
         boxSizing: "border-box",
-        ...(props.style ?? {}),
+        ...props.style,
       }}
     >
       {grid}
     </Box>
   );
-  spec.attrs = { ...(spec.attrs ?? {}), "data-spreadsheet": "" };
+  spec.attrs = { ...spec.attrs, "data-spreadsheet": "" };
   return spec;
 }

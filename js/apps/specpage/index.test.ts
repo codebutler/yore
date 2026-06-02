@@ -8,7 +8,7 @@ import type { ElementSpec } from "pc-ui";
 import { App } from "./index.tsx";
 
 function isSpec(v: unknown): v is ElementSpec {
-  return typeof v === "object" && v !== null && (v as { _pcui?: string })._pcui === "el";
+  return typeof v === "object" && v !== null && "_pcui" in v && v._pcui === "el";
 }
 function flatten(node: unknown, out: unknown[] = []): unknown[] {
   if (Array.isArray(node)) {
@@ -24,7 +24,7 @@ test("App() returns a singleton Window spec (inert, never a DOM node)", () => {
   const spec = App();
   expect(isSpec(spec)).toBe(true);
   // Real Window: carries the window-manager key + the standard frame class hook.
-  expect((spec.attrs as Record<string, unknown> | undefined)?.["data-wm-key"]).toBe("singleton:About pc-ui");
+  expect(spec.attrs?.["data-wm-key"]).toBe("singleton:About pc-ui");
   expect(typeof spec.class === "string" && spec.class.includes("cb-window")).toBe(true);
 });
 

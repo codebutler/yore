@@ -14,6 +14,16 @@ export type Side = "top" | "bottom" | "left" | "right";
 export type Align = "start" | "center" | "end";
 export type Placement = Side | `${Side}-start` | `${Side}-end`;
 
+// Narrowing helper: the four valid Side strings as a const tuple so
+// isSide() has an exact membership test without any unsafe cast.
+const SIDES = ["top", "bottom", "left", "right"] as const satisfies readonly Side[];
+function isSide(s: string): s is Side {
+  // ReadonlyArray<Side>.includes requires Side, not string; widen to string[]
+  // so an arbitrary string argument compiles — narrowest correct host type.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  return (SIDES as readonly string[]).includes(s);
+}
+
 export interface Rect {
   x: number;
   y: number;
@@ -34,12 +44,31 @@ export interface PlacementResult {
 
 export function parsePlacement(p: Placement): { side: Side; align: Align } {
   const dash = p.indexOf("-");
-  if (dash < 0) return { side: p as Side, align: "center" };
-  return { side: p.slice(0, dash) as Side, align: p.slice(dash + 1) as Align };
+  if (dash < 0) {
+    // No dash: p must be a bare Side by the Placement union definition, but
+    // String.indexOf returns a number so TS can't narrow the union directly.
+    if (isSide(p)) return { side: p, align: "center" };
+    // Unreachable at runtime given a well-typed caller; guards against any
+    // future widening of Placement.
+    throw new Error(`invalid placement: ${p}`);
+  }
+  const sidePart = p.slice(0, dash);
+  const alignPart = p.slice(dash + 1);
+  // .slice() returns string; validate both parts explicitly.
+  if (!isSide(sidePart)) throw new Error(`invalid placement side: ${sidePart}`);
+  const align: Align = alignPart === "start" || alignPart === "end" ? alignPart : "center";
+  return { side: sidePart, align };
 }
 
+// AlignEdge is Align minus the center default — used so the template-literal
+// type `${Side}-${AlignEdge}` resolves to the exact subset of Placement.
+type AlignEdge = Exclude<Align, "center">;
+
 function formatPlacement(side: Side, align: Align): Placement {
-  return align === "center" ? side : (`${side}-${align}` as Placement);
+  if (align === "center") return side;
+  // align is narrowed to AlignEdge here; `${Side}-${AlignEdge}` ⊆ Placement.
+  const result: `${Side}-${AlignEdge}` = `${side}-${align}`;
+  return result;
 }
 
 const OPPOSITE: Record<Side, Side> = { top: "bottom", bottom: "top", left: "right", right: "left" };

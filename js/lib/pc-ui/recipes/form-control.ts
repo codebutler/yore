@@ -19,7 +19,7 @@
 //   ::placeholder : rgb(var(--c-fg) / 0.4)
 //   :focus        : outline 1px solid rgb(var(--c-accent) / 0.6); outline-offset -1px
 //   :disabled     : opacity .55 ; cursor not-allowed
-import type { StyleObject } from "../types.ts";
+import type { StyleObject, StyleValue } from "../types.ts";
 
 // The base form-field chrome (input / textarea / select share this in v1). A
 // plain StyleObject (not a defineRecipe resolver) because there's no variant
@@ -46,23 +46,28 @@ export const formControlStyle: StyleObject = {
 // recipe.ts's internal deepMerge (kept local so primitives don't import the
 // whole recipe runtime just for the merge).
 export function mergeFormStyle(base: StyleObject, override?: StyleObject): StyleObject {
-  const out: Record<string, unknown> = {};
+  const out: StyleObject = {};
   // Clone base (one level deep for nested selector blocks).
   for (const [k, v] of Object.entries(base)) {
-    out[k] = isPlainObject(v) ? { ...(v as Record<string, unknown>) } : v;
+    out[k] = isStyleObject(v) ? { ...v } : v;
   }
-  if (!override) return out as StyleObject;
+  if (!override) return out;
   for (const [k, v] of Object.entries(override)) {
     const cur = out[k];
-    if (isPlainObject(v) && isPlainObject(cur)) {
-      out[k] = { ...(cur as Record<string, unknown>), ...(v as Record<string, unknown>) };
+    if (isStyleObject(v) && isStyleObject(cur)) {
+      out[k] = { ...cur, ...v };
     } else {
       out[k] = v;
     }
   }
-  return out as StyleObject;
+  return out;
 }
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
+// Narrows a StyleValue to StyleObject: a plain-object StyleValue IS a StyleObject
+// (the only other object-shaped StyleValue alternatives are functions, which
+// Array.isArray / typeof guard rules out). Narrowing to StyleObject (rather than
+// Record<string,unknown>) lets the spread result type-check as StyleValue without
+// any cast.
+function isStyleObject(v: StyleValue): v is StyleObject {
   return v != null && typeof v === "object" && !Array.isArray(v);
 }

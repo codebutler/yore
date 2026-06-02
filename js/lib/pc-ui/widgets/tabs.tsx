@@ -71,7 +71,7 @@ export interface TabProps {
 
 export function Tab(props: TabProps): ElementSpec {
   const disabled = props.disabled === true;
-  const style: StyleObject = { ...(props.style ?? {}) };
+  const style: StyleObject = { ...props.style };
   // The Box(...) call is now authored as a <Box> JSX element — the jsx runtime
   // calls Box({ role, tabIndex, style, children }) with these same props, so the
   // emitted spec is identical to the prior direct call.
@@ -81,7 +81,7 @@ export function Tab(props: TabProps): ElementSpec {
     </Box>
   );
   const attrs: Record<string, unknown> = {
-    ...(spec.attrs ?? {}),
+    ...spec.attrs,
     [TAB_ATTR]: "",
     "data-value": String(props.value),
   };
@@ -93,7 +93,7 @@ export function Tab(props: TabProps): ElementSpec {
 export function Tabs(props: TabsProps = {}): ElementSpec {
   const style: StyleObject = {
     ...tabsRecipe({ variant: props.variant ?? "default" }),
-    ...(props.style ?? {}),
+    ...props.style,
   };
 
   const active = props.value ?? null;
@@ -110,7 +110,7 @@ export function Tabs(props: TabsProps = {}): ElementSpec {
       return node;
     }
     if (node == null || typeof node !== "object" || !("_pcui" in node)) return node;
-    const spec = node as ElementSpec;
+    const spec: ElementSpec = node;
     const attrs = spec.attrs;
     if (attrs && TAB_ATTR in attrs) {
       const value = String(attrs["data-value"]);
@@ -119,13 +119,13 @@ export function Tabs(props: TabsProps = {}): ElementSpec {
         spec.attrs = { ...attrs, "data-selected": "" };
       }
       if (!disabled && onChange) {
-        spec.on = { ...(spec.on ?? {}), click: () => onChange(value) };
+        spec.on = { ...spec.on, click: () => onChange(value) };
       }
     }
     return node;
   };
 
-  const children = wire(props.children as WidgetTree);
+  const children = wire(props.children);
 
   // The Box(...) call is now authored as a <Box> JSX element — same role/style/
   // children props → same emitted spec; the [data-tabs] stamp below is unchanged.
@@ -136,6 +136,6 @@ export function Tabs(props: TabsProps = {}): ElementSpec {
   );
   // [data-tabs] is the query/selection hook the recipe's descendant rules reach
   // through; Box's spec builder only carries BOX_ATTRS, so stamp it here.
-  spec.attrs = { ...(spec.attrs ?? {}), [ROOT_ATTR]: "" };
+  spec.attrs = { ...spec.attrs, [ROOT_ATTR]: "" };
   return spec;
 }

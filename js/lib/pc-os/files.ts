@@ -38,7 +38,7 @@ export function pickPath(opts: PickPathOpts = {}): Promise<string | null> {
 
   const goTo = (p: string): void => setPath(p);
   const goUp = (): void => {
-    const p = path() as string;
+    const p = path();
     if (p !== "/") goTo(parentOf(p));
   };
 
@@ -48,17 +48,19 @@ export function pickPath(opts: PickPathOpts = {}): Promise<string | null> {
       Box({
         style: { display: "flex", padding: "2px 0", flex: "0 0 auto" },
         children: PathBar({
-          path: () => path() as string,
+          path,
           onNavigate: goTo,
           goUp,
-          canGoUp: () => (path() as string) !== "/",
+          canGoUp: () => path() !== "/",
         }),
       }),
       FolderView({
-        path: () => path() as string,
+        path,
         style: { flex: "1 1 auto", minHeight: 0, border: "1px solid rgb(var(--c-accent) / 0.35)" },
         onSelectionChange: (paths: Set<string>) => {
-          selected = paths.size ? [...paths][0] : null;
+          // Iterate to extract the first element — avoids array-index T|undefined widening.
+          selected = null;
+          for (const p of paths) { selected = p; break; }
         },
         onOpen: (entry: FolderEntry) => {
           if (entry.type === "folder") goTo(entry.path);

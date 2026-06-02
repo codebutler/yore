@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { ListTile } from "./list-tile.tsx";
-import type { ElementSpec } from "../types.ts";
+import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
 // Spec-output tests: ListTile is an emotion-styled <div> (role=option) carrying
 // a [data-list-tile] hook, composing the listTileRecipe layout axis over a Box
@@ -12,16 +12,49 @@ import type { ElementSpec } from "../types.ts";
 // (px-file) — label/child forward, token-only colors, and no class. Visual
 // rendering is the spec-page baseline.
 
+// Type guard: a WidgetTree item is an ElementSpec iff it carries _pcui === "el".
+// After excluding primitives (string/number/boolean/undefined/null), arrays, and
+// functions (typeof "function"), the only remaining WidgetTree member is
+// ElementSpec — so TypeScript narrows without a cast.
+function isElementSpec(node: WidgetTree): node is ElementSpec {
+  return (
+    typeof node === "object" &&
+    node !== null &&
+    !Array.isArray(node) &&
+    node._pcui === "el"
+  );
+}
+
 function children(t: ElementSpec): ElementSpec[] {
-  return (t.children as ElementSpec[]).filter((c) => c && (c as ElementSpec)._pcui === "el");
+  const raw = t.children;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isElementSpec);
 }
 
 // The glyph child is the `.cb-glyph` wrapper; its single element child is the
 // inner Icon span (`.cb-glyph > .px-icon` equivalent). A lone child is stored as
 // the spec itself (not wrapped in an array), so normalize before reading.
 function innerGlyph(wrap: ElementSpec): ElementSpec {
-  const kids = Array.isArray(wrap.children) ? wrap.children : [wrap.children];
-  return (kids as ElementSpec[]).filter((c) => c && (c as ElementSpec)._pcui === "el")[0];
+  const raw = wrap.children;
+  const kids: WidgetTree[] = Array.isArray(raw) ? raw : [raw];
+  const found = kids.find(isElementSpec);
+  // Tests call this only on glyph wrappers that always have an Icon child.
+  if (found === undefined) {
+    throw new Error("innerGlyph: glyph wrapper has no ElementSpec child");
+  }
+  return found;
+}
+
+// Narrow a StyleObject value at key to a nested StyleObject (pseudo-selector
+// branch). StyleValue is string|number|undefined|StyleObject|fn; after excluding
+// non-objects and null, only StyleObject remains — typeof "function" is already
+// not "object", so TypeScript narrows without a cast.
+function nestedStyle(style: StyleObject, key: string): StyleObject | undefined {
+  const val = style[key];
+  if (typeof val !== "object" || val === null) {
+    return undefined;
+  }
+  return val;
 }
 
 test("ListTile → div, role=option, [data-list-tile], grid default", () => {
@@ -56,7 +89,7 @@ test("composes a `.cb-glyph` box + Label name; label text forwards", () => {
   expect(kids).toHaveLength(2);
   expect(kids[0].tag).toBe("div"); // glyph wrapper
   // v1 `.cb-glyph` tints the box with accent at 0.85, the glyph inherits it.
-  expect(kids[0].style!.color).toBe("rgb(var(--c-accent) / 0.85)");
+  expect(kids[0].style?.color).toBe("rgb(var(--c-accent) / 0.85)");
   expect(kids[1].tag).toBe("span"); // Label
   expect(kids[1].children).toBe("Pictures");
 });
@@ -76,8 +109,8 @@ test("masked glyph: a resolvable name (px-folder) paints the SVG mask", () => {
   // resolves to a real SVG (recipes/icon.ts), so Icon emits a mask — v1's folder
   // outline, NOT a solid square. This is the fix that restored the folder tile.
   const inner = innerGlyph(children(ListTile({ icon: "px-folder", label: "Docs" }))[0]);
-  expect(inner.style!.mask).toContain("folder.svg");
-  expect(inner.style!.backgroundColor).toBe("currentColor");
+  expect(inner.style?.mask).toContain("folder.svg");
+  expect(inner.style?.backgroundColor).toBe("currentColor");
 });
 
 test("unmasked glyph (px-file) → solid currentColor square, no mask (v1 fallback)", () => {
@@ -86,8 +119,8 @@ test("unmasked glyph (px-file) → solid currentColor square, no mask (v1 fallba
   // returns null for it → Icon emits the box with `backgroundColor: currentColor`
   // and no mask = the same solid square.
   const inner = innerGlyph(children(ListTile({ icon: "px-file", label: "report.txt" }))[0]);
-  expect(inner.style!.backgroundColor).toBe("currentColor");
-  expect(inner.style!.mask).toBeUndefined();
+  expect(inner.style?.backgroundColor).toBe("currentColor");
+  expect(inner.style?.mask).toBeUndefined();
 });
 
 test("icon is optional — label-only tile renders just the Label", () => {
@@ -101,29 +134,31 @@ test("selected stamps [data-selected] + accent-tint emotion (NOT .is-selected)",
   const t = ListTile({ icon: "folder", label: "x", selected: true });
   expect(t.attrs).toMatchObject({ "data-selected": "" });
   // The selected look keys off the SAME data attr we stamp (sidebar idiom).
-  const sel = t.style!["&[data-selected]"] as Record<string, unknown>;
+  // StyleObject carries nested selector branches as StyleObject values; narrow
+  // from StyleValue to StyleObject by ruling out primitives and functions.
+  const sel = t.style != null ? nestedStyle(t.style, "&[data-selected]") : undefined;
   // v1 folder-tile selected (`.cb-folder-view-tile.is-selected`) = accent wash
   // AND a 1px dashed accent marquee outline around the cell — the folder/list
   // cell rule itself draws both (the outline was earlier mis-attributed to the
   // separate cb-desktop-icon component, which lost the grid tile its marquee).
-  expect(sel.background).toBe("rgb(var(--c-accent) / 0.18)");
-  expect(sel.outline).toBe("1px dashed rgb(var(--c-accent) / 0.55)");
+  expect(sel?.background).toBe("rgb(var(--c-accent) / 0.18)");
+  expect(sel?.outline).toBe("1px dashed rgb(var(--c-accent) / 0.55)");
   // The class hook is forbidden — selection is a data-attr, never a classname.
   expect(t.class).toBeUndefined();
 });
 
 test("unselected omits the [data-selected] attr (style branch is inert)", () => {
   const t = ListTile({ icon: "folder", label: "x" });
-  expect(t.attrs!["data-selected"]).toBeUndefined();
+  expect(t.attrs?.["data-selected"]).toBeUndefined();
   // The base box carries no resting fill/outline (only the dormant branch does).
-  expect(t.style!.background).toBeUndefined();
-  expect(t.style!.outline).toBeUndefined();
+  expect(t.style?.background).toBeUndefined();
+  expect(t.style?.outline).toBeUndefined();
 });
 
 test("no hover wash + default cursor (v1 file tiles have neither pointer nor hover fill)", () => {
   const t = ListTile({ icon: "folder", label: "x" });
-  expect(t.style!["&:hover"]).toBeUndefined();
-  expect(t.style!.cursor).toBe("var(--cursor-default)");
+  expect(t.style?.["&:hover"]).toBeUndefined();
+  expect(t.style?.cursor).toBe("var(--cursor-default)");
 });
 
 test("interaction handlers project onto the spec's `on` map", () => {
@@ -131,13 +166,13 @@ test("interaction handlers project onto the spec's `on` map", () => {
   const onDoubleClick = () => {};
   const onContextMenu = () => {};
   const t = ListTile({ icon: "folder", label: "x", onClick, onDoubleClick, onContextMenu });
-  expect(t.on!.click).toBe(onClick);
-  expect(t.on!.dblclick).toBe(onDoubleClick);
-  expect(t.on!.contextmenu).toBe(onContextMenu);
+  expect(t.on?.click).toBe(onClick);
+  expect(t.on?.dblclick).toBe(onDoubleClick);
+  expect(t.on?.contextmenu).toBe(onContextMenu);
 });
 
 test("trailing children forward after the label (e.g. list-view size column)", () => {
-  const extra = { _pcui: "el", tag: "span", children: "4 KB" } as ElementSpec;
+  const extra: ElementSpec = { _pcui: "el", tag: "span", children: "4 KB" };
   const t = ListTile({ icon: "file", label: "a.txt", layout: "list", children: extra });
   const kids = children(t);
   // [Icon, Label, extra]
@@ -147,8 +182,8 @@ test("trailing children forward after the label (e.g. list-view size column)", (
 
 test("call-site style wins over the recipe/selected base", () => {
   const t = ListTile({ icon: "folder", label: "x", selected: true, style: { width: "120px", background: "transparent" } });
-  expect(t.style!.width).toBe("120px");
-  expect(t.style!.background).toBe("transparent");
+  expect(t.style?.width).toBe("120px");
+  expect(t.style?.background).toBe("transparent");
 });
 
 test("colors are token-only (no hex literals) and no class hook", () => {

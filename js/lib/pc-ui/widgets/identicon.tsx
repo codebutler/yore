@@ -62,7 +62,7 @@ function sha256(bytes: number[]): number[] {
   while (msg.length % 64 !== 56) msg.push(0);
   for (let i = 7; i >= 0; i--) msg.push(Math.floor(bitLen / 2 ** (i * 8)) & 0xff);
 
-  const w = new Array<number>(64);
+  const w: number[] = Array.from({ length: 64 });
   for (let i = 0; i < msg.length; i += 64) {
     for (let t = 0; t < 16; t++) {
       w[t] = ((msg[i + t * 4] << 24) | (msg[i + t * 4 + 1] << 16) | (msg[i + t * 4 + 2] << 8) | msg[i + t * 4 + 3]) >>> 0;
@@ -156,7 +156,7 @@ export function Identicon(props: IdenticonProps): ElementSpec {
         width: `${size}px`,
         height: `${size}px`,
         imageRendering: "pixelated",
-        ...(props.style ?? {}),
+        ...props.style,
       }}
     />
   );

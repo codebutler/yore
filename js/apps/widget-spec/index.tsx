@@ -79,7 +79,10 @@ export function PrimitivesEntry(): ElementSpec {
           height: 32,
           style: { border: "1px solid rgb(var(--c-fg) / 0.3)" },
           draw: (ctx: unknown) => {
-            const c = ctx as { fillStyle: string; fillRect: (x: number, y: number, w: number, h: number) => void };
+            // ctx is unknown because Canvas is backend-agnostic (DOM vs Skia); this
+            // file only runs in a DOM context, so the host always passes a 2D context.
+            // oxlint-disable-next-line typescript/consistent-type-assertions
+            const c = ctx as CanvasRenderingContext2D;
             c.fillStyle = "rgba(120,120,200,0.5)";
             c.fillRect(4, 4, 40, 24);
           },
@@ -263,10 +266,11 @@ function windowMock(opts: { label: string; utility?: boolean; noClose?: boolean;
       boxShadow: "var(--cb-window-shadow, 2px 2px 0 rgb(var(--c-fg) / 0.25))",
       overflow: "hidden",
     },
+    // titlebar is ElementSpec | null; WidgetTree includes null, so no filter needed.
     children: [
       titlebar,
       Box({ style: { padding: "10px", minHeight: "40px", fontSize: "12px", color: "rgb(var(--c-fg) / 0.8)" }, children: "Window body" }),
-    ].filter(Boolean) as ElementSpec[],
+    ],
   });
 }
 

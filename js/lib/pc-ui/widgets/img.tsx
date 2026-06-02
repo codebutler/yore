@@ -49,7 +49,7 @@ export function Img(props: ImgProps): ElementSpec {
       onClick={props.onClick}
       // image-rendering: pixelated is the Image primitive's baked default; the
       // caller's style merges last so per-call overrides still win.
-      style={{ ...style, ...(props.style ?? {}) }}
+      style={{ ...style, ...props.style }}
     />
   );
 }

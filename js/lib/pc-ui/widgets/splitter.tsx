@@ -42,7 +42,7 @@ export function Splitter(props: SplitterProps = {}): ElementSpec {
   const orientation = props.orientation ?? "vertical";
   const style: StyleObject = {
     ...splitterRecipe({ variant: orientation }),
-    ...(props.style ?? {}),
+    ...props.style,
   };
   return (
     <Box

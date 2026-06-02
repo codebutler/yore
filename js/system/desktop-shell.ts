@@ -233,8 +233,8 @@ const TRAY_ICONS: { icon: string; tooltip: string }[] = [
 //   2. Otherwise the owning app's registry glyph, matched off the title.
 //   3. Otherwise a generic window glyph, so every task button still carries one.
 function iconForWindow(entry: WindowEntry): string {
-  const own = (entry as { icon?: unknown }).icon;
-  if (typeof own === "string" && own) return own;
+  // WindowEntry.icon is already typed string | undefined — read it directly.
+  if (entry.icon) return entry.icon;
   const app = appForTitle(entry.title);
   return app?.icon || "window-frame";
 }
@@ -473,8 +473,10 @@ function folderRow(icon: string, label: string, openSub: (rowEl: HTMLElement) =>
   return Box({
     role: "menuitem",
     style: ITEM_STYLE,
-    onPointerEnter: (e) => openSub(e.currentTarget as HTMLElement),
-    onClick: (e) => openSub(e.currentTarget as HTMLElement),
+    // currentTarget is the element that registered the listener — always the
+    // realized Box div (an HTMLElement). Guard with instanceof to satisfy strict null.
+    onPointerEnter: (e) => { if (e.currentTarget instanceof HTMLElement) openSub(e.currentTarget); },
+    onClick: (e) => { if (e.currentTarget instanceof HTMLElement) openSub(e.currentTarget); },
     children: [
       Icon({ name: icon, size: 16, style: { flex: "0 0 auto" } }),
       Text({ style: ITEM_LABEL_STYLE, children: label }),
@@ -495,7 +497,7 @@ let startSeq = 0;
 function openStartMenu(
   launch: (id: string) => void,
   hostName: string,
-  startButtonEl: HTMLElement,
+  startButtonEl: HTMLElement | null,
 ): { close: () => void } {
   const id = `startmenu-${++startSeq}`;
   // One flyout submenu open at a time (v1 keeps the top level + one flyout).
@@ -586,8 +588,9 @@ function openStartMenu(
   const handle = mountInBody(menu);
   // Close the flyout when a non-folder row is hovered (delegated).
   handle.el.addEventListener("pointerover", (e) => {
-    const t = e.target as HTMLElement;
-    if (!t.closest("[data-start-folder]")) closeSub();
+    // target may be any EventTarget (text nodes, SVG nodes, etc.); only
+    // HTMLElements support .closest(), so guard before calling it.
+    if (e.target instanceof HTMLElement && !e.target.closest("[data-start-folder]")) closeSub();
   });
 
   // Anchor: bottom-left of the menu sits at the taskbar's top-left, so the menu
@@ -647,12 +650,15 @@ function openStartMenu(
 // Quick Launch glyph (no label); click launches the app (no-op for not-yet-built
 // targets like Surf).
 function quickLaunchIcon(spec: { icon: string; appId: string | null }, launch: (id: string) => void): ElementSpec {
+  // Capture the non-null appId in the closure so the onClick handler has type
+  // string (not string | null) without a cast.
+  const { appId } = spec;
   return Box({
     role: "button",
     style: QL_ICON_STYLE,
-    onClick: spec.appId ? () => launch(spec.appId as string) : undefined,
+    onClick: appId ? () => launch(appId) : undefined,
     children: [Icon({ name: spec.icon, size: 16 })],
-    "data-quick-launch": spec.appId ?? spec.icon,
+    "data-quick-launch": appId ?? spec.icon,
   });
 }
 
@@ -677,7 +683,13 @@ export function mountDesktopShell(launch: (id: string) => void): HTMLElement {
   // that by checking whether the [data-start-menu] floater is still in the DOM
   // (cheaper + race-free vs. tracking a handle the registry may already have
   // closed).
-  const getStartEl = (): HTMLElement => document.querySelector("[data-start-button]") as HTMLElement;
+  // querySelector returns Element | null; the start button is always an HTMLElement
+  // when the taskbar is in the DOM (mounted just above this call), so a null result
+  // would be a programming error — but we still guard rather than assert.
+  const getStartEl = (): HTMLElement | null => {
+    const el = document.querySelector("[data-start-button]");
+    return el instanceof HTMLElement ? el : null;
+  };
   let startHandle: { close: () => void } | null = null;
   const start = Box({
     role: "button",
@@ -719,17 +731,25 @@ export function mountDesktopShell(launch: (id: string) => void): HTMLElement {
     "data-taskbar": "",
   });
 
-  const node = withActiveCss(globalCss, () => realize(bar)) as HTMLElement;
+  // realize(Box(...)) always produces an HTMLDivElement; guard with instanceof
+  // so the return type narrows correctly rather than staying as Node.
+  const realized = withActiveCss(globalCss, () => realize(bar));
+  if (!(realized instanceof HTMLElement)) throw new Error("realize(bar) did not produce an HTMLElement");
+  const node = realized;
   document.body.appendChild(node);
 
   // Drive the task strip off the window-manager's change notifications.
-  const stripEl = node.querySelector("[data-task-strip]") as HTMLElement;
+  // querySelector returns Element | null; the data-task-strip div is always
+  // present (it was just realized above), so a missing result is a build error.
+  const stripRaw = node.querySelector("[data-task-strip]");
+  if (!(stripRaw instanceof HTMLElement)) throw new Error("data-task-strip not found in realized taskbar");
+  const stripEl = stripRaw;
   setChangeNotifier(() => renderStrip(stripEl));
   renderStrip(stripEl);
 
   // Start the clock ticking (host-realm setInterval).
-  const clockEl = node.querySelector("[data-clock]") as HTMLElement;
-  if (clockEl) startClock(clockEl);
+  const clockRaw = node.querySelector("[data-clock]");
+  if (clockRaw instanceof HTMLElement) startClock(clockRaw);
 
   return node;
 }

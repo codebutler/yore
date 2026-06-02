@@ -20,9 +20,19 @@ type Spec = {
   got?: unknown;
 };
 
+// jsx() returns `unknown` by design (the inert-spec/SES boundary). This type
+// predicate narrows the result for test assertions without any `as` cast.
+function isSpec(v: unknown): v is Spec {
+  return typeof v === "object" && v !== null;
+}
+function toSpec(v: unknown): Spec {
+  if (!isSpec(v)) throw new TypeError(`expected object spec, got ${typeof v}`);
+  return v;
+}
+
 test("jsx calls a widget function with its props and returns its spec", () => {
   const Widget = (p: Record<string, unknown>): unknown => ({ _pcui: "el", tag: "div", got: p });
-  const out = jsx(Widget, { a: 1, children: "hi" }) as Spec;
+  const out = toSpec(jsx(Widget, { a: 1, children: "hi" }));
   expect(out._pcui).toBe("el");
   expect(out.got).toEqual({ a: 1, children: "hi" });
 });
@@ -34,7 +44,7 @@ test("a FUNCTION child is preserved verbatim (NOT invoked/resolved) — the reac
     return "x";
   };
   const echo = (p: Record<string, unknown>): unknown => p; // returns props
-  const out = jsx(echo, { children: fn }) as Spec;
+  const out = toSpec(jsx(echo, { children: fn }));
   expect(out.children).toBe(fn); // same reference, not a resolved string
   expect(called).toBe(false); // jsx must NOT have called it
 });
@@ -49,12 +59,14 @@ test("Fragment returns its children verbatim (no wrapper element)", () => {
 });
 
 test("intrinsic string tag → minimal inert ElementSpec (style/class lifted, rest → attrs)", () => {
-  const out = jsx("div", {
-    style: { color: "red" },
-    class: "c",
-    id: "x",
-    children: "k",
-  }) as Spec;
+  const out = toSpec(
+    jsx("div", {
+      style: { color: "red" },
+      class: "c",
+      id: "x",
+      children: "k",
+    }),
+  );
   expect(out._pcui).toBe("el");
   expect(out.tag).toBe("div");
   expect(out.style).toEqual({ color: "red" });
@@ -70,24 +82,26 @@ test("intrinsic delegates to buildSpec → events project to lowercase keys + co
   const onPointerDown = (): void => {};
   const onDragStart = (): void => {};
   const ref = (): void => {};
-  const out = jsx("div", {
-    style: { padding: "4px" },
-    title: "hi",
-    onClick,
-    onPointerDown,
-    onDragStart,
-    controllerRef: ref,
-  }) as Spec;
+  const out = toSpec(
+    jsx("div", {
+      style: { padding: "4px" },
+      title: "hi",
+      onClick,
+      onPointerDown,
+      onDragStart,
+      controllerRef: ref,
+    }),
+  );
   expect(out.tag).toBe("div");
   expect(out.style).toEqual({ padding: "4px" });
-  expect(out.on!.click).toBe(onClick);
-  expect(out.on!.pointerdown).toBe(onPointerDown);
-  expect(out.on!.dragstart).toBe(onDragStart);
+  expect(out.on?.click).toBe(onClick);
+  expect(out.on?.pointerdown).toBe(onPointerDown);
+  expect(out.on?.dragstart).toBe(onDragStart);
   expect(out.controllerRef).toBe(ref);
   // Event props + controllerRef must NOT leak into the inert attrs bag.
   expect(out.attrs).toEqual({ title: "hi" });
-  expect(out.attrs!.onClick).toBeUndefined();
-  expect(out.attrs!.controllerRef).toBeUndefined();
+  expect(out.attrs?.onClick).toBeUndefined();
+  expect(out.attrs?.controllerRef).toBeUndefined();
 });
 
 test("intrinsic spec is byte-identical to buildSpec for the same props", () => {
@@ -102,7 +116,8 @@ test("intrinsic spec is byte-identical to buildSpec for the same props", () => {
     controllerRef: ref,
     children: "kids",
   };
-  const fromJsx = jsx("span", props) as Spec;
-  const fromBuild = buildSpec("span", props, ["title", "id"]) as Spec;
+  const fromJsx = toSpec(jsx("span", props));
+  // buildSpec returns ElementSpec, which satisfies Spec (all Spec fields are optional).
+  const fromBuild: Spec = buildSpec("span", props, ["title", "id"]);
   expect(fromJsx).toEqual(fromBuild);
 });

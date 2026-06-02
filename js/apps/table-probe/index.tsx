@@ -39,7 +39,7 @@ export function App() {
           columns={columns}
           data={ROWS}
           onRowClick={(_row: Row, i: number) => setSel(i)}
-          isRowSelected={(_row: Row, i: number) => (sel() as number) === i}
+          isRowSelected={(_row: Row, i: number) => sel() === i}
           style={{ flex: "1 1 auto" }}
         />
       </Box>

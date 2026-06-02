@@ -107,12 +107,16 @@ export function TextField(props: TextFieldProps = {}): ElementSpec {
   // The clear button — a borderless px-close glyph button (matches the Filer
   // find-bar close). Box carries the onClick (Icon → Text takes none); the glyph
   // follows currentColor so the button's hover-brighten reaches it.
+  // Capture onClear into a const so TypeScript narrows to non-optional inside
+  // the arrow closure (props is mutable — TS can't track props.onClear across
+  // the closure boundary without a local binding).
+  const onClear = props.onClear;
   const clear = (
     <Box
       role="button"
       tabIndex={0}
       style={textFieldClearButton}
-      onClick={props.onClear ? () => props.onClear!() : undefined}
+      onClick={onClear ? () => onClear() : undefined}
     >
       <Icon name={props.clearGlyph ?? "close"} size={13} color="currentColor" />
     </Box>

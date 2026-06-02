@@ -46,7 +46,7 @@ export interface CardProps {
 export function Card(props: CardProps = {}): ElementSpec {
   const style: StyleObject = {
     ...cardRecipe({ variant: props.variant ?? "default" }),
-    ...(props.style ?? {}),
+    ...props.style,
   };
   const titleNode =
     props.title != null ? (
@@ -58,9 +58,10 @@ export function Card(props: CardProps = {}): ElementSpec {
   // [title?, ...content] — title omitted leaves the children verbatim so a single
   // string / accessor content child reaches the spec unwrapped (reactive function
   // children survive uncalled).
+  // WidgetTree includes `undefined`, so `props.children` already satisfies it.
   const children: WidgetTree = titleNode
     ? [titleNode, ...(props.children == null ? [] : [props.children])]
-    : (props.children as WidgetTree);
+    : props.children;
 
   return (
     <Box data-card="" role="group" style={style}>

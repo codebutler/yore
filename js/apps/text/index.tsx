@@ -70,6 +70,9 @@ const STAT_STYLE: StyleObject = { fontVariantNumeric: "tabular-nums" };
 const SEP_STYLE: StyleObject = { opacity: 0.45, padding: "0 4px" };
 
 export function App() {
+  // vendor/solid/solid.mjs is @ts-nocheck; createSignal has no visible generic,
+  // so narrowing the initial value to the union type it will carry is required.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
   const [path, setPath] = createSignal(null as string | null);
   const [content, setContent] = createSignal("");
   const [edited, setEdited] = createSignal(false);

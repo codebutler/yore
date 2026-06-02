@@ -46,7 +46,7 @@ export function Icon(props: IconProps): ElementSpec {
     // when it sits inside a flex container (buttons, toolbars, list rows).
     flex: "0 0 auto",
     ...(mask ? { WebkitMask: mask, mask } : {}),
-    ...(props.style ?? {}),
+    ...props.style,
   };
   // Authored via JSX over the Text primitive — the capitalized <Text/> tag routes
   // through the component fn (the same `Text({ style, title })` call), so the

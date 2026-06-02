@@ -5,8 +5,10 @@ import { createStorage } from "./storage.ts";
 // clear/subscribe logic is fully headless-testable.
 function mockLocalStorage(): { store: Storage; m: Map<string, string> } {
   const m = new Map<string, string>();
-  const store = {
-    getItem: (k: string): string | null => (m.has(k) ? (m.get(k) as string) : null),
+  // Annotate as Storage directly; the object literal satisfies the interface structurally.
+  const store: Storage = {
+    // m.get(k) is string | undefined; ?? null collapses undefined to null without assertion.
+    getItem: (k: string): string | null => m.get(k) ?? null,
     setItem: (k: string, v: string): void => void m.set(k, String(v)),
     removeItem: (k: string): void => void m.delete(k),
     clear: (): void => m.clear(),
@@ -15,13 +17,19 @@ function mockLocalStorage(): { store: Storage; m: Map<string, string> } {
       return m.size;
     },
   };
-  return { store: store as unknown as Storage, m };
+  return { store, m };
 }
 
 let mock: ReturnType<typeof mockLocalStorage>;
 beforeEach(() => {
   mock = mockLocalStorage();
-  (globalThis as { localStorage?: Storage }).localStorage = mock.store;
+  // Object.defineProperty bypasses the readonly constraint on globalThis.localStorage
+  // without a type assertion; `localStorage` is non-writable in the DOM typing.
+  Object.defineProperty(globalThis, "localStorage", {
+    value: mock.store,
+    writable: true,
+    configurable: true,
+  });
 });
 
 test("namespaces keys per app (cb.app:<id>:<key>)", () => {

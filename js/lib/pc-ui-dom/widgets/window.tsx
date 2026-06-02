@@ -570,9 +570,13 @@ export function Window(props: WindowProps): ElementSpec {
   const body = renderBody(c, props);
   const resize = c.resize ? renderResizeHandle(c) : null;
 
+  // null is a valid WidgetTree leaf — no cast needed; type the array directly.
+  const frameChildren: WidgetTree[] = [titlebar, body, resize].filter(
+    (x): x is ElementSpec => x !== null,
+  );
   const frame = (
     <Box class={c.className} style={frameStyle(c, props.style)}>
-      {[titlebar, body, resize].filter(Boolean) as WidgetTree}
+      {frameChildren}
     </Box>
   );
   // A clustered window's frame is realized as a `cb-window` element (not the
@@ -619,6 +623,9 @@ export function windowPreview(props: WindowProps): ElementSpec {
     color: "rgb(var(--c-fg) / 0.85)",
   });
   const resize = c.resize ? renderResizeHandle(c) : null;
+  const previewChildren: WidgetTree[] = [titlebar, body, resize].filter(
+    (x): x is ElementSpec => x !== null,
+  );
   const frame = (
     <Box
       class={c.className}
@@ -628,7 +635,7 @@ export function windowPreview(props: WindowProps): ElementSpec {
         ...props.style,
       })}
     >
-      {[titlebar, body, resize].filter(Boolean) as WidgetTree}
+      {previewChildren}
     </Box>
   );
   // Static-only [data-dirty] so the red close-button tint shows in the preview
@@ -673,8 +680,9 @@ function renderTitlebar(c: ResolvedChrome, props: WindowProps): ElementSpec {
 // so the title retitles live as the app navigates — the v2 equivalent of v1's
 // imperative win.setTitle(); a string renders once.
 function renderTitleChip(c: ResolvedChrome, props: WindowProps): ElementSpec {
+  // typeof guard narrows props.label to () => string without a cast.
   const labelChild: WidgetTree =
-    typeof props.label === "function" ? (props.label as () => string) : c.displayLabel;
+    typeof props.label === "function" ? props.label : c.displayLabel;
   return withAttrs(
     (
       <Text
@@ -716,9 +724,10 @@ function renderDocumentTitle(c: ResolvedChrome, props: WindowProps): ElementSpec
     ? <Icon name={c.fileIcon} size={12} style={{ flex: "0 0 auto" }} />
     : null;
   // string → static text; function → reactive child (live retitle on rename).
+  // typeof guard narrows props.label to () => string; ?? fallback covers undefined.
   const labelChild: WidgetTree =
     typeof props.label === "function"
-      ? (props.label as () => string)
+      ? props.label
       : (props.label ?? props.title);
   const labelText = withAttrs(
     (
@@ -775,7 +784,9 @@ function renderDocumentTitle(c: ResolvedChrome, props: WindowProps): ElementSpec
           "&:not(:has([contenteditable])):active": { background: "rgb(var(--c-accent) / 0.25)" },
         }}
       >
-        {[icon, labelText, chevron].filter(Boolean) as WidgetTree}
+        {[icon, labelText, chevron].filter(
+          (x): x is ElementSpec => x !== null,
+        )}
       </Box>
     ),
     { "data-document-title": "", "data-no-drag": "" },
@@ -894,10 +905,12 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
   // window-clusters.js can find + place this member, then reflow the group so
   // a freshly-mounted subordinate snaps to its dock target. Cluster moves on
   // drag/activate are driven by the WM's reflowCluster bridge.
-  const clustered = isClustered(props);
-  if (clustered) {
+  // isClustered guarantees props.group is a non-empty string; capture it here so
+  // later references are narrowed without a non-null assertion.
+  const clusteredGroup = isClustered(props) ? props.group : undefined;
+  if (clusteredGroup !== undefined) {
     applyClusterAttrs(el, props);
-    reflowCluster(props.group!);
+    reflowCluster(clusteredGroup);
   }
 
   let closed = false;
@@ -936,7 +949,7 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     // Cluster close cascade: a lead close takes the whole cluster down; a
     // subordinate close just removes itself (stamping userClosed). For a
     // non-clustered window this is a no-op past `el`.
-    if (clustered) {
+    if (clusteredGroup !== undefined) {
       for (const member of closeCascade(el)) {
         const key = member.dataset.wmKey;
         if (key && key !== c.instanceKey) unregisterWindow(key);
@@ -1041,8 +1054,21 @@ function readPersisted(suffix: string): PersistedGeometry | null {
   try {
     const raw = localStorage.getItem(persistKeyFor(suffix));
     if (!raw) return null;
-    const v = JSON.parse(raw) as PersistedGeometry;
-    if (typeof v.x === "number" && typeof v.y === "number") return v;
+    // JSON.parse returns unknown; narrow to Record before field access so no
+    // blind cast silences missing-key errors.
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== "object") return null;
+    // Once narrowed to object, index via Record<string, unknown> — TS narrows
+    // further typeof checks on indexed reads (no field-level cast needed).
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    const rec: Record<string, unknown> = parsed as Record<string, unknown>;
+    if (typeof rec.x !== "number" || typeof rec.y !== "number") return null;
+    return {
+      x: rec.x,
+      y: rec.y,
+      w: typeof rec.w === "number" ? rec.w : undefined,
+      h: typeof rec.h === "number" ? rec.h : undefined,
+    };
   } catch {
     /* corrupt entry → ignore */
   }
@@ -1102,8 +1128,12 @@ function wireChromeButtons(
   const collapseBtn = el.querySelector('[data-chrome="collapse"]');
   collapseBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
-    const body = el.querySelector("[data-window-body]") as HTMLElement | null;
-    const resize = el.querySelector("[data-wm-resize]") as HTMLElement | null;
+    // realize() uses document.createElement → children are HTMLElement; instanceof
+    // narrows from Element without a cast.
+    const bodyEl = el.querySelector("[data-window-body]");
+    const resizeEl = el.querySelector("[data-wm-resize]");
+    const body = bodyEl instanceof HTMLElement ? bodyEl : null;
+    const resize = resizeEl instanceof HTMLElement ? resizeEl : null;
     if (!collapsed) {
       preCollapseHeight = el.style.height;
       if (body) body.style.display = "none";
@@ -1126,7 +1156,10 @@ function wireChromeButtons(
 // Install the resize-handle pointer drag. Honors minWidth/minHeight and the
 // resizeY-only axis. Persists the new size when persistPosition is set.
 function wireResize(el: HTMLElement, c: ResolvedChrome, props: WindowProps): void {
-  const handle = el.querySelector("[data-wm-resize]") as HTMLElement | null;
+  // realize() uses document.createElement → children are HTMLElement; instanceof
+  // narrows from Element without a cast.
+  const handleEl = el.querySelector("[data-wm-resize]");
+  const handle = handleEl instanceof HTMLElement ? handleEl : null;
   if (!handle) return;
   let startX = 0;
   let startY = 0;
@@ -1182,7 +1215,10 @@ function wireResize(el: HTMLElement, c: ResolvedChrome, props: WindowProps): voi
 // field. Both app callbacks receive a PROJECTED event (no DOM ref crosses the
 // membrane), invoked through safeInvoke so an app throw can't poison the dispatch.
 function wireDocumentTitle(el: HTMLElement, props: WindowProps): void {
-  const zone = el.querySelector("[data-document-title]") as HTMLElement | null;
+  // realize() uses document.createElement → children are HTMLElement; instanceof
+  // narrows from Element without a cast.
+  const zoneEl = el.querySelector("[data-document-title]");
+  const zone = zoneEl instanceof HTMLElement ? zoneEl : null;
   if (!zone) return;
   let clickTimer: ReturnType<typeof setTimeout> | null = null;
   const clearTimer = (): void => {
@@ -1194,14 +1230,19 @@ function wireDocumentTitle(el: HTMLElement, props: WindowProps): void {
   zone.addEventListener("click", (e) => {
     // While renaming (the label is contenteditable), a click belongs to the
     // editor, not the menu.
-    const label = zone.querySelector("[data-title-label]") as HTMLElement | null;
+    const labelEl = zone.querySelector("[data-title-label]");
+    const label = labelEl instanceof HTMLElement ? labelEl : null;
     if (label?.isContentEditable) return;
     clearTimer();
     const projected = projectEvent(e);
     clickTimer = setTimeout(() => {
       clickTimer = null;
       if (props.onTitleClick) {
-        safeInvoke("titleClick", props.onTitleClick as (...a: unknown[]) => void, [projected]);
+        // Host-boundary: projectEvent yields SynthEvent; the prop declares
+        // (e: MouseEvent) per editor ergonomics (types.ts §Events note). The cast
+        // bridges the handler's declared input type to safeInvoke's (...unknown[]).
+        // oxlint-disable-next-line typescript/consistent-type-assertions
+        safeInvoke("titleClick", props.onTitleClick as (e: unknown) => void, [projected]);
       }
     }, 250);
   });
@@ -1210,7 +1251,9 @@ function wireDocumentTitle(el: HTMLElement, props: WindowProps): void {
     e.preventDefault();
     e.stopPropagation();
     if (props.onTitleDoubleClick) {
-      safeInvoke("titleDoubleClick", props.onTitleDoubleClick as (...a: unknown[]) => void, [projectEvent(e)]);
+      // Same host-boundary bridge as onTitleClick above.
+      // oxlint-disable-next-line typescript/consistent-type-assertions
+      safeInvoke("titleDoubleClick", props.onTitleDoubleClick as (e: unknown) => void, [projectEvent(e)]);
     }
   });
 }

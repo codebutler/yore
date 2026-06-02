@@ -14,6 +14,7 @@ import { Tree } from "pc-ui";
 import { createSignal } from "solid";
 import type { TreeNode, WidgetTree } from "pc-ui";
 import { list as vfsList } from "pc-os/vfs";
+import { dirname } from "pc-os/documents";
 
 interface FsEntry {
   path: string;
@@ -21,17 +22,12 @@ interface FsEntry {
   type: string;
 }
 
-function parentOf(p: string): string {
-  if (!p || p === "/") return "/";
-  const i = p.lastIndexOf("/");
-  return i <= 0 ? "/" : p.slice(0, i);
-}
 // Proper ancestors of `path`, root-first: "/Home/Documents" → ["/", "/Home"].
 function ancestorsOf(path: string): string[] {
   const out: string[] = [];
   let cur = path;
   while (cur && cur !== "/") {
-    cur = parentOf(cur);
+    cur = dirname(cur);
     out.unshift(cur);
   }
   return out;

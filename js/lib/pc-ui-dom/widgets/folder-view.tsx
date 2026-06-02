@@ -31,6 +31,7 @@ import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
 import { Table, type TableColumn } from "/js/lib/pc-ui-dom/widgets/table.tsx";
 import { list as vfsList, subscribe as vfsSubscribe } from "/js/vfs/index.js";
 import { glyphForEntry } from "/js/icon-glyph.js";
+import { formatBytes } from "/js/lib/util/format.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
 
 // solid.mjs is bundled with @ts-nocheck so createSignal is typed any[]. This
@@ -213,13 +214,6 @@ function kindLabel(entry: FolderEntry): string {
   if (entry.type === "alias") return "Alias";
   if (entry.type === "shortcut") return "Shortcut";
   return entry.type ? entry.type.charAt(0).toUpperCase() + entry.type.slice(1) : "File";
-}
-function formatBytes(n: number): string {
-  if (!n) return "0 B";
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 export function FolderView(props: FolderViewProps): ElementSpec {

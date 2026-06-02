@@ -43,7 +43,14 @@ import {
   recentsKey,
   addRecent,
   cleanDocumentName,
+  basename,
+  dirname,
 } from "/js/lib/pc-os/documents-util.ts";
+
+// Pure path utilities re-exported so app compartments can use them via
+// `require("pc-os/documents").basename` / `.dirname` without reaching outside
+// their confinement root. The implementations live in documents-util.ts.
+export { basename, dirname };
 
 // Record body an app writes for a fresh draft / saved file (the vfs.write shape).
 export interface DraftBody {

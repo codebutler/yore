@@ -302,9 +302,16 @@ function makeScrim(entry: ModalEntry, z: number): HTMLElement {
   scrim.style.zIndex = String(z - 1);
   // Block interaction: catch + swallow pointer events so they never reach the
   // window behind. cursor:not-allowed signals the block (via the cursor var, not
-  // a bare keyword — CLAUDE.md). Transparent so the parent stays visible.
+  // a bare keyword — CLAUDE.md).
+  // Modal scrim background (v1 css/cb-dialog.css `.cb-modal-host::backdrop`:
+  //   background: rgba(0,0,0,0.35); opacity:0 → .open::backdrop { opacity:1 }).
+  // In v2 the scrim is a plain div (not a native ::backdrop), so we apply the
+  // same dark background + opacity fade-in directly on the element.
   scrim.style.cursor = "var(--cursor-not-allowed)";
   scrim.style.position = "fixed";
+  scrim.style.background = "rgba(0, 0, 0, 0.35)";
+  scrim.style.opacity = "0";
+  scrim.style.transition = "opacity 120ms ease-out";
   const parent = entry.parentKey ? entries.get(entry.parentKey)?.el : null;
   if (parent) {
     // Cover the parent window's rect. getBoundingClientRect can read 0×0 when
@@ -356,6 +363,9 @@ export function pushModal(entry: ModalEntry): void {
     const scrim = makeScrim(entry, z);
     entry.scrim = scrim;
     document.body.appendChild(scrim);
+    // Fade-in: opacity starts at 0 (set in makeScrim); trigger the transition
+    // on the next frame so the browser picks up the initial state first.
+    requestAnimationFrame(() => { scrim.style.opacity = "1"; });
   }
   emitChange();
 }

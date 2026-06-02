@@ -134,6 +134,10 @@ const STRIP_STYLE: StyleObject = {
 };
 
 // v1 cb-task-button: transparent bg, accent border, subtler scanline.
+// Enter/leave animation (v1 css/cb-taskbar.css:128-145): max-width/min-width/
+// opacity/padding/border-width/margin-right all transition 180ms ease-out.
+// data-state="entering"|"leaving" collapses to width 0 + opacity 0 (mirrors
+// the v1 `.entering,.leaving` class set by the taskbar JS on add/remove).
 const TASK_BTN_STYLE: StyleObject = {
   display: "inline-flex",
   alignItems: "center",
@@ -147,6 +151,24 @@ const TASK_BTN_STYLE: StyleObject = {
   color: "rgb(var(--c-fg) / 0.85)",
   overflow: "hidden",
   backgroundImage: SCANLINE(0.04),
+  // Enter/leave slide — v1 180ms ease-out on all collapsing props.
+  transition: [
+    "max-width 180ms ease-out",
+    "min-width 180ms ease-out",
+    "opacity 180ms ease-out",
+    "padding-left 180ms ease-out",
+    "padding-right 180ms ease-out",
+    "border-width 180ms ease-out",
+    "margin-right 180ms ease-out",
+  ].join(", "),
+  '&[data-state="entering"], &[data-state="leaving"]': {
+    maxWidth: "0",
+    minWidth: "0",
+    opacity: 0,
+    paddingLeft: "0",
+    paddingRight: "0",
+    borderWidth: "0",
+  },
 };
 // v1 cb-task-button.pressed — the active window's button.
 const TASK_BTN_ACTIVE: StyleObject = {
@@ -185,6 +207,7 @@ const TRAY_ICON_STYLE: StyleObject = {
   height: "18px",
   cursor: "var(--cursor-pointer)",
   color: "rgb(var(--c-fg) / 0.85)",
+  overflow: "hidden",
   "&:hover": { background: "rgb(var(--c-accent) / 0.08)" },
 };
 
@@ -295,14 +318,100 @@ function taskButton(entry: WindowEntry, isActive: boolean): ElementSpec {
   return btn;
 }
 
-// Re-derive the task strip from the live window set. Imperative (host chrome):
-// realize the current buttons under the global emotion scope and swap them in.
+// Animate task strip changes — diff against the current DOM to find added/removed
+// buttons, then stamp data-state="entering"/"leaving" and let the CSS transition
+// fire (v1 js/taskbar/task-buttons.js `entering`/`leaving` class pattern).
+// ENTER: stamp data-state=entering (collapses to width 0) → rAF flip to nothing
+//   (transition drives to full width).
+// LEAVE: stamp data-state=leaving (collapses to width 0) → setTimeout remove.
+// Buttons that survive the diff keep their DOM node + update the active style.
+const TASK_BTN_LEAVE_MS = 190; // 180ms transition + 10ms slack
+
 function renderStrip(strip: HTMLElement): void {
   const active = activeWindow()?.instanceKey ?? null;
-  const nodes = listWindows()
-    .filter((w) => w.taskbarEligible)
-    .map((w) => withActiveCss(globalCss, () => realize(taskButton(w, w.instanceKey === active))));
-  strip.replaceChildren(...nodes);
+  const current = listWindows().filter((w) => w.taskbarEligible);
+
+  // Index existing DOM nodes by their data-task-button key.
+  const existing = new Map<string, HTMLElement>();
+  for (const child of Array.from(strip.children)) {
+    if (!(child instanceof HTMLElement)) continue;
+    const key = child.dataset["taskButton"];
+    if (key) existing.set(key, child);
+  }
+
+  const nextKeys = new Set(current.map((w) => w.instanceKey));
+
+  // Remove buttons no longer in the list: stamp leaving, delay removal.
+  for (const [key, el] of existing) {
+    if (!nextKeys.has(key)) {
+      existing.delete(key);
+      el.setAttribute("data-state", "leaving");
+      setTimeout(() => {
+        if (el.parentNode === strip) strip.removeChild(el);
+      }, TASK_BTN_LEAVE_MS);
+    }
+  }
+
+  // Add + reorder: walk the desired list and reconcile against the strip's live
+  // children (post-leave nodes are still present but being removed). We rebuild
+  // in order, inserting new buttons at the right position.
+  let insertBefore: ChildNode | null = null; // null = append at end
+  // Collect the "staying" nodes in their desired order for reconciliation.
+  const orderedExisting: HTMLElement[] = [];
+  for (const w of current) {
+    const el = existing.get(w.instanceKey);
+    if (el) orderedExisting.push(el);
+  }
+
+  for (const w of current) {
+    const isActive = w.instanceKey === active;
+    const existing_node = existing.get(w.instanceKey);
+    if (existing_node) {
+      // Update active style directly — avoid re-realize for active-state changes.
+      if (isActive) {
+        existing_node.style.backgroundColor = "rgb(var(--c-accent) / 0.18)";
+        existing_node.style.borderColor = "rgb(var(--c-accent) / 0.6)";
+        existing_node.dataset["active"] = "";
+      } else {
+        existing_node.style.backgroundColor = "";
+        existing_node.style.borderColor = "";
+        delete existing_node.dataset["active"];
+      }
+      // Move if out of order (simple reorder: remove + re-insert).
+      // Find the next non-leaving node after the current insertion cursor.
+      if (insertBefore !== null && existing_node !== insertBefore) {
+        strip.insertBefore(existing_node, insertBefore);
+      } else if (insertBefore === null && existing_node.nextSibling !== null) {
+        // Node is not last — re-append.
+        const hasLeavingAfter = (): boolean => {
+          let sib = existing_node.nextSibling;
+          while (sib) {
+            if (sib instanceof HTMLElement && sib.getAttribute("data-state") !== "leaving") return false;
+            sib = sib.nextSibling;
+          }
+          return true;
+        };
+        if (!hasLeavingAfter()) strip.appendChild(existing_node);
+      }
+    } else {
+      // New button — realize, stamp entering, insert, then rAF-flip to open.
+      const realized = withActiveCss(globalCss, () => realize(taskButton(w, isActive)));
+      if (!(realized instanceof HTMLElement)) throw new Error("taskButton did not produce an HTMLElement");
+      const newEl: HTMLElement = realized;
+      newEl.setAttribute("data-state", "entering");
+      if (insertBefore !== null) {
+        strip.insertBefore(newEl, insertBefore);
+      } else {
+        strip.appendChild(newEl);
+      }
+      requestAnimationFrame(() => {
+        if (newEl.parentNode === strip) newEl.removeAttribute("data-state");
+      });
+    }
+    // Advance insertion cursor: next sibling of the node we just placed.
+    const placed = existing.get(w.instanceKey) ?? strip.lastElementChild;
+    insertBefore = placed ? placed.nextSibling : null;
+  }
 }
 
 // ── Clock ────────────────────────────────────────────────────────────────────
@@ -367,6 +476,9 @@ const CATEGORIES: { id: string; label: string; icon: string }[] = [
 // v1 category folder names map a couple of registry-category aliases ("game" →
 // "Games", "tool" → "Tools"); these match CATEGORY_PATHS in js/app-registry.js.
 
+// Start menu slide-up animation (v1 css/cb-start-menu.css:22-30):
+//   transform: translateY(100%) → translateY(0) on open; reverse on close.
+//   180ms ease-out. data-state="open"|"closing" mirrors .open/.closing.
 const STARTMENU_STYLE: StyleObject = {
   display: "flex",
   flexDirection: "row",
@@ -380,6 +492,10 @@ const STARTMENU_STYLE: StyleObject = {
   fontSize: "15px",
   letterSpacing: "0.03em",
   color: "rgb(var(--c-fg) / 0.9)",
+  transform: "translateY(100%)",
+  transition: "transform 180ms ease-out",
+  '&[data-state="open"]': { transform: "translateY(0)" },
+  '&[data-state="closing"]': { transform: "translateY(100%)" },
 };
 // v1 .cb-start-sidebar — vertical brand strip; the host name reads bottom-to-top.
 const SIDEBAR_STYLE: StyleObject = {
@@ -410,6 +526,9 @@ const LIST_STYLE: StyleObject = {
   overflowY: "auto",
   backgroundImage: SCANLINE(0.03),
 };
+// Submenu slide-in from left (v1 css/cb-start-menu.css:164-167):
+//   translateX(-8px)+opacity:0 → translateX(0)+opacity:1 on open; reverse .closing.
+//   120ms ease-out. data-state="open"|"closing" mirrors .open/.closing.
 const SUBMENU_STYLE: StyleObject = {
   display: "flex",
   flexDirection: "column",
@@ -425,6 +544,12 @@ const SUBMENU_STYLE: StyleObject = {
   letterSpacing: "0.03em",
   color: "rgb(var(--c-fg) / 0.9)",
   backgroundImage: SCANLINE(0.03),
+  transformOrigin: "left top",
+  transform: "translateX(-8px)",
+  opacity: 0,
+  transition: "transform 120ms ease-out, opacity 120ms ease-out",
+  '&[data-state="open"]': { transform: "translateX(0)", opacity: 1 },
+  '&[data-state="closing"]': { transform: "translateX(-6px)", opacity: 0 },
 };
 const ITEM_STYLE: StyleObject = {
   display: "flex",
@@ -583,7 +708,7 @@ function openStartMenu(
 ): { close: () => void } {
   const id = `startmenu-${++startSeq}`;
   // One flyout submenu open at a time (v1 keeps the top level + one flyout).
-  let openSubHandle: { el: HTMLElement; dispose: () => void } | null = null;
+  let openSubHandle: { el: HTMLElement; contentEl: HTMLElement; dispose: () => void } | null = null;
   let openSubFor: object | null = null;
   let unregisterSubKb: (() => void) | null = null;
   // Unregisters the flyout's own popup-registry entry (registered in openSub,
@@ -607,9 +732,13 @@ function openStartMenu(
       unregisterSubPopup = null;
     }
     if (openSubHandle) {
-      openSubHandle.dispose();
+      // Slide-out close animation (v1 .closing: translateX(-6px)+opacity:0; 120ms).
+      // data-state goes on contentEl (the styled Box); handle.el is the wrapper.
+      const handle = openSubHandle;
       openSubHandle = null;
       openSubFor = null;
+      handle.contentEl.setAttribute("data-state", "closing");
+      setTimeout(() => { handle.dispose(); }, 130); // 120ms + 10ms slack
     }
   };
 
@@ -648,6 +777,11 @@ function openStartMenu(
     if (top + sRect.height > vh - 8) top = Math.max(8, vh - 8 - sRect.height);
     openSubHandle.el.style.left = `${left}px`;
     openSubHandle.el.style.top = `${top}px`;
+    // Slide-in open animation (v1 css/cb-start-menu.css:164-167):
+    //   translateX(-8px)+opacity:0 → translateX(0)+opacity:1 in 120ms ease-out.
+    // data-state goes on contentEl (the styled Box); wrapper el is for placement.
+    const capturedSub = openSubHandle;
+    requestAnimationFrame(() => { capturedSub.contentEl.setAttribute("data-state", "open"); });
 
     // Wire keyboard nav on the flyout submenu. ArrowLeft / Escape close just
     // this flyout and resume the parent's keyboard handler (the parent's
@@ -709,8 +843,6 @@ function openStartMenu(
     const hasApps = appsInCategory(cat.id).length > 0;
     if (hasApps) {
       // Folder row: trigger is shared between pointer-enter/click AND ArrowRight.
-      // We capture a stable rowToken per-category so openSub's dedup works.
-      const rowToken = {};
       const trigger = (): void => {
         // For keyboard-triggered expand we need a getRect — the BoxController
         // is captured inside folderRow via controllerRef. We can't access it
@@ -834,6 +966,23 @@ function openStartMenu(
   handle.el.style.left = "0px";
   handle.el.style.top = `${Math.max(0, vh - TASKBAR_H - rect.height)}px`;
 
+  // Slide-up open animation: menu mounts at translateY(100%) (behind taskbar);
+  // flip data-state to "open" on the next frame so the transition fires (v1
+  // cb-start-menu transform 180ms ease-out). data-state goes on contentEl (the
+  // styled Box where the &[data-state] emotion selectors are registered).
+  requestAnimationFrame(() => { handle.contentEl.setAttribute("data-state", "open"); });
+
+  // Animated close: set data-state=closing (reverse 180ms), then dispose.
+  const CLOSE_MS = 190; // 180ms + 10ms slack
+  const animatedStartClose = (): void => {
+    handle.contentEl.setAttribute("data-state", "closing");
+    setTimeout(() => {
+      unregisterRootKb();
+      closeSub();
+      handle.dispose();
+    }, CLOSE_MS);
+  };
+
   registerPopup({
     id,
     kind: "menu",
@@ -843,9 +992,7 @@ function openStartMenu(
     closeOnClickOutside: true,
     closeOnEsc: true,
     close: () => {
-      unregisterRootKb();
-      closeSub();
-      handle.dispose();
+      animatedStartClose();
     },
     el: () => handle.el,
   });

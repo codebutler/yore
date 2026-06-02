@@ -337,6 +337,10 @@ function freshId(): string {
 // chrome props), which inherit through the shadow boundary from :root and are
 // overridable per-app by AppRoot (Step 7). We provide fallbacks via var(--cb-x,
 // <token-default>) so a window renders correctly with no AppRoot override.
+// Collapse/shade easing (v1 css/cb-window.css `.settling` block).
+const SETTLE_EASE = "cubic-bezier(0.2, 0.85, 0.3, 1)";
+const SETTLE_DUR = "0.16s";
+
 function frameStyle(c: ResolvedChrome, callSite?: StyleObject): StyleObject {
   return {
     position: "absolute",
@@ -348,6 +352,11 @@ function frameStyle(c: ResolvedChrome, callSite?: StyleObject): StyleObject {
     minWidth: `${c.minWidth}px`,
     minHeight: `${c.minHeight}px`,
     background: "var(--cb-body-bg, var(--bg-window))",
+    // Window appears from opacity 0 on launch (v1 cb-window: opacity:0; JS adds
+    // .fade-in.visible → opacity:1). The initial opacity is set to 0 on the
+    // realized element in wireWindow; after the first rAF the frame is forced
+    // to opacity:1 through the transition so it fades in smoothly.
+    transition: "opacity 0.5s ease",
     // v1 cb-window chrome (css/cb-window.css): 1px accent/0.55 border, NO
     // rounding, a hard 2px offset shadow in accent/0.2. (v1 zeroes the bottom
     // border and redraws it as a cb-body::after pseudo-line so it collapses with
@@ -887,6 +896,19 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
   installDragHandlers(document);
   applyGeometry(el, c);
 
+  // Window open fade-in (v1: opacity:0 → .fade-in.visible → opacity:1 after
+  // fonts load; 0.5s ease). In v2 windows launch any time, so we set opacity:0
+  // on the realized element and queue a rAF to flip to 1 (the CSS transition in
+  // frameStyle drives the animation). A second rAF ensures the element is in the
+  // document and the browser has committed the initial opacity:0 before the
+  // transition fires — matching v1's "fonts loaded → trigger" one-frame gap.
+  el.style.opacity = "0";
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      el.style.opacity = "1";
+    });
+  });
+
   // Reactive dirty flag → [data-dirty] on the frame (drives the red close-button
   // tint, chromeGlyph('close')). A boolean sets it once; an accessor drives a host
   // effect on the shared Solid runtime — the SAME instance the app's signals use —
@@ -1139,9 +1161,25 @@ function wireChromeButtons(
     const resizeEl = el.querySelector("[data-wm-resize]");
     const body = bodyEl instanceof HTMLElement ? bodyEl : null;
     const resize = resizeEl instanceof HTMLElement ? resizeEl : null;
+    // Collapse / shade animation (v1 `.settling` block in css/cb-window.css):
+    //   frame: transform + width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1)
+    //   body: height 0.16s cubic-bezier(0.2, 0.85, 0.3, 1)
+    // The body height collapses from its natural size to 0 (the titlebar
+    // covers the full frame height at rest), then on uncollapse expands back.
+    const frameTransition = `height ${SETTLE_DUR} ${SETTLE_EASE}, transform ${SETTLE_DUR} ${SETTLE_EASE}, width ${SETTLE_DUR} ${SETTLE_EASE}, opacity 0.5s ease`;
+    const bodyTransition = `height ${SETTLE_DUR} ${SETTLE_EASE}`;
     if (!collapsed) {
       preCollapseHeight = el.style.height;
-      if (body) body.style.display = "none";
+      // Arm transitions before the state change so the browser animates.
+      el.style.transition = frameTransition;
+      if (body) {
+        body.style.transition = bodyTransition;
+        body.style.overflow = "hidden";
+        body.style.height = body.offsetHeight + "px"; // snap to px before animating
+        // Force reflow so transition picks up the px value, then collapse.
+        void body.offsetHeight;
+        body.style.height = "0";
+      }
       if (resize) resize.style.display = "none";
       el.style.height = `var(--cb-titlebar-height, ${c.titlebarHeight}px)`;
       // data-collapsed swaps the collapse glyph to the two-line "shade down"
@@ -1149,9 +1187,24 @@ function wireChromeButtons(
       collapseBtn.setAttribute("data-collapsed", "");
       collapsed = true;
     } else {
-      if (body) body.style.display = "";
+      el.style.transition = frameTransition;
+      const targetH = preCollapseHeight || `${c.height}px`;
+      el.style.height = targetH;
+      if (body) {
+        // Measure the target height so height:0→Npx animates correctly.
+        body.style.transition = bodyTransition;
+        const targetBodyH = parseFloat(targetH) - c.titlebarHeight;
+        body.style.height = targetBodyH > 0 ? targetBodyH + "px" : "";
+        // After the animation completes, restore natural layout (overflow auto).
+        const onEnd = (): void => {
+          body.style.height = "";
+          body.style.overflow = "";
+          body.style.transition = "";
+          body.removeEventListener("transitionend", onEnd);
+        };
+        body.addEventListener("transitionend", onEnd);
+      }
       if (resize) resize.style.display = "";
-      el.style.height = preCollapseHeight || `${c.height}px`;
       collapseBtn.removeAttribute("data-collapsed");
       collapsed = false;
     }

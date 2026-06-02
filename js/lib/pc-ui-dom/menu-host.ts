@@ -10,7 +10,7 @@
 // (ArrowUp/Down/Home/End/Enter/Space/Escape/Tab/typeahead) via the shared
 // menu-keyboard-nav helper routed through pc-os/keyboard.pushHandler.
 // DEFERRED (noted for follow-up): nested submenus (hover-open + safe-zone),
-// radio/check indicators, the scale+fade entrance animation.
+// radio/check indicators.
 import { mountInBody } from "./renderer.ts";
 import { computePlacement } from "./popover-placement.ts";
 import { registerPopup, closePopup, type PopupKind } from "/js/system/popup-registry.ts";
@@ -56,6 +56,16 @@ const MENU_STYLE: StyleObject = {
   fontFamily: '"VT323", monospace',
   fontSize: "14px",
   overflow: "hidden",
+  // Open+close animation (v1 css/cb-menu.css:23-26):
+  //   scale(0.94)→scale(1) + opacity 0→1 on open; reverse on close.
+  //   transform-origin: top left (the anchored corner of the menu).
+  transformOrigin: "top left",
+  transform: "scale(0.94)",
+  opacity: 0,
+  transition: "transform 100ms ease-out, opacity 100ms ease-out",
+  // data-state="open": fully visible; data-state="closing": reverse.
+  '&[data-state="open"]': { transform: "scale(1)", opacity: 1 },
+  '&[data-state="closing"]': { transform: "scale(0.94)", opacity: 0, pointerEvents: "none" },
 };
 const ITEM_STYLE: StyleObject = {
   display: "flex",
@@ -182,9 +192,12 @@ export function openMenuAt(opts: OpenMenuOpts): { close: () => void } {
   };
 
   const handle = mountInBody(renderMenu(opts.items, onSelect));
+  // contentEl is the realized styled Box — emotion &[data-state] selectors live
+  // here. handle.el is the outer position:fixed wrapper (used for placement only).
+  const contentEl = handle.contentEl;
 
   // Build nav items from the realized DOM and snapshot pre-nav states.
-  const navItems = buildNavItems(handle.el, opts.items, onSelect);
+  const navItems = buildNavItems(contentEl, opts.items, onSelect);
   snapshotNavStates(navItems);
 
   // Wire keyboard nav. onClose = doClose (the registry will dispose the
@@ -216,6 +229,23 @@ export function openMenuAt(opts: OpenMenuOpts): { close: () => void } {
   handle.el.style.left = `${pos.x}px`;
   handle.el.style.top = `${pos.y}px`;
 
+  // Open animation: menu mounts at scale(0.94)+opacity:0; flip to data-state=open
+  // on the next frame so the browser picks up the initial state first (v1's
+  // .cb-context-menu → .cb-context-menu.open transition). data-state goes on
+  // contentEl (the styled Box), not the wrapper — that is where &[data-state]
+  // emotion selectors are registered.
+  requestAnimationFrame(() => { contentEl.setAttribute("data-state", "open"); });
+
+  // Close with animation: set data-state=closing (reverse 100ms), then dispose.
+  const animatedClose = (): void => {
+    contentEl.setAttribute("data-state", "closing");
+    const CLOSE_MS = 110; // 100ms + 10ms slack
+    setTimeout(() => {
+      handle.dispose();
+      opts.onClose?.();
+    }, CLOSE_MS);
+  };
+
   registerPopup({
     id,
     kind: opts.kind ?? "contextmenu",
@@ -226,8 +256,7 @@ export function openMenuAt(opts: OpenMenuOpts): { close: () => void } {
     closeOnEsc: true,
     close: () => {
       unregisterKb();
-      handle.dispose();
-      opts.onClose?.();
+      animatedClose();
     },
     el: () => handle.el,
   });

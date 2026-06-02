@@ -38,10 +38,13 @@ export const progressTrackRecipe = defineRecipe({
 
 // The VALUE fill (the `::-webkit-progress-value` / `::-moz-progress-bar`).
 // width is set per-call from the value fraction; height fills the track.
+// Smooth-fill transition (v1 css/base.css:392: `progress::-webkit-progress-value
+// { transition: width 0.2s linear }`).
 export const progressValueRecipe = defineRecipe({
   baseStyle: {
     height: "100%",
     background: "rgb(var(--c-accent) / 0.55)",
+    transition: "width 0.2s linear",
   },
 });
 

@@ -10,7 +10,6 @@ import { openMenuAt } from "/js/lib/pc-ui-dom/menu-host.ts";
 import { mountDesktopShell } from "/js/system/desktop-shell.ts";
 import { mountDesktop } from "/js/system/desktop.ts";
 import { launchVisual, stopVisual, currentVisualId } from "/js/system/launch-visual.ts";
-import { APPS } from "/js/system/app-registry.ts";
 import { init as initVFS } from "/js/vfs/index.js";
 import * as vfs from "/js/vfs/index.js";
 
@@ -163,19 +162,11 @@ async function main(): Promise<void> {
     paintFault("System fault: desktop surface failed to mount", describe(err), "#7a4a1f");
   }
 
-  // Auto-launch registered wallpaper-kind apps. Wallpapers replace the blueprint
-  // grid; only one runs at a time (visual-manager enforces mutual exclusion).
-  // Failures are non-fatal — the blueprint grid stays as the default background.
-  // NOTE: screensavers (kind "saver") are NOT auto-launched here; the idle-detection
-  // orchestrator (a later phase) owns their lifecycle.
-  for (const entry of APPS) {
-    if (entry.kind === "wallpaper") {
-      void launchVisual(entry.id, "wallpaper").catch((err) => {
-        console.error(`[boot] wallpaper "${entry.id}" failed to launch`, err);
-      });
-      break; // Only the first registered wallpaper auto-launches at boot.
-    }
-  }
+  // Wallpapers/screensavers are launched ON DEMAND — never auto-started at boot.
+  // The blueprint grid (mounted above) is the v1-parity default background; a
+  // visual-kind app replaces it only when the user picks one. The launchVisual /
+  // stopVisual seam is exposed on __pcBoot for the (future) wallpaper picker and
+  // for e2es / the dev console to drive the visual-kind mount path.
 }
 
 // A throw escaping main() itself is a system fault → visible, never a silent

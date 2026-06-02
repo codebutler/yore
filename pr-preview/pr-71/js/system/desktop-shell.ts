@@ -49,6 +49,7 @@ import {
   setChangeNotifier,
   type WindowEntry,
 } from "/js/system/window-manager/index.ts";
+import { installKeyboardBroker, pushHandler } from "/js/lib/pc-os/keyboard.ts";
 
 // v1 cb-taskbar height (css/cb-taskbar.css: `height: 28px`). Was 30 in the slice.
 export const TASKBAR_H = 28;
@@ -807,6 +808,98 @@ export function mountDesktopShell(launch: (id: string) => void): HTMLElement {
   // Start the clock ticking (host-realm setInterval).
   const clockRaw = node.querySelector("[data-clock]");
   if (clockRaw instanceof HTMLElement) startClock(clockRaw);
+
+  // ── Keyboard broker: install once, then wire Start-menu shortcuts ────────────
+  // The broker needs a live getter for the active window key so it can dispatch
+  // keydown to the active app's handler before the global stack. We pass
+  // activeWindow() from the window-manager (host-realm; never crosses into SES).
+  installKeyboardBroker(() => activeWindow()?.instanceKey ?? null);
+
+  // toggleStart: open the Start menu (or close it if already open), the same
+  // logic as the start-button onClick above. Extracted here so both Meta-tap and
+  // Ctrl+Esc share the same code path.
+  const toggleStart = (): void => {
+    if (startHandle && document.querySelector("[data-start-menu]")) {
+      startHandle.close();
+      startHandle = null;
+      return;
+    }
+    startHandle = openStartMenu(launch, hostName, getStartEl());
+  };
+
+  // Meta / Win key tap → Start menu (v1 TOPIC_META_TAP / meta-tracker.js).
+  // We implement the same chord detection as v1's meta-tracker.js inline here:
+  //   - Track Meta keydown timestamp; any non-Meta key between down and up cancels.
+  //   - Defer ~80ms on keyup (same as v1's DEFER_MS) to catch a late blur from
+  //     Cmd+Tab on macOS (the blur arrives ~10ms after the Cmd keyup).
+  //   - Hold longer than 500ms (MAX_HOLD_MS) → not a tap.
+  //   - Requires no modifier except Meta (no Alt/Ctrl/Shift chord).
+  //   - Skips the tap when focus is in a text input.
+  // We use a direct window.addEventListener on the CAPTURE phase, registered
+  // BEFORE the broker's document listener (by importing this module first in
+  // boot), so we see every key even if an app handler later consumes it — exactly
+  // the same load-order trick v1's meta-tracker.js uses and explains.
+  let metaDownAt = 0;
+  let lastNonMetaAt = 0;
+  let metaBlurAt = 0;
+  const META_MAX_HOLD_MS = 500;
+  const META_DEFER_MS = 80;
+
+  window.addEventListener(
+    "keydown",
+    (e: KeyboardEvent) => {
+      if (e.key === "Meta") {
+        if (metaDownAt === 0) metaDownAt = performance.now();
+        return;
+      }
+      lastNonMetaAt = performance.now();
+    },
+    true,
+  );
+  window.addEventListener(
+    "keyup",
+    (e: KeyboardEvent) => {
+      if (e.key !== "Meta") {
+        lastNonMetaAt = performance.now();
+        return;
+      }
+      const downAt = metaDownAt;
+      metaDownAt = 0;
+      if (downAt === 0) return;
+      const upAt = performance.now();
+      if (upAt - downAt > META_MAX_HOLD_MS) return;
+      if (lastNonMetaAt > downAt) return;
+      if (metaBlurAt > downAt) return;
+      if (e.altKey || e.ctrlKey || e.shiftKey) return;
+      // Don't toggle Start if focus is in a text field.
+      const t = document.activeElement;
+      if (t instanceof HTMLElement) {
+        const tag = t.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || t.isContentEditable) return;
+      }
+      // Defer briefly to catch a late blur from Cmd+Tab on macOS.
+      setTimeout(() => {
+        if (metaBlurAt >= upAt - 5) return;
+        if (lastNonMetaAt >= upAt - 5) return;
+        toggleStart();
+      }, META_DEFER_MS);
+    },
+    true,
+  );
+  window.addEventListener("blur", () => {
+    metaBlurAt = performance.now();
+  });
+
+  // Ctrl+Esc → Start (v1 parity — an explicit chord, not a tap detection).
+  // Registered via the broker so it participates in the priority stack (an open
+  // modal's handler can return true to prevent this from firing, for example).
+  pushHandler("desktop:ctrl+esc", (e: KeyboardEvent) => {
+    if (e.key === "Escape" && e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+      toggleStart();
+      return true;
+    }
+    return false;
+  });
 
   return node;
 }

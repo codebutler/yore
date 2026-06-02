@@ -54,7 +54,7 @@ export function StartButton({ onClick }: StartButtonProps): ElementSpec {
       onClick={onClick}
       data-start-button=""
     >
-      <Icon name="command" size={16} />
+      <Icon name="command" size={15} />
     </Box>
   );
 }

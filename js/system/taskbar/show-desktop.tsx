@@ -39,7 +39,7 @@ const SHOW_DESKTOP_STYLE: StyleObject = {
 export function ShowDesktop(): ElementSpec {
   return (
     <Box role="button" style={SHOW_DESKTOP_STYLE} data-show-desktop="">
-      <Icon name="grid-2x2" size={16} />
+      <Icon name="grid-2x2" size={15} />
     </Box>
   );
 }

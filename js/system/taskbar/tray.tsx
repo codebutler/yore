@@ -155,8 +155,13 @@ export function startTray(container: HTMLElement): TrayAPI {
     else el.removeAttribute("attention");
     const dot = el.querySelector<HTMLElement>(`[data-tray-dot="${spec.id}"]`);
     if (dot) {
-      dot.style.opacity = spec.attention ? "1" : "0";
-      dot.style.animationPlayState = spec.attention ? "running" : "paused";
+      if (spec.attention) {
+        dot.style.opacity = "1";
+        dot.style.animation = "cb-tray-pulse 1.4s ease-in-out infinite";
+      } else {
+        dot.style.opacity = "0";
+        dot.style.animation = "";
+      }
     }
   }
 
@@ -206,7 +211,8 @@ export function startTray(container: HTMLElement): TrayAPI {
     const glyph = buildGlyph(spec);
     if (glyph) el.appendChild(glyph);
 
-    // Attention dot (v1 .cb-tray-dot): starts opacity:0, shown via [attention].
+    // Attention dot (v1 .cb-tray-dot): hidden by default (opacity:0, no animation).
+    // Animation is attached only when attention is active (see applyAttentionState).
     const dot = document.createElement("span");
     dot.setAttribute("data-tray-dot", spec.id);
     dot.style.cssText = `
@@ -220,8 +226,6 @@ export function startTray(container: HTMLElement): TrayAPI {
       box-shadow:0 0 4px rgba(255,80,80,0.7);
       opacity:0;
       pointer-events:none;
-      animation:cb-tray-pulse 1.4s ease-in-out infinite;
-      animation-play-state:paused;
     `;
     el.appendChild(dot);
 

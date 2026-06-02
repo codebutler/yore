@@ -429,7 +429,16 @@ export function openStartMenu(
     // offsetHeight is the CSS-constrained rendered height (maxHeight: 70vh applied
     // by the emotion class); scrollHeight is the unclipped content which is larger.
     const menuH = handle.el.offsetHeight || 0;
-    handle.el.style.top = `${Math.max(0, vh - TASKBAR_H - menuH)}px`;
+    // Anchor the menu bottom to the start button's top edge (mirrors v1:
+    // `menuEl.style.bottom = window.innerHeight - btnRect.top`). The taskbar
+    // uses border-box sizing with a 1px border-top, so the button's rendered
+    // top is 1px below the outer bar edge — using the element rect rather than
+    // the constant eliminates that 1px offset.
+    const barTop =
+      startButtonEl != null
+        ? startButtonEl.getBoundingClientRect().top
+        : vh - TASKBAR_H;
+    handle.el.style.top = `${Math.max(0, barTop - menuH)}px`;
     handle.contentEl.setAttribute("data-state", "open");
   });
 

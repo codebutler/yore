@@ -23,13 +23,27 @@ span=text and paint the style data). Do not invent a new scene format; do not
 touch the primitives.
 
 ## 2. The DOM renderer is a THIN wrapper over the browser — re-invent nothing
-The browser keeps doing the **cascade, layout, measurement, paint, and event
-bubbling**. We build NO cascade resolver, NO layout engine, NO measure engine.
-Emotion + the browser CSS engine style exactly as today. The renderer's services
-are thin pass-throughs (`measure` → `getBoundingClientRect`; window-mechanics →
-the DOM ops; events → native listeners mapped to spec `on` handlers). A future
-canvas renderer would implement those services with its own machinery — that is
-the *only* place that work ever happens, and only if/when we build it.
+The browser keeps doing the **cascade, layout, measurement, paint, event dispatch,
+AND hit-testing**. We build NO cascade resolver, NO layout engine, NO measure
+engine, NO hit-test engine, NO custom event delegation. Emotion + the browser CSS
+engine style exactly as today; native event dispatch routes clicks exactly as
+today.
+
+**The renderer interface is a thin INERT-PROJECTION MEMBRANE over the browser — it
+re-implements no browser mechanic; it only copies host results into inert data so
+they can cross the SES boundary.** Examples: `measure` → `getBoundingClientRect`
+copied to a frozen `{x,y,width,height}`; window-mechanics → the DOM style ops;
+events → a per-node native listener that projects an inert event to that node's
+spec `on:` handler (the browser hit-tested + dispatched — we do NOT add a
+`hitTest({x,y})→dataChain` service; the per-node handler IS the delegation, and its
+closure already knows its identity). The only "outside" case (close floats on an
+outside click) is a host-side `el.contains` over the renderer's own float nodes →
+an inert `clickedOutside(id)` signal.
+
+If a design ever proposes the renderer *computing* something the browser already
+gives (cascade, hit-test, layout), that's the smell — stop and lean on the browser.
+A future canvas backend re-implements these mechanics INTERNALLY (its own concern,
+only if/when built); they are never exposed to the interface or the compartment.
 
 ## 3. One renderer interface, one injection point
 All rendering/measure/hit-test/paint/event-dispatch/window-mechanics is a single

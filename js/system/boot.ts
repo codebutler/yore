@@ -12,6 +12,21 @@ import { mountDesktop } from "/js/system/desktop.ts";
 import { launchVisual, stopVisual, currentVisualId } from "/js/system/launch-visual.ts";
 import { init as initVFS } from "/js/vfs/index.js";
 import * as vfs from "/js/vfs/index.js";
+import { setAppsHost, type AppInfo } from "/js/lib/pc-os/apps.ts";
+import { APPS } from "/js/system/app-registry.ts";
+import {
+  getWindow,
+  listWindows,
+  activate,
+  minimizeWindow,
+  restoreWindow,
+} from "/js/system/window-manager/index.ts";
+// loadChrome (js/system/load-chrome.ts) + buildChromeModuleMap (js/system/module-map.ts)
+// are the renderer-migration seam (blueprint §2). They live in their own modules
+// and are imported directly by the chrome-load call sites. Boot's role here is:
+//   (a) call setAppsHost() to wire the pc-os/apps host implementation, and
+//   (b) be the ONLY place those two seam functions are connected to live state.
+// Nothing elevated leaks onto __pcBoot — that object is the dev/e2e debug bridge.
 
 // The SW one-time-reload guard runs in index.html's inline loader (plain JS,
 // because boot.ts itself can only be served once the SW controls the page and
@@ -22,7 +37,31 @@ import * as vfs from "/js/vfs/index.js";
 // element. App() runs INSIDE the render scope (mountWidget's withActiveCss) so
 // the primitives' synchronous activeCss(style) calls resolve against this
 // window's emotion instance.
+//
+// Singleton guard: if the app's manifest title maps to an already-registered
+// singleton window (instanceKey = "singleton:<title>"), we restore + activate
+// the existing window instead of spawning a duplicate host. This prevents the
+// launch-stacking bug where repeated clicks open N orphaned windows that share
+// the same WM slot (the new registration overwrites the map key but the old DOM
+// node is never removed).
 async function launchApp(id: string): Promise<HTMLElement> {
+  const manifest = APPS.find((a) => a.id === id);
+  if (manifest) {
+    const singletonKey = `singleton:${manifest.title}`;
+    const existing = getWindow(singletonKey);
+    if (existing) {
+      // Already running as a singleton — restore if minimized then focus it.
+      if (existing.minimized) restoreWindow(singletonKey);
+      else activate(singletonKey);
+      // Return the shadow host for the existing window (the div we appended on
+      // the original launch). The return value is discarded by the launch()
+      // closure but must satisfy HTMLElement for the __pcBoot debug path.
+      const sr = existing.el.getRootNode();
+      const host: HTMLElement = (sr instanceof ShadowRoot && sr.host instanceof HTMLElement) ? sr.host : existing.el;
+      return host;
+    }
+  }
+
   const { App } = await loadApp(id);
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -143,6 +182,73 @@ async function main(): Promise<void> {
       paintFault(`App "${id}" failed to launch`, describe(err), "#7a1f1f");
     });
   };
+
+  // ── Wire pc-os/apps host implementation (renderer-migration seam §2.9) ──────
+  // The elevated pc-os/apps capability is bound once here, before any chrome
+  // compartment can run. This is the SINGLE injection point: only boot knows the
+  // launch closure, the window-manager, and the registry. Nothing elevated
+  // leaks onto __pcBoot — that object is the dev/e2e debug bridge only.
+  setAppsHost({
+    launch(id: string): void {
+      launch(id);
+    },
+
+    toggleVisibility(id: string): void {
+      // v1 toggleAppVisibility semantics (js/app-registry.js toggleAppVisibility):
+      //   not running          → launch.
+      //   running + any visible window → minimize all visible ones.
+      //   running + all minimized     → restore + activate the most recent.
+      //
+      // "Running" = the WM has at least one registered window whose title matches
+      // this app's manifest title (the Window widget stores its title prop in the
+      // WM entry; singletons key by "singleton:<title>", but listWindows() gives
+      // us entries directly regardless of key shape).
+      const manifest = APPS.find((a) => a.id === id);
+      if (!manifest) { launch(id); return; }
+
+      const appTitle = manifest.title;
+      const windows = listWindows().filter((e) => e.title === appTitle);
+
+      if (windows.length === 0) {
+        // App not running — open it.
+        launch(id);
+        return;
+      }
+
+      const visible = windows.filter((e) => !e.minimized);
+      if (visible.length > 0) {
+        // At least one visible window → minimize all of them.
+        for (const e of visible) minimizeWindow(e.instanceKey);
+      } else {
+        // All minimized → restore the most recently used (last in the array,
+        // since listWindows() preserves insertion/registration order and the
+        // most recent launch is appended last).
+        const toRestore = windows[windows.length - 1];
+        restoreWindow(toRestore.instanceKey);
+      }
+    },
+
+    appsByKind(kind: string): AppInfo[] {
+      return APPS
+        .filter((a) => a.kind === kind)
+        .map((a) =>
+          Object.freeze<AppInfo>({
+            id: a.id,
+            title: a.title,
+            icon: a.icon,
+            kind: a.kind,
+            ...(a.label != null ? { label: a.label } : {}),
+            ...(a.category != null ? { category: a.category } : {}),
+          }),
+        );
+    },
+
+    quit(_id: string): void {
+      // Graceful quit — full implementation awaits the pc-os/window migration
+      // step (blueprint §2.7). The window-manager's closeWindow() is the v2
+      // seam; for now this is a documented no-op stub.
+    },
+  });
   try {
     mountDesktopShell(launch);
   } catch (err) {

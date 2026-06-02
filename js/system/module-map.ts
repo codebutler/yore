@@ -9,6 +9,8 @@ import * as pcosFiles from "/js/lib/pc-os/files.ts";
 import * as pcosDocuments from "/js/lib/pc-os/documents.ts";
 import { createStorage } from "/js/lib/pc-os/storage.ts";
 import * as pcosKeyboard from "/js/lib/pc-os/keyboard.ts";
+import * as pcosApps from "/js/lib/pc-os/apps.ts";
+import * as pcosSession from "/js/lib/pc-os/session.ts";
 
 // The require-resolution map the app Compartment sees. Specifier → a host
 // module namespace. Host-instantiated: the compartment shares the host's ONE
@@ -49,4 +51,45 @@ export function buildModuleMap(appId: string): Record<string, object> {
       quit: () => {},
     },
   };
+}
+
+// ── Elevated capability set (chrome compartments only) ────────────────────────
+//
+// Chrome units (taskbar, desktop-shell, Start menu, clock, show-desktop, …) run
+// in privileged SES compartments and need capabilities that regular apps must
+// NOT have. The privilege boundary is exactly THIS map delta: a chrome id gets
+// `{ ...buildModuleMap(id), ...elevatedCaps }` while a regular app only gets the
+// base map above.
+//
+// INERT CONTRACT: every value in elevatedCaps hands back plain data / void —
+// never a host object, HTMLElement, or live DOM reference. The SES compartment
+// enforces that document/window are genuinely absent; the capability surface
+// is the ONLY seam, so it must be audited once and held tight here.
+//
+// Current elevated caps (minimal — extended per migration blueprint §2):
+//   pc-os/apps    — launch / toggleVisibility / appsByKind / quit
+//   pc-os/session — isHidden / onVisibilityChange
+//
+// The renderer interface, float controller, window controller, tray controller,
+// reactive-list engine, and drag/keyboard projections will join this set in the
+// numbered build order of the blueprint. They are NOT included here yet; their
+// host impls don't exist. Adding them is additive (extend elevatedCaps + wire in
+// boot) and never touches the regular buildModuleMap.
+const elevatedCaps: Record<string, object> = {
+  "pc-os/apps": pcosApps,
+  "pc-os/session": pcosSession,
+};
+
+/**
+ * Module map for a privileged chrome compartment.
+ *
+ * Equals the base app map PLUS the elevated capabilities. The `chromeId` is
+ * used the same way `appId` is in buildModuleMap: it namespaces pc-os/storage
+ * (each chrome unit gets its own isolated storage namespace).
+ *
+ * Only loadChrome() (js/system/load-chrome.ts) calls this. Nothing on
+ * __pcBoot exposes this function or the elevated caps it carries.
+ */
+export function buildChromeModuleMap(chromeId: string): Record<string, object> {
+  return { ...buildModuleMap(chromeId), ...elevatedCaps };
 }

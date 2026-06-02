@@ -273,11 +273,11 @@ export function mountWidget(
 export function mountInBody(spec: unknown): { el: HTMLElement; contentEl: HTMLElement; dispose: () => void } {
   const layer = document.createElement("div");
   layer.dataset.pcuiFloat = "";
-  // Float above app windows but below the taskbar — matches v1's --z-modal (800)
-  // band: menus/dialogs sit above always-on-top windows (700) and below the bar
-  // (--z-taskbar 1000). The taskbar must occlude the Start-menu in-flight slide,
-  // not be covered by it (v1 cb-start-menu.css: z-index:var(--z-modal)).
-  layer.style.cssText = "position:fixed;left:0;top:0;z-index:calc(var(--z-modal) + 1);";
+  // Float above the taskbar — matches v1 cb-menu.css z-index:110000 so
+  // menus/context-menus/dialogs paint over the bar. The Start menu is the sole
+  // exception: desktop-shell.ts overrides the layer z to var(--z-modal) (800,
+  // below --z-taskbar 1000) so it emerges from behind the bar as in v1.
+  layer.style.cssText = "position:fixed;left:0;top:0;z-index:110000;";
   let node: Node | null = null;
   // realize()'s classFor calls activeCss(); a floater has no per-window scope, so
   // its style:{} resolves against the global (head) emotion instance instead.

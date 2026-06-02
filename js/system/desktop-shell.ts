@@ -289,6 +289,8 @@ export function openStartMenu(
           });
     const sub = Box({ role: "menu", style: SUBMENU_STYLE, children: rows, "data-start-submenu": catId });
     openSubHandle = mountInBody(sub);
+    // Start submenus are part of the Start-menu surface — keep them below the bar.
+    openSubHandle.el.style.zIndex = "var(--z-modal)";
     const rRect = getRect();
     const sRect = openSubHandle.el.getBoundingClientRect();
     const vw = window.innerWidth || 1024;
@@ -370,6 +372,10 @@ export function openStartMenu(
   const menu = Box({ role: "menu", style: STARTMENU_STYLE, children: [sidebar, list], "data-start-menu": "" });
 
   const handle = mountInBody(menu);
+  // The Start menu must emerge from BEHIND the taskbar (v1 cb-start-menu.css:
+  // z-index:var(--z-modal)). Override the float layer z after mountInBody so
+  // the bar occludes the in-flight slide animation.
+  handle.el.style.zIndex = "var(--z-modal)";
   handle.el.addEventListener("pointerover", (e) => {
     if (e.target instanceof HTMLElement && !e.target.closest("[data-start-folder]")) closeSub();
   });

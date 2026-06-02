@@ -98,8 +98,7 @@ export function registerWindow(entry: WindowEntry): void {
 export function unregisterWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
   if (!e) return;
-  // If it was the active window, hand focus to the previous eligible one
-  // before dropping it from the stack.
+  // Hand focus to the previous eligible window if this one is currently active.
   const wasActive = activeKey === instanceKey;
   // Clear the active-chrome attribute on the closing frame before it leaves the
   // registry (so a re-realized same-key window doesn't inherit a stale state).
@@ -170,8 +169,8 @@ export function activate(instanceKey: string): void {
 
   const prevActive = activeKey;
   if (prevActive === instanceKey) {
-    // Already active: still re-raise z (a repeat click should bring it over a
-    // sibling that was raised in the meantime) but skip the hook churn.
+    // Already active: still re-raise z (a repeat click should bring it over any
+    // sibling raised since) but skip the hook churn.
     assignZ(entry);
     raiseGroupZ(entry);
     return;
@@ -234,7 +233,7 @@ function raiseGroupZ(entry: WindowEntry): void {
 // full-screen modal). Mirrors v1's activeWindow().
 export function activeWindow(): WindowEntry | null {
   // Prefer the explicitly-tracked active window; fall back to the stack top
-  // (covers the case where activeKey was cleared but a window is still up).
+  // when activeKey is cleared but a window is still up.
   if (activeKey && isEligible(activeKey)) return entries.get(activeKey) ?? null;
   const key = topMost(stack, isEligible);
   return key ? (entries.get(key) ?? null) : null;
@@ -327,7 +326,7 @@ export function toggleMaximize(instanceKey: string): void {
 // for a desktop modal, or the parent window's rect for a sheet). Without the
 // scrim, `isBlockedByModal` only gated the WM's drag handler, so clicks / typing
 // / chrome buttons on the window behind a "modal" stayed fully live — a
-// click-through bypass of a confirm-style modal (Phase 1 code-review HIGH).
+// click-through bypass of a confirm-style modal.
 export interface ModalEntry {
   // Stable id of the modal surface.
   id: string;

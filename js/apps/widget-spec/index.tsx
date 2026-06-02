@@ -1,16 +1,16 @@
-// Widget Spec app (Phase 1 Task 9) — the living catalog + visual-diff baseline.
+// Widget Spec app — the living catalog + visual-diff baseline.
 //
 // One entry per foundation widget, rendered across variants × sizes × states.
 // All entries are stacked in a single scrollable Window body so a single capture
-// is the full baseline (routing/sidebar navigation is Phase 2 — YAGNI here).
+// is the full baseline.
 //
-// SINGLE-MODULE BY DESIGN: the Phase-0/1 sandbox loader (js/system/sandbox-host)
-// evaluates ONE compartment module — an app's index.tsx cannot import sibling
-// files yet (the require map resolves only pc-ui / pc-os/* / jsx-runtime). So the
-// entries live here as local functions. They're authored as plain pc-ui function
-// CALLS (not JSX) so the module is plain TS that `bun test` can import directly
-// to assert each entry's inert spec output (the bun half of the per-widget test
-// surface); the Playwright smoke (widget-spec-e2e) is the visual half.
+// SINGLE-MODULE BY DESIGN: the sandbox loader (js/system/sandbox-host) evaluates
+// ONE compartment module — an app's index.tsx cannot import sibling files (the
+// require map resolves only pc-ui / pc-os/* / jsx-runtime). Entries live here as
+// local functions, authored as plain pc-ui function CALLS (not JSX) so the module
+// is plain TS that `bun test` can import directly to assert each entry's inert
+// spec output (the bun half of the per-widget test surface); the Playwright smoke
+// (widget-spec-e2e) is the visual half.
 //
 // Pure pc-ui — no DOM (this dir is covered by the DOM-ban lint).
 import {

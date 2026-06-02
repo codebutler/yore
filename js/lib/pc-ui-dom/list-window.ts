@@ -88,8 +88,8 @@ export interface PinTailParams {
 
 // Is the scroll position currently at (or within `threshold` of) the bottom? The
 // widget calls this BEFORE appending so `tail` only auto-scrolls when the user
-// was already pinned to the end (ChatLog / lobby feeds) — never yanking them
-// down mid-scroll-up.
+// is pinned to the end (ChatLog / lobby feeds) — never yanking them down
+// mid-scroll-up.
 export function shouldPinTail(p: PinTailParams): boolean {
   const threshold = p.threshold ?? 2;
   return p.scrollTop + p.viewportHeight >= p.totalHeight - threshold;

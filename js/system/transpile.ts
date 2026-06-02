@@ -13,7 +13,7 @@ export function transpileSource(src: string, pathname: string): string {
     jsxImportSource: "/js/lib/pc-ui",
     // production:true → stable `jsx`/`jsxs` automatic runtime (jsx-runtime),
     // which Task 8's jsx-runtime.ts re-exports. production:false would emit
-    // `jsxDEV` from jsx-dev-runtime, which Phase 0 doesn't ship.
+    // `jsxDEV` from jsx-dev-runtime, which this project does not ship.
     production: true,
     filePath: pathname,
     sourceMapOptions: { compiledFilename: pathname },

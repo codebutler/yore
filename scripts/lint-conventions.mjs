@@ -21,9 +21,16 @@
 //     than JSX syntax (Box({...}), Label({...})) in a .tsx file.
 //   R7 (hard) — post-hoc spec.attrs= mutation (mirrors the report-only (a)
 //     rule in lint-dom-ban but is hard here for new code in spec scope).
+//   R10 (warn) — comment contains a history/narration marker: "was X" /
+//     "(was " / "DEAD CSS" / "Lessons-from-v1" / "Phase N" (digit tag) /
+//     "the legacy path was removed". Comments must be present-tense current-
+//     behavior only. Warning (not hard error) — the sweep can't catch 100%
+//     of subjective cases and we don't want CI flapping on judgment calls.
+//     Applies to the same scope as the other rules (js/apps/, js/lib/pc-ui*/,
+//     js/lib/pc-os*/, js/system/).
 //
 // Exit 1 if any hard-rule (R1/R3/R6/R7) finding exists.
-// Exit 0 if only warnings (R5).
+// Exit 0 if only warnings (R5/R10).
 import ts from "typescript";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -336,6 +343,92 @@ function checkR7(sf, findings, filePath) {
   walk(sf);
 }
 
+/**
+ * R10: Comment contains a history/narration marker. Checks all `//` and `/* *\/`
+ * comment ranges in the source for the prohibited patterns. Warning only — the
+ * heuristic can't catch 100% of subjective cases.
+ *
+ * Markers:
+ *   - "was X" where X is a lowercase letter (before/after narration)
+ *   - "(was " (parenthesised was-narration)
+ *   - "DEAD CSS"
+ *   - "Lessons-from-v1"
+ *   - "Phase N" where N is one or more digits (phase-tag reference)
+ *   - "the legacy path was removed"
+ */
+const R10_PATTERNS = [
+  { re: /\bwas [a-z]/, label: '"was X" narration' },
+  { re: /\(was /, label: '"(was ..." narration' },
+  { re: /DEAD CSS/, label: '"DEAD CSS" marker' },
+  { re: /Lessons-from-v1/, label: '"Lessons-from-v1" marker' },
+  { re: /Phase \d/, label: '"Phase N" task tag' },
+  { re: /the legacy path was removed/, label: '"the legacy path was removed" narration' },
+];
+
+function checkR10(sf, code, findings, filePath) {
+  // Collect all comment ranges using the TS scanner's comment-range utility.
+  // forEachComment walks every node's leading + trailing trivia; we deduplicate
+  // by tracking seen [pos, end] pairs since many nodes share trivia.
+  const seen = new Set();
+  ts.forEachLeadingCommentRange(code, 0, (pos, end, kind) => {
+    const key = `${pos}:${end}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const text = code.slice(pos, end);
+    // Strip comment delimiters so we only match against the comment body.
+    const body = kind === ts.SyntaxKind.SingleLineCommentTrivia
+      ? text.slice(2) // strip leading `//`
+      : text.slice(2, -2); // strip `/*` … `*/`
+    for (const { re, label } of R10_PATTERNS) {
+      if (re.test(body)) {
+        // Compute line number from position.
+        const line = (code.slice(0, pos).match(/\n/g) ?? []).length + 1;
+        findings.push({
+          rule: "R10",
+          severity: "warn",
+          file: filePath,
+          line,
+          message: `comment contains history/narration marker (${label}) — rewrite to present-tense current behavior`,
+        });
+        break; // one finding per comment block, first matching pattern wins
+      }
+    }
+  });
+
+  // Also scan inner positions (non-leading trivia) by walking every token.
+  function walkTokens(node) {
+    const fullStart = node.getFullStart();
+    const start = node.getStart(sf);
+    // Leading trivia of this token (from fullStart to start)
+    const process = (pos, end, kind) => {
+      const key = `${pos}:${end}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const text = code.slice(pos, end);
+      const body = kind === ts.SyntaxKind.SingleLineCommentTrivia
+        ? text.slice(2)
+        : text.slice(2, -2);
+      for (const { re, label } of R10_PATTERNS) {
+        if (re.test(body)) {
+          const line = (code.slice(0, pos).match(/\n/g) ?? []).length + 1;
+          findings.push({
+            rule: "R10",
+            severity: "warn",
+            file: filePath,
+            line,
+            message: `comment contains history/narration marker (${label}) — rewrite to present-tense current behavior`,
+          });
+          break;
+        }
+      }
+    };
+    ts.forEachLeadingCommentRange(code, fullStart, process);
+    ts.forEachTrailingCommentRange(code, node.getEnd(), process);
+    ts.forEachChild(node, walkTokens);
+  }
+  walkTokens(sf);
+}
+
 // ── Per-file entry point ──────────────────────────────────────────────────────
 
 export function lintConventions(code, filePath) {
@@ -357,6 +450,7 @@ export function lintConventions(code, filePath) {
   checkR5(sf, findings, filePath);
   checkR6(sf, findings, filePath);
   checkR7(sf, findings, filePath);
+  checkR10(sf, code, findings, filePath);
   return findings;
 }
 
@@ -405,7 +499,7 @@ function main() {
 
   let errors = 0;
   let warnings = 0;
-  const RULES = ["R1", "R3", "R5", "R6", "R7"];
+  const RULES = ["R1", "R3", "R5", "R6", "R7", "R10"];
   const counts = Object.fromEntries(RULES.map((r) => [r, 0]));
 
   for (const file of files) {
@@ -424,8 +518,9 @@ function main() {
   }
 
   console.log(`\nlint-conventions summary:`);
+  const WARN_RULES = new Set(["R5", "R10"]);
   for (const r of RULES) {
-    const sev = r === "R5" ? "warn" : "error";
+    const sev = WARN_RULES.has(r) ? "warn" : "error";
     console.log(`  ${r} (${sev}): ${counts[r] ?? 0}`);
   }
   console.log(`  errors: ${errors}, warnings: ${warnings}`);

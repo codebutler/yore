@@ -73,8 +73,8 @@ type SpecProps = KnownSpecProps & Record<string, unknown>;
 // conditional `data-active={on ? "" : undefined}` omits the attr when off).
 //
 // `props: object` accepts any typed props interface without requiring a general
-// string-index signature.  Object.entries on `object` yields [string, unknown][]
-// in TS 6 (the any-return was corrected), so no cast is needed to read values.
+// string-index signature. Object.entries on `object` yields [string, unknown][]
+// in TS 6+, so no cast is needed to read values.
 export function dataAriaAttrs(props: object): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(props)) {

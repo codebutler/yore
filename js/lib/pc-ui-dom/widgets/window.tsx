@@ -1,6 +1,5 @@
-// The real `Window` widget (Phase 1 Task 8, Steps 3-5) — a full rewrite of v1's
-// cb-window + app-mount + window-actions chrome, expressed in the pc-ui v2
-// inert-spec model.
+// The `Window` widget — v1's cb-window + app-mount + window-actions chrome,
+// expressed in the pc-ui v2 inert-spec model.
 //
 // HOST REALM: lives under js/lib/pc-ui-dom/** (the one DOM-exempt seam besides
 // js/system/**), because the window's INTERACTION (drag/resize/min/max/close,
@@ -32,10 +31,10 @@ import { setMountHook } from "/js/lib/pc-ui-dom/host-hooks.ts";
 // hand the app the SAME sanitized event shape every other handler gets — never a
 // live DOM event (which would leak el.ownerDocument into the compartment).
 import { projectEvent, safeInvoke } from "/js/lib/pc-ui-dom/primitives-impl.ts";
-// The shared host Solid instance (Phase 0 gate B) — the SAME runtime the app's
-// createSignal/createEffect resolve to (pc-ui re-exports it from here). Used for
-// the reactive `dirty` flag: a host effect toggles [data-dirty] when the app's
-// dirty accessor changes, exactly as a function-child becomes a reactive slot.
+// The shared host Solid instance — the SAME runtime the app's createSignal/
+// createEffect resolve to (pc-ui re-exports it from here). Used for the reactive
+// `dirty` flag: a host effect toggles [data-dirty] when the app's dirty accessor
+// changes, exactly as a function-child becomes a reactive slot.
 import { createEffect } from "solid";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/lib/pc-ui/types.ts";
 import {
@@ -601,17 +600,15 @@ export function Window(props: WindowProps): ElementSpec {
   if (isClustered(props)) frame.tag = "cb-window";
   // dragAnywhere: stamp data-wm-drag on the FRAME itself (in addition to the
   // titlebar) so the WM's composedPath() drag handler matches a drag started
-  // anywhere in the window body — not just the titlebar. Without this the flag
-  // was resolved (c.dragAnywhere) but never wired; a noTitlebar+dragAnywhere
-  // window had no drag surface at all. Interactive children (form controls,
-  // [data-no-drag]) are still excluded by the WM handler. The titlebar keeps its
-  // own stamp for the normal case.
+  // anywhere in the window body — not just the titlebar. Interactive children
+  // (form controls, [data-no-drag]) are excluded by the WM handler. The titlebar
+  // keeps its own stamp for the normal case.
   const frameDrag = c.dragAnywhere ? { "data-wm-drag": c.instanceKey } : {};
   const frameWithAttrs = withAttrs(frame, { ...c.attrs, ...frameDrag });
   // The host-realm element hook wires interaction once the frame is realized.
   // It is registered in a host-private WeakMap (host-hooks.ts) keyed by the
   // spec OBJECT — NOT on attrs — so an app cannot forge it on a fabricated spec
-  // nor inject it by mutating a real one (Phase 1 code-review CRITICAL #1).
+  // nor inject it by mutating a real one.
   setMountHook(frameWithAttrs, (el: HTMLElement) => wireWindow(el, props, c));
   return frameWithAttrs;
 }
@@ -878,8 +875,8 @@ function renderResizeHandle(c: ResolvedChrome): ElementSpec {
 // onFileDrop plumbing. The dragover handler arms the drop zone; the drop handler
 // parses the native payload into the app-safe shape. The DragPayload projection
 // carries string/Blob data only — the VFS path parser that turns a dropped file
-// record into { path, name, blob } lands in Phase 2; Phase 1 wires the live
-// seam (the app's hook fires on drop) with an empty list until then.
+// record into { path, name, blob } is deferred; the seam fires the hook with an
+// empty list until then.
 function noopDragOver(): void {
   /* arm the drop zone; actual parse happens on drop */
 }

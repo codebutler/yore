@@ -82,7 +82,7 @@ export function textarea(): ElementSpec {
   // textarea's `value` via setAttribute("value", …), but a <textarea>'s displayed
   // text comes from child text nodes — NOT a `value` attribute — so v1 shows the
   // bare "Notes…" placeholder, no content. Match that: empty value + same
-  // placeholder (the 2-line value was a v2-only divergence).
+  // placeholder — empty value + same "Notes…" placeholder matches v1 exactly.
   return pad(TextArea({ value: "", placeholder: "Notes…", rows: 3, style: { width: "200px", resize: "none", ...INPUT_STYLE } }));
 }
 export function checkbox(): ElementSpec {
@@ -618,8 +618,7 @@ export function listView(): ElementSpec {
   // (4px/10px td padding + 15px VT323 line) in a 120px-tall wrap with a 0.3-alpha
   // accent border, centered in the cell. v1's box renders 228px OUTER (the
   // cb-table's intrinsic content forces the nominal 220px wrap wider), so it lands
-  // at left=6 in the 240px cell — NOT the 220px box v2 was producing (left=10, a
-  // 4px shift). Match v1's outer width (228px) so the centering lands the box at
+  // at left=6 in the 240px cell. Using 228px outer width keeps the centering at
   // v1's left=6. The Cell centers + applies the 6px stage pad.
   return ListView({
     items: rows,
@@ -723,15 +722,11 @@ export function table(): ElementSpec {
   // (scripts/visual/widgets/v1-gallery/boot.js) sets the sample's sortCol/sortDir
   // but the in-place tanstack state mutation never re-sorts the row model, so v1
   // ships the rows in DATA ORDER with no sort chevron. Pass no `initialSort` so v2
-  // renders the same unsorted, chevron-free header → pixel parity (the widget's
-  // box/typography/stripes already match perfectly; the only residual diff was the
-  // chevron + the asc reorder this initialSort introduced).
+  // renders the same unsorted, chevron-free header → pixel parity.
   // v1's table cell wrapper is a bare `width:260px;height:120px;overflow:auto` div
-  // with ZERO padding (boot.js `table`), centered by the cell. The v2 wrapper must
-  // mirror that box EXACTLY — no padding AND the same fixed 120px height. The prior
-  // `height:100%` filled the cell-inner (128px) so the table sat ~4px higher than
-  // v1's centered 120px box; pinning the wrapper to 260×120 makes the centering
-  // land the table on v1's pixels.
+  // with ZERO padding (boot.js `table`), centered by the cell. The v2 wrapper
+  // mirrors that box EXACTLY — no padding, fixed 260×120 — so the centering lands
+  // the table on v1's pixels.
   return Box({
     style: { width: "260px", height: "120px", overflow: "auto", boxSizing: "border-box" },
     children: Table({
@@ -760,7 +755,7 @@ export function spreadsheet(): ElementSpec {
 export function progress(): ElementSpec {
   // Manifest sample: a CENTERED column of a determinate (value 0.6) + an
   // indeterminate <progress>, both 180px wide, 8px tall (the "thin" variant has
-  // no v1 basis and was dropped from the manifest).
+  // no v1 basis — not in the manifest).
   return Box({
     style: {
       width: "100%", height: "100%",

@@ -1,11 +1,11 @@
-// Spec-output assertions for the Widget Spec app (Phase 1 Task 9).
+// Spec-output assertions for the Widget Spec app.
 //
 // Each entry is a pure pc-ui composition returning an inert ElementSpec tree —
-// so we assert its SHAPE without a DOM (the Phase-0 inert-spec model). This is
-// the bun half of the per-widget test surface for the spec-page entries: it
-// proves each entry builds a well-formed spec (right tag, carries children,
-// never a DOM node) and renders the documented matrix breadth; the visual half
-// is the Playwright smoke (scripts/visual/widget-spec-e2e.mjs).
+// asserted here without a DOM (the inert-spec model). This is the bun half of
+// the per-widget test surface: it proves each entry builds a well-formed spec
+// (right tag, carries children, never a DOM node) and renders the documented
+// matrix breadth; the visual half is the Playwright smoke
+// (scripts/visual/widget-spec-e2e.mjs).
 import { test, expect } from "bun:test";
 import type { ElementSpec } from "pc-ui";
 import {

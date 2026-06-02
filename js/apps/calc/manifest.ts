@@ -1,4 +1,4 @@
-// Calculator app manifest (Phase 3). Singleton tool app.
+// Calculator app manifest. Singleton tool app.
 export const manifest = {
   id: "calc",
   title: "Calculator",

@@ -1,5 +1,5 @@
-// Button widget — 9 variants × 3 sizes (spec §Widget catalog; Lessons-from-v1
-// #1: variants are non-optional, all 9 ship now).
+// Button widget — 9 variants × 3 sizes (spec §Widget catalog; all 9 variants
+// ship).
 //
 // A thin composition over the Box primitive: the variant matrix comes from
 // buttonRecipe (recipes/button.ts — declarative recipe, NOT a hand-rolled map);

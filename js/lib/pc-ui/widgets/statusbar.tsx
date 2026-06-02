@@ -1,6 +1,6 @@
 // Statusbar widget — the OS-standard footer for app windows (spec §UI
 // custom-elements; CLAUDE.md §UI primitives — every app window's footer goes
-// through this, never a bespoke `.app-statusbar` div). Phase 2 Task 6.
+// through this, never a bespoke `.app-statusbar` div).
 //
 // Composes the statusbarRecipe (recipes/statusbar.ts) over a Box. Density picks
 // the recipe's size axis; `selectable` opts inner text into user-select (for

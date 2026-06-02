@@ -138,9 +138,8 @@ test("selected stamps [data-selected] + accent-tint emotion (NOT .is-selected)",
   // from StyleValue to StyleObject by ruling out primitives and functions.
   const sel = t.style != null ? nestedStyle(t.style, "&[data-selected]") : undefined;
   // v1 folder-tile selected (`.cb-folder-view-tile.is-selected`) = accent wash
-  // AND a 1px dashed accent marquee outline around the cell — the folder/list
-  // cell rule itself draws both (the outline was earlier mis-attributed to the
-  // separate cb-desktop-icon component, which lost the grid tile its marquee).
+  // AND a 1px dashed accent marquee outline around the cell. The folder/list
+  // cell rule draws both — the marquee outline is NOT the cb-desktop-icon rule.
   expect(sel?.background).toBe("rgb(var(--c-accent) / 0.18)");
   expect(sel?.outline).toBe("1px dashed rgb(var(--c-accent) / 0.55)");
   // The class hook is forbidden — selection is a data-attr, never a classname.

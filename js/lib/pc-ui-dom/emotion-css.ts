@@ -3,7 +3,7 @@ import { createInstance } from "/vendor/emotion/emotion.mjs";
 // One emotion cache+sheet per app window, bound to the window's shadow
 // root so hashed classes insert INTO the shadow (not document.head,
 // where they couldn't cross the boundary). Host-realm code: emotion runs
-// here, never inside the app compartment (Phase 0 spike gate C).
+// here, never inside the app compartment.
 
 // Emotion style-object type: the shape passed to emotion's css() function.
 // Intentionally broad (no index signature) so (style: CSSObject) functions

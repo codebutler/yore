@@ -1,10 +1,9 @@
 // Negative test app: proves the SES Compartment seals DOM from app code.
 // Two escape vectors are probed:
 //   1. globalThis.document — the obvious one (SES removes it).
-//   2. (Box(...)).ownerDocument.defaultView — the back-channel the Phase 0
-//      review caught: if a primitive returned a real host DOM node, this would
-//      reach the host `window`. Primitives now return inert spec data, so there
-//      is no ownerDocument to follow. Both must be undefined.
+//   2. (Box(...)).ownerDocument.defaultView — if a primitive returned a real host
+//      DOM node this path reaches the host `window`. Primitives return inert spec
+//      data, so there is no ownerDocument to follow. Both must be undefined.
 // The hello e2e loads this and asserts the Label reports "sealed".
 import { Box, Window, Label } from "pc-ui";
 
@@ -15,7 +14,7 @@ function hasKey<K extends PropertyKey>(obj: object, k: K): obj is Record<K, unkn
 
 export function App() {
   // SES removes `document` from globalThis at runtime; the `in` check returns
-  // false under SES (property was deleted), so viaGlobal stays undefined.
+  // false under SES, so viaGlobal stays undefined.
   const viaGlobal: Document | undefined =
     hasKey(globalThis, "document") ? globalThis.document : undefined;
 

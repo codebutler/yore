@@ -1,7 +1,7 @@
-// Calculator engine — a pure 4-function pocket-calc state machine (Phase 3
-// Task 2). NO DOM / Solid / storage imports, so it unit-tests cleanly headless
-// (the project's "leaf logic is bun-tested" rule). The app (index.tsx) drives it
-// from button handlers and mirrors display() into a signal for reactive render.
+// Calculator engine — a pure 4-function pocket-calc state machine. NO DOM /
+// Solid / storage imports, so it unit-tests cleanly headless (the project's
+// "leaf logic is bun-tested" rule). The app (index.tsx) drives it from button
+// handlers and mirrors display() into a signal for reactive render.
 //
 // Standard HP/Casio-style behavior: a `display` register being typed into, a
 // pending `op`, and an `acc` (left-hand side). `=` applies the pending op;

@@ -8,16 +8,14 @@
 // — `tooltip(el, text)` from js/tooltip.js — which attaches the hover/focus
 // listeners DIRECTLY to the realized wrapper element.
 //
-// Why NOT the old `data-tooltip` attribute: that hook is read by the manager's
+// Why NOT the `data-tooltip` attribute: that hook is read by the manager's
 // GLOBAL document-level pointerover delegate (`installTooltipManager`), which
 // cannot see into an app's per-window shadow root — events retarget to the
 // shadow host, so `e.target.closest("[data-tooltip]")` never matches the
 // in-shadow element. pc-ui-dom apps render entirely inside such a shadow root,
-// so the attribute path was a SILENT no-op for every app tooltip. The
-// per-element API is the documented cross-shadow-boundary path (same fix the
-// vanilla apps use — slide/author.js, sheet/index.js — via tooltip(el, …)). The
-// manager lives system-side (DOM-host realm); this widget only declares the
-// association. No native `title`.
+// so the per-element API (`tooltip(el, text)`) is the correct cross-shadow-
+// boundary path. The manager lives system-side (DOM-host realm); this widget only
+// declares the association. No native `title`.
 //
 // Thin composition over Box. Pure data builder, no DOM (lives under
 // js/lib/pc-ui/).

@@ -1,9 +1,8 @@
 // The `pc-ui` module specifier (resolved by the SES module map).
-// Phase 1: the full 10-primitive port surface + styled() factory + the
-// foundation widgets (VStack/HStack/Grid, Label, Icon, Button, Tooltip) + the
-// real `Window` widget (chrome + drag/resize/min/max/close + lifecycle hooks +
-// cluster/dock wiring) + `AppRoot` (theme overrides + app context). The Phase-0
-// stub Window/AppRoot are gone (phase0-stubs.ts deleted, Task 8 Step 8).
+// Full primitive surface + styled() factory + foundation widgets (VStack/HStack/
+// Grid, Label, Icon, Button, Tooltip) + Window (chrome + drag/resize/min/max/
+// close + lifecycle hooks + cluster/dock wiring) + AppRoot (theme overrides +
+// app context).
 export {
   Box, Text, Image, Canvas, Input, TextArea, Checkbox, Radio, Range,
   NativeSelect, FileInput,
@@ -16,7 +15,7 @@ export type {
 export { defineRecipe, defineSlotRecipe } from "./recipe.ts";
 export type { RecipeConfig, RecipeProps, SlotRecipeConfig } from "./recipe.ts";
 
-// ── Foundation widgets (Phase 1) ─────────────────────────────────────────────
+// ── Foundation widgets ────────────────────────────────────────────────────────
 // Thin compositions over the primitives above. Each returns an inert ElementSpec.
 export { VStack, HStack, Grid } from "./widgets/stack.tsx";
 export type { StackProps, GridProps } from "./widgets/stack.tsx";
@@ -29,7 +28,7 @@ export type { ButtonProps, ButtonVariant, ButtonSize } from "./widgets/button.ts
 export { Tooltip, TooltipBubble, TOOLTIP_BUBBLE_STYLE } from "./widgets/tooltip.tsx";
 export type { TooltipProps, TooltipBubbleProps } from "./widgets/tooltip.tsx";
 
-// ── Phase 2 (Filer) navigation/data widgets ──────────────────────────────────
+// ── Navigation/data widgets ───────────────────────────────────────────────────
 export { Statusbar } from "./widgets/statusbar.tsx";
 export type { StatusbarProps } from "./widgets/statusbar.tsx";
 export { Sidebar, SidebarSection, SidebarItem } from "./widgets/sidebar.tsx";
@@ -147,11 +146,11 @@ export type { RichTextEditorProps } from "/js/lib/pc-ui-dom/widgets/rich-text-ed
 export { Webview } from "/js/lib/pc-ui-dom/widgets/webview.tsx";
 export type { WebviewProps } from "/js/lib/pc-ui-dom/widgets/webview.tsx";
 
-// The real Window widget (Phase 1 Task 8). It lives under pc-ui-dom/** because
-// its interaction wiring (drag/resize/min/max/close, window-manager
-// registration, cluster/dock reflow) needs the realized node — but it still
-// returns an inert ElementSpec, so this host-instantiated re-export hands the
-// app compartment a pure data builder, never a DOM node.
+// The Window widget lives under pc-ui-dom/** because its interaction wiring
+// (drag/resize/min/max/close, window-manager registration, cluster/dock reflow)
+// needs the realized node — but it still returns an inert ElementSpec, so this
+// host-instantiated re-export hands the app compartment a pure data builder,
+// never a DOM node.
 export { Window } from "/js/lib/pc-ui-dom/widgets/window.tsx";
 // windowPreview — the IDENTICAL window chrome as a pure inert spec (no WM
 // registration, position:relative), for the widget-parity gallery cell where the
@@ -160,10 +159,10 @@ export { Window } from "/js/lib/pc-ui-dom/widgets/window.tsx";
 export { windowPreview } from "/js/lib/pc-ui-dom/widgets/window.tsx";
 export type { WindowProps, WindowRef, WindowDocumentChrome } from "/js/lib/pc-ui-dom/widgets/window.tsx";
 
-// AppRoot (Phase 1 Task 8 Step 7) — optional app-level wrapper for theme CSS-var
-// overrides + app context. A pure widget (returns an inert Box spec). Apps that
-// don't override chrome simply return their Window directly; the system wraps it
-// in an implicit AppRoot({ id: manifestId }).
+// AppRoot — optional app-level wrapper for theme CSS-var overrides + app context.
+// A pure widget (returns an inert Box spec). Apps that don't override chrome
+// simply return their Window directly; the system wraps it in an implicit
+// AppRoot({ id: manifestId }).
 export { AppRoot } from "./widgets/app-root.tsx";
 export type { AppRootProps, ThemeOverride } from "./widgets/app-root.tsx";
 

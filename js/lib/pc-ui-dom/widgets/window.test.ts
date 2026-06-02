@@ -246,9 +246,10 @@ test("dragAnywhere is resolved on the chrome", () => {
 });
 
 test("dragAnywhere stamps data-wm-drag on the FRAME (not only the titlebar)", () => {
-  // The WM's composedPath() drag handler keys off data-wm-drag; without the
-  // frame stamp the flag was dead (a body drag found no key, and a
-  // noTitlebar+dragAnywhere window had no drag surface at all).
+  // The WM's composedPath() drag handler keys off data-wm-drag on the frame so a
+  // drag started anywhere in the window body is recognized — not just the
+  // titlebar. A noTitlebar+dragAnywhere window requires the frame stamp to have
+  // any drag surface.
   const w = Window({ ...base, dragAnywhere: true });
   expect(w.attrs?.["data-wm-drag"]).toBe(w.attrs?.["data-wm-key"]);
   // A normal window does NOT stamp the frame (only the titlebar is draggable).

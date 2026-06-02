@@ -37,8 +37,8 @@ export interface Size {
 export interface PlacementResult {
   x: number;
   y: number;
-  // The placement actually used — the side may differ from the request if it
-  // was flipped to avoid overflow; the alignment is preserved.
+  // The placement actually used — the side may differ from the request when
+  // flipped to avoid overflow; the alignment is preserved.
   placement: Placement;
 }
 

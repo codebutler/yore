@@ -1,7 +1,7 @@
-// Button recipe — the full variant matrix (spec §Widget catalog; Lessons-from-v1
-// #1: all 9 variants ship). This is the single source of the variant×base
-// composition the Button widget renders through (widget-variants-via-recipes:
-// declarative recipe, NOT hand-rolled per-widget if/else or lookup maps).
+// Button recipe — the full variant matrix (spec §Widget catalog; all 9 variants
+// ship). This is the single source of the variant×base composition the Button
+// widget renders through (widget-variants-via-recipes: declarative recipe, NOT
+// hand-rolled per-widget if/else or lookup maps).
 //
 // Shape note: the recipe owns baseStyle + the 9 `variants` (the variant axis).
 // SIZE is intentionally NOT a recipe axis here — defineRecipe applies sizes

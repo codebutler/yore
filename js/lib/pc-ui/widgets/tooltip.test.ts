@@ -4,10 +4,9 @@ import { Button } from "./button.tsx";
 
 // Spec-output tests: Tooltip wraps a child and carries the tooltip text on the
 // typed host channel (`spec.host.tooltip`) — NEVER a native title="" and NEVER
-// the old `data-tooltip` attribute (the global scraper that reads it can't see
-// into an app's per-window shadow root, so it was a silent no-op). The DOM impl
-// wires it via the system tooltip manager's per-element API; the actual floater
-// is a Playwright/system concern.
+// a `data-tooltip` attribute (the global scraper can't see into an app's per-
+// window shadow root). The DOM impl wires it via the system tooltip manager's
+// per-element API; the actual floater is a Playwright/system concern.
 
 test("Tooltip wraps the child and carries text on the host channel (no native title, no data-tooltip)", () => {
   const child = Button({ children: "Save" });

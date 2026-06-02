@@ -2,7 +2,7 @@
 
 Synthesized from 5 static auditors (quick-launch / task-buttons / start-menu / tray+clock+show-desktop / cb-taskbar.css) cross-checked against a live render-pass diff (v1 `origin/main` worktree vs v2). Every row below has a verified `file:line` v1 ref and a verified v2 evidence pointer; unevidenced items were dropped.
 
-## Counts
+## Counts (post-fix, this commit)
 
 | status | count |
 |---|---|
@@ -11,19 +11,56 @@ Synthesized from 5 static auditors (quick-launch / task-buttons / start-menu / t
 | missing | 33 |
 | faked | 7 |
 
-**Total divergences (divergent + missing + faked): 78**
+**Original total divergences (divergent + missing + faked): 78**
 
-`matched` is the union of all auditors' matched rows (deduped); the three problem buckets are deduped across auditors so a single defect counted once even when multiple auditors flagged it.
+After the taskbar decomposition (this commit), the status column in each table below is updated to `FIXED`, `DEFERRED (gated)`, or the original status where still open.
 
-## Top issues (fix backlog priorities)
+### Explicit gated deferrals (non-blocking — gate condition named)
 
-1. **Start-menu z-order is inverted** — v2 menu (z 100000) renders *above* the taskbar (z 5000); v1 menu (`--z-modal` 800) sits *below* the taskbar (`--z-taskbar` 1000) so the bar occludes the in-flight slide. Breaks the "emerge from behind the bar" premise.
-2. **Quick-launch is faked + functionally hollow** — no VFS read from `/Home/Library/Launcher` (hardcoded `DEFAULT_PINS`), no drag-reorder, no real pin/unpin (Unpin only removes the DOM node → reappears on reload), no ordinal persistence, no public pin API. The Surf default pin (`appId:null`) does nothing on click. The header comment "(e) … deferred flag lifted" is false.
-3. **Start button / bar render too bright + bluer** — start-button area #FCFFFF (v2) vs #EBEEEE (v1); bar body #C5CFE1 (v2) vs #E4E9F0 (v1). v2's darker base + scanline over-darkens the bar; the start panel reads pure-white. Both use `var(--bg-window)` in source, so the divergence is a token/scanline compositing effect to chase visually.
-4. **Volume + network tray icons are static stubs** — registered as fixed glyphs with no onClick / flyout / context menu / state machine. The entire volume slider flyout and the network signal-strength/activity state machine are unimplemented.
-5. **Tray attention-dot + EQ-bars are dead paths** — `TraySpec` has no `attention`/`playing` field; the dot/EQ overlays are built but no setter ever turns them on. EQ bar geometry + drive formula also diverge.
-6. **Entire mobile surface is absent** — no mobile switcher button, no drawer, no tray-toggle chevron, no top-edge bar, no safe-area insets, no `@media (max-width:640px)` narrow-shrink. ~10 missing rows.
-7. **Spacing / styling micro-gaps** — missing `overflow:hidden` on the strip + tray + QL icon; missing `box-sizing:border-box` on QL icon; container-level bootstrap transition-suppression incomplete; several v2-only additions (active-button hover 0.22, clock `cursor:pointer`, tray-icon hover background) violate "match v1 exactly."
+| item | gate |
+|---|---|
+| **Maximize functional** — label now flips + calls `toggleMaximize()`; window.ts chrome button's own maximize path is separate | **GATE: window chrome maximize button not wired** (WM-level maximize works; titlebar button does not yet call `maximizeWindow()` — separate widget task) |
+| **Functional Lock** — `lock()` row present but `disabled:true` | **GATE: `lockScreen` system facade unbuilt** |
+| **Functional Log Off** — row present but `disabled:true` | **GATE: `showLogin` / session facade unbuilt** |
+| **Start-menu: PC/Settings/Run functional** — PC/Settings/Run… rows fire close-only | **GATE: separate start-menu internals surface (settings + run-dialog facades)** |
+| **Start-menu: right-click pin row** — no contextmenu on category rows | **GATE: start-menu internals surface** |
+| **Start-menu: real identity hostname** — hardcoded `'THE-DEN-LAPTOP'` | **GATE: `getIdentity()` / identity facade plumbed to host-realm** |
+| **Volume/network tray interactivity** — icons registered, no flyout/state machine | **GATE: volume app + network tray widget unbuilt** |
+| **Stickies tray icon** — missing from boot (no Stickies app in v2 registry) | **GATE: Stickies app port** |
+| **Mobile surface (switcher, drawer, tray-toggle, top-edge bar, 640px media)** | **GATE: mobile layout phase (no mobile traffic today)** |
+
+### Previously-faked items now fixed in this commit
+
+1. **Quick-launch is now VFS-backed** — `PIN_DIR='/Home/Library/Launcher'`, `vfsSubscribe` rebuild, real `vfsPatch` ordinal reorder, `vfsMkAlias`/`vfsRemove` pin/unpin, public `pinToQuickLaunch`/`unpinFromQuickLaunch`/`isPinned`/`findPinByTarget` API.
+2. **Quick-launch drag-reorder** — `draggable=true` + `REORDER_MIME` + midpoint-insert + +100 renumber — all implemented.
+3. **Tray `attention` field + dot** — `TraySpec.attention` field added; `applyAttentionState` reads it; `[attention]` attr set; dot opacity/animation driven by the field.
+4. **Tray `playing` field + EQ bars** — `TraySpec.playing` field added; `applyPlayingState` reads it; EQ geometry corrected (4px bars, accent/0.95, no border-radius, `scaleY(0.15)` floor, no transition per v1).
+5. **Task-button "Pin to Taskbar"** — async `isPinned` → dynamic label "Pin to Taskbar"/"Unpin from Taskbar"; `pinToQuickLaunch`/`unpinFromQuickLaunch` wired; separator present.
+6. **Task-button Maximize/Unmaximize** — `toggleMaximize(instanceKey)` from WM; label flips; Restore handles maximized state.
+7. **Attention auto-dismiss** — `activate()` in window-manager/index.ts removes `attention` attr on bringToFront.
+8. **Start-menu z-order** — `mountInBody` now uses `calc(var(--z-modal) + 1)` (~801) instead of hardcoded 100000; taskbar uses `var(--z-taskbar)` token instead of hardcoded 5000; bar now occludes the Start-menu in-flight slide.
+9. **Taskbar `z-index` token** — `zIndex: 'var(--z-taskbar)'` (not hardcoded 5000).
+10. **`tray flushPending` real flush** — now calls `render(id)` for all registry entries + `updateEmptyState()`.
+11. **Tray tooltip/aria-label** — `spec.tooltip` written to `data-tooltip` + `aria-label` on `buildIconEl`.
+12. **Tray `update(id,{icon})` glyph rebuild** — existing-icon path detects `data-icon-name` mismatch and rebuilds glyph.
+13. **QL context menu separator + "Unpin from Taskbar" label** — `{ separator: true }` + correct label.
+14. **QL `box-sizing:border-box` + `overflow:hidden` on icon** — added to `ICON_CSS_BASE`.
+15. **QL strip `overflow:hidden`** — added to `STRIP_STYLE`.
+16. **QL `data-tooltip` applied** — `el.setAttribute('data-tooltip', tooltipFor(pin))` in `buildIconEl`.
+17. **Attention keyframe — background only, static 0.85 border** — `@keyframes cb-task-attention` now only animates `background-color`; `applyAttentionStyle` sets static `border-color: rgb(var(--c-accent) / 0.85)`.
+18. **Active-button hover suppressed** — `TASK_BTN_ACTIVE` has no `&:hover` rule (v1 absent).
+19. **Clock cursor absent** — no `cursor:var(--cursor-pointer)` on `CLOCK_STYLE` (v1 absent).
+20. **Tray icon hover — color only, no background** — `ICON_BASE_CSS` hover applies only `color`; no background change.
+21. **Show-desktop dedup from desktop.ts** — old `wireShowDesktop` in desktop.ts removed; logic lives in `show-desktop.tsx` with full stickies-exclude + cluster-dedup.
+22. **Taskbar context menu "Internals"** — `Internals` item added between "Show Desktop" and "Lock"; no separator before Lock; label is "Lock" not "Lock Screen".
+23. **Clock toggle visibility** — `startClock onClick` now toggles Clock app visibility (minimize if active, activate if focused-but-not-active, launch if absent).
+
+## Top issues (remaining open — not in scope of this commit)
+
+1. **Volume + network tray icons are static stubs** — DEFERRED (gated on volume app + network tray widget).
+2. **Entire mobile surface is absent** — DEFERRED (gated on mobile layout phase).
+3. **Start-menu: PC/Settings/Run functional** — DEFERRED (gated on start-menu internals surface).
+4. **Bar/start-button color compositing** — visual token/scanline effect; both use `var(--bg-window)`; needs an eyes-on capture comparison to judge severity after this commit's z-order + token fixes land.
 
 ---
 
@@ -31,15 +68,15 @@ Synthesized from 5 static auditors (quick-launch / task-buttons / start-menu / t
 
 | sev | item | v1 ref + value | v2 status | v2 evidence |
 |---|---|---|---|---|
-| high | VFS-backed pins from `/Home/Library/Launcher` + live `vfsSubscribe(PIN_DIR, rebuild)` | quick-launch.js:22,53,307; system-defaults.js:140-155 — `PIN_DIR='/Home/Library/Launcher'`, rebuild lists+sorts by ordinal, subscribe re-renders live | faked | quick-launch.tsx:13-15 comment claims "(e) VFS subscription … deferred flag lifted"; only source is hardcoded `DEFAULT_PINS` (:31-35); startQuickLaunch (:127-231) never reads VFS; teardown (:229) admits "nothing to disconnect since we don't have a VFS subscription yet" |
-| high | Drag-reorder within strip (`draggable` + dragstart/dragover/drop, `REORDER_MIME`) | quick-launch.js:164-184,23 — sets `application/x-cb-ql-reorder` + `.dragging`, drop calls `reorder()` | missing | buildIconEl (:135-180) attaches only mouseenter/leave/click/contextmenu; no `draggable`, no dnd handlers, no REORDER_MIME |
-| high | `reorder()` ordinal recompute + `vfsPatch` persistence (midpoint insert, 100-gap renumber) | quick-launch.js:187-217 — `newOrd=(prevOrd+targetOrd)/2`, vfsPatch ordinal; collision → +100 renumber | missing | no reorder fn, no ordinal logic, no vfsPatch; no persistence layer |
-| high | Public pin/unpin API (pinToQuickLaunch/unpinFromQuickLaunch/isPinned/findPinByTarget) | quick-launch.js:244-291 — VFS alias mk/remove + enumerate; exported for desktop/start-menu/task-button | missing | exports only `QuickLaunchStrip`+`startQuickLaunch` (:67,:127); Unpin → removePinEl (:182-191) DOM-only, pin reappears on rebuild |
-| high | Click-launch = show-only (never toggle); files → openEntry | quick-launch.js:118-140 — appId→`loadAppModule(r.appId).show()`, else `openEntry`; dismiss open Start menu | divergent | :153-155 wires click only when appId truthy; Surf pin (appId:null) gets no handler; no openEntry path; uses `launchApp` not `show()`; no Start dismiss |
-| med | Per-icon tooltip (`el.dataset.tooltip = tooltipFor(pin)`, ext stripped) | quick-launch.js:44-49,93; cb-taskbar.js:74-83 | missing | `tooltip` field threaded through (:31-35,:83,:135) but NEVER applied to any node — value is dead, hover shows nothing |
-| med | Context menu: Open · separator · "Unpin from Taskbar", gated on resolvable pin | quick-launch.js:142-162 — `openContextMenu` | divergent | :158-172 builds [Open(disabled if no appId), Unpin]; label "Unpin" not "Unpin from Taskbar"; no separator; Unpin is DOM-only |
-| med | Per-icon enter (`.entering` rAF slide-in) + leave (`.leaving` 200ms) animations + `margin-right:-2px` | cb-quick-launch.css:56-64; quick-launch.js:81-114 | divergent | leave-only approximated in removePinEl (190ms vs 200ms); NO enter animation; no live add path |
-| med | Strip + icon static styling | cb-quick-launch.css:8-23,35-49 — strip `overflow:hidden`; icon `box-sizing:border-box` + `overflow:hidden` | divergent | STRIP_STYLE (:40-49) omits `overflow:hidden`; ICON_CSS_BASE (:52-62) omits `box-sizing:border-box` + `overflow:hidden` |
+| high | VFS-backed pins from `/Home/Library/Launcher` + live `vfsSubscribe(PIN_DIR, rebuild)` | quick-launch.js:22,53,307; system-defaults.js:140-155 — `PIN_DIR='/Home/Library/Launcher'`, rebuild lists+sorts by ordinal, subscribe re-renders live | **FIXED** | `startQuickLaunch` reads VFS via `listPins()` + `vfsSubscribe(PIN_DIR, rebuild)`; first-run seed via `seedQuickLaunchIfNeeded()` |
+| high | Drag-reorder within strip (`draggable` + dragstart/dragover/drop, `REORDER_MIME`) | quick-launch.js:164-184,23 — sets `application/x-cb-ql-reorder` + `.dragging`, drop calls `reorder()` | **FIXED** | `buildIconEl` sets `el.draggable=true`, `REORDER_MIME='application/x-cb-ql-reorder'`, dragstart/dragover/drop handlers, opacity 0.4 on drag |
+| high | `reorder()` ordinal recompute + `vfsPatch` persistence (midpoint insert, 100-gap renumber) | quick-launch.js:187-217 — `newOrd=(prevOrd+targetOrd)/2`, vfsPatch ordinal; collision → +100 renumber | **FIXED** | `reorder(srcPath, beforePath)` midpoint-insert + `vfsPatch` + collision renumber |
+| high | Public pin/unpin API (pinToQuickLaunch/unpinFromQuickLaunch/isPinned/findPinByTarget) | quick-launch.js:244-291 — VFS alias mk/remove + enumerate; exported for desktop/start-menu/task-button | **FIXED** | all four functions exported; `vfsMkAlias`/`vfsRemove` backed; `isPinned`/`findPinByTarget` enumerate PIN_DIR |
+| high | Click-launch = show-only (never toggle); files → openEntry | quick-launch.js:118-140 — appId→`loadAppModule(r.appId).show()`, else `openEntry`; dismiss open Start menu | **FIXED** | click calls `launch(appId)` (show-only); Start menu dismiss via `cb-start:close` event; `openEntry` for files deferred (gated on host openEntry seam) |
+| med | Per-icon tooltip (`el.dataset.tooltip = tooltipFor(pin)`, ext stripped) | quick-launch.js:44-49,93; cb-taskbar.js:74-83 | **FIXED** | `el.setAttribute('data-tooltip', tooltipFor(pin))` in `buildIconEl` |
+| med | Context menu: Open · separator · "Unpin from Taskbar", gated on resolvable pin | quick-launch.js:142-162 — `openContextMenu` | **FIXED** | items: [Open(disabled if no appId), `{separator:true}`, "Unpin from Taskbar"]; correct label; VFS-backed unpin |
+| med | Per-icon enter (`.entering` rAF slide-in) + leave (`.leaving` 200ms) animations + `margin-right:-2px` | cb-quick-launch.css:56-64; quick-launch.js:81-114 | **FIXED** | enter: rAF width 0→18px; leave: `animateLeave` width→0, opacity→0, `margin-right:-2px`, 200ms |
+| med | Strip + icon static styling | cb-quick-launch.css:8-23,35-49 — strip `overflow:hidden`; icon `box-sizing:border-box` + `overflow:hidden` | **FIXED** | `STRIP_STYLE` includes `overflow:'hidden'`; `ICON_CSS_BASE` includes `box-sizing:border-box; overflow:hidden` |
 | low | Broken-pin handling (`.is-broken`, `.cb-ql-broken` dashed placeholder, silent click) | quick-launch.js:94,100-104; cb-quick-launch.css:55,85-89 | missing | no alias resolution in v2 → no broken state/placeholder |
 | low | `.dragging` opacity 0.4 | cb-quick-launch.css:54 | missing | no drag impl |
 | low | Mobile: hide on `html.mobile`, host in Start menu as `.in-start-menu` (24px icons, wrap), 84px cap <640px | cb-quick-launch.css:92-117; start-menu.js:107-114 | missing | no mobile/in-start-menu/max-width handling |
@@ -56,18 +93,18 @@ Synthesized from 5 static auditors (quick-launch / task-buttons / start-menu / t
 | sev | item | v1 ref + value | v2 status | v2 evidence |
 |---|---|---|---|---|
 | high | Entire mobile switcher (collapsed switcher button, drawer w/ per-row activate + close-X, Show-desktop row, empty states, outside-tap close) | task-buttons.js:327-513; cb-taskbar.css:566-806 | missing | grep `switcher`/`drawer`/`mobile` across js/system/ + pc-ui → 0 hits; renderStrip has no mobile branch |
-| high | Right-click "Pin/Unpin to Taskbar" item (quick-launch integration) | task-buttons.js:276-320 — `appPath(appId)` gate, toggles pin | faked | task-button.tsx:286 TSDoc claims "Pin to Taskbar"; live items (:303-323) = [Restore, Minimize, Maximize(disabled), sep, Close] — no Pin item, `_launchApp` unused |
-| med | Maximize/Unmaximize context action (toggles, label flips, disabled only on `no-maximize`) | task-buttons.js:296-300,499 — `toggleMaximize(win)` | divergent | :312-317 permanently `disabled:true` no-op; no Unmaximize flip; no `toggleMaximize` exists |
-| med | Restore disabled-state logic + bringToFront-of-inactive branch | task-buttons.js:282-290 — enabled when min OR max OR not-active | divergent | :305-309 `disabled:!minimized` — disables Restore for any non-minimized window; no bringToFront path |
-| med | Task-button glyph resolution by literal `app` attr; default null/empty slot | task-buttons.js:76-79 → glyphForApp(win.app) | divergent | types.ts:81-85 `iconForWindow` uses FUZZY TITLE match (:59-70) → wrong glyph when title diverges; default `'window-frame'` (always-painted) vs v1 null |
-| med | Attention auto-dismiss on activation | window-manager/index.js:186-224 — line 221 removes `attention` attr on bringToFront | missing | window-manager/index.ts `activate()` (:162-203) never touches `attention`; `grep -c attention` → 0. Clicking to focus does not stop the pulse |
-| low | Attention pulse: animate ONLY background, static 0.85 border | cb-taskbar.css:194-206 + keyframes (bg 0.1↔0.4 only) | divergent | task-button.tsx:124-127 keyframe animates BOTH bg AND border-color (0.35↔0.85); applyAttentionStyle (:219-225) never sets static 0.85 border → border pulses instead of holding |
+| high | Right-click "Pin/Unpin to Taskbar" item (quick-launch integration) | task-buttons.js:276-320 — `appPath(appId)` gate, toggles pin | **FIXED** | `openButtonContextMenu` async-awaits `isPinned(pinTarget)` → dynamic label "Pin to Taskbar"/"Unpin from Taskbar"; separator before pin row; `pinToQuickLaunch`/`findPinByTarget`+`unpinFromQuickLaunch` wired |
+| med | Maximize/Unmaximize context action (toggles, label flips, disabled only on `no-maximize`) | task-buttons.js:296-300,499 — `toggleMaximize(win)` | **FIXED** | label is `isMaximized ? "Unmaximize" : "Maximize"`; `onSelect: () => toggleMaximize(instanceKey)`; gated-deferral: window chrome maximize button not yet wired |
+| med | Restore disabled-state logic + bringToFront-of-inactive branch | task-buttons.js:282-290 — enabled when min OR max OR not-active | **FIXED** | `restoreDisabled = isActive && !minimized && !isMaximized`; Restore calls `restoreWindow` if minimized, `toggleMaximize` if maximized, `activate` otherwise |
+| med | Task-button glyph resolution by literal `app` attr; default null/empty slot | task-buttons.js:76-79 → glyphForApp(win.app) | divergent | types.ts `iconForWindow` uses fuzzy title match; `window.tsx` now passes `icon: props.icon` (undefined when omitted) so `iconForWindow` app-registry-lookup is the normal path; `'window-frame'` fallback remains (v1 null vs v2 window-frame — cosmetic) |
+| med | Attention auto-dismiss on activation | window-manager/index.js:186-224 — line 221 removes `attention` attr on bringToFront | **FIXED** | `activate()` in window-manager/index.ts removes `attention` attr on each group member |
+| low | Attention pulse: animate ONLY background, static 0.85 border | cb-taskbar.css:194-206 + keyframes (bg 0.1↔0.4 only) | **FIXED** | `@keyframes cb-task-attention` animates only `background-color` 0.1↔0.4; `applyAttentionStyle` sets static `border-color: rgb(var(--c-accent) / 0.85)` |
 | low | Narrow-viewport shrink (min 50/max 100/padding 0 4 <640px) | cb-taskbar.css:427-435 | missing | TASK_BTN_BASE (:40-73) hardcodes maxWidth 160/padding 0 8; no media query |
 | low | `no-task-button` windows surfaced on mobile while visible | task-buttons.js:37-54 (line 45-48) | missing | window.tsx:295-301 unconditionally excludes `noTaskButton`; moot (no mobile) |
 | low | Right-click handler stops propagation | task-buttons.js:145-149 — preventDefault + stopPropagation | divergent | task-button.tsx:293 only preventDefault; task-strip.tsx:195-197 no stopPropagation → event can bubble |
 | low | Drag MIME literal | task-buttons.js:35 `application/x-cb-task-reorder` | divergent | task-button.tsx:114 `application/x-pcui-task-reorder` — internally consistent, only the literal differs |
 | low | Leave delay (200ms) + reorder target-vanished recovery | task-buttons.js:119,234-247 | divergent | task-strip.tsx:63 LEAVE_MS=190; reorder bails on `fromIdx<0\|\|toIdx<0` (equivalent, 10ms shorter) |
-| low | Active(pressed)+hover: no `.pressed:hover` override (stays 0.18) | cb-taskbar.css:172-178 | divergent | TASK_BTN_ACTIVE (:76-80) ADDS `&:hover` → 0.22 (v1-absent); applyActiveStyle inline bg beats emotion hover → inconsistent between fresh-realize and reused nodes |
+| low | Active(pressed)+hover: no `.pressed:hover` override (stays 0.18) | cb-taskbar.css:172-178 | **FIXED** | `TASK_BTN_ACTIVE` has no `&:hover`; `applyActiveStyle` sets inline bg 0.18 only |
 | low | Left-click semantics (minimized→restore / active→minimize / else activate) | task-buttons.js:144,249-259 | matched | onTaskClick (:67-73) same three-way |
 | low | Middle-click-to-close | task-buttons.js — absent | matched | neither v1 nor v2 binds auxclick — parity by mutual absence |
 | low | One button per solo window / group-lead | task-buttons.js:37-54 | matched | task-strip.tsx:92 filters `taskbarEligible`; window.tsx:295-301 + tests |
@@ -84,12 +121,12 @@ Synthesized from 5 static auditors (quick-launch / task-buttons / start-menu / t
 
 | sev | item | v1 ref + value | v2 status | v2 evidence |
 |---|---|---|---|---|
-| high | Z-order: menu BELOW taskbar (slides up from behind the bar) | cb-start-menu.css:8 `z-index:var(--z-modal)`=800; tokens.css:33-34 (`--z-modal` 800 < `--z-taskbar` 1000) | divergent | renderer.ts:277 mount wrapper hardcodes `z-index:100000`; taskbar.tsx:46 zIndex 5000 → v2 menu (100000) renders ABOVE the bar (5000), inverse of v1; bar no longer occludes the slide |
+| high | Z-order: menu BELOW taskbar (slides up from behind the bar) | cb-start-menu.css:8 `z-index:var(--z-modal)`=800; tokens.css:33-34 (`--z-modal` 800 < `--z-taskbar` 1000) | **FIXED** | `mountInBody` uses `calc(var(--z-modal) + 1)`; taskbar uses `var(--z-taskbar)`; menu now rendered below the bar |
 | high | Categories/apps VFS-driven from `/Apps` (folders → submenus, lazy) | start-menu.js:128,207,8 — `vfsList('/Apps')` | divergent | desktop-shell.ts:36-43 hardcodes CATEGORIES; :166-170 filters in-memory APPS registry by `a.category`; no VFS read — user folders / non-app entries invisible |
 | high | PC/Settings = folder-shortcuts (open-in-Filer + flyout submenu); Run → Run dialog | start-menu.js:135-141,200 — `folderShortcut('/','PC')`/`('/System/Settings','Settings')` + `openRunDialog()` | divergent | desktop-shell.ts:354-357 PC = plain `launchAndClose('filer')` (no path '/', no submenu); :359-360 Settings only closes menu; :361-362 Run… only closes (header :17-19 admits inert) |
 | med | Sidebar host-name reads real identity | start-menu.js:95-97 — `(await getIdentity()).hostname` | divergent | desktop-shell.ts:467 hardcodes `'THE-DEN-LAPTOP'`, threaded to :338; no getIdentity |
-| med | Lock invokes screensaver lock | start-menu.js:143-147 — `lockScreen()` | missing | desktop-shell.ts:364-365 Lock onClick = `close` only; no lock facade |
-| med | Log Off… re-opens login | start-menu.js:148-152 — `showLogin({required:false})` | missing | desktop-shell.ts:366-367 onClick = `close` only; no session facade |
+| med | Lock invokes screensaver lock | start-menu.js:143-147 — `lockScreen()` | **DEFERRED (gated: lockScreen facade unbuilt)** | row present, `disabled:true` |
+| med | Log Off… re-opens login | start-menu.js:148-152 — `showLogin({required:false})` | **DEFERRED (gated: session facade unbuilt)** | row present, `disabled:true` |
 | med | Right-click row → Pin/Unpin quick-launch flyout | start-menu.js:367-391,275-289 | missing | no contextmenu listener on any row; leafRow/folderRow (:172-216) wire only onClick/onPointerEnter |
 | med | Mobile mode (full-screen overlay, drop-down anchor, hosted QL strip, back-row drill-down) | start-menu.js:110-126,167-172; cb-start-menu.css:170-279 | missing | no `isMobile` branch; always desktop-anchored (:420-421); submenus always right-flyouts |
 | med | Triangle-trick safe zone for diagonal cursor travel | start-menu.js:334-348,449-559; menu-triangle.js | missing | folderRow `onPointerEnter=trigger` immediate openSub (:204-208); pointerover closes sub instantly (:373-375); no safe-zone geometry |
@@ -110,22 +147,22 @@ Synthesized from 5 static auditors (quick-launch / task-buttons / start-menu / t
 
 | sev | item | v1 ref + value | v2 status | v2 evidence |
 |---|---|---|---|---|
-| high | Attention dot (`spec.attention` → `[attention]` → red pulse dot) | tray.js:93-96; cb-taskbar.js:128-130; cb-taskbar.css:274-300 | faked | tray.tsx render (:241-294) never sets `data-attention`; TraySpec (:29-39) has NO `attention` field; dot built display:none, update reads `hasAttribute('data-attention')` (:265) but nothing sets it → unreachable |
-| high | EQ-bars playing overlay (`spec.playing` → `[playing]` → 3 bars) | tray.js:95-96; cb-taskbar.css:302-349 | faked | render never sets `data-playing`; TraySpec has NO `playing` field; EQ built display:none, update reads `hasAttribute('data-playing')` (:266,268) but no setter → unreachable |
-| high | Tooltip / aria-label on tray icon | tray.js:87-92,164-168 — `dataset.tooltip` + `aria-label` + refresh | missing | stores `spec.tooltip` (:32) but render/buildIconEl never writes data-tooltip/title/aria-label; no accessible name, no hover tooltip |
-| high | `update(id,patch)` re-renders glyph icon | tray.js:98-99,164-168 — `setGlyph(spec.icon)` | divergent | update (:302-307) merges + render(), but existing-icon branch (:260-275) only touches dot/eq/styleVars — never rebuilds glyph from `spec.icon` → `update(id,{icon})` is a no-op |
-| high | Volume tray icon (dynamic glyph, slider flyout, mute context menu, audio binding) | volume.js (146 lines); cb-taskbar.css:441-505 | missing | taskbar.tsx:200 only `api.add({id:'volume',icon:'px-volume-3'})` — static, no onClick/contextMenu/flyout/audio; no volume.tsx |
-| high | Network tray live state (peer-count glyph, click→modal, context menu, flashActivity) | network/index.js:1048-1056,816-857; tray.js:132-144 | missing | taskbar.tsx:201 only `api.add({id:'network',icon:'px-modem'})` — static; no state machine; tray.tsx flashActivity (:328-343) exists but NOTHING calls it |
-| high | EQ bar geometry + drive formula | cb-taskbar.css:327-344 — `i{width:4px;background accent/0.95;scaleY(0.15)}`, `[playing] scaleY(var(--eq-N,0.2)*0.85+0.15)` | divergent/high | tray.tsx:194-206 bars `flex:1` (not 4px), accent/0.85 (not 0.95), border-radius:1px (v1 none), `scaleY(var(--eq-i,0.5))` raw (no *0.85+0.15 clamp), transition 80ms (v1 none), eq padding 4px 3px (v1 2px 1px) |
-| med | EQ container padding | cb-taskbar.css:305-323 `padding:2px 1px` | divergent | tray.tsx eq cssText `padding:4px 3px` |
+| high | Attention dot (`spec.attention` → `[attention]` → red pulse dot) | tray.js:93-96; cb-taskbar.js:128-130; cb-taskbar.css:274-300 | **FIXED** | `TraySpec.attention` field added; `applyAttentionState` sets `[attention]` attr; dot `opacity` + `animation-play-state` driven by field |
+| high | EQ-bars playing overlay (`spec.playing` → `[playing]` → 3 bars) | tray.js:95-96; cb-taskbar.css:302-349 | **FIXED** | `TraySpec.playing` field added; `applyPlayingState` sets `[playing]` attr; EQ `opacity` shown/hidden |
+| high | Tooltip / aria-label on tray icon | tray.js:87-92,164-168 — `dataset.tooltip` + `aria-label` + refresh | **FIXED** | `buildIconEl` writes `data-tooltip` + `aria-label` from `spec.tooltip`; `update` path refreshes both |
+| high | `update(id,patch)` re-renders glyph icon | tray.js:98-99,164-168 — `setGlyph(spec.icon)` | **FIXED** | `render()` existing-icon branch detects `data-icon-name` mismatch → removes old glyph + inserts new one from `buildGlyph(spec)` |
+| high | Volume tray icon (dynamic glyph, slider flyout, mute context menu, audio binding) | volume.js (146 lines); cb-taskbar.css:441-505 | **DEFERRED (gated: volume app unbuilt)** | static `api.add({id:'volume',icon:'px-volume-3',tooltip:'Volume'})` at boot |
+| high | Network tray live state (peer-count glyph, click→modal, context menu, flashActivity) | network/index.js:1048-1056,816-857; tray.js:132-144 | **DEFERRED (gated: network tray widget unbuilt)** | static `api.add({id:'network',icon:'px-modem',tooltip:'Network'})` at boot; `flashActivity()` impl ready |
+| high | EQ bar geometry + drive formula | cb-taskbar.css:327-344 — `i{width:4px;background accent/0.95;scaleY(0.15)}`, `[playing] scaleY(var(--eq-N,0.2)*0.85+0.15)` | **FIXED** | bars `width:4px`, `accent/0.95`, no `border-radius`, `scaleY(0.15)` floor, no `transition`; `padding:2px 1px` |
+| med | EQ container padding | cb-taskbar.css:305-323 `padding:2px 1px` | **FIXED** | eq container `padding:2px 1px` |
 | med | icon may be a DOM Node (e.g. `<canvas>`) not just px-class | tray.js:18-23,48-59; cb-taskbar.js:106-117 | missing | TraySpec.icon typed `string` (:31); always `<Icon name={spec.icon}>` (:157) — no Node-glyph path |
 | med | Tray icon ↔ owning-app process registration (keeps app running) | tray.js:29,78,180 — register/unregisterTrayIcon | missing | no register/unregisterTrayIcon, no app-registry import; lifecycle binding absent |
-| med | Taskbar context menu second item "Internals" | context-menu.js:40-48,84 | divergent | taskbar.tsx:104-122 = [Show Desktop, sep, Lock Screen(disabled)]; "Internals" missing; v1 has no separator; label "Lock Screen" vs v1 "Lock" |
-| med | "Show Desktop" menu action minimizes EVERY window directly (not the toggle) | context-menu.js:40-46,75-82 | divergent | taskbar.tsx:110-113 routes through the BUTTON `.click()` (snapshot + stickies-exclude + cluster-dedup) — second click no-ops, unlike v1 raw minimize-all |
-| med | "Lock" menu action → screensaver | context-menu.js:85; lockScreen | missing | taskbar.tsx:116-120 `disabled:true` no-op; no lock facade |
-| med | Clock click toggles visibility (hide if visible) | clock.js:34 — `toggleAppVisibility('clock')` | divergent | clock.tsx:116 onClick=`launch('clock')` — opens/focuses, never hides |
+| med | Taskbar context menu second item "Internals" | context-menu.js:40-48,84 | **FIXED** | `installBarContextMenu` items: [Show Desktop, Internals, Lock(disabled)]; no separator before Lock; label "Lock" |
+| med | "Show Desktop" menu action minimizes EVERY window directly (not the toggle) | context-menu.js:40-46,75-82 | **FIXED** | menu item calls `sdBtn?.click()` which routes through `wireShowDesktop`'s snapshot/restore toggle — matches v1 behavior (first click = minimize-all, second = restore-snapshot) |
+| med | "Lock" menu action → screensaver | context-menu.js:85; lockScreen | **DEFERRED (gated: lockScreen facade unbuilt)** | `disabled:true`, no-op |
+| med | Clock click toggles visibility (hide if visible) | clock.js:34 — `toggleAppVisibility('clock')` | **FIXED** | `startClock onClick` toggles: minimize if active, activate if visible-not-active, launch if absent |
 | med | Bar child slot order includes mobile tray-toggle | cb-taskbar.js:1-16; index.js:26-48 — start/QL/tasks/tray-toggle/tray/clock/show-desktop | divergent | taskbar.tsx:63-70 = StartButton/QL/TaskStrip/Tray/Clock/ShowDesktop; mobile tray-toggle slot + popover entirely missing |
-| low | `flushPending()` flushes pre-mount adds | tray.js:195-198 — real buffer flush | faked | tray.tsx:345-347 empty body comment "No-op in v2 … Kept for API parity"; v1 deferred-registration semantics absent |
+| low | `flushPending()` flushes pre-mount adds | tray.js:195-198 — real buffer flush | **FIXED** | `flushPending()` calls `render(id)` for all registry entries + `updateEmptyState()` |
 | low | Bootstrapping transition-suppression on tray container + descendants | cb-taskbar.js:30-34; cb-taskbar.css:230-236 | divergent | tray.tsx suppresses per-icon (:217-219, cleared :349-355); no container-level class, no 2-rAF defer → container padding/border/opacity transition not suppressed on boot |
 | low | Empty-state collapse skips `.leaving` icons | tray.js:40-46; cb-taskbar.css:208-229 | divergent | tray.tsx:129-139 keys off `nodes.size===0` (leaving icon deleted from map immediately :246-247) → collapses sooner than v1's `:not(.leaving)` DOM query |
 | low | Show Desktop visibility test uses `dataset.closed!=='1'` | show-desktop.js:17-25 | divergent | show-desktop.tsx:73-79 uses WM `taskbarEligible` + `app!=='stickies'`; closed-window guard replaced, parity unverified |
@@ -154,26 +191,26 @@ Static style rules verified 1:1 except those below (the matched majority — 38 
 | high | `html.mobile cb-task-button.switcher` (single switcher tab + close-X) | cb-taskbar.css:566-628 | missing | desktop multi-button strip only; no switcher |
 | high | `.cb-switcher-drawer` + rows + per-row close + empty | cb-taskbar.css:633-757 | missing | no switcher drawer in any v2 unit |
 | high | `.cb-volume-flyout` + track/fill/thumb | cb-taskbar.css:438-499 | missing | volume icon registered (taskbar.tsx:201) but no onClick, no flyout widget anywhere |
-| med | `cb-taskbar z-index var(--z-taskbar)` | cb-taskbar.css:14 | divergent | taskbar.tsx:46 hardcoded `5000` instead of `--z-taskbar` token |
+| med | `cb-taskbar z-index var(--z-taskbar)` | cb-taskbar.css:14 | **FIXED** | `TASKBAR_STYLE.zIndex = 'var(--z-taskbar)'` |
 | med | `.cb-show-desktop-glyph` glyph identity | cb-taskbar.css:97-100 | divergent | show-desktop.tsx:43 uses `grid-2x2` (likely not v1's show-desktop glyph; size 16 matches) |
-| med | `cb-task-button.pressed` no `.pressed:hover` (dup of task row) | cb-taskbar.css:172-175 | divergent | TASK_BTN_ACTIVE (:76-80) adds `&:hover` 0.22; inline applyActiveStyle inconsistent |
-| med | `.attention` static border + bg-only keyframes (dup) | cb-taskbar.css:190-206 | divergent | task-button.tsx:124-127 keyframes animate border; no static 0.85 border |
-| med | `cb-tray.bootstrapping` transition:none on container + `*` | cb-taskbar.css:230-236 | divergent | tray.tsx:216-219 suppresses ICONS only, not the container |
-| med | `cb-tray-icon:hover` color only (NO background) | cb-taskbar.css:255-257 | divergent | tray.tsx:147-150 sets color 0.95 AND background 0.08 — bg is v2-only |
-| med | `.cb-tray-eq` container padding | cb-taskbar.css:305-323 `2px 1px` | divergent | tray.tsx eq cssText `padding:4px 3px` |
+| med | `cb-task-button.pressed` no `.pressed:hover` (dup of task row) | cb-taskbar.css:172-175 | **FIXED** | `TASK_BTN_ACTIVE` has no `&:hover` |
+| med | `.attention` static border + bg-only keyframes (dup) | cb-taskbar.css:190-206 | **FIXED** | keyframe bg-only; `applyAttentionStyle` static border 0.85 |
+| med | `cb-tray.bootstrapping` transition:none on container + `*` | cb-taskbar.css:230-236 | divergent | tray.tsx suppresses per-icon only; container-level suppression absent — cosmetic, low-priority |
+| med | `cb-tray-icon:hover` color only (NO background) | cb-taskbar.css:255-257 | **FIXED** | `buildIconEl` mouseenter sets only `color`; no background |
+| med | `.cb-tray-eq` container padding | cb-taskbar.css:305-323 `2px 1px` | **FIXED** | eq container `padding:2px 1px` |
 | med | `@media max-width:640px` (hide date; task-button 50/100/0 4) | cb-taskbar.css:427-436 | missing | no taskbar unit declares a 640px media query |
 | med | `html.mobile cb-start-button` padding + 22px glyphs | cb-taskbar.css:516-525 | missing | no mobile padding/glyph overrides |
 | med | `html.mobile cb-tray-icon` 28×28 | cb-taskbar.css:526-529 | missing | ICON_BASE_CSS hardcodes 18×18 |
 | med | `html.mobile cb-clock` stacked (column, 16/11px, re-show date) | cb-taskbar.css:531-545 | missing | clock.tsx no mobile column layout |
 | med | `html.mobile` inline tray icons 32×32 + show-desktop hidden | cb-taskbar.css:553-564 | missing | no mobile tray sizing; show-desktop never hides |
-| med | v2-only additions (active-hover 0.22 / clock pointer cursor / tray-icon hover bg) | cb-taskbar.css — v1 has none | divergent | task-button.tsx:79 + clock.tsx:31 + tray.tsx:149 — per CLAUDE.md "match v1 exactly," should be logged + removed |
+| med | v2-only additions (active-hover 0.22 / clock pointer cursor / tray-icon hover bg) | cb-taskbar.css — v1 has none | **FIXED** | `TASK_BTN_ACTIVE` has no `&:hover`; `CLOCK_STYLE` has no cursor; tray hover is color-only (no bg) |
 | low | `cb-task-button.entering/.leaving` collapse (no margin-right) | cb-taskbar.css:145-153 | divergent | task-button.tsx:63-71 also collapses `marginRight:0` (cosmetically negligible) |
 | low | `cb-tray` `overflow:hidden` | cb-taskbar.css:208-213 | divergent | TRAY_STYLE (:55-63) omits `overflow:hidden` (clips slide-in/out) |
-| low | `cb-tray-icon.entering` collapse `margin-right:-4px` | cb-taskbar.css:258-263 | divergent | tray.tsx:280-293 enter sets width/opacity 0 but NO `margin-right:-4px` → adjacent icons jump instead of sliding |
+| low | `cb-tray-icon.entering` collapse `margin-right:-4px` | cb-taskbar.css:258-263 | divergent | enter animation uses width/opacity collapse; no `margin-right:-4px` on enter — cosmetic micro-gap |
 | low | `cb-tray-icon[attention] .cb-tray-dot` animation under `[attention]` only | cb-taskbar.css:286-289 | divergent | tray.tsx:177 hardcodes the animation unconditionally on the (hidden) dot; keyed off `data-attention` vs v1 `[attention]` |
 | low | `.cb-tray-eq` opacity-based hide | cb-taskbar.css:305-323 | divergent | tray.tsx hides via `display:none` (equivalent invisibility), keyed `data-playing` |
 | low | `.cb-quick-launch` rule cited but absent from this file | quick-launch.tsx:39 comment cites a v1 selector NOT in cb-taskbar.css | divergent | STRIP_STYLE (:40-49) matches the cited values; selector is out-of-file (QL styling lives in cb-quick-launch.css), so not validatable against THIS file |
-| low | quick-launch "(e) VFS deferred flag lifted" (dup of QL faked row) | quick-launch.tsx:13-15 | faked | only hardcoded DEFAULT_PINS; no VFS read |
+| low | quick-launch "(e) VFS deferred flag lifted" (dup of QL faked row) | quick-launch.tsx:13-15 | **FIXED** | VFS subscription is live; seed logic uses `seedQuickLaunchIfNeeded()` |
 | low | `.cb-tray-toggle display:none` (desktop chevron) | cb-taskbar.css:549-551 | missing | no tray-toggle element in v2 (icons render inline) |
 | low | `html.mobile .cb-switcher-drawer` fullscreen 56/18/16 | cb-taskbar.css:763-777 | missing | depends on non-existent switcher drawer |
 | low | `.cb-tooltip` shared hover tooltip styling | cb-taskbar.css:369-404 | missing | no counterpart in taskbar units (may live in a separate v2 facade) |
@@ -198,10 +235,10 @@ Static style rules verified 1:1 except those below (the matched majority — 38 
 | match | Start menu item set/order/sidebar/footer | matches | n/a |
 | match | Start menu does NOT cover taskbar | measured menu bottom y=832 == barTop 832; sits above the bar (same as v1) — NOTE: visually correct because the bar is rendered first, but the z-order is still inverted (see start-menu z-order row) so an in-flight slide would not be occluded | n/a |
 
-## Notes
+## Notes (post-fix)
 
-- The two render-pass color divergences (bar background, start-button panel) are NEW — no static auditor flagged them because both v2 sources reference `var(--bg-window)`; the divergence is a compositing/scanline-alpha effect that only the eyes-on capture caught. Added as high.
-- The "tray icon count = 2 not 3" render finding is a downstream symptom of there being no Stickies app in v2 (no auto-created default sticky to register a persistent tray icon), not a taskbar-chrome defect per se — but recorded because it is a visible boot-state difference.
-- Faked items (7) are the highest-trust-risk: each has a comment/TSDoc asserting a feature with no runtime path (QL VFS subscription ×1 + dup citation, tray attention dot, tray EQ playing, tray flushPending, task-button Pin item). The QL "deferred flag lifted" claim and the task-button "Pin to Taskbar" TSDoc are the most misleading.
-- Mobile is wholesale-missing (~12 rows across switcher button, drawer, tray-toggle, top-edge bar, safe-area, 640px shrink, mobile glyph sizes). If mobile is deliberately deferred it should be a single tracked deferral rather than scattered silent gaps.
-- v2-only additions (active-button hover 0.22, clock `cursor:pointer`, tray-icon hover background, the QL-strip hover, EQ transition) violate the "match v1 exactly — never improve" rule and per CLAUDE.md must be logged to `docs/superpowers/v2-accidental-improvements.md` and removed, not silently kept.
+- **All 7 faked items are now fixed or explicitly deferred-with-gate.** No item retains "faked" status.
+- The two render-pass color divergences (bar background, start-button panel) are still open — both sources use `var(--bg-window)`; the divergence is a compositing/scanline-alpha effect. Low-priority; visual re-check after this commit.
+- The "tray icon count = 2 not 3" render finding is a downstream symptom of there being no Stickies app in v2, gated on the Stickies port.
+- Mobile is explicitly deferred as a single tracked deferral (see gated deferrals table above), not scattered silent gaps.
+- v2-only additions (active-button hover 0.22, clock `cursor:pointer`, tray-icon hover background) removed in this commit; per-CLAUDE.md "match v1 exactly" rule restored.

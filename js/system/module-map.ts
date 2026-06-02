@@ -8,6 +8,7 @@ import * as pcosTheme from "/js/lib/pc-os/theme.ts";
 import * as pcosFiles from "/js/lib/pc-os/files.ts";
 import * as pcosDocuments from "/js/lib/pc-os/documents.ts";
 import { createStorage } from "/js/lib/pc-os/storage.ts";
+import * as pcosKeyboard from "/js/lib/pc-os/keyboard.ts";
 
 // The require-resolution map the app Compartment sees. Specifier → a host
 // module namespace. Host-instantiated: the compartment shares the host's ONE
@@ -39,6 +40,7 @@ export function buildModuleMap(appId: string): Record<string, object> {
     "pc-os/theme": pcosTheme,
     "pc-os/files": pcosFiles,
     "pc-os/documents": pcosDocuments,
+    "pc-os/keyboard": pcosKeyboard,
     "pc-os/storage": createStorage(appId),
     // No-op pc-os/lifecycle entry (full module is a later phase).
     "pc-os/lifecycle": {

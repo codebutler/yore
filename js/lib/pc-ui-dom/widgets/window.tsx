@@ -49,6 +49,7 @@ import {
   reflowCluster,
   type WindowEntry,
 } from "/js/system/window-manager/index.ts";
+import { removeWindowHandler } from "/js/lib/pc-os/keyboard.ts";
 import {
   isClustered,
   applyClusterAttrs,
@@ -957,6 +958,10 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
       }
     }
     unregisterWindow(c.instanceKey);
+    // Safety-net cleanup: remove any broker window handler registered under this
+    // instanceKey (the app's own off() is the happy path; this catches any window
+    // that closes without explicit unregistration).
+    removeWindowHandler(c.instanceKey);
     el.remove();
     props.onClose?.();
   };
@@ -1259,11 +1264,23 @@ function wireDocumentTitle(el: HTMLElement, props: WindowProps): void {
 }
 
 // captureKeyboard: when this window is the active one, its key handler runs
-// capture-phase and can consume (return true). The full KeyboardShortcuts model
-// arrives in Phase 4/7; here we wire the flag so a focused captureKeyboard
-// window receives keydown before the browser default, matching the spec intent.
-function wireCaptureKeyboard(el: HTMLElement, _c: ResolvedChrome, _props: WindowProps): void {
-  // Phase 1 wires the seam: a focusable frame so keydown lands here first. The
-  // per-app shortcut routing lands with the editor phases.
+// capture-phase and can consume (return true). The broker routes keydown to the
+// active window's registered handler (via pc-os/keyboard.pushWindowHandler or
+// the WM entry's keyHandler field) before the global stack, satisfying v1's
+// "focus-priority: topmost/active handler first" contract.
+//
+// The window frame is also made focusable (tabindex=-1) so it can receive
+// native keydown events — this pairs with the broker's document-level capture
+// to ensure the window gets priority even without the broker installed.
+//
+// Cleanup: when the window closes, any keyHandler registered against this
+// instanceKey via pushWindowHandler is removed from the broker so it doesn't
+// accumulate as a stale entry. (An app's own off() call is the happy path;
+// this is the safety net for windows that close without explicit cleanup.)
+function wireCaptureKeyboard(el: HTMLElement, c: ResolvedChrome, _props: WindowProps): void {
   if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+  // Mark the instanceKey on the frame so the WM entry's keyHandler field
+  // can be wired when an app calls pushWindowHandler. The marker is data-only;
+  // no live DOM handler is added here (the broker owns dispatch).
+  el.setAttribute("data-capture-keyboard", c.instanceKey);
 }

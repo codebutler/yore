@@ -21,9 +21,10 @@
 // windows, matching v1's --z-sticky band.
 //
 // SEED: v2 vfs.init() only creates an empty /Home/Desktop, so this module ports
-// v1 system-defaults.seedDesktop() (version-gated) to write the six default
-// entries (Home / Amp / Buzz / Butler / codebutler.com / GitHub). PC / Network /
-// Trash need no seed (DOM-only built-ins).
+// v1 system-defaults.seedDesktop() (version-gated) to write the four default
+// entries (Home / codebutler.com / GitHub — Amp/Buzz/Butler omitted until those
+// apps are built and registered). PC / Network / Trash need no seed (DOM-only
+// built-ins). See DESKTOP_ITEMS below to re-add the three app aliases.
 //
 // DOUBLE-CLICK semantics (faithful to v1 file-opener intent, within the v2
 // documented surface):
@@ -34,9 +35,8 @@
 //     /Home/Trash) is DEFERRED, noted, not faked. PC's "/" is exact parity today.
 //   - codebutler.com / GitHub (VFS shortcuts) → window.open the URL in the real
 //     browser. Fully functional now.
-//   - Amp / Buzz / Butler (VFS aliases to /Apps/<Cat>/<App>.app) → GATED: the alias
-//     target doesn't resolve (those apps aren't registered), so the icon RENDERS
-//     with its glyph but double-click is a logged no-op until the app lands.
+//   - Amp / Buzz / Butler: HIDDEN — not seeded on the desktop until those apps are
+//     built and registered (see DESKTOP_ITEMS seed block to re-add them).
 //   - Empty Trash → vfs.emptyTrash(). Functional now.
 import { Box, Text } from "/js/lib/pc-ui/primitives.ts";
 import { Icon } from "/js/lib/pc-ui/widgets/icon.tsx";
@@ -351,9 +351,9 @@ function vfsEntrySpec(entry: VfsEntry, launch: (id: string) => void): IconSpec {
     // Home → Filer (at / for now, see FILER_OPEN_NOTE).
     open = () => openFiler(launch, "/Home");
   } else {
-    // Gated app aliases (Amp / Buzz / Butler) → their /Apps/<Cat>/<App>.app target
-    // doesn't resolve in v2 (those apps aren't registered). Render the glyph; log
-    // the deferral on double-click rather than launching nothing silently.
+    // Unresolvable alias — the target app isn't registered in v2 yet. Log the
+    // deferral on double-click rather than launching nothing silently. This branch
+    // is the fallback for any future partially-built alias that ends up in the VFS.
     const target = entry.target ?? "(unknown)";
     open = () =>
       console.info(`[desktop] "${name}" → ${target} not launchable yet (app not built/registered)`);
@@ -472,8 +472,8 @@ async function rerenderIcons(launch: (id: string) => void): Promise<void> {
   const trash = await trashSpec(launch);
   if (myGen !== renderGen) return;
 
-  // Main section: PC, Network, then the VFS entries (Home / Amp / Buzz / Butler /
-  // codebutler.com / GitHub). Trash is pinned to its own bottom band.
+  // Main section: PC, Network, then the VFS entries (Home / codebutler.com /
+  // GitHub). Trash is pinned to its own bottom band.
   const mainSpecs: IconSpec[] = [pcSpec(launch), networkSpec(launch), ...entries.map((e) => vfsEntrySpec(e, launch))];
   const area: Area = { width: window.innerWidth || 1024, height: window.innerHeight || 768 };
   const flow = autoFlow(mainSpecs.length, area);
@@ -592,17 +592,21 @@ function wireShowDesktop(): void {
 }
 
 // ── Seed /Home/Desktop (port of system-defaults.seedDesktop, version-gated) ────
-const DESKTOP_SEED_VERSION = 23;
+// Bump DESKTOP_SEED_VERSION whenever the canonical set changes so existing
+// profiles get the revised desktop on next load.
+const DESKTOP_SEED_VERSION = 24; // bumped: removed Amp/Buzz/Butler (unbuilt apps)
 const DESKTOP_SEED_VERSION_KEY = "cb.desktop-seed-version";
-// Home / Amp / Buzz / Butler as aliases; codebutler.com / GitHub as link
-// shortcuts. Explicit icon + ordinal per v1 DESKTOP_ITEMS.
+// Home as an alias; codebutler.com / GitHub as link shortcuts.
+//
+// RE-ADD SEAM: when Amp, Buzz, or Butler land in the app registry, restore their
+// entries here (ordinals 2–4) and bump DESKTOP_SEED_VERSION again:
+//   { kind: "alias", name: "Amp",    target: "/Apps/Media/Amp.app",     icon: "px-audio-waveform", ordinal: 2 },
+//   { kind: "alias", name: "Buzz",   target: "/Apps/Internet/Buzz.app",  icon: "px-pager",          ordinal: 3 },
+//   { kind: "alias", name: "Butler", target: "/Apps/Tools/Butler.app",   icon: "px-robot",          ordinal: 4 },
 const DESKTOP_ITEMS: { kind: "alias" | "shortcut"; name: string; target: string; icon: string; ordinal: number }[] = [
-  { kind: "alias", name: "Home", target: "/Home", icon: "px-home", ordinal: 1 },
-  { kind: "alias", name: "Amp", target: "/Apps/Media/Amp.app", icon: "px-audio-waveform", ordinal: 2 },
-  { kind: "alias", name: "Buzz", target: "/Apps/Internet/Buzz.app", icon: "px-pager", ordinal: 3 },
-  { kind: "alias", name: "Butler", target: "/Apps/Tools/Butler.app", icon: "px-robot", ordinal: 4 },
-  { kind: "shortcut", name: "codebutler.com", target: "https://codebutler.com", icon: "px-globe", ordinal: 5 },
-  { kind: "shortcut", name: "GitHub", target: "https://github.com/codebutler/pc", icon: "px-github", ordinal: 6 },
+  { kind: "alias",    name: "Home",          target: "/Home",                          icon: "px-home",   ordinal: 1 },
+  { kind: "shortcut", name: "codebutler.com", target: "https://codebutler.com",        icon: "px-globe",  ordinal: 5 },
+  { kind: "shortcut", name: "GitHub",         target: "https://github.com/codebutler/pc", icon: "px-github", ordinal: 6 },
 ];
 
 async function seedDesktop(): Promise<void> {
@@ -650,7 +654,7 @@ async function seedDesktop(): Promise<void> {
 // `launch` is boot's launchApp. Call AFTER initVFS() and AROUND mountDesktopShell
 // (the show-desktop wiring needs the taskbar button to exist).
 export async function mountDesktop(launch: (id: string) => void): Promise<void> {
-  // 1. Seed the six default /Home/Desktop entries (no-op after first boot).
+  // 1. Seed the default /Home/Desktop entries (no-op after first boot).
   await seedDesktop();
 
   // 2. Background blueprint grid wallpaper (z = 0, click-through).

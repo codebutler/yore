@@ -16,7 +16,7 @@ import { Window, Box, Statusbar, FolderView, PathBar, Icon, Text } from "pc-ui";
 import { createSignal, createEffect } from "solid";
 import type { FolderEntry, ElementSpec } from "pc-ui";
 import { openContextMenu } from "pc-os/menu";
-import { mkdir, moveToTrash } from "pc-os/vfs";
+import { mkdir, moveToTrash, move, stat, isWritablePath } from "pc-os/vfs";
 import { promptDialog, confirmDialog } from "pc-os/dialog";
 import { get as getPref, set as setPref } from "pc-os/storage";
 import { createFilerTree } from "./tree-sidebar.ts";
@@ -24,6 +24,47 @@ import { createFilerFind } from "./find.ts";
 
 type ViewMode = "icons" | "list";
 
+// ── Move-into-folder (FolderView drop target) ─────────────────────────────────
+// Moves dropped VFS paths into a destination folder — the action behind dragging
+// a desktop icon (or another file) onto a Filer folder tile. Skips no-op drops
+// (into the same folder / into the item's own subtree), refuses read-only
+// destinations, and de-collides names ("Name 2", "Name 3", …) like v1's
+// dropOnFolder. The FolderView's VFS subscription repaints both panes after.
+function basename(p: string): string {
+  return p.slice(p.lastIndexOf("/") + 1);
+}
+function parentOf(p: string): string {
+  const i = p.lastIndexOf("/");
+  return i <= 0 ? "/" : p.slice(0, i);
+}
+async function uniqueDest(destFolder: string, name: string): Promise<string> {
+  const base = (destFolder === "/" ? "" : destFolder) + "/";
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : "";
+  let candidate = base + name;
+  let n = 2;
+  while (await stat(candidate)) {
+    candidate = `${base}${stem} ${n}${ext}`;
+    n++;
+  }
+  return candidate;
+}
+async function moveIntoFolder(destFolder: string, srcPaths: string[]): Promise<void> {
+  if (!isWritablePath(destFolder)) return;
+  for (const src of srcPaths) {
+    if (src === destFolder || destFolder.startsWith(src + "/")) continue; // self / own subtree
+    if (parentOf(src) === destFolder) continue; // already in this folder
+    const name = basename(src);
+    const direct = (destFolder === "/" ? "" : destFolder) + "/" + name;
+    const dst = (await stat(direct)) ? await uniqueDest(destFolder, name) : direct;
+    try {
+      await move(src, dst);
+    } catch (err: unknown) {
+      console.error("[filer] move into folder failed", err);
+    }
+  }
+}
 
 export function App() {
   // History stack + cursor — Filer owns history; PathBar reports intent. Opens at
@@ -298,6 +339,9 @@ export function App() {
             onContextMenu={(entry: FolderEntry | null, x: number, y: number) =>
               entry ? entryMenu(entry, x, y) : bgMenu(x, y)
             }
+            onDropEntry={(target: FolderEntry, paths: string[]) => {
+              void moveIntoFolder(target.path, paths);
+            }}
           />
         </Box>
         <Statusbar selectable>

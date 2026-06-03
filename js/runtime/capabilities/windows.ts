@@ -185,10 +185,110 @@ export function installDragBridge(b: DragBridge, doc: Document): void {
   doc.addEventListener("pointerup", onPointerUp, true);
 }
 
-/** Test/reset hook — clears the key→el registry, scrims, and in-flight drag. */
+// ── Minimize / restore FLIP (genie-to-taskbar) ──────────────────────────────
+// v1 window-actions.js animateToTarget/animateFromTarget: minimize fades the
+// window's contents (150ms) then transforms the frame (translate + scale) to its
+// task button's rect (300ms) before display:none; restore reverses it (snap to
+// the button, grow back over 300ms, fade contents in over 150ms). A key
+// mid-animation is guarded so a rapid re-toggle is ignored.
+const FADE_MS = 150;
+const SHRINK_MS = 300;
+const animating = new Set<string>();
+
+// The visible content that fades while the frame morphs (v1 faded the title /
+// chrome / body; v2's equivalents are the titlebar + body regions).
+function fadeTargets(el: HTMLElement): HTMLElement[] {
+  return [...el.querySelectorAll<HTMLElement>("[data-titlebar], [data-window-body]")];
+}
+function taskButtonRect(key: string): DOMRect | null {
+  if (typeof document === "undefined") return null;
+  const btn = document.querySelector(`[data-task-button="${key}"]`);
+  return btn instanceof HTMLElement ? btn.getBoundingClientRect() : null;
+}
+
+/** Is a minimize/restore FLIP currently in flight for this key? */
+export function isAnimating(key: string): boolean {
+  return animating.has(key);
+}
+
+/**
+ * Minimize with the genie-to-taskbar FLIP, then run onComplete. A window with no
+ * task button (utility window) hides instantly. Re-entrant calls are ignored.
+ */
+export function minimizeToTaskbar(key: string, onComplete: () => void): void {
+  const el = els.get(key);
+  if (!el || animating.has(key)) return;
+  const target = taskButtonRect(key);
+  if (!target) {
+    dom.setDisplay(el, "none");
+    onComplete();
+    return;
+  }
+  const r = el.getBoundingClientRect();
+  const dx = target.left + target.width / 2 - (r.left + r.width / 2);
+  const dy = target.top + target.height / 2 - (r.top + r.height / 2);
+  const scale = r.width ? target.width / r.width : 0.1;
+  const fades = fadeTargets(el);
+  animating.add(key);
+  for (const f of fades) { f.style.transition = `opacity ${FADE_MS}ms ease`; f.style.opacity = "0"; }
+  setTimeout(() => {
+    el.style.transformOrigin = "center";
+    el.style.transition = `transform ${SHRINK_MS}ms ease`;
+    void el.offsetHeight;
+    el.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+    setTimeout(() => {
+      dom.setDisplay(el, "none");
+      el.style.transform = "";
+      el.style.transition = "";
+      el.style.transformOrigin = "";
+      for (const f of fades) { f.style.opacity = ""; f.style.transition = ""; }
+      animating.delete(key);
+      onComplete();
+    }, SHRINK_MS);
+  }, FADE_MS);
+}
+
+/**
+ * Restore with the reverse FLIP: show the window, snap it to its task button's
+ * rect, then grow back to rest + fade contents in. With no task button it just
+ * shows. Re-entrant calls are ignored.
+ */
+export function restoreFromTaskbar(key: string): void {
+  const el = els.get(key);
+  if (!el || animating.has(key)) return;
+  dom.setDisplay(el, "");
+  const target = taskButtonRect(key);
+  if (!target) return;
+  const r = el.getBoundingClientRect();
+  const dx = target.left + target.width / 2 - (r.left + r.width / 2);
+  const dy = target.top + target.height / 2 - (r.top + r.height / 2);
+  const scale = r.width ? target.width / r.width : 0.1;
+  const fades = fadeTargets(el);
+  animating.add(key);
+  for (const f of fades) { f.style.transition = "none"; f.style.opacity = "0"; }
+  el.style.transformOrigin = "center";
+  el.style.transition = "none";
+  el.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+  void el.offsetHeight;
+  el.style.transition = `transform ${SHRINK_MS}ms ease`;
+  el.style.transform = "";
+  setTimeout(() => {
+    for (const f of fades) { f.style.transition = `opacity ${FADE_MS}ms ease`; f.style.opacity = ""; }
+    setTimeout(() => {
+      el.style.transition = "";
+      el.style.transform = "";
+      el.style.transformOrigin = "";
+      for (const f of fades) { f.style.transition = ""; }
+      animating.delete(key);
+    }, FADE_MS);
+  }, SHRINK_MS);
+}
+
+/** Test/reset hook — clears the key→el registry, scrims, in-flight drag + anim. */
 export function _resetForTest(): void {
   els.clear();
   for (const s of scrims.values()) dom.removeScrim(s);
   scrims.clear();
   drag = null;
+  animating.clear();
 }

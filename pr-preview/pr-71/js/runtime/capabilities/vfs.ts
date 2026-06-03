@@ -52,3 +52,48 @@ export {
 
 // Inode-keyed rename/move/delete tracking lives in its own v1 module.
 export { followById } from "/legacy/follow-by-id.js";
+
+// ── Native drag-OUT descriptor ────────────────────────────────────────────────
+// Imported (not just re-exported) so downloadDescriptor can read a file's bytes.
+import { stat as _stat, readBlob as _readBlob } from "/legacy/vfs/index.js";
+
+// mime → extension fallback for VFS records that store no extension on the name
+// (e.g. an Address Book stored as JSON) — the OS needs an extension to pick an
+// opener. Unknown mimes are left unchanged. (Port of v1 drop-targets.js.)
+const MIME_EXT: Record<string, string> = {
+  "application/json": "json", "text/plain": "txt", "text/markdown": "md",
+  "text/html": "html", "text/csv": "csv", "image/png": "png", "image/jpeg": "jpg",
+  "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg",
+  "audio/midi": "mid", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/ogg": "ogg",
+  "video/mp4": "mp4", "video/webm": "webm", "application/pdf": "pdf", "application/zip": "zip",
+};
+
+function descriptorName(path: string, mime: string): string {
+  const base = path.slice(path.lastIndexOf("/") + 1) || "file";
+  const safe = base.replace(/:/g, "_"); // ':' separates the DownloadURL fields
+  if (/\.[A-Za-z0-9]+$/.test(safe)) return safe;
+  const ext = MIME_EXT[mime];
+  return ext ? safe + "." + ext : safe;
+}
+
+/**
+ * Build a native `DownloadURL` descriptor (`"<mime>:<filename>:<absolute-url>"`)
+ * for dragging a VFS FILE out of the browser to the OS file system. The file's
+ * bytes are read HOST-side into a `blob:` URL (revoked after 60s); the returned
+ * descriptor is a plain STRING, so no host object crosses into the compartment —
+ * the app sets it via `payload.setData("DownloadURL", …)` on dragstart. Returns
+ * null for folders / aliases / empty files (nothing to export). Chromium-only
+ * (other engines ignore the DownloadURL type, leaving the internal drag intact).
+ */
+export async function downloadDescriptor(path: string): Promise<string | null> {
+  const s = await _stat(path);
+  if (!s || s.type === "folder" || s.type === "alias") return null;
+  const blob = await _readBlob(path);
+  if (!blob || blob.size === 0) return null;
+  const url = URL.createObjectURL(blob);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  const mime = blob.type || "application/octet-stream";
+  let abs = url;
+  try { abs = new URL(url, location.href).href; } catch { /* blob: is already absolute */ }
+  return `${mime}:${descriptorName(path, mime)}:${abs}`;
+}

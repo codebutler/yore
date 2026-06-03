@@ -26,7 +26,7 @@
 //                    + currentVisualId (desktop context menu Toys rows)
 //                    + openUrl (link shortcuts → new tab)
 import { Box, Text, Icon } from "pc-ui";
-import type { BoxController } from "pc-ui";
+import type { BoxController, DragPayload } from "pc-ui";
 import { createSignal, createEffect } from "solid";
 import {
   list,
@@ -43,7 +43,7 @@ import {
 import { getJson as storageGet, setJson as storageSet } from "pc-os/storage";
 import { openContextMenu } from "pc-os/menu";
 import { alertDialog } from "pc-os/dialog";
-import { beginDrag, beginMarquee } from "pc-os/pointer";
+import { beginMarquee } from "pc-os/pointer";
 import type { MarqueeTarget } from "pc-os/pointer";
 import { mount as visualMount } from "pc-os/visual";
 import { toast } from "pc-os/overlay";
@@ -501,10 +501,12 @@ function DesktopIcon(props: {
   spec: IconSpec;
   getPos: () => Pos;
   getSelected: () => boolean;
-  onPointerDownIcon: (id: string, x: number, y: number, pointerId: number) => void;
-  onPointerDownTrash: (id: string, x: number, y: number) => void;
 }) {
   const { spec, getPos, getSelected } = props;
+  // A non-fixed icon is HTML5-draggable (reposition + folder/Trash drop +
+  // drag-out). A drop target (Trash now; folders later) accepts dragged paths.
+  const draggable = !spec.fixed;
+  const isDropTarget = typeof spec.onAcceptDrop === "function";
 
   return (
     <Box
@@ -516,6 +518,16 @@ function DesktopIcon(props: {
       }}
       data-desktop-icon={spec.id}
       data-builtin={spec.isBuiltin ? spec.id : undefined}
+      draggable={draggable}
+      onDragStart={draggable ? (payload: DragPayload, point: { x: number; y: number }) => onIconDragStart(spec.id, payload, point) : undefined}
+      onDragEnd={draggable ? onIconDragEnd : undefined}
+      onDragOver={isDropTarget ? (payload: DragPayload) => { if (payload.hasType(DRAG_MIME)) payload.dropEffect = "move"; } : undefined}
+      onDrop={isDropTarget ? (payload: DragPayload) => {
+        for (const sp of dragPaths(payload)) spec.onAcceptDrop?.(sp);
+        // Consume the drag so the bubbled desktop-background drop won't ALSO
+        // reposition the (now-moved) icons.
+        endIconDrag();
+      } : undefined}
       controllerRef={(ctrl: BoxController) => {
         iconControllers.set(spec.id, ctrl);
         // Reactively apply position + selection state via createEffect so signal
@@ -556,14 +568,11 @@ function DesktopIcon(props: {
         selectOnly(spec.id);
         spec.contextMenu(e.clientX, e.clientY);
       }}
-      onPointerDown={(e: { button: number; clientX: number; clientY: number; pointerId: number; stopPropagation(): void }) => {
+      onPointerDown={(e: { button: number; stopPropagation(): void }) => {
+        // Stop the layer's marquee from starting on an icon press. Selection is
+        // handled by onClick; the drag itself is native (draggable + onDragStart).
         if (e.button !== 0) return;
         e.stopPropagation();
-        if (spec.id === "trash" && spec.onAcceptDrop) {
-          props.onPointerDownTrash(spec.id, e.clientX, e.clientY);
-        } else if (!spec.fixed) {
-          props.onPointerDownIcon(spec.id, e.clientX, e.clientY, e.pointerId);
-        }
       }}
     >
       <DesktopGlyph glyph={spec.glyph} isAlias={spec.isAlias} isShared={spec.isShared} />
@@ -590,144 +599,112 @@ const iconPosSignals = new Map<string, PosSignal>();
 // Current icon specs by id for drag callbacks.
 let iconSpecsById = new Map<string, IconSpec>();
 
-function wireIconDrag(
-  id: string,
-  clientX: number,
-  clientY: number,
-  pointerId: number,
-): void {
+// Internal drag mime: "\n"-joined VFS paths of the dragged icons (v1 DRAG_TYPE
+// parity — folder/Trash drop targets read these back). Built-ins (PC/Network)
+// carry no path, so they reposition only.
+const DRAG_MIME = "application/x-cb-path";
+
+// Drag state captured at dragstart, read at dragend. The desktop is a singleton
+// compartment, so module-level mutable drag state matches the existing
+// iconPositions/iconControllers maps above. Only one icon-drag is ever in flight.
+interface IconDragState {
+  ids: string[];
+  grabX: number;
+  grabY: number;
+  width: number;
+  startPos: Pos;
+  multiStarts: Map<string, Pos>;
+  isMulti: boolean;
+}
+let iconDragState: IconDragState | null = null;
+
+// HTML5 dragstart on a desktop icon: select it if needed, capture the grab
+// offset + (multi-)selection positions, write the dragged paths so folder/Trash
+// targets can move them, and dim the in-flight icons (v1's ghost treatment).
+function onIconDragStart(id: string, payload: DragPayload, point: { x: number; y: number }): void {
   const ctrl = iconControllers.get(id);
-  if (!ctrl) return;
-
   const spec = iconSpecsById.get(id);
-  if (!spec || spec.fixed) return;
-
-  const startPos = iconPositions.get(id) ?? { x: 0, y: 0 };
-  const rect = ctrl.getBoundingClientRect();
-  const grabOffsetX = clientX - rect.left;
-  const grabOffsetY = clientY - rect.top;
-
-  ctrl.setPointerCapture(pointerId);
+  if (!ctrl || !spec || spec.fixed) return;
+  if (!selectedIds().includes(id)) selectOnly(id);
 
   const selected = selectedIds();
   const isMulti = selected.includes(id) && selected.length > 1;
+  const dragIds = (isMulti ? selected : [id]).filter((sid) => !iconSpecsById.get(sid)?.fixed);
   const multiStarts = new Map<string, Pos>();
-
-  if (isMulti) {
-    for (const selId of selected) {
-      const pos = iconPositions.get(selId);
-      if (pos) multiStarts.set(selId, { ...pos });
-    }
+  for (const sid of dragIds) {
+    const pos = iconPositions.get(sid);
+    if (pos) multiStarts.set(sid, { ...pos });
   }
+  const rect = ctrl.getBoundingClientRect();
+  iconDragState = {
+    ids: dragIds,
+    grabX: point.x - rect.left,
+    grabY: point.y - rect.top,
+    width: rect.width,
+    startPos: iconPositions.get(id) ?? { x: 0, y: 0 },
+    multiStarts,
+    isMulti,
+  };
 
+  const paths = dragIds
+    .map((sid) => iconSpecsById.get(sid)?.srcPath)
+    .filter((p): p is string => typeof p === "string" && p.length > 0);
+  if (paths.length) payload.setData(DRAG_MIME, paths.join("\n"));
+  payload.effectAllowed = "all";
+
+  for (const sid of dragIds) iconControllers.get(sid)?.setStyle("opacity", "0.4");
+}
+
+// Clear the in-flight drag (restore icon opacity + drop the captured state).
+// Whichever handler resolves the drop calls this; the desktop/Trash drop targets
+// also call it because the browser's dragend (the natural cleanup point) fires on
+// the source AFTER the target's drop — and a co-realm drop target nulling the
+// state first is exactly how we stop a Trash drop from ALSO repositioning.
+function endIconDrag(): void {
+  if (!iconDragState) return;
+  for (const sid of iconDragState.ids) iconControllers.get(sid)?.setStyle("opacity", "");
+  iconDragState = null;
+}
+
+function onIconDragEnd(): void {
+  endIconDrag();
+}
+
+// Reposition the dragged icon(s) so the lead lands at the drop point. Called from
+// the desktop background's onDrop (the drop event reliably carries the release
+// point; the source-side dragend does not in every engine). Math mirrors v1
+// icon-drag.js: the icon uses a top-RIGHT anchor, so right = innerWidth - x +
+// grab - width. No-op once the state was consumed (e.g. a Trash drop ran first).
+function repositionIconsTo(point: { x: number; y: number }): void {
+  const st = iconDragState;
+  if (!st) return;
   const area = workingArea();
+  const newRight = Math.max(0, snapGrid(viewportSize().width - point.x + st.grabX - st.width));
+  const newTop = Math.max(0, snapGrid(point.y - st.grabY));
 
-  // Drag ids: the single icon being dragged, or all multi-selection members.
-  const dragIds = isMulti ? Array.from(multiStarts.keys()) : [id];
-
-  // Dim dragged icons while in flight (v1 HTML5-DnD dimmed the source elements
-  // because it could not live-move them; v2 dims to match that visual treatment).
-  function applyDragOpacity(opacity: string): void {
-    for (const dragId of dragIds) {
-      iconControllers.get(dragId)?.setStyle("opacity", opacity);
+  if (st.isMulti) {
+    const deltaRight = newRight - st.startPos.x;
+    const deltaTop = newTop - st.startPos.y;
+    for (const [sid, start] of st.multiStarts) {
+      const s = iconSpecsById.get(sid);
+      if (!s || s.fixed) continue;
+      const pos = clampToMain({ x: start.x + deltaRight, y: start.y + deltaTop }, area);
+      iconPositions.set(sid, pos);
+      iconPosSignals.get(sid)?.[1](pos);
+      s.persistPosition?.(pos);
     }
+  } else {
+    const sid = st.ids[0];
+    const pos = clampToMain({ x: newRight, y: newTop }, area);
+    iconPositions.set(sid, pos);
+    iconPosSignals.get(sid)?.[1](pos);
+    iconSpecsById.get(sid)?.persistPosition?.(pos);
   }
-  function restoreDragOpacity(): void {
-    applyDragOpacity("");
-  }
+}
 
-  beginDrag({
-    pointerId,
-    startX: clientX,
-    startY: clientY,
-    snapPx: DRAG_GRID,
-    onStart() {
-      // Dim the in-flight icons once the threshold is crossed — matching v1's
-      // HTML5-DnD "ghost" behaviour where source elements appeared at reduced
-      // opacity during the drag.
-      applyDragOpacity("0.4");
-    },
-    onMove(p) {
-      const newRight = Math.max(0, snapGrid(viewportSize().width - p.x + grabOffsetX - rect.width));
-      const newTop = Math.max(0, snapGrid(p.y - grabOffsetY));
-
-      if (isMulti) {
-        const deltaRight = newRight - startPos.x;
-        const deltaTop = newTop - startPos.y;
-        for (const [selId, start] of multiStarts) {
-          const s = iconSpecsById.get(selId);
-          if (!s || s.fixed) continue;
-          const clampedPos = clampToMain({ x: start.x + deltaRight, y: start.y + deltaTop }, area);
-          iconPositions.set(selId, clampedPos);
-          iconPosSignals.get(selId)?.[1](clampedPos);
-        }
-      } else {
-        const clampedPos = clampToMain({ x: newRight, y: newTop }, area);
-        iconPositions.set(id, clampedPos);
-        iconPosSignals.get(id)?.[1](clampedPos);
-      }
-    },
-    onCancel() {
-      restoreDragOpacity();
-    },
-    onEnd(p) {
-      restoreDragOpacity();
-
-      // Check whether the cursor landed inside the Trash icon's rect. If so,
-      // delegate all dragged icons to trashSpec.onAcceptDrop instead of
-      // repositioning — matches v1's makeFolderDropTarget / onAcceptDrop path
-      // (icon-drag.js + desktop/index.js:593).
-      const trashCtrl = iconControllers.get("trash");
-      const trashRect = trashCtrl?.getBoundingClientRect();
-      const overTrash =
-        trashRect &&
-        p.x >= trashRect.left &&
-        p.x <= trashRect.right &&
-        p.y >= trashRect.top &&
-        p.y <= trashRect.bottom;
-
-      if (overTrash) {
-        const trashSpec = iconSpecsById.get("trash");
-        if (trashSpec?.onAcceptDrop) {
-          const targets = isMulti ? Array.from(multiStarts.keys()) : [id];
-          for (const srcId of targets) {
-            const srcSpec = iconSpecsById.get(srcId);
-            if (srcSpec?.srcPath) trashSpec.onAcceptDrop(srcSpec.srcPath);
-          }
-        }
-        // Restore visual positions to pre-drag (don't persist a reposition).
-        if (isMulti) {
-          for (const [selId, start] of multiStarts) {
-            iconPositions.set(selId, start);
-            iconPosSignals.get(selId)?.[1](start);
-          }
-        } else {
-          iconPositions.set(id, startPos);
-          iconPosSignals.get(id)?.[1](startPos);
-        }
-        return;
-      }
-
-      const newRight = Math.max(0, snapGrid(viewportSize().width - p.x + grabOffsetX - rect.width));
-      const newTop = Math.max(0, snapGrid(p.y - grabOffsetY));
-
-      if (isMulti) {
-        const deltaRight = newRight - startPos.x;
-        const deltaTop = newTop - startPos.y;
-        for (const [selId, start] of multiStarts) {
-          const s = iconSpecsById.get(selId);
-          if (!s || s.fixed) continue;
-          const clampedPos = clampToMain({ x: start.x + deltaRight, y: start.y + deltaTop }, area);
-          iconPositions.set(selId, clampedPos);
-          s.persistPosition?.(clampedPos);
-        }
-      } else {
-        const clampedPos = clampToMain({ x: newRight, y: newTop }, area);
-        iconPositions.set(id, clampedPos);
-        spec.persistPosition?.(clampedPos);
-      }
-    },
-  });
+// Read the dragged VFS paths from a drop payload (multi = "\n"-joined).
+function dragPaths(payload: DragPayload): string[] {
+  return payload.getData(DRAG_MIME)?.split("\n").filter(Boolean) ?? [];
 }
 
 function wireMarqueeFromLayer(startX: number, startY: number): void {
@@ -973,14 +950,6 @@ export function Chrome() {
     openDesktopContextMenu(e.clientX, e.clientY);
   };
 
-  const handleIconPointerDown = (id: string, x: number, y: number, pointerId: number) => {
-    wireIconDrag(id, x, y, pointerId);
-  };
-
-  const handleTrashPointerDown = (_id: string, _x: number, _y: number) => {
-    // Trash is a drop target, not draggable.
-  };
-
   return (
     <Box
       style={{
@@ -992,6 +961,13 @@ export function Chrome() {
       data-desktop=""
       onPointerDown={handleLayerPointerDown}
       onContextMenu={handleLayerContextMenu}
+      onDragOver={(payload: DragPayload) => { if (iconDragState) payload.dropEffect = "move"; }}
+      onDrop={(_payload: DragPayload, point: { x: number; y: number }) => {
+        // Repositions an icon dragged onto the empty desktop. A Trash/folder drop
+        // runs first and nulls iconDragState, so this no-ops for those.
+        repositionIconsTo(point);
+        endIconDrag();
+      }}
     >
       {() =>
         icons().map((spec) => {
@@ -1012,8 +988,6 @@ export function Chrome() {
               spec={spec}
               getPos={getPos}
               getSelected={getSelected}
-              onPointerDownIcon={handleIconPointerDown}
-              onPointerDownTrash={handleTrashPointerDown}
             />
           );
         })

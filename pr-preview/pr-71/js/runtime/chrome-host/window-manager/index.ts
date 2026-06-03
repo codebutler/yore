@@ -211,6 +211,22 @@ export function activate(instanceKey: string): void {
   emitChange();
 }
 
+// Clear activation entirely so no window is focused — e.g. a click on the empty
+// desktop background. Mirrors v1's desktop-click deactivation, which removes
+// `.active` from every window (legacy/window-manager/index.js §Desktop-click
+// deactivation). The stack order is preserved, so the next activate() still
+// raises the right window.
+export function deactivateActive(): void {
+  if (!activeKey) return;
+  const e = entries.get(activeKey);
+  activeKey = null;
+  if (e) {
+    setActiveAttr(e, false);
+    e.onDeactivate?.();
+  }
+  emitChange();
+}
+
 // All registered members of a window's group (or just the window itself if it
 // has no group).
 function groupMembers(entry: WindowEntry): WindowEntry[] {
@@ -239,6 +255,15 @@ export function activeWindow(): WindowEntry | null {
   if (activeKey && isEligible(activeKey)) return entries.get(activeKey) ?? null;
   const key = topMost(stack, isEligible);
   return key ? (entries.get(key) ?? null) : null;
+}
+
+// The raw focused window key — the window that explicitly holds activation, or
+// null after a desktop-click defocus. UNLIKE activeWindow(), this does NOT fall
+// back to the stack top, so the taskbar's active task-button reflects REAL focus
+// (none, after a desktop click) while activeWindow() keeps the fallback for
+// attaching a new dialog/sheet to the front-most window.
+export function focusedKey(): string | null {
+  return activeKey;
 }
 
 // Mark a window minimized/restored so eligibility recomputes; if minimizing
@@ -300,6 +325,10 @@ export function maximizeWindow(instanceKey: string): void {
   e.el.style.top = "0px";
   e.el.style.width = `${window.innerWidth || 1024}px`;
   e.el.style.height = `${(window.innerHeight || 768) - TASKBAR_H_FOR_MAX}px`;
+  // v1 `.maximized` look (css/cb-window.css:385-390): no drop shadow, no resize
+  // grip — the window fills the working area edge-to-edge.
+  e.el.style.boxShadow = "none";
+  setResizeGripVisible(e.el, false);
   e.maximized = true;
   emitChange();
 }
@@ -308,8 +337,17 @@ export function unmaximizeWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
   if (!e || !e.maximized) return;
   if (e.preMaxGeometry) Object.assign(e.el.style, e.preMaxGeometry);
+  e.el.style.boxShadow = "";
+  setResizeGripVisible(e.el, true);
   e.maximized = false;
   emitChange();
+}
+
+// Show/hide a window's resize grip — hidden while maximized (v1 hides cb-resize
+// on `.maximized`).
+function setResizeGripVisible(el: HTMLElement, visible: boolean): void {
+  const grip = el.querySelector("[data-wm-resize]");
+  if (grip instanceof HTMLElement) grip.style.display = visible ? "" : "none";
 }
 
 /** Toggle maximize/unmaximize — used by the taskbar task-button context menu. */

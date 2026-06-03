@@ -42,6 +42,7 @@ import {
   unregisterWindow,
   activate,
   minimizeWindow,
+  toggleMaximize,
   pushModal,
   popModal,
   installDragHandlers,
@@ -1125,27 +1126,14 @@ function wireChromeButtons(
     minimizeWindow(c.instanceKey);
   });
 
-  let maximized = false;
-  let preMax: { left: string; top: string; width: string; height: string } | null = null;
+  // Maximize goes through the WM's single maximize seam (toggleMaximize), so the
+  // button and the taskbar task-button context menu share one maximized state.
+  // The WM fills the WORKING AREA (viewport minus the taskbar) — v1 parity — not
+  // the full viewport, so a maximized window never covers the taskbar.
   const maxBtn = el.querySelector('[data-chrome="maximize"]');
   maxBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (!maximized) {
-      preMax = {
-        left: el.style.left,
-        top: el.style.top,
-        width: el.style.width,
-        height: el.style.height,
-      };
-      el.style.left = "0px";
-      el.style.top = "0px";
-      el.style.width = `${window.innerWidth || 1024}px`;
-      el.style.height = `${window.innerHeight || 768}px`;
-      maximized = true;
-    } else {
-      if (preMax) Object.assign(el.style, preMax);
-      maximized = false;
-    }
+    toggleMaximize(c.instanceKey);
   });
 
   let collapsed = false;

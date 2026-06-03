@@ -208,19 +208,15 @@ export function TaskButton({ win, onTaskClick, onControllerReady, onDragStart, o
         selfCtrl = ctrl;
         onControllerReady(ctrl, win.instanceKey);
 
-        // Reactively apply active style from the real active field on TaskWindow.
+        // Reactively apply the active style from the real active field on
+        // TaskWindow. v1's active task button (.pressed) is a BACKGROUND fill
+        // only — no border change (css/cb-taskbar.css:172). The border is owned
+        // solely by the attention effect below.
         createEffect(() => {
           const current = windows().find((w) => w.instanceKey === win.instanceKey);
           const active = current?.active ?? win.active;
-          if (active) {
-            ctrl.setStyle("backgroundColor", "rgb(var(--c-accent) / 0.18)");
-            ctrl.setStyle("borderColor", "rgb(var(--c-accent) / 0.6)");
-            ctrl.setAttribute("data-active", "");
-          } else {
-            ctrl.setStyle("backgroundColor", "");
-            ctrl.setStyle("borderColor", "");
-            ctrl.setAttribute("data-active", null);
-          }
+          ctrl.setStyle("backgroundColor", active ? "rgb(var(--c-accent) / 0.18)" : "");
+          ctrl.setAttribute("data-active", active ? "" : null);
         });
 
         // Minimized opacity (v1: .min → opacity 0.7).

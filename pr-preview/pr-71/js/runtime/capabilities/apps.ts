@@ -92,6 +92,7 @@ export interface AppsHostImpl {
   maximizeWindow(key: string): void;
   toggleMaximize(key: string): void;
   closeWindow(key: string): void;
+  deactivateWindows(): void;
   // ── Pin-to-taskbar helpers (for task-button context menu) ────────────────
   isPinnedToTaskbar(targetPath: string): Promise<boolean>;
   findPinByTarget(targetPath: string): Promise<string | null>;
@@ -235,6 +236,14 @@ export function toggleMaximize(key: string): void {
 /** Close the window (triggers its onBeforeClose guard). */
 export function closeWindow(key: string): void {
   _host?.closeWindow(key);
+}
+
+/**
+ * Clear window activation so no window is focused — e.g. a click on the empty
+ * desktop background. Active windows dim to their inactive chrome (v1 parity).
+ */
+export function deactivateWindows(): void {
+  _host?.deactivateWindows();
 }
 
 // ── Pin-to-taskbar helpers ────────────────────────────────────────────────────

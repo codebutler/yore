@@ -2,7 +2,7 @@
 // compartments via the elevated module map. Formalises boot's existing
 // `launch` closure into a stable, inert-contract capability.
 //
-// Chrome units (taskbar, desktop-shell, Start menu) call launch() / quit() /
+// Chrome units (taskbar, desktop, Start menu) call launch() / quit() /
 // appsByKind() here; they never hold a DOM node, a promise of a DOM node, or
 // any host object. Every return is plain data or void.
 //
@@ -262,8 +262,8 @@ export function unpinFromTaskbar(pinPath: string): Promise<void> {
 // ── Start menu toggle seam ────────────────────────────────────────────────────
 
 /**
- * Toggle the Start menu open/closed. The host binds this to the existing
- * openStartMenu() implementation in desktop-shell.ts so the button and the
+ * Toggle the Start menu open/closed. The host routes this through
+ * boot.ts (toggleStartMenuImpl) so the Start button and the
  * Meta-tap / Ctrl+Esc shortcuts all share one toggle path.
  */
 export function toggleStartMenu(): void {

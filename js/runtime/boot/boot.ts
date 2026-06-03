@@ -11,7 +11,7 @@ import { implicitlyWrap } from "/js/ui/widgets/app-root.tsx";
 import type { WidgetTree } from "/js/ui/types.ts";
 import { installPopupTriggers } from "/js/runtime/boot/popup-registry.ts";
 import { openMenuAt } from "/js/runtime/renderer/menu-host.ts";
-import { mountDesktopShell, openStartMenu } from "/js/runtime/chrome-host/desktop-shell.ts";
+// desktop-shell.ts removed — Start menu is now the chrome/start-menu compartment.
 import { launchVisual, stopVisual, currentVisualId } from "/js/runtime/boot/launch-visual.ts";
 import { loadChrome } from "/js/runtime/boot/load-chrome.ts";
 import { init as initVFS } from "/legacy/vfs/index.js";
@@ -247,7 +247,10 @@ async function main(): Promise<void> {
   });
 
   // ── Start menu state (feeds toggleStartMenu / isStartMenuOpen seam) ──────────
-  let startHandle: { close: () => void } | null = null;
+  // The chrome/start-menu compartment subscribes to onStartMenuChange and renders
+  // the panel. Boot owns the canonical bool; the compartment closes itself by
+  // calling toggleStartMenu() back through this seam.
+  let startMenuOpen = false;
   const startMenuListeners: ((open: boolean) => void)[] = [];
 
   function emitStartMenuChange(open: boolean): void {
@@ -256,33 +259,9 @@ async function main(): Promise<void> {
     }
   }
 
-  function getStartEl(): HTMLElement | null {
-    // oxlint-disable-next-line typescript/consistent-type-assertions
-    const el = (globalThis as unknown as { document: Document }).document.querySelector("[data-start-button]");
-    return el instanceof HTMLElement ? el : null;
-  }
-
   function toggleStartMenuImpl(): void {
-    // oxlint-disable-next-line typescript/consistent-type-assertions
-    const doc = (globalThis as unknown as { document: Document }).document;
-    if (startHandle && doc.querySelector("[data-start-menu]")) {
-      startHandle.close();
-      startHandle = null;
-      emitStartMenuChange(false);
-      return;
-    }
-    startHandle = openStartMenu(launch, "THE-DEN-LAPTOP", getStartEl());
-    emitStartMenuChange(true);
-    // Watch for external close (Esc / click-outside).
-    // oxlint-disable-next-line typescript/consistent-type-assertions
-    const g = globalThis as unknown as { setInterval(fn: () => void, ms: number): unknown; clearInterval(id: unknown): void };
-    const watchClose = g.setInterval(() => {
-      if (!doc.querySelector("[data-start-menu]")) {
-        g.clearInterval(watchClose);
-        startHandle = null;
-        emitStartMenuChange(false);
-      }
-    }, 100);
+    startMenuOpen = !startMenuOpen;
+    emitStartMenuChange(startMenuOpen);
   }
 
   setAppsHost({
@@ -434,11 +413,7 @@ async function main(): Promise<void> {
     // ── Start menu seam ─────────────────────────────────────────────────────
 
     toggleStartMenu(): void { toggleStartMenuImpl(); },
-    isStartMenuOpen(): boolean {
-      // oxlint-disable-next-line typescript/consistent-type-assertions
-      const doc = (globalThis as unknown as { document: Document }).document;
-      return startHandle !== null && Boolean(doc.querySelector("[data-start-menu]"));
-    },
+    isStartMenuOpen(): boolean { return startMenuOpen; },
     onStartMenuChange(cb: (open: boolean) => void): () => void {
       startMenuListeners.push(cb);
       return (): void => {
@@ -653,14 +628,20 @@ async function main(): Promise<void> {
     paintFault("System fault: taskbar failed to mount", describe(err), "#7a1f1f");
   }
 
-  // Mount the desktop shell (Start menu only; taskbar is now a compartment).
-  // mountDesktopShell still wires the Start menu; the taskbar bar is NOT
-  // re-mounted here (the compartment replaced it).
+  // Mount the Start menu as a privileged NO-DOM chrome compartment. The
+  // compartment subscribes to onStartMenuChange and renders the panel reactively.
+  // Mounted AFTER setAppsHost() so pc-os/apps is wired. Non-fatal.
   try {
-    mountDesktopShell(launch);
+    const { Chrome: StartMenuChrome } = await loadChrome(
+      "chrome/start-menu",
+      "/js/chrome/start-menu/index.tsx",
+    );
+    const startMenuSpec = StartMenuChrome();
+    const startMenuEl = withActiveCss(globalCss, () => realize(startMenuSpec));
+    if (startMenuEl instanceof Node) document.body.appendChild(startMenuEl);
   } catch (err) {
-    console.error("[boot] desktop shell failed to mount", err);
-    paintFault("System fault: desktop shell failed to mount", describe(err), "#7a1f1f");
+    console.error("[boot] start-menu compartment failed to mount", err);
+    paintFault("System fault: start-menu failed to mount", describe(err), "#7a1f1f");
   }
 
   // Mount the desktop SURFACE — the blueprint-grid wallpaper + desktop-icon

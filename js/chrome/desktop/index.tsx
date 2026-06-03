@@ -39,6 +39,7 @@ import {
   isUserReadOnly,
   moveToTrash,
   emptyTrash,
+  downloadDescriptor,
 } from "pc-os/vfs";
 import { getJson as storageGet, setJson as storageSet } from "pc-os/storage";
 import { openContextMenu } from "pc-os/menu";
@@ -568,11 +569,15 @@ function DesktopIcon(props: {
         selectOnly(spec.id);
         spec.contextMenu(e.clientX, e.clientY);
       }}
+      // Prepare the native drag-OUT descriptor ahead of a possible drag (reading
+      // the file's bytes into a blob URL is async; dragstart's setData is sync).
+      onPointerEnter={() => prepDragOut(spec.srcPath)}
       onPointerDown={(e: { button: number; stopPropagation(): void }) => {
         // Stop the layer's marquee from starting on an icon press. Selection is
         // handled by onClick; the drag itself is native (draggable + onDragStart).
         if (e.button !== 0) return;
         e.stopPropagation();
+        prepDragOut(spec.srcPath); // fallback prep if the pointer never entered (e.g. touch)
       }}
     >
       <DesktopGlyph glyph={spec.glyph} isAlias={spec.isAlias} isShared={spec.isShared} />
@@ -618,6 +623,19 @@ interface IconDragState {
 }
 let iconDragState: IconDragState | null = null;
 
+// Cache of prepared native drag-OUT descriptors ("<mime>:<name>:<blob-url>") by
+// VFS path. Reading a file's bytes into a blob URL is async, but dragstart's
+// setData("DownloadURL", …) must be synchronous — so we prepare on pointerenter /
+// pointerdown (before the drag begins) and read the cached descriptor at
+// dragstart. Matches v1 drop-targets.js prepareDragOut.
+const dragOutDescriptors = new Map<string, string>();
+function prepDragOut(path: string | null): void {
+  if (!path || dragOutDescriptors.has(path)) return;
+  void downloadDescriptor(path)
+    .then((desc) => { if (desc) dragOutDescriptors.set(path, desc); })
+    .catch(() => { /* non-file / unreadable — internal drag still works */ });
+}
+
 // HTML5 dragstart on a desktop icon: select it if needed, capture the grab
 // offset + (multi-)selection positions, write the dragged paths so folder/Trash
 // targets can move them, and dim the in-flight icons (v1's ghost treatment).
@@ -650,6 +668,12 @@ function onIconDragStart(id: string, payload: DragPayload, point: { x: number; y
     .map((sid) => iconSpecsById.get(sid)?.srcPath)
     .filter((p): p is string => typeof p === "string" && p.length > 0);
   if (paths.length) payload.setData(DRAG_MIME, paths.join("\n"));
+  // Native drag-OUT: attach the lead icon's prepared DownloadURL (a single-file
+  // descriptor — the OS drag-out protocol carries one file). Present only if the
+  // hover/pointerdown prep resolved; absent for aliases/folders/unreadable files.
+  const leadPath = iconSpecsById.get(id)?.srcPath;
+  const descriptor = leadPath ? dragOutDescriptors.get(leadPath) : undefined;
+  if (descriptor) payload.setData("DownloadURL", descriptor);
   payload.effectAllowed = "all";
 
   for (const sid of dragIds) iconControllers.get(sid)?.setStyle("opacity", "0.4");

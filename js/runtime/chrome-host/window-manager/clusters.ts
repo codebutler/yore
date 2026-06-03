@@ -28,7 +28,7 @@
 // to the Amp port. The prop→attr binding is exercised by the 2-window smoke
 // (scripts/visual/clusters-e2e.mjs) that drives the adapter host-side.
 
-import { reflowCluster as carriedReflow } from "/js/window-clusters.js";
+import { reflowCluster as carriedReflow } from "/legacy/window-clusters.js";
 // The import above also executes window-clusters.js's module-level
 // `registerReflowCluster(reflowCluster)`, binding the carried reflow into the
 // window-manager (./index.ts). Re-exported here for callers that reflow
@@ -44,7 +44,7 @@ export {
   saveClusterOpenState,
   restoreClusterOpenState,
   dockTitle,
-} from "/js/window-clusters.js";
+} from "/legacy/window-clusters.js";
 
 // The subset of Window props this adapter consumes. (The full WindowProps lives
 // in the Window widget; the adapter only needs the cluster/dock fields + the

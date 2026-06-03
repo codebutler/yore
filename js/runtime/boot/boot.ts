@@ -10,8 +10,8 @@ import { openMenuAt } from "/js/runtime/renderer/menu-host.ts";
 import { mountDesktopShell } from "/js/runtime/chrome-host/desktop-shell.ts";
 import { mountDesktop } from "/js/runtime/chrome-host/desktop.ts";
 import { launchVisual, stopVisual, currentVisualId } from "/js/runtime/boot/launch-visual.ts";
-import { init as initVFS } from "/js/vfs/index.js";
-import * as vfs from "/js/vfs/index.js";
+import { init as initVFS } from "/legacy/vfs/index.js";
+import * as vfs from "/legacy/vfs/index.js";
 import { setAppsHost, type AppInfo } from "/js/runtime/capabilities/apps.ts";
 import { APPS } from "/js/runtime/boot/app-registry.ts";
 import {

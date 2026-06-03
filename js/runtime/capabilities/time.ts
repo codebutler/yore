@@ -12,7 +12,7 @@
 //   const ms = now();                       // pinned-year wall-clock, epoch ms
 //   const stop = interval(1000, () => …);   // tick; stop() clears it
 //   const stop = frame((t) => { …; canvas.redraw(); });  // rAF loop
-import { now as nowDate } from "/js/time.js";
+import { now as nowDate } from "/legacy/time.js";
 
 // Current wall-clock as epoch milliseconds (the year is pinned by js/time.js —
 // the site reads as 2003). Returns a NUMBER, not a host Date, so no host object

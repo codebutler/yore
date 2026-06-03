@@ -21,14 +21,14 @@ import { WIDGETS } from "../manifest.mjs";
 // Register the self-contained v1 web components (custom-element side effects).
 // These each top-level `await importCss(...)` their own sheet, so the import
 // itself is what makes the tag render correctly.
-import "/js/components/cb-tree.js";
-import "/js/components/cb-tabs.js";
-import "/js/components/cb-sidebar.js";
-import "/js/components/cb-empty.js";
-import "/js/components/cb-select.js";
-import "/js/components/cb-table.js";
+import "/legacy/components/cb-tree.js";
+import "/legacy/components/cb-tabs.js";
+import "/legacy/components/cb-sidebar.js";
+import "/legacy/components/cb-empty.js";
+import "/legacy/components/cb-select.js";
+import "/legacy/components/cb-table.js";
 
-import { identiconSvg } from "/js/apps/buzz/identicon.js";
+import { identiconSvg } from "/legacy/apps/buzz/identicon.js";
 
 // ── small DOM helpers ────────────────────────────────────────────────
 function el(tag, attrs = {}, children = []) {

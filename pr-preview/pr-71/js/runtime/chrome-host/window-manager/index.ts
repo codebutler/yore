@@ -294,24 +294,24 @@ export function setMinimized(instanceKey: string, minimized: boolean): void {
   emitChange();
 }
 
-// Minimize / restore a window by key — the display toggle the titlebar minimize
-// button does, hoisted here so the taskbar's task buttons drive the SAME path
-// (a task-button click on the active window minimizes it; on a minimized or
-// background window, restores + focuses it). minimizeWindow hides the frame +
-// marks it minimized (setMinimized hands focus to the previous window);
-// restoreWindow re-shows it, clears minimized, and activates it.
+// Minimize / restore a window by key — the path the titlebar minimize button AND
+// the taskbar task buttons share. Both run the genie-to-taskbar FLIP (v1
+// window-actions.js): minimizeWindow morphs the frame to its task button then
+// (on completion) marks it minimized + hands focus to the previous window —
+// matching v1's focusPrevious-in-onComplete; restoreWindow clears minimized,
+// raises + activates it, and reverse-morphs it back from the button (which also
+// re-shows the frame). Re-entrant calls during an in-flight FLIP are ignored.
 export function minimizeWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
-  if (!e) return;
-  windows.setDisplay(instanceKey, "none");
-  setMinimized(instanceKey, true);
+  if (!e || windows.isAnimating(instanceKey)) return;
+  windows.minimizeToTaskbar(instanceKey, () => setMinimized(instanceKey, true));
 }
 export function restoreWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
-  if (!e) return;
-  windows.setDisplay(instanceKey, "");
+  if (!e || windows.isAnimating(instanceKey)) return;
   setMinimized(instanceKey, false);
   activate(instanceKey);
+  windows.restoreFromTaskbar(instanceKey);
 }
 
 // Fade-out hide / fade-in show — the app-VISIBILITY toggle (v1 mod.hide()/show(),

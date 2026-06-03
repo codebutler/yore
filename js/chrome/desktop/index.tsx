@@ -25,7 +25,7 @@
 //   pc-os/apps     — appsByKind('wallpaper') + launch + launchVisual/stopVisual
 //                    + currentVisualId (desktop context menu Toys rows)
 //                    + openUrl (link shortcuts → new tab)
-import { Box, Text, Icon } from "pc-ui";
+import { Box, Text, Icon, DRAG_PATH_MIME } from "pc-ui";
 import type { BoxController, DragPayload } from "pc-ui";
 import { createSignal, createEffect } from "solid";
 import {
@@ -599,10 +599,10 @@ const iconPosSignals = new Map<string, PosSignal>();
 // Current icon specs by id for drag callbacks.
 let iconSpecsById = new Map<string, IconSpec>();
 
-// Internal drag mime: "\n"-joined VFS paths of the dragged icons (v1 DRAG_TYPE
-// parity — folder/Trash drop targets read these back). Built-ins (PC/Network)
-// carry no path, so they reposition only.
-const DRAG_MIME = "application/x-cb-path";
+// Internal drag mime (DRAG_PATH_MIME from pc-ui): "\n"-joined VFS paths of the
+// dragged icons — folder/Trash drop targets read these back. Built-ins
+// (PC/Network) carry no path, so they reposition only.
+const DRAG_MIME = DRAG_PATH_MIME;
 
 // Drag state captured at dragstart, read at dragend. The desktop is a singleton
 // compartment, so module-level mutable drag state matches the existing

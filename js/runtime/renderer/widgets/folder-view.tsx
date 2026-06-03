@@ -32,7 +32,8 @@ import { Table, type TableColumn } from "/js/runtime/renderer/widgets/table.tsx"
 import { list as vfsList, subscribe as vfsSubscribe } from "/legacy/vfs/index.js";
 import { glyphForEntry } from "/legacy/icon-glyph.js";
 import { formatBytes } from "/js/lib/util/format.ts";
-import type { ElementSpec, StyleObject, WidgetTree } from "/js/ui/types.ts";
+import type { ElementSpec, StyleObject, WidgetTree, DragPayload } from "/js/ui/types.ts";
+import { DRAG_PATH_MIME } from "/js/ui/dnd.ts";
 
 // solid.mjs is bundled with @ts-nocheck so createSignal is typed any[]. This
 // wrapper captures the Solid signal-pair shape once at the host boundary so all
@@ -75,6 +76,10 @@ export interface FolderViewProps {
   onList?: (entries: FolderEntry[]) => void;
   // Right-click. `entry === null` → empty-area (folder background) menu.
   onContextMenu?: (entry: FolderEntry | null, x: number, y: number) => void;
+  // Fires when VFS paths (DRAG_PATH_MIME) are dropped onto a FOLDER tile — the
+  // host moves the dropped items into `target`. Only folder/alias tiles accept
+  // drops; the widget stays generic (no VFS move logic of its own).
+  onDropEntry?: (target: FolderEntry, paths: string[]) => void;
   // Extra style merged onto the grid container (e.g. an explicit height).
   style?: StyleObject;
 }
@@ -314,6 +319,10 @@ export function FolderView(props: FolderViewProps): ElementSpec {
   };
 
   function tile(entry: FolderEntry, isSel: boolean): ElementSpec {
+    // A folder (or folder-aliasing) tile accepts dropped VFS paths so files can
+    // be moved into it (e.g. a desktop icon dragged onto a Filer folder). Wired
+    // only when the host opted in (onDropEntry) and the entry is a folder.
+    const acceptsDrop = entry.type === "folder" && typeof props.onDropEntry === "function";
     // [data-path] / [data-type] / the [data-selected] selection hook (omitted on
     // an unselected tile) are set directly on the tile Box JSX.
     return (
@@ -336,6 +345,11 @@ export function FolderView(props: FolderViewProps): ElementSpec {
           e.stopPropagation();
           props.onContextMenu?.(entry, e.clientX, e.clientY);
         }}
+        onDragOver={acceptsDrop ? (payload: DragPayload) => { if (payload.hasType(DRAG_PATH_MIME)) payload.dropEffect = "move"; } : undefined}
+        onDrop={acceptsDrop ? (payload: DragPayload) => {
+          const paths = payload.getData(DRAG_PATH_MIME)?.split("\n").filter(Boolean) ?? [];
+          if (paths.length) props.onDropEntry?.(entry, paths);
+        } : undefined}
       >
         <Box style={GLYPH_BOX}>{glyphChild(entry)}</Box>
         <Text style={NAME_STYLE}>{entry.label || entry.name}</Text>

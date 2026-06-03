@@ -14,6 +14,9 @@ export type {
 } from "./types.ts";
 export { defineRecipe, defineSlotRecipe } from "./recipe.ts";
 export type { RecipeConfig, RecipeProps, SlotRecipeConfig } from "./recipe.ts";
+// Shared DnD MIME contracts (renderer-neutral string constants) so a drag source
+// and a drop target in different surfaces agree on the payload format.
+export { DRAG_PATH_MIME } from "./dnd.ts";
 
 // ── Foundation widgets ────────────────────────────────────────────────────────
 // Thin compositions over the primitives above. Each returns an inert ElementSpec.

@@ -209,7 +209,7 @@ test("reflowCluster bridge calls the registered cluster function", () => {
 
 test("a desktop-level modal blocks every window", () => {
   registerWindow({ instanceKey: "a", el: fakeEl() });
-  pushModal({ id: "m1", parentKey: null, el: fakeEl() });
+  pushModal({ id: "m1", parentKey: null });
   expect(isBlockedByModal("a")).toBe(true);
   popModal("m1");
   expect(isBlockedByModal("a")).toBe(false);
@@ -218,13 +218,16 @@ test("a desktop-level modal blocks every window", () => {
 test("a sheet blocks only its parent window", () => {
   registerWindow({ instanceKey: "parent", el: fakeEl() });
   registerWindow({ instanceKey: "other", el: fakeEl() });
-  pushModal({ id: "sheet1", parentKey: "parent", el: fakeEl() });
+  pushModal({ id: "sheet1", parentKey: "parent" });
   expect(isBlockedByModal("parent")).toBe(true);
   expect(isBlockedByModal("other")).toBe(false);
 });
 
 test("modals stack above the window band", () => {
   const el = fakeEl();
-  pushModal({ id: "m1", parentKey: null, el });
+  // The modal window registers first (renderer Window widget); pushModal then
+  // bumps its z through the pc-os/windows capability by key.
+  registerWindow({ instanceKey: "m1", el });
+  pushModal({ id: "m1", parentKey: null });
   expect(Number(el.style.zIndex)).toBeGreaterThanOrEqual(800);
 });

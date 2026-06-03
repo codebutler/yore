@@ -1036,7 +1036,7 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     if (c.documentTitle) wireDocumentTitle(el, props);
   });
   if (c.modal) {
-    pushModal({ id: c.instanceKey, parentKey: props.sheet?.instanceKey ?? null, el });
+    pushModal({ id: c.instanceKey, parentKey: props.sheet?.instanceKey ?? null });
   }
   if (props.captureKeyboard) wireCaptureKeyboard(el, c, props);
 }

@@ -29,12 +29,11 @@ import {
   type WindowBand,
 } from "./focus-stack.ts";
 
-import * as dom from "./window-dom.ts";
-// pc-os/windows — the keyed window-DOM capability. The per-window mechanics
-// (z/active/attention/geometry/display/grip/reads) route through it by
-// instanceKey, the inert boundary a later stage's no-DOM WM compartment will
-// consume. The modal scrim + drag bridge still use `dom` directly (deferred to
-// the next migration step).
+// pc-os/windows — the keyed window-DOM capability. ALL window DOM mechanics
+// (z/active/attention/geometry/display/grip/reads + the modal scrim + the
+// document drag bridge) route through it by instanceKey — this module touches NO
+// `el` directly, the inert boundary a later stage's no-DOM WM compartment
+// consumes through the module map.
 import * as windows from "/js/runtime/capabilities/windows.ts";
 
 export { Z };
@@ -402,14 +401,11 @@ export function toggleMaximize(instanceKey: string): void {
 // / chrome buttons on the window behind a "modal" stayed fully live — a
 // click-through bypass of a confirm-style modal.
 export interface ModalEntry {
-  // Stable id of the modal surface.
+  // Stable id of the modal surface (also the modal window's instanceKey, so the
+  // pc-os/windows capability can bump its z + own its scrim by this key).
   id: string;
   // The window it's attached to as a sheet, or null for a desktop-level modal.
   parentKey: string | null;
-  // Bumped z so the modal paints above its parent / the window layer.
-  el: HTMLElement;
-  // The scrim element created on push, removed on pop (host-owned).
-  scrim?: HTMLElement;
 }
 
 const modals: ModalEntry[] = [];
@@ -420,24 +416,18 @@ export function pushModal(entry: ModalEntry): void {
   // each modal for its scrim (×2 so scrim z = modalZ-1 never collides with a
   // lower modal's z).
   const z = Z.modal + modals.length * 2;
-  dom.applyZ(entry.el, z);
-  // Scrim creation is DOM-coupled; the headless bun test (fakeEl, no `document`)
+  windows.setZ(entry.id, z);
+  // Scrim creation is DOM-coupled; the headless bun test (no `document`)
   // exercises only the registry/`isBlockedByModal` bookkeeping, so guard on a
   // real document being present.
-  if (typeof document !== "undefined") {
-    const parentEl = entry.parentKey ? (entries.get(entry.parentKey)?.el ?? null) : null;
-    const scrim = dom.createScrim(entry.id, parentEl, z);
-    entry.scrim = scrim;
-    dom.mountScrim(scrim);
-  }
+  if (typeof document !== "undefined") windows.pushScrim(entry.id, entry.parentKey, z);
   emitChange();
 }
 
 export function popModal(id: string): void {
   const i = modals.findIndex((m) => m.id === id);
   if (i >= 0) {
-    const s = modals[i].scrim;
-    if (s) dom.removeScrim(s);
+    windows.popScrim(id);
     modals.splice(i, 1);
   }
   emitChange();
@@ -471,78 +461,20 @@ export function reflowCluster(group: string): void {
   _reflowCluster?.(group);
 }
 
-// ── Global composedPath() drag handlers (host realm, ~30 LOC) ──────────────
-// Titlebar drags originate INSIDE a per-window shadow root, so a document-level
-// pointer listener sees the shadow HOST as `e.target` (retargeting). We walk
-// e.composedPath() to find the real element carrying the drag intent — a node
-// tagged with data-wm-drag="<instanceKey>" (the titlebar, or the whole window
-// when dragAnywhere is set). The Window widget impl stamps that attribute; this
-// installs the one shared listener set that moves the matched window's cluster
-// subtree. Snapping to the CELL grid and cluster re-attach detection are the
-// Window widget's job (Task 8 Step 4/6) — this is the host-side plumbing seam.
-interface DragState {
-  entry: WindowEntry;
-  startX: number;
-  startY: number;
-  originLeft: number;
-  originTop: number;
-}
-let drag: DragState | null = null;
-
-// Interactive elements that must keep their own pointer behavior (text
-// selection, focus, click) even when they live inside a dragAnywhere frame.
-const INTERACTIVE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A", "OPTION", "LABEL"]);
-
-// Walk composedPath() OUTWARD (target → root). Return the first data-wm-drag
-// key found — UNLESS a closer node is an interactive control / marked
-// [data-no-drag], in which case the gesture belongs to that control, not the
-// window drag (matters for dragAnywhere, where the whole frame is a drag
-// surface but its inputs/buttons must still work).
-function dragKeyFromPath(path: EventTarget[]): string | null {
-  for (const node of path) {
-    if (!(node instanceof HTMLElement)) continue;
-    if (INTERACTIVE_TAGS.has(node.tagName) || node.dataset.noDrag != null) return null;
-    if (node.dataset.wmDrag) return node.dataset.wmDrag;
-  }
-  return null;
-}
-
-function onPointerDown(e: PointerEvent): void {
-  if (e.button !== 0) return;
-  const key = dragKeyFromPath(e.composedPath());
-  if (!key) return;
-  const entry = entries.get(key);
-  if (!entry || isBlockedByModal(key)) return;
-  activate(key);
-  drag = {
-    entry,
-    startX: e.clientX,
-    startY: e.clientY,
-    originLeft: dom.styleLeft(entry.el),
-    originTop: dom.styleTop(entry.el),
-  };
-}
-
-function onPointerMove(e: PointerEvent): void {
-  if (!drag) return;
-  const dx = e.clientX - drag.startX;
-  const dy = e.clientY - drag.startY;
-  dom.applyGeometry(drag.entry.el, { left: drag.originLeft + dx + "px", top: drag.originTop + dy + "px" });
-  if (drag.entry.group) reflowCluster(drag.entry.group);
-}
-
-function onPointerUp(): void {
-  drag = null;
-}
-
-let installed = false;
-// Install the shared document-level drag listeners. Called once by boot; idempotent.
+// ── Drag bridge ──────────────────────────────────────────────────────────────
+// The host-owned geometry + document listeners live in the pc-os/windows
+// capability; this wires the DECISIONS back to it. A titlebar drag → activate the
+// window (after a modal-block check), and each move → reflow its cluster. The
+// capability hands these callbacks only a string key — never the el or event.
 export function installDragHandlers(doc: Document): void {
-  if (installed) return;
-  installed = true;
-  doc.addEventListener("pointerdown", onPointerDown, true);
-  doc.addEventListener("pointermove", onPointerMove, true);
-  doc.addEventListener("pointerup", onPointerUp, true);
+  windows.installDragBridge({
+    shouldDrag: (key) => !isBlockedByModal(key),
+    onActivate: (key) => activate(key),
+    onMoved: (key) => {
+      const e = entries.get(key);
+      if (e?.group) reflowCluster(e.group);
+    },
+  }, doc);
 }
 
 // Test/reset hook (lets a future Playwright/unit harness reset module state).
@@ -551,9 +483,7 @@ export function _resetForTest(): void {
   windows._resetForTest();
   stack = [];
   activeKey = null;
-  for (const m of modals) { if (m.scrim) dom.removeScrim(m.scrim); }
   modals.length = 0;
-  drag = null;
   // Clear any cluster-reflow fn registered by an importing module (e.g. the
   // carried window-clusters.js, whose real reflow reads the DOM) so the WM
   // unit test is deterministic regardless of module-import order.

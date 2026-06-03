@@ -28,6 +28,8 @@ import {
   maximizeWindow,
   toggleMaximize,
   closeWindow as wmCloseWindow,
+  deactivateActive,
+  focusedKey,
   setChangeNotifier,
   activeWindow,
 } from "/js/runtime/chrome-host/window-manager/index.ts";
@@ -354,7 +356,9 @@ async function main(): Promise<void> {
     // ── Running-window snapshot surface ─────────────────────────────────────
 
     windows(): TaskWindow[] {
-      const activeKey = activeWindow()?.instanceKey ?? null;
+      // Raw focused key (null after a desktop-click defocus) — the active
+      // task-button must reflect REAL focus, not activeWindow()'s stack fallback.
+      const activeKey = focusedKey();
       return listWindows()
         .filter((e) => e.taskbarEligible)
         .map((e): TaskWindow => {
@@ -394,6 +398,7 @@ async function main(): Promise<void> {
     maximizeWindow(key: string): void { maximizeWindow(key); },
     toggleMaximize(key: string): void { toggleMaximize(key); },
     closeWindow(key: string): void { wmCloseWindow(key); },
+    deactivateWindows(): void { deactivateActive(); },
 
     // ── Pin-to-taskbar helpers ──────────────────────────────────────────────
 

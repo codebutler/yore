@@ -51,7 +51,7 @@ import { isDark } from "pc-os/theme";
 import { frame, timeout } from "pc-os/time";
 import { pushHandler, hasActiveWindow, isTextInput } from "pc-os/keyboard";
 import { size as viewportSize, onResize as viewportOnResize } from "pc-os/viewport";
-import { appsByKind, launch as launchApp, launchVisual, stopVisual, currentVisualId, openUrl } from "pc-os/apps";
+import { appsByKind, launch as launchApp, launchVisual, stopVisual, currentVisualId, openUrl, deactivateWindows } from "pc-os/apps";
 import {
   desktopIconStyle,
   desktopGlyphRecipe,
@@ -957,8 +957,10 @@ export function Chrome() {
   }) => {
     if (e.button !== 0) return;
     // If the pointer is NOT on an icon (caught by icon's own stopPropagation),
-    // clear selection and start marquee.
+    // clear selection, defocus any active window (v1 desktop-click
+    // deactivation), and start marquee.
     clearAllSelection();
+    deactivateWindows();
     wireMarqueeFromLayer(e.clientX, e.clientY);
   };
 

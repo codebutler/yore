@@ -6,8 +6,9 @@ import { Z, createZAllocator, bandOf, raise, drop, topMost, focusPrevious } from
 test("z layers are ordered and non-overlapping", () => {
   expect(Z.sticky).toBeLessThan(Z.windowBase);
   expect(Z.windowBase).toBeLessThan(Z.alwaysOnTop);
-  expect(Z.alwaysOnTop).toBeLessThan(Z.modal);
-  expect(Z.modal).toBeLessThan(Z.taskbar);
+  expect(Z.alwaysOnTop).toBeLessThan(Z.taskbar);
+  expect(Z.taskbar).toBeLessThan(Z.modal);
+  expect(Z.modal).toBeLessThan(Z.saver);
 });
 
 test("allocator increments within a band and stays in-class", () => {

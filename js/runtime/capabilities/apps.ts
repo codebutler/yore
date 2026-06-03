@@ -93,6 +93,7 @@ export interface AppsHostImpl {
   toggleMaximize(key: string): void;
   closeWindow(key: string): void;
   deactivateWindows(): void;
+  requestAttention(key: string): void;
   // ── Pin-to-taskbar helpers (for task-button context menu) ────────────────
   isPinnedToTaskbar(targetPath: string): Promise<boolean>;
   findPinByTarget(targetPath: string): Promise<string | null>;
@@ -244,6 +245,16 @@ export function closeWindow(key: string): void {
  */
 export function deactivateWindows(): void {
   _host?.deactivateWindows();
+}
+
+/**
+ * Request attention on a window — sets the attention flag so the taskbar
+ * task-button pulses. Skipped when the window is already active and visible
+ * (v1 window-actions.js:197 parity). Cleared automatically when the window
+ * is activated (bringToFront / activate path).
+ */
+export function requestAttention(key: string): void {
+  _host?.requestAttention(key);
 }
 
 // ── Pin-to-taskbar helpers ────────────────────────────────────────────────────

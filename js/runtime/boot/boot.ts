@@ -33,6 +33,7 @@ import {
   focusedKey,
   setChangeNotifier,
   activeWindow,
+  requestAttention as wmRequestAttention,
 } from "/js/runtime/chrome-host/window-manager/index.ts";
 import {
   isPinned as qlIsPinned,
@@ -415,6 +416,7 @@ async function main(): Promise<void> {
     toggleMaximize(key: string): void { toggleMaximize(key); },
     closeWindow(key: string): void { wmCloseWindow(key); },
     deactivateWindows(): void { deactivateActive(); },
+    requestAttention(key: string): void { wmRequestAttention(key); },
 
     // ── Pin-to-taskbar helpers ──────────────────────────────────────────────
 
@@ -447,8 +449,16 @@ async function main(): Promise<void> {
   // ── Wire pc-os/tray host implementation ─────────────────────────────────────
   // Registry: apps push TrayIconRegistration; the taskbar subscribes and renders.
   const trayRegistry = new Map<string, TrayIconRegistration>();
-  const trayNodes = new Map<string, HTMLElement>(); // managed by host after realize
   const trayListeners: (() => void)[] = [];
+
+  // Locate a realized tray icon node by id. Queries the live DOM so the lookup
+  // always reflects the current realized tree — no stale map to populate.
+  // Mirrors v1 tray.js:133-137 querySelector pattern.
+  function trayIconEl(id: string): HTMLElement | null {
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    const doc = (globalThis as unknown as { document: Document }).document;
+    return doc.querySelector<HTMLElement>(`[data-tray-icon="${id}"]`);
+  }
 
   function emitTrayChange(): void {
     for (const cb of trayListeners) {
@@ -469,25 +479,28 @@ async function main(): Promise<void> {
     },
     remove(id: string): void {
       trayRegistry.delete(id);
-      trayNodes.delete(id);
       emitTrayChange();
     },
     has(id: string): boolean { return trayRegistry.has(id); },
     setStyleVars(id: string, vars: Record<string, string>): void {
-      const el = trayNodes.get(id);
+      // Apply immediately to the live realized node (v1 tray.js:159-161 pattern).
+      const el = trayIconEl(id);
       if (el) {
         for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
       }
+      // Persist in registry so the spec snapshot reflects the current vars.
       const existing = trayRegistry.get(id);
       if (existing) trayRegistry.set(id, { ...existing, styleVars: { ...existing.styleVars, ...vars } });
     },
     flashActivity(id: string): void {
-      const el = trayNodes.get(id);
+      // Query the live DOM for the icon's glyph node and restart its animation
+      // (v1 tray.js:132-144 remove/reflow/add pattern, mirrored via style.animation).
+      const el = trayIconEl(id);
       if (!el) return;
       const glyph = el.querySelector<HTMLElement>(`[data-tray-glyph="${id}"]`);
       if (!glyph) return;
       glyph.style.animation = "";
-      void glyph.offsetWidth; // force reflow to restart
+      void glyph.offsetWidth; // force reflow to restart keyframes
       glyph.style.animation = "cb-network-activity 220ms ease-out";
       const cleanup = (): void => {
         glyph.style.animation = "";

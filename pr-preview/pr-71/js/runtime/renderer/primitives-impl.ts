@@ -131,7 +131,10 @@ function toDropEffect(v: string): DropEffect | undefined {
 // Project the native DataTransfer into the sanitized DragPayload (string/Blob
 // data only — never element refs). effectAllowed/dropEffect write through
 // synchronously (required for dragstart — see spec §DragStart timing).
-function projectDragPayload(dt: DataTransfer | null): DragPayload {
+// `onAccept` fires when the handler sets a non-"none" dropEffect — the app's
+// signal that it accepts the drop, so wireEvent can preventDefault the dragover
+// (HTML5 requires that for `drop` to fire on the element).
+function projectDragPayload(dt: DataTransfer | null, onAccept?: () => void): DragPayload {
   return {
     // String data only — matches DragPayload's type. The native getData is
     // string-by-MIME, so a Blob written via items.add() could never be read back
@@ -159,7 +162,10 @@ function projectDragPayload(dt: DataTransfer | null): DragPayload {
       return dt ? toDropEffect(dt.dropEffect) : undefined;
     },
     set dropEffect(v: DropEffect | undefined) {
-      if (dt && v) dt.dropEffect = v;
+      if (dt && v) {
+        dt.dropEffect = v;
+        if (v !== "none") onAccept?.();
+      }
     },
   };
 }
@@ -193,8 +199,16 @@ function wireEvent(el: Element, type: string, handler: (...a: unknown[]) => void
       // Only DragEvents carry dataTransfer; guard so non-drag firings are silently
       // ignored rather than read as undefined (should never happen in practice).
       if (!(e instanceof DragEvent)) return;
-      const payload = projectDragPayload(e.dataTransfer);
+      let accepted = false;
+      const payload = projectDragPayload(e.dataTransfer, () => { accepted = true; });
       safeInvoke(type, handler, [payload, { x: e.clientX, y: e.clientY }]);
+      // HTML5 DnD plumbing: `drop` only fires on an element whose `dragover`
+      // called preventDefault, and `drop` itself must preventDefault to suppress
+      // the browser's default (file open / navigation). dragstart never
+      // preventDefaults (that cancels the drag). The dragover handler signals
+      // acceptance by setting a non-"none" dropEffect (→ `accepted`).
+      if (type === "drop") e.preventDefault();
+      else if (type === "dragover" && accepted) e.preventDefault();
     });
     return;
   }

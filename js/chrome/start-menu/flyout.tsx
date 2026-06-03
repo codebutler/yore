@@ -129,6 +129,7 @@ export function Flyout(props: FlyoutProps) {
         top: `${pos.top}px`,
       }}
       data-start-flyout=""
+      onPointerDown={(e: { stopPropagation: () => void }) => e.stopPropagation()}
       controllerRef={(ctrl: BoxController) => {
         // Trigger open animation on the next frame so the transition fires.
         timeout(16, () => setOpen(true));

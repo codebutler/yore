@@ -2,13 +2,9 @@
 // Pure StyleObject data. No JSX, no DOM. .ts (not .tsx).
 import type { StyleObject } from "pc-ui";
 import { defineRecipe } from "pc-ui";
+import { SCANLINE } from "../chrome-recipe.ts";
 
-// ── Scanline gradient helper ──────────────────────────────────────────────────
-// Repeating 2px scanline used on the bar and task buttons.
-// Alpha is the gradient opacity (0–1).
-export function SCANLINE(alpha: number): string {
-  return `repeating-linear-gradient(0deg, transparent 0px, transparent 1px, rgb(var(--c-accent) / ${alpha}) 1px, rgb(var(--c-accent) / ${alpha}) 2px)`;
-}
+export { SCANLINE };
 
 // ── Bar recipe ────────────────────────────────────────────────────────────────
 // v1 cb-taskbar:  28px fixed bottom bar, full width, z-index var(--z-taskbar),

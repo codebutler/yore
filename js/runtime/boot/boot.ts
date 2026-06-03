@@ -20,7 +20,6 @@ import { setAppsHost, type AppInfo, type TaskWindow } from "/js/runtime/capabili
 import { setTrayHost, type TrayIconRegistration, type TrayIconSpec, type TrayContextMenuItem } from "/js/runtime/capabilities/tray.ts";
 import { APPS, appPath as deriveAppPath } from "/js/runtime/boot/app-registry.ts";
 import {
-  getWindow,
   listWindows,
   activate,
   minimizeWindow,
@@ -65,24 +64,38 @@ import { installKeyboardBroker, pushHandler, type KeyEvent } from "/js/runtime/c
 // launch-stacking bug where repeated clicks open N orphaned windows that share
 // the same WM slot (the new registration overwrites the map key but the old DOM
 // node is never removed).
-async function launchApp(id: string): Promise<HTMLElement> {
-  const manifest = APPS.find((a) => a.id === id);
-  if (manifest) {
-    const singletonKey = `singleton:${manifest.title}`;
-    const existing = getWindow(singletonKey);
-    if (existing) {
-      // Already running as a singleton — restore if minimized then focus it.
-      if (existing.minimized) restoreWindow(singletonKey);
-      else activate(singletonKey);
-      // Return the shadow host for the existing window (the div we appended on
-      // the original launch). The return value is discarded by the launch()
-      // closure but must satisfy HTMLElement for the __pcBoot debug path.
-      const sr = existing.el.getRootNode();
-      const host: HTMLElement = (sr instanceof ShadowRoot && sr.host instanceof HTMLElement) ? sr.host : existing.el;
-      return host;
-    }
-  }
+const pendingLaunches = new Map<string, Promise<HTMLElement>>();
 
+async function launchApp(id: string): Promise<HTMLElement> {
+  // Singleton dedup keyed by the app's MACHINE id (appId), NEVER a human title.
+  // A title is a display string that can differ from the window's own `title`
+  // prop (calc's manifest title "Calculator" vs its window title "Calc"), so the
+  // old title-keyed lookup never matched and every click stacked a new window
+  // colliding on one WM slot. A registered window for this app whose instanceKey
+  // is a singleton ("singleton:…", set by the Window's `singleton` prop) means it
+  // is already up — restore + focus it instead of spawning a duplicate.
+  const existing = listWindows().find((e) => e.appId === id && e.instanceKey.startsWith("singleton:"));
+  if (existing) {
+    if (existing.minimized) restoreWindow(existing.instanceKey);
+    else activate(existing.instanceKey);
+    const sr = existing.el.getRootNode();
+    return (sr instanceof ShadowRoot && sr.host instanceof HTMLElement) ? sr.host : existing.el;
+  }
+  // In-flight guard: a second launch while the first is still loading (pre-mount,
+  // so not yet registered) reuses the same pending promise — otherwise a
+  // singleton mounts twice and its two windows collide on one instanceKey (the
+  // hand-rolled-singleton race the CLAUDE.md window-caching note warns about).
+  const inflight = pendingLaunches.get(id);
+  if (inflight) return inflight;
+  const build = mountAppWindow(id);
+  pendingLaunches.set(id, build);
+  void build.finally(() => pendingLaunches.delete(id));
+  return build;
+}
+
+// Mount a fresh app window (launchApp owns dedup). Loads the app in a SES
+// compartment + mounts its widget tree into a per-window shadow root.
+async function mountAppWindow(id: string): Promise<HTMLElement> {
   const { App } = await loadApp(id);
   const host = document.createElement("div");
   document.body.appendChild(host);

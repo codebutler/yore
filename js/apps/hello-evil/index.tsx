@@ -22,7 +22,7 @@ export function App() {
   try {
     // Box() returns an inert ElementSpec (plain data object, no ownerDocument).
     // `in` narrows through the object graph without any `as` cast.
-    const node = Box({});
+    const node = <Box />;
     if (hasKey(node, "ownerDocument")) {
       const ownerDoc = node.ownerDocument;
       viaOwnerDoc =

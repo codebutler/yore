@@ -7,10 +7,9 @@
 // SINGLE-MODULE BY DESIGN: the sandbox loader (js/system/sandbox-host) evaluates
 // ONE compartment module — an app's index.tsx cannot import sibling files (the
 // require map resolves only pc-ui / pc-os/* / jsx-runtime). Entries live here as
-// local functions, authored as plain pc-ui function CALLS (not JSX) so the module
-// is plain TS that `bun test` can import directly to assert each entry's inert
-// spec output (the bun half of the per-widget test surface); the Playwright smoke
-// (widget-spec-e2e) is the visual half.
+// local functions, authored in JSX so the module is plain TSX importable by
+// `bun test` to assert each entry's inert spec output (the bun half of the
+// per-widget test surface); the Playwright smoke (widget-spec-e2e) is the visual half.
 //
 // Pure pc-ui — no DOM (this dir is covered by the DOM-ban lint).
 import {
@@ -24,41 +23,46 @@ import type {
 // ── Shared layout helpers ────────────────────────────────────────────────────
 // A titled section: a heading over its content, with a hairline rule.
 function Section(title: string, ...children: WidgetTree[]): ElementSpec {
-  return VStack({
-    gap: 10,
-    style: { padding: "12px 14px", borderBottom: "1px solid rgb(var(--c-accent) / 0.25)" },
-    children: [Label({ variant: "heading", size: "lg", children: title }), ...children],
-  });
+  return (
+    <VStack
+      gap={10}
+      style={{ padding: "12px 14px", borderBottom: "1px solid rgb(var(--c-accent) / 0.25)" }}
+    >
+      <Label variant="heading" size="lg">{title}</Label>
+      {...children}
+    </VStack>
+  );
 }
 
 // A labelled row: a fixed-width caption on the left, swatches flowing right.
 function Row(label: string, ...swatches: WidgetTree[]): ElementSpec {
-  return HStack({
-    gap: 12,
-    align: "center",
-    wrap: true,
-    children: [
-      Label({ variant: "caption", size: "sm", style: { width: "120px", flex: "0 0 120px" }, children: label }),
-      HStack({ gap: 10, align: "center", wrap: true, children: swatches }),
-    ],
-  });
+  return (
+    <HStack gap={12} align="center" wrap={true}>
+      <Label variant="caption" size="sm" style={{ width: "120px", flex: "0 0 120px" }}>{label}</Label>
+      <HStack gap={10} align="center" wrap={true}>{...swatches}</HStack>
+    </HStack>
+  );
 }
 
 // A small caption under a swatch (so a state's name reads in the screenshot).
 function Cap(text: string, swatch: WidgetTree): ElementSpec {
-  return VStack({
-    gap: 4,
-    align: "center",
-    children: [swatch, Label({ variant: "caption", size: "sm", children: text })],
-  });
+  return (
+    <VStack gap={4} align="center">
+      {swatch}
+      <Label variant="caption" size="sm">{text}</Label>
+    </VStack>
+  );
 }
 
 // ── Entry: Primitives ─────────────────────────────────────────────────────────
 function frameBox(...children: ElementSpec[]): ElementSpec {
-  return Box({
-    style: { padding: "6px", border: "1px solid rgb(var(--c-fg) / 0.25)", background: "rgb(var(--c-fg) / 0.04)" },
-    children,
-  });
+  return (
+    <Box
+      style={{ padding: "6px", border: "1px solid rgb(var(--c-fg) / 0.25)", background: "rgb(var(--c-fg) / 0.04)" }}
+    >
+      {...children}
+    </Box>
+  );
 }
 
 export function PrimitivesEntry(): ElementSpec {
@@ -66,91 +70,96 @@ export function PrimitivesEntry(): ElementSpec {
     "Primitives",
     Row(
       "Box / Text",
-      Cap("Box (flex)", frameBox(Box({ style: { width: "48px", height: "24px", background: "rgb(var(--c-accent) / 0.3)" } }))),
-      Cap("Text", Text({ children: "inline span" })),
+      Cap("Box (flex)", frameBox(<Box style={{ width: "48px", height: "24px", background: "rgb(var(--c-accent) / 0.3)" }} />)),
+      Cap("Text", <Text>inline span</Text>),
     ),
     Row(
       "Image / Canvas",
-      Cap("Image", Image({ width: 24, height: 24, alt: "img", style: { width: "24px", height: "24px", background: "rgb(var(--c-fg) / 0.15)" } })),
+      Cap("Image", <Image width={24} height={24} alt="img" style={{ width: "24px", height: "24px", background: "rgb(var(--c-fg) / 0.15)" }} />),
       Cap(
         "Canvas",
-        Canvas({
-          width: 48,
-          height: 32,
-          style: { border: "1px solid rgb(var(--c-fg) / 0.3)" },
-          draw: (ctx: unknown) => {
+        <Canvas
+          width={48}
+          height={32}
+          style={{ border: "1px solid rgb(var(--c-fg) / 0.3)" }}
+          draw={(ctx: unknown) => {
             // ctx is unknown because Canvas is backend-agnostic (DOM vs Skia); this
             // file only runs in a DOM context, so the host always passes a 2D context.
             // oxlint-disable-next-line typescript/consistent-type-assertions
             const c = ctx as CanvasRenderingContext2D;
             c.fillStyle = "rgba(120,120,200,0.5)";
             c.fillRect(4, 4, 40, 24);
-          },
-        }),
+          }}
+        />,
       ),
     ),
     Row(
       "Input / TextArea",
-      Cap("Input", Input({ placeholder: "text…", value: "hello" })),
-      Cap("disabled", Input({ value: "locked", disabled: true })),
-      Cap("TextArea", TextArea({ value: "multi\nline", rows: 2 })),
+      Cap("Input", <Input placeholder="text…" value="hello" />),
+      Cap("disabled", <Input value="locked" disabled={true} />),
+      Cap("TextArea", <TextArea value={"multi\nline"} rows={2} />),
     ),
     Row(
       "Checkbox / Radio",
-      Cap("unchecked", Checkbox({})),
-      Cap("checked", Checkbox({ checked: true })),
-      Cap("radio a", Radio({ name: "demo", value: "a", checked: true })),
-      Cap("radio b", Radio({ name: "demo", value: "b" })),
+      Cap("unchecked", <Checkbox />),
+      Cap("checked", <Checkbox checked={true} />),
+      Cap("radio a", <Radio name="demo" value="a" checked={true} />),
+      Cap("radio b", <Radio name="demo" value="b" />),
     ),
     Row(
       "Range / Select",
-      Cap("Range", Range({ min: 0, max: 10, value: 4 })),
+      Cap("Range", <Range min={0} max={10} value={4} />),
       Cap(
         "NativeSelect",
-        NativeSelect({
-          value: "b",
-          options: [
+        <NativeSelect
+          value="b"
+          options={[
             { value: "a", label: "Option A" },
             { value: "b", label: "Option B" },
             { value: "c", label: "Option C" },
-          ],
-        }),
+          ]}
+        />,
       ),
     ),
-    Row("FileInput", Cap("hidden + triggered", FileInput({ accept: "image/*" }))),
+    Row("FileInput", Cap("hidden + triggered", <FileInput accept="image/*" />)),
   );
 }
 
 // ── Entry: Stack / Grid ────────────────────────────────────────────────────────
 function cell(n: number): ElementSpec {
-  return Box({
-    style: {
-      width: "28px", height: "28px", display: "flex", alignItems: "center",
-      justifyContent: "center", fontSize: "12px", color: "rgb(var(--c-fg))",
-      background: "rgb(var(--c-accent) / 0.22)", border: "1px solid rgb(var(--c-accent) / 0.4)",
-    },
-    children: String(n),
-  });
+  return (
+    <Box
+      style={{
+        width: "28px", height: "28px", display: "flex", alignItems: "center",
+        justifyContent: "center", fontSize: "12px", color: "rgb(var(--c-fg))",
+        background: "rgb(var(--c-accent) / 0.22)", border: "1px solid rgb(var(--c-accent) / 0.4)",
+      }}
+    >
+      {String(n)}
+    </Box>
+  );
 }
 
 export function StackEntry(): ElementSpec {
   return Section(
     "Stack / Grid",
-    Row("HStack gap=8", HStack({ gap: 8, children: [cell(1), cell(2), cell(3)] })),
-    Row("VStack gap=8", VStack({ gap: 8, children: [cell(1), cell(2), cell(3)] })),
+    Row("HStack gap=8", <HStack gap={8}>{cell(1)}{cell(2)}{cell(3)}</HStack>),
+    Row("VStack gap=8", <VStack gap={8}>{cell(1)}{cell(2)}{cell(3)}</VStack>),
     Row(
       "HStack justify",
-      HStack({
-        gap: 8, justify: "space-between",
-        style: { width: "200px", border: "1px dashed rgb(var(--c-fg) / 0.3)", padding: "4px" },
-        children: [cell(1), cell(2), cell(3)],
-      }),
+      <HStack
+        gap={8}
+        justify="space-between"
+        style={{ width: "200px", border: "1px dashed rgb(var(--c-fg) / 0.3)", padding: "4px" }}
+      >
+        {cell(1)}{cell(2)}{cell(3)}
+      </HStack>,
     ),
     Row(
       "Grid columns=3",
-      Grid({ columns: 3, gap: 6, style: { width: "120px" }, children: [cell(1), cell(2), cell(3), cell(4), cell(5), cell(6)] }),
+      <Grid columns={3} gap={6} style={{ width: "120px" }}>{cell(1)}{cell(2)}{cell(3)}{cell(4)}{cell(5)}{cell(6)}</Grid>,
     ),
-    Label({ variant: "muted", size: "sm", children: "gap accepts a number (→px) or a CSS length string." }),
+    <Label variant="muted" size="sm">gap accepts a number (→px) or a CSS length string.</Label>,
   );
 }
 
@@ -164,7 +173,7 @@ const LABEL_SAMPLE: Record<LabelVariant, string> = {
 
 export function LabelEntry(): ElementSpec {
   const rows = LABEL_VARIANTS.map((variant) =>
-    Row(variant, ...LABEL_SIZES.map((size) => Label({ variant, size, children: LABEL_SAMPLE[variant] }))),
+    Row(variant, ...LABEL_SIZES.map((size) => <Label variant={variant} size={size}>{LABEL_SAMPLE[variant]}</Label>)),
   );
   return Section("Label — 8 variants × 3 sizes", ...rows);
 }
@@ -183,18 +192,18 @@ export function ButtonEntry(): ElementSpec {
     Row(
       variant,
       ...BTN_SIZES.map((size) =>
-        Button({ variant, size, icon: variant === "iconOnly" ? "settings-cog" : undefined, children: btnLabel(variant) }),
+        <Button variant={variant} size={size} icon={variant === "iconOnly" ? "settings-cog" : undefined}>{btnLabel(variant)}</Button>,
       ),
     ),
   );
   const stateRow = Row(
     "states",
-    Cap("default", Button({ children: "OK" })),
-    Cap("active", Button({ active: true, children: "On" })),
-    Cap("disabled", Button({ disabled: true, children: "No" })),
-    Cap("primary", Button({ variant: "primary", children: "Save" })),
-    Cap("with icon", Button({ icon: "check", children: "Apply" })),
-    Cap("iconOnly", Button({ iconOnly: true, icon: "trash" })),
+    Cap("default", <Button>OK</Button>),
+    Cap("active", <Button active={true}>On</Button>),
+    Cap("disabled", <Button disabled={true}>No</Button>),
+    Cap("primary", <Button variant="primary">Save</Button>),
+    Cap("with icon", <Button icon="check">Apply</Button>),
+    Cap("iconOnly", <Button iconOnly={true} icon="trash" />),
   );
   return Section("Button — 9 variants × 3 sizes", ...variantRows, stateRow);
 }
@@ -204,16 +213,16 @@ const ICON_NAMES = ["home", "folder", "file-text", "trash", "search", "check", "
 const ICON_SIZES = [16, 24, 32];
 
 export function IconEntry(): ElementSpec {
-  const sizeRows = ICON_SIZES.map((size) => Row(`size=${size}`, ...ICON_NAMES.map((name) => Icon({ name, size }))));
+  const sizeRows = ICON_SIZES.map((size) => Row(`size=${size}`, ...ICON_NAMES.map((name) => <Icon name={name} size={size} />)));
   const colorRow = Row(
     "color tint",
-    Cap("fg (default)", Icon({ name: "home", size: 24 })),
-    Cap("accent", Icon({ name: "home", size: 24, color: "rgb(var(--c-accent))" })),
-    Cap("warn", Icon({ name: "trash", size: 24, color: "rgb(var(--c-warn))" })),
+    Cap("fg (default)", <Icon name="home" size={24} />),
+    Cap("accent", <Icon name="home" size={24} color="rgb(var(--c-accent))" />),
+    Cap("warn", <Icon name="trash" size={24} color="rgb(var(--c-warn))" />),
   );
   return Section(
     "Icon — px-* SVG masks",
-    HStack({ gap: 6, wrap: true, children: ICON_NAMES.map((n) => Label({ variant: "code", size: "sm", children: `px-${n}` })) }),
+    <HStack gap={6} wrap={true}>{...ICON_NAMES.map((n) => <Label variant="code" size="sm">{`px-${n}`}</Label>)}</HStack>,
     ...sizeRows,
     colorRow,
   );
@@ -225,11 +234,11 @@ export function TooltipEntry(): ElementSpec {
     "Tooltip — declarative wrapper",
     Row(
       "wrapped button",
-      Cap("hover (top)", Tooltip({ text: "Save the document", placement: "top", children: Button({ children: "Save" }) })),
-      Cap("hover (bottom)", Tooltip({ text: "Discard changes", placement: "bottom", children: Button({ variant: "subtle", children: "Discard" }) })),
+      Cap("hover (top)", <Tooltip text="Save the document" placement="top"><Button>Save</Button></Tooltip>),
+      Cap("hover (bottom)", <Tooltip text="Discard changes" placement="bottom"><Button variant="subtle">Discard</Button></Tooltip>),
     ),
-    Row("wrapped label", Tooltip({ text: "A tooltip on inline text", children: Label({ variant: "link", children: "What's this?" }) })),
-    Label({ variant: "muted", size: "sm", children: "Layout-transparent wrapper (display:contents); never a native title=\"\"." }),
+    Row("wrapped label", <Tooltip text="A tooltip on inline text"><Label variant="link">What's this?</Label></Tooltip>),
+    <Label variant="muted" size="sm">Layout-transparent wrapper (display:contents); never a native title="".</Label>,
   );
 }
 
@@ -242,36 +251,42 @@ function windowMock(opts: { label: string; utility?: boolean; noClose?: boolean;
   const tbH = opts.utility ? 14 : 20;
   const sz = opts.utility ? 8 : 11;
   const btns: ElementSpec[] = [];
-  if (!opts.noClose) btns.push(Icon({ name: "close", size: sz, color: "var(--cb-close-tint, rgb(var(--c-fg) / 0.7))" }));
-  btns.push(Icon({ name: "minus", size: sz, color: "rgb(var(--c-fg) / 0.7)" }));
-  btns.push(Icon({ name: "plus", size: sz, color: "rgb(var(--c-fg) / 0.7)" }));
+  if (!opts.noClose) btns.push(<Icon name="close" size={sz} color="var(--cb-close-tint, rgb(var(--c-fg) / 0.7))" />);
+  btns.push(<Icon name="minus" size={sz} color="rgb(var(--c-fg) / 0.7)" />);
+  btns.push(<Icon name="plus" size={sz} color="rgb(var(--c-fg) / 0.7)" />);
   const titlebar = opts.noTitlebar
     ? null
-    : HStack({
-        gap: 6, align: "center",
-        style: {
+    : (
+      <HStack
+        gap={6}
+        align="center"
+        style={{
           height: `var(--cb-titlebar-height, ${tbH}px)`, padding: "0 6px",
           background: "var(--cb-titlebar-bg, rgb(var(--c-accent) / 0.25))",
           color: "var(--cb-titlebar-fg, rgb(var(--c-fg)))",
           borderBottom: "var(--cb-titlebar-border, 1px solid rgb(var(--c-accent) / 0.55))",
-        },
-        children: [...btns, Label({ size: "sm", style: { flex: "1 1 auto", textAlign: "center" }, children: opts.label })],
-      });
-  return Box({
-    style: {
-      width: "180px", display: "flex", flexDirection: "column",
-      background: "var(--cb-body-bg, var(--bg-window))",
-      border: "var(--cb-body-border, 1px solid rgb(var(--c-accent) / 0.55))",
-      borderRadius: "var(--cb-window-border-radius, 4px)",
-      boxShadow: "var(--cb-window-shadow, 2px 2px 0 rgb(var(--c-fg) / 0.25))",
-      overflow: "hidden",
-    },
-    // titlebar is ElementSpec | null; WidgetTree includes null, so no filter needed.
-    children: [
-      titlebar,
-      Box({ style: { padding: "10px", minHeight: "40px", fontSize: "12px", color: "rgb(var(--c-fg) / 0.8)" }, children: "Window body" }),
-    ],
-  });
+        }}
+      >
+        {...btns}
+        <Label size="sm" style={{ flex: "1 1 auto", textAlign: "center" }}>{opts.label}</Label>
+      </HStack>
+    );
+  return (
+    <Box
+      style={{
+        width: "180px", display: "flex", flexDirection: "column",
+        background: "var(--cb-body-bg, var(--bg-window))",
+        border: "var(--cb-body-border, 1px solid rgb(var(--c-accent) / 0.55))",
+        borderRadius: "var(--cb-window-border-radius, 4px)",
+        boxShadow: "var(--cb-window-shadow, 2px 2px 0 rgb(var(--c-fg) / 0.25))",
+        overflow: "hidden",
+      }}
+    >
+      {/* titlebar is ElementSpec | null; WidgetTree includes null, so no filter needed. */}
+      {titlebar}
+      <Box style={{ padding: "10px", minHeight: "40px", fontSize: "12px", color: "rgb(var(--c-fg) / 0.8)" }}>Window body</Box>
+    </Box>
+  );
 }
 
 export function WindowEntry(): ElementSpec {
@@ -289,44 +304,37 @@ export function WindowEntry(): ElementSpec {
       Cap("default tokens", windowMock({ label: "Default" })),
       Cap(
         "--cb-titlebar-bg",
-        AppRoot({
-          id: "widget-spec-demo",
-          theme: { "--cb-titlebar-bg": "rgb(var(--c-warn) / 0.35)", "--cb-titlebar-fg": "rgb(var(--c-fg))" },
-          children: windowMock({ label: "Recolored" }),
-        }),
+        <AppRoot
+          id="widget-spec-demo"
+          theme={{ "--cb-titlebar-bg": "rgb(var(--c-warn) / 0.35)", "--cb-titlebar-fg": "rgb(var(--c-fg))" }}
+        >
+          {windowMock({ label: "Recolored" })}
+        </AppRoot>,
       ),
     ),
-    Label({
-      variant: "muted", size: "sm",
-      children: "Inert chrome mockups (a live Window is position:absolute + WM-registered). The --cb-* vars cascade from AppRoot into the mock the same as a real Window. See window-e2e for the live widget.",
-    }),
+    <Label variant="muted" size="sm">
+      Inert chrome mockups (a live Window is position:absolute + WM-registered). The --cb-* vars cascade from AppRoot into the mock the same as a real Window. See window-e2e for the live widget.
+    </Label>,
   );
 }
 
 // ── App ────────────────────────────────────────────────────────────────────────
-// Authored as a function CALL (not JSX) so the module is plain TS importable by
-// `bun test`. The system wraps the bare Window return in an implicit AppRoot.
+// The system wraps the bare Window return in an implicit AppRoot.
 export function App(): ElementSpec {
-  return Window({
-    title: "Widget Spec",
-    singleton: true,
-    width: 620,
-    height: 560,
-    children: VStack({
-      gap: 0,
-      children: [
-        Label({
-          variant: "muted", size: "sm", style: { padding: "10px 14px" },
-          children: "pc-ui v2 — Phase 1 foundation widgets. Each section is the visual-diff baseline for one widget across its variants × sizes × states.",
-        }),
-        PrimitivesEntry(),
-        StackEntry(),
-        LabelEntry(),
-        ButtonEntry(),
-        IconEntry(),
-        TooltipEntry(),
-        WindowEntry(),
-      ],
-    }),
-  });
+  return (
+    <Window title="Widget Spec" singleton={true} width={620} height={560}>
+      <VStack gap={0}>
+        <Label variant="muted" size="sm" style={{ padding: "10px 14px" }}>
+          pc-ui v2 — Phase 1 foundation widgets. Each section is the visual-diff baseline for one widget across its variants × sizes × states.
+        </Label>
+        {PrimitivesEntry()}
+        {StackEntry()}
+        {LabelEntry()}
+        {ButtonEntry()}
+        {IconEntry()}
+        {TooltipEntry()}
+        {WindowEntry()}
+      </VStack>
+    </Window>
+  );
 }

@@ -115,37 +115,33 @@ export const GALLERY_IDS: string[] = WIDGETS.map((w) => w.id);
 // it. The cell itself sits in a hairline frame so an all-white widget still
 // reads as a discrete box in the human gallery.
 function Tile(w: GalleryWidget): ElementSpec {
-  return VStack({
-    gap: 4,
-    children: [
-      Text({
-        style: { fontFamily: '"VT323", monospace', fontSize: "12px", color: "rgb(var(--c-fg) / 0.55)", letterSpacing: "0.04em" },
-        children: w.id,
-      }),
-      Box({
-        style: { display: "inline-block", border: "1px solid rgb(var(--c-fg) / 0.2)", width: "fit-content" },
-        children: Cell(w.id, w.size, w.build()),
-      }),
-    ],
-  });
+  return (
+    <VStack gap={4}>
+      <Text style={{ fontFamily: '"VT323", monospace', fontSize: "12px", color: "rgb(var(--c-fg) / 0.55)", letterSpacing: "0.04em" }}>
+        {w.id}
+      </Text>
+      <Box style={{ display: "inline-block", border: "1px solid rgb(var(--c-fg) / 0.2)", width: "fit-content" }}>
+        {Cell(w.id, w.size, w.build())}
+      </Box>
+    </VStack>
+  );
 }
 
 export function App(): ElementSpec {
   const tiles: WidgetTree[] = WIDGETS.map((w) => Tile(w));
-  return Window({
-    title: "Widget Gallery",
-    singleton: true,
-    width: 720,
-    height: 640,
-    children: Box({
-      style: {
-        padding: "14px",
-        display: "flex",
-        flexWrap: "wrap",
-        gap: "18px",
-        alignItems: "flex-start",
-      },
-      children: tiles,
-    }),
-  });
+  return (
+    <Window title="Widget Gallery" singleton={true} width={720} height={640}>
+      <Box
+        style={{
+          padding: "14px",
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "18px",
+          alignItems: "flex-start",
+        }}
+      >
+        {tiles}
+      </Box>
+    </Window>
+  );
 }

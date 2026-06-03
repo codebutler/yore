@@ -1,5 +1,7 @@
 import { lockdown } from "/vendor/ses/ses.mjs";
 import { loadApp } from "./sandbox-host.ts";
+import { loadCompartmentModule } from "./compartment-loader.ts";
+import { buildChromeModuleMap } from "./module-map.ts";
 import { mountWidget, mountInBody } from "/js/runtime/renderer/renderer.ts";
 import { makeEmotionInstance } from "/js/runtime/renderer/emotion-css.ts";
 import { adoptResetSheet } from "/js/runtime/renderer/base-sheets.ts";
@@ -88,6 +90,33 @@ async function launchApp(id: string): Promise<HTMLElement> {
   return host;
 }
 
+// E2e helper: launch a probe app with the ELEVATED chrome module-map (same caps a
+// chrome compartment gets, including pc-os/pointer / pc-os/visual / pc-os/overlay).
+// Used exclusively by the escape-e2e and capability probe e2es — not exposed to
+// production paths. The elevated caps live in the compartment; they do NOT leak
+// onto __pcBoot itself (only the loader function does).
+async function launchChromeApp(id: string): Promise<HTMLElement> {
+  const exports = await loadCompartmentModule({
+    id,
+    entryPath: `/js/apps/${id}/index.tsx`,
+    moduleMap: buildChromeModuleMap(id),
+    confineRoot: `/js/apps/${id}/`,
+    escapeMessage: (resolved) => `chrome-probe "${id}" relative import escapes its directory: ${resolved}`,
+  });
+  type AppFn = () => unknown;
+  function isAppFn(v: unknown): v is AppFn { return typeof v === "function"; }
+  const App = exports.App;
+  if (!isAppFn(App)) throw new Error(`chrome-probe "${id}" must export App()`);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = host.attachShadow({ mode: "open" });
+  await adoptResetSheet(root);
+  const css = makeEmotionInstance(root);
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  mountWidget(() => implicitlyWrap(App() as WidgetTree, id), root, css);
+  return host;
+}
+
 // Debug hook for e2e acceptance: SES rejects dynamic import() expressions in
 // evaluated strings, so the Playwright spec can't re-import these modules
 // post-lockdown — it reaches them through this host-realm hook.
@@ -100,6 +129,7 @@ async function launchApp(id: string): Promise<HTMLElement> {
 // oxlint-disable-next-line typescript/consistent-type-assertions
 (globalThis as { __pcBoot?: unknown }).__pcBoot = {
   launchApp,
+  launchChromeApp,
   launchVisual,
   stopVisual,
   currentVisualId,

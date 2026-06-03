@@ -731,6 +731,26 @@ function dragPaths(payload: DragPayload): string[] {
   return payload.getData(DRAG_MIME)?.split("\n").filter(Boolean) ?? [];
 }
 
+// Place freshly-imported OS files near the drop point (stacked) so they don't
+// pile on the auto-layout origin — v1 positions imported files at the cursor.
+// `x` is the RIGHT offset (the desktop's anchor model).
+const IMPORT_STACK_STEP = 40;
+function placeImported(paths: string[], point: { x: number; y: number }): void {
+  const area = workingArea();
+  paths.forEach((path, i) => {
+    const pos = clampToMain(
+      {
+        x: Math.max(0, snapGrid(viewportSize().width - point.x)),
+        y: Math.max(0, snapGrid(point.y + i * IMPORT_STACK_STEP)),
+      },
+      area,
+    );
+    void Promise.resolve(patch(path, { x: pos.x, y: pos.y })).catch((err: unknown) => {
+      console.error("[desktop] place imported file failed", err);
+    });
+  });
+}
+
 function wireMarqueeFromLayer(startX: number, startY: number): void {
   beginMarquee({
     startX,
@@ -985,10 +1005,22 @@ export function Chrome() {
       data-desktop=""
       onPointerDown={handleLayerPointerDown}
       onContextMenu={handleLayerContextMenu}
-      onDragOver={(payload: DragPayload) => { if (iconDragState) payload.dropEffect = "move"; }}
-      onDrop={(_payload: DragPayload, point: { x: number; y: number }) => {
-        // Repositions an icon dragged onto the empty desktop. A Trash/folder drop
-        // runs first and nulls iconDragState, so this no-ops for those.
+      onDragOver={(payload: DragPayload) => {
+        if (iconDragState) payload.dropEffect = "move"; // internal icon reposition
+        else if (payload.files.length) payload.dropEffect = "copy"; // OS files drop-in
+      }}
+      onDrop={(payload: DragPayload, point: { x: number; y: number }) => {
+        // OS files dropped from outside the browser → import into the desktop
+        // folder (host-side; File objects never enter this compartment), then
+        // place them near the drop point.
+        if (payload.files.length && payload.importFilesTo) {
+          void payload.importFilesTo("/Home/Desktop")
+            .then((paths) => placeImported(paths, point))
+            .catch((err: unknown) => console.error("[desktop] import dropped files failed", err));
+          return;
+        }
+        // Otherwise an icon was dragged onto the empty desktop → reposition. A
+        // Trash/folder drop runs first and nulls iconDragState, so this no-ops.
         repositionIconsTo(point);
         endIconDrag();
       }}

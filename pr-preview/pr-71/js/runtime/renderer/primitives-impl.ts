@@ -11,7 +11,7 @@
 // that would leak the host realm into the app compartment. Form events
 // (change/input on Input/Checkbox/Radio/Range/NativeSelect) are projected to
 // the *value* (string / boolean / number) the app actually wants.
-import type { ElementSpec, BoxController, DrawSurface, DragPayload, EffectAllowed, DropEffect, TooltipSpecProps, NativeSelectOption } from "/js/ui/types.ts";
+import type { ElementSpec, BoxController, DrawSurface, DragPayload, DroppedFileInfo, EffectAllowed, DropEffect, TooltipSpecProps, NativeSelectOption } from "/js/ui/types.ts";
 import { getMountHook } from "/js/runtime/renderer/host-hooks.ts";
 import { effect } from "/js/runtime/renderer/renderer-instance.ts";
 // System tooltip manager (DOM-host realm). The per-element API wires hover/focus
@@ -134,8 +134,27 @@ function toDropEffect(v: string): DropEffect | undefined {
 // `onAccept` fires when the handler sets a non-"none" dropEffect — the app's
 // signal that it accepts the drop, so wireEvent can preventDefault the dragover
 // (HTML5 requires that for `drop` to fire on the element).
+// Import OS files dropped onto the desktop into a VFS folder, via v1's
+// classifier (host realm, browser-only). Lazy-loaded so this module stays
+// headless-importable. The File objects stay HOST-side here — only the created
+// VFS path strings cross back into the compartment.
+async function importDroppedFiles(files: File[], destFolder: string): Promise<string[]> {
+  const mod = await import("/legacy/external-drop.js");
+  const extracted = files.map((file) => ({ file, handle: null }));
+  const paths: string[] = await mod.importDropFilesInto(extracted, destFolder);
+  return paths;
+}
+
 function projectDragPayload(dt: DataTransfer | null, onAccept?: () => void): DragPayload {
+  // Capture the OS File objects SYNCHRONOUSLY — a File reference survives past
+  // the event, but the DataTransfer (and its FileList) does not. Held host-side;
+  // only inert descriptors + a host-run import cross into compartment code.
+  const droppedFiles: File[] = dt && dt.files.length ? Array.from(dt.files) : [];
   return {
+    files: droppedFiles.map((f): DroppedFileInfo => ({ name: f.name, type: f.type, size: f.size })),
+    importFilesTo: droppedFiles.length
+      ? (destFolder: string): Promise<string[]> => importDroppedFiles(droppedFiles, destFolder)
+      : undefined,
     // String data only — matches DragPayload's type. The native getData is
     // string-by-MIME, so a Blob written via items.add() could never be read back
     // through getData; Blob/File transfer waits for a future async `files`

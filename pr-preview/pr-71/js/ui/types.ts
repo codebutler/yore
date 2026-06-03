@@ -295,23 +295,36 @@ export type EffectAllowed =
   | "all";
 export type DropEffect = "none" | "copy" | "move" | "link";
 
+/** An OS file in a drop, projected to inert metadata only — never the live File. */
+export interface DroppedFileInfo {
+  readonly name: string;
+  readonly type: string;
+  readonly size: number;
+}
+
 export interface DragPayload {
-  // STRING data only. The native DataTransfer's synchronous get/setData is
-  // string-keyed-by-MIME; Blob/File transfer rides the async items API on drop,
-  // which this synchronous projection does not expose (a `files` accessor is a
-  // later addition, wired when an app needs file drag-in). Keeping setData/getData
-  // string-only makes the type match the impl: getData can only ever return a
-  // string the source set, never a Blob.
+  // STRING data only for setData/getData — the native DataTransfer's synchronous
+  // API is string-keyed-by-MIME. Files dropped from the OS ride `files` +
+  // `importFilesTo` below, NOT getData (getData can only return a string the
+  // source set, never a Blob).
   setData(mime: string, data: string): void;
   getData(mime: string): string | null;
   hasType(mime: string): boolean;
   readonly types: string[];
   effectAllowed?: EffectAllowed;
   dropEffect?: DropEffect;
-  // NOTE: a `consumed` round-trip flag (drop target marks accepted → source's
-  // onDragEnd reads it) is intentionally NOT here. onDragEnd is not
-  // yet a wired handler, and each event projects a FRESH DragPayload over its
-  // own DataTransfer, so a flag set on the drop projection could never reach a
-  // dragend projection. Re-introduce it together with onDragEnd + a payload
-  // that persists across the source's drag lifecycle.
+  /**
+   * Inert metadata for OS files in this drop (empty when none). The live `File`
+   * objects are held HOST-side — their prototype chain reaches the host realm,
+   * so they must NOT cross into a compartment. Read `files.length` to decide
+   * whether to accept an external file drop.
+   */
+  readonly files: readonly DroppedFileInfo[];
+  /**
+   * Import the dropped OS files into `destFolder`, returning the created VFS
+   * paths. Runs the classification + write HOST-side (the captured File objects
+   * never enter the compartment); only the resulting path strings come back.
+   * Present only when `files.length > 0`. Call it from within onDrop.
+   */
+  importFilesTo?(destFolder: string): Promise<string[]>;
 }

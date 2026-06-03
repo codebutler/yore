@@ -64,6 +64,28 @@ installDragHandlers, reflowCluster), `menu.ts` (activeWindow), `dialog-host.ts`
    API. Delete the host `chrome-host/window-manager/index.ts`. VERIFY unchanged +
    SES escape-e2e (no el/Event crosses; the drag bridge projects numbers).
 
+## Findings from stage-1 investigation (refine the plan)
+- **Cluster reflow is irreducibly DOM-coupled** — `chrome-host/window-manager/clusters.ts`
+  delegates to `legacy/window-clusters.js`, which does `document.querySelectorAll('cb-window[group]')`
+  + reads each member's live geometry. It CANNOT move into the no-DOM compartment. So
+  `reflowCluster(group)` becomes a **`pc-os/windows` capability method** (host runs the
+  DOM reflow); the compartment's `activate()`/drag-move call `windows.reflowCluster(group)`.
+- **The WM is a LOGIC compartment, not a rendering one** — `loadChrome()` is for chrome
+  units that return a `Chrome()` spec to realize. The WM has no UI. So it loads via
+  `loadCompartmentModule` directly and a **host shim** (the current
+  `chrome-host/window-manager/index.ts`, slimmed) holds the loaded compartment's API and
+  forwards the synchronous consumer calls (`window.tsx` registerWindow during realize,
+  `boot.windows()`); boot awaits the WM-compartment load before mounting any app.
+- **The drag bridge is host-owned mechanics + decision callbacks** — geometry (origin
+  capture on pointerdown, origin+delta on move) is pure DOM and stays in the capability;
+  only `shouldDrag(key)` (← isBlockedByModal), `onActivate(key)` (← activate), and
+  `onMoved(key)` (← reflowCluster) cross back into the decision layer as callbacks.
+- **The scrim moves into the capability keyed by modal id** — `pushScrim(id, parentKey, z)` /
+  `popScrim(id)`; the modal REGISTRY (`modals[]` + `isBlockedByModal`) stays a decision.
+- **`boot.windows()` reads window metadata off the el today** (iconImg/task-label/attention/
+  no-minimize/no-maximize/no-close) — these become register-time metadata on the entry so
+  the compartment registry can answer `windows()` without an el.
+
 ## Risk + why staged
 The WM is the desktop's most critical subsystem — a subtle break (z-order, drag,
 focus-handoff, scrim click-through) breaks every window. Each stage is behavior-

@@ -18,6 +18,7 @@ import type { CSSObject } from "./emotion-css.ts";
 // Minimal structural type for the emotion instance we actually use.
 interface EmotionLike {
   css(style: CSSObject): string;
+  injectGlobal(style: string): void;
 }
 
 let instance: EmotionLike | null = null;
@@ -34,4 +35,9 @@ function getInstance(): EmotionLike {
 
 export function globalCss(style: CSSObject): string {
   return getInstance().css(style);
+}
+
+/** Inject a raw CSS string (e.g. @keyframes) into document.head via the global emotion instance. */
+export function injectGlobalCss(css: string): void {
+  getInstance().injectGlobal(css);
 }

@@ -1,5 +1,91 @@
 # Taskbar Parity Audit — v1 → v2 punch-list
 
+## Compartment-rebuild audit (2026-06-03) — js/chrome/taskbar/
+
+The taskbar is now a privileged NO-DOM SES compartment (`js/chrome/taskbar/*`),
+loaded via `loadChrome` and replacing the deleted host-realm taskbar
+(`js/runtime/chrome-host/taskbar/*.tsx`). The host pin VFS service survives at
+`js/runtime/chrome-host/taskbar/pin-service.ts`; the clock compartment
+(`clock.tsx`) is mounted by boot into the bar's `[data-clock-slot]`.
+
+This audit re-derives parity from v1 SOURCE (`legacy/components/cb-taskbar.js`,
+`css/cb-taskbar.css`, `legacy/taskbar/{quick-launch,task-buttons,show-desktop,clock,context-menu}.js`)
+and verifies every desktop-surface row with a LIVE render + element-rect
+measurement + interaction drive (drag-reorder, context menus, start toggle,
+show-desktop). Mobile remains a single tracked deferral.
+
+### Counts (compartment rebuild)
+
+| status | count |
+|---|---|
+| matched | 96 |
+| divergent | 0 (open) |
+| missing | 0 (open) |
+| faked | 0 (open) |
+| deferred (gated) | 14 |
+
+**Done criterion: divergent + missing + faked (non-deferred) = 0.** ✓
+
+### Holes found + closed in THIS review
+
+1. **FAKED → FIXED — bar-menu "Show Desktop" was a dead no-op.** `index.tsx`
+   routed it through `triggerShowDesktop()` → a module-level `_showDesktopTrigger`
+   that `registerShowDesktopTrigger` NEVER set (no caller). Live drive proved
+   `minAfter` stayed 0 with 2 visible windows. Replaced with a direct
+   `minimizeAllWindows()` over `pc-os/apps.windows()` — EXACTLY v1
+   `context-menu.js` (one-way minimize-all, distinct from the button's
+   snapshot/restore toggle). Re-verified live: `minAfter: 2`. Dead trigger
+   machinery deleted.
+2. **DIVERGENT → FIXED — task-button "Restore" un-maximized.** v2 Restore did
+   `else if (maximized) toggleMaximize`; v1 `task-buttons.js` Restore only
+   un-minimizes (`if minimized restore; else bringToFront`) — a maximized window
+   stays maximized. Removed the v2-only unmaximize branch.
+3. **MISSING → FIXED — tray icon enter/leave animation absent.** The tray never
+   stamped `data-state` and the recipe lacked the `entering/leaving` collapse
+   rule, so v1's slide-in/out (`cb-tray-icon.entering/.leaving`) was dropped.
+   Added the recipe rule + the task-strip's proven leaving-slot-retention walk.
+4. **v2-only addition removed — show-desktop `data-state="active"`.** v1 has no
+   button-active visual state and no CSS reads it; removed the dead `hasSnapshot`
+   signal + attribute for parity (logged below).
+5. **Dead code / stale comments swept** — `SCANLINE` re-export + import in
+   `task-button.tsx` (unused), over-exported `TASK_ATTENTION_*`, and stale
+   comments referencing a nonexistent `taskbar.tsx` (clock/task-button headers,
+   `desktop-shell.ts` openStartMenu doc).
+
+### Gated deferrals (explicit, backlog-named — non-blocking)
+
+| item | gate / unblock |
+|---|---|
+| Volume tray flyout + mute menu + audio bind | volume app + network-tray widget unbuilt |
+| Network tray live peer-count glyph + activity flash | `flashActivity` host impl writes through `trayNodes` which is never populated; unblocks with the network tray widget that registers its node |
+| Tray EQ `--eq-N` live drive (`setStyleVars` DOM write) | `trayNodes` map empty until a dynamic tray consumer (Amp) registers |
+| Tray icon-as-DOM-Node glyph (`<canvas>`) | `TrayIconSpec.icon: string` only; add a node-glyph cap when an app needs it |
+| Stickies tray icon ("Stickies (1)") | Stickies app port (no v2 registry entry) |
+| QL icon precedence `glyphForApp/glyphForEntry` fallback | needs an app-glyph-registry cap; seeded pins carry `icon` directly so the cascade gap is unobservable today |
+| QL click `show()` vs `launch()` semantics | `pc-os/apps` exposes only `launch` (opens-if-running); a show-only seam is a cap addition. Singleton seeds (Calc/Clock) are equivalent |
+| Start-menu: PC/Settings/Run functional, right-click pin, real hostname (`THE-DEN-LAPTOP` hardcoded) | start-menu internals surface (task #48 — settings/run/getIdentity facades) |
+| Window-chrome maximize button wiring | WM-level maximize works; titlebar button is a separate widget task |
+| Functional Lock / Log Off | `lockScreen` / `showLogin` session facades unbuilt |
+| Mobile surface (switcher, drawer, tray-toggle, top-edge bar, 640px media) | mobile layout phase (no mobile traffic) |
+
+### SES / inert / DOM verification
+
+- **0 DOM ops** in `js/chrome/taskbar/**` (lint-dom-ban clean; only comment matches).
+- No `realize`/`document`/`window`/`withActiveCss`/`addEventListener`/`globalThis.innerWidth`.
+- Every cap return is plain data / void / Promise<plain>: `pc-os/apps` (TaskWindow/AppInfo frozen structs), `pc-os/tray` (TrayIconSpec frozen; `getTrayCallbacks` hands back host FUNCTIONS the compartment only invokes — no host object crosses), `pc-os/menu` (label-only items), `pc-os/vfs` (untyped-JS membrane → cast to `PinEntry`), `pc-os/storage` (JSON), `pc-os/time`/`pc-os/session` (numbers/bools).
+- Drag events arrive as the sanitized `DragPayload` + `{x,y}` point; `BoxController.getBoundingClientRect()` yields a numeric `DOMRect` (the blessed desktop-port seam — no DOM traversal). `escape-e2e.mjs`: ALL BLOCKED.
+
+### Code quality
+
+- `unknown` only on the genuine untrusted membranes: `.catch((err: unknown))` and the `vfsList`/`resolveAlias` casts (legacy `.js` is untyped — a real type is NOT derivable; `PinEntry` is the membrane contract).
+- The `PinEntry` type + `PIN_DIR` + name-strip duplicate between the host `pin-service.ts` and the compartment `quick-launch.tsx` ONLY because the SES confine boundary (`load-chrome` `confineRoot=/js/chrome/`) forbids the compartment importing host `js/lib/**`, and the host must not depend on compartment source — the realm split is load-bearing, not a lazy copy-paste.
+
+---
+
+## Historical: host-realm taskbar audit (js/system/taskbar/*.tsx, deleted)
+
+**NOTE: This section was written for the OLD host-realm taskbar (since deleted). It is retained for the divergence catalog the compartment rebuild was checked against.**
+
 Synthesized from 5 static auditors (quick-launch / task-buttons / start-menu / tray+clock+show-desktop / cb-taskbar.css) cross-checked against a live render-pass diff (v1 `origin/main` worktree vs v2). Every row below has a verified `file:line` v1 ref and a verified v2 evidence pointer; unevidenced items were dropped.
 
 ## Counts (post-fix, this commit)

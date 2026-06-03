@@ -77,3 +77,9 @@ Format per entry: what it is · where · what v1 does instead · disposition · 
 - **v1 does instead:** `js/apps/clock/index.js` used bespoke literals `rgba(20,40,90,0.95)` (light) / `rgba(230,240,255,0.95)` (dark) — a darker, less-saturated navy than `--c-fg` (`40 60 120` / `180 215 255`).
 - **Disposition:** KEPT the token (Eric, 2026-06-02: "accept tokenized color"). The v2 canvas convention is `themeColor(var)` for theme-aware repaint; tokenizing beats re-introducing a one-off literal. A slight navy shift from v1 is the accepted trade.
 - **Decision:** SETTLED — tokenized via `--c-fg`. (The second hand already matches v1 exactly via `--c-alert`.)
+
+## Taskbar show-desktop `data-state="active"` button state (vs v1's stateless button)
+- **What / where:** the v2 compartment ShowDesktop button (`js/chrome/taskbar/show-desktop.tsx`) carried a `hasSnapshot` signal that stamped `data-state="active"` on the button while the minimize-all snapshot was held.
+- **v1 does instead:** `legacy/taskbar/show-desktop.js` keeps the snapshot in a closure variable and sets NO visual/attribute state on the button; `css/cb-taskbar.css` has no `.cb-show-desktop[data-state]` rule. The button looks identical whether or not a snapshot is held.
+- **Disposition:** REMOVED for parity (compartment-rebuild review, 2026-06-03). No v2 CSS read the attribute, so it had zero visual effect — pure dead reactive state. The snapshot stays in a plain closure variable; the "clear snapshot if a snapshotted window vanishes" guard is unchanged.
+- **Decision:** SETTLED — no button-active state, matching v1.

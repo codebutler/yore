@@ -144,7 +144,11 @@ export interface DragHandlers {
   // (scripts/lint-dom-ban.mjs) is the real gate: it rejects an `async`
   // onDragStart at the AST level — type comment documents intent, lint enforces.
   onDragStart?: (payload: DragPayload, point: { x: number; y: number }) => void;
+  /** Fires on the drag SOURCE after a drop or cancellation. Use to clear drag-in-flight state (e.g. data-dragging). */
+  onDragEnd?: () => void;
   onDragOver?: (payload: DragPayload, point: { x: number; y: number }) => void;
+  /** Fires when the pointer leaves this element during a drag (use to clear drop-indicator state). */
+  onDragLeave?: () => void;
   onDrop?: (payload: DragPayload, point: { x: number; y: number }) => void;
 }
 

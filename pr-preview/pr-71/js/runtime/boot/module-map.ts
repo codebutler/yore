@@ -23,6 +23,7 @@ import * as pcosPointer from "/js/runtime/capabilities/pointer.ts";
 import * as pcosVisual from "/js/runtime/capabilities/visual.ts";
 import * as pcosOverlay from "/js/runtime/capabilities/overlay.ts";
 import * as pcosViewport from "/js/runtime/capabilities/viewport.ts";
+import * as pcosTray from "/js/runtime/capabilities/tray.ts";
 
 // The require-resolution map the app Compartment sees. Specifier → a host
 // module namespace. Host-instantiated: the compartment shares the host's ONE
@@ -107,6 +108,8 @@ const elevatedCaps: Record<string, object> = {
   "pc-os/overlay": pcosOverlay,
   // Chrome-tier viewport size + resize events (host-side read of innerWidth/innerHeight).
   "pc-os/viewport": pcosViewport,
+  // Chrome-tier tray-icon registry (taskbar subscribes; boot + apps push icons).
+  "pc-os/tray": pcosTray,
 };
 
 /**

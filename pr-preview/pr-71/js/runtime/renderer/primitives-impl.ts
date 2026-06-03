@@ -198,6 +198,11 @@ function wireEvent(el: Element, type: string, handler: (...a: unknown[]) => void
     });
     return;
   }
+  if (type === "dragend" || type === "dragleave") {
+    // No payload — handler signature is `() => void`.
+    el.addEventListener(type, () => safeInvoke(type, handler, []));
+    return;
+  }
   if (FORM_VALUE_EVENTS.has(type)) {
     el.addEventListener(type, (e: Event) => {
       // currentTarget is the element the listener was attached to — always an

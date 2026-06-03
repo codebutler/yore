@@ -42,6 +42,37 @@ export interface AppInfo {
   readonly category?: string;
 }
 
+/**
+ * Inert snapshot of a running window for the taskbar task strip.
+ * Plain frozen data — no HTMLElement, no DOM, no live reference.
+ */
+export interface TaskWindow {
+  readonly instanceKey: string;
+  readonly title: string;
+  readonly icon: string;
+  /** Raster avatar URL (Buddies IM windows), if set. */
+  readonly iconImg?: string;
+  /** Override label (win task-label attr), if set. */
+  readonly taskLabel?: string;
+  readonly minimized: boolean;
+  readonly maximized: boolean;
+  /** True when this window currently holds keyboard focus / activation. */
+  readonly active: boolean;
+  readonly attention: boolean;
+  readonly group?: string;
+  /** Whether this window earns a taskbar button. */
+  readonly taskbarEligible: boolean;
+  readonly canMinimize: boolean;
+  readonly canMaximize: boolean;
+  readonly canClose: boolean;
+  /**
+   * VFS path for the app's .app bundle (e.g. "/Apps/Tools/Calc.app").
+   * Present when the window belongs to a registered app with a known category.
+   * Used by the task-button context menu Pin / Unpin row.
+   */
+  readonly appPath?: string;
+}
+
 /** Host implementation wired in by boot before any chrome compartment runs. */
 export interface AppsHostImpl {
   launch(id: string): void;
@@ -52,6 +83,24 @@ export interface AppsHostImpl {
   stopVisual(): void;
   currentVisualId(): string | null;
   openUrl(url: string): void;
+  // ── Running-window snapshot surface (for taskbar task strip) ────────────
+  windows(): TaskWindow[];
+  onWindowsChange(cb: () => void): () => void;
+  activateWindow(key: string): void;
+  minimizeWindow(key: string): void;
+  restoreWindow(key: string): void;
+  maximizeWindow(key: string): void;
+  toggleMaximize(key: string): void;
+  closeWindow(key: string): void;
+  // ── Pin-to-taskbar helpers (for task-button context menu) ────────────────
+  isPinnedToTaskbar(targetPath: string): Promise<boolean>;
+  findPinByTarget(targetPath: string): Promise<string | null>;
+  pinToTaskbar(spec: { name?: string; label?: string; target?: string; icon?: string }): Promise<void>;
+  unpinFromTaskbar(pinPath: string): Promise<void>;
+  // ── Start menu toggle (for Start button) ────────────────────────────────
+  toggleStartMenu(): void;
+  isStartMenuOpen(): boolean;
+  onStartMenuChange(cb: (open: boolean) => void): () => void;
 }
 
 // The single host impl slot. Boot calls setAppsHost() once before loadChrome.
@@ -137,4 +186,100 @@ export function currentVisualId(): string | null {
  */
 export function openUrl(url: string): void {
   _host?.openUrl(url);
+}
+
+// ── Running-window snapshot surface ──────────────────────────────────────────
+
+/**
+ * Returns a frozen snapshot of all taskbar-eligible windows.
+ * Each element is plain data — no HTMLElement, no DOM.
+ */
+export function windows(): TaskWindow[] {
+  return _host?.windows() ?? [];
+}
+
+/**
+ * Subscribe to running-window changes. The callback receives no arguments;
+ * callers pull fresh state from windows() after each notification.
+ * Returns a cancel function.
+ */
+export function onWindowsChange(cb: () => void): () => void {
+  return _host?.onWindowsChange(cb) ?? (() => {});
+}
+
+/** Activate (focus/raise) the window with the given instanceKey. */
+export function activateWindow(key: string): void {
+  _host?.activateWindow(key);
+}
+
+/** Minimize the window with the given instanceKey. */
+export function minimizeWindow(key: string): void {
+  _host?.minimizeWindow(key);
+}
+
+/** Restore a minimized window. */
+export function restoreWindow(key: string): void {
+  _host?.restoreWindow(key);
+}
+
+/** Maximize the window. */
+export function maximizeWindow(key: string): void {
+  _host?.maximizeWindow(key);
+}
+
+/** Toggle maximize/restore on the window. */
+export function toggleMaximize(key: string): void {
+  _host?.toggleMaximize(key);
+}
+
+/** Close the window (triggers its onBeforeClose guard). */
+export function closeWindow(key: string): void {
+  _host?.closeWindow(key);
+}
+
+// ── Pin-to-taskbar helpers ────────────────────────────────────────────────────
+
+/** Check whether a VFS target path is currently pinned to the Quick Launch strip. */
+export function isPinnedToTaskbar(targetPath: string): Promise<boolean> {
+  return _host?.isPinnedToTaskbar(targetPath) ?? Promise.resolve(false);
+}
+
+/** Find the pin path for the first alias that resolves to targetPath. */
+export function findPinByTarget(targetPath: string): Promise<string | null> {
+  return _host?.findPinByTarget(targetPath) ?? Promise.resolve(null);
+}
+
+/** Pin a launchable entry to the Quick Launch strip. */
+export function pinToTaskbar(spec: { name?: string; label?: string; target?: string; icon?: string }): Promise<void> {
+  return _host?.pinToTaskbar(spec) ?? Promise.resolve();
+}
+
+/** Remove a pin by its alias path. */
+export function unpinFromTaskbar(pinPath: string): Promise<void> {
+  return _host?.unpinFromTaskbar(pinPath) ?? Promise.resolve();
+}
+
+// ── Start menu toggle seam ────────────────────────────────────────────────────
+
+/**
+ * Toggle the Start menu open/closed. The host binds this to the existing
+ * openStartMenu() implementation in desktop-shell.ts so the button and the
+ * Meta-tap / Ctrl+Esc shortcuts all share one toggle path.
+ */
+export function toggleStartMenu(): void {
+  _host?.toggleStartMenu();
+}
+
+/** Returns true while the Start menu is visible. */
+export function isStartMenuOpen(): boolean {
+  return _host?.isStartMenuOpen() ?? false;
+}
+
+/**
+ * Subscribe to Start menu open/close changes.
+ * The callback receives the new open state (true = open, false = closed).
+ * Returns a cancel function.
+ */
+export function onStartMenuChange(cb: (open: boolean) => void): () => void {
+  return _host?.onStartMenuChange(cb) ?? (() => {});
 }

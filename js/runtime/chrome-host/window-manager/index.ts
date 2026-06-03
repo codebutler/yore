@@ -29,6 +29,8 @@ import {
   type WindowBand,
 } from "./focus-stack.ts";
 
+import * as dom from "./window-dom.ts";
+
 export { Z };
 export type { WindowBand };
 
@@ -104,7 +106,7 @@ export function unregisterWindow(instanceKey: string): void {
   const wasActive = activeKey === instanceKey;
   // Clear the active-chrome attribute on the closing frame before it leaves the
   // registry (so a re-realized same-key window doesn't inherit a stale state).
-  e.el.removeAttribute("data-active");
+  dom.clearActiveAttr(e.el);
   entries.delete(instanceKey);
   stack = drop(stack, instanceKey);
   if (wasActive) {
@@ -139,7 +141,7 @@ function isEligible(key: string): boolean {
   if (!e) return false;
   if (e.minimized) return false;
   if (e.sticky) return false;
-  return e.el.isConnected;
+  return dom.isConnected(e.el);
 }
 
 // ── Active-chrome attribute (single source of truth for the window LOOK) ─────
@@ -155,7 +157,7 @@ function isEligible(key: string): boolean {
 function setActiveAttr(entry: WindowEntry, active: boolean): void {
   // Group focus is shared in v1: the whole cluster lights active together. So
   // when the entry carries a group, mark every registered member.
-  for (const m of groupMembers(entry)) m.el.toggleAttribute("data-active", active);
+  for (const m of groupMembers(entry)) dom.setActiveAttr(m.el, active);
 }
 
 // ── Activation ──────────────────────────────────────────────────────────────
@@ -182,13 +184,13 @@ export function activate(instanceKey: string): void {
   const members = groupMembers(entry);
   // Sort ascending by (left+top) so windows further down/right paint on top —
   // box-shadows fall down-and-right (carried from v1's bringToFront).
-  members.sort((a, b) => offsetLeft(a.el) + offsetTop(a.el) - (offsetLeft(b.el) + offsetTop(b.el)));
+  members.sort((a, b) => dom.offsetLeft(a.el) + dom.offsetTop(a.el) - (dom.offsetLeft(b.el) + dom.offsetTop(b.el)));
   for (const m of members) {
     assignZ(m);
     stack = raise(stack, m.instanceKey);
     // Activating a window clears any pending attention pulse — matches v1
     // js/window-manager/index.js:219-221 bringToFront attention removal.
-    if (m.el.hasAttribute("attention")) m.el.removeAttribute("attention");
+    if (dom.hasAttention(m.el)) dom.clearAttention(m.el);
   }
 
   // Fire deactivate on the previously-active (if it isn't part of this group),
@@ -236,7 +238,7 @@ function groupMembers(entry: WindowEntry): WindowEntry[] {
 
 function assignZ(entry: WindowEntry): void {
   const band: WindowBand = bandOf(entry);
-  entry.el.style.zIndex = String(zAlloc.next(band));
+  dom.applyZ(entry.el, zAlloc.next(band));
 }
 
 // Re-raise z for an already-active window's whole group (repeat-click case).
@@ -292,13 +294,13 @@ export function setMinimized(instanceKey: string, minimized: boolean): void {
 export function minimizeWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
   if (!e) return;
-  e.el.style.display = "none";
+  dom.setDisplay(e.el, "none");
   setMinimized(instanceKey, true);
 }
 export function restoreWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
   if (!e) return;
-  e.el.style.display = "";
+  dom.setDisplay(e.el, "");
   setMinimized(instanceKey, false);
   activate(instanceKey);
 }
@@ -314,9 +316,9 @@ const fadeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 export function hideWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
   if (!e) return;
-  e.el.style.opacity = "0";
+  dom.setOpacity(e.el, "0");
   const t = setTimeout(() => {
-    e.el.style.display = "none";
+    dom.setDisplay(e.el, "none");
     fadeTimers.delete(instanceKey);
   }, FADE_MS);
   fadeTimers.set(instanceKey, t);
@@ -328,9 +330,9 @@ export function showWindow(instanceKey: string): void {
   if (!e) return;
   const pending = fadeTimers.get(instanceKey);
   if (pending) { clearTimeout(pending); fadeTimers.delete(instanceKey); }
-  e.el.style.display = "";
-  e.el.style.opacity = "0";
-  requestAnimationFrame(() => requestAnimationFrame(() => { e.el.style.opacity = "1"; }));
+  dom.setDisplay(e.el, "");
+  dom.setOpacity(e.el, "0");
+  requestAnimationFrame(() => requestAnimationFrame(() => { dom.setOpacity(e.el, "1"); }));
   setMinimized(instanceKey, false);
   activate(instanceKey);
 }
@@ -347,20 +349,17 @@ const TASKBAR_H_FOR_MAX = 28;
 export function maximizeWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
   if (!e || e.maximized) return;
-  e.preMaxGeometry = {
-    left: e.el.style.left,
-    top: e.el.style.top,
-    width: e.el.style.width,
-    height: e.el.style.height,
-  };
-  e.el.style.left = "0px";
-  e.el.style.top = "0px";
-  e.el.style.width = `${window.innerWidth || 1024}px`;
-  e.el.style.height = `${(window.innerHeight || 768) - TASKBAR_H_FOR_MAX}px`;
-  // v1 `.maximized` look (css/cb-window.css:385-390): no drop shadow, no resize
-  // grip — the window fills the working area edge-to-edge.
-  e.el.style.boxShadow = "none";
-  setResizeGripVisible(e.el, false);
+  e.preMaxGeometry = dom.readGeometry(e.el);
+  // v1 `.maximized` look (css/cb-window.css:385-390): fills the working area
+  // (viewport minus the taskbar) with no drop shadow + no resize grip.
+  dom.applyGeometry(e.el, {
+    left: "0px",
+    top: "0px",
+    width: `${window.innerWidth || 1024}px`,
+    height: `${(window.innerHeight || 768) - TASKBAR_H_FOR_MAX}px`,
+  });
+  dom.setBoxShadow(e.el, "none");
+  dom.setGripVisible(e.el, false);
   e.maximized = true;
   emitChange();
 }
@@ -368,18 +367,11 @@ export function maximizeWindow(instanceKey: string): void {
 export function unmaximizeWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
   if (!e || !e.maximized) return;
-  if (e.preMaxGeometry) Object.assign(e.el.style, e.preMaxGeometry);
-  e.el.style.boxShadow = "";
-  setResizeGripVisible(e.el, true);
+  if (e.preMaxGeometry) dom.applyGeometry(e.el, e.preMaxGeometry);
+  dom.setBoxShadow(e.el, "");
+  dom.setGripVisible(e.el, true);
   e.maximized = false;
   emitChange();
-}
-
-// Show/hide a window's resize grip — hidden while maximized (v1 hides cb-resize
-// on `.maximized`).
-function setResizeGripVisible(el: HTMLElement, visible: boolean): void {
-  const grip = el.querySelector("[data-wm-resize]");
-  if (grip instanceof HTMLElement) grip.style.display = visible ? "" : "none";
 }
 
 /** Toggle maximize/unmaximize — used by the taskbar task-button context menu. */
@@ -412,81 +404,21 @@ export interface ModalEntry {
 
 const modals: ModalEntry[] = [];
 
-// Build the pointer-intercepting scrim for a modal. Desktop modal (parentKey
-// null) → fixed full-viewport. Sheet → absolutely positioned over its parent
-// window's current rect. The scrim sits one z below its own modal (above the
-// previous modal / the window layer) so it traps everything beneath the modal
-// without occluding the modal surface itself.
-function makeScrim(entry: ModalEntry, z: number): HTMLElement {
-  const scrim = document.createElement("div");
-  scrim.setAttribute("data-modal-scrim", entry.id);
-  scrim.style.zIndex = String(z - 1);
-  // Block interaction: catch + swallow pointer events so they never reach the
-  // window behind. cursor:not-allowed signals the block (via the cursor var, not
-  // a bare keyword — CLAUDE.md).
-  // Modal scrim background (v1 css/cb-dialog.css `.cb-modal-host::backdrop`:
-  //   background: rgba(0,0,0,0.35); opacity:0 → .open::backdrop { opacity:1 }).
-  // In v2 the scrim is a plain div (not a native ::backdrop), so we apply the
-  // same dark background + opacity fade-in directly on the element.
-  scrim.style.cursor = "var(--cursor-not-allowed)";
-  scrim.style.position = "fixed";
-  scrim.style.background = "rgba(0, 0, 0, 0.35)";
-  scrim.style.opacity = "0";
-  scrim.style.transition = "opacity 120ms ease-out";
-  const parent = entry.parentKey ? entries.get(entry.parentKey)?.el : null;
-  if (parent) {
-    // Cover the parent window's rect. getBoundingClientRect can read 0×0 when
-    // the parent isn't laid out yet (the sheet's _mount fires synchronously,
-    // pre-paint), so position from the parent's INLINE geometry (applyGeometry
-    // sets left/top/width/height synchronously) and refine from the live rect on
-    // the next frame once layout has settled. A sheet blocks its parent dragging,
-    // so the rect won't move after that.
-    const sizeToParent = (): void => {
-      const r = parent.getBoundingClientRect();
-      const left = r.width ? r.left : parseFloat(parent.style.left) || 0;
-      const top = r.height ? r.top : parseFloat(parent.style.top) || 0;
-      const width = r.width || parseFloat(parent.style.width) || 0;
-      const height = r.height || parseFloat(parent.style.height) || 0;
-      scrim.style.left = `${left}px`;
-      scrim.style.top = `${top}px`;
-      scrim.style.width = `${width}px`;
-      scrim.style.height = `${height}px`;
-    };
-    sizeToParent();
-    requestAnimationFrame(sizeToParent);
-  } else {
-    scrim.style.inset = "0";
-  }
-  // Stop every interaction class from reaching beneath the scrim. pointerdown
-  // (capture) + click handle the common cases; the scrim being opaque to hit
-  // testing already blocks hover/drag on covered windows.
-  const swallow = (e: Event): void => {
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  scrim.addEventListener("pointerdown", swallow, true);
-  scrim.addEventListener("mousedown", swallow, true);
-  scrim.addEventListener("click", swallow, true);
-  return scrim;
-}
-
 export function pushModal(entry: ModalEntry): void {
   modals.push(entry);
   // Modals ride the modal band, above every window band. Leave a slot below
   // each modal for its scrim (×2 so scrim z = modalZ-1 never collides with a
   // lower modal's z).
   const z = Z.modal + modals.length * 2;
-  entry.el.style.zIndex = String(z);
+  dom.applyZ(entry.el, z);
   // Scrim creation is DOM-coupled; the headless bun test (fakeEl, no `document`)
   // exercises only the registry/`isBlockedByModal` bookkeeping, so guard on a
   // real document being present.
   if (typeof document !== "undefined") {
-    const scrim = makeScrim(entry, z);
+    const parentEl = entry.parentKey ? (entries.get(entry.parentKey)?.el ?? null) : null;
+    const scrim = dom.createScrim(entry.id, parentEl, z);
     entry.scrim = scrim;
-    document.body.appendChild(scrim);
-    // Fade-in: opacity starts at 0 (set in makeScrim); trigger the transition
-    // on the next frame so the browser picks up the initial state first.
-    requestAnimationFrame(() => { scrim.style.opacity = "1"; });
+    dom.mountScrim(scrim);
   }
   emitChange();
 }
@@ -494,7 +426,8 @@ export function pushModal(entry: ModalEntry): void {
 export function popModal(id: string): void {
   const i = modals.findIndex((m) => m.id === id);
   if (i >= 0) {
-    modals[i].scrim?.remove();
+    const s = modals[i].scrim;
+    if (s) dom.removeScrim(s);
     modals.splice(i, 1);
   }
   emitChange();
@@ -575,8 +508,8 @@ function onPointerDown(e: PointerEvent): void {
     entry,
     startX: e.clientX,
     startY: e.clientY,
-    originLeft: parseFloat(entry.el.style.left) || 0,
-    originTop: parseFloat(entry.el.style.top) || 0,
+    originLeft: dom.styleLeft(entry.el),
+    originTop: dom.styleTop(entry.el),
   };
 }
 
@@ -584,8 +517,7 @@ function onPointerMove(e: PointerEvent): void {
   if (!drag) return;
   const dx = e.clientX - drag.startX;
   const dy = e.clientY - drag.startY;
-  drag.entry.el.style.left = drag.originLeft + dx + "px";
-  drag.entry.el.style.top = drag.originTop + dy + "px";
+  dom.applyGeometry(drag.entry.el, { left: drag.originLeft + dx + "px", top: drag.originTop + dy + "px" });
   if (drag.entry.group) reflowCluster(drag.entry.group);
 }
 
@@ -608,20 +540,11 @@ export function _resetForTest(): void {
   entries.clear();
   stack = [];
   activeKey = null;
-  for (const m of modals) m.scrim?.remove();
+  for (const m of modals) { if (m.scrim) dom.removeScrim(m.scrim); }
   modals.length = 0;
   drag = null;
   // Clear any cluster-reflow fn registered by an importing module (e.g. the
   // carried window-clusters.js, whose real reflow reads the DOM) so the WM
   // unit test is deterministic regardless of module-import order.
   _reflowCluster = null;
-}
-
-// Small geometry readers (kept here, not in the pure module — they read live
-// layout). Fall back to inline style when offset* is 0 (display:none window).
-function offsetLeft(el: HTMLElement): number {
-  return el.offsetLeft || parseFloat(el.style.left) || 0;
-}
-function offsetTop(el: HTMLElement): number {
-  return el.offsetTop || parseFloat(el.style.top) || 0;
 }

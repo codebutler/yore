@@ -30,12 +30,12 @@
     var base = location.pathname.replace(/[^/]*$/, "");
     var im = document.createElement("script");
     im.type = "importmap";
-    // The exact "/js/lib/pc-ui/jsx-runtime" key (no extension) maps sucrase's
+    // The exact "/js/ui/jsx-runtime" key (no extension) maps sucrase's
     // automatic-runtime import — emitted extensionless from jsxImportSource — to
     // the real .ts the SW transpiles. Exact keys win over the "/js/" prefix, so
     // pc-ui's own .tsx modules (loaded via browser-ESM at boot) resolve it; app
     // .tsx loaded inside the SES host resolve jsx-runtime host-side via require.
-    im.textContent = JSON.stringify({ imports: { "/js/lib/pc-ui/jsx-runtime": base + "js/lib/pc-ui/jsx-runtime.ts", "/js/": base + "js/", "/vendor/": base + "vendor/", "solid": base + "js/lib/solid.ts", "temporal": base + "js/lib/temporal.ts" } });
+    im.textContent = JSON.stringify({ imports: { "/js/ui/jsx-runtime": base + "js/ui/jsx-runtime.ts", "/js/": base + "js/", "/vendor/": base + "vendor/", "solid": base + "js/lib/solid.ts", "temporal": base + "js/lib/temporal.ts" } });
     document.head.appendChild(im);
 
     // Cursor URLs — base-prefixed ABSOLUTE so they resolve under any deploy
@@ -119,7 +119,7 @@
       s.type = "module";
       // Relative (an import map does NOT remap a <script src>); resolves against
       // this document's base path so it works under any deploy subpath.
-      s.src = "js/system/boot.ts";
+      s.src = "js/runtime/boot/boot.ts";
       s.onerror = () => fail("Boot module failed to load");
       document.body.appendChild(s);
     };

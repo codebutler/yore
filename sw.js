@@ -62,7 +62,7 @@ async function transpileAndServe(req, pathname) {
     code = transform(src, {
       transforms: pathname.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
       jsxRuntime: "automatic",
-      jsxImportSource: "/js/lib/pc-ui",
+      jsxImportSource: "/js/ui",
       // production:true → stable `jsx`/`jsxs` automatic runtime (jsx-runtime).
       // Keep in sync with js/system/transpile.ts.
       production: true,

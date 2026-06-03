@@ -50,10 +50,13 @@ function isConventionScope(file) {
   if (isTypeDecl(f)) return false;
   return (
     f.includes("js/apps/") ||
-    f.includes("js/lib/pc-ui/") ||
-    f.includes("js/lib/pc-ui-dom/") ||
-    f.includes("js/lib/pc-os/") ||
-    f.includes("js/lib/pc-os-widgets/")
+    f.includes("js/chrome/") ||
+    f.includes("js/ui/") ||
+    // The migrated renderer + capability impls are held to v2 conventions; the
+    // boot bridge (js/runtime/boot) and host-realm chrome pending compartment
+    // rewrite (js/runtime/chrome-host) are infrastructure/legacy and are not.
+    f.includes("js/runtime/renderer/") ||
+    f.includes("js/runtime/capabilities/")
   );
 }
 
@@ -61,7 +64,7 @@ function isWidgetFile(file) {
   const f = normPath(file);
   return (
     f.endsWith(".tsx") &&
-    (f.includes("js/lib/pc-ui/") || f.includes("js/lib/pc-ui-dom/") || f.includes("js/system/"))
+    (f.includes("js/ui/") || f.includes("js/runtime/") || f.includes("js/chrome/"))
   );
 }
 
@@ -488,10 +491,9 @@ function main() {
     files = [];
     for (const d of [
       "js/apps",
-      "js/lib/pc-ui",
-      "js/lib/pc-ui-dom",
-      "js/lib/pc-os",
-      "js/lib/pc-os-widgets",
+      "js/chrome",
+      "js/ui",
+      "js/runtime",
     ]) {
       collect(join(root, d), files);
     }

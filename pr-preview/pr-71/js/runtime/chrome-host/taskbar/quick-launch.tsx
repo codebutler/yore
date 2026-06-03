@@ -32,7 +32,7 @@ import {
   subscribe as vfsSubscribe,
   mkAlias as vfsMkAlias,
   resolveAlias,
-} from "/js/vfs/index.js";
+} from "/legacy/vfs/index.js";
 import { APPS } from "/js/runtime/boot/app-registry.ts";
 
 // ── Constants ─────────────────────────────────────────────────────────────────

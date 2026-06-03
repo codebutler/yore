@@ -19,7 +19,7 @@ import { effect } from "/js/runtime/renderer/renderer-instance.ts";
 // shadow root — where the global `data-tooltip` scraper is blind (pointerover
 // retargets to the shadow host). pc-ui-dom is the one DOM-allowed realm, so this
 // host import is legitimate here (it would be banned in pc-ui/**).
-import { tooltip as wireTooltip } from "/js/tooltip.js";
+import { tooltip as wireTooltip } from "/legacy/tooltip.js";
 
 // Host-realm spec extras (Canvas.draw, FileInput.onPick, NativeSelect.options)
 // now ride a SEPARATE typed channel — `spec.host` (HostSpecProps in types.ts) —

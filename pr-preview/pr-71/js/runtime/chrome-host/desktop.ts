@@ -45,7 +45,7 @@ import { globalCss } from "/js/runtime/renderer/global-emotion.ts";
 import { openMenuAt } from "/js/runtime/renderer/menu-host.ts";
 import { alertDialog } from "/js/runtime/capabilities/dialog.ts";
 import { Z } from "/js/runtime/chrome-host/window-manager/focus-stack.ts";
-import * as vfs from "/js/vfs/index.js";
+import * as vfs from "/legacy/vfs/index.js";
 
 // ── Section-layout geometry (pure port of js/desktop/section-layout.js) ───────
 // Coordinate model: { x, y } where x = offset from the working area's RIGHT edge

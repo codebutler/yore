@@ -37,6 +37,7 @@
     "paths": {
       "/vendor/*": ["./vendor/*"],
       "/js/*": ["./js/*"],
+      "/legacy/*": ["./legacy/*"],
       "solid": ["./js/lib/solid.ts"],
       "temporal": ["./js/lib/temporal.ts"],
       "pc-ui": ["./js/ui/index.ts"],

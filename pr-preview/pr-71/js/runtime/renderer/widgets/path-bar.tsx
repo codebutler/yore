@@ -24,7 +24,7 @@
 import { createSignal as _createSignal } from "solid";
 import { Box, Text, Input } from "/js/ui/primitives.ts";
 import { Icon } from "/js/ui/widgets/icon.tsx";
-import { stat as vfsStat } from "/js/vfs/index.js";
+import { stat as vfsStat } from "/legacy/vfs/index.js";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/ui/types.ts";
 
 // solid.mjs is bundled with @ts-nocheck so createSignal is typed any[]. This

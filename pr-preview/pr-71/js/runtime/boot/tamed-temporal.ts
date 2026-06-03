@@ -12,7 +12,7 @@
 // Temporal is frozen so compartment code cannot mutate the shared instance.
 
 import { Temporal as RawTemporal, toTemporalInstant } from "temporal";
-import { now as pinnedNow } from "/js/time.js";
+import { now as pinnedNow } from "/legacy/time.js";
 
 type TemporalNamespace = typeof RawTemporal;
 type Now = TemporalNamespace["Now"];

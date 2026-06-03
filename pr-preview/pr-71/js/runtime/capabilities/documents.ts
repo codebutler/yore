@@ -30,7 +30,7 @@ import {
   moveToTrash as vfsMoveToTrash,
   uniqueName as vfsUniqueName,
   appFolderIcon,
-} from "/js/vfs/index.js";
+} from "/legacy/vfs/index.js";
 import { confirmDialog, promptDialog, alertDialog } from "/js/runtime/capabilities/dialog.ts";
 import { pickPath } from "/js/runtime/capabilities/files.ts";
 import {

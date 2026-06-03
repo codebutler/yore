@@ -34,7 +34,7 @@ export {
   move,
   renameById,
   copy,
-} from "/js/vfs/index.js";
+} from "/legacy/vfs/index.js";
 
 // Inode-keyed rename/move/delete tracking lives in its own v1 module.
-export { followById } from "/js/follow-by-id.js";
+export { followById } from "/legacy/follow-by-id.js";

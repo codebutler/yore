@@ -23,3 +23,23 @@ vendor/bun.lock
 # Throwaway spike/POC scratch dirs (e.g. Phase 0's SES+Solid+emotion spike).
 # Deleted after the spike records its decisions; ignored so it never lands.
 /spike/
+
+# Visual-regression captures + ad-hoc verify output. The parity HARNESS scripts
+# (shoot-windows/png-diff/inline-report/parity, widgets/) are tracked; only the
+# generated PNGs / JSON reports / scratch dirs are ignored.
+scripts/visual/*.png
+scripts/visual/*.json
+scripts/visual/_*/
+scripts/visual/review/
+scripts/visual/review-fixed/
+scripts/visual/ref-v1/
+scripts/visual/ref-v1-shell/
+scripts/visual/scripts/
+
+# Hand-made workflow scratch (.mjs); the Workflow tool persists its own scripts
+# under the session dir, so these are local scratch.
+scripts/wf/
+
+# Local scratch: preserved reference copies (e.g. the host-realm desktop kept
+# as a behavior reference during the chrome->compartment migration).
+_ref/

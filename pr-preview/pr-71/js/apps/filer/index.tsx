@@ -200,66 +200,75 @@ export function App() {
   // Reactive: re-renders when `view` changes so the active state tracks.
   const vtBtn = (icon: string, m: ViewMode, label: string, first: boolean): ElementSpec => {
     const active = view() === m;
-    return Box({
-      role: "button",
-      tabIndex: 0,
-      "aria-label": label,
-      "data-view": m,
-      "data-active": active ? "" : undefined,
-      style: {
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        width: "28px",
-        padding: 0,
-        background: active ? "rgb(var(--c-accent) / 0.22)" : "transparent",
-        border: 0,
-        color: active ? "rgb(var(--c-accent))" : "inherit",
-        cursor: "var(--cursor-pointer)",
-        ...(first ? {} : { borderLeft: "1px solid rgb(var(--c-accent) / 0.35)" }),
-        ...(active ? {} : { "&:hover": { background: "rgb(var(--c-accent) / 0.12)" } }),
-      },
-      onClick: () => setViewMode(m),
-      children: Icon({ name: icon, size: 16 }),
-    });
+    return (
+      <Box
+        role="button"
+        tabIndex={0}
+        aria-label={label}
+        data-view={m}
+        data-active={active ? "" : undefined}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: "28px",
+          padding: 0,
+          background: active ? "rgb(var(--c-accent) / 0.22)" : "transparent",
+          border: 0,
+          color: active ? "rgb(var(--c-accent))" : "inherit",
+          cursor: "var(--cursor-pointer)",
+          ...(first ? {} : { borderLeft: "1px solid rgb(var(--c-accent) / 0.35)" }),
+          ...(active ? {} : { "&:hover": { background: "rgb(var(--c-accent) / 0.12)" } }),
+        }}
+        onClick={() => setViewMode(m)}
+      >
+        <Icon name={icon} size={16} />
+      </Box>
+    );
   };
-  const viewToggle = () =>
-    Box({
-      style: { display: "flex", flex: "0 0 auto", border: "1px solid rgb(var(--c-accent) / 0.35)", background: "rgb(var(--c-accent) / 0.06)" },
-      children: [vtBtn("px-bulletlist", "list", "List view", true), vtBtn("px-grid-2x2", "icons", "Icon view", false)],
-    });
+  const viewToggle = () => (
+    <Box
+      style={{ display: "flex", flex: "0 0 auto", border: "1px solid rgb(var(--c-accent) / 0.35)", background: "rgb(var(--c-accent) / 0.06)" }}
+    >
+      {vtBtn("px-bulletlist", "list", "List view", true)}
+      {vtBtn("px-grid-2x2", "icons", "Icon view", false)}
+    </Box>
+  );
 
   // Find toggle — opens/closes the recursive search bar (v1 .cb-filer-find-btn).
   const findBtn = (): ElementSpec => {
     const active = find.isOpen();
-    return Box({
-      role: "button",
-      tabIndex: 0,
-      "aria-label": "Find",
-      "data-find-toggle": "",
-      "data-active": active ? "" : undefined,
-      style: {
-        flex: "0 0 auto",
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "1px 6px",
-        border: "1px solid rgb(var(--c-accent) / 0.3)",
-        background: active ? "rgb(var(--c-accent) / 0.18)" : "var(--bg-button)",
-        color: active ? "rgb(var(--c-accent))" : "inherit",
-        cursor: "var(--cursor-pointer)",
-        "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
-      },
-      onClick: toggleFind,
-      children: Icon({ name: "px-search", size: 15 }),
-    });
+    return (
+      <Box
+        role="button"
+        tabIndex={0}
+        aria-label="Find"
+        data-find-toggle=""
+        data-active={active ? "" : undefined}
+        style={{
+          flex: "0 0 auto",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "1px 6px",
+          border: "1px solid rgb(var(--c-accent) / 0.3)",
+          background: active ? "rgb(var(--c-accent) / 0.18)" : "var(--bg-button)",
+          color: active ? "rgb(var(--c-accent))" : "inherit",
+          cursor: "var(--cursor-pointer)",
+          "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
+        }}
+        onClick={toggleFind}
+      >
+        <Icon name="px-search" size={15} />
+      </Box>
+    );
   };
 
   // Tree sidebar (left rail) — faithful to v1 .cb-filer-sidebar (bordered,
   // faint accent tint). Holds the reactive Tree (tree.render accessor child).
-  const sidebar = () =>
-    Box({
-      style: {
+  const sidebar = () => (
+    <Box
+      style={{
         flex: "0 0 168px",
         minWidth: 0,
         minHeight: 0,
@@ -267,39 +276,44 @@ export function App() {
         borderRight: "1px solid rgb(var(--c-accent) / 0.3)",
         background: "rgb(var(--c-accent) / 0.03)",
         padding: "4px 0",
-      },
-      children: tree.render,
-    });
+      }}
+    >
+      {tree.render}
+    </Box>
+  );
 
   // Statusbar sidebar toggle (left of the item count) — v1 .cb-filer-sidebar-toggle.
   const sidebarToggle = (): ElementSpec => {
     const open = sidebarOpen();
-    return Box({
-      role: "button",
-      tabIndex: 0,
-      "aria-label": open ? "Hide sidebar" : "Show sidebar",
-      "data-sidebar-toggle": "",
-      "data-active": open ? "" : undefined,
-      style: {
-        flex: "0 0 auto",
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        marginRight: "6px",
-        padding: "1px 3px",
-        border: 0,
-        background: "transparent",
-        color: open ? "rgb(var(--c-accent))" : "inherit",
-        cursor: "var(--cursor-pointer)",
-        "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
-      },
-      onClick: () => {
-        const next = !sidebarOpen();
-        setSidebarOpen(next);
-        setPref("sidebar", next ? "1" : "0");
-      },
-      children: Icon({ name: "px-sidebar", size: 15 }),
-    });
+    return (
+      <Box
+        role="button"
+        tabIndex={0}
+        aria-label={open ? "Hide sidebar" : "Show sidebar"}
+        data-sidebar-toggle=""
+        data-active={open ? "" : undefined}
+        style={{
+          flex: "0 0 auto",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          marginRight: "6px",
+          padding: "1px 3px",
+          border: 0,
+          background: "transparent",
+          color: open ? "rgb(var(--c-accent))" : "inherit",
+          cursor: "var(--cursor-pointer)",
+          "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
+        }}
+        onClick={() => {
+          const next = !sidebarOpen();
+          setSidebarOpen(next);
+          setPref("sidebar", next ? "1" : "0");
+        }}
+      >
+        <Icon name="px-sidebar" size={15} />
+      </Box>
+    );
   };
 
   return (

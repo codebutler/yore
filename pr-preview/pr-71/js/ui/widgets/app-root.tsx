@@ -83,7 +83,7 @@ export function isAppRoot(spec: unknown): spec is ElementSpec {
 // system calls this on every app launch so app context is always present.
 export function implicitlyWrap(appReturn: WidgetTree, manifestId: string): ElementSpec {
   if (isAppRoot(appReturn)) return appReturn;
-  return AppRoot({ id: manifestId, children: appReturn });
+  return <AppRoot id={manifestId}>{appReturn}</AppRoot>;
 }
 
 // Read the app context (id + theme override keys) back off a realized-or-inert

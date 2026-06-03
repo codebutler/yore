@@ -114,9 +114,10 @@ export function Tooltip(props: TooltipProps): ElementSpec {
     : { display: "inline-flex", ...props.style };
 
   const bubble: ElementSpec | null = props.forceVisible
-    ? TooltipBubble({
-        text: props.text,
-        style: {
+    ? (
+      <TooltipBubble
+        text={props.text}
+        style={{
           position: "absolute",
           left: "50%",
           bottom: "100%",
@@ -125,8 +126,9 @@ export function Tooltip(props: TooltipProps): ElementSpec {
           transform: "translateX(-50%)",
           // Above app chrome, below modals — mirrors v1 z-index:1100.
           zIndex: "1100",
-        },
-      })
+        }}
+      />
+    )
     : null;
 
   const children: WidgetTree = bubble

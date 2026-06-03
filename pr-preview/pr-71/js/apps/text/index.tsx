@@ -155,7 +155,7 @@ export function App() {
   // The editor rebuilds only when loadGen changes (a file load) — see above.
   const editor = (): ElementSpec => {
     loadGen();
-    return TextArea({ value: loaded, onInput, style: EDITOR_STYLE });
+    return <TextArea value={loaded} onInput={onInput} style={EDITOR_STYLE} />;
   };
 
   return (

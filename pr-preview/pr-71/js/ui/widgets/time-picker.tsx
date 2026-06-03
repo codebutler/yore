@@ -61,38 +61,36 @@ export function TimePicker(props: TimePickerProps = {}): ElementSpec {
   // Capture optional callbacks into narrowed consts so the inner arrows close
   // over a definitely-present binding — no "!" assertion needed.
   const { onInput, onChange } = props;
-  return Box({
-    style: { ...ROW_STYLE, ...props.style },
-    class: props.class,
-    children: [
-      Input({
-        type: "text",
-        value: hh,
-        disabled: props.disabled,
-        readOnly: props.readOnly,
-        autofocus: props.autofocus,
-        name: props.name ? `${props.name}-hour` : undefined,
-        style: FIELD_STYLE,
-        onInput: onInput ? (v) => onInput(recombine(v, mm)) : undefined,
-        onChange: onChange ? (v) => onChange(recombine(v, mm)) : undefined,
-        onKeyDown: props.onKeyDown,
-        onKeyUp: props.onKeyUp,
-        onFocus: props.onFocus,
-        onBlur: props.onBlur,
-      }),
-      Text({ style: SEPARATOR_STYLE, children: ":" }),
-      Input({
-        type: "text",
-        value: mm,
-        disabled: props.disabled,
-        readOnly: props.readOnly,
-        name: props.name ? `${props.name}-minute` : undefined,
-        style: FIELD_STYLE,
-        onInput: onInput ? (v) => onInput(recombine(hh, v)) : undefined,
-        onChange: onChange ? (v) => onChange(recombine(hh, v)) : undefined,
-        onKeyDown: props.onKeyDown,
-        onKeyUp: props.onKeyUp,
-      }),
-    ],
-  });
+  return (
+    <Box style={{ ...ROW_STYLE, ...props.style }} class={props.class}>
+      <Input
+        type="text"
+        value={hh}
+        disabled={props.disabled}
+        readOnly={props.readOnly}
+        autofocus={props.autofocus}
+        name={props.name ? `${props.name}-hour` : undefined}
+        style={FIELD_STYLE}
+        onInput={onInput ? (v) => onInput(recombine(v, mm)) : undefined}
+        onChange={onChange ? (v) => onChange(recombine(v, mm)) : undefined}
+        onKeyDown={props.onKeyDown}
+        onKeyUp={props.onKeyUp}
+        onFocus={props.onFocus}
+        onBlur={props.onBlur}
+      />
+      <Text style={SEPARATOR_STYLE}>:</Text>
+      <Input
+        type="text"
+        value={mm}
+        disabled={props.disabled}
+        readOnly={props.readOnly}
+        name={props.name ? `${props.name}-minute` : undefined}
+        style={FIELD_STYLE}
+        onInput={onInput ? (v) => onInput(recombine(hh, v)) : undefined}
+        onChange={onChange ? (v) => onChange(recombine(hh, v)) : undefined}
+        onKeyDown={props.onKeyDown}
+        onKeyUp={props.onKeyUp}
+      />
+    </Box>
+  );
 }

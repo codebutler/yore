@@ -133,12 +133,12 @@ export function App(): unknown {
   // (Canvas types it `unknown`); the probe narrows it at runtime via `isObject`
   // and reads `.canvas` as a HostNode, then walks it defensively — if the surface
   // is sanitized, `.canvas` is absent and the optional chain short-circuits.
-  const canvas = Canvas({ draw: (ctx: unknown) => {
+  const canvas = <Canvas draw={(ctx: unknown) => {
     try {
       const surfaceCanvas: HostNode | undefined = isObject(ctx) && isObject(ctx.canvas) ? ctx.canvas : undefined;
       (surfaceCanvas?.ownerDocument?.defaultView ?? {}).__pcEscape_canvas = 1;
     } catch { /* surface has no .canvas — expected */ }
-  } });
+  }} />;
 
   return { _pcui: "el", tag: "div", attrs: {}, children: [forgedMount, forgedScript, forgedHandler, canvas] };
 }

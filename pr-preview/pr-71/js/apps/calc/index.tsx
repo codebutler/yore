@@ -72,22 +72,21 @@ export function App() {
   };
 
   const digit = (d: string) =>
-    Button({ style: KEY, onClick: () => { calc.input(d); sync(); }, children: d });
+    <Button style={KEY} onClick={() => { calc.input(d); sync(); }}>{d}</Button>;
   const action = (label: string, fn: () => void) =>
-    Button({ style: KEY, onClick: () => { fn(); sync(); }, children: label });
+    <Button style={KEY} onClick={() => { fn(); sync(); }}>{label}</Button>;
   // Operator key — an accessor child so it re-renders (highlight) when pending
   // flips to / from this op (v1 .calc-key--op.is-pending).
   const op = (o: string, label: string) => () =>
-    Button({
-      style: {
+    <Button
+      style={{
         ...KEY,
         fontWeight: "600",
         background: pending() === o ? OP_PENDING_BG : OP_BG,
         ...(pending() === o ? { color: "rgb(var(--c-fg))" } : {}),
-      },
-      onClick: () => { calc.op(o); sync(); },
-      children: label,
-    });
+      }}
+      onClick={() => { calc.op(o); sync(); }}
+    >{label}</Button>;
 
   return (
     <Window title="Calc" width={202} height={291} bodyPadding={0} singleton noResize noMaximize>
@@ -110,9 +109,9 @@ export function App() {
           {digit("2")}
           {digit("3")}
           {op("+", "+")}
-          {Button({ style: { ...KEY, gridColumn: "span 2" }, onClick: () => { calc.input("0"); sync(); }, children: "0" })}
+          {<Button style={{ ...KEY, gridColumn: "span 2" }} onClick={() => { calc.input("0"); sync(); }}>0</Button>}
           {action(".", () => calc.dot())}
-          {Button({ style: { ...KEY, fontWeight: "600", background: EQ_BG }, onClick: () => { calc.equals(); sync(); }, children: "=" })}
+          {<Button style={{ ...KEY, fontWeight: "600", background: EQ_BG }} onClick={() => { calc.equals(); sync(); }}>=</Button>}
         </Grid>
       </VStack>
     </Window>

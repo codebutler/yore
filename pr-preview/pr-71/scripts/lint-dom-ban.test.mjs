@@ -2,8 +2,8 @@ import { test, expect } from "bun:test";
 import { lintSource, projectRuleScan } from "./lint-dom-ban.mjs";
 
 const APP = "js/apps/hello/index.tsx";
-const SYS = "js/system/boot.ts";
-const WIDGET = "js/lib/pc-ui/widgets/foo.tsx";
+const SYS = "js/runtime/boot/boot.ts";
+const WIDGET = "js/ui/widgets/foo.tsx";
 
 test("flags document.* in app code", () => {
   expect(lintSource("const x = document.querySelector('a');", APP).length).toBeGreaterThan(0);
@@ -17,7 +17,7 @@ test("STILL flags a banned global in a JSX attribute VALUE", () => {
   // Only the NAME is exempt; the value expression is walked normally.
   expect(lintSource("const w = <Window document={document} />;", APP).length).toBeGreaterThan(0);
 });
-test("allows DOM in js/system", () => {
+test("allows DOM in js/runtime (host realm)", () => {
   expect(lintSource("const x = document.body;", SYS)).toEqual([]);
 });
 test("allows DOM inside a Webview onLoad callback", () => {
@@ -53,10 +53,10 @@ test("flags the globalThis.Function eval-equivalent member form", () => {
 
 // Dynamic import() / require() honor the same allowlist as static imports.
 test("flags dynamic import() escaping the app dir", () => {
-  expect(lintSource("await import('../../system/x.ts');", APP).length).toBeGreaterThan(0);
+  expect(lintSource("await import('../../runtime/x.ts');", APP).length).toBeGreaterThan(0);
 });
 test("flags require() of a system path", () => {
-  expect(lintSource("const x = require('/js/system/x.ts');", APP).length).toBeGreaterThan(0);
+  expect(lintSource("const x = require('/js/runtime/boot/x.ts');", APP).length).toBeGreaterThan(0);
 });
 test("allows dynamic import() of an SDK specifier", () => {
   expect(lintSource("await import('pc-os/vfs');", APP)).toEqual([]);
@@ -71,11 +71,11 @@ test("a file that fails to parse is flagged, not silently clean", () => {
 // `Range`) is the local binding, not the global — exported + called freely.
 test("a locally-declared banned name (Range primitive) is not flagged", () => {
   const code = "export function Range(p) { return p; }\nconst x = Range({});";
-  expect(lintSource(code, "js/lib/pc-ui/primitives.ts")).toEqual([]);
+  expect(lintSource(code, "js/ui/primitives.ts")).toEqual([]);
 });
 test("an imported banned name (Range) is not flagged", () => {
   const code = "import { Range } from './primitives.ts';\nconst x = Range({});";
-  expect(lintSource(code, "js/lib/pc-ui/index.ts")).toEqual([]);
+  expect(lintSource(code, "js/ui/index.ts")).toEqual([]);
 });
 test("still flags a bare banned global with NO local binding", () => {
   expect(lintSource("const r = new Range();", APP).length).toBeGreaterThan(0);
@@ -159,7 +159,7 @@ test("cb-px-classname rule is scoped to pc-ui widgets, not arbitrary app code", 
 // Scope: declarations / test files / hello-evil are exempt from the project rules.
 test("projectRuleScan skips .d.ts, *.test, and hello-evil", () => {
   const probe = "const s = Box({});\ns.attrs = { x: '' };";
-  expect(projectRuleScan(probe, "js/lib/pc-ui/types.d.ts")).toEqual([]);
+  expect(projectRuleScan(probe, "js/ui/types.d.ts")).toEqual([]);
   expect(projectRuleScan(probe, "js/apps/foo/index.test.ts")).toEqual([]);
   expect(projectRuleScan(probe, "js/apps/hello-evil/index.tsx")).toEqual([]);
 });

@@ -28,7 +28,7 @@
     "useUnknownInCatchVariables": true,
     "alwaysStrict": true,
     "jsx": "preserve",
-    "jsxImportSource": "/js/lib/pc-ui",
+    "jsxImportSource": "/js/ui",
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": false,
     "resolveJsonModule": true,
@@ -39,10 +39,10 @@
       "/js/*": ["./js/*"],
       "solid": ["./js/lib/solid.ts"],
       "temporal": ["./js/lib/temporal.ts"],
-      "pc-ui": ["./js/lib/pc-ui/index.ts"],
-      "pc-ui/*": ["./js/lib/pc-ui/*"],
+      "pc-ui": ["./js/ui/index.ts"],
+      "pc-ui/*": ["./js/ui/*"],
       "pc-os/storage": ["./js/types/pc-os-storage.d.ts"],
-      "pc-os/*": ["./js/lib/pc-os/*"]
+      "pc-os/*": ["./js/runtime/capabilities/*"]
     }
   },
   "include": ["js/**/*.ts", "js/**/*.tsx", "js/types/**/*.d.ts"],

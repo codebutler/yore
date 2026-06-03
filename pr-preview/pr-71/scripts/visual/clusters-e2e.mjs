@@ -63,7 +63,7 @@ try {
     type: "module",
     content: `
       import { applyClusterAttrs, reflowCluster, getClusterState, closeCascade, findDockTarget }
-        from "/js/system/window-manager/clusters.ts";
+        from "/js/runtime/chrome-host/window-manager/clusters.ts";
       window.__clusters = { applyClusterAttrs, reflowCluster, getClusterState, closeCascade, findDockTarget };
     `,
   });

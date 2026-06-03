@@ -15,7 +15,7 @@ import { storage } from "./app-state.js";
 // v2 restructure: the window-manager moved under js/system/ (Phase 1, Task 8).
 // The cluster ALGORITHM below is carried byte-for-byte from v1; only this one
 // import path is rewritten to point at the new host-realm WM location.
-import { registerReflowCluster } from "./system/window-manager/index.ts";
+import { registerReflowCluster } from "./runtime/chrome-host/window-manager/index.ts";
 
 // ── Cluster docking ──────────────────────────────────────────────────
 // Clusters used to be strict vertical stacks: every subordinate sat

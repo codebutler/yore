@@ -34,21 +34,21 @@ const GLOBAL_OBJECTS = new Set(["globalThis", "self", "top", "parent", "frames"]
 // covers the `globalThis.Function` / `new self.Function(...)` member form).
 const GLOBAL_BANNED_MEMBERS = new Set([...BANNED, "Function"]);
 
-// Files where the DOM ban applies (sandboxed realm). System + DOM-host libs are
-// exempt: js/system/** is the host realm; js/lib/pc-ui-dom/** owns the one DOM
-// seam the renderer needs.
+// Files where the DOM ban applies (the no-DOM realms: app + chrome compartments
+// and the shared-inert spec vocabulary). The HOST realm is exempt — everything
+// under js/runtime/** (the renderer's DOM seam, the capability impls, the boot
+// bridge, and host-realm chrome pending migration to compartments).
 function isScopedFile(file) {
   const f = file.split(sep).join("/");
-  if (f.includes("/pc-ui-dom/")) return false;
+  if (f.includes("js/runtime/")) return false;
   // hello-evil is a NEGATIVE-TEST fixture whose whole job is to ATTEMPT the
   // forbidden DOM access so the e2e can prove SES seals it. The e2e is its
   // check; exempt it from the static ban (real app code stays covered).
   if (f.includes("/apps/hello-evil/")) return false;
   return (
     f.includes("js/apps/") ||
-    f.includes("js/lib/pc-ui/") ||
-    f.includes("js/lib/pc-os/") ||
-    f.includes("js/lib/pc-os-widgets/")
+    f.includes("js/chrome/") ||
+    f.includes("js/ui/")
   );
 }
 // The import-allowlist (no sibling-app / system / vendor imports) applies to
@@ -364,18 +364,21 @@ function isProjectRuleFile(file) {
   if (f.includes("/apps/hello-evil/")) return false;
   return (
     f.includes("js/apps/") ||
-    f.includes("js/lib/pc-ui/") ||
-    f.includes("js/lib/pc-ui-dom/") ||
-    f.includes("js/lib/pc-os/") ||
-    f.includes("js/lib/pc-os-widgets/")
+    f.includes("js/chrome/") ||
+    f.includes("js/ui/") ||
+    // Migrated renderer + capabilities follow the project rules; the boot bridge
+    // and host-realm chrome pending compartment rewrite (chrome-host) do not.
+    f.includes("js/runtime/renderer/") ||
+    f.includes("js/runtime/capabilities/")
   );
 }
-// Rule (d) is scoped to the pc-ui WIDGET tree only (the task's "pc-ui .tsx").
+// Rule (d) is scoped to the widget tree only (the inert pc-ui widgets + their
+// host renderer realizers).
 function isPcUiWidgetFile(file) {
   const f = file.split(sep).join("/");
   return (
     f.endsWith(".tsx") &&
-    (f.includes("js/lib/pc-ui/") || f.includes("js/lib/pc-ui-dom/"))
+    (f.includes("js/ui/") || f.includes("js/runtime/renderer/"))
   );
 }
 
@@ -546,11 +549,11 @@ function collect(dir, out) {
 
 function main() {
   const root = process.cwd();
-  // pc-ui-dom is exempt from the DOM ban (it owns the renderer's DOM seam) but
-  // the project-rule REPORT covers it too — collect the full v2 tree once and
-  // let each pass apply its own scope filter (isScopedFile / isProjectRuleFile).
+  // js/runtime/** is exempt from the DOM ban (the host realm) but the
+  // project-rule REPORT covers it too — collect the full v2 tree once and let
+  // each pass apply its own scope filter (isScopedFile / isProjectRuleFile).
   const files = [];
-  for (const d of ["js/apps", "js/lib/pc-ui", "js/lib/pc-ui-dom", "js/lib/pc-os", "js/lib/pc-os-widgets"]) {
+  for (const d of ["js/apps", "js/chrome", "js/ui", "js/runtime"]) {
     collect(join(root, d), files);
   }
 

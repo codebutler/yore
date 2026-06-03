@@ -60,6 +60,10 @@ const EDITOR_STYLE: StyleObject = {
   boxSizing: "border-box",
   border: "0",
   outline: "none",
+  // The full-bleed editor fills the window body, so the form-control recipe's
+  // accent focus ring would frame the entire area — override it off here (the
+  // base outline:none doesn't cover the :focus state the recipe sets).
+  "&:focus": { outline: "none" },
   resize: "none",
   padding: "8px 10px",
   fontFamily: '"Geist Mono", "Share Tech Mono", monospace',

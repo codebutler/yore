@@ -211,10 +211,13 @@ export function isAnimating(key: string): boolean {
 }
 
 /**
- * Minimize by scaling the window down toward its task button, then hide. The
- * whole window (contents visible) shrinks via a composited transform — no fade,
- * no layout reflow. A window with no task button (utility window) hides
- * instantly. Re-entrant calls are ignored. onComplete runs after the morph.
+ * Minimize by collapsing the window into its task button, then hide. The whole
+ * window (contents visible) shrinks via a composited transform — no fade, no
+ * layout reflow. The scale matches the button's FULL footprint (both axes), so
+ * the window lands ON the button rather than stopping short as a button-width
+ * but full-height box; the post-morph hide is then imperceptible. A window with
+ * no task button (utility window) hides instantly. Re-entrant calls are ignored.
+ * onComplete runs after the morph.
  */
 export function minimizeToTaskbar(key: string, onComplete: () => void): void {
   const el = els.get(key);
@@ -228,12 +231,13 @@ export function minimizeToTaskbar(key: string, onComplete: () => void): void {
   const r = el.getBoundingClientRect();
   const dx = target.left + target.width / 2 - (r.left + r.width / 2);
   const dy = target.top + target.height / 2 - (r.top + r.height / 2);
-  const scale = r.width ? target.width / r.width : 0.1;
+  const scaleX = r.width ? target.width / r.width : 0.1;
+  const scaleY = r.height ? target.height / r.height : 0.1;
   animating.add(key);
   el.style.transformOrigin = "center";
   el.style.transition = `transform ${SHRINK_MS}ms ease`;
   void el.offsetHeight;
-  el.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+  el.style.transform = `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`;
   setTimeout(() => {
     dom.setDisplay(el, "none");
     el.style.transform = "";
@@ -245,8 +249,9 @@ export function minimizeToTaskbar(key: string, onComplete: () => void): void {
 }
 
 /**
- * Restore by starting the window scaled-down at its task button, then growing it
- * back to rest (contents visible throughout — no fade, no reflow). With no task
+ * Restore by starting the window collapsed at its task button (matching the
+ * minimize end-state — full button footprint, both axes), then growing it back
+ * to rest (contents visible throughout — no fade, no reflow). With no task
  * button it just shows. Re-entrant calls are ignored.
  */
 export function restoreFromTaskbar(key: string): void {
@@ -258,11 +263,12 @@ export function restoreFromTaskbar(key: string): void {
   const r = el.getBoundingClientRect();
   const dx = target.left + target.width / 2 - (r.left + r.width / 2);
   const dy = target.top + target.height / 2 - (r.top + r.height / 2);
-  const scale = r.width ? target.width / r.width : 0.1;
+  const scaleX = r.width ? target.width / r.width : 0.1;
+  const scaleY = r.height ? target.height / r.height : 0.1;
   animating.add(key);
   el.style.transformOrigin = "center";
   el.style.transition = "none";
-  el.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+  el.style.transform = `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`;
   void el.offsetHeight;
   el.style.transition = `transform ${SHRINK_MS}ms ease`;
   el.style.transform = "";

@@ -47,6 +47,10 @@ export function hasAttention(key: string): boolean {
   const el = els.get(key);
   return el ? dom.hasAttention(el) : false;
 }
+export function setAttention(key: string): void {
+  const el = els.get(key);
+  if (el) dom.setAttention(el);
+}
 export function clearAttention(key: string): void {
   const el = els.get(key);
   if (el) dom.clearAttention(el);

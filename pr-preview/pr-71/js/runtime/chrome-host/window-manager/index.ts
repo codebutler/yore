@@ -79,6 +79,8 @@ export interface WindowEntry {
   preMaxGeometry?: { left: string; top: string; width: string; height: string };
   /** App registry id — set by boot.ts after mountWidget to enable appPath lookup. */
   appId?: string;
+  /** True while this window has an unacknowledged attention request (taskbar pulse). */
+  attention?: boolean;
 }
 
 // ── Registry + stack state ─────────────────────────────────────────────────
@@ -246,6 +248,16 @@ function groupMembers(entry: WindowEntry): WindowEntry[] {
 }
 
 function assignZ(entry: WindowEntry): void {
+  // A modal window rides the modal band, pinned one slot above its own scrim.
+  // pushModal owns the pairing (window = Z.modal + (stackIndex+1)*2, scrim =
+  // that - 1); re-derive it here so a later activate() — e.g. focusing the OK
+  // button — keeps the modal above its scrim instead of dropping it into the
+  // normal window band, where the full-viewport scrim would paint over the dialog.
+  const modalIdx = modals.findIndex((m) => m.id === entry.instanceKey);
+  if (modalIdx >= 0) {
+    windows.setZ(entry.instanceKey, Z.modal + (modalIdx + 1) * 2);
+    return;
+  }
   const band: WindowBand = bandOf(entry);
   windows.setZ(entry.instanceKey, zAlloc.next(band));
 }
@@ -275,6 +287,20 @@ export function activeWindow(): WindowEntry | null {
 // attaching a new dialog/sheet to the front-most window.
 export function focusedKey(): string | null {
   return activeKey;
+}
+
+// Request attention on a window — sets the attention flag and fires emitChange()
+// so the taskbar task-button pulse animates. Skipped when the window is already
+// active and visible (the user is looking at it — v1 window-actions.js:197).
+// activate()/bringToFront already clears attention (see activate() above).
+export function requestAttention(instanceKey: string): void {
+  const e = entries.get(instanceKey);
+  if (!e) return;
+  // Skip if already active and not minimized (v1 parity: only pulse when hidden).
+  if (activeKey === instanceKey && !e.minimized) return;
+  e.attention = true;
+  windows.setAttention(instanceKey);
+  emitChange();
 }
 
 // Mark a window minimized/restored so eligibility recomputes; if minimizing

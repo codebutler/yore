@@ -22,8 +22,8 @@ export const Z = Object.freeze({
   sticky: 50, // sticky window band — own counter, capped < windowBase
   windowBase: 100, // normal window band — auto-incremented from here
   alwaysOnTop: 700, // always-on-top band — capped < modal
-  modal: 800, // modal/sheet overlays, menus, toasts
-  taskbar: 1000, // taskbar — always above the bands below
+  modal: 1500, // modal/sheet overlays — above taskbar (1000) so scrims cover chrome
+  taskbar: 1000, // taskbar — always above window bands below
   saver: 2000, // screensaver canvas — above taskbar + all windows (mirrors v1 --z-saver: 2000)
 });
 

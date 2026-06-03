@@ -32,6 +32,9 @@ export function clearActiveAttr(el: HTMLElement): void {
 export function hasAttention(el: HTMLElement): boolean {
   return el.hasAttribute("attention");
 }
+export function setAttention(el: HTMLElement): void {
+  el.setAttribute("attention", "");
+}
 export function clearAttention(el: HTMLElement): void {
   el.removeAttribute("attention");
 }

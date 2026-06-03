@@ -105,6 +105,21 @@ function TrayIcon({ spec, bootstrapping, onControllerReady }: TrayIconProps) {
           const playing = current?.playing ?? spec.playing ?? false;
           ctrl.setAttribute("data-playing", playing ? "" : null);
         });
+
+        // Apply styleVars (EQ custom properties from Amp, etc.) reactively so
+        // the node reflects the current vars on each spec update. The host
+        // setStyleVars() also writes to the live DOM node directly on each call
+        // for realtime animation ticks (rAF-rate --eq-N updates); this effect
+        // covers the initial paint and any spec-level updates.
+        createEffect(() => {
+          const current = trayIcons().find((i) => i.id === spec.id);
+          const vars = current?.styleVars ?? spec.styleVars;
+          if (vars) {
+            for (const [k, v] of Object.entries(vars)) {
+              ctrl.setStyle(k, v);
+            }
+          }
+        });
       }}
     >
       {/* Glyph (mask-image icon — hidden while playing) */}

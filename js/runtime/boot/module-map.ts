@@ -19,6 +19,9 @@ import { createStorage } from "/js/runtime/capabilities/storage.ts";
 import * as pcosKeyboard from "/js/runtime/capabilities/keyboard.ts";
 import * as pcosApps from "/js/runtime/capabilities/apps.ts";
 import * as pcosSession from "/js/runtime/capabilities/session.ts";
+import * as pcosPointer from "/js/runtime/capabilities/pointer.ts";
+import * as pcosVisual from "/js/runtime/capabilities/visual.ts";
+import * as pcosOverlay from "/js/runtime/capabilities/overlay.ts";
 
 // The require-resolution map the app Compartment sees. Specifier → a host
 // module namespace. Host-instantiated: the compartment shares the host's ONE
@@ -93,6 +96,14 @@ export function buildModuleMap(appId: string): Record<string, object> {
 const elevatedCaps: Record<string, object> = {
   "pc-os/apps": pcosApps,
   "pc-os/session": pcosSession,
+  // Chrome-tier gesture engines (desktop icon drag + marquee selection).
+  // Regular apps use the Box onPointer* SynthEvent path; these host loops are
+  // for the desktop chrome compartment which needs window-level listener access.
+  "pc-os/pointer": pcosPointer,
+  // Chrome-tier full-window visual canvas (wallpaper / saver from chrome compartment).
+  "pc-os/visual": pcosVisual,
+  // Chrome-tier body-level toast notifications.
+  "pc-os/overlay": pcosOverlay,
 };
 
 /**

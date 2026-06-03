@@ -1282,11 +1282,19 @@ function wireDocumentTitle(el: HTMLElement, props: WindowProps): void {
     clickTimer = setTimeout(() => {
       clickTimer = null;
       if (props.onTitleClick) {
+        // v1 anchors the document menu to the title element's bottom-left, NOT
+        // the cursor (legacy/document-window.js openDocumentMenu →
+        // openMenu{x:rect.left,y:rect.bottom}). Override the projected click
+        // position with the title zone's live anchor so the app's
+        // openMenu({x:e.clientX,y:e.clientY}) lands flush under the title button,
+        // regardless of where within the title the click fell.
+        const r = zone.getBoundingClientRect();
+        const anchored = { ...projected, clientX: Math.round(r.left), clientY: Math.round(r.bottom) };
         // Host-boundary: projectEvent yields SynthEvent; the prop declares
         // (e: MouseEvent) per editor ergonomics (types.ts §Events note). The cast
         // bridges the handler's declared input type to safeInvoke's (...unknown[]).
         // oxlint-disable-next-line typescript/consistent-type-assertions
-        safeInvoke("titleClick", props.onTitleClick as (e: unknown) => void, [projected]);
+        safeInvoke("titleClick", props.onTitleClick as (e: unknown) => void, [anchored]);
       }
     }, 250);
   });

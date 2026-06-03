@@ -2,16 +2,18 @@ import { lockdown } from "/vendor/ses/ses.mjs";
 import { loadApp } from "./sandbox-host.ts";
 import { loadCompartmentModule } from "./compartment-loader.ts";
 import { buildChromeModuleMap } from "./module-map.ts";
-import { mountWidget, mountInBody } from "/js/runtime/renderer/renderer.ts";
+import { mountWidget, mountInBody, realize } from "/js/runtime/renderer/renderer.ts";
 import { makeEmotionInstance } from "/js/runtime/renderer/emotion-css.ts";
 import { adoptResetSheet } from "/js/runtime/renderer/base-sheets.ts";
+import { withActiveCss } from "/js/runtime/renderer/active-emotion.ts";
+import { globalCss } from "/js/runtime/renderer/global-emotion.ts";
 import { implicitlyWrap } from "/js/ui/widgets/app-root.tsx";
 import type { WidgetTree } from "/js/ui/types.ts";
 import { installPopupTriggers } from "/js/runtime/boot/popup-registry.ts";
 import { openMenuAt } from "/js/runtime/renderer/menu-host.ts";
 import { mountDesktopShell } from "/js/runtime/chrome-host/desktop-shell.ts";
-import { mountDesktop } from "/js/runtime/chrome-host/desktop.ts";
 import { launchVisual, stopVisual, currentVisualId } from "/js/runtime/boot/launch-visual.ts";
+import { loadChrome } from "/js/runtime/boot/load-chrome.ts";
 import { init as initVFS } from "/legacy/vfs/index.js";
 import * as vfs from "/legacy/vfs/index.js";
 import { setAppsHost, type AppInfo } from "/js/runtime/capabilities/apps.ts";
@@ -275,6 +277,32 @@ async function main(): Promise<void> {
       // step (blueprint §2.7). The window-manager's closeWindow() is the v2
       // seam; for now this is a documented no-op stub.
     },
+
+    launchVisual(id: string, kind: "wallpaper" | "saver"): Promise<void> {
+      return launchVisual(id, kind);
+    },
+
+    stopVisual(): void {
+      stopVisual();
+    },
+
+    currentVisualId(): string | null {
+      return currentVisualId();
+    },
+
+    openUrl(url: string): void {
+      // Mirror v1's window.open for link shortcuts (codebutler.com, GitHub).
+      // The desktop compartment has no window.open — this capability bridges it.
+      // Access via globalThis property read (DOM-ban convention).
+      // oxlint-disable-next-line typescript/consistent-type-assertions
+      const g = globalThis as Record<string, unknown>;
+      const openFn = g["open"];
+      if (typeof openFn === "function") {
+        // The native window.open accepts (url, target, features) — same shape
+        // as Function.prototype.call but without importing a DOM type.
+        try { openFn.call(globalThis, url, "_blank", "noopener"); } catch { /* ignore */ }
+      }
+    },
   });
   try {
     mountDesktopShell(launch);
@@ -283,23 +311,31 @@ async function main(): Promise<void> {
     paintFault("System fault: desktop shell failed to mount", describe(err), "#7a1f1f");
   }
 
-  // Mount the desktop SURFACE — the grid wallpaper + desktop-icon column + welcome
-  // sticky that sit BEHIND windows and BELOW the taskbar (the cb-desktop
-  // equivalent). It also wires the taskbar's show-desktop button (minimize-all /
-  // restore). Mounted AFTER the shell so that button exists. A failure here is
-  // non-fatal (the launcher + apps still work) — surface it, don't abort.
+  // Mount the desktop SURFACE — the blueprint-grid wallpaper + desktop-icon
+  // column — as a privileged NO-DOM chrome compartment. The compartment emits
+  // an inert reactive spec; the host realizes it into a full-viewport
+  // position:fixed layer (behind windows, below the taskbar). All interaction
+  // (drag, marquee, menus, keyboard) routes through inert caps, 0 DOM in the
+  // compartment. Mounted AFTER the shell so pc-os/apps is wired. Non-fatal:
+  // a compartment load failure leaves the launcher + apps running.
   try {
-    await mountDesktop(launch);
+    const { Chrome } = await loadChrome(
+      "chrome/desktop",
+      "/js/chrome/desktop/index.tsx",
+    );
+    const desktopSpec = Chrome();
+    const desktopEl = withActiveCss(globalCss, () => realize(desktopSpec));
+    if (desktopEl instanceof Node) document.body.appendChild(desktopEl);
   } catch (err) {
     console.error("[boot] desktop surface failed to mount", err);
     paintFault("System fault: desktop surface failed to mount", describe(err), "#7a4a1f");
   }
 
   // Wallpapers/screensavers are launched ON DEMAND — never auto-started at boot.
-  // The blueprint grid (mounted above) is the v1-parity default background; a
-  // visual-kind app replaces it only when the user picks one. The launchVisual /
-  // stopVisual seam is exposed on __pcBoot for the (future) wallpaper picker and
-  // for e2es / the dev console to drive the visual-kind mount path.
+  // The blueprint grid (mounted by the desktop compartment above) is the v1-parity
+  // default background; a visual-kind app replaces it only when the user picks one.
+  // The launchVisual / stopVisual seam is exposed on __pcBoot for the (future)
+  // wallpaper picker and for e2es / the dev console.
 }
 
 // A throw escaping main() itself is a system fault → visible, never a silent

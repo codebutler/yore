@@ -57,6 +57,21 @@ Format per entry: what it is · where · what v1 does instead · disposition · 
 - **Disposition:** REMOVED from all seven locations for v1 parity (#36 corrective pass). The EQ-bar reduced-motion block is deferred (along with the EQ-bar animation itself) to when Amp is ported and the v2 tray API exists.
 - **Decision (TBD):** add `prefers-reduced-motion` coverage deliberately as a v2-wide accessibility policy — cover all animated surfaces (window, menu, start-menu, tray, task-button) in a single governed pass, rather than ad-hoc per surface.
 
+## Desktop blueprint-grid major lines
+
+- **What:** the v2 desktop compartment drew a second pass of coarse 10-cell (100px) major grid lines on top of the minor 10px lines, using the `major`/`majorA` entries in `GRID_THEME`.
+- **Where:** `js/chrome/desktop/index.tsx` `mountGrid` — a second `s.stroke()` pass iterating `x += 10` / `y += 10`.
+- **v1 does instead:** `js/canvas-grid.js` `draw()` (lines 80-95) strokes ONLY minor lines — the `majorA`/`major` theme values are dead in v1's base grid (they exist in the theme object but are never used in the draw path).
+- **Disposition:** REMOVED from the draw pass for v1 parity (parity-remediation round). `GRID_THEME` now carries only the minor-line values.
+- **Decision (TBD):** add major-line accents deliberately as a v2-only visual improvement (a heavier 100px grid reads better at scale — especially on large monitors). Would need to update `GRID_THEME` with `major`/`majorA` entries and re-add the pass.
+
+## Desktop multi-drag live-move (vs v1 dim-only)
+- **What:** the v2 desktop moves ALL selected icons live during a multi-drag (each icon's rendered position updates each pointer-move tick via reactive position signals + `ctrl.setStyle`).
+- **Where:** `js/chrome/desktop/index.tsx` `wireIconDrag` — the `beginDrag.onMove` callback updates `iconPosSignals` for every member of `multiStarts`, making the whole selection slide in real time.
+- **v1 does instead:** `js/desktop/icon-drag.js` used the browser's HTML5 Drag-and-Drop API (`dragstart` / `dragend`), which can only produce a "ghost" image and cannot reposition the source elements during the drag. In practice the source icons were left in place at reduced opacity (dimmed by the browser's DnD ghost rendering) — there is no live visual movement in v1.
+- **Disposition:** MATCHED v1 by dimming the in-flight icons (opacity 0.4 on `onStart`, restored on `onEnd`/`onCancel`) while keeping the live position update. Pure dim-only (freeze the icons) was not implemented because the SES compartment's pointer cap (`pc-os/pointer` `beginDrag`) is event-loop-driven and already emits `onMove` per tick — suppressing the position update entirely would require a separate "freeze at start" signal path. The accepted trade: live move + dim matches the v1 ghost appearance while being architecturally simpler.
+- **Decision (TBD):** keep live move + dim (current), or freeze positions for strict v1 parity (requires wiring a "drag-start snapshot" path in `wireIconDrag` and suppressing `onMove` position updates for multi-drag).
+
 ## Clock analog-face ink → `--c-fg` token (vs v1's bespoke navy literal)
 - **What / where:** `js/apps/clock/index.tsx` `drawFace` — the dial circle, hour/minute hands, ticks, and hub use `rgb(var(--c-fg) / 0.95)` (resolved canvas-side via `pc-os/theme.color("--c-fg")`).
 - **v1 does instead:** `js/apps/clock/index.js` used bespoke literals `rgba(20,40,90,0.95)` (light) / `rgba(230,240,255,0.95)` (dark) — a darker, less-saturated navy than `--c-fg` (`40 60 120` / `180 215 255`).

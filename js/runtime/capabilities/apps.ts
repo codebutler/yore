@@ -48,6 +48,10 @@ export interface AppsHostImpl {
   toggleVisibility(id: string): void;
   appsByKind(kind: string): AppInfo[];
   quit(id: string): void;
+  launchVisual(id: string, kind: "wallpaper" | "saver"): Promise<void>;
+  stopVisual(): void;
+  currentVisualId(): string | null;
+  openUrl(url: string): void;
 }
 
 // The single host impl slot. Boot calls setAppsHost() once before loadChrome.
@@ -97,4 +101,40 @@ export function appsByKind(kind: string): AppInfo[] {
  */
 export function quit(id: string): void {
   _host?.quit(id);
+}
+
+/**
+ * Launch a visual-kind app (wallpaper or screensaver). Stops any currently
+ * active visual first (mutual exclusion). The app must export
+ * `{ start(): void; stop(): void; isActive(): boolean }`.
+ */
+export function launchVisual(id: string, kind: "wallpaper" | "saver"): Promise<void> {
+  return _host?.launchVisual(id, kind) ?? Promise.resolve();
+}
+
+/**
+ * Stop the currently active wallpaper or screensaver. No-op if none is active.
+ * The blueprint-grid wallpaper is restored after a wallpaper stop.
+ */
+export function stopVisual(): void {
+  _host?.stopVisual();
+}
+
+/**
+ * Returns the id of the currently active wallpaper or screensaver, or null if
+ * none is active (the blueprint grid is the default, not a "visual" in this
+ * sense). Inert: returns a string or null, never a DOM node.
+ */
+export function currentVisualId(): string | null {
+  return _host?.currentVisualId() ?? null;
+}
+
+/**
+ * Open an external URL in a new browser tab. Mirrors v1's `window.open` for
+ * link shortcuts (codebutler.com, GitHub) — the compartment has no window.open,
+ * so this capability bridges it. Only string param, void return: no DOM-lib
+ * type crosses the seam.
+ */
+export function openUrl(url: string): void {
+  _host?.openUrl(url);
 }

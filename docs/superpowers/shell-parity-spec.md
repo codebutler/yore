@@ -324,6 +324,8 @@ rebuilt as `.tsx` (with the Start menu extracted to its own
 | --- | --- | --- |
 | Open Filer at a SUBPATH (Network/Home/Trash) | No host→app launch-intent channel in documented module-map surface | filer-launch-path |
 | Net-fs / net-web bootstrap + Network lazy-ensure | Networking subsystem not ported to v2 | shell-net-bootstrap |
+| **Toys ▸ / New ▸ nested flyout** (desktop empty-area context menu) | pc-os/menu has no nested flyout support yet (menu-host.ts has no submenu wire path); Toys items are flattened under a section header for parity-honesty | desktop-submenu |
+| **Muted selection ring** when a window is active (gray bg/outline vs accent) | Needs a window-focus reactive signal the desktop compartment has no access to yet | shell-window-focus-mute |
 | Per-icon **Quick Look** + Space-to-QuickLook | No v2 Quick Look facade | shell-quicklook |
 | Per-icon **Rename** (inline) | Needs `vfs.renameById` (not in documented v2 surface) | vfs-rename |
 | Per-icon **Make Alias** | Needs `vfs.mkAlias` from host menu + helpers | shell-make-alias |

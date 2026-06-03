@@ -174,6 +174,15 @@ export interface BoxController {
   blur(): void;
   scrollIntoView(opts?: ScrollIntoViewOptions): void;
   getBoundingClientRect(): DOMRect;
+  /** Set a CSS inline style property by name. Safe: applies only CSS string values, never DOM nodes. */
+  setStyle(property: string, value: string): void;
+  /**
+   * Set or remove a DOM attribute by name. Passing `null` or `undefined`
+   * removes the attribute. Safe: name and value are plain strings, never DOM
+   * nodes — this is the data-* setter the desktop icon selection state uses to
+   * keep `[data-selected]` in sync with the reactive selection signal.
+   */
+  setAttribute(name: string, value: string | null | undefined): void;
 }
 
 /**

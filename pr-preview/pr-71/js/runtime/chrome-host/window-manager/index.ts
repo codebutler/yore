@@ -303,6 +303,38 @@ export function restoreWindow(instanceKey: string): void {
   activate(instanceKey);
 }
 
+// Fade-out hide / fade-in show — the app-VISIBILITY toggle (v1 mod.hide()/show(),
+// e.g. clicking the taskbar clock). Distinct from minimize's instant display
+// toggle: the frame fades over its 0.5s opacity transition before/after the
+// display flip, matching v1's cb-window .fade-in.visible opacity animation.
+// Cancellable so a rapid re-toggle mid-fade doesn't strand the window hidden.
+const FADE_MS = 500; // matches the Window frame's `transition: opacity 0.5s`.
+const fadeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+export function hideWindow(instanceKey: string): void {
+  const e = entries.get(instanceKey);
+  if (!e) return;
+  e.el.style.opacity = "0";
+  const t = setTimeout(() => {
+    e.el.style.display = "none";
+    fadeTimers.delete(instanceKey);
+  }, FADE_MS);
+  fadeTimers.set(instanceKey, t);
+  setMinimized(instanceKey, true);
+}
+
+export function showWindow(instanceKey: string): void {
+  const e = entries.get(instanceKey);
+  if (!e) return;
+  const pending = fadeTimers.get(instanceKey);
+  if (pending) { clearTimeout(pending); fadeTimers.delete(instanceKey); }
+  e.el.style.display = "";
+  e.el.style.opacity = "0";
+  requestAnimationFrame(() => requestAnimationFrame(() => { e.el.style.opacity = "1"; }));
+  setMinimized(instanceKey, false);
+  activate(instanceKey);
+}
+
 /** Taskbar height used when maximizing so windows don't cover the bar. */
 const TASKBAR_H_FOR_MAX = 28;
 

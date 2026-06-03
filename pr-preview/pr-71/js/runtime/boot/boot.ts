@@ -25,6 +25,8 @@ import {
   activate,
   minimizeWindow,
   restoreWindow,
+  hideWindow,
+  showWindow,
   maximizeWindow,
   toggleMaximize,
   closeWindow as wmCloseWindow,
@@ -295,14 +297,15 @@ async function main(): Promise<void> {
 
       const visible = appWindows.filter((e) => !e.minimized);
       if (visible.length > 0) {
-        // At least one visible window → minimize all of them.
-        for (const e of visible) minimizeWindow(e.instanceKey);
+        // At least one visible window → fade-hide all of them (v1 mod.hide() —
+        // app-visibility toggle fades, unlike the instant minimize button).
+        for (const e of visible) hideWindow(e.instanceKey);
       } else {
-        // All minimized → restore the most recently used (last in the array,
+        // All hidden → fade-show the most recently used (last in the array,
         // since listWindows() preserves insertion/registration order and the
         // most recent launch is appended last).
         const toRestore = appWindows[appWindows.length - 1];
-        restoreWindow(toRestore.instanceKey);
+        showWindow(toRestore.instanceKey);
       }
     },
 

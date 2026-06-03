@@ -268,6 +268,7 @@ export function StartPanel(props: StartPanelProps) {
         bottom: `${cssBottom}px`,
       }}
       data-start-menu=""
+      onPointerDown={(e: { stopPropagation: () => void }) => e.stopPropagation()}
       controllerRef={(ctrl: BoxController) => {
         createEffect(() => {
           const open = props.isOpen();

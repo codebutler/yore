@@ -225,6 +225,14 @@ function wireEvent(el: Element, type: string, handler: (...a: unknown[]) => void
 // ── BoxController ──────────────────────────────────────────────────────────
 // Imperative ops over the realized element. Returns only structs (DOMRect) or
 // void — never the element itself, preserving the realm boundary.
+
+// CSSStyleDeclaration.setProperty requires kebab-case (e.g. "pointer-events"),
+// not camelCase ("pointerEvents"). Convert before forwarding so callers can
+// use either form — the same convention emotion and inline style:{} objects use.
+function camelToKebab(p: string): string {
+  return p.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+}
+
 function makeController(el: HTMLElement): BoxController {
   return {
     setPointerCapture: (id) => el.setPointerCapture(id),
@@ -233,7 +241,7 @@ function makeController(el: HTMLElement): BoxController {
     blur: () => el.blur(),
     scrollIntoView: (opts) => el.scrollIntoView(opts),
     getBoundingClientRect: () => el.getBoundingClientRect(),
-    setStyle: (property, value) => { el.style.setProperty(property, value); },
+    setStyle: (property, value) => { el.style.setProperty(camelToKebab(property), value); },
     setAttribute: (name, value) => {
       if (value === null || value === undefined) el.removeAttribute(name);
       else el.setAttribute(name, value);

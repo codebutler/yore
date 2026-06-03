@@ -148,7 +148,12 @@ export const DISABLED_ITEM_STYLE: StyleObject = {
   "&:hover": {},
 };
 
-// ── Highlighted row (keyboard nav) ───────────────────────────────────────────
+// ── Highlighted row (hover + keyboard nav) ───────────────────────────────────
+// v1 .cb-start-item:hover, .cb-start-item.is-highlighted (cb-start-menu.css:94):
+// a flat accent tint at 0.10, no outline — the SAME visual for pointer hover and
+// keyboard highlight (v1's stronger 0.32 + outline treatment is the CONTEXT menu's
+// .is-highlighted, cb-menu.css:104, NOT the Start menu's). Applied imperatively
+// so hover and arrow-key nav share one signal and one tint.
 // Typed as a precise record so callers can pass each property to
 // BoxController.setStyle (which requires string) without casts.
 export interface HighlightStyle {
@@ -158,9 +163,9 @@ export interface HighlightStyle {
 }
 
 export const HIGHLIGHT_STYLE: HighlightStyle = {
-  background: "rgb(var(--c-accent) / 0.32)",
-  outline: "1px solid rgb(var(--c-accent) / 0.7)",
-  outlineOffset: "-1px",
+  background: "rgb(var(--c-accent) / 0.1)",
+  outline: "none",
+  outlineOffset: "0",
 };
 
 // ── Submenu (flyout panel) ────────────────────────────────────────────────────

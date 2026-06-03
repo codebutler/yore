@@ -72,32 +72,30 @@ export function toast(opts: ToastOpts): ToastHandle {
   // Build the toast DOM via plain DOM (no JSX spec needed for a tiny host-only
   // element — this stays 100% host-realm, not an inert spec that would cross the
   // seam). Styled inline with emotion globalCss for consistent theming.
+  // Values mirror v1 .cb-toast (css/cb-desktop-icon.css lines 135-151):
+  // bg-window background, 1px accent border, 2 2 0 accent box-shadow, no radius.
   const toastClass = globalCss({
     display: "flex",
     alignItems: "center",
     gap: "10px",
-    padding: "8px 14px",
-    borderRadius: "4px",
-    background: "rgb(var(--c-fg) / 0.92)",
-    color: "rgb(var(--bg-window) / 1)",
+    padding: "10px 14px",
+    background: "var(--bg-window)",
+    color: "rgb(var(--c-fg) / 0.95)",
     font: "14px 'VT323', monospace",
-    pointerEvents: "auto",
-    boxShadow: "0 2px 8px rgb(0 0 0 / 0.35)",
-    minWidth: "180px",
-    maxWidth: "420px",
+    border: "1px solid rgb(var(--c-accent) / 0.6)",
+    boxShadow: "2px 2px 0 rgb(var(--c-accent) / 0.2)",
   });
 
   const btnClass = globalCss({
     marginLeft: "auto",
     padding: "2px 8px",
-    border: "1px solid rgb(var(--bg-window) / 0.6)",
-    borderRadius: "3px",
+    border: "1px solid rgb(var(--c-accent) / 0.6)",
     background: "transparent",
-    color: "inherit",
+    color: "rgb(var(--c-accent) / 1)",
     font: "inherit",
     cursor: "var(--cursor-pointer)",
     "&:hover": {
-      background: "rgb(var(--bg-window) / 0.15)",
+      background: "rgb(var(--c-accent) / 0.1)",
     },
   });
 
@@ -133,7 +131,7 @@ export function toast(opts: ToastOpts): ToastHandle {
     tag: "div",
     style: {
       position: "fixed",
-      bottom: (60 + myOffset) + "px",
+      bottom: (40 + myOffset) + "px",
       left: "50%",
       transform: "translateX(-50%)",
       zIndex: Z.modal,

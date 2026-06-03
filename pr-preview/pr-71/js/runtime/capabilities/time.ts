@@ -12,6 +12,7 @@
 //   const ms = now();                       // pinned-year wall-clock, epoch ms
 //   const stop = interval(1000, () => …);   // tick; stop() clears it
 //   const stop = frame((t) => { …; canvas.redraw(); });  // rAF loop
+//   const cancel = timeout(100, () => …);   // one-shot timer; cancel() clears it
 import { now as nowDate } from "/legacy/time.js";
 
 // Current wall-clock as epoch milliseconds (the year is pinned by js/time.js —
@@ -32,6 +33,19 @@ export function interval(ms: number, fn: () => void): () => void {
     }
   }, ms);
   return () => clearInterval(id);
+}
+
+// One-shot timer. `fn` runs once after `ms`; the returned function cancels it.
+// Mirrors the interval() contract but fires exactly once.
+export function timeout(ms: number, fn: () => void): () => void {
+  const id = setTimeout(() => {
+    try {
+      fn();
+    } catch (err) {
+      console.error("[pc-os/time] timeout handler threw", err);
+    }
+  }, ms);
+  return () => clearTimeout(id);
 }
 
 // Animation-frame loop. `fn(t)` runs once per frame with the frame timestamp

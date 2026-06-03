@@ -75,6 +75,24 @@ const ITEM_STYLE: StyleObject = {
   color: "rgb(var(--c-fg) / 0.85)",
   whiteSpace: "nowrap",
   "&:hover": { background: "rgb(var(--c-accent) / 0.1)" },
+  // v1 css/cb-menu.css:51 — .cb-context-menu-item.is-current: persistent
+  // accent bg + a trailing check-glyph ::after mask (independent of the
+  // keyboard-nav transient highlight, which uses inline style instead).
+  "&[data-current]": {
+    background: "rgb(var(--c-accent) / 0.18)",
+    "&::after": {
+      content: "''",
+      display: "inline-block",
+      width: "0.9em",
+      height: "0.9em",
+      marginLeft: "6px",
+      verticalAlign: "-0.125em",
+      backgroundColor: "currentColor",
+      mask: "url(img/icons/pixelarticons/check.svg) center/contain no-repeat",
+      WebkitMask: "url(img/icons/pixelarticons/check.svg) center/contain no-repeat",
+      opacity: 0.7,
+    },
+  },
 };
 const ITEM_DISABLED: StyleObject = {
   opacity: 0.4,

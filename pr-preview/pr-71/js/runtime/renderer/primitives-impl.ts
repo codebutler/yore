@@ -228,6 +228,11 @@ function makeController(el: HTMLElement): BoxController {
     blur: () => el.blur(),
     scrollIntoView: (opts) => el.scrollIntoView(opts),
     getBoundingClientRect: () => el.getBoundingClientRect(),
+    setStyle: (property, value) => { el.style.setProperty(property, value); },
+    setAttribute: (name, value) => {
+      if (value === null || value === undefined) el.removeAttribute(name);
+      else el.setAttribute(name, value);
+    },
   };
 }
 

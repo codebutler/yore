@@ -133,6 +133,14 @@ export function pushWindowHandler(
   };
 }
 
+/** True when there is a currently active/focused window. Global shortcut
+ *  handlers that operate on desktop state (arrow-key icon nav, etc.) should
+ *  bail when this is true so they don't fire over an open app window.
+ *  Safe from both host-realm and app-compartment call sites. */
+export function hasActiveWindow(): boolean {
+  return (_getActiveKey?.() ?? null) !== null;
+}
+
 /** True when the currently focused element is a text input where the user is
  *  typing. Global shortcut handlers that bind plain letters or space should
  *  bail early when this is true so they don't swallow editor keystrokes.

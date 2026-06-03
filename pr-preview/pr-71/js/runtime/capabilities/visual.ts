@@ -120,13 +120,22 @@ export function mount(opts: VisualMountOpts): VisualSurface {
 
   return {
     getSize(): VisualSize {
-      return { w: canvas.width, h: canvas.height };
+      // Return CSS pixels (not backing-store pixels) so compartment draw code
+      // works in CSS-px units matching the DPR-scaled ctx — mirrors v1's
+      // canvas-grid.js:57 ctx.setTransform(dpr,...) pattern.
+      const dpr = window.devicePixelRatio || 1;
+      return { w: canvas.width / dpr, h: canvas.height / dpr };
     },
     redraw(fn: (s: DrawSurface) => void): void {
       if (unmounted) return;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       try {
+        // Apply the DPR scale transform host-side before handing the frozen
+        // DrawSurface to the compartment, so all compartment coordinates are
+        // in CSS pixels (matching v1 canvas-grid.js ctx.setTransform(dpr,...)).
+        const dpr = window.devicePixelRatio || 1;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         fn(makeDrawSurface(ctx));
       } catch (err) {
         console.error("[pc-os/visual] redraw callback threw", err);
@@ -152,6 +161,9 @@ export function mount(opts: VisualMountOpts): VisualSurface {
 // ── Internal helpers ─────────────────────────────────────────────────────────
 
 function sizeToDpr(canvas: HTMLCanvasElement): void {
+  // Size the backing store to device pixels; CSS size stays at CSS pixels so
+  // the canvas fills the viewport. The DPR transform is applied in redraw()
+  // (not here) to keep ctx state isolated to each draw call.
   const dpr = window.devicePixelRatio || 1;
   const w = window.innerWidth;
   const h = window.innerHeight;

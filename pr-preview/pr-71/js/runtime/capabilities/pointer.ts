@@ -192,7 +192,7 @@ function createMarqueeBand(): { setRect(r: MarqueeRect): void; remove(): void } 
   const el = doc.createElement("div");
   el.style.cssText =
     "position:fixed;pointer-events:none;z-index:900;" +
-    "border:1px solid rgb(var(--c-accent)/0.8);" +
+    "border:1px dashed rgb(var(--c-accent)/0.7);" +
     "background:rgb(var(--c-accent)/0.12);box-sizing:border-box;";
   doc.body?.appendChild(el);
   return {

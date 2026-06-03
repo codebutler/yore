@@ -21,6 +21,9 @@ export interface AppEntry {
   // registry "label" — e.g. Filer's window identity is "Filer" but it launches
   // as "PC"). The Start menu shows `label ?? title`.
   label?: string;
+  // VFS bundle name when it differs from title (e.g. calc: title="Calculator",
+  // bundleName="Calc" → /Apps/Tools/Calc.app). Defaults to title when absent.
+  bundleName?: string;
   // px-style glyph name (resolved by recipes/icon.ts — "px-" optional).
   icon: string;
   kind: string;
@@ -29,3 +32,29 @@ export interface AppEntry {
 
 // Launcher order: tools first, games, then wallpapers. New apps slot in as their phases land.
 export const APPS: readonly AppEntry[] = [calc, clock, filer, text, mines, widgetGallery, starfield];
+
+/** Category → /Apps subfolder mapping (mirrors legacy app-registry.js appPath). */
+const CATEGORY_PATHS: Readonly<Record<string, string>> = {
+  app: "/Apps/",
+  tool: "/Apps/Tools/",
+  game: "/Apps/Games/",
+  internet: "/Apps/Internet/",
+  media: "/Apps/Media/",
+  studio: "/Apps/Studio/",
+  desk: "/Apps/Desk/",
+  setting: "/System/Settings/",
+};
+
+/**
+ * Derive the VFS .app path for a registered app (e.g. "/Apps/Tools/Calc.app").
+ * Returns null for apps that don't surface under /Apps (kind="shell", wallpaper, saver).
+ */
+export function appPath(id: string): string | null {
+  const entry = APPS.find((a) => a.id === id);
+  if (!entry) return null;
+  const cat = entry.category ?? entry.kind;
+  const base = CATEGORY_PATHS[cat];
+  if (!base) return null;
+  const name = entry.bundleName ?? entry.title;
+  return `${base}${name}.app`;
+}

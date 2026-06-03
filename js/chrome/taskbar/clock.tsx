@@ -1,7 +1,7 @@
 // Taskbar clock — privileged chrome compartment unit.
 //
-// Chrome() returns an inert reactive spec. realize() in taskbar.tsx mounts it
-// into the clock slot; the slot lives for the process lifetime, so the interval
+// Chrome() returns an inert reactive spec. boot.ts realizes it and mounts it
+// into the bar's [data-clock-slot]; the slot lives for the process lifetime, so the interval
 // and visibility handler below are permanent (matching v1 clock.js semantics —
 // no teardown). createEffect/onCleanup are intentionally absent: realize() does
 // not establish a Solid owner, so effects created inside Chrome() have no owner

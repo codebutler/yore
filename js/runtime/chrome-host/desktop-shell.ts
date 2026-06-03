@@ -1,11 +1,10 @@
-// The v2 desktop shell — host-realm system chrome that makes built apps
-// discoverable + usable. Mounts the taskbar bar and the Start menu launcher.
+// The v2 desktop shell — Start menu launcher and category/flyout machinery.
 //
 // Host-realm (js/system/**, the DOM-allowed realm): the shell is NOT an app.
-// It delegates bar assembly to js/system/taskbar/taskbar.tsx (mountTaskbar)
-// and provides openStartMenu as a callback for the Start button. The Start
-// menu implementation stays here (it is tightly coupled to the category/
-// flyout/keyboard-nav machinery and is not yet its own unit).
+// The taskbar bar is loaded as a privileged chrome compartment by boot.ts —
+// this module owns only the Start menu (openStartMenu). The Start menu is
+// tightly coupled to the category/flyout/keyboard-nav machinery so it lives
+// here for now; the bar no longer does.
 //
 // START MENU mirrors v1 js/taskbar/start-menu.js + css/cb-start-menu.css:
 //   Win2k-style vertical host-name sidebar, category folder rows (Desk /
@@ -24,10 +23,13 @@ import { mountInBody } from "/js/runtime/renderer/renderer.ts";
 import { registerPopup, closePopup } from "/js/runtime/boot/popup-registry.ts";
 import { APPS, type AppEntry } from "/js/runtime/boot/app-registry.ts";
 import { wireMenuKeyboardNav, snapshotNavStates, type NavItem } from "/js/runtime/renderer/menu-keyboard-nav.ts";
-import { SCANLINE } from "./taskbar/types.ts";
-import { mountTaskbar, TASKBAR_H } from "./taskbar/taskbar.tsx";
-
-export { TASKBAR_H };
+// SCANLINE and TASKBAR_H were in the deleted host-realm taskbar files.
+// Define them inline here (the start menu still uses SCANLINE).
+/** Repeating 2px scanline gradient. Alpha is the gradient opacity (0–1). */
+function SCANLINE(alpha: number): string {
+  return `repeating-linear-gradient(0deg, transparent 0px, transparent 1px, rgb(var(--c-accent) / ${alpha}) 1px, rgb(var(--c-accent) / ${alpha}) 2px)`;
+}
+export const TASKBAR_H = 28;
 
 // ── Start menu categories ─────────────────────────────────────────────────────
 
@@ -239,9 +241,10 @@ interface StartNavDef {
 
 /**
  * Open the structured Start launcher above the start button.
- * Called by taskbar.tsx's toggle logic; the Start button is passed as
- * `startButtonEl` for popup-registry containment so clicking the button
- * does not dismiss the open menu.
+ * Reached through the pc-os/apps toggleStartMenu seam (the compartment Start
+ * button + the Ctrl+Esc / Meta-tap shortcuts in boot.ts all route here); the
+ * Start button is passed as `startButtonEl` for popup-registry containment so
+ * clicking the button does not dismiss the open menu.
  */
 export function openStartMenu(
   launch: (id: string) => void,
@@ -487,10 +490,14 @@ export function openStartMenu(
 // ── Mount ─────────────────────────────────────────────────────────────────────
 
 /**
- * Mount the desktop shell — taskbar bar + Start menu toggle.
- * Delegates bar assembly to mountTaskbar(); keeps Start menu implementation here.
+ * Mount the desktop shell — Start menu toggle only.
+ * The taskbar bar is now a privileged chrome compartment loaded by boot.ts.
+ * This function retains the Start menu implementation and its launcher; it no
+ * longer mounts the bar element (boot.ts does that via loadChrome).
  */
-export function mountDesktopShell(launch: (id: string) => void): HTMLElement {
-  const hostName = "THE-DEN-LAPTOP";
-  return mountTaskbar(launch, openStartMenu, hostName);
+export function mountDesktopShell(_launch: (id: string) => void): void {
+  // The bar is mounted by boot.ts via the chrome/taskbar compartment.
+  // Start menu is opened on-demand via openStartMenu (called by boot's
+  // toggleStartMenuImpl through the pc-os/apps.toggleStartMenu seam).
+  // Nothing to do here — the shell is fully wired in boot.ts.
 }

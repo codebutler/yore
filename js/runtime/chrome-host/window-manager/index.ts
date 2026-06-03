@@ -70,6 +70,8 @@ export interface WindowEntry {
   maximized?: boolean;
   /** Geometry snapshot taken just before maximizing — restored on un-maximize. */
   preMaxGeometry?: { left: string; top: string; width: string; height: string };
+  /** App registry id — set by boot.ts after mountWidget to enable appPath lookup. */
+  appId?: string;
 }
 
 // ── Registry + stack state ─────────────────────────────────────────────────

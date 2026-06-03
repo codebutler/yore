@@ -6,25 +6,38 @@ import { mountWidget, mountInBody, realize } from "/js/runtime/renderer/renderer
 import { makeEmotionInstance } from "/js/runtime/renderer/emotion-css.ts";
 import { adoptResetSheet } from "/js/runtime/renderer/base-sheets.ts";
 import { withActiveCss } from "/js/runtime/renderer/active-emotion.ts";
-import { globalCss } from "/js/runtime/renderer/global-emotion.ts";
+import { globalCss, injectGlobalCss } from "/js/runtime/renderer/global-emotion.ts";
 import { implicitlyWrap } from "/js/ui/widgets/app-root.tsx";
 import type { WidgetTree } from "/js/ui/types.ts";
 import { installPopupTriggers } from "/js/runtime/boot/popup-registry.ts";
 import { openMenuAt } from "/js/runtime/renderer/menu-host.ts";
-import { mountDesktopShell } from "/js/runtime/chrome-host/desktop-shell.ts";
+import { mountDesktopShell, openStartMenu } from "/js/runtime/chrome-host/desktop-shell.ts";
 import { launchVisual, stopVisual, currentVisualId } from "/js/runtime/boot/launch-visual.ts";
 import { loadChrome } from "/js/runtime/boot/load-chrome.ts";
 import { init as initVFS } from "/legacy/vfs/index.js";
 import * as vfs from "/legacy/vfs/index.js";
-import { setAppsHost, type AppInfo } from "/js/runtime/capabilities/apps.ts";
-import { APPS } from "/js/runtime/boot/app-registry.ts";
+import { setAppsHost, type AppInfo, type TaskWindow } from "/js/runtime/capabilities/apps.ts";
+import { setTrayHost, type TrayIconRegistration, type TrayIconSpec, type TrayContextMenuItem } from "/js/runtime/capabilities/tray.ts";
+import { APPS, appPath as deriveAppPath } from "/js/runtime/boot/app-registry.ts";
 import {
   getWindow,
   listWindows,
   activate,
   minimizeWindow,
   restoreWindow,
+  maximizeWindow,
+  toggleMaximize,
+  closeWindow as wmCloseWindow,
+  setChangeNotifier,
+  activeWindow,
 } from "/js/runtime/chrome-host/window-manager/index.ts";
+import {
+  isPinned as qlIsPinned,
+  findPinByTarget as qlFindPinByTarget,
+  pinToQuickLaunch,
+  unpinFromQuickLaunch,
+} from "/js/runtime/chrome-host/taskbar/pin-service.ts";
+import { installKeyboardBroker, pushHandler, type KeyEvent } from "/js/runtime/capabilities/keyboard.ts";
 // loadChrome (js/system/load-chrome.ts) + buildChromeModuleMap (js/system/module-map.ts)
 // are the renderer-migration seam (blueprint §2). They live in their own modules
 // and are imported directly by the chrome-load call sites. Boot's role here is:
@@ -89,6 +102,12 @@ async function launchApp(id: string): Promise<HTMLElement> {
   // structurally, so the cast is the membrane seam, not a behavioral assumption.
   // oxlint-disable-next-line typescript/consistent-type-assertions
   mountWidget(() => implicitlyWrap(App() as WidgetTree, id), root, css);
+  // Tag every window this app registered with its app id so the task-button's
+  // appPath lookup (windows() below) can match by id instead of title.
+  // mountWidget is synchronous — all registerWindow calls have already fired.
+  for (const e of listWindows()) {
+    if (!e.appId) e.appId = id;
+  }
   return host;
 }
 
@@ -217,6 +236,55 @@ async function main(): Promise<void> {
   // compartment can run. This is the SINGLE injection point: only boot knows the
   // launch closure, the window-manager, and the registry. Nothing elevated
   // leaks onto __pcBoot — that object is the dev/e2e debug bridge only.
+
+  // ── Running-window change listeners (fan-out from setChangeNotifier) ─────────
+  // setChangeNotifier is single-slot; we multiplex it to N subscribers.
+  const windowsListeners: (() => void)[] = [];
+  setChangeNotifier(() => {
+    for (const cb of windowsListeners) {
+      try { cb(); } catch { /* ignore */ }
+    }
+  });
+
+  // ── Start menu state (feeds toggleStartMenu / isStartMenuOpen seam) ──────────
+  let startHandle: { close: () => void } | null = null;
+  const startMenuListeners: ((open: boolean) => void)[] = [];
+
+  function emitStartMenuChange(open: boolean): void {
+    for (const cb of startMenuListeners) {
+      try { cb(open); } catch { /* ignore */ }
+    }
+  }
+
+  function getStartEl(): HTMLElement | null {
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    const el = (globalThis as unknown as { document: Document }).document.querySelector("[data-start-button]");
+    return el instanceof HTMLElement ? el : null;
+  }
+
+  function toggleStartMenuImpl(): void {
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    const doc = (globalThis as unknown as { document: Document }).document;
+    if (startHandle && doc.querySelector("[data-start-menu]")) {
+      startHandle.close();
+      startHandle = null;
+      emitStartMenuChange(false);
+      return;
+    }
+    startHandle = openStartMenu(launch, "THE-DEN-LAPTOP", getStartEl());
+    emitStartMenuChange(true);
+    // Watch for external close (Esc / click-outside).
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    const g = globalThis as unknown as { setInterval(fn: () => void, ms: number): unknown; clearInterval(id: unknown): void };
+    const watchClose = g.setInterval(() => {
+      if (!doc.querySelector("[data-start-menu]")) {
+        g.clearInterval(watchClose);
+        startHandle = null;
+        emitStartMenuChange(false);
+      }
+    }, 100);
+  }
+
   setAppsHost({
     launch(id: string): void {
       launch(id);
@@ -236,15 +304,15 @@ async function main(): Promise<void> {
       if (!manifest) { launch(id); return; }
 
       const appTitle = manifest.title;
-      const windows = listWindows().filter((e) => e.title === appTitle);
+      const appWindows = listWindows().filter((e) => e.title === appTitle);
 
-      if (windows.length === 0) {
+      if (appWindows.length === 0) {
         // App not running — open it.
         launch(id);
         return;
       }
 
-      const visible = windows.filter((e) => !e.minimized);
+      const visible = appWindows.filter((e) => !e.minimized);
       if (visible.length > 0) {
         // At least one visible window → minimize all of them.
         for (const e of visible) minimizeWindow(e.instanceKey);
@@ -252,7 +320,7 @@ async function main(): Promise<void> {
         // All minimized → restore the most recently used (last in the array,
         // since listWindows() preserves insertion/registration order and the
         // most recent launch is appended last).
-        const toRestore = windows[windows.length - 1];
+        const toRestore = appWindows[appWindows.length - 1];
         restoreWindow(toRestore.instanceKey);
       }
     },
@@ -303,7 +371,291 @@ async function main(): Promise<void> {
         try { openFn.call(globalThis, url, "_blank", "noopener"); } catch { /* ignore */ }
       }
     },
+
+    // ── Running-window snapshot surface ─────────────────────────────────────
+
+    windows(): TaskWindow[] {
+      const activeKey = activeWindow()?.instanceKey ?? null;
+      return listWindows()
+        .filter((e) => e.taskbarEligible)
+        .map((e): TaskWindow => {
+          // Derive appPath from the appId stamped at launch time.
+          const path = e.appId != null ? deriveAppPath(e.appId) : null;
+          return Object.freeze<TaskWindow>({
+            instanceKey: e.instanceKey,
+            title: e.title ?? "Window",
+            icon: e.icon ?? "px-window-frame",
+            iconImg: e.el.dataset["iconImg"] ?? undefined,
+            taskLabel: e.el.getAttribute("task-label") ?? undefined,
+            minimized: e.minimized ?? false,
+            maximized: e.maximized ?? false,
+            active: e.instanceKey === activeKey,
+            attention: e.el.hasAttribute("attention"),
+            group: e.group ?? undefined,
+            taskbarEligible: true,
+            canMinimize: !e.el.hasAttribute("no-minimize"),
+            canMaximize: !e.el.hasAttribute("no-maximize"),
+            canClose: !e.el.hasAttribute("no-close"),
+            ...(path != null ? { appPath: path } : {}),
+          });
+        });
+    },
+
+    onWindowsChange(cb: () => void): () => void {
+      windowsListeners.push(cb);
+      return (): void => {
+        const idx = windowsListeners.indexOf(cb);
+        if (idx >= 0) windowsListeners.splice(idx, 1);
+      };
+    },
+
+    activateWindow(key: string): void { activate(key); },
+    minimizeWindow(key: string): void { minimizeWindow(key); },
+    restoreWindow(key: string): void { restoreWindow(key); },
+    maximizeWindow(key: string): void { maximizeWindow(key); },
+    toggleMaximize(key: string): void { toggleMaximize(key); },
+    closeWindow(key: string): void { wmCloseWindow(key); },
+
+    // ── Pin-to-taskbar helpers ──────────────────────────────────────────────
+
+    isPinnedToTaskbar(targetPath: string): Promise<boolean> {
+      return qlIsPinned(targetPath);
+    },
+    findPinByTarget(targetPath: string): Promise<string | null> {
+      return qlFindPinByTarget(targetPath);
+    },
+    pinToTaskbar(spec: { name?: string; label?: string; target?: string; icon?: string }): Promise<void> {
+      return pinToQuickLaunch(spec);
+    },
+    unpinFromTaskbar(pinPath: string): Promise<void> {
+      return unpinFromQuickLaunch(pinPath);
+    },
+
+    // ── Start menu seam ─────────────────────────────────────────────────────
+
+    toggleStartMenu(): void { toggleStartMenuImpl(); },
+    isStartMenuOpen(): boolean {
+      // oxlint-disable-next-line typescript/consistent-type-assertions
+      const doc = (globalThis as unknown as { document: Document }).document;
+      return startHandle !== null && Boolean(doc.querySelector("[data-start-menu]"));
+    },
+    onStartMenuChange(cb: (open: boolean) => void): () => void {
+      startMenuListeners.push(cb);
+      return (): void => {
+        const idx = startMenuListeners.indexOf(cb);
+        if (idx >= 0) startMenuListeners.splice(idx, 1);
+      };
+    },
   });
+
+  // ── Wire pc-os/tray host implementation ─────────────────────────────────────
+  // Registry: apps push TrayIconRegistration; the taskbar subscribes and renders.
+  const trayRegistry = new Map<string, TrayIconRegistration>();
+  const trayNodes = new Map<string, HTMLElement>(); // managed by host after realize
+  const trayListeners: (() => void)[] = [];
+
+  function emitTrayChange(): void {
+    for (const cb of trayListeners) {
+      try { cb(); } catch { /* ignore */ }
+    }
+  }
+
+  setTrayHost({
+    add(spec: TrayIconRegistration): void {
+      trayRegistry.set(spec.id, spec);
+      emitTrayChange();
+    },
+    update(id: string, patch: Partial<TrayIconRegistration>): void {
+      const existing = trayRegistry.get(id);
+      if (!existing) return;
+      trayRegistry.set(id, { ...existing, ...patch });
+      emitTrayChange();
+    },
+    remove(id: string): void {
+      trayRegistry.delete(id);
+      trayNodes.delete(id);
+      emitTrayChange();
+    },
+    has(id: string): boolean { return trayRegistry.has(id); },
+    setStyleVars(id: string, vars: Record<string, string>): void {
+      const el = trayNodes.get(id);
+      if (el) {
+        for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
+      }
+      const existing = trayRegistry.get(id);
+      if (existing) trayRegistry.set(id, { ...existing, styleVars: { ...existing.styleVars, ...vars } });
+    },
+    flashActivity(id: string): void {
+      const el = trayNodes.get(id);
+      if (!el) return;
+      const glyph = el.querySelector<HTMLElement>(`[data-tray-glyph="${id}"]`);
+      if (!glyph) return;
+      glyph.style.animation = "";
+      void glyph.offsetWidth; // force reflow to restart
+      glyph.style.animation = "cb-network-activity 220ms ease-out";
+      const cleanup = (): void => {
+        glyph.style.animation = "";
+        glyph.removeEventListener("animationend", cleanup);
+      };
+      glyph.addEventListener("animationend", cleanup);
+    },
+    list(): TrayIconSpec[] {
+      return [...trayRegistry.values()].map((r): TrayIconSpec =>
+        Object.freeze<TrayIconSpec>({
+          id: r.id,
+          icon: r.icon,
+          tooltip: r.tooltip,
+          attention: r.attention,
+          playing: r.playing,
+          styleVars: r.styleVars ? Object.freeze({ ...r.styleVars }) : undefined,
+        }),
+      );
+    },
+    subscribe(cb: () => void): () => void {
+      trayListeners.push(cb);
+      return (): void => {
+        const idx = trayListeners.indexOf(cb);
+        if (idx >= 0) trayListeners.splice(idx, 1);
+      };
+    },
+    getCallbacks(id: string): { onClick?: () => void; contextMenu?: readonly TrayContextMenuItem[] } {
+      const r = trayRegistry.get(id);
+      if (!r) return {};
+      return { onClick: r.onClick, contextMenu: r.contextMenu };
+    },
+    finishBootstrap(): void {
+      // Bootstrap complete — subsequent tray icon adds will animate.
+    },
+  });
+
+  // ── Mount the taskbar compartment ───────────────────────────────────────────
+  // Replaces the host-realm taskbar (mountDesktopShell → mountTaskbar). Boot now
+  // loads the chrome/taskbar compartment directly and wires the clock slot.
+  try {
+    const { Chrome: TaskbarChrome } = await loadChrome(
+      "chrome/taskbar",
+      "/js/chrome/taskbar/index.tsx",
+    );
+    const barSpec = TaskbarChrome();
+    const barEl = withActiveCss(globalCss, () => realize(barSpec));
+    if (barEl instanceof Node) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions
+      const doc = (globalThis as unknown as { document: Document }).document;
+      doc.body.appendChild(barEl);
+
+      // Inject taskbar @keyframes globally (attention pulse, tray dot pulse,
+      // network-activity flash). These are referenced by name in emotion style
+      // strings at runtime and must exist in document.head before they fire.
+      injectGlobalCss(`
+        @keyframes cb-task-attention {
+          0%, 100% { background-color: rgb(var(--c-accent) / 0.10); }
+          50% { background-color: rgb(var(--c-accent) / 0.40); }
+        }
+        @keyframes cb-tray-pulse {
+          0%, 100% { transform: scale(1); opacity: 1; }
+          50% { transform: scale(1.3); opacity: 0.6; }
+        }
+        @keyframes cb-network-activity {
+          0% { filter: brightness(1.8); }
+          100% { filter: brightness(1); }
+        }
+      `);
+
+      // Mount the clock compartment into the clock slot.
+      if (barEl instanceof HTMLElement) {
+        const clockSlotRaw = barEl.querySelector("[data-clock-slot]");
+        if (clockSlotRaw instanceof HTMLElement) {
+          const clockSlot = clockSlotRaw;
+          loadChrome("chrome/clock", "/js/chrome/taskbar/clock.tsx").then(({ Chrome: ClockChrome }) => {
+            const clockSpec = ClockChrome();
+            const clockEl = withActiveCss(globalCss, () => realize(clockSpec));
+            if (clockEl instanceof Node) clockSlot.replaceWith(clockEl);
+          }).catch((err: unknown) => {
+            console.error("[boot] clock chrome load failed", err);
+          });
+        }
+
+        // Register always-present system tray entries.
+        import("/js/runtime/capabilities/tray.ts").then(({ addTrayIcon, finishTrayBootstrap }) => {
+          addTrayIcon({ id: "volume", icon: "px-volume-3", tooltip: "Volume" });
+          addTrayIcon({ id: "network", icon: "px-modem", tooltip: "Network" });
+          finishTrayBootstrap();
+        }).catch((err: unknown) => {
+          console.error("[boot] tray bootstrap failed", err);
+        });
+
+        // Install keyboard broker (host-realm, needed for Ctrl+Esc + Meta-tap).
+        installKeyboardBroker(() => activeWindow()?.instanceKey ?? null);
+
+        // Ctrl+Esc → toggle Start menu.
+        pushHandler("desktop:ctrl+esc", (e: KeyEvent) => {
+          if (e.key === "Escape" && e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+            toggleStartMenuImpl();
+            return true;
+          }
+          return false;
+        });
+
+        // Meta / Win tap → Start menu (same detection as v1 meta-tracker.js).
+        // oxlint-disable-next-line typescript/consistent-type-assertions
+        const g = globalThis as unknown as {
+          addEventListener(type: string, handler: (e: { key: string; altKey: boolean; ctrlKey: boolean; shiftKey: boolean }) => void, capture: boolean): void;
+          performance: { now(): number };
+        };
+        let metaDownAt = 0;
+        let lastNonMetaAt = 0;
+        let metaBlurAt = 0;
+        const META_MAX_HOLD_MS = 500;
+        const META_DEFER_MS = 80;
+
+        g.addEventListener("keydown", (e) => {
+          if (e.key === "Meta") {
+            if (metaDownAt === 0) metaDownAt = g.performance.now();
+            return;
+          }
+          lastNonMetaAt = g.performance.now();
+        }, true);
+
+        g.addEventListener("keyup", (e) => {
+          if (e.key !== "Meta") {
+            lastNonMetaAt = g.performance.now();
+            return;
+          }
+          const downAt = metaDownAt;
+          metaDownAt = 0;
+          if (downAt === 0) return;
+          const upAt = g.performance.now();
+          if (upAt - downAt > META_MAX_HOLD_MS) return;
+          if (lastNonMetaAt > downAt) return;
+          if (metaBlurAt > downAt) return;
+          if (e.altKey || e.ctrlKey || e.shiftKey) return;
+          // oxlint-disable-next-line typescript/consistent-type-assertions
+          const doc2 = (globalThis as unknown as { document: Document; setTimeout(fn: () => void, ms: number): void }).document;
+          const t = doc2.activeElement;
+          if (t instanceof HTMLElement) {
+            const tag = t.tagName;
+            if (tag === "INPUT" || tag === "TEXTAREA" || t.isContentEditable) return;
+          }
+          // oxlint-disable-next-line typescript/consistent-type-assertions
+          const win = globalThis as unknown as { setTimeout(fn: () => void, ms: number): void };
+          win.setTimeout(() => {
+            if (metaBlurAt >= upAt - 5) return;
+            if (lastNonMetaAt >= upAt - 5) return;
+            toggleStartMenuImpl();
+          }, META_DEFER_MS);
+        }, true);
+
+        g.addEventListener("blur", () => { metaBlurAt = g.performance.now(); }, false);
+      }
+    }
+  } catch (err) {
+    console.error("[boot] taskbar compartment failed to mount", err);
+    paintFault("System fault: taskbar failed to mount", describe(err), "#7a1f1f");
+  }
+
+  // Mount the desktop shell (Start menu only; taskbar is now a compartment).
+  // mountDesktopShell still wires the Start menu; the taskbar bar is NOT
+  // re-mounted here (the compartment replaced it).
   try {
     mountDesktopShell(launch);
   } catch (err) {

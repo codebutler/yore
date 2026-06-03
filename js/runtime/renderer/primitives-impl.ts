@@ -238,11 +238,18 @@ function wireEvent(el: Element, type: string, handler: (...a: unknown[]) => void
   }
   if (FORM_VALUE_EVENTS.has(type)) {
     el.addEventListener(type, (e: Event) => {
-      // currentTarget is the element the listener was attached to — always an
-      // HTMLInputElement or HTMLSelectElement for form change/input events. Guard
-      // so an unexpected non-input firing is ignored rather than misread.
+      // currentTarget is the listener's own element — an HTMLInputElement,
+      // HTMLSelectElement, or HTMLTextAreaElement for form change/input events.
+      // All three carry a readable `.value`; textarea is essential (every text
+      // editor's onInput rides this path). Guard so an unexpected non-form
+      // firing is ignored rather than misread.
       const t = e.currentTarget;
-      if (!(t instanceof HTMLInputElement) && !(t instanceof HTMLSelectElement)) return;
+      if (
+        !(t instanceof HTMLInputElement) &&
+        !(t instanceof HTMLSelectElement) &&
+        !(t instanceof HTMLTextAreaElement)
+      )
+        return;
       let value: unknown;
       if (t instanceof HTMLInputElement && t.type === "checkbox") value = t.checked;
       else if (t instanceof HTMLInputElement && t.type === "radio") value = t.checked;

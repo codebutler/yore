@@ -12,11 +12,15 @@
 // folder descends; select + Open resolves it). DEFERRED: save mode (a filename
 // field + folder pick), selectableTypes filtering, multi-select. Faithful to v1
 // pickPath's open flow + the file-picker chrome (PathBar + bordered folder view).
-import { createSignal } from "solid";
+import { createSignal, createEffect, onCleanup } from "solid";
 import { Box, PathBar, FolderView } from "/js/ui/index.ts";
 import type { FolderEntry } from "/js/ui/index.ts";
 import { customDialog } from "/js/runtime/capabilities/dialog.ts";
 import { dirname } from "/js/runtime/capabilities/documents-util.ts";
+// Host realm: the picker OWNS the VFS listing + glyph resolution (the inert
+// FolderView renders entries/selected as data) — the same lift Filer does.
+import { list as vfsList, subscribe as vfsSubscribe } from "/legacy/vfs/index.js";
+import { glyphForEntry } from "/legacy/icon-glyph.js";
 
 export interface PickPathOpts {
   title?: string;
@@ -27,8 +31,13 @@ export interface PickPathOpts {
 
 export function pickPath(opts: PickPathOpts = {}): Promise<string | null> {
   const [path, setPath] = createSignal(opts.start ?? "/Home");
-  // Captured selection — FolderView reports it via onSelectionChange; OK reads
-  // the latest. (customDialog resolves a bool; we map true → the picked path.)
+  // The picker OWNS the directory data + selection (the inert FolderView renders
+  // them as controlled props). Entries are glyph-enriched so the view draws the
+  // glyph as data.
+  const [fentries, setFentries] = createSignal<FolderEntry[]>([]);
+  const [selSet, setSelSet] = createSignal<Set<string>>(new Set());
+  // Captured selection — OK reads the latest single pick. (customDialog resolves
+  // a bool; we map true → the picked path.)
   let selected: string | null = null;
 
   const goTo = (p: string): void => { setPath(p); };
@@ -36,6 +45,32 @@ export function pickPath(opts: PickPathOpts = {}): Promise<string | null> {
     const p = path();
     if (p !== "/") goTo(dirname(p));
   };
+
+  // Re-list + re-subscribe on path change; glyph-enrich; clear selection.
+  let reqId = 0;
+  const refetch = async (p: string): Promise<void> => {
+    const my = ++reqId;
+    let next: FolderEntry[];
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions
+      next = (await vfsList(p)) as FolderEntry[];
+    } catch {
+      if (my !== reqId) return;
+      setFentries([]);
+      return;
+    }
+    if (my !== reqId) return;
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    setFentries(next.map((e) => ({ ...e, glyph: glyphForEntry(e) as FolderEntry["glyph"] })));
+  };
+  createEffect(() => {
+    const p = path();
+    selected = null;
+    setSelSet(new Set());
+    void refetch(p);
+    const unsub = vfsSubscribe(p, () => void refetch(p));
+    onCleanup(() => unsub());
+  });
 
   const body = Box({
     style: { display: "flex", flexDirection: "column", height: "100%", gap: "6px" },
@@ -50,9 +85,11 @@ export function pickPath(opts: PickPathOpts = {}): Promise<string | null> {
         }),
       }),
       FolderView({
-        path,
+        entries: () => fentries(),
+        selected: () => selSet(),
         style: { flex: "1 1 auto", minHeight: 0, border: "1px solid rgb(var(--c-accent) / 0.35)" },
         onSelectionChange: (paths: Set<string>) => {
+          setSelSet(paths);
           // Iterate to extract the first element — avoids array-index T|undefined widening.
           selected = null;
           for (const p of paths) { selected = p; break; }

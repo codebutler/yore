@@ -48,11 +48,12 @@ export type { ListTileProps, ListTileLayout } from "./widgets/list-tile.tsx";
 // signal — but returns an inert spec, so the compartment gets a pure builder.
 export { ListView } from "/js/platform/dom/renderer/widgets/list-view.tsx";
 export type { ListViewProps } from "/js/platform/dom/renderer/widgets/list-view.tsx";
-// FolderView is host-realm too (reads the VFS + subscribes to live changes +
-// owns selection) but likewise returns an inert spec — the directory-listing
-// body shared by Filer + the file picker.
-export { FolderView } from "/js/platform/dom/renderer/widgets/folder-view.tsx";
-export type { FolderViewProps, FolderEntry } from "/js/platform/dom/renderer/widgets/folder-view.tsx";
+// FolderView is INERT — the directory-listing body shared by Filer + the file
+// picker. The host (Filer) owns the VFS list + live subscription + per-entry
+// glyph resolution + the selection set and supplies them as controlled props
+// (entries/selected); the widget only renders + emits intents.
+export { FolderView } from "./widgets/folder-view.tsx";
+export type { FolderViewProps, FolderEntry, ComposedGlyph } from "./widgets/folder-view.tsx";
 // PathBar — Back/Forward/Up + breadcrumb/type-a-path toolbar (host-realm:
 // validates a typed path via vfs.stat). Returns an inert spec.
 export { PathBar } from "/js/platform/dom/renderer/widgets/path-bar.tsx";

@@ -54,6 +54,17 @@ export interface FloatHandle {
 }
 
 /**
+ * A mounted window host: the body-level div, its shadow root, and the disposer.
+ * Every floating/positioned window (an app window, a dialog, a menu) mounts into
+ * one of these; `dispose` tears down the mount and removes the host from the body.
+ */
+export interface WindowHostHandle {
+  host: HTMLElement;
+  shadow: ShadowRoot;
+  dispose: () => void;
+}
+
+/**
  * The rendering seam. Materialize the inert scene + own the reactive mounts. The
  * DOM impl is js/platform/dom/renderer/ (realize + applyElementSpec + the Solid
  * universal-renderer node-ops + emotion/shadow scoping).
@@ -71,4 +82,11 @@ export interface Renderer {
    *  caller supplies `z` from the WM (the single z-authority — popupZ()); the
    *  primitive holds no z opinion. */
   mountInBody(spec: unknown, z: number): FloatHandle;
+  /**
+   * Mount `specThunk`'s widget tree into a FRESH body-level shadow host — the
+   * shared window backend primitive (an app window, a dialog, a menu all mount
+   * through this). Resolves once the reset sheet is adopted + the tree mounted.
+   * Callers own positioning/z/measure/dismiss; this holds no opinion about them.
+   */
+  mountWindowHost(specThunk: () => unknown): Promise<WindowHostHandle>;
 }

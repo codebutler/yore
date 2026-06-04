@@ -13,12 +13,12 @@ import type { InputHost } from "./input.ts";
 import type { Projection } from "./projection.ts";
 import type { WindowingHost } from "./windowing.ts";
 
-export type { Renderer, RenderNode, RenderSurface, CssScope, FloatHandle } from "./renderer.ts";
+export type { Renderer, RenderNode, RenderSurface, CssScope, FloatHandle, WindowHostHandle } from "./renderer.ts";
 export type { DialogHost, MenuHost, DialogConfig, DialogButton, DialogButtonVariant, OpenMenuOpts, PopupKind, MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "./dialog.ts";
 export type { VisualHost } from "./surfaces.ts";
 export type { InputHost, ViewportSize, DragPoint, MarqueeRect, MarqueeTarget, DragOpts, MarqueeOpts, KeyEvent } from "./input.ts";
 export type { Projection } from "./projection.ts";
-export type { WindowingHost, Geometry, DragBridge } from "./windowing.ts";
+export type { WindowingHost, Geometry, WindowRect, DragBridge } from "./windowing.ts";
 
 /**
  * Every host service a platform target provides, assembled by its provider into

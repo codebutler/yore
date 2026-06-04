@@ -5,9 +5,9 @@
 // down). HOST realm (DOM allowed). Geometry + DragBridge are the contract's types.
 import * as dom from "./window-dom.ts";
 import { computeFlipTransform, flipTransformToCss } from "/js/shared/geometry/window-flip.ts";
-import type { Geometry, DragBridge } from "/js/platform/contract/windowing.ts";
+import type { Geometry, WindowRect, DragBridge } from "/js/platform/contract/windowing.ts";
 
-export type { Geometry, DragBridge };
+export type { Geometry, WindowRect, DragBridge };
 
 const els = new Map<string, HTMLElement>();
 
@@ -70,6 +70,15 @@ export function setBoxShadow(key: string, value: string): void {
 export function readGeometry(key: string): Geometry | null {
   const el = els.get(key);
   return el ? dom.readGeometry(el) : null;
+}
+/**
+ * The window's LIVE laid-out rect (getBoundingClientRect → inert numbers), or
+ * null when not registered. Placement (menus/popovers anchored to a window)
+ * measures through this so no el/DOMRect leaves the host.
+ */
+export function measure(key: string): WindowRect | null {
+  const el = els.get(key);
+  return el ? dom.measureRect(el) : null;
 }
 export function applyGeometry(key: string, geo: Partial<Geometry>): void {
   const el = els.get(key);

@@ -15,9 +15,20 @@ import { slideWindowTo } from "/js/runtime/capabilities/windows.ts";
 import { getWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
 
 const SLIDE_MS = 180;
+// Sheet reveal: it emerges from BEHIND the parent titlebar — starts hidden above
+// its resting top (clipped to the titlebar's bottom edge) and slides DOWN into
+// place. Classic early-Mac-OS-X sheet (v1 css/cb-dialog.css@77dbc58e:
+// `.cb-dialog-sheet-host{overflow:hidden}` + child `translateY(-100%)→0`); the
+// slide CSS was dropped when v1's dialog CSS moved to JS and never reimplemented.
+const SHEET_ENTRY_MS = 220;
 const FALLBACK_TITLEBAR_H = 20;
 const MARGIN = 12;
 const TASKBAR_RESERVE = 28;
+
+// Ease-out cubic — fast then settling, matching the v1 `ease-out` slide.
+function easeOutCubic(t: number): number {
+  return 1 - (1 - t) ** 3;
+}
 // Above the normal window band, below the modal band the sheet itself rides
 // (pushModal puts the sheet at Z.modal + …), so the sheet paints over its dim.
 const SHEET_DIM_Z = 1400;
@@ -43,6 +54,9 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
   const origTop = parseFloat(parent.style.top) || parent.offsetTop;
   let positioned = false;
   let rafId = 0;
+  // Timestamp the reveal began (set on the first frame the sheet has a measured
+  // size). Null until then; once past SHEET_ENTRY_MS the slide is done.
+  let entryStart: number | null = null;
 
   // Parent body inert while the sheet is open (the body, not the titlebar — so
   // the titlebar stays draggable + closeable). This is the sheet's modality.
@@ -101,11 +115,29 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
       positioned = true;
     }
 
-    // Sheet centered horizontally on the parent, just below its titlebar.
+    // Sheet centered horizontally on the parent, resting just below its
+    // titlebar. `top` always tracks the parent (so a parent drag moves the pair);
+    // the reveal rides ON TOP via `transform`, so the two never fight.
     const pLeft = parseFloat(parent.style.left) || p.left;
     const pTop = parseFloat(parent.style.top) || p.top;
     sheet.style.left = `${Math.round(pLeft + p.width / 2 - sw / 2)}px`;
     sheet.style.top = `${Math.round(pTop + tbH)}px`;
+
+    // Reveal: translate the sheet up behind the titlebar by the not-yet-revealed
+    // amount, and clip that same amount off its top — so it appears to slide DOWN
+    // out from under the parent titlebar. Cleared once the slide completes.
+    if (entryStart === null && sw > 0 && sh > 0) entryStart = performance.now();
+    if (entryStart !== null) {
+      const t = Math.min(1, (performance.now() - entryStart) / SHEET_ENTRY_MS);
+      const hidden = (1 - easeOutCubic(t)) * sh;
+      if (t < 1) {
+        sheet.style.transform = `translateY(${-hidden}px)`;
+        sheet.style.clipPath = `inset(${Math.ceil(hidden)}px 0 0 0)`;
+      } else {
+        sheet.style.transform = "";
+        sheet.style.clipPath = "";
+      }
+    }
 
     rafId = requestAnimationFrame(sync);
   }

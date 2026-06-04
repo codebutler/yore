@@ -116,7 +116,18 @@ controller consumes the original `MenuEntry[]` data + handles the surface return
 never `querySelectorAll` to rebuild its own model. DOM hosts shrink to surface
 adapters. Controllers live in `js/runtime` (agnostic policy) or `js/shared`.
 
-### P7 — F6 + F2-cat3: windowing + stateful widgets  [MED]
+### P7 — F6 + F2-cat3: windowing + stateful widgets  [MED]  ✅ DONE
+**F6 ✅ 408c0e2f** (WindowEntry holds no DOM; el→WindowingHost.hostEl; attention
+field-sync). **Window-animation FLIP model ✅ 0b589442** (→ js/shared). **Window
+chrome-builder split ✅ 37bfcab0** (resolveWindowChrome/frameStyle/renderTitlebar/
+etc → js/ui/widgets/window-chrome; window.tsx 1363→~530, only Window()+wireWindow
+stay). **F2-cat3 ✅**: FolderView (0a961d9b) + PathBar (e78304b4) → inert js/ui
+widgets (hosts own VFS+selection+glyph; pc-os/vfs re-exports glyphForEntry);
+Table → js/ui (f0114042/6ceddb2f). ListView is NOT inertified — it has zero VFS
+I/O; its scroll-listener + ResizeObserver virtualization is legitimate DOM-realm
+(needs the real scroll container), so it correctly STAYS in platform/dom (the
+#62 "baked VFS I/O" premise didn't apply to it). Also thinned: the agnostic
+reconciler → js/shared/render (a8baa697).
 - Drop `el: HTMLElement` + `keyHandler: (KeyboardEvent)` from `WindowEntry` (the
   agnostic WM's central struct must hold `instanceKey` only; el lives solely in the
   `WindowingHost` registry; keyboard bridging is projected).

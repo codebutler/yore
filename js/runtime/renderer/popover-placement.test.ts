@@ -61,3 +61,33 @@ test("custom gap + pad are honored", () => {
   const r = computePlacement(ANCHOR, SIZE, "bottom", VIEW, 0, 0);
   expect(r.y).toBe(420); // anchor.bottom(420) + gap 0
 });
+
+test("maxHeight absent when the popover fits the chosen side", () => {
+  // Roomy viewport — popover fits bottom; no cap needed.
+  const r = computePlacement(ANCHOR, SIZE, "bottom", VIEW);
+  expect(r.maxHeight).toBeUndefined();
+});
+
+test("maxHeight returned when neither top nor bottom fits (over-tall menu)", () => {
+  // Viewport height 200; anchor at y=100, height 20; popover height 180.
+  // bottom: needs 100+20+6+180=306 > 200 (overflows); top: needs 100-6-180=-86 < 0 (overflows).
+  // Neither fits — maxHeight is the available space on the chosen side (bottom).
+  const shortView: Size = { width: 1000, height: 200 };
+  const lowAnchor: Rect = { x: 400, y: 100, width: 100, height: 20 };
+  const tallSize: Size = { width: 120, height: 180 };
+  const r = computePlacement(lowAnchor, tallSize, "bottom", shortView, 6, 4);
+  // Neither side fits → side stays bottom (no flip because top doesn't fit either).
+  expect(r.placement).toBe("bottom");
+  // maxHeight = viewport.height - anchor.y - anchor.height - gap - pad = 200-100-20-6-4 = 70
+  expect(r.maxHeight).toBe(70);
+});
+
+test("maxHeight absent when the over-tall side is left or right (not implemented for horizontal)", () => {
+  // A very wide popover anchored near the right edge — left/right overflow.
+  const narrowView: Size = { width: 200, height: 800 };
+  const anchor: Rect = { x: 100, y: 380, width: 60, height: 40 };
+  const wideSize: Size = { width: 180, height: 80 };
+  const r = computePlacement(anchor, wideSize, "right", narrowView, 6, 4);
+  // Horizontal overflow — maxHeight not set (only top/bottom overflow triggers it).
+  expect(r.maxHeight).toBeUndefined();
+});

@@ -5,26 +5,24 @@
 // The pc-os/menu imperative facade and the declarative Menu/ContextMenu widgets
 // both drive this. Faithful emotion port of v1 css/cb-menu.css.
 //
-// SCOPE (this slice): the canonical MenuEntry rows — action / separator / header,
-// with icon + label, disabled lock, click→action→close, plus v1 keyboard nav
+// Canonical MenuEntry rows — action / separator / header, with icon + label,
+// disabled lock, click→action→close, plus v1 keyboard nav
 // (ArrowUp/Down/Home/End/Enter/Space/Escape/Tab/typeahead) via the shared
 // menu-keyboard-nav helper routed through pc-os/keyboard.pushHandler.
-// DEFERRED (noted for follow-up): nested submenus (hover-open + safe-zone),
-// radio/check indicators.
+// Nested submenus (hover-open + safe-zone) and radio/check indicators are
+// deferred to later slices.
 import { mountInBody } from "./renderer.ts";
 import { computePlacement } from "./popover-placement.ts";
 import { registerPopup, closePopup, type PopupKind } from "/js/runtime/boot/popup-registry.ts";
 import { wireMenuKeyboardNav, snapshotNavStates, type NavItem } from "./menu-keyboard-nav.ts";
-import { Box, Text } from "/js/ui/primitives.ts";
 import { Icon } from "/js/ui/widgets/icon.tsx";
+import { Box, Text } from "/js/ui/primitives.ts";
 import type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/ui/widgets/menu.tsx";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/ui/types.ts";
 
-// The host consumes THE canonical menu-row union (menu.tsx MenuEntry) — a true
+// The host consumes the canonical menu-row union (menu.tsx MenuEntry) — a
 // discriminated union (action | header | separator) with ONE callback name
-// (`onSelect`). The old divergent flat-bag `MenuItem` (optional everything, an
-// `onClick` callback) is GONE: copying a menu spec across surfaces can no longer
-// silently attach a wrong-named callback that no-ops with no type error.
+// (`onSelect`).
 export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/ui/widgets/menu.tsx";
 
 export interface OpenMenuOpts {
@@ -49,6 +47,8 @@ function isHeader(e: MenuEntry): e is MenuHeader {
 
 // ── Styles (verbatim port of css/cb-menu.css) ────────────────────────────────
 const MENU_STYLE: StyleObject = {
+  display: "flex",
+  flexDirection: "column",
   minWidth: "120px",
   border: "1px solid rgb(var(--c-accent) / 0.55)",
   background: "var(--bg-window)",
@@ -94,17 +94,25 @@ const ITEM_STYLE: StyleObject = {
     },
   },
 };
+// v1 css/cb-menu.css:109-113 — disabled dims only the text color, not the
+// whole row (no opacity on the container). Cursor and pointer-events block
+// interaction while the label reads as dim fg.
 const ITEM_DISABLED: StyleObject = {
-  opacity: 0.4,
+  color: "rgb(var(--c-fg) / 0.35)",
   cursor: "var(--cursor-default)",
   pointerEvents: "none",
 };
+// v1 css/cb-menu.css:27-36 — section heading with bottom accent rule; a header
+// that is not the first child also carries a top accent rule.
 const HEADER_STYLE: StyleObject = {
   padding: "4px 10px",
   borderBottom: "1px solid rgb(var(--c-accent) / 0.4)",
   fontSize: "11px",
   letterSpacing: "0.05em",
   color: "rgb(var(--c-fg) / 0.55)",
+  "&:not(:first-child)": {
+    borderTop: "1px solid rgb(var(--c-accent) / 0.4)",
+  },
 };
 const SEPARATOR_STYLE: StyleObject = {
   // v1 css/cb-menu.css `.cb-context-menu-separator`: a 1px accent rule with a
@@ -133,13 +141,10 @@ function menuHostHighlight(el: HTMLElement, highlighted: boolean, _origState: st
 
 function renderMenu(items: MenuEntry[], onSelect: (it: MenuItem) => void): ElementSpec {
   const rows: WidgetTree[] = items.map((entry) => {
-    if (isSeparator(entry)) return Box({ style: SEPARATOR_STYLE });
-    if (isHeader(entry)) return Box({ style: HEADER_STYLE, children: entry.header });
+    if (isSeparator(entry)) return <Box style={SEPARATOR_STYLE} />;
+    if (isHeader(entry)) return <Box style={HEADER_STYLE}>{entry.header}</Box>;
     const it: MenuItem = entry;
     const disabled = it.disabled === true;
-    const kids: WidgetTree[] = [];
-    if (it.icon) kids.push(Icon({ name: it.icon, size: 14, style: { marginRight: "6px" } }));
-    kids.push(Text({ children: it.label }));
     const style: StyleObject = disabled ? { ...ITEM_STYLE, ...ITEM_DISABLED } : ITEM_STYLE;
     // data-menu-item-action marks activatable rows so the keyboard helper can
     // query them from the realized DOM after mount. data-current mirrors the
@@ -147,17 +152,22 @@ function renderMenu(items: MenuEntry[], onSelect: (it: MenuItem) => void): Eleme
     // keyboard nav initial-highlight check (dataset["current"] !== undefined)
     // correctly pre-selects a current:true item instead of always falling to
     // index 0.
-    return Box({
-      role: "menuitem",
-      style,
-      "data-menu-item-action": disabled ? undefined : it.label,
-      "data-current": it.current && !disabled ? "" : undefined,
-      "data-disabled": disabled ? "" : undefined,
-      onClick: disabled ? undefined : () => onSelect(it),
-      children: kids,
-    });
+    return (
+      <Box
+        role="menuitem"
+        style={style}
+        data-menu-item-action={disabled ? undefined : it.label}
+        data-current={it.current && !disabled ? "" : undefined}
+        data-disabled={disabled ? "" : undefined}
+        onClick={disabled ? undefined : () => onSelect(it)}
+      >
+        {it.icon ? <Icon name={it.icon} size={14} style={{ marginRight: "6px" }} /> : null}
+        <Text>{it.label}</Text>
+        {it.items != null ? <Text style={{ marginLeft: "12px", flex: "0 0 auto", fontSize: "0.9em", opacity: 0.7 }}>▸</Text> : null}
+      </Box>
+    );
   });
-  return Box({ role: "menu", style: MENU_STYLE, children: rows });
+  return <Box role="menu" style={MENU_STYLE}>{rows}</Box>;
 }
 
 // Build the NavItem list from the realized menu DOM. Called after mountInBody
@@ -183,8 +193,8 @@ function buildNavItems(menuEl: HTMLElement, items: MenuEntry[], onSelect: (it: M
         // Returning undefined is treated the same as void — onSelect already
         // queued the close via the caller's onSelect wrapper.
       },
-      // Submenus are not wired in v2 yet (submenuWiredInV2=false); `expand`
-      // is omitted so ArrowRight falls through the broker (not consumed).
+      // `expand` is omitted on leaf rows; ArrowRight falls through the broker
+      // (not consumed). Submenu-parent wiring lands in a later slice.
     });
   }
   return navItems;
@@ -237,15 +247,23 @@ export function openMenuAt(opts: OpenMenuOpts): { close: () => void } {
   const rect = handle.el.getBoundingClientRect();
   const vp = { width: window.innerWidth || 1024, height: window.innerHeight || 768 };
   // gap 0: a point-anchored menu sits AT the click — matches v1 menus.
+  // pad 8: v1 EDGE_MARGIN keeps menus 8px off the viewport edge (menu.js).
   const pos = computePlacement(
     { x: opts.x, y: opts.y, width: 0, height: 0 },
     { width: rect.width, height: rect.height },
     "bottom-start",
     vp,
     0,
+    8,
   );
   handle.el.style.left = `${pos.x}px`;
   handle.el.style.top = `${pos.y}px`;
+  // Apply maxHeight when the menu exceeds the available space on the chosen
+  // side (computePlacement returns the capped height as a pure math result).
+  if (pos.maxHeight != null) {
+    contentEl.style.maxHeight = `${pos.maxHeight}px`;
+    contentEl.style.overflowY = "auto";
+  }
 
   // Open animation: menu mounts at scale(0.94)+opacity:0; flip to data-state=open
   // on the next frame so the browser picks up the initial state first (v1's

@@ -47,9 +47,6 @@
 // text). Each button's `onClick` fires on press. Pure data builder, no DOM
 // (lives under js/lib/pc-ui/).
 //
-// Authored in JSX (spec line 187): `<Box>` routes through the jsx-runtime to the
-// SAME Box primitive a direct call used (same tag/attr allowlist), so the emitted
-// inert ElementSpec is identical to the prior function-composition form.
 import { Box } from "../primitives.ts";
 import { dialogButtonRecipe } from "../recipes/dialog.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
@@ -62,7 +59,7 @@ export interface DialogButton {
   // button. "primary" = the accent-tinted default action; "danger" = the alert-
   // red destructive action.
   kind?: DialogButtonKind;
-  onClick?: (e: MouseEvent) => void;
+  onClick?: () => void;
 }
 
 export interface DialogProps {

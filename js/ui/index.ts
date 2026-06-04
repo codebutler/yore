@@ -108,7 +108,7 @@ export type { DividerProps, DividerVariant, DividerOrientation } from "./widgets
 export { Menu } from "./widgets/menu.tsx";
 export type { MenuProps, MenuItem, MenuHeader, MenuSeparator, MenuEntry } from "./widgets/menu.tsx";
 export { ContextMenu } from "./widgets/context-menu.tsx";
-export type { ContextMenuProps, ContextMenuItem } from "./widgets/context-menu.tsx";
+export type { ContextMenuProps } from "./widgets/context-menu.tsx";
 export { Popover } from "./widgets/popover.tsx";
 export type { PopoverProps, PopoverPlacement } from "./widgets/popover.tsx";
 export { Tabs, Tab } from "./widgets/tabs.tsx";

@@ -320,6 +320,36 @@ function checkR6(sf, findings, filePath) {
   walk(sf);
 }
 
+// R11: Box→<div>, Text→<span>; lowercased as JSX intrinsics they are not real
+// HTML elements, so the jsx-runtime's createElement(tag) yields inline unknown
+// elements that collapse min-width/max-height/overflow/border.
+const INLINE_PRIMITIVE_TAGS = new Map([
+  ["box", "Box"],
+  ["text", "Text"],
+]);
+/**
+ * R11: a lowercase <box>/<text> JSX intrinsic tag (the Box/Text primitives
+ * mis-spelled). Use the capitalized primitive. Hard rule.
+ */
+function checkR11(sf, findings, filePath) {
+  if (!filePath.endsWith(".tsx")) return;
+  function walk(node) {
+    const tag =
+      ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node) ? node.tagName : null;
+    if (tag && ts.isIdentifier(tag) && INLINE_PRIMITIVE_TAGS.has(tag.text)) {
+      findings.push({
+        rule: "R11",
+        severity: "error",
+        file: filePath,
+        line: lineOf(sf, node),
+        message: `lowercase <${tag.text}> becomes an inline unknown element (createElement('${tag.text}')) — use the <${INLINE_PRIMITIVE_TAGS.get(tag.text)}> primitive`,
+      });
+    }
+    ts.forEachChild(node, walk);
+  }
+  walk(sf);
+}
+
 /**
  * R7: Post-hoc spec.attrs= mutation. `<any>.attrs = ...` assignment after a
  * spec is built. Hard rule (mirrors the report-only (a) rule in lint-dom-ban,
@@ -453,6 +483,7 @@ export function lintConventions(code, filePath) {
   checkR5(sf, findings, filePath);
   checkR6(sf, findings, filePath);
   checkR7(sf, findings, filePath);
+  checkR11(sf, findings, filePath);
   checkR10(sf, code, findings, filePath);
   return findings;
 }
@@ -501,7 +532,7 @@ function main() {
 
   let errors = 0;
   let warnings = 0;
-  const RULES = ["R1", "R3", "R5", "R6", "R7", "R10"];
+  const RULES = ["R1", "R3", "R5", "R6", "R7", "R10", "R11"];
   const counts = Object.fromEntries(RULES.map((r) => [r, 0]));
 
   for (const file of files) {

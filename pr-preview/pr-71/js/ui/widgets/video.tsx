@@ -30,9 +30,8 @@
 // NO `.cb-*` / `px-*` class hooks, token colors only (rgb(var(--c-accent) / α),
 // var(--bg-*)), cursors via var(--cursor-*). Do not import or reuse v1 CSS.
 //
-// HOST REALM (pc-ui-dom): it embeds a native <video> stage, but the builder is
-// pure — it returns an inert ElementSpec (see ./primitives/spec.ts), so the
-// compartment gets a plain data builder, no DOM.
+// Pure inert-spec builder — it returns an ElementSpec carrying a `video` leaf
+// tag; the renderer realizes the native <video> stage. No DOM here.
 import { Box, Text } from "/js/ui/primitives.ts";
 import { Icon } from "/js/ui/widgets/icon.tsx";
 import type { ElementSpec, StyleObject } from "/js/ui/types.ts";

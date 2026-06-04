@@ -28,9 +28,8 @@
 // (var(--bg-input), rgb(var(--c-accent) / α)). The v1 chrome is RE-CREATED
 // here, not imported.
 //
-// HOST REALM (pc-ui-dom): it frames a native <iframe> at runtime, but the
-// builder is PURE — it returns an inert ElementSpec (see
-// js/lib/pc-ui/primitives/spec.ts), so the compartment gets plain DATA, no DOM.
+// Pure inert-spec builder — it returns an ElementSpec carrying an `iframe` leaf
+// tag; the renderer realizes the native <iframe>. No DOM here.
 import { Box } from "/js/ui/primitives.ts";
 import type { ElementSpec, StyleObject } from "/js/ui/types.ts";
 

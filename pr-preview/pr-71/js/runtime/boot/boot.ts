@@ -33,6 +33,7 @@ import {
   setChangeNotifier,
   activeWindow,
   requestAttention as wmRequestAttention,
+  popupZ,
 } from "/js/runtime/chrome-host/window-manager/index.ts";
 import {
   isPinned as qlIsPinned,
@@ -174,7 +175,7 @@ async function launchChromeApp(id: string): Promise<HTMLElement> {
   launchVisual,
   stopVisual,
   currentVisualId,
-  mountInBody: (spec: unknown) => activePlatform().renderer.mountInBody(spec),
+  mountInBody: (spec: unknown, z?: number) => activePlatform().renderer.mountInBody(spec, z ?? popupZ()),
   openMenuAt: (opts: import("/js/platform/contract/index.ts").OpenMenuOpts) => activePlatform().menu.openMenuAt(opts),
   vfs,
 };

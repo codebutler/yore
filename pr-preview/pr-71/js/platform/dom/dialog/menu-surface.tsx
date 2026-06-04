@@ -11,6 +11,7 @@ import { mountInBody } from "../renderer/renderer.ts";
 import { setMountHook } from "../renderer/host-hooks.ts";
 import { computePlacement } from "/js/shared/geometry/popover-placement.ts";
 import { registerPopup } from "/js/runtime/boot/popup-registry.ts";
+import { popupZ } from "/js/runtime/chrome-host/window-manager/index.ts";
 import { wireMenuKeyboardNav, snapshotNavStates, type NavItem } from "./menu-keyboard-nav.ts";
 import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from "/js/shared/geometry/menu-triangle.ts";
 import { Icon } from "/js/ui/widgets/icon.tsx";
@@ -383,7 +384,7 @@ export function createDomMenuSurface(onRootClose?: () => void): MenuSurface {
     const id = `menu-${++menuSeq}`;
     rootId = id;
     const captured: CapturedRow[] = [];
-    const handle = mountInBody(renderMenu(items, (it, el) => captured.push({ entry: it, el })));
+    const handle = mountInBody(renderMenu(items, (it, el) => captured.push({ entry: it, el })), popupZ());
     const contentEl = handle.contentEl;
     const panel: DomPanel = {
       id,
@@ -497,7 +498,7 @@ export function createDomMenuSurface(onRootClose?: () => void): MenuSurface {
     if (!parentPanelEl.isConnected) return;
 
     const captured: CapturedRow[] = [];
-    const handle = mountInBody(renderMenu(items, (it, el) => captured.push({ entry: it, el })));
+    const handle = mountInBody(renderMenu(items, (it, el) => captured.push({ entry: it, el })), popupZ());
     panel.contentEl = handle.contentEl;
     panel.dispose = handle.dispose;
 

@@ -18,8 +18,6 @@ export interface ToastProps {
   text: string;
   /** Distance from the viewport bottom (px) — the policy bakes the stack offset in. */
   bottom: number;
-  /** Stacking z-index (the policy passes the modal band; js/ui can't import Z). */
-  zIndex: number;
   /** Optional action button. */
   action?: ToastAction;
   /** Called to remove the toast (the action button dismisses after firing). */
@@ -65,8 +63,8 @@ export function Toast(props: ToastProps): ElementSpec {
         bottom: `${props.bottom}px`,
         left: "50%",
         transform: "translateX(-50%)",
-        zIndex: props.zIndex,
         // The wrapper itself is click-through; only the toast box catches pointers.
+        // (Stacking z is owned by the mountInBody float layer — the WM popup band.)
         pointerEvents: "none",
       }}
     >

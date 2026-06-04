@@ -141,15 +141,14 @@ export function mountWidget(
 //                / data-* / aria-* attribute mutations — the emotion CSS selectors
 //                `&[data-state="open"]` live on the styled child, not the wrapper)
 //   dispose()  — removes the layer
+// `z` is the stacking z-index for the float layer — the CALLER supplies it from
+// the WM (the single z-authority: popupZ() for menus/toasts/popovers). This
+// primitive holds no opinion about z; it never hardcodes a magic value.
 // Host-realm; the layer is fixed-positioned above windows.
-export function mountInBody(spec: unknown): { el: HTMLElement; contentEl: HTMLElement; dispose: () => void } {
+export function mountInBody(spec: unknown, z: number): { el: HTMLElement; contentEl: HTMLElement; dispose: () => void } {
   const layer = document.createElement("div");
   layer.dataset.pcuiFloat = "";
-  // Float above the taskbar — matches v1 cb-menu.css z-index:110000 so
-  // menus/context-menus/dialogs paint over the bar. The Start menu is the sole
-  // exception: desktop-shell.ts overrides the layer z to var(--z-modal) (800,
-  // below --z-taskbar 1000) so it emerges from behind the bar as in v1.
-  layer.style.cssText = "position:fixed;left:0;top:0;z-index:110000;";
+  layer.style.cssText = `position:fixed;left:0;top:0;z-index:${z};`;
   // A floater has no per-window scope, so its style:{} resolves against the
   // global (head) emotion instance — passed explicitly as the realize scope.
   const node = realize(spec, globalCss);

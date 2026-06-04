@@ -67,6 +67,8 @@ export interface Renderer {
   realize(spec: unknown, scope: CssScope): RenderNode;
   /** Mount a reactive widget tree into a surface with its style scope; returns dispose. */
   mountWidget(appRoot: () => unknown, surface: RenderSurface, css: CssScope): () => void;
-  /** Mount a body-level floater (menu/dialog/toast) above the windows. */
-  mountInBody(spec: unknown): FloatHandle;
+  /** Mount a body-level floater (menu/toast/popover) at stacking index `z`. The
+   *  caller supplies `z` from the WM (the single z-authority — popupZ()); the
+   *  primitive holds no z opinion. */
+  mountInBody(spec: unknown, z: number): FloatHandle;
 }

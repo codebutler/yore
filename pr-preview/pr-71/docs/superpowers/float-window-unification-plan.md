@@ -55,6 +55,26 @@ minimal and layers "window-ness" on top, while still giving the single z-authori
    as WM popup-lifecycle. Adversarial-review before commit.
 5. **Delete the dead `Z.*` popup constant** once nothing references it.
 
+## Stage 6 — dialog-host folds into the base window mount (Eric, 2026-06-04)
+
+"Why does dom/ have a dialog-host at all? — it should be base window handling."
+Correct: after the DialogController + DialogWindow-spec extractions, `dialog-host`'s
+remaining mount is a VERBATIM duplicate of the base app mount —
+`boot.ts:104-125` (`createElement` → `attachShadow` → `adoptResetSheet` →
+`makeEmotionInstance` → `mountWidget`) and `dialog-host.tsx` do the identical five
+steps. `dialog-host` exists only because dialogs historically mounted themselves.
+
+Fix: extract ONE `mountWindowHost(specThunk) → { host, shadow, dispose }`
+primitive (the shared body-shadow window mount) into the renderer
+(js/platform/dom/renderer/), and have BOTH `boot.mountAppWindow` AND the dialog
+path use it. Then a dialog is: build the `DialogWindow` spec → `mountWindowHost`
+→ wire `DialogController` + the window `captureKeyboard`/`pushWindowHandler` seam
+(NOT the bespoke `document.keydown` listener — same seam Filer uses) + sheet glue.
+`dialog-host`'s bespoke mount + key listener disappear; `openDialog` becomes a
+thin composition over base window handling (it can live wherever the dialog
+capability is wired, no separate host file). Touches the critical app-launch
+path, so do it on fresh context + verify app-launch AND dialogs live before commit.
+
 ## Done criteria
 No popup path hardcodes a z; `popupZ()` (WM) is the only popup z source; the
 `Z.*` map carries only the structural band bases the allocator reads; menus /

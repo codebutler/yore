@@ -1,5 +1,15 @@
 # Float / Window unification — ONE mount primitive, WM owns all z (Eric, option b)
 
+> **END STATE = ELIMINATION, not thinning (Eric, 2026-06-04, emphatic).** Menu,
+> dialog, sheet, toast, popover, tooltip are all WINDOWS. `js/platform/dom/` ends
+> with the window backend ONLY — there is **no `menu-surface.tsx`, no
+> `dialog-host.tsx`, no `sheet-host.ts`**; those files are DELETED. Each
+> decomposes into: appearance → inert spec (`js/ui`); behavior → agnostic policy
+> (`js/runtime`); "DOM" → window capabilities (mount, `measure`, geometry, z,
+> attach-to-parent, focus, dismiss) + inert-spec handlers `realize()` wires + the
+> popup-registry. The target per-surface-file line count is ZERO, not "thinner".
+> Do NOT stop at thinning. See the [[everything-floating-is-a-window]] memory.
+
 **Decision (Eric, 2026-06-04):** collapse the two parallel "floating layer"
 mechanisms into one. Today the codebase has TWO mount paths + TWO z-authorities +
 TWO lifecycle coordinators for things that are all "a positioned layer with a

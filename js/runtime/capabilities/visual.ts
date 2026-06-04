@@ -31,7 +31,7 @@
 //     {w,h} number pairs, and a cancel fn (void).
 //   NO HTMLCanvasElement, CanvasRenderingContext2D, ResizeObserverEntry, or
 //   Event is named in any exported signature or passed across the seam.
-import { makeDrawSurface } from "/js/runtime/renderer/primitives-impl.ts";
+import { makeDrawSurface } from "/js/platform/dom/renderer/primitives-impl.ts";
 import type { DrawSurface } from "/js/ui/types.ts";
 import { startVisual, stopVisual } from "/js/runtime/chrome-host/visual-manager.ts";
 

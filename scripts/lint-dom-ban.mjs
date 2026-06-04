@@ -36,11 +36,14 @@ const GLOBAL_BANNED_MEMBERS = new Set([...BANNED, "Function"]);
 
 // Files where the DOM ban applies (the no-DOM realms: app + chrome compartments
 // and the shared-inert spec vocabulary). The HOST realm is exempt — everything
-// under js/runtime/** (the renderer's DOM seam, the capability impls, the boot
-// bridge, and host-realm chrome pending migration to compartments).
+// under js/runtime/** (the capability impls + boot bridge + host-realm chrome
+// pending migration) and js/platform/<target>/** (the DOM backend impl: the
+// renderer's DOM seam + platform mechanics). The abstract platform CONTRACT
+// (js/platform/contract/**) is type-only and stays DOM-banned at the value level.
 function isScopedFile(file) {
   const f = file.split(sep).join("/");
   if (f.includes("js/runtime/")) return false;
+  if (f.includes("js/platform/") && !f.includes("js/platform/contract/")) return false;
   // hello-evil is a NEGATIVE-TEST fixture whose whole job is to ATTEMPT the
   // forbidden DOM access so the e2e can prove SES seals it. The e2e is its
   // check; exempt it from the static ban (real app code stays covered).

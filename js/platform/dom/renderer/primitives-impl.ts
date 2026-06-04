@@ -12,8 +12,8 @@
 // (change/input on Input/Checkbox/Radio/Range/NativeSelect) are projected to
 // the *value* (string / boolean / number) the app actually wants.
 import type { ElementSpec, BoxController, DrawSurface, DragPayload, DroppedFileInfo, EffectAllowed, DropEffect, TooltipSpecProps, NativeSelectOption } from "/js/ui/types.ts";
-import { getMountHook } from "/js/runtime/renderer/host-hooks.ts";
-import { effect } from "/js/runtime/renderer/renderer-instance.ts";
+import { getMountHook } from "/js/platform/dom/renderer/host-hooks.ts";
+import { effect } from "/js/platform/dom/renderer/renderer-instance.ts";
 // System tooltip manager (DOM-host realm). The per-element API wires hover/focus
 // listeners DIRECTLY on the element so it works inside the app's per-window
 // shadow root — where the global `data-tooltip` scraper is blind (pointerover

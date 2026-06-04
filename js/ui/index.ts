@@ -46,21 +46,21 @@ export { ListTile } from "./widgets/list-tile.tsx";
 export type { ListTileProps, ListTileLayout } from "./widgets/list-tile.tsx";
 // ListView is host-realm (pc-ui-dom) — needs the scroll container + scrollTop
 // signal — but returns an inert spec, so the compartment gets a pure builder.
-export { ListView } from "/js/runtime/renderer/widgets/list-view.tsx";
-export type { ListViewProps } from "/js/runtime/renderer/widgets/list-view.tsx";
+export { ListView } from "/js/platform/dom/renderer/widgets/list-view.tsx";
+export type { ListViewProps } from "/js/platform/dom/renderer/widgets/list-view.tsx";
 // FolderView is host-realm too (reads the VFS + subscribes to live changes +
 // owns selection) but likewise returns an inert spec — the directory-listing
 // body shared by Filer + the file picker.
-export { FolderView } from "/js/runtime/renderer/widgets/folder-view.tsx";
-export type { FolderViewProps, FolderEntry } from "/js/runtime/renderer/widgets/folder-view.tsx";
+export { FolderView } from "/js/platform/dom/renderer/widgets/folder-view.tsx";
+export type { FolderViewProps, FolderEntry } from "/js/platform/dom/renderer/widgets/folder-view.tsx";
 // PathBar — Back/Forward/Up + breadcrumb/type-a-path toolbar (host-realm:
 // validates a typed path via vfs.stat). Returns an inert spec.
-export { PathBar } from "/js/runtime/renderer/widgets/path-bar.tsx";
-export type { PathBarProps } from "/js/runtime/renderer/widgets/path-bar.tsx";
+export { PathBar } from "/js/platform/dom/renderer/widgets/path-bar.tsx";
+export type { PathBarProps } from "/js/platform/dom/renderer/widgets/path-bar.tsx";
 // Table — declarative data grid (host-realm: sort-state signal + real table
 // elements) returning an inert spec. The v2 port of v1's <cb-table>.
-export { Table } from "/js/runtime/renderer/widgets/table.tsx";
-export type { TableProps, TableColumn, TableAlign, TableSort } from "/js/runtime/renderer/widgets/table.tsx";
+export { Table } from "/js/platform/dom/renderer/widgets/table.tsx";
+export type { TableProps, TableColumn, TableAlign, TableSort } from "/js/platform/dom/renderer/widgets/table.tsx";
 export { Spreadsheet } from "./widgets/spreadsheet.tsx";
 export type { SpreadsheetProps } from "./widgets/spreadsheet.tsx";
 export { Progress } from "./widgets/progress.tsx";
@@ -131,36 +131,36 @@ export type { ImgProps, ImgFit } from "./widgets/img.tsx";
 
 // Video — the box + control-bar chrome around a native <video> (host realm:
 // embeds a native stage; pure inert-spec builder). DOM-only media widget.
-export { Video } from "/js/runtime/renderer/widgets/video.tsx";
-export type { VideoProps } from "/js/runtime/renderer/widgets/video.tsx";
+export { Video } from "/js/platform/dom/renderer/widgets/video.tsx";
+export type { VideoProps } from "/js/platform/dom/renderer/widgets/video.tsx";
 
 // CodeEditor — the framed gutter + code surface chrome around a vendored
 // CodeMirror EditorView (host realm; pure inert-spec builder). DOM-only.
-export { CodeEditor } from "/js/runtime/renderer/widgets/code-editor.tsx";
-export type { CodeEditorProps } from "/js/runtime/renderer/widgets/code-editor.tsx";
+export { CodeEditor } from "/js/platform/dom/renderer/widgets/code-editor.tsx";
+export type { CodeEditorProps } from "/js/platform/dom/renderer/widgets/code-editor.tsx";
 
 // RichTextEditor — the framed editing-surface chrome around a native
 // contenteditable region (host realm; pure inert-spec builder). DOM-only.
-export { RichTextEditor } from "/js/runtime/renderer/widgets/rich-text-editor.tsx";
-export type { RichTextEditorProps } from "/js/runtime/renderer/widgets/rich-text-editor.tsx";
+export { RichTextEditor } from "/js/platform/dom/renderer/widgets/rich-text-editor.tsx";
+export type { RichTextEditorProps } from "/js/platform/dom/renderer/widgets/rich-text-editor.tsx";
 
 // Webview — the bordered frame chrome around a native <iframe> (host realm;
 // pure inert-spec builder). DOM-only media widget.
-export { Webview } from "/js/runtime/renderer/widgets/webview.tsx";
-export type { WebviewProps } from "/js/runtime/renderer/widgets/webview.tsx";
+export { Webview } from "/js/platform/dom/renderer/widgets/webview.tsx";
+export type { WebviewProps } from "/js/platform/dom/renderer/widgets/webview.tsx";
 
 // The Window widget lives under pc-ui-dom/** because its interaction wiring
 // (drag/resize/min/max/close, window-manager registration, cluster/dock reflow)
 // needs the realized node — but it still returns an inert ElementSpec, so this
 // host-instantiated re-export hands the app compartment a pure data builder,
 // never a DOM node.
-export { Window } from "/js/runtime/renderer/widgets/window.tsx";
+export { Window } from "/js/platform/dom/renderer/widgets/window.tsx";
 // windowPreview — the IDENTICAL window chrome as a pure inert spec (no WM
 // registration, position:relative), for the widget-parity gallery cell where the
 // live self-registering Window can't render inert. Same titlebar/body/resize
 // pixels as Window().
-export { windowPreview } from "/js/runtime/renderer/widgets/window.tsx";
-export type { WindowProps, WindowRef, WindowDocumentChrome } from "/js/runtime/renderer/widgets/window.tsx";
+export { windowPreview } from "/js/platform/dom/renderer/widgets/window.tsx";
+export type { WindowProps, WindowRef, WindowDocumentChrome } from "/js/platform/dom/renderer/widgets/window.tsx";
 
 // AppRoot — optional app-level wrapper for theme CSS-var overrides + app context.
 // A pure widget (returns an inert Box spec). Apps that don't override chrome

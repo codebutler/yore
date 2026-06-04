@@ -18,10 +18,10 @@
 //
 // Faithful to v1 js/dialog.js + css/cb-dialog.css (the .cb-dialog-body padding
 // / font-size, the button row gap/padding, the backdrop-click → cancel).
-import { mountWidget } from "/js/runtime/renderer/renderer.ts";
-import { makeEmotionInstance } from "/js/runtime/renderer/emotion-css.ts";
-import { adoptResetSheet } from "/js/runtime/renderer/base-sheets.ts";
-import { Window } from "/js/runtime/renderer/widgets/window.tsx";
+import { mountWidget } from "/js/platform/dom/renderer/renderer.ts";
+import { makeEmotionInstance } from "/js/platform/dom/renderer/emotion-css.ts";
+import { adoptResetSheet } from "/js/platform/dom/renderer/base-sheets.ts";
+import { Window } from "/js/platform/dom/renderer/widgets/window.tsx";
 import { Box } from "/js/ui/primitives.ts";
 import { dialogButtonRecipe } from "/js/ui/recipes/dialog.ts";
 import { closeWindow, activeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";

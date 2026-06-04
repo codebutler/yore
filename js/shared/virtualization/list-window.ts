@@ -78,6 +78,31 @@ export function computeGridWindow(p: GridWindowParams): GridWindow {
   return { startIndex, endIndex, offsetY: startRow * p.cellHeight, totalHeight, columns };
 }
 
+// Auto-fill column count for a gap-separated grid: floor((innerWidth + gap) /
+// (cellWidth + gap)), min 1 — matches the CSS `repeat(auto-fill, minmax(cell, …))`
+// rule the grid lays out with, so the windowing row math agrees with the browser.
+export function computeGridColumns(innerWidth: number, cellWidth: number, gap: number): number {
+  if (cellWidth <= 0) return 1;
+  return Math.max(1, Math.floor((innerWidth + gap) / (cellWidth + gap)));
+}
+
+// Row-span geometry for a windowed auto-fill grid: how many WHOLE rows sit above
+// (rowsBefore) / below (rowsAfter) the live [startIndex, endIndex) window, plus
+// the total row count — the widget reserves the off-window rows with full-row
+// spacers so the scroll height stays accurate for large grids.
+export interface GridSpans {
+  rowsBefore: number;
+  rowsAfter: number;
+  totalRows: number;
+}
+export function computeGridSpans(startIndex: number, endIndex: number, count: number, columns: number): GridSpans {
+  const cols = Math.max(1, columns);
+  const startRow = Math.floor(startIndex / cols);
+  const endRow = Math.ceil(endIndex / cols);
+  const totalRows = Math.ceil(Math.max(0, count) / cols);
+  return { rowsBefore: startRow, rowsAfter: Math.max(0, totalRows - endRow), totalRows };
+}
+
 export interface PinTailParams {
   scrollTop: number;
   viewportHeight: number;

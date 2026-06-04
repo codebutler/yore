@@ -14,115 +14,10 @@
 // ready in list-window.ts) and `reorderable` + onReorder (pointer DnD).
 import { createSignal } from "solid";
 import { Box } from "/js/ui/primitives.ts";
-import { computeListWindow, computeGridWindow } from "/js/shared/virtualization/list-window.ts";
+import { computeListWindow, computeGridWindow, computeGridColumns, computeGridSpans } from "/js/shared/virtualization/list-window.ts";
+import { listRowStyle, GRID_BACKGROUND, LIST_HEADER_STYLE, GRID_PADDING, GRID_GAP } from "/js/ui/recipes/list-view.ts";
 import { setMountHook } from "/js/platform/dom/renderer/host-hooks.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/ui/types.ts";
-
-// List-row chrome — replicates v1's cb-table tbody row look (css/cb-table.css):
-//   tbody tr               { border-bottom: 1px solid rgb(var(--c-accent) / 0.12); }
-//   tbody tr:nth-child(odd){ background:     rgb(var(--c-accent) / 0.04); }
-//   tbody tr:hover         { background:     rgb(var(--c-accent) / 0.1); cursor: pointer; }
-// Striping keys off the ITEM index (not :nth-child — rows are virtualized, so DOM
-// order ≠ item order): index 0 is v1's first tbody row, which is 1-indexed `odd`
-// → tinted. Token-only colors that flip with the theme; the hover cursor uses the
-// cursor var (no bare keyword). The selected wash lives on the item the caller
-// renders (ListTile's [data-selected] 0.18), not on this wrapper.
-function listRowStyle(index: number, selected: boolean): StyleObject {
-  // A selected row gets v1's full-row accent wash (cb-table.css:
-  // `tbody tr.is-selected { background: rgb(var(--c-accent) / 0.22); }`),
-  // overriding the odd-stripe; unselected rows keep the odd/even stripe. The
-  // hover fill (0.1) sits below the selected wash, so selected rows stay solid.
-  //
-  // `backgroundClip: padding-box` clips every row's fill to the padding box so
-  // it does NOT paint under the 1px bottom divider. v1's cb-table draws its
-  // border-collapsed `tbody tr` divider BETWEEN rows over the window bg, so the
-  // semi-transparent 0.12 divider reads as `accent/0.12 over bg`. The default
-  // border-box fill paints the row's own background under the border, which on a
-  // selected row composites the 0.12 divider over the 0.22 wash (a much darker
-  // line) and on a striped row over the 0.04 stripe — both diverging from v1.
-  // Clipping to the padding box lets the divider composite over bg on every row,
-  // matching v1's between-row hairline exactly.
-  // Use the `backgroundColor` LONGHAND (not the `background` shorthand) for the
-  // fills: the shorthand resets `background-clip` to its initial `border-box`,
-  // which would silently undo the padding-box clip below regardless of key order.
-  return {
-    borderBottom: "1px solid rgb(var(--c-accent) / 0.12)",
-    backgroundClip: "padding-box",
-    ...(selected
-      ? { backgroundColor: "rgb(var(--c-accent) / 0.22)" }
-      : index % 2 === 0
-        ? { backgroundColor: "rgb(var(--c-accent) / 0.04)" }
-        : {}),
-    "&:hover": {
-      ...(selected ? {} : { backgroundColor: "rgb(var(--c-accent) / 0.1)" }),
-      cursor: "var(--cursor-pointer)",
-    },
-  };
-}
-
-// Grid-mode scroller chrome — replicates v1's `.cb-folder-view-grid`
-// (css/cb-folder-view.css:55-66): a native CSS grid of `repeat(auto-fill, …)`
-// columns with 10px padding, an 8px gap between tiles, `align/justify-content:
-// start`, and the faint 10px graph-paper background (two 1px accent-tinted
-// gradients at 0.02). Grid mode lays the visible window out IN FLOW through this
-// same native grid (not absolute-positioned cells): a real grid sizes its column
-// count from its own width via auto-fill, so it renders correctly even before the
-// host measurement settles and inside an indefinite-width flex parent (the cell
-// host) where a `width: 100%` collapse would otherwise zero out absolute cells.
-// Off-window rows are reserved by full-row spacers (gridColumn: 1 / -1) so the
-// scroll height stays accurate for large lists. Token-only colors that flip with
-// the theme.
-const GRID_PADDING = 10;
-const GRID_GAP = 8;
-const GRID_BACKGROUND: StyleObject = {
-  backgroundImage:
-    "linear-gradient(to right, rgb(var(--c-accent) / 0.02) 1px, transparent 1px), " +
-    "linear-gradient(to bottom, rgb(var(--c-accent) / 0.02) 1px, transparent 1px)",
-  backgroundSize: "10px 10px",
-};
-
-// List-mode column header — replicates v1's cb-table `thead th` (css/cb-table.css):
-//   font-family: VT323 15px; font-weight: 600; text-align: left;
-//   padding: 2px 10px; color: rgb(var(--c-fg) / 0.95);
-//   background: var(--bg-window) + a flat rgb(var(--c-accent) / 0.12) overlay;
-//   border-bottom: 1px solid rgb(var(--c-accent) / 0.4).
-// v1 list mode (folder-view) renders the rows through a cb-table whose single
-// "Name" column carries this header band; ListView reproduces it as a static
-// (non-scrolling, non-virtualized) strip above the scroller when `header` is set.
-// Token-only colors that flip with the theme; the 15px VT323 matches the table's
-// own `.cb-table-el` font sizing (rows inherit the UI font otherwise).
-// The vertical padding is 4px-top / 2px-bottom, not v1's nominal 2px/2px: a real
-// `<thead><tr><th>` in a collapsed table reserves ~2px of extra leading ABOVE the
-// label (UA table-row layout), so the authentic v1 band is 22px tall with the
-// label sitting 2px below center. The static strip has no table-row layout to
-// supply that, so the asymmetric padding reproduces the measured v1 band (label
-// top + bottom border both land at the v1 y-positions, diff → 0).
-const LIST_HEADER_STYLE: StyleObject = {
-  flex: "0 0 auto",
-  boxSizing: "border-box",
-  padding: "4px 10px 2px",
-  fontFamily: '"VT323", monospace',
-  fontSize: "15px",
-  fontWeight: 600,
-  textAlign: "left",
-  color: "rgb(var(--c-fg) / 0.95)",
-  whiteSpace: "nowrap",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  backgroundColor: "var(--bg-window)",
-  backgroundImage:
-    "linear-gradient(rgb(var(--c-accent) / 0.12), rgb(var(--c-accent) / 0.12))",
-  borderBottom: "1px solid rgb(var(--c-accent) / 0.4)",
-  // Clip the band fill to the padding box so the 0.4 border-bottom composites
-  // over the window bg below, not over the tinted band above. v1's collapsed
-  // `thead th` draws its divider between the header and the first body row over
-  // bg (`accent/0.4 over bg`); a default border-box fill would paint the 0.12
-  // tint under the border and darken it (`accent/0.4 over the tinted band`),
-  // diverging from v1. (The window bg shows through the cleared border strip
-  // since the strip's backdrop is the same `var(--bg-window)`.)
-  backgroundClip: "padding-box",
-  userSelect: "none",
-};
 
 // Resolve the inline size actually available to the grid scroller. The scroller
 // carries `width: 100%`, but that collapses when an ancestor shrink-wraps it (a
@@ -215,7 +110,7 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
       // until the ResizeObserver supplies the real width.
       const pitchH = cellH + gap;
       const innerW = Math.max(0, containerW() - pad * 2);
-      const columns = Math.max(1, Math.floor((innerW + gap) / (cellW + gap)));
+      const columns = computeGridColumns(innerW, cellW, gap);
       const w = computeGridWindow({
         scrollTop: Math.max(0, scrollTop() - pad),
         viewportHeight: viewportH(),
@@ -225,11 +120,7 @@ export function ListView<T>(props: ListViewProps<T>): ElementSpec {
         count: items.length,
         overscan: props.overscan,
       });
-      const startRow = Math.floor(w.startIndex / columns);
-      const endRow = Math.ceil(w.endIndex / columns);
-      const rowsBefore = startRow;
-      const totalRows = Math.ceil(items.length / columns);
-      const rowsAfter = Math.max(0, totalRows - endRow);
+      const { rowsBefore, rowsAfter } = computeGridSpans(w.startIndex, w.endIndex, items.length, columns);
       const cells: WidgetTree[] = [];
       // Leading spacer: reserves the un-rendered rows above the window so the
       // live cells sit at their true scroll offset (height = rows × pitch − the

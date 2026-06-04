@@ -1,5 +1,23 @@
 import { test, expect } from "bun:test";
-import { computeListWindow, computeGridWindow, shouldPinTail } from "./list-window.ts";
+import { computeListWindow, computeGridWindow, shouldPinTail, computeGridColumns, computeGridSpans } from "./list-window.ts";
+
+// ── Grid auto-fill columns + row spans ───────────────────────────────────────
+test("computeGridColumns: auto-fill count from inner width + gap", () => {
+  // 80px cells, 8px gap, 360px inner → floor((360+8)/(80+8)) = floor(368/88) = 4.
+  expect(computeGridColumns(360, 80, 8)).toBe(4);
+  expect(computeGridColumns(0, 80, 8)).toBe(1); // degenerate → at least 1
+  expect(computeGridColumns(360, 0, 8)).toBe(1); // div-by-zero guard
+});
+
+test("computeGridSpans: whole rows above/below the live window + total rows", () => {
+  // 26 items, 4 columns → 7 total rows. Window [8,16) → rows 2..4 live.
+  const s = computeGridSpans(8, 16, 26, 4);
+  expect(s.totalRows).toBe(7);
+  expect(s.rowsBefore).toBe(2); // floor(8/4)
+  expect(s.rowsAfter).toBe(3); // 7 - ceil(16/4)=4
+  // Full window → no spacers.
+  expect(computeGridSpans(0, 26, 26, 4)).toEqual({ rowsBefore: 0, rowsAfter: 0, totalRows: 7 });
+});
 
 // ── List (1D) ────────────────────────────────────────────────────────────────
 test("list: top of a long list renders the visible rows + overscan", () => {

@@ -1,8 +1,8 @@
-// Dialog host (spec §"dialog-host"). A system dialog is a MODAL Window: the
-// Window widget's `modal: true` already wires the WM scrim (pointer-blocking) +
-// centering + z-band; this host adds the realize-into-a-fresh-shadow plumbing +
-// the button/Esc/Enter → promise resolution that v1's openDialog did on top of
-// mountWindow.
+// Dialog host. A system dialog is a MODAL Window: the Window widget's
+// `modal: true` already wires the WM scrim (pointer-blocking) + centering +
+// z-band; this host adds the realize-into-a-fresh-shadow plumbing + the
+// button/Esc/Enter/scrim-click → promise resolution that v1's dialog-host.js
+// provided on top of the modal machinery.
 //
 // System-built (NOT sandboxed): the host builds the dialog tree directly with
 // the host pc-ui widgets and realizes it via mountWidget (same shadow + emotion
@@ -11,14 +11,13 @@
 // WidgetTree (customDialog) — no DOM node crosses the membrane.
 //
 // Resolution: a button resolves its value + closes the window; the titlebar ×
-// (onClose), Escape, resolve the cancelValue; Enter resolves acceptValue. The
-// single settle() path drops the key listener, closes the window (the WM
-// teardown — popModal + remove), disposes the Solid root, removes the host div.
+// (onClose), Escape, or a scrim mousedown resolve the cancelValue; Enter
+// resolves acceptValue. The single settle() path drops the key listener, closes
+// the window (WM teardown — popModal + remove), disposes the Solid root,
+// removes the host div.
 //
-// Faithful to v1 js/dialog.js + css/cb-dialog.css (the .cb-dialog-body padding /
-// font-size, the button row gap/padding). DEFERRED (noted): scrim-click → cancel
-// (needs a WM hook; ×/Esc/Cancel cover dismissal), sheet (parented) dialogs,
-// single-dialog-per-target concurrency (modals just stack for now).
+// Faithful to v1 js/dialog.js + css/cb-dialog.css (the .cb-dialog-body padding
+// / font-size, the button row gap/padding, the backdrop-click → cancel).
 import { mountWidget } from "/js/runtime/renderer/renderer.ts";
 import { makeEmotionInstance } from "/js/runtime/renderer/emotion-css.ts";
 import { adoptResetSheet } from "/js/runtime/renderer/base-sheets.ts";
@@ -47,7 +46,7 @@ export interface DialogConfig {
   body: WidgetTree;
   // Rendered left → right; the last is conventionally the primary.
   buttons: DialogButton[];
-  // Resolved on × / Escape.
+  // Resolved on × / Escape / scrim mousedown.
   cancelValue: unknown;
   // Resolved on Enter (defaults to the last button's value).
   acceptValue?: unknown;
@@ -82,62 +81,77 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
       resolve(value);
     };
 
-    const buttonRow = Box({
-      // v1 `.cb-dialog-buttons` (cb-dialog.css:64-67 + .cb-actions base): a
-      // right-aligned, center-cross-axis flex row, gap 8px, padding 0 12px 12px.
-      style: {
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "flex-end",
-        gap: "8px",
-        padding: "0 12px 12px",
-      },
-      // Each button is a `.cb-dialog-btn` (the default action also `.primary`),
-      // rendered via dialogButtonRecipe so its 15px / 3px-16px / 72px-min sizing
-      // and the OK focus ring match v1 — same look the widget-parity Dialog uses.
-      children: cfg.buttons.map((b) =>
-        Box({
-          role: "button",
-          tabIndex: 0,
-          style: dialogButtonRecipe({ variant: b.variant ?? "default" }),
-          onClick: () => settle(b.value),
-          children: b.label,
-        }),
-      ),
-    });
-    const bodyWrap = Box({
-      style: { padding: "16px 16px 18px", fontSize: "17px", lineHeight: "1.3", whiteSpace: "pre-wrap", flex: "1 1 auto" },
-      children: cfg.body,
-    });
+    // v1 `.cb-dialog-buttons` (cb-dialog.css:64-67 + .cb-actions base): a
+    // right-aligned, center-cross-axis flex row, gap 8px, padding 0 12px 12px.
+    // Each button is a `.cb-dialog-btn` (the default action also `.primary`),
+    // rendered via dialogButtonRecipe so its 15px / 3px-16px / 72px-min sizing
+    // and the OK focus ring match v1.
+    const buttonRow = (
+      <Box
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "flex-end",
+          gap: "8px",
+          padding: "0 12px 12px",
+        }}
+      >
+        {cfg.buttons.map((b) => (
+          <Box
+            role="button"
+            tabIndex={0}
+            style={dialogButtonRecipe({ variant: b.variant ?? "default" })}
+            onClick={() => settle(b.value)}
+          >
+            {b.label}
+          </Box>
+        ))}
+      </Box>
+    );
 
-    const winSpec = Window({
-      title: cfg.title ?? "",
-      instanceKey: key,
-      modal: true,
-      center: true,
-      // v1 dialogs are shrink-to-fit, clamped `min-width: 280px` (cb-dialog.css)
-      // with the height following the body + action row — a confirm lands at
-      // ~280×116 (the v1 shell-parity ref). v2 windows need explicit dims, so a
-      // dialog with no caller-set size defaults to that measured v1 box rather
-      // than the looser 340×156 it carried before. Prompt/custom callers still
-      // pass their own width/height.
-      width: cfg.width ?? 280,
-      height: cfg.height ?? 116,
-      noMinimize: true,
-      noMaximize: true,
-      noCollapse: true,
-      noResize: true,
-      noTaskButton: true,
-      onClose: () => settle(cfg.cancelValue),
-      children: Box({
-        style: { display: "flex", flexDirection: "column", height: "100%" },
-        children: [bodyWrap, buttonRow],
-      }),
-    });
+    const bodyWrap = (
+      <Box
+        style={{
+          padding: "16px 16px 18px",
+          fontSize: "17px",
+          lineHeight: "1.3",
+          whiteSpace: "pre-wrap",
+          flex: "1 1 auto",
+        }}
+      >
+        {cfg.body}
+      </Box>
+    );
+
+    const winSpec = (
+      <Window
+        title={cfg.title ?? ""}
+        instanceKey={key}
+        modal={true}
+        center={true}
+        // v1 dialogs are shrink-to-fit, clamped `min-width: 280px` (cb-dialog.css)
+        // with the height following the body + action row — a confirm lands at
+        // ~280×116 (the v1 shell-parity ref). v2 windows need explicit dims, so a
+        // dialog with no caller-set size defaults to that measured v1 box.
+        width={cfg.width ?? 280}
+        height={cfg.height ?? 116}
+        noMinimize={true}
+        noMaximize={true}
+        noCollapse={true}
+        noResize={true}
+        noTaskButton={true}
+        onClose={() => settle(cfg.cancelValue)}
+        onScrimDismiss={() => settle(cfg.cancelValue)}
+      >
+        <Box style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+          {bodyWrap}
+          {buttonRow}
+        </Box>
+      </Window>
+    );
 
     void adoptResetSheet(shadow).then(() => {
       const css = makeEmotionInstance(shadow);
-      // mountWidget returns () => void — no cast needed.
       dispose = mountWidget(() => winSpec, shadow, css);
 
       // Esc → cancel, Enter → accept. Capture-phase document listener so it wins

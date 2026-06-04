@@ -1,5 +1,5 @@
-// Popover / Menu placement math — the PURE positioning core (host realm,
-// pc-ui-dom; no DOM access, headless-testable). Given an anchor rect, the
+// Popover / Menu placement math — the PURE positioning core (realm-agnostic;
+// no DOM access, headless-testable). Given an anchor rect, the
 // popover's measured size, a requested placement, and the viewport, it returns
 // the final {x, y} plus the placement actually used after flip-on-overflow.
 // Spec §Widget catalog: Popover has 12 placements; v1 js/menu.js does the same

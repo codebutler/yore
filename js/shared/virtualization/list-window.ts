@@ -1,5 +1,5 @@
-// ListView windowing math — the PURE virtualization core (host realm, no DOM;
-// headless-testable). Spec §Lessons #3: virtualization is a primitive, not an
+// ListView windowing math — the PURE virtualization core (realm-agnostic, no
+// DOM; headless-testable). Spec §Lessons #3: virtualization is a primitive, not an
 // optimization — this is what replaces v1's document.createElement loops (Glyphs
 // 2000 tiles, process lists). Given the scroll offset, viewport size, item/cell
 // size, and item count, it returns the visible index range [startIndex,

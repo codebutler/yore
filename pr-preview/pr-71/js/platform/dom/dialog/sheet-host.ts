@@ -7,12 +7,12 @@
 //   • the parent BODY set inert while the sheet is open (v1 dialog-host parity).
 //
 // HOST REALM only (no compartment boundary). Window frames live inside per-window
-// shadow roots, so els are resolved through the WM registry (getWindow(key).el),
-// NOT a light-DOM document.querySelector (which can't pierce the shadow). The dim
-// is a host div the sheet host owns + repositions each frame — a WM scrim sizes
-// once and can't follow a parent drag, so sheets do not use the WM scrim.
+// shadow roots, so els are resolved through the WindowingHost registry
+// (activePlatform().windowing.hostEl(key)), NOT a light-DOM document.querySelector
+// (which can't pierce the shadow) and NOT off the WM policy struct (which no
+// longer carries el). The dim is a host div the sheet host owns + repositions
+// each frame — a WM scrim sizes once and can't follow a parent drag.
 import { activePlatform } from "/js/platform/contract/index.ts";
-import { getWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
 
 const SLIDE_MS = 180;
 // Sheet reveal: it emerges from BEHIND the parent titlebar — starts hidden above
@@ -44,8 +44,8 @@ function clamp(v: number, lo: number, hi: number): number {
  * removes the dim, and slides the parent back to its original position.
  */
 export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: () => void): () => void {
-  const parentEl = getWindow(parentKey)?.el ?? null;
-  const sheetEl = getWindow(sheetKey)?.el ?? null;
+  const parentEl = activePlatform().windowing.hostEl(parentKey);
+  const sheetEl = activePlatform().windowing.hostEl(sheetKey);
   if (!parentEl || !sheetEl) return () => {};
   const parent: HTMLElement = parentEl;
   const sheet: HTMLElement = sheetEl;

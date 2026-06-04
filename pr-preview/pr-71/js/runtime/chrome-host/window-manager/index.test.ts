@@ -2,7 +2,6 @@ import { test, expect, beforeEach } from "bun:test";
 import {
   registerWindow,
   unregisterWindow,
-  getWindow,
   activate,
   activeWindow,
   setMinimized,
@@ -11,9 +10,7 @@ import {
   isBlockedByModal,
   registerReflowCluster,
   reflowCluster,
-  listWindows,
   _resetForTest,
-  type WindowEntry,
 } from "./index.ts";
 import * as domWindowing from "/js/platform/dom/windowing/windows.ts";
 import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
@@ -42,12 +39,12 @@ interface FakeEl {
 // left/top), .dataset, .isConnected, .offset{Left,Top}, and the active-chrome
 // attribute toggles (toggleAttribute/removeAttribute, backed by a tiny attrs
 // map so a test can assert [data-active]). We fake those so the activation /
-// modal / reflow bookkeeping is testable under bun without a DOM. (Full
-// drag/render behavior is Playwright's job — Task 8 Step 4.)
+// modal / reflow bookkeeping is testable under bun without a DOM.
 //
-// Cast to HTMLElement: WindowEntry.el requires HTMLElement; this headless fake
-// implements only the orchestrator-used subset (FakeEl above). The named
-// intermediate type documents the shape; the cast is unavoidable without a DOM.
+// Cast to HTMLElement: registerWindow + the windowing host require HTMLElement;
+// this headless fake implements only the orchestrator-used subset (FakeEl above).
+// The named intermediate type documents the shape; the cast is unavoidable
+// without a DOM.
 function fakeEl(left = 0, top = 0): HTMLElement {
   const attrs = new Map<string, string>();
   const fake: FakeEl = {
@@ -73,19 +70,23 @@ function fakeEl(left = 0, top = 0): HTMLElement {
   return fake as unknown as HTMLElement;
 }
 
-// Retrieve a window that was just registered — throws a clear error if missing
-// so a test never silently operates on undefined state.
-function mustGetWindow(key: string): WindowEntry {
-  const w = getWindow(key);
-  if (!w) throw new Error(`window "${key}" not found in registry`);
-  return w;
+// Resolve a registered window's frame from the WindowingHost registry (el lives
+// there now, NOT on the WM entry) — throws if missing so a test never silently
+// operates on undefined state.
+function elOf(key: string): HTMLElement {
+  const el = domWindowing.hostEl(key);
+  if (!el) throw new Error(`window "${key}" has no registered frame`);
+  return el;
 }
 
-beforeEach(() => _resetForTest());
+beforeEach(() => {
+  _resetForTest();
+  domWindowing._resetForTest();
+});
 
 test("activate raises a window and fires onActivate", () => {
   const acts: string[] = [];
-  registerWindow({ instanceKey: "a", el: fakeEl(), onActivate: () => acts.push("a") });
+  registerWindow({ instanceKey: "a", onActivate: () => acts.push("a") }, fakeEl());
   activate("a");
   expect(acts).toEqual(["a"]);
   expect(activeWindow()?.instanceKey).toBe("a");
@@ -95,16 +96,14 @@ test("activating a second window deactivates the first", () => {
   const log: string[] = [];
   registerWindow({
     instanceKey: "a",
-    el: fakeEl(),
     onActivate: () => log.push("a:on"),
     onDeactivate: () => log.push("a:off"),
-  });
+  }, fakeEl());
   registerWindow({
     instanceKey: "b",
-    el: fakeEl(),
     onActivate: () => log.push("b:on"),
     onDeactivate: () => log.push("b:off"),
-  });
+  }, fakeEl());
   activate("a");
   activate("b");
   expect(log).toEqual(["a:on", "a:off", "b:on"]);
@@ -112,10 +111,10 @@ test("activating a second window deactivates the first", () => {
 });
 
 test("the [data-active] chrome attribute follows focus", () => {
-  registerWindow({ instanceKey: "a", el: fakeEl() });
-  registerWindow({ instanceKey: "b", el: fakeEl() });
-  const a = mustGetWindow("a").el;
-  const b = mustGetWindow("b").el;
+  registerWindow({ instanceKey: "a" }, fakeEl());
+  registerWindow({ instanceKey: "b" }, fakeEl());
+  const a = elOf("a");
+  const b = elOf("b");
   activate("a");
   expect(a.hasAttribute("data-active")).toBe(true);
   expect(b.hasAttribute("data-active")).toBe(false);
@@ -132,40 +131,39 @@ test("the [data-active] chrome attribute follows focus", () => {
 });
 
 test("a whole group co-lights [data-active] when any member activates", () => {
-  registerWindow({ instanceKey: "amp", el: fakeEl(), group: "amp" });
-  registerWindow({ instanceKey: "viz", el: fakeEl(), group: "amp" });
-  registerWindow({ instanceKey: "calc", el: fakeEl() });
+  registerWindow({ instanceKey: "amp", group: "amp" }, fakeEl());
+  registerWindow({ instanceKey: "viz", group: "amp" }, fakeEl());
+  registerWindow({ instanceKey: "calc" }, fakeEl());
   activate("calc");
   activate("amp");
-  expect(mustGetWindow("amp").el.hasAttribute("data-active")).toBe(true);
-  expect(mustGetWindow("viz").el.hasAttribute("data-active")).toBe(true);
-  expect(mustGetWindow("calc").el.hasAttribute("data-active")).toBe(false);
+  expect(elOf("amp").hasAttribute("data-active")).toBe(true);
+  expect(elOf("viz").hasAttribute("data-active")).toBe(true);
+  expect(elOf("calc").hasAttribute("data-active")).toBe(false);
 });
 
 test("re-activating the already-active window does not re-fire hooks", () => {
   const log: string[] = [];
   registerWindow({
     instanceKey: "a",
-    el: fakeEl(),
     onActivate: () => log.push("on"),
     onDeactivate: () => log.push("off"),
-  });
+  }, fakeEl());
   activate("a");
   activate("a");
   expect(log).toEqual(["on"]);
 });
 
 test("activate assigns a z-index in the window band", () => {
-  registerWindow({ instanceKey: "a", el: fakeEl() });
+  registerWindow({ instanceKey: "a" }, fakeEl());
   activate("a");
-  const z = Number(listWindows()[0].el.style.zIndex);
+  const z = Number(elOf("a").style.zIndex);
   expect(z).toBeGreaterThan(100);
   expect(z).toBeLessThan(700);
 });
 
 test("sticky windows are never the active window", () => {
-  registerWindow({ instanceKey: "note", el: fakeEl(), sticky: true });
-  registerWindow({ instanceKey: "calc", el: fakeEl() });
+  registerWindow({ instanceKey: "note", sticky: true }, fakeEl());
+  registerWindow({ instanceKey: "calc" }, fakeEl());
   activate("calc");
   activate("note"); // raises z but is not eligible to be "active"
   expect(activeWindow()?.instanceKey).toBe("calc");
@@ -173,8 +171,8 @@ test("sticky windows are never the active window", () => {
 
 test("unregistering the active window hands focus to the previous one", () => {
   const log: string[] = [];
-  registerWindow({ instanceKey: "a", el: fakeEl(), onActivate: () => log.push("a") });
-  registerWindow({ instanceKey: "b", el: fakeEl(), onActivate: () => log.push("b") });
+  registerWindow({ instanceKey: "a", onActivate: () => log.push("a") }, fakeEl());
+  registerWindow({ instanceKey: "b", onActivate: () => log.push("b") }, fakeEl());
   activate("a");
   activate("b");
   unregisterWindow("b");
@@ -183,8 +181,8 @@ test("unregistering the active window hands focus to the previous one", () => {
 });
 
 test("minimizing the active window moves focus to the previous one", () => {
-  registerWindow({ instanceKey: "a", el: fakeEl() });
-  registerWindow({ instanceKey: "b", el: fakeEl() });
+  registerWindow({ instanceKey: "a" }, fakeEl());
+  registerWindow({ instanceKey: "b" }, fakeEl());
   activate("a");
   activate("b");
   setMinimized("b", true);
@@ -192,21 +190,20 @@ test("minimizing the active window moves focus to the previous one", () => {
 });
 
 test("group members co-activate (whole group raised together)", () => {
-  registerWindow({ instanceKey: "amp", el: fakeEl(), group: "amp" });
-  registerWindow({ instanceKey: "viz", el: fakeEl(), group: "amp" });
-  registerWindow({ instanceKey: "calc", el: fakeEl() });
+  registerWindow({ instanceKey: "amp", group: "amp" }, fakeEl());
+  registerWindow({ instanceKey: "viz", group: "amp" }, fakeEl());
+  registerWindow({ instanceKey: "calc" }, fakeEl());
   activate("calc");
   activate("viz"); // clicking a group member raises the whole amp group
   // Both amp members get a fresh z (non-empty), calc keeps its older one.
-  const byKey = Object.fromEntries(listWindows().map((e) => [e.instanceKey, e]));
-  expect(Number(byKey.amp.el.style.zIndex)).toBeGreaterThan(0);
-  expect(Number(byKey.viz.el.style.zIndex)).toBeGreaterThan(0);
+  expect(Number(elOf("amp").style.zIndex)).toBeGreaterThan(0);
+  expect(Number(elOf("viz").style.zIndex)).toBeGreaterThan(0);
 });
 
 test("reflowCluster bridge calls the registered cluster function", () => {
   const calls: string[] = [];
   registerReflowCluster((g) => calls.push(g));
-  registerWindow({ instanceKey: "amp", el: fakeEl(), group: "amp" });
+  registerWindow({ instanceKey: "amp", group: "amp" }, fakeEl());
   activate("amp"); // activation reflows the cluster
   reflowCluster("amp");
   expect(calls).toContain("amp");
@@ -216,7 +213,7 @@ test("reflowCluster bridge calls the registered cluster function", () => {
 // ── Modal host ──────────────────────────────────────────────────────────
 
 test("a desktop-level modal blocks every window", () => {
-  registerWindow({ instanceKey: "a", el: fakeEl() });
+  registerWindow({ instanceKey: "a" }, fakeEl());
   pushModal({ id: "m1", parentKey: null });
   expect(isBlockedByModal("a")).toBe(true);
   popModal("m1");
@@ -224,8 +221,8 @@ test("a desktop-level modal blocks every window", () => {
 });
 
 test("a sheet does not block at the WM level (parent stays draggable)", () => {
-  registerWindow({ instanceKey: "parent", el: fakeEl() });
-  registerWindow({ instanceKey: "other", el: fakeEl() });
+  registerWindow({ instanceKey: "parent" }, fakeEl());
+  registerWindow({ instanceKey: "other" }, fakeEl());
   pushModal({ id: "sheet1", parentKey: "parent" });
   // A sheet's modality is its parent BODY being inert (set by the sheet host),
   // NOT a WM-wide drag block: the parent titlebar stays draggable so the sheet
@@ -239,7 +236,7 @@ test("modals stack above the window band", () => {
   const el = fakeEl();
   // The modal window registers first (renderer Window widget); pushModal then
   // bumps its z through the pc-os/windows capability by key.
-  registerWindow({ instanceKey: "m1", el });
+  registerWindow({ instanceKey: "m1" }, el);
   pushModal({ id: "m1", parentKey: null });
   expect(Number(el.style.zIndex)).toBeGreaterThanOrEqual(800);
 });

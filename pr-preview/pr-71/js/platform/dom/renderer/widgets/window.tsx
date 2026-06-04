@@ -1003,7 +1003,6 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
 
   const entry: WindowEntry = {
     instanceKey: c.instanceKey,
-    el,
     title: props.title,
     icon: c.icon,
     taskbarEligible: c.taskbarEligible,
@@ -1018,7 +1017,9 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     // host OK/Cancel, a Quit action).
     close,
   };
-  registerWindow(entry);
+  // el goes into the WindowingHost registry (keyed by instanceKey), not onto the
+  // agnostic WM entry — see registerWindow / WindowEntry.
+  registerWindow(entry, el);
   if (props.minimized) el.style.display = "none";
 
   // Activate on any pointerdown inside the frame (cheap focus parity; the WM's

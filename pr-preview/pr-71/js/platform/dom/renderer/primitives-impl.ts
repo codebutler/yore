@@ -11,9 +11,12 @@
 // that would leak the host realm into the app compartment. Form events
 // (change/input on Input/Checkbox/Radio/Range/NativeSelect) are projected to
 // the *value* (string / boolean / number) the app actually wants.
-import type { ElementSpec, BoxController, DrawSurface, DragPayload, DroppedFileInfo, EffectAllowed, DropEffect, TooltipSpecProps, NativeSelectOption } from "/js/ui/types.ts";
+import type { ElementSpec, BoxController, DrawSurface, TooltipSpecProps, NativeSelectOption } from "/js/ui/types.ts";
 import { getMountHook } from "/js/platform/dom/renderer/host-hooks.ts";
 import { effect } from "/js/platform/dom/renderer/renderer-instance.ts";
+import { projectEvent } from "/js/platform/dom/projection/event.ts";
+import { projectDragPayload } from "/js/platform/dom/projection/drag-payload.ts";
+import { makeDrawSurface } from "/js/platform/dom/projection/draw-surface.ts";
 // System tooltip manager (DOM-host realm). The per-element API wires hover/focus
 // listeners DIRECTLY on the element so it works inside the app's per-window
 // shadow root — where the global `data-tooltip` scraper is blind (pointerover
@@ -32,162 +35,11 @@ import { tooltip as wireTooltip } from "/legacy/tooltip.js";
 // Attrs that must be set as DOM PROPERTIES (not setAttribute) to behave.
 const PROPERTY_ATTRS = new Set(["value", "checked", "readOnly", "disabled", "autofocus", "multiple"]);
 
-// ── Synthesized event shape ───────────────────────────────────────────────
-// The safe cross-realm snapshot: only scalar fields, no DOM refs. Apps receive
-// this object from all projected event handlers.
-interface SynthEvent {
-  type: string;
-  clientX: number;
-  clientY: number;
-  button: number;
-  buttons: number;
-  pointerId: number;
-  pointerType: string;
-  deltaX: number;
-  deltaY: number;
-  key: string;
-  code: string;
-  shiftKey: boolean;
-  ctrlKey: boolean;
-  altKey: boolean;
-  metaKey: boolean;
-  repeat: boolean;
-  preventDefault(): void;
-  stopPropagation(): void;
-}
-
-// ── Event projection ─────────────────────────────────────────────────────────
-// A sanitized snapshot of a pointer/mouse/keyboard event — the safe subset apps
-// read. NO `target`/`currentTarget`/`view` (those carry host DOM refs). Methods
-// proxy through to the live event for the documented imperatives.
-export function projectEvent(e: Event): SynthEvent {
-  // Use instanceof narrowing so TypeScript resolves the subtype properties
-  // without casts. The event is one of several subtypes (MouseEvent,
-  // PointerEvent, WheelEvent, KeyboardEvent) or a plain Event; each branch
-  // contributes the fields it owns; the rest default to zero / empty / false.
-  //
-  // Note: PointerEvent extends MouseEvent (so instanceof MouseEvent is true for
-  // pointer events too). KeyboardEvent and WheelEvent each stand alone.
-  let clientX = 0, clientY = 0, button = 0, buttons = 0;
-  let pointerId = 0, pointerType = "";
-  let deltaX = 0, deltaY = 0;
-  let key = "", code = "";
-  let shiftKey = false, ctrlKey = false, altKey = false, metaKey = false;
-  let repeat = false;
-
-  if (e instanceof MouseEvent) {
-    clientX = e.clientX; clientY = e.clientY;
-    button = e.button; buttons = e.buttons;
-    shiftKey = e.shiftKey; ctrlKey = e.ctrlKey;
-    altKey = e.altKey; metaKey = e.metaKey;
-  }
-  if (e instanceof PointerEvent) {
-    pointerId = e.pointerId; pointerType = e.pointerType;
-  }
-  if (e instanceof WheelEvent) {
-    deltaX = e.deltaX; deltaY = e.deltaY;
-  }
-  if (e instanceof KeyboardEvent) {
-    key = e.key; code = e.code;
-    shiftKey = e.shiftKey; ctrlKey = e.ctrlKey;
-    altKey = e.altKey; metaKey = e.metaKey;
-    repeat = e.repeat;
-  }
-
-  return {
-    type: e.type,
-    clientX, clientY, button, buttons,
-    pointerId, pointerType,
-    deltaX, deltaY,
-    key, code,
-    shiftKey, ctrlKey, altKey, metaKey,
-    repeat,
-    preventDefault: () => e.preventDefault(),
-    stopPropagation: () => e.stopPropagation(),
-  };
-}
-
-// ── effectAllowed / dropEffect converters ────────────────────────────────────
-// The DOM lib types DataTransfer.effectAllowed and .dropEffect as `string`, but
-// the HTML spec constrains them to known literal values. Use typed Maps so the
-// lookup returns the correctly-typed value directly — no cast at the return site,
-// and an out-of-spec UA string surfaces as `undefined` rather than a lie.
-const EFFECT_ALLOWED_MAP = new Map<string, EffectAllowed>([
-  ["none","none"], ["copy","copy"], ["move","move"], ["link","link"],
-  ["copyMove","copyMove"], ["copyLink","copyLink"], ["linkMove","linkMove"],
-  ["all","all"],
-]);
-function toEffectAllowed(v: string): EffectAllowed | undefined {
-  return EFFECT_ALLOWED_MAP.get(v);
-}
-
-const DROP_EFFECT_MAP = new Map<string, DropEffect>([
-  ["none","none"], ["copy","copy"], ["move","move"], ["link","link"],
-]);
-function toDropEffect(v: string): DropEffect | undefined {
-  return DROP_EFFECT_MAP.get(v);
-}
-
-// Project the native DataTransfer into the sanitized DragPayload (string/Blob
-// data only — never element refs). effectAllowed/dropEffect write through
-// synchronously (required for dragstart — see spec §DragStart timing).
-// `onAccept` fires when the handler sets a non-"none" dropEffect — the app's
-// signal that it accepts the drop, so wireEvent can preventDefault the dragover
-// (HTML5 requires that for `drop` to fire on the element).
-// Import OS files dropped onto the desktop into a VFS folder, via v1's
-// classifier (host realm, browser-only). Lazy-loaded so this module stays
-// headless-importable. The File objects stay HOST-side here — only the created
-// VFS path strings cross back into the compartment.
-async function importDroppedFiles(files: File[], destFolder: string): Promise<string[]> {
-  const mod = await import("/legacy/external-drop.js");
-  const extracted = files.map((file) => ({ file, handle: null }));
-  const paths: string[] = await mod.importDropFilesInto(extracted, destFolder);
-  return paths;
-}
-
-function projectDragPayload(dt: DataTransfer | null, onAccept?: () => void): DragPayload {
-  // Capture the OS File objects SYNCHRONOUSLY — a File reference survives past
-  // the event, but the DataTransfer (and its FileList) does not. Held host-side;
-  // only inert descriptors + a host-run import cross into compartment code.
-  const droppedFiles: File[] = dt && dt.files.length ? Array.from(dt.files) : [];
-  return {
-    files: droppedFiles.map((f): DroppedFileInfo => ({ name: f.name, type: f.type, size: f.size })),
-    importFilesTo: droppedFiles.length
-      ? (destFolder: string): Promise<string[]> => importDroppedFiles(droppedFiles, destFolder)
-      : undefined,
-    // String data only — matches DragPayload's type. The native getData is
-    // string-by-MIME, so a Blob written via items.add() could never be read back
-    // through getData; Blob/File transfer waits for a future async `files`
-    // accessor on the projection (see types.ts DragPayload note).
-    setData(mime: string, data: string): void {
-      dt?.setData(mime, data);
-    },
-    getData(mime: string): string | null {
-      return dt ? dt.getData(mime) : null;
-    },
-    hasType(mime: string): boolean {
-      return dt ? Array.from(dt.types).includes(mime) : false;
-    },
-    get types(): string[] {
-      return dt ? Array.from(dt.types) : [];
-    },
-    get effectAllowed(): EffectAllowed | undefined {
-      return dt ? toEffectAllowed(dt.effectAllowed) : undefined;
-    },
-    set effectAllowed(v: EffectAllowed | undefined) {
-      if (dt && v) dt.effectAllowed = v;
-    },
-    get dropEffect(): DropEffect | undefined {
-      return dt ? toDropEffect(dt.dropEffect) : undefined;
-    },
-    set dropEffect(v: DropEffect | undefined) {
-      if (dt && v) {
-        dt.dropEffect = v;
-        if (v !== "none") onAccept?.();
-      }
-    },
-  };
-}
+// Event + drag-payload projection (projectEvent, projectDragPayload) and the
+// canvas draw-surface projection (makeDrawSurface) live in the consolidated
+// platform projection layer (js/platform/dom/projection/), imported above. This
+// file wires those projectors to native listeners; it no longer owns the
+// membrane.
 
 const FORM_VALUE_EVENTS = new Set(["change", "input"]);
 
@@ -319,65 +171,6 @@ function applyOptions(sel: HTMLSelectElement, options: NativeSelectOption[], val
     sel.appendChild(opt);
   }
   if (typeof value === "string") sel.value = value;
-}
-
-// Safe 2D drawing methods + props forwarded to app `draw` callbacks (the
-// DrawSurface op set). The raw CanvasRenderingContext2D is NEVER handed over:
-// `ctx.canvas` is the live host <canvas> and `.ownerDocument.defaultView` is
-// the host realm — a full sandbox escape. Instead `draw` gets a frozen
-// DrawSurface exposing only the drawing API, with no `.canvas` and no path to a
-// DOM node — mirroring projectEvent / projectDragPayload. (The DOM backend uses
-// a 2D context; the Skia surface keeps the same DrawSurface shape.)
-const CANVAS_METHODS = [
-  "save", "restore", "scale", "rotate", "translate", "transform", "setTransform", "resetTransform",
-  "clearRect", "fillRect", "strokeRect", "beginPath", "closePath", "moveTo", "lineTo",
-  "bezierCurveTo", "quadraticCurveTo", "arc", "arcTo", "ellipse", "rect", "roundRect",
-  "fill", "stroke", "clip", "isPointInPath", "isPointInStroke",
-  "fillText", "strokeText", "measureText",
-  "createLinearGradient", "createRadialGradient", "createConicGradient",
-  "getImageData", "putImageData", "createImageData", "setLineDash", "getLineDash",
-] as const;
-const CANVAS_PROPS = [
-  "fillStyle", "strokeStyle", "lineWidth", "lineCap", "lineJoin", "miterLimit", "lineDashOffset",
-  "font", "textAlign", "textBaseline", "direction", "globalAlpha", "globalCompositeOperation",
-  "shadowBlur", "shadowColor", "shadowOffsetX", "shadowOffsetY", "imageSmoothingEnabled",
-] as const;
-
-/**
- * Build a frozen {@link DrawSurface} from a host `CanvasRenderingContext2D`.
- *
- * The returned object exposes only the safe subset of 2D drawing methods and
- * properties (CANVAS_METHODS + CANVAS_PROPS). It carries NO `.canvas` property,
- * so a draw callback cannot walk `ctx.canvas.ownerDocument.defaultView` to reach
- * the host realm. Used by both the windowed Canvas primitive (here) and the
- * pc-os/canvas wallpaper/saver facade (`buildCanvasFacade` in pc-os/canvas.ts)
- * so the same sanitization path covers every app kind.
- */
-export function makeDrawSurface(ctx: CanvasRenderingContext2D): DrawSurface {
-  const surface: Record<string, unknown> = {};
-  for (const m of CANVAS_METHODS) {
-    // Reflect.get retrieves the method by name without requiring an index
-    // signature on CanvasRenderingContext2D. The value is callable (checked
-    // below) and is bound to `ctx` via Reflect.apply so `this` is correct.
-    const fn: unknown = Reflect.get(ctx, m);
-    if (typeof fn === "function") {
-      // typeof narrows fn to Function; Reflect.apply accepts Function as its
-      // first argument, so no cast is needed here.
-      surface[m] = (...args: unknown[]) => Reflect.apply(fn, ctx, args);
-    }
-  }
-  for (const p of CANVAS_PROPS) {
-    Object.defineProperty(surface, p, {
-      enumerable: true,
-      get: () => Reflect.get(ctx, p),
-      set: (v: unknown) => { Reflect.set(ctx, p, v); },
-    });
-  }
-  // The runtime object carries exactly the DrawSurface op set (CANVAS_METHODS +
-  // CANVAS_PROPS); the structural Record<string, unknown> build is opaque to TS,
-  // so assert the concrete surface type (via unknown) at the one construction site.
-  // oxlint-disable-next-line typescript/consistent-type-assertions
-  return Object.freeze(surface) as unknown as DrawSurface;
 }
 
 // Wire a Canvas's host-realm `draw` callback REACTIVELY: run it inside a Solid

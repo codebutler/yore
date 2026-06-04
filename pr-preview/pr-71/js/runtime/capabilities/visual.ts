@@ -12,9 +12,9 @@
 // the canvas element or the CanvasRenderingContext2D.
 //
 // REUSES the existing machinery:
-//   - makeDrawSurface (primitives-impl.ts:298): the frozen 2D surface that
+//   - activePlatform().projection.drawSurface: the frozen 2D surface that
 //     severs ctx.canvas.ownerDocument.defaultView — the SAME sanitizer the
-//     windowed Canvas (applyCanvasDraw line 331) and pc-os/canvas use.
+//     windowed Canvas (applyCanvasDraw) and pc-os/canvas use.
 //   - visual-manager.ts:startVisual/stopVisual: the full-viewport canvas
 //     lifecycle (position:fixed, Z.background/Z.saver, pointer-events:none,
 //     DPR ResizeObserver, mutual-exclusion `active` slot, grid hide/restore).
@@ -31,7 +31,6 @@
 //     {w,h} number pairs, and a cancel fn (void).
 //   NO HTMLCanvasElement, CanvasRenderingContext2D, ResizeObserverEntry, or
 //   Event is named in any exported signature or passed across the seam.
-import { makeDrawSurface } from "/js/platform/dom/renderer/primitives-impl.ts";
 import type { DrawSurface } from "/js/ui/types.ts";
 import { activePlatform } from "/js/platform/contract/index.ts";
 
@@ -136,7 +135,7 @@ export function mount(opts: VisualMountOpts): VisualSurface {
         // in CSS pixels (matching v1 canvas-grid.js ctx.setTransform(dpr,...)).
         const dpr = window.devicePixelRatio || 1;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        fn(makeDrawSurface(ctx));
+        fn(activePlatform().projection.drawSurface(ctx));
       } catch (err) {
         console.error("[pc-os/visual] redraw callback threw", err);
       }

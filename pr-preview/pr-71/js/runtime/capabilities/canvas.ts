@@ -9,8 +9,8 @@
 //   redraw(fn: (s: DrawSurface) => void): void  — request one paint frame
 //
 // The draw callback receives a FROZEN DrawSurface (not the raw
-// CanvasRenderingContext2D) via `makeDrawSurface` from pc-ui-dom/primitives-impl
-// .ts — the same sanitization the windowed Canvas primitive uses. The surface
+// CanvasRenderingContext2D) via activePlatform().projection.drawSurface — the
+// same sanitization the windowed Canvas primitive uses. The surface
 // has NO `.canvas` property, so a wallpaper draw callback cannot walk
 // `ctx.canvas.ownerDocument.defaultView` to reach the host realm (the vector a
 // raw ctx would expose). Unlike the windowed Canvas (whose draw is reactive),
@@ -20,7 +20,7 @@
 // Each visual launch creates a FRESH instance of this facade bound to its own
 // canvas element (buildCanvasFacade in launch-visual.ts). The instance is
 // hardened before insertion into the module map.
-import { makeDrawSurface } from "/js/platform/dom/renderer/primitives-impl.ts";
+import { activePlatform } from "/js/platform/contract/index.ts";
 import type { DrawSurface } from "/js/ui/types.ts";
 
 /** Resolved canvas dimensions in CSS pixels. */
@@ -44,7 +44,7 @@ export interface CanvasFacade {
 /**
  * Build a `CanvasFacade` bound to `canvas`. Called once per visual launch.
  *
- * `redraw` passes a frozen `makeDrawSurface` to the app callback — never the raw
+ * `redraw` passes a frozen drawSurface to the app callback — never the raw
  * context — so the app cannot reach `ctx.canvas.ownerDocument.defaultView`.
  * `getSize` reads backing-store dimensions (set by the resize observer in
  * visual-manager.ts) without exposing any DOM reference.
@@ -59,7 +59,7 @@ export function buildCanvasFacade(canvas: HTMLCanvasElement): CanvasFacade {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       try {
-        fn(makeDrawSurface(ctx));
+        fn(activePlatform().projection.drawSurface(ctx));
       } catch (err) {
         console.error("[pc-os/canvas] draw callback threw", err);
       }

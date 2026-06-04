@@ -26,7 +26,8 @@ import { setMountHook } from "/js/platform/dom/renderer/host-hooks.ts";
 // Reuse the realize seam's event projection so the document-title click handlers
 // hand the app the SAME sanitized event shape every other handler gets — never a
 // live DOM event (which would leak el.ownerDocument into the compartment).
-import { projectEvent, safeInvoke } from "/js/platform/dom/renderer/primitives-impl.ts";
+import { safeInvoke } from "/js/platform/dom/renderer/primitives-impl.ts";
+import { projectEvent } from "/js/platform/dom/projection/event.ts";
 // The shared host Solid instance — the SAME runtime the app's createSignal/
 // createEffect resolve to (pc-ui re-exports it from here). Used for the reactive
 // `dirty` flag: a host effect toggles [data-dirty] when the app's dirty accessor

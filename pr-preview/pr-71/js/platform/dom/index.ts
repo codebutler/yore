@@ -17,6 +17,7 @@ import {
   installKeyboardBroker, pushHandler, pushWindowHandler,
   hasActiveWindow, isTextInput, removeWindowHandler,
 } from "./input/keyboard-engine.ts";
+import { projectEvent, projectDragPayload, makeDrawSurface } from "./projection/index.ts";
 import * as windowing from "./windowing/windows.ts";
 import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
 
@@ -36,6 +37,7 @@ const domPlatform: Platform = {
     installKeyboardBroker, pushHandler, pushWindowHandler,
     hasActiveWindow, isTextInput, removeWindowHandler,
   },
+  projection: { event: projectEvent, dragPayload: projectDragPayload, drawSurface: makeDrawSurface },
   windowing,
 };
 

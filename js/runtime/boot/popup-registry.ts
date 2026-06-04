@@ -20,14 +20,8 @@
 // real focus/keydown/pointer events into calls on the pure ops below — it is
 // exercised in Playwright once the popup widgets land.
 
-export type PopupKind =
-  | "contextmenu"
-  | "menu"
-  | "menubutton"
-  | "autocomplete"
-  | "popover"
-  | "tooltip"
-  | "dialog";
+import type { PopupKind } from "/js/platform/contract/dialog.ts";
+export type { PopupKind };
 
 export interface PopupRecord {
   id: string;

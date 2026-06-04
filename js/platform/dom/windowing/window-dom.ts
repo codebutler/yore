@@ -1,14 +1,7 @@
 // Window DOM mechanics (HOST realm) — every el-touching operation the window
-// manager performs, isolated from its decision logic. DOM is allowed here
-// (the DOM-ban lint exempts js/runtime/**).
-
-/** A window frame's inline geometry — captured for the maximize round-trip. */
-export interface Geometry {
-  left: string;
-  top: string;
-  width: string;
-  height: string;
-}
+// manager performs, isolated from its decision logic. DOM is allowed here.
+import type { Geometry } from "/js/platform/contract/windowing.ts";
+export type { Geometry };
 
 // ── z-order ────────────────────────────────────────────────────────────────
 export function applyZ(el: HTMLElement, z: number): void {

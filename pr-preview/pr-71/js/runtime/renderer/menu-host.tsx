@@ -85,7 +85,10 @@ const ITEM_STYLE: StyleObject = {
   // v1 css/cb-menu.css:51 — .cb-context-menu-item.is-current: persistent
   // accent bg + a trailing check-glyph ::after mask (independent of the
   // keyboard-nav transient highlight, which uses inline style instead).
-  "&[data-current]": {
+  // NOT applied to indicator rows ([data-indicator] present) — the indicator
+  // glyph carries the state (v1 cb-menu.css:73). The :not([data-indicator])
+  // guard prevents double-rendering on an explicit indicator='check' row.
+  "&[data-current]:not([data-indicator])": {
     background: "rgb(var(--c-accent) / 0.18)",
     "&::after": {
       content: "''",
@@ -101,6 +104,56 @@ const ITEM_STYLE: StyleObject = {
     },
   },
 };
+
+// Indicator row: flex space-between + indicator glyph (v1 cb-menu.css:64-103).
+// Suppresses the .is-current accent-bg (v1 cb-menu.css:73).
+const ITEM_INDICATOR_STYLE: StyleObject = {
+  ...ITEM_STYLE,
+  justifyContent: "space-between",
+  gap: "12px",
+  background: "transparent",
+};
+
+// Right-aligned indicator base (v1 cb-menu.css:75-83).
+const INDICATOR_BASE: StyleObject = {
+  flex: "0 0 auto",
+  width: "0.9em",
+  height: "0.9em",
+  backgroundColor: "currentColor",
+};
+// Radio off: circle.svg @ 0.35 (v1 cb-menu.css:84-88).
+const INDICATOR_RADIO_OFF: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pixelarticons/circle.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pixelarticons/circle.svg) center/contain no-repeat",
+  opacity: 0.35,
+};
+// Radio on: radio-on.svg @ 1.0 (v1 cb-menu.css:89-93 — file lives in img/icons/pc/).
+const INDICATOR_RADIO_ON: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pc/radio-on.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pc/radio-on.svg) center/contain no-repeat",
+  opacity: 1,
+};
+// Check off: checkbox.svg @ 0.45 (v1 cb-menu.css:94-98).
+const INDICATOR_CHECK_OFF: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pixelarticons/checkbox.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pixelarticons/checkbox.svg) center/contain no-repeat",
+  opacity: 0.45,
+};
+// Check on: checkbox-on.svg @ 1.0 (v1 cb-menu.css:99-103).
+const INDICATOR_CHECK_ON: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pixelarticons/checkbox-on.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pixelarticons/checkbox-on.svg) center/contain no-repeat",
+  opacity: 1,
+};
+
+function getIndicatorStyle(indicator: "radio" | "check", current: boolean): StyleObject {
+  if (indicator === "radio") return current ? INDICATOR_RADIO_ON : INDICATOR_RADIO_OFF;
+  return current ? INDICATOR_CHECK_ON : INDICATOR_CHECK_OFF;
+}
 // v1 css/cb-menu.css:109-113 — disabled dims only the text color, not the
 // whole row (no opacity on the container). Cursor and pointer-events block
 // interaction while the label reads as dim fg.
@@ -166,13 +219,19 @@ function renderMenu(items: MenuEntry[]): ElementSpec {
     const it: MenuItem = entry;
     const disabled = it.disabled === true;
     const hasSub = it.items != null;
-    const style: StyleObject = disabled ? { ...ITEM_STYLE, ...ITEM_DISABLED } : ITEM_STYLE;
+    const hasIndicator = it.indicator != null;
+    // Base row style: indicator rows use space-between (v1 cb-menu.css:69-74);
+    // disabled rows merge ITEM_DISABLED on top.
+    const baseStyle: StyleObject = hasIndicator ? ITEM_INDICATOR_STYLE : ITEM_STYLE;
+    const style: StyleObject = disabled ? { ...baseStyle, ...ITEM_DISABLED } : baseStyle;
     // data-menu-item-action marks activatable rows so the keyboard helper can
     // query them from the realized DOM after mount. data-current mirrors the
     // menu.tsx declarative widget (MenuItemRow stamps data-current="") so the
     // keyboard nav initial-highlight check (dataset["current"] !== undefined)
     // correctly pre-selects a current:true item instead of always falling to
     // index 0. data-has-submenu marks submenu-parent rows for flyout wiring.
+    // data-indicator prevents the ITEM_STYLE &[data-current] check from firing
+    // (the :not([data-indicator]) guard on that selector keeps them distinct).
     return (
       <Box
         role="menuitem"
@@ -181,10 +240,15 @@ function renderMenu(items: MenuEntry[]): ElementSpec {
         data-current={it.current && !disabled ? "" : undefined}
         data-disabled={disabled ? "" : undefined}
         data-has-submenu={hasSub && !disabled ? "" : undefined}
+        data-indicator={it.indicator ?? undefined}
       >
         {it.icon ? <Icon name={it.icon} size={14} style={{ marginRight: "6px" }} /> : null}
         <Text style={{ flex: "1 1 auto" }}>{it.label}</Text>
-        {hasSub ? <Text style={{ marginLeft: "12px", flex: "0 0 auto", fontSize: "0.9em", opacity: 0.7 }}>▸</Text> : null}
+        {it.indicator != null
+          ? <Box style={getIndicatorStyle(it.indicator, !!it.current)} />
+          : hasSub
+          ? <Text style={{ marginLeft: "12px", flex: "0 0 auto", fontSize: "0.9em", opacity: 0.7 }}>▸</Text>
+          : null}
       </Box>
     );
   });

@@ -142,6 +142,49 @@ const HEADER_STYLE: StyleObject = {
   },
 };
 
+// Right-aligned radio/check indicator base (v1 cb-menu.css:75-83).
+// Sized 0.9em × 0.9em, masked SVG on currentColor.
+const INDICATOR_BASE: StyleObject = {
+  flex: "0 0 auto",
+  width: "0.9em",
+  height: "0.9em",
+  backgroundColor: "currentColor",
+};
+
+// Radio off: circle.svg @ 0.35 (v1 cb-menu.css:84-88).
+const INDICATOR_RADIO_OFF: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pixelarticons/circle.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pixelarticons/circle.svg) center/contain no-repeat",
+  opacity: 0.35,
+};
+// Radio on: radio-on.svg @ 1.0 (v1 cb-menu.css:89-93 — file lives in img/icons/pc/).
+const INDICATOR_RADIO_ON: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pc/radio-on.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pc/radio-on.svg) center/contain no-repeat",
+  opacity: 1,
+};
+// Check off: checkbox.svg @ 0.45 (v1 cb-menu.css:94-98).
+const INDICATOR_CHECK_OFF: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pixelarticons/checkbox.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pixelarticons/checkbox.svg) center/contain no-repeat",
+  opacity: 0.45,
+};
+// Check on: checkbox-on.svg @ 1.0 (v1 cb-menu.css:99-103).
+const INDICATOR_CHECK_ON: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pixelarticons/checkbox-on.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pixelarticons/checkbox-on.svg) center/contain no-repeat",
+  opacity: 1,
+};
+
+function indicatorStyle(indicator: "radio" | "check", current: boolean): StyleObject {
+  if (indicator === "radio") return current ? INDICATOR_RADIO_ON : INDICATOR_RADIO_OFF;
+  return current ? INDICATOR_CHECK_ON : INDICATOR_CHECK_OFF;
+}
+
 function row(entry: MenuEntry): ElementSpec {
   if (isSeparator(entry)) {
     return <Box data-context-menu-separator="" style={SEPARATOR_STYLE} />;
@@ -154,27 +197,47 @@ function row(entry: MenuEntry): ElementSpec {
     );
   }
   const it: MenuItem = entry;
-  // A plain text row is a block <div> with an inline label span (v1's default
-  // layout). Only rows carrying an icon or a submenu arrow switch to the flex
-  // strip — matching v1, where `display: flex` is opt-in via `.has-submenu`.
-  // Presence of `items` IS the submenu marker (no separate boolean flag).
+  const hasIndicator = it.indicator != null;
   const hasSubmenu = it.items != null;
-  const needsFlex = !!it.icon || hasSubmenu;
+  // Indicator rows always use flex space-between (v1 cb-menu.css:69-74).
+  // Icon/submenu rows also use flex (v1's .has-submenu opt-in).
+  // Plain text rows stay block (v1's default item layout).
+  const needsFlex = hasIndicator || !!it.icon || hasSubmenu;
+
+  // Indicator rows suppress the is-current accent-bg (v1 cb-menu.css:73).
+  const itemStyle: StyleObject = needsFlex
+    ? {
+        ...ITEM_STYLE,
+        ...ITEM_FLEX_STYLE,
+        ...(hasIndicator ? { background: "transparent" } : {}),
+      }
+    : ITEM_STYLE;
+
+  // Trailing slot: indicator wins over submenu arrow wins over nothing.
+  // The .is-current CSS hover on [data-current] is NOT applied for indicator
+  // rows (background: transparent above overrides it).
+  const trailing = it.indicator != null
+    ? <Box style={indicatorStyle(it.indicator, !!it.current)} />
+    : hasSubmenu
+    ? <Text style={ARROW_STYLE}>{"▸"}</Text>
+    : null;
+
   const children: WidgetTree = needsFlex
     ? [
         it.icon ? <Icon name={it.icon} size={14} style={ICON_STYLE} /> : null,
         <Text style={LABEL_STYLE}>{it.label}</Text>,
-        hasSubmenu ? <Text style={ARROW_STYLE}>{"▸"}</Text> : null,
+        trailing,
       ]
     : it.label;
-  const style: StyleObject = needsFlex ? { ...ITEM_STYLE, ...ITEM_FLEX_STYLE } : ITEM_STYLE;
+
   return (
     <Box
       role="menuitem"
       data-context-menu-item=""
       data-disabled={it.disabled ? "" : undefined}
       data-current={it.current ? "" : undefined}
-      style={style}
+      data-indicator={it.indicator ?? undefined}
+      style={itemStyle}
       onClick={it.disabled ? undefined : it.onSelect}
     >
       {children}

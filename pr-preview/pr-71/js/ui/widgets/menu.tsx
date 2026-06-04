@@ -78,6 +78,13 @@ export interface MenuItem {
   items?: MenuEntry[] | (() => MenuEntry[] | Promise<MenuEntry[]>);
   /** Held-open submenu parent (v1 `.has-submenu.is-open`). */
   open?: boolean;
+  /** Right-aligned indicator glyph (v1 `.has-radio` / `.has-check`).
+   * `current` drives the on/off state: radio off=circle(0.35)/on=radio-on(1.0);
+   * check off=checkbox(0.45)/on=checkbox-on(1.0). The row lays out as
+   * flex space-between so the indicator hugs the right edge (v1 cb-menu.css:64-103).
+   * A row with `indicator` does NOT show the `.is-current` accent-bg or trailing
+   * check — the indicator carries the state (v1 css/cb-menu.css:73). */
+  indicator?: "radio" | "check";
   // The other variants' discriminants are forbidden on an action row, so a
   // miswired literal (e.g. `{ separator: true, label }`) can't masquerade as a
   // partial action — TS's union excess-property check otherwise lets a literal
@@ -138,10 +145,10 @@ function itemState(it: MenuItem): string {
 }
 
 // A row's label fills the line; the icon (if any) leads, the trailing slot
-// (check / chevron) hugs the right edge. v1 lays the icon-/submenu-/indicator
-// rows out as a flex row for exactly this — we apply it uniformly so the
-// trailing slot lines up. v1's menu has NO accelerator column, so an item's
-// `accel` is intentionally not rendered (label-only parity).
+// (check / chevron / indicator) hugs the right edge. v1 lays the
+// icon-/submenu-/indicator rows out as a flex row for exactly this — we apply
+// it uniformly so the trailing slot lines up. v1's menu has NO accelerator
+// column, so an item's `accel` is intentionally not rendered (label-only parity).
 const LABEL_STYLE: StyleObject = { flex: "1 1 auto" };
 const ICON_STYLE: StyleObject = { marginRight: "6px" };
 // The submenu chevron (v1 `.cb-context-menu-arrow`: 0.9em, 0.7 opacity).
@@ -151,23 +158,82 @@ const ARROW_STYLE: StyleObject = {
   fontSize: "0.9em",
   opacity: 0.7,
 };
-// The trailing check on a `current` row (v1 `.is-current::after`: a 0.9em
-// check mask at 0.7 opacity).
+// The trailing check on a `current` row without an indicator
+// (v1 `.is-current::after`: a 0.9em check mask at 0.7 opacity).
 const CHECK_STYLE: StyleObject = {
   marginLeft: "12px",
   flex: "0 0 auto",
   opacity: 0.7,
 };
 
+// Right-aligned indicator base (v1 cb-menu.css:75-83 `::after` block).
+// Sized 0.9em × 0.9em, masked SVG on currentColor. Opacity and maskImage are
+// set per-variant below.
+const INDICATOR_BASE: StyleObject = {
+  flex: "0 0 auto",
+  width: "0.9em",
+  height: "0.9em",
+  backgroundColor: "currentColor",
+};
+
+// Radio off: circle.svg @ 0.35 (v1 cb-menu.css:84-88).
+const INDICATOR_RADIO_OFF: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pixelarticons/circle.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pixelarticons/circle.svg) center/contain no-repeat",
+  opacity: 0.35,
+};
+// Radio on: radio-on.svg @ 1.0 (v1 cb-menu.css:89-93 — file lives in img/icons/pc/).
+const INDICATOR_RADIO_ON: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pc/radio-on.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pc/radio-on.svg) center/contain no-repeat",
+  opacity: 1,
+};
+// Check off: checkbox.svg @ 0.45 (v1 cb-menu.css:94-98).
+const INDICATOR_CHECK_OFF: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pixelarticons/checkbox.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pixelarticons/checkbox.svg) center/contain no-repeat",
+  opacity: 0.45,
+};
+// Check on: checkbox-on.svg @ 1.0 (v1 cb-menu.css:99-103).
+const INDICATOR_CHECK_ON: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pixelarticons/checkbox-on.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pixelarticons/checkbox-on.svg) center/contain no-repeat",
+  opacity: 1,
+};
+
+function indicatorStyle(indicator: "radio" | "check", current: boolean): StyleObject {
+  if (indicator === "radio") return current ? INDICATOR_RADIO_ON : INDICATOR_RADIO_OFF;
+  return current ? INDICATOR_CHECK_ON : INDICATOR_CHECK_OFF;
+}
+
 function MenuItemRow(it: MenuItem): ElementSpec {
   const state = itemState(it);
+  const hasIndicator = it.indicator != null;
   // The row is a flex line so the trailing slot right-aligns. menuItemRecipe
   // carries the padding/color/hover + the active-state branch.
-  const style: StyleObject = {
-    ...menuItemRecipe({ variant: state }),
-    display: "flex",
-    alignItems: "center",
-  };
+  // Indicator rows use space-between (v1 cb-menu.css:71) and suppress the
+  // recipe's current-state accent-bg (v1 cb-menu.css:73 "drop the .is-current
+  // row tint — indicator carries the state").
+  const recipeStyle = menuItemRecipe({ variant: state });
+  const style: StyleObject = hasIndicator
+    ? {
+        ...recipeStyle,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: "12px",
+        // v1 cb-menu.css:73: indicator rows drop the is-current accent-bg.
+        background: "transparent",
+      }
+    : {
+        ...recipeStyle,
+        display: "flex",
+        alignItems: "center",
+      };
 
   const children: WidgetTree[] = [];
   if (it.icon) {
@@ -178,10 +244,16 @@ function MenuItemRow(it: MenuItem): ElementSpec {
       {it.label}
     </Text>,
   );
-  // Trailing slot: a submenu chevron (presence of `items` IS the submenu
-  // marker), else the current-check. v1's menu has no accelerator column, so
-  // `accel` is never rendered (label-only parity).
-  if (it.items != null) {
+  // Trailing slot priority (mutually exclusive):
+  //   1. Indicator (radio/check) — state driven by `current`.
+  //   2. Submenu chevron — presence of `items` IS the submenu marker.
+  //   3. Current check — only for rows WITHOUT an indicator.
+  // v1's menu has no accelerator column; `accel` is never rendered.
+  if (it.indicator != null) {
+    children.push(
+      <Box style={indicatorStyle(it.indicator, !!it.current)} />,
+    );
+  } else if (it.items != null) {
     children.push(<Text style={ARROW_STYLE}>▸</Text>);
   } else if (it.current) {
     children.push(<Icon name="check" size={13} style={CHECK_STYLE} />);
@@ -194,6 +266,7 @@ function MenuItemRow(it: MenuItem): ElementSpec {
       data-state={state}
       data-current={it.current ? "" : undefined}
       data-disabled={it.disabled ? "" : undefined}
+      data-indicator={it.indicator ?? undefined}
       style={style}
       onClick={it.disabled ? undefined : () => it.onSelect()}
     >

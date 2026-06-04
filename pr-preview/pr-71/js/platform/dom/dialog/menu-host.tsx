@@ -13,6 +13,7 @@
 // (immediate) + ArrowRight to open, ArrowLeft to collapse; safe-zone triangle
 // prevents the parent from yanking a flyout as the cursor sweeps toward it.
 import { mountInBody } from "../renderer/renderer.ts";
+import { setMountHook } from "../renderer/host-hooks.ts";
 import { computePlacement } from "/js/shared/geometry/popover-placement.ts";
 import { registerPopup, closePopup } from "/js/runtime/boot/popup-registry.ts";
 import type { OpenMenuOpts } from "/js/platform/contract/dialog.ts";
@@ -203,7 +204,14 @@ function menuHostHighlight(el: HTMLElement, highlighted: boolean, _origState: st
   }
 }
 
-function renderMenu(items: MenuEntry[]): ElementSpec {
+// Render the menu panel from the canonical MenuEntry[] data. For each enabled
+// ACTION row, `captureRow(entry, el)` is invoked at realize-time via the
+// unforgeable `_mount` host hook — so the caller receives the realized row
+// element associated with its ORIGINAL MenuItem datum directly, never by
+// re-querying the DOM (no `querySelectorAll` round-trip; F5: model is not
+// rebuilt from the mount). Separators / headers / disabled rows are rendered but
+// not captured (they are not activatable nav items).
+function renderMenu(items: MenuEntry[], captureRow: (entry: MenuItem, el: HTMLElement) => void): ElementSpec {
   const rows: WidgetTree[] = items.map((entry) => {
     if (isSeparator(entry)) return <Box style={SEPARATOR_STYLE} />;
     if (isHeader(entry)) return <Box style={HEADER_STYLE}>{entry.header}</Box>;
@@ -215,15 +223,13 @@ function renderMenu(items: MenuEntry[]): ElementSpec {
     // disabled rows merge ITEM_DISABLED on top.
     const baseStyle: StyleObject = hasIndicator ? ITEM_INDICATOR_STYLE : ITEM_STYLE;
     const style: StyleObject = disabled ? { ...baseStyle, ...ITEM_DISABLED } : baseStyle;
-    // data-menu-item-action marks activatable rows so the keyboard helper can
-    // query them from the realized DOM after mount. data-current mirrors the
-    // menu.tsx declarative widget (MenuItemRow stamps data-current="") so the
-    // keyboard nav initial-highlight check (dataset["current"] !== undefined)
-    // correctly pre-selects a current:true item instead of always falling to
-    // index 0. data-has-submenu marks submenu-parent rows for flyout wiring.
-    // data-indicator prevents the ITEM_STYLE &[data-current] check from firing
-    // (the :not([data-indicator]) guard on that selector keeps them distinct).
-    return (
+    // data-menu-item-action marks activatable rows (CSS hook for the safe-zone
+    // :hover suppression selector). data-current mirrors the menu.tsx declarative
+    // widget so the keyboard nav initial-highlight pre-selects a current:true
+    // item. data-has-submenu marks submenu-parent rows. data-indicator prevents
+    // the ITEM_STYLE &[data-current] check from firing (the :not([data-indicator])
+    // guard keeps them distinct).
+    const rowSpec = (
       <Box
         role="menuitem"
         style={style}
@@ -242,6 +248,11 @@ function renderMenu(items: MenuEntry[]): ElementSpec {
           : null}
       </Box>
     );
+    // Capture the enabled action row's element at realize-time (the same set the
+    // old `querySelectorAll("[data-menu-item-action]")` recovered), keyed by its
+    // original MenuItem — no DOM re-query.
+    if (!disabled) setMountHook(rowSpec, (el) => captureRow(it, el));
+    return rowSpec;
   });
   return <Box role="menu" style={MENU_STYLE_WITH_SAFEZONE}>{rows}</Box>;
 }
@@ -269,30 +280,31 @@ interface FlyoutEntry {
 // root. Each openMenuAt call resets this stack on depth 0.
 let flyoutStack: FlyoutEntry[] = [];
 
-// Build the NavItem list from the realized menu DOM. Called after mountInBody
-// so we have real HTMLElements to attach mouse listeners to. Each row with
-// [data-menu-item-action] is an activatable row; its label is the attribute
-// value and its activate fn fires the same onSelect path as a click. Rows
-// with [data-has-submenu] get an `expand` function to open the flyout.
+// A captured (MenuItem datum, realized row element) pair — produced by
+// renderMenu's `_mount` hook at realize-time, in declaration order. This is the
+// data the NavItem list is built from: the original MenuItem + its element,
+// never re-derived by querying the DOM.
+interface CapturedRow {
+  entry: MenuItem;
+  el: HTMLElement;
+}
+
+// Build the NavItem list from the captured (entry, el) rows. Each row's
+// `activate` fires the same onSelect path as a click; submenu-parent rows get an
+// `expand` function to open the flyout. No DOM re-query — the rows already pair
+// each realized element with its original MenuItem (F5: model not rebuilt from
+// the mount).
 function buildNavItems(
-  menuEl: HTMLElement,
-  items: MenuEntry[],
+  rows: CapturedRow[],
+  panelEl: HTMLElement,
   onSelect: (it: MenuItem) => void,
   depth: number,
   rootId: string,
   ownerWindow: string | null,
   openedAt: number,
 ): NavItem[] {
-  // Walk actionable entries in declaration order — they correspond 1:1 with
-  // the [data-menu-item-action] elements in DOM order.
-  const actionable = items.filter(
-    (e): e is MenuItem => !isSeparator(e) && !isHeader(e) && e.disabled !== true,
-  );
-  const domRows = Array.from(menuEl.querySelectorAll<HTMLElement>("[data-menu-item-action]"));
   const navItems: NavItem[] = [];
-  for (let i = 0; i < Math.min(actionable.length, domRows.length); i++) {
-    const entry = actionable[i];
-    const el = domRows[i];
+  for (const { entry, el } of rows) {
     const subItems = entry.items ?? null;
 
     if (subItems != null) {
@@ -300,7 +312,7 @@ function buildNavItems(
       const openFlyout = (cursorPos: { x: number; y: number } | null): void => {
         openFlyoutAt({
           parentRowEl: el,
-          parentPanelEl: menuEl,
+          parentPanelEl: panelEl,
           depth: depth + 1,
           rootId,
           ownerWindow,
@@ -427,8 +439,10 @@ function openFlyoutAt(opts: {
     opts.parentRowEl.setAttribute("data-open", "");
     opts.parentRowEl.style.background = ITEM_OPEN_BG;
 
-    // Render and mount the flyout panel.
-    const handle = mountInBody(renderMenu(items));
+    // Render and mount the flyout panel. captureRow collects each enabled action
+    // row's (datum, element) at realize-time via the _mount hook — no DOM query.
+    const captured: CapturedRow[] = [];
+    const handle = mountInBody(renderMenu(items, (it, el) => captured.push({ entry: it, el })));
     const contentEl = handle.contentEl;
 
     // Position: right-start of the parent panel, top-aligned with parent row.
@@ -480,8 +494,8 @@ function openFlyoutAt(opts: {
     };
 
     const navItems = buildNavItems(
+      captured,
       contentEl,
-      items,
       flyoutOnSelect,
       opts.depth,
       opts.rootId,
@@ -566,13 +580,17 @@ export function openMenuAt(opts: OpenMenuOpts): { close: () => void } {
 
   const openedAt = performance.now();
 
-  const handle = mountInBody(renderMenu(opts.items));
+  // captureRow collects each enabled action row's (datum, element) at
+  // realize-time via the _mount hook — so the nav model is built from the
+  // original MenuEntry data + the captured elements, never re-queried from DOM.
+  const captured: CapturedRow[] = [];
+  const handle = mountInBody(renderMenu(opts.items, (it, el) => captured.push({ entry: it, el })));
   // contentEl is the realized styled Box — emotion &[data-state] selectors live
   // here. handle.el is the outer position:fixed wrapper (used for placement only).
   const contentEl = handle.contentEl;
 
-  // Build nav items from the realized DOM and snapshot pre-nav states.
-  const navItems = buildNavItems(contentEl, opts.items, onSelect, 0, id, opts.ownerWindow ?? null, openedAt);
+  // Build nav items from the captured rows + the panel element; snapshot states.
+  const navItems = buildNavItems(captured, contentEl, onSelect, 0, id, opts.ownerWindow ?? null, openedAt);
   snapshotNavStates(navItems);
 
   // Wire keyboard nav. onClose = doClose (the registry will dispose the

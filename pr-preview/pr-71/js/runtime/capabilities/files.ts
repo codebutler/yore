@@ -19,7 +19,7 @@ import { customDialog } from "/js/runtime/capabilities/dialog.ts";
 import { dirname } from "/js/runtime/capabilities/documents-util.ts";
 // Host realm: the picker OWNS the VFS listing + glyph resolution (the inert
 // FolderView renders entries/selected as data) — the same lift Filer does.
-import { list as vfsList, subscribe as vfsSubscribe } from "/legacy/vfs/index.js";
+import { list as vfsList, subscribe as vfsSubscribe, stat as vfsStat } from "/legacy/vfs/index.js";
 import { glyphForEntry } from "/legacy/icon-glyph.js";
 
 export interface PickPathOpts {
@@ -82,6 +82,15 @@ export function pickPath(opts: PickPathOpts = {}): Promise<string | null> {
           onNavigate: goTo,
           goUp,
           canGoUp: () => path() !== "/",
+          validateFolder: async (p: string): Promise<boolean> => {
+            try {
+              // oxlint-disable-next-line typescript/consistent-type-assertions
+              const s = (await vfsStat(p)) as { type?: string } | null;
+              return !!s && s.type === "folder";
+            } catch {
+              return false;
+            }
+          },
         }),
       }),
       FolderView({

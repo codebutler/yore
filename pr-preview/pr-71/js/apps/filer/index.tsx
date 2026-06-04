@@ -116,6 +116,18 @@ export function App() {
     const i = p.lastIndexOf("/");
     if (i > 0) goTo(p.slice(0, i));
   };
+  // PathBar's typed-path validation (it's inert; Filer owns VFS): true iff the
+  // path is an existing folder. A backend error / non-folder / typo → false.
+  const isFolder = async (p: string): Promise<boolean> => {
+    try {
+      // pc-os/vfs.stat re-exports the legacy stat (return typed any).
+      // oxlint-disable-next-line typescript/consistent-type-assertions
+      const s = (await stat(p)) as { type?: string } | null;
+      return !!s && s.type === "folder";
+    } catch {
+      return false;
+    }
+  };
 
   // Folder-tree sidebar controller (lazy-loads folders from the VFS). Selecting
   // a node navigates; reveal() expands the ancestors of the current path so the
@@ -382,6 +394,7 @@ export function App() {
             canGoBack={() => idx() > 0}
             canGoForward={() => idx() < hist().length - 1}
             canGoUp={() => path() !== "/"}
+            validateFolder={isFolder}
           />
           {() => viewToggle()}
           {() => findBtn()}

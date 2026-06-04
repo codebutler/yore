@@ -6,7 +6,7 @@
 import { Window, Box, FolderView, PathBar } from "pc-ui";
 import { createSignal, createEffect, onCleanup } from "solid";
 import type { FolderEntry } from "pc-ui";
-import { list, subscribe, glyphForEntry } from "pc-os/vfs";
+import { list, subscribe, glyphForEntry, stat } from "pc-os/vfs";
 
 export function App() {
   // History stack + cursor — the host owns history; PathBar just reports intent.
@@ -75,6 +75,15 @@ export function App() {
             canGoBack={() => idx() > 0}
             canGoForward={() => idx() < hist().length - 1}
             canGoUp={() => path() !== "/"}
+            validateFolder={async (p: string): Promise<boolean> => {
+              try {
+                // oxlint-disable-next-line typescript/consistent-type-assertions
+                const s = (await stat(p)) as { type?: string } | null;
+                return !!s && s.type === "folder";
+              } catch {
+                return false;
+              }
+            }}
           />
         </Box>
         <FolderView

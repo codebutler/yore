@@ -9,11 +9,13 @@
 import type { Renderer } from "./renderer.ts";
 import type { DialogHost, MenuHost } from "./dialog.ts";
 import type { VisualHost } from "./surfaces.ts";
+import type { OverlayHost } from "./overlay.ts";
 import type { WindowingHost } from "./windowing.ts";
 
 export type { Renderer, RenderNode, RenderSurface, CssScope, FloatHandle } from "./renderer.ts";
 export type { DialogHost, MenuHost, DialogConfig, DialogButton, DialogButtonVariant, OpenMenuOpts, PopupKind, MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "./dialog.ts";
 export type { VisualHost } from "./surfaces.ts";
+export type { OverlayHost, ToastOpts, ToastHandle } from "./overlay.ts";
 export type { WindowingHost, Geometry, DragBridge } from "./windowing.ts";
 
 /**
@@ -27,6 +29,7 @@ export interface Platform {
   readonly dialog: DialogHost;
   readonly menu: MenuHost;
   readonly visual: VisualHost;
+  readonly overlay: OverlayHost;
   readonly windowing: WindowingHost;
 }
 

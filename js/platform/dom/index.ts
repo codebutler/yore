@@ -1,15 +1,16 @@
 // THE single entry point that provides the DOM platform to the host.
 //
-// This file assembles every DOM implementation under js/platform/dom/ (the
-// renderer today; windowing + dialog + surfaces + input as each subsystem
-// migrates in) into one Platform object and registers it. Boot calls
-// provideDomPlatform() once before mounting anything; a canvas/native build calls
-// its sibling provider (js/platform/<target>/index.ts) instead — that one call is
-// the whole swap. HOST realm (DOM allowed).
+// This file assembles every DOM implementation under js/platform/dom/ (renderer,
+// dialog, menu, visual, overlay, windowing today; input as it migrates in) into
+// one Platform object and registers it. Boot calls provideDomPlatform() once
+// before mounting anything; a canvas/native build calls its sibling provider
+// (js/platform/<target>/index.ts) instead — that one call is the whole swap.
+// HOST realm (DOM allowed).
 import { realize, mountWidget, mountInBody } from "./renderer/renderer.ts";
 import { openDialog } from "./dialog/dialog-host.tsx";
 import { openMenuAt } from "./dialog/menu-host.tsx";
 import { startVisual, stopVisual, currentVisualId } from "./surfaces/visual-manager.ts";
+import { toast } from "./surfaces/overlay-engine.ts";
 import * as windowing from "./windowing/windows.ts";
 import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
 
@@ -22,6 +23,7 @@ const domPlatform: Platform = {
   dialog: { openDialog },
   menu: { openMenuAt },
   visual: { startVisual, stopVisual, currentVisualId },
+  overlay: { toast },
   windowing,
 };
 

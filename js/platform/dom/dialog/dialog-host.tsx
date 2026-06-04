@@ -19,6 +19,7 @@
 // Faithful to v1 js/dialog.js + css/cb-dialog.css (the .cb-dialog-body padding
 // / font-size, the button row gap/padding, the backdrop-click → cancel).
 import { mountWidget } from "/js/platform/dom/renderer/renderer.ts";
+import { setMountHook } from "/js/platform/dom/renderer/host-hooks.ts";
 import { makeEmotionInstance } from "/js/platform/dom/renderer/emotion-css.ts";
 import { adoptResetSheet } from "/js/platform/dom/renderer/base-sheets.ts";
 import { Window } from "/js/platform/dom/renderer/widgets/window.tsx";
@@ -57,6 +58,10 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
     let dispose: (() => void) | null = null;
     let offKeys: (() => void) | null = null;
     let sheetTeardown: (() => void) | null = null;
+    // Action-button elements captured at realize-time via the _mount hook (in
+    // render order), so the default-action focus targets the last one directly —
+    // no `querySelectorAll('[role="button"]')` round-trip to re-find what we built.
+    const buttonEls: HTMLElement[] = [];
 
     const settle = (value: unknown): void => {
       if (settled) return;
@@ -87,16 +92,20 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
           padding: "0 12px 12px",
         }}
       >
-        {cfg.buttons.map((b) => (
-          <Box
-            role="button"
-            tabIndex={0}
-            style={dialogButtonRecipe({ variant: b.variant ?? "default" })}
-            onClick={() => settle(b.value)}
-          >
-            {b.label}
-          </Box>
-        ))}
+        {cfg.buttons.map((b) => {
+          const btnSpec = (
+            <Box
+              role="button"
+              tabIndex={0}
+              style={dialogButtonRecipe({ variant: b.variant ?? "default" })}
+              onClick={() => settle(b.value)}
+            >
+              {b.label}
+            </Box>
+          );
+          setMountHook(btnSpec, (el) => buttonEls.push(el));
+          return btnSpec;
+        })}
       </Box>
     );
 
@@ -181,7 +190,9 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
       // action row's last [role="button"] is the primary/OK.
       requestAnimationFrame(() => {
         if (cfg.initialFocus === "input") {
-          // querySelector returns Element|null; narrow to the two concrete types
+          // The body input/textarea is CALLER-supplied (cfg.body), not built by
+          // this host — so it is found by querySelector, the one element the
+          // dialog legitimately does not own. Narrow to the two concrete types
           // that can match "input, textarea" — both carry a native .select().
           const field = shadow.querySelector("input, textarea");
           if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
@@ -190,12 +201,10 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
             return;
           }
         }
-        const buttons = shadow.querySelectorAll('[role="button"]');
-        // NodeList[n] is Element in DOM types (no undefined); guard both the
-        // out-of-bounds case (length === 0) and the HTMLElement subtype before
-        // calling .focus() (focus lives on HTMLElement, not Element).
-        const last = buttons.length > 0 ? buttons[buttons.length - 1] : null;
-        if (last instanceof HTMLElement) last.focus();
+        // Default action: focus the last action button (conventionally the
+        // primary), captured at realize-time — no DOM re-query.
+        const last = buttonEls.length > 0 ? buttonEls[buttonEls.length - 1] : null;
+        last?.focus();
       });
     });
   });

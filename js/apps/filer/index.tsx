@@ -295,7 +295,10 @@ export function App() {
   };
 
   const status = (): string => {
-    const items = `${count()} item${count() === 1 ? "" : "s"}`;
+    // In find mode the count is matches, not folder items (v1 statusbar noun flip).
+    const noun = find.isOpen() ? "match" : "item";
+    const plural = count() === 1 ? "" : find.isOpen() ? "es" : "s";
+    const items = `${count()} ${noun}${plural}`;
     const sc = selCount();
     return sc > 0 ? `${items}, ${sc} selected` : items;
   };

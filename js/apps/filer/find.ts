@@ -8,16 +8,19 @@
 //   // pass FolderView entries={() => find.results()}.
 //   find.open() / find.close() / find.isOpen()
 //
-// COMPARTMENT CONSTRAINT: app code has no setTimeout (SES globals = {console}).
-// v1 used setTimeout for debounce + walk yielding; here the walk yields
-// naturally at each `await vfsList` (a promise across the membrane), and a
-// monotonic token cancels a stale walk — so a fast typist's overlapping walks
-// resolve correctly without a debounce timer. The walk is capped + depth-bounded
-// so a search at "/" can't blow up the UI.
+// COMPARTMENT CONSTRAINT: app code has no setTimeout (SES globals = {console}) —
+// pc-os/time.timeout provides the host timer. Typing debounces the walk by 180ms
+// (v1 find.js DEBOUNCE_MS), so a fast typist kicks ONE walk after they pause, not
+// one per keystroke; Enter force-flushes the pending search immediately. A
+// monotonic token additionally cancels any stale in-flight walk. The walk is
+// result-capped + depth-bounded so a search at "/" can't blow up the UI.
 import { Box, Input, Icon, Text } from "pc-ui";
 import { createSignal } from "solid";
 import type { WidgetTree } from "pc-ui";
 import { list as vfsList } from "pc-os/vfs";
+import { timeout } from "pc-os/time";
+
+const DEBOUNCE_MS = 180;
 
 
 const MAX_RESULTS = 500;
@@ -102,6 +105,7 @@ const INPUT_STYLE = {
   "&:focus": { outline: "none", borderColor: "rgb(var(--c-accent) / 0.7)" },
 };
 const COUNT_STYLE = { flex: "0 0 auto", color: "rgb(var(--c-fg) / 0.6)", fontVariantNumeric: "tabular-nums" };
+const SCOPE_STYLE = { flex: "0 0 auto", color: "rgb(var(--c-fg) / 0.45)", whiteSpace: "nowrap" as const };
 const CLOSE_STYLE = {
   flex: "0 0 auto",
   display: "inline-flex",
@@ -120,6 +124,35 @@ export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFi
   const [results, setResults] = createSignal<FsEntry[] | null>(null);
   const [countText, setCountText] = createSignal<string>("");
   let token = 0;
+
+  // Debounce: a keystroke schedules the walk DEBOUNCE_MS later, replacing any
+  // pending one; Enter (or clearing the field) flushes immediately. `lastValue`
+  // is the latest input so the flush searches the current text.
+  let cancelDebounce: (() => void) | null = null;
+  let lastValue = "";
+  const cancelPending = (): void => {
+    if (cancelDebounce) {
+      cancelDebounce();
+      cancelDebounce = null;
+    }
+  };
+  const onType = (v: string): void => {
+    lastValue = v;
+    cancelPending();
+    // An empty field clears immediately (no point waiting to show "no search").
+    if (v.trim() === "") {
+      void runSearch("");
+      return;
+    }
+    cancelDebounce = timeout(DEBOUNCE_MS, () => {
+      cancelDebounce = null;
+      void runSearch(v);
+    });
+  };
+  const flush = (): void => {
+    cancelPending();
+    void runSearch(lastValue);
+  };
 
   const runSearch = async (raw: string): Promise<void> => {
     const q = raw.trim().toLowerCase();
@@ -167,6 +200,8 @@ export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFi
 
   const close = (): void => {
     token++; // invalidate any in-flight walk
+    cancelPending(); // drop a queued debounced walk
+    lastValue = "";
     setOpen(false);
     setResults(null);
     setCountText("");
@@ -191,21 +226,31 @@ export function createFilerFind(opts: { getCurrentPath: () => string }): FilerFi
       autofocus: true,
       "data-find-input": "",
       style: INPUT_STYLE,
-      onInput: (v: string) => void runSearch(v),
+      onInput: (v: string) => onType(v),
       onKeyDown: (e: KeyboardEvent) => {
         if (e.key === "Escape") {
           e.stopPropagation();
           e.preventDefault();
           close();
+        } else if (e.key === "Enter") {
+          // Force-flush the pending debounced search (v1 find.js:205-212).
+          e.stopPropagation();
+          e.preventDefault();
+          flush();
         }
       },
     });
+    // Scope hint: "in <folder>" tells the user the search is rooted at the
+    // current folder, not the whole VFS (v1 .cb-filer-find-scope).
+    const root = opts.getCurrentPath();
+    const scopeName = root === "/" ? "PC" : root.slice(root.lastIndexOf("/") + 1) || "/";
     const bar = Box({
       style: BAR_STYLE,
       "data-find-bar": "",
       children: [
         Icon({ name: "px-search", size: 14, style: { flex: "0 0 auto", color: "rgb(var(--c-fg) / 0.6)" } }),
         input,
+        Text({ style: SCOPE_STYLE, "data-find-scope": "", children: `in ${scopeName}` }),
         Text({ style: COUNT_STYLE, children: countText() }),
         closeBtn,
       ],

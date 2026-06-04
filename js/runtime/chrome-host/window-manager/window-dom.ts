@@ -124,19 +124,16 @@ export function createScrim(
     e.preventDefault();
     e.stopPropagation();
   };
-  scrim.addEventListener("pointerdown", swallow, true);
-  scrim.addEventListener("click", swallow, true);
-  // mousedown dismisses (desktop modals only — onDismiss is provided just for
-  // parentEl-null modals; sheet scrims pass none) AND swallows. The dismiss is
-  // FOLDED INTO this capture-phase handler on purpose: a separate bubble-phase
-  // listener on the same element would never fire, because this capture handler
-  // calls stopPropagation() (Chromium suppresses an element's own bubble-phase
-  // listeners once a capture-phase listener on it stops propagation). onDismiss
-  // is called with NO ARGS — the MouseEvent is intentionally withheld so no host
-  // DOM ref crosses the membrane. e.target === scrim mirrors v1
-  // dialog-host.js:40-43 (dismiss only a direct scrim mousedown).
+  // Dismiss + swallow on POINTERDOWN — the first event of a real click. It must
+  // be pointerdown, NOT mousedown: this handler's preventDefault() suppresses the
+  // compatibility mousedown (pointer-events spec), so an onDismiss wired to
+  // mousedown never fires on a real pointer-driven click (it only fired under a
+  // synthetic mousedown dispatch). onDismiss is called with NO ARGS — the event
+  // is intentionally withheld so no host DOM ref crosses the membrane.
+  // e.target === scrim mirrors v1 dialog-host.js:40-43 (dismiss only a direct
+  // scrim press, not a child bubble). Desktop modals provide onDismiss; sheets do not.
   scrim.addEventListener(
-    "mousedown",
+    "pointerdown",
     (e: Event): void => {
       if (onDismiss && e.target === scrim) onDismiss();
       e.preventDefault();
@@ -144,6 +141,8 @@ export function createScrim(
     },
     true,
   );
+  scrim.addEventListener("mousedown", swallow, true);
+  scrim.addEventListener("click", swallow, true);
   return scrim;
 }
 // Mount the scrim + fade it in on the next frame (opacity starts at 0).

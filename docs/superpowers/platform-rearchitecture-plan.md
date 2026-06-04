@@ -73,7 +73,7 @@ viewport) + `OverlayHost` in the contract; bind in `domPlatform`; the facades
 delegate via `activePlatform()`. Re-run escape-e2e → require BLOCKED (pointer +
 keyboard project host events; this is the escape-risk surface).
 
-### P4 — F7: first-class projection layer  [LOW-MED, SES-critical]
+### P4 — F7: first-class projection layer  [LOW-MED, SES-critical]  ✅ DONE d1693135
 Promote `SynthEvent` into `js/ui/types.ts` (canonical projected-event shape). Define
 a `Projection` contract (drawSurface/event/dragPayload/controller). Move the
 projectors out of `primitives-impl.ts` into `platform/dom/projection/`; expose via

@@ -22,6 +22,8 @@ export { DRAG_PATH_MIME } from "./dnd.ts";
 // Thin compositions over the primitives above. Each returns an inert ElementSpec.
 export { VStack, HStack, Grid } from "./widgets/stack.tsx";
 export type { StackProps, GridProps } from "./widgets/stack.tsx";
+export { Toast } from "./widgets/toast.tsx";
+export type { ToastProps, ToastAction } from "./widgets/toast.tsx";
 export { Label } from "./widgets/label.tsx";
 export type { LabelProps, LabelVariant, LabelSize } from "./widgets/label.tsx";
 export { Icon } from "./widgets/icon.tsx";

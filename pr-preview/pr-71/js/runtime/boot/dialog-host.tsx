@@ -24,7 +24,8 @@ import { adoptResetSheet } from "/js/runtime/renderer/base-sheets.ts";
 import { Window } from "/js/runtime/renderer/widgets/window.tsx";
 import { Box } from "/js/ui/primitives.ts";
 import { dialogButtonRecipe } from "/js/ui/recipes/dialog.ts";
-import { closeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
+import { closeWindow, activeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
+import { attachSheetGlue } from "/js/runtime/boot/sheet-host.ts";
 import type { WidgetTree } from "/js/ui/types.ts";
 
 // The action-row button look. v1 styles BOTH the Cancel and OK buttons with the
@@ -58,9 +59,17 @@ export interface DialogConfig {
 
 let dialogSeq = 0;
 
+// One sheet per parent window (D11): instanceKey → cancel fn for the currently
+// open sheet. Opening a second dialog while a window is focused cancels the prior.
+const openSheets = new Map<string, () => void>();
+
 export function openDialog(cfg: DialogConfig): Promise<unknown> {
   return new Promise((resolve) => {
     const key = `dialog:${++dialogSeq}`;
+    // Sheet mode (D4/D10): if a window is focused, the dialog attaches to it as a
+    // SHEET (sliding from its titlebar); with no focused window it's a centered
+    // desktop modal. Use ONLY the instanceKey string — the WindowEntry never leaves.
+    const parentKey: string | null = activeWindow()?.instanceKey ?? null;
     const host = document.createElement("div");
     document.body.appendChild(host);
     const shadow = host.attachShadow({ mode: "open" });
@@ -68,11 +77,14 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
     let settled = false;
     let dispose: (() => void) | null = null;
     let offKeys: (() => void) | null = null;
+    let sheetTeardown: (() => void) | null = null;
 
     const settle = (value: unknown): void => {
       if (settled) return;
       settled = true;
       offKeys?.();
+      sheetTeardown?.();
+      if (parentKey) openSheets.delete(parentKey);
       // Triggers the WM teardown (onBeforeClose guard, popModal, unregister,
       // el.remove, onClose). onClose → settle is a no-op now (settled=true).
       closeWindow(key);
@@ -128,7 +140,9 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
         title={cfg.title ?? ""}
         instanceKey={key}
         modal={true}
-        center={true}
+        center={parentKey == null}
+        sheet={parentKey ? { instanceKey: parentKey } : undefined}
+        noTitlebar={parentKey != null}
         // v1 dialogs are shrink-to-fit, clamped `min-width: 280px` (cb-dialog.css)
         // with the height following the body + action row — a confirm lands at
         // ~280×116 (the v1 shell-parity ref). v2 windows need explicit dims, so a
@@ -141,7 +155,7 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
         noResize={true}
         noTaskButton={true}
         onClose={() => settle(cfg.cancelValue)}
-        onScrimDismiss={() => settle(cfg.cancelValue)}
+        onScrimDismiss={parentKey == null ? () => settle(cfg.cancelValue) : undefined}
       >
         <Box style={{ display: "flex", flexDirection: "column", height: "100%" }}>
           {bodyWrap}
@@ -150,9 +164,23 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
       </Window>
     );
 
+    // D11: cancel any prior sheet on this parent, then claim the slot.
+    if (parentKey) {
+      openSheets.get(parentKey)?.();
+      openSheets.set(parentKey, () => settle(cfg.cancelValue));
+    }
+
     void adoptResetSheet(shadow).then(() => {
       const css = makeEmotionInstance(shadow);
       dispose = mountWidget(() => winSpec, shadow, css);
+
+      // Sheet glue (D4-D8): body-only dim + one-time parent slide + per-rAF
+      // follow + parent body inert. Runs after mount so the WM-registered els
+      // resolve. The sheet is NOT a WM-scrim modal — pushModal skips the scrim
+      // for parentKey-set entries, and the sheet host owns the dim.
+      if (parentKey) {
+        sheetTeardown = attachSheetGlue(key, parentKey, () => settle(cfg.cancelValue));
+      }
 
       // Esc → cancel, Enter → accept. Capture-phase document listener so it wins
       // over app handlers while the dialog is up (v1 used the keyboard broker).

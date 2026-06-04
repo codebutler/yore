@@ -441,13 +441,11 @@ export function pushModal(entry: ModalEntry): void {
   // exercises only the registry/`isBlockedByModal` bookkeeping, so guard on a
   // real document being present. onDismiss is only for desktop modals
   // (parentKey null) — sheet scrims do not dismiss on click.
-  if (typeof document !== "undefined") {
-    windows.pushScrim(
-      entry.id,
-      entry.parentKey,
-      z,
-      entry.parentKey === null ? entry.onDismiss : undefined,
-    );
+  // Desktop modals (parentKey null) get a full-viewport WM scrim. A SHEET
+  // (parentKey set) does NOT — the sheet host owns a body-only dim that tracks
+  // the parent each frame (a WM scrim sizes once and can't follow a parent drag).
+  if (typeof document !== "undefined" && entry.parentKey === null) {
+    windows.pushScrim(entry.id, null, z, entry.onDismiss);
   }
   emitChange();
 }
@@ -466,12 +464,13 @@ export function topModal(): ModalEntry | null {
 }
 
 // Is interaction with `instanceKey` blocked by an open modal? A desktop-level
-// modal (parentKey null) blocks everything; a sheet blocks only its parent
-// window (and is itself never blocked).
-export function isBlockedByModal(instanceKey: string): boolean {
+// modal (parentKey null) blocks every window. A SHEET (parentKey set) does NOT
+// block at the WM level — its parent stays draggable (so the sheet follows it)
+// and the rest of the desktop stays usable; a sheet's modality is its parent
+// BODY being inert (set by the sheet host), not a WM-wide block.
+export function isBlockedByModal(_instanceKey: string): boolean {
   for (const m of modals) {
     if (m.parentKey === null) return true;
-    if (m.parentKey === instanceKey) return true;
   }
   return false;
 }

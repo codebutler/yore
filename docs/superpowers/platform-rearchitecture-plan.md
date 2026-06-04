@@ -107,14 +107,26 @@ backend lands.
   swap-test becomes structurally real (a stub `NodeOps` could render the scene).
   escape-e2e → BLOCKED.
 
-### P6 — F5: extract the interaction models  [MED-HIGH]
-`MenuController` + `DialogController` own the agnostic state machines (flyout depth
-stack, safe-zone gating, hover-grace, keyboard-nav cursor, open/close cascade;
-dialog settle/resolve/focus-intent) over abstract surface ports (`MenuSurface`/
-`DialogSurface`: mount/measure/place/setState). KILL the DOM round-trip — the
-controller consumes the original `MenuEntry[]` data + handles the surface returns,
-never `querySelectorAll` to rebuild its own model. DOM hosts shrink to surface
-adapters. Controllers live in `js/runtime` (agnostic policy) or `js/shared`.
+### P6 — F5: extract the interaction models  [MED-HIGH]  ✅ DONE (menu)
+**MenuController ✅** (`js/runtime/chrome-host/menu-controller.ts` + `.test.ts`):
+the AGNOSTIC menu policy — flyout depth-stack, open/close cascade ordering,
+select→close→fire, depth-aware `closeSelf` (Esc/ArrowLeft), `notifyClosed`
+(out-of-band registry-close sync) — over a `MenuSurface` port (opaque
+`MenuPanelHandle`/`MenuRowHandle` + `MenuRowHooks`). No DOM, unit-tested with a
+stub surface (7 tests). The DOM round-trip is KILLED: the surface captures each
+row element at realize-time via the `_mount` hook and wires it to its ORIGINAL
+`MenuItem` datum — never `querySelectorAll` to rebuild the model. DOM
+`MenuSurface` (`js/platform/dom/dialog/menu-surface.tsx`) owns rendering +
+placement + safe-zone + row/keyboard wiring + popup-registry; `menu-host.tsx`
+shrinks to `openMenuAt` = createDomMenuSurface + openMenu(controller). Verified:
+`scripts/visual/menu-e2e.mjs` 23/23 live (real mouse+keyboard: leaf-click, Esc,
+click-outside, pointerdown/hover/keyboard flyout-open, 3-deep nesting, sibling
+cascade, depth-aware Esc cascade, disabled inert); escape-e2e BLOCKED;
+adversarial review clean (zero behavioral regressions vs the original).
+**DialogController DEFERRED** (lower value — the dialog host is already a thin
+modal-Window wrapper with no flyout-stack / safe-zone / keyboard-cursor state
+machine to extract; revisit if a second backend lands or the dialog host grows
+agnostic policy worth porting).
 
 ### P7 — F6 + F2-cat3: windowing + stateful widgets  [MED]  ✅ DONE
 **F6 ✅ 408c0e2f** (WindowEntry holds no DOM; el→WindowingHost.hostEl; attention

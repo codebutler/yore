@@ -33,7 +33,7 @@
 //   Event is named in any exported signature or passed across the seam.
 import { makeDrawSurface } from "/js/platform/dom/renderer/primitives-impl.ts";
 import type { DrawSurface } from "/js/ui/types.ts";
-import { startVisual, stopVisual } from "/js/platform/dom/surfaces/visual-manager.ts";
+import { activePlatform } from "/js/platform/contract/index.ts";
 
 /** {w,h} backing-store size in CSS pixels (after DPR scaling). */
 export interface VisualSize {
@@ -94,7 +94,7 @@ export function mount(opts: VisualMountOpts): VisualSurface {
   // Start the visual via visual-manager.ts — same path launch-visual.ts uses.
   // The stopFn here is a no-op because the canvas lifecycle is owned by this
   // VisualSurface (unmount() tears it down), not by visual-manager's stop().
-  const canvas = startVisual("chrome-desktop", kind, () => {
+  const canvas = activePlatform().visual.startVisual("chrome-desktop", kind, () => {
     // Called by visual-manager if another visual displaces this one.
     resizeListeners.length = 0;
     ro.disconnect();
@@ -153,7 +153,7 @@ export function mount(opts: VisualMountOpts): VisualSurface {
       unmounted = true;
       ro.disconnect();
       resizeListeners.length = 0;
-      stopVisual();
+      activePlatform().visual.stopVisual();
     },
   };
 }

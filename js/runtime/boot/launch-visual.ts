@@ -17,7 +17,7 @@
 import { loadCompartmentModule } from "./compartment-loader.ts";
 import { buildModuleMap } from "./module-map.ts";
 import { buildCanvasFacade } from "/js/runtime/capabilities/canvas.ts";
-import { startVisual, stopVisual, currentVisualId } from "/js/platform/dom/surfaces/visual-manager.ts";
+import { activePlatform } from "/js/platform/contract/index.ts";
 
 /** The surface a visual-kind App() factory returns (inert value, compartment-safe). */
 interface VisualInstance {
@@ -121,7 +121,7 @@ export async function launchVisual(id: string, kind: "wallpaper" | "saver"): Pro
   // Mount the canvas + enforce mutual exclusion. startVisual appends the canvas
   // at the correct z-index, hides the blueprint grid for wallpapers, and returns
   // the canvas element.
-  const canvas = startVisual(id, kind, () => inst.stop());
+  const canvas = activePlatform().visual.startVisual(id, kind, () => inst.stop());
 
   // NOW wire the real facade methods into the live namespace object. The app's
   // closure over `canvasNs` will see these when start() calls getSize()/redraw().
@@ -134,9 +134,15 @@ export async function launchVisual(id: string, kind: "wallpaper" | "saver"): Pro
     inst.start();
   } catch (err) {
     // start() failed — clean up the canvas + restore the grid.
-    stopVisual();
+    activePlatform().visual.stopVisual();
     throw err;
   }
 }
 
-export { stopVisual, currentVisualId };
+// Re-exported for boot's __pcBoot bridge — delegate to the active platform.
+export function stopVisual(): void {
+  activePlatform().visual.stopVisual();
+}
+export function currentVisualId(): string | null {
+  return activePlatform().visual.currentVisualId();
+}

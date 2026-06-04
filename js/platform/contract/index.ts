@@ -7,17 +7,24 @@
 // no DOM — it is value-DOM-banned like js/ui, so a target's concrete node types
 // never leak into the contract.
 import type { Renderer } from "./renderer.ts";
+import type { DialogHost, MenuHost } from "./dialog.ts";
+import type { VisualHost } from "./surfaces.ts";
 
 export type { Renderer, RenderNode, RenderSurface, CssScope, FloatHandle } from "./renderer.ts";
+export type { DialogHost, MenuHost, DialogConfig, DialogButton, DialogButtonVariant, OpenMenuOpts, MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "./dialog.ts";
+export type { VisualHost } from "./surfaces.ts";
 
 /**
  * Every host service a platform target provides, assembled by its provider into
  * one object. Grows as subsystems migrate into platform/<target>/:
- *   windowing (geometry/scrim/drag) · dialog/menu · visual/overlay · pointer/
- *   keyboard/viewport — each a sub-interface in platform/contract/.
+ *   windowing (geometry/scrim/drag) · pointer/keyboard/viewport · overlay —
+ *   each a sub-interface in platform/contract/.
  */
 export interface Platform {
   readonly renderer: Renderer;
+  readonly dialog: DialogHost;
+  readonly menu: MenuHost;
+  readonly visual: VisualHost;
 }
 
 let active: Platform | null = null;

@@ -14,7 +14,7 @@
 // confirmDialog(message, {title, okLabel, cancelLabel}), promptDialog(message,
 // {title, defaultValue, placeholder, okLabel, cancelLabel, trim}), customDialog
 // ({title, body, okLabel, cancelLabel, cancel, width, height}).
-import { openDialog } from "/js/platform/dom/dialog/dialog-host.tsx";
+import { activePlatform } from "/js/platform/contract/index.ts";
 import { Box, Text, Input } from "/js/ui/primitives.ts";
 import type { WidgetTree } from "/js/ui/types.ts";
 
@@ -23,7 +23,7 @@ export interface AlertOpts {
   okLabel?: string;
 }
 export function alertDialog(message: string, opts: AlertOpts = {}): Promise<void> {
-  return openDialog({
+  return activePlatform().dialog.openDialog({
     title: opts.title ?? "Alert",
     body: Text({ children: message ?? "" }),
     buttons: [{ label: opts.okLabel ?? "OK", value: undefined, variant: "primary" }],
@@ -38,7 +38,7 @@ export interface ConfirmOpts {
   cancelLabel?: string;
 }
 export function confirmDialog(message: string, opts: ConfirmOpts = {}): Promise<boolean> {
-  return openDialog({
+  return activePlatform().dialog.openDialog({
     title: opts.title ?? "Confirm",
     body: Text({ children: message ?? "" }),
     buttons: [
@@ -65,7 +65,7 @@ export function customDialog(opts: CustomOpts): Promise<boolean> {
   const buttons: { label: string; value: unknown; variant?: "primary" | "default" }[] = [];
   if (opts.cancel !== false) buttons.push({ label: opts.cancelLabel ?? "Cancel", value: false });
   buttons.push({ label: opts.okLabel ?? "OK", value: true, variant: "primary" });
-  return openDialog({
+  return activePlatform().dialog.openDialog({
     title: opts.title ?? "",
     body: opts.body,
     buttons,
@@ -105,7 +105,7 @@ export function promptDialog(message: string, opts: PromptOpts = {}): Promise<st
     }),
   );
   const body = Box({ style: { display: "flex", flexDirection: "column", gap: "8px" }, children });
-  return openDialog({
+  return activePlatform().dialog.openDialog({
     title: opts.title ?? "",
     body,
     buttons: [

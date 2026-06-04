@@ -7,6 +7,9 @@
 // its sibling provider (js/platform/<target>/index.ts) instead — that one call is
 // the whole swap. HOST realm (DOM allowed).
 import { realize, mountWidget, mountInBody } from "./renderer/renderer.ts";
+import { openDialog } from "./dialog/dialog-host.tsx";
+import { openMenuAt } from "./dialog/menu-host.tsx";
+import { startVisual, stopVisual, currentVisualId } from "./surfaces/visual-manager.ts";
 import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
 
 /**
@@ -15,6 +18,9 @@ import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts
  */
 const domPlatform: Platform = {
   renderer: { realize, mountWidget, mountInBody },
+  dialog: { openDialog },
+  menu: { openMenuAt },
+  visual: { startVisual, stopVisual, currentVisualId },
 };
 
 /** Provide the DOM platform to the host — the single injection point boot wires. */

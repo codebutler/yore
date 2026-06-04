@@ -19,24 +19,13 @@
 // Faithful to v1 js/dialog.js + css/cb-dialog.css (the .cb-dialog-body padding
 // / font-size, the button row gap/padding, the backdrop-click → cancel).
 import { mountWidget } from "/js/platform/dom/renderer/renderer.ts";
-import { setMountHook } from "/js/platform/dom/renderer/host-hooks.ts";
 import { makeEmotionInstance } from "/js/platform/dom/renderer/emotion-css.ts";
 import { adoptResetSheet } from "/js/platform/dom/renderer/base-sheets.ts";
-import { Window } from "/js/platform/dom/renderer/widgets/window.tsx";
-import { Box } from "/js/ui/primitives.ts";
-import { dialogButtonRecipe } from "/js/ui/recipes/dialog.ts";
+import { DialogWindow } from "/js/ui/widgets/dialog-window.tsx";
 import { closeWindow, activeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
 import { attachSheetGlue } from "/js/platform/dom/dialog/sheet-host.ts";
 import { createDialogSession, type DialogSurface } from "/js/runtime/chrome-host/dialog-controller.ts";
 import type { DialogConfig } from "/js/platform/contract/dialog.ts";
-
-// The action-row button look. v1 styles BOTH the Cancel and OK buttons with the
-// same `.cb-dialog-btn` (css/cb-dialog.css) — only the affirmative one adds
-// `.primary`. So a dialog button is rendered through dialogButtonRecipe (the
-// shared v1-`.cb-dialog-btn` port) with a `primary` variant for the default
-// action, NOT the generic Button widget (whose `default` md geometry — 14px /
-// 3px 12px — is narrower than v1's 15px / 3px 16px / 72px-min Cancel button).
-// DialogConfig / DialogButton / DialogButtonVariant are the contract's types.
 
 let dialogSeq = 0;
 
@@ -54,10 +43,6 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
     let dispose: (() => void) | null = null;
     let offKeys: (() => void) | null = null;
     let sheetTeardown: (() => void) | null = null;
-    // Action-button elements captured at realize-time via the _mount hook (in
-    // render order), so the default-action focus targets the last one directly —
-    // no `querySelectorAll('[role="button"]')` round-trip to re-find what we built.
-    const buttonEls: HTMLElement[] = [];
 
     // The DOM teardown the agnostic DialogController drives on settle. The
     // resources (dispose/offKeys/sheetTeardown) are late-bound below at mount;
@@ -81,80 +66,20 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
     });
     const settle = session.settle;
 
-    // v1 `.cb-dialog-buttons` (cb-dialog.css:64-67 + .cb-actions base): a
-    // right-aligned, center-cross-axis flex row, gap 8px, padding 0 12px 12px.
-    // Each button is a `.cb-dialog-btn` (the default action also `.primary`),
-    // rendered via dialogButtonRecipe so its 15px / 3px-16px / 72px-min sizing
-    // and the OK focus ring match v1.
-    const buttonRow = (
-      <Box
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "flex-end",
-          gap: "8px",
-          padding: "0 12px 12px",
-        }}
-      >
-        {cfg.buttons.map((b) => {
-          const btnSpec = (
-            <Box
-              role="button"
-              tabIndex={0}
-              style={dialogButtonRecipe({ variant: b.variant ?? "default" })}
-              onClick={() => settle(b.value)}
-            >
-              {b.label}
-            </Box>
-          );
-          setMountHook(btnSpec, (el) => buttonEls.push(el));
-          return btnSpec;
-        })}
-      </Box>
-    );
-
-    const bodyWrap = (
-      <Box
-        style={{
-          padding: "16px 16px 18px",
-          fontSize: "17px",
-          lineHeight: "1.3",
-          whiteSpace: "pre-wrap",
-          flex: "1 1 auto",
-        }}
-      >
-        {cfg.body}
-      </Box>
-    );
-
-    const winSpec = (
-      <Window
-        title={cfg.title ?? ""}
-        instanceKey={key}
-        modal={true}
-        center={parentKey == null}
-        sheet={parentKey ? { instanceKey: parentKey } : undefined}
-        noTitlebar={parentKey != null}
-        // v1 dialogs are shrink-to-fit, clamped `min-width: 280px` (cb-dialog.css)
-        // with the height following the body + action row — a confirm lands at
-        // ~280×116 (the v1 shell-parity ref). v2 windows need explicit dims, so a
-        // dialog with no caller-set size defaults to that measured v1 box.
-        width={cfg.width ?? 280}
-        height={cfg.height ?? 116}
-        noMinimize={true}
-        noMaximize={true}
-        noCollapse={true}
-        noResize={true}
-        noTaskButton={true}
-        onClose={() => settle(cfg.cancelValue)}
-        onScrimDismiss={parentKey == null ? () => settle(cfg.cancelValue) : undefined}
-      >
-        <Box style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-          {bodyWrap}
-          {buttonRow}
-        </Box>
-      </Window>
-    );
+    // The inert dialog spec (modal/sheet Window + body + action-button row) is a
+    // js/ui widget; this host only realizes it + drives the session. The default
+    // button carries data-dialog-default for the post-mount focus query.
+    const winSpec = DialogWindow({
+      title: cfg.title ?? "",
+      body: cfg.body,
+      buttons: cfg.buttons,
+      width: cfg.width ?? 280,
+      height: cfg.height ?? 116,
+      instanceKey: key,
+      parentKey,
+      cancelValue: cfg.cancelValue,
+      onSettle: settle,
+    });
 
     void adoptResetSheet(shadow).then(() => {
       const css = makeEmotionInstance(shadow);
@@ -197,10 +122,10 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
             return;
           }
         }
-        // Default action: focus the last action button (conventionally the
-        // primary), captured at realize-time — no DOM re-query.
-        const last = buttonEls.length > 0 ? buttonEls[buttonEls.length - 1] : null;
-        last?.focus();
+        // Default action: focus the button DialogWindow marked data-dialog-default
+        // (the last/primary), so its dashed focus ring shows (v1 confirm/alert).
+        const def = shadow.querySelector("[data-dialog-default]");
+        if (def instanceof HTMLElement) def.focus();
       });
     });
   });

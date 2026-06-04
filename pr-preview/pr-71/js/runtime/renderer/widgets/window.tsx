@@ -1,24 +1,20 @@
-// The `Window` widget — v1's cb-window + app-mount + window-actions chrome,
-// expressed in the pc-ui v2 inert-spec model.
+// The `Window` widget — the pc-ui v2 inert-spec window chrome. HOST REALM: the
+// window's INTERACTION (drag/resize/min/max/close, modal scrim, window-manager
+// registration) genuinely needs the realized node, but the widget still returns
+// an INERT ElementSpec — the renderer's realize() remains the sole
+// DOM-creation seam. The node is handed back to the host-side wiring through
+// the `_mount` host-callback attr (see primitives-impl.ts); no DOM node ever
+// crosses into the app compartment.
 //
-// HOST REALM: lives under js/lib/pc-ui-dom/** (the one DOM-exempt seam besides
-// js/system/**), because the window's INTERACTION (drag/resize/min/max/close,
-// modal scrim, window-manager registration) genuinely needs the realized node.
-// But the widget still returns an INERT ElementSpec — the renderer's realize()
-// remains the sole DOM-creation seam. The node is handed back to the host-side
-// wiring through the `_mount` host-callback attr (see primitives-impl.ts); no
-// DOM node ever crosses into the app compartment.
-//
-// SCOPE: identity/geometry/caching/chrome-opts/keyboard prop surface (spec
-// §"Window chrome"), titlebar render, drag (titlebar / dragAnywhere), resize
-// (+resizeY-only), minimize/maximize/close, the no* flags,
-// utility/sticky/alwaysOnTop/modal/sheet, lifecycle hooks (onClose/
-// onBeforeClose/onFileDrop/onActivate/onDeactivate), captureKeyboard wiring, and
-// (Step 6) cluster/dock wiring: a CLUSTERED window (props.group set) renders its
-// frame with tag `cb-window` (so the carried window-clusters.js selectors find
-// it) and its host-side wiring stamps the carried attribute shape via the
-// clusters adapter + cascades close through the cluster. AppRoot is its own
-// widget (js/lib/pc-ui/widgets/app-root.ts, Step 7).
+// SCOPE: identity/geometry/caching/chrome-opts/keyboard prop surface,
+// titlebar render, drag (titlebar / dragAnywhere), resize (+resizeY-only),
+// minimize/maximize/close, the no* flags, utility/sticky/alwaysOnTop/modal/
+// sheet, lifecycle hooks (onClose/onBeforeClose/onFileDrop/onActivate/
+// onDeactivate/onScrimDismiss), captureKeyboard wiring, and cluster/dock
+// wiring: a CLUSTERED window (props.group set) renders its frame with tag
+// `cb-window` (so the carried window-clusters.js selectors find it) and its
+// host-side wiring stamps the carried attribute shape via the clusters adapter
+// + cascades close through the cluster.
 //
 // The flag→attr/style RESOLUTION is a pure function (`resolveWindowChrome`) so
 // it is bun-testable without a DOM; the DOM-coupled wiring (`wireWindow`) is
@@ -126,7 +122,7 @@ export interface WindowProps {
   minimized?: boolean;
   minId?: string;
 
-  // Cluster + dock (forwarded to the WM entry; full adapter is Step 6)
+  // Cluster + dock (forwarded to the WM entry)
   dockTo?: string;
   dockSide?: "top" | "bottom" | "left" | "right";
   dockAlign?: "start" | "center" | "end";
@@ -154,6 +150,10 @@ export interface WindowProps {
   onFileDrop?: (files: Array<{ path: string; name: string; blob: Blob }>) => void;
   onActivate?: () => void;
   onDeactivate?: () => void;
+  // Called with NO ARGS when the user mousedowns directly on the modal scrim.
+  // Desktop modals only (modal: true, no sheet parent). Matches v1 dialog-host.js
+  // backdrop-click dismiss. The MouseEvent is intentionally not forwarded.
+  onScrimDismiss?: () => void;
 
   // Keyboard
   captureKeyboard?: boolean;
@@ -338,10 +338,10 @@ function freshId(): string {
 }
 
 // ── Frame style ──────────────────────────────────────────────────────────────
-// All chrome colors come from the `--cb-*` custom properties (spec §AppRoot
-// chrome props), which inherit through the shadow boundary from :root and are
-// overridable per-app by AppRoot (Step 7). We provide fallbacks via var(--cb-x,
-// <token-default>) so a window renders correctly with no AppRoot override.
+// All chrome colors come from the `--cb-*` custom properties, which inherit
+// through the shadow boundary from :root and are overridable per-app by
+// AppRoot. We provide fallbacks via var(--cb-x, <token-default>) so a window
+// renders correctly with no AppRoot override.
 // Collapse/shade easing (v1 css/cb-window.css `.settling` block).
 const SETTLE_EASE = "cubic-bezier(0.2, 0.85, 0.3, 1)";
 const SETTLE_DUR = "0.16s";
@@ -923,7 +923,7 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     el.setAttribute("data-dirty", "");
   }
 
-  // Cluster/dock (Step 6): stamp the carried-code attribute shape so
+  // Cluster/dock: stamp the carried-code attribute shape so
   // window-clusters.js can find + place this member, then reflow the group so
   // a freshly-mounted subordinate snaps to its dock target. Cluster moves on
   // drag/activate are driven by the WM's reflowCluster bridge.
@@ -1049,7 +1049,11 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     if (c.documentTitle) wireDocumentTitle(el, props);
   });
   if (c.modal) {
-    pushModal({ id: c.instanceKey, parentKey: props.sheet?.instanceKey ?? null });
+    pushModal({
+      id: c.instanceKey,
+      parentKey: props.sheet?.instanceKey ?? null,
+      onDismiss: props.onScrimDismiss,
+    });
   }
   if (props.captureKeyboard) wireCaptureKeyboard(el, c, props);
 }

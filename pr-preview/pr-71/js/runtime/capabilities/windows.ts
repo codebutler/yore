@@ -1,15 +1,5 @@
 // pc-os/windows — host capability for per-window DOM mechanics, keyed by the
-// window's instanceKey.
-//
-// Stage 2 of the WM → compartment migration
-// (docs/superpowers/wm-compartment-migration-plan.md): the window manager's
-// decision logic calls these keyed ops instead of touching `el` directly, so a
-// later stage can run that logic in a no-DOM compartment that consumes THIS
-// capability through the module map — the el never crosses the membrane, only a
-// string key + plain-number rects. The renderer's Window widget (the legitimate
-// host-realm DOM owner) registers each realized frame here via register(key, el).
-//
-// Layered over the el-level primitives in
+// window's instanceKey. Layered over the el-level primitives in
 // js/runtime/chrome-host/window-manager/window-dom.ts: this module owns the
 // key→el map and delegates each op to a primitive. Ops on an unregistered key
 // no-op (the decision layer may reference a key whose frame was already torn
@@ -98,10 +88,17 @@ const scrims = new Map<string, HTMLElement>();
 /**
  * Create + mount the pointer-blocking scrim for a modal. `parentKey` null →
  * full-viewport (desktop modal); else it covers the parent window's rect.
+ * `onDismiss` (optional, desktop modals only): called with NO ARGS when the
+ * user mousedowns directly on the scrim — cancels the dialog (v1 parity).
  */
-export function pushScrim(id: string, parentKey: string | null, z: number): void {
+export function pushScrim(
+  id: string,
+  parentKey: string | null,
+  z: number,
+  onDismiss?: () => void,
+): void {
   const parentEl = parentKey ? (els.get(parentKey) ?? null) : null;
-  const scrim = dom.createScrim(id, parentEl, z);
+  const scrim = dom.createScrim(id, parentEl, z, onDismiss);
   scrims.set(id, scrim);
   dom.mountScrim(scrim);
 }

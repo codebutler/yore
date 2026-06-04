@@ -1,13 +1,6 @@
 // Window DOM mechanics (HOST realm) — every el-touching operation the window
-// manager performs, isolated from its decision logic.
-//
-// Stage 1 of the WM → compartment migration
-// (docs/superpowers/wm-compartment-migration-plan.md): the decision logic in
-// index.ts now routes ALL element manipulation through these functions instead
-// of touching `el` inline, so a later stage can place a key-keyed capability
-// boundary in front of them and run the decision logic in a no-DOM compartment.
-// Pure relocation — no behaviour change. DOM is allowed here (the DOM-ban lint
-// exempts js/runtime/**).
+// manager performs, isolated from its decision logic. DOM is allowed here
+// (the DOM-ban lint exempts js/runtime/**).
 
 /** A window frame's inline geometry — captured for the maximize round-trip. */
 export interface Geometry {
@@ -92,7 +85,16 @@ export function setGripVisible(el: HTMLElement, visible: boolean): void {
 // the live rect, falling back to the parent's inline geometry pre-paint. The
 // scrim sits one z below its own modal so it traps everything beneath the modal
 // without occluding the modal surface.
-export function createScrim(id: string, parentEl: HTMLElement | null, z: number): HTMLElement {
+// onDismiss (optional): called with NO ARGS when the user mousedowns directly on
+// the scrim (not a child bubble). For desktop modals this cancels the dialog —
+// matching v1 dialog-host.js:40-43 (`e.target === host → onDismiss()`). The
+// MouseEvent is never passed (host DOM ref must not cross the membrane).
+export function createScrim(
+  id: string,
+  parentEl: HTMLElement | null,
+  z: number,
+  onDismiss?: () => void,
+): HTMLElement {
   const scrim = document.createElement("div");
   scrim.setAttribute("data-modal-scrim", id);
   scrim.style.zIndex = String(z - 1);
@@ -123,8 +125,25 @@ export function createScrim(id: string, parentEl: HTMLElement | null, z: number)
     e.stopPropagation();
   };
   scrim.addEventListener("pointerdown", swallow, true);
-  scrim.addEventListener("mousedown", swallow, true);
   scrim.addEventListener("click", swallow, true);
+  // mousedown dismisses (desktop modals only — onDismiss is provided just for
+  // parentEl-null modals; sheet scrims pass none) AND swallows. The dismiss is
+  // FOLDED INTO this capture-phase handler on purpose: a separate bubble-phase
+  // listener on the same element would never fire, because this capture handler
+  // calls stopPropagation() (Chromium suppresses an element's own bubble-phase
+  // listeners once a capture-phase listener on it stops propagation). onDismiss
+  // is called with NO ARGS — the MouseEvent is intentionally withheld so no host
+  // DOM ref crosses the membrane. e.target === scrim mirrors v1
+  // dialog-host.js:40-43 (dismiss only a direct scrim mousedown).
+  scrim.addEventListener(
+    "mousedown",
+    (e: Event): void => {
+      if (onDismiss && e.target === scrim) onDismiss();
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true,
+  );
   return scrim;
 }
 // Mount the scrim + fade it in on the next frame (opacity starts at 0).

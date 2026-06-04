@@ -2,7 +2,7 @@
 // SES module map. Drop-in replacements for window.alert/confirm/prompt with the
 // SAME return contracts (alert → void; confirm → boolean; prompt → string|null),
 // plus customDialog for a rich body. Thin curated facade over the host dialog
-// engine (js/system/dialog-host.ts openDialog → a modal Window).
+// engine (openDialog → a modal Window).
 //
 // Host-instantiated (browser-only: dialog-host touches the DOM / window-manager),
 // so this module is NOT headless-importable — its correctness is verified in the
@@ -14,7 +14,7 @@
 // confirmDialog(message, {title, okLabel, cancelLabel}), promptDialog(message,
 // {title, defaultValue, placeholder, okLabel, cancelLabel, trim}), customDialog
 // ({title, body, okLabel, cancelLabel, cancel, width, height}).
-import { openDialog } from "/js/runtime/boot/dialog-host.ts";
+import { openDialog } from "/js/runtime/boot/dialog-host.tsx";
 import { Box, Text, Input } from "/js/ui/primitives.ts";
 import type { WidgetTree } from "/js/ui/types.ts";
 

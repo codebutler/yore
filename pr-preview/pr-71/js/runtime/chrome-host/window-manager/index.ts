@@ -1,22 +1,12 @@
-// pc-ui v2 window manager (host realm).
-//
-// Owns the cross-window state that no single Window widget can: the focus /
-// activation stack, per-band z-order assignment, the activate/deactivate hook
-// firing, the modal & sheet host registry, and the global host-realm
-// composedPath() drag handlers (titlebar drags originate inside per-window
-// shadow roots, so the document-level pointer handlers must walk composedPath()
-// to find the owning Window — see CLAUDE.md §Shadow DOM).
-//
-// HOST REALM: this file lives under js/system/**, so DOM is permitted (the
-// DOM-ban lint exempts it). App/widget code never imports this; the Window
-// WIDGET impl (js/lib/pc-ui-dom/widgets/window.ts, Task 8 Step 3+) registers
-// each realized window here and drives activation through `activate()`.
-//
-// Windows are keyed by their stable `instanceKey` (the v2 identity — matches
-// the mountWindow instanceKey/singleton model), NOT by DOM element identity, so
-// a window can be re-realized (re-mount) under the same key and keep its place
-// in the stack. The pure ordering/banding math is in ./focus-stack.ts and is
-// bun-tested there; this module is the DOM-coupled orchestration around it.
+// pc-ui v2 window manager (host realm). Owns the cross-window state that no
+// single Window widget can: the focus / activation stack, per-band z-order
+// assignment, the activate/deactivate hook firing, the modal & sheet host
+// registry, and the global host-realm composedPath() drag handlers (titlebar
+// drags originate inside per-window shadow roots, so the document-level pointer
+// handlers must walk composedPath() to find the owning Window — see CLAUDE.md
+// §Shadow DOM). Windows are keyed by their stable `instanceKey`, NOT by DOM
+// element identity. The pure ordering/banding math is in ./focus-stack.ts and
+// is bun-tested there; this module is the DOM-coupled orchestration around it.
 
 import {
   Z,
@@ -31,9 +21,8 @@ import {
 
 // pc-os/windows — the keyed window-DOM capability. ALL window DOM mechanics
 // (z/active/attention/geometry/display/grip/reads + the modal scrim + the
-// document drag bridge) route through it by instanceKey — this module touches NO
-// `el` directly, the inert boundary a later stage's no-DOM WM compartment
-// consumes through the module map.
+// document drag bridge) route through it by instanceKey — this module touches
+// no `el` directly.
 import * as windows from "/js/runtime/capabilities/windows.ts";
 
 export { Z };
@@ -65,7 +54,7 @@ export interface WindowEntry {
   onActivate?: () => void;
   onDeactivate?: () => void;
   // App key-handler bridge: refreshed on activation (capture-phase shortcut
-  // priority, Task 8 Step 5). Stored opaque; the Window widget owns wiring.
+  // priority). Stored opaque; the Window widget owns wiring.
   keyHandler?: ((e: KeyboardEvent) => boolean) | null;
   // Programmatic close: the Window widget's own close() (runs onBeforeClose →
   // popModal → cluster cascade → unregister → el.remove → onClose). Stored so a
@@ -73,7 +62,7 @@ export interface WindowEntry {
   // action) can trigger the SAME teardown the × button does — see closeWindow().
   close?: () => void | Promise<void>;
   // Maximize state tracked here so toggleMaximize() can be called from the
-  // taskbar context menu (Fixer 2 / task-button Maximize/Unmaximize item).
+  // taskbar context menu.
   maximized?: boolean;
   /** Geometry snapshot taken just before maximizing — restored on un-maximize. */
   preMaxGeometry?: { left: string; top: string; width: string; height: string };
@@ -434,6 +423,9 @@ export interface ModalEntry {
   id: string;
   // The window it's attached to as a sheet, or null for a desktop-level modal.
   parentKey: string | null;
+  // Called with NO ARGS when the user mousedowns directly on the scrim.
+  // Desktop modals only (parentKey null); sheet scrims do not dismiss.
+  onDismiss?: () => void;
 }
 
 const modals: ModalEntry[] = [];
@@ -447,8 +439,16 @@ export function pushModal(entry: ModalEntry): void {
   windows.setZ(entry.id, z);
   // Scrim creation is DOM-coupled; the headless bun test (no `document`)
   // exercises only the registry/`isBlockedByModal` bookkeeping, so guard on a
-  // real document being present.
-  if (typeof document !== "undefined") windows.pushScrim(entry.id, entry.parentKey, z);
+  // real document being present. onDismiss is only for desktop modals
+  // (parentKey null) — sheet scrims do not dismiss on click.
+  if (typeof document !== "undefined") {
+    windows.pushScrim(
+      entry.id,
+      entry.parentKey,
+      z,
+      entry.parentKey === null ? entry.onDismiss : undefined,
+    );
+  }
   emitChange();
 }
 

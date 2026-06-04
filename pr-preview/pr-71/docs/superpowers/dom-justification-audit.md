@@ -1,5 +1,13 @@
 # `js/platform/dom/` re-justification audit
 
+> **CORRECTION (Eric, 2026-06-04):** the per-file "thin to N lines" framing below is
+> WRONG for the floating surfaces. `menu-surface.tsx`, `dialog-host.tsx`, and
+> `sheet-host.ts` are not files to thin — a menu/dialog/sheet IS a window, so they
+> are DELETED entirely (appearance → `js/ui`, behavior → `js/runtime`, "DOM" →
+> window capabilities). Target line count for those: ZERO. See
+> float-window-unification-plan.md + the everything-floating-is-a-window memory.
+> The irreducible-floor list (renderer / projection / input / windowing) stands.
+
 **Question (Eric):** does `dom/` carry TOO MUCH — code that is NOT irreducible DOM?
 
 **Answer: YES. `dom/` is roughly half non-DOM.** Of the 24 audited source files, ~1,818 lines are irreducible host/DOM seams and ~1,499 lines are extractable policy / inert-spec / pure math that belongs in `js/runtime`, `js/ui`, or `js/shared`. The DOM backend that genuinely cannot leave is a *thin* node-mutation + listener + measurement layer; everything that decides *what* to do with those mutations has leaked in alongside it.

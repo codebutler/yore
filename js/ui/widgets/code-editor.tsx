@@ -25,9 +25,8 @@
 // (var(--bg-input), rgb(var(--c-fg) / α), rgb(var(--c-accent) / α)). The v1
 // chrome is RE-CREATED here, not imported.
 //
-// HOST REALM (pc-ui-dom): it frames a CodeMirror surface at runtime, but the
-// builder is PURE — it returns an inert ElementSpec (see
-// js/lib/pc-ui/primitives/spec.ts), so the compartment gets plain DATA, no DOM.
+// Pure inert-spec builder — it returns an ElementSpec; the renderer realizes
+// the CodeMirror surface from it. No DOM here.
 import { Box, Text } from "/js/ui/primitives.ts";
 import type { ElementSpec, StyleObject } from "/js/ui/types.ts";
 

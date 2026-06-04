@@ -129,25 +129,25 @@ export type { EmptyProps, EmptyVariant, EmptySize } from "./widgets/empty.tsx";
 export { Img } from "./widgets/img.tsx";
 export type { ImgProps, ImgFit } from "./widgets/img.tsx";
 
-// Video — the box + control-bar chrome around a native <video> (host realm:
-// embeds a native stage; pure inert-spec builder). DOM-only media widget.
-export { Video } from "/js/platform/dom/renderer/widgets/video.tsx";
-export type { VideoProps } from "/js/platform/dom/renderer/widgets/video.tsx";
+// Video — the box + control-bar chrome that frames a native <video> tag. Pure
+// inert-spec builder; the renderer realizes the <video> leaf.
+export { Video } from "./widgets/video.tsx";
+export type { VideoProps } from "./widgets/video.tsx";
 
-// CodeEditor — the framed gutter + code surface chrome around a vendored
-// CodeMirror EditorView (host realm; pure inert-spec builder). DOM-only.
-export { CodeEditor } from "/js/platform/dom/renderer/widgets/code-editor.tsx";
-export type { CodeEditorProps } from "/js/platform/dom/renderer/widgets/code-editor.tsx";
+// CodeEditor — the framed gutter + code surface chrome that frames a vendored
+// CodeMirror EditorView. Pure inert-spec builder.
+export { CodeEditor } from "./widgets/code-editor.tsx";
+export type { CodeEditorProps } from "./widgets/code-editor.tsx";
 
-// RichTextEditor — the framed editing-surface chrome around a native
-// contenteditable region (host realm; pure inert-spec builder). DOM-only.
-export { RichTextEditor } from "/js/platform/dom/renderer/widgets/rich-text-editor.tsx";
-export type { RichTextEditorProps } from "/js/platform/dom/renderer/widgets/rich-text-editor.tsx";
+// RichTextEditor — the framed editing-surface chrome that frames a native
+// contenteditable region. Pure inert-spec builder.
+export { RichTextEditor } from "./widgets/rich-text-editor.tsx";
+export type { RichTextEditorProps } from "./widgets/rich-text-editor.tsx";
 
-// Webview — the bordered frame chrome around a native <iframe> (host realm;
-// pure inert-spec builder). DOM-only media widget.
-export { Webview } from "/js/platform/dom/renderer/widgets/webview.tsx";
-export type { WebviewProps } from "/js/platform/dom/renderer/widgets/webview.tsx";
+// Webview — the bordered frame chrome that frames a native <iframe>. Pure
+// inert-spec builder.
+export { Webview } from "./widgets/webview.tsx";
+export type { WebviewProps } from "./widgets/webview.tsx";
 
 // The Window widget lives under pc-ui-dom/** because its interaction wiring
 // (drag/resize/min/max/close, window-manager registration, cluster/dock reflow)

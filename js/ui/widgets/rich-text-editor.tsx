@@ -22,9 +22,8 @@
 // (var(--bg-input), rgb(var(--c-fg) / α), rgb(var(--c-accent) / α)), cursors via
 // var(--cursor-*). The v1 chrome is RE-CREATED here, not imported.
 //
-// HOST REALM (pc-ui-dom): it realizes to a native contenteditable surface, but
-// the builder is PURE — it returns an inert ElementSpec (see
-// js/lib/pc-ui/primitives/spec.ts), so the compartment gets plain DATA, no DOM.
+// Pure inert-spec builder — it returns an ElementSpec; the renderer realizes
+// the native contenteditable surface from it. No DOM here.
 //
 // Authored in JSX (spec line 187): the raw `<div>` intrinsic routes through the
 // jsx-runtime's buildSpec — the SAME builder a direct call used — so style /

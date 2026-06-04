@@ -13,7 +13,7 @@
 // (immediate) + ArrowRight to open, ArrowLeft to collapse; safe-zone triangle
 // prevents the parent from yanking a flyout as the cursor sweeps toward it.
 import { mountInBody } from "../renderer/renderer.ts";
-import { computePlacement } from "./popover-placement.ts";
+import { computePlacement } from "/js/shared/geometry/popover-placement.ts";
 import { registerPopup, closePopup } from "/js/runtime/boot/popup-registry.ts";
 import type { OpenMenuOpts } from "/js/platform/contract/dialog.ts";
 import { wireMenuKeyboardNav, snapshotNavStates, type NavItem } from "./menu-keyboard-nav.ts";
@@ -22,7 +22,7 @@ import {
   endSafeZone,
   safeOpen,
   cancelPending,
-} from "./menu-triangle.ts";
+} from "/js/shared/geometry/menu-triangle.ts";
 import { Icon } from "/js/ui/widgets/icon.tsx";
 import { Box, Text } from "/js/ui/primitives.ts";
 import type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/ui/widgets/menu.tsx";

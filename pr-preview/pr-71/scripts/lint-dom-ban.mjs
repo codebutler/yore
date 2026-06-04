@@ -34,12 +34,15 @@ const GLOBAL_OBJECTS = new Set(["globalThis", "self", "top", "parent", "frames"]
 // covers the `globalThis.Function` / `new self.Function(...)` member form).
 const GLOBAL_BANNED_MEMBERS = new Set([...BANNED, "Function"]);
 
-// Files where the DOM ban applies (the no-DOM realms: app + chrome compartments
-// and the shared-inert spec vocabulary). The HOST realm is exempt — everything
-// under js/runtime/** (the capability impls + boot bridge + host-realm chrome
-// pending migration) and js/platform/<target>/** (the DOM backend impl: the
-// renderer's DOM seam + platform mechanics). The abstract platform CONTRACT
-// (js/platform/contract/**) is type-only and stays DOM-banned at the value level.
+// Files where the DOM ban applies (the no-DOM realms: app + chrome compartments,
+// the shared-inert spec vocabulary, and the realm-agnostic pure-logic layer).
+// The HOST realm is exempt — everything under js/runtime/** (the capability
+// impls + boot bridge + host-realm chrome pending migration) and
+// js/platform/<target>/** (the DOM backend impl: the renderer's DOM seam +
+// platform mechanics). The abstract platform CONTRACT (js/platform/contract/**)
+// is type-only and stays DOM-banned at the value level. js/shared/** is pure
+// realm-agnostic logic (geometry/virtualization math) importable by compartment
+// AND host code, so it is DOM-banned too.
 function isScopedFile(file) {
   const f = file.split(sep).join("/");
   if (f.includes("js/runtime/")) return false;
@@ -51,7 +54,8 @@ function isScopedFile(file) {
   return (
     f.includes("js/apps/") ||
     f.includes("js/chrome/") ||
-    f.includes("js/ui/")
+    f.includes("js/ui/") ||
+    f.includes("js/shared/")
   );
 }
 // The import-allowlist (no sibling-app / system / vendor imports) applies to

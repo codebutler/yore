@@ -1,95 +1,103 @@
-# Window Manager → no-DOM compartment + capability (#49)
+# Window Manager: compartment vs host-policy — DECISION (#49)
 
-North star: chrome (incl. the window-manager) runs as privileged SES compartments;
-the ONLY host-realm (DOM-touching) code is the renderer + the capability services.
-Today the WM lives host-realm at `js/runtime/chrome-host/window-manager/` and
-directly drives window DOM. This migrates the DECISION logic into a no-DOM
-compartment (`js/chrome/window-manager/`) and leaves the DOM MECHANICS as a host
-capability.
+**Verdict: host-policy.** The window-manager STAYS host-realm agnostic policy at
+`js/runtime/chrome-host/window-manager/`, a direct peer of
+`chrome-host/menu-controller.ts`. It is NOT moved into a `js/chrome/` compartment.
+`pc-os/apps` (`js/runtime/capabilities/apps.ts`) is the compartment-facing
+capability seam, and that already satisfies #49's "compartment + capability"
+intent. #49 is **satisfied by structure** — no move, no rename, no new capability.
 
-## Current shape (627-line index.ts)
+Decided 2026-06-04 from a 4-reader + opus-synthesis evidence workflow. This file
+records the decision + its rationale; the prior compartment-migration plan it
+replaces is preserved below as the evidence trail.
+
+## Why host-policy is the correct end-state (not the easy one)
+
+The north-star is renderer-agnostic chrome: a chrome COMPARTMENT renders (produces
+inert `ElementSpec`) and reaches the host ONLY through `pc-os/*` capabilities —
+inert data in, fire-and-forget commands out, never a synchronous host read
+mid-logic. The WM does not have that shape, and forcing it in is negative-value:
+
+1. **The WM is orchestration, not a renderer.** It exports ~30 imperative
+   functions (`registerWindow`/`activate`/`pushModal`/`installDragHandlers`/…),
+   produces ZERO ElementSpec, and is *called into* by other host code. Same
+   category as the MenuController (settled this session as host-realm policy in
+   `chrome-host/`, not a compartment). Treating the WM differently would be
+   inconsistent with a decision already shipped.
+2. **It is already renderer-agnostic.** It holds no DOM node and routes every
+   DOM op through the `WindowingHost` contract (`activePlatform().windowing`).
+   Swap the windowing backend at one point → zero WM changes. That is the actual
+   north-star, and it is already met — the el-free / WindowingHost stages of the
+   old plan (below) landed in P5–P7.
+3. **6 hot sync-read-decide sites** would each need a host-side shadow mirror to
+   survive a membrane: `isConnected` (every activate/unregister/setMinimized via
+   `isEligible`), `offsetLeft`+`offsetTop` (the synchronous group-member z-sort
+   inside every `activate()` — `Array.sort` cannot await), `isAnimating` ×2,
+   `readGeometry` (maximize snapshot), `window.innerWidth/Height` (maximize).
+4. **5 consumer call sites need a synchronous return** and are synchronous by
+   behavioral necessity: `activeWindow()` in the keyboard broker (resolves the
+   routing target on every keydown), in dialog-host (sheet-vs-modal branch before
+   the spec is built), and in `menu.ts` `ownerKey()` (async would force every
+   `openMenu`/`openContextMenu` to return a Promise); `focusedKey()` in the
+   taskbar snapshot; `listWindows()` ×3 (launch-dedup, appId tag, toggleVisibility).
+   Moving the WM behind a membrane forces a host-side sync cache it pushes to via
+   the change-notifier — re-implementing host state in the host realm with a
+   membrane in the middle, for no gain.
+5. **The capability seam already exists and is complete.** `pc-os/apps` projects
+   the entire compartment-facing surface: a reactive `windows()` → 14-field inert
+   `TaskWindow[]` snapshot (all primitives, no DOM), `onWindowsChange` push bridge,
+   and every per-window op keyed by `string` instanceKey
+   (`activateWindow`/`minimize`/`restore`/`maximize`/`toggleMaximize`/`close`/
+   `deactivateWindows`/`requestAttention`) plus lifecycle (`launch`/`quit`/
+   `toggleVisibility`/`launchVisual`/`openUrl`) and Start-menu toggle. Its
+   documented contract — "no window handle, HTMLElement, or host object in any
+   return type" — holds across every signature. The taskbar + Start-menu
+   compartments already consume it and work.
+
+Net: a compartment move would manufacture 6 shadow mirrors + a host-side sync
+cache for 5 return sites + ~30 async re-plumbings, to gain nothing the
+`WindowingHost` contract + `pc-os/apps` don't already provide.
+
+## What this leaves open (NOT part of #49)
+
+A future **WM-as-renderer/window-decorator** rebuild (drag handles, resize grips
+projected as inert events) could add a rendering surface that legitimately belongs
+in a compartment — that is a different, larger refactor with its own task, not
+#49. The `apps.ts` module-map comment already scopes that projection as deferred.
+
+---
+
+## Evidence trail — the superseded compartment-migration plan
+
+The analysis below is the original plan that presumed a compartment move. Its own
+stage-1 investigation surfaced the friction ("The WM is a LOGIC compartment, not a
+rendering one"; a "host shim" would forward the synchronous consumer calls) — which
+is exactly the evidence the decision above acts on. Stages 1–2 (el-free WM +
+host DOM-service → the `WindowingHost` contract) already landed in P5–P7; stage 3
+(decision logic INTO a compartment) is the part declined as negative-value.
+
+### Current shape
 - **Pure already:** `focus-stack.ts` (z-banding/raise/drop/topMost) + `clusters.ts`
   (cluster reflow math) — bun-tested, no DOM.
-- **Decision state (DOM-free, belongs in the compartment):** `entries` registry,
-  `stack`, `activeKey`, the modal stack registry, activation logic, eligibility,
-  focus-handoff on close/minimize.
-- **DOM mechanics (belong in a host capability), all keyed by a window's `el`:**
-  - geometry: `el.style.left/top/width/height/display/opacity/boxShadow`
-  - z-index: `el.style.zIndex`
-  - active/attention attrs: `toggleAttribute/removeAttribute/hasAttribute("data-active"|"attention")`
-  - resize-grip show/hide (`el.querySelector("[data-wm-resize]").style.display`)
-  - rect reads: `getBoundingClientRect`, `offsetLeft/offsetTop`, `isConnected`
-  - modal scrim: `document.createElement` + `body.appendChild` + position + remove
-  - drag plumbing: document-level `pointerdown/move/up` (capture) walking `composedPath()`
-    for `[data-wm-drag]`, moving the matched window's geometry
+- **Decision state (DOM-free):** `entries` registry, `stack`, `activeKey`, the
+  modal stack registry, activation logic, eligibility, focus-handoff.
+- **DOM mechanics (now behind the `WindowingHost` contract, keyed by instanceKey):**
+  geometry, z-index, active/attention attrs, resize-grip, rect reads
+  (`offsetLeft`/`offsetTop`/`isConnected`/`readGeometry`), modal scrim, drag bridge.
 - **Bidirectional:** host pointer events (titlebar drag, defocus) → WM decisions →
-  DOM ops. So the capability must call BACK into the compartment's decision fns
-  (e.g. drag pointerdown → `activate(key)`; desktop click → `deactivateActive()`).
+  DOM ops. The drag bridge calls back into the WM with a string key only.
 
-## Consumers (must keep working)
-`boot.ts` (apps-host `windows()`, activate, min/restore/hide/show/maximize/toggleMax,
-deactivateActive, focusedKey, setChangeNotifier), `window.tsx` widget (registerWindow,
-unregisterWindow, activate, minimizeWindow, toggleMaximize, pushModal, popModal,
-installDragHandlers, reflowCluster), `menu.ts` (activeWindow), `dialog-host.ts`
-(closeWindow), `overlay.ts`, `visual-manager.ts`.
+### Consumers (all host-realm; none would survive a compartment move without re-plumbing)
+`boot.ts`, `window.tsx` widget, `menu.ts` (`activeWindow`), `dialog-host.tsx`
+(`pushModal`/`popModal`/`closeWindow`), `overlay-engine.ts`, `visual-manager.ts`.
 
-## Target architecture
-- **Host capability `pc-os/windows` (NEW, host-impl in `js/runtime/capabilities/windows.ts`):**
-  owns the `key → el` map (the el is registered by the renderer's Window widget,
-  which is the legitimate host-realm DOM owner) and EVERY DOM op by key:
-  `register(key, el)`, `unregister(key)`, `setGeometry`, `setZ`, `setActive`,
-  `setAttention`, `setGripVisible`, `getRect(key)`, `setDisplay/setOpacity`,
-  `pushScrim/popScrim/sizeScrim`, `installDragBridge(onDragActivate, onDragMove)`.
-  Inert-only across the membrane: takes/returns strings + plain number rects;
-  NEVER hands an `el` or `Event` to the compartment (the drag bridge projects the
-  matched key + delta as numbers — reuse the existing pointer projection).
-- **WM compartment `js/chrome/window-manager/` (no-DOM):** the registry (metadata
-  only, no `el`), stack, `activeKey`, modal registry, activation/eligibility logic,
-  importing `focus-stack.ts`/`clusters.ts` (pure) + calling `pc-os/windows` for DOM
-  ops. Exposes the same decision API (`activate`, `register`, …) the consumers use.
-- **The Window widget (renderer, host)** realizes the el, calls
-  `windows.register(key, el)` (host→host), and notifies the WM compartment of the
-  window's metadata (title/icon/group/flags) so it can decide z/active.
-
-## Staging (commit + verify each; verify EVERY WM behavior live: drag, focus,
-## maximize, minimize, hide/show, close, modal scrim, cluster, attention, defocus)
-1. **Extract host DOM-service** `window-manager/window-dom.ts` — a host module
-   holding `key→el` + all DOM ops by key; `index.ts` delegates to it (no behavior
-   change, no realm change). Pure prerequisite. VERIFY all WM behaviors unchanged.
-2. **Promote the DOM-service to the `pc-os/windows` capability** (inert boundary:
-   key+number rects only; drag bridge projects key+delta). VERIFY unchanged.
-3. **Move `index.ts` decision logic into `js/chrome/window-manager/` compartment**
-   calling `pc-os/windows`; wire via `loadChrome` (elevated map). Migrate consumers
-   (boot/window.tsx/menu/dialog-host/overlay/visual-manager) to the compartment's
-   API. Delete the host `chrome-host/window-manager/index.ts`. VERIFY unchanged +
-   SES escape-e2e (no el/Event crosses; the drag bridge projects numbers).
-
-## Findings from stage-1 investigation (refine the plan)
-- **Cluster reflow is irreducibly DOM-coupled** — `chrome-host/window-manager/clusters.ts`
-  delegates to `legacy/window-clusters.js`, which does `document.querySelectorAll('cb-window[group]')`
-  + reads each member's live geometry. It CANNOT move into the no-DOM compartment. So
-  `reflowCluster(group)` becomes a **`pc-os/windows` capability method** (host runs the
-  DOM reflow); the compartment's `activate()`/drag-move call `windows.reflowCluster(group)`.
-- **The WM is a LOGIC compartment, not a rendering one** — `loadChrome()` is for chrome
-  units that return a `Chrome()` spec to realize. The WM has no UI. So it loads via
-  `loadCompartmentModule` directly and a **host shim** (the current
-  `chrome-host/window-manager/index.ts`, slimmed) holds the loaded compartment's API and
-  forwards the synchronous consumer calls (`window.tsx` registerWindow during realize,
-  `boot.windows()`); boot awaits the WM-compartment load before mounting any app.
-- **The drag bridge is host-owned mechanics + decision callbacks** — geometry (origin
-  capture on pointerdown, origin+delta on move) is pure DOM and stays in the capability;
-  only `shouldDrag(key)` (← isBlockedByModal), `onActivate(key)` (← activate), and
-  `onMoved(key)` (← reflowCluster) cross back into the decision layer as callbacks.
-- **The scrim moves into the capability keyed by modal id** — `pushScrim(id, parentKey, z)` /
-  `popScrim(id)`; the modal REGISTRY (`modals[]` + `isBlockedByModal`) stays a decision.
-- **`boot.windows()` reads window metadata off the el today** (iconImg/task-label/attention/
-  no-minimize/no-maximize/no-close) — these become register-time metadata on the entry so
-  the compartment registry can answer `windows()` without an el.
-
-## Risk + why staged
-The WM is the desktop's most critical subsystem — a subtle break (z-order, drag,
-focus-handoff, scrim click-through) breaks every window. Each stage is behavior-
-preserving and independently live-verifiable; commit only a stage that passes the
-full WM-behavior sweep + the committed-subset build. Stage 3 is the SES-boundary
-stage (escape-e2e: confirm the drag bridge hands the compartment only a key +
-numeric delta, never the live pointer event or el).
+### Stage-1 findings that drove the decision
+- **Cluster reflow is irreducibly DOM-coupled** (`legacy/window-clusters.js` does
+  `document.querySelectorAll` + live geometry reads) — cannot live in a no-DOM
+  compartment; it is a `WindowingHost` method the host runs.
+- **The WM is a LOGIC compartment, not a rendering one** — it has no `Chrome()`
+  spec; a compartment move needs a host shim forwarding synchronous consumer calls
+  (the `window.tsx` register-during-realize, `boot.windows()`), which is the
+  smell that it belongs host-realm.
+- **The drag bridge** projects only `shouldDrag(key)`/`onActivate(key)`/
+  `onMoved(key)` back across — host-owned mechanics, decision callbacks by key.

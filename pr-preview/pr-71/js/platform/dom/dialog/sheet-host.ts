@@ -11,7 +11,7 @@
 // NOT a light-DOM document.querySelector (which can't pierce the shadow). The dim
 // is a host div the sheet host owns + repositions each frame — a WM scrim sizes
 // once and can't follow a parent drag, so sheets do not use the WM scrim.
-import { slideWindowTo } from "/js/runtime/capabilities/windows.ts";
+import { activePlatform } from "/js/platform/contract/index.ts";
 import { getWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
 
 const SLIDE_MS = 180;
@@ -110,7 +110,7 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
       const idealLeft = clamp(origLeft, MARGIN, waRight - MARGIN - p.width);
       const idealTop = clamp(origTop, MARGIN, waBottom - MARGIN - tbH - sh);
       if (Math.round(idealLeft) !== Math.round(origLeft) || Math.round(idealTop) !== Math.round(origTop)) {
-        slideWindowTo(parentKey, { left: Math.round(idealLeft), top: Math.round(idealTop) }, SLIDE_MS);
+        activePlatform().windowing.slideWindowTo(parentKey, { left: Math.round(idealLeft), top: Math.round(idealTop) }, SLIDE_MS);
       }
       positioned = true;
     }
@@ -148,6 +148,6 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
     if (body) body.inert = false;
     dim.removeEventListener("pointerdown", onPointerDown, true);
     if (dim.parentNode) dim.parentNode.removeChild(dim);
-    slideWindowTo(parentKey, { left: origLeft, top: origTop }, SLIDE_MS);
+    activePlatform().windowing.slideWindowTo(parentKey, { left: origLeft, top: origTop }, SLIDE_MS);
   };
 }

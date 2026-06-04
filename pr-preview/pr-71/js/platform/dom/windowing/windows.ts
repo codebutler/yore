@@ -4,8 +4,8 @@
 // key→el map and delegates each op to a primitive. Ops on an unregistered key
 // no-op (the decision layer may reference a key whose frame was already torn
 // down). HOST realm (DOM allowed under js/runtime/**).
-import * as dom from "/js/runtime/chrome-host/window-manager/window-dom.ts";
-import type { Geometry } from "/js/runtime/chrome-host/window-manager/window-dom.ts";
+import * as dom from "./window-dom.ts";
+import type { Geometry } from "./window-dom.ts";
 
 export type { Geometry };
 

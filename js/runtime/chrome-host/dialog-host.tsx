@@ -25,7 +25,7 @@ import { Window } from "/js/runtime/renderer/widgets/window.tsx";
 import { Box } from "/js/ui/primitives.ts";
 import { dialogButtonRecipe } from "/js/ui/recipes/dialog.ts";
 import { closeWindow, activeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
-import { attachSheetGlue } from "/js/runtime/boot/sheet-host.ts";
+import { attachSheetGlue } from "/js/runtime/chrome-host/sheet-host.ts";
 import type { WidgetTree } from "/js/ui/types.ts";
 
 // The action-row button look. v1 styles BOTH the Cancel and OK buttons with the

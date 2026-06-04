@@ -6,7 +6,7 @@
 //
 // HOST REALM: DOM-aware (manages canvas elements + grid visibility). Not sandboxed.
 
-import { Z } from "../chrome-host/window-manager/focus-stack.ts";
+import { Z } from "./window-manager/focus-stack.ts";
 
 /** A running visual instance (wallpaper or saver). */
 interface ActiveVisual {

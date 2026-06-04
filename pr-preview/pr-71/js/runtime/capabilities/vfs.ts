@@ -52,6 +52,12 @@ export {
 
 // Inode-keyed rename/move/delete tracking lives in its own v1 module.
 export { followById } from "/legacy/follow-by-id.js";
+// Pure entry → glyph-descriptor resolver (entry.iconImg / entry.icon / the
+// app-registry type→icon fallback). SES-safe: inert FolderEntry in, inert glyph
+// descriptor out — no host object crosses. Exposed so a compartment (Filer) can
+// resolve each listed entry's glyph and hand it to the INERT FolderView as data,
+// rather than the widget reaching into the legacy registry itself.
+export { glyphForEntry } from "/legacy/icon-glyph.js";
 
 // ── Native drag-OUT descriptor ────────────────────────────────────────────────
 // Imported (not just re-exported) so downloadDescriptor can read a file's bytes.

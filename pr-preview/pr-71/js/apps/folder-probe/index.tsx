@@ -4,8 +4,9 @@
 // the current path, PathBar drives navigation. Proves reactive navigation,
 // vfs.subscribe live updates, selection, and the path-bar crumbs/type-a-path.
 import { Window, Box, FolderView, PathBar } from "pc-ui";
-import { createSignal } from "solid";
+import { createSignal, createEffect, onCleanup } from "solid";
 import type { FolderEntry } from "pc-ui";
+import { list, subscribe, glyphForEntry } from "pc-os/vfs";
 
 export function App() {
   // History stack + cursor — the host owns history; PathBar just reports intent.
@@ -13,6 +14,34 @@ export function App() {
   const [hist, setHist] = createSignal(["/Home"]);
   const [idx, setIdx] = createSignal(0);
   const path = (): string => hist()[idx()];
+
+  // Own the directory data + selection (the inert FolderView renders them as
+  // controlled props) — the compartment-owns-VFS pattern via pc-os/vfs.
+  const [fentries, setFentries] = createSignal<FolderEntry[]>([]);
+  const [selSet, setSelSet] = createSignal<Set<string>>(new Set());
+  let reqId = 0;
+  const refetch = async (p: string): Promise<void> => {
+    const my = ++reqId;
+    let next: FolderEntry[];
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions
+      next = (await list(p)) as FolderEntry[];
+    } catch {
+      if (my !== reqId) return;
+      setFentries([]);
+      return;
+    }
+    if (my !== reqId) return;
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    setFentries(next.map((e) => ({ ...e, glyph: glyphForEntry(e) as FolderEntry["glyph"] })));
+  };
+  createEffect(() => {
+    const p = path();
+    setSelSet(new Set());
+    void refetch(p);
+    const unsub = subscribe(p, () => void refetch(p));
+    onCleanup(() => unsub());
+  });
 
   const goTo = (p: string): void => {
     if (p === path()) return;
@@ -49,14 +78,16 @@ export function App() {
           />
         </Box>
         <FolderView
-          path={() => path()}
+          entries={() => fentries()}
+          selected={() => selSet()}
           multi
           onOpen={(entry: FolderEntry) => {
             if (entry.type === "folder") goTo(entry.path);
           }}
-          onSelectionChange={(paths: Set<string>) =>
-            console.log("[folder-probe] selected", [...paths])
-          }
+          onSelectionChange={(paths: Set<string>) => {
+            setSelSet(paths);
+            console.log("[folder-probe] selected", [...paths]);
+          }}
           onContextMenu={(entry: FolderEntry | null, x: number, y: number) =>
             console.log("[folder-probe] ctx", entry ? entry.path : "(folder bg)", x, y)
           }

@@ -13,10 +13,10 @@
 // a FILE in its owning app, Find, drag/drop. Faithful to v1 js/apps/filer/ +
 // js/folder-view.js + css/cb-view-toggle.css + css/cb-tree.css.
 import { Window, Box, Statusbar, FolderView, PathBar, Icon, Text } from "pc-ui";
-import { createSignal, createEffect } from "solid";
+import { createSignal, createEffect, onCleanup } from "solid";
 import type { FolderEntry, ElementSpec } from "pc-ui";
 import { openContextMenu } from "pc-os/menu";
-import { mkdir, moveToTrash, move, stat, isWritablePath } from "pc-os/vfs";
+import { mkdir, moveToTrash, move, stat, isWritablePath, list, subscribe, glyphForEntry } from "pc-os/vfs";
 import { promptDialog, confirmDialog } from "pc-os/dialog";
 import { get as getPref, set as setPref } from "pc-os/storage";
 import { createFilerTree } from "./tree-sidebar.ts";
@@ -84,9 +84,15 @@ export function App() {
     setPref("viewMode", m);
   };
   const [sidebarOpen, setSidebarOpen] = createSignal(getPref("sidebar") !== "0");
-  // Current listing — kept for unique New-Folder naming (FolderView owns the
-  // fetch; onList hands us the sorted entries each refresh).
-  let entries: FolderEntry[] = [];
+  // Filer OWNS the directory data + selection — the inert FolderView renders them
+  // as controlled props. Each entry is glyph-enriched (pc-os/vfs glyphForEntry)
+  // so the inert view draws the glyph as DATA (no registry access of its own).
+  // fentries also drives unique New-Folder naming + the item count.
+  const [fentries, setFentries] = createSignal<FolderEntry[]>([]);
+  const [listErr, setListErr] = createSignal<string | null>(null);
+  const [sel, setSel] = createSignal<Set<string>>(new Set());
+  const enrich = (es: FolderEntry[]): FolderEntry[] =>
+    es.map((e) => ({ ...e, glyph: glyphForEntry(e) }));
 
   const path = (): string => hist()[idx()];
   // Titlebar label = the current folder's name; "/" shows "PC" (v1 pathLabel).
@@ -135,11 +141,58 @@ export function App() {
     find.close();
   });
 
+  // Own the VFS listing (moved out of the now-inert FolderView): re-list +
+  // re-subscribe on each path change, glyph-enrich, and clear selection on
+  // navigate (v1). When Find is open its results override the listing (no path
+  // listing, no subscription). A stale-response guard (reqId) keeps a slow list
+  // for a previous path from clobbering a newer one — vfs.list returns [] for an
+  // empty dir and only THROWS on a real failure, so empty ≠ error.
+  let reqId = 0;
+  const refetch = async (p: string): Promise<void> => {
+    const my = ++reqId;
+    let next: FolderEntry[];
+    try {
+      // pc-os/vfs.list re-exports the legacy lister (return typed any); the VFS
+      // contract guarantees the FolderEntry shape.
+      // oxlint-disable-next-line typescript/consistent-type-assertions
+      next = (await list(p)) as FolderEntry[];
+    } catch (err) {
+      if (my !== reqId) return;
+      console.error(`[filer] vfs.list failed for ${p}`, err);
+      setListErr(err instanceof Error ? err.message : String(err));
+      setFentries([]);
+      setCount(0);
+      return;
+    }
+    if (my !== reqId) return;
+    setListErr(null);
+    const es = enrich(next);
+    setFentries(es);
+    setCount(es.length);
+  };
+  createEffect(() => {
+    const override = find.results();
+    setSel(new Set());
+    setSelCount(0);
+    if (override != null) {
+      ++reqId; // invalidate any in-flight path refetch so it can't clobber Find
+      setListErr(null);
+      const es = enrich(override);
+      setFentries(es);
+      setCount(es.length);
+      return;
+    }
+    const p = path();
+    void refetch(p);
+    const unsub = subscribe(p, () => void refetch(p));
+    onCleanup(() => unsub());
+  });
+
   // New Folder — prompt for a name (defaulting to the first free "untitled
   // folder[ N]" among the current entries), then mkdir. vfs.subscribe re-lists
   // the view (no manual refresh). Cancelling the prompt aborts.
   const newFolder = async (): Promise<void> => {
-    const names = new Set(entries.map((e) => (e.label || e.name).toLowerCase()));
+    const names = new Set(fentries().map((e) => (e.label || e.name).toLowerCase()));
     let suggested = "untitled folder";
     for (let n = 2; names.has(suggested.toLowerCase()); n++) suggested = `untitled folder ${n}`;
     const name = await promptDialog("Folder name:", { title: "New Folder", defaultValue: suggested });
@@ -337,19 +390,19 @@ export function App() {
         <Box style={{ display: "flex", flexDirection: "row", flex: "1 1 auto", minHeight: 0 }}>
           {() => (sidebarOpen() ? sidebar() : null)}
           <FolderView
-            path={() => path()}
+            entries={() => fentries()}
+            selected={() => sel()}
             viewMode={() => view()}
-            entries={() => find.results()}
+            error={() => listErr()}
             multi
             style={{ flex: "1 1 auto", minWidth: 0 }}
             onOpen={(entry: FolderEntry) => {
               if (entry.type === "folder") goTo(entry.path);
             }}
-            onList={(es: FolderEntry[]) => {
-              entries = es;
-              setCount(es.length);
+            onSelectionChange={(paths: Set<string>) => {
+              setSel(paths);
+              setSelCount(paths.size);
             }}
-            onSelectionChange={(paths: Set<string>) => setSelCount(paths.size)}
             onContextMenu={(entry: FolderEntry | null, x: number, y: number) =>
               entry ? entryMenu(entry, x, y) : bgMenu(x, y)
             }

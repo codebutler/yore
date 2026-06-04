@@ -355,9 +355,11 @@ export function hideWindow(instanceKey: string): void {
   const t = setTimeout(() => {
     windows.setDisplay(instanceKey, "none");
     fadeTimers.delete(instanceKey);
+    // Hand off focus only once the fade completes — not while the window is
+    // still fading (parity with minimize's focus-in-onComplete + the close path).
+    setMinimized(instanceKey, true);
   }, FADE_MS);
   fadeTimers.set(instanceKey, t);
-  setMinimized(instanceKey, true);
 }
 
 export function showWindow(instanceKey: string): void {

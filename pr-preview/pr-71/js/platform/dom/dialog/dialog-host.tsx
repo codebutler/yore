@@ -26,7 +26,7 @@ import { Box } from "/js/ui/primitives.ts";
 import { dialogButtonRecipe } from "/js/ui/recipes/dialog.ts";
 import { closeWindow, activeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
 import { attachSheetGlue } from "/js/platform/dom/dialog/sheet-host.ts";
-import type { WidgetTree } from "/js/ui/types.ts";
+import type { DialogConfig } from "/js/platform/contract/dialog.ts";
 
 // The action-row button look. v1 styles BOTH the Cancel and OK buttons with the
 // same `.cb-dialog-btn` (css/cb-dialog.css) — only the affirmative one adds
@@ -34,28 +34,7 @@ import type { WidgetTree } from "/js/ui/types.ts";
 // shared v1-`.cb-dialog-btn` port) with a `primary` variant for the default
 // action, NOT the generic Button widget (whose `default` md geometry — 14px /
 // 3px 12px — is narrower than v1's 15px / 3px 16px / 72px-min Cancel button).
-export type DialogButtonVariant = "default" | "primary";
-
-export interface DialogButton {
-  label: string;
-  value: unknown;
-  variant?: DialogButtonVariant;
-}
-
-export interface DialogConfig {
-  title?: string;
-  body: WidgetTree;
-  // Rendered left → right; the last is conventionally the primary.
-  buttons: DialogButton[];
-  // Resolved on × / Escape / scrim mousedown.
-  cancelValue: unknown;
-  // Resolved on Enter (defaults to the last button's value).
-  acceptValue?: unknown;
-  width?: number;
-  height?: number;
-  // Focus + select the first input/textarea in the body after mount.
-  initialFocus?: "input";
-}
+// DialogConfig / DialogButton / DialogButtonVariant are the contract's types.
 
 let dialogSeq = 0;
 

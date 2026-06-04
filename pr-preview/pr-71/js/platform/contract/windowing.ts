@@ -2,12 +2,27 @@
 // provides, keyed by instanceKey. The window-manager DECISION logic (focus/z/
 // modality/clusters, realm-agnostic) calls the active platform's WindowingHost;
 // the DOM impl is js/platform/dom/windowing/. Type-only (DOM-banned at value
-// level; the HTMLElement/Document refs are erased type references).
-import type { Geometry } from "/js/platform/dom/windowing/window-dom.ts";
-import type { DragBridge } from "/js/platform/dom/windowing/windows.ts";
+// level; the HTMLElement/Document refs are erased type references). These payload
+// types are DEFINED here (the contract owns its vocabulary; the DOM impl imports
+// them — the arrow points dom → contract, never back).
 
-export type { Geometry } from "/js/platform/dom/windowing/window-dom.ts";
-export type { DragBridge } from "/js/platform/dom/windowing/windows.ts";
+/** A window frame's inline geometry — captured for the maximize round-trip. */
+export interface Geometry {
+  left: string;
+  top: string;
+  width: string;
+  height: string;
+}
+
+/**
+ * The DECISIONS a titlebar drag routes back to the window manager — keyed by a
+ * plain instanceKey string, never an el or event (so no host object crosses).
+ */
+export interface DragBridge {
+  shouldDrag(key: string): boolean;
+  onActivate(key: string): void;
+  onMoved(key: string): void;
+}
 
 /** Per-window DOM mechanics: geometry, z-order, scrim, animation, drag bridge. */
 export interface WindowingHost {

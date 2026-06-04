@@ -14,7 +14,8 @@
 // prevents the parent from yanking a flyout as the cursor sweeps toward it.
 import { mountInBody } from "../renderer/renderer.ts";
 import { computePlacement } from "./popover-placement.ts";
-import { registerPopup, closePopup, type PopupKind } from "/js/runtime/boot/popup-registry.ts";
+import { registerPopup, closePopup } from "/js/runtime/boot/popup-registry.ts";
+import type { OpenMenuOpts } from "/js/platform/contract/dialog.ts";
 import { wireMenuKeyboardNav, snapshotNavStates, type NavItem } from "./menu-keyboard-nav.ts";
 import {
   beginSafeZone,
@@ -31,17 +32,7 @@ import type { ElementSpec, StyleObject, WidgetTree } from "/js/ui/types.ts";
 // discriminated union (action | header | separator) with ONE callback name
 // (`onSelect`).
 export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/ui/widgets/menu.tsx";
-
-export interface OpenMenuOpts {
-  x: number;
-  y: number;
-  items: MenuEntry[];
-  // "contextmenu" (default) | "menu" — drives Esc precedence in the registry.
-  kind?: PopupKind;
-  // Owning window instanceKey (window-close/app-quit cascade); null = system.
-  ownerWindow?: string | null;
-  onClose?: () => void;
-}
+// OpenMenuOpts is the contract's type (imported above).
 
 // All three MenuEntry members declare `separator` and `header` (as their
 // discriminant value or as `never`), so accessing them needs no cast.

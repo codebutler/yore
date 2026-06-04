@@ -1,13 +1,12 @@
-// pc-os/windows — host capability for per-window DOM mechanics, keyed by the
-// window's instanceKey. Layered over the el-level primitives in
-// js/runtime/chrome-host/window-manager/window-dom.ts: this module owns the
+// The WindowingHost DOM impl — per-window DOM mechanics keyed by instanceKey.
+// Layered over the el-level primitives in ./window-dom.ts: this module owns the
 // key→el map and delegates each op to a primitive. Ops on an unregistered key
 // no-op (the decision layer may reference a key whose frame was already torn
-// down). HOST realm (DOM allowed under js/runtime/**).
+// down). HOST realm (DOM allowed). Geometry + DragBridge are the contract's types.
 import * as dom from "./window-dom.ts";
-import type { Geometry } from "./window-dom.ts";
+import type { Geometry, DragBridge } from "/js/platform/contract/windowing.ts";
 
-export type { Geometry };
+export type { Geometry, DragBridge };
 
 const els = new Map<string, HTMLElement>();
 
@@ -128,11 +127,7 @@ export function popScrim(id: string): void {
 //   shouldDrag(key) → may this window start dragging? (← !isBlockedByModal)
 //   onActivate(key) → raise it (← activate)
 //   onMoved(key)    → it moved (← reflow its cluster if grouped)
-export interface DragBridge {
-  shouldDrag(key: string): boolean;
-  onActivate(key: string): void;
-  onMoved(key: string): void;
-}
+// (DragBridge is the contract's decision interface, imported above.)
 
 // Interactive elements keep their own pointer behaviour even inside a
 // dragAnywhere frame (text selection, focus, click).

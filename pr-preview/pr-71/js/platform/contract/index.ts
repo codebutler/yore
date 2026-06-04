@@ -12,7 +12,7 @@ import type { VisualHost } from "./surfaces.ts";
 import type { WindowingHost } from "./windowing.ts";
 
 export type { Renderer, RenderNode, RenderSurface, CssScope, FloatHandle } from "./renderer.ts";
-export type { DialogHost, MenuHost, DialogConfig, DialogButton, DialogButtonVariant, OpenMenuOpts, MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "./dialog.ts";
+export type { DialogHost, MenuHost, DialogConfig, DialogButton, DialogButtonVariant, OpenMenuOpts, PopupKind, MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "./dialog.ts";
 export type { VisualHost } from "./surfaces.ts";
 export type { WindowingHost, Geometry, DragBridge } from "./windowing.ts";
 

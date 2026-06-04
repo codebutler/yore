@@ -4,16 +4,58 @@
 // active platform's implementation of these. The DOM impl is
 // js/platform/dom/dialog/. Type-only (DOM-banned at the value level).
 //
-// The param types currently live with the DOM impl (DialogConfig/OpenMenuOpts) or
-// in the shared scene vocabulary (MenuEntry, js/ui); they are re-exported here so
-// consumers import them from the contract. (Hoisting the impl-co-located ones into
-// this file is a follow-up cleanup — they are target-agnostic data shapes.)
-import type { DialogConfig } from "/js/platform/dom/dialog/dialog-host.tsx";
-import type { OpenMenuOpts } from "/js/platform/dom/dialog/menu-host.tsx";
+// The payload types are DEFINED here (the contract owns its vocabulary); the DOM
+// impl + popup-registry import them — the arrow points dom/runtime → contract.
+// MenuEntry et al. are the inert scene vocabulary, so they live in js/ui and are
+// re-exported here for one-stop contract imports. body is a WidgetTree (js/ui).
+import type { WidgetTree } from "/js/ui/types.ts";
+import type { MenuEntry } from "/js/ui/widgets/menu.tsx";
 
-export type { DialogConfig, DialogButton, DialogButtonVariant } from "/js/platform/dom/dialog/dialog-host.tsx";
-export type { OpenMenuOpts } from "/js/platform/dom/dialog/menu-host.tsx";
 export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/ui/widgets/menu.tsx";
+
+export type DialogButtonVariant = "default" | "primary";
+
+export interface DialogButton {
+  label: string;
+  value: unknown;
+  variant?: DialogButtonVariant;
+}
+
+export interface DialogConfig {
+  title?: string;
+  body: WidgetTree;
+  /** Rendered left → right; the last is conventionally the primary. */
+  buttons: DialogButton[];
+  /** Resolved on × / Escape / scrim mousedown. */
+  cancelValue: unknown;
+  /** Resolved on Enter (defaults to the last button's value). */
+  acceptValue?: unknown;
+  width?: number;
+  height?: number;
+  /** Focus + select the first input/textarea in the body after mount. */
+  initialFocus?: "input";
+}
+
+/** Popup-coordination taxonomy — drives Esc precedence + the open/close cascade. */
+export type PopupKind =
+  | "contextmenu"
+  | "menu"
+  | "menubutton"
+  | "autocomplete"
+  | "popover"
+  | "tooltip"
+  | "dialog";
+
+export interface OpenMenuOpts {
+  x: number;
+  y: number;
+  items: MenuEntry[];
+  /** "contextmenu" (default) | "menu" — drives Esc precedence in the registry. */
+  kind?: PopupKind;
+  /** Owning window instanceKey (window-close/app-quit cascade); null = system. */
+  ownerWindow?: string | null;
+  onClose?: () => void;
+}
 
 /** Modal/sheet dialogs. Resolves to the chosen button value / cancel value. */
 export interface DialogHost {

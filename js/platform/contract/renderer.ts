@@ -14,9 +14,31 @@
 // Spec inputs are typed `unknown`, not WidgetTree: the renderer's input is the
 // UNTRUSTED value an app returns across the SES membrane, which realize() treats
 // as untrusted and validates (the authoring type is WidgetTree, in js/ui).
+import type { ElementSpec } from "/js/ui/primitives.ts";
 
 /** A materialized scene node. DOM target: a real `Node`. */
 export type RenderNode = Node;
+
+/**
+ * The leaf node-ops a platform target provides to the agnostic reconciler — the
+ * five primitive mutations realize() performs on materialized nodes. The DOM
+ * target's impl (js/platform/dom/renderer/) maps these to document.createElement
+ * / createTextNode / setAttribute("class") / appendChild / applyElementSpec; a
+ * non-DOM backend supplies its own. The reconciler itself (realize + child
+ * reconciliation) is parameterized over this interface and touches no DOM.
+ */
+export interface NodeOps<N> {
+  /** Create an element node for `tag` (the reconciler has already vetted it). */
+  createElement(tag: string): N;
+  /** Create a text/leaf node carrying `value` (also used for reactive-slot markers). */
+  createText(value: string): N;
+  /** Set the resolved style/class handle on a node. */
+  setClass(node: N, cls: string): void;
+  /** Append `child` as the last child of `parent`. */
+  appendChild(parent: N, child: N): void;
+  /** Apply the inert spec's native attrs / events / host extras to a freshly created node. */
+  applyElementSpec(node: N, spec: ElementSpec): void;
+}
 
 /** The surface a widget tree mounts into. DOM target: a per-window `ShadowRoot`. */
 export type RenderSurface = ShadowRoot;

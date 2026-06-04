@@ -10,6 +10,7 @@ import { realize, mountWidget, mountInBody } from "./renderer/renderer.ts";
 import { openDialog } from "./dialog/dialog-host.tsx";
 import { openMenuAt } from "./dialog/menu-host.tsx";
 import { startVisual, stopVisual, currentVisualId } from "./surfaces/visual-manager.ts";
+import * as windowing from "./windowing/windows.ts";
 import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
 
 /**
@@ -21,6 +22,7 @@ const domPlatform: Platform = {
   dialog: { openDialog },
   menu: { openMenuAt },
   visual: { startVisual, stopVisual, currentVisualId },
+  windowing,
 };
 
 /** Provide the DOM platform to the host — the single injection point boot wires. */

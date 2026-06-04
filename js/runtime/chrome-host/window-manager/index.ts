@@ -23,7 +23,7 @@ import {
 // (z/active/attention/geometry/display/grip/reads + the modal scrim + the
 // document drag bridge) route through it by instanceKey — this module touches
 // no `el` directly.
-import * as windows from "/js/runtime/capabilities/windows.ts";
+import { activePlatform } from "/js/platform/contract/index.ts";
 
 export { Z };
 export type { WindowBand };
@@ -82,6 +82,15 @@ let stack: string[] = []; // instanceKeys, most-recently-active LAST
 let activeKey: string | null = null;
 const zAlloc = createZAllocator();
 
+// Per-window DOM mechanics via the active platform's WindowingHost — the WM is
+// realm-agnostic decision logic; every el-touching op routes through the active
+// platform (provided at boot), never a direct DOM-impl import. Lazy accessor so
+// this module stays importable headlessly + before the platform is registered;
+// every caller runs at runtime, after provideDomPlatform().
+function windows() {
+  return activePlatform().windowing;
+}
+
 // Bus topic emitted whenever the window set or activation changes; chrome
 // (taskbar, dock) re-derives its state from listWindows(). Lazily resolved so
 // this module stays importable headlessly (the test never triggers emits).
@@ -92,7 +101,7 @@ export function setChangeNotifier(fn: () => void): void {
 
 export function registerWindow(entry: WindowEntry): void {
   entries.set(entry.instanceKey, entry);
-  windows.register(entry.instanceKey, entry.el);
+  windows().register(entry.instanceKey, entry.el);
   emitChange();
 }
 
@@ -103,9 +112,9 @@ export function unregisterWindow(instanceKey: string): void {
   const wasActive = activeKey === instanceKey;
   // Clear the active-chrome attribute on the closing frame before it leaves the
   // registry (so a re-realized same-key window doesn't inherit a stale state).
-  windows.clearActive(instanceKey);
+  windows().clearActive(instanceKey);
   entries.delete(instanceKey);
-  windows.unregister(instanceKey);
+  windows().unregister(instanceKey);
   stack = drop(stack, instanceKey);
   if (wasActive) {
     activeKey = null;
@@ -139,7 +148,7 @@ function isEligible(key: string): boolean {
   if (!e) return false;
   if (e.minimized) return false;
   if (e.sticky) return false;
-  return windows.isConnected(key);
+  return windows().isConnected(key);
 }
 
 // ── Active-chrome attribute (single source of truth for the window LOOK) ─────
@@ -155,7 +164,7 @@ function isEligible(key: string): boolean {
 function setActiveAttr(entry: WindowEntry, active: boolean): void {
   // Group focus is shared in v1: the whole cluster lights active together. So
   // when the entry carries a group, mark every registered member.
-  for (const m of groupMembers(entry)) windows.setActive(m.instanceKey, active);
+  for (const m of groupMembers(entry)) windows().setActive(m.instanceKey, active);
 }
 
 // ── Activation ──────────────────────────────────────────────────────────────
@@ -183,14 +192,14 @@ export function activate(instanceKey: string): void {
   // Sort ascending by (left+top) so windows further down/right paint on top —
   // box-shadows fall down-and-right (carried from v1's bringToFront).
   members.sort((a, b) =>
-    windows.offsetLeft(a.instanceKey) + windows.offsetTop(a.instanceKey) -
-    (windows.offsetLeft(b.instanceKey) + windows.offsetTop(b.instanceKey)));
+    windows().offsetLeft(a.instanceKey) + windows().offsetTop(a.instanceKey) -
+    (windows().offsetLeft(b.instanceKey) + windows().offsetTop(b.instanceKey)));
   for (const m of members) {
     assignZ(m);
     stack = raise(stack, m.instanceKey);
     // Activating a window clears any pending attention pulse — matches v1
     // js/window-manager/index.js:219-221 bringToFront attention removal.
-    if (windows.hasAttention(m.instanceKey)) windows.clearAttention(m.instanceKey);
+    if (windows().hasAttention(m.instanceKey)) windows().clearAttention(m.instanceKey);
   }
 
   // Fire deactivate on the previously-active (if it isn't part of this group),
@@ -244,11 +253,11 @@ function assignZ(entry: WindowEntry): void {
   // normal window band, where the full-viewport scrim would paint over the dialog.
   const modalIdx = modals.findIndex((m) => m.id === entry.instanceKey);
   if (modalIdx >= 0) {
-    windows.setZ(entry.instanceKey, Z.modal + (modalIdx + 1) * 2);
+    windows().setZ(entry.instanceKey, Z.modal + (modalIdx + 1) * 2);
     return;
   }
   const band: WindowBand = bandOf(entry);
-  windows.setZ(entry.instanceKey, zAlloc.next(band));
+  windows().setZ(entry.instanceKey, zAlloc.next(band));
 }
 
 // Re-raise z for an already-active window's whole group (repeat-click case).
@@ -288,7 +297,7 @@ export function requestAttention(instanceKey: string): void {
   // Skip if already active and not minimized (v1 parity: only pulse when hidden).
   if (activeKey === instanceKey && !e.minimized) return;
   e.attention = true;
-  windows.setAttention(instanceKey);
+  windows().setAttention(instanceKey);
   emitChange();
 }
 
@@ -318,15 +327,15 @@ export function setMinimized(instanceKey: string, minimized: boolean): void {
 // re-shows the frame). Re-entrant calls during an in-flight FLIP are ignored.
 export function minimizeWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
-  if (!e || windows.isAnimating(instanceKey)) return;
-  windows.minimizeToTaskbar(instanceKey, () => setMinimized(instanceKey, true));
+  if (!e || windows().isAnimating(instanceKey)) return;
+  windows().minimizeToTaskbar(instanceKey, () => setMinimized(instanceKey, true));
 }
 export function restoreWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
-  if (!e || windows.isAnimating(instanceKey)) return;
+  if (!e || windows().isAnimating(instanceKey)) return;
   setMinimized(instanceKey, false);
   activate(instanceKey);
-  windows.restoreFromTaskbar(instanceKey);
+  windows().restoreFromTaskbar(instanceKey);
 }
 
 // Fade-out hide / fade-in show — the app-VISIBILITY toggle (v1 mod.hide()/show(),
@@ -340,9 +349,9 @@ const fadeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 export function hideWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
   if (!e) return;
-  windows.setOpacity(instanceKey, "0");
+  windows().setOpacity(instanceKey, "0");
   const t = setTimeout(() => {
-    windows.setDisplay(instanceKey, "none");
+    windows().setDisplay(instanceKey, "none");
     fadeTimers.delete(instanceKey);
     // Hand off focus only once the fade completes — not while the window is
     // still fading (parity with minimize's focus-in-onComplete + the close path).
@@ -356,9 +365,9 @@ export function showWindow(instanceKey: string): void {
   if (!e) return;
   const pending = fadeTimers.get(instanceKey);
   if (pending) { clearTimeout(pending); fadeTimers.delete(instanceKey); }
-  windows.setDisplay(instanceKey, "");
-  windows.setOpacity(instanceKey, "0");
-  requestAnimationFrame(() => requestAnimationFrame(() => { windows.setOpacity(instanceKey, "1"); }));
+  windows().setDisplay(instanceKey, "");
+  windows().setOpacity(instanceKey, "0");
+  requestAnimationFrame(() => requestAnimationFrame(() => { windows().setOpacity(instanceKey, "1"); }));
   setMinimized(instanceKey, false);
   activate(instanceKey);
 }
@@ -375,17 +384,17 @@ const TASKBAR_H_FOR_MAX = 28;
 export function maximizeWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
   if (!e || e.maximized) return;
-  e.preMaxGeometry = windows.readGeometry(instanceKey) ?? undefined;
+  e.preMaxGeometry = windows().readGeometry(instanceKey) ?? undefined;
   // v1 `.maximized` look (css/cb-window.css:385-390): fills the working area
   // (viewport minus the taskbar) with no drop shadow + no resize grip.
-  windows.applyGeometry(instanceKey, {
+  windows().applyGeometry(instanceKey, {
     left: "0px",
     top: "0px",
     width: `${window.innerWidth || 1024}px`,
     height: `${(window.innerHeight || 768) - TASKBAR_H_FOR_MAX}px`,
   });
-  windows.setBoxShadow(instanceKey, "none");
-  windows.setGripVisible(instanceKey, false);
+  windows().setBoxShadow(instanceKey, "none");
+  windows().setGripVisible(instanceKey, false);
   e.maximized = true;
   emitChange();
 }
@@ -393,9 +402,9 @@ export function maximizeWindow(instanceKey: string): void {
 export function unmaximizeWindow(instanceKey: string): void {
   const e = entries.get(instanceKey);
   if (!e || !e.maximized) return;
-  if (e.preMaxGeometry) windows.applyGeometry(instanceKey, e.preMaxGeometry);
-  windows.setBoxShadow(instanceKey, "");
-  windows.setGripVisible(instanceKey, true);
+  if (e.preMaxGeometry) windows().applyGeometry(instanceKey, e.preMaxGeometry);
+  windows().setBoxShadow(instanceKey, "");
+  windows().setGripVisible(instanceKey, true);
   e.maximized = false;
   emitChange();
 }
@@ -436,7 +445,7 @@ export function pushModal(entry: ModalEntry): void {
   // each modal for its scrim (×2 so scrim z = modalZ-1 never collides with a
   // lower modal's z).
   const z = Z.modal + modals.length * 2;
-  windows.setZ(entry.id, z);
+  windows().setZ(entry.id, z);
   // Scrim creation is DOM-coupled; the headless bun test (no `document`)
   // exercises only the registry/`isBlockedByModal` bookkeeping, so guard on a
   // real document being present. onDismiss is only for desktop modals
@@ -445,7 +454,7 @@ export function pushModal(entry: ModalEntry): void {
   // (parentKey set) does NOT — the sheet host owns a body-only dim that tracks
   // the parent each frame (a WM scrim sizes once and can't follow a parent drag).
   if (typeof document !== "undefined" && entry.parentKey === null) {
-    windows.pushScrim(entry.id, null, z, entry.onDismiss);
+    windows().pushScrim(entry.id, null, z, entry.onDismiss);
   }
   emitChange();
 }
@@ -453,7 +462,7 @@ export function pushModal(entry: ModalEntry): void {
 export function popModal(id: string): void {
   const i = modals.findIndex((m) => m.id === id);
   if (i >= 0) {
-    windows.popScrim(id);
+    windows().popScrim(id);
     modals.splice(i, 1);
   }
   emitChange();
@@ -494,7 +503,7 @@ export function reflowCluster(group: string): void {
 // window (after a modal-block check), and each move → reflow its cluster. The
 // capability hands these callbacks only a string key — never the el or event.
 export function installDragHandlers(doc: Document): void {
-  windows.installDragBridge({
+  windows().installDragBridge({
     shouldDrag: (key) => !isBlockedByModal(key),
     onActivate: (key) => activate(key),
     onMoved: (key) => {
@@ -507,7 +516,7 @@ export function installDragHandlers(doc: Document): void {
 // Test/reset hook (lets a future Playwright/unit harness reset module state).
 export function _resetForTest(): void {
   entries.clear();
-  windows._resetForTest();
+  windows()._resetForTest();
   stack = [];
   activeKey = null;
   modals.length = 0;

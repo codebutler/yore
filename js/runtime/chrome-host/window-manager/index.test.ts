@@ -15,6 +15,14 @@ import {
   _resetForTest,
   type WindowEntry,
 } from "./index.ts";
+import * as domWindowing from "/js/platform/dom/windowing/windows.ts";
+import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
+
+// The WM routes every DOM op through activePlatform().windowing; register the DOM
+// windowing engine so it resolves headlessly. Only windowing is exercised here, so
+// the rest of Platform is unneeded (double-cast — this is a test stub).
+// oxlint-disable-next-line typescript/consistent-type-assertions
+setActivePlatform({ windowing: domWindowing } as unknown as Platform);
 
 // Exact subset of HTMLElement that index.ts touches: style.(zIndex/left/top),
 // dataset, isConnected, offsetLeft, offsetTop, toggleAttribute, removeAttribute,

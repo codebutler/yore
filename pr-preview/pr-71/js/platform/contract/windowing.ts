@@ -15,6 +15,20 @@ export interface Geometry {
 }
 
 /**
+ * A window's LIVE laid-out rect (viewport coordinates, plain numbers) — the
+ * inert projection of getBoundingClientRect. Placement (menus/popovers) measures
+ * a window's anchor through this, never by reaching for the el. No DOM type.
+ */
+export interface WindowRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  right: number;
+  bottom: number;
+}
+
+/**
  * The DECISIONS a titlebar drag routes back to the window manager — keyed by a
  * plain instanceKey string, never an el or event (so no host object crosses).
  */
@@ -41,6 +55,9 @@ export interface WindowingHost {
   setOpacity(key: string, value: string): void;
   setBoxShadow(key: string, value: string): void;
   readGeometry(key: string): Geometry | null;
+  /** The window's LIVE laid-out rect (getBoundingClientRect → inert numbers), or
+   *  null when not registered. Placement measures an anchor window through this. */
+  measure(key: string): WindowRect | null;
   applyGeometry(key: string, geo: Partial<Geometry>): void;
   slideWindowTo(key: string, pos: { left: number; top: number }, durationMs: number): void;
   setGripVisible(key: string, visible: boolean): void;

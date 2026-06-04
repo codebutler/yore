@@ -98,34 +98,24 @@ async function launchApp(id: string): Promise<HTMLElement> {
 }
 
 // Mount a fresh app window (launchApp owns dedup). Loads the app in a SES
-// compartment + mounts its widget tree into a per-window shadow root.
+// compartment + mounts its widget tree into a per-window shadow root via the
+// shared mountWindowHost window-backend primitive.
 async function mountAppWindow(id: string): Promise<HTMLElement> {
   const { App } = await loadApp(id);
-  const host = document.createElement("div");
-  document.body.appendChild(host);
-  const root = host.attachShadow({ mode: "open" });
-  // Adopt the ONE global selector-based sheet (reset.css) into this shadow root.
-  // It restores what doesn't cross the boundary on its own — box-sizing, UA
-  // margins, and form-control font/color inheritance. Everything else (chrome,
-  // layout, form-control look, icon masks) is emotion `style:{}` on the widget;
-  // tokens/cursors/font inherit via :root. (base.css/icons.css are absent — the
-  // v2 emotion-only model uses style:{} on each widget instead of classnames.)
-  await adoptResetSheet(root);
-  const css = makeEmotionInstance(root);
   // App() runs in the compartment and returns an inert spec; the system wraps a
   // bare return (a Window / For / Canvas) in an implicit AppRoot({ id }) so the
   // app context + theme-var scope is always present (an app that returns an
-  // explicit AppRoot is left untouched — see implicitlyWrap). mountWidget's
-  // realize() (host-realm) turns the spec into DOM. No DOM node crosses the
-  // membrane.
+  // explicit AppRoot is left untouched — see implicitlyWrap). mountWindowHost's
+  // realize() (host-realm) turns the spec into DOM inside a fresh body-level
+  // shadow host. No DOM node crosses the membrane.
   // App()'s return crosses the SES membrane typed `unknown`; it is an inert
   // WidgetTree (a Window/For/Canvas spec) — implicitlyWrap + realize treat it
   // structurally, so the cast is the membrane seam, not a behavioral assumption.
   // oxlint-disable-next-line typescript/consistent-type-assertions
-  activePlatform().renderer.mountWidget(() => implicitlyWrap(App() as WidgetTree, id), root, css);
+  const { host } = await activePlatform().renderer.mountWindowHost(() => implicitlyWrap(App() as WidgetTree, id));
   // Tag every window this app registered with its app id so the task-button's
   // appPath lookup (windows() below) can match by id instead of title.
-  // mountWidget is synchronous — all registerWindow calls have already fired.
+  // mountWidget is synchronous — all registerWindow calls fired during the mount.
   for (const e of listWindows()) {
     if (!e.appId) e.appId = id;
   }

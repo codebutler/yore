@@ -1,7 +1,7 @@
 // Window DOM mechanics (HOST realm) — every el-touching operation the window
 // manager performs, isolated from its decision logic. DOM is allowed here.
-import type { Geometry } from "/js/platform/contract/windowing.ts";
-export type { Geometry };
+import type { Geometry, WindowRect } from "/js/platform/contract/windowing.ts";
+export type { Geometry, WindowRect };
 
 // ── z-order ────────────────────────────────────────────────────────────────
 export function applyZ(el: HTMLElement, z: number): void {
@@ -43,6 +43,12 @@ export function applyGeometry(el: HTMLElement, geo: Partial<Geometry>): void {
   if (geo.top !== undefined) el.style.top = geo.top;
   if (geo.width !== undefined) el.style.width = geo.width;
   if (geo.height !== undefined) el.style.height = geo.height;
+}
+// The window's LIVE laid-out rect (getBoundingClientRect → plain numbers). The
+// inert projection placement/menus measure through — no DOMRect crosses out.
+export function measureRect(el: HTMLElement): WindowRect {
+  const r = el.getBoundingClientRect();
+  return { left: r.left, top: r.top, width: r.width, height: r.height, right: r.right, bottom: r.bottom };
 }
 // Animate a window's left/top to a new position over durationMs, then strip the
 // transition so subsequent (per-rAF) geometry writes aren't animated. Used by a

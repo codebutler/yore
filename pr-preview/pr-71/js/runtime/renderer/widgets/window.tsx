@@ -1185,9 +1185,11 @@ function wireChromeButtons(
       }
       if (resize) resize.style.display = "none";
       // The frame's emotion min-height (80px) would clamp the collapse to ~80px;
-      // override it to the titlebar height so the frame rolls up to titlebar-only.
-      el.style.minHeight = `var(--cb-titlebar-height, ${c.titlebarHeight}px)`;
-      el.style.height = `var(--cb-titlebar-height, ${c.titlebarHeight}px)`;
+      // override it so the frame rolls up to the titlebar + its 1px bottom border
+      // (21px) — at the bare titlebar height the bottom edge line is clipped.
+      const collapsedH = `calc(var(--cb-titlebar-height, ${c.titlebarHeight}px) + 1px)`;
+      el.style.minHeight = collapsedH;
+      el.style.height = collapsedH;
       // data-collapsed swaps the collapse glyph to the two-line "shade down"
       // form (chromeGlyph's &[data-collapsed] branches).
       collapseBtn.setAttribute("data-collapsed", "");

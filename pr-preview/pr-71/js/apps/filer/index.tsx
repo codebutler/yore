@@ -5,18 +5,21 @@
 // through the context menu (pc-os/menu) and pc-os/vfs.
 //
 // SCOPE: browse + select + New Folder (prompt) + Move to Trash (confirm) +
-// Open-folder + an icons/list view toggle (the choice persists via pc-os/storage,
-// like v1's localStorage). Folder background / entry context menus are wired.
-// The left tree sidebar (lazy-loaded VFS folders, ./tree-sidebar.ts) toggles via
-// the statusbar button. DEFERRED until cross-app file-open lands (noted): Rename
-// (needs a pc-os/vfs rename op, not in the documented surface), Get Info, opening
-// a FILE in its owning app, Find, drag/drop. Faithful to v1 js/apps/filer/ +
-// js/folder-view.js + css/cb-view-toggle.css + css/cb-tree.css.
+// Open-folder + Find (recursive search) + an icons/list view toggle (persisted
+// via pc-os/storage, like v1's localStorage). Folder background / entry context
+// menus + drag-INTO-folder move are wired. A window key handler (captureKeyboard
+// + pushWindowHandler) serves Ctrl/Cmd+F (Find) and Enter (open selected). The
+// left tree sidebar (lazy-loaded VFS folders, ./tree-sidebar.ts) toggles via the
+// statusbar button. PC-OS-BLOCKED (need a flagged capability, see
+// docs/superpowers/filer-parity-audit.md): opening a FILE in its owning app
+// (cross-app file-open seam), Quick Look (host overlay), Get Info (Properties
+// window), drag-OUT to host (blob accessor). Faithful to v1 js/apps/filer/.
 import { Window, Box, Statusbar, FolderView, PathBar, Icon, Text } from "pc-ui";
 import { createSignal, createEffect, onCleanup } from "solid";
 import type { FolderEntry, ElementSpec } from "pc-ui";
 import { openContextMenu } from "pc-os/menu";
 import { mkdir, moveToTrash, move, stat, isWritablePath, list, subscribe, glyphForEntry } from "pc-os/vfs";
+import { pushWindowHandler, isTextInput, type KeyEvent } from "pc-os/keyboard";
 import { promptDialog, confirmDialog } from "pc-os/dialog";
 import { get as getPref, set as setPref } from "pc-os/storage";
 import { createFilerTree } from "./tree-sidebar.ts";
@@ -129,6 +132,15 @@ export function App() {
     }
   };
 
+  // Open an entry — the shared path behind a double-click (FolderView onOpen) AND
+  // Enter on the selected tile (v1 index.js:181-188). A folder navigates; opening
+  // a FILE in its owning app awaits the cross-app file-open seam (a pc-os gap, not
+  // yet in the capability surface), so a file is a no-op for now — matching the
+  // current dblclick behavior.
+  const openEntry = (entry: FolderEntry): void => {
+    if (entry.type === "folder") goTo(entry.path);
+  };
+
   // Folder-tree sidebar controller (lazy-loads folders from the VFS). Selecting
   // a node navigates; reveal() expands the ancestors of the current path so the
   // tree mirrors the main pane as it navigates (createEffect owned by the render
@@ -152,6 +164,36 @@ export function App() {
     path();
     find.close();
   });
+
+  // Window key handler (v1 index.js:169-233) — routed through the keyboard broker
+  // for THIS window (the Window below sets captureKeyboard + instanceKey="filer",
+  // so the broker serves this handler first while Filer is the active window).
+  //   - Ctrl/Cmd+F opens Find, AHEAD of the text-input guard so it fires even
+  //     when focus is in the path bar / find input (v1 index.js:173-176).
+  //   - Enter opens the single selected entry (folder → navigate), same as a
+  //     double-click (v1 index.js:181-188).
+  // Arrow-key tile nav + Space/Quick Look are separate rows (the latter is
+  // pc-os-blocked on a Quick Look host surface).
+  const onKey = (e: KeyEvent): boolean => {
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === "f" || e.key === "F")) {
+      find.open();
+      return true;
+    }
+    if (isTextInput(e)) return false;
+    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      const paths = sel();
+      if (paths.size !== 1) return false;
+      let only: string | null = null;
+      for (const p of paths) { only = p; break; }
+      const entry = fentries().find((x) => x.path === only);
+      if (!entry) return false;
+      openEntry(entry);
+      return true;
+    }
+    return false;
+  };
+  const offKey = pushWindowHandler("filer", onKey);
+  onCleanup(() => offKey());
 
   // Own the VFS listing (moved out of the now-inert FolderView): re-list +
   // re-subscribe on each path change, glyph-enrich, and clear selection on
@@ -244,9 +286,7 @@ export function App() {
       {
         label: "Open",
         icon: entry.type === "folder" ? "px-folder" : "px-external-link",
-        onSelect: () => {
-          if (entry.type === "folder") goTo(entry.path);
-        },
+        onSelect: () => openEntry(entry),
       },
       { separator: true },
       { label: "New Folder", icon: "px-folder-plus", onSelect: () => void newFolder() },
@@ -382,7 +422,7 @@ export function App() {
   };
 
   return (
-    <Window title="Filer" label={() => pathLabel(path())} width={420} height={320} minWidth={200} minHeight={180} singleton>
+    <Window title="Filer" label={() => pathLabel(path())} width={420} height={320} minWidth={200} minHeight={180} singleton instanceKey="filer" captureKeyboard>
       <Box style={{ display: "flex", flexDirection: "column", height: "100%" }}>
         <Box style={{ display: "flex", gap: "6px", padding: "6px", flex: "0 0 auto" }}>
           <PathBar
@@ -409,9 +449,7 @@ export function App() {
             error={() => listErr()}
             multi
             style={{ flex: "1 1 auto", minWidth: 0 }}
-            onOpen={(entry: FolderEntry) => {
-              if (entry.type === "folder") goTo(entry.path);
-            }}
+            onOpen={(entry: FolderEntry) => openEntry(entry)}
             onSelectionChange={(paths: Set<string>) => {
               setSel(paths);
               setSelCount(paths.size);

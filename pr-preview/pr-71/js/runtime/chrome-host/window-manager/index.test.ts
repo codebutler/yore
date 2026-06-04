@@ -215,11 +215,15 @@ test("a desktop-level modal blocks every window", () => {
   expect(isBlockedByModal("a")).toBe(false);
 });
 
-test("a sheet blocks only its parent window", () => {
+test("a sheet does not block at the WM level (parent stays draggable)", () => {
   registerWindow({ instanceKey: "parent", el: fakeEl() });
   registerWindow({ instanceKey: "other", el: fakeEl() });
   pushModal({ id: "sheet1", parentKey: "parent" });
-  expect(isBlockedByModal("parent")).toBe(true);
+  // A sheet's modality is its parent BODY being inert (set by the sheet host),
+  // NOT a WM-wide drag block: the parent titlebar stays draggable so the sheet
+  // follows it, and the rest of the desktop stays usable. Only a desktop modal
+  // (parentKey null) blocks at the WM level.
+  expect(isBlockedByModal("parent")).toBe(false);
   expect(isBlockedByModal("other")).toBe(false);
 });
 

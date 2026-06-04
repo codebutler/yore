@@ -149,18 +149,16 @@ export type { RichTextEditorProps } from "./widgets/rich-text-editor.tsx";
 export { Webview } from "./widgets/webview.tsx";
 export type { WebviewProps } from "./widgets/webview.tsx";
 
-// The Window widget lives under pc-ui-dom/** because its interaction wiring
+// The Window WIDGET lives under platform/dom/** because its interaction wiring
 // (drag/resize/min/max/close, window-manager registration, cluster/dock reflow)
 // needs the realized node — but it still returns an inert ElementSpec, so this
 // host-instantiated re-export hands the app compartment a pure data builder,
-// never a DOM node.
+// never a DOM node. Its CHROME BUILDERS + prop types are realm-agnostic (no DOM)
+// and live in js/ui/widgets/window-chrome.tsx; windowPreview (the wiring-free
+// static chrome for the gallery) is one of them.
 export { Window } from "/js/platform/dom/renderer/widgets/window.tsx";
-// windowPreview — the IDENTICAL window chrome as a pure inert spec (no WM
-// registration, position:relative), for the widget-parity gallery cell where the
-// live self-registering Window can't render inert. Same titlebar/body/resize
-// pixels as Window().
-export { windowPreview } from "/js/platform/dom/renderer/widgets/window.tsx";
-export type { WindowProps, WindowRef, WindowDocumentChrome } from "/js/platform/dom/renderer/widgets/window.tsx";
+export { windowPreview } from "./widgets/window-chrome.tsx";
+export type { WindowProps, WindowRef, WindowDocumentChrome } from "./widgets/window-chrome.tsx";
 
 // AppRoot — optional app-level wrapper for theme CSS-var overrides + app context.
 // A pure widget (returns an inert Box spec). Apps that don't override chrome

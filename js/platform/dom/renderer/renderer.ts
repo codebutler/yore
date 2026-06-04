@@ -1,10 +1,10 @@
 import { ErrorBoundary, createRoot } from "solid";
-import { withActiveCss, activeCss, getActiveCss } from "./active-emotion.ts";
 import { globalCss } from "./global-emotion.ts";
 import { applyElementSpec } from "./primitives-impl.ts";
 import { effect, memo, createComponent, insert, spread, mergeProps, render } from "./renderer-instance.ts";
 import type { ElementSpec } from "/js/ui/primitives.ts";
 import type { StyleObject, StyleValue } from "/js/ui/types.ts";
+import type { CssScope } from "/js/platform/contract/renderer.ts";
 
 // Host-realm rendering. The single Solid universal renderer lives in
 // renderer-instance.ts (so primitives-impl.ts can reach `effect` without a
@@ -35,12 +35,19 @@ const DENIED_TAGS = new Set([
   "frame", "frameset", "form", "input[type=image]",
 ]);
 
-export function realize(spec: unknown): Node {
+// `scope` is the per-mount style scope (an emotion `css()` — the contract's
+// CssScope). It is threaded EXPLICITLY through realize and every recursive
+// helper (and captured by the reactive child slot below), so a Box's `style:{}`
+// always resolves against the right window's emotion instance — even when the
+// slot re-runs LATER on a signal change, outside the synchronous render pass.
+// (This replaces the old active-emotion ambient global + the "activeCss called
+// outside a window render scope" bug class it caused.)
+export function realize(spec: unknown, scope: CssScope): Node {
   // Solid's automatic JSX runtime wraps a component's `children` in a lazy
   // getter function (for reactivity). Resolve it the way Solid's own `insert`
   // does — call it and realize the result — rather than stringifying it.
   // oxlint-disable-next-line typescript/consistent-type-assertions
-  if (typeof spec === "function") return realize((spec as () => unknown)());
+  if (typeof spec === "function") return realize((spec as () => unknown)(), scope);
   if (isElementSpec(spec)) {
     let tag = String(spec.tag);
     if (DENIED_TAGS.has(tag.toLowerCase())) {
@@ -48,13 +55,13 @@ export function realize(spec: unknown): Node {
       tag = "div";
     }
     const el = document.createElement(tag);
-    const cls = classFor(spec);
+    const cls = classFor(spec, scope);
     if (cls) el.setAttribute("class", cls);
     // The host-realm primitive impl applies native attrs, wires projected
     // events (sanitized — no DOM `target` leaks), builds NativeSelect options,
     // runs Canvas draw / FileInput wiring, and hands out the BoxController.
     applyElementSpec(el, spec);
-    appendChildren(el, spec.children);
+    appendChildren(el, spec.children, scope);
     return el;
   }
   // Any non-spec leaf (string / number / etc.) becomes a text node; arrays are
@@ -83,13 +90,13 @@ function resolveStyle(style: StyleObject): StyleObject {
   return out;
 }
 
-function classFor(spec: ElementSpec): string | undefined {
-  const styleClass = spec.style ? activeCss(resolveStyle(spec.style)) : undefined;
+function classFor(spec: ElementSpec, scope: CssScope): string | undefined {
+  const styleClass = spec.style ? scope(resolveStyle(spec.style)) : undefined;
   if (styleClass && spec.class) return `${styleClass} ${spec.class}`;
   return styleClass ?? spec.class;
 }
 
-function appendChildren(parent: Node, children: unknown): void {
+function appendChildren(parent: Node, children: unknown, scope: CssScope): void {
   if (children == null || children === false) return;
   if (typeof children === "function") {
     // A FUNCTION child is a reactive binding (a `() => …` expression / signal
@@ -99,13 +106,6 @@ function appendChildren(parent: Node, children: unknown): void {
     // insert defers the accessor into its own render-effect so the signals it
     // reads re-run only this binding.
     const marker = parent.appendChild(document.createTextNode(""));
-    // Capture the active window css NOW (we're inside the synchronous render
-    // scope). The insert effect re-runs LATER (on a signal change), outside that
-    // scope — so re-establish the css before realize() resolves any style:{}, or
-    // a reactive re-render of a STYLED spec throws "activeCss called outside a
-    // window render scope". (A string/text child needs no css; the wrap is cheap
-    // and correct for both.)
-    const css = getActiveCss();
     // children is narrowed to function above; cast to the callable shape.
     // oxlint-disable-next-line typescript/consistent-type-assertions
     const childFn = children as () => unknown;
@@ -116,28 +116,32 @@ function appendChildren(parent: Node, children: unknown): void {
     // Each item is realized inside its OWN createRoot (see toKeyedInsertable) so
     // its reactive bindings survive the parent re-render; the cache holds that
     // root's dispose to clean it up on eviction.
+    //
+    // `scope` is closed over by `resolve`, so when the insert effect re-runs
+    // LATER (on a signal change, outside the synchronous render pass), realize()
+    // still resolves any style:{} against this window's emotion instance — no
+    // ambient global, no capture-and-rewrap dance.
     const keyedCache = new Map<string, KeyedEntry>();
-    const resolve = (): unknown => toKeyedInsertable(childFn(), keyedCache);
-    const accessor = css ? (): unknown => withActiveCss(css, resolve) : resolve;
-    insert(parent, accessor, marker);
+    const resolve = (): unknown => toKeyedInsertable(childFn(), keyedCache, scope);
+    insert(parent, resolve, marker);
     return;
   }
   if (Array.isArray(children)) {
-    for (const c of children) appendChildren(parent, c);
+    for (const c of children) appendChildren(parent, c, scope);
     return;
   }
-  parent.appendChild(realize(children));
+  parent.appendChild(realize(children, scope));
 }
 
 // Map a reactive binding's CURRENT value to something Solid's `insert` can
 // reconcile: specs → realized Nodes (recursively, incl. their own reactive
 // children), arrays → mapped, nested accessors → resolved, primitives →
 // passthrough (insert makes a text node). Runs inside insert's effect per change.
-function toInsertable(v: unknown): unknown {
+function toInsertable(v: unknown, scope: CssScope): unknown {
   // oxlint-disable-next-line typescript/consistent-type-assertions
-  if (typeof v === "function") return toInsertable((v as () => unknown)());
-  if (Array.isArray(v)) return v.map(toInsertable);
-  if (isElementSpec(v)) return realize(v);
+  if (typeof v === "function") return toInsertable((v as () => unknown)(), scope);
+  if (Array.isArray(v)) return v.map((item) => toInsertable(item, scope));
+  if (isElementSpec(v)) return realize(v, scope);
   return v;
 }
 
@@ -168,20 +172,20 @@ function keyOf(item: unknown): string | null {
 // root per item gives those bindings a lifetime tied to the KEY, not the list
 // render, so they keep updating until the key leaves. Unkeyed items fall back to
 // toInsertable (fresh each pass), so non-keyed lists are unchanged.
-function toKeyedInsertable(v: unknown, cache: Map<string, KeyedEntry>): unknown {
+function toKeyedInsertable(v: unknown, cache: Map<string, KeyedEntry>, scope: CssScope): unknown {
   // oxlint-disable-next-line typescript/consistent-type-assertions
-  if (typeof v === "function") return toKeyedInsertable((v as () => unknown)(), cache);
+  if (typeof v === "function") return toKeyedInsertable((v as () => unknown)(), cache, scope);
   if (Array.isArray(v)) {
     const seen = new Set<string>();
     const out = v.map((item) => {
       const key = keyOf(item);
-      if (key == null) return toInsertable(item);
+      if (key == null) return toInsertable(item, scope);
       seen.add(key);
       const existing = cache.get(key);
       if (existing) return existing.node;
       let node: Node = document.createTextNode("");
       const dispose = createRoot((d: () => void) => {
-        node = realize(item);
+        node = realize(item, scope);
         return d;
       });
       cache.set(key, { node, dispose });
@@ -198,19 +202,19 @@ function toKeyedInsertable(v: unknown, cache: Map<string, KeyedEntry>): unknown 
     }
     return out;
   }
-  if (isElementSpec(v)) return realize(v);
+  if (isElementSpec(v)) return realize(v, scope);
   return v;
 }
 
 // Mount an app's widget tree into a shadow root with its emotion scope.
 // `appRoot` is the app's `App` (or a thunk calling it): it runs in the app
 // compartment and returns an INERT spec; `realize` (host-realm) turns that spec
-// into DOM. withActiveCss installs the window's css() so the realize pass
-// resolves each spec's style:{} against this window's emotion instance.
+// into DOM. The window's `css` is threaded to realize() as the explicit style
+// scope so each spec's style:{} resolves against this window's emotion instance.
 export function mountWidget(
   appRoot: () => unknown,
   shadowRoot: ShadowRoot,
-  css: (s: object) => string,
+  css: CssScope,
 ): () => void {
   // Spec §"Sandbox failure modes" row 3: the Solid root running an app's tree
   // has an error boundary at the top. A throw can happen long AFTER the first
@@ -232,15 +236,13 @@ export function mountWidget(
   // reactive throw would then escape uncaught (the exact failure-mode this
   // guards against; verified by errorboundary-e2e.mjs).
   //
-  // Wrap the WHOLE r.render in the active-css scope too: Solid runs the render
-  // thunk (which reads `children` → App() → realize) during render's
-  // synchronous pass, so the css scope must still be active then. The getter
-  // also re-wraps in withActiveCss so the Reload (reset) rebuild — which runs
-  // later, outside this synchronous scope — still resolves style:{} against this
-  // window's emotion instance.
+  // realize threads `css` (this window's scope) explicitly, so the Reload
+  // (reset) rebuild — which runs later, outside the synchronous render pass —
+  // still resolves style:{} against this window's emotion instance: `css` is
+  // closed over by buildTree, not read from an ambient global.
   const buildTree = (): Node => {
     try {
-      return realize(appRoot());
+      return realize(appRoot(), css);
     } catch (err) {
       // Belt-and-suspenders: log the build-time throw at the source, then
       // re-throw so the boundary's signal flips (rendering BrokenAppFrame and
@@ -274,7 +276,7 @@ export function mountWidget(
         return brokenAppFrame(err, reset);
       },
       get children(): Node {
-        const node = withActiveCss(css, buildTree);
+        const node = buildTree();
         appRootNode = node;
         return node;
       },
@@ -285,7 +287,7 @@ export function mountWidget(
   // to control-flow analysis. At runtime createRoot calls the callback
   // synchronously, so disposer is always set. The ?? fallback makes the type
   // () => void without a cast; the no-op branch is dead code at runtime.
-  const dispose = withActiveCss(css, () => render(treeBuilder, shadowRoot) ?? (() => {}));
+  const dispose = render(treeBuilder, shadowRoot) ?? (() => {});
   return dispose;
 }
 
@@ -310,13 +312,10 @@ export function mountInBody(spec: unknown): { el: HTMLElement; contentEl: HTMLEl
   // exception: desktop-shell.ts overrides the layer z to var(--z-modal) (800,
   // below --z-taskbar 1000) so it emerges from behind the bar as in v1.
   layer.style.cssText = "position:fixed;left:0;top:0;z-index:110000;";
-  let node: Node | null = null;
-  // realize()'s classFor calls activeCss(); a floater has no per-window scope, so
-  // its style:{} resolves against the global (head) emotion instance instead.
-  withActiveCss(globalCss, () => {
-    node = realize(spec);
-  });
-  if (node) layer.appendChild(node);
+  // A floater has no per-window scope, so its style:{} resolves against the
+  // global (head) emotion instance — passed explicitly as the realize scope.
+  const node = realize(spec, globalCss);
+  layer.appendChild(node);
   document.body.appendChild(layer);
   // contentEl: the realized styled child. Emotion &[data-state] selectors live on
   // this element; data-state must be set here, not on the wrapper.

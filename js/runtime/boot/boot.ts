@@ -6,7 +6,6 @@ import { provideDomPlatform } from "/js/platform/dom/index.ts";
 import { activePlatform } from "/js/platform/contract/index.ts";
 import { makeEmotionInstance } from "/js/platform/dom/renderer/emotion-css.ts";
 import { adoptResetSheet } from "/js/platform/dom/renderer/base-sheets.ts";
-import { withActiveCss } from "/js/platform/dom/renderer/active-emotion.ts";
 import { globalCss, injectGlobalCss } from "/js/platform/dom/renderer/global-emotion.ts";
 import { implicitlyWrap } from "/js/ui/widgets/app-root.tsx";
 import type { WidgetTree } from "/js/ui/types.ts";
@@ -55,9 +54,9 @@ import { installKeyboardBroker, pushHandler, type KeyEvent } from "/js/runtime/c
 
 // Launch an app: load it inside a SES Compartment, mount its widget tree into a
 // fresh per-window shadow root with its own emotion instance. Returns the host
-// element. App() runs INSIDE the render scope (mountWidget's withActiveCss) so
-// the primitives' synchronous activeCss(style) calls resolve against this
-// window's emotion instance.
+// element. mountWidget threads this window's emotion css to realize() as the
+// explicit style scope, so each Box's style:{} resolves against this window's
+// emotion instance.
 //
 // Singleton guard: if the app's manifest title maps to an already-registered
 // singleton window (instanceKey = "singleton:<title>"), we restore + activate
@@ -564,7 +563,7 @@ async function main(): Promise<void> {
       "/js/chrome/taskbar/index.tsx",
     );
     const barSpec = TaskbarChrome();
-    const barEl = withActiveCss(globalCss, () => activePlatform().renderer.realize(barSpec));
+    const barEl = activePlatform().renderer.realize(barSpec, globalCss);
     if (barEl instanceof Node) {
       // oxlint-disable-next-line typescript/consistent-type-assertions
       const doc = (globalThis as unknown as { document: Document }).document;
@@ -595,7 +594,7 @@ async function main(): Promise<void> {
           const clockSlot = clockSlotRaw;
           loadChrome("chrome/clock", "/js/chrome/taskbar/clock.tsx").then(({ Chrome: ClockChrome }) => {
             const clockSpec = ClockChrome();
-            const clockEl = withActiveCss(globalCss, () => activePlatform().renderer.realize(clockSpec));
+            const clockEl = activePlatform().renderer.realize(clockSpec, globalCss);
             if (clockEl instanceof Node) clockSlot.replaceWith(clockEl);
           }).catch((err: unknown) => {
             console.error("[boot] clock chrome load failed", err);
@@ -689,7 +688,7 @@ async function main(): Promise<void> {
       "/js/chrome/start-menu/index.tsx",
     );
     const startMenuSpec = StartMenuChrome();
-    const startMenuEl = withActiveCss(globalCss, () => activePlatform().renderer.realize(startMenuSpec));
+    const startMenuEl = activePlatform().renderer.realize(startMenuSpec, globalCss);
     if (startMenuEl instanceof Node) document.body.appendChild(startMenuEl);
   } catch (err) {
     console.error("[boot] start-menu compartment failed to mount", err);
@@ -709,7 +708,7 @@ async function main(): Promise<void> {
       "/js/chrome/desktop/index.tsx",
     );
     const desktopSpec = Chrome();
-    const desktopEl = withActiveCss(globalCss, () => activePlatform().renderer.realize(desktopSpec));
+    const desktopEl = activePlatform().renderer.realize(desktopSpec, globalCss);
     if (desktopEl instanceof Node) document.body.appendChild(desktopEl);
   } catch (err) {
     console.error("[boot] desktop surface failed to mount", err);

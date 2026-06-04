@@ -6,6 +6,7 @@
     "lint": "oxlint --max-warnings 0 js",
     "lint:fix": "oxlint --fix js",
     "lint:dom": "bun scripts/lint-dom-ban.mjs",
+    "lint:conventions": "bun scripts/lint-conventions.mjs",
     "format": "oxfmt --write --threads=1 js && oxfmt --write --threads=1 js",
     "format:check": "oxfmt --check --threads=1 js",
     "test": "bun test"

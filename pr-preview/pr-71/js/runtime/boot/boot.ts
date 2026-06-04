@@ -10,7 +10,7 @@ import { globalCss, injectGlobalCss } from "/js/runtime/renderer/global-emotion.
 import { implicitlyWrap } from "/js/ui/widgets/app-root.tsx";
 import type { WidgetTree } from "/js/ui/types.ts";
 import { installPopupTriggers } from "/js/runtime/boot/popup-registry.ts";
-import { openMenuAt } from "/js/runtime/renderer/menu-host.ts";
+import { openMenuAt } from "/js/runtime/renderer/menu-host.tsx";
 // desktop-shell.ts removed — Start menu is now the chrome/start-menu compartment.
 import { launchVisual, stopVisual, currentVisualId } from "/js/runtime/boot/launch-visual.ts";
 import { loadChrome } from "/js/runtime/boot/load-chrome.ts";

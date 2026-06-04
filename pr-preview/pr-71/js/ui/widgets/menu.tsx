@@ -49,9 +49,7 @@ import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 // silent no-op:
 //   - a separator/header carrying a `label`/`onSelect` doesn't match any member;
 //   - an action with no `onSelect` doesn't satisfy MenuItem (onSelect REQUIRED).
-// There is exactly ONE callback name: `onSelect`. (The old menu-host `onClick`
-// flat-bag is gone — copying a spec across surfaces can no longer attach a
-// wrong-named callback that no-ops with no type error.)
+// There is exactly ONE callback name: `onSelect`.
 
 /** One activatable row: a label + its action, an optional leading icon, a
  * trailing submenu arrow / current-check, plus the v1 selection/disabled
@@ -74,8 +72,10 @@ export interface MenuItem {
   current?: boolean;
   /** Keyboard-focused row — accent fill + inset outline (v1 `.is-highlighted`). */
   highlighted?: boolean;
-  /** Submenu parent — renders a trailing chevron; `open` holds the row tinted. */
-  submenu?: boolean;
+  /** Nested rows for a submenu flyout. Presence renders a trailing ▸ chevron.
+   * May be a static array or a lazy thunk (sync or async) — resolved host-side
+   * when the flyout opens (v1 menu.js lazy items). */
+  items?: MenuEntry[] | (() => MenuEntry[] | Promise<MenuEntry[]>);
   /** Held-open submenu parent (v1 `.has-submenu.is-open`). */
   open?: boolean;
   // The other variants' discriminants are forbidden on an action row, so a
@@ -178,9 +178,10 @@ function MenuItemRow(it: MenuItem): ElementSpec {
       {it.label}
     </Text>,
   );
-  // Trailing slot: a submenu chevron, else the current-check. v1's menu has no
-  // accelerator column, so `accel` is never rendered (label-only parity).
-  if (it.submenu) {
+  // Trailing slot: a submenu chevron (presence of `items` IS the submenu
+  // marker), else the current-check. v1's menu has no accelerator column, so
+  // `accel` is never rendered (label-only parity).
+  if (it.items != null) {
     children.push(<Text style={ARROW_STYLE}>▸</Text>);
   } else if (it.current) {
     children.push(<Icon name="check" size={13} style={CHECK_STYLE} />);

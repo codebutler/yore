@@ -13,11 +13,11 @@
 // ITEM SHAPE is the canonical MenuEntry union (menu.tsx) — a discriminated union:
 //   - { separator: true }              → a hairline separator row.
 //   - { header: "Label" }              → a dim, letter-spaced section heading.
-//   - { label, onSelect, icon?, disabled?, current?, submenu? } → a selectable row.
-// `icon` renders a 14px leading glyph; `submenu` pins a ▸ arrow to the right;
-// `current` carries the accent-tint checked state; `disabled` dims + inert. Plain
-// text rows are block <div>s (v1's default item layout); only icon/submenu rows
-// adopt v1's `.has-submenu` flex strip — so the label baseline matches v1 exactly.
+//   - { label, onSelect, icon?, disabled?, current?, items? } → a selectable row.
+// `icon` renders a 14px leading glyph; `items` (submenu) pins a ▸ arrow to the
+// right; `current` carries the accent-tint checked state; `disabled` dims + inert.
+// Plain text rows are block <div>s (v1's default item layout); only icon/submenu
+// rows adopt v1's `.has-submenu` flex strip — so the label baseline matches v1.
 //
 // EMOTION-ONLY, data-* HOOKS (v2 CSS model — no .cb-*/px- classes):
 //   - panel → [data-context-menu]; rows → [data-context-menu-item] /
@@ -33,12 +33,9 @@ import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
 
 // The row shape is THE canonical menu-row union (menu.tsx MenuEntry) — a true
 // discriminated union (action | header | separator) with ONE callback name
-// (`onSelect`). `ContextMenuItem` is kept as an alias for back-compat, but it
-// IS MenuEntry; there is no divergent flat-bag/`hasSubmenu`/`onClick` shape.
-// (The v1 `.has-submenu` arrow is the action variant's `submenu` flag.)
+// (`onSelect`). The submenu-parent indicator is the presence of `items` on a
+// MenuItem row (static array or lazy thunk); a trailing ▸ renders automatically.
 export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "./menu.tsx";
-/** @deprecated Alias of {@link MenuEntry} — the single canonical menu-row type. */
-export type ContextMenuItem = MenuEntry;
 
 export interface ContextMenuProps {
   items: MenuEntry[];
@@ -131,15 +128,18 @@ const SEPARATOR_STYLE: StyleObject = {
   background: "rgb(var(--c-accent) / 0.35)",
 };
 
-// v1 `.cb-context-menu-header` — dim, letter-spaced 11px section heading with a
-// bottom accent rule (the top rule on non-first headers is a v1 detail the
-// static surface omits; the floating host's repeated-header case is rare).
+// v1 `.cb-context-menu-header` (css/cb-menu.css:27-36) — dim, letter-spaced
+// 11px section heading with a bottom accent rule; non-first headers also carry
+// a top rule separating them from the preceding row.
 const HEADER_STYLE: StyleObject = {
   padding: "4px 10px",
   borderBottom: "1px solid rgb(var(--c-accent) / 0.4)",
   fontSize: "11px",
   letterSpacing: "0.05em",
   color: "rgb(var(--c-fg) / 0.55)",
+  "&:not(:first-child)": {
+    borderTop: "1px solid rgb(var(--c-accent) / 0.4)",
+  },
 };
 
 function row(entry: MenuEntry): ElementSpec {
@@ -157,12 +157,14 @@ function row(entry: MenuEntry): ElementSpec {
   // A plain text row is a block <div> with an inline label span (v1's default
   // layout). Only rows carrying an icon or a submenu arrow switch to the flex
   // strip — matching v1, where `display: flex` is opt-in via `.has-submenu`.
-  const needsFlex = !!it.icon || !!it.submenu;
+  // Presence of `items` IS the submenu marker (no separate boolean flag).
+  const hasSubmenu = it.items != null;
+  const needsFlex = !!it.icon || hasSubmenu;
   const children: WidgetTree = needsFlex
     ? [
         it.icon ? <Icon name={it.icon} size={14} style={ICON_STYLE} /> : null,
         <Text style={LABEL_STYLE}>{it.label}</Text>,
-        it.submenu ? <Text style={ARROW_STYLE}>{"▸"}</Text> : null,
+        hasSubmenu ? <Text style={ARROW_STYLE}>{"▸"}</Text> : null,
       ]
     : it.label;
   const style: StyleObject = needsFlex ? { ...ITEM_STYLE, ...ITEM_FLEX_STYLE } : ITEM_STYLE;

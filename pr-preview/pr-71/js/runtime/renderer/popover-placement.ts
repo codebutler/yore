@@ -40,6 +40,11 @@ export interface PlacementResult {
   // The placement actually used — the side may differ from the request when
   // flipped to avoid overflow; the alignment is preserved.
   placement: Placement;
+  // When the popover is taller than the available space on the chosen side
+  // (neither side fully fits), the caller should cap the popover to this
+  // height and enable overflow-y scroll (v1 menu.js max-height fallback).
+  // Absent when the popover fits the chosen side without capping.
+  maxHeight?: number;
 }
 
 export function parsePlacement(p: Placement): { side: Side; align: Align } {
@@ -120,6 +125,11 @@ function clamp(v: number, min: number, max: number): number {
 
 // Resolve the final position. `gap` is the offset between anchor and popover;
 // `pad` keeps the popover off the viewport edge after clamping.
+//
+// When the popover is taller than the available height on the chosen side and
+// neither side fully fits, `maxHeight` is returned — the caller should apply
+// it as a style cap + overflow-y:auto so the content scrolls rather than
+// overflowing the viewport (v1 menu.js fallback).
 export function computePlacement(
   anchor: Rect,
   size: Size,
@@ -152,5 +162,18 @@ export function computePlacement(
     y = clamp(cross, pad, viewport.height - size.height - pad);
   }
 
-  return { x, y, placement: formatPlacement(side, align) };
+  // When neither side fully fits a top/bottom popover, compute the available
+  // height on the chosen side so the caller can cap + scroll. For left/right
+  // placements the analogous width cap is not needed by any current caller.
+  let maxHeight: number | undefined;
+  if ((side === "top" || side === "bottom") && !sideFits(side, anchor, size, viewport, gap)) {
+    const available = side === "bottom"
+      ? viewport.height - anchor.y - anchor.height - gap - pad
+      : anchor.y - gap - pad;
+    if (available > 0 && available < size.height) {
+      maxHeight = available;
+    }
+  }
+
+  return { x, y, placement: formatPlacement(side, align), ...(maxHeight != null ? { maxHeight } : {}) };
 }

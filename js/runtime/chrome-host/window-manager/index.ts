@@ -32,9 +32,15 @@ export type { WindowBand };
 // window root in the document); hooks fire on activation transitions. `group`
 // ties cluster members together (carried clusters algorithm). Geometry flags
 // pick the z-band.
+// The WM's central per-window record — MACHINE-ID + agnostic policy data ONLY.
+// It holds NO DOM node: the realized frame lives solely in the WindowingHost
+// registry (platform/dom/windowing), keyed by instanceKey; host-realm callers
+// that need the element resolve it via activePlatform().windowing.hostEl(key).
+// Keyboard routing is projected through the keyboard broker (pushWindowHandler),
+// not a raw handler stored here. This keeps the window-manager policy
+// realm-agnostic — swappable behind the WindowingHost like the rest of P1-P5.
 export interface WindowEntry {
   instanceKey: string;
-  el: HTMLElement;
   // The window's title (Window `title` prop) — the taskbar task-button label.
   title?: string;
   // The window's icon (Window `icon` prop) — an icon name (px-/recipes/icon.ts
@@ -53,9 +59,6 @@ export interface WindowEntry {
   // Activation lifecycle hooks (Window widget props onActivate/onDeactivate).
   onActivate?: () => void;
   onDeactivate?: () => void;
-  // App key-handler bridge: refreshed on activation (capture-phase shortcut
-  // priority). Stored opaque; the Window widget owns wiring.
-  keyHandler?: ((e: KeyboardEvent) => boolean) | null;
   // Programmatic close: the Window widget's own close() (runs onBeforeClose →
   // popModal → cluster cascade → unregister → el.remove → onClose). Stored so a
   // host-realm caller that only has the instanceKey (the dialog host, a Quit
@@ -99,9 +102,12 @@ export function setChangeNotifier(fn: () => void): void {
   emitChange = fn;
 }
 
-export function registerWindow(entry: WindowEntry): void {
+// Register a window: the agnostic `entry` record goes in the WM registry; the
+// realized `el` goes ONLY into the WindowingHost (keyed by instanceKey). The two
+// are passed separately so the WM struct never carries the DOM node.
+export function registerWindow(entry: WindowEntry, el: HTMLElement): void {
   entries.set(entry.instanceKey, entry);
-  windows().register(entry.instanceKey, entry.el);
+  windows().register(entry.instanceKey, el);
   emitChange();
 }
 
@@ -198,8 +204,13 @@ export function activate(instanceKey: string): void {
     assignZ(m);
     stack = raise(stack, m.instanceKey);
     // Activating a window clears any pending attention pulse — matches v1
-    // js/window-manager/index.js:219-221 bringToFront attention removal.
-    if (windows().hasAttention(m.instanceKey)) windows().clearAttention(m.instanceKey);
+    // js/window-manager/index.js:219-221 bringToFront attention removal. Clear
+    // BOTH the entry field (the source of truth the taskbar reads) and the
+    // rendered attr, so they stay in sync.
+    if (m.attention) {
+      m.attention = false;
+      windows().clearAttention(m.instanceKey);
+    }
   }
 
   // Fire deactivate on the previously-active (if it isn't part of this group),

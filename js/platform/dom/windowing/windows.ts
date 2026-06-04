@@ -19,6 +19,16 @@ export function unregister(key: string): void {
   els.delete(key);
 }
 
+/**
+ * The realized frame element for a window, or null if not registered. The ONE
+ * place the host element is handed back out — for host-realm callers (launchApp's
+ * return, sheet positioning) that legitimately need the node. The WM policy
+ * struct (WindowEntry) does NOT hold it; el lives here, keyed by instanceKey.
+ */
+export function hostEl(key: string): HTMLElement | null {
+  return els.get(key) ?? null;
+}
+
 // ── Keyed DOM ops (no-op when the key isn't registered) ──────────────────────
 export function setZ(key: string, z: number): void {
   const el = els.get(key);

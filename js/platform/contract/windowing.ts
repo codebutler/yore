@@ -28,6 +28,9 @@ export interface DragBridge {
 export interface WindowingHost {
   register(key: string, el: HTMLElement): void;
   unregister(key: string): void;
+  /** The realized frame for a window, or null — the one place el is handed back
+   *  out (host-realm callers only; the WM policy struct never holds it). */
+  hostEl(key: string): HTMLElement | null;
   setZ(key: string, z: number): void;
   setActive(key: string, active: boolean): void;
   clearActive(key: string): void;

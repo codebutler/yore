@@ -78,8 +78,11 @@ async function launchApp(id: string): Promise<HTMLElement> {
   if (existing) {
     if (existing.minimized) restoreWindow(existing.instanceKey);
     else activate(existing.instanceKey);
-    const sr = existing.el.getRootNode();
-    return (sr instanceof ShadowRoot && sr.host instanceof HTMLElement) ? sr.host : existing.el;
+    // The realized frame lives in the WindowingHost registry (not on the WM
+    // entry); resolve it by instanceKey to return the app's host element.
+    const el = activePlatform().windowing.hostEl(existing.instanceKey);
+    const sr = el?.getRootNode();
+    return (sr instanceof ShadowRoot && sr.host instanceof HTMLElement) ? sr.host : (el ?? document.createElement("div"));
   }
   // In-flight guard: a second launch while the first is still loading (pre-mount,
   // so not yet registered) reuses the same pending promise — otherwise a
@@ -398,21 +401,25 @@ async function main(): Promise<void> {
         .map((e): TaskWindow => {
           // Derive appPath from the appId stamped at launch time.
           const path = e.appId != null ? deriveAppPath(e.appId) : null;
+          // The frame lives in the WindowingHost registry, not on the WM entry —
+          // resolve it by instanceKey to read the chrome flags it carries as DOM
+          // attrs. (attention is a first-class WM-entry field; read it there.)
+          const el = activePlatform().windowing.hostEl(e.instanceKey);
           return Object.freeze<TaskWindow>({
             instanceKey: e.instanceKey,
             title: e.title ?? "Window",
             icon: e.icon ?? "px-window-frame",
-            iconImg: e.el.dataset["iconImg"] ?? undefined,
-            taskLabel: e.el.getAttribute("task-label") ?? undefined,
+            iconImg: el?.dataset["iconImg"] ?? undefined,
+            taskLabel: el?.getAttribute("task-label") ?? undefined,
             minimized: e.minimized ?? false,
             maximized: e.maximized ?? false,
             active: e.instanceKey === activeKey,
-            attention: e.el.hasAttribute("attention"),
+            attention: e.attention ?? false,
             group: e.group ?? undefined,
             taskbarEligible: true,
-            canMinimize: !e.el.hasAttribute("no-minimize"),
-            canMaximize: !e.el.hasAttribute("no-maximize"),
-            canClose: !e.el.hasAttribute("no-close"),
+            canMinimize: !el?.hasAttribute("no-minimize"),
+            canMaximize: !el?.hasAttribute("no-maximize"),
+            canClose: !el?.hasAttribute("no-close"),
             ...(path != null ? { appPath: path } : {}),
           });
         });

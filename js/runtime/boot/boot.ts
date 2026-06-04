@@ -257,11 +257,25 @@ async function main(): Promise<void> {
 
   // ── Running-window change listeners (fan-out from setChangeNotifier) ─────────
   // setChangeNotifier is single-slot; we multiplex it to N subscribers.
+  //
+  // The fan-out is DEFERRED to a microtask and COALESCED. emitChange() fires
+  // SYNCHRONOUSLY from inside registerWindow()/activate()/etc., which run
+  // mid-realize() of a launching window — so invoking listeners there would
+  // re-derive reactive consumers (the taskbar's per-window bindings) on a
+  // half-built tree, crashing the renderer when a second window opens. Deferring
+  // lets the current mount/op unwind first so listeners observe a SETTLED window
+  // set; coalescing collapses several synchronous changes into one fan-out.
   const windowsListeners: (() => void)[] = [];
+  let notifyScheduled = false;
   setChangeNotifier(() => {
-    for (const cb of windowsListeners) {
-      try { cb(); } catch { /* ignore */ }
-    }
+    if (notifyScheduled) return;
+    notifyScheduled = true;
+    queueMicrotask(() => {
+      notifyScheduled = false;
+      for (const cb of windowsListeners) {
+        try { cb(); } catch { /* ignore */ }
+      }
+    });
   });
 
   // ── Start menu state (feeds toggleStartMenu / isStartMenuOpen seam) ──────────

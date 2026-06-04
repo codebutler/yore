@@ -34,6 +34,14 @@ export interface StyleObject {
 export interface ElementSpec {
   _pcui: "el";
   tag: string;
+  // List-reconcile identity (the JSX `key`). When a reactive child resolves to
+  // an ARRAY of specs carrying keys, the renderer reuses the realized DOM node
+  // for a given key across re-renders (stable identity → minimal moves) instead
+  // of rebuilding the list — the basis for list enter/leave transitions and for
+  // a list item surviving a drag-reorder. MUST be a stable machine id (an inode,
+  // an instanceKey, a slug), NEVER a display string. Unkeyed array children
+  // re-realize wholesale each pass.
+  key?: string;
   style?: StyleObject;
   class?: string;
   // INERT native HTML attributes/properties ONLY (value, placeholder, disabled,

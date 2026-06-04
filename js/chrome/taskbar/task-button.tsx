@@ -149,7 +149,14 @@ export function TaskButton({ win, onTaskClick, onControllerReady, onDragStart, o
     )
     : <Icon name={win.icon} size={14} style={taskGlyphStyle} />;
 
-  const label = win.taskLabel ?? win.title;
+  // Reactive label: windows() is a reactive source, so this re-runs on rename
+  // (v1 follows the title). The keyed item's createRoot keeps the binding alive
+  // across list re-renders; falls back to the captured entry while the window is
+  // animating out (already gone from windows()).
+  const label = (): string => {
+    const current = windows().find((w) => w.instanceKey === win.instanceKey);
+    return current?.taskLabel ?? current?.title ?? win.taskLabel ?? win.title;
+  };
 
   // Captured controller — set by controllerRef, read by drag handlers.
   let selfCtrl: BoxController | null = null;

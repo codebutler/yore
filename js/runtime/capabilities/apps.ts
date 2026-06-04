@@ -27,6 +27,7 @@
 //   const { launch, appsByKind } = require("pc-os/apps");
 //   launch("calc");
 //   const apps = appsByKind("app");   // [{id,title,icon,kind}, ...]
+import { createSignal } from "solid";
 
 /** Inert descriptor returned by appsByKind(). Plain frozen data — no DOM. */
 export interface AppInfo {
@@ -108,9 +109,21 @@ export interface AppsHostImpl {
 // The single host impl slot. Boot calls setAppsHost() once before loadChrome.
 let _host: AppsHostImpl | null = null;
 
+// Reactive window-list version. Reading windows() inside a Solid tracking scope
+// (a chrome widget's effect / accessor child) subscribes to this; setAppsHost
+// bridges the host's onWindowsChange to bump it, so the taskbar/desktop
+// re-derive their per-window UI DECLARATIVELY instead of pulling a snapshot on
+// each manual notification. Outside a tracking scope the read is a harmless
+// no-op, so non-reactive callers (event handlers, the strip's order bookkeeping)
+// are unaffected.
+const [windowsVersion, bumpWindowsVersion] = createSignal(0);
+
 /** Wire the host implementation (called once by boot.ts). */
 export function setAppsHost(impl: AppsHostImpl): void {
   _host = impl;
+  // Bridge imperative change notifications into the reactive signal so windows()
+  // is a live reactive source, not just a snapshot.
+  impl.onWindowsChange(() => bumpWindowsVersion((v) => v + 1));
 }
 
 // ── Public capability surface (the module the compartment imports) ────────────
@@ -193,10 +206,13 @@ export function openUrl(url: string): void {
 // ── Running-window snapshot surface ──────────────────────────────────────────
 
 /**
- * Returns a frozen snapshot of all taskbar-eligible windows.
- * Each element is plain data — no HTMLElement, no DOM.
+ * The current taskbar-eligible windows — a REACTIVE source. Each element is
+ * plain frozen data (no HTMLElement). Read inside a Solid effect / accessor
+ * child and the caller re-runs whenever the window set or any window's state
+ * changes; read outside a tracking scope and it's a plain snapshot.
  */
 export function windows(): TaskWindow[] {
+  windowsVersion(); // subscribe the calling computation (no-op outside tracking)
   return _host?.windows() ?? [];
 }
 

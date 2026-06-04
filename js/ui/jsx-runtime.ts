@@ -27,12 +27,23 @@ type Props = Record<string, unknown> & {
   class?: string;
 };
 
+// A spec's `_pcui:"el"` discriminant — so the reconcile `key` is stamped only on
+// an element spec, never a Fragment's WidgetTree value.
+function isElementSpec(v: unknown): v is ElementSpec {
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  return typeof v === "object" && v !== null && (v as { _pcui?: string })._pcui === "el";
+}
+
 export function jsx(
   // The JSX transform supplies `type` as either a string (intrinsic tag) or any
   // component function; no single constraint covers all component prop shapes,
   // so `unknown` is the correct host-boundary input type here.
   type: unknown,
   props?: Props,
+  // The automatic runtime hoists a JSX `key` out of props into this third arg
+  // (it is NOT a component prop). We stamp it onto the returned spec as the
+  // renderer's list-reconcile identity (ElementSpec.key).
+  key?: unknown,
 ): ElementSpec | WidgetTree {
   // Widget / component: call it with its props; it returns an inert spec (or
   // whatever the component returns — e.g. Fragment returns its children).
@@ -41,13 +52,15 @@ export function jsx(
     // the typeof guard we know it's callable. Cast to the narrowest correct
     // return type: widgets return ElementSpec, Fragment returns WidgetTree.
     // oxlint-disable-next-line typescript/consistent-type-assertions
-    return (type as (p: Props) => ElementSpec | WidgetTree)(props ?? {});
+    const result = (type as (p: Props) => ElementSpec | WidgetTree)(props ?? {});
+    if (key !== undefined && isElementSpec(result)) result.key = String(key);
+    return result;
   }
   // Intrinsic tag (string): delegate to buildSpec so events/controllerRef/
   // style/class/children are handled exactly as for a primitive. attrKeys = all
   // own-enumerable props EXCEPT the ones buildSpec handles itself (style, class,
-  // children, controllerRef, and every event prop) — everything else becomes a
-  // native attr. (Apps compose from widgets; raw tags are the rare escape.)
+  // children, controllerRef, key, and every event prop) — everything else
+  // becomes a native attr. (Apps compose from widgets; raw tags are the rare escape.)
   const p = props ?? {};
   const restKeys = Object.keys(p).filter(
     (k) =>
@@ -55,9 +68,12 @@ export function jsx(
       k !== "class" &&
       k !== "children" &&
       k !== "controllerRef" &&
+      k !== "key" &&
       !(k in EVENT_PROP_TO_KEY),
   );
-  return buildSpec(String(type), p, restKeys);
+  const spec = buildSpec(String(type), p, restKeys);
+  if (key !== undefined) spec.key = String(key);
+  return spec;
 }
 
 // jsxs (static-children variant) is identical for our purposes — the children
@@ -97,6 +113,13 @@ export namespace JSX {
   export type Element = ElementSpec;
   export interface ElementChildrenAttribute {
     children: Props["children"];
+  }
+  // Merged by TS into EVERY JSX element's accepted props (component + intrinsic),
+  // so `<Foo key={id}/>` typechecks without `key` being a declared prop. At
+  // runtime the automatic transform hoists `key` out of props into jsx()'s third
+  // arg, where it's stamped onto the spec as ElementSpec.key (list reconcile id).
+  export interface IntrinsicAttributes {
+    key?: string | number;
   }
   export interface IntrinsicElements {
     [tag: string]: Props;

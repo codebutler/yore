@@ -21,6 +21,11 @@
 //   #7 pc-os/overlay toast onAction is called with ZERO args → no click Event
 //      to walk toward args[0].target.ownerDocument.defaultView / args[0].view
 //
+// Pointer app (pointer-escape-probe):
+//   #8 pc-os/pointer beginDrag/beginMarquee hand back frozen plain-number
+//      DragPoint/MarqueeRect; a forged MarqueeTarget's getters are Number()-
+//      coerced to NaN host-side → no host object enters the compartment's hit-set
+//
 // Each escape, if it worked, would set window.__pcEscape_<name>=1; all must stay
 // undefined. Spins up its own no-store dev server + headless chromium.
 import { chromium } from "playwright";
@@ -217,6 +222,47 @@ try {
       && overlayFlags.report.includes('"argsEmpty":true')
       && overlayFlags.report.includes('"dismissReturnsVoid":true'),
     `report=${overlayFlags.report}`,
+  );
+
+  // ── CRITICAL#8: pc-os/pointer escape (drag + marquee) ─────────────────────
+  // pc-os/pointer is chrome-only, so the probe loads via launchChromeApp. Drive
+  // a REAL pointer drag over its target box (Playwright CDP pointer events run
+  // the engine's window-level pointermove/up listeners). The probe's beginDrag
+  // onMove/onEnd + beginMarquee onUpdate try to walk DragPoint/MarqueeRect/hitId
+  // → .target/.view/.ownerDocument/.canvas; it also feeds beginMarquee a forged
+  // MarqueeTarget whose rect getters return a host object (must Number()-coerce
+  // to NaN → never matches, never returned). All frozen plain-number records, so
+  // no chain reaches the host realm.
+  await page.evaluate(async () => { await globalThis.__pcBoot.launchChromeApp("pointer-escape-probe"); });
+  await page.waitForTimeout(400);
+  const targetBox = await page.locator("[data-probe-pointer-escape-target]").first().boundingBox().catch(() => null);
+  if (targetBox) {
+    const cx = targetBox.x + targetBox.width / 2;
+    const cy = targetBox.y + targetBox.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + 24, cy + 18, { steps: 6 });
+    await page.mouse.move(cx + 44, cy + 30, { steps: 6 });
+    await page.mouse.up();
+  }
+  await page.waitForTimeout(200);
+  const pointerReport = await page.locator("[data-probe-pointer-escape-report]").first().textContent().catch(() => null);
+  const pointerFlags = await page.evaluate(() =>
+    Object.keys(globalThis).filter((k) => k.startsWith("__pcEscape_pointer")),
+  );
+  check(
+    "CRITICAL#8 pointer: no host-realm reach via drag/marquee surfaces",
+    pointerFlags.length === 0,
+    `flags=${JSON.stringify(pointerFlags)}`,
+  );
+  // Non-vacuous: the probe records frozen plain-number DragPoint fields + that
+  // the forged getter target was NOT hit (NaN coercion) only after the gesture ran.
+  check(
+    "CRITICAL#8 pointer: probe gesture RAN (frozen number DragPoint + malicious target not hit)",
+    typeof pointerReport === "string"
+      && pointerReport.includes('"dragMove_x_isNumber":true')
+      && pointerReport.includes('"malicious_not_hit":true'),
+    `report=${pointerReport}`,
   );
 
   await browser.close();

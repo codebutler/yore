@@ -1,0 +1,579 @@
+// DOM MenuSurface — the platform adapter the agnostic MenuController drives. It
+// owns ALL the DOM: rendering the canonical MenuEntry[] to inert specs, mounting
+// them above the windows (mountInBody), point/flyout placement, the safe-zone
+// triangle, per-row pointer + keyboard wiring (routed through the controller's
+// hooks), the open/close animation, and popup-registry registration. The
+// controller (js/runtime/chrome-host/menu-controller.ts) holds the flyout stack +
+// cascade ordering and never touches a node — this surface reports row/panel
+// events back to it through MenuRowHooks. Faithful emotion port of v1
+// css/cb-menu.css + v1 menu.js interaction.
+import { mountInBody } from "../renderer/renderer.ts";
+import { setMountHook } from "../renderer/host-hooks.ts";
+import { computePlacement } from "/js/shared/geometry/popover-placement.ts";
+import { registerPopup } from "/js/runtime/boot/popup-registry.ts";
+import { wireMenuKeyboardNav, snapshotNavStates, type NavItem } from "./menu-keyboard-nav.ts";
+import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from "/js/shared/geometry/menu-triangle.ts";
+import { Icon } from "/js/ui/widgets/icon.tsx";
+import { Box, Text } from "/js/ui/primitives.ts";
+import type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/ui/widgets/menu.tsx";
+import type { ElementSpec, StyleObject, WidgetTree } from "/js/ui/types.ts";
+import type {
+  MenuSurface,
+  MenuPanelHandle,
+  MenuRowHandle,
+  MenuRowHooks,
+} from "/js/runtime/chrome-host/menu-controller.ts";
+
+// All three MenuEntry members declare `separator` and `header` (as their
+// discriminant value or as `never`), so accessing them needs no cast.
+function isSeparator(e: MenuEntry): e is MenuSeparator {
+  return e.separator === true;
+}
+function isHeader(e: MenuEntry): e is MenuHeader {
+  return typeof e.header === "string";
+}
+
+// ── Styles (verbatim port of css/cb-menu.css) ────────────────────────────────
+const MENU_STYLE: StyleObject = {
+  display: "flex",
+  flexDirection: "column",
+  minWidth: "120px",
+  border: "1px solid rgb(var(--c-accent) / 0.55)",
+  background: "var(--bg-window)",
+  boxShadow: "2px 2px 0 rgb(var(--c-accent) / 0.2)",
+  fontFamily: '"VT323", monospace',
+  fontSize: "14px",
+  overflow: "hidden",
+  // Open+close animation (v1 css/cb-menu.css:23-26):
+  //   scale(0.94)→scale(1) + opacity 0→1 on open; reverse on close.
+  //   transform-origin: top left (the anchored corner of the menu).
+  transformOrigin: "top left",
+  transform: "scale(0.94)",
+  opacity: 0,
+  transition: "transform 100ms ease-out, opacity 100ms ease-out",
+  // data-state="open": fully visible; data-state="closing": reverse.
+  '&[data-state="open"]': { transform: "scale(1)", opacity: 1 },
+  '&[data-state="closing"]': { transform: "scale(0.94)", opacity: 0, pointerEvents: "none" },
+};
+const ITEM_STYLE: StyleObject = {
+  display: "flex",
+  alignItems: "center",
+  padding: "6px 10px",
+  cursor: "var(--cursor-pointer)",
+  color: "rgb(var(--c-fg) / 0.85)",
+  whiteSpace: "nowrap",
+  "&:hover": { background: "rgb(var(--c-accent) / 0.1)" },
+  // v1 css/cb-menu.css:51 — .cb-context-menu-item.is-current: persistent
+  // accent bg + a trailing check-glyph ::after mask (independent of the
+  // keyboard-nav transient highlight, which uses inline style instead).
+  // NOT applied to indicator rows ([data-indicator] present) — the indicator
+  // glyph carries the state (v1 cb-menu.css:73). The :not([data-indicator])
+  // guard prevents double-rendering on an explicit indicator='check' row.
+  "&[data-current]:not([data-indicator])": {
+    background: "rgb(var(--c-accent) / 0.18)",
+    "&::after": {
+      content: "''",
+      display: "inline-block",
+      width: "0.9em",
+      height: "0.9em",
+      marginLeft: "6px",
+      verticalAlign: "-0.125em",
+      backgroundColor: "currentColor",
+      mask: "url(img/icons/pixelarticons/check.svg) center/contain no-repeat",
+      WebkitMask: "url(img/icons/pixelarticons/check.svg) center/contain no-repeat",
+      opacity: 0.7,
+    },
+  },
+};
+
+// Indicator row: flex space-between + indicator glyph (v1 cb-menu.css:64-103).
+// Suppresses the .is-current accent-bg (v1 cb-menu.css:73).
+const ITEM_INDICATOR_STYLE: StyleObject = {
+  ...ITEM_STYLE,
+  justifyContent: "space-between",
+  gap: "12px",
+  background: "transparent",
+};
+
+// Right-aligned indicator base (v1 cb-menu.css:75-83).
+const INDICATOR_BASE: StyleObject = {
+  flex: "0 0 auto",
+  width: "0.9em",
+  height: "0.9em",
+  backgroundColor: "currentColor",
+};
+// Radio off: circle.svg @ 0.35 (v1 cb-menu.css:84-88).
+const INDICATOR_RADIO_OFF: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pixelarticons/circle.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pixelarticons/circle.svg) center/contain no-repeat",
+  opacity: 0.35,
+};
+// Radio on: radio-on.svg @ 1.0 (v1 cb-menu.css:89-93 — file lives in img/icons/pc/).
+const INDICATOR_RADIO_ON: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pc/radio-on.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pc/radio-on.svg) center/contain no-repeat",
+  opacity: 1,
+};
+// Check off: checkbox.svg @ 0.45 (v1 cb-menu.css:94-98).
+const INDICATOR_CHECK_OFF: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pixelarticons/checkbox.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pixelarticons/checkbox.svg) center/contain no-repeat",
+  opacity: 0.45,
+};
+// Check on: checkbox-on.svg @ 1.0 (v1 cb-menu.css:99-103).
+const INDICATOR_CHECK_ON: StyleObject = {
+  ...INDICATOR_BASE,
+  mask: "url(img/icons/pixelarticons/checkbox-on.svg) center/contain no-repeat",
+  WebkitMask: "url(img/icons/pixelarticons/checkbox-on.svg) center/contain no-repeat",
+  opacity: 1,
+};
+
+function getIndicatorStyle(indicator: "radio" | "check", current: boolean): StyleObject {
+  if (indicator === "radio") return current ? INDICATOR_RADIO_ON : INDICATOR_RADIO_OFF;
+  return current ? INDICATOR_CHECK_ON : INDICATOR_CHECK_OFF;
+}
+// v1 css/cb-menu.css:109-113 — disabled dims only the text color, not the
+// whole row (no opacity on the container). Cursor and pointer-events block
+// interaction while the label reads as dim fg.
+const ITEM_DISABLED: StyleObject = {
+  color: "rgb(var(--c-fg) / 0.35)",
+  cursor: "var(--cursor-default)",
+  pointerEvents: "none",
+};
+// v1 css/cb-menu.css:27-36 — section heading with bottom accent rule; a header
+// that is not the first child also carries a top accent rule.
+const HEADER_STYLE: StyleObject = {
+  padding: "4px 10px",
+  borderBottom: "1px solid rgb(var(--c-accent) / 0.4)",
+  fontSize: "11px",
+  letterSpacing: "0.05em",
+  color: "rgb(var(--c-fg) / 0.55)",
+  "&:not(:first-child)": {
+    borderTop: "1px solid rgb(var(--c-accent) / 0.4)",
+  },
+};
+const SEPARATOR_STYLE: StyleObject = {
+  // v1 css/cb-menu.css `.cb-context-menu-separator`: a 1px accent rule with a
+  // 2px (not 4px) vertical margin — a thin gap, not a tall blank band.
+  height: "1px",
+  margin: "2px 0",
+  background: "rgb(var(--c-accent) / 0.35)",
+};
+// v1 css/cb-menu.css:127-129 — the submenu-parent row gets an accent tint
+// while its flyout is open (.has-submenu.is-open). Applied via data-open="".
+const ITEM_OPEN_BG = "rgb(var(--c-accent) / 0.18)";
+// v1 css/cb-menu.css:48-50 — while safe-zone is active, suppress :hover
+// on sibling rows (applied as data-safe-zone-active="" on the panel element).
+// The safe-zone row itself (data-open) and keyboard-highlighted row keep their
+// explicit states. This is expressed as a compound pseudo-selector on MENU_STYLE.
+const MENU_STYLE_WITH_SAFEZONE: StyleObject = {
+  ...MENU_STYLE,
+  '&[data-safe-zone-active] [data-menu-item-action]:not([data-open]):not([data-highlighted]):hover': {
+    background: "transparent",
+  },
+};
+
+// Highlight state applied directly to emotion-inline-styled item elements.
+// Emotion generates a fixed CSS class per StyleObject at spec-build time, so
+// there is no `[data-state="highlighted"]` CSS selector in play — the only way
+// to update the visual state is to manipulate inline CSS. These values mirror
+// ITEM_STYLE so the look matches v1 exactly.
+function menuHostHighlight(el: HTMLElement, highlighted: boolean, _origState: string): void {
+  if (highlighted) {
+    el.style.background = "rgb(var(--c-accent) / 0.32)";
+    el.style.outline = "1px solid rgb(var(--c-accent) / 0.7)";
+    el.style.outlineOffset = "-1px";
+  } else {
+    el.style.background = "";
+    el.style.outline = "";
+    el.style.outlineOffset = "";
+  }
+}
+
+// A captured (MenuItem datum, realized row element) pair — produced by
+// renderMenu's `_mount` hook at realize-time, in declaration order. This is the
+// data the NavItem list is built from: the original MenuItem + its element,
+// never re-derived by querying the DOM (F5: model not rebuilt from the mount).
+interface CapturedRow {
+  entry: MenuItem;
+  el: HTMLElement;
+}
+
+// Render the menu panel from the canonical MenuEntry[] data. For each enabled
+// ACTION row, `captureRow(entry, el)` is invoked at realize-time via the
+// unforgeable `_mount` host hook — so the caller receives the realized row
+// element associated with its ORIGINAL MenuItem datum directly, never by
+// re-querying the DOM. Separators / headers / disabled rows are rendered but not
+// captured (they are not activatable nav items).
+function renderMenu(items: MenuEntry[], captureRow: (entry: MenuItem, el: HTMLElement) => void): ElementSpec {
+  const rows: WidgetTree[] = items.map((entry) => {
+    if (isSeparator(entry)) return <Box style={SEPARATOR_STYLE} />;
+    if (isHeader(entry)) return <Box style={HEADER_STYLE}>{entry.header}</Box>;
+    const it: MenuItem = entry;
+    const disabled = it.disabled === true;
+    const hasSub = it.items != null;
+    const hasIndicator = it.indicator != null;
+    // Base row style: indicator rows use space-between (v1 cb-menu.css:69-74);
+    // disabled rows merge ITEM_DISABLED on top.
+    const baseStyle: StyleObject = hasIndicator ? ITEM_INDICATOR_STYLE : ITEM_STYLE;
+    const style: StyleObject = disabled ? { ...baseStyle, ...ITEM_DISABLED } : baseStyle;
+    // data-menu-item-action marks activatable rows (CSS hook for the safe-zone
+    // :hover suppression selector). data-current mirrors the menu.tsx declarative
+    // widget so the keyboard nav initial-highlight pre-selects a current:true
+    // item. data-has-submenu marks submenu-parent rows. data-indicator prevents
+    // the ITEM_STYLE &[data-current] check from firing (the :not([data-indicator])
+    // guard keeps them distinct).
+    const rowSpec = (
+      <Box
+        role="menuitem"
+        style={style}
+        data-menu-item-action={disabled ? undefined : it.label}
+        data-current={it.current && !disabled ? "" : undefined}
+        data-disabled={disabled ? "" : undefined}
+        data-has-submenu={hasSub && !disabled ? "" : undefined}
+        data-indicator={it.indicator ?? undefined}
+      >
+        {it.icon ? <Icon name={it.icon} size={14} style={{ marginRight: "6px" }} /> : null}
+        <Text style={{ flex: "1 1 auto" }}>{it.label}</Text>
+        {it.indicator != null
+          ? <Box style={getIndicatorStyle(it.indicator, !!it.current)} />
+          : hasSub
+          ? <Text style={{ marginLeft: "12px", flex: "0 0 auto", fontSize: "0.9em", opacity: 0.7 }}>▸</Text>
+          : null}
+      </Box>
+    );
+    if (!disabled) setMountHook(rowSpec, (el) => captureRow(it, el));
+    return rowSpec;
+  });
+  return <Box role="menu" style={MENU_STYLE_WITH_SAFEZONE}>{rows}</Box>;
+}
+
+// Grace period (ms) after a menu opens before hover-to-open fires on a
+// submenu-parent row — prevents the cursor's initial position from instantly
+// flashing a submenu. Matches v1 menu.js HOVER_OPEN_DELAY_MS.
+const HOVER_OPEN_DELAY_MS = 200;
+// Close animation duration (100ms transition + 10ms slack), then dispose.
+const CLOSE_MS = 110;
+
+// Module-global unique id sequence — each panel (root + flyout) gets a fresh id.
+let menuSeq = 0;
+
+// A DOM row handle the surface hands the controller through MenuRowHandle. The
+// controller treats it opaquely (reads only `.entry`); the surface downcasts it
+// in mountFlyout to recover the parent row + panel elements for placement/tint.
+interface DomRowHandle extends MenuRowHandle {
+  el: HTMLElement;
+  panelEl: HTMLElement;
+}
+
+// The surface's panel record — richer than the controller's opaque
+// MenuPanelHandle (which sees only `.id`). Holds the teardown state.
+interface DomPanel extends MenuPanelHandle {
+  id: string;
+  closed: boolean;
+  isRoot: boolean;
+  contentEl: HTMLElement | null;
+  dispose: (() => void) | null;
+  unregisterKb: (() => void) | null;
+  unregisterPopup: (() => void) | null;
+  // For a flyout: the parent row + parent panel (tint + safe-zone clearing).
+  parentRowEl: HTMLElement | null;
+  parentPanelEl: HTMLElement | null;
+}
+
+/**
+ * Create a DOM MenuSurface for ONE menu session (root + its flyouts). `rootId`
+ * is captured on mountRoot so flyouts register under it (registry cascade +
+ * click-outside subtree). `onRootClose` fires after the root finishes closing.
+ */
+export function createDomMenuSurface(onRootClose?: () => void): MenuSurface {
+  let rootId = "";
+
+  // Idempotent teardown of one panel — both close paths funnel here. The
+  // controller's closePanel (active close) and the popup-registry's out-of-band
+  // close callback both call it; the `closed` flag makes the second a no-op.
+  const teardown = (panel: DomPanel): void => {
+    if (panel.closed) return;
+    panel.closed = true;
+    panel.unregisterKb?.();
+    // Remove the registry record WITHOUT calling its close() (avoids re-entry).
+    panel.unregisterPopup?.();
+    // Clear the parent row's open tint + the parent panel's safe-zone marker.
+    if (panel.parentRowEl) {
+      panel.parentRowEl.removeAttribute("data-open");
+      panel.parentRowEl.style.background = "";
+    }
+    panel.parentPanelEl?.removeAttribute("data-safe-zone-active");
+    endSafeZone();
+    // Reverse the open animation, then dispose the layer.
+    const contentEl = panel.contentEl;
+    const dispose = panel.dispose;
+    if (contentEl) contentEl.setAttribute("data-state", "closing");
+    setTimeout(() => {
+      dispose?.();
+      if (panel.isRoot) onRootClose?.();
+    }, CLOSE_MS);
+  };
+
+  // Build the activatable NavItem list from the captured (entry, el) rows,
+  // routing every pointer/keyboard event through the controller's hooks. No DOM
+  // re-query — the rows already pair each realized element with its MenuItem.
+  const buildNavItems = (
+    rows: CapturedRow[],
+    panelEl: HTMLElement,
+    hooks: MenuRowHooks,
+    openedAt: number,
+  ): NavItem[] => {
+    const navItems: NavItem[] = [];
+    for (const { entry, el } of rows) {
+      if (entry.items != null) {
+        // Submenu-parent row. The handle carries el + panelEl so mountFlyout can
+        // place the flyout against this row / its panel.
+        const handle: DomRowHandle = { entry, el, panelEl };
+        navItems.push({
+          el,
+          label: entry.label,
+          // Enter/Space opens the flyout + suppresses parent auto-close (false).
+          activate: (): false => {
+            hooks.openFlyout(handle, null);
+            return false;
+          },
+          // ArrowRight opens the flyout (no cursor → no safe-zone needed).
+          expand: (): void => hooks.openFlyout(handle, null),
+        });
+        // Hover opens after the grace window, gated by the safe-zone triangle.
+        el.addEventListener("pointerenter", (e: PointerEvent) => {
+          if (performance.now() - openedAt < HOVER_OPEN_DELAY_MS) return;
+          safeOpen(e.clientX, e.clientY, () => hooks.openFlyout(handle, { x: e.clientX, y: e.clientY }));
+        });
+        el.addEventListener("pointerleave", cancelPending);
+        // Pointerdown opens immediately (v1 menu.js:153-158).
+        el.addEventListener("pointerdown", (e: PointerEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          cancelPending();
+          hooks.openFlyout(handle, { x: e.clientX, y: e.clientY });
+        });
+      } else {
+        // Leaf row — activation closes the whole menu then fires the action.
+        navItems.push({
+          el,
+          label: entry.label,
+          activate: (): void => hooks.selectLeaf(entry),
+        });
+        // Hovering a leaf closes any open sibling flyout (v1 menu.js:163-165).
+        el.addEventListener("pointerenter", (e: PointerEvent) => {
+          safeOpen(e.clientX, e.clientY, () => hooks.hoverLeaf());
+        });
+        el.addEventListener("pointerleave", cancelPending);
+        el.addEventListener("pointerdown", (e: PointerEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          hooks.selectLeaf(entry);
+        });
+      }
+    }
+    return navItems;
+  };
+
+  const mountRoot: MenuSurface["mountRoot"] = (items, x, y, kind, ownerWindow, hooks) => {
+    const id = `menu-${++menuSeq}`;
+    rootId = id;
+    const captured: CapturedRow[] = [];
+    const handle = mountInBody(renderMenu(items, (it, el) => captured.push({ entry: it, el })));
+    const contentEl = handle.contentEl;
+    const panel: DomPanel = {
+      id,
+      closed: false,
+      isRoot: true,
+      contentEl,
+      dispose: handle.dispose,
+      unregisterKb: null,
+      unregisterPopup: null,
+      parentRowEl: null,
+      parentPanelEl: null,
+    };
+    const rowHooks = hooks(panel);
+
+    const navItems = buildNavItems(captured, contentEl, rowHooks, performance.now());
+    snapshotNavStates(navItems);
+    panel.unregisterKb = wireMenuKeyboardNav(navItems, {
+      onClose: rowHooks.closeSelf,
+      onLeft: null,
+      handlerName: `menu-kb:${id}`,
+      onHighlightChange: menuHostHighlight,
+    });
+
+    // Measure + place point-anchored (drops down-right; flips/clamps near an
+    // edge). Synchronous so the browser paints it already positioned (no flash).
+    const rect = handle.el.getBoundingClientRect();
+    const vp = { width: window.innerWidth || 1024, height: window.innerHeight || 768 };
+    // gap 0: a point-anchored menu sits AT the click. pad 8: v1 EDGE_MARGIN.
+    const pos = computePlacement(
+      { x, y, width: 0, height: 0 },
+      { width: rect.width, height: rect.height },
+      "bottom-start",
+      vp,
+      0,
+      8,
+    );
+    handle.el.style.left = `${pos.x}px`;
+    handle.el.style.top = `${pos.y}px`;
+    if (pos.maxHeight != null) {
+      contentEl.style.maxHeight = `${pos.maxHeight}px`;
+      contentEl.style.overflowY = "auto";
+    }
+
+    requestAnimationFrame(() => { contentEl.setAttribute("data-state", "open"); });
+
+    panel.unregisterPopup = registerPopup({
+      id,
+      // kind is the caller's PopupKind, forwarded unchanged (default contextmenu).
+      kind: kind ?? "contextmenu",
+      ownerWindow,
+      parent: null,
+      closeOnFocusLoss: true,
+      closeOnClickOutside: true,
+      // Esc owned by the menu-kb broker (depth-aware); registry closeOnEsc would
+      // double-close.
+      closeOnEsc: false,
+      close: () => {
+        rowHooks.notifyClosed();
+        teardown(panel);
+      },
+      el: () => handle.el,
+    });
+    return panel;
+  };
+
+  const mountFlyout: MenuSurface["mountFlyout"] = (parentRow, cursor, ownerWindow, hooks) => {
+    // The controller passes back the exact handle the surface minted in
+    // buildNavItems, so the downcast recovers the parent row + panel elements.
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    const dom = parentRow as DomRowHandle;
+    const panel: DomPanel = {
+      id: `menu-${++menuSeq}`,
+      closed: false,
+      isRoot: false,
+      contentEl: null,
+      dispose: null,
+      unregisterKb: null,
+      unregisterPopup: null,
+      parentRowEl: dom.el,
+      parentPanelEl: dom.panelEl,
+    };
+
+    // Resolve the submenu items off the parent row's MenuItem (lazy thunk →
+    // plain array or a Promise). Mount synchronously when the items are already
+    // an array (the universal case); defer for an async thunk.
+    const itemsRaw = typeof parentRow.entry.items === "function" ? parentRow.entry.items() : parentRow.entry.items;
+    if (itemsRaw instanceof Promise) {
+      void itemsRaw.then((items) => {
+        if (!panel.closed) mountFlyoutBody(panel, items, cursor, ownerWindow, hooks);
+      });
+    } else if (itemsRaw) {
+      mountFlyoutBody(panel, itemsRaw, cursor, ownerWindow, hooks);
+    }
+    return panel;
+  };
+
+  // Render + place + wire a flyout panel against its already-set parent
+  // row/panel. Split out so the async-thunk path can defer it past the resolve.
+  const mountFlyoutBody = (
+    panel: DomPanel,
+    items: MenuEntry[],
+    cursor: { x: number; y: number } | null,
+    ownerWindow: string | null,
+    hooks: (panel: MenuPanelHandle) => MenuRowHooks,
+  ): void => {
+    const parentPanelEl = panel.parentPanelEl;
+    const parentRowEl = panel.parentRowEl;
+    // A flyout always has a parent row + panel; bail defensively if not.
+    if (!parentPanelEl || !parentRowEl) return;
+    // Guard: the parent menu may have closed during an async items resolve.
+    if (!parentPanelEl.isConnected) return;
+
+    const captured: CapturedRow[] = [];
+    const handle = mountInBody(renderMenu(items, (it, el) => captured.push({ entry: it, el })));
+    panel.contentEl = handle.contentEl;
+    panel.dispose = handle.dispose;
+
+    // Apply the open tint to the parent row (v1 .has-submenu.is-open).
+    parentRowEl.setAttribute("data-open", "");
+    parentRowEl.style.background = ITEM_OPEN_BG;
+
+    // Position: right-start of the parent panel, top-aligned with the parent
+    // row; flip to left-start near the right viewport edge.
+    const vp = { width: window.innerWidth || 1024, height: window.innerHeight || 768 };
+    const panelRect = parentPanelEl.getBoundingClientRect();
+    const rowRect = parentRowEl.getBoundingClientRect();
+    const flyoutRect = handle.el.getBoundingClientRect();
+
+    let side: "right" | "left" = "right";
+    let flyoutX = panelRect.right;
+    if (flyoutX + flyoutRect.width + 8 > vp.width) {
+      flyoutX = Math.max(8, panelRect.left - flyoutRect.width);
+      side = "left";
+    }
+    let flyoutY = rowRect.top;
+    if (flyoutY + flyoutRect.height + 8 > vp.height) {
+      flyoutY = Math.max(8, vp.height - flyoutRect.height - 8);
+    }
+    handle.el.style.left = `${flyoutX}px`;
+    handle.el.style.top = `${flyoutY}px`;
+
+    // Re-measure post-layout for the safe zone, then begin it (a cursor sweeping
+    // toward the flyout shouldn't let the parent yank it away).
+    const positionedRect = handle.el.getBoundingClientRect();
+    if (cursor) {
+      beginSafeZone({
+        submenuRect: positionedRect,
+        parentMenuRect: panelRect,
+        cursorX: cursor.x,
+        cursorY: cursor.y,
+        side,
+      });
+    }
+    parentPanelEl?.setAttribute("data-safe-zone-active", "");
+
+    const rowHooks = hooks(panel);
+    const navItems = buildNavItems(captured, handle.contentEl, rowHooks, performance.now());
+    snapshotNavStates(navItems);
+    // ArrowLeft (and Esc) collapse this flyout back to the parent depth.
+    panel.unregisterKb = wireMenuKeyboardNav(navItems, {
+      onClose: rowHooks.closeSelf,
+      onLeft: rowHooks.closeSelf,
+      handlerName: `menu-kb:${panel.id}`,
+      onHighlightChange: menuHostHighlight,
+    });
+
+    requestAnimationFrame(() => { handle.contentEl.setAttribute("data-state", "open"); });
+
+    panel.unregisterPopup = registerPopup({
+      id: panel.id,
+      kind: "menu",
+      ownerWindow,
+      // parent = root so Esc + click-outside cascade correctly under the root.
+      parent: rootId,
+      closeOnFocusLoss: true,
+      closeOnClickOutside: true,
+      closeOnEsc: false,
+      close: () => {
+        rowHooks.notifyClosed();
+        teardown(panel);
+      },
+      el: () => handle.el,
+    });
+  };
+
+  return {
+    mountRoot,
+    mountFlyout,
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    closePanel: (panel) => teardown(panel as DomPanel),
+    endSafeZone: () => endSafeZone(),
+  };
+}

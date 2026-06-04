@@ -81,11 +81,15 @@ projectors out of `primitives-impl.ts` into `platform/dom/projection/`; expose v
 deep-importing `platform/dom` internals — they go through `activePlatform()`.
 Escape-e2e → BLOCKED.
 
-### P5 — F1 + F4 + F8: the engine redraw  [HIGH risk, test-first — the deep one]
-The load-bearing refactor; do as one coherent change, test-first.
-**F4 ✅ DONE 4a8b9382** (active-emotion ambient global deleted; CssScope threaded
-explicitly through realize). F1 + F8 (agnostic Reconciler<N> over NodeOps<N> +
-the swap-test) remain.
+### P5 — F1 + F4 + F8: the engine redraw  [HIGH risk, test-first — the deep one]  ✅ DONE
+The load-bearing refactor; done as two gated commits, test-first.
+**F4 ✅ 4a8b9382** (active-emotion ambient global deleted; CssScope threaded
+explicitly through realize). **F1+F8 ✅ 30bcafe8** (agnostic Reconciler<N> over
+NodeOps<N> in reconciler.ts; renderer.ts = domNodeOps + construction; the
+stub-NodeOps swap-test in reconciler.test.ts is structurally real). The
+mountWidget MountSurface split (the ErrorBoundary mount-policy) was left
+DOM-bound — highest entanglement, lowest marginal value; revisit only if a second
+backend lands.
 - **F8**: parameterize `Renderer<N,S,F>`; `NodeOps<N>` interface; split `mountWidget`
   into agnostic mount-policy (error-boundary/reload/root lifecycle) over a
   `MountSurface` port.

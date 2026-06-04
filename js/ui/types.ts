@@ -129,6 +129,35 @@ export type Widget<P = Record<string, unknown>> = (props?: P) => ElementSpec;
 // shapes (type-only) for editor ergonomics; the host impl decides projection.
 export type EventHandler = (...args: unknown[]) => void;
 
+/**
+ * The canonical PROJECTED pointer/mouse/keyboard/wheel event — the safe
+ * cross-realm snapshot apps actually receive from a generic event handler. Only
+ * scalar fields + the two documented imperatives; NO `target`/`currentTarget`/
+ * `view` (those carry host DOM refs). The platform's projection layer
+ * (Projection.event) produces this from the live host event; the DOM impl lives
+ * in js/platform/dom/projection/event.ts.
+ */
+export interface SynthEvent {
+  type: string;
+  clientX: number;
+  clientY: number;
+  button: number;
+  buttons: number;
+  pointerId: number;
+  pointerType: string;
+  deltaX: number;
+  deltaY: number;
+  key: string;
+  code: string;
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+  repeat: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
 export interface PointerHandlers {
   onClick?: (e: MouseEvent) => void;
   onDoubleClick?: (e: MouseEvent) => void;

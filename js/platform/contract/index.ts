@@ -11,6 +11,7 @@ import type { DialogHost, MenuHost } from "./dialog.ts";
 import type { VisualHost } from "./surfaces.ts";
 import type { OverlayHost } from "./overlay.ts";
 import type { InputHost } from "./input.ts";
+import type { Projection } from "./projection.ts";
 import type { WindowingHost } from "./windowing.ts";
 
 export type { Renderer, RenderNode, RenderSurface, CssScope, FloatHandle } from "./renderer.ts";
@@ -18,6 +19,7 @@ export type { DialogHost, MenuHost, DialogConfig, DialogButton, DialogButtonVari
 export type { VisualHost } from "./surfaces.ts";
 export type { OverlayHost, ToastOpts, ToastHandle } from "./overlay.ts";
 export type { InputHost, ViewportSize, DragPoint, MarqueeRect, MarqueeTarget, DragOpts, MarqueeOpts, KeyEvent } from "./input.ts";
+export type { Projection } from "./projection.ts";
 export type { WindowingHost, Geometry, DragBridge } from "./windowing.ts";
 
 /**
@@ -33,6 +35,7 @@ export interface Platform {
   readonly visual: VisualHost;
   readonly overlay: OverlayHost;
   readonly input: InputHost;
+  readonly projection: Projection;
   readonly windowing: WindowingHost;
 }
 

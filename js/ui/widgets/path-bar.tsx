@@ -24,7 +24,6 @@
 import { createSignal as _createSignal } from "solid";
 import { Box, Text, Input } from "/js/ui/primitives.ts";
 import { Icon } from "/js/ui/widgets/icon.tsx";
-import { stat as vfsStat } from "/legacy/vfs/index.js";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/ui/types.ts";
 
 // solid.mjs is bundled with @ts-nocheck so createSignal is typed any[]. This
@@ -45,6 +44,11 @@ export interface PathBarProps {
   canGoBack?: () => boolean;
   canGoForward?: () => boolean;
   canGoUp?: () => boolean;
+  // Validate a typed path before navigating to it (the HOST owns VFS access).
+  // Returns true if `path` is an existing folder; false (incl. a backend error)
+  // keeps the type-a-path field open so the input persists. Omitted → navigate
+  // optimistically (no validation).
+  validateFolder?: (path: string) => Promise<boolean>;
 }
 
 // '/' → []; '/Home/Documents' → ['Home','Documents'].
@@ -195,22 +199,12 @@ export function PathBar(props: PathBarProps): ElementSpec {
     const raw = typed.trim();
     const target = raw === "/" ? "/" : raw.replace(/\/+$/, "") || "/";
     if (target !== "/") {
-      // vfsStat THROWS on a genuine VFS backend error but returns a record for
-      // an existing path; a typo resolves to a non-folder record (or a rejection
-      // the backend models as "not found"). Distinguish the two: a real error is
-      // logged (so a broken mount is diagnosable) rather than masquerading as a
-      // typo. Either way the field stays open so the user sees the input persist.
-      let s: { type: string } | null;
-      try {
-        // vfsStat is a .js module (checkJs: false) so its return is `any`; cast
-        // to the narrowest shape we actually inspect — the record's `type` field.
-        // oxlint-disable-next-line typescript/consistent-type-assertions
-        s = (await vfsStat(target)) as { type: string } | null;
-      } catch (err) {
-        console.error("PathBar: vfs.stat failed for", target, err);
-        return; // backend error → keep editing
-      }
-      if (!s || s.type !== "folder") return; // not a folder → keep editing
+      // The host validates that `target` is an existing folder (it owns VFS
+      // access — PathBar is inert). A typo / non-folder / backend error returns
+      // false, keeping the field open so the input persists. No validator →
+      // navigate optimistically.
+      const ok = props.validateFolder ? await props.validateFolder(target) : true;
+      if (!ok) return;
     }
     setEditMode(false);
     if (target !== getPath()) props.onNavigate(target);

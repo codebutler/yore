@@ -54,10 +54,10 @@ export type { ListViewProps } from "/js/platform/dom/renderer/widgets/list-view.
 // (entries/selected); the widget only renders + emits intents.
 export { FolderView } from "./widgets/folder-view.tsx";
 export type { FolderViewProps, FolderEntry, ComposedGlyph } from "./widgets/folder-view.tsx";
-// PathBar — Back/Forward/Up + breadcrumb/type-a-path toolbar (host-realm:
-// validates a typed path via vfs.stat). Returns an inert spec.
-export { PathBar } from "/js/platform/dom/renderer/widgets/path-bar.tsx";
-export type { PathBarProps } from "/js/platform/dom/renderer/widgets/path-bar.tsx";
+// PathBar — Back/Forward/Up + breadcrumb/type-a-path toolbar. INERT: the host
+// validates a typed path (validateFolder prop, via its own pc-os/vfs.stat).
+export { PathBar } from "./widgets/path-bar.tsx";
+export type { PathBarProps } from "./widgets/path-bar.tsx";
 // Table — declarative data grid (host-realm: sort-state signal + real table
 // elements) returning an inert spec. The v2 port of v1's <cb-table>.
 export { Table } from "./widgets/table.tsx";

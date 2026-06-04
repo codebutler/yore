@@ -968,23 +968,36 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     }
     closed = true;
     if (c.modal) popModal(c.instanceKey);
-    // Cluster close cascade: a lead close takes the whole cluster down; a
-    // subordinate close just removes itself (stamping userClosed). For a
-    // non-clustered window this is a no-op past `el`.
-    if (clusteredGroup !== undefined) {
-      for (const member of closeCascade(el)) {
-        const key = member.dataset.wmKey;
-        if (key && key !== c.instanceKey) unregisterWindow(key);
-        member.remove();
-      }
+    // Fade the frame(s) out (the frame carries `transition: opacity 0.5s`), then
+    // run the teardown — unregister, remove, onClose — AFTER the fade. Deferring
+    // it means the focus hand-off inside unregisterWindow (activate the previous
+    // window) fires when the fade COMPLETES, not at the start, so the next window
+    // doesn't light up while this one is still fading (parity with minimize's
+    // focus-in-onComplete). pointer-events:none stops a click landing on the
+    // fading frame. Cluster close cascade: a lead close takes the whole cluster
+    // down; a non-clustered window fades just `el`.
+    const CLOSE_FADE_MS = 500;
+    const closingEls = clusteredGroup !== undefined ? closeCascade(el) : [el];
+    for (const m of closingEls) {
+      m.style.opacity = "0";
+      m.style.pointerEvents = "none";
     }
-    unregisterWindow(c.instanceKey);
-    // Safety-net cleanup: remove any broker window handler registered under this
-    // instanceKey (the app's own off() is the happy path; this catches any window
-    // that closes without explicit unregistration).
-    removeWindowHandler(c.instanceKey);
-    el.remove();
-    props.onClose?.();
+    setTimeout(() => {
+      if (clusteredGroup !== undefined) {
+        for (const member of closingEls) {
+          const key = member.dataset.wmKey;
+          if (key && key !== c.instanceKey) unregisterWindow(key);
+          member.remove();
+        }
+      }
+      unregisterWindow(c.instanceKey);
+      // Safety-net cleanup: remove any broker window handler registered under this
+      // instanceKey (the app's own off() is the happy path; this catches any window
+      // that closes without explicit unregistration).
+      removeWindowHandler(c.instanceKey);
+      el.remove();
+      props.onClose?.();
+    }, CLOSE_FADE_MS);
   };
 
   const entry: WindowEntry = {

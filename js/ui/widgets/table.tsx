@@ -1,8 +1,9 @@
 // Table — declarative data grid (spec §Widget catalog; the v2 port of v1's
-// <cb-table>). HOST REALM (pc-ui-dom): it owns the sort-state signal and renders
-// real <table>/<thead>/<tbody> elements, but returns an INERT spec (a scrolling
-// container Box whose single accessor child rebuilds the table on sort / data
-// change), so an app compartment gets a pure builder.
+// <cb-table>). Inert builder (no DOM): it owns an internal sort-state signal and
+// returns an ElementSpec (a scrolling container Box whose single accessor child
+// rebuilds the <table>/<thead>/<tbody> spec on sort / data change); the renderer
+// realizes it. Lives in js/ui so apps + chrome import it without reaching into
+// the DOM backend.
 //
 //   Table({
 //     columns: [

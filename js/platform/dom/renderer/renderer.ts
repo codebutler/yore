@@ -2,7 +2,7 @@ import { ErrorBoundary, createRoot } from "solid";
 import { globalCss } from "./global-emotion.ts";
 import { applyElementSpec } from "./primitives-impl.ts";
 import { effect, memo, createComponent, insert, spread, mergeProps, render } from "./renderer-instance.ts";
-import { createReconciler } from "./reconciler.ts";
+import { createReconciler } from "/js/shared/render/reconciler.ts";
 import type { ElementSpec } from "/js/ui/primitives.ts";
 import type { CssScope, NodeOps } from "/js/platform/contract/renderer.ts";
 

@@ -2,9 +2,9 @@ import { ErrorBoundary, createRoot } from "solid";
 import { globalCss } from "./global-emotion.ts";
 import { applyElementSpec } from "./primitives-impl.ts";
 import { effect, memo, createComponent, insert, spread, mergeProps, render } from "./renderer-instance.ts";
+import { createReconciler } from "./reconciler.ts";
 import type { ElementSpec } from "/js/ui/primitives.ts";
-import type { StyleObject, StyleValue } from "/js/ui/types.ts";
-import type { CssScope } from "/js/platform/contract/renderer.ts";
+import type { CssScope, NodeOps } from "/js/platform/contract/renderer.ts";
 
 // Host-realm rendering. The single Solid universal renderer lives in
 // renderer-instance.ts (so primitives-impl.ts can reach `effect` without a
@@ -14,197 +14,35 @@ import type { CssScope } from "/js/platform/contract/renderer.ts";
 // reactivity is created in the host's single Solid instance.
 export { effect, memo, createComponent, insert, spread, mergeProps };
 
-// Realize an inert widget spec (the plain DATA an app's primitives emit) into a
-// host DOM node. This is the ONE place DOM is created. Primitives return specs,
-// never nodes, so the app compartment can never reach the host realm through a
-// returned node's `.ownerDocument` (the sandbox invariant). `style:{}` is
-// resolved here, host-side, against the active window's emotion css.
-function isElementSpec(v: unknown): v is ElementSpec {
-  // Probe the _pcui discriminant via the narrowest structural type covering it.
-  // oxlint-disable-next-line typescript/consistent-type-assertions
-  return typeof v === "object" && v !== null && (v as { _pcui?: string })._pcui === "el";
-}
+// The DOM node-ops the agnostic reconciler calls — the five leaf mutations that
+// touch real DOM. Swapping these (NodeOps<N>) is how a non-DOM backend reuses the
+// SAME reconciler (reconciler.ts). createElement/createText always yield
+// HTMLElement/Text at runtime; the instanceof guards narrow Node→Element/
+// HTMLElement for the typed ops (and satisfy strict TS without a cast).
+const domNodeOps: NodeOps<Node> = {
+  createElement: (tag: string): Node => document.createElement(tag),
+  createText: (value: string): Node => document.createTextNode(value),
+  setClass: (node: Node, cls: string): void => {
+    if (node instanceof Element) node.setAttribute("class", cls);
+  },
+  appendChild: (parent: Node, child: Node): void => {
+    parent.appendChild(child);
+  },
+  applyElementSpec: (node: Node, spec: ElementSpec): void => {
+    if (node instanceof HTMLElement) applyElementSpec(node, spec);
+  },
+};
 
-// App() returns arbitrary data across the SES membrane, so realize must treat
-// every spec's `tag` as untrusted: a forged spec must not be able to create a
-// script / navigation / unsandboxed-external-load element. Denied tags render as
-// an inert <div>. Custom elements (cb-*) and ordinary content/form tags pass
-// through.
-const DENIED_TAGS = new Set([
-  "script", "iframe", "object", "embed", "link", "style", "meta", "base",
-  "frame", "frameset", "form", "input[type=image]",
-]);
+// The DOM reconciler: domNodeOps + Solid's insert/createRoot (the DOM-bound
+// reactive ops from the universal renderer instance). realize() is the ONE place
+// the inert scene becomes DOM — primitives return specs, never nodes, so the app
+// compartment can never reach the host realm through a returned node's
+// `.ownerDocument` (the sandbox invariant). style:{} is resolved against the
+// per-mount scope threaded into realize().
+const dom = createReconciler<Node>(domNodeOps, { insert, createRoot });
 
-// `scope` is the per-mount style scope (an emotion `css()` — the contract's
-// CssScope). It is threaded EXPLICITLY through realize and every recursive
-// helper (and captured by the reactive child slot below), so a Box's `style:{}`
-// always resolves against the right window's emotion instance — even when the
-// slot re-runs LATER on a signal change, outside the synchronous render pass.
-// (This replaces the old active-emotion ambient global + the "activeCss called
-// outside a window render scope" bug class it caused.)
-export function realize(spec: unknown, scope: CssScope): Node {
-  // Solid's automatic JSX runtime wraps a component's `children` in a lazy
-  // getter function (for reactivity). Resolve it the way Solid's own `insert`
-  // does — call it and realize the result — rather than stringifying it.
-  // oxlint-disable-next-line typescript/consistent-type-assertions
-  if (typeof spec === "function") return realize((spec as () => unknown)(), scope);
-  if (isElementSpec(spec)) {
-    let tag = String(spec.tag);
-    if (DENIED_TAGS.has(tag.toLowerCase())) {
-      console.warn(`[pc-ui] refusing to realize <${tag}> — rendered inert <div>`);
-      tag = "div";
-    }
-    const el = document.createElement(tag);
-    const cls = classFor(spec, scope);
-    if (cls) el.setAttribute("class", cls);
-    // The host-realm primitive impl applies native attrs, wires projected
-    // events (sanitized — no DOM `target` leaks), builds NativeSelect options,
-    // runs Canvas draw / FileInput wiring, and hands out the BoxController.
-    applyElementSpec(el, spec);
-    appendChildren(el, spec.children, scope);
-    return el;
-  }
-  // Any non-spec leaf (string / number / etc.) becomes a text node; arrays are
-  // flattened by appendChildren before reaching here.
-  return document.createTextNode(spec == null ? "" : String(spec));
-}
-
-// Resolve a StyleObject's reactive thunks to their snapshot values BEFORE
-// handing the object to emotion. The type surface (types.ts StyleValue) advertises
-// `() => value` thunks that "resolve at render time", but emotion's css(obj)
-// only invokes a function interpolation when called with props (the `styled`
-// path) — a bare css(obj) leaves `mergedProps` undefined, so the function case
-// falls through and the property is SILENTLY DROPPED. We evaluate each thunk
-// here, at the host-realm realize() seam (which is exactly "render time"), so a
-// `() => "8px"` lands as "8px" rather than vanishing. Nested StyleObjects
-// (`&:hover`, `@media …`) recurse. This is a render-time snapshot, not a live
-// reactive binding — re-resolution happens on the next realize pass.
-function resolveStyle(style: StyleObject): StyleObject {
-  const out: StyleObject = {};
-  for (const key in style) {
-    let v: StyleValue = style[key];
-    if (typeof v === "function") v = v();
-    if (v !== null && typeof v === "object") out[key] = resolveStyle(v);
-    else out[key] = v;
-  }
-  return out;
-}
-
-function classFor(spec: ElementSpec, scope: CssScope): string | undefined {
-  const styleClass = spec.style ? scope(resolveStyle(spec.style)) : undefined;
-  if (styleClass && spec.class) return `${styleClass} ${spec.class}`;
-  return styleClass ?? spec.class;
-}
-
-function appendChildren(parent: Node, children: unknown, scope: CssScope): void {
-  if (children == null || children === false) return;
-  if (typeof children === "function") {
-    // A FUNCTION child is a reactive binding (a `() => …` expression / signal
-    // accessor / Solid For/Show output). Give it its own reactive slot: a marker
-    // text node anchors the slot end (so insert manages only THIS child's nodes,
-    // not the whole parent — markerless insert clobbers static siblings), and
-    // insert defers the accessor into its own render-effect so the signals it
-    // reads re-run only this binding.
-    const marker = parent.appendChild(document.createTextNode(""));
-    // children is narrowed to function above; cast to the callable shape.
-    // oxlint-disable-next-line typescript/consistent-type-assertions
-    const childFn = children as () => unknown;
-    // Per-slot keyed-node cache: when this binding resolves to an ARRAY of specs
-    // carrying `key`s, reuse the realized node for a key across re-renders so the
-    // node keeps its identity (insert's reconcileArrays then MOVES it on reorder
-    // rather than rebuilding). Lets a list animate enter/leave + survive a drag.
-    // Each item is realized inside its OWN createRoot (see toKeyedInsertable) so
-    // its reactive bindings survive the parent re-render; the cache holds that
-    // root's dispose to clean it up on eviction.
-    //
-    // `scope` is closed over by `resolve`, so when the insert effect re-runs
-    // LATER (on a signal change, outside the synchronous render pass), realize()
-    // still resolves any style:{} against this window's emotion instance — no
-    // ambient global, no capture-and-rewrap dance.
-    const keyedCache = new Map<string, KeyedEntry>();
-    const resolve = (): unknown => toKeyedInsertable(childFn(), keyedCache, scope);
-    insert(parent, resolve, marker);
-    return;
-  }
-  if (Array.isArray(children)) {
-    for (const c of children) appendChildren(parent, c, scope);
-    return;
-  }
-  parent.appendChild(realize(children, scope));
-}
-
-// Map a reactive binding's CURRENT value to something Solid's `insert` can
-// reconcile: specs → realized Nodes (recursively, incl. their own reactive
-// children), arrays → mapped, nested accessors → resolved, primitives →
-// passthrough (insert makes a text node). Runs inside insert's effect per change.
-function toInsertable(v: unknown, scope: CssScope): unknown {
-  // oxlint-disable-next-line typescript/consistent-type-assertions
-  if (typeof v === "function") return toInsertable((v as () => unknown)(), scope);
-  if (Array.isArray(v)) return v.map((item) => toInsertable(item, scope));
-  if (isElementSpec(v)) return realize(v, scope);
-  return v;
-}
-
-// A keyed list item's realized node + the dispose for the reactive root that
-// owns its bindings (so eviction tears the bindings down — no leak).
-interface KeyedEntry {
-  node: Node;
-  dispose: () => void;
-}
-
-// A spec's list-reconcile identity (the JSX `key`), or null if unkeyed.
-function keyOf(item: unknown): string | null {
-  return isElementSpec(item) && typeof item.key === "string" ? item.key : null;
-}
-
-// Like toInsertable, but an ARRAY of KEYED specs is reconciled against `cache`:
-// a key already in the cache REUSES its node (keeping its DOM position AND its
-// live reactive bindings); a new key is realized inside its OWN createRoot and
-// cached; a departed key is evicted — its root disposed, then insert's
-// reconcileArrays removes its node. Stable node identities are what let insert
-// MOVE existing nodes on reorder instead of rebuilding — the basis for list
-// enter/leave animation + drag-reorder survival.
-//
-// The createRoot is ESSENTIAL: realize() runs inside the list's insert render
-// effect, so any reactive computation it creates (a widget's createEffect, a
-// reactive child slot) would be owned by that effect and DISPOSED the next time
-// the list re-renders — silently freezing a reused item's bindings. A detached
-// root per item gives those bindings a lifetime tied to the KEY, not the list
-// render, so they keep updating until the key leaves. Unkeyed items fall back to
-// toInsertable (fresh each pass), so non-keyed lists are unchanged.
-function toKeyedInsertable(v: unknown, cache: Map<string, KeyedEntry>, scope: CssScope): unknown {
-  // oxlint-disable-next-line typescript/consistent-type-assertions
-  if (typeof v === "function") return toKeyedInsertable((v as () => unknown)(), cache, scope);
-  if (Array.isArray(v)) {
-    const seen = new Set<string>();
-    const out = v.map((item) => {
-      const key = keyOf(item);
-      if (key == null) return toInsertable(item, scope);
-      seen.add(key);
-      const existing = cache.get(key);
-      if (existing) return existing.node;
-      let node: Node = document.createTextNode("");
-      const dispose = createRoot((d: () => void) => {
-        node = realize(item, scope);
-        return d;
-      });
-      cache.set(key, { node, dispose });
-      return node;
-    });
-    // Evict departed keys: dispose the item's root, then drop it (insert's
-    // reconcileArrays removes the orphaned node). Deleting the current key during
-    // Map iteration is well-defined, so no snapshot is needed.
-    for (const [k, entry] of cache) {
-      if (!seen.has(k)) {
-        entry.dispose();
-        cache.delete(k);
-      }
-    }
-    return out;
-  }
-  if (isElementSpec(v)) return realize(v, scope);
-  return v;
-}
+/** Materialize an inert spec into a host node, resolving style:{} against `scope`. */
+export const realize = dom.realize;
 
 // Mount an app's widget tree into a shadow root with its emotion scope.
 // `appRoot` is the app's `App` (or a thunk calling it): it runs in the app

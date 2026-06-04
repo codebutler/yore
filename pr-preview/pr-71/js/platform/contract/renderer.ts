@@ -37,8 +37,12 @@ export interface FloatHandle {
  * universal-renderer node-ops + emotion/shadow scoping).
  */
 export interface Renderer {
-  /** Materialize an inert spec (or leaf/array/thunk) into a host node. */
-  realize(spec: unknown): RenderNode;
+  /**
+   * Materialize an inert spec (or leaf/array/thunk) into a host node, resolving
+   * each `style:{}` against the given style scope (a per-mount/window scope, or
+   * the global scope for body-level floaters).
+   */
+  realize(spec: unknown, scope: CssScope): RenderNode;
   /** Mount a reactive widget tree into a surface with its style scope; returns dispose. */
   mountWidget(appRoot: () => unknown, surface: RenderSurface, css: CssScope): () => void;
   /** Mount a body-level floater (menu/dialog/toast) above the windows. */

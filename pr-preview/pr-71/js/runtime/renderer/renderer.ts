@@ -1,4 +1,4 @@
-import { ErrorBoundary } from "solid";
+import { ErrorBoundary, createRoot } from "solid";
 import { withActiveCss, activeCss, getActiveCss } from "./active-emotion.ts";
 import { globalCss } from "./global-emotion.ts";
 import { applyElementSpec } from "./primitives-impl.ts";
@@ -109,9 +109,16 @@ function appendChildren(parent: Node, children: unknown): void {
     // children is narrowed to function above; cast to the callable shape.
     // oxlint-disable-next-line typescript/consistent-type-assertions
     const childFn = children as () => unknown;
-    const accessor = css
-      ? (): unknown => withActiveCss(css, () => toInsertable(childFn()))
-      : (): unknown => toInsertable(childFn());
+    // Per-slot keyed-node cache: when this binding resolves to an ARRAY of specs
+    // carrying `key`s, reuse the realized node for a key across re-renders so the
+    // node keeps its identity (insert's reconcileArrays then MOVES it on reorder
+    // rather than rebuilding). Lets a list animate enter/leave + survive a drag.
+    // Each item is realized inside its OWN createRoot (see toKeyedInsertable) so
+    // its reactive bindings survive the parent re-render; the cache holds that
+    // root's dispose to clean it up on eviction.
+    const keyedCache = new Map<string, KeyedEntry>();
+    const resolve = (): unknown => toKeyedInsertable(childFn(), keyedCache);
+    const accessor = css ? (): unknown => withActiveCss(css, resolve) : resolve;
     insert(parent, accessor, marker);
     return;
   }
@@ -130,6 +137,67 @@ function toInsertable(v: unknown): unknown {
   // oxlint-disable-next-line typescript/consistent-type-assertions
   if (typeof v === "function") return toInsertable((v as () => unknown)());
   if (Array.isArray(v)) return v.map(toInsertable);
+  if (isElementSpec(v)) return realize(v);
+  return v;
+}
+
+// A keyed list item's realized node + the dispose for the reactive root that
+// owns its bindings (so eviction tears the bindings down — no leak).
+interface KeyedEntry {
+  node: Node;
+  dispose: () => void;
+}
+
+// A spec's list-reconcile identity (the JSX `key`), or null if unkeyed.
+function keyOf(item: unknown): string | null {
+  return isElementSpec(item) && typeof item.key === "string" ? item.key : null;
+}
+
+// Like toInsertable, but an ARRAY of KEYED specs is reconciled against `cache`:
+// a key already in the cache REUSES its node (keeping its DOM position AND its
+// live reactive bindings); a new key is realized inside its OWN createRoot and
+// cached; a departed key is evicted — its root disposed, then insert's
+// reconcileArrays removes its node. Stable node identities are what let insert
+// MOVE existing nodes on reorder instead of rebuilding — the basis for list
+// enter/leave animation + drag-reorder survival.
+//
+// The createRoot is ESSENTIAL: realize() runs inside the list's insert render
+// effect, so any reactive computation it creates (a widget's createEffect, a
+// reactive child slot) would be owned by that effect and DISPOSED the next time
+// the list re-renders — silently freezing a reused item's bindings. A detached
+// root per item gives those bindings a lifetime tied to the KEY, not the list
+// render, so they keep updating until the key leaves. Unkeyed items fall back to
+// toInsertable (fresh each pass), so non-keyed lists are unchanged.
+function toKeyedInsertable(v: unknown, cache: Map<string, KeyedEntry>): unknown {
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  if (typeof v === "function") return toKeyedInsertable((v as () => unknown)(), cache);
+  if (Array.isArray(v)) {
+    const seen = new Set<string>();
+    const out = v.map((item) => {
+      const key = keyOf(item);
+      if (key == null) return toInsertable(item);
+      seen.add(key);
+      const existing = cache.get(key);
+      if (existing) return existing.node;
+      let node: Node = document.createTextNode("");
+      const dispose = createRoot((d: () => void) => {
+        node = realize(item);
+        return d;
+      });
+      cache.set(key, { node, dispose });
+      return node;
+    });
+    // Evict departed keys: dispose the item's root, then drop it (insert's
+    // reconcileArrays removes the orphaned node). Deleting the current key during
+    // Map iteration is well-defined, so no snapshot is needed.
+    for (const [k, entry] of cache) {
+      if (!seen.has(k)) {
+        entry.dispose();
+        cache.delete(k);
+      }
+    }
+    return out;
+  }
   if (isElementSpec(v)) return realize(v);
   return v;
 }

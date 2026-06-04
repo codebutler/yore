@@ -1,15 +1,18 @@
-// Task strip — reactive window-switcher flex region.
+// Task strip — window-switcher flex region.
 //
-// TaskStrip() returns a reactive Box(data-task-strip) whose children are driven
-// by a createSignal<TaskWindow[]> updated whenever pc-os/apps.onWindowsChange
-// fires. Per-button reactive state (active/min/attention) is handled inside
-// TaskButton's own controllerRef createEffect so only the affected spec node
-// updates. Enter/leave animation stamps (data-state) are applied via
-// BoxController.setAttribute on the button node after the reactive list updates.
+// TaskStrip() returns a Box(data-task-strip) whose children are a KEYED list
+// (each TaskButton carries key={instanceKey}), driven by a createSignal that
+// refresh() updates on pc-os/apps.onWindowsChange. Keyed reconcile keeps each
+// button's DOM node STABLE across re-renders, so it can animate enter/leave and
+// survive a drag. Per-button appearance (active/min/attention/label) is
+// DECLARATIVELY reactive inside TaskButton (it reads the reactive windows()
+// source — see pc-os/apps); this strip only orchestrates the LIST: order, the
+// enter stamp, and the leave linger (a departing button stays in the list,
+// collapsing, for TASK_BTN_LEAVE_MS before it's dropped).
 //
 // DnD reorder: HTML5 draggable + onDragStart/onDrop on each button. The drag
-// source key is stored in a module-level variable (same-frame, same-compartment —
-// no host object crosses). Drop target uses insertion-order midpoint to choose
+// source key is held in a closure var (same-frame, same-compartment — no host
+// object crosses). Drop target uses insertion-order midpoint to choose
 // before/after via the userOrder array. 0 DOM ops.
 //
 // 0 DOM ops in this file. All host interaction via BoxController + pc-os caps.
@@ -42,67 +45,84 @@ const STRIP_STYLE = {
 // ── Leave animation delay ─────────────────────────────────────────────────────
 const TASK_BTN_LEAVE_MS = 200; // v1 task-buttons.js:119 setTimeout 200ms
 
-// ── User-order list ──────────────────────────────────────────────────────────
-// Maintains drag-reorder ordering across renders.
-let userOrder: string[] = [];
-
-function syncUserOrder(current: TaskWindow[]): void {
-  const allKeys = new Set(current.map((w) => w.instanceKey));
-  // Prune stale keys.
-  for (let i = userOrder.length - 1; i >= 0; i--) {
-    if (!allKeys.has(userOrder[i])) userOrder.splice(i, 1);
-  }
-  // Append newcomers.
-  const userSet = new Set(userOrder);
-  for (const w of current) {
-    if (!userSet.has(w.instanceKey)) userOrder.push(w.instanceKey);
-  }
-}
-
 // ── TaskStrip component ───────────────────────────────────────────────────────
 
 /**
- * Task strip — reactive list of task buttons driven by pc-os/apps.windows().
- * Returns an inert reactive spec. 0 DOM ops.
+ * Task strip — keyed list of task buttons over the reactive pc-os/apps.windows()
+ * source. Returns an inert spec. 0 DOM ops.
  */
 export function TaskStrip() {
   const [wins, setWins] = createSignal<TaskWindow[]>([]);
 
-  // Map of instanceKey → BoxController for enter/leave animation.
+  // instanceKey → button BoxController, for the enter/leave data-state stamps
+  // (the only state this strip drives; appearance is reactive inside TaskButton).
   const controllers = new Map<string, BoxController>();
-  // Track which keys were in the previous render to detect leaves.
-  let prevKeys = new Set<string>();
+  // Drag-reorder display order. A key STAYS here while its button animates out,
+  // so the leaving button keeps its slot until the timer below removes it.
+  const userOrder: string[] = [];
+  // Last-known entry per key — lets a leaving key keep rendering its button
+  // (collapsing) after it's gone from windows().
+  const lastEntry = new Map<string, TaskWindow>();
+  // Keys currently animating OUT — held in userOrder until their timer fires.
+  const leaving = new Set<string>();
+  // Cancel handles for in-flight leave timers, so a window that reappears within
+  // the linger window (e.g. a singleton closed then relaunched) cancels its
+  // pending removal instead of being evicted out from under itself.
+  const leaveTimers = new Map<string, () => void>();
 
   // DnD state — source key captured on dragstart (same-frame, no host object).
   let dragSourceKey: string | null = null;
 
+  // The rendered list: userOrder resolved to entries (includes live + leaving).
+  function buildList(): TaskWindow[] {
+    return userOrder
+      .map((k) => lastEntry.get(k))
+      .filter((w): w is TaskWindow => w !== undefined);
+  }
+
   function refresh(): void {
     const current = windows().filter((w) => w.taskbarEligible);
-    syncUserOrder(current);
+    const liveKeys = new Set(current.map((w) => w.instanceKey));
+    for (const w of current) lastEntry.set(w.instanceKey, w);
 
-    // Sort by userOrder.
-    const entryMap = new Map(current.map((w) => [w.instanceKey, w]));
-    const ordered = userOrder
-      .map((k) => entryMap.get(k))
-      .filter((w): w is TaskWindow => w !== undefined);
-
-    // Detect leaving keys (present in prev, absent in new).
-    const nextKeys = new Set(ordered.map((w) => w.instanceKey));
-    for (const key of prevKeys) {
-      if (!nextKeys.has(key)) {
-        const ctrl = controllers.get(key);
-        if (ctrl) {
-          ctrl.setAttribute("data-state", "leaving");
-          const capturedKey = key;
-          timeout(TASK_BTN_LEAVE_MS, () => {
-            controllers.delete(capturedKey);
-          });
-        }
+    // A key returning while it was animating out → cancel its leave AND its
+    // pending removal timer. (Deleting the current key during Set iteration is
+    // well-defined — no snapshot needed.)
+    for (const key of leaving) {
+      if (liveKeys.has(key)) {
+        leaving.delete(key);
+        leaveTimers.get(key)?.();
+        leaveTimers.delete(key);
+        controllers.get(key)?.setAttribute("data-state", null);
       }
     }
-    prevKeys = nextKeys;
 
-    setWins(ordered);
+    // Newcomers → append to userOrder (existing keys keep their drag position).
+    const known = new Set(userOrder);
+    for (const w of current) {
+      if (!known.has(w.instanceKey)) userOrder.push(w.instanceKey);
+    }
+
+    // A live key now gone → start its leave: keep its slot + collapse it
+    // (data-state="leaving"), then drop it from userOrder after the animation.
+    for (const key of userOrder) {
+      if (liveKeys.has(key) || leaving.has(key)) continue;
+      leaving.add(key);
+      controllers.get(key)?.setAttribute("data-state", "leaving");
+      const capturedKey = key;
+      const cancel = timeout(TASK_BTN_LEAVE_MS, () => {
+        leaving.delete(capturedKey);
+        leaveTimers.delete(capturedKey);
+        controllers.delete(capturedKey);
+        lastEntry.delete(capturedKey);
+        const i = userOrder.indexOf(capturedKey);
+        if (i >= 0) userOrder.splice(i, 1);
+        setWins(buildList());
+      });
+      leaveTimers.set(capturedKey, cancel);
+    }
+
+    setWins(buildList());
   }
 
   // Initial render + subscription.
@@ -131,7 +151,10 @@ export function TaskStrip() {
     const newTgt = userOrder.indexOf(targetKey);
     const insertIdx = insertBefore ? newTgt : newTgt + 1;
     userOrder.splice(insertIdx, 0, src);
-    refresh();
+    // Only the order changed (not the window set), so re-emit directly. Keyed
+    // reconcile MOVES the existing nodes — the dragged node is never destroyed,
+    // so the native drag gesture completes cleanly.
+    setWins(buildList());
   }
 
   // ── Controller ready (enter animation) ─────────────────────────────────
@@ -150,6 +173,7 @@ export function TaskStrip() {
         wins().map((win) => (
           <TaskButton
             win={win}
+            key={win.instanceKey}
             onTaskClick={onTaskClick}
             onControllerReady={onControllerReady}
             onDragStart={() => { dragSourceKey = win.instanceKey; }}

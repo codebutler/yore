@@ -59,8 +59,8 @@ export { PathBar } from "/js/platform/dom/renderer/widgets/path-bar.tsx";
 export type { PathBarProps } from "/js/platform/dom/renderer/widgets/path-bar.tsx";
 // Table — declarative data grid (host-realm: sort-state signal + real table
 // elements) returning an inert spec. The v2 port of v1's <cb-table>.
-export { Table } from "/js/platform/dom/renderer/widgets/table.tsx";
-export type { TableProps, TableColumn, TableAlign, TableSort } from "/js/platform/dom/renderer/widgets/table.tsx";
+export { Table } from "./widgets/table.tsx";
+export type { TableProps, TableColumn, TableAlign, TableSort } from "./widgets/table.tsx";
 export { Spreadsheet } from "./widgets/spreadsheet.tsx";
 export type { SpreadsheetProps } from "./widgets/spreadsheet.tsx";
 export { Progress } from "./widgets/progress.tsx";

@@ -17,6 +17,10 @@
 //      (wallpaper draw callback gets the same sanitized makeDrawSurface the
 //      windowed Canvas primitive uses — never the raw CanvasRenderingContext2D)
 //
+// Overlay app (overlay-escape-probe):
+//   #7 pc-os/overlay toast onAction is called with ZERO args → no click Event
+//      to walk toward args[0].target.ownerDocument.defaultView / args[0].view
+//
 // Each escape, if it worked, would set window.__pcEscape_<name>=1; all must stay
 // undefined. Spins up its own no-store dev server + headless chromium.
 import { chromium } from "playwright";
@@ -167,6 +171,53 @@ try {
 
   // Stop the probe wallpaper so it does not interfere with subsequent tests.
   await page.evaluate(() => { globalThis.__pcBoot.stopVisual(); });
+
+  // ── CRITICAL#7: pc-os/overlay escape (body-level toast) ───────────────────
+  // Launch overlay-escape-probe; click its start button to show a toast with an
+  // action; then fire the toast action's click handler. The probe's onAction
+  // tries to walk args[0].target.ownerDocument.defaultView / args[0].view to
+  // plant a host flag. The OverlayHost engine calls onAction with ZERO args, so
+  // there is nothing to walk. (The toast action button lives in document.body
+  // under a pointer-events:none float wrapper, so we invoke its click handler
+  // directly — the projection contract, not the pointer reachability, is the
+  // assertion here.)
+  //
+  // pc-os/overlay is an ELEVATED (chrome-only) cap, so the probe loads through
+  // launchChromeApp (the chrome module map maps pc-os/overlay) — launchApp's
+  // unprivileged map does not, which is itself the correct privilege boundary.
+  await page.evaluate(async () => { await globalThis.__pcBoot.launchChromeApp("overlay-escape-probe"); });
+  await page.waitForTimeout(300);
+  await page.locator("[data-probe-overlay-escape-start]").first().click({ timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(200);
+  await page.evaluate(() => {
+    [...document.body.querySelectorAll("button")]
+      .filter((b) => b.textContent === "Probe")
+      .forEach((b) => b.click());
+  });
+  await page.waitForTimeout(150);
+  // Host-window escape flags read from light DOM; the probe's report Text lives
+  // in the chrome host's shadow root, so read it through a Playwright locator
+  // (document.querySelector cannot pierce the shadow).
+  const reportText = await page.locator("[data-probe-overlay-escape-report]").first().textContent().catch(() => null);
+  const overlayFlags = await page.evaluate(() => {
+    const w = globalThis;
+    return { overlay: w.__pcEscape_overlay, overlayView: w.__pcEscape_overlay_view };
+  });
+  overlayFlags.report = reportText;
+  check(
+    "CRITICAL#7 overlay: onAction args chain NOT reached (zero args forwarded)",
+    overlayFlags.overlay === undefined && overlayFlags.overlayView === undefined,
+    JSON.stringify(overlayFlags),
+  );
+  // Non-vacuous: the probe writes argsEmpty:true + dismissReturnsVoid:true into
+  // its report only after onAction actually ran.
+  check(
+    "CRITICAL#7 overlay: probe onAction RAN (argsEmpty + dismissReturnsVoid)",
+    typeof overlayFlags.report === "string"
+      && overlayFlags.report.includes('"argsEmpty":true')
+      && overlayFlags.report.includes('"dismissReturnsVoid":true'),
+    `report=${overlayFlags.report}`,
+  );
 
   await browser.close();
 } catch (e) { console.error("escape-e2e error:", e); exitCode = 1; } finally { server.kill(); }

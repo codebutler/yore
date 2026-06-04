@@ -5,7 +5,7 @@
 // a Playwright concern; here we assert the spec the renderer realizes.
 import { test, expect } from "bun:test";
 import { AppRoot, isAppRoot, implicitlyWrap, appContextFromSpec } from "./app-root.tsx";
-import { Window } from "/js/runtime/renderer/widgets/window.tsx";
+import { Window } from "/js/platform/dom/renderer/widgets/window.tsx";
 
 test("AppRoot puts theme CSS-var overrides on the wrapper style", () => {
   const root = AppRoot({

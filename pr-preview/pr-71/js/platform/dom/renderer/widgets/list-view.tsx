@@ -14,8 +14,8 @@
 // ready in list-window.ts) and `reorderable` + onReorder (pointer DnD).
 import { createSignal } from "solid";
 import { Box } from "/js/ui/primitives.ts";
-import { computeListWindow, computeGridWindow } from "/js/runtime/renderer/list-window.ts";
-import { setMountHook } from "/js/runtime/renderer/host-hooks.ts";
+import { computeListWindow, computeGridWindow } from "/js/platform/dom/renderer/list-window.ts";
+import { setMountHook } from "/js/platform/dom/renderer/host-hooks.ts";
 import type { ElementSpec, StyleObject, WidgetTree } from "/js/ui/types.ts";
 
 // List-row chrome — replicates v1's cb-table tbody row look (css/cb-table.css):

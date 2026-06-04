@@ -20,7 +20,7 @@
 // Each visual launch creates a FRESH instance of this facade bound to its own
 // canvas element (buildCanvasFacade in launch-visual.ts). The instance is
 // hardened before insertion into the module map.
-import { makeDrawSurface } from "/js/runtime/renderer/primitives-impl.ts";
+import { makeDrawSurface } from "/js/platform/dom/renderer/primitives-impl.ts";
 import type { DrawSurface } from "/js/ui/types.ts";
 
 /** Resolved canvas dimensions in CSS pixels. */

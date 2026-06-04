@@ -27,8 +27,8 @@
 //   there is no event object for the compartment to walk.
 //   NO Event, Node, Element, HTMLElement, or MouseEvent appears in any
 //   exported signature or is passed across the seam.
-import { mountInBody } from "/js/runtime/renderer/renderer.ts";
-import { globalCss } from "/js/runtime/renderer/global-emotion.ts";
+import { mountInBody } from "/js/platform/dom/renderer/renderer.ts";
+import { globalCss } from "/js/platform/dom/renderer/global-emotion.ts";
 import { Z } from "/js/runtime/chrome-host/window-manager/focus-stack.ts";
 
 /** Options for {@link toast}. */

@@ -28,7 +28,7 @@
 import { createSignal as _createSignal, createEffect, onCleanup } from "solid";
 import { Box, Text, Image } from "/js/ui/primitives.ts";
 import { Icon } from "/js/ui/widgets/icon.tsx";
-import { Table, type TableColumn } from "/js/runtime/renderer/widgets/table.tsx";
+import { Table, type TableColumn } from "/js/platform/dom/renderer/widgets/table.tsx";
 import { list as vfsList, subscribe as vfsSubscribe } from "/legacy/vfs/index.js";
 import { glyphForEntry } from "/legacy/icon-glyph.js";
 import { formatBytes } from "/js/lib/util/format.ts";

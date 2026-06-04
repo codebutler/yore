@@ -51,6 +51,17 @@ export function applyGeometry(el: HTMLElement, geo: Partial<Geometry>): void {
   if (geo.width !== undefined) el.style.width = geo.width;
   if (geo.height !== undefined) el.style.height = geo.height;
 }
+// Animate a window's left/top to a new position over durationMs, then strip the
+// transition so subsequent (per-rAF) geometry writes aren't animated. Used by a
+// sheet to slide its parent into a position where the sheet fits on-screen.
+export function slideTo(el: HTMLElement, left: number, top: number, durationMs: number): void {
+  el.style.transition = `left ${durationMs}ms ease, top ${durationMs}ms ease`;
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
+  setTimeout(() => {
+    el.style.transition = "";
+  }, durationMs);
+}
 
 // ── Reads ──────────────────────────────────────────────────────────────────
 export function isConnected(el: HTMLElement): boolean {

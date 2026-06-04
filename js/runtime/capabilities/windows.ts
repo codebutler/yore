@@ -65,6 +65,15 @@ export function applyGeometry(key: string, geo: Partial<Geometry>): void {
   const el = els.get(key);
   if (el) dom.applyGeometry(el, geo);
 }
+/**
+ * Animate a window's left/top to `pos` over `durationMs` (WM-owned geometry
+ * write — the sheet host uses this to slide a parent into place, never a direct
+ * parentEl.style write). Plain scalars in, void out.
+ */
+export function slideWindowTo(key: string, pos: { left: number; top: number }, durationMs: number): void {
+  const el = els.get(key);
+  if (el) dom.slideTo(el, pos.left, pos.top, durationMs);
+}
 export function setGripVisible(key: string, visible: boolean): void {
   const el = els.get(key);
   if (el) dom.setGripVisible(el, visible);

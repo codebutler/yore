@@ -146,6 +146,15 @@ export function listWindows(): WindowEntry[] {
   return [...entries.values()];
 }
 
+// Allocate the next z for a floating POPUP (menu / toast / popover / tooltip) —
+// the WM is the single z-authority for every band, so popups get their z here
+// (the `popup` band, above modal/taskbar) instead of hardcoding a Z.* constant.
+// Each call returns a fresh increasing z, so a later popup (a flyout, a newer
+// toast) stacks above an earlier one.
+export function popupZ(): number {
+  return zAlloc.next("popup");
+}
+
 // Eligibility for "the active window" / focusPrevious: must exist, be
 // connected to the document, not minimized, and not sticky (stickies are a
 // background band, never the focused window — matches v1).

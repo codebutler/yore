@@ -194,10 +194,14 @@ try {
   await page.waitForTimeout(300);
   await page.locator("[data-probe-overlay-escape-start]").first().click({ timeout: 3000 }).catch(() => {});
   await page.waitForTimeout(200);
+  // The toast action is an inert-spec row (Box role="button" [data-toast-action]),
+  // not a native <button> — realize() wires its onClick. Invoke that handler
+  // directly (the toast box floats under a pointer-events:none wrapper; this
+  // tests the projection contract — onAction's args — not pointer reachability).
   await page.evaluate(() => {
-    [...document.body.querySelectorAll("button")]
-      .filter((b) => b.textContent === "Probe")
-      .forEach((b) => b.click());
+    [...document.body.querySelectorAll("[data-toast-action]")].forEach((b) => {
+      if (b instanceof HTMLElement) b.click();
+    });
   });
   await page.waitForTimeout(150);
   // Host-window escape flags read from light DOM; the probe's report Text lives

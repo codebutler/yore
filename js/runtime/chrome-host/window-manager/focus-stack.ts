@@ -24,36 +24,43 @@ export const Z = Object.freeze({
   alwaysOnTop: 700, // always-on-top band — capped < modal
   modal: 1500, // modal/sheet overlays — above taskbar (1000) so scrims cover chrome
   taskbar: 1000, // taskbar — always above window bands below
+  popup: 1700, // menus / toasts / popovers / tooltips — above modal, below saver
   saver: 2000, // screensaver canvas — above taskbar + all windows (mirrors v1 --z-saver: 2000)
 });
 
-// The three window bands, each as a [base, ceiling) half-open range. Counters
-// wrap inside their band so an endless stack of focus events stays in-class.
+// Allocator bands, each a [base, ceiling) half-open range. Counters wrap inside
+// their band so an endless stack of focus/open events stays in-class. The three
+// WINDOW bands are picked by bandOf(); the `popup` band is the single z source
+// for every floating popup (the WM's popupZ() allocates from it — the
+// renderer-agnostic "WM owns all z" rule; no popup hardcodes a z).
 export type WindowBand = "window" | "sticky" | "alwaysOnTop";
+export type ZBand = WindowBand | "popup";
 
-const BAND_RANGE: Record<WindowBand, { base: number; ceiling: number }> = {
+const BAND_RANGE: Record<ZBand, { base: number; ceiling: number }> = {
   window: { base: Z.windowBase, ceiling: Z.alwaysOnTop },
   sticky: { base: Z.sticky, ceiling: Z.windowBase },
   alwaysOnTop: { base: Z.alwaysOnTop, ceiling: Z.modal },
+  popup: { base: Z.popup, ceiling: Z.saver },
 };
 
 // A monotonic per-band z-counter. Returns the next z within the band, wrapping
 // to base+1 when it would collide with the band ceiling.
 export function createZAllocator() {
-  const next: Record<WindowBand, number> = {
+  const next: Record<ZBand, number> = {
     window: Z.windowBase,
     sticky: Z.sticky,
     alwaysOnTop: Z.alwaysOnTop,
+    popup: Z.popup,
   };
   return {
-    next(band: WindowBand): number {
+    next(band: ZBand): number {
       const { base, ceiling } = BAND_RANGE[band];
       next[band]++;
       if (next[band] >= ceiling) next[band] = base + 1;
       return next[band];
     },
     // Test/inspection hook: current head of each band.
-    peek(band: WindowBand): number {
+    peek(band: ZBand): number {
       return next[band];
     },
   };

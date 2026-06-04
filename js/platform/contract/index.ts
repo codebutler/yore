@@ -9,7 +9,6 @@
 import type { Renderer } from "./renderer.ts";
 import type { DialogHost, MenuHost } from "./dialog.ts";
 import type { VisualHost } from "./surfaces.ts";
-import type { OverlayHost } from "./overlay.ts";
 import type { InputHost } from "./input.ts";
 import type { Projection } from "./projection.ts";
 import type { WindowingHost } from "./windowing.ts";
@@ -17,7 +16,6 @@ import type { WindowingHost } from "./windowing.ts";
 export type { Renderer, RenderNode, RenderSurface, CssScope, FloatHandle } from "./renderer.ts";
 export type { DialogHost, MenuHost, DialogConfig, DialogButton, DialogButtonVariant, OpenMenuOpts, PopupKind, MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "./dialog.ts";
 export type { VisualHost } from "./surfaces.ts";
-export type { OverlayHost, ToastOpts, ToastHandle } from "./overlay.ts";
 export type { InputHost, ViewportSize, DragPoint, MarqueeRect, MarqueeTarget, DragOpts, MarqueeOpts, KeyEvent } from "./input.ts";
 export type { Projection } from "./projection.ts";
 export type { WindowingHost, Geometry, DragBridge } from "./windowing.ts";
@@ -25,15 +23,15 @@ export type { WindowingHost, Geometry, DragBridge } from "./windowing.ts";
 /**
  * Every host service a platform target provides, assembled by its provider into
  * one object. Grows as subsystems migrate into platform/<target>/:
- *   windowing (geometry/scrim/drag) · pointer/keyboard/viewport · overlay —
- *   each a sub-interface in platform/contract/.
+ *   windowing (geometry/scrim/drag) · pointer/keyboard/viewport. (Toasts are NOT
+ *   here — a toast is agnostic policy over renderer.mountInBody; see
+ *   js/runtime/capabilities/overlay.ts.)
  */
 export interface Platform {
   readonly renderer: Renderer;
   readonly dialog: DialogHost;
   readonly menu: MenuHost;
   readonly visual: VisualHost;
-  readonly overlay: OverlayHost;
   readonly input: InputHost;
   readonly projection: Projection;
   readonly windowing: WindowingHost;

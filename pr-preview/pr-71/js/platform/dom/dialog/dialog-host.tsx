@@ -27,6 +27,7 @@ import { Box } from "/js/ui/primitives.ts";
 import { dialogButtonRecipe } from "/js/ui/recipes/dialog.ts";
 import { closeWindow, activeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
 import { attachSheetGlue } from "/js/platform/dom/dialog/sheet-host.ts";
+import { createDialogSession, type DialogSurface } from "/js/runtime/chrome-host/dialog-controller.ts";
 import type { DialogConfig } from "/js/platform/contract/dialog.ts";
 
 // The action-row button look. v1 styles BOTH the Cancel and OK buttons with the
@@ -39,10 +40,6 @@ import type { DialogConfig } from "/js/platform/contract/dialog.ts";
 
 let dialogSeq = 0;
 
-// One sheet per parent window (D11): instanceKey → cancel fn for the currently
-// open sheet. Opening a second dialog while a window is focused cancels the prior.
-const openSheets = new Map<string, () => void>();
-
 export function openDialog(cfg: DialogConfig): Promise<unknown> {
   return new Promise((resolve) => {
     const key = `dialog:${++dialogSeq}`;
@@ -54,7 +51,6 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
     document.body.appendChild(host);
     const shadow = host.attachShadow({ mode: "open" });
 
-    let settled = false;
     let dispose: (() => void) | null = null;
     let offKeys: (() => void) | null = null;
     let sheetTeardown: (() => void) | null = null;
@@ -63,19 +59,27 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
     // no `querySelectorAll('[role="button"]')` round-trip to re-find what we built.
     const buttonEls: HTMLElement[] = [];
 
-    const settle = (value: unknown): void => {
-      if (settled) return;
-      settled = true;
-      offKeys?.();
-      sheetTeardown?.();
-      if (parentKey) openSheets.delete(parentKey);
-      // Triggers the WM teardown (onBeforeClose guard, popModal, unregister,
-      // el.remove, onClose). onClose → settle is a no-op now (settled=true).
-      closeWindow(key);
-      dispose?.();
-      if (host.parentNode) host.parentNode.removeChild(host);
-      resolve(value);
+    // The DOM teardown the agnostic DialogController drives on settle. The
+    // resources (dispose/offKeys/sheetTeardown) are late-bound below at mount;
+    // these closures read them when settle fires. closeWindow triggers the WM
+    // teardown (onBeforeClose guard, popModal, unregister, el.remove, onClose);
+    // onClose → settle is then a no-op (the session's settled guard).
+    const surface: DialogSurface = {
+      offKeys: () => offKeys?.(),
+      detachSheet: () => sheetTeardown?.(),
+      closeWindow: () => closeWindow(key),
+      disposeMount: () => dispose?.(),
+      removeHost: () => { if (host.parentNode) host.parentNode.removeChild(host); },
     };
+    // The session owns the settle-once guard, the one-sheet-per-parent registry
+    // (cancels any prior sheet on this parent), and the Esc/Enter→value decision.
+    const session = createDialogSession(surface, {
+      cancelValue: cfg.cancelValue,
+      acceptValue: cfg.acceptValue ?? cfg.buttons[cfg.buttons.length - 1]?.value,
+      parentKey,
+      resolve,
+    });
+    const settle = session.settle;
 
     // v1 `.cb-dialog-buttons` (cb-dialog.css:64-67 + .cb-actions base): a
     // right-aligned, center-cross-axis flex row, gap 8px, padding 0 12px 12px.
@@ -152,12 +156,6 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
       </Window>
     );
 
-    // D11: cancel any prior sheet on this parent, then claim the slot.
-    if (parentKey) {
-      openSheets.get(parentKey)?.();
-      openSheets.set(parentKey, () => settle(cfg.cancelValue));
-    }
-
     void adoptResetSheet(shadow).then(() => {
       const css = makeEmotionInstance(shadow);
       dispose = mountWidget(() => winSpec, shadow, css);
@@ -170,15 +168,13 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
         sheetTeardown = attachSheetGlue(key, parentKey, () => settle(cfg.cancelValue));
       }
 
-      // Esc → cancel, Enter → accept. Capture-phase document listener so it wins
-      // over app handlers while the dialog is up (v1 used the keyboard broker).
+      // Esc → cancel, Enter → accept (the value decision lives in the session).
+      // Capture-phase document listener so it wins over app handlers while the
+      // dialog is up (v1 used the keyboard broker).
       const onKey = (e: KeyboardEvent): void => {
-        if (e.key === "Escape") {
+        if (e.key === "Escape" || e.key === "Enter") {
           e.preventDefault();
-          settle(cfg.cancelValue);
-        } else if (e.key === "Enter") {
-          e.preventDefault();
-          settle(cfg.acceptValue ?? cfg.buttons[cfg.buttons.length - 1]?.value);
+          session.onKey(e.key);
         }
       };
       document.addEventListener("keydown", onKey, true);

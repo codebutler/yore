@@ -16,10 +16,11 @@
 // The row type is THE canonical menu-row union (menu.tsx MenuEntry): a true
 // discriminated union (action | header | separator) with ONE callback name,
 // `onSelect`. Apps build `MenuItem`/separator/header rows from this surface.
-import { openMenuAt, type MenuEntry } from "/js/platform/dom/dialog/menu-host.tsx";
+import { activePlatform } from "/js/platform/contract/index.ts";
+import type { MenuEntry } from "/js/platform/contract/index.ts";
 import { activeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
 
-export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/platform/dom/dialog/menu-host.tsx";
+export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/platform/contract/index.ts";
 
 export interface OpenMenuArgs {
   x: number;
@@ -35,11 +36,11 @@ function ownerKey(): string | null {
 // Open a menu (e.g. a toolbar dropdown) at a viewport point. Returns a handle to
 // close it; the registry also closes it on Esc / click-outside / focus changes.
 export function openMenu(args: OpenMenuArgs): { close: () => void } {
-  return openMenuAt({ ...args, kind: "menu", ownerWindow: ownerKey() });
+  return activePlatform().menu.openMenuAt({ ...args, kind: "menu", ownerWindow: ownerKey() });
 }
 
 // Open a context menu at a viewport point (typically from an onContextMenu
 // handler's e.x / e.y).
 export function openContextMenu(x: number, y: number, items: MenuEntry[]): { close: () => void } {
-  return openMenuAt({ x, y, items, kind: "contextmenu", ownerWindow: ownerKey() });
+  return activePlatform().menu.openMenuAt({ x, y, items, kind: "contextmenu", ownerWindow: ownerKey() });
 }

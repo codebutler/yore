@@ -49,14 +49,14 @@ sleep; for reactive surfaces launch ≥2 instances + main-thread ping), and wher
 SES boundary is touched, re-run the escape-e2e and require BLOCKED. Commit is
 SCRIPT-gated on the subset build (`if subset-tsc==0`). One commit per phase.
 
-### P1 — F3: contract owns its payload types  [LOW risk, do first]
+### P1 — F3: contract owns its payload types  [LOW risk, do first]  ✅ DONE 8854f333
 Move `Geometry` (from `dom/windowing/window-dom.ts`), `DialogConfig`/`DialogButton`/
 `DialogButtonVariant` (from `dom/dialog/dialog-host.tsx`), `OpenMenuOpts` (from
 `dom/dialog/menu-host.tsx`), `DragBridge` (from `dom/windowing/windows.ts`) DOWN into
 `platform/contract/`. The DOM impls import them from the contract. Arrow points one
 way (`dom → contract`), never back. Pure type relocation.
 
-### P2 — F2-cat1 + the math: evacuate the inert/agnostic units  [LOW-MED]
+### P2 — F2-cat1 + the math: evacuate the inert/agnostic units  [LOW-MED]  ✅ DONE 3171972b (builders) + 4953a4ba (math)
 - Inert builders → `js/ui/widgets/`: `code-editor`, `rich-text-editor`, `video`,
   `webview`. Update `js/ui/index.ts` to export them locally (not from `platform/dom`).
 - Pure math → `js/shared/`: `popover-placement`(+test) + `menu-triangle`(+test) →
@@ -65,7 +65,7 @@ way (`dom → contract`), never back. Pure type relocation.
   P5b: F4 replaces the ambient global, so this may instead be deleted there.
 Update every importer; delete the old paths.
 
-### P3 — input + overlay behind the contract  [MED, SES-critical]
+### P3 — input + overlay behind the contract  [MED, SES-critical]  ✅ DONE 38b74621 (overlay) + 0f442718 (input)
 The previously-deferred migration. Extract the ENGINES of `capabilities/{pointer,
 keyboard,viewport,overlay}.ts` → `platform/dom/{input,surfaces}/` (move projections
 VERBATIM — do not rewrite the membrane). Define `InputHost` (pointer/keyboard/

@@ -9,12 +9,19 @@
 // disabled lock, click→action→close, plus v1 keyboard nav
 // (ArrowUp/Down/Home/End/Enter/Space/Escape/Tab/typeahead) via the shared
 // menu-keyboard-nav helper routed through pc-os/keyboard.pushHandler.
-// Nested submenus (hover-open + safe-zone) and radio/check indicators are
-// deferred to later slices.
+// Submenu flyouts: depth-indexed stack, hover-open (200ms grace) + pointerdown
+// (immediate) + ArrowRight to open, ArrowLeft to collapse; safe-zone triangle
+// prevents the parent from yanking a flyout as the cursor sweeps toward it.
 import { mountInBody } from "./renderer.ts";
 import { computePlacement } from "./popover-placement.ts";
 import { registerPopup, closePopup, type PopupKind } from "/js/runtime/boot/popup-registry.ts";
 import { wireMenuKeyboardNav, snapshotNavStates, type NavItem } from "./menu-keyboard-nav.ts";
+import {
+  beginSafeZone,
+  endSafeZone,
+  safeOpen,
+  cancelPending,
+} from "./menu-triangle.ts";
 import { Icon } from "/js/ui/widgets/icon.tsx";
 import { Box, Text } from "/js/ui/primitives.ts";
 import type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/ui/widgets/menu.tsx";
@@ -121,6 +128,19 @@ const SEPARATOR_STYLE: StyleObject = {
   margin: "2px 0",
   background: "rgb(var(--c-accent) / 0.35)",
 };
+// v1 css/cb-menu.css:127-129 — the submenu-parent row gets an accent tint
+// while its flyout is open (.has-submenu.is-open). Applied via data-open="".
+const ITEM_OPEN_BG = "rgb(var(--c-accent) / 0.18)";
+// v1 css/cb-menu.css:48-50 — while safe-zone is active, suppress :hover
+// on sibling rows (applied as data-safe-zone-active="" on the panel element).
+// The safe-zone row itself (data-open) and keyboard-highlighted row keep their
+// explicit states. This is expressed as a compound pseudo-selector on MENU_STYLE.
+const MENU_STYLE_WITH_SAFEZONE: StyleObject = {
+  ...MENU_STYLE,
+  '&[data-safe-zone-active] [data-menu-item-action]:not([data-open]):not([data-highlighted]):hover': {
+    background: "transparent",
+  },
+};
 
 // Highlight state applied directly to emotion-inline-styled item elements.
 // Emotion generates a fixed CSS class per StyleObject at spec-build time, so
@@ -139,19 +159,20 @@ function menuHostHighlight(el: HTMLElement, highlighted: boolean, _origState: st
   }
 }
 
-function renderMenu(items: MenuEntry[], onSelect: (it: MenuItem) => void): ElementSpec {
+function renderMenu(items: MenuEntry[]): ElementSpec {
   const rows: WidgetTree[] = items.map((entry) => {
     if (isSeparator(entry)) return <Box style={SEPARATOR_STYLE} />;
     if (isHeader(entry)) return <Box style={HEADER_STYLE}>{entry.header}</Box>;
     const it: MenuItem = entry;
     const disabled = it.disabled === true;
+    const hasSub = it.items != null;
     const style: StyleObject = disabled ? { ...ITEM_STYLE, ...ITEM_DISABLED } : ITEM_STYLE;
     // data-menu-item-action marks activatable rows so the keyboard helper can
     // query them from the realized DOM after mount. data-current mirrors the
     // menu.tsx declarative widget (MenuItemRow stamps data-current="") so the
     // keyboard nav initial-highlight check (dataset["current"] !== undefined)
     // correctly pre-selects a current:true item instead of always falling to
-    // index 0.
+    // index 0. data-has-submenu marks submenu-parent rows for flyout wiring.
     return (
       <Box
         role="menuitem"
@@ -159,22 +180,54 @@ function renderMenu(items: MenuEntry[], onSelect: (it: MenuItem) => void): Eleme
         data-menu-item-action={disabled ? undefined : it.label}
         data-current={it.current && !disabled ? "" : undefined}
         data-disabled={disabled ? "" : undefined}
-        onClick={disabled ? undefined : () => onSelect(it)}
+        data-has-submenu={hasSub && !disabled ? "" : undefined}
       >
         {it.icon ? <Icon name={it.icon} size={14} style={{ marginRight: "6px" }} /> : null}
-        <Text>{it.label}</Text>
-        {it.items != null ? <Text style={{ marginLeft: "12px", flex: "0 0 auto", fontSize: "0.9em", opacity: 0.7 }}>▸</Text> : null}
+        <Text style={{ flex: "1 1 auto" }}>{it.label}</Text>
+        {hasSub ? <Text style={{ marginLeft: "12px", flex: "0 0 auto", fontSize: "0.9em", opacity: 0.7 }}>▸</Text> : null}
       </Box>
     );
   });
-  return <Box role="menu" style={MENU_STYLE}>{rows}</Box>;
+  return <Box role="menu" style={MENU_STYLE_WITH_SAFEZONE}>{rows}</Box>;
 }
+
+// Grace period (ms) after a menu opens before hover-to-open fires on a
+// submenu-parent row — prevents the cursor's initial position from instantly
+// flashing a submenu. Matches v1 menu.js HOVER_OPEN_DELAY_MS.
+const HOVER_OPEN_DELAY_MS = 200;
+
+// Internal flyout stack entry. Index 0 = root; deeper entries are flyouts.
+interface FlyoutEntry {
+  id: string;
+  depth: number;
+  openedAt: number;
+  // The parent row element that opened this flyout (null for root).
+  parentRowEl: HTMLElement | null;
+  // The parent panel (menu el) that contains the row — used for safe-zone
+  // toggle (data-safe-zone-active attribute).
+  parentPanelEl: HTMLElement | null;
+  // Tracks side the flyout opened on ('right' or 'left') for safe-zone.
+  side: "right" | "left";
+}
+
+// Depth-indexed flyout stack — shared across all menus opened from a single
+// root. Each openMenuAt call resets this stack on depth 0.
+let flyoutStack: FlyoutEntry[] = [];
 
 // Build the NavItem list from the realized menu DOM. Called after mountInBody
 // so we have real HTMLElements to attach mouse listeners to. Each row with
 // [data-menu-item-action] is an activatable row; its label is the attribute
-// value and its activate fn fires the same onSelect path as a click.
-function buildNavItems(menuEl: HTMLElement, items: MenuEntry[], onSelect: (it: MenuItem) => void): NavItem[] {
+// value and its activate fn fires the same onSelect path as a click. Rows
+// with [data-has-submenu] get an `expand` function to open the flyout.
+function buildNavItems(
+  menuEl: HTMLElement,
+  items: MenuEntry[],
+  onSelect: (it: MenuItem) => void,
+  depth: number,
+  rootId: string,
+  ownerWindow: string | null,
+  openedAt: number,
+): NavItem[] {
   // Walk actionable entries in declaration order — they correspond 1:1 with
   // the [data-menu-item-action] elements in DOM order.
   const actionable = items.filter(
@@ -185,19 +238,253 @@ function buildNavItems(menuEl: HTMLElement, items: MenuEntry[], onSelect: (it: M
   for (let i = 0; i < Math.min(actionable.length, domRows.length); i++) {
     const entry = actionable[i];
     const el = domRows[i];
-    navItems.push({
-      el,
-      label: entry.label,
-      activate: () => {
+    const subItems = entry.items ?? null;
+
+    if (subItems != null) {
+      // Submenu branch — openFlyout is always defined here (TypeScript knows subItems is non-null).
+      const openFlyout = (cursorPos: { x: number; y: number } | null): void => {
+        openFlyoutAt({
+          parentRowEl: el,
+          parentPanelEl: menuEl,
+          depth: depth + 1,
+          rootId,
+          ownerWindow,
+          items: subItems,
+          cursor: cursorPos,
+        });
+      };
+
+      navItems.push({
+        el,
+        label: entry.label,
+        activate: (): false => {
+          // Submenu parent: open flyout, suppress auto-close of parent.
+          openFlyout(null);
+          return false;
+        },
+        // expand is called by ArrowRight with no cursor position — opens the
+        // flyout at depth+1 without cursor coords (safe-zone not needed for kb).
+        expand: (): void => openFlyout(null),
+      });
+
+      // Hover: open flyout after HOVER_OPEN_DELAY_MS grace via safe zone.
+      el.addEventListener("pointerenter", (e: PointerEvent) => {
+        if (performance.now() - openedAt < HOVER_OPEN_DELAY_MS) return;
+        safeOpen(e.clientX, e.clientY, () => {
+          openFlyout({ x: e.clientX, y: e.clientY });
+        });
+      });
+      el.addEventListener("pointerleave", cancelPending);
+      // Pointerdown: immediate open (v1 menu.js:153-158).
+      el.addEventListener("pointerdown", (e: PointerEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelPending();
+        openFlyout({ x: e.clientX, y: e.clientY });
+      });
+    } else {
+      // Leaf row.
+      navItems.push({
+        el,
+        label: entry.label,
+        activate: (): void => {
+          onSelect(entry);
+        },
+      });
+
+      // Leaf row: hovering closes any open sibling flyout via safe zone
+      // (v1 menu.js:163-165).
+      el.addEventListener("pointerenter", (e: PointerEvent) => {
+        safeOpen(e.clientX, e.clientY, () => closeFlyoutsFrom(depth + 1));
+      });
+      el.addEventListener("pointerleave", cancelPending);
+      // Leaf click: close root and fire action.
+      el.addEventListener("pointerdown", (e: PointerEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
         onSelect(entry);
-        // Returning undefined is treated the same as void — onSelect already
-        // queued the close via the caller's onSelect wrapper.
-      },
-      // `expand` is omitted on leaf rows; ArrowRight falls through the broker
-      // (not consumed). Submenu-parent wiring lands in a later slice.
-    });
+      });
+    }
   }
   return navItems;
+}
+
+// Close flyouts at depth >= `fromDepth` (inclusive), deepest first. Removes
+// the parent-row open tint and safe-zone attribute from the panels.
+function closeFlyoutsFrom(fromDepth: number): void {
+  // A flyout at depth d lives at flyoutStack[d-1] (the root menu is NOT on the
+  // stack), so the top flyout's depth equals flyoutStack.length. Closing
+  // depth >= fromDepth is therefore `length >= fromDepth` — `> fromDepth` would
+  // leave a depth-1 flyout (index 0, length 1) un-closed.
+  while (flyoutStack.length >= fromDepth) {
+    const entry = flyoutStack.pop();
+    if (entry == null) break;
+    // Remove .is-open tint from the parent row.
+    if (entry.parentRowEl) {
+      entry.parentRowEl.removeAttribute("data-open");
+      entry.parentRowEl.style.background = "";
+    }
+    // Remove safe-zone-active marker from the parent panel.
+    if (entry.parentPanelEl) {
+      entry.parentPanelEl.removeAttribute("data-safe-zone-active");
+    }
+    // Close the popup via the registry (triggers animatedClose + kb unreg).
+    closePopup(entry.id);
+  }
+  endSafeZone();
+}
+
+// Open a flyout submenu attached to a parent row. Positions it right-start
+// (or left-start near the right edge) against the parent row's realized rect.
+function openFlyoutAt(opts: {
+  parentRowEl: HTMLElement;
+  parentPanelEl: HTMLElement;
+  depth: number;
+  rootId: string;
+  ownerWindow: string | null;
+  items: MenuEntry[] | (() => MenuEntry[] | Promise<MenuEntry[]>);
+  cursor: { x: number; y: number } | null;
+}): void {
+  // Close any existing flyout at this depth or deeper before opening a new one.
+  closeFlyoutsFrom(opts.depth);
+
+  // Resolve lazy items (thunk returns plain MenuEntry[] — no DOM arg passed).
+  const itemsRaw = typeof opts.items === "function" ? opts.items() : opts.items;
+  Promise.resolve(itemsRaw).then((items: MenuEntry[]) => {
+    // Guard: parent panel must still be connected after async resolve.
+    if (!opts.parentPanelEl.isConnected) return;
+
+    const flyoutId = `menu-${++menuSeq}`;
+    const flyoutOpenedAt = performance.now();
+
+    // Track this flyout in the stack.
+    const stackEntry: FlyoutEntry = {
+      id: flyoutId,
+      depth: opts.depth,
+      openedAt: flyoutOpenedAt,
+      parentRowEl: opts.parentRowEl,
+      parentPanelEl: opts.parentPanelEl,
+      side: "right",
+    };
+    flyoutStack.push(stackEntry);
+
+    // Apply is-open tint to the parent row (v1 .has-submenu.is-open).
+    opts.parentRowEl.setAttribute("data-open", "");
+    opts.parentRowEl.style.background = ITEM_OPEN_BG;
+
+    // Render and mount the flyout panel.
+    const handle = mountInBody(renderMenu(items));
+    const contentEl = handle.contentEl;
+
+    // Position: right-start of the parent panel, top-aligned with parent row.
+    const vp = { width: window.innerWidth || 1024, height: window.innerHeight || 768 };
+    const panelRect = opts.parentPanelEl.getBoundingClientRect();
+    const rowRect = opts.parentRowEl.getBoundingClientRect();
+    const flyoutRect = handle.el.getBoundingClientRect();
+
+    // Prefer right-start; flip to left-start near the right viewport edge.
+    let side: "right" | "left" = "right";
+    let flyoutX = panelRect.right;
+    if (flyoutX + flyoutRect.width + 8 > vp.width) {
+      flyoutX = Math.max(8, panelRect.left - flyoutRect.width);
+      side = "left";
+    }
+    stackEntry.side = side;
+
+    let flyoutY = rowRect.top;
+    if (flyoutY + flyoutRect.height + 8 > vp.height) {
+      flyoutY = Math.max(8, vp.height - flyoutRect.height - 8);
+    }
+
+    handle.el.style.left = `${flyoutX}px`;
+    handle.el.style.top = `${flyoutY}px`;
+
+    // Re-measure flyout after positioning for safe-zone (post-layout rect).
+    const positionedFlyoutRect = handle.el.getBoundingClientRect();
+
+    // Begin safe zone — cursor sweeping toward the flyout shouldn't yank it.
+    if (opts.cursor) {
+      beginSafeZone({
+        submenuRect: positionedFlyoutRect,
+        parentMenuRect: panelRect,
+        cursorX: opts.cursor.x,
+        cursorY: opts.cursor.y,
+        side,
+      });
+    }
+
+    // Mark the parent panel safe-zone-active (suppresses sibling :hover tint).
+    opts.parentPanelEl.setAttribute("data-safe-zone-active", "");
+
+    // Build nav items with flyout open fn for this depth.
+    const flyoutOnSelect = (it: MenuItem): void => {
+      // Close all flyouts and the root menu, then fire the action.
+      closeFlyoutsFrom(0);
+      closePopup(opts.rootId);
+      it.onSelect();
+    };
+
+    const navItems = buildNavItems(
+      contentEl,
+      items,
+      flyoutOnSelect,
+      opts.depth,
+      opts.rootId,
+      opts.ownerWindow,
+      flyoutOpenedAt,
+    );
+    snapshotNavStates(navItems);
+
+    // Open animation.
+    requestAnimationFrame(() => { contentEl.setAttribute("data-state", "open"); });
+
+    const animatedCloseFlyout = (): void => {
+      contentEl.setAttribute("data-state", "closing");
+      const CLOSE_MS = 110;
+      setTimeout(() => { handle.dispose(); }, CLOSE_MS);
+    };
+
+    // ArrowLeft in a flyout collapses it back to the parent depth.
+    const unregisterFlyoutKb = wireMenuKeyboardNav(navItems, {
+      onClose: () => closeFlyoutsFrom(opts.depth),
+      onLeft: () => closeFlyoutsFrom(opts.depth),
+      handlerName: `menu-kb:${flyoutId}`,
+      onHighlightChange: menuHostHighlight,
+    });
+
+    // Register in popup-registry with parent = rootId so Esc + click-outside
+    // cascade correctly (closes flyout first, then root on next Esc).
+    registerPopup({
+      id: flyoutId,
+      kind: "menu",
+      ownerWindow: opts.ownerWindow,
+      parent: opts.rootId,
+      closeOnFocusLoss: true,
+      closeOnClickOutside: true,
+      // Esc is owned by the menu-kb broker (depth-aware: closes THIS flyout
+      // first, then the root on the next Esc). Registry closeOnEsc here would
+      // double-close — the broker closes the flyout AND the registry closes the
+      // root on one Esc.
+      closeOnEsc: false,
+      close: () => {
+        unregisterFlyoutKb();
+        // Remove open-tint and safe-zone when the registry triggers close.
+        if (opts.parentRowEl) {
+          opts.parentRowEl.removeAttribute("data-open");
+          opts.parentRowEl.style.background = "";
+        }
+        if (opts.parentPanelEl) {
+          opts.parentPanelEl.removeAttribute("data-safe-zone-active");
+        }
+        endSafeZone();
+        animatedCloseFlyout();
+        // Remove from flyoutStack if still present.
+        const idx = flyoutStack.findIndex((e) => e.id === flyoutId);
+        if (idx !== -1) flyoutStack.splice(idx, 1);
+      },
+      el: () => handle.el,
+    });
+  });
 }
 
 let menuSeq = 0;
@@ -210,22 +497,27 @@ let menuSeq = 0;
 export function openMenuAt(opts: OpenMenuOpts): { close: () => void } {
   const id = `menu-${++menuSeq}`;
 
+  // Reset the flyout stack — each root menu owns its own depth sequence.
+  flyoutStack = [];
+
   const doClose = (): void => closePopup(id);
 
-  // onSelect: close first (so the menu is gone before the action fires,
-  // matching v1's order — an action may open another popup/dialog).
+  // onSelect: close root (which cascades to all flyouts via popup-registry
+  // parent chain), then fire the action — matches v1's order.
   const onSelect = (it: MenuItem): void => {
     doClose();
     it.onSelect();
   };
 
-  const handle = mountInBody(renderMenu(opts.items, onSelect));
+  const openedAt = performance.now();
+
+  const handle = mountInBody(renderMenu(opts.items));
   // contentEl is the realized styled Box — emotion &[data-state] selectors live
   // here. handle.el is the outer position:fixed wrapper (used for placement only).
   const contentEl = handle.contentEl;
 
   // Build nav items from the realized DOM and snapshot pre-nav states.
-  const navItems = buildNavItems(contentEl, opts.items, onSelect);
+  const navItems = buildNavItems(contentEl, opts.items, onSelect, 0, id, opts.ownerWindow ?? null, openedAt);
   snapshotNavStates(navItems);
 
   // Wire keyboard nav. onClose = doClose (the registry will dispose the
@@ -289,9 +581,13 @@ export function openMenuAt(opts: OpenMenuOpts): { close: () => void } {
     parent: null,
     closeOnFocusLoss: true,
     closeOnClickOutside: true,
-    closeOnEsc: true,
+    // Esc owned by the menu-kb broker (a flyout's broker closes the flyout
+    // first; the root's broker closes the menu) — see the flyout note above.
+    closeOnEsc: false,
     close: () => {
       unregisterKb();
+      // Also close all flyouts when root closes.
+      closeFlyoutsFrom(0);
       animatedClose();
     },
     el: () => handle.el,

@@ -10,7 +10,10 @@
 // non-DOM backend (canvas, native, remote) re-points RenderNode / RenderSurface /
 // FloatHandle to its own scene-node types and provides its own realize/mount —
 // the inert ElementSpec scene (js/ui) and the widget spec builders are unchanged.
-import type { WidgetTree } from "/js/ui/types.ts";
+//
+// Spec inputs are typed `unknown`, not WidgetTree: the renderer's input is the
+// UNTRUSTED value an app returns across the SES membrane, which realize() treats
+// as untrusted and validates (the authoring type is WidgetTree, in js/ui).
 
 /** A materialized scene node. DOM target: a real `Node`. */
 export type RenderNode = Node;
@@ -35,9 +38,9 @@ export interface FloatHandle {
  */
 export interface Renderer {
   /** Materialize an inert spec (or leaf/array/thunk) into a host node. */
-  realize(spec: WidgetTree): RenderNode;
+  realize(spec: unknown): RenderNode;
   /** Mount a reactive widget tree into a surface with its style scope; returns dispose. */
-  mountWidget(appRoot: () => WidgetTree, surface: RenderSurface, css: CssScope): () => void;
+  mountWidget(appRoot: () => unknown, surface: RenderSurface, css: CssScope): () => void;
   /** Mount a body-level floater (menu/dialog/toast) above the windows. */
-  mountInBody(spec: WidgetTree): FloatHandle;
+  mountInBody(spec: unknown): FloatHandle;
 }

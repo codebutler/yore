@@ -1178,8 +1178,15 @@ function wireChromeButtons(
         // Force reflow so transition picks up the px value, then collapse.
         void body.offsetHeight;
         body.style.height = "0";
+        // The frame is a flex column with flex:1 1 auto on the body — without
+        // pinning flex-grow to 0 the body re-fills the (min-height) frame and
+        // height:0 never sticks.
+        body.style.flexGrow = "0";
       }
       if (resize) resize.style.display = "none";
+      // The frame's emotion min-height (80px) would clamp the collapse to ~80px;
+      // override it to the titlebar height so the frame rolls up to titlebar-only.
+      el.style.minHeight = `var(--cb-titlebar-height, ${c.titlebarHeight}px)`;
       el.style.height = `var(--cb-titlebar-height, ${c.titlebarHeight}px)`;
       // data-collapsed swaps the collapse glyph to the two-line "shade down"
       // form (chromeGlyph's &[data-collapsed] branches).
@@ -1188,6 +1195,7 @@ function wireChromeButtons(
     } else {
       el.style.transition = frameTransition;
       const targetH = preCollapseHeight || `${c.height}px`;
+      el.style.minHeight = ""; // restore the emotion class min-height
       el.style.height = targetH;
       if (body) {
         // Measure the target height so height:0→Npx animates correctly.
@@ -1199,6 +1207,7 @@ function wireChromeButtons(
           body.style.height = "";
           body.style.overflow = "";
           body.style.transition = "";
+          body.style.flexGrow = ""; // restore so the body fills the frame again
           body.removeEventListener("transitionend", onEnd);
         };
         body.addEventListener("transitionend", onEnd);

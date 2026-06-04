@@ -4,6 +4,7 @@
 // no-op (the decision layer may reference a key whose frame was already torn
 // down). HOST realm (DOM allowed). Geometry + DragBridge are the contract's types.
 import * as dom from "./window-dom.ts";
+import { computeFlipTransform, flipTransformToCss } from "/js/shared/geometry/window-flip.ts";
 import type { Geometry, DragBridge } from "/js/platform/contract/windowing.ts";
 
 export type { Geometry, DragBridge };
@@ -239,16 +240,12 @@ export function minimizeToTaskbar(key: string, onComplete: () => void): void {
     onComplete();
     return;
   }
-  const r = el.getBoundingClientRect();
-  const dx = target.left + target.width / 2 - (r.left + r.width / 2);
-  const dy = target.top + target.height / 2 - (r.top + r.height / 2);
-  const scaleX = r.width ? target.width / r.width : 0.1;
-  const scaleY = r.height ? target.height / r.height : 0.1;
+  const transform = flipTransformToCss(computeFlipTransform(el.getBoundingClientRect(), target));
   animating.add(key);
   el.style.transformOrigin = "center";
   el.style.transition = `transform ${SHRINK_MS}ms ease`;
   void el.offsetHeight;
-  el.style.transform = `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`;
+  el.style.transform = transform;
   setTimeout(() => {
     dom.setDisplay(el, "none");
     el.style.transform = "";
@@ -271,15 +268,11 @@ export function restoreFromTaskbar(key: string): void {
   dom.setDisplay(el, "");
   const target = taskButtonRect(key);
   if (!target) return;
-  const r = el.getBoundingClientRect();
-  const dx = target.left + target.width / 2 - (r.left + r.width / 2);
-  const dy = target.top + target.height / 2 - (r.top + r.height / 2);
-  const scaleX = r.width ? target.width / r.width : 0.1;
-  const scaleY = r.height ? target.height / r.height : 0.1;
+  const transform = flipTransformToCss(computeFlipTransform(el.getBoundingClientRect(), target));
   animating.add(key);
   el.style.transformOrigin = "center";
   el.style.transition = "none";
-  el.style.transform = `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`;
+  el.style.transform = transform;
   void el.offsetHeight;
   el.style.transition = `transform ${SHRINK_MS}ms ease`;
   el.style.transform = "";

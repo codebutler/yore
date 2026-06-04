@@ -14,7 +14,7 @@
 // confirmDialog(message, {title, okLabel, cancelLabel}), promptDialog(message,
 // {title, defaultValue, placeholder, okLabel, cancelLabel, trim}), customDialog
 // ({title, body, okLabel, cancelLabel, cancel, width, height}).
-import { openDialog } from "/js/runtime/chrome-host/dialog-host.tsx";
+import { openDialog } from "/js/platform/dom/dialog/dialog-host.tsx";
 import { Box, Text, Input } from "/js/ui/primitives.ts";
 import type { WidgetTree } from "/js/ui/types.ts";
 

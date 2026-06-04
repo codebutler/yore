@@ -12,7 +12,7 @@
 // Submenu flyouts: depth-indexed stack, hover-open (200ms grace) + pointerdown
 // (immediate) + ArrowRight to open, ArrowLeft to collapse; safe-zone triangle
 // prevents the parent from yanking a flyout as the cursor sweeps toward it.
-import { mountInBody } from "./renderer.ts";
+import { mountInBody } from "../renderer/renderer.ts";
 import { computePlacement } from "./popover-placement.ts";
 import { registerPopup, closePopup, type PopupKind } from "/js/runtime/boot/popup-registry.ts";
 import { wireMenuKeyboardNav, snapshotNavStates, type NavItem } from "./menu-keyboard-nav.ts";

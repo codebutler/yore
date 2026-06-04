@@ -33,7 +33,7 @@
 //   Event is named in any exported signature or passed across the seam.
 import { makeDrawSurface } from "/js/platform/dom/renderer/primitives-impl.ts";
 import type { DrawSurface } from "/js/ui/types.ts";
-import { startVisual, stopVisual } from "/js/runtime/chrome-host/visual-manager.ts";
+import { startVisual, stopVisual } from "/js/platform/dom/surfaces/visual-manager.ts";
 
 /** {w,h} backing-store size in CSS pixels (after DPR scaling). */
 export interface VisualSize {

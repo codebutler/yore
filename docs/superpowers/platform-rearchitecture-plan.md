@@ -83,6 +83,9 @@ Escape-e2e → BLOCKED.
 
 ### P5 — F1 + F4 + F8: the engine redraw  [HIGH risk, test-first — the deep one]
 The load-bearing refactor; do as one coherent change, test-first.
+**F4 ✅ DONE 4a8b9382** (active-emotion ambient global deleted; CssScope threaded
+explicitly through realize). F1 + F8 (agnostic Reconciler<N> over NodeOps<N> +
+the swap-test) remain.
 - **F8**: parameterize `Renderer<N,S,F>`; `NodeOps<N>` interface; split `mountWidget`
   into agnostic mount-policy (error-boundary/reload/root lifecycle) over a
   `MountSurface` port.

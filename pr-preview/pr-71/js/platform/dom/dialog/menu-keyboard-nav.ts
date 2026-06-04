@@ -28,7 +28,7 @@
 // position — keyboard and mouse never disagree about the active row.
 
 import { pushHandler } from "/js/runtime/capabilities/keyboard.ts";
-import type { KeyEvent } from "/js/runtime/capabilities/keyboard.ts";
+import { createMenuNav, type NavRow } from "/js/runtime/chrome-host/menu-nav.ts";
 
 // One activatable row handed to the helper. The helper holds DOM refs because
 // it runs entirely in the host realm (never crosses into a SES compartment).
@@ -69,10 +69,14 @@ export interface MenuKeyboardNavOpts {
 // (default | current | open | disabled). We only flip "highlighted" on/off.
 const STATE_HIGHLIGHTED = "highlighted";
 
-// Typeahead buffer lifetime after the last keystroke.
-const TYPEAHEAD_RESET_MS = 800;
-
 /** Wire keyboard navigation onto an already-opened popup's activatable rows.
+ *
+ *  This is the thin DOM BINDING over the agnostic nav policy (createMenuNav,
+ *  js/runtime/chrome-host/menu-nav.ts): it derives the abstract NavRow[] +
+ *  initial-active index from the realized elements, applies the highlight to
+ *  the elements (scroll-into-view + the inline/data-state restyle), and routes
+ *  the broker keydown into the policy. The cursor/typeahead/dispatch is owned by
+ *  menu-nav; this file owns only the element glue.
  *
  *  Returns an `unregister` function — call it from the popup's close path so
  *  the broker handler does not outlive the menu DOM. */
@@ -81,122 +85,38 @@ export function wireMenuKeyboardNav(items: NavItem[], opts: MenuKeyboardNavOpts)
 
   const applyFn = opts.onHighlightChange ?? defaultHighlightChange;
 
-  // Initial highlight: first `data-current` item if any, else the first item.
-  let active = items.findIndex((it) => it.el.dataset["state"] === "current" || it.el.dataset["current"] !== undefined);
-  if (active < 0) active = 0;
-  applyHighlight(items, active, applyFn);
+  // Initial active: first `data-current` item if any, else the first item.
+  let initialActive = items.findIndex(
+    (it) => it.el.dataset["state"] === "current" || it.el.dataset["current"] !== undefined,
+  );
+  if (initialActive < 0) initialActive = 0;
 
-  // Mouse hover sync — updating `active` so keyboard and pointer agree.
-  for (let i = 0; i < items.length; i++) {
-    const idx = i; // stable closure capture
-    items[i].el.addEventListener("mousemove", () => {
-      if (active !== idx) {
-        active = idx;
-        applyHighlight(items, active, applyFn);
-      }
-    });
-  }
+  // The abstract rows the policy operates on — element-free (label + the row's
+  // activate/expand closures, which already capture their own element).
+  const rows: NavRow[] = items.map((it) => ({ label: it.label, activate: it.activate, expand: it.expand }));
 
-  // Typeahead state — host-realm setTimeout (globalThis.*) to avoid bare
-  // `setTimeout` identifier which the DOM-ban lint would flag in a pc-os file.
-  // menu-keyboard-nav.ts is a pc-ui-dom file (host realm), so bare setTimeout
-  // is allowed; we use it directly here.
-  let typeBuffer = "";
-  let typeTimer = 0;
-
-  /** Jump to the next item (from current + 1, wrapping) whose label starts
-   *  with `buf` (case-insensitive). Returns true if a match was found. */
-  function jumpToBuffer(buf: string): boolean {
-    const lo = buf.toLowerCase();
-    const n = items.length;
-    for (let off = 1; off <= n; off++) {
-      const i = (active + off) % n;
-      if (items[i].label.toLowerCase().startsWith(lo)) {
-        active = i;
-        applyHighlight(items, active, applyFn);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  const unregister = pushHandler(opts.handlerName ?? "menu-kb", (e: KeyEvent): boolean => {
-    if (e.key === "Escape") {
-      opts.onClose();
-      return true;
-    }
-    if (e.key === "Tab") {
-      opts.onClose();
-      return true;
-    }
-    if (e.key === "ArrowDown") {
-      active = (active + 1) % items.length;
-      applyHighlight(items, active, applyFn);
-      return true;
-    }
-    if (e.key === "ArrowUp") {
-      active = (active - 1 + items.length) % items.length;
-      applyHighlight(items, active, applyFn);
-      return true;
-    }
-    if (e.key === "Home") {
-      active = 0;
-      applyHighlight(items, active, applyFn);
-      return true;
-    }
-    if (e.key === "End") {
-      active = items.length - 1;
-      applyHighlight(items, active, applyFn);
-      return true;
-    }
-    if (e.key === "ArrowRight") {
-      const it = items[active];
-      if (it?.expand) {
-        it.expand();
-        return true;
-      }
-      // Not consumed — falls through the broker stack.
-      return false;
-    }
-    if (e.key === "ArrowLeft") {
-      if (opts.onLeft) {
-        opts.onLeft();
-        return true;
-      }
-      // Root menu: not consumed.
-      return false;
-    }
-    if (e.key === "Enter" || e.key === " ") {
-      const it = items[active];
-      if (it) {
-        const ret = it.activate();
-        // activate() returns false to suppress auto-close (submenu parent keeps
-        // the parent menu open while the flyout appears).
-        if (ret !== false) opts.onClose();
-      }
-      return true;
-    }
-    // Single printable character (no modifier chord) → typeahead.
-    if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      if (typeTimer) clearTimeout(typeTimer);
-      typeBuffer += e.key;
-      typeTimer = setTimeout(() => {
-        typeBuffer = "";
-        typeTimer = 0;
-      }, TYPEAHEAD_RESET_MS);
-      return jumpToBuffer(typeBuffer);
-    }
-    return false;
+  const nav = createMenuNav(rows, {
+    // The policy calls this on the initial highlight + every cursor move; map it
+    // back onto the elements (this also scrolls the active row into view).
+    highlight: (i: number) => applyHighlight(items, i, applyFn),
+    onClose: opts.onClose,
+    onLeft: opts.onLeft,
+    initialActive,
   });
 
+  // Mouse hover sync — keyboard + pointer agree on the active row.
+  for (let i = 0; i < items.length; i++) {
+    const idx = i; // stable closure capture
+    items[i].el.addEventListener("mousemove", () => nav.setActive(idx));
+  }
+
+  const unregister = pushHandler(opts.handlerName ?? "menu-kb", nav.handleKey);
+
   return (): void => {
-    if (typeTimer) {
-      clearTimeout(typeTimer);
-      typeTimer = 0;
-    }
+    nav.dispose();
     unregister();
     // Strip residual highlight so re-used DOM elements don't show a stale state.
-    clearHighlight(items, active, applyFn);
+    clearHighlight(items, nav.active(), applyFn);
   };
 }
 

@@ -11,6 +11,12 @@ import { openDialog } from "./dialog/dialog-host.tsx";
 import { openMenuAt } from "./dialog/menu-host.tsx";
 import { startVisual, stopVisual, currentVisualId } from "./surfaces/visual-manager.ts";
 import { toast } from "./surfaces/overlay-engine.ts";
+import { viewportSize, onViewportResize } from "./input/viewport-engine.ts";
+import { beginDrag, beginMarquee } from "./input/pointer-engine.ts";
+import {
+  installKeyboardBroker, pushHandler, pushWindowHandler,
+  hasActiveWindow, isTextInput, removeWindowHandler,
+} from "./input/keyboard-engine.ts";
 import * as windowing from "./windowing/windows.ts";
 import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
 
@@ -24,6 +30,12 @@ const domPlatform: Platform = {
   menu: { openMenuAt },
   visual: { startVisual, stopVisual, currentVisualId },
   overlay: { toast },
+  input: {
+    viewportSize, onViewportResize,
+    beginDrag, beginMarquee,
+    installKeyboardBroker, pushHandler, pushWindowHandler,
+    hasActiveWindow, isTextInput, removeWindowHandler,
+  },
   windowing,
 };
 

@@ -2,7 +2,8 @@ import { lockdown } from "/vendor/ses/ses.mjs";
 import { loadApp } from "./sandbox-host.ts";
 import { loadCompartmentModule } from "./compartment-loader.ts";
 import { buildChromeModuleMap } from "./module-map.ts";
-import { mountWidget, mountInBody, realize } from "/js/platform/dom/renderer/renderer.ts";
+import { provideDomPlatform } from "/js/platform/dom/index.ts";
+import { activePlatform } from "/js/platform/contract/index.ts";
 import { makeEmotionInstance } from "/js/platform/dom/renderer/emotion-css.ts";
 import { adoptResetSheet } from "/js/platform/dom/renderer/base-sheets.ts";
 import { withActiveCss } from "/js/platform/dom/renderer/active-emotion.ts";
@@ -119,7 +120,7 @@ async function mountAppWindow(id: string): Promise<HTMLElement> {
   // WidgetTree (a Window/For/Canvas spec) — implicitlyWrap + realize treat it
   // structurally, so the cast is the membrane seam, not a behavioral assumption.
   // oxlint-disable-next-line typescript/consistent-type-assertions
-  mountWidget(() => implicitlyWrap(App() as WidgetTree, id), root, css);
+  activePlatform().renderer.mountWidget(() => implicitlyWrap(App() as WidgetTree, id), root, css);
   // Tag every window this app registered with its app id so the task-button's
   // appPath lookup (windows() below) can match by id instead of title.
   // mountWidget is synchronous — all registerWindow calls have already fired.
@@ -152,7 +153,7 @@ async function launchChromeApp(id: string): Promise<HTMLElement> {
   await adoptResetSheet(root);
   const css = makeEmotionInstance(root);
   // oxlint-disable-next-line typescript/consistent-type-assertions
-  mountWidget(() => implicitlyWrap(App() as WidgetTree, id), root, css);
+  activePlatform().renderer.mountWidget(() => implicitlyWrap(App() as WidgetTree, id), root, css);
   return host;
 }
 
@@ -172,7 +173,7 @@ async function launchChromeApp(id: string): Promise<HTMLElement> {
   launchVisual,
   stopVisual,
   currentVisualId,
-  mountInBody,
+  mountInBody: (spec: unknown) => activePlatform().renderer.mountInBody(spec),
   openMenuAt,
   vfs,
 };
@@ -198,6 +199,10 @@ function describe(err: unknown): string {
 }
 
 async function main(): Promise<void> {
+  // Provide the DOM platform to the host before any rendering/mechanics — the
+  // single injection point (js/platform/dom/index.ts). A canvas/native build
+  // swaps this one call for its sibling provider.
+  provideDomPlatform();
   // Pinned lockdown options. overrideTaming:"severe" is the load-bearing knob
   // (Solid + emotion both assign over inherited frozen data props); the others
   // keep V8 stacks/console intact for debugging.
@@ -560,7 +565,7 @@ async function main(): Promise<void> {
       "/js/chrome/taskbar/index.tsx",
     );
     const barSpec = TaskbarChrome();
-    const barEl = withActiveCss(globalCss, () => realize(barSpec));
+    const barEl = withActiveCss(globalCss, () => activePlatform().renderer.realize(barSpec));
     if (barEl instanceof Node) {
       // oxlint-disable-next-line typescript/consistent-type-assertions
       const doc = (globalThis as unknown as { document: Document }).document;
@@ -591,7 +596,7 @@ async function main(): Promise<void> {
           const clockSlot = clockSlotRaw;
           loadChrome("chrome/clock", "/js/chrome/taskbar/clock.tsx").then(({ Chrome: ClockChrome }) => {
             const clockSpec = ClockChrome();
-            const clockEl = withActiveCss(globalCss, () => realize(clockSpec));
+            const clockEl = withActiveCss(globalCss, () => activePlatform().renderer.realize(clockSpec));
             if (clockEl instanceof Node) clockSlot.replaceWith(clockEl);
           }).catch((err: unknown) => {
             console.error("[boot] clock chrome load failed", err);
@@ -685,7 +690,7 @@ async function main(): Promise<void> {
       "/js/chrome/start-menu/index.tsx",
     );
     const startMenuSpec = StartMenuChrome();
-    const startMenuEl = withActiveCss(globalCss, () => realize(startMenuSpec));
+    const startMenuEl = withActiveCss(globalCss, () => activePlatform().renderer.realize(startMenuSpec));
     if (startMenuEl instanceof Node) document.body.appendChild(startMenuEl);
   } catch (err) {
     console.error("[boot] start-menu compartment failed to mount", err);
@@ -705,7 +710,7 @@ async function main(): Promise<void> {
       "/js/chrome/desktop/index.tsx",
     );
     const desktopSpec = Chrome();
-    const desktopEl = withActiveCss(globalCss, () => realize(desktopSpec));
+    const desktopEl = withActiveCss(globalCss, () => activePlatform().renderer.realize(desktopSpec));
     if (desktopEl instanceof Node) document.body.appendChild(desktopEl);
   } catch (err) {
     console.error("[boot] desktop surface failed to mount", err);

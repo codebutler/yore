@@ -1,17 +1,23 @@
-// The DOM platform target — the concrete implementation of js/platform/contract
-// for the browser/DOM host. As each subsystem migrates here it is bound into the
-// platform surface below and type-checked against its contract; boot wires the
-// active platform from this module (a future canvas/native target is a sibling
-// js/platform/<target>/ exporting the same surface).
+// THE single entry point that provides the DOM platform to the host.
 //
-// HOST realm (DOM allowed). Today this re-exports the renderer; the windowing /
-// input / surfaces / dialog mechanics migrate in here in subsequent phases.
+// This file assembles every DOM implementation under js/platform/dom/ (the
+// renderer today; windowing + dialog + surfaces + input as each subsystem
+// migrates in) into one Platform object and registers it. Boot calls
+// provideDomPlatform() once before mounting anything; a canvas/native build calls
+// its sibling provider (js/platform/<target>/index.ts) instead — that one call is
+// the whole swap. HOST realm (DOM allowed).
 import { realize, mountWidget, mountInBody } from "./renderer/renderer.ts";
-import type { Renderer } from "/js/platform/contract/renderer.ts";
+import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
 
 /**
- * The DOM target's renderer, conforming to the platform `Renderer` contract.
- * This binding is the registration surface — boot wires it (and the future
- * platform-mechanics bindings) as the active platform.
+ * The DOM target's assembled platform. Grows as subsystems migrate into
+ * js/platform/dom/ and are bound here against their platform/contract interfaces.
  */
-export const renderer: Renderer = { realize, mountWidget, mountInBody };
+const domPlatform: Platform = {
+  renderer: { realize, mountWidget, mountInBody },
+};
+
+/** Provide the DOM platform to the host — the single injection point boot wires. */
+export function provideDomPlatform(): void {
+  setActivePlatform(domPlatform);
+}

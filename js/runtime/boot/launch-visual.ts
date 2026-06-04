@@ -17,7 +17,7 @@
 import { loadCompartmentModule } from "./compartment-loader.ts";
 import { buildModuleMap } from "./module-map.ts";
 import { buildCanvasFacade } from "/js/runtime/capabilities/canvas.ts";
-import { startVisual, stopVisual, currentVisualId } from "../chrome-host/visual-manager.ts";
+import { startVisual, stopVisual, currentVisualId } from "/js/platform/dom/surfaces/visual-manager.ts";
 
 /** The surface a visual-kind App() factory returns (inert value, compartment-safe). */
 interface VisualInstance {

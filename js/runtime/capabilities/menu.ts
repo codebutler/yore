@@ -16,10 +16,10 @@
 // The row type is THE canonical menu-row union (menu.tsx MenuEntry): a true
 // discriminated union (action | header | separator) with ONE callback name,
 // `onSelect`. Apps build `MenuItem`/separator/header rows from this surface.
-import { openMenuAt, type MenuEntry } from "/js/platform/dom/renderer/menu-host.tsx";
+import { openMenuAt, type MenuEntry } from "/js/platform/dom/dialog/menu-host.tsx";
 import { activeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
 
-export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/platform/dom/renderer/menu-host.tsx";
+export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/platform/dom/dialog/menu-host.tsx";
 
 export interface OpenMenuArgs {
   x: number;

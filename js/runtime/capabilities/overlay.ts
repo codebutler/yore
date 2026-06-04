@@ -68,14 +68,15 @@ export function toast(opts: ToastOpts): ToastHandle {
   const spec = Toast({
     text,
     bottom: BASE_BOTTOM + myOffset,
-    zIndex: popupZ(),
     action: opts.action
       ? { label: String(opts.action.label ?? ""), onAction: opts.action.onAction }
       : undefined,
     onDismiss: dismiss,
   });
 
-  handle = activePlatform().renderer.mountInBody(spec);
+  // The float wrapper carries the WM popup-band z (the single z-authority); the
+  // Toast spec no longer sets its own z.
+  handle = activePlatform().renderer.mountInBody(spec, popupZ());
   cancelTimer = timeout(duration, dismiss);
 
   return {

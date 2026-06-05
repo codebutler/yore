@@ -1,6 +1,6 @@
-// Text — the v2 plain-text editor: a single document Window over the
-// pc-os/documents facade + the Window `document` titlebar seams. Implements
-// the single-window document lifecycle:
+// Text — the v2 plain-text + markdown/HTML editor: a single document Window
+// over the pc-os/documents facade + the Window `document` titlebar seams.
+// Implements the single-window document lifecycle:
 //   • a draft is created (or restored) at launch; the titlebar shows the file
 //     glyph + non-uppercased filename (the reactive `label` accessor)
 //   • the first USER edit flips `edited` → the red close-button tint (`dirty`)
@@ -8,25 +8,29 @@
 //     Redo / Save… / Duplicate), wired to the facade
 //   • edits coalesce into one debounced VFS write (400ms); closing flushes
 //   • an external Filer rename/move updates the title + path + language live
-//     (followById on the file's inode); non-writable files open read-only
+//     (followById on the file's inode); non-writable files open read-only with
+//     an accent-tinted banner
+//   • a .md / .html file gets a live split preview pane (pc-os/markdown → a
+//     sandboxed Webview), a draggable Splitter (persisted ratio), and an
+//     eye-toggle in the statusbar; the preview re-renders debounced (200ms)
 //   • closing an edited draft prompts to delete it; an untouched draft closes
 //     silently (confirmClose / cleanupOnClose)
 //
-// Matches v1 js/apps/text: a CodeMirror editor (the CodeEditor widget — plain
-// text, or markdown/html highlighting by extension) fills the window above a
-// <cb-statusbar> with live Line/Col + word/char counts. The editor mounts once;
-// a file load drives content through the controller's setValue (suppressed, so
-// it never trips dirty), and onUserEdit/onChange carry only LOCAL edits.
-// DEFERRED (backlog-gated): the markdown/html preview pane + splitter + eye-
-// toggle (#27); inline double-click rename (host Window wiring — Save… promotes
-// meanwhile); Move…/Export menu items (need a pc-os move/exporter facade);
-// collab (share.js / Yjs — no network + #35 harness); followById onGone
-// hide-on-delete (pc-os/lifecycle quits the whole app, not one window).
-import { Window, Box, Text, CodeEditor, Statusbar } from "pc-ui";
-import { createSignal } from "solid";
-import type { CodeEditorController, CodeEditorLanguage, StyleObject } from "pc-ui";
+// Matches v1 js/apps/text. The editor (CodeEditor widget) mounts once; a file
+// load drives content through the controller's setValue (suppressed, so it
+// never trips dirty), and onUserEdit/onChange carry only LOCAL edits.
+// DEFERRED (backlog-gated): inline double-click rename (host Window wiring —
+// Save… promotes meanwhile); Move…/Export menu items (need a pc-os move/
+// exporter facade); wide-on-preview initial sizing; collab (share.js / Yjs — no
+// network + #35 harness); followById onGone hide-on-delete (pc-os/lifecycle
+// quits the whole app, not one window).
+import { Window, Box, Text, CodeEditor, Statusbar, Webview, Splitter, Banner, Icon } from "pc-ui";
+import { createSignal, createEffect, untrack } from "solid";
+import type { CodeEditorController, CodeEditorLanguage, WebviewController, BoxHandle, StyleObject } from "pc-ui";
 import { readBlob, write, stat, followById, isWritablePath } from "pc-os/vfs";
 import { timeout } from "pc-os/time";
+import { render as renderPreview } from "pc-os/markdown";
+import { get as storageGet, set as storageSet } from "pc-os/storage";
 import { openMenu } from "pc-os/menu";
 import type { MenuEntry } from "pc-os/menu";
 import * as docs from "pc-os/documents";
@@ -40,8 +44,23 @@ const CFG: DocumentConfig = {
   draftBody: { type: "txt", creator: "text", body: "" },
 };
 
-// Edits coalesce into one VFS write after this idle gap (v1 SAVE_DEBOUNCE_MS).
+// Edits coalesce into one VFS write after this idle gap (v1 SAVE_DEBOUNCE_MS);
+// the live preview re-renders on a shorter idle gap (v1 schedulePreview 200ms).
 const SAVE_DEBOUNCE_MS = 400;
+const PREVIEW_DEBOUNCE_MS = 200;
+// Editor's fraction of the split row, persisted + shared across Text windows.
+const SPLIT_KEY = "cb.text.previewSplit";
+
+type PreviewKind = "markdown" | "html" | null;
+
+// Which live preview a name warrants, by extension (v1 previewKindForPath):
+// .md → rendered markdown, .html/.htm → verbatim HTML, else → no preview.
+function previewKindForPath(p: string | null): PreviewKind {
+  const lower = (p ?? "").toLowerCase();
+  if (lower.endsWith(".md")) return "markdown";
+  if (lower.endsWith(".html") || lower.endsWith(".htm")) return "html";
+  return null;
+}
 
 // Resolve a possibly-null path to its filename, falling back to "Untitled" for
 // the window label and recent-list rows when no file is open yet.
@@ -55,29 +74,36 @@ function wordCount(s: string): number {
 // v1 statusbar uses singular/plural ("1 word" / "2 words", "1 char" / "2 chars").
 const plural = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? "" : "s"}`;
 
-// Editor syntax-highlighting language by file extension (v1 previewKindForPath /
-// editorLanguageForPath): .md → markdown, .html → html, else plain text.
+// Editor syntax-highlighting language by file extension (mirrors the preview
+// kind so the editor highlights what the preview renders).
 function langForPath(p: string | null): CodeEditorLanguage {
   const lower = (p ?? "").toLowerCase();
   if (lower.endsWith(".md")) return "markdown";
-  if (lower.endsWith(".html")) return "html";
+  if (lower.endsWith(".html") || lower.endsWith(".htm")) return "html";
   return null;
 }
 
-// v1 .text-body — full-size flex column (editor fills, statusbar pinned bottom).
-const BODY_STYLE: StyleObject = {
-  width: "100%",
-  height: "100%",
-  boxSizing: "border-box",
-  display: "flex",
-  flexDirection: "column",
-};
-// The editor fills the body above the statusbar. The CodeEditor carries its own
-// CM baseTheme (Geist Mono / token colors / no focus ring); here it just flexes
-// to fill (override the widget's height:100% with flex-grow in this column).
-const EDITOR_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", height: "auto" };
+const clampRatio = (r: number): number => Math.min(0.8, Math.max(0.2, r));
+function loadRatio(): number {
+  const v = Number(storageGet(SPLIT_KEY));
+  return Number.isFinite(v) && v > 0 ? clampRatio(v) : 0.5;
+}
+
+// v1 .text-body — full-size flex column (editor row fills, statusbar pinned).
+const BODY_STYLE: StyleObject = { width: "100%", height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column" };
+// The editor/preview row (the splitter sits between the two panes).
+const ROW_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", display: "flex", flexDirection: "row", width: "100%" };
+const EDITOR_PANE_STYLE: StyleObject = { flex: "1 1 auto", minWidth: "0", display: "flex", flexDirection: "column" };
+const EDITOR_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", height: "auto", width: "100%" };
+// The preview pane starts hidden — the layout effect flips it to flex for .md/.html.
+const PREVIEW_PANE_STYLE: StyleObject = { flex: "1 1 0%", minWidth: "0", display: "none", overflow: "hidden" };
+const WEBVIEW_STYLE: StyleObject = { width: "100%", height: "100%", border: "0", background: "var(--bg-window)" };
 const STAT_STYLE: StyleObject = { fontVariantNumeric: "tabular-nums" };
 const SEP_STYLE: StyleObject = { opacity: 0.45, padding: "0 2px" };
+const EYE_WRAP_STYLE: StyleObject = { marginLeft: "auto", display: "flex", alignItems: "center" };
+// Eye-toggle starts hidden — the chrome effect shows it only for .md/.html.
+const EYE_STYLE: StyleObject = { display: "none", alignItems: "center", justifyContent: "center", width: "22px", height: "20px", borderRadius: "2px", cursor: "var(--cursor-pointer)" };
+const EYE_ICON_STYLE: StyleObject = { width: "16px", height: "16px" };
 
 export function App() {
   // vendor/solid/solid.mjs is @ts-nocheck; createSignal has no visible generic,
@@ -87,6 +113,8 @@ export function App() {
   const [content, setContent] = createSignal("");
   const [edited, setEdited] = createSignal(false);
   const [lineCol, setLineCol] = createSignal({ line: 1, col: 1 });
+  const [previewOn, setPreviewOn] = createSignal(true);
+  const [readOnly, setReadOnly] = createSignal(false);
 
   // The CodeEditor mounts once; its controller arrives ASYNCHRONOUSLY (CM lazy-
   // loads). A file load before the controller is ready stashes its text/lang/
@@ -95,19 +123,24 @@ export function App() {
   let pendingDoc: string | null = null;
   let pendingLang: CodeEditorLanguage | undefined;
   let pendingReadOnly: boolean | undefined;
-  const applyDoc = (text: string): void => {
-    if (ctl) ctl.setValue(text);
-    else pendingDoc = text;
-  };
-  const applyLang = (lang: CodeEditorLanguage): void => {
-    if (ctl) ctl.setLanguage(lang);
-    else pendingLang = lang;
-  };
+  const applyDoc = (text: string): void => { if (ctl) ctl.setValue(text); else pendingDoc = text; };
+  const applyLang = (lang: CodeEditorLanguage): void => { if (ctl) ctl.setLanguage(lang); else pendingLang = lang; };
   const applyReadOnly = (p: string): void => {
     const ro = !isWritablePath(p);
+    setReadOnly(ro);
     if (ctl) ctl.setReadOnly(ro);
     else pendingReadOnly = ro;
   };
+
+  // Body-realized handles (captured once on mount) the reactive effects drive.
+  let webviewCtl: WebviewController | null = null;
+  let editorPaneHandle: BoxHandle | null = null;
+  let previewPaneHandle: BoxHandle | null = null;
+  let splitterHandle: BoxHandle | null = null;
+  let eyeBtnHandle: BoxHandle | null = null;
+  let bannerHandle: BoxHandle | null = null;
+  let rowHandle: BoxHandle | null = null;
+  let splitRatio = loadRatio();
 
   // Save debounce — coalesce keystrokes into one write after SAVE_DEBOUNCE_MS
   // idle. flushSave forces the pending write out immediately (on close).
@@ -127,12 +160,41 @@ export function App() {
     if (p && isWritablePath(p)) void write(p, { type: "txt", creator: "text", body: content() });
   };
 
-  // followById on the open file's inode — an EXTERNAL Filer rename/move (the
-  // inode survives; the path changes) refreshes the title (via the reactive
-  // label over path()), the editor language, and writability. onGone (external
-  // delete) is deferred: pc-os/lifecycle quits the whole app, and there is no
-  // per-window close seam to hide just this window yet.
-  let unfollow: (() => void) | null = null;
+  // Live preview — render the current content through pc-os/markdown into the
+  // sandboxed Webview, debounced. Re-checks the controller after the async
+  // render in case the pane unmounted meanwhile.
+  const previewKind = (): PreviewKind => previewKindForPath(path());
+  const previewShown = (): boolean => previewKind() !== null && previewOn();
+  let previewCancel: (() => void) | null = null;
+  async function doRenderPreview(): Promise<void> {
+    const kind = previewKind();
+    if (!kind || !webviewCtl || !previewOn()) return;
+    const html = await renderPreview(content(), { html: kind === "html" });
+    webviewCtl?.setSrcdoc(html);
+  }
+  const schedulePreview = (): void => {
+    previewCancel?.();
+    previewCancel = timeout(PREVIEW_DEBOUNCE_MS, () => { previewCancel = null; void doRenderPreview(); });
+  };
+
+  // Apply the split layout to the captured handles (called from the layout
+  // effect AND each pane's controllerRef so the initial state lands even though
+  // the effect first ran before mount).
+  const applyLayout = (): void => {
+    const shown = previewShown();
+    // Concrete display value (not ""): the splitter's initial style:{display:none}
+    // is an emotion CLASS, so an inline value must override it, not defer to it.
+    splitterHandle?.setStyle("display", shown ? "block" : "none");
+    previewPaneHandle?.setStyle("display", shown ? "flex" : "none");
+    editorPaneHandle?.setStyle("flex", shown ? `${splitRatio} 1 0%` : "1 1 auto");
+    if (shown) previewPaneHandle?.setStyle("flex", `${1 - splitRatio} 1 0%`);
+  };
+  const applyEyeState = (): void => {
+    eyeBtnHandle?.setStyle("display", previewKind() !== null ? "flex" : "none");
+    eyeBtnHandle?.setAttribute("aria-pressed", previewOn() ? "true" : "false");
+    eyeBtnHandle?.setStyle("background", previewOn() ? "rgb(var(--c-accent) / 0.18)" : "transparent");
+  };
+  const applyBanner = (): void => { bannerHandle?.setStyle("display", readOnly() ? "block" : "none"); };
 
   async function load(p: string, seedEdited = false): Promise<void> {
     unfollow?.();
@@ -168,6 +230,13 @@ export function App() {
       /* stat failed — no external-rename tracking for this file */
     }
   }
+  let unfollow: (() => void) | null = null;
+
+  // Reactive chrome: relayout + eye state when the preview kind / toggle change;
+  // re-render the preview when the content / kind / toggle change.
+  createEffect(() => { previewKind(); previewOn(); applyLayout(); applyEyeState(); });
+  createEffect(() => { content(); previewKind(); previewOn(); if (previewShown()) schedulePreview(); });
+  createEffect(() => { readOnly(); applyBanner(); });
 
   // Launch: each launch is its OWN window (NOT singleton — v1 parity: launching
   // Text while it's running opens a NEW document, never re-focuses). restoreDrafts
@@ -181,8 +250,8 @@ export function App() {
   })();
 
   // onChange fires only on LOCAL edits (CM suppresses programmatic setValue), so
-  // it owns the live counts + the debounced persist. onUserEdit (the input/delete
-  // subset) flips the dirty flag. Read-only / non-writable files never persist.
+  // it owns the live counts + the debounced persist; the preview-refresh effect
+  // reacts to the content signal. Read-only / non-writable files never persist.
   const onChange = (v: string): void => {
     setContent(v);
     const p = path();
@@ -208,6 +277,31 @@ export function App() {
     const wasDirty = edited();
     const p = await docs.duplicate(CFG, path());
     if (p) await load(p, wasDirty);
+  };
+
+  const togglePreview = (): void => { setPreviewOn(!previewOn()); };
+
+  // Splitter drag — resize the editor/preview ratio from the pointer position
+  // relative to the row, clamped 0.2–0.8 and persisted on release (v1 wireSplitter).
+  let dragging = false;
+  const onSplitDown = (e: { pointerId: number }): void => {
+    dragging = true;
+    splitterHandle?.setPointerCapture(e.pointerId);
+    splitterHandle?.setAttribute("data-dragging", "");
+  };
+  const onSplitMove = (e: { clientX: number }): void => {
+    if (!dragging || !rowHandle) return;
+    const r = rowHandle.getBoundingClientRect();
+    if (!r.width) return;
+    splitRatio = clampRatio((e.clientX - r.left) / r.width);
+    applyLayout();
+  };
+  const onSplitUp = (e: { pointerId: number }): void => {
+    if (!dragging) return;
+    dragging = false;
+    splitterHandle?.releasePointerCapture(e.pointerId);
+    splitterHandle?.setAttribute("data-dragging", null);
+    storageSet(SPLIT_KEY, String(splitRatio));
   };
 
   function openTitleMenu(e: MouseEvent): void {
@@ -250,35 +344,56 @@ export function App() {
       onClose={() => void docs.cleanupOnClose(CFG, path(), edited())}
     >
       <Box style={BODY_STYLE}>
-        <CodeEditor
-          doc=""
-          style={EDITOR_STYLE}
-          controllerRef={(c: CodeEditorController) => {
-            ctl = c;
-            if (pendingDoc !== null) {
-              c.setValue(pendingDoc);
-              pendingDoc = null;
-            }
-            if (pendingLang !== undefined) {
-              c.setLanguage(pendingLang);
-              pendingLang = undefined;
-            }
-            if (pendingReadOnly !== undefined) {
-              c.setReadOnly(pendingReadOnly);
-              pendingReadOnly = undefined;
-            }
-            c.focus();
-          }}
-          onChange={onChange}
-          onUserEdit={() => { if (!edited()) setEdited(true); }}
-          onSelectionChange={() => { if (ctl) setLineCol(ctl.caret()); }}
-        />
+        <Box controllerRef={(c: BoxHandle) => { bannerHandle = c; untrack(applyBanner); }} style={{ display: "none" }}>
+          <Banner variant="readonly">Read only — this file lives on another machine.</Banner>
+        </Box>
+        <Box style={ROW_STYLE} controllerRef={(c: BoxHandle) => { rowHandle = c; }}>
+          <Box style={EDITOR_PANE_STYLE} controllerRef={(c: BoxHandle) => { editorPaneHandle = c; untrack(applyLayout); }}>
+            <CodeEditor
+              doc=""
+              style={EDITOR_STYLE}
+              controllerRef={(c: CodeEditorController) => {
+                ctl = c;
+                if (pendingDoc !== null) { c.setValue(pendingDoc); pendingDoc = null; }
+                if (pendingLang !== undefined) { c.setLanguage(pendingLang); pendingLang = undefined; }
+                if (pendingReadOnly !== undefined) { c.setReadOnly(pendingReadOnly); pendingReadOnly = undefined; }
+                c.focus();
+              }}
+              onChange={onChange}
+              onUserEdit={() => { if (!edited()) setEdited(true); }}
+              onSelectionChange={() => { if (ctl) setLineCol(ctl.caret()); }}
+            />
+          </Box>
+          <Splitter
+            orientation="vertical"
+            style={{ display: "none" }}
+            controllerRef={(c: BoxHandle) => { splitterHandle = c; }}
+            onPointerDown={onSplitDown}
+            onPointerMove={onSplitMove}
+            onPointerUp={onSplitUp}
+          />
+          <Box style={PREVIEW_PANE_STYLE} controllerRef={(c: BoxHandle) => { previewPaneHandle = c; untrack(applyLayout); }}>
+            <Webview srcdoc="" style={WEBVIEW_STYLE} controllerRef={(c: WebviewController) => { webviewCtl = c; untrack(schedulePreview); }} />
+          </Box>
+        </Box>
         <Statusbar selectable>
           <Text style={STAT_STYLE}>{() => `Line ${lineCol().line}, Col ${lineCol().col}`}</Text>
           <Text style={SEP_STYLE}>·</Text>
           <Text style={STAT_STYLE}>{() => plural(wordCount(content()), "word")}</Text>
           <Text style={SEP_STYLE}>·</Text>
           <Text style={STAT_STYLE}>{() => plural(content().length, "char")}</Text>
+          <Box style={EYE_WRAP_STYLE}>
+            <Box
+              role="button"
+              aria-label="Toggle preview"
+              data-preview-toggle=""
+              style={EYE_STYLE}
+              controllerRef={(c: BoxHandle) => { eyeBtnHandle = c; untrack(applyEyeState); }}
+              onClick={togglePreview}
+            >
+              <Icon name="eye" style={EYE_ICON_STYLE} />
+            </Box>
+          </Box>
         </Statusbar>
       </Box>
     </Window>

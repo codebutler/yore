@@ -151,17 +151,18 @@ export type { VideoProps } from "./widgets/video.tsx";
 export { CodeEditor } from "/js/platform/dom/renderer/widgets/code-editor.tsx";
 export type { CodeEditorProps, CodeEditorController, CodeEditorLanguage } from "/js/platform/dom/renderer/widgets/code-editor.tsx";
 
-// RichTextEditor — the framed editing-surface chrome that frames a native
-// contenteditable region. Pure inert-spec builder.
-export { RichTextEditor } from "./widgets/rich-text-editor.tsx";
-export type { RichTextEditorProps } from "./widgets/rich-text-editor.tsx";
-
 // Webview — a functional sandboxed <iframe> (Text preview, Surf, Quick Look).
 // HOST-realm (the iframe is a real host node); returns an inert spec + an inert
 // controller (setSrcdoc). The widget-gallery's static parity stand-in is
 // WebviewSurface, local to that app (js/apps/widget-gallery/webview-surface.tsx).
 export { Webview } from "/js/platform/dom/renderer/widgets/web-view.tsx";
 export type { WebviewProps, WebviewController } from "/js/platform/dom/renderer/widgets/web-view.tsx";
+
+// RichTextEditor — a functional contenteditable WYSIWYG surface (Page, later
+// Write/Slide). HOST-realm (the browser owns contenteditable + execCommand); the
+// app drives it through an inert controller (getHtml/setHtml/exec/queryState).
+export { RichTextEditor } from "/js/platform/dom/renderer/widgets/rich-text-editor.tsx";
+export type { RichTextEditorProps, RichTextController } from "/js/platform/dom/renderer/widgets/rich-text-editor.tsx";
 
 // The Window WIDGET lives under platform/dom/** because its interaction wiring
 // (drag/resize/min/max/close, window-manager registration, cluster/dock reflow)

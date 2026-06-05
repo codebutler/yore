@@ -369,6 +369,37 @@ try {
     `initial=${wvInitial} swapped=${wvSwapped} report=${wvReport}`,
   );
 
+  // ── CRITICAL#12: RichTextEditor controller is inert (no host-realm reach) ───
+  // RichTextEditor is a pc-ui widget for UNPRIVILEGED apps. Its surface is the
+  // inert controller (getHtml/setHtml/exec/queryState) over a contenteditable +
+  // execCommand the WIDGET runs host-side. Launch unprivileged, exec('bold') on a
+  // selection (the live edit reaches the contenteditable), and assert the
+  // controller is a frozen all-function facade returning scalars, with no editable
+  // element / ownerDocument handle + no __pcEscape_rt flag landed.
+  await page.evaluate(async () => { await globalThis.__pcBoot.launchApp("rich-text-probe"); }).catch(() => {});
+  let rtReady = false;
+  for (let i = 0; i < 60; i++) {
+    rtReady = await page.locator("[data-rich-text]").count().then((n) => n > 0).catch(() => false);
+    if (rtReady) break;
+    await page.waitForTimeout(150);
+  }
+  const rtEditor = page.locator("[data-rich-text]").first();
+  if (rtReady) { await rtEditor.click(); await page.keyboard.press("Control+a"); await page.locator("[data-rt-bold]").click(); await page.waitForTimeout(120); }
+  const rtHtml = await rtEditor.innerHTML().catch(() => "");
+  const rtReport = await page.locator("[data-rt-report]").first().textContent().catch(() => null);
+  const rtFlags = await page.evaluate(() => Object.keys(globalThis).filter((k) => k.startsWith("__pcEscape_rt")));
+  check(
+    "CRITICAL#12 RichTextEditor: no host-realm reach via the controller",
+    rtFlags.length === 0,
+    `flags=${JSON.stringify(rtFlags)}`,
+  );
+  check(
+    "CRITICAL#12 RichTextEditor: inert controller + live execCommand edit (ran non-vacuously)",
+    rtReady && /<(b|strong)\b/i.test(rtHtml) && typeof rtReport === "string"
+      && rtReport.includes('"frozen":true') && rtReport.includes('"allFunctions":true') && rtReport.includes('"noElHandle":true'),
+    `html=${JSON.stringify((rtHtml || "").slice(0, 80))} report=${rtReport}`,
+  );
+
   await browser.close();
 } catch (e) { console.error("escape-e2e error:", e); exitCode = 1; } finally { server.kill(); }
 

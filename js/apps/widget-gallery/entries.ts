@@ -24,7 +24,7 @@ import {
   Box, Text, Label, Icon, Button, TooltipBubble, Input, TextArea, Checkbox, Radio,
   Range, NativeSelect, Image, Canvas, HStack,
   Sidebar, SidebarSection, SidebarItem, Toolbar, Statusbar,
-  ListTile, ListView, Table, Tree, FormField, Autocomplete, TokenField, Img, Video, RichTextEditor,
+  ListTile, ListView, Table, Tree, FormField, Autocomplete, TokenField, Img, Video,
   Dialog, Spreadsheet, Progress, Identicon, DocumentWindow, windowPreview,
   TextField, Slider, Select, TimePicker, Badge, Banner, Chip, Card, Expander, Splitter,
   Divider, Menu, ContextMenu, Popover, Empty, Tabs, Tab,
@@ -34,6 +34,7 @@ import {
 // which the pixel-diff can't render apples-to-apples).
 import { CodeEditorSurface } from "./code-editor-surface.tsx";
 import { WebviewSurface } from "./webview-surface.tsx";
+import { RichTextSurface } from "./rich-text-surface.tsx";
 import type { DrawSurface, ElementSpec, StyleObject, WidgetTree } from "pc-ui";
 
 // ── Shared tokens (the v1 form aesthetic, in emotion) ─────────────────────────
@@ -809,12 +810,12 @@ export function dialog(): ElementSpec {
 // + rich-text-editor are real exports.
 // ════════════════════════════════════════════════════════════════════════════
 export function richTextEditor(): ElementSpec {
-  // Delegate to the extracted RichTextEditor widget (js/lib/pc-ui-dom/widgets/
-  // rich-text-editor.tsx). v1's gallery renders the contenteditable surface as a
-  // bordered 220×90 Cairo box centered in the 260×130 cell (.wstage: flex center
-  // + 6px padding), so the v2 builder hands the widget the same 220×90 + the
-  // sample content and lets the cell's center+pad place it identically to v1.
-  return RichTextEditor({ width: 220, height: 90, content: "Editable text." });
+  // Static parity surface (the real RichTextEditor is a live contenteditable the
+  // pixel-diff can't compare). v1's gallery renders the surface as a bordered
+  // 220×90 Cairo box centered in the 260×130 cell (.wstage: flex center + 6px
+  // padding), so the fixture takes the same 220×90 + sample content and the
+  // cell's center+pad places it identically to v1.
+  return RichTextSurface({ width: 220, height: 90, content: "Editable text." });
 }
 
 export function codeEditor(): ElementSpec {

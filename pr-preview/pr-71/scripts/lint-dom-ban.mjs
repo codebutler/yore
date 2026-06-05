@@ -49,7 +49,6 @@ const CONTRACT_DOM_TYPES = new Set([
 // Keyed `<contract-file-basename>:<TypeName>` (line-independent so it survives
 // edits). TODO(de-DOM contract): drive this to zero — see the plan.
 const CONTRACT_DOM_GRANDFATHER = new Set([
-  "renderer.ts:ShadowRoot",
   "renderer.ts:HTMLElement",
   "windowing.ts:HTMLElement",
 ]);

@@ -32,7 +32,7 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
     // modal. Use ONLY the instanceKey string — the WindowEntry never leaves.
     const parentKey: string | null = activeWindow()?.instanceKey ?? null;
 
-    let host: { shadow: ShadowRoot; dispose: () => void } | null = null;
+    let host: { focusWithin(selector: string, opts?: { select?: boolean }): boolean; dispose: () => void } | null = null;
     let offKeys: (() => void) | null = null;
     let sheetTeardown: (() => void) | null = null;
 
@@ -73,7 +73,6 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
 
     void activePlatform().renderer.mountWindowHost(() => winSpec).then((h) => {
       host = h;
-      const shadow = h.shadow;
 
       // Sheet glue: body-only dim + one-time parent slide + per-rAF follow + parent
       // body inert. Runs after mount so the WM-registered els resolve. The sheet is
@@ -97,16 +96,10 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
       // requested (prompt/custom), else the default action button so its dashed
       // focus ring shows (v1's confirm/alert focus the OK button).
       requestAnimationFrame(() => {
-        if (cfg.initialFocus === "input") {
-          const field = shadow.querySelector("input, textarea");
-          if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
-            field.focus();
-            field.select();
-            return;
-          }
-        }
-        const def = shadow.querySelector("[data-dialog-default]");
-        if (def instanceof HTMLElement) def.focus();
+        // A requested body input (prompt/custom) focuses+selects; else the default
+        // action button gets focus (v1 confirm/alert focus the OK button).
+        if (cfg.initialFocus === "input" && h.focusWithin("input, textarea", { select: true })) return;
+        h.focusWithin("[data-dialog-default]");
       });
     });
   });

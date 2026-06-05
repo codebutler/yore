@@ -4,8 +4,6 @@ import { loadCompartmentModule } from "./compartment-loader.ts";
 import { buildChromeModuleMap } from "./module-map.ts";
 import { provideDomPlatform } from "/js/platform/dom/index.ts";
 import { activePlatform } from "/js/platform/contract/index.ts";
-import { makeEmotionInstance } from "/js/platform/dom/renderer/emotion-css.ts";
-import { adoptResetSheet } from "/js/platform/dom/renderer/base-sheets.ts";
 import { injectGlobalCss } from "/js/platform/dom/renderer/global-emotion.ts";
 import { implicitlyWrap } from "/js/ui/widgets/app-root.tsx";
 import type { WidgetTree } from "/js/ui/types.ts";
@@ -140,14 +138,11 @@ async function launchChromeApp(id: string): Promise<HTMLElement> {
   function isAppFn(v: unknown): v is AppFn { return typeof v === "function"; }
   const App = exports.App;
   if (!isAppFn(App)) throw new Error(`chrome-probe "${id}" must export App()`);
-  const host = document.createElement("div");
-  document.body.appendChild(host);
-  const root = host.attachShadow({ mode: "open" });
-  await adoptResetSheet(root);
-  const css = makeEmotionInstance(root);
+  // Same shared window-backend primitive mountAppWindow uses (attachShadow +
+  // reset sheet + emotion + mountWidget, all internal) — no manual DOM here.
   // oxlint-disable-next-line typescript/consistent-type-assertions
-  activePlatform().renderer.mountWidget(() => implicitlyWrap(App() as WidgetTree, id), root, css);
-  return host;
+  const h = await activePlatform().renderer.mountWindowHost(() => implicitlyWrap(App() as WidgetTree, id));
+  return h.host;
 }
 
 // Debug hook for e2e acceptance: SES rejects dynamic import() expressions in

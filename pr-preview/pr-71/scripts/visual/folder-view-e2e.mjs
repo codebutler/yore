@@ -33,11 +33,10 @@ try{
 
   // --- 1. list /Home -------------------------------------------------------
   const r1=await page.evaluate(async()=>{
-    const host=await globalThis.__pcBoot.launchApp("folder-probe");
-    globalThis.__probeHost=host;
+    await globalThis.__pcBoot.launchApp("folder-probe");
     for(let i=0;i<10;i++)await new Promise(r=>requestAnimationFrame(r));
     await new Promise(r=>setTimeout(r,120));
-    const root=host.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-folder-view]");
     const tiles=[...root.querySelectorAll("[data-path]")];
     return {
       count:tiles.length,
@@ -52,7 +51,7 @@ try{
 
   // --- 2. click selects (data-selected stamped) ----------------------------
   const r2=await page.evaluate(async()=>{
-    const root=globalThis.__probeHost.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-folder-view]");
     const tile=root.querySelector("[data-path]");
     tile.dispatchEvent(new MouseEvent("click",{bubbles:true}));
     await new Promise(r=>requestAnimationFrame(r));await new Promise(r=>setTimeout(r,30));
@@ -63,7 +62,7 @@ try{
 
   // --- 3. dblclick a folder navigates (path signal → re-list) --------------
   const r3=await page.evaluate(async()=>{
-    const root=globalThis.__probeHost.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-folder-view]");
     const folder=[...root.querySelectorAll("[data-path]")].find(t=>t.getAttribute("data-type")==="folder");
     const targetPath=folder.getAttribute("data-path");
     folder.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));
@@ -79,7 +78,7 @@ try{
   // --- 4. vfs.subscribe live update (host mkdir → new tile reactively) -----
   const r4=await page.evaluate(async(targetPath)=>{
     const vfs=globalThis.__pcBoot.vfs;
-    const root=globalThis.__probeHost.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-folder-view]");
     const before=root.querySelectorAll("[data-path]").length;
     const newPath=targetPath+"/__probe_live_"+before;
     let made=false;

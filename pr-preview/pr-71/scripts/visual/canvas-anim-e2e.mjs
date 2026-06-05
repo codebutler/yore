@@ -21,11 +21,11 @@ try{
   await page.goto(`${BASE}/index.html`,{waitUntil:"networkidle"});await page.waitForTimeout(800);
 
   await page.evaluate(async()=>{
-    globalThis.__h=await globalThis.__pcBoot.launchApp("canvas-anim-probe");
+    await globalThis.__pcBoot.launchApp("canvas-anim-probe");
     for(let i=0;i<6;i++)await new Promise(r=>requestAnimationFrame(r));
   });
   const sample=()=>page.evaluate(()=>{
-    const root=globalThis.__h.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("canvas");
     const cv=root.querySelector("canvas");
     let sum=0;
     if(cv){ const ctx=cv.getContext("2d"); const d=ctx.getImageData(0,0,cv.width,cv.height).data; for(let i=0;i<d.length;i+=29) sum+=d[i]; }

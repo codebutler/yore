@@ -12,9 +12,15 @@
 // zero-pad body, and an inner VStack mirrors `.calc-body` (200px, pad 10, gap 8).
 // Operator glyphs are the calculator's key LABELS (content), not chrome icons.
 import { Window, Label, Button, Grid, VStack } from "pc-ui";
-import { createSignal } from "solid";
+import { createSignal, onCleanup } from "solid";
 import type { StyleObject } from "pc-ui";
+import { pushWindowHandler, isTextInput, type KeyEvent } from "pc-os/keyboard";
 import { createCalc } from "./engine.ts";
+
+// Single source of truth for the title + the derived singleton instanceKey
+// (deriveInstanceKey → `singleton:${title}`) the keyboard broker routes to.
+const TITLE = "Calc";
+const WIN_KEY = `singleton:${TITLE}`;
 
 // v1 `.calc-body`: the fixed 200px column inside the (zero-pad) window body —
 // padding 10, gap 8, flex column. Window bodyPadding=0 puts this flush to the
@@ -71,6 +77,24 @@ export function App() {
     setPending(calc.activeOp());
   };
 
+  // Physical keyboard (v1 js/apps/calc wires win.setKeyHandler): digits 0-9, '.',
+  // the four operators, '=' / Enter, '%', and clear via Escape / Delete / 'c'.
+  // Routed through the keyboard broker for THIS window (the Window sets
+  // captureKeyboard; WIN_KEY is its singleton instanceKey). Return true to consume.
+  const onKey = (e: KeyEvent): boolean => {
+    if (isTextInput(e)) return false;
+    const k = e.key;
+    if (k >= "0" && k <= "9") { calc.input(k); sync(); return true; }
+    if (k === ".") { calc.dot(); sync(); return true; }
+    if (k === "+" || k === "-" || k === "*" || k === "/") { calc.op(k); sync(); return true; }
+    if (k === "=" || k === "Enter") { calc.equals(); sync(); return true; }
+    if (k === "%") { calc.percent(); sync(); return true; }
+    if (k === "Escape" || k === "Delete" || k === "c" || k === "C") { calc.clear(); sync(); return true; }
+    return false;
+  };
+  const offKey = pushWindowHandler(WIN_KEY, onKey);
+  onCleanup(offKey);
+
   const digit = (d: string) =>
     <Button style={KEY} onClick={() => { calc.input(d); sync(); }}>{d}</Button>;
   const action = (label: string, fn: () => void) =>
@@ -89,7 +113,7 @@ export function App() {
     >{label}</Button>;
 
   return (
-    <Window title="Calc" width={202} height={291} bodyPadding={0} singleton noResize noMaximize>
+    <Window title={TITLE} width={202} height={291} bodyPadding={0} singleton captureKeyboard noResize noMaximize>
       <VStack style={CALC_BODY}>
         <Label style={DISPLAY_STYLE}>{() => display()}</Label>
         <Grid columns={4} gap={4}>

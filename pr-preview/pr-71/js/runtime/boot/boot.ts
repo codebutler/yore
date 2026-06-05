@@ -6,7 +6,7 @@ import { provideDomPlatform } from "/js/platform/dom/index.ts";
 import { activePlatform } from "/js/platform/contract/index.ts";
 import { makeEmotionInstance } from "/js/platform/dom/renderer/emotion-css.ts";
 import { adoptResetSheet } from "/js/platform/dom/renderer/base-sheets.ts";
-import { globalCss, injectGlobalCss } from "/js/platform/dom/renderer/global-emotion.ts";
+import { injectGlobalCss } from "/js/platform/dom/renderer/global-emotion.ts";
 import { implicitlyWrap } from "/js/ui/widgets/app-root.tsx";
 import type { WidgetTree } from "/js/ui/types.ts";
 import { installPopupTriggers } from "/js/runtime/boot/popup-registry.ts";
@@ -561,13 +561,12 @@ async function main(): Promise<void> {
       "chrome/taskbar",
       "/js/chrome/taskbar/index.tsx",
     );
-    const barSpec = TaskbarChrome();
-    const barEl = activePlatform().renderer.realize(barSpec, globalCss);
-    if (barEl instanceof Node) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions
-      const doc = (globalThis as unknown as { document: Document }).document;
-      doc.body.appendChild(barEl);
-
+    // Mount the taskbar compartment's inert spec as a body-level layer (the
+    // platform realizes + appends internally; boot drives it through the opaque
+    // ChromeHandle). A mount failure throws → the catch below paints the fault, so
+    // the keyframes/clock/tray/keyboard wiring inside the block runs only on success.
+    const barHandle = activePlatform().renderer.mountChrome(TaskbarChrome());
+    {
       // Inject taskbar @keyframes globally (attention pulse, tray dot pulse,
       // network-activity flash). These are referenced by name in emotion style
       // strings at runtime and must exist in document.head before they fire.
@@ -586,19 +585,14 @@ async function main(): Promise<void> {
         }
       `);
 
-      // Mount the clock compartment into the clock slot.
-      if (barEl instanceof HTMLElement) {
-        const clockSlotRaw = barEl.querySelector("[data-clock-slot]");
-        if (clockSlotRaw instanceof HTMLElement) {
-          const clockSlot = clockSlotRaw;
-          loadChrome("chrome/clock", "/js/chrome/taskbar/clock.tsx").then(({ Chrome: ClockChrome }) => {
-            const clockSpec = ClockChrome();
-            const clockEl = activePlatform().renderer.realize(clockSpec, globalCss);
-            if (clockEl instanceof Node) clockSlot.replaceWith(clockEl);
-          }).catch((err: unknown) => {
-            console.error("[boot] clock chrome load failed", err);
-          });
-        }
+      // Mount the clock compartment into the taskbar's clock slot (the platform
+      // owns the slot find + replace internally via the ChromeHandle).
+      {
+        loadChrome("chrome/clock", "/js/chrome/taskbar/clock.tsx").then(({ Chrome: ClockChrome }) => {
+          barHandle.mountIntoSlot("[data-clock-slot]", ClockChrome());
+        }).catch((err: unknown) => {
+          console.error("[boot] clock chrome load failed", err);
+        });
 
         // Register always-present system tray entries.
         import("/js/runtime/capabilities/tray.ts").then(({ addTrayIcon, finishTrayBootstrap }) => {
@@ -686,9 +680,7 @@ async function main(): Promise<void> {
       "chrome/start-menu",
       "/js/chrome/start-menu/index.tsx",
     );
-    const startMenuSpec = StartMenuChrome();
-    const startMenuEl = activePlatform().renderer.realize(startMenuSpec, globalCss);
-    if (startMenuEl instanceof Node) document.body.appendChild(startMenuEl);
+    activePlatform().renderer.mountChrome(StartMenuChrome());
   } catch (err) {
     console.error("[boot] start-menu compartment failed to mount", err);
     paintFault("System fault: start-menu failed to mount", describe(err), "#7a1f1f");
@@ -706,9 +698,7 @@ async function main(): Promise<void> {
       "chrome/desktop",
       "/js/chrome/desktop/index.tsx",
     );
-    const desktopSpec = Chrome();
-    const desktopEl = activePlatform().renderer.realize(desktopSpec, globalCss);
-    if (desktopEl instanceof Node) document.body.appendChild(desktopEl);
+    activePlatform().renderer.mountChrome(Chrome());
   } catch (err) {
     console.error("[boot] desktop surface failed to mount", err);
     paintFault("System fault: desktop surface failed to mount", describe(err), "#7a4a1f");

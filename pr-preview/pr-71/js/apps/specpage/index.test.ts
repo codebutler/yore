@@ -23,9 +23,10 @@ function flatten(node: unknown, out: unknown[] = []): unknown[] {
 test("App() returns a singleton Window spec (inert, never a DOM node)", () => {
   const spec = App();
   expect(isSpec(spec)).toBe(true);
-  // Real Window: carries the window-manager key + the standard frame class hook.
+  // Real Window: carries the window-manager key + the app identity (v2 frames
+  // are emotion-styled — identity is the data-* hooks, not a `cb-window` class).
   expect(spec.attrs?.["data-wm-key"]).toBe("singleton:About pc-ui");
-  expect(typeof spec.class === "string" && spec.class.includes("cb-window")).toBe(true);
+  expect(spec.attrs?.["data-app"]).toBe("About pc-ui");
 });
 
 test("the page carries its real prose + section headings", () => {
@@ -40,10 +41,14 @@ test("the page carries its real prose + section headings", () => {
   expect(text).toContain("Widget Spec app");
 });
 
-test("section glyphs are masked px-* spans, never text/emoji", () => {
-  const icons = flatten(App()).filter(
-    (n): n is ElementSpec => isSpec(n) && typeof n.class === "string" && n.class.startsWith("px-icon px-"),
-  );
+test("section glyphs are masked SVG spans, never text/emoji", () => {
+  // Icon glyphs are emotion-masked spans (style.mask = url(<svg>)), NOT px-* classes
+  // and NOT text characters — the v2 Icon widget emits `style:{ mask }`.
+  const icons = flatten(App()).filter((n): n is ElementSpec => {
+    if (!isSpec(n)) return false;
+    const m = n.style?.["mask"];
+    return typeof m === "string" && m.includes("url(");
+  });
   expect(icons.length).toBeGreaterThanOrEqual(4);
   for (const ic of icons) expect(ic.children == null).toBe(true);
 });

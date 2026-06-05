@@ -149,7 +149,7 @@ export type { VideoProps } from "./widgets/video.tsx";
 // cost. (The widget-gallery's static parity stand-in is CodeEditorSurface,
 // local to that app — js/apps/widget-gallery/code-editor-surface.tsx.)
 export { CodeEditor } from "/js/platform/dom/renderer/widgets/code-editor.tsx";
-export type { CodeEditorProps, CodeEditorController } from "/js/platform/dom/renderer/widgets/code-editor.tsx";
+export type { CodeEditorProps, CodeEditorController, CodeEditorLanguage } from "/js/platform/dom/renderer/widgets/code-editor.tsx";
 
 // RichTextEditor — the framed editing-surface chrome that frames a native
 // contenteditable region. Pure inert-spec builder.

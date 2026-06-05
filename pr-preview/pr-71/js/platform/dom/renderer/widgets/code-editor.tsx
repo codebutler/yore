@@ -58,14 +58,21 @@ export interface CodeEditorController {
   redo(): void;
   /** Toggle read-only without rebuilding the editor. */
   setReadOnly(ro: boolean): void;
+  /** Swap the syntax-highlighting language without rebuilding the editor. */
+  setLanguage(language: CodeEditorLanguage): void;
   /** The primary caret's 1-based line + column (for a statusbar readout).
    *  Returns plain numbers — no host node crosses. */
   caret(): { line: number; col: number };
 }
 
+/** Editor syntax-highlighting language; null = plain text (no highlighting). */
+export type CodeEditorLanguage = "markdown" | "html" | null;
+
 export interface CodeEditorProps {
   /** Initial document text. */
   doc?: string;
+  /** Initial syntax-highlighting language (reconfigure later via the controller). */
+  language?: CodeEditorLanguage;
   /** Start read-only. */
   readOnly?: boolean;
   /** Fires on EVERY document change (incl. programmatic/remote) with the new
@@ -133,8 +140,35 @@ async function buildEditor(
   const cm = await import("/vendor/codemirror/codemirror.mjs");
 
   const roCompartment = new cm.Compartment();
+  const langCompartment = new cm.Compartment();
   // setValue marks the transaction so loading a file doesn't look like typing.
   let suppress = false;
+
+  // The host grammar for a language key (null = plain, no parser). markdown +
+  // html are the official CM grammars (the bundle's lang-markdown / lang-html).
+  const langExt = (lang: CodeEditorLanguage): unknown =>
+    lang === "markdown" ? cm.markdown() : lang === "html" ? cm.html() : [];
+
+  // Restrained, theme-aware token palette (v1 code-editor.js highlightStyle, the
+  // markdown/html/common subset — no Wren). Tokens the host grammars don't emit
+  // fall through to the default editor foreground.
+  const highlightStyle = cm.HighlightStyle.define([
+    { tag: cm.tags.keyword, color: "rgb(var(--c-accent))" },
+    { tag: cm.tags.string, color: "rgb(var(--c-share))" },
+    { tag: cm.tags.number, color: "rgb(var(--c-warn))" },
+    { tag: cm.tags.comment, color: "rgb(var(--c-fg) / 0.5)", fontStyle: "italic" },
+    { tag: cm.tags.heading, color: "rgb(var(--c-accent))", fontWeight: "bold" },
+    { tag: cm.tags.strong, fontWeight: "bold" },
+    { tag: cm.tags.emphasis, fontStyle: "italic" },
+    { tag: cm.tags.monospace, color: "rgb(var(--c-fg) / 0.75)" },
+    { tag: [cm.tags.link, cm.tags.url], color: "rgb(var(--c-accent))", textDecoration: "underline" },
+    { tag: [cm.tags.tagName, cm.tags.standard(cm.tags.tagName)], color: "rgb(var(--c-accent))" },
+    { tag: cm.tags.angleBracket, color: "rgb(var(--c-fg) / 0.45)" },
+    { tag: cm.tags.attributeName, color: "rgb(var(--c-fg) / 0.7)" },
+    { tag: cm.tags.attributeValue, color: "rgb(var(--c-share))" },
+    { tag: [cm.tags.propertyName, cm.tags.className], color: "rgb(var(--c-fg) / 0.7)" },
+    { tag: cm.tags.variableName, color: "rgb(var(--c-fg))" },
+  ]);
 
   const baseTheme = cm.EditorView.theme({
     "&": {
@@ -175,6 +209,8 @@ async function buildEditor(
         cm.EditorView.lineWrapping,
         cm.keymap.of([...cm.defaultKeymap, ...cm.historyKeymap, cm.indentWithTab]),
         baseTheme,
+        cm.syntaxHighlighting(highlightStyle),
+        langCompartment.of(langExt(props.language ?? null)),
         roCompartment.of(cm.EditorState.readOnly.of(props.readOnly ?? false)),
         cm.EditorView.updateListener.of((u: CmViewUpdate) => {
           if (u.docChanged && !suppress) {
@@ -212,6 +248,7 @@ async function buildEditor(
     undo: () => cm.undo({ state: view.state, dispatch }),
     redo: () => cm.redo({ state: view.state, dispatch }),
     setReadOnly: (ro: boolean) => view.dispatch({ effects: roCompartment.reconfigure(cm.EditorState.readOnly.of(ro)) }),
+    setLanguage: (language: CodeEditorLanguage) => view.dispatch({ effects: langCompartment.reconfigure(langExt(language)) }),
     caret: () => {
       const sel = view.state.selection.main;
       const lineObj = view.state.doc.lineAt(sel.head);

@@ -55,7 +55,6 @@ const CONTRACT_DOM_GRANDFATHER = new Set([
   "renderer.ts:CanvasRenderingContext2D",
   "renderer.ts:HTMLCanvasElement",
   "windowing.ts:HTMLElement",
-  "windowing.ts:Document",
 ]);
 function isContractFile(file) {
   return file.split(sep).join("/").includes("js/platform/contract/");

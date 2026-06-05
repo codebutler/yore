@@ -92,7 +92,7 @@ export interface WindowingHost {
   slideWindowTo(key: string, pos: { left: number; top: number }, durationMs: number): void;
   pushScrim(id: string, parentKey: string | null, z: number, onDismiss?: () => void): void;
   popScrim(id: string): void;
-  installDragBridge(b: DragBridge, doc: Document): void;
+  installDragBridge(b: DragBridge): void;
   /** Test/reset hook — clears the registry, scrims, in-flight drag. */
   _resetForTest(): void;
 }

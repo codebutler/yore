@@ -6,13 +6,13 @@
 //   • a one-time parent slide so the sheet lands fully on-screen, reversed on close;
 //   • the parent BODY set inert while the sheet is open (v1 dialog-host parity).
 //
-// HOST REALM only (no compartment boundary). Window frames live inside per-window
-// shadow roots, so els are resolved through the WindowingHost registry
-// (activePlatform().windowing.hostEl(key)), NOT a light-DOM document.querySelector
-// (which can't pierce the shadow) and NOT off the WM policy struct (which no
-// longer carries el). The dim is a host div the sheet host owns + repositions
-// each frame — a WM scrim sizes once and can't follow a parent drag.
-import { activePlatform } from "/js/platform/contract/index.ts";
+// HOST REALM only (no compartment boundary). The parent + sheet frames are driven
+// AGNOSTICALLY through their WindowHandles (windowHandle(key) → measure /
+// readGeometry / applyGeometry / titlebarHeight / setBodyInert / setReveal /
+// slideTo) — never a frame el. The only host DOM this module owns directly is the
+// dim div it creates + repositions each frame (a WM scrim sizes once and can't
+// follow a parent drag).
+import { windowHandle } from "/js/runtime/chrome-host/window-manager/index.ts";
 
 const SLIDE_MS = 180;
 // Sheet reveal: it emerges from BEHIND the parent titlebar — starts hidden above
@@ -21,7 +21,6 @@ const SLIDE_MS = 180;
 // `.cb-dialog-sheet-host{overflow:hidden}` + child `translateY(-100%)→0`); the
 // slide CSS was dropped when v1's dialog CSS moved to JS and never reimplemented.
 const SHEET_ENTRY_MS = 220;
-const FALLBACK_TITLEBAR_H = 20;
 const MARGIN = 12;
 const TASKBAR_RESERVE = 28;
 
@@ -44,14 +43,12 @@ function clamp(v: number, lo: number, hi: number): number {
  * removes the dim, and slides the parent back to its original position.
  */
 export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: () => void): () => void {
-  const parentEl = activePlatform().windowing.hostEl(parentKey);
-  const sheetEl = activePlatform().windowing.hostEl(sheetKey);
-  if (!parentEl || !sheetEl) return () => {};
-  const parent: HTMLElement = parentEl;
-  const sheet: HTMLElement = sheetEl;
+  const parent = windowHandle(parentKey);
+  const sheet = windowHandle(sheetKey);
+  if (!parent || !sheet) return () => {};
 
-  const origLeft = parseFloat(parent.style.left) || parent.offsetLeft;
-  const origTop = parseFloat(parent.style.top) || parent.offsetTop;
+  const origLeft = parseFloat(parent.readGeometry().left) || parent.offsetLeft();
+  const origTop = parseFloat(parent.readGeometry().top) || parent.offsetTop();
   let positioned = false;
   let rafId = 0;
   // Timestamp the reveal began (set on the first frame the sheet has a measured
@@ -60,8 +57,7 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
 
   // Parent body inert while the sheet is open (the body, not the titlebar — so
   // the titlebar stays draggable + closeable). This is the sheet's modality.
-  const body = parent.querySelector<HTMLElement>("[data-window-body]");
-  if (body) body.inert = true;
+  parent.setBodyInert(true);
 
   // Body-only dim the sheet host owns + repositions each frame.
   const dim = document.createElement("div");
@@ -83,16 +79,12 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
     dim.style.opacity = "1";
   });
 
-  function titlebarH(): number {
-    const tb = parent.querySelector<HTMLElement>("[data-titlebar]");
-    return tb ? tb.offsetHeight : FALLBACK_TITLEBAR_H;
-  }
-
   function sync(): void {
-    const p = parent.getBoundingClientRect();
-    const tbH = titlebarH();
-    const sw = sheet.offsetWidth;
-    const sh = sheet.offsetHeight;
+    const p = parent!.measure();
+    const tbH = parent!.titlebarHeight();
+    const s = sheet!.measure();
+    const sw = s.width;
+    const sh = s.height;
     const vw = window.innerWidth || 1024;
     const vh = window.innerHeight || 768;
     const waRight = vw;
@@ -110,7 +102,7 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
       const idealLeft = clamp(origLeft, MARGIN, waRight - MARGIN - p.width);
       const idealTop = clamp(origTop, MARGIN, waBottom - MARGIN - tbH - sh);
       if (Math.round(idealLeft) !== Math.round(origLeft) || Math.round(idealTop) !== Math.round(origTop)) {
-        activePlatform().windowing.slideWindowTo(parentKey, { left: Math.round(idealLeft), top: Math.round(idealTop) }, SLIDE_MS);
+        parent!.slideTo({ left: Math.round(idealLeft), top: Math.round(idealTop) }, SLIDE_MS);
       }
       positioned = true;
     }
@@ -118,10 +110,12 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
     // Sheet centered horizontally on the parent, resting just below its
     // titlebar. `top` always tracks the parent (so a parent drag moves the pair);
     // the reveal rides ON TOP via `transform`, so the two never fight.
-    const pLeft = parseFloat(parent.style.left) || p.left;
-    const pTop = parseFloat(parent.style.top) || p.top;
-    sheet.style.left = `${Math.round(pLeft + p.width / 2 - sw / 2)}px`;
-    sheet.style.top = `${Math.round(pTop + tbH)}px`;
+    const pLeft = parseFloat(parent!.readGeometry().left) || p.left;
+    const pTop = parseFloat(parent!.readGeometry().top) || p.top;
+    sheet!.applyGeometry({
+      left: `${Math.round(pLeft + p.width / 2 - sw / 2)}px`,
+      top: `${Math.round(pTop + tbH)}px`,
+    });
 
     // Reveal: translate the sheet up behind the titlebar by the not-yet-revealed
     // amount, and clip that same amount off its top — so it appears to slide DOWN
@@ -130,13 +124,7 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
     if (entryStart !== null) {
       const t = Math.min(1, (performance.now() - entryStart) / SHEET_ENTRY_MS);
       const hidden = (1 - easeOutCubic(t)) * sh;
-      if (t < 1) {
-        sheet.style.transform = `translateY(${-hidden}px)`;
-        sheet.style.clipPath = `inset(${Math.ceil(hidden)}px 0 0 0)`;
-      } else {
-        sheet.style.transform = "";
-        sheet.style.clipPath = "";
-      }
+      sheet!.setReveal(t < 1 ? hidden : null);
     }
 
     rafId = requestAnimationFrame(sync);
@@ -145,9 +133,9 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
 
   return function teardown(): void {
     cancelAnimationFrame(rafId);
-    if (body) body.inert = false;
+    parent.setBodyInert(false);
     dim.removeEventListener("pointerdown", onPointerDown, true);
     if (dim.parentNode) dim.parentNode.removeChild(dim);
-    activePlatform().windowing.slideWindowTo(parentKey, { left: origLeft, top: origTop }, SLIDE_MS);
+    parent.slideTo({ left: origLeft, top: origTop }, SLIDE_MS);
   };
 }

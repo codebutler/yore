@@ -63,6 +63,32 @@ export function slideTo(el: HTMLElement, left: number, top: number, durationMs: 
   }, durationMs);
 }
 
+// ── Sheet glue (driven by the agnostic sheet-host via the WindowHandle) ──────
+// The realized titlebar's height (a sheet rests just below the parent's), with a
+// fallback for a window that has no titlebar.
+export function titlebarHeight(el: HTMLElement): number {
+  const tb = el.querySelector<HTMLElement>("[data-titlebar]");
+  return tb ? tb.offsetHeight : 20;
+}
+// Set the window BODY inert (a sheet's modality — the titlebar stays live so the
+// parent is still draggable/closeable). Toggled on sheet attach/detach.
+export function setBodyInert(el: HTMLElement, inert: boolean): void {
+  const body = el.querySelector<HTMLElement>("[data-window-body]");
+  if (body) body.inert = inert;
+}
+// The sheet reveal: translate the window up behind the parent titlebar by the
+// not-yet-revealed amount + clip that off the top, so it appears to slide DOWN.
+// `null` clears (reveal complete).
+export function setReveal(el: HTMLElement, hiddenPx: number | null): void {
+  if (hiddenPx === null) {
+    el.style.transform = "";
+    el.style.clipPath = "";
+  } else {
+    el.style.transform = `translateY(${-hiddenPx}px)`;
+    el.style.clipPath = `inset(${Math.ceil(hiddenPx)}px 0 0 0)`;
+  }
+}
+
 // ── Reads ──────────────────────────────────────────────────────────────────
 export function isConnected(el: HTMLElement): boolean {
   return el.isConnected;
@@ -203,6 +229,9 @@ export function makeWindowHandle(el: HTMLElement, key: string): WindowHandle {
     isConnected: () => isConnected(el),
     offsetLeft: () => offsetLeft(el),
     offsetTop: () => offsetTop(el),
+    titlebarHeight: () => titlebarHeight(el),
+    setBodyInert: (inert) => setBodyInert(el, inert),
+    setReveal: (hiddenPx) => setReveal(el, hiddenPx),
     isAnimating: () => animating,
     // Minimize: collapse into the task button via a composited transform (whole
     // window, contents included — no fade, no reflow), then hide. With no task

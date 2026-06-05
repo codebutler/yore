@@ -93,6 +93,11 @@ const handles = new Map<string, WindowHandle>();
 function handleFor(key: string): WindowHandle | undefined {
   return handles.get(key);
 }
+/** The inert per-window control handle for `key`, or undefined. The agnostic seam
+ *  for host-realm code (the sheet host) to drive a window WITHOUT a frame el. */
+export function windowHandle(key: string): WindowHandle | undefined {
+  return handleFor(key);
+}
 let stack: string[] = []; // instanceKeys, most-recently-active LAST
 // The window that currently holds activation (received onActivate, no matching
 // onDeactivate since). Tracked explicitly — NOT inferred from topMost(stack) —

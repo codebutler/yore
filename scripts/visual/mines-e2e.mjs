@@ -23,12 +23,12 @@ try{
   await page.goto(`${BASE}/index.html`,{waitUntil:"networkidle"});await page.waitForTimeout(800);
 
   await page.evaluate(async()=>{
-    globalThis.__h=await globalThis.__pcBoot.launchApp("mines");
+    await globalThis.__pcBoot.launchApp("mines");
     for(let i=0;i<10;i++)await new Promise(r=>requestAnimationFrame(r));
     await new Promise(r=>setTimeout(r,150));
   });
   const read=()=>page.evaluate(()=>{
-    const root=globalThis.__h.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-mines-state]");
     const cv=root.querySelector("canvas");
     let sum=0; if(cv){const ctx=cv.getContext("2d");const d=ctx.getImageData(0,0,cv.width,cv.height).data;for(let i=0;i<d.length;i+=37)sum+=d[i];}
     const txt=(sel)=>{const e=root.querySelector(sel);return e?e.textContent:null;};
@@ -36,7 +36,7 @@ try{
   });
   // dispatch a mouse event at cell (c,r)'s center on the canvas.
   const at=(type,c,r,button=0)=>page.evaluate(({type,c,r,button})=>{
-    const cv=globalThis.__h.shadowRoot.querySelector("canvas");
+    const cv=globalThis.__pcBoot.winRoot("[data-mines-state]").querySelector("canvas");
     const rect=cv.getBoundingClientRect();
     const ev=new MouseEvent(type,{bubbles:true,cancelable:true,button,clientX:rect.left+c*40+20,clientY:rect.top+r*40+20});
     cv.dispatchEvent(ev);
@@ -70,7 +70,7 @@ try{
 
   // --- 4. New Game resets ---------------------------------------------------
   await page.evaluate(()=>{
-    const b=[...globalThis.__h.shadowRoot.querySelectorAll('[role="button"]')].find(x=>x.textContent.trim()==="New Game");
+    const b=[...globalThis.__pcBoot.winRoot("[data-mines-state]").querySelectorAll('[role="button"]')].find(x=>x.textContent.trim()==="New Game");
     b.dispatchEvent(new MouseEvent("click",{bubbles:true}));
   });
   await raf(page); await page.waitForTimeout(80);

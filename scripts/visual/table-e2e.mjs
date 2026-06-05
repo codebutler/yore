@@ -23,13 +23,13 @@ try{
   await page.goto(`${BASE}/index.html`,{waitUntil:"networkidle"});await page.waitForTimeout(800);
 
   await page.evaluate(async()=>{
-    globalThis.__h=await globalThis.__pcBoot.launchApp("table-probe");
-    globalThis.__hdr=(label)=>[...globalThis.__h.shadowRoot.querySelectorAll("thead th")].find(th=>th.textContent.replace(/\s+$/,"").startsWith(label));
+    await globalThis.__pcBoot.launchApp("table-probe");
+    globalThis.__hdr=(label)=>[...globalThis.__pcBoot.winRoot("table").querySelectorAll("thead th")].find(th=>th.textContent.replace(/\s+$/,"").startsWith(label));
   });
   for(let i=0;i<8;i++)await raf(page); await page.waitForTimeout(150);
 
   const read=()=>page.evaluate(()=>{
-    const root=globalThis.__h.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("table");
     const headers=[...root.querySelectorAll("thead th")].map(th=>th.querySelector("span")?.textContent||th.textContent);
     const rows=[...root.querySelectorAll("tbody tr")];
     const names=rows.map(tr=>tr.querySelector("td")?.textContent);
@@ -73,7 +73,7 @@ try{
 
   // --- 6. row click selects (data-selected) ------------------------------
   await page.evaluate(()=>{
-    const rows=[...globalThis.__h.shadowRoot.querySelectorAll("tbody tr")];
+    const rows=[...globalThis.__pcBoot.winRoot("table").querySelectorAll("tbody tr")];
     rows[2].dispatchEvent(new MouseEvent("click",{bubbles:true}));
   });
   for(let i=0;i<4;i++)await raf(page); await page.waitForTimeout(50);

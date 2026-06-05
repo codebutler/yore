@@ -22,12 +22,12 @@ try{
   await page.goto(`${BASE}/index.html`,{waitUntil:"networkidle"});await page.waitForTimeout(800);
 
   await page.evaluate(async()=>{
-    globalThis.__h=await globalThis.__pcBoot.launchApp("clock");
+    await globalThis.__pcBoot.launchApp("clock");
     for(let i=0;i<8;i++)await new Promise(r=>requestAnimationFrame(r));
     await new Promise(r=>setTimeout(r,120));
   });
   const read=()=>page.evaluate(()=>{
-    const root=globalThis.__h.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-cal-nav]");
     const texts=[...root.querySelectorAll("span,div")].map(e=>e.children.length===0?e.textContent:"").filter(Boolean);
     const cv=root.querySelector("canvas");
     let sum=0; if(cv){const ctx=cv.getContext("2d");const d=ctx.getImageData(0,0,cv.width,cv.height).data;for(let i=0;i<d.length;i+=29)sum+=d[i];}
@@ -56,7 +56,7 @@ try{
   check("analog face animates (pixels change after a tick)", r2.sum!==r1.sum, `sum1=${r1.sum} sum2=${r2.sum}`);
 
   // --- 4. month nav: Next month changes the title --------------------------
-  await page.evaluate(()=>globalThis.__h.shadowRoot.querySelector('[data-cal-nav="Next month"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  await page.evaluate(()=>globalThis.__pcBoot.winRoot("[data-cal-nav]").querySelector('[data-cal-nav="Next month"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
   await page.waitForTimeout(80);
   const r3=await read();
   check("Next month advances the calendar title", r3.title!==r1.title && /^[A-Z][a-z]+ \d{4}$/.test(r3.title||""), `before=${r1.title} after=${r3.title}`);

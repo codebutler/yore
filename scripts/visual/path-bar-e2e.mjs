@@ -26,12 +26,12 @@ try{
     const vfs=globalThis.__pcBoot.vfs;
     try{ await vfs.mkdir("/Home/Documents"); }catch{}
     try{ await vfs.mkdir("/Home/Documents/Reports"); }catch{}
-    globalThis.__h=await globalThis.__pcBoot.launchApp("folder-probe");
+    await globalThis.__pcBoot.launchApp("folder-probe");
   });
   for(let i=0;i<6;i++)await raf(page); await page.waitForTimeout(150);
 
   const snap=()=>page.evaluate(()=>{
-    const root=globalThis.__h.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-folder-view]");
     const crumbs=[...root.querySelectorAll("[data-pathbar-crumb]")].map(c=>({label:c.textContent,path:c.getAttribute("data-pathbar-crumb"),current:c.hasAttribute("data-current")}));
     const nav={};
     for(const b of root.querySelectorAll("[data-pathbar-nav]")) nav[b.getAttribute("data-pathbar-nav")]=!b.hasAttribute("aria-disabled");
@@ -48,7 +48,7 @@ try{
 
   // --- 2. navigate into Documents (dblclick tile) → crumbs grow ------------
   await page.evaluate(async()=>{
-    const root=globalThis.__h.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-folder-view]");
     const t=[...root.querySelectorAll("[data-path]")].find(x=>x.getAttribute("data-path")==="/Home/Documents");
     t.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));
   });
@@ -60,7 +60,7 @@ try{
 
   // --- 3. click the 'Home' crumb → navigate up to /Home --------------------
   await page.evaluate(()=>{
-    const root=globalThis.__h.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-folder-view]");
     root.querySelector('[data-pathbar-crumb="/Home"]').dispatchEvent(new MouseEvent("click",{bubbles:true}));
   });
   for(let i=0;i<6;i++)await raf(page); await page.waitForTimeout(120);
@@ -70,14 +70,14 @@ try{
   check("crumb click navigated to /Home", s.crumbs.length===2 && s.crumbs[1].current && s.nav.back===true && s.nav.forward===false);
 
   // --- 4. Back button → returns to /Home/Documents -------------------------
-  await page.evaluate(()=>globalThis.__h.shadowRoot.querySelector('[data-pathbar-nav="back"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  await page.evaluate(()=>globalThis.__pcBoot.winRoot("[data-folder-view]").querySelector('[data-pathbar-nav="back"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
   for(let i=0;i<6;i++)await raf(page); await page.waitForTimeout(120);
   s=await snap();
   check("Back returned to /Home/Documents", s.crumbs.length===3 && s.crumbs[2].path==="/Home/Documents");
 
   // --- 5. pencil → type-a-path; Enter to a VALID folder navigates ----------
   const r5=await page.evaluate(async()=>{
-    const root=globalThis.__h.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-folder-view]");
     root.querySelector("[data-pathbar-edit]").dispatchEvent(new MouseEvent("click",{bubbles:true}));
     await new Promise(r=>requestAnimationFrame(r));await new Promise(r=>setTimeout(r,40));
     const input=root.querySelector("[data-pathbar-input]");
@@ -94,7 +94,7 @@ try{
 
   // --- 6. junk path is rejected (field stays open) -------------------------
   const r6=await page.evaluate(async()=>{
-    const root=globalThis.__h.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-folder-view]");
     root.querySelector("[data-pathbar-edit]").dispatchEvent(new MouseEvent("click",{bubbles:true}));
     await new Promise(r=>requestAnimationFrame(r));await new Promise(r=>setTimeout(r,40));
     const input=root.querySelector("[data-pathbar-input]");

@@ -58,6 +58,9 @@ export interface CodeEditorController {
   redo(): void;
   /** Toggle read-only without rebuilding the editor. */
   setReadOnly(ro: boolean): void;
+  /** The primary caret's 1-based line + column (for a statusbar readout).
+   *  Returns plain numbers — no host node crosses. */
+  caret(): { line: number; col: number };
 }
 
 export interface CodeEditorProps {
@@ -209,6 +212,11 @@ async function buildEditor(
     undo: () => cm.undo({ state: view.state, dispatch }),
     redo: () => cm.redo({ state: view.state, dispatch }),
     setReadOnly: (ro: boolean) => view.dispatch({ effects: roCompartment.reconfigure(cm.EditorState.readOnly.of(ro)) }),
+    caret: () => {
+      const sel = view.state.selection.main;
+      const lineObj = view.state.doc.lineAt(sel.head);
+      return { line: lineObj.number, col: sel.head - lineObj.from + 1 };
+    },
   });
 
   return { controller, destroy: () => view.destroy() };

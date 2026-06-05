@@ -328,6 +328,7 @@ try {
       && ceReport.includes('"frozen":true')
       && ceReport.includes('"allFunctions":true')
       && ceReport.includes('"getValueIsString":true')
+      && ceReport.includes('"caretPlainNumbers":true')
       && ceReport.includes('"noOwnView":true'),
     `report=${ceReport}`,
   );

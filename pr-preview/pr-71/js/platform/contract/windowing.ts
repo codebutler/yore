@@ -82,21 +82,19 @@ export interface WindowHandle {
 }
 
 /**
- * The residual windowing SERVICE — the SHARED, not-per-window host concerns the
- * agnostic WM policy reaches for: the modal scrim + the document drag hit-test.
- * Per-window control (z/active/geometry/measure/minimize/slide/sheet glue/…) is
- * NOT here — it lives on the WindowHandle a realized Window yields (the sheet
- * slide is now handle.slideTo, no longer a keyed service method). The
- * key→el registry it all sits on is PRIVATE to the DOM impl (js/platform/dom/
- * windowing/windows.ts register/hostEl) — the realizer + the drag/scrim use it
- * directly; NO el-typed method is on this agnostic contract, and no DOM type
+ * The residual windowing SERVICE — the SHARED, not-per-window host concern the
+ * agnostic WM policy reaches for: the document-level titlebar-drag hit-test.
+ * Per-window control (z/active/geometry/measure/minimize/slide/…) is NOT here —
+ * it lives on the WindowHandle a realized Window yields. The modal scrim is NOT
+ * here either — it's an agnostic body-level float (js/runtime/chrome-host/
+ * scrim.tsx → renderer.mountInBody). The key→el registry the drag hit-test sits
+ * on is PRIVATE to the DOM impl (js/platform/dom/windowing/windows.ts register/
+ * hostEl); NO el-typed method is on this agnostic contract, and no DOM type
  * crosses it.
  */
 export interface WindowingHost {
   unregister(key: string): void;
-  pushScrim(id: string, parentKey: string | null, z: number, onDismiss?: () => void): void;
-  popScrim(id: string): void;
   installDragBridge(b: DragBridge): void;
-  /** Test/reset hook — clears the registry, scrims, in-flight drag. */
+  /** Test/reset hook — clears the registry + in-flight drag. */
   _resetForTest(): void;
 }

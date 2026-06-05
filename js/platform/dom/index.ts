@@ -11,7 +11,7 @@ import { mountInBody, mountChrome } from "./renderer/renderer.ts";
 import { mountWindowHost } from "./renderer/mount-window-host.ts";
 import { startVisual, stopVisual, currentVisualId } from "./surfaces/visual-manager.ts";
 import { viewportSize, onViewportResize } from "./input/viewport-engine.ts";
-import { beginDrag, beginMarquee } from "./input/pointer-engine.ts";
+import { beginDrag } from "./input/pointer-engine.ts";
 import { onKeyDown, isTextInput } from "./input/keyboard-engine.ts";
 import * as windowing from "./windowing/windows.ts";
 import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
@@ -24,7 +24,7 @@ const domPlatform: Platform = {
   renderer: { mountInBody, mountChrome, mountWindowHost, startVisual, stopVisual, currentVisualId },
   input: {
     viewportSize, onViewportResize,
-    beginDrag, beginMarquee,
+    beginDrag,
     onKeyDown, isTextInput,
   },
   windowing,

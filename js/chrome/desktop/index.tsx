@@ -14,7 +14,7 @@
 //   pc-os/storage  — getJson/setJson (built-in icon positions + seed version)
 //   pc-os/menu     — openContextMenu (label-only rows, no icons per v1 parity)
 //   pc-os/dialog   — alertDialog (About PC)
-//   pc-os/pointer  — beginDrag (icon drag) + beginMarquee (rubber-band select)
+//   pc-os/pointer  — beginDrag (icon drag + rubber-band marquee gesture)
 //   pc-os/visual   — mount({layer:'background'}) → grid wallpaper
 //   pc-os/overlay  — toast (broken-alias + EROFS trash messages)
 //   pc-os/theme    — isDark() for grid palette selection
@@ -25,8 +25,8 @@
 //   pc-os/apps     — appsByKind('wallpaper') + launch + launchVisual/stopVisual
 //                    + currentVisualId (desktop context menu Toys rows)
 //                    + openUrl (link shortcuts → new tab)
-import { Box, Text, Icon, DRAG_PATH_MIME } from "pc-ui";
-import type { BoxHandle, DragPayload } from "pc-ui";
+import { Box, Text, Icon, DRAG_PATH_MIME, Marquee, marqueeRect, marqueeHits } from "pc-ui";
+import type { BoxHandle, DragPayload, MarqueeRect, MarqueeTarget } from "pc-ui";
 import { createSignal, createEffect } from "solid";
 import {
   list,
@@ -44,8 +44,7 @@ import {
 import { getJson as storageGet, setJson as storageSet } from "pc-os/storage";
 import { openContextMenu } from "pc-os/menu";
 import { alertDialog } from "pc-os/dialog";
-import { beginMarquee } from "pc-os/pointer";
-import type { MarqueeTarget } from "pc-os/pointer";
+import { beginDrag } from "pc-os/pointer";
 import { mount as visualMount } from "pc-os/visual";
 import { toast } from "pc-os/overlay";
 import { isDark } from "pc-os/theme";
@@ -492,6 +491,12 @@ function selectedIds(): string[] {
 // Maps icon id → BoxHandle so marquee + keyboard nav can read rects.
 const iconControllers = new Map<string, BoxHandle>();
 
+// The active rubber-band rect (null = no gesture). Rendered by the <Marquee>
+// widget in the desktop scene, so the band lives in the desktop's local stacking
+// context (under all windows, per v1) — not a body-level float. Module-level: the
+// desktop is a singleton compartment + the gesture wiring lives at module scope.
+const [bandRect, setBandRect] = createSignal<MarqueeRect | null>(null);
+
 // ── DesktopIcon component ─────────────────────────────────────────────────────
 // `getPos` is a reactive accessor returning the current right/top position.
 // Its thunks are embedded in the style object so the renderer resolves them
@@ -751,31 +756,50 @@ function placeImported(paths: string[], point: { x: number; y: number }): void {
   });
 }
 
-function wireMarqueeFromLayer(startX: number, startY: number): void {
-  beginMarquee({
+// The marquee grid snap (CSS px) — the band corners snap to the 10px desktop cell
+// grid (v1 snapCell). The raw drag point stays unsnapped (snapPx:0 on beginDrag);
+// marqueeRect snaps both corners.
+const MARQUEE_SNAP = 10;
+
+// Read every icon's current rect as a marquee hit-test target. The desktop owns
+// its BoxHandles, so this reads its own inert numbers — nothing crosses a realm.
+function iconTargets(): MarqueeTarget[] {
+  const result: MarqueeTarget[] = [];
+  for (const [iconId, ctrl] of iconControllers) {
+    const r = ctrl.getBoundingClientRect();
+    result.push({ id: iconId, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
+  }
+  return result;
+}
+
+// Toggle every icon's selection to match the band's current hit-set.
+function applyMarqueeHits(rect: MarqueeRect): void {
+  const hitSet = new Set(marqueeHits(rect, iconTargets()));
+  for (const [iconId] of iconControllers) setSelected(iconId, hitSet.has(iconId));
+}
+
+// Rubber-band select on the bare desktop. Composes the host pointer drag source
+// (pc-os/pointer beginDrag — projects frozen numbers) with the inert Marquee
+// widget: each move recomputes the band rect, drives the <Marquee> band signal,
+// and re-selects intersecting icons; the band clears on pointerup/cancel.
+function wireMarqueeFromLayer(pointerId: number, startX: number, startY: number): void {
+  beginDrag({
+    pointerId,
     startX,
     startY,
     thresholdPx: 3,
-    snapPx: 10,
-    targets(): MarqueeTarget[] {
-      const result: MarqueeTarget[] = [];
-      for (const [iconId, ctrl] of iconControllers) {
-        const r = ctrl.getBoundingClientRect();
-        result.push({ id: iconId, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
-      }
-      return result;
+    onMove(p) {
+      const rect = marqueeRect(startX, startY, p.x, p.y, MARQUEE_SNAP);
+      setBandRect(rect);
+      applyMarqueeHits(rect);
     },
-    onUpdate(_rect, hitIds) {
-      const hitSet = new Set(hitIds);
-      for (const [iconId] of iconControllers) {
-        setSelected(iconId, hitSet.has(iconId));
-      }
+    onEnd(p) {
+      const rect = marqueeRect(startX, startY, p.x, p.y, MARQUEE_SNAP);
+      applyMarqueeHits(rect);
+      setBandRect(null);
     },
-    onEnd(hitIds) {
-      const hitSet = new Set(hitIds);
-      for (const [iconId] of iconControllers) {
-        setSelected(iconId, hitSet.has(iconId));
-      }
+    onCancel() {
+      setBandRect(null);
     },
   });
 }
@@ -982,7 +1006,7 @@ export function Chrome() {
     // deactivation), and start marquee.
     clearAllSelection();
     deactivateWindows();
-    wireMarqueeFromLayer(e.clientX, e.clientY);
+    wireMarqueeFromLayer(e.pointerId, e.clientX, e.clientY);
   };
 
   const handleLayerContextMenu = (e: {
@@ -1048,6 +1072,7 @@ export function Chrome() {
           );
         })
       }
+      <Marquee rect={bandRect} />
     </Box>
   );
 }

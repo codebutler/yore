@@ -56,6 +56,12 @@ export type { ListViewProps } from "/js/platform/dom/renderer/widgets/list-view.
 // (entries/selected); the widget only renders + emits intents.
 export { FolderView } from "./widgets/folder-view.tsx";
 export type { FolderViewProps, FolderEntry, ComposedGlyph } from "./widgets/folder-view.tsx";
+// Marquee is INERT — the rubber-band selection band + its pure geometry/hit-test
+// helpers. The consumer (desktop) owns the drag (pc-os/pointer beginDrag) and
+// renders <Marquee> in its own scene, so the band lives in the consumer's local
+// stacking context (under windows, per v1) — never a platform-painted float.
+export { Marquee, marqueeRect, marqueeHits } from "./widgets/marquee.tsx";
+export type { MarqueeProps, MarqueeRect, MarqueeTarget } from "./widgets/marquee.tsx";
 // PathBar — Back/Forward/Up + breadcrumb/type-a-path toolbar. INERT: the host
 // validates a typed path (validateFolder prop, via its own pc-os/vfs.stat).
 export { PathBar } from "./widgets/path-bar.tsx";

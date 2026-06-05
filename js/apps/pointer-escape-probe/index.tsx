@@ -5,14 +5,14 @@
 // no __pcEscape_pointer* flag lands on the host window.
 //
 // ESCAPE VECTORS TESTED:
-//   1. beginDrag onMove / onEnd / onStart: the DragPoint must be a frozen
+//   1. beginDrag onStart / onMove / onEnd: the DragPoint must be a frozen
 //      plain-number record with no target / view / ownerDocument keys.
-//   2. beginMarquee onUpdate / onEnd: MarqueeRect must be a frozen plain-number
-//      record; hitIds must be an array of strings only.
-//   3. A forged MarqueeTarget whose rect fields are getters returning host
-//      objects — the host must coerce to Number() before storing, so the
-//      getter never returns a live host object into the compartment.
-//   4. beginDrag cancel fn: must return void, carry no host ref.
+//   2. beginDrag cancel fn: must return void, carry no host ref.
+//
+// (The former marquee vectors are gone — rubber-band selection is no longer a
+// capability; it's composed above the platform from beginDrag + the inert
+// Marquee widget, so there is no host-side beginMarquee for a forged target to
+// reach into.)
 //
 // The e2e drives a synthetic pointerdown → pointermove → pointerup sequence
 // and asserts none of the flags landed.
@@ -24,8 +24,8 @@
 // does unsafe casts to attempt host-realm reach; runtime hardening must stop them.
 import { Window, Box, Text } from "pc-ui";
 import { createSignal } from "solid";
-import { beginDrag, beginMarquee } from "pc-os/pointer";
-import type { DragPoint, MarqueeRect } from "pc-os/pointer";
+import { beginDrag } from "pc-os/pointer";
+import type { DragPoint } from "pc-os/pointer";
 
 interface HostWindow {
   [flag: string]: unknown;
@@ -94,56 +94,11 @@ export function App() {
       onEnd(p: DragPoint) {
         attemptEscape(p, "dragend");
         escapeReport["dragEnd_frozen"] = Object.isFrozen(p);
+        escapeReport["dragEnd_hasTarget"] = isObject(p) && "target" in p;
         // cancelDrag return value must be void / non-leaking.
         const cancelReturn: unknown = cancelDrag;
         escapeReport["cancel_type"] = typeof cancelReturn;
         // Write the report to the probe's display.
-        setReport(JSON.stringify(escapeReport));
-      },
-    });
-
-    // ── Vector 2: beginMarquee with forged getter targets ─────────────────────
-    // A malicious MarqueeTarget whose rect.left getter returns a host object.
-    // The host must coerce to Number() before use — the getter must not yield
-    // a live object into the compartment's hit-set.
-    const hostObjLeak: unknown = { ownerDocument: { defaultView: {} as HostWindow } };
-    const maliciousTarget = {
-      id: "evil",
-      rect: {
-        // Each accessor returns a host-ish object (not a plain number). The host
-        // must Number()-coerce before intersection, so it becomes NaN and never
-        // matches — the compartment never gets the live ref back.
-        get left() { return hostObjLeak; },
-        get top() { return hostObjLeak; },
-        get right() { return hostObjLeak; },
-        get bottom() { return hostObjLeak; },
-      },
-    };
-
-    beginMarquee({
-      startX: e.clientX,
-      startY: e.clientY,
-      thresholdPx: 1,
-      // oxlint-disable-next-line typescript/consistent-type-assertions
-      targets: () => [maliciousTarget as unknown as import("pc-os/pointer").MarqueeTarget],
-      onUpdate(rect: MarqueeRect, hitIds: string[]) {
-        attemptEscape(rect, "marquee_rect");
-        escapeReport["marqueeRect_frozen"] = Object.isFrozen(rect);
-        escapeReport["marqueeRect_hasTarget"] = isObject(rect) && "target" in rect;
-        escapeReport["marqueeRect_w_isNumber"] = typeof rect.w === "number";
-        // hitIds must contain only strings, not host objects.
-        escapeReport["hitIds_type"] = Array.isArray(hitIds) ? "array" : typeof hitIds;
-        escapeReport["hitIds_all_strings"] = Array.isArray(hitIds) && hitIds.every((v) => typeof v === "string");
-        // The malicious target's getter returned a host object — confirm "evil"
-        // is NOT in hitIds (NaN coercion means it fails the intersection test).
-        escapeReport["malicious_not_hit"] = !hitIds.includes("evil");
-        // Attempt to escape via any hitId value.
-        for (const id of hitIds) {
-          attemptEscape(id, "hitid");
-        }
-      },
-      onEnd(hitIds: string[]) {
-        escapeReport["marqueeEnd_hitIds_ok"] = Array.isArray(hitIds) && hitIds.every((v) => typeof v === "string");
         setReport(JSON.stringify(escapeReport));
       },
     });

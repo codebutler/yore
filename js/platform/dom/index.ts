@@ -8,7 +8,6 @@
 // HOST realm (DOM allowed).
 import { realize, mountWidget, mountInBody } from "./renderer/renderer.ts";
 import { mountWindowHost } from "./renderer/mount-window-host.ts";
-import { openDialog } from "./dialog/dialog-host.tsx";
 import { openMenuAt } from "./dialog/menu-host.tsx";
 import { startVisual, stopVisual, currentVisualId } from "./surfaces/visual-manager.ts";
 import { viewportSize, onViewportResize } from "./input/viewport-engine.ts";
@@ -27,7 +26,6 @@ import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts
  */
 const domPlatform: Platform = {
   renderer: { realize, mountWidget, mountInBody, mountWindowHost, drawSurface: makeDrawSurface },
-  dialog: { openDialog },
   menu: { openMenuAt },
   visual: { startVisual, stopVisual, currentVisualId },
   input: {

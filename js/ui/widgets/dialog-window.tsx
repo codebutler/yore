@@ -1,8 +1,8 @@
 // DialogWindow — the INERT spec for a system dialog (alert/confirm/prompt/custom):
 // a modal/sheet Window holding the message body + a right-aligned action-button
-// row. Pure data — the host (js/platform/dom/dialog/dialog-host.tsx) realizes it
-// in a fresh shadow, drives the promise via DialogController, and wires the
-// capture-phase keys + initial focus + sheet glue. Faithful to v1
+// row. Pure data — the agnostic opener (js/runtime/dialog/dialog-host.ts) mounts it
+// via the renderer's mountWindowHost, drives the promise via DialogController, and
+// wires the capture-phase keys + initial focus + sheet glue. Faithful to v1
 // css/cb-dialog.css (body padding/font, the .cb-dialog-buttons row, the
 // .cb-dialog-btn[.primary] action sizing).
 //

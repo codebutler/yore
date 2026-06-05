@@ -252,7 +252,8 @@ export function App() {
     const name = await promptDialog("Folder name:", { title: "New Folder", defaultValue: suggested });
     if (name == null || name === "") return;
     try {
-      await mkdir(`${path()}/${name}`);
+      // Join without a double slash at root ("/" + name → "/name", not "//name").
+      await mkdir(path() === "/" ? `/${name}` : `${path()}/${name}`);
     } catch (err) {
       console.error("[filer] New Folder failed", err);
     }
@@ -274,24 +275,32 @@ export function App() {
   };
 
   const bgMenu = (x: number, y: number): void => {
-    // The view auto-refreshes via vfs.subscribe, so there's no manual Refresh
-    // item this slice — New Folder is the meaningful background action.
+    // New Folder is the only background action this slice, and it only makes sense
+    // where the current folder is writable — at the read-only root (the mount list:
+    // Apps/Home/Network/System) mkdir would EROFS, so offer no menu there.
+    if (!isWritablePath(path())) return;
     openContextMenu(x, y, [
       { label: "New Folder", icon: "px-folder-plus", onSelect: () => void newFolder() },
     ]);
   };
 
   const entryMenu = (entry: FolderEntry, x: number, y: number): void => {
-    openContextMenu(x, y, [
+    // Open is always available; the write actions are gated on writability —
+    // New Folder on the CURRENT folder, Move to Trash on the ENTRY (a read-only
+    // mount like /Apps can't be trashed). Omit rather than offer-then-EROFS.
+    const items: Parameters<typeof openContextMenu>[2] = [
       {
         label: "Open",
         icon: entry.type === "folder" ? "px-folder" : "px-external-link",
         onSelect: () => openEntry(entry),
       },
-      { separator: true },
-      { label: "New Folder", icon: "px-folder-plus", onSelect: () => void newFolder() },
-      { label: "Move to Trash", icon: "px-trash", onSelect: () => void trashEntry(entry) },
-    ]);
+    ];
+    const canNewFolder = isWritablePath(path());
+    const canTrash = isWritablePath(entry.path);
+    if (canNewFolder || canTrash) items.push({ separator: true });
+    if (canNewFolder) items.push({ label: "New Folder", icon: "px-folder-plus", onSelect: () => void newFolder() });
+    if (canTrash) items.push({ label: "Move to Trash", icon: "px-trash", onSelect: () => void trashEntry(entry) });
+    openContextMenu(x, y, items);
   };
 
   const status = (): string => {

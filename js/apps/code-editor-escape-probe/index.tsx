@@ -54,6 +54,10 @@ export function App() {
     }
     out["allFunctions"] = allFns;
     out["getValueIsString"] = typeof ctl.getValue() === "string";
+    // caret() returns a plain {line,col} of numbers — assert no host ref rides on it.
+    const c = ctl.caret();
+    out["caretPlainNumbers"] = typeof c.line === "number" && typeof c.col === "number" && Object.keys(c).length === 2;
+    attemptEscape(c, "caret");
     attemptEscape(ctl, "ctl");
     for (const k of Object.keys(ctl)) attemptEscape((ctl as unknown as Record<string, unknown>)[k], `m_${k}`);
     out["noOwnView"] = !("view" in ctl) && !("state" in ctl) && !("dom" in ctl);

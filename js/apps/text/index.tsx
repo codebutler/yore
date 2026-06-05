@@ -43,6 +43,8 @@ function wordCount(s: string): number {
   const t = s.trim();
   return t ? t.split(/\s+/).length : 0;
 }
+// v1 statusbar uses singular/plural ("1 word" / "2 words", "1 char" / "2 chars").
+const plural = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? "" : "s"}`;
 
 // v1 .text-body — full-size flex column (editor fills, statusbar pinned bottom).
 const BODY_STYLE: StyleObject = {
@@ -66,6 +68,7 @@ export function App() {
   const [path, setPath] = createSignal(null as string | null);
   const [content, setContent] = createSignal("");
   const [edited, setEdited] = createSignal(false);
+  const [lineCol, setLineCol] = createSignal({ line: 1, col: 1 });
 
   // The CodeEditor mounts once; its controller arrives ASYNCHRONOUSLY (CM lazy-
   // loads). A file load before the controller is ready stashes its text in
@@ -88,6 +91,7 @@ export function App() {
     setPath(p);
     setEdited(seedEdited);
     applyDoc(body);
+    setLineCol(ctl ? ctl.caret() : { line: 1, col: 1 });
   }
 
   // Launch: each launch is its OWN window (NOT singleton — v1 parity: launching
@@ -173,11 +177,14 @@ export function App() {
           }}
           onChange={onChange}
           onUserEdit={() => { if (!edited()) setEdited(true); }}
+          onSelectionChange={() => { if (ctl) setLineCol(ctl.caret()); }}
         />
         <Statusbar selectable>
-          <Text style={STAT_STYLE}>{() => `${wordCount(content())} words`}</Text>
+          <Text style={STAT_STYLE}>{() => `Line ${lineCol().line}, Col ${lineCol().col}`}</Text>
           <Text style={SEP_STYLE}>·</Text>
-          <Text style={STAT_STYLE}>{() => `${content().length} chars`}</Text>
+          <Text style={STAT_STYLE}>{() => plural(wordCount(content()), "word")}</Text>
+          <Text style={SEP_STYLE}>·</Text>
+          <Text style={STAT_STYLE}>{() => plural(content().length, "char")}</Text>
         </Statusbar>
       </Box>
     </Window>

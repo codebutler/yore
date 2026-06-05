@@ -126,6 +126,11 @@ function buildEditor(
       suppress = false;
     },
     exec: (command: string, value?: string) => {
+      // Focus first so the command runs against the editor's selection (v1
+      // page: editor.focus(); execCommand(…)). A toolbar BUTTON already kept
+      // focus (mousedown→preventDefault), so this is a no-op there; a SELECT
+      // lost focus to its option menu, so this restores it before the command.
+      el.focus();
       doc.execCommand(command, false, value);
       fireChange();
     },

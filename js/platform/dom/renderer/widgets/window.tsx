@@ -229,6 +229,11 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     sticky: c.sticky,
     alwaysOnTop: c.alwaysOnTop,
     minimized: props.minimized === true,
+    // Task-button capability flags carried as DATA (the taskbar reads these off
+    // the entry, never a frame el / DOM attr) — mirror the realized chrome.
+    canMinimize: c.showMinimize,
+    canMaximize: c.showMaximize,
+    canClose: c.showClose,
     onActivate: props.onActivate,
     onDeactivate: props.onDeactivate,
     // Expose the local close() so window-manager.closeWindow(key) can trigger

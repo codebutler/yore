@@ -75,6 +75,13 @@ export interface WindowEntry {
   appId?: string;
   /** True while this window has an unacknowledged attention request (taskbar pulse). */
   attention?: boolean;
+  /** Whether the task-button context menu offers Minimize/Maximize/Close — the
+   *  realized chrome's showMinimize/showMaximize/showClose (titlebar present, the
+   *  matching no* flag not set, not a cluster subordinate). Data only; the Window
+   *  widget populates them so the taskbar never reads a frame el for the flags. */
+  canMinimize?: boolean;
+  canMaximize?: boolean;
+  canClose?: boolean;
 }
 
 // ── Registry + stack state ─────────────────────────────────────────────────

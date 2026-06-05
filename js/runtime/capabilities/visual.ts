@@ -93,7 +93,7 @@ export function mount(opts: VisualMountOpts): VisualSurface {
   // Start the visual via visual-manager.ts — same path launch-visual.ts uses.
   // The stopFn here is a no-op because the canvas lifecycle is owned by this
   // VisualSurface (unmount() tears it down), not by visual-manager's stop().
-  const canvas = activePlatform().visual.startVisual("chrome-desktop", kind, () => {
+  const canvas = activePlatform().renderer.startVisual("chrome-desktop", kind, () => {
     // Called by visual-manager if another visual displaces this one.
     resizeListeners.length = 0;
     ro.disconnect();
@@ -152,7 +152,7 @@ export function mount(opts: VisualMountOpts): VisualSurface {
       unmounted = true;
       ro.disconnect();
       resizeListeners.length = 0;
-      activePlatform().visual.stopVisual();
+      activePlatform().renderer.stopVisual();
     },
   };
 }

@@ -8,13 +8,11 @@
 // never leak into the contract.
 import type { Renderer } from "./renderer.ts";
 import type { MenuHost } from "./dialog.ts";
-import type { VisualHost } from "./surfaces.ts";
 import type { InputHost } from "./input.ts";
 import type { WindowingHost } from "./windowing.ts";
 
 export type { Renderer, RenderNode, RenderSurface, CssScope, FloatHandle, WindowHostHandle } from "./renderer.ts";
 export type { MenuHost, DialogConfig, DialogButton, DialogButtonVariant, OpenMenuOpts, PopupKind, MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "./dialog.ts";
-export type { VisualHost } from "./surfaces.ts";
 export type { InputHost, ViewportSize, DragPoint, MarqueeRect, MarqueeTarget, DragOpts, MarqueeOpts, KeyEvent } from "./input.ts";
 export type { WindowingHost, Geometry, WindowRect, DragBridge } from "./windowing.ts";
 
@@ -28,7 +26,6 @@ export type { WindowingHost, Geometry, WindowRect, DragBridge } from "./windowin
 export interface Platform {
   readonly renderer: Renderer;
   readonly menu: MenuHost;
-  readonly visual: VisualHost;
   readonly input: InputHost;
   readonly windowing: WindowingHost;
 }

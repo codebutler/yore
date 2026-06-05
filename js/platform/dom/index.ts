@@ -25,9 +25,8 @@ import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts
  * js/platform/dom/ and are bound here against their platform/contract interfaces.
  */
 const domPlatform: Platform = {
-  renderer: { realize, mountWidget, mountInBody, mountWindowHost, drawSurface: makeDrawSurface },
+  renderer: { realize, mountWidget, mountInBody, mountWindowHost, drawSurface: makeDrawSurface, startVisual, stopVisual, currentVisualId },
   menu: { openMenuAt },
-  visual: { startVisual, stopVisual, currentVisualId },
   input: {
     viewportSize, onViewportResize,
     beginDrag, beginMarquee,

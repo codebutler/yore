@@ -99,4 +99,17 @@ export interface Renderer {
    * separate service. A non-DOM backend substitutes its own native input.
    */
   drawSurface(ctx: CanvasRenderingContext2D): DrawSurface;
+  // ── Full-window visual mount (wallpaper / screensaver) ─────────────────────
+  // A visual is a full-window canvas mounted at a background/saver z-band — a
+  // specialization of the mount-at-z host-I/O. Mutually exclusive (starting one
+  // stops the prior). The DOM impl (js/platform/dom/surfaces/) owns the canvas +
+  // grid-hide + DPR resize; a non-DOM backend provides its own surface.
+  // (FUTURE: express as mountInBody(a Canvas spec) + js/runtime mutual-exclusion
+  // policy, once the visual draw-loop is driven by the Canvas primitive.)
+  /** Start a visual; returns the host drawing surface. `stopFn` runs if displaced. */
+  startVisual(id: string, kind: "wallpaper" | "saver", stopFn: () => void): HTMLCanvasElement;
+  /** Stop the active visual (restores the default background). */
+  stopVisual(): void;
+  /** The active visual's id, or null. */
+  currentVisualId(): string | null;
 }

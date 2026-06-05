@@ -83,9 +83,10 @@ export interface WindowHandle {
 
 /**
  * The residual windowing SERVICE — the SHARED, not-per-window host concerns the
- * agnostic WM policy reaches for: the modal scrim, the document drag hit-test, and
- * the sheet slide. Per-window control (z/active/geometry/measure/minimize/sheet
- * glue/…) is NOT here — it lives on the WindowHandle a realized Window yields. The
+ * agnostic WM policy reaches for: the modal scrim + the document drag hit-test.
+ * Per-window control (z/active/geometry/measure/minimize/slide/sheet glue/…) is
+ * NOT here — it lives on the WindowHandle a realized Window yields (the sheet
+ * slide is now handle.slideTo, no longer a keyed service method). The
  * key→el registry it all sits on is PRIVATE to the DOM impl (js/platform/dom/
  * windowing/windows.ts register/hostEl) — the realizer + the drag/scrim use it
  * directly; NO el-typed method is on this agnostic contract, and no DOM type
@@ -93,8 +94,6 @@ export interface WindowHandle {
  */
 export interface WindowingHost {
   unregister(key: string): void;
-  /** Slide a window's left/top to `pos` over durationMs (sheet → parent). */
-  slideWindowTo(key: string, pos: { left: number; top: number }, durationMs: number): void;
   pushScrim(id: string, parentKey: string | null, z: number, onDismiss?: () => void): void;
   popScrim(id: string): void;
   installDragBridge(b: DragBridge): void;

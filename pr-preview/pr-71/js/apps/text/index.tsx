@@ -4,23 +4,29 @@
 //   • a draft is created (or restored) at launch; the titlebar shows the file
 //     glyph + non-uppercased filename (the reactive `label` accessor)
 //   • the first USER edit flips `edited` → the red close-button tint (`dirty`)
-//   • the title click opens the document menu (New / Open… / Recents / Save… /
-//     Duplicate), wired to the facade
+//   • the title click opens the document menu (New / Open… / Recents / Undo /
+//     Redo / Save… / Duplicate), wired to the facade
+//   • edits coalesce into one debounced VFS write (400ms); closing flushes
+//   • an external Filer rename/move updates the title + path + language live
+//     (followById on the file's inode); non-writable files open read-only
 //   • closing an edited draft prompts to delete it; an untouched draft closes
 //     silently (confirmClose / cleanupOnClose)
 //
 // Matches v1 js/apps/text: a CodeMirror editor (the CodeEditor widget — plain
-// text, no language) fills the window above a <cb-statusbar> with live counts.
-// The editor mounts once; a file load drives content through the controller's
-// setValue (suppressed, so it never trips dirty), and onUserEdit/onChange carry
-// only LOCAL edits. DEFERRED (noted): the caret "Line N, Col N" status field
-// (onSelectionChange + a caret read); inline double-click rename (host Window
-// wiring — Save… promotes meanwhile); the markdown/html preview pane + splitter;
-// collab (share.js / Yjs).
+// text, or markdown/html highlighting by extension) fills the window above a
+// <cb-statusbar> with live Line/Col + word/char counts. The editor mounts once;
+// a file load drives content through the controller's setValue (suppressed, so
+// it never trips dirty), and onUserEdit/onChange carry only LOCAL edits.
+// DEFERRED (backlog-gated): the markdown/html preview pane + splitter + eye-
+// toggle (#27); inline double-click rename (host Window wiring — Save… promotes
+// meanwhile); Move…/Export menu items (need a pc-os move/exporter facade);
+// collab (share.js / Yjs — no network + #35 harness); followById onGone
+// hide-on-delete (pc-os/lifecycle quits the whole app, not one window).
 import { Window, Box, Text, CodeEditor, Statusbar } from "pc-ui";
 import { createSignal } from "solid";
 import type { CodeEditorController, CodeEditorLanguage, StyleObject } from "pc-ui";
-import { readBlob, write } from "pc-os/vfs";
+import { readBlob, write, stat, followById, isWritablePath } from "pc-os/vfs";
+import { timeout } from "pc-os/time";
 import { openMenu } from "pc-os/menu";
 import type { MenuEntry } from "pc-os/menu";
 import * as docs from "pc-os/documents";
@@ -33,6 +39,9 @@ const CFG: DocumentConfig = {
   folderIcon: "file-text",
   draftBody: { type: "txt", creator: "text", body: "" },
 };
+
+// Edits coalesce into one VFS write after this idle gap (v1 SAVE_DEBOUNCE_MS).
+const SAVE_DEBOUNCE_MS = 400;
 
 // Resolve a possibly-null path to its filename, falling back to "Untitled" for
 // the window label and recent-list rows when no file is open yet.
@@ -68,7 +77,7 @@ const BODY_STYLE: StyleObject = {
 // to fill (override the widget's height:100% with flex-grow in this column).
 const EDITOR_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", height: "auto" };
 const STAT_STYLE: StyleObject = { fontVariantNumeric: "tabular-nums" };
-const SEP_STYLE: StyleObject = { opacity: 0.45, padding: "0 4px" };
+const SEP_STYLE: StyleObject = { opacity: 0.45, padding: "0 2px" };
 
 export function App() {
   // vendor/solid/solid.mjs is @ts-nocheck; createSignal has no visible generic,
@@ -80,11 +89,12 @@ export function App() {
   const [lineCol, setLineCol] = createSignal({ line: 1, col: 1 });
 
   // The CodeEditor mounts once; its controller arrives ASYNCHRONOUSLY (CM lazy-
-  // loads). A file load before the controller is ready stashes its text in
-  // pendingDoc, applied when controllerRef fires.
+  // loads). A file load before the controller is ready stashes its text/lang/
+  // read-only in the pending* fields, applied when controllerRef fires.
   let ctl: CodeEditorController | null = null;
   let pendingDoc: string | null = null;
   let pendingLang: CodeEditorLanguage | undefined;
+  let pendingReadOnly: boolean | undefined;
   const applyDoc = (text: string): void => {
     if (ctl) ctl.setValue(text);
     else pendingDoc = text;
@@ -93,8 +103,40 @@ export function App() {
     if (ctl) ctl.setLanguage(lang);
     else pendingLang = lang;
   };
+  const applyReadOnly = (p: string): void => {
+    const ro = !isWritablePath(p);
+    if (ctl) ctl.setReadOnly(ro);
+    else pendingReadOnly = ro;
+  };
+
+  // Save debounce — coalesce keystrokes into one write after SAVE_DEBOUNCE_MS
+  // idle. flushSave forces the pending write out immediately (on close).
+  let saveCancel: (() => void) | null = null;
+  const scheduleSave = (p: string, v: string): void => {
+    saveCancel?.();
+    saveCancel = timeout(SAVE_DEBOUNCE_MS, () => {
+      saveCancel = null;
+      void write(p, { type: "txt", creator: "text", body: v });
+    });
+  };
+  const flushSave = (): void => {
+    if (!saveCancel) return;
+    saveCancel();
+    saveCancel = null;
+    const p = path();
+    if (p && isWritablePath(p)) void write(p, { type: "txt", creator: "text", body: content() });
+  };
+
+  // followById on the open file's inode — an EXTERNAL Filer rename/move (the
+  // inode survives; the path changes) refreshes the title (via the reactive
+  // label over path()), the editor language, and writability. onGone (external
+  // delete) is deferred: pc-os/lifecycle quits the whole app, and there is no
+  // per-window close seam to hide just this window yet.
+  let unfollow: (() => void) | null = null;
 
   async function load(p: string, seedEdited = false): Promise<void> {
+    unfollow?.();
+    unfollow = null;
     let body = "";
     try {
       body = await (await readBlob(p)).text();
@@ -106,7 +148,25 @@ export function App() {
     setEdited(seedEdited);
     applyDoc(body);
     applyLang(langForPath(p));
+    applyReadOnly(p);
     setLineCol(ctl ? ctl.caret() : { line: 1, col: 1 });
+    ctl?.focus();
+    // Subscribe by inode so an external rename/move keeps the title in sync.
+    try {
+      const s = await stat(p);
+      const id = s?.id;
+      if (id != null) {
+        unfollow = followById(id, {
+          onPath: (np: string) => {
+            setPath(np);
+            applyLang(langForPath(np));
+            applyReadOnly(np);
+          },
+        });
+      }
+    } catch {
+      /* stat failed — no external-rename tracking for this file */
+    }
   }
 
   // Launch: each launch is its OWN window (NOT singleton — v1 parity: launching
@@ -121,13 +181,12 @@ export function App() {
   })();
 
   // onChange fires only on LOCAL edits (CM suppresses programmatic setValue), so
-  // it owns the live counts + persist. No compartment timers → persist
-  // fire-and-forget per edit so a reload restores (a pc-os/time debounce is a
-  // follow-up). onUserEdit (the input/delete subset) flips the dirty flag.
+  // it owns the live counts + the debounced persist. onUserEdit (the input/delete
+  // subset) flips the dirty flag. Read-only / non-writable files never persist.
   const onChange = (v: string): void => {
     setContent(v);
     const p = path();
-    if (p) void write(p, { type: "txt", creator: "text", body: v });
+    if (p && isWritablePath(p)) scheduleSave(p, v);
   };
 
   const doNew = async (): Promise<void> => load(await docs.createDraft(CFG));
@@ -142,9 +201,13 @@ export function App() {
       setEdited(false);
     }
   };
+  // Duplicate inherits the source dirty flag (v1 document-window.js:271-295): a
+  // duplicate of a dirty draft opens edited, so closing it prompts/trashes
+  // instead of silently hard-deleting (an untouched draft is deleted on close).
   const doDuplicate = async (): Promise<void> => {
+    const wasDirty = edited();
     const p = await docs.duplicate(CFG, path());
-    if (p) await load(p);
+    if (p) await load(p, wasDirty);
   };
 
   function openTitleMenu(e: MouseEvent): void {
@@ -154,13 +217,17 @@ export function App() {
     const items: MenuEntry[] = [
       { label: "New", onSelect: () => void doNew() },
       { label: "Open…", onSelect: () => void doOpen() },
+      {
+        label: "Recents",
+        disabled: recents.length === 0,
+        onSelect: () => {}, // submenu parent — the flyout, not a click action
+        items: recents.slice(0, 10).map((r) => ({ label: fileLabel(r), onSelect: () => void load(r) })),
+      },
+      { separator: true },
+      { label: "Undo", disabled: !ctl?.canUndo(), onSelect: () => ctl?.undo() },
+      { label: "Redo", disabled: !ctl?.canRedo(), onSelect: () => ctl?.redo() },
+      { separator: true },
     ];
-    if (recents.length) {
-      items.push({ separator: true });
-      // Flat items (the menu has no submenus yet) — recents as basename rows.
-      for (const r of recents.slice(0, 10)) items.push({ label: fileLabel(r), onSelect: () => void load(r) });
-    }
-    items.push({ separator: true });
     if (draft) items.push({ label: "Save…", disabled: !p, onSelect: () => void doSave() });
     items.push({ label: "Duplicate", disabled: !p, onSelect: () => void doDuplicate() });
     openMenu({ x: e.clientX, y: e.clientY, items });
@@ -176,7 +243,10 @@ export function App() {
       label={() => fileLabel(path())}
       dirty={() => edited()}
       onTitleClick={openTitleMenu}
-      onBeforeClose={() => docs.confirmClose(CFG, path(), edited())}
+      onBeforeClose={() => {
+        flushSave();
+        return docs.confirmClose(CFG, path(), edited());
+      }}
       onClose={() => void docs.cleanupOnClose(CFG, path(), edited())}
     >
       <Box style={BODY_STYLE}>
@@ -193,6 +263,11 @@ export function App() {
               c.setLanguage(pendingLang);
               pendingLang = undefined;
             }
+            if (pendingReadOnly !== undefined) {
+              c.setReadOnly(pendingReadOnly);
+              pendingReadOnly = undefined;
+            }
+            c.focus();
           }}
           onChange={onChange}
           onUserEdit={() => { if (!edited()) setEdited(true); }}

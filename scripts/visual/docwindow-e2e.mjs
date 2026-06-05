@@ -29,13 +29,13 @@ try {
   await page.goto(`${BASE}/index.html`, { waitUntil: "networkidle" }); await page.waitForTimeout(800);
 
   await page.evaluate(async () => {
-    globalThis.__h = await globalThis.__pcBoot.launchApp("doc-probe");
+    await globalThis.__pcBoot.launchApp("doc-probe");
     await new Promise(r => setTimeout(r, 150));
   });
 
   // Read the titlebar state out of the app's shadow root.
   const read = () => page.evaluate(() => {
-    const root = globalThis.__h.shadowRoot;
+    const root = globalThis.__pcBoot.winRoot("[data-window-body]");
     const frame = root.querySelector("[data-wm-key]");
     const zone = root.querySelector("[data-document-title]");
     const label = root.querySelector("[data-title-label]");
@@ -51,7 +51,7 @@ try {
     };
   });
   const clickBody = (text) => page.evaluate((t) => {
-    const root = globalThis.__h.shadowRoot;
+    const root = globalThis.__pcBoot.winRoot("[data-window-body]");
     const btn = [...root.querySelectorAll('[role="button"]')].find(b => (b.textContent || "").includes(t));
     if (btn) btn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     return !!btn;
@@ -74,7 +74,7 @@ try {
   // Hover the close button so the red X glyph (opacity 0 until hover, v1 parity)
   // shows in the capture — making the dirty tint unmistakable in the diff.
   const closeC = await page.evaluate(() => {
-    const c = globalThis.__h.shadowRoot.querySelector('[data-chrome="close"]');
+    const c = globalThis.__pcBoot.winRoot("[data-window-body]").querySelector('[data-chrome="close"]');
     const r = c.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   });
@@ -92,7 +92,7 @@ try {
 
   // --- 4. single click → onTitleClick after the 250ms defer -----------------
   logs.length = 0;
-  await page.evaluate(() => globalThis.__h.shadowRoot.querySelector("[data-document-title]").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await page.evaluate(() => globalThis.__pcBoot.winRoot("[data-window-body]").querySelector("[data-document-title]").dispatchEvent(new MouseEvent("click", { bubbles: true })));
   await page.waitForTimeout(330);
   // The sandbox console prefixes app logs with the app id ("[doc-probe] …"), so
   // match by substring rather than exact equality.
@@ -102,7 +102,7 @@ try {
   // --- 5. double click pre-empts the menu, fires onTitleDoubleClick ---------
   logs.length = 0;
   await page.evaluate(() => {
-    const z = globalThis.__h.shadowRoot.querySelector("[data-document-title]");
+    const z = globalThis.__pcBoot.winRoot("[data-window-body]").querySelector("[data-document-title]");
     z.dispatchEvent(new MouseEvent("click", { bubbles: true }));   // arms the 250ms timer
     z.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); // must cancel it
   });

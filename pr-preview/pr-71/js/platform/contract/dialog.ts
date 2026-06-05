@@ -57,10 +57,10 @@ export interface OpenMenuOpts {
   onClose?: () => void;
 }
 
-/** Modal/sheet dialogs. Resolves to the chosen button value / cancel value. */
-export interface DialogHost {
-  openDialog(cfg: DialogConfig): Promise<unknown>;
-}
+// DialogHost is GONE: a dialog is an agnostic composition of the inert DialogWindow
+// spec + the renderer's mountWindowHost + the DialogController session — see
+// js/runtime/dialog/dialog-host.ts. DialogConfig/DialogButton stay here as the
+// shared inert vocabulary the opener + the pc-os/dialog facade both reference.
 
 /** Menus / context menus / flyouts opened at a point. Returns a close handle. */
 export interface MenuHost {

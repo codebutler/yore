@@ -94,12 +94,10 @@ export interface ChromeHandle {
  * dialog) mounts into one of these; `dispose` tears down the mount + removes the
  * host. `focusWithin` focuses the first element matching a plain CSS selector
  * inside the mount (dialog initial focus) — the agnostic layer never touches the
- * realized shadow/node. (`host` is a transitional debug-only el handed to
- * launchApp's e2e return; it drops once those e2es query via the renderer-agnostic
- * page.locator path.)
+ * realized shadow/node. No DOM type crosses this handle: it speaks only in plain
+ * selector strings, booleans, and void.
  */
 export interface WindowHostHandle {
-  host: HTMLElement;
   /** Focus (and optionally select) the first element matching `selector` within
    *  the mount; returns whether one was found. Plain string in, boolean out. */
   focusWithin(selector: string, opts?: { select?: boolean }): boolean;

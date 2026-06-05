@@ -64,9 +64,9 @@ import { installKeyboardBroker, pushHandler, type KeyEvent } from "/js/runtime/c
 // launch-stacking bug where repeated clicks open N orphaned windows that share
 // the same WM slot (the new registration overwrites the map key but the old DOM
 // node is never removed).
-const pendingLaunches = new Map<string, Promise<HTMLElement>>();
+const pendingLaunches = new Map<string, Promise<void>>();
 
-async function launchApp(id: string): Promise<HTMLElement> {
+async function launchApp(id: string): Promise<void> {
   // Singleton dedup keyed by the app's MACHINE id (appId), NEVER a human title.
   // A title is a display string that can differ from the window's own `title`
   // prop (calc's manifest title "Calculator" vs its window title "Calc"), so the
@@ -78,11 +78,7 @@ async function launchApp(id: string): Promise<HTMLElement> {
   if (existing) {
     if (existing.minimized) restoreWindow(existing.instanceKey);
     else activate(existing.instanceKey);
-    // The realized frame lives in the WindowingHost registry (not on the WM
-    // entry); resolve it by instanceKey to return the app's host element.
-    const el = activePlatform().windowing.hostEl(existing.instanceKey);
-    const sr = el?.getRootNode();
-    return (sr instanceof ShadowRoot && sr.host instanceof HTMLElement) ? sr.host : (el ?? document.createElement("div"));
+    return;
   }
   // In-flight guard: a second launch while the first is still loading (pre-mount,
   // so not yet registered) reuses the same pending promise — otherwise a
@@ -99,26 +95,25 @@ async function launchApp(id: string): Promise<HTMLElement> {
 // Mount a fresh app window (launchApp owns dedup). Loads the app in a SES
 // compartment + mounts its widget tree into a per-window shadow root via the
 // shared mountWindowHost window-backend primitive.
-async function mountAppWindow(id: string): Promise<HTMLElement> {
+async function mountAppWindow(id: string): Promise<void> {
   const { App } = await loadApp(id);
   // App() runs in the compartment and returns an inert spec; the system wraps a
   // bare return (a Window / For / Canvas) in an implicit AppRoot({ id }) so the
   // app context + theme-var scope is always present (an app that returns an
   // explicit AppRoot is left untouched — see implicitlyWrap). mountWindowHost's
   // realize() (host-realm) turns the spec into DOM inside a fresh body-level
-  // shadow host. No DOM node crosses the membrane.
+  // shadow host. No DOM node crosses the membrane — the mount handle is opaque.
   // App()'s return crosses the SES membrane typed `unknown`; it is an inert
   // WidgetTree (a Window/For/Canvas spec) — implicitlyWrap + realize treat it
   // structurally, so the cast is the membrane seam, not a behavioral assumption.
   // oxlint-disable-next-line typescript/consistent-type-assertions
-  const { host } = await activePlatform().renderer.mountWindowHost(() => implicitlyWrap(App() as WidgetTree, id));
+  await activePlatform().renderer.mountWindowHost(() => implicitlyWrap(App() as WidgetTree, id));
   // Tag every window this app registered with its app id so the task-button's
   // appPath lookup (windows() below) can match by id instead of title.
   // mountWidget is synchronous — all registerWindow calls fired during the mount.
   for (const e of listWindows()) {
     if (!e.appId) e.appId = id;
   }
-  return host;
 }
 
 // E2e helper: launch a probe app with the ELEVATED chrome module-map (same caps a
@@ -126,7 +121,7 @@ async function mountAppWindow(id: string): Promise<HTMLElement> {
 // Used exclusively by the escape-e2e and capability probe e2es — not exposed to
 // production paths. The elevated caps live in the compartment; they do NOT leak
 // onto __pcBoot itself (only the loader function does).
-async function launchChromeApp(id: string): Promise<HTMLElement> {
+async function launchChromeApp(id: string): Promise<void> {
   const exports = await loadCompartmentModule({
     id,
     entryPath: `/js/apps/${id}/index.tsx`,
@@ -141,8 +136,7 @@ async function launchChromeApp(id: string): Promise<HTMLElement> {
   // Same shared window-backend primitive mountAppWindow uses (attachShadow +
   // reset sheet + emotion + mountWidget, all internal) — no manual DOM here.
   // oxlint-disable-next-line typescript/consistent-type-assertions
-  const h = await activePlatform().renderer.mountWindowHost(() => implicitlyWrap(App() as WidgetTree, id));
-  return h.host;
+  await activePlatform().renderer.mountWindowHost(() => implicitlyWrap(App() as WidgetTree, id));
 }
 
 // Debug hook for e2e acceptance: SES rejects dynamic import() expressions in

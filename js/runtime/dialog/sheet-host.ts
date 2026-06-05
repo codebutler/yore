@@ -13,6 +13,7 @@
 // dim div it creates + repositions each frame (a WM scrim sizes once and can't
 // follow a parent drag).
 import { windowHandle } from "/js/runtime/chrome-host/window-manager/index.ts";
+import type { WindowHandle } from "/js/platform/contract/windowing.ts";
 
 const SLIDE_MS = 180;
 // Sheet reveal: it emerges from BEHIND the parent titlebar — starts hidden above
@@ -43,9 +44,14 @@ function clamp(v: number, lo: number, hi: number): number {
  * removes the dim, and slides the parent back to its original position.
  */
 export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: () => void): () => void {
-  const parent = windowHandle(parentKey);
-  const sheet = windowHandle(sheetKey);
-  if (!parent || !sheet) return () => {};
+  const parentH = windowHandle(parentKey);
+  const sheetH = windowHandle(sheetKey);
+  if (!parentH || !sheetH) return () => {};
+  // Non-optional aliases so the rAF `sync` closure sees them as definitely present
+  // (TS control-flow narrowing of the guarded consts does not reach into a nested
+  // function body).
+  const parent: WindowHandle = parentH;
+  const sheet: WindowHandle = sheetH;
 
   const origLeft = parseFloat(parent.readGeometry().left) || parent.offsetLeft();
   const origTop = parseFloat(parent.readGeometry().top) || parent.offsetTop();
@@ -80,9 +86,9 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
   });
 
   function sync(): void {
-    const p = parent!.measure();
-    const tbH = parent!.titlebarHeight();
-    const s = sheet!.measure();
+    const p = parent.measure();
+    const tbH = parent.titlebarHeight();
+    const s = sheet.measure();
     const sw = s.width;
     const sh = s.height;
     const vw = window.innerWidth || 1024;
@@ -102,7 +108,7 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
       const idealLeft = clamp(origLeft, MARGIN, waRight - MARGIN - p.width);
       const idealTop = clamp(origTop, MARGIN, waBottom - MARGIN - tbH - sh);
       if (Math.round(idealLeft) !== Math.round(origLeft) || Math.round(idealTop) !== Math.round(origTop)) {
-        parent!.slideTo({ left: Math.round(idealLeft), top: Math.round(idealTop) }, SLIDE_MS);
+        parent.slideTo({ left: Math.round(idealLeft), top: Math.round(idealTop) }, SLIDE_MS);
       }
       positioned = true;
     }
@@ -110,9 +116,9 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
     // Sheet centered horizontally on the parent, resting just below its
     // titlebar. `top` always tracks the parent (so a parent drag moves the pair);
     // the reveal rides ON TOP via `transform`, so the two never fight.
-    const pLeft = parseFloat(parent!.readGeometry().left) || p.left;
-    const pTop = parseFloat(parent!.readGeometry().top) || p.top;
-    sheet!.applyGeometry({
+    const pLeft = parseFloat(parent.readGeometry().left) || p.left;
+    const pTop = parseFloat(parent.readGeometry().top) || p.top;
+    sheet.applyGeometry({
       left: `${Math.round(pLeft + p.width / 2 - sw / 2)}px`,
       top: `${Math.round(pTop + tbH)}px`,
     });
@@ -124,7 +130,7 @@ export function attachSheetGlue(sheetKey: string, parentKey: string, onDismiss: 
     if (entryStart !== null) {
       const t = Math.min(1, (performance.now() - entryStart) / SHEET_ENTRY_MS);
       const hidden = (1 - easeOutCubic(t)) * sh;
-      sheet!.setReveal(t < 1 ? hidden : null);
+      sheet.setReveal(t < 1 ? hidden : null);
     }
 
     rafId = requestAnimationFrame(sync);

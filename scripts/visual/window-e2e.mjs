@@ -146,8 +146,11 @@ try {
       await new Promise((r) => setTimeout(r, 30)); // let the deferred wiring + pushModal run
       return globalThis.__pcBoot.winRoot("[data-wm-key]");
     });
-    const scrimExists = await page.evaluate(() => !!document.querySelector("[data-modal-scrim]"));
-    check("Modal scrim element is created (body-level)", scrimExists);
+    // window-probe's modal is a SHEET (sheet={{instanceKey:"probe-base"}}), so its
+    // backdrop is the body-level [data-sheet-dim] over the parent body — NOT a
+    // desktop [data-modal-scrim] (which only a PARENTLESS modal gets). Accept either.
+    const scrimExists = await page.evaluate(() => !!document.querySelector("[data-modal-scrim],[data-sheet-dim]"));
+    check("Modal backdrop element is created (sheet dim / desktop scrim)", scrimExists);
 
     const rect = (sel) => modalHost.evaluate((h, s) => {
       const el = h.querySelector(s);

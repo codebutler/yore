@@ -18,7 +18,6 @@
 import { activePlatform } from "/js/platform/contract/index.ts";
 import { DialogWindow } from "/js/ui/widgets/dialog-window.tsx";
 import { closeWindow, activeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
-import { attachSheetGlue } from "/js/runtime/dialog/sheet-host.ts";
 import { createDialogSession, type DialogSurface } from "/js/runtime/chrome-host/dialog-controller.ts";
 import type { DialogConfig } from "/js/platform/contract/dialog.ts";
 
@@ -34,16 +33,17 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
 
     let host: { focusWithin(selector: string, opts?: { select?: boolean }): boolean; dispose: () => void } | null = null;
     let offKeys: (() => void) | null = null;
-    let sheetTeardown: (() => void) | null = null;
 
     // The DOM teardown the agnostic DialogController drives on settle. The mount
     // host (from renderer.mountWindowHost) disposes the Solid root AND removes the
     // host div in one dispose(), so disposeMount covers removeHost (a no-op).
     // closeWindow triggers the WM teardown (onBeforeClose guard, popModal,
     // unregister, el.remove, onClose); onClose → settle is then a session no-op.
+    // detachSheet is a no-op: the sheet glue is now owned by the WM (the injected
+    // sheet attacher glues on register, popModal tears it down at close-start).
     const surface: DialogSurface = {
       offKeys: () => offKeys?.(),
-      detachSheet: () => sheetTeardown?.(),
+      detachSheet: () => {},
       closeWindow: () => closeWindow(key),
       disposeMount: () => host?.dispose(),
       removeHost: () => {},
@@ -74,12 +74,10 @@ export function openDialog(cfg: DialogConfig): Promise<unknown> {
     void activePlatform().renderer.mountWindowHost(() => winSpec).then((h) => {
       host = h;
 
-      // Sheet glue: body-only dim + one-time parent slide + per-rAF follow + parent
-      // body inert. Runs after mount so the WM-registered els resolve. The sheet is
-      // NOT a WM-scrim modal — pushModal skips the scrim for parentKey-set entries.
-      if (parentKey) {
-        sheetTeardown = attachSheetGlue(key, parentKey, () => settle(cfg.cancelValue));
-      }
+      // Sheet glue (body-only dim + parent slide + reveal + body inert) is wired by
+      // the WM's injected sheet attacher when the dialog Window registered (its
+      // `sheet` prop set entry.sheetParent) — no per-dialog call here. The sheet's
+      // dim-dismiss routes through the Window's onScrimDismiss (= settle(cancel)).
 
       // Esc → cancel, Enter → accept (the value decision lives in the session).
       // Capture-phase document listener so it wins over app handlers while up.

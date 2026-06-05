@@ -61,6 +61,11 @@ export interface WindowEntry {
   // Activation lifecycle hooks (Window widget props onActivate/onDeactivate).
   onActivate?: () => void;
   onDeactivate?: () => void;
+  /** Sheet windows (Window `sheet` prop) attach to this parent instanceKey — the
+   *  injected sheet attacher glues the dim/inert/positioning on register. */
+  sheetParent?: string;
+  /** Called when the sheet's dim is pressed (Window onScrimDismiss). */
+  onScrimDismiss?: () => void;
   // Programmatic close: the Window widget's own close() (runs onBeforeClose →
   // popModal → cluster cascade → unregister → el.remove → onClose). Stored so a
   // host-realm caller that only has the instanceKey (the dialog host, a Quit
@@ -123,13 +128,39 @@ export function setChangeNotifier(fn: () => void): void {
   emitChange = fn;
 }
 
+// Sheet attacher — INJECTED by boot (setSheetAttacher) to break the import cycle
+// (the sheet host imports windowHandle from here; this module must not import it
+// back). On register, a sheet window's dim/inert/positioning is glued here so ANY
+// Window with the `sheet` prop is self-sufficient — not just dialog-created ones.
+// Returns a teardown the WM runs at close-start (popModal), before the close fade.
+let sheetAttacher: ((sheetKey: string, parentKey: string, onDismiss: () => void) => () => void) | null = null;
+export function setSheetAttacher(fn: typeof sheetAttacher): void {
+  sheetAttacher = fn;
+}
+const sheetTeardowns = new Map<string, () => void>();
+function tearDownSheet(key: string): void {
+  const td = sheetTeardowns.get(key);
+  if (td) {
+    sheetTeardowns.delete(key);
+    td();
+  }
+}
+
 // Register a window: the agnostic `entry` record + the per-window `handle` (the
-// realizer also registers the el with the shared windowing service for the drag
-// hit-test / scrim / hostEl). The WM struct carries neither the DOM node nor a
-// keyed service — only the inert handle.
+// realizer also registers the el with the DOM-internal windowing registry for the
+// drag hit-test / scrim). The WM struct carries neither the DOM node nor a keyed
+// service — only the inert handle.
 export function registerWindow(entry: WindowEntry, handle: WindowHandle): void {
   entries.set(entry.instanceKey, entry);
   handles.set(entry.instanceKey, handle);
+  // Sheet glue (registered first above, so windowHandle(sheetKey) resolves). The
+  // attacher drives the parent + sheet through their WindowHandles.
+  if (entry.sheetParent && sheetAttacher) {
+    sheetTeardowns.set(
+      entry.instanceKey,
+      sheetAttacher(entry.instanceKey, entry.sheetParent, entry.onScrimDismiss ?? (() => {})),
+    );
+  }
   emitChange();
 }
 
@@ -141,6 +172,9 @@ export function unregisterWindow(instanceKey: string): void {
   // Clear the active-chrome attribute on the closing frame before it leaves the
   // registry (so a re-realized same-key window doesn't inherit a stale state).
   handleFor(instanceKey)?.clearActive();
+  // Safety net: a sheet normally tears down in popModal (close-start); catch any
+  // sheet window removed without going through it (no-op if already torn down).
+  tearDownSheet(instanceKey);
   entries.delete(instanceKey);
   handles.delete(instanceKey);
   windows().unregister(instanceKey);
@@ -503,6 +537,11 @@ export function pushModal(entry: ModalEntry): void {
 }
 
 export function popModal(id: string): void {
+  // Tear the sheet glue down at close-START (before the window's close fade), so
+  // the dim disappears + the parent slides back as the sheet fades — matching the
+  // old dialog-controller order (detachSheet ran before closeWindow). No-op for a
+  // desktop modal (no sheet teardown stored).
+  tearDownSheet(id);
   const i = modals.findIndex((m) => m.id === id);
   if (i >= 0) {
     windows().popScrim(id);

@@ -19,7 +19,7 @@
 // collab (share.js / Yjs).
 import { Window, Box, Text, CodeEditor, Statusbar } from "pc-ui";
 import { createSignal } from "solid";
-import type { CodeEditorController, StyleObject } from "pc-ui";
+import type { CodeEditorController, CodeEditorLanguage, StyleObject } from "pc-ui";
 import { readBlob, write } from "pc-os/vfs";
 import { openMenu } from "pc-os/menu";
 import type { MenuEntry } from "pc-os/menu";
@@ -45,6 +45,15 @@ function wordCount(s: string): number {
 }
 // v1 statusbar uses singular/plural ("1 word" / "2 words", "1 char" / "2 chars").
 const plural = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? "" : "s"}`;
+
+// Editor syntax-highlighting language by file extension (v1 previewKindForPath /
+// editorLanguageForPath): .md → markdown, .html → html, else plain text.
+function langForPath(p: string | null): CodeEditorLanguage {
+  const lower = (p ?? "").toLowerCase();
+  if (lower.endsWith(".md")) return "markdown";
+  if (lower.endsWith(".html")) return "html";
+  return null;
+}
 
 // v1 .text-body — full-size flex column (editor fills, statusbar pinned bottom).
 const BODY_STYLE: StyleObject = {
@@ -75,9 +84,14 @@ export function App() {
   // pendingDoc, applied when controllerRef fires.
   let ctl: CodeEditorController | null = null;
   let pendingDoc: string | null = null;
+  let pendingLang: CodeEditorLanguage | undefined;
   const applyDoc = (text: string): void => {
     if (ctl) ctl.setValue(text);
     else pendingDoc = text;
+  };
+  const applyLang = (lang: CodeEditorLanguage): void => {
+    if (ctl) ctl.setLanguage(lang);
+    else pendingLang = lang;
   };
 
   async function load(p: string, seedEdited = false): Promise<void> {
@@ -91,6 +105,7 @@ export function App() {
     setPath(p);
     setEdited(seedEdited);
     applyDoc(body);
+    applyLang(langForPath(p));
     setLineCol(ctl ? ctl.caret() : { line: 1, col: 1 });
   }
 
@@ -173,6 +188,10 @@ export function App() {
             if (pendingDoc !== null) {
               c.setValue(pendingDoc);
               pendingDoc = null;
+            }
+            if (pendingLang !== undefined) {
+              c.setLanguage(pendingLang);
+              pendingLang = undefined;
             }
           }}
           onChange={onChange}

@@ -1,14 +1,15 @@
-// Menu host — the DOM entry point bound into domPlatform.menu. It opens a
-// data-driven menu (context menu, app-toolbar dropdown, tray menu) by pairing
-// the agnostic MenuController (flyout stack + open/close cascade + select
-// ordering — js/runtime/chrome-host/menu-controller.ts) with the DOM MenuSurface
-// (rendering + placement + safe-zone + row/keyboard wiring + popup registry —
+// Menu opener — the agnostic js/runtime entry point. It opens a data-driven menu
+// (context menu, app-toolbar dropdown, tray menu) by pairing the MenuController
+// (flyout stack + open/close cascade + select ordering —
+// js/runtime/chrome-host/menu-controller.ts) with the MenuSurface (rendering +
+// placement + safe-zone + row/keyboard wiring + popup registry —
 // ./menu-surface.tsx). One surface + one controller session per openMenuAt call.
 //
 // The pc-os/menu imperative facade and the declarative Menu/ContextMenu widgets
-// both reach this through activePlatform().menu.
+// both reach this directly (capabilities/menu.ts imports openMenuAt) — it is NOT
+// a platform service; it composes the renderer's mountInBody + inert specs.
 import { openMenu } from "/js/runtime/chrome-host/menu-controller.ts";
-import { createDomMenuSurface } from "./menu-surface.tsx";
+import { createMenuSurface } from "./menu-surface.tsx";
 import type { OpenMenuOpts } from "/js/platform/contract/dialog.ts";
 
 // Re-export the canonical menu-row union for one-stop host imports.
@@ -23,7 +24,7 @@ export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/ui/widg
  * controller's.
  */
 export function openMenuAt(opts: OpenMenuOpts): { close: () => void } {
-  const surface = createDomMenuSurface(opts.onClose);
+  const surface = createMenuSurface(opts.onClose);
   const session = openMenu(surface, opts.items, opts.x, opts.y, opts.kind, opts.ownerWindow ?? null);
   return { close: () => session.close() };
 }

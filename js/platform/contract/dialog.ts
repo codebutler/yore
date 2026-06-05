@@ -1,11 +1,11 @@
-// Dialog + menu host contracts — the popup mechanics a platform target provides.
+// Dialog + menu popup VOCABULARY — the inert types the popup openers + the
+// pc-os/dialog + pc-os/menu facades share. Type-only (DOM-banned at the value
+// level). These are NOT host service interfaces: a dialog/menu is an agnostic
+// composition of inert specs + the renderer's mount seam (js/runtime/dialog,
+// js/runtime/menu) — there is no DialogHost/MenuHost.
 //
-// The pc-os/dialog + pc-os/menu facades (compartment-facing) delegate to the
-// active platform's implementation of these. The DOM impl is
-// js/platform/dom/dialog/. Type-only (DOM-banned at the value level).
-//
-// The payload types are DEFINED here (the contract owns its vocabulary); the DOM
-// impl + popup-registry import them — the arrow points dom/runtime → contract.
+// The payload types are DEFINED here (the contract owns its vocabulary); the
+// openers + popup-registry import them — the arrow points runtime → contract.
 // MenuEntry et al. are the inert scene vocabulary, so they live in js/ui and are
 // re-exported here for one-stop contract imports. body is a WidgetTree (js/ui).
 import type { WidgetTree } from "/js/ui/types.ts";
@@ -62,7 +62,7 @@ export interface OpenMenuOpts {
 // js/runtime/dialog/dialog-host.ts. DialogConfig/DialogButton stay here as the
 // shared inert vocabulary the opener + the pc-os/dialog facade both reference.
 
-/** Menus / context menus / flyouts opened at a point. Returns a close handle. */
-export interface MenuHost {
-  openMenuAt(opts: OpenMenuOpts): { close: () => void };
-}
+// MenuHost is GONE: a menu is an agnostic composition of inert MenuEntry[] specs +
+// the renderer's mountInBody + the MenuController session — see
+// js/runtime/menu/menu-host.ts (openMenuAt). OpenMenuOpts/PopupKind stay here as
+// the shared inert vocabulary the opener + the pc-os/menu facade both reference.

@@ -12,6 +12,7 @@ import type { WidgetTree } from "/js/ui/types.ts";
 import { installPopupTriggers } from "/js/runtime/boot/popup-registry.ts";
 // desktop-shell.ts removed — Start menu is now the chrome/start-menu compartment.
 import { launchVisual, stopVisual, currentVisualId } from "/js/runtime/boot/launch-visual.ts";
+import { openMenuAt } from "/js/runtime/menu/menu-host.tsx";
 import { loadChrome } from "/js/runtime/boot/load-chrome.ts";
 import { init as initVFS } from "/legacy/vfs/index.js";
 import * as vfs from "/legacy/vfs/index.js";
@@ -166,7 +167,7 @@ async function launchChromeApp(id: string): Promise<HTMLElement> {
   stopVisual,
   currentVisualId,
   mountInBody: (spec: unknown, z?: number) => activePlatform().renderer.mountInBody(spec, z ?? popupZ()),
-  openMenuAt: (opts: import("/js/platform/contract/index.ts").OpenMenuOpts) => activePlatform().menu.openMenuAt(opts),
+  openMenuAt: (opts: import("/js/platform/contract/index.ts").OpenMenuOpts) => openMenuAt(opts),
   vfs,
 };
 

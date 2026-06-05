@@ -12,12 +12,13 @@
 // the canvas element or the CanvasRenderingContext2D.
 //
 // REUSES the existing machinery:
-//   - activePlatform().renderer.drawSurface: the frozen 2D surface that
+//   - VisualHandle.draw: projects the host ctx into the frozen 2D surface that
 //     severs ctx.canvas.ownerDocument.defaultView — the SAME sanitizer the
 //     windowed Canvas (applyCanvasDraw) and pc-os/canvas use.
 //   - visual-manager.ts:startVisual/stopVisual: the full-viewport canvas
 //     lifecycle (position:fixed, Z.background/Z.saver, pointer-events:none,
-//     DPR ResizeObserver, mutual-exclusion `active` slot, grid hide/restore).
+//     DPR ResizeObserver + onResize fan-out, mutual-exclusion `active` slot,
+//     grid hide/restore). The canvas/ctx never leave that module.
 //   - Z from focus-stack.ts: canonical z-index band values.
 //
 // ELEVATED CAP (chrome-only): the desktop compartment uses this to paint its
@@ -88,86 +89,47 @@ export interface VisualMountOpts {
  */
 export function mount(opts: VisualMountOpts): VisualSurface {
   const kind = opts.layer === "saver" ? "saver" : "wallpaper";
-  const resizeListeners: Array<(size: VisualSize) => void> = [];
+  let unmounted = false;
 
   // Start the visual via visual-manager.ts — same path launch-visual.ts uses.
-  // The stopFn here is a no-op because the canvas lifecycle is owned by this
-  // VisualSurface (unmount() tears it down), not by visual-manager's stop().
-  const canvas = activePlatform().renderer.startVisual("chrome-desktop", kind, () => {
-    // Called by visual-manager if another visual displaces this one.
-    resizeListeners.length = 0;
-    ro.disconnect();
+  // The displacement callback (another visual taking over) flips `unmounted` so
+  // this surface's redraw/getSize become no-ops; the handle's onResize
+  // subscribers are released by visual-manager's stopVisual().
+  const surface = activePlatform().renderer.startVisual("chrome-desktop", kind, () => {
+    unmounted = true;
   });
 
-  // DPR-aware resize: re-run sizeToDpr + notify listeners whenever the viewport
-  // size changes. The ResizeObserver target is the document root (same as
-  // visual-manager's shared observer), but this instance is scoped to this
-  // mount's lifetime and fires compartment callbacks with plain {w,h} numbers —
-  // never the ResizeObserverEntry (which carries .target = the canvas element).
-  const ro = new ResizeObserver(() => {
-    sizeToDpr(canvas);
-    const size: VisualSize = { w: canvas.width, h: canvas.height };
-    for (const cb of resizeListeners) {
-      try { cb(size); } catch (err) {
-        console.error("[pc-os/visual] onResize callback threw", err);
-      }
-    }
-  });
-  ro.observe(document.documentElement);
-
-  let unmounted = false;
+  const dpr = (): number => window.devicePixelRatio || 1;
 
   return {
     getSize(): VisualSize {
-      // Return CSS pixels (not backing-store pixels) so compartment draw code
-      // works in CSS-px units matching the DPR-scaled ctx — mirrors v1's
-      // canvas-grid.js:57 ctx.setTransform(dpr,...) pattern.
-      const dpr = window.devicePixelRatio || 1;
-      return { w: canvas.width / dpr, h: canvas.height / dpr };
+      // CSS pixels (backing-store px / DPR) so compartment draw code works in
+      // CSS-px units matching the DPR-scaled ctx — mirrors v1's canvas-grid.js
+      // ctx.setTransform(dpr,...) pattern.
+      const { w, h } = surface.size();
+      const d = dpr();
+      return { w: w / d, h: h / d };
     },
     redraw(fn: (s: DrawSurface) => void): void {
       if (unmounted) return;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
       try {
-        // Apply the DPR scale transform host-side before handing the frozen
-        // DrawSurface to the compartment, so all compartment coordinates are
-        // in CSS pixels (matching v1 canvas-grid.js ctx.setTransform(dpr,...)).
-        const dpr = window.devicePixelRatio || 1;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        fn(activePlatform().renderer.drawSurface(ctx));
+        // The DPR scale is applied host-side (inside surface.draw) before the
+        // frozen DrawSurface reaches the compartment, so all compartment
+        // coordinates are CSS pixels (matching v1 canvas-grid.js setTransform).
+        surface.draw(fn, { scale: dpr() });
       } catch (err) {
         console.error("[pc-os/visual] redraw callback threw", err);
       }
     },
     onResize(cb: (size: VisualSize) => void): () => void {
-      resizeListeners.push(cb);
-      return (): void => {
-        const i = resizeListeners.indexOf(cb);
-        if (i >= 0) resizeListeners.splice(i, 1);
-      };
+      // The handle fires backing-store {w,h} numbers (never a ResizeObserverEntry
+      // or canvas el); pass through unchanged.
+      return surface.onResize(cb);
     },
     unmount(): void {
       if (unmounted) return;
       unmounted = true;
-      ro.disconnect();
-      resizeListeners.length = 0;
       activePlatform().renderer.stopVisual();
     },
   };
-}
-
-// ── Internal helpers ─────────────────────────────────────────────────────────
-
-function sizeToDpr(canvas: HTMLCanvasElement): void {
-  // Size the backing store to device pixels; CSS size stays at CSS pixels so
-  // the canvas fills the viewport. The DPR transform is applied in redraw()
-  // (not here) to keep ctx state isolated to each draw call.
-  const dpr = window.devicePixelRatio || 1;
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  canvas.width = w * dpr;
-  canvas.height = h * dpr;
-  canvas.style.width = w + "px";
-  canvas.style.height = h + "px";
 }

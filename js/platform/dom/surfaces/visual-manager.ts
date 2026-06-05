@@ -7,6 +7,10 @@
 // HOST REALM: DOM-aware (manages canvas elements + grid visibility). Not sandboxed.
 
 import { Z } from "/js/runtime/chrome-host/window-manager/focus-stack.ts";
+import { makeDrawSurface } from "/js/platform/dom/projection/index.ts";
+import type { VisualHandle } from "/js/platform/contract/renderer.ts";
+
+type ResizeSub = (size: { w: number; h: number }) => void;
 
 /** A running visual instance (wallpaper or saver). */
 interface ActiveVisual {
@@ -16,6 +20,8 @@ interface ActiveVisual {
   canvas: HTMLCanvasElement;
   /** Cancels the app's animation loop (returned by the app's stop() call path). */
   stop(): void;
+  /** Backing-store resize subscribers (fired by the shared ResizeObserver). */
+  resizeSubs: ResizeSub[];
 }
 
 let active: ActiveVisual | null = null;
@@ -25,14 +31,16 @@ let active: ActiveVisual | null = null;
  * canvas to document.body at the correct z-index for `kind`. Hides the blueprint
  * grid canvas while the wallpaper is active; restores it on stop.
  *
- * Returns the canvas element for the caller (launch-visual.ts) to bind the
- * canvas facade to.
+ * Returns an opaque {@link VisualHandle} — the canvas + its 2D context stay
+ * inside this module; callers (launch-visual.ts, pc-os/visual) drive paints
+ * through `draw` (host ctx projected to a frozen DrawSurface), read `size`, and
+ * subscribe to `onResize`. No host canvas/ctx is handed out.
  */
 export function startVisual(
   id: string,
   kind: "wallpaper" | "saver",
   stopFn: () => void,
-): HTMLCanvasElement {
+): VisualHandle {
   // Stop whatever is currently running (if anything).
   if (active) stopVisual();
 
@@ -57,8 +65,30 @@ export function startVisual(
     if (grid) grid.style.display = "none";
   }
 
-  active = { id, canvas, stop: stopFn };
-  return canvas;
+  const slot: ActiveVisual = { id, canvas, stop: stopFn, resizeSubs: [] };
+  active = slot;
+
+  // The frozen-DrawSurface projection happens HERE (the membrane), so the raw
+  // ctx never leaves this module. `scale` applies an absolute DPR transform
+  // first (the chrome wallpaper draws in CSS px; visual-kind apps draw in
+  // backing-store px and pass no scale). Errors propagate to the caller's
+  // try/catch (which carries the per-consumer label).
+  return {
+    size: () => ({ w: canvas.width, h: canvas.height }),
+    draw: (fn, opts) => {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      if (opts?.scale) ctx.setTransform(opts.scale, 0, 0, opts.scale, 0, 0);
+      fn(makeDrawSurface(ctx));
+    },
+    onResize: (cb) => {
+      slot.resizeSubs.push(cb);
+      return (): void => {
+        const i = slot.resizeSubs.indexOf(cb);
+        if (i >= 0) slot.resizeSubs.splice(i, 1);
+      };
+    },
+  };
 }
 
 /** Stop the current visual, remove its canvas, restore the blueprint grid. */
@@ -70,6 +100,7 @@ export function stopVisual(): void {
     console.error("[visual-manager] stop threw", err);
   }
   active.canvas.remove();
+  active.resizeSubs.length = 0;
   // Restore the blueprint grid (hidden by a wallpaper).
   const grid = document.querySelector<HTMLElement>("[data-desktop-grid]");
   if (grid) grid.style.display = "";
@@ -97,8 +128,18 @@ function sizeToDpr(canvas: HTMLCanvasElement): void {
 }
 
 // Resize observer fires when the body changes size. Keeps the active canvas
-// sized without a separate listener per-canvas.
+// sized (DPR-accurate) and notifies the visual's onResize subscribers with the
+// new backing-store dimensions — the single resize seam for both visual paths.
 const ro = new ResizeObserver(() => {
-  if (active) sizeToDpr(active.canvas);
+  if (!active) return;
+  sizeToDpr(active.canvas);
+  const size = { w: active.canvas.width, h: active.canvas.height };
+  for (const cb of active.resizeSubs) {
+    try {
+      cb(size);
+    } catch (err) {
+      console.error("[visual-manager] onResize callback threw", err);
+    }
+  }
 });
 ro.observe(document.documentElement);

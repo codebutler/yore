@@ -120,12 +120,12 @@ export async function launchVisual(id: string, kind: "wallpaper" | "saver"): Pro
 
   // Mount the canvas + enforce mutual exclusion. startVisual appends the canvas
   // at the correct z-index, hides the blueprint grid for wallpapers, and returns
-  // the canvas element.
-  const canvas = activePlatform().renderer.startVisual(id, kind, () => inst.stop());
+  // an opaque VisualHandle (the canvas/ctx stay inside the platform).
+  const surface = activePlatform().renderer.startVisual(id, kind, () => inst.stop());
 
   // NOW wire the real facade methods into the live namespace object. The app's
   // closure over `canvasNs` will see these when start() calls getSize()/redraw().
-  const facade = buildCanvasFacade(canvas);
+  const facade = buildCanvasFacade(surface);
   canvasNs.getSize = () => facade.getSize();
   canvasNs.redraw = (fn) => facade.redraw(fn);
 

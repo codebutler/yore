@@ -26,11 +26,13 @@ try{
 
   // expose probe-shadow + dialog-shadow helpers in the page
   await page.evaluate(async()=>{
-    globalThis.__probe=await globalThis.__pcBoot.launchApp("dialog-probe");
-    globalThis.__pbtn=(label)=>[...globalThis.__probe.shadowRoot.querySelectorAll('[role="button"]')].find(b=>b.textContent.trim()===label);
+    await globalThis.__pcBoot.launchApp("dialog-probe");
+    // The probe launches first, so it is the first body-level [data-window-body];
+    // a dialog/sheet mounts AFTER it, so winRoot still resolves the probe window.
+    globalThis.__pbtn=(label)=>[...globalThis.__pcBoot.winRoot("[data-window-body]").querySelectorAll('[role="button"]')].find(b=>b.textContent.trim()===label);
     globalThis.__dlg=()=>[...document.body.children].map(d=>d.shadowRoot).filter(Boolean).find(sr=>sr.querySelector("[data-modal]"));
     globalThis.__dbtn=(label)=>{const d=globalThis.__dlg();return d?[...d.querySelectorAll('[role="button"]')].find(b=>b.textContent.trim()===label):null;};
-    globalThis.__result=()=>{const t=[...globalThis.__probe.shadowRoot.querySelectorAll("*")].find(e=>/^result: /.test(e.textContent||"")&&e.children.length===0);return t?t.textContent:null;};
+    globalThis.__result=()=>{const t=[...globalThis.__pcBoot.winRoot("[data-window-body]").querySelectorAll("*")].find(e=>/^result: /.test(e.textContent||"")&&e.children.length===0);return t?t.textContent:null;};
   });
   for(let i=0;i<6;i++)await raf(page); await page.waitForTimeout(120);
 

@@ -16,12 +16,12 @@ import * as domWindowing from "/js/platform/dom/windowing/windows.ts";
 import { setActivePlatform, type Platform } from "/js/platform/contract.ts";
 import type { WindowHandle, Geometry, WindowRect } from "/js/platform/contract.ts";
 
-// The WM routes the SHARED windowing ops (unregister / scrim / drag bridge /
-// reset) through activePlatform().windowing; register the DOM windowing engine so
+// The WM routes the titlebar-drag hit-test ops (unregister / installDragBridge /
+// reset) through activePlatform().pointer; register the DOM windowing engine so
 // they resolve headlessly. Per-window ops go through the WindowHandle instead, so
-// only the shared service is needed here (double-cast — this is a test stub).
+// only the pointer drag-host stub is needed here (double-cast — this is a test stub).
 // oxlint-disable-next-line typescript/consistent-type-assertions
-setActivePlatform({ windowing: domWindowing } as unknown as Platform);
+setActivePlatform({ pointer: domWindowing } as unknown as Platform);
 
 // A headless WindowHandle stand-in: the WM drives every per-window DOM op through
 // the handle now (z / active / display / geometry / minimize), so the fake just

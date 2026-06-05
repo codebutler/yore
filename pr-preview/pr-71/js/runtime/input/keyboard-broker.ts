@@ -1,7 +1,7 @@
 // Keyboard broker — AGNOSTIC capture-phase keyboard POLICY (js/runtime). Owns the
 // named handler stack + per-window routing + the active-window-first dispatch
 // ordering (v1 js/keyboard.js + window-shortcuts.js semantics). It consumes the
-// platform's keyboard SOURCE (activePlatform().input.onKeyDown — the one
+// platform's keyboard SOURCE (activePlatform().keyboard.onKeyDown — the one
 // document-level capture listener that projects the raw host KeyboardEvent into a
 // frozen inert KeyEvent before any handler sees it, and preventDefaults host-side
 // when a handler consumes). No DOM here: the stack/dispatch is pure policy; the
@@ -99,7 +99,7 @@ export function installKeyboardBroker(getActiveWindowKey: () => string | null): 
   _getActiveKey = getActiveWindowKey;
   if (installed) return;
   installed = true;
-  activePlatform().input.onKeyDown(dispatch);
+  activePlatform().keyboard.onKeyDown(dispatch);
   // Debug hook: globalThis.__kbStack() lists active handlers top-to-bottom.
   // oxlint-disable-next-line typescript/consistent-type-assertions
   (globalThis as Record<string, unknown>).__kbStack = (): string[] => [...stack].reverse().map((s) => s.name);

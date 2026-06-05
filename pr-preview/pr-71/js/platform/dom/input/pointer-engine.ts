@@ -3,7 +3,7 @@
 // A drag gesture a NO-DOM chrome compartment cannot run itself: it needs
 // window-level pointermove/up listeners. All inputs/outputs are NUMBERS — NO DOM
 // event, Element, Node, or host object crosses the membrane. The pc-os/pointer
-// facade delegates here via activePlatform().input. HOST realm (DOM allowed).
+// facade delegates here via activePlatform().pointer. HOST realm (DOM allowed).
 //
 // SES SAFETY: DragPoint + the cancel fn carry only scalars / void. The host-level
 // PointerEvent's .target / .view / .currentTarget are consumed internally; none

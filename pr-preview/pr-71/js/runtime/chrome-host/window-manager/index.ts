@@ -42,7 +42,8 @@ export type { WindowBand };
 // per-window op routes through the inert WindowHandle (handleFor(key)), never an el.
 // Keyboard routing is projected through the keyboard broker (pushWindowHandler),
 // not a raw handler stored here. This keeps the window-manager policy
-// realm-agnostic — swappable behind the WindowingHost like the rest of P1-P5.
+// realm-agnostic — it drives windows through inert WindowHandles + the platform's
+// pointer drag-host, never a raw el.
 export interface WindowEntry {
   instanceKey: string;
   // The window's title (Window `title` prop) — the taskbar task-button label.
@@ -113,13 +114,13 @@ let stack: string[] = []; // instanceKeys, most-recently-active LAST
 let activeKey: string | null = null;
 const zAlloc = createZAllocator();
 
-// Per-window DOM mechanics via the active platform's WindowingHost — the WM is
-// realm-agnostic decision logic; every el-touching op routes through the active
-// platform (provided at boot), never a direct DOM-impl import. Lazy accessor so
-// this module stays importable headlessly + before the platform is registered;
-// every caller runs at runtime, after provideDomPlatform().
-function windows() {
-  return activePlatform().windowing;
+// The titlebar-drag hit-test + the close-time registry cleanup ride the active
+// platform's POINTER source (the WM is realm-agnostic decision logic; the host
+// hit-test never reaches the WM as an el). Per-window control is a WindowHandle
+// (handleFor). Lazy accessor so this module stays importable headlessly + before
+// the platform is registered; every caller runs at runtime, after provideDomPlatform().
+function dragHost() {
+  return activePlatform().pointer;
 }
 
 // Bus topic emitted whenever the window set or activation changes; chrome
@@ -179,7 +180,7 @@ export function unregisterWindow(instanceKey: string): void {
   tearDownSheet(instanceKey);
   entries.delete(instanceKey);
   handles.delete(instanceKey);
-  windows().unregister(instanceKey);
+  dragHost().unregister(instanceKey);
   stack = drop(stack, instanceKey);
   if (wasActive) {
     activeKey = null;
@@ -591,7 +592,7 @@ export function reflowCluster(group: string): void {
 // window (after a modal-block check), and each move → reflow its cluster. The
 // capability hands these callbacks only a string key — never the el or event.
 export function installDragHandlers(): void {
-  windows().installDragBridge({
+  dragHost().installDragBridge({
     shouldDrag: (key) => !isBlockedByModal(key),
     onActivate: (key) => activate(key),
     onMoved: (key) => {
@@ -607,7 +608,7 @@ export function _resetForTest(): void {
   handles.clear();
   for (const s of scrims.values()) s.dispose();
   scrims.clear();
-  windows()._resetForTest();
+  dragHost()._resetForTest();
   stack = [];
   activeKey = null;
   modals.length = 0;

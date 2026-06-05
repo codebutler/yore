@@ -125,7 +125,7 @@ function camelToKebab(p: string): string {
   return p.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 }
 
-function makeController(el: HTMLElement): BoxHandle {
+export function makeController(el: HTMLElement): BoxHandle {
   return {
     setPointerCapture: (id) => el.setPointerCapture(id),
     releasePointerCapture: (id) => el.releasePointerCapture(id),
@@ -138,6 +138,7 @@ function makeController(el: HTMLElement): BoxHandle {
       if (value === null || value === undefined) el.removeAttribute(name);
       else el.setAttribute(name, value);
     },
+    contains: (node) => el.contains(node),
   };
 }
 

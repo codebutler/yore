@@ -224,6 +224,12 @@ export interface BoxHandle {
    * keep `[data-selected]` in sync with the reactive selection signal.
    */
   setAttribute(name: string, value: string | null | undefined): void;
+  /**
+   * True if `node` is this box or a descendant. Safe: accepts a host node for a
+   * host-realm containment test (the popup registry's click-outside check) and
+   * returns a boolean — the node is never stored or exposed back out.
+   */
+  contains(node: Node): boolean;
 }
 
 /**

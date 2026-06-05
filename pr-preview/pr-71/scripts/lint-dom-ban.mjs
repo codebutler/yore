@@ -25,6 +25,44 @@ const BANNED = new Set([
   "eval",
 ]);
 
+// DOM lib types banned at the TYPE level in the platform CONTRACT only
+// (js/platform/contract/**). Elsewhere a type-only DOM ref is harmless (it erases
+// at transpile — js/ui/types.ts uses them for app-handler ergonomics), but the
+// contract is the abstract PLATFORM-AGNOSTIC interface: a DOM type there is a real
+// leak (a non-DOM backend literally cannot implement `host: HTMLElement` or
+// `realize(): Node`), and the value-level ban can't see type positions. The
+// agnostic substitute is an opaque handle / an inert shape (Rect, scalars).
+const CONTRACT_DOM_TYPES = new Set([
+  "Node", "Element", "Document", "DocumentFragment", "ShadowRoot",
+  "HTMLElement", "HTMLCanvasElement", "HTMLInputElement", "HTMLTextAreaElement",
+  "HTMLSelectElement", "HTMLIFrameElement", "HTMLImageElement",
+  "DOMRect", "DOMRectReadOnly", "CanvasRenderingContext2D",
+  "Event", "UIEvent", "KeyboardEvent", "PointerEvent", "MouseEvent",
+  "FocusEvent", "WheelEvent", "DragEvent", "InputEvent", "DataTransfer",
+  "FocusOptions", "ScrollIntoViewOptions", "AddEventListenerOptions",
+  "EventListenerOrEventListenerObject", "CSSStyleDeclaration",
+  "ResizeObserver", "MutationObserver", "File", "Blob", "FileList",
+]);
+// Grandfather list — DOM types currently in the contract, pending the de-DOM
+// (replace with opaque handles / inert shapes). The lint HARD-FAILS on any DOM
+// type NOT listed here, so no NEW leak can land; this list must shrink to empty.
+// Keyed `<contract-file-basename>:<TypeName>` (line-independent so it survives
+// edits). TODO(de-DOM contract): drive this to zero — see the plan.
+const CONTRACT_DOM_GRANDFATHER = new Set([
+  "renderer.ts:Node",
+  "renderer.ts:ShadowRoot",
+  "renderer.ts:HTMLElement",
+  "renderer.ts:CanvasRenderingContext2D",
+  "renderer.ts:HTMLCanvasElement",
+  "input.ts:DOMRect",
+  "input.ts:Node",
+  "windowing.ts:HTMLElement",
+  "windowing.ts:Document",
+]);
+function isContractFile(file) {
+  return file.split(sep).join("/").includes("js/platform/contract/");
+}
+
 // Global objects whose members can reach the banned set (globalThis.document,
 // self.fetch, top.indexedDB, …). The bare-identifier check misses these because
 // the receiver isn't itself banned and the banned word is a property name.
@@ -46,7 +84,11 @@ const GLOBAL_BANNED_MEMBERS = new Set([...BANNED, "Function"]);
 function isScopedFile(file) {
   const f = file.split(sep).join("/");
   if (f.includes("js/runtime/")) return false;
-  if (f.includes("js/platform/") && !f.includes("js/platform/contract/")) return false;
+  // The abstract platform CONTRACT IS scoped: value-level DOM ban (it must carry
+  // no runtime code) AND the contract-only type-level DOM ban (CONTRACT_DOM_TYPES).
+  if (f.includes("js/platform/contract/")) return true;
+  // Other platform impls (the DOM backend renderer/mechanics) are the host realm — exempt.
+  if (f.includes("js/platform/")) return false;
   // hello-evil is a NEGATIVE-TEST fixture whose whole job is to ATTEMPT the
   // forbidden DOM access so the e2e can prove SES seals it. The e2e is its
   // check; exempt it from the static ban (real app code stays covered).
@@ -135,6 +177,8 @@ export function lintSource(code, filePath) {
     }];
   }
   const appScope = isAppFile(filePath);
+  const contractScope = isContractFile(filePath);
+  const base = filePath.split(sep).join("/").split("/").pop() ?? filePath;
 
   const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 
@@ -221,6 +265,25 @@ export function lintSource(code, filePath) {
           message: `banned DOM/network reference '${node.text}' in sandboxed code`,
         });
       }
+    }
+
+    // Type-level DOM ban — CONTRACT files only. A DOM type reference in the
+    // agnostic platform interface is a real leak (a non-DOM backend can't
+    // implement it) that the value-level ban above deliberately skips (type refs
+    // erase). HARD-fail unless grandfathered (the de-DOM TODO list).
+    if (
+      contractScope &&
+      ts.isTypeReferenceNode(node) &&
+      ts.isIdentifier(node.typeName) &&
+      CONTRACT_DOM_TYPES.has(node.typeName.text) &&
+      !localBindings.has(node.typeName.text) &&
+      !CONTRACT_DOM_GRANDFATHER.has(`${base}:${node.typeName.text}`)
+    ) {
+      findings.push({
+        file: filePath,
+        line: lineOf(node),
+        message: `DOM type '${node.typeName.text}' in the platform CONTRACT — a non-DOM backend can't implement it; use an opaque handle / inert shape (Rect, scalars). De-DOM it (or grandfather pending the de-DOM).`,
+      });
     }
 
     // onDragStart must be SYNCHRONOUS (spec §DragStart timing): the native
@@ -560,7 +623,9 @@ function main() {
   // project-rule REPORT covers it too — collect the full v2 tree once and let
   // each pass apply its own scope filter (isScopedFile / isProjectRuleFile).
   const files = [];
-  for (const d of ["js/apps", "js/chrome", "js/ui", "js/runtime"]) {
+  // js/platform is collected too so the CONTRACT is actually linted (isScopedFile
+  // keeps only js/platform/contract/**; the DOM-backend impl files are filtered out).
+  for (const d of ["js/apps", "js/chrome", "js/ui", "js/runtime", "js/platform"]) {
     collect(join(root, d), files);
   }
 

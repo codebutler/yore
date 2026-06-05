@@ -18,45 +18,20 @@
 //   off(); // unregister when the component closes
 import { activePlatform } from "/js/platform/contract/index.ts";
 import type { KeyEvent } from "/js/platform/contract/input.ts";
+// The handler-stack + per-window-routing + dispatch-ordering POLICY is agnostic
+// (js/runtime/input/keyboard-broker.ts); it consumes the platform's capture-phase
+// keydown SOURCE (activePlatform().input.onKeyDown). This facade re-exports the
+// broker for app/host callers; only isTextInput is a direct platform-source read.
+import {
+  pushHandler, pushWindowHandler, hasActiveWindow,
+  installKeyboardBroker, removeWindowHandler,
+} from "/js/runtime/input/keyboard-broker.ts";
 
 export type { KeyEvent };
-
-/** Push a named global handler onto the broker stack. Returns an unregister fn.
- *  The handler receives a KeyEvent (inert plain-data projection), NOT the raw
- *  KeyboardEvent. */
-export function pushHandler(name: string, handler: (e: KeyEvent) => boolean): () => void {
-  return activePlatform().input.pushHandler(name, handler);
-}
-
-/** Register a key handler scoped to a window (served first when that window is
- *  active). Replaces any prior handler for that window. Returns an unregister fn. */
-export function pushWindowHandler(
-  instanceKey: string,
-  handler: (e: KeyEvent) => boolean,
-): () => void {
-  return activePlatform().input.pushWindowHandler(instanceKey, handler);
-}
-
-/** True when there is a currently active/focused window. Global shortcut
- *  handlers operating on desktop state should bail when this is true. */
-export function hasActiveWindow(): boolean {
-  return activePlatform().input.hasActiveWindow();
-}
+export { pushHandler, pushWindowHandler, hasActiveWindow, installKeyboardBroker, removeWindowHandler };
 
 /** True when the focused element is a text input where the user is typing.
  *  Global shortcut handlers binding plain letters/space should bail early. */
 export function isTextInput(e?: KeyEvent): boolean {
   return activePlatform().input.isTextInput(e);
-}
-
-/** Install the single capture-phase document keydown listener. Idempotent.
- *  `getActiveWindowKey` is a live-getter from the window-manager. */
-export function installKeyboardBroker(getActiveWindowKey: () => string | null): void {
-  activePlatform().input.installKeyboardBroker(getActiveWindowKey);
-}
-
-/** Remove a window's key handler without going through the unregister fn.
- *  Called by the window-manager when a window closes. */
-export function removeWindowHandler(instanceKey: string): void {
-  activePlatform().input.removeWindowHandler(instanceKey);
 }

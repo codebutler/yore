@@ -12,10 +12,7 @@ import { openMenuAt } from "./dialog/menu-host.tsx";
 import { startVisual, stopVisual, currentVisualId } from "./surfaces/visual-manager.ts";
 import { viewportSize, onViewportResize } from "./input/viewport-engine.ts";
 import { beginDrag, beginMarquee } from "./input/pointer-engine.ts";
-import {
-  installKeyboardBroker, pushHandler, pushWindowHandler,
-  hasActiveWindow, isTextInput, removeWindowHandler,
-} from "./input/keyboard-engine.ts";
+import { onKeyDown, isTextInput } from "./input/keyboard-engine.ts";
 import { makeDrawSurface } from "./projection/index.ts";
 import * as windowing from "./windowing/windows.ts";
 import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
@@ -30,8 +27,7 @@ const domPlatform: Platform = {
   input: {
     viewportSize, onViewportResize,
     beginDrag, beginMarquee,
-    installKeyboardBroker, pushHandler, pushWindowHandler,
-    hasActiveWindow, isTextInput, removeWindowHandler,
+    onKeyDown, isTextInput,
   },
   windowing,
 };

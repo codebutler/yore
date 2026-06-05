@@ -121,7 +121,7 @@ export async function launchVisual(id: string, kind: "wallpaper" | "saver"): Pro
   // Mount the canvas + enforce mutual exclusion. startVisual appends the canvas
   // at the correct z-index, hides the blueprint grid for wallpapers, and returns
   // the canvas element.
-  const canvas = activePlatform().visual.startVisual(id, kind, () => inst.stop());
+  const canvas = activePlatform().renderer.startVisual(id, kind, () => inst.stop());
 
   // NOW wire the real facade methods into the live namespace object. The app's
   // closure over `canvasNs` will see these when start() calls getSize()/redraw().
@@ -134,15 +134,15 @@ export async function launchVisual(id: string, kind: "wallpaper" | "saver"): Pro
     inst.start();
   } catch (err) {
     // start() failed — clean up the canvas + restore the grid.
-    activePlatform().visual.stopVisual();
+    activePlatform().renderer.stopVisual();
     throw err;
   }
 }
 
 // Re-exported for boot's __pcBoot bridge — delegate to the active platform.
 export function stopVisual(): void {
-  activePlatform().visual.stopVisual();
+  activePlatform().renderer.stopVisual();
 }
 export function currentVisualId(): string | null {
-  return activePlatform().visual.currentVisualId();
+  return activePlatform().renderer.currentVisualId();
 }

@@ -12,7 +12,9 @@
 // FancyText / Clipart / Find / Print toolbar tools; PDF/Markdown Export (needs an
 // exporter facade); the toolbar ACTIVE-STATE reflection (queryCommandState on
 // selection move); inline title rename; collab/share (no network + #35 harness).
-import { Window, Box, Toolbar, Select, Icon, Banner, RichTextEditor } from "pc-ui";
+// Paste inserts PLAIN text (v1's default keeps SANITIZED HTML) — matching that
+// needs an HTML sanitizer (the doc is persisted + re-rendered → stored-XSS guard).
+import { Window, Box, Text, Toolbar, Statusbar, Select, Icon, Banner, RichTextEditor } from "pc-ui";
 import { createSignal, createEffect, untrack } from "solid";
 import type { StyleObject, BoxHandle, RichTextController, SelectOption } from "pc-ui";
 import { readBlob, write, stat, followById, isWritablePath } from "pc-os/vfs";
@@ -33,6 +35,18 @@ const SAVE_DEBOUNCE_MS = 400;
 
 function fileLabel(p: string | null): string {
   return (p && docs.basename(p)) || "Untitled";
+}
+// Word/char counts from the editor's plain text (v1 page countDoc).
+function countDoc(text: string): { words: number; chars: number } {
+  const t = text.trim();
+  if (!t) return { words: 0, chars: 0 };
+  return { words: t.split(/\s+/).filter(Boolean).length, chars: t.length };
+}
+// Reading time at ~225 wpm; "<1 min" floor (v1 page). "" for an empty doc.
+function readTime(words: number): string {
+  if (!words) return "";
+  const m = words / 225;
+  return m < 1 ? "<1 min read" : `~${Math.round(m)} min read`;
 }
 
 // Toolbar 1 dropdowns (v1 page template.html).
@@ -66,16 +80,26 @@ const PARA_BTNS: [string, string, string][] = [
 
 const BODY_STYLE: StyleObject = { width: "100%", height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", background: "var(--bg-window)" };
 const EDITOR_WRAP_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", display: "flex", flexDirection: "column" };
-// v1 .write-editor — serif body, generous padding, white page-ish surface.
-const EDITOR_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", padding: "16px 20px", fontFamily: "'Times New Roman', serif", fontSize: "16px", lineHeight: "1.5", color: "rgb(var(--c-fg))" };
-const BTN_STYLE: StyleObject = { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "26px", height: "26px", borderRadius: "2px", cursor: "var(--cursor-pointer)", color: "rgb(var(--c-fg) / 0.8)", "&:hover": { background: "rgb(var(--c-accent) / 0.12)", color: "rgb(var(--c-accent))" } };
-const BTN_ICON: StyleObject = { width: "16px", height: "16px" };
+// v1 .write-editor — serif body, generous padding, var(--bg-input) page surface,
+// 14px base, an empty-doc placeholder.
+const EDITOR_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", padding: "16px 20px", background: "var(--bg-input)", fontFamily: "'Times New Roman', serif", fontSize: "14px", lineHeight: "1.5", color: "rgb(var(--c-fg))", "&:empty::before": { content: "'Start typing…'", color: "rgb(var(--c-fg) / 0.4)" } };
+// v1 toolbar buttons: compact 22px, 12px glyph (style.css:49-54).
+const BTN_STYLE: StyleObject = { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "22px", height: "22px", borderRadius: "2px", cursor: "var(--cursor-pointer)", color: "rgb(var(--c-fg) / 0.8)", "&:hover": { background: "rgb(var(--c-accent) / 0.12)", color: "rgb(var(--c-accent))" } };
+const BTN_ICON: StyleObject = { width: "14px", height: "14px" };
+const STAT_PATH: StyleObject = { marginLeft: "auto", opacity: 0.7 };
 
 export function App() {
   // oxlint-disable-next-line typescript/consistent-type-assertions
   const [path, setPath] = createSignal(null as string | null);
   const [edited, setEdited] = createSignal(false);
   const [readOnly, setReadOnly] = createSignal(false);
+  const [stats, setStats] = createSignal({ words: 0, chars: 0 });
+  const updateStats = (): void => { setStats(countDoc(ctl?.getText() ?? "")); };
+  const statusLeft = (): string => {
+    const { words, chars } = stats();
+    const rt = readTime(words);
+    return `${words} ${words === 1 ? "word" : "words"}  ·  ${chars} ${chars === 1 ? "char" : "chars"}${rt ? "  ·  " + rt : ""}`;
+  };
 
   let ctl: RichTextController | null = null;
   let pendingHtml: string | null = null;
@@ -120,6 +144,7 @@ export function App() {
     setEdited(seedEdited);
     applyHtml(body);
     applyReadOnly(p);
+    updateStats();
     ctl?.focus();
     try {
       const s = await stat(p);
@@ -142,6 +167,7 @@ export function App() {
   // dirty flag + the debounced persist. Read-only files never persist.
   const onChange = (html: string): void => {
     if (!edited()) setEdited(true);
+    updateStats();
     const p = path();
     if (p && isWritablePath(p)) scheduleSave(p, html);
   };
@@ -200,7 +226,7 @@ export function App() {
         </Box>
         <Toolbar>
           {fmtSelect(BLOCK_OPTS, "P", "formatBlock", (v) => `<${v}>`, 116)}
-          {fmtSelect(FONT_OPTS, "Times New Roman", "fontName", undefined, 130)}
+          {fmtSelect(FONT_OPTS, "Times New Roman", "fontName", undefined, 158)}
           {fmtSelect(SIZE_OPTS, "3", "fontSize", undefined, 56)}
           {INLINE_BTNS.map(([g, c, t]) => toolBtn(g, c, t))}
         </Toolbar>
@@ -214,11 +240,16 @@ export function App() {
               ctl = c;
               if (pendingHtml !== null) { c.setHtml(pendingHtml); pendingHtml = null; }
               if (pendingReadOnly !== undefined) { c.setReadOnly(pendingReadOnly); pendingReadOnly = undefined; }
+              updateStats();
               c.focus();
             }}
             onChange={onChange}
           />
         </Box>
+        <Statusbar selectable>
+          <Text data-page-status="">{() => statusLeft()}</Text>
+          <Text style={STAT_PATH}>{() => fileLabel(path())}</Text>
+        </Statusbar>
       </Box>
     </Window>
   );

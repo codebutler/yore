@@ -65,15 +65,16 @@ function nounCredit(attribution: Attribution, file: string): string {
 }
 
 const BODY_STYLE: StyleObject = { width: "100%", height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", background: "var(--bg-window)", color: "rgb(var(--c-fg))" };
-const TOOLBAR_STYLE: StyleObject = { padding: "8px", flex: "0 0 auto" };
+const TOOLBAR_STYLE: StyleObject = { padding: "8px", flex: "0 0 auto", background: "rgb(var(--c-accent) / 0.04)", borderBottom: "1px solid rgb(var(--c-accent) / 0.35)" };
 const SEARCH_STYLE: StyleObject = { width: "100%", height: "26px", border: "1px solid rgb(var(--c-accent) / 0.4)", fontSize: "16px" };
 const MAIN_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", display: "flex", flexDirection: "row" };
 const SIDEBAR_STYLE: StyleObject = { flex: "0 0 160px", minWidth: "160px", overflowY: "auto" };
 const COUNT_STYLE: StyleObject = { marginLeft: "auto", opacity: 0.5, fontSize: "13px", fontVariantNumeric: "tabular-nums" };
 const ITEM_STYLE: StyleObject = { display: "flex", alignItems: "center", width: "100%" };
 const GRID_STYLE: StyleObject = { flex: "1 1 auto", minWidth: "0", overflowY: "auto", padding: "8px", display: "grid", gridTemplateColumns: "repeat(auto-fill, 32px)", gap: "4px", alignContent: "start" };
-const TILE_STYLE: StyleObject = { width: "32px", height: "32px", boxSizing: "border-box", padding: "4px", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "3px", cursor: "var(--cursor-pointer)", "&:hover": { background: "rgb(var(--c-accent) / 0.12)" } };
-const TILE_SELECTED_STYLE: StyleObject = { ...TILE_STYLE, background: "rgb(var(--c-accent) / 0.25)" };
+const TILE_STYLE: StyleObject = { width: "32px", height: "32px", boxSizing: "border-box", padding: "4px", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "3px", border: "1px solid transparent", background: "rgb(var(--c-accent) / 0.03)", cursor: "var(--cursor-pointer)", "&:hover": { background: "rgb(var(--c-accent) / 0.12)", borderColor: "rgb(var(--c-accent) / 0.5)" } };
+// Selected: the v1 accent-ring + stronger fill (style.css:80-83).
+const TILE_SELECTED_STYLE: StyleObject = { ...TILE_STYLE, background: "rgb(var(--c-accent) / 0.28)", borderColor: "rgb(var(--c-accent))" };
 const GLYPH_STYLE: StyleObject = { width: "24px", height: "24px" };
 const IMG_STYLE: StyleObject = { width: "24px", height: "24px", objectFit: "contain" };
 const EMPTY_STYLE: StyleObject = { gridColumn: "1 / -1", padding: "32px", textAlign: "center" };
@@ -118,7 +119,8 @@ export function App() {
       ? <Icon name={`${set.dir}:${stemOf(file)}`} style={GLYPH_STYLE} />
       : <Image src={iconUrl(set, file)} alt={stemOf(file)} style={IMG_STYLE} />;
     return (
-      <Box style={style} data-glyph-tile="" data-set={set.id} data-file={file} onClick={() => setSelection({ setId: set.id, file })}>
+      <Box style={style} data-glyph-tile="" data-set={set.id} data-file={file}
+        onClick={() => { const s = selection(); setSelection(s && s.setId === set.id && s.file === file ? null : { setId: set.id, file }); }}>
         {glyph}
       </Box>
     );
@@ -164,10 +166,10 @@ export function App() {
   }
 
   return (
-    <Window title="Glyphs" width={620} height={460} minWidth={420} minHeight={300} bodyPadding={0}>
+    <Window title="Glyphs" width={640} height={540} minWidth={360} minHeight={320} bodyPadding={0}>
       <Box style={BODY_STYLE}>
         <Box style={TOOLBAR_STYLE}>
-          <Input type="search" placeholder="Search…" data-glyphs-search="" style={SEARCH_STYLE}
+          <Input type="text" placeholder="Filter by name…" data-glyphs-search="" style={SEARCH_STYLE}
             controllerRef={(h: BoxHandle) => { timeout(0, () => h.focus()); }}
             onInput={(v: string) => onSearch(v)} />
         </Box>

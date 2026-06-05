@@ -26,6 +26,8 @@ import type { ElementSpec, StyleObject } from "/js/ui/types.ts";
 export interface RichTextController {
   /** The current document HTML. */
   getHtml(): string;
+  /** The current document as plain text (innerText) — for word/char counts. */
+  getText(): string;
   /** Replace the whole document (a file load); does NOT count as a user edit. */
   setHtml(html: string): void;
   /** Run a document.execCommand against the LIVE selection (bold / italic /
@@ -59,6 +61,17 @@ const HOST_STYLE: StyleObject = {
   boxSizing: "border-box",
   overflow: "auto",
   outline: "none",
+  // Content theme — how the user-generated block/inline markup renders. The
+  // contenteditable's content is browser-managed DOM (not inert-spec nodes), so
+  // it can only be styled by descendant rules here, the editor's intrinsic
+  // rendering (like CodeEditor's CM baseTheme). Mirrors v1 page .write-editor
+  // h1/h2/h3/blockquote/pre/a so headings/quotes/code/links have visual weight.
+  "& h1": { fontSize: "1.8em", margin: "0.5em 0 0.3em", fontWeight: 700 },
+  "& h2": { fontSize: "1.45em", margin: "0.5em 0 0.3em", fontWeight: 700 },
+  "& h3": { fontSize: "1.2em", margin: "0.5em 0 0.3em", fontWeight: 700 },
+  "& blockquote": { margin: "0.5em 0", padding: "4px 0 4px 12px", borderLeft: "3px solid rgb(var(--c-accent) / 0.4)", color: "rgb(var(--c-fg) / 0.7)", fontStyle: "italic" },
+  "& pre": { margin: "0.5em 0", padding: "8px 10px", background: "rgb(var(--c-accent) / 0.06)", border: "1px solid rgb(var(--c-accent) / 0.3)", fontFamily: "'Geist Mono', Menlo, monospace", fontSize: "13px", whiteSpace: "pre-wrap" },
+  "& a": { color: "rgb(var(--c-accent))", textDecoration: "underline", cursor: "var(--cursor-pointer)" },
 };
 
 export function RichTextEditor(props: RichTextEditorProps = {}): ElementSpec {
@@ -120,6 +133,7 @@ function buildEditor(
 
   const controller: RichTextController = Object.freeze({
     getHtml: () => el.innerHTML,
+    getText: () => el.innerText ?? el.textContent ?? "",
     setHtml: (html: string) => {
       suppress = true;
       el.innerHTML = html;

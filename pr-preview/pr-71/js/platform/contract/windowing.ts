@@ -66,6 +66,13 @@ export interface WindowHandle {
   isConnected(): boolean;
   offsetLeft(): number;
   offsetTop(): number;
+  /** The realized titlebar's height (a sheet rests just below its parent's). */
+  titlebarHeight(): number;
+  /** Set the window BODY inert (a sheet's modality — the titlebar stays live). */
+  setBodyInert(inert: boolean): void;
+  /** The sheet reveal transform/clip — translate up behind the parent titlebar by
+   *  `hiddenPx` + clip that off the top; `null` clears (reveal complete). */
+  setReveal(hiddenPx: number | null): void;
   /** Is a minimize/restore FLIP in flight? (re-entrancy guard). */
   isAnimating(): boolean;
   minimizeToTaskbar(onComplete: () => void): void;

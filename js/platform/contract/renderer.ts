@@ -6,19 +6,18 @@
 // type-only (DOM-banned at the value level like js/ui), so it carries no runtime
 // code and never touches the DOM itself.
 //
-// The node/surface/float types below are the DOM target's concrete shapes. A
-// non-DOM backend (canvas, native, remote) re-points RenderNode / RenderSurface /
-// FloatHandle to its own scene-node types and provides its own realize/mount —
-// the inert ElementSpec scene (js/ui) and the widget spec builders are unchanged.
+// The surface/float types below are the DOM target's concrete shapes. A non-DOM
+// backend (canvas, native, remote) re-points RenderSurface / FloatHandle to its
+// own scene-node types and provides its own mount ops — the inert ElementSpec
+// scene (js/ui) and the widget spec builders are unchanged. (Materializing a spec
+// into a node — `realize` — is now PRIVATE to the DOM target: the contract exposes
+// only mount ops that return opaque handles, never a raw node.)
 //
 // Spec inputs are typed `unknown`, not WidgetTree: the renderer's input is the
-// UNTRUSTED value an app returns across the SES membrane, which realize() treats
-// as untrusted and validates (the authoring type is WidgetTree, in js/ui).
+// UNTRUSTED value an app returns across the SES membrane, which the renderer
+// treats as untrusted and validates (the authoring type is WidgetTree, in js/ui).
 import type { ElementSpec } from "/js/ui/primitives.ts";
 import type { DrawSurface, BoxHandle } from "/js/ui/types.ts";
-
-/** A materialized scene node. DOM target: a real `Node`. */
-export type RenderNode = Node;
 
 /**
  * The leaf node-ops a platform target provides to the agnostic reconciler — the
@@ -81,6 +80,22 @@ export interface VisualHandle {
 }
 
 /**
+ * The opaque handle a host-chrome mount (taskbar / start-menu / desktop) yields.
+ * The chrome compartment emits an inert spec; the platform realizes it into a
+ * body-level layer and hands back this handle — the agnostic boot never touches
+ * the realized node. `mountIntoSlot` realizes a second spec into a named slot of
+ * this chrome's tree (the taskbar's clock compartment fills `[data-clock-slot]`).
+ */
+export interface ChromeHandle {
+  /** Realize `spec` and replace the `slotSelector` placeholder in this chrome's
+   *  tree with it. `slotSelector` is a plain data-attr selector string — no node
+   *  crosses; the platform owns the find + replace. */
+  mountIntoSlot(slotSelector: string, spec: unknown): void;
+  /** Remove this chrome layer from the document. */
+  dispose(): void;
+}
+
+/**
  * A mounted window host: the body-level div, its shadow root, and the disposer.
  * Every floating/positioned window (an app window, a dialog, a menu) mounts into
  * one of these; `dispose` tears down the mount and removes the host from the body.
@@ -97,18 +112,17 @@ export interface WindowHostHandle {
  * universal-renderer node-ops + emotion/shadow scoping).
  */
 export interface Renderer {
-  /**
-   * Materialize an inert spec (or leaf/array/thunk) into a host node, resolving
-   * each `style:{}` against the given style scope (a per-mount/window scope, or
-   * the global scope for body-level floaters).
-   */
-  realize(spec: unknown, scope: CssScope): RenderNode;
   /** Mount a reactive widget tree into a surface with its style scope; returns dispose. */
   mountWidget(appRoot: () => unknown, surface: RenderSurface, css: CssScope): () => void;
   /** Mount a body-level floater (menu/toast/popover) at stacking index `z`. The
    *  caller supplies `z` from the WM (the single z-authority — popupZ()); the
    *  primitive holds no z opinion. */
   mountInBody(spec: unknown, z: number): FloatHandle;
+  /** Mount a host-chrome compartment's inert spec as a body-level layer (taskbar /
+   *  start-menu / desktop). Realizes against the global style scope + appends to
+   *  the body internally, returning a ChromeHandle — the agnostic boot never sees
+   *  the realized node. */
+  mountChrome(spec: unknown): ChromeHandle;
   /**
    * Mount `specThunk`'s widget tree into a FRESH body-level shadow host — the
    * shared window backend primitive (an app window, a dialog, a menu all mount

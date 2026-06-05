@@ -4,7 +4,7 @@ import { applyElementSpec, makeController } from "./primitives-impl.ts";
 import { effect, memo, createComponent, insert, spread, mergeProps, render } from "./renderer-instance.ts";
 import { createReconciler } from "/js/shared/render/reconciler.ts";
 import type { ElementSpec } from "/js/ui/primitives.ts";
-import type { CssScope, NodeOps, FloatHandle } from "/js/platform/contract/renderer.ts";
+import type { CssScope, NodeOps, FloatHandle, ChromeHandle } from "/js/platform/contract/renderer.ts";
 
 // Host-realm rendering. The single Solid universal renderer lives in
 // renderer-instance.ts (so primitives-impl.ts can reach `effect` without a
@@ -163,6 +163,28 @@ export function mountInBody(spec: unknown, z: number): FloatHandle {
     contentBox: makeController(contentEl),
     dispose: () => {
       if (layer.parentNode) layer.parentNode.removeChild(layer);
+    },
+  };
+}
+
+// Mount a host-chrome compartment's inert spec as a body-level layer (taskbar /
+// start-menu / desktop). The DOM realization + appendChild + the named-slot
+// surgery (the taskbar's clock compartment fills [data-clock-slot]) all stay
+// HERE, so the agnostic boot drives chrome through the opaque ChromeHandle and
+// never touches a realized node. Realizes against the global (head) emotion scope.
+export function mountChrome(spec: unknown): ChromeHandle {
+  const node = realize(spec, globalCss);
+  if (node instanceof Node) document.body.appendChild(node);
+  return {
+    mountIntoSlot: (slotSelector: string, slotSpec: unknown): void => {
+      if (!(node instanceof Element)) return;
+      const slot = node.querySelector(slotSelector);
+      if (!slot) return;
+      const slotNode = realize(slotSpec, globalCss);
+      if (slotNode instanceof Node) slot.replaceWith(slotNode);
+    },
+    dispose: (): void => {
+      if (node instanceof Node && node.parentNode) node.parentNode.removeChild(node);
     },
   };
 }

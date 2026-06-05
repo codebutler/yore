@@ -4,10 +4,10 @@
 // cap reads them host-side and hands back plain numbers. THIN facade delegating
 // to activePlatform().input — the DOM engine + the inert {width,height} contract
 // live in the platform layer (js/platform/dom/input/viewport-engine.ts +
-// js/platform/contract/input.ts). The callback receives only a frozen
+// js/platform/contract.ts). The callback receives only a frozen
 // ViewportSize; no Window/Event/ResizeObserver crosses the seam.
-import { activePlatform } from "/js/platform/contract/index.ts";
-import type { ViewportSize } from "/js/platform/contract/input.ts";
+import { activePlatform } from "/js/platform/contract.ts";
+import type { ViewportSize } from "/js/platform/contract.ts";
 
 export type { ViewportSize };
 

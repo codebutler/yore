@@ -33,7 +33,7 @@
 //   NO HTMLCanvasElement, CanvasRenderingContext2D, ResizeObserverEntry, or
 //   Event is named in any exported signature or passed across the seam.
 import type { DrawSurface } from "/js/ui/types.ts";
-import { activePlatform } from "/js/platform/contract/index.ts";
+import { activePlatform } from "/js/platform/contract.ts";
 
 /** {w,h} backing-store size in CSS pixels (after DPR scaling). */
 export interface VisualSize {

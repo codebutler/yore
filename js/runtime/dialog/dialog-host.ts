@@ -15,7 +15,7 @@
 // acceptValue. The single settle() path (DialogController) drops the key listener,
 // closes the window (WM teardown — popModal + remove), disposes the mount, removes
 // the host. Faithful to v1 js/dialog.js + css/cb-dialog.css.
-import { activePlatform } from "/js/platform/contract/index.ts";
+import { activePlatform } from "/js/platform/contract.ts";
 import { DialogWindow } from "/js/ui/widgets/dialog-window.tsx";
 import { closeWindow, activeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
 import { createDialogSession, type DialogSurface } from "/js/runtime/chrome-host/dialog-controller.ts";

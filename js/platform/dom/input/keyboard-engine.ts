@@ -10,7 +10,7 @@
 // module. The dispatch callback only ever receives the frozen scalar-only
 // KeyEvent (no target/view/ownerDocument), closing the
 // e.target.ownerDocument.defaultView escape hatch. preventDefault is host-side.
-import type { KeyEvent } from "/js/platform/contract/input.ts";
+import type { KeyEvent } from "/js/platform/contract.ts";
 
 // Project a live KeyboardEvent into an inert frozen KeyEvent. Called host-side in
 // the listener — the raw event never leaves this module.

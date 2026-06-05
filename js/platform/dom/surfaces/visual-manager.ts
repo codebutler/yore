@@ -8,7 +8,7 @@
 
 import { Z } from "/js/runtime/chrome-host/window-manager/focus-stack.ts";
 import { makeDrawSurface } from "/js/platform/dom/projection/index.ts";
-import type { VisualHandle } from "/js/platform/contract/renderer.ts";
+import type { VisualHandle } from "/js/platform/contract.ts";
 
 type ResizeSub = (size: { w: number; h: number }) => void;
 

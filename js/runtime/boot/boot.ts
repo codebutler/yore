@@ -3,7 +3,7 @@ import { loadApp } from "./sandbox-host.ts";
 import { loadCompartmentModule } from "./compartment-loader.ts";
 import { buildChromeModuleMap } from "./module-map.ts";
 import { provideDomPlatform } from "/js/platform/dom/index.ts";
-import { activePlatform } from "/js/platform/contract/index.ts";
+import { activePlatform } from "/js/platform/contract.ts";
 import { injectGlobalCss } from "/js/platform/dom/renderer/global-emotion.ts";
 import { implicitlyWrap } from "/js/ui/widgets/app-root.tsx";
 import type { WidgetTree } from "/js/ui/types.ts";

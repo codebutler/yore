@@ -10,7 +10,7 @@
 // cross the seam. Higher-level gestures (rubber-band marquee) are composed ABOVE
 // the platform from this drag source + inert widgets — see the Marquee widget
 // (js/ui) the desktop drives; the platform paints no band of its own.
-import type { DragPoint, DragOpts } from "/js/platform/contract/input.ts";
+import type { DragPoint, DragOpts } from "/js/platform/contract.ts";
 
 // ── Internal helpers ─────────────────────────────────────────────────────────
 

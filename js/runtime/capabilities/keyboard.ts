@@ -5,7 +5,7 @@
 // document-level capture-phase listener, the handler stack + per-window routing,
 // and the raw-event projection that closes the SES escape) lives in
 // js/platform/dom/input/keyboard-engine.ts; the inert KeyEvent shape lives in
-// js/platform/contract/input.ts. App handlers receive a frozen KeyEvent, NEVER
+// js/platform/contract.ts. App handlers receive a frozen KeyEvent, NEVER
 // the raw KeyboardEvent — the raw event stays host-side in the engine.
 //
 // Host-realm callers (boot, window wiring, menu nav) call these the same way;
@@ -16,8 +16,8 @@
 //     if (e.key === "Escape") { closeMenu(); return true; }
 //   });
 //   off(); // unregister when the component closes
-import { activePlatform } from "/js/platform/contract/index.ts";
-import type { KeyEvent } from "/js/platform/contract/input.ts";
+import { activePlatform } from "/js/platform/contract.ts";
+import type { KeyEvent } from "/js/platform/contract.ts";
 // The handler-stack + per-window-routing + dispatch-ordering POLICY is agnostic
 // (js/runtime/input/keyboard-broker.ts); it consumes the platform's capture-phase
 // keydown SOURCE (activePlatform().input.onKeyDown). This facade re-exports the

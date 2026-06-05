@@ -14,7 +14,7 @@ import { viewportSize, onViewportResize } from "./input/viewport-engine.ts";
 import { beginDrag } from "./input/pointer-engine.ts";
 import { onKeyDown, isTextInput } from "./input/keyboard-engine.ts";
 import * as windowing from "./windowing/windows.ts";
-import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
+import { setActivePlatform, type Platform } from "/js/platform/contract.ts";
 
 /**
  * The DOM target's assembled platform. Grows as subsystems migrate into

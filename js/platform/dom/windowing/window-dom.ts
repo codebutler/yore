@@ -1,6 +1,6 @@
 // Window DOM mechanics (HOST realm) — every el-touching operation the window
 // manager performs, isolated from its decision logic. DOM is allowed here.
-import type { Geometry, WindowRect, WindowHandle } from "/js/platform/contract/windowing.ts";
+import type { Geometry, WindowRect, WindowHandle } from "/js/platform/contract.ts";
 import { computeFlipTransform, flipTransformToCss } from "/js/shared/geometry/window-flip.ts";
 export type { Geometry, WindowRect };
 

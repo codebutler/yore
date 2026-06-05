@@ -25,8 +25,8 @@ import {
 // SHARED windowing service (the document titlebar-drag hit-test) is the
 // platform's `windowing`, reached via windows(); the modal scrim is an agnostic
 // float (scrim.tsx) the WM owns directly, not a platform service.
-import { activePlatform } from "/js/platform/contract/index.ts";
-import type { WindowHandle } from "/js/platform/contract/windowing.ts";
+import { activePlatform } from "/js/platform/contract.ts";
+import type { WindowHandle } from "/js/platform/contract.ts";
 import { mountModalScrim } from "/js/runtime/chrome-host/scrim.tsx";
 
 export { Z };

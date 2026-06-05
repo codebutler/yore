@@ -5,7 +5,7 @@
 // numbers (a frozen {@link ViewportSize}); the resize callback receives the same
 // frozen pair — no Window, Event, or ResizeObserver crosses the seam. The
 // pc-os/viewport facade delegates here via activePlatform().input. HOST realm.
-import type { ViewportSize } from "/js/platform/contract/input.ts";
+import type { ViewportSize } from "/js/platform/contract.ts";
 
 /** Read current viewport size from the host realm (CSS px). */
 export function viewportSize(): ViewportSize {

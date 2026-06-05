@@ -17,7 +17,7 @@
 import { loadCompartmentModule } from "./compartment-loader.ts";
 import { buildModuleMap } from "./module-map.ts";
 import { buildCanvasFacade } from "/js/runtime/capabilities/canvas.ts";
-import { activePlatform } from "/js/platform/contract/index.ts";
+import { activePlatform } from "/js/platform/contract.ts";
 
 /** The surface a visual-kind App() factory returns (inert value, compartment-safe). */
 interface VisualInstance {

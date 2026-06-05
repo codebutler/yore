@@ -14,7 +14,7 @@
 import { mountWidget } from "./renderer.ts";
 import { makeEmotionInstance } from "./emotion-css.ts";
 import { adoptResetSheet } from "./base-sheets.ts";
-import type { WindowHostHandle } from "/js/platform/contract/renderer.ts";
+import type { WindowHostHandle } from "/js/platform/contract.ts";
 
 export type { WindowHostHandle };
 

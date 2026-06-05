@@ -4,7 +4,7 @@ import { applyElementSpec, makeController } from "./primitives-impl.ts";
 import { effect, memo, createComponent, insert, spread, mergeProps, render } from "./renderer-instance.ts";
 import { createReconciler, type CssScope } from "/js/shared/render/reconciler.ts";
 import type { ElementSpec } from "/js/ui/primitives.ts";
-import type { NodeOps, FloatHandle, ChromeHandle } from "/js/platform/contract/renderer.ts";
+import type { NodeOps, FloatHandle, ChromeHandle } from "/js/platform/contract.ts";
 
 // Host-realm rendering. The single Solid universal renderer lives in
 // renderer-instance.ts (so primitives-impl.ts can reach `effect` without a

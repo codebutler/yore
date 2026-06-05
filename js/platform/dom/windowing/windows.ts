@@ -8,7 +8,7 @@
 // scrim.tsx → renderer.mountInBody). HOST realm (DOM allowed). Geometry +
 // DragBridge are contract types.
 import * as dom from "./window-dom.ts";
-import type { Geometry, DragBridge } from "/js/platform/contract/windowing.ts";
+import type { Geometry, DragBridge } from "/js/platform/contract.ts";
 
 export type { Geometry, DragBridge };
 

@@ -396,25 +396,25 @@ async function main(): Promise<void> {
         .map((e): TaskWindow => {
           // Derive appPath from the appId stamped at launch time.
           const path = e.appId != null ? deriveAppPath(e.appId) : null;
-          // The frame lives in the WindowingHost registry, not on the WM entry —
-          // resolve it by instanceKey to read the chrome flags it carries as DOM
-          // attrs. (attention is a first-class WM-entry field; read it there.)
-          const el = activePlatform().windowing.hostEl(e.instanceKey);
+          // All task-button fields come from the WM entry — no frame el is read.
+          // iconImg/taskLabel are legacy raster-avatar / label-override fields with
+          // no v2 producer yet (the Window primitive has no such props), so they
+          // stay undefined; can*: the entry mirrors the realized chrome flags.
           return Object.freeze<TaskWindow>({
             instanceKey: e.instanceKey,
             title: e.title ?? "Window",
             icon: e.icon ?? "px-window-frame",
-            iconImg: el?.dataset["iconImg"] ?? undefined,
-            taskLabel: el?.getAttribute("task-label") ?? undefined,
+            iconImg: undefined,
+            taskLabel: undefined,
             minimized: e.minimized ?? false,
             maximized: e.maximized ?? false,
             active: e.instanceKey === activeKey,
             attention: e.attention ?? false,
             group: e.group ?? undefined,
             taskbarEligible: true,
-            canMinimize: !el?.hasAttribute("no-minimize"),
-            canMaximize: !el?.hasAttribute("no-maximize"),
-            canClose: !el?.hasAttribute("no-close"),
+            canMinimize: e.canMinimize ?? true,
+            canMaximize: e.canMaximize ?? true,
+            canClose: e.canClose ?? true,
             ...(path != null ? { appPath: path } : {}),
           });
         });

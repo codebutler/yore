@@ -6,12 +6,12 @@
 // type-only (DOM-banned at the value level like js/ui), so it carries no runtime
 // code and never touches the DOM itself.
 //
-// The surface/float types below are the DOM target's concrete shapes. A non-DOM
-// backend (canvas, native, remote) re-points RenderSurface / FloatHandle to its
-// own scene-node types and provides its own mount ops — the inert ElementSpec
-// scene (js/ui) and the widget spec builders are unchanged. (Materializing a spec
-// into a node — `realize` — is now PRIVATE to the DOM target: the contract exposes
-// only mount ops that return opaque handles, never a raw node.)
+// The handle types below are the agnostic layer's only references to drawn
+// content. A non-DOM backend (canvas, native, remote) provides its own mount ops
+// returning the same opaque handles — the inert ElementSpec scene (js/ui) and the
+// widget spec builders are unchanged. Materializing a spec into a node (`realize`),
+// the per-mount surface (a ShadowRoot), and the style scope are PRIVATE to the DOM
+// target; the contract exposes only mount ops that return opaque handles.
 //
 // Spec inputs are typed `unknown`, not WidgetTree: the renderer's input is the
 // UNTRUSTED value an app returns across the SES membrane, which the renderer
@@ -39,12 +39,6 @@ export interface NodeOps<N> {
   /** Apply the inert spec's native attrs / events / host extras to a freshly created node. */
   applyElementSpec(node: N, spec: ElementSpec): void;
 }
-
-/** The surface a widget tree mounts into. DOM target: a per-window `ShadowRoot`. */
-export type RenderSurface = ShadowRoot;
-
-/** The per-mount style scope handed to the renderer. DOM target: an emotion `css()`. */
-export type CssScope = (style: object) => string;
 
 /**
  * A body-level floating layer (menu / dialog / toast). The agnostic layer drives
@@ -96,24 +90,29 @@ export interface ChromeHandle {
 }
 
 /**
- * A mounted window host: the body-level div, its shadow root, and the disposer.
- * Every floating/positioned window (an app window, a dialog, a menu) mounts into
- * one of these; `dispose` tears down the mount and removes the host from the body.
+ * A mounted window host. Every floating/positioned window (an app window, a
+ * dialog) mounts into one of these; `dispose` tears down the mount + removes the
+ * host. `focusWithin` focuses the first element matching a plain CSS selector
+ * inside the mount (dialog initial focus) — the agnostic layer never touches the
+ * realized shadow/node. (`host` is a transitional debug-only el handed to
+ * launchApp's e2e return; it drops once those e2es query via the renderer-agnostic
+ * page.locator path.)
  */
 export interface WindowHostHandle {
   host: HTMLElement;
-  shadow: ShadowRoot;
+  /** Focus (and optionally select) the first element matching `selector` within
+   *  the mount; returns whether one was found. Plain string in, boolean out. */
+  focusWithin(selector: string, opts?: { select?: boolean }): boolean;
   dispose: () => void;
 }
 
 /**
- * The rendering seam. Materialize the inert scene + own the reactive mounts. The
- * DOM impl is js/platform/dom/renderer/ (realize + applyElementSpec + the Solid
- * universal-renderer node-ops + emotion/shadow scoping).
+ * The rendering seam — agnostic mount ops that take inert specs + return opaque
+ * handles, never a raw node/surface. The DOM impl is js/platform/dom/renderer/
+ * (realize + applyElementSpec + the Solid universal-renderer node-ops +
+ * emotion/shadow scoping — all PRIVATE to the target; only these ops are exposed).
  */
 export interface Renderer {
-  /** Mount a reactive widget tree into a surface with its style scope; returns dispose. */
-  mountWidget(appRoot: () => unknown, surface: RenderSurface, css: CssScope): () => void;
   /** Mount a body-level floater (menu/toast/popover) at stacking index `z`. The
    *  caller supplies `z` from the WM (the single z-authority — popupZ()); the
    *  primitive holds no z opinion. */

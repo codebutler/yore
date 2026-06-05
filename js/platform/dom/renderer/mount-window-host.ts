@@ -13,18 +13,16 @@
 import { mountWidget } from "./renderer.ts";
 import { makeEmotionInstance } from "./emotion-css.ts";
 import { adoptResetSheet } from "./base-sheets.ts";
+import type { WindowHostHandle } from "/js/platform/contract/renderer.ts";
 
-/** The DOM handle for a mounted window host: the body div, its shadow, the disposer. */
-export interface WindowHostHandle {
-  host: HTMLElement;
-  shadow: ShadowRoot;
-  dispose: () => void;
-}
+export type { WindowHostHandle };
 
 /**
  * Create a body-level shadow host and mount `specThunk`'s widget tree into it.
- * Resolves once the reset sheet is adopted and the tree is mounted; the returned
- * `dispose` tears down the Solid mount AND removes the host div from the body.
+ * Resolves once the reset sheet is adopted and the tree is mounted; `dispose`
+ * tears down the Solid mount AND removes the host div. `focusWithin` focuses (and
+ * optionally selects) the first element matching a CSS selector inside the
+ * shadow — the shadow stays closed over HERE; it never crosses out.
  */
 export async function mountWindowHost(specThunk: () => unknown): Promise<WindowHostHandle> {
   const host = document.createElement("div");
@@ -38,7 +36,13 @@ export async function mountWindowHost(specThunk: () => unknown): Promise<WindowH
   const disposeMount = mountWidget(specThunk, shadow, css);
   return {
     host,
-    shadow,
+    focusWithin: (selector, opts): boolean => {
+      const el = shadow.querySelector(selector);
+      if (!(el instanceof HTMLElement)) return false;
+      el.focus();
+      if (opts?.select && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) el.select();
+      return true;
+    },
     dispose: (): void => {
       disposeMount();
       if (host.parentNode) host.parentNode.removeChild(host);

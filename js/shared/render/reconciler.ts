@@ -10,7 +10,12 @@
 // leaf-ops; F8: the node type N + its ops are parameters).
 import type { ElementSpec } from "/js/ui/primitives.ts";
 import type { StyleObject, StyleValue } from "/js/ui/types.ts";
-import type { CssScope, NodeOps } from "/js/platform/contract/renderer.ts";
+import type { NodeOps } from "/js/platform/contract/renderer.ts";
+
+/** The per-mount style scope handed to realize — resolves a StyleObject to a
+ *  class handle (DOM target: an emotion `css()`). A generic render concept, not a
+ *  platform contract type; the DOM target supplies its emotion instance as one. */
+export type CssScope = (style: object) => string;
 
 /** Solid's reactive ops, bound to the target's universal renderer instance. */
 export interface ReactiveOps<N> {

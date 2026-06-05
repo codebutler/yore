@@ -7,7 +7,7 @@
 // before mounting anything; a canvas/native build calls its sibling provider
 // (js/platform/<target>/index.ts) instead — that one call is the whole swap.
 // HOST realm (DOM allowed).
-import { mountWidget, mountInBody, mountChrome } from "./renderer/renderer.ts";
+import { mountInBody, mountChrome } from "./renderer/renderer.ts";
 import { mountWindowHost } from "./renderer/mount-window-host.ts";
 import { startVisual, stopVisual, currentVisualId } from "./surfaces/visual-manager.ts";
 import { viewportSize, onViewportResize } from "./input/viewport-engine.ts";
@@ -21,7 +21,7 @@ import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts
  * js/platform/dom/ and are bound here against their platform/contract interfaces.
  */
 const domPlatform: Platform = {
-  renderer: { mountWidget, mountInBody, mountChrome, mountWindowHost, startVisual, stopVisual, currentVisualId },
+  renderer: { mountInBody, mountChrome, mountWindowHost, startVisual, stopVisual, currentVisualId },
   input: {
     viewportSize, onViewportResize,
     beginDrag, beginMarquee,

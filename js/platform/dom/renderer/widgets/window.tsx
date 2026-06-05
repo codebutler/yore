@@ -112,7 +112,7 @@ const SETTLE_DUR = "0.16s";
 // window manager's global composedPath handlers (data-wm-drag), installed here
 // idempotently.
 function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): void {
-  installDragHandlers(document);
+  installDragHandlers();
   applyGeometry(el, c);
 
   // Window open fade-in (v1: opacity:0 → .fade-in.visible → opacity:1 after

@@ -133,14 +133,16 @@ function onPointerUp(): void {
 }
 
 let dragInstalled = false;
-/** Install the shared document-level drag listeners (once). Idempotent. */
-export function installDragBridge(b: DragBridge, doc: Document): void {
+/** Install the shared document-level drag listeners (once). Idempotent. The DOM
+ *  target attaches to its own `document` (host realm) — no Document is passed in,
+ *  so the contract carries no DOM type. */
+export function installDragBridge(b: DragBridge): void {
   bridge = b;
   if (dragInstalled) return;
   dragInstalled = true;
-  doc.addEventListener("pointerdown", onPointerDown, true);
-  doc.addEventListener("pointermove", onPointerMove, true);
-  doc.addEventListener("pointerup", onPointerUp, true);
+  document.addEventListener("pointerdown", onPointerDown, true);
+  document.addEventListener("pointermove", onPointerMove, true);
+  document.addEventListener("pointerup", onPointerUp, true);
 }
 
 /** Test/reset hook — clears the key→el registry, scrims, in-flight drag. */

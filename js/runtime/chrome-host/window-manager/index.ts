@@ -533,7 +533,7 @@ export function reflowCluster(group: string): void {
 // capability; this wires the DECISIONS back to it. A titlebar drag → activate the
 // window (after a modal-block check), and each move → reflow its cluster. The
 // capability hands these callbacks only a string key — never the el or event.
-export function installDragHandlers(doc: Document): void {
+export function installDragHandlers(): void {
   windows().installDragBridge({
     shouldDrag: (key) => !isBlockedByModal(key),
     onActivate: (key) => activate(key),
@@ -541,7 +541,7 @@ export function installDragHandlers(doc: Document): void {
       const e = entries.get(key);
       if (e?.group) reflowCluster(e.group);
     },
-  }, doc);
+  });
 }
 
 // Test/reset hook (lets a future Playwright/unit harness reset module state).

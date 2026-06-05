@@ -20,8 +20,17 @@
 // real focus/keydown/pointer events into calls on the pure ops below — it is
 // exercised in Playwright once the popup widgets land.
 
-import type { PopupKind } from "/js/platform/contract/dialog.ts";
-export type { PopupKind };
+/** Popup-coordination taxonomy — drives Esc precedence + the open/close cascade.
+ *  Owned here (the registry that coordinates popups by kind); the menu opener +
+ *  menu-controller import it. */
+export type PopupKind =
+  | "contextmenu"
+  | "menu"
+  | "menubutton"
+  | "autocomplete"
+  | "popover"
+  | "tooltip"
+  | "dialog";
 
 export interface PopupRecord {
   id: string;

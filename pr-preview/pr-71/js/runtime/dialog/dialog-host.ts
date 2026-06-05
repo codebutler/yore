@@ -19,7 +19,35 @@ import { activePlatform } from "/js/platform/contract/index.ts";
 import { DialogWindow } from "/js/ui/widgets/dialog-window.tsx";
 import { closeWindow, activeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
 import { createDialogSession, type DialogSurface } from "/js/runtime/chrome-host/dialog-controller.ts";
-import type { DialogConfig } from "/js/platform/contract/dialog.ts";
+import type { WidgetTree } from "/js/ui/types.ts";
+
+export type DialogButtonVariant = "default" | "primary";
+
+export interface DialogButton {
+  label: string;
+  value: unknown;
+  variant?: DialogButtonVariant;
+}
+
+/**
+ * The inert config the pc-os/dialog facade builds + {@link openDialog} consumes.
+ * Owned here (the dialog opener); a dialog is an agnostic composition of the
+ * DialogWindow spec + the renderer mount + the DialogController session.
+ */
+export interface DialogConfig {
+  title?: string;
+  body: WidgetTree;
+  /** Rendered left → right; the last is conventionally the primary. */
+  buttons: DialogButton[];
+  /** Resolved on × / Escape / scrim mousedown. */
+  cancelValue: unknown;
+  /** Resolved on Enter (defaults to the last button's value). */
+  acceptValue?: unknown;
+  width?: number;
+  height?: number;
+  /** Focus + select the first input/textarea in the body after mount. */
+  initialFocus?: "input";
+}
 
 let dialogSeq = 0;
 

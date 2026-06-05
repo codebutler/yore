@@ -172,7 +172,7 @@ function winRoot(selector: string): ShadowRoot | null {
   currentVisualId,
   winRoot,
   mountInBody: (spec: unknown, z?: number) => activePlatform().renderer.mountInBody(spec, z ?? popupZ()),
-  openMenuAt: (opts: import("/js/platform/contract/index.ts").OpenMenuOpts) => openMenuAt(opts),
+  openMenuAt: (opts: import("/js/runtime/menu/menu-host.tsx").OpenMenuOpts) => openMenuAt(opts),
   vfs,
 };
 

@@ -17,10 +17,10 @@
 // discriminated union (action | header | separator) with ONE callback name,
 // `onSelect`. Apps build `MenuItem`/separator/header rows from this surface.
 import { openMenuAt } from "/js/runtime/menu/menu-host.tsx";
-import type { MenuEntry } from "/js/platform/contract/index.ts";
+import type { MenuEntry } from "/js/ui/widgets/menu.tsx";
 import { activeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
 
-export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/platform/contract/index.ts";
+export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/ui/widgets/menu.tsx";
 
 export interface OpenMenuArgs {
   x: number;

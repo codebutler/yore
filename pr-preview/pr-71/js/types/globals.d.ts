@@ -200,6 +200,11 @@ interface CbBusSurface {
  *  the pieces callers actually use need be typed precisely. */
 interface PcBootHook {
   launchApp(id: string): Promise<HTMLElement>;
+  /** Resolve a window's open shadow root by a content marker selector (e.g.
+   *  "[data-folder-view]"). The e2e seam for querying an app window's body
+   *  without launchApp returning a host element. Returns null if no body-level
+   *  shadow host currently matches. */
+  winRoot(selector: string): ShadowRoot | null;
   mountInBody(spec: unknown, z?: number): { dispose: () => void };
   openMenuAt(opts: {
     x: number;

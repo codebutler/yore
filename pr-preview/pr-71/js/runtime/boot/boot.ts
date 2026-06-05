@@ -154,6 +154,19 @@ async function launchChromeApp(id: string): Promise<HTMLElement> {
 // apps manually (e.g. `__pcBoot.launchVisual('starfield', 'wallpaper')`); the
 // paired `stopVisual` + `currentVisualId` let them tear it down and inspect which
 // visual is active (SES blocks import() in evaluate, so this is the only seam).
+// `winRoot(selector)` resolves a window's open shadow root by a content marker —
+// the e2e seam for querying an app window's body WITHOUT launchApp handing back a
+// host element (which would re-leak a DOM type through the platform contract).
+// It walks the body-level shadow hosts (every window/chrome surface is one) and
+// returns the first whose shadow contains a match for `selector` (e.g. the
+// filer's "[data-folder-view]", the clock's "[data-clock-face]").
+function winRoot(selector: string): ShadowRoot | null {
+  for (const child of Array.from(document.body.children)) {
+    const sr = child.shadowRoot;
+    if (sr && sr.querySelector(selector)) return sr;
+  }
+  return null;
+}
 // oxlint-disable-next-line typescript/consistent-type-assertions
 (globalThis as { __pcBoot?: unknown }).__pcBoot = {
   launchApp,
@@ -161,6 +174,7 @@ async function launchChromeApp(id: string): Promise<HTMLElement> {
   launchVisual,
   stopVisual,
   currentVisualId,
+  winRoot,
   mountInBody: (spec: unknown, z?: number) => activePlatform().renderer.mountInBody(spec, z ?? popupZ()),
   openMenuAt: (opts: import("/js/platform/contract/index.ts").OpenMenuOpts) => openMenuAt(opts),
   vfs,

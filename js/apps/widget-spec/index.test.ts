@@ -77,23 +77,31 @@ test("Button entry renders all 9 variants × 3 sizes (+ a 6-swatch states row)",
   expect(buttons.length).toBe(27 + 6);
 });
 
-test("Icon entry renders masked px-* glyphs only (no text glyph)", () => {
-  const icons = flatten(IconEntry()).filter(
-    (n): n is ElementSpec => isSpec(n) && typeof n.class === "string" && n.class.startsWith("px-icon px-"),
-  );
+test("Icon entry renders masked SVG glyphs only (no text glyph)", () => {
+  // The v2 Icon widget emits emotion-masked spans (style.mask = url(<svg>)), NOT
+  // a px-* class and NEVER a text character — the glyph is an SVG mask.
+  const icons = flatten(IconEntry()).filter((n): n is ElementSpec => {
+    if (!isSpec(n)) return false;
+    const m = n.style?.["mask"];
+    return typeof m === "string" && m.includes("url(");
+  });
   // 10 names × 3 sizes = 30, plus the 3 color-tint icons = 33.
   expect(icons.length).toBe(33);
   for (const ic of icons) expect(ic.children == null).toBe(true);
 });
 
-test("Tooltip entry carries data-tooltip, never a native title", () => {
+test("Tooltip entry carries host.tooltip text, never a native title", () => {
+  // The v2 Tooltip widget carries its text on the typed host channel
+  // (spec.host.tooltip = { text }), NOT a data-tooltip attribute (which can't
+  // cross the shadow boundary the system tooltip manager scrapes).
   const tips = flatten(TooltipEntry()).filter(
-    (n): n is ElementSpec => isSpec(n) && !!n.attrs && "data-tooltip" in n.attrs,
+    (n): n is ElementSpec => isSpec(n) && n.host?.tooltip != null,
   );
   expect(tips.length).toBeGreaterThanOrEqual(3);
   for (const t of tips) {
-    expect(t.attrs?.["data-tooltip"]).toBeTruthy();
+    expect(t.host?.tooltip?.text).toBeTruthy();
     expect(t.attrs?.["title"]).toBeUndefined();
+    expect(t.attrs?.["data-tooltip"]).toBeUndefined();
   }
 });
 

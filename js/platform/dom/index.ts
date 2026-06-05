@@ -17,7 +17,7 @@ import {
   installKeyboardBroker, pushHandler, pushWindowHandler,
   hasActiveWindow, isTextInput, removeWindowHandler,
 } from "./input/keyboard-engine.ts";
-import { projectEvent, projectDragPayload, makeDrawSurface } from "./projection/index.ts";
+import { makeDrawSurface } from "./projection/index.ts";
 import * as windowing from "./windowing/windows.ts";
 import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
 
@@ -26,7 +26,7 @@ import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts
  * js/platform/dom/ and are bound here against their platform/contract interfaces.
  */
 const domPlatform: Platform = {
-  renderer: { realize, mountWidget, mountInBody, mountWindowHost },
+  renderer: { realize, mountWidget, mountInBody, mountWindowHost, drawSurface: makeDrawSurface },
   dialog: { openDialog },
   menu: { openMenuAt },
   visual: { startVisual, stopVisual, currentVisualId },
@@ -36,7 +36,6 @@ const domPlatform: Platform = {
     installKeyboardBroker, pushHandler, pushWindowHandler,
     hasActiveWindow, isTextInput, removeWindowHandler,
   },
-  projection: { event: projectEvent, dragPayload: projectDragPayload, drawSurface: makeDrawSurface },
   windowing,
 };
 

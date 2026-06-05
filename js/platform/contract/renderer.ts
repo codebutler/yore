@@ -15,6 +15,7 @@
 // UNTRUSTED value an app returns across the SES membrane, which realize() treats
 // as untrusted and validates (the authoring type is WidgetTree, in js/ui).
 import type { ElementSpec } from "/js/ui/primitives.ts";
+import type { DrawSurface } from "/js/ui/types.ts";
 
 /** A materialized scene node. DOM target: a real `Node`. */
 export type RenderNode = Node;
@@ -89,4 +90,13 @@ export interface Renderer {
    * Callers own positioning/z/measure/dismiss; this holds no opinion about them.
    */
   mountWindowHost(specThunk: () => unknown): Promise<WindowHostHandle>;
+  /**
+   * Project a live host 2D context into the frozen inert DrawSurface (no `.canvas`,
+   * no DOM path) for the full-window visual/wallpaper mount path. The Canvas
+   * PRIMITIVE projects its own surface inside realize(); this is the seam for the
+   * one place that holds a raw host ctx (a wallpaper/saver canvas, mounted full
+   * window), keeping the host→inert membrane a renderer host-op rather than a
+   * separate service. A non-DOM backend substitutes its own native input.
+   */
+  drawSurface(ctx: CanvasRenderingContext2D): DrawSurface;
 }

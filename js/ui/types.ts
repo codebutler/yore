@@ -133,9 +133,9 @@ export type EventHandler = (...args: unknown[]) => void;
  * The canonical PROJECTED pointer/mouse/keyboard/wheel event — the safe
  * cross-realm snapshot apps actually receive from a generic event handler. Only
  * scalar fields + the two documented imperatives; NO `target`/`currentTarget`/
- * `view` (those carry host DOM refs). The platform's projection layer
- * (Projection.event) produces this from the live host event; the DOM impl lives
- * in js/platform/dom/projection/event.ts.
+ * `view` (those carry host DOM refs). The renderer's event-wiring seam produces
+ * this from the live host event at the one place that sees it; the DOM projector
+ * lives in js/platform/dom/projection/event.ts.
  */
 export interface SynthEvent {
   type: string;

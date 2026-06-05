@@ -52,8 +52,6 @@ const CONTRACT_DOM_GRANDFATHER = new Set([
   "renderer.ts:Node",
   "renderer.ts:ShadowRoot",
   "renderer.ts:HTMLElement",
-  "renderer.ts:CanvasRenderingContext2D",
-  "renderer.ts:HTMLCanvasElement",
   "windowing.ts:HTMLElement",
 ]);
 function isContractFile(file) {

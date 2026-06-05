@@ -55,6 +55,27 @@ export interface FloatHandle {
 }
 
 /**
+ * The opaque handle a full-window visual (wallpaper / screensaver) mount yields —
+ * the agnostic layer's only reference to the host drawing surface. Returns plain
+ * numbers / inert DrawSurface / void; never the host canvas or its 2D context, so
+ * a compartment draw callback cannot walk `ctx.canvas.ownerDocument.defaultView`
+ * to reach the host realm. (DOM impl closes over an HTMLCanvasElement; a native
+ * backend wraps its own surface.)
+ */
+export interface VisualHandle {
+  /** Backing-store dimensions in device pixels. */
+  size(): { w: number; h: number };
+  /**
+   * Project the host 2D surface into a frozen inert DrawSurface and invoke `fn`
+   * for one paint. `scale` (optional) applies an absolute transform first (DPR),
+   * so the callback draws in CSS pixels. No host ctx ever crosses out.
+   */
+  draw(fn: (s: DrawSurface) => void, opts?: { scale?: number }): void;
+  /** Subscribe to backing-store resizes (device px); returns an unsubscribe fn. */
+  onResize(cb: (size: { w: number; h: number }) => void): () => void;
+}
+
+/**
  * A mounted window host: the body-level div, its shadow root, and the disposer.
  * Every floating/positioned window (an app window, a dialog, a menu) mounts into
  * one of these; `dispose` tears down the mount and removes the host from the body.
@@ -90,24 +111,17 @@ export interface Renderer {
    * Callers own positioning/z/measure/dismiss; this holds no opinion about them.
    */
   mountWindowHost(specThunk: () => unknown): Promise<WindowHostHandle>;
-  /**
-   * Project a live host 2D context into the frozen inert DrawSurface (no `.canvas`,
-   * no DOM path) for the full-window visual/wallpaper mount path. The Canvas
-   * PRIMITIVE projects its own surface inside realize(); this is the seam for the
-   * one place that holds a raw host ctx (a wallpaper/saver canvas, mounted full
-   * window), keeping the host→inert membrane a renderer host-op rather than a
-   * separate service. A non-DOM backend substitutes its own native input.
-   */
-  drawSurface(ctx: CanvasRenderingContext2D): DrawSurface;
   // ── Full-window visual mount (wallpaper / screensaver) ─────────────────────
-  // A visual is a full-window canvas mounted at a background/saver z-band — a
+  // A visual is a full-window surface mounted at a background/saver z-band — a
   // specialization of the mount-at-z host-I/O. Mutually exclusive (starting one
   // stops the prior). The DOM impl (js/platform/dom/surfaces/) owns the canvas +
-  // grid-hide + DPR resize; a non-DOM backend provides its own surface.
+  // grid-hide + DPR resize + the host→inert DrawSurface projection (the same
+  // sanitizer the windowed Canvas primitive uses); the VisualHandle is the only
+  // reference handed back, so no host canvas/ctx crosses out.
   // (FUTURE: express as mountInBody(a Canvas spec) + js/runtime mutual-exclusion
   // policy, once the visual draw-loop is driven by the Canvas primitive.)
-  /** Start a visual; returns the host drawing surface. `stopFn` runs if displaced. */
-  startVisual(id: string, kind: "wallpaper" | "saver", stopFn: () => void): HTMLCanvasElement;
+  /** Start a visual; returns an opaque VisualHandle. `stopFn` runs if displaced. */
+  startVisual(id: string, kind: "wallpaper" | "saver", stopFn: () => void): VisualHandle;
   /** Stop the active visual (restores the default background). */
   stopVisual(): void;
   /** The active visual's id, or null. */

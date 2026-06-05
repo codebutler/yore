@@ -13,7 +13,6 @@ import { startVisual, stopVisual, currentVisualId } from "./surfaces/visual-mana
 import { viewportSize, onViewportResize } from "./input/viewport-engine.ts";
 import { beginDrag, beginMarquee } from "./input/pointer-engine.ts";
 import { onKeyDown, isTextInput } from "./input/keyboard-engine.ts";
-import { makeDrawSurface } from "./projection/index.ts";
 import * as windowing from "./windowing/windows.ts";
 import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
 
@@ -22,7 +21,7 @@ import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts
  * js/platform/dom/ and are bound here against their platform/contract interfaces.
  */
 const domPlatform: Platform = {
-  renderer: { realize, mountWidget, mountInBody, mountWindowHost, drawSurface: makeDrawSurface, startVisual, stopVisual, currentVisualId },
+  renderer: { realize, mountWidget, mountInBody, mountWindowHost, startVisual, stopVisual, currentVisualId },
   menu: { openMenuAt },
   input: {
     viewportSize, onViewportResize,

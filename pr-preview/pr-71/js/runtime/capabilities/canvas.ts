@@ -9,19 +9,20 @@
 //   redraw(fn: (s: DrawSurface) => void): void  — request one paint frame
 //
 // The draw callback receives a FROZEN DrawSurface (not the raw
-// CanvasRenderingContext2D) via activePlatform().renderer.drawSurface — the
-// same sanitization the windowed Canvas primitive uses. The surface
-// has NO `.canvas` property, so a wallpaper draw callback cannot walk
+// CanvasRenderingContext2D) via the VisualHandle's draw() — the same
+// sanitization the windowed Canvas primitive uses. The surface has NO `.canvas`
+// property, so a wallpaper draw callback cannot walk
 // `ctx.canvas.ownerDocument.defaultView` to reach the host realm (the vector a
 // raw ctx would expose). Unlike the windowed Canvas (whose draw is reactive),
 // the visual-kind surface has no Solid render tree — apps run via start/stop, so
 // redraw(fn) is the imperative paint primitive a pc-os/time loop drives.
 //
 // Each visual launch creates a FRESH instance of this facade bound to its own
-// canvas element (buildCanvasFacade in launch-visual.ts). The instance is
-// hardened before insertion into the module map.
-import { activePlatform } from "/js/platform/contract/index.ts";
+// VisualHandle (buildCanvasFacade in launch-visual.ts). The instance is
+// hardened before insertion into the module map. The facade holds the opaque
+// VisualHandle, never a canvas element or 2D context.
 import type { DrawSurface } from "/js/ui/types.ts";
+import type { VisualHandle } from "/js/platform/contract/renderer.ts";
 
 /** Resolved canvas dimensions in CSS pixels. */
 export interface CanvasSize {
@@ -42,24 +43,23 @@ export interface CanvasFacade {
 }
 
 /**
- * Build a `CanvasFacade` bound to `canvas`. Called once per visual launch.
+ * Build a `CanvasFacade` bound to a {@link VisualHandle}. Called once per visual
+ * launch.
  *
- * `redraw` passes a frozen drawSurface to the app callback — never the raw
- * context — so the app cannot reach `ctx.canvas.ownerDocument.defaultView`.
- * `getSize` reads backing-store dimensions (set by the resize observer in
- * visual-manager.ts) without exposing any DOM reference.
+ * `redraw` drives the handle's `draw`, which projects the host ctx into a frozen
+ * DrawSurface internally — never the raw context — so the app cannot reach
+ * `ctx.canvas.ownerDocument.defaultView`. `getSize` reads backing-store
+ * dimensions (the handle's `size()`) without exposing any DOM reference.
  */
-export function buildCanvasFacade(canvas: HTMLCanvasElement): CanvasFacade {
+export function buildCanvasFacade(surface: VisualHandle): CanvasFacade {
   return {
     getSize(): CanvasSize {
-      // Read backing-store dimensions (set by the DPR-aware resize observer).
-      return { w: canvas.width, h: canvas.height };
+      // Read backing-store dimensions (kept current by the DPR-aware observer).
+      return surface.size();
     },
     redraw(fn: (s: DrawSurface) => void): void {
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
       try {
-        fn(activePlatform().renderer.drawSurface(ctx));
+        surface.draw(fn);
       } catch (err) {
         console.error("[pc-os/canvas] draw callback threw", err);
       }

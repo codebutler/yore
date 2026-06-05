@@ -5,7 +5,7 @@ import { formControlStyle, mergeFormStyle } from "../recipes/form-control.ts";
 import { dataAriaAttrs } from "./spec.ts";
 import type { ElementSpec, StyleObject, StandardEventProps } from "../types.ts";
 
-export interface InputProps extends Pick<StandardEventProps, "onKeyDown" | "onKeyUp" | "onFocus" | "onBlur"> {
+export interface InputProps extends Pick<StandardEventProps, "onKeyDown" | "onKeyUp" | "onFocus" | "onBlur" | "controllerRef"> {
   style?: StyleObject;
   class?: string;
   type?: "text" | "password" | "email" | "url" | "tel" | "search" | "number";
@@ -63,6 +63,7 @@ export function Input(props: InputProps = {}): ElementSpec {
       onKeyUp={props.onKeyUp}
       onFocus={props.onFocus}
       onBlur={props.onBlur}
+      controllerRef={props.controllerRef}
     />
   );
 }

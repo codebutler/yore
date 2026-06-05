@@ -180,12 +180,12 @@ function buildSurfaces(regions) {
         // modal scrim is [data-modal-scrim]. __pcBoot.openDialog isn't exposed,
         // and SES blocks import() in evaluate, so the probe is the clean seam.
         await page.evaluate(async () => {
-          globalThis.__shellProbe = await globalThis.__pcBoot.launchApp("dialog-probe");
+          await globalThis.__pcBoot.launchApp("dialog-probe");
         });
         for (let i = 0; i < 6; i++) await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
         await page.waitForTimeout(200);
         const clicked = await page.evaluate(() => {
-          const root = globalThis.__shellProbe?.shadowRoot;
+          const root = globalThis.__pcBoot.winRoot("[data-window-body]");
           const btn = root && [...root.querySelectorAll('[role="button"]')].find((b) => b.textContent.trim() === "Confirm");
           if (!btn) return false;
           btn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -212,7 +212,7 @@ function buildSurfaces(regions) {
         // Tear down: Escape (cancels the dialog), then kill the probe window.
         await page.keyboard.press("Escape").catch(() => {});
         await page.waitForTimeout(120);
-        await page.evaluate(() => { try { globalThis.__shellProbe?.remove?.(); } catch {} });
+        await page.evaluate(() => { try { const host = [...document.body.children].find((d) => d.shadowRoot && d.shadowRoot.querySelector("[data-window-body]")); host?.remove(); } catch {} });
         await page.waitForTimeout(120);
         return out;
       },

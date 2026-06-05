@@ -134,11 +134,10 @@ try {
 
     // 1. capture v2 — launch, pin to a fixed spot, force v1's dims, screenshot, drop.
     const cap = await page.evaluate(async ({ id, dims }) => {
-      const h = await globalThis.__pcBoot.launchApp(id);
-      globalThis.__cur = h;
+      await globalThis.__pcBoot.launchApp(id);
       for (let i = 0; i < 10; i++) await new Promise(r => requestAnimationFrame(r));
       await new Promise(r => setTimeout(r, 600));
-      const frame = h.shadowRoot.querySelector("[data-wm-key]");
+      const frame = globalThis.__pcBoot.winRoot("[data-wm-key]")?.querySelector("[data-wm-key]");
       if (!frame) return null;
       frame.style.left = "20px"; frame.style.top = "20px";
       const intrinsic = { w: Math.round(frame.getBoundingClientRect().width), h: Math.round(frame.getBoundingClientRect().height) };
@@ -153,7 +152,7 @@ try {
       await page.screenshot({ path: join(OUT, "v2", `${app.id}.png`), clip: { x: cap.x, y: cap.y, width: cap.w, height: cap.h } });
       v2rel = `v2/${app.id}.png`;
     }
-    await page.evaluate(() => { try { globalThis.__cur?.remove?.(); } catch {} });
+    await page.evaluate(() => { try { const host = [...document.body.children].find((d) => d.shadowRoot && d.shadowRoot.querySelector("[data-wm-key]")); host?.remove(); } catch {} });
     await page.waitForTimeout(120);
 
     // 2. v1 ref + 3. diff (now at matched dimensions → no size-offset noise).

@@ -95,9 +95,12 @@ try {
     // SES rejects dynamic import() in evaluated strings, so reach the host
     // launcher through the boot debug hook. The evil app's Label text encodes
     // whether `globalThis.document` leaked inside its compartment.
-    const host = await globalThis.__pcBoot.launchApp("hello-evil");
+    await globalThis.__pcBoot.launchApp("hello-evil");
     await new Promise((r) => requestAnimationFrame(r));
-    return host.shadowRoot.textContent;
+    // a hello window is already open, so resolve the evil window by its
+    // distinctive sealed-document readout (NOT launchApp's host return).
+    const host = [...document.body.children].find((d) => d.shadowRoot && /sealed/.test(d.shadowRoot.textContent || ""));
+    return host ? host.shadowRoot.textContent : "(evil window not found)";
   });
   check("evil app sees document as sealed (undefined)", evil.includes("undefined (sealed)"), evil);
 

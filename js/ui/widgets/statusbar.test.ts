@@ -17,7 +17,7 @@ function requireStyle(spec: ElementSpec, ctx = "Statusbar"): StyleObject {
 
 test("Statusbar → div with [data-statusbar], base footer style, children forward", () => {
   const t = Statusbar({ children: "42 items" });
-  expect(t.tag).toBe("div");
+  expect(t.kind).toBe("div");
   expect(t.attrs).toMatchObject({ "data-statusbar": "" });
   expect(t.style).toMatchObject({
     display: "flex",

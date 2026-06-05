@@ -8,7 +8,7 @@ import { VStack, HStack, Grid } from "./stack.tsx";
 
 test("VStack is a column flex Box", () => {
   const t = VStack({ gap: 8, children: ["a", "b"] });
-  expect(t.tag).toBe("div");
+  expect(t.kind).toBe("div");
   expect(t.style).toMatchObject({ display: "flex", flexDirection: "column", gap: "8px" });
   expect(t.children).toEqual(["a", "b"]);
 });

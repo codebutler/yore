@@ -59,7 +59,7 @@ function nestedStyle(style: StyleObject, key: string): StyleObject | undefined {
 
 test("ListTile → div, role=option, [data-list-tile], grid default", () => {
   const t = ListTile({ icon: "folder", label: "Documents" });
-  expect(t.tag).toBe("div");
+  expect(t.kind).toBe("div");
   expect(t.attrs).toMatchObject({ role: "option", "data-list-tile": "" });
   // grid layout = vertical column, centered, 80px cell (v1 .cb-folder-view-tile).
   expect(t.style).toMatchObject({
@@ -87,10 +87,10 @@ test("composes a `.cb-glyph` box + Label name; label text forwards", () => {
   const kids = children(t);
   // [glyph wrapper div, Label span]
   expect(kids).toHaveLength(2);
-  expect(kids[0].tag).toBe("div"); // glyph wrapper
+  expect(kids[0].kind).toBe("div"); // glyph wrapper
   // v1 `.cb-glyph` tints the box with accent at 0.85, the glyph inherits it.
   expect(kids[0].style?.color).toBe("rgb(var(--c-accent) / 0.85)");
-  expect(kids[1].tag).toBe("span"); // Label
+  expect(kids[1].kind).toBe("span"); // Label
   expect(kids[1].children).toBe("Pictures");
 });
 
@@ -171,7 +171,7 @@ test("interaction handlers project onto the spec's `on` map", () => {
 });
 
 test("trailing children forward after the label (e.g. list-view size column)", () => {
-  const extra: ElementSpec = { _pcui: "el", tag: "span", children: "4 KB" };
+  const extra: ElementSpec = { _pcui: "el", kind: "span", children: "4 KB" };
   const t = ListTile({ icon: "file", label: "a.txt", layout: "list", children: extra });
   const kids = children(t);
   // [Icon, Label, extra]

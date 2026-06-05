@@ -32,7 +32,7 @@ function asStyleObject(v: StyleValue): StyleObject {
 
 test("FormField → div with [data-form-field], recipe base (vertical stack)", () => {
   const t = FormField({ label: "Name", children: Input({ value: "x" }) });
-  expect(t.tag).toBe("div");
+  expect(t.kind).toBe("div");
   expect(t.attrs).toMatchObject({ "data-form-field": "" });
   expect(t.style).toMatchObject({
     display: "flex",
@@ -46,7 +46,7 @@ test("EXACT API: label/helper/error/style/children — label renders as a Label 
   const kids = specs(t.children);
   // first child is the field label (a <span> Label).
   const labelEl = kids[0];
-  expect(labelEl.tag).toBe("span");
+  expect(labelEl.kind).toBe("span");
   expect(labelEl.children).toBe("Folder name");
   // field label uses the default Label variant → v1's body fg-at-0.9 (its own
   // inline style), and carries the [data-form-label] hook the recipe targets. The
@@ -80,7 +80,7 @@ test("helper → muted small Label below the control, carrying [data-form-messag
   });
   const kids = specs(t.children);
   const msg = kids[kids.length - 1];
-  expect(msg.tag).toBe("span");
+  expect(msg.kind).toBe("span");
   expect(msg.children).toBe("Letters and numbers only.");
   expect(msg.attrs).toMatchObject({ "data-form-message": "" });
   // muted variant + sm size (a dim helper hint) — the Label's own inline style;

@@ -8,7 +8,7 @@ import type { LabelVariant, LabelSize } from "./label.tsx";
 
 test("Label → span, default variant/size, children forward", () => {
   const t = Label({ children: "Hi" });
-  expect(t.tag).toBe("span");
+  expect(t.kind).toBe("span");
   expect(t.children).toBe("Hi");
   // v1 body baseline: VT323 / 14px / fg-at-0.9 / line-height normal.
   expect(t.style).toMatchObject({

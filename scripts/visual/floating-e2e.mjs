@@ -41,7 +41,7 @@ try {
     // styled it (a resolved rgb, not transparent/empty).
     const spec = {
       _pcui: "el",
-      tag: "div",
+      kind: "div",
       style: { background: "rgb(var(--c-accent))", width: "60px", height: "40px" },
       attrs: { "data-floattest": "" },
     };

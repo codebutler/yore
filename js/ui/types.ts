@@ -33,7 +33,13 @@ export interface StyleObject {
 // the automatic JSX runtime), never as positional rest args.
 export interface ElementSpec {
   _pcui: "el";
-  tag: string;
+  // The element KIND — an agnostic element-type token the platform's renderer maps
+  // to a native node (the DOM target's private map runs createElement(kind), e.g.
+  // "div"/"span"/"table"; "canvas"/"window"/"table" get dedicated realizers). The
+  // agnostic layer (js/ui, js/runtime, js/shared) never interprets it; only the
+  // platform owns the kind→native mapping. Renamed from `tag` so the inert spec
+  // carries no DOM-API name.
+  kind: string;
   // List-reconcile identity (the JSX `key`). When a reactive child resolves to
   // an ARRAY of specs carrying keys, the renderer reuses the realized DOM node
   // for a given key across re-renders (stable identity → minimal moves) instead

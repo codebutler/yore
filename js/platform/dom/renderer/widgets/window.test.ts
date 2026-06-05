@@ -207,7 +207,7 @@ function styleValue(spec: ElementSpec, key: string): StyleValue | undefined {
 test("Window returns an inert ElementSpec (NEVER a DOM node); host hook is NOT app-reachable", () => {
   const w = Window(base);
   expect(w._pcui).toBe("el");
-  expect(w.tag).toBe("div");
+  expect(w.kind).toBe("div");
   expect(w.attrs?.["data-wm-key"]).toBeDefined();
   // SECURITY (code-review CRITICAL #1): the host-element wiring hook must NOT
   // ride on attrs (an app fully controls its App() return, so an attrs callback
@@ -265,9 +265,9 @@ test("a non-clustered Window frame is a <div>; a clustered one is <cb-window>", 
   // The carried window-clusters.js selectors target `cb-window[group]`, so a
   // clustered frame must realize as that tag (Step 6). Non-clustered windows
   // stay the Box default <div>.
-  expect(Window(base).tag).toBe("div");
-  expect(Window({ ...base, group: "amp", groupLead: true }).tag).toBe("cb-window");
-  expect(Window({ ...base, group: "amp", dockTo: "Calc", dockSide: "bottom" }).tag).toBe(
+  expect(Window(base).kind).toBe("div");
+  expect(Window({ ...base, group: "amp", groupLead: true }).kind).toBe("cb-window");
+  expect(Window({ ...base, group: "amp", dockTo: "Calc", dockSide: "bottom" }).kind).toBe(
     "cb-window",
   );
   // The group/lead frame attrs ride on the spec for the WM; the carried

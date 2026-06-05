@@ -24,7 +24,7 @@ function isElementSpec(v: unknown): v is ElementSpec {
 
 test("ToolButton → role=button Box, icon-only geometry, transparent until hover", () => {
   const t = ToolButton({ icon: "trash" });
-  expect(t.tag).toBe("div");
+  expect(t.kind).toBe("div");
   expect(t.attrs).toMatchObject({ role: "button" });
   expect(t.style).toMatchObject({
     width: "24px",
@@ -75,7 +75,7 @@ test("icon renders as the Icon child (emotion mask glyph, no px-* class)", () =>
   const first = kids[0];
   expect(isElementSpec(first)).toBe(true);
   if (!isElementSpec(first)) return;
-  expect(first.tag).toBe("span");
+  expect(first.kind).toBe("span");
   expect(first.class).toBeUndefined();
   // style.mask is StyleValue; String() handles string/number/undefined without cast.
   const iconStyle: StyleObject = first.style ?? {};

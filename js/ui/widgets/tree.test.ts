@@ -101,7 +101,7 @@ const SAMPLE: TreeNode[] = [
 
 test("Tree → div with [data-tree] + role=tree, focusable, root style from v1 :host", () => {
   const t = Tree({ nodes: SAMPLE });
-  expect(t.tag).toBe("div");
+  expect(t.kind).toBe("div");
   expect(t.attrs).toMatchObject({ "data-tree": "", role: "tree", tabIndex: 0 });
   expect(t.style).toMatchObject({
     display: "block",
@@ -142,7 +142,7 @@ test("nested branches indent additively (depth 2 = 28px)", () => {
 
 test("each row carries [data-tree-node] + [data-node-id], role=treeitem, focusable", () => {
   const row = elChildren(Tree({ nodes: SAMPLE }))[1]; // leaf 'b'
-  expect(row.tag).toBe("div");
+  expect(row.kind).toBe("div");
   expect(row.attrs).toMatchObject({
     "data-tree-node": "",
     "data-node-id": "b",
@@ -159,7 +159,7 @@ test("branch row = twist (Icon chevron) + Label + count; aria-expanded reflects 
   expect(kids).toHaveLength(3);
   // twist is a Box wrapping an Icon span; the Icon mask resolves chevron-right.
   const twistIcon = elChildren(kids[0])[0];
-  expect(twistIcon.tag).toBe("span");
+  expect(twistIcon.kind).toBe("span");
   expect(String(requireStyle(twistIcon, "twistIcon").mask)).toContain("chevron-right.svg");
   // label text + count text.
   expect(kids[1].children).toBe("Alpha");

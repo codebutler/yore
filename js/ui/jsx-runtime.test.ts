@@ -10,7 +10,7 @@ import { buildSpec } from "./primitives/spec.ts";
 
 type Spec = {
   _pcui?: string;
-  tag?: string;
+  kind?: string;
   children?: unknown;
   attrs?: Record<string, unknown>;
   on?: Record<string, unknown>;
@@ -31,7 +31,7 @@ function toSpec(v: unknown): Spec {
 }
 
 test("jsx calls a widget function with its props and returns its spec", () => {
-  const Widget = (p: Record<string, unknown>): unknown => ({ _pcui: "el", tag: "div", got: p });
+  const Widget = (p: Record<string, unknown>): unknown => ({ _pcui: "el", kind: "div", got: p });
   const out = toSpec(jsx(Widget, { a: 1, children: "hi" }));
   expect(out._pcui).toBe("el");
   expect(out.got).toEqual({ a: 1, children: "hi" });
@@ -68,7 +68,7 @@ test("intrinsic string tag → minimal inert ElementSpec (style/class lifted, re
     }),
   );
   expect(out._pcui).toBe("el");
-  expect(out.tag).toBe("div");
+  expect(out.kind).toBe("div");
   expect(out.style).toEqual({ color: "red" });
   expect(out.class).toBe("c");
   expect(out.children).toBe("k");
@@ -92,7 +92,7 @@ test("intrinsic delegates to buildSpec → events project to lowercase keys + co
       controllerRef: ref,
     }),
   );
-  expect(out.tag).toBe("div");
+  expect(out.kind).toBe("div");
   expect(out.style).toEqual({ padding: "4px" });
   expect(out.on?.click).toBe(onClick);
   expect(out.on?.pointerdown).toBe(onPointerDown);

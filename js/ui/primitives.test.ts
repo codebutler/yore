@@ -15,7 +15,7 @@ test("every primitive returns an inert _pcui:'el' spec (never a DOM node)", () =
     Radio(), Range(), NativeSelect({ options: [] }), FileInput(),
   ]) {
     expect(spec._pcui).toBe("el");
-    expect(typeof spec.tag).toBe("string");
+    expect(typeof spec.kind).toBe("string");
   }
 });
 
@@ -32,7 +32,7 @@ test("Box → div, full event surface projects to lowercase keys + controllerRef
     onDragStart,
     controllerRef: (c) => { ctrl = c; },
   });
-  expect(spec.tag).toBe("div");
+  expect(spec.kind).toBe("div");
   expect(spec.style).toMatchObject({ padding: "4px" });
   expect(spec.class).toBe("panel");
   expect(spec.on?.click).toBe(onClick);
@@ -73,7 +73,7 @@ test("<Box data-foo aria-label> (JSX path) lands data-*/aria-* in attrs", () => 
 
 test("Text → span, title passes through", () => {
   const spec = Text({ title: "hi", children: "x" });
-  expect(spec.tag).toBe("span");
+  expect(spec.kind).toBe("span");
   expect(spec.attrs).toMatchObject({ title: "hi" });
   expect(spec.children).toBe("x");
 });
@@ -85,7 +85,7 @@ test("Text forwards data-*/aria-* props into attrs", () => {
 
 test("Image → img with src/alt/width/height", () => {
   const spec = Image({ src: "/a.png", alt: "a", width: 16, height: 16 });
-  expect(spec.tag).toBe("img");
+  expect(spec.kind).toBe("img");
   expect(spec.attrs).toMatchObject({ src: "/a.png", alt: "a", width: 16, height: 16 });
 });
 
@@ -93,7 +93,7 @@ test("Canvas → canvas; draw callback rides on the typed host channel, pointer 
   const draw = () => {};
   const onPointerDown = () => {};
   const spec = Canvas({ width: 100, height: 50, draw, onPointerDown });
-  expect(spec.tag).toBe("canvas");
+  expect(spec.kind).toBe("canvas");
   expect(spec.attrs).toMatchObject({ width: 100, height: 50 });
   // draw is a host-realm callback — on spec.host, NOT the inert attrs bag.
   expect(spec.attrs?.draw).toBeUndefined();
@@ -107,7 +107,7 @@ test("Input → input[type=text default], documented props pass through, onChang
     value: "hi", placeholder: "name", autofocus: true, readOnly: true,
     disabled: false, inputMode: "numeric", autocomplete: "off", name: "x", onChange,
   });
-  expect(spec.tag).toBe("input");
+  expect(spec.kind).toBe("input");
   expect(spec.attrs).toMatchObject({
     type: "text", value: "hi", placeholder: "name", autofocus: true,
     readOnly: true, inputMode: "numeric", autocomplete: "off", name: "x",
@@ -121,14 +121,14 @@ test("Input honors explicit type", () => {
 
 test("TextArea → textarea with rows/wrap", () => {
   const spec = TextArea({ rows: 4, wrap: "soft", value: "y" });
-  expect(spec.tag).toBe("textarea");
+  expect(spec.kind).toBe("textarea");
   expect(spec.attrs).toMatchObject({ rows: 4, wrap: "soft", value: "y" });
 });
 
 test("Checkbox → input[type=checkbox] with checked/name", () => {
   const onChange = () => {};
   const spec = Checkbox({ checked: true, name: "c", onChange });
-  expect(spec.tag).toBe("input");
+  expect(spec.kind).toBe("input");
   expect(spec.attrs).toMatchObject({ type: "checkbox", checked: true, name: "c" });
   expect(spec.on?.change).toBe(onChange);
 });
@@ -158,7 +158,7 @@ test("Range applies min/max BEFORE value so the browser doesn't clamp it", () =>
 test("NativeSelect → select; options ride the typed host channel", () => {
   const opts = [{ value: "a", label: "A" }, { value: "b", label: "B", disabled: true }];
   const spec = NativeSelect({ value: "a", options: opts });
-  expect(spec.tag).toBe("select");
+  expect(spec.kind).toBe("select");
   expect(spec.attrs?.value).toBe("a");
   // options is structured host data — on spec.host, NOT the inert attrs bag.
   expect(spec.attrs?.options).toBeUndefined();
@@ -168,7 +168,7 @@ test("NativeSelect → select; options ride the typed host channel", () => {
 test("FileInput → hidden input[type=file]; onPick rides the typed host channel", () => {
   const onPick = () => {};
   const spec = FileInput({ accept: "image/*", multiple: true, onPick });
-  expect(spec.tag).toBe("input");
+  expect(spec.kind).toBe("input");
   expect(spec.attrs).toMatchObject({ type: "file", accept: "image/*", multiple: true });
   // onPick is a host-realm callback — on spec.host, NOT the inert attrs bag.
   expect(spec.attrs?.onPick).toBeUndefined();

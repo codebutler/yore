@@ -90,7 +90,7 @@ export function RichTextEditor(props: RichTextEditorProps = {}): ElementSpec {
   // Raw `<div>` intrinsic (NOT Box) so the inert `contenteditable` / `spellcheck`
   // attrs pass through to the realized surface. jsx() routes these extra props
   // through buildSpec's attr allowlist, so the emitted spec matches the prior
-  // hand-built `{ _pcui:"el", tag:"div", style, attrs, children }` exactly.
+  // hand-built `{ _pcui:"el", kind:"div", style, attrs, children }` exactly.
   return (
     <div
       contenteditable={readOnly ? "false" : "true"}

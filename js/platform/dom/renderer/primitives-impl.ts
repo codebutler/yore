@@ -248,7 +248,7 @@ function applyAttr(el: HTMLElement, name: string, value: unknown): void {
   el.setAttribute(name, String(value));
 }
 
-// Entry point: the renderer calls this after `document.createElement(spec.tag)`.
+// Entry point: the renderer calls this after `document.createElement(spec.kind)`.
 // It applies the inert `attrs`, wires projected events, and consumes the typed
 // `spec.host` extras (NativeSelect options, Canvas draw, FileInput pick), then
 // hands the controller to controllerRef.
@@ -261,7 +261,7 @@ export function applyElementSpec(el: HTMLElement, spec: ElementSpec): void {
   const host = spec.host;
 
   // NativeSelect: build <option>s from the typed host channel's option data.
-  if (spec.tag === "select" && host?.options && el instanceof HTMLSelectElement) {
+  if (spec.kind === "select" && host?.options && el instanceof HTMLSelectElement) {
     applyOptions(el, host.options, attrs.value);
   }
 
@@ -282,14 +282,14 @@ export function applyElementSpec(el: HTMLElement, spec: ElementSpec): void {
   }
 
   // FileInput: hide + project picks (host-realm callback off spec.host).
-  if (spec.tag === "input" && el instanceof HTMLInputElement && typeof host?.onPick === "function") {
+  if (spec.kind === "input" && el instanceof HTMLInputElement && typeof host?.onPick === "function") {
     applyFileInput(el, host.onPick);
   }
 
   // Canvas: wire the reactive 2D draw (host-realm callback off spec.host). The
   // draw runs inside a render-effect, so signals it reads repaint it — there is
   // no imperative redraw handle; animation drives a signal the draw reads.
-  if (spec.tag === "canvas" && el instanceof HTMLCanvasElement && typeof host?.draw === "function") {
+  if (spec.kind === "canvas" && el instanceof HTMLCanvasElement && typeof host?.draw === "function") {
     applyCanvasDraw(el, host.draw);
   }
 

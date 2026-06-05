@@ -29,7 +29,7 @@ test("Tooltip wraps the child and carries text on the host channel (no native ti
 
 test("wrapper produces a real layout box (inline-flex) so the per-element tooltip can bind + measure", () => {
   const t = Tooltip({ text: "x", children: "hi" });
-  expect(t.tag).toBe("div");
+  expect(t.kind).toBe("div");
   // NOT display:contents — that generates no box, so pointer listeners and
   // getBoundingClientRect (which the per-element manager needs) wouldn't work.
   expect(t.style).toMatchObject({ display: "inline-flex" });

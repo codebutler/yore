@@ -38,9 +38,9 @@ function makeStubOps(): { ops: NodeOps<FakeNode>; reactive: ReactiveOps<FakeNode
 // can assert the reconciler resolved style:{} through the scope (not the DOM).
 const fakeScope = (s: object): string => "cls-" + Object.keys(s).join("-");
 
-const el = (tag: string, props: Partial<ElementSpec>, ...children: unknown[]): ElementSpec =>
+const el = (kind: string, props: Partial<ElementSpec>, ...children: unknown[]): ElementSpec =>
   // oxlint-disable-next-line typescript/consistent-type-assertions
-  ({ _pcui: "el", tag, children, ...props }) as ElementSpec;
+  ({ _pcui: "el", kind, children, ...props }) as ElementSpec;
 
 test("realize materializes a static scene through a stub NodeOps (no DOM)", () => {
   const { ops, reactive } = makeStubOps();

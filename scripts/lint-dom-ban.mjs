@@ -23,6 +23,15 @@ const BANNED = new Set([
   "document", "window", "Element", "HTMLElement", "Node", "Range", "Selection",
   "XMLHttpRequest", "fetch", "indexedDB", "localStorage", "WebSocket", "Worker",
   "eval",
+  // DOM element / context / geometry CONSTRUCTOR globals. A compartment file
+  // referencing one as a VALUE (typically `x instanceof CanvasRenderingContext2D`)
+  // throws at runtime in SES — the global is undefined, so the instanceof RHS is
+  // "not an object" and the whole app render crashes (caught by the ErrorBoundary
+  // = a blank/error window). The compartment receives inert shapes (DrawSurface,
+  // Rect), never these host constructors, so the reference is always a bug.
+  "CanvasRenderingContext2D", "HTMLCanvasElement", "HTMLInputElement",
+  "HTMLTextAreaElement", "HTMLSelectElement", "HTMLIFrameElement",
+  "HTMLImageElement", "DOMRect", "DOMRectReadOnly",
 ]);
 
 // DOM lib types banned at the TYPE level in the platform CONTRACT only

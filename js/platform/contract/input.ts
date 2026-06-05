@@ -128,7 +128,14 @@ export interface KeyEvent {
 
 // ── The host interface ──────────────────────────────────────────────────────
 
-/** Pointer / keyboard / viewport mechanics a platform target provides. */
+/**
+ * The host input SOURCE a platform target provides — viewport + pointer + the
+ * capture-phase keydown stream. POLICY built on these (the keyboard broker's
+ * handler stack + per-window routing) lives in the agnostic layer
+ * (js/runtime/input/keyboard-broker.ts), NOT here. (beginDrag/beginMarquee are
+ * the pointer drag/marquee state machines — still bundled here; their
+ * source/policy split is a later step.)
+ */
 export interface InputHost {
   // Viewport.
   /** Current viewport size (CSS px). */
@@ -142,17 +149,12 @@ export interface InputHost {
   /** Begin a rubber-band marquee selection. Returns a cancel fn. */
   beginMarquee(opts: MarqueeOpts): () => void;
 
-  // Keyboard broker.
-  /** Install the single capture-phase keydown source (idempotent). */
-  installKeyboardBroker(getActiveWindowKey: () => string | null): void;
-  /** Push a named global key handler; returns an unregister fn. */
-  pushHandler(name: string, handler: (e: KeyEvent) => boolean): () => void;
-  /** Register a window-scoped key handler (served first when active). */
-  pushWindowHandler(instanceKey: string, handler: (e: KeyEvent) => boolean): () => void;
-  /** True when a window is currently active/focused. */
-  hasActiveWindow(): boolean;
-  /** True when focus is in a text input where the user is typing. */
+  // Keyboard source.
+  /** Subscribe to the global capture-phase keydown stream. Each event is projected
+   *  to an inert KeyEvent and passed to `cb`; returning `true` consumes it
+   *  (preventDefault host-side). Returns an unsubscribe fn. The agnostic broker
+   *  calls this once. */
+  onKeyDown(cb: (e: KeyEvent) => boolean): () => void;
+  /** True when focus is in a text input where the user is typing (activeElement read). */
   isTextInput(e?: KeyEvent): boolean;
-  /** Remove a window's key handler (called when the window closes). */
-  removeWindowHandler(instanceKey: string): void;
 }

@@ -3,22 +3,23 @@
 // the single-window document lifecycle:
 //   • a draft is created (or restored) at launch; the titlebar shows the file
 //     glyph + non-uppercased filename (the reactive `label` accessor)
-//   • the first edit flips `edited` → the red close-button tint (`dirty` accessor)
+//   • the first USER edit flips `edited` → the red close-button tint (`dirty`)
 //   • the title click opens the document menu (New / Open… / Recents / Save… /
 //     Duplicate), wired to the facade
 //   • closing an edited draft prompts to delete it; an untouched draft closes
 //     silently (confirmClose / cleanupOnClose)
 //
-// Matches v1 js/apps/text visuals: a full-bleed editor surface above a
-// <cb-statusbar> with live counts. DEFERRED (noted): the CodeMirror editor
-// (createCodeEditor port) — a native TextArea stands in; the caret-derived
-// "Line N, Col N" status field (needs a TextArea selection seam); inline
-// double-click rename (needs host Window wiring — the Save… menu promotes
-// meanwhile); the markdown/html preview pane + splitter; collab (share.js / Yjs).
-// Multi-window (one window per open file) is the next slice.
-import { Window, Box, Text, TextArea, Statusbar } from "pc-ui";
+// Matches v1 js/apps/text: a CodeMirror editor (the CodeEditor widget — plain
+// text, no language) fills the window above a <cb-statusbar> with live counts.
+// The editor mounts once; a file load drives content through the controller's
+// setValue (suppressed, so it never trips dirty), and onUserEdit/onChange carry
+// only LOCAL edits. DEFERRED (noted): the caret "Line N, Col N" status field
+// (onSelectionChange + a caret read); inline double-click rename (host Window
+// wiring — Save… promotes meanwhile); the markdown/html preview pane + splitter;
+// collab (share.js / Yjs).
+import { Window, Box, Text, CodeEditor, Statusbar } from "pc-ui";
 import { createSignal } from "solid";
-import type { ElementSpec, StyleObject } from "pc-ui";
+import type { CodeEditorController, StyleObject } from "pc-ui";
 import { readBlob, write } from "pc-os/vfs";
 import { openMenu } from "pc-os/menu";
 import type { MenuEntry } from "pc-os/menu";
@@ -51,27 +52,10 @@ const BODY_STYLE: StyleObject = {
   display: "flex",
   flexDirection: "column",
 };
-// The editor surface. v1 mounts CodeMirror here; the TextArea stand-in matches
-// the plain-text look — full-bleed, monospace, no chrome of its own.
-const EDITOR_STYLE: StyleObject = {
-  flex: "1 1 auto",
-  width: "100%",
-  minHeight: "0",
-  boxSizing: "border-box",
-  border: "0",
-  outline: "none",
-  // The full-bleed editor fills the window body, so the form-control recipe's
-  // accent focus ring would frame the entire area — override it off here (the
-  // base outline:none doesn't cover the :focus state the recipe sets).
-  "&:focus": { outline: "none" },
-  resize: "none",
-  padding: "8px 10px",
-  fontFamily: '"Geist Mono", "Share Tech Mono", monospace',
-  fontSize: "14px",
-  lineHeight: "1.5",
-  background: "var(--bg-window)",
-  color: "rgb(var(--c-fg))",
-};
+// The editor fills the body above the statusbar. The CodeEditor carries its own
+// CM baseTheme (Geist Mono / token colors / no focus ring); here it just flexes
+// to fill (override the widget's height:100% with flex-grow in this column).
+const EDITOR_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", height: "auto" };
 const STAT_STYLE: StyleObject = { fontVariantNumeric: "tabular-nums" };
 const SEP_STYLE: StyleObject = { opacity: 0.45, padding: "0 4px" };
 
@@ -82,11 +66,16 @@ export function App() {
   const [path, setPath] = createSignal(null as string | null);
   const [content, setContent] = createSignal("");
   const [edited, setEdited] = createSignal(false);
-  // Bumped on every file LOAD so the editor subtree rebuilds with the new
-  // content as its build-time value — keystrokes (which only setContent) leave
-  // loadGen untouched, so the native textarea keeps its focus + caret.
-  const [loadGen, setLoadGen] = createSignal(0);
-  let loaded = ""; // initial content of the current editor instance
+
+  // The CodeEditor mounts once; its controller arrives ASYNCHRONOUSLY (CM lazy-
+  // loads). A file load before the controller is ready stashes its text in
+  // pendingDoc, applied when controllerRef fires.
+  let ctl: CodeEditorController | null = null;
+  let pendingDoc: string | null = null;
+  const applyDoc = (text: string): void => {
+    if (ctl) ctl.setValue(text);
+    else pendingDoc = text;
+  };
 
   async function load(p: string, seedEdited = false): Promise<void> {
     let body = "";
@@ -95,11 +84,10 @@ export function App() {
     } catch (e) {
       console.warn("read failed", e);
     }
-    loaded = body;
-    setContent(body);
+    setContent(body); // counts (setValue is suppressed → onChange won't fire)
     setPath(p);
     setEdited(seedEdited);
-    setLoadGen((g: number) => g + 1);
+    applyDoc(body);
   }
 
   // Launch: each launch is its OWN window (NOT singleton — v1 parity: launching
@@ -113,14 +101,15 @@ export function App() {
     else await load(await docs.createDraft(CFG));
   })();
 
-  // No compartment timers (no setTimeout) → persist fire-and-forget on each edit
-  // so a reload restores the content. (A pc-os/time debounce is a follow-up.)
-  function onInput(v: string): void {
+  // onChange fires only on LOCAL edits (CM suppresses programmatic setValue), so
+  // it owns the live counts + persist. No compartment timers → persist
+  // fire-and-forget per edit so a reload restores (a pc-os/time debounce is a
+  // follow-up). onUserEdit (the input/delete subset) flips the dirty flag.
+  const onChange = (v: string): void => {
     setContent(v);
-    if (!edited()) setEdited(true);
     const p = path();
     if (p) void write(p, { type: "txt", creator: "text", body: v });
-  }
+  };
 
   const doNew = async (): Promise<void> => load(await docs.createDraft(CFG));
   const doOpen = async (): Promise<void> => {
@@ -158,12 +147,6 @@ export function App() {
     openMenu({ x: e.clientX, y: e.clientY, items });
   }
 
-  // The editor rebuilds only when loadGen changes (a file load) — see above.
-  const editor = (): ElementSpec => {
-    loadGen();
-    return <TextArea value={loaded} onInput={onInput} style={EDITOR_STYLE} />;
-  };
-
   return (
     <Window
       title="Text"
@@ -178,7 +161,19 @@ export function App() {
       onClose={() => void docs.cleanupOnClose(CFG, path(), edited())}
     >
       <Box style={BODY_STYLE}>
-        {editor}
+        <CodeEditor
+          doc=""
+          style={EDITOR_STYLE}
+          controllerRef={(c: CodeEditorController) => {
+            ctl = c;
+            if (pendingDoc !== null) {
+              c.setValue(pendingDoc);
+              pendingDoc = null;
+            }
+          }}
+          onChange={onChange}
+          onUserEdit={() => { if (!edited()) setEdited(true); }}
+        />
         <Statusbar selectable>
           <Text style={STAT_STYLE}>{() => `${wordCount(content())} words`}</Text>
           <Text style={SEP_STYLE}>·</Text>

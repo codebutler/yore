@@ -1,14 +1,14 @@
 // Task button — a single window-switcher button in the task strip.
 //
 // TaskButton({ win }) returns an inert reactive spec. Reactive state
-// (active/minimized/attention) is applied via BoxController.setStyle/setAttribute
+// (active/minimized/attention) is applied via BoxHandle.setStyle/setAttribute
 // in createEffect so only the affected button updates — no full strip re-render.
 // 0 DOM ops: no realize/document/window, no globalThis.innerWidth.
 //
 // The enter/leave animation stamps (data-state="entering"/"leaving") are set by
-// TaskStrip on the BoxController after the button enters the reactive list.
+// TaskStrip on the BoxHandle after the button enters the reactive list.
 import { Box, Text } from "pc-ui";
-import type { BoxController, DragPayload } from "pc-ui";
+import type { BoxHandle, DragPayload } from "pc-ui";
 import { Icon } from "pc-ui";
 import { createEffect } from "solid";
 import type { TaskWindow } from "pc-os/apps";
@@ -118,7 +118,7 @@ export interface TaskButtonProps {
   /** Called by TaskStrip when the button is clicked. */
   onTaskClick: (key: string) => void;
   /** Called by TaskStrip to wire enter animation. */
-  onControllerReady: (ctrl: BoxController, key: string) => void;
+  onControllerReady: (ctrl: BoxHandle, key: string) => void;
   /** Called on HTML5 dragstart (drag source capture). */
   onDragStart: () => void;
   /**
@@ -159,7 +159,7 @@ export function TaskButton({ win, onTaskClick, onControllerReady, onDragStart, o
   };
 
   // Captured controller — set by controllerRef, read by drag handlers.
-  let selfCtrl: BoxController | null = null;
+  let selfCtrl: BoxHandle | null = null;
 
   return (
     <Box
@@ -211,7 +211,7 @@ export function TaskButton({ win, onTaskClick, onControllerReady, onDragStart, o
         }
         onDrop(insertBefore);
       }}
-      controllerRef={(ctrl: BoxController) => {
+      controllerRef={(ctrl: BoxHandle) => {
         selfCtrl = ctrl;
         onControllerReady(ctrl, win.instanceKey);
 

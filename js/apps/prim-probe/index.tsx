@@ -2,14 +2,14 @@
 // (no fine-grained reactivity through specs yet — that lands with the reactive
 // widget catalog), so the e2e can't observe a signal-driven re-render. Instead
 // each native event's app handler records its projected value into a single
-// readout Box by driving its BoxController: focus() makes "a handler fired"
+// readout Box by driving its BoxHandle: focus() makes "a handler fired"
 // observable (shadowRoot.activeElement), and the app stashes the last projected
 // value on that same captured controller's element is NOT allowed (no DOM) — so
 // the handler instead focuses a per-event marker Box, and the e2e maps marker →
 // event. Pure pc-ui; the DOM-ban lint covers this dir.
 import {
   Box, Input, TextArea, Checkbox, Radio, Range, NativeSelect,
-  type BoxController,
+  type BoxHandle,
 } from "pc-ui";
 
 export function App() {
@@ -17,12 +17,12 @@ export function App() {
   // and the e2e asserts shadowRoot.activeElement === that marker. The marker's
   // class encodes which event + (for value-bearing events) we additionally
   // assert the NATIVE element's value, which the browser owns.
-  const markers: Record<string, BoxController | undefined> = {};
+  const markers: Record<string, BoxHandle | undefined> = {};
   // controllerRef setters take a param (arity ≥ 1) — Solid's h/jsx-runtime
   // converts ZERO-arity function props into reactive accessors (calling them at
   // render), so every handler must declare at least one param to pass through
   // verbatim. Real app handlers take (e)/(value), so this is the normal shape.
-  const mark = (name: string) => (markers[name] = undefined, (c: BoxController) => { markers[name] = c; });
+  const mark = (name: string) => (markers[name] = undefined, (c: BoxHandle) => { markers[name] = c; });
   const fire = (name: string) => (_v: unknown) => { markers[name]?.focus(); };
 
   return (

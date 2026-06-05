@@ -1,7 +1,7 @@
 // FileInput — native <input type=file>. `onPick` receives the picked File
 // objects (distinct from pc-os/files.pickPath, which is VFS-aware). Returns an
 // inert ElementSpec (see ./spec.ts for the sandbox invariant).
-import type { ElementSpec, StyleObject, BoxController } from "../types.ts";
+import type { ElementSpec, StyleObject, BoxHandle } from "../types.ts";
 
 export interface FileInputProps {
   style?: StyleObject;
@@ -11,7 +11,7 @@ export interface FileInputProps {
   // Receives the picked File objects. (Distinct from pc-os/files.pickPath,
   // which is VFS-aware.)
   onPick?: (files: File[]) => void;
-  controllerRef?: (c: BoxController) => void;
+  controllerRef?: (c: BoxHandle) => void;
 }
 
 export function FileInput(props: FileInputProps = {}): ElementSpec {

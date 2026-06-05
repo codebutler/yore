@@ -26,7 +26,7 @@
 //                    + currentVisualId (desktop context menu Toys rows)
 //                    + openUrl (link shortcuts → new tab)
 import { Box, Text, Icon, DRAG_PATH_MIME } from "pc-ui";
-import type { BoxController, DragPayload } from "pc-ui";
+import type { BoxHandle, DragPayload } from "pc-ui";
 import { createSignal, createEffect } from "solid";
 import {
   list,
@@ -489,8 +489,8 @@ function selectedIds(): string[] {
 }
 
 // ── Icon controllers (for marquee + keyboard rects) ───────────────────────────
-// Maps icon id → BoxController so marquee + keyboard nav can read rects.
-const iconControllers = new Map<string, BoxController>();
+// Maps icon id → BoxHandle so marquee + keyboard nav can read rects.
+const iconControllers = new Map<string, BoxHandle>();
 
 // ── DesktopIcon component ─────────────────────────────────────────────────────
 // `getPos` is a reactive accessor returning the current right/top position.
@@ -529,7 +529,7 @@ function DesktopIcon(props: {
         // reposition the (now-moved) icons.
         endIconDrag();
       } : undefined}
-      controllerRef={(ctrl: BoxController) => {
+      controllerRef={(ctrl: BoxHandle) => {
         iconControllers.set(spec.id, ctrl);
         // Reactively apply position + selection state via createEffect so signal
         // changes (drag moves, marquee select) update the element imperatively

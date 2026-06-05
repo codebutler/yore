@@ -63,8 +63,8 @@ export interface ElementSpec {
   // "pointerdown", "dragstart"). The host impl wires native listeners and calls
   // these with synthesized event objects — apps never see the live DOM event.
   on?: Record<string, EventHandler>;
-  // controllerRef receives the BoxController once the element is realized.
-  controllerRef?: (c: BoxController) => void;
+  // controllerRef receives the BoxHandle once the element is realized.
+  controllerRef?: (c: BoxHandle) => void;
   children?: WidgetTree;
 }
 
@@ -202,13 +202,13 @@ export interface FocusHandlers {
 // The full standard event-prop surface a Box (and its layout descendants)
 // accept, plus the imperative controllerRef.
 export interface StandardEventProps extends PointerHandlers, DragHandlers, KeyHandlers, FocusHandlers {
-  controllerRef?: (c: BoxController) => void;
+  controllerRef?: (c: BoxHandle) => void;
 }
 
 // ── Controller ───────────────────────────────────────────────────────────
 // The handful of imperative ops apps need on a Box. Returns only structs
 // (DOMRect) or void — never a live DOM node, preserving the realm boundary.
-export interface BoxController {
+export interface BoxHandle {
   setPointerCapture(pointerId: number): void;
   releasePointerCapture(pointerId: number): void;
   focus(opts?: FocusOptions): void;

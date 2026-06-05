@@ -11,7 +11,7 @@
 // that would leak the host realm into the app compartment. Form events
 // (change/input on Input/Checkbox/Radio/Range/NativeSelect) are projected to
 // the *value* (string / boolean / number) the app actually wants.
-import type { ElementSpec, BoxController, DrawSurface, TooltipSpecProps, NativeSelectOption } from "/js/ui/types.ts";
+import type { ElementSpec, BoxHandle, DrawSurface, TooltipSpecProps, NativeSelectOption } from "/js/ui/types.ts";
 import { getMountHook } from "/js/platform/dom/renderer/host-hooks.ts";
 import { effect } from "/js/platform/dom/renderer/renderer-instance.ts";
 import { projectEvent } from "/js/platform/dom/projection/event.ts";
@@ -114,7 +114,7 @@ function wireEvent(el: Element, type: string, handler: (...a: unknown[]) => void
   el.addEventListener(type, (e: Event) => safeInvoke(type, handler, [projectEvent(e)]));
 }
 
-// ── BoxController ──────────────────────────────────────────────────────────
+// ── BoxHandle ──────────────────────────────────────────────────────────
 // Imperative ops over the realized element. Returns only structs (DOMRect) or
 // void — never the element itself, preserving the realm boundary.
 
@@ -125,7 +125,7 @@ function camelToKebab(p: string): string {
   return p.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 }
 
-function makeController(el: HTMLElement): BoxController {
+function makeController(el: HTMLElement): BoxHandle {
   return {
     setPointerCapture: (id) => el.setPointerCapture(id),
     releasePointerCapture: (id) => el.releasePointerCapture(id),

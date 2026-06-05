@@ -18,7 +18,7 @@
 import type {
   ElementSpec,
   StyleObject,
-  BoxController,
+  BoxHandle,
   EventHandler,
   WidgetTree,
 } from "../types.ts";
@@ -59,7 +59,7 @@ export const EVENT_PROP_TO_KEY: Record<string, string> = {
 interface KnownSpecProps {
   style?: StyleObject;
   class?: string;
-  controllerRef?: (c: BoxController) => void;
+  controllerRef?: (c: BoxHandle) => void;
   children?: WidgetTree;
 }
 

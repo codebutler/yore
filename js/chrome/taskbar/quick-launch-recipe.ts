@@ -6,7 +6,7 @@ import { defineRecipe } from "pc-ui";
 // v1 .cb-quick-launch: inline-flex, gap:2px, padding:0 6px, border-right,
 // overflow:hidden, flex-shrink:0.
 // Empty-state collapse (padding/border/opacity→0) is applied imperatively via
-// BoxController when no pins are present.
+// BoxHandle when no pins are present.
 export const quickLaunchStripRecipe = defineRecipe({
   baseStyle: {
     display: "inline-flex",

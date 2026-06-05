@@ -155,7 +155,7 @@ export const DISABLED_ITEM_STYLE: StyleObject = {
 // .is-highlighted, cb-menu.css:104, NOT the Start menu's). Applied imperatively
 // so hover and arrow-key nav share one signal and one tint.
 // Typed as a precise record so callers can pass each property to
-// BoxController.setStyle (which requires string) without casts.
+// BoxHandle.setStyle (which requires string) without casts.
 export interface HighlightStyle {
   background: string;
   outline: string;
@@ -205,7 +205,7 @@ export const SUBMENU_STYLE: StyleObject = {
 };
 
 // ── Row rect ──────────────────────────────────────────────────────────────────
-// Plain-number bounding box of a menu row, projected from BoxController.
+// Plain-number bounding box of a menu row, projected from BoxHandle.
 // getBoundingClientRect host-side (no DOMRect crosses the seam). Used to anchor
 // a flyout against its parent category row.
 export interface RowRect {

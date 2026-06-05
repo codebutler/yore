@@ -105,7 +105,7 @@ export function createReconciler<N>(ops: NodeOps<N>, reactive: ReactiveOps<N>): 
       if (cls) ops.setClass(el, cls);
       // The target's leaf op applies native attrs, wires projected events
       // (sanitized — no DOM `target` leaks), builds NativeSelect options, runs
-      // Canvas draw / FileInput wiring, and hands out the BoxController.
+      // Canvas draw / FileInput wiring, and hands out the BoxHandle.
       ops.applyElementSpec(el, spec);
       appendChildren(el, spec.children, scope);
       return el;

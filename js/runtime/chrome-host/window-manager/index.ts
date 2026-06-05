@@ -22,8 +22,9 @@ import {
 // Per-window control runs through the WindowHandle each realized Window yields
 // (z/active/attention/geometry/display/grip/reads/minimize) — held in the
 // `handles` map below, keyed by instanceKey; this module touches no `el`. The
-// SHARED windowing service (the el registry for the drag hit-test + modal scrim +
-// hostEl, the sheet slide) is the platform's `windowing`, reached via windows().
+// SHARED windowing service (the document titlebar-drag hit-test) is the
+// platform's `windowing`, reached via windows(); the modal scrim is an agnostic
+// float (scrim.tsx) the WM owns directly, not a platform service.
 import { activePlatform } from "/js/platform/contract/index.ts";
 import type { WindowHandle } from "/js/platform/contract/windowing.ts";
 import { mountModalScrim } from "/js/runtime/chrome-host/scrim.tsx";

@@ -1,9 +1,9 @@
 // MenuNav — the AGNOSTIC menu keyboard-navigation policy (no DOM). Owns the
 // active-row cursor, the typeahead buffer, and the Arrow/Home/End/Enter/Space/
-// Escape/Tab/typeahead dispatch over an abstract row list. The DOM binding
-// (js/platform/dom/dialog/menu-keyboard-nav.ts) builds the rows from realized
-// elements and supplies a `highlight(i)` callback that scrolls + restyles the
-// element; this module never touches a node. Faithful to v1
+// Escape/Tab/typeahead dispatch over an abstract row list. The binding
+// (js/runtime/menu/menu-keyboard-nav.ts) builds the rows from the realized row
+// boxes and supplies a `highlight(i)` callback that scrolls + restyles the row
+// box; this module never touches a node. Faithful to v1
 // js/context-menu-keyboard.js. A non-DOM backend reuses this exact policy.
 import type { KeyEvent } from "/js/platform/contract/input.ts";
 

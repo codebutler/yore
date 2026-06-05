@@ -7,25 +7,23 @@
 // no DOM — it is value-DOM-banned like js/ui, so a target's concrete node types
 // never leak into the contract.
 import type { Renderer } from "./renderer.ts";
-import type { MenuHost } from "./dialog.ts";
 import type { InputHost } from "./input.ts";
 import type { WindowingHost } from "./windowing.ts";
 
 export type { Renderer, RenderNode, RenderSurface, CssScope, FloatHandle, WindowHostHandle } from "./renderer.ts";
-export type { MenuHost, DialogConfig, DialogButton, DialogButtonVariant, OpenMenuOpts, PopupKind, MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "./dialog.ts";
+export type { DialogConfig, DialogButton, DialogButtonVariant, OpenMenuOpts, PopupKind, MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "./dialog.ts";
 export type { InputHost, ViewportSize, DragPoint, MarqueeRect, MarqueeTarget, DragOpts, MarqueeOpts, KeyEvent } from "./input.ts";
 export type { WindowingHost, Geometry, WindowRect, DragBridge } from "./windowing.ts";
 
 /**
  * Every host service a platform target provides, assembled by its provider into
  * one object. Grows as subsystems migrate into platform/<target>/:
- *   windowing (geometry/scrim/drag) · pointer/keyboard/viewport. (Toasts are NOT
- *   here — a toast is agnostic policy over renderer.mountInBody; see
- *   js/runtime/capabilities/overlay.ts.)
+ *   windowing (geometry/scrim/drag) · pointer/keyboard/viewport. (Menus + toasts
+ *   are NOT here — each is agnostic policy over renderer.mountInBody; see
+ *   js/runtime/menu/menu-host.ts + js/runtime/capabilities/overlay.ts.)
  */
 export interface Platform {
   readonly renderer: Renderer;
-  readonly menu: MenuHost;
   readonly input: InputHost;
   readonly windowing: WindowingHost;
 }

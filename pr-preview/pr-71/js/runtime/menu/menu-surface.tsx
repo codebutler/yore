@@ -1,19 +1,20 @@
-// DOM MenuSurface — the platform adapter the agnostic MenuController drives. It
-// owns ALL the rendering: the canonical MenuEntry[] → inert specs, mounting them
-// above the windows (mountInBody), point/flyout placement, the safe-zone
-// triangle, per-row pointer + keyboard wiring (routed through the controller's
-// hooks), the open/close animation, and popup-registry registration. The
-// controller (js/runtime/chrome-host/menu-controller.ts) holds the flyout stack +
-// cascade ordering and never touches a node — this surface reports row/panel
-// events back to it through MenuRowHooks. Faithful emotion port of v1
+// MenuSurface — the agnostic menu surface the MenuController drives (js/runtime;
+// reaches the host only through activePlatform().renderer, never a platform
+// internal). It owns ALL the rendering: the canonical MenuEntry[] → inert specs,
+// mounting them above the windows (renderer.mountInBody), point/flyout placement,
+// the safe-zone triangle, per-row pointer + keyboard wiring (routed through the
+// controller's hooks), the open/close animation, and popup-registry registration.
+// The controller (js/runtime/chrome-host/menu-controller.ts) holds the flyout
+// stack + cascade ordering and never touches a node — this surface reports
+// row/panel events back to it through MenuRowHooks. Faithful emotion port of v1
 // css/cb-menu.css + v1 menu.js interaction.
 //
 // Node-free: the surface drives every realized element through inert BoxHandles
-// (mountInBody yields box + contentBox; each row yields its box via controllerRef)
-// and wires per-row pointer behavior as inert spec handlers (onPointerEnter /
-// onPointerLeave / onPointerDown / onPointerMove) that read a late-bound per-panel
-// context — never addEventListener on a captured node.
-import { mountInBody } from "../renderer/renderer.ts";
+// (renderer.mountInBody yields box + contentBox; each row yields its box via
+// controllerRef) and wires per-row pointer behavior as inert spec handlers
+// (onPointerEnter / onPointerLeave / onPointerDown / onPointerMove) that read a
+// late-bound per-panel context — never addEventListener on a captured node.
+import { activePlatform } from "/js/platform/contract/index.ts";
 import { computePlacement } from "/js/shared/geometry/popover-placement.ts";
 import { registerPopup } from "/js/runtime/boot/popup-registry.ts";
 import { popupZ } from "/js/runtime/chrome-host/window-manager/index.ts";
@@ -367,7 +368,7 @@ function renderMenu(items: MenuEntry[], ctx: PanelCtx): ElementSpec {
  * is captured on mountRoot so flyouts register under it (registry cascade +
  * click-outside subtree). `onRootClose` fires after the root finishes closing.
  */
-export function createDomMenuSurface(onRootClose?: () => void): MenuSurface {
+export function createMenuSurface(onRootClose?: () => void): MenuSurface {
   let rootId = "";
 
   // Idempotent teardown of one panel — both close paths funnel here. The
@@ -430,7 +431,7 @@ export function createDomMenuSurface(onRootClose?: () => void): MenuSurface {
     const id = `menu-${++menuSeq}`;
     rootId = id;
     const ctx: PanelCtx = { hooks: null, contentBox: null, openedAt: performance.now(), nav: null, rows: [] };
-    const handle = mountInBody(renderMenu(items, ctx), popupZ());
+    const handle = activePlatform().renderer.mountInBody(renderMenu(items, ctx), popupZ());
     ctx.contentBox = handle.contentBox;
     const panel: DomPanel = {
       id,
@@ -546,7 +547,7 @@ export function createDomMenuSurface(onRootClose?: () => void): MenuSurface {
     if (!parentPanelBox.isConnected()) return;
 
     const ctx: PanelCtx = { hooks: null, contentBox: null, openedAt: performance.now(), nav: null, rows: [] };
-    const handle = mountInBody(renderMenu(items, ctx), popupZ());
+    const handle = activePlatform().renderer.mountInBody(renderMenu(items, ctx), popupZ());
     ctx.contentBox = handle.contentBox;
     panel.contentBox = handle.contentBox;
     panel.dispose = handle.dispose;

@@ -12,7 +12,7 @@
 // the canvas element or the CanvasRenderingContext2D.
 //
 // REUSES the existing machinery:
-//   - activePlatform().projection.drawSurface: the frozen 2D surface that
+//   - activePlatform().renderer.drawSurface: the frozen 2D surface that
 //     severs ctx.canvas.ownerDocument.defaultView — the SAME sanitizer the
 //     windowed Canvas (applyCanvasDraw) and pc-os/canvas use.
 //   - visual-manager.ts:startVisual/stopVisual: the full-viewport canvas
@@ -135,7 +135,7 @@ export function mount(opts: VisualMountOpts): VisualSurface {
         // in CSS pixels (matching v1 canvas-grid.js ctx.setTransform(dpr,...)).
         const dpr = window.devicePixelRatio || 1;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        fn(activePlatform().projection.drawSurface(ctx));
+        fn(activePlatform().renderer.drawSurface(ctx));
       } catch (err) {
         console.error("[pc-os/visual] redraw callback threw", err);
       }

@@ -9,7 +9,7 @@
 //   redraw(fn: (s: DrawSurface) => void): void  — request one paint frame
 //
 // The draw callback receives a FROZEN DrawSurface (not the raw
-// CanvasRenderingContext2D) via activePlatform().projection.drawSurface — the
+// CanvasRenderingContext2D) via activePlatform().renderer.drawSurface — the
 // same sanitization the windowed Canvas primitive uses. The surface
 // has NO `.canvas` property, so a wallpaper draw callback cannot walk
 // `ctx.canvas.ownerDocument.defaultView` to reach the host realm (the vector a
@@ -59,7 +59,7 @@ export function buildCanvasFacade(canvas: HTMLCanvasElement): CanvasFacade {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       try {
-        fn(activePlatform().projection.drawSurface(ctx));
+        fn(activePlatform().renderer.drawSurface(ctx));
       } catch (err) {
         console.error("[pc-os/canvas] draw callback threw", err);
       }

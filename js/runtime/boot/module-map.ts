@@ -16,6 +16,7 @@ import * as pcosTheme from "/js/runtime/capabilities/theme.ts";
 import * as pcosFiles from "/js/runtime/capabilities/files.ts";
 import * as pcosDocuments from "/js/runtime/capabilities/documents.ts";
 import { createStorage } from "/js/runtime/capabilities/storage.ts";
+import { createLifecycle } from "/js/runtime/capabilities/lifecycle.ts";
 import * as pcosKeyboard from "/js/runtime/capabilities/keyboard.ts";
 import * as pcosApps from "/js/runtime/capabilities/apps.ts";
 import * as pcosSession from "/js/runtime/capabilities/session.ts";
@@ -64,12 +65,9 @@ export function buildModuleMap(appId: string): Record<string, object> {
     "pc-os/documents": pcosDocuments,
     "pc-os/keyboard": pcosKeyboard,
     "pc-os/storage": createStorage(appId),
-    // No-op pc-os/lifecycle entry (full module is a later phase).
-    "pc-os/lifecycle": {
-      onBeforeQuit: (_h: () => void) => {},
-      onPageHide: (_h: () => void) => {},
-      quit: () => {},
-    },
+    // Per-app lifecycle: quit() closes THIS app's own windows (v1 requestQuit);
+    // onBeforeQuit/onPageHide are still no-ops (full lifecycle is a later phase).
+    "pc-os/lifecycle": createLifecycle(appId),
   };
 }
 

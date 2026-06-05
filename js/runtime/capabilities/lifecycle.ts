@@ -1,0 +1,35 @@
+// pc-os/lifecycle — the CALLING app's own lifecycle. Bound PER-APP in
+// buildModuleMap(appId) (like pc-os/storage), so `quit()` acts ONLY on the
+// windows this app owns — an app can never quit or close another app's window.
+//
+// SES boundary: nothing host crosses. quit() takes no args and returns void;
+// onBeforeQuit/onPageHide take an inert host-ref-free callback. The window
+// teardown runs entirely host-side via the WM.
+import { listWindows, closeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
+
+/** The calling app's lifecycle facade (one instance per app, appId pre-bound). */
+export interface Lifecycle {
+  /** Gracefully close every window this app owns (v1 host.requestQuit). Each
+   *  window runs its own onBeforeClose → close-fade → onClose teardown. A
+   *  single-window app quits; a multi-window app closes all its windows. */
+  quit(): void;
+  /** Register a pre-quit handler. Deferred to the full lifecycle phase (no-op). */
+  onBeforeQuit(handler: () => void): void;
+  /** Register a page-hide handler. Deferred to the full lifecycle phase (no-op). */
+  onPageHide(handler: () => void): void;
+}
+
+export function createLifecycle(appId: string): Lifecycle {
+  return {
+    quit: (): void => {
+      // Snapshot first — closeWindow defers its unregister past the fade, so the
+      // registry is not mutated mid-iteration, but the filtered copy is robust
+      // regardless.
+      for (const e of listWindows().filter((w) => w.appId === appId)) {
+        closeWindow(e.instanceKey);
+      }
+    },
+    onBeforeQuit: (_handler: () => void): void => {},
+    onPageHide: (_handler: () => void): void => {},
+  };
+}

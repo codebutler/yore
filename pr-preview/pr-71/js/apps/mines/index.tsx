@@ -15,7 +15,12 @@ import type { BoxHandle, DrawSurface } from "pc-ui";
 import { createSignal, createEffect, onCleanup } from "solid";
 import { interval, now } from "pc-os/time";
 import { isDark } from "pc-os/theme";
+import { pushWindowHandler, isTextInput, type KeyEvent } from "pc-os/keyboard";
 import { createMinesEngine, type MinesState, type MinePhase } from "./engine.ts";
+
+// Title + the derived singleton instanceKey the keyboard broker routes to.
+const TITLE = "Mines";
+const WIN_KEY = `singleton:${TITLE}`;
 
 const COLS = 16;
 const ROWS = 12;
@@ -174,6 +179,19 @@ export function App() {
     sync();
   }
 
+  // Physical keyboard (v1 game.js host.registerKeyHandler): 'R'/'r' restarts.
+  // Routed through the keyboard broker for THIS window (the Window sets
+  // captureKeyboard; WIN_KEY is its singleton instanceKey). Return true to consume.
+  // DEFERRED: v1's Escape→quit needs a base-map app-facing window-close capability
+  // (pc-os/apps is chrome-elevated, unreachable here) — backlog: pc-os/window quit.
+  const onKey = (e: KeyEvent): boolean => {
+    if (isTextInput(e)) return false;
+    if (e.key === "r" || e.key === "R") { newGame(); return true; }
+    return false;
+  };
+  const offKey = pushWindowHandler(WIN_KEY, onKey);
+  onCleanup(offKey);
+
   // 1s clock — only advances while playing; the timer re-renders the statusbar,
   // not the board (no redraw per tick).
   createEffect(() => {
@@ -192,7 +210,7 @@ export function App() {
     return p === "won" ? "CLEARED" : p === "lost" ? "BOOM" : "";
   };
   return (
-    <Window title="Mines" width={BW + 16} height={BH + 92} singleton>
+    <Window title={TITLE} width={BW + 16} height={BH + 92} singleton captureKeyboard>
       <Box style={{ display: "flex", flexDirection: "column", height: "100%" }}>
         <Box style={TOOLBAR_STYLE}>
           <Button variant="default" size="sm" onClick={newGame}>

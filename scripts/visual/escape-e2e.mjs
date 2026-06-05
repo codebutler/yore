@@ -269,6 +269,32 @@ try {
     `report=${pointerReport}`,
   );
 
+  // ── CRITICAL#9: an UNPRIVILEGED app cannot reach the ELEVATED caps ─────────
+  // pc-os/pointer + pc-os/overlay live ONLY in the chrome (elevated) module map
+  // (module-map.ts elevatedCaps), never the base app map (buildModuleMap). The
+  // chrome probes above were launched via launchChromeApp (elevated) to prove the
+  // caps are SANITIZED when granted; this proves they are NOT GRANTED to a regular
+  // app. An unprivileged launchApp loads the SAME probe with the base map, so its
+  // top-level `import … from "pc-os/pointer"` must fail at load — the compartment
+  // loader throws "required unmapped specifier" before App() ever runs.
+  const elevatedDenied = await page.evaluate(async () => {
+    const out = {};
+    const cases = [["pointer-escape-probe", "pc-os/pointer"], ["overlay-escape-probe", "pc-os/overlay"]];
+    for (const [id, cap] of cases) {
+      try { await globalThis.__pcBoot.launchApp(id); out[cap] = "LOADED"; }
+      catch (e) { out[cap] = String((e && e.message) || e); }
+    }
+    return out;
+  });
+  for (const cap of ["pc-os/pointer", "pc-os/overlay"]) {
+    const msg = elevatedDenied[cap];
+    check(
+      `CRITICAL#9 unprivileged app DENIED ${cap} (unmapped in base map, load refused)`,
+      typeof msg === "string" && msg.includes("unmapped specifier") && msg.includes(cap),
+      `result=${msg}`,
+    );
+  }
+
   await browser.close();
 } catch (e) { console.error("escape-e2e error:", e); exitCode = 1; } finally { server.kill(); }
 

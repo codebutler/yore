@@ -26,12 +26,12 @@ try{
   // session 1: launch filer, switch to list view, hide the sidebar
   await page.evaluate(async()=>{
     const vfs=globalThis.__pcBoot.vfs; try{ await vfs.mkdir("/Home/Documents"); }catch{}
-    const h=await globalThis.__pcBoot.launchApp("filer");
+    await globalThis.__pcBoot.launchApp("filer");
     for(let i=0;i<10;i++)await new Promise(r=>requestAnimationFrame(r));
     await new Promise(r=>setTimeout(r,150));
-    h.shadowRoot.querySelector('[data-view="list"]').dispatchEvent(new MouseEvent("click",{bubbles:true}));
+    globalThis.__pcBoot.winRoot("[data-folder-view]").querySelector('[data-view="list"]').dispatchEvent(new MouseEvent("click",{bubbles:true}));
     await new Promise(r=>setTimeout(r,60));
-    h.shadowRoot.querySelector("[data-sidebar-toggle]").dispatchEvent(new MouseEvent("click",{bubbles:true}));
+    globalThis.__pcBoot.winRoot("[data-folder-view]").querySelector("[data-sidebar-toggle]").dispatchEvent(new MouseEvent("click",{bubbles:true}));
     await new Promise(r=>setTimeout(r,60));
   });
   await raf(page); await page.waitForTimeout(80);
@@ -45,10 +45,10 @@ try{
   // RELOAD → fresh boot + compartment; relaunch Filer
   await page.goto(`${BASE}/index.html`,{waitUntil:"networkidle"});await page.waitForTimeout(900);
   const s2=await page.evaluate(async()=>{
-    const h=await globalThis.__pcBoot.launchApp("filer");
+    await globalThis.__pcBoot.launchApp("filer");
     for(let i=0;i<12;i++)await new Promise(r=>requestAnimationFrame(r));
     await new Promise(r=>setTimeout(r,200));
-    const root=h.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-folder-view]");
     return {
       hasTable:!!root.querySelector("table"),
       listActive:!!root.querySelector('[data-view="list"][data-active]'),

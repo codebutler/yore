@@ -151,7 +151,14 @@ export function mountInBody(spec: unknown, z: number): FloatHandle {
   layer.style.cssText = `position:fixed;left:0;top:0;z-index:${z};`;
   // A floater has no per-window scope, so its style:{} resolves against the
   // global (head) emotion instance — passed explicitly as the realize scope.
-  const node = realize(spec, globalCss);
+  // Realize under a createRoot OWNER so the floater's reactive effects + their
+  // onCleanup are disposed on dispose() — without it, a menu/popover that mounts
+  // and unmounts repeatedly leaks an effect every open (RF-9).
+  let disposeRoot: () => void = () => {};
+  const node = createRoot((d) => {
+    disposeRoot = d;
+    return realize(spec, globalCss);
+  });
   layer.appendChild(node);
   document.body.appendChild(layer);
   // contentBox: the realized styled child. Emotion &[data-state] selectors live on
@@ -162,6 +169,7 @@ export function mountInBody(spec: unknown, z: number): FloatHandle {
     box: makeController(layer),
     contentBox: makeController(contentEl),
     dispose: () => {
+      disposeRoot();
       if (layer.parentNode) layer.parentNode.removeChild(layer);
     },
   };
@@ -173,17 +181,31 @@ export function mountInBody(spec: unknown, z: number): FloatHandle {
 // HERE, so the agnostic boot drives chrome through the opaque ChromeHandle and
 // never touches a realized node. Realizes against the global (head) emotion scope.
 export function mountChrome(spec: unknown): ChromeHandle {
-  const node = realize(spec, globalCss);
+  // Realize under createRoot OWNERS so chrome reactive effects (the taskbar's
+  // per-button createEffect bindings, the clock's tick-driven children, …) + their
+  // onCleanup are owned + disposed on dispose() — bare realize() runs them with no
+  // owner, leaking them + tripping Solid's "computation created outside a root"
+  // warning (RF-9). The slot mount (clock into the taskbar) gets its own owner,
+  // torn down alongside the chrome.
+  const disposers: Array<() => void> = [];
+  const node = createRoot((d) => {
+    disposers.push(d);
+    return realize(spec, globalCss);
+  });
   if (node instanceof Node) document.body.appendChild(node);
   return {
     mountIntoSlot: (slotSelector: string, slotSpec: unknown): void => {
       if (!(node instanceof Element)) return;
       const slot = node.querySelector(slotSelector);
       if (!slot) return;
-      const slotNode = realize(slotSpec, globalCss);
+      const slotNode = createRoot((d) => {
+        disposers.push(d);
+        return realize(slotSpec, globalCss);
+      });
       if (slotNode instanceof Node) slot.replaceWith(slotNode);
     },
     dispose: (): void => {
+      for (const d of disposers) d();
       if (node instanceof Node && node.parentNode) node.parentNode.removeChild(node);
     },
   };

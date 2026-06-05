@@ -1,7 +1,10 @@
 // pc-os/dialog e2e (run: `bun scripts/visual/dialog-e2e.mjs`).
 // Drives the dialog-probe through the SES module map: confirm OK → true, confirm
 // Cancel → false, confirm Esc → false, prompt typed value, alert. Also asserts a
-// modal scrim is present while a dialog is open.
+// modal backdrop dims the screen while a dialog is open. The probe app is the
+// active window when each dialog opens, so the dialog is a SHEET (v1 parity:
+// parented → `[data-sheet-dim]` over the parent; only a PARENTLESS dialog gets the
+// desktop `[data-modal-scrim]`) — so the backdrop assertion accepts either.
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -34,15 +37,15 @@ try{
   // --- 1. confirm → OK = true + a scrim is present while open --------------
   await page.evaluate(()=>globalThis.__pbtn("Confirm").dispatchEvent(new MouseEvent("click",{bubbles:true})));
   for(let i=0;i<6;i++)await raf(page); await page.waitForTimeout(150);
-  const open=await page.evaluate(()=>({hasDialog:!!globalThis.__dlg(), hasScrim:!!document.querySelector("[data-modal-scrim]"), ok:!!globalThis.__dbtn("OK"), cancel:!!globalThis.__dbtn("Cancel")}));
+  const open=await page.evaluate(()=>({hasDialog:!!globalThis.__dlg(), hasScrim:!!document.querySelector("[data-modal-scrim],[data-sheet-dim]"), ok:!!globalThis.__dbtn("OK"), cancel:!!globalThis.__dbtn("Cancel")}));
   check("confirm opens a modal dialog", open.hasDialog);
-  check("modal scrim present while open", open.hasScrim);
+  check("modal backdrop (sheet dim / desktop scrim) present while open", open.hasScrim);
   check("dialog has OK + Cancel buttons", open.ok && open.cancel);
   await page.evaluate(()=>globalThis.__dbtn("OK").dispatchEvent(new MouseEvent("click",{bubbles:true})));
   for(let i=0;i<6;i++)await raf(page); await page.waitForTimeout(120);
-  let r=await page.evaluate(()=>({result:globalThis.__result(), dialogGone:!globalThis.__dlg(), scrimGone:!document.querySelector("[data-modal-scrim]")}));
+  let r=await page.evaluate(()=>({result:globalThis.__result(), dialogGone:!globalThis.__dlg(), scrimGone:!document.querySelector("[data-modal-scrim],[data-sheet-dim]")}));
   check("confirm OK resolves true", r.result==="result: confirm=true", r.result);
-  check("dialog + scrim torn down after OK", r.dialogGone && r.scrimGone);
+  check("dialog + backdrop torn down after OK", r.dialogGone && r.scrimGone);
 
   // --- 2. confirm → Cancel = false -----------------------------------------
   await page.evaluate(()=>globalThis.__pbtn("Confirm").dispatchEvent(new MouseEvent("click",{bubbles:true})));

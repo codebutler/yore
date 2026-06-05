@@ -156,10 +156,12 @@ export type { CodeEditorProps, CodeEditorController, CodeEditorLanguage } from "
 export { RichTextEditor } from "./widgets/rich-text-editor.tsx";
 export type { RichTextEditorProps } from "./widgets/rich-text-editor.tsx";
 
-// Webview — the bordered frame chrome that frames a native <iframe>. Pure
-// inert-spec builder.
-export { Webview } from "./widgets/webview.tsx";
-export type { WebviewProps } from "./widgets/webview.tsx";
+// Webview — a functional sandboxed <iframe> (Text preview, Surf, Quick Look).
+// HOST-realm (the iframe is a real host node); returns an inert spec + an inert
+// controller (setSrcdoc). The widget-gallery's static parity stand-in is
+// WebviewSurface, local to that app (js/apps/widget-gallery/webview-surface.tsx).
+export { Webview } from "/js/platform/dom/renderer/widgets/web-view.tsx";
+export type { WebviewProps, WebviewController } from "/js/platform/dom/renderer/widgets/web-view.tsx";
 
 // The Window WIDGET lives under platform/dom/** because its interaction wiring
 // (drag/resize/min/max/close, window-manager registration, cluster/dock reflow)

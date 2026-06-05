@@ -40,11 +40,11 @@ const LIST_WRAP_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", overflo
 const LIST_STYLE: StyleObject = { display: "flex", flexDirection: "column" };
 const ROW_STYLE: StyleObject = { display: "flex", alignItems: "center", gap: "8px", padding: "5px 8px", borderBottom: "1px solid rgb(var(--c-accent) / 0.12)", "&:hover": { background: "rgb(var(--c-accent) / 0.06)" } };
 const TOGGLE_STYLE: StyleObject = { flex: "0 0 auto", display: "inline-flex", alignItems: "center", justifyContent: "center", width: "22px", height: "22px", color: "rgb(var(--c-fg) / 0.7)", cursor: "var(--cursor-pointer)", "&:hover": { color: "rgb(var(--c-accent))" } };
-const TEXT_STYLE: StyleObject = { flex: "1 1 auto", fontSize: "16px", lineHeight: "1.3", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "var(--cursor-text)" };
+const TEXT_STYLE: StyleObject = { flex: "1 1 auto", minWidth: "0", fontSize: "16px", lineHeight: "1.3", overflowWrap: "anywhere", cursor: "var(--cursor-text)" };
 const TEXT_DONE_STYLE: StyleObject = { ...TEXT_STYLE, textDecoration: "line-through", color: "rgb(var(--c-fg) / 0.45)" };
 const EDIT_STYLE: StyleObject = { flex: "1 1 auto", height: "24px", border: "1px solid rgb(var(--c-accent) / 0.6)", fontSize: "16px" };
 const DUE_BASE: StyleObject = { flex: "0 0 auto", padding: "2px 6px", borderRadius: "3px", fontSize: "14px", cursor: "var(--cursor-pointer)" };
-const DELETE_STYLE: StyleObject = { flex: "0 0 auto", display: "inline-flex", alignItems: "center", padding: "2px 4px", fontSize: "16px", color: "rgb(var(--c-fg) / 0.5)", opacity: 0.5, cursor: "var(--cursor-pointer)", "&:hover": { opacity: 1, color: "rgb(var(--c-warn))" } };
+const DELETE_STYLE: StyleObject = { flex: "0 0 auto", display: "inline-flex", alignItems: "center", padding: "2px 4px", fontSize: "16px", color: "rgb(var(--c-fg) / 0.5)", opacity: 0.35, cursor: "var(--cursor-pointer)", "&:hover": { opacity: 1, color: "rgb(var(--c-warn))" } };
 const EMPTY_STYLE: StyleObject = { padding: "20px 12px", textAlign: "center", fontStyle: "italic", color: "rgb(var(--c-fg) / 0.45)" };
 const CLEAR_STYLE: StyleObject = { marginLeft: "auto", height: "20px", fontSize: "13px" };
 
@@ -191,7 +191,7 @@ export function App() {
           )}
         </Box>
         {() => (
-          <Tabs value={filter()} data-tasks-filter="" onChange={(v: string) => { setFilter(v === "active" || v === "done" ? v : "all"); }}>
+          <Tabs value={filter()} data-tasks-filter="" style={{ justifyContent: "center", borderBottom: "1px solid rgb(var(--c-accent) / 0.25)" }} onChange={(v: string) => { setFilter(v === "active" || v === "done" ? v : "all"); }}>
             <Tab value="all">All</Tab>
             <Tab value="active">Active</Tab>
             <Tab value="done">Completed</Tab>

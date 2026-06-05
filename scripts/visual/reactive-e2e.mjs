@@ -36,9 +36,9 @@ try {
   await page.waitForTimeout(800);
 
   const result = await page.evaluate(async () => {
-    const host = await globalThis.__pcBoot.launchApp("reactive-probe");
+    await globalThis.__pcBoot.launchApp("reactive-probe");
     await new Promise((r) => requestAnimationFrame(r));
-    const root = host.shadowRoot;
+    const root = globalThis.__pcBoot.winRoot("[data-window-body]");
     const before = root.textContent;
     // Click the "inc" button specifically — NOT the first [role="button"], which
     // in a Window is the close CHROME control (clicking it closes the window and

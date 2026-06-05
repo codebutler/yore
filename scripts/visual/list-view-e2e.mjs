@@ -19,9 +19,9 @@ try{
   await page.goto(`${BASE}/index.html`,{waitUntil:"networkidle"});await page.waitForTimeout(1200);
   await page.goto(`${BASE}/index.html`,{waitUntil:"networkidle"});await page.waitForTimeout(800);
   const r=await page.evaluate(async()=>{
-    const host=await globalThis.__pcBoot.launchApp("list-probe");
+    await globalThis.__pcBoot.launchApp("list-probe");
     for(let i=0;i<8;i++)await new Promise(r=>requestAnimationFrame(r));
-    const root=host.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-window-body]");
     // the scroller: the div with a big scrollHeight (1000*28 = 28000)
     const scroller=[...root.querySelectorAll("div")].find(d=>d.scrollHeight>5000);
     const itemsRendered=()=>[...root.querySelectorAll("span,div")].map(e=>e.textContent).filter(t=>/^Item \d+$/.test(t||""));

@@ -42,9 +42,15 @@ try {
   await page.waitForTimeout(800);
 
   const result = await page.evaluate(async () => {
-    const host = await globalThis.__pcBoot.launchApp("throw-probe");
+    // A sibling window must already be up so we can assert the throw is ISOLATED
+    // to the throwing window (the test's premise — see header). Launch hello first.
+    await globalThis.__pcBoot.launchApp("hello");
+    await new Promise((r) => setTimeout(r, 150));
+    await globalThis.__pcBoot.launchApp("throw-probe");
     await new Promise((r) => setTimeout(r, 300));
-    const root = host.shadowRoot;
+    // A throwing app renders the ErrorBoundary fallback (role=alert) IN PLACE OF
+    // the normal window body, so resolve the window root by the alert frame.
+    const root = globalThis.__pcBoot.winRoot('[role="alert"]');
     const helloHost = [...document.body.querySelectorAll("div")].find(
       (d) => d.shadowRoot && d.shadowRoot.textContent.includes("SES compartment"),
     );

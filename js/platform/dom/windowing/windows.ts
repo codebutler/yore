@@ -1,10 +1,12 @@
 // The residual windowing SERVICE — the SHARED, not-per-window host concerns the
 // window-manager policy still needs from the platform: the key→el registry (so
-// the drag hit-test + modal scrim + hostEl callers can resolve a frame), the
-// document-level drag hit-test, the modal scrim, and the sheet slide. Per-window
-// control (z/active/geometry/measure/minimize/…) is NOT here — realizing a Window
-// yields a WindowHandle for that (see window-dom.makeWindowHandle); the WM holds
-// the handles. HOST realm (DOM allowed). Geometry + DragBridge are contract types.
+// the drag hit-test + hostEl callers can resolve a frame) and the document-level
+// drag hit-test. Per-window control (z/active/geometry/measure/minimize/…) is NOT
+// here — realizing a Window yields a WindowHandle for that (see
+// window-dom.makeWindowHandle); the WM holds the handles. The modal scrim is NOT
+// here either — it's an agnostic body-level float (js/runtime/chrome-host/
+// scrim.tsx → renderer.mountInBody). HOST realm (DOM allowed). Geometry +
+// DragBridge are contract types.
 import * as dom from "./window-dom.ts";
 import type { Geometry, DragBridge } from "/js/platform/contract/windowing.ts";
 
@@ -31,34 +33,6 @@ export function hostEl(key: string): HTMLElement | null {
   return els.get(key) ?? null;
 }
 
-// ── Modal scrim (keyed by modal id) ──────────────────────────────────────────
-const scrims = new Map<string, HTMLElement>();
-
-/**
- * Create + mount the pointer-blocking scrim for a modal. `parentKey` null →
- * full-viewport (desktop modal); else it covers the parent window's rect.
- * `onDismiss` (optional, desktop modals only): called with NO ARGS when the
- * user mousedowns directly on the scrim — cancels the dialog (v1 parity).
- */
-export function pushScrim(
-  id: string,
-  parentKey: string | null,
-  z: number,
-  onDismiss?: () => void,
-): void {
-  const parentEl = parentKey ? (els.get(parentKey) ?? null) : null;
-  const scrim = dom.createScrim(id, parentEl, z, onDismiss);
-  scrims.set(id, scrim);
-  dom.mountScrim(scrim);
-}
-/** Remove a modal's scrim. */
-export function popScrim(id: string): void {
-  const s = scrims.get(id);
-  if (s) {
-    dom.removeScrim(s);
-    scrims.delete(id);
-  }
-}
 
 // ── Drag hit-test bridge (SDL_SetWindowHitTest analogue) ─────────────────────
 // The host owns the document-level pointer listeners + the drag GEOMETRY (a
@@ -134,10 +108,8 @@ export function installDragBridge(b: DragBridge): void {
   document.addEventListener("pointerup", onPointerUp, true);
 }
 
-/** Test/reset hook — clears the key→el registry, scrims, in-flight drag. */
+/** Test/reset hook — clears the key→el registry + in-flight drag. */
 export function _resetForTest(): void {
   els.clear();
-  for (const s of scrims.values()) dom.removeScrim(s);
-  scrims.clear();
   drag = null;
 }

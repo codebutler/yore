@@ -26,6 +26,7 @@ import {
 // hostEl, the sheet slide) is the platform's `windowing`, reached via windows().
 import { activePlatform } from "/js/platform/contract/index.ts";
 import type { WindowHandle } from "/js/platform/contract/windowing.ts";
+import { mountModalScrim } from "/js/runtime/chrome-host/scrim.tsx";
 
 export { Z };
 export type { WindowBand };
@@ -515,6 +516,9 @@ export interface ModalEntry {
 }
 
 const modals: ModalEntry[] = [];
+// Live modal scrims by id (desktop modals only). The scrim is an agnostic
+// body-level float (scrim.tsx → renderer.mountInBody), NOT a platform service.
+const scrims = new Map<string, { dispose: () => void }>();
 
 export function pushModal(entry: ModalEntry): void {
   modals.push(entry);
@@ -523,15 +527,15 @@ export function pushModal(entry: ModalEntry): void {
   // lower modal's z).
   const z = Z.modal + modals.length * 2;
   handleFor(entry.id)?.setZ(z);
-  // Scrim creation is DOM-coupled; the headless bun test (no `document`)
-  // exercises only the registry/`isBlockedByModal` bookkeeping, so guard on a
-  // real document being present. onDismiss is only for desktop modals
-  // (parentKey null) — sheet scrims do not dismiss on click.
-  // Desktop modals (parentKey null) get a full-viewport WM scrim. A SHEET
-  // (parentKey set) does NOT — the sheet host owns a body-only dim that tracks
-  // the parent each frame (a WM scrim sizes once and can't follow a parent drag).
+  // Scrim creation mounts a body-level float (needs a real document); the
+  // headless bun test (no `document`) exercises only the registry/
+  // `isBlockedByModal` bookkeeping, so guard on a real document being present.
+  // Desktop modals (parentKey null) get a full-viewport scrim that dismisses on
+  // a direct press. A SHEET (parentKey set) does NOT — the sheet host owns a
+  // body-only dim that tracks the parent each frame (a scrim sizes once and
+  // can't follow a parent drag).
   if (typeof document !== "undefined" && entry.parentKey === null) {
-    windows().pushScrim(entry.id, null, z, entry.onDismiss);
+    scrims.set(entry.id, mountModalScrim(entry.id, z, entry.onDismiss));
   }
   emitChange();
 }
@@ -544,7 +548,8 @@ export function popModal(id: string): void {
   tearDownSheet(id);
   const i = modals.findIndex((m) => m.id === id);
   if (i >= 0) {
-    windows().popScrim(id);
+    scrims.get(id)?.dispose();
+    scrims.delete(id);
     modals.splice(i, 1);
   }
   emitChange();
@@ -599,6 +604,8 @@ export function installDragHandlers(): void {
 export function _resetForTest(): void {
   entries.clear();
   handles.clear();
+  for (const s of scrims.values()) s.dispose();
+  scrims.clear();
   windows()._resetForTest();
   stack = [];
   activeKey = null;

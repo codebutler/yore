@@ -225,11 +225,22 @@ export interface BoxHandle {
    */
   setAttribute(name: string, value: string | null | undefined): void;
   /**
+   * Read a DOM attribute by name (or null). Safe: returns a plain string —
+   * the menu keyboard-nav reads `data-state`/`data-current`/`data-nav-orig-state`
+   * to derive the initial highlight + restore the pre-nav state.
+   */
+  getAttribute(name: string): string | null;
+  /**
    * True if `node` is this box or a descendant. Safe: accepts a host node for a
    * host-realm containment test (the popup registry's click-outside check) and
    * returns a boolean — the node is never stored or exposed back out.
    */
   contains(node: Node): boolean;
+  /**
+   * True if this box is still attached to the live document. Safe: a boolean.
+   * A flyout's mount guards on its parent panel surviving an async items resolve.
+   */
+  isConnected(): boolean;
 }
 
 /**

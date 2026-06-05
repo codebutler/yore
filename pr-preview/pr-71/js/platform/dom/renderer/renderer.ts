@@ -1,10 +1,10 @@
 import { ErrorBoundary, createRoot } from "solid";
 import { globalCss } from "./global-emotion.ts";
-import { applyElementSpec } from "./primitives-impl.ts";
+import { applyElementSpec, makeController } from "./primitives-impl.ts";
 import { effect, memo, createComponent, insert, spread, mergeProps, render } from "./renderer-instance.ts";
 import { createReconciler } from "/js/shared/render/reconciler.ts";
 import type { ElementSpec } from "/js/ui/primitives.ts";
-import type { CssScope, NodeOps } from "/js/platform/contract/renderer.ts";
+import type { CssScope, NodeOps, FloatHandle } from "/js/platform/contract/renderer.ts";
 
 // Host-realm rendering. The single Solid universal renderer lives in
 // renderer-instance.ts (so primitives-impl.ts can reach `effect` without a
@@ -145,7 +145,7 @@ export function mountWidget(
 // the WM (the single z-authority: popupZ() for menus/toasts/popovers). This
 // primitive holds no opinion about z; it never hardcodes a magic value.
 // Host-realm; the layer is fixed-positioned above windows.
-export function mountInBody(spec: unknown, z: number): { el: HTMLElement; contentEl: HTMLElement; dispose: () => void } {
+export function mountInBody(spec: unknown, z: number): FloatHandle {
   const layer = document.createElement("div");
   layer.dataset.pcuiFloat = "";
   layer.style.cssText = `position:fixed;left:0;top:0;z-index:${z};`;
@@ -154,12 +154,13 @@ export function mountInBody(spec: unknown, z: number): { el: HTMLElement; conten
   const node = realize(spec, globalCss);
   layer.appendChild(node);
   document.body.appendChild(layer);
-  // contentEl: the realized styled child. Emotion &[data-state] selectors live on
-  // this element; data-state must be set here, not on the wrapper.
+  // contentBox: the realized styled child. Emotion &[data-state] selectors live on
+  // this element; data-state must be set there, not on the wrapper. The caller
+  // drives both through opaque BoxHandles — no realized node crosses out.
   const contentEl = (layer.firstElementChild instanceof HTMLElement ? layer.firstElementChild : layer);
   return {
-    el: layer,
-    contentEl,
+    box: makeController(layer),
+    contentBox: makeController(contentEl),
     dispose: () => {
       if (layer.parentNode) layer.parentNode.removeChild(layer);
     },

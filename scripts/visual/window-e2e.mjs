@@ -88,6 +88,12 @@ try {
     return f ? { left: f.style.left, top: f.style.top, display: f.style.display } : null;
   });
   const exists = (sel) => host.evaluate((h, s) => !!h.querySelector(s), sel);
+  // Live body-walk: the captured shadow-root handle stays INTACT after its host
+  // div is detached on close, so removal must be checked against the live body.
+  const existsLive = (sel) => page.evaluate((s) => [...document.body.children].some((d) => d.shadowRoot && d.shadowRoot.querySelector(s)), sel);
+  // Poll the live body until the window frame is gone (the close fade ~200ms +
+  // deferred focus-transfer takes ~600-700ms before teardown — #59).
+  const waitGone = async (sel) => { for (let i = 0; i < 20; i++) { if (!(await existsLive(sel))) return true; await page.waitForTimeout(60); } return false; };
 
   // 1. Chrome renders: frame + titlebar + close button + body + resize handle.
   check("Window frame renders ([data-wm-key])", await exists("[data-wm-key]"));
@@ -120,12 +126,11 @@ try {
     JSON.stringify({ before, after }),
   );
 
-  // 3. Close button removes the window from the DOM.
+  // 3. Close button removes the window from the DOM (after the close fade — #59).
   {
     const cb = await q('[data-chrome="close"]');
     await page.mouse.click(cb.x + cb.w / 2, cb.y + cb.h / 2);
-    await page.waitForTimeout(60);
-    check("Close button removes the window", !(await exists("[data-wm-key]")));
+    check("Close button removes the window", await waitGone("[data-wm-key]"));
   }
 
   // 4. MODAL SCRIM blocks interaction with the window behind it. The
@@ -243,7 +248,6 @@ try {
       await new Promise((r) => setTimeout(r, 30));
       return globalThis.__pcBoot.winRoot("[data-wm-key]");
     });
-    const cExists = () => cHost.evaluate((h) => !!h.querySelector("[data-wm-key]"));
     const cClose = () => cHost.evaluate((h) => {
       const el = h.querySelector('[data-chrome="close"]');
       const r = el.getBoundingClientRect();
@@ -251,12 +255,11 @@ try {
     });
     const cb1 = await cClose();
     await page.mouse.click(cb1.x + cb1.w / 2, cb1.y + cb1.h / 2);
-    await page.waitForTimeout(60);
-    check("onBeforeClose:false aborts — window stays open", await cExists());
+    await page.waitForTimeout(120); // let the awaited onBeforeClose settle to abort
+    check("onBeforeClose:false aborts — window stays open", await existsLive("[data-wm-key]"));
     const cb2 = await cClose();
     await page.mouse.click(cb2.x + cb2.w / 2, cb2.y + cb2.h / 2);
-    await page.waitForTimeout(60);
-    check("onBeforeClose:true proceeds — window closes", !(await cExists()));
+    check("onBeforeClose:true proceeds — window closes", await waitGone("[data-wm-key]"));
   }
 
   check("zero console errors", consoleErrors.length === 0, consoleErrors.join(" | "));

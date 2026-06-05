@@ -35,9 +35,9 @@ export type { WindowBand };
 // ties cluster members together (carried clusters algorithm). Geometry flags
 // pick the z-band.
 // The WM's central per-window record — MACHINE-ID + agnostic policy data ONLY.
-// It holds NO DOM node: the realized frame lives solely in the WindowingHost
-// registry (platform/dom/windowing), keyed by instanceKey; host-realm callers
-// that need the element resolve it via activePlatform().windowing.hostEl(key).
+// It holds NO DOM node: the realized frame lives solely in the DOM platform's
+// PRIVATE key→el registry (platform/dom/windowing), keyed by instanceKey; every
+// per-window op routes through the inert WindowHandle (handleFor(key)), never an el.
 // Keyboard routing is projected through the keyboard broker (pushWindowHandler),
 // not a raw handler stored here. This keeps the window-manager policy
 // realm-agnostic — swappable behind the WindowingHost like the rest of P1-P5.

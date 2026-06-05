@@ -1,7 +1,7 @@
 // pc-os/pointer — the host-owned pointer drag source, exposed to chrome
 // compartments via the elevated SES module map.
 //
-// THIN facade delegating to activePlatform().input — the host-owned drag gesture
+// THIN facade delegating to activePlatform().pointer — the host-owned drag gesture
 // (window-level pointermove/up listeners) lives in
 // js/platform/dom/input/pointer-engine.ts, and the inert DragPoint/DragOpts
 // vocabulary lives in js/platform/contract.ts. All inputs/outputs are
@@ -21,5 +21,5 @@ export type { DragPoint, DragOpts };
  * clientX/clientY/pointerId). Returns a cancel function.
  */
 export function beginDrag(opts: DragOpts): () => void {
-  return activePlatform().input.beginDrag(opts);
+  return activePlatform().pointer.beginDrag(opts);
 }

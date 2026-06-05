@@ -2,7 +2,7 @@
 //
 // A NO-DOM SES compartment cannot read globalThis.innerWidth/innerHeight; this
 // cap reads them host-side and hands back plain numbers. THIN facade delegating
-// to activePlatform().input — the DOM engine + the inert {width,height} contract
+// to activePlatform().viewport — the DOM engine + the inert {width,height} contract
 // live in the platform layer (js/platform/dom/input/viewport-engine.ts +
 // js/platform/contract.ts). The callback receives only a frozen
 // ViewportSize; no Window/Event/ResizeObserver crosses the seam.
@@ -13,7 +13,7 @@ export type { ViewportSize };
 
 /** Read current viewport size from the host realm (CSS px). */
 export function size(): ViewportSize {
-  return activePlatform().input.viewportSize();
+  return activePlatform().viewport.size();
 }
 
 /**
@@ -21,5 +21,5 @@ export function size(): ViewportSize {
  * cancel function. `cb` receives only a frozen {@link ViewportSize}.
  */
 export function onResize(cb: (s: ViewportSize) => void): () => void {
-  return activePlatform().input.onViewportResize(cb);
+  return activePlatform().viewport.onResize(cb);
 }

@@ -171,7 +171,7 @@ export interface DragPoint {
   readonly startY: number;
 }
 
-/** Options for {@link InputHost.beginDrag}. */
+/** Options for {@link PointerSource.beginDrag}. */
 export interface DragOpts {
   /** Numeric pointerId from the SynthEvent the chrome's onPointerDown received. */
   pointerId: number;
@@ -220,29 +220,46 @@ export interface KeyEvent {
   readonly isComposing: boolean;
 }
 
-// ── The host interface ──────────────────────────────────────────────────────
+// ── The host input SOURCES ────────────────────────────────────────────────────
+//
+// The platform exposes the irreducible global pointer / keyboard / viewport
+// SOURCES — nothing more. POLICY built on them lives ABOVE the platform in the
+// agnostic layer: the keyboard broker's handler stack + per-window routing
+// (js/runtime/input/keyboard-broker.ts), and the rubber-band marquee composed
+// from beginDrag + the inert Marquee widget (js/ui) by its consumer (the
+// desktop). There is deliberately NO `InputHost`/`WindowingHost` SERVICE — those
+// abstractions are agnostic js/runtime policy, not platform interfaces.
+
+/** The host viewport SOURCE — current size + resize subscription. */
+export interface ViewportSource {
+  /** Current viewport size (CSS px). */
+  size(): ViewportSize;
+  /** Register a resize callback; returns a cancel fn. `cb` gets a frozen size. */
+  onResize(cb: (s: ViewportSize) => void): () => void;
+}
 
 /**
- * The host input SOURCE a platform target provides — viewport + the pointer drag
- * source + the capture-phase keydown stream. POLICY built on these (the keyboard
- * broker's handler stack + per-window routing; rubber-band marquee selection)
- * lives ABOVE the platform: the keyboard broker in the agnostic layer
- * (js/runtime/input/keyboard-broker.ts), the marquee composed from beginDrag + the
- * inert Marquee widget (js/ui) by its consumer (the desktop). The platform owns
- * only the raw drag gesture (window-level pointermove/up listeners), nothing more.
+ * The host pointer SOURCE — the raw drag gesture (window-level pointermove/up)
+ * plus the titlebar-drag hit-test. The hit-test is a POINTER concern: the
+ * platform reads which window a titlebar pointer-down is over (a key→el registry
+ * PRIVATE to the DOM impl, js/platform/dom/windowing/windows.ts) and routes the
+ * drag DECISIONS back through the agnostic {@link DragBridge} — keyed by a plain
+ * instanceKey string, so no el or event crosses. (This is the host floor the old
+ * `WindowingHost` service wrapped; the WM POLICY itself is agnostic js/runtime.)
  */
-export interface InputHost {
-  // Viewport.
-  /** Current viewport size (CSS px). */
-  viewportSize(): ViewportSize;
-  /** Register a resize callback; returns a cancel fn. `cb` gets a frozen size. */
-  onViewportResize(cb: (s: ViewportSize) => void): () => void;
-
-  // Pointer.
+export interface PointerSource {
   /** Begin a pointer drag session. Returns a cancel fn (tears down listeners). */
   beginDrag(opts: DragOpts): () => void;
+  /** Wire the titlebar-drag hit-test → the agnostic WM's drag decisions. */
+  installDragBridge(b: DragBridge): void;
+  /** Drop a window from the drag-hit-test registry (on close), by instanceKey. */
+  unregister(key: string): void;
+  /** Test/reset hook — clears the registry + any in-flight drag. */
+  _resetForTest(): void;
+}
 
-  // Keyboard source.
+/** The host keyboard SOURCE — the capture-phase keydown stream + a text-input probe. */
+export interface KeyboardSource {
   /** Subscribe to the global capture-phase keydown stream. Each event is projected
    *  to an inert KeyEvent and passed to `cb`; returning `true` consumes it
    *  (preventDefault host-side). Returns an unsubscribe fn. The agnostic broker
@@ -331,39 +348,26 @@ export interface WindowHandle {
   remove(): void;
 }
 
-/**
- * The residual windowing SERVICE — the SHARED, not-per-window host concern the
- * agnostic WM policy reaches for: the document-level titlebar-drag hit-test.
- * Per-window control (z/active/geometry/measure/minimize/slide/…) is NOT here —
- * it lives on the WindowHandle a realized Window yields. The modal scrim is NOT
- * here either — it's an agnostic body-level float (js/runtime/chrome-host/
- * scrim.tsx → renderer.mountInBody). The key→el registry the drag hit-test sits
- * on is PRIVATE to the DOM impl (js/platform/dom/windowing/windows.ts register/
- * hostEl); NO el-typed method is on this agnostic contract, and no DOM type
- * crosses it.
- */
-export interface WindowingHost {
-  unregister(key: string): void;
-  installDragBridge(b: DragBridge): void;
-  /** Test/reset hook — clears the registry + in-flight drag. */
-  _resetForTest(): void;
-}
-
 // ════════════════════════════════════════════════════════════════════════════
 // Platform — the assembled target + the active-platform registry.
 // ════════════════════════════════════════════════════════════════════════════
 
 /**
- * Every host service a platform target provides, assembled by its provider into
- * one object. Grows as subsystems migrate into platform/<target>/:
- *   windowing (geometry/scrim/drag) · pointer/keyboard/viewport. (Menus + toasts
- *   are NOT here — each is agnostic policy over renderer.mountInBody; see
- *   js/runtime/menu/menu-host.ts + js/runtime/capabilities/overlay.ts.)
+ * Everything a platform TARGET provides: a renderer for the primitive set + the
+ * irreducible host-I/O SOURCES (pointer / keyboard / viewport). That is ALL —
+ * there is no `InputHost`/`WindowingHost`/`Menu`/`Dialog` SERVICE. Those
+ * abstractions are agnostic js/runtime POLICY built on these primitives (the WM
+ * in js/runtime/chrome-host/window-manager, the keyboard broker in
+ * js/runtime/input, menus/toasts over renderer.mountInBody). Per-window control
+ * is a WindowHandle the realized Window yields; the titlebar-drag hit-test rides
+ * the pointer source; the modal scrim is an agnostic body-level float. Swapping
+ * this one object for a sibling target's is the whole platform swap.
  */
 export interface Platform {
   readonly renderer: Renderer;
-  readonly input: InputHost;
-  readonly windowing: WindowingHost;
+  readonly pointer: PointerSource;
+  readonly keyboard: KeyboardSource;
+  readonly viewport: ViewportSource;
 }
 
 let active: Platform | null = null;

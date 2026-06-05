@@ -7,7 +7,7 @@
 // keyboard-close / registry-close) back through hooks. A non-DOM backend supplies
 // its own MenuSurface and reuses this exact policy.
 import type { MenuEntry, MenuItem } from "/js/ui/widgets/menu.tsx";
-import type { PopupKind } from "/js/platform/contract/dialog.ts";
+import type { PopupKind } from "/js/runtime/boot/popup-registry.ts";
 
 /** A mounted panel, opaque to the controller (the surface owns its nodes). */
 export interface MenuPanelHandle {

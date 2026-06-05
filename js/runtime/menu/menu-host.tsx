@@ -10,10 +10,26 @@
 // a platform service; it composes the renderer's mountInBody + inert specs.
 import { openMenu } from "/js/runtime/chrome-host/menu-controller.ts";
 import { createMenuSurface } from "./menu-surface.tsx";
-import type { OpenMenuOpts } from "/js/platform/contract/dialog.ts";
+import type { MenuEntry } from "/js/ui/widgets/menu.tsx";
+import type { PopupKind } from "/js/runtime/boot/popup-registry.ts";
 
 // Re-export the canonical menu-row union for one-stop host imports.
 export type { MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "/js/ui/widgets/menu.tsx";
+
+/**
+ * Options for {@link openMenuAt} — the inert vocabulary the pc-os/menu facade +
+ * the declarative Menu/ContextMenu widgets pass to open a data-driven menu.
+ */
+export interface OpenMenuOpts {
+  x: number;
+  y: number;
+  items: MenuEntry[];
+  /** "contextmenu" (default) | "menu" — drives Esc precedence in the registry. */
+  kind?: PopupKind;
+  /** Owning window instanceKey (window-close/app-quit cascade); null = system. */
+  ownerWindow?: string | null;
+  onClose?: () => void;
+}
 
 /**
  * Open a menu at viewport point (x, y). Returns a handle to close it

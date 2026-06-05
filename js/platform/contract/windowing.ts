@@ -38,6 +38,42 @@ export interface DragBridge {
   onMoved(key: string): void;
 }
 
+/**
+ * The inert per-window control handle a realized Window yields (via the spec's
+ * windowControllerRef). The window-manager POLICY holds these — one per
+ * instanceKey — and drives the window through them, NEVER through a raw el.
+ * Every method returns a struct (Geometry/WindowRect) or void, so no host node
+ * crosses the realm boundary (the WindowHandle is to a window what BoxHandle is
+ * to a box). The DOM impl closes over the realized frame element.
+ */
+export interface WindowHandle {
+  setZ(z: number): void;
+  setActive(active: boolean): void;
+  clearActive(): void;
+  hasAttention(): boolean;
+  setAttention(): void;
+  clearAttention(): void;
+  setDisplay(value: string): void;
+  setOpacity(value: string): void;
+  setBoxShadow(value: string): void;
+  readGeometry(): Geometry;
+  /** The window's LIVE laid-out rect (getBoundingClientRect → inert numbers). */
+  measure(): WindowRect;
+  applyGeometry(geo: Partial<Geometry>): void;
+  /** Animate left/top to `pos` over durationMs, then strip the transition. */
+  slideTo(pos: { left: number; top: number }, durationMs: number): void;
+  setGripVisible(visible: boolean): void;
+  isConnected(): boolean;
+  offsetLeft(): number;
+  offsetTop(): number;
+  /** Is a minimize/restore FLIP in flight? (re-entrancy guard). */
+  isAnimating(): boolean;
+  minimizeToTaskbar(onComplete: () => void): void;
+  restoreFromTaskbar(): void;
+  /** Remove the frame from the document (final close teardown). */
+  remove(): void;
+}
+
 /** Per-window DOM mechanics: geometry, z-order, scrim, animation, drag bridge. */
 export interface WindowingHost {
   register(key: string, el: HTMLElement): void;

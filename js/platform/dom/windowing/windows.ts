@@ -31,17 +31,6 @@ export function hostEl(key: string): HTMLElement | null {
   return els.get(key) ?? null;
 }
 
-/**
- * Animate a window's left/top to `pos` over `durationMs` (a sheet slides its
- * parent into a position where the sheet fits on-screen). Plain scalars in, void
- * out. (The WM's own geometry writes go through the WindowHandle; this is the
- * shared seam the sheet host uses by parent key.)
- */
-export function slideWindowTo(key: string, pos: { left: number; top: number }, durationMs: number): void {
-  const el = els.get(key);
-  if (el) dom.slideTo(el, pos.left, pos.top, durationMs);
-}
-
 // ── Modal scrim (keyed by modal id) ──────────────────────────────────────────
 const scrims = new Map<string, HTMLElement>();
 

@@ -19,9 +19,9 @@ try{
   await page.goto(`${BASE}/index.html`,{waitUntil:"networkidle"});await page.waitForTimeout(1200);
   await page.goto(`${BASE}/index.html`,{waitUntil:"networkidle"});await page.waitForTimeout(800);
   const r=await page.evaluate(async()=>{
-    const host=await globalThis.__pcBoot.launchApp("calc");
+    await globalThis.__pcBoot.launchApp("calc");
     for(let i=0;i<5;i++)await new Promise(r=>requestAnimationFrame(r));
-    const root=host.shadowRoot;
+    const root=globalThis.__pcBoot.winRoot("[data-window-body]");
     const press=(label)=>{const b=[...root.querySelectorAll('[role="button"]')].find(x=>(x.textContent||"").trim()===label); if(b)b.dispatchEvent(new MouseEvent("click",{bubbles:true})); return !!b;};
     // find the display: the element with the LCD font-size 26px
     const disp=()=>{const els=[...root.querySelectorAll("span,div")]; const d=els.find(e=>getComputedStyle(e).fontSize==="26px"); return d?d.textContent:null;};

@@ -36,9 +36,9 @@ try {
   await page.waitForTimeout(800);
 
   const text = await page.evaluate(async () => {
-    const host = await globalThis.__pcBoot.launchApp("console-probe");
+    await globalThis.__pcBoot.launchApp("console-probe");
     await new Promise((r) => requestAnimationFrame(r));
-    return host.shadowRoot.textContent;
+    return globalThis.__pcBoot.winRoot("[data-window-body]").textContent;
   });
   check("app mounted (no BrokenAppFrame → console.* did not throw)",
     text.includes("console ok") && !text.includes("Something went wrong"), JSON.stringify(text));

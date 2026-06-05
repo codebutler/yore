@@ -1,10 +1,10 @@
-// Windowing host contract — the per-window DOM mechanics a platform target
-// provides, keyed by instanceKey. The window-manager DECISION logic (focus/z/
-// modality/clusters, realm-agnostic) calls the active platform's WindowingHost;
-// the DOM impl is js/platform/dom/windowing/. Type-only (DOM-banned at value
-// level; the HTMLElement/Document refs are erased type references). These payload
-// types are DEFINED here (the contract owns its vocabulary; the DOM impl imports
-// them — the arrow points dom → contract, never back).
+// Windowing host contract — the per-window mechanics a platform target provides,
+// keyed by instanceKey. The window-manager DECISION logic (focus/z/modality/
+// clusters, realm-agnostic) calls the active platform's WindowingHost; the DOM
+// impl is js/platform/dom/windowing/. FULLY agnostic: no method names a DOM type
+// (the key→el registry that backs it is private to the DOM impl — see
+// WindowingHost below). These payload types are DEFINED here (the contract owns
+// its vocabulary; the DOM impl imports them — the arrow points dom → contract).
 
 /** A window frame's inline geometry — captured for the maximize round-trip. */
 export interface Geometry {
@@ -82,19 +82,17 @@ export interface WindowHandle {
 }
 
 /**
- * The residual windowing SERVICE — the SHARED, not-per-window host concerns: the
- * key→el registry (so the drag hit-test / scrim / hostEl callers can resolve a
- * frame), the modal scrim, the document drag hit-test, and the sheet slide.
- * Per-window control (z/active/geometry/measure/minimize/…) is NOT here — it
- * lives on the WindowHandle a realized Window yields. Type-only (DOM-banned at
- * value level; HTMLElement/Document refs are erased type references).
+ * The residual windowing SERVICE — the SHARED, not-per-window host concerns the
+ * agnostic WM policy reaches for: the modal scrim, the document drag hit-test, and
+ * the sheet slide. Per-window control (z/active/geometry/measure/minimize/sheet
+ * glue/…) is NOT here — it lives on the WindowHandle a realized Window yields. The
+ * key→el registry it all sits on is PRIVATE to the DOM impl (js/platform/dom/
+ * windowing/windows.ts register/hostEl) — the realizer + the drag/scrim use it
+ * directly; NO el-typed method is on this agnostic contract, and no DOM type
+ * crosses it.
  */
 export interface WindowingHost {
-  register(key: string, el: HTMLElement): void;
   unregister(key: string): void;
-  /** The realized frame for a window, or null — the one place el is handed back
-   *  out (host-realm callers only; the WM policy struct never holds it). */
-  hostEl(key: string): HTMLElement | null;
   /** Slide a window's left/top to `pos` over durationMs (sheet → parent). */
   slideWindowTo(key: string, pos: { left: number; top: number }, durationMs: number): void;
   pushScrim(id: string, parentKey: string | null, z: number, onDismiss?: () => void): void;

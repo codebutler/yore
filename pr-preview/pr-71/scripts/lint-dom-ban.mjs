@@ -57,9 +57,7 @@ const CONTRACT_DOM_TYPES = new Set([
 // type NOT listed here, so no NEW leak can land; this list must shrink to empty.
 // Keyed `<contract-file-basename>:<TypeName>` (line-independent so it survives
 // edits). TODO(de-DOM contract): drive this to zero — see the plan.
-const CONTRACT_DOM_GRANDFATHER = new Set([
-  "windowing.ts:HTMLElement",
-]);
+const CONTRACT_DOM_GRANDFATHER = new Set([]);
 function isContractFile(file) {
   return file.split(sep).join("/").includes("js/platform/contract/");
 }

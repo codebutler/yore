@@ -1,8 +1,8 @@
-// The residual windowing SERVICE — the SHARED, not-per-window host concerns the
-// window-manager policy still needs from the platform: the key→el registry (so
-// the drag hit-test + hostEl callers can resolve a frame) and the document-level
-// drag hit-test. Per-window control (z/active/geometry/measure/minimize/…) is NOT
-// here — realizing a Window yields a WindowHandle for that (see
+// The residual windowing SERVICE — the not-per-window host concern the
+// window-manager policy needs from the platform: the document-level titlebar-drag
+// hit-test, backed by a private key→el registry (so the hit-test can resolve the
+// dragged frame). Per-window control (z/active/geometry/measure/minimize/…) is
+// NOT here — realizing a Window yields a WindowHandle for that (see
 // window-dom.makeWindowHandle); the WM holds the handles. The modal scrim is NOT
 // here either — it's an agnostic body-level float (js/runtime/chrome-host/
 // scrim.tsx → renderer.mountInBody). HOST realm (DOM allowed). Geometry +
@@ -21,16 +21,6 @@ export function register(key: string, el: HTMLElement): void {
 /** Drop a window's frame from the registry (on unmount). */
 export function unregister(key: string): void {
   els.delete(key);
-}
-
-/**
- * The realized frame element for a window, or null if not registered. The ONE
- * place the host element is handed back out — for host-realm callers (launchApp's
- * return, sheet positioning) that legitimately need the node. The WM policy
- * struct (WindowEntry) does NOT hold it; el lives here, keyed by instanceKey.
- */
-export function hostEl(key: string): HTMLElement | null {
-  return els.get(key) ?? null;
 }
 
 

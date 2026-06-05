@@ -52,8 +52,8 @@ import {
   closeCascade,
 } from "/js/runtime/chrome-host/window-manager/clusters.ts";
 // The DOM platform's windowing seam: register the realized el with the shared
-// service (drag hit-test / scrim / hostEl), and build the per-window WindowHandle
-// the WM drives. Same realm (platform/dom) — a direct import, not via the WM.
+// service (the document titlebar-drag hit-test), and build the per-window
+// WindowHandle the WM drives. Same realm (platform/dom) — a direct import.
 import * as windowing from "/js/platform/dom/windowing/windows.ts";
 import { makeWindowHandle } from "/js/platform/dom/windowing/window-dom.ts";
 
@@ -246,9 +246,9 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     // host OK/Cancel, a Quit action).
     close,
   };
-  // Register the el with the shared windowing service (drag hit-test / scrim /
-  // hostEl by key) and the per-window control handle with the WM. The WM entry
-  // carries neither — only the inert handle drives this window's DOM.
+  // Register the el with the shared windowing service (the document titlebar-drag
+  // hit-test, keyed by instanceKey) and the per-window control handle with the WM.
+  // The WM entry carries neither — only the inert handle drives this window's DOM.
   windowing.register(c.instanceKey, el);
   registerWindow(entry, makeWindowHandle(el, c.instanceKey));
   if (props.minimized) el.style.display = "none";

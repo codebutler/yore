@@ -14,6 +14,7 @@ import * as pcosDialog from "/js/runtime/capabilities/dialog.ts";
 import * as pcosTime from "/js/runtime/capabilities/time.ts";
 import * as pcosTheme from "/js/runtime/capabilities/theme.ts";
 import * as pcosClipboard from "/js/runtime/capabilities/clipboard.ts";
+import * as pcosIcons from "/js/runtime/capabilities/icons.ts";
 import * as pcosFiles from "/js/runtime/capabilities/files.ts";
 import * as pcosMarkdown from "/js/runtime/capabilities/markdown.ts";
 import * as pcosDocuments from "/js/runtime/capabilities/documents.ts";
@@ -64,6 +65,7 @@ export function buildModuleMap(appId: string): Record<string, object> {
     "pc-os/time": pcosTime,
     "pc-os/theme": pcosTheme,
     "pc-os/clipboard": pcosClipboard,
+    "pc-os/icons": pcosIcons,
     "pc-os/files": pcosFiles,
     "pc-os/markdown": pcosMarkdown,
     "pc-os/documents": pcosDocuments,

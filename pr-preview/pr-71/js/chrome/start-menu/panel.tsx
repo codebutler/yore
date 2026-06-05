@@ -9,7 +9,7 @@
 // render effect — causing a full panel re-render on every ArrowDown.
 import { Box, Text } from "pc-ui";
 import { Icon } from "pc-ui";
-import type { BoxController } from "pc-ui";
+import type { BoxHandle } from "pc-ui";
 import { createSignal, createEffect } from "solid";
 import { appsByKind, launch as launchAppCap } from "pc-os/apps";
 import type { AppInfo } from "pc-os/apps";
@@ -75,9 +75,9 @@ function appsInCategory(catId: string): AppInfo[] {
     .sort((x, y) => (x.label ?? x.title).localeCompare(y.label ?? y.title));
 }
 
-// Apply HIGHLIGHT_STYLE properties imperatively to a BoxController.
+// Apply HIGHLIGHT_STYLE properties imperatively to a BoxHandle.
 // Called inside createEffect so only the affected row updates.
-function applyHighlight(ctrl: BoxController, highlighted: boolean): void {
+function applyHighlight(ctrl: BoxHandle, highlighted: boolean): void {
   if (highlighted) {
     ctrl.setStyle("background", HIGHLIGHT_STYLE.background);
     ctrl.setStyle("outline", HIGHLIGHT_STYLE.outline);
@@ -102,7 +102,7 @@ export function StartPanel(props: StartPanelProps) {
   // Built once at render time — appsByKind snapshot is stable per menu open.
 
   interface RowCtrl {
-    ctrl: BoxController | null;
+    ctrl: BoxHandle | null;
   }
   const rowCtrls: RowCtrl[] = [];
   const navRows: NavRow[] = [];
@@ -151,7 +151,7 @@ export function StartPanel(props: StartPanelProps) {
         style={ITEM_STYLE}
         data-start-folder={cat.label}
         data-start-nav-item={cat.label}
-        controllerRef={(ctrl: BoxController) => {
+        controllerRef={(ctrl: BoxHandle) => {
           rowCtrlEntry.ctrl = ctrl;
           // Highlight applied imperatively via createEffect — the highlight signal
           // is read ONLY inside this effect, not at spec-build time.
@@ -201,7 +201,7 @@ export function StartPanel(props: StartPanelProps) {
       role="menuitem"
       style={ITEM_STYLE}
       data-start-nav-item={pcLabel}
-      controllerRef={(ctrl: BoxController) => {
+      controllerRef={(ctrl: BoxHandle) => {
         createEffect(() => {
           applyHighlight(ctrl, highlight() === pcIdx);
         });
@@ -269,7 +269,7 @@ export function StartPanel(props: StartPanelProps) {
       }}
       data-start-menu=""
       onPointerDown={(e: { stopPropagation: () => void }) => e.stopPropagation()}
-      controllerRef={(ctrl: BoxController) => {
+      controllerRef={(ctrl: BoxHandle) => {
         createEffect(() => {
           const open = props.isOpen();
           ctrl.setAttribute("data-state", open ? "open" : "closing");
@@ -298,7 +298,7 @@ export function StartPanel(props: StartPanelProps) {
 
   function openFlyoutForCat(cat: CategoryDef, apps: AppInfo[], _rowIdx: number, rowCtrlEntry: RowCtrl): void {
     if (flyout.openCatId() === cat.id) return;
-    // Measure the row rect via BoxController.getBoundingClientRect.
+    // Measure the row rect via BoxHandle.getBoundingClientRect.
     const ctrl = rowCtrlEntry.ctrl;
     const rawRect = ctrl?.getBoundingClientRect();
     const rect: RowRect = rawRect

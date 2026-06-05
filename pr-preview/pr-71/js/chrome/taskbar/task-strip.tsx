@@ -15,9 +15,9 @@
 // object crosses). Drop target uses insertion-order midpoint to choose
 // before/after via the userOrder array. 0 DOM ops.
 //
-// 0 DOM ops in this file. All host interaction via BoxController + pc-os caps.
+// 0 DOM ops in this file. All host interaction via BoxHandle + pc-os caps.
 import { Box } from "pc-ui";
-import type { BoxController } from "pc-ui";
+import type { BoxHandle } from "pc-ui";
 import { createSignal } from "solid";
 import type { TaskWindow } from "pc-os/apps";
 import {
@@ -54,9 +54,9 @@ const TASK_BTN_LEAVE_MS = 200; // v1 task-buttons.js:119 setTimeout 200ms
 export function TaskStrip() {
   const [wins, setWins] = createSignal<TaskWindow[]>([]);
 
-  // instanceKey → button BoxController, for the enter/leave data-state stamps
+  // instanceKey → button BoxHandle, for the enter/leave data-state stamps
   // (the only state this strip drives; appearance is reactive inside TaskButton).
-  const controllers = new Map<string, BoxController>();
+  const controllers = new Map<string, BoxHandle>();
   // Drag-reorder display order. A key STAYS here while its button animates out,
   // so the leaving button keeps its slot until the timer below removes it.
   const userOrder: string[] = [];
@@ -158,7 +158,7 @@ export function TaskStrip() {
   }
 
   // ── Controller ready (enter animation) ─────────────────────────────────
-  function onControllerReady(ctrl: BoxController, key: string): void {
+  function onControllerReady(ctrl: BoxHandle, key: string): void {
     const isNew = !controllers.has(key);
     controllers.set(key, ctrl);
     if (isNew) {

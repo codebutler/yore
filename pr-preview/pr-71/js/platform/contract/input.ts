@@ -43,7 +43,7 @@ export interface MarqueeRect {
 /**
  * A hit-test target for marquee selection.
  *
- * The chrome reads its own icon element rects via the BoxController it holds,
+ * The chrome reads its own icon element rects via the BoxHandle it holds,
  * then passes plain {left,top,right,bottom} numbers here — never a DOMRect or
  * DOM Node. The engine coerces all four fields to Number() before storing, so a
  * malicious getter returning a host object is defanged before intersection math.
@@ -93,7 +93,7 @@ export interface MarqueeOpts {
   snapPx?: number;
   /**
    * Returns the current target list on each tick. Called host-side so the chrome
-   * can supply icon rects it reads off its own BoxControllers.
+   * can supply icon rects it reads off its own BoxHandles.
    */
   targets(): MarqueeTarget[];
   /**

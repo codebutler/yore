@@ -15,7 +15,7 @@
 // and Esc-close route back through toggleStartMenu() so the host bool stays in
 // sync with the compartment's rendered state.
 import { Box } from "pc-ui";
-import type { BoxController } from "pc-ui";
+import type { BoxHandle } from "pc-ui";
 import { createSignal, createEffect } from "solid";
 import {
   isStartMenuOpen,
@@ -76,7 +76,7 @@ export function Chrome() {
     <Box
       style={LAYER_STYLE}
       data-start-menu-layer=""
-      controllerRef={(ctrl: BoxController) => {
+      controllerRef={(ctrl: BoxHandle) => {
         createEffect(() => {
           // Toggle pointer-events reactively: capture clicks only when open.
           ctrl.setStyle("pointerEvents", open() ? "auto" : "none");

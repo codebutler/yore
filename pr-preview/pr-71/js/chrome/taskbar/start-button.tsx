@@ -3,9 +3,9 @@
 // StartButton() returns an inert reactive Box(data-start-button). The open/closed
 // state is driven reactively by a signal that tracks isStartMenuOpen() and stays
 // in sync via onStartMenuChange. 0 DOM ops — all styling via emotion recipes,
-// all state changes via BoxController.setAttribute in a createEffect.
+// all state changes via BoxHandle.setAttribute in a createEffect.
 import { Box } from "pc-ui";
-import type { BoxController } from "pc-ui";
+import type { BoxHandle } from "pc-ui";
 import { Icon } from "pc-ui";
 import { createSignal, createEffect } from "solid";
 import { toggleStartMenu, isStartMenuOpen, onStartMenuChange } from "pc-os/apps";
@@ -30,7 +30,7 @@ export function StartButton() {
       aria-label="Start menu"
       data-tooltip="Start menu"
       onClick={() => toggleStartMenu()}
-      controllerRef={(ctrl: BoxController) => {
+      controllerRef={(ctrl: BoxHandle) => {
         createEffect(() => {
           if (open()) {
             ctrl.setAttribute("data-state", "open");

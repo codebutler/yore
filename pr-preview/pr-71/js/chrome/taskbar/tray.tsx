@@ -2,15 +2,15 @@
 //
 // Tray() returns a reactive Box(data-tray) whose children are driven by a
 // createSignal<TrayIconSpec[]> updated via onTrayChange(). Per-icon reactive
-// state (attention/playing/bootstrapping) is handled via BoxController.setAttribute
-// / BoxController.setStyle in createEffect. 0 DOM ops.
+// state (attention/playing/bootstrapping) is handled via BoxHandle.setAttribute
+// / BoxHandle.setStyle in createEffect. 0 DOM ops.
 //
 // Capabilities: pc-os/tray (trayIcons/onTrayChange/getTrayCallbacks).
 // Host callbacks (onClick/contextMenu) are retrieved via getTrayCallbacks() —
 // they are host-realm functions that never cross the membrane; the compartment
 // only knows their existence and calls through the cap.
 import { Box, Icon } from "pc-ui";
-import type { BoxController } from "pc-ui";
+import type { BoxHandle } from "pc-ui";
 import { createSignal, createEffect } from "solid";
 import type { TrayIconSpec } from "pc-os/tray";
 import {
@@ -36,7 +36,7 @@ const BOOTSTRAP_MS = 32;
 
 // ── Empty-state transition helpers ────────────────────────────────────────────
 
-function applyEmptyState(ctrl: BoxController, empty: boolean): void {
+function applyEmptyState(ctrl: BoxHandle, empty: boolean): void {
   if (empty) {
     ctrl.setStyle("paddingLeft", "0");
     ctrl.setStyle("paddingRight", "0");
@@ -56,7 +56,7 @@ interface TrayIconProps {
   spec: TrayIconSpec;
   bootstrapping: () => boolean;
   /** Wires the icon's controller into the parent's enter/leave animation map. */
-  onControllerReady: (ctrl: BoxController, id: string) => void;
+  onControllerReady: (ctrl: BoxHandle, id: string) => void;
 }
 
 function TrayIcon({ spec, bootstrapping, onControllerReady }: TrayIconProps) {
@@ -89,7 +89,7 @@ function TrayIcon({ spec, bootstrapping, onControllerReady }: TrayIconProps) {
           }
         }
       }
-      controllerRef={(ctrl: BoxController) => {
+      controllerRef={(ctrl: BoxHandle) => {
         onControllerReady(ctrl, spec.id);
 
         // Attention dot.
@@ -145,7 +145,7 @@ function TrayIcon({ spec, bootstrapping, onControllerReady }: TrayIconProps) {
 
 /**
  * Tray — reactive icon row. Returns an inert reactive spec.
- * 0 DOM ops — all state changes via BoxController.
+ * 0 DOM ops — all state changes via BoxHandle.
  */
 export function Tray() {
   const containerStyle = trayRecipe();
@@ -154,12 +154,12 @@ export function Tray() {
   // (v1 cb-taskbar.css:230-236 suppresses both container + descendants).
   const [bootstrapping, setBootstrapping] = createSignal(true);
 
-  // Map of id → BoxController for enter/leave animation, plus the previous
+  // Map of id → BoxHandle for enter/leave animation, plus the previous
   // key set to detect departures (mirrors the task strip's leaving-slot walk).
-  const controllers = new Map<string, BoxController>();
+  const controllers = new Map<string, BoxHandle>();
   let prevKeys = new Set<string>();
 
-  function onControllerReady(ctrl: BoxController, id: string): void {
+  function onControllerReady(ctrl: BoxHandle, id: string): void {
     const isNew = !controllers.has(id);
     controllers.set(id, ctrl);
     // Enter slide-in for icons added after bootstrap (v1: .entering rAF clear).
@@ -202,7 +202,7 @@ export function Tray() {
         ...(bootstrapping() ? { transition: "none" } : {}),
       }}
       data-tray=""
-      controllerRef={(ctrl: BoxController) => {
+      controllerRef={(ctrl: BoxHandle) => {
         createEffect(() => {
           applyEmptyState(ctrl, icons().length === 0);
         });

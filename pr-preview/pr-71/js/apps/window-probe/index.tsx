@@ -7,13 +7,13 @@
 // (sheet → its parent is blocked by the scrim). Each marker focuses itself
 // onClick so the e2e can read shadowRoot.activeElement: a click that reaches a
 // window focuses its marker; a click swallowed by the modal scrim does not.
-import { AppRoot, Window, Box, type BoxController } from "pc-ui";
+import { AppRoot, Window, Box, type BoxHandle } from "pc-ui";
 
 export function App() {
-  let baseMarker: BoxController | undefined;
-  let sheetMarker: BoxController | undefined;
+  let baseMarker: BoxHandle | undefined;
+  let sheetMarker: BoxHandle | undefined;
 
-  const marker = (cls: string, ref: (c: BoxController) => void, onClick: () => void) => (
+  const marker = (cls: string, ref: (c: BoxHandle) => void, onClick: () => void) => (
     <Box
       class={cls}
       tabIndex={-1}
@@ -30,7 +30,7 @@ export function App() {
       <Window title="Base" instanceKey="probe-base" width={300} height={200} center>
         {marker(
           "probe-base-marker",
-          (c: BoxController) => (baseMarker = c),
+          (c: BoxHandle) => (baseMarker = c),
           () => baseMarker?.focus(),
         )}
       </Window>
@@ -44,7 +44,7 @@ export function App() {
       >
         {marker(
           "probe-sheet-marker",
-          (c: BoxController) => (sheetMarker = c),
+          (c: BoxHandle) => (sheetMarker = c),
           () => sheetMarker?.focus(),
         )}
       </Window>

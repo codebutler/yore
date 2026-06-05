@@ -4,7 +4,7 @@ import { defineRecipe } from "pc-ui";
 
 // ── Tray container recipe ─────────────────────────────────────────────────────
 // v1 .cb-tray: inline-flex, gap:4px, padding:0 8px, border-left, overflow:hidden.
-// Empty-state collapse (padding/border/opacity→0) applied via BoxController.
+// Empty-state collapse (padding/border/opacity→0) applied via BoxHandle.
 export const trayRecipe = defineRecipe({
   baseStyle: {
     display: "inline-flex",

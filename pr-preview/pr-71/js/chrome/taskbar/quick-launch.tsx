@@ -7,9 +7,9 @@
 // Drag-reorder reorders by patching VFS ordinals.
 //
 // Empty-state collapse (padding/border/opacity→0) is applied imperatively via
-// BoxController when no pins are loaded. 0 DOM ops.
+// BoxHandle when no pins are loaded. 0 DOM ops.
 import { Box, Icon } from "pc-ui";
-import type { BoxController, DragPayload } from "pc-ui";
+import type { BoxHandle, DragPayload } from "pc-ui";
 import { createSignal, createEffect } from "solid";
 import { timeout } from "pc-os/time";
 import { list as vfsList, subscribe as vfsSubscribe, patch as vfsPatch, mkAlias as vfsMkAlias, remove as vfsRemove, resolveAlias } from "pc-os/vfs";
@@ -126,7 +126,7 @@ export function QuickLaunchStrip() {
   const [bootstrapping, setBootstrapping] = createSignal(true);
 
   // Track which paths are currently visible for enter/leave animation.
-  const iconControllers = new Map<string, BoxController>();
+  const iconControllers = new Map<string, BoxHandle>();
   let prevPaths = new Set<string>();
 
   async function rebuild(): Promise<void> {
@@ -214,7 +214,7 @@ export function QuickLaunchStrip() {
     <Box
       style={stripStyle}
       data-quick-launch-strip=""
-      controllerRef={(ctrl: BoxController) => {
+      controllerRef={(ctrl: BoxHandle) => {
         createEffect(() => {
           const empty = pins().length === 0;
           if (empty) {
@@ -289,7 +289,7 @@ export function QuickLaunchStrip() {
                 },
               ]);
             }}
-            controllerRef={(ctrl: BoxController) => {
+            controllerRef={(ctrl: BoxHandle) => {
               const isNew = !iconControllers.has(pin.path);
               iconControllers.set(pin.path, ctrl);
               // Enter animation for newly-added icons after bootstrap.

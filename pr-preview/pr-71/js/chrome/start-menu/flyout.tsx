@@ -4,10 +4,10 @@
 // the viewport. Opens with a slide-in animation (data-state="open") and closes
 // with a brief reverse animation before teardown. 0 DOM ops: position computed
 // from pc-os/viewport.size() + a passed row rect; data-state applied via
-// BoxController.setAttribute inside a createEffect.
+// BoxHandle.setAttribute inside a createEffect.
 import { Box, Text } from "pc-ui";
 import { Icon } from "pc-ui";
-import type { BoxController, WidgetTree } from "pc-ui";
+import type { BoxHandle, WidgetTree } from "pc-ui";
 import { createSignal, createEffect } from "solid";
 import type { AppInfo } from "pc-os/apps";
 import { launch as launchApp } from "pc-os/apps";
@@ -96,7 +96,7 @@ export function Flyout(props: FlyoutProps) {
             role="menuitem"
             style={ITEM_STYLE}
             data-flyout-item={app.id}
-            controllerRef={(ctrl: BoxController) => {
+            controllerRef={(ctrl: BoxHandle) => {
               createEffect(() => {
                 const isHi = highlight() === i;
                 if (isHi) {
@@ -130,7 +130,7 @@ export function Flyout(props: FlyoutProps) {
       }}
       data-start-flyout=""
       onPointerDown={(e: { stopPropagation: () => void }) => e.stopPropagation()}
-      controllerRef={(ctrl: BoxController) => {
+      controllerRef={(ctrl: BoxHandle) => {
         // Trigger open animation on the next frame so the transition fires.
         timeout(16, () => setOpen(true));
 

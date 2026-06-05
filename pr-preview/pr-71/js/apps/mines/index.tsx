@@ -11,7 +11,7 @@
 // signal bumped after each move, so the reactive draw repaints on every move —
 // the timer only re-renders the reactive statusbar, not the board.
 import { Window, Box, Text, Button, Canvas, Statusbar, Icon } from "pc-ui";
-import type { BoxController, DrawSurface } from "pc-ui";
+import type { BoxHandle, DrawSurface } from "pc-ui";
 import { createSignal, createEffect, onCleanup } from "solid";
 import { interval, now } from "pc-os/time";
 import { isDark } from "pc-os/theme";
@@ -128,7 +128,7 @@ export function App() {
   // it but does NOT trigger a board repaint, so it must stay a plain value (not
   // a signal) — a signal read here would re-subscribe the board draw to the tick.
   let curSecs = 0;
-  let ctl: BoxController | null = null;
+  let ctl: BoxHandle | null = null;
 
   const sync = (): void => {
     setRemaining(eng.remaining());
@@ -204,7 +204,7 @@ export function App() {
             width={BW}
             height={BH}
             draw={(ctx: DrawSurface) => { boardRev(); drawBoard(ctx, eng.state, curSecs); }}
-            controllerRef={(c: BoxController) => {
+            controllerRef={(c: BoxHandle) => {
               ctl = c;
             }}
             onClick={onReveal}

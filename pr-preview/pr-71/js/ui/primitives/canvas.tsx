@@ -4,7 +4,7 @@
 // a render-effect, so a signal read inside draw subscribes it and a signal
 // change repaints — no imperative redraw() handle. Returns an inert ElementSpec
 // (see ./spec.ts for the sandbox invariant).
-import type { ElementSpec, StyleObject, StandardEventProps, BoxController, DrawSurface, WidgetTree } from "../types.ts";
+import type { ElementSpec, StyleObject, StandardEventProps, BoxHandle, DrawSurface, WidgetTree } from "../types.ts";
 
 export interface CanvasProps extends Pick<StandardEventProps,
   "onClick" | "onContextMenu" | "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onWheel"> {
@@ -20,11 +20,11 @@ export interface CanvasProps extends Pick<StandardEventProps,
    */
   draw?: (s: DrawSurface) => void;
   /**
-   * Receives a {@link BoxController} once realized — for imperative ops the
+   * Receives a {@link BoxHandle} once realized — for imperative ops the
    * draw can't do (getBoundingClientRect for client→canvas hit-testing, focus).
    * Painting is reactive via `draw`; this is NOT a repaint handle.
    */
-  controllerRef?: (c: BoxController) => void;
+  controllerRef?: (c: BoxHandle) => void;
   children?: WidgetTree;
 }
 

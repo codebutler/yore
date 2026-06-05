@@ -9,7 +9,7 @@ const ICON_W = 88;
 /**
  * One desktop icon tile (cb-desktop-icon): an 88px column, glyph over a
  * centered label, absolutely positioned by the section layout (right/top
- * anchored). Selection ring is applied imperatively via BoxController.setStyle
+ * anchored). Selection ring is applied imperatively via BoxHandle.setStyle
  * in a createEffect so drag moves and marquee updates update the element without
  * a full list re-render. Hover/focus stay native.
  */

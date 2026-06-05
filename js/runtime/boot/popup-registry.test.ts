@@ -33,16 +33,10 @@ function rec(id: string, kind: PopupKind, opts: Partial<PopupRecord> = {}): Popu
     ...opts,
   };
 }
-// Overload signature lets us return a minimal stub typed as Element without a
-// cast: the implementation satisfies the single method subtreeContains uses
-// (el.contains), and the overload tells TS the return is a full Element.
-function makeStubElement(contained: Node[]): Element;
-function makeStubElement(contained: Node[]): { contains: (n: Node | null) => boolean } {
-  return { contains: (n) => n !== null && contained.includes(n) };
-}
-function fakeEl(contained: Node[]): () => Element {
-  const el = makeStubElement(contained);
-  return () => el;
+// A containment predicate over a fixed set of node tokens — the PopupRecord
+// `contains?: (target) => boolean` shape the registry calls for click-outside.
+function containsOf(contained: Node[]): (n: Node | null) => boolean {
+  return (n) => n !== null && contained.includes(n);
 }
 
 // Returns a plain object typed as Node via overload — at runtime these tokens
@@ -130,7 +124,7 @@ test("Esc ties break by most-recent within a kind", () => {
 test("click-outside closes popups the target fell outside of", () => {
   const inside = nodeToken();
   const outside = nodeToken();
-  registerPopup(rec("p", "popover", { el: fakeEl([inside]) }));
+  registerPopup(rec("p", "popover", { contains: containsOf([inside]) }));
   onClickOutside(inside);
   expect(closed).toEqual([]); // click landed inside → stays
   onClickOutside(outside);
@@ -139,8 +133,8 @@ test("click-outside closes popups the target fell outside of", () => {
 
 test("click-outside keeps an ancestor when the click is inside its descendant", () => {
   const inChild = nodeToken();
-  registerPopup(rec("parent", "menu", { el: fakeEl([]) }));
-  registerPopup(rec("child", "popover", { parent: "parent", el: fakeEl([inChild]) }));
+  registerPopup(rec("parent", "menu", { contains: containsOf([]) }));
+  registerPopup(rec("child", "popover", { parent: "parent", contains: containsOf([inChild]) }));
   onClickOutside(inChild);
   // child contains the click (stays); parent's subtree includes child → stays too.
   expect(closed).toEqual([]);
@@ -148,7 +142,7 @@ test("click-outside keeps an ancestor when the click is inside its descendant", 
 });
 
 test("click-outside skips popups with closeOnClickOutside=false", () => {
-  registerPopup(rec("sticky", "popover", { closeOnClickOutside: false, el: fakeEl([]) }));
+  registerPopup(rec("sticky", "popover", { closeOnClickOutside: false, contains: containsOf([]) }));
   onClickOutside(nodeToken());
   expect(closed).toEqual([]);
 });

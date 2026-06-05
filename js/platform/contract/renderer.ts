@@ -15,7 +15,7 @@
 // UNTRUSTED value an app returns across the SES membrane, which realize() treats
 // as untrusted and validates (the authoring type is WidgetTree, in js/ui).
 import type { ElementSpec } from "/js/ui/primitives.ts";
-import type { DrawSurface } from "/js/ui/types.ts";
+import type { DrawSurface, BoxHandle } from "/js/ui/types.ts";
 
 /** A materialized scene node. DOM target: a real `Node`. */
 export type RenderNode = Node;
@@ -47,10 +47,15 @@ export type RenderSurface = ShadowRoot;
 /** The per-mount style scope handed to the renderer. DOM target: an emotion `css()`. */
 export type CssScope = (style: object) => string;
 
-/** A body-level floating layer (menu / dialog / toast). */
+/**
+ * A body-level floating layer (menu / dialog / toast). The agnostic layer drives
+ * it through opaque box handles — `box` is the positioned wrapper (placement +
+ * click-outside containment), `contentBox` the styled child (data-state / maxHeight
+ * mutations). Never the realized nodes, so the float surface stays node-free.
+ */
 export interface FloatHandle {
-  el: HTMLElement;
-  contentEl: HTMLElement;
+  box: BoxHandle;
+  contentBox: BoxHandle;
   dispose: () => void;
 }
 

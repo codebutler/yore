@@ -138,7 +138,9 @@ export function makeController(el: HTMLElement): BoxHandle {
       if (value === null || value === undefined) el.removeAttribute(name);
       else el.setAttribute(name, value);
     },
+    getAttribute: (name) => el.getAttribute(name),
     contains: (node) => el.contains(node),
+    isConnected: () => el.isConnected,
   };
 }
 

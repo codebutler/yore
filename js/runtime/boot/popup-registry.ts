@@ -36,9 +36,11 @@ export interface PopupRecord {
   closeOnEsc: boolean;
   // The popup's own teardown — wired host-side; the registry calls it to close.
   close: () => void;
-  // Host-provided element accessor for click-outside containment. Optional
-  // (tooltips / system popups may omit it → treated as never-containing).
-  el?: () => Element | null;
+  // Host-provided containment predicate for click-outside (true if `target` is
+  // inside the popup's subtree). Optional (tooltips / system popups may omit it →
+  // treated as never-containing). Takes a Node, returns a boolean — no element
+  // crosses out, so the registry stays agnostic of the realized node.
+  contains?: (target: Node | null) => boolean;
 }
 
 // Esc / "topmost" precedence — index 0 is closed FIRST (spec order: ContextMenu →
@@ -187,8 +189,7 @@ function subtreeContains(id: string, target: Node | null): boolean {
   if (!target) return false;
   for (const rec of records.values()) {
     if (rec.id !== id && !isDescendantOf(rec.id, id)) continue;
-    const el = rec.el?.();
-    if (el && el.contains(target)) return true;
+    if (rec.contains?.(target)) return true;
   }
   return false;
 }

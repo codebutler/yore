@@ -200,7 +200,7 @@ interface CbBusSurface {
  *  the pieces callers actually use need be typed precisely. */
 interface PcBootHook {
   launchApp(id: string): Promise<HTMLElement>;
-  mountInBody(spec: unknown, z?: number): { el: HTMLElement; dispose: () => void };
+  mountInBody(spec: unknown, z?: number): { dispose: () => void };
   openMenuAt(opts: {
     x: number;
     y: number;

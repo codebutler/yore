@@ -102,9 +102,11 @@ export function App() {
     setLoadGen((g: number) => g + 1);
   }
 
-  // Launch: reopen a persisted draft (single-window slice → the first one) or
-  // create a fresh one. restoreDrafts flags edited drafts so reload-surviving
-  // work keeps its dirty state + delete-on-close prompt.
+  // Launch: each launch is its OWN window (NOT singleton — v1 parity: launching
+  // Text while it's running opens a NEW document, never re-focuses). restoreDrafts
+  // claims one unclaimed persisted draft (reload-surviving work, dirty state kept),
+  // returning none once they are all open → then createDraft makes a fresh one. So
+  // the first post-reload launch restores; subsequent launches open new documents.
   void (async () => {
     const drafts = await docs.restoreDrafts(CFG);
     if (drafts.length) await load(drafts[0].path, drafts[0].edited);
@@ -167,7 +169,6 @@ export function App() {
       title="Text"
       width={560}
       height={440}
-      singleton
       bodyPadding={0}
       document={{ fileIcon: CFG.fileIcon }}
       label={() => fileLabel(path())}

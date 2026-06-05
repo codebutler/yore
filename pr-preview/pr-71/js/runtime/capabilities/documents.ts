@@ -142,7 +142,16 @@ export async function currentPath(inode: string | number): Promise<string | null
   }
 }
 
-// Allocate a new draft path + write its initial record. Returns the new path.
+// Draft paths already opened in a window THIS SESSION — so a second launch of a
+// document app opens a NEW document instead of re-restoring (or duplicating) one
+// already on screen (v1 parity: launch-while-running = new doc). Host-realm +
+// shared across that app's windows; RESET on reload, so the first post-reload
+// launch still restores the persisted (reload-surviving) draft. Both createDraft
+// and restoreDrafts claim here.
+const claimedDrafts = new Set<string>();
+
+// Allocate a new draft path + write its initial record (claimed so a sibling
+// launch won't re-open it). Returns the new path.
 export async function createDraft(cfg: DocumentConfig): Promise<string> {
   const dir = await ensureDraftsDir(cfg);
   let names: string[] = [];
@@ -153,6 +162,7 @@ export async function createDraft(cfg: DocumentConfig): Promise<string> {
   }
   const path = `${dir}/${nextDraftName(names)}`;
   await vfsWrite(path, draftBodyOf(cfg));
+  claimedDrafts.add(path);
   return path;
 }
 
@@ -180,7 +190,14 @@ export async function restoreDrafts(cfg: DocumentConfig): Promise<RestoredDraft[
     }
     out.push({ path, edited });
   }
-  return out;
+  // Skip drafts already opened this session; claim the one the caller will open
+  // (its [0]) so a sibling launch walks to the next persisted draft, then a fresh
+  // one (createDraft) once all are open. On a fresh session this is empty → the
+  // caller createDrafts; after a reload claimedDrafts is empty again, so the first
+  // launch restores the persisted (reload-surviving) draft.
+  const unclaimed = out.filter((d) => !claimedDrafts.has(d.path));
+  if (unclaimed.length) claimedDrafts.add(unclaimed[0].path);
+  return unclaimed;
 }
 
 // Move a draft into /Home/Documents/<AppLabel>/<unique name> (inode-preserving) +

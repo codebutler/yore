@@ -55,10 +55,10 @@ try {
   await page.waitForTimeout(800);
 
   const host = await page.evaluateHandle(async () => {
-    const h = await globalThis.__pcBoot.launchApp("widget-gallery");
+    await globalThis.__pcBoot.launchApp("widget-gallery");
     await new Promise((r) => requestAnimationFrame(r));
     await new Promise((r) => setTimeout(r, 300));
-    return h;
+    return globalThis.__pcBoot.winRoot("[data-wm-key]");
   });
 
   // Freeze animations/transitions INSIDE the window's shadow root (a document-
@@ -66,26 +66,26 @@ try {
   await host.evaluate((h) => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync("*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}");
-    h.shadowRoot.adoptedStyleSheets = [...h.shadowRoot.adoptedStyleSheets, sheet];
+    h.adoptedStyleSheets = [...h.adoptedStyleSheets, sheet];
   });
 
   const ids = WIDGETS.map((w) => w.id);
   const found = await host.evaluate((h) => {
-    const root = h.shadowRoot;
+    const root = h;
     const cells = Array.from(root.querySelectorAll("[data-widget]"));
     return cells.map((c) => c.getAttribute("data-widget"));
   });
   const missing = ids.filter((id) => !found.includes(id));
   const extra = found.filter((id) => !ids.includes(id));
 
-  check("titlebar rendered (real Window chrome)", await host.evaluate((h) => !!h.shadowRoot.querySelector("[data-titlebar]")));
+  check("titlebar rendered (real Window chrome)", await host.evaluate((h) => !!h.querySelector("[data-titlebar]")));
   check("every manifest widget has a [data-widget] cell", missing.length === 0, missing.length ? "missing: " + missing.join(", ") : `${found.length} cells`);
   check("no unexpected cells", extra.length === 0, extra.join(", "));
   check("zero console errors", consoleErrors.length === 0, consoleErrors.join(" | "));
 
   // Full-window baseline shot.
   const frameBox = await host.evaluate((h) => {
-    const frame = h.shadowRoot.querySelector("[data-wm-key]");
+    const frame = h.querySelector("[data-wm-key]");
     if (!frame) return null;
     const r = frame.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
@@ -103,7 +103,7 @@ try {
   let shot = 0;
   for (const id of found) {
     const box = await host.evaluate((h, wid) => {
-      const el = h.shadowRoot.querySelector(`[data-widget="${wid}"]`);
+      const el = h.querySelector(`[data-widget="${wid}"]`);
       if (!el) return null;
       el.scrollIntoView({ block: "center" });
       const r = el.getBoundingClientRect();

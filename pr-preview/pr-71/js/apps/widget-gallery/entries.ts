@@ -29,7 +29,7 @@ import {
   TextField, Slider, Select, TimePicker, Badge, Banner, Chip, Card, Expander, Splitter,
   Divider, Menu, ContextMenu, Popover, Empty, Tabs, Tab,
 } from "pc-ui";
-import type { ElementSpec, StyleObject, WidgetTree } from "pc-ui";
+import type { DrawSurface, ElementSpec, StyleObject, WidgetTree } from "pc-ui";
 
 // ── Shared tokens (the v1 form aesthetic, in emotion) ─────────────────────────
 const FONT: StyleObject = { fontFamily: '"VT323", monospace', fontSize: "14px", letterSpacing: "0.03em" };
@@ -150,10 +150,10 @@ export function canvas(): ElementSpec {
     Canvas({
       width: W, height: H,
       style: { width: `${W}px`, height: `${H}px`, display: "block" },
-      draw: (ctx: unknown) => {
-        // The DOM backend passes a CanvasRenderingContext2D; narrow via instanceof
-        // rather than casting so the type is verified, not asserted.
-        if (!(ctx instanceof CanvasRenderingContext2D)) return;
+      draw: (ctx: DrawSurface) => {
+        // The draw callback receives the inert DrawSurface membrane (a frozen
+        // proxy with the 2D drawing ops, no `.canvas`/DOM reach) — never a live
+        // CanvasRenderingContext2D, which is undefined in the app compartment.
         ctx.fillStyle = ACCENT;
         ctx.globalAlpha = 0.4;
         ctx.fillRect(8, 8, W - 16, H - 16);

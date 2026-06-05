@@ -1,17 +1,18 @@
-// The WindowingHost DOM impl — per-window DOM mechanics keyed by instanceKey.
-// Layered over the el-level primitives in ./window-dom.ts: this module owns the
-// key→el map and delegates each op to a primitive. Ops on an unregistered key
-// no-op (the decision layer may reference a key whose frame was already torn
-// down). HOST realm (DOM allowed). Geometry + DragBridge are the contract's types.
+// The residual windowing SERVICE — the SHARED, not-per-window host concerns the
+// window-manager policy still needs from the platform: the key→el registry (so
+// the drag hit-test + modal scrim + hostEl callers can resolve a frame), the
+// document-level drag hit-test, the modal scrim, and the sheet slide. Per-window
+// control (z/active/geometry/measure/minimize/…) is NOT here — realizing a Window
+// yields a WindowHandle for that (see window-dom.makeWindowHandle); the WM holds
+// the handles. HOST realm (DOM allowed). Geometry + DragBridge are contract types.
 import * as dom from "./window-dom.ts";
-import { computeFlipTransform, flipTransformToCss } from "/js/shared/geometry/window-flip.ts";
-import type { Geometry, WindowRect, DragBridge } from "/js/platform/contract/windowing.ts";
+import type { Geometry, DragBridge } from "/js/platform/contract/windowing.ts";
 
-export type { Geometry, WindowRect, DragBridge };
+export type { Geometry, DragBridge };
 
 const els = new Map<string, HTMLElement>();
 
-/** Register a realized window frame under its instanceKey (renderer Window widget). */
+/** Register a realized window frame under its instanceKey (the Window realizer). */
 export function register(key: string, el: HTMLElement): void {
   els.set(key, el);
 }
@@ -30,84 +31,15 @@ export function hostEl(key: string): HTMLElement | null {
   return els.get(key) ?? null;
 }
 
-// ── Keyed DOM ops (no-op when the key isn't registered) ──────────────────────
-export function setZ(key: string, z: number): void {
-  const el = els.get(key);
-  if (el) dom.applyZ(el, z);
-}
-export function setActive(key: string, active: boolean): void {
-  const el = els.get(key);
-  if (el) dom.setActiveAttr(el, active);
-}
-export function clearActive(key: string): void {
-  const el = els.get(key);
-  if (el) dom.clearActiveAttr(el);
-}
-export function hasAttention(key: string): boolean {
-  const el = els.get(key);
-  return el ? dom.hasAttention(el) : false;
-}
-export function setAttention(key: string): void {
-  const el = els.get(key);
-  if (el) dom.setAttention(el);
-}
-export function clearAttention(key: string): void {
-  const el = els.get(key);
-  if (el) dom.clearAttention(el);
-}
-export function setDisplay(key: string, value: string): void {
-  const el = els.get(key);
-  if (el) dom.setDisplay(el, value);
-}
-export function setOpacity(key: string, value: string): void {
-  const el = els.get(key);
-  if (el) dom.setOpacity(el, value);
-}
-export function setBoxShadow(key: string, value: string): void {
-  const el = els.get(key);
-  if (el) dom.setBoxShadow(el, value);
-}
-export function readGeometry(key: string): Geometry | null {
-  const el = els.get(key);
-  return el ? dom.readGeometry(el) : null;
-}
 /**
- * The window's LIVE laid-out rect (getBoundingClientRect → inert numbers), or
- * null when not registered. Placement (menus/popovers anchored to a window)
- * measures through this so no el/DOMRect leaves the host.
- */
-export function measure(key: string): WindowRect | null {
-  const el = els.get(key);
-  return el ? dom.measureRect(el) : null;
-}
-export function applyGeometry(key: string, geo: Partial<Geometry>): void {
-  const el = els.get(key);
-  if (el) dom.applyGeometry(el, geo);
-}
-/**
- * Animate a window's left/top to `pos` over `durationMs` (WM-owned geometry
- * write — the sheet host uses this to slide a parent into place, never a direct
- * parentEl.style write). Plain scalars in, void out.
+ * Animate a window's left/top to `pos` over `durationMs` (a sheet slides its
+ * parent into a position where the sheet fits on-screen). Plain scalars in, void
+ * out. (The WM's own geometry writes go through the WindowHandle; this is the
+ * shared seam the sheet host uses by parent key.)
  */
 export function slideWindowTo(key: string, pos: { left: number; top: number }, durationMs: number): void {
   const el = els.get(key);
   if (el) dom.slideTo(el, pos.left, pos.top, durationMs);
-}
-export function setGripVisible(key: string, visible: boolean): void {
-  const el = els.get(key);
-  if (el) dom.setGripVisible(el, visible);
-}
-export function isConnected(key: string): boolean {
-  const el = els.get(key);
-  return el ? dom.isConnected(el) : false;
-}
-export function offsetLeft(key: string): number {
-  const el = els.get(key);
-  return el ? dom.offsetLeft(el) : 0;
-}
-export function offsetTop(key: string): number {
-  const el = els.get(key);
-  return el ? dom.offsetTop(el) : 0;
 }
 
 // ── Modal scrim (keyed by modal id) ──────────────────────────────────────────
@@ -139,11 +71,12 @@ export function popScrim(id: string): void {
   }
 }
 
-// ── Drag bridge ──────────────────────────────────────────────────────────────
+// ── Drag hit-test bridge (SDL_SetWindowHitTest analogue) ─────────────────────
 // The host owns the document-level pointer listeners + the drag GEOMETRY (a
 // titlebar drag originates inside a per-window shadow root, so we walk
-// composedPath() for the [data-wm-drag] key). Only DECISIONS cross back to the
-// window manager — via callbacks that receive a string key, never the el/event:
+// composedPath() for the [data-wm-drag] key — the attr-driven hit-test). Only
+// DECISIONS cross back to the window manager — via callbacks that receive a
+// string key, never the el/event:
 //   shouldDrag(key) → may this window start dragging? (← !isBlockedByModal)
 //   onActivate(key) → raise it (← activate)
 //   onMoved(key)    → it moved (← reflow its cluster if grouped)
@@ -210,94 +143,10 @@ export function installDragBridge(b: DragBridge, doc: Document): void {
   doc.addEventListener("pointerup", onPointerUp, true);
 }
 
-// ── Minimize / restore (scale-to-taskbar) ──────────────────────────────────
-// The window scales toward its task button's rect via a composited CSS transform
-// (translate + scale): the WHOLE window — contents included — shrinks as one
-// layer with NO opacity fade and NO layout reflow (a transform never triggers
-// layout, unlike an animated width/height). Minimize scales down then hides;
-// restore starts scaled at the button and grows back to rest. A key
-// mid-animation is guarded so a rapid re-toggle is ignored.
-const SHRINK_MS = 300;
-const animating = new Set<string>();
-
-function taskButtonRect(key: string): DOMRect | null {
-  if (typeof document === "undefined") return null;
-  const btn = document.querySelector(`[data-task-button="${key}"]`);
-  return btn instanceof HTMLElement ? btn.getBoundingClientRect() : null;
-}
-
-/** Is a minimize/restore FLIP currently in flight for this key? */
-export function isAnimating(key: string): boolean {
-  return animating.has(key);
-}
-
-/**
- * Minimize by collapsing the window into its task button, then hide. The whole
- * window (contents visible) shrinks via a composited transform — no fade, no
- * layout reflow. The scale matches the button's FULL footprint (both axes), so
- * the window lands ON the button rather than stopping short as a button-width
- * but full-height box; the post-morph hide is then imperceptible. A window with
- * no task button (utility window) hides instantly. Re-entrant calls are ignored.
- * onComplete runs after the morph.
- */
-export function minimizeToTaskbar(key: string, onComplete: () => void): void {
-  const el = els.get(key);
-  if (!el || animating.has(key)) return;
-  const target = taskButtonRect(key);
-  if (!target) {
-    dom.setDisplay(el, "none");
-    onComplete();
-    return;
-  }
-  const transform = flipTransformToCss(computeFlipTransform(el.getBoundingClientRect(), target));
-  animating.add(key);
-  el.style.transformOrigin = "center";
-  el.style.transition = `transform ${SHRINK_MS}ms ease`;
-  void el.offsetHeight;
-  el.style.transform = transform;
-  setTimeout(() => {
-    dom.setDisplay(el, "none");
-    el.style.transform = "";
-    el.style.transition = "";
-    el.style.transformOrigin = "";
-    animating.delete(key);
-    onComplete();
-  }, SHRINK_MS);
-}
-
-/**
- * Restore by starting the window collapsed at its task button (matching the
- * minimize end-state — full button footprint, both axes), then growing it back
- * to rest (contents visible throughout — no fade, no reflow). With no task
- * button it just shows. Re-entrant calls are ignored.
- */
-export function restoreFromTaskbar(key: string): void {
-  const el = els.get(key);
-  if (!el || animating.has(key)) return;
-  dom.setDisplay(el, "");
-  const target = taskButtonRect(key);
-  if (!target) return;
-  const transform = flipTransformToCss(computeFlipTransform(el.getBoundingClientRect(), target));
-  animating.add(key);
-  el.style.transformOrigin = "center";
-  el.style.transition = "none";
-  el.style.transform = transform;
-  void el.offsetHeight;
-  el.style.transition = `transform ${SHRINK_MS}ms ease`;
-  el.style.transform = "";
-  setTimeout(() => {
-    el.style.transition = "";
-    el.style.transform = "";
-    el.style.transformOrigin = "";
-    animating.delete(key);
-  }, SHRINK_MS);
-}
-
-/** Test/reset hook — clears the key→el registry, scrims, in-flight drag + anim. */
+/** Test/reset hook — clears the key→el registry, scrims, in-flight drag. */
 export function _resetForTest(): void {
   els.clear();
   for (const s of scrims.values()) dom.removeScrim(s);
   scrims.clear();
   drag = null;
-  animating.clear();
 }

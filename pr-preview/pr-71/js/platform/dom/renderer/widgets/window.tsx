@@ -51,6 +51,11 @@ import {
   applyClusterAttrs,
   closeCascade,
 } from "/js/runtime/chrome-host/window-manager/clusters.ts";
+// The DOM platform's windowing seam: register the realized el with the shared
+// service (drag hit-test / scrim / hostEl), and build the per-window WindowHandle
+// the WM drives. Same realm (platform/dom) — a direct import, not via the WM.
+import * as windowing from "/js/platform/dom/windowing/windows.ts";
+import { makeWindowHandle } from "/js/platform/dom/windowing/window-dom.ts";
 
 // ── The widget ───────────────────────────────────────────────────────────────
 export function Window(props: WindowProps): ElementSpec {
@@ -231,9 +236,11 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     // host OK/Cancel, a Quit action).
     close,
   };
-  // el goes into the WindowingHost registry (keyed by instanceKey), not onto the
-  // agnostic WM entry — see registerWindow / WindowEntry.
-  registerWindow(entry, el);
+  // Register the el with the shared windowing service (drag hit-test / scrim /
+  // hostEl by key) and the per-window control handle with the WM. The WM entry
+  // carries neither — only the inert handle drives this window's DOM.
+  windowing.register(c.instanceKey, el);
+  registerWindow(entry, makeWindowHandle(el, c.instanceKey));
   if (props.minimized) el.style.display = "none";
 
   // Activate on any pointerdown inside the frame (cheap focus parity; the WM's

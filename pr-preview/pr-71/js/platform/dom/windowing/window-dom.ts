@@ -1,6 +1,7 @@
 // Window DOM mechanics (HOST realm) — every el-touching operation the window
 // manager performs, isolated from its decision logic. DOM is allowed here.
-import type { Geometry, WindowRect } from "/js/platform/contract/windowing.ts";
+import type { Geometry, WindowRect, WindowHandle } from "/js/platform/contract/windowing.ts";
+import { computeFlipTransform, flipTransformToCss } from "/js/shared/geometry/window-flip.ts";
 export type { Geometry, WindowRect };
 
 // ── z-order ────────────────────────────────────────────────────────────────
@@ -162,4 +163,95 @@ export function mountScrim(scrim: HTMLElement): void {
 }
 export function removeScrim(scrim: HTMLElement): void {
   scrim.remove();
+}
+
+// ── WindowHandle — the inert per-window control surface ──────────────────────
+// What realizing a Window primitive yields (via the spec's windowControllerRef):
+// the window-manager POLICY drives the window through this, never a raw el. Each
+// method delegates to the el-ops above (closing over the realized frame); only
+// structs (Geometry/WindowRect) or void cross out, so no host node escapes the
+// realm boundary (WindowHandle : window :: BoxHandle : box).
+const SHRINK_MS = 300;
+
+// The window's task-button rect, read live by instanceKey — the minimize/restore
+// FLIP target. Null when no task button (utility window) → caller hides instantly.
+function taskButtonRect(key: string): DOMRect | null {
+  if (typeof document === "undefined") return null;
+  const btn = document.querySelector(`[data-task-button="${key}"]`);
+  return btn instanceof HTMLElement ? btn.getBoundingClientRect() : null;
+}
+
+export function makeWindowHandle(el: HTMLElement, key: string): WindowHandle {
+  // Per-handle re-entrancy guard for the minimize/restore FLIP (was a module Set
+  // keyed by instanceKey; now a closure flag — one window, one handle).
+  let animating = false;
+  return {
+    setZ: (z) => applyZ(el, z),
+    setActive: (active) => setActiveAttr(el, active),
+    clearActive: () => clearActiveAttr(el),
+    hasAttention: () => hasAttention(el),
+    setAttention: () => setAttention(el),
+    clearAttention: () => clearAttention(el),
+    setDisplay: (v) => setDisplay(el, v),
+    setOpacity: (v) => setOpacity(el, v),
+    setBoxShadow: (v) => setBoxShadow(el, v),
+    readGeometry: () => readGeometry(el),
+    measure: () => measureRect(el),
+    applyGeometry: (geo) => applyGeometry(el, geo),
+    slideTo: (pos, durationMs) => slideTo(el, pos.left, pos.top, durationMs),
+    setGripVisible: (visible) => setGripVisible(el, visible),
+    isConnected: () => isConnected(el),
+    offsetLeft: () => offsetLeft(el),
+    offsetTop: () => offsetTop(el),
+    isAnimating: () => animating,
+    // Minimize: collapse into the task button via a composited transform (whole
+    // window, contents included — no fade, no reflow), then hide. With no task
+    // button (utility window) hide instantly. Re-entrant calls ignored.
+    minimizeToTaskbar: (onComplete) => {
+      if (animating) return;
+      const target = taskButtonRect(key);
+      if (!target) {
+        setDisplay(el, "none");
+        onComplete();
+        return;
+      }
+      const transform = flipTransformToCss(computeFlipTransform(el.getBoundingClientRect(), target));
+      animating = true;
+      el.style.transformOrigin = "center";
+      el.style.transition = `transform ${SHRINK_MS}ms ease`;
+      void el.offsetHeight;
+      el.style.transform = transform;
+      setTimeout(() => {
+        setDisplay(el, "none");
+        el.style.transform = "";
+        el.style.transition = "";
+        el.style.transformOrigin = "";
+        animating = false;
+        onComplete();
+      }, SHRINK_MS);
+    },
+    // Restore: start collapsed at the task button (matching the minimize end-state),
+    // then grow back to rest. With no task button just show. Re-entrant calls ignored.
+    restoreFromTaskbar: () => {
+      if (animating) return;
+      setDisplay(el, "");
+      const target = taskButtonRect(key);
+      if (!target) return;
+      const transform = flipTransformToCss(computeFlipTransform(el.getBoundingClientRect(), target));
+      animating = true;
+      el.style.transformOrigin = "center";
+      el.style.transition = "none";
+      el.style.transform = transform;
+      void el.offsetHeight;
+      el.style.transition = `transform ${SHRINK_MS}ms ease`;
+      el.style.transform = "";
+      setTimeout(() => {
+        el.style.transition = "";
+        el.style.transform = "";
+        el.style.transformOrigin = "";
+        animating = false;
+      }, SHRINK_MS);
+    },
+    remove: () => el.remove(),
+  };
 }

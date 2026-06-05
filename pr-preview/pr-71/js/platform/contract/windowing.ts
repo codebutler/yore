@@ -74,38 +74,25 @@ export interface WindowHandle {
   remove(): void;
 }
 
-/** Per-window DOM mechanics: geometry, z-order, scrim, animation, drag bridge. */
+/**
+ * The residual windowing SERVICE — the SHARED, not-per-window host concerns: the
+ * key→el registry (so the drag hit-test / scrim / hostEl callers can resolve a
+ * frame), the modal scrim, the document drag hit-test, and the sheet slide.
+ * Per-window control (z/active/geometry/measure/minimize/…) is NOT here — it
+ * lives on the WindowHandle a realized Window yields. Type-only (DOM-banned at
+ * value level; HTMLElement/Document refs are erased type references).
+ */
 export interface WindowingHost {
   register(key: string, el: HTMLElement): void;
   unregister(key: string): void;
   /** The realized frame for a window, or null — the one place el is handed back
    *  out (host-realm callers only; the WM policy struct never holds it). */
   hostEl(key: string): HTMLElement | null;
-  setZ(key: string, z: number): void;
-  setActive(key: string, active: boolean): void;
-  clearActive(key: string): void;
-  hasAttention(key: string): boolean;
-  setAttention(key: string): void;
-  clearAttention(key: string): void;
-  setDisplay(key: string, value: string): void;
-  setOpacity(key: string, value: string): void;
-  setBoxShadow(key: string, value: string): void;
-  readGeometry(key: string): Geometry | null;
-  /** The window's LIVE laid-out rect (getBoundingClientRect → inert numbers), or
-   *  null when not registered. Placement measures an anchor window through this. */
-  measure(key: string): WindowRect | null;
-  applyGeometry(key: string, geo: Partial<Geometry>): void;
+  /** Slide a window's left/top to `pos` over durationMs (sheet → parent). */
   slideWindowTo(key: string, pos: { left: number; top: number }, durationMs: number): void;
-  setGripVisible(key: string, visible: boolean): void;
-  isConnected(key: string): boolean;
-  offsetLeft(key: string): number;
-  offsetTop(key: string): number;
   pushScrim(id: string, parentKey: string | null, z: number, onDismiss?: () => void): void;
   popScrim(id: string): void;
   installDragBridge(b: DragBridge, doc: Document): void;
-  isAnimating(key: string): boolean;
-  minimizeToTaskbar(key: string, onComplete: () => void): void;
-  restoreFromTaskbar(key: string): void;
-  /** Test/reset hook — clears the registry, scrims, in-flight drag + anim. */
+  /** Test/reset hook — clears the registry, scrims, in-flight drag. */
   _resetForTest(): void;
 }

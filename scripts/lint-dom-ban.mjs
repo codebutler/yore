@@ -54,8 +54,6 @@ const CONTRACT_DOM_GRANDFATHER = new Set([
   "renderer.ts:HTMLElement",
   "renderer.ts:CanvasRenderingContext2D",
   "renderer.ts:HTMLCanvasElement",
-  "input.ts:DOMRect",
-  "input.ts:Node",
   "windowing.ts:HTMLElement",
   "windowing.ts:Document",
 ]);

@@ -22,7 +22,7 @@
 // hardened before insertion into the module map. The facade holds the opaque
 // VisualHandle, never a canvas element or 2D context.
 import type { DrawSurface } from "/js/ui/types.ts";
-import type { VisualHandle } from "/js/platform/contract/renderer.ts";
+import type { VisualHandle } from "/js/platform/contract.ts";
 
 /** Resolved canvas dimensions in CSS pixels. */
 export interface CanvasSize {

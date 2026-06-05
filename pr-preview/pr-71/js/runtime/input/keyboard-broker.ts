@@ -12,8 +12,8 @@
 // delivered to the ACTIVE window's handler before the global stack.
 //
 // Debug: `globalThis.__kbStack?.()` lists active handlers top-→-bottom.
-import { activePlatform } from "/js/platform/contract/index.ts";
-import type { KeyEvent } from "/js/platform/contract/input.ts";
+import { activePlatform } from "/js/platform/contract.ts";
+import type { KeyEvent } from "/js/platform/contract.ts";
 
 interface KbHandler {
   name: string;

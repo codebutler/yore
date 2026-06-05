@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { createReconciler, type ReactiveOps } from "./reconciler.ts";
-import type { NodeOps } from "/js/platform/contract/renderer.ts";
+import type { NodeOps } from "/js/platform/contract.ts";
 import type { ElementSpec } from "/js/ui/primitives.ts";
 
 // The swap-test (F1/F8): the reconciler is parameterized over NodeOps<N>, so a

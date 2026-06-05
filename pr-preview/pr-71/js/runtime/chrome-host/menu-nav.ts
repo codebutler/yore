@@ -5,7 +5,7 @@
 // boxes and supplies a `highlight(i)` callback that scrolls + restyles the row
 // box; this module never touches a node. Faithful to v1
 // js/context-menu-keyboard.js. A non-DOM backend reuses this exact policy.
-import type { KeyEvent } from "/js/platform/contract/input.ts";
+import type { KeyEvent } from "/js/platform/contract.ts";
 
 /** One activatable row in the abstract nav model (no element ref). */
 export interface NavRow {

@@ -14,7 +14,7 @@
 // controllerRef) and wires per-row pointer behavior as inert spec handlers
 // (onPointerEnter / onPointerLeave / onPointerDown / onPointerMove) that read a
 // late-bound per-panel context — never addEventListener on a captured node.
-import { activePlatform } from "/js/platform/contract/index.ts";
+import { activePlatform } from "/js/platform/contract.ts";
 import { computePlacement } from "/js/shared/geometry/popover-placement.ts";
 import { registerPopup } from "/js/runtime/boot/popup-registry.ts";
 import { popupZ } from "/js/runtime/chrome-host/window-manager/index.ts";

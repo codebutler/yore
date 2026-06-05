@@ -13,8 +13,8 @@ import {
   _resetForTest,
 } from "./index.ts";
 import * as domWindowing from "/js/platform/dom/windowing/windows.ts";
-import { setActivePlatform, type Platform } from "/js/platform/contract/index.ts";
-import type { WindowHandle, Geometry, WindowRect } from "/js/platform/contract/windowing.ts";
+import { setActivePlatform, type Platform } from "/js/platform/contract.ts";
+import type { WindowHandle, Geometry, WindowRect } from "/js/platform/contract.ts";
 
 // The WM routes the SHARED windowing ops (unregister / scrim / drag bridge /
 // reset) through activePlatform().windowing; register the DOM windowing engine so

@@ -6,7 +6,7 @@
 // direct press (v1 dialog-host.js:40-43); sheets get no WM scrim — the sheet host
 // owns a parent-tracking dim instead.
 import { Box } from "/js/ui/primitives.ts";
-import { activePlatform } from "/js/platform/contract/index.ts";
+import { activePlatform } from "/js/platform/contract.ts";
 
 /**
  * Mount the modal scrim one z below `modalZ` (the modal window's z). Returns a

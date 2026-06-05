@@ -11,7 +11,7 @@
 // supplies only scalar strings, an optional numeric duration, and an optional
 // ZERO-ARG callback; nothing host-derived crosses the seam (the Toast spec's
 // action onClick ignores its event and calls onAction() with no arguments).
-import { activePlatform } from "/js/platform/contract/index.ts";
+import { activePlatform } from "/js/platform/contract.ts";
 import { timeout } from "/js/runtime/capabilities/time.ts";
 import { popupZ } from "/js/runtime/chrome-host/window-manager/index.ts";
 import { Toast } from "/js/ui/widgets/toast.tsx";

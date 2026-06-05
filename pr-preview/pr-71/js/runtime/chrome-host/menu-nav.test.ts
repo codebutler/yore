@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { createMenuNav, type NavRow } from "./menu-nav.ts";
-import type { KeyEvent } from "/js/platform/contract/input.ts";
+import type { KeyEvent } from "/js/platform/contract.ts";
 
 // Minimal KeyEvent factory — the nav policy reads only key + modifier flags.
 function k(key: string, mods: Partial<KeyEvent> = {}): KeyEvent {

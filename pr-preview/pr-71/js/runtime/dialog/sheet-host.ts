@@ -13,7 +13,7 @@
 // dim div it creates + repositions each frame (a WM scrim sizes once and can't
 // follow a parent drag).
 import { windowHandle } from "/js/runtime/chrome-host/window-manager/index.ts";
-import type { WindowHandle } from "/js/platform/contract/windowing.ts";
+import type { WindowHandle } from "/js/platform/contract.ts";
 
 const SLIDE_MS = 180;
 // Sheet reveal: it emerges from BEHIND the parent titlebar — starts hidden above

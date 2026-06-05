@@ -35,7 +35,7 @@ const BANNED = new Set([
 ]);
 
 // DOM lib types banned at the TYPE level in the platform CONTRACT only
-// (js/platform/contract/**). Elsewhere a type-only DOM ref is harmless (it erases
+// (js/platform/contract.ts). Elsewhere a type-only DOM ref is harmless (it erases
 // at transpile — js/ui/types.ts uses them for app-handler ergonomics), but the
 // contract is the abstract PLATFORM-AGNOSTIC interface: a DOM type there is a real
 // leak (a non-DOM backend literally cannot implement `host: HTMLElement` or
@@ -59,7 +59,10 @@ const CONTRACT_DOM_TYPES = new Set([
 // edits). TODO(de-DOM contract): drive this to zero — see the plan.
 const CONTRACT_DOM_GRANDFATHER = new Set([]);
 function isContractFile(file) {
-  return file.split(sep).join("/").includes("js/platform/contract/");
+  const norm = file.split(sep).join("/");
+  // The platform contract is the single file js/platform/contract.ts (was the
+  // js/platform/contract/ dir before the collapse — match either form).
+  return norm.includes("js/platform/contract/") || norm.endsWith("js/platform/contract.ts");
 }
 
 // Global objects whose members can reach the banned set (globalThis.document,
@@ -76,7 +79,7 @@ const GLOBAL_BANNED_MEMBERS = new Set([...BANNED, "Function"]);
 // The HOST realm is exempt — everything under js/runtime/** (the capability
 // impls + boot bridge + host-realm chrome pending migration) and
 // js/platform/<target>/** (the DOM backend impl: the renderer's DOM seam +
-// platform mechanics). The abstract platform CONTRACT (js/platform/contract/**)
+// platform mechanics). The abstract platform CONTRACT (js/platform/contract.ts)
 // is type-only and stays DOM-banned at the value level. js/shared/** is pure
 // realm-agnostic logic (geometry/virtualization math) importable by compartment
 // AND host code, so it is DOM-banned too.
@@ -85,7 +88,7 @@ function isScopedFile(file) {
   if (f.includes("js/runtime/")) return false;
   // The abstract platform CONTRACT IS scoped: value-level DOM ban (it must carry
   // no runtime code) AND the contract-only type-level DOM ban (CONTRACT_DOM_TYPES).
-  if (f.includes("js/platform/contract/")) return true;
+  if (isContractFile(f)) return true;
   // Other platform impls (the DOM backend renderer/mechanics) are the host realm — exempt.
   if (f.includes("js/platform/")) return false;
   // hello-evil is a NEGATIVE-TEST fixture whose whole job is to ATTEMPT the
@@ -623,7 +626,7 @@ function main() {
   // each pass apply its own scope filter (isScopedFile / isProjectRuleFile).
   const files = [];
   // js/platform is collected too so the CONTRACT is actually linted (isScopedFile
-  // keeps only js/platform/contract/**; the DOM-backend impl files are filtered out).
+  // keeps only js/platform/contract.ts; the DOM-backend impl files are filtered out).
   for (const d of ["js/apps", "js/chrome", "js/ui", "js/runtime", "js/platform"]) {
     collect(join(root, d), files);
   }

@@ -43,6 +43,7 @@
       "pc-ui": ["./js/ui/index.ts"],
       "pc-ui/*": ["./js/ui/*"],
       "pc-os/storage": ["./js/types/pc-os-storage.d.ts"],
+      "pc-os/lifecycle": ["./js/types/pc-os-lifecycle.d.ts"],
       "pc-os/*": ["./js/runtime/capabilities/*"]
     }
   },

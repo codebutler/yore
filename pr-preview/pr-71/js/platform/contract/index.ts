@@ -12,7 +12,7 @@ import type { WindowingHost } from "./windowing.ts";
 
 export type { Renderer, FloatHandle, WindowHostHandle, ChromeHandle } from "./renderer.ts";
 export type { DialogConfig, DialogButton, DialogButtonVariant, OpenMenuOpts, PopupKind, MenuEntry, MenuItem, MenuHeader, MenuSeparator } from "./dialog.ts";
-export type { InputHost, ViewportSize, DragPoint, MarqueeRect, MarqueeTarget, DragOpts, MarqueeOpts, KeyEvent } from "./input.ts";
+export type { InputHost, ViewportSize, DragPoint, DragOpts, KeyEvent } from "./input.ts";
 export type { WindowingHost, Geometry, WindowRect, DragBridge } from "./windowing.ts";
 
 /**

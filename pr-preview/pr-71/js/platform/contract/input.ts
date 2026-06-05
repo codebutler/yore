@@ -17,7 +17,7 @@ export interface ViewportSize {
   readonly height: number;
 }
 
-// ── Pointer (drag + marquee) ────────────────────────────────────────────────
+// ── Pointer (drag) ──────────────────────────────────────────────────────────
 
 /** Position + motion snapshot during a drag operation. All fields are numbers. */
 export interface DragPoint {
@@ -30,29 +30,6 @@ export interface DragPoint {
   /** Position where the gesture began. */
   readonly startX: number;
   readonly startY: number;
-}
-
-/** Bounding rectangle of the active marquee selection band (CSS px). */
-export interface MarqueeRect {
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-}
-
-/**
- * A hit-test target for marquee selection.
- *
- * The chrome reads its own icon element rects via the BoxHandle it holds,
- * then passes plain {left,top,right,bottom} numbers here — never a DOMRect or
- * DOM Node. The engine coerces all four fields to Number() before storing, so a
- * malicious getter returning a host object is defanged before intersection math.
- */
-export interface MarqueeTarget {
-  /** Opaque string id returned in the hit-set (e.g. the desktop-icon id). */
-  id: string;
-  /** Axis-aligned bounding rect in viewport coordinates (CSS px). */
-  rect: { left: number; top: number; right: number; bottom: number };
 }
 
 /** Options for {@link InputHost.beginDrag}. */
@@ -83,28 +60,6 @@ export interface DragOpts {
   onCancel?(): void;
 }
 
-/** Options for {@link InputHost.beginMarquee}. */
-export interface MarqueeOpts {
-  startX: number;
-  startY: number;
-  /** Movement threshold before the marquee band appears. Default 3. */
-  thresholdPx?: number;
-  /** Snap grid for the marquee corners. Default off. */
-  snapPx?: number;
-  /**
-   * Returns the current target list on each tick. Called host-side so the chrome
-   * can supply icon rects it reads off its own BoxHandles.
-   */
-  targets(): MarqueeTarget[];
-  /**
-   * Called each pointermove with the current selection rect and hit ids. The
-   * host paints the visual band; the chrome receives only numbers + id strings.
-   */
-  onUpdate(rect: MarqueeRect, hitIds: string[]): void;
-  /** Called once on pointerup with the final hit id set. */
-  onEnd(hitIds: string[]): void;
-}
-
 // ── Keyboard broker ───────────────────────────────────────────────────────────
 
 /**
@@ -129,12 +84,13 @@ export interface KeyEvent {
 // ── The host interface ──────────────────────────────────────────────────────
 
 /**
- * The host input SOURCE a platform target provides — viewport + pointer + the
- * capture-phase keydown stream. POLICY built on these (the keyboard broker's
- * handler stack + per-window routing) lives in the agnostic layer
- * (js/runtime/input/keyboard-broker.ts), NOT here. (beginDrag/beginMarquee are
- * the pointer drag/marquee state machines — still bundled here; their
- * source/policy split is a later step.)
+ * The host input SOURCE a platform target provides — viewport + the pointer drag
+ * source + the capture-phase keydown stream. POLICY built on these (the keyboard
+ * broker's handler stack + per-window routing; rubber-band marquee selection)
+ * lives ABOVE the platform: the keyboard broker in the agnostic layer
+ * (js/runtime/input/keyboard-broker.ts), the marquee composed from beginDrag + the
+ * inert Marquee widget (js/ui) by its consumer (the desktop). The platform owns
+ * only the raw drag gesture (window-level pointermove/up listeners), nothing more.
  */
 export interface InputHost {
   // Viewport.
@@ -146,8 +102,6 @@ export interface InputHost {
   // Pointer.
   /** Begin a pointer drag session. Returns a cancel fn (tears down listeners). */
   beginDrag(opts: DragOpts): () => void;
-  /** Begin a rubber-band marquee selection. Returns a cancel fn. */
-  beginMarquee(opts: MarqueeOpts): () => void;
 
   // Keyboard source.
   /** Subscribe to the global capture-phase keydown stream. Each event is projected

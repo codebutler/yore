@@ -72,22 +72,22 @@ try {
   });
 
   const host = await page.evaluateHandle(async () => {
-    const h = await globalThis.__pcBoot.launchApp("hello");
+    await globalThis.__pcBoot.launchApp("hello");
     await new Promise((r) => requestAnimationFrame(r));
-    return h;
+    return globalThis.__pcBoot.winRoot("[data-wm-key]");
   });
 
   const q = (sel) => host.evaluate((h, s) => {
-    const el = h.shadowRoot.querySelector(s);
+    const el = h.querySelector(s);
     if (!el) return null;
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   }, sel);
   const frameStyle = () => host.evaluate((h) => {
-    const f = h.shadowRoot.querySelector("[data-wm-key]");
+    const f = h.querySelector("[data-wm-key]");
     return f ? { left: f.style.left, top: f.style.top, display: f.style.display } : null;
   });
-  const exists = (sel) => host.evaluate((h, s) => !!h.shadowRoot.querySelector(s), sel);
+  const exists = (sel) => host.evaluate((h, s) => !!h.querySelector(s), sel);
 
   // 1. Chrome renders: frame + titlebar + close button + body + resize handle.
   check("Window frame renders ([data-wm-key])", await exists("[data-wm-key]"));
@@ -96,7 +96,7 @@ try {
   check("Body renders ([data-window-body])", await exists("[data-window-body]"));
   check("Resize handle renders ([data-wm-resize])", await exists("[data-wm-resize]"));
   {
-    const label = await host.evaluate((h) => h.shadowRoot.querySelector("[data-title-label]")?.textContent);
+    const label = await host.evaluate((h) => h.querySelector("[data-title-label]")?.textContent);
     check("Titlebar shows the window label", label === "Hello", String(label));
   }
 
@@ -136,22 +136,22 @@ try {
   await cleanup();
   {
     const modalHost = await page.evaluateHandle(async () => {
-      const h = await globalThis.__pcBoot.launchApp("window-probe");
+      await globalThis.__pcBoot.launchApp("window-probe");
       await new Promise((r) => requestAnimationFrame(r));
       await new Promise((r) => setTimeout(r, 30)); // let the deferred wiring + pushModal run
-      return h;
+      return globalThis.__pcBoot.winRoot("[data-wm-key]");
     });
     const scrimExists = await page.evaluate(() => !!document.querySelector("[data-modal-scrim]"));
     check("Modal scrim element is created (body-level)", scrimExists);
 
     const rect = (sel) => modalHost.evaluate((h, s) => {
-      const el = h.shadowRoot.querySelector(s);
+      const el = h.querySelector(s);
       if (!el) return null;
       const r = el.getBoundingClientRect();
       return { x: r.x, y: r.y, w: r.width, h: r.height };
     }, sel);
     const activeMarker = () => modalHost.evaluate((h) => {
-      const a = h.shadowRoot.activeElement;
+      const a = h.activeElement;
       return a ? a.className : null;
     });
 
@@ -185,19 +185,19 @@ try {
   await cleanup();
   {
     const dHost = await page.evaluateHandle(async () => {
-      const h = await globalThis.__pcBoot.launchApp("window-drag-probe");
+      await globalThis.__pcBoot.launchApp("window-drag-probe");
       await new Promise((r) => requestAnimationFrame(r));
       await new Promise((r) => setTimeout(r, 30));
-      return h;
+      return globalThis.__pcBoot.winRoot("[data-wm-key]");
     });
     const dRect = (sel) => dHost.evaluate((h, s) => {
-      const el = h.shadowRoot.querySelector(s);
+      const el = h.querySelector(s);
       if (!el) return null;
       const r = el.getBoundingClientRect();
       return { x: r.x, y: r.y, w: r.width, h: r.height };
     }, sel);
     const dFramePos = () => dHost.evaluate((h) => {
-      const f = h.shadowRoot.querySelector("[data-wm-key]");
+      const f = h.querySelector("[data-wm-key]");
       return { left: f.style.left, top: f.style.top };
     });
 
@@ -238,14 +238,14 @@ try {
   await cleanup();
   {
     const cHost = await page.evaluateHandle(async () => {
-      const h = await globalThis.__pcBoot.launchApp("window-close-probe");
+      await globalThis.__pcBoot.launchApp("window-close-probe");
       await new Promise((r) => requestAnimationFrame(r));
       await new Promise((r) => setTimeout(r, 30));
-      return h;
+      return globalThis.__pcBoot.winRoot("[data-wm-key]");
     });
-    const cExists = () => cHost.evaluate((h) => !!h.shadowRoot.querySelector("[data-wm-key]"));
+    const cExists = () => cHost.evaluate((h) => !!h.querySelector("[data-wm-key]"));
     const cClose = () => cHost.evaluate((h) => {
-      const el = h.shadowRoot.querySelector('[data-chrome="close"]');
+      const el = h.querySelector('[data-chrome="close"]');
       const r = el.getBoundingClientRect();
       return { x: r.x, y: r.y, w: r.width, h: r.height };
     });
@@ -263,12 +263,12 @@ try {
 
   // Re-launch for a clean screenshot of the rendered chrome.
   const shotHost = await page.evaluateHandle(async () => {
-    const h = await globalThis.__pcBoot.launchApp("hello");
+    await globalThis.__pcBoot.launchApp("hello");
     await new Promise((r) => requestAnimationFrame(r));
-    return h;
+    return globalThis.__pcBoot.winRoot("[data-wm-key]");
   });
   const fb = await shotHost.evaluate((h) => {
-    const f = h.shadowRoot.querySelector("[data-wm-key]");
+    const f = h.querySelector("[data-wm-key]");
     const r = f.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   });

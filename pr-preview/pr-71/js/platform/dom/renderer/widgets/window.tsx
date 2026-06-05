@@ -81,9 +81,9 @@ export function Window(props: WindowProps): ElementSpec {
   );
   // A clustered window's frame is realized as a `cb-window` element (not the
   // Box default `div`) so the carried window-clusters.js `cb-window[group]`
-  // selectors match it. Box hardcodes tag:"div"; we override the inert spec's
-  // tag host-side (this widget already lives in the DOM-exempt pc-ui-dom realm).
-  if (isClustered(props)) frame.tag = "cb-window";
+  // selectors match it. Box hardcodes kind:"div"; we override the inert spec's
+  // kind host-side (this widget already lives in the DOM-exempt pc-ui-dom realm).
+  if (isClustered(props)) frame.kind = "cb-window";
   // dragAnywhere: stamp data-wm-drag on the FRAME itself (in addition to the
   // titlebar) so the WM's composedPath() drag handler matches a drag started
   // anywhere in the window body — not just the titlebar. Interactive children

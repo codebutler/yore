@@ -8,7 +8,7 @@ import { Toolbar } from "./toolbar.tsx";
 
 test("Toolbar → div, role=toolbar + [data-toolbar], base strip style, children forward", () => {
   const t = Toolbar({ children: "buttons" });
-  expect(t.tag).toBe("div");
+  expect(t.kind).toBe("div");
   expect(t.attrs).toMatchObject({ role: "toolbar", "data-toolbar": "" });
   expect(t.style).toMatchObject({
     display: "flex",

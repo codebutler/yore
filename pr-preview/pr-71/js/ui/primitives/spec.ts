@@ -7,7 +7,7 @@
 // `.ownerDocument.defaultView` = the host `window`, handing any app that imports
 // a single primitive a full escape out of the SES compartment. So a primitive is
 // a pure data builder: it returns an `ElementSpec`
-// ({ _pcui:"el", tag, style, class, attrs, on, controllerRef, children }). The
+// ({ _pcui:"el", kind, style, class, attrs, on, controllerRef, children }). The
 // host renderer (`realize()` in pc-ui-dom/renderer.ts) is the ONE place specs
 // become DOM, and it resolves `style:{}` host-side at render. The per-backend
 // IMPLEMENTATION (the actual <input ref=...> + native event wiring) lives in
@@ -108,7 +108,7 @@ function collectEvents(props: SpecProps): Record<string, EventHandler> | undefin
 // Build the inert ElementSpec. `attrKeys` lists which props become native
 // attributes/properties on the realized element (passed through `attrs`).
 export function buildSpec(
-  tag: string,
+  kind: string,
   props: SpecProps,
   attrKeys: readonly string[] = [],
 ): ElementSpec {
@@ -119,7 +119,7 @@ export function buildSpec(
   const { controllerRef, style, class: cls, children } = props;
   return {
     _pcui: "el",
-    tag,
+    kind,
     style,
     class: cls,
     attrs: Object.keys(attrs).length ? attrs : undefined,

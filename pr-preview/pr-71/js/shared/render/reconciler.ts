@@ -34,11 +34,11 @@ function isElementSpec(v: unknown): v is ElementSpec {
 }
 
 // App() returns arbitrary data across the SES membrane, so realize must treat
-// every spec's `tag` as untrusted: a forged spec must not be able to create a
-// script / navigation / unsandboxed-external-load element. Denied tags render as
-// an inert <div>. Custom elements (cb-*) and ordinary content/form tags pass
+// every spec's `kind` as untrusted: a forged spec must not be able to create a
+// script / navigation / unsandboxed-external-load element. Denied kinds render as
+// an inert <div>. Custom elements (cb-*) and ordinary content/form kinds pass
 // through.
-const DENIED_TAGS = new Set([
+const DENIED_KINDS = new Set([
   "script", "iframe", "object", "embed", "link", "style", "meta", "base",
   "frame", "frameset", "form", "input[type=image]",
 ]);
@@ -95,12 +95,12 @@ export function createReconciler<N>(ops: NodeOps<N>, reactive: ReactiveOps<N>): 
     // oxlint-disable-next-line typescript/consistent-type-assertions
     if (typeof spec === "function") return realize((spec as () => unknown)(), scope);
     if (isElementSpec(spec)) {
-      let tag = String(spec.tag);
-      if (DENIED_TAGS.has(tag.toLowerCase())) {
-        console.warn(`[pc-ui] refusing to realize <${tag}> — rendered inert <div>`);
-        tag = "div";
+      let kind = String(spec.kind);
+      if (DENIED_KINDS.has(kind.toLowerCase())) {
+        console.warn(`[pc-ui] refusing to realize <${kind}> — rendered inert <div>`);
+        kind = "div";
       }
-      const el = ops.createElement(tag);
+      const el = ops.createElement(kind);
       const cls = classFor(spec, scope);
       if (cls) ops.setClass(el, cls);
       // The target's leaf op applies native attrs, wires projected events

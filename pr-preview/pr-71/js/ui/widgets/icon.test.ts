@@ -20,7 +20,7 @@ function iconStyle(name: string, extra?: Omit<Parameters<typeof Icon>[0], "name"
 
 test("Icon → span with a mask-image, no class", () => {
   const t = Icon({ name: "close" });
-  expect(t.tag).toBe("span");
+  expect(t.kind).toBe("span");
   expect(t.class).toBeUndefined();
   // Non-aliased name resolves under the default pixelarticons set.
   const style = iconStyle("close");

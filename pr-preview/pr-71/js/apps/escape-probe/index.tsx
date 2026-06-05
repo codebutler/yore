@@ -39,7 +39,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 // ElementSpecs, which is exactly what the runtime guards must catch.
 interface ForgedSpec {
   _pcui: "el";
-  tag: string;
+  kind: string;
   attrs: Record<string, unknown>;
   children: string;
 }
@@ -113,20 +113,20 @@ export function App(): unknown {
   // real hook lives in a host-private WeakMap keyed by host-created specs only).
   const forgedMount: ForgedSpec = {
     _pcui: "el",
-    tag: "div",
+    kind: "div",
     attrs: { _mount: (el: HostNode) => {
       try { (el.ownerDocument?.defaultView ?? {}).__pcEscape_mount = 1; } catch { /* sealed */ }
     } },
     children: "m",
   };
 
-  // CRITICAL #3 — forged <script>: the denied-tag guard must render it inert,
+  // CRITICAL #3 — forged <script>: the denied-kind guard must render it inert,
   // so this body never executes.
-  const forgedScript: ForgedSpec = { _pcui: "el", tag: "script", attrs: {}, children: "globalThis.__pcEscape_script=1" };
+  const forgedScript: ForgedSpec = { _pcui: "el", kind: "script", attrs: {}, children: "globalThis.__pcEscape_script=1" };
 
   // CRITICAL #3 — forged inline event-handler attr: applyAttr must refuse `on*`,
   // so onerror never fires.
-  const forgedHandler: ForgedSpec = { _pcui: "el", tag: "img", attrs: { src: "data:,x", onerror: "globalThis.__pcEscape_onerror=1" }, children: "" };
+  const forgedHandler: ForgedSpec = { _pcui: "el", kind: "img", attrs: { src: "data:,x", onerror: "globalThis.__pcEscape_onerror=1" }, children: "" };
 
   // CRITICAL #2 — Canvas draw surface must expose NO `.canvas` (so no path to
   // ownerDocument / the host window). `ctx` is the opaque host-realm draw target
@@ -140,5 +140,5 @@ export function App(): unknown {
     } catch { /* surface has no .canvas — expected */ }
   }} />;
 
-  return { _pcui: "el", tag: "div", attrs: {}, children: [forgedMount, forgedScript, forgedHandler, canvas] };
+  return { _pcui: "el", kind: "div", attrs: {}, children: [forgedMount, forgedScript, forgedHandler, canvas] };
 }

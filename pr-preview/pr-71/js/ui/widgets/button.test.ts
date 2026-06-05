@@ -42,7 +42,7 @@ function requireElementSpec(v: unknown, ctx = "child"): ElementSpec {
 
 test("Button → role=button Box, focusable, default variant/size", () => {
   const t = Button({ children: "OK" });
-  expect(t.tag).toBe("div");
+  expect(t.kind).toBe("div");
   expect(t.attrs).toMatchObject({ role: "button", tabIndex: 0 });
   expect(t.style).toMatchObject({ display: "inline-flex", cursor: "var(--cursor-pointer)" });
   expect(t.children).toBe("OK");
@@ -97,7 +97,7 @@ test("icon prop renders a leading Icon child", () => {
   if (!Array.isArray(children)) throw new Error("icon Button: expected children to be an array");
   expect(Array.isArray(children)).toBe(true);
   const iconChild = requireElementSpec(children[0], "icon child");
-  expect(iconChild.tag).toBe("span");
+  expect(iconChild.kind).toBe("span");
   // Emotion-mask Icon (no px-* class): the glyph is a mask-image URL. "trash"
   // aliases to the hackernoon set (see recipes/icon.ts ALIASES).
   const iconStyle = requireStyle(iconChild, "icon child");

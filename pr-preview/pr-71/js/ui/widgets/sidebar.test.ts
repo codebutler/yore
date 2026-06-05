@@ -9,7 +9,7 @@ import { sidebarRecipe } from "../recipes/sidebar.ts";
 
 test("Sidebar → div with [data-sidebar], navigation role, recipe base, children forward", () => {
   const t = Sidebar({ children: "rail" });
-  expect(t.tag).toBe("div");
+  expect(t.kind).toBe("div");
   expect(t.attrs).toMatchObject({ "data-sidebar": "", role: "navigation" });
   expect(t.style).toMatchObject({
     display: "flex",
@@ -62,7 +62,7 @@ test("call-site style wins over the recipe base", () => {
 
 test("SidebarSection → div with [data-sidebar-section], group role, no header", () => {
   const t = SidebarSection({ children: "items" });
-  expect(t.tag).toBe("div");
+  expect(t.kind).toBe("div");
   expect(t.attrs).toMatchObject({ "data-sidebar-section": "", role: "group" });
   const attrs = t.attrs ?? {};
   expect(attrs["data-header"]).toBeUndefined();
@@ -89,7 +89,7 @@ test("SidebarSection header → data-header attr + ::before content from it", ()
 
 test("SidebarItem → div with [data-sidebar-item], button role, focusable, data-value", () => {
   const t = SidebarItem({ value: "px", children: "v2" });
-  expect(t.tag).toBe("div");
+  expect(t.kind).toBe("div");
   expect(t.attrs).toMatchObject({
     "data-sidebar-item": "",
     "data-value": "px",

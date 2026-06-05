@@ -147,7 +147,7 @@ const SORT_IND_STYLE: StyleObject = { marginLeft: "4px", verticalAlign: "middle"
 // primitives are div/span only; Window uses the same `.tag =` seam for its
 // `cb-window` frame. Box's style/attrs/on are tag-agnostic, so this is sound.
 function tableTag(
-  tag: "table" | "thead" | "tbody" | "tr" | "th" | "td",
+  kind: "table" | "thead" | "tbody" | "tr" | "th" | "td",
   props: {
     style?: StyleObject;
     children?: WidgetTree;
@@ -160,7 +160,7 @@ function tableTag(
   },
 ): ElementSpec {
   // Author the Box via JSX (same buildSpec path as a direct Box({...}) call), then
-  // override its tag host-side — identical seam to Window's `frame.tag = "cb-window"`.
+  // override its kind host-side — identical seam to Window's `frame.kind = "cb-window"`.
   const spec = (
     <Box
       style={props.style}
@@ -171,7 +171,7 @@ function tableTag(
       {props.children}
     </Box>
   );
-  spec.tag = tag;
+  spec.kind = kind;
   return spec;
 }
 

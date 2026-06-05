@@ -51,13 +51,15 @@ try {
   await page.waitForTimeout(800);
 
   const host = await page.evaluateHandle(async () => {
-    const h = await globalThis.__pcBoot.launchApp("prim-probe");
+    await globalThis.__pcBoot.launchApp("prim-probe");
     await new Promise((r) => requestAnimationFrame(r));
-    return h;
+    // prim-probe renders bare primitives (no Window chrome), so resolve its
+    // shadow root by the first probe element rather than [data-window-body].
+    return globalThis.__pcBoot.winRoot(".probe-input");
   });
 
   const root = (sel) => host.evaluate((h, s) => {
-    const el = h.shadowRoot.querySelector(s);
+    const el = h.querySelector(s);
     if (!el) return null;
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
@@ -66,9 +68,9 @@ try {
   // The active marker's class identifies which app handler last ran (each
   // handler focuses its marker Box via the BoxController — the only
   // reactivity-free observable in the one-shot Phase-0 renderer).
-  const activeMarker = () => host.evaluate((h) => h.shadowRoot.activeElement?.className ?? "(none)");
+  const activeMarker = () => host.evaluate((h) => h.activeElement?.className ?? "(none)");
   const nativeProp = (sel, prop) => host.evaluate((h, a) => {
-    const el = h.shadowRoot.querySelector(a[0]);
+    const el = h.querySelector(a[0]);
     return el ? el[a[1]] : null;
   }, [sel, prop]);
 
@@ -76,7 +78,7 @@ try {
   // handler runs WITHOUT a real click (which would steal focus from the marker
   // the handler focuses — the reactivity-free side-effect we observe).
   const dispatch = (sel, evType, setup) => host.evaluate((h, a) => {
-    const el = h.shadowRoot.querySelector(a[0]);
+    const el = h.querySelector(a[0]);
     if (a[2]) new Function("el", a[2])(el);
     el.dispatchEvent(new Event(a[1], { bubbles: true }));
   }, [sel, evType, setup ?? ""]);
@@ -137,7 +139,7 @@ try {
 
   // NativeSelect: built options + change → onChange handler.
   {
-    const optCount = await host.evaluate((h) => h.shadowRoot.querySelector(".probe-select").options.length);
+    const optCount = await host.evaluate((h) => h.querySelector(".probe-select").options.length);
     check("NativeSelect built <option> children from options", optCount === 2, String(optCount));
     await dispatch(".probe-select", "change", "el.value='b'");
     await page.waitForTimeout(40);
@@ -169,7 +171,7 @@ try {
   // Box scrollbar="slim" variant applies (data-scrollbar marker + scrollbar-width).
   {
     const sb = await host.evaluate((h) => {
-      const el = h.shadowRoot.querySelector(".probe-capture");
+      const el = h.querySelector(".probe-capture");
       return { ds: el.dataset.scrollbar, sw: getComputedStyle(el).scrollbarWidth };
     });
     check("Box scrollbar variant applies", sb.ds === "slim", JSON.stringify(sb));

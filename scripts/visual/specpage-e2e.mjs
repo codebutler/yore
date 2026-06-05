@@ -49,13 +49,13 @@ try {
   await page.waitForTimeout(800);
 
   const host = await page.evaluateHandle(async () => {
-    const h = await globalThis.__pcBoot.launchApp("specpage");
+    await globalThis.__pcBoot.launchApp("specpage");
     await new Promise((r) => requestAnimationFrame(r));
-    return h;
+    return globalThis.__pcBoot.winRoot("[data-window-body]");
   });
 
   const probe = await host.evaluate((h) => {
-    const root = h.shadowRoot;
+    const root = h;
     return {
       text: root ? root.textContent : "(no shadow root)",
       hasTitlebar: !!root?.querySelector(".cb-titlebar"),
@@ -73,7 +73,7 @@ try {
 
   const shot = join(REPO, "scripts", "visual", "specpage-phase1.png");
   const box = await host.evaluate((h) => {
-    const frame = h.shadowRoot.querySelector(".cb-window");
+    const frame = h.querySelector(".cb-window");
     if (!frame) return null;
     const r = frame.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };

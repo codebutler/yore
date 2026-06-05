@@ -50,13 +50,13 @@ try {
   await page.waitForTimeout(800);
 
   const host = await page.evaluateHandle(async () => {
-    const h = await globalThis.__pcBoot.launchApp("widget-spec");
+    await globalThis.__pcBoot.launchApp("widget-spec");
     await new Promise((r) => requestAnimationFrame(r));
-    return h;
+    return globalThis.__pcBoot.winRoot("[data-window-body]");
   });
 
   const probe = await host.evaluate((h) => {
-    const root = h.shadowRoot;
+    const root = h;
     const text = root ? root.textContent : "(no shadow root)";
     return {
       text,
@@ -80,7 +80,7 @@ try {
   // The host div wraps a position:absolute Window, so it has no layout box —
   // measure the .cb-window FRAME inside the shadow for the clip.
   const box = await host.evaluate((h) => {
-    const frame = h.shadowRoot.querySelector(".cb-window");
+    const frame = h.querySelector(".cb-window");
     if (!frame) return null;
     const r = frame.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };

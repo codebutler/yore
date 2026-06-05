@@ -3,9 +3,10 @@
 // a dialog, a menu). It performs the five DOM steps a window mount always needs:
 //   createElement(div) → body.appendChild → attachShadow → adoptResetSheet →
 //   makeEmotionInstance → mountWidget
-// and hands back the host div, its shadow root, and the mount disposer. Callers
-// own positioning/z/measure/dismiss (window capabilities + the spec's own event
-// handlers) — this primitive holds no opinion about any of that.
+// and hands back an opaque handle (focusWithin + dispose) — the host div + shadow
+// root stay closed over here and NEVER cross out. Callers own positioning/z/
+// measure/dismiss (window capabilities + the spec's own event handlers) — this
+// primitive holds no opinion about any of that.
 //
 // HOST realm (DOM allowed). The spec is produced by `specThunk` so the build runs
 // inside the mount's reactive owner (mountWidget's ErrorBoundary), exactly as the
@@ -35,7 +36,6 @@ export async function mountWindowHost(specThunk: () => unknown): Promise<WindowH
   const css = makeEmotionInstance(shadow);
   const disposeMount = mountWidget(specThunk, shadow, css);
   return {
-    host,
     focusWithin: (selector, opts): boolean => {
       const el = shadow.querySelector(selector);
       if (!(el instanceof HTMLElement)) return false;

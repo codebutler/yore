@@ -296,6 +296,42 @@ try {
     );
   }
 
+  // ── CRITICAL#10: CodeEditor controller is inert (no host-realm reach) ──────
+  // CodeEditor is a pc-ui widget available to UNPRIVILEGED apps. Its only
+  // compartment-facing surface is the inert controller (controllerRef) + the
+  // onChange/onUserEdit callbacks. Launch the probe UNPRIVILEGED, type a real
+  // key (fires onChange/onUserEdit), and assert: the controller is a frozen
+  // all-function object with no .view/.state/.dom host handle, getValue returns
+  // a string, and no __pcEscape_ce flag landed on the host window.
+  await page.evaluate(async () => { await globalThis.__pcBoot.launchApp("code-editor-escape-probe"); }).catch(() => {});
+  let ceReady = false;
+  for (let i = 0; i < 60; i++) {
+    ceReady = await page.locator("[data-code-editor] .cm-content").count().then((n) => n > 0).catch(() => false);
+    if (ceReady) break;
+    await page.waitForTimeout(150);
+  }
+  if (ceReady) {
+    await page.locator("[data-code-editor] .cm-content").click();
+    await page.keyboard.type("z");
+    await page.waitForTimeout(120);
+  }
+  const ceReport = await page.locator("[data-probe-ce-escape-report]").first().textContent().catch(() => null);
+  const ceFlags = await page.evaluate(() => Object.keys(globalThis).filter((k) => k.startsWith("__pcEscape_ce")));
+  check(
+    "CRITICAL#10 CodeEditor: no host-realm reach via the controller / callbacks",
+    ceFlags.length === 0,
+    `flags=${JSON.stringify(ceFlags)}`,
+  );
+  check(
+    "CRITICAL#10 CodeEditor: controller is a frozen inert facade (ran non-vacuously)",
+    typeof ceReport === "string"
+      && ceReport.includes('"frozen":true')
+      && ceReport.includes('"allFunctions":true')
+      && ceReport.includes('"getValueIsString":true')
+      && ceReport.includes('"noOwnView":true'),
+    `report=${ceReport}`,
+  );
+
   await browser.close();
 } catch (e) { console.error("escape-e2e error:", e); exitCode = 1; } finally { server.kill(); }
 

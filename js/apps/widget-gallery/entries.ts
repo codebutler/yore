@@ -24,11 +24,15 @@ import {
   Box, Text, Label, Icon, Button, TooltipBubble, Input, TextArea, Checkbox, Radio,
   Range, NativeSelect, Image, Canvas, HStack,
   Sidebar, SidebarSection, SidebarItem, Toolbar, Statusbar,
-  ListTile, ListView, Table, Tree, FormField, Autocomplete, TokenField, Img, Video, Webview, CodeEditor, RichTextEditor,
+  ListTile, ListView, Table, Tree, FormField, Autocomplete, TokenField, Img, Video, Webview, RichTextEditor,
   Dialog, Spreadsheet, Progress, Identicon, DocumentWindow, windowPreview,
   TextField, Slider, Select, TimePicker, Badge, Banner, Chip, Card, Expander, Splitter,
   Divider, Menu, ContextMenu, Popover, Empty, Tabs, Tab,
 } from "pc-ui";
+// The code-editor parity cell renders a STATIC surface stand-in (the real
+// pc-ui CodeEditor mounts live CodeMirror, which the pixel-diff can't render
+// apples-to-apples) — see code-editor-surface.tsx.
+import { CodeEditorSurface } from "./code-editor-surface.tsx";
 import type { DrawSurface, ElementSpec, StyleObject, WidgetTree } from "pc-ui";
 
 // ── Shared tokens (the v1 form aesthetic, in emotion) ─────────────────────────
@@ -813,12 +817,12 @@ export function richTextEditor(): ElementSpec {
 }
 
 export function codeEditor(): ElementSpec {
-  // Delegate to the extracted CodeEditor widget (js/lib/pc-ui-dom/widgets/
-  // code-editor.tsx). v1's gallery renders the CodeMirror chrome as a 220×90
-  // gutter + code box centered in the 260×130 cell (.wstage: flex center + 6px
-  // padding), so the v2 builder hands the widget the same 220×90 + the sample
-  // source and lets the cell's center+pad place it identically to v1.
-  return CodeEditor({ width: 220, height: 90, content: "const x = 1;\nconsole.log(x);" });
+  // The real pc-ui CodeEditor mounts a live CodeMirror EditorView; the pixel-
+  // diff renders the static CodeEditorSurface stand-in instead. v1's gallery
+  // renders the CodeMirror chrome as a 220×90 gutter + code box centered in the
+  // 260×130 cell (.wstage: flex center + 6px padding), so the surface gets the
+  // same 220×90 + sample source and the cell's center+pad places it like v1.
+  return CodeEditorSurface({ width: 220, height: 90, content: "const x = 1;\nconsole.log(x);" });
 }
 
 export function img(): ElementSpec {

@@ -143,10 +143,13 @@ export type { ImgProps, ImgFit } from "./widgets/img.tsx";
 export { Video } from "./widgets/video.tsx";
 export type { VideoProps } from "./widgets/video.tsx";
 
-// CodeEditor — the framed gutter + code surface chrome that frames a vendored
-// CodeMirror EditorView. Pure inert-spec builder.
-export { CodeEditor } from "./widgets/code-editor.tsx";
-export type { CodeEditorProps } from "./widgets/code-editor.tsx";
+// CodeEditor — a functional CodeMirror 6 editor. HOST-realm (CM owns its own
+// DOM); returns an inert spec + an inert controller, so the compartment gets a
+// pure builder. CM lazy-loads on first mount, so this re-export adds no boot
+// cost. (The widget-gallery's static parity stand-in is CodeEditorSurface,
+// local to that app — js/apps/widget-gallery/code-editor-surface.tsx.)
+export { CodeEditor } from "/js/platform/dom/renderer/widgets/code-editor.tsx";
+export type { CodeEditorProps, CodeEditorController } from "/js/platform/dom/renderer/widgets/code-editor.tsx";
 
 // RichTextEditor — the framed editing-surface chrome that frames a native
 // contenteditable region. Pure inert-spec builder.

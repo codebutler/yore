@@ -1,38 +1,20 @@
-// CodeEditor — the editor SURFACE chrome we own around a vendored CodeMirror 6
-// EditorView (spec §Widget catalog, "DOM-only"). v1's canonical source is
-// `createCodeEditor` + its `baseTheme` in js/code-editor.js:140-168,230 —
-// instantiated by Text / Scribe / Weave. The live syntax-highlighted text is
-// CodeMirror's internal rendering; what THIS widget owns — and what the
-// chrome-only parity diff covers — is the framed container + the gutter / line
-// typography that frames it.
+// CodeEditorSurface — the STATIC chrome representation of the code editor, used
+// ONLY by the widget-gallery parity diff. The real CodeEditor (pc-ui) mounts a
+// live CodeMirror 6 EditorView, which the pixel-diff tool can't render apples-to-
+// apples (async mount + token colors out of scope), so the gallery renders this
+// static gutter + code-rows stand-in instead — the same representation v1's
+// gallery uses (scripts/visual/widgets/v1-gallery/boot.js `code-editor`).
 //
-// matchTarget = CHROME-ONLY. The faithful reference render is the v1 widget
-// gallery's `code-editor` cell (scripts/visual/widgets/v1-gallery/boot.js:777),
-// which represents the CodeMirror surface as a gutter + line area:
-//   container — width×height box, 1px solid rgb(var(--c-accent) / 0.4) border,
-//               background var(--bg-input), display flex, VT323/14px, clipped.
-//   gutter    — flex:0 0 auto, padding 6px 6px, background rgb(var(--c-accent)
-//               / 0.06), color rgb(var(--c-fg) / 0.45), text-align right,
-//               border-right 1px rgb(var(--c-accent) / 0.25); one row per line
-//               holding the 1-based line number.
-//   code      — flex:1 1 auto, padding 6px 8px, color rgb(var(--c-fg) / 0.9),
-//               white-space pre; one row per source line.
-// Both galleries render this same representation so the diff is apples-to-apples
-// (we do NOT instantiate CodeMirror here — its token colors are out of scope).
-//
-// Emotion-only (the v2 CSS model): every visual is a `style:{}` on a primitive —
-// NO `.cb-*` / `px-*` class hooks, NO adopting v1's css/*.css, token colors only
-// (var(--bg-input), rgb(var(--c-fg) / α), rgb(var(--c-accent) / α)). The v1
-// chrome is RE-CREATED here, not imported.
-//
-// Pure inert-spec builder — it returns an ElementSpec; the renderer realizes
-// the CodeMirror surface from it. No DOM here.
-import { Box, Text } from "/js/ui/primitives.ts";
-import type { ElementSpec, StyleObject } from "/js/ui/types.ts";
+// matchTarget = CHROME-ONLY: the framed container + the gutter / line typography
+// that frames the editor. v1's canonical source is `createCodeEditor` + its
+// `baseTheme` (legacy/code-editor.js). Emotion-only, token colors only; the v1
+// chrome is RE-CREATED here, not imported. Pure inert-spec builder, no DOM.
+import { Box, Text } from "pc-ui";
+import type { ElementSpec, StyleObject } from "pc-ui";
 
-export interface CodeEditorProps {
+export interface CodeEditorSurfaceProps {
   // Outer surface dimensions in px (the framed editor box). v1's editor
-  // flex-fills its window; the gallery sample fixes a 260×130 box.
+  // flex-fills its window; the gallery sample fixes a 220×90 box.
   width?: number;
   height?: number;
   // Source text shown in the surface. Split on "\n" into gutter line numbers +
@@ -52,7 +34,7 @@ const LETTER_SPACING = "0.03em";
 const GUTTER_PAD = "6px 6px";
 const CODE_PAD = "6px 8px";
 
-export function CodeEditor(props: CodeEditorProps = {}): ElementSpec {
+export function CodeEditorSurface(props: CodeEditorSurfaceProps = {}): ElementSpec {
   const width = props.width ?? 220;
   const height = props.height ?? 90;
   const content = props.content ?? "";

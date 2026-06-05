@@ -236,6 +236,11 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     canClose: c.showClose,
     onActivate: props.onActivate,
     onDeactivate: props.onDeactivate,
+    // Sheet glue is wired AGNOSTICALLY by the WM's injected sheet attacher on
+    // register (so any `sheet`-prop Window self-glues, not just dialogs) — carry
+    // the parent key + the dim-dismiss handler as data.
+    ...(props.sheet ? { sheetParent: props.sheet.instanceKey } : {}),
+    onScrimDismiss: props.onScrimDismiss,
     // Expose the local close() so window-manager.closeWindow(key) can trigger
     // the full teardown for a caller that only holds the instanceKey (dialog
     // host OK/Cancel, a Quit action).

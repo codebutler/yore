@@ -94,7 +94,10 @@ export function DialogWindow(props: DialogWindowProps): ElementSpec {
       noResize={true}
       noTaskButton={true}
       onClose={() => props.onSettle(props.cancelValue)}
-      onScrimDismiss={props.parentKey == null ? () => props.onSettle(props.cancelValue) : undefined}
+      // Dismiss-to-cancel for BOTH kinds: a desktop modal's WM scrim AND a sheet's
+      // body dim route through this (the realizer/WM glue uses it as the sheet
+      // dim-dismiss now, so it must be wired even when parentKey is set).
+      onScrimDismiss={() => props.onSettle(props.cancelValue)}
     >
       <Box style={{ display: "flex", flexDirection: "column", height: "100%" }}>
         {bodyWrap}

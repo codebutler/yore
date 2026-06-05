@@ -30,10 +30,12 @@ import {
   deactivateActive,
   focusedKey,
   setChangeNotifier,
+  setSheetAttacher,
   activeWindow,
   requestAttention as wmRequestAttention,
   popupZ,
 } from "/js/runtime/chrome-host/window-manager/index.ts";
+import { attachSheetGlue } from "/js/runtime/dialog/sheet-host.ts";
 import {
   isPinned as qlIsPinned,
   findPinByTarget as qlFindPinByTarget,
@@ -199,6 +201,10 @@ async function main(): Promise<void> {
   // single injection point (js/platform/dom/index.ts). A canvas/native build
   // swaps this one call for its sibling provider.
   provideDomPlatform();
+  // Inject the sheet attacher so the WM can glue ANY `sheet`-prop Window's dim/
+  // inert/positioning on register (breaks the WM↔sheet-host import cycle — the
+  // sheet host imports windowHandle from the WM, so the WM can't import it back).
+  setSheetAttacher(attachSheetGlue);
   // Pinned lockdown options. overrideTaming:"severe" is the load-bearing knob
   // (Solid + emotion both assign over inherited frozen data props); the others
   // keep V8 stacks/console intact for debugging.

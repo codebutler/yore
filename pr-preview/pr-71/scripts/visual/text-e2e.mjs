@@ -19,17 +19,17 @@ const checks = []; const check = (n, ok, d) => { checks.push(ok); console.log(`$
 let exitCode = 0;
 
 const launchText = (page) => page.evaluate(async () => {
-  globalThis.__h = await globalThis.__pcBoot.launchApp("text");
+  await globalThis.__pcBoot.launchApp("text");
   // wait for the async restoreDrafts/createDraft → load to settle
   for (let i = 0; i < 40; i++) {
-    const ta = globalThis.__h.shadowRoot.querySelector("textarea");
-    const lbl = globalThis.__h.shadowRoot.querySelector("[data-title-label]");
+    const ta = globalThis.__pcBoot.winRoot("[data-window-body]").querySelector("textarea");
+    const lbl = globalThis.__pcBoot.winRoot("[data-window-body]").querySelector("[data-title-label]");
     if (ta && lbl && (lbl.textContent || "").trim() && (lbl.textContent || "") !== "Untitled") break;
     await new Promise(r => setTimeout(r, 50));
   }
 });
 const read = (page) => page.evaluate(() => {
-  const root = globalThis.__h.shadowRoot;
+  const root = globalThis.__pcBoot.winRoot("[data-window-body]");
   const frame = root.querySelector("[data-wm-key]");
   const label = root.querySelector("[data-title-label]");
   const ta = root.querySelector("textarea");
@@ -75,7 +75,7 @@ try {
   // --- 3. title click → document menu (dispatched at the title's real point so
   //         the menu anchors under it, as in real use) -----------------------
   await page.evaluate(() => {
-    const zone = globalThis.__h.shadowRoot.querySelector("[data-document-title]");
+    const zone = globalThis.__pcBoot.winRoot("[data-window-body]").querySelector("[data-document-title]");
     const r = zone.getBoundingClientRect();
     zone.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left + r.width / 2, clientY: r.bottom }));
   });

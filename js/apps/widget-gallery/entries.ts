@@ -24,15 +24,16 @@ import {
   Box, Text, Label, Icon, Button, TooltipBubble, Input, TextArea, Checkbox, Radio,
   Range, NativeSelect, Image, Canvas, HStack,
   Sidebar, SidebarSection, SidebarItem, Toolbar, Statusbar,
-  ListTile, ListView, Table, Tree, FormField, Autocomplete, TokenField, Img, Video, Webview, RichTextEditor,
+  ListTile, ListView, Table, Tree, FormField, Autocomplete, TokenField, Img, Video, RichTextEditor,
   Dialog, Spreadsheet, Progress, Identicon, DocumentWindow, windowPreview,
   TextField, Slider, Select, TimePicker, Badge, Banner, Chip, Card, Expander, Splitter,
   Divider, Menu, ContextMenu, Popover, Empty, Tabs, Tab,
 } from "pc-ui";
-// The code-editor parity cell renders a STATIC surface stand-in (the real
-// pc-ui CodeEditor mounts live CodeMirror, which the pixel-diff can't render
-// apples-to-apples) — see code-editor-surface.tsx.
+// The code-editor + webview parity cells render STATIC surface stand-ins (the
+// real pc-ui CodeEditor / Webview mount live CodeMirror / a sandboxed iframe,
+// which the pixel-diff can't render apples-to-apples).
 import { CodeEditorSurface } from "./code-editor-surface.tsx";
+import { WebviewSurface } from "./webview-surface.tsx";
 import type { DrawSurface, ElementSpec, StyleObject, WidgetTree } from "pc-ui";
 
 // ── Shared tokens (the v1 form aesthetic, in emotion) ─────────────────────────
@@ -843,14 +844,12 @@ export function video(): ElementSpec {
   });
 }
 export function webview(): ElementSpec {
-  // Delegate to the extracted Webview widget (js/lib/pc-ui-dom/widgets/webview.tsx).
-  // v1's gallery renders the bordered frame at the sample's 200×120 (boot.js
-  // `webview(s)`: 1px accent/0.5 border + bg-input + inset accent/0.12 hairline),
-  // centered in the 240×160 cell by .wstage (flex center + 6px padding). The v2
-  // builder hands the widget the same 200×120 and mirrors that center+pad so the
-  // shot aligns with v1. chrome-only: the native <iframe> pixels are the browser's.
+  // Render the STATIC WebviewSurface stand-in (the real pc-ui Webview mounts a
+  // live sandboxed iframe). v1's gallery renders the bordered frame at 200×120
+  // (boot.js `webview`: 1px accent/0.5 border + bg-input + inset accent/0.12
+  // hairline), centered in the 240×160 cell by .wstage (flex center + 6px pad).
   return Box({
     style: { width: "100%", height: "100%", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", padding: "6px" },
-    children: Webview({ width: 200, height: 120 }),
+    children: WebviewSurface({ width: 200, height: 120 }),
   });
 }

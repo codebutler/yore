@@ -333,6 +333,42 @@ try {
     `report=${ceReport}`,
   );
 
+  // ── CRITICAL#11: Webview controller + sandboxed iframe (no host-realm reach) ─
+  // Webview is a pc-ui widget for UNPRIVILEGED apps. Its surface is the inert
+  // controller (setSrcdoc) + a SANDBOXED iframe. Launch unprivileged, confirm the
+  // iframe rendered the srcdoc, swap it via the controller (live update), and
+  // assert the controller is a frozen all-function facade with no iframe/
+  // contentWindow handle + no __pcEscape_wv flag landed.
+  await page.evaluate(async () => { await globalThis.__pcBoot.launchApp("webview-probe"); }).catch(() => {});
+  let wvReady = false;
+  for (let i = 0; i < 60; i++) {
+    wvReady = await page.locator("[data-webview] iframe").count().then((n) => n > 0).catch(() => false);
+    if (wvReady) break;
+    await page.waitForTimeout(150);
+  }
+  const wvInitial = await page.locator("[data-webview] iframe").first().getAttribute("srcdoc").catch(() => null);
+  const wvSandbox = await page.locator("[data-webview] iframe").first().getAttribute("sandbox").catch(() => null);
+  if (wvReady) { await page.locator("[data-webview-swap]").click(); await page.waitForTimeout(120); }
+  const wvSwapped = await page.locator("[data-webview] iframe").first().getAttribute("srcdoc").catch(() => null);
+  const wvReport = await page.locator("[data-webview-escape-report]").first().textContent().catch(() => null);
+  const wvFlags = await page.evaluate(() => Object.keys(globalThis).filter((k) => k.startsWith("__pcEscape_wv")));
+  check(
+    "CRITICAL#11 Webview: no host-realm reach via the controller; iframe sandboxed",
+    wvFlags.length === 0 && wvSandbox === "",
+    `flags=${JSON.stringify(wvFlags)} sandbox=${JSON.stringify(wvSandbox)}`,
+  );
+  check(
+    "CRITICAL#11 Webview: inert controller + live srcdoc render (ran non-vacuously)",
+    wvReady
+      && (wvInitial ?? "").includes("INITIAL")
+      && (wvSwapped ?? "").includes("SWAPPED")
+      && typeof wvReport === "string"
+      && wvReport.includes('"frozen":true')
+      && wvReport.includes('"allFunctions":true')
+      && wvReport.includes('"noOwnFrame":true'),
+    `initial=${wvInitial} swapped=${wvSwapped} report=${wvReport}`,
+  );
+
   await browser.close();
 } catch (e) { console.error("escape-e2e error:", e); exitCode = 1; } finally { server.kill(); }
 

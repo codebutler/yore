@@ -83,6 +83,9 @@ export function Select(props: SelectProps): ElementSpec {
 
   const style: StyleObject = {
     ...selectRecipe({ variant }),
+    // The closed-state label is a single line — never wrap a multi-word option
+    // ("Fit width") to two rows when the fixed width is tight (v1 selects nowrap).
+    whiteSpace: "nowrap",
     "&::after": afterStyle,
     ...(props.width != null ? { width: `${props.width}px` } : {}),
     ...props.style,

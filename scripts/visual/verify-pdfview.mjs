@@ -70,6 +70,19 @@ ok("PdfView rendered a canvas with non-zero backing dimensions", !!dims1 && dims
 ok("controller.pageText(1) extracts the page text (find seam)", /"textIsString":true/.test(rep1) && /Welcome|Viewer/.test(rep1), `report=${rep1}`);
 ok("controller.renderThumbnail(1) returns a PNG data: URL (thumbnail seam)", /"thumb1":"data:image/.test(rep1), `report=${rep1}`);
 
+// ── highlight(query) wraps matches in the text layer; clearHighlight removes them ─
+await page.waitForFunction(() => !!globalThis.__pcBoot.winRoot("[data-pdf-view]")?.querySelector(".pdfview-textlayer span"), null, { timeout: 10000 }).catch(() => {});
+const marks = () => page.evaluate(() => globalThis.__pcBoot.winRoot("[data-pdf-view]")?.querySelectorAll(".pdfview-textlayer mark.pdfview-hit").length ?? 0);
+const marksBefore = await marks();
+await clickIn("[data-pdf-highlight]");
+await page.waitForTimeout(250);
+const marksAfter = await marks();
+ok("highlight('Viewer') wraps matches in <mark.pdfview-hit>", marksBefore === 0 && marksAfter > 0, `before=${marksBefore} after=${marksAfter}`);
+await clickIn("[data-pdf-clear]");
+await page.waitForTimeout(250);
+const marksCleared = await marks();
+ok("clearHighlight() removes the marks", marksCleared === 0, `after-clear=${marksCleared}`);
+
 // ── zoom 2x re-renders at a larger backing store ──────────────────────────────
 await clickIn("[data-pdf-zoom]");
 await page.waitForTimeout(700);

@@ -16,6 +16,7 @@ import * as pcosTheme from "/js/runtime/capabilities/theme.ts";
 import * as pcosClipboard from "/js/runtime/capabilities/clipboard.ts";
 import * as pcosIcons from "/js/runtime/capabilities/icons.ts";
 import * as pcosFiles from "/js/runtime/capabilities/files.ts";
+import * as pcosOpen from "/js/runtime/capabilities/open.ts";
 import * as pcosMarkdown from "/js/runtime/capabilities/markdown.ts";
 import * as pcosDocuments from "/js/runtime/capabilities/documents.ts";
 import { createStorage } from "/js/runtime/capabilities/storage.ts";
@@ -67,6 +68,7 @@ export function buildModuleMap(appId: string): Record<string, object> {
     "pc-os/clipboard": pcosClipboard,
     "pc-os/icons": pcosIcons,
     "pc-os/files": pcosFiles,
+    "pc-os/open": pcosOpen,
     "pc-os/markdown": pcosMarkdown,
     "pc-os/documents": pcosDocuments,
     "pc-os/keyboard": pcosKeyboard,

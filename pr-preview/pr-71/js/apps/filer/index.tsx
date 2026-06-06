@@ -22,6 +22,7 @@ import { mkdir, moveToTrash, move, stat, isWritablePath, list, subscribe, glyphF
 import { pushWindowHandler, isTextInput, type KeyEvent } from "pc-os/keyboard";
 import { promptDialog, confirmDialog } from "pc-os/dialog";
 import { get as getPref, set as setPref } from "pc-os/storage";
+import { open as openInOwningApp } from "pc-os/open";
 import { createFilerTree } from "./tree-sidebar.ts";
 import { createFilerFind } from "./find.ts";
 
@@ -133,12 +134,12 @@ export function App() {
   };
 
   // Open an entry — the shared path behind a double-click (FolderView onOpen) AND
-  // Enter on the selected tile (v1 index.js:181-188). A folder navigates; opening
-  // a FILE in its owning app awaits the cross-app file-open seam (a pc-os gap, not
-  // yet in the capability surface), so a file is a no-op for now — matching the
-  // current dblclick behavior.
+  // Enter on the selected tile (v1 index.js:181-188). A folder navigates; a FILE
+  // opens in its owning app via pc-os/open (the host resolves the owner by type +
+  // launches it with the path). A type with no registered owner is a no-op.
   const openEntry = (entry: FolderEntry): void => {
     if (entry.type === "folder") goTo(entry.path);
+    else openInOwningApp(entry.path);
   };
 
   // Folder-tree sidebar controller (lazy-loads folders from the VFS). Selecting

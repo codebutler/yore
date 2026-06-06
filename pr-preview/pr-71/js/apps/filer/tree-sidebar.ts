@@ -118,7 +118,7 @@ export function createFilerTree(opts: { onNavigate: (path: string) => void; curr
   }
 
   // Initial population (root expanded).
-  void ensureLoaded("/").then(bump);
+  void (async () => { await ensureLoaded("/"); bump(); })();
 
   const render = (): WidgetTree => {
     ver(); // track → re-render whenever the tree mutates (load / toggle / reveal)

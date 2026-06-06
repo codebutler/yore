@@ -39,9 +39,15 @@
     "typescript/no-unsafe-function-type": "error",
     "typescript/no-wrapper-object-types": "error",
     "typescript/prefer-as-const": "error",
-    "typescript/ban-ts-comment": "error"
+    "typescript/ban-ts-comment": "error",
+    // Prefer `await` over .then()/.catch()/.finally() chaining in the APP +
+    // inert-spec layers (js/apps, js/ui) for readable async. The host realms
+    // (js/runtime, js/chrome, js/platform) are exempt below — fire-and-forget
+    // side effects + lazy `import().then()` + promise-caching are idiomatic
+    // there and `await` would change their semantics.
+    "promise/prefer-await-to-then": "error"
   },
-  "plugins": ["unicorn", "typescript", "oxc", "jsdoc"],
+  "plugins": ["unicorn", "typescript", "oxc", "jsdoc", "promise"],
   // ── Adversarial probe carve-out ───────────────────────────────────────────
   // escape-probe and visual-escape-probe are NEGATIVE-TEST fixtures: they
   // deliberately use `as` assertions to cast across the host boundary and
@@ -56,6 +62,15 @@
       "files": ["js/apps/escape-probe/**", "js/apps/visual-escape-probe/**"],
       "rules": {
         "typescript/consistent-type-assertions": "off"
+      }
+    },
+    {
+      // Host realms: promise chaining (fire-and-forget side effects, lazy
+      // import().then(), promise-caching) is idiomatic + awaiting would change
+      // semantics — the prefer-await rule applies only to js/apps + js/ui.
+      "files": ["js/runtime/**", "js/chrome/**", "js/platform/**"],
+      "rules": {
+        "promise/prefer-await-to-then": "off"
       }
     }
   ]

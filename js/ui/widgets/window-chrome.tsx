@@ -60,6 +60,12 @@ export interface WindowProps {
   height: number;
   minWidth?: number;
   minHeight?: number;
+  // Initial top-left position (px). Honored when both are set, ahead of center /
+  // cascade — for an app restoring a window's saved position from its own store
+  // (e.g. stickies' VFS record), symmetric with the onGeometryChange {x,y} payload.
+  // localStorage-backed geometry uses persistPosition instead.
+  x?: number;
+  y?: number;
   center?: boolean;
   persistPosition?: boolean | string;
 
@@ -191,6 +197,9 @@ export interface ResolvedChrome {
   minWidth: number;
   minHeight: number;
   center: boolean;
+  // Initial top-left position (px) from props.x/props.y, or null when unset.
+  x: number | null;
+  y: number | null;
   // localStorage suffix for persisted geometry, or null if not persisting.
   persistKey: string | null;
   // The label rendered in the titlebar (label ?? title, + labelSuffix). For the
@@ -287,6 +296,8 @@ export function resolveWindowChrome(props: WindowProps, instanceKey: string): Re
     minWidth: props.minWidth ?? 120,
     minHeight: props.minHeight ?? (utility ? 40 : 80),
     center: props.center === true,
+    x: typeof props.x === "number" ? props.x : null,
+    y: typeof props.y === "number" ? props.y : null,
     persistKey,
     displayLabel,
     documentTitle: props.document != null,

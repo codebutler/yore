@@ -305,6 +305,12 @@ function applyGeometry(el: HTMLElement, c: ResolvedChrome): void {
     if (persisted.h) el.style.height = `${persisted.h}px`;
     return;
   }
+  // App-restored position (props.x/props.y) — size comes from width/height props.
+  if (c.x != null && c.y != null) {
+    el.style.left = `${c.x}px`;
+    el.style.top = `${c.y}px`;
+    return;
+  }
   if (c.center) {
     const vw = window.innerWidth || 1024;
     const vh = window.innerHeight || 768;

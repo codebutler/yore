@@ -76,7 +76,7 @@ export interface TaskWindow {
 
 /** Host implementation wired in by boot before any chrome compartment runs. */
 export interface AppsHostImpl {
-  launch(id: string): void;
+  launch(id: string, arg?: string): void;
   toggleVisibility(id: string): void;
   appsByKind(kind: string): AppInfo[];
   quit(id: string): void;
@@ -131,10 +131,12 @@ export function setAppsHost(impl: AppsHostImpl): void {
 /**
  * Launch an app by id. Fire-and-forget — errors are logged by the host.
  * If the app is already running, this opens an additional window (same
- * semantics as clicking the app in the Start menu a second time).
+ * semantics as clicking the app in the Start menu a second time). An optional
+ * inert `arg` (a path) is delivered to the app's pc-os/lifecycle.onOpen handler
+ * — the cross-app launch-argument seam (open a file in its owning app).
  */
-export function launch(id: string): void {
-  _host?.launch(id);
+export function launch(id: string, arg?: string): void {
+  _host?.launch(id, arg);
 }
 
 /**

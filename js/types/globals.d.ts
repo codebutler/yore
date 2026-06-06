@@ -200,8 +200,9 @@ interface CbBusSurface {
  *  the pieces callers actually use need be typed precisely. */
 interface PcBootHook {
   /** Launch an app by id (singleton-deduped). Resolves when mounted; returns
-   *  void — query the window via winRoot(marker), never a host element. */
-  launchApp(id: string): Promise<void>;
+   *  void — query the window via winRoot(marker), never a host element. The
+   *  optional inert `arg` (a path) is delivered to the app's onOpen handler. */
+  launchApp(id: string, arg?: string): Promise<void>;
   /** Resolve a window's open shadow root by a content marker selector (e.g.
    *  "[data-folder-view]"). The e2e seam for querying an app window's body
    *  without launchApp returning a host element. Returns null if no body-level

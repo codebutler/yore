@@ -23,6 +23,7 @@ import { pickPath } from "pc-os/files";
 import { alertDialog } from "pc-os/dialog";
 import { openMenu } from "pc-os/menu";
 import { timeout } from "pc-os/time";
+import { onOpen } from "pc-os/lifecycle";
 import { pushWindowHandler, isTextInput, type KeyEvent } from "pc-os/keyboard";
 import { nextZoom, parsePageInput, formatZoom, ZOOM_PRESETS } from "./zoom-util.ts";
 import { ViewerSidebar } from "./sidebar.tsx";
@@ -122,6 +123,10 @@ export function App() {
     }
     await load(p);
   }
+
+  // Cross-app launch: launchApp("viewer", path) opens that file here (first
+  // launch + retarget of the running singleton) — v1's openFile(entry)/show(path).
+  onOpen((p: string) => void load(p));
 
   // ── navigation ────────────────────────────────────────────────────────────
   function goToPage(n: number): void {

@@ -8,7 +8,7 @@
 // mobile.
 import { Window, Box, HStack, VStack, Button, Text, Checkbox, Tabs, Tab, Icon } from "pc-ui";
 import type { ElementSpec, StyleObject } from "pc-ui";
-import { createSignal, createEffect, onCleanup } from "solid";
+import { createSignal, onCleanup } from "solid";
 import { now } from "pc-os/time";
 import { openMenu } from "pc-os/menu";
 import type { MenuEntry } from "pc-os/menu";
@@ -71,12 +71,10 @@ export function App() {
   // Tray icon — badges today's event count, raises the window on click (v1 parity).
   onCleanup(installCalendarTray());
 
-  // Sidebar state: the mini-month's browsed month follows focusDate on toolbar/
-  // today nav (an effect), but its own prev/next browse independently (they set
-  // browsing without moving focusDate). The category filter is all-on by default.
-  const [browsing, setBrowsing] = createSignal(startOfMonth(new Date(now())));
+  // The category filter is all-on by default. (The mini-month always shows the
+  // FOCUSED month — v1 parity: its arrows navigate the main focusDate, there's no
+  // independent browse, so no separate `browsing` state.)
   const [activeCategories, setActiveCategories] = createSignal<Set<string>>(new Set(CATEGORIES.map((c) => c.key)));
-  createEffect(() => { setBrowsing(startOfMonth(focusDate())); });
 
   const filteredEvents = (): CalendarEvent[] => {
     const active = activeCategories();
@@ -93,8 +91,6 @@ export function App() {
   const goPrev = (): void => { step(-1); };
   const goNext = (): void => { step(+1); };
   const goToday = (): void => { setFocusDate(startOfMonth(new Date(now()))); };
-  const miniPrev = (): void => { setBrowsing(addMonths(browsing(), -1)); };
-  const miniNext = (): void => { setBrowsing(addMonths(browsing(), +1)); };
   const pickDay = (day: Date): void => { setFocusDate(day); };
   const toggleCategory = (key: string, on: boolean): void => {
     setActiveCategories((prev) => {
@@ -180,14 +176,12 @@ export function App() {
           {tabsSlot}
           <Text style={TITLE} data-cal-title="">{() => headerTitle()}</Text>
           <Box style={SPACER} />
-          <Button icon="px-plus" iconOnly data-cal-new="" onClick={onNew} />
           <Button icon="px-calendar-2" iconOnly data-cal-today-btn="" onClick={goToday} />
-          <Button icon="px-chevron-left" iconOnly data-cal-prev="" onClick={goPrev} />
-          <Button icon="px-chevron-right" iconOnly data-cal-next="" onClick={goNext} />
+          <Button icon="px-plus" iconOnly data-cal-new="" onClick={onNew} />
         </HStack>
         <HStack style={SPLIT}>
           <VStack style={SIDEBAR} data-cal-sidebar="">
-            {() => renderMiniMonth({ browsing: browsing(), focusDate: focusDate(), today, onPrev: miniPrev, onNext: miniNext, onPickDay: pickDay })}
+            {() => renderMiniMonth({ browsing: startOfMonth(focusDate()), focusDate: focusDate(), today, onPrev: goPrev, onNext: goNext, onPickDay: pickDay })}
             {catFilter}
           </VStack>
           <VStack style={MAIN}>

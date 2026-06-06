@@ -41,7 +41,7 @@ Window-as-primitive, one-handle contract, contract DOM-grandfather driven to zer
 | --- | --- | --- |
 | **calc** | ✅ parity | physical keyboard + engine at full v1 parity. Reference for reactive form apps. |
 | **clock** | ✅ parity | analog Canvas + reactive digital/calendar. Reference for animated/canvas apps. |
-| **filer** | ✅ parity | PathBar + FolderView + Table list + Tree sidebar + Find. `filer-parity-audit.md`. Tail deferred: rename/drag-move (need pc-os/vfs rename/move). |
+| **filer** | ✅ parity | PathBar + FolderView + Table list + Tree sidebar + Find. `filer-parity-audit.md`. `pc-os/vfs` exposes `rename`/`move`/`renameById`; drag-into-folder move IS wired (`moveIntoFolder`→`move`, `onDropEntry`). Tail: **inline rename** (FolderView editable-label state — a reactive-grid feature, queued). |
 | **text** | ✅ parity | CodeMirror editor, document-window chrome, new-doc-per-launch. `text-parity-audit.md`. Collab deferred (`#35`). |
 | **page** | ✅ shipped | rich-text document app. |
 | **mines** | ✅ shipped | (game — minesweeper). |

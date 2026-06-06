@@ -142,6 +142,11 @@ export interface WindowProps {
 
   // Keyboard
   captureKeyboard?: boolean;
+  /** Receives this window's resolved instanceKey once realized. An app registers
+   *  its keyboard shortcuts via pc-os/keyboard `pushWindowHandler(key, fn)` using
+   *  THIS key — the broker routes by the active window's instanceKey, never the
+   *  appId, so a non-singleton window (whose key is auto-generated) needs it. */
+  onInstanceKey?: (key: string) => void;
 
   // Body inset. Defaults to 8px (6px for utility windows). Set 0 for a full-bleed
   // body — editors (Text/Page) + content views whose own chrome (statusbar,

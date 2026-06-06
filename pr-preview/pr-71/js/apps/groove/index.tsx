@@ -157,12 +157,15 @@ export function App() {
 
   const onBpmInput = (val: string): void => { const n = Number(val); if (Number.isFinite(n)) setBpm(clampBpm(n)); };
 
-  const offKey = pushWindowHandler("groove", (e: KeyEvent): boolean => {
+  // Space toggles play/stop. Registered under the window's instanceKey (via the
+  // Window's onInstanceKey) — the broker routes by instanceKey, not the appId.
+  let offKey: (() => void) | null = null;
+  const handleKey = (e: KeyEvent): boolean => {
     if (isTextInput(e)) return false;
     if ((e.key === " " || e.code === "Space") && !e.metaKey && !e.ctrlKey && !e.altKey) { togglePlay(); return true; }
     return false;
-  });
-  onCleanup(offKey);
+  };
+  onCleanup(() => offKey?.());
 
   const playButton = (): ElementSpec => withTooltip(
     <Button variant="toolbar" icon={playing() ? "px-stop" : "px-play"} iconOnly onClick={togglePlay}
@@ -187,7 +190,8 @@ export function App() {
   );
 
   return (
-    <Window title="Groove" width={580} height={320} minWidth={536} minHeight={280} singleton captureKeyboard>
+    <Window title="Groove" width={580} height={320} minWidth={536} minHeight={280} singleton captureKeyboard
+      onInstanceKey={(k: string) => { offKey = pushWindowHandler(k, handleKey); }}>
       <VStack style={BODY}>
         <Box style={TOOLBAR}>
           {playButton}

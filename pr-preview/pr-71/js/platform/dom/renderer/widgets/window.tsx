@@ -306,6 +306,9 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     });
   }
   if (props.captureKeyboard) wireCaptureKeyboard(el, c, props);
+  // Hand the app its resolved instanceKey so it can register keyboard shortcuts
+  // (pushWindowHandler) under the key the broker routes by.
+  props.onInstanceKey?.(c.instanceKey);
 }
 
 // Apply initial geometry: restore persisted x/y/w/h, else center, else a small

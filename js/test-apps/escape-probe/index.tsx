@@ -1,3 +1,7 @@
+/* oxlint-disable typescript/consistent-type-assertions -- adversarial SES-escape fixture:
+   it intentionally casts opaque host-derived values (`x as CtxShape`) to ATTEMPT the
+   boundary escape the e2e must prove is blocked. The casts ARE the probe; a type
+   annotation can't express "pretend this inert surface is the raw host object." */
 // Negative-test fixture for the Phase-1 code-review CRITICAL sandbox escapes.
 // Each attempt tries to reach the HOST realm and, on success, would set a flag
 // on the host window. The escapes-e2e launches this app and asserts NONE of the

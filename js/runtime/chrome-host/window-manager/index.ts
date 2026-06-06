@@ -64,6 +64,11 @@ export interface WindowEntry {
   // Activation lifecycle hooks (Window widget props onActivate/onDeactivate).
   onActivate?: () => void;
   onDeactivate?: () => void;
+  /** Window `onGeometryChange` — fired with the window's final {x,y,w,h} (px)
+   *  when the user commits a drag (via the drag bridge's onDropped) or a resize
+   *  (from the realizer). Lets an app persist geometry without watching its own
+   *  frame el (the realm-safe replacement for v1's style MutationObserver). */
+  onGeometryChange?: (geo: { x: number; y: number; w: number; h: number }) => void;
   /** Sheet windows (Window `sheet` prop) attach to this parent instanceKey — the
    *  injected sheet attacher glues the dim/inert/positioning on register. */
   sheetParent?: string;
@@ -609,6 +614,27 @@ export function installDragHandlers(): void {
       const e = entries.get(key);
       if (e?.group) reflowCluster(e.group);
     },
+    onDropped: (key) => notifyGeometryChange(key),
+  });
+}
+
+/** Read a window's committed geometry and hand it to the app's onGeometryChange.
+ *  Shared by the drag-bridge drop and the realizer's resize-commit. */
+export function notifyGeometryChange(instanceKey: string): void {
+  const e = entries.get(instanceKey);
+  if (!e?.onGeometryChange) return;
+  const handle = handleFor(instanceKey);
+  if (!handle) return;
+  // Position from the inline style (what a restore writes back to style.left/top);
+  // size from the laid-out rect (a window often sizes via its width prop / content,
+  // not an inline style.width, so readGeometry's width/height can be empty).
+  const g = handle.readGeometry();
+  const r = handle.measure();
+  e.onGeometryChange({
+    x: parseFloat(g.left) || Math.round(r.left),
+    y: parseFloat(g.top) || Math.round(r.top),
+    w: Math.round(r.width),
+    h: Math.round(r.height),
   });
 }
 

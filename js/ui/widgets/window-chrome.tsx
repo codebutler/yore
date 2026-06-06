@@ -30,6 +30,14 @@ export interface WindowDocumentChrome {
   fileIcon: string;
 }
 
+/** A window's geometry as plain px numbers — the inert payload of onGeometryChange. */
+export interface WindowGeometry {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface WindowProps {
   // Identity
   title: string;
@@ -109,6 +117,11 @@ export interface WindowProps {
   onFileDrop?: (files: Array<{ path: string; name: string; blob: Blob }>) => void;
   onActivate?: () => void;
   onDeactivate?: () => void;
+  // Fired when the user COMMITS a drag (pointerup) or resize, with the window's
+  // final geometry as plain numbers (px). The realm-safe replacement for an app
+  // watching its own window's style — an app persists geometry from here (v1
+  // stickies used a MutationObserver on style; impossible in a compartment).
+  onGeometryChange?: (geo: WindowGeometry) => void;
   // Called with NO ARGS when the user mousedowns directly on the modal scrim.
   // Desktop modals only (modal: true, no sheet parent). Matches v1 dialog-host.js
   // backdrop-click dismiss. The MouseEvent is intentionally not forwarded.

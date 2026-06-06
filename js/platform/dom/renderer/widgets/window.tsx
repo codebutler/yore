@@ -43,6 +43,7 @@ import {
   popModal,
   installDragHandlers,
   reflowCluster,
+  notifyGeometryChange,
   type WindowEntry,
 } from "/js/runtime/chrome-host/window-manager/index.ts";
 import { removeWindowHandler } from "/js/runtime/capabilities/keyboard.ts";
@@ -236,6 +237,7 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     canClose: c.showClose,
     onActivate: props.onActivate,
     onDeactivate: props.onDeactivate,
+    onGeometryChange: props.onGeometryChange,
     // Sheet glue is wired AGNOSTICALLY by the WM's injected sheet attacher on
     // register (so any `sheet`-prop Window self-glues, not just dialogs) — carry
     // the parent key + the dim-dismiss handler as data.
@@ -493,6 +495,8 @@ function wireResize(el: HTMLElement, c: ResolvedChrome, props: WindowProps): voi
         h: el.offsetHeight,
       });
     }
+    // Notify the app of the committed geometry (same seam as a drag drop).
+    notifyGeometryChange(c.instanceKey);
   };
   handle.addEventListener("pointerdown", (e) => {
     e.stopPropagation();

@@ -14,7 +14,9 @@ geometry persistence) — NOT a workflow (per workflow-vs-handbuild classificati
 | # | Prereq | Status |
 | --- | --- | --- |
 | P1 | `pc-os/vfs` re-export `readById` + `patchById` (legacy/vfs implements them; surface omitted them) | **DONE** (this commit) — body load + every incremental save (body/color/geom/pinned/lastFocused) goes through patchById. |
-| P2 | WM window **geometry-change callback** — v1 used a `MutationObserver` on its own window `style` to catch drag/resize end; impossible in a no-DOM compartment. Add a `Window` prop (`onGeometryChange?: (geo) => void`) the realizer wires to drag/resize commit + WM emits. | **WILL-IMPLEMENT** with the geometry-persistence slice (no speculative prop before its consumer). |
+| P2 | WM window **geometry-change callback** — v1 used a `MutationObserver` on its own window `style` to catch drag/resize end; impossible in a no-DOM compartment. `Window` `onGeometryChange?: (geo: {x,y,w,h}) => void`: the drag bridge's `onDropped` (pointerup) + the resize-commit route through WM `notifyGeometryChange` (position from style, size from the laid-out rect). | **DONE** — verified by the window-drag-probe + window-e2e (a real drag fires it with the moved {x,y,w,h}); escape-e2e ALL BLOCKED. |
+| P3 | **Geometry-IN** (restore a saved position/size at mount) — SURFACED while wiring P2: v2's `App()` is SYNC but the VFS record (with x/y/w/h) is ASYNC, so a `<Window>` can't take its saved geometry at build time. Needs either a launch payload carrying geometry, or an app-facing reactive way to set the window's own geometry post-mount. | **WILL-IMPLEMENT** with the geometry slice (design first). |
+| P4 | **Multi-window-per-app** — stickies shows N note windows at once, but one `launchApp` = one `App()` = one mount/owner. The v2 pattern for many windows from one compartment mount (a reactive `<For>` of `<Window>` specs in one host? separate mounts?) is UNRESOLVED and needs investigation + live-verify. | **WILL-IMPLEMENT** — the core stickies architecture decision; investigate before the app build. |
 
 ## WILL-IMPLEMENT (v2 port scope)
 

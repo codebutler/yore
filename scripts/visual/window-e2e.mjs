@@ -224,6 +224,19 @@ try {
       JSON.stringify({ beforeBody, afterBody }),
     );
 
+    // P2: the drag COMMIT (pointerup) notified the app via Window.onGeometryChange
+    // — the probe mirrors the latest {x,y,w,h} onto .drag-body[data-geo]. Assert it
+    // fired and reports the moved position (the geometry-persistence seam apps use).
+    const geoRaw = await dHost.evaluate((h) => h.querySelector("[data-geo-out]")?.textContent ?? "");
+    let geo = null;
+    try { geo = JSON.parse(geoRaw || "null"); } catch {}
+    check(
+      "onGeometryChange fired on drag commit with the moved geometry",
+      !!geo && Math.round(geo.x) === Math.round(parseFloat(afterBody.left))
+        && Math.round(geo.y) === Math.round(parseFloat(afterBody.top)) && geo.w > 0 && geo.h > 0,
+      JSON.stringify({ geo, afterBody }),
+    );
+
     // A drag starting on the input must NOT move the window (interactive guard).
     const beforeInput = await dFramePos();
     const dinput = await dRect(".drag-input");

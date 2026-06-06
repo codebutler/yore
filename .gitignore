@@ -43,3 +43,4 @@ scripts/wf/
 # Local scratch: preserved reference copies (e.g. the host-realm desktop kept
 # as a behavior reference during the chrome->compartment migration).
 _ref/
+scripts/visual/gate/

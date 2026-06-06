@@ -207,8 +207,12 @@ run this (tree-MUTATING) concurrently with any tree-READING workflow — they sh
 
 ## 8. Execution order (the checklist to burn down)
 
-- [ ] **0. Build `parity-gate.mjs`** — the one runnable §2 gate emitting the verdict JSON; extend
-  parity.mjs coverage to dialogs/menus/dial-up/widgets. (Prerequisite for the workflow.)
+- [x] **0. `parity-gate.mjs` built** (2026-06-06) — the deterministic G1+G2 gate: reads the v1
+  ref (missing = HARD FAIL), launches v2 at matched dims, pixel-overlays, emits a verdict JSON
+  (`refExists/diffPct/intrinsicMatch/diffPng/pass`), exits 0/1. Validated on **stickies → 8.00%
+  diff, v2 220×180 ≠ v1 260×206, FAIL** (the real number my old "✅ parity" never produced).
+  G3/G4/G6 stay with the workflow's audit/adversarial agents. TODO: extend capture to
+  chrome/dialogs/menus (apps work today via `winRoot([data-wm-key])`).
 - [ ] **A. Re-audit + fix the 16 apps** through the gate, worst-first. Per-surface commit.
 - [ ] **A. Re-audit + fix chrome** (taskbar, Start, desktop, dial-up, tray) + **floating surfaces**
   (dialogs, context menus, file picker, properties, quick-look, run, share) + **39 widgets**.

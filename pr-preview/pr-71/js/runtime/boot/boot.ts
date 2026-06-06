@@ -15,6 +15,7 @@ import { loadChrome } from "/js/runtime/boot/load-chrome.ts";
 import { init as initVFS } from "/legacy/vfs/index.js";
 import * as vfs from "/legacy/vfs/index.js";
 import { setAppsHost, type AppInfo, type TaskWindow } from "/js/runtime/capabilities/apps.ts";
+import { deliverOpen } from "/js/runtime/capabilities/open-handlers.ts";
 import { setTrayHost, type TrayIconRegistration, type TrayIconSpec, type TrayContextMenuItem } from "/js/runtime/capabilities/tray.ts";
 import { APPS, appPath as deriveAppPath } from "/js/runtime/boot/app-registry.ts";
 import {
@@ -68,7 +69,7 @@ import { installKeyboardBroker, pushHandler, type KeyEvent } from "/js/runtime/c
 // node is never removed).
 const pendingLaunches = new Map<string, Promise<void>>();
 
-async function launchApp(id: string): Promise<void> {
+async function launchApp(id: string, arg?: string): Promise<void> {
   // Singleton dedup keyed by the app's MACHINE id (appId), NEVER a human title.
   // A title is a display string that can differ from the window's own `title`
   // prop (calc's manifest title "Calculator" vs its window title "Calc"), so the
@@ -80,15 +81,18 @@ async function launchApp(id: string): Promise<void> {
   if (existing) {
     if (existing.minimized) restoreWindow(existing.instanceKey);
     else activate(existing.instanceKey);
+    // Re-launch with an argument retargets the running app (v1 openFile → show).
+    if (arg != null) deliverOpen(id, arg);
     return;
   }
   // In-flight guard: a second launch while the first is still loading (pre-mount,
   // so not yet registered) reuses the same pending promise — otherwise a
   // singleton mounts twice and its two windows collide on one instanceKey (the
   // hand-rolled-singleton race the CLAUDE.md window-caching note warns about).
+  // A second launch carrying an arg delivers it after the in-flight mount lands.
   const inflight = pendingLaunches.get(id);
-  if (inflight) return inflight;
-  const build = mountAppWindow(id);
+  if (inflight) return arg != null ? inflight.then(() => { deliverOpen(id, arg); }) : inflight;
+  const build = mountAppWindow(id, arg);
   pendingLaunches.set(id, build);
   void build.finally(() => pendingLaunches.delete(id));
   return build;
@@ -96,8 +100,9 @@ async function launchApp(id: string): Promise<void> {
 
 // Mount a fresh app window (launchApp owns dedup). Loads the app in a SES
 // compartment + mounts its widget tree into a per-window shadow root via the
-// shared mountWindowHost window-backend primitive.
-async function mountAppWindow(id: string): Promise<void> {
+// shared mountWindowHost window-backend primitive. If `arg` is set, it is
+// delivered to the app's onOpen handler once the mount has registered it.
+async function mountAppWindow(id: string, arg?: string): Promise<void> {
   const { App } = await loadApp(id);
   // App() runs in the compartment and returns an inert spec; the system wraps a
   // bare return (a Window / For / Canvas) in an implicit AppRoot({ id }) so the
@@ -116,6 +121,9 @@ async function mountAppWindow(id: string): Promise<void> {
   for (const e of listWindows()) {
     if (!e.appId) e.appId = id;
   }
+  // App() ran synchronously during the mount and registered its onOpen handler
+  // (if any), so deliver the launch argument now.
+  if (arg != null) deliverOpen(id, arg);
 }
 
 // E2e helper: launch a probe app with the ELEVATED chrome module-map (same caps a
@@ -249,8 +257,8 @@ async function main(): Promise<void> {
   // mountWidget and shown in-window (brokenAppFrame). A failure to mount the
   // shell itself is a system fault — surface it (an unreachable launcher is a
   // blank desktop).
-  const launch = (id: string): void => {
-    void launchApp(id).catch((err) => {
+  const launch = (id: string, arg?: string): void => {
+    void launchApp(id, arg).catch((err) => {
       console.error(`[boot] app "${id}" failed to launch`, err);
       paintFault(`App "${id}" failed to launch`, describe(err), "#7a1f1f");
     });
@@ -304,8 +312,8 @@ async function main(): Promise<void> {
   }
 
   setAppsHost({
-    launch(id: string): void {
-      launch(id);
+    launch(id: string, arg?: string): void {
+      launch(id, arg);
     },
 
     toggleVisibility(id: string): void {

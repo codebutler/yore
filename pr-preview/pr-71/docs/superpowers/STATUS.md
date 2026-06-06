@@ -83,10 +83,11 @@ decisive, ready-to-implement design):
   inert-room-facade design. Eric verifies real multi-peer on the preview; the inert
   projection + SELF-loopback are headless-verifiable (`?mocknet=1`).
 - **`paint-pixel-canvas-port-notes.md`** — Paint (next big non-network app, FULLY
-  headless-verifiable). Needs one focused cap extension first: a `CanvasController`
-  via the Canvas primitive's `controllerRef` (imperative paint surface — pixel-draw
-  + snapshots + `toDataURL` host-side; big ImageData buffers never cross, only
-  numbers/strings). Then the app port (core first, collab `#35` deferred).
+  headless-verifiable). The **`CanvasController` foundation is SHIPPED** (imperative
+  paint surface via the Canvas primitive's `canvasRef` — pixel-draw + host-held undo
+  snapshots + `toDataURL`/`drawImageURL`; big ImageData buffers never cross, only
+  numbers/strings; verify-paint-canvas 7/7, escape ALL BLOCKED). REMAINING: the
+  Paint app port (core first, collab `#35` deferred).
 
 ### Infra / tooling
 

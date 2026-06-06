@@ -110,22 +110,29 @@ one clean pass. Blockers found so far (from the stickies audit; extend as other 
   (v2 system-defaults, host-realm) seeds `/Home/Library/Stickies/Welcome` on first boot, called
   from boot after `initVFS`. Took stickies 8% → 5.77%; welcome content + width now match v1.
 - [ ] **WM active-state offset** (the residual stickies 5.77% — was "WM frame-ref API").
-  **DESIGN DE-RISKED 2026-06-06, ready to build:** add an inert Window prop
-  `inactiveRollupTop?: number` (stickies passes 14 = v1 `TITLEBAR_H`). Flow mirrors
-  `onActivate`: `js/ui/widgets/window-chrome.tsx` WindowProps → `js/platform/dom/renderer/widgets/window.tsx:253`
-  copies it onto the `WindowEntry` → `js/runtime/chrome-host/window-manager/index.ts` `activate()`
-  applies a TRANSIENT visual roll-up via `WindowHandle.setGeometry`: on **deactivate** `top+=N,
-  height-=N` (titlebar rolls up, bottom edge pinned); on **activate** `top-=N, height+=N`
-  (unrolls); apply the rolled-up form once at register-time if the window isn't the active one.
-  **KEY SIMPLIFICATION:** an inactive sticky can't be dragged (its titlebar is hidden), so
-  geometry only changes while ACTIVE → the persisted/`onGeometryChange` value is ALWAYS the
-  active geometry; NO read-normalization needed. And `setGeometry` does NOT fire
-  `onGeometryChange` (only the drag handler does), so the roll-up never corrupts persist.
-  Track a per-entry `rolledUp` bool to avoid double-applying. **VERIFY gotcha:** v1's ref is
-  the *inactive* (rolled-up, 260×206) note, so `parity-gate` must capture BOTH sides in the
-  same active-state (click-away after launch, or capture inactive) — else it compares v2-active
-  vs v1-inactive. Touches WM + window primitive only (no new SES capability — the prop is an
-  inert number). Build is ~4 files + the gate state-control; do as a focused pass, not turn-tail.
+  **ATTEMPTED 2026-06-06 — MORE ENTANGLED than first scoped; incomplete attempt in
+  `git stash@{0}` (recoverable).** The prop plumbing IS correct + reusable: inert Window prop
+  `inactiveRollupTop?: number` (stickies 14) flows `WindowProps` → `window.tsx` entry →
+  `WindowEntry` cleanly (verified at runtime: `rollup=14` reaches the WM entry). What the simple
+  "shift top/height on activate/deactivate" design got WRONG (live-debug findings):
+  1. **The frame height is content-driven, not an explicit `style.height`** — `WindowHandle.readGeometry()`
+     returns `height:""` (only `top`/`left` are set inline; the height comes from the body/layout).
+     So `parseFloat(height)=NaN` and the shift no-ops. Must use `measure()` (laid-out rect) for the
+     height, and decide whether forcing an explicit frame height is even right for a content-sized note.
+  2. **Geometry shift alone does NOT hide the titlebar** — shrinking the frame from the top just makes
+     a shorter window with the titlebar still showing. v1 ALSO hides the titlebar element when inactive
+     (the `.active`-gated chrome) and shifts geometry to keep the body in place. So this needs a
+     titlebar-visibility toggle, not just a geometry delta.
+  3. **The sticky's active-state isn't tracked in the launch path** — `data-active` was `null` on the
+     sticky throughout the test (launch didn't activate it; a synthetic click didn't either). So
+     `activate()`/`deactivate()` transitions (where the roll-up would hook) never fired. Need to confirm
+     how/when a sticky becomes active and that real focus drives the transition.
+  REAL SHAPE: it's titlebar-visibility (emotion, `data-active`-gated) + a `measure()`-based geometry
+  compensation + correct active-state wiring — a focused investigation of the sticky sizing+activation
+  model, NOT a 4-file mechanical shift. The VERIFY gotcha still holds (v1's ref is the *inactive*
+  260×206 note → the gate must capture both sides in the same active-state). Lowest priority of the
+  infra items; it's stickies-only polish (the other infra items below are general). Recover the
+  plumbing from `stash@{0}` when doing it for real.
 - [ ] **Registry `creates:` + desktop "New X"** — right-click "New Sticky" w/ cursor placement.
 - [ ] **URL-scheme dispatch (`openUrl`)** — app schemes + startup shim (mail/surf/collab too).
 - [ ] **`openFile(entry)` cross-app open** — open a file in its owning app (Filer + stickies).

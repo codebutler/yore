@@ -109,9 +109,23 @@ one clean pass. Blockers found so far (from the stickies audit; extend as other 
 - [x] **Welcome-sticky boot seed** — DONE (2026-06-06). `js/runtime/boot/system-defaults.ts`
   (v2 system-defaults, host-realm) seeds `/Home/Library/Stickies/Welcome` on first boot, called
   from boot after `initVFS`. Took stickies 8% → 5.77%; welcome content + width now match v1.
-- [ ] **WM frame-ref API** — let an app compartment adjust its window's top/height on
-  activate/deactivate WITHOUT DOM (stickies' active-state 14px grow-up-on-focus; the residual
-  5.77%). Largest item — WM + window primitive + a pc-os capability (SES boundary). Do LAST.
+- [ ] **WM active-state offset** (the residual stickies 5.77% — was "WM frame-ref API").
+  **DESIGN DE-RISKED 2026-06-06, ready to build:** add an inert Window prop
+  `inactiveRollupTop?: number` (stickies passes 14 = v1 `TITLEBAR_H`). Flow mirrors
+  `onActivate`: `js/ui/widgets/window-chrome.tsx` WindowProps → `js/platform/dom/renderer/widgets/window.tsx:253`
+  copies it onto the `WindowEntry` → `js/runtime/chrome-host/window-manager/index.ts` `activate()`
+  applies a TRANSIENT visual roll-up via `WindowHandle.setGeometry`: on **deactivate** `top+=N,
+  height-=N` (titlebar rolls up, bottom edge pinned); on **activate** `top-=N, height+=N`
+  (unrolls); apply the rolled-up form once at register-time if the window isn't the active one.
+  **KEY SIMPLIFICATION:** an inactive sticky can't be dragged (its titlebar is hidden), so
+  geometry only changes while ACTIVE → the persisted/`onGeometryChange` value is ALWAYS the
+  active geometry; NO read-normalization needed. And `setGeometry` does NOT fire
+  `onGeometryChange` (only the drag handler does), so the roll-up never corrupts persist.
+  Track a per-entry `rolledUp` bool to avoid double-applying. **VERIFY gotcha:** v1's ref is
+  the *inactive* (rolled-up, 260×206) note, so `parity-gate` must capture BOTH sides in the
+  same active-state (click-away after launch, or capture inactive) — else it compares v2-active
+  vs v1-inactive. Touches WM + window primitive only (no new SES capability — the prop is an
+  inert number). Build is ~4 files + the gate state-control; do as a focused pass, not turn-tail.
 - [ ] **Registry `creates:` + desktop "New X"** — right-click "New Sticky" w/ cursor placement.
 - [ ] **URL-scheme dispatch (`openUrl`)** — app schemes + startup shim (mail/surf/collab too).
 - [ ] **`openFile(entry)` cross-app open** — open a file in its owning app (Filer + stickies).

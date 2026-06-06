@@ -28,6 +28,13 @@ interface PdfRenderTask {
 interface PdfPage {
   getViewport(o: { scale: number }): PdfViewport;
   render(o: { canvasContext: CanvasRenderingContext2D; viewport: PdfViewport; transform?: number[] }): PdfRenderTask;
+  getTextContent(): Promise<unknown>;
+}
+interface PdfTextLayer {
+  render(): Promise<void>;
+}
+interface PdfTextLayerCtor {
+  new (o: { textContentSource: unknown; container: HTMLElement; viewport: PdfViewport }): PdfTextLayer;
 }
 interface PdfDoc {
   numPages: number;
@@ -41,6 +48,7 @@ interface PdfLoadingTask {
 interface PdfjsModule {
   getDocument(o: { data: Uint8Array; wasmUrl: string; iccUrl: string; standardFontDataUrl: string }): PdfLoadingTask;
   GlobalWorkerOptions: { workerSrc: string };
+  TextLayer: PdfTextLayerCtor;
 }
 
 /** Fit modes — scale so a page fills the available width, or fits whole. */
@@ -77,6 +85,9 @@ export interface PdfViewProps {
   onScaleChange?: (scale: number) => void;
   /** Fires when a load fails, with a human-readable message. */
   onError?: (message: string) => void;
+  /** Render a selectable text layer over each page (enables select-to-copy +
+   *  the find substrate). Off by default so canvas-only consumers stay light. */
+  textLayer?: boolean;
   controllerRef?: (c: PdfViewController) => void;
   style?: StyleObject;
 }
@@ -147,6 +158,31 @@ const HOST_STYLE: StyleObject = {
   background: "rgb(var(--c-fg) / 0.1)",
 };
 
+// pdf.js TextLayer generates positioned <span>s we don't control as spec nodes,
+// so they can't be emotion-styled — they need the standard pdf.js text-layer
+// stylesheet (ported from v1 legacy/apps/viewer/style.css:184-218, scoped to
+// .pdfview-textlayer). The spans are color:transparent (selectable but invisible
+// over the canvas). Adopted into each window's SHADOW ROOT (a document-level
+// sheet can't cross the boundary).
+const TEXTLAYER_CSS = `
+.pdfview-textlayer { position: absolute; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 2; --total-scale-factor: 1; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.pdfview-textlayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: var(--cursor-text); transform-origin: 0 0; }
+.pdfview-textlayer > :not(.markedContent), .pdfview-textlayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.pdfview-textlayer .markedContent { display: contents; }
+.pdfview-textlayer ::selection { background: rgb(var(--c-accent) / 0.3); }
+`;
+let textLayerSheet: CSSStyleSheet | null = null;
+function adoptTextLayerStyles(root: Node): void {
+  if (!(root instanceof ShadowRoot) && !(root instanceof Document)) return;
+  if (!textLayerSheet) {
+    textLayerSheet = new CSSStyleSheet();
+    textLayerSheet.replaceSync(TEXTLAYER_CSS);
+  }
+  if (!root.adoptedStyleSheets.includes(textLayerSheet)) {
+    root.adoptedStyleSheets = [...root.adoptedStyleSheets, textLayerSheet];
+  }
+}
+
 export function PdfView(props: PdfViewProps = {}): ElementSpec {
   let cleanup: (() => void) | null = null;
   let disposed = false;
@@ -192,6 +228,8 @@ function buildPdfView(
   scroll.appendChild(pages);
 
   let destroyed = false;
+  let pdfjsMod: PdfjsModule | null = null;
+  const textContentCache = new Map<number, unknown>();
   let pdf: PdfDoc | null = null;
   let loadingTask: PdfLoadingTask | null = null;
   let numPages = 0;
@@ -215,6 +253,7 @@ function buildPdfView(
     }
     renderTasks.clear();
     renderPromises.clear();
+    textContentCache.clear();
     pageObserver?.disconnect();
     pageObserver = null;
     pages.replaceChildren();
@@ -294,8 +333,40 @@ function buildPdfView(
     }
     renderTasks.delete(idx);
     if (token !== renderToken) { slot.dataset["state"] = ""; return; }
-    slot.replaceChildren(canvas);
+
+    // Optional selectable text layer over the canvas (v1 index.js:430-453): a
+    // div of transparent positioned spans pdf.js lays out from the page's text
+    // content. Failure is non-fatal — the canvas still shows.
+    let textDiv: HTMLDivElement | null = null;
+    if (props.textLayer && pdfjsMod) {
+      adoptTextLayerStyles(scroll.getRootNode()); // idempotent; el is attached by render time
+      textDiv = doc.createElement("div");
+      textDiv.className = "pdfview-textlayer";
+      textDiv.style.width = `${vp.width}px`;
+      textDiv.style.height = `${vp.height}px`;
+      textDiv.style.setProperty("--scale-factor", String(scale));
+      textDiv.style.setProperty("--total-scale-factor", String(scale));
+      try {
+        const tc = await getTextContentCached(idx, page);
+        if (token !== renderToken) { slot.dataset["state"] = ""; return; }
+        await new pdfjsMod.TextLayer({ textContentSource: tc, container: textDiv, viewport: vp }).render();
+      } catch (e) {
+        if (e instanceof Error && e.name !== "RenderingCancelledException") console.warn("[viewer] textlayer", idx, e);
+        textDiv = null;
+      }
+      if (token !== renderToken) { slot.dataset["state"] = ""; return; }
+    }
+
+    slot.replaceChildren(...(textDiv ? [canvas, textDiv] : [canvas]));
     slot.dataset["state"] = "rendered";
+  }
+
+  async function getTextContentCached(idx: number, page: PdfPage): Promise<unknown> {
+    const cached = textContentCache.get(idx);
+    if (cached !== undefined) return cached;
+    const tc = await page.getTextContent();
+    textContentCache.set(idx, tc);
+    return tc;
   }
 
   function renderVisible(): void {
@@ -393,6 +464,7 @@ function buildPdfView(
     const seq = ++loadSeq;
     try {
       const pdfjs = await loadPdfjs();
+      pdfjsMod = pdfjs;
       if (seq !== loadSeq || destroyed) return 0;
       try { loadingTask?.destroy(); } catch { /* best effort */ }
       loadingTask = pdfjs.getDocument({ data, ...ASSET_URLS });

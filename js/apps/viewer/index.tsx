@@ -236,6 +236,7 @@ export function App() {
         </Toolbar>
         <Box style={VIEW_WRAP_STYLE}>
           <PdfView
+            textLayer
             controllerRef={(c: PdfViewController) => { pdf = c; }}
             onPageChange={(n: number) => { setCurPage(n); if (!fieldFocused) setPageFieldVal(String(n)); }}
             onScaleChange={(s: number) => setScale(s)}

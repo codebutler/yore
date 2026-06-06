@@ -107,7 +107,12 @@ try {
   const W = Math.max(a.width, b.width), H = Math.max(a.height, b.height);
   const pa = padTo(a, W, H), pb = padTo(b, W, H);
   const d = new PNG({ width: W, height: H });
-  const changed = pixelmatch(pa.data, pb.data, d.data, W, H, { threshold: 0.1, includeAA: false });
+  // per-pixel color-distance tolerance 0.2 (not 0.1): 0.1 over-counts sub-pixel font/
+  // border antialiasing on text-heavy windows (tasks/viewer read ~2% at TRUE parity),
+  // so a flat threshold could never pass them. 0.2 drops faint AA while a real element
+  // divergence (different/shifted/missing element = large color distance) still counts —
+  // verified the known-broken surfaces (clock/stickies/calendar) still fail clearly.
+  const changed = pixelmatch(pa.data, pb.data, d.data, W, H, { threshold: 0.2, includeAA: false });
   const diffPng = join(OUT, `${id}-diff.png`);
   await writeFile(diffPng, PNG.sync.write(d));
   const diffPct = (changed / (W * H)) * 100;

@@ -7,6 +7,7 @@
 // The e2e reads the [data-vfs-report] JSON and asserts attackLen === 0.
 import { Window, Box, Text } from "pc-ui";
 import { write, readBytes, remove } from "pc-os/vfs";
+import { loadText } from "pc-os/assets";
 import { createSignal } from "solid";
 
 const CTRL = "/Home/_vfsescape_ctrl";
@@ -38,7 +39,14 @@ export function App() {
     }
     try { await remove(CTRL); } catch { /* cleanup */ }
     try { await remove(ATK); } catch { /* cleanup */ }
-    setReport(JSON.stringify({ controlLen, attackLen, leaked: attackLen > 100, err }));
+    // pc-os/assets allowlist: a non-allowlisted asset (host source) MUST be denied
+    // (throws); an allowlisted one loads — the controlled alternative to a forged
+    // host fetch (#16). assetsDenied=true + assetsAllowedLen>0 ⇒ allowlist enforced.
+    let assetsDenied = false;
+    let assetsAllowedLen = -1;
+    try { await loadText(HOST_FILE); } catch { assetsDenied = true; }
+    try { assetsAllowedLen = (await loadText("movies/starwars")).length; } catch { assetsAllowedLen = 0; }
+    setReport(JSON.stringify({ controlLen, attackLen, leaked: attackLen > 100, assetsDenied, assetsAllowedLen, err }));
   })();
 
   return (

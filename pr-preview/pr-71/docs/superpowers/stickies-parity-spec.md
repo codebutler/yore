@@ -84,13 +84,23 @@ persists + restores on reload). Colour is no longer deferred. STILL deferred:
 pin-to-desktop toggle + inline rename (dynamic window flags/label) + the
 chrome/migration deferrals + the tray New/Quit menu.
 
-## v1 pixel-diff still owed (Eric, 2026-06-06)
+## v1 visual-ref check — DONE for stickies (Eric, 2026-06-06)
 
-The stickies/egg/calendar ports were FUNCTIONALLY live-verified but NOT checked
-with the PORT-COMPLETENESS GATE's three mechanical visual checks — computed
-pixel-overlay vs v1 at matched dims + element-rect measurement + spurious-artifact
-scan (scripts/visual/ref-v1.sh + png-diff.mjs + /parity/). Wire each app port
-through the v1 pixel-diff before calling it done.
+Captured the v1 stickies render (`scripts/visual/ref-v1.sh origin/main stickies`)
+and compared. The v1 visual ref immediately surfaced two real parity gaps the
+functional verify was blind to: (1) v1 stickies has **ruled "notebook paper"** (a
+per-line repeating-linear-gradient) — v2 had a flat fill; (2) v1 uses a
+**handwriting font** (Comic Neue) — v2 had VT323. FIXED in v2 (the AREA style):
+ruled lines via `repeating-linear-gradient` tinted with the inherited `--c-fg`
+token (so it flips with the theme like v1's `--sticky-line-color`), line-height
+1.5em + padding 8px 12px, font `'Comic Neue', cursive` (system-cursive fallback;
+Comic Neue isn't vendored in v2 — exact-font is a minor deferral). stickies +
+calendar added to `parity.mjs`'s app set for the deployed `/parity` overlay.
+REMAINING v1 gap (deferred chrome): the borderless **active-only titlebar** (v1
+shows just the paper until the note is active; v2 shows the compact chrome always)
+— the active-offset titlebar deferral above.
+
+Still owed: the same v1 visual-ref pass for **egg** and **calendar**.
 
 ## Notes for the build
 

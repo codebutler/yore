@@ -32,6 +32,8 @@ const APPS = [
   { id: "filer", title: "Filer" },
   { id: "text", title: "Text" },
   { id: "mines", title: "Mines" },
+  { id: "stickies", title: "Stickies" },
+  { id: "calendar", title: "Calendar" },
 ];
 
 const exists = (p) => access(p).then(() => true).catch(() => false);

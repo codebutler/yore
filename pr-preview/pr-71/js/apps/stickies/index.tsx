@@ -54,10 +54,20 @@ const PAPER_DARK: Record<string, string> = { yellow: "#3a3416", pink: "#3e1c28",
 const paperFor = (c: string): string => (isDark() ? PAPER_DARK : PAPER_LIGHT)[c] ?? PAPER_LIGHT["yellow"];
 
 const BODY: StyleObject = { width: "100%", height: "100%", minHeight: "0", boxSizing: "border-box", background: PAPER_LIGHT["yellow"] };
+// Ruled-paper line height (v1 --sticky-line-height). The faint rule tint uses the
+// inherited --c-fg token so it flips with the theme (v1 --sticky-line-color).
+const LINE_H = "1.5em";
+const RULE = "rgb(var(--c-fg) / 0.12)";
 const AREA: StyleObject = {
   width: "100%", height: "100%", boxSizing: "border-box", border: "0", resize: "none",
-  padding: "8px", background: "transparent", color: "rgb(var(--c-fg))",
-  fontFamily: "'VT323', monospace", fontSize: "16px", lineHeight: "1.25",
+  padding: `8px 12px`, background: "transparent", color: "rgb(var(--c-fg))",
+  // v1 stickies uses a handwriting face (Comic Neue); fall back to the system
+  // cursive when it isn't vendored — closer to the sticky look than VT323.
+  fontFamily: "'Comic Neue', cursive", fontSize: "16px", lineHeight: LINE_H,
+  backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent calc(${LINE_H} - 1px), ${RULE} calc(${LINE_H} - 1px), ${RULE} ${LINE_H})`,
+  backgroundPosition: "0 8px",
+  backgroundRepeat: "repeat",
+  backgroundAttachment: "local",
 };
 
 /** Fire-and-forget a VFS write, logging failures (no .then/.catch chains). */

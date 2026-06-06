@@ -82,6 +82,58 @@ test("negate toggles sign; not on 0", () => {
   expect(c.display()).toBe("4");
 });
 
+test("backspace deletes the last typed digit", () => {
+  const c = createCalc();
+  c.input("1");
+  c.input("2");
+  c.input("3");
+  c.backspace();
+  expect(c.display()).toBe("12");
+  c.backspace();
+  expect(c.display()).toBe("1");
+  c.backspace(); // last digit → 0
+  expect(c.display()).toBe("0");
+});
+
+test("backspace on a single-digit operand resets to 0 (then a digit starts fresh)", () => {
+  const c = createCalc();
+  c.input("7");
+  c.backspace();
+  expect(c.display()).toBe("0");
+  c.input("4");
+  expect(c.display()).toBe("4"); // fresh, not "04"
+});
+
+test("backspace of a negative operand falls back through '-' to 0", () => {
+  const c = createCalc();
+  c.input("5");
+  c.negate();
+  expect(c.display()).toBe("-5");
+  c.backspace(); // "-5" → "-" → "0"
+  expect(c.display()).toBe("0");
+});
+
+test("backspace after = clears the result to 0 (does not edit it)", () => {
+  const c = createCalc();
+  c.input("2");
+  c.op("+");
+  c.input("3");
+  c.equals(); // 5 (fresh result)
+  c.backspace();
+  expect(c.display()).toBe("0");
+});
+
+test("backspace mid-operand leaves the pending op intact (12 + 3<bs> = 12)", () => {
+  const c = createCalc();
+  c.input("1");
+  c.input("2");
+  c.op("+");
+  c.input("3");
+  c.backspace(); // RHS 3 → 0 (single digit resets)
+  c.equals(); // 12 + 0 = 12
+  expect(c.display()).toBe("12");
+});
+
 test("activeOp tracks the pending operator until the next operand", () => {
   const c = createCalc();
   c.input("2");

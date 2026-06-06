@@ -78,17 +78,22 @@ export function App() {
   };
 
   // Physical keyboard (v1 js/apps/calc wires win.setKeyHandler): digits 0-9, '.',
-  // the four operators, '=' / Enter, '%', and clear via Escape / Delete / 'c'.
-  // Routed through the keyboard broker for THIS window (the Window sets
-  // captureKeyboard; WIN_KEY is its singleton instanceKey). Return true to consume.
+  // the four operators ('x'/'X' alias '*'), '=' / Enter, '%', Backspace, and clear
+  // via Escape / Delete / 'c'. Routed through the keyboard broker for THIS window
+  // (the Window sets captureKeyboard; WIN_KEY is its singleton instanceKey). A
+  // modifier chord (Ctrl/Cmd/Alt) is left for the host (v1 bails the same way).
+  // Return true to consume.
   const onKey = (e: KeyEvent): boolean => {
     if (isTextInput(e)) return false;
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
     const k = e.key;
     if (k >= "0" && k <= "9") { calc.input(k); sync(); return true; }
     if (k === ".") { calc.dot(); sync(); return true; }
-    if (k === "+" || k === "-" || k === "*" || k === "/") { calc.op(k); sync(); return true; }
+    if (k === "+" || k === "-" || k === "/") { calc.op(k); sync(); return true; }
+    if (k === "*" || k === "x" || k === "X") { calc.op("*"); sync(); return true; }
     if (k === "=" || k === "Enter") { calc.equals(); sync(); return true; }
     if (k === "%") { calc.percent(); sync(); return true; }
+    if (k === "Backspace") { calc.backspace(); sync(); return true; }
     if (k === "Escape" || k === "Delete" || k === "c" || k === "C") { calc.clear(); sync(); return true; }
     return false;
   };
@@ -115,7 +120,7 @@ export function App() {
   return (
     <Window title={TITLE} width={202} height={291} bodyPadding={0} singleton captureKeyboard noResize noMaximize>
       <VStack style={CALC_BODY}>
-        <Label style={DISPLAY_STYLE}>{() => display()}</Label>
+        <Label style={DISPLAY_STYLE} data-calc-display="">{() => display()}</Label>
         <Grid columns={4} gap={4}>
           {action("C", () => calc.clear())}
           {action("±", () => calc.negate())}

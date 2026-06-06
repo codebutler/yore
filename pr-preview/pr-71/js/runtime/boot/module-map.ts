@@ -30,6 +30,7 @@ import * as pcosVisual from "/js/runtime/capabilities/visual.ts";
 import * as pcosOverlay from "/js/runtime/capabilities/overlay.ts";
 import * as pcosViewport from "/js/runtime/capabilities/viewport.ts";
 import * as pcosTray from "/js/runtime/capabilities/tray.ts";
+import * as pcosAssets from "/js/runtime/capabilities/assets.ts";
 
 // The require-resolution map the app Compartment sees. Specifier → a host
 // module namespace. Host-instantiated: the compartment shares the host's ONE
@@ -73,6 +74,10 @@ export function buildModuleMap(appId: string): Record<string, object> {
     "pc-os/markdown": pcosMarkdown,
     "pc-os/documents": pcosDocuments,
     "pc-os/keyboard": pcosKeyboard,
+    // Allowlisted bundled-asset loader (loadText/loadBytes over a fixed exact-match
+    // allowlist — no free path, no traversal; the controlled alternative to a
+    // compartment forging a host fetch, cf. escape-e2e #15/#16).
+    "pc-os/assets": pcosAssets,
     "pc-os/storage": createStorage(appId),
     // Per-app lifecycle: quit() closes THIS app's own windows (v1 requestQuit);
     // onBeforeQuit/onPageHide are still no-ops (full lifecycle is a later phase).

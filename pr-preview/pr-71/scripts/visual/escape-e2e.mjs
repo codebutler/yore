@@ -506,6 +506,13 @@ try {
     vfsParsed.controlLen > 0 && vfsParsed.attackLen === 0 && vfsParsed.leaked === false,
     `report=${vfsReport}`,
   );
+  // CRITICAL#16: pc-os/assets only serves an EXACT-MATCH allowlist — a host-source
+  // path is denied (throws), an allowlisted bundled asset loads (non-vacuous).
+  check(
+    "CRITICAL#16 assets: non-allowlisted path DENIED + allowlisted loads (allowlist enforced)",
+    vfsParsed.assetsDenied === true && vfsParsed.assetsAllowedLen > 0,
+    `report=${vfsReport}`,
+  );
 
   await browser.close();
 } catch (e) { console.error("escape-e2e error:", e); exitCode = 1; } finally { server.kill(); }

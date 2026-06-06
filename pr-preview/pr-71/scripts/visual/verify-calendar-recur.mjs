@@ -72,6 +72,23 @@ const weekdays = await page.evaluate(() => {
 });
 ok("every weekly occurrence falls on the same weekday", weekdays.length >= 4 && new Set(weekdays).size === 1, `weekdays=${JSON.stringify(weekdays)}`);
 
+// Recurring per-instance delete (the data-destructive regression the audit caught):
+// editing ONE occurrence + Delete must offer "this occurrence vs series", and
+// "This occurrence" must drop only that one (exdate), leaving the rest.
+const before = await chipCount("Standup");
+await page.locator("[data-cal-chip]").filter({ hasText: "Standup" }).first().click();
+await page.locator("[data-cal-editor]").first().waitFor({ timeout: 8000 });
+await page.waitForTimeout(300);
+await page.getByRole("button", { name: "Delete" }).first().click();
+const scopePrompt = await page.getByRole("button", { name: "This occurrence" }).first().waitFor({ timeout: 4000 }).then(() => true).catch(() => false);
+ok("deleting a recurring occurrence offers 'this occurrence vs series'", scopePrompt);
+await page.getByRole("button", { name: "This occurrence" }).first().click();
+const after = await page.waitForFunction((b) => {
+  const r = globalThis.__pcBoot.winRoot("[data-cal-month]");
+  return !!r && [...r.querySelectorAll("[data-cal-chip]")].filter((c) => (c.textContent ?? "").includes("Standup")).length === b - 1;
+}, before, { timeout: 8000 }).then(() => true).catch(() => false);
+ok("'This occurrence' removes only the one instance (series survives)", after, `before=${before} after=${await chipCount("Standup")}`);
+
 ok("no page errors", errs.length === 0, errs.slice(0, 2).join("; "));
 
 await browser.close();

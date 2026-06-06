@@ -41,6 +41,8 @@ export interface TimelineViewProps {
   cols: number; // 7 = week, 1 = day
   onCreate: (when: Date) => void;
   onEdit: (event: EventInstance) => void;
+  /** Right-click on a column at a given hour (v1 week.js context menu). */
+  onContextMenu?: (day: Date, hour: number, x: number, y: number) => void;
 }
 
 function eventCoversDay(ev: EventInstance, day: Date): boolean {
@@ -94,12 +96,14 @@ export function renderTimeline(props: TimelineViewProps): ElementSpec {
   const todayVisible = days.some((d) => sameDay(d, props.today));
   const nowMinutes = props.today.getHours() * 60 + props.today.getMinutes();
 
-  const colClick = (i: number, day: Date, e: MouseEvent): void => {
+  const hourAt = (i: number, clientY: number): number => {
     const rect = colHandles[i]?.getBoundingClientRect();
-    const y = rect ? e.clientY - rect.top : 0;
-    const hour = Math.max(0, Math.min(23, Math.floor(y / HOUR_PX)));
+    const y = rect ? clientY - rect.top : 0;
+    return Math.max(0, Math.min(23, Math.floor(y / HOUR_PX)));
+  };
+  const colClick = (i: number, day: Date, e: MouseEvent): void => {
     const when = new Date(day);
-    when.setHours(hour, 0, 0, 0);
+    when.setHours(hourAt(i, e.clientY), 0, 0, 0);
     props.onCreate(when);
   };
 
@@ -139,6 +143,7 @@ export function renderTimeline(props: TimelineViewProps): ElementSpec {
               data-cal-tl-col=""
               controllerRef={(h: BoxHandle) => { colHandles[i] = h; }}
               onClick={(e: MouseEvent) => colClick(i, day, e)}
+              onContextMenu={(e: MouseEvent) => { e.preventDefault(); props.onContextMenu?.(new Date(day), hourAt(i, e.clientY), e.clientX, e.clientY); }}
             >
               {events.filter((ev) => ev.allDay !== true && eventCoversDay(ev, day)).map((ev) => timedBlock(ev, day, props.onEdit))}
             </Box>

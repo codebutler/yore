@@ -29,8 +29,8 @@ const FREQ_OPTS: { value: EditorFields["freq"]; label: string }[] = [
 const unitFor = (f: EditorFields["freq"]): string =>
   f === "WEEKLY" ? "weeks" : f === "MONTHLY" ? "months" : f === "YEARLY" ? "years" : "";
 
-/** An event to edit (may be an expanded instance carrying parentId). */
-type EditableEvent = CalendarEvent & { parentId?: string };
+/** An event to edit (may be an expanded instance carrying parentId + originalStart). */
+type EditableEvent = CalendarEvent & { parentId?: string; originalStart?: number };
 
 export interface OpenEditorOpts {
   event?: EditableEvent;
@@ -46,6 +46,11 @@ export async function openEditor(opts: OpenEditorOpts = {}): Promise<void> {
   const passed = opts.event ?? null;
   const existing = passed ? store.getEvent(passed.parentId ?? passed.id) ?? passed : null;
   const isNew = !existing;
+  // The expanded instance's rule-position key — for the recurring "this occurrence
+  // vs series" delete (v1 editor.js handleDelete). Null when editing the parent /
+  // a one-shot event.
+  const instanceOriginalStart = passed && typeof passed.originalStart === "number" ? passed.originalStart : null;
+  const isRecurring = !!(existing && existing.recur);
   const init: EditorFields = existing ? fieldsFromEvent(existing) : emptyFields(opts.defaultDate ?? null, now());
 
   // Signals drive the reactive slots (Select label, recurrence show/hide); plain
@@ -161,6 +166,29 @@ export async function openEditor(opts: OpenEditorOpts = {}): Promise<void> {
 
   try {
     if (choice === "delete" && existing) {
+      // A recurring occurrence asks scope (v1 handleDelete): "this occurrence"
+      // exdates the instance's originalStart; "series" deletes the whole event.
+      if (isRecurring && instanceOriginalStart != null) {
+        const scope = await choiceDialog({
+          title: "Delete event",
+          body: <Text>Delete this occurrence, or the entire series?</Text>,
+          buttons: [
+            { label: "Cancel", value: "cancel" },
+            { label: "This occurrence", value: "this" },
+            { label: "Entire series", value: "series", variant: "primary" },
+          ],
+          width: 420,
+          height: 180,
+        });
+        if (scope === "this") {
+          const exdates = Array.isArray(existing.exdates) ? [...existing.exdates] : [];
+          if (!exdates.includes(instanceOriginalStart)) exdates.push(instanceOriginalStart);
+          await store.updateEvent(existing.id, { exdates });
+        } else if (scope === "series") {
+          await store.deleteEvent(existing.id);
+        }
+        return; // cancel / dismiss → no-op
+      }
       await store.deleteEvent(existing.id);
       return;
     }

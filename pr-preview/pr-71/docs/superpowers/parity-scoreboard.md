@@ -10,9 +10,9 @@ after every fix. (`mines` skipped — game RNG defeats a static overlay; needs s
 |---|---|---|---|---|---|
 | **calc** | 0.93% | 202×291 | 202×291 | ✅ PASS | — |
 | **text** | 0.84% | 480×360 | 480×360 | ✅ PASS | fixed: was 560×440 (window size) |
-| viewer | 1.56% | 880×680 | 880×680 | ❌ | content (TBD audit) |
+| viewer | 1.56% | 880×680 | 880×680 | ❌ | near-parity: distributed sub-pixel AA on toolbar icons + tab labels + a 1–2px sidebar-divider/toolbar offset — structure matches; needs per-element rect confirm |
 | tasks | 2.08% | 380×480 | 380×480 | ❌ | content (TBD audit) |
-| page | 3.25% | 680×520 | 720×540 | ❌ | size 680×520 ≠ 720×540 + content |
+| page | 3.25% | 720×540 | 720×540 | ❌ | size FIXED (was 680×520); remaining 3.25% is entirely the 2-row formatting toolbar (font dropdowns / B-I-U / align / list buttons) + statusbar — body matches. Real toolbar-parity audit. |
 | clock | 5.75% | 240×420 | 240×420 | ❌ | content (TBD audit) |
 | stickies | 8.00% | 220×180 | 260×206 | ❌ | missing Welcome-sticky seed (`system-defaults.js:190`); active-only titlebar offset (deferred); size |
 | filer | 9.71% | 420×320 | 420×320 | ❌ | content (TBD audit) |

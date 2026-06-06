@@ -215,8 +215,8 @@ export function App() {
   return (
     <Window
       title="Page"
-      width={680}
-      height={520}
+      width={720}
+      height={540}
       bodyPadding={0}
       document={{ fileIcon: CFG.fileIcon }}
       label={() => fileLabel(path())}

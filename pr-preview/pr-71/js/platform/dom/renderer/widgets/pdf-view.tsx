@@ -77,6 +77,9 @@ export interface PdfViewController {
   /** The plain text of a 1-based page — the find-in-document source ("" if
    *  unavailable). A plain inert string; pdf.js stays host-side. */
   pageText(page: number): Promise<string>;
+  /** Render a 1-based page small (default 116px wide) to a PNG data: URL — the
+   *  thumbnail-panel source. An inert string; the canvas stays host-side. */
+  renderThumbnail(page: number, width?: number): Promise<string>;
 }
 
 export interface PdfViewProps {
@@ -97,6 +100,7 @@ export interface PdfViewProps {
 
 const MAX_DPR = 2;
 const RENDER_MARGIN = "150% 0px";
+const THUMB_WIDTH = 116; // v1 viewer THUMB_WIDTH — page thumbnails render at this CSS width
 // Match v1 viewer-util.js MIN_SCALE/MAX_SCALE so the full zoom range (incl. the
 // ZOOM_STEPS 6× stop + the 0.1 floor) is reachable — not a narrowed [0.25,4].
 const MIN_SCALE = 0.1;
@@ -395,6 +399,39 @@ function buildPdfView(
     return out;
   }
 
+  // Render a 1-based page small to an offscreen canvas → PNG data: URL (v1
+  // index.js:665-695 renderThumb). Returns a plain inert string; the canvas
+  // never crosses the realm boundary.
+  async function renderThumbnail(page1: number, width = THUMB_WIDTH): Promise<string> {
+    if (!pdf) return "";
+    const idx = Math.max(1, Math.min(numPages, Math.floor(page1))) - 1;
+    let p: PdfPage;
+    try {
+      p = await pdf.getPage(idx + 1);
+    } catch {
+      return "";
+    }
+    const base = baseDims[idx];
+    const s = width / (base ? base.w : 612);
+    const vp = p.getViewport({ scale: s });
+    const ratio = dpr();
+    const canvas = doc.createElement("canvas");
+    canvas.width = Math.max(1, Math.floor(vp.width * ratio));
+    canvas.height = Math.max(1, Math.floor(vp.height * ratio));
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) return "";
+    try {
+      await p.render({
+        canvasContext: ctx,
+        viewport: vp,
+        transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined,
+      }).promise;
+    } catch {
+      return "";
+    }
+    return canvas.toDataURL("image/png");
+  }
+
   function renderVisible(): void {
     const root = scroll.getBoundingClientRect();
     const margin = root.height;
@@ -563,6 +600,7 @@ function buildPdfView(
     pageCount: () => numPages,
     currentPage: () => current,
     pageText,
+    renderThumbnail,
   });
 
   const destroy = (): void => {

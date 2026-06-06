@@ -16,10 +16,14 @@
 // ambient .d.ts is needed (unlike pc-os/storage, whose specifier had to be
 // redirected because it bound an instance, not the exported factory).
 //
-// Surface (spec §pc-os/vfs): stat, list, readBlob, readURL, readBytes, write,
-// mkdir, rename, move, renameById, copy, moveToTrash, pathFor, statById,
+// Surface (spec §pc-os/vfs): stat, list, read, readBlob, readURL, readBytes,
+// write, mkdir, rename, move, renameById, copy, moveToTrash, pathFor, statById,
 // subscribe, followById, patch, remove, emptyTrash, mkAlias, resolveAlias,
 // isSharedPath, isWritablePath, isUserReadOnly.
+//
+// `read(path)` returns the full record as PLAIN DATA (`body` is an inert string —
+// JSON for typed records like calendar events / notes); SES-safe, the record sibling
+// of readBytes/readBlob, used to load a typed record's body inside a compartment.
 //
 // The last group (patch through isUserReadOnly) is widened for the desktop
 // chrome compartment, which needs the full VFS mutation + query surface.
@@ -27,6 +31,7 @@
 export {
   stat,
   list,
+  read,
   readBlob,
   readURL,
   write,

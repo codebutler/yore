@@ -1,8 +1,12 @@
 # pc-os/network — port notes (the focused-turn brief)
 
-**Status:** NOT shipped. Prerequisites (`pc-os/bus`, `pc-os/identity`) are now in
-place; this is the next focused effort. Eric verifies real multi-peer exchange on
-the PR preview — I verify the inert projection + a SELF-loopback roundtrip headless.
+**Status:** the CAP is SHIPPED (`js/runtime/capabilities/network.ts` + the inert
+room facade below; verify-network 5/5 under `?mocknet=1`, escape ALL BLOCKED). The
+v1 dial-up-modal blocker was resolved by making `legacy/network`'s `ensureModal`
+skip the (absent-in-v2) `#content` modal gracefully. REMAINING follow-up (host
+chrome, not the capability): a **v2 dial-up modal** Window watching `networkState`
+(offline→connecting→online + retry/cancel/stats) + the **tray glyph**. Eric
+verifies real multi-peer exchange on the PR preview (unreachable in the sandbox).
 
 ## The blocker (why it's not a thin wrapper like pc-os/identity)
 

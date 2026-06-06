@@ -68,21 +68,21 @@ Window-manager → compartment + `pc-os/apps` capability (`#49`). Remaining chro
 ### Capabilities (`js/runtime/capabilities/` — the `pc-os/*` surface)
 
 `apps, assets, audio, bus, canvas, clipboard, dialog, documents, files, icons,
-identity, keyboard, lifecycle, markdown, menu, open, overlay, pointer, session,
-storage, theme, time, tray, vfs, viewport, visual`. Recently shipped: **assets**
+identity, keyboard, lifecycle, markdown, menu, network, open, overlay, pointer,
+session, storage, theme, time, tray, vfs, viewport, visual`. Recently shipped: **assets**
 (allowlisted bundled-asset loader, `#16`), **audio** (host-side WebAudio synth
 from inert VoiceSpecs, `#17`; groove is the first client), **identity** (inert
 Ed25519/X25519 — CryptoKey stays host-side, `#18`), **bus** (in-process pub/sub +
 properties, inert-cloned payloads). `TextEncoder`/`TextDecoder` are now endowed in
 every SES compartment (alongside `Intl`/`Temporal`) for crypto/encoding.
 
-**Two next-effort briefs are written** (each turned a "large unknown" into a
-decisive, ready-to-implement design):
-- **`pc-os-network-port-notes.md`** — the P2P gateway (7 apps). NOT a thin wrapper:
-  `legacy/network` is coupled to the v1 dial-up modal + tray, which must be ported
-  to v2 (a Window + pc-os/tray) first. Captures the blocker + the validated
-  inert-room-facade design. Eric verifies real multi-peer on the preview; the inert
-  projection + SELF-loopback are headless-verifiable (`?mocknet=1`).
+**`pc-os/network` SHIPPED** — the P2P gateway (unblocks mail/wire/buzz/surf/server/
+internals). Inert per-app Trystero facade (ensureOnline + joinRoom → inert Room;
+peer ids are strings, never RTCPeerConnections; SELF loopback). The v1 dial-up
+modal (`#content`-bound) is skipped gracefully in v2; verify-network 5/5 under
+`?mocknet=1`, escape ALL BLOCKED. Follow-up (host chrome, not the cap): a **v2
+dial-up modal** Window + tray glyph (`pc-os-network-port-notes.md`). Eric verifies
+real multi-peer on the preview.
 - **`paint-pixel-canvas-port-notes.md`** — Paint (next big non-network app, FULLY
   headless-verifiable). The **`CanvasController` foundation is SHIPPED** (imperative
   paint surface via the Canvas primitive's `canvasRef` — pixel-draw + host-held undo

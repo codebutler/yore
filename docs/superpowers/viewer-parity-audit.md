@@ -3,6 +3,13 @@
 Port of `legacy/apps/viewer/` (index.js + template.html + viewer-util.js + pdf-engine.js + style.css) →
 `js/apps/viewer/index.tsx` + `js/apps/viewer/zoom-util.ts` + `js/platform/dom/renderer/widgets/pdf-view.tsx`.
 
+> **UPDATE (`#78`, commits `3666b092`/`05aa2a96`/`6745621f`):** the big backlog-`#77`
+> deferrals below — the **tabbed side panel** (Pages thumbnails / Contents outline /
+> Find), the **per-page text layer** (selectable text + search highlights), the
+> **sidebar toggle**, and **Ctrl/⌘+F** — are now IMPLEMENTED and live-verified
+> (`scripts/visual/verify-viewer-sidebar.mjs` 10/10). The "deferred:true" rows for
+> those features are STALE; only the password-protected-PDF prompt remains deferred.
+
 ## Summary (POST-FIX — re-audited after commit 8ffc49d5)
 
 | metric | count |

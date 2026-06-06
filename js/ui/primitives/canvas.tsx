@@ -4,7 +4,7 @@
 // a render-effect, so a signal read inside draw subscribes it and a signal
 // change repaints — no imperative redraw() handle. Returns an inert ElementSpec
 // (see ./spec.ts for the sandbox invariant).
-import type { ElementSpec, StyleObject, StandardEventProps, BoxHandle, DrawSurface, WidgetTree } from "../types.ts";
+import type { ElementSpec, StyleObject, StandardEventProps, BoxHandle, CanvasController, DrawSurface, WidgetTree } from "../types.ts";
 
 export interface CanvasProps extends Pick<StandardEventProps,
   "onClick" | "onContextMenu" | "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onWheel"> {
@@ -25,6 +25,13 @@ export interface CanvasProps extends Pick<StandardEventProps,
    * Painting is reactive via `draw`; this is NOT a repaint handle.
    */
   controllerRef?: (c: BoxHandle) => void;
+  /**
+   * Receives a {@link CanvasController} once realized — the IMPERATIVE paint
+   * surface (persistent bitmap + pixel-draw + host-held undo snapshots +
+   * toDataURL/image load). Use this instead of `draw` for paint-style apps that
+   * accumulate strokes on pointermove; the big ImageData buffers stay host-side.
+   */
+  canvasRef?: (c: CanvasController) => void;
   children?: WidgetTree;
 }
 
@@ -56,6 +63,11 @@ export function Canvas(props: CanvasProps = {}): ElementSpec {
   // executable callback (the impl reads spec.host.draw directly).
   if (typeof props.draw === "function") {
     spec.host = { ...spec.host, draw: props.draw };
+  }
+  // `canvasRef` is likewise a host-realm callback on the typed channel — the impl
+  // hands it the CanvasController bound to the realized <canvas>.
+  if (typeof props.canvasRef === "function") {
+    spec.host = { ...spec.host, canvasRef: props.canvasRef };
   }
   return spec;
 }

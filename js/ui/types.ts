@@ -93,6 +93,10 @@ export interface HostSpecProps {
   onPick?: (files: File[]) => void;
   options?: NativeSelectOption[];
   tooltip?: TooltipSpecProps;
+  //   - canvasRef — Canvas's imperative paint controller (kind:"canvas"). Like
+  //     `draw` it's a host-realm callback on the typed channel, not a DOM attr;
+  //     the impl hands it a {@link CanvasController} once the <canvas> is realized.
+  canvasRef?: (c: CanvasController) => void;
 }
 
 // One Tooltip widget's host-realm data (see HostSpecProps.tooltip). The DOM impl
@@ -251,6 +255,45 @@ export interface BoxHandle {
    * A flyout's mount guards on its parent panel surviving an async items resolve.
    */
   isConnected(): boolean;
+}
+
+/**
+ * The imperative paint surface a Canvas primitive yields through `canvasRef`
+ * (kind:"canvas") — extends {@link BoxHandle} for a PERSISTENT bitmap that
+ * accumulates strokes drawn on `pointermove` (the model v1 Paint/Slide need, vs
+ * the reactive `draw` callback). The host owns the `<canvas>` + 2D context and
+ * all ImageData; the controller crosses only NUMBERS / COLOUR STRINGS / a
+ * data-URL string back into the compartment — the big ImageData buffers (flood
+ * fill, undo snapshots) NEVER cross the realm boundary. Undo snapshots are
+ * host-held and referenced by an opaque numeric id.
+ */
+export interface CanvasController extends BoxHandle {
+  /** Current backing-store dimensions in device pixels. */
+  size(): { w: number; h: number };
+  /** Resize the bitmap (content beyond the new dims is cropped; clears snapshots). */
+  resize(w: number, h: number): void;
+  /** Bresenham square-stamp stroke (the crisp pixel-art line). */
+  stampLine(x0: number, y0: number, x1: number, y1: number, color: string, size: number): void;
+  /** Stroke the rectangle outline through four stampLines. */
+  strokeRect(x0: number, y0: number, x1: number, y1: number, color: string, size: number): void;
+  /** Stroke the ellipse bounded by the two corners (parametric square-stamp sweep). */
+  strokeEllipse(x0: number, y0: number, x1: number, y1: number, color: string, size: number): void;
+  /** 4-connected flood fill from (x,y) to the hex colour — reads/writes ImageData HOST-side. */
+  floodFill(x: number, y: number, color: string): void;
+  /** Read the pixel at (x,y) as a #rrggbb hex string (the colour picker). */
+  pickColorAt(x: number, y: number): string;
+  /** Clear the whole bitmap (to `color`, or transparent when omitted). */
+  clear(color?: string): void;
+  /** Snapshot the bitmap host-side; returns an opaque id for restore/release. */
+  snapshot(): number;
+  /** Restore a host-held snapshot by id (no-op if the id was released/unknown). */
+  restore(id: number): void;
+  /** Release a host-held snapshot (the undo ring drops the oldest as it overflows). */
+  releaseSnapshot(id: number): void;
+  /** Export the bitmap as a data URL (PNG by default) — an inert string for VFS save. */
+  toDataURL(type?: string, quality?: number): string;
+  /** Load an image from a URL/data-URL and draw it (host decodes — no host Image crosses). */
+  drawImageURL(url: string, x: number, y: number, w?: number, h?: number): Promise<void>;
 }
 
 /**

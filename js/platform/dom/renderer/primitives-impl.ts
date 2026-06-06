@@ -11,7 +11,7 @@
 // that would leak the host realm into the app compartment. Form events
 // (change/input on Input/Checkbox/Radio/Range/NativeSelect) are projected to
 // the *value* (string / boolean / number) the app actually wants.
-import type { ElementSpec, BoxHandle, DrawSurface, TooltipSpecProps, NativeSelectOption } from "/js/ui/types.ts";
+import type { ElementSpec, BoxHandle, CanvasController, DrawSurface, TooltipSpecProps, NativeSelectOption } from "/js/ui/types.ts";
 import { getMountHook } from "/js/platform/dom/renderer/host-hooks.ts";
 import { effect } from "/js/platform/dom/renderer/renderer-instance.ts";
 import { projectEvent } from "/js/platform/dom/projection/event.ts";
@@ -190,6 +190,158 @@ function applyCanvasDraw(canvas: HTMLCanvasElement, draw: (s: DrawSurface) => vo
   effect(() => draw(surface));
 }
 
+// Build the imperative paint CanvasController for a windowed <canvas>. Extends
+// the BoxHandle with a persistent bitmap + pixel-draw (v1 pixel-draw.js, run
+// host-side against the real 2D context) + host-held undo snapshots + inert IO.
+// The big ImageData buffers (flood fill, snapshots) NEVER cross the realm
+// boundary — only numbers / colour strings / a data-URL string return.
+function makeCanvasController(canvas: HTMLCanvasElement): CanvasController {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas: 2D context unavailable");
+  const base = makeController(canvas);
+
+  const hexToRGBA = (hex: string): [number, number, number, number] => {
+    const n = Number.parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255];
+  };
+  // Bresenham square-stamp stroke (crisp pixel-art line — fillRect per step).
+  const stampLine = (x0: number, y0: number, x1: number, y1: number, color: string, size: number): void => {
+    ctx.fillStyle = color;
+    const dx = Math.abs(x1 - x0);
+    const dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    let x = x0;
+    let y = y0;
+    const half = Math.floor(size / 2);
+    for (;;) {
+      ctx.fillRect(x - half, y - half, size, size);
+      if (x === x1 && y === y1) break;
+      const e2 = 2 * err;
+      if (e2 > -dy) { err -= dy; x += sx; }
+      if (e2 < dx) { err += dx; y += sy; }
+    }
+  };
+
+  const snaps = new Map<number, ImageData>();
+  let nextSnapId = 1;
+
+  return {
+    ...base,
+    size: () => ({ w: canvas.width, h: canvas.height }),
+    resize: (w: number, h: number) => {
+      const keepW = Math.min(canvas.width, w);
+      const keepH = Math.min(canvas.height, h);
+      const prev = keepW > 0 && keepH > 0 ? ctx.getImageData(0, 0, keepW, keepH) : null;
+      canvas.width = w;
+      canvas.height = h;
+      if (prev) ctx.putImageData(prev, 0, 0);
+      snaps.clear();
+    },
+    stampLine,
+    strokeRect: (x0: number, y0: number, x1: number, y1: number, color: string, size: number) => {
+      stampLine(x0, y0, x1, y0, color, size);
+      stampLine(x1, y0, x1, y1, color, size);
+      stampLine(x1, y1, x0, y1, color, size);
+      stampLine(x0, y1, x0, y0, color, size);
+    },
+    strokeEllipse: (x0: number, y0: number, x1: number, y1: number, color: string, size: number) => {
+      const cx = (x0 + x1) / 2;
+      const cy = (y0 + y1) / 2;
+      const rx = Math.abs(x1 - x0) / 2;
+      const ry = Math.abs(y1 - y0) / 2;
+      if (rx < 0.5 || ry < 0.5) return;
+      ctx.fillStyle = color;
+      const half = Math.floor(size / 2);
+      const steps = Math.max(32, Math.ceil(Math.PI * (rx + ry)));
+      for (let i = 0; i <= steps; i++) {
+        const t = (i / steps) * Math.PI * 2;
+        ctx.fillRect(Math.round(cx + Math.cos(t) * rx) - half, Math.round(cy + Math.sin(t) * ry) - half, size, size);
+      }
+    },
+    floodFill: (x: number, y: number, color: string) => {
+      const W = canvas.width;
+      const H = canvas.height;
+      if (x < 0 || y < 0 || x >= W || y >= H) return;
+      const img = ctx.getImageData(0, 0, W, H);
+      const data = img.data;
+      const at = (px: number, py: number): number => (py * W + px) * 4;
+      const sIdx = at(x, y);
+      const seed = [data[sIdx], data[sIdx + 1], data[sIdx + 2], data[sIdx + 3]];
+      const tgt = hexToRGBA(color);
+      if (seed[0] === tgt[0] && seed[1] === tgt[1] && seed[2] === tgt[2] && seed[3] === tgt[3]) return;
+      const matches = (i: number): boolean =>
+        data[i] === seed[0] && data[i + 1] === seed[1] && data[i + 2] === seed[2] && data[i + 3] === seed[3];
+      const stack: number[] = [x, y];
+      while (stack.length) {
+        const py = stack.pop();
+        const px = stack.pop();
+        if (px === undefined || py === undefined) break;
+        let lx = px;
+        while (lx >= 0 && matches(at(lx, py))) lx--;
+        lx++;
+        let spanAbove = false;
+        let spanBelow = false;
+        let rx = lx;
+        while (rx < W && matches(at(rx, py))) {
+          const i = at(rx, py);
+          data[i] = tgt[0];
+          data[i + 1] = tgt[1];
+          data[i + 2] = tgt[2];
+          data[i + 3] = tgt[3];
+          if (py > 0) {
+            const m = matches(at(rx, py - 1));
+            if (!spanAbove && m) { stack.push(rx, py - 1); spanAbove = true; }
+            else if (spanAbove && !m) spanAbove = false;
+          }
+          if (py < H - 1) {
+            const m = matches(at(rx, py + 1));
+            if (!spanBelow && m) { stack.push(rx, py + 1); spanBelow = true; }
+            else if (spanBelow && !m) spanBelow = false;
+          }
+          rx++;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    },
+    pickColorAt: (x: number, y: number): string => {
+      const d = ctx.getImageData(x, y, 1, 1).data;
+      return "#" + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, "0")).join("");
+    },
+    clear: (color?: string) => {
+      if (color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      } else {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    },
+    snapshot: (): number => {
+      const id = nextSnapId++;
+      snaps.set(id, ctx.getImageData(0, 0, canvas.width, canvas.height));
+      return id;
+    },
+    restore: (id: number) => {
+      const s = snaps.get(id);
+      if (s) ctx.putImageData(s, 0, 0);
+    },
+    releaseSnapshot: (id: number) => { snaps.delete(id); },
+    toDataURL: (type?: string, quality?: number): string => canvas.toDataURL(type, quality),
+    drawImageURL: (url: string, x: number, y: number, w?: number, h?: number): Promise<void> =>
+      new Promise<void>((resolve, reject) => {
+        const img = new Image();
+        img.onload = (): void => {
+          if (w !== undefined && h !== undefined) ctx.drawImage(img, x, y, w, h);
+          else ctx.drawImage(img, x, y);
+          resolve();
+        };
+        img.onerror = (): void => reject(new Error("canvas: image load failed"));
+        img.src = url;
+      }),
+  };
+}
+
 // Wire a FileInput: hide it, project the file list on change, and expose a
 // programmatic trigger via controllerRef (so a visible Button can open it).
 function applyFileInput(input: HTMLInputElement, onPick: (files: File[]) => void): void {
@@ -292,6 +444,12 @@ export function applyElementSpec(el: HTMLElement, spec: ElementSpec): void {
   // no imperative redraw handle; animation drives a signal the draw reads.
   if (spec.kind === "canvas" && el instanceof HTMLCanvasElement && typeof host?.draw === "function") {
     applyCanvasDraw(el, host.draw);
+  }
+  // Canvas: the imperative paint controller (persistent bitmap + pixel-draw +
+  // host-held undo snapshots + inert IO). Independent of the reactive `draw` —
+  // paint apps use this, animation apps use `draw`; either or both can be set.
+  if (spec.kind === "canvas" && el instanceof HTMLCanvasElement && typeof host?.canvasRef === "function") {
+    host.canvasRef(makeCanvasController(el));
   }
 
   // Tooltip: wire the per-element manager API (host-realm data off spec.host).

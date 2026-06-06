@@ -1,7 +1,7 @@
 export const manifest = {
   id: "groove",
   title: "Groove",
-  icon: "px-music",
+  icon: "px-keyboard-music",
   kind: "app",
   category: "media",
 };

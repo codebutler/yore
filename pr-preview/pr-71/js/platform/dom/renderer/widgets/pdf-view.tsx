@@ -39,6 +39,9 @@ interface PdfTextLayerCtor {
 interface PdfDoc {
   numPages: number;
   getPage(n: number): Promise<PdfPage>;
+  getOutline(): Promise<unknown>;
+  getDestination(id: string): Promise<unknown>;
+  getPageIndex(ref: unknown): Promise<number>;
   destroy(): void;
 }
 interface PdfLoadingTask {
@@ -53,6 +56,15 @@ interface PdfjsModule {
 
 /** Fit modes — scale so a page fills the available width, or fits whole. */
 export type PdfFitMode = "width" | "page";
+
+/** One inert document-outline (TOC) node — the Contents-panel source. `page` is
+ *  the 1-based destination page (null if it couldn't be resolved). */
+export interface PdfOutlineNode {
+  id: string;
+  label: string;
+  page: number | null;
+  children?: PdfOutlineNode[];
+}
 
 /**
  * The inert control handle a realized PdfView yields. Every method returns a
@@ -80,6 +92,9 @@ export interface PdfViewController {
   /** Render a 1-based page small (default 116px wide) to a PNG data: URL — the
    *  thumbnail-panel source. An inert string; the canvas stays host-side. */
   renderThumbnail(page: number, width?: number): Promise<string>;
+  /** The document outline (TOC) as inert nodes with resolved 1-based pages — the
+   *  Contents-panel source. [] when the PDF has no outline. */
+  outline(): Promise<PdfOutlineNode[]>;
   /** Wrap every (case-insensitive) match of `query` in the rendered text layers
    *  in a highlight <mark>; pages rendered later are highlighted on render. */
   highlight(query: string): void;
@@ -441,6 +456,46 @@ function buildPdfView(
     return canvas.toDataURL("image/png");
   }
 
+  // The document outline (TOC) as inert nodes with resolved 1-based page numbers
+  // (v1 index.js:706-749 buildOutline + resolveDest). [] when the PDF has none.
+  async function outline(): Promise<PdfOutlineNode[]> {
+    if (!pdf) return [];
+    const d = pdf;
+    let raw: unknown;
+    try {
+      raw = await d.getOutline();
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(raw)) return [];
+    let nextId = 0;
+    const resolveDest = async (dest: unknown): Promise<number | null> => {
+      if (dest === null || dest === undefined) return null;
+      try {
+        const explicit = typeof dest === "string" ? await d.getDestination(dest) : dest;
+        if (!Array.isArray(explicit) || explicit[0] === null || explicit[0] === undefined) return null;
+        const idx = await d.getPageIndex(explicit[0]);
+        return typeof idx === "number" ? idx : null;
+      } catch {
+        return null;
+      }
+    };
+    const build = async (items: unknown[]): Promise<PdfOutlineNode[]> => {
+      const out: PdfOutlineNode[] = [];
+      for (const it of items) {
+        if (!it || typeof it !== "object") continue;
+        const label = "title" in it && typeof it.title === "string" ? it.title : "Untitled";
+        const dest = "dest" in it ? it.dest : null;
+        const pageIdx = await resolveDest(dest);
+        const node: PdfOutlineNode = { id: `o${nextId++}`, label, page: pageIdx === null ? null : pageIdx + 1 };
+        if ("items" in it && Array.isArray(it.items) && it.items.length) node.children = await build(it.items);
+        out.push(node);
+      }
+      return out;
+    };
+    return build(raw);
+  }
+
   // ── find highlights (v1 index.js:851-935) ────────────────────────────────────
   // Wrap each query occurrence in a rendered text layer in a <mark.pdfview-hit>.
   // Walks the layer's text nodes so it works however pdf.js split the spans, and
@@ -686,6 +741,7 @@ function buildPdfView(
     currentPage: () => current,
     pageText,
     renderThumbnail,
+    outline,
     highlight: (query: string) => {
       highlightQuery = query.trim();
       applyHighlightsAll();

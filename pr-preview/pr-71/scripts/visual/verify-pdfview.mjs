@@ -69,6 +69,7 @@ ok("load() reports a sane page count (>=1) + inert controller", /"pages":[1-9]/.
 ok("PdfView rendered a canvas with non-zero backing dimensions", !!dims1 && dims1.w > 0 && dims1.h > 0, `dims=${JSON.stringify(dims1)}`);
 ok("controller.pageText(1) extracts the page text (find seam)", /"textIsString":true/.test(rep1) && /Welcome|Viewer/.test(rep1), `report=${rep1}`);
 ok("controller.renderThumbnail(1) returns a PNG data: URL (thumbnail seam)", /"thumb1":"data:image/.test(rep1), `report=${rep1}`);
+ok("controller.outline() returns inert TOC nodes with resolved pages (Contents seam)", /"outlineIsArray":true/.test(rep1) && /"outlineLen":[1-9]/.test(rep1) && /"outline0":\{"label":"[^"]+","page":\d/.test(rep1), `report=${rep1}`);
 
 // ── highlight(query) wraps matches in the text layer; clearHighlight removes them ─
 await page.waitForFunction(() => !!globalThis.__pcBoot.winRoot("[data-pdf-view]")?.querySelector(".pdfview-textlayer span"), null, { timeout: 10000 }).catch(() => {});

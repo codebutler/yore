@@ -169,7 +169,7 @@ export type { RichTextEditorProps, RichTextController } from "/js/platform/dom/r
 // pc-os/vfs.readBytes and drives it through an inert controller
 // (load/setScale/setFit/goToPage). pdf.js lazy-loads on first load().
 export { PdfView } from "/js/platform/dom/renderer/widgets/pdf-view.tsx";
-export type { PdfViewProps, PdfViewController, PdfFitMode } from "/js/platform/dom/renderer/widgets/pdf-view.tsx";
+export type { PdfViewProps, PdfViewController, PdfFitMode, PdfOutlineNode } from "/js/platform/dom/renderer/widgets/pdf-view.tsx";
 
 // The Window WIDGET lives under platform/dom/** because its interaction wiring
 // (drag/resize/min/max/close, window-manager registration, cluster/dock reflow)

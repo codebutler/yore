@@ -12,6 +12,7 @@ import { createSignal, onCleanup } from "solid";
 import { now } from "pc-os/time";
 import * as store from "./store.ts";
 import { renderMonth } from "./month-view.tsx";
+import { openEditor } from "./editor.tsx";
 import { startOfMonth, addMonths, formatMonthYear } from "./date-util.ts";
 import type { CalendarEvent, EventInstance } from "./recurrence.ts";
 
@@ -50,9 +51,11 @@ export function App() {
   const goNext = (): void => { setFocusDate(addMonths(focusDate(), +1)); };
   const goToday = (): void => { setFocusDate(startOfMonth(new Date(now()))); };
 
-  // Create/edit land with the editor (Slice D); no-ops until then.
-  const onCreate = (_day: Date): void => {};
-  const onEdit = (_event: EventInstance): void => {};
+  // Create on a clicked day / edit a clicked chip (Slice D editor; expanded
+  // instances resolve to their parent series inside openEditor).
+  const onCreate = (day: Date): void => { void openEditor({ defaultDate: day }); };
+  const onEdit = (event: EventInstance): void => { void openEditor({ event }); };
+  const onNew = (): void => { void openEditor({ defaultDate: focusDate() }); };
 
   return (
     <Window title="Calendar" width={820} height={540} minWidth={640} minHeight={420} singleton>
@@ -60,6 +63,7 @@ export function App() {
         <HStack style={TOOLBAR}>
           <Text style={TITLE} data-cal-title="">{() => formatMonthYear(focusDate())}</Text>
           <Box style={SPACER} />
+          <Button icon="px-plus" iconOnly data-cal-new="" onClick={onNew} />
           <Button icon="px-calendar-2" iconOnly data-cal-today-btn="" onClick={goToday} />
           <Button icon="px-chevron-left" iconOnly data-cal-prev="" onClick={goPrev} />
           <Button icon="px-chevron-right" iconOnly data-cal-next="" onClick={goNext} />

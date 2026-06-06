@@ -44,6 +44,7 @@ import {
   unpinFromQuickLaunch,
 } from "/js/runtime/chrome-host/taskbar/pin-service.ts";
 import { installKeyboardBroker, pushHandler, type KeyEvent } from "/js/runtime/capabilities/keyboard.ts";
+import { installNetworkChrome } from "/js/runtime/chrome-host/network-chrome.tsx";
 // loadChrome (js/system/load-chrome.ts) + buildChromeModuleMap (js/system/module-map.ts)
 // are the renderer-migration seam (blueprint §2). They live in their own modules
 // and are imported directly by the chrome-load call sites. Boot's role here is:
@@ -632,7 +633,9 @@ async function main(): Promise<void> {
         // Register always-present system tray entries.
         import("/js/runtime/capabilities/tray.ts").then(({ addTrayIcon, finishTrayBootstrap }) => {
           addTrayIcon({ id: "volume", icon: "px-volume-3", tooltip: "Volume" });
-          addTrayIcon({ id: "network", icon: "px-modem", tooltip: "Network" });
+          // The "network" tray entry + dial-up modal are the reactive network
+          // chrome (state/peers glyph, click → modal), not a static stub.
+          installNetworkChrome();
           finishTrayBootstrap();
         }).catch((err: unknown) => {
           console.error("[boot] tray bootstrap failed", err);

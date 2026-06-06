@@ -27,7 +27,8 @@ export function App() {
       const pagesIsNumber = typeof pages === "number";
       const text1 = await ctl.pageText(1);
       const textIsString = typeof text1 === "string";
-      setReport(JSON.stringify({ pages, cur: ctl.currentPage(), scale: ctl.scale(), frozen, allFunctions, pagesIsNumber, textIsString, text1: text1.slice(0, 32) }));
+      const thumb1 = await ctl.renderThumbnail(1);
+      setReport(JSON.stringify({ pages, cur: ctl.currentPage(), scale: ctl.scale(), frozen, allFunctions, pagesIsNumber, textIsString, text1: text1.slice(0, 32), thumb1: thumb1.slice(0, 16) }));
     } catch (e) {
       setReport(`ERR ${String(e)}`);
     }

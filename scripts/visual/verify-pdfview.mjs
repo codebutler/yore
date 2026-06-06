@@ -68,6 +68,7 @@ const dims1 = await canvasDims();
 ok("load() reports a sane page count (>=1) + inert controller", /"pages":[1-9]/.test(rep1) && /"frozen":true/.test(rep1) && /"allFunctions":true/.test(rep1) && /"pagesIsNumber":true/.test(rep1), `report=${rep1}`);
 ok("PdfView rendered a canvas with non-zero backing dimensions", !!dims1 && dims1.w > 0 && dims1.h > 0, `dims=${JSON.stringify(dims1)}`);
 ok("controller.pageText(1) extracts the page text (find seam)", /"textIsString":true/.test(rep1) && /Welcome|Viewer/.test(rep1), `report=${rep1}`);
+ok("controller.renderThumbnail(1) returns a PNG data: URL (thumbnail seam)", /"thumb1":"data:image/.test(rep1), `report=${rep1}`);
 
 // ── zoom 2x re-renders at a larger backing store ──────────────────────────────
 await clickIn("[data-pdf-zoom]");

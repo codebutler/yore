@@ -122,20 +122,19 @@ async function mountAppWindow(id: string, arg?: string): Promise<void> {
   // oxlint-disable-next-line typescript/consistent-type-assertions
   const host = await activePlatform().renderer.mountWindowHost(() => implicitlyWrap(App() as WidgetTree, id));
   const mine = listWindows().filter((w) => !before.has(w.instanceKey));
-  if (mine.length === 0) {
-    // A windowed launch that registered no window has nothing to tie the mount's
-    // lifetime to — dispose now so the reactive root + host div don't leak.
-    host.dispose();
-  } else {
-    // Tag each new window with the app id (task-button appPath lookup) and tie the
-    // mount owner's disposal to them: when this app's LAST window leaves the
-    // registry, dispose the Solid root so onCleanup runs (no leaked subscriptions/
-    // timers/tray icons) and the body-level shadow host is removed.
-    let remaining = mine.length;
-    for (const e of mine) {
-      e.appId = id;
-      e.onTeardown = () => { remaining -= 1; if (remaining <= 0) host.dispose(); };
-    }
+  // Tag each window registered AT MOUNT with the app id (task-button appPath
+  // lookup) and tie the mount owner's disposal to them: when this app's last
+  // such window leaves the registry, dispose the Solid root so onCleanup runs
+  // (no leaked subscriptions/timers/tray icons) and the body-level shadow host is
+  // removed. An app that registers its windows ASYNCHRONOUSLY (a reactive
+  // multi-window app like stickies, whose windows appear after a VFS load) has
+  // mine.length === 0 here, so its owner is NOT tied to a window and lives for
+  // the session — the full multi-window quit lifecycle (v1 maybeQuit: alive while
+  // a window/tray/service is tracked) is a later phase.
+  let remaining = mine.length;
+  for (const e of mine) {
+    e.appId = id;
+    e.onTeardown = () => { remaining -= 1; if (remaining <= 0) host.dispose(); };
   }
   // App() ran synchronously during the mount and registered its onOpen handler
   // (if any), so deliver the launch argument now, then clear the pending arg.

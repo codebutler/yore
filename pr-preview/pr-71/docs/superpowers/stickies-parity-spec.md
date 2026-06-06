@@ -84,6 +84,18 @@ New/Quit MENU (v1 opened a menu; the slice's tray click just makes a new sticky)
    subscribe / tray / the createNote→watch path one at a time until bodies drops to
    1), or instrument the body-Box realize. Then re-verify + re-add colour.
 
+   **Bisect progress (2026-06-06) — RULED OUT (each still bodies:2, frames:1):**
+   the dir-watch `subscribe` (disabled + single explicit reload → still 2) and
+   `addTrayIcon` (disabled → still 2). Combined with the probe results above
+   (reactive-list, full window+body spec, props, TextArea, key===instanceKey,
+   async/double set ALL clean) and the realizer instrumentation (ONE Window() SPEC
+   + ONE wireWindow per sticky), the double body-insert is NOT app-structural and
+   NOT reload-count. REMAINING suspect: the VFS init path (`reload`'s
+   `await listFiles()` + per-note `await readById` loop, `createNote`/`placement`).
+   NEXT IS WHITE-BOX: instrument the renderer's reactive-child insert + the Window
+   body-children realize to see why ONE window spec emits TWO body Boxes when
+   setNotes comes from that async-VFS reload (a plain-array set is clean).
+
 2. **No v1 pixel-diff was run** (Eric, 2026-06-06). The stickies/egg/calendar ports
    were FUNCTIONALLY live-verified but NOT checked with the PORT-COMPLETENESS GATE's
    three mechanical visual checks — computed pixel-overlay vs v1 at matched dims +

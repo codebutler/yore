@@ -27,6 +27,7 @@
 import { Box, Text } from "../primitives.ts";
 import { selectRecipe } from "../recipes/select.ts";
 import { resolveIconUrl } from "../recipes/icon.ts";
+import { dataAriaAttrs } from "../primitives/spec.ts";
 import type { ElementSpec, StyleObject } from "../types.ts";
 
 // The chevron-down-2 glyph — the exact pixelarticons SVG v1's `::after` masks.
@@ -52,6 +53,8 @@ export interface SelectProps {
   /** Fixed width (px); omit to size to the widest content. */
   width?: number;
   style?: StyleObject;
+  /** `data-*` selector hooks — forwarded to the button element (the query surface). */
+  [key: `data-${string}`]: string | undefined;
 }
 
 export function Select(props: SelectProps): ElementSpec {
@@ -93,6 +96,7 @@ export function Select(props: SelectProps): ElementSpec {
 
   return (
     <Box
+      {...dataAriaAttrs(props)}
       role="button"
       tabIndex={disabled ? -1 : 0}
       data-select=""

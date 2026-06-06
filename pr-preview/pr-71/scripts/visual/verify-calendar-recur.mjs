@@ -29,6 +29,9 @@ await page.locator("[data-cal-new]").first().click();
 await page.locator("[data-cal-editor]").first().waitFor({ timeout: 8000 });
 await page.getByPlaceholder("(no title)").first().fill("Standup");
 
+// The freq Select forwards its data-* hook to the DOM (audit #9: Select data-*).
+ok("the freq Select's data-cal-ed-freq hook reaches the DOM", await page.locator("[data-cal-ed-freq]").count() === 1, `count=${await page.locator("[data-cal-ed-freq]").count()}`);
+
 // Initially freq = none → no byday/ends rows.
 const bydayBefore = await page.locator("[data-cal-ed-byday]").count();
 ok("byday row hidden while freq is 'Does not repeat'", bydayBefore === 0, `count=${bydayBefore}`);

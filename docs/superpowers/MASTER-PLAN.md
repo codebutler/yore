@@ -97,7 +97,29 @@ covers today).
 
 ---
 
-## 3. WORK — Part A: RE-AUDIT every already-"ported" surface (DO THIS FIRST)
+## 2.6. Infra prerequisites — BUILD FIRST (Eric, 2026-06-06)
+
+Some surfaces can't reach full parity without platform/registry/boot infra that doesn't
+exist yet — and the per-surface workflow was *discarding* their partial progress every run
+(the stickies attempt got to 3.2% then was thrown away because the gate can't pass an
+infra-blocked surface). DECISION (Eric): **build the infra FIRST** (deliberate, gated, hand-
+built — it's entangled cross-file work, not a fan-out), then surfaces reach full parity in
+one clean pass. Blockers found so far (from the stickies audit; extend as other audits run):
+
+- [x] **Welcome-sticky boot seed** — DONE (2026-06-06). `js/runtime/boot/system-defaults.ts`
+  (v2 system-defaults, host-realm) seeds `/Home/Library/Stickies/Welcome` on first boot, called
+  from boot after `initVFS`. Took stickies 8% → 5.77%; welcome content + width now match v1.
+- [ ] **WM frame-ref API** — let an app compartment adjust its window's top/height on
+  activate/deactivate WITHOUT DOM (stickies' active-state 14px grow-up-on-focus; the residual
+  5.77%). Largest item — WM + window primitive + a pc-os capability (SES boundary). Do LAST.
+- [ ] **Registry `creates:` + desktop "New X"** — right-click "New Sticky" w/ cursor placement.
+- [ ] **URL-scheme dispatch (`openUrl`)** — app schemes + startup shim (mail/surf/collab too).
+- [ ] **`openFile(entry)` cross-app open** — open a file in its owning app (Filer + stickies).
+
+The stickies stash (`git stash@{0}`) holds banner + chrome-formula work to fold in once the
+WM frame-ref infra lands. Then stickies (and other infra-blocked surfaces) finish cleanly.
+
+## 3. WORK — Part A: RE-AUDIT every already-"ported" surface (after the infra prereqs)
 
 Eric: *"the workflow probably should run for everything already ported to v2 because a lot was
 probably missed."* Right — STATUS.md marks all 16 as "✅ parity" but that was never gated. Treat

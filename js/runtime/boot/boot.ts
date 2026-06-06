@@ -13,6 +13,7 @@ import { launchVisual, stopVisual, currentVisualId } from "/js/runtime/boot/laun
 import { openMenuAt } from "/js/runtime/menu/menu-host.tsx";
 import { loadChrome } from "/js/runtime/boot/load-chrome.ts";
 import { init as initVFS } from "/legacy/vfs/index.js";
+import { seedSystemDefaults } from "/js/runtime/boot/system-defaults.ts";
 import * as vfs from "/legacy/vfs/index.js";
 import { setAppsHost, type AppInfo, type TaskWindow } from "/js/runtime/capabilities/apps.ts";
 import { deliverOpen, setPendingArg, clearPendingArg } from "/js/runtime/capabilities/open-handlers.ts";
@@ -264,6 +265,9 @@ async function main(): Promise<void> {
   // abort boot — VFS-free apps (hello, calc) still run.
   try {
     await initVFS();
+    // First-boot defaults (welcome sticky, …) — idempotent per version key. After
+    // init so /Home exists; before the shell so seeded content is present at launch.
+    await seedSystemDefaults();
   } catch (err) {
     console.error("[boot] VFS init failed", err);
     paintFault("System fault: VFS init failed", describe(err), "#7a4a1f");

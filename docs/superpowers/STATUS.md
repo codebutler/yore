@@ -1,0 +1,132 @@
+# pc-ui v2 — STATUS (progress + work-left rollup)
+
+**The single "where are we" page.** Everything else in `docs/superpowers/` is a
+detailed reference (the master spec, per-phase plans, per-app parity audits); this
+is the thin index that says what is DONE, what is IN FLIGHT, and what REMAINS, and
+points at the detailed doc for each. Keep it current as a deliberate step when a
+surface ships — do NOT let it duplicate the per-app specs (link them instead).
+
+> Last refreshed: 2026-06-06. Branch `v2` → draft PR #71 → `main`. v1 lives in
+> `legacy/` (and on `origin/main`); the going-forward tree is `js/{runtime,chrome,apps,ui,platform}`.
+
+---
+
+## 1. Architecture — SETTLED (do not relitigate)
+
+- **Realms** (`#41`, done): `js/runtime/` = HOST (DOM allowed) · `js/ui/` = inert
+  ElementSpec + widgets (no-DOM) · `js/platform/dom/` = the DOM renderer ·
+  `js/chrome/` + `js/apps/` = no-DOM SES compartments · `legacy/` = v1 reference.
+- **Platform = a RENDERER for a small primitive set, nothing more** (the north
+  star — `v2-renderer-architecture.md`, memory `everything-floating-is-a-window`).
+  `Box→div, Text→span, TextInput→input, Image→img, Canvas→canvas, WebView→iframe,
+  Table→tanstack, Window→frame+our-chrome` + 4 host-I/O ops (measure / global
+  pointer-keyboard-viewport source / inject-global-style / mount-in-body-at-z).
+  The platform contract has collapsed to ONE handle-based `Platform` (`#69`/`#71`/`#76`).
+- **Floating surfaces are WINDOWS.** Dialog/menu/sheet/toast = inert `js/ui` spec +
+  agnostic `js/runtime` policy; `WindowingHost`/`InputHost`/`DialogHost`/`MenuHost`/
+  `VisualHost` live in the agnostic layer, never in `js/platform` (`#68`–`#76`).
+- **`.tsx` JSX everywhere; emotion-only; recipe() variants; tokens for color;
+  match v1 EXACTLY** (CLAUDE.md "pc-ui v2 — code conventions").
+
+The renderer/platform re-architecture (`#65`–`#76`) is **complete**: tag→kind rename,
+Window-as-primitive, one-handle contract, contract DOM-grandfather driven to zero.
+
+---
+
+## 2. SHIPPED
+
+### Apps (registered in `js/runtime/boot/app-registry.ts`, launch from Start menu)
+
+| App | Status | Notes / detailed doc |
+| --- | --- | --- |
+| **calc** | ✅ parity | physical keyboard + engine at full v1 parity. Reference for reactive form apps. |
+| **clock** | ✅ parity | analog Canvas + reactive digital/calendar. Reference for animated/canvas apps. |
+| **filer** | ✅ parity | PathBar + FolderView + Table list + Tree sidebar + Find. `filer-parity-audit.md`. Tail deferred: rename/drag-move (need pc-os/vfs rename/move). |
+| **text** | ✅ parity | CodeMirror editor, document-window chrome, new-doc-per-launch. `text-parity-audit.md`. Collab deferred (`#35`). |
+| **page** | ✅ shipped | rich-text document app. |
+| **mines** | ✅ shipped | (game — minesweeper). |
+| **tasks** | ✅ shipped | task list app. |
+| **glyphs** | ✅ shipped | icon browser (reads `img/icons/manifest.json` + attribution). |
+| **viewer** | ✅ shipped | PDF reader (`#77`, PdfView widget). Side-panel + find deferred (`#78`). |
+| **calendar** | ✅ parity | month/week/day/agenda + sidebar mini-month + category filter + editor + recurrence + tray badge (`#79`). `calendar-parity-audit.md` + `calendar-parity-spec.md`. Deferred (tracked): invites (`#35`), boot-minimized (`#33`), mobile. |
+| **stickies** | ✅ parity | multi-window, VFS-backed, geometry persist, color palette, ruled-paper + handwriting font. `stickies-parity-spec.md`. Deferred: active-only titlebar chrome variant, pin-to-desktop toggle, inline rename, vendor Comic Neue. |
+| **starfield** | ✅ shipped | screensaver/visual. |
+| **widget-gallery** | ✅ dev tool | pixel-parity harness app (PROTECTED — `keep-widget-parity-infra`). |
+
+Plus `egg` (tamagotchi) — **pure domain core ported** (`state/sim/lifecycle/sprites/
+actions` + 40 tests) but **PARKED** (game category; Eric: non-games first). Not registered.
+
+### System chrome — migrated to no-DOM compartments
+
+`js/chrome/`: **desktop** (`#45`), **taskbar** (`#47`), **start-menu** (`#48`).
+Window-manager → compartment + `pc-os/apps` capability (`#49`). Remaining chrome
+(menus/dialogs/popups host-realized) tracked as `#50` (see §3).
+
+### Capabilities (`js/runtime/capabilities/` — the `pc-os/*` surface)
+
+`apps, canvas, clipboard, dialog, documents, files, icons, keyboard, lifecycle,
+markdown, menu, open, overlay, pointer, session, storage, theme, time, tray, vfs,
+viewport, visual`. Shipped this session: **tray** (per-app, `c451b2d1`),
+**lifecycle.show** (`e432a221`), **vfs.readById/patchById** (`4e6bcbb7`),
+plus the Window **onGeometryChange** seam (P2, `c8d97309`) + **x/y restore** props
+(P3/P4, `3f0c8ecf`) + the app-mount **owner-dispose** fix (`22c3846f`).
+
+### Infra / tooling
+
+Parity tool (`/parity` page + `scripts/visual/parity.mjs` + `ref-v1.sh`), widget-parity
+harness, escape-e2e (ALL BLOCKED), oxlint promise + DOM-ban lints, committed-subset gate.
+
+---
+
+## 3. IN FLIGHT / REMAINING
+
+### Open harness tasks (the canonical "work left")
+
+| # | Task | Blocked-by | Detailed doc |
+| --- | --- | --- | --- |
+| `#27` | Bring v2 apps to v1 parity (per-app) — ongoing umbrella | `#39`,`#35` | per-app `*-parity-audit.md` |
+| `#33` | pc-os service gaps — unblock the next app tier | `#39`,`#50` | **`app-port-backlog.md`** (the cap-gap map) |
+| `#35` | Collab mock-transport harness (Phase-4 prep; unblocks Text/Paint share) | `#39` | phase-4 plan |
+| `#38` | Re-audit + fix NON-chrome surfaces (widgets, pc-os facades) to v1 parity | `#39`,`#33` | `v2-completeness-backlog.md` (stale-flagged; `#38` = regenerate it) |
+| `#39` | Migrate remaining system chrome to the renderer-agnostic arch | — | `wm-compartment-migration-plan.md`, `v2-renderer-architecture.md` |
+| `#50` | Menus + dialogs + popups → compartment-rendered (host realizer thin) | — | `menu-dialog-migration-plan.md`, `float-window-unification-plan.md` |
+| `#25` | Widget-gallery fixture-parity + visual-completeness audit | `#39`,`#33` | `plans/...widget-pixel-parity.md` |
+| `#78` | Viewer side panel + find (the `#77` deferrals) | — | `viewer-parity-audit.md` |
+
+### Remaining v1 apps to port (ranked)
+
+**`docs/superpowers/app-port-backlog.md` is the authoritative list** — 18 recon'd
+apps grouped into Tier 1/2/3 by which capability gap blocks them, with a Phase A–E
+execution order. Highest-leverage missing caps (each unblocks several apps):
+`pc-os/audio` (≈6 apps), `pc-os/network` (≈7), `pc-os/identity`+crypto (≈6), plus
+collab, wren, bus, media, pixel-canvas (Paint), processes. **Games are parked until
+non-game apps are done** (Eric).
+
+### Per-app deferrals (tracked, not lost)
+
+Filer rename/drag-move · Text collab · Calendar invites/boot-minimized/mobile ·
+Stickies active-only-titlebar/pin/inline-rename/Comic-Neue · Viewer side-panel/find ·
+calc cross-app scripting verbs (`#33`) + mobile layout. Each is logged in its
+per-app parity spec/audit with a named unblock.
+
+---
+
+## 4. The canonical detailed docs (this page just indexes them)
+
+- **Master spec** (the complete intended project — 63 widgets / 31 services / 52
+  apps): `specs/2026-05-31-pc-ui-v2-design.md`.
+- **Per-phase task lists**: `plans/2026-05-31-pc-ui-v2-phase-0..8-*.md`.
+- **Remaining-apps backlog + cap-gap map**: `app-port-backlog.md`.
+- **Per-surface gap audit vs v1** (2026-06-01 snapshot, partly stale — `#38`
+  regenerates): `v2-completeness-backlog.md`.
+- **Per-app parity** (spec = the v1→v2 contract; audit = the evidence pass):
+  `{stickies,calendar}-parity-spec.md`, `{filer,text,calendar,taskbar,chrome,viewer}-parity-audit.md`.
+- **Architecture / renderer**: `v2-renderer-architecture.md`,
+  `platform-rearchitecture-plan.md`, `adding-a-renderer-or-platform.md`.
+- **Accidental-improvements log** (v2-only behavior to remove-for-parity or
+  deliberately keep): `v2-accidental-improvements.md`.
+- **Code-quality audit + review**: `v2-code-quality-audit.md`, `v2-code-review-2026-06.md`.
+- **Process**: `port-parity-audit-procedure.md` (run before any port is "done").
+
+> The live per-session task list (`#21`–`#79`) is tracked in the harness, not
+> committed. This page is the committed mirror of its open items (§3).

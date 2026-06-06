@@ -29,12 +29,17 @@ const chipCount = (label) => page.evaluate((l) => {
 await page.locator("[data-cal-new]").first().click();
 const editorOpened = await page.locator("[data-cal-editor]").first().waitFor({ timeout: 8000 }).then(() => true).catch(() => false);
 ok("New opens the event editor dialog", editorOpened);
+await page.waitForTimeout(300);
+// Category interactions are scoped to the dialog — the sidebar's category filter
+// also shows "Personal"/"Work" labels (behind the modal scrim), so an unscoped
+// getByText would match those instead.
+const editor = page.locator("[data-cal-editor]");
 
 // 2. The category Select (reactive slot) updates its label when picked.
 const catBefore = await page.evaluate(() => globalThis.__pcBoot.winRoot("[data-cal-editor]")?.querySelector("[data-cal-editor]")?.textContent ?? "");
 ok("editor seeds the default category (Personal)", catBefore.includes("Personal"), `body has Personal: ${catBefore.includes("Personal")}`);
 // Open the category select + pick Work via the real menu.
-await page.getByText("Personal", { exact: true }).first().click();
+await editor.getByText("Personal", { exact: true }).first().click();
 await page.waitForTimeout(200);
 const workItem = page.getByRole("menuitem", { name: "Work" }).first();
 const menuOpened = await workItem.waitFor({ timeout: 4000 }).then(() => true).catch(() => false);

@@ -7,4 +7,6 @@ export const manifest = {
   icon: "px-calendar-2",
   kind: "app" as const,
   category: "tool" as const,
+  description: "Calendar with events and reminders.",
+  keywords: ["calendar", "schedule", "events", "dates", "agenda", "appointments", "ical"],
 };

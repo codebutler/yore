@@ -71,6 +71,11 @@ for (let i = 0; i < 24; i++) { after = await progressText(); if (after !== befor
 ok("Play advances frames over time (pc-os/time scheduler)", advanced, `"${before}" → "${after}"`);
 await page.locator("[data-flick-play]").first().click(); // pause
 
+// Capture the rendered window (warm state — the frame is up, so this is reliable
+// where a cold-boot capture races the SW + 2MB asset fetch). flick is the only
+// window (singleton key "singleton:Flick"), so select the generic window frame.
+await page.locator("[data-wm-key]").first().screenshot({ path: "scripts/visual/flick.png" }).catch((e) => console.log("  [screenshot]", String(e).slice(0, 80)));
+
 console.log(`\n${pass} pass, ${fail} fail`);
 await browser.close();
 process.exit(fail ? 1 : 0);

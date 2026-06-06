@@ -22,8 +22,11 @@ import { readBytes, stat } from "pc-os/vfs";
 import { pickPath } from "pc-os/files";
 import { alertDialog } from "pc-os/dialog";
 import { openMenu } from "pc-os/menu";
+import { timeout } from "pc-os/time";
 import { pushWindowHandler, isTextInput, type KeyEvent } from "pc-os/keyboard";
 import { nextZoom, parsePageInput, formatZoom, ZOOM_PRESETS } from "./zoom-util.ts";
+import { ViewerSidebar } from "./sidebar.tsx";
+import type { ViewerTab } from "./sidebar.tsx";
 
 const TITLE = "Viewer";
 const WIN_KEY = `singleton:${TITLE}`;
@@ -48,6 +51,8 @@ const BTN_ICON: StyleObject = { width: "14px", height: "14px" };
 const PAGE_INPUT_STYLE: StyleObject = { width: "3.2em", textAlign: "center", border: "1px solid rgb(var(--c-fg) / 0.3)", borderRadius: "3px", padding: "2px 4px" };
 const PAGE_TOTAL_STYLE: StyleObject = { opacity: 0.7, marginRight: "2px", whiteSpace: "nowrap" };
 const VIEW_WRAP_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", position: "relative" };
+// v1 .viewer-main — the sidebar + page-scroll row.
+const MAIN_ROW_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", display: "flex" };
 const OVERLAY_STYLE: StyleObject = { position: "absolute", inset: "0", zIndex: "5", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "12px", background: "var(--bg-window)", color: "rgb(var(--c-fg) / 0.7)" };
 // v1 .viewer-open-btn (style.css:243-252) — full-opacity fg over the container dim.
 const OPEN_BTN_STYLE: StyleObject = { padding: "6px 16px", background: "var(--bg-button)", color: "rgb(var(--c-fg))", border: "1px solid rgb(var(--c-fg) / 0.35)", borderRadius: "4px", cursor: "var(--cursor-pointer)", "&:hover": { background: "rgb(var(--c-accent) / 0.15)" } };
@@ -70,6 +75,16 @@ export function App() {
   const [pageFieldVal, setPageFieldVal] = createSignal("1");
   let fieldFocused = false;
   let typed = "1";
+  // Side panel (v1 starts with it open).
+  const [sidebarOpen, setSidebarOpen] = createSignal(true);
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  const [activeTab, setActiveTab] = createSignal("thumbs" as ViewerTab);
+  let focusSearch: (() => void) | null = null;
+  function openFind(): void {
+    setSidebarOpen(true);
+    setActiveTab("search");
+    timeout(0, () => focusSearch?.());
+  }
 
   let pdf: PdfViewController | null = null;
 
@@ -160,6 +175,7 @@ export function App() {
     if (isTextInput(e) || !hasDoc()) return false;
     if (e.altKey) return false;
     if (e.ctrlKey || e.metaKey) {
+      if (e.key === "f" || e.key === "F") { openFind(); return true; }
       if (e.key === "+" || e.key === "=") { zoomStep(1); return true; }
       if (e.key === "-") { zoomStep(-1); return true; }
       return false;
@@ -186,7 +202,7 @@ export function App() {
         <Icon name={glyph} style={BTN_ICON} />
       </Box>
     );
-    spec.host = { ...spec.host, tooltip: { text: `${label} (${keyHint})` } };
+    spec.host = { ...spec.host, tooltip: { text: keyHint ? `${label} (${keyHint})` : label } };
     return spec;
   };
 
@@ -224,6 +240,8 @@ export function App() {
     <Window title={TITLE} label={() => basename(path())} width={880} height={680} minWidth={480} minHeight={360} singleton captureKeyboard bodyPadding={0}>
       <Box style={BODY_STYLE}>
         <Toolbar style={TOOLBAR_STYLE}>
+          {toolBtn("list-box", "Show / hide panel", "", "sidebar", () => setSidebarOpen(!sidebarOpen()))}
+          <Box style={DIVIDER_STYLE} />
           {toolBtn("chevron-up", "Previous page", "↑", "prev", () => goToPage(curPage() - 1))}
           {() => pageInputSlot()}
           <Text style={PAGE_TOTAL_STYLE}>{() => `of ${numPages()}`}</Text>
@@ -233,27 +251,40 @@ export function App() {
           {() => zoomSelectSlot()}
           {toolBtn("plus", "Zoom in", "+", "zoom-in", () => zoomStep(1))}
           <Box style={SPACER_STYLE} />
+          {toolBtn("search", "Find", "Ctrl/⌘+F", "find", () => openFind())}
         </Toolbar>
-        <Box style={VIEW_WRAP_STYLE}>
-          <PdfView
-            textLayer
-            controllerRef={(c: PdfViewController) => { pdf = c; }}
-            onPageChange={(n: number) => { setCurPage(n); if (!fieldFocused) setPageFieldVal(String(n)); }}
-            onScaleChange={(s: number) => setScale(s)}
-            onError={(m: string) => { setErrorMsg(`Couldn't open this PDF — ${m}`); setHasDoc(false); }}
+        <Box style={MAIN_ROW_STYLE}>
+          <ViewerSidebar
+            open={sidebarOpen}
+            activeTab={activeTab}
+            onTab={setActiveTab}
+            pageCount={numPages}
+            currentPage={curPage}
+            goToPage={goToPage}
+            controller={() => pdf}
+            registerSearchFocus={(f) => { focusSearch = f; }}
           />
-          {() => !hasDoc() && !loading() ? (
-            <Box style={OVERLAY_STYLE}>
-              <Text>{() => errorMsg() ?? "No document open"}</Text>
-              <Box role="button" aria-label="Open PDF" data-viewer-open style={OPEN_BTN_STYLE} onClick={() => void openViaPicker()}>Open PDF…</Box>
-            </Box>
-          ) : null}
-          {() => loading() ? (
-            <Box style={OVERLAY_STYLE}>
-              <progress style={{ width: "180px" }} />
-              <Text>Opening…</Text>
-            </Box>
-          ) : null}
+          <Box style={VIEW_WRAP_STYLE}>
+            <PdfView
+              textLayer
+              controllerRef={(c: PdfViewController) => { pdf = c; }}
+              onPageChange={(n: number) => { setCurPage(n); if (!fieldFocused) setPageFieldVal(String(n)); }}
+              onScaleChange={(s: number) => setScale(s)}
+              onError={(m: string) => { setErrorMsg(`Couldn't open this PDF — ${m}`); setHasDoc(false); }}
+            />
+            {() => !hasDoc() && !loading() ? (
+              <Box style={OVERLAY_STYLE}>
+                <Text>{() => errorMsg() ?? "No document open"}</Text>
+                <Box role="button" aria-label="Open PDF" data-viewer-open style={OPEN_BTN_STYLE} onClick={() => void openViaPicker()}>Open PDF…</Box>
+              </Box>
+            ) : null}
+            {() => loading() ? (
+              <Box style={OVERLAY_STYLE}>
+                <progress style={{ width: "180px" }} />
+                <Text>Opening…</Text>
+              </Box>
+            ) : null}
+          </Box>
         </Box>
         <Statusbar selectable>
           <Text data-viewer-status>{() => hasDoc() ? `Page ${curPage()} of ${numPages()}` : "—"}</Text>

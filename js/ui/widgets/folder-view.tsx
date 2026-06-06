@@ -9,11 +9,11 @@
 // Faithful port of v1's icon-grid body (js/folder-view.js + css/cb-folder-view.css):
 // folders-first alpha sort, 80px tiles (glyph over name), accent-wash + dashed
 // outline selection, shift-range + cmd/ctrl multi-select; list mode is a Table.
-import { Box, Text, Image } from "/js/ui/primitives.ts";
+import { Box, Text, Image, Input } from "/js/ui/primitives.ts";
 import { Icon } from "/js/ui/widgets/icon.tsx";
 import { Table, type TableColumn } from "/js/ui/widgets/table.tsx";
 import { formatBytes } from "/js/lib/util/format.ts";
-import type { ElementSpec, StyleObject, WidgetTree, DragPayload } from "/js/ui/types.ts";
+import type { ElementSpec, StyleObject, WidgetTree, DragPayload, BoxHandle } from "/js/ui/types.ts";
 import { DRAG_PATH_MIME } from "/js/ui/dnd.ts";
 
 // A composed glyph descriptor — the shape pc-os/vfs glyphForEntry returns: a
@@ -67,6 +67,21 @@ export interface FolderViewProps {
   // Fires when VFS paths (DRAG_PATH_MIME) are dropped onto a FOLDER tile — the
   // host moves the dropped items into `target`.
   onDropEntry?: (target: FolderEntry, paths: string[]) => void;
+  // ── Inline rename (CONTROLLED, like `selected`) ──────────────────────────────
+  // The path of the entry currently being renamed, or null. The grid reads this
+  // (so it re-renders when a rename starts/ends) and renders an input in place of
+  // that entry's name label. The host owns the trigger (F2 / context-menu Rename).
+  renamingPath?: () => string | null;
+  // The in-flight edit text. Read ONLY at input (re)mount — never by the grid slot
+  // — so typing updates it WITHOUT re-rendering the grid, yet a repaint (e.g. a VFS
+  // `subscribe` tick) re-mounts the input with the latest value preserved.
+  renameValue?: () => string;
+  // Each keystroke → the host updates `renameValue`.
+  onRenameInput?: (value: string) => void;
+  // Enter / blur → commit (the host reads `renameValue`, calls vfs rename, clears).
+  onRenameCommit?: () => void;
+  // Escape → cancel (the host clears `renamingPath`, no rename).
+  onRenameCancel?: () => void;
   // Extra style merged onto the grid container (e.g. an explicit height).
   style?: StyleObject;
 }
@@ -136,6 +151,20 @@ const NAME_STYLE: StyleObject = {
   maxWidth: "76px",
   lineHeight: "1.1",
 };
+// Inline-rename input — replaces the tile/list name label while a rename is in
+// flight (v1 .cb-tile-rename). Sized to the label box so the tile doesn't reflow.
+const RENAME_INPUT_STYLE: StyleObject = {
+  width: "76px",
+  textAlign: "center",
+  font: "inherit",
+  padding: "0 1px",
+  border: "1px solid rgb(var(--c-accent) / 0.7)",
+  background: "var(--bg-input)",
+  color: "rgb(var(--c-fg))",
+  borderRadius: "0",
+  boxSizing: "border-box",
+};
+const RENAME_INPUT_LIST_STYLE: StyleObject = { ...RENAME_INPUT_STYLE, width: "180px", textAlign: "left" };
 
 // Render a glyph descriptor (the host-resolved entry.glyph). Faithful port of
 // v1's paintGlyph layering: a px-class string → Icon; a `{ img }` / `{ avatarImg }`
@@ -234,6 +263,45 @@ export function FolderView(props: FolderViewProps): ElementSpec {
     props.onSelectionChange?.(cur);
   };
 
+  // True when THIS entry is the one being inline-renamed (controlled by the host).
+  const isRenaming = (entry: FolderEntry): boolean => (props.renamingPath?.() ?? null) === entry.path;
+
+  // Focus + select the rename input once it's CONNECTED. controllerRef fires during
+  // realize() — before the reconciler inserts the element — so an immediate focus()
+  // is a no-op (and dynamic `autofocus` doesn't fire in Chromium). A microtask lands
+  // right after the synchronous reactive insert, when el.focus() takes effect (v1
+  // used setTimeout(0); compartments have no host timers, so a resolved-promise
+  // microtask is the realm-safe equivalent).
+  const focusRenameInput = async (h: BoxHandle): Promise<void> => {
+    await Promise.resolve();
+    h.focus();
+    h.select();
+  };
+
+  // The inline-rename input that replaces an entry's name label (v1 .cb-tile-rename).
+  // `value` is read from the host `renameValue` at every (re)mount — so a grid
+  // repaint mid-edit re-mounts the input with the typed text preserved — and the
+  // controllerRef re-focuses + selects on each mount. Enter/blur commit, Escape
+  // cancels (host-owned). No wrapper element: the tile's own onClick/onDoubleClick
+  // are guarded on isRenaming (below), so editing the name never re-selects the
+  // tile or opens the entry — and there's no stray container to orphan on swap-out.
+  const renameInput = (entry: FolderEntry, listMode: boolean): ElementSpec => (
+    <Input
+      data-rename-input={entry.path}
+      value={props.renameValue?.() ?? (entry.label || entry.name)}
+      autofocus
+      spellcheck="false"
+      controllerRef={(h: BoxHandle) => { void focusRenameInput(h); }}
+      onInput={(v: string) => props.onRenameInput?.(v)}
+      onKeyDown={(e: KeyboardEvent) => {
+        if (e.key === "Enter") { e.preventDefault(); props.onRenameCommit?.(); }
+        else if (e.key === "Escape") { e.preventDefault(); props.onRenameCancel?.(); }
+      }}
+      onBlur={() => props.onRenameCommit?.()}
+      style={listMode ? RENAME_INPUT_LIST_STYLE : RENAME_INPUT_STYLE}
+    />
+  );
+
   function tile(entry: FolderEntry, isSel: boolean): ElementSpec {
     // A folder (or folder-aliasing) tile accepts dropped VFS paths so files can
     // be moved into it. Wired only when the host opted in (onDropEntry) and the
@@ -243,17 +311,23 @@ export function FolderView(props: FolderViewProps): ElementSpec {
     // an unselected tile) are set directly on the tile Box JSX.
     return (
       <Box
+        key={entry.path}
         style={TILE_STYLE}
         data-path={entry.path}
         data-type={entry.type}
         data-selected={isSel ? "" : undefined}
         // stopPropagation so the grid's empty-area click/menu doesn't also fire.
+        // While this tile is being inline-renamed, its click/dblclick are inert so
+        // clicking the input to position the caret (or dblclicking to select a word)
+        // doesn't re-select the tile or open the entry.
         onClick={(e: MouseEvent) => {
           e.stopPropagation();
+          if (isRenaming(entry)) return;
           onTileClick(entry, e);
         }}
         onDoubleClick={(e: MouseEvent) => {
           e.stopPropagation();
+          if (isRenaming(entry)) return;
           props.onOpen?.(entry);
         }}
         onContextMenu={(e: MouseEvent) => {
@@ -268,20 +342,25 @@ export function FolderView(props: FolderViewProps): ElementSpec {
         } : undefined}
       >
         <Box style={GLYPH_BOX}>{glyphChild(entry)}</Box>
-        <Text style={NAME_STYLE}>{entry.label || entry.name}</Text>
+        {/* Reactive name slot: keyed tiles are REUSED across re-renders (their
+            content isn't re-evaluated), so the label↔input swap must be its own
+            accessor child that re-runs when renamingPath() flips. */}
+        {() => (isRenaming(entry) ? renameInput(entry, false) : <Text style={NAME_STYLE}>{entry.label || entry.name}</Text>)}
       </Box>
     );
   }
 
-  // ICON grid — re-renders when entries() or selected() change (the insert slot
-  // re-runs this). Full rebuild matches v1's refresh repaint.
-  const iconGrid = (): ElementSpec => {
-    const rows = list();
-    const sel = props.selected();
-    return (
-      <Box style={GRID_STYLE}>{rows.map((entry) => tile(entry, sel.has(entry.path)))}</Box>
-    );
-  };
+  // ICON grid — a STABLE container Box whose tiles are a reactive keyed-array child
+  // (`key={entry.path}` on each tile). Reading entries()/selected()/renamingPath()
+  // INSIDE this accessor (the latter via tile → isRenaming) re-runs only the tile
+  // list, and the keyed reconcile reuses/moves/removes tiles by path — so a rename
+  // or selection change doesn't rebuild the whole grid (which orphaned the rename
+  // input's wrapper node and split dblclicks across the rebuild).
+  const iconGrid = (): ElementSpec => (
+    <Box style={GRID_STYLE}>
+      {() => list().map((entry) => tile(entry, props.selected().has(entry.path)))}
+    </Box>
+  );
 
   // LIST view — a Table (Name glyph+label / Kind / Size / Modified), matching
   // v1 buildListBody. Row click selects (multi via the event modifiers, same as
@@ -309,7 +388,7 @@ export function FolderView(props: FolderViewProps): ElementSpec {
           >
             {glyphChild(r, 18)}
           </Box>
-          <Text>{r.label || r.name}</Text>
+          {() => (isRenaming(r) ? renameInput(r, true) : <Text>{r.label || r.name}</Text>)}
         </Box>
       ),
     },

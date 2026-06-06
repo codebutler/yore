@@ -219,6 +219,10 @@ export interface BoxHandle {
   releasePointerCapture(pointerId: number): void;
   focus(opts?: FocusOptions): void;
   blur(): void;
+  /** Select all text in a text input/textarea (no-op otherwise). Safe: acts on
+   *  the element's own selection and returns void — used to select-all when an
+   *  inline-rename input opens (matches v1 startInlineRename's input.select()). */
+  select(): void;
   scrollIntoView(opts?: ScrollIntoViewOptions): void;
   getBoundingClientRect(): DOMRect;
   /** Set a CSS inline style property by name. Safe: applies only CSS string values, never DOM nodes. */

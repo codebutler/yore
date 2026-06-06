@@ -18,7 +18,7 @@ import { Window, Box, Statusbar, FolderView, PathBar, Icon, Text } from "pc-ui";
 import { createSignal, createEffect, onCleanup } from "solid";
 import type { FolderEntry, ElementSpec } from "pc-ui";
 import { openContextMenu } from "pc-os/menu";
-import { mkdir, moveToTrash, move, stat, isWritablePath, list, subscribe, glyphForEntry } from "pc-os/vfs";
+import { mkdir, moveToTrash, move, rename, stat, isWritablePath, list, subscribe, glyphForEntry } from "pc-os/vfs";
 import { pushWindowHandler, isTextInput, type KeyEvent } from "pc-os/keyboard";
 import { promptDialog, confirmDialog } from "pc-os/dialog";
 import { get as getPref, set as setPref } from "pc-os/storage";
@@ -176,11 +176,27 @@ export function App() {
   // Arrow-key tile nav + Space/Quick Look are separate rows (the latter is
   // pc-os-blocked on a Quick Look host surface).
   const onKey = (e: KeyEvent): boolean => {
+    // While an inline rename is in flight, the rename input owns the keyboard
+    // (Enter commits, Escape cancels — handled on the input itself). Ignore ALL
+    // window accelerators so the committing Enter doesn't ALSO open the renamed
+    // file in its owning app (the broker fires in capture phase, before the input
+    // clears renamingPath, so this guard still sees the active rename).
+    if (renamingPath()) return false;
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === "f" || e.key === "F")) {
       find.open();
       return true;
     }
     if (isTextInput(e)) return false;
+    // F2 — inline-rename the single selected entry (v1 index.js rename accelerator).
+    if (e.key === "F2" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      const paths = sel();
+      if (paths.size !== 1) return false;
+      let only: string | null = null;
+      for (const p of paths) { only = p; break; }
+      if (!only) return false;
+      startRename(only);
+      return true;
+    }
     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       const paths = sel();
       if (paths.size !== 1) return false;
@@ -275,6 +291,40 @@ export function App() {
     }
   };
 
+  // ── Inline rename (v1 startInlineRename) ─────────────────────────────────────
+  // FolderView is the editable surface: `renamingPath` (a signal) drives which
+  // entry shows an input; `renameVal` is a PLAIN let (not a signal) so the input's
+  // value read at (re)mount creates no reactive dep — typing updates it without
+  // re-rendering the grid, yet a VFS-subscribe repaint re-mounts the input with the
+  // typed text preserved. Commit is guarded on `renamingPath` being non-null so the
+  // input's blur (which fires right after Enter/Escape clear it) is a no-op.
+  const [renamingPath, setRenamingPath] = createSignal<string | null>(null);
+  let renameVal = "";
+  const startRename = (p: string): void => {
+    const entry = fentries().find((e) => e.path === p);
+    if (!entry || !isWritablePath(p)) return;
+    renameVal = entry.label || entry.name;
+    setRenamingPath(p);
+  };
+  const commitRename = (): void => {
+    const p = renamingPath();
+    if (!p) return; // already committed/cancelled (re-entrant blur after Enter/Escape)
+    setRenamingPath(null); // clear FIRST so the unmount-blur below no-ops
+    const entry = fentries().find((e) => e.path === p);
+    const next = renameVal.trim();
+    if (!entry || !next || next === (entry.label || entry.name)) return; // no-op rename
+    const dir = parentOf(p);
+    const dst = (dir === "/" ? "" : dir) + "/" + next;
+    void (async () => {
+      try {
+        await rename(p, dst);
+      } catch (err) {
+        console.error("[filer] rename failed", err);
+      }
+    })();
+  };
+  const cancelRename = (): void => { setRenamingPath(null); };
+
   const bgMenu = (x: number, y: number): void => {
     // New Folder is the only background action this slice, and it only makes sense
     // where the current folder is writable — at the read-only root (the mount list:
@@ -298,6 +348,10 @@ export function App() {
     ];
     const canNewFolder = isWritablePath(path());
     const canTrash = isWritablePath(entry.path);
+    // Rename needs the entry to be writable (same gate as Trash); v1 offers it in
+    // the entry menu + on F2.
+    if (canTrash) items.push({ separator: true });
+    if (canTrash) items.push({ label: "Rename", icon: "px-edit", onSelect: () => startRename(entry.path) });
     if (canNewFolder || canTrash) items.push({ separator: true });
     if (canNewFolder) items.push({ label: "New Folder", icon: "px-folder-plus", onSelect: () => void newFolder() });
     if (canTrash) items.push({ label: "Move to Trash", icon: "px-trash", onSelect: () => void trashEntry(entry) });
@@ -473,6 +527,11 @@ export function App() {
             onDropEntry={(target: FolderEntry, paths: string[]) => {
               void moveIntoFolder(target.path, paths);
             }}
+            renamingPath={() => renamingPath()}
+            renameValue={() => renameVal}
+            onRenameInput={(v: string) => { renameVal = v; }}
+            onRenameCommit={() => commitRename()}
+            onRenameCancel={() => cancelRename()}
           />
         </Box>
         <Statusbar selectable>

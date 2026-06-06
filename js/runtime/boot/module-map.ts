@@ -33,6 +33,7 @@ import * as pcosTray from "/js/runtime/capabilities/tray.ts";
 import * as pcosAssets from "/js/runtime/capabilities/assets.ts";
 import * as pcosAudio from "/js/runtime/capabilities/audio.ts";
 import * as pcosIdentity from "/js/runtime/capabilities/identity.ts";
+import * as pcosBus from "/js/runtime/capabilities/bus.ts";
 
 // The require-resolution map the app Compartment sees. Specifier → a host
 // module namespace. Host-instantiated: the compartment shares the host's ONE
@@ -87,6 +88,10 @@ export function buildModuleMap(appId: string): Record<string, object> {
     // screen name/profile/prefs + sign/verify/deriveBits over Uint8Array. The
     // Ed25519/X25519 private CryptoKeys stay host-side, never crossing (#18).
     "pc-os/identity": pcosIdentity,
+    // In-process pub/sub + properties (on/emit/property). GLOBAL (v1 parity) for
+    // cross-window state sync; every payload is structured-cloned to inert data
+    // host-side so no live cross-realm reference crosses between compartments.
+    "pc-os/bus": pcosBus,
     "pc-os/storage": createStorage(appId),
     // Per-app lifecycle: quit() closes THIS app's own windows (v1 requestQuit);
     // onBeforeQuit/onPageHide are still no-ops (full lifecycle is a later phase).

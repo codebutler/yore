@@ -83,9 +83,12 @@ export interface PdfViewProps {
 
 const MAX_DPR = 2;
 const RENDER_MARGIN = "150% 0px";
-const MIN_SCALE = 0.25;
-const MAX_SCALE = 4;
+// Match v1 viewer-util.js MIN_SCALE/MAX_SCALE so the full zoom range (incl. the
+// ZOOM_STEPS 6× stop + the 0.1 floor) is reachable — not a narrowed [0.25,4].
+const MIN_SCALE = 0.1;
+const MAX_SCALE = 10;
 const FIT_PAD = 24;
+const REFIT_DEBOUNCE_MS = 120;
 
 // The vendored bundle + its lazily-fetched worker/decoders/fonts/ICC sit under
 // vendor/pdfjs/; resolve them off this module's URL so paths work under any base.
@@ -281,9 +284,12 @@ function buildPdfView(
     renderTasks.set(idx, task);
     try {
       await task.promise;
-    } catch {
+    } catch (e) {
       renderTasks.delete(idx);
       slot.dataset["state"] = "";
+      // A cancelled render (scale/doc change) is expected; surface anything else
+      // (v1 index.js:421 logs non-cancellation render errors).
+      if (e instanceof Error && e.name !== "RenderingCancelledException") console.warn("[viewer] render", idx, e);
       return;
     }
     renderTasks.delete(idx);
@@ -336,10 +342,11 @@ function buildPdfView(
     return Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
   }
 
+  // Unconditional (v1 index.js:582-589): the guard lives in updateCurrentPage /
+  // the controller, so re-navigating to the current page still fires onPageChange
+  // and refreshes the page field.
   function setCurrentPage(idx1: number): void {
-    const clamped = Math.max(1, Math.min(numPages, idx1));
-    if (clamped === current) return;
-    current = clamped;
+    current = Math.max(1, Math.min(numPages, idx1));
     props.onPageChange?.(current);
   }
 
@@ -356,7 +363,7 @@ function buildPdfView(
       if (d < bestD) { bestD = d; best = i; }
       if (r.top > root.bottom) break;
     }
-    setCurrentPage(best + 1);
+    if (best + 1 !== current) setCurrentPage(best + 1); // v1 index.js:624 guard
   }
 
   const onScroll = (): void => {
@@ -368,8 +375,17 @@ function buildPdfView(
   };
   scroll.addEventListener("scroll", onScroll, { passive: true });
 
+  // Re-fit on container resize, debounced 120ms (v1 index.js:543-545 scheduleFit)
+  // so a drag-resize doesn't re-render every page on every intermediate width.
+  let refitTimer = 0;
   if (typeof ResizeObserver !== "undefined") {
-    resizeObserver = new ResizeObserver(() => { if (fitMode && pdf) applyScale(); });
+    resizeObserver = new ResizeObserver(() => {
+      if (refitTimer) (win ?? globalThis).clearTimeout(refitTimer);
+      refitTimer = (win ?? globalThis).setTimeout(() => {
+        refitTimer = 0;
+        if (fitMode && pdf) applyScale();
+      }, REFIT_DEBOUNCE_MS);
+    });
     resizeObserver.observe(scroll);
   }
 
@@ -442,7 +458,7 @@ function buildPdfView(
       const idx = Math.max(1, Math.min(numPages, Math.floor(page))) - 1;
       const slot = slots[idx];
       if (!slot) return;
-      slot.scrollIntoView({ behavior: "auto", block: "start" });
+      slot.scrollIntoView({ behavior: "smooth", block: "start" }); // v1 goToPage smooth default
       setCurrentPage(idx + 1);
     },
     scale: () => scale,
@@ -455,6 +471,7 @@ function buildPdfView(
     scroll.removeEventListener("scroll", onScroll);
     resizeObserver?.disconnect();
     resizeObserver = null;
+    if (refitTimer) { (win ?? globalThis).clearTimeout(refitTimer); refitTimer = 0; }
     teardownDoc();
     try { loadingTask?.destroy(); } catch { /* best effort */ }
     loadingTask = null;

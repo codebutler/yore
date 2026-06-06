@@ -15,8 +15,8 @@
 // not surfaced through load() yet); and launching straight onto a file
 // (openFile(entry)) — needs the cross-app launch-argument seam v2 lacks, so
 // Viewer opens empty and the user picks.
-import { Window, Box, Text, Input, Toolbar, Statusbar, Select, Icon, Button, PdfView } from "pc-ui";
-import type { StyleObject, SelectOption, PdfViewController } from "pc-ui";
+import { Window, Box, Text, Input, Toolbar, Statusbar, Select, Icon, PdfView } from "pc-ui";
+import type { StyleObject, SelectOption, PdfViewController, ElementSpec, BoxHandle } from "pc-ui";
 import { createSignal, onCleanup } from "solid";
 import { readBytes, stat } from "pc-os/vfs";
 import { pickPath } from "pc-os/files";
@@ -34,19 +34,24 @@ function basename(p: string | null): string {
   return parts[parts.length - 1] || TITLE;
 }
 
-const BODY_STYLE: StyleObject = { width: "100%", height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", background: "var(--bg-window)" };
+const BODY_STYLE: StyleObject = { width: "100%", height: "100%", minHeight: "0", boxSizing: "border-box", display: "flex", flexDirection: "column", background: "var(--bg-window)" };
 const TOOLBAR_STYLE: StyleObject = { gap: "2px" };
 const DIVIDER_STYLE: StyleObject = { alignSelf: "stretch", width: "1px", margin: "4px 3px", background: "rgb(var(--c-fg) / 0.2)" };
 const SPACER_STYLE: StyleObject = { flex: "1 1 auto" };
-// v1 .viewer-btn — min-width 28px on the shared toolbar-button base.
-const BTN_STYLE: StyleObject = { display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: "28px", height: "24px", borderRadius: "2px", cursor: "var(--cursor-pointer)", color: "rgb(var(--c-fg) / 0.8)", "&:hover": { background: "rgb(var(--c-accent) / 0.12)", color: "rgb(var(--c-accent))" } };
+// v1 .viewer-btn — min-width 28px on the shared toolbar-button base. The Toolbar
+// recipe's `& > [role=button]{min-width:0}` (0,2,0) outranks a single class, so
+// the 28px floor rides a triple-`&` selector (0,3,0) to win.
+const BTN_STYLE: StyleObject = { display: "inline-flex", alignItems: "center", justifyContent: "center", height: "24px", borderRadius: "2px", cursor: "var(--cursor-pointer)", color: "rgb(var(--c-fg) / 0.8)", "&:hover": { background: "rgb(var(--c-accent) / 0.12)", color: "rgb(var(--c-accent))" }, "&&&": { minWidth: "28px" } };
 const BTN_ICON: StyleObject = { width: "14px", height: "14px" };
-// v1 .viewer-page-input — 3.2em, centred (the Input base supplies bg/border/padding).
-const PAGE_INPUT_STYLE: StyleObject = { width: "3.2em", textAlign: "center" };
-const PAGE_TOTAL_STYLE: StyleObject = { opacity: 0.7, marginRight: "2px", whiteSpace: "nowrap", alignSelf: "center" };
+// v1 .viewer-page-input — 3.2em / centred / fg-token border / 3px radius / 2px 4px
+// padding (overrides the Input base's accent border + 4px 6px padding + no radius).
+const PAGE_INPUT_STYLE: StyleObject = { width: "3.2em", textAlign: "center", border: "1px solid rgb(var(--c-fg) / 0.3)", borderRadius: "3px", padding: "2px 4px" };
+const PAGE_TOTAL_STYLE: StyleObject = { opacity: 0.7, marginRight: "2px", whiteSpace: "nowrap" };
 const VIEW_WRAP_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", position: "relative" };
-const OVERLAY_STYLE: StyleObject = { position: "absolute", inset: "0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "12px", background: "var(--bg-window)", color: "rgb(var(--c-fg) / 0.7)" };
-const STAT_ZOOM_STYLE: StyleObject = { marginLeft: "auto" };
+const OVERLAY_STYLE: StyleObject = { position: "absolute", inset: "0", zIndex: "5", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "12px", background: "var(--bg-window)", color: "rgb(var(--c-fg) / 0.7)" };
+// v1 .viewer-open-btn (style.css:243-252) — full-opacity fg over the container dim.
+const OPEN_BTN_STYLE: StyleObject = { padding: "6px 16px", background: "var(--bg-button)", color: "rgb(var(--c-fg))", border: "1px solid rgb(var(--c-fg) / 0.35)", borderRadius: "4px", cursor: "var(--cursor-pointer)", "&:hover": { background: "rgb(var(--c-accent) / 0.15)" } };
+const STAT_ZOOM_STYLE: StyleObject = { marginLeft: "auto", fontVariantNumeric: "tabular-nums" };
 
 export function App() {
   // oxlint-disable-next-line typescript/consistent-type-assertions
@@ -172,42 +177,61 @@ export function App() {
   onCleanup(pushWindowHandler(WIN_KEY, onKey));
 
   // ── toolbar helpers ─────────────────────────────────────────────────────────
-  const toolBtn = (glyph: string, title: string, hook: string, onClick: () => void) => (
-    <Box role="button" aria-label={title} data-viewer={hook} style={BTN_STYLE} onClick={onClick}>
-      <Icon name={glyph} style={BTN_ICON} />
-    </Box>
-  );
+  // Hover tooltip carries the v1 shortcut hint (index.js:169-176); aria-label
+  // stays the plain action name. The tooltip rides spec.host.tooltip (the v2
+  // per-element tooltip manager), never a native title="".
+  const toolBtn = (glyph: string, label: string, keyHint: string, hook: string, onClick: () => void): ElementSpec => {
+    const spec = (
+      <Box role="button" aria-label={label} data-viewer={hook} style={BTN_STYLE} onClick={onClick}>
+        <Icon name={glyph} style={BTN_ICON} />
+      </Box>
+    );
+    spec.host = { ...spec.host, tooltip: { text: `${label} (${keyHint})` } };
+    return spec;
+  };
+
+  let pageInputHandle: BoxHandle | null = null;
+  const pageInputSlot = (): ElementSpec => {
+    const spec = (
+      <Input
+        value={pageFieldVal()}
+        style={PAGE_INPUT_STYLE}
+        data-viewer-page-input
+        controllerRef={(h: BoxHandle) => { pageInputHandle = h; }}
+        onInput={(v: string) => { typed = v; }}
+        onFocus={() => { fieldFocused = true; typed = pageFieldVal(); }}
+        onBlur={() => { fieldFocused = false; setPageFieldVal(String(curPage())); }}
+        onKeyDown={(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); commitPage(); pageInputHandle?.blur(); } }}
+      />
+    );
+    spec.host = { ...spec.host, tooltip: { text: "Page number" } };
+    return spec;
+  };
+  const zoomSelectSlot = (): ElementSpec => {
+    const spec = (
+      <Select
+        value={zoomValue()}
+        options={zoomOptions()}
+        width={104}
+        onOpen={(e: MouseEvent) => openMenu({ x: e.clientX, y: e.clientY, items: zoomOptions().map((o) => ({ label: o.label, onSelect: () => pickZoom(o.value) })) })}
+      />
+    );
+    spec.host = { ...spec.host, tooltip: { text: "Zoom" } };
+    return spec;
+  };
 
   return (
     <Window title={TITLE} label={() => basename(path())} width={880} height={680} minWidth={480} minHeight={360} singleton captureKeyboard bodyPadding={0}>
       <Box style={BODY_STYLE}>
         <Toolbar style={TOOLBAR_STYLE}>
-          {toolBtn("chevron-up", "Previous page", "prev", () => goToPage(curPage() - 1))}
-          {() => (
-            <Input
-              value={pageFieldVal()}
-              style={PAGE_INPUT_STYLE}
-              data-viewer-page-input
-              onInput={(v: string) => { typed = v; }}
-              onFocus={() => { fieldFocused = true; typed = pageFieldVal(); }}
-              onBlur={() => { fieldFocused = false; setPageFieldVal(String(curPage())); }}
-              onKeyDown={(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); commitPage(); } }}
-            />
-          )}
+          {toolBtn("chevron-up", "Previous page", "↑", "prev", () => goToPage(curPage() - 1))}
+          {() => pageInputSlot()}
           <Text style={PAGE_TOTAL_STYLE}>{() => `of ${numPages()}`}</Text>
-          {toolBtn("chevron-down", "Next page", "next", () => goToPage(curPage() + 1))}
+          {toolBtn("chevron-down", "Next page", "↓", "next", () => goToPage(curPage() + 1))}
           <Box style={DIVIDER_STYLE} />
-          {toolBtn("minus", "Zoom out", "zoom-out", () => zoomStep(-1))}
-          {() => (
-            <Select
-              value={zoomValue()}
-              options={zoomOptions()}
-              width={104}
-              data-viewer-zoom
-              onOpen={(e: MouseEvent) => openMenu({ x: e.clientX, y: e.clientY, items: zoomOptions().map((o) => ({ label: o.label, onSelect: () => pickZoom(o.value) })) })}
-            />
-          )}
-          {toolBtn("plus", "Zoom in", "zoom-in", () => zoomStep(1))}
+          {toolBtn("minus", "Zoom out", "−", "zoom-out", () => zoomStep(-1))}
+          {() => zoomSelectSlot()}
+          {toolBtn("plus", "Zoom in", "+", "zoom-in", () => zoomStep(1))}
           <Box style={SPACER_STYLE} />
         </Toolbar>
         <Box style={VIEW_WRAP_STYLE}>
@@ -220,11 +244,14 @@ export function App() {
           {() => !hasDoc() && !loading() ? (
             <Box style={OVERLAY_STYLE}>
               <Text>{() => errorMsg() ?? "No document open"}</Text>
-              <Button variant="default" size="sm" data-viewer-open onClick={() => void openViaPicker()}>Open PDF…</Button>
+              <Box role="button" aria-label="Open PDF" data-viewer-open style={OPEN_BTN_STYLE} onClick={() => void openViaPicker()}>Open PDF…</Box>
             </Box>
           ) : null}
           {() => loading() ? (
-            <Box style={OVERLAY_STYLE}><Text>Opening…</Text></Box>
+            <Box style={OVERLAY_STYLE}>
+              <progress style={{ width: "180px" }} />
+              <Text>Opening…</Text>
+            </Box>
           ) : null}
         </Box>
         <Statusbar selectable>

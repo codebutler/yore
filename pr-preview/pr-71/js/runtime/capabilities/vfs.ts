@@ -16,9 +16,9 @@
 // ambient .d.ts is needed (unlike pc-os/storage, whose specifier had to be
 // redirected because it bound an instance, not the exported factory).
 //
-// Surface (spec §pc-os/vfs): stat, list, readBlob, readURL, write, mkdir,
-// rename, move, renameById, copy, moveToTrash, pathFor, statById, subscribe,
-// followById, patch, remove, emptyTrash, mkAlias, resolveAlias,
+// Surface (spec §pc-os/vfs): stat, list, readBlob, readURL, readBytes, write,
+// mkdir, rename, move, renameById, copy, moveToTrash, pathFor, statById,
+// subscribe, followById, patch, remove, emptyTrash, mkAlias, resolveAlias,
 // isSharedPath, isWritablePath, isUserReadOnly.
 //
 // The last group (patch through isUserReadOnly) is widened for the desktop
@@ -60,8 +60,25 @@ export { followById } from "/legacy/follow-by-id.js";
 export { glyphForEntry } from "/legacy/icon-glyph.js";
 
 // ── Native drag-OUT descriptor ────────────────────────────────────────────────
-// Imported (not just re-exported) so downloadDescriptor can read a file's bytes.
+// Imported (not just re-exported) so downloadDescriptor + readBytes can read a
+// file's bytes.
 import { stat as _stat, readBlob as _readBlob } from "/legacy/vfs/index.js";
+
+/**
+ * Read a file's raw bytes as an inert `Uint8Array` — the binary sibling of
+ * `readBlob` (host `Blob`) and `readURL` (object-URL). The
+ * `Blob`→`ArrayBuffer`→`Uint8Array` conversion runs HOST-side; the returned
+ * typed array is structured data carrying no host reference, so it is safe to
+ * hand straight to a compartment app that forwards it to a host-realm widget
+ * whose `load()` takes bytes (PdfView, image decoders). This is the documented
+ * binary-read seam, so an app never bakes VFS I/O into a widget (the inert-widget
+ * rule from [[v2-host-widget-and-e2e-patterns]]).
+ */
+export async function readBytes(path: string): Promise<Uint8Array> {
+  const blob = await _readBlob(path);
+  const buf = await blob.arrayBuffer();
+  return new Uint8Array(buf);
+}
 
 // mime → extension fallback for VFS records that store no extension on the name
 // (e.g. an Address Book stored as JSON) — the OS needs an extension to pick an

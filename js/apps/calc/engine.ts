@@ -48,6 +48,8 @@ export interface Calc {
   dot(): void;
   equals(): void;
   clear(): void;
+  /** Delete the last typed character (v1 Backspace); a fresh/result display resets to "0". */
+  backspace(): void;
   negate(): void;
   percent(): void;
   /** Whether the current display is the active pending operator (for keypad highlight). */
@@ -106,6 +108,17 @@ export function createCalc(): Calc {
       s.op = null;
       s.fresh = true;
       s.justEval = false;
+    },
+    backspace(): void {
+      // Only an operand actively being typed shrinks; a fresh slot or an `=`
+      // result (both `fresh`) clears to "0" instead (v1 freshOperand branch).
+      if (!s.fresh && s.display.length > 1 && s.display !== "-0") {
+        s.display = s.display.slice(0, -1);
+        if (s.display === "" || s.display === "-") s.display = "0";
+      } else {
+        s.display = "0";
+        s.fresh = true;
+      }
     },
     negate(): void {
       if (s.display === "0") return;

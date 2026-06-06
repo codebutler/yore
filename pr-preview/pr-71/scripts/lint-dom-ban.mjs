@@ -94,9 +94,10 @@ function isScopedFile(file) {
   // hello-evil is a NEGATIVE-TEST fixture whose whole job is to ATTEMPT the
   // forbidden DOM access so the e2e can prove SES seals it. The e2e is its
   // check; exempt it from the static ban (real app code stays covered).
-  if (f.includes("/apps/hello-evil/")) return false;
+  if (f.includes("hello-evil/")) return false;
   return (
     f.includes("js/apps/") ||
+    f.includes("js/test-apps/") ||
     f.includes("js/chrome/") ||
     f.includes("js/ui/") ||
     f.includes("js/shared/")
@@ -115,7 +116,8 @@ function isTestFile(file) {
   return f.endsWith(".test.ts") || f.endsWith(".test.tsx");
 }
 function isAppFile(file) {
-  return file.split(sep).join("/").includes("js/apps/") && !isTestFile(file);
+  const f = file.split(sep).join("/");
+  return (f.includes("js/apps/") || f.includes("js/test-apps/")) && !isTestFile(file);
 }
 
 // Is `node` lexically inside a `Webview({ onLoad: fn })` callback body?
@@ -433,9 +435,10 @@ function isProjectRuleFile(file) {
   const f = file.split(sep).join("/");
   if (f.endsWith(".d.ts")) return false;
   if (isTestFile(f)) return false;
-  if (f.includes("/apps/hello-evil/")) return false;
+  if (f.includes("hello-evil/")) return false;
   return (
     f.includes("js/apps/") ||
+    f.includes("js/test-apps/") ||
     f.includes("js/chrome/") ||
     f.includes("js/ui/") ||
     // Migrated renderer + capabilities follow the project rules; the boot bridge
@@ -627,7 +630,7 @@ function main() {
   const files = [];
   // js/platform is collected too so the CONTRACT is actually linted (isScopedFile
   // keeps only js/platform/contract.ts; the DOM-backend impl files are filtered out).
-  for (const d of ["js/apps", "js/chrome", "js/ui", "js/runtime", "js/platform"]) {
+  for (const d of ["js/apps", "js/test-apps", "js/chrome", "js/ui", "js/runtime", "js/platform"]) {
     collect(join(root, d), files);
   }
 

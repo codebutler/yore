@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { lintSource, projectRuleScan } from "./lint-dom-ban.mjs";
 
-const APP = "js/apps/hello/index.tsx";
+const APP = "js/apps/calc/index.tsx";
 const SYS = "js/runtime/boot/boot.ts";
 const WIDGET = "js/ui/widgets/foo.tsx";
 
@@ -89,17 +89,17 @@ test("still flags globalThis.Range even when Range is locally bound", () => {
 // The hello-evil negative-test fixture is exempt (it deliberately probes the
 // escape so the e2e can prove SES seals it).
 test("hello-evil fixture is exempt from the ban", () => {
-  expect(lintSource("const x = globalThis.document;", "js/apps/hello-evil/index.tsx")).toEqual([]);
+  expect(lintSource("const x = globalThis.document;", "js/test-apps/hello-evil/index.tsx")).toEqual([]);
 });
 
 // A co-located app bun test is exempt from the IMPORT-ALLOWLIST (it imports
 // `bun:test`), but the DOM-ban still applies to it.
 test("app *.test.ts may import bun:test (import-allowlist relaxed)", () => {
   const code = "import { test } from 'bun:test';\nimport { App } from './index.tsx';";
-  expect(lintSource(code, "js/apps/widget-spec/index.test.ts")).toEqual([]);
+  expect(lintSource(code, "js/test-apps/widget-spec/index.test.ts")).toEqual([]);
 });
 test("app *.test.ts is STILL subject to the DOM ban", () => {
-  expect(lintSource("const x = document.body;", "js/apps/widget-spec/index.test.ts").length).toBeGreaterThan(0);
+  expect(lintSource("const x = document.body;", "js/test-apps/widget-spec/index.test.ts").length).toBeGreaterThan(0);
 });
 
 // ── projectRuleScan: v2 convention checks. These return findings tagged with
@@ -161,5 +161,5 @@ test("projectRuleScan skips .d.ts, *.test, and hello-evil", () => {
   const probe = "const s = Box({});\ns.attrs = { x: '' };";
   expect(projectRuleScan(probe, "js/ui/types.d.ts")).toEqual([]);
   expect(projectRuleScan(probe, "js/apps/foo/index.test.ts")).toEqual([]);
-  expect(projectRuleScan(probe, "js/apps/hello-evil/index.tsx")).toEqual([]);
+  expect(projectRuleScan(probe, "js/test-apps/hello-evil/index.tsx")).toEqual([]);
 });

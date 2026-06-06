@@ -1,5 +1,5 @@
 // Phase-1 sandbox-escape regression gate (run: `bun scripts/visual/escape-e2e.mjs`).
-// Launches js/apps/escape-probe (windowed) and js/apps/visual-escape-probe
+// Launches js/test-apps/escape-probe (windowed) and js/test-apps/visual-escape-probe
 // (wallpaper/visual-kind) inside SES compartments and asserts that NONE of the
 // escape attempts reached the host realm:
 //

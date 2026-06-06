@@ -46,6 +46,21 @@ export interface AppEntry {
 // Launcher order: tools first, games, then wallpapers. New apps slot in as their phases land.
 export const APPS: readonly AppEntry[] = [calc, clock, filer, text, page, viewer, calendar, tasks, stickies, glyphs, mines, flick, groove, paint, widgetGallery, starfield];
 
+// Test-fixture apps live OFF TO THE SIDE in /js/test-apps/<id>/ (loaded only by the
+// e2e/escape/lint suites, never user-facing). They are exactly the ids ending "-probe"
+// plus these four. Real apps (incl. the parked `egg`) live in /js/apps/<id>/.
+const FIXTURE_APP_IDS: ReadonlySet<string> = new Set(["hello", "hello-evil", "specpage", "widget-spec"]);
+
+/**
+ * The served directory root for an app id's compartment source. Real apps →
+ * `/js/apps/`; test fixtures → `/js/test-apps/`. Used by every compartment loader
+ * (sandbox-host, launch-visual, the chrome-probe loader) so a fixture's directory
+ * can sit apart from real apps while still loading by id (e2e scripts pass ids only).
+ */
+export function appRoot(id: string): string {
+  return id.endsWith("-probe") || FIXTURE_APP_IDS.has(id) ? "/js/test-apps/" : "/js/apps/";
+}
+
 /** Category → /Apps subfolder mapping (mirrors legacy app-registry.js appPath). */
 const CATEGORY_PATHS: Readonly<Record<string, string>> = {
   app: "/Apps/",

@@ -5,7 +5,7 @@
 // unaffected.
 //
 // Drives the running desktop headless:
-//   1. Launch js/apps/throw-probe — its App() builds, then a createEffect throws
+//   1. Launch js/test-apps/throw-probe — its App() builds, then a createEffect throws
 //      AFTER the synchronous build pass (the case the old sync-only try/catch
 //      missed). Assert its window shows "Something went wrong" + a Reload button
 //      (NOT the app's own Label, NOT a blank/escaped crash).

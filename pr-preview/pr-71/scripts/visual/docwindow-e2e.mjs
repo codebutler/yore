@@ -4,7 +4,7 @@
 //   • a REACTIVE label accessor → live retitle (rename in place)
 //   • a REACTIVE dirty flag → [data-dirty] on the frame → red close-button tint
 //   • onTitleClick (250ms defer) / onTitleDoubleClick (pre-empts the menu)
-// Launches js/apps/doc-probe and asserts each seam, then captures clean / dirty /
+// Launches js/test-apps/doc-probe and asserts each seam, then captures clean / dirty /
 // renamed PNGs for the visual check against the v1 .cb-title[data-document-title].
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";

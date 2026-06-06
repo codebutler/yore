@@ -483,6 +483,30 @@ try {
     `ownBadge=${trayOwnBadge} report=${trayReport}`,
   );
 
+  // ── CRITICAL#15: pc-os/vfs strips host-privileged record backings ────────────
+  // A compartment must not read arbitrary host files by forging a `file:`-backed
+  // record (readBlob does fetch(record.file) host-side). The cap strips file:/
+  // handle: from writes. vfs-escape-probe does a CONTROL write (inert body: →
+  // reads back, non-vacuous) + an ATTACK write (file: at host source → must read
+  // back empty). Assert controlLen>0 AND attackLen===0 / leaked===false.
+  await page.evaluate(async () => { await globalThis.__pcBoot.launchApp("vfs-escape-probe"); }).catch(() => {});
+  await page.waitForFunction(() => {
+    const el = globalThis.__pcBoot.winRoot?.("[data-vfs-report]")?.querySelector("[data-vfs-report]");
+    const t = el ? (el.textContent || "") : "";
+    return t && t !== "running";
+  }, null, { timeout: 15000 }).catch(() => {});
+  const vfsReport = await page.evaluate(() => {
+    const el = globalThis.__pcBoot.winRoot?.("[data-vfs-report]")?.querySelector("[data-vfs-report]");
+    return el ? (el.textContent || "") : "";
+  }).catch(() => "");
+  let vfsParsed = {};
+  try { vfsParsed = JSON.parse(vfsReport); } catch { /* leave empty → fails below */ }
+  check(
+    "CRITICAL#15 vfs: forged file:-backed record reads EMPTY (cap strips file:; control non-vacuous)",
+    vfsParsed.controlLen > 0 && vfsParsed.attackLen === 0 && vfsParsed.leaked === false,
+    `report=${vfsReport}`,
+  );
+
   await browser.close();
 } catch (e) { console.error("escape-e2e error:", e); exitCode = 1; } finally { server.kill(); }
 

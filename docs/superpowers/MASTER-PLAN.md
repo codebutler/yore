@@ -78,6 +78,10 @@ this is the enforcement contract.
   `page.mouse`/`page.keyboard` (never `dispatchEvent` — M8): click each button/icon, right-click
   each surface, open each menu + select each item, drag each draggable; assert the action fires,
   the result is correct, and the element is not z-occluded.
+- **G7 — code gates (always-on).** A surface does not commit unless `bunx tsc --noEmit` is 0,
+  `bun run lint` (oxlint + lint-dom-ban) is clean, and `bun test` is 0-fail — AND, if the fix
+  touched any `pc-os/**` facade or other SES-boundary file, `node scripts/visual/escape-e2e.mjs`
+  reports **ALL BLOCKED**. (These are the CLAUDE.md gates; the visual G1–G6 are on top of them.)
 
 **Verdict object** (what the gate emits per surface, what the COMMIT conditional reads):
 `{ surface, refExists, diffPct, clusters[], elementMismatches[], iconMismatches[], invented[],

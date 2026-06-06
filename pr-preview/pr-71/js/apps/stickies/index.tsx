@@ -60,18 +60,29 @@ const ACCENT_LIGHT: Record<string, string> = { yellow: "200 168 0", pink: "215 9
 const ACCENT_DARK: Record<string, string> = { yellow: "138 122 64", pink: "160 80 120", green: "90 128 64", blue: "74 112 152", purple: "106 80 152", gray: "112 112 112" };
 const accentFor = (c: string): string => (isDark() ? ACCENT_DARK : ACCENT_LIGHT)[c] ?? ACCENT_LIGHT["yellow"];
 
+// Per-paper INK (the body text colour), light + dark — verbatim v1 style.css
+// --sticky-ink. v1 colours the note text a dark/light tint of its paper (NOT the
+// theme --c-fg, which reads bluish here); flips with the theme like the paper.
+const INK_LIGHT: Record<string, string> = { yellow: "#4a3b00", pink: "#4a1a2a", green: "#1f3a0f", blue: "#0f2a4a", purple: "#2a1a4a", gray: "#2a2a2a" };
+const INK_DARK: Record<string, string> = { yellow: "#f0e29a", pink: "#f5cad8", green: "#d6f3c2", blue: "#c8e6ff", purple: "#e4d6ff", gray: "#d9d9d9" };
+const inkFor = (c: string): string => (isDark() ? INK_DARK : INK_LIGHT)[c] ?? INK_LIGHT["yellow"];
+
 const BODY: StyleObject = { width: "100%", height: "100%", minHeight: "0", boxSizing: "border-box", background: PAPER_LIGHT["yellow"] };
-// Ruled-paper line height (v1 --sticky-line-height). The faint rule tint uses the
-// inherited --c-fg token so it flips with the theme (v1 --sticky-line-color).
+// Ruled-paper line height (v1 --sticky-line-height) + the faint rule tint (v1
+// --sticky-line-color: black/0.1 light, white/0.1 dark — NOT the accent/fg).
 const LINE_H = "1.5em";
-const RULE = "rgb(var(--c-fg) / 0.12)";
+const ruleColor = (): string => (isDark() ? "rgb(255 255 255 / 0.1)" : "rgb(0 0 0 / 0.1)");
+// The INK colour + line tint ride CSS custom properties (v1's --sticky-ink /
+// --sticky-line-color), set reactively on the BODY box so they inherit into the
+// TextArea (which takes no controllerRef). The ruled gradient + text colour just
+// reference the vars — no per-element handle needed.
 const AREA: StyleObject = {
   width: "100%", height: "100%", boxSizing: "border-box", border: "0", resize: "none",
-  padding: `8px 12px`, background: "transparent", color: "rgb(var(--c-fg))",
+  padding: `8px 12px`, background: "transparent", color: "var(--sticky-ink)",
   // v1 stickies uses a handwriting face (Comic Neue); fall back to the system
   // cursive when it isn't vendored — closer to the sticky look than VT323.
   fontFamily: "'Comic Neue', cursive", fontSize: "16px", lineHeight: LINE_H,
-  backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent calc(${LINE_H} - 1px), ${RULE} calc(${LINE_H} - 1px), ${RULE} ${LINE_H})`,
+  backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent calc(${LINE_H} - 1px), var(--sticky-line-color) calc(${LINE_H} - 1px), var(--sticky-line-color) ${LINE_H})`,
   backgroundPosition: "0 8px",
   backgroundRepeat: "repeat",
   backgroundAttachment: "local",
@@ -286,7 +297,13 @@ export function App() {
               <Box
                 style={BODY}
                 data-note-body={note.id}
-                controllerRef={(h: BoxHandle) => { createEffect(() => h.setStyle("background", paperFor(color()))); }}
+                controllerRef={(h: BoxHandle) => { createEffect(() => {
+                  // Set the paper + the inherited v1 vars (--sticky-ink / --sticky-line-color)
+                  // the TextArea's text colour + ruled gradient reference — reactive on colour()/theme.
+                  h.setStyle("background", paperFor(color()));
+                  h.setStyle("--sticky-ink", inkFor(color()));
+                  h.setStyle("--sticky-line-color", ruleColor());
+                }); }}
                 onContextMenu={(e: MouseEvent) => { e.preventDefault(); openStickyMenu(note, color(), e.clientX, e.clientY); }}
               >
                 <TextArea value={note.body} onInput={(v: string) => saveBody(note.id, v)} style={AREA} />

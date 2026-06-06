@@ -8,6 +8,7 @@
 
 import { loadCompartmentModule } from "./compartment-loader.ts";
 import { buildModuleMap } from "./module-map.ts";
+import { appRoot } from "./app-registry.ts";
 
 export type AppModule = { App: () => unknown };
 
@@ -18,10 +19,10 @@ function isAppFn(v: unknown): v is () => unknown {
 }
 
 export async function loadApp(id: string): Promise<AppModule> {
-  const appDir = `/js/apps/${id}/`;
+  const appDir = `${appRoot(id)}${id}/`;
   const exports = await loadCompartmentModule({
     id,
-    entryPath: `/js/apps/${id}/index.tsx`,
+    entryPath: `${appDir}index.tsx`,
     moduleMap: buildModuleMap(id),
     confineRoot: appDir,
     escapeMessage: (resolved) => `app "${id}" relative import escapes its directory: ${resolved}`,

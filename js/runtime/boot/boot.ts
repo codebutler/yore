@@ -17,7 +17,7 @@ import * as vfs from "/legacy/vfs/index.js";
 import { setAppsHost, type AppInfo, type TaskWindow } from "/js/runtime/capabilities/apps.ts";
 import { deliverOpen, setPendingArg, clearPendingArg } from "/js/runtime/capabilities/open-handlers.ts";
 import { setTrayHost, type TrayIconRegistration, type TrayIconSpec, type TrayContextMenuItem } from "/js/runtime/capabilities/tray.ts";
-import { APPS, appPath as deriveAppPath } from "/js/runtime/boot/app-registry.ts";
+import { APPS, appPath as deriveAppPath, appRoot } from "/js/runtime/boot/app-registry.ts";
 import {
   listWindows,
   activate,
@@ -151,11 +151,12 @@ async function mountAppWindow(id: string, arg?: string): Promise<void> {
 // production paths. The elevated caps live in the compartment; they do NOT leak
 // onto __pcBoot itself (only the loader function does).
 async function launchChromeApp(id: string): Promise<void> {
+  const appDir = `${appRoot(id)}${id}/`;
   const exports = await loadCompartmentModule({
     id,
-    entryPath: `/js/apps/${id}/index.tsx`,
+    entryPath: `${appDir}index.tsx`,
     moduleMap: buildChromeModuleMap(id),
-    confineRoot: `/js/apps/${id}/`,
+    confineRoot: appDir,
     escapeMessage: (resolved) => `chrome-probe "${id}" relative import escapes its directory: ${resolved}`,
   });
   type AppFn = () => unknown;

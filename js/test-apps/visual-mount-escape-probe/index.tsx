@@ -1,6 +1,6 @@
 // Escape probe for pc-os/visual (full-window visual mount).
 //
-// Extends the existing visual-escape-probe shape (js/apps/visual-escape-probe/)
+// Extends the existing visual-escape-probe shape (js/test-apps/visual-escape-probe/)
 // to cover the two new seams added by pc-os/visual:
 //   1. redraw: the DrawSurface must carry no .canvas — same as the windowed
 //      Canvas and pc-os/canvas probes already verify.

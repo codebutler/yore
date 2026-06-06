@@ -16,6 +16,7 @@
 
 import { loadCompartmentModule } from "./compartment-loader.ts";
 import { buildModuleMap } from "./module-map.ts";
+import { appRoot } from "./app-registry.ts";
 import { buildCanvasFacade } from "/js/runtime/capabilities/canvas.ts";
 import { activePlatform } from "/js/platform/contract.ts";
 
@@ -47,11 +48,12 @@ function isAppFn(v: unknown): v is () => unknown {
  * need the canvas facade.
  */
 async function loadVisualApp(id: string, extras: Record<string, object>): Promise<() => unknown> {
+  const appDir = `${appRoot(id)}${id}/`;
   const exports = await loadCompartmentModule({
     id,
-    entryPath: `/js/apps/${id}/index.tsx`,
+    entryPath: `${appDir}index.tsx`,
     moduleMap: { ...buildModuleMap(id), ...extras },
-    confineRoot: `/js/apps/${id}/`,
+    confineRoot: appDir,
     escapeMessage: (resolved) => `app "${id}" relative import escapes its directory: ${resolved}`,
   });
   const App = exports.App;

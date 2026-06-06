@@ -15,6 +15,8 @@ import { now } from "pc-os/time";
 import type { CalendarEvent } from "./recurrence.ts";
 
 const ROOT = "/Home/Library/Calendar";
+// Folder glyph for /Home/Library/Calendar in Filer (v1 appFolderIcon("px-calendar-2")).
+const ROOT_ICON = { base: "px-folder", inside: "px-calendar-2" };
 
 /** A change emitted to onChange listeners after a store mutation or a VFS reload. */
 export interface EventChange {
@@ -52,7 +54,10 @@ function sanitizeName(s: unknown): string {
 }
 
 function recordFor(event: CalendarEvent): { type: string; creator: string; name: string; body: string } {
-  return { type: "event", creator: "calendar", name: sanitizeName(event.title), body: JSON.stringify(event) };
+  // The record's display name is the title verbatim (v1 `event.title || "(untitled)"`);
+  // the filesystem PATH is separately sanitized in createEvent (uniquePath/sanitizeName).
+  const name = typeof event.title === "string" && event.title ? event.title : "(untitled)";
+  return { type: "event", creator: "calendar", name, body: JSON.stringify(event) };
 }
 
 function eventFromBody(body: unknown): CalendarEvent | null {
@@ -67,9 +72,14 @@ function eventFromBody(body: unknown): CalendarEvent | null {
 
 async function ensureRoot(): Promise<void> {
   try {
-    await mkdir(ROOT);
-  } catch {
-    // Already exists (EEXIST/EISDIR) — the common case after first run.
+    await mkdir(ROOT, { icon: ROOT_ICON });
+  } catch (err) {
+    // Already-exists is the common case; any OTHER error must surface (v1 ensureRoot)
+    // — swallowing all mkdir failures would mask a real VFS fault as "empty calendar".
+    const code = err && typeof err === "object" && "code" in err ? err.code : null;
+    if (code === "EEXIST" || code === "EISDIR") return;
+    const existing = await stat(ROOT).catch(() => null);
+    if (!existing) throw err;
   }
 }
 

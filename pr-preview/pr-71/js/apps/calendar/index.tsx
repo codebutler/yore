@@ -49,8 +49,8 @@ const SIDEBAR: StyleObject = {
   gap: "14px",
 };
 const MAIN: StyleObject = { flex: "1 1 auto", minWidth: "0", minHeight: "0", overflow: "hidden" };
-const CAT_HEADING: StyleObject = { fontWeight: "bold", fontSize: "12px", color: "rgb(var(--c-fg) / 0.7)", marginBottom: "2px" };
-const CAT_ROW: StyleObject = { gap: "6px", alignItems: "center" };
+const CAT_HEADING: StyleObject = { fontSize: "12px", textTransform: "uppercase", letterSpacing: "0.05em", color: "rgb(var(--c-fg) / 0.6)", marginBottom: "4px" };
+const CAT_ROW: StyleObject = { gap: "6px", alignItems: "center", padding: "2px 0", cursor: "var(--cursor-pointer)" };
 const SWATCH: StyleObject = { width: "10px", height: "10px", borderRadius: "2px", flex: "0 0 auto" };
 
 export function App() {
@@ -149,6 +149,25 @@ export function App() {
     openMenu({ x, y, items });
   };
 
+  // Category filter (v1 cal-cat-list) — a reactive slot so the whole row toggles
+  // (v1 wraps each in a <label>): the row's onClick flips the category, the
+  // checkbox is a display-only mirror of the activeCategories signal.
+  const catFilter = (): ElementSpec => {
+    const active = activeCategories();
+    return (
+      <VStack style={{ gap: "0" }} data-cal-catfilter="">
+        <Text style={CAT_HEADING}>Categories</Text>
+        {CATEGORIES.map((c) => (
+          <HStack style={CAT_ROW} data-cal-cat={c.key} onClick={() => toggleCategory(c.key, !active.has(c.key))}>
+            <Checkbox checked={active.has(c.key)} />
+            <Box style={{ ...SWATCH, background: c.color }} />
+            <Text style={{ fontSize: "13px" }}>{c.label}</Text>
+          </HStack>
+        ))}
+      </VStack>
+    );
+  };
+
   return (
     <Window title="Calendar" width={820} height={540} minWidth={640} minHeight={420} singleton>
       <VStack style={BODY}>
@@ -164,16 +183,7 @@ export function App() {
         <HStack style={SPLIT}>
           <VStack style={SIDEBAR} data-cal-sidebar="">
             {() => renderMiniMonth({ browsing: browsing(), focusDate: focusDate(), today, onPrev: miniPrev, onNext: miniNext, onPickDay: pickDay })}
-            <VStack style={{ gap: "3px" }} data-cal-catfilter="">
-              <Text style={CAT_HEADING}>Categories</Text>
-              {CATEGORIES.map((c) => (
-                <HStack style={CAT_ROW} data-cal-cat={c.key}>
-                  <Checkbox checked={true} onChange={(on: boolean) => toggleCategory(c.key, on)} />
-                  <Box style={{ ...SWATCH, background: c.color }} />
-                  <Text style={{ fontSize: "13px" }}>{c.label}</Text>
-                </HStack>
-              ))}
-            </VStack>
+            {catFilter}
           </VStack>
           <VStack style={MAIN}>
             <Box style={VIEW_HOST} data-cal-view-host="">

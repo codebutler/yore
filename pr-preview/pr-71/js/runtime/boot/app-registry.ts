@@ -33,6 +33,10 @@ export interface AppEntry {
   icon: string;
   kind: string;
   category?: string;
+  // One-line description + search keywords (v1 manifest parity). Carried for a
+  // future Start-menu search; the launcher only filters by category today.
+  description?: string;
+  keywords?: readonly string[];
 }
 
 // Launcher order: tools first, games, then wallpapers. New apps slot in as their phases land.

@@ -144,6 +144,21 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     el.setAttribute("data-dirty", "");
   }
 
+  // Reactive per-window accent → `--c-accent` on the frame, so the border/shadow/
+  // titlebar/close all retint (frameStyle reads rgb(var(--c-accent) / α)). An
+  // accessor drives a host effect on the app's shared Solid runtime (same instance
+  // its signals use), so a live recolor (stickies' palette menu) repaints the
+  // chrome without remounting; a string sets it once. Owned by the app's render
+  // root via this synchronous mount hook, exactly like the dirty effect above.
+  if (typeof props.accent === "function") {
+    const accentFn = props.accent;
+    createEffect(() => {
+      el.style.setProperty("--c-accent", accentFn());
+    });
+  } else if (typeof props.accent === "string") {
+    el.style.setProperty("--c-accent", props.accent);
+  }
+
   // Cluster/dock: stamp the carried-code attribute shape so
   // window-clusters.js can find + place this member, then reflow the group so
   // a freshly-mounted subordinate snaps to its dock target. Cluster moves on

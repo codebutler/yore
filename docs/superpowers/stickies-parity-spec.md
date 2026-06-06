@@ -43,7 +43,7 @@ geometry persistence) — NOT a workflow (per workflow-vs-handbuild classificati
 
 | v1 behavior | Why deferred | Unblock |
 | --- | --- | --- |
-| **Active-state titlebar offset** — the 14px chrome strip shows only while active; window grows upward on activate, bottom edge pinned (`applyActiveOffset`, TITLEBAR_H) | A bespoke v1 chrome animation (× + drag region appear only on focus). v2 Window draws its own chrome per flags; "titlebar-only-when-active" is not a v2 chrome mode. Needs a deliberate chrome-design decision, not a silent reimpl. | Backlog: a `Window` `chrome: "hover"`/active-only variant. Until then the sticky shows its normal compact chrome always (parity gap, logged). |
+| **No-jump active offset** — on activate, v1 grows the window UP 14px (bottom edge pinned) so the body doesn't shift when the 14px titlebar appears (`applyActiveOffset`, TITLEBAR_H) | The titlebar show/hide itself is DONE (see RESOLVED below); only the geometry compensation that keeps the body screen-fixed during the focus transition remains. Both REST states (active + inactive) are pixel-correct without it — this is a transition-only nicety, and the no-jump version needs the WM geometry-save normalization (persist the resting pose, not the grown pose). | Backlog: sticky active-offset in the Window realizer's `setActive` + geometry-save normalization. Until then a 14px body shift occurs at the focus transition (rest states unaffected). |
 | **Migration** from `/Home/Documents/Notes` → `/Home/Library/Stickies` (+ creator rewrite) | v2 is a fresh project with no legacy `/Notes` records to migrate (the old Notes app never shipped in v2). Dead-on-arrival code. | N/A — no v1 data exists in v2. Re-add only if a v2 Notes app ever predates Stickies. |
 | Read-only banner for **non-writable** paths (`.sticky-banner`, network shares) | Stickies live under `/Home/Library` (always writable); the banner only appears for stickies opened from a read-only mount (Network share), an edge not reachable until network FS lands. | With `pc-os/network` / shared-folder mounts (#33 net). |
 | `busEmit(TOPIC_WINDOWS_CHANGED)` on pin-toggle to nudge the taskbar | v2 taskbar re-derives reactively from the WM registry (no manual bus nudge). | N/A — v2 reactivity replaces it. |
@@ -101,6 +101,31 @@ shows just the paper until the note is active; v2 shows the compact chrome alway
 — the active-offset titlebar deferral above.
 
 Still owed: the same v1 visual-ref pass for **egg** and **calendar**.
+
+## RESOLVED — active-only paper-toned chrome (Eric flagged the PR-preview still showing standard chrome)
+
+The shipped core still mounted the STANDARD 20px titlebar (min/max/collapse) with
+a theme-accent frame, so on the PR preview a sticky read as an ordinary window.
+FIXED — `sticky` is now a full Window chrome variant matching v1:
+- **Compact 14px close-only titlebar** (no minimize/maximize/collapse) — `resolveWindowChrome`
+  treats sticky like the utility window for height + button sizing and drops the
+  three extra controls (`js/ui/widgets/window-chrome.tsx`).
+- **Titlebar shown ONLY while focused** — `&[data-sticky]:not([data-active]) [data-titlebar] { display:none }`;
+  an inactive note is pure paper (v1 `:not(.active) cb-titlebar { display:none }`). This
+  works because the WM's `activate()` DOES stamp `data-active` on a clicked sticky
+  via `setActiveAttr` (the "stickies are never the active window" rule only filters
+  `activeWindow()`/focus-return, not the visual attr).
+- **Resize grip hidden + full opacity when inactive** (skips the generic 0.92 dim) — v1 parity.
+- **Per-paper accent frame** — new `Window` `accent?: string | (() => string)` prop sets
+  `--c-accent` on the frame (reactive, mirrors the `dirty` effect), so the border,
+  shadow, and active pinstripe (punched to 0.5 like v1) tint into the note's colour
+  family and **retint live on a colour change**. Stickies feeds it from the note's
+  colour signal via `accentFor()` (v1 style.css per-colour triplets, light + dark).
+
+Verified `scripts/visual/verify-sticky-chrome.mjs` 10/10 (titlebar h=14, close-only,
+border rgb 200 168 0 yellow → 215 96 144 pink on recolour, hidden+opacity-1 inactive)
++ the full functional suite 18/18 + escape-e2e ALL BLOCKED. Only the no-jump geometry
+offset remains (DEFERRED above — transition-only; both rest states are pixel-correct).
 
 ## Notes for the build
 

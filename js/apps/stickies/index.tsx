@@ -52,6 +52,13 @@ const COLORS = [
 const PAPER_LIGHT: Record<string, string> = { yellow: "#fff8c4", pink: "#ffd0e0", green: "#d6f3c2", blue: "#c8e6ff", purple: "#e4d6ff", gray: "#e6e6e6" };
 const PAPER_DARK: Record<string, string> = { yellow: "#3a3416", pink: "#3e1c28", green: "#1f3a16", blue: "#15314c", purple: "#2a1c4a", gray: "#2a2a2a" };
 const paperFor = (c: string): string => (isDark() ? PAPER_DARK : PAPER_LIGHT)[c] ?? PAPER_LIGHT["yellow"];
+// Per-paper accent as an `R G B` triplet (v1 style.css cb-window[app="stickies"]
+// --c-accent, light + dark) — fed to the Window `accent` prop so the frame border,
+// shadow, and active titlebar tint into the note's colour family instead of the
+// theme accent. Flips with the theme like the paper.
+const ACCENT_LIGHT: Record<string, string> = { yellow: "200 168 0", pink: "215 96 144", green: "122 176 80", blue: "74 143 200", purple: "140 102 200", gray: "138 138 138" };
+const ACCENT_DARK: Record<string, string> = { yellow: "138 122 64", pink: "160 80 120", green: "90 128 64", blue: "74 112 152", purple: "106 80 152", gray: "112 112 112" };
+const accentFor = (c: string): string => (isDark() ? ACCENT_DARK : ACCENT_LIGHT)[c] ?? ACCENT_LIGHT["yellow"];
 
 const BODY: StyleObject = { width: "100%", height: "100%", minHeight: "0", boxSizing: "border-box", background: PAPER_LIGHT["yellow"] };
 // Ruled-paper line height (v1 --sticky-line-height). The faint rule tint uses the
@@ -253,8 +260,7 @@ export function App() {
               minHeight={100}
               sticky
               noTaskButton
-              noMaximize
-              noMinimize
+              accent={() => accentFor(color())}
               onBeforeClose={() => requestDelete(note)}
               onGeometryChange={(g: { x: number; y: number; w: number; h: number }) => saveGeom(note.id, g)}
             >

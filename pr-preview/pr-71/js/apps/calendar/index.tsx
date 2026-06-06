@@ -12,9 +12,10 @@ import { now } from "pc-os/time";
 import * as store from "./store.ts";
 import { renderMonth } from "./month-view.tsx";
 import { renderAgenda } from "./agenda-view.tsx";
+import { renderTimeline } from "./timeline-view.tsx";
 import { renderMiniMonth } from "./mini-month.tsx";
 import { openEditor } from "./editor.tsx";
-import { startOfMonth, addMonths, formatMonthYear } from "./date-util.ts";
+import { startOfMonth, startOfWeek, addMonths, addWeeks, addDays, formatMonthYear, formatDateLong } from "./date-util.ts";
 import { CATEGORIES } from "./categories.ts";
 import type { CalendarEvent, EventInstance } from "./recurrence.ts";
 
@@ -75,8 +76,15 @@ export function App() {
     return events().filter((e) => active.has(typeof e.category === "string" ? e.category : "other"));
   };
 
-  const goPrev = (): void => { setFocusDate(addMonths(focusDate(), -1)); };
-  const goNext = (): void => { setFocusDate(addMonths(focusDate(), +1)); };
+  // Prev/Next step by the active view's unit (week → weeks, day → days, else months).
+  const step = (dir: number): void => {
+    const v = viewName();
+    if (v === "week") setFocusDate(addWeeks(focusDate(), dir));
+    else if (v === "day") setFocusDate(addDays(focusDate(), dir));
+    else setFocusDate(addMonths(focusDate(), dir));
+  };
+  const goPrev = (): void => { step(-1); };
+  const goNext = (): void => { step(+1); };
   const goToday = (): void => { setFocusDate(startOfMonth(new Date(now()))); };
   const miniPrev = (): void => { setBrowsing(addMonths(browsing(), -1)); };
   const miniNext = (): void => { setBrowsing(addMonths(browsing(), +1)); };
@@ -94,14 +102,29 @@ export function App() {
   const tabsSlot = (): ElementSpec => (
     <Tabs value={viewName()} onChange={(v: string) => setViewName(v)}>
       <Tab value="month"><Icon name="px-grid-2x2" /></Tab>
+      <Tab value="week"><Icon name="px-calendar-weeks" /></Tab>
+      <Tab value="day"><Icon name="px-calendar" /></Tab>
       <Tab value="agenda"><Icon name="px-bulletlist" /></Tab>
     </Tabs>
   );
-  const headerTitle = (): string => (viewName() === "agenda" ? "Agenda" : formatMonthYear(focusDate()));
-  const renderView = (): ElementSpec =>
-    viewName() === "agenda"
-      ? renderAgenda({ focusDate: focusDate(), events: filteredEvents(), today, onEdit })
-      : renderMonth({ focusDate: focusDate(), events: filteredEvents(), today, onCreate, onEdit });
+  const headerTitle = (): string => {
+    const v = viewName();
+    if (v === "agenda") return "Agenda";
+    if (v === "day") return formatDateLong(focusDate());
+    if (v === "week") {
+      const s = startOfWeek(focusDate());
+      return formatDateLong(s) + " – " + formatDateLong(addDays(s, 6));
+    }
+    return formatMonthYear(focusDate());
+  };
+  const renderView = (): ElementSpec => {
+    const v = viewName();
+    const evs = filteredEvents();
+    if (v === "agenda") return renderAgenda({ focusDate: focusDate(), events: evs, today, onEdit });
+    if (v === "week") return renderTimeline({ focusDate: focusDate(), events: evs, today, cols: 7, onCreate, onEdit });
+    if (v === "day") return renderTimeline({ focusDate: focusDate(), events: evs, today, cols: 1, onCreate, onEdit });
+    return renderMonth({ focusDate: focusDate(), events: evs, today, onCreate, onEdit });
+  };
 
   // Create on a clicked day / edit a clicked chip (Slice D editor; expanded
   // instances resolve to their parent series inside openEditor).

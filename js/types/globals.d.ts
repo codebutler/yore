@@ -66,6 +66,14 @@ declare module "bun:test" {
   export const afterEach: (fn: () => void | Promise<void>) => void;
 }
 
+// ── node:fs (test-only) ─────────────────────────────────────────────────────
+// The project has no @types/node; bun tests that read a repo fixture (e.g. the
+// asciimation parser test against movies/starwars) use only readFileSync. Typed
+// minimally here so `bunx tsc` stays clean without pulling in all of @types/node.
+declare module "node:fs" {
+  export function readFileSync(path: string | URL, encoding: "utf8"): string;
+}
+
 // ── Matter.js ─────────────────────────────────────────────────────────────
 // Loaded via <script> tag in index.html; only the subset used by Snow
 // is typed here (Bodies/Body/Composite/Engine).

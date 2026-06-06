@@ -78,6 +78,13 @@ export interface WindowProps {
   sheet?: WindowRef;
   utility?: boolean;
   sticky?: boolean;
+  // A per-window accent override as an `R G B` triplet (e.g. "200 168 0"), set on
+  // the frame as `--c-accent` so the border, drop shadow, titlebar pinstripe, and
+  // close button all pick up that tone (every chrome callsite reads
+  // `rgb(var(--c-accent) / α)`). Pass an accessor for a live recolor without
+  // remounting — stickies drives it from the note's paper color, the v2 emotion
+  // equivalent of v1's per-color `cb-window[app="stickies"] { --c-accent: … }`.
+  accent?: string | (() => string);
   alwaysOnTop?: boolean;
   noClose?: boolean;
   noMinimize?: boolean;
@@ -238,6 +245,11 @@ export function resolveWindowChrome(props: WindowProps, instanceKey: string): Re
   const width = props.width || DEFAULT_W;
   const height = props.height || DEFAULT_H;
   const utility = props.utility === true;
+  const sticky = props.sticky === true;
+  // Sticky notes + utility windows share the compact 14px titlebar; a sticky is
+  // additionally close-only — v1 hides minimize/maximize/collapse on a note, so
+  // its only chrome control is the close button.
+  const compact = utility || sticky;
   const titlebar = props.noTitlebar !== true;
 
   const persistKey =
@@ -267,12 +279,13 @@ export function resolveWindowChrome(props: WindowProps, instanceKey: string): Re
   return {
     instanceKey,
     titlebar,
-    titlebarHeight: utility ? TITLEBAR_H_UTILITY : TITLEBAR_H,
+    titlebarHeight: compact ? TITLEBAR_H_UTILITY : TITLEBAR_H,
     // Cluster subordinates (group, non-lead) drop close/min/max — matches v1.
+    // Stickies are close-only (no minimize/maximize/collapse), like v1's note chrome.
     showClose: titlebar && props.noClose !== true && !isSubordinate(props),
-    showMinimize: titlebar && props.noMinimize !== true && !isSubordinate(props),
-    showMaximize: titlebar && props.noMaximize !== true && !isSubordinate(props),
-    showCollapse: titlebar && props.noCollapse !== true,
+    showMinimize: titlebar && props.noMinimize !== true && !isSubordinate(props) && !sticky,
+    showMaximize: titlebar && props.noMaximize !== true && !isSubordinate(props) && !sticky,
+    showCollapse: titlebar && props.noCollapse !== true && !sticky,
     resize: props.noResize !== true,
     resizeAxis: props.resizeY === true ? "y" : "both",
     dragAnywhere: props.dragAnywhere === true,
@@ -372,6 +385,23 @@ export function frameStyle(c: ResolvedChrome, callSite?: StyleObject): StyleObje
     "&:not([data-active]) [data-title-label]": { background: "none" },
     "&:not([data-active]) [data-document-title]": { background: "none" },
     "&:not([data-active]) :is(button, [role=\"button\"])": { pointerEvents: "none" },
+    // ── Sticky notes (v1 stickies) ───────────────────────────────────────────
+    // The compact titlebar shows ONLY while the note is focused — an inactive
+    // sticky reads as quiet paper with no chrome (v1 `cb-window[app="stickies"]:
+    // not(.active) cb-titlebar { display: none }`), its resize grip hides, and it
+    // keeps full opacity (a background-band note must stay readable, so it skips
+    // the generic inactive 0.92 dim above). Each rule out-specifies the plain
+    // `&:not([data-active])` ones, so a sticky picks these instead.
+    "&[data-sticky]:not([data-active])": { opacity: 1 },
+    "&[data-sticky]:not([data-active]) [data-titlebar]": { display: "none" },
+    "&[data-sticky]:not([data-active]) [data-wm-resize]": { opacity: 0, pointerEvents: "none" },
+    // v1 punches the active note's pinstripe to 0.5 (vs the system 0.25) so the
+    // paper accent reads as a clearly coloured header strip, not a faint wash
+    // (style.css cb-window[app="stickies"].active cb-titlebar).
+    "&[data-sticky] [data-titlebar]": {
+      background:
+        "repeating-linear-gradient(0deg, transparent 0px, transparent 1px, rgb(var(--c-accent) / 0.5) 1px, rgb(var(--c-accent) / 0.5) 2px)",
+    },
     ...callSite,
   };
 }
@@ -574,17 +604,19 @@ function renderTitleChip(c: ResolvedChrome, props: WindowProps): ElementSpec {
   // typeof guard narrows props.label to () => string without a cast.
   const labelChild: WidgetTree =
     typeof props.label === "function" ? props.label : c.displayLabel;
+  // Sticky notes share the utility window's compact 11px/12px chip.
+  const compact = c.utility || c.sticky;
   // Queried host-side via [data-title-label], set directly on the Text JSX.
   return (
     <Text
       data-title-label=""
       style={{
         fontFamily: '"VT323", monospace',
-        fontSize: c.utility ? "11px" : "16px",
+        fontSize: compact ? "11px" : "16px",
         letterSpacing: "0.05em",
         textTransform: "uppercase",
-        height: c.utility ? "12px" : "18px",
-        lineHeight: c.utility ? "12px" : "18px",
+        height: compact ? "12px" : "18px",
+        lineHeight: compact ? "12px" : "18px",
         padding: "0 10px",
         color: "var(--cb-title-fg, rgb(var(--c-fg) / 0.75))",
         background: "var(--cb-title-bg, var(--bg-button))",
@@ -684,17 +716,19 @@ function renderDocumentTitle(c: ResolvedChrome, props: WindowProps): ElementSpec
 }
 
 export function renderTitlebar(c: ResolvedChrome, props: WindowProps): ElementSpec {
-  const sz = c.utility ? 8 : 11;
+  // Sticky notes share the utility window's compact button size + tight layout.
+  const compact = c.utility || c.sticky;
+  const sz = compact ? 8 : 11;
   const buttons: ElementSpec[] = [];
-  // v1 layout: close/min/max clustered on the LEFT (6/20/34px; utility 4/14/24),
+  // v1 layout: close/min/max clustered on the LEFT (6/20/34px; compact 4/14/24),
   // collapse on the RIGHT. The glyph for each is drawn by chromeGlyph().
-  if (c.showClose) buttons.push(chromeButton("close", { left: c.utility ? "4px" : "6px" }, sz));
+  if (c.showClose) buttons.push(chromeButton("close", { left: compact ? "4px" : "6px" }, sz));
   if (c.showMinimize)
-    buttons.push(chromeButton("minimize", { left: c.utility ? "14px" : "20px" }, sz));
+    buttons.push(chromeButton("minimize", { left: compact ? "14px" : "20px" }, sz));
   if (c.showMaximize)
-    buttons.push(chromeButton("maximize", { left: c.utility ? "24px" : "34px" }, sz));
+    buttons.push(chromeButton("maximize", { left: compact ? "24px" : "34px" }, sz));
   if (c.showCollapse)
-    buttons.push(chromeButton("collapse", { right: c.utility ? "4px" : "6px" }, sz));
+    buttons.push(chromeButton("collapse", { right: compact ? "4px" : "6px" }, sz));
 
   const label = c.documentTitle ? renderDocumentTitle(c, props) : renderTitleChip(c, props);
 

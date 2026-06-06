@@ -10,7 +10,7 @@ export {
 export { styled } from "./styled.ts";
 export type {
   ElementSpec, WidgetTree, StyleObject, StyleValue, Widget,
-  StandardEventProps, BoxHandle, DrawSurface, DragPayload, EffectAllowed, DropEffect,
+  StandardEventProps, BoxHandle, CanvasController, DrawSurface, DragPayload, EffectAllowed, DropEffect,
 } from "./types.ts";
 export { defineRecipe, defineSlotRecipe } from "./recipe.ts";
 export type { RecipeConfig, RecipeProps, SlotRecipeConfig } from "./recipe.ts";

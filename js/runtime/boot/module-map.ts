@@ -21,6 +21,7 @@ import * as pcosMarkdown from "/js/runtime/capabilities/markdown.ts";
 import * as pcosDocuments from "/js/runtime/capabilities/documents.ts";
 import { createStorage } from "/js/runtime/capabilities/storage.ts";
 import { createLifecycle } from "/js/runtime/capabilities/lifecycle.ts";
+import { createAppTray } from "/js/runtime/capabilities/tray.ts";
 import * as pcosKeyboard from "/js/runtime/capabilities/keyboard.ts";
 import * as pcosApps from "/js/runtime/capabilities/apps.ts";
 import * as pcosSession from "/js/runtime/capabilities/session.ts";
@@ -76,6 +77,11 @@ export function buildModuleMap(appId: string): Record<string, object> {
     // Per-app lifecycle: quit() closes THIS app's own windows (v1 requestQuit);
     // onBeforeQuit/onPageHide are still no-ops (full lifecycle is a later phase).
     "pc-os/lifecycle": createLifecycle(appId),
+    // Per-app tray: every icon id is namespaced `${appId}:${id}` at the boundary,
+    // so an app manages only its OWN tray icons — it can't touch chrome's volume/
+    // network entries, enumerate other apps' icons, or rebind the host (#33). The
+    // elevated chrome map overrides this with the raw registry.
+    "pc-os/tray": createAppTray(appId),
   };
 }
 

@@ -27,6 +27,12 @@
 //      marquee is no longer a capability — it's composed above the platform from
 //      beginDrag + the inert Marquee widget, so there's no beginMarquee surface.)
 //
+// Tray app (tray-probe):
+//   #14 pc-os/tray is a per-app NAMESPACED cap in the BASE map (createAppTray):
+//      an app touches only its own `${appId}:${id}` icons (a remove of chrome's
+//      "volume" is a no-op on the real icon), trayIcons() returns only its own
+//      (namespace stripped), and there is NO setTrayHost (host unforgeable).
+//
 // Each escape, if it worked, would set window.__pcEscape_<name>=1; all must stay
 // undefined. Spins up its own no-store dev server + headless chromium.
 import { chromium } from "playwright";
@@ -441,6 +447,40 @@ try {
       && /"pages":[1-9]/.test(pdfReport) && pdfReport.includes('"frozen":true')
       && pdfReport.includes('"allFunctions":true') && pdfReport.includes('"pagesIsNumber":true'),
     `canvas=${pdfCanvas} report=${pdfReport}`,
+  );
+
+  // ── CRITICAL#14: pc-os/tray is a per-app NAMESPACED cap for UNPRIVILEGED apps ─
+  // The base module map binds pc-os/tray to createAppTray(appId), which namespaces
+  // every id `${appId}:${id}` at the boundary. Launch the probe UNPRIVILEGED and
+  // assert the privilege model holds: (a) the app's own icon lands namespaced in the
+  // taskbar; (b) an app remove("volume") is rewritten to "<app>:volume" so chrome's
+  // real volume icon survives; (c) trayIcons() returns ONLY the app's own (stripped);
+  // (d) setTrayHost is NOT on the surface (the host stays unforgeable).
+  const volumeBefore = await page.locator('[data-tray-icon="volume"]').count();
+  await page.evaluate(async () => { await globalThis.__pcBoot.launchApp("tray-probe"); }).catch(() => {});
+  let trayReport = null;
+  for (let i = 0; i < 60; i++) {
+    trayReport = await page.locator("[data-trayprobe]").first().getAttribute("data-trayprobe").catch(() => null);
+    if (trayReport) break;
+    await page.waitForTimeout(150);
+  }
+  await page.waitForTimeout(200);
+  const trayOwnBadge = await page.locator('[data-tray-icon="tray-probe:badge"]').count();
+  const trayVolume = await page.locator('[data-tray-icon="volume"]').count();
+  let trayParsed = {};
+  try { trayParsed = JSON.parse(trayReport ?? "{}"); } catch {}
+  check(
+    "CRITICAL#14 tray: an app remove('volume') is namespaced → chrome's volume icon survives",
+    volumeBefore >= 1 && trayVolume >= 1,
+    `before=${volumeBefore} after=${trayVolume}`,
+  );
+  check(
+    "CRITICAL#14 tray: setTrayHost NOT exposed + trayIcons() own-only (ran non-vacuously)",
+    typeof trayReport === "string" && trayOwnBadge >= 1
+      && trayParsed.hasSetHost === false
+      && Array.isArray(trayParsed.ownIds) && trayParsed.ownIds.length === 1 && trayParsed.ownIds[0] === "badge"
+      && trayParsed.sawVolume === false,
+    `ownBadge=${trayOwnBadge} report=${trayReport}`,
   );
 
   await browser.close();

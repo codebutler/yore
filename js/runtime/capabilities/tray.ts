@@ -134,3 +134,64 @@ export function getTrayCallbacks(id: string): { onClick?: () => void; contextMen
 export function finishTrayBootstrap(): void {
   _host?.finishBootstrap();
 }
+
+// ── Per-app tray facade (the UNPRIVILEGED app cap, base module map) ────────────
+//
+// The raw functions above are chrome/host privilege: any id, enumerate ALL icons,
+// rebind the host. An unprivileged APP gets THIS instead — every id is namespaced
+// `${appId}:${id}` at the boundary, so an app can only add/update/remove/flash its
+// OWN icons (never chrome's volume/network, never another app's), trayIcons()
+// returns only its own, and there is no setTrayHost (the host stays unforgeable).
+// The namespace is bound at load by buildModuleMap (appId is not app-supplied), so
+// it is not escapable from compartment code. Same shape as createStorage(appId).
+
+/** The per-app tray surface (everything an app may touch — no setTrayHost). */
+export interface AppTray {
+  addTrayIcon(spec: TrayIconRegistration): void;
+  updateTrayIcon(id: string, patch: Partial<TrayIconRegistration>): void;
+  removeTrayIcon(id: string): void;
+  hasTrayIcon(id: string): boolean;
+  flashActivity(id: string): void;
+  setStyleVars(id: string, vars: Record<string, string>): void;
+  /** Only THIS app's icons (the namespace prefix is stripped from the ids). */
+  trayIcons(): TrayIconSpec[];
+  onTrayChange(cb: () => void): () => void;
+  getTrayCallbacks(id: string): { onClick?: () => void; contextMenu?: readonly TrayContextMenuItem[] };
+}
+
+/** Build the namespaced tray facade an app compartment receives as `pc-os/tray`. */
+export function createAppTray(appId: string): AppTray {
+  const prefix = appId + ":";
+  const ns = (id: string): string => prefix + id;
+  return {
+    addTrayIcon(spec: TrayIconRegistration): void {
+      addTrayIcon({ ...spec, id: ns(spec.id) });
+    },
+    updateTrayIcon(id: string, patch: Partial<TrayIconRegistration>): void {
+      // Force the namespaced id so a patch can't rename the icon out of the namespace.
+      updateTrayIcon(ns(id), { ...patch, id: ns(id) });
+    },
+    removeTrayIcon(id: string): void {
+      removeTrayIcon(ns(id));
+    },
+    hasTrayIcon(id: string): boolean {
+      return hasTrayIcon(ns(id));
+    },
+    flashActivity(id: string): void {
+      flashActivity(ns(id));
+    },
+    setStyleVars(id: string, vars: Record<string, string>): void {
+      setStyleVars(ns(id), vars);
+    },
+    trayIcons(): TrayIconSpec[] {
+      // Only this app's icons, with the namespace prefix stripped back off.
+      return trayIcons().filter((i) => i.id.startsWith(prefix)).map((i) => ({ ...i, id: i.id.slice(prefix.length) }));
+    },
+    onTrayChange(cb: () => void): () => void {
+      return onTrayChange(cb);
+    },
+    getTrayCallbacks(id: string): { onClick?: () => void; contextMenu?: readonly TrayContextMenuItem[] } {
+      return getTrayCallbacks(ns(id));
+    },
+  };
+}

@@ -131,6 +131,7 @@ export function makeController(el: HTMLElement): BoxHandle {
     releasePointerCapture: (id) => el.releasePointerCapture(id),
     focus: (opts) => el.focus(opts),
     blur: () => el.blur(),
+    select: () => { if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.select(); },
     scrollIntoView: (opts) => el.scrollIntoView(opts),
     getBoundingClientRect: () => el.getBoundingClientRect(),
     setStyle: (property, value) => { el.style.setProperty(camelToKebab(property), value); },

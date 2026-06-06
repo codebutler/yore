@@ -8,7 +8,7 @@
 // the pinned pc-os/time clock) so this stays free of capability imports.
 import { Box, Text } from "pc-ui";
 import type { ElementSpec, StyleObject } from "pc-ui";
-import { monthGridDays, startOfMonth, addDays, sameDay, formatTime, WEEKDAY_LABELS } from "./date-util.ts";
+import { monthGridDays, startOfMonth, addDays, sameDay, formatTime, formatDateLong, WEEKDAY_LABELS } from "./date-util.ts";
 import { categoryColor } from "./categories.ts";
 import { expandEvents, type CalendarEvent, type EventInstance } from "./recurrence.ts";
 
@@ -123,7 +123,8 @@ function chipLabel(ev: EventInstance): string {
 
 function chip(ev: EventInstance, onEdit: (e: EventInstance) => void): ElementSpec {
   const category = typeof ev.category === "string" ? ev.category : "other";
-  return (
+  const location = typeof ev.location === "string" && ev.location ? ev.location : "";
+  const spec = (
     <Box
       style={{ ...CHIP, background: categoryColor(category) }}
       data-cal-chip=""
@@ -131,6 +132,9 @@ function chip(ev: EventInstance, onEdit: (e: EventInstance) => void): ElementSpe
       onClick={(e: MouseEvent) => { e.stopPropagation(); onEdit(ev); }}
     >{chipLabel(ev)}</Box>
   );
+  // Hover tooltip (v1 month.js chip.title): the label + " — location".
+  spec.host = { ...spec.host, tooltip: { text: chipLabel(ev) + (location ? " — " + location : "") } };
+  return spec;
 }
 
 function cell(day: Date, focusMonth: number, today: Date, items: EventInstance[], props: MonthViewProps): ElementSpec {
@@ -138,7 +142,7 @@ function cell(day: Date, focusMonth: number, today: Date, items: EventInstance[]
   const isToday = sameDay(day, today);
   const shown = items.slice(0, MAX_CHIPS);
   const overflow = items.length - MAX_CHIPS;
-  return (
+  const spec = (
     <Box
       style={outside ? { ...CELL, ...CELL_OUTSIDE } : CELL}
       data-cal-day={dayKey(day)}
@@ -158,6 +162,8 @@ function cell(day: Date, focusMonth: number, today: Date, items: EventInstance[]
       </Box>
     </Box>
   );
+  spec.host = { ...spec.host, tooltip: { text: formatDateLong(day) } }; // v1 cell.title
+  return spec;
 }
 
 /** Render the month grid for `focusDate` as an inert ElementSpec. */

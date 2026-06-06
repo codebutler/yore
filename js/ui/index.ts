@@ -76,6 +76,8 @@ export { Progress } from "./widgets/progress.tsx";
 export type { ProgressProps, ProgressSize } from "./widgets/progress.tsx";
 export { Tree } from "./widgets/tree.tsx";
 export type { TreeProps, TreeNode, TreeSelectDetail, TreeToggleDetail } from "./widgets/tree.tsx";
+export { SeekBar } from "./widgets/seek-bar.tsx";
+export type { SeekBarProps } from "./widgets/seek-bar.tsx";
 export { FormField } from "./widgets/form-field.tsx";
 export type { FormFieldProps } from "./widgets/form-field.tsx";
 export { Autocomplete } from "./widgets/autocomplete.tsx";

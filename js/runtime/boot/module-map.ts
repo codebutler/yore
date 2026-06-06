@@ -34,6 +34,7 @@ import * as pcosAssets from "/js/runtime/capabilities/assets.ts";
 import * as pcosAudio from "/js/runtime/capabilities/audio.ts";
 import * as pcosIdentity from "/js/runtime/capabilities/identity.ts";
 import * as pcosBus from "/js/runtime/capabilities/bus.ts";
+import { createNetwork } from "/js/runtime/capabilities/network.ts";
 
 // The require-resolution map the app Compartment sees. Specifier → a host
 // module namespace. Host-instantiated: the compartment shares the host's ONE
@@ -92,6 +93,10 @@ export function buildModuleMap(appId: string): Record<string, object> {
     // cross-window state sync; every payload is structured-cloned to inert data
     // host-side so no live cross-realm reference crosses between compartments.
     "pc-os/bus": pcosBus,
+    // Per-app P2P over Trystero: ensureOnline + joinRoom → an INERT room facade
+    // (peer ids are strings, never the RTCPeerConnections; send/recv carry inert
+    // data). The calling app's id is the Trystero appId (v1 per-app namespacing).
+    "pc-os/network": createNetwork(appId),
     "pc-os/storage": createStorage(appId),
     // Per-app lifecycle: quit() closes THIS app's own windows (v1 requestQuit);
     // onBeforeQuit/onPageHide are still no-ops (full lifecycle is a later phase).

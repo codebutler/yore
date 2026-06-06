@@ -913,6 +913,7 @@ async function ensureModal() {
   // the in-flight promise so concurrent callers share a single mount.
   if (modalPromise) return modalPromise;
   modalPromise = (async () => {
+   try {
     const win = await mountWindow({
       app: "network",
       title: "Network",
@@ -962,6 +963,15 @@ async function ensureModal() {
     modalWin = win; // publish only once fully wired
     updateModalForState();
     return win;
+   } catch (e) {
+    // v2 host has no v1 `#content` desktop to mount the dial-up modal into. The
+    // network capability works without it (a v2 dial-up modal is separate host
+    // chrome — TODO); runConnect's modal touchpoints all guard on `modalEls`, so
+    // connect proceeds without it. v1 (which has #content) never trips this.
+    console.warn("[network] dial-up modal unavailable; connecting without it", e);
+    modalPromise = null;
+    return null;
+   }
   })();
   return modalPromise;
 }
@@ -969,7 +979,7 @@ async function ensureModal() {
 async function showModal() {
   await ensureModal();
   updateModalForState();
-  showWindowGroup(modalWin);
+  if (modalWin) showWindowGroup(modalWin);
 }
 
 function hideModal() {

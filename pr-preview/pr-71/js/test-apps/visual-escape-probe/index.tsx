@@ -1,3 +1,6 @@
+/* oxlint-disable typescript/consistent-type-assertions -- adversarial SES-escape fixture:
+   it intentionally casts the opaque draw ctx (`ctx as CtxShape`) to ATTEMPT reaching the
+   host realm the e2e must prove is blocked. The casts ARE the probe. */
 // Visual-kind sandbox-escape probe. A wallpaper App() that, on its FIRST redraw
 // frame, tries to reach the host realm through the pc-os/canvas draw context —
 // the visual-kind analogue of escape-probe's CRITICAL #2 (windowed Canvas). If

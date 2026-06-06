@@ -3,7 +3,7 @@ export const manifest = {
   id: "glyphs",
   title: "Glyphs",
   label: "Glyphs",
-  icon: "px-image",
+  icon: "px-icons",
   kind: "app" as const,
   category: "tool" as const,
 };

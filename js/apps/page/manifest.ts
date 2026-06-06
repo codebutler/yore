@@ -3,7 +3,7 @@ export const manifest = {
   id: "page",
   title: "Page",
   label: "Page",
-  icon: "px-file-text",
+  icon: "px-pen-square",
   kind: "app" as const,
   category: "tool" as const,
 };

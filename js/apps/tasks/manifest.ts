@@ -3,7 +3,7 @@ export const manifest = {
   id: "tasks",
   title: "Tasks",
   label: "Tasks",
-  icon: "px-bulletlist",
+  icon: "px-checklist",
   kind: "app" as const,
   category: "tool" as const,
 };

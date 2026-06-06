@@ -6,7 +6,7 @@
 // onBeforeQuit/onPageHide take an inert host-ref-free callback. The window
 // teardown runs entirely host-side via the WM.
 import { listWindows, closeWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
-import { registerOpenHandler } from "/js/runtime/capabilities/open-handlers.ts";
+import { registerOpenHandler, getPendingArg } from "/js/runtime/capabilities/open-handlers.ts";
 
 /** The calling app's lifecycle facade (one instance per app, appId pre-bound). */
 export interface Lifecycle {
@@ -20,6 +20,10 @@ export interface Lifecycle {
    *  on re-launch of this already-running app (a singleton retargets). A plain
    *  launch (no arg) does not call it. Last registration wins. */
   onOpen(handler: (arg: string) => void): void;
+  /** The launch argument this window was mounted with (a path), readable DURING
+   *  mount — null for a plain launch. A document app checks this to open the
+   *  launched file instead of restoring/creating a draft; onOpen then loads it. */
+  launchArg(): string | null;
   /** Register a pre-quit handler. Deferred to the full lifecycle phase (no-op). */
   onBeforeQuit(handler: () => void): void;
   /** Register a page-hide handler. Deferred to the full lifecycle phase (no-op). */
@@ -37,6 +41,7 @@ export function createLifecycle(appId: string): Lifecycle {
       }
     },
     onOpen: (handler: (arg: string) => void): void => { registerOpenHandler(appId, handler); },
+    launchArg: (): string | null => getPendingArg(appId),
     onBeforeQuit: (_handler: () => void): void => {},
     onPageHide: (_handler: () => void): void => {},
   };

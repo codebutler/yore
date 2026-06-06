@@ -15,6 +15,10 @@ import { launch } from "/js/runtime/capabilities/apps.ts";
 // per-file window identity.
 const OWNER_BY_EXT: Record<string, string> = {
   pdf: "viewer",
+  txt: "text",
+  md: "text",
+  log: "text",
+  json: "text",
 };
 
 /**

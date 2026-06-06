@@ -15,7 +15,7 @@ import { loadChrome } from "/js/runtime/boot/load-chrome.ts";
 import { init as initVFS } from "/legacy/vfs/index.js";
 import * as vfs from "/legacy/vfs/index.js";
 import { setAppsHost, type AppInfo, type TaskWindow } from "/js/runtime/capabilities/apps.ts";
-import { deliverOpen } from "/js/runtime/capabilities/open-handlers.ts";
+import { deliverOpen, setPendingArg, clearPendingArg } from "/js/runtime/capabilities/open-handlers.ts";
 import { setTrayHost, type TrayIconRegistration, type TrayIconSpec, type TrayContextMenuItem } from "/js/runtime/capabilities/tray.ts";
 import { APPS, appPath as deriveAppPath } from "/js/runtime/boot/app-registry.ts";
 import {
@@ -104,6 +104,9 @@ async function launchApp(id: string, arg?: string): Promise<void> {
 // delivered to the app's onOpen handler once the mount has registered it.
 async function mountAppWindow(id: string, arg?: string): Promise<void> {
   const { App } = await loadApp(id);
+  // Make the arg readable DURING mount (pc-os/lifecycle.launchArg) so a document
+  // app opens the launched file instead of restoring/creating a draft.
+  if (arg != null) setPendingArg(id, arg);
   // App() runs in the compartment and returns an inert spec; the system wraps a
   // bare return (a Window / For / Canvas) in an implicit AppRoot({ id }) so the
   // app context + theme-var scope is always present (an app that returns an
@@ -122,8 +125,11 @@ async function mountAppWindow(id: string, arg?: string): Promise<void> {
     if (!e.appId) e.appId = id;
   }
   // App() ran synchronously during the mount and registered its onOpen handler
-  // (if any), so deliver the launch argument now.
-  if (arg != null) deliverOpen(id, arg);
+  // (if any), so deliver the launch argument now, then clear the pending arg.
+  if (arg != null) {
+    deliverOpen(id, arg);
+    clearPendingArg(id);
+  }
 }
 
 // E2e helper: launch a probe app with the ELEVATED chrome module-map (same caps a

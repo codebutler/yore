@@ -11,5 +11,6 @@
 // runtime binding is the source of truth; this only describes its shape).
 export function quit(): void;
 export function onOpen(handler: (arg: string) => void): void;
+export function launchArg(): string | null;
 export function onBeforeQuit(handler: () => void): void;
 export function onPageHide(handler: () => void): void;

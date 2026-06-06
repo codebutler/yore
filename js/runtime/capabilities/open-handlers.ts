@@ -8,10 +8,28 @@
 // a plain string; no host object crosses the membrane (the same shape as the
 // onCleanup / controllerRef callbacks).
 const handlers = new Map<string, (arg: string) => void>();
+// The launch arg made readable DURING mount (before onOpen fires post-mount), so
+// a document app can branch at construction — open the launched file instead of
+// restoring/creating a draft. Set by boot right before App() runs, cleared after
+// the post-mount onOpen delivery.
+const pendingArgs = new Map<string, string>();
 
 /** Register (replacing any prior) the open-handler for an app id. */
 export function registerOpenHandler(appId: string, handler: (arg: string) => void): void {
   handlers.set(appId, handler);
+}
+
+/** Boot: stash the launch arg so launchArg() can read it during the mount. */
+export function setPendingArg(appId: string, arg: string): void {
+  pendingArgs.set(appId, arg);
+}
+/** The launch arg an app was mounted with (pc-os/lifecycle.launchArg), or null. */
+export function getPendingArg(appId: string): string | null {
+  return pendingArgs.get(appId) ?? null;
+}
+/** Boot: clear the pending arg once the post-mount onOpen delivery has run. */
+export function clearPendingArg(appId: string): void {
+  pendingArgs.delete(appId);
 }
 
 /** Deliver a launch argument to an app's open-handler; returns true if one ran. */

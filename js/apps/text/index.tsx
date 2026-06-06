@@ -35,6 +35,7 @@ import { openMenu } from "pc-os/menu";
 import type { MenuEntry } from "pc-os/menu";
 import * as docs from "pc-os/documents";
 import type { DocumentConfig } from "pc-os/documents";
+import { onOpen, launchArg } from "pc-os/lifecycle";
 
 const CFG: DocumentConfig = {
   type: "txt",
@@ -243,7 +244,11 @@ export function App() {
   // claims one unclaimed persisted draft (reload-surviving work, dirty state kept),
   // returning none once they are all open → then createDraft makes a fresh one. So
   // the first post-reload launch restores; subsequent launches open new documents.
+  // Launched to open a specific file (Filer → pc-os/open → launchApp("text", path)):
+  // skip the draft restore/create — onOpen loads that file post-mount.
+  onOpen((p: string) => void load(p));
   void (async () => {
+    if (launchArg()) return;
     const drafts = await docs.restoreDrafts(CFG);
     if (drafts.length) await load(drafts[0].path, drafts[0].edited);
     else await load(await docs.createDraft(CFG));

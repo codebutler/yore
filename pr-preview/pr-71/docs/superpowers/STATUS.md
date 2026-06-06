@@ -47,9 +47,9 @@ Window-as-primitive, one-handle contract, contract DOM-grandfather driven to zer
 | **mines** | ✅ shipped | (game — minesweeper). |
 | **tasks** | ✅ shipped | task list app. |
 | **glyphs** | ✅ shipped | icon browser (reads `img/icons/manifest.json` + attribution). |
-| **viewer** | ✅ shipped | PDF reader (`#77`, PdfView widget). Side-panel + find deferred (`#78`). |
+| **viewer** | ✅ parity | PDF reader (`#77`, PdfView widget) + tabbed side panel (Pages thumbnails / Contents outline / Find with page-text highlights) + sidebar toggle + Ctrl/⌘+F (`#78`). `viewer-parity-audit.md`. Deferred: password-prompt PDFs. |
 | **calendar** | ✅ parity | month/week/day/agenda + sidebar mini-month + category filter + editor + recurrence + tray badge (`#79`). `calendar-parity-audit.md` + `calendar-parity-spec.md`. Deferred (tracked): invites (`#35`), boot-minimized (`#33`), mobile. |
-| **stickies** | ✅ parity | multi-window, VFS-backed, geometry persist, color palette, ruled-paper + handwriting font. `stickies-parity-spec.md`. Deferred: active-only titlebar chrome variant, pin-to-desktop toggle, inline rename, vendor Comic Neue. |
+| **stickies** | ✅ parity | multi-window, VFS-backed, geometry persist, color palette, ruled-paper + handwriting font, **paper-toned active-only chrome** (`24c328e8`). `stickies-parity-spec.md`. Deferred: no-jump active offset, pin-to-desktop toggle, inline rename, vendor Comic Neue. |
 | **starfield** | ✅ shipped | screensaver/visual. |
 | **widget-gallery** | ✅ dev tool | pixel-parity harness app (PROTECTED — `keep-widget-parity-infra`). |
 
@@ -91,7 +91,6 @@ harness, escape-e2e (ALL BLOCKED), oxlint promise + DOM-ban lints, committed-sub
 | `#39` | Migrate remaining system chrome to the renderer-agnostic arch | — | `wm-compartment-migration-plan.md`, `v2-renderer-architecture.md` |
 | `#50` | Menus + dialogs + popups → compartment-rendered (host realizer thin) | — | `menu-dialog-migration-plan.md`, `float-window-unification-plan.md` |
 | `#25` | Widget-gallery fixture-parity + visual-completeness audit | `#39`,`#33` | `plans/...widget-pixel-parity.md` |
-| `#78` | Viewer side panel + find (the `#77` deferrals) | — | `viewer-parity-audit.md` |
 
 ### Remaining v1 apps to port (ranked)
 

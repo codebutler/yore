@@ -64,6 +64,28 @@ they need per-note signals/stores the window child reads): live **colour** chang
 (reactive label). Plus the standing chrome/migration deferrals below. The tray
 New/Quit MENU (v1 opened a menu; the slice's tray click just makes a new sticky).
 
+## KNOWN BUG (found 2026-06-06, in the shipped core 1d5f5be7) — fix before "done"
+
+1. **Reactive-list-of-Windows double-renders content.** A `{() => notes().map(n =>
+   <Window key={n.id} instanceKey={n.id}>…</Window>)}` reactive child renders each
+   window's CONTENT twice — one frame (the WM dedups by instanceKey), but TWO
+   `[data-sticky]` body Boxes inside it (measured: frames:1→bodies:2,
+   frames:2→bodies:4, stable). Localized: a STATIC array of Windows (multiwin-probe)
+   = 1 body each; a single-window app (calc) = 1 body; only the REACTIVE map
+   doubles. So the bug is in the renderer's reactive-insert path for Window
+   primitives (the keyed reconcile dedups the WM frame but re-inserts the realized
+   content). FIX: the reactive insert must reconcile Window-primitive nodes by key
+   like it does Box nodes (task-strip Boxes don't double). Add a repro: extend
+   multiwin-probe to a REACTIVE list (the static one missed it). Then re-verify
+   stickies + re-add the colour follow-up (its live-bg went to the hidden dup Box).
+
+2. **No v1 pixel-diff was run** (Eric, 2026-06-06). The stickies/egg/calendar ports
+   were FUNCTIONALLY live-verified but NOT checked with the PORT-COMPLETENESS GATE's
+   three mechanical visual checks — computed pixel-overlay vs v1 at matched dims +
+   element-rect measurement + spurious-artifact scan (scripts/visual/ref-v1.sh +
+   png-diff.mjs + /parity/). Bug #1 is exactly what an artifact scan catches. Wire
+   each app port through the v1 pixel-diff before calling it done.
+
 ## Notes for the build
 
 - **Geometry persistence is the crux** (P2). v1's MutationObserver-on-style is a

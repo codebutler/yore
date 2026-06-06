@@ -28,7 +28,10 @@ export function App() {
       const text1 = await ctl.pageText(1);
       const textIsString = typeof text1 === "string";
       const thumb1 = await ctl.renderThumbnail(1);
-      setReport(JSON.stringify({ pages, cur: ctl.currentPage(), scale: ctl.scale(), frozen, allFunctions, pagesIsNumber, textIsString, text1: text1.slice(0, 32), thumb1: thumb1.slice(0, 16) }));
+      const ol = await ctl.outline();
+      const outlineIsArray = Array.isArray(ol);
+      const outline0 = ol[0] ? { label: ol[0].label.slice(0, 20), page: ol[0].page } : null;
+      setReport(JSON.stringify({ pages, cur: ctl.currentPage(), scale: ctl.scale(), frozen, allFunctions, pagesIsNumber, textIsString, text1: text1.slice(0, 32), thumb1: thumb1.slice(0, 16), outlineIsArray, outlineLen: ol.length, outline0 }));
     } catch (e) {
       setReport(`ERR ${String(e)}`);
     }

@@ -14,9 +14,9 @@
 import { Window, Box, TextArea } from "pc-ui";
 import type { StyleObject, BoxHandle } from "pc-ui";
 import { createSignal, createEffect, onCleanup } from "solid";
-import { list, readById, patchById, write, mkdir, moveToTrash, remove, subscribe } from "pc-os/vfs";
+import { list, readById, patchById, write, mkdir, moveToTrash, remove, renameById, subscribe } from "pc-os/vfs";
 import { timeout } from "pc-os/time";
-import { confirmDialog } from "pc-os/dialog";
+import { confirmDialog, promptDialog } from "pc-os/dialog";
 import { openMenu } from "pc-os/menu";
 import type { MenuEntry } from "pc-os/menu";
 import { isDark } from "pc-os/theme";
@@ -185,9 +185,25 @@ export function App() {
     fire(patchById(id, { x: g.x, y: g.y, w: g.w, h: g.h }), "[stickies] geom save");
   };
 
-  // Right-click → the paper-colour palette. setColorOf pushes the change into the
-  // open window's reactive bg immediately; patchById persists it.
-  const openColorMenu = (note: Note, current: string, x: number, y: number): void => {
+  // The LIVE record for an id. The keyed-child closure's `note` snapshot goes stale
+  // after a rename (the window is reused without re-running the child), so the menu /
+  // rename / title all resolve the current note from the dir-watch listing by id.
+  const cur = (id: string): Note | undefined => notes().find((n) => n.id === id);
+
+  // Rename… (v1 renameSticky): a text dialog → renameById. The dir-watch reconcile
+  // updates notes(), and the reactive title (the Window `label` accessor below reads
+  // notes()) refreshes the titlebar in place — no re-mount.
+  const renameSticky = async (id: string): Promise<void> => {
+    const current = cur(id)?.name ?? "";
+    const next = await promptDialog("New name:", { title: "Rename sticky", defaultValue: current, okLabel: "Rename", trim: true });
+    if (next == null || next === "" || next === current) return;
+    try { await renameById(id, { name: next }); } catch (e) { console.error("[stickies] rename failed:", e); }
+  };
+
+  // Right-click → the paper-colour palette + Rename… / Delete (v1 openStickyMenu;
+  // Pin-to-Desktop stays the standing deferral). The colour onSelect pushes the
+  // change into the open window's reactive bg immediately; patchById persists it.
+  const openStickyMenu = (note: Note, current: string, x: number, y: number): void => {
     const items: MenuEntry[] = COLORS.map((c) => ({
       label: c.label,
       indicator: "radio",
@@ -197,6 +213,9 @@ export function App() {
         fire(patchById(note.id, { color: c.id }), "[stickies] colour save");
       },
     }));
+    items.push({ separator: true });
+    items.push({ label: "Rename…", onSelect: () => { fire(renameSticky(note.id), "[stickies] rename"); } });
+    items.push({ label: "Delete", onSelect: () => { fire(requestDelete(cur(note.id) ?? note), "[stickies] delete-menu"); } });
     openMenu({ x, y, items });
   };
 
@@ -250,7 +269,7 @@ export function App() {
             <Window
               key={note.id}
               title={"sticky:" + note.id}
-              label={note.name}
+              label={() => cur(note.id)?.name ?? note.name}
               instanceKey={note.id}
               width={note.w}
               height={note.h}
@@ -268,7 +287,7 @@ export function App() {
                 style={BODY}
                 data-note-body={note.id}
                 controllerRef={(h: BoxHandle) => { createEffect(() => h.setStyle("background", paperFor(color()))); }}
-                onContextMenu={(e: MouseEvent) => { e.preventDefault(); openColorMenu(note, color(), e.clientX, e.clientY); }}
+                onContextMenu={(e: MouseEvent) => { e.preventDefault(); openStickyMenu(note, color(), e.clientX, e.clientY); }}
               >
                 <TextArea value={note.body} onInput={(v: string) => saveBody(note.id, v)} style={AREA} />
               </Box>

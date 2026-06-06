@@ -49,7 +49,7 @@ Window-as-primitive, one-handle contract, contract DOM-grandfather driven to zer
 | **glyphs** | ✅ shipped | icon browser (reads `img/icons/manifest.json` + attribution). |
 | **viewer** | ✅ parity | PDF reader (`#77`, PdfView widget) + tabbed side panel (Pages thumbnails / Contents outline / Find with page-text highlights) + sidebar toggle + Ctrl/⌘+F (`#78`). `viewer-parity-audit.md`. Deferred: password-prompt PDFs. |
 | **calendar** | ✅ parity | month/week/day/agenda + sidebar mini-month + category filter + editor + recurrence + tray badge (`#79`). `calendar-parity-audit.md` + `calendar-parity-spec.md`. Deferred (tracked): invites (`#35`), boot-minimized (`#33`), mobile. |
-| **stickies** | ✅ parity | multi-window, VFS-backed, geometry persist, color palette, ruled-paper + handwriting font, **paper-toned active-only chrome** (`24c328e8`). `stickies-parity-spec.md`. Deferred: no-jump active offset, pin-to-desktop toggle, inline rename, vendor Comic Neue. |
+| **stickies** | ✅ parity | multi-window, VFS-backed, geometry persist, color palette, ruled-paper + handwriting font, paper-toned active-only chrome (`24c328e8`), **rename** (`#80` menu → dialog → `renameById`, reactive title). `stickies-parity-spec.md`. Deferred: no-jump active offset, pin-to-desktop toggle, vendor Comic Neue. |
 | **starfield** | ✅ shipped | screensaver/visual. |
 | **widget-gallery** | ✅ dev tool | pixel-parity harness app (PROTECTED — `keep-widget-parity-infra`). |
 

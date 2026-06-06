@@ -34,24 +34,19 @@ export {
   read,
   readBlob,
   readURL,
-  write,
-  mkdir,
   moveToTrash,
   pathFor,
   statById,
-  // Inode-keyed read + patch — the operational handle for app-managed records
-  // (a sticky note, a calendar event) whose path may change under them. readById
-  // returns the full record as plain data; patchById merges a partial. Same
-  // plain-data boundary profile as read/patch (no host object crosses).
+  // Inode-keyed read — the operational handle for app-managed records (a sticky
+  // note, a calendar event) whose path may change under them. readById returns the
+  // full record as plain data (no host object crosses). The write side (write /
+  // mkdir / patch / patchById) is wrapped below to strip host-privileged backings.
   readById,
-  patchById,
   subscribe,
   rename,
   move,
   renameById,
   copy,
-  // Extended for the desktop chrome compartment:
-  patch,
   remove,
   emptyTrash,
   mkAlias,
@@ -60,6 +55,49 @@ export {
   isWritablePath,
   isUserReadOnly,
 } from "/legacy/vfs/index.js";
+
+import {
+  write as _write,
+  mkdir as _mkdir,
+  patch as _patch,
+  patchById as _patchById,
+} from "/legacy/vfs/index.js";
+
+// ── Host-privileged record backings (SES) ────────────────────────────────────
+// A VFS record's bytes can be backed by `blob:`/`body:` (inert, app-supplied) OR
+// by `file:` (readBlob does `fetch(record.file)`) / `handle:` (a host
+// FileSystemFileHandle). The latter two perform HOST I/O against a path the
+// record names — the HOST seeds them on trusted bundled assets (seedMovies →
+// `file:"movies/starwars"`), but a COMPARTMENT must NEVER set them: a forged
+// `write({ file: "js/runtime/boot/boot.ts" })` + `readBytes` would make the host
+// fetch an arbitrary same-origin path on the app's behalf — host I/O it was never
+// granted. So every compartment-facing write/patch/mkdir strips `file` + `handle`;
+// host seeds call `/legacy/vfs` directly and are unaffected. (Escape-e2e #15.)
+function withoutPrivilegedBackings(record: object): object {
+  if (!("file" in record) && !("handle" in record)) return record;
+  const clone: Record<string, unknown> = { ...record };
+  delete clone.file;
+  delete clone.handle;
+  return clone;
+}
+
+/** Write a record (insert/replace by path). Host-privileged `file:`/`handle:`
+ *  backings are stripped — only inert `blob:`/`body:` data may back app writes. */
+export function write(path: string, record: object): Promise<unknown> {
+  return _write(path, withoutPrivilegedBackings(record));
+}
+/** Create a folder. Strips any smuggled `file:`/`handle:` from the init record. */
+export function mkdir(path: string, init?: object): Promise<unknown> {
+  return _mkdir(path, init == null ? init : withoutPrivilegedBackings(init));
+}
+/** Merge a partial into the record at `path` (host-privileged backings stripped). */
+export function patch(path: string, partial: object): Promise<unknown> {
+  return _patch(path, withoutPrivilegedBackings(partial));
+}
+/** Inode-keyed merge (host-privileged backings stripped). */
+export function patchById(id: string, partial: object): Promise<unknown> {
+  return _patchById(id, withoutPrivilegedBackings(partial));
+}
 
 // Inode-keyed rename/move/delete tracking lives in its own v1 module.
 export { followById } from "/legacy/follow-by-id.js";

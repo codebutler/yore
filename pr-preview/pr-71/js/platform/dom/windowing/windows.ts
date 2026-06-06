@@ -82,6 +82,7 @@ function onPointerMove(e: PointerEvent): void {
 }
 
 function onPointerUp(): void {
+  if (drag) bridge?.onDropped(drag.key);
   drag = null;
 }
 

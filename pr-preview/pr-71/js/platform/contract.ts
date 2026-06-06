@@ -303,6 +303,9 @@ export interface DragBridge {
   shouldDrag(key: string): boolean;
   onActivate(key: string): void;
   onMoved(key: string): void;
+  /** Drag committed (pointerup) — the WM reads the window's final geometry and
+   *  notifies the app's onGeometryChange. Keyed by string; no host object. */
+  onDropped(key: string): void;
 }
 
 /**

@@ -180,7 +180,7 @@ export type { PdfViewProps, PdfViewController, PdfFitMode, PdfOutlineNode } from
 // static chrome for the gallery) is one of them.
 export { Window } from "/js/platform/dom/renderer/widgets/window.tsx";
 export { windowPreview } from "./widgets/window-chrome.tsx";
-export type { WindowProps, WindowRef, WindowDocumentChrome } from "./widgets/window-chrome.tsx";
+export type { WindowProps, WindowRef, WindowDocumentChrome, WindowGeometry } from "./widgets/window-chrome.tsx";
 
 // AppRoot — optional app-level wrapper for theme CSS-var overrides + app context.
 // A pure widget (returns an inert Box spec). Apps that don't override chrome

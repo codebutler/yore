@@ -9,7 +9,8 @@
 import { VStack, HStack, Text, TextField, TextArea, Checkbox, Select } from "pc-ui";
 import type { ElementSpec, SelectOption } from "pc-ui";
 import { createSignal } from "solid";
-import { customDialog } from "pc-os/dialog";
+import { choiceDialog } from "pc-os/dialog";
+import type { ChoiceButton } from "pc-os/dialog";
 import { openMenu } from "pc-os/menu";
 import { now } from "pc-os/time";
 import * as store from "./store.ts";
@@ -85,19 +86,30 @@ export async function openEditor(opts: OpenEditorOpts = {}): Promise<void> {
     </VStack>
   );
 
-  const ok = await customDialog({ title: isNew ? "New Event" : "Edit Event", body, okLabel: "Save", width: 480, height: 460 });
-  if (!ok) return;
+  // Save / Cancel, plus Delete for an existing event (v1 editor's three actions).
+  // A recurring series deletes whole here; the per-instance (exdate) skip prompt
+  // lands with the recurrence-builder slice (D2, #79).
+  const buttons: ChoiceButton[] = [{ label: "Cancel", value: "cancel" }];
+  if (existing) buttons.push({ label: "Delete", value: "delete" });
+  buttons.push({ label: "Save", value: "save", variant: "primary" });
 
-  const fields: EditorFields = {
-    title, location, notes, category: category(), allDay,
-    startDate, startTime, endDate, endTime,
-    freq: init.freq, interval: init.interval, byday: init.byday, rend: init.rend, until: init.until, count: init.count,
-  };
-  const data = buildEventData(fields, existing);
+  const choice = await choiceDialog({ title: isNew ? "New Event" : "Edit Event", body, buttons, width: 480, height: 460 });
+
   try {
+    if (choice === "delete" && existing) {
+      await store.deleteEvent(existing.id);
+      return;
+    }
+    if (choice !== "save") return; // Cancel / dismiss
+    const fields: EditorFields = {
+      title, location, notes, category: category(), allDay,
+      startDate, startTime, endDate, endTime,
+      freq: init.freq, interval: init.interval, byday: init.byday, rend: init.rend, until: init.until, count: init.count,
+    };
+    const data = buildEventData(fields, existing);
     if (existing) await store.updateEvent(existing.id, data);
     else await store.createEvent(data);
   } catch (e) {
-    console.error("[calendar] save event failed", e);
+    console.error("[calendar] save/delete event failed", e);
   }
 }

@@ -77,6 +77,18 @@ const updated = await page.waitForFunction(() => {
 }, null, { timeout: 8000 }).then(() => true).catch(() => false);
 ok("editing the title updates the chip in place (no duplicate)", updated, `edited=${await chipCount("Edited Event")} old=${await chipCount("Editor Test")}`);
 
+// 6. Re-open the chip → Delete → the chip is removed.
+await page.locator("[data-cal-chip]").filter({ hasText: "Edited Event" }).first().click();
+await page.locator("[data-cal-editor]").first().waitFor({ timeout: 8000 });
+const hasDelete = await page.getByRole("button", { name: "Delete" }).first().waitFor({ timeout: 3000 }).then(() => true).catch(() => false);
+ok("an existing event's editor shows a Delete button", hasDelete);
+await page.getByRole("button", { name: "Delete" }).first().click();
+const deleted = await page.waitForFunction(() => {
+  const r = globalThis.__pcBoot.winRoot("[data-cal-month]");
+  return !!r && ![...r.querySelectorAll("[data-cal-chip]")].some((c) => (c.textContent ?? "").includes("Edited Event"));
+}, null, { timeout: 8000 }).then(() => true).catch(() => false);
+ok("Delete removes the event chip from the grid", deleted, `remaining=${await chipCount("Edited Event")}`);
+
 ok("no page errors", errs.length === 0, errs.slice(0, 2).join("; "));
 
 await browser.close();

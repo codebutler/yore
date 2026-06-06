@@ -78,6 +78,38 @@ export function customDialog(opts: CustomOpts): Promise<boolean> {
   }).then((v) => v === true);
 }
 
+/** A labelled button in a {@link choiceDialog}; `value` is what the promise resolves to. */
+export interface ChoiceButton {
+  label: string;
+  value: string;
+  variant?: "primary" | "default";
+}
+export interface ChoiceOpts {
+  title?: string;
+  body: WidgetTree;
+  /** Rendered left → right; mark one `variant: "primary"` for the default/Enter action. */
+  buttons: ChoiceButton[];
+  width?: number;
+  height?: number;
+}
+/**
+ * A rich-body dialog with N labelled buttons — resolves to the clicked button's
+ * `value`, or null on × / Escape / scrim dismiss. The general form behind
+ * customDialog (OK/Cancel); use it when a form needs a third action (e.g. an
+ * editor's Save / Cancel / Delete). Body is an inert WidgetTree.
+ */
+export function choiceDialog(opts: ChoiceOpts): Promise<string | null> {
+  return openDialog({
+    title: opts.title ?? "",
+    body: opts.body,
+    buttons: opts.buttons,
+    cancelValue: null,
+    width: opts.width,
+    height: opts.height,
+    initialFocus: "input",
+  }).then((v) => (typeof v === "string" ? v : null));
+}
+
 export interface PromptOpts {
   title?: string;
   defaultValue?: string;

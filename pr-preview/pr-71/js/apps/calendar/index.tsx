@@ -1,19 +1,20 @@
-// Calendar — month view + month navigation, VFS-backed event store. Slice C of
-// the v1 port (docs/superpowers/calendar-parity-spec.md): the toolbar (title +
-// Today/Prev/Next, faithful to v1 index.js's navigate()/headerFor) drives a
-// `focusDate` signal; the month-view host re-renders reactively from the store's
-// events. DEFERRED to later slices (tracked, #79): the view-switcher tabs +
-// week/day/agenda (E), the New button + event editor + cell/chip create-edit (D),
-// the sidebar mini-month + category filter (C2). Events are created externally
-// (e.g. seeded) until the editor lands.
-import { Window, Box, HStack, VStack, Button, Text } from "pc-ui";
+// Calendar — month view + a mini-month/category-filter sidebar over a VFS-backed
+// event store (docs/superpowers/calendar-parity-spec.md, Slices C + C2 + D). The
+// toolbar (title + Today/Prev/Next, faithful to v1 index.js navigate()/headerFor)
+// + the sidebar mini-month drive a `focusDate` signal; the category filter drives
+// which events the month grid shows; the editor (New / cell / chip) creates,
+// edits, deletes. DEFERRED (tracked, #79): the view-switcher tabs + week/day/
+// agenda (E); invites (#35); tray/boot-minimized (#33); mobile.
+import { Window, Box, HStack, VStack, Button, Text, Checkbox } from "pc-ui";
 import type { StyleObject } from "pc-ui";
-import { createSignal, onCleanup } from "solid";
+import { createSignal, createEffect, onCleanup } from "solid";
 import { now } from "pc-os/time";
 import * as store from "./store.ts";
 import { renderMonth } from "./month-view.tsx";
+import { renderMiniMonth } from "./mini-month.tsx";
 import { openEditor } from "./editor.tsx";
 import { startOfMonth, addMonths, formatMonthYear } from "./date-util.ts";
+import { CATEGORIES } from "./categories.ts";
 import type { CalendarEvent, EventInstance } from "./recurrence.ts";
 
 const BODY: StyleObject = {
@@ -34,6 +35,19 @@ const TOOLBAR: StyleObject = {
 const TITLE: StyleObject = { minWidth: "12ch", fontSize: "16px", fontWeight: "bold", padding: "0 8px" };
 const SPACER: StyleObject = { flex: "1 1 auto" };
 const VIEW_HOST: StyleObject = { flex: "1 1 auto", display: "flex", minHeight: "0", overflow: "auto" };
+const SPLIT: StyleObject = { flex: "1 1 auto", minHeight: "0", minWidth: "0" };
+const SIDEBAR: StyleObject = {
+  flex: "0 0 200px",
+  borderRight: "1px solid rgb(var(--c-accent) / 0.3)",
+  padding: "8px",
+  overflowY: "auto",
+  background: "rgb(var(--c-accent) / 0.03)",
+  gap: "14px",
+};
+const MAIN: StyleObject = { flex: "1 1 auto", minWidth: "0", minHeight: "0", overflow: "hidden" };
+const CAT_HEADING: StyleObject = { fontWeight: "bold", fontSize: "12px", color: "rgb(var(--c-fg) / 0.7)", marginBottom: "2px" };
+const CAT_ROW: StyleObject = { gap: "6px", alignItems: "center" };
+const SWATCH: StyleObject = { width: "10px", height: "10px", borderRadius: "2px", flex: "0 0 auto" };
 
 export function App() {
   const [focusDate, setFocusDate] = createSignal(startOfMonth(new Date(now())));
@@ -47,9 +61,31 @@ export function App() {
   store.watchVfs();
   onCleanup(offChange);
 
+  // Sidebar state: the mini-month's browsed month follows focusDate on toolbar/
+  // today nav (an effect), but its own prev/next browse independently (they set
+  // browsing without moving focusDate). The category filter is all-on by default.
+  const [browsing, setBrowsing] = createSignal(startOfMonth(new Date(now())));
+  const [activeCategories, setActiveCategories] = createSignal<Set<string>>(new Set(CATEGORIES.map((c) => c.key)));
+  createEffect(() => { setBrowsing(startOfMonth(focusDate())); });
+
+  const filteredEvents = (): CalendarEvent[] => {
+    const active = activeCategories();
+    return events().filter((e) => active.has(typeof e.category === "string" ? e.category : "other"));
+  };
+
   const goPrev = (): void => { setFocusDate(addMonths(focusDate(), -1)); };
   const goNext = (): void => { setFocusDate(addMonths(focusDate(), +1)); };
   const goToday = (): void => { setFocusDate(startOfMonth(new Date(now()))); };
+  const miniPrev = (): void => { setBrowsing(addMonths(browsing(), -1)); };
+  const miniNext = (): void => { setBrowsing(addMonths(browsing(), +1)); };
+  const pickDay = (day: Date): void => { setFocusDate(day); };
+  const toggleCategory = (key: string, on: boolean): void => {
+    setActiveCategories((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(key); else next.delete(key);
+      return next;
+    });
+  };
 
   // Create on a clicked day / edit a clicked chip (Slice D editor; expanded
   // instances resolve to their parent series inside openEditor).
@@ -68,9 +104,26 @@ export function App() {
           <Button icon="px-chevron-left" iconOnly data-cal-prev="" onClick={goPrev} />
           <Button icon="px-chevron-right" iconOnly data-cal-next="" onClick={goNext} />
         </HStack>
-        <Box style={VIEW_HOST}>
-          {() => renderMonth({ focusDate: focusDate(), events: events(), today, onCreate, onEdit })}
-        </Box>
+        <HStack style={SPLIT}>
+          <VStack style={SIDEBAR} data-cal-sidebar="">
+            {() => renderMiniMonth({ browsing: browsing(), focusDate: focusDate(), today, onPrev: miniPrev, onNext: miniNext, onPickDay: pickDay })}
+            <VStack style={{ gap: "3px" }} data-cal-catfilter="">
+              <Text style={CAT_HEADING}>Categories</Text>
+              {CATEGORIES.map((c) => (
+                <HStack style={CAT_ROW} data-cal-cat={c.key}>
+                  <Checkbox checked={true} onChange={(on: boolean) => toggleCategory(c.key, on)} />
+                  <Box style={{ ...SWATCH, background: c.color }} />
+                  <Text style={{ fontSize: "13px" }}>{c.label}</Text>
+                </HStack>
+              ))}
+            </VStack>
+          </VStack>
+          <VStack style={MAIN}>
+            <Box style={VIEW_HOST}>
+              {() => renderMonth({ focusDate: focusDate(), events: filteredEvents(), today, onCreate, onEdit })}
+            </Box>
+          </VStack>
+        </HStack>
       </VStack>
     </Window>
   );

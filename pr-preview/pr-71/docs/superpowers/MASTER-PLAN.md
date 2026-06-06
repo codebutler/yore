@@ -110,8 +110,20 @@ one clean pass. Blockers found so far (from the stickies audit; extend as other 
   (v2 system-defaults, host-realm) seeds `/Home/Library/Stickies/Welcome` on first boot, called
   from boot after `initVFS`. Took stickies 8% → 5.77%; welcome content + width now match v1.
 - [ ] **WM active-state offset** (the residual stickies 5.77% — was "WM frame-ref API").
-  **ATTEMPTED 2026-06-06 — MORE ENTANGLED than first scoped; incomplete attempt in
-  `git stash@{0}` (recoverable).** The prop plumbing IS correct + reusable: inert Window prop
+  **ATTEMPT #2 2026-06-06 — BEHAVIOR works, one box-model bug left; in `git stash@{0}`
+  (recoverable, on top of attempt #1's plumbing).** Live-verified: the titlebar toggles
+  (shown active / hidden inactive — the chrome ALREADY does this at window-chrome.tsx:407
+  `&[data-sticky]:not([data-active]) [data-titlebar]{display:none}`), the **bottom edge stays
+  pinned (314 in test), delta 14**. `setRollup` shifts `top + (readGeometry.top)` and `height
+  (readGeometry.height || measure())` on activate/deactivate + register. **THE ONE REMAINING
+  BUG:** a +14 absolute offset — setting inline `height:220px` renders 234 (active) / `206`→220
+  (inactive), i.e. the titlebar/border sits OUTSIDE the content-box height, so v2 is 14px taller
+  than v1 (v1 inactive 206 / active 220; v2 inactive 220 / active 234). Untangle the sticky
+  height-semantics: the Window `height` prop must be the FRAME TOTAL (titlebar+body), and the
+  shift must account for the titlebar being outside the set content height (box-sizing) — OR set
+  `box-sizing`/the body height so inline-height == rendered-height. THEN the gate-state-control
+  (capture INACTIVE to match v1's ref). Needs a fresh focused session (box-model, not marathon-tail).
+  Original plumbing note (still true): the prop flows correctly — inert Window prop
   `inactiveRollupTop?: number` (stickies 14) flows `WindowProps` → `window.tsx` entry →
   `WindowEntry` cleanly (verified at runtime: `rollup=14` reaches the WM entry). What the simple
   "shift top/height on activate/deactivate" design got WRONG (live-debug findings):

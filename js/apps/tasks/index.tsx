@@ -45,7 +45,9 @@ const TEXT_DONE_STYLE: StyleObject = { ...TEXT_STYLE, textDecoration: "line-thro
 const EDIT_STYLE: StyleObject = { flex: "1 1 auto", height: "24px", border: "1px solid rgb(var(--c-accent) / 0.6)", fontSize: "16px" };
 const DUE_BASE: StyleObject = { flex: "0 0 auto", padding: "2px 6px", borderRadius: "3px", fontSize: "14px", cursor: "var(--cursor-pointer)" };
 const DELETE_STYLE: StyleObject = { flex: "0 0 auto", display: "inline-flex", alignItems: "center", padding: "2px 4px", fontSize: "16px", color: "rgb(var(--c-fg) / 0.5)", opacity: 0.35, cursor: "var(--cursor-pointer)", "&:hover": { opacity: 1, color: "rgb(var(--c-warn))" } };
-const EMPTY_STYLE: StyleObject = { padding: "20px 12px", textAlign: "center", fontStyle: "italic", color: "rgb(var(--c-fg) / 0.45)" };
+// v1's <cb-empty data-overlay>: absolute-centered over the list area (both axes),
+// not an inline top block. LIST_WRAP_STYLE is position:relative (the anchor).
+const EMPTY_STYLE: StyleObject = { position: "absolute", inset: "0", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px 12px", textAlign: "center", fontStyle: "italic", color: "rgb(var(--c-fg) / 0.45)", pointerEvents: "none" };
 const CLEAR_STYLE: StyleObject = { marginLeft: "auto", height: "20px", fontSize: "13px" };
 
 // Per-due-state chip style (node-local — no descendant selectors, per v2 rule).

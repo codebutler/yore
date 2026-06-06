@@ -90,6 +90,12 @@ export interface WindowEntry {
   canMinimize?: boolean;
   canMaximize?: boolean;
   canClose?: boolean;
+  /** Host-side teardown fired once when this window leaves the registry (the close
+   *  flow / cluster cascade → unregisterWindow). Boot uses it to dispose the app
+   *  mount's Solid owner so the app's onCleanup runs (store subscriptions, timers,
+   *  tray icons) and the body-level shadow host is removed — closing a window must
+   *  not leak the reactive root. Not app-facing (set host-side at mount). */
+  onTeardown?: () => void;
 }
 
 // ── Registry + stack state ─────────────────────────────────────────────────
@@ -187,6 +193,10 @@ export function unregisterWindow(instanceKey: string): void {
     const prev = pickPrevious(stack, isEligible, instanceKey);
     if (prev) activate(prev);
   }
+  // Fire the host-side mount-owner teardown (boot wired this to dispose the app's
+  // Solid root). Runs after the registry no longer holds the entry, so a cleanup
+  // that queries the WM sees the window already gone.
+  e.onTeardown?.();
   emitChange();
 }
 

@@ -50,6 +50,8 @@ Window-as-primitive, one-handle contract, contract DOM-grandfather driven to zer
 | **viewer** | ✅ parity | PDF reader (`#77`, PdfView widget) + tabbed side panel (Pages thumbnails / Contents outline / Find with page-text highlights) + sidebar toggle + Ctrl/⌘+F (`#78`). `viewer-parity-audit.md`. Deferred: password-prompt PDFs. |
 | **calendar** | ✅ parity | month/week/day/agenda + sidebar mini-month + category filter + editor + recurrence + tray badge (`#79`). `calendar-parity-audit.md` + `calendar-parity-spec.md`. Deferred (tracked): invites (`#35`), boot-minimized (`#33`), mobile. |
 | **stickies** | ✅ parity | multi-window, VFS-backed, geometry persist, color palette, ruled-paper + handwriting font, paper-toned active-only chrome (`24c328e8`), **rename** (`#80` menu → dialog → `renameById`, reactive title). `stickies-parity-spec.md`. Deferred: no-jump active offset, pin-to-desktop toggle, vendor Comic Neue. |
+| **flick** | ✅ parity | ASCIImation player (`#81`) — pc-os/assets (allowlisted Star Wars), SeekBar scrub, play loop, progress toggle. |
+| **groove** | ✅ parity | 8×16 drum machine (`#82`) — first **pc-os/audio** client; Chris-Wilson lookahead scheduler on the audio clock + per-step playhead, beat-column tint, BPM, persist. Eric verifies SOUND on the preview. |
 | **starfield** | ✅ shipped | screensaver/visual. |
 | **widget-gallery** | ✅ dev tool | pixel-parity harness app (PROTECTED — `keep-widget-parity-infra`). |
 
@@ -64,12 +66,21 @@ Window-manager → compartment + `pc-os/apps` capability (`#49`). Remaining chro
 
 ### Capabilities (`js/runtime/capabilities/` — the `pc-os/*` surface)
 
-`apps, canvas, clipboard, dialog, documents, files, icons, keyboard, lifecycle,
-markdown, menu, open, overlay, pointer, session, storage, theme, time, tray, vfs,
-viewport, visual`. Shipped this session: **tray** (per-app, `c451b2d1`),
-**lifecycle.show** (`e432a221`), **vfs.readById/patchById** (`4e6bcbb7`),
-plus the Window **onGeometryChange** seam (P2, `c8d97309`) + **x/y restore** props
-(P3/P4, `3f0c8ecf`) + the app-mount **owner-dispose** fix (`22c3846f`).
+`apps, assets, audio, bus, canvas, clipboard, dialog, documents, files, icons,
+identity, keyboard, lifecycle, markdown, menu, open, overlay, pointer, session,
+storage, theme, time, tray, vfs, viewport, visual`. Recently shipped: **assets**
+(allowlisted bundled-asset loader, `#16`), **audio** (host-side WebAudio synth
+from inert VoiceSpecs, `#17`; groove is the first client), **identity** (inert
+Ed25519/X25519 — CryptoKey stays host-side, `#18`), **bus** (in-process pub/sub +
+properties, inert-cloned payloads). `TextEncoder`/`TextDecoder` are now endowed in
+every SES compartment (alongside `Intl`/`Temporal`) for crypto/encoding.
+
+**`pc-os/network` is the next focused effort** (P2P gateway — 7 apps). NOT a thin
+wrapper: `legacy/network` is coupled to the v1 dial-up modal + tray, which must be
+ported to v2 (a Window + pc-os/tray) first. The blocker + the validated inert-room-
+facade design are captured in **`pc-os-network-port-notes.md`**. Eric verifies real
+multi-peer exchange on the preview; the inert projection + SELF-loopback are
+headless-verifiable (`?mocknet=1`).
 
 ### Infra / tooling
 

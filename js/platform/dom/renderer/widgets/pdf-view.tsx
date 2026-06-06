@@ -74,6 +74,9 @@ export interface PdfViewController {
   pageCount(): number;
   /** The 1-based page nearest the viewport centre. */
   currentPage(): number;
+  /** The plain text of a 1-based page — the find-in-document source ("" if
+   *  unavailable). A plain inert string; pdf.js stays host-side. */
+  pageText(page: number): Promise<string>;
 }
 
 export interface PdfViewProps {
@@ -369,6 +372,29 @@ function buildPdfView(
     return tc;
   }
 
+  // The plain text of a 1-based page, concatenated from the text-content items —
+  // the find-in-document source (v1 index.js:489-495). Returns "" if unavailable;
+  // a plain inert string crosses the realm boundary.
+  async function pageText(page1: number): Promise<string> {
+    if (!pdf) return "";
+    const idx = Math.max(1, Math.min(numPages, Math.floor(page1))) - 1;
+    let p: PdfPage;
+    try {
+      p = await pdf.getPage(idx + 1);
+    } catch {
+      return "";
+    }
+    const tc = await getTextContentCached(idx, p);
+    if (typeof tc !== "object" || tc === null || !("items" in tc)) return "";
+    const items = tc.items;
+    if (!Array.isArray(items)) return "";
+    let out = "";
+    for (const it of items) {
+      if (it && typeof it === "object" && "str" in it && typeof it.str === "string") out += it.str;
+    }
+    return out;
+  }
+
   function renderVisible(): void {
     const root = scroll.getBoundingClientRect();
     const margin = root.height;
@@ -536,6 +562,7 @@ function buildPdfView(
     scale: () => scale,
     pageCount: () => numPages,
     currentPage: () => current,
+    pageText,
   });
 
   const destroy = (): void => {

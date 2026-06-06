@@ -25,7 +25,9 @@ export function App() {
       const frozen = Object.isFrozen(ctl);
       const allFunctions = Object.values(ctl).every((v) => typeof v === "function");
       const pagesIsNumber = typeof pages === "number";
-      setReport(JSON.stringify({ pages, cur: ctl.currentPage(), scale: ctl.scale(), frozen, allFunctions, pagesIsNumber }));
+      const text1 = await ctl.pageText(1);
+      const textIsString = typeof text1 === "string";
+      setReport(JSON.stringify({ pages, cur: ctl.currentPage(), scale: ctl.scale(), frozen, allFunctions, pagesIsNumber, textIsString, text1: text1.slice(0, 32) }));
     } catch (e) {
       setReport(`ERR ${String(e)}`);
     }

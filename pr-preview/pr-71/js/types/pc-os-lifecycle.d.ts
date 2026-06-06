@@ -10,6 +10,7 @@
 // Mirrors Lifecycle in js/runtime/capabilities/lifecycle.ts — keep in sync (the
 // runtime binding is the source of truth; this only describes its shape).
 export function quit(): void;
+export function show(): void;
 export function onOpen(handler: (arg: string) => void): void;
 export function launchArg(): string | null;
 export function onBeforeQuit(handler: () => void): void;

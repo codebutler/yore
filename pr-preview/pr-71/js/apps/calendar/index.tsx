@@ -3,8 +3,9 @@
 // toolbar (title + Today/Prev/Next, faithful to v1 index.js navigate()/headerFor)
 // + the sidebar mini-month drive a `focusDate` signal; the category filter drives
 // which events the month grid shows; the editor (New / cell / chip) creates,
-// edits, deletes. DEFERRED (tracked, #79): the view-switcher tabs + week/day/
-// agenda (E); invites (#35); tray/boot-minimized (#33); mobile.
+// edits, deletes. A tray icon (tray.ts) badges today's event count + raises the
+// window on click. DEFERRED (tracked, #79): invites (#35); boot-minimized (#33);
+// mobile.
 import { Window, Box, HStack, VStack, Button, Text, Checkbox, Tabs, Tab, Icon } from "pc-ui";
 import type { ElementSpec, StyleObject } from "pc-ui";
 import { createSignal, createEffect, onCleanup } from "solid";
@@ -17,6 +18,7 @@ import { renderAgenda } from "./agenda-view.tsx";
 import { renderTimeline } from "./timeline-view.tsx";
 import { renderMiniMonth } from "./mini-month.tsx";
 import { openEditor } from "./editor.tsx";
+import { installCalendarTray } from "./tray.ts";
 import { startOfMonth, startOfWeek, addMonths, addWeeks, addDays, formatMonthYear, formatDateLong, formatTime } from "./date-util.ts";
 import { CATEGORIES } from "./categories.ts";
 import type { CalendarEvent, EventInstance } from "./recurrence.ts";
@@ -65,6 +67,9 @@ export function App() {
   const offChange = store.onChange(() => setEvents(store.getAllSync()));
   store.watchVfs();
   onCleanup(offChange);
+
+  // Tray icon — badges today's event count, raises the window on click (v1 parity).
+  onCleanup(installCalendarTray());
 
   // Sidebar state: the mini-month's browsed month follows focusDate on toolbar/
   // today nav (an effect), but its own prev/next browse independently (they set

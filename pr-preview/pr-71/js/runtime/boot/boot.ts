@@ -116,13 +116,26 @@ async function mountAppWindow(id: string, arg?: string): Promise<void> {
   // App()'s return crosses the SES membrane typed `unknown`; it is an inert
   // WidgetTree (a Window/For/Canvas spec) — implicitlyWrap + realize treat it
   // structurally, so the cast is the membrane seam, not a behavioral assumption.
+  // Snapshot the registry so the windows THIS mount registers are identifiable
+  // (mountWidget is synchronous — all registerWindow calls fire during the mount).
+  const before = new Set(listWindows().map((w) => w.instanceKey));
   // oxlint-disable-next-line typescript/consistent-type-assertions
-  await activePlatform().renderer.mountWindowHost(() => implicitlyWrap(App() as WidgetTree, id));
-  // Tag every window this app registered with its app id so the task-button's
-  // appPath lookup (windows() below) can match by id instead of title.
-  // mountWidget is synchronous — all registerWindow calls fired during the mount.
-  for (const e of listWindows()) {
-    if (!e.appId) e.appId = id;
+  const host = await activePlatform().renderer.mountWindowHost(() => implicitlyWrap(App() as WidgetTree, id));
+  const mine = listWindows().filter((w) => !before.has(w.instanceKey));
+  if (mine.length === 0) {
+    // A windowed launch that registered no window has nothing to tie the mount's
+    // lifetime to — dispose now so the reactive root + host div don't leak.
+    host.dispose();
+  } else {
+    // Tag each new window with the app id (task-button appPath lookup) and tie the
+    // mount owner's disposal to them: when this app's LAST window leaves the
+    // registry, dispose the Solid root so onCleanup runs (no leaked subscriptions/
+    // timers/tray icons) and the body-level shadow host is removed.
+    let remaining = mine.length;
+    for (const e of mine) {
+      e.appId = id;
+      e.onTeardown = () => { remaining -= 1; if (remaining <= 0) host.dispose(); };
+    }
   }
   // App() ran synchronously during the mount and registered its onOpen handler
   // (if any), so deliver the launch argument now, then clear the pending arg.

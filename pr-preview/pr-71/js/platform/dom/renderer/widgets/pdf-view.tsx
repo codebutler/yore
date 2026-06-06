@@ -73,6 +73,8 @@ export interface PdfViewProps {
   onLoad?: (pageCount: number) => void;
   /** Fires with the 1-based current page as the user scrolls. */
   onPageChange?: (page: number) => void;
+  /** Fires with the effective scale whenever it changes (zoom, fit, resize). */
+  onScaleChange?: (scale: number) => void;
   /** Fires when a load fails, with a human-readable message. */
   onError?: (message: string) => void;
   controllerRef?: (c: PdfViewController) => void;
@@ -327,6 +329,7 @@ function buildPdfView(
     }
     for (let i = 0; i < slots.length; i++) sizeSlot(slots[i], i);
     renderVisible();
+    props.onScaleChange?.(scale);
   }
 
   function clampScale(s: number): number {

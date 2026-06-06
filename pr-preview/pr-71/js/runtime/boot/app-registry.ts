@@ -14,6 +14,7 @@ import { manifest as mines } from "/js/apps/mines/manifest.ts";
 import { manifest as tasks } from "/js/apps/tasks/manifest.ts";
 import { manifest as glyphs } from "/js/apps/glyphs/manifest.ts";
 import { manifest as page } from "/js/apps/page/manifest.ts";
+import { manifest as viewer } from "/js/apps/viewer/manifest.ts";
 import { manifest as widgetGallery } from "/js/apps/widget-gallery/manifest.ts";
 import { manifest as starfield } from "/js/apps/starfield/manifest.ts";
 
@@ -34,7 +35,7 @@ export interface AppEntry {
 }
 
 // Launcher order: tools first, games, then wallpapers. New apps slot in as their phases land.
-export const APPS: readonly AppEntry[] = [calc, clock, filer, text, page, tasks, glyphs, mines, widgetGallery, starfield];
+export const APPS: readonly AppEntry[] = [calc, clock, filer, text, page, viewer, tasks, glyphs, mines, widgetGallery, starfield];
 
 /** Category → /Apps subfolder mapping (mirrors legacy app-registry.js appPath). */
 const CATEGORY_PATHS: Readonly<Record<string, string>> = {

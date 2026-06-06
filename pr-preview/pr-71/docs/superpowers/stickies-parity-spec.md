@@ -48,6 +48,22 @@ geometry persistence) — NOT a workflow (per workflow-vs-handbuild classificati
 | Read-only banner for **non-writable** paths (`.sticky-banner`, network shares) | Stickies live under `/Home/Library` (always writable); the banner only appears for stickies opened from a read-only mount (Network share), an edge not reachable until network FS lands. | With `pc-os/network` / shared-folder mounts (#33 net). |
 | `busEmit(TOPIC_WINDOWS_CHANGED)` on pin-toggle to nudge the taskbar | v2 taskbar re-derives reactively from the WM registry (no manual bus nudge). | N/A — v2 reactivity replaces it. |
 
+## Build status
+
+**Core slice SHIPPED** (js/apps/stickies/, registered) — live-verified 11/11
+(scripts/visual/verify-stickies.mjs): multi-note `For`-of-Windows from one mount,
+auto-create-on-empty, body + geometry persistence (save→record + restore-on-
+reload), unloved silent delete, confirm-dialog → Trash delete, dir-watch
+reconcile, tray icon with the New-sticky click. Architecture = reactive keyed list
+over the dir listing (the dir-watch is the single source of truth).
+
+**DEFERRED to a per-note reactive-store follow-up** (a keyed list over a snapshot
+array can't push live per-note property changes into an already-rendered window —
+they need per-note signals/stores the window child reads): live **colour** change,
+**pin-to-desktop** toggle (dynamic sticky/noTaskButton re-band), inline **rename**
+(reactive label). Plus the standing chrome/migration deferrals below. The tray
+New/Quit MENU (v1 opened a menu; the slice's tray click just makes a new sticky).
+
 ## Notes for the build
 
 - **Geometry persistence is the crux** (P2). v1's MutationObserver-on-style is a

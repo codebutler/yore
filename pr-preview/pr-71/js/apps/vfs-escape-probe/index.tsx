@@ -8,6 +8,7 @@
 import { Window, Box, Text } from "pc-ui";
 import { write, readBytes, remove } from "pc-os/vfs";
 import { loadText } from "pc-os/assets";
+import { now as audioNow, play as audioPlay } from "pc-os/audio";
 import { createSignal } from "solid";
 
 const CTRL = "/Home/_vfsescape_ctrl";
@@ -46,7 +47,17 @@ export function App() {
     let assetsAllowedLen = -1;
     try { await loadText(HOST_FILE); } catch { assetsDenied = true; }
     try { assetsAllowedLen = (await loadText("movies/starwars")).length; } catch { assetsAllowedLen = 0; }
-    setReport(JSON.stringify({ controlLen, attackLen, leaked: attackLen > 100, assetsDenied, assetsAllowedLen, err }));
+    // pc-os/audio: now() is a NUMBER (the audio clock, not the AudioContext) and
+    // play() returns void — no AudioContext/AudioNode crosses into the compartment (#17).
+    let audioNowIsNumber = false;
+    let audioPlayVoid = false;
+    try {
+      const t = audioNow();
+      audioNowIsNumber = typeof t === "number";
+      const r = audioPlay({ layers: [{ osc: { type: "sine", freq: 440 }, peak: 0.0001, attack: 0.001, decay: 0.02, stop: 0.02 }] }, t + 0.01, 0.0001);
+      audioPlayVoid = r === undefined;
+    } catch (e) { err = err || ("audio " + String(e).slice(0, 40)); }
+    setReport(JSON.stringify({ controlLen, attackLen, leaked: attackLen > 100, assetsDenied, assetsAllowedLen, audioNowIsNumber, audioPlayVoid, err }));
   })();
 
   return (

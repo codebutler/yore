@@ -513,6 +513,13 @@ try {
     vfsParsed.assetsDenied === true && vfsParsed.assetsAllowedLen > 0,
     `report=${vfsReport}`,
   );
+  // CRITICAL#17: pc-os/audio hands back only numbers/void — now() is the audio
+  // clock (a number), play() returns void; no AudioContext/AudioNode crosses.
+  check(
+    "CRITICAL#17 audio: now() is a number + play() returns void (no host AudioContext/node crosses)",
+    vfsParsed.audioNowIsNumber === true && vfsParsed.audioPlayVoid === true,
+    `report=${vfsReport}`,
+  );
 
   await browser.close();
 } catch (e) { console.error("escape-e2e error:", e); exitCode = 1; } finally { server.kill(); }

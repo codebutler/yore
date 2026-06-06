@@ -18,8 +18,8 @@
 //
 // Surface (spec §pc-os/vfs): stat, list, read, readBlob, readURL, readBytes,
 // write, mkdir, rename, move, renameById, copy, moveToTrash, pathFor, statById,
-// subscribe, followById, patch, remove, emptyTrash, mkAlias, resolveAlias,
-// isSharedPath, isWritablePath, isUserReadOnly.
+// readById, patchById, subscribe, followById, patch, remove, emptyTrash, mkAlias,
+// resolveAlias, isSharedPath, isWritablePath, isUserReadOnly.
 //
 // `read(path)` returns the full record as PLAIN DATA (`body` is an inert string —
 // JSON for typed records like calendar events / notes); SES-safe, the record sibling
@@ -39,6 +39,12 @@ export {
   moveToTrash,
   pathFor,
   statById,
+  // Inode-keyed read + patch — the operational handle for app-managed records
+  // (a sticky note, a calendar event) whose path may change under them. readById
+  // returns the full record as plain data; patchById merges a partial. Same
+  // plain-data boundary profile as read/patch (no host object crosses).
+  readById,
+  patchById,
   subscribe,
   rename,
   move,

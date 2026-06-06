@@ -4,6 +4,7 @@
 // a render-effect, so a signal read inside draw subscribes it and a signal
 // change repaints — no imperative redraw() handle. Returns an inert ElementSpec
 // (see ./spec.ts for the sandbox invariant).
+import { dataAriaAttrs } from "./spec.ts";
 import type { ElementSpec, StyleObject, StandardEventProps, BoxHandle, CanvasController, DrawSurface, WidgetTree } from "../types.ts";
 
 export interface CanvasProps extends Pick<StandardEventProps,
@@ -33,6 +34,10 @@ export interface CanvasProps extends Pick<StandardEventProps,
    */
   canvasRef?: (c: CanvasController) => void;
   children?: WidgetTree;
+  /** `data-*` selector hooks set directly on JSX, forwarded to the <canvas>. */
+  [key: `data-${string}`]: string | undefined;
+  /** `aria-*` accessibility attributes set directly on JSX, forwarded to the <canvas>. */
+  [key: `aria-${string}`]: string | undefined;
 }
 
 export function Canvas(props: CanvasProps = {}): ElementSpec {
@@ -42,6 +47,7 @@ export function Canvas(props: CanvasProps = {}): ElementSpec {
   // so the emitted spec is identical.
   const spec = (
     <canvas
+      {...dataAriaAttrs(props)}
       width={props.width}
       height={props.height}
       style={props.style}

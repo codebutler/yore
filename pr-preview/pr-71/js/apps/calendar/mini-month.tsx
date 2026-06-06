@@ -4,7 +4,7 @@
 // (today injected) — returns an inert ElementSpec.
 import { Box, HStack, Text, Button } from "pc-ui";
 import type { ElementSpec, StyleObject } from "pc-ui";
-import { monthGridDays, sameDay, formatMonthYear, WEEKDAY_SHORT } from "./date-util.ts";
+import { monthGridDays, sameDay, formatMonthYear, formatDateLong, WEEKDAY_SHORT } from "./date-util.ts";
 
 const HEAD: StyleObject = { alignItems: "center", justifyContent: "space-between", marginBottom: "4px" };
 const LABEL: StyleObject = { fontWeight: "bold", fontSize: "13px" };
@@ -48,13 +48,15 @@ export function renderMiniMonth(props: MiniMonthProps): ElementSpec {
           const outside = day.getMonth() !== browseMonth;
           const isToday = sameDay(day, props.today);
           const isFocus = sameDay(day, props.focusDate);
-          return (
+          const spec = (
             <Box
               style={{ ...DAY, ...(outside ? DAY_OUTSIDE : {}), ...(isToday ? DAY_TODAY : {}), ...(isFocus ? DAY_FOCUS : {}) }}
               data-cal-mini-day=""
               onClick={() => props.onPickDay(new Date(day))}
             >{String(day.getDate())}</Box>
           );
+          spec.host = { ...spec.host, tooltip: { text: formatDateLong(day) } }; // v1 sidebar.js cell.title
+          return spec;
         })}
       </Box>
     </Box>

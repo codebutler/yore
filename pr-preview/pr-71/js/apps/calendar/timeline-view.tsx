@@ -67,7 +67,7 @@ function timedBlock(ev: EventInstance, day: Date, onEdit: (e: EventInstance) => 
   const topMin = (startInDay - dayStart) / 60_000;
   const heightMin = Math.max(15, (endInDay - startInDay) / 60_000);
   const category = typeof ev.category === "string" ? ev.category : "other";
-  return (
+  const spec = (
     <Box
       style={{ ...EVENT, background: categoryColor(category), top: (topMin / 60) * HOUR_PX + "px", height: (heightMin / 60) * HOUR_PX + "px" }}
       data-cal-tl-event=""
@@ -78,6 +78,9 @@ function timedBlock(ev: EventInstance, day: Date, onEdit: (e: EventInstance) => 
       <Text style={EVENT_TITLE}>{title(ev)}</Text>
     </Box>
   );
+  // Hover tooltip (v1 week.js block.title): "title\nstart – end".
+  spec.host = { ...spec.host, tooltip: { text: title(ev) + "\n" + formatTime(new Date(ev.dtStart)) + " – " + formatTime(new Date(ev.dtEnd)) } };
+  return spec;
 }
 
 /** Render the week (cols 7) or day (cols 1) timeline as an inert ElementSpec. */

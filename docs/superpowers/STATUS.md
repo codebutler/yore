@@ -1,5 +1,12 @@
 # pc-ui v2 — STATUS (progress + work-left rollup)
 
+> ⚠️ **2026-06-06 — the "✅ parity" column below is UNVERIFIED.** Those marks were set
+> off functional checks + eyeballed screenshots, never a computed v1 pixel overlay;
+> stickies/dial-up/taskbar shipped visibly wrong. **`docs/superpowers/MASTER-PLAN.md`
+> is now the source of truth** — it re-audits EVERY ported surface through a mechanical
+> gate (run `scripts/wf/parity-remediation.js`). A row flips to "✅ gated" only after it
+> passes that gate. Treat everything below as "shipped, parity unverified" until then.
+
 **The single "where are we" page.** Everything else in `docs/superpowers/` is a
 detailed reference (the master spec, per-phase plans, per-app parity audits); this
 is the thin index that says what is DONE, what is IN FLIGHT, and what REMAINS, and

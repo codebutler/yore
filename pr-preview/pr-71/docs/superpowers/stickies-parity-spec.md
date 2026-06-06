@@ -66,18 +66,23 @@ New/Quit MENU (v1 opened a menu; the slice's tray click just makes a new sticky)
 
 ## KNOWN BUG (found 2026-06-06, in the shipped core 1d5f5be7) — fix before "done"
 
-1. **Reactive-list-of-Windows double-renders content.** A `{() => notes().map(n =>
-   <Window key={n.id} instanceKey={n.id}>…</Window>)}` reactive child renders each
-   window's CONTENT twice — one frame (the WM dedups by instanceKey), but TWO
+1. **Stickies' window body renders TWICE.** One sticky → ONE WM frame but TWO
    `[data-sticky]` body Boxes inside it (measured: frames:1→bodies:2,
-   frames:2→bodies:4, stable). Localized: a STATIC array of Windows (multiwin-probe)
-   = 1 body each; a single-window app (calc) = 1 body; only the REACTIVE map
-   doubles. So the bug is in the renderer's reactive-insert path for Window
-   primitives (the keyed reconcile dedups the WM frame but re-inserts the realized
-   content). FIX: the reactive insert must reconcile Window-primitive nodes by key
-   like it does Box nodes (task-strip Boxes don't double). Add a repro: extend
-   multiwin-probe to a REACTIVE list (the static one missed it). Then re-verify
-   stickies + re-add the colour follow-up (its live-bg went to the hidden dup Box).
+   frames:2→bodies:4, stable; the dup stacks underneath so functionally invisible).
+   **Bisected (2026-06-06) — earlier "reactive-list-of-Windows" diagnosis was WRONG:**
+   a `reactive-window-probe` (a `{() => items().map(id => <Window>)}` keyed list)
+   stayed CLEAN (1 body each) across EVERY dimension matched to stickies — the full
+   prop set (sticky/noTaskButton/x/y/onBeforeClose/onGeometryChange/min*), a
+   TextArea body, key===instanceKey, an async set (setItems after awaits), a
+   double-set with identical keys, AND stickies' EXACT window+body spec (BODY/AREA
+   styles, data-* attr). And window-realizer instrumentation shows stickies builds
+   the window ONCE (1 Window() SPEC + 1 wireWindow) — so it's NOT double-realized
+   and NOT a reactive-list/reconcile bug. The dup is the single window's BODY
+   content inserted twice, caused by something in stickies' **App()-body
+   machinery** the probe lacks (addTrayIcon / vfs.subscribe dir-watch / the async
+   reload / ensureDir+createNote). NEXT: bisect those App() side-effects (remove
+   subscribe / tray / the createNote→watch path one at a time until bodies drops to
+   1), or instrument the body-Box realize. Then re-verify + re-add colour.
 
 2. **No v1 pixel-diff was run** (Eric, 2026-06-06). The stickies/egg/calendar ports
    were FUNCTIONALLY live-verified but NOT checked with the PORT-COMPLETENESS GATE's

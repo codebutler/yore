@@ -23,7 +23,7 @@ export function registerOpenHandler(appId: string, handler: (arg: string) => voi
 export function setPendingArg(appId: string, arg: string): void {
   pendingArgs.set(appId, arg);
 }
-/** The launch arg an app was mounted with (pc-os/lifecycle.launchArg), or null. */
+/** The launch arg an app received at mount (pc-os/lifecycle.launchArg), or null. */
 export function getPendingArg(appId: string): string | null {
   return pendingArgs.get(appId) ?? null;
 }

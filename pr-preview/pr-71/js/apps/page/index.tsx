@@ -23,6 +23,7 @@ import { openMenu } from "pc-os/menu";
 import type { MenuEntry } from "pc-os/menu";
 import * as docs from "pc-os/documents";
 import type { DocumentConfig } from "pc-os/documents";
+import { onOpen, launchArg } from "pc-os/lifecycle";
 
 const CFG: DocumentConfig = {
   type: "page",
@@ -157,7 +158,11 @@ export function App() {
   // controllerRef so the signal read doesn't pollute App's render scope).
   createEffect(() => { readOnly(); applyBanner(); });
 
+  // Launched to open a specific file (Filer → pc-os/open → launchApp("page", path)):
+  // skip the draft restore/create — onOpen loads that file post-mount.
+  onOpen((p: string) => void load(p));
   void (async () => {
+    if (launchArg()) return;
     const drafts = await docs.restoreDrafts(CFG);
     if (drafts.length) await load(drafts[0].path, drafts[0].edited);
     else await load(await docs.createDraft(CFG));

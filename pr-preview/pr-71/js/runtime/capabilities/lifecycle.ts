@@ -20,7 +20,7 @@ export interface Lifecycle {
    *  on re-launch of this already-running app (a singleton retargets). A plain
    *  launch (no arg) does not call it. Last registration wins. */
   onOpen(handler: (arg: string) => void): void;
-  /** The launch argument this window was mounted with (a path), readable DURING
+  /** The launch argument this window received at mount (a path), readable DURING
    *  mount — null for a plain launch. A document app checks this to open the
    *  launched file instead of restoring/creating a draft; onOpen then loads it. */
   launchArg(): string | null;

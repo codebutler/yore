@@ -66,6 +66,12 @@ export const peerStatsProp = busProperty(TOPIC_NETWORK_PEER_STATS, {
   rxMsgs: 0,
 });
 
+// Connect-phase status text + progress fraction, published so a v2 dial-up modal
+// (host chrome) can render the dial sequence reactively — the v1 modal reads the
+// same values off modalEls directly, so both stay in lockstep.
+export const TOPIC_NETWORK_CONNECT = "cb.network.connect-status";
+export const connectStatus = busProperty(TOPIC_NETWORK_CONNECT, { text: "", progress: 0 });
+
 let lastError = null;
 let connectPromise = null; // in-flight Promise resolved on 'online' / rejected on 'error' or cancel
 let connectResolve = null;
@@ -84,6 +90,16 @@ function setState(next, { error = null } = {}) {
 
 export function getState() {
   return state;
+}
+
+/** The last connect error (or null) — the v2 dial-up modal shows it on the offline state. */
+export function getLastError() {
+  return lastError ? { code: lastError.code || null, message: lastError.message || null } : null;
+}
+
+/** Cancel an in-flight connect (the dial-up modal's Cancel button). */
+export function cancelConnect() {
+  cancelRequested = true;
 }
 
 export function getTrystero() {
@@ -988,11 +1004,13 @@ function hideModal() {
 }
 
 function setStatus(text) {
+  connectStatus.set({ ...connectStatus.get(), text: text || "" });
   if (!modalEls) return;
   modalEls.status.textContent = text || "";
 }
 
 function setProgress(frac) {
+  connectStatus.set({ ...connectStatus.get(), progress: frac });
   if (!modalEls) return;
   modalEls.progress.style.width = Math.round(frac * 100) + "%";
 }

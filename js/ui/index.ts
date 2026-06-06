@@ -164,6 +164,13 @@ export type { WebviewProps, WebviewController } from "/js/platform/dom/renderer/
 export { RichTextEditor } from "/js/platform/dom/renderer/widgets/rich-text-editor.tsx";
 export type { RichTextEditorProps, RichTextController } from "/js/platform/dom/renderer/widgets/rich-text-editor.tsx";
 
+// PdfView — a functional continuous-scroll PDF surface (Viewer). HOST-realm
+// (pdf.js owns a Worker + canvas rendering); the app feeds it bytes via
+// pc-os/vfs.readBytes and drives it through an inert controller
+// (load/setScale/setFit/goToPage). pdf.js lazy-loads on first load().
+export { PdfView } from "/js/platform/dom/renderer/widgets/pdf-view.tsx";
+export type { PdfViewProps, PdfViewController, PdfFitMode } from "/js/platform/dom/renderer/widgets/pdf-view.tsx";
+
 // The Window WIDGET lives under platform/dom/** because its interaction wiring
 // (drag/resize/min/max/close, window-manager registration, cluster/dock reflow)
 // needs the realized node — but it still returns an inert ElementSpec, so this

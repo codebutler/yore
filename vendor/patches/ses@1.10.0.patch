@@ -1,0 +1,22 @@
+diff --git a/src/permits.js b/src/permits.js
+index 7bc2c7a8ba00109661f28b58d15a88fb1a692946..864200eaf89481dbb019c9728d0bbe630fdc7ed3 100644
+--- a/src/permits.js
++++ b/src/permits.js
+@@ -1168,6 +1168,8 @@ export const permitted = {
+     entries: fn,
+     forEach: fn,
+     get: fn,
++    getOrInsert: fn,
++    getOrInsertComputed: fn,
+     has: fn,
+     keys: fn,
+     set: fn,
+@@ -1239,6 +1241,8 @@ export const permitted = {
+     constructor: 'WeakMap',
+     delete: fn,
+     get: fn,
++    getOrInsert: fn,
++    getOrInsertComputed: fn,
+     has: fn,
+     set: fn,
+     '@@toStringTag': 'string',

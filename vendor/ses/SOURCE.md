@@ -1,6 +1,6 @@
 # Vendored ses — provenance
 
-Vendored by `vendor/build.sh` on 2026-05-31T22:59:17.217Z.
+Vendored by `vendor/build.sh` on 2026-06-06T00:32:43.709Z.
 
 **Do not hand-edit `ses.mjs` — re-run `vendor/build.sh`.**
 

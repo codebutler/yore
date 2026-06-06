@@ -71,6 +71,10 @@ const FLOATING = [
 ];
 
 async function remediate(s, phaseTitle) {
+  // Guarantee a CLEAN tree before this surface: stash any uncommitted leftovers from a
+  // prior surface that failed its gate. Without this a failed attempt's abandoned changes
+  // (which can sprawl into SHARED files) poison every subsequent surface's diff + commit.
+  await agent(`Before auditing "${s.id}": ensure a CLEAN working tree. If git status --porcelain shows ANY uncommitted change, stash it (git stash push -u -m "leftover before ${s.id}" — recoverable) so this surface starts clean. Confirm git status is clean afterward. NEVER touch committed work.`, { label: `clean:${s.id}`, phase: phaseTitle, model: 'haiku' });
   let last = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
     const tag = `${s.id}${attempt > 1 ? '#' + attempt : ''}`;
@@ -78,15 +82,15 @@ async function remediate(s, phaseTitle) {
     const open = punch.rows.filter((r) => r.classification !== 'matched');
     log(`${s.id}: ${punch.matched}/${punch.total} matched, ${open.length} to fix (attempt ${attempt})`);
     if (open.length) {
-      await agent(`FIX every divergent/missing/faked row for v2 surface "${s.id}", porting EXACTLY from v1 source (${s.v1Src}) — never invent, match v1 to the pixel/behavior. ${CWD} The punch-list:\n${JSON.stringify(open)}\nApply the fixes to ${s.v2Unit}.${STYLE_RULES} Keep bunx tsc --noEmit + bun run lint clean. Return what you fixed + any rows you could NOT fix (with why).`, { label: `fix:${tag}`, phase: phaseTitle, schema: FIXED, model: 'sonnet' });
+      await agent(`FIX every divergent/missing/faked row for v2 surface "${s.id}", porting EXACTLY from v1 source (${s.v1Src}) — never invent, match v1 to the pixel/behavior. ${CWD} The punch-list:\n${JSON.stringify(open)}\nApply the fixes to ${s.v2Unit}.${STYLE_RULES} If parity genuinely requires changing a SHARED file (a js/ui primitive/widget, a pc-os capability, a chrome/menu/tray file), change it CORRECTLY and FORWARD — NEVER add a backward-compat shim, an "optional for compatibility" arg, or a dual path (CLAUDE.md: fix forward, migrate EVERY consumer in the SAME change); migrate the consumers too, and the shared change commits WITH this surface. Keep bunx tsc --noEmit + bun run lint clean. Return what you fixed + any rows you could NOT fix (with why).`, { label: `fix:${tag}`, phase: phaseTitle, schema: FIXED, model: 'sonnet' });
     }
     const verdict = await agent(`GATE the v2 surface "${s.id}" against v1.${GATE_RULES} ${CWD}`, { label: `gate:${tag}`, phase: phaseTitle, schema: VERDICT, model: 'sonnet' });
     last = verdict;
     if (!verdict.pass) { log(`${s.id}: GATE RED (diff ${verdict.diffPct}% el ${verdict.elementMismatches} icon ${verdict.iconMismatches} dead ${verdict.deadInteractions}) — looping back`); continue; }
-    const adv = await agent(`ADVERSARIAL re-audit of v2 "${s.id}" — assume it is STILL wrong and try to REFUTE the gate's pass. ${CWD} You are fed v1 source (${s.v1Src}) + the running app. Independently RE-READ v1, RE-DERIVE the pixel/element/icon deltas (do not trust the gate), hunt FAKES (a claim with no live path), DEAD interactions (a control that renders but does nothing / is z-occluded), and SPURIOUS artifacts (something v2 shows that v1 does not). Default = NOT done unless it survives. Emit verdict 'clean' only if you cannot find a real defect. ruleCandidates = any class-of-bug worth a GATE lint.`, { label: `adv:${tag}`, phase: phaseTitle, schema: ADV, model: 'opus' });
+    const adv = await agent(`ADVERSARIAL re-audit of v2 "${s.id}" — assume it is STILL wrong and try to REFUTE the gate's pass. ${CWD} You are fed v1 source (${s.v1Src}) + the running app. Independently RE-READ v1, RE-DERIVE the pixel/element/icon deltas (do not trust the gate), hunt FAKES (a claim with no live path), DEAD interactions (a control that renders but does nothing / is z-occluded), SPURIOUS artifacts (something v2 shows that v1 does not), and BACKWARD-COMPAT shims (an "optional for compatibility" arg / dual path / kept-old-pattern in any file the fix touched — a DEFECT against CLAUDE.md fix-forward; emit verdict 'holes'). Default = NOT done unless it survives. Emit verdict 'clean' only if you cannot find a real defect. ruleCandidates = any class-of-bug worth a GATE lint.`, { label: `adv:${tag}`, phase: phaseTitle, schema: ADV, model: 'opus' });
     const clean = adv.verdict === 'clean' && adv.fakesFound.length === 0 && adv.deadInteractions.length === 0;
     if (clean) {
-      const c = await agent(`COMMIT the v2 "${s.id}" parity fixes. ${CWD} Derive the file set from git status --porcelain; stage ONLY this surface's files by explicit path (never git add -A). Run the committed-subset build: git stash push --keep-index && bunx tsc --noEmit && git stash pop — it MUST be clean. Then commit (conventional message, end with the Co-Authored-By line) + push. Return committed/files/subsetClean/sha.`, { label: `commit:${s.id}`, phase: phaseTitle, schema: COMMIT, model: 'haiku' });
+      const c = await agent(`COMMIT the v2 "${s.id}" parity fixes. ${CWD} Derive the file set from git status --porcelain + git diff --name-only; stage ALL files this fix touched by explicit path (never git add -A) — INCLUDING any shared primitive/capability/chrome/menu/tray file the parity fix legitimately required (each verified correct, forward-only, no backward-compat). Run the committed-subset build: git stash push --keep-index && bunx tsc --noEmit && git stash pop — it MUST be clean. Then commit (conventional message, end with the Co-Authored-By line) + push. Return committed/files/subsetClean/sha.`, { label: `commit:${s.id}`, phase: phaseTitle, schema: COMMIT, model: 'haiku' });
       return { surface: s.id, committed: c.committed, verdict, adv, sha: c.sha };
     }
     log(`${s.id}: ADVERSARIAL HOLES — fakes=${adv.fakesFound.length} dead=${adv.deadInteractions.length} spurious=${adv.spuriousArtifacts.length} — looping back`);

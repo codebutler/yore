@@ -1,9 +1,12 @@
 # Paint + the windowed pixel-canvas controller — port notes (focused-turn brief)
 
-**Status:** NOT started. Paint (`legacy/apps/paint`, ~1600 LOC core + 289 collab)
-is the next big non-network app and is **fully headless-verifiable** (draw →
-screenshot, snapshot-undo, PNG save → read back), so it's an ideal autonomous
-unit. It needs ONE focused cap extension first (below), then a multi-step app port.
+**Status:** the cap foundation is SHIPPED — the **`CanvasController`** (the design
+below) landed via the Canvas primitive's `canvasRef` (commit "CanvasController —
+imperative paint surface"; verify-paint-canvas 7/7, escape ALL BLOCKED). REMAINING:
+the Paint APP port itself (`legacy/apps/paint`, ~1600 LOC core + 289 collab) — fully
+headless-verifiable (draw → screenshot, snapshot-undo, PNG save → read back). The
+"design needed" questions below are RESOLVED + implemented; jump to "Then the Paint
+app".
 
 ## The gap (why Paint can't be built on the Canvas primitive today)
 

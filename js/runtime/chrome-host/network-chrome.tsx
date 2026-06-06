@@ -126,18 +126,31 @@ export function installNetworkChrome(): void {
       void activePlatform().renderer.mountWindowHost(() => modalSpec()).then((h) => { host = h; mounting = false; });
     };
 
-    // Tray icon — reflects state + peer count; click toggles the modal.
+    // Right-click context menu — state-reactive, matching v1's trayContext:
+    // Disconnect (online) / Cancel (connecting) / Connect… (offline), + Status….
+    const trayMenu = (): { label: string; onSelect: () => void }[] => {
+      const items: { label: string; onSelect: () => void }[] = [];
+      if (state() === "online") items.push({ label: "Disconnect", onSelect: () => { void net.disconnect(); } });
+      else if (state() === "connecting") items.push({ label: "Cancel", onSelect: () => net.cancelConnect() });
+      else items.push({ label: "Connect…", onSelect: () => { void net.ensureOnline(); } });
+      items.push({ label: "Status…", onSelect: () => showModal(true) });
+      return items;
+    };
+    // Tray icon — reflects state + peer count; click toggles the modal, right-
+    // click opens the context menu.
     addTrayIcon({
       id: TRAY_ID,
       icon: trayGlyph(state(), stats().peerCount),
       tooltip: trayTip(state(), stats().peerCount),
       onClick: () => { if (host) requestClose(); else showModal(true); },
+      contextMenu: trayMenu(),
     });
     const refreshTray = (): void => {
       updateTrayIcon(TRAY_ID, {
         icon: trayGlyph(state(), stats().peerCount),
         tooltip: trayTip(state(), stats().peerCount),
         attention: state() === "connecting",
+        contextMenu: trayMenu(),
       });
     };
 

@@ -1,12 +1,13 @@
-// Event editor (Slice D1a) — a customDialog form for create/edit, wiring the
-// pc-ui form widgets to editor-util's pure form↔event mapping. Uncontrolled
-// inputs feed field signals (read on Save); only the category Select needs a
-// reactive slot (its closed label reflects the pick). Save → store.create/update.
+// Event editor — a choiceDialog form (Save/Cancel/Delete) for create/edit/delete,
+// wiring the pc-ui form widgets to editor-util's pure form↔event mapping. The
+// recurrence builder (Repeats / On / Ends) shows/hides reactively on the freq
+// signal. Uncontrolled inputs feed plain field vars (read on Save); the signals
+// (category, freq, byday, rend) drive the reactive slots that re-render on a pick.
 //
-// DEFERRED (tracked, #79): Delete (needs a 3-way dialog or chip context-menu —
-// D1b), the recurrence-rule builder (D2), attendees/invites (#35), the all-day
+// DEFERRED (tracked, #79): attendees/invites (#35); the per-instance (exdate)
+// "this occurrence vs series" delete prompt for recurring events; the all-day
 // time-input disabling + a real date picker (interim: a yyyy-mm-dd text field).
-import { VStack, HStack, Text, TextField, TextArea, Checkbox, Select } from "pc-ui";
+import { VStack, HStack, Text, TextField, TextArea, Checkbox, Radio, Input, Select } from "pc-ui";
 import type { ElementSpec, SelectOption } from "pc-ui";
 import { createSignal } from "solid";
 import { choiceDialog } from "pc-os/dialog";
@@ -15,8 +16,18 @@ import { openMenu } from "pc-os/menu";
 import { now } from "pc-os/time";
 import * as store from "./store.ts";
 import { CATEGORIES } from "./categories.ts";
+import { WEEKDAY_CODES, WEEKDAY_SHORT } from "./date-util.ts";
 import { emptyFields, fieldsFromEvent, buildEventData, type EditorFields } from "./editor-util.ts";
 import type { CalendarEvent } from "./recurrence.ts";
+
+const FREQ_OPTS: { value: EditorFields["freq"]; label: string }[] = [
+  { value: "none", label: "Does not repeat" },
+  { value: "WEEKLY", label: "Weekly" },
+  { value: "MONTHLY", label: "Monthly" },
+  { value: "YEARLY", label: "Yearly" },
+];
+const unitFor = (f: EditorFields["freq"]): string =>
+  f === "WEEKLY" ? "weeks" : f === "MONTHLY" ? "months" : f === "YEARLY" ? "years" : "";
 
 /** An event to edit (may be an expanded instance carrying parentId). */
 type EditableEvent = CalendarEvent & { parentId?: string };
@@ -37,10 +48,17 @@ export async function openEditor(opts: OpenEditorOpts = {}): Promise<void> {
   const isNew = !existing;
   const init: EditorFields = existing ? fieldsFromEvent(existing) : emptyFields(opts.defaultDate ?? null, now());
 
+  // Signals drive the reactive slots (Select label, recurrence show/hide); plain
+  // vars back the uncontrolled inputs (read on Save, re-seeded into value= on a
+  // slot rebuild — so a typed interval/until/count survives a freq/byday toggle).
   const [category, setCategory] = createSignal(init.category);
+  const [freq, setFreq] = createSignal(init.freq);
+  const [byday, setByday] = createSignal(init.byday);
+  const [rend, setRend] = createSignal(init.rend);
   let title = init.title, location = init.location, notes = init.notes;
   let allDay = init.allDay;
   let startDate = init.startDate, startTime = init.startTime, endDate = init.endDate, endTime = init.endTime;
+  let interval = init.interval, until = init.until, count = init.count;
 
   const catOptions: SelectOption[] = CATEGORIES.map((c) => ({ value: c.key, label: c.label }));
   const categorySlot = (): ElementSpec => (
@@ -58,6 +76,51 @@ export async function openEditor(opts: OpenEditorOpts = {}): Promise<void> {
       {control}
     </HStack>
   );
+
+  // Recurrence builder — rebuilt on freq/byday/rend change (those drive the
+  // show/hide structure + checkbox/radio state); the typed interval/until/count
+  // re-seed from their vars on rebuild (no focus-loss: typing them is not tracked).
+  const recurSlot = (): ElementSpec => {
+    const f = freq();
+    return (
+      <VStack style={{ gap: "8px", minWidth: "0" }} data-cal-recur="">
+        {row("Repeats",
+          <HStack style={{ gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+            <Select value={f} options={FREQ_OPTS} width={150} data-cal-ed-freq=""
+              onOpen={(e: MouseEvent) => openMenu({ x: e.clientX, y: e.clientY, items: FREQ_OPTS.map((o) => ({ label: o.label, onSelect: () => setFreq(o.value) })) })} />
+            {f !== "none" ? (
+              <HStack style={{ gap: "4px", alignItems: "center" }}>
+                <Text>every</Text>
+                <Input type="number" value={String(interval)} style={{ width: "48px" }} onInput={(v: string) => { interval = Math.max(1, Number(v) || 1); }} />
+                <Text>{unitFor(f)}</Text>
+              </HStack>
+            ) : null}
+          </HStack>,
+        )}
+        {f === "WEEKLY"
+          ? row("On",
+              <HStack style={{ gap: "6px", flexWrap: "wrap" }} data-cal-ed-byday="">
+                {WEEKDAY_CODES.map((code, i) => (
+                  <HStack style={{ gap: "2px", alignItems: "center" }}>
+                    <Checkbox checked={byday().includes(code)} onChange={(c: boolean) => setByday(c ? [...byday(), code] : byday().filter((x) => x !== code))} />
+                    <Text>{WEEKDAY_SHORT[i]}</Text>
+                  </HStack>
+                ))}
+              </HStack>,
+            )
+          : null}
+        {f !== "none"
+          ? row("Ends",
+              <VStack style={{ gap: "4px" }}>
+                <HStack style={{ gap: "4px", alignItems: "center" }}><Radio name="cal-rend" checked={rend() === "never"} onChange={(c: boolean) => { if (c) setRend("never"); }} /><Text>Never</Text></HStack>
+                <HStack style={{ gap: "4px", alignItems: "center" }}><Radio name="cal-rend" checked={rend() === "on"} onChange={(c: boolean) => { if (c) setRend("on"); }} /><Text>On</Text><TextField value={until} onInput={(v: string) => { until = v; }} /></HStack>
+                <HStack style={{ gap: "4px", alignItems: "center" }}><Radio name="cal-rend" checked={rend() === "after"} onChange={(c: boolean) => { if (c) setRend("after"); }} /><Text>After</Text><Input type="number" value={String(count)} style={{ width: "56px" }} onInput={(v: string) => { count = Math.max(1, Number(v) || 1); }} /><Text>times</Text></HStack>
+              </VStack>,
+            )
+          : null}
+      </VStack>
+    );
+  };
 
   const body = (
     <VStack style={{ gap: "10px", padding: "4px 2px", minWidth: "0" }} data-cal-editor="">
@@ -82,7 +145,8 @@ export async function openEditor(opts: OpenEditorOpts = {}): Promise<void> {
         {categorySlot}
       </HStack>
       {row("Location", <TextField style={FIELD} value={init.location} onInput={(v: string) => { location = v; }} />)}
-      {row("Notes", <TextArea style={FIELD} value={init.notes} rows={5} onInput={(v: string) => { notes = v; }} />)}
+      {recurSlot}
+      {row("Notes", <TextArea style={FIELD} value={init.notes} rows={4} onInput={(v: string) => { notes = v; }} />)}
     </VStack>
   );
 
@@ -93,7 +157,7 @@ export async function openEditor(opts: OpenEditorOpts = {}): Promise<void> {
   if (existing) buttons.push({ label: "Delete", value: "delete" });
   buttons.push({ label: "Save", value: "save", variant: "primary" });
 
-  const choice = await choiceDialog({ title: isNew ? "New Event" : "Edit Event", body, buttons, width: 480, height: 460 });
+  const choice = await choiceDialog({ title: isNew ? "New Event" : "Edit Event", body, buttons, width: 500, height: 580 });
 
   try {
     if (choice === "delete" && existing) {
@@ -104,7 +168,7 @@ export async function openEditor(opts: OpenEditorOpts = {}): Promise<void> {
     const fields: EditorFields = {
       title, location, notes, category: category(), allDay,
       startDate, startTime, endDate, endTime,
-      freq: init.freq, interval: init.interval, byday: init.byday, rend: init.rend, until: init.until, count: init.count,
+      freq: freq(), interval, byday: byday(), rend: rend(), until, count,
     };
     const data = buildEventData(fields, existing);
     if (existing) await store.updateEvent(existing.id, data);

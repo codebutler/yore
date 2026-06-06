@@ -130,30 +130,36 @@ async function captureV2(page) {
   // Same font-readiness wait as the v1 capture — settle VT323 / Cairo metrics
   // before launching + clipping so text edges don't fringe in the diff.
   await page.evaluate(() => document.fonts.ready);
-  const host = await page.evaluateHandle(async () => {
-    const h = await globalThis.__pcBoot.launchApp("widget-gallery");
-    await new Promise((r) => requestAnimationFrame(r));
-    await new Promise((r) => setTimeout(r, 400));
-    await document.fonts.ready;
-    return h;
-  });
+  // launchApp no longer returns a host el (the #73 e2e migration); reach the
+  // gallery's shadow root via the __pcBoot.winRoot(marker) debug bridge instead.
+  await page.evaluate(() => globalThis.__pcBoot.launchApp("widget-gallery"));
+  await page.waitForFunction(
+    () => (globalThis.__pcBoot.winRoot?.("[data-widget]")?.querySelectorAll("[data-widget]").length ?? 0) > 0,
+    null,
+    { timeout: 15000 },
+  );
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.fonts.ready);
   // Freeze animations INSIDE the window's shadow root (a document-level sheet
   // can't cross the boundary).
-  await host.evaluate((h, freeze) => {
+  await page.evaluate((freeze) => {
+    const r = globalThis.__pcBoot.winRoot("[data-widget]");
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(freeze);
-    h.shadowRoot.adoptedStyleSheets = [...h.shadowRoot.adoptedStyleSheets, sheet];
+    r.adoptedStyleSheets = [...r.adoptedStyleSheets, sheet];
   }, FREEZE);
   await page.waitForTimeout(150);
 
   const captured = new Set();
   for (const w of WIDGETS) {
-    const box = await host.evaluate((h, id) => {
-      const el = h.shadowRoot.querySelector(`[data-widget="${id}"]`);
+    const box = await page.evaluate((id) => {
+      const r = globalThis.__pcBoot.winRoot("[data-widget]");
+      const el = r?.querySelector(`[data-widget="${id}"]`);
       if (!el) return null;
       el.scrollIntoView({ block: "center" });
-      const r = el.getBoundingClientRect();
-      return { x: r.x, y: r.y, width: r.width, height: r.height };
+      const rect = el.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
     }, w.id);
     if (!box || box.width < 1 || box.height < 1) {
       console.log(`  v2 ${w.id}: NO CELL`);

@@ -101,7 +101,7 @@ export interface CompartmentLoadOptions {
   confineRoot: string;
   /** Builds the "import escapes its confinement root" error message. */
   escapeMessage?: (resolved: string) => string;
-  /** Extra globals endowed into the compartment beyond `console` + `Intl`. */
+  /** Extra globals endowed beyond the standard set (`console`/`Intl`/`Temporal`/`TextEncoder`/`TextDecoder`). */
   extraGlobals?: Record<string, unknown>;
 }
 
@@ -114,7 +114,10 @@ export interface CompartmentLoadOptions {
  * reach — that SES omits by default) so unit code can format dates/numbers
  * directly. Temporal is likewise endowed: the frozen vendored polyfill with a
  * 2003-pinned `Now` (see tamed-temporal.ts), so Temporal.Now.plainDateISO() et
- * al. read the pinned instant rather than the real clock.
+ * al. read the pinned instant rather than the real clock. TextEncoder/TextDecoder
+ * round out the safe-intrinsic set (string ↔ UTF-8 bytes — no host reach; the
+ * Function-constructor escape through them is dead post-lockdown) so unit code
+ * can encode for crypto / hashing (pc-os/identity sign-verify) without a cap.
  */
 export async function loadCompartmentModule(
   opts: CompartmentLoadOptions,
@@ -136,7 +139,7 @@ export async function loadCompartmentModule(
   // Compartment comes from ses.mjs (allowJs, checkJs:false) → typed any; the
   // constructor accepts any argument shape without a cast.
   const compartment = new Compartment({
-    globals: { console: makeConsole(id), Intl, Temporal, ...extraGlobals },
+    globals: { console: makeConsole(id), Intl, Temporal, TextEncoder, TextDecoder, ...extraGlobals },
     __options__: true,
   });
 

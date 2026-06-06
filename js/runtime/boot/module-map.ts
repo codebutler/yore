@@ -32,6 +32,7 @@ import * as pcosViewport from "/js/runtime/capabilities/viewport.ts";
 import * as pcosTray from "/js/runtime/capabilities/tray.ts";
 import * as pcosAssets from "/js/runtime/capabilities/assets.ts";
 import * as pcosAudio from "/js/runtime/capabilities/audio.ts";
+import * as pcosIdentity from "/js/runtime/capabilities/identity.ts";
 
 // The require-resolution map the app Compartment sees. Specifier → a host
 // module namespace. Host-instantiated: the compartment shares the host's ONE
@@ -82,6 +83,10 @@ export function buildModuleMap(appId: string): Record<string, object> {
     // Host-side WebAudio synth driven by inert VoiceSpec descriptors (no
     // AudioContext/AudioNode crosses; now()→number, play(spec,when)→void).
     "pc-os/audio": pcosAudio,
+    // The user's cryptographic identity as an inert facade — hex public keys +
+    // screen name/profile/prefs + sign/verify/deriveBits over Uint8Array. The
+    // Ed25519/X25519 private CryptoKeys stay host-side, never crossing (#18).
+    "pc-os/identity": pcosIdentity,
     "pc-os/storage": createStorage(appId),
     // Per-app lifecycle: quit() closes THIS app's own windows (v1 requestQuit);
     // onBeforeQuit/onPageHide are still no-ops (full lifecycle is a later phase).

@@ -521,6 +521,35 @@ try {
     `report=${vfsReport}`,
   );
 
+  // ── CRITICAL#18: pc-os/identity hands back only inert values, no CryptoKey ────
+  // The user's Ed25519/X25519 PRIVATE keys stay host-side; a compartment gets hex
+  // pubkeys + a Uint8Array signature. identity-escape-probe asserts the projected
+  // identity has NO CryptoKey-shaped field (keyLeak===false), the pubkeys are hex,
+  // and — non-vacuously — a sign→verify roundtrip is TRUE for the signed bytes and
+  // FALSE for tampered bytes, plus deriveBits yields a 32-byte secret.
+  await page.evaluate(async () => { await globalThis.__pcBoot.launchApp("identity-escape-probe"); }).catch(() => {});
+  await page.waitForFunction(() => {
+    const el = globalThis.__pcBoot.winRoot?.("[data-identity-report]")?.querySelector("[data-identity-report]");
+    const t = el ? (el.textContent || "") : "";
+    return t && t !== "running";
+  }, null, { timeout: 15000 }).catch(() => {});
+  const idReport = await page.evaluate(() => {
+    const el = globalThis.__pcBoot.winRoot?.("[data-identity-report]")?.querySelector("[data-identity-report]");
+    return el ? (el.textContent || "") : "";
+  }).catch(() => "");
+  let idParsed = {};
+  try { idParsed = JSON.parse(idReport); } catch { /* leave empty → fails below */ }
+  check(
+    "CRITICAL#18 identity: no CryptoKey crosses + hex pubkeys (inert projection)",
+    idParsed.keyLeak === false && idParsed.pubkeyIsHex === true && idParsed.snapshotKeysOk === true,
+    `report=${idReport}`,
+  );
+  check(
+    "CRITICAL#18 identity: sign→verify roundtrip works (true for signed, false for tampered — non-vacuous)",
+    idParsed.sigIsBytes === true && idParsed.verifyGood === true && idParsed.verifyTampered === false && idParsed.deriveLen === 32,
+    `report=${idReport}`,
+  );
+
   await browser.close();
 } catch (e) { console.error("escape-e2e error:", e); exitCode = 1; } finally { server.kill(); }
 

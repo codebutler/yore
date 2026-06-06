@@ -40,7 +40,7 @@ export function StartButton() {
         });
       }}
     >
-      <Icon name="command" size={16} />
+      <Icon name="command" size={15} />
     </Box>
   );
 }

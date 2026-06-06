@@ -80,7 +80,7 @@ export function ShowDesktop() {
       data-tooltip="Show desktop"
       onClick={onClick}
     >
-      <Icon name="grid-2x2" size={16} />
+      <Icon name="grid-2x2" size={15} />
     </Box>
   );
 }

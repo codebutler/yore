@@ -80,6 +80,11 @@ export interface PdfViewController {
   /** Render a 1-based page small (default 116px wide) to a PNG data: URL — the
    *  thumbnail-panel source. An inert string; the canvas stays host-side. */
   renderThumbnail(page: number, width?: number): Promise<string>;
+  /** Wrap every (case-insensitive) match of `query` in the rendered text layers
+   *  in a highlight <mark>; pages rendered later are highlighted on render. */
+  highlight(query: string): void;
+  /** Remove all find highlights. */
+  clearHighlight(): void;
 }
 
 export interface PdfViewProps {
@@ -177,6 +182,8 @@ const TEXTLAYER_CSS = `
 .pdfview-textlayer > :not(.markedContent), .pdfview-textlayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .pdfview-textlayer .markedContent { display: contents; }
 .pdfview-textlayer ::selection { background: rgb(var(--c-accent) / 0.3); }
+.pdfview-textlayer mark.pdfview-hit { background-color: rgb(var(--c-accent) / 0.35); color: transparent; border-radius: 2px; }
+.pdfview-textlayer mark.pdfview-hit.pdfview-hit-current { background-color: rgb(var(--c-accent) / 0.65); }
 `;
 let textLayerSheet: CSSStyleSheet | null = null;
 function adoptTextLayerStyles(root: Node): void {
@@ -237,6 +244,7 @@ function buildPdfView(
   let destroyed = false;
   let pdfjsMod: PdfjsModule | null = null;
   const textContentCache = new Map<number, unknown>();
+  let highlightQuery = ""; // active find query; rendered text layers wrap its matches in <mark>
   let pdf: PdfDoc | null = null;
   let loadingTask: PdfLoadingTask | null = null;
   let numPages = 0;
@@ -366,6 +374,7 @@ function buildPdfView(
 
     slot.replaceChildren(...(textDiv ? [canvas, textDiv] : [canvas]));
     slot.dataset["state"] = "rendered";
+    if (textDiv && highlightQuery) applyHighlightsToSlot(slot); // a lazily-rendered page joins the active find
   }
 
   async function getTextContentCached(idx: number, page: PdfPage): Promise<unknown> {
@@ -430,6 +439,82 @@ function buildPdfView(
       return "";
     }
     return canvas.toDataURL("image/png");
+  }
+
+  // ── find highlights (v1 index.js:851-935) ────────────────────────────────────
+  // Wrap each query occurrence in a rendered text layer in a <mark.pdfview-hit>.
+  // Walks the layer's text nodes so it works however pdf.js split the spans, and
+  // wraps last-to-first so earlier offsets stay valid. All host DOM (the marks
+  // live in the text layer, never crossing the realm boundary).
+  function clearMarks(layer: Element): void {
+    for (const m of layer.querySelectorAll("mark.pdfview-hit")) {
+      const parent = m.parentNode;
+      if (!parent) continue;
+      while (m.firstChild) parent.insertBefore(m.firstChild, m);
+      parent.removeChild(m);
+    }
+    layer.normalize();
+  }
+  function locate(nodes: { node: Node; start: number }[], pos: number): { node: Node; offset: number } | null {
+    for (const it of nodes) {
+      const len = (it.node.nodeValue ?? "").length;
+      if (pos <= it.start + len) return { node: it.node, offset: pos - it.start };
+    }
+    const last = nodes[nodes.length - 1];
+    return last ? { node: last.node, offset: (last.node.nodeValue ?? "").length } : null;
+  }
+  function wrapRange(nodes: { node: Node; start: number }[], s: number, e: number): void {
+    const a = locate(nodes, s);
+    const b = locate(nodes, e);
+    if (!a || !b) return;
+    const range = doc.createRange();
+    try {
+      range.setStart(a.node, a.offset);
+      range.setEnd(b.node, b.offset);
+    } catch {
+      return;
+    }
+    const mark = doc.createElement("mark");
+    mark.className = "pdfview-hit";
+    try {
+      range.surroundContents(mark);
+    } catch {
+      try {
+        mark.appendChild(range.extractContents());
+        range.insertNode(mark);
+      } catch {
+        /* unsplittable range — skip this occurrence */
+      }
+    }
+  }
+  function applyHighlightsToSlot(slot: HTMLDivElement): void {
+    const layer = slot.querySelector(".pdfview-textlayer");
+    if (!layer) return;
+    clearMarks(layer);
+    if (!highlightQuery) return;
+    const walker = doc.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+    const nodes: { node: Node; start: number }[] = [];
+    let full = "";
+    let n = walker.nextNode();
+    while (n) {
+      nodes.push({ node: n, start: full.length });
+      full += n.nodeValue ?? "";
+      n = walker.nextNode();
+    }
+    const hay = full.toLowerCase();
+    const needle = highlightQuery.toLowerCase();
+    const offs: number[] = [];
+    let i = hay.indexOf(needle);
+    while (i !== -1) {
+      offs.push(i);
+      i = hay.indexOf(needle, i + needle.length);
+    }
+    for (let r = offs.length - 1; r >= 0; r--) wrapRange(nodes, offs[r], offs[r] + needle.length);
+  }
+  function applyHighlightsAll(): void {
+    for (const slot of slots) {
+      if (slot.dataset["state"] === "rendered") applyHighlightsToSlot(slot);
+    }
   }
 
   function renderVisible(): void {
@@ -601,6 +686,14 @@ function buildPdfView(
     currentPage: () => current,
     pageText,
     renderThumbnail,
+    highlight: (query: string) => {
+      highlightQuery = query.trim();
+      applyHighlightsAll();
+    },
+    clearHighlight: () => {
+      highlightQuery = "";
+      applyHighlightsAll();
+    },
   });
 
   const destroy = (): void => {

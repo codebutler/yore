@@ -49,12 +49,18 @@ export function App() {
           <Button variant="default" size="sm" data-pdf-zoom onClick={() => zoom()}>
             Zoom 2x
           </Button>
+          <Button variant="default" size="sm" data-pdf-highlight onClick={() => ctl?.highlight("Viewer")}>
+            Find
+          </Button>
+          <Button variant="default" size="sm" data-pdf-clear onClick={() => ctl?.clearHighlight()}>
+            Clear
+          </Button>
           <Text data-pdf-report style={{ font: "11px 'VT323', monospace", wordBreak: "break-all" }}>
             {() => report()}
           </Text>
         </Box>
         <Box style={{ flex: "1 1 auto", minHeight: "0" }}>
-          <PdfView controllerRef={(c) => { ctl = c; }} />
+          <PdfView textLayer controllerRef={(c) => { ctl = c; }} />
         </Box>
       </Box>
     </Window>

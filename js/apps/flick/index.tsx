@@ -111,15 +111,18 @@ export function App() {
   };
 
   // Space toggles play/stop (ignored while typing in a field — v1 keydown).
-  const offKey = pushWindowHandler("flick", (e: KeyEvent): boolean => {
+  // Registered under the window's instanceKey (via onInstanceKey) — the broker
+  // routes by instanceKey, not the appId.
+  let offKey: (() => void) | null = null;
+  const handleKey = (e: KeyEvent): boolean => {
     if (isTextInput(e)) return false;
     if ((e.key === " " || e.code === "Space") && !e.metaKey && !e.ctrlKey && !e.altKey) {
       togglePlay();
       return true;
     }
     return false;
-  });
-  onCleanup(offKey);
+  };
+  onCleanup(() => offKey?.());
 
   // Reactive play/pause button — the icon follows `playing`, so the slot re-renders
   // the Button (infrequent: only on a play/pause toggle) with the current glyph.
@@ -128,7 +131,8 @@ export function App() {
   );
 
   return (
-    <Window title="Flick" width={540} height={320} minWidth={360} minHeight={220} singleton captureKeyboard>
+    <Window title="Flick" width={540} height={320} minWidth={360} minHeight={220} singleton captureKeyboard
+      onInstanceKey={(k: string) => { offKey = pushWindowHandler(k, handleKey); }}>
       <VStack style={BODY}>
         <Box style={STAGE}>
           <Text data-flick-screen="" style={{ ...SCREEN, width: `${FRAME_COLS}ch` }}>

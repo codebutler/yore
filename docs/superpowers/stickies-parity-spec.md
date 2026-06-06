@@ -57,51 +57,40 @@ reload), unloved silent delete, confirm-dialog → Trash delete, dir-watch
 reconcile, tray icon with the New-sticky click. Architecture = reactive keyed list
 over the dir listing (the dir-watch is the single source of truth).
 
-**DEFERRED to a per-note reactive-store follow-up** (a keyed list over a snapshot
-array can't push live per-note property changes into an already-rendered window —
-they need per-note signals/stores the window child reads): live **colour** change,
+Live **colour** SHIPPED via a stable per-note signal (see RESOLVED below).
+**DEFERRED** (need dynamic window flags/label the keyed-snapshot list can't push):
 **pin-to-desktop** toggle (dynamic sticky/noTaskButton re-band), inline **rename**
-(reactive label). Plus the standing chrome/migration deferrals below. The tray
-New/Quit MENU (v1 opened a menu; the slice's tray click just makes a new sticky).
+(reactive label), the tray New/Quit MENU (the slice's tray click just makes a new
+sticky), plus the standing chrome/migration deferrals below.
 
-## KNOWN BUG (found 2026-06-06, in the shipped core 1d5f5be7) — fix before "done"
+## RESOLVED — the "double-render" was a FALSE ALARM (selector collision)
 
-1. **Stickies' window body renders TWICE.** One sticky → ONE WM frame but TWO
-   `[data-sticky]` body Boxes inside it (measured: frames:1→bodies:2,
-   frames:2→bodies:4, stable; the dup stacks underneath so functionally invisible).
-   **Bisected (2026-06-06) — earlier "reactive-list-of-Windows" diagnosis was WRONG:**
-   a `reactive-window-probe` (a `{() => items().map(id => <Window>)}` keyed list)
-   stayed CLEAN (1 body each) across EVERY dimension matched to stickies — the full
-   prop set (sticky/noTaskButton/x/y/onBeforeClose/onGeometryChange/min*), a
-   TextArea body, key===instanceKey, an async set (setItems after awaits), a
-   double-set with identical keys, AND stickies' EXACT window+body spec (BODY/AREA
-   styles, data-* attr). And window-realizer instrumentation shows stickies builds
-   the window ONCE (1 Window() SPEC + 1 wireWindow) — so it's NOT double-realized
-   and NOT a reactive-list/reconcile bug. The dup is the single window's BODY
-   content inserted twice, caused by something in stickies' **App()-body
-   machinery** the probe lacks (addTrayIcon / vfs.subscribe dir-watch / the async
-   reload / ensureDir+createNote). NEXT: bisect those App() side-effects (remove
-   subscribe / tray / the createNote→watch path one at a time until bodies drops to
-   1), or instrument the body-Box realize. Then re-verify + re-add colour.
+The reported "two body Boxes per sticky" was a **measurement artifact, not a
+bug**. The `Window` `sticky` prop stamps `data-sticky=""` on the FRAME
+(`window-chrome.tsx:261`), and the app's body Box used `data-sticky={note.id}` —
+so `querySelectorAll("[data-sticky]")` matched **frame + body = 2**. The app
+always rendered exactly ONE body per window. Proof: an A/B with byte-identical
+code under two app ids, queried via a non-colliding marker, gave 1 body each; the
+exhaustive bisection above (reactive-list / props / TextArea / key / set-timing /
+subscribe / tray / reload-count, all "still 2") was chasing the collision, not a
+render bug. **Lesson:** never reuse a reserved chrome `data-*` attribute
+(`data-sticky`, `data-wm-*`, `data-chrome`, `data-titlebar`) as an app's own
+selector hook. FIX (this commit): the body marker is now **`data-note-body`**.
 
-   **Bisect progress (2026-06-06) — RULED OUT (each still bodies:2, frames:1):**
-   the dir-watch `subscribe` (disabled + single explicit reload → still 2) and
-   `addTrayIcon` (disabled → still 2). Combined with the probe results above
-   (reactive-list, full window+body spec, props, TextArea, key===instanceKey,
-   async/double set ALL clean) and the realizer instrumentation (ONE Window() SPEC
-   + ONE wireWindow per sticky), the double body-insert is NOT app-structural and
-   NOT reload-count. REMAINING suspect: the VFS init path (`reload`'s
-   `await listFiles()` + per-note `await readById` loop, `createNote`/`placement`).
-   NEXT IS WHITE-BOX: instrument the renderer's reactive-child insert + the Window
-   body-children realize to see why ONE window spec emits TWO body Boxes when
-   setNotes comes from that async-VFS reload (a plain-array set is clean).
+Stickies is now verified **18/18** (scripts/visual/verify-stickies.mjs) including
+"exactly one body Box per window" + the live **colour** feature (right-click
+palette → per-note stable signal drives the reactive paper-bg + `patchById`;
+persists + restores on reload). Colour is no longer deferred. STILL deferred:
+pin-to-desktop toggle + inline rename (dynamic window flags/label) + the
+chrome/migration deferrals + the tray New/Quit menu.
 
-2. **No v1 pixel-diff was run** (Eric, 2026-06-06). The stickies/egg/calendar ports
-   were FUNCTIONALLY live-verified but NOT checked with the PORT-COMPLETENESS GATE's
-   three mechanical visual checks — computed pixel-overlay vs v1 at matched dims +
-   element-rect measurement + spurious-artifact scan (scripts/visual/ref-v1.sh +
-   png-diff.mjs + /parity/). Bug #1 is exactly what an artifact scan catches. Wire
-   each app port through the v1 pixel-diff before calling it done.
+## v1 pixel-diff still owed (Eric, 2026-06-06)
+
+The stickies/egg/calendar ports were FUNCTIONALLY live-verified but NOT checked
+with the PORT-COMPLETENESS GATE's three mechanical visual checks — computed
+pixel-overlay vs v1 at matched dims + element-rect measurement + spurious-artifact
+scan (scripts/visual/ref-v1.sh + png-diff.mjs + /parity/). Wire each app port
+through the v1 pixel-diff before calling it done.
 
 ## Notes for the build
 

@@ -78,11 +78,11 @@ every SES compartment (alongside `Intl`/`Temporal`) for crypto/encoding.
 
 **`pc-os/network` SHIPPED** — the P2P gateway (unblocks mail/wire/buzz/surf/server/
 internals). Inert per-app Trystero facade (ensureOnline + joinRoom → inert Room;
-peer ids are strings, never RTCPeerConnections; SELF loopback). The v1 dial-up
-modal (`#content`-bound) is skipped gracefully in v2; verify-network 5/5 under
-`?mocknet=1`, escape ALL BLOCKED. Follow-up (host chrome, not the cap): a **v2
-dial-up modal** Window + tray glyph (`pc-os-network-port-notes.md`). Eric verifies
-real multi-peer on the preview.
+peer ids are strings, never RTCPeerConnections; SELF loopback; verify-network 5/5).
+Plus its UX surface — the **v2 dial-up modal + reactive tray glyph**
+(`network-chrome.tsx`: status/progress/Cancel/Disconnect + stats, auto-close after
+online, state/peers tray glyph; verify-network-chrome 4/4). escape ALL BLOCKED.
+Eric verifies real multi-peer on the preview. (`pc-os-network-port-notes.md`.)
 - **`paint-pixel-canvas-port-notes.md`** — Paint (next big non-network app, FULLY
   headless-verifiable). The **`CanvasController` foundation is SHIPPED** (imperative
   paint surface via the Canvas primitive's `canvasRef` — pixel-draw + host-held undo

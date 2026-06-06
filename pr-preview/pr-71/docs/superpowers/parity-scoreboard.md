@@ -19,7 +19,7 @@ intrinsicMatch && diffPct ≤ 1%.
 | **viewer** | 0.97% | 880×680 | 880×680 | ✅ PASS | (had read 1.56%@0.1 — was benign AA; calibration confirmed parity) |
 | tasks | 1.19% | 380×480 | 380×480 | ❌ near | empty-state CENTERED (fixed: was top-left); residual 1.19% is distributed AA on input/tabs/statusbar — effectively at parity, just over the line |
 | page | 2.24% | 720×540 | 720×540 | ❌ | size FIXED (was 680×520); remaining is the 2-row formatting toolbar (font dropdowns / B-I-U / align / list) + statusbar — body matches. Real toolbar-parity audit. |
-| stickies | 3.28% | 220×180 | 260×206 | ❌ | missing Welcome-sticky seed (`system-defaults.js:190`); active-only titlebar offset (deferred); size |
+| stickies | 5.77% | 260×220 | 260×206 | ❌ | **Welcome-sticky seed DONE** (`js/runtime/boot/system-defaults.ts`) → welcome content + width now match v1, 8%→5.77%. Remaining: active-titlebar offset (v2 shows the "WELCOME" bar; v1's inactive note hides it via a 14px grow-up — needs the **WM frame-ref API** infra item). |
 | filer | 4.34% | 420×320 | 420×320 | ❌ | content (TBD audit) |
 | clock | 4.84% | 240×420 | 240×420 | ❌ | content (TBD audit) |
 | calendar | 7.23% | 820×540 | 820×540 | ❌ | content (TBD audit) |

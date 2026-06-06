@@ -75,12 +75,18 @@ Ed25519/X25519 — CryptoKey stays host-side, `#18`), **bus** (in-process pub/su
 properties, inert-cloned payloads). `TextEncoder`/`TextDecoder` are now endowed in
 every SES compartment (alongside `Intl`/`Temporal`) for crypto/encoding.
 
-**`pc-os/network` is the next focused effort** (P2P gateway — 7 apps). NOT a thin
-wrapper: `legacy/network` is coupled to the v1 dial-up modal + tray, which must be
-ported to v2 (a Window + pc-os/tray) first. The blocker + the validated inert-room-
-facade design are captured in **`pc-os-network-port-notes.md`**. Eric verifies real
-multi-peer exchange on the preview; the inert projection + SELF-loopback are
-headless-verifiable (`?mocknet=1`).
+**Two next-effort briefs are written** (each turned a "large unknown" into a
+decisive, ready-to-implement design):
+- **`pc-os-network-port-notes.md`** — the P2P gateway (7 apps). NOT a thin wrapper:
+  `legacy/network` is coupled to the v1 dial-up modal + tray, which must be ported
+  to v2 (a Window + pc-os/tray) first. Captures the blocker + the validated
+  inert-room-facade design. Eric verifies real multi-peer on the preview; the inert
+  projection + SELF-loopback are headless-verifiable (`?mocknet=1`).
+- **`paint-pixel-canvas-port-notes.md`** — Paint (next big non-network app, FULLY
+  headless-verifiable). Needs one focused cap extension first: a `CanvasController`
+  via the Canvas primitive's `controllerRef` (imperative paint surface — pixel-draw
+  + snapshots + `toDataURL` host-side; big ImageData buffers never cross, only
+  numbers/strings). Then the app port (core first, collab `#35` deferred).
 
 ### Infra / tooling
 

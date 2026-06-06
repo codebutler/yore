@@ -52,6 +52,7 @@ Window-as-primitive, one-handle contract, contract DOM-grandfather driven to zer
 | **stickies** | ✅ parity | multi-window, VFS-backed, geometry persist, color palette, ruled-paper + handwriting font, paper-toned active-only chrome (`24c328e8`), **rename** (`#80` menu → dialog → `renameById`, reactive title). `stickies-parity-spec.md`. Deferred: no-jump active offset, pin-to-desktop toggle, vendor Comic Neue. |
 | **flick** | ✅ parity | ASCIImation player (`#81`) — pc-os/assets (allowlisted Star Wars), SeekBar scrub, play loop, progress toggle. |
 | **groove** | ✅ parity | 8×16 drum machine (`#82`) — first **pc-os/audio** client; Chris-Wilson lookahead scheduler on the audio clock + per-step playhead, beat-column tint, BPM, persist. Eric verifies SOUND on the preview. |
+| **paint** | ✅ parity (core) | bitmap editor — first **CanvasController** client; 8 tools (pencil/brush/eraser/fill/picker/line/rect/ellipse), Win95 28-colour palette (fg/bg + swap), 4 sizes, snapshot-ring undo (Ctrl+Z), VFS PNG save over pc-os/documents. Deferred: collab (`#35`), canvas resize handles, PDF export. |
 | **starfield** | ✅ shipped | screensaver/visual. |
 | **widget-gallery** | ✅ dev tool | pixel-parity harness app (PROTECTED — `keep-widget-parity-infra`). |
 
@@ -86,8 +87,9 @@ decisive, ready-to-implement design):
   headless-verifiable). The **`CanvasController` foundation is SHIPPED** (imperative
   paint surface via the Canvas primitive's `canvasRef` — pixel-draw + host-held undo
   snapshots + `toDataURL`/`drawImageURL`; big ImageData buffers never cross, only
-  numbers/strings; verify-paint-canvas 7/7, escape ALL BLOCKED). REMAINING: the
-  Paint app port (core first, collab `#35` deferred).
+  numbers/strings; verify-paint-canvas 7/7, escape ALL BLOCKED). The **Paint app
+  core is now SHIPPED too** (8 tools + palette + undo + VFS PNG save; verify-paint
+  9/9). Remaining tail: collab (`#35`), canvas resize handles, PDF export.
 
 ### Infra / tooling
 

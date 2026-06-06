@@ -9,13 +9,15 @@ import { Window, Box, HStack, VStack, Button, Text, Checkbox, Tabs, Tab, Icon } 
 import type { ElementSpec, StyleObject } from "pc-ui";
 import { createSignal, createEffect, onCleanup } from "solid";
 import { now } from "pc-os/time";
+import { openMenu } from "pc-os/menu";
+import type { MenuEntry } from "pc-os/menu";
 import * as store from "./store.ts";
 import { renderMonth } from "./month-view.tsx";
 import { renderAgenda } from "./agenda-view.tsx";
 import { renderTimeline } from "./timeline-view.tsx";
 import { renderMiniMonth } from "./mini-month.tsx";
 import { openEditor } from "./editor.tsx";
-import { startOfMonth, startOfWeek, addMonths, addWeeks, addDays, formatMonthYear, formatDateLong } from "./date-util.ts";
+import { startOfMonth, startOfWeek, addMonths, addWeeks, addDays, formatMonthYear, formatDateLong, formatTime } from "./date-util.ts";
 import { CATEGORIES } from "./categories.ts";
 import type { CalendarEvent, EventInstance } from "./recurrence.ts";
 
@@ -121,9 +123,9 @@ export function App() {
     const v = viewName();
     const evs = filteredEvents();
     if (v === "agenda") return renderAgenda({ focusDate: focusDate(), events: evs, today, onEdit });
-    if (v === "week") return renderTimeline({ focusDate: focusDate(), events: evs, today, cols: 7, onCreate, onEdit });
-    if (v === "day") return renderTimeline({ focusDate: focusDate(), events: evs, today, cols: 1, onCreate, onEdit });
-    return renderMonth({ focusDate: focusDate(), events: evs, today, onCreate, onEdit });
+    if (v === "week") return renderTimeline({ focusDate: focusDate(), events: evs, today, cols: 7, onCreate, onEdit, onContextMenu: timelineContextMenu });
+    if (v === "day") return renderTimeline({ focusDate: focusDate(), events: evs, today, cols: 1, onCreate, onEdit, onContextMenu: timelineContextMenu });
+    return renderMonth({ focusDate: focusDate(), events: evs, today, onCreate, onEdit, onContextMenu: monthContextMenu });
   };
 
   // Create on a clicked day / edit a clicked chip (Slice D editor; expanded
@@ -131,6 +133,21 @@ export function App() {
   const onCreate = (day: Date): void => { void openEditor({ defaultDate: day }); };
   const onEdit = (event: EventInstance): void => { void openEditor({ event }); };
   const onNew = (): void => { void openEditor({ defaultDate: focusDate() }); };
+  // Right-click "New Event" menus (v1 month.js / week.js context menus).
+  const monthContextMenu = (day: Date, x: number, y: number): void => {
+    const items: MenuEntry[] = [{ header: formatDateLong(day) }, { label: "New Event", onSelect: () => onCreate(day) }];
+    openMenu({ x, y, items });
+  };
+  const timelineContextMenu = (day: Date, hour: number, x: number, y: number): void => {
+    const atHour = new Date(day); atHour.setHours(hour, 0, 0, 0);
+    const at9 = new Date(day); at9.setHours(9, 0, 0, 0);
+    const items: MenuEntry[] = [
+      { header: formatDateLong(day) },
+      { label: "New Event at " + formatTime(atHour), onSelect: () => onCreate(atHour) },
+      { label: "New Event at 9:00 AM", onSelect: () => onCreate(at9) },
+    ];
+    openMenu({ x, y, items });
+  };
 
   return (
     <Window title="Calendar" width={820} height={540} minWidth={640} minHeight={420} singleton>

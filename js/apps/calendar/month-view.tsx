@@ -81,6 +81,8 @@ export interface MonthViewProps {
   today: Date;
   onCreate: (day: Date) => void;
   onEdit: (event: EventInstance) => void;
+  /** Right-click on a day cell (v1 month.js context menu). */
+  onContextMenu?: (day: Date, x: number, y: number) => void;
 }
 
 function dayKey(d: Date): string {
@@ -143,6 +145,7 @@ function cell(day: Date, focusMonth: number, today: Date, items: EventInstance[]
       {...(isToday ? { "data-cal-today": "" } : {})}
       {...(outside ? { "data-cal-outside": "" } : {})}
       onClick={() => props.onCreate(new Date(day))}
+      onContextMenu={(e: MouseEvent) => { e.preventDefault(); props.onContextMenu?.(new Date(day), e.clientX, e.clientY); }}
     >
       <Text style={isToday ? { ...DAYNUM, ...DAYNUM_TODAY } : DAYNUM}>{String(day.getDate())}</Text>
       <Box style={CHIPS}>

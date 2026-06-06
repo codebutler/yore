@@ -3,22 +3,24 @@
 // window (sticky + noTaskButton) keyed by its inode. The open windows are a
 // reactive keyed list over the directory listing: the dir-watch (vfs.subscribe)
 // is the single source of truth — creating/deleting a record adds/removes its
-// window. Geometry + body persist into the record (round-trip via the Window
-// x/y/w/h props + onGeometryChange).
+// window. Body + geometry + colour persist into the record (geometry round-trips
+// via the Window x/y/w/h props + onGeometryChange; colour via a per-note signal
+// the body's reactive paper-bg reads).
 //
-// CORE SLICE (this build): multi-note create/list/body/geometry/delete + the
-// dir-watch reconcile + a tray icon with the live count. DEFERRED to a per-note
-// reactive-store follow-up (a keyed list over a snapshot can't push live per-note
-// property changes into an already-rendered window): live colour change, pin-to-
-// desktop toggle, inline rename — plus the spec's chrome/migration deferrals.
-// See docs/superpowers/stickies-parity-spec.md.
+// The body marker is data-note-body (NOT data-sticky — the Window `sticky` prop
+// already stamps data-sticky on the FRAME, so an app data-sticky collides).
+// DEFERRED to a follow-up: pin-to-desktop toggle + inline rename (dynamic window
+// flags/label); plus the spec's chrome/migration deferrals.
 import { Window, Box, TextArea } from "pc-ui";
-import { createSignal, onCleanup } from "solid";
+import type { StyleObject, BoxHandle } from "pc-ui";
+import { createSignal, createEffect, onCleanup } from "solid";
 import { list, readById, patchById, write, mkdir, moveToTrash, remove, subscribe } from "pc-os/vfs";
 import { timeout } from "pc-os/time";
 import { confirmDialog } from "pc-os/dialog";
+import { openMenu } from "pc-os/menu";
+import type { MenuEntry } from "pc-os/menu";
+import { isDark } from "pc-os/theme";
 import { addTrayIcon, updateTrayIcon, removeTrayIcon, hasTrayIcon } from "pc-os/tray";
-import type { StyleObject } from "pc-ui";
 
 const DIR = "/Home/Library/Stickies";
 const DEFAULT_W = 220;
@@ -33,29 +35,29 @@ const TRAY_ID = "stickies";
 const snap = (v: number): number => Math.round(v / CELL) * CELL;
 const num = (v: unknown, d: number): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
-interface NoteRec { body?: string; x?: number; y?: number; w?: number; h?: number }
+interface NoteRec { body?: string; x?: number; y?: number; w?: number; h?: number; color?: string }
 interface ListItem { id: string; path: string; name: string; type: string }
-interface Note { id: string; path: string; name: string; body: string; x: number; y: number; w: number; h: number }
+interface Note { id: string; path: string; name: string; body: string; x: number; y: number; w: number; h: number; color: string }
 
-const BODY: StyleObject = {
-  width: "100%",
-  height: "100%",
-  minHeight: "0",
-  boxSizing: "border-box",
-  background: "var(--sticky-paper, #fdf6b2)",
-};
+// Paper palette (v1 style.css --sticky-paper, light + dark): a deliberate note
+// palette, not theme tokens — explicit per-mode values picked by isDark().
+const COLORS = [
+  { id: "yellow", label: "Yellow" },
+  { id: "pink", label: "Pink" },
+  { id: "green", label: "Green" },
+  { id: "blue", label: "Blue" },
+  { id: "purple", label: "Purple" },
+  { id: "gray", label: "Gray" },
+] as const;
+const PAPER_LIGHT: Record<string, string> = { yellow: "#fff8c4", pink: "#ffd0e0", green: "#d6f3c2", blue: "#c8e6ff", purple: "#e4d6ff", gray: "#e6e6e6" };
+const PAPER_DARK: Record<string, string> = { yellow: "#3a3416", pink: "#3e1c28", green: "#1f3a16", blue: "#15314c", purple: "#2a1c4a", gray: "#2a2a2a" };
+const paperFor = (c: string): string => (isDark() ? PAPER_DARK : PAPER_LIGHT)[c] ?? PAPER_LIGHT["yellow"];
+
+const BODY: StyleObject = { width: "100%", height: "100%", minHeight: "0", boxSizing: "border-box", background: PAPER_LIGHT["yellow"] };
 const AREA: StyleObject = {
-  width: "100%",
-  height: "100%",
-  boxSizing: "border-box",
-  border: "0",
-  resize: "none",
-  padding: "8px",
-  background: "transparent",
-  color: "rgb(var(--c-fg))",
-  fontFamily: "'VT323', monospace",
-  fontSize: "16px",
-  lineHeight: "1.25",
+  width: "100%", height: "100%", boxSizing: "border-box", border: "0", resize: "none",
+  padding: "8px", background: "transparent", color: "rgb(var(--c-fg))",
+  fontFamily: "'VT323', monospace", fontSize: "16px", lineHeight: "1.25",
 };
 
 /** Fire-and-forget a VFS write, logging failures (no .then/.catch chains). */
@@ -65,11 +67,19 @@ function fire(p: Promise<unknown>, label: string): void {
 
 export function App() {
   const [notes, setNotes] = createSignal<Note[]>([]);
-  // Live body per note (the textarea is browser-owned; this mirrors edits so the
-  // "unloved" delete check + the no-op save skip see the current text).
   const liveBody = new Map<string, string>();
   const lastSaved = new Map<string, string>();
   const cancelBodyTimer = new Map<string, () => void>();
+  // Per-note colour signal, cached by id so it's STABLE across keyed-child
+  // re-runs (a same-key reload re-runs the child; a fresh signal each time would
+  // desync the body's reactive paper-bg effect from the menu's setter). The
+  // window's bg effect reads colorGet(id); the colour menu calls colorSet(id).
+  const colorSig = new Map<string, [() => string, (c: string) => void]>();
+  const ensureColorSig = (id: string, initial: string): [() => string, (c: string) => void] => {
+    let s = colorSig.get(id);
+    if (!s) { s = createSignal(initial); colorSig.set(id, s); }
+    return s;
+  };
 
   const ensureDir = async (): Promise<void> => {
     try {
@@ -92,15 +102,12 @@ export function App() {
   const toNote = async (it: ListItem): Promise<Note> => {
     let rec: NoteRec | null = null;
     try { rec = await readById(it.id); } catch { rec = null; }
+    const color = typeof rec?.color === "string" && rec.color in PAPER_LIGHT ? rec.color : "yellow";
     return {
-      id: it.id,
-      path: it.path,
-      name: it.name,
+      id: it.id, path: it.path, name: it.name,
       body: typeof rec?.body === "string" ? rec.body : "",
-      x: num(rec?.x, snap(BASE_X)),
-      y: num(rec?.y, snap(BASE_Y)),
-      w: num(rec?.w, DEFAULT_W),
-      h: num(rec?.h, DEFAULT_H),
+      x: num(rec?.x, snap(BASE_X)), y: num(rec?.y, snap(BASE_Y)),
+      w: num(rec?.w, DEFAULT_W), h: num(rec?.h, DEFAULT_H), color,
     };
   };
 
@@ -115,6 +122,7 @@ export function App() {
       const note = await toNote(it);
       liveBody.set(note.id, note.body);
       lastSaved.set(note.id, note.body);
+      colorSig.get(note.id)?.[1](note.color); // sync an external colour change into an open window
       next.push(note);
     }
     setNotes(next);
@@ -160,6 +168,21 @@ export function App() {
     fire(patchById(id, { x: g.x, y: g.y, w: g.w, h: g.h }), "[stickies] geom save");
   };
 
+  // Right-click → the paper-colour palette. setColorOf pushes the change into the
+  // open window's reactive bg immediately; patchById persists it.
+  const openColorMenu = (note: Note, current: string, x: number, y: number): void => {
+    const items: MenuEntry[] = COLORS.map((c) => ({
+      label: c.label,
+      indicator: "radio",
+      current: c.id === current,
+      onSelect: () => {
+        colorSig.get(note.id)?.[1](c.id);
+        fire(patchById(note.id, { color: c.id }), "[stickies] colour save");
+      },
+    }));
+    openMenu({ x, y, items });
+  };
+
   // X-button → delete. An "unloved" note (empty body + still the default name)
   // hard-deletes silently; anything the user touched prompts → Trash. Window
   // removal is reactive (the dir-watch drops the record from notes()), so we
@@ -191,40 +214,51 @@ export function App() {
   });
   onCleanup(() => { off(); cancelWatch?.(); });
 
-  // Initial: ensure the dir, auto-create one note on an empty store, then load.
+  // Initial: ensure the dir, then a SINGLE reload path — on an empty store
+  // createNote()'s write triggers the dir-watch reload; on a non-empty store
+  // reload directly (no write, so the watch won't fire).
   fire((async () => {
     await ensureDir();
     if ((await listFiles()).length === 0) await createNote();
-    await reload();
+    else await reload();
   })(), "[stickies] init");
 
   return (
     <Box data-stickies="">
       {() =>
-        notes().map((note) => (
-          <Window
-            key={note.id}
-            title={"sticky:" + note.id}
-            label={note.name}
-            instanceKey={note.id}
-            width={note.w}
-            height={note.h}
-            x={note.x}
-            y={note.y}
-            minWidth={140}
-            minHeight={100}
-            sticky
-            noTaskButton
-            noMaximize
-            noMinimize
-            onBeforeClose={() => requestDelete(note)}
-            onGeometryChange={(g: { x: number; y: number; w: number; h: number }) => saveGeom(note.id, g)}
-          >
-            <Box style={BODY} data-sticky={note.id}>
-              <TextArea value={note.body} onInput={(v: string) => saveBody(note.id, v)} style={AREA} />
-            </Box>
-          </Window>
-        ))
+        notes().map((note) => {
+          // Stable per-note colour signal (reused across keyed-child re-runs).
+          const [color] = ensureColorSig(note.id, note.color);
+          return (
+            <Window
+              key={note.id}
+              title={"sticky:" + note.id}
+              label={note.name}
+              instanceKey={note.id}
+              width={note.w}
+              height={note.h}
+              x={note.x}
+              y={note.y}
+              minWidth={140}
+              minHeight={100}
+              sticky
+              noTaskButton
+              noMaximize
+              noMinimize
+              onBeforeClose={() => requestDelete(note)}
+              onGeometryChange={(g: { x: number; y: number; w: number; h: number }) => saveGeom(note.id, g)}
+            >
+              <Box
+                style={BODY}
+                data-note-body={note.id}
+                controllerRef={(h: BoxHandle) => { createEffect(() => h.setStyle("background", paperFor(color()))); }}
+                onContextMenu={(e: MouseEvent) => { e.preventDefault(); openColorMenu(note, color(), e.clientX, e.clientY); }}
+              >
+                <TextArea value={note.body} onInput={(v: string) => saveBody(note.id, v)} style={AREA} />
+              </Box>
+            </Window>
+          );
+        })
       }
     </Box>
   );

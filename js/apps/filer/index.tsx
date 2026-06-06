@@ -139,7 +139,7 @@ export function App() {
   // launches it with the path). A type with no registered owner is a no-op.
   const openEntry = (entry: FolderEntry): void => {
     if (entry.type === "folder") goTo(entry.path);
-    else openInOwningApp(entry.path);
+    else void openInOwningApp(entry.path);
   };
 
   // Folder-tree sidebar controller (lazy-loads folders from the VFS). Selecting

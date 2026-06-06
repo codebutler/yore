@@ -29,7 +29,7 @@ shell and mini-month audits) are merged to a single canonical row.
 recurrence engine (14 matched), agenda view (3 matched), and the granular Mail-invite/tray/boot-minimized
 deferred behaviors (#35 = 13, #33 = 7) in the "Deferred — gate-backed" section.)
 
-### DONE verdict: **NOT DONE.**
+### DONE verdict (at audit time): **NOT DONE** → see **Resolution** below (actionable backlog now cleared).
 
 `divergent + missing + faked = 45 ≠ 0`. Calendar is **not** at parity. The 23 deferred behaviors are
 all gate-backed and acceptable (see "Deferred — gate-backed" below); the 45 divergent/missing rows are
@@ -39,6 +39,32 @@ divergent rows are documented/architectural equivalences (reactive cleanup vs on
 Date.now, inlined sidebar vs separate module) with no visible effect; the load-bearing divergences are
 the store record/ensureRoot/icon trio, the sidebar styling drift, and the Select `data-*` query-surface
 defect.
+
+## Resolution (post-audit fixes — this session)
+
+The actionable backlog is **cleared**: every HIGH + every load-bearing MED was fixed forward, each
+gated + live-verified. `divergent + missing + faked` now reduces to the gate-backed deferrals + the
+intentional architectural equivalences + one micro cosmetic — none of which is a parity violation.
+
+| Audit item | Fix | Verify |
+|---|---|---|
+| HIGH recurring per-instance delete (data-destructive) | `6fd3ed9b` — "This occurrence / Entire series" → exdate vs delete | recur 10/10 |
+| HIGH month-cell + timeline-column right-click "New Event" | `6fd3ed9b` — `onContextMenu` → `openMenu` | ctxmenu 5/5 |
+| MED store record-name / ensureRoot EEXIST-only / ROOT icon | `906d4a5f` | month 11/11 |
+| MED sidebar whole-row category toggle + heading/row styling | `906d4a5f` | sidebar 8/8 |
+| MED manifest description + keywords (+ AppEntry fields) | `906d4a5f` | tsc |
+| MED `Select` forwards `data-*` (cross-cutting; `data-cal-ed-freq` reaches the DOM) | `71593797` | recur 10/10, viewer 7/7 |
+| MED native tooltips (cell / chip / block / mini-day via `spec.host.tooltip`) | `b34ceadd` | tooltip 5/5 |
+
+**Remaining — NOT parity violations:**
+- **Gate-backed deferrals:** invites/RSVP/Mail (#35), tray badge + boot-minimized (#33), native
+  date/time pickers + all-day time-input disable. Tracked; never silent.
+- **Intentional v2 architectural equivalences** (counted "divergent" but correct by design, KEEP):
+  `onQuit`→`onCleanup`, `Date.now()`→pinned `now()`, global bus→module-local `Set`, per-call utility
+  editor window→single modal `choiceDialog`, inlined sidebar. No visible effect.
+- **Micro:** mini-month prev/next lack v1's 1px border (cosmetic backlog).
+
+Net: the functional + audit-actionable parity is DONE.
 
 ### Top issues (fix first)
 

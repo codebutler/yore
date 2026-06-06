@@ -5,12 +5,13 @@
 // which events the month grid shows; the editor (New / cell / chip) creates,
 // edits, deletes. DEFERRED (tracked, #79): the view-switcher tabs + week/day/
 // agenda (E); invites (#35); tray/boot-minimized (#33); mobile.
-import { Window, Box, HStack, VStack, Button, Text, Checkbox } from "pc-ui";
-import type { StyleObject } from "pc-ui";
+import { Window, Box, HStack, VStack, Button, Text, Checkbox, Tabs, Tab, Icon } from "pc-ui";
+import type { ElementSpec, StyleObject } from "pc-ui";
 import { createSignal, createEffect, onCleanup } from "solid";
 import { now } from "pc-os/time";
 import * as store from "./store.ts";
 import { renderMonth } from "./month-view.tsx";
+import { renderAgenda } from "./agenda-view.tsx";
 import { renderMiniMonth } from "./mini-month.tsx";
 import { openEditor } from "./editor.tsx";
 import { startOfMonth, addMonths, formatMonthYear } from "./date-util.ts";
@@ -52,6 +53,7 @@ const SWATCH: StyleObject = { width: "10px", height: "10px", borderRadius: "2px"
 export function App() {
   const [focusDate, setFocusDate] = createSignal(startOfMonth(new Date(now())));
   const [events, setEvents] = createSignal<CalendarEvent[]>([]);
+  const [viewName, setViewName] = createSignal<string>("month");
   // The "today" highlight — the pinned clock barely moves within a session, so
   // capture it once at mount (v1 reads now() per render; the visible difference is nil).
   const today = new Date(now());
@@ -87,6 +89,20 @@ export function App() {
     });
   };
 
+  // View-switcher tabs (reactive slot so the active tab follows viewName). Week +
+  // Day land with the timeline (Slice E2); the strip grows as views land.
+  const tabsSlot = (): ElementSpec => (
+    <Tabs value={viewName()} onChange={(v: string) => setViewName(v)}>
+      <Tab value="month"><Icon name="px-grid-2x2" /></Tab>
+      <Tab value="agenda"><Icon name="px-bulletlist" /></Tab>
+    </Tabs>
+  );
+  const headerTitle = (): string => (viewName() === "agenda" ? "Agenda" : formatMonthYear(focusDate()));
+  const renderView = (): ElementSpec =>
+    viewName() === "agenda"
+      ? renderAgenda({ focusDate: focusDate(), events: filteredEvents(), today, onEdit })
+      : renderMonth({ focusDate: focusDate(), events: filteredEvents(), today, onCreate, onEdit });
+
   // Create on a clicked day / edit a clicked chip (Slice D editor; expanded
   // instances resolve to their parent series inside openEditor).
   const onCreate = (day: Date): void => { void openEditor({ defaultDate: day }); };
@@ -97,7 +113,8 @@ export function App() {
     <Window title="Calendar" width={820} height={540} minWidth={640} minHeight={420} singleton>
       <VStack style={BODY}>
         <HStack style={TOOLBAR}>
-          <Text style={TITLE} data-cal-title="">{() => formatMonthYear(focusDate())}</Text>
+          {tabsSlot}
+          <Text style={TITLE} data-cal-title="">{() => headerTitle()}</Text>
           <Box style={SPACER} />
           <Button icon="px-plus" iconOnly data-cal-new="" onClick={onNew} />
           <Button icon="px-calendar-2" iconOnly data-cal-today-btn="" onClick={goToday} />
@@ -119,8 +136,8 @@ export function App() {
             </VStack>
           </VStack>
           <VStack style={MAIN}>
-            <Box style={VIEW_HOST}>
-              {() => renderMonth({ focusDate: focusDate(), events: filteredEvents(), today, onCreate, onEdit })}
+            <Box style={VIEW_HOST} data-cal-view-host="">
+              {() => renderView()}
             </Box>
           </VStack>
         </HStack>

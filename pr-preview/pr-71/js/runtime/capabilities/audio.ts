@@ -25,6 +25,9 @@ export interface VoiceLayer {
   attack: number;
   decay: number;
   stop: number;
+  /** Start this layer `delay` seconds after the voice's `when` (e.g. a clap's
+   *  retriggered noise bursts at 0 / 12ms / 24ms). Defaults to 0. */
+  delay?: number;
 }
 
 /** An inert synthesized voice — one or more layers mixed (e.g. a snare = filtered
@@ -79,8 +82,9 @@ export function resume(): Promise<void> {
 /** Schedule an inert VoiceSpec at audio-clock time `when` (seconds), velocity 0..1. */
 export function play(voice: VoiceSpec, when: number, velocity = 1): void {
   const { ctx, master } = ensure();
-  const t = Math.max(when, ctx.currentTime);
+  const base = Math.max(when, ctx.currentTime);
   for (const layer of voice.layers) {
+    const t = base + (layer.delay ?? 0);
     const gain = ctx.createGain();
     const peak = Math.max(0.0001, layer.peak * velocity);
     gain.gain.setValueAtTime(0, t);

@@ -1,0 +1,461 @@
+// PdfView — a continuous-scroll PDF viewer surface. HOST REALM
+// (js/platform/dom): pdf.js owns a Web Worker + canvas rendering, so this widget
+// realizes an inert scroll Box, builds the page slots + lazy renderer on mount,
+// and hands the app an INERT controller (load/setScale/setFit/goToPage + scalar
+// getters — numbers and void only; the pdf document, slots, and canvases never
+// cross the realm boundary).
+//
+// Faithful to v1 legacy/apps/viewer: all page slots are created upfront sized
+// from each page's intrinsic dimensions, then lazily rendered to a canvas as
+// they scroll into view (IntersectionObserver, ~1.5 viewports of prerender),
+// with the backing store capped at 2× DPR. The app obtains the PDF bytes through
+// pc-os/vfs.readBytes and hands them to load(); it never touches pdf.js. The
+// text layer (and thus find / text selection / thumbnails / outline) is an app
+// concern layered on top and is not part of this primitive.
+import { Box } from "/js/ui/primitives.ts";
+import { onCleanup } from "solid";
+import { setMountHook } from "/js/platform/dom/renderer/host-hooks.ts";
+import type { ElementSpec, StyleObject } from "/js/ui/types.ts";
+
+interface PdfViewport {
+  width: number;
+  height: number;
+}
+interface PdfRenderTask {
+  promise: Promise<void>;
+  cancel(): void;
+}
+interface PdfPage {
+  getViewport(o: { scale: number }): PdfViewport;
+  render(o: { canvasContext: CanvasRenderingContext2D; viewport: PdfViewport; transform?: number[] }): PdfRenderTask;
+}
+interface PdfDoc {
+  numPages: number;
+  getPage(n: number): Promise<PdfPage>;
+  destroy(): void;
+}
+interface PdfLoadingTask {
+  promise: Promise<PdfDoc>;
+  destroy(): void;
+}
+interface PdfjsModule {
+  getDocument(o: { data: Uint8Array; wasmUrl: string; iccUrl: string; standardFontDataUrl: string }): PdfLoadingTask;
+  GlobalWorkerOptions: { workerSrc: string };
+}
+
+/** Fit modes — scale so a page fills the available width, or fits whole. */
+export type PdfFitMode = "width" | "page";
+
+/**
+ * The inert control handle a realized PdfView yields. Every method returns a
+ * number or void, so the pdf.js document + canvases never cross the realm
+ * boundary (PdfView is to a PDF surface what BoxHandle is to a box).
+ */
+export interface PdfViewController {
+  /** Load a PDF from raw bytes; resolves to the page count (0 on failure). */
+  load(data: Uint8Array): Promise<number>;
+  /** Set an explicit zoom scale (clamped 0.25–4) and re-render. */
+  setScale(scale: number): void;
+  /** Fit-to-width / fit-to-page; recomputed on container resize. */
+  setFit(mode: PdfFitMode): void;
+  /** Scroll a 1-based page into view. */
+  goToPage(page: number): void;
+  /** The current effective scale. */
+  scale(): number;
+  /** Total page count of the loaded document (0 if none). */
+  pageCount(): number;
+  /** The 1-based page nearest the viewport centre. */
+  currentPage(): number;
+}
+
+export interface PdfViewProps {
+  /** Fires with the page count once a document finishes loading. */
+  onLoad?: (pageCount: number) => void;
+  /** Fires with the 1-based current page as the user scrolls. */
+  onPageChange?: (page: number) => void;
+  /** Fires when a load fails, with a human-readable message. */
+  onError?: (message: string) => void;
+  controllerRef?: (c: PdfViewController) => void;
+  style?: StyleObject;
+}
+
+const MAX_DPR = 2;
+const RENDER_MARGIN = "150% 0px";
+const MIN_SCALE = 0.25;
+const MAX_SCALE = 4;
+const FIT_PAD = 24;
+
+// The vendored bundle + its lazily-fetched worker/decoders/fonts/ICC sit under
+// vendor/pdfjs/; resolve them off this module's URL so paths work under any base.
+const VENDOR = new URL("../../../../../vendor/pdfjs/", import.meta.url);
+const ASSET_URLS = {
+  wasmUrl: new URL("wasm/", VENDOR).href,
+  iccUrl: new URL("iccs/", VENDOR).href,
+  standardFontDataUrl: new URL("standard_fonts/", VENDOR).href,
+};
+
+// pdf.js 5.x calls Map.prototype.getOrInsertComputed (the TC39 "upsert"
+// proposal) on its render-intent cache with no bundled fallback; shim it for
+// engines that predate the method (v1 pdf-engine does the same). Under SES the
+// primordials are frozen, so defineProperty can throw — in that case the engine
+// must already provide the method natively, so the catch is benign.
+function installMapUpsertShim(): void {
+  const proto: { getOrInsertComputed?: unknown } = Map.prototype;
+  if (typeof proto.getOrInsertComputed === "function") return;
+  try {
+    Object.defineProperty(Map.prototype, "getOrInsertComputed", {
+      value(this: Map<unknown, unknown>, key: unknown, compute: (k: unknown) => unknown): unknown {
+        if (this.has(key)) return this.get(key);
+        const value = compute(key);
+        this.set(key, value);
+        return value;
+      },
+      writable: true,
+      configurable: true,
+    });
+  } catch {
+    /* primordials frozen by SES lockdown; rely on the engine's native method */
+  }
+}
+
+let pdfjsPromise: Promise<PdfjsModule> | null = null;
+function loadPdfjs(): Promise<PdfjsModule> {
+  if (!pdfjsPromise) {
+    pdfjsPromise = (async (): Promise<PdfjsModule> => {
+      // Document-relative (off VENDOR/import.meta.url) so it resolves under any
+      // deploy base — never a `/`-absolute specifier.
+      const m: PdfjsModule = await import(new URL("pdfjs.mjs", VENDOR).href);
+      m.GlobalWorkerOptions.workerSrc = new URL("pdf.worker.mjs", VENDOR).href;
+      installMapUpsertShim();
+      return m;
+    })();
+  }
+  return pdfjsPromise;
+}
+
+const HOST_STYLE: StyleObject = {
+  width: "100%",
+  height: "100%",
+  boxSizing: "border-box",
+  position: "relative",
+  overflow: "auto",
+  background: "rgb(var(--c-fg) / 0.1)",
+};
+
+export function PdfView(props: PdfViewProps = {}): ElementSpec {
+  let cleanup: (() => void) | null = null;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    cleanup?.();
+    cleanup = null;
+  });
+
+  const host = <Box data-pdf-view="" style={{ ...HOST_STYLE, ...props.style }} />;
+
+  setMountHook(host, (el: HTMLElement) => {
+    if (disposed) return;
+    const built = buildPdfView(el, props);
+    cleanup = built.destroy;
+    props.controllerRef?.(built.controller);
+  });
+
+  return host;
+}
+
+// Build the scroll structure + lazy renderer, and assemble the inert controller.
+// Everything here is host-realm; only the frozen controller (numbers/void) is
+// handed back out.
+function buildPdfView(
+  scroll: HTMLElement,
+  props: PdfViewProps,
+): { controller: PdfViewController; destroy: () => void } {
+  const doc = scroll.ownerDocument;
+  const win = doc.defaultView;
+  const dpr = (): number => Math.min(MAX_DPR, win?.devicePixelRatio ?? 1);
+
+  const pages = doc.createElement("div");
+  Object.assign(pages.style, {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "14px",
+    padding: "16px",
+    minHeight: "100%",
+    boxSizing: "border-box",
+  });
+  scroll.appendChild(pages);
+
+  let destroyed = false;
+  let pdf: PdfDoc | null = null;
+  let loadingTask: PdfLoadingTask | null = null;
+  let numPages = 0;
+  let baseDims: { w: number; h: number }[] = [];
+  let slots: HTMLDivElement[] = [];
+  let scale = 1;
+  let fitMode: PdfFitMode | null = "width";
+  let current = 1;
+  let renderToken = 0;
+  let loadSeq = 0;
+  let scrollRaf = 0;
+  const renderTasks = new Map<number, PdfRenderTask>();
+  const renderPromises = new Map<number, Promise<void>>();
+  let pageObserver: IntersectionObserver | null = null;
+  let resizeObserver: ResizeObserver | null = null;
+
+  function teardownDoc(): void {
+    renderToken++;
+    for (const t of renderTasks.values()) {
+      try { t.cancel(); } catch { /* already settled */ }
+    }
+    renderTasks.clear();
+    renderPromises.clear();
+    pageObserver?.disconnect();
+    pageObserver = null;
+    pages.replaceChildren();
+    slots = [];
+    if (pdf) {
+      try { pdf.destroy(); } catch { /* best effort */ }
+      pdf = null;
+    }
+  }
+
+  async function computeBaseDims(d: PdfDoc): Promise<{ w: number; h: number }[]> {
+    const dims: { w: number; h: number }[] = [];
+    for (let i = 0; i < d.numPages; i++) {
+      const page = await d.getPage(i + 1);
+      const vp = page.getViewport({ scale: 1 });
+      dims.push({ w: vp.width, h: vp.height });
+    }
+    return dims;
+  }
+
+  function sizeSlot(slot: HTMLDivElement, i: number): void {
+    const d = baseDims[i];
+    if (!d) return;
+    slot.style.width = `${Math.round(d.w * scale)}px`;
+    slot.style.height = `${Math.round(d.h * scale)}px`;
+  }
+
+  function ensureRendered(idx: number): Promise<void> {
+    const slot = slots[idx];
+    if (!slot || slot.dataset["state"] === "rendered") return Promise.resolve();
+    const inflight = renderPromises.get(idx);
+    if (inflight) return inflight;
+    const p = renderPage(idx).finally(() => renderPromises.delete(idx));
+    renderPromises.set(idx, p);
+    return p;
+  }
+
+  async function renderPage(idx: number): Promise<void> {
+    const slot = slots[idx];
+    if (!pdf || !slot || slot.dataset["state"] === "rendered" || slot.dataset["state"] === "rendering") return;
+    const token = renderToken;
+    slot.dataset["state"] = "rendering";
+    let page: PdfPage;
+    try {
+      page = await pdf.getPage(idx + 1);
+    } catch {
+      slot.dataset["state"] = "";
+      return;
+    }
+    if (token !== renderToken) { slot.dataset["state"] = ""; return; }
+
+    const vp = page.getViewport({ scale });
+    const ratio = dpr();
+    const canvas = doc.createElement("canvas");
+    canvas.style.display = "block";
+    canvas.width = Math.max(1, Math.floor(vp.width * ratio));
+    canvas.height = Math.max(1, Math.floor(vp.height * ratio));
+    canvas.style.width = `${vp.width}px`;
+    canvas.style.height = `${vp.height}px`;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) { slot.dataset["state"] = ""; return; }
+    const task = page.render({
+      canvasContext: ctx,
+      viewport: vp,
+      transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined,
+    });
+    renderTasks.set(idx, task);
+    try {
+      await task.promise;
+    } catch {
+      renderTasks.delete(idx);
+      slot.dataset["state"] = "";
+      return;
+    }
+    renderTasks.delete(idx);
+    if (token !== renderToken) { slot.dataset["state"] = ""; return; }
+    slot.replaceChildren(canvas);
+    slot.dataset["state"] = "rendered";
+  }
+
+  function renderVisible(): void {
+    const root = scroll.getBoundingClientRect();
+    const margin = root.height;
+    for (const slot of slots) {
+      const r = slot.getBoundingClientRect();
+      if (r.bottom >= root.top - margin && r.top <= root.bottom + margin) {
+        void ensureRendered(Number(slot.dataset["index"]));
+      }
+    }
+  }
+
+  function computeFitScale(mode: PdfFitMode): number {
+    const base = baseDims[current - 1] ?? baseDims[0] ?? { w: 612, h: 792 };
+    const availW = scroll.clientWidth - FIT_PAD;
+    let s = availW / base.w;
+    if (mode === "page") {
+      const availH = scroll.clientHeight - FIT_PAD;
+      s = Math.min(s, availH / base.h);
+    }
+    return s;
+  }
+
+  function applyScale(): void {
+    if (!pdf) return;
+    if (fitMode) scale = clampScale(computeFitScale(fitMode));
+    renderToken++;
+    for (const t of renderTasks.values()) {
+      try { t.cancel(); } catch { /* already settled */ }
+    }
+    renderTasks.clear();
+    renderPromises.clear();
+    for (const slot of slots) {
+      slot.replaceChildren();
+      slot.dataset["state"] = "";
+    }
+    for (let i = 0; i < slots.length; i++) sizeSlot(slots[i], i);
+    renderVisible();
+  }
+
+  function clampScale(s: number): number {
+    return Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
+  }
+
+  function setCurrentPage(idx1: number): void {
+    const clamped = Math.max(1, Math.min(numPages, idx1));
+    if (clamped === current) return;
+    current = clamped;
+    props.onPageChange?.(current);
+  }
+
+  function updateCurrentPage(): void {
+    if (!slots.length) return;
+    const root = scroll.getBoundingClientRect();
+    const mid = root.top + root.height / 2;
+    let best = current - 1;
+    let bestD = Infinity;
+    for (let i = 0; i < slots.length; i++) {
+      const r = slots[i].getBoundingClientRect();
+      const c = r.top + r.height / 2;
+      const d = Math.abs(c - mid);
+      if (d < bestD) { bestD = d; best = i; }
+      if (r.top > root.bottom) break;
+    }
+    setCurrentPage(best + 1);
+  }
+
+  const onScroll = (): void => {
+    if (scrollRaf) return;
+    scrollRaf = (win ?? globalThis).requestAnimationFrame(() => {
+      scrollRaf = 0;
+      updateCurrentPage();
+    });
+  };
+  scroll.addEventListener("scroll", onScroll, { passive: true });
+
+  if (typeof ResizeObserver !== "undefined") {
+    resizeObserver = new ResizeObserver(() => { if (fitMode && pdf) applyScale(); });
+    resizeObserver.observe(scroll);
+  }
+
+  async function load(data: Uint8Array): Promise<number> {
+    const seq = ++loadSeq;
+    try {
+      const pdfjs = await loadPdfjs();
+      if (seq !== loadSeq || destroyed) return 0;
+      try { loadingTask?.destroy(); } catch { /* best effort */ }
+      loadingTask = pdfjs.getDocument({ data, ...ASSET_URLS });
+      const loaded = await loadingTask.promise;
+      if (seq !== loadSeq || destroyed) {
+        try { loaded.destroy(); } catch { /* best effort */ }
+        return 0;
+      }
+      teardownDoc();
+      pdf = loaded;
+      numPages = loaded.numPages;
+      baseDims = await computeBaseDims(loaded);
+      if (seq !== loadSeq || destroyed) return 0;
+      current = 1;
+
+      pageObserver = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            if (e.isIntersecting && e.target instanceof HTMLElement) {
+              void ensureRendered(Number(e.target.dataset["index"]));
+            }
+          }
+        },
+        { root: scroll, rootMargin: RENDER_MARGIN },
+      );
+      for (let i = 0; i < numPages; i++) {
+        const slot = doc.createElement("div");
+        Object.assign(slot.style, {
+          position: "relative",
+          background: "#fff",
+          boxShadow: "0 2px 8px rgb(0 0 0 / 0.35)",
+          flex: "0 0 auto",
+        });
+        slot.dataset["index"] = String(i);
+        slot.dataset["state"] = "";
+        pages.appendChild(slot);
+        slots.push(slot);
+      }
+      applyScale();
+      scroll.scrollTop = 0;
+      slots.forEach((s) => pageObserver?.observe(s));
+      props.onLoad?.(numPages);
+      props.onPageChange?.(1);
+      return numPages;
+    } catch (err) {
+      if (seq === loadSeq) props.onError?.(err instanceof Error ? err.message : String(err));
+      return 0;
+    }
+  }
+
+  const controller: PdfViewController = Object.freeze({
+    load,
+    setScale: (s: number) => {
+      fitMode = null;
+      scale = clampScale(s);
+      applyScale();
+    },
+    setFit: (mode: PdfFitMode) => {
+      fitMode = mode;
+      applyScale();
+    },
+    goToPage: (page: number) => {
+      const idx = Math.max(1, Math.min(numPages, Math.floor(page))) - 1;
+      const slot = slots[idx];
+      if (!slot) return;
+      slot.scrollIntoView({ behavior: "auto", block: "start" });
+      setCurrentPage(idx + 1);
+    },
+    scale: () => scale,
+    pageCount: () => numPages,
+    currentPage: () => current,
+  });
+
+  const destroy = (): void => {
+    destroyed = true;
+    scroll.removeEventListener("scroll", onScroll);
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    teardownDoc();
+    try { loadingTask?.destroy(); } catch { /* best effort */ }
+    loadingTask = null;
+  };
+
+  return { controller, destroy };
+}

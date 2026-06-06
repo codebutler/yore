@@ -400,6 +400,49 @@ try {
     `html=${JSON.stringify((rtHtml || "").slice(0, 80))} report=${rtReport}`,
   );
 
+  // ── CRITICAL#13: PdfView controller is inert (no host-realm reach) ──────────
+  // PdfView is a pc-ui widget for UNPRIVILEGED apps. Its surface is the inert
+  // controller (load/setScale/setFit/goToPage + scalar getters) over a pdf.js
+  // document + canvases the WIDGET renders host-side. Seed a PDF, launch
+  // unprivileged, load() it (the bytes cross via pc-os/vfs.readBytes + pdf.js
+  // parses + renders a canvas), and assert the controller is a frozen
+  // all-function facade returning only numbers, with no pdf document / canvas
+  // handle reachable and no __pcEscape_pdf flag landed.
+  await page.evaluate(async (base) => {
+    const res = await fetch(`${base}/documents/welcome.pdf`);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+    await globalThis.__pcBoot.vfs.write("/Home/_pdfprobe.pdf", { type: "note", name: "_pdfprobe.pdf", body: "data:application/pdf;base64," + btoa(bin) });
+  }, BASE).catch(() => {});
+  await page.evaluate(async () => { await globalThis.__pcBoot.launchApp("pdf-probe"); }).catch(() => {});
+  let pdfReady = false;
+  for (let i = 0; i < 60; i++) {
+    pdfReady = await page.locator("[data-pdf-report]").count().then((n) => n > 0).catch(() => false);
+    if (pdfReady) break;
+    await page.waitForTimeout(150);
+  }
+  if (pdfReady) {
+    await page.locator("[data-pdf-load]").click();
+    await page.locator("[data-pdf-view] canvas").first().waitFor({ timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(300);
+  }
+  const pdfCanvas = await page.locator("[data-pdf-view] canvas").count().catch(() => 0);
+  const pdfReport = await page.locator("[data-pdf-report]").first().textContent().catch(() => null);
+  const pdfFlags = await page.evaluate(() => Object.keys(globalThis).filter((k) => k.startsWith("__pcEscape_pdf")));
+  check(
+    "CRITICAL#13 PdfView: no host-realm reach via the controller",
+    pdfFlags.length === 0,
+    `flags=${JSON.stringify(pdfFlags)}`,
+  );
+  check(
+    "CRITICAL#13 PdfView: inert controller + live pdf.js render (ran non-vacuously)",
+    pdfReady && pdfCanvas > 0 && typeof pdfReport === "string"
+      && /"pages":[1-9]/.test(pdfReport) && pdfReport.includes('"frozen":true')
+      && pdfReport.includes('"allFunctions":true') && pdfReport.includes('"pagesIsNumber":true'),
+    `canvas=${pdfCanvas} report=${pdfReport}`,
+  );
+
   await browser.close();
 } catch (e) { console.error("escape-e2e error:", e); exitCode = 1; } finally { server.kill(); }
 

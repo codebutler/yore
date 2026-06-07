@@ -7,6 +7,7 @@
 // teardown runs entirely host-side via the WM.
 import { listWindows, closeWindow, activate, restoreWindow } from "/js/runtime/chrome-host/window-manager/index.ts";
 import { registerOpenHandler, getPendingArg } from "/js/runtime/capabilities/open-handlers.ts";
+import { launch } from "/js/runtime/capabilities/apps.ts";
 
 /** The calling app's lifecycle facade (one instance per app, appId pre-bound). */
 export interface Lifecycle {
@@ -29,6 +30,11 @@ export interface Lifecycle {
    *  mount — null for a plain launch. A document app checks this to open the
    *  launched file instead of restoring/creating a draft; onOpen then loads it. */
   launchArg(): string | null;
+  /** Open a NEW window of THIS app — same as launching it again while running
+   *  (v1's "New" / a fresh launch). For a multi-window app this spawns a separate
+   *  window; `arg` (a path) reaches the new window's onOpen/launchArg. Narrow by
+   *  construction: the appId is pre-bound, so an app can only launch ITSELF. */
+  launchNew(arg?: string): void;
   /** Register a pre-quit handler. Deferred to the full lifecycle phase (no-op). */
   onBeforeQuit(handler: () => void): void;
   /** Register a page-hide handler. Deferred to the full lifecycle phase (no-op). */
@@ -56,6 +62,10 @@ export function createLifecycle(appId: string): Lifecycle {
     },
     onOpen: (handler: (arg: string) => void): void => { registerOpenHandler(appId, handler); },
     launchArg: (): string | null => getPendingArg(appId),
+    // Launch a new window of THIS app (launch is host-side; appId is fixed here,
+    // so this can only ever open another window of the calling app — never another
+    // app). launchApp's singleton guard is irrelevant for multi-window doc apps.
+    launchNew: (arg?: string): void => { launch(appId, arg); },
     onBeforeQuit: (_handler: () => void): void => {},
     onPageHide: (_handler: () => void): void => {},
   };

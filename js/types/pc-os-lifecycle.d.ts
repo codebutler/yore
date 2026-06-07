@@ -13,5 +13,6 @@ export function quit(): void;
 export function show(): void;
 export function onOpen(handler: (arg: string) => void): void;
 export function launchArg(): string | null;
+export function launchNew(arg?: string): void;
 export function onBeforeQuit(handler: () => void): void;
 export function onPageHide(handler: () => void): void;

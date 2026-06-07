@@ -18,6 +18,7 @@
 // post-build attr/host stamps stay verbatim host-realm spec wiring.
 import { Button } from "./button.tsx";
 import type { ElementSpec, StyleObject, WidgetTree } from "../types.ts";
+import { dataAriaAttrs } from "../primitives/spec.ts";
 
 export interface ToolButtonProps {
   // Glyph name resolved by the Icon widget (recipes/icon.ts).
@@ -27,11 +28,18 @@ export interface ToolButtonProps {
   active?: boolean;
   disabled?: boolean;
   onClick?: (e: MouseEvent) => void;
+  // Forwarded to the underlying Button. onPointerDown lets a toolbar button
+  // preventDefault() to keep the document's text selection (formatting buttons).
+  onPointerDown?: (e: PointerEvent) => void;
   // Hover tooltip — routed to spec.host.tooltip (per-element manager), not a
   // native title="".
   title?: string;
   style?: StyleObject;
   children?: WidgetTree;
+  /** `data-*` selector/query hooks set on JSX, forwarded to the element's attrs. */
+  [key: `data-${string}`]: unknown;
+  /** `aria-*` accessibility attributes set on JSX, forwarded to the element's attrs. */
+  [key: `aria-${string}`]: unknown;
 }
 
 // Icon-forward toolbar button chrome — verbatim port of v1's
@@ -41,10 +49,13 @@ export interface ToolButtonProps {
 // (set below), NOT passed through to Button's inline `active` path — so the
 // [data-active] hook is the single source of the pressed look.
 const TOOL_BUTTON_STYLE: StyleObject = {
-  width: "24px",
+  // Square (22×22) — toolbar icon buttons are square; the 14px glyph centers with
+  // 4px breathing room. 22 = the standard toolbar control height, so a strip of
+  // these stays the v1 toolbar height (a taller square would grow the strip).
+  width: "22px",
   height: "22px",
   padding: "0",
-  minWidth: "24px",
+  minWidth: "22px",
   minHeight: "22px",
   gap: "0",
   border: "1px solid transparent",
@@ -76,10 +87,12 @@ export function ToolButton(props: ToolButtonProps = {}): ElementSpec {
   // child reaches Button uncalled.
   const spec = (
     <Button
+      {...dataAriaAttrs(props)}
       variant="toolbar"
       icon={props.icon}
       disabled={disabled}
       onClick={props.onClick}
+      onPointerDown={props.onPointerDown}
       style={style}
       data-active={props.active ? "" : undefined}
     >

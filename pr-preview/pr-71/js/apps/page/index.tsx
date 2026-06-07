@@ -14,7 +14,7 @@
 // selection move); inline title rename; collab/share (no network + #35 harness).
 // Paste inserts PLAIN text (v1's default keeps SANITIZED HTML) — matching that
 // needs an HTML sanitizer (the doc is persisted + re-rendered → stored-XSS guard).
-import { Window, Box, Text, Toolbar, Statusbar, Select, Icon, Banner, RichTextEditor } from "pc-ui";
+import { Window, Box, Text, Toolbar, ToolButton, Statusbar, Select, Banner, RichTextEditor } from "pc-ui";
 import { createSignal, createEffect, untrack } from "solid";
 import type { StyleObject, BoxHandle, RichTextController, SelectOption } from "pc-ui";
 import { readBlob, write, stat, followById, isWritablePath } from "pc-os/vfs";
@@ -84,9 +84,6 @@ const EDITOR_WRAP_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", displ
 // v1 .write-editor — serif body, generous padding, var(--bg-input) page surface,
 // 14px base, an empty-doc placeholder.
 const EDITOR_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", padding: "16px 20px", background: "var(--bg-input)", fontFamily: "'Times New Roman', serif", fontSize: "14px", lineHeight: "1.5", color: "rgb(var(--c-fg))", "&:empty::before": { content: "'Start typing…'", color: "rgb(var(--c-fg) / 0.4)" } };
-// v1 toolbar buttons: compact 22px, 12px glyph (style.css:49-54).
-const BTN_STYLE: StyleObject = { display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", width: "36px", height: "22px", padding: "0", borderRadius: "2px", cursor: "var(--cursor-pointer)", color: "rgb(var(--c-fg) / 0.8)", "&:hover": { background: "rgb(var(--c-accent) / 0.12)", color: "rgb(var(--c-accent))" } };
-const BTN_ICON: StyleObject = { width: "14px", height: "14px" };
 const STAT_PATH: StyleObject = { marginLeft: "auto", opacity: 0.7 };
 
 export function App() {
@@ -202,10 +199,8 @@ export function App() {
 
   // ── toolbar helpers ───────────────────────────────────────────────────────
   const toolBtn = (glyph: string, cmd: string, title: string) => (
-    <Box role="button" aria-label={title} data-page-cmd={cmd} style={BTN_STYLE}
-      onPointerDown={(e: MouseEvent) => e.preventDefault()} onClick={() => ctl?.exec(cmd)}>
-      <Icon name={glyph} style={BTN_ICON} />
-    </Box>
+    <ToolButton icon={glyph} title={title} aria-label={title} data-page-cmd={cmd}
+      onPointerDown={(e: PointerEvent) => e.preventDefault()} onClick={() => ctl?.exec(cmd)} />
   );
   const fmtSelect = (opts: SelectOption[], def: string, cmd: string, wrap?: (v: string) => string, width?: number) => (
     <Select value={def} options={opts} width={width} data-page-select={cmd}

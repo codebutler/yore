@@ -45,7 +45,11 @@ const THRESHOLD = Number(process.env.PARITY_MAX_DIFF ?? "1.0");
 const id = process.argv[2];
 const jsonOnly = process.argv.includes("--json");
 const portArg = (() => { const i = process.argv.indexOf("--port"); return i > 0 ? Number(process.argv[i + 1]) : null; })();
-if (!id) { console.error("usage: parity-gate.mjs <surface-id> [--json] [--port N]"); process.exit(2); }
+// --mock-time <epoch-ms|ISO> freezes the clock (boot honors ?mockTime) so time-dependent
+// surfaces (clock, calendar's "today") are deterministic. The v1 ref must be captured at
+// the SAME instant (see scripts/visual/shoot-clock-ref.mjs).
+const mockTimeArg = (() => { const i = process.argv.indexOf("--mock-time"); return i > 0 ? process.argv[i + 1] : null; })();
+if (!id) { console.error("usage: parity-gate.mjs <surface-id> [--json] [--port N] [--mock-time <epoch-ms|ISO>]"); process.exit(2); }
 
 const exists = (p) => access(p).then(() => true).catch(() => false);
 
@@ -140,8 +144,9 @@ try {
   page.on("pageerror", (e) => consoleErrors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
   // double-navigate so the SW controls the page (raw .tsx → transpiled on the 2nd load)
-  await page.goto(`${base}/index.html?user=test&mocknet=1`, { waitUntil: "networkidle" }); await page.waitForTimeout(1000);
-  await page.goto(`${base}/index.html?user=test&mocknet=1`, { waitUntil: "networkidle" }); await page.waitForTimeout(700);
+  const url = `${base}/index.html?user=test&mocknet=1${mockTimeArg ? `&mockTime=${encodeURIComponent(mockTimeArg)}` : ""}`;
+  await page.goto(url, { waitUntil: "networkidle" }); await page.waitForTimeout(1000);
+  await page.goto(url, { waitUntil: "networkidle" }); await page.waitForTimeout(700);
 
   // Launch + force matched dims, and report whether real CONTENT rendered (not just a frame).
   const cap = await page.evaluate(async ({ id, dims }) => {

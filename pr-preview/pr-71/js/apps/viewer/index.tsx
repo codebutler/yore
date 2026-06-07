@@ -15,7 +15,7 @@
 // not surfaced through load() yet); and launching straight onto a file
 // (openFile(entry)) — needs the cross-app launch-argument seam v2 lacks, so
 // Viewer opens empty and the user picks.
-import { Window, Box, Text, Input, Toolbar, Statusbar, Select, Icon, PdfView } from "pc-ui";
+import { Window, Box, Text, Input, Toolbar, ToolButton, Statusbar, Select, PdfView } from "pc-ui";
 import type { StyleObject, SelectOption, PdfViewController, ElementSpec, BoxHandle } from "pc-ui";
 import { createSignal, onCleanup } from "solid";
 import { readBytes, stat } from "pc-os/vfs";
@@ -45,8 +45,6 @@ const SPACER_STYLE: StyleObject = { flex: "1 1 auto" };
 // v1 .viewer-btn — min-width 28px on the shared toolbar-button base. The Toolbar
 // recipe's `& > [role=button]{min-width:0}` (0,2,0) outranks a single class, so
 // the 28px floor rides a triple-`&` selector (0,3,0) to win.
-const BTN_STYLE: StyleObject = { display: "inline-flex", alignItems: "center", justifyContent: "center", height: "24px", borderRadius: "2px", cursor: "var(--cursor-pointer)", color: "rgb(var(--c-fg) / 0.8)", "&:hover": { background: "rgb(var(--c-accent) / 0.12)", color: "rgb(var(--c-accent))" }, "&&&": { minWidth: "28px" } };
-const BTN_ICON: StyleObject = { width: "14px", height: "14px" };
 // v1 .viewer-page-input — 3.2em / centred / fg-token border / 3px radius / 2px 4px
 // padding (overrides the Input base's accent border + 4px 6px padding + no radius).
 const PAGE_INPUT_STYLE: StyleObject = { width: "3.2em", textAlign: "center", border: "1px solid rgb(var(--c-fg) / 0.3)", borderRadius: "3px", padding: "2px 4px" };
@@ -201,15 +199,15 @@ export function App() {
   // Hover tooltip carries the v1 shortcut hint (index.js:169-176); aria-label
   // stays the plain action name. The tooltip rides spec.host.tooltip (the v2
   // per-element tooltip manager), never a native title="".
-  const toolBtn = (glyph: string, label: string, keyHint: string, hook: string, onClick: () => void): ElementSpec => {
-    const spec = (
-      <Box role="button" aria-label={label} data-viewer={hook} style={BTN_STYLE} onClick={onClick}>
-        <Icon name={glyph} style={BTN_ICON} />
-      </Box>
-    );
-    spec.host = { ...spec.host, tooltip: { text: keyHint ? `${label} (${keyHint})` : label } };
-    return spec;
-  };
+  const toolBtn = (glyph: string, label: string, keyHint: string, hook: string, onClick: () => void): ElementSpec => (
+    <ToolButton
+      icon={glyph}
+      aria-label={label}
+      data-viewer={hook}
+      onClick={onClick}
+      title={keyHint ? `${label} (${keyHint})` : label}
+    />
+  );
 
   let pageInputHandle: BoxHandle | null = null;
   const pageInputSlot = (): ElementSpec => {

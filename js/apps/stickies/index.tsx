@@ -79,11 +79,11 @@ const ruleColor = (): string => (isDark() ? "rgb(255 255 255 / 0.1)" : "rgb(0 0 
 const AREA: StyleObject = {
   width: "100%", height: "100%", boxSizing: "border-box", border: "0", resize: "none",
   padding: `8px 12px`, background: "transparent", color: "var(--sticky-ink)",
-  // The TextArea primitive bakes INPUT-field form chrome (VT323/14px + letter-spacing
-  // 0.03em + a focus outline); a body-text note opts out (v1 base.css note). Reset what
-  // the font/size below doesn't already override so the note matches v1's plain textarea:
-  // no letter-spacing (v1 sets none — the 0.03em shifted glyph metrics) and no focus ring.
-  letterSpacing: "normal", outline: "0", "&:focus": { outline: "0" },
+  // The TextArea primitive bakes INPUT-field form chrome; keep its 0.03em letter-spacing
+  // (v1's sticky textarea ALSO carries 0.03em = 0.48px from its form-control base — verified
+  // by computed-style diff) but drop the focus outline a body-text note shouldn't show
+  // (v1 `.sticky-area:focus { outline: 0 }`).
+  outline: "0", "&:focus": { outline: "0" },
   // Comic Neue (loaded via the index.html Google Fonts link, shared with v1); cursive fallback.
   fontFamily: "'Comic Neue', cursive", fontSize: "16px", lineHeight: LINE_H,
   backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent calc(${LINE_H} - 1px), var(--sticky-line-color) calc(${LINE_H} - 1px), var(--sticky-line-color) ${LINE_H})`,

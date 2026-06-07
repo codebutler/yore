@@ -14,7 +14,7 @@
 // docs/superpowers/filer-parity-audit.md): opening a FILE in its owning app
 // (cross-app file-open seam), Quick Look (host overlay), Get Info (Properties
 // window), drag-OUT to host (blob accessor). Faithful to v1 js/apps/filer/.
-import { Window, Box, Statusbar, FolderView, PathBar, Icon, Text } from "pc-ui";
+import { Window, Box, Statusbar, FolderView, PathBar, ToolButton, Icon, Text } from "pc-ui";
 import { createSignal, createEffect, onCleanup } from "solid";
 import type { FolderEntry, ElementSpec } from "pc-ui";
 import { openContextMenu } from "pc-os/menu";
@@ -370,34 +370,17 @@ export function App() {
   // List/icons segmented toggle — faithful to css/cb-view-toggle.css (bordered
   // group, 28px transparent icon buttons, accent-wash on the selected one).
   // Reactive: re-renders when `view` changes so the active state tracks.
-  const vtBtn = (icon: string, m: ViewMode, label: string, first: boolean): ElementSpec => {
-    const active = view() === m;
-    return (
-      <Box
-        role="button"
-        tabIndex={0}
-        aria-label={label}
-        data-view={m}
-        data-active={active ? "" : undefined}
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: "28px",
-          padding: 0,
-          background: active ? "rgb(var(--c-accent) / 0.22)" : "transparent",
-          border: 0,
-          color: active ? "rgb(var(--c-accent))" : "inherit",
-          cursor: "var(--cursor-pointer)",
-          ...(first ? {} : { borderLeft: "1px solid rgb(var(--c-accent) / 0.35)" }),
-          ...(active ? {} : { "&:hover": { background: "rgb(var(--c-accent) / 0.12)" } }),
-        }}
-        onClick={() => setViewMode(m)}
-      >
-        <Icon name={icon} size={16} />
-      </Box>
-    );
-  };
+  const vtBtn = (icon: string, m: ViewMode, label: string, first: boolean): ElementSpec => (
+    <ToolButton
+      icon={icon}
+      aria-label={label}
+      title={label}
+      data-view={m}
+      active={view() === m}
+      onClick={() => setViewMode(m)}
+      style={first ? undefined : { borderLeft: "1px solid rgb(var(--c-accent) / 0.35)" }}
+    />
+  );
   const viewToggle = () => (
     <Box
       style={{ display: "flex", flex: "0 0 auto", border: "1px solid rgb(var(--c-accent) / 0.35)", background: "rgb(var(--c-accent) / 0.06)" }}
@@ -408,33 +391,16 @@ export function App() {
   );
 
   // Find toggle — opens/closes the recursive search bar (v1 .cb-filer-find-btn).
-  const findBtn = (): ElementSpec => {
-    const active = find.isOpen();
-    return (
-      <Box
-        role="button"
-        tabIndex={0}
-        aria-label="Find"
-        data-find-toggle=""
-        data-active={active ? "" : undefined}
-        style={{
-          flex: "0 0 auto",
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "1px 6px",
-          border: "1px solid rgb(var(--c-accent) / 0.3)",
-          background: active ? "rgb(var(--c-accent) / 0.18)" : "var(--bg-button)",
-          color: active ? "rgb(var(--c-accent))" : "inherit",
-          cursor: "var(--cursor-pointer)",
-          "&:hover": { color: "rgb(var(--c-fg) / 0.85)" },
-        }}
-        onClick={toggleFind}
-      >
-        <Icon name="px-search" size={15} />
-      </Box>
-    );
-  };
+  const findBtn = (): ElementSpec => (
+    <ToolButton
+      icon="px-search"
+      aria-label="Find"
+      title="Find"
+      data-find-toggle=""
+      active={find.isOpen()}
+      onClick={toggleFind}
+    />
+  );
 
   // Tree sidebar (left rail) — faithful to v1 .cb-filer-sidebar (bordered,
   // faint accent tint). Holds the reactive Tree (tree.render accessor child).

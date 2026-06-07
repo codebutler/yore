@@ -20,6 +20,7 @@ This is the HONEST baseline — it supersedes the old "16 apps ✅ parity" ficti
 | app | diff% | landed this session | remaining to green |
 |---|---|---|---|
 | paint | 5.36% → **4.18%** | window 620×460 → **580×440** (matches v1 `index.js:143`); palette swatch order fixed — was scrambled (`[...darks,...lights]` under `grid-auto-flow:column` made dark/dark columns) → now interleaved `[d0,l0,d1,l1,…]` per v1 | fine sub-pixel: tool-icon glyph AA, size-button is-active default, palette grid ~1px y-offset |
+| glyphs | 8.08% → **1.31%** | default view → **All** (matches v1 initial state); **tile height** was hardcoded 32px, now `aspect-ratio:1` content-sized to v1's 34px (24px glyph+8 pad+2 border) — every row was 2px short, accumulating; **search** 26→24px. Grid now aligns; renders all 2374 tiles in ~680ms, 0 errors | residual is icon-glyph + sidebar-text AA floor (like tasks); lazy hydration deferred |
 
 ## FAIL (measured, real divergences — not yet worked this session)
 | app | diff% | first read |

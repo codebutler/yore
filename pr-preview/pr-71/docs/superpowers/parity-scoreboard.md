@@ -1,41 +1,39 @@
-# Parity scoreboard — the real gate verdicts (Part A baseline)
+# Parity scoreboard — the real gate verdicts
 
-First run of the deterministic gate (`scripts/visual/parity-gate.mjs`, MASTER-PLAN §2 G1+G2)
-across the already-"ported" apps, 2026-06-06. v1 = the `origin/main` worktree on `:8098`;
-v2 = working tree. This is the hard evidence that the STATUS.md "✅ parity" column was
-aspirational: **1 of 10 apps actually passes.** Each row is a Part-A target; re-run the gate
-after every fix. (`mines` skipped — game RNG defeats a static overlay; needs seed control.)
+Measured by the deterministic gate (`bun scripts/visual/parity-gate.mjs <id> --port 8099`):
+ref-exists + valid-capture (non-blank + rendered + 0 console errors — **fails loud on a bad
+capture**, never the old silent-100% lie) + pixel-diff@matched-dims (tolerance 0.2) +
+intrinsic-size + optional contract (element-rect/feature assertions). pass = refExists &&
+intrinsicMatch && diffPct ≤ 1% && capture valid && contract green. v1 = `origin/main`
+worktree on `:8098`; v2 = working tree on `:8099`.
 
-Diffs are at pixelmatch per-pixel tolerance **0.2** (calibrated 2026-06-06 from 0.1, which
-over-counted sub-pixel font/border AA on text-heavy windows so true-parity surfaces could
-never pass; the recalibration was verified NOT to mask real diffs — the known-broken surfaces
-stayed clearly failing: clock 4.84%, stickies 3.28%, calendar 7.23%). pass = refExists &&
-intrinsicMatch && diffPct ≤ 1%.
+This is the HONEST baseline — it supersedes the old "16 apps ✅ parity" fiction.
 
-| app | diff @0.2 | v2 size | v1 size | gate | top issue |
-|---|---|---|---|---|---|
-| **calc** | 0.39% | 202×291 | 202×291 | ✅ PASS | — |
-| **text** | 0.47% | 480×360 | 480×360 | ✅ PASS | fixed: was 560×440 (window size) |
-| **viewer** | 0.97% | 880×680 | 880×680 | ✅ PASS | (had read 1.56%@0.1 — was benign AA; calibration confirmed parity) |
-| tasks | 1.19% | 380×480 | 380×480 | ❌ near | empty-state CENTERED (fixed: was top-left); residual 1.19% is distributed AA on input/tabs/statusbar — effectively at parity, just over the line |
-| page | 2.24% | 720×540 | 720×540 | ❌ | size FIXED (was 680×520); remaining is the 2-row formatting toolbar (font dropdowns / B-I-U / align / list) + statusbar — body matches. Real toolbar-parity audit. |
-| stickies | 5.77% | 260×220 | 260×206 | ❌ | **Welcome-sticky seed DONE** (`js/runtime/boot/system-defaults.ts`) → welcome content + width now match v1, 8%→5.77%. Remaining: active-titlebar offset (v2 shows the "WELCOME" bar; v1's inactive note hides it via a 14px grow-up — needs the **WM frame-ref API** infra item). |
-| filer | 4.34% | 420×320 | 420×320 | ❌ | content (TBD audit) |
-| clock | 4.84% | 240×420 | 240×420 | ❌ | content (TBD audit) |
-| calendar | 7.23% | 820×540 | 820×540 | ❌ | content (TBD audit) |
-| glyphs | 8.08% | 640×540 | 640×540 | ❌ | content (TBD audit) |
+## GREEN (gate PASS — genuinely at pixel parity)
+| app | diff% | size | notes |
+|---|---|---|---|
+| calc | 0.39% | 202×291 | — |
+| text | 0.47% | 480×360 | (earlier fix: window size) |
+| viewer | 0.97% | 880×680 | — |
 
-**Progress: 3/10 PASS** (calc, text, viewer) — up from 1/10 at first run. Fixes landed:
-text window size, page window size, tasks empty-state centering, gate calibration (revealed
-viewer was already at parity).
+## IMPROVED (real measured fixes landed — NOT yet a parity claim)
+| app | diff% | landed this session | remaining to green |
+|---|---|---|---|
+| paint | 5.36% → **4.18%** | window 620×460 → **580×440** (matches v1 `index.js:143`); palette swatch order fixed — was scrambled (`[...darks,...lights]` under `grid-auto-flow:column` made dark/dark columns) → now interleaved `[d0,l0,d1,l1,…]` per v1 | fine sub-pixel: tool-icon glyph AA, size-button is-active default, palette grid ~1px y-offset |
 
-**Reproduce:** capture v1 refs once — `cd scripts/visual && bun shoot-windows.mjs --url
-http://localhost:8098 --out ref-v1 --only <ids>` (the v1 worktree must serve on :8098) — then
-`bun scripts/visual/parity-gate.mjs <id>` per app. The gate forces v2 to v1's dims for the
-content diff AND separately checks v2's intrinsic window size; a size mismatch alone fails
-(pass = refExists && intrinsicMatch && diffPct ≤ 1%). Inspect `scripts/visual/gate/<id>-diff.png`
-to explain every residual cluster (text antialiasing is benign; a shifted/missing element is not).
+## FAIL (measured, real divergences — not yet worked this session)
+| app | diff% | first read |
+|---|---|---|
+| tasks | 1.19% | text-AA floor — empty-state centered already; residual is distributed AA on input/tabs/statusbar. Likely already at parity; needs a CONTRACT (element-rect + justified per-surface threshold), not an app change |
+| page | 2.24% | size fixed earlier; remaining is the 2-row formatting toolbar (font dropdowns / B-I-U / align / list). Real toolbar audit |
+| filer | 4.34% | unread |
+| clock | 4.91% | unread |
+| stickies | 6.41% | active/inactive **state-capture** mismatch — window captures ACTIVE, v1 ref is INACTIVE; needs a contract that blurs before capture. Hand-work earlier hit 0.04% in a matched state. A 22/23 fix sits in a stash (unreviewed) |
+| calendar | 7.24% | unread |
+| glyphs | 8.08% | unread |
 
-**Order to burn down** (closest-to-passing first, the quick wins, then the worst):
-viewer → tasks → page → clock → stickies → filer → glyphs → calendar. Each runs the full
-audit→fix→re-gate loop (the `scripts/wf/parity-remediation.js` workflow does this, or hand-drive).
+## Salvage stashes (UNREVIEWED workflow output — cherry-pick only after reading + gating)
+- `workflow paint output` — real `rename`/`move` (documents.ts) + crisp-canvas (primitives) ideas, plus hallucinated narrative.
+- stickies 22/23 fix — 11-file change incl. tray menu/spellcheck; sprawled into core infra.
+
+**Reproduce v1 refs:** `cd scripts/visual && bun shoot-windows.mjs --url http://localhost:8098 --out ref-v1 --only <ids>` (v1 worktree on :8098). Inspect `scripts/visual/gate/<id>-diff.png` to explain every residual cluster (text AA is benign; a shifted/missing element is not).

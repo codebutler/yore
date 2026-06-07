@@ -83,7 +83,7 @@ export function App() {
     const cx = FACE / 2;
     const cy = FACE / 2;
     const r = Math.min(cx, cy) - 3;
-    const ink = `rgb(${themeColor("--c-fg")} / 0.95)`;
+    const ink = `rgb(${themeColor("--c-clock-ink")} / 0.95)`;
     const second = `rgb(${themeColor("--c-alert")} / 0.95)`;
     ctx.clearRect(0, 0, FACE, FACE);
     ctx.lineCap = "butt";

@@ -88,7 +88,10 @@ export function Button(props: ButtonProps = {}): ElementSpec {
   const variant: ButtonVariant = props.iconOnly ? "iconOnly" : (props.variant ?? "default");
   const disabled = props.disabled === true;
 
-  const iconSize = size === "lg" ? 20 : size === "sm" ? 12 : 16;
+  // Toolbar buttons use a 14px glyph (v1 `cb-toolbar > button .px-icon` = 14×14) —
+  // the single enforced toolbar icon size, so every ToolButton / variant="toolbar"
+  // is consistent regardless of the app. Other variants track the size axis.
+  const iconSize = variant === "toolbar" ? 14 : size === "lg" ? 20 : size === "sm" ? 12 : 16;
   const iconNode = props.icon ? <Icon name={props.icon} size={iconSize} /> : null;
 
   // iconOnly collapses to a square: equal padding sized to the glyph.

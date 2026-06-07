@@ -253,6 +253,8 @@ function wireWindow(el: HTMLElement, props: WindowProps, c: ResolvedChrome): voi
     onActivate: props.onActivate,
     onDeactivate: props.onDeactivate,
     onGeometryChange: props.onGeometryChange,
+    inactiveRollupTop: props.inactiveRollupTop,
+    activeHeight: props.height,
     // Sheet glue is wired AGNOSTICALLY by the WM's injected sheet attacher on
     // register (so any `sheet`-prop Window self-glues, not just dialogs) — carry
     // the parent key + the dim-dismiss handler as data.

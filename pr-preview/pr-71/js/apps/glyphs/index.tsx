@@ -8,11 +8,11 @@
 //
 // Data comes from pc-os/icons (the build-time manifest / attribution / emoji map,
 // read host-side — a compartment can't fetch). Matches v1 legacy/apps/glyphs.
-// DEFERRED (backlog-gated): the upstream source HYPERLINK in the statusbar (a
-// compartment has no external-navigation cap — the set label shows as text);
-// arrow-key grid navigation; lazy tile hydration (v1's IntersectionObserver —
-// v2 renders the active set directly, defaulting to Pixelarticons v2 to bound
-// the initial render rather than v1's "All").
+// Defaults to the "All" view (matching v1's initial state), rendering every set's
+// tiles directly. DEFERRED (backlog-gated): the upstream source HYPERLINK in the
+// statusbar (a compartment has no external-navigation cap — the set label shows as
+// text); arrow-key grid navigation; lazy tile hydration (v1's IntersectionObserver —
+// v2 renders all ~2374 tiles eagerly, so the "All" view is heavier than v1's lazy one).
 import { Window, Box, Text, Icon, Image, Input, Statusbar, Sidebar, SidebarSection, SidebarItem, Empty } from "pc-ui";
 import { createSignal } from "solid";
 import type { StyleObject, ElementSpec, BoxHandle } from "pc-ui";
@@ -66,13 +66,13 @@ function nounCredit(attribution: Attribution, file: string): string {
 
 const BODY_STYLE: StyleObject = { width: "100%", height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", background: "var(--bg-window)", color: "rgb(var(--c-fg))" };
 const TOOLBAR_STYLE: StyleObject = { padding: "8px", flex: "0 0 auto", background: "rgb(var(--c-accent) / 0.04)", borderBottom: "1px solid rgb(var(--c-accent) / 0.35)" };
-const SEARCH_STYLE: StyleObject = { width: "100%", height: "26px", border: "1px solid rgb(var(--c-accent) / 0.4)", fontSize: "16px" };
+const SEARCH_STYLE: StyleObject = { width: "100%", height: "24px", border: "1px solid rgb(var(--c-accent) / 0.4)", fontSize: "16px" };
 const MAIN_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", display: "flex", flexDirection: "row" };
 const SIDEBAR_STYLE: StyleObject = { flex: "0 0 160px", minWidth: "160px", overflowY: "auto" };
 const COUNT_STYLE: StyleObject = { marginLeft: "auto", opacity: 0.5, fontSize: "13px", fontVariantNumeric: "tabular-nums" };
 const ITEM_STYLE: StyleObject = { display: "flex", alignItems: "center", width: "100%" };
 const GRID_STYLE: StyleObject = { flex: "1 1 auto", minWidth: "0", overflowY: "auto", padding: "8px", display: "grid", gridTemplateColumns: "repeat(auto-fill, 32px)", gap: "4px", alignContent: "start" };
-const TILE_STYLE: StyleObject = { width: "32px", height: "32px", boxSizing: "border-box", padding: "4px", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "3px", border: "1px solid transparent", background: "rgb(var(--c-accent) / 0.03)", cursor: "var(--cursor-pointer)", "&:hover": { background: "rgb(var(--c-accent) / 0.12)", borderColor: "rgb(var(--c-accent) / 0.5)" } };
+const TILE_STYLE: StyleObject = { width: "32px", aspectRatio: "1", boxSizing: "border-box", padding: "4px", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "3px", border: "1px solid transparent", background: "rgb(var(--c-accent) / 0.03)", cursor: "var(--cursor-pointer)", "&:hover": { background: "rgb(var(--c-accent) / 0.12)", borderColor: "rgb(var(--c-accent) / 0.5)" } };
 // Selected: the v1 accent-ring + stronger fill (style.css:80-83).
 const TILE_SELECTED_STYLE: StyleObject = { ...TILE_STYLE, background: "rgb(var(--c-accent) / 0.28)", borderColor: "rgb(var(--c-accent))" };
 const GLYPH_STYLE: StyleObject = { width: "24px", height: "24px" };
@@ -82,7 +82,7 @@ const EMPTY_STYLE: StyleObject = { gridColumn: "1 / -1", padding: "32px", textAl
 export function App() {
   // oxlint-disable-next-line typescript/consistent-type-assertions
   const [data, setData] = createSignal(null as Data | null);
-  const [active, setActive] = createSignal("pixelarticons");
+  const [active, setActive] = createSignal(ALL);
   const [search, setSearch] = createSignal("");
   // oxlint-disable-next-line typescript/consistent-type-assertions
   const [selection, setSelection] = createSignal(null as { setId: string; file: string } | null);

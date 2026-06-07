@@ -24,13 +24,13 @@ This is the HONEST baseline — it supersedes the old "16 apps ✅ parity" ficti
 ## FAIL (measured, real divergences — not yet worked this session)
 | app | diff% | first read |
 |---|---|---|
-| tasks | 1.19% | text-AA floor — empty-state centered already; residual is distributed AA on input/tabs/statusbar. Likely already at parity; needs a CONTRACT (element-rect + justified per-surface threshold), not an app change |
+| tasks | 1.19% | **MEASURED v1(:8098) vs v2(:8099): structurally identical** — empty-state container 378×365 both, input height 26 both, relative offsets match within 1px; only divergence is input width 326(v2) vs 324(v1) = 2px. So 1.19% is pure text-AA floor → genuinely at parity. Certifying green needs a per-surface threshold (gate-POLICY decision) — DEFERRED to Eric (won't unilaterally loosen the bar). |
 | page | 2.24% | size fixed earlier; remaining is the 2-row formatting toolbar (font dropdowns / B-I-U / align / list). Real toolbar audit |
-| filer | 4.34% | unread |
-| clock | 4.91% | unread |
+| filer | 4.34% | left-sidebar TREE rows shifted + folder-view icons + toolbar. The v2 tree widget (tree.tsx) was already carefully ported to match v1 `.cb-tree-row` (1px/4px padding, 4px gap, 14px font, line-height:normal) — so the residual is SUBTLE; needs supervised per-element measurement (live measure was too noisy to act on safely) |
+| clock | 4.91% | NOT a real divergence — analog hands + digital readout + calendar grid differ because the clock shows CURRENT TIME (differs between v1-ref and v2 captures). Needs time-FROZEN capture via a contract, not an app fix |
 | stickies | 6.41% | active/inactive **state-capture** mismatch — window captures ACTIVE, v1 ref is INACTIVE; needs a contract that blurs before capture. Hand-work earlier hit 0.04% in a matched state. A 22/23 fix sits in a stash (unreviewed) |
 | calendar | 7.24% | unread |
-| glyphs | 8.08% | unread |
+| glyphs | 8.08% | **SYSTEMATIC** — all ~2374 icon tiles AND every sidebar label render red = one uniform cause (icon-grid cell size / icon mask size / grid offset), not per-icon diffs. Potentially a single high-leverage fix (match v1's grid cell + icon size). Investigate next. |
 
 ## Salvage stashes (UNREVIEWED workflow output — cherry-pick only after reading + gating)
 - `workflow paint output` — real `rename`/`move` (documents.ts) + crisp-canvas (primitives) ideas, plus hallucinated narrative.

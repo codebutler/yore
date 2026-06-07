@@ -27,8 +27,11 @@ test("ToolButton → role=button Box, icon-only geometry, transparent until hove
   expect(t.kind).toBe("div");
   expect(t.attrs).toMatchObject({ role: "button" });
   expect(t.style).toMatchObject({
-    width: "24px",
+    // square 22×22 toolbar button
+    width: "22px",
     height: "22px",
+    minWidth: "22px",
+    minHeight: "22px",
     padding: "0",
     background: "transparent",
     borderColor: "transparent",

@@ -6,7 +6,7 @@
 // edits, deletes. A tray icon (tray.ts) badges today's event count + raises the
 // window on click. DEFERRED (tracked, #79): invites (#35); boot-minimized (#33);
 // mobile.
-import { Window, Box, HStack, VStack, Button, Text, Checkbox, Tabs, Tab, Icon } from "pc-ui";
+import { Window, Box, HStack, VStack, Toolbar, ToolButton, Text, Checkbox, Tabs, Tab, Icon } from "pc-ui";
 import type { ElementSpec, StyleObject } from "pc-ui";
 import { createSignal, onCleanup } from "solid";
 import { now } from "pc-os/time";
@@ -172,13 +172,13 @@ export function App() {
   return (
     <Window title="Calendar" width={820} height={540} minWidth={640} minHeight={420} singleton>
       <VStack style={BODY}>
-        <HStack style={TOOLBAR}>
+        <Toolbar style={TOOLBAR}>
           {tabsSlot}
           <Text style={TITLE} data-cal-title="">{() => headerTitle()}</Text>
           <Box style={SPACER} />
-          <Button icon="px-calendar-2" iconOnly data-cal-today-btn="" onClick={goToday} />
-          <Button icon="px-plus" iconOnly data-cal-new="" onClick={onNew} />
-        </HStack>
+          <ToolButton icon="px-calendar-2" title="Today" aria-label="Today" data-cal-today-btn="" onClick={goToday} />
+          <ToolButton icon="px-plus" title="New event" aria-label="New event" data-cal-new="" onClick={onNew} />
+        </Toolbar>
         <HStack style={SPLIT}>
           <VStack style={SIDEBAR} data-cal-sidebar="">
             {() => renderMiniMonth({ browsing: startOfMonth(focusDate()), focusDate: focusDate(), today, onPrev: goPrev, onNext: goNext, onPickDay: pickDay })}

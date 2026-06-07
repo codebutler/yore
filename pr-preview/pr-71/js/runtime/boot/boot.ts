@@ -15,6 +15,7 @@ import { loadChrome } from "/js/runtime/boot/load-chrome.ts";
 import { init as initVFS } from "/legacy/vfs/index.js";
 import { seedSystemDefaults } from "/js/runtime/boot/system-defaults.ts";
 import * as vfs from "/legacy/vfs/index.js";
+import { setMockNow, clearMockNow } from "/legacy/time.js";
 import { setAppsHost, type AppInfo, type TaskWindow } from "/js/runtime/capabilities/apps.ts";
 import { deliverOpen, setPendingArg, clearPendingArg } from "/js/runtime/capabilities/open-handlers.ts";
 import { setTrayHost, type TrayIconRegistration, type TrayIconSpec, type TrayContextMenuItem } from "/js/runtime/capabilities/tray.ts";
@@ -203,6 +204,10 @@ function winRoot(selector: string): ShadowRoot | null {
   mountInBody: (spec: unknown, z?: number) => activePlatform().renderer.mountInBody(spec, z ?? popupZ()),
   openMenuAt: (opts: import("/js/runtime/menu/menu-host.tsx").OpenMenuOpts) => openMenuAt(opts),
   vfs,
+  // Test hook: freeze the clock to a fixed instant (epoch ms or ISO string) so
+  // time-dependent UI is deterministic; clearMockTime() resumes the live clock.
+  setMockTime: (v: number | string) => setMockNow(parseMockTime(String(v))),
+  clearMockTime: () => clearMockNow(),
 };
 
 // Visible fault surfaces. Uphold the invariant that faults are NEVER silent —
@@ -225,7 +230,22 @@ function describe(err: unknown): string {
   return String(err);
 }
 
+// Parse a mock-time value (epoch ms or an ISO string) to epoch ms, or null if blank/invalid.
+function parseMockTime(v: string | null | undefined): number | null {
+  if (!v) return null;
+  const n = Number(v);
+  if (Number.isFinite(n)) return n;
+  const t = Date.parse(v);
+  return Number.isNaN(t) ? null : t;
+}
+
 async function main(): Promise<void> {
+  // Test hook: `?mockTime=<epoch-ms|ISO>` freezes the system clock to a fixed
+  // instant so time-dependent UI (Clock, Calendar) is deterministic for the
+  // visual gate / e2e. No-op when absent. (Also settable via __pcBoot.setMockTime.)
+  const mockTime = parseMockTime(new URLSearchParams(location.search).get("mockTime"));
+  if (mockTime != null) setMockNow(mockTime);
+
   // Provide the DOM platform to the host before any rendering/mechanics — the
   // single injection point (js/platform/dom/index.ts). A canvas/native build
   // swaps this one call for its sibling provider.

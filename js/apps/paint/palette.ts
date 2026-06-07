@@ -18,12 +18,12 @@ export const PALETTE: ReadonlyArray<readonly [string, string]> = [
   ["#804000", "#ff8040"],
 ];
 
-// Flattened column-major swatch order (dark row then light row per column),
-// matching the v1 grid (grid-template-rows: 2, grid-auto-flow: column).
-export const SWATCHES: readonly string[] = [
-  ...PALETTE.map(([dark]) => dark),
-  ...PALETTE.map(([, light]) => light),
-];
+// Swatch DOM order = interleaved [dark0, light0, dark1, light1, …], exactly as v1
+// stamps them (legacy buildPalette appends dark then light per pair). With the grid's
+// grid-auto-flow:column + 2 rows, each column becomes one dark/light pair, so the top
+// row reads as the darks and the bottom row the lights — matching v1. ([...darks,
+// ...lights] under that same column flow scrambled them into dark/dark columns.)
+export const SWATCHES: readonly string[] = PALETTE.flatMap(([dark, light]) => [dark, light]);
 
 export interface ToolDef {
   id: string;

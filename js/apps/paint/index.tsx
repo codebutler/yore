@@ -319,8 +319,8 @@ export function App() {
   return (
     <Window
       title="Paint"
-      width={620}
-      height={460}
+      width={580}
+      height={440}
       minWidth={420}
       minHeight={320}
       bodyPadding={0}

@@ -23,7 +23,7 @@ import { openMenu } from "pc-os/menu";
 import type { MenuEntry } from "pc-os/menu";
 import * as docs from "pc-os/documents";
 import type { DocumentConfig } from "pc-os/documents";
-import { onOpen, launchArg } from "pc-os/lifecycle";
+import { onOpen, launchArg, launchNew } from "pc-os/lifecycle";
 
 const CFG: DocumentConfig = {
   type: "page",
@@ -174,7 +174,9 @@ export function App() {
     if (p && isWritablePath(p)) scheduleSave(p, html);
   };
 
-  const doNew = async (): Promise<void> => load(await docs.createDraft(CFG));
+  // "New" opens a NEW window (v1 parity — same as launching the app again), not a
+  // reload of the current one: create the draft, then launchNew opens it standalone.
+  const doNew = async (): Promise<void> => launchNew(await docs.createDraft(CFG));
   const doOpen = async (): Promise<void> => { const p = await docs.open(CFG); if (p) await load(p); };
   const doSave = async (): Promise<void> => { const np = await docs.save(CFG, path()); if (np) { setPath(np); setEdited(false); } };
   const doDuplicate = async (): Promise<void> => { const wasDirty = edited(); const p = await docs.duplicate(CFG, path()); if (p) await load(p, wasDirty); };

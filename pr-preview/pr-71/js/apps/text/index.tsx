@@ -35,7 +35,7 @@ import { openMenu } from "pc-os/menu";
 import type { MenuEntry } from "pc-os/menu";
 import * as docs from "pc-os/documents";
 import type { DocumentConfig } from "pc-os/documents";
-import { onOpen, launchArg } from "pc-os/lifecycle";
+import { onOpen, launchArg, launchNew } from "pc-os/lifecycle";
 
 const CFG: DocumentConfig = {
   type: "txt",
@@ -263,7 +263,9 @@ export function App() {
     if (p && isWritablePath(p)) scheduleSave(p, v);
   };
 
-  const doNew = async (): Promise<void> => load(await docs.createDraft(CFG));
+  // "New" opens a NEW window (v1 parity — same as re-launching), not a reload of
+  // the current one.
+  const doNew = async (): Promise<void> => launchNew(await docs.createDraft(CFG));
   const doOpen = async (): Promise<void> => {
     const p = await docs.open(CFG);
     if (p) await load(p);

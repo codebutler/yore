@@ -294,6 +294,7 @@ export function App() {
               minHeight={100}
               sticky
               inactiveRollupTop={14}
+              bodyPadding={0}
               noTaskButton
               accent={() => accentFor(color())}
               onBeforeClose={() => requestDelete(note)}

@@ -412,6 +412,33 @@ export function frameStyle(c: ResolvedChrome, callSite?: StyleObject): StyleObje
     "&[data-sticky] [data-titlebar]": {
       background:
         "repeating-linear-gradient(0deg, transparent 0px, transparent 1px, rgb(var(--c-accent) / 0.5) 1px, rgb(var(--c-accent) / 0.5) 2px)",
+      // v1 deepens the sticky titlebar's bottom border (0.75 vs the system 0.55).
+      borderBottomColor: "rgb(var(--c-accent) / 0.75)",
+    },
+    // Title pill — a SOLID light tint of the note's accent with full-strength accent
+    // text, so the header sits inside the paper's colour family (v1 css/cb-window.css
+    // cb-window[app="stickies"] .cb-title). Solid (not alpha) so the striped bar behind
+    // doesn't bleed through and chew the title's contrast.
+    "&[data-sticky] [data-title-label]": {
+      background: "color-mix(in srgb, rgb(var(--c-accent)) 22%, white)",
+      color: "rgb(var(--c-accent))",
+    },
+    // Close button — accent-tinted border + bg + X glyph (v1 cb-window[app="stickies"]
+    // cb-close), so it reads as part of the note's colour family, not default chrome.
+    "&[data-sticky] [data-chrome=\"close\"]": {
+      borderColor: "rgb(var(--c-accent) / 0.75)",
+      background: "color-mix(in srgb, rgb(var(--c-accent)) 18%, white)",
+    },
+    "&[data-sticky] [data-chrome=\"close\"]::after": { backgroundColor: "rgb(var(--c-accent))" },
+    // Dark-mode colour-mix variants (v1 @media (prefers-color-scheme: dark) blocks).
+    "@media (prefers-color-scheme: dark)": {
+      "&[data-sticky] [data-title-label]": {
+        background: "color-mix(in srgb, rgb(var(--c-accent)) 28%, black)",
+        color: "color-mix(in srgb, rgb(var(--c-accent)) 60%, white)",
+      },
+      "&[data-sticky] [data-chrome=\"close\"]": {
+        background: "color-mix(in srgb, rgb(var(--c-accent)) 28%, black)",
+      },
     },
     ...callSite,
   };

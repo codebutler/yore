@@ -21,12 +21,12 @@ This is the HONEST baseline — it supersedes the old "16 apps ✅ parity" ficti
 |---|---|---|---|
 | paint | 5.36% → **4.18%** | window 620×460 → **580×440** (matches v1 `index.js:143`); palette swatch order fixed — was scrambled (`[...darks,...lights]` under `grid-auto-flow:column` made dark/dark columns) → now interleaved `[d0,l0,d1,l1,…]` per v1 | fine sub-pixel: tool-icon glyph AA, size-button is-active default, palette grid ~1px y-offset |
 | glyphs | 8.08% → **1.31%** | default view → **All** (matches v1 initial state); **tile height** was hardcoded 32px, now `aspect-ratio:1` content-sized to v1's 34px (24px glyph+8 pad+2 border) — every row was 2px short, accumulating; **search** 26→24px. Grid now aligns; renders all 2374 tiles in ~680ms, 0 errors | residual is icon-glyph + sidebar-text AA floor (like tasks); lazy hydration deferred |
+| page | 2.24% → **1.22%** | toolbar was shifted: select **widths** hardcoded too wide (116/158/56 → v1's 78/128/41); toolbar **buttons** rendered 44×30 (inherited `padding:3px 10px` + content-box) — pinned to v1's 36×22 (border-box, padding 0). Toolbar now aligns; bold button click-verified, 0 errors | residual is dropdown-label + glyph AA floor + 1 small filled element (right of row 1) |
 
 ## FAIL (measured, real divergences — not yet worked this session)
 | app | diff% | first read |
 |---|---|---|
 | tasks | 1.19% | **MEASURED v1(:8098) vs v2(:8099): structurally identical** — empty-state container 378×365 both, input height 26 both, relative offsets match within 1px; only divergence is input width 326(v2) vs 324(v1) = 2px. So 1.19% is pure text-AA floor → genuinely at parity. Certifying green needs a per-surface threshold (gate-POLICY decision) — DEFERRED to Eric (won't unilaterally loosen the bar). |
-| page | 2.24% | size fixed earlier; remaining is the 2-row formatting toolbar (font dropdowns / B-I-U / align / list). Real toolbar audit |
 | filer | 4.34% | left-sidebar TREE rows shifted + folder-view icons + toolbar. The v2 tree widget (tree.tsx) was already carefully ported to match v1 `.cb-tree-row` (1px/4px padding, 4px gap, 14px font, line-height:normal) — so the residual is SUBTLE; needs supervised per-element measurement (live measure was too noisy to act on safely) |
 | clock | 4.91% | NOT a real divergence — analog hands + digital readout + calendar grid differ because the clock shows CURRENT TIME (differs between v1-ref and v2 captures). Needs time-FROZEN capture via a contract, not an app fix |
 | stickies | 6.41% | active/inactive **state-capture** mismatch — window captures ACTIVE, v1 ref is INACTIVE; needs a contract that blurs before capture. Hand-work earlier hit 0.04% in a matched state. A 22/23 fix sits in a stash (unreviewed) |

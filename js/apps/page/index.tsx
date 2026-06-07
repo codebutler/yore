@@ -85,7 +85,7 @@ const EDITOR_WRAP_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", displ
 // 14px base, an empty-doc placeholder.
 const EDITOR_STYLE: StyleObject = { flex: "1 1 auto", minHeight: "0", padding: "16px 20px", background: "var(--bg-input)", fontFamily: "'Times New Roman', serif", fontSize: "14px", lineHeight: "1.5", color: "rgb(var(--c-fg))", "&:empty::before": { content: "'Start typing…'", color: "rgb(var(--c-fg) / 0.4)" } };
 // v1 toolbar buttons: compact 22px, 12px glyph (style.css:49-54).
-const BTN_STYLE: StyleObject = { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "22px", height: "22px", borderRadius: "2px", cursor: "var(--cursor-pointer)", color: "rgb(var(--c-fg) / 0.8)", "&:hover": { background: "rgb(var(--c-accent) / 0.12)", color: "rgb(var(--c-accent))" } };
+const BTN_STYLE: StyleObject = { display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", width: "36px", height: "22px", padding: "0", borderRadius: "2px", cursor: "var(--cursor-pointer)", color: "rgb(var(--c-fg) / 0.8)", "&:hover": { background: "rgb(var(--c-accent) / 0.12)", color: "rgb(var(--c-accent))" } };
 const BTN_ICON: StyleObject = { width: "14px", height: "14px" };
 const STAT_PATH: StyleObject = { marginLeft: "auto", opacity: 0.7 };
 
@@ -230,9 +230,9 @@ export function App() {
           <Banner variant="readonly">Read only — this file lives on another machine.</Banner>
         </Box>
         <Toolbar>
-          {fmtSelect(BLOCK_OPTS, "P", "formatBlock", (v) => `<${v}>`, 116)}
-          {fmtSelect(FONT_OPTS, "Times New Roman", "fontName", undefined, 158)}
-          {fmtSelect(SIZE_OPTS, "3", "fontSize", undefined, 56)}
+          {fmtSelect(BLOCK_OPTS, "P", "formatBlock", (v) => `<${v}>`, 78)}
+          {fmtSelect(FONT_OPTS, "Times New Roman", "fontName", undefined, 128)}
+          {fmtSelect(SIZE_OPTS, "3", "fontSize", undefined, 41)}
           {INLINE_BTNS.map(([g, c, t]) => toolBtn(g, c, t))}
         </Toolbar>
         <Toolbar>

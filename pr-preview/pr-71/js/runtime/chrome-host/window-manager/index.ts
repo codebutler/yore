@@ -64,6 +64,14 @@ export interface WindowEntry {
   // Activation lifecycle hooks (Window widget props onActivate/onDeactivate).
   onActivate?: () => void;
   onDeactivate?: () => void;
+  /** Active-only titlebar (v1 sticky note): while inactive, roll the titlebar up by
+   *  this many px (top += N, height -= N — bottom edge + body contents pinned),
+   *  reversed on activate. See setRollup(). `activeHeight` is the Window `height` prop
+   *  (the ACTIVE frame total — titlebar + body); setRollup sets height absolutely off
+   *  it. `rolledUp` tracks the applied state to avoid double-shift. */
+  inactiveRollupTop?: number;
+  activeHeight?: number;
+  rolledUp?: boolean;
   /** Window `onGeometryChange` — fired with the window's final {x,y,w,h} (px)
    *  when the user commits a drag (via the drag bridge's onDropped) or a resize
    *  (from the realizer). Lets an app persist geometry without watching its own
@@ -175,6 +183,9 @@ export function registerWindow(entry: WindowEntry, handle: WindowHandle): void {
       sheetAttacher(entry.instanceKey, entry.sheetParent, entry.onScrimDismiss ?? (() => {})),
     );
   }
+  // Active-only titlebar (v1 sticky): a window that registers while NOT the active
+  // one starts rolled up (titlebar hidden) until it gains focus.
+  if (entry.inactiveRollupTop && activeKey !== entry.instanceKey) setRollup(entry, true);
   emitChange();
 }
 
@@ -257,6 +268,38 @@ function setActiveAttr(entry: WindowEntry, active: boolean): void {
   for (const m of groupMembers(entry)) handleFor(m.instanceKey)?.setActive(active);
 }
 
+// Active-only-titlebar roll-up (v1 sticky note): the sticky's titlebar collapses to
+// 0 height when the frame loses focus (CSS, gated on the frame's `data-active` — see
+// the sticky frame chrome), so the content-driven frame height auto-shrinks by N.
+// This TOP-ONLY shift (`top += N` when inactive) keeps the BOTTOM edge pinned, so the
+// body stays put while the titlebar appears/disappears ABOVE it. No-op unless the
+// entry declared `inactiveRollupTop`. `applyGeometry` does NOT fire onGeometryChange,
+// and an inactive window can't be dragged (titlebar gone), so this transient shift
+// never reaches the app's persist path — the persisted geometry is always ACTIVE.
+function setRollup(entry: WindowEntry, rolledUp: boolean): void {
+  const n = entry.inactiveRollupTop;
+  const ah = entry.activeHeight;
+  if (!n || ah == null || entry.rolledUp === rolledUp) return;
+  const h = handleFor(entry.instanceKey);
+  if (!h) return;
+  // HEIGHT is ABSOLUTE off the stored active height (the Window `height` prop = the
+  // ACTIVE frame total: titlebar + body). active → ah; inactive → ah − N. This is
+  // deterministic — NOT derived from readGeometry().height (which is "" since the
+  // height comes from the emotion class) nor measure() (stale across a synchronous
+  // register→activate pair). Frames are border-box, so inline height == rendered.
+  // TOP is relative: read the current inline top and shift ±N. A drag only happens
+  // while ACTIVE (titlebar visible), and onGeometryChange persists the active top, so
+  // reading the current top always gives "active top (+N if currently rolled up)".
+  // The sticky titlebar is already display:none when inactive (frame chrome); this
+  // shrinks the frame to match so the BODY rect (and its contents) stay pinned in
+  // screen space while the titlebar strip appears/disappears ABOVE it (v1 parity).
+  const top = parseFloat(h.readGeometry().top);
+  if (!Number.isFinite(top)) return;
+  if (rolledUp) h.applyGeometry({ top: `${top + n}px`, height: `${ah - n}px` });
+  else h.applyGeometry({ top: `${top - n}px`, height: `${ah}px` });
+  entry.rolledUp = rolledUp;
+}
+
 // ── Activation ──────────────────────────────────────────────────────────────
 // activate() raises a window (and its whole cluster group) to the top of the
 // focus stack, assigns fresh z within each member's band, fires
@@ -306,11 +349,13 @@ export function activate(instanceKey: string): void {
     if (prevEntry && !members.includes(prevEntry)) {
       setActiveAttr(prevEntry, false);
       prevEntry.onDeactivate?.();
+      setRollup(prevEntry, true); // active-only titlebar: roll up the now-inactive window
     }
   }
   activeKey = instanceKey;
   setActiveAttr(entry, true);
   entry.onActivate?.();
+  setRollup(entry, false); // active-only titlebar: unroll the now-active window
 
   // Co-activated cluster members reflow so they stay snapped together.
   if (entry.group) reflowCluster(entry.group);

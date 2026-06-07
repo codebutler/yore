@@ -130,6 +130,12 @@ export interface WindowProps {
   onFileDrop?: (files: Array<{ path: string; name: string; blob: Blob }>) => void;
   onActivate?: () => void;
   onDeactivate?: () => void;
+  /** Active-only titlebar (v1 sticky note): while INACTIVE the window rolls its
+   *  titlebar up by this many px — the WM shifts `top += N, height -= N` on
+   *  deactivate (bottom edge pinned) and reverses it on activate, so the compact
+   *  titlebar only shows while focused. Inert (a px number); the WM applies the
+   *  geometry shift via the window handle. Omit for normal always-on titlebars. */
+  inactiveRollupTop?: number;
   // Fired when the user COMMITS a drag (pointerup) or resize, with the window's
   // final geometry as plain numbers (px). The realm-safe replacement for an app
   // watching its own window's style — an app persists geometry from here (v1

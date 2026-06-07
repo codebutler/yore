@@ -430,6 +430,9 @@ export function frameStyle(c: ResolvedChrome, callSite?: StyleObject): StyleObje
       background: "color-mix(in srgb, rgb(var(--c-accent)) 18%, white)",
     },
     "&[data-sticky] [data-chrome=\"close\"]::after": { backgroundColor: "rgb(var(--c-accent))" },
+    // Resize grip tinted to the note's accent (v1 --sticky-thumb = the full-strength
+    // accent, e.g. #c8a800 for yellow). The grip's ::after reads var(--cb-resize-tint).
+    "&[data-sticky]": { "--cb-resize-tint": "rgb(var(--c-accent))" },
     // Dark-mode colour-mix variants (v1 @media (prefers-color-scheme: dark) blocks).
     "@media (prefers-color-scheme: dark)": {
       "&[data-sticky] [data-title-label]": {
@@ -655,7 +658,9 @@ function renderTitleChip(c: ResolvedChrome, props: WindowProps): ElementSpec {
         textTransform: "uppercase",
         height: compact ? "12px" : "18px",
         lineHeight: compact ? "12px" : "18px",
-        padding: "0 10px",
+        // Compact (sticky/utility) chip uses v1's tighter 0 6px (the 0 10px below was
+        // 8px too wide on a note's title pill — v1 .cb-title sticky is 0 6px).
+        padding: compact ? "0 6px" : "0 10px",
         color: "var(--cb-title-fg, rgb(var(--c-fg) / 0.75))",
         background: "var(--cb-title-bg, var(--bg-button))",
         maxWidth: "calc(100% - 100px)",
@@ -760,7 +765,8 @@ export function renderTitlebar(c: ResolvedChrome, props: WindowProps): ElementSp
   const buttons: ElementSpec[] = [];
   // v1 layout: close/min/max clustered on the LEFT (6/20/34px; compact 4/14/24),
   // collapse on the RIGHT. The glyph for each is drawn by chromeGlyph().
-  if (c.showClose) buttons.push(chromeButton("close", { left: compact ? "4px" : "6px" }, sz));
+  // Sticky's close sits at the normal 6px (v1 measured), not the utility 4px.
+  if (c.showClose) buttons.push(chromeButton("close", { left: compact && !c.sticky ? "4px" : "6px" }, sz));
   if (c.showMinimize)
     buttons.push(chromeButton("minimize", { left: compact ? "14px" : "20px" }, sz));
   if (c.showMaximize)

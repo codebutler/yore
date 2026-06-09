@@ -60,6 +60,9 @@ export function create() {
       minWidth: 300,
       minHeight: 260,
       isolated: true,
+      // Tray-resident: × hides so reminders keep firing in the background
+      // (issue #90).
+      onClose: hide,
       styles: [styleSheet],
       body: () => loadTemplate("js/apps/tasks/template.html", "tpl-tasks"),
       setup: wireUp,

@@ -1,13 +1,18 @@
 // Window lifecycle: close / minimize / restore / maximize / show / hide.
 // Owns the FLIP morph that targets <cb-task-button> in the taskbar.
 //
-// Lifted from the now-deleted js/dock.js with two changes:
-//   1. Target element selector swapped from <cb-dock-icon> to
-//      <cb-task-button> (and the inner-rect source).
-//   2. Close is now distinct from minimize: it emits cb.window.before-close,
-//      sets data-closed on the window so the task button disappears, and
-//      skips the FLIP morph (just a fade hide). Minimize keeps the morph
-//      and leaves data-closed unset so the button stays.
+// Close vs. minimize are two distinct affordances:
+//   • Close (×) DESTROYS the window — fade out, remove from the DOM, fire
+//     cb.window.closed so the registry sweeps the owning record (unless a
+//     tray icon / active visual keeps the app running). Resource-owning
+//     apps release sockets/audio/shells via the cb.window.before-close
+//     signal that fires first. Apps that want close-to-hide instead
+//     (tray-resident Mail/Calendar/…) opt in via mountWindow's onClose.
+//   • Minimize (_) / collapse HIDES the window — FLIP morph into the task
+//     button, which stays so the user can restore it.
+//
+// Target element for the minimize FLIP is <cb-task-button> in the taskbar
+// (falling back to the tray icon for tray-only apps like Egg).
 //
 // Bus signals emitted from this module (subscribers receive the cb-window):
 //   cb.window.before-minimize — minimize() about to run (Amp ignores;
@@ -276,6 +281,46 @@ export function hideWindowGroup(win, opts = {}) {
   setTimeout(() => notifyWindowClosed(win), SHOW_HIDE_MS);
 }
 
+// Destroy a window cluster: fade out, then REMOVE the windows from the
+// DOM and signal closed so the registry can sweep the owning record (or
+// keep it alive if a tray icon / active visual remains). This is the
+// default for the × button — distinct from hideWindowGroup, which leaves
+// the window in the DOM (display:none) for minimize / tray-app persist.
+//
+// Per-window resource teardown (collab sessions, audio, sockets, shell
+// processes) is NOT done here — closeWindow fires TOPIC_BEFORE_CLOSE
+// before delegating, and resource-owning apps subscribe to that to release
+// what they own. This function only handles the window itself.
+//
+// The fade (drop .visible) runs first; the actual .remove() and the
+// closed signal are deferred by SHOW_HIDE_MS so the window finishes
+// animating out before it's yanked from the DOM.
+export function destroyWindowGroup(win) {
+  if (!win || win.dataset.animating) return;
+  const members = clusterMembers(win);
+  for (const m of members) {
+    m.dataset.closed = "1";
+    if (m._hideTimer) {
+      clearTimeout(m._hideTimer);
+      m._hideTimer = null;
+    }
+    m.classList.remove("visible");
+    m.classList.remove("active");
+    removeFromActiveStack(m);
+    notifyWindowDeactivated(m);
+  }
+  setTimeout(() => {
+    for (const m of members) m.remove();
+    // Fire after the windows are detached so the registry's handler sees
+    // isConnected=false and unregisters them before the auto-quit sweep.
+    notifyWindowClosed(win);
+  }, SHOW_HIDE_MS);
+  // Promote focus to the next window once the fade finishes — activating
+  // it mid-fade flashes the next window's .active chrome over the closing
+  // one (matches hideWindowGroup).
+  setTimeout(focusPrevious, SHOW_HIDE_MS);
+}
+
 // "After-window-closed" hook — broadcast over the bus so the registry
 // can install an auto-quit check without window-actions reaching back
 // into app land. Called for the lead of the just-closed cluster.
@@ -287,9 +332,9 @@ function notifyWindowClosed(win) {
 
 // Close the window the X button is part of. Confirms first if the
 // cluster has unsaved changes (so TOPIC_BEFORE_CLOSE listeners don't fire on
-// a cancelled close), fires the topic, then delegates visuals. The
-// dialog is async, so a dirty cluster defers the rest of the close
-// until the user responds.
+// a cancelled close), fires the topic, then destroys the window (or runs
+// the app's _closeAction override). The dialog is async, so a dirty
+// cluster defers the rest of the close until the user responds.
 //
 // Returns Promise<boolean>: true if the close proceeded, false if the
 // user cancelled a prompt (or the window was mid-animation). The X
@@ -304,15 +349,18 @@ export function closeWindow(winOrChild) {
   const isSubordinate = win.hasAttribute("group") && !win.hasAttribute("group-lead");
   const finish = () => {
     busEmit(TOPIC_BEFORE_CLOSE, win);
-    // Apps can opt out of the default hide flow by setting _closeAction
-    // at mount time (mountWindow's onClose option). Used by Amp where ×
-    // means "quit", not "hide to tray".
+    // Apps override the default DESTROY by setting _closeAction at mount
+    // time (mountWindow's onClose option): Amp quits the whole app;
+    // tray-resident apps (Mail, Calendar, Egg, …) hide so they keep
+    // running in the background; document apps delete their draft first.
     if (typeof win._closeAction === "function") {
       win._closeAction(win);
       return;
     }
+    // Closing a subordinate cluster panel just hides that one panel (the
+    // lead stays up). Closing a lead / standalone window destroys it.
     if (isSubordinate) hideSingleWindow(win);
-    else hideWindowGroup(win, { skipDirtyCheck: true });
+    else destroyWindowGroup(win);
   };
   // _closePrompt is authoritative when set — it represents the app's
   // own confirm-on-close (e.g. document windows asking "delete this

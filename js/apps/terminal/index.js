@@ -6,20 +6,22 @@
 //
 // Close kills, it doesn't hide. A terminal that's been closed is gone (SIGHUP
 // the shells, drop the window) — minimize/collapse is the affordance for
-// "keep it running in the background". This overrides the desktop default of
-// close-to-hide via win._closeAction (see issue #90 for making that the
-// system-wide default). Per-window resources are managed locally and released
-// in destroyWindow so the process record clears once the last window closes.
+// "keep it running in the background". Since issue #90 that's the desktop
+// default: the × destroys the window, so Terminal no longer overrides
+// _closeAction. It just SIGHUPs its shells + disposes renderers on the
+// TOPIC_BEFORE_CLOSE signal (fired while the window is still in the DOM,
+// before it's removed). A multi-tab _closePrompt warns before closing
+// several sessions at once.
 
 import { mountWindow } from "../../app-mount.js";
-import { appWindows, unregisterWindow } from "../../app-registry.js";
+import { appWindows } from "../../app-registry.js";
 import {
   showWindowGroup,
   hideWindowGroup,
   closeWindow,
-  TOPIC_WINDOW_CLOSED,
+  TOPIC_BEFORE_CLOSE,
 } from "../../window-actions.js";
-import { emit as busEmit } from "../../bus.js";
+import { on as busOn } from "../../bus.js";
 import { confirmDialog } from "../../dialog.js";
 import { importCss } from "../../css-import.js";
 import { loadTemplate } from "../../template-loader.js";
@@ -29,6 +31,23 @@ import { openSession } from "./session.js";
 const styleSheet = importCss(import.meta.url, "./style.css");
 const xtermSheet = importCss(import.meta.url, "../../../vendor/xterm/xterm.css");
 const enc = new TextEncoder();
+
+// Per-window teardown on close. closeWindow fires TOPIC_BEFORE_CLOSE before
+// the default destroy removes the window from the DOM — that's the moment to
+// SIGHUP every shell + dispose its renderer. Doing it here (rather than in
+// onQuit) matters because by the time the registry's auto-quit sweep runs the
+// window is already detached and appWindows() no longer lists it. Gated on
+// win._term so it only acts on terminal windows.
+busOn(TOPIC_BEFORE_CLOSE, (win) => {
+  const state = win._term;
+  if (!state) return;
+  for (const tab of state.tabs.values()) {
+    tab.session?.kill();
+    tab.renderer?.dispose();
+  }
+  state.tabs.clear();
+  state.ro?.disconnect();
+});
 
 async function makeTerminalWindow() {
   const win = await mountWindow({
@@ -82,7 +101,8 @@ function wireTerminal(win, root) {
   }
 
   // Close ONE tab (× on the tab): SIGHUP its shell, drop the pane. When the
-  // last tab goes, close the window through the normal flow.
+  // last tab goes, close the window through the normal flow (→ _closePrompt,
+  // then the default destroy → TOPIC_BEFORE_CLOSE teardown above).
   function closeTab(id) {
     const tab = state.tabs.get(id);
     if (!tab) return;
@@ -93,26 +113,13 @@ function wireTerminal(win, root) {
     tab.screen.remove();
     state.tabs.delete(id);
     if (state.tabs.size === 0) {
-      closeWindow(win); // → _closePrompt (no-op, 0 tabs) → _closeAction
+      closeWindow(win);
       return;
     }
     if (state.activeId === id) {
       const rest = [...state.tabs.keys()];
       activate(rest[Math.min(idx, rest.length - 1)]);
     }
-  }
-
-  // Destroy the whole window: kill every shell, release listeners, drop the
-  // window from the DOM, and let the registry sweep the record if this was the
-  // last terminal window. This is the close handler — NOT hide.
-  function destroyWindow() {
-    for (const t of state.tabs.values()) killTab(t);
-    state.tabs.clear();
-    state.ro?.disconnect();
-    win.dataset.closed = "1";
-    win.remove();
-    unregisterWindow("terminal", win);
-    busEmit(TOPIC_WINDOW_CLOSED, win); // → maybeQuit("terminal")
   }
 
   // Tab shortcuts intercepted before xterm forwards the key to the shell.
@@ -213,9 +220,10 @@ function wireTerminal(win, root) {
   state.ro = new ResizeObserver(() => state.tabs.get(state.activeId)?.renderer.fit());
   state.ro.observe(panes);
 
-  // Close kills the shells; warn first if more than one is running so the
-  // user doesn't lose several sessions to a stray click. (Tab × and the
-  // last-tab auto-close go through here with ≤1 tab → no prompt.)
+  // Close kills the shells (the default destroy + the TOPIC_BEFORE_CLOSE
+  // teardown above); warn first if more than one is running so the user
+  // doesn't lose several sessions to a stray click. (Tab × and the last-tab
+  // auto-close go through here with ≤1 tab → no prompt.)
   win._closePrompt = () => {
     const n = state.tabs.size;
     if (n <= 1) return true;
@@ -224,7 +232,6 @@ function wireTerminal(win, root) {
       okLabel: "Close",
     });
   };
-  win._closeAction = () => destroyWindow();
 
   newTab(); // open the first tab
 }

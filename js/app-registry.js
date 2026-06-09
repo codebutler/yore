@@ -296,6 +296,25 @@ class ProcessRecord {
     }
     return false;
   }
+  // Should the app keep running once its last window has closed? Only an
+  // EXPLICIT background presence counts — a live window, a tray icon, or an
+  // active visual. Background getProc resources (timers/listeners/observers)
+  // deliberately do NOT: when × closes the last window, those get released
+  // by the sweep rather than pinning a window-less, trayless record alive
+  // forever (the "shows as running after close" bug in issue #90). Distinct
+  // from isAlive(), which answers "is it running at all?" for the Monitor.
+  keepsRunning() {
+    if (this.hasLiveWindow()) return true;
+    if (this.tray.size) return true;
+    if (VISUAL_KINDS.has(this.entry?.kind) && this.instance) {
+      try {
+        return !!this.instance.isActive?.();
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
 }
 
 const processes = new Map();
@@ -318,22 +337,33 @@ function notifyProcessesChanged() {
 // record so killApp(id) can walk and tear down even when the module's
 // own onQuit() is missing, broken, or no-ops.
 export function getProc(id) {
-  const rec = ensureRecord(id);
+  // Resolve the record on every call rather than capturing it once: a
+  // module-level `const proc = getProc(id)` must keep working after the
+  // record is swept + recreated (maybeQuit deletes the record on the last
+  // window close, then the next launch builds a fresh one). ensureRecord
+  // returns the live record, so resources always register against the
+  // record the registry will actually tear down. Cleanup closures capture
+  // the record they registered against — that's the same record, and if
+  // it's already been swept the delete is a harmless no-op.
   return {
     id,
-    record: rec,
+    get record() {
+      return ensureRecord(id);
+    },
 
     setInterval(fn, ms) {
+      const rec = ensureRecord(id);
       const tid = setInterval(fn, ms);
       rec.intervals.add(tid);
       return tid;
     },
     clearInterval(tid) {
       clearInterval(tid);
-      rec.intervals.delete(tid);
+      ensureRecord(id).intervals.delete(tid);
     },
 
     setTimeout(fn, ms) {
+      const rec = ensureRecord(id);
       const tid = setTimeout(() => {
         rec.timeouts.delete(tid);
         fn();
@@ -343,10 +373,11 @@ export function getProc(id) {
     },
     clearTimeout(tid) {
       clearTimeout(tid);
-      rec.timeouts.delete(tid);
+      ensureRecord(id).timeouts.delete(tid);
     },
 
     rAF(fn) {
+      const rec = ensureRecord(id);
       const rid = requestAnimationFrame((t) => {
         rec.rafIds.delete(rid);
         fn(t);
@@ -356,10 +387,11 @@ export function getProc(id) {
     },
     cancelRAF(rid) {
       cancelAnimationFrame(rid);
-      rec.rafIds.delete(rid);
+      ensureRecord(id).rafIds.delete(rid);
     },
 
     addListener(target, type, handler, opts) {
+      const rec = ensureRecord(id);
       target.addEventListener(type, handler, opts);
       const entry = { target, type, handler, opts };
       rec.listeners.add(entry);
@@ -374,11 +406,12 @@ export function getProc(id) {
     // observer.observe(target, opts) — wrapping that would hide the
     // target-list, which apps sometimes need.
     observe(observer) {
-      rec.observers.add(observer);
+      ensureRecord(id).observers.add(observer);
       return observer;
     },
 
     onBus(topic, fn) {
+      const rec = ensureRecord(id);
       const unsub = busOn(topic, fn);
       const wrapped = () => {
         try {
@@ -391,6 +424,7 @@ export function getProc(id) {
     },
 
     registerTeardown(fn) {
+      const rec = ensureRecord(id);
       rec.teardowns.add(fn);
       return () => rec.teardowns.delete(fn);
     },
@@ -544,10 +578,11 @@ export async function quitApp(id) {
   setTimeout(() => teardownApp(id), SHOW_HIDE_MS);
 }
 
-// Auto-quit hook: after a window cluster closes, check whether the
-// owning record has any footprint left. If not, drop the record (and
-// give the module one last onQuit() call). Triggered by the bus signal
-// window-actions emits after hideWindowGroup completes.
+// Auto-quit hook: after a window closes (destroyed via × / destroyWindowGroup,
+// or hidden via a tray-app's onClose), check whether the owning record still
+// keeps the app running — a live window, a tray icon, or an active visual. If
+// not, drop the record (and give the module one last onQuit() call).
+// Triggered by the cb.window.closed bus signal window-actions emits.
 //
 // Apps with module-level state (a cached `mountPromise`, a cached `win`
 // ref) MUST export an `onQuit()` that resets that state — otherwise the
@@ -558,7 +593,7 @@ export async function quitApp(id) {
 export function maybeQuit(id) {
   const rec = processes.get(id);
   if (!rec) return;
-  if (rec.isAlive()) return;
+  if (rec.keepsRunning()) return;
   try {
     rec.instance?.onQuit?.();
   } catch (e) {
@@ -692,12 +727,18 @@ function unloadVisual(id) {
   notifyProcessesChanged();
 }
 
-// Auto-quit on last-window-closed. The bus signal fires after a cluster
-// hide completes; defer one tick so data-closed is set on every member
-// before maybeQuit re-checks isAlive().
+// Auto-quit on last-window-closed. The bus signal fires after the close
+// fade completes. A destroyed window (× / destroyWindowGroup) is already
+// detached by now — drop its registry ref so a kept-alive app (one with a
+// tray icon) doesn't accumulate dead window references across close/reopen
+// cycles. Hidden windows (minimize, or a tray app's onClose) stay
+// connected and remain registered for re-show. Defer maybeQuit one tick so
+// every cluster member is settled before it re-checks.
 busOn(TOPIC_WINDOW_CLOSED, (win) => {
   const id = win.getAttribute("app");
-  if (id) setTimeout(() => maybeQuit(id), 0);
+  if (!id) return;
+  if (!win.isConnected) unregisterWindow(id, win);
+  setTimeout(() => maybeQuit(id), 0);
 });
 
 // ── Process + service listings ───────────────────────────────────────

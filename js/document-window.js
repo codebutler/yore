@@ -43,7 +43,7 @@ import {
 import { openMenu } from "./menu.js";
 import { confirmDialog, promptDialog, alertDialog } from "./dialog.js";
 import { pickPath } from "./file-picker.js";
-import { hideWindowGroup, setWindowDirty } from "./window-actions.js";
+import { destroyWindowGroup, setWindowDirty } from "./window-actions.js";
 import { followById } from "./follow-by-id.js";
 import { getInstanceWindow } from "./app-mount.js";
 import { buildExportMenuItem } from "./doc-export.js";
@@ -389,9 +389,10 @@ export function installDocumentClose(win, documentCfg) {
         console.warn("[document] delete failed:", e);
       }
     }
-    // closeWindow already ran the dirty-cluster check before invoking
-    // _closeAction; skipping here avoids re-prompting the user.
-    hideWindowGroup(win, { skipDirtyCheck: true });
+    // closeWindow already ran the draft-delete prompt (_closePrompt) and
+    // fired TOPIC_BEFORE_CLOSE (where the app stops collab + destroys its
+    // editor) before invoking _closeAction, so destroy the window now.
+    destroyWindowGroup(win);
   };
 }
 

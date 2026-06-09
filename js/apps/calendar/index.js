@@ -91,6 +91,9 @@ export function create() {
       minWidth: 640,
       minHeight: 420,
       isolated: true,
+      // Tray-resident: × hides so reminders keep firing in the background
+      // (issue #90).
+      onClose: hide,
       styles: [styleSheet],
       body: () => loadTemplate("js/apps/calendar/template.html", "tpl-calendar"),
       setup: wireUp,

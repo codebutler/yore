@@ -103,6 +103,9 @@ export function create() {
       minHeight: 120,
       center: true,
       isolated: true,
+      // Tray-resident companion: × hides (stops speaking) so it stays
+      // available from the tray (issue #90).
+      onClose: hide,
       styles: [styleSheet],
       body: () => loadTemplate("js/apps/butler/template.html", "tpl-butler"),
       setup: wireUp,

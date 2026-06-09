@@ -180,8 +180,6 @@ vendor/build.sh
         \`node_modules/\${p}/LICENSE.txt\`,
         \`node_modules/\${p}/LICENSE-MIT\`,
         \`node_modules/\${p}/LICENSE-APACHE\`,
-        \`node_modules/\${p}/license\`,
-        \`node_modules/\${p}/License\`,
       ];
       // Dual-licensed packages (e.g. 'MIT OR Apache-2.0') ship per-license
       // files instead of a single LICENSE; concatenate every match so the

@@ -14,6 +14,7 @@
     "@xterm/xterm":              "6.0.0",
     "@xterm/addon-fit":          "0.11.0",
     "marked":                    "18.0.4",
+    "tone":                      "15.1.22",
     "mespeak":                   "2.0.2",
     "pdfjs-dist":                "5.7.284",
     "sam-js":                    "0.3.1",

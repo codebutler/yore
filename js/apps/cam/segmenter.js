@@ -7,7 +7,10 @@
 // than esm.run. We append the tag at first use so boot stays cheap for
 // anyone who never picks NO BG.
 
-const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1";
+// Vendored locally (issue #72) so pc is self-contained + offline and
+// COEP-safe — MediaPipe pulls its wasm/model assets from this base via
+// locateFile.
+const ASSET_BASE = new URL("../../../vendor/mediapipe-selfie", import.meta.url).href;
 
 let scriptPromise = null;
 let segmenter = null;
@@ -21,8 +24,7 @@ function loadScript() {
   if (scriptPromise) return scriptPromise;
   scriptPromise = new Promise((resolve, reject) => {
     const s = document.createElement("script");
-    s.src = `${CDN}/selfie_segmentation.js`;
-    s.crossOrigin = "anonymous";
+    s.src = `${ASSET_BASE}/selfie_segmentation.js`;
     s.onload = () => resolve();
     s.onerror = (_e) => reject(new Error("Failed to load selfie_segmentation.js"));
     document.head.appendChild(s);
@@ -35,7 +37,7 @@ async function ensureSegmenter() {
   await loadScript();
   const Ctor = window.SelfieSegmentation;
   if (!Ctor) throw new Error("SelfieSegmentation global missing after load");
-  segmenter = new Ctor({ locateFile: (file) => `${CDN}/${file}` });
+  segmenter = new Ctor({ locateFile: (file) => `${ASSET_BASE}/${file}` });
   segmenter.setOptions({ modelSelection: 1 }); // landscape model — faster
   segmenter.onResults((results) => {
     if (results?.segmentationMask) latestMask = results.segmentationMask;

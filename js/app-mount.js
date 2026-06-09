@@ -109,10 +109,15 @@
 //                   the panel is "off by default", revealable via an
 //                   explicit toggle but not by the lead being shown).
 //   onClose       — optional (win) => void override for the X button.
-//                   When set, replaces the default hide flow — closeWindow
-//                   still runs the dirty-check + TOPIC_BEFORE_CLOSE emit,
-//                   then calls this instead of hideWindowGroup. Use for
-//                   apps where × means "quit" rather than "hide" (Amp).
+//                   The default for × is DESTROY (fade out + remove from
+//                   the DOM; the registry then sweeps the app unless a tray
+//                   icon / active visual keeps it running). Setting onClose
+//                   replaces that destroy step — closeWindow still runs the
+//                   dirty-check + TOPIC_BEFORE_CLOSE emit first, then calls
+//                   this. Use it to opt into close-to-HIDE for tray-resident
+//                   apps that keep running in the background (Mail, Calendar,
+//                   Tasks, Egg, Wire, Butler, Buzz → `onClose: hide`), or for
+//                   apps where × means "quit" (Amp → quitApp).
 //   document      — optional object enabling system-level "Document
 //                   window" chrome (file icon + chevron in the title
 //                   that opens a New/Open/Rename/Move/Duplicate menu).

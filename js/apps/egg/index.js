@@ -64,6 +64,8 @@ export function create() {
       noTaskButton: true, // tray-only — minimize FLIPs to the tray icon
       trayId: "egg",
       isolated: true,
+      // Tray-resident pet: × hides so it keeps living in the tray (issue #90).
+      onClose: hide,
       styles: [styleSheet],
       body: () => loadTemplate("js/apps/egg/template.html", "tpl-egg"),
       setup: wireUp,

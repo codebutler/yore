@@ -38,7 +38,7 @@ function loadPackages() {
  * backend-agnostic — same { write, onData, resize, kill } shape.
  * @param {{ winsize?: { cols: number, rows: number } }} [opts]
  */
-export async function openShSession(opts = {}) {
+export async function openShSession(_opts = {}) {
   const adapter = createVfsAdapter(vfs);
 
   // Load applet packages and sh.wasm in parallel — both are cached.
@@ -118,15 +118,12 @@ export async function openShSession(opts = {}) {
 
   const worker = new Worker(SH_WORKER_URL, { type: "module" });
 
-  let exitCode = null;
-
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.t === "go") servicer.service();
     else if (m.t === "out") emitData(m.b);
     else if (m.t === "err") emitData(m.b);
     else if (m.t === "exit") {
-      exitCode = m.code;
       emitData(enc.encode(`\r\n[ash exited ${m.code}]\r\n`));
       worker.terminate();
     }

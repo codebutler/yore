@@ -34,10 +34,7 @@ async function loadBytes(url) {
  */
 function loadPackage(argv0, wasmUrl, appletsUrl) {
   return (async () => {
-    const [wasmBytes, appletBytes] = await Promise.all([
-      loadBytes(wasmUrl),
-      loadBytes(appletsUrl),
-    ]);
+    const [wasmBytes, appletBytes] = await Promise.all([loadBytes(wasmUrl), loadBytes(appletsUrl)]);
     const module = await WebAssembly.compile(wasmBytes);
     const applets = JSON.parse(new TextDecoder().decode(appletBytes));
     return { argv0, module, applets };

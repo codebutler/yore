@@ -12,6 +12,31 @@
 import { runWasi, BlockingStdin } from "../../kernel/wasi/host.js";
 import { SyncVfsClient } from "../../kernel/wasi/futex.js";
 
+// Surface uncaught errors back to the terminal + console. (A failure to *load*
+// this module — e.g. a COEP-blocked import — can't be caught here; it reaches
+// the main thread's worker.onerror instead. These cover runtime faults.)
+self.addEventListener("error", (e) => {
+  const enc = new TextEncoder();
+  const where = e.filename ? ` (${String(e.filename).split("/").pop()}:${e.lineno})` : "";
+  try {
+    postMessage({
+      t: "err",
+      b: enc.encode(`sh-worker error: ${e.message || "(no message)"}${where}\n`),
+    });
+  } catch {}
+});
+self.addEventListener("unhandledrejection", (e) => {
+  const enc = new TextEncoder();
+  try {
+    postMessage({
+      t: "err",
+      b: enc.encode(
+        `sh-worker unhandledrejection: ${e.reason?.stack ?? e.reason?.message ?? e.reason}\n`,
+      ),
+    });
+  } catch {}
+});
+
 self.onmessage = (e) => {
   const { module, sab, argv, env, cwd } = e.data;
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
@@ -49,7 +74,11 @@ self.onmessage = (e) => {
       onStderr: (b) => postMessage({ t: "err", b }),
     });
   } catch (err) {
-    postMessage({ t: "err", b: new TextEncoder().encode(`sh-wasm: ${err?.message ?? err}\n`) });
+    console.error("[sh-worker] runWasi threw:", err);
+    postMessage({
+      t: "err",
+      b: new TextEncoder().encode(`sh-wasm: ${err?.stack ?? err?.message ?? err}\n`),
+    });
     code = 1;
   }
   postMessage({ t: "exit", code });

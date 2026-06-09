@@ -1,0 +1,45 @@
+<template id="tpl-scribe">
+  <div class="scribe-root">
+    <cb-toolbar>
+      <button class="scribe-run" data-tooltip="Run editor source (Ctrl-R)">
+        <span class="px-icon px-play"></span>
+        <span>Run</span>
+      </button>
+      <button class="scribe-reset" data-tooltip="Reset the VM (clears all defined vars and classes)">
+        <span class="px-icon px-reload"></span>
+        <span>Reset VM</span>
+      </button>
+      <button class="scribe-clear" data-tooltip="Clear the REPL output">
+        <span class="px-icon px-trash"></span>
+        <span>Clear</span>
+      </button>
+      <button class="scribe-dict-toggle" data-tooltip="Toggle the Dictionary panel">
+        <span class="px-icon px-book"></span>
+        <span>Dictionary</span>
+      </button>
+    </cb-toolbar>
+    <div class="scribe-main">
+      <div class="scribe-split">
+        <div class="scribe-editor-pane">
+          <div class="scribe-editor"></div>
+        </div>
+        <div class="scribe-splitter" data-tooltip="Drag to resize"></div>
+        <div class="scribe-repl-pane">
+          <div class="scribe-output" role="log" aria-live="polite"></div>
+          <div class="scribe-prompt-row">
+            <span class="scribe-prompt">&gt;</span>
+            <input class="scribe-input" type="text" autocomplete="off" autocapitalize="off"
+                   autocorrect="off" spellcheck="false" placeholder="Type a Wren expression…" />
+          </div>
+        </div>
+      </div>
+      <div class="scribe-dict-splitter" data-tooltip="Drag to resize"></div>
+      <div class="scribe-dict-pane"></div>
+    </div>
+    <cb-statusbar>
+      <span class="scribe-status-vm">VM idle</span>
+      <span class="scribe-status-sep">·</span>
+      <span class="scribe-status-line">Line 1, Col 1</span>
+    </cb-statusbar>
+  </div>
+</template>

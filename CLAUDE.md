@@ -6,7 +6,22 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build ste
 - **Verify visually before reporting done.** Reload the running Playwright/browser and reproduce the original failure case. Type-clean and lint-clean ≠ feature works. When Eric says "still broken", the previous fix didn't land or didn't address the case — re-reproduce, don't re-theorize.
 - **Verify in a real browser — you can drive it headless from here (cloud/CI sessions included).** If Eric already has a dev server running, ask for the port and reuse it. Otherwise start your own no-store server (`python3 dev-server.py <port>` — see Dev loop), install Playwright once (`bun add -D playwright && bunx playwright install chromium`), then drive headless Chromium: `chromium.launch()` works in the sandbox (add `--no-sandbox` only if it refuses to start). Open shadow roots are pierced by Playwright locators, so `page.locator('cb-window[app="x"] .selector')` reaches app-body content. P2P paths that need real relays/peers (discovery, multi-peer) still can't run in a locked-down sandbox — exercise those on the PR preview deploy.
 - **Always include screenshots when working on UI.** Capture the result with Playwright and surface it via `SendUserFile` as part of reporting the task done — don't just describe what it looks like. For changes to *existing* UI, capture **before AND after** (screenshot the unchanged state first, make the change, screenshot again) so Eric can see the diff at a glance. New UI is after-only.
-- **Screenshots in PR descriptions** go on the orphan-ish `screenshots` branch (one-time setup already done), referenced via `raw.githubusercontent.com`. Upload via the GitHub MCP — `base64 -w 0 <file>` to get the content, then `mcp__github__create_or_update_file` with `branch: "screenshots"` and `path: "screenshots/<pr-branch-name>/<sha8>-<basename>"` (content-hashed so re-uploads of the same bytes are idempotent). The URL is then `https://raw.githubusercontent.com/codebutler/pc/screenshots/screenshots/<pr-branch>/<sha8>-<basename>`. Embed in the PR body with `![alt](url)` (before/after side-by-side via an HTML `<table>` works). The repo is private, so raw URLs only render for viewers signed in to GitHub — that's the actual PR audience, so it's fine.
+- **Screenshots live in-repo under `.screenshots/<branch>/`, committed on the feature branch.** `pc` is private, so a bare `raw.githubusercontent.com` URL needs a short-lived token and **won't render** in a PR — neither inline in the PR body nor from any orphan-branch scheme. The thing that DOES render for a signed-in repo member is **a committed markdown file with a *relative* image path**. So:
+  - Save each screenshot as `.screenshots/<branch>/<name>.<ext>` (webp/png) and commit it.
+  - **Every screenshot MUST have a matching sidecar `<name>.md`** next to it (same basename) — this is mandatory by convention (not lint-enforced, so don't skip it). The sidecar is the *render surface* and the provenance record. Template:
+    ```md
+    # <short title>
+
+    **Shows:** <what's in the image>
+    **Area:** <app / path touched, e.g. js/apps/buddies/>
+    **Used in:** PR #<n> · commit <sha8>
+    **Captured:** <YYYY-MM-DD>
+
+    ![<alt text>](./<name>.<ext>)
+    ```
+    For before/after, put both images in one sidecar via an HTML `<table>` (renders in the `.md` view).
+  - **In the PR body, LINK to the sidecar**, don't try to embed the image: `Screenshots: \`.screenshots/<branch>/<name>.md\``. The reviewer clicks through to the rendered markdown where the image shows. Still also surface screenshots to Eric in-session via `SendUserFile` as before.
+  - Binaries persist in history — that's fine, screenshots are small and Eric doesn't mind. No external host, no token, no `screenshots` branch.
 - "commit it" / "commit all" / "commit as you go" = stage + short conventional-style message (`feat(cards):`, `fix(chat):`) + commit. No diff review pause.
 - **NEVER `git add -A` / `git add --all` / `git commit -a`.** Always stage files explicitly by path (`git add path/to/file …`) so unrelated changes don't get swept into a commit.
 - "go" / "keep going" / "finish" = continue without re-asking. Skip the brainstorm dance for small follow-ups.

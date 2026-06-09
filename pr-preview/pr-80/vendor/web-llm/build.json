@@ -1,0 +1,24 @@
+{
+  "packages": [
+    "@mlc-ai/web-llm",
+    "@browser-ai/web-llm",
+    "ai",
+    "zod"
+  ],
+  "expects": [
+    "CreateMLCEngine",
+    "CreateWebWorkerMLCEngine",
+    "MLCEngine",
+    "WebWorkerMLCEngine",
+    "WebWorkerMLCEngineHandler",
+    "prebuiltAppConfig",
+    "webLLM",
+    "streamText",
+    "generateText",
+    "tool",
+    "stepCountIs",
+    "hasToolCall",
+    "z"
+  ],
+  "tsNoCheck": true
+}

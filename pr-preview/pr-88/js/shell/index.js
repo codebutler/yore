@@ -1,0 +1,179 @@
+// js/shell/index.js — createShell: the REPL (§10 of docs/terminal.md). Ties
+// the parser (tryParse → readline's `accept`), the word-expansion + executor,
+// the interactive line editor, and the JS intrinsics together over a byte
+// duplex (input/output) + the kernel. The terminal app wires `input`/`output`
+// to a pty's slave; here they're plain Streams so the whole REPL is headless-
+// testable.
+//
+// The shell IS a process (session leader). It runs the prompt in raw mode via
+// readline; input is routed to the line editor at the prompt and to the
+// foreground command's stdin while one runs (with ^C → SIGINT to the fg group,
+// ^D → EOF on its stdin).
+
+import { initParser, tryParse } from "./parser.js";
+import { exec, makeScope } from "./exec.js";
+import { createReadline } from "./readline.js";
+import { createIntrinsics } from "./intrinsics.js";
+
+const enc = new TextEncoder();
+
+/** Adapt a VFS to exec's hook (read whole-file / write+truncate / append /
+ * list). The terminal app passes the real js/vfs; tests pass a MemVfs adapter. */
+function defaultVfsHook(vfs) {
+  return vfs;
+}
+
+/** First-word command-name completion (intrinsics + a provided command list).
+ * Path completion against the async VFS is deferred (readline's `complete` is
+ * synchronous). */
+function makeCompleter(intrinsics, commandNames) {
+  const names = [...new Set([...intrinsics.keys(), ...commandNames])].sort();
+  return (line, cursor) => {
+    const left = line.slice(0, cursor);
+    const frag = /(\S*)$/.exec(left)[1];
+    const start = cursor - frag.length;
+    const isFirstWord = left.slice(0, start).trim() === "";
+    if (!isFirstWord || frag.includes("/")) return { start, end: cursor, candidates: [] };
+    return { start, end: cursor, candidates: names.filter((n) => n.startsWith(frag)) };
+  };
+}
+
+/**
+ * Create a shell over a byte duplex.
+ * @param {{
+ *   input: { onData: (cb: (b: Uint8Array) => void) => () => void },
+ *   output: { write: (b: Uint8Array) => void },
+ *   kernel: object,
+ *   vfs?: object,             // exec's vfs hook (read/write/append/list, async)
+ *   desktop?: object,         // { open, quit } for the open/quit intrinsics
+ *   env?: Record<string,string>,
+ *   cwd?: string,
+ *   winsize?: { cols: number, rows: number },
+ *   isExternal?: (name: string) => boolean,
+ *   commandNames?: string[],  // for tab-completion
+ *   history?: string[],
+ * }} opts
+ */
+export async function createShell(opts) {
+  await initParser();
+  const { input, output, kernel, vfs, desktop } = opts;
+  const env = opts.env ?? {};
+  const home = env.HOME ?? "/Home";
+  const cwd = opts.cwd ?? home;
+  const winsize = opts.winsize ?? { cols: 80, rows: 24 };
+
+  const scope = makeScope({
+    cwd,
+    vars: {
+      HOME: home,
+      PATH: "/bin",
+      PWD: cwd,
+      USER: env.USER ?? "user",
+      TERM: "xterm-256color",
+      COLUMNS: String(winsize.cols),
+      LINES: String(winsize.rows),
+      ...env,
+    },
+    exported: ["HOME", "PATH", "PWD", "USER", "TERM", "COLUMNS", "LINES", ...Object.keys(env)],
+  });
+
+  const isExternal = opts.isExternal ?? ((n) => Boolean(kernel.hasBuiltin?.(n)));
+  const intrinsics = createIntrinsics({ vfs, desktop, isExternal });
+  const homeFn = (user) => (user ? null : scope.vars.HOME);
+  const vfsHook = defaultVfsHook(vfs);
+
+  const history = opts.history ?? [];
+  const rl = createReadline({
+    write: (b) => output.write(b),
+    prompt: () => `${scope.cwd} $ `,
+    ps2: "> ",
+    history,
+    accept: (text) => tryParse(text).status !== "incomplete",
+    complete: makeCompleter(intrinsics, opts.commandNames ?? []),
+  });
+
+  // Run a single command line through parse → exec with the given stdin.
+  async function execLine(text, stdin) {
+    const parsed = tryParse(text);
+    if (parsed.status === "error") {
+      output.write(enc.encode("sh: syntax error\n"));
+      scope.status = 2;
+      return 2;
+    }
+    if (parsed.status !== "ok") return scope.status;
+    const ctx = {
+      scope,
+      kernel,
+      builtins: intrinsics,
+      vfs: vfsHook,
+      home: homeFn,
+      io: { stdin, stdout: output, stderr: output },
+    };
+    let status;
+    try {
+      status = await exec(parsed.tree.rootNode, ctx);
+    } catch (e) {
+      output.write(enc.encode(`sh: ${e?.message ?? e}\n`));
+      status = 1;
+    } finally {
+      parsed.tree.delete();
+    }
+    return status;
+  }
+
+  const endedStream = () => {
+    const s = kernel.pipe();
+    s.end();
+    return s;
+  };
+
+  /** Run one command line directly (no tty); resolves with its exit status.
+   * Handy for scripts/tests and `source`-style use. */
+  function runLine(text) {
+    return execLine(text, endedStream());
+  }
+
+  // ── interactive REPL ──────────────────────────────────────────────────
+  let running = true;
+  let atPrompt = true;
+  let cmdStdin = null;
+
+  const offInput = input.onData((bytes) => {
+    if (atPrompt) {
+      rl.feed(bytes);
+      return;
+    }
+    // A foreground command is running: route bytes to its stdin, intercept ^C
+    // (interrupt every running process — v1 is foreground-only, no jobs) and
+    // ^D (EOF on the command's stdin).
+    for (const b of bytes) {
+      if (b === 0x03) for (const p of kernel.list?.() ?? []) p.signal("SIGINT");
+      else if (b === 0x04) cmdStdin?.end();
+      else cmdStdin?.write(Uint8Array.of(b));
+    }
+  });
+
+  const loop = (async () => {
+    for (;;) {
+      atPrompt = true;
+      const line = await rl.read();
+      if (line === null || !running) break; // ^D / stop()
+      atPrompt = false;
+      cmdStdin = kernel.pipe();
+      await execLine(line, cmdStdin);
+      cmdStdin = null;
+      if (scope.exitRequested) break;
+    }
+    offInput();
+  })();
+
+  return {
+    scope,
+    history,
+    runLine,
+    done: loop,
+    stop() {
+      running = false;
+    },
+  };
+}

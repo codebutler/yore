@@ -7,6 +7,7 @@
 
 import { loadCoreutils, loadBusybox, makeWorkerBinRunner } from "../../kernel/wasi/coreutils.js";
 import { createSab, createServicer } from "../../kernel/wasi/futex.js";
+import { createModuleWorker } from "../../make-worker.js";
 import * as vfs from "../../vfs/index.js";
 import { createVfsAdapter } from "./vfs-adapter.js";
 
@@ -116,7 +117,7 @@ export async function openShSession(_opts = {}) {
     spawn: spawnApplet,
   });
 
-  const worker = new Worker(SH_WORKER_URL, { type: "module" });
+  const worker = createModuleWorker(SH_WORKER_URL);
 
   worker.onmessage = (e) => {
     const m = e.data;

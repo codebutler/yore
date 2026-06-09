@@ -1,0 +1,93 @@
+# vendor/linux-wasm
+
+A real Linux kernel compiled to WebAssembly (architecture port, not emulation),
+plus a BusyBox/musl userspace, for pc's **Linux** app (ticket #74, V2 — see
+`docs/linux.md`). pc loads two committed artifacts:
+
+| File | What | Size |
+|---|---|---|
+| `vmlinux.wasm` | the kernel (Linux 7.0 wasm arch port) **with our `trans_cb` 9P transport built in** | 5.7 MB |
+| `initramfs.cpio.gz` | BusyBox 1.36.1 + musl 1.2.5 userspace + `pc-init` | 660 KB |
+
+These run as-is; `build.sh` only regenerates them.
+
+## Provenance — pinned to the exact commits the committed artifacts were built from
+
+| Component | Upstream | Ref | Commit |
+|---|---|---|---|
+| Build harness | https://github.com/joelseverin/linux-wasm | `master` | `3103d5c877a8f6251b4b451c866a46941fd1fab3` |
+| LLVM (patched: GNU-ld linker scripts in `wasm-ld`) | https://github.com/joelseverin/llvm | `wasm-18.1.2` | `30dfc8fca8c206fa4f483e300937637291f61716` |
+| Kernel | https://github.com/joelseverin/linux | `wasm-7.0` | `039e5f3e583f56f329657d1fe9945510dba10f41` |
+| musl | https://git.musl-libc.org/git/musl | `v1.2.5` | `7fd8de89cfb515c53a554e628a34cd6e6fb108db` |
+| BusyBox | **https://github.com/mirror/busybox** | `1_36_1` | `f236fb29a022bb0e5485eac132d5611cad474016` |
+
+> BusyBox is taken from the **GitHub mirror**, not `git.busybox.net` — that
+> host's TLS cert is expired (`CERTIFICATE_VERIFY_FAILED` / 503), which breaks
+> upstream `linux-wasm.sh`'s busybox clone. `build.sh` replicates the upstream
+> fetch (clone + the same `git am` patch) against the mirror.
+
+Upstream is dual-author work (Joel Severin's port rebased on 7.0, with parts
+from Tom Bell's https://github.com/tombl/linux). GPL-2.0; `LICENSE` is the
+kernel's COPYING.
+
+## What pc adds (in `patches/` + `pc.config` + `pc-init`)
+
+The design (`docs/linux.md` §9) mounts pc's VFS into Linux over **9P**. The
+kernel reuses its in-tree `v9fs` client; we add only the transport:
+
+- **`patches/0001-9p-trans_cb.patch`** — `net/9p/trans_cb.c`, a `p9_trans_module`
+  named `cb` whose `.request()` calls one Wasm host import,
+  `wasm_driver_9p_request(tc, tc_size, rc, rc_cap)` (plus its `Kconfig`/`Makefile`
+  wiring, `CONFIG_NET_9P_CB`). The blocking + the real 9P work happen on the JS
+  side — exactly like the in-tree console driver `drivers/tty/hvc/hvc_wasm.c`
+  (`wasm_driver_hvc_get`). The JS half lives in `js/linux/ninep/`:
+  `host-call.js` (the import → `ring.clientRequest`), `transport.js` + `ring.js`
+  (the SAB ring + 9P-server worker loop), `server.js` (9P2000.L ↔ `vfs.*`).
+- **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`.
+- **`pc-init`** — the initramfs `/init`, which `mount -t 9p -o trans=cb,…`s pc's
+  VFS at `/mnt/pc` before dropping into the shell.
+- **`runtime/`** — the JS host that loads the kernel: `kernel-host.js`
+  (main-thread orchestrator: shared `WebAssembly.Memory` + one Web Worker per
+  CPU/task) and `kernel-worker.js` (the per-task worker), **adapted** from
+  linux-wasm's `runtime/linux.js` / `linux-worker.js` (GPL-2.0). pc's additions
+  (marked in-file) thread the SAB 9P ring into each task worker so
+  `wasm_driver_9p_request` reaches our 9P server. `js/linux/boot.js` drives it.
+
+We track upstream `master`/`wasm-7.0` and carry these as a thin patch rather
+than a hard fork; upstreaming `trans_cb` is plausible (their roadmap lists
+driver support).
+
+## Verified
+
+Building the committed artifacts (2026-06-09) confirmed end-to-end:
+
+- the patched LLVM 18 builds from source;
+- `net/9p/trans_cb.o` **compiles** against the real Linux 7.0 9P API and is a
+  valid wasm object whose only undefined symbols are `p9_client_cb`,
+  `v9fs_register_trans` (9P core) and **`wasm_driver_9p_request`** (our host import);
+- it **links into `vmlinux.wasm`** (present in `net/9p/built-in.a`), and the
+  final kernel module **imports `wasm_driver_9p_request`** from the host (in the
+  wasm import section, alongside `wasm_driver_hvc_get`);
+- the `cb` transport (`MODULE_ALIAS_9P("cb")` → `9p-cb`) registers at boot;
+- BusyBox + musl + the `pc-init` initramfs build and package cleanly.
+
+The JS↔kernel contract is additionally unit-tested headless end-to-end
+(`js/linux/ninep/*.test.js`), including the `wasm_driver_9p_request` marshalling.
+
+## Rebuilding
+
+```sh
+# Prereqs (NOT in the default cloud container — like vendor/doom, vendor/wren):
+apt-get update && apt-get install -y \
+    git clang lld cmake ninja-build flex bison bc cpio zstd gzip xz-utils python3 rsync
+vendor/linux-wasm/build.sh        # long first build — compiles patched LLVM 18, then kernel + userspace
+```
+
+`build.sh` is the literal sequence that produced the committed artifacts: clone
+the harness (`LW_REF`), build LLVM, fetch + patch + 9P-config + build the kernel,
+fetch musl, mirror-clone + patch BusyBox, install `pc-init`, build the userspace,
+and copy the artifacts here. Override `LW_VARIANT` (`wasm32_nommu` default, or
+`wasm64_nommu`), `LW_JOBS`, `LW_REF`, `BUSYBOX_REF`, or `LW_WORK` via env.
+
+Do not hand-edit `vmlinux.wasm` / `initramfs.cpio.gz` — re-run `build.sh`. The
+editable sources are `patches/`, `pc.config`, and `pc-init`.

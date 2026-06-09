@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Recolor raster glyphs to the theme's foreground color (matches
+       what SVG px-icons render at via currentColor → --c-fg). Output
+       RGB is constant; the alpha row is luminance-driven so dark
+       source pixels stay visible and light pixels drop to
+       transparent. -->
+  <filter id="blueprint-light" color-interpolation-filters="sRGB">
+    <feColorMatrix type="matrix" values="
+      0 0 0 0 0.157
+      0 0 0 0 0.235
+      0 0 0 0 0.471
+      -0.1913 -0.6437 -0.0650 0.9 0
+    "/>
+  </filter>
+  <filter id="blueprint-dark" color-interpolation-filters="sRGB">
+    <feColorMatrix type="matrix" values="
+      0 0 0 0 0.706
+      0 0 0 0 0.843
+      0 0 0 0 1.0
+      -0.1701 -0.5722 -0.0578 0.8 0
+    "/>
+  </filter>
+  <filter id="lighten">
+    <feColorMatrix type="matrix" values="
+      1 0 0 0 0.3
+      0 1 0 0 0.3
+      0 0 1 0 0.3
+      0 0 0 1 0
+    "/>
+  </filter>
+</svg>

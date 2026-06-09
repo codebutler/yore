@@ -1,0 +1,55 @@
+// Shared stylesheet bundle adopted into every isolated app's shadow root.
+//
+// Apps render their body inside a shadow root (see cb-window.js + the
+// `isolated` manifest flag), which seals the page's CSS out and the app's
+// CSS in. The trade-off is that *selector-based* global CSS no longer
+// reaches the app — so the shared vocabulary every app leans on has to be
+// adopted into the root explicitly.
+//
+// What's adopted (and why this list, not more):
+//   - css/base.css     — the `*` reset, form-control styling, and the big
+//                        library of shared utility classes (.cb-panel,
+//                        .cb-list-item, .cb-toolbar-btn, .cb-split, …) that
+//                        apps use directly in their markup.
+//   - css/icons.css    — the .px-* glyph classes (mask-image based, so they
+//                        do NOT cross the boundary on their own).
+//   - css/cb-window.css — adopted wholesale: its window-frame selectors
+//                        (cb-window, cb-titlebar, …) simply don't match
+//                        inside the shadow, while the app-body chrome it
+//                        also carries (scrollbars, .cb-body-inner, .cb-scroll,
+//                        .filter-btn) does. Adopting the whole file keeps a
+//                        single source of truth instead of a fragile extract.
+//
+// What's NOT here (on purpose):
+//   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
+//     custom properties declared on :root. Custom properties are inherited,
+//     so they cross the shadow boundary for free — re-adopting them would
+//     be dead weight.
+//   - Self-contained components (cb-table, cb-tabs, …) carry their own CSS
+//     in their own shadow roots, so apps don't adopt those either.
+
+import { importCss } from "./css-import.js";
+
+const BASE_FILES = ["../css/base.css", "../css/icons.css", "../css/cb-window.css"];
+
+let basePromise = null;
+
+// The shared base sheets, constructed once and shared by reference across
+// every app shadow root (constructable stylesheets can be adopted into any
+// number of roots).
+export function appBaseSheets() {
+  if (!basePromise) {
+    basePromise = Promise.all(BASE_FILES.map((f) => importCss(import.meta.url, f)));
+  }
+  return basePromise;
+}
+
+// Resolve the full adopted-stylesheet list for an isolated window: the
+// shared base followed by the app's own sheet(s). `styles` entries may be
+// CSSStyleSheet instances or promises of one (importCss returns a promise),
+// in any mix. App sheets come last so they win specificity ties with base.
+export async function resolveAppSheets(styles) {
+  const base = await appBaseSheets();
+  const own = Array.isArray(styles) ? await Promise.all(styles) : [];
+  return [...base, ...own];
+}

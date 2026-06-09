@@ -1,8 +1,7 @@
 // Calendar — month/week/day/agenda views, VFS-backed event store,
 // fixed category palette, sidebar with mini-month and category filter.
 // Recurring events, Mail-integrated invites, and the tray badge land in
-// later phases (see docs/superpowers/specs/* or the elephant-lobster
-// plan).
+// later phases.
 
 import { importCss } from "../../css-import.js";
 // Adopted into this window's shadow root by mountWindow (manifest `styles`),

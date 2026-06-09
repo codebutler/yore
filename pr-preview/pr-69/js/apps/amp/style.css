@@ -180,7 +180,7 @@
    it can't be reached from a shadow-adopted sheet (:host here is cb-body,
    not cb-window). This rule does nothing in the shadow copy and applies
    via the global-document copy adopted in index.js. */
-html.mobile cb-window[app="amp"][title="Viz"] {
+html.mobile cb-window[app="amp"][name="Viz"] {
     border-top-color: rgb(var(--c-accent) / 0.55) !important;
 }
 /* Two-pane sequencer: fixed labels on the left, horizontally-scrolling
@@ -366,6 +366,51 @@ cb-window[group="amp"]:not([group-lead]) cb-close {
 cb-window[group="amp"]:not([group-lead]) cb-close::before,
 cb-window[group="amp"]:not([group-lead]) cb-close::after {
     width: 8px;
+}
+
+/* CHROME (document-adopted copy only): give the LEAD Amp window the same
+   compact titlebar as its subordinate panels, so the whole cluster reads
+   as one compact unit. The generic cb-window.css group rules only shrink
+   subordinates (`:not([group-lead])`); the lead's titlebar/buttons are
+   light-DOM chrome on the cb-window host, so this matches only via the
+   global-document copy adopted in index.js (it hits nothing in the shadow,
+   where :host is cb-body). Mirrors the subordinate sizing in cb-window.css. */
+cb-window[app="amp"][group-lead] cb-titlebar {
+    height: 14px;
+    font-size: 11px;
+}
+cb-window[app="amp"][group-lead] .cb-title {
+    font-size: 11px;
+    height: 12px;
+    line-height: 12px;
+    padding: 0 6px;
+}
+cb-window[app="amp"][group-lead] cb-close,
+cb-window[app="amp"][group-lead] cb-minimize,
+cb-window[app="amp"][group-lead] cb-collapse {
+    width: 8px;
+    height: 8px;
+}
+
+/* Compact scrollbars across the cluster. The generic
+   `cb-window[group]:not([group-lead]) ::-webkit-scrollbar` override in
+   cb-window.css is a light-DOM host selector that can't reach our
+   shadow-rooted bodies (the body lives in cb-body's shadow root), so the
+   panels regressed to the default 16px scrollbar. Restate it here scoped to
+   :host — the cb-body shadow host — so it applies inside every Amp window's
+   shadow but stays inert in the document-adopted copy of this sheet, where
+   there is no host to match. */
+:host ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+:host ::-webkit-scrollbar-button:vertical:start:decrement,
+:host ::-webkit-scrollbar-button:vertical:end:increment {
+    height: 10px;
+}
+:host ::-webkit-scrollbar-button:horizontal:start:decrement,
+:host ::-webkit-scrollbar-button:horizontal:end:increment {
+    width: 10px;
 }
 
 .amp-slider {

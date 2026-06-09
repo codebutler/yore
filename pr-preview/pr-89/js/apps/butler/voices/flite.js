@@ -1,7 +1,7 @@
 // Flite voice engine — Festival Lite (festvox/flite), a diphone/clustergen
 // synth that sounds more natural than the formant synths. flite.wasm is a
 // WASI command-line build; we run it in-browser via the pure-JS
-// @bjorn3/browser_wasi_shim (vendor/flite): set argv + a virtual FS, run,
+// @bjorn3/browser_wasi_shim (vendor/wasi): set argv + a virtual FS, run,
 // read the WAV it writes. ~21MB wasm (voices + lexicon compiled in), loaded
 // once then fully offline. SLT = the 16kHz female clustergen voice (the
 // nicest of the built-ins). BSD.
@@ -15,7 +15,7 @@ let shimP = /** @type {Promise<any> | null} */ (null);
 let moduleP = /** @type {Promise<WebAssembly.Module> | null} */ (null);
 
 function ensureShim() {
-  return (shimP ||= import("../../../../vendor/flite/flite.mjs"));
+  return (shimP ||= import("../../../../vendor/wasi/wasi.mjs"));
 }
 function ensureModule() {
   return (moduleP ||= (async () => {

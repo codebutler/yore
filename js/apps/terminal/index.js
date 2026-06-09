@@ -21,6 +21,8 @@ import {
 } from "../../window-actions.js";
 import { emit as busEmit } from "../../bus.js";
 import { confirmDialog } from "../../dialog.js";
+import { openMenu } from "../../menu.js";
+import { tooltip } from "../../tooltip.js";
 import { importCss } from "../../css-import.js";
 import { loadTemplate } from "../../template-loader.js";
 import { createXtermRenderer } from "./renderer-xterm.js";
@@ -29,6 +31,19 @@ import { openSession } from "./session.js";
 const styleSheet = importCss(import.meta.url, "./style.css");
 const xtermSheet = importCss(import.meta.url, "../../../vendor/xterm/xterm.css");
 const enc = new TextEncoder();
+
+// xterm.js is the default renderer (bundled, synchronous). Ghostty is the
+// opt-in alternative (Ghostty's WASM VT parser); its module — and the ~0.6 MB
+// inlined-WASM bundle — is dynamically imported only when a Ghostty tab is
+// opened, so default launches stay cheap. Both expose the identical renderer
+// duplex, so the app/session below are renderer-agnostic.
+async function makeRenderer(kind) {
+  if (kind === "ghostty") {
+    const { createGhosttyRenderer } = await import("./renderer-ghostty.js");
+    return createGhosttyRenderer();
+  }
+  return createXtermRenderer();
+}
 
 async function makeTerminalWindow() {
   const win = await mountWindow({
@@ -149,7 +164,7 @@ function wireTerminal(win, root) {
     return true;
   }
 
-  async function newTab() {
+  async function newTab(kind = "xterm") {
     const id = `t${++state.counter}`;
     const n = state.counter;
 
@@ -159,11 +174,13 @@ function wireTerminal(win, root) {
 
     const tabEl = document.createElement("cb-tab");
     tabEl.setAttribute("value", id);
+    tabEl.dataset.kind = kind;
     tabEl.innerHTML =
       `<span class="px-icon px-terminal term-tab-glyph"></span>` +
       `<span class="term-tab-label">${n}</span>` +
       `<button class="term-tab-close" tabindex="-1" aria-label="Close tab">` +
       `<span class="px-icon px-close"></span></button>`;
+    tooltip(tabEl, kind === "ghostty" ? "Ghostty" : "xterm.js");
     tabsEl.appendChild(tabEl);
     tabEl.querySelector(".term-tab-close").addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -171,12 +188,28 @@ function wireTerminal(win, root) {
       closeTab(id);
     });
 
-    const renderer = createXtermRenderer();
-    const tab = { id, n, screen, tabEl, renderer, session: null };
+    // Build the renderer (Ghostty's is async — it compiles its WASM the first
+    // time). If it fails, drop the half-built tab rather than leave a dead one.
+    let renderer;
+    try {
+      renderer = await makeRenderer(kind);
+    } catch (err) {
+      console.error(`[terminal] ${kind} renderer init failed:`, err);
+      tabEl.remove();
+      screen.remove();
+      return;
+    }
+    if (win.dataset.closed) {
+      renderer.dispose();
+      tabEl.remove();
+      screen.remove();
+      return;
+    }
+    const tab = { id, n, kind, screen, tabEl, renderer, session: null };
     state.tabs.set(id, tab);
 
-    // Show the new pane before opening xterm so it lays out with real dims
-    // (xterm.open + fit on a display:none element gives a 0×0 grid).
+    // Show the new pane before opening the renderer so it lays out with real
+    // dims (open + fit on a display:none element gives a 0×0 grid).
     activate(id);
     renderer.open(screen);
     renderer.fit();
@@ -204,7 +237,19 @@ function wireTerminal(win, root) {
   }
 
   tabsEl.addEventListener("tab-change", (e) => activate(e.detail.value));
-  newBtn.addEventListener("click", () => newTab());
+  // "+" opens a menu to pick the renderer for the new tab; xterm.js is the
+  // default (first item, and what Ctrl/⌘+T opens without the menu).
+  newBtn.addEventListener("click", () => {
+    const r = newBtn.getBoundingClientRect();
+    openMenu({
+      x: r.left,
+      y: r.bottom,
+      items: [
+        { label: "New Tab (xterm.js)", icon: "px-terminal", action: () => newTab("xterm") },
+        { label: "New Tab (Ghostty)", icon: "px-terminal", action: () => newTab("ghostty") },
+      ],
+    });
+  });
   // Refocus the active tab on any pointer activity in the window (doom-style).
   win.addEventListener("pointerdown", () => focusActive());
 

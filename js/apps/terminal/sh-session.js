@@ -1,9 +1,12 @@
-// js/apps/terminal/sh-session.js — the ash (sh.wasm) session backend (M2).
+// js/apps/terminal/sh-session.js — the ash (sh.wasm) session backend (M2/M2b).
 // Runs BusyBox ash as a real WASI process in a dedicated worker, backed by the
 // desktop VFS via the futex bridge. External commands (ls, grep, …) are routed
 // through the cb.spawn import → OP.SPAWN servicer → makeWorkerBinRunner, the
-// same applet runner the JS shell uses. Shape: same { write, onData, resize,
-// kill } duplex as openSession() so the terminal renderer is backend-agnostic.
+// same applet runner the JS shell uses. Pipelines of external commands are
+// routed through cb.spawn_pipeline → OP.SPAWN_PIPELINE → spawnPipeline, which
+// runs stages serially with in-memory pipes (M2b). Shape: same { write, onData,
+// resize, kill } duplex as openSession() so the terminal renderer is
+// backend-agnostic.
 
 import { loadCoreutils, loadBusybox, makeWorkerBinRunner } from "../../kernel/wasi/coreutils.js";
 import { createSab, createServicer } from "../../kernel/wasi/futex.js";
@@ -112,9 +115,74 @@ export async function openShSession(_opts = {}) {
     }
   }
 
+  // M2b pipeline callback: run all stages serially with in-memory pipes.
+  // Each stage's stdout is collected into a buffer and fed as stdin to the next
+  // stage. The last stage writes directly to the terminal. stderr from every
+  // stage goes straight to the terminal.
+  async function spawnPipeline(stages) {
+    let inputBuf = null; // null = EOF stdin for first stage
+    let exitCode = 0;
+
+    for (let i = 0; i < stages.length; i++) {
+      const argv = stages[i];
+      const isLast = i === stages.length - 1;
+
+      // Build stdin from the previous stage's output (or EOF for stage 0).
+      let inputOffset = 0;
+      const stdinPipe =
+        inputBuf === null
+          ? { read: () => Promise.resolve(null) }
+          : {
+              read: () => {
+                if (inputOffset >= inputBuf.length) return Promise.resolve(null);
+                // Feed up to 16 KiB at a time so large outputs don't stall.
+                const chunk = inputBuf.subarray(inputOffset, inputOffset + 16384);
+                inputOffset += chunk.length;
+                return Promise.resolve(chunk);
+              },
+            };
+
+      // Collect this stage's stdout (unless last — last goes direct to terminal).
+      const outputChunks = [];
+      const stdout = isLast
+        ? { write: (b) => emitData(b) }
+        : { write: (b) => outputChunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)) };
+      const stderr = { write: (b) => emitData(b) };
+
+      const ctx = {
+        argv,
+        env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
+        cwd: "/Home",
+        stdin: stdinPipe,
+        stdout,
+        stderr,
+      };
+      try {
+        exitCode = await runner(ctx);
+      } catch (err) {
+        emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
+        exitCode = 1;
+      }
+
+      if (!isLast) {
+        // Merge collected chunks into one buffer for the next stage's stdin.
+        const totalLen = outputChunks.reduce((s, c) => s + c.length, 0);
+        inputBuf = new Uint8Array(totalLen);
+        let off = 0;
+        for (const c of outputChunks) {
+          inputBuf.set(c, off);
+          off += c.length;
+        }
+      }
+    }
+
+    return exitCode;
+  }
+
   const servicer = createServicer(sab, adapter.sync, {
     stdin: stdinReader,
     spawn: spawnApplet,
+    spawnPipeline,
   });
 
   const worker = createModuleWorker(SH_WORKER_URL);

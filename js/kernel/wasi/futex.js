@@ -61,6 +61,7 @@ export const OP = {
   REMOVE: 7,
   READ_STDIN: 8, // blocking read of the process's stdin (argLen = max bytes)
   SPAWN: 9, // spawn an external command (M2 cb_spawn host bridge, #91 option B)
+  SPAWN_PIPELINE: 10, // spawn a pipeline of external commands (M2b, cb_spawn_pipeline)
 };
 
 /** Default data region: 1 MiB — comfortably larger than any single fd_read
@@ -204,6 +205,64 @@ export function decodeSpawnResult(v) {
   return v.ctrl[I_WROTE]; // exit code
 }
 
+// ── OP.SPAWN_PIPELINE codec (pure, no Atomics) ──────────────────────────────
+// The pipeline buffer layout (produced by cb_spawn_pipeline in cb_spawn.c):
+//   [int32 nstages LE]
+//   for each stage:
+//     [int32 argc LE] [NUL-terminated arg0] [NUL-terminated arg1] ...
+// We write this buffer verbatim into the SAB data region and use I_REQ_LEN
+// for the total buffer byte length, I_ARG_LEN for nstages.
+
+/**
+ * Write a SPAWN_PIPELINE request into the SAB. `pipelineBuf` is the raw
+ * pipeline buffer produced by cb_spawn_pipeline in cb_spawn.c; `nstages` is
+ * the stage count (redundant with the buf header, kept in I_ARG_LEN for fast
+ * retrieval).
+ * @param {ReturnType<typeof viewsOf>} v
+ * @param {Uint8Array} pipelineBuf
+ * @param {number} nstages
+ */
+export function encodeSpawnPipeline(v, pipelineBuf, nstages) {
+  if (pipelineBuf.length > v.capacity) throw new VfsError("EMSGSIZE", "<spawn_pipeline>");
+  v.data.set(pipelineBuf, 0);
+  v.ctrl[I_OP] = OP.SPAWN_PIPELINE;
+  v.ctrl[I_REQ_LEN] = pipelineBuf.length;
+  v.ctrl[I_ARG_LEN] = nstages;
+  return v;
+}
+
+/**
+ * Decode a SPAWN_PIPELINE request: returns `{ stages: string[][] }`.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @returns {{ stages: string[][] }}
+ */
+export function decodeSpawnPipeline(v) {
+  const reqLen = v.ctrl[I_REQ_LEN];
+  const raw = v.data.slice(0, reqLen); // copy out of SAB (SharedArrayBuffer → plain)
+  let off = 0;
+
+  function readI32() {
+    const val = raw[off] | (raw[off + 1] << 8) | (raw[off + 2] << 16) | (raw[off + 3] << 24);
+    off += 4;
+    return val;
+  }
+
+  const nstages = readI32();
+  const stages = [];
+  for (let s = 0; s < nstages; s++) {
+    const argc = readI32();
+    const argv = [];
+    for (let i = 0; i < argc; i++) {
+      let end = off;
+      while (end < raw.length && raw[end] !== 0) end++;
+      argv.push(dec.decode(raw.slice(off, end)));
+      off = end + 1;
+    }
+    stages.push(argv);
+  }
+  return { stages };
+}
+
 // ── Worker side: the synchronous SyncVfs client ─────────────────────────────
 
 /**
@@ -304,6 +363,26 @@ export class SyncVfsClient {
     }
     return decodeSpawnResult(this._v);
   }
+
+  /**
+   * Blocking spawn_pipeline: write the raw pipeline buffer into the SAB, hand
+   * off to the servicer, wait for the exit code of the last stage. Called from
+   * the cb.spawn_pipeline wasm import in sh-worker (M2b). Returns exit code.
+   * @param {Uint8Array} pipelineBuf  raw pipeline buffer from cb_spawn_pipeline.c
+   * @param {number} nstages
+   * @returns {number} exit code (of last stage)
+   */
+  spawnPipeline(pipelineBuf, nstages) {
+    encodeSpawnPipeline(this._v, pipelineBuf, nstages);
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    const res = decodeResponse(this._v);
+    if (res.status !== 0) {
+      return 127;
+    }
+    return decodeSpawnResult(this._v);
+  }
 }
 
 // ── Servicer side: fulfils requests from an async VFS ───────────────────────
@@ -322,13 +401,16 @@ export class SyncVfsClient {
  * @param {{
  *   stdin?: () => Promise<Uint8Array|null>,
  *   spawn?: (argv: string[]) => Promise<number>,
- * }} [opts]  stdin chunk reader + spawn callback for M2 external commands.
- *   `spawn(argv)` runs the command and resolves to the exit code.
+ *   spawnPipeline?: (stages: string[][]) => Promise<number>,
+ * }} [opts]  stdin chunk reader + spawn/pipeline callbacks for M2/M2b external commands.
+ *   `spawn(argv)` runs a single command; `spawnPipeline(stages)` runs a pipeline.
+ *   Both resolve to the exit code (last stage for pipelines).
  */
 export function createServicer(sab, vfs, opts = {}) {
   const v = viewsOf(sab);
   const readStdin = opts.stdin;
   const doSpawn = opts.spawn;
+  const doSpawnPipeline = opts.spawnPipeline;
   let stdinBuf = /** @type {Uint8Array} */ (new Uint8Array(0)); // leftover from a chunk > size
   let stdinEof = false;
 
@@ -390,6 +472,24 @@ export function createServicer(sab, vfs, opts = {}) {
             }
           }
           encodeSpawnResult(v, exitCode);
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return; // skip the generic encodeResponse + wake below
+        }
+        case OP.SPAWN_PIPELINE: {
+          // Like OP.SPAWN but for a multi-stage pipeline. The worker is parked
+          // while each stage runs serially on the main thread with pipe-wired
+          // stdio. The last stage's exit code is returned.
+          const { stages } = decodeSpawnPipeline(v);
+          let pipeExitCode = 127;
+          if (doSpawnPipeline) {
+            try {
+              pipeExitCode = await doSpawnPipeline(stages);
+            } catch {
+              pipeExitCode = 1;
+            }
+          }
+          encodeSpawnResult(v, pipeExitCode);
           Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
           Atomics.notify(v.ctrl, I_TURN);
           return; // skip the generic encodeResponse + wake below

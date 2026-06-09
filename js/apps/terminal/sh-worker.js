@@ -1,8 +1,8 @@
 // @ts-nocheck
 // js/apps/terminal/sh-worker.js — the worker half for running sh.wasm (ash).
 // Mirrors wasi-worker.js but additionally provides the `cb` import module so
-// ash can call cb.spawn to run external commands via the futex OP.SPAWN bridge
-// (M2 #91 option B).
+// ash can call cb.spawn / cb.spawn_pipeline to run external commands via the
+// futex OP.SPAWN / OP.SPAWN_PIPELINE bridge (M2 / M2b #91 option B).
 //
 // Protocol (worker → main): same as wasi-worker.js:
 //   { t:"go" }           — a futex request awaits service (VFS or SPAWN)
@@ -42,10 +42,10 @@ self.onmessage = (e) => {
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
   const stdinFd = new BlockingStdin((size) => client.readStdin(size));
 
-  // The cb import module. cb.spawn reads the NUL-separated argbuf from wasm
-  // linear memory (captured via onInstance after instantiation) and calls
-  // client.spawn() which parks on Atomics.wait while the main-thread servicer
-  // runs the applet via makeWorkerBinRunner and sends back the exit code.
+  // The cb import module. cb.spawn / cb.spawn_pipeline read their buffer from
+  // wasm linear memory (captured via onInstance after instantiation) and call
+  // client.spawn() / client.spawnPipeline(), which park on Atomics.wait while
+  // the main-thread servicer runs the applet(s) and returns the exit code.
   let wasmMemory = null;
   const cbImports = {
     spawn(argbufPtr, len, argc) {
@@ -53,6 +53,12 @@ self.onmessage = (e) => {
       // Copy the argbuf out of wasm linear memory before the blocking wait.
       const argbufCopy = new Uint8Array(wasmMemory.buffer, argbufPtr, len).slice();
       return client.spawn(argbufCopy, argc);
+    },
+    spawn_pipeline(bufPtr, len, nstages) {
+      if (!wasmMemory) return 127;
+      // Copy the pipeline buffer out of wasm linear memory before blocking.
+      const pipelineBuf = new Uint8Array(wasmMemory.buffer, bufPtr, len).slice();
+      return client.spawnPipeline(pipelineBuf, nstages);
     },
   };
 

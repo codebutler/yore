@@ -174,8 +174,10 @@ node -e '
   const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&i.module!=="cb");
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
   const cbImps=WebAssembly.Module.imports(m).filter(i=>i.module==="cb");
-  if (!cbImps.length) { console.error("cb.spawn import missing in "+process.argv[1]); process.exit(1); }
-  console.log("sh.wasm cb imports:", cbImps.map(i=>i.name).join(", "));
+  const cbNames=cbImps.map(i=>i.name);
+  if (!cbNames.includes("spawn")) { console.error("cb.spawn import missing in "+process.argv[1]); process.exit(1); }
+  if (!cbNames.includes("spawn_pipeline")) { console.error("cb.spawn_pipeline import missing in "+process.argv[1]); process.exit(1); }
+  console.log("sh.wasm cb imports:", cbNames.join(", "));
 ' "$HERE/sh.wasm" 2>/dev/null || log "warn: node unavailable to verify imports for sh.wasm"
 
 log "done — busybox.wasm $(wc -c < "$HERE/busybox.wasm") bytes; sh.wasm $(wc -c < "$HERE/sh.wasm") bytes"

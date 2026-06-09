@@ -117,12 +117,19 @@ instance. The state of play:
   uses), wiring its stdio to the terminal. sh.wasm now imports `cb.spawn` in
   addition to `wasi_snapshot_preview1`. The ash tab is available in the terminal's
   "+" menu as "New Tab (ash / sh.wasm)".
-- **Not yet** — **pipelines** (`ls | grep x`), `$(external_cmd)` substitutions,
-  and file **redirections** (`>`, `2>`). `ash`'s `evalpipe()` forks each pipeline
-  stage (uses `pipe()` stubs), subshell `$()` for externals needs both fork+exec,
-  and redirections rewire fds through the stubbed `dup2` — so these fall through
-  to 127 / "Read-only file system" / error. Single-command external pipelines are
-  the next M2b step.
+- **Work now (M2b)** — **pipelines of external commands** (`ls -1 / | grep x`,
+  `cat f | grep x | wc -l`, etc.). `ash`'s `evalpipe()` detects all-external
+  pipelines (every stage is NCMD with no redirections, resolves to CMDUNKNOWN)
+  and dispatches them via `cb_spawn_pipeline` → `OP.SPAWN_PIPELINE` → a
+  `spawnPipeline` callback in `sh-session.js` that runs stages serially with
+  in-memory pipes. Literal-arg pipelines (no `$`, `` ` ``, `*`, `?`) work; mixed
+  pipelines containing shell builtins fall back to ash's native evalpipe (returns
+  127 / error, same as M2). sh.wasm now imports both `cb.spawn` and
+  `cb.spawn_pipeline`.
+- **Not yet** — `$(external_cmd)` substitutions and file **redirections** (`>`,
+  `2>`). Subshell `$()` for externals needs both fork+exec; redirections rewire
+  fds through the stubbed `dup2`. Mixed pipelines (some stages are builtins) also
+  fall through.
 - **Inherently limited** — **fork-without-exec**: `$(echo …)` and other
   `$(builtin)`, `(subshells)` running shell code, and shell functions in `$()`.
   These run *shell* code in a child sharing parent memory; wasm can't do that

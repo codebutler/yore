@@ -27,6 +27,7 @@ import { importCss } from "../../css-import.js";
 import { loadTemplate } from "../../template-loader.js";
 import { createXtermRenderer } from "./renderer-xterm.js";
 import { openSession } from "./session.js";
+import { openShSession } from "./sh-session.js";
 
 const styleSheet = importCss(import.meta.url, "./style.css");
 const xtermSheet = importCss(import.meta.url, "../../../vendor/xterm/xterm.css");
@@ -180,7 +181,7 @@ function wireTerminal(win, root) {
       `<span class="term-tab-label">${n}</span>` +
       `<button class="term-tab-close" tabindex="-1" aria-label="Close tab">` +
       `<span class="px-icon px-close"></span></button>`;
-    tooltip(tabEl, kind === "ghostty" ? "Ghostty" : "xterm.js");
+    tooltip(tabEl, kind === "ghostty" ? "Ghostty" : kind === "ash" ? "ash (sh.wasm)" : "xterm.js");
     tabsEl.appendChild(tabEl);
     tabEl.querySelector(".term-tab-close").addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -216,7 +217,8 @@ function wireTerminal(win, root) {
     renderer.onKey(handleKey);
 
     try {
-      const session = await openSession({
+      const openFn = kind === "ash" ? openShSession : openSession;
+      const session = await openFn({
         winsize: { cols: renderer.cols(), rows: renderer.rows() },
       });
       if (win.dataset.closed || !state.tabs.has(id)) {
@@ -247,6 +249,7 @@ function wireTerminal(win, root) {
       items: [
         { label: "New Tab (xterm.js)", icon: "px-terminal", action: () => newTab("xterm") },
         { label: "New Tab (Ghostty)", icon: "px-terminal", action: () => newTab("ghostty") },
+        { label: "New Tab (ash / sh.wasm)", icon: "px-terminal", action: () => newTab("ash") },
       ],
     });
   });

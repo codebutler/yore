@@ -1,8 +1,8 @@
-// js/apps/terminal/renderer-xterm.js — the dev-harness renderer (§6). Wraps
-// xterm.js in the GhosttyTerminal byte-duplex interface (write bytes in →
-// glyphs; keys → bytes out; resize). coder/ghostty-web is xterm.js-API
-// compatible, so renderer-ghostty.js (Phase 2) will be a near re-export
-// against this same shape — the app/session never change.
+// js/apps/terminal/renderer-xterm.js — the DEFAULT renderer. Wraps xterm.js in
+// the byte-duplex interface (write bytes in → glyphs; keys → bytes out;
+// resize) that the Terminal app and session speak. renderer-ghostty.js
+// implements the identical shape over ghostty-web, so the "+" menu can pick
+// either at tab-creation time and nothing downstream changes.
 
 import { Terminal, FitAddon } from "../../../vendor/xterm/xterm.mjs";
 

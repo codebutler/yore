@@ -13,6 +13,7 @@
     "tree-sitter-bash":          "0.25.1",
     "@xterm/xterm":              "6.0.0",
     "@xterm/addon-fit":          "0.11.0",
+    "ghostty-web":               "0.4.0",
     "marked":                    "18.0.4",
     "tone":                      "15.1.22",
     "mespeak":                   "2.0.2",

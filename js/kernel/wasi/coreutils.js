@@ -1,9 +1,15 @@
-// js/kernel/wasi/coreutils.js — load the vendored uutils multicall binary and
-// expose it as a kernel wasiRunner (§14 of docs/terminal.md). The kernel
-// resolves a command that isn't a shell intrinsic to here: argv is rewritten
-// to ["coreutils", <applet>, …] and run on the WASI host over the SyncVfs.
+// js/kernel/wasi/coreutils.js — load the vendored wasm multicall binaries and
+// expose them as the kernel's wasiRunner (§14 of docs/terminal.md). The kernel
+// resolves a command that isn't a shell intrinsic to here.
 //
-// Module + applet list load once (cached). `applets.json` is the `/bin` mount
+// Two multicall binaries are mounted on /bin, each a "package"
+// `{ argv0, module, applets }`:
+//   - coreutils (uutils) — ls/cat/cp/wc/sort/… (vendor/coreutils/)
+//   - busybox            — grep/sed/awk        (vendor/busybox/, Phase 3)
+// The runner maps an applet name → its package (first package wins on a clash,
+// which today there is none) and rewrites argv to `[<argv0>, <applet>, …]`
+// before running it on the WASI host over the SyncVfs. Module + applet list per
+// package load once (cached). Each package's `applets.json` is its `/bin` mount
 // list + the source for `type`/`which`/completion.
 
 import { runWasi } from "./host.js";
@@ -11,8 +17,10 @@ import { createSab, createServicer } from "./futex.js";
 
 const enc = new TextEncoder();
 const WORKER_URL = new URL("./wasi-worker.js", import.meta.url);
-const WASM_URL = new URL("../../../vendor/coreutils/coreutils.wasm", import.meta.url);
-const APPLETS_URL = new URL("../../../vendor/coreutils/applets.json", import.meta.url);
+const COREUTILS_WASM = new URL("../../../vendor/coreutils/coreutils.wasm", import.meta.url);
+const COREUTILS_APPLETS = new URL("../../../vendor/coreutils/applets.json", import.meta.url);
+const BUSYBOX_WASM = new URL("../../../vendor/busybox/busybox.wasm", import.meta.url);
+const BUSYBOX_APPLETS = new URL("../../../vendor/busybox/applets.json", import.meta.url);
 
 /** Read bytes from a URL. Works in the browser (relative asset) and under Bun
  * (whose `fetch` handles the `file:` URL `import.meta.url` resolves to). */
@@ -20,76 +28,61 @@ async function loadBytes(url) {
   return new Uint8Array(await (await fetch(url)).arrayBuffer());
 }
 
-let loadPromise = null;
-
 /**
- * Compile coreutils.wasm + read the applet list, once.
- * @returns {Promise<{ module: WebAssembly.Module, applets: string[] }>}
+ * Compile a multicall `.wasm` + read its applet list, once.
+ * @returns {Promise<{ argv0: string, module: WebAssembly.Module, applets: string[] }>}
  */
-export function loadCoreutils() {
-  return (loadPromise ??= (async () => {
+function loadPackage(argv0, wasmUrl, appletsUrl) {
+  return (async () => {
     const [wasmBytes, appletBytes] = await Promise.all([
-      loadBytes(WASM_URL),
-      loadBytes(APPLETS_URL),
+      loadBytes(wasmUrl),
+      loadBytes(appletsUrl),
     ]);
     const module = await WebAssembly.compile(wasmBytes);
     const applets = JSON.parse(new TextDecoder().decode(appletBytes));
-    return { module, applets };
-  })());
+    return { argv0, module, applets };
+  })();
+}
+
+let coreutilsPromise = null;
+let busyboxPromise = null;
+
+/** uutils coreutils package (the real ls/cat/cp/…). */
+export function loadCoreutils() {
+  return (coreutilsPromise ??= loadPackage("coreutils", COREUTILS_WASM, COREUTILS_APPLETS));
+}
+
+/** busybox package (grep/sed/awk — Phase 3, vendor/busybox/SOURCE.md). */
+export function loadBusybox() {
+  return (busyboxPromise ??= loadPackage("busybox", BUSYBOX_WASM, BUSYBOX_APPLETS));
+}
+
+/** applet-name → package, first package wins on a clash. */
+function appletMap(packages) {
+  const map = new Map();
+  for (const pkg of packages)
+    for (const applet of pkg.applets) if (!map.has(applet)) map.set(applet, pkg);
+  return map;
 }
 
 /**
- * Build a kernel wasiRunner backed by the coreutils multicall binary.
+ * Build a kernel wasiRunner backed by one or more multicall packages, running
+ * in a WORKER over the futex bridge (route B) — the production path: the real
+ * ASYNC VFS, live + lazy, plus blocking interactive stdin, plus preemptible
+ * `^C` (worker.terminate). One worker per spawn (terminated on exit / interrupt).
  * @param {{
- *   module: WebAssembly.Module,
- *   applets: string[],
- *   syncVfs: object,    // synchronous SyncVfs (the futex client in production)
- * }} opts
- * @returns {(ctx: object) => Promise<number>}
- */
-export function makeCoreutilsRunner({ module, applets, syncVfs }) {
-  const set = new Set(applets);
-  return async (ctx) => {
-    const applet = ctx.argv[0];
-    if (!set.has(applet)) {
-      ctx.stderr.write(enc.encode(`${applet}: command not found\n`));
-      return 127;
-    }
-    // The synchronous host needs stdin up-front; the process's stdin Stream is
-    // drained here (works for an ended/piped stdin — the worker path will
-    // block on the futex for live interactive input instead).
-    const stdin = await ctx.stdin.readAll();
-    return runWasi({
-      module,
-      argv: ["coreutils", ...ctx.argv],
-      env: ctx.env,
-      cwd: ctx.cwd,
-      syncVfs,
-      stdin,
-      onStdout: (b) => ctx.stdout.write(b),
-      onStderr: (b) => ctx.stderr.write(b),
-    });
-  };
-}
-
-/**
- * Build a kernel wasiRunner that runs coreutils in a WORKER over the futex
- * bridge (route B) — the production path: the real ASYNC VFS, live + lazy, plus
- * blocking interactive stdin, plus preemptible `^C` (worker.terminate). One
- * worker per spawn (terminated on exit / interrupt).
- * @param {{
- *   module: WebAssembly.Module,
- *   applets: string[],
+ *   packages: { argv0: string, module: WebAssembly.Module, applets: string[] }[],
  *   asyncVfs: object,          // async SyncVfs-shaped backing (the real VFS)
  *   workerUrl?: URL,
  * }} opts
  * @returns {(ctx: object) => Promise<number>}
  */
-export function makeWorkerCoreutilsRunner({ module, applets, asyncVfs, workerUrl = WORKER_URL }) {
-  const set = new Set(applets);
+export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL }) {
+  const map = appletMap(packages);
   return (ctx) => {
     const applet = ctx.argv[0];
-    if (!set.has(applet)) {
+    const pkg = map.get(applet);
+    if (!pkg) {
       ctx.stderr.write(enc.encode(`${applet}: command not found\n`));
       return Promise.resolve(127);
     }
@@ -118,12 +111,62 @@ export function makeWorkerCoreutilsRunner({ module, applets, asyncVfs, workerUrl
       };
       worker.onerror = () => finish(1);
       worker.postMessage({
-        module,
+        module: pkg.module,
         sab,
-        argv: ["coreutils", ...ctx.argv],
+        argv: [pkg.argv0, ...ctx.argv],
         env: ctx.env,
         cwd: ctx.cwd,
       });
     });
   };
+}
+
+/**
+ * Synchronous (non-worker) package runner — the host needs stdin up-front, so
+ * the process's stdin Stream is drained here (works for an ended/piped stdin;
+ * the worker path blocks on the futex for live interactive input instead).
+ * Used by the `bun test` host tests.
+ * @param {{
+ *   packages: { argv0: string, module: WebAssembly.Module, applets: string[] }[],
+ *   syncVfs: object,
+ * }} opts
+ * @returns {(ctx: object) => Promise<number>}
+ */
+export function makeBinRunner({ packages, syncVfs }) {
+  const map = appletMap(packages);
+  return async (ctx) => {
+    const applet = ctx.argv[0];
+    const pkg = map.get(applet);
+    if (!pkg) {
+      ctx.stderr.write(enc.encode(`${applet}: command not found\n`));
+      return 127;
+    }
+    const stdin = await ctx.stdin.readAll();
+    return runWasi({
+      module: pkg.module,
+      argv: [pkg.argv0, ...ctx.argv],
+      env: ctx.env,
+      cwd: ctx.cwd,
+      syncVfs,
+      stdin,
+      onStdout: (b) => ctx.stdout.write(b),
+      onStderr: (b) => ctx.stderr.write(b),
+    });
+  };
+}
+
+// --- back-compat single-package wrappers (coreutils-only callers/tests) ------
+
+/** @deprecated use makeWorkerBinRunner with a coreutils package. */
+export function makeWorkerCoreutilsRunner({ module, applets, asyncVfs, workerUrl = WORKER_URL }) {
+  return makeWorkerBinRunner({
+    packages: [{ argv0: "coreutils", module, applets }],
+    asyncVfs,
+    workerUrl,
+  });
+}
+
+/** @deprecated use makeBinRunner with a coreutils package. */
+export function makeCoreutilsRunner({ module, applets, syncVfs }) {
+  return makeBinRunner({ packages: [{ argv0: "coreutils", module, applets }], syncVfs });
 }

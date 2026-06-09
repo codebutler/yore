@@ -14,6 +14,7 @@
 
 import { runWasi } from "./host.js";
 import { createSab, createServicer } from "./futex.js";
+import { createModuleWorker } from "../../make-worker.js";
 
 const enc = new TextEncoder();
 const WORKER_URL = new URL("./wasi-worker.js", import.meta.url);
@@ -85,7 +86,7 @@ export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL
     }
     const sab = createSab();
     const servicer = createServicer(sab, asyncVfs, { stdin: () => ctx.stdin.read() });
-    const worker = new Worker(workerUrl, { type: "module" });
+    const worker = createModuleWorker(workerUrl);
     ctx.proc?.setOnKill?.(() => worker.terminate());
 
     return new Promise((resolve) => {

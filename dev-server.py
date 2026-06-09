@@ -21,7 +21,9 @@ class NoCacheHandler(SimpleHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
         self.send_header('Pragma', 'no-cache')
         self.send_header('Expires', '0')
-        # Cross-origin isolation → SharedArrayBuffer (WASI worker futex bridge).
+        # Cross-origin isolation → SharedArrayBuffer (the Terminal's WASI
+        # worker+futex bridge). Prod (GitHub Pages) gets these via the
+        # coi-serviceworker registered in index.html; this serves them directly.
         self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
         self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
         super().end_headers()

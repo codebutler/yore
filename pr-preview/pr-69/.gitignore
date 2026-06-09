@@ -2,7 +2,6 @@
 .playwright-mcp/
 .claude/*
 !.claude/settings.json
-!.claude/upload-screenshots.sh
 player-*.png
 smoke-*.png
 verify-*.png

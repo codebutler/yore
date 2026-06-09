@@ -1,0 +1,400 @@
+// js/shell/readline.js — the shell's interactive line editor (§10.7 of
+// docs/terminal.md). At the prompt the shell puts the tty in RAW mode and runs
+// this: it's what makes the prompt "interactive" (the cooked line-discipline,
+// js/tty/line-discipline.js, is for *programs* that read lines, not the
+// prompt). A pure, DOM-free byte→line state machine: feed it raw input bytes,
+// it emits echo/redraw bytes via the injected `write`, and resolves `read()`
+// with the finished command (or null on EOF). Editing logic is unit-testable
+// headless by feeding bytes and asserting the returned line.
+//
+// v1 features: insert + backspace + delete, cursor motion (←/→, ^A/^B home,
+// ^E/^F end), history (↑/↓, persisted by the caller's array), kill/yank
+// (^K/^U/^W/^Y), ^L clear, ^R reverse-search, Tab completion (injected
+// candidate provider), multi-line continuation (Enter on an incomplete command
+// → PS2, via the injected `accept` predicate), ^C (discard line), ^D (EOF on
+// empty / delete-forward otherwise).
+//
+// Multi-line is accumulated a physical line at a time (prior lines aren't
+// re-edited in v1), so the editor only ever repaints ONE visual line — keeping
+// the redraw simple.
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+const isWordChar = (ch) => /[A-Za-z0-9_]/.test(ch);
+const commonPrefix = (strs) => {
+  if (strs.length === 0) return "";
+  let p = strs[0];
+  for (const s of strs) {
+    while (!s.startsWith(p)) p = p.slice(0, -1);
+    if (p === "") break;
+  }
+  return p;
+};
+
+export class Readline {
+  /**
+   * @param {{
+   *   write: (bytes: Uint8Array) => void,
+   *   prompt?: string | (() => string),
+   *   ps2?: string,
+   *   history?: string[],
+   *   accept?: (text: string) => boolean,   // is the buffer a complete command?
+   *   complete?: (text: string, cursor: number) =>
+   *     { start: number, end: number, candidates: string[] },
+   * }} opts
+   */
+  constructor(opts) {
+    this._write = opts.write;
+    this._prompt = opts.prompt ?? "$ ";
+    this._ps2 = opts.ps2 ?? "> ";
+    this._history = opts.history ?? [];
+    this._accept = opts.accept ?? (() => true);
+    this._complete = opts.complete ?? (() => ({ start: 0, end: 0, candidates: [] }));
+
+    this._line = "";
+    this._cursor = 0;
+    this._acc = []; // accepted-but-incomplete prior physical lines
+    this._kill = "";
+    this._histIdx = this._history.length;
+    this._draft = "";
+
+    // pending read() resolution + completed-line queue (tty-style)
+    /** @type {((v: string|null) => void)|null} */
+    this._resolver = null;
+    /** @type {(string|null)[]} */
+    this._queue = [];
+
+    // escape-sequence decoder state
+    this._esc = ""; // accumulated bytes after ESC
+
+    // reverse-search state
+    this._search = null; // { query, idx } when in ^R mode
+
+    this._active = false;
+  }
+
+  /** Begin (or continue) reading one command. Paints the prompt. */
+  read() {
+    if (this._queue.length > 0) return Promise.resolve(this._queue.shift());
+    if (!this._active) {
+      this._reset();
+      this._active = true;
+      this._paintPrompt();
+    }
+    return new Promise((resolve) => {
+      this._resolver = resolve;
+    });
+  }
+
+  /** Feed raw input bytes from the terminal. */
+  feed(bytes) {
+    for (const b of bytes) this._byte(b);
+  }
+
+  // ── internals ──────────────────────────────────────────────────────────
+
+  _reset() {
+    this._line = "";
+    this._cursor = 0;
+    this._acc = [];
+    this._histIdx = this._history.length;
+    this._draft = "";
+    this._search = null;
+  }
+
+  _emit(str) {
+    this._write(enc.encode(str));
+  }
+
+  _promptStr() {
+    if (this._acc.length > 0) return this._ps2;
+    return typeof this._prompt === "function" ? this._prompt() : this._prompt;
+  }
+
+  _paintPrompt() {
+    this._emit(this._promptStr());
+  }
+
+  /** Repaint the current visual line: CR, clear-to-end, prompt+line, then
+   * position the cursor. */
+  _repaint() {
+    if (this._search) return this._repaintSearch();
+    this._emit("\r\x1b[K" + this._promptStr() + this._line);
+    const back = this._line.length - this._cursor;
+    if (back > 0) this._emit(`\x1b[${back}D`);
+  }
+
+  _submit(value) {
+    this._active = false;
+    if (this._resolver) {
+      const r = this._resolver;
+      this._resolver = null;
+      r(value);
+    } else {
+      this._queue.push(value);
+    }
+  }
+
+  _byte(b) {
+    if (this._esc !== "") return this._escByte(b); // mid escape-sequence
+    // In reverse-search, route everything (incl. ESC, which cancels) to the
+    // search handler before the escape decoder can swallow it.
+    if (this._search) return this._searchByte(b);
+    if (b === 0x1b) return this._escByte(b); // start of an escape sequence
+    switch (b) {
+      case 0x0d: // CR
+      case 0x0a: // LF
+        return this._enter();
+      case 0x7f: // DEL
+      case 0x08: // ^H
+        return this._backspace();
+      case 0x03: // ^C
+        return this._interrupt();
+      case 0x04: // ^D
+        return this._eofOrDelete();
+      case 0x01: // ^A
+        return this._moveTo(0);
+      case 0x05: // ^E
+        return this._moveTo(this._line.length);
+      case 0x02: // ^B
+        return this._moveTo(this._cursor - 1);
+      case 0x06: // ^F
+        return this._moveTo(this._cursor + 1);
+      case 0x0b: // ^K kill to end
+        this._kill = this._line.slice(this._cursor);
+        this._line = this._line.slice(0, this._cursor);
+        return this._repaint();
+      case 0x15: // ^U kill to start
+        this._kill = this._line.slice(0, this._cursor);
+        this._line = this._line.slice(this._cursor);
+        this._cursor = 0;
+        return this._repaint();
+      case 0x17: // ^W kill word back
+        return this._killWord();
+      case 0x19: // ^Y yank
+        return this._insert(this._kill);
+      case 0x0c: // ^L clear screen
+        this._emit("\x1b[2J\x1b[H");
+        return this._repaint();
+      case 0x12: // ^R reverse search
+        return this._startSearch();
+      case 0x09: // Tab
+        return this._tab();
+      default:
+        if (b >= 0x20) return this._insert(String.fromCharCode(b));
+    }
+  }
+
+  _escByte(b) {
+    if (b === 0x1b) {
+      this._esc = "\x1b";
+      return;
+    }
+    this._esc += String.fromCharCode(b);
+    // Wait for an introducer then a final byte.
+    if (this._esc === "\x1b[" || this._esc === "\x1bO") return;
+    const seq = this._esc;
+    const final = String.fromCharCode(b);
+    if (/[A-Za-z~]/.test(final)) {
+      this._esc = "";
+      this._escSeq(seq);
+    } else if (this._esc.length > 6) {
+      this._esc = ""; // give up on a runaway sequence
+    }
+  }
+
+  _escSeq(seq) {
+    switch (seq) {
+      case "\x1b[A":
+      case "\x1bOA":
+        return this._history0(-1); // up
+      case "\x1b[B":
+      case "\x1bOB":
+        return this._history0(1); // down
+      case "\x1b[C":
+      case "\x1bOC":
+        return this._moveTo(this._cursor + 1); // right
+      case "\x1b[D":
+      case "\x1bOD":
+        return this._moveTo(this._cursor - 1); // left
+      case "\x1b[H":
+      case "\x1bOH":
+        return this._moveTo(0);
+      case "\x1b[F":
+      case "\x1bOF":
+        return this._moveTo(this._line.length);
+      case "\x1b[3~":
+        return this._deleteForward();
+    }
+  }
+
+  _moveTo(pos) {
+    this._cursor = Math.max(0, Math.min(this._line.length, pos));
+    this._repaint();
+  }
+
+  _insert(str) {
+    if (!str) return;
+    this._line = this._line.slice(0, this._cursor) + str + this._line.slice(this._cursor);
+    this._cursor += str.length;
+    this._repaint();
+  }
+
+  _backspace() {
+    if (this._cursor === 0) return;
+    this._line = this._line.slice(0, this._cursor - 1) + this._line.slice(this._cursor);
+    this._cursor--;
+    this._repaint();
+  }
+
+  _deleteForward() {
+    if (this._cursor >= this._line.length) return;
+    this._line = this._line.slice(0, this._cursor) + this._line.slice(this._cursor + 1);
+    this._repaint();
+  }
+
+  _killWord() {
+    let i = this._cursor;
+    while (i > 0 && !isWordChar(this._line[i - 1])) i--;
+    while (i > 0 && isWordChar(this._line[i - 1])) i--;
+    this._kill = this._line.slice(i, this._cursor);
+    this._line = this._line.slice(0, i) + this._line.slice(this._cursor);
+    this._cursor = i;
+    this._repaint();
+  }
+
+  _enter() {
+    const full = [...this._acc, this._line].join("\n");
+    if (this._accept(full)) {
+      this._emit("\r\n");
+      if (full.trim() !== "") this._history.push(full);
+      this._submit(full);
+      return;
+    }
+    // Incomplete → continuation line.
+    this._acc.push(this._line);
+    this._line = "";
+    this._cursor = 0;
+    this._emit("\r\n");
+    this._paintPrompt();
+  }
+
+  _interrupt() {
+    this._emit("^C\r\n");
+    this._line = "";
+    this._cursor = 0;
+    this._acc = [];
+    this._histIdx = this._history.length;
+    this._paintPrompt();
+  }
+
+  _eofOrDelete() {
+    if (this._line.length === 0 && this._acc.length === 0) {
+      this._emit("\r\n");
+      this._submit(null); // EOF
+      return;
+    }
+    this._deleteForward();
+  }
+
+  _history0(dir) {
+    if (this._history.length === 0) return;
+    if (this._histIdx === this._history.length) this._draft = this._line;
+    const next = this._histIdx + dir;
+    if (next < 0 || next > this._history.length) return;
+    this._histIdx = next;
+    this._line = next === this._history.length ? this._draft : this._history[next];
+    this._cursor = this._line.length;
+    this._repaint();
+  }
+
+  _tab() {
+    const { start, end, candidates } = this._complete(this._line, this._cursor);
+    if (!candidates || candidates.length === 0) return;
+    const fragment = this._line.slice(start, end);
+    if (candidates.length === 1) {
+      this._replaceRange(start, end, candidates[0] + " ");
+      return;
+    }
+    const lcp = commonPrefix(candidates);
+    if (lcp.length > fragment.length) {
+      this._replaceRange(start, end, lcp);
+    } else {
+      this._emit("\r\n" + candidates.join("  ") + "\r\n");
+      this._repaint();
+    }
+  }
+
+  _replaceRange(start, end, text) {
+    this._line = this._line.slice(0, start) + text + this._line.slice(end);
+    this._cursor = start + text.length;
+    this._repaint();
+  }
+
+  // ── reverse search (^R) ────────────────────────────────────────────────
+
+  _startSearch() {
+    this._search = { query: "", idx: this._history.length - 1 };
+    this._searchFind(this._history.length - 1);
+    this._repaintSearch();
+  }
+
+  _searchFind(from) {
+    const q = this._search.query;
+    for (let i = from; i >= 0; i--) {
+      if (this._history[i].includes(q)) {
+        this._search.idx = i;
+        this._line = this._history[i];
+        this._cursor = this._line.length;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  _repaintSearch() {
+    const match = this._search.idx >= 0 ? this._line : "";
+    this._emit(`\r\x1b[K(reverse-i-search)\`${this._search.query}': ${match}`);
+  }
+
+  _searchByte(b) {
+    if (b === 0x12) {
+      // ^R again → next older match
+      this._searchFind(this._search.idx - 1);
+      return this._repaintSearch();
+    }
+    if (b === 0x0d || b === 0x0a) {
+      // accept the match into the editor
+      this._search = null;
+      return this._enter();
+    }
+    if (b === 0x07 || b === 0x1b || b === 0x03) {
+      // ^G / ESC / ^C → cancel
+      this._search = null;
+      this._line = "";
+      this._cursor = 0;
+      return this._repaint();
+    }
+    if (b === 0x7f || b === 0x08) {
+      this._search.query = this._search.query.slice(0, -1);
+      this._searchFind(this._history.length - 1);
+      return this._repaintSearch();
+    }
+    if (b >= 0x20) {
+      this._search.query += String.fromCharCode(b);
+      this._searchFind(this._history.length - 1);
+      return this._repaintSearch();
+    }
+  }
+}
+
+/** Convenience factory. */
+export function createReadline(opts) {
+  return new Readline(opts);
+}
+
+/** Decode a Uint8Array of editor output (handy for tests). */
+export function decodeEcho(bytes) {
+  return dec.decode(bytes);
+}

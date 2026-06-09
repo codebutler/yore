@@ -9,6 +9,8 @@
     "ai":                        "6.0.0",
     "zod":                       "4.0.5",
     "@tanstack/table-core":      "8.21.3",
+    "web-tree-sitter":           "0.26.9",
+    "tree-sitter-bash":          "0.25.1",
     "marked":                    "18.0.4",
     "mespeak":                   "2.0.2",
     "pdfjs-dist":                "5.7.284",

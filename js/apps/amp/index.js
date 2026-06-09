@@ -20,8 +20,9 @@ import { tooltip } from "../../tooltip.js";
 //      CLUSTER CHROME rules that target light-DOM window elements OUTSIDE
 //      every shadow root (a shadow-adopted sheet can't reach a sibling of its
 //      host): the per-subordinate cb-close re-enable
-//      (`cb-window[group="amp"]:not([group-lead]) cb-close`) and the mobile
-//      Viz top-border (`html.mobile cb-window[app="amp"][title="Viz"]`).
+//      (`cb-window[group="amp"]:not([group-lead]) cb-close`), the lead's
+//      compact titlebar (`cb-window[app="amp"][group-lead] cb-titlebar`), and
+//      the mobile Viz top-border (`html.mobile cb-window[app="amp"][name="Viz"]`).
 // Kept as a promise; resolveAppSheets awaits the manifest copy.
 const styleSheet = importCss(import.meta.url, "./style.css");
 styleSheet

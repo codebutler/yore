@@ -1,0 +1,20 @@
+/* Terminal app — the xterm renderer fills the window body. Adopted into the
+   window's shadow root (mountWindow `styles`); xterm.css is adopted alongside
+   so the .xterm DOM xterm.open() creates inside the shadow is styled. */
+.cb-body-inner {
+  padding: 0;
+}
+
+.term-screen {
+  position: absolute;
+  inset: 0;
+  background: #14161a;
+}
+
+/* xterm sizes itself to the container; make sure it truly fills. */
+.term-screen .xterm,
+.term-screen .xterm-viewport,
+.term-screen .xterm-screen {
+  width: 100%;
+  height: 100%;
+}

@@ -102,6 +102,7 @@ import { manifest as calendarManifest } from "./apps/calendar/manifest.js";
 import { manifest as tasksManifest } from "./apps/tasks/manifest.js";
 import { manifest as cardsManifest } from "./apps/cards/manifest.js";
 import { manifest as internalsManifest } from "./apps/internals/manifest.js";
+import { manifest as terminalManifest } from "./apps/terminal/manifest.js";
 import { manifest as serverManifest } from "./apps/server/manifest.js";
 import { manifest as glyphsManifest } from "./apps/glyphs/manifest.js";
 import { manifest as settingsScreensaverManifest } from "./apps/settings-screensaver/manifest.js";
@@ -182,6 +183,7 @@ export const APPS = {
   tasks: tasksManifest,
   cards: cardsManifest,
   internals: internalsManifest,
+  terminal: terminalManifest,
   server: serverManifest,
   glyphs: glyphsManifest,
   "settings-screensaver": settingsScreensaverManifest,

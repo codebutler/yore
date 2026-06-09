@@ -94,7 +94,15 @@ describe("serviceOnce drains the ring against a real server", () => {
     expect(v.type).toBe(P9.Rversion);
     expect(v.version).toBe(DOTL_VERSION);
 
-    const a = await rpc({ type: P9.Tattach, tag: 1, fid: 1, afid: NOFID, uname: "e", aname: "/", n_uname: 0 });
+    const a = await rpc({
+      type: P9.Tattach,
+      tag: 1,
+      fid: 1,
+      afid: NOFID,
+      uname: "e",
+      aname: "/",
+      n_uname: 0,
+    });
     expect(a.type).toBe(P9.Rattach);
     expect(a.qid.type & QT.DIR).toBe(QT.DIR);
 
@@ -108,10 +116,24 @@ describe("serviceOnce drains the ring against a real server", () => {
   });
 
   test("a write through the ring lands in the VFS", async () => {
-    await rpc({ type: P9.Tattach, tag: 1, fid: 1, afid: NOFID, uname: "e", aname: "/", n_uname: 0 });
+    await rpc({
+      type: P9.Tattach,
+      tag: 1,
+      fid: 1,
+      afid: NOFID,
+      uname: "e",
+      aname: "/",
+      n_uname: 0,
+    });
     await rpc({ type: P9.Twalk, tag: 2, fid: 1, newfid: 2, wnames: ["Home", "hi.txt"] });
     await rpc({ type: P9.Tlopen, tag: 3, fid: 2, flags: 0 });
-    const w = await rpc({ type: P9.Twrite, tag: 4, fid: 2, offset: 0, data: new TextEncoder().encode("HELLO") });
+    const w = await rpc({
+      type: P9.Twrite,
+      tag: 4,
+      fid: 2,
+      offset: 0,
+      data: new TextEncoder().encode("HELLO"),
+    });
     expect(w.type).toBe(P9.Rwrite);
     const blob = await vfs.readBlob("/Home/hi.txt");
     expect(dec(new Uint8Array(await blob.arrayBuffer()))).toBe("HELLO");
@@ -119,8 +141,28 @@ describe("serviceOnce drains the ring against a real server", () => {
 
   test("concurrent requests in distinct slots drain in one serviceOnce", async () => {
     // Post two independent attaches (different fids) before servicing.
-    const i1 = ring.clientPost(encode({ type: P9.Tattach, tag: 10, fid: 1, afid: NOFID, uname: "a", aname: "/", n_uname: 0 }));
-    const i2 = ring.clientPost(encode({ type: P9.Tattach, tag: 11, fid: 2, afid: NOFID, uname: "b", aname: "/", n_uname: 0 }));
+    const i1 = ring.clientPost(
+      encode({
+        type: P9.Tattach,
+        tag: 10,
+        fid: 1,
+        afid: NOFID,
+        uname: "a",
+        aname: "/",
+        n_uname: 0,
+      }),
+    );
+    const i2 = ring.clientPost(
+      encode({
+        type: P9.Tattach,
+        tag: 11,
+        fid: 2,
+        afid: NOFID,
+        uname: "b",
+        aname: "/",
+        n_uname: 0,
+      }),
+    );
     expect(i1).not.toBe(i2);
     const drained = await transport.serviceOnce();
     expect(drained).toBe(2);
@@ -133,7 +175,15 @@ describe("serviceOnce drains the ring against a real server", () => {
   });
 
   test("an errored op replies Rlerror without disturbing the ring", async () => {
-    await rpc({ type: P9.Tattach, tag: 1, fid: 1, afid: NOFID, uname: "e", aname: "/", n_uname: 0 });
+    await rpc({
+      type: P9.Tattach,
+      tag: 1,
+      fid: 1,
+      afid: NOFID,
+      uname: "e",
+      aname: "/",
+      n_uname: 0,
+    });
     const r = await rpc({ type: P9.Twalk, tag: 2, fid: 1, newfid: 2, wnames: ["ghost"] });
     expect(r.type).toBe(P9.Rlerror);
     // Ring still works afterwards.

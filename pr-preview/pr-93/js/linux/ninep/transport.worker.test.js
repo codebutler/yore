@@ -21,7 +21,10 @@ beforeAll(async () => {
     worker.onmessage = (e) => {
       if (e.data === "ready") resolve();
     };
-    worker.postMessage({ buffer: ring.buffer, seed: { Home: { "hi.txt": "hello", Docs: { "a.md": "# A" } } } });
+    worker.postMessage({
+      buffer: ring.buffer,
+      seed: { Home: { "hi.txt": "hello", Docs: { "a.md": "# A" } } },
+    });
   });
 });
 
@@ -38,7 +41,15 @@ test("version + attach over the live ring", () => {
   const v = rpc({ type: P9.Tversion, tag: NOTAG, msize: 65536, version: DOTL_VERSION });
   expect(v.type).toBe(P9.Rversion);
   expect(v.version).toBe(DOTL_VERSION);
-  const a = rpc({ type: P9.Tattach, tag: 1, fid: 1, afid: NOFID, uname: "eric", aname: "/", n_uname: 0 });
+  const a = rpc({
+    type: P9.Tattach,
+    tag: 1,
+    fid: 1,
+    afid: NOFID,
+    uname: "eric",
+    aname: "/",
+    n_uname: 0,
+  });
   expect(a.type).toBe(P9.Rattach);
   expect(a.qid.type & QT.DIR).toBe(QT.DIR);
 });
@@ -58,7 +69,13 @@ test("write through the ring is visible on a later read", () => {
   rpc({ type: P9.Tattach, tag: 1, fid: 1, afid: NOFID, uname: "eric", aname: "/", n_uname: 0 });
   rpc({ type: P9.Twalk, tag: 2, fid: 1, newfid: 3, wnames: ["Home", "hi.txt"] });
   rpc({ type: P9.Tlopen, tag: 3, fid: 3, flags: 0 });
-  const w = rpc({ type: P9.Twrite, tag: 4, fid: 3, offset: 0, data: new TextEncoder().encode("HELLO") });
+  const w = rpc({
+    type: P9.Twrite,
+    tag: 4,
+    fid: 3,
+    offset: 0,
+    data: new TextEncoder().encode("HELLO"),
+  });
   expect(w.type).toBe(P9.Rwrite);
   expect(w.count).toBe(5);
   // Re-open + read to confirm it persisted in the worker's VFS.

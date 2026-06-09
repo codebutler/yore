@@ -61,7 +61,9 @@ export function createNinePTransport(opts) {
     running = false;
   }
 
-  function stop() { running = false; }
+  function stop() {
+    running = false;
+  }
 
   return { serviceOnce, run, stop, ring };
 }

@@ -17,8 +17,17 @@
 // transport (SAB ring in the browser, a fake loopback in tests) feeds it.
 
 import {
-  P9, QT, DT, E, GETATTR_BASIC, DOTL_VERSION,
-  encode, decode, peekTag, makeQid, packDirent,
+  P9,
+  QT,
+  DT,
+  E,
+  GETATTR_BASIC,
+  DOTL_VERSION,
+  encode,
+  decode,
+  peekTag,
+  makeQid,
+  packDirent,
 } from "./protocol.js";
 
 // Linux V9FS_MAGIC, reported by Tstatfs.
@@ -32,10 +41,21 @@ const O_TRUNC = 0x200;
 // errors carry `.p9errno` directly; VFS errors carry `.code` (or a
 // "CODE: msg" string), matching js/vfs/index.js.
 const CODE_TO_ERRNO = {
-  EPERM: E.PERM, ENOENT: E.NOENT, EIO: E.IO, EBADF: E.BADF, EACCES: E.ACCES,
-  EEXIST: E.EXIST, EXDEV: E.XDEV, ENODEV: E.NODEV, ENOTDIR: E.NOTDIR,
-  EISDIR: E.ISDIR, EINVAL: E.INVAL, EROFS: E.ROFS, ENOTEMPTY: E.NOTEMPTY,
-  ENOSYS: E.NOSYS, ENAMETOOLONG: E.NAMETOOLONG,
+  EPERM: E.PERM,
+  ENOENT: E.NOENT,
+  EIO: E.IO,
+  EBADF: E.BADF,
+  EACCES: E.ACCES,
+  EEXIST: E.EXIST,
+  EXDEV: E.XDEV,
+  ENODEV: E.NODEV,
+  ENOTDIR: E.NOTDIR,
+  EISDIR: E.ISDIR,
+  EINVAL: E.INVAL,
+  EROFS: E.ROFS,
+  ENOTEMPTY: E.NOTEMPTY,
+  ENOSYS: E.NOSYS,
+  ENAMETOOLONG: E.NAMETOOLONG,
 };
 
 function p9err(errno) {
@@ -81,7 +101,10 @@ function concatBytes(arrs) {
   for (const a of arrs) n += a.length;
   const out = new Uint8Array(n);
   let o = 0;
-  for (const a of arrs) { out.set(a, o); o += a.length; }
+  for (const a of arrs) {
+    out.set(a, o);
+    o += a.length;
+  }
   return out;
 }
 
@@ -106,7 +129,10 @@ export function createNinePServer(opts) {
   function qidPathFor(inode) {
     const k = String(inode);
     let v = qidPaths.get(k);
-    if (v == null) { v = qidSeq++; qidPaths.set(k, v); }
+    if (v == null) {
+      v = qidSeq++;
+      qidPaths.set(k, v);
+    }
     return v;
   }
 
@@ -135,7 +161,11 @@ export function createNinePServer(opts) {
     if (rec.type === "folder") return 0;
     if (rec.type === "alias") return rec.target ? enc.encode(rec.target).length : 0;
     if (typeof rec.size === "number") return rec.size;
-    try { return (await vfs.readBlob(rec.path)).size; } catch { return 0; }
+    try {
+      return (await vfs.readBlob(rec.path)).size;
+    } catch {
+      return 0;
+    }
   }
 
   async function readBytes(path) {
@@ -225,12 +255,27 @@ export function createNinePServer(opts) {
         const sec = Math.floor(ms / 1000);
         const nsec = (ms % 1000) * 1_000_000;
         return {
-          type: P9.Rgetattr, valid: GETATTR_BASIC, qid: qidOf(rec),
-          mode: modeOf(rec), uid, gid, nlink: rec.type === "folder" ? 2 : 1, rdev: 0,
-          size, blksize: 4096, blocks: Math.ceil(size / 512),
-          atime_sec: sec, atime_nsec: nsec, mtime_sec: sec, mtime_nsec: nsec,
-          ctime_sec: sec, ctime_nsec: nsec, btime_sec: 0, btime_nsec: 0,
-          gen: 0, data_version: 0,
+          type: P9.Rgetattr,
+          valid: GETATTR_BASIC,
+          qid: qidOf(rec),
+          mode: modeOf(rec),
+          uid,
+          gid,
+          nlink: rec.type === "folder" ? 2 : 1,
+          rdev: 0,
+          size,
+          blksize: 4096,
+          blocks: Math.ceil(size / 512),
+          atime_sec: sec,
+          atime_nsec: nsec,
+          mtime_sec: sec,
+          mtime_nsec: nsec,
+          ctime_sec: sec,
+          ctime_nsec: nsec,
+          btime_sec: 0,
+          btime_nsec: 0,
+          gen: 0,
+          data_version: 0,
         };
       }
 
@@ -255,8 +300,12 @@ export function createNinePServer(opts) {
         if (!rec) throw p9err(E.NOENT);
         // Honor O_TRUNC: empty the file on open (what `>` redirection does).
         // Best-effort — a read-only target just stays as-is.
-        if ((m.flags & O_TRUNC) && rec.type !== "folder") {
-          try { await writeBytes(f.path, new Uint8Array(0)); } catch { /* RO / device */ }
+        if (m.flags & O_TRUNC && rec.type !== "folder") {
+          try {
+            await writeBytes(f.path, new Uint8Array(0));
+          } catch {
+            /* RO / device */
+          }
         }
         f.opened = true;
         f.dirents = rec.type === "folder" ? await loadDirents(f.path) : null;
@@ -371,9 +420,16 @@ export function createNinePServer(opts) {
       case P9.Tstatfs: {
         getFid(m.fid);
         return {
-          type: P9.Rstatfs, fstype: V9FS_MAGIC, bsize: 4096,
-          blocks: 1 << 20, bfree: 1 << 20, bavail: 1 << 20,
-          files: 1 << 16, ffree: 1 << 16, fsid: 0, namelen: 255,
+          type: P9.Rstatfs,
+          fstype: V9FS_MAGIC,
+          bsize: 4096,
+          blocks: 1 << 20,
+          bfree: 1 << 20,
+          bavail: 1 << 20,
+          files: 1 << 16,
+          ffree: 1 << 16,
+          fsid: 0,
+          namelen: 255,
         };
       }
 
@@ -414,7 +470,11 @@ export function createNinePServer(opts) {
 
   return {
     handle,
-    get msize() { return msize; },
-    stats() { return { fids: fids.size, qids: qidPaths.size }; },
+    get msize() {
+      return msize;
+    },
+    stats() {
+      return { fids: fids.size, qids: qidPaths.size };
+    },
   };
 }

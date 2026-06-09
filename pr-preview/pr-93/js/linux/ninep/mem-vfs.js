@@ -51,11 +51,21 @@ export class MemVfs {
     this._readOnly = (opts.readOnlyPrefixes || []).map(normalize);
     /** @type {Map<string, any>} node-by-id; folders carry a children Map(name→id) */
     this.nodes = new Map();
-    this.nodes.set(ROOT_ID, { id: ROOT_ID, type: "folder", name: "", children: new Map(), modifiedAt: this._tick() });
+    this.nodes.set(ROOT_ID, {
+      id: ROOT_ID,
+      type: "folder",
+      name: "",
+      children: new Map(),
+      modifiedAt: this._tick(),
+    });
   }
 
-  _tick() { return (this._clock += 1000); }
-  _id() { return "n" + ++this._seq; }
+  _tick() {
+    return (this._clock += 1000);
+  }
+  _id() {
+    return "n" + ++this._seq;
+  }
 
   /** Seed from a nested literal: string → byte file, object → folder. */
   static from(tree, opts) {
@@ -90,8 +100,15 @@ export class MemVfs {
   }
 
   _record(node, path) {
-    const rec = { id: node.id, type: node.type, name: basename(path) || node.name, path: normalize(path), modifiedAt: node.modifiedAt };
-    if (node.type !== "folder" && node.type !== "alias") rec.size = node.bytes ? node.bytes.length : 0;
+    const rec = {
+      id: node.id,
+      type: node.type,
+      name: basename(path) || node.name,
+      path: normalize(path),
+      modifiedAt: node.modifiedAt,
+    };
+    if (node.type !== "folder" && node.type !== "alias")
+      rec.size = node.bytes ? node.bytes.length : 0;
     if (node.type === "alias") rec.target = node.target;
     if (node.mime) rec.mime = node.mime;
     return rec;
@@ -118,7 +135,13 @@ export class MemVfs {
       throw vfsError("EEXIST", path);
     }
     const parent = this._parentFolder(path);
-    const node = { id: this._id(), type: "folder", name: basename(path), children: new Map(), modifiedAt: this._tick() };
+    const node = {
+      id: this._id(),
+      type: "folder",
+      name: basename(path),
+      children: new Map(),
+      modifiedAt: this._tick(),
+    };
     this.nodes.set(node.id, node);
     parent.children.set(basename(path), node.id);
     return this._record(node, path);
@@ -178,7 +201,8 @@ export class MemVfs {
     this._assertWritable("write", path);
     // Convert a Blob payload into raw bytes (what we store internally).
     let bytes = record.bytes;
-    if (!bytes && record.blob instanceof Blob) bytes = new Uint8Array(await record.blob.arrayBuffer());
+    if (!bytes && record.blob instanceof Blob)
+      bytes = new Uint8Array(await record.blob.arrayBuffer());
     if (!bytes && typeof record.body === "string") bytes = enc.encode(record.body);
     return this._writeSync(path, { ...record, bytes });
   }

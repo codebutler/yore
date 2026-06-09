@@ -134,9 +134,15 @@ export function createCtlDevice(opts = {}) {
     },
 
     // Device nodes are synthetic — no persistent ids.
-    ownsId() { return false; },
-    async statById() { return null; },
-    async pathFor() { return null; },
+    ownsId() {
+      return false;
+    },
+    async statById() {
+      return null;
+    },
+    async pathFor() {
+      return null;
+    },
   };
 
   /**

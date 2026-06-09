@@ -21,19 +21,37 @@ const O_WRONLY = 0x1;
 function mountCtl(mem, ctl) {
   const ROOT = "/Ctl";
   const isCtl = (p) => p === ROOT || p.startsWith(ROOT + "/");
-  const toSub = (p) => { const s = p.slice(ROOT.length); return s === "" ? "/" : s; };
+  const toSub = (p) => {
+    const s = p.slice(ROOT.length);
+    return s === "" ? "/" : s;
+  };
   const toFull = (rec) => rec && { ...rec, path: ROOT + (rec.path === "/" ? "" : rec.path) };
   return {
-    async stat(p) { return isCtl(p) ? toFull(await ctl.stat(toSub(p))) : mem.stat(p); },
-    async list(p) { return isCtl(p) ? (await ctl.list(toSub(p))).map(toFull) : mem.list(p); },
-    async readBlob(p) { return isCtl(p) ? ctl.readBlob(toSub(p)) : mem.readBlob(p); },
+    async stat(p) {
+      return isCtl(p) ? toFull(await ctl.stat(toSub(p))) : mem.stat(p);
+    },
+    async list(p) {
+      return isCtl(p) ? (await ctl.list(toSub(p))).map(toFull) : mem.list(p);
+    },
+    async readBlob(p) {
+      return isCtl(p) ? ctl.readBlob(toSub(p)) : mem.readBlob(p);
+    },
     async write(p, rec) {
-      if (isCtl(p)) { await ctl.write(toSub(p), rec); return toFull({ type: "device", path: toSub(p) }); }
+      if (isCtl(p)) {
+        await ctl.write(toSub(p), rec);
+        return toFull({ type: "device", path: toSub(p) });
+      }
       return mem.write(p, rec);
     },
-    async mkdir(p, o) { return mem.mkdir(p, o); },
-    async remove(p) { return mem.remove(p); },
-    async move(a, b) { return mem.move(a, b); },
+    async mkdir(p, o) {
+      return mem.mkdir(p, o);
+    },
+    async remove(p) {
+      return mem.remove(p);
+    },
+    async move(a, b) {
+      return mem.move(a, b);
+    },
   };
 }
 
@@ -47,16 +65,21 @@ beforeEach(() => {
     openPath: (p) => calls.path.push(p),
     isAppId: (s) => /^[a-z][a-z0-9]*$/.test(s),
     getClipboard: () => clipboard,
-    setClipboard: (s) => { clipboard = s; },
+    setClipboard: (s) => {
+      clipboard = s;
+    },
     notify: (s) => calls.notify.push(s),
   });
   const vfs = mountCtl(MemVfs.from({ Home: {} }), dev.backend);
   srv = createNinePServer({ vfs });
   c = (() => {
-    let tag = 0, fid = 1;
+    let tag = 0,
+      fid = 1;
     return {
       fid: () => fid++,
-      async rpc(msg) { return decode(await srv.handle(encode({ tag: ++tag, ...msg }))); },
+      async rpc(msg) {
+        return decode(await srv.handle(encode({ tag: ++tag, ...msg })));
+      },
     };
   })();
 });
@@ -96,7 +119,12 @@ describe("/Ctl over 9P", () => {
     const root = await mount();
     const { fid } = await walk(root, ["Ctl", "open"]);
     await c.rpc({ type: P9.Tlopen, fid, flags: O_WRONLY | O_TRUNC });
-    const w = await c.rpc({ type: P9.Twrite, fid, offset: 0, data: new TextEncoder().encode("calc\n") });
+    const w = await c.rpc({
+      type: P9.Twrite,
+      fid,
+      offset: 0,
+      data: new TextEncoder().encode("calc\n"),
+    });
     expect(w.type).toBe(P9.Rwrite);
     expect(calls.open).toEqual(["calc"]);
     expect(calls.path).toEqual([]);
@@ -106,7 +134,12 @@ describe("/Ctl over 9P", () => {
     const root = await mount();
     const { fid } = await walk(root, ["Ctl", "open"]);
     await c.rpc({ type: P9.Tlopen, fid, flags: O_WRONLY | O_TRUNC });
-    await c.rpc({ type: P9.Twrite, fid, offset: 0, data: new TextEncoder().encode("/Home/notes.txt\n") });
+    await c.rpc({
+      type: P9.Twrite,
+      fid,
+      offset: 0,
+      data: new TextEncoder().encode("/Home/notes.txt\n"),
+    });
     expect(calls.path).toEqual(["/Home/notes.txt"]);
   });
 
@@ -123,7 +156,12 @@ describe("/Ctl over 9P", () => {
     const root = await mount();
     const { fid } = await walk(root, ["Ctl", "notify"]);
     await c.rpc({ type: P9.Tlopen, fid, flags: O_WRONLY | O_TRUNC });
-    await c.rpc({ type: P9.Twrite, fid, offset: 0, data: new TextEncoder().encode("build done\n") });
+    await c.rpc({
+      type: P9.Twrite,
+      fid,
+      offset: 0,
+      data: new TextEncoder().encode("build done\n"),
+    });
     expect(calls.notify).toEqual(["build done"]);
   });
 });

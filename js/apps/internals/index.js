@@ -288,15 +288,16 @@ export function create() {
     }
   }
 
-  // Cooperative quit. The registry's proc.* tracking means kill catches
-  // everything anyway; this just hides the window and lets the auto-evict
-  // path drop the record.
+  // Cooperative quit. Unmount the live tab so its getProc resources (render
+  // intervals, observers, bus subs) are released — the narrowed maybeQuit
+  // then finds no live window / tray / visual and sweeps the record (the
+  // registry removes the window itself, so we don't touch it here). The
+  // module-level proc targets the live record, so the next launch is clean.
   function onQuit() {
     if (tabController) {
       tabController.unmount();
       tabController = null;
     }
-    if (win) hideWindowGroup(win);
   }
 
   function buildBody() {

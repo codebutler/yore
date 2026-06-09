@@ -427,6 +427,10 @@ async function buildWindow() {
     minWidth: "content",
     minHeight: "content",
     isolated: true,
+    // Tray-resident: × hides the buddy list so Buzz stays signed on in the
+    // background (re-show via the tray icon). Quit fully signs off. Per-peer
+    // IM / chat windows tear themselves down on close (issue #90).
+    onClose: hide,
     styles: [styleSheet],
     body: () => loadTemplate("js/apps/buzz/template.html", "tpl-buzz-buddy-list"),
     setup: (_win, contentRoot) => {

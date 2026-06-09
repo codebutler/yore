@@ -58,6 +58,10 @@ export function create() {
       label: "Mail",
       minimized: true,
       isolated: true,
+      // Tray-resident: × hides so Mail keeps receiving in the background
+      // (and re-show is a cache hit, not a re-mount that would dup the bus
+      // listeners wired in wireUp). See issue #90.
+      onClose: hide,
       styles: [styleSheet, tableSheet],
       body: () => loadTemplate("js/apps/mail/template.html", "tpl-mail"),
       setup: wireUp,

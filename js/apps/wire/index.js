@@ -91,6 +91,9 @@ export function create() {
       minWidth: 580,
       minHeight: 380,
       isolated: true,
+      // Tray-resident: × hides so the network + library + in-flight
+      // transfers persist in the background (issue #90).
+      onClose: hide,
       styles: [styleSheet, tableSheet],
       body: () => loadTemplate("js/apps/wire/template.html", "tpl-wire-main"),
       setup: wireUp,

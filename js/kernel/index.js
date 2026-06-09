@@ -34,8 +34,14 @@ export function createKernel(opts = {}) {
   const procs = new Map();
   /** @type {Map<string, (ctx: object) => Promise<number>|number>} intrinsics */
   const builtins = new Map();
-  const wasiRunner = opts.wasiRunner ?? null;
+  let wasiRunner = opts.wasiRunner ?? null;
   const onChange = opts.onChange ?? (() => {});
+
+  /** Install/replace the WASI runner (the terminal sets this once the
+   * coreutils module + VFS bridge are ready). */
+  function setWasiRunner(fn) {
+    wasiRunner = fn;
+  }
 
   let nextPid = 1;
   let nextPgid = 1;
@@ -184,6 +190,7 @@ export function createKernel(opts = {}) {
   const api = {
     spawn,
     register,
+    setWasiRunner,
     hasBuiltin,
     get,
     wait,

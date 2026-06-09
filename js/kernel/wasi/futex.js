@@ -107,7 +107,9 @@ export function decodeRequest(v) {
   const reqLen = v.ctrl[I_REQ_LEN];
   const offset = v.ctrl[I_ARG_OFF];
   const argLen = v.ctrl[I_ARG_LEN];
-  const path = dec.decode(v.data.subarray(0, reqLen));
+  // .slice (copy) not .subarray: TextDecoder rejects a SharedArrayBuffer-
+  // backed view in browsers.
+  const path = dec.decode(v.data.slice(0, reqLen));
   const writeData = op === OP.WRITE ? v.data.slice(reqLen, reqLen + argLen) : null;
   return { op, path, offset, argLen, writeData };
 }
@@ -244,9 +246,14 @@ export function createServicer(sab, vfs, opts = {}) {
   let stdinEof = false;
 
   async function service() {
-    const req = decodeRequest(v);
+    // Acquire barrier: pairs with the worker's Atomics.store(TURN) release so
+    // the request bytes it wrote to the SAB are visible here. Without this the
+    // postMessage('go') alone doesn't order the shared writes — a real-threads
+    // (browser) hazard that Bun's scheduling happens to hide.
+    Atomics.load(v.ctrl, I_TURN);
     let result = {};
     try {
+      const req = decodeRequest(v);
       switch (req.op) {
         case OP.READ_STDIN: {
           if (stdinBuf.length === 0 && !stdinEof) {

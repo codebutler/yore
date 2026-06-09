@@ -36,7 +36,7 @@ function loadPackages() {
  * Open an ash (sh.wasm) session. Returns the byte-duplex the renderer wires to.
  * The session duplex is identical to openSession()'s so the terminal app is
  * backend-agnostic — same { write, onData, resize, kill } shape.
- * @param {{ winsize?: { cols: number, rows: number } }} [opts]
+ * @param {{ winsize?: { cols: number, rows: number } }} [_opts]
  */
 export async function openShSession(_opts = {}) {
   const adapter = createVfsAdapter(vfs);

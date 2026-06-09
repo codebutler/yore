@@ -2,7 +2,7 @@
 
 **Shows:** Before/after of the terminal's new "ash (sh.wasm)" tab. Left: the original JS shell tab. Right: the ash tab with M2 external commands working — `echo`, `for`-loop (builtins), and `ls /Home` (external command routed through cb_spawn → OP.SPAWN → makeWorkerBinRunner).
 **Area:** js/apps/terminal/, js/kernel/wasi/, vendor/busybox/
-**Used in:** PR #95 · commit 93a56f9
+**Used in:** PR #95 (sh.wasm M2)
 **Captured:** 2026-06-09
 
 <table>

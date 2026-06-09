@@ -71,15 +71,17 @@ export class Readline {
     // reverse-search state
     this._search = null; // { query, idx } when in ^R mode
 
-    this._active = false;
+    this._started = false;
   }
 
-  /** Begin (or continue) reading one command. Paints the prompt. */
+  /** Read the next command. The editor maintains its line buffer continuously
+   * (so a whole pasted/queued chunk edits correctly across submits); read()
+   * just hands back the next finished line, painting only the first prompt. */
   read() {
     if (this._queue.length > 0) return Promise.resolve(this._queue.shift());
-    if (!this._active) {
+    if (!this._started) {
+      this._started = true;
       this._reset();
-      this._active = true;
       this._paintPrompt();
     }
     return new Promise((resolve) => {
@@ -125,8 +127,7 @@ export class Readline {
     if (back > 0) this._emit(`\x1b[${back}D`);
   }
 
-  _submit(value) {
-    this._active = false;
+  _deliver(value) {
     if (this._resolver) {
       const r = this._resolver;
       this._resolver = null;
@@ -269,7 +270,11 @@ export class Readline {
     if (this._accept(full)) {
       this._emit("\r\n");
       if (full.trim() !== "") this._history.push(full);
-      this._submit(full);
+      // Reset to a fresh line + paint the next prompt NOW, so any further
+      // bytes in the same feed edit the next command rather than this one.
+      this._reset();
+      this._deliver(full);
+      this._paintPrompt();
       return;
     }
     // Incomplete → continuation line.
@@ -292,7 +297,7 @@ export class Readline {
   _eofOrDelete() {
     if (this._line.length === 0 && this._acc.length === 0) {
       this._emit("\r\n");
-      this._submit(null); // EOF
+      this._deliver(null); // EOF
       return;
     }
     this._deleteForward();

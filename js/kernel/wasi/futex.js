@@ -60,6 +60,7 @@ export const OP = {
   MKDIR: 6,
   REMOVE: 7,
   READ_STDIN: 8, // blocking read of the process's stdin (argLen = max bytes)
+  SPAWN: 9, // spawn an external command (M2 cb_spawn host bridge, #91 option B)
 };
 
 /** Default data region: 1 MiB — comfortably larger than any single fd_read
@@ -142,6 +143,67 @@ export function decodeResponse(v) {
   };
 }
 
+// ── OP.SPAWN codec (pure, no Atomics) ───────────────────────────────────────
+// The argbuf is a NUL-separated list of argv strings (exactly the layout
+// cb_spawn.c produces: argc NUL-terminated strings packed end-to-end).
+// We can't use encodeRequest/decodeRequest for this because the argbuf may
+// contain embedded NULs (TextEncoder would silently truncate on the first one).
+
+/**
+ * Write a SPAWN request into the SAB. `argbufBytes` is the raw NUL-separated
+ * argv buffer produced by cb_spawn.c; `argc` is the number of strings in it.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @param {Uint8Array} argbufBytes
+ * @param {number} argc
+ */
+export function encodeSpawn(v, argbufBytes, argc) {
+  if (argbufBytes.length > v.capacity) throw new VfsError("EMSGSIZE", "<spawn>");
+  v.data.set(argbufBytes, 0);
+  v.ctrl[I_OP] = OP.SPAWN;
+  v.ctrl[I_REQ_LEN] = argbufBytes.length;
+  v.ctrl[I_ARG_LEN] = argc;
+  return v;
+}
+
+/**
+ * Decode a SPAWN request: returns `{ argv: string[] }`.
+ * Splits the NUL-separated argbuf back into individual argv strings.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @returns {{ argv: string[] }}
+ */
+export function decodeSpawn(v) {
+  const reqLen = v.ctrl[I_REQ_LEN];
+  const argc = v.ctrl[I_ARG_LEN];
+  const raw = v.data.slice(0, reqLen); // copy out of the SAB (SharedArrayBuffer → plain)
+  const argv = [];
+  let start = 0;
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === 0) {
+      argv.push(dec.decode(raw.slice(start, i)));
+      start = i + 1;
+      if (argv.length >= argc) break;
+    }
+  }
+  return { argv };
+}
+
+/**
+ * Write the SPAWN result (exit code) into the response fields.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @param {number} exitCode  0..255
+ */
+export function encodeSpawnResult(v, exitCode) {
+  v.ctrl[I_STATUS] = 0; // request succeeded (the exit code is the payload)
+  v.ctrl[I_WROTE] = exitCode; // exit code in I_WROTE (I_STATUS 0 = ok)
+  v.ctrl[I_RES_LEN] = 0;
+  return v;
+}
+
+/** Read the SPAWN result: exit code from I_WROTE (I_STATUS must be 0). */
+export function decodeSpawnResult(v) {
+  return v.ctrl[I_WROTE]; // exit code
+}
+
 // ── Worker side: the synchronous SyncVfs client ─────────────────────────────
 
 /**
@@ -221,6 +283,27 @@ export class SyncVfsClient {
     const { bytes } = this._round(OP.READ_STDIN, { argLen: want }, "<stdin>");
     return bytes;
   }
+
+  /**
+   * Blocking spawn: write the argbuf + argc into the SAB, hand off to the
+   * servicer, wait for the exit code. Called from the cb.spawn wasm import in
+   * the sh-worker (M2 #91 option B). Returns the exit code (0..255).
+   * @param {Uint8Array} argbufBytes  NUL-separated argv from cb_spawn.c
+   * @param {number} argc
+   * @returns {number} exit code
+   */
+  spawn(argbufBytes, argc) {
+    encodeSpawn(this._v, argbufBytes, argc);
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    const res = decodeResponse(this._v);
+    if (res.status !== 0) {
+      // Servicer reported an error (e.g. runner unavailable); treat as command-not-found
+      return 127;
+    }
+    return decodeSpawnResult(this._v);
+  }
 }
 
 // ── Servicer side: fulfils requests from an async VFS ───────────────────────
@@ -236,12 +319,16 @@ export class SyncVfsClient {
  *   stat: Function, list: Function, read: Function, write: Function,
  *   truncate: Function, mkdir: Function, remove: Function,
  * }} vfs  async (promise-returning) SyncVfs-shaped backing
- * @param {{ stdin?: () => Promise<Uint8Array|null> }} [opts]  stdin chunk
- *   reader (resolves null at EOF) — services the worker's blocking fd_read(0).
+ * @param {{
+ *   stdin?: () => Promise<Uint8Array|null>,
+ *   spawn?: (argv: string[]) => Promise<number>,
+ * }} [opts]  stdin chunk reader + spawn callback for M2 external commands.
+ *   `spawn(argv)` runs the command and resolves to the exit code.
  */
 export function createServicer(sab, vfs, opts = {}) {
   const v = viewsOf(sab);
   const readStdin = opts.stdin;
+  const doSpawn = opts.spawn;
   let stdinBuf = /** @type {Uint8Array} */ (new Uint8Array(0)); // leftover from a chunk > size
   let stdinEof = false;
 
@@ -289,6 +376,24 @@ export function createServicer(sab, vfs, opts = {}) {
         case OP.REMOVE:
           await vfs.remove(req.path);
           break;
+        case OP.SPAWN: {
+          // SPAWN is serviced asynchronously: the worker is parked in
+          // Atomics.wait while the applet runs on the main thread. When the
+          // applet exits, we write the exit code and wake the worker.
+          const { argv } = decodeSpawn(v);
+          let exitCode = 127;
+          if (doSpawn) {
+            try {
+              exitCode = await doSpawn(argv);
+            } catch (_) {
+              exitCode = 1;
+            }
+          }
+          encodeSpawnResult(v, exitCode);
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return; // skip the generic encodeResponse + wake below
+        }
         default:
           result = { status: ERRNO.EINVAL };
       }

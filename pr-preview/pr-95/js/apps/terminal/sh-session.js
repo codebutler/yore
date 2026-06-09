@@ -129,7 +129,17 @@ export async function openShSession(_opts = {}) {
     }
   };
   worker.onerror = (e) => {
-    emitData(enc.encode(`\r\n[sh-wasm error: ${e.message ?? e}]\r\n`));
+    // An ErrorEvent from a worker that fails to *load* (e.g. a module import
+    // blocked by COEP, or no SharedArrayBuffer) is often detail-less in
+    // Chromium — message/filename come back empty. Surface whatever we can and
+    // log the raw event + nested error so the console has the real cause.
+    const where = e?.filename ? ` (${e.filename}:${e.lineno ?? "?"}:${e.colno ?? "?"})` : "";
+    const detail =
+      e?.message ||
+      e?.error?.message ||
+      "worker failed to load — see console (usually a module/COEP/SharedArrayBuffer issue)";
+    console.error("[sh-session] sh-worker error event:", e, "nested error:", e?.error);
+    emitData(enc.encode(`\r\n[sh-wasm error: ${detail}${where}]\r\n`));
     worker.terminate();
   };
 

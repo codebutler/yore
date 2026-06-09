@@ -106,7 +106,18 @@ export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL
         else if (m.t === "err") ctx.stderr.write(m.b);
         else if (m.t === "exit") finish(m.code);
       };
-      worker.onerror = () => finish(1);
+      worker.onerror = (e) => {
+        // Don't swallow worker load/runtime failures silently — surface them to
+        // the terminal + console (a detail-less ErrorEvent usually means the
+        // module worker was blocked by COEP or there's no SharedArrayBuffer).
+        const detail =
+          e?.message ||
+          e?.error?.message ||
+          "worker failed to load — see console (usually a module/COEP/SharedArrayBuffer issue)";
+        console.error("[wasi] applet worker error:", applet, e, "nested:", e?.error);
+        ctx.stderr.write(enc.encode(`${applet}: worker error: ${detail}\n`));
+        finish(1);
+      };
       worker.postMessage({
         module: pkg.module,
         sab,

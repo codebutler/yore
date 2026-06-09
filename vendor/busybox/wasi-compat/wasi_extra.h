@@ -4,6 +4,9 @@
 #include <stdio.h>
 #include <sys/types.h>
 #include <signal.h>
+#ifndef F_DUPFD
+#define F_DUPFD 0
+#endif
 /* POSIX funcs/types wasi-libc omits — declared here, stubbed in wasi_stubs.c */
 FILE *popen(const char *, const char *);
 int   pclose(FILE *);

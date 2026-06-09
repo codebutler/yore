@@ -178,10 +178,15 @@ vendor/build.sh
         \`node_modules/\${p}/LICENSE\`,
         \`node_modules/\${p}/LICENSE.md\`,
         \`node_modules/\${p}/LICENSE.txt\`,
+        \`node_modules/\${p}/LICENSE-MIT\`,
+        \`node_modules/\${p}/LICENSE-APACHE\`,
       ];
-      const lf = candidates.find(c => fs.existsSync(c));
+      // Dual-licensed packages (e.g. 'MIT OR Apache-2.0') ship per-license
+      // files instead of a single LICENSE; concatenate every match so the
+      // attribution stays complete and the regen is deterministic.
+      const found = candidates.filter(c => fs.existsSync(c));
       const banner = '\\n'.repeat(2) + '='.repeat(64) + '\\nLicense for ' + p + '\\n' + '='.repeat(64) + '\\n\\n';
-      return banner + (lf ? fs.readFileSync(lf, 'utf8') : '(no LICENSE file shipped in package)');
+      return banner + (found.length ? found.map(c => fs.readFileSync(c, 'utf8')).join('\\n\\n') : '(no LICENSE file shipped in package)');
     }).join('');
     fs.writeFileSync('$subdir/LICENSE', licenses.trim() + '\\n');
   "

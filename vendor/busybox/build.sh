@@ -104,6 +104,9 @@ chmod +x "$WORK/wasi-cc" "$WORK/wasi-ld"
   -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/wasi_stubs.c"    -o "$WORK/wasi_stubs.o"
 "$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
   -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/wasi_sh_stubs.c" -o "$WORK/wasi_sh_stubs.o"
+# cb_spawn.c: sh.wasm host bridge for external command spawning (M2, #91 option B)
+"$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
+  -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/cb_spawn.c"      -o "$WORK/cb_spawn.o"
 
 # compile every configured .o, then hand-link (trylink is GNU-ld-shaped). The
 # applet code lives in per-dir lib.a; link the .o directly so the applet table
@@ -138,6 +141,8 @@ build_wasm "$HERE/busybox.wasm"
 # === sh.wasm — ash (a real shell) ============================================
 log "configuring sh.wasm (ash)"
 cp "$WORK/Config.src.orig" shell/Config.src   # ash enabled (default SH_IS_ASH)
+# apply the cb_spawn patch: routes ash's CMDUNKNOWN to the host spawn bridge (M2)
+patch -p1 < "$COMPAT/ash-cb-spawn.patch"
 make mrproper >/dev/null 2>&1
 make allnoconfig HOSTCC=gcc >/dev/null
 # pass 1: turn ash itself on so its sub-options + FEATURE_SH_MATH appear in .config
@@ -151,18 +156,26 @@ make silentoldconfig HOSTCC=gcc >/dev/null
 grep -q '^CONFIG_SHELL_ASH=y' .config || die "ash not enabled for sh.wasm"
 grep -q '^CONFIG_ASH_ECHO=y'  .config || die "ash builtins not enabled for sh.wasm"
 log "building sh.wasm"
-build_wasm "$HERE/sh.wasm" "$WORK/wasi_sh_stubs.o"
+# sh.wasm gets the cb_spawn.o bridge (imports cb.spawn from the JS host, M2)
+build_wasm "$HERE/sh.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/cb_spawn.o"
 
 cp "$SRC/LICENSE" "$HERE/LICENSE"
 printf '["awk","grep","sed"]\n' > "$HERE/applets.json"
 
-# sanity: imports must be wasi-only (else it won't instantiate under the shim)
-for w in "$HERE/busybox.wasm" "$HERE/sh.wasm"; do
-  node -e '
-    const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
-    const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1");
-    if (bad.length) { console.error("non-wasi imports in "+process.argv[1]+":", bad); process.exit(1); }
-  ' "$w" 2>/dev/null || log "warn: node unavailable to verify imports for $w"
-done
+# sanity: busybox.wasm must be wasi-only; sh.wasm additionally imports "cb"
+# (the cb.spawn host bridge for external command spawning, M2 #91 option B).
+node -e '
+  const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
+  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1");
+  if (bad.length) { console.error("non-wasi imports in "+process.argv[1]+":", bad); process.exit(1); }
+' "$HERE/busybox.wasm" 2>/dev/null || log "warn: node unavailable to verify imports for busybox.wasm"
+node -e '
+  const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
+  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&i.module!=="cb");
+  if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
+  const cbImps=WebAssembly.Module.imports(m).filter(i=>i.module==="cb");
+  if (!cbImps.length) { console.error("cb.spawn import missing in "+process.argv[1]); process.exit(1); }
+  console.log("sh.wasm cb imports:", cbImps.map(i=>i.name).join(", "));
+' "$HERE/sh.wasm" 2>/dev/null || log "warn: node unavailable to verify imports for sh.wasm"
 
 log "done — busybox.wasm $(wc -c < "$HERE/busybox.wasm") bytes; sh.wasm $(wc -c < "$HERE/sh.wasm") bytes"

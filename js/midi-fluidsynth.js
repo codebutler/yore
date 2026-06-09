@@ -15,11 +15,15 @@ const DEFAULT_SOUNDFONT_URL = "soundfonts/GeneralUser-GS.sf2";
 function getSoundFontUrl() {
   return storage.get("cb-soundfont", DEFAULT_SOUNDFONT_URL);
 }
-const LIBFLUIDSYNTH_URL =
-  "https://unpkg.com/js-synthesizer@1.13.0/externals/libfluidsynth-2.4.6.js";
-const JS_SYNTH_URL = "https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.js";
-const JS_SYNTH_WORKLET_URL =
-  "https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.worklet.js";
+const LIBFLUIDSYNTH_URL = new URL(
+  "../vendor/js-synthesizer/libfluidsynth-2.4.6.js",
+  import.meta.url,
+).href;
+const JS_SYNTH_URL = new URL("../vendor/js-synthesizer/js-synthesizer.js", import.meta.url).href;
+const JS_SYNTH_WORKLET_URL = new URL(
+  "../vendor/js-synthesizer/js-synthesizer.worklet.js",
+  import.meta.url,
+).href;
 
 export class FluidSynthBackend {
   constructor() {

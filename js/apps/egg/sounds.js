@@ -9,11 +9,8 @@ import { isMuted, getMasterVolume } from "../../audio.js";
 let TonePromise = null;
 function getTone() {
   if (TonePromise) return TonePromise;
-  const candidates = [
-    "https://esm.run/tone",
-    "https://esm.sh/tone",
-    "https://cdn.jsdelivr.net/npm/tone/+esm",
-  ];
+  // Vendored Tone.js (issue #72) — local bundle, no CDN.
+  const candidates = [new URL("../../../vendor/tone/tone.mjs", import.meta.url).href];
   TonePromise = (async () => {
     let lastErr;
     for (const url of candidates) {

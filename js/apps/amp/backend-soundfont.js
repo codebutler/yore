@@ -5,7 +5,10 @@
 
 import { getAudioCtx, loadScript } from "../../audio.js";
 
-const SOUNDFONT_PLAYER_URL = "https://unpkg.com/soundfont-player@0.12.0/dist/soundfont-player.js";
+const SOUNDFONT_PLAYER_URL = new URL(
+  "../../../vendor/soundfont-player/soundfont-player.js",
+  import.meta.url,
+).href;
 
 // 128-entry GM patch-number → soundfont-player filename map. Matches the
 // gleitz/midi-js-soundfonts/FluidR3_GM directory listing exactly.

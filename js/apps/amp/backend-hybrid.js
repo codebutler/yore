@@ -15,11 +15,16 @@ import { storage } from "../../app-state.js";
 
 const MAIN_SF_URL = "soundfonts/GeneralUser-GS.sf2";
 const CAT_SF_URL = "soundfonts/Meowsic-Cat.sf2";
-const LIBFLUIDSYNTH_URL =
-  "https://unpkg.com/js-synthesizer@1.13.0/externals/libfluidsynth-2.4.6.js";
-const JS_SYNTH_URL = "https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.js";
-const JS_SYNTH_WORKLET_URL =
-  "https://unpkg.com/js-synthesizer@1.13.0/dist/js-synthesizer.worklet.js";
+const LIBFLUIDSYNTH_URL = new URL(
+  "../../../vendor/js-synthesizer/libfluidsynth-2.4.6.js",
+  import.meta.url,
+).href;
+const JS_SYNTH_URL = new URL("../../../vendor/js-synthesizer/js-synthesizer.js", import.meta.url)
+  .href;
+const JS_SYNTH_WORKLET_URL = new URL(
+  "../../../vendor/js-synthesizer/js-synthesizer.worklet.js",
+  import.meta.url,
+).href;
 
 // GM voice programs: 52=Choir Aahs, 53=Voice Oohs, 54=Synth Voice,
 // 85=Lead 6 Voice. Strong (but not sufficient) signal — many MIDIs tag a

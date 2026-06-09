@@ -1,0 +1,162 @@
+// js/apps/terminal/sh-session.js — the ash (sh.wasm) session backend (M2).
+// Runs BusyBox ash as a real WASI process in a dedicated worker, backed by the
+// desktop VFS via the futex bridge. External commands (ls, grep, …) are routed
+// through the cb.spawn import → OP.SPAWN servicer → makeWorkerBinRunner, the
+// same applet runner the JS shell uses. Shape: same { write, onData, resize,
+// kill } duplex as openSession() so the terminal renderer is backend-agnostic.
+
+import { loadCoreutils, loadBusybox, makeWorkerBinRunner } from "../../kernel/wasi/coreutils.js";
+import { createSab, createServicer } from "../../kernel/wasi/futex.js";
+import * as vfs from "../../vfs/index.js";
+import { createVfsAdapter } from "./vfs-adapter.js";
+
+const enc = new TextEncoder();
+
+const SH_WASM_URL = new URL("../../../vendor/busybox/sh.wasm", import.meta.url);
+const SH_WORKER_URL = new URL("./sh-worker.js", import.meta.url);
+
+let shModulePromise = null;
+
+/** Compile sh.wasm once; subsequent calls return the cached Module. */
+function loadSh() {
+  return (shModulePromise ??= (async () => {
+    const bytes = await (await fetch(SH_WASM_URL)).arrayBuffer();
+    return WebAssembly.compile(bytes);
+  })());
+}
+
+/** Load coreutils+busybox packages once; used by the spawn callback. */
+let packagesPromise = null;
+
+function loadPackages() {
+  return (packagesPromise ??= Promise.all([loadCoreutils(), loadBusybox()]));
+}
+
+/**
+ * Open an ash (sh.wasm) session. Returns the byte-duplex the renderer wires to.
+ * The session duplex is identical to openSession()'s so the terminal app is
+ * backend-agnostic — same { write, onData, resize, kill } shape.
+ * @param {{ winsize?: { cols: number, rows: number } }} [opts]
+ */
+export async function openShSession(opts = {}) {
+  const adapter = createVfsAdapter(vfs);
+
+  // Load applet packages and sh.wasm in parallel — both are cached.
+  const [packages, shModule] = await Promise.all([loadPackages(), loadSh()]);
+
+  // Build the runner used by spawnApplet. Each ash tab gets its own runner
+  // instance pointing at the same packages + async VFS.
+  const runner = makeWorkerBinRunner({ packages, asyncVfs: adapter.sync });
+
+  // Output pipe: bytes from ash's stdout/stderr (or from spawned applets whose
+  // output is forwarded by the spawn servicer) flow here to the renderer.
+  const listeners = [];
+  function onData(cb) {
+    listeners.push(cb);
+  }
+  function emitData(bytes) {
+    for (const cb of listeners) cb(bytes);
+  }
+
+  // SAB + servicer for the sh worker. The servicer handles:
+  //   • VFS ops (the usual futex path)
+  //   • OP.READ_STDIN (blocking stdin for ash's read builtin)
+  //   • OP.SPAWN (external command dispatch — the M2 hook)
+  const sab = createSab();
+
+  // Stdin pipe: bytes typed in the terminal → pushed into the ash worker's
+  // BlockingStdin via OP.READ_STDIN. We buffer them in a queue so the
+  // OP.READ_STDIN servicer can drain them.
+  const stdinChunks = [];
+  let stdinEof = false;
+  let stdinWaiter = null; // resolve() from a pending readStdin promise
+  function pushStdin(bytes) {
+    if (stdinEof) return;
+    if (stdinWaiter) {
+      const resolve = stdinWaiter;
+      stdinWaiter = null;
+      resolve(bytes);
+    } else {
+      stdinChunks.push(bytes);
+    }
+  }
+  function stdinReader() {
+    if (stdinChunks.length) return Promise.resolve(stdinChunks.shift());
+    if (stdinEof) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      stdinWaiter = resolve;
+    });
+  }
+
+  // The spawn callback: given argv from ash's cb.spawn, run the applet via the
+  // worker-based bin runner. Stdio is wired to the terminal output (emitData).
+  // M2a: stdin is closed (EOF) — the applet reads nothing from terminal input.
+  async function spawnApplet(argv) {
+    const stdinPipe = { read: () => Promise.resolve(null) }; // EOF stdin (M2a)
+    const stdout = { write: (b) => emitData(b) };
+    const stderr = { write: (b) => emitData(b) };
+    const ctx = {
+      argv,
+      env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
+      cwd: "/Home",
+      stdin: stdinPipe,
+      stdout,
+      stderr,
+    };
+    try {
+      return await runner(ctx);
+    } catch (err) {
+      emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
+      return 1;
+    }
+  }
+
+  const servicer = createServicer(sab, adapter.sync, {
+    stdin: stdinReader,
+    spawn: spawnApplet,
+  });
+
+  const worker = new Worker(SH_WORKER_URL, { type: "module" });
+
+  let exitCode = null;
+
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.t === "go") servicer.service();
+    else if (m.t === "out") emitData(m.b);
+    else if (m.t === "err") emitData(m.b);
+    else if (m.t === "exit") {
+      exitCode = m.code;
+      emitData(enc.encode(`\r\n[ash exited ${m.code}]\r\n`));
+      worker.terminate();
+    }
+  };
+  worker.onerror = (e) => {
+    emitData(enc.encode(`\r\n[sh-wasm error: ${e.message ?? e}]\r\n`));
+    worker.terminate();
+  };
+
+  worker.postMessage({
+    module: shModule,
+    sab,
+    argv: ["sh"],
+    env: { HOME: "/Home", USER: "user", PS1: "$ ", PATH: "/bin", PWD: "/Home" },
+    cwd: "/Home",
+  });
+
+  return {
+    write: (bytes) => pushStdin(bytes),
+    onData,
+    resize: (_cols, _rows) => {
+      /* ash doesn't track COLUMNS/LINES from outside */
+    },
+    kill: () => {
+      stdinEof = true;
+      if (stdinWaiter) {
+        stdinWaiter(null);
+        stdinWaiter = null;
+      }
+      worker.terminate();
+    },
+  };
+}

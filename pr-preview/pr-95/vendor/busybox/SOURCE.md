@@ -109,16 +109,26 @@ instance. The state of play:
   (`echo`, `test`/`[`, `printf`, `read`, `cd`, `export`, `local`, …), `$(())`
   arithmetic, `for`/`while`/`until`/`if`/`case`, functions, aliases, variables +
   parameter expansion (`${x:-y}`, `${#x}`, …), globbing.
-- **Need the cb_spawn host bridge (M2)** — external commands (`ls`, `grep`),
-  pipelines, and `$(external_cmd)`. These are **fork-then-exec**: the child
-  immediately execs, discarding the forked state, so a host import that spawns a
-  fresh applet worker and wires stdio back handles them faithfully. `build.sh`
-  currently stubs `fork`/`execve`/`waitpid` to `ENOSYS`; M2 routes them.
+- **Work now (M2)** — **single foreground external commands** (`ls`, `grep`,
+  `cat`, `sed`, `awk`, …). The `cb_spawn` host bridge (`wasi-compat/cb_spawn.c`)
+  intercepts ash's `CMDUNKNOWN` case (the patch in `wasi-compat/ash-cb-spawn.patch`),
+  marshals `argv` into the futex SAB via `OP.SPAWN`, and the main-thread servicer
+  runs the applet via `makeWorkerBinRunner` (the same applet runner the JS shell
+  uses), wiring its stdio to the terminal. sh.wasm now imports `cb.spawn` in
+  addition to `wasi_snapshot_preview1`. The ash tab is available in the terminal's
+  "+" menu as "New Tab (ash / sh.wasm)".
+- **Not yet** — **pipelines** (`ls | grep x`) and `$(external_cmd)` substitutions.
+  `ash`'s `evalpipe()` forks each pipeline stage (uses `pipe()` stubs), and
+  subshell `$()` for externals needs both fork+exec; these fall through to 127 / error.
+  Single-command pipelines of externals are the next M2b step.
 - **Inherently limited** — **fork-without-exec**: `$(echo …)` and other
   `$(builtin)`, `(subshells)` running shell code, and shell functions in `$()`.
   These run *shell* code in a child sharing parent memory; wasm can't do that
   without re-execing a whole fresh ash with serialized state. This is exactly
   why the JS shell supervisor stays the default (#91, option B, §10.0).
+
+The import sanity check in `build.sh` allows the `cb` module for `sh.wasm`
+(busybox.wasm remains wasi-only).
 
 Not to be confused with **#74** (Terminal V2 — a real linux-wasm kernel); this
 is just "more tools on the V1 engine" (#91).

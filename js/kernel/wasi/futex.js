@@ -385,7 +385,7 @@ export function createServicer(sab, vfs, opts = {}) {
           if (doSpawn) {
             try {
               exitCode = await doSpawn(argv);
-            } catch (_) {
+            } catch {
               exitCode = 1;
             }
           }

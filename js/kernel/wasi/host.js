@@ -338,7 +338,10 @@ export function runWasi({
     new SinkStdout(onStdout ?? (() => {})),
     new SinkStdout(onStderr ?? (() => {})),
     new SyncVfsDir(syncVfs, "/", "/"), // absolute paths
-    new SyncVfsDir(syncVfs, joinVfs("/", cwd), "."), // cwd-relative paths
+    // cwd preopen named by its ABSOLUTE path so wasi-libc's longest-prefix
+    // matching routes "/Home/x" here and "/x" to the root preopen (naming it
+    // "." made libc treat absolute "/Home" as cwd-relative → "/Home/Home").
+    new SyncVfsDir(syncVfs, joinVfs("/", cwd), joinVfs("/", cwd)),
   ];
   const w = new WASI(argv, envPairs, fds, { debug: false });
   const inst = new WebAssembly.Instance(module, { wasi_snapshot_preview1: w.wasiImport });

@@ -1,8 +1,18 @@
 // @ts-nocheck
 import { test, expect, describe } from "bun:test";
 import {
-  P9, QT, DT, E, NOTAG, DOTL_VERSION,
-  encode, decode, peekTag, makeQid, packDirent, direntSize,
+  P9,
+  QT,
+  DT,
+  E,
+  NOTAG,
+  DOTL_VERSION,
+  encode,
+  decode,
+  peekTag,
+  makeQid,
+  packDirent,
+  direntSize,
 } from "./protocol.js";
 
 const enc = (s) => new TextEncoder().encode(s);
@@ -47,15 +57,33 @@ describe("framing", () => {
 
 describe("version / attach", () => {
   test("Tversion / Rversion round-trip", () => {
-    expect(roundtrip({ type: P9.Tversion, tag: NOTAG, msize: 65536, version: DOTL_VERSION }))
-      .toEqual({ type: P9.Tversion, tag: NOTAG, msize: 65536, version: DOTL_VERSION });
-    expect(roundtrip({ type: P9.Rversion, tag: NOTAG, msize: 8192, version: DOTL_VERSION }))
-      .toEqual({ type: P9.Rversion, tag: NOTAG, msize: 8192, version: DOTL_VERSION });
+    expect(
+      roundtrip({ type: P9.Tversion, tag: NOTAG, msize: 65536, version: DOTL_VERSION }),
+    ).toEqual({ type: P9.Tversion, tag: NOTAG, msize: 65536, version: DOTL_VERSION });
+    expect(
+      roundtrip({ type: P9.Rversion, tag: NOTAG, msize: 8192, version: DOTL_VERSION }),
+    ).toEqual({ type: P9.Rversion, tag: NOTAG, msize: 8192, version: DOTL_VERSION });
   });
 
   test("Tattach carries the dotL n_uname; Rattach carries a qid", () => {
-    const t = roundtrip({ type: P9.Tattach, tag: 1, fid: 1, afid: 0xffffffff, uname: "eric", aname: "/", n_uname: 0 });
-    expect(t).toEqual({ type: P9.Tattach, tag: 1, fid: 1, afid: 0xffffffff, uname: "eric", aname: "/", n_uname: 0 });
+    const t = roundtrip({
+      type: P9.Tattach,
+      tag: 1,
+      fid: 1,
+      afid: 0xffffffff,
+      uname: "eric",
+      aname: "/",
+      n_uname: 0,
+    });
+    expect(t).toEqual({
+      type: P9.Tattach,
+      tag: 1,
+      fid: 1,
+      afid: 0xffffffff,
+      uname: "eric",
+      aname: "/",
+      n_uname: 0,
+    });
     const q = makeQid(QT.DIR, 3, 1);
     expect(roundtrip({ type: P9.Rattach, tag: 1, qid: q }).qid).toEqual(q);
   });
@@ -64,7 +92,11 @@ describe("version / attach", () => {
 describe("qid encoding", () => {
   test("a qid is exactly 13 bytes: type[1] version[4] path[8]", () => {
     // Rattach body is just a qid → frame is 7 (header) + 13 = 20 bytes.
-    const bytes = encode({ type: P9.Rattach, tag: 0, qid: makeQid(QT.DIR, 0xaabbccdd, 0x0102030405) });
+    const bytes = encode({
+      type: P9.Rattach,
+      tag: 0,
+      qid: makeQid(QT.DIR, 0xaabbccdd, 0x0102030405),
+    });
     expect(bytes.length).toBe(20);
     const m = decode(bytes);
     expect(m.qid.type).toBe(QT.DIR);
@@ -75,8 +107,10 @@ describe("qid encoding", () => {
 
 describe("walk (variable-length name + qid arrays)", () => {
   test("Twalk names round-trip, including the empty (clone) walk", () => {
-    expect(roundtrip({ type: P9.Twalk, tag: 1, fid: 1, newfid: 2, wnames: ["Home", "notes.txt"] }).wnames)
-      .toEqual(["Home", "notes.txt"]);
+    expect(
+      roundtrip({ type: P9.Twalk, tag: 1, fid: 1, newfid: 2, wnames: ["Home", "notes.txt"] })
+        .wnames,
+    ).toEqual(["Home", "notes.txt"]);
     expect(roundtrip({ type: P9.Twalk, tag: 1, fid: 1, newfid: 2, wnames: [] }).wnames).toEqual([]);
   });
 
@@ -105,14 +139,28 @@ describe("read / write data blobs", () => {
 describe("getattr (the wide fixed struct)", () => {
   test("every field survives the round-trip", () => {
     const msg = {
-      type: P9.Rgetattr, tag: 1,
-      valid: 0x7ff, qid: makeQid(QT.FILE, 5, 99),
-      mode: 0o100644, uid: 0, gid: 0, nlink: 1, rdev: 0, size: 12345,
-      blksize: 4096, blocks: 25,
-      atime_sec: 1700000000, atime_nsec: 0,
-      mtime_sec: 1700000001, mtime_nsec: 500000000,
-      ctime_sec: 1700000002, ctime_nsec: 0,
-      btime_sec: 0, btime_nsec: 0, gen: 0, data_version: 0,
+      type: P9.Rgetattr,
+      tag: 1,
+      valid: 0x7ff,
+      qid: makeQid(QT.FILE, 5, 99),
+      mode: 0o100644,
+      uid: 0,
+      gid: 0,
+      nlink: 1,
+      rdev: 0,
+      size: 12345,
+      blksize: 4096,
+      blocks: 25,
+      atime_sec: 1700000000,
+      atime_nsec: 0,
+      mtime_sec: 1700000001,
+      mtime_nsec: 500000000,
+      ctime_sec: 1700000002,
+      ctime_nsec: 0,
+      btime_sec: 0,
+      btime_nsec: 0,
+      gen: 0,
+      data_version: 0,
     };
     expect(roundtrip(msg)).toEqual(msg);
   });
@@ -120,8 +168,11 @@ describe("getattr (the wide fixed struct)", () => {
 
 describe("Rlerror + errno table", () => {
   test("Rlerror carries a Linux errno", () => {
-    expect(roundtrip({ type: P9.Rlerror, tag: 9, ecode: E.ROFS }))
-      .toEqual({ type: P9.Rlerror, tag: 9, ecode: 30 });
+    expect(roundtrip({ type: P9.Rlerror, tag: 9, ecode: E.ROFS })).toEqual({
+      type: P9.Rlerror,
+      tag: 9,
+      ecode: 30,
+    });
     expect(E.NOENT).toBe(2);
     expect(E.ISDIR).toBe(21);
   });

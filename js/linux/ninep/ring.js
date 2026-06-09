@@ -90,10 +90,18 @@ export class Ring {
   }
 
   // ── offset helpers (i32 element indices) ──────────────────────────────
-  _reqWord(i, w) { return ((this._reqBase + i * this._reqStride) >> 2) + w; }
-  _repWord(i, w) { return ((this._repBase + i * this._repStride) >> 2) + w; }
-  _reqPayload(i) { return this._reqBase + i * this._reqStride + REQ_HDR_WORDS * 4; }
-  _repPayload(i) { return this._repBase + i * this._repStride + REP_HDR_WORDS * 4; }
+  _reqWord(i, w) {
+    return ((this._reqBase + i * this._reqStride) >> 2) + w;
+  }
+  _repWord(i, w) {
+    return ((this._repBase + i * this._repStride) >> 2) + w;
+  }
+  _reqPayload(i) {
+    return this._reqBase + i * this._reqStride + REQ_HDR_WORDS * 4;
+  }
+  _repPayload(i) {
+    return this._repBase + i * this._repStride + REP_HDR_WORDS * 4;
+  }
 
   // ── kernel (client) side ──────────────────────────────────────────────
 
@@ -113,7 +121,8 @@ export class Ring {
    * @param {Uint8Array} frame a full 9P request frame (carries its own tag)
    */
   clientPost(frame) {
-    if (frame.length > this.msize) throw new Error("9p ring: frame " + frame.length + " > msize " + this.msize);
+    if (frame.length > this.msize)
+      throw new Error("9p ring: frame " + frame.length + " > msize " + this.msize);
     const i = this._claim();
     if (i < 0) throw new Error("9p ring: no free slot");
     this.u8.set(frame, this._reqPayload(i));
@@ -160,7 +169,9 @@ export class Ring {
 
   // ── server side ───────────────────────────────────────────────────────
 
-  doorbell() { return Atomics.load(this.i32, H_DOORBELL); }
+  doorbell() {
+    return Atomics.load(this.i32, H_DOORBELL);
+  }
 
   /** Wait (async) until the doorbell advances past `prev`. */
   waitDoorbell(prev, timeout = 1000) {
@@ -171,7 +182,9 @@ export class Ring {
   serverScan() {
     const out = [];
     for (let i = 0; i < this.nslots; i++) {
-      if (Atomics.compareExchange(this.i32, this._reqWord(i, REQ_STATE), FILLED, INFLIGHT) === FILLED) {
+      if (
+        Atomics.compareExchange(this.i32, this._reqWord(i, REQ_STATE), FILLED, INFLIGHT) === FILLED
+      ) {
         out.push(i);
       }
     }

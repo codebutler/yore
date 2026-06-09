@@ -31,7 +31,14 @@ async function mount(c) {
   expect(v.version).toBe(DOTL_VERSION);
   expect(v.msize).toBeLessThanOrEqual(65536);
   const rootFid = c.fid();
-  const a = await c.rpc({ type: P9.Tattach, fid: rootFid, afid: NOFID, uname: "eric", aname: "/", n_uname: 0 });
+  const a = await c.rpc({
+    type: P9.Tattach,
+    fid: rootFid,
+    afid: NOFID,
+    uname: "eric",
+    aname: "/",
+    n_uname: 0,
+  });
   expect(a.type).toBe(P9.Rattach);
   expect(a.qid.type & QT.DIR).toBe(QT.DIR);
   return rootFid;
@@ -173,11 +180,23 @@ describe("write round-trips to the VFS", () => {
   test("Tlcreate makes a new file under a directory fid", async () => {
     const root = await mount(c);
     const { fid: homeFid } = await walk(c, root, ["Home"]);
-    const r = await c.rpc({ type: P9.Tlcreate, fid: homeFid, name: "new.txt", flags: 0, mode: 0o644, gid: 0 });
+    const r = await c.rpc({
+      type: P9.Tlcreate,
+      fid: homeFid,
+      name: "new.txt",
+      flags: 0,
+      mode: 0o644,
+      gid: 0,
+    });
     expect(r.type).toBe(P9.Rlcreate);
     expect(r.qid.type).toBe(QT.FILE);
     // fid now points at the new file → write goes there
-    await c.rpc({ type: P9.Twrite, fid: homeFid, offset: 0, data: new TextEncoder().encode("fresh") });
+    await c.rpc({
+      type: P9.Twrite,
+      fid: homeFid,
+      offset: 0,
+      data: new TextEncoder().encode("fresh"),
+    });
     const blob = await vfs.readBlob("/Home/new.txt");
     expect(dec(new Uint8Array(await blob.arrayBuffer()))).toBe("fresh");
   });
@@ -245,8 +264,10 @@ describe("mkdir / rename / remove", () => {
     const { fid: docsFid } = await walk(c, root, ["Home", "Docs"]);
     const r = await c.rpc({
       type: P9.Trenameat,
-      olddirfid: homeFid, oldname: "notes.txt",
-      newdirfid: docsFid, newname: "moved.txt",
+      olddirfid: homeFid,
+      oldname: "notes.txt",
+      newdirfid: docsFid,
+      newname: "moved.txt",
     });
     expect(r.type).toBe(P9.Rrenameat);
     expect(await vfs.stat("/Home/notes.txt")).toBeNull();
@@ -277,7 +298,13 @@ describe("symlink", () => {
   test("symlink + readlink round-trip via VFS aliases", async () => {
     const root = await mount(c);
     const { fid: homeFid } = await walk(c, root, ["Home"]);
-    const s = await c.rpc({ type: P9.Tsymlink, fid: homeFid, name: "link", symtgt: "/Home/notes.txt", gid: 0 });
+    const s = await c.rpc({
+      type: P9.Tsymlink,
+      fid: homeFid,
+      name: "link",
+      symtgt: "/Home/notes.txt",
+      gid: 0,
+    });
     expect(s.type).toBe(P9.Rsymlink);
     expect(s.qid.type & QT.SYMLINK).toBe(QT.SYMLINK);
     const { fid: linkFid } = await walk(c, root, ["Home", "link"]);
@@ -289,7 +316,10 @@ describe("symlink", () => {
 
 describe("error mapping", () => {
   test("writing under a read-only prefix → Rlerror EROFS", async () => {
-    vfs = MemVfs.from({ System: { "ro.txt": "locked" }, Home: {} }, { readOnlyPrefixes: ["/System"] });
+    vfs = MemVfs.from(
+      { System: { "ro.txt": "locked" }, Home: {} },
+      { readOnlyPrefixes: ["/System"] },
+    );
     srv = createNinePServer({ vfs });
     c = client(srv);
     const root = await mount(c);
@@ -316,7 +346,11 @@ describe("error mapping", () => {
 
 describe("reply tag echoing", () => {
   test("every reply carries the request's tag", async () => {
-    const reply = decode(await srv.handle(encode({ type: P9.Tversion, tag: 0x4242, msize: 4096, version: DOTL_VERSION })));
+    const reply = decode(
+      await srv.handle(
+        encode({ type: P9.Tversion, tag: 0x4242, msize: 4096, version: DOTL_VERSION }),
+      ),
+    );
     expect(reply.tag).toBe(0x4242);
   });
 });

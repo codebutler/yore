@@ -6,7 +6,12 @@ const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);
 const blobText = async (blob) => dec(new Uint8Array(await blob.arrayBuffer()));
 // A `file` record the way the 9P server writes one.
-const fileRecord = (s) => ({ type: "file", blob: new Blob([enc(s)]), mime: "application/octet-stream", size: enc(s).length });
+const fileRecord = (s) => ({
+  type: "file",
+  blob: new Blob([enc(s)]),
+  mime: "application/octet-stream",
+  size: enc(s).length,
+});
 
 describe("backend contract", () => {
   let dev;
@@ -18,7 +23,11 @@ describe("backend contract", () => {
 
   test("stat: root is a folder, nodes are devices, unknown is null", async () => {
     expect((await dev.backend.stat("/")).type).toBe("folder");
-    expect(await dev.backend.stat("/open")).toMatchObject({ type: "device", name: "open", size: 0 });
+    expect(await dev.backend.stat("/open")).toMatchObject({
+      type: "device",
+      name: "open",
+      size: 0,
+    });
     expect(await dev.backend.stat("/nope")).toBeNull();
   });
 
@@ -47,13 +56,21 @@ describe("backend contract", () => {
 
   test("write to a node without a write handler → EROFS; unknown → ENOENT", async () => {
     dev.registerDevice("/ro", { read: () => "x" });
-    await expect(dev.backend.write("/ro", fileRecord("y"))).rejects.toMatchObject({ code: "EROFS" });
-    await expect(dev.backend.write("/nope", fileRecord("y"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(dev.backend.write("/ro", fileRecord("y"))).rejects.toMatchObject({
+      code: "EROFS",
+    });
+    await expect(dev.backend.write("/nope", fileRecord("y"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
   });
 
   test("write decodes the record bytes and invokes the handler", async () => {
     let got = null;
-    dev.registerDevice("/sink", { write: (text) => { got = text; } });
+    dev.registerDevice("/sink", {
+      write: (text) => {
+        got = text;
+      },
+    });
     await dev.backend.write("/sink", fileRecord("hello\n"));
     expect(got).toBe("hello\n");
   });
@@ -70,7 +87,9 @@ describe("default desktop devices (injected seams)", () => {
       openPath: (p) => calls.path.push(p),
       isAppId: (s) => /^[a-z]+$/.test(s), // toy: lowercase word = app id
       getClipboard: () => clipboard,
-      setClipboard: (s) => { clipboard = s; },
+      setClipboard: (s) => {
+        clipboard = s;
+      },
       notify: (s) => calls.notify.push(s),
     });
   });

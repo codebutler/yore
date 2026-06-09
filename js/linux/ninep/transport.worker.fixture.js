@@ -14,7 +14,10 @@ self.onmessage = (e) => {
   const { buffer, seed } = e.data || {};
   if (!buffer) return;
   const vfs = MemVfs.from(seed || {});
-  const transport = createNinePTransport({ ring: Ring.attach(buffer), server: createNinePServer({ vfs }) });
+  const transport = createNinePTransport({
+    ring: Ring.attach(buffer),
+    server: createNinePServer({ vfs }),
+  });
   transport.run(); // loops on the doorbell via Atomics.waitAsync
   self.postMessage("ready");
 };

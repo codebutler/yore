@@ -1,0 +1,64 @@
+// Re-export surface for js/code-editor.js — a CodeMirror 6 setup for the
+// in-world-web page editors (Weave, Text). We assemble the extensions
+// ourselves (no basicSetup) to keep the feature set deliberate: editing,
+// history, multi-selection, and syntax highlighting.
+//
+// Host languages are the OFFICIAL grammars — @codemirror/lang-markdown (for
+// .md pages, with inline HTML) and @codemirror/lang-html (for .html pages,
+// with embedded CSS/JS). Wren is embedded into the <?wren …?> / <?=…?>
+// processing-instruction regions via parseMixed — the same mechanism lang-html
+// uses for <style>/<script> and lang-php uses for <?php ?>.
+//
+// Bundled (deps inlined) into vendor/codemirror/codemirror.mjs by
+// vendor/build.sh.
+
+export {
+  EditorState,
+  Compartment,
+  Prec,
+  // Used by y-codemirror.next (redirected here as its external @codemirror/state
+  // so the binding shares this one CM-state copy — see vendor/y-codemirror).
+  Facet,
+  Annotation,
+  EditorSelection,
+  RangeSet,
+} from "@codemirror/state";
+export {
+  EditorView,
+  keymap,
+  drawSelection,
+  dropCursor,
+  rectangularSelection,
+  crosshairCursor,
+  highlightActiveLine,
+  // Used by y-codemirror.next (redirected here as its external @codemirror/view).
+  ViewPlugin,
+  WidgetType,
+  Decoration,
+} from "@codemirror/view";
+export {
+  history,
+  historyKeymap,
+  defaultKeymap,
+  indentWithTab,
+  // Surface CM's history commands so the editor wrapper can expose
+  // canUndo/canRedo/undo/redo (the document-window menu reads them).
+  undo,
+  redo,
+  undoDepth,
+  redoDepth,
+} from "@codemirror/commands";
+export {
+  StreamLanguage,
+  LRLanguage,
+  Language,
+  LanguageSupport,
+  syntaxHighlighting,
+  HighlightStyle,
+  bracketMatching,
+  indentOnInput,
+} from "@codemirror/language";
+export { tags, Tag } from "@lezer/highlight";
+export { parseMixed } from "@lezer/common";
+export { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+export { html, htmlLanguage } from "@codemirror/lang-html";

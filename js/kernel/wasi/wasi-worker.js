@@ -13,6 +13,19 @@
 import { runWasi, BlockingStdin } from "./host.js";
 import { SyncVfsClient } from "./futex.js";
 
+// Surface uncaught worker faults (a COEP-blocked import that fails to *load*
+// this module can't be caught here — it reaches the main thread's
+// worker.onerror — but these catch runtime errors that would otherwise vanish).
+self.addEventListener("error", (e) => {
+  try {
+    const where = e.filename ? ` (${String(e.filename).split("/").pop()}:${e.lineno})` : "";
+    postMessage({
+      t: "err",
+      b: new TextEncoder().encode(`wasi-worker error: ${e.message || "(no message)"}${where}\n`),
+    });
+  } catch {}
+});
+
 self.onmessage = (e) => {
   const { module, sab, argv, env, cwd } = e.data;
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
@@ -30,7 +43,11 @@ self.onmessage = (e) => {
       onStderr: (b) => postMessage({ t: "err", b }),
     });
   } catch (err) {
-    postMessage({ t: "err", b: new TextEncoder().encode(`wasi: ${err?.message ?? err}\n`) });
+    console.error("[wasi-worker] runWasi threw:", err);
+    postMessage({
+      t: "err",
+      b: new TextEncoder().encode(`wasi: ${err?.stack ?? err?.message ?? err}\n`),
+    });
     code = 1;
   }
   postMessage({ t: "exit", code });

@@ -1,38 +1,39 @@
 #!/usr/bin/env bash
-# Build BusyBox's grep/sed/awk applets → a single wasm32-wasi multicall binary
-# (the terminal's Phase-3 text tools — grep/sed/awk are NOT part of uutils
-# coreutils, §14.2 of vendor/coreutils/SOURCE.md). Same shape as
-# coreutils.wasm: one `.wasm`, dispatched on argv (`busybox grep …`).
+# Build two wasm32-wasi multicall binaries from BusyBox 1.36.1, the terminal's
+# Phase-3 tools (#91), each dispatched on argv (`busybox grep …`) like
+# coreutils.wasm:
+#   - busybox.wasm — grep / sed / awk (the text tools, item #1)
+#   - sh.wasm      — ash (a real shell, item #2). REPL/builtins/arith/functions
+#                    work; external commands need the cb_spawn host bridge (M2).
 #
-# Self-contained-WASM subvendor (doom/wren/coreutils pattern): no build.json,
-# so vendor/build.sh skips it; the committed busybox.wasm runs as-is. You only
-# need the toolchain to REBUILD.
+# Self-contained-WASM subvendor (doom/wren/coreutils pattern): no build.json, so
+# vendor/build.sh skips it; the committed .wasm files run as-is. You only need
+# the toolchain to REBUILD.
 #
 # Toolchain (NOT in the default cloud container — install per session):
-#   - wasi-sdk 25 (clang 19 + wasi-sysroot + compiler-rt). Either set
-#     $WASI_SDK to an existing install, or this script downloads it to a cache.
-#   - host gcc + GNU make + bison (to build busybox's kconfig + usage tools).
+#   - wasi-sdk 25 (clang 19 + wasi-sysroot + compiler-rt). Set $WASI_SDK to an
+#     existing install, or this script downloads it to a temp cache.
+#   - host gcc + GNU make + bison.
 #
-# WASI is not Linux: it has no fork/exec, signals, termios, users/groups, or
-# real sockets. BusyBox assumes all of them, so the port is three pieces, all
-# committed under wasi-compat/ (the "patch" to upstream, like wren/wren_host.c):
-#   1. include/   — shim headers for the ~18 POSIX headers wasi-libc omits
-#                   (pwd.h, grp.h, termios.h, netdb.h, sys/wait.h, …): just
-#                   enough types/constants for libbb to COMPILE.
-#   2. wasi_extra.h — force-included into every TU; declares the POSIX funcs
-#                   wasi-libc omits (popen, sigaction, …) + completes signal.h.
-#   3. wasi_stubs.c — definitions for the few of those that grep/sed/awk
-#                   actually reach: popen/pclose (no subprocess → fail),
-#                   fchown (no ownership → no-op), mkstemp (real, for `sed -i`).
-# Plus wasm knobs: setjmp via `-mllvm -wasm-enable-sjlj` (awk longjmps; needs an
-# engine with the Exception-handling proposal — every modern browser), and the
-# wasi-libc `-D_WASI_EMULATED_*` shims (signal/mman/process-clocks/getpid) with
-# their `-l` libs. The shell applet is patched OUT (it needs real fork/exec).
+# WASI is not Linux (no fork/exec, signals, termios, users/groups, sockets), so
+# the BusyBox→WASI port lives under wasi-compat/ as the editable source (like
+# wren/wren_host.c):
+#   include/      — shim headers for the ~19 POSIX headers wasi-libc omits.
+#   wasi_extra.h  — force-included; declares the POSIX funcs wasi-libc omits +
+#                   completes <signal.h>.
+#   wasi_stubs.c  — defs grep/sed/awk reach (popen/pclose fail, fchown no-op,
+#                   mkstemp real for `sed -i`).
+#   wasi_sh_stubs.c — defs ash reaches (get*id/getppid/umask, dup2/pipe stubs,
+#                   sigaction/sigprocmask no-ops, getrlimit, and the fork/execve/
+#                   waitpid trio — M1 stubs that the cb_spawn host bridge will
+#                   route in M2).
+# Plus: setjmp via -mllvm -wasm-enable-sjlj (wasm exception-handling), the
+# -D_WASI_EMULATED_* libc shims, and a hand-rolled final link (BusyBox's
+# trylink is GNU-ld-shaped and emits an empty wasm under wasm-ld).
 #
 # Reproduce:  WASI_SDK=/path/to/wasi-sdk-25.0  vendor/busybox/build.sh
 set -euo pipefail
 
-BB_VER="1.36.1"          # git tag 1_36_1
 BB_TAG="1_36_1"
 WASI_SDK_VER="25"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -44,7 +45,7 @@ log() { printf '\033[1;36m[busybox]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[busybox]\033[0m %s\n' "$*" >&2; exit 1; }
 
 command -v make >/dev/null  || die "make missing"
-command -v bison >/dev/null || die "bison missing (busybox kconfig/usage tools need it)"
+command -v bison >/dev/null || die "bison missing"
 command -v gcc >/dev/null   || die "gcc missing (HOSTCC)"
 
 # --- locate or fetch wasi-sdk -------------------------------------------------
@@ -62,32 +63,20 @@ fi
 log "wasi-sdk: $("$WASI/bin/clang" --version | head -1)"
 
 # --- fetch busybox (busybox.net's TLS cert is expired → use github mirror) ----
-log "cloning busybox $BB_VER"
+log "cloning busybox (tag $BB_TAG)"
 git clone --depth 1 --branch "$BB_TAG" https://github.com/mirror/busybox "$WORK/busybox" 2>/dev/null
 SRC="$WORK/busybox"
 cd "$SRC"
+cp shell/Config.src "$WORK/Config.src.orig"   # pristine (ash enabled)
 
-# --- patch the shell applet OUT (the choice defaults to ash, which `select`s
-#     SHELL_ASH → ash.c, which needs real fork/exec). Edit the .src master;
-#     Config.in is generated from it. -------------------------------------------
-sed -i 's/^\tdefault SH_IS_ASH/\tdefault SH_IS_NONE/' shell/Config.src
-sed -i '/^[[:space:]]*select SHELL_ASH/d; /^[[:space:]]*select SHELL_HUSH/d' shell/Config.src
-
-# --- config: only awk/sed/grep + LFS (wasi off_t is 64-bit), shell NONE -------
-log "configuring (awk/sed/grep only)"
-make allnoconfig HOSTCC=gcc >/dev/null
-sed -i 's/^# CONFIG_AWK is not set/CONFIG_AWK=y/;  s/^# CONFIG_SED is not set/CONFIG_SED=y/' .config
-sed -i 's/^# CONFIG_GREP is not set/CONFIG_GREP=y/; s/^# CONFIG_LFS is not set/CONFIG_LFS=y/' .config
-sed -i 's|^CONFIG_EXTRA_LDLIBS=.*|CONFIG_EXTRA_LDLIBS="setjmp wasi-emulated-signal wasi-emulated-mman wasi-emulated-process-clocks wasi-emulated-getpid"|' .config
-make silentoldconfig HOSTCC=gcc >/dev/null
-grep -q '^CONFIG_SHELL_ASH=y' .config && die "ash still enabled — shell patch failed"
-
-# --- compiler/linker wrappers --------------------------------------------------
-# CC: wasi-sdk clang + the compat layer + wasm/wasi knobs, and strip the
-# GNU-ld-only link flags busybox passes that wasm-ld rejects (--start-group,
-# --sort-section, …; --gc-sections IS kept — wasm-ld supports it).
+# --- toolchain knobs ----------------------------------------------------------
 DEFS=(-D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_PROCESS_CLOCKS
       -D_WASI_EMULATED_GETPID -DSOCK_RAW=3 -DSOCK_RDM=4 -DSOCK_SEQPACKET=5)
+EMUL_LIBS=(-lsetjmp -lwasi-emulated-signal -lwasi-emulated-mman
+           -lwasi-emulated-process-clocks -lwasi-emulated-getpid)
+# CC: clang + compat + wasm/wasi knobs, stripping the GNU-ld-only link flags
+# busybox passes that wasm-ld rejects (--start-group, --sort-section, …;
+# --gc-sections IS kept — wasm-ld supports it).
 cat > "$WORK/wasi-cc" <<EOF
 #!/usr/bin/env bash
 args=()
@@ -101,8 +90,7 @@ exec "$WASI/bin/clang" -isystem "$COMPAT/include" -mllvm -wasm-enable-sjlj \
   ${DEFS[*]} -include "$COMPAT/wasi_extra.h" \
   -Wno-error=implicit-function-declaration -Wno-error=int-conversion "\${args[@]}"
 EOF
-# LD: busybox's per-dir `ld -r` combine hardcodes -nostdlib (a driver flag
-# wasm-ld rejects); drop it.
+# LD: busybox's per-dir `ld -r` combine hardcodes -nostdlib (a driver flag).
 cat > "$WORK/wasi-ld" <<EOF
 #!/usr/bin/env bash
 args=()
@@ -111,36 +99,83 @@ exec "$WASI/bin/wasm-ld" "\${args[@]}"
 EOF
 chmod +x "$WORK/wasi-cc" "$WORK/wasi-ld"
 
-# --- compile all objects (the final link is done by hand below: busybox's
-#     scripts/trylink is GNU-ld-shaped and produces an empty wasm) -------------
-log "compiling — a minute or two"
-make -j"$(nproc)" \
-  CC="$WORK/wasi-cc" LD="$WORK/wasi-ld" AR="$WASI/bin/llvm-ar" \
-  HOSTCC=gcc SKIP_STRIP=y busybox_unstripped >/dev/null 2>&1 || true  # trylink fails; objects are built
+# compile our compat stub objects
+"$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
+  -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/wasi_stubs.c"    -o "$WORK/wasi_stubs.o"
+"$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
+  -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/wasi_sh_stubs.c" -o "$WORK/wasi_sh_stubs.o"
+# cb_spawn.c: sh.wasm host bridge for external command spawning (M2, #91 option B)
+"$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
+  -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/cb_spawn.c"      -o "$WORK/cb_spawn.o"
 
-# --- our stubs + the final link -----------------------------------------------
-"$WASI/bin/clang" --target=wasm32-wasi -D_WASI_EMULATED_SIGNAL -O2 \
-  -c "$COMPAT/wasi_stubs.c" -o "$WORK/wasi_stubs.o"
+# compile every configured .o, then hand-link (trylink is GNU-ld-shaped). The
+# applet code lives in per-dir lib.a; link the .o directly so the applet table
+# pulls them in. gc-sections drops unused libbb; strip-all removes names.
+build_wasm() {  # $1=output  $2…=extra stub objects
+  local out="$1"; shift
+  make -j"$(nproc)" CC="$WORK/wasi-cc" LD="$WORK/wasi-ld" AR="$WASI/bin/llvm-ar" \
+    HOSTCC=gcc SKIP_STRIP=y busybox_unstripped >/dev/null 2>&1 || true  # trylink fails; objects built
+  mapfile -t OBJS < <(find . -name '*.o' ! -name 'built-in.o' ! -path './scripts/*' ! -name '.tmp_*' | sort)
+  "$WASI/bin/clang" -mllvm -wasm-enable-sjlj "${OBJS[@]}" "$WORK/wasi_stubs.o" "$@" \
+    "${EMUL_LIBS[@]}" -Wl,--gc-sections -Wl,--strip-all -o "$out"
+}
 
-log "linking busybox.wasm"
-# All real objects (busybox emits per-applet .o into lib.a/built-in.o; link the
-# .o directly so the applet table pulls grep/sed/awk in). gc-sections drops the
-# unused libbb (networking/tty/…); strip-all removes the name section.
-mapfile -t OBJS < <(find . -name '*.o' ! -name 'built-in.o' ! -path './scripts/*' ! -name '.tmp_*' | sort)
-"$WASI/bin/clang" -mllvm -wasm-enable-sjlj "${OBJS[@]}" "$WORK/wasi_stubs.o" \
-  -lsetjmp -lwasi-emulated-signal -lwasi-emulated-mman \
-  -lwasi-emulated-process-clocks -lwasi-emulated-getpid \
-  -Wl,--gc-sections -Wl,--strip-all \
-  -o "$HERE/busybox.wasm"
+set_config() {  # apply CONFIG_X=y for each arg
+  for sym in "$@"; do sed -i "s/^# CONFIG_${sym} is not set/CONFIG_${sym}=y/" .config; done
+}
+
+# === busybox.wasm — grep / sed / awk (shell patched out) =====================
+log "configuring busybox.wasm (grep/sed/awk)"
+cp "$WORK/Config.src.orig" shell/Config.src
+sed -i 's/^\tdefault SH_IS_ASH/\tdefault SH_IS_NONE/' shell/Config.src
+sed -i '/^[[:space:]]*select SHELL_ASH/d; /^[[:space:]]*select SHELL_HUSH/d' shell/Config.src
+make mrproper >/dev/null 2>&1
+make allnoconfig HOSTCC=gcc >/dev/null
+set_config AWK SED GREP LFS
+sed -i 's|^CONFIG_EXTRA_LDLIBS=.*|CONFIG_EXTRA_LDLIBS=""|' .config
+make silentoldconfig HOSTCC=gcc >/dev/null
+grep -q '^CONFIG_SHELL_ASH=y' .config && die "ash leaked into busybox.wasm"
+log "building busybox.wasm"
+build_wasm "$HERE/busybox.wasm"
+
+# === sh.wasm — ash (a real shell) ============================================
+log "configuring sh.wasm (ash)"
+cp "$WORK/Config.src.orig" shell/Config.src   # ash enabled (default SH_IS_ASH)
+# apply the cb_spawn patch: routes ash's CMDUNKNOWN to the host spawn bridge (M2)
+patch -p1 < "$COMPAT/ash-cb-spawn.patch"
+make mrproper >/dev/null 2>&1
+make allnoconfig HOSTCC=gcc >/dev/null
+# pass 1: turn ash itself on so its sub-options + FEATURE_SH_MATH appear in .config
+set_config SHELL_ASH ASH LFS
+make silentoldconfig HOSTCC=gcc >/dev/null
+# pass 2: now enable the builtins/arith (FEATURE_SH_MATH) that make it usable
+set_config ASH_ECHO ASH_PRINTF ASH_TEST ASH_SLEEP ASH_ALIAS ASH_GETOPTS ASH_CMDCMD \
+  ASH_OPTIMIZE_FOR_SIZE ASH_INTERNAL_GLOB ASH_EXPAND_PRMT ASH_RANDOM_SUPPORT \
+  FEATURE_SH_MATH FEATURE_SH_MATH_64 FEATURE_SH_MATH_BASE FEATURE_SH_NOFORK
+make silentoldconfig HOSTCC=gcc >/dev/null
+grep -q '^CONFIG_SHELL_ASH=y' .config || die "ash not enabled for sh.wasm"
+grep -q '^CONFIG_ASH_ECHO=y'  .config || die "ash builtins not enabled for sh.wasm"
+log "building sh.wasm"
+# sh.wasm gets the cb_spawn.o bridge (imports cb.spawn from the JS host, M2)
+build_wasm "$HERE/sh.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/cb_spawn.o"
 
 cp "$SRC/LICENSE" "$HERE/LICENSE"
 printf '["awk","grep","sed"]\n' > "$HERE/applets.json"
 
-# sanity: imports must be wasi-only (else it won't instantiate under the shim)
+# sanity: busybox.wasm must be wasi-only; sh.wasm additionally imports "cb"
+# (the cb.spawn host bridge for external command spawning, M2 #91 option B).
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
   const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1");
-  if (bad.length) { console.error("[busybox] non-wasi imports:", bad); process.exit(1); }
-' "$HERE/busybox.wasm" 2>/dev/null || log "warn: node not available to verify imports"
+  if (bad.length) { console.error("non-wasi imports in "+process.argv[1]+":", bad); process.exit(1); }
+' "$HERE/busybox.wasm" 2>/dev/null || log "warn: node unavailable to verify imports for busybox.wasm"
+node -e '
+  const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
+  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&i.module!=="cb");
+  if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
+  const cbImps=WebAssembly.Module.imports(m).filter(i=>i.module==="cb");
+  if (!cbImps.length) { console.error("cb.spawn import missing in "+process.argv[1]); process.exit(1); }
+  console.log("sh.wasm cb imports:", cbImps.map(i=>i.name).join(", "));
+' "$HERE/sh.wasm" 2>/dev/null || log "warn: node unavailable to verify imports for sh.wasm"
 
-log "done — $(wc -c < "$HERE/busybox.wasm") bytes, applets: awk grep sed"
+log "done — busybox.wasm $(wc -c < "$HERE/busybox.wasm") bytes; sh.wasm $(wc -c < "$HERE/sh.wasm") bytes"

@@ -35,6 +35,7 @@ const THEME = {
  *   fit: () => void,
  *   cols: () => number, rows: () => number,
  *   focus: () => void,
+ *   onKey: (cb: (e: KeyboardEvent) => boolean) => void,
  *   dispose: () => void,
  * }}
  */
@@ -83,6 +84,9 @@ export function createXtermRenderer() {
     cols: () => term.cols,
     rows: () => term.rows,
     focus: () => term.focus(),
+    // The app intercepts tab shortcuts (new/close/cycle) here: returning
+    // false swallows the key so xterm never forwards it to the shell.
+    onKey: (cb) => term.attachCustomKeyEventHandler(cb),
     dispose: () => term.dispose(),
   };
 }

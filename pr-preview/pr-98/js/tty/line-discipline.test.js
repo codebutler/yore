@@ -1,0 +1,216 @@
+// @ts-nocheck
+import { test, expect, describe } from "bun:test";
+import { LineDiscipline } from "./line-discipline.js";
+
+const enc = (s) => new TextEncoder().encode(s);
+const dec = (b) => new TextDecoder().decode(b);
+
+/** Build a discipline that captures all outputs into arrays. */
+function harness(opts = {}) {
+  const echo = [];
+  const lines = [];
+  const raw = [];
+  const signals = [];
+  let eof = 0;
+  const ld = new LineDiscipline({
+    onEcho: (b) => echo.push(dec(b)),
+    onLine: (b) => lines.push(dec(b)),
+    onRaw: (b) => raw.push(dec(b)),
+    onSignal: (s) => signals.push(s),
+    onEof: () => eof++,
+    ...opts,
+  });
+  return {
+    ld,
+    type: (s) => ld.write(enc(s)),
+    byte: (n) => ld.write(Uint8Array.of(n)),
+    echo: () => echo.join(""),
+    lines,
+    raw: () => raw.join(""),
+    signals,
+    eofCount: () => eof,
+  };
+}
+
+describe("canonical mode", () => {
+  test("buffers a line and delivers it with \\n on Enter", () => {
+    const h = harness();
+    h.type("ls -la");
+    expect(h.lines).toEqual([]); // not delivered until Enter
+    h.type("\r");
+    expect(h.lines).toEqual(["ls -la\n"]);
+  });
+
+  test("echoes typed characters and CRLF on Enter", () => {
+    const h = harness();
+    h.type("hi\r");
+    expect(h.echo()).toBe("hi\r\n");
+  });
+
+  test("\\n also terminates a line", () => {
+    const h = harness();
+    h.type("x\n");
+    expect(h.lines).toEqual(["x\n"]);
+  });
+
+  test("two lines deliver separately", () => {
+    const h = harness();
+    h.type("one\rtwo\r");
+    expect(h.lines).toEqual(["one\n", "two\n"]);
+  });
+});
+
+describe("line editing", () => {
+  test("backspace (DEL) erases the last char and echoes destructive bs", () => {
+    const h = harness();
+    h.type("ab");
+    h.byte(0x7f); // DEL
+    h.type("\r");
+    expect(h.lines).toEqual(["a\n"]);
+    expect(h.echo()).toBe("ab\b \b\r\n");
+  });
+
+  test("^H also erases", () => {
+    const h = harness();
+    h.type("ab");
+    h.byte(0x08); // ^H
+    h.type("\r");
+    expect(h.lines).toEqual(["a\n"]);
+  });
+
+  test("backspace on empty line does nothing", () => {
+    const h = harness();
+    h.byte(0x7f);
+    h.type("\r");
+    expect(h.lines).toEqual(["\n"]);
+  });
+
+  test("^U kills the whole line", () => {
+    const h = harness();
+    h.type("garbage");
+    h.byte(0x15); // ^U
+    h.type("ok\r");
+    expect(h.lines).toEqual(["ok\n"]);
+  });
+
+  test("^W erases the trailing word (and its leading spaces)", () => {
+    const h = harness();
+    h.type("foo bar");
+    h.byte(0x17); // ^W
+    h.type("\r");
+    expect(h.lines).toEqual(["foo \n"]);
+  });
+
+  test("^W with trailing spaces removes spaces then the word", () => {
+    const h = harness();
+    h.type("foo bar   ");
+    h.byte(0x17);
+    h.type("\r");
+    expect(h.lines).toEqual(["foo \n"]);
+  });
+});
+
+describe("signals (ISIG)", () => {
+  test("^C raises SIGINT, discards the line, echoes ^C", () => {
+    const h = harness();
+    h.type("half");
+    h.byte(0x03); // ^C
+    expect(h.signals).toEqual(["SIGINT"]);
+    h.type("new\r");
+    expect(h.lines).toEqual(["new\n"]); // partial line was dropped
+    expect(h.echo()).toContain("^C\r\n");
+  });
+
+  test("^Z raises SIGTSTP", () => {
+    const h = harness();
+    h.byte(0x1a);
+    expect(h.signals).toEqual(["SIGTSTP"]);
+  });
+
+  test("^\\ raises SIGQUIT", () => {
+    const h = harness();
+    h.byte(0x1c);
+    expect(h.signals).toEqual(["SIGQUIT"]);
+  });
+
+  test("ISIG off: ^C is buffered as a literal byte", () => {
+    const h = harness();
+    h.ld.isig = false;
+    h.byte(0x03);
+    h.type("\r");
+    expect(h.signals).toEqual([]);
+    expect(h.lines[0]).toBe("\x03\n");
+  });
+});
+
+describe("EOF (^D)", () => {
+  test("^D on empty line emits EOF", () => {
+    const h = harness();
+    h.byte(0x04);
+    expect(h.eofCount()).toBe(1);
+    expect(h.lines).toEqual([]);
+  });
+
+  test("^D with pending input flushes the line without a newline", () => {
+    const h = harness();
+    h.type("partial");
+    h.byte(0x04);
+    expect(h.eofCount()).toBe(0);
+    expect(h.lines).toEqual(["partial"]); // no trailing \n
+  });
+});
+
+describe("echo policy", () => {
+  test("echo off suppresses character echo (password read)", () => {
+    const h = harness();
+    h.ld.echo = false;
+    h.type("secret\r");
+    expect(h.echo()).toBe("");
+    expect(h.lines).toEqual(["secret\n"]);
+  });
+});
+
+describe("raw mode", () => {
+  test("passes every byte straight through, no echo, no line buffer", () => {
+    const h = harness({ mode: "raw" });
+    h.type("abc");
+    expect(h.raw()).toBe("abc");
+    expect(h.echo()).toBe("");
+    expect(h.lines).toEqual([]);
+  });
+
+  test("control bytes pass through in raw (ISIG off by default)", () => {
+    const h = harness({ mode: "raw" });
+    h.byte(0x03); // ^C
+    expect(h.signals).toEqual([]);
+    expect(h.raw()).toBe("\x03");
+  });
+
+  test("Enter is not special in raw mode", () => {
+    const h = harness({ mode: "raw" });
+    h.type("a\r");
+    expect(h.lines).toEqual([]);
+    expect(h.raw()).toBe("a\r");
+  });
+
+  test("setMode toggles cleanly back to canonical", () => {
+    const h = harness({ mode: "raw" });
+    h.ld.setMode("canonical");
+    h.type("hi\r");
+    expect(h.lines).toEqual(["hi\n"]);
+  });
+
+  test("raw mode with isig re-enabled still signals", () => {
+    const h = harness({ mode: "raw" });
+    h.ld.isig = true;
+    h.byte(0x03);
+    expect(h.signals).toEqual(["SIGINT"]);
+  });
+});
+
+describe("setMode validation", () => {
+  test("unknown mode throws", () => {
+    const h = harness();
+    expect(() => h.ld.setMode("bogus")).toThrow();
+  });
+});

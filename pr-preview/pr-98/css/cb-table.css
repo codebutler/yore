@@ -1,0 +1,99 @@
+/* cb-table — shared data-grid component. Backed by @tanstack/table-core
+   for state; the DOM (table/thead/tbody/th/td) is ours. */
+
+cb-table {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  /* No `flex: 1` default — the table sizes to its content. Apps that
+     want it to fill a flex column container add it explicitly (see
+     internals/style.css). The fill-default was wrong because some
+     panes legitimately want sibling buttons/footers visible below a
+     short table (Wire roots/downloads, Library page footer, etc.). */
+}
+
+cb-table .cb-table-el {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  color: rgb(var(--c-fg) / 0.9);
+  table-layout: fixed;
+}
+
+cb-table thead th {
+  /* sticky on its own creates a positioning context for the absolute-
+     positioned resize handle child — no separate `position: relative`
+     needed. */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+  font-weight: 600;
+  padding: 2px 10px;
+  /* Sticky thead sits ON TOP of scrolled body rows — background MUST be
+     opaque so the rows beneath don't show through. Solid bg-window base
+     + accent-tint overlay = tinted-but-opaque. */
+  background-color: var(--bg-window);
+  background-image: linear-gradient(rgb(var(--c-accent) / 0.12), rgb(var(--c-accent) / 0.12));
+  color: rgb(var(--c-fg) / 0.95);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}
+cb-table thead th.cb-table-th-sortable { cursor: var(--cursor-pointer); }
+cb-table thead th.cb-table-th-sortable:hover {
+  background-image: linear-gradient(rgb(var(--c-accent) / 0.22), rgb(var(--c-accent) / 0.22));
+}
+cb-table thead th.cb-table-th-drag-over-left {
+  box-shadow: inset 2px 0 0 0 rgb(var(--c-accent));
+}
+cb-table thead th.cb-table-th-drag-over-right {
+  box-shadow: inset -2px 0 0 0 rgb(var(--c-accent));
+}
+
+cb-table .cb-table-th-label { display: inline-block; vertical-align: middle; }
+/* Sort indicator: a real SVG glyph from icons.css, not a unicode arrow. */
+cb-table .cb-table-sort-ind {
+  display: inline-block;
+  margin-left: 4px;
+  width: 12px;
+  height: 12px;
+  vertical-align: middle;
+  opacity: 0.85;
+}
+
+/* Resize handle — sits on the right edge of each header cell. */
+cb-table .cb-table-resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: var(--cursor-col-resize);
+  user-select: none;
+  touch-action: none;
+  background: transparent;
+}
+cb-table .cb-table-resize-handle:hover,
+cb-table .cb-table-resize-handle.is-resizing {
+  background: rgb(var(--c-accent) / 0.5);
+}
+
+cb-table tbody tr               { border-bottom: 1px solid rgb(var(--c-accent) / 0.12); }
+cb-table tbody tr:nth-child(odd){ background: rgb(var(--c-accent) / 0.04); }
+cb-table tbody tr:hover         { background: rgb(var(--c-accent) / 0.1); cursor: var(--cursor-pointer); }
+cb-table tbody tr.is-selected   { background: rgb(var(--c-accent) / 0.22); }
+cb-table tbody td {
+  padding: 4px 10px;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}

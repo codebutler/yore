@@ -1,14 +1,28 @@
-// js/apps/terminal/index.js — the Terminal app: a cb-window hosting an
-// xterm.js renderer over a TerminalSession (the JS shell + kernel running real
-// coreutils). No window caching — each launch opens a fresh terminal (new
-// session on the shared kernel), like Filer's new-folder-per-launch.
+// js/apps/terminal/index.js — the Terminal app: a cb-window hosting one or
+// more tabs, each an xterm.js renderer over its own TerminalSession (the JS
+// shell + kernel running real coreutils). No window caching — each Start/dock
+// launch opens a fresh window (its own tab set), like Filer's
+// new-folder-per-launch; the in-window "+" adds tabs to that window.
+//
+// Close kills, it doesn't hide. A terminal that's been closed is gone (SIGHUP
+// the shells, drop the window) — minimize/collapse is the affordance for
+// "keep it running in the background". This overrides the desktop default of
+// close-to-hide via win._closeAction (see issue #90 for making that the
+// system-wide default). Per-window resources are managed locally and released
+// in destroyWindow so the process record clears once the last window closes.
 
 import { mountWindow } from "../../app-mount.js";
-import { appWindows } from "../../app-registry.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { appWindows, unregisterWindow } from "../../app-registry.js";
+import {
+  showWindowGroup,
+  hideWindowGroup,
+  closeWindow,
+  TOPIC_WINDOW_CLOSED,
+} from "../../window-actions.js";
+import { emit as busEmit } from "../../bus.js";
+import { confirmDialog } from "../../dialog.js";
 import { importCss } from "../../css-import.js";
 import { loadTemplate } from "../../template-loader.js";
-import { getProc } from "../../app-registry.js";
 import { createXtermRenderer } from "./renderer-xterm.js";
 import { openSession } from "./session.js";
 
@@ -30,41 +44,189 @@ async function makeTerminalWindow() {
 }
 
 function wireTerminal(win, root) {
-  const screen = root.querySelector(".term-screen");
-  const renderer = createXtermRenderer();
-  renderer.open(screen);
-  const proc = getProc("terminal");
-  win._term = { renderer, session: null };
+  const tabsEl = root.querySelector(".term-tabs");
+  const panes = root.querySelector(".term-panes");
+  const newBtn = root.querySelector(".term-newtab");
 
-  // Refocus the terminal on any pointer activity in the window (doom-style).
-  proc.addListener(win, "pointerdown", () => renderer.focus());
+  // tabs: id -> { id, n, screen, tabEl, renderer, session }
+  const state = { tabs: new Map(), activeId: null, counter: 0, tabsEl, panes };
+  win._term = state;
 
-  // Keep the grid fitted to the window as it resizes.
-  const ro = new ResizeObserver(() => renderer.fit());
-  ro.observe(screen);
-  proc.observe(ro);
+  function killTab(tab) {
+    tab.session?.kill();
+    tab.renderer?.dispose();
+  }
 
-  openSession({ winsize: { cols: renderer.cols(), rows: renderer.rows() } })
-    .then((session) => {
-      if (win.dataset.closed) {
+  // Make `id` the visible tab: swap pane display, sync the strip, fit + focus.
+  function activate(id) {
+    const tab = state.tabs.get(id);
+    if (!tab) return;
+    state.activeId = id;
+    for (const [tid, t] of state.tabs) {
+      t.screen.style.display = tid === id ? "block" : "none";
+    }
+    tabsEl.value = id; // silent — no tab-change re-entry
+    tab.renderer.fit();
+    tab.renderer.focus();
+  }
+
+  function focusActive() {
+    state.tabs.get(state.activeId)?.renderer.focus();
+  }
+
+  function cycle(dir) {
+    const ids = [...state.tabs.keys()];
+    if (ids.length < 2) return;
+    const i = ids.indexOf(state.activeId);
+    activate(ids[(i + dir + ids.length) % ids.length]);
+  }
+
+  // Close ONE tab (× on the tab): SIGHUP its shell, drop the pane. When the
+  // last tab goes, close the window through the normal flow.
+  function closeTab(id) {
+    const tab = state.tabs.get(id);
+    if (!tab) return;
+    const ids = [...state.tabs.keys()];
+    const idx = ids.indexOf(id);
+    killTab(tab);
+    tab.tabEl.remove();
+    tab.screen.remove();
+    state.tabs.delete(id);
+    if (state.tabs.size === 0) {
+      closeWindow(win); // → _closePrompt (no-op, 0 tabs) → _closeAction
+      return;
+    }
+    if (state.activeId === id) {
+      const rest = [...state.tabs.keys()];
+      activate(rest[Math.min(idx, rest.length - 1)]);
+    }
+  }
+
+  // Destroy the whole window: kill every shell, release listeners, drop the
+  // window from the DOM, and let the registry sweep the record if this was the
+  // last terminal window. This is the close handler — NOT hide.
+  function destroyWindow() {
+    for (const t of state.tabs.values()) killTab(t);
+    state.tabs.clear();
+    state.ro?.disconnect();
+    win.dataset.closed = "1";
+    win.remove();
+    unregisterWindow("terminal", win);
+    busEmit(TOPIC_WINDOW_CLOSED, win); // → maybeQuit("terminal")
+  }
+
+  // Tab shortcuts intercepted before xterm forwards the key to the shell.
+  // Returning false swallows the event. Meta (⌘) OR Ctrl+Shift to avoid
+  // clobbering terminal control chars (Ctrl+W is readline word-erase).
+  function handleKey(e) {
+    if (e.type !== "keydown") return true;
+    const mod = e.metaKey || (e.ctrlKey && e.shiftKey);
+    if (mod && e.code === "KeyT") {
+      e.preventDefault();
+      newTab();
+      return false;
+    }
+    if (mod && e.code === "KeyW") {
+      e.preventDefault();
+      closeTab(state.activeId);
+      return false;
+    }
+    if (e.ctrlKey && e.code === "Tab") {
+      e.preventDefault();
+      cycle(e.shiftKey ? -1 : 1);
+      return false;
+    }
+    if (e.metaKey && e.shiftKey && e.code === "BracketRight") {
+      e.preventDefault();
+      cycle(1);
+      return false;
+    }
+    if (e.metaKey && e.shiftKey && e.code === "BracketLeft") {
+      e.preventDefault();
+      cycle(-1);
+      return false;
+    }
+    return true;
+  }
+
+  async function newTab() {
+    const id = `t${++state.counter}`;
+    const n = state.counter;
+
+    const screen = document.createElement("div");
+    screen.className = "term-screen";
+    panes.appendChild(screen);
+
+    const tabEl = document.createElement("cb-tab");
+    tabEl.setAttribute("value", id);
+    tabEl.innerHTML =
+      `<span class="px-icon px-terminal term-tab-glyph"></span>` +
+      `<span class="term-tab-label">${n}</span>` +
+      `<button class="term-tab-close" tabindex="-1" aria-label="Close tab">` +
+      `<span class="px-icon px-close"></span></button>`;
+    tabsEl.appendChild(tabEl);
+    tabEl.querySelector(".term-tab-close").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation(); // don't let cb-tabs activate the tab first
+      closeTab(id);
+    });
+
+    const renderer = createXtermRenderer();
+    const tab = { id, n, screen, tabEl, renderer, session: null };
+    state.tabs.set(id, tab);
+
+    // Show the new pane before opening xterm so it lays out with real dims
+    // (xterm.open + fit on a display:none element gives a 0×0 grid).
+    activate(id);
+    renderer.open(screen);
+    renderer.fit();
+    renderer.onKey(handleKey);
+
+    try {
+      const session = await openSession({
+        winsize: { cols: renderer.cols(), rows: renderer.rows() },
+      });
+      if (win.dataset.closed || !state.tabs.has(id)) {
         session.kill();
         renderer.dispose();
         return;
       }
-      win._term.session = session;
+      tab.session = session;
       renderer.onData((bytes) => session.write(bytes));
       session.onData((bytes) => renderer.write(bytes));
       renderer.onResize((cols, rows) => session.resize(cols, rows));
       renderer.fit();
-      renderer.focus();
-      proc.registerTeardown(() => {
-        session.kill();
-        renderer.dispose();
-      });
-    })
-    .catch((e) => {
-      renderer.write(enc.encode(`\r\n\x1b[31mterminal: ${e?.message ?? e}\x1b[0m\r\n`));
+      if (state.activeId === id) renderer.focus();
+    } catch (err) {
+      renderer.write(enc.encode(`\r\n\x1b[31mterminal: ${err?.message ?? err}\x1b[0m\r\n`));
+    }
+    return tab;
+  }
+
+  tabsEl.addEventListener("tab-change", (e) => activate(e.detail.value));
+  newBtn.addEventListener("click", () => newTab());
+  // Refocus the active tab on any pointer activity in the window (doom-style).
+  win.addEventListener("pointerdown", () => focusActive());
+
+  // Keep the active grid fitted as the window resizes (hidden panes have no
+  // layout box, so only the visible one is meaningful to fit).
+  state.ro = new ResizeObserver(() => state.tabs.get(state.activeId)?.renderer.fit());
+  state.ro.observe(panes);
+
+  // Close kills the shells; warn first if more than one is running so the
+  // user doesn't lose several sessions to a stray click. (Tab × and the
+  // last-tab auto-close go through here with ≤1 tab → no prompt.)
+  win._closePrompt = () => {
+    const n = state.tabs.size;
+    if (n <= 1) return true;
+    return confirmDialog(`Close this terminal? ${n} tabs will be closed.`, {
+      title: "Close Terminal",
+      okLabel: "Close",
     });
+  };
+  win._closeAction = () => destroyWindow();
+
+  newTab(); // open the first tab
 }
 
 export function create() {
@@ -85,8 +247,12 @@ export function create() {
 
   function onQuit() {
     for (const w of appWindows("terminal")) {
-      w._term?.session?.kill();
-      w._term?.renderer?.dispose();
+      w._term?.ro?.disconnect();
+      for (const t of w._term?.tabs?.values() ?? []) {
+        t.session?.kill();
+        t.renderer?.dispose();
+      }
+      w._term?.tabs?.clear();
     }
   }
 

@@ -1,6 +1,6 @@
 # Vendored @bjorn3/browser_wasi_shim — provenance
 
-Vendored by `vendor/build.sh` on 2026-06-09T13:05:53.825Z.
+Vendored by `vendor/build.sh` on 2026-06-09T17:13:19.017Z.
 
 **Do not hand-edit `wasi.mjs` — re-run `vendor/build.sh`.**
 

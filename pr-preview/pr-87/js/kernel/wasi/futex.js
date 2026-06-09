@@ -1,0 +1,297 @@
+// futex.js — the lazy, live SyncVfs bridge (route B, §13.2/§13.5 of
+// docs/terminal.md). A wasm32-wasi program runs in a Worker where its syscalls
+// must return synchronously, but the real VFS is async. This bridges the two
+// with a SharedArrayBuffer + Atomics futex:
+//
+//   WASI worker (sync)                     servicer (main thread, async VFS)
+//   SyncVfsClient.read(path,off,len):
+//     encodeRequest → SAB
+//     store(TURN, SERVICER); onGo() ─────▶ worker.onmessage('go'):
+//     Atomics.wait(TURN, SERVICER)           bytes = await vfs.read(...)   // async
+//       … blocked, no spin …                 encodeResponse → SAB
+//       wakes ◀──────────────────────────── store(TURN, WORKER); notify(TURN)
+//     decodeResponse ← SAB; return           // looks synchronous to the wasm
+//
+// The worker NEVER awaits — it blocks on Atomics.wait — so a stock,
+// uninstrumented wasm binary sees a synchronous filesystem. The main thread
+// never blocks: it's woken by the worker's per-request postMessage and does
+// the async VFS work on its event loop. One mechanism (the same futex) will
+// also serve blocking stdin (§15) when the WASI host lands.
+//
+// Range-capable (read/write carry offset+length), so every transfer fits the
+// SAB data region in a single round-trip — no message-level chunking. A
+// payload larger than the region is rejected with EMSGSIZE (the WASI Fd layer
+// reads/writes in region-sized chunks, so this never bites real programs).
+//
+// Pure except for the Atomics/Worker edges: the encode/decode codec is plain
+// functions over views, unit-testable on a non-shared ArrayBuffer; only
+// SyncVfsClient.* (Atomics.wait, worker-only) and the servicer (async VFS)
+// touch the live transport. Runs headless under `bun test` (JSC has
+// Workers + SharedArrayBuffer + Atomics; no COOP/COEP needed).
+
+import { ERRNO, ERRNO_NAME, VfsError } from "./sync-vfs.js";
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+// ── SAB layout ───────────────────────────────────────────────────────────
+// Header: Int32Array control slots. Data: the bytes after the header.
+const HEADER_SLOTS = 8;
+export const DATA_OFFSET = HEADER_SLOTS * 4; // bytes
+
+const I_TURN = 0; // whose turn: TURN_WORKER | TURN_SERVICER (the futex slot)
+const I_OP = 1; // OP.*
+const I_STATUS = 2; // 0 ok, else errno number
+const I_REQ_LEN = 3; // request path byte length (in data region)
+const I_RES_LEN = 4; // response payload byte length
+const I_ARG_OFF = 5; // op arg: read/write offset
+const I_ARG_LEN = 6; // op arg: read length / write data length / truncate size
+const I_WROTE = 7; // write result: bytes written
+
+const TURN_WORKER = 0;
+const TURN_SERVICER = 1;
+
+export const OP = {
+  STAT: 1,
+  LIST: 2,
+  READ: 3,
+  WRITE: 4,
+  TRUNCATE: 5,
+  MKDIR: 6,
+  REMOVE: 7,
+  READ_STDIN: 8, // blocking read of the process's stdin (argLen = max bytes)
+};
+
+/** Default data region: 1 MiB — comfortably larger than any single fd_read
+ * chunk a WASI program issues. */
+const DEFAULT_DATA_BYTES = 1024 * 1024;
+
+/** Allocate the shared buffer the worker and servicer both map. */
+export function createSab(dataBytes = DEFAULT_DATA_BYTES) {
+  return new SharedArrayBuffer(DATA_OFFSET + dataBytes);
+}
+
+/** Map a (shared or plain) ArrayBuffer to the header + data views. */
+export function viewsOf(buffer) {
+  return {
+    ctrl: new Int32Array(buffer, 0, HEADER_SLOTS),
+    data: new Uint8Array(buffer, DATA_OFFSET),
+    capacity: buffer.byteLength - DATA_OFFSET,
+  };
+}
+
+// ── Pure codec ─────────────────────────────────────────────────────────────
+
+/**
+ * Write a request into the SAB. Throws EMSGSIZE if path+data exceed capacity.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @param {number} op
+ * @param {{ path?: string, offset?: number, argLen?: number, data?: Uint8Array|null }} args
+ */
+export function encodeRequest(v, op, { path = "", offset = 0, argLen = 0, data = null } = {}) {
+  const pathBytes = enc.encode(path);
+  const writeLen = data ? data.length : 0;
+  if (pathBytes.length + writeLen > v.capacity) throw new VfsError("EMSGSIZE", path);
+  v.data.set(pathBytes, 0);
+  if (data) v.data.set(data, pathBytes.length);
+  v.ctrl[I_OP] = op;
+  v.ctrl[I_REQ_LEN] = pathBytes.length;
+  v.ctrl[I_ARG_OFF] = offset | 0;
+  v.ctrl[I_ARG_LEN] = argLen | 0;
+  return v;
+}
+
+/** Read a request back out. `writeData` is only present for WRITE. */
+export function decodeRequest(v) {
+  const op = v.ctrl[I_OP];
+  const reqLen = v.ctrl[I_REQ_LEN];
+  const offset = v.ctrl[I_ARG_OFF];
+  const argLen = v.ctrl[I_ARG_LEN];
+  const path = dec.decode(v.data.subarray(0, reqLen));
+  const writeData = op === OP.WRITE ? v.data.slice(reqLen, reqLen + argLen) : null;
+  return { op, path, offset, argLen, writeData };
+}
+
+/**
+ * Write a response into the SAB. `bytes` over capacity downgrades to EMSGSIZE.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @param {{ status?: number, bytes?: Uint8Array|null, wrote?: number }} result
+ */
+export function encodeResponse(v, { status = 0, bytes = null, wrote = 0 } = {}) {
+  if (bytes && bytes.length > v.capacity) {
+    v.ctrl[I_STATUS] = ERRNO.EMSGSIZE;
+    v.ctrl[I_RES_LEN] = 0;
+    v.ctrl[I_WROTE] = 0;
+    return v;
+  }
+  v.ctrl[I_STATUS] = status;
+  v.ctrl[I_RES_LEN] = bytes ? bytes.length : 0;
+  v.ctrl[I_WROTE] = wrote | 0;
+  if (bytes) v.data.set(bytes, 0);
+  return v;
+}
+
+/** Read a response back out: { status, bytes, wrote }. */
+export function decodeResponse(v) {
+  return {
+    status: v.ctrl[I_STATUS],
+    bytes: v.data.slice(0, v.ctrl[I_RES_LEN]),
+    wrote: v.ctrl[I_WROTE],
+  };
+}
+
+// ── Worker side: the synchronous SyncVfs client ─────────────────────────────
+
+/**
+ * SyncVfsClient — a SyncVfs whose every method blocks the worker on
+ * Atomics.wait while the main-thread servicer fulfils it. Construct inside the
+ * Worker. `onGo` posts the per-request wake-up to the servicer (postMessage).
+ */
+export class SyncVfsClient {
+  /** @param {SharedArrayBuffer} sab @param {{ onGo: () => void }} opts */
+  constructor(sab, { onGo }) {
+    this._v = viewsOf(sab);
+    this._onGo = onGo;
+  }
+
+  get capacity() {
+    return this._v.capacity;
+  }
+
+  /** One synchronous request/response round-trip. */
+  _round(op, args, path) {
+    encodeRequest(this._v, op, args);
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    const res = decodeResponse(this._v);
+    if (res.status !== 0) {
+      throw new VfsError(/** @type any */ (ERRNO_NAME[res.status]) ?? "EIO", path);
+    }
+    return res;
+  }
+
+  stat(path) {
+    const { bytes } = this._round(OP.STAT, { path }, path);
+    return JSON.parse(dec.decode(bytes));
+  }
+
+  list(path) {
+    const { bytes } = this._round(OP.LIST, { path }, path);
+    return JSON.parse(dec.decode(bytes));
+  }
+
+  read(path, offset = 0, length = Infinity) {
+    const want = Math.min(length === Infinity ? this.capacity : length, this.capacity);
+    const { bytes } = this._round(OP.READ, { path, offset, argLen: want }, path);
+    return bytes;
+  }
+
+  write(path, offset, bytes) {
+    if (bytes.length > this.capacity) {
+      // The Fd layer chunks writes under capacity; guard anyway.
+      throw new VfsError("EMSGSIZE", path);
+    }
+    const { wrote } = this._round(
+      OP.WRITE,
+      { path, offset, argLen: bytes.length, data: bytes },
+      path,
+    );
+    return wrote;
+  }
+
+  truncate(path, size) {
+    this._round(OP.TRUNCATE, { path, argLen: size }, path);
+  }
+
+  mkdir(path) {
+    this._round(OP.MKDIR, { path }, path);
+  }
+
+  remove(path) {
+    this._round(OP.REMOVE, { path }, path);
+  }
+
+  /** Blocking read of up to `size` bytes from the process's stdin. Returns an
+   * empty Uint8Array at EOF. */
+  readStdin(size) {
+    const want = Math.min(size, this.capacity);
+    const { bytes } = this._round(OP.READ_STDIN, { argLen: want }, "<stdin>");
+    return bytes;
+  }
+}
+
+// ── Servicer side: fulfils requests from an async VFS ───────────────────────
+
+/**
+ * Build the servicer that runs on the main thread. Returns `{ service }`; wire
+ * it to the worker: `worker.onmessage = (e) => { if (e.data === 'go')
+ * servicer.service(); }`. Each call reads the pending request, performs it on
+ * the async VFS, writes the response, and wakes the worker.
+ *
+ * @param {SharedArrayBuffer} sab
+ * @param {{
+ *   stat: Function, list: Function, read: Function, write: Function,
+ *   truncate: Function, mkdir: Function, remove: Function,
+ * }} vfs  async (promise-returning) SyncVfs-shaped backing
+ * @param {{ stdin?: () => Promise<Uint8Array|null> }} [opts]  stdin chunk
+ *   reader (resolves null at EOF) — services the worker's blocking fd_read(0).
+ */
+export function createServicer(sab, vfs, opts = {}) {
+  const v = viewsOf(sab);
+  const readStdin = opts.stdin;
+  let stdinBuf = /** @type {Uint8Array} */ (new Uint8Array(0)); // leftover from a chunk > size
+  let stdinEof = false;
+
+  async function service() {
+    const req = decodeRequest(v);
+    let result = {};
+    try {
+      switch (req.op) {
+        case OP.READ_STDIN: {
+          if (stdinBuf.length === 0 && !stdinEof) {
+            const chunk = readStdin ? await readStdin() : null;
+            if (chunk == null) stdinEof = true;
+            else stdinBuf = chunk;
+          }
+          const n = Math.min(req.argLen, stdinBuf.length);
+          const served = new Uint8Array(n);
+          served.set(stdinBuf.subarray(0, n));
+          result = { bytes: served }; // empty ⇒ EOF
+          stdinBuf = stdinBuf.subarray(n);
+          break;
+        }
+        case OP.STAT:
+          result = { bytes: enc.encode(JSON.stringify(await vfs.stat(req.path))) };
+          break;
+        case OP.LIST:
+          result = { bytes: enc.encode(JSON.stringify(await vfs.list(req.path))) };
+          break;
+        case OP.READ:
+          result = { bytes: await vfs.read(req.path, req.offset, req.argLen) };
+          break;
+        case OP.WRITE:
+          result = { wrote: await vfs.write(req.path, req.offset, req.writeData) };
+          break;
+        case OP.TRUNCATE:
+          await vfs.truncate(req.path, req.argLen);
+          break;
+        case OP.MKDIR:
+          await vfs.mkdir(req.path);
+          break;
+        case OP.REMOVE:
+          await vfs.remove(req.path);
+          break;
+        default:
+          result = { status: ERRNO.EINVAL };
+      }
+    } catch (e) {
+      result = { status: ERRNO[/** @type any */ (e)?.code] ?? ERRNO.EIO };
+    }
+    encodeResponse(v, result);
+    Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+    Atomics.notify(v.ctrl, I_TURN);
+  }
+
+  return { service };
+}

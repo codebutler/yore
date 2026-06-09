@@ -59,6 +59,7 @@ export const OP = {
   TRUNCATE: 5,
   MKDIR: 6,
   REMOVE: 7,
+  READ_STDIN: 8, // blocking read of the process's stdin (argLen = max bytes)
 };
 
 /** Default data region: 1 MiB — comfortably larger than any single fd_read
@@ -210,6 +211,14 @@ export class SyncVfsClient {
   remove(path) {
     this._round(OP.REMOVE, { path }, path);
   }
+
+  /** Blocking read of up to `size` bytes from the process's stdin. Returns an
+   * empty Uint8Array at EOF. */
+  readStdin(size) {
+    const want = Math.min(size, this.capacity);
+    const { bytes } = this._round(OP.READ_STDIN, { argLen: want }, "<stdin>");
+    return bytes;
+  }
 }
 
 // ── Servicer side: fulfils requests from an async VFS ───────────────────────
@@ -225,15 +234,33 @@ export class SyncVfsClient {
  *   stat: Function, list: Function, read: Function, write: Function,
  *   truncate: Function, mkdir: Function, remove: Function,
  * }} vfs  async (promise-returning) SyncVfs-shaped backing
+ * @param {{ stdin?: () => Promise<Uint8Array|null> }} [opts]  stdin chunk
+ *   reader (resolves null at EOF) — services the worker's blocking fd_read(0).
  */
-export function createServicer(sab, vfs) {
+export function createServicer(sab, vfs, opts = {}) {
   const v = viewsOf(sab);
+  const readStdin = opts.stdin;
+  let stdinBuf = /** @type {Uint8Array} */ (new Uint8Array(0)); // leftover from a chunk > size
+  let stdinEof = false;
 
   async function service() {
     const req = decodeRequest(v);
     let result = {};
     try {
       switch (req.op) {
+        case OP.READ_STDIN: {
+          if (stdinBuf.length === 0 && !stdinEof) {
+            const chunk = readStdin ? await readStdin() : null;
+            if (chunk == null) stdinEof = true;
+            else stdinBuf = chunk;
+          }
+          const n = Math.min(req.argLen, stdinBuf.length);
+          const served = new Uint8Array(n);
+          served.set(stdinBuf.subarray(0, n));
+          result = { bytes: served }; // empty ⇒ EOF
+          stdinBuf = stdinBuf.subarray(n);
+          break;
+        }
         case OP.STAT:
           result = { bytes: enc.encode(JSON.stringify(await vfs.stat(req.path))) };
           break;

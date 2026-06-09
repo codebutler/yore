@@ -71,6 +71,21 @@ class BytesStdin extends Fd {
   }
 }
 
+/** stdin that blocks on a synchronous reader (the futex `readStdin` in the
+ * worker) — `read(size)` returns up to `size` bytes, or empty at EOF. */
+export class BlockingStdin extends Fd {
+  constructor(read) {
+    super();
+    this.read = read;
+  }
+  fd_fdstat_get() {
+    return { ret: 0, fdstat: new wasi.Fdstat(wasi.FILETYPE_CHARACTER_DEVICE, 0) };
+  }
+  fd_read(size) {
+    return { ret: 0, data: this.read(size) };
+  }
+}
+
 /** stdout/stderr — each fd_write hands a (copied) chunk to a sink callback,
  * which pushes it onto the process's Stream. Non-blocking. */
 class SinkStdout extends Fd {
@@ -299,16 +314,27 @@ class SyncVfsDir extends Fd {
  *   env?: Record<string,string>,
  *   cwd?: string,
  *   syncVfs: object,                 // synchronous SyncVfs (sync-vfs.js shape)
- *   stdin?: Uint8Array,
+ *   stdin?: Uint8Array,              // fixed stdin bytes (default fd 0)
+ *   stdinFd?: object,               // OR a custom stdin Fd (e.g. BlockingStdin)
  *   onStdout?: (b: Uint8Array) => void,
  *   onStderr?: (b: Uint8Array) => void,
  * }} spec
  * @returns {number} exit code
  */
-export function runWasi({ module, argv, env = {}, cwd = "/", syncVfs, stdin, onStdout, onStderr }) {
+export function runWasi({
+  module,
+  argv,
+  env = {},
+  cwd = "/",
+  syncVfs,
+  stdin,
+  stdinFd,
+  onStdout,
+  onStderr,
+}) {
   const envPairs = Object.entries(env).map(([k, v]) => `${k}=${v}`);
   const fds = [
-    new BytesStdin(stdin),
+    stdinFd ?? new BytesStdin(stdin),
     new SinkStdout(onStdout ?? (() => {})),
     new SinkStdout(onStderr ?? (() => {})),
     new SyncVfsDir(syncVfs, "/", "/"), // absolute paths

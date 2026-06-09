@@ -7,8 +7,10 @@
 // list + the source for `type`/`which`/completion.
 
 import { runWasi } from "./host.js";
+import { createSab, createServicer } from "./futex.js";
 
 const enc = new TextEncoder();
+const WORKER_URL = new URL("./wasi-worker.js", import.meta.url);
 const WASM_URL = new URL("../../../vendor/coreutils/coreutils.wasm", import.meta.url);
 const APPLETS_URL = new URL("../../../vendor/coreutils/applets.json", import.meta.url);
 
@@ -66,6 +68,62 @@ export function makeCoreutilsRunner({ module, applets, syncVfs }) {
       stdin,
       onStdout: (b) => ctx.stdout.write(b),
       onStderr: (b) => ctx.stderr.write(b),
+    });
+  };
+}
+
+/**
+ * Build a kernel wasiRunner that runs coreutils in a WORKER over the futex
+ * bridge (route B) — the production path: the real ASYNC VFS, live + lazy, plus
+ * blocking interactive stdin, plus preemptible `^C` (worker.terminate). One
+ * worker per spawn (terminated on exit / interrupt).
+ * @param {{
+ *   module: WebAssembly.Module,
+ *   applets: string[],
+ *   asyncVfs: object,          // async SyncVfs-shaped backing (the real VFS)
+ *   workerUrl?: URL,
+ * }} opts
+ * @returns {(ctx: object) => Promise<number>}
+ */
+export function makeWorkerCoreutilsRunner({ module, applets, asyncVfs, workerUrl = WORKER_URL }) {
+  const set = new Set(applets);
+  return (ctx) => {
+    const applet = ctx.argv[0];
+    if (!set.has(applet)) {
+      ctx.stderr.write(enc.encode(`${applet}: command not found\n`));
+      return Promise.resolve(127);
+    }
+    const sab = createSab();
+    const servicer = createServicer(sab, asyncVfs, { stdin: () => ctx.stdin.read() });
+    const worker = new Worker(workerUrl, { type: "module" });
+    ctx.proc?.setOnKill?.(() => worker.terminate());
+
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (code) => {
+        if (done) return;
+        done = true;
+        ctx.signal?.removeEventListener?.("abort", onAbort);
+        worker.terminate();
+        resolve(code);
+      };
+      const onAbort = () => finish(130); // ^C / SIGINT
+      ctx.signal?.addEventListener?.("abort", onAbort);
+      worker.onmessage = (e) => {
+        const m = e.data;
+        if (m.t === "go") servicer.service();
+        else if (m.t === "out") ctx.stdout.write(m.b);
+        else if (m.t === "err") ctx.stderr.write(m.b);
+        else if (m.t === "exit") finish(m.code);
+      };
+      worker.onerror = () => finish(1);
+      worker.postMessage({
+        module,
+        sab,
+        argv: ["coreutils", ...ctx.argv],
+        env: ctx.env,
+        cwd: ctx.cwd,
+      });
     });
   };
 }

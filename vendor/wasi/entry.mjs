@@ -23,3 +23,9 @@ export {
   PreopenDirectory,
   ConsoleStdout,
 } from "@bjorn3/browser_wasi_shim";
+
+// The wasi_defs namespace (Filestat, Dirent, Fdstat, Prestat, ERRNO_*,
+// FILETYPE_*, OFLAGS_*, WHENCE_*, FDFLAGS_*, RIGHTS_*) — needed to subclass
+// `Fd` for the kernel's live VFS-backed filesystem (js/kernel/wasi/host.js).
+export { wasi } from "@bjorn3/browser_wasi_shim";
+

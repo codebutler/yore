@@ -183,6 +183,22 @@ describe("write round-trips to the VFS", () => {
   });
 });
 
+describe("O_TRUNC on open", () => {
+  const O_TRUNC = 0x200;
+  test("opening with O_TRUNC empties the file before the first write", async () => {
+    const root = await mount(c);
+    const { fid } = await walk(c, root, ["Home", "notes.txt"]);
+    await c.rpc({ type: P9.Tlopen, fid, flags: O_TRUNC });
+    // Truncated immediately — a read sees nothing.
+    const rd = await c.rpc({ type: P9.Tread, fid, offset: 0, count: 100 });
+    expect(rd.data.length).toBe(0);
+    // A fresh write at 0 doesn't pick up the old "hello world" tail.
+    await c.rpc({ type: P9.Twrite, fid, offset: 0, data: new TextEncoder().encode("hi") });
+    const blob = await vfs.readBlob("/Home/notes.txt");
+    expect(dec(new Uint8Array(await blob.arrayBuffer()))).toBe("hi");
+  });
+});
+
 describe("readdir", () => {
   test("lists children plus synthetic . and ..", async () => {
     const root = await mount(c);

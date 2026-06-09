@@ -25,6 +25,8 @@ import {
 const V9FS_MAGIC = 0x01021997;
 // Tsetattr.valid bit for "set size" (truncate).
 const SETATTR_SIZE = 0x00000008;
+// open(2) O_TRUNC flag (Linux value), honored on Tlopen.
+const O_TRUNC = 0x200;
 
 // Map a thrown VFS error to a Linux errno for Rlerror. Server-originated
 // errors carry `.p9errno` directly; VFS errors carry `.code` (or a
@@ -251,6 +253,11 @@ export function createNinePServer(opts) {
         const f = getFid(m.fid);
         const rec = await vfs.stat(f.path);
         if (!rec) throw p9err(E.NOENT);
+        // Honor O_TRUNC: empty the file on open (what `>` redirection does).
+        // Best-effort — a read-only target just stays as-is.
+        if ((m.flags & O_TRUNC) && rec.type !== "folder") {
+          try { await writeBytes(f.path, new Uint8Array(0)); } catch { /* RO / device */ }
+        }
         f.opened = true;
         f.dirents = rec.type === "folder" ? await loadDirents(f.path) : null;
         return { type: P9.Rlopen, qid: qidOf(rec), iounit: 0 };

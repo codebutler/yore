@@ -6,6 +6,12 @@
 // Worker per CPU/task. pc additions (ticket #74) are marked "pc:": the 8th
 // `ninep_ring` arg threads our SAB 9P ring into each task worker, and workers
 // are module-type so they can import the 9P glue. See SOURCE.md.
+//
+// pc: module workers are spawned via createModuleWorker (a Blob shim under
+// coi-serviceworker) so they actually load on GitHub Pages — Chromium otherwise
+// blocks the top-level module-worker script served through the SW's
+// reconstructed COEP response (net::ERR_BLOCKED_BY_RESPONSE → opaque ErrorEvent).
+import { createModuleWorker } from "../../../js/make-worker.js";
 
 /// Create a Linux machine and run it.
 export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, log, console_write, ninep_ring) => {
@@ -196,7 +202,7 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
   /// Create a runner for vmlinux. It will run in a Web Worker and execute some specified code.
   const make_vmlinux_runner = (name, options) => {
     // Note: SharedWorker does not seem to allow WebAssembly Module or Memory instances posted.
-    const worker = new Worker(worker_url, { name: name, type: "module" });
+    const worker = createModuleWorker(worker_url); // name dropped (Blob-shim path can't set it)
 
     let locks = {
       serialize: 0,
@@ -207,8 +213,11 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
     // CPUs idle tasks (first called init_task (PID 0), not to be confused with init (PID 1) which is a normal task).
     const last_task = new Uint32Array(new SharedArrayBuffer(4));
 
-    worker.onerror = (error) => {
-      throw error;
+    worker.onerror = (e) => {
+      // pc: surface the real cause instead of re-throwing the opaque Event.
+      const detail = `${e?.message || e} @ ${e?.filename || "?"}:${e?.lineno || 0}:${e?.colno || 0}`;
+      console.error("[kernel worker error]", detail, e?.error || e);
+      log("[worker error] " + detail);
     };
 
     worker.onmessage = (message_event) => {
@@ -216,8 +225,9 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
       message_callbacks[data.method](data, worker);
     };
 
-    worker.onmessageerror = (error) => {
-      throw error;
+    worker.onmessageerror = (e) => {
+      console.error("[kernel worker messageerror]", e);
+      log("[worker messageerror]");
     };
 
     worker.postMessage({

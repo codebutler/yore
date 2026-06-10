@@ -113,6 +113,7 @@ import { manifest as eggManifest } from "./apps/egg/manifest.js";
 import { manifest as reversiManifest } from "./apps/reversi/manifest.js";
 import { manifest as pinballManifest } from "./apps/pinball/manifest.js";
 import { manifest as doomManifest } from "./apps/doom/manifest.js";
+import { manifest as dosboxManifest } from "./apps/dosbox/manifest.js";
 
 // ── Games (wallpaper twin + windowed twin live in the same dir) ──────
 import {
@@ -218,6 +219,7 @@ export const APPS = {
 
   pinball: pinballManifest,
   doom: doomManifest,
+  dosbox: dosboxManifest,
 
   // Wallpapers
   matrix: matrixManifest,

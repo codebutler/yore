@@ -12,7 +12,8 @@
 > (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
 > (#105) + **TIOCSWINSZ** resize (stacked) + the **#108 fix for realistic use**
 > (kernel `patches/0004` forces single-CPU; an extreme-concurrency residual stays
-> tracked in #118) · **verified headless** in Chromium.
+> tracked in #118) + **Phase C exec** verified (programs run from ramfs + the 9P
+> VFS; only a build-toolchain remains) · **verified headless** in Chromium.
 
 ## What it is
 
@@ -39,7 +40,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 |---|---|---|---|
 | **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU), which **fixes the #108 panic for realistic use** (single shell + up to 6 busy terminals clean); a deep concurrent-reap race remains only under synthetic extreme load (8 terminals all in tight loops), tracked in #118. |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/pc/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (`scripts/linux-demo/writes.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
-| **C** | Host-instantiated `exec` (`cb_exec`) | ⬜ | Only the BusyBox applets baked into the initramfs run. Running an arbitrary program `.wasm` on a fresh worker is not built yet. Prereq for Nix. |
+| **C** | Host-instantiated `exec` (`cb_exec`) | 🟡 | The exec **mechanism works**: `fs/binfmt_wasm.c` + the host bridge already instantiate *any* PIC-wasm (dylink.0) — verified exec of an arbitrary program from the root ramfs **and from the 9P VFS** (`scripts/linux-demo/exec.mjs`; needed only a 9P file-mode fix so VFS files are executable, and `vm_mmap` works over `trans_cb`). What's left is a **toolchain to build** programs for this ABI (the `wasm32-linux-musl` `-fPIC -shared` stdenv) — shared with Phase E. |
 | **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). |
 | **E** | Nix ladder (N0→N4) | ⬜ | Source-based package manager targeting wasm + a prebuilt binary cache mirrored into the VFS. Depends on C. The build-time `wasm32-linux-wasm` nixpkgs `stdenv` is the genuinely novel piece. |
 
@@ -218,11 +219,25 @@ corruption-masking band-aid. Far outside realistic terminal use.
 > driver polls a host winsize call and `__hvc_resize`s the tty, so the guest
 > tracks the window size — `scripts/linux-demo/resize.mjs` PASS.
 
-### 2. Phase C — `cb_exec` (host-instantiated exec)
-The kernel exec hook + JS host bridge that `new WebAssembly.Instance(...)`s a
-program `.wasm` on a fresh worker importing the kernel's shared memory + syscall
-table (a *new* module, not modified code — wasm-legal). Unlocks running programs
-beyond the baked-in BusyBox image. Substantial kernel + host work; prereq for Nix.
+### 2. Phase C — host-instantiated `exec` — mechanism works; needs a build toolchain
+The exec hook + host bridge already exist. `fs/binfmt_wasm.c` loads any
+position-independent wasm with a `dylink.0` MEMINFO section (mmaps the file via
+`vm_mmap`, parses meminfo) and `wasm_load_executable()` hands the bytes to the
+host, which `WebAssembly.instantiate()`s the module with the syscall imports on
+the task's worker. **Verified** (`scripts/linux-demo/exec.mjs`): a copied busybox
+`.wasm` exec's from the root ramfs *and from the 9P VFS* (`/mnt/pc`) — so
+`vm_mmap` works over `trans_cb` and programs run beyond the baked-in image. The
+only blocker for VFS programs was the file mode (the 9P server reported every
+file `0644`/non-exec and chmod is a no-op, so `MAY_EXEC` rejected it); fixed by
+reporting files `0755` in `js/linux/ninep/server.js` `modeOf`.
+
+What's left is **a toolchain to *build* programs** for this ABI: a
+`wasm32-linux-musl`, `-fPIC -shared` (→ `dylink.0`) musl + clang sysroot that
+emits modules exporting `__wasm_apply_data_relocs` / `__wasm_call_ctors` /
+`_start` and importing `__wasm_syscall_N` / `memory` / … (exactly how
+`vendor/busybox` is built — see its `build.sh`). That's the same `stdenv` Phase E
+needs, so **C and E converge on the build toolchain** rather than any further
+kernel/host work.
 
 ### 3. Phase E — the Nix ladder
 N0 (exec a wasm program) → N1 (seeded `/nix/store` over 9P) → N2 (Nix in-guest,

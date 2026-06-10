@@ -10,7 +10,9 @@
 >
 > **Last updated:** 2026-06-10 · **landed:** the #74 V2 vertical slice
 > (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
-> (#105) + **TIOCSWINSZ** resize (stacked) · **verified headless** in Chromium.
+> (#105) + **TIOCSWINSZ** resize (stacked) + the **#108 fix for realistic use**
+> (kernel `patches/0004` forces single-CPU; an extreme-concurrency residual stays
+> tracked in #118) · **verified headless** in Chromium.
 
 ## What it is
 
@@ -35,7 +37,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 
 | Phase | Goal | State | Notes |
 |---|---|---|---|
-| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Runs `maxcpus=1` (single CPU). **Known issue:** an intermittent kernel panic on process exit (#108), independent of CPU count. |
+| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU), which **fixes the #108 panic for realistic use** (single shell + up to 6 busy terminals clean); a deep concurrent-reap race remains only under synthetic extreme load (8 terminals all in tight loops), tracked in #118. |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/pc/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (`scripts/linux-demo/writes.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ⬜ | Only the BusyBox applets baked into the initramfs run. Running an arbitrary program `.wasm` on a fresh worker is not built yet. Prereq for Nix. |
 | **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). |
@@ -162,9 +164,9 @@ LLVM 18 + kernel build, like `vendor/doom`/`vendor/wren`). See
   kernel, opens three hvc consoles, and asserts each shell is independent (a
   distinct marker + `tty` per console shows only in its own console). PR #105's
   desktop screenshots show two Linux terminals (`/dev/hvc0` + `/dev/hvc1`) on one
-  kernel. An intermittent `do_exit`-in-interrupt panic (#108) hits ~1% per command
-  exit, **independent of CPU count** (same at `maxcpus` 1 and 3) — a pre-existing
-  linux-wasm bug, not a multi-tty regression.
+  kernel. The "Aiee, killing interrupt handler!" panic (#108) is **fixed for
+  realistic use** by `patches/0004` (force single-CPU); a residual remains only
+  under synthetic extreme concurrency — see §1.
 - **/Ctl verified** — `js/linux/ctl-mount.test.js` (6 tests) locks the composite
   routing headless; in the live desktop, `echo calc > /mnt/pc/Ctl/open` opens Calc
   and `echo … > /mnt/pc/Ctl/notify` pops a toast (PR #105 screenshots).
@@ -176,13 +178,41 @@ LLVM 18 + kernel build, like `vendor/doom`/`vendor/wren`). See
 
 In rough dependency order.
 
-### 1. Intermittent `do_exit` panic (#108)
-The kernel occasionally panics on **process exit** — `do_exit()` in interrupt
-context → "Aiee, killing interrupt handler!", ~1% per fork/exec'd command. It's a
-pre-existing linux-wasm bug, **independent of CPU count** (same rate at
-`maxcpus=1` and `maxcpus=3`), so `boot.js`'s `maxcpus=1` (a single-CPU default)
-doesn't fix it. The real fix is upstream, in the wasm task-exit / interrupt
-accounting. Reload recovers. Tracked in #108.
+### `make_task_dead` "Aiee" panic (#108) — fixed for realistic use; residual tracked
+The kernel used to panic with **"Aiee, killing interrupt handler!"** during busy
+sessions. The real story (the old "`do_exit` in interrupt, independent of CPU
+count" framing was wrong):
+
+- **It's not a scheduling/IRQ-accounting bug.** The panic is `make_task_dead()`
+  (the oops/die path, *not* `do_exit()`) hitting its `in_interrupt()` guard,
+  because a **kernel-mode wasm trap** is reported through `arch/wasm`'s
+  `do_exception()` → `irqentry_nmi_enter()` (NMI context) → `make_task_dead()`.
+- **The trap is a memory-OOB while reaping an exited child:** `free_pid()` reads
+  a **wild `pid->numbers[].ns` pointer** (`__ns_ref_active_put` faults on it).
+  The `pid` is otherwise intact (refcount/level/nr sane) — a localized stray-write
+  into one field. So it's **pid-struct corruption during concurrent reaping**, in
+  Linux 7.0's bleeding-edge pid/namespace teardown.
+- **It scales with concurrent reaping, not `maxcpus`.** The old
+  `user_task_set_affinity()` `cpu_device_up()`'d a *fresh* CPU per concurrent user
+  task, so even `maxcpus=1` fanned out to many real-parallel CPUs under a few busy
+  shells. Reproduced at `maxcpus=1` with 6 concurrent `ls` loops; **never** with a
+  single shell (3000-iter churn is clean) — which is why the single-terminal
+  default looked safe and #108 was mis-filed as CPU-independent.
+
+**Fix — `patches/0004-wasm-pin-user-tasks-single-cpu.patch`:** pin every user task
+to the boot CPU and drop the on-demand `cpu_device_up()`, so the guest runs
+strictly on CPU0 (the well-exercised pre-SMP cooperative mode), removing the
+multi-CPU parallelism that drove the corruption. Verified: only CPU0 ever onlines
+(`nproc`=1) even under load; **single shell and up to 6 concurrently-busy
+terminals are now clean** (k=6 was ~1/2 panic → 0/4 after), and
+multitty / survives-close / 9P read all pass. A terminal needs no SMP parallelism.
+
+**Residual (tracked in #118):** the *synthetic extreme* of **8 terminals all
+running tight fork loops at once** still trips a broader form of the corruption
+(it surfaces at multiple sites, single-CPU — a targeted `free_pid` guard does
+*not* contain it: 4/5 still panicked). That's a deep concurrent-reap race in the
+upstream kernel; pc keeps it as a known limitation rather than carrying a
+corruption-masking band-aid. Far outside realistic terminal use.
 
 > `TIOCSWINSZ` resize **landed** (`patches/0003-hvc-wasm-winsize.patch`): the hvc
 > driver polls a host winsize call and `__hvc_resize`s the tty, so the guest
@@ -221,14 +251,17 @@ the toolchain.
 
 Deferred:
 - [ ] **CI kernel-boot coverage** — the headless boot tests (`run` / `multitty` /
-  `resize` / `writes` / `ctl-e2e` / `survives-close`) need a browser and would be
-  **#108-flaky**, so a CI job is net-negative until #108 is fixed. They stay manual.
+  `resize` / `writes` / `ctl-e2e` / `survives-close`) need a browser. With the
+  #108 fix (`patches/0004`) realistic-load boots are now reliable, so these are
+  CI-viable; the only flaky case left is the synthetic 8-terminals-hammering
+  extreme (#108 residual), which CI shouldn't run. Still manual for now.
 
 ### Housekeeping
 - Track upstream `linux-wasm` `master`/`wasm-7.0`; the patches (`trans_cb`, hvc
-  multi-console, hvc winsize) are thin — upstreaming them is plausible (their
-  roadmap lists driver support), and the `do_exit` panic (#108) is worth an
-  upstream report.
+  multi-console, hvc winsize, single-CPU pin) are thin — upstreaming the first
+  three is plausible (their roadmap lists driver support). The residual
+  concurrent-reap pid corruption (after #108's fix) is tracked in **our** issue
+  #118, not filed upstream.
 - The merged stack branches (`claude/linux-9p-1…7`) are stale and can be deleted.
 
 ## Known limitations (PoC)
@@ -237,10 +270,12 @@ Deferred:
   *substitution* `$(cmd)`, subshells, and pipes-of-builtins fail with
   *"vfork() is not implemented yet, use clone() instead!"*. Direct fork+exec
   (`ls`, `cat`, `tty`, `uname`, external commands) works fine.
-- **Intermittent panic on command exit** — the kernel occasionally panics
-  (`do_exit` in interrupt context) on process exit, ~1% per command; reload
-  recovers. Pre-existing linux-wasm bug, independent of CPU count (#108).
-  `boot.js` runs `maxcpus=1` (single CPU; a terminal needs no SMP).
+- **Panic only under synthetic extreme concurrency** — fixed for realistic use
+  (`patches/0004` forces single-CPU; single shell + up to 6 busy terminals are
+  clean). A residual concurrent-reap pid-corruption race (surfaces as the
+  `make_task_dead` "Aiee" panic) still trips when ~8 terminals all run tight fork
+  loops simultaneously; reload recovers. Deep upstream kernel bug, tracked in #118
+  (see Remaining work §1).
 - **Console reuse** — closing a Linux window frees its hvc console back to a
   pool; reopening may land on a console whose shell carries prior state (the
   shell isn't reset). Fine for a PoC; revisit if it bites.

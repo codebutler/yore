@@ -124,19 +124,30 @@ set_config() {  # apply CONFIG_X=y for each arg
   for sym in "$@"; do sed -i "s/^# CONFIG_${sym} is not set/CONFIG_${sym}=y/" .config; done
 }
 
-# === busybox.wasm — grep / sed / awk (shell patched out) =====================
-log "configuring busybox.wasm (grep/sed/awk)"
+# === busybox.wasm — grep / sed / awk / vi (shell patched out) ================
+log "configuring busybox.wasm (grep/sed/awk/vi)"
 cp "$WORK/Config.src.orig" shell/Config.src
 sed -i 's/^\tdefault SH_IS_ASH/\tdefault SH_IS_NONE/' shell/Config.src
 sed -i '/^[[:space:]]*select SHELL_ASH/d; /^[[:space:]]*select SHELL_HUSH/d' shell/Config.src
 make mrproper >/dev/null 2>&1
 make allnoconfig HOSTCC=gcc >/dev/null
-set_config AWK SED GREP LFS
+# pass 1: turn the applets on so VI's sub-features expand into .config
+set_config AWK SED GREP VI LFS
 sed -i 's|^CONFIG_EXTRA_LDLIBS=.*|CONFIG_EXTRA_LDLIBS=""|' .config
-make silentoldconfig HOSTCC=gcc >/dev/null
+# `yes "" | oldconfig` (not silentoldconfig): VI introduces new sub-feature
+# symbols and busybox's silentoldconfig PROMPTS for them (dies on redirected
+# stdin). Feeding empty answers takes each new symbol's default, non-interactively.
+( set +o pipefail; yes "" | make oldconfig HOSTCC=gcc >/dev/null )
+# pass 2: enable the vi sub-features that make it a usable editor (:cmds, search,
+# yank/put, the . repeat). No FEATURE_VI_USE_SIGNALS (WASI has no signals) and no
+# WIN_RESIZE (vi falls back to the COLUMNS/LINES env the host injects).
+set_config FEATURE_VI_COLON FEATURE_VI_SEARCH FEATURE_VI_YANKMARK FEATURE_VI_DOT_CMD
+( set +o pipefail; yes "" | make oldconfig HOSTCC=gcc >/dev/null )
 grep -q '^CONFIG_SHELL_ASH=y' .config && die "ash leaked into busybox.wasm"
+grep -q '^CONFIG_VI=y' .config || die "vi not enabled for busybox.wasm"
 log "building busybox.wasm"
-build_wasm "$HERE/busybox.wasm"
+# busybox.wasm now links the termios stubs (wasi_sh_stubs.o) too, for vi's raw mode
+build_wasm "$HERE/busybox.wasm" "$WORK/wasi_sh_stubs.o"
 
 # === sh.wasm — ash (a real shell) ============================================
 log "configuring sh.wasm (ash)"
@@ -162,7 +173,7 @@ log "building sh.wasm"
 build_wasm "$HERE/sh.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/cb_spawn.o"
 
 cp "$SRC/LICENSE" "$HERE/LICENSE"
-printf '["awk","grep","sed"]\n' > "$HERE/applets.json"
+printf '["awk","grep","sed","vi"]\n' > "$HERE/applets.json"
 
 # sanity: busybox.wasm must be wasi-only; sh.wasm additionally imports "cb"
 # (the cb.spawn host bridge, M2/M2b/M3 #91 option B).

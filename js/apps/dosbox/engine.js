@@ -43,10 +43,21 @@ export function getInstance() {
   return instance;
 }
 
-// Boot DOSBox onto `canvas`. Dedup'd: concurrent callers share one boot,
-// and a second call after success returns the live instance.
-/** @param {{ canvas?: HTMLCanvasElement }} [opts] */
-export async function bootEngine({ canvas } = {}) {
+// A program to load onto C: before DOSBox starts.
+//   { bytes, name, run }  → write `bytes` to C:\<name>, then run `run`
+//                           (a DOS command, e.g. "GAME.EXE").
+//   { zipUrl }            → extract a zip (object URL) onto C:, land at C:\>.
+// Omit entirely for a bare C:\> prompt.
+/**
+ * @typedef {{ bytes: Uint8Array, name: string, run?: string }
+ *   | { zipUrl: string }} DosProgram
+ */
+
+// Boot DOSBox onto `canvas`, optionally loading `program` onto C: first.
+// Dedup'd: concurrent callers share one boot, and a second call after
+// success returns the live instance.
+/** @param {{ canvas?: HTMLCanvasElement, program?: DosProgram | null }} [opts] */
+export async function bootEngine({ canvas, program = null } = {}) {
   if (instance) return instance;
   if (bootPromise) return bootPromise;
   if (!canvas) throw new Error("bootEngine: canvas is required");
@@ -61,19 +72,31 @@ export async function bootEngine({ canvas } = {}) {
       onerror: (msg) => console.warn("[dosbox]", msg),
     });
 
-    // `.ready((fs, main) => …)` fires once the wasm is instantiated and
-    // the FS is mounted. We don't extract anything — straight to C:\>.
+    // `.ready((fs, main) => …)` fires once the wasm is instantiated. We
+    // populate C: (the FS root, auto-mounted by js-dos' default conf)
+    // before calling main() — anything written here is on the disk the
+    // moment DOS boots. Extra args passed to main() are appended after
+    // the conf's `mount c .` + `c:`, so `-c "<run>"` executes the program
+    // right after landing on C:\>.
     const ci = await new Promise((resolve, reject) => {
       const timer = setTimeout(
         () => reject(new Error("dosbox: wasm runtime never initialized")),
         30_000,
       );
-      dos.ready((_fs, main) => {
-        clearTimeout(timer);
+      dos.ready(async (fs, main) => {
         try {
+          let args = [];
+          if (program && "zipUrl" in program) {
+            await fs.extract(program.zipUrl);
+          } else if (program && "bytes" in program) {
+            fs.createFile("C:/" + program.name, program.bytes);
+            if (program.run) args = ["-c", program.run];
+          }
+          clearTimeout(timer);
           // main() returns a promise resolving to the command interface.
-          Promise.resolve(main([])).then(resolve, reject);
+          Promise.resolve(main(args)).then(resolve, reject);
         } catch (e) {
+          clearTimeout(timer);
           reject(e);
         }
       });

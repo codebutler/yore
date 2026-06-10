@@ -33,6 +33,23 @@ PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun run.mjs
 the files come back over 9P. `SHOT=out.png` captures a screenshot; `CHROME_BIN`
 overrides the Chromium binary.
 
+## Multi-tty test (`multitty.mjs` + `multitty.html`)
+
+Verifies the §13.1 multi-tty model: **one** kernel (via `js/linux/kernel-service.js`),
+**three independent hvc consoles**, one shell each. It boots the kernel once,
+opens consoles 0/1/2, waits for a shell prompt on each, sends a distinct marker
++ `tty` to each, and **fails unless each marker shows only in its own console**
+(independent shells) — proving the `vtermno` routing (kernel `hvc_wasm`
+multi-console → runtime → `boot.js` `console(n)`) and the inittab-respawned
+per-`/dev/hvcN` shells.
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun multitty.mjs   # SHOT=multitty.png
+```
+
+> Requires the **multi-console** kernel artifacts (8 hvc lines + devtmpfs); the
+> single-console kernel only drives console 0.
+
 > Needs cross-origin isolation (the dev-server provides it) and a Chromium
 > Playwright can launch. The kernel artifacts come from `vendor/linux-wasm/`
 > (`build.sh` regenerates them — heavy toolchain, see that dir's `SOURCE.md`).

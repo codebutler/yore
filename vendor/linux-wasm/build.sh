@@ -39,6 +39,8 @@ LW_UPSTREAM_URL="${LW_UPSTREAM_URL:-https://github.com/joelseverin/linux-wasm.gi
 LW_REF="${LW_REF:-3103d5c877a8f6251b4b451c866a46941fd1fab3}"
 BUSYBOX_URL="${BUSYBOX_URL:-https://github.com/mirror/busybox.git}"
 BUSYBOX_REF="${BUSYBOX_REF:-1_36_1}"
+KERNEL_URL="${KERNEL_URL:-https://github.com/joelseverin/linux.git}"
+KERNEL_REF="${KERNEL_REF:-039e5f3e583f56f329657d1fe9945510dba10f41}"
 
 mkdir -p "$WORK"
 LW="$WORK/linux-wasm"
@@ -52,15 +54,35 @@ if [ ! -d "$LW/.git" ]; then
 fi
 SH="$LW/linux-wasm.sh"
 
-# 2. Patched LLVM 18 (fetch + build — the long pole; ~1h on 4 cores).
-"$SH" all-llvm
-
-# 3. Kernel: fetch, layer our 9P transport, then build with 9P enabled.
-"$SH" fetch-kernel
-KSRC="$LW_WORKSPACE/src/kernel"
-if ! git -C "$KSRC" apply --reverse --check "$HERE/patches/0001-9p-trans_cb.patch" 2>/dev/null; then
-	git -C "$KSRC" apply "$HERE/patches/0001-9p-trans_cb.patch"
+# 2. Patched LLVM 18 (fetch + build — the long pole; ~1h on 4 cores). Skip when
+# already built so re-runs (e.g. after a transient kernel-fetch failure) are fast.
+if [ ! -x "$LW_WORKSPACE/install/llvm/bin/clang" ]; then
+	"$SH" all-llvm
 fi
+
+# 3. Kernel: fetch the pinned SHA, layer our patches, then build with 9P enabled.
+# We fetch the exact commit at depth 1 rather than the harness's
+# `--shallow-exclude=v7.0` clone of the whole wasm-7.0 branch: that large
+# transfer can truncate ("fatal: expected 'packfile'") and isn't SHA-pinned.
+KSRC="$LW_WORKSPACE/src/kernel"
+if [ ! -d "$KSRC/.git" ]; then
+	rm -rf "$KSRC"; mkdir -p "$KSRC"
+	git -C "$KSRC" init -q
+	git -C "$KSRC" remote add origin "$KERNEL_URL"
+	for attempt in 1 2 3 4; do
+		git -C "$KSRC" fetch --depth 1 --no-tags origin "$KERNEL_REF" && break
+		echo "build.sh: kernel fetch attempt $attempt failed; retrying in 5s…" >&2
+		sleep 5
+	done
+	git -C "$KSRC" checkout -q FETCH_HEAD \
+		|| { echo "build.sh: kernel fetch/checkout failed after retries" >&2; exit 1; }
+fi
+# Layer our kernel patches idempotently, in order: 9P trans_cb, hvc multi-console.
+for p in "$HERE"/patches/[0-9]*.patch; do
+	if ! git -C "$KSRC" apply --reverse --check "$p" 2>/dev/null; then
+		git -C "$KSRC" apply "$p"
+	fi
+done
 
 KBUILD="$LW_WORKSPACE/build/kernel-$VARIANT"
 INSTK="$LW_WORKSPACE/install/kernel-$VARIANT"
@@ -68,9 +90,11 @@ MK=(make -C "$KSRC" "O=$KBUILD" ARCH=wasm "LLVM=$LW/tools/fake-llvm/"
     "REAL_LLVM=$LW_WORKSPACE/install/llvm/bin/" CROSS_COMPILE=wasm32-unknown-unknown- HOSTCC=gcc)
 mkdir -p "$KBUILD"
 "${MK[@]}" "${VARIANT}_defconfig"
-# Enable 9P + our host-callback transport on top of the known-good defconfig.
+# Enable 9P + our host-callback transport, plus devtmpfs for /dev/hvcN (the
+# multi-tty consoles), on top of the known-good defconfig.
 "$KSRC/scripts/config" --file "$KBUILD/.config" \
-	--enable CONFIG_NET --enable CONFIG_NET_9P --enable CONFIG_NET_9P_CB --enable CONFIG_9P_FS
+	--enable CONFIG_NET --enable CONFIG_NET_9P --enable CONFIG_NET_9P_CB --enable CONFIG_9P_FS \
+	--enable CONFIG_DEVTMPFS --enable CONFIG_DEVTMPFS_MOUNT
 "${MK[@]}" olddefconfig
 "${MK[@]}" -j"$JOBS" vmlinux
 "${MK[@]}" headers_install
@@ -79,7 +103,9 @@ cp -R "$KBUILD/usr/include/." "$INSTK/include"
 cp "$KBUILD/vmlinux" "$INSTK/vmlinux.wasm"
 
 # 4. musl (upstream URL works).
-"$SH" fetch-musl
+if [ ! -d "$LW_WORKSPACE/src/musl/.git" ]; then
+	"$SH" fetch-musl
+fi
 
 # 5. BusyBox from the mirror (see NOTE above) + the same wasm patch.
 BSRC="$LW_WORKSPACE/src/busybox"

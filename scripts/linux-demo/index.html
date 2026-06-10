@@ -20,7 +20,8 @@
     window.__err = null;
     window.__ready = false;
     const out = document.getElementById("out");
-    const onData = (d) => { window.__boot += d; out.textContent += d; };
+    const dec = new TextDecoder();
+    const onData = (bytes) => { const d = dec.decode(bytes); window.__boot += d; out.textContent += d; };
 
     (async () => {
       if (!self.crossOriginIsolated) { window.__err = "not crossOriginIsolated (no SAB)"; return; }
@@ -31,8 +32,10 @@
           Docs: { "readme.md": "# pc\nVFS-over-9P bridge, ticket #74.\n" },
         },
       });
-      const lx = await bootLinux({ vfs, onData });
-      window.__sendInput = (s) => lx.write(s);
+      const lx = await bootLinux({ vfs });
+      const con = lx.console(0); // hvc0 carries the boot log + first shell
+      con.onData(onData);
+      window.__sendInput = (s) => con.write(s);
       window.__ready = true;
     })().catch((e) => { window.__err = String((e && e.stack) || e); window.__boot += "[ERR] " + window.__err + "\n"; });
   </script>

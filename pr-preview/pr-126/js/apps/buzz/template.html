@@ -1,0 +1,261 @@
+<!-- Templates for the Buzz chat app. Loaded via loadTemplate('js/apps/buzz/template.html', 'tpl-buzz-<name>'). -->
+
+<template id="tpl-buzz-signon">
+  <div class="cb-buzz-signon">
+    <div class="cb-buzz-signon-logo">
+      <span class="cb-buzz-signon-icon px-icon px-pager" aria-hidden="true"></span>
+      <div class="cb-buzz-signon-wordmark">BUZZ</div>
+    </div>
+    <div class="cb-buzz-signon-form">
+      <label class="cb-buzz-field">
+        <span>Screen Name</span>
+        <input type="text" class="cb-buzz-signon-name" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="cb-buzz-signon-status" hidden></div>
+      <div class="cb-buzz-signon-progress" hidden><div class="cb-buzz-progressbar"><div class="cb-buzz-progressbar-fill"></div></div></div>
+      <div class="cb-buzz-signon-error" hidden></div>
+    </div>
+    <div class="cb-buzz-signon-actions">
+      <button class="cb-buzz-signon-go">Sign On</button>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-buzz-buddy-list">
+  <div class="cb-buzz-buddy-list">
+    <div class="cb-buzz-buddy-list-banner" hidden></div>
+    <div class="cb-buzz-self">
+      <img class="cb-buzz-self-icon cb-buzz-identicon" alt="" width="20" height="20">
+      <div class="cb-buzz-self-info">
+        <div class="cb-buzz-self-name"></div>
+        <cb-select class="cb-buzz-self-status">
+          <option value="available">Available</option>
+          <option value="away">Away</option>
+          <option value="idle">Idle</option>
+          <option value="invisible">Invisible</option>
+        </cb-select>
+        <div class="cb-buzz-self-sharing" hidden></div>
+      </div>
+    </div>
+    <div class="cb-buzz-buddy-list-body">
+      <div class="cb-buzz-group" data-group="online">
+        <div class="cb-buzz-group-header"><span class="cb-buzz-group-twisty px-icon px-chevron-down"></span> Online Now <span class="cb-buzz-group-count"></span></div>
+        <ul class="cb-buzz-group-list"></ul>
+      </div>
+      <div class="cb-buzz-group" data-group="rooms">
+        <div class="cb-buzz-group-header"><span class="cb-buzz-group-twisty px-icon px-chevron-down"></span> Rooms <span class="cb-buzz-group-count"></span></div>
+        <ul class="cb-buzz-group-list"></ul>
+      </div>
+      <div class="cb-buzz-group" data-group="buddies">
+        <div class="cb-buzz-group-header"><span class="cb-buzz-group-twisty px-icon px-chevron-down"></span> Contacts <span class="cb-buzz-group-count"></span></div>
+        <ul class="cb-buzz-group-list"></ul>
+      </div>
+      <div class="cb-buzz-group" data-group="offline" hidden>
+        <div class="cb-buzz-group-header"><span class="cb-buzz-group-twisty px-icon px-chevron-down"></span> Offline <span class="cb-buzz-group-count"></span></div>
+        <ul class="cb-buzz-group-list"></ul>
+      </div>
+    </div>
+    <div class="cb-buzz-buddy-list-foot">
+      <button class="cb-buzz-actionbtn cb-buzz-bl-im" aria-label="Send Instant Message">
+        <span class="px-icon px-icon-lg px-message"></span>
+      </button>
+      <button class="cb-buzz-actionbtn cb-buzz-bl-chat" aria-label="Join a Chat">
+        <span class="px-icon px-icon-lg px-users"></span>
+      </button>
+      <button class="cb-buzz-actionbtn cb-buzz-bl-scripts" aria-label="Scripts">
+        <span class="px-icon px-icon-lg px-script"></span>
+      </button>
+      <button class="cb-buzz-actionbtn cb-buzz-bl-prefs" aria-label="Preferences">
+        <span class="px-icon px-icon-lg px-settings-cog"></span>
+      </button>
+      <button class="cb-buzz-actionbtn cb-buzz-bl-signoff" aria-label="Sign Off">
+        <span class="px-icon px-icon-lg px-logout"></span>
+      </button>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-buzz-im">
+  <div class="cb-buzz-im">
+    <div class="cb-buzz-im-log cb-selectable"></div>
+    <div class="cb-buzz-im-typing" hidden></div>
+    <div class="cb-buzz-im-toolbar">
+      <button class="cb-buzz-tool" data-fmt="bold"      title="Bold"     aria-label="Bold"><span class="px-icon px-bold-solid"></span></button>
+      <button class="cb-buzz-tool" data-fmt="italic"    title="Italic"   aria-label="Italic"><span class="px-icon px-italics-solid"></span></button>
+      <button class="cb-buzz-tool" data-fmt="underline" title="Underline" aria-label="Underline"><span class="px-icon px-underline-solid"></span></button>
+      <label class="cb-buzz-tool cb-buzz-tool-color" title="Color"><input type="color" value="#000000"></label>
+      <button class="cb-buzz-tool cb-buzz-smiley-btn" title="Insert emoji" aria-label="Insert emoji" aria-haspopup="true" aria-expanded="false">
+        <img class="cb-buzz-smiley-btn-img" src="img/icons/dotto/smiling_face_with_smiling_eyes.svg" alt="" width="16" height="16">
+      </button>
+    </div>
+    <div class="cb-buzz-im-input">
+      <textarea class="cb-buzz-im-textarea" rows="3"></textarea>
+    </div>
+    <div class="cb-buzz-im-actionbar">
+      <div class="cb-buzz-im-avatar" title="">
+        <img class="cb-buzz-im-avatar-img cb-buzz-identicon" alt="" width="44" height="44">
+      </div>
+      <button class="cb-buzz-actionbtn cb-buzz-im-warn" title="Raise this user's warning level">
+        <span class="px-icon px-icon-lg px-zap"></span>
+        <span>Warn</span>
+      </button>
+      <button class="cb-buzz-actionbtn cb-buzz-im-block" title="Block this user (local mute)">
+        <span class="px-icon px-icon-lg px-cancel"></span>
+        <span>Block</span>
+      </button>
+      <button class="cb-buzz-actionbtn cb-buzz-im-addbuddy" title="Add to contact list">
+        <span class="px-icon px-icon-lg px-user-plus"></span>
+        <span>Add Contact</span>
+      </button>
+      <button class="cb-buzz-actionbtn cb-buzz-im-getinfo" title="Get Info">
+        <span class="px-icon px-icon-lg px-info-box"></span>
+        <span>Get Info</span>
+      </button>
+      <div class="cb-buzz-actionbar-spacer"></div>
+      <button class="cb-buzz-actionbtn cb-buzz-actionbtn-primary cb-buzz-im-send" title="Send (Enter)">
+        <span class="px-icon px-icon-lg px-send"></span>
+        <span>Send</span>
+      </button>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-buzz-room">
+  <div class="cb-buzz-room">
+    <div class="cb-buzz-room-head">
+      <div class="cb-buzz-room-topic"></div>
+      <button class="cb-buzz-tool cb-buzz-room-members-btn" title="Members" aria-label="Show members">
+        <span class="px-icon px-users"></span>
+      </button>
+      <button class="cb-buzz-tool cb-buzz-room-topic-btn" title="Set Topic">Topic</button>
+    </div>
+    <div class="cb-buzz-room-body">
+      <div class="cb-buzz-room-main">
+        <div class="cb-buzz-room-log cb-selectable"></div>
+        <div class="cb-buzz-room-toolbar">
+          <button class="cb-buzz-tool" data-fmt="bold"      title="Bold"      aria-label="Bold"><span class="px-icon px-bold-solid"></span></button>
+          <button class="cb-buzz-tool" data-fmt="italic"    title="Italic"    aria-label="Italic"><span class="px-icon px-italics-solid"></span></button>
+          <button class="cb-buzz-tool" data-fmt="underline" title="Underline" aria-label="Underline"><span class="px-icon px-underline-solid"></span></button>
+          <label class="cb-buzz-tool cb-buzz-tool-color" title="Color"><input type="color" value="#000000"></label>
+          <button class="cb-buzz-tool cb-buzz-smiley-btn" title="Insert emoji" aria-label="Insert emoji" aria-haspopup="true" aria-expanded="false">
+            <img class="cb-buzz-smiley-btn-img" src="img/icons/dotto/smiling_face_with_smiling_eyes.svg" alt="" width="16" height="16">
+          </button>
+        </div>
+        <div class="cb-buzz-room-input">
+          <textarea class="cb-buzz-room-textarea" rows="2"></textarea>
+          <button class="cb-buzz-button cb-buzz-room-send">Send</button>
+        </div>
+      </div>
+      <div class="cb-buzz-room-members">
+        <div class="cb-buzz-room-members-head">
+          <span>In Room</span>
+          <button class="cb-buzz-room-members-close" title="Close" aria-label="Close member list">
+            <span class="px-icon px-cancel"></span>
+          </button>
+        </div>
+        <ul class="cb-buzz-room-members-list"></ul>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-buzz-join-chat">
+  <div class="cb-buzz-join">
+    <div class="cb-buzz-join-title">Join a Chat</div>
+    <label>
+      <span>Chat name</span>
+      <input type="text" class="cb-buzz-input cb-buzz-join-name" placeholder="#cool-lounge" autocomplete="off">
+    </label>
+    <label>
+      <span>Password (optional, makes it private)</span>
+      <input type="password" class="cb-buzz-input cb-buzz-join-pw" autocomplete="off">
+    </label>
+    <div class="cb-actions cb-buzz-join-actions">
+      <button class="cb-buzz-button cb-buzz-join-cancel">Cancel</button>
+      <button class="cb-buzz-button cb-buzz-join-go">Go Chat</button>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-buzz-invite">
+  <div class="cb-buzz-invite">
+    <div class="cb-buzz-invite-title">Chat Invitation</div>
+    <div class="cb-buzz-invite-body">
+      <strong class="cb-buzz-invite-from"></strong> has invited you to join
+      <strong class="cb-buzz-invite-room"></strong>.
+    </div>
+    <div class="cb-actions cb-buzz-invite-actions">
+      <button class="cb-buzz-button cb-buzz-invite-decline">Decline</button>
+      <button class="cb-buzz-button cb-buzz-invite-block">Block</button>
+      <button class="cb-buzz-button cb-buzz-invite-accept">Accept</button>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-buzz-prefs">
+  <div class="cb-buzz-prefs">
+    <div class="cb-buzz-prefs-title">Preferences</div>
+    <label>
+      <span>Screen Name</span>
+      <input type="text" class="cb-buzz-input cb-buzz-prefs-name" autocomplete="off">
+    </label>
+    <label>
+      <span>Profile</span>
+      <textarea class="cb-buzz-input cb-buzz-prefs-profile" rows="3"></textarea>
+    </label>
+    <label class="cb-buzz-checkbox">
+      <input type="checkbox" class="cb-buzz-prefs-sounds"> Play sounds
+    </label>
+    <label class="cb-buzz-checkbox">
+      <input type="checkbox" class="cb-buzz-prefs-receipts"> Send read receipts
+    </label>
+    <label class="cb-buzz-checkbox">
+      <input type="checkbox" class="cb-buzz-prefs-activity"> Share what I'm listening to and playing
+    </label>
+    <div class="cb-actions cb-buzz-prefs-actions">
+      <button class="cb-buzz-button cb-buzz-prefs-cancel">Cancel</button>
+      <button class="cb-buzz-button cb-buzz-prefs-save">Save</button>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-buzz-away">
+  <div class="cb-buzz-away">
+    <div class="cb-buzz-away-title">Edit Away Message</div>
+    <div class="cb-buzz-away-hint">people who message you while you're away will see this:</div>
+    <textarea class="cb-buzz-away-message" rows="4" placeholder="I am away from my computer right now."></textarea>
+    <div class="cb-buzz-away-vars">
+      <strong>%n</strong> = their screen name &nbsp;·&nbsp;
+      <strong>%d</strong> = date &nbsp;·&nbsp;
+      <strong>%t</strong> = time
+    </div>
+    <div class="cb-actions cb-buzz-away-actions">
+      <button class="cb-buzz-away-cancel">Cancel</button>
+      <button class="cb-buzz-away-go cb-buzz-action-primary">I'm Away</button>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-buzz-getinfo">
+  <div class="cb-buzz-getinfo">
+    <div class="cb-buzz-getinfo-head">
+      <img class="cb-buzz-getinfo-icon cb-buzz-identicon" alt="" width="48" height="48">
+      <div>
+        <div class="cb-buzz-getinfo-name"></div>
+        <div class="cb-buzz-getinfo-status"></div>
+      </div>
+    </div>
+    <div class="cb-buzz-getinfo-section">
+      <div class="cb-buzz-getinfo-label">Profile</div>
+      <div class="cb-buzz-getinfo-profile cb-selectable"></div>
+    </div>
+    <div class="cb-buzz-getinfo-section">
+      <div class="cb-buzz-getinfo-label">Warning Level</div>
+      <div class="cb-buzz-getinfo-warn"></div>
+    </div>
+    <div class="cb-buzz-getinfo-section">
+      <div class="cb-buzz-getinfo-label">Pubkey</div>
+      <code class="cb-buzz-getinfo-pubkey cb-selectable"></code>
+    </div>
+  </div>
+</template>

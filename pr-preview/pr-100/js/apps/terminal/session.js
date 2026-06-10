@@ -6,19 +6,21 @@
 
 import { createShell } from "../../shell/index.js";
 import { getKernel } from "../../kernel/bootstrap.js";
-import { loadCoreutils, makeWorkerCoreutilsRunner } from "../../kernel/wasi/coreutils.js";
+import { loadCoreutils, loadBusybox, makeWorkerBinRunner } from "../../kernel/wasi/coreutils.js";
 import * as vfs from "../../vfs/index.js";
 import { openApp, quitApp, APPS } from "../../app-registry.js";
 import { createVfsAdapter } from "./vfs-adapter.js";
 
-// The shared kernel runs ONE coreutils runner over the desktop VFS; install it
-// once (the module compile + applet list are cached by loadCoreutils).
+// The shared kernel runs ONE wasiRunner over the desktop VFS, backed by both
+// vendored multicall binaries (coreutils for ls/cat/… + busybox for
+// grep/sed/awk); install it once (each package's module compile + applet list
+// are cached by its loader). Returns the union of applet names for the shell.
 let installed = null;
-async function ensureCoreutils(kernel, asyncVfs) {
+async function ensureBins(kernel, asyncVfs) {
   if (!installed) {
-    installed = loadCoreutils().then(({ module, applets }) => {
-      kernel.setWasiRunner(makeWorkerCoreutilsRunner({ module, applets, asyncVfs }));
-      return applets;
+    installed = Promise.all([loadCoreutils(), loadBusybox()]).then((packages) => {
+      kernel.setWasiRunner(makeWorkerBinRunner({ packages, asyncVfs }));
+      return packages.flatMap((pkg) => pkg.applets);
     });
   }
   return installed;
@@ -44,7 +46,7 @@ const desktop = {
 export async function openSession(opts = {}) {
   const kernel = getKernel();
   const adapter = createVfsAdapter(vfs);
-  const applets = await ensureCoreutils(kernel, adapter.sync);
+  const applets = await ensureBins(kernel, adapter.sync);
 
   const input = kernel.pipe();
   const output = kernel.pipe();

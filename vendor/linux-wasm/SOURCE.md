@@ -47,6 +47,21 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   the hvc framework's `vtermno` to the `wasm_driver_hvc_put/get` host imports and
   `hvc_alloc`s `HVC_WASM_NR_CONSOLES` (8) lines, so several terminals share one
   kernel — one `/dev/hvcN` per window. hvc0 stays the boot console.
+- **`patches/0003-hvc-wasm-winsize.patch`** — TIOCSWINSZ: the hvc driver polls a
+  `wasm_driver_hvc_winsize(vtermno)` host import and `__hvc_resize`s the tty, so
+  the guest tracks each terminal window's size (`set_winsize` in the runtime
+  writes a per-console winsize SAB).
+- **`patches/0004-wasm-pin-user-tasks-single-cpu.patch`** — fixes the #108 panic
+  for realistic use. `arch/wasm`'s `user_task_set_affinity()` used to spread each
+  user task onto its own CPU, `cpu_device_up()`ing a fresh one on demand — so even
+  `maxcpus=1` fanned out to many real-parallel CPUs under a few busy shells, and
+  the resulting concurrent child-reaping corrupted a `pid` struct (wild
+  `numbers[].ns`) → in-kernel fault → `irqentry_nmi_enter()`+`make_task_dead()` →
+  "Aiee, killing interrupt handler!" panic. This patch pins every user task to the
+  boot CPU and drops the hot-plug, so the guest runs strictly single-CPU (the
+  well-exercised cooperative mode). A terminal needs no SMP parallelism. (A deep
+  residual reap race under synthetic extreme load — 8 terminals all hammering —
+  remains; tracked in our issue #108, not upstreamed.)
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
   shells. (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them

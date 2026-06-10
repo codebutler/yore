@@ -44,7 +44,7 @@ export const HVC_CONSOLES = 8;
 // task (even at maxcpus=1), so busy multi-terminal sessions ran truly parallel
 // and corrupted often; pinning to one CPU removes that. A residual remains only
 // under synthetic extreme load (8 terminals all in tight fork loops) — tracked
-// in #108; far outside real terminal use.
+// in #118; far outside real terminal use.
 const DEFAULT_CMDLINE =
   "maxcpus=1 root=/dev/ram0 rootfstype=ramfs init=/init console=hvc console=ttyS0";
 

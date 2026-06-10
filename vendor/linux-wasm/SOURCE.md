@@ -61,7 +61,7 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   boot CPU and drops the hot-plug, so the guest runs strictly single-CPU (the
   well-exercised cooperative mode). A terminal needs no SMP parallelism. (A deep
   residual reap race under synthetic extreme load — 8 terminals all hammering —
-  remains; tracked in our issue #108, not upstreamed.)
+  remains; tracked in our issue #118, not upstreamed.)
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
   shells. (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them

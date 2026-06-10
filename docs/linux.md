@@ -12,7 +12,7 @@
 > (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
 > (#105) + **TIOCSWINSZ** resize (stacked) + the **#108 fix for realistic use**
 > (kernel `patches/0004` forces single-CPU; an extreme-concurrency residual stays
-> tracked in #108) · **verified headless** in Chromium.
+> tracked in #118) · **verified headless** in Chromium.
 
 ## What it is
 
@@ -37,7 +37,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 
 | Phase | Goal | State | Notes |
 |---|---|---|---|
-| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU), which **fixes the #108 panic for realistic use** (single shell + up to 6 busy terminals clean); a deep concurrent-reap race remains only under synthetic extreme load (8 terminals all in tight loops), tracked in #108. |
+| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU), which **fixes the #108 panic for realistic use** (single shell + up to 6 busy terminals clean); a deep concurrent-reap race remains only under synthetic extreme load (8 terminals all in tight loops), tracked in #118. |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/pc/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (`scripts/linux-demo/writes.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ⬜ | Only the BusyBox applets baked into the initramfs run. Running an arbitrary program `.wasm` on a fresh worker is not built yet. Prereq for Nix. |
 | **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). |
@@ -207,7 +207,7 @@ multi-CPU parallelism that drove the corruption. Verified: only CPU0 ever online
 terminals are now clean** (k=6 was ~1/2 panic → 0/4 after), and
 multitty / survives-close / 9P read all pass. A terminal needs no SMP parallelism.
 
-**Residual (tracked in #108):** the *synthetic extreme* of **8 terminals all
+**Residual (tracked in #118):** the *synthetic extreme* of **8 terminals all
 running tight fork loops at once** still trips a broader form of the corruption
 (it surfaces at multiple sites, single-CPU — a targeted `free_pid` guard does
 *not* contain it: 4/5 still panicked). That's a deep concurrent-reap race in the
@@ -259,9 +259,9 @@ Deferred:
 ### Housekeeping
 - Track upstream `linux-wasm` `master`/`wasm-7.0`; the patches (`trans_cb`, hvc
   multi-console, hvc winsize, single-CPU pin) are thin — upstreaming the first
-  three is plausible (their roadmap lists driver support). The #108 residual
-  (concurrent-reap pid corruption) is tracked in **our** issue #108, not filed
-  upstream.
+  three is plausible (their roadmap lists driver support). The residual
+  concurrent-reap pid corruption (after #108's fix) is tracked in **our** issue
+  #118, not filed upstream.
 - The merged stack branches (`claude/linux-9p-1…7`) are stale and can be deleted.
 
 ## Known limitations (PoC)
@@ -274,7 +274,7 @@ Deferred:
   (`patches/0004` forces single-CPU; single shell + up to 6 busy terminals are
   clean). A residual concurrent-reap pid-corruption race (surfaces as the
   `make_task_dead` "Aiee" panic) still trips when ~8 terminals all run tight fork
-  loops simultaneously; reload recovers. Deep upstream kernel bug, tracked in #108
+  loops simultaneously; reload recovers. Deep upstream kernel bug, tracked in #118
   (see Remaining work §1).
 - **Console reuse** — closing a Linux window frees its hvc console back to a
   pool; reopening may land on a console whose shell carries prior state (the

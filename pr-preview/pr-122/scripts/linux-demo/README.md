@@ -1,0 +1,68 @@
+# scripts/linux-demo
+
+Headless end-to-end test for the **Linux/Wasm VFS-over-9P bridge** (ticket #74,
+`docs/linux.md`). It boots the vendored `vmlinux.wasm` in headless Chromium and
+checks that real Linux (BusyBox) reads files from a JS VFS at `/mnt/pc` over our
+`trans_cb` 9P transport.
+
+It exercises the whole stack, nothing stubbed:
+
+```
+BusyBox ls  →  v9fs  →  trans_cb.request()            (kernel patch, vendor/linux-wasm/)
+            →  wasm_driver_9p_request()                (host import)
+            →  js/linux/ninep/host-call.js → ring      (Atomics-blocks the task worker)
+            →  js/linux/boot.js: transport.run()        (services the ring, this thread)
+            →  js/linux/ninep/server.js (9P2000.L) → vfs.*
+```
+
+`index.html` boots via `js/linux/boot.js` over a seeded `MemVfs` (so the test is
+self-contained); the real `linux` app passes pc's `js/vfs` instead.
+
+## Run
+
+```sh
+cd scripts/linux-demo
+bun install                                   # playwright lib
+bunx playwright install chromium              # if not already present
+PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun run.mjs
+```
+
+`run.mjs` spawns the repo's `dev-server.py` (which sets `COOP: same-origin` +
+`COEP: require-corp` for `SharedArrayBuffer`), drives the boot, runs
+`ls -la /mnt/pc/Home` + `cat /mnt/pc/Home/hello.txt`, and exits non-zero unless
+the files come back over 9P. `SHOT=out.png` captures a screenshot; `CHROME_BIN`
+overrides the Chromium binary.
+
+## Multi-tty test (`multitty.mjs` + `multitty.html`)
+
+Verifies the §13.1 multi-tty model: **one** kernel (via `js/linux/kernel-service.js`),
+**three independent hvc consoles**, one shell each. It boots the kernel once,
+opens consoles 0/1/2, waits for a shell prompt on each, sends a distinct marker
++ `tty` to each, and **fails unless each marker shows only in its own console**
+(independent shells) — proving the `vtermno` routing (kernel `hvc_wasm`
+multi-console → runtime → `boot.js` `console(n)`) and the inittab-respawned
+per-`/dev/hvcN` shells.
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun multitty.mjs   # SHOT=multitty.png
+```
+
+> Requires the **multi-console** kernel artifacts (8 hvc lines + devtmpfs); the
+> single-console kernel only drives console 0.
+
+## More headless tests
+
+Same pattern (spawn `dev-server.py`, drive headless Chromium). Several boot the
+kernel; the #108 panic is fixed for realistic use, so single-/light-load tests
+are reliable (the residual #118 only bites under ~8 hammering shells — these
+still exit 2 on a boot panic, re-run):
+
+- **`resize.mjs`** — TIOCSWINSZ: resize a console, assert `stty size` reflects it.
+- **`writes.mjs`** — Phase B: `echo`/`>>` into `/mnt/pc/Home/*` round-trips to the real VFS.
+- **`ctl-e2e.mjs`** (`ctlvfs.html`) — `/Ctl` over 9P: `open`/`notify`/`clipboard` (the real `js/clipboard.js` mirror).
+- **`survives-close.mjs`** — §13.1 lifecycle on the desktop: close → kernel survives (tray) → relaunch → Shut Down.
+- **`exec.mjs`** — Phase C: exec an arbitrary program (a copied busybox `.wasm`) from the root ramfs **and from the 9P VFS** (`/mnt/pc`), proving `binfmt_wasm` + the host bridge run programs beyond the baked-in image once VFS files report executable.
+
+> Needs cross-origin isolation (the dev-server provides it) and a Chromium
+> Playwright can launch. The kernel artifacts come from `vendor/linux-wasm/`
+> (`build.sh` regenerates them — heavy toolchain, see that dir's `SOURCE.md`).

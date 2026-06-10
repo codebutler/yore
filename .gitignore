@@ -4,6 +4,7 @@ test-results/
 .claude/*
 !.claude/settings.json
 !.claude/rules/
+!.claude/hooks/
 player-*.png
 smoke-*.png
 verify-*.png
@@ -18,6 +19,9 @@ verify-*.png
 # vendor/package.json; patches apply via its patchedDependencies).
 vendor/node_modules/
 vendor/bun.lock
+
+# linux-wasm rebuild workspace (toolchain + kernel/userspace trees).
+vendor/linux-wasm/.build/
 
 # Isolated workspaces for subagent-driven development.
 .worktrees/

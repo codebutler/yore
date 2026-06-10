@@ -10,12 +10,38 @@
 # (validated 2026-06-09). The committed .wasm/.cpio.gz run as-is; you only need
 # this to rebuild (like vendor/doom, vendor/wren).
 #
+# ── Usage ─────────────────────────────────────────────────────────────────────
+#   build.sh [all|toolchain|kernel|userspace|initramfs|toolchain-key]
+#
+#   all (default)  — full build: toolchain + kernel + userspace + initramfs.
+#   toolchain      — just ensure the patched LLVM exists (download the cached
+#                    release asset if available, else compile from source).
+#   kernel         — toolchain + kernel (vmlinux.wasm). For kernel-patch work.
+#   userspace      — toolchain + kernel *headers only* (no vmlinux compile) +
+#                    musl + BusyBox + initramfs. For musl/BusyBox/libc work —
+#                    ~10 min with a cached toolchain instead of a ~2h full build.
+#   initramfs      — repack initramfs.cpio.gz only (pc-init / inittab tweaks;
+#                    seconds, no compiler). Requires a prior userspace build in
+#                    the workspace ($LW_WORK).
+#   toolchain-key  — print the toolchain cache asset name (used by CI).
+#
+# ── Toolchain cache (issue #129) ──────────────────────────────────────────────
+# The patched LLVM is ~90% of a cold build (~2h). The GH Actions workflow
+# .github/workflows/linux-wasm-toolchain.yml (manual dispatch) builds it once
+# and attaches `llvm-<sha12>-linux-<arch>.tar.zst` to the rolling release
+# `linux-wasm-toolchain` on this repo. ensure_llvm tries, in order:
+#   1. an existing install ($LW_WORKSPACE/install/llvm/bin/clang)
+#   2. downloading that asset (needs `gh` authed, or GITHUB_TOKEN/GH_TOKEN —
+#      the repo is private, so an unauthenticated curl can't fetch it)
+#   3. building from source via the harness (`linux-wasm.sh all-llvm`)
+# The asset name is keyed by the pinned LLVM commit (LLVM_REF), so moving the
+# pin self-invalidates the cache (re-run the workflow to repopulate).
+#
 # ── Prerequisites (NOT in the default cloud container) ───────────────────────
 #   apt-get update && apt-get install -y \
 #       git clang lld cmake ninja-build flex bison bc cpio zstd \
 #       gzip xz-utils python3 rsync
 #   (rsync is needed by the kernel's `headers_install`; zstd/cpio by initramfs.)
-# It builds a patched LLVM 18 from source first — expect a long first run.
 #
 # ── Pinned upstream sources (the SHAs the committed artifacts were built from)─
 #   linux-wasm harness  joelseverin/linux-wasm  master   3103d5c877a8f6251b4b451c866a46941fd1fab3
@@ -41,90 +67,231 @@ BUSYBOX_URL="${BUSYBOX_URL:-https://github.com/mirror/busybox.git}"
 BUSYBOX_REF="${BUSYBOX_REF:-1_36_1}"
 KERNEL_URL="${KERNEL_URL:-https://github.com/joelseverin/linux.git}"
 KERNEL_REF="${KERNEL_REF:-039e5f3e583f56f329657d1fe9945510dba10f41}"
+# The LLVM commit the harness pins (joelseverin/llvm wasm-18.1.2). Used only as
+# the toolchain cache key — the actual clone happens inside linux-wasm.sh.
+LLVM_REF="${LLVM_REF:-30dfc8fca8c206fa4f483e300937637291f61716}"
+TOOLCHAIN_REPO="${LW_TOOLCHAIN_REPO:-codebutler/pc}"
+TOOLCHAIN_TAG="${LW_TOOLCHAIN_TAG:-linux-wasm-toolchain}"
 
 mkdir -p "$WORK"
 LW="$WORK/linux-wasm"
 export LW_WORKSPACE="$WORK/ws"
 export LW_VARIANT
-
-# 1. linux-wasm build harness.
-if [ ! -d "$LW/.git" ]; then
-	git clone "$LW_UPSTREAM_URL" "$LW"
-	git -C "$LW" checkout "$LW_REF"
-fi
 SH="$LW/linux-wasm.sh"
 
-# 2. Patched LLVM 18 (fetch + build — the long pole; ~1h on 4 cores). Skip when
-# already built so re-runs (e.g. after a transient kernel-fetch failure) are fast.
-if [ ! -x "$LW_WORKSPACE/install/llvm/bin/clang" ]; then
-	"$SH" all-llvm
-fi
-
-# 3. Kernel: fetch the pinned SHA, layer our patches, then build with 9P enabled.
-# We fetch the exact commit at depth 1 rather than the harness's
-# `--shallow-exclude=v7.0` clone of the whole wasm-7.0 branch: that large
-# transfer can truncate ("fatal: expected 'packfile'") and isn't SHA-pinned.
 KSRC="$LW_WORKSPACE/src/kernel"
-if [ ! -d "$KSRC/.git" ]; then
-	rm -rf "$KSRC"; mkdir -p "$KSRC"
-	git -C "$KSRC" init -q
-	git -C "$KSRC" remote add origin "$KERNEL_URL"
-	for attempt in 1 2 3 4; do
-		git -C "$KSRC" fetch --depth 1 --no-tags origin "$KERNEL_REF" && break
-		echo "build.sh: kernel fetch attempt $attempt failed; retrying in 5s…" >&2
-		sleep 5
-	done
-	git -C "$KSRC" checkout -q FETCH_HEAD \
-		|| { echo "build.sh: kernel fetch/checkout failed after retries" >&2; exit 1; }
-fi
-# Layer our kernel patches idempotently, in order: 9P trans_cb, hvc multi-console.
-for p in "$HERE"/patches/[0-9]*.patch; do
-	if ! git -C "$KSRC" apply --reverse --check "$p" 2>/dev/null; then
-		git -C "$KSRC" apply "$p"
-	fi
-done
-
 KBUILD="$LW_WORKSPACE/build/kernel-$VARIANT"
 INSTK="$LW_WORKSPACE/install/kernel-$VARIANT"
-MK=(make -C "$KSRC" "O=$KBUILD" ARCH=wasm "LLVM=$LW/tools/fake-llvm/"
-    "REAL_LLVM=$LW_WORKSPACE/install/llvm/bin/" CROSS_COMPILE=wasm32-unknown-unknown- HOSTCC=gcc)
-mkdir -p "$KBUILD"
-"${MK[@]}" "${VARIANT}_defconfig"
-# Enable 9P + our host-callback transport, plus devtmpfs for /dev/hvcN (the
-# multi-tty consoles), on top of the known-good defconfig.
-"$KSRC/scripts/config" --file "$KBUILD/.config" \
-	--enable CONFIG_NET --enable CONFIG_NET_9P --enable CONFIG_NET_9P_CB --enable CONFIG_9P_FS \
-	--enable CONFIG_DEVTMPFS --enable CONFIG_DEVTMPFS_MOUNT
-"${MK[@]}" olddefconfig
-"${MK[@]}" -j"$JOBS" vmlinux
-"${MK[@]}" headers_install
-mkdir -p "$INSTK/include"
-cp -R "$KBUILD/usr/include/." "$INSTK/include"
-cp "$KBUILD/vmlinux" "$INSTK/vmlinux.wasm"
 
-# 4. musl (upstream URL works).
-if [ ! -d "$LW_WORKSPACE/src/musl/.git" ]; then
-	"$SH" fetch-musl
-fi
+toolchain_asset() {
+	local arch
+	case "$(uname -m)" in
+		x86_64) arch=x64 ;;
+		aarch64 | arm64) arch=arm64 ;;
+		*) arch="$(uname -m)" ;;
+	esac
+	echo "llvm-${LLVM_REF:0:12}-linux-$arch.tar.zst"
+}
 
-# 5. BusyBox from the mirror (see NOTE above) + the same wasm patch.
-BSRC="$LW_WORKSPACE/src/busybox"
-if [ ! -d "$BSRC/.git" ]; then
-	git clone -b "$BUSYBOX_REF" --depth 1 --single-branch --no-tags "$BUSYBOX_URL" "$BSRC"
-	git -C "$BSRC" -c user.email=pc@local -c user.name=pc \
-		am < "$LW/patches/busybox/"0001-*.patch
-fi
+ensure_harness() {
+	if [ ! -d "$LW/.git" ]; then
+		git clone "$LW_UPSTREAM_URL" "$LW"
+		git -C "$LW" checkout "$LW_REF"
+	fi
+}
 
-# 6. pc's /init (mounts /mnt/pc over 9P) into the initramfs template.
-cp "$HERE/pc-init" "$LW/patches/initramfs/init"
-chmod +x "$LW/patches/initramfs/init"
+# Try to fetch the prebuilt toolchain release asset. Returns non-zero (without
+# failing the script) when no credential path / asset is available.
+download_toolchain() {
+	local asset tmp
+	asset="$(toolchain_asset)"
+	tmp="$WORK/$asset"
+	if [ ! -s "$tmp" ]; then
+		if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+			gh release download "$TOOLCHAIN_TAG" --repo "$TOOLCHAIN_REPO" \
+				--pattern "$asset" --output "$tmp" || return 1
+		elif [ -n "${GITHUB_TOKEN:-${GH_TOKEN:-}}" ]; then
+			GH_API_TOKEN="${GITHUB_TOKEN:-${GH_TOKEN:-}}" python3 - "$TOOLCHAIN_REPO" "$TOOLCHAIN_TAG" "$asset" "$tmp" <<-'PY' || return 1
+				import json, os, sys, urllib.request
+				repo, tag, asset, out = sys.argv[1:5]
+				tok = os.environ["GH_API_TOKEN"]
+				req = urllib.request.Request(
+				    f"https://api.github.com/repos/{repo}/releases/tags/{tag}",
+				    headers={"Authorization": f"Bearer {tok}"})
+				rel = json.load(urllib.request.urlopen(req))
+				url = next((a["url"] for a in rel.get("assets", []) if a["name"] == asset), None)
+				if not url:
+				    sys.exit(f"no asset {asset} on release {tag}")
+				req = urllib.request.Request(url, headers={
+				    "Authorization": f"Bearer {tok}", "Accept": "application/octet-stream"})
+				with urllib.request.urlopen(req) as r, open(out, "wb") as f:
+				    while chunk := r.read(1 << 20):
+				        f.write(chunk)
+			PY
+		else
+			echo "build.sh: no gh/GITHUB_TOKEN — can't fetch the toolchain cache" >&2
+			return 1
+		fi
+	fi
+	mkdir -p "$LW_WORKSPACE/install"
+	tar --use-compress-program=unzstd -xf "$tmp" -C "$LW_WORKSPACE/install"
+	[ -x "$LW_WORKSPACE/install/llvm/bin/clang" ]
+}
 
-# 7. Build the rest of the userspace + package the initramfs.
-for step in build-musl build-busybox-kernel-headers build-busybox build-initramfs; do
-	"$SH" "$step"
-done
+ensure_llvm() {
+	ensure_harness
+	# Already installed (or restored): done.
+	if [ -x "$LW_WORKSPACE/install/llvm/bin/clang" ]; then
+		return 0
+	fi
+	echo "build.sh: trying toolchain cache ($(toolchain_asset))…" >&2
+	if download_toolchain && "$LW_WORKSPACE/install/llvm/bin/clang" --version >/dev/null 2>&1; then
+		echo "build.sh: toolchain restored from release cache" >&2
+		return 0
+	fi
+	echo "build.sh: toolchain cache unavailable — building LLVM from source (~1h on 4 cores)" >&2
+	rm -rf "$LW_WORKSPACE/install/llvm"
+	"$SH" all-llvm
+}
 
-# 8. Collect the artifacts pc vendors.
-cp "$INSTK/vmlinux.wasm" "$HERE/vmlinux.wasm"
-cp "$LW_WORKSPACE/install/initramfs-$VARIANT/initramfs.cpio.gz" "$HERE/initramfs.cpio.gz"
-echo "Built: vendor/linux-wasm/{vmlinux.wasm,initramfs.cpio.gz} (variant=$VARIANT)"
+ensure_kernel_src() {
+	ensure_harness
+	# Fetch the exact commit at depth 1 rather than the harness's
+	# `--shallow-exclude=v7.0` clone of the whole wasm-7.0 branch: that large
+	# transfer can truncate ("fatal: expected 'packfile'") and isn't SHA-pinned.
+	if [ ! -d "$KSRC/.git" ]; then
+		rm -rf "$KSRC"
+		mkdir -p "$KSRC"
+		git -C "$KSRC" init -q
+		git -C "$KSRC" remote add origin "$KERNEL_URL"
+		for attempt in 1 2 3 4; do
+			git -C "$KSRC" fetch --depth 1 --no-tags origin "$KERNEL_REF" && break
+			echo "build.sh: kernel fetch attempt $attempt failed; retrying in 5s…" >&2
+			sleep 5
+		done
+		git -C "$KSRC" checkout -q FETCH_HEAD \
+			|| { echo "build.sh: kernel fetch/checkout failed after retries" >&2; exit 1; }
+	fi
+	# Layer our kernel patches idempotently, in order: 9P trans_cb, hvc
+	# multi-console, hvc winsize, single-CPU pin.
+	for p in "$HERE"/patches/[0-9]*.patch; do
+		if ! git -C "$KSRC" apply --reverse --check "$p" 2>/dev/null; then
+			git -C "$KSRC" apply "$p"
+		fi
+	done
+}
+
+kernel_make() {
+	make -C "$KSRC" "O=$KBUILD" ARCH=wasm "LLVM=$LW/tools/fake-llvm/" \
+		"REAL_LLVM=$LW_WORKSPACE/install/llvm/bin/" \
+		CROSS_COMPILE=wasm32-unknown-unknown- HOSTCC=gcc "$@"
+}
+
+configure_kernel() {
+	mkdir -p "$KBUILD"
+	kernel_make "${VARIANT}_defconfig"
+	# Enable 9P + our host-callback transport, plus devtmpfs for /dev/hvcN (the
+	# multi-tty consoles), on top of the known-good defconfig.
+	"$KSRC/scripts/config" --file "$KBUILD/.config" \
+		--enable CONFIG_NET --enable CONFIG_NET_9P --enable CONFIG_NET_9P_CB --enable CONFIG_9P_FS \
+		--enable CONFIG_DEVTMPFS --enable CONFIG_DEVTMPFS_MOUNT
+	kernel_make olddefconfig
+}
+
+install_kernel_headers() {
+	kernel_make headers_install
+	mkdir -p "$INSTK/include"
+	cp -R "$KBUILD/usr/include/." "$INSTK/include"
+}
+
+build_kernel() {
+	ensure_kernel_src
+	configure_kernel
+	kernel_make -j"$JOBS" vmlinux
+	install_kernel_headers
+	cp "$KBUILD/vmlinux" "$INSTK/vmlinux.wasm"
+	cp "$INSTK/vmlinux.wasm" "$HERE/vmlinux.wasm"
+}
+
+# Kernel *headers* only — what musl/BusyBox compile against. No vmlinux
+# compile, so a userspace-only change skips the long kernel build entirely.
+ensure_kernel_headers() {
+	if [ -d "$INSTK/include/linux" ]; then
+		return 0
+	fi
+	ensure_kernel_src
+	configure_kernel
+	install_kernel_headers
+}
+
+install_pc_init() {
+	# pc's /init (mounts /mnt/pc over 9P) into the initramfs template.
+	cp "$HERE/pc-init" "$LW/patches/initramfs/init"
+	chmod +x "$LW/patches/initramfs/init"
+}
+
+build_userspace() {
+	# musl (upstream URL works).
+	if [ ! -d "$LW_WORKSPACE/src/musl/.git" ]; then
+		"$SH" fetch-musl
+	fi
+	# BusyBox from the mirror (see NOTE above) + the same wasm patch.
+	local BSRC="$LW_WORKSPACE/src/busybox"
+	if [ ! -d "$BSRC/.git" ]; then
+		git clone -b "$BUSYBOX_REF" --depth 1 --single-branch --no-tags "$BUSYBOX_URL" "$BSRC"
+		git -C "$BSRC" -c user.email=pc@local -c user.name=pc \
+			am < "$LW/patches/busybox/"0001-*.patch
+	fi
+	install_pc_init
+	for step in build-musl build-busybox-kernel-headers build-busybox build-initramfs; do
+		"$SH" "$step"
+	done
+	cp "$LW_WORKSPACE/install/initramfs-$VARIANT/initramfs.cpio.gz" "$HERE/initramfs.cpio.gz"
+}
+
+repack_initramfs() {
+	ensure_harness
+	if [ ! -d "$LW_WORKSPACE/install/busybox-$VARIANT" ] && [ ! -d "$LW_WORKSPACE/build/busybox-$VARIANT" ]; then
+		echo "build.sh: no userspace build in $LW_WORKSPACE — run 'build.sh userspace' first" >&2
+		exit 1
+	fi
+	install_pc_init
+	"$SH" build-initramfs
+	cp "$LW_WORKSPACE/install/initramfs-$VARIANT/initramfs.cpio.gz" "$HERE/initramfs.cpio.gz"
+}
+
+CMD="${1:-all}"
+case "$CMD" in
+	toolchain-key)
+		toolchain_asset
+		;;
+	toolchain)
+		ensure_llvm
+		echo "Toolchain ready: $LW_WORKSPACE/install/llvm"
+		;;
+	kernel)
+		ensure_llvm
+		build_kernel
+		echo "Built: vendor/linux-wasm/vmlinux.wasm (variant=$VARIANT)"
+		;;
+	userspace)
+		ensure_llvm
+		ensure_kernel_headers
+		build_userspace
+		echo "Built: vendor/linux-wasm/initramfs.cpio.gz (variant=$VARIANT)"
+		;;
+	initramfs)
+		repack_initramfs
+		echo "Repacked: vendor/linux-wasm/initramfs.cpio.gz (variant=$VARIANT)"
+		;;
+	all)
+		ensure_llvm
+		build_kernel
+		build_userspace
+		echo "Built: vendor/linux-wasm/{vmlinux.wasm,initramfs.cpio.gz} (variant=$VARIANT)"
+		;;
+	*)
+		echo "usage: build.sh [all|toolchain|kernel|userspace|initramfs|toolchain-key]" >&2
+		exit 2
+		;;
+esac

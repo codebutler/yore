@@ -14,6 +14,8 @@
 // (we write bytes), and although its engine *tracks* the mouse/focus DECSET
 // modes it never emits the reports — so this wrapper scans OSC out of the byte
 // stream (§term-protocol.js) and synthesizes mouse/focus reports from getMode().
+// OSC 8 hyperlink clicks need a vendor patch (it otherwise window.open()s a real
+// browser tab) to route through onLink to the desktop — see onLinkActivate below.
 //
 // init() (idempotent, module-cached) compiles the inlined WASM once before any
 // Terminal is constructed; the module is dynamically imported only when a
@@ -110,17 +112,28 @@ export async function createGhosttyRenderer() {
   const bellCbs = new Set();
   const cwdCbs = new Set();
   const clipboardCbs = new Set();
-  const linkCbs = new Set(); // present for interface parity; ghostty opens OSC8
+  const linkCbs = new Set();
   const fire = (set, arg) => {
     for (const cb of set) cb(arg);
   };
   const emitData = (bytes) => fire(dataCbs, bytes);
 
+  // OSC 8 hyperlinks (and ghostty's own bare-URL auto-detection). Upstream
+  // ghostty-web hardcodes window.open on a link Ctrl/⌘-click, which would pop a
+  // real browser tab; our vendor patch (vendor/patches/ghostty-web@<ver>.patch)
+  // redirects activation to this per-terminal hook instead, so the click reaches
+  // the desktop dispatcher (Surf / scheme apps) via onLink — matching the xterm
+  // renderer's linkHandler. Without the patch this hook is simply never read and
+  // ghostty falls back to window.open. (Resolving the OSC 8 URI at all needs the
+  // ghostty-web prerelease pinned in vendor/package.json — stable 0.4.0 stubs
+  // getHyperlinkUri to null, so only bare-URL auto-detection lit up there.)
+  /** @type {any} */ (term).onLinkActivate = (uri) => fire(linkCbs, uri);
+
   // OSC handling. ghostty-web's own detector is string-only, so scan the byte
   // stream ourselves: 0/2 → tab title, 7 → cwd (new-tab-here), 52 → clipboard.
-  // (OSC 8 hyperlink CLICKS are handled inside ghostty-web — Ctrl/⌘-click opens
-  // via window.open; redirecting that to the desktop needs a vendor patch, so
-  // onLink never fires on this renderer. The xterm renderer routes them.)
+  // (OSC 8 hyperlink CLICKS are detected inside ghostty-web's Zig engine; the
+  // vendor patch routes their activation to onLinkActivate above → onLink, so
+  // they reach the desktop just like on the xterm renderer.)
   const scanOsc = createOscScanner((code, payload) => {
     if (code === "0" || code === "2") fire(titleCbs, payload);
     else if (code === "7") fire(cwdCbs, pathFromOsc7(payload));

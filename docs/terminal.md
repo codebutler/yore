@@ -310,7 +310,7 @@ interface GhosttyTerminal {
   onCwd(cb: (path: string) => void): () => void;
   // OSC 52 program-set clipboard → navigator.clipboard
   onClipboard(cb: (text: string) => void): () => void;
-  // OSC 8 hyperlink click → desktop URL dispatcher (xterm only; see §6.1)
+  // OSC 8 hyperlink click → desktop URL dispatcher (both renderers; see §6.1)
   onLink(cb: (url: string) => void): () => void;
   // mount into the app's shadow-root content element
   attach(host: HTMLElement): void;
@@ -343,7 +343,7 @@ or app to act, not just parse — are wired as follows:
 | **Clipboard** OSC 52 (set) | scanner → `navigator.clipboard` | scanner → `navigator.clipboard` |
 | **Mouse** 1000/1002/1003 + SGR 1006 | **synthesized** in the wrapper (engine tracks the mode via `getMode()` but never emits reports; capture-phase listeners encode + send, suppressing text-selection) | **native** (emits via `onData`) |
 | **Focus** 1004 (CSI I/O) | synthesized from focus/blur | native |
-| **Hyperlink** OSC 8 | opens via ghostty-web's own `window.open` — redirecting to the desktop dispatcher needs a vendor patch, so `onLink` does **not** fire here | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
+| **Hyperlink** OSC 8 | vendor patch (`vendor/patches/ghostty-web@<ver>.patch`) routes link activation to a per-terminal `onLinkActivate` hook → `onLink` (instead of ghostty's hardcoded `window.open`); a Ctrl/⌘-click reaches the desktop URL dispatcher. Ghostty's bare-URL auto-detection routes the same way. **Resolving the OSC 8 URI needs the ghostty-web prerelease** (see §22.3): stable 0.4.0 stubs `getHyperlinkUri` to `null`, so only bare-URL detection worked there. | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
 | **Dynamic colors** OSC 10/11/12, 4/104 | engine-internal (no live re-theme hook) | native |
 | **Synchronized output** 2026 | engine-internal | native batch |
 | **Cursor shape** DECSCUSR | engine-internal | native |
@@ -1493,6 +1493,20 @@ once available"* (Mitchell Hashimoto's `libghostty`). Implication for us
 (§6): make `GhosttyTerminal` the xterm.js subset, use **xterm.js as the
 dev-harness renderer** and ghostty-web as the real one — no hand-rolled VT, no
 adapter friction.
+
+**Version pin — prerelease for OSC 8.** `vendor/package.json` pins ghostty-web to
+a `0.4.0-next.*` prerelease rather than stable `0.4.0`. Reason: stable 0.4.0
+parses OSC 8 and tags cells with a `hyperlink_id`, but its `getHyperlinkUri()` is
+a hardcoded `return null` stub (the WASM exports no URI getter) **and** it reuses
+`hyperlink_id` 1 across opened-then-closed links — so the on-screen URI can't be
+recovered from JS at all (a JS-side id→URI map would resolve multiple links to
+the wrong URL). The prerelease adds the real WASM exports
+(`ghostty_terminal_get_hyperlink_uri` + a scrollback variant) and resolves the
+URI **per cell** `(row, col)`, which fixes both. Our patch then only redirects
+the resolved click from `window.open` to the `onLinkActivate` hook. The wrapper
+uses none of the prerelease-only surface beyond this; the API we depend on
+(`init`/`Terminal`/`FitAddon`, `getMode`, `onData`/`onResize`/`onBell`,
+`customWheelEventHandler`, `attachCustomKeyEventHandler`) is unchanged from 0.4.0.
 
 ### 22.4 The sync-over-async technique
 

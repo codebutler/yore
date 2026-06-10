@@ -1,0 +1,509 @@
+// futex.js — the lazy, live SyncVfs bridge (route B, §13.2/§13.5 of
+// docs/terminal.md). A wasm32-wasi program runs in a Worker where its syscalls
+// must return synchronously, but the real VFS is async. This bridges the two
+// with a SharedArrayBuffer + Atomics futex:
+//
+//   WASI worker (sync)                     servicer (main thread, async VFS)
+//   SyncVfsClient.read(path,off,len):
+//     encodeRequest → SAB
+//     store(TURN, SERVICER); onGo() ─────▶ worker.onmessage('go'):
+//     Atomics.wait(TURN, SERVICER)           bytes = await vfs.read(...)   // async
+//       … blocked, no spin …                 encodeResponse → SAB
+//       wakes ◀──────────────────────────── store(TURN, WORKER); notify(TURN)
+//     decodeResponse ← SAB; return           // looks synchronous to the wasm
+//
+// The worker NEVER awaits — it blocks on Atomics.wait — so a stock,
+// uninstrumented wasm binary sees a synchronous filesystem. The main thread
+// never blocks: it's woken by the worker's per-request postMessage and does
+// the async VFS work on its event loop. One mechanism (the same futex) will
+// also serve blocking stdin (§15) when the WASI host lands.
+//
+// Range-capable (read/write carry offset+length), so every transfer fits the
+// SAB data region in a single round-trip — no message-level chunking. A
+// payload larger than the region is rejected with EMSGSIZE (the WASI Fd layer
+// reads/writes in region-sized chunks, so this never bites real programs).
+//
+// Pure except for the Atomics/Worker edges: the encode/decode codec is plain
+// functions over views, unit-testable on a non-shared ArrayBuffer; only
+// SyncVfsClient.* (Atomics.wait, worker-only) and the servicer (async VFS)
+// touch the live transport. Runs headless under `bun test` (JSC has
+// Workers + SharedArrayBuffer + Atomics; no COOP/COEP needed).
+
+import { ERRNO, ERRNO_NAME, VfsError } from "./sync-vfs.js";
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+// ── SAB layout ───────────────────────────────────────────────────────────
+// Header: Int32Array control slots. Data: the bytes after the header.
+const HEADER_SLOTS = 8;
+export const DATA_OFFSET = HEADER_SLOTS * 4; // bytes
+
+const I_TURN = 0; // whose turn: TURN_WORKER | TURN_SERVICER (the futex slot)
+const I_OP = 1; // OP.*
+const I_STATUS = 2; // 0 ok, else errno number
+const I_REQ_LEN = 3; // request path byte length (in data region)
+const I_RES_LEN = 4; // response payload byte length
+const I_ARG_OFF = 5; // op arg: read/write offset
+const I_ARG_LEN = 6; // op arg: read length / write data length / truncate size
+const I_WROTE = 7; // write result: bytes written
+
+const TURN_WORKER = 0;
+const TURN_SERVICER = 1;
+
+export const OP = {
+  STAT: 1,
+  LIST: 2,
+  READ: 3,
+  WRITE: 4,
+  TRUNCATE: 5,
+  MKDIR: 6,
+  REMOVE: 7,
+  READ_STDIN: 8, // blocking read of the process's stdin (argLen = max bytes)
+  SPAWN: 9, // spawn an external command (M2 cb_spawn host bridge, #91 option B)
+  SPAWN_PIPELINE: 10, // spawn a pipeline of external commands (M2b, cb_spawn_pipeline)
+};
+
+/** Default data region: 1 MiB — comfortably larger than any single fd_read
+ * chunk a WASI program issues. */
+const DEFAULT_DATA_BYTES = 1024 * 1024;
+
+/** Allocate the shared buffer the worker and servicer both map. */
+export function createSab(dataBytes = DEFAULT_DATA_BYTES) {
+  return new SharedArrayBuffer(DATA_OFFSET + dataBytes);
+}
+
+/** Map a (shared or plain) ArrayBuffer to the header + data views. */
+export function viewsOf(buffer) {
+  return {
+    ctrl: new Int32Array(buffer, 0, HEADER_SLOTS),
+    data: new Uint8Array(buffer, DATA_OFFSET),
+    capacity: buffer.byteLength - DATA_OFFSET,
+  };
+}
+
+// ── Pure codec ─────────────────────────────────────────────────────────────
+
+/**
+ * Write a request into the SAB. Throws EMSGSIZE if path+data exceed capacity.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @param {number} op
+ * @param {{ path?: string, offset?: number, argLen?: number, data?: Uint8Array|null }} args
+ */
+export function encodeRequest(v, op, { path = "", offset = 0, argLen = 0, data = null } = {}) {
+  const pathBytes = enc.encode(path);
+  const writeLen = data ? data.length : 0;
+  if (pathBytes.length + writeLen > v.capacity) throw new VfsError("EMSGSIZE", path);
+  v.data.set(pathBytes, 0);
+  if (data) v.data.set(data, pathBytes.length);
+  v.ctrl[I_OP] = op;
+  v.ctrl[I_REQ_LEN] = pathBytes.length;
+  v.ctrl[I_ARG_OFF] = offset | 0;
+  v.ctrl[I_ARG_LEN] = argLen | 0;
+  return v;
+}
+
+/** Read a request back out. `writeData` is only present for WRITE. */
+export function decodeRequest(v) {
+  const op = v.ctrl[I_OP];
+  const reqLen = v.ctrl[I_REQ_LEN];
+  const offset = v.ctrl[I_ARG_OFF];
+  const argLen = v.ctrl[I_ARG_LEN];
+  // .slice (copy) not .subarray: TextDecoder rejects a SharedArrayBuffer-
+  // backed view in browsers.
+  const path = dec.decode(v.data.slice(0, reqLen));
+  const writeData = op === OP.WRITE ? v.data.slice(reqLen, reqLen + argLen) : null;
+  return { op, path, offset, argLen, writeData };
+}
+
+/**
+ * Write a response into the SAB. `bytes` over capacity downgrades to EMSGSIZE.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @param {{ status?: number, bytes?: Uint8Array|null, wrote?: number }} result
+ */
+export function encodeResponse(v, { status = 0, bytes = null, wrote = 0 } = {}) {
+  if (bytes && bytes.length > v.capacity) {
+    v.ctrl[I_STATUS] = ERRNO.EMSGSIZE;
+    v.ctrl[I_RES_LEN] = 0;
+    v.ctrl[I_WROTE] = 0;
+    return v;
+  }
+  v.ctrl[I_STATUS] = status;
+  v.ctrl[I_RES_LEN] = bytes ? bytes.length : 0;
+  v.ctrl[I_WROTE] = wrote | 0;
+  if (bytes) v.data.set(bytes, 0);
+  return v;
+}
+
+/** Read a response back out: { status, bytes, wrote }. */
+export function decodeResponse(v) {
+  return {
+    status: v.ctrl[I_STATUS],
+    bytes: v.data.slice(0, v.ctrl[I_RES_LEN]),
+    wrote: v.ctrl[I_WROTE],
+  };
+}
+
+// ── OP.SPAWN codec (pure, no Atomics) ───────────────────────────────────────
+// The argbuf is a NUL-separated list of argv strings (exactly the layout
+// cb_spawn.c produces: argc NUL-terminated strings packed end-to-end).
+// We can't use encodeRequest/decodeRequest for this because the argbuf may
+// contain embedded NULs (TextEncoder would silently truncate on the first one).
+
+/**
+ * Write a SPAWN request into the SAB. `argbufBytes` is the raw NUL-separated
+ * argv buffer produced by cb_spawn.c; `argc` is the number of strings in it.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @param {Uint8Array} argbufBytes
+ * @param {number} argc
+ */
+export function encodeSpawn(v, argbufBytes, argc) {
+  if (argbufBytes.length > v.capacity) throw new VfsError("EMSGSIZE", "<spawn>");
+  v.data.set(argbufBytes, 0);
+  v.ctrl[I_OP] = OP.SPAWN;
+  v.ctrl[I_REQ_LEN] = argbufBytes.length;
+  v.ctrl[I_ARG_LEN] = argc;
+  return v;
+}
+
+/**
+ * Decode a SPAWN request: returns `{ argv: string[] }`.
+ * Splits the NUL-separated argbuf back into individual argv strings.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @returns {{ argv: string[] }}
+ */
+export function decodeSpawn(v) {
+  const reqLen = v.ctrl[I_REQ_LEN];
+  const argc = v.ctrl[I_ARG_LEN];
+  const raw = v.data.slice(0, reqLen); // copy out of the SAB (SharedArrayBuffer → plain)
+  const argv = [];
+  let start = 0;
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === 0) {
+      argv.push(dec.decode(raw.slice(start, i)));
+      start = i + 1;
+      if (argv.length >= argc) break;
+    }
+  }
+  return { argv };
+}
+
+/**
+ * Write the SPAWN result (exit code) into the response fields.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @param {number} exitCode  0..255
+ */
+export function encodeSpawnResult(v, exitCode) {
+  v.ctrl[I_STATUS] = 0; // request succeeded (the exit code is the payload)
+  v.ctrl[I_WROTE] = exitCode; // exit code in I_WROTE (I_STATUS 0 = ok)
+  v.ctrl[I_RES_LEN] = 0;
+  return v;
+}
+
+/** Read the SPAWN result: exit code from I_WROTE (I_STATUS must be 0). */
+export function decodeSpawnResult(v) {
+  return v.ctrl[I_WROTE]; // exit code
+}
+
+// ── OP.SPAWN_PIPELINE codec (pure, no Atomics) ──────────────────────────────
+// The pipeline buffer layout (produced by cb_spawn_pipeline in cb_spawn.c):
+//   [int32 nstages LE]
+//   for each stage:
+//     [int32 argc LE] [NUL-terminated arg0] [NUL-terminated arg1] ...
+// We write this buffer verbatim into the SAB data region and use I_REQ_LEN
+// for the total buffer byte length, I_ARG_LEN for nstages.
+
+/**
+ * Write a SPAWN_PIPELINE request into the SAB. `pipelineBuf` is the raw
+ * pipeline buffer produced by cb_spawn_pipeline in cb_spawn.c; `nstages` is
+ * the stage count (redundant with the buf header, kept in I_ARG_LEN for fast
+ * retrieval).
+ * @param {ReturnType<typeof viewsOf>} v
+ * @param {Uint8Array} pipelineBuf
+ * @param {number} nstages
+ */
+export function encodeSpawnPipeline(v, pipelineBuf, nstages) {
+  if (pipelineBuf.length > v.capacity) throw new VfsError("EMSGSIZE", "<spawn_pipeline>");
+  v.data.set(pipelineBuf, 0);
+  v.ctrl[I_OP] = OP.SPAWN_PIPELINE;
+  v.ctrl[I_REQ_LEN] = pipelineBuf.length;
+  v.ctrl[I_ARG_LEN] = nstages;
+  return v;
+}
+
+/**
+ * Decode a SPAWN_PIPELINE request: returns `{ stages: string[][] }`.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @returns {{ stages: string[][] }}
+ */
+export function decodeSpawnPipeline(v) {
+  const reqLen = v.ctrl[I_REQ_LEN];
+  const raw = v.data.slice(0, reqLen); // copy out of SAB (SharedArrayBuffer → plain)
+  let off = 0;
+
+  function readI32() {
+    const val = raw[off] | (raw[off + 1] << 8) | (raw[off + 2] << 16) | (raw[off + 3] << 24);
+    off += 4;
+    return val;
+  }
+
+  const nstages = readI32();
+  const stages = [];
+  for (let s = 0; s < nstages; s++) {
+    const argc = readI32();
+    const argv = [];
+    for (let i = 0; i < argc; i++) {
+      let end = off;
+      while (end < raw.length && raw[end] !== 0) end++;
+      argv.push(dec.decode(raw.slice(off, end)));
+      off = end + 1;
+    }
+    stages.push(argv);
+  }
+  return { stages };
+}
+
+// ── Worker side: the synchronous SyncVfs client ─────────────────────────────
+
+/**
+ * SyncVfsClient — a SyncVfs whose every method blocks the worker on
+ * Atomics.wait while the main-thread servicer fulfils it. Construct inside the
+ * Worker. `onGo` posts the per-request wake-up to the servicer (postMessage).
+ */
+export class SyncVfsClient {
+  /** @param {SharedArrayBuffer} sab @param {{ onGo: () => void }} opts */
+  constructor(sab, { onGo }) {
+    this._v = viewsOf(sab);
+    this._onGo = onGo;
+  }
+
+  get capacity() {
+    return this._v.capacity;
+  }
+
+  /** One synchronous request/response round-trip. */
+  _round(op, args, path) {
+    encodeRequest(this._v, op, args);
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    const res = decodeResponse(this._v);
+    if (res.status !== 0) {
+      throw new VfsError(/** @type any */ (ERRNO_NAME[res.status]) ?? "EIO", path);
+    }
+    return res;
+  }
+
+  stat(path) {
+    const { bytes } = this._round(OP.STAT, { path }, path);
+    return JSON.parse(dec.decode(bytes));
+  }
+
+  list(path) {
+    const { bytes } = this._round(OP.LIST, { path }, path);
+    return JSON.parse(dec.decode(bytes));
+  }
+
+  read(path, offset = 0, length = Infinity) {
+    const want = Math.min(length === Infinity ? this.capacity : length, this.capacity);
+    const { bytes } = this._round(OP.READ, { path, offset, argLen: want }, path);
+    return bytes;
+  }
+
+  write(path, offset, bytes) {
+    if (bytes.length > this.capacity) {
+      // The Fd layer chunks writes under capacity; guard anyway.
+      throw new VfsError("EMSGSIZE", path);
+    }
+    const { wrote } = this._round(
+      OP.WRITE,
+      { path, offset, argLen: bytes.length, data: bytes },
+      path,
+    );
+    return wrote;
+  }
+
+  truncate(path, size) {
+    this._round(OP.TRUNCATE, { path, argLen: size }, path);
+  }
+
+  mkdir(path) {
+    this._round(OP.MKDIR, { path }, path);
+  }
+
+  remove(path) {
+    this._round(OP.REMOVE, { path }, path);
+  }
+
+  /** Blocking read of up to `size` bytes from the process's stdin. Returns an
+   * empty Uint8Array at EOF. */
+  readStdin(size) {
+    const want = Math.min(size, this.capacity);
+    const { bytes } = this._round(OP.READ_STDIN, { argLen: want }, "<stdin>");
+    return bytes;
+  }
+
+  /**
+   * Blocking spawn: write the argbuf + argc into the SAB, hand off to the
+   * servicer, wait for the exit code. Called from the cb.spawn wasm import in
+   * the sh-worker (M2 #91 option B). Returns the exit code (0..255).
+   * @param {Uint8Array} argbufBytes  NUL-separated argv from cb_spawn.c
+   * @param {number} argc
+   * @returns {number} exit code
+   */
+  spawn(argbufBytes, argc) {
+    encodeSpawn(this._v, argbufBytes, argc);
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    const res = decodeResponse(this._v);
+    if (res.status !== 0) {
+      // Servicer reported an error (e.g. runner unavailable); treat as command-not-found
+      return 127;
+    }
+    return decodeSpawnResult(this._v);
+  }
+
+  /**
+   * Blocking spawn_pipeline: write the raw pipeline buffer into the SAB, hand
+   * off to the servicer, wait for the exit code of the last stage. Called from
+   * the cb.spawn_pipeline wasm import in sh-worker (M2b). Returns exit code.
+   * @param {Uint8Array} pipelineBuf  raw pipeline buffer from cb_spawn_pipeline.c
+   * @param {number} nstages
+   * @returns {number} exit code (of last stage)
+   */
+  spawnPipeline(pipelineBuf, nstages) {
+    encodeSpawnPipeline(this._v, pipelineBuf, nstages);
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    const res = decodeResponse(this._v);
+    if (res.status !== 0) {
+      return 127;
+    }
+    return decodeSpawnResult(this._v);
+  }
+}
+
+// ── Servicer side: fulfils requests from an async VFS ───────────────────────
+
+/**
+ * Build the servicer that runs on the main thread. Returns `{ service }`; wire
+ * it to the worker: `worker.onmessage = (e) => { if (e.data === 'go')
+ * servicer.service(); }`. Each call reads the pending request, performs it on
+ * the async VFS, writes the response, and wakes the worker.
+ *
+ * @param {SharedArrayBuffer} sab
+ * @param {{
+ *   stat: Function, list: Function, read: Function, write: Function,
+ *   truncate: Function, mkdir: Function, remove: Function,
+ * }} vfs  async (promise-returning) SyncVfs-shaped backing
+ * @param {{
+ *   stdin?: () => Promise<Uint8Array|null>,
+ *   spawn?: (argv: string[]) => Promise<number>,
+ *   spawnPipeline?: (stages: string[][]) => Promise<number>,
+ * }} [opts]  stdin chunk reader + spawn/pipeline callbacks for M2/M2b external commands.
+ *   `spawn(argv)` runs a single command; `spawnPipeline(stages)` runs a pipeline.
+ *   Both resolve to the exit code (last stage for pipelines).
+ */
+export function createServicer(sab, vfs, opts = {}) {
+  const v = viewsOf(sab);
+  const readStdin = opts.stdin;
+  const doSpawn = opts.spawn;
+  const doSpawnPipeline = opts.spawnPipeline;
+  let stdinBuf = /** @type {Uint8Array} */ (new Uint8Array(0)); // leftover from a chunk > size
+  let stdinEof = false;
+
+  async function service() {
+    // Acquire barrier: pairs with the worker's Atomics.store(TURN) release so
+    // the request bytes it wrote to the SAB are visible here. Without this the
+    // postMessage('go') alone doesn't order the shared writes — a real-threads
+    // (browser) hazard that Bun's scheduling happens to hide.
+    Atomics.load(v.ctrl, I_TURN);
+    let result = {};
+    try {
+      const req = decodeRequest(v);
+      switch (req.op) {
+        case OP.READ_STDIN: {
+          if (stdinBuf.length === 0 && !stdinEof) {
+            const chunk = readStdin ? await readStdin() : null;
+            if (chunk == null) stdinEof = true;
+            else stdinBuf = chunk;
+          }
+          const n = Math.min(req.argLen, stdinBuf.length);
+          const served = new Uint8Array(n);
+          served.set(stdinBuf.subarray(0, n));
+          result = { bytes: served }; // empty ⇒ EOF
+          stdinBuf = stdinBuf.subarray(n);
+          break;
+        }
+        case OP.STAT:
+          result = { bytes: enc.encode(JSON.stringify(await vfs.stat(req.path))) };
+          break;
+        case OP.LIST:
+          result = { bytes: enc.encode(JSON.stringify(await vfs.list(req.path))) };
+          break;
+        case OP.READ:
+          result = { bytes: await vfs.read(req.path, req.offset, req.argLen) };
+          break;
+        case OP.WRITE:
+          result = { wrote: await vfs.write(req.path, req.offset, req.writeData) };
+          break;
+        case OP.TRUNCATE:
+          await vfs.truncate(req.path, req.argLen);
+          break;
+        case OP.MKDIR:
+          await vfs.mkdir(req.path);
+          break;
+        case OP.REMOVE:
+          await vfs.remove(req.path);
+          break;
+        case OP.SPAWN: {
+          // SPAWN is serviced asynchronously: the worker is parked in
+          // Atomics.wait while the applet runs on the main thread. When the
+          // applet exits, we write the exit code and wake the worker.
+          const { argv } = decodeSpawn(v);
+          let exitCode = 127;
+          if (doSpawn) {
+            try {
+              exitCode = await doSpawn(argv);
+            } catch {
+              exitCode = 1;
+            }
+          }
+          encodeSpawnResult(v, exitCode);
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return; // skip the generic encodeResponse + wake below
+        }
+        case OP.SPAWN_PIPELINE: {
+          // Like OP.SPAWN but for a multi-stage pipeline. The worker is parked
+          // while each stage runs serially on the main thread with pipe-wired
+          // stdio. The last stage's exit code is returned.
+          const { stages } = decodeSpawnPipeline(v);
+          let pipeExitCode = 127;
+          if (doSpawnPipeline) {
+            try {
+              pipeExitCode = await doSpawnPipeline(stages);
+            } catch {
+              pipeExitCode = 1;
+            }
+          }
+          encodeSpawnResult(v, pipeExitCode);
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return; // skip the generic encodeResponse + wake below
+        }
+        default:
+          result = { status: ERRNO.EINVAL };
+      }
+    } catch (e) {
+      result = { status: ERRNO[/** @type any */ (e)?.code] ?? ERRNO.EIO };
+    }
+    encodeResponse(v, result);
+    Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+    Atomics.notify(v.ctrl, I_TURN);
+  }
+
+  return { service };
+}

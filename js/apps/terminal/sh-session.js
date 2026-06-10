@@ -132,6 +132,10 @@ export async function openShSession(_opts = {}) {
   // queue while a spawn is in flight.
   let currentSink = ashQueue;
 
+  // True while a full-screen TUI (vi) is the foreground applet — resize() then
+  // wakes it with a NUL byte so it reflows immediately (#119).
+  let fullscreenForeground = false;
+
   // Called by the LD when the ash process should exit (^D on empty line with
   // no applet running).
   function closeStdin() {
@@ -159,29 +163,46 @@ export async function openShSession(_opts = {}) {
   // M2c: stdin is routed from the terminal's LD while the applet is running.
   async function spawnApplet(argv) {
     // Full-screen TUIs (vi) need the tty in RAW mode — byte-for-byte keystrokes
-    // (arrows, ESC, `:`) straight to the program, no echo/line-cooking — plus
-    // the window size in COLUMNS/LINES. Restore cooked mode on exit so the
-    // prompt + line editing come back.
+    // (arrows, ESC, `:`) straight to the program, no echo/line-cooking. Restore
+    // cooked mode on exit so the prompt + line editing come back. The window
+    // size travels via the live ctx.winsize getter (ioctl TIOCGWINSZ → futex
+    // OP.GET_WINSIZE, #119) — deliberately NOT via COLUMNS/LINES env, which
+    // BusyBox's get_terminal_width_height prefers OVER a successful ioctl
+    // (wh_helper's documented env-override) and which would pin vi to the
+    // launch-time size, breaking resize-mid-edit reflow.
     const fullscreen = FULLSCREEN.has(argv[0]);
     const env = fullscreen
-      ? // prettier-ignore
-        { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home",
-          TERM: "xterm", COLUMNS: String(winCols), LINES: String(winRows) }
+      ? { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home", TERM: "xterm" }
       : { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" };
-    if (fullscreen) ld.setMode("raw");
+    if (fullscreen) {
+      ld.setMode("raw");
+      fullscreenForeground = true;
+    }
     try {
       return await withForeground((q) => {
         const stdinPipe = { read: () => q.read() };
         const stdout = { write: (b) => emitData(b) };
         const stderr = { write: (b) => emitData(b) };
-        const ctx = { argv, env, cwd: "/Home", stdin: stdinPipe, stdout, stderr };
+        // winsize: live tty size getter for vi's TIOCGWINSZ shim (#119).
+        const ctx = {
+          argv,
+          env,
+          cwd: "/Home",
+          stdin: stdinPipe,
+          stdout,
+          stderr,
+          winsize: () => ({ cols: winCols, rows: winRows }),
+        };
         return runner(ctx).catch((err) => {
           emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
           return 1;
         });
       });
     } finally {
-      if (fullscreen) ld.setMode("canonical");
+      if (fullscreen) {
+        fullscreenForeground = false;
+        ld.setMode("canonical");
+      }
     }
   }
 
@@ -503,9 +524,14 @@ export async function openShSession(_opts = {}) {
     onData,
     resize: (cols, rows) => {
       // Track the window size so full-screen TUIs (vi) get the right
-      // COLUMNS/LINES on spawn. (ash itself doesn't read these from outside.)
+      // COLUMNS/LINES on spawn (ash itself doesn't read these from outside) —
+      // and so the live OP.GET_WINSIZE getter above reports the new size.
       winCols = cols;
       winRows = rows;
+      // A running vi is blocked reading stdin between keystrokes; wake it with
+      // a NUL (a no-op key in every vi mode) so its next refresh() re-queries
+      // the size via the TIOCGWINSZ shim and reflows immediately (#119).
+      if (fullscreenForeground) currentSink.push(Uint8Array.of(0));
     },
     kill: () => {
       closeStdin();

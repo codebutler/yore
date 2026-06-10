@@ -85,7 +85,12 @@ export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL
       return Promise.resolve(127);
     }
     const sab = createSab();
-    const servicer = createServicer(sab, asyncVfs, { stdin: () => ctx.stdin.read() });
+    // ctx.winsize (optional, a () => ({cols, rows}) getter) feeds OP.GET_WINSIZE
+    // so a full-screen TUI (vi) sees the LIVE terminal size after a resize (#119).
+    const servicer = createServicer(sab, asyncVfs, {
+      stdin: () => ctx.stdin.read(),
+      winsize: ctx.winsize,
+    });
     const worker = createModuleWorker(workerUrl);
     ctx.proc?.setOnKill?.(() => worker.terminate());
 

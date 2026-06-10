@@ -28,6 +28,8 @@ import { openEntry } from "../../file-opener.js";
 import { copyText, getClipboardText } from "../../clipboard.js";
 import { notify } from "../../notify.js";
 import { createKernelService } from "../../linux/kernel-service.js";
+import { HVC_CONSOLES } from "../../linux/boot.js";
+import { alertDialog } from "../../dialog.js";
 
 const TRAY_ID = "linux";
 
@@ -38,8 +40,11 @@ export function create() {
   const ctl = {
     openApp: (id) => openApp(id),
     openPath: async (p) => {
-      const entry = await vfs.stat(p);
+      // Inside Linux the file lives at /mnt/pc/…; map it back to the pc VFS path.
+      const path = p.startsWith("/mnt/pc/") ? p.slice("/mnt/pc".length) : p === "/mnt/pc" ? "/" : p;
+      const entry = await vfs.stat(path);
       if (entry) await openEntry(entry);
+      else notify(`Can't open "${p}" — not found`, { title: "Linux" });
     },
     isAppId: (s) => Object.hasOwn(APPS, s),
     getClipboard: () => getClipboardText(),
@@ -78,6 +83,14 @@ export function create() {
   // Open a new terminal window on the singleton kernel's next free console.
   function openTerminal() {
     ensureTray();
+    // Once the kernel is up and every hvc console is in use, don't open a dead
+    // window — tell the user to close one. (Before boot, console 0 is free.)
+    if (kernel.isBooted() && !kernel.hasFreeConsole()) {
+      alertDialog(`All ${HVC_CONSOLES} Linux terminals are open — close one first.`, {
+        title: "Linux",
+      });
+      return Promise.resolve();
+    }
     return loadAppModule("terminal").then((terminal) =>
       terminal.openWith({
         sessionFactory: () => kernel.openConsole(),

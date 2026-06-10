@@ -12,7 +12,13 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on } from "../../bus.js";
 import { loadTemplate } from "../../template-loader.js";
 import { importCss } from "../../css-import.js";
-import { stat as vfsStat, readBlob, mkdir, write as vfsWrite, uniqueName } from "../../vfs/index.js";
+import {
+  stat as vfsStat,
+  readBlob,
+  mkdir,
+  write as vfsWrite,
+  uniqueName,
+} from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 import { alertDialog, promptDialog } from "../../dialog.js";
 import { recordForFile } from "../../external-drop.js";
@@ -26,9 +32,37 @@ const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "
 const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac"]);
 const VIDEO_EXTS = new Set(["mp4", "webm", "mov", "m4v", "ogv"]);
 const TEXT_EXTS = new Set([
-  "txt", "md", "markdown", "json", "js", "mjs", "ts", "css", "html", "htm", "xml",
-  "csv", "tsv", "log", "ini", "cfg", "conf", "yml", "yaml", "sh", "py", "rb", "c",
-  "h", "cpp", "java", "sql", "svg", "rs", "go", "toml",
+  "txt",
+  "md",
+  "markdown",
+  "json",
+  "js",
+  "mjs",
+  "ts",
+  "css",
+  "html",
+  "htm",
+  "xml",
+  "csv",
+  "tsv",
+  "log",
+  "ini",
+  "cfg",
+  "conf",
+  "yml",
+  "yaml",
+  "sh",
+  "py",
+  "rb",
+  "c",
+  "h",
+  "cpp",
+  "java",
+  "sql",
+  "svg",
+  "rs",
+  "go",
+  "toml",
 ]);
 
 function extOf(name) {
@@ -130,7 +164,8 @@ function wireUp(win, root) {
         wrap.className = "arc-name";
         const glyph = document.createElement("span");
         glyph.className =
-          "px-icon " + (r.kind === "up" ? "px-arrow-up" : r.kind === "folder" ? "px-folder" : "px-file");
+          "px-icon " +
+          (r.kind === "up" ? "px-arrow-up" : r.kind === "folder" ? "px-folder" : "px-file");
         const label = document.createElement("span");
         label.textContent = r.name;
         wrap.append(glyph, label);
@@ -191,8 +226,9 @@ function wireUp(win, root) {
     const act = btn.dataset.act;
     if (act === "open") openDialog();
     else if (act === "extract") doExtract();
-    else if (act === "view") st.selected?.entry && openView(st.selected.entry);
-    else if (act === "up") goUp();
+    else if (act === "view") {
+      if (st.selected?.entry) openView(st.selected.entry);
+    } else if (act === "up") goUp();
   });
   $("#arc-preview-close").addEventListener("click", closePreview);
 

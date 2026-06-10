@@ -26,6 +26,8 @@ import {
   createOscScanner,
   pathFromOsc7,
   textFromOsc52,
+  parseSimpleNotification,
+  createKittyNotifications,
   encodeMouse,
   mouseTrackingMode,
 } from "./term-protocol.js";
@@ -68,6 +70,7 @@ function ensureInit() {
  *   onBell: (cb: () => void) => () => void,
  *   onCwd: (cb: (path: string) => void) => () => void,
  *   onClipboard: (cb: (text: string) => void) => () => void,
+ *   onNotify: (cb: (n: { title?: string, body?: string }) => void) => () => void,
  *   onLink: (cb: (url: string) => void) => () => void,
  *   onKey: (cb: (e: KeyboardEvent) => boolean) => void,
  *   dispose: () => void,
@@ -112,6 +115,7 @@ export async function createGhosttyRenderer() {
   const bellCbs = new Set();
   const cwdCbs = new Set();
   const clipboardCbs = new Set();
+  const notifyCbs = new Set();
   const linkCbs = new Set();
   const fire = (set, arg) => {
     for (const cb of set) cb(arg);
@@ -130,16 +134,25 @@ export async function createGhosttyRenderer() {
   /** @type {any} */ (term).onLinkActivate = (uri) => fire(linkCbs, uri);
 
   // OSC handling. ghostty-web's own detector is string-only, so scan the byte
-  // stream ourselves: 0/2 → tab title, 7 → cwd (new-tab-here), 52 → clipboard.
-  // (OSC 8 hyperlink CLICKS are detected inside ghostty-web's Zig engine; the
-  // vendor patch routes their activation to onLinkActivate above → onLink, so
-  // they reach the desktop just like on the xterm renderer.)
+  // stream ourselves: 0/2 → tab title, 7 → cwd (new-tab-here), 52 → clipboard,
+  // 9/777/99 → desktop notification. (OSC 8 hyperlink CLICKS are detected inside
+  // ghostty-web's Zig engine; the vendor patch routes their activation to
+  // onLinkActivate above → onLink, so they reach the desktop like on xterm.)
+  const kittyNotify = createKittyNotifications((n) => fire(notifyCbs, n));
   const scanOsc = createOscScanner((code, payload) => {
     if (code === "0" || code === "2") fire(titleCbs, payload);
     else if (code === "7") fire(cwdCbs, pathFromOsc7(payload));
     else if (code === "52") {
       const text = textFromOsc52(payload);
       if (text != null) fire(clipboardCbs, text);
+    } else if (code === "99") {
+      // kitty: OSC 99 ; <metadata> ; <payload> — split off the metadata (the
+      // outer scanner already stripped the leading "99;").
+      const semi = payload.indexOf(";");
+      kittyNotify(semi >= 0 ? payload.slice(0, semi) : "", semi >= 0 ? payload.slice(semi + 1) : "");
+    } else {
+      const n = parseSimpleNotification(code, payload); // OSC 9 / 777
+      if (n) fire(notifyCbs, n);
     }
   });
 
@@ -245,6 +258,7 @@ export async function createGhosttyRenderer() {
     onBell: subscribe(bellCbs),
     onCwd: subscribe(cwdCbs),
     onClipboard: subscribe(clipboardCbs),
+    onNotify: subscribe(notifyCbs),
     onLink: subscribe(linkCbs),
     // ghostty-web INVERTS xterm's custom-key-handler contract: a truthy
     // return means "swallow this key" (it preventDefaults + stops), whereas

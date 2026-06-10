@@ -25,6 +25,7 @@ import { on as busOn } from "../../bus.js";
 import { confirmDialog } from "../../dialog.js";
 import { openMenu } from "../../menu.js";
 import { tooltip } from "../../tooltip.js";
+import { notify } from "../../notify.js";
 import { beep } from "../../audio.js";
 import { dispatchUrl, isInternalUrl } from "../../url-schemes.js";
 import { importCss } from "../../css-import.js";
@@ -267,6 +268,13 @@ function wireTerminal(win, root, sessionFactory) {
     // OSC 52: a program asked to set the clipboard.
     renderer.onClipboard?.((text) => {
       navigator.clipboard?.writeText(text).catch(() => {});
+    });
+    // OSC 9 / 777 / 99: a program raised a desktop notification → a toast. The
+    // program's own title is the header when it sent one (OSC 777/99); otherwise
+    // "Terminal" labels the source. notify() needs body text, so a title-only
+    // notification (kitty's default) shows the title as the message.
+    renderer.onNotify?.(({ title, body }) => {
+      notify(body || title || "", { title: body ? title || "Terminal" : "Terminal" });
     });
     // OSC 8: a hyperlink was clicked → open it on the desktop.
     renderer.onLink?.((url) => openTerminalLink(url));

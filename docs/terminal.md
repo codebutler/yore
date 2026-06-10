@@ -341,10 +341,11 @@ or app to act, not just parse — are wired as follows:
 | **Bell** BEL | `onBell` → beep + pane flash | native `onBell` → beep + flash |
 | **cwd** OSC 7 | byte OSC scanner → new-tab-here | byte OSC scanner → new-tab-here |
 | **Clipboard** OSC 52 (set) | scanner → `navigator.clipboard` | scanner → `navigator.clipboard` |
+| **Notifications** OSC 9 / 777 / 99 | byte OSC scanner → `onNotify` → `notify()` toast. OSC 9 (iTerm2 body), OSC 777 (urxvt `notify;title;body`), OSC 99 (kitty — id-keyed title/body, base64 `e=1`, chunked `d=0/1`, assembled by `createKittyNotifications`). | same scanner + helpers → `notify()` toast |
 | **Mouse** 1000/1002/1003 + SGR 1006 | **synthesized** in the wrapper (engine tracks the mode via `getMode()` but never emits reports; capture-phase listeners encode + send, suppressing text-selection) | **native** (emits via `onData`) |
 | **Focus** 1004 (CSI I/O) | synthesized from focus/blur | native |
 | **Hyperlink** OSC 8 | vendor patch (`vendor/patches/ghostty-web@<ver>.patch`) routes link activation to a per-terminal `onLinkActivate` hook → `onLink` (instead of ghostty's hardcoded `window.open`); a Ctrl/⌘-click reaches the desktop URL dispatcher. Ghostty's bare-URL auto-detection routes the same way. **Resolving the OSC 8 URI needs the ghostty-web prerelease** (see §22.3): stable 0.4.0 stubs `getHyperlinkUri` to `null`, so only bare-URL detection worked there. | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
-| **Dynamic colors** OSC 10/11/12, 4/104 | engine-internal (no live re-theme hook) | native |
+| **Dynamic colors** OSC 10/11/12, 4/104 | **dropped** — ghostty-web's WASM is built without the allocator these OSCs need (`OSC 10 requires an allocator, but none was provided`); no desktop-token hook either | native to xterm, but no desktop-token integration |
 | **Synchronized output** 2026 | engine-internal | native batch |
 | **Cursor shape** DECSCUSR | engine-internal | native |
 | OSC 52 **read**, kitty/Sixel/iTerm2 **graphics**, kitty **keyboard** | not supported (OSC 52 read is refused by design; the canvas renderers are text-only — no image path) | same |

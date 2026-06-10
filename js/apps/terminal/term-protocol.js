@@ -70,6 +70,84 @@ export function textFromOsc52(payload) {
   }
 }
 
+// ── Desktop notifications ───────────────────────────────────────────────────
+// Three escape conventions a program can use to raise a desktop notification:
+//   • OSC 9   ; <body>                      (iTerm2 / ConEmu growl)
+//   • OSC 777 ; notify ; <title> ; <body>   (urxvt)
+//   • OSC 99  ; <metadata> ; <payload>      (kitty — richer; see below)
+// The first two are single-shot (parseSimpleNotification, pure); kitty's OSC 99
+// can split title/body across commands and base64/chunk them, so it needs the
+// stateful assembler. Both yield a { title?, body? } the app maps onto notify().
+
+/**
+ * Parse a single-shot notification OSC (9 or 777). Returns { title?, body? }
+ * (at least one set) or null when it isn't a notification we surface.
+ * @returns {{ title?: string, body?: string } | null}
+ */
+export function parseSimpleNotification(code, payload) {
+  if (code === "9") {
+    // iTerm2: the whole payload is the message body. (ConEmu overloads OSC 9
+    // with numeric subcommands — 9;4 progress, … — which we don't special-case;
+    // the common, portable form is a plain message.)
+    return payload ? { body: payload } : null;
+  }
+  if (code === "777") {
+    // urxvt: OSC 777 ; notify ; <title> ; <body>. Body may itself contain ';'.
+    const parts = payload.split(";");
+    if (parts[0] !== "notify") return null;
+    const title = parts[1] || "";
+    const body = parts.slice(2).join(";");
+    if (!title && !body) return null;
+    return { title: title || undefined, body: body || undefined };
+  }
+  return null;
+}
+
+function decodeBase64(data) {
+  return new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+}
+
+/**
+ * kitty desktop-notification assembler (OSC 99). A notification can arrive as
+ * several OSC 99 commands sharing an identifier (i=…): title and body may be
+ * sent separately (p=title / p=body; payload type defaults to title), each
+ * payload may be base64 (e=1), and a payload may be chunked across commands
+ * (d=0 = more to come, d=1 or absent = done). Feed each command's (metadata,
+ * payload) to the returned closure; it calls onComplete({ title?, body? }) once
+ * a notification finishes. Stateful — one per terminal, like createOscScanner.
+ * @param {(n: { title?: string, body?: string }) => void} onComplete
+ */
+export function createKittyNotifications(onComplete) {
+  const pending = new Map(); // id -> { title: string, body: string }
+  return function handle(metadata, payload) {
+    const meta = {};
+    for (const kv of metadata.split(":")) {
+      const eq = kv.indexOf("=");
+      if (eq > 0) meta[kv.slice(0, eq)] = kv.slice(eq + 1);
+    }
+    const id = meta.i || "";
+    // Payload type: title (the default), body, or something we don't render
+    // (icon, buttons, …) — the latter still completes the id but adds no text.
+    const field = meta.p === "body" ? "body" : meta.p && meta.p !== "title" ? null : "title";
+    let text = payload;
+    if (meta.e === "1") {
+      try {
+        text = decodeBase64(payload);
+      } catch {
+        text = "";
+      }
+    }
+    const rec = pending.get(id) || { title: "", body: "" };
+    if (field) rec[field] += text;
+    pending.set(id, rec);
+    const done = !("d" in meta) || meta.d === "" || meta.d === "1";
+    if (done) {
+      pending.delete(id);
+      if (rec.title || rec.body) onComplete({ title: rec.title || undefined, body: rec.body || undefined });
+    }
+  };
+}
+
 // ── Mouse reports ───────────────────────────────────────────────────────────
 // Encode a mouse event the way xterm does, so a program that enabled mouse
 // tracking gets the same bytes it would from a real terminal. `sgr` picks the

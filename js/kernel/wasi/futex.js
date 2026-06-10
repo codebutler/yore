@@ -64,6 +64,7 @@ export const OP = {
   SPAWN_PIPELINE: 10, // spawn a pipeline of external commands (M2b, cb_spawn_pipeline)
   SPAWN_REDIRECT: 11, // spawn with file redirections (M3a, cb_spawn_redirect)
   SPAWN_CAPTURE: 12, // spawn and capture stdout into SAB data region (M3b, cb_spawn_capture)
+  POLL_STDIN: 13, // non-blocking "is stdin readable right now?" (vi ESC-lookahead, #112)
 };
 
 /** Default data region: 1 MiB — comfortably larger than any single fd_read
@@ -461,6 +462,22 @@ export class SyncVfsClient {
   }
 
   /**
+   * Non-blocking poll of stdin readability — does NOT consume. Returns 1 if a
+   * byte is buffered (or EOF reached), else 0. vi's poll() shim calls this for
+   * its ESC-vs-escape-sequence lookahead: with atomic raw delivery the rest of
+   * an arrow's ESC [ A is already buffered after the ESC read, so the host can
+   * answer truthfully instead of guessing from the poll timeout (#112).
+   * @returns {number} 1 | 0
+   */
+  pollStdin() {
+    encodeRequest(this._v, OP.POLL_STDIN, { argLen: 0 });
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    return decodeResponse(this._v).wrote;
+  }
+
+  /**
    * Blocking spawn: write the argbuf + argc into the SAB, hand off to the
    * servicer, wait for the exit code. Called from the cb.spawn wasm import in
    * the sh-worker (M2 #91 option B). Returns the exit code (0..255).
@@ -599,6 +616,17 @@ export function createServicer(sab, vfs, opts = {}) {
           served.set(stdinBuf.subarray(0, n));
           result = { bytes: served }; // empty ⇒ EOF
           stdinBuf = stdinBuf.subarray(n);
+          break;
+        }
+        case OP.POLL_STDIN: {
+          // vi's ESC-lookahead poll (#112): report whether stdin has a byte
+          // buffered RIGHT NOW, without consuming. Atomic raw delivery means a
+          // full escape sequence (ESC [ A) lands in stdinBuf together, so after
+          // vi reads the ESC the '[' and 'A' are already here → answer truthful
+          // readability instead of the old timeout-threshold guess. A lone ESC
+          // leaves stdinBuf empty → not readable → taken as ESC. EOF counts as
+          // readable (the follow-up read returns EOF and vi handles it).
+          result = { wrote: stdinBuf.length > 0 || stdinEof ? 1 : 0 };
           break;
         }
         case OP.STAT:

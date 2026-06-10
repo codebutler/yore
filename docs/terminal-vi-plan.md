@@ -1,5 +1,16 @@
 # Terminal — `vi` / full-screen TUIs (#91 item 3) plan
 
+> **Status (post-#112).** vi ships and works in the **ash tab, the default
+> JS-shell tab, and the Ghostty renderer**. **Arrow keys navigate** — the vi
+> `poll()` shim now imports `cb.poll_stdin` (futex `OP.POLL_STDIN`) for its
+> ESC-lookahead and the `LineDiscipline` delivers raw writes atomically, so the
+> rest of `ESC [ A` is buffered when vi peeks (decisions #1/#2 below, plus the
+> #112 follow-up). The JS-shell-tab raw path lives in `js/shell/{index,exec}.js`
+> (`ctx.tty.enterForeground`). **Still deferred:** `SIGWINCH` resize-mid-edit
+> (decision #4 — needs a vi rebuild with the re-query path + WASI winsize/signal
+> delivery). See `docs/terminal.md` §23.5.
+
+
 Goal: run **`vi`** (a full-screen, raw-mode, alt-screen TUI) in the terminal —
 the last item of #91. Builds on the M2/M3 ash work (PR #102, branch
 `claude/sh-wasm-m2b`) and the kernel WASI runner that both shells share. Read

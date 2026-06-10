@@ -27,6 +27,7 @@ function harness(opts = {}) {
     echo: () => echo.join(""),
     lines,
     raw: () => raw.join(""),
+    rawChunks: raw,
     signals,
     eofCount: () => eof,
   };
@@ -205,6 +206,25 @@ describe("raw mode", () => {
     h.ld.isig = true;
     h.byte(0x03);
     expect(h.signals).toEqual(["SIGINT"]);
+  });
+
+  // #112: a multi-byte escape sequence (arrow key = ESC [ A) must reach the
+  // program as ONE chunk, not three single-byte reads — otherwise vi's read_key
+  // can't distinguish it from a lone ESC and the arrow degrades to its parts.
+  test("an escape sequence is delivered as a single onRaw chunk", () => {
+    const h = harness({ mode: "raw" });
+    h.ld.write(Uint8Array.of(0x1b, 0x5b, 0x41)); // ESC [ A (Up)
+    expect(h.rawChunks.length).toBe(1);
+    expect(h.raw()).toBe("\x1b[A");
+  });
+
+  test("isig-on raw splits signal bytes but keeps the runs between them whole", () => {
+    const h = harness({ mode: "raw" });
+    h.ld.isig = true;
+    // "ab" + ^C + "cd" → two raw chunks ("ab","cd") with a SIGINT between.
+    h.ld.write(Uint8Array.of(0x61, 0x62, 0x03, 0x63, 0x64));
+    expect(h.signals).toEqual(["SIGINT"]);
+    expect(h.rawChunks).toEqual(["ab", "cd"]);
   });
 });
 

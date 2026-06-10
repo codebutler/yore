@@ -1589,7 +1589,7 @@ The work spans these PRs off `main`:
 | **#94** | `grep`/`sed`/`awk` → `vendor/busybox/busybox.wasm` (multicall, mounted on `/bin`) | ✅ shipped |
 | **#95** | `js/make-worker.js` — module workers that load under `coi-serviceworker` COEP | ✅ shipped |
 | **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4 shipped |
-| `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash tab (PR pending) |
+| `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112). `SIGWINCH` resize-mid-edit still deferred |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
 
@@ -1759,18 +1759,20 @@ plus `COLUMNS`/`LINES` taken from the live `winCols`/`winRows` (§7.3 — WASI h
 keeps those current for the *next* spawn (there's no mid-edit `SIGWINCH` yet).
 
 **The `poll()` shim** (`vendor/busybox/wasi-compat/wasi_vi_stubs.c`) is the subtle
-part. vi doesn't simply `read()` stdin — it gates every read on `poll()`, two
-ways: a **long / infinite** timeout means "block until a key arrives," and a
-**short** timeout is its ESC-vs-escape-sequence lookahead (after an ESC, peek
-briefly for a following `[`-sequence byte). But WASI preview1's `poll_oneoff`
-isn't wired into our `@bjorn3/browser_wasi_shim` host, so libc `poll()` returns
-`ENOSYS` — which vi spams to the screen and which breaks its input loop outright.
-The shim emulates both modes off the one signal it actually has — the **timeout
-value**:
+part. vi doesn't simply `read()` stdin — it reads one byte at a time and gates
+every read on `poll()`, two ways: a **long / infinite** timeout means "block until
+a key arrives," and a **short** (50 ms) timeout is its ESC-vs-escape-sequence
+lookahead — after an ESC it polls briefly for a following `[`-sequence byte
+(`libbb/read_key.c`). WASI preview1's `poll_oneoff` isn't wired into our
+`@bjorn3/browser_wasi_shim` host, so libc `poll()` returns `ENOSYS` — which vi
+spams to the screen and which breaks its input loop. The shim serves both modes:
 
 ```c
+__attribute__((import_module("cb"), import_name("poll_stdin")))
+extern int cb_poll_stdin(void);   // host: "is a byte buffered right now?" (1/0)
+
 int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
-    int ready = (timeout < 0 || timeout > 100);   // long/∞ → block; short → lookahead
+    int ready = (timeout < 0 || timeout > 100) ? 1 : cb_poll_stdin();
     for (nfds_t i = 0; i < nfds; i++) fds[i].revents = ready ? (fds[i].events & POLLIN) : 0;
     return ready ? (int)nfds : 0;
 }
@@ -1780,28 +1782,46 @@ int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
   `read()`, and the host's raw line discipline hands it the live keystroke. (The
   read blocks in the worker over the §13 futex bridge — the same M2c stdin path
   external commands use.)
-- **short timeout → report a timeout.** A lone ESC is taken as ESC immediately,
-  instead of hanging on a sequence byte that never comes.
-
-The cost of collapsing `poll()` to a timeout threshold: a *real* multi-byte
-escape sequence — an **arrow key** is `ESC [ A` — loses its lookahead window and
-degrades to its component keys, so arrows don't navigate yet; `hjkl` does. That's
-the documented follow-up.
+- **short timeout → ask the host what's *actually* buffered** via the
+  `cb.poll_stdin` import (futex `OP.POLL_STDIN`; the servicer answers from its
+  stdin leftover buffer without consuming). This is the **#112 arrow-key fix**:
+  the `LineDiscipline` now delivers a whole raw write as **one chunk** (an atomic
+  escape sequence), so the moment vi reads the `ESC` the rest of `ESC [ A` is
+  already sitting in the servicer's `stdinBuf` — `cb_poll_stdin()` reports
+  readable and vi reads the `[` and `A`, decoding the arrow. A *lone* ESC leaves
+  nothing buffered → not readable → taken as ESC. (The old shim guessed "not
+  readable" from the short timeout alone, which degraded every arrow to its
+  component keys.) Arrow keys now navigate in vi; `hjkl` of course still works.
 
 **Byte-identical discipline.** `wasi_vi_stubs.c` is linked into **`busybox.wasm`
 only** — `sh.wasm` and `coreutils.wasm` are untouched, so ash stays byte-for-byte
 identical. (An earlier attempt that added `poll()` to the *shared*
 `wasi_sh_stubs.c` moved `sh.wasm` by ~1 KB, because ash also calls `poll()`;
 isolating the shim to a busybox-only translation unit is what preserves the
-no-needless-rebuild discipline §23 keeps for the vendored binaries.) `build.sh`'s
-import sanity check still asserts `busybox.wasm` imports `wasi_snapshot_preview1`
-only.
+no-needless-rebuild discipline §23 keeps for the vendored binaries.) busybox.wasm
+now imports **`cb.poll_stdin`** in addition to `wasi_snapshot_preview1`;
+`build.sh`'s import sanity check allows exactly that one `cb` import for
+busybox.wasm (and still asserts `sh.wasm`'s `cb.spawn*` set). The host provides
+`cb.poll_stdin` for every applet worker (`wasi-worker.js` →
+`client.pollStdin()`); the other multicall binaries simply don't import it.
 
-**Follow-ups** (none blocking): arrow keys (the `poll` threshold degrades escape
-sequences, above), `SIGWINCH` resize-mid-edit (the size is read once at launch),
-and the same raw-mode handoff in the **JS-shell default tab** — that tab drives
-input through its own readline (§10.7), not the `LineDiscipline`, so the wiring
-is separate and more involved. Working notes: `docs/terminal-vi-plan.md`.
+**The JS-shell default tab** (`js/shell/index.js` + `js/shell/exec.js`). vi works
+in the **default** tab too, not just the ash tab. That tab drives input through
+its own readline (§10.7), not the `LineDiscipline`, so it gets its own raw path:
+`exec`'s external-command spawn calls `ctx.tty.enterForeground(argv)`; the shell
+owns a `FULLSCREEN = new Set(["vi"])` and, for a match, flips the foreground input
+router to **raw passthrough** — the whole input event goes straight to the
+command's stdin in one `write` (escape sequences intact), and `^C`/`^D` are *not*
+intercepted (vi handles them). `COLUMNS`/`LINES`/`TERM` already ride the exported
+env (refreshed by the session's `resize`). On exit the router reverts and the
+cooked prompt returns. Renderer-agnostic: verified in the xterm.js, Ghostty, and
+ash tabs.
+
+**Follow-up** (not blocking): `SIGWINCH` resize-mid-edit — vi is built with
+`WIN_RESIZE`/`USE_SIGNALS` off and reads `COLUMNS`/`LINES` once at launch, so
+resizing the window while vi is open doesn't reflow until relaunch. Closing that
+needs a vi rebuild (re-query path) + a WASI winsize/signal delivery mechanism.
+Working notes: `docs/terminal-vi-plan.md`.
 
 Provenance + reproduce steps live in `vendor/busybox/SOURCE.md` (both BusyBox
 binaries, incl. the `vi` poll shim) and `vendor/coreutils/SOURCE.md` (uutils); the

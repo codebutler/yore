@@ -50,6 +50,18 @@ PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun multitty.mjs   # SHOT=multitty.png
 > Requires the **multi-console** kernel artifacts (8 hvc lines + devtmpfs); the
 > single-console kernel only drives console 0.
 
+## Combined smoke test (`smoke.mjs`) — the cheap default loop
+
+Each `.mjs` test pays a 30–60s kernel boot. `smoke.mjs` boots ONCE (over the
+real `js/vfs`, `realvfs.html`) and runs the per-boot assertions in sequence:
+9P mount, `cat` of a host-seeded file (read path), write/overwrite/append
+round-trip to the host VFS, and `ls` read-back. Prefer it as the first verify
+step; reach for the specialized tests below when touching their area.
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun smoke.mjs   # SHOT=smoke.png
+```
+
 ## More headless tests
 
 Same pattern (spawn `dev-server.py`, drive headless Chromium). Several boot the

@@ -202,10 +202,29 @@ into the VFS — the everyday install path) → N3 (in-guest source build) → N
 `wasm32-linux-wasm` nixpkgs `stdenv` that *produces* the cache; users never run
 the toolchain.
 
+### Polish & smaller follow-ups
+Bite-size items that round out the experience (none block the phases):
+- [ ] **Clipboard end-to-end** — verify copy-in-a-pc-app → `cat /mnt/pc/Ctl/clipboard`
+  inside Linux round-trips. The `getClipboardText` mirror reflects only pc-side
+  copies (`copyText` + selection), not arbitrary OS-clipboard content (no sync
+  read); add an async read path or document the bound.
+- [ ] **Console reuse reset** — closing a window frees its hvc console to a pool;
+  reopening can inherit prior shell state. Reset on free (EOF → respawn, or clear).
+- [ ] **Console cap** — opening more than `HVC_CONSOLES` terminals throws into a
+  dead tab; handle gracefully (a clear message, or grow the count).
+- [ ] **Shut Down / survives-close test** — explicit headless test: close all
+  windows → kernel stays (tray) → reopen resumes → tray Shut Down tears down.
+- [ ] **`/Ctl/open` path edge cases** — non-existent paths / URL schemes
+  (currently `vfs.stat` → `openEntry`, a no-op when missing).
+- [ ] **CI kernel-boot coverage** — the headless boot tests (`run` / `multitty` /
+  `resize` / `writes`) are manual (need a browser + toolchain; #108 makes them
+  flaky). A CI job is possible but heavy.
+
 ### Housekeeping
-- Track upstream `linux-wasm` `master`/`wasm-7.0`; `trans_cb` is a thin patch,
-  not a hard fork — upstreaming it is plausible (their roadmap lists driver
-  support).
+- Track upstream `linux-wasm` `master`/`wasm-7.0`; the patches (`trans_cb`, hvc
+  multi-console, hvc winsize) are thin — upstreaming them is plausible (their
+  roadmap lists driver support), and the `do_exit` panic (#108) is worth an
+  upstream report.
 - The merged stack branches (`claude/linux-9p-1…7`) are stale and can be deleted.
 
 ## Known limitations (PoC)

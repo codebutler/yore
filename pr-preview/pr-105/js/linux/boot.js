@@ -24,6 +24,7 @@ import { linux } from "../../vendor/linux-wasm/runtime/kernel-host.js";
 import { Ring } from "./ninep/ring.js";
 import { createNinePServer } from "./ninep/server.js";
 import { createNinePTransport } from "./ninep/transport.js";
+import { withCtlDevice } from "./ctl-mount.js";
 
 // Number of hvc consoles the kernel registers (hvc0..hvc{N-1}) — one per Linux
 // terminal window; hvc0 also carries the kernel boot log. MUST match the
@@ -55,6 +56,7 @@ const dec = new TextDecoder();
  *   cmdline?: string,                 // kernel command line
  *   consoleCount?: number,            // hvc consoles to expose (default HVC_CONSOLES)
  *   onLog?: (text: string) => void,   // host/diagnostic log sink
+ *   ctl?: object,                     // /Ctl device seams (open/clipboard/notify); omit to skip the mount
  * }} opts
  * @returns {Promise<{
  *   consoleCount: number,
@@ -63,7 +65,9 @@ const dec = new TextDecoder();
  * }>}
  */
 export async function bootLinux(opts) {
-  const vfs = opts.vfs;
+  // Mount the /Ctl desktop-control device when the caller injects its seams
+  // (the Linux app does; the headless demos don't, staying dependency-light).
+  const vfs = opts.ctl ? withCtlDevice(opts.vfs, opts.ctl) : opts.vfs;
   const variant = opts.variant || "wasm32_nommu";
   const consoleCount = opts.consoleCount || HVC_CONSOLES;
   const base = new URL("../../vendor/linux-wasm/", import.meta.url);

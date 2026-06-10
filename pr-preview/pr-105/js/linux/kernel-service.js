@@ -13,7 +13,7 @@ import { makeConsoleSession } from "./session.js";
 import * as vfs from "../vfs/index.js";
 
 /**
- * @param {{ vfs?: any }} [opts]
+ * @param {{ vfs?: any, ctl?: object }} [opts]
  */
 export function createKernelService(opts = {}) {
   /** @type {{ consoleCount: number, console(vt: number): any, kill(): void } | null} */
@@ -30,7 +30,9 @@ export function createKernelService(opts = {}) {
 
   function ensureBooted() {
     if (bootPromise) return bootPromise;
-    bootPromise = bootLinux({ vfs: opts.vfs || vfs }).then((h) => {
+    // opts.ctl (the /Ctl desktop-control seams) is injected by the Linux app and
+    // threaded to boot.js, which mounts /Ctl over 9P.
+    bootPromise = bootLinux({ vfs: opts.vfs || vfs, ctl: opts.ctl }).then((h) => {
       handle = h;
       return h;
     });

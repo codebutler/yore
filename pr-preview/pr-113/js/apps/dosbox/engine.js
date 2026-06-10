@@ -28,7 +28,8 @@ function loadLoader() {
     const s = document.createElement("script");
     s.src = LOADER_URL;
     s.async = true;
-    s.onload = () => (w.Dos ? resolve(w.Dos) : reject(new Error("dosbox: Dos global missing after load")));
+    s.onload = () =>
+      w.Dos ? resolve(w.Dos) : reject(new Error("dosbox: Dos global missing after load"));
     s.onerror = () => {
       loaderPromise = null;
       reject(new Error("dosbox: loader script failed (" + LOADER_URL + ")"));

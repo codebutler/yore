@@ -50,6 +50,16 @@ PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun multitty.mjs   # SHOT=multitty.png
 > Requires the **multi-console** kernel artifacts (8 hvc lines + devtmpfs); the
 > single-console kernel only drives console 0.
 
+## More headless tests
+
+Same pattern (spawn `dev-server.py`, drive headless Chromium). Several boot the
+kernel, so they tolerate the intermittent #108 panic (exit 2 = re-run):
+
+- **`resize.mjs`** — TIOCSWINSZ: resize a console, assert `stty size` reflects it.
+- **`writes.mjs`** — Phase B: `echo`/`>>` into `/mnt/pc/Home/*` round-trips to the real VFS.
+- **`ctl-e2e.mjs`** (`ctlvfs.html`) — `/Ctl` over 9P: `open`/`notify`/`clipboard` (the real `js/clipboard.js` mirror).
+- **`survives-close.mjs`** — §13.1 lifecycle on the desktop: close → kernel survives (tray) → relaunch → Shut Down.
+
 > Needs cross-origin isolation (the dev-server provides it) and a Chromium
 > Playwright can launch. The kernel artifacts come from `vendor/linux-wasm/`
 > (`build.sh` regenerates them — heavy toolchain, see that dir's `SOURCE.md`).

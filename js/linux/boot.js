@@ -58,7 +58,7 @@ const dec = new TextDecoder();
  * }} opts
  * @returns {Promise<{
  *   consoleCount: number,
- *   console(vtermno: number): { write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void },
+ *   console(vtermno: number): { write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, reset(): void },
  *   kill(): void,
  * }>}
  */
@@ -144,6 +144,11 @@ export async function bootLinux(opts) {
         /** Set this console's window size (TIOCSWINSZ → __hvc_resize). */
         resize(cols, rows) {
           os.set_winsize(vt, cols, rows);
+        },
+        /** Drop this console's buffered pre-attach output, so a recycled
+         *  console doesn't replay the previous tenant's bytes on reuse. */
+        reset() {
+          backlog.set(vt, []);
         },
       };
     },

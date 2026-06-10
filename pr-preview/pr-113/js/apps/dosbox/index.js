@@ -116,10 +116,11 @@ export function create() {
     if (w) hideWindowGroup(w);
   }
 
-  // File-opener entry point. Routed here by file-opener.js for catch-all
-  // `file` records whose name ends in .exe/.com/.bat/.zip. A single
-  // executable is written to C: and run; a zip is extracted onto C: and
-  // left at the prompt (we don't guess which program inside to launch).
+  // File-opener entry point. file-opener.js auto-routes .exe/.com/.bat
+  // here; .zip is also handled (extracted onto C: and left at the prompt,
+  // since we don't guess which program inside to launch) but is not the
+  // default action for every zip — it's reserved for a future "Open With"
+  // secondary handler. A single executable is written to C: and run.
   async function openFile(entry) {
     if (!entry?.path) return;
     const display = entry.origName || entry.name || "PROGRAM";

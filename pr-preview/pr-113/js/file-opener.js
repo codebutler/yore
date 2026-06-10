@@ -129,8 +129,10 @@ export async function openEntry(entry) {
     // for PDFs written before that binding existed.
     const fileName = entry.origName || entry.name || "";
     const isPdf = entry.mime === "application/pdf" || /\.pdf$/i.test(fileName);
-    // DOS programs + archives → DOSBox (mounts onto C: and runs / extracts).
-    const isDos = /\.(exe|com|bat|zip)$/i.test(fileName);
+    // DOS executables → DOSBox (mounts onto C: and runs). Archives (.zip)
+    // are NOT auto-routed — DOSBox can still open them, but only as a
+    // future "Open With" secondary handler, not the default for every zip.
+    const isDos = /\.(exe|com|bat)$/i.test(fileName);
     const fileApp =
       entry.creator && APPS[entry.creator]
         ? entry.creator

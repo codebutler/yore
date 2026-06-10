@@ -367,8 +367,10 @@ prime `bun test` material. Responsibilities:
 
 - **Canonical (cooked) mode:** buffer a line, handle Backspace/Ctrl-U/Ctrl-W,
   echo edits, deliver the line on `\r`/`\n`. The shell reads cooked lines.
-- **Raw mode:** byte-for-byte passthrough (a full-screen WASI program like
-  `vi.wasm`, or the shell's own line editor, takes over editing).
+- **Raw mode:** byte-for-byte passthrough (a full-screen WASI program, or the
+  shell's own line editor, takes over editing). Realized for BusyBox `vi` in the
+  ash tab — `sh-session.js` flips to raw via `ld.setMode("raw")` and routes
+  keystrokes through the `onRaw` callback; see §23.5.
 - **Control chars → signals** (configurable like termios `c_cc`):
   - `^C` (0x03) → `SIGINT` to the foreground process group
   - `^D` (0x04) → EOF on `slave` readable (if line empty)
@@ -1580,13 +1582,14 @@ the real-Linux V2 (`docs/linux.md`, §21.1). This section is the running record;
 **update it as work lands.** Status legend: ✅ shipped · 🚧 in progress · ⏭ next ·
 ⛔ permanently out.
 
-The work spans three PRs off `main`:
+The work spans these PRs off `main`:
 
-| PR | Item | State |
+| PR / branch | Item | State |
 |----|------|-------|
 | **#94** | `grep`/`sed`/`awk` → `vendor/busybox/busybox.wasm` (multicall, mounted on `/bin`) | ✅ shipped |
 | **#95** | `js/make-worker.js` — module workers that load under `coi-serviceworker` COEP | ✅ shipped |
 | **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4 shipped |
+| `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash tab (PR pending) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
 
@@ -1712,7 +1715,7 @@ Milestones (all on #102):
   always fails under our shim), and to call `chdir(p)` so wasi-libc's
   `__wasilibc_cwd` stays in sync with ash's `curdir`.
 
-### 23.4 What stays impossible — and what's next
+### 23.4 What stays impossible — the fork wall
 
 - ⛔ **fork-without-exec** (the §10.0 wall): `$(builtin)`, `(subshells)` running
   shell code, builtins *inside* a pipeline, and shell functions in `$()`. These
@@ -1721,17 +1724,87 @@ Milestones (all on #102):
   stays the faithful default** — it holds shell state in JS and only ever spawns
   leaf external commands. ash is the "bit-for-bit grammar, with these holes"
   option.
-- ✅ **`vi` / full-screen TUIs** (#91 item 3, §19 step 10) — **works in the ash
-  tab.** BusyBox `vi` is built into `busybox.wasm` (with a `poll()` shim in
-  `wasi_vi_stubs.c`, linked busybox-only so ash/sh.wasm stay byte-identical); the
-  ash session switches the `LineDiscipline` to **raw** mode for known full-screen
-  applets so keystrokes reach vi byte-for-byte, and injects `COLUMNS`/`LINES`.
-  vi enters the alt-screen, edits, and `:wq` writes back through the VFS;
-  xterm.js renders it. Follow-ups: arrow keys (the `poll` shim degrades escape
-  sequences to component keys), `SIGWINCH` resize-mid-edit, and the same wiring
-  in the **JS-shell** tab (the default; its readline path is more involved).
+
+### 23.5 Full-screen TUIs — `vi` and raw mode (#91 item 3)
+
+The third #91 item: a full-screen, raw-mode TUI. **BusyBox `vi` works in the ash
+tab** — it enters the alternate screen, edits, and `:wq` writes back through the
+§13 VFS bridge; xterm.js renders it. Three pieces had to come together — the
+binary, the tty switching to raw, and a `poll()` shim — and the third is the only
+non-obvious one.
+
+**The binary** (`vendor/busybox/build.sh`). `vi` is compiled into
+**`busybox.wasm`** (not `sh.wasm` — it's a text-tool applet alongside
+grep/sed/awk), enabling `FEATURE_VI_COLON` / `SEARCH` / `YANKMARK` / `DOT_CMD`
+(the `:`-commands, `/`-search, yank-put, and `.`-repeat that make it a usable
+editor). `FEATURE_VI_USE_SIGNALS` and `WIN_RESIZE` stay **off** — WASI has no
+signals, and vi falls back to the `COLUMNS`/`LINES` env the host injects. One
+build wrinkle: turning `vi` on pulls in new kconfig sub-symbols, and BusyBox's
+`silentoldconfig` *prompts* for those — which dies on the build's redirected
+stdin. The fix is a two-pass `yes "" | make oldconfig` (each pass in a
+`set +o pipefail` subshell so `yes`'s `SIGPIPE` doesn't fail the build), which
+takes each new symbol's default non-interactively; a `grep -q '^CONFIG_VI=y'`
+guard then asserts vi actually landed. `applets.json` now lists `vi`.
+
+**Raw mode** (`js/apps/terminal/sh-session.js`). A module-level
+`FULLSCREEN = new Set(["vi"])` marks applets that take over the screen. When
+`spawnApplet` runs one it flips the §7.2 `LineDiscipline` to **raw** mode
+(`ld.setMode("raw")` inside a `try` / `finally ld.setMode("canonical")`), so
+keystrokes reach vi byte-for-byte with no echo or line-cooking, and the cooked
+prompt + line editing come back on exit. The discipline grew an **`onRaw`**
+callback that routes those raw bytes to the same M2c "current sink" the cooked
+path uses (`onRaw: (b) => currentSink.push(b)`). The child env gains `TERM=xterm`
+plus `COLUMNS`/`LINES` taken from the live `winCols`/`winRows` (§7.3 — WASI has no
+`TIOCGWINSZ`, so the size travels in env); the session's `resize(cols, rows)`
+keeps those current for the *next* spawn (there's no mid-edit `SIGWINCH` yet).
+
+**The `poll()` shim** (`vendor/busybox/wasi-compat/wasi_vi_stubs.c`) is the subtle
+part. vi doesn't simply `read()` stdin — it gates every read on `poll()`, two
+ways: a **long / infinite** timeout means "block until a key arrives," and a
+**short** timeout is its ESC-vs-escape-sequence lookahead (after an ESC, peek
+briefly for a following `[`-sequence byte). But WASI preview1's `poll_oneoff`
+isn't wired into our `@bjorn3/browser_wasi_shim` host, so libc `poll()` returns
+`ENOSYS` — which vi spams to the screen and which breaks its input loop outright.
+The shim emulates both modes off the one signal it actually has — the **timeout
+value**:
+
+```c
+int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
+    int ready = (timeout < 0 || timeout > 100);   // long/∞ → block; short → lookahead
+    for (nfds_t i = 0; i < nfds; i++) fds[i].revents = ready ? (fds[i].events & POLLIN) : 0;
+    return ready ? (int)nfds : 0;
+}
+```
+
+- **long timeout → report the fd readable.** vi then does a genuine *blocking*
+  `read()`, and the host's raw line discipline hands it the live keystroke. (The
+  read blocks in the worker over the §13 futex bridge — the same M2c stdin path
+  external commands use.)
+- **short timeout → report a timeout.** A lone ESC is taken as ESC immediately,
+  instead of hanging on a sequence byte that never comes.
+
+The cost of collapsing `poll()` to a timeout threshold: a *real* multi-byte
+escape sequence — an **arrow key** is `ESC [ A` — loses its lookahead window and
+degrades to its component keys, so arrows don't navigate yet; `hjkl` does. That's
+the documented follow-up.
+
+**Byte-identical discipline.** `wasi_vi_stubs.c` is linked into **`busybox.wasm`
+only** — `sh.wasm` and `coreutils.wasm` are untouched, so ash stays byte-for-byte
+identical. (An earlier attempt that added `poll()` to the *shared*
+`wasi_sh_stubs.c` moved `sh.wasm` by ~1 KB, because ash also calls `poll()`;
+isolating the shim to a busybox-only translation unit is what preserves the
+no-needless-rebuild discipline §23 keeps for the vendored binaries.) `build.sh`'s
+import sanity check still asserts `busybox.wasm` imports `wasi_snapshot_preview1`
+only.
+
+**Follow-ups** (none blocking): arrow keys (the `poll` threshold degrades escape
+sequences, above), `SIGWINCH` resize-mid-edit (the size is read once at launch),
+and the same raw-mode handoff in the **JS-shell default tab** — that tab drives
+input through its own readline (§10.7), not the `LineDiscipline`, so the wiring
+is separate and more involved. Working notes: `docs/terminal-vi-plan.md`.
 
 Provenance + reproduce steps live in `vendor/busybox/SOURCE.md` (both BusyBox
-binaries) and `vendor/coreutils/SOURCE.md` (uutils); the milestone working notes
-are `docs/terminal-sh-m2-plan.md`, `terminal-sh-m2b-plan.md`, and
-`terminal-sh-finish-plan.md`.
+binaries, incl. the `vi` poll shim) and `vendor/coreutils/SOURCE.md` (uutils); the
+milestone working notes are `docs/terminal-sh-m2-plan.md`,
+`terminal-sh-m2b-plan.md`, `terminal-sh-finish-plan.md`, and
+`terminal-vi-plan.md`.

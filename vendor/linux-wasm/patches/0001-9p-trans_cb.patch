@@ -40,10 +40,10 @@ index 22794a451..316ff5f13 100644
 +	trans_cb.o \
 diff --git a/net/9p/trans_cb.c b/net/9p/trans_cb.c
 new file mode 100644
-index 000000000..79a14c0a8
+index 000000000..5386c2b1f
 --- /dev/null
 +++ b/net/9p/trans_cb.c
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,143 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * trans_cb.c - 9P transport over a Wasm host callback (Linux/Wasm, "pc").
@@ -64,6 +64,7 @@ index 000000000..79a14c0a8
 +
 +#include <linux/module.h>
 +#include <linux/types.h>
++#include <linux/atomic.h>
 +#include <net/9p/9p.h>
 +#include <net/9p/client.h>
 +#include <net/9p/transport.h>
@@ -78,8 +79,13 @@ index 000000000..79a14c0a8
 + *   - returns the reply length, or a negative errno on a transport failure.
 + * The reply is itself a framed 9P message (Rxxx or Rlerror) -- protocol-level
 + * errors come back as a valid Rlerror frame, not a negative return.
++ *
++ * cid identifies the calling mount (each mount is its own p9_client). Several
++ * mounts share the one host ring, so the JS server keys per-connection 9P state
++ * (msize + fid namespace) by cid -- otherwise a second mount would renegotiate
++ * the shared msize and collide on fid numbers (Phase E/N1, docs/linux.md §9.3).
 + */
-+extern long wasm_driver_9p_request(const u8 *tc, u32 tc_size,
++extern long wasm_driver_9p_request(u32 cid, const u8 *tc, u32 tc_size,
 +				   u8 *rc, u32 rc_capacity);
 +
 +/*
@@ -89,13 +95,22 @@ index 000000000..79a14c0a8
 + */
 +#define P9_CB_MAXSIZE (512 * 1024)
 +
++/*
++ * Per-mount connection id source. Each mount gets its own p9_client; we tag it
++ * with a unique cid (held in the transport-private client->trans as a plain
++ * integer -- no allocation, nothing to free on close) and pass that cid on
++ * every request so the host can isolate mounts that share one ring (N1).
++ */
++static atomic_t p9_cb_conn_seq = ATOMIC_INIT(0);
++
 +static int p9_cb_create(struct p9_client *client, struct fs_context *fc)
 +{
 +	/*
 +	 * There is no connection to establish: each request is a synchronous
-+	 * host call. Just mark the transport live so the 9P core proceeds to
-+	 * Tversion/Tattach.
++	 * host call. Assign this mount a connection id, then mark the transport
++	 * live so the 9P core proceeds to Tversion/Tattach.
 +	 */
++	client->trans = (void *)(unsigned long)atomic_inc_return(&p9_cb_conn_seq);
 +	client->status = Connected;
 +	return 0;
 +}
@@ -107,17 +122,18 @@ index 000000000..79a14c0a8
 +
 +static int p9_cb_request(struct p9_client *client, struct p9_req_t *req)
 +{
++	u32 cid = (u32)(unsigned long)client->trans;
 +	long n;
 +
-+	p9_debug(P9_DEBUG_TRANS, "9p/cb request tag %d type %d size %u\n",
-+		 req->tc.tag, req->tc.id, req->tc.size);
++	p9_debug(P9_DEBUG_TRANS, "9p/cb request cid %u tag %d type %d size %u\n",
++		 cid, req->tc.tag, req->tc.id, req->tc.size);
 +
 +	/*
 +	 * req->tc.sdata is the complete request frame: size[4] id[1] tag[2]
 +	 * body... req->rc.sdata is a core-allocated buffer of req->rc.capacity
 +	 * (== negotiated msize) ready to receive the reply.
 +	 */
-+	n = wasm_driver_9p_request(req->tc.sdata, req->tc.size,
++	n = wasm_driver_9p_request(cid, req->tc.sdata, req->tc.size,
 +				   req->rc.sdata, req->rc.capacity);
 +	if (n < 0) {
 +		req->status = REQ_STATUS_ERROR;

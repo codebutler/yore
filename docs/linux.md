@@ -13,7 +13,10 @@
 > (#105) + **TIOCSWINSZ** resize (stacked) + the **#108 fix for realistic use**
 > (kernel `patches/0004` forces single-CPU; an extreme-concurrency residual stays
 > tracked in #118) + **Phase C done** (a non-BusyBox program, built from C via the
-> `wasm32-linux-musl` recipe, runs from the 9P VFS) · **verified headless** in Chromium.
+> `wasm32-linux-musl` recipe, runs from the 9P VFS) + **Phase E/N1 groundwork** —
+> the 9P stack is now multi-mount (per-connection `cid` from `trans_cb` through the
+> ring to a per-connection server; two mounts share one ring with isolated fid
+> spaces, verified headless) · **verified headless** in Chromium.
 
 ## What it is
 
@@ -78,11 +81,11 @@ VFS inodes** so they're stable across rename.
 | File | Role |
 |---|---|
 | `protocol.js` | Schema-driven 9P2000.L wire codec (encode/decode). Pure, dependency-free — no standalone JS 9P lib exists, so we wrote one. |
-| `server.js` | `createNinePServer({ vfs })` — one handler per message → a plain `vfs.*` call; inode→qid interning; honors `O_TRUNC` on `Tlopen`. No app-specific special-casing. |
+| `server.js` | `createNinePServer({ vfs })` (or `{ exports: { "/": vfs, nix: storeVfs } }`) — one handler per message → a plain `vfs.*` call; inode→qid interning; honors `O_TRUNC` on `Tlopen`. **Multi-connection** (Phase E/N1): `handle(bytes, cid)` keys per-connection state (negotiated msize + fid namespace) by a connection id, and `Tattach` selects a backend by `aname` — so several guest mounts (`/mnt/pc`, `/nix`) share one `trans_cb` ring without colliding fids or clobbering msize. `cid` defaults to 0 (single mount = today's behavior). No app-specific special-casing. |
 | `mem-vfs.js` | In-memory implementation of the async typed-record VFS API, so the request path runs headless under `bun test`. |
-| `ring.js` | The SAB ABI both sides pin: a doorbell + N request/reply slots; the client frees a slot only after reading its reply. |
-| `transport.js` | The 9P-server loop. `serviceOnce()` drains slots and dispatches `server.handle()`; `run()` sleeps on the doorbell via `Atomics.waitAsync`. |
-| `host-call.js` | `wasm_driver_9p_request` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest` (blocking the task-worker), copies the reply back (grow-safe). |
+| `ring.js` | The SAB ABI both sides pin: a doorbell + N request/reply slots; the client frees a slot only after reading its reply. Each request slot also carries a `cid` word (connection id = which guest mount) so the server can isolate per-mount state (Phase E/N1). |
+| `transport.js` | The 9P-server loop. `serviceOnce()` drains slots and dispatches `server.handle(bytes, cid)` (cid read from the slot); `run()` sleeps on the doorbell via `Atomics.waitAsync`. |
+| `host-call.js` | `wasm_driver_9p_request(cid, …)` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest(frame, cid)` (blocking the task-worker), copies the reply back (grow-safe). `cid` is the per-mount id `trans_cb` assigns. |
 
 ### Desktop bridge — `js/vfs/backends/ctl-device.js`
 A synthetic "device" VFS backend (Plan 9 control-file style): **read generates,

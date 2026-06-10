@@ -23,7 +23,7 @@ describe("marshalling (fake ring, deterministic)", () => {
     u8.set(frame, 100); // request at offset 100
     const req = makeWasm9pRequest({ memory, ring });
 
-    const n = req(100, frame.length, 2000, 4096); // rc at offset 2000
+    const n = req(0, 100, frame.length, 2000, 4096); // cid 0; rc at offset 2000
     expect(dec(captured)).toBe("REQUEST-FRAME"); // copied out exactly
     expect(n).toBe(reply.length);
     expect(dec(u8.subarray(2000, 2000 + n))).toBe("REPLY-BYTES"); // copied in
@@ -33,7 +33,7 @@ describe("marshalling (fake ring, deterministic)", () => {
     const ring = { clientRequest: () => enc("0123456789") };
     const memory = { buffer: new ArrayBuffer(1024) };
     const req = makeWasm9pRequest({ memory, ring });
-    const n = req(0, 0, 500, 4); // capacity 4
+    const n = req(0, 0, 0, 500, 4); // cid 0; capacity 4
     expect(n).toBe(4);
     expect(dec(new Uint8Array(memory.buffer).subarray(500, 504))).toBe("0123");
   });
@@ -46,7 +46,7 @@ describe("marshalling (fake ring, deterministic)", () => {
     };
     const memory = { buffer: new ArrayBuffer(64) };
     const req = makeWasm9pRequest({ memory, ring });
-    expect(req(0, 0, 0, 64)).toBe(-5);
+    expect(req(0, 0, 0, 0, 64)).toBe(-5);
   });
 
   test("writes the reply into the post-grow buffer (memory.grow safety)", () => {
@@ -59,7 +59,7 @@ describe("marshalling (fake ring, deterministic)", () => {
       },
     };
     const req = makeWasm9pRequest({ memory, ring });
-    const n = req(0, 0, 1000, 4096);
+    const n = req(0, 0, 0, 1000, 4096);
     expect(dec(new Uint8Array(memory.buffer).subarray(1000, 1000 + n))).toBe("AFTER-GROW");
   });
 });
@@ -86,7 +86,7 @@ describe("end-to-end: kernel import → ring → 9P server → MemVfs", () => {
   function rpc(msg) {
     const frame = encode(msg);
     new Uint8Array(memory.buffer).set(frame, TC);
-    const n = req(TC, frame.length, RC, RC_CAP);
+    const n = req(0, TC, frame.length, RC, RC_CAP); // cid 0 (single connection)
     if (n < 0) throw new Error("host call returned errno " + n);
     return decode(new Uint8Array(memory.buffer).slice(RC, RC + n));
   }

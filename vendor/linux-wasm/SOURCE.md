@@ -37,12 +37,17 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
 
 - **`patches/0001-9p-trans_cb.patch`** — `net/9p/trans_cb.c`, a `p9_trans_module`
   named `cb` whose `.request()` calls one Wasm host import,
-  `wasm_driver_9p_request(tc, tc_size, rc, rc_cap)` (plus its `Kconfig`/`Makefile`
-  wiring, `CONFIG_NET_9P_CB`). The blocking + the real 9P work happen on the JS
-  side — exactly like the in-tree console driver `drivers/tty/hvc/hvc_wasm.c`
-  (`wasm_driver_hvc_get`). The JS half lives in `js/linux/ninep/`:
-  `host-call.js` (the import → `ring.clientRequest`), `transport.js` + `ring.js`
-  (the SAB ring + 9P-server worker loop), `server.js` (9P2000.L ↔ `vfs.*`).
+  `wasm_driver_9p_request(cid, tc, tc_size, rc, rc_cap)` (plus its `Kconfig`/`Makefile`
+  wiring, `CONFIG_NET_9P_CB`). Each mount is its own `p9_client`; `.create()` tags it
+  with a unique connection id (`cid`, held in the transport-private `client->trans`)
+  passed on every request, so several mounts sharing the one ring get isolated
+  per-connection 9P state on the JS side (Phase E/N1 — `/mnt/pc` + `/nix`). The
+  blocking + the real 9P work happen on the JS side — exactly like the in-tree
+  console driver `drivers/tty/hvc/hvc_wasm.c` (`wasm_driver_hvc_get`). The JS half
+  lives in `js/linux/ninep/`: `host-call.js` (the import → `ring.clientRequest`),
+  `transport.js` + `ring.js` (the SAB ring — request slots carry the `cid` — + the
+  9P-server worker loop), `server.js` (9P2000.L ↔ `vfs.*`, keyed per-connection so
+  fid spaces don't collide across mounts).
 - **`patches/0002-hvc-wasm-multi-console.patch`** — multi-tty (§13.1): forwards
   the hvc framework's `vtermno` to the `wasm_driver_hvc_put/get` host imports and
   `hvc_alloc`s `HVC_WASM_NR_CONSOLES` (8) lines, so several terminals share one
@@ -82,7 +87,9 @@ driver support).
 
 ## Verified
 
-Building the committed artifacts (2026-06-09) confirmed end-to-end:
+Building the committed artifacts (2026-06-10; `vmlinux.wasm` rebuilt for the
+`patches/0004` single-CPU pin and the `patches/0001` per-connection `cid`)
+confirmed end-to-end:
 
 - the patched LLVM 18 builds from source;
 - `net/9p/trans_cb.o` **compiles** against the real Linux 7.0 9P API and is a

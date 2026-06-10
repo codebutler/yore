@@ -14,8 +14,13 @@
 //
 //   layout (little-endian, 4-byte aligned):
 //     header: i32[doorbell, nslots, msize, _rsvd]
-//     request[i]: i32[state, tag, len] · u8 payload[msize]
-//     reply[i]:   i32[ready, len]       · u8 payload[msize]
+//     request[i]: i32[state, tag, len, cid] · u8 payload[msize]
+//     reply[i]:   i32[ready, len]            · u8 payload[msize]
+//
+// `cid` is the connection id (which guest mount issued the request) — the
+// kernel's trans_cb passes it through the wasm_driver_9p_request import so the
+// JS server can keep per-connection 9P state (msize + fid namespace) when
+// several mounts share this one ring (Phase E/N1, docs/linux.md §9.3).
 //
 //   hot path (one request):
 //     kernel: claim FREE slot → write frame → state=FILLED → doorbell++/notify
@@ -43,7 +48,8 @@ const HEADER_WORDS = 4;
 const REQ_STATE = 0;
 const REQ_TAG = 1;
 const REQ_LEN = 2;
-const REQ_HDR_WORDS = 3;
+const REQ_CID = 3; // connection id (which guest mount) — per-connection 9P state
+const REQ_HDR_WORDS = 4;
 const REP_READY = 0;
 const REP_LEN = 1;
 const REP_HDR_WORDS = 2;
@@ -119,8 +125,9 @@ export class Ring {
    * Post a request frame into a claimed slot and ring the doorbell — WITHOUT
    * blocking. Returns the slot index (for clientPoll / clientWaitReply).
    * @param {Uint8Array} frame a full 9P request frame (carries its own tag)
+   * @param {number} [cid] connection id (which guest mount); 0 if unspecified
    */
-  clientPost(frame) {
+  clientPost(frame, cid = 0) {
     if (frame.length > this.msize)
       throw new Error("9p ring: frame " + frame.length + " > msize " + this.msize);
     const i = this._claim();
@@ -129,6 +136,7 @@ export class Ring {
     const tag = frame.length >= 7 ? frame[5] | (frame[6] << 8) : 0;
     Atomics.store(this.i32, this._reqWord(i, REQ_TAG), tag);
     Atomics.store(this.i32, this._reqWord(i, REQ_LEN), frame.length);
+    Atomics.store(this.i32, this._reqWord(i, REQ_CID), cid | 0);
     Atomics.store(this.i32, this._repWord(i, REP_READY), 0); // arm reply
     // Publish (release): everything above is visible once state reads FILLED.
     Atomics.store(this.i32, this._reqWord(i, REQ_STATE), FILLED);
@@ -161,8 +169,8 @@ export class Ring {
   }
 
   /** One blocking request→reply round-trip (the `trans_cb.request` analogue). */
-  clientRequest(frame) {
-    const i = this.clientPost(frame);
+  clientRequest(frame, cid = 0) {
+    const i = this.clientPost(frame, cid);
     this.clientWaitReply(i);
     return this._takeReply(i);
   }
@@ -195,6 +203,11 @@ export class Ring {
   serverReadRequest(i) {
     const len = Atomics.load(this.i32, this._reqWord(i, REQ_LEN));
     return this.u8.slice(this._reqPayload(i), this._reqPayload(i) + len);
+  }
+
+  /** Read the connection id (which guest mount) of an INFLIGHT slot. */
+  serverReadCid(i) {
+    return Atomics.load(this.i32, this._reqWord(i, REQ_CID));
   }
 
   /**

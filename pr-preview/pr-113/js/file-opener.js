@@ -127,9 +127,18 @@ export async function openEntry(entry) {
     // An app may claim catch-all `file` records via creator (set at
     // import time — e.g. Viewer for PDFs). mime/extension is the fallback
     // for PDFs written before that binding existed.
-    const isPdf =
-      entry.mime === "application/pdf" || /\.pdf$/i.test(entry.origName || entry.name || "");
-    const fileApp = entry.creator && APPS[entry.creator] ? entry.creator : isPdf ? "viewer" : null;
+    const fileName = entry.origName || entry.name || "";
+    const isPdf = entry.mime === "application/pdf" || /\.pdf$/i.test(fileName);
+    // DOS programs + archives → DOSBox (mounts onto C: and runs / extracts).
+    const isDos = /\.(exe|com|bat|zip)$/i.test(fileName);
+    const fileApp =
+      entry.creator && APPS[entry.creator]
+        ? entry.creator
+        : isPdf
+          ? "viewer"
+          : isDos
+            ? "dosbox"
+            : null;
     if (fileApp) return openViaApp(fileApp, entry);
 
     const { readURL } = await import("./vfs/index.js");

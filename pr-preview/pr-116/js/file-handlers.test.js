@@ -1,10 +1,6 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import {
-  entryFilename,
-  matchesOpener,
-  appHandlesAsSecondary,
-} from "./file-handlers.js";
+import { entryFilename, matchesOpener, appHandlesAsSecondary } from "./file-handlers.js";
 
 test("entryFilename prefers origName, then name, then label, lowercased", () => {
   expect(entryFilename({ origName: "Game.ZIP", name: "x", label: "y" })).toBe("game.zip");

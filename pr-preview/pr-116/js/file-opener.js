@@ -65,14 +65,7 @@ function defaultAppFor(entry) {
 
 // Types that open themselves (launch / indirection) rather than via a
 // file-handler app — no "Open With" candidates apply.
-const SELF_OPENING_TYPES = new Set([
-  "app",
-  "game",
-  "wallpaper",
-  "saver",
-  "alias",
-  "shortcut",
-]);
+const SELF_OPENING_TYPES = new Set(["app", "game", "wallpaper", "saver", "alias", "shortcut"]);
 
 // The apps that can open `entry`: the default handler first (isDefault:
 // true, when one exists), then any apps that declared this entry under

@@ -313,11 +313,13 @@ class SyncVfsDir extends Fd {
  *   argv: string[],
  *   env?: Record<string,string>,
  *   cwd?: string,
- *   syncVfs: object,                 // synchronous SyncVfs (sync-vfs.js shape)
- *   stdin?: Uint8Array,              // fixed stdin bytes (default fd 0)
- *   stdinFd?: object,               // OR a custom stdin Fd (e.g. BlockingStdin)
+ *   syncVfs: object,
+ *   stdin?: Uint8Array,
+ *   stdinFd?: object,
  *   onStdout?: (b: Uint8Array) => void,
  *   onStderr?: (b: Uint8Array) => void,
+ *   extraImports?: Record<string, Record<string, Function>>,
+ *   onInstance?: (inst: WebAssembly.Instance) => void,
  * }} spec
  * @returns {number} exit code
  */
@@ -331,6 +333,8 @@ export function runWasi({
   stdinFd,
   onStdout,
   onStderr,
+  extraImports,
+  onInstance,
 }) {
   const envPairs = Object.entries(env).map(([k, v]) => `${k}=${v}`);
   const fds = [
@@ -344,7 +348,9 @@ export function runWasi({
     new SyncVfsDir(syncVfs, joinVfs("/", cwd), joinVfs("/", cwd)),
   ];
   const w = new WASI(argv, envPairs, fds, { debug: false });
-  const inst = new WebAssembly.Instance(module, { wasi_snapshot_preview1: w.wasiImport });
+  const imports = { wasi_snapshot_preview1: w.wasiImport, ...extraImports };
+  const inst = new WebAssembly.Instance(module, imports);
+  onInstance?.(inst);
   // WASI.start() runs _start and RETURNS the exit code (0 on normal return,
   // the proc_exit code otherwise); it re-throws only genuine wasm traps.
   return w.start(inst);

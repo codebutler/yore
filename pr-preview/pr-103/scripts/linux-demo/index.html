@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <title>pc · Linux/Wasm 9P boot test</title>
+  <!-- Cross-origin isolation (SharedArrayBuffer) when the server can't send
+       COOP/COEP headers (e.g. GitHub Pages) — same as pc's index.html. -->
+  <script src="../../coi-serviceworker.js"></script>
 </head>
 <body>
   <pre id="out" style="white-space:pre-wrap;font:13px/1.35 monospace"></pre>

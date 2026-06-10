@@ -11,6 +11,8 @@ import {
   decodeSpawn,
   encodeSpawnResult,
   decodeSpawnResult,
+  encodeSpawnPipeline,
+  decodeSpawnPipeline,
   createServicer,
   OP,
   DATA_OFFSET,
@@ -152,6 +154,127 @@ describe("OP.SPAWN end-to-end (servicer + Worker + SAB)", () => {
     expect(result.exitCode).toBe(42);
     expect(result.argv).toEqual(["grep", "-r", "pattern", "/Home"]);
     expect(spawnedArgv).toEqual(["grep", "-r", "pattern", "/Home"]);
+  }, 10000);
+});
+
+describe("OP.SPAWN_PIPELINE codec (pure, no worker)", () => {
+  const mkViews = (dataBytes = 65536) => viewsOf(new ArrayBuffer(DATA_OFFSET + dataBytes));
+
+  // Build the pipeline buffer format that cb_spawn_pipeline.c produces:
+  //   [int32 LE nstages] [stage0: int32 LE argc, NUL-sep args] [stage1: ...] ...
+  function makePipelineBuf(stages) {
+    const parts = [];
+    function le32(n) {
+      const b = new Uint8Array(4);
+      b[0] = n & 0xff;
+      b[1] = (n >> 8) & 0xff;
+      b[2] = (n >> 16) & 0xff;
+      b[3] = (n >> 24) & 0xff;
+      return b;
+    }
+    function nulStr(s) {
+      const enc = new TextEncoder();
+      const b = new Uint8Array(s.length + 1);
+      b.set(enc.encode(s));
+      b[s.length] = 0;
+      return b;
+    }
+    parts.push(le32(stages.length));
+    for (const argv of stages) {
+      parts.push(le32(argv.length));
+      for (const a of argv) parts.push(nulStr(a));
+    }
+    const total = parts.reduce((n, p) => n + p.length, 0);
+    const buf = new Uint8Array(total);
+    let off = 0;
+    for (const p of parts) {
+      buf.set(p, off);
+      off += p.length;
+    }
+    return buf;
+  }
+
+  test("encodeSpawnPipeline / decodeSpawnPipeline round-trips 2-stage pipeline", () => {
+    const v = mkViews();
+    const stages = [
+      ["ls", "-la", "/Home"],
+      ["grep", "foo"],
+    ];
+    const buf = makePipelineBuf(stages);
+    encodeSpawnPipeline(v, buf, stages.length);
+    expect(v.ctrl[1]).toBe(OP.SPAWN_PIPELINE); // I_OP slot
+    const { stages: decoded } = decodeSpawnPipeline(v);
+    expect(decoded).toEqual(stages);
+  });
+
+  test("encodeSpawnPipeline / decodeSpawnPipeline round-trips 3-stage pipeline", () => {
+    const v = mkViews();
+    const stages = [
+      ["cat", "file.txt"],
+      ["grep", "-i", "hello"],
+      ["wc", "-l"],
+    ];
+    const buf = makePipelineBuf(stages);
+    encodeSpawnPipeline(v, buf, stages.length);
+    const { stages: decoded } = decodeSpawnPipeline(v);
+    expect(decoded).toEqual(stages);
+  });
+
+  test("over-capacity pipeline buffer throws EMSGSIZE", () => {
+    const v = mkViews(8);
+    const bigBuf = new Uint8Array(32);
+    expect(() => encodeSpawnPipeline(v, bigBuf, 1)).toThrow(/EMSGSIZE/);
+  });
+});
+
+describe("OP.SPAWN_PIPELINE end-to-end (servicer + Worker + SAB)", () => {
+  test("servicer calls spawnPipeline callback and returns exit code to worker", async () => {
+    const sab = createSab(64 * 1024);
+    const mem = {
+      stat: async () => null,
+      list: async () => [],
+      read: async () => new Uint8Array(0),
+      write: async () => 0,
+      truncate: async () => {},
+      mkdir: async () => {},
+      remove: async () => {},
+    };
+    let spawnedStages = null;
+    const servicer = createServicer(sab, mem, {
+      spawnPipeline: async (stages) => {
+        spawnedStages = stages;
+        return 7; // mock exit code from last stage
+      },
+    });
+
+    const worker = new Worker(new URL("./spawn-pipeline.worker.fixture.js", import.meta.url), {
+      type: "module",
+    });
+
+    const result = await new Promise((resolve, reject) => {
+      worker.onmessage = (e) => {
+        if (e.data === "go") {
+          servicer.service();
+          return;
+        }
+        if (e.data?.error) reject(new Error(e.data.error));
+        if (e.data?.result !== undefined) resolve(e.data.result);
+      };
+      worker.onerror = (e) => reject(e.error ?? new Error(String(e.message ?? e)));
+      worker.postMessage({ sab });
+      worker.postMessage("run");
+    });
+    worker.terminate();
+
+    expect(result.exitCode).toBe(7);
+    expect(result.stages).toEqual([
+      ["ls", "/Home"],
+      ["grep", "foo"],
+    ]);
+    expect(spawnedStages).toEqual([
+      ["ls", "/Home"],
+      ["grep", "foo"],
+    ]);
   }, 10000);
 });
 

@@ -32,13 +32,11 @@ import { withCtlDevice } from "./ctl-mount.js";
 // 16 (MAX_NR_HVC_CONSOLES).
 export const HVC_CONSOLES = 8;
 
-// maxcpus=1: multi-tty runs several shells concurrently, and concurrent
-// fork/exec across CPUs intermittently trips a linux-wasm SMP bug — do_exit()
-// in interrupt context → "Kernel panic: Aiee, killing interrupt handler!" (~1 in
-// 8 with maxcpus=3). Serializing to one CPU is panic-free (0/8+) at the cost of
-// SMP parallelism, which a terminal doesn't need. Re-enabling SMP needs that
-// kernel race fixed (follow-up). The single-console PoC never hit this — it only
-// ever ran one process at a time.
+// maxcpus=1: a terminal needs no SMP parallelism, and single-CPU sidesteps the
+// linux-wasm secondary-CPU bringup fragility. NOTE: this does NOT fix the
+// intermittent do_exit-in-interrupt panic ("Aiee, killing interrupt handler!",
+// ~1% per command exit) — a pre-existing linux-wasm bug independent of CPU count
+// (same rate at maxcpus 1 and 3). Tracked in #108.
 const DEFAULT_CMDLINE =
   "maxcpus=1 root=/dev/ram0 rootfstype=ramfs init=/init console=hvc console=ttyS0";
 

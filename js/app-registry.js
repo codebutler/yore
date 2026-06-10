@@ -116,6 +116,7 @@ import { manifest as glyphsManifest } from "./apps/glyphs/manifest.js";
 import { manifest as settingsScreensaverManifest } from "./apps/settings-screensaver/manifest.js";
 import { manifest as settingsSharingManifest } from "./apps/settings-sharing/manifest.js";
 import { manifest as filerManifest } from "./apps/filer/manifest.js";
+import { manifest as archiverManifest } from "./apps/archiver/manifest.js";
 import { manifest as eggManifest } from "./apps/egg/manifest.js";
 import { manifest as reversiManifest } from "./apps/reversi/manifest.js";
 import { manifest as pinballManifest } from "./apps/pinball/manifest.js";
@@ -199,6 +200,7 @@ export const APPS = {
   "settings-screensaver": settingsScreensaverManifest,
   "settings-sharing": settingsSharingManifest,
   filer: filerManifest,
+  archiver: archiverManifest,
   egg: eggManifest,
   reversi: reversiManifest,
 

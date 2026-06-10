@@ -1,8 +1,6 @@
-diff --git a/shell/ash.c b/shell/ash.c
-index 9344e4d..4f50dae 100644
 --- a/shell/ash.c
 +++ b/shell/ash.c
-@@ -9297,6 +9297,9 @@ static int evalpipe(union node *, int);
+@@ -9297,6 +9297,9 @@
  static int evalcommand(union node *, int);
  static int evalbltin(const struct builtincmd *, int, char **, int);
  static void prehash(union node *);
@@ -12,7 +10,7 @@ index 9344e4d..4f50dae 100644
  
  /*
   * Evaluate a parse tree.  The value is left in the global variable
-@@ -9686,6 +9689,94 @@ evalpipe(union node *n, int flags)
+@@ -9686,6 +9689,99 @@
  	pipelen = 0;
  	for (lp = n->npipe.cmdlist; lp; lp = lp->next)
  		pipelen++;
@@ -20,8 +18,13 @@ index 9344e4d..4f50dae 100644
 +	/* M2b: all-external pipeline fast path.
 +	 * If every stage is a simple command (NCMD) with no redirections that
 +	 * resolves to CMDUNKNOWN (an external applet), collect each stage's
-+	 * argv and dispatch the whole pipeline to the host via
-+	 * cb_spawn_pipeline, skipping the broken fork/pipe path. */
++	 * expanded argv and dispatch the whole pipeline to the host via
++	 * cb_spawn_pipeline, skipping the broken fork/pipe path.
++	 *
++	 * Args are expanded via expandarg (EXP_FULL|EXP_TILDE) so that quoted
++	 * strings, $VARIABLES, globs (*.js), and ~ all work, exactly as they
++	 * would in evalcommand. Expanded strings live on ash's stack; we copy
++	 * them into static storage before popstackmark to avoid use-after-pop. */
 +	if (!n->npipe.pipe_backgnd && pipelen >= 2) {
 +#define CB_PIPE_MAX_STAGES 16
 +#define CB_PIPE_MAX_ARGC   64
@@ -31,13 +34,20 @@ index 9344e4d..4f50dae 100644
 +		/* stage_ptrs[i] = stage_argv[i] — array of pointers for cb_spawn_pipeline */
 +		static char **stage_ptrs[CB_PIPE_MAX_STAGES];
 +		struct cmdentry entry;
++		struct stackmark smark;
 +		int si = 0;
 +		int all_external = 1;
++
++		setstackmark(&smark);
 +
 +		for (lp = n->npipe.cmdlist; lp && si < CB_PIPE_MAX_STAGES; lp = lp->next, si++) {
 +			union node *cmd = lp->n;
 +			union node *argp;
++			struct arglist arglist;
++			struct strlist *sp;
 +			int ai;
++			int buf_off;
++			int tlen;
 +
 +			/* must be a plain command with no redirections */
 +			if (cmd->type != NCMD || cmd->ncmd.redirect != NULL
@@ -45,56 +55,49 @@ index 9344e4d..4f50dae 100644
 +				all_external = 0;
 +				break;
 +			}
-+			/* quick name check before expanding (goodname is static, use
-+			 * endofname from libbb directly to avoid forward-decl issue) */
-+			if (endofname(cmd->ncmd.args->narg.text)[0] != '\0') {
++
++			/* Expand all arguments (quotes, $VAR, globs, ~) */
++			arglist.lastp = &arglist.list;
++			*arglist.lastp = NULL;
++			for (argp = cmd->ncmd.args; argp; argp = argp->narg.next)
++				expandarg(argp, &arglist, EXP_FULL | EXP_TILDE);
++			*arglist.lastp = NULL;
++
++			/* Build argv from expanded strlist — resolve command with expanded argv[0] */
++			if (!arglist.list) {
 +				all_external = 0;
 +				break;
 +			}
-+			/* resolve the command name */
-+			find_command(cmd->ncmd.args->narg.text, &entry, 0, pathval());
++			find_command(arglist.list->text, &entry, 0, pathval());
 +			if (entry.cmdtype != CMDUNKNOWN) {
 +				all_external = 0;
 +				break;
 +			}
 +
-+			/* Copy raw unexpanded argument text into our static storage.
-+			 * For the all-external pipeline fast path, we only handle
-+			 * commands whose args contain no special shell characters
-+			 * (no $, `, *, ?, [, ~, or CTL chars >= 0x80). */
-+			{
-+			int buf_off = 0;
-+			int has_special = 0;
-+			const char *t;
-+			int tlen;
++			/* Copy expanded strings into static storage before popstackmark.
++			 * The expanded text pointers (sp->text) live on ash's stack and
++			 * become invalid after popstackmark — we must copy them now. */
++			buf_off = 0;
 +			ai = 0;
-+			for (argp = cmd->ncmd.args; argp && ai < CB_PIPE_MAX_ARGC; argp = argp->narg.next) {
-+				t = argp->narg.text;
-+				/* Reject if any CTL bytes or shell special chars in raw text */
-+				{
-+				const char *p = t;
-+				while (*p) {
-+					unsigned char c = (unsigned char)*p;
-+					if (c >= 0x80 || c == '$' || c == '`' || c == '*' ||
-+					    c == '?' || c == '[' || c == '~')
-+					{ has_special = 1; break; }
-+					p++;
++			for (sp = arglist.list; sp && ai < CB_PIPE_MAX_ARGC; sp = sp->next) {
++				tlen = (int)strlen(sp->text) + 1;
++				if (buf_off + tlen > CB_PIPE_ARG_BUFSZ) {
++					all_external = 0;
++					break;
 +				}
-+				if (has_special) break;
-+				}
-+				tlen = (int)strlen(t) + 1;
-+				if (buf_off + tlen > CB_PIPE_ARG_BUFSZ) { has_special = 1; break; }
-+				memcpy(arg_storage[si] + buf_off, t, tlen);
++				memcpy(arg_storage[si] + buf_off, sp->text, tlen);
 +				stage_argv[si][ai] = arg_storage[si] + buf_off;
 +				buf_off += tlen;
 +				ai++;
 +			}
-+			if (has_special) { all_external = 0; break; }
++			if (!all_external) break;
 +			stage_argv[si][ai] = NULL;
-+			} /* end buf_off scope */
 +
 +			if (ai == 0) { all_external = 0; break; }
 +		}
++
++		popstackmark(&smark);
++
 +		if (all_external && si == pipelen) {
 +			int i;
 +			for (i = 0; i < si; i++)
@@ -107,7 +110,7 @@ index 9344e4d..4f50dae 100644
  	flags |= EV_EXIT;
  	INT_OFF;
  	if (n->npipe.pipe_backgnd == 0)
-@@ -10510,7 +10601,7 @@ evalcommand(union node *cmd, int flags)
+@@ -10510,7 +10606,7 @@
  	 || !(IS_BUILTIN_REGULAR(cmdentry.u.cmd))
  	) {
  		path = path ? path : pathval();
@@ -116,7 +119,7 @@ index 9344e4d..4f50dae 100644
  	}
  
  	jp = NULL;
-@@ -10518,8 +10609,8 @@ evalcommand(union node *cmd, int flags)
+@@ -10518,8 +10614,8 @@
  	/* Execute the command. */
  	switch (cmdentry.cmdtype) {
  	case CMDUNKNOWN:

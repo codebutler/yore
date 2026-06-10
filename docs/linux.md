@@ -78,7 +78,7 @@ VFS inodes** so they're stable across rename.
 | File | Role |
 |---|---|
 | `protocol.js` | Schema-driven 9P2000.L wire codec (encode/decode). Pure, dependency-free — no standalone JS 9P lib exists, so we wrote one. |
-| `server.js` | `createNinePServer({ vfs })` — one handler per message → a plain `vfs.*` call; inode→qid interning; honors `O_TRUNC` on `Tlopen`. No app-specific special-casing. |
+| `server.js` | `createNinePServer({ vfs })` (or `{ exports: { "/": vfs, nix: storeVfs } }`) — one handler per message → a plain `vfs.*` call; inode→qid interning; honors `O_TRUNC` on `Tlopen`. **Multi-connection** (Phase E/N1): `handle(bytes, cid)` keys per-connection state (negotiated msize + fid namespace) by a connection id, and `Tattach` selects a backend by `aname` — so several guest mounts (`/mnt/pc`, `/nix`) share one `trans_cb` ring without colliding fids or clobbering msize. `cid` defaults to 0 (single mount = today's behavior). No app-specific special-casing. |
 | `mem-vfs.js` | In-memory implementation of the async typed-record VFS API, so the request path runs headless under `bun test`. |
 | `ring.js` | The SAB ABI both sides pin: a doorbell + N request/reply slots; the client frees a slot only after reading its reply. |
 | `transport.js` | The 9P-server loop. `serviceOnce()` drains slots and dispatches `server.handle()`; `run()` sleeps on the doorbell via `Atomics.waitAsync`. |

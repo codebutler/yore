@@ -62,6 +62,7 @@ still exit 2 on a boot panic, re-run):
 - **`ctl-e2e.mjs`** (`ctlvfs.html`) — `/Ctl` over 9P: `open`/`notify`/`clipboard` (the real `js/clipboard.js` mirror).
 - **`survives-close.mjs`** — §13.1 lifecycle on the desktop: close → kernel survives (tray) → relaunch → Shut Down.
 - **`exec.mjs`** — Phase C: exec an arbitrary program (a copied busybox `.wasm`) from the root ramfs **and from the 9P VFS** (`/mnt/pc`), proving `binfmt_wasm` + the host bridge run programs beyond the baked-in image once VFS files report executable.
+- **`exec-prog.mjs`** (`exec-prog.html`) — Phase C end-to-end: build a **non-BusyBox** program (`cbhello/`, from C via the `wasm32-linux-musl` toolchain — see `cbhello/build.sh`), seed it into the MemVfs, and exec it from `/mnt/pc/Home/cbhello`. Proves the kernel runs arbitrary user-built wasm; the build recipe seeds Phase E's stdenv.
 
 > Needs cross-origin isolation (the dev-server provides it) and a Chromium
 > Playwright can launch. The kernel artifacts come from `vendor/linux-wasm/`

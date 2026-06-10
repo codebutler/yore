@@ -1,10 +1,18 @@
-// js/apps/terminal/renderer-xterm.js — the DEFAULT renderer. Wraps xterm.js in
-// the byte-duplex interface (write bytes in → glyphs; keys → bytes out;
-// resize) that the Terminal app and session speak. renderer-ghostty.js
-// implements the identical shape over ghostty-web, so the "+" menu can pick
-// either at tab-creation time and nothing downstream changes.
+// js/apps/terminal/renderer-xterm.js — the xterm.js renderer (the "+" menu's
+// alternative to the default Ghostty one). Wraps xterm.js in the byte-duplex
+// interface (write bytes in → glyphs; keys → bytes out; resize) that the
+// Terminal app and session speak. renderer-ghostty.js implements the identical
+// shape over ghostty-web, so nothing downstream changes between them.
+//
+// xterm.js handles most escape features natively — mouse reporting (DECSET
+// 1000/1002/1003/1006), focus reporting (1004), dynamic colors (OSC 10/11/4),
+// synchronized output (2026), DECSCUSR cursor shape — emitting input reports
+// through onData, which the app already forwards. So unlike the ghostty wrapper
+// (which synthesizes those), this wrapper only has to surface the host-action
+// OSCs (title, cwd, clipboard) and hyperlink clicks.
 
 import { Terminal, FitAddon } from "../../../vendor/xterm/xterm.mjs";
+import { createOscScanner, pathFromOsc7, textFromOsc52 } from "./term-protocol.js";
 
 const enc = new TextEncoder();
 
@@ -36,11 +44,16 @@ const THEME = {
  *   cols: () => number, rows: () => number,
  *   focus: () => void,
  *   onTitle: (cb: (title: string) => void) => () => void,
+ *   onBell: (cb: () => void) => () => void,
+ *   onCwd: (cb: (path: string) => void) => () => void,
+ *   onClipboard: (cb: (text: string) => void) => () => void,
+ *   onLink: (cb: (url: string) => void) => () => void,
  *   onKey: (cb: (e: KeyboardEvent) => boolean) => void,
  *   dispose: () => void,
  * }}
  */
 export function createXtermRenderer() {
+  const linkCbs = new Set();
   const term = new Terminal({
     fontFamily: "'VT323', monospace",
     fontSize: 17,
@@ -51,6 +64,13 @@ export function createXtermRenderer() {
     convertEol: true,
     theme: THEME,
     scrollback: 2000,
+    // OSC 8 hyperlinks → the desktop URL dispatcher (Surf / scheme apps),
+    // instead of a real browser tab. Ctrl/⌘-click activates, matching terminals.
+    linkHandler: {
+      activate: (e, uri) => {
+        if (e.ctrlKey || e.metaKey || e.type === "click") for (const cb of linkCbs) cb(uri);
+      },
+    },
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
@@ -65,6 +85,20 @@ export function createXtermRenderer() {
     for (const cb of resizeCbs) cb(cols, rows);
   });
 
+  // OSC 7 (cwd → new-tab-here) and OSC 52 (program → clipboard). The bundled
+  // xterm build doesn't expose registerOscHandler at runtime, so scan the byte
+  // stream ourselves (same scanner the ghostty wrapper uses) — but only for
+  // 7/52; title (0/2) and bell stay on xterm's native events below.
+  const cwdCbs = new Set();
+  const clipboardCbs = new Set();
+  const scanOsc = createOscScanner((code, payload) => {
+    if (code === "7") for (const cb of cwdCbs) cb(pathFromOsc7(payload));
+    else if (code === "52") {
+      const text = textFromOsc52(payload);
+      if (text != null) for (const cb of clipboardCbs) cb(text);
+    }
+  });
+
   const safeFit = () => {
     try {
       fit.fit();
@@ -73,10 +107,15 @@ export function createXtermRenderer() {
     }
   };
 
+  const subscribe = (set) => (cb) => (set.add(cb), () => set.delete(cb));
+
   return {
-    write: (bytes) => term.write(bytes),
-    onData: (cb) => (dataCbs.add(cb), () => dataCbs.delete(cb)),
-    onResize: (cb) => (resizeCbs.add(cb), () => resizeCbs.delete(cb)),
+    write: (bytes) => {
+      scanOsc(bytes);
+      term.write(bytes);
+    },
+    onData: subscribe(dataCbs),
+    onResize: subscribe(resizeCbs),
     open: (el) => {
       term.open(el);
       safeFit();
@@ -85,12 +124,19 @@ export function createXtermRenderer() {
     cols: () => term.cols,
     rows: () => term.rows,
     focus: () => term.focus(),
-    // OSC 0/2 title (the shell sets it to cwd/command) → tab label. xterm parses
-    // titles at the VT level for byte input, so its native event is enough.
+    // xterm parses titles at the VT level for byte input, so its native events
+    // are enough; same for the bell.
     onTitle: (cb) => {
       const d = term.onTitleChange(cb);
       return () => d.dispose();
     },
+    onBell: (cb) => {
+      const d = term.onBell(cb);
+      return () => d.dispose();
+    },
+    onCwd: subscribe(cwdCbs),
+    onClipboard: subscribe(clipboardCbs),
+    onLink: subscribe(linkCbs),
     // The app intercepts tab shortcuts (new/close/cycle) here: returning
     // false swallows the key so xterm never forwards it to the shell.
     onKey: (cb) => term.attachCustomKeyEventHandler(cb),

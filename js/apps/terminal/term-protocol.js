@@ -1,0 +1,101 @@
+// js/apps/terminal/term-protocol.js — VT protocol helpers shared by the two
+// renderer wrappers (§6 of docs/terminal.md).
+//
+// Why this exists: ghostty-web only acts on a handful of escape features for
+// STRING input, and we always write raw Uint8Array bytes — so its OSC/title
+// detection never fires, and although its Zig engine *tracks* the mouse/focus
+// DECSET modes (queryable via getMode()), the JS wrapper never emits the
+// corresponding reports back to the program. xterm.js does all of this
+// natively, so these helpers are used by the ghostty wrapper; the xterm wrapper
+// wires the equivalent through xterm's own registerOscHandler / linkHandler /
+// native mouse+focus reporting.
+
+const enc = new TextEncoder();
+
+// ── Streaming OSC scanner ──────────────────────────────────────────────────
+// Parse OSC sequences out of a byte stream that may split a single sequence
+// across write() chunks: ESC ] <code> ; <payload> (BEL | ESC \). Calls
+// handler(code, payload) for each completed OSC — `code` is the leading numeric
+// arg as a string ("0","2","7","8","10","11","52",…) and `payload` is
+// everything after the first ";" (UTF-8 decoded). Returns a stateful scan(bytes)
+// closure; one per terminal so the cross-chunk state doesn't bleed between tabs.
+export function createOscScanner(handler) {
+  let state = 0; // 0 normal · 1 after ESC · 2 in payload · 3 ESC inside payload (maybe ST)
+  let buf = [];
+  const flush = () => {
+    const s = new TextDecoder().decode(new Uint8Array(buf));
+    const i = s.indexOf(";");
+    if (i >= 0) handler(s.slice(0, i), s.slice(i + 1));
+    buf = [];
+  };
+  return function scan(bytes) {
+    for (let k = 0; k < bytes.length; k++) {
+      const b = bytes[k];
+      if (state === 0) state = b === 0x1b ? 1 : 0;
+      else if (state === 1) (state = b === 0x5d ? 2 : 0), state === 2 && (buf = []);
+      else if (state === 2) {
+        if (b === 0x07) (flush(), (state = 0)); // BEL terminates
+        else if (b === 0x1b) state = 3; // maybe ST (ESC \)
+        else if (buf.length < 8192) buf.push(b); // cap guards a runaway/binary payload
+      } else if (b === 0x5c) (flush(), (state = 0)); // ESC \ = ST terminates
+      else state = 2; // lone ESC mid-OSC: ignore it, keep collecting
+    }
+  };
+}
+
+// OSC 7 carries the cwd as a file URL (`file://host/Path`); return just the
+// path. Falls back to the raw payload if it isn't a file URL.
+export function pathFromOsc7(payload) {
+  try {
+    const u = new URL(payload);
+    if (u.protocol === "file:") return decodeURIComponent(u.pathname) || payload;
+  } catch {
+    /* not a URL */
+  }
+  return payload;
+}
+
+// OSC 52 is `<selection>;<base64>` (selection = c/p/…); decode the clipboard
+// text. Returns null for the "?" read-query form (we don't answer clipboard
+// reads — that'd let any program exfiltrate the user's clipboard).
+export function textFromOsc52(payload) {
+  const semi = payload.indexOf(";");
+  if (semi < 0) return null;
+  const data = payload.slice(semi + 1);
+  if (data === "?" || data === "") return null;
+  try {
+    return new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+  } catch {
+    return null;
+  }
+}
+
+// ── Mouse reports ───────────────────────────────────────────────────────────
+// Encode a mouse event the way xterm does, so a program that enabled mouse
+// tracking gets the same bytes it would from a real terminal. `sgr` picks the
+// modern SGR (1006) encoding (coordinate-unbounded, distinguishes press/release)
+// over the legacy X10 form. col/row are 1-based. button: 0=left 1=middle
+// 2=right; wheel up/down come in as 64/65. type: "down"|"up"|"move"|"wheel".
+export function encodeMouse({ type, button = 0, col, row, shift, alt, ctrl, sgr }) {
+  let cb = button;
+  if (type === "move") cb += 32; // motion flag (1002 drag / 1003 any-motion)
+  if (shift) cb += 4;
+  if (alt) cb += 8;
+  if (ctrl) cb += 16;
+  if (sgr) return enc.encode(`\x1b[<${cb};${col};${row}${type === "up" ? "m" : "M"}`);
+  // Legacy X10: release is button 3; coordinates are a single byte (offset 32),
+  // so they saturate at 223 — SGR is preferred whenever the program enables it.
+  if (type === "up") cb |= 0b11;
+  const c = Math.min(col, 223);
+  const r = Math.min(row, 223);
+  return enc.encode("\x1b[M" + String.fromCharCode(32 + cb, 32 + c, 32 + r));
+}
+
+// DECSET mouse-tracking mode the program currently has on, or 0 if none.
+// 1003 (any-motion) ⊃ 1002 (button-event/drag) ⊃ 1000 (press/release only).
+export function mouseTrackingMode(getMode) {
+  if (getMode(1003)) return 1003;
+  if (getMode(1002)) return 1002;
+  if (getMode(1000)) return 1000;
+  return 0;
+}

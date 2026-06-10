@@ -304,6 +304,14 @@ interface GhosttyTerminal {
   focus(): void;
   // OSC 0/2 title the program set (the shell sets it to cwd/command) → tab label
   onTitle(cb: (title: string) => void): () => void;
+  // BEL → system beep + visual flash
+  onBell(cb: () => void): () => void;
+  // OSC 7 cwd report → new-tab-here
+  onCwd(cb: (path: string) => void): () => void;
+  // OSC 52 program-set clipboard → navigator.clipboard
+  onClipboard(cb: (text: string) => void): () => void;
+  // OSC 8 hyperlink click → desktop URL dispatcher (xterm only; see §6.1)
+  onLink(cb: (url: string) => void): () => void;
   // mount into the app's shadow-root content element
   attach(host: HTMLElement): void;
   dispose(): void;
@@ -313,10 +321,39 @@ interface GhosttyTerminal {
 Two byte-stream gotchas the renderers paper over (both because ghostty-web only
 honors the relevant option/detector for **string** input, while we always write
 `Uint8Array`): (1) `convertEol` — the v1 session emits bare `\n`, so each
-renderer inserts the `\r` itself or output staircases; (2) `onTitle` — ghostty's
-title detection is string-only, so `renderer-ghostty.js` runs its own byte-level
-OSC scanner (xterm parses titles from bytes natively). The default tab renderer
-is **Ghostty** (xterm.js + ash stay in the "+" menu).
+renderer inserts the `\r` itself or output staircases; (2) OSC detection —
+ghostty's title/cwd/clipboard detection is string-only, so `renderer-ghostty.js`
+runs its own byte-level OSC scanner (`term-protocol.js`). xterm parses titles +
+bell from bytes natively but its bundled build doesn't expose
+`registerOscHandler`, so it uses the *same* scanner for OSC 7/52. The default
+tab renderer is **Ghostty** (xterm.js + ash stay in the "+" menu).
+
+### 6.1 Escape-sequence feature coverage
+
+The VT *parsing* is essentially complete on both engines (SGR incl. truecolor,
+cursor/scroll regions, insert/delete, alt-screen, bracketed paste, DA/DSR/CPR
+query responses). The host-cooperative features — the ones that need the wrapper
+or app to act, not just parse — are wired as follows:
+
+| Feature (escape) | Ghostty (default) | xterm.js |
+|---|---|---|
+| **Title** OSC 0/2 | byte OSC scanner → tab label | native `onTitleChange` |
+| **Bell** BEL | `onBell` → beep + pane flash | native `onBell` → beep + flash |
+| **cwd** OSC 7 | byte OSC scanner → new-tab-here | byte OSC scanner → new-tab-here |
+| **Clipboard** OSC 52 (set) | scanner → `navigator.clipboard` | scanner → `navigator.clipboard` |
+| **Mouse** 1000/1002/1003 + SGR 1006 | **synthesized** in the wrapper (engine tracks the mode via `getMode()` but never emits reports; capture-phase listeners encode + send, suppressing text-selection) | **native** (emits via `onData`) |
+| **Focus** 1004 (CSI I/O) | synthesized from focus/blur | native |
+| **Hyperlink** OSC 8 | opens via ghostty-web's own `window.open` — redirecting to the desktop dispatcher needs a vendor patch, so `onLink` does **not** fire here | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
+| **Dynamic colors** OSC 10/11/12, 4/104 | engine-internal (no live re-theme hook) | native |
+| **Synchronized output** 2026 | engine-internal | native batch |
+| **Cursor shape** DECSCUSR | engine-internal | native |
+| OSC 52 **read**, kitty/Sixel/iTerm2 **graphics**, kitty **keyboard** | not supported (OSC 52 read is refused by design; the canvas renderers are text-only — no image path) | same |
+
+OSC 52 clipboard *reads* are deliberately refused (a program shouldn't be able
+to exfiltrate the user's clipboard). **SIGWINCH**: a resize updates the exported
+`COLUMNS`/`LINES` immediately (so the next prompt/command is correct), but live
+mid-run reflow of a full-screen program still needs the §23.5 substrate work.
+Mouse/focus reporting flows back through the existing `onData` channel.
 
 This interface is deliberately the **xterm.js API subset** — `write()`,
 `onData()`, `open(el)`, `resize()` — because the real Ghostty web build,

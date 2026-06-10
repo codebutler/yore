@@ -41,7 +41,7 @@ const desktop = {
 
 /**
  * Open a shell session. Returns the byte-duplex the renderer wires to.
- * @param {{ winsize?: { cols: number, rows: number } }} [opts]
+ * @param {{ winsize?: { cols: number, rows: number }, cwd?: string }} [opts]
  */
 export async function openSession(opts = {}) {
   const kernel = getKernel();
@@ -57,7 +57,7 @@ export async function openSession(opts = {}) {
     vfs: adapter.execHook,
     desktop,
     env: { HOME: "/Home", USER: "user" },
-    cwd: "/Home",
+    cwd: opts.cwd || "/Home",
     winsize: opts.winsize ?? { cols: 80, rows: 24 },
     isExternal: (n) => applets.includes(n) || Boolean(kernel.hasBuiltin?.(n)),
     commandNames: applets,

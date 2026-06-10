@@ -96,6 +96,14 @@ export async function createShell(opts) {
   const titleForCwd = (c) =>
     c === home ? "~" : c.startsWith(home + "/") ? "~" + c.slice(home.length) : c;
   const setTitle = (t) => output.write(enc.encode(`\x1b]0;${t}\x07`));
+  // OSC 7 reports the cwd as a file URL so the terminal can open a new tab in
+  // the same directory. Emitted with the prompt-title, whenever the cwd changes.
+  let lastCwd = null;
+  const reportCwd = (c) => {
+    if (c === lastCwd) return;
+    lastCwd = c;
+    output.write(enc.encode(`\x1b]7;file://${c.split("/").map(encodeURIComponent).join("/")}\x07`));
+  };
 
   const history = opts.history ?? [];
   const rl = createReadline({
@@ -194,6 +202,7 @@ export async function createShell(opts) {
     for (;;) {
       atPrompt = true;
       setTitle(titleForCwd(scope.cwd)); // cwd may have changed via cd last round
+      reportCwd(scope.cwd);
       const line = await rl.read();
       if (line === null || !running) break; // ^D / stop()
       atPrompt = false;

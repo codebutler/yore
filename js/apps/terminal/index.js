@@ -14,7 +14,7 @@
 // several sessions at once.
 
 import { mountWindow } from "../../app-mount.js";
-import { appWindows } from "../../app-registry.js";
+import { appWindows, loadAppModule } from "../../app-registry.js";
 import {
   showWindowGroup,
   hideWindowGroup,
@@ -25,6 +25,8 @@ import { on as busOn } from "../../bus.js";
 import { confirmDialog } from "../../dialog.js";
 import { openMenu } from "../../menu.js";
 import { tooltip } from "../../tooltip.js";
+import { beep } from "../../audio.js";
+import { dispatchUrl, isInternalUrl } from "../../url-schemes.js";
 import { importCss } from "../../css-import.js";
 import { loadTemplate } from "../../template-loader.js";
 import { createXtermRenderer } from "./renderer-xterm.js";
@@ -34,6 +36,21 @@ import { openShSession } from "./sh-session.js";
 const styleSheet = importCss(import.meta.url, "./style.css");
 const xtermSheet = importCss(import.meta.url, "../../../vendor/xterm/xterm.css");
 const enc = new TextEncoder();
+
+// An OSC 8 hyperlink click → the desktop, never a real browser tab: an internal
+// scheme (notes:, paint:, …) routes through the URL dispatcher; an http(s) link
+// opens in Surf. Mirrors the Run dialog's routing.
+async function openTerminalLink(url) {
+  if (!url) return;
+  if (isInternalUrl(url)) {
+    dispatchUrl(url);
+    return;
+  }
+  if (/^https?:\/\//i.test(url)) {
+    const surf = await loadAppModule("surf");
+    await surf.show?.({ url });
+  }
+}
 
 // Per-window teardown on close. closeWindow fires TOPIC_BEFORE_CLOSE before
 // the default destroy removes the window from the DOM — that's the moment to
@@ -151,7 +168,7 @@ function wireTerminal(win, root, sessionFactory) {
     const mod = e.metaKey || (e.ctrlKey && e.shiftKey);
     if (mod && e.code === "KeyT") {
       e.preventDefault();
-      newTab();
+      newTab("ghostty", { cwd: activeCwd() });
       return false;
     }
     if (mod && e.code === "KeyW") {
@@ -177,7 +194,13 @@ function wireTerminal(win, root, sessionFactory) {
     return true;
   }
 
-  async function newTab(kind = "ghostty") {
+  // The cwd of the active tab (OSC 7), so a new tab opens in the same place.
+  function activeCwd() {
+    return state.tabs.get(state.activeId)?.cwd;
+  }
+
+  /** @param {string} [kind] @param {{ cwd?: string }} [opts] */
+  async function newTab(kind = "ghostty", { cwd } = {}) {
     const id = `t${++state.counter}`;
     const n = state.counter;
 
@@ -218,7 +241,7 @@ function wireTerminal(win, root, sessionFactory) {
       screen.remove();
       return;
     }
-    const tab = { id, n, kind, screen, tabEl, renderer, session: null };
+    const tab = { id, n, kind, screen, tabEl, renderer, session: null, cwd: undefined };
     state.tabs.set(id, tab);
 
     // The tab shows the title the shell sets via OSC (cwd at the prompt, the
@@ -228,6 +251,25 @@ function wireTerminal(win, root, sessionFactory) {
     renderer.onTitle?.((title) => {
       labelEl.textContent = title?.trim() || String(n);
     });
+
+    // Bell (BEL / OSC visual bell): a short system beep plus a one-shot flash of
+    // the pane, so it works whether or not audio is muted.
+    renderer.onBell?.(() => {
+      beep({ freq: 660, duration: 0.08, volume: 0.04 });
+      screen.classList.remove("term-bell-flash");
+      void screen.offsetWidth; // restart the animation
+      screen.classList.add("term-bell-flash");
+    });
+    // OSC 7: the shell reports its cwd; remember it so a new tab opens here.
+    renderer.onCwd?.((path) => {
+      tab.cwd = path;
+    });
+    // OSC 52: a program asked to set the clipboard.
+    renderer.onClipboard?.((text) => {
+      navigator.clipboard?.writeText(text).catch(() => {});
+    });
+    // OSC 8: a hyperlink was clicked → open it on the desktop.
+    renderer.onLink?.((url) => openTerminalLink(url));
 
     // Show the new pane before opening the renderer so it lays out with real
     // dims (open + fit on a display:none element gives a 0×0 grid).
@@ -243,6 +285,7 @@ function wireTerminal(win, root, sessionFactory) {
       const openFn = sessionFactory || (kind === "ash" ? openShSession : openSession);
       const session = await openFn({
         winsize: { cols: renderer.cols(), rows: renderer.rows() },
+        cwd,
       });
       if (win.dataset.closed || !state.tabs.has(id)) {
         session.kill();
@@ -270,9 +313,21 @@ function wireTerminal(win, root, sessionFactory) {
       x: r.left,
       y: r.bottom,
       items: [
-        { label: "New Tab (Ghostty)", icon: "px-terminal", action: () => newTab("ghostty") },
-        { label: "New Tab (xterm.js)", icon: "px-terminal", action: () => newTab("xterm") },
-        { label: "New Tab (ash / sh.wasm)", icon: "px-terminal", action: () => newTab("ash") },
+        {
+          label: "New Tab (Ghostty)",
+          icon: "px-terminal",
+          action: () => newTab("ghostty", { cwd: activeCwd() }),
+        },
+        {
+          label: "New Tab (xterm.js)",
+          icon: "px-terminal",
+          action: () => newTab("xterm", { cwd: activeCwd() }),
+        },
+        {
+          label: "New Tab (ash / sh.wasm)",
+          icon: "px-terminal",
+          action: () => newTab("ash", { cwd: activeCwd() }),
+        },
       ],
     });
   });

@@ -139,8 +139,11 @@ function makeBlob(file, mime) {
 }
 
 // Decide what record to write for one dropped File. Magic bytes drive
-// routing; the result is a proper-type record (never `blob`).
-async function recordForFile(file) {
+// routing; the result is a proper-type record (never `blob`). Exported
+// because it's the canonical "classify a File into a VFS record" helper
+// — the Archiver app reuses it so extracted files land as the same
+// proper types (image/music/movie/note/file) an OS drop would produce.
+export async function recordForFile(file) {
   const sample = await readMagicBytes(file);
   const sniff = sample ? sniffMagic(sample) : null;
   // Sniff is authoritative over the browser-supplied MIME.

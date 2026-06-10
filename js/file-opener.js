@@ -31,6 +31,7 @@ import { APPS, openApp, loadAppModule } from "./app-registry.js";
 import { stat as vfsStat, resolveAlias } from "./vfs/index.js";
 import { alertDialog } from "./dialog.js";
 import { appHandlesAsSecondary } from "./file-handlers.js";
+import { ARCHIVE_EXTS } from "./apps/archiver/manifest.js";
 
 function appForType(type) {
   for (const [id, app] of Object.entries(APPS)) {
@@ -57,6 +58,10 @@ function defaultAppFor(entry) {
     // not the default for every zip.
     const isDos = /\.(exe|com|bat)$/i.test(fileName);
     if (isDos) return "dosbox";
+    // Archives (.zip/.rar/.7z/.tar.gz/…) → Archiver, which browses and
+    // extracts them. Matched on the trailing extension.
+    const lower = fileName.toLowerCase();
+    if (ARCHIVE_EXTS.some((ext) => lower.endsWith("." + ext))) return "archiver";
     return null;
   }
   if (entry.creator && APPS[entry.creator]) return entry.creator;

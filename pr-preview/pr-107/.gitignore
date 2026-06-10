@@ -1,5 +1,6 @@
 .DS_Store
 .playwright-mcp/
+test-results/
 .claude/*
 !.claude/settings.json
 !.claude/rules/

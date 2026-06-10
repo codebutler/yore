@@ -155,7 +155,12 @@ export function createNinePServer(opts) {
   function modeOf(rec) {
     if (rec.type === "folder") return 0o040000 | 0o755;
     if (rec.type === "alias") return 0o120000 | 0o777;
-    return 0o100000 | 0o644;
+    // Regular files are reported executable (0755). pc's VFS has no per-file
+    // exec bit and chmod is a no-op (Tsetattr below), so without this the
+    // kernel's MAY_EXEC check rejects every file and programs in the VFS can't
+    // be exec'd (`Permission denied`) — the prerequisite for Phase C cb_exec /
+    // the Nix store living under /mnt/pc. Cosmetic only for data files.
+    return 0o100000 | 0o755;
   }
   async function sizeOf(rec) {
     if (rec.type === "folder") return 0;

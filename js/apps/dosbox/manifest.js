@@ -9,5 +9,9 @@ export const manifest = {
   icon: "px-computer",
   description: "DOS prompt — DOSBox (MS-DOS emulator) compiled to WebAssembly.",
   keywords: ["dos", "dosbox", "ms-dos", "emulator", "prompt", "retro", "command", "game"],
+  // Secondary handler for .zip archives: openFile extracts onto C: and
+  // drops to the prompt. Not a default opener (zips otherwise download) —
+  // surfaced via the "Open With ▸" context-menu submenu. See #114.
+  secondaryOpens: [{ type: "file", ext: ["zip"] }],
   module: () => import("./index.js"),
 };

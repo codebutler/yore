@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>pc · Linux over the REAL VFS (9P)</title>
+</head>
+<body>
+  <pre id="out" style="white-space:pre-wrap;font:13px/1.35 monospace"></pre>
+  <script type="module">
+    // Proves the `linux` app's session boots over pc's REAL js/vfs (not MemVfs):
+    // we write a file with vfs.write, boot openLinuxSession (which mounts that
+    // same VFS at /mnt/pc over 9P), and read it back from inside Linux.
+    import { openLinuxSession } from "../../js/linux/session.js";
+    import * as vfs from "../../js/vfs/index.js";
+
+    window.__boot = "";
+    window.__err = null;
+    window.__ready = false;
+    const out = document.getElementById("out");
+    const dec = new TextDecoder();
+
+    (async () => {
+      if (!self.crossOriginIsolated) { window.__err = "not crossOriginIsolated (no SAB)"; return; }
+      // Seed a file into the real (IndexedDB-backed) /Home.
+      const body = "written by pc's vfs.write, read by real Linux over 9P\n";
+      await vfs.write("/Home/pc-9p-proof.txt", {
+        type: "file", blob: new Blob([body]), mime: "text/plain", size: body.length,
+      });
+      const session = await openLinuxSession(); // defaults to the real js/vfs
+      session.onData((bytes) => { const t = dec.decode(bytes); window.__boot += t; out.textContent += t; });
+      window.__sendInput = (s) => session.write(s);
+      window.__ready = true;
+    })().catch((e) => { window.__err = String((e && e.stack) || e); window.__boot += "[ERR] " + window.__err + "\n"; });
+  </script>
+</body>
+</html>

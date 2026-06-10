@@ -1,0 +1,1 @@
+{ "packages": ["@bjorn3/browser_wasi_shim"], "expects": ["WASI", "WASIProcExit", "Fd", "File", "Directory", "PreopenDirectory", "ConsoleStdout"], "tsNoCheck": true }

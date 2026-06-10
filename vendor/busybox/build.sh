@@ -141,8 +141,10 @@ build_wasm "$HERE/busybox.wasm"
 # === sh.wasm — ash (a real shell) ============================================
 log "configuring sh.wasm (ash)"
 cp "$WORK/Config.src.orig" shell/Config.src   # ash enabled (default SH_IS_ASH)
-# apply the cb_spawn patch: routes ash's CMDUNKNOWN to the host spawn bridge (M2)
+# apply the cb_spawn patch: routes ash's CMDUNKNOWN to the host spawn bridge (M2/M2b)
 patch -p1 < "$COMPAT/ash-cb-spawn.patch"
+# apply the M3/M4 patch: redirections, $(external) capture, and pwd fix
+patch -p1 < "$COMPAT/ash-m3-m4.patch"
 make mrproper >/dev/null 2>&1
 make allnoconfig HOSTCC=gcc >/dev/null
 # pass 1: turn ash itself on so its sub-options + FEATURE_SH_MATH appear in .config
@@ -163,7 +165,8 @@ cp "$SRC/LICENSE" "$HERE/LICENSE"
 printf '["awk","grep","sed"]\n' > "$HERE/applets.json"
 
 # sanity: busybox.wasm must be wasi-only; sh.wasm additionally imports "cb"
-# (the cb.spawn host bridge for external command spawning, M2 #91 option B).
+# (the cb.spawn host bridge, M2/M2b/M3 #91 option B).
+# M3: cb.spawn_redirect (redirections) + cb.spawn_capture ($(external)) are also expected.
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
   const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1");
@@ -174,8 +177,11 @@ node -e '
   const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&i.module!=="cb");
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
   const cbImps=WebAssembly.Module.imports(m).filter(i=>i.module==="cb");
-  if (!cbImps.length) { console.error("cb.spawn import missing in "+process.argv[1]); process.exit(1); }
-  console.log("sh.wasm cb imports:", cbImps.map(i=>i.name).join(", "));
+  const cbNames=cbImps.map(i=>i.name);
+  const required=["spawn","spawn_pipeline","spawn_redirect","spawn_capture"];
+  for (const n of required)
+    if (!cbNames.includes(n)) { console.error("cb."+n+" import missing in "+process.argv[1]); process.exit(1); }
+  console.log("sh.wasm cb imports:", cbNames.join(", "));
 ' "$HERE/sh.wasm" 2>/dev/null || log "warn: node unavailable to verify imports for sh.wasm"
 
 log "done — busybox.wasm $(wc -c < "$HERE/busybox.wasm") bytes; sh.wasm $(wc -c < "$HERE/sh.wasm") bytes"

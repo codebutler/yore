@@ -117,21 +117,18 @@ instance. The state of play:
   uses), wiring its stdio to the terminal. sh.wasm now imports `cb.spawn` in
   addition to `wasi_snapshot_preview1`. The ash tab is available in the terminal's
   "+" menu as "New Tab (ash / sh.wasm)".
-- **Work now (M2b)** — **pipelines of external commands** (`ls -1 / | grep x`,
-  `cat f | grep x | wc -l`, etc.). `ash`'s `evalpipe()` detects all-external
-  pipelines (every stage is NCMD with no redirections, resolves to CMDUNKNOWN)
-  and dispatches them via `cb_spawn_pipeline` → `OP.SPAWN_PIPELINE` → a
-  `spawnPipeline` callback in `sh-session.js` that runs stages serially with
-  in-memory pipes. sh.wasm now imports both `cb.spawn` and `cb.spawn_pipeline`.
-  **Limitation:** the patch marshals each stage's *raw* `narg.text` (no
-  `expandarg`), so it only handles **literal, unquoted** args — any stage whose
-  args contain quotes, `$`, a glob (`*`/`?`/`[`), `~`, or other shell
-  metacharacters (ash represents those with CTL bytes ≥ 0x80) falls back to ash's
-  native `evalpipe`, which errors ("can't create pipe", `pipe()` is stubbed). So
-  `ls -1 / | grep foo` works, but `… | grep '[0-9]'` and `… | sed 's/x/y/'`
-  (quoted) do not yet — that needs proper arg-expansion before marshalling, and
-  is the obvious M2b follow-up. Mixed pipelines (some stages are shell builtins)
-  fall back too.
+- **Work now (M2b)** — **pipelines of external commands** with full arg
+  expansion. `ash`'s `evalpipe()` detects all-external pipelines (every stage
+  is NCMD with no redirections, resolves to CMDUNKNOWN) and dispatches them via
+  `cb_spawn_pipeline` → `OP.SPAWN_PIPELINE` → a `spawnPipeline` callback in
+  `sh-session.js` that runs stages serially with in-memory pipes. Args are
+  expanded via ash's own `expandarg(EXP_FULL|EXP_TILDE)` before marshalling, so
+  quoted strings, `$VARIABLES`, globs (`*.js`), and `~` all work:
+  `seq 1 20 | grep '[0-9][0-9]'`, `seq 1 4 | sed 's/^/n=/'`,
+  `echo "$HOME" | grep Home`, `ls *.txt | wc -l` all work as expected.
+  sh.wasm now imports both `cb.spawn` and `cb.spawn_pipeline`. Mixed pipelines
+  (some stages are shell builtins) fall back to ash's native `evalpipe`, which
+  errors ("can't create pipe") — those remain unsupported.
 - **Not yet** — `$(external_cmd)` substitutions and file **redirections** (`>`,
   `2>`). Subshell `$()` for externals needs both fork+exec; redirections rewire
   fds through the stubbed `dup2`. Mixed pipelines (some stages are builtins) also

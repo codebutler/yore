@@ -9,8 +9,8 @@
 > the **Section map** at the bottom).
 >
 > **Last updated:** 2026-06-10 · **landed:** the #74 V2 vertical slice
-> (PRs #96–#103, on `main`) + the §13.1 singleton-service + tray + **multi-tty**
-> (PR #105, in review) · **headless boot + multi-console verified** in Chromium.
+> (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
+> (#105) + **TIOCSWINSZ** resize (stacked) · **verified headless** in Chromium.
 
 ## What it is
 
@@ -35,7 +35,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 
 | Phase | Goal | State | Notes |
 |---|---|---|---|
-| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** done (PR #105): one kernel, one hvc console per window, survives-close, New Terminal / Shut Down. Runs `maxcpus=1` to dodge an SMP race (see Remaining work). Only `TIOCSWINSZ` console resize remains. |
+| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Runs `maxcpus=1`; re-enabling SMP is the last open Phase A item (Remaining work §1). |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; a file written with `vfs.write` reads back inside Linux. Full codec→server→transport→ring→host-call + kernel `trans_cb`. (Reads verified end-to-end; writes implemented — see Remaining work.) |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ⬜ | Only the BusyBox applets baked into the initramfs run. Running an arbitrary program `.wasm` on a fresh worker is not built yet. Prereq for Nix. |
 | **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). |
@@ -175,19 +175,15 @@ LLVM 18 + kernel build, like `vendor/doom`/`vendor/wren`). See
 
 In rough dependency order.
 
-### 1. `TIOCSWINSZ` resize + re-enable SMP (Phase A tail)
-The §13.1 **singleton kernel service + tray + multi-tty** all landed (PR #105):
-one kernel, one hvc console per window (`js/linux/kernel-service.js`), a tray icon
-that survives window closes, and a New Terminal / Shut Down menu. The kernel
-registers 8 hvc lines (`patches/0002-hvc-wasm-multi-console.patch`) and `pc-init`
-respawns a shell on each via devtmpfs + inittab. Two follow-ups remain:
-- **`TIOCSWINSZ` resize** — `session.js` `resize()` is a no-op; the hvc console is
-  fixed-size. Plumb cols/rows to the kernel (a host winsize poll → `hvc_resize`,
-  a `0003` hvc patch).
-- **Re-enable SMP** — multi-tty runs `maxcpus=1` (`boot.js`) because concurrent
-  fork/exec across CPUs intermittently trips a linux-wasm SMP bug (`do_exit` in
-  interrupt context → "Aiee, killing interrupt handler!", ~1/8 at `maxcpus=3`).
-  Single-CPU is panic-free; re-enabling SMP needs that kernel race fixed.
+### 1. Re-enable SMP (Phase A tail)
+Multi-tty runs `maxcpus=1` (`boot.js`) because concurrent fork/exec across CPUs
+intermittently trips a linux-wasm SMP bug (`do_exit` in interrupt context →
+"Aiee, killing interrupt handler!", ~1/8 at `maxcpus=3`). Single-CPU is
+panic-free (0/8+); re-enabling SMP needs that kernel race fixed.
+
+> `TIOCSWINSZ` resize **landed** (`patches/0003-hvc-wasm-winsize.patch`): the hvc
+> driver polls a host winsize call and `__hvc_resize`s the tty, so the guest
+> tracks the window size — `scripts/linux-demo/resize.mjs` PASS.
 
 ### 2. Verify/round out Phase B writes
 Reads are verified end-to-end. The server implements the write path

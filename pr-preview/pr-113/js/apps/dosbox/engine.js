@@ -7,6 +7,15 @@
 // `main([])` with no extracted files boots straight to a bare `C:\>`
 // prompt on an (empty) virtual disk — exactly the plain DOS shell we want.
 //
+// FS access: the DosFS handed to ready() wraps the raw emscripten FS as
+// `fs.fs` (full readdir/readFile/writeFile/stat). C: is the emscripten
+// root `/` (the conf's `mount c .` resolves there regardless of chdir);
+// the only non-user entries at root are the fixed virtual dirs in SYS_DIRS.
+// That lets us (a) populate C: from a VFS folder before boot and (b) mirror
+// changes back out via the build's FS.trackingDelegate (event-driven
+// write-through — see index.js). DOSBox reads/writes stay synchronous
+// against the in-memory FS; we only push mutations out to the async VFS.
+//
 // The loader is a classic (non-module) script, like the DOOM glue, so we
 // inject it via a <script> tag and read `window.Dos` once it's parsed.
 // The build is single-threaded (no SharedArrayBuffer), so it runs fine
@@ -15,8 +24,11 @@
 const LOADER_URL = "vendor/dosbox/js-dos.js";
 const WDOSBOX_URL = "vendor/dosbox/wdosbox.js"; // js-dos derives wdosbox.wasm from this
 
+// Fixed emscripten/DOSBox virtual dirs at the C: (FS root) — never user data.
+const SYS_DIRS = new Set(["tmp", "home", "dev", "proc"]);
+
 let loaderPromise = null; // in-flight / resolved <script> load of js-dos.js
-let instance = null; // { dos, ci, canvas } once booted
+let instance = null; // { dos, ci, canvas, fs, emFs } once booted
 let bootPromise = null; // in-flight boot, dedup'd across callers
 
 // Load the js-dos UMD loader once per session. Resolves with window.Dos.
@@ -43,21 +55,43 @@ export function getInstance() {
   return instance;
 }
 
-// A program to load onto C: before DOSBox starts.
-//   { bytes, name, run }  → write `bytes` to C:\<name>, then run `run`
-//                           (a DOS command, e.g. "GAME.EXE").
-//   { zipUrl }            → extract a zip (object URL) onto C:, land at C:\>.
-// Omit entirely for a bare C:\> prompt.
+// Strip a trackingDelegate path ("/A.TXT", "./SUB/B.TXT") to a C:-relative
+// path ("A.TXT", "SUB/B.TXT"). Returns "" for root.
+function toRel(p) {
+  let s = String(p || "");
+  if (s.startsWith("./")) s = s.slice(2);
+  else if (s.startsWith("/")) s = s.slice(1);
+  return s;
+}
+
+// A path is user content (vs a system virtual dir) when its first segment
+// isn't one of SYS_DIRS.
+function isUserPath(rel) {
+  if (!rel) return false;
+  return !SYS_DIRS.has(rel.split("/")[0]);
+}
+
 /**
+ * @typedef {{ kind: "write" | "delete", path: string }
+ *   | { kind: "move", from: string | null, to: string | null }} FsChange
+ *
+ * A program to load onto C: before DOSBox starts.
+ *   { bytes, name, run }  → write `bytes` to C:\<name>, then run `run`.
+ *   { zipUrl }            → extract a zip (object URL) onto C:, land at C:\>.
+ *
+ * A persistent mount populates C: from a folder and mirrors writes back.
+ *   { files: [{ path, bytes }], onChange? }
  * @typedef {{ bytes: Uint8Array, name: string, run?: string }
  *   | { zipUrl: string }} DosProgram
+ * @typedef {{ files: { path: string, bytes: Uint8Array }[],
+ *             onChange?: (c: FsChange) => void }} DosMount
  */
 
-// Boot DOSBox onto `canvas`, optionally loading `program` onto C: first.
-// Dedup'd: concurrent callers share one boot, and a second call after
-// success returns the live instance.
-/** @param {{ canvas?: HTMLCanvasElement, program?: DosProgram | null }} [opts] */
-export async function bootEngine({ canvas, program = null } = {}) {
+// Boot DOSBox onto `canvas`. Pass `program` for a transient single-file /
+// zip boot, or `mount` for a persistent folder-backed C: with write-through.
+// Dedup'd: concurrent callers share one boot.
+/** @param {{ canvas?: HTMLCanvasElement, program?: DosProgram | null, mount?: DosMount | null }} [opts] */
+export async function bootEngine({ canvas, program = null, mount = null } = {}) {
   if (instance) return instance;
   if (bootPromise) return bootPromise;
   if (!canvas) throw new Error("bootEngine: canvas is required");
@@ -72,11 +106,12 @@ export async function bootEngine({ canvas, program = null } = {}) {
       onerror: (msg) => console.warn("[dosbox]", msg),
     });
 
+    let emFs = null;
     // `.ready((fs, main) => …)` fires once the wasm is instantiated. We
     // populate C: (the FS root, auto-mounted by js-dos' default conf)
     // before calling main() — anything written here is on the disk the
     // moment DOS boots. Extra args passed to main() are appended after
-    // the conf's `mount c .` + `c:`, so `-c "<run>"` executes the program
+    // the conf's `mount c .` + `c:`, so `-c "<run>"` executes a program
     // right after landing on C:\>.
     const ci = await new Promise((resolve, reject) => {
       const timer = setTimeout(
@@ -85,12 +120,18 @@ export async function bootEngine({ canvas, program = null } = {}) {
       );
       dos.ready(async (fs, main) => {
         try {
+          emFs = fs.fs;
           let args = [];
           if (program && "zipUrl" in program) {
             await fs.extract(program.zipUrl);
           } else if (program && "bytes" in program) {
             fs.createFile("C:/" + program.name, program.bytes);
             if (program.run) args = ["-c", program.run];
+          } else if (mount) {
+            for (const f of mount.files) fs.createFile("C:/" + f.path, f.bytes);
+            // Register the change mirror AFTER seeding so our own initial
+            // writes aren't echoed back to the VFS.
+            if (mount.onChange) installTracking(emFs, mount.onChange);
           }
           clearTimeout(timer);
           // main() returns a promise resolving to the command interface.
@@ -102,7 +143,7 @@ export async function bootEngine({ canvas, program = null } = {}) {
       });
     });
 
-    instance = { dos, ci, canvas };
+    instance = { dos, ci, canvas, emFs };
     return instance;
   })().catch((err) => {
     bootPromise = null; // allow retry after a failed boot
@@ -110,6 +151,52 @@ export async function bootEngine({ canvas, program = null } = {}) {
   });
 
   return bootPromise;
+}
+
+// Wire the emscripten FS.trackingDelegate to forward user-path mutations.
+function installTracking(emFs, onChange) {
+  const emit = (c) => {
+    try {
+      onChange(c);
+    } catch (e) {
+      console.warn("[dosbox] onChange:", e);
+    }
+  };
+  const noop = () => {};
+  emFs.trackingDelegate = {
+    onOpenFile: noop,
+    onCloseFile: noop,
+    onSeekFile: noop,
+    onReadFile: noop,
+    willMovePath: noop,
+    willDeletePath: noop,
+    onWriteToFile: (p) => {
+      const r = toRel(p);
+      if (isUserPath(r)) emit({ kind: "write", path: r });
+    },
+    onMakeDirectory: noop, // dirs are created lazily on the VFS side via writes
+    onDeletePath: (p) => {
+      const r = toRel(p);
+      if (isUserPath(r)) emit({ kind: "delete", path: r });
+    },
+    onMovePath: (a, b) => {
+      const from = toRel(a);
+      const to = toRel(b);
+      emit({ kind: "move", from: isUserPath(from) ? from : null, to: isUserPath(to) ? to : null });
+    },
+  };
+}
+
+// Read one C:-relative file's current bytes from the live FS, or null if
+// it's gone / unreadable. Synchronous (emscripten FS).
+/** @returns {Uint8Array | null} */
+export function readCFile(rel) {
+  if (!instance?.emFs || !rel) return null;
+  try {
+    return instance.emFs.readFile("/" + rel);
+  } catch {
+    return null;
+  }
 }
 
 // Tear the emulator down so a later bootEngine() starts fresh. js-dos

@@ -302,11 +302,59 @@ interface GhosttyTerminal {
   cols(): number;
   rows(): number;
   focus(): void;
+  // OSC 0/2 title the program set (the shell sets it to cwd/command) → tab label
+  onTitle(cb: (title: string) => void): () => void;
+  // BEL → system beep + visual flash
+  onBell(cb: () => void): () => void;
+  // OSC 7 cwd report → new-tab-here
+  onCwd(cb: (path: string) => void): () => void;
+  // OSC 52 program-set clipboard → navigator.clipboard
+  onClipboard(cb: (text: string) => void): () => void;
+  // OSC 8 hyperlink click → desktop URL dispatcher (both renderers; see §6.1)
+  onLink(cb: (url: string) => void): () => void;
   // mount into the app's shadow-root content element
   attach(host: HTMLElement): void;
   dispose(): void;
 }
 ```
+
+Two byte-stream gotchas the renderers paper over (both because ghostty-web only
+honors the relevant option/detector for **string** input, while we always write
+`Uint8Array`): (1) `convertEol` — the v1 session emits bare `\n`, so each
+renderer inserts the `\r` itself or output staircases; (2) OSC detection —
+ghostty's title/cwd/clipboard detection is string-only, so `renderer-ghostty.js`
+runs its own byte-level OSC scanner (`term-protocol.js`). xterm parses titles +
+bell from bytes natively but its bundled build doesn't expose
+`registerOscHandler`, so it uses the *same* scanner for OSC 7/52. The default
+tab renderer is **Ghostty** (xterm.js + ash stay in the "+" menu).
+
+### 6.1 Escape-sequence feature coverage
+
+The VT *parsing* is essentially complete on both engines (SGR incl. truecolor,
+cursor/scroll regions, insert/delete, alt-screen, bracketed paste, DA/DSR/CPR
+query responses). The host-cooperative features — the ones that need the wrapper
+or app to act, not just parse — are wired as follows:
+
+| Feature (escape) | Ghostty (default) | xterm.js |
+|---|---|---|
+| **Title** OSC 0/2 | byte OSC scanner → tab label | native `onTitleChange` |
+| **Bell** BEL | `onBell` → beep + pane flash | native `onBell` → beep + flash |
+| **cwd** OSC 7 | byte OSC scanner → new-tab-here | byte OSC scanner → new-tab-here |
+| **Clipboard** OSC 52 (set) | scanner → `navigator.clipboard` | scanner → `navigator.clipboard` |
+| **Notifications** OSC 9 / 777 / 99 | byte OSC scanner → `onNotify` → `notify()` toast. OSC 9 (iTerm2 body), OSC 777 (urxvt `notify;title;body`), OSC 99 (kitty — id-keyed title/body, base64 `e=1`, chunked `d=0/1`, assembled by `createKittyNotifications`). | same scanner + helpers → `notify()` toast |
+| **Mouse** 1000/1002/1003 + SGR 1006 | **synthesized** in the wrapper (engine tracks the mode via `getMode()` but never emits reports; capture-phase listeners encode + send, suppressing text-selection) | **native** (emits via `onData`) |
+| **Focus** 1004 (CSI I/O) | synthesized from focus/blur | native |
+| **Hyperlink** OSC 8 | vendor patch (`vendor/patches/ghostty-web@<ver>.patch`) routes link activation to a per-terminal `onLinkActivate` hook → `onLink` (instead of ghostty's hardcoded `window.open`); a Ctrl/⌘-click reaches the desktop URL dispatcher. Ghostty's bare-URL auto-detection routes the same way. **Resolving the OSC 8 URI needs the ghostty-web prerelease** (see §22.3): stable 0.4.0 stubs `getHyperlinkUri` to `null`, so only bare-URL detection worked there. | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
+| **Dynamic colors** OSC 10/11/12, 4/104 | **dropped** — ghostty-web's WASM is built without the allocator these OSCs need (`OSC 10 requires an allocator, but none was provided`); no desktop-token hook either | native to xterm, but no desktop-token integration |
+| **Synchronized output** 2026 | engine-internal | native batch |
+| **Cursor shape** DECSCUSR | engine-internal | native |
+| OSC 52 **read**, kitty/Sixel/iTerm2 **graphics**, kitty **keyboard** | not supported (OSC 52 read is refused by design; the canvas renderers are text-only — no image path) | same |
+
+OSC 52 clipboard *reads* are deliberately refused (a program shouldn't be able
+to exfiltrate the user's clipboard). **SIGWINCH**: a resize updates the exported
+`COLUMNS`/`LINES` immediately (so the next prompt/command is correct), but live
+mid-run reflow of a full-screen program still needs the §23.5 substrate work.
+Mouse/focus reporting flows back through the existing `onData` channel.
 
 This interface is deliberately the **xterm.js API subset** — `write()`,
 `onData()`, `open(el)`, `resize()` — because the real Ghostty web build,
@@ -324,7 +372,9 @@ both renderers below satisfy the same shape with no adapter gymnastics.
   or, once it ships, Mitchell Hashimoto's native `libghostty` WASM
   distribution, which ghostty-web will consume). Same `init()`/`Terminal`
   surface → the adapter is nearly a re-export. The data path is unchanged:
-  `pty.master` ⇄ `terminal`. MIT-licensed.
+  `pty.master` ⇄ `terminal`. MIT-licensed. **Now shipped as the default tab
+  renderer** — the first tab and ⌘/Ctrl+T open Ghostty (its WASM is compiled
+  lazily on first use); xterm.js stays available from the "+" menu.
 
 The app wires renderer↔pty in ~4 lines:
 
@@ -1444,6 +1494,20 @@ once available"* (Mitchell Hashimoto's `libghostty`). Implication for us
 (§6): make `GhosttyTerminal` the xterm.js subset, use **xterm.js as the
 dev-harness renderer** and ghostty-web as the real one — no hand-rolled VT, no
 adapter friction.
+
+**Version pin — prerelease for OSC 8.** `vendor/package.json` pins ghostty-web to
+a `0.4.0-next.*` prerelease rather than stable `0.4.0`. Reason: stable 0.4.0
+parses OSC 8 and tags cells with a `hyperlink_id`, but its `getHyperlinkUri()` is
+a hardcoded `return null` stub (the WASM exports no URI getter) **and** it reuses
+`hyperlink_id` 1 across opened-then-closed links — so the on-screen URI can't be
+recovered from JS at all (a JS-side id→URI map would resolve multiple links to
+the wrong URL). The prerelease adds the real WASM exports
+(`ghostty_terminal_get_hyperlink_uri` + a scrollback variant) and resolves the
+URI **per cell** `(row, col)`, which fixes both. Our patch then only redirects
+the resolved click from `window.open` to the `onLinkActivate` hook. The wrapper
+uses none of the prerelease-only surface beyond this; the API we depend on
+(`init`/`Terminal`/`FitAddon`, `getMode`, `onData`/`onResize`/`onBell`,
+`customWheelEventHandler`, `attachCustomKeyEventHandler`) is unchanged from 0.4.0.
 
 ### 22.4 The sync-over-async technique
 

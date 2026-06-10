@@ -1,9 +1,0 @@
-{
-  "name": "linux-demo",
-  "private": true,
-  "type": "module",
-  "description": "Headless end-to-end test for the Linux/Wasm VFS-over-9P bridge (ticket #74)",
-  "devDependencies": {
-    "playwright": "1.60.0"
-  }
-}

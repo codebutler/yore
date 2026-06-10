@@ -10,7 +10,7 @@
  
  /*
   * Evaluate a parse tree.  The value is left in the global variable
-@@ -9686,6 +9689,99 @@
+@@ -9686,6 +9689,100 @@
  	pipelen = 0;
  	for (lp = n->npipe.cmdlist; lp; lp = lp->next)
  		pipelen++;
@@ -90,6 +90,7 @@
 +				buf_off += tlen;
 +				ai++;
 +			}
++			if (sp) all_external = 0;  /* >MAX_ARGC args -> fall back, don't truncate */
 +			if (!all_external) break;
 +			stage_argv[si][ai] = NULL;
 +
@@ -110,7 +111,7 @@
  	flags |= EV_EXIT;
  	INT_OFF;
  	if (n->npipe.pipe_backgnd == 0)
-@@ -10510,7 +10606,7 @@
+@@ -10510,7 +10607,7 @@
  	 || !(IS_BUILTIN_REGULAR(cmdentry.u.cmd))
  	) {
  		path = path ? path : pathval();
@@ -119,7 +120,7 @@
  	}
  
  	jp = NULL;
-@@ -10518,8 +10614,8 @@
+@@ -10518,8 +10615,8 @@
  	/* Execute the command. */
  	switch (cmdentry.cmdtype) {
  	case CMDUNKNOWN:

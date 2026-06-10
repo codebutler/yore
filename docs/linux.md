@@ -13,10 +13,11 @@
 > (#105) + **TIOCSWINSZ** resize (stacked) + the **#108 fix for realistic use**
 > (kernel `patches/0004` forces single-CPU; an extreme-concurrency residual stays
 > tracked in #118) + **Phase C done** (a non-BusyBox program, built from C via the
-> `wasm32-linux-musl` recipe, runs from the 9P VFS) + **Phase E/N1 groundwork** —
-> the 9P stack is now multi-mount (per-connection `cid` from `trans_cb` through the
-> ring to a per-connection server; two mounts share one ring with isolated fid
-> spaces, verified headless) · **verified headless** in Chromium.
+> `wasm32-linux-musl` recipe, runs from the 9P VFS) + **Phase E/N1 done** —
+> multi-mount 9P (per-connection `cid` from `trans_cb` through the ring to a
+> per-connection server) + a read-only content-addressed `/nix` store; a program
+> runs from `/nix/store` over 9P (concurrent with `/mnt/pc`), verified headless
+> (`exec-prog-nix.mjs`) · **verified headless** in Chromium.
 
 ## What it is
 
@@ -86,7 +87,7 @@ VFS inodes** so they're stable across rename.
 | `ring.js` | The SAB ABI both sides pin: a doorbell + N request/reply slots; the client frees a slot only after reading its reply. Each request slot also carries a `cid` word (connection id = which guest mount) so the server can isolate per-mount state (Phase E/N1). |
 | `transport.js` | The 9P-server loop. `serviceOnce()` drains slots and dispatches `server.handle(bytes, cid)` (cid read from the slot); `run()` sleeps on the doorbell via `Atomics.waitAsync`. |
 | `host-call.js` | `wasm_driver_9p_request(cid, …)` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest(frame, cid)` (blocking the task-worker), copies the reply back (grow-safe). `cid` is the per-mount id `trans_cb` assigns. |
-| `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. *Not yet mounted* — the `boot.js` `nix` export + the `pc-init` `/nix` mount land in a follow-up. Persistence (OPFS) is an N2.5 concern, once substitution writes store paths. |
+| `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. Registered as `boot.js`'s `nix` 9P export (`opts.nixStore`) and **verified e2e** (`scripts/linux-demo/exec-prog-nix.mjs`: mount at `/nix`, run `cbhello` from its store path, concurrent with `/mnt/pc`). The `pc-init` boot-time `/nix` mount is the remaining polish; OPFS persistence is an N2.5 concern, once substitution writes store paths. |
 
 ### Desktop bridge — `js/vfs/backends/ctl-device.js`
 A synthetic "device" VFS backend (Plan 9 control-file style): **read generates,
@@ -245,7 +246,11 @@ turns C into a runnable guest program. Phase E generalizes it into a package
 manager (deps, a store, substitution) — no further kernel/host work needed.
 
 ### 3. Phase E — the Nix ladder
-N0 (exec a wasm program — ✅ done, Phase C above) → N1 (seeded `/nix/store` over 9P) → N2 (Nix in-guest,
+N0 (exec a wasm program — ✅ done, Phase C above) → N1 (seeded `/nix/store` over
+9P — ✅ done: multi-mount 9P by per-connection `cid` + a read-only content-addressed
+store VFS, verified e2e by `exec-prog-nix.mjs`; the only follow-up is baking the
+`/nix` mount into `pc-init` for a boot-time mount instead of the post-boot one the
+test issues) → N2 (Nix in-guest,
 offline) → N2.5 (substitute from a prebuilt, same-origin binary cache mirrored
 into the VFS — the everyday install path) → N3 (in-guest source build) → N4
 (optional open-web fetch). The hard novel piece is the build-time

@@ -63,6 +63,7 @@ const dec = new TextDecoder();
  *   consoleCount?: number,            // hvc consoles to expose (default HVC_CONSOLES)
  *   onLog?: (text: string) => void,   // host/diagnostic log sink
  *   ctl?: object,                     // /Ctl device seams (open/clipboard/notify); omit to skip the mount
+ *   nixStore?: any,                   // a read-only /nix store VFS (createNixStore); registered as the `nix` 9P export (Phase E/N1)
  * }} opts
  * @returns {Promise<{
  *   consoleCount: number,
@@ -109,7 +110,11 @@ export async function bootLinux(opts) {
 
   // 9P transport: ring + server, serviced on this thread (real VFS lives here).
   const ring = Ring.create(8, 65536);
-  const transport = createNinePTransport({ ring, server: createNinePServer({ vfs }) });
+  // Register the user VFS at the root aname; add the /nix store as a second
+  // export when provided (Phase E/N1 — the guest mounts it at /nix via aname=nix,
+  // sharing this one ring; the server isolates the two mounts by connection id).
+  const exports = opts.nixStore ? { "/": vfs, nix: opts.nixStore } : { "/": vfs };
+  const transport = createNinePTransport({ ring, server: createNinePServer({ exports }) });
   transport.run(); // Atomics.waitAsync server loop; self-driving, resolves on stop()
 
   const workerUrl = new URL("../../vendor/linux-wasm/runtime/kernel-worker.js", import.meta.url);

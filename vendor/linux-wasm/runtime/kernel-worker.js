@@ -291,9 +291,10 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
     // Host callback for our trans_cb 9P transport (ticket #74). When a 9P
     // backend is wired (ninep_request set in init), delegate to it; otherwise
     // fail the request with -EIO so the kernel links + boots and pc-init's
-    // `mount -t 9p` degrades gracefully.
-    wasm_driver_9p_request: (tc, tc_size, rc, rc_cap) => {
-      return ninep_request ? ninep_request(tc, tc_size, rc, rc_cap) : -5;
+    // `mount -t 9p` degrades gracefully. `cid` is the per-mount connection id
+    // trans_cb passes (Phase E/N1) so the server isolates each mount's state.
+    wasm_driver_9p_request: (cid, tc, tc_size, rc, rc_cap) => {
+      return ninep_request ? ninep_request(cid, tc, tc_size, rc, rc_cap) : -5;
     },
 
     // pc (ticket #74, TIOCSWINSZ): the hvc driver polls this for a console's

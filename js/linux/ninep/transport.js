@@ -18,7 +18,7 @@ import { Ring } from "./ring.js";
 
 /**
  * @param {{
- *   server: { handle(bytes: Uint8Array): Promise<Uint8Array> },
+ *   server: { handle(bytes: Uint8Array, cid?: number): Promise<Uint8Array> },
  *   ring?: Ring,
  *   buffer?: SharedArrayBuffer|ArrayBuffer,
  * }} opts
@@ -38,7 +38,7 @@ export function createNinePTransport(opts) {
     if (slots.length === 0) return 0;
     await Promise.all(
       slots.map(async (i) => {
-        const reply = await server.handle(ring.serverReadRequest(i));
+        const reply = await server.handle(ring.serverReadRequest(i), ring.serverReadCid(i));
         ring.serverWriteReply(i, reply);
       }),
     );

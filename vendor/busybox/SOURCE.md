@@ -31,11 +31,17 @@ Layout:
 - `busybox.wasm` / `sh.wasm` — the multicall binaries (checked-in static assets;
   the WASI host fetches + compiles them, caching the `WebAssembly.Module`).
 - `applets.json` — `["awk","grep","sed","vi"]` (the `busybox.wasm` `/bin` list).
-  `vi` is a full-screen editor (#91 item 3); it works in the terminal's ash tab
-  (raw-mode + alt-screen). Its only extra shim is `poll()` in
-  `wasi-compat/wasi_vi_stubs.c`, linked into `busybox.wasm` ONLY (not `sh.wasm`,
-  so ash stays byte-identical). Limitations: no arrow keys (the `poll` shim
-  degrades multi-byte escape sequences) and no `SIGWINCH` resize-mid-edit yet.
+  `vi` is a full-screen editor (#91 item 3); it works in the terminal's ash tab,
+  the default JS-shell tab, and the Ghostty renderer (raw-mode + alt-screen). Its
+  only extra shim is `poll()` in `wasi-compat/wasi_vi_stubs.c`, linked into
+  `busybox.wasm` ONLY (not `sh.wasm`, so ash stays byte-identical). That shim
+  imports **`cb.poll_stdin`** — the host's "is stdin readable right now?" probe
+  (futex `OP.POLL_STDIN`) — for vi's ESC-vs-escape-sequence lookahead, so **arrow
+  keys navigate** (#112; the old timeout-threshold shim degraded them to their
+  component keys). busybox.wasm therefore imports `wasi_snapshot_preview1` +
+  `cb.poll_stdin` (the import check allows that one `cb` import). Remaining
+  limitation: no `SIGWINCH` resize-mid-edit — vi is built with `WIN_RESIZE`/
+  `USE_SIGNALS` off and reads `COLUMNS`/`LINES` once at launch.
 - `build.sh` — reproducible build of **both** binaries (self-contained-WASM
   subvendor; no `build.json`, so `vendor/build.sh` skips it — like doom/wren).
 - `wasi-compat/` — the BusyBox→WASI "patch" that `build.sh` consumes (below).

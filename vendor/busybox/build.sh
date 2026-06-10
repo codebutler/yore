@@ -179,13 +179,17 @@ build_wasm "$HERE/sh.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/cb_spawn.o"
 cp "$SRC/LICENSE" "$HERE/LICENSE"
 printf '["awk","grep","sed","vi"]\n' > "$HERE/applets.json"
 
-# sanity: busybox.wasm must be wasi-only; sh.wasm additionally imports "cb"
-# (the cb.spawn host bridge, M2/M2b/M3 #91 option B).
+# sanity: busybox.wasm is wasi-only EXCEPT cb.poll_stdin (vi's ESC-lookahead
+# readability probe, #112); sh.wasm additionally imports the cb.spawn* bridge
+# (M2/M2b/M3 #91 option B).
 # M3: cb.spawn_redirect (redirections) + cb.spawn_capture ($(external)) are also expected.
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
-  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1");
-  if (bad.length) { console.error("non-wasi imports in "+process.argv[1]+":", bad); process.exit(1); }
+  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&!(i.module==="cb"&&i.name==="poll_stdin"));
+  if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
+  const cbNames=WebAssembly.Module.imports(m).filter(i=>i.module==="cb").map(i=>i.name);
+  if (!cbNames.includes("poll_stdin")) { console.error("cb.poll_stdin import missing in "+process.argv[1]); process.exit(1); }
+  console.log("busybox.wasm cb imports:", cbNames.join(", "));
 ' "$HERE/busybox.wasm" 2>/dev/null || log "warn: node unavailable to verify imports for busybox.wasm"
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));

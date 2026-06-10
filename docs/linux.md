@@ -86,6 +86,7 @@ VFS inodes** so they're stable across rename.
 | `ring.js` | The SAB ABI both sides pin: a doorbell + N request/reply slots; the client frees a slot only after reading its reply. Each request slot also carries a `cid` word (connection id = which guest mount) so the server can isolate per-mount state (Phase E/N1). |
 | `transport.js` | The 9P-server loop. `serviceOnce()` drains slots and dispatches `server.handle(bytes, cid)` (cid read from the slot); `run()` sleeps on the doorbell via `Atomics.waitAsync`. |
 | `host-call.js` | `wasm_driver_9p_request(cid, …)` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest(frame, cid)` (blocking the task-worker), copies the reply back (grow-safe). `cid` is the per-mount id `trans_cb` assigns. |
+| `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. *Not yet mounted* — the `boot.js` `nix` export + the `pc-init` `/nix` mount land in a follow-up. Persistence (OPFS) is an N2.5 concern, once substitution writes store paths. |
 
 ### Desktop bridge — `js/vfs/backends/ctl-device.js`
 A synthetic "device" VFS backend (Plan 9 control-file style): **read generates,

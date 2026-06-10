@@ -149,7 +149,13 @@ export function createNinePServer(opts) {
   // aname (normalized) → { vfs, root }. Tattach selects by aname.
   const exportsByName = new Map();
   const addExport = (name, val) => {
-    const e = val && val.vfs ? { vfs: val.vfs, root: val.root || "/" } : { vfs: val, root: "/" };
+    // A `{ vfs, root }` wrapper is detected by having a .vfs but NOT itself
+    // looking like a backend. A bare backend can legitimately carry a .vfs
+    // property (js/vfs/index.js exports a `vfs` aggregate on its namespace) —
+    // treating that as a wrapper silently swaps in the aggregate, which lacks
+    // readBlob, and every Tread comes back empty (cat: ENODATA).
+    const isWrapper = val && val.vfs && typeof val.stat !== "function";
+    const e = isWrapper ? { vfs: val.vfs, root: val.root || "/" } : { vfs: val, root: "/" };
     exportsByName.set(normAname(name), e);
   };
   if (opts.exports) {

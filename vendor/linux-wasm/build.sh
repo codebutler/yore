@@ -58,9 +58,12 @@ SH="$LW/linux-wasm.sh"
 # 3. Kernel: fetch, layer our 9P transport, then build with 9P enabled.
 "$SH" fetch-kernel
 KSRC="$LW_WORKSPACE/src/kernel"
-if ! git -C "$KSRC" apply --reverse --check "$HERE/patches/0001-9p-trans_cb.patch" 2>/dev/null; then
-	git -C "$KSRC" apply "$HERE/patches/0001-9p-trans_cb.patch"
-fi
+# Layer our kernel patches idempotently, in order: 9P trans_cb, hvc multi-console.
+for p in "$HERE"/patches/[0-9]*.patch; do
+	if ! git -C "$KSRC" apply --reverse --check "$p" 2>/dev/null; then
+		git -C "$KSRC" apply "$p"
+	fi
+done
 
 KBUILD="$LW_WORKSPACE/build/kernel-$VARIANT"
 INSTK="$LW_WORKSPACE/install/kernel-$VARIANT"
@@ -68,9 +71,11 @@ MK=(make -C "$KSRC" "O=$KBUILD" ARCH=wasm "LLVM=$LW/tools/fake-llvm/"
     "REAL_LLVM=$LW_WORKSPACE/install/llvm/bin/" CROSS_COMPILE=wasm32-unknown-unknown- HOSTCC=gcc)
 mkdir -p "$KBUILD"
 "${MK[@]}" "${VARIANT}_defconfig"
-# Enable 9P + our host-callback transport on top of the known-good defconfig.
+# Enable 9P + our host-callback transport, plus devtmpfs for /dev/hvcN (the
+# multi-tty consoles), on top of the known-good defconfig.
 "$KSRC/scripts/config" --file "$KBUILD/.config" \
-	--enable CONFIG_NET --enable CONFIG_NET_9P --enable CONFIG_NET_9P_CB --enable CONFIG_9P_FS
+	--enable CONFIG_NET --enable CONFIG_NET_9P --enable CONFIG_NET_9P_CB --enable CONFIG_9P_FS \
+	--enable CONFIG_DEVTMPFS --enable CONFIG_DEVTMPFS_MOUNT
 "${MK[@]}" olddefconfig
 "${MK[@]}" -j"$JOBS" vmlinux
 "${MK[@]}" headers_install

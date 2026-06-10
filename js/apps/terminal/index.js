@@ -52,11 +52,11 @@ busOn(TOPIC_BEFORE_CLOSE, (win) => {
   state.ro?.disconnect();
 });
 
-// xterm.js is the default renderer (bundled, synchronous). Ghostty is the
-// opt-in alternative (Ghostty's WASM VT parser); its module — and the ~0.6 MB
-// inlined-WASM bundle — is dynamically imported only when a Ghostty tab is
-// opened, so default launches stay cheap. Both expose the identical renderer
-// duplex, so the app/session below are renderer-agnostic.
+// Ghostty is the default renderer (Ghostty's WASM VT parser); its module — and
+// the ~0.6 MB inlined-WASM bundle — is dynamically imported on first use, so it
+// is compiled lazily when the first tab opens. xterm.js is the bundled,
+// synchronous alternative. Both expose the identical renderer duplex, so the
+// app/session below are renderer-agnostic.
 async function makeRenderer(kind) {
   if (kind === "ghostty") {
     const { createGhosttyRenderer } = await import("./renderer-ghostty.js");
@@ -177,7 +177,7 @@ function wireTerminal(win, root, sessionFactory) {
     return true;
   }
 
-  async function newTab(kind = "xterm") {
+  async function newTab(kind = "ghostty") {
     const id = `t${++state.counter}`;
     const n = state.counter;
 
@@ -254,7 +254,7 @@ function wireTerminal(win, root, sessionFactory) {
   }
 
   tabsEl.addEventListener("tab-change", (e) => activate(e.detail.value));
-  // "+" opens a menu to pick the renderer for the new tab; xterm.js is the
+  // "+" opens a menu to pick the renderer for the new tab; Ghostty is the
   // default (first item, and what Ctrl/⌘+T opens without the menu).
   newBtn.addEventListener("click", () => {
     const r = newBtn.getBoundingClientRect();
@@ -262,8 +262,8 @@ function wireTerminal(win, root, sessionFactory) {
       x: r.left,
       y: r.bottom,
       items: [
-        { label: "New Tab (xterm.js)", icon: "px-terminal", action: () => newTab("xterm") },
         { label: "New Tab (Ghostty)", icon: "px-terminal", action: () => newTab("ghostty") },
+        { label: "New Tab (xterm.js)", icon: "px-terminal", action: () => newTab("xterm") },
         { label: "New Tab (ash / sh.wasm)", icon: "px-terminal", action: () => newTab("ash") },
       ],
     });

@@ -324,7 +324,9 @@ both renderers below satisfy the same shape with no adapter gymnastics.
   or, once it ships, Mitchell Hashimoto's native `libghostty` WASM
   distribution, which ghostty-web will consume). Same `init()`/`Terminal`
   surface → the adapter is nearly a re-export. The data path is unchanged:
-  `pty.master` ⇄ `terminal`. MIT-licensed.
+  `pty.master` ⇄ `terminal`. MIT-licensed. **Now shipped as the default tab
+  renderer** — the first tab and ⌘/Ctrl+T open Ghostty (its WASM is compiled
+  lazily on first use); xterm.js stays available from the "+" menu.
 
 The app wires renderer↔pty in ~4 lines:
 

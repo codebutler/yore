@@ -30,12 +30,62 @@
 import { APPS, openApp, loadAppModule } from "./app-registry.js";
 import { stat as vfsStat, resolveAlias } from "./vfs/index.js";
 import { alertDialog } from "./dialog.js";
+import { appHandlesAsSecondary } from "./file-handlers.js";
 
 function appForType(type) {
   for (const [id, app] of Object.entries(APPS)) {
     if (Array.isArray(app.opens) && app.opens.includes(type)) return id;
   }
   return null;
+}
+
+// The DEFAULT opener for a file-like entry — the same resolution
+// openEntry() uses for the type === "file" branch and the
+// creator/opens branch. Returns an app id or null. App-like /
+// indirection types (app, game, wallpaper, saver, alias, shortcut)
+// open themselves and have no file-handler app, so they return null.
+function defaultAppFor(entry) {
+  if (!entry) return null;
+  if (entry.type === "file") {
+    if (entry.creator && APPS[entry.creator]) return entry.creator;
+    const fileName = entry.origName || entry.name || "";
+    const isPdf = entry.mime === "application/pdf" || /\.pdf$/i.test(fileName);
+    if (isPdf) return "viewer";
+    // DOS executables → DOSBox (mounts onto C: and runs). Archives (.zip)
+    // are NOT auto-routed — DOSBox can still open them, but only as an
+    // "Open With" secondary handler (see its manifest's secondaryOpens),
+    // not the default for every zip.
+    const isDos = /\.(exe|com|bat)$/i.test(fileName);
+    if (isDos) return "dosbox";
+    return null;
+  }
+  if (entry.creator && APPS[entry.creator]) return entry.creator;
+  return appForType(entry.type);
+}
+
+// Types that open themselves (launch / indirection) rather than via a
+// file-handler app — no "Open With" candidates apply.
+const SELF_OPENING_TYPES = new Set(["app", "game", "wallpaper", "saver", "alias", "shortcut"]);
+
+// The apps that can open `entry`: the default handler first (isDefault:
+// true, when one exists), then any apps that declared this entry under
+// `secondaryOpens`. Each result is { id, label, icon, isDefault }.
+// Empty for self-opening types and for entries nothing handles. The
+// context menu builds its "Open With ▸" submenu from this.
+export function candidateAppsFor(entry) {
+  if (!entry || !entry.type || SELF_OPENING_TYPES.has(entry.type)) return [];
+  const out = [];
+  const seen = new Set();
+  const add = (id, isDefault) => {
+    if (!id || seen.has(id) || !APPS[id]) return;
+    seen.add(id);
+    out.push({ id, label: APPS[id].label || id, icon: APPS[id].icon || null, isDefault });
+  };
+  add(defaultAppFor(entry), true);
+  for (const [id, app] of Object.entries(APPS)) {
+    if (appHandlesAsSecondary(app, entry)) add(id, false);
+  }
+  return out;
 }
 
 function entryName(entry) {
@@ -127,20 +177,7 @@ export async function openEntry(entry) {
     // An app may claim catch-all `file` records via creator (set at
     // import time — e.g. Viewer for PDFs). mime/extension is the fallback
     // for PDFs written before that binding existed.
-    const fileName = entry.origName || entry.name || "";
-    const isPdf = entry.mime === "application/pdf" || /\.pdf$/i.test(fileName);
-    // DOS executables → DOSBox (mounts onto C: and runs). Archives (.zip)
-    // are NOT auto-routed — DOSBox can still open them, but only as a
-    // future "Open With" secondary handler, not the default for every zip.
-    const isDos = /\.(exe|com|bat)$/i.test(fileName);
-    const fileApp =
-      entry.creator && APPS[entry.creator]
-        ? entry.creator
-        : isPdf
-          ? "viewer"
-          : isDos
-            ? "dosbox"
-            : null;
+    const fileApp = defaultAppFor(entry);
     if (fileApp) return openViaApp(fileApp, entry);
 
     const { readURL } = await import("./vfs/index.js");
@@ -164,7 +201,7 @@ export async function openEntry(entry) {
   }
 
   // 7-8. Creator first, then type-based lookup.
-  const appId = entry.creator || appForType(entry.type);
+  const appId = defaultAppFor(entry);
   if (!appId) {
     showOpenError(
       `Can’t open “${entryName(entry)}” — no app handles files of type “${entry.type}”.`,
@@ -172,5 +209,15 @@ export async function openEntry(entry) {
     );
     return;
   }
+  return openViaApp(appId, entry);
+}
+
+// Open `entry` with a specific app — the "Open With ▸" seam. Bypasses
+// the default-routing in openEntry and hands the entry straight to the
+// chosen app's openFile(). Used by the context-menu submenu built from
+// candidateAppsFor(). Surfaces the same "doesn't know how to open files"
+// error as a double-click if the app lacks an openFile hook.
+export async function openEntryWith(appId, entry) {
+  if (!entry) return;
   return openViaApp(appId, entry);
 }

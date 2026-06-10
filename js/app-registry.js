@@ -63,6 +63,13 @@
 //                 file. Stays unloaded until the app is launched.
 //   opens       — list of VFS entry type codes this app handles. Looked
 //                 up by file-opener.js when no creator overrides it.
+//   secondaryOpens — list of matchers for files this app CAN open but
+//                 isn't the default for. Surfaced in the "Open With ▸"
+//                 context-menu submenu (never auto-routed). Each matcher
+//                 is a type code string ("music"), or an object with a
+//                 `type` and/or `ext` ({ type: 'file', ext: ['zip'] }) —
+//                 see js/file-handlers.js. Distinct from `opens`, which
+//                 drives the default double-click handler.
 //   creates     — list of { label, type, defaultName, defaultRecord }
 //                 entries for the desktop "New" submenu.
 //   scheme      — string (or array via `schemes`) of URL-scheme names

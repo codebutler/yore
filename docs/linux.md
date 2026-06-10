@@ -38,7 +38,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 | **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** done (PR #105): one kernel, one hvc console per window, survives-close, New Terminal / Shut Down. Runs `maxcpus=1` to dodge an SMP race (see Remaining work). Only `TIOCSWINSZ` console resize remains. |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; a file written with `vfs.write` reads back inside Linux. Full codec→server→transport→ring→host-call + kernel `trans_cb`. (Reads verified end-to-end; writes implemented — see Remaining work.) |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ⬜ | Only the BusyBox applets baked into the initramfs run. Running an arbitrary program `.wasm` on a fresh worker is not built yet. Prereq for Nix. |
-| **D** | Desktop control files (open/clipboard/notify) | 🟡 | The `/Ctl` device backend is built and tested *through the real 9P server*, **but not wired into the running app** — `boot.js` hands the server the plain `js/vfs`, and `pc-init` mounts only `/mnt/pc`, so `echo calc > /mnt/pc/Ctl/open` doesn't work in the live app yet. |
+| **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). |
 | **E** | Nix ladder (N0→N4) | ⬜ | Source-based package manager targeting wasm + a prebuilt binary cache mirrored into the VFS. Depends on C. The build-time `wasm32-linux-wasm` nixpkgs `stdenv` is the genuinely novel piece. |
 
 **Dependency:** #72 (cross-origin isolation → `SharedArrayBuffer`) — satisfied
@@ -86,8 +86,11 @@ A synthetic "device" VFS backend (Plan 9 control-file style): **read generates,
 write acts.** `installDefaults(seams)` wires `open`/`clipboard`/`notify` from
 injected desktop seams; `js/vfs/index.js` `readBlob()` delegates to
 `backend.fs.readBlob(sub)` so device reads compute fresh. The 9P server stays a
-pure bridge — side effects live in the node handler. **Built + server-tested; not
-yet mounted in the live app (Phase D, see Remaining work).**
+pure bridge — side effects live in the node handler. **Wired into the live app**
+(Phase D): `js/linux/ctl-mount.js` (`withCtlDevice`) composes it onto the real
+`js/vfs` for the Linux 9P bridge (routing `/Ctl/*` to the device, surfacing it in
+the root listing), and the Linux app injects the desktop seams — `openApp`,
+`openEntry`, the `js/clipboard.js` mirror, and the `js/notify.js` toast.
 
 ### Boot + session — `js/linux/`
 | File | Role |
@@ -161,6 +164,9 @@ LLVM 18 + kernel build, like `vendor/doom`/`vendor/wren`). See
   desktop screenshots show two Linux terminals (`/dev/hvc0` + `/dev/hvc1`) on one
   kernel. Concurrent fork/exec at `maxcpus=3` panics ~1/8 (the SMP `do_exit`
   race); `maxcpus=1` is panic-free (0/8+), so `boot.js` pins it.
+- **/Ctl verified** — `js/linux/ctl-mount.test.js` (6 tests) locks the composite
+  routing headless; in the live desktop, `echo calc > /mnt/pc/Ctl/open` opens Calc
+  and `echo … > /mnt/pc/Ctl/notify` pops a toast (PR #105 screenshots).
 - **The committed artifacts are real builds** — the single-console kernel
   (2026-06-09) and the **multi-console rebuild** (2026-06-10: 8 hvc lines +
   devtmpfs, PR #105). `build.sh` is idempotent and pins the kernel SHA.
@@ -183,28 +189,19 @@ respawns a shell on each via devtmpfs + inittab. Two follow-ups remain:
   interrupt context → "Aiee, killing interrupt handler!", ~1/8 at `maxcpus=3`).
   Single-CPU is panic-free; re-enabling SMP needs that kernel race fixed.
 
-### 2. Finish Phase D — wire `/Ctl` into the live app
-The backend exists; it just isn't mounted in the running session. Compose the
-`ctl-device` backend into the `vfs` handed to `createNinePServer` in `boot.js`,
-call `installDefaults(seams)` with the real desktop seams (`openApp`, clipboard,
-notifier), and expose it at `/mnt/pc/Ctl` (or mount a second 9P tree). Then verify
-`echo calc > /mnt/pc/Ctl/open`, `cat /mnt/pc/Ctl/clipboard`, and
-`echo hi > /mnt/pc/Ctl/notify` from inside Linux. Browser-verify (the side
-effects touch the desktop).
-
-### 3. Verify/round out Phase B writes
+### 2. Verify/round out Phase B writes
 Reads are verified end-to-end. The server implements the write path
 (`Twrite`/`O_TRUNC`); confirm `echo … > /mnt/pc/Home/x` and `vi`-style rewrites
 round-trip back to `vfs.write`, including truncation and append, against the real
 IDB VFS.
 
-### 4. Phase C — `cb_exec` (host-instantiated exec)
+### 3. Phase C — `cb_exec` (host-instantiated exec)
 The kernel exec hook + JS host bridge that `new WebAssembly.Instance(...)`s a
 program `.wasm` on a fresh worker importing the kernel's shared memory + syscall
 table (a *new* module, not modified code — wasm-legal). Unlocks running programs
 beyond the baked-in BusyBox image. Substantial kernel + host work; prereq for Nix.
 
-### 5. Phase E — the Nix ladder
+### 4. Phase E — the Nix ladder
 N0 (exec a wasm program) → N1 (seeded `/nix/store` over 9P) → N2 (Nix in-guest,
 offline) → N2.5 (substitute from a prebuilt, same-origin binary cache mirrored
 into the VFS — the everyday install path) → N3 (in-guest source build) → N4

@@ -12,16 +12,41 @@
 // The windows are app:"linux", so their lifecycle (and the shared kernel) is
 // ours. Kernel boot + console multiplexing live in js/linux/kernel-service.js.
 
-import { loadAppModule, appWindows, registerService, quitApp } from "../../app-registry.js";
+import {
+  loadAppModule,
+  appWindows,
+  registerService,
+  quitApp,
+  openApp,
+  APPS,
+} from "../../app-registry.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { openMenu } from "../../menu.js";
 import * as tray from "../../taskbar/tray.js";
+import * as vfs from "../../vfs/index.js";
+import { openEntry } from "../../file-opener.js";
+import { copyText, getClipboardText } from "../../clipboard.js";
+import { notify } from "../../notify.js";
 import { createKernelService } from "../../linux/kernel-service.js";
 
 const TRAY_ID = "linux";
 
 export function create() {
-  const kernel = createKernelService();
+  // /Ctl desktop-control seams (ticket #74 §10): read generates, write acts.
+  // `echo calc > /mnt/pc/Ctl/open` launches an app, `cat /mnt/pc/Ctl/clipboard`
+  // reads pc's clipboard, `echo hi > /mnt/pc/Ctl/notify` posts a toast.
+  const ctl = {
+    openApp: (id) => openApp(id),
+    openPath: async (p) => {
+      const entry = await vfs.stat(p);
+      if (entry) await openEntry(entry);
+    },
+    isAppId: (s) => Object.hasOwn(APPS, s),
+    getClipboard: () => getClipboardText(),
+    setClipboard: (s) => copyText(s),
+    notify: (s) => notify(s, { title: "Linux" }),
+  };
+  const kernel = createKernelService({ ctl });
 
   // The tray icon's presence is what keeps this app — and the resident kernel —
   // alive after every window closes (registry keepsRunning()). Idempotent.

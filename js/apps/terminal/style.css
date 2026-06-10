@@ -46,6 +46,10 @@
 }
 .term-tab-label {
   font-size: 15px;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .term-tab-close {
@@ -102,6 +106,24 @@
   position: absolute;
   inset: 0;
   background: #14161a;
+}
+
+/* Visual bell: a brief overlay flash on BEL (paired with a system beep). */
+.term-screen.term-bell-flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(214 218 224 / 0.22);
+  pointer-events: none;
+  animation: term-bell 0.12s ease-out;
+}
+@keyframes term-bell {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 
 /* xterm sizes itself to the container; make sure it truly fills. */

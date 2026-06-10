@@ -19,6 +19,11 @@ import { createVfsAdapter } from "./vfs-adapter.js";
 
 const enc = new TextEncoder();
 
+// Applets that take over the screen (raw mode + alt-screen). For these the
+// terminal switches the line discipline to RAW so keystrokes reach the program
+// byte-for-byte, and passes the window size in COLUMNS/LINES (#91 item 3).
+const FULLSCREEN = new Set(["vi"]);
+
 const SH_WASM_URL = new URL("../../../vendor/busybox/sh.wasm", import.meta.url);
 const SH_WORKER_URL = new URL("./sh-worker.js", import.meta.url);
 
@@ -47,6 +52,11 @@ function loadPackages() {
  */
 export async function openShSession(_opts = {}) {
   const adapter = createVfsAdapter(vfs);
+
+  // Window size for full-screen TUIs (vi reads COLUMNS/LINES — WASI has no
+  // winsize ioctl); updated by resize() below.
+  let winCols = _opts.winsize?.cols ?? 80;
+  let winRows = _opts.winsize?.rows ?? 24;
 
   // Load applet packages and sh.wasm in parallel — both are cached.
   const [packages, shModule] = await Promise.all([loadPackages(), loadSh()]);
@@ -148,23 +158,31 @@ export async function openShSession(_opts = {}) {
   // worker-based bin runner. Stdio is wired to the terminal output (emitData).
   // M2c: stdin is routed from the terminal's LD while the applet is running.
   async function spawnApplet(argv) {
-    return withForeground((q) => {
-      const stdinPipe = { read: () => q.read() };
-      const stdout = { write: (b) => emitData(b) };
-      const stderr = { write: (b) => emitData(b) };
-      const ctx = {
-        argv,
-        env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
-        cwd: "/Home",
-        stdin: stdinPipe,
-        stdout,
-        stderr,
-      };
-      return runner(ctx).catch((err) => {
-        emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
-        return 1;
+    // Full-screen TUIs (vi) need the tty in RAW mode — byte-for-byte keystrokes
+    // (arrows, ESC, `:`) straight to the program, no echo/line-cooking — plus
+    // the window size in COLUMNS/LINES. Restore cooked mode on exit so the
+    // prompt + line editing come back.
+    const fullscreen = FULLSCREEN.has(argv[0]);
+    const env = fullscreen
+      ? // prettier-ignore
+        { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home",
+          TERM: "xterm", COLUMNS: String(winCols), LINES: String(winRows) }
+      : { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" };
+    if (fullscreen) ld.setMode("raw");
+    try {
+      return await withForeground((q) => {
+        const stdinPipe = { read: () => q.read() };
+        const stdout = { write: (b) => emitData(b) };
+        const stderr = { write: (b) => emitData(b) };
+        const ctx = { argv, env, cwd: "/Home", stdin: stdinPipe, stdout, stderr };
+        return runner(ctx).catch((err) => {
+          emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
+          return 1;
+        });
       });
-    });
+    } finally {
+      if (fullscreen) ld.setMode("canonical");
+    }
   }
 
   // M2b/M2c pipeline callback: run all stages serially with in-memory pipes.
@@ -447,6 +465,7 @@ export async function openShSession(_opts = {}) {
   // ^C EOF only the applet's queue; ash's queue is untouched.
   const ld = new LineDiscipline({
     onEcho: (b) => emitData(b),
+    onRaw: (b) => currentSink.push(b), // raw mode (vi): keystrokes byte-for-byte to the program
     onLine: (b) => currentSink.push(b),
     onSignal: (sig) => {
       if (sig === "SIGINT") {
@@ -482,8 +501,11 @@ export async function openShSession(_opts = {}) {
   return {
     write: (bytes) => ld.write(bytes),
     onData,
-    resize: (_cols, _rows) => {
-      /* ash doesn't track COLUMNS/LINES from outside */
+    resize: (cols, rows) => {
+      // Track the window size so full-screen TUIs (vi) get the right
+      // COLUMNS/LINES on spawn. (ash itself doesn't read these from outside.)
+      winCols = cols;
+      winRows = rows;
     },
     kill: () => {
       closeStdin();

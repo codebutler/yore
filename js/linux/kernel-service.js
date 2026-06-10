@@ -28,6 +28,13 @@ export function createKernelService(opts = {}) {
     return handle != null;
   }
 
+  /** Whether a free hvc console is available. Lets the app avoid opening a dead
+   *  window once all consoles are in use. (Not booted yet → console 0 is free.) */
+  function hasFreeConsole() {
+    if (!handle) return true;
+    return freeList.length > 0 || nextConsole < handle.consoleCount;
+  }
+
   function ensureBooted() {
     if (bootPromise) return bootPromise;
     // opts.ctl (the /Ctl desktop-control seams) is injected by the Linux app and
@@ -52,10 +59,18 @@ export function createKernelService(opts = {}) {
     else throw new Error(`Linux: all ${h.consoleCount} terminals are already open`);
 
     return makeConsoleSession(h.console(vt), {
-      // Closing a window frees its console for reuse; the kernel — and the
-      // shell inittab keeps respawning on that hvc — stays running in the
-      // background until Shut Down.
-      onKill: () => freeList.push(vt),
+      // Closing a window frees its console for reuse; the kernel stays running.
+      // Reset the freed console so the next tenant starts clean: Ctrl-D (EOF)
+      // makes the shell exit — inittab respawns a fresh /bin/sh on that hvc —
+      // and reset() drops any buffered output before returning it to the pool.
+      onKill: () => {
+        try {
+          const c = h.console(vt);
+          c.write("\x04");
+          c.reset();
+        } catch {}
+        freeList.push(vt);
+      },
     });
   }
 
@@ -68,5 +83,5 @@ export function createKernelService(opts = {}) {
     freeList.length = 0;
   }
 
-  return { ensureBooted, openConsole, shutdown, isBooted };
+  return { ensureBooted, openConsole, shutdown, isBooted, hasFreeConsole };
 }

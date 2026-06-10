@@ -203,22 +203,26 @@ into the VFS — the everyday install path) → N3 (in-guest source build) → N
 the toolchain.
 
 ### Polish & smaller follow-ups
-Bite-size items that round out the experience (none block the phases):
-- [ ] **Clipboard end-to-end** — verify copy-in-a-pc-app → `cat /mnt/pc/Ctl/clipboard`
-  inside Linux round-trips. The `getClipboardText` mirror reflects only pc-side
-  copies (`copyText` + selection), not arbitrary OS-clipboard content (no sync
-  read); add an async read path or document the bound.
-- [ ] **Console reuse reset** — closing a window frees its hvc console to a pool;
-  reopening can inherit prior shell state. Reset on free (EOF → respawn, or clear).
-- [ ] **Console cap** — opening more than `HVC_CONSOLES` terminals throws into a
-  dead tab; handle gracefully (a clear message, or grow the count).
-- [ ] **Shut Down / survives-close test** — explicit headless test: close all
-  windows → kernel stays (tray) → reopen resumes → tray Shut Down tears down.
-- [ ] **`/Ctl/open` path edge cases** — non-existent paths / URL schemes
-  (currently `vfs.stat` → `openEntry`, a no-op when missing).
+**Done** (all verified headless):
+- [x] **Clipboard end-to-end** — `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard
+  and `echo > /Ctl/clipboard` sets it, both via the real `js/clipboard.js`
+  `getClipboardText` mirror (`scripts/linux-demo/ctl-e2e.mjs`). The mirror reflects
+  pc-side copies (`copyText` + selection), **not** arbitrary OS-clipboard content
+  (browsers can't read it synchronously) — that bound is by design.
+- [x] **Console reuse reset** — closing a window sends Ctrl-D to the freed console
+  (inittab respawns a fresh `/bin/sh`) and drops its buffered output, so a recycled
+  console starts clean (`kernel-service.js` `onKill` + `boot.js` `console().reset()`).
+- [x] **Console cap** — past `HVC_CONSOLES` the app shows a clear alert instead of
+  opening a dead window (`hasFreeConsole()` gate).
+- [x] **Shut Down / survives-close test** — `scripts/linux-demo/survives-close.mjs`:
+  close → kernel stays (tray) → relaunch resumes → Shut Down tears down.
+- [x] **`/Ctl/open` path mapping** — strips a `/mnt/pc` prefix (so the in-guest path
+  works) and notifies on a missing target instead of silently no-op'ing.
+
+Deferred:
 - [ ] **CI kernel-boot coverage** — the headless boot tests (`run` / `multitty` /
-  `resize` / `writes`) are manual (need a browser + toolchain; #108 makes them
-  flaky). A CI job is possible but heavy.
+  `resize` / `writes` / `ctl-e2e` / `survives-close`) need a browser and would be
+  **#108-flaky**, so a CI job is net-negative until #108 is fixed. They stay manual.
 
 ### Housekeeping
 - Track upstream `linux-wasm` `master`/`wasm-7.0`; the patches (`trans_cb`, hvc

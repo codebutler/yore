@@ -60,12 +60,29 @@ export async function createGhosttyRenderer() {
     fontFamily: "'VT323', monospace",
     fontSize: 17,
     cursorBlink: true,
-    // The v1 session emits bare \n (no ONLCR through the pty); convert to
-    // \r\n so lines don't staircase — same as the xterm renderer.
-    convertEol: true,
     theme: THEME,
     scrollback: 2000,
   });
+
+  // The v1 session emits bare \n (no ONLCR through the pty), which staircases
+  // unless converted to \r\n. ghostty-web HAS a convertEol option, but it only
+  // fires for string input — we write raw bytes, so it's a no-op for us. Do the
+  // CR insertion on the byte stream ourselves: prepend \r to any \n not already
+  // preceded by \r (prevByte tracks the boundary so a \r\n split across two
+  // write() chunks isn't doubled). Bytes (not a decoded string) so ghostty's
+  // WASM parser keeps doing the UTF-8 stream-decoding.
+  let prevByte = 0;
+  function convertEol(bytes) {
+    const out = new Uint8Array(bytes.length * 2);
+    let j = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes[i];
+      if (b === 0x0a && prevByte !== 0x0d) out[j++] = 0x0d;
+      out[j++] = b;
+      prevByte = b;
+    }
+    return out.subarray(0, j);
+  }
   const fit = new FitAddon();
   term.loadAddon(fit);
 
@@ -88,7 +105,7 @@ export async function createGhosttyRenderer() {
   };
 
   return {
-    write: (bytes) => term.write(bytes),
+    write: (bytes) => term.write(convertEol(bytes)),
     onData: (cb) => (dataCbs.add(cb), () => dataCbs.delete(cb)),
     onResize: (cb) => (resizeCbs.add(cb), () => resizeCbs.delete(cb)),
     open: (el) => {

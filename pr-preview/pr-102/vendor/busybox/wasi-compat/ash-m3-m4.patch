@@ -204,7 +204,22 @@
  		goto bail;
  
  	default: {
-@@ -14603,14 +14759,14 @@
+@@ -10714,6 +10870,14 @@
+ 		setvar0("_", lastarg);
+ 	}
+ 
++	/* M3a: restore the redirect detached before redirectsafe (cb_redir), so
++	 * re-executing this command node — e.g. a redirected external command in a
++	 * for/while loop body — re-detaches it each iteration instead of silently
++	 * losing the redirect after the first.  Placed after popredir (a no-op here
++	 * since the node was detached), so there is no push/pop imbalance. */
++	if (cb_redir)
++		cmd->ncmd.redirect = cb_redir;
++
+ 	return status;
+ }
+ 
+@@ -14603,14 +14767,14 @@
  		}
  #endif
  		p = lookupvar("PWD");

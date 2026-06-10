@@ -71,9 +71,26 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
   shells. (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them
   for reference.)
+- **`patches/musl/0001-utmp-file-backed.patch`** — a real, file-backed
+  utmp/utmpx for musl. Upstream musl *deliberately* stubs the whole utmp API
+  (every `getutxent()` returns NULL; `_PATH_UTMP` is `/dev/null/utmp`), which
+  made BusyBox `wall`/`who`/`w`/`users`/`last` silent no-ops in the guest. The
+  patch reimplements `src/legacy/utmpx.c` with the classic glibc
+  `login/utmp_file.c` semantics over `/var/run/utmp` — sequential `getutxent`,
+  `pututxline` that overwrites the last-read slot on a `ut_id` match / searches
+  forward / appends (the exact contract BusyBox's `libbb/utmp.c update_utmp()`
+  positions writes with), append-only `updwtmpx` that never creates wtmp — and
+  points `_PATH_UTMP`/`_PATH_WTMP` (in `paths.h` + `utmp.h`) at
+  `/var/run/utmp` / `/var/log/wtmp`. Locking is best-effort `flock()`; the
+  guest is single-user/single-CPU. `build.sh` applies it idempotently on top of
+  the harness's own musl wasm patch (`fetch-musl` step).
 - **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
-  over 9P (`trans=cb`), writes an `/etc/inittab` respawning a shell on each
-  `/dev/hvcN`, then hands off to BusyBox `init`.
+  over 9P (`trans=cb`), seeds `/etc/passwd` + `/etc/group` + empty
+  `/var/run/utmp` + `/var/log/wtmp`, writes an `/etc/inittab` running a
+  `getty -L -i -n -l /bin/autologin 0 hvcN` chain on each `/dev/hvcN`
+  (`/bin/autologin` = `exec login -f root`, so each console boots straight to a
+  root shell **and** the session is registered in utmp — that's what
+  `wall`/`who`/`w` walk), then hands off to BusyBox `init`.
 - **`runtime/`** — the JS host that loads the kernel: `kernel-host.js`
   (main-thread orchestrator: shared `WebAssembly.Memory` + one Web Worker per
   CPU/task) and `kernel-worker.js` (the per-task worker), **adapted** from
@@ -88,7 +105,9 @@ driver support).
 ## Verified
 
 Building the committed artifacts (2026-06-10; `vmlinux.wasm` rebuilt for the
-`patches/0004` single-CPU pin and the `patches/0001` per-connection `cid`)
+`patches/0004` single-CPU pin and the `patches/0001` per-connection `cid`;
+`initramfs.cpio.gz` rebuilt again the same day for the utmp userspace —
+musl `patches/musl/0001` + the getty/login `pc-init`, kernel untouched)
 confirmed end-to-end:
 
 - the patched LLVM 18 builds from source;

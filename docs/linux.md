@@ -17,7 +17,9 @@
 > multi-mount 9P (per-connection `cid` from `trans_cb` through the ring to a
 > per-connection server) + a read-only content-addressed `/nix` store; a program
 > runs from `/nix/store` over 9P (concurrent with `/mnt/pc`), verified headless
-> (`exec-prog-nix.mjs`) · **verified headless** in Chromium.
+> (`exec-prog-nix.mjs`) + **utmp session accounting** (getty→login per console +
+> musl patched with file-backed utmpx, so `wall`/`who`/`w` work across the
+> multi-tty consoles — `wall.mjs`) · **verified headless** in Chromium.
 
 ## What it is
 
@@ -42,7 +44,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 
 | Phase | Goal | State | Notes |
 |---|---|---|---|
-| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU), which **fixes the #108 panic for realistic use** (single shell + up to 6 busy terminals clean); a deep concurrent-reap race remains only under synthetic extreme load (8 terminals all in tight loops), tracked in #118. |
+| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Each console boots a **getty → login (autologin root) chain that records the session in `/var/run/utmp`** (musl patched with a file-backed utmpx — `patches/musl/`), so `wall` broadcasts across terminals and `who`/`w`/`users`/`last` report real sessions (`wall.mjs`). Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU), which **fixes the #108 panic for realistic use** (single shell + up to 6 busy terminals clean); a deep concurrent-reap race remains only under synthetic extreme load (8 terminals all in tight loops), tracked in #118. |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/pc/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (`scripts/linux-demo/writes.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ✅ | Done. `fs/binfmt_wasm.c` + the host bridge instantiate *any* PIC-wasm (dylink.0); the 9P server reports VFS files executable. Verified **end-to-end with a non-BusyBox program** — `cbhello`, built from C via the `wasm32-linux-musl` recipe (`scripts/linux-demo/cbhello/build.sh`) and exec'd from the 9P VFS (`exec-prog.mjs`). The reusable build recipe seeds Phase E's stdenv. |
 | **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). |
@@ -128,8 +130,20 @@ What pc adds on top of upstream:
   the in-tree console driver `drivers/tty/hvc/hvc_wasm.c`. Built-in (`=y`), not a
   loadable module — wasm can't load `.ko`.
 - **`pc.config`** — `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`.
+- **`patches/musl/0001-utmp-file-backed.patch`** — musl deliberately stubs the
+  whole utmp API out (`getutxent()` always NULL, `_PATH_UTMP=/dev/null/utmp`),
+  which made BusyBox `wall`/`who`/`w`/`last` silent no-ops. The patch implements
+  the classic glibc file semantics over `/var/run/utmp` (sequential getutxent,
+  pututxline overwrite-last-read-slot/search/append — the exact contract
+  BusyBox's `libbb/utmp.c` depends on) and points `_PATH_UTMP`/`_PATH_WTMP` at
+  real files. Applied by `build.sh` on top of the harness's own musl wasm patch.
 - **`pc-init`** — the initramfs `/init`: `mount -t 9p -o
-  trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc`, then `exec /sbin/init`.
+  trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc`, seed
+  `/etc/passwd` + `/etc/group` + empty `/var/run/utmp` + `/var/log/wtmp`, write
+  an inittab running `getty -L -i -n -l /bin/autologin 0 hvcN` per console
+  (autologin = `exec login -f root`, so each console still boots straight to a
+  shell but the session is **registered in utmp** on the way — that's what
+  `wall`/`who` walk), then `exec /sbin/init`.
 - **`runtime/kernel-host.js` + `kernel-worker.js`** — the JS host that loads the
   kernel (main-thread orchestrator + one Web Worker per task), **adapted from
   linux-wasm's GPL `runtime/`**. pc's additions (marked in-file) thread the SAB
@@ -173,12 +187,21 @@ LLVM 18 + kernel build, like `vendor/doom`/`vendor/wren`). See
   kernel. The "Aiee, killing interrupt handler!" panic (#108) is **fixed for
   realistic use** by `patches/0004` (force single-CPU); a residual remains only
   under synthetic extreme concurrency — see §1.
+- **utmp accounting + `wall` are verified headless** — `scripts/linux-demo/wall.mjs`
+  boots one kernel, opens three consoles, asserts `who` lists the root sessions
+  on hvc0/1/2 (recorded by the getty→login chain through musl's file-backed
+  utmpx), then runs `wall` on console 0 and asserts the broadcast lands on
+  consoles 1 AND 2. (The message goes through a file — `wall /tmp/m` — because
+  `echo … | wall` is a pipe-of-a-builtin, which the NOMMU fork wall forbids.)
 - **/Ctl verified** — `js/linux/ctl-mount.test.js` (6 tests) locks the composite
   routing headless; in the live desktop, `echo calc > /mnt/pc/Ctl/open` opens Calc
   and `echo … > /mnt/pc/Ctl/notify` pops a toast (PR #105 screenshots).
 - **The committed artifacts are real builds** — the single-console kernel
-  (2026-06-09) and the **multi-console rebuild** (2026-06-10: 8 hvc lines +
-  devtmpfs, PR #105). `build.sh` is idempotent and pins the kernel SHA.
+  (2026-06-09), the **multi-console rebuild** (2026-06-10: 8 hvc lines +
+  devtmpfs, PR #105), and the **utmp userspace rebuild** (2026-06-10:
+  `initramfs.cpio.gz` only — musl file-backed utmpx + getty/login inittab;
+  `vmlinux.wasm` untouched/byte-identical). `build.sh` is idempotent and pins
+  the kernel SHA.
 
 ## Remaining work
 
@@ -265,8 +288,9 @@ the toolchain.
   pc-side copies (`copyText` + selection), **not** arbitrary OS-clipboard content
   (browsers can't read it synchronously) — that bound is by design.
 - [x] **Console reuse reset** — closing a window sends Ctrl-D to the freed console
-  (inittab respawns a fresh `/bin/sh`) and drops its buffered output, so a recycled
-  console starts clean (`kernel-service.js` `onKill` + `boot.js` `console().reset()`).
+  (inittab respawns a fresh getty→login→shell chain, re-registering the session
+  in utmp) and drops its buffered output, so a recycled console starts clean
+  (`kernel-service.js` `onKill` + `boot.js` `console().reset()`).
 - [x] **Console cap** — past `HVC_CONSOLES` the app shows a clear alert instead of
   opening a dead window (`hasFreeConsole()` gate).
 - [x] **Shut Down / survives-close test** — `scripts/linux-demo/survives-close.mjs`:

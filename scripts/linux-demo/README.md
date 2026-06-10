@@ -57,6 +57,12 @@ kernel; the #108 panic is fixed for realistic use, so single-/light-load tests
 are reliable (the residual #118 only bites under ~8 hammering shells — these
 still exit 2 on a boot panic, re-run):
 
+- **`wall.mjs`** (`wall.html`) — utmp session accounting: `who` on console 0 must
+  list the root sessions on hvc0/1/2 (each console boots getty → `login -f root`,
+  which records the session via musl's file-backed utmpx —
+  `vendor/linux-wasm/patches/musl/`), then `wall` from console 0 must land on
+  consoles 1 AND 2. Uses `wall /tmp/m` (a file, not `echo … | wall` — pipes of
+  builtins hit the NOMMU fork wall).
 - **`resize.mjs`** — TIOCSWINSZ: resize a console, assert `stty size` reflects it.
 - **`writes.mjs`** — Phase B: `echo`/`>>` into `/mnt/pc/Home/*` round-trips to the real VFS.
 - **`ctl-e2e.mjs`** (`ctlvfs.html`) — `/Ctl` over 9P: `open`/`notify`/`clipboard` (the real `js/clipboard.js` mirror).

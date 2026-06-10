@@ -102,10 +102,18 @@ mkdir -p "$INSTK/include"
 cp -R "$KBUILD/usr/include/." "$INSTK/include"
 cp "$KBUILD/vmlinux" "$INSTK/vmlinux.wasm"
 
-# 4. musl (upstream URL works).
+# 4. musl (upstream URL works), plus pc's patches on top of the harness's
+# wasm patch: file-backed utmp/utmpx (musl stubs it out by design), so
+# BusyBox getty/login can record console sessions and wall/who/w/last see
+# them. Applied idempotently, like the kernel patches above.
 if [ ! -d "$LW_WORKSPACE/src/musl/.git" ]; then
 	"$SH" fetch-musl
 fi
+for p in "$HERE"/patches/musl/[0-9]*.patch; do
+	if ! git -C "$LW_WORKSPACE/src/musl" apply --reverse --check "$p" 2>/dev/null; then
+		git -C "$LW_WORKSPACE/src/musl" apply "$p"
+	fi
+done
 
 # 5. BusyBox from the mirror (see NOTE above) + the same wasm patch.
 BSRC="$LW_WORKSPACE/src/busybox"

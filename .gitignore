@@ -21,3 +21,7 @@ vendor/bun.lock
 
 # Isolated workspaces for subagent-driven development.
 .worktrees/
+
+# linux-wasm rebuild workspace (vendor/linux-wasm/build.sh's default LW_WORK):
+# LLVM + kernel + userspace trees — only the committed artifacts are vendored.
+vendor/linux-wasm/.build/

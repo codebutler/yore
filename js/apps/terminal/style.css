@@ -46,6 +46,10 @@
 }
 .term-tab-label {
   font-size: 15px;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .term-tab-close {

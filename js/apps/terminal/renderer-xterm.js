@@ -35,6 +35,7 @@ const THEME = {
  *   fit: () => void,
  *   cols: () => number, rows: () => number,
  *   focus: () => void,
+ *   onTitle: (cb: (title: string) => void) => () => void,
  *   onKey: (cb: (e: KeyboardEvent) => boolean) => void,
  *   dispose: () => void,
  * }}
@@ -84,6 +85,12 @@ export function createXtermRenderer() {
     cols: () => term.cols,
     rows: () => term.rows,
     focus: () => term.focus(),
+    // OSC 0/2 title (the shell sets it to cwd/command) → tab label. xterm parses
+    // titles at the VT level for byte input, so its native event is enough.
+    onTitle: (cb) => {
+      const d = term.onTitleChange(cb);
+      return () => d.dispose();
+    },
     // The app intercepts tab shortcuts (new/close/cycle) here: returning
     // false swallows the key so xterm never forwards it to the shell.
     onKey: (cb) => term.attachCustomKeyEventHandler(cb),

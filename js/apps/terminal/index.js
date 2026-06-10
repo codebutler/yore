@@ -221,6 +221,14 @@ function wireTerminal(win, root, sessionFactory) {
     const tab = { id, n, kind, screen, tabEl, renderer, session: null };
     state.tabs.set(id, tab);
 
+    // The tab shows the title the shell sets via OSC (cwd at the prompt, the
+    // running command while one runs); until one arrives it falls back to the
+    // tab number. Sessions that emit no title (ash, custom Linux) keep the number.
+    const labelEl = tabEl.querySelector(".term-tab-label");
+    renderer.onTitle?.((title) => {
+      labelEl.textContent = title?.trim() || String(n);
+    });
+
     // Show the new pane before opening the renderer so it lays out with real
     // dims (open + fit on a display:none element gives a 0×0 grid).
     activate(id);

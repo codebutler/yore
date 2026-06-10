@@ -49,6 +49,7 @@ function ensureInit() {
  *   fit: () => void,
  *   cols: () => number, rows: () => number,
  *   focus: () => void,
+ *   onTitle: (cb: (title: string) => void) => () => void,
  *   onKey: (cb: (e: KeyboardEvent) => boolean) => void,
  *   dispose: () => void,
  * }>}
@@ -86,6 +87,33 @@ export async function createGhosttyRenderer() {
   const fit = new FitAddon();
   term.loadAddon(fit);
 
+  // OSC 0/2 title (the shell sets it to cwd/command) → tab label. ghostty-web
+  // HAS title detection, but — like convertEol — it only runs for string input,
+  // so it never fires for our byte writes. Scan the byte stream for the OSC
+  // sequence ourselves: ESC ] (0|1|2) ; <text> (BEL | ESC \). The state survives
+  // across write() chunks so a sequence split mid-stream still resolves.
+  const titleCbs = new Set();
+  let oscState = 0; // 0 normal · 1 after ESC · 2 in OSC payload · 3 ESC inside payload (maybe ST)
+  let oscBuf = [];
+  function fireOsc() {
+    const m = /^([012]);([\s\S]*)$/.exec(new TextDecoder().decode(new Uint8Array(oscBuf)));
+    if (m && (m[1] === "0" || m[1] === "2")) for (const cb of titleCbs) cb(m[2]);
+  }
+  function scanTitle(bytes) {
+    if (!titleCbs.size) return;
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes[i];
+      if (oscState === 0) oscState = b === 0x1b ? 1 : 0;
+      else if (oscState === 1) (oscState = b === 0x5d ? 2 : 0), oscState === 2 && (oscBuf = []);
+      else if (oscState === 2) {
+        if (b === 0x07) (fireOsc(), (oscState = 0)); // BEL terminates
+        else if (b === 0x1b) oscState = 3; // maybe ST (ESC \)
+        else if (oscBuf.length < 1024) oscBuf.push(b);
+      } else if (b === 0x5c) (fireOsc(), (oscState = 0)); // ESC \ = ST terminates
+      else oscState = 2; // lone ESC mid-OSC: ignore it, keep collecting
+    }
+  }
+
   const dataCbs = new Set();
   const resizeCbs = new Set();
   term.onData((s) => {
@@ -105,7 +133,10 @@ export async function createGhosttyRenderer() {
   };
 
   return {
-    write: (bytes) => term.write(convertEol(bytes)),
+    write: (bytes) => {
+      scanTitle(bytes);
+      term.write(convertEol(bytes));
+    },
     onData: (cb) => (dataCbs.add(cb), () => dataCbs.delete(cb)),
     onResize: (cb) => (resizeCbs.add(cb), () => resizeCbs.delete(cb)),
     open: (el) => {
@@ -116,6 +147,7 @@ export async function createGhosttyRenderer() {
     cols: () => term.cols,
     rows: () => term.rows,
     focus: () => term.focus(),
+    onTitle: (cb) => (titleCbs.add(cb), () => titleCbs.delete(cb)),
     // ghostty-web INVERTS xterm's custom-key-handler contract: a truthy
     // return means "swallow this key" (it preventDefaults + stops), whereas
     // xterm treats truthy as "keep processing". The app's handleKey uses the

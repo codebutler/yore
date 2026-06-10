@@ -89,6 +89,14 @@ export async function createShell(opts) {
   const homeFn = (user) => (user ? null : scope.vars.HOME);
   const vfsHook = defaultVfsHook(vfs);
 
+  // Terminal title (OSC 0): the shell sets it the way bash's PS1 does — to the
+  // cwd at the prompt (HOME collapsed to ~) and to the running command's name
+  // while one is foreground. The renderer surfaces it as the tab label. Emitted
+  // only in the interactive loop, so headless runLine() output stays clean.
+  const titleForCwd = (c) =>
+    c === home ? "~" : c.startsWith(home + "/") ? "~" + c.slice(home.length) : c;
+  const setTitle = (t) => output.write(enc.encode(`\x1b]0;${t}\x07`));
+
   const history = opts.history ?? [];
   const rl = createReadline({
     write: (b) => output.write(b),
@@ -185,9 +193,12 @@ export async function createShell(opts) {
   const loop = (async () => {
     for (;;) {
       atPrompt = true;
+      setTitle(titleForCwd(scope.cwd)); // cwd may have changed via cd last round
       const line = await rl.read();
       if (line === null || !running) break; // ^D / stop()
       atPrompt = false;
+      const name = line.trim().split(/\s+/)[0]; // leading word → title while it runs
+      if (name) setTitle(name);
       cmdStdin = kernel.pipe();
       await execLine(line, cmdStdin);
       cmdStdin = null;

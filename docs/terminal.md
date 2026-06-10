@@ -302,11 +302,21 @@ interface GhosttyTerminal {
   cols(): number;
   rows(): number;
   focus(): void;
+  // OSC 0/2 title the program set (the shell sets it to cwd/command) → tab label
+  onTitle(cb: (title: string) => void): () => void;
   // mount into the app's shadow-root content element
   attach(host: HTMLElement): void;
   dispose(): void;
 }
 ```
+
+Two byte-stream gotchas the renderers paper over (both because ghostty-web only
+honors the relevant option/detector for **string** input, while we always write
+`Uint8Array`): (1) `convertEol` — the v1 session emits bare `\n`, so each
+renderer inserts the `\r` itself or output staircases; (2) `onTitle` — ghostty's
+title detection is string-only, so `renderer-ghostty.js` runs its own byte-level
+OSC scanner (xterm parses titles from bytes natively). The default tab renderer
+is **Ghostty** (xterm.js + ash stay in the "+" menu).
 
 This interface is deliberately the **xterm.js API subset** — `write()`,
 `onData()`, `open(el)`, `resize()` — because the real Ghostty web build,

@@ -240,12 +240,173 @@ export async function openShSession(_opts = {}) {
     });
   }
 
+  // M3a: spawnRedirect — run a single external command with file redirections.
+  // `redirs` is [{fd, op, path}] where:
+  //   op 0 = truncate write (>)    fd 1 = stdout, 2 = stderr
+  //   op 1 = append (>>)            fd 0 = stdin
+  //   op 2 = read (<)
+  // We only handle fd 0/1/2.  Other fds fall back to plain spawnApplet.
+  async function spawnRedirect(argv, redirs) {
+    return withForeground(async (q) => {
+      // Build redirect streams for stdin (fd=0), stdout (fd=1), stderr (fd=2).
+      // Unknown fds: ignore for now (fall back to terminal I/O).
+      let stdinPipe = { read: () => q.read() }; // default: terminal
+      let stdoutCollect = null; // {chunks, path, append}
+      let stderrCollect = null; // {chunks, path, append}
+
+      for (const { fd, op, path } of redirs) {
+        if (fd === 0 && op === 2) {
+          // stdin from file
+          let stdinContent = null;
+          try {
+            stdinContent = await vfs.readBlob(path);
+            const buf = new Uint8Array(await stdinContent.arrayBuffer());
+            let offset = 0;
+            stdinPipe = {
+              read: () => {
+                if (offset >= buf.length) return Promise.resolve(null);
+                const chunk = buf.subarray(offset, offset + 16384);
+                offset += chunk.length;
+                return Promise.resolve(chunk);
+              },
+            };
+          } catch {
+            // File not found — provide empty stdin
+            stdinPipe = { read: () => Promise.resolve(null) };
+          }
+        } else if (fd === 1 && (op === 0 || op === 1)) {
+          stdoutCollect = { chunks: [], path, append: op === 1 };
+        } else if (fd === 2 && (op === 0 || op === 1)) {
+          stderrCollect = { chunks: [], path, append: op === 1 };
+        }
+      }
+
+      const stdout = stdoutCollect
+        ? {
+            write: (/** @type {Uint8Array} */ b) =>
+              stdoutCollect.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+          }
+        : { write: (b) => emitData(b) };
+      const stderr = stderrCollect
+        ? {
+            write: (/** @type {Uint8Array} */ b) =>
+              stderrCollect.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+          }
+        : { write: (b) => emitData(b) };
+
+      const ctx = {
+        argv,
+        env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
+        cwd: "/Home",
+        stdin: stdinPipe,
+        stdout,
+        stderr,
+      };
+
+      let exitCode;
+      try {
+        exitCode = await runner(ctx);
+      } catch (err) {
+        emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
+        exitCode = 1;
+      }
+
+      // Flush collected stdout/stderr to VFS.
+      for (const col of [stdoutCollect, stderrCollect]) {
+        if (!col) continue;
+        const totalLen = col.chunks.reduce((s, c) => s + c.length, 0);
+        const combined = new Uint8Array(totalLen);
+        let off = 0;
+        for (const c of col.chunks) {
+          combined.set(c, off);
+          off += c.length;
+        }
+        try {
+          if (col.append) {
+            // Read existing content then write combined (append semantics).
+            let existing = new Uint8Array(0);
+            try {
+              const blob = await vfs.readBlob(col.path);
+              existing = new Uint8Array(await blob.arrayBuffer());
+            } catch {
+              // File doesn't exist yet — start fresh.
+            }
+            const merged = new Uint8Array(existing.length + combined.length);
+            merged.set(existing, 0);
+            merged.set(combined, existing.length);
+            await vfs.write(col.path, {
+              type: "file",
+              blob: new Blob([merged]),
+              mime: "application/octet-stream",
+              size: merged.length,
+            });
+          } else {
+            await vfs.write(col.path, {
+              type: "file",
+              blob: new Blob([combined]),
+              mime: "application/octet-stream",
+              size: combined.length,
+            });
+          }
+        } catch (err) {
+          emitData(enc.encode(`${col.path}: write error: ${err?.message ?? err}\n`));
+        }
+      }
+
+      return exitCode;
+    });
+  }
+
+  // M3b: spawnCapture — run a single external command and capture its stdout.
+  // Returns a Uint8Array of captured stdout bytes, or null if the command is
+  // not an external applet (host can't run it).
+  async function spawnCapture(argv) {
+    const chunks = /** @type {Uint8Array[]} */ ([]);
+    const stdout = {
+      write: (/** @type {Uint8Array} */ b) =>
+        chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+    };
+    const stderr = { write: (b) => emitData(b) }; // stderr goes to terminal as usual
+
+    // We don't use withForeground here: $(external) runs while ash is blocked
+    // waiting for cb_spawn_capture to return; there is no concurrent terminal
+    // input during this call, so the stdin routing is irrelevant.
+    const stdinPipe = { read: () => Promise.resolve(null) }; // empty stdin for capture
+    const ctx = {
+      argv,
+      env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
+      cwd: "/Home",
+      stdin: stdinPipe,
+      stdout,
+      stderr,
+    };
+
+    try {
+      await runner(ctx);
+    } catch {
+      // Command not found in applet runner → return null so ash falls through
+      // to its pipe/fork path (which also fails, same behaviour as before M3b).
+      return null;
+    }
+
+    const totalLen = chunks.reduce((s, c) => s + c.length, 0);
+    const buf = new Uint8Array(totalLen);
+    let off = 0;
+    for (const c of chunks) {
+      buf.set(c, off);
+      off += c.length;
+    }
+    return buf;
+  }
+
   // The OP.READ_STDIN servicer pulls from ash's queue only.  Applets get their
   // own queue wired directly through the runner's stdin pipe (above).
   const servicer = createServicer(sab, adapter.sync, {
     stdin: () => ashQueue.read(),
     spawn: spawnApplet,
     spawnPipeline,
+    spawnRedirect,
+    spawnCapture,
   });
 
   const worker = createModuleWorker(SH_WORKER_URL);

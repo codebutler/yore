@@ -42,10 +42,10 @@ self.onmessage = (e) => {
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
   const stdinFd = new BlockingStdin((size) => client.readStdin(size));
 
-  // The cb import module. cb.spawn / cb.spawn_pipeline read their buffer from
-  // wasm linear memory (captured via onInstance after instantiation) and call
-  // client.spawn() / client.spawnPipeline(), which park on Atomics.wait while
-  // the main-thread servicer runs the applet(s) and returns the exit code.
+  // The cb import module. cb.spawn / cb.spawn_pipeline / cb.spawn_redirect /
+  // cb.spawn_capture read their buffers from wasm linear memory (captured via
+  // onInstance after instantiation) and call the matching client method, which
+  // parks on Atomics.wait while the main-thread servicer runs the applet(s).
   let wasmMemory = null;
   const cbImports = {
     spawn(argbufPtr, len, argc) {
@@ -59,6 +59,24 @@ self.onmessage = (e) => {
       // Copy the pipeline buffer out of wasm linear memory before blocking.
       const pipelineBuf = new Uint8Array(wasmMemory.buffer, bufPtr, len).slice();
       return client.spawnPipeline(pipelineBuf, nstages);
+    },
+    spawn_redirect(bufPtr, len, argc, nredirs) {
+      if (!wasmMemory) return 127;
+      // Copy the redirect buffer out of wasm linear memory before blocking.
+      const buf = new Uint8Array(wasmMemory.buffer, bufPtr, len).slice();
+      return client.spawnRedirect(buf, argc, nredirs);
+    },
+    spawn_capture(argbufPtr, argbufLen, argc, outbufPtr, outbufSize) {
+      if (!wasmMemory) return -1;
+      // Copy the argbuf out of wasm linear memory before the blocking wait.
+      const argbufCopy = new Uint8Array(wasmMemory.buffer, argbufPtr, argbufLen).slice();
+      const result = client.spawnCapture(argbufCopy, argc);
+      if (result.error) return -1;
+      // Copy the captured stdout from the SAB data region into wasm memory.
+      const { capturedBytes, dataView } = result;
+      const toWrite = Math.min(capturedBytes, outbufSize);
+      new Uint8Array(wasmMemory.buffer, outbufPtr, toWrite).set(dataView.subarray(0, toWrite));
+      return toWrite;
     },
   };
 

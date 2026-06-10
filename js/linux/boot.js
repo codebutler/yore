@@ -1,5 +1,5 @@
-// boot.js — boot/attach the linux-wasm kernel as a singleton service and mount
-// pc's VFS into it over 9P (ticket #74, docs/linux.md §9/§13).
+// boot.js — boot the linux-wasm kernel and mount pc's VFS into it over 9P
+// (ticket #74, docs/linux.md §9/§13).
 //
 // Wiring:
 //   - compile vmlinux.wasm + load the initramfs (BusyBox + pc-init),
@@ -12,19 +12,30 @@
 //     spawns a Web Worker per CPU/task over a shared WebAssembly.Memory. Each
 //     task worker's wasm_driver_9p_request drives the ring → our 9P server.
 //
-// `bootLinux()` returns a handle: `write(bytes|string)` feeds the console tty,
-// `onData(cb)` receives console output, `kill()` tears the kernel down. That's
-// the seam js/linux/session.js (LinuxSession) adapts to the V1 TerminalSession.
+// Multi-tty (ticket #74 §13.1): the kernel registers HVC_CONSOLES hvc lines
+// (hvc0..hvc{N-1}); pc-init respawns a shell on each. `bootLinux()` returns a
+// handle exposing every console as an independent byte duplex —
+// `console(vtermno) → { write, onData }` — plus `consoleCount` and `kill()`.
+// Output that arrives before a renderer attaches is buffered PER CONSOLE so no
+// boot/prompt bytes are lost. js/linux/kernel-service.js boots this once and
+// hands one console to each terminal window.
 
 import { linux } from "../../vendor/linux-wasm/runtime/kernel-host.js";
 import { Ring } from "./ninep/ring.js";
 import { createNinePServer } from "./ninep/server.js";
 import { createNinePTransport } from "./ninep/transport.js";
 
+// Number of hvc consoles the kernel registers (hvc0..hvc{N-1}) — one per Linux
+// terminal window; hvc0 also carries the kernel boot log. MUST match the
+// kernel's HVC_WASM_NR (patches/0002-hvc-wasm-multi-console.patch). hvc caps at
+// 16 (MAX_NR_HVC_CONSOLES).
+export const HVC_CONSOLES = 8;
+
 const DEFAULT_CMDLINE =
   "maxcpus=3 nohz_full=0,2-63 rcu_nocbs=0,2-63 root=/dev/ram0 rootfstype=ramfs init=/init console=hvc console=ttyS0";
 
 const enc = new TextEncoder();
+const dec = new TextDecoder();
 
 /**
  * Boot a linux-wasm kernel with pc's VFS mounted at /mnt/pc over 9P.
@@ -35,17 +46,22 @@ const enc = new TextEncoder();
  *   vmlinuxUrl?: string,              // URL of the kernel wasm (default: the vendored artifact)
  *   initrdUrl?: string,               // URL of the initramfs.cpio.gz
  *   cmdline?: string,                 // kernel command line
- *   onData?: (text: string) => void,  // console output sink
+ *   consoleCount?: number,            // hvc consoles to expose (default HVC_CONSOLES)
  *   onLog?: (text: string) => void,   // host/diagnostic log sink
  * }} opts
+ * @returns {Promise<{
+ *   consoleCount: number,
+ *   console(vtermno: number): { write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void },
+ *   kill(): void,
+ * }>}
  */
 export async function bootLinux(opts) {
   const vfs = opts.vfs;
   const variant = opts.variant || "wasm32_nommu";
+  const consoleCount = opts.consoleCount || HVC_CONSOLES;
   const base = new URL("../../vendor/linux-wasm/", import.meta.url);
   const vmlinuxUrl = opts.vmlinuxUrl || new URL("vmlinux.wasm", base).href;
   const initrdUrl = opts.initrdUrl || new URL("initramfs.cpio.gz", base).href;
-  const onData = opts.onData || (() => {});
   const onLog = opts.onLog || (() => {});
 
   const [vmlinux, initrd] = await Promise.all([
@@ -53,10 +69,31 @@ export async function bootLinux(opts) {
     (await fetch(initrdUrl)).arrayBuffer(),
   ]);
 
+  // Per-console output fan-out. Bytes for a console with no attached renderer
+  // are buffered so its boot/prompt output survives the gap before onData().
+  /** @type {Map<number, Set<(b: Uint8Array) => void>>} */
+  const sinks = new Map();
+  /** @type {Map<number, Uint8Array[]>} */
+  const backlog = new Map();
+
+  // The kernel host calls this as (vtermno, text) for every console write.
+  function emit(vtermno, text) {
+    const vt = vtermno | 0;
+    const bytes = enc.encode(text);
+    const set = sinks.get(vt);
+    if (!set || set.size === 0) {
+      const q = backlog.get(vt) || [];
+      q.push(bytes);
+      backlog.set(vt, q);
+      return;
+    }
+    for (const cb of set) cb(bytes);
+  }
+
   // 9P transport: ring + server, serviced on this thread (real VFS lives here).
   const ring = Ring.create(8, 65536);
   const transport = createNinePTransport({ ring, server: createNinePServer({ vfs }) });
-  const serverLoop = transport.run(); // Atomics.waitAsync loop; resolves on stop()
+  transport.run(); // Atomics.waitAsync server loop; self-driving, resolves on stop()
 
   const workerUrl = new URL("../../vendor/linux-wasm/runtime/kernel-worker.js", import.meta.url);
   const os = await linux(
@@ -66,27 +103,44 @@ export async function bootLinux(opts) {
     opts.cmdline || DEFAULT_CMDLINE,
     initrd,
     onLog,
-    onData,
+    emit,
     ring.buffer,
   );
 
   let alive = true;
   return {
-    /** Feed bytes/text to the console tty (stdin). */
-    write(data) {
-      os.key_input(typeof data === "string" ? data : new TextDecoder().decode(data));
+    /** How many hvc consoles this kernel exposes (hvc0..hvc{N-1}). */
+    consoleCount,
+
+    /** A byte duplex bound to one hvc console (vtermno = console index). */
+    console(vtermno) {
+      const vt = vtermno | 0;
+      return {
+        /** Feed bytes/text to this console's tty (stdin). */
+        write(data) {
+          os.key_input(vt, typeof data === "string" ? data : dec.decode(data));
+        },
+        /** Subscribe to this console's output; replays any pre-attach backlog. */
+        onData(cb) {
+          let set = sinks.get(vt);
+          if (!set) sinks.set(vt, (set = new Set()));
+          set.add(cb);
+          const q = backlog.get(vt);
+          if (q && q.length) {
+            for (const b of q) cb(b);
+            backlog.set(vt, []);
+          }
+          return () => set.delete(cb);
+        },
+      };
     },
-    /** Bytes currently destined for the console come through `onData`. */
-    get ring() {
-      return ring;
-    },
+
     /** Stop the 9P server loop. (Worker teardown is the caller's concern.) */
     kill() {
       if (!alive) return;
       alive = false;
       transport.stop();
     },
-    _serverLoop: serverLoop,
   };
 }
 

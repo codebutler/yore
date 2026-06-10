@@ -1,40 +1,95 @@
-// js/apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13).
+// js/apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13.1).
 //
-// Launching it opens a terminal window backed by a real linux-wasm kernel
-// instead of the V1 JS shell: the kernel boots, mounts pc's VFS at /mnt/pc over
-// 9P (trans_cb), and drops into BusyBox. It REUSES the Terminal app's window +
-// xterm renderer via the published `openWith({ sessionFactory })` intent
-// (reached through loadAppModule — never a cross-app import), passing
-// openLinuxSession as the backend. The window is owned by this app (app:"linux")
-// so its lifecycle (and the kernel it carries) is ours.
+// Launching it boots a real linux-wasm kernel ONCE and keeps it resident as a
+// background service: a tray icon survives every window closing (booting the
+// kernel is expensive), and each terminal window binds its own hvc console.
+// Each launch / "New Terminal" opens another window on the SAME kernel;
+// "Shut Down" stops the kernel and drops the app.
 //
-// PoC scope: each launch boots a fresh kernel (the §13.1 singleton-service +
-// tray + multi-tty model is a follow-up); closing the window stops the 9P
-// server (the Terminal app's close handler kills the session).
+// Windows are the Terminal app's — reused via its published openWith({
+// sessionFactory }) intent (reached through loadAppModule, never a cross-app
+// import) — with one console of our singleton kernel as the session backend.
+// The windows are app:"linux", so their lifecycle (and the shared kernel) is
+// ours. Kernel boot + console multiplexing live in js/linux/kernel-service.js.
 
-import { loadAppModule, appWindows } from "../../app-registry.js";
-import { hideWindowGroup } from "../../window-actions.js";
-import { openLinuxSession } from "../../linux/session.js";
+import { loadAppModule, appWindows, registerService, quitApp } from "../../app-registry.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { openMenu } from "../../menu.js";
+import * as tray from "../../taskbar/tray.js";
+import { createKernelService } from "../../linux/kernel-service.js";
+
+const TRAY_ID = "linux";
 
 export function create() {
-  async function show() {
-    const terminal = await loadAppModule("terminal");
-    await terminal.openWith({
-      sessionFactory: openLinuxSession,
-      title: "Linux",
-      app: "linux",
+  const kernel = createKernelService();
+
+  // The tray icon's presence is what keeps this app — and the resident kernel —
+  // alive after every window closes (registry keepsRunning()). Idempotent.
+  function ensureTray() {
+    tray.add({
+      id: TRAY_ID,
+      label: "Linux",
+      icon: "px-terminal",
+      onClick: openTrayMenu,
+      onContextMenu: openTrayMenu,
+    });
+    registerService(TRAY_ID, { isActive: kernel.isBooted });
+  }
+
+  /** @param {MouseEvent} e */
+  function openTrayMenu(e) {
+    openMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { header: "Linux kernel" },
+        { label: "New Terminal", icon: "px-terminal", action: openTerminal },
+        { separator: true },
+        { label: "Shut Down Linux", icon: "px-power", action: () => quitApp(TRAY_ID) },
+      ],
     });
   }
 
+  // Open a new terminal window on the singleton kernel's next free console.
+  function openTerminal() {
+    ensureTray();
+    return loadAppModule("terminal").then((terminal) =>
+      terminal.openWith({
+        sessionFactory: () => kernel.openConsole(),
+        title: "Linux",
+        app: TRAY_ID,
+      }),
+    );
+  }
+
   function isVisible() {
-    return appWindows("linux").some((w) => !w.classList.contains("minimized"));
+    return appWindows(TRAY_ID).some((w) => !w.classList.contains("minimized"));
+  }
+
+  // Launcher toggle: restore minimized windows if any, else open a fresh
+  // terminal (relaunch = new window on the same kernel, §13.1).
+  async function show() {
+    const minimized = appWindows(TRAY_ID).filter((w) => w.classList.contains("minimized"));
+    if (minimized.length) {
+      for (const w of minimized) showWindowGroup(w);
+    } else {
+      await openTerminal();
+    }
   }
 
   function hide() {
-    for (const w of appWindows("linux")) {
+    for (const w of appWindows(TRAY_ID)) {
       if (!w.classList.contains("minimized")) hideWindowGroup(w);
     }
   }
 
-  return { show, hide, isVisible };
+  // Shut Down: quitApp → graceful per-window close → teardownApp → this onQuit,
+  // then the registry sweeps the windows + tray icon. Stop the kernel (and its
+  // 9P server) and drop the tray icon.
+  function onQuit() {
+    kernel.shutdown();
+    tray.remove(TRAY_ID);
+  }
+
+  return { show, hide, isVisible, onQuit };
 }

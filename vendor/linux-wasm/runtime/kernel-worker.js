@@ -246,24 +246,34 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
 
     // Host callbacks used by the Wasm-default console driver.
 
-    wasm_driver_hvc_put: (buffer, count) => {
+    // pc (ticket #74, multi-tty): the kernel's hvc_wasm driver threads a
+    // `vtermno` (console index) as the FIRST arg so several terminals can share
+    // one kernel — hvc0 plus hvc1..N, one per window. The pre-multi-console
+    // kernel called these with just (buffer, count); we stay tolerant of both
+    // arities (vtermno defaults to 0) so this runtime drives either artifact
+    // during the rollout.
+    wasm_driver_hvc_put: (...args) => {
+      const [vtermno, buffer, count] = args.length >= 3 ? args : [0, args[0], args[1]];
       const memory_u8 = new Uint8Array(memory.buffer);
 
       port.postMessage({
         method: "console_write",
+        vtermno,
         message: text_decoder.decode(memory_u8.slice(buffer, buffer + count)),
       });
 
       return count;
     },
 
-    wasm_driver_hvc_get: (buffer, count) => {
+    wasm_driver_hvc_get: (...args) => {
+      const [vtermno, buffer, count] = args.length >= 3 ? args : [0, args[0], args[1]];
       // Reset lock. Using .store() for the memory barrier.
       Atomics.store(console_read_messenger, 0, -1);
 
       // Tell the main thread to write any input into memory, up to count bytes.
       port.postMessage({
         method: "console_read",
+        vtermno,
         buffer: buffer,
         count: count,
         console_read_messenger: console_read_messenger,

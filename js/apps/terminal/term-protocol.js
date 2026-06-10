@@ -32,13 +32,22 @@ export function createOscScanner(handler) {
     for (let k = 0; k < bytes.length; k++) {
       const b = bytes[k];
       if (state === 0) state = b === 0x1b ? 1 : 0;
-      else if (state === 1) (state = b === 0x5d ? 2 : 0), state === 2 && (buf = []);
-      else if (state === 2) {
-        if (b === 0x07) (flush(), (state = 0)); // BEL terminates
-        else if (b === 0x1b) state = 3; // maybe ST (ESC \)
+      else if (state === 1) {
+        state = b === 0x5d ? 2 : 0;
+        if (state === 2) buf = [];
+      } else if (state === 2) {
+        if (b === 0x07) {
+          // BEL terminates
+          flush();
+          state = 0;
+        } else if (b === 0x1b)
+          state = 3; // maybe ST (ESC \)
         else if (buf.length < 8192) buf.push(b); // cap guards a runaway/binary payload
-      } else if (b === 0x5c) (flush(), (state = 0)); // ESC \ = ST terminates
-      else state = 2; // lone ESC mid-OSC: ignore it, keep collecting
+      } else if (b === 0x5c) {
+        // ESC \ = ST terminates
+        flush();
+        state = 0;
+      } else state = 2; // lone ESC mid-OSC: ignore it, keep collecting
     }
   };
 }
@@ -143,7 +152,8 @@ export function createKittyNotifications(onComplete) {
     const done = !("d" in meta) || meta.d === "" || meta.d === "1";
     if (done) {
       pending.delete(id);
-      if (rec.title || rec.body) onComplete({ title: rec.title || undefined, body: rec.body || undefined });
+      if (rec.title || rec.body)
+        onComplete({ title: rec.title || undefined, body: rec.body || undefined });
     }
   };
 }

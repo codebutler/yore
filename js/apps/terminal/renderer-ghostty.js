@@ -149,7 +149,10 @@ export async function createGhosttyRenderer() {
       // kitty: OSC 99 ; <metadata> ; <payload> — split off the metadata (the
       // outer scanner already stripped the leading "99;").
       const semi = payload.indexOf(";");
-      kittyNotify(semi >= 0 ? payload.slice(0, semi) : "", semi >= 0 ? payload.slice(semi + 1) : "");
+      kittyNotify(
+        semi >= 0 ? payload.slice(0, semi) : "",
+        semi >= 0 ? payload.slice(semi + 1) : "",
+      );
     } else {
       const n = parseSimpleNotification(code, payload); // OSC 9 / 777
       if (n) fire(notifyCbs, n);

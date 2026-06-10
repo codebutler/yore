@@ -110,7 +110,10 @@ export function createXtermRenderer() {
       if (text != null) for (const cb of clipboardCbs) cb(text);
     } else if (code === "99") {
       const semi = payload.indexOf(";");
-      kittyNotify(semi >= 0 ? payload.slice(0, semi) : "", semi >= 0 ? payload.slice(semi + 1) : "");
+      kittyNotify(
+        semi >= 0 ? payload.slice(0, semi) : "",
+        semi >= 0 ? payload.slice(semi + 1) : "",
+      );
     } else {
       const n = parseSimpleNotification(code, payload); // OSC 9 / 777
       if (n) for (const cb of notifyCbs) cb(n);

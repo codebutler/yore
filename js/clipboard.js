@@ -7,8 +7,22 @@
 
 import { isInternalUrl, toExternalLink, fromExternalLink } from "./url-schemes.js";
 
+// Mirror of the last text pc copied (programmatically via copyText or via a
+// selection copy). The system clipboard can't be read synchronously (it's
+// permission-gated + async), so this mirror is what surfaces want for a
+// best-effort "current clipboard" read — e.g. Linux's /Ctl/clipboard
+// (js/vfs/backends/ctl-device.js). It reflects pc-side copies, not arbitrary
+// OS copies made outside the page.
+let lastCopied = "";
+
+/** Best-effort current clipboard text (pc-side copies). */
+export function getClipboardText() {
+  return lastCopied;
+}
+
 // Copy `text`, wrapping a bare internal URL into its portable web link.
 export async function copyText(text) {
+  lastCopied = text;
   const out = isInternalUrl(text) ? toExternalLink(text) : text;
   try {
     await navigator.clipboard.writeText(out);
@@ -21,6 +35,7 @@ export function initClipboard() {
   // Ctrl/Cmd-C over a selection that is exactly an internal URL → wrap.
   document.addEventListener("copy", (e) => {
     const sel = String(window.getSelection?.() ?? "").trim();
+    if (sel) lastCopied = sel; // mirror selection copies too
     if (!sel || !isInternalUrl(sel)) return;
     e.clipboardData?.setData("text/plain", toExternalLink(sel));
     e.preventDefault();

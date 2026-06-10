@@ -14,6 +14,9 @@
 import { createModuleWorker } from "../../../js/make-worker.js";
 
 /// Create a Linux machine and run it.
+// pc (ticket #74, multi-tty): `console_write` is now called `(vtermno, text)` —
+// output is tagged with its hvc console index — and the returned
+// `key_input(vtermno, data)` takes the same index.
 export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, log, console_write, ninep_ring) => {
   const arch_bits = variant.startsWith("wasm32_") ? 32 : 64;
   const Ulong = (arch_bits == 32) ? Number : BigInt;
@@ -24,8 +27,11 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
   /// Dict of tasks.
   const tasks = {};
 
-  /// Input buffer (from keyboard to tty).
-  let input_buffer = new ArrayBuffer(0);
+  /// Per-console input buffers (keyboard → tty), keyed by hvc vtermno. pc
+  /// (ticket #74, multi-tty): one buffer per console so N terminals can each
+  /// feed their own shell on hvc0..hvcN.
+  const input_buffers = Object.create(null); // vtermno → ArrayBuffer
+  const inbuf = (vt) => input_buffers[vt] || (input_buffers[vt] = new ArrayBuffer(0));
 
   const text_decoder = new TextDecoder("utf-8");
   const text_encoder = new TextEncoder();
@@ -106,13 +112,13 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
 
     console_read: (message, worker) => {
       const memory_u8 = new Uint8Array(memory.buffer);
-      const buffer = new Uint8Array(input_buffer);
+      const vt = message.vtermno | 0;
+      const buffer = new Uint8Array(inbuf(vt));
 
       const used = buffer.slice(0, message.count);
       memory_u8.set(used, message.buffer);
 
-      const unused = buffer.slice(message.count);
-      input_buffer = unused.buffer;
+      input_buffers[vt] = buffer.slice(message.count).buffer;
 
       // Tell the Worker that asked for input how many bytes (perhaps 0) were actually written.
       Atomics.store(message.console_read_messenger, 0, used.length);
@@ -120,7 +126,7 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
     },
 
     console_write: (message) => {
-      console_write(message.message);
+      console_write(message.vtermno | 0, message.message);
     },
 
     log: (message) => {
@@ -255,13 +261,18 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
   make_cpu(0);
 
   return {
-    key_input: (data) => {
+    // pc (ticket #74, multi-tty): feed bytes to one console's tty. `vtermno`
+    // selects the hvc line (which window/shell); defaults are the caller's job.
+    key_input: (vtermno, data) => {
+      const vt = vtermno | 0;
       const key_buffer = text_encoder.encode(data);  // Possibly UTF-8 (up to 16 bits).
 
-      // Append key_buffer to the end of input_buffer.
-      const old_size = input_buffer.byteLength;
-      input_buffer = input_buffer.transfer(old_size + key_buffer.byteLength);
-      (new Uint8Array(input_buffer)).set(key_buffer, old_size);
+      // Append key_buffer to the end of this console's input buffer.
+      const old = inbuf(vt);
+      const merged = new Uint8Array(old.byteLength + key_buffer.byteLength);
+      merged.set(new Uint8Array(old), 0);
+      merged.set(key_buffer, old.byteLength);
+      input_buffers[vt] = merged.buffer;
     }
   };
 };

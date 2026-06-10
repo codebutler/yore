@@ -107,6 +107,9 @@ chmod +x "$WORK/wasi-cc" "$WORK/wasi-ld"
 # cb_spawn.c: sh.wasm host bridge for external command spawning (M2, #91 option B)
 "$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
   -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/cb_spawn.c"      -o "$WORK/cb_spawn.o"
+# wasi_vi_stubs.c: busybox.wasm-only shims for vi (poll); kept out of sh.wasm
+"$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
+  -include "$COMPAT/wasi_extra.h" -O2 -c "$COMPAT/wasi_vi_stubs.c" -o "$WORK/wasi_vi_stubs.o"
 
 # compile every configured .o, then hand-link (trylink is GNU-ld-shaped). The
 # applet code lives in per-dir lib.a; link the .o directly so the applet table
@@ -146,8 +149,9 @@ set_config FEATURE_VI_COLON FEATURE_VI_SEARCH FEATURE_VI_YANKMARK FEATURE_VI_DOT
 grep -q '^CONFIG_SHELL_ASH=y' .config && die "ash leaked into busybox.wasm"
 grep -q '^CONFIG_VI=y' .config || die "vi not enabled for busybox.wasm"
 log "building busybox.wasm"
-# busybox.wasm now links the termios stubs (wasi_sh_stubs.o) too, for vi's raw mode
-build_wasm "$HERE/busybox.wasm" "$WORK/wasi_sh_stubs.o"
+# busybox.wasm links the termios stubs (wasi_sh_stubs.o) + the vi poll shim,
+# for vi's raw mode. (sh.wasm does NOT get wasi_vi_stubs.o → ash binary unchanged.)
+build_wasm "$HERE/busybox.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/wasi_vi_stubs.o"
 
 # === sh.wasm — ash (a real shell) ============================================
 log "configuring sh.wasm (ash)"

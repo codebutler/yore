@@ -30,7 +30,12 @@ on the first argv (`busybox grep …`, `sh -c …`). `applets.json` is the
 Layout:
 - `busybox.wasm` / `sh.wasm` — the multicall binaries (checked-in static assets;
   the WASI host fetches + compiles them, caching the `WebAssembly.Module`).
-- `applets.json` — `["awk","grep","sed"]` (the `busybox.wasm` `/bin` list).
+- `applets.json` — `["awk","grep","sed","vi"]` (the `busybox.wasm` `/bin` list).
+  `vi` is a full-screen editor (#91 item 3); it works in the terminal's ash tab
+  (raw-mode + alt-screen). Its only extra shim is `poll()` in
+  `wasi-compat/wasi_vi_stubs.c`, linked into `busybox.wasm` ONLY (not `sh.wasm`,
+  so ash stays byte-identical). Limitations: no arrow keys (the `poll` shim
+  degrades multi-byte escape sequences) and no `SIGWINCH` resize-mid-edit yet.
 - `build.sh` — reproducible build of **both** binaries (self-contained-WASM
   subvendor; no `build.json`, so `vendor/build.sh` skips it — like doom/wren).
 - `wasi-compat/` — the BusyBox→WASI "patch" that `build.sh` consumes (below).

@@ -1721,9 +1721,15 @@ Milestones (all on #102):
   stays the faithful default** — it holds shell state in JS and only ever spawns
   leaf external commands. ash is the "bit-for-bit grammar, with these holes"
   option.
-- ⏭ **`vi` / full-screen TUIs** (#91 item 3, §19 step 10): raw-mode + alt-screen +
-  `SIGWINCH` on the same worker path. The cooked/raw `LineDiscipline` (M2c) is the
-  first piece — raw mode is already a supported LD preset (§7.2).
+- ✅ **`vi` / full-screen TUIs** (#91 item 3, §19 step 10) — **works in the ash
+  tab.** BusyBox `vi` is built into `busybox.wasm` (with a `poll()` shim in
+  `wasi_vi_stubs.c`, linked busybox-only so ash/sh.wasm stay byte-identical); the
+  ash session switches the `LineDiscipline` to **raw** mode for known full-screen
+  applets so keystrokes reach vi byte-for-byte, and injects `COLUMNS`/`LINES`.
+  vi enters the alt-screen, edits, and `:wq` writes back through the VFS;
+  xterm.js renders it. Follow-ups: arrow keys (the `poll` shim degrades escape
+  sequences to component keys), `SIGWINCH` resize-mid-edit, and the same wiring
+  in the **JS-shell** tab (the default; its readline path is more involved).
 
 Provenance + reproduce steps live in `vendor/busybox/SOURCE.md` (both BusyBox
 binaries) and `vendor/coreutils/SOURCE.md` (uutils); the milestone working notes

@@ -9,7 +9,8 @@
 > the **Section map** at the bottom).
 >
 > **Last updated:** 2026-06-10 · **landed:** the #74 V2 vertical slice
-> (PRs #96–#103, merged to `main`) · **headless boot verified** in Chromium.
+> (PRs #96–#103, on `main`) + the §13.1 singleton-service + tray + **multi-tty**
+> (PR #105, in review) · **headless boot + multi-console verified** in Chromium.
 
 ## What it is
 
@@ -34,7 +35,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 
 | Phase | Goal | State | Notes |
 |---|---|---|---|
-| **A** | Boot Linux in a window | 🟡 | Kernel boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. **Missing:** the §13.1 singleton-service + tray + multi-tty launch model, and `TIOCSWINSZ` console resize. |
+| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** done (PR #105): one kernel, one hvc console per window, survives-close, New Terminal / Shut Down. Runs `maxcpus=1` to dodge an SMP race (see Remaining work). Only `TIOCSWINSZ` console resize remains. |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; a file written with `vfs.write` reads back inside Linux. Full codec→server→transport→ring→host-call + kernel `trans_cb`. (Reads verified end-to-end; writes implemented — see Remaining work.) |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ⬜ | Only the BusyBox applets baked into the initramfs run. Running an arbitrary program `.wasm` on a fresh worker is not built yet. Prereq for Nix. |
 | **D** | Desktop control files (open/clipboard/notify) | 🟡 | The `/Ctl` device backend is built and tested *through the real 9P server*, **but not wired into the running app** — `boot.js` hands the server the plain `js/vfs`, and `pc-init` mounts only `/mnt/pc`, so `echo calc > /mnt/pc/Ctl/open` doesn't work in the live app yet. |
@@ -154,30 +155,33 @@ LLVM 18 + kernel build, like `vendor/doom`/`vendor/wren`). See
   serves the repo with COOP/COEP, boots `vmlinux.wasm`, runs `ls`/`cat` against
   `/mnt/pc`, and fails unless real files come back over 9P. `index.html` boots
   over a seeded `MemVfs`; `realvfs.html` boots over the **real** `js/vfs`.
-- **`build.sh` was run once (2026-06-09)** to confirm the patch compiles against
-  the real Linux 7.0 9P API, links into `vmlinux.wasm`, and the final kernel
-  imports `wasm_driver_9p_request` and registers the `cb` transport at boot.
+- **Multi-tty is verified headless** — `scripts/linux-demo/multitty.mjs` boots one
+  kernel, opens three hvc consoles, and asserts each shell is independent (a
+  distinct marker + `tty` per console shows only in its own console). PR #105's
+  desktop screenshots show two Linux terminals (`/dev/hvc0` + `/dev/hvc1`) on one
+  kernel. Concurrent fork/exec at `maxcpus=3` panics ~1/8 (the SMP `do_exit`
+  race); `maxcpus=1` is panic-free (0/8+), so `boot.js` pins it.
+- **The committed artifacts are real builds** — the single-console kernel
+  (2026-06-09) and the **multi-console rebuild** (2026-06-10: 8 hvc lines +
+  devtmpfs, PR #105). `build.sh` is idempotent and pins the kernel SHA.
 
 ## Remaining work
 
-In rough dependency order. The **app-lifecycle** chunk is the agreed next step.
+In rough dependency order.
 
-### 1. Finish Phase A — the app lifecycle (§13.1) + multi-tty
-Today each launch boots a *fresh* kernel and closing the window kills it. Target
-model:
-- **Singleton kernel as a background service** — boot once, idempotent; survives
-  all windows closing (the kernel is expensive to boot). Register via the service
-  registry so `maybeQuit` keeps it alive.
-- **Tray icon** with a menu: *New Terminal* / *Shut Down*. Relaunch = a new
-  window/tab on the **same** kernel.
-- **Multi-tty (pty-per-window, the chosen robust model)** — register N `hvc`
-  consoles in `drivers/tty/hvc/hvc_wasm.c` (thread a `vtermno` through
-  `wasm_driver_hvc_put/get`), enable `CONFIG_DEVTMPFS`, have `pc-init` write an
-  `/etc/inittab` that respawns a shell per console, and route console I/O
-  per-`vtermno` in the runtime + `boot.js`. **Needs a kernel rebuild** (emscripten
-  toolchain reinstalled in-session).
-- **`TIOCSWINSZ` resize** — `session.js` `resize()` is currently a no-op; the
-  hvc console is fixed-size. Plumb cols/rows through to a kernel winsize ioctl.
+### 1. `TIOCSWINSZ` resize + re-enable SMP (Phase A tail)
+The §13.1 **singleton kernel service + tray + multi-tty** all landed (PR #105):
+one kernel, one hvc console per window (`js/linux/kernel-service.js`), a tray icon
+that survives window closes, and a New Terminal / Shut Down menu. The kernel
+registers 8 hvc lines (`patches/0002-hvc-wasm-multi-console.patch`) and `pc-init`
+respawns a shell on each via devtmpfs + inittab. Two follow-ups remain:
+- **`TIOCSWINSZ` resize** — `session.js` `resize()` is a no-op; the hvc console is
+  fixed-size. Plumb cols/rows to the kernel (a host winsize poll → `hvc_resize`,
+  a `0003` hvc patch).
+- **Re-enable SMP** — multi-tty runs `maxcpus=1` (`boot.js`) because concurrent
+  fork/exec across CPUs intermittently trips a linux-wasm SMP bug (`do_exit` in
+  interrupt context → "Aiee, killing interrupt handler!", ~1/8 at `maxcpus=3`).
+  Single-CPU is panic-free; re-enabling SMP needs that kernel race fixed.
 
 ### 2. Finish Phase D — wire `/Ctl` into the live app
 The backend exists; it just isn't mounted in the running session. Compose the

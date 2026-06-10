@@ -31,8 +31,15 @@ import { createNinePTransport } from "./ninep/transport.js";
 // 16 (MAX_NR_HVC_CONSOLES).
 export const HVC_CONSOLES = 8;
 
+// maxcpus=1: multi-tty runs several shells concurrently, and concurrent
+// fork/exec across CPUs intermittently trips a linux-wasm SMP bug — do_exit()
+// in interrupt context → "Kernel panic: Aiee, killing interrupt handler!" (~1 in
+// 8 with maxcpus=3). Serializing to one CPU is panic-free (0/8+) at the cost of
+// SMP parallelism, which a terminal doesn't need. Re-enabling SMP needs that
+// kernel race fixed (follow-up). The single-console PoC never hit this — it only
+// ever ran one process at a time.
 const DEFAULT_CMDLINE =
-  "maxcpus=3 nohz_full=0,2-63 rcu_nocbs=0,2-63 root=/dev/ram0 rootfstype=ramfs init=/init console=hvc console=ttyS0";
+  "maxcpus=1 root=/dev/ram0 rootfstype=ramfs init=/init console=hvc console=ttyS0";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

@@ -43,9 +43,17 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   (`wasm_driver_hvc_get`). The JS half lives in `js/linux/ninep/`:
   `host-call.js` (the import → `ring.clientRequest`), `transport.js` + `ring.js`
   (the SAB ring + 9P-server worker loop), `server.js` (9P2000.L ↔ `vfs.*`).
-- **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`.
-- **`pc-init`** — the initramfs `/init`, which `mount -t 9p -o trans=cb,…`s pc's
-  VFS at `/mnt/pc` before dropping into the shell.
+- **`patches/0002-hvc-wasm-multi-console.patch`** — multi-tty (§13.1): forwards
+  the hvc framework's `vtermno` to the `wasm_driver_hvc_put/get` host imports and
+  `hvc_alloc`s `HVC_WASM_NR_CONSOLES` (8) lines, so several terminals share one
+  kernel — one `/dev/hvcN` per window. hvc0 stays the boot console.
+- **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
+  `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
+  shells. (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them
+  for reference.)
+- **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
+  over 9P (`trans=cb`), writes an `/etc/inittab` respawning a shell on each
+  `/dev/hvcN`, then hands off to BusyBox `init`.
 - **`runtime/`** — the JS host that loads the kernel: `kernel-host.js`
   (main-thread orchestrator: shared `WebAssembly.Memory` + one Web Worker per
   CPU/task) and `kernel-worker.js` (the per-task worker), **adapted** from

@@ -10,15 +10,43 @@
  *   [int32 nstages]
  *   for each stage:
  *     [int32 argc] [NUL-terminated arg0] [NUL-terminated arg1] ...
- * All integers are little-endian 32-bit (wasm32 is LE). */
+ * All integers are little-endian 32-bit (wasm32 is LE).
+ *
+ * cb_spawn_redirect (M3a) handles a single external command with redirections.
+ * Buffer format:
+ *   [int32 argc][int32 nredirs]
+ *   [NUL-terminated argv strings...]
+ *   for each redir:
+ *     [int32 fd][int32 op][NUL-terminated path]
+ *   fd: 0=stdin, 1=stdout, 2=stderr (or any fd)
+ *   op: 0=truncate write (>), 1=append write (>>), 2=read (<)
+ *
+ * cb_spawn_capture (M3b) runs a single external command and captures its
+ * stdout into a caller-supplied buffer.  Returns bytes written (>= 0) or
+ * -1 on error.  The host writes the captured stdout directly into the SAB
+ * data region; cb_spawn_capture copies it into the caller's outbuf.
+ * Buffer format (argbuf): same NUL-separated argv as cb.spawn. */
 #include <string.h>
-#include <unistd.h>   /* write(2) for debug */
+#include <stdlib.h>
+#include <unistd.h>
 
 __attribute__((import_module("cb"), import_name("spawn")))
 extern int __cb_spawn(const char *argbuf, int len, int argc);
 
 __attribute__((import_module("cb"), import_name("spawn_pipeline")))
 extern int __cb_spawn_pipeline(const char *buf, int len, int nstages);
+
+/* spawn_redirect: runs one external command with file redirections.
+ * Returns exit code. */
+__attribute__((import_module("cb"), import_name("spawn_redirect")))
+extern int __cb_spawn_redirect(const char *buf, int len, int argc, int nredirs);
+
+/* spawn_capture: runs one external command, writes its stdout into outbuf.
+ * Returns number of bytes captured (>= 0) or -1 on error.
+ * The host writes captured output into the SAB; this import copies it out. */
+__attribute__((import_module("cb"), import_name("spawn_capture")))
+extern int __cb_spawn_capture(const char *argbuf, int arglen, int argc,
+                              char *outbuf, int outbuf_size);
 
 int cb_spawn(char **argv) {
     static char buf[16384];
@@ -68,4 +96,78 @@ int cb_spawn_pipeline(char ***stages, int nstages) {
         }
     }
     return __cb_spawn_pipeline(buf, off, nstages);
+}
+
+/* cb_spawn_redirect — called from evalcommand when CMDUNKNOWN has redirects.
+ * `argv` is the NULL-terminated argument vector.
+ * `redirs` is an array of nredirs redirect specs; each spec is:
+ *   { int fd; int op; const char *path; }
+ * We encode them as:
+ *   [argc: i32][nredirs: i32][argv bytes...][redir specs...]
+ *   Each redir spec: [fd: i32][op: i32][NUL-terminated path] */
+typedef struct {
+    int fd;
+    int op;   /* 0=truncate(>), 1=append(>>), 2=read(<) */
+    const char *path;
+} cb_redir_spec;
+
+int cb_spawn_redirect(char **argv, const cb_redir_spec *redirs, int nredirs) {
+    static char buf[32768];
+    int off = 0, argc = 0, i;
+    int argc_off, nredirs_off;
+
+    /* Reserve space for [argc: i32][nredirs: i32] header */
+    argc_off   = off; off += 4;
+    nredirs_off = off; off += 4;
+
+    /* Pack argv strings */
+    for (argc = 0; argv[argc]; argc++) {
+        int n = (int)strlen(argv[argc]) + 1;
+        if (off + n > (int)sizeof(buf)) return 126;
+        memcpy(buf + off, argv[argc], n);
+        off += n;
+    }
+
+    /* Pack redirect specs */
+    for (i = 0; i < nredirs; i++) {
+        int plen = (int)strlen(redirs[i].path) + 1;
+        if (off + 8 + plen > (int)sizeof(buf)) break; /* skip if no room */
+        buf[off + 0] = (char)(redirs[i].fd & 0xff);
+        buf[off + 1] = (char)((redirs[i].fd >> 8) & 0xff);
+        buf[off + 2] = (char)((redirs[i].fd >> 16) & 0xff);
+        buf[off + 3] = (char)((redirs[i].fd >> 24) & 0xff);
+        buf[off + 4] = (char)(redirs[i].op & 0xff);
+        buf[off + 5] = (char)((redirs[i].op >> 8) & 0xff);
+        buf[off + 6] = (char)((redirs[i].op >> 16) & 0xff);
+        buf[off + 7] = (char)((redirs[i].op >> 24) & 0xff);
+        off += 8;
+        memcpy(buf + off, redirs[i].path, plen);
+        off += plen;
+    }
+
+    /* Write header (argc, nredirs) */
+    buf[argc_off + 0] = (char)(argc & 0xff);
+    buf[argc_off + 1] = (char)((argc >> 8) & 0xff);
+    buf[argc_off + 2] = (char)((argc >> 16) & 0xff);
+    buf[argc_off + 3] = (char)((argc >> 24) & 0xff);
+    buf[nredirs_off + 0] = (char)(nredirs & 0xff);
+    buf[nredirs_off + 1] = (char)((nredirs >> 8) & 0xff);
+    buf[nredirs_off + 2] = (char)((nredirs >> 16) & 0xff);
+    buf[nredirs_off + 3] = (char)((nredirs >> 24) & 0xff);
+
+    return __cb_spawn_redirect(buf, off, argc, nredirs);
+}
+
+/* cb_spawn_capture — run argv[0..] and capture stdout into outbuf.
+ * Returns bytes captured (>= 0) or -1 on error. */
+int cb_spawn_capture(char **argv, char *outbuf, int outbuf_size) {
+    static char argbuf[16384];
+    int argc = 0, off = 0;
+    for (; argv[argc]; argc++) {
+        int n = (int)strlen(argv[argc]) + 1;
+        if (off + n > (int)sizeof(argbuf)) return -1;
+        memcpy(argbuf + off, argv[argc], n);
+        off += n;
+    }
+    return __cb_spawn_capture(argbuf, off, argc, outbuf, outbuf_size);
 }

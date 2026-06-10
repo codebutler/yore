@@ -129,10 +129,25 @@ instance. The state of play:
   sh.wasm now imports both `cb.spawn` and `cb.spawn_pipeline`. Mixed pipelines
   (some stages are shell builtins) fall back to ash's native `evalpipe`, which
   errors ("can't create pipe") — those remain unsupported.
-- **Not yet** — `$(external_cmd)` substitutions and file **redirections** (`>`,
-  `2>`). Subshell `$()` for externals needs both fork+exec; redirections rewire
-  fds through the stubbed `dup2`. Mixed pipelines (some stages are builtins) also
-  fall through.
+- **Work now (M3a)** — **file redirections** for external commands and builtins:
+  `>` (truncate write), `>>` (append), `<` (stdin read). `dup2` is implemented
+  in `wasi-compat/wasi_sh_stubs.c` via WASI `fd_renumber` (patched in
+  `vendor/wasi/wasi.mjs` to copy rather than move, and to allow an empty target
+  slot). `fcntl(F_DUPFD)` is also implemented so ash's `copyfd()` works. The
+  WASI shim's `path_open` allocator was updated to scan for free fd slots rather
+  than appending (preventing sparse-array collisions with the dup slot range).
+  `2>` (stderr redirect) is handled too. `>&N` fd-dup and here-docs fall back
+  to plain spawn.
+- **Work now (M3b)** — **`$(external_cmd)` command substitution**. A fast path
+  in `evalbackcmd` detects simple NCMD with no redirects or assigns and dispatches
+  via `cb_spawn_capture` → `OP.SPAWN_CAPTURE`, which captures the applet's stdout
+  directly in the SAB data region and copies it back into wasm linear memory.
+  `$(basename /a/b/c)`, `X=$(ls /)`, etc. all work. Builtin `$()` (which needs
+  fork) still falls back to the pipe path and fails as before.
+- **Work now (M4)** — **`pwd` returns `/Home`** (the actual cwd) instead of `/`.
+  ash's init was extended to trust the `PWD` env var if it is absolute (the WASI
+  preopened-fd stat check always failed), and to call `chdir(p)` before
+  `setpwd(p, 0)` so wasi-libc's internal `__wasilibc_cwd` stays in sync.
 - **Inherently limited** — **fork-without-exec**: `$(echo …)` and other
   `$(builtin)`, `(subshells)` running shell code, and shell functions in `$()`.
   These run *shell* code in a child sharing parent memory; wasm can't do that

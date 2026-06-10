@@ -1586,7 +1586,7 @@ The work spans three PRs off `main`:
 |----|------|-------|
 | **#94** | `grep`/`sed`/`awk` → `vendor/busybox/busybox.wasm` (multicall, mounted on `/bin`) | ✅ shipped |
 | **#95** | `js/make-worker.js` — module workers that load under `coi-serviceworker` COEP | ✅ shipped |
-| **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | 🚧 M2a/M2b/M2c shipped; redirs/`$()`/`pwd` in progress |
+| **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4 shipped |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
 
@@ -1694,10 +1694,23 @@ Milestones (all on #102):
   applet, and ash resumes afterward. Because ash has no `FEATURE_EDITING` it never
   echoes, so the session wires the §7.2 cooked-mode **`LineDiscipline`**
   (`js/tty/`) for echo + Backspace/`^U`/`^W` + whole-line delivery.
-- 🚧 **In progress** (this PR): single-command **redirections** (`>` / `>>` / `<`
-  / `2>`), **`$(external_cmd)`** substitution, and `pwd` reporting `/Home`
-  (wasi-libc `getcwd` returns `/`). Plan + verification matrix:
-  `docs/terminal-sh-finish-plan.md`.
+- **M3a** ✅ — **file redirections** for external commands and builtins: `>`
+  (truncate write), `>>` (append), `<` (stdin read), `2>` (stderr). `dup2` is
+  implemented via WASI `fd_renumber` (patched to copy-not-move semantics and
+  to support empty target slots). The WASI shim's `path_open` allocator now
+  scans for free fd slots instead of appending, preventing sparse-array
+  collisions with the dup slot range (500-519). `>&N` fd-dup and here-docs
+  fall back to plain spawn.
+- **M3b** ✅ — **`$(external_cmd)` command substitution**. A fast path in
+  `evalbackcmd` (ash's `ash-m3-m4.patch`) detects simple external NCMD and
+  dispatches via `cb_spawn_capture` → `OP.SPAWN_CAPTURE`. The host captures
+  stdout in the SAB data region and copies it back into wasm linear memory.
+  `$(basename /path/to/name)`, `X=$(ls /)`, etc. all work. Builtin `$()`
+  falls back to the pipe path (fails, same as before).
+- **M4** ✅ — **`pwd` returns `/Home`**. ash's `init()` was patched to trust
+  the `PWD` env var when it looks absolute (the WASI preopened-fd stat check
+  always fails under our shim), and to call `chdir(p)` so wasi-libc's
+  `__wasilibc_cwd` stays in sync with ash's `curdir`.
 
 ### 23.4 What stays impossible — and what's next
 

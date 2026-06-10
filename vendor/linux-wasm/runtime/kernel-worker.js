@@ -85,6 +85,9 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
   /// 9P host-call (ticket #74), set up in init() if a ring SAB was provided.
   let ninep_request = null;
 
+  /// Per-console window size (SAB), polled by wasm_driver_hvc_winsize. ticket #74.
+  let winsizes = null;
+
   /// Callbacks from within Linux/Wasm out to our host code (cpu is not neccessarily ours).
   const host_callbacks = {
     /// Start secondary CPU.
@@ -292,6 +295,11 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
     wasm_driver_9p_request: (tc, tc_size, rc, rc_cap) => {
       return ninep_request ? ninep_request(tc, tc_size, rc, rc_cap) : -5;
     },
+
+    // pc (ticket #74, TIOCSWINSZ): the hvc driver polls this for a console's
+    // window size, packed (rows<<16)|cols (0 = unset), read straight from the
+    // shared winsize array the main thread writes via set_winsize.
+    wasm_driver_hvc_winsize: (vtermno) => (winsizes ? Atomics.load(winsizes, vtermno | 0) : 0),
   };
 
   /// Callbacks from the main thread.
@@ -323,6 +331,9 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
       // wasm_driver_9p_request drives ring.clientRequest → the JS 9P server.
       if (message.ninep_ring) {
         ninep_request = makeWasm9pRequest({ memory, ring: Ring.attach(message.ninep_ring) });
+      }
+      if (message.winsize_buf) {
+        winsizes = new Int32Array(message.winsize_buf);
       }
 
       if (message.user_executable) {

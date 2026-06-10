@@ -49,6 +49,7 @@
           panes[i].scrollTop = panes[i].scrollHeight;
         });
         window["__send" + i] = (s) => session.write(s);
+        window["__resize" + i] = (cols, rows) => session.resize(cols, rows); // TIOCSWINSZ
       }
       window.__ready = true;
     })().catch((e) => { window.__err = String((e && e.stack) || e); });

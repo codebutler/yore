@@ -17,6 +17,13 @@ import { createIntrinsics } from "./intrinsics.js";
 
 const enc = new TextEncoder();
 
+// Applets that take over the whole terminal (raw mode + alt-screen). For these
+// the shell switches its foreground input to byte-for-byte passthrough so
+// keystrokes — arrows (ESC [ A), ESC, `:`, ^C — reach the program intact, and
+// passes the live window size via the exported COLUMNS/LINES env (#112). Mirrors
+// the ash backend's FULLSCREEN set in sh-session.js.
+const FULLSCREEN = new Set(["vi"]);
+
 /** Adapt a VFS to exec's hook (read whole-file / write+truncate / append /
  * list). The terminal app passes the real js/vfs; tests pass a MemVfs adapter. */
 function defaultVfsHook(vfs) {
@@ -108,6 +115,7 @@ export async function createShell(opts) {
       vfs: vfsHook,
       home: homeFn,
       io: { stdin, stdout: output, stderr: output },
+      tty,
     };
     let status;
     try {
@@ -137,15 +145,36 @@ export async function createShell(opts) {
   let running = true;
   let atPrompt = true;
   let cmdStdin = null;
+  let rawForeground = false; // a full-screen TUI (vi) owns the input right now
+
+  // tty controller handed to exec via ctx: exec calls enterForeground(argv)
+  // when it foregrounds an external command; the shell decides (FULLSCREEN)
+  // whether to flip the input router to raw and returns a restore fn.
+  const tty = {
+    enterForeground(argv) {
+      if (!FULLSCREEN.has(argv[0])) return undefined;
+      rawForeground = true;
+      return () => {
+        rawForeground = false;
+      };
+    },
+  };
 
   const offInput = input.onData((bytes) => {
     if (atPrompt) {
       rl.feed(bytes);
       return;
     }
-    // A foreground command is running: route bytes to its stdin, intercept ^C
-    // (interrupt every running process — v1 is foreground-only, no jobs) and
-    // ^D (EOF on the command's stdin).
+    // A full-screen TUI (vi) is foreground: pass the keystrokes through
+    // byte-for-byte in ONE chunk so multi-byte escape sequences (arrow keys)
+    // stay intact, and don't steal ^C/^D — vi handles those itself.
+    if (rawForeground) {
+      cmdStdin?.write(bytes);
+      return;
+    }
+    // A normal foreground command is running: route bytes to its stdin,
+    // intercept ^C (interrupt every running process — v1 is foreground-only, no
+    // jobs) and ^D (EOF on the command's stdin).
     for (const b of bytes) {
       if (b === 0x03) for (const p of kernel.list?.() ?? []) p.signal("SIGINT");
       else if (b === 0x04) cmdStdin?.end();

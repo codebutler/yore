@@ -41,6 +41,10 @@ self.onmessage = (e) => {
       stdinFd,
       onStdout: (b) => postMessage({ t: "out", b }),
       onStderr: (b) => postMessage({ t: "err", b }),
+      // busybox.wasm's vi poll() shim imports cb.poll_stdin for its ESC-lookahead
+      // (real buffered-readability, not a timeout guess — #112). Harmless for the
+      // other multicall binaries, which don't import it.
+      extraImports: { cb: { poll_stdin: () => client.pollStdin() } },
     });
   } catch (err) {
     console.error("[wasi-worker] runWasi threw:", err);

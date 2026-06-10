@@ -239,7 +239,19 @@ async function execCommand(node, ctx, io) {
     stdout: io.stdout,
     stderr: io.stderr,
   });
-  const code = await proc.wait();
+  // A full-screen TUI (vi) takes over the terminal: ask the tty to switch the
+  // shell's foreground input to raw passthrough (byte-for-byte, no ^C/^D
+  // interception) for the lifetime of the process. `enterForeground` returns a
+  // restore fn when it acted, else undefined; the shell owns the policy of
+  // which argv[0]s are full-screen (exec stays generic). No-op outside the
+  // interactive shell (tests, scripts).
+  const restoreTty = ctx.tty?.enterForeground?.(argv);
+  let code;
+  try {
+    code = await proc.wait();
+  } finally {
+    restoreTty?.();
+  }
   ctx.scope.status = code;
   return code;
 }

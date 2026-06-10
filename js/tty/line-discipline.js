@@ -85,21 +85,47 @@ export class LineDiscipline {
 
   /** Feed input bytes (keystrokes / paste) from the terminal side. */
   write(bytes) {
+    // Raw mode delivers a whole write() as ONE chunk to onRaw rather than
+    // byte-by-byte. A multi-byte escape sequence (an arrow key is ESC [ A)
+    // arrives from the terminal in a single event; keeping it intact means the
+    // program's first read() sees the whole sequence and can tell an arrow from
+    // a lone ESC — the chunk boundary IS the lookahead window the WASI poll()
+    // shim can't provide. Splitting raw input per byte is exactly what degraded
+    // arrows to their component keys (#112). Canonical mode stays per-byte (it
+    // cooks the line, handling Backspace/^U/^W as it goes).
+    if (!this.canonical) return this._raw(bytes);
     for (let i = 0; i < bytes.length; i++) this._byte(bytes[i]);
   }
 
+  /** Raw passthrough. With ISIG off (the vi default) the whole buffer goes to
+   * onRaw in one chunk; with ISIG on, control-char signals are split out and
+   * the byte runs between them are still delivered whole. */
+  _raw(bytes) {
+    const buf = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+    if (!this.isig) {
+      if (buf.length) this._onRaw(buf);
+      return;
+    }
+    let start = 0;
+    for (let i = 0; i < buf.length; i++) {
+      const b = buf[i];
+      if (b !== CC.INTR && b !== CC.SUSP && b !== CC.QUIT) continue;
+      if (i > start) this._onRaw(buf.slice(start, i));
+      if (b === CC.INTR) this._signal("SIGINT", "^C");
+      else if (b === CC.SUSP) this._signal("SIGTSTP", "^Z");
+      else this._signal("SIGQUIT", "^\\");
+      start = i + 1;
+    }
+    if (buf.length > start) this._onRaw(start === 0 ? buf : buf.slice(start));
+  }
+
+  // Canonical-mode byte handler (raw mode is handled whole-buffer in _raw).
   _byte(b) {
-    // Signals fire in either mode when ISIG is set.
+    // Signals fire when ISIG is set (on by default in canonical mode).
     if (this.isig) {
       if (b === CC.INTR) return this._signal("SIGINT", "^C");
       if (b === CC.SUSP) return this._signal("SIGTSTP", "^Z");
       if (b === CC.QUIT) return this._signal("SIGQUIT", "^\\");
-    }
-
-    if (!this.canonical) {
-      // Raw: byte-for-byte to the process, no echo, no buffering.
-      this._onRaw(Uint8Array.of(b));
-      return;
     }
 
     switch (b) {

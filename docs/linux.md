@@ -218,6 +218,18 @@ the toolchain.
   support).
 - The merged stack branches (`claude/linux-9p-1…7`) are stale and can be deleted.
 
+## Known limitations (PoC)
+
+- **No fork-without-exec** — NOMMU has no `vfork`/COW, so shell command
+  *substitution* `$(cmd)`, subshells, and pipes-of-builtins fail with
+  *"vfork() is not implemented yet, use clone() instead!"*. Direct fork+exec
+  (`ls`, `cat`, `tty`, `uname`, external commands) works fine.
+- **Single CPU** — multi-tty pins `maxcpus=1` (Remaining work §1) to dodge the
+  SMP `do_exit` race; no task parallelism.
+- **Console reuse** — closing a Linux window frees its hvc console back to a
+  pool; reopening may land on a console whose shell carries prior state (the
+  shell isn't reset). Fine for a PoC; revisit if it bites.
+
 ## Section map
 
 The `docs/linux.md §N` references scattered through the code resolve to:

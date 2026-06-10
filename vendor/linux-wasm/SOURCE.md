@@ -46,6 +46,12 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`.
 - **`pc-init`** — the initramfs `/init`, which `mount -t 9p -o trans=cb,…`s pc's
   VFS at `/mnt/pc` before dropping into the shell.
+- **`runtime/`** — the JS host that loads the kernel: `kernel-host.js`
+  (main-thread orchestrator: shared `WebAssembly.Memory` + one Web Worker per
+  CPU/task) and `kernel-worker.js` (the per-task worker), **adapted** from
+  linux-wasm's `runtime/linux.js` / `linux-worker.js` (GPL-2.0). pc's additions
+  (marked in-file) thread the SAB 9P ring into each task worker so
+  `wasm_driver_9p_request` reaches our 9P server. `js/linux/boot.js` drives it.
 
 We track upstream `master`/`wasm-7.0` and carry these as a thin patch rather
 than a hard fork; upstreaming `trans_cb` is plausible (their roadmap lists

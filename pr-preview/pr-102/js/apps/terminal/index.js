@@ -65,20 +65,25 @@ async function makeRenderer(kind) {
   return createXtermRenderer();
 }
 
-async function makeTerminalWindow() {
+/** @param {{ sessionFactory?: (o?: any) => Promise<any>, title?: string, app?: string }} [opts] */
+async function makeTerminalWindow({
+  sessionFactory, // undefined → kind-based default (openSession/openShSession)
+  title = "Terminal",
+  app = "terminal",
+} = {}) {
   const win = await mountWindow({
-    app: "terminal",
-    title: "Terminal",
+    app,
+    title,
     width: 720,
     height: 440,
     styles: [xtermSheet, styleSheet],
     body: () => loadTemplate("js/apps/terminal/template.html", "tpl-terminal"),
-    setup: (mountedWin, root) => wireTerminal(mountedWin, root),
+    setup: (mountedWin, root) => wireTerminal(mountedWin, root, sessionFactory),
   });
   return win;
 }
 
-function wireTerminal(win, root) {
+function wireTerminal(win, root, sessionFactory) {
   const tabsEl = root.querySelector(".term-tabs");
   const panes = root.querySelector(".term-panes");
   const newBtn = root.querySelector(".term-newtab");
@@ -224,7 +229,10 @@ function wireTerminal(win, root) {
     renderer.onKey(handleKey);
 
     try {
-      const openFn = kind === "ash" ? openShSession : openSession;
+      // A custom sessionFactory (the Linux app's openLinuxSession, via openWith)
+      // overrides the tab-kind selection; otherwise xterm/ghostty run the JS
+      // shell and ash runs sh.wasm.
+      const openFn = sessionFactory || (kind === "ash" ? openShSession : openSession);
       const session = await openFn({
         winsize: { cols: renderer.cols(), rows: renderer.rows() },
       });
@@ -294,6 +302,15 @@ export function create() {
     showWindowGroup(win);
   }
 
+  // Published intent: open a terminal window backed by a custom TerminalSession
+  // factory (the Linux app passes openLinuxSession). Reached via
+  // loadAppModule("terminal") — never a cross-app import.
+  async function openWith(opts = {}) {
+    const win = await makeTerminalWindow(opts);
+    showWindowGroup(win);
+    return win;
+  }
+
   function hide() {
     for (const w of appWindows("terminal")) {
       if (!w.classList.contains("minimized")) hideWindowGroup(w);
@@ -311,5 +328,5 @@ export function create() {
     }
   }
 
-  return { show, hide, isVisible, onQuit };
+  return { show, hide, isVisible, onQuit, openWith };
 }

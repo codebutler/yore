@@ -11,6 +11,7 @@
 import { loadCoreutils, loadBusybox, makeWorkerBinRunner } from "../../kernel/wasi/coreutils.js";
 import { createSab, createServicer } from "../../kernel/wasi/futex.js";
 import { createModuleWorker } from "../../make-worker.js";
+import { LineDiscipline } from "../../tty/line-discipline.js";
 import * as vfs from "../../vfs/index.js";
 import { createVfsAdapter } from "./vfs-adapter.js";
 
@@ -212,6 +213,31 @@ export async function openShSession(_opts = {}) {
     worker.terminate();
   };
 
+  // Cooked-mode line discipline for the renderer↔ash input path. ash is a raw
+  // stdin reader with no FEATURE_EDITING, so it never echoes; wired straight to
+  // the renderer the user would type blind. The LD echoes keystrokes, handles
+  // Backspace/^U/^W, and delivers whole lines to ash's stdin on Enter. (The JS
+  // shell self-echoes via its own readline; ash relies on the tty for this.)
+  function closeStdin() {
+    stdinEof = true;
+    if (stdinWaiter) {
+      const resolve = stdinWaiter;
+      stdinWaiter = null;
+      resolve(null);
+    }
+  }
+  const ld = new LineDiscipline({
+    onEcho: (b) => emitData(b),
+    onLine: (b) => pushStdin(b),
+    onSignal: (sig) => {
+      // ^C: the LD already echoed "^C" and dropped the partial line; nudge ash to
+      // redraw its prompt with an empty line. (Interrupting a running applet is
+      // future work — a cb_spawn abort.)
+      if (sig === "SIGINT") pushStdin(enc.encode("\n"));
+    },
+    onEof: closeStdin, // ^D on an empty line → ash sees EOF and exits
+  });
+
   worker.postMessage({
     module: shModule,
     sab,
@@ -221,17 +247,13 @@ export async function openShSession(_opts = {}) {
   });
 
   return {
-    write: (bytes) => pushStdin(bytes),
+    write: (bytes) => ld.write(bytes),
     onData,
     resize: (_cols, _rows) => {
       /* ash doesn't track COLUMNS/LINES from outside */
     },
     kill: () => {
-      stdinEof = true;
-      if (stdinWaiter) {
-        stdinWaiter(null);
-        stdinWaiter = null;
-      }
+      closeStdin();
       worker.terminate();
     },
   };

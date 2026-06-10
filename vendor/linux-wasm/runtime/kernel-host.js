@@ -33,6 +33,11 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
   const input_buffers = Object.create(null); // vtermno → ArrayBuffer
   const inbuf = (vt) => input_buffers[vt] || (input_buffers[vt] = new ArrayBuffer(0));
 
+  /// Per-console window size, packed (rows<<16)|cols, shared with the task
+  /// workers so the hvc driver can poll it (wasm_driver_hvc_winsize) and
+  /// __hvc_resize the tty. pc (ticket #74, TIOCSWINSZ). 16 = max hvc consoles.
+  const winsizes = new Int32Array(new SharedArrayBuffer(16 * 4));
+
   const text_decoder = new TextDecoder("utf-8");
   const text_encoder = new TextEncoder();
 
@@ -246,6 +251,7 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
       last_task: last_task,
       runner_name: name,
       ninep_ring: ninep_ring, // ticket #74: shared 9P transport ring (SAB)
+      winsize_buf: winsizes.buffer, // ticket #74: per-console winsize (SAB)
     });
 
     return {
@@ -273,7 +279,14 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
       merged.set(new Uint8Array(old), 0);
       merged.set(key_buffer, old.byteLength);
       input_buffers[vt] = merged.buffer;
-    }
+    },
+
+    // pc (ticket #74, TIOCSWINSZ): record a console's window size; the hvc
+    // driver polls it via wasm_driver_hvc_winsize and __hvc_resize's the tty.
+    set_winsize: (vtermno, cols, rows) => {
+      const packed = (((rows | 0) & 0xffff) << 16) | ((cols | 0) & 0xffff);
+      Atomics.store(winsizes, vtermno | 0, packed);
+    },
   };
 };
 

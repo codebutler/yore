@@ -13,7 +13,7 @@ import * as vfs from "../vfs/index.js";
 
 /**
  * Wrap one boot.js console seam as a V1 TerminalSession.
- * @param {{ write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void }} con
+ * @param {{ write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void }} con
  * @param {{ onKill?: () => void }} [hooks]
  * @returns {{ write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, kill(): void }}
  */
@@ -26,9 +26,12 @@ export function makeConsoleSession(con, hooks = {}) {
     onData(cb) {
       return con.onData(cb);
     },
-    // The hvc console size is fixed for now; TIOCSWINSZ is a follow-up
-    // (a host winsize poll → hvc_resize in a later kernel patch).
-    resize() {},
+    // Propagate the renderer's size to the kernel (TIOCSWINSZ → __hvc_resize):
+    // boot's console seam writes it to the shared winsize array the hvc driver
+    // polls, so the guest tty (and SIGWINCH-aware programs) track the window.
+    resize(cols, rows) {
+      con.resize(cols, rows);
+    },
     kill() {
       if (killed) return;
       killed = true;

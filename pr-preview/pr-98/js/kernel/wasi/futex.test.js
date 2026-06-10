@@ -7,6 +7,10 @@ import {
   decodeRequest,
   encodeResponse,
   decodeResponse,
+  encodeSpawn,
+  decodeSpawn,
+  encodeSpawnResult,
+  decodeSpawnResult,
   createServicer,
   OP,
   DATA_OFFSET,
@@ -69,6 +73,86 @@ describe("futex codec (pure, no worker)", () => {
     encodeResponse(v, { bytes: enc("way too long for eight bytes") });
     expect(decodeResponse(v).status).toBe(ERRNO.EMSGSIZE);
   });
+});
+
+describe("OP.SPAWN codec (pure, no worker)", () => {
+  const mkViews = (dataBytes = 4096) => viewsOf(new ArrayBuffer(DATA_OFFSET + dataBytes));
+
+  // Build a NUL-separated argbuf the same way cb_spawn.c does
+  function makeArgbuf(...args) {
+    const chunks = args.map((a) => new TextEncoder().encode(a + "\0"));
+    const total = chunks.reduce((n, c) => n + c.length, 0);
+    const buf = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) {
+      buf.set(c, off);
+      off += c.length;
+    }
+    return buf;
+  }
+
+  test("encodeSpawn / decodeSpawn round-trips argv", () => {
+    const v = mkViews();
+    const args = ["ls", "-la", "/Home"];
+    const argbuf = makeArgbuf(...args);
+    encodeSpawn(v, argbuf, args.length);
+    expect(v.ctrl[0 + 1]).toBe(OP.SPAWN); // I_OP slot
+    const { argv } = decodeSpawn(v);
+    expect(argv).toEqual(args);
+  });
+
+  test("encodeSpawnResult / decodeSpawnResult round-trips exit code", () => {
+    const v = mkViews();
+    encodeSpawnResult(v, 42);
+    expect(decodeSpawnResult(v)).toBe(42);
+    encodeSpawnResult(v, 0);
+    expect(decodeSpawnResult(v)).toBe(0);
+    encodeSpawnResult(v, 127);
+    expect(decodeSpawnResult(v)).toBe(127);
+  });
+
+  test("over-capacity argbuf throws EMSGSIZE", () => {
+    const v = mkViews(8);
+    const bigBuf = new Uint8Array(16);
+    expect(() => encodeSpawn(v, bigBuf, 1)).toThrow(/EMSGSIZE/);
+  });
+});
+
+describe("OP.SPAWN end-to-end (servicer + Worker + SAB)", () => {
+  test("servicer calls spawn callback and returns exit code to worker", async () => {
+    const sab = createSab(64 * 1024);
+    const mem = MemVfs.from({ Home: { "a.txt": "hello" } });
+    let spawnedArgv = null;
+    const servicer = createServicer(sab, toAsyncVfs(mem), {
+      spawn: async (argv) => {
+        spawnedArgv = argv;
+        return 42; // mock exit code
+      },
+    });
+
+    const worker = new Worker(new URL("./spawn.worker.fixture.js", import.meta.url), {
+      type: "module",
+    });
+
+    const result = await new Promise((resolve, reject) => {
+      worker.onmessage = (e) => {
+        if (e.data === "go") {
+          servicer.service();
+          return;
+        }
+        if (e.data?.error) reject(new Error(e.data.error));
+        if (e.data?.result !== undefined) resolve(e.data.result);
+      };
+      worker.onerror = (e) => reject(e.error ?? new Error(String(e.message ?? e)));
+      worker.postMessage({ sab });
+      worker.postMessage("run");
+    });
+    worker.terminate();
+
+    expect(result.exitCode).toBe(42);
+    expect(result.argv).toEqual(["grep", "-r", "pattern", "/Home"]);
+    expect(spawnedArgv).toEqual(["grep", "-r", "pattern", "/Home"]);
+  }, 10000);
 });
 
 describe("futex bridge end-to-end (real Worker + SAB + Atomics)", () => {

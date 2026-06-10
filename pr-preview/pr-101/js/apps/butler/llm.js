@@ -9,6 +9,7 @@
 // index.js calls streamText(getModel(), …) when it wants to chat.
 
 import { webLLM } from "../../../vendor/web-llm/web-llm.mjs";
+import { createModuleWorker } from "../../make-worker.js";
 
 /** @type {import('../../../vendor/web-llm/web-llm.mjs').webLLM extends (...a:any)=>infer R ? R|null : never} */
 let model = null;
@@ -39,7 +40,7 @@ let worker = /** @type {Worker|null} */ (null);
 
 function ensureWorker() {
   if (worker) return worker;
-  worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+  worker = createModuleWorker(new URL("./worker.js", import.meta.url));
   worker.addEventListener("error", (e) => {
     console.error("[butler] worker error:", e.message ?? e, e);
   });

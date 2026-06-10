@@ -1,0 +1,67 @@
+<template id="tpl-server">
+  <div class="server-body">
+    <div class="server-main">
+      <cb-sidebar class="server-sidebar">
+        <cb-sidebar-section header="">
+          <cb-sidebar-item value="status" active>Status</cb-sidebar-item>
+          <cb-sidebar-item value="store">Live KV</cb-sidebar-item>
+          <cb-sidebar-item value="files">Files</cb-sidebar-item>
+          <cb-sidebar-item value="log">Request Log</cb-sidebar-item>
+        </cb-sidebar-section>
+      </cb-sidebar>
+      <div class="server-views">
+
+        <div class="server-view server-status" data-view="status">
+          <div class="server-serving-row">
+            <span class="server-serving-led" data-on="false"></span>
+            <span class="server-serving-text">Off</span>
+            <button class="server-serving-toggle" type="button">Turn on</button>
+          </div>
+          <div class="server-info">
+            <div class="server-info-row"><span class="server-info-label">Hostname</span><span class="server-info-value server-hostname"></span></div>
+            <div class="server-info-row"><span class="server-info-label">Pubkey</span><span class="server-info-value server-pubkey cb-selectable"></span></div>
+            <div class="server-info-row"><span class="server-info-label">Docroot</span><span class="server-info-value">/Home/Library/Web/Public</span></div>
+          </div>
+          <div class="server-stats">
+            <div class="server-stat"><span class="server-stat-label">Total requests</span><span class="server-stat-value server-stat-total">0</span></div>
+            <div class="server-stat"><span class="server-stat-label">Unique peers</span><span class="server-stat-value server-stat-peers">0</span></div>
+            <div class="server-stat"><span class="server-stat-label">Last request</span><span class="server-stat-value server-stat-last">never</span></div>
+          </div>
+          <div class="server-actions">
+            <button class="server-visit" type="button"><span class="px-icon px-external-link"></span>Visit live site</button>
+          </div>
+        </div>
+
+        <div class="server-view server-store" data-view="store" hidden>
+          <p class="server-banner server-banner-warn">Live data. Visitors interact with this — edits here are visible immediately.</p>
+          <div class="server-store-bar">
+            <button class="server-store-refresh" type="button"><span class="px-icon px-reload"></span>Refresh</button>
+            <button class="server-store-clear" type="button"><span class="px-icon px-trash"></span>Clear all</button>
+          </div>
+          <div class="server-store-content"></div>
+        </div>
+
+        <div class="server-view server-files" data-view="files" hidden>
+          <p class="server-banner">Files served at <code>/Home/Library/Web/Public</code>. Read-only here — publish from Weave.</p>
+          <div class="server-files-bar">
+            <button class="server-files-refresh" type="button"><span class="px-icon px-reload"></span>Refresh</button>
+          </div>
+          <div class="server-files-content"></div>
+        </div>
+
+        <div class="server-view server-log" data-view="log" hidden>
+          <p class="server-banner">Every <code>webReq</code> the host answered — newest first. In-memory only, cleared on reload.</p>
+          <div class="server-log-bar">
+            <button class="server-log-refresh" type="button"><span class="px-icon px-reload"></span>Refresh</button>
+            <button class="server-log-clear" type="button"><span class="px-icon px-trash"></span>Clear log</button>
+          </div>
+          <div class="server-log-content"></div>
+        </div>
+
+      </div>
+    </div>
+    <cb-statusbar class="server-status-bar cb-selectable">
+      <span class="server-statusbar-text"></span>
+    </cb-statusbar>
+  </div>
+</template>

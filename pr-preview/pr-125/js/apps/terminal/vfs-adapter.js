@@ -1,0 +1,110 @@
+// js/apps/terminal/vfs-adapter.js — bridge the desktop VFS (js/vfs, async,
+// IDB-backed, typed records) to the two shapes the terminal engine needs:
+//   • `sync`     — the async SyncVfs (stat/list/read(range)/write(range)/
+//                  truncate/mkdir/remove) the WASI servicer fulfils for the
+//                  coreutils worker (js/kernel/wasi/futex.js).
+//   • `execHook` — exec.js's whole-file vfs hook (read/write/append/list/stat)
+//                  for `>`/`>>`/`<` redirection + glob listing.
+//
+// The VFS isn't a raw byte store — it's typed records — so bytes from coreutils
+// are written as a `file` record (a Blob), and reads go through vfs.readBlob
+// (which abstracts file:/blob:/body: backings). Range writes read-modify-write
+// the whole record (v1: simple + correct; the VFS has no partial-write API).
+
+const TYPE_DIR = "dir";
+const TYPE_FILE = "file";
+
+function vfsError(code, path) {
+  const e = new Error(`${code}: ${path}`);
+  e.code = code;
+  return e;
+}
+
+/** @param {import("../../vfs/index.js")} vfs the js/vfs module */
+export function createVfsAdapter(vfs) {
+  async function readWhole(path) {
+    const blob = await vfs.readBlob(path);
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+  async function readWholeOrEmpty(path) {
+    if (!(await vfs.stat(path))) return null;
+    try {
+      return await readWhole(path);
+    } catch {
+      return new Uint8Array(0);
+    }
+  }
+  async function writeWhole(path, bytes) {
+    if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
+      throw vfsError("EROFS", path);
+    }
+    await vfs.write(path, {
+      type: TYPE_FILE,
+      blob: new Blob([bytes]),
+      mime: "application/octet-stream",
+      size: bytes.length,
+    });
+    return bytes.length;
+  }
+
+  const stat = async (path) => {
+    const r = await vfs.stat(path);
+    if (!r) return null;
+    return { type: r.type === "folder" ? TYPE_DIR : TYPE_FILE, size: r.size ?? 0 };
+  };
+
+  const list = async (path) => {
+    const entries = await vfs.list(path);
+    return entries.map((e) => ({ name: e.name, type: e.type === "folder" ? TYPE_DIR : TYPE_FILE }));
+  };
+
+  const sync = {
+    stat,
+    list,
+    async read(path, offset = 0, length = Infinity) {
+      const buf = await readWhole(path);
+      const end = length === Infinity ? buf.length : Math.min(buf.length, offset + length);
+      return buf.slice(Math.max(0, offset), Math.max(offset, end));
+    },
+    async write(path, offset, bytes) {
+      const cur = (await readWholeOrEmpty(path)) ?? new Uint8Array(0);
+      const end = offset + bytes.length;
+      const out = new Uint8Array(Math.max(cur.length, end));
+      out.set(cur);
+      out.set(bytes, offset);
+      await writeWhole(path, out);
+      return bytes.length;
+    },
+    async truncate(path, size) {
+      const cur = (await readWholeOrEmpty(path)) ?? new Uint8Array(0);
+      const out = new Uint8Array(size);
+      out.set(cur.subarray(0, size));
+      await writeWhole(path, out);
+    },
+    async mkdir(path) {
+      if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
+        throw vfsError("EROFS", path);
+      }
+      await vfs.mkdir(path);
+    },
+    async remove(path) {
+      await vfs.remove(path);
+    },
+  };
+
+  const execHook = {
+    read: (path) => readWhole(path),
+    write: (path, bytes) => writeWhole(path, bytes),
+    async append(path, bytes) {
+      const cur = (await readWholeOrEmpty(path)) ?? new Uint8Array(0);
+      const out = new Uint8Array(cur.length + bytes.length);
+      out.set(cur);
+      out.set(bytes, cur.length);
+      await writeWhole(path, out);
+    },
+    list,
+    stat,
+  };
+
+  return { sync, execHook };
+}

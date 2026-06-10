@@ -15,6 +15,7 @@ import {
 } from "./vfs/index.js";
 import { showProperties } from "./properties-window.js";
 import { creatableFiles } from "./app-registry.js";
+import { candidateAppsFor, openEntryWith } from "./file-opener.js";
 import { glyphForEntry } from "./icon-glyph.js";
 import { createFile } from "./file-creator.js";
 import { startInlineRename } from "./icon-tile.js";
@@ -181,8 +182,25 @@ export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
         }
     : null;
 
+  // "Open With ▸" — only when a secondary handler (an app that declared
+  // this entry under `secondaryOpens`) exists beyond the default. The
+  // submenu lists every candidate, default first ("… (default)"), each
+  // routing through openEntryWith → the app's openFile().
+  const candidates = candidateAppsFor(entry);
+  const openWithItem = candidates.some((c) => !c.isDefault)
+    ? {
+        label: "Open With",
+        items: candidates.map((c) => ({
+          label: c.isDefault ? `${c.label} (default)` : c.label,
+          icon: c.icon,
+          action: () => openEntryWith(c.id, entry),
+        })),
+      }
+    : null;
+
   const items = [
     { label: "Open", action: () => onOpen?.(entry) },
+    ...(openWithItem ? [openWithItem] : []),
     { label: "Quick Look", action: () => openQuickLook(entry) },
     { separator: true },
     { label: "Rename", action: () => renameEntry(entry, root), disabled: !writable || inTrash },

@@ -481,6 +481,17 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
               debugger
               throw WebAssembly.RuntimeError('abort');
             },
+
+            // pc additions (#139 Gate 0.1 — C++ programs in-guest):
+            // * __cpp_exception — wasm-ld links guest programs with -shared
+            //   (dylink), which IMPORTS the C++ wasm-EH exception tag instead
+            //   of defining it. Provide one per task worker; throw/catch
+            //   within a program instance share tag identity. (Exceptions
+            //   never cross instances, so per-worker identity is enough.)
+            // * logAPIs — debug-logging hook referenced by some objects from
+            //   the linux-wasm musl hacks; harmless no-op.
+            __cpp_exception: new WebAssembly.Tag({ parameters: ['i' + arch_bits] }),
+            logAPIs: () => {},
           },
         };
 

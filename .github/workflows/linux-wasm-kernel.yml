@@ -1,33 +1,42 @@
 # Builds vendor/linux-wasm/vmlinux.wasm via build.sh kernel — restoring the
 # patched-LLVM toolchain from the `linux-wasm-toolchain` release cache (#129)
-# — and commits the artifact back to the dispatching branch. Exists because
-# cloud sessions have no gh/GITHUB_TOKEN path to the toolchain cache (the git
-# proxy only speaks git protocol), so the only way a session can rebuild the
-# kernel without a ~2h local LLVM compile is to have CI do it (~20 min).
+# — and commits the artifact back to the pushing branch. Exists because cloud
+# sessions have no gh/GITHUB_TOKEN path to the toolchain cache (the git proxy
+# only speaks git protocol) and the GitHub MCP integration can't dispatch
+# workflows (403), so the only self-service rebuild path from a session is:
+# push a request file, let CI build (~20 min), pull the committed artifact.
 #
-# Manual dispatch only. `drop_patches` (space-separated prefixes, e.g. "0005")
-# deletes matching vendor/linux-wasm/patches/<prefix>* before the build — for
-# A/B diagnosis kernels (used to prove #118's stack-overflow root cause by
-# building the 4K-stack kernel with the stack-end canary). Such variant
-# artifacts are committed with a clearly-marked message; restore the real one
-# with `git checkout <fix-build-sha> -- vendor/linux-wasm/vmlinux.wasm`.
+# Trigger: push (or change) vendor/linux-wasm/.rebuild-request on a claude/**
+# branch. The file's contents are options, one per line:
+#   drop_patches=<space-separated prefixes>   # e.g. drop_patches=0005 —
+#     DELETE matching vendor/linux-wasm/patches/<prefix>* before the build,
+#     for A/B diagnosis kernels (used to prove #118's stack-overflow root
+#     cause by building the 4K-stack kernel with the stack-end canary).
+# Variant artifacts are committed with a clearly-marked message; restore the
+# real one with `git checkout <fix-build-sha> -- vendor/linux-wasm/vmlinux.wasm`.
+# The workflow's own commit is made with GITHUB_TOKEN, which never triggers
+# workflows — no retrigger loop. workflow_dispatch kept for humans.
 name: linux-wasm kernel
 
 on:
   workflow_dispatch:
-    inputs:
-      drop_patches:
-        description: "space-separated patch prefixes to DELETE before building (variant/diagnosis builds)"
-        required: false
-        default: ""
+  push:
+    branches: ["claude/**"]
+    paths: ["vendor/linux-wasm/.rebuild-request"]
 
 permissions:
   contents: write
+
+concurrency:
+  group: linux-wasm-kernel-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # Skip the delete-the-request-file push (file absent → nothing requested).
+    if: ${{ github.event_name == 'workflow_dispatch' || hashFiles('vendor/linux-wasm/.rebuild-request') != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -37,10 +46,19 @@ jobs:
           sudo apt-get install -y git clang lld cmake ninja-build flex bison \
             bc cpio zstd gzip xz-utils python3 rsync
 
-      - name: Drop patches (variant builds only)
-        if: ${{ inputs.drop_patches != '' }}
+      - name: Read rebuild request
+        id: req
         run: |
-          for p in ${{ inputs.drop_patches }}; do
+          drop=""
+          if [ -f vendor/linux-wasm/.rebuild-request ]; then
+            drop="$(sed -n 's/^drop_patches=//p' vendor/linux-wasm/.rebuild-request)"
+          fi
+          echo "drop_patches=$drop" >> "$GITHUB_OUTPUT"
+
+      - name: Drop patches (variant builds only)
+        if: ${{ steps.req.outputs.drop_patches != '' }}
+        run: |
+          for p in ${{ steps.req.outputs.drop_patches }}; do
             rm -v vendor/linux-wasm/patches/"$p"*.patch
           done
 
@@ -50,18 +68,19 @@ jobs:
           LW_WORK: ${{ runner.temp }}/lw
           GITHUB_TOKEN: ${{ github.token }}
 
-      - name: Commit vmlinux.wasm to the dispatching branch
+      - name: Commit vmlinux.wasm to the branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -- vendor/linux-wasm/patches  # undo any drop_patches deletions
+          git rm -q --ignore-unmatch vendor/linux-wasm/.rebuild-request
           git add vendor/linux-wasm/vmlinux.wasm
           if git diff --cached --quiet; then
-            echo "vmlinux.wasm unchanged — nothing to commit"; exit 0
+            echo "nothing to commit"; exit 0
           fi
           suffix=""
-          if [ -n "${{ inputs.drop_patches }}" ]; then
-            suffix=" [VARIANT: without patches ${{ inputs.drop_patches }} — diagnosis build, do not ship]"
+          if [ -n "${{ steps.req.outputs.drop_patches }}" ]; then
+            suffix=" [VARIANT: without patches ${{ steps.req.outputs.drop_patches }} — diagnosis build, do not ship]"
           fi
           git commit -m "build(linux): vmlinux.wasm via CI kernel rebuild$suffix"
           git push origin "HEAD:${{ github.ref_name }}"

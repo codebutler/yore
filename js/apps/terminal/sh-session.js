@@ -4,7 +4,8 @@
 // through the cb.spawn import → OP.SPAWN servicer → makeWorkerBinRunner, the
 // same applet runner the JS shell uses. Pipelines of external commands are
 // routed through cb.spawn_pipeline → OP.SPAWN_PIPELINE → spawnPipeline, which
-// runs stages serially with in-memory pipes (M2b). M2c: terminal input is
+// runs stages concurrently joined by async pipe queues (M5, was serial in
+// M2b). M2c: terminal input is
 // routed to the foreground applet's stdin while a spawn is in flight; ^D / ^C
 // EOF the applet only (ash resumes after the applet exits). Shape: same
 // { write, onData, resize, kill } duplex as openSession() so the terminal
@@ -227,46 +228,35 @@ export async function openShSession(_opts = {}) {
     }
   }
 
-  // M2b/M2c pipeline callback: run all stages serially with in-memory pipes.
-  // The FIRST stage reads from the live terminal (M2c); later stages read the
-  // previous stage's buffered output. stderr from every stage → terminal.
+  // M5 (#106 item 3) pipeline callback: run all stages CONCURRENTLY, each in
+  // its own applet worker, joined by async pipe queues. Stage 0 reads from the
+  // live terminal (M2c); stage N's stdout pushes into stage N+1's stdin queue
+  // (the futex stdin path delivers it chunk-by-chunk as the consumer reads).
+  // Streaming/interactive pipelines (`tail -f log | grep x`, `yes | head`) now
+  // flow instead of hanging on a serial buffer:
+  //   • EOF propagates downstream — a stage's exit EOFs the next stage's stdin.
+  //   • SIGPIPE-ish upstream teardown — when a stage exits, every stage BEFORE
+  //     it is aborted (its writes have nowhere to go), so `yes | head` ends.
+  // Pipeline exit code is the LAST stage's (POSIX, no pipefail). Known limit:
+  // stdout arrives via non-blocking postMessage, so there's no real
+  // backpressure — a producer can outrun its consumer and grow the pipe queue
+  // until a downstream exit aborts it (fine for `yes | head`; pathological for
+  // an infinite producer piped into a slow-but-never-exiting consumer).
   async function spawnPipeline(stages, cwd) {
     const pwd = cwd || DEFAULT_CWD;
     return withForeground(async (q) => {
-      let inputBuf = /** @type {Uint8Array | null} */ (null); // null = live queue for stage 0
-      let exitCode = 0;
+      // pipes[i] carries stage i's stdout → stage i+1's stdin.
+      const pipes = stages.slice(0, -1).map(() => makeSinkQueue());
+      const aborters = stages.map(() => new AbortController());
 
-      for (let i = 0; i < stages.length; i++) {
-        const argv = stages[i];
+      const runs = stages.map((argv, i) => {
         const isLast = i === stages.length - 1;
-
-        // Stage 0: read from the live terminal queue.
-        // Later stages: read from the previous stage's buffered output.
-        let inputOffset = 0;
-        const stdinPipe =
-          inputBuf === null
-            ? { read: () => q.read() }
-            : {
-                read: () => {
-                  if (inputOffset >= /** @type {Uint8Array} */ (inputBuf).length)
-                    return Promise.resolve(null);
-                  // Feed up to 16 KiB at a time so large outputs don't stall.
-                  const chunk = /** @type {Uint8Array} */ (inputBuf).subarray(
-                    inputOffset,
-                    inputOffset + 16384,
-                  );
-                  inputOffset += chunk.length;
-                  return Promise.resolve(chunk);
-                },
-              };
-
-        // Collect this stage's stdout (unless last — last goes direct to terminal).
-        const outputChunks = /** @type {Uint8Array[]} */ ([]);
+        const stdinPipe = i === 0 ? { read: () => q.read() } : { read: () => pipes[i - 1].read() };
         const stdout = isLast
           ? { write: (/** @type {Uint8Array} */ b) => emitData(b) }
           : {
               write: (/** @type {Uint8Array} */ b) =>
-                outputChunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+                pipes[i].push(b instanceof Uint8Array ? b : new Uint8Array(b)),
             };
         const stderr = { write: (/** @type {Uint8Array} */ b) => emitData(b) };
 
@@ -277,27 +267,24 @@ export async function openShSession(_opts = {}) {
           stdin: stdinPipe,
           stdout,
           stderr,
+          signal: aborters[i].signal,
         };
-        try {
-          exitCode = await runner(ctx);
-        } catch (err) {
-          emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
-          exitCode = 1;
-        }
+        return runner(ctx)
+          .catch((err) => {
+            emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
+            return 1;
+          })
+          .then((code) => {
+            // This stage is done: its reader sees EOF, its writers see a
+            // closed pipe (abort = worker.terminate, the same path as ^C).
+            if (!isLast) pipes[i].eof();
+            for (let j = 0; j < i; j++) aborters[j].abort();
+            return code;
+          });
+      });
 
-        if (!isLast) {
-          // Merge collected chunks into one buffer for the next stage's stdin.
-          const totalLen = outputChunks.reduce((s, c) => s + c.length, 0);
-          inputBuf = new Uint8Array(totalLen);
-          let off = 0;
-          for (const c of outputChunks) {
-            inputBuf.set(c, off);
-            off += c.length;
-          }
-        }
-      }
-
-      return exitCode;
+      const codes = await Promise.all(runs);
+      return codes[codes.length - 1];
     });
   }
 

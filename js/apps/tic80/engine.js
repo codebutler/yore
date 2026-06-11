@@ -141,7 +141,7 @@ function makeBridge(inst) {
       if (!rel) return;
       try {
         rmrf(inst.FS, abs(rel));
-        for (const key of [...inst.snapshot.keys()]) {
+        for (const key of inst.snapshot.keys()) {
           if (key === rel || key.startsWith(rel + "/")) inst.snapshot.delete(key);
         }
       } catch (e) {

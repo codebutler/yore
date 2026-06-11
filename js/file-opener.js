@@ -31,12 +31,33 @@ import { APPS, openApp, loadAppModule } from "./app-registry.js";
 import { stat as vfsStat, resolveAlias } from "./vfs/index.js";
 import { alertDialog } from "./dialog.js";
 import { appHandlesAsSecondary } from "./file-handlers.js";
-import { ARCHIVE_EXTS } from "./apps/archiver/manifest.js";
-import { ROM_EXTS } from "./apps/retro/manifest.js";
 
 function appForType(type) {
   for (const [id, app] of Object.entries(APPS)) {
     if (Array.isArray(app.opens) && app.opens.includes(type)) return id;
+  }
+  return null;
+}
+
+// Default opener for a `file` entry — discovered from app manifests'
+// `openMimes` / `openExts` lists (registration order wins on overlap),
+// so adding a handler app means touching its manifest only. Mime
+// matches outrank extension matches: a mime is asserted by whatever
+// produced the file, a name is just a name.
+function appForMime(mime) {
+  if (!mime) return null;
+  for (const [id, app] of Object.entries(APPS)) {
+    if (Array.isArray(app.openMimes) && app.openMimes.includes(mime)) return id;
+  }
+  return null;
+}
+
+function appForExt(fileName) {
+  const lower = fileName.toLowerCase();
+  for (const [id, app] of Object.entries(APPS)) {
+    if (Array.isArray(app.openExts) && app.openExts.some((ext) => lower.endsWith("." + ext))) {
+      return id;
+    }
   }
   return null;
 }
@@ -51,25 +72,10 @@ function defaultAppFor(entry) {
   if (entry.type === "file") {
     if (entry.creator && APPS[entry.creator]) return entry.creator;
     const fileName = entry.origName || entry.name || "";
-    const isPdf = entry.mime === "application/pdf" || /\.pdf$/i.test(fileName);
-    if (isPdf) return "viewer";
-    // DOS executables → DOSBox (mounts onto C: and runs). Archives (.zip)
-    // are NOT auto-routed — DOSBox can still open them, but only as an
-    // "Open With" secondary handler (see its manifest's secondaryOpens),
-    // not the default for every zip.
-    const isDos = /\.(exe|com|bat)$/i.test(fileName);
-    if (isDos) return "dosbox";
-    // Disc images mount as removable volumes (see the .iso branch in
-    // openEntry), not via a file-handler app — Archiver remains an
-    // "Open With ▸" secondary for browse/extract.
-    if (/\.iso$/i.test(fileName)) return null;
-    // Archives (.zip/.rar/.7z/.tar.gz/…) → Archiver, which browses and
-    // extracts them. Matched on the trailing extension.
-    const lower = fileName.toLowerCase();
-    if (ARCHIVE_EXTS.some((ext) => lower.endsWith("." + ext))) return "archiver";
-    // Console ROMs (.nes/.sfc/.gb/.gba/…) → Retro, the multi-system emulator.
-    if (ROM_EXTS.some((ext) => lower.endsWith("." + ext))) return "retro";
-    return null;
+    // No app claims .iso as default — disc images mount as removable
+    // volumes (the isIsoEntry branch in openEntry); Archiver lists it
+    // in secondaryOpens only.
+    return appForMime(entry.mime) || appForExt(fileName);
   }
   if (entry.creator && APPS[entry.creator]) return entry.creator;
   return appForType(entry.type);

@@ -12,6 +12,8 @@ export const manifest = {
   // Secondary handler for .zip archives: openFile extracts onto C: and
   // drops to the prompt. Not a default opener (zips otherwise download) —
   // surfaced via the "Open With ▸" context-menu submenu. See #114.
+  // DOS executables auto-route here (mounted onto C: and run).
+  openExts: ["exe", "com", "bat"],
   secondaryOpens: [{ type: "file", ext: ["zip"] }],
   module: () => import("./index.js"),
 };

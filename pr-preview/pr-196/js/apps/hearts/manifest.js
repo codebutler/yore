@@ -1,9 +1,0 @@
-export const manifest = {
-  label: "Hearts",
-  kind: "app",
-  category: "game",
-  icon: "px-heart",
-  description: "Hearts card game.",
-  keywords: ["hearts", "cards", "trick-taking", "card game", "game"],
-  module: () => import("./index.js"),
-};

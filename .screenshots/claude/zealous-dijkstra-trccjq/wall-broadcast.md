@@ -5,7 +5,7 @@
 old image had no `/tmp` either — note the `can't open '/tmp/m'` error). In
 *after*, `who` lists the root sessions getty→login recorded on every hvc line,
 and the `wall` broadcast from the left terminal lands in the right one.
-**Area:** vendor/linux-wasm/ (patches/musl/0001-utmp-file-backed.patch, pc-init,
+**Area:** vendor/linux-wasm/ (patches/musl/0002-utmp-file-backed.patch, pc-init,
 initramfs.cpio.gz rebuild), scripts/linux-demo/wall.mjs
 **Used in:** branch `claude/zealous-dijkstra-trccjq` · commit 4490d962
 **Captured:** 2026-06-11

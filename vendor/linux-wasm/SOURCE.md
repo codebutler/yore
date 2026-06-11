@@ -69,9 +69,21 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   remains; tracked in our issue #118, not upstreamed.)
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
-  shells. (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them
+  shells, plus `CONFIG_FILE_LOCKING` (flock/fcntl — sqlite et al; off in the base
+  tinyconfig). (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them
   for reference.)
-- **`patches/musl/0001-utmp-file-backed.patch`** — a real, file-backed
+- **`patches/musl/0001-clone-varargs-tls-ctid.patch`** — fixes musl's
+  `clone()`/`__clone()` wrappers (the linux-wasm musl patch added them because
+  wasm can't call variadic asm): the variadic tail `(parent_tid, tls, child_tid)`
+  was only consumed under `CLONE_CHILD_SETTID`, so pthread_create's flag set
+  (`CLONE_SETTLS|CLONE_CHILD_CLEARTID`) silently dropped tls+ctid — every
+  pthread ran with TP=0 (its exit `exit(0)`'d the whole process via
+  `__pthread_exit`'s lone-thread check) and joins never woke (NULL ctid = no
+  CLEARTID futex wake). Now consumed positionally, gated on the flags that
+  reference each position. Applied idempotently by `build.sh` after
+  `fetch-musl`; rebuilding musl rebuilds the sysroot `libc.a` AND BusyBox/the
+  initramfs.
+- **`patches/musl/0002-utmp-file-backed.patch`** — a real, file-backed
   utmp/utmpx for musl. Upstream musl *deliberately* stubs the whole utmp API
   (every `getutxent()` returns NULL; `_PATH_UTMP` is `/dev/null/utmp`), which
   made BusyBox `wall`/`who`/`w`/`users`/`last` silent no-ops in the guest. The
@@ -84,7 +96,7 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   `/var/run/utmp` / `/var/log/wtmp`. Locking is best-effort `flock()`; the
   guest is single-user/single-CPU. `build.sh` applies it idempotently on top of
   the harness's own musl wasm patch (`fetch-musl` step).
-- **`patches/musl/0002-setxid-exact-syscall-arity.patch`** — musl's `__setxid()`
+- **`patches/musl/0003-setxid-exact-syscall-arity.patch`** — musl's `__setxid()`
   issues every set*id syscall through one generic 3-argument invocation
   (`__syscall(nr, id, eid, sid)`). On wasm, syscalls are **typed indirect
   calls** into the kernel's table — invoking 1-arg `sys_setuid`/`sys_setgid`
@@ -120,10 +132,11 @@ driver support).
 ## Verified
 
 Building the committed artifacts (2026-06-10; `vmlinux.wasm` rebuilt for the
-`patches/0004` single-CPU pin and the `patches/0001` per-connection `cid`;
-`initramfs.cpio.gz` rebuilt again the same day for the utmp userspace —
-musl `patches/musl/0001` + the getty/login `pc-init`, kernel untouched)
-confirmed end-to-end:
+`patches/0004` single-CPU pin, the `patches/0001` per-connection `cid`, and
+`CONFIG_FILE_LOCKING`; `initramfs.cpio.gz` + the musl sysroot rebuilt
+2026-06-11 with all three `patches/musl/` patches — clone varargs/tls/ctid,
+file-backed utmp, exact-arity set*id — plus the getty/login/syslogd `pc-init`;
+kernel binary unchanged from main's) confirmed end-to-end:
 
 - the patched LLVM 18 builds from source;
 - `net/9p/trans_cb.o` **compiles** against the real Linux 7.0 9P API and is a

@@ -67,10 +67,7 @@ export async function openSession(opts = {}) {
   return {
     write: (bytes) => input.write(bytes),
     onData: (cb) => output.onData(cb),
-    resize: (cols, rows) => {
-      shell.scope.vars.COLUMNS = String(cols);
-      shell.scope.vars.LINES = String(rows);
-    },
+    resize: (cols, rows) => shell.resize(cols, rows),
     kill: () => shell.stop(),
     shell,
   };

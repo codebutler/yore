@@ -1653,7 +1653,7 @@ The work spans these PRs off `main`:
 | **#94** | `grep`/`sed`/`awk` → `vendor/busybox/busybox.wasm` (multicall, mounted on `/bin`) | ✅ shipped |
 | **#95** | `js/make-worker.js` — module workers that load under `coi-serviceworker` COEP | ✅ shipped |
 | **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4 shipped |
-| `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112). `SIGWINCH` resize-mid-edit still deferred |
+| `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
 
@@ -1801,8 +1801,10 @@ non-obvious one.
 **`busybox.wasm`** (not `sh.wasm` — it's a text-tool applet alongside
 grep/sed/awk), enabling `FEATURE_VI_COLON` / `SEARCH` / `YANKMARK` / `DOT_CMD`
 (the `:`-commands, `/`-search, yank-put, and `.`-repeat that make it a usable
-editor). `FEATURE_VI_USE_SIGNALS` and `WIN_RESIZE` stay **off** — WASI has no
-signals, and vi falls back to the `COLUMNS`/`LINES` env the host injects. One
+editor) plus `FEATURE_VI_WIN_RESIZE` (#119 — the live re-query path; see
+"Resize-mid-edit" below). `FEATURE_VI_USE_SIGNALS` stays **off** — WASI has no
+signals, and vi doesn't need them for reflow (refresh() handles the no-SIGWINCH
+case itself). One
 build wrinkle: turning `vi` on pulls in new kconfig sub-symbols, and BusyBox's
 `silentoldconfig` *prompts* for those — which dies on the build's redirected
 stdin. The fix is a two-pass `yes "" | make oldconfig` (each pass in a
@@ -1818,9 +1820,12 @@ keystrokes reach vi byte-for-byte with no echo or line-cooking, and the cooked
 prompt + line editing come back on exit. The discipline grew an **`onRaw`**
 callback that routes those raw bytes to the same M2c "current sink" the cooked
 path uses (`onRaw: (b) => currentSink.push(b)`). The child env gains `TERM=xterm`
-plus `COLUMNS`/`LINES` taken from the live `winCols`/`winRows` (§7.3 — WASI has no
-`TIOCGWINSZ`, so the size travels in env); the session's `resize(cols, rows)`
-keeps those current for the *next* spawn (there's no mid-edit `SIGWINCH` yet).
+but deliberately **without** `COLUMNS`/`LINES` — BusyBox's
+`get_terminal_width_height` prefers the env over a *successful* ioctl
+(`wh_helper`'s documented env-override), so passing them would pin vi to the
+launch-time size; vi reads its size live via the `cb.get_winsize` bridge instead
+("Resize-mid-edit" below, #119). Ordinary spawns keep `COLUMNS`/`LINES` (§7.3 —
+they're `ls`'s only width source under WASI).
 
 **The `poll()` shim** (`vendor/busybox/wasi-compat/wasi_vi_stubs.c`) is the subtle
 part. vi doesn't simply `read()` stdin — it reads one byte at a time and gates
@@ -1881,11 +1886,47 @@ env (refreshed by the session's `resize`). On exit the router reverts and the
 cooked prompt returns. Renderer-agnostic: verified in the xterm.js, Ghostty, and
 ash tabs.
 
-**Follow-up** (not blocking): `SIGWINCH` resize-mid-edit — vi is built with
-`WIN_RESIZE`/`USE_SIGNALS` off and reads `COLUMNS`/`LINES` once at launch, so
-resizing the window while vi is open doesn't reflow until relaunch. Closing that
-needs a vi rebuild (re-query path) + a WASI winsize/signal delivery mechanism.
-Working notes: `docs/terminal-vi-plan.md`.
+**Resize-mid-edit** (#119, the former follow-up — ✅ shipped). Resizing the
+window while vi is open now reflows live, with **no signals**. The trick is that
+BusyBox vi already has an explicit no-`SIGWINCH` path: with
+`FEATURE_VI_WIN_RESIZE` on, `refresh()` re-queries the size on **every repaint**
+(`vi.c` — "update screen memory since SIGWINCH won't have done it" — does
+`new_screen()` + full-screen redraw when it changed), so all the substrate has to
+provide is (a) a truthful `ioctl(TIOCGWINSZ)` and (b) a reason for vi to repaint.
+Two pieces:
+
+- **`ioctl(TIOCGWINSZ)` → `cb.get_winsize`** (`wasi_vi_stubs.c`, busybox.wasm
+  only). wasi-libc's `ioctl` fails `ENOTTY` for everything (WASI has no ioctl
+  syscall); the shim defines a strong `ioctl` that answers `TIOCGWINSZ` from a
+  new host import, serviced over the futex SAB as **`OP.GET_WINSIZE`** (packed
+  `(cols<<16)|rows`; 0 = host has no winsize → `ENOTTY` → env fallback, the
+  pre-#119 behavior). The live size getter rides `ctx.winsize` — a
+  `() => ({cols, rows})` the session passes through `makeWorkerBinRunner` to
+  `createServicer` (ash tab: `winCols`/`winRows` in `sh-session.js`; JS-shell
+  tab: the shell's `COLUMNS`/`LINES` scope vars via `kernel.spawn`'s
+  `spec.winsize`). **Gotcha:** the `COLUMNS`/`LINES` env must NOT be passed to a
+  full-screen spawn — `wh_helper` (libbb) prefers the env over a successful
+  ioctl, which silently pins the launch-time size; both shells strip them for
+  `FULLSCREEN` argv (the JS shell via `tty.isFullscreen` in `exec.js`).
+- **NUL wake-up.** Between keystrokes vi is parked in a blocking stdin read
+  (futex `OP.READ_STDIN`), so a resize alone wouldn't repaint until the next
+  key. Both backends' `resize(cols, rows)` therefore inject a **NUL byte** into
+  the foreground TUI's stdin (ash tab: `currentSink.push` when
+  `fullscreenForeground`; JS-shell tab: `shell.resize` → `cmdStdin.write` when
+  `rawForeground`). NUL is a no-op key in every vi mode (command mode:
+  `case 0x00: ignore`; insert/replace: the `1 <= c || Isprint(c)` gate drops
+  it), so vi wakes, ignores the key, and its post-key `refresh()` re-queries →
+  immediate reflow of wrapping, `~` column, and status line.
+
+One vi source patch rides the busybox.wasm build
+(`wasi-compat/vi-win-resize.patch`): the no-SIGWINCH resize branch resets
+`last_status_cksum` so the status line is re-emitted at the new bottom row —
+upstream only forces that from the SIGWINCH handler (`redraw(TRUE)`), which a
+signal-less host never runs, leaving the bottom row blank after a reflow.
+
+`sh.wasm` + `coreutils.wasm` stay byte-identical; only `busybox.wasm` changed
+(it now imports `cb.get_winsize` alongside `cb.poll_stdin` — `build.sh`'s import
+sanity check allows exactly those two). Working notes: `docs/terminal-vi-plan.md`.
 
 Provenance + reproduce steps live in `vendor/busybox/SOURCE.md` (both BusyBox
 binaries, incl. the `vi` poll shim) and `vendor/coreutils/SOURCE.md` (uutils); the

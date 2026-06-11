@@ -278,6 +278,30 @@ describe("OP.SPAWN_PIPELINE end-to-end (servicer + Worker + SAB)", () => {
   }, 10000);
 });
 
+describe("OP.GET_WINSIZE (servicer, no worker)", () => {
+  // Drive the servicer directly: encode the request into the SAB, service it,
+  // decode the response — no Atomics.wait involved on this side.
+  const roundTrip = async (servicerOpts) => {
+    const sab = createSab(256);
+    const v = viewsOf(sab);
+    const servicer = createServicer(sab, toAsyncVfs(new MemVfs()), servicerOpts);
+    encodeRequest(v, OP.GET_WINSIZE, { argLen: 0 });
+    await servicer.service();
+    return decodeResponse(v).wrote;
+  };
+
+  test("returns the live size packed (cols<<16)|rows", async () => {
+    let size = { cols: 120, rows: 40 };
+    const packed = await roundTrip({ winsize: () => size });
+    expect(packed >> 16).toBe(120);
+    expect(packed & 0xffff).toBe(40);
+  });
+
+  test("returns 0 when the host has no winsize callback", async () => {
+    expect(await roundTrip({})).toBe(0);
+  });
+});
+
 describe("futex bridge end-to-end (real Worker + SAB + Atomics)", () => {
   test("a worker drives a live, lazy SyncVfs over the async backing", async () => {
     const sab = createSab(64 * 1024);

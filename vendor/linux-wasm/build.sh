@@ -97,10 +97,12 @@ MK=(make -C "$KSRC" "O=$KBUILD" ARCH=wasm "LLVM=$LW/tools/fake-llvm/"
 mkdir -p "$KBUILD"
 "${MK[@]}" "${VARIANT}_defconfig"
 # Enable 9P + our host-callback transport, plus devtmpfs for /dev/hvcN (the
-# multi-tty consoles), on top of the known-good defconfig.
+# multi-tty consoles), plus POSIX file locking (flock/fcntl — sqlite et al;
+# the base tinyconfig has it off), on top of the known-good defconfig.
 "$KSRC/scripts/config" --file "$KBUILD/.config" \
 	--enable CONFIG_NET --enable CONFIG_NET_9P --enable CONFIG_NET_9P_CB --enable CONFIG_9P_FS \
-	--enable CONFIG_DEVTMPFS --enable CONFIG_DEVTMPFS_MOUNT
+	--enable CONFIG_DEVTMPFS --enable CONFIG_DEVTMPFS_MOUNT \
+	--enable CONFIG_FILE_LOCKING
 "${MK[@]}" olddefconfig
 "${MK[@]}" -j"$JOBS" vmlinux
 "${MK[@]}" headers_install
@@ -108,13 +110,16 @@ mkdir -p "$INSTK/include"
 cp -R "$KBUILD/usr/include/." "$INSTK/include"
 cp "$KBUILD/vmlinux" "$INSTK/vmlinux.wasm"
 
-# 4. musl (upstream URL works), plus pc's patches on top of the harness's
-# wasm patch: 0001 file-backed utmp/utmpx (musl stubs it out by design), so
-# BusyBox getty/login can record console sessions and wall/who/w/last see
-# them; 0002 exact-arity set*id syscalls (musl's generic 3-arg __setxid
-# invocation is a typed-call signature mismatch on wasm → kernel trap).
-# Per-patch reverse-check is safe here because these patches touch disjoint
-# files (unlike the kernel set above).
+# 4. musl (upstream URL works) + pc's musl patches (patches/musl/), layered
+# on top of the harness's own wasm patch:
+#   0001 clone varargs/tls/ctid — pthread_create's tls+ctid reach the kernel
+#        (without it every pthread runs with TP=0 and exits/hangs the process)
+#   0002 file-backed utmp/utmpx — musl stubs the API by design; BusyBox
+#        getty/login record console sessions, wall/who/w/last read them
+#   0003 exact-arity set*id — musl's generic 3-arg __setxid invocation is a
+#        typed-call signature mismatch on wasm → kernel trap ("Aiee" panic)
+# Per-patch reverse-check is safe here because the three touch disjoint files
+# (unlike the kernel set above).
 if [ ! -d "$LW_WORKSPACE/src/musl/.git" ]; then
 	"$SH" fetch-musl
 fi

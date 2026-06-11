@@ -65,6 +65,7 @@ export const OP = {
   SPAWN_REDIRECT: 11, // spawn with file redirections (M3a, cb_spawn_redirect)
   SPAWN_CAPTURE: 12, // spawn and capture stdout into SAB data region (M3b, cb_spawn_capture)
   POLL_STDIN: 13, // non-blocking "is stdin readable right now?" (vi ESC-lookahead, #112)
+  GET_WINSIZE: 14, // live tty window size, packed (cols<<16)|rows (vi TIOCGWINSZ, #119)
 };
 
 /** Default data region: 1 MiB — comfortably larger than any single fd_read
@@ -478,6 +479,21 @@ export class SyncVfsClient {
   }
 
   /**
+   * Live tty window size. vi's ioctl(TIOCGWINSZ) shim calls this so its
+   * FEATURE_VI_WIN_RESIZE re-query (run by refresh() after every key) sees the
+   * CURRENT terminal size, not the launch-time COLUMNS/LINES env (#119).
+   * @returns {number} packed (cols << 16) | rows, or 0 when the host has no
+   *   winsize (non-tty spawn) — the C side then falls back to the env.
+   */
+  getWinsize() {
+    encodeRequest(this._v, OP.GET_WINSIZE, { argLen: 0 });
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    return decodeResponse(this._v).wrote;
+  }
+
+  /**
    * Blocking spawn: write the argbuf + argc into the SAB, hand off to the
    * servicer, wait for the exit code. Called from the cb.spawn wasm import in
    * the sh-worker (M2 #91 option B). Returns the exit code (0..255).
@@ -575,6 +591,7 @@ export class SyncVfsClient {
  * }} vfs  async (promise-returning) SyncVfs-shaped backing
  * @param {{
  *   stdin?: () => Promise<Uint8Array|null>,
+ *   winsize?: () => { cols: number, rows: number },
  *   spawn?: (argv: string[]) => Promise<number>,
  *   spawnPipeline?: (stages: string[][]) => Promise<number>,
  *   spawnRedirect?: (argv: string[], redirs: Array<{fd:number,op:number,path:string}>) => Promise<number>,
@@ -584,10 +601,12 @@ export class SyncVfsClient {
  *   `spawnRedirect(argv, redirs)` runs with VFS file redirections.
  *   `spawnCapture(argv)` captures stdout into a Uint8Array (null = not found).
  *   All spawn variants resolve to the exit code (or captured bytes for capture).
+ *   `winsize()` returns the LIVE tty size for OP.GET_WINSIZE (vi reflow, #119).
  */
 export function createServicer(sab, vfs, opts = {}) {
   const v = viewsOf(sab);
   const readStdin = opts.stdin;
+  const getWinsize = opts.winsize;
   const doSpawn = opts.spawn;
   const doSpawnPipeline = opts.spawnPipeline;
   const doSpawnRedirect = opts.spawnRedirect;
@@ -627,6 +646,14 @@ export function createServicer(sab, vfs, opts = {}) {
           // leaves stdinBuf empty → not readable → taken as ESC. EOF counts as
           // readable (the follow-up read returns EOF and vi handles it).
           result = { wrote: stdinBuf.length > 0 || stdinEof ? 1 : 0 };
+          break;
+        }
+        case OP.GET_WINSIZE: {
+          // Live tty winsize for vi's TIOCGWINSZ shim (#119): packed
+          // (cols<<16)|rows; 0 when the host has no winsize callback (non-tty
+          // spawn) so the C side falls back to the COLUMNS/LINES env.
+          const ws = getWinsize ? getWinsize() : null;
+          result = { wrote: ws ? (((ws.cols & 0xffff) << 16) | (ws.rows & 0xffff)) >>> 0 : 0 };
           break;
         }
         case OP.STAT:

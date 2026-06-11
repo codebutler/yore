@@ -1,5 +1,0 @@
-{
-  "packages": ["mespeak"],
-  "expects": ["speakToWav"],
-  "tsNoCheck": true
-}

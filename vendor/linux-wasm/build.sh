@@ -29,6 +29,11 @@
 #                    sysroot (built if missing). Installs to
 #                    $LW_WORK/ws/install/cxx-$VARIANT; nothing is committed —
 #                    guest programs (scripts/linux-demo/cbcpp/) link against it.
+#   llvm-src       — just ensure the pinned LLVM *source* tree exists in the
+#                    workspace (restore the llvm-src release asset, else
+#                    depth-1 fetch; with LW_UPLOAD_LLVM_SRC=1, upload it back
+#                    so the cache self-populates). cxx needs it; the toolchain
+#                    cache asset holds only the install tree, not source.
 #   toolchain-key  — print the toolchain cache asset name (used by CI).
 #
 # ── Toolchain cache (issue #129) ──────────────────────────────────────────────
@@ -46,6 +51,12 @@
 #      never silently sinks ~2h into compiling LLVM.
 # The asset name is keyed by the pinned LLVM commit (LLVM_REF), so moving the
 # pin self-invalidates the cache (re-run the workflow to repopulate).
+#
+# The toolchain cache holds ONLY the install tree — not the LLVM source, which
+# the `cxx` runtimes build needs. The source is cached on the same release as
+# `llvm-src-<sha12>.tar.zst` (also keyed by LLVM_REF); ensure_llvm_src restores
+# it, falls back to a depth-1 fetch of the pinned commit, and (in CI, with
+# LW_UPLOAD_LLVM_SRC=1) re-uploads it on a miss so the cache self-populates.
 #
 # ── Prerequisites (NOT in the default cloud container) ───────────────────────
 #   apt-get update && apt-get install -y \
@@ -110,12 +121,16 @@ ensure_harness() {
 	fi
 }
 
-# Try to fetch the prebuilt toolchain release asset. Returns non-zero (without
-# failing the script) when no credential path / asset is available.
-download_toolchain() {
-	local asset tmp
-	asset="$(toolchain_asset)"
-	tmp="$WORK/$asset"
+# The pinned LLVM *source* cache asset (the toolchain asset above holds only
+# the install tree — see ensure_llvm_src). Arch-independent.
+llvm_src_asset() {
+	echo "llvm-src-${LLVM_REF:0:12}.tar.zst"
+}
+
+# Fetch a `linux-wasm-toolchain` release asset into $2. Returns non-zero
+# (without failing the script) when no credential path / asset is available.
+download_release_asset() {
+	local asset="$1" tmp="$2"
 	if [ ! -s "$tmp" ]; then
 		if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
 			gh release download "$TOOLCHAIN_TAG" --repo "$TOOLCHAIN_REPO" \
@@ -139,10 +154,18 @@ download_toolchain() {
 				        f.write(chunk)
 			PY
 		else
-			echo "build.sh: no gh/GITHUB_TOKEN — can't fetch the toolchain cache" >&2
+			echo "build.sh: no gh/GITHUB_TOKEN — can't fetch release asset $asset" >&2
 			return 1
 		fi
 	fi
+	[ -s "$tmp" ]
+}
+
+download_toolchain() {
+	local asset tmp
+	asset="$(toolchain_asset)"
+	tmp="$WORK/$asset"
+	download_release_asset "$asset" "$tmp" || return 1
 	mkdir -p "$LW_WORKSPACE/install"
 	tar --use-compress-program=unzstd -xf "$tmp" -C "$LW_WORKSPACE/install"
 	[ -x "$LW_WORKSPACE/install/llvm/bin/clang" ]
@@ -307,14 +330,33 @@ build_userspace() {
 
 # The pinned LLVM source tree — present after a from-source toolchain build,
 # but NOT after a release-cache restore (the cache holds only the install
-# tree). The runtimes build (build_cxx) needs the source; fetch the exact
-# pinned commit at depth 1, same shape as ensure_kernel_src.
+# tree). The runtimes build (build_cxx) needs the source. Restore order:
+#   1. an existing tree in the workspace
+#   2. the `llvm-src-<sha12>.tar.zst` release asset (same rolling release as
+#      the toolchain, same credential paths, keyed by LLVM_REF so it
+#      self-invalidates with the pin)
+#   3. a depth-1 fetch of the exact pinned commit (same shape as
+#      ensure_kernel_src) — and, with LW_UPLOAD_LLVM_SRC=1 (set by the CI
+#      workflows), pack the pristine checkout and upload it as that asset so
+#      the cache self-populates on the next miss.
 ensure_llvm_src() {
 	local LSRC="$LW_WORKSPACE/src/llvm"
 	if [ -d "$LSRC/.git" ] || [ -d "$LSRC/runtimes" ]; then
 		ensure_llvm_patches
 		return 0
 	fi
+	local asset tmp
+	asset="$(llvm_src_asset)"
+	tmp="$WORK/$asset"
+	if download_release_asset "$asset" "$tmp" 2>/dev/null; then
+		echo "build.sh: llvm source restored from release cache ($asset)" >&2
+		mkdir -p "$LSRC"
+		tar --use-compress-program=unzstd -xf "$tmp" -C "$LSRC"
+		[ -d "$LSRC/runtimes" ] || { echo "build.sh: bad llvm source asset" >&2; exit 1; }
+		ensure_llvm_patches
+		return 0
+	fi
+	echo "build.sh: no llvm source cache — depth-1 fetch of the pinned commit" >&2
 	mkdir -p "$LSRC"
 	git -C "$LSRC" init -q
 	git -C "$LSRC" remote add origin "https://github.com/joelseverin/llvm.git"
@@ -325,6 +367,15 @@ ensure_llvm_src() {
 	done
 	git -C "$LSRC" checkout -q FETCH_HEAD \
 		|| { echo "build.sh: llvm source fetch/checkout failed after retries" >&2; exit 1; }
+	# Self-populate the cache (pristine pinned tree — `git archive` ignores any
+	# working-tree patches, so restores are patch-state-independent; pc's
+	# patches/llvm/ re-apply on every restore via ensure_llvm_patches).
+	if [ "${LW_UPLOAD_LLVM_SRC:-}" = "1" ] && command -v gh >/dev/null 2>&1; then
+		echo "build.sh: packing + uploading $asset to the $TOOLCHAIN_TAG release" >&2
+		git -C "$LSRC" archive --format=tar FETCH_HEAD | zstd -T0 -8 -o "$tmp" -f
+		gh release upload "$TOOLCHAIN_TAG" "$tmp" --repo "$TOOLCHAIN_REPO" --clobber \
+			|| echo "build.sh: WARN — llvm source upload failed (cache stays cold)" >&2
+	fi
 	ensure_llvm_patches
 }
 
@@ -446,6 +497,10 @@ case "$CMD" in
 		build_cxx
 		echo "Built: \$LW_WORK/ws/install/cxx-$VARIANT (libunwind+libc++abi+libc++ for wasm32-linux-musl)"
 		;;
+	llvm-src)
+		ensure_llvm_src
+		echo "LLVM source ready: \$LW_WORK/ws/src/llvm (pin ${LLVM_REF:0:12})"
+		;;
 	initramfs)
 		repack_initramfs
 		echo "Repacked: vendor/linux-wasm/initramfs.cpio.gz (variant=$VARIANT)"
@@ -457,7 +512,7 @@ case "$CMD" in
 		echo "Built: vendor/linux-wasm/{vmlinux.wasm,initramfs.cpio.gz} (variant=$VARIANT)"
 		;;
 	*)
-		echo "usage: build.sh [all|toolchain|kernel|userspace|initramfs|cxx|toolchain-key]" >&2
+		echo "usage: build.sh [all|toolchain|kernel|userspace|initramfs|cxx|llvm-src|toolchain-key]" >&2
 		exit 2
 		;;
 esac

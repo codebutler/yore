@@ -25,3 +25,6 @@ vendor/linux-wasm/.build/
 
 # Isolated workspaces for subagent-driven development.
 .worktrees/
+
+# Generated binary cache for the substitute-http e2e (regenerated each run)
+scripts/linux-demo/nixcache/served/

@@ -1,9 +1,12 @@
 #!/bin/sh
 # pc initramfs /init (ticket #74, V2). Mounts pc's VFS over 9P (our `cb`
-# transport) at /mnt/pc, then hands off to BusyBox init, which respawns one
-# shell per hvc console — the multi-tty model (§13.1): each Linux terminal
-# window binds a different /dev/hvcN. build.sh installs this over upstream's
-# patches/initramfs/init before assembling the initramfs.
+# transport) at /mnt/pc, then hands off to BusyBox init, which runs a
+# getty → login(autologin root) chain on each hvc console — the multi-tty
+# model (§13.1): each Linux terminal window binds a different /dev/hvcN.
+# login(1) records every console session in /var/run/utmp (musl is patched
+# to implement the utmp API — patches/musl/), which is what wall/who/w walk.
+# build.sh installs this over upstream's patches/initramfs/init before
+# assembling the initramfs.
 
 mount -t proc none /proc
 mount -t sysfs none /sys
@@ -17,14 +20,45 @@ mkdir -p /mnt/pc
 mount -t 9p -o trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc \
 	|| echo "pc: 9p mount failed (continuing without /mnt/pc)"
 
-# One respawning shell per hvc console. MUST match the kernel's
-# HVC_WASM_NR_CONSOLES (patches/0002-hvc-wasm-multi-console.patch) and the JS
-# HVC_CONSOLES (js/linux/boot.js). hvc0 also carries the kernel boot log.
-mkdir -p /etc
+# Minimal user database + session-accounting files. login(1) wants
+# passwd/group and a home dir; utmp must pre-exist for getty/login to record
+# sessions into, and "man utmp" says wtmp is never created automagically —
+# the system provides both, so pc-init is where they're born.
+mkdir -p /etc /var/run /var/log /root /tmp
+[ -f /etc/passwd ] || echo 'root::0:0:root:/root:/bin/sh' > /etc/passwd
+[ -f /etc/group ] || echo 'root:x:0:' > /etc/group
+: > /var/run/utmp
+: > /var/log/wtmp
+
+# Auto-login wrapper: getty -l execs this instead of /bin/login. It logs root
+# straight in (no prompt — pc's guest is single-user), so each console still
+# boots to a shell like the old bare-sh inittab, but with the session
+# registered in utmp on the way.
+cat > /bin/autologin <<'EOF'
+#!/bin/sh
+exec /bin/login -f root
+EOF
+chmod +x /bin/autologin
+
+# One getty→login→shell chain per hvc console (bare respawning shells are
+# invisible to wall/who — nothing records them in utmp). MUST match the
+# kernel's HVC_WASM_NR_CONSOLES (patches/0002-hvc-wasm-multi-console.patch)
+# and the JS HVC_CONSOLES (js/linux/boot.js). hvc0 also carries the kernel
+# boot log. getty flags: -L local line (no carrier wait), -i skip /etc/issue,
+# -n skip the login-name prompt; baud 0 = keep the line's current speed (hvc
+# has no real baud rate).
 i=0
 : > /etc/inittab
+# syslogd first: login(1) logs every session over /dev/log; without a syslogd
+# those messages fall back to the console and spray "login[N]: root login on
+# 'hvcN'" over hvc0. File-backed (/var/log/messages, 16KB rotate) — NOT -C:
+# the shm ring buffer needs SYSVIPC, which this kernel lacks, and a respawn
+# line that dies instantly is catastrophic here (BusyBox init has no respawn
+# throttle — the fork storm wedges the whole page). The sh wrapper adds a 5s
+# backstop so no syslogd failure mode can ever storm. -n keeps it foreground.
+echo "::respawn:/bin/sh -c '/sbin/syslogd -n -O /var/log/messages -s 16 -b 1; sleep 5'" >> /etc/inittab
 while [ "$i" -lt 8 ]; do
-	echo "hvc$i::respawn:/bin/sh" >> /etc/inittab
+	echo "hvc$i::respawn:/sbin/getty -L -i -n -l /bin/autologin 0 hvc$i" >> /etc/inittab
 	i=$((i + 1))
 done
 

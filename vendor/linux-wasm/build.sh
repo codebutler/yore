@@ -172,13 +172,18 @@ ensure_kernel_src() {
 		git -C "$KSRC" checkout -q FETCH_HEAD \
 			|| { echo "build.sh: kernel fetch/checkout failed after retries" >&2; exit 1; }
 	fi
-	# Layer our kernel patches idempotently, in order: 9P trans_cb, hvc
-	# multi-console, hvc winsize, single-CPU pin.
-	for p in "$HERE"/patches/[0-9]*.patch; do
-		if ! git -C "$KSRC" apply --reverse --check "$p" 2>/dev/null; then
+	# Layer our kernel patches, in order: 9P trans_cb, hvc multi-console, hvc
+	# winsize, single-CPU pin. All-or-nothing: per-patch reverse-checking is NOT
+	# safe on a patched tree (0002/0003 overlap in hvc_wasm.c, so reversing 0002
+	# under 0003 fails and the loop would mis-apply) — instead, if the first patch
+	# forward-applies the tree is clean → apply all; otherwise it's already
+	# patched → skip.
+	local first=("$HERE"/patches/[0-9]*.patch)
+	if git -C "$KSRC" apply --check "${first[0]}" 2>/dev/null; then
+		for p in "$HERE"/patches/[0-9]*.patch; do
 			git -C "$KSRC" apply "$p"
-		fi
-	done
+		done
+	fi
 }
 
 kernel_make() {
@@ -233,15 +238,20 @@ install_pc_init() {
 }
 
 build_userspace() {
-	# musl (upstream URL works) + pc's musl patches, layered idempotently the
-	# same way as the kernel ones. musl-0001 fixes clone()'s varargs extraction so
-	# pthread_create's tls/ctid reach the kernel — without it every pthread runs
-	# with TP=0 and either exit(0)s the whole process or leaves joins hanging.
+	# musl (upstream URL works) + pc's musl patches (patches/musl/), layered
+	# on top of the harness's own wasm patch:
+	#   0001 clone varargs/tls/ctid — pthread_create's tls+ctid reach the kernel
+	#        (without it every pthread runs with TP=0 and exits/hangs the process)
+	#   0002 file-backed utmp/utmpx — musl stubs the API by design; BusyBox
+	#        getty/login record console sessions, wall/who/w/last read them
+	#   0003 exact-arity set*id — musl's generic 3-arg __setxid invocation is a
+	#        typed-call signature mismatch on wasm → kernel trap ("Aiee" panic)
+	# Per-patch reverse-check is safe here because the three touch disjoint files
+	# (unlike the kernel set above).
 	if [ ! -d "$LW_WORKSPACE/src/musl/.git" ]; then
 		"$SH" fetch-musl
 	fi
-	for p in "$HERE"/patches/musl-[0-9]*.patch; do
-		[ -e "$p" ] || continue
+	for p in "$HERE"/patches/musl/[0-9]*.patch; do
 		if ! git -C "$LW_WORKSPACE/src/musl" apply --reverse --check "$p" 2>/dev/null; then
 			git -C "$LW_WORKSPACE/src/musl" apply "$p"
 		fi

@@ -78,9 +78,9 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   formatting buffer; the later dereference faults and surfaces via the wasm
   NMI path as "Aiee, killing interrupt handler!". The patch bumps
   `THREAD_SIZE_ORDER` to 2 (16K stacks, like other 32-bit ports' 8–16K).
-  Proven by A/B: with 4K stacks + `CONFIG_SCHED_STACK_END_CHECK` the repro
-  (`scripts/linux-demo/stress8.mjs`, 8 consoles × 120-iteration fork loops)
-  panics 3/3; with 16K it survives 4/4 (plus 2/2 at 240 iterations).
+  Verified with the repro (`scripts/linux-demo/stress8.mjs`, 8 consoles ×
+  120-iteration fork loops): 4K-stack kernel panics 3/3; 16K kernel survives
+  4/4 (plus 2/2 at 240 iterations).
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
   shells, plus `CONFIG_FILE_LOCKING` (flock/fcntl — sqlite et al; off in the base

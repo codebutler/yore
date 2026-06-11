@@ -23,7 +23,24 @@
 #include <typeinfo>
 #include <vector>
 
+extern "C" unsigned long __get_tls_base(void);
+
 namespace {
+
+// TLS-free hex print (the child's TLS may be broken — avoid stdio/errno).
+void write_hex(const char* label, unsigned long v) {
+  char buf[64];
+  int n = 0;
+  while (label[n]) { buf[n] = label[n]; n++; }
+  buf[n++] = '0'; buf[n++] = 'x';
+  bool started = false;
+  for (int shift = (int)sizeof(unsigned long) * 8 - 4; shift >= 0; shift -= 4) {
+    int d = (v >> shift) & 0xf;
+    if (d || started || shift == 0) { buf[n++] = "0123456789abcdef"[d]; started = true; }
+  }
+  buf[n++] = '\n';
+  write(1, buf, n);
+}
 
 struct Tracked {
   int* flag;
@@ -87,6 +104,9 @@ int main(int argc, char** argv) {
   tls_counter = 1; // main thread's copy
   std::cout << "CBCPP_TLS_MAIN=" << tls_counter << std::endl;
 
+  write_hex("CBCPP_MAIN_TLSBASE=", __get_tls_base());
+  write_hex("CBCPP_MAIN_SELF=", (unsigned long)pthread_self());
+
   void* rv = nullptr;
   pthread_t pt;
   int prc = pthread_create(
@@ -96,9 +116,8 @@ int main(int argc, char** argv) {
         // the child entered its body even if its thread pointer is broken.
         static const char entered[] = "CBCPP_CHILD_ENTERED=1\n";
         write(1, entered, sizeof(entered) - 1);
-        char selfbuf[] = "CBCPP_CHILD_SELF=?\n";
-        selfbuf[17] = pthread_self() ? 'y' : '0';
-        write(1, selfbuf, sizeof(selfbuf) - 1);
+        write_hex("CBCPP_CHILD_TLSBASE=", __get_tls_base());
+        write_hex("CBCPP_CHILD_SELF=", (unsigned long)pthread_self());
         tls_counter += 5; // fresh per-thread copy: 100 + 5
         return (void*)(intptr_t)tls_counter;
       },

@@ -39,6 +39,7 @@ import { wireDesktopIconDrag } from "./icon-drag.js";
 import { makeFolderDropTarget, DRAG_TYPE, readDragPaths } from "../drop-targets.js";
 import { wireTileBehaviors, wireMarquee, arrowKeyTileNav } from "../icon-tile.js";
 import { pushHandler, isTextInput } from "../keyboard.js";
+import { toggleHelp } from "../window-shortcuts.js";
 import { restoreWallpaper } from "./wallpaper.js";
 import { openIconMenu } from "../icon-menu.js";
 import { openContextMenu } from "../context-menu.js";
@@ -530,6 +531,14 @@ export async function initDesktop() {
     if (document.querySelector("cb-window.active")) return false;
     if (isGameActive()) return false;
     if (isTextInput(e)) return false;
+    // ? (Shift+/) toggles the shortcut cheat-sheet. It lives HERE — in the
+    // desktop's handler, behind the same no-active-window / no-game /
+    // no-text-input guards as the rest of the desktop keys — so a `?`
+    // typed into a terminal, game, or dialog never opens it.
+    if (e.key === "?" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      toggleHelp();
+      return true;
+    }
     // Enter: open the selected desktop icon (same as double-click).
     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       const sel = /** @type {any} */ (document.querySelector("cb-desktop-icon.is-selected"));

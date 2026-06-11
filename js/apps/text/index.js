@@ -357,6 +357,21 @@ export function create() {
       },
     };
 
+    // Document menu's "Revert to ▸" (VFS version history). Disabled while
+    // collab is live — a whole-doc restore would clobber peers. setValue
+    // suppresses onChange, so applying the restored body doesn't schedule
+    // a save of its own (the record already holds it).
+    entry.win._revert = {
+      enabled: () => !isSharing(entry) && isWritablePath(entry.path),
+      flush: () => flushSave(entry),
+      apply: async () => {
+        const body = await readFileBody(entry);
+        entry.editor?.setValue(body);
+        updateStatus(entry);
+        renderPreview(entry);
+      },
+    };
+
     applyWritability(entry);
     updateStatus(entry);
     syncPreview(entry);
@@ -535,7 +550,9 @@ export function create() {
     if (entry.isPeer) return; // peer windows don't own the file
     if (!isWritablePath(entry.path)) return;
     const body = share.currentText(entry) ?? entry.editor.getValue();
-    writeById(entry.id, { type: "txt", creator: "text", body }).catch((e) => {
+    // Returned so the document menu's Revert flow can await the flush
+    // before restoring a version (fire-and-forget callers ignore it).
+    return writeById(entry.id, { type: "txt", creator: "text", body }).catch((e) => {
       console.error("[text] save failed:", e);
     });
   }

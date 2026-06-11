@@ -11,33 +11,74 @@
 // resolves; the Server app's Live KV view subscribes so it reflects a
 // peer's POST that just ticked the counter without a manual Refresh.
 // Payload is { key } for kvSet/kvDelete, null for kvClear.
+//
+// ── Version history (issue #59 follow-up) ────────────────────────
+// Overwrites, deletes, and clears capture the PRIOR value into the
+// sibling `kv-versions` store before mutating, so a misclicked Delete /
+// Clear all in the Server app's Store inspector (guestbook entries, hit
+// counts) is recoverable. Per key: a newest-first list of
+// { ts, value }, capped at KV_VERSIONS_MAX — bounded even for
+// high-churn counters that tick on every page view. Restore goes
+// through kvSet, which captures the current value first, so restores
+// are themselves undoable. History intentionally survives kvDelete /
+// kvClear (that's the recovery path); it's dropped only by
+// kvDeleteVersions.
 
 import { idbGet, idbPut, idbEntries, idbDelete, idbClear } from "./db.js";
 import { emit as busEmit } from "../bus.js";
 
 const STORE = "kv";
+const VERSIONS_STORE = "kv-versions";
+const KV_VERSIONS_MAX = 5;
 
 export const TOPIC_KV_CHANGED = "cb.netweb.kv.changed";
+
+// Loose structural equality — kv values are numbers/short strings, but
+// scripts could store small arrays/objects; JSON covers those.
+function sameValue(a, b) {
+  if (a === b) return true;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
+async function captureVersion(key, prior) {
+  if (prior === null || prior === undefined) return;
+  const list = (await idbGet(VERSIONS_STORE, key)) || [];
+  list.unshift({ ts: Date.now(), value: prior });
+  if (list.length > KV_VERSIONS_MAX) list.length = KV_VERSIONS_MAX;
+  await idbPut(VERSIONS_STORE, key, list);
+}
 
 export async function kvGet(key) {
   return idbGet(STORE, String(key));
 }
 
 export async function kvSet(key, value) {
-  const r = await idbPut(STORE, String(key), value);
-  busEmit(TOPIC_KV_CHANGED, { key: String(key) });
+  const k = String(key);
+  const prior = await idbGet(STORE, k);
+  if (prior !== null && !sameValue(prior, value)) await captureVersion(k, prior);
+  const r = await idbPut(STORE, k, value);
+  busEmit(TOPIC_KV_CHANGED, { key: k });
   return r;
 }
 
 // Used by Weave's Store inspector (a dev tool) to delete a single key or
 // wipe the whole store — e.g. reset the hit counter or clear the guestbook.
 export async function kvDelete(key) {
-  const r = await idbDelete(STORE, String(key));
-  busEmit(TOPIC_KV_CHANGED, { key: String(key) });
+  const k = String(key);
+  await captureVersion(k, await idbGet(STORE, k));
+  const r = await idbDelete(STORE, k);
+  busEmit(TOPIC_KV_CHANGED, { key: k });
   return r;
 }
 
 export async function kvClear() {
+  for (const [k, v] of await idbEntries(STORE)) {
+    await captureVersion(String(k), v);
+  }
   const r = await idbClear(STORE);
   busEmit(TOPIC_KV_CHANGED, null);
   return r;
@@ -51,4 +92,28 @@ export async function kvSnapshot() {
   const out = {};
   for (const [k, v] of entries) out[k] = v;
   return out;
+}
+
+// ── Version API (consumed by the Server app's Live KV view) ─────────
+
+// Newest-first [{ ts, value }] for a key; [] when no history.
+export async function kvVersions(key) {
+  return (await idbGet(VERSIONS_STORE, String(key))) || [];
+}
+
+// Keys that have history — includes keys whose live value was deleted,
+// so the inspector can surface them for recovery.
+export async function kvVersionedKeys() {
+  return (await idbEntries(VERSIONS_STORE)).map(([k]) => String(k));
+}
+
+// Write a prior value back. Plain kvSet — the current value (if any)
+// gets captured first, so a restore never destroys state.
+export async function kvRestore(key, value) {
+  return kvSet(key, value);
+}
+
+// Drop a key's history outright (the only way history goes away).
+export async function kvDeleteVersions(key) {
+  return idbDelete(VERSIONS_STORE, String(key));
 }

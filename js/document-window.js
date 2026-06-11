@@ -39,6 +39,8 @@ import {
   moveToTrash as vfsMoveToTrash,
   uniqueName as vfsUniqueName,
   isWritablePath,
+  listVersionsById,
+  restoreVersionById,
 } from "./vfs/index.js";
 import { openMenu } from "./menu.js";
 import { confirmDialog, promptDialog, alertDialog } from "./dialog.js";
@@ -188,6 +190,32 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
   const exportItem = buildExportMenuItem(win, documentCfg);
   if (exportItem) items.push(exportItem);
   items.push({ label: "Duplicate", disabled: !path, action: () => doDuplicate(win, documentCfg) });
+  // Revert to ▸ — VFS version history (see js/vfs/user-fs.js header). Shown
+  // only for apps that installed win._revert = { enabled?, flush?, apply }:
+  //   enabled() — live predicate, e.g. off during a collab session (a
+  //               whole-doc restore would clobber peers).
+  //   flush()   — await the app's pending debounced save so the latest
+  //               keystrokes are captured as a version before reverting
+  //               (and a stale timer can't clobber the restore after it).
+  //   apply()   — reload the restored record into the live editor.
+  if (win._revert) {
+    const inode = win?.dataset?.instanceKey;
+    let versions = [];
+    if (inode) {
+      try {
+        versions = await listVersionsById(inode);
+      } catch {}
+    }
+    const revertEnabled = win._revert.enabled ? !!win._revert.enabled() : true;
+    items.push({
+      label: "Revert to",
+      disabled: !revertEnabled || versions.length === 0,
+      items: versions.slice(0, REVERT_MENU_LIMIT).map((v) => ({
+        label: new Date(v.ts).toLocaleString(),
+        action: () => doRevert(win, inode, v.vid),
+      })),
+    });
+  }
   // Optional per-app extension: extraMenuItems(win) → extra items appended
   // after the built-in set. Field is omitted by most apps; skipping it
   // produces the same menu as before.
@@ -199,6 +227,24 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
     }
   }
   openMenu({ x: rect.left, y: rect.bottom, items });
+}
+
+// Older versions surfaced in the Revert-to submenu. The full history
+// lives in the Filer "Version History" dialog; the menu shows the most
+// recent handful.
+const REVERT_MENU_LIMIT = 10;
+
+async function doRevert(win, inode, vid) {
+  try {
+    await win._revert?.flush?.();
+    await restoreVersionById(inode, vid);
+    await win._revert?.apply?.();
+    // Reverted content is user-chosen content — an untouched draft that
+    // gets reverted has earned the close-prompt.
+    markDocumentEdited(win);
+  } catch (e) {
+    console.warn("[document] revert failed:", e);
+  }
 }
 
 async function doNew(documentCfg) {

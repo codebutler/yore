@@ -206,6 +206,12 @@ instance. The state of play:
   `dotrap()`. `^C` aborts an in-shell busy loop / runs INT traps; `kill -INT`
   reaches background jobs' traps. The `poll()` shim in `cb_spawn.c` peeks the
   cell so a blocked `read` builtin yields EINTR-style.
+- **Work now (M8, #182 item 1)** — **heredocs**: `openhere()` no longer calls
+  `pipe()` (which sh.wasm lacks — any heredoc used to WEDGE the shell);
+  it hands the expanded body to `cb.here_fd`, and the worker inserts an
+  in-memory byte Fd into the live WASI fd table (lowest free slot — high
+  indexes tripped ash's fd bookkeeping). External commands get their heredoc
+  via an op-3 `cb_spawn_redirect` spec (body shipped as the path field).
 - **Work now (M6 ride-along)** — **the `read` builtin works**. ash polls fd 0
   before every byte (`shell_common.c`, even with no `-t`), and sh.wasm had no
   `poll()` — so `read` always bailed instantly. `cb_spawn.c` now defines a

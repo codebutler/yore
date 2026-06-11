@@ -1,6 +1,6 @@
 --- a/shell/ash.c
 +++ b/shell/ash.c
-@@ -308,6 +308,90 @@
+@@ -308,6 +308,96 @@
  # error "Do not even bother, ash will not run on NOMMU machine"
  #endif
  
@@ -72,6 +72,12 @@
 +__attribute__((import_module("cb"), import_name("fork_pipeline")))
 +extern int __cb_fork_pipeline(const char *buf, int len, int bg);
 +
++/* here_fd (#182 item 1): hand a heredoc body to the worker, which inserts a
++ * byte-buffer Fd straight into the live WASI fd table and returns its index —
++ * no pipe, no temp file. openhere() dup2s it onto the target fd as usual. */
++__attribute__((import_module("cb"), import_name("here_fd")))
++extern int __cb_here_fd(const char *text, int len);
++
 +/* poll_signal (#180 trap delivery): NON-blocking probe of the host's
 + * pending-signal cell in the futex SAB header (the host Atomics.store's a
 + * signo there at any time; this is a plain shared-memory read, no futex
@@ -91,7 +97,7 @@
  /* ============ Hash table sizes. Configurable. */
  
  #define VTABSIZE 39
-@@ -4648,6 +4732,17 @@
+@@ -4648,6 +4738,17 @@
  	struct job *job;
  	int retval;
  	struct job *jp;
@@ -109,7 +115,55 @@
  #if BASH_WAIT_N
  	int status;
  	char one = nextopt("n");
-@@ -6610,132 +6705,27 @@
+@@ -5484,38 +5585,22 @@
+ openhere(union node *redir)
+ {
+ 	char *p;
+-	int pip[2];
+-	size_t len = 0;
+-
+-	if (pipe(pip) < 0)
+-		ash_msg_and_raise_perror("can't create pipe");
++	int fd;
+ 
++	/* cb heredoc (#182 item 1): no pipe(), no fork — hand the (expanded)
++	 * body to the host worker, which wires it as an in-memory read fd in
++	 * the WASI fd table. The stock pipe() path wedged the shell (sh.wasm
++	 * has no pipes); any size works now, not just <= PIPE_BUF. */
+ 	p = redir->nhere.doc->narg.text;
+ 	if (redir->type == NXHERE) {
+ 		expandhere(redir->nhere.doc);
+ 		p = stackblock();
+ 	}
+ 
+-	len = strlen(p);
+-	if (len <= PIPE_BUF) {
+-		xwrite(pip[1], p, len);
+-		goto out;
+-	}
+-
+-	if (forkshell((struct job *)NULL, (union node *)NULL, FORK_NOJOB) == 0) {
+-		/* child */
+-		close(pip[0]);
+-		ignoresig(SIGINT);  //signal(SIGINT, SIG_IGN);
+-		ignoresig(SIGQUIT); //signal(SIGQUIT, SIG_IGN);
+-		ignoresig(SIGHUP);  //signal(SIGHUP, SIG_IGN);
+-		ignoresig(SIGTSTP); //signal(SIGTSTP, SIG_IGN);
+-		signal(SIGPIPE, SIG_DFL);
+-		xwrite(pip[1], p, len);
+-		_exit_SUCCESS();
+-	}
+- out:
+-	close(pip[1]);
+-	return pip[0];
++	fd = __cb_here_fd(p, (int)strlen(p));
++	if (fd < 0)
++		ash_msg_and_raise_error("can't create heredoc");
++	return fd;
+ }
+ 
+ static int
+@@ -6610,132 +6695,27 @@
  		goto out;
  	}
  
@@ -261,7 +315,7 @@
  
   out:
  	TRACE(("evalbackcmd done: fd=%d buf=0x%x nleft=%d jp=0x%x\n",
-@@ -9013,6 +9003,9 @@
+@@ -9013,6 +8993,9 @@
  /*static int funcstringsize;    // size of strings in node */
  static void *funcblock;         /* block to allocate function from */
  static char *funcstring_end;    /* end of block to allocate strings from */
@@ -271,7 +325,7 @@
  
  static const uint8_t nodesize[N_NUMBER] ALIGN1 = {
  	[NCMD     ] = SHELL_ALIGN(sizeof(struct ncmd)),
-@@ -9145,14 +9138,33 @@
+@@ -9145,14 +9128,33 @@
  }
  
  static char *
@@ -306,7 +360,7 @@
  static struct nodelist *
  copynodelist(struct nodelist *lp)
  {
-@@ -9164,6 +9176,7 @@
+@@ -9164,6 +9166,7 @@
  		*lpp = funcblock;
  		funcblock = (char *) funcblock + SHELL_ALIGN(sizeof(struct nodelist));
  		(*lpp)->n = copynode(lp->n);
@@ -314,7 +368,7 @@
  		lp = lp->next;
  		lpp = &(*lpp)->next;
  	}
-@@ -9187,10 +9200,12 @@
+@@ -9187,10 +9190,12 @@
  		new->ncmd.args = copynode(n->ncmd.args);
  		new->ncmd.assign = copynode(n->ncmd.assign);
  		new->ncmd.linno = n->ncmd.linno;
@@ -327,7 +381,7 @@
  		break;
  	case NREDIR:
  	case NBACKGND:
-@@ -9198,6 +9213,7 @@
+@@ -9198,6 +9203,7 @@
  		new->nredir.redirect = copynode(n->nredir.redirect);
  		new->nredir.n = copynode(n->nredir.n);
  		new->nredir.linno = n->nredir.linno;
@@ -335,7 +389,7 @@
  		break;
  	case NAND:
  	case NOR:
-@@ -9206,37 +9222,44 @@
+@@ -9206,37 +9212,44 @@
  	case NUNTIL:
  		new->nbinary.ch2 = copynode(n->nbinary.ch2);
  		new->nbinary.ch1 = copynode(n->nbinary.ch1);
@@ -380,7 +434,7 @@
  		break;
  	case NTO:
  #if BASH_REDIR_OUTPUT
-@@ -9249,6 +9272,7 @@
+@@ -9249,6 +9262,7 @@
  		new->nfile.fname = copynode(n->nfile.fname);
  		new->nfile.fd = n->nfile.fd;
  		new->nfile.next = copynode(n->nfile.next);
@@ -388,7 +442,7 @@
  		break;
  	case NTOFD:
  	case NFROMFD:
-@@ -9256,15 +9280,18 @@
+@@ -9256,15 +9270,18 @@
  		new->ndup.dupfd = n->ndup.dupfd;
  		new->ndup.fd = n->ndup.fd;
  		new->ndup.next = copynode(n->ndup.next);
@@ -407,7 +461,7 @@
  		break;
  	};
  	new->type = n->type;
-@@ -9418,6 +9445,18 @@
+@@ -9418,6 +9435,18 @@
  	}
  	TRACE(("evaltree(%p: %d, %d) called\n", n, n->type, flags));
  
@@ -426,7 +480,7 @@
  	dotrap();
  
  	switch (n->type) {
-@@ -9668,34 +9707,36 @@
+@@ -9668,34 +9697,36 @@
  static int
  evalsubshell(union node *n, int flags)
  {
@@ -481,7 +535,7 @@
  	INT_ON;
  	return status;
  }
-@@ -9877,51 +9918,23 @@
+@@ -9877,51 +9908,23 @@
  		}
  	}
  
@@ -546,7 +600,44 @@
  
  	return status;
  }
-@@ -13834,6 +13847,16 @@
+@@ -10743,6 +10746,27 @@
+ 				int rtype = rp->nfile.type;
+ 				const char *rpath = rp->nfile.expfname;
+ 				int rop;
++				if (rtype == NHERE || rtype == NXHERE) {
++					/* heredoc on an external command
++					 * (#182 item 1): ship the (expanded)
++					 * BODY as the spec's path field with
++					 * op 3 — the host feeds it to the
++					 * applet's stdin directly. xstrdup:
++					 * stackblock() is reused by the next
++					 * expandhere in this loop. */
++					if (rtype == NXHERE) {
++						expandhere(rp->nhere.doc);
++						rpath = xstrdup(stackblock());
++					} else {
++						rpath = rp->nhere.doc->narg.text;
++					}
++					rop = 3; /* stdin from content */
++					rdspecs[nrdspecs].fd   = rp->nfile.fd;
++					rdspecs[nrdspecs].op   = rop;
++					rdspecs[nrdspecs].path = rpath ? rpath : "";
++					nrdspecs++;
++					continue;
++				}
+ 				if (!rpath || !rpath[0])
+ 					continue; /* not expanded — skip */
+ 				/* numeric node types — NTO2 is gated behind
+@@ -10757,7 +10781,7 @@
+ 				else if (rtype == 19 /*NFROM*/)
+ 					rop = 2; /* read (<) */
+ 				else {
+-					redir_ok = 0; /* fd-dup / here-doc: unsupported */
++					redir_ok = 0; /* fd-dup: unsupported */
+ 					break;
+ 				}
+ 				rdspecs[nrdspecs].fd   = rp->nfile.fd;
+@@ -13834,6 +13858,16 @@
  			inter++;
  			chkmail();
  		}
@@ -563,7 +654,7 @@
  		n = parsecmd(inter);
  #if DEBUG
  		if (DEBUG > 2 && debug && (n != NODE_EOF))
-@@ -14920,6 +14943,14 @@
+@@ -14920,6 +14954,14 @@
  #endif
  	INIT_G_cmdtable();
  
@@ -578,7 +669,7 @@
  #if PROFILE
  	monitor(4, etext, profile_buf, sizeof(profile_buf), 50);
  #endif
-@@ -15086,3 +15117,725 @@
+@@ -15086,3 +15128,725 @@
   * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
   * SUCH DAMAGE.
   */

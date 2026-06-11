@@ -1,0 +1,20 @@
+--- a/libbb/appletlib.c
++++ b/libbb/appletlib.c
+@@ -1045,6 +1045,17 @@
+ 	printf("_end:%p %u bytes\n", &_end, end_len);
+ #endif
+ 
++	/* pc(wasi): WASI has no process cwd; wasi-libc's emulated cwd defaults
++	 * to "/", so relative paths in applets (grep/sed/awk/vi) would resolve
++	 * against the root preopen regardless of the shell's cwd. Sync it from
++	 * the PWD env the host sets (same fix ash's init() got in
++	 * ash-m3-m4.patch, where it is a harmless duplicate). */
++	{
++		const char *pc_pwd = getenv("PWD");
++		if (pc_pwd && pc_pwd[0] == '/')
++			chdir(pc_pwd);
++	}
++
+ 	/* Tweak malloc for reduced memory consumption */
+ #ifdef M_TRIM_THRESHOLD
+ 	/* M_TRIM_THRESHOLD is the maximum amount of freed top-most memory

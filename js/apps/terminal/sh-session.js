@@ -174,102 +174,219 @@ export async function openShSession(_opts = {}) {
 
   // ── Spawn helpers ──────────────────────────────────────────────────────────
   // withForeground(fn) swaps in a fresh applet queue as the LD sink, calls
-  // fn(queue), and restores ash's queue when the promise settles.  The queue's
-  // read() is used as the applet's stdin.
+  // fn(queue), and restores the PREVIOUS sink when the promise settles (a
+  // forkshell child can hold the foreground while its own applet briefly
+  // takes it — restoring to ashQueue unconditionally would strand the child).
+  // The queue's read() is used as the applet's stdin.
 
   async function withForeground(fn) {
     const q = makeSinkQueue();
+    const prev = currentSink;
     currentSink = q;
     try {
       return await fn(q);
     } finally {
       q.eof(); // ensure any pending read() resolves at EOF
-      currentSink = ashQueue;
+      currentSink = prev;
     }
   }
 
-  // The spawn callback: given argv from ash's cb.spawn, run the applet via the
-  // worker-based bin runner. Stdio is wired to the terminal output (emitData).
-  // M2c: stdin is routed from the terminal's LD while the applet is running.
-  // `cwd` is ash's live working directory (#143) — carried by the cb_spawn
-  // bridge so `cd` propagates to spawned externals (relative paths, bare `ls`).
-  async function spawnApplet(argv, cwd) {
-    const pwd = cwd || DEFAULT_CWD;
-    // Full-screen TUIs (vi) need the tty in RAW mode — byte-for-byte keystrokes
-    // (arrows, ESC, `:`) straight to the program, no echo/line-cooking. Restore
-    // cooked mode on exit so the prompt + line editing come back. The window
-    // size travels via the live ctx.winsize getter (ioctl TIOCGWINSZ → futex
-    // OP.GET_WINSIZE, #119) — deliberately NOT via COLUMNS/LINES env, which
-    // BusyBox's get_terminal_width_height prefers OVER a successful ioctl
-    // (wh_helper's documented env-override) and which would pin vi to the
-    // launch-time size, breaking resize-mid-edit reflow.
-    const fullscreen = FULLSCREEN.has(argv[0]);
-    const env = fullscreen
-      ? { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd, TERM: "xterm" }
-      : { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd };
-    if (fullscreen) {
-      ld.setMode("raw");
-      fullscreenForeground = true;
-    }
-    try {
-      return await withForeground((q) => {
-        const stdinPipe = { read: () => q.read() };
-        const stdout = { write: (b) => emitData(b) };
-        const stderr = { write: (b) => emitData(b) };
-        // winsize: live tty size getter for vi's TIOCGWINSZ shim (#119).
-        const ctx = {
-          argv,
-          env,
-          cwd: pwd,
-          stdin: stdinPipe,
-          stdout,
-          stderr,
-          winsize: () => ({ cols: winCols, rows: winRows }),
-        };
-        return runner(ctx).catch((err) => {
-          emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
-          return 1;
-        });
-      });
-    } finally {
+  // Live child sh.wasm workers (forkshell children, M6) — terminated on kill.
+  const childWorkers = new Set();
+
+  /** Immediate-EOF stdin for capture/background children. */
+  const eofRead = () => Promise.resolve(/** @type {Uint8Array|null} */ (null));
+
+  /**
+   * Build the servicer spawn/fork callbacks for ONE shell process (the root
+   * ash, or a forkshell child). `emit` is where the process's stdout goes —
+   * the terminal for the root and for subshell children, a capture sink for
+   * $(shell-code) children, a pipe queue for pipeline stages. `stdinRead` is
+   * the process's stdin source: null means the process owns the terminal
+   * foreground (applets acquire stdin via the LD sink swap); otherwise the
+   * process's applets read from the same source the shell itself does (a
+   * pipeline stage's `cat` reads the pipe, a capture child's reads EOF).
+   * stderr always goes to the terminal (emitData), matching POSIX $(...)
+   * semantics.
+   * @param {(b: Uint8Array) => void} emit
+   * @param {(() => Promise<Uint8Array|null>) | null} stdinRead
+   */
+  function makeSpawnEnv(emit, stdinRead) {
+    const interactive = stdinRead === null;
+    const withStdin = interactive
+      ? withForeground
+      : (/** @type {(q: { read: () => Promise<Uint8Array|null> }) => any} */ fn) =>
+          fn({ read: stdinRead });
+    // The spawn callback: given argv from ash's cb.spawn, run the applet via the
+    // worker-based bin runner. Stdio is wired to the process's `emit` sink.
+    // M2c: stdin is routed from the terminal's LD while the applet is running.
+    // `cwd` is ash's live working directory (#143) — carried by the cb_spawn
+    // bridge so `cd` propagates to spawned externals (relative paths, bare `ls`).
+    async function spawnApplet(argv, cwd) {
+      const pwd = cwd || DEFAULT_CWD;
+      // Full-screen TUIs (vi) need the tty in RAW mode — byte-for-byte keystrokes
+      // (arrows, ESC, `:`) straight to the program, no echo/line-cooking. Restore
+      // cooked mode on exit so the prompt + line editing come back. The window
+      // size travels via the live ctx.winsize getter (ioctl TIOCGWINSZ → futex
+      // OP.GET_WINSIZE, #119) — deliberately NOT via COLUMNS/LINES env, which
+      // BusyBox's get_terminal_width_height prefers OVER a successful ioctl
+      // (wh_helper's documented env-override) and which would pin vi to the
+      // launch-time size, breaking resize-mid-edit reflow.
+      const fullscreen = interactive && FULLSCREEN.has(argv[0]);
+      const env = fullscreen
+        ? { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd, TERM: "xterm" }
+        : { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd };
       if (fullscreen) {
-        fullscreenForeground = false;
-        ld.setMode("canonical");
+        ld.setMode("raw");
+        fullscreenForeground = true;
+      }
+      try {
+        return await withStdin((q) => {
+          const stdinPipe = { read: () => q.read() };
+          const stdout = { write: (b) => emit(b) };
+          const stderr = { write: (b) => emitData(b) };
+          // winsize: live tty size getter for vi's TIOCGWINSZ shim (#119).
+          const ctx = {
+            argv,
+            env,
+            cwd: pwd,
+            stdin: stdinPipe,
+            stdout,
+            stderr,
+            winsize: () => ({ cols: winCols, rows: winRows }),
+          };
+          return runner(ctx).catch((err) => {
+            emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
+            return 1;
+          });
+        });
+      } finally {
+        if (fullscreen) {
+          fullscreenForeground = false;
+          ld.setMode("canonical");
+        }
       }
     }
-  }
 
-  // M5 (#106 item 3) pipeline callback: run all stages CONCURRENTLY, each in
-  // its own applet worker, joined by async pipe queues. Stage 0 reads from the
-  // live terminal (M2c); stage N's stdout pushes into stage N+1's stdin queue
-  // (the futex stdin path delivers it chunk-by-chunk as the consumer reads).
-  // Streaming/interactive pipelines (`tail -f log | grep x`, `yes | head`) now
-  // flow instead of hanging on a serial buffer:
-  //   • EOF propagates downstream — a stage's exit EOFs the next stage's stdin.
-  //   • SIGPIPE-ish upstream teardown — when a stage exits, every stage BEFORE
-  //     it is aborted (its writes have nowhere to go), so `yes | head` ends.
-  // Pipeline exit code is the LAST stage's (POSIX, no pipefail). Known limit:
-  // stdout arrives via non-blocking postMessage, so there's no real
-  // backpressure — a producer can outrun its consumer and grow the pipe queue
-  // until a downstream exit aborts it (fine for `yes | head`; pathological for
-  // an infinite producer piped into a slow-but-never-exiting consumer).
-  async function spawnPipeline(stages, cwd) {
-    const pwd = cwd || DEFAULT_CWD;
-    return withForeground(async (q) => {
-      // pipes[i] carries stage i's stdout → stage i+1's stdin.
-      const pipes = stages.slice(0, -1).map(() => makeSinkQueue());
-      const aborters = stages.map(() => new AbortController());
+    // M5 (#106 item 3) pipeline callback: run all stages CONCURRENTLY, each in
+    // its own applet worker, joined by async pipe queues. Stage 0 reads from the
+    // live terminal (M2c); stage N's stdout pushes into stage N+1's stdin queue
+    // (the futex stdin path delivers it chunk-by-chunk as the consumer reads).
+    // Streaming/interactive pipelines (`tail -f log | grep x`, `yes | head`) now
+    // flow instead of hanging on a serial buffer:
+    //   • EOF propagates downstream — a stage's exit EOFs the next stage's stdin.
+    //   • SIGPIPE-ish upstream teardown — when a stage exits, every stage BEFORE
+    //     it is aborted (its writes have nowhere to go), so `yes | head` ends.
+    // Pipeline exit code is the LAST stage's (POSIX, no pipefail). Known limit:
+    // stdout arrives via non-blocking postMessage, so there's no real
+    // backpressure — a producer can outrun its consumer and grow the pipe queue
+    // until a downstream exit aborts it (fine for `yes | head`; pathological for
+    // an infinite producer piped into a slow-but-never-exiting consumer).
+    async function spawnPipeline(stages, cwd) {
+      const pwd = cwd || DEFAULT_CWD;
+      return withStdin(async (q) => {
+        // pipes[i] carries stage i's stdout → stage i+1's stdin.
+        const pipes = stages.slice(0, -1).map(() => makeSinkQueue());
+        const aborters = stages.map(() => new AbortController());
 
-      const runs = stages.map((argv, i) => {
-        const isLast = i === stages.length - 1;
-        const stdinPipe = i === 0 ? { read: () => q.read() } : { read: () => pipes[i - 1].read() };
-        const stdout = isLast
-          ? { write: (/** @type {Uint8Array} */ b) => emitData(b) }
-          : {
+        const runs = stages.map((argv, i) => {
+          const isLast = i === stages.length - 1;
+          const stdinPipe =
+            i === 0 ? { read: () => q.read() } : { read: () => pipes[i - 1].read() };
+          const stdout = isLast
+            ? { write: (/** @type {Uint8Array} */ b) => emit(b) }
+            : {
+                write: (/** @type {Uint8Array} */ b) =>
+                  pipes[i].push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+              };
+          const stderr = { write: (/** @type {Uint8Array} */ b) => emitData(b) };
+
+          const ctx = {
+            argv,
+            env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd },
+            cwd: pwd,
+            stdin: stdinPipe,
+            stdout,
+            stderr,
+            signal: aborters[i].signal,
+          };
+          return runner(ctx)
+            .catch((err) => {
+              emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
+              return 1;
+            })
+            .then((code) => {
+              // This stage is done: its reader sees EOF, its writers see a
+              // closed pipe (abort = worker.terminate, the same path as ^C).
+              if (!isLast) pipes[i].eof();
+              for (let j = 0; j < i; j++) aborters[j].abort();
+              return code;
+            });
+        });
+
+        const codes = await Promise.all(runs);
+        return codes[codes.length - 1];
+      });
+    }
+
+    // M3a: spawnRedirect — run a single external command with file redirections.
+    // `redirs` is [{fd, op, path}] where:
+    //   op 0 = truncate write (>)    fd 1 = stdout, 2 = stderr
+    //   op 1 = append (>>)            fd 0 = stdin
+    //   op 2 = read (<)
+    // We only handle fd 0/1/2.  Other fds fall back to plain spawnApplet.
+    async function spawnRedirect(argv, redirs, cwd) {
+      const pwd = cwd || DEFAULT_CWD;
+      return withStdin(async (q) => {
+        // Build redirect streams for stdin (fd=0), stdout (fd=1), stderr (fd=2).
+        // Unknown fds: ignore for now (fall back to terminal I/O).
+        let stdinPipe = { read: () => q.read() }; // default: terminal
+        let stdoutCollect = null; // {chunks, path, append}
+        let stderrCollect = null; // {chunks, path, append}
+
+        // Redirect targets arrive relative to ash's cwd (#143); the host opens
+        // them by absolute VFS path, so resolve each against pwd first.
+        for (const r of redirs) {
+          const { fd, op } = r;
+          const path = resolveAgainstCwd(pwd, r.path);
+          if (fd === 0 && op === 2) {
+            // stdin from file
+            let stdinContent = null;
+            try {
+              stdinContent = await vfs.readBlob(path);
+              const buf = new Uint8Array(await stdinContent.arrayBuffer());
+              let offset = 0;
+              stdinPipe = {
+                read: () => {
+                  if (offset >= buf.length) return Promise.resolve(null);
+                  const chunk = buf.subarray(offset, offset + 16384);
+                  offset += chunk.length;
+                  return Promise.resolve(chunk);
+                },
+              };
+            } catch {
+              // File not found — provide empty stdin
+              stdinPipe = { read: () => Promise.resolve(null) };
+            }
+          } else if (fd === 1 && (op === 0 || op === 1)) {
+            stdoutCollect = { chunks: [], path, append: op === 1 };
+          } else if (fd === 2 && (op === 0 || op === 1)) {
+            stderrCollect = { chunks: [], path, append: op === 1 };
+          }
+        }
+
+        const stdout = stdoutCollect
+          ? {
               write: (/** @type {Uint8Array} */ b) =>
-                pipes[i].push(b instanceof Uint8Array ? b : new Uint8Array(b)),
-            };
-        const stderr = { write: (/** @type {Uint8Array} */ b) => emitData(b) };
+                stdoutCollect.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+            }
+          : { write: (b) => emit(b) };
+        const stderr = stderrCollect
+          ? {
+              write: (/** @type {Uint8Array} */ b) =>
+                stderrCollect.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+            }
+          : { write: (b) => emitData(b) };
 
         const ctx = {
           argv,
@@ -278,86 +395,78 @@ export async function openShSession(_opts = {}) {
           stdin: stdinPipe,
           stdout,
           stderr,
-          signal: aborters[i].signal,
         };
-        return runner(ctx)
-          .catch((err) => {
-            emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
-            return 1;
-          })
-          .then((code) => {
-            // This stage is done: its reader sees EOF, its writers see a
-            // closed pipe (abort = worker.terminate, the same path as ^C).
-            if (!isLast) pipes[i].eof();
-            for (let j = 0; j < i; j++) aborters[j].abort();
-            return code;
-          });
-      });
 
-      const codes = await Promise.all(runs);
-      return codes[codes.length - 1];
-    });
-  }
-
-  // M3a: spawnRedirect — run a single external command with file redirections.
-  // `redirs` is [{fd, op, path}] where:
-  //   op 0 = truncate write (>)    fd 1 = stdout, 2 = stderr
-  //   op 1 = append (>>)            fd 0 = stdin
-  //   op 2 = read (<)
-  // We only handle fd 0/1/2.  Other fds fall back to plain spawnApplet.
-  async function spawnRedirect(argv, redirs, cwd) {
-    const pwd = cwd || DEFAULT_CWD;
-    return withForeground(async (q) => {
-      // Build redirect streams for stdin (fd=0), stdout (fd=1), stderr (fd=2).
-      // Unknown fds: ignore for now (fall back to terminal I/O).
-      let stdinPipe = { read: () => q.read() }; // default: terminal
-      let stdoutCollect = null; // {chunks, path, append}
-      let stderrCollect = null; // {chunks, path, append}
-
-      // Redirect targets arrive relative to ash's cwd (#143); the host opens
-      // them by absolute VFS path, so resolve each against pwd first.
-      for (const r of redirs) {
-        const { fd, op } = r;
-        const path = resolveAgainstCwd(pwd, r.path);
-        if (fd === 0 && op === 2) {
-          // stdin from file
-          let stdinContent = null;
-          try {
-            stdinContent = await vfs.readBlob(path);
-            const buf = new Uint8Array(await stdinContent.arrayBuffer());
-            let offset = 0;
-            stdinPipe = {
-              read: () => {
-                if (offset >= buf.length) return Promise.resolve(null);
-                const chunk = buf.subarray(offset, offset + 16384);
-                offset += chunk.length;
-                return Promise.resolve(chunk);
-              },
-            };
-          } catch {
-            // File not found — provide empty stdin
-            stdinPipe = { read: () => Promise.resolve(null) };
-          }
-        } else if (fd === 1 && (op === 0 || op === 1)) {
-          stdoutCollect = { chunks: [], path, append: op === 1 };
-        } else if (fd === 2 && (op === 0 || op === 1)) {
-          stderrCollect = { chunks: [], path, append: op === 1 };
+        let exitCode;
+        try {
+          exitCode = await runner(ctx);
+        } catch (err) {
+          emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
+          exitCode = 1;
         }
-      }
 
-      const stdout = stdoutCollect
-        ? {
-            write: (/** @type {Uint8Array} */ b) =>
-              stdoutCollect.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+        // Flush collected stdout/stderr to VFS.
+        for (const col of [stdoutCollect, stderrCollect]) {
+          if (!col) continue;
+          const totalLen = col.chunks.reduce((s, c) => s + c.length, 0);
+          const combined = new Uint8Array(totalLen);
+          let off = 0;
+          for (const c of col.chunks) {
+            combined.set(c, off);
+            off += c.length;
           }
-        : { write: (b) => emitData(b) };
-      const stderr = stderrCollect
-        ? {
-            write: (/** @type {Uint8Array} */ b) =>
-              stderrCollect.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+          try {
+            if (col.append) {
+              // Read existing content then write combined (append semantics).
+              let existing = new Uint8Array(0);
+              try {
+                const blob = await vfs.readBlob(col.path);
+                existing = new Uint8Array(await blob.arrayBuffer());
+              } catch {
+                // File doesn't exist yet — start fresh.
+              }
+              const merged = new Uint8Array(existing.length + combined.length);
+              merged.set(existing, 0);
+              merged.set(combined, existing.length);
+              await vfs.write(col.path, {
+                type: "file",
+                blob: new Blob([merged]),
+                mime: "application/octet-stream",
+                size: merged.length,
+              });
+            } else {
+              await vfs.write(col.path, {
+                type: "file",
+                blob: new Blob([combined]),
+                mime: "application/octet-stream",
+                size: combined.length,
+              });
+            }
+          } catch (err) {
+            emitData(enc.encode(`${col.path}: write error: ${err?.message ?? err}\n`));
           }
-        : { write: (b) => emitData(b) };
+        }
 
+        return exitCode;
+      });
+    }
+
+    // M3b: spawnCapture — run a single external command and capture its stdout.
+    // Returns a Uint8Array of captured stdout bytes, or null if the command is
+    // not an external applet (host can't run it).
+    async function spawnCapture(argv, cwd) {
+      const pwd = cwd || DEFAULT_CWD;
+      const chunks = /** @type {Uint8Array[]} */ ([]);
+      const stdout = {
+        write: (/** @type {Uint8Array} */ b) =>
+          chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+      };
+      const stderr = { write: (b) => emitData(b) }; // stderr goes to terminal as usual
+
+      // We don't use withForeground here: $(external) runs while ash is blocked
+      // waiting for cb_spawn_capture to return; there is no concurrent terminal
+      // input during this call, so the stdin routing is irrelevant.
+      const stdinPipe = { read: () => Promise.resolve(null) }; // empty stdin for capture
       const ctx = {
         argv,
         env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd },
@@ -367,111 +476,182 @@ export async function openShSession(_opts = {}) {
         stderr,
       };
 
-      let exitCode;
       try {
-        exitCode = await runner(ctx);
-      } catch (err) {
-        emitData(enc.encode(`${argv[0]}: ${err?.message ?? err}\n`));
-        exitCode = 1;
+        await runner(ctx);
+      } catch {
+        // Command not found in applet runner → return null so ash falls through
+        // to its pipe/fork path (which also fails, same behaviour as before M3b).
+        return null;
       }
 
-      // Flush collected stdout/stderr to VFS.
-      for (const col of [stdoutCollect, stderrCollect]) {
-        if (!col) continue;
-        const totalLen = col.chunks.reduce((s, c) => s + c.length, 0);
-        const combined = new Uint8Array(totalLen);
-        let off = 0;
-        for (const c of col.chunks) {
-          combined.set(c, off);
-          off += c.length;
-        }
-        try {
-          if (col.append) {
-            // Read existing content then write combined (append semantics).
-            let existing = new Uint8Array(0);
-            try {
-              const blob = await vfs.readBlob(col.path);
-              existing = new Uint8Array(await blob.arrayBuffer());
-            } catch {
-              // File doesn't exist yet — start fresh.
-            }
-            const merged = new Uint8Array(existing.length + combined.length);
-            merged.set(existing, 0);
-            merged.set(combined, existing.length);
-            await vfs.write(col.path, {
-              type: "file",
-              blob: new Blob([merged]),
-              mime: "application/octet-stream",
-              size: merged.length,
-            });
-          } else {
-            await vfs.write(col.path, {
-              type: "file",
-              blob: new Blob([combined]),
-              mime: "application/octet-stream",
-              size: combined.length,
-            });
-          }
-        } catch (err) {
-          emitData(enc.encode(`${col.path}: write error: ${err?.message ?? err}\n`));
-        }
+      const totalLen = chunks.reduce((s, c) => s + c.length, 0);
+      const buf = new Uint8Array(totalLen);
+      let off = 0;
+      for (const c of chunks) {
+        buf.set(c, off);
+        off += c.length;
       }
+      return buf;
+    }
 
-      return exitCode;
+    // ── cb forkshell (M6, #106 item 1): fork-without-exec ──────────────────────
+    // `block` is ash's serialized shell state + the node to run (opaque to the
+    // host). runForkChild boots a FRESH sh.wasm worker with argv ["sh","--fs"]
+    // and the block in the start message; the child installs the state and
+    // evaluates the node. Children get their own SAB + servicer built from the
+    // same makeSpawnEnv factory, so externals, pipelines, $() and further
+    // forks inside the child all work recursively.
+
+    // Foreground subshell: child owns the terminal foreground (so `(read x)`
+    // reads typed input). Background (`&`) / capture children get EOF stdin.
+    async function forkRun(block, bg) {
+      if (bg) {
+        // Fire-and-forget: the child streams to the terminal; ash resumes
+        // immediately. (No job table yet — `wait`/`jobs` don't track it.)
+        void runForkChild(block, { emit: emitData, stdinRead: eofRead });
+        return 0;
+      }
+      if (!interactive) {
+        // Forked from a non-terminal shell (capture/pipe stage): the child
+        // inherits this shell's stdout sink and stdin source.
+        return runForkChild(block, { emit, stdinRead });
+      }
+      return withForeground((q) =>
+        runForkChild(block, { emit, stdinRead: () => q.read(), terminal: true }),
+      );
+    }
+
+    async function forkCapture(block) {
+      const chunks = /** @type {Uint8Array[]} */ ([]);
+      const status = await runForkChild(block, {
+        emit: (b) => chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+        stdinRead: eofRead,
+      });
+      const totalLen = chunks.reduce((s, c) => s + c.length, 0);
+      const captured = new Uint8Array(totalLen);
+      let off = 0;
+      for (const c of chunks) {
+        captured.set(c, off);
+        off += c.length;
+      }
+      return { captured, status };
+    }
+
+    // M6b (#106 item 1): pipelines with shell-code stages (builtins,
+    // compounds, functions — `seq 3 | while read l`, `echo hi | read x`).
+    // Each stage is a serialized forkshell block; run every stage in its own
+    // child shell, joined by the same pipe-queue plumbing as spawnPipeline
+    // (M5): EOF propagates downstream, an exiting stage tears down the stages
+    // before it, exit code is the last stage's. All-external pipelines never
+    // get here (the M2b fast path dispatches them as plain applets).
+    async function forkPipeline(blocks, bg) {
+      const exec = async (/** @type {{ read: () => Promise<Uint8Array|null> } | null} */ q) => {
+        const pipes = blocks.slice(0, -1).map(() => makeSinkQueue());
+        const kills = blocks.map(() => /** @type {(() => void) | null} */ (null));
+        const runs = blocks.map((block, i) => {
+          const isLast = i === blocks.length - 1;
+          const stageStdin = i === 0 ? (q ? () => q.read() : eofRead) : () => pipes[i - 1].read();
+          const stageEmit = isLast
+            ? bg
+              ? emitData
+              : emit
+            : (/** @type {Uint8Array} */ b) =>
+                pipes[i].push(b instanceof Uint8Array ? b : new Uint8Array(b));
+          return runForkChild(block, {
+            emit: stageEmit,
+            stdinRead: stageStdin,
+            onSpawn: (kill) => {
+              kills[i] = kill;
+            },
+          }).then((code) => {
+            if (!isLast) pipes[i].eof();
+            for (let j = 0; j < i; j++) kills[j]?.();
+            return code;
+          });
+        });
+        const codes = await Promise.all(runs);
+        return codes[codes.length - 1];
+      };
+      if (bg) {
+        void exec(null);
+        return 0;
+      }
+      if (!interactive) return exec(stdinRead ? { read: stdinRead } : null);
+      return withForeground((q) => exec(q));
+    }
+
+    return {
+      spawn: spawnApplet,
+      spawnPipeline,
+      spawnRedirect,
+      spawnCapture,
+      forkRun,
+      forkCapture,
+      forkPipeline,
+    };
+  } // makeSpawnEnv
+
+  /**
+   * Boot a forkshell child: a fresh sh-worker running "sh --fs" seeded with
+   * the serialized block. Resolves to the child's exit code. `terminal: true`
+   * gives the child the terminal foreground (its applets acquire stdin via
+   * the LD swap); otherwise its applets share `stdinRead`. `onSpawn` receives
+   * a kill function (SIGPIPE-style teardown for pipeline stages — kill
+   * resolves the child as 143).
+   * @param {Uint8Array} block
+   * @param {{ emit: (b: Uint8Array) => void,
+   *           stdinRead: () => Promise<Uint8Array|null>,
+   *           terminal?: boolean,
+   *           onSpawn?: (kill: () => void) => void }} opts
+   * @returns {Promise<number>}
+   */
+  function runForkChild(block, { emit, stdinRead, terminal, onSpawn }) {
+    return new Promise((resolve) => {
+      const childSab = createSab();
+      const env = makeSpawnEnv(emit, terminal ? null : stdinRead);
+      const childServicer = createServicer(childSab, adapter.sync, {
+        stdin: stdinRead,
+        ...env,
+      });
+      const w = createModuleWorker(SH_WORKER_URL);
+      childWorkers.add(w);
+      let settled = false;
+      const done = (/** @type {number} */ code) => {
+        if (settled) return;
+        settled = true;
+        childWorkers.delete(w);
+        w.terminate();
+        resolve(code);
+      };
+      onSpawn?.(() => done(143));
+      w.onmessage = (e) => {
+        const m = e.data;
+        if (m.t === "go") childServicer.service();
+        else if (m.t === "out") emit(m.b);
+        else if (m.t === "err") emitData(m.b);
+        else if (m.t === "exit") done(m.code);
+      };
+      w.onerror = (e) => {
+        console.error("[sh-session] forkshell child worker error:", e);
+        done(127);
+      };
+      w.postMessage({
+        module: shModule,
+        sab: childSab,
+        argv: ["sh", "--fs"],
+        env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
+        cwd: "/Home", // the child chdir()s to the serialized curdir itself
+        forkBlock: block,
+      });
     });
-  }
-
-  // M3b: spawnCapture — run a single external command and capture its stdout.
-  // Returns a Uint8Array of captured stdout bytes, or null if the command is
-  // not an external applet (host can't run it).
-  async function spawnCapture(argv, cwd) {
-    const pwd = cwd || DEFAULT_CWD;
-    const chunks = /** @type {Uint8Array[]} */ ([]);
-    const stdout = {
-      write: (/** @type {Uint8Array} */ b) =>
-        chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
-    };
-    const stderr = { write: (b) => emitData(b) }; // stderr goes to terminal as usual
-
-    // We don't use withForeground here: $(external) runs while ash is blocked
-    // waiting for cb_spawn_capture to return; there is no concurrent terminal
-    // input during this call, so the stdin routing is irrelevant.
-    const stdinPipe = { read: () => Promise.resolve(null) }; // empty stdin for capture
-    const ctx = {
-      argv,
-      env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd },
-      cwd: pwd,
-      stdin: stdinPipe,
-      stdout,
-      stderr,
-    };
-
-    try {
-      await runner(ctx);
-    } catch {
-      // Command not found in applet runner → return null so ash falls through
-      // to its pipe/fork path (which also fails, same behaviour as before M3b).
-      return null;
-    }
-
-    const totalLen = chunks.reduce((s, c) => s + c.length, 0);
-    const buf = new Uint8Array(totalLen);
-    let off = 0;
-    for (const c of chunks) {
-      buf.set(c, off);
-      off += c.length;
-    }
-    return buf;
   }
 
   // The OP.READ_STDIN servicer pulls from ash's queue only.  Applets get their
   // own queue wired directly through the runner's stdin pipe (above).
+  const rootEnv = makeSpawnEnv(emitData, null);
   const servicer = createServicer(sab, adapter.sync, {
     stdin: () => ashQueue.read(),
-    spawn: spawnApplet,
-    spawnPipeline,
-    spawnRedirect,
-    spawnCapture,
+    ...rootEnv,
   });
 
   const worker = createModuleWorker(SH_WORKER_URL);
@@ -561,6 +741,8 @@ export async function openShSession(_opts = {}) {
     },
     kill: () => {
       closeStdin();
+      for (const w of childWorkers) w.terminate();
+      childWorkers.clear();
       worker.terminate();
     },
   };

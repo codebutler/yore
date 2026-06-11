@@ -173,6 +173,11 @@ cp "$WORK/Config.src.orig" shell/Config.src   # ash enabled (default SH_IS_ASH)
 patch -p1 < "$COMPAT/ash-cb-spawn.patch"
 # apply the M3/M4 patch: redirections, $(external) capture, and pwd fix
 patch -p1 < "$COMPAT/ash-m3-m4.patch"
+# apply the forkshell patch (M6, #106 item 1): fork-without-exec — subshells,
+# $(shell-code), and backgrounded commands run in a fresh sh.wasm child seeded
+# with the parent's serialized state (busybox-w32's forkshell, ported to the
+# cb host bridge: cb.fork_run / cb.fork_capture / cb.fork_block)
+patch -p1 < "$COMPAT/ash-forkshell.patch"
 make mrproper >/dev/null 2>&1
 make allnoconfig HOSTCC=gcc >/dev/null
 # pass 1: turn ash itself on so its sub-options + FEATURE_SH_MATH appear in .config
@@ -212,7 +217,7 @@ node -e '
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
   const cbImps=WebAssembly.Module.imports(m).filter(i=>i.module==="cb");
   const cbNames=cbImps.map(i=>i.name);
-  const required=["spawn","spawn_pipeline","spawn_redirect","spawn_capture"];
+  const required=["spawn","spawn_pipeline","spawn_redirect","spawn_capture","fork_run","fork_capture","fork_block","fork_pipeline"];
   for (const n of required)
     if (!cbNames.includes(n)) { console.error("cb."+n+" import missing in "+process.argv[1]); process.exit(1); }
   console.log("sh.wasm cb imports:", cbNames.join(", "));

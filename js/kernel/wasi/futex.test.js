@@ -13,6 +13,10 @@ import {
   decodeSpawnResult,
   encodeSpawnPipeline,
   decodeSpawnPipeline,
+  encodeFork,
+  decodeFork,
+  encodeForkCaptureResult,
+  decodeForkPipeline,
   createServicer,
   OP,
   DATA_OFFSET,
@@ -119,6 +123,51 @@ describe("OP.SPAWN codec (pure, no worker)", () => {
     const v = mkViews(8);
     const bigBuf = new Uint8Array(16);
     expect(() => encodeSpawn(v, bigBuf, 1)).toThrow(/EMSGSIZE/);
+  });
+});
+
+describe("OP.FORK_* codec (pure, no worker — M6, #106 item 1)", () => {
+  const mkViews = (dataBytes = 4096) => viewsOf(new ArrayBuffer(DATA_OFFSET + dataBytes));
+
+  test("encodeFork / decodeFork round-trips an opaque block + bg flag", () => {
+    const v = mkViews();
+    const block = Uint8Array.from({ length: 64 }, (_, i) => (i * 7) & 0xff);
+    encodeFork(v, OP.FORK_RUN, block, 1);
+    expect(v.ctrl[1]).toBe(OP.FORK_RUN); // I_OP
+    const { block: got, bg } = decodeFork(v);
+    expect(got).toEqual(block);
+    expect(bg).toBe(1);
+  });
+
+  test("encodeForkCaptureResult carries bytes + exit status; null = error", () => {
+    const v = mkViews();
+    encodeForkCaptureResult(v, { captured: enc("hello"), status: 7 });
+    expect(v.ctrl[2]).toBe(0); // I_STATUS ok
+    expect(v.ctrl[7]).toBe(5); // I_WROTE byte count
+    expect(v.ctrl[6]).toBe(7); // I_ARG_LEN = exit status
+    expect(dec(v.data.slice(0, 5))).toBe("hello");
+    encodeForkCaptureResult(v, null);
+    expect(v.ctrl[2]).toBe(1); // I_STATUS error
+    expect(v.ctrl[7]).toBe(0);
+  });
+
+  test("decodeForkPipeline splits [nstages][len, block]* (the ash buffer)", () => {
+    const v = mkViews();
+    const b1 = enc("stage-one-block");
+    const b2 = enc("b2");
+    const buf = new Uint8Array(4 + 4 + b1.length + 4 + b2.length);
+    const dv = new DataView(buf.buffer);
+    dv.setInt32(0, 2, true);
+    dv.setInt32(4, b1.length, true);
+    buf.set(b1, 8);
+    dv.setInt32(8 + b1.length, b2.length, true);
+    buf.set(b2, 12 + b1.length);
+    encodeFork(v, OP.FORK_PIPELINE, buf, 0);
+    const { blocks, bg } = decodeForkPipeline(v);
+    expect(blocks.length).toBe(2);
+    expect(dec(blocks[0])).toBe("stage-one-block");
+    expect(dec(blocks[1])).toBe("b2");
+    expect(bg).toBe(0);
   });
 });
 

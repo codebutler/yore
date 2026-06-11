@@ -39,6 +39,26 @@
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <poll.h>
+
+/* poll() for sh.wasm (M6, #106): ash's `read` builtin polls fd 0 before every
+ * byte (shell_common.c does so even with timeout -1), and wasi-libc's
+ * poll→poll_oneoff fails on the shim's char-device stdin — so `read` bailed
+ * out instantly without consuming input. Report requested fds as ready and
+ * let the subsequent BLOCKING read() (BlockingStdin → OP.READ_STDIN futex) do
+ * the waiting. `read -t N` timeouts therefore degrade to a blocking read.
+ * (busybox.wasm is unaffected — vi's truthful cb.poll_stdin probe lives in
+ * wasi_vi_stubs.c, which is linked into that binary only.) */
+int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
+    nfds_t i;
+    int n = 0;
+    (void)timeout;
+    for (i = 0; i < nfds; i++) {
+        fds[i].revents = (short)(fds[i].events & (POLLIN | POLLOUT));
+        if (fds[i].revents) n++;
+    }
+    return n;
+}
 
 /* Pack ash's cwd as a leading NUL-terminated field at buf[0..] (see header).
  * Returns the field length including the NUL terminator. */

@@ -53,11 +53,14 @@ jobs:
 
       # `cxx` = cached toolchain + (userspace if the musl sysroot is missing —
       # always, on a fresh runner) + the libc++/libc++abi/libunwind runtimes
-      # build for wasm32-linux-musl.
+      # build for wasm32-linux-musl. LW_UPLOAD_LLVM_SRC: if the llvm-src
+      # release asset is missing, the depth-1 fallback fetch re-uploads it so
+      # the source cache self-heals (#199).
       - name: Build guest C++ runtime (libc++ stack)
         env:
           GH_TOKEN: ${{ github.token }}
           LW_WORK: ${{ runner.temp }}/lw
+          LW_UPLOAD_LLVM_SRC: "1"
         run: vendor/linux-wasm/build.sh cxx
 
       - name: Build cbcpp.wasm

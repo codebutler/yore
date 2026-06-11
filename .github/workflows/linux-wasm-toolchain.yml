@@ -59,3 +59,15 @@ jobs:
                  --notes "Prebuilt patched LLVM for vendor/linux-wasm/build.sh (issue #129). Assets are keyed by the pinned LLVM commit; build.sh downloads them automatically."
           gh release upload linux-wasm-toolchain "${{ steps.pack.outputs.asset }}" \
             --repo "$GITHUB_REPOSITORY" --clobber
+
+      # The toolchain asset holds only the install tree; the runtimes build
+      # (`build.sh cxx`, #139) needs the LLVM *source* too. Cache it on the
+      # same release as llvm-src-<sha12>.tar.zst (#199) so cxx CI runs don't
+      # depend on a fresh upstream clone. `llvm-src` fetches the pinned commit
+      # depth-1 and, with LW_UPLOAD_LLVM_SRC=1, uploads the pristine archive.
+      - name: Cache the LLVM source alongside the toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LW_WORK: ${{ runner.temp }}/lw-src
+          LW_UPLOAD_LLVM_SRC: "1"
+        run: vendor/linux-wasm/build.sh llvm-src

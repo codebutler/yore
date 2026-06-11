@@ -11,6 +11,7 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { installDebugCapture } from "./debug.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
@@ -26,7 +27,7 @@ const launch = { headless: true, args: ["--no-sandbox"] };
 if (process.env.CHROME_BIN) launch.executablePath = process.env.CHROME_BIN;
 const browser = await chromium.launch(launch);
 const page = await browser.newPage();
-page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+installDebugCapture(page, "run");
 
 const url = `http://localhost:${port}/scripts/linux-demo/index.html`;
 console.log("[run] goto", url);
@@ -35,18 +36,21 @@ await page.waitForFunction(() => window.__ready || window.__err, null, { timeout
 const initErr = await page.evaluate(() => window.__err);
 if (initErr) { console.log("[run] FAIL — boot init error:", initErr); await browser.close(); stop(); process.exit(1); }
 
-// 2. Wait for the shell prompt, then exercise /mnt/pc.
-let sent = false, last = 0;
+// 2. Wait for the shell prompt, then exercise /mnt/pc. Commands are sent one
+// per prompt — batching several lines in one __sendInput can drop everything
+// after the first newline (hvc input race seen under newer Chromium builds).
+let sent = 0, last = 0;
+const cmds = ["ls -la /mnt/pc/Home\n", "cat /mnt/pc/Home/hello.txt\n"];
 const deadline = Date.now() + 45000;
 while (Date.now() < deadline) {
   await new Promise((r) => setTimeout(r, 1000));
   const boot = await page.evaluate(() => window.__boot || "");
   if (boot.length > last) { process.stdout.write(boot.slice(last)); last = boot.length; }
-  if (!sent && /(\/|~) #/.test(boot)) {
-    await page.evaluate(() => window.__sendInput("ls -la /mnt/pc/Home\ncat /mnt/pc/Home/hello.txt\n"));
-    sent = true;
+  if (sent < cmds.length && /(\/|~) # $/.test(boot)) {
+    await page.evaluate((c) => window.__sendInput(c), cmds[sent]);
+    sent++;
   }
-  if (sent && /Hello from pc's VFS/.test(boot)) break;
+  if (sent === cmds.length && /Hello from pc's VFS/.test(boot)) break;
 }
 
 const boot = await page.evaluate(() => window.__boot || "");

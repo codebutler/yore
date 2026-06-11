@@ -50,6 +50,18 @@ PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun multitty.mjs   # SHOT=multitty.png
 > Requires the **multi-console** kernel artifacts (8 hvc lines + devtmpfs); the
 > single-console kernel only drives console 0.
 
+## Combined smoke test (`smoke.mjs`) — the cheap default loop
+
+Each `.mjs` test pays a 30–60s kernel boot. `smoke.mjs` boots ONCE (over the
+real `js/vfs`, `realvfs.html`) and runs the per-boot assertions in sequence:
+9P mount, `cat` of a host-seeded file (read path), write/overwrite/append
+round-trip to the host VFS, and `ls` read-back. Prefer it as the first verify
+step; reach for the specialized tests below when touching their area.
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun smoke.mjs   # SHOT=smoke.png
+```
+
 ## More headless tests
 
 Same pattern (spawn `dev-server.py`, drive headless Chromium). Several boot the
@@ -75,6 +87,16 @@ still exit 2 on a boot panic, re-run):
 - **`exec-prog.mjs`** (`exec-prog.html`) — Phase C end-to-end: build a **non-BusyBox** program (`cbhello/`, from C via the `wasm32-linux-musl` toolchain — see `cbhello/build.sh`), seed it into the MemVfs, and exec it from `/mnt/pc/Home/cbhello`. Proves the kernel runs arbitrary user-built wasm; the build recipe seeds Phase E's stdenv.
 - **`threads.mjs`** (`threads.html`) — the N2 feasibility gates: **pthreads** (create/join/return values/shared atomics — needs the musl clone-varargs fix, `patches/musl/0001`) and **POSIX file locking** (flock + fcntl on ramfs AND the 9P mount — needs `CONFIG_FILE_LOCKING` + the server's `Tlock`/`Tgetlock`). Program in `cbthreads/` (cbhello-style recipe).
 - **`exec-prog-nix.mjs`** (`exec-prog-nix.html`) — Phase E/N1 end-to-end: seed a **read-only content-addressed `/nix` store** with `cbhello`, register it as the `nix` 9P export, mount it at `/nix` over the **same `trans_cb` ring** as `/mnt/pc` (two mounts, isolated by connection id), and exec the program from its content-addressed `/nix/store/<hash>-cbhello-1.0/bin/cbhello` path.
+
+## Debugging guest traps (`debug.mjs`, `DEBUG=1`)
+
+`run.mjs`/`smoke.mjs`/`probe.mjs` install `installDebugCapture(page, label)`:
+any non-noise `[pageerror]` prints the **full error stack (wasm frames
+included) plus the recent browser-console tail** — the page console is where
+kernel-mode wasm traps name the faulting function (e.g. the set\*id panic's
+`RuntimeError: function signature mismatch` at `__wasm_syscall_3`), which no
+guest-transcript check can see. `DEBUG=1` additionally streams every browser
+console message live. New harness scripts should install it too.
 
 > Needs cross-origin isolation (the dev-server provides it) and a Chromium
 > Playwright can launch. The kernel artifacts come from `vendor/linux-wasm/`

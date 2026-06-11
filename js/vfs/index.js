@@ -1014,6 +1014,8 @@ export const vfs = {
   list,
   stat,
   read,
+  readBlob,
+  readURL,
   isWritablePath,
   write,
   mkdir,

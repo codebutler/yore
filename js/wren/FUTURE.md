@@ -4,30 +4,20 @@ A running list of things we explicitly chose not to do in the initial Wren
 stdlib + Script Editor pass. Each one has a sketch of the right approach so
 the next person doesn't have to re-derive it.
 
-## Binary host values (`callBin`)
+## Binary host values (`callBin`) — SHIPPED
 
-`Host.call(name, arg)` is C `char*` in and `char*` out — string-only. Anything
-non-string round-trips through `Host.callJSON` (JSON-encoded strings on the
-wire). That's free for primitives, structures, and small text. It's wasteful
-for **large binary**: base64'ing a 5 MB image inflates ~33% on the wire and
-costs an encode+decode on each side. For now VFS.read returns `Blob.text()`
-only, so `image`/`music`/`movie` records are unreachable from scripts.
+`Host.callBin(name, bytes)` exists now (issue #65): a second foreign next to
+`call` in `vendor/wren/wren_host.c` (`host_call_bin` / `fn_call_bin`), routed
+to a separate JS `binMethods` table (`createVM({ binMethods })`) whose
+handlers exchange `Uint8Array`s. Args/return are Wren `String`s used as raw
+length-counted byte buffers — no base64, no UTF-8 transcode. The stdlib ships
+`VFS.readBlob(path)` / `VFS.writeBin(path, bytes)` on top.
 
-When this bites, add a second foreign next to `call`:
-
-```c
-EM_ASYNC_JS(void, host_call_bin, (int id, const char* name,
-                                  const uint8_t* arg, int argLen,
-                                  uint8_t** outBuf, int* outLen), { ... });
-static void fn_call_bin(WrenVM* vm) { /* same shape as fn_call */ }
-// bindForeign: isStatic && signature == "callBin(_,_)" → fn_call_bin
-```
-
-Wren side adds `foreign static callBin(name, bytes)` — args/return are
-Wren `String`s (UTF-8 byte buffers; Wren has no Bytes type but its String
-already passes arbitrary bytes when constructed via `String.fromBytes`).
-Then `VFS.readBlob(path)` can return raw bytes without base64. Surgical
-C change — does not disrupt the existing `call` path.
+Still deferred: binary **verb** args/results (`Paint.exportPng`,
+`Music.getRaw`, `Camera.snapshot`). `App.tell` is JSON-only; a binary verb
+channel would route the dictionary's `tell` through `callBin` with a small
+header convention (the `writeBin` wire format — JSON header + `\n` + bytes —
+is the template). Add it when the first binary verb lands.
 
 ## Wren module loader (`import "name" for Class`)
 

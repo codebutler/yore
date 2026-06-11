@@ -18,12 +18,20 @@
 // (`bun test` uses an in-memory cache; a real run would HTTP-fetch):
 //   cache = { async narInfo(hash) -> string|null, async fetchNar(url) -> Uint8Array }
 //
-// Scope (minimal spike — boundaries are explicit, not silent):
-//   - Compression: only `none`. Real caches serve `nar.xz`; an xz/zstd decoder
-//     is a vendoring follow-up (the NAR-hash check here is over the *decoded*
-//     NAR, so it slots in unchanged once decompression is added).
+// Compression is pluggable: `substitutePath`/`substituteClosure` take
+// `opts.decompressors` ({ [Compression value]: async bytes=>bytes }). `none` is
+// built in; `xz` is provided by js/linux/nix-decompress.js (wrapping the
+// vendored liblzma-wasm), injected at the call site so this module stays a pure
+// leaf (headless under `bun test`, no wasm). Integrity is verified on BOTH ends:
+// `FileHash`/`FileSize` over the downloaded (compressed) file, then `NarHash`/
+// `NarSize` over the decompressed NAR — what makes pulling from an untrusted
+// cache safe.
+//
+// Scope (boundaries still explicit):
 //   - Signature (`Sig:`) verification is not done — trust is "whoever serves the
 //     cache". Ed25519 narinfo-sig checking is the next integrity layer.
+//   - Only `none` + `xz` decompressors ship; zstd/bzip2 slot in by adding an
+//     entry to the injected decompressor map.
 //   - The realized files feed nix-store.js's `createNixStoreFromPaths`, which
 //     places them at the narinfo's StorePath verbatim (the cache is
 //     authoritative for the path — we don't recompute it).
@@ -31,11 +39,17 @@
 import { decodeNar, nodeToFiles } from "./nar.js";
 import { nixBase32Encode } from "./nix-base32.js";
 
-/** SHA-256 of bytes as a Nix `sha256:<nixbase32>` hash string. */
+/**
+ * SHA-256 of bytes as a Nix `sha256:<nixbase32>` hash string. Used for both
+ * `NarHash:` (over the decompressed NAR) and `FileHash:` (over the download).
+ */
 export async function narHash(bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return "sha256:" + nixBase32Encode(digest);
 }
+
+/** Built-in decompressors: `none` is identity (the file already IS the NAR). */
+const DEFAULT_DECOMPRESSORS = { none: async (b) => b };
 
 const STORE_PREFIX = "/nix/store/";
 /** The 32-char hash part of a store path or basename. */
@@ -111,24 +125,81 @@ export function parseNarInfo(text) {
 }
 
 /**
- * Realize a single store path from the cache: fetch + integrity-check + decode.
+ * @typedef {{
+ *   narInfo(h:string):Promise<string|null>,
+ *   fetchNar(url:string):Promise<Uint8Array>,
+ * }} BinaryCache
+ * @typedef {{ decompressors?: Record<string, (b:Uint8Array)=>Promise<Uint8Array>> }} SubstituteOpts
+ */
+
+/**
+ * Realize a single store path from the cache: fetch → verify the download
+ * (`FileHash`/`FileSize`) → decompress (`Compression`) → verify the NAR
+ * (`NarHash`/`NarSize`) → decode.
  * @param {string} hash the 32-char store-path hash
- * @param {{ narInfo(h:string):Promise<string|null>, fetchNar(url:string):Promise<Uint8Array> }} cache
+ * @param {BinaryCache} cache
+ * @param {SubstituteOpts} [opts] `decompressors` maps a `Compression` value to a
+ *   decoder; `none` is built in, inject `xz` (js/linux/nix-decompress.js) etc.
  * @returns {Promise<{ storePath:string, dir:string, files:Record<string,Uint8Array>, references:string[], narHash:string }>}
  */
-export async function substitutePath(hash, cache) {
+export async function substitutePath(hash, cache, opts = {}) {
+  const decompressors = opts.decompressors || DEFAULT_DECOMPRESSORS;
   const text = await cache.narInfo(hash);
   if (!text) throw new Error("substitute: " + hash + " is not in the cache");
   const info = parseNarInfo(text);
+
+  // 1. Verify the downloaded (possibly compressed) file before trusting it.
+  const fileBytes = await cache.fetchNar(info.url);
+  if (info.fileSize && fileBytes.length !== info.fileSize) {
+    throw new Error(
+      "substitute: FileSize mismatch for " +
+        info.storePath +
+        " (want " +
+        info.fileSize +
+        ", got " +
+        fileBytes.length +
+        ")",
+    );
+  }
+  if (info.fileHash) {
+    const fh = await narHash(fileBytes);
+    if (fh !== info.fileHash) {
+      throw new Error(
+        "substitute: FileHash mismatch for " +
+          info.storePath +
+          " (want " +
+          info.fileHash +
+          ", got " +
+          fh +
+          ")",
+      );
+    }
+  }
+
+  // 2. Decompress to the raw NAR via the injected decompressor for this format.
   const comp = (info.compression || "none").toLowerCase();
-  if (comp !== "none") {
+  const decompress = decompressors[comp];
+  if (!decompress) {
     throw new Error(
       "substitute: unsupported NAR compression " +
         JSON.stringify(comp) +
-        " (this spike handles 'none'; xz/zstd decompression is a vendoring follow-up)",
+        " (no decompressor provided — inject one via opts.decompressors, e.g. js/linux/nix-decompress.js for xz)",
     );
   }
-  const narBytes = await cache.fetchNar(info.url);
+  const narBytes = await decompress(fileBytes);
+
+  // 3. Verify the decompressed NAR against NarHash/NarSize (the store invariant).
+  if (info.narSize && narBytes.length !== info.narSize) {
+    throw new Error(
+      "substitute: NarSize mismatch for " +
+        info.storePath +
+        " (want " +
+        info.narSize +
+        ", got " +
+        narBytes.length +
+        ")",
+    );
+  }
   const got = await narHash(narBytes);
   if (info.narHash && got !== info.narHash) {
     throw new Error(
@@ -141,6 +212,7 @@ export async function substitutePath(hash, cache) {
         ")",
     );
   }
+
   const files = nodeToFiles(decodeNar(narBytes));
   return {
     storePath: info.storePath,
@@ -152,20 +224,22 @@ export async function substitutePath(hash, cache) {
 }
 
 /**
- * Realize a whole closure: substitute `rootHash` and everything in its
- * transitive `References`, deduped. The result feeds
- * `createNixStoreFromPaths` directly.
+ * Realize a whole closure: substitute `rootRef` and everything in its
+ * transitive `References`, deduped. The result feeds `createNixStoreFromPaths`
+ * directly.
  * @param {string} rootRef a store path, basename, or bare hash to start from
- * @param {{ narInfo(h:string):Promise<string|null>, fetchNar(url:string):Promise<Uint8Array> }} cache
+ * @param {BinaryCache} cache
+ * @param {SubstituteOpts} [opts] threaded to every `substitutePath` (so the
+ *   whole closure shares one decompressor map)
  * @returns {Promise<Array<{ storePath:string, dir:string, files:Record<string,Uint8Array> }>>}
  */
-export async function substituteClosure(rootRef, cache) {
+export async function substituteClosure(rootRef, cache, opts = {}) {
   const seen = new Map(); // hash -> realized entry
   const queue = [storeHash(rootRef)];
   while (queue.length) {
     const h = queue.pop();
     if (seen.has(h)) continue;
-    const entry = await substitutePath(h, cache);
+    const entry = await substitutePath(h, cache, opts);
     seen.set(h, entry);
     for (const ref of entry.references) {
       const rh = storeHash(ref);

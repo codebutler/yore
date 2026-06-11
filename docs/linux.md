@@ -24,7 +24,11 @@
 > real-nixbase32 NAR-hash verification + closure walk (`nar.js` /
 > `nix-substitute.js` / `nix-base32.js`); a program runs from a `/nix/store`
 > path **substituted from a binary cache** (in-memory), verified headless
-> (`substitute.mjs`).
+> (`substitute.mjs`) + **xz decompression wired** — pluggable decompressors
+> (`nix-decompress.js`, vendored liblzma-wasm `vendor/xz-decompress/`) + dual-end
+> integrity (`FileHash` over the `.xz`, `NarHash` over the NAR); a program runs
+> from an **`xz`-compressed** `/nix/store` path decompressed in-browser — the
+> real binary-cache wire format — verified headless (`substitute-xz.mjs`).
 
 ## What it is
 
@@ -96,7 +100,8 @@ VFS inodes** so they're stable across rename.
 | `host-call.js` | `wasm_driver_9p_request(cid, …)` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest(frame, cid)` (blocking the task-worker), copies the reply back (grow-safe). `cid` is the per-mount id `trans_cb` assigns. |
 | `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. Registered as `boot.js`'s `nix` 9P export (`opts.nixStore`) and **verified e2e** (`scripts/linux-demo/exec-prog-nix.mjs`: mount at `/nix`, run `cbhello` from its store path, concurrent with `/mnt/pc`). `createNixStoreFromPaths(entries)` is the substituter seam — same read-only store, but places files at a *given* store path (the cache's narinfo is authoritative; no content-hash recompute). The `pc-init` boot-time `/nix` mount is the remaining polish; OPFS persistence is an N2.5 concern, once substitution writes store paths. |
 | `nar.js` | The Nix Archive (NAR) codec — `encodeNar`/`decodeNar` (the canonical reproducible file-tree serialization a binary cache ships) + `filesToNode`/`nodeToFiles` (flat `{path:bytes}` ↔ node tree). Pure, dependency-light (`bun test`). |
-| `nix-substitute.js` | The minimal **substituter** (Phase E/N2): `substitutePath`/`substituteClosure` fetch a `.narinfo` + NAR from a binary-cache abstraction, **verify the NAR's SHA-256 against `NarHash:`** (integrity — the cache is untrusted), decode, and walk `References:` for the whole closure → entries for `createNixStoreFromPaths`. In-memory cache today; xz decompression + `Sig:` verification + a real remote fetch are the scoped-out follow-ups. Verified e2e (`scripts/linux-demo/substitute.mjs`). |
+| `nix-substitute.js` | The minimal **substituter** (Phase E/N2): `substitutePath`/`substituteClosure` fetch a `.narinfo` + (possibly compressed) NAR from a binary-cache abstraction, verify **both ends** — `FileHash`/`FileSize` over the download, then `NarHash`/`NarSize` over the decompressed NAR (the untrusted-cache guarantee) — decode, and walk `References:` for the whole closure → entries for `createNixStoreFromPaths`. **Compression is pluggable** (`opts.decompressors`): `none` built in, `xz` injected from `nix-decompress.js`. Pure leaf (no wasm imported here). In-memory cache today; `Sig:` verification + a real remote fetch are the scoped-out follow-ups. Verified e2e (`scripts/linux-demo/substitute.mjs` none, `substitute-xz.mjs` xz). |
+| `nix-decompress.js` | Concrete NAR decompressors for the substituter — `xzDecompress` + a `decompressors` table (`none`, `xz`), wrapping the vendored liblzma-wasm (`vendor/xz-decompress/`). Kept out of `nix-substitute.js` so that stays a pure leaf; this one imports the wasm. Headless-testable (the wasm runs under `bun test` against a committed `xz -9` fixture). |
 | `nix-base32.js` | The *real* Nix base32 hash codec (`nixBase32Encode`/`Decode`) — byte-compatible with `nix-hash`/`.narinfo`, used for NAR-hash verification. (Distinct from `nix-store.js`'s self-seed scheme.) Pure. |
 
 ### Desktop bridge — `js/vfs/backends/ctl-device.js`
@@ -275,12 +280,16 @@ verification** (real nixbase32 over SHA-256 — the check that makes an untruste
 cache safe), and a `References:` **closure walk** — then lay the result into the
 store via `createNixStoreFromPaths`. Verified e2e: cbhello is packaged as a NAR,
 published into an in-memory cache, *substituted*, mounted at `/nix`, and run from
-its content-addressed path. Scoped out (explicit boundaries, not silent gaps):
-`xz`/`zstd` decompression (caches serve `nar.xz` — a vendoring follow-up; the
-hash check is over the decoded NAR so it slots in unchanged), `Sig:` Ed25519
-verification, and a real remote/same-origin-mirror fetch (the cache is an
-in-memory abstraction today). This is the transport for the N2.5 rung; it does
-**not** put Nix itself in the guest (that's N2).
+its content-addressed path. **`xz` decompression is now wired** (`nix-decompress.js`
++ vendored liblzma-wasm `vendor/xz-decompress/`): the substituter takes pluggable
+`decompressors`, verifies **both** the download (`FileHash`/`FileSize`) and the
+decompressed NAR (`NarHash`/`NarSize`), and `substitute-xz.mjs` runs cbhello from
+an actual `nar.xz` — the real binary-cache wire format — decompressed in-browser.
+Still scoped out (explicit boundaries, not silent gaps): `bzip2`/`zstd` (one more
+entry in the decompressor map), `Sig:` Ed25519 verification, and a real
+remote/same-origin-mirror fetch (the cache is an in-memory abstraction today).
+This is the transport for the N2.5 rung; it does **not** put Nix itself in the
+guest (that's N2).
 
 The remaining N2 work is building nix's C++ closure for `wasm32-linux-musl` —
 toolchain work, no known kernel/runtime walls. Note for that toolchain: user
@@ -293,8 +302,9 @@ store VFS, verified e2e by `exec-prog-nix.mjs`; the only follow-up is baking the
 test issues) → N2 (Nix in-guest,
 offline) → N2.5 (substitute from a prebuilt, same-origin binary cache mirrored
 into the VFS — the everyday install path; **the substituter mechanism for this
-rung now exists in JS** — what's left is decompression, sig-checking, and pointing
-it at a mirrored cache instead of an in-memory one) → N3 (in-guest source build)
+rung exists in JS, now incl. `xz` decompression + dual-end integrity** — what's
+left is `Sig:` verification and pointing it at a mirrored cache instead of an
+in-memory one) → N3 (in-guest source build)
 → N4 (optional open-web fetch). The hard novel piece is the build-time
 `wasm32-linux-wasm` nixpkgs `stdenv` that *produces* the cache; users never run
 the toolchain.

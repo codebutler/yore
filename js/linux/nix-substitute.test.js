@@ -19,12 +19,16 @@ const str = (u8) => new TextDecoder().decode(u8);
 async function makePkg(dir, files, refs = []) {
   const nar = encodeNar(filesToNode(files, (p) => p.startsWith("bin/")));
   const url = "nar/" + dir + ".nar";
+  // Compression: none → the file IS the NAR, so File* == Nar*.
+  const h = await narHash(nar);
   const info =
     [
       "StorePath: /nix/store/" + dir,
       "URL: " + url,
       "Compression: none",
-      "NarHash: " + (await narHash(nar)),
+      "FileHash: " + h,
+      "FileSize: " + nar.length,
+      "NarHash: " + h,
       "NarSize: " + nar.length,
       "References: " + refs.join(" "),
     ].join("\n") + "\n";
@@ -102,11 +106,68 @@ describe("nix-substitute", () => {
     await expect(substitutePath(HASH_A, cache)).rejects.toThrow(/NAR hash mismatch/);
   });
 
-  test("unsupported compression is an explicit error, not a silent pass", async () => {
+  test("a corrupt download is rejected before decompression (FileHash mismatch)", async () => {
+    const pkg = await makePkg(HASH_A + "-foo", { "bin/foo": b("real") });
+    const cache = makeCache([pkg]);
+    cache.info.set(HASH_A, pkg.info.replace(/FileHash: .*/, "FileHash: sha256:" + "1".repeat(52)));
+    await expect(substitutePath(HASH_A, cache)).rejects.toThrow(/FileHash mismatch/);
+  });
+
+  test("a wrong-size download is rejected (FileSize mismatch)", async () => {
+    const pkg = await makePkg(HASH_A + "-foo", { "bin/foo": b("real") });
+    const cache = makeCache([pkg]);
+    cache.info.set(HASH_A, pkg.info.replace(/FileSize: .*/, "FileSize: 999999"));
+    await expect(substitutePath(HASH_A, cache)).rejects.toThrow(/FileSize mismatch/);
+  });
+
+  test("unsupported compression with no injected decompressor is an explicit error", async () => {
     const pkg = await makePkg(HASH_A + "-foo", { "bin/foo": b("x") });
     const cache = makeCache([pkg]);
-    cache.info.set(HASH_A, pkg.info.replace("Compression: none", "Compression: xz"));
+    // Claim xz but provide no decompressor (and clear FileHash so we reach the
+    // compression step rather than tripping the FileHash check on the raw NAR).
+    cache.info.set(
+      HASH_A,
+      pkg.info.replace("Compression: none", "Compression: xz").replace(/FileHash: .*\n/, ""),
+    );
     await expect(substitutePath(HASH_A, cache)).rejects.toThrow(/unsupported NAR compression/);
+  });
+
+  test("an injected decompressor realizes a compressed path (dual-hash integrity)", async () => {
+    // Stand-in "compression": byte-reverse. Proves FileHash is checked over the
+    // compressed download, the injected decoder runs, and NarHash is checked
+    // over the decompressed NAR — without needing a real codec in a unit test.
+    const reverse = (u8) => {
+      const r = new Uint8Array(u8.length);
+      for (let i = 0; i < u8.length; i++) r[i] = u8[u8.length - 1 - i];
+      return r;
+    };
+    const nar = encodeNar(filesToNode({ "bin/z": b("ZPROG") }, (p) => p.startsWith("bin/")));
+    const file = reverse(nar); // the "compressed" download
+    const dir = HASH_A + "-z-1.0";
+    const info =
+      [
+        "StorePath: /nix/store/" + dir,
+        "URL: nar/" + dir + ".nar.rot",
+        "Compression: rot",
+        "FileHash: " + (await narHash(file)),
+        "FileSize: " + file.length,
+        "NarHash: " + (await narHash(nar)),
+        "NarSize: " + nar.length,
+        "References: ",
+      ].join("\n") + "\n";
+    const cache = {
+      async narInfo(h) {
+        return h === HASH_A ? info : null;
+      },
+      async fetchNar() {
+        return file;
+      },
+    };
+    const out = await substitutePath(HASH_A, cache, {
+      decompressors: { rot: async (x) => reverse(x) },
+    });
+    expect(out.dir).toBe(dir);
+    expect(str(out.files["bin/z"])).toBe("ZPROG");
   });
 
   test("a path missing from the cache throws", async () => {

@@ -9,12 +9,22 @@ paths:
 Rebuilding the vendored artifacts is cheap **only if you use the cache and
 scope the rebuild**. Full spec: `vendor/linux-wasm/SOURCE.md`.
 
-- **Never compile the patched LLVM from scratch without trying the cache.**
-  `build.sh` auto-restores it (~2 min) from the `linux-wasm-toolchain` release
-  asset (`llvm-<sha12>-linux-x64.tar.zst`) when `gh` is authed or
-  `GITHUB_TOKEN` is set. Only a cache miss should fall back to the ~2h source
-  build — if you find yourself in one, check the credentials before accepting
-  the wait.
+- **Never compile the patched LLVM from source in an agent session — period.**
+  `build.sh` auto-restores the toolchain (~2 min) from the
+  `linux-wasm-toolchain` release asset (`llvm-<sha12>-linux-x64.tar.zst`) when
+  `gh` is authed or `GITHUB_TOKEN` is set. On a cache miss it **errors out
+  instead of falling back** — the from-source build requires an explicit
+  `LW_LLVM_FROM_SOURCE=1`, reserved for humans on credentialed machines who
+  know why they need it. "No credentials" is never a reason to build from
+  source; it's the trigger for the CI escape hatch below.
+- **Token-less cloud/web session (no `gh`, no `GITHUB_TOKEN`): the CI escape
+  hatch is the ONLY sanctioned rebuild path.** Don't opt into the source
+  build and don't wait one out. Push a `vendor/linux-wasm/.rebuild-request`
+  file on your `claude/**` branch: `.github/workflows/linux-wasm-kernel.yml`
+  restores the cached toolchain, builds the kernel (~15 min), and commits
+  `vmlinux.wasm` back to the branch (request-file options in the workflow
+  header). Then pull and continue. Full walkthrough: `docs/linux.md`
+  § "Rebuilding a kernel from a token-less session".
 - **Scope the rebuild to the layer you touched:**
   - kernel patches / `pc.config` → `build.sh kernel`
   - musl / BusyBox patches → `build.sh userspace` (~10 min warm — installs

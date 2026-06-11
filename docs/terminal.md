@@ -1707,6 +1707,7 @@ The work spans these PRs off `main`:
 | **#167** | concurrent streaming pipelines in the ash tab (M5, #106 item 3) | ✅ shipped |
 | **#171** | shared desktop host-command registry — `open`/`quit` in the ash tab (#106 item 5, §23.6) | ✅ shipped |
 | M6 | **fork-without-exec via forkshell** — subshells, `$(shell-code)`, `&`, builtins in pipelines (#106 item 1, §23.4) | ✅ shipped |
+| M7 | **job control via deferred service** — `$!`/`jobs`/`wait`/`kill`, `^C`, `^Z`/`fg`/`bg`, blocking stdout (#180, §23.4) | ✅ shipped (traps ⏭) |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -1919,12 +1920,33 @@ pwd)]"`, `x=1; (x=2)` isolation, functions/aliases across the fork, nested
 `$( $( ) )`, `(exit 7); echo $?`, `seq 3 | while read l`, `echo hi | read x`
 (subshell semantics), compound pipeline stages, `&`.
 
+**Job control (M7, #180) — suspension is deferred service.** Fork children
+block on `Atomics.wait` for every syscall, and (since M7) write stdout
+through the futex too (`OP.WRITE_STDOUT` — which also gives pipelines the
+real backpressure M5 lacked). So the host job layer (`sh-session.js`)
+controls when a child *runs* simply by deciding when to service it:
+- **`^Z`** marks the foreground job stopped; its servicer wake-ups are queued
+  instead of run, so every worker in the job parks at its next syscall or
+  write — zero CPU, full state. ash gets **148** back and returns to the
+  prompt. **`fg`/`bg`** flush the queue (fg re-attaches the terminal stdin
+  queue and waits again).
+- **`^C`** terminates the foreground job's worker tree (the M5 SIGPIPE
+  teardown) and returns 130.
+- **`$!`** works: `cb.fork_run`/`cb.fork_pipeline` return a host pid for bg
+  jobs and the forkshell patch stores it in `backgndpid`. **`jobs` / `fg` /
+  `bg` / `kill`** are session host-commands (resolved by the runner ahead of
+  the desktop registry); **`wait`** is ash's builtin `waitcmd` delegated to
+  the host through `cb_spawn` (ash's own jobtab is always empty here).
+
 **What still stays out** (the honest residue):
-- ⛔ **Signals & job control** (#106 item 2): `trap` handlers fire only at
-  exit (children clear traps per POSIX), no `jobs`/`fg`/`bg`/`wait` tracking
-  of `&` children (fire-and-forget), no `^Z`. Needs a host process table +
-  pending-signal cell — tractable follow-up now that children are real
-  workers, except `^Z` (can't suspend a running worker).
+- ⛔ **Preempting a zero-syscall job**: a stage that computes forever without
+  reading, writing, or spawning can't be stopped by deferred service — only
+  `kill` (terminate) reaches it.
+- **`trap` delivery** (#180 part 3): handlers currently fire only at exit;
+  live delivery needs a pending-signal cell checked at ash's interruption
+  points + EINTR from blocking ops. Children clear traps per POSIX (M6).
+- A `fg`'d job that was *started* in the background keeps its EOF stdin
+  (there's no terminal queue to re-attach).
 - Process substitution (`<(…)`), heredocs over `PIPE_BUF` via `openhere`'s
   fork, `read -t N` timeouts (degrade to blocking), `/dev/null` redirects
   (no devfs in the shell VFS view) — pre-existing gaps, unchanged.

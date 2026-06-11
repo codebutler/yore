@@ -91,6 +91,11 @@ export async function openShSession(_opts = {}) {
   const hostCommands = createHostCommands(desktop);
   const wasmRunner = makeWorkerBinRunner({ packages, asyncVfs: adapter.sync });
   const runner = (ctx) => {
+    // Job-control commands (#180) are session-scoped (they act on THIS tab's
+    // job table), so they resolve before the desktop registry and the wasm
+    // applet map. Declared below (executed lazily, after init).
+    const jobCmd = jobCommands.get(ctx.argv[0]);
+    if (jobCmd) return Promise.resolve(jobCmd(ctx));
     const host = hostCommands.get(ctx.argv[0]);
     return host ? Promise.resolve(host(ctx)) : wasmRunner(ctx);
   };
@@ -196,6 +201,219 @@ export async function openShSession(_opts = {}) {
 
   /** Immediate-EOF stdin for capture/background children. */
   const eofRead = () => Promise.resolve(/** @type {Uint8Array|null} */ (null));
+
+  // ── Job control (#180) ──────────────────────────────────────────────────
+  // Fork children are real host-side workers, so jobs are host-side objects.
+  // Suspension (^Z) is DEFERRED SERVICE: a fork child blocks on Atomics.wait
+  // for every syscall (VFS, stdin, blocking stdout), and while a job is
+  // stopped we queue its servicer wake-ups instead of running them — the
+  // worker parks at its next syscall with zero CPU and full state. fg/bg
+  // flush the queue. ^C terminates the job's worker tree (the M5 SIGPIPE
+  // teardown). The genuinely-unsuspendable residue: a stage that makes no
+  // syscalls and writes nothing.
+
+  /** @typedef {{ pid: number, jobNo: number, label: string,
+   *   state: 'running'|'stopped'|'done', exitCode: number|null,
+   *   controls: Array<{ kill: (code: number) => void }>,
+   *   pendingGos: Array<() => void>,
+   *   stdinQueue: ReturnType<typeof makeSinkQueue>|null,
+   *   exitPromise: Promise<number>, exitResolve: (code: number) => void,
+   *   stopResolve: ((v: 'stopped') => void)|null }} Job */
+
+  const jobs = new Map(); // pid -> Job
+  let nextPid = 100;
+  let nextJobNo = 1;
+  /** The job currently holding the terminal foreground (subshell/pipeline),
+   * target of ^C / ^Z. Plain applet spawns keep the old currentSink path. */
+  let fgJob = /** @type {Job|null} */ (null);
+
+  function createJob(label) {
+    /** @type {Job} */
+    const job = {
+      pid: nextPid++,
+      jobNo: nextJobNo++,
+      label,
+      state: "running",
+      exitCode: null,
+      controls: [],
+      pendingGos: [],
+      stdinQueue: null,
+      exitResolve: /** @type {any} */ (null),
+      exitPromise: /** @type {any} */ (null),
+      stopResolve: null,
+    };
+    job.exitPromise = new Promise((r) => {
+      job.exitResolve = r;
+    });
+    jobs.set(job.pid, job);
+    return job;
+  }
+
+  function jobDone(job, code) {
+    if (job.state === "done") return;
+    job.state = "done";
+    job.exitCode = code;
+    job.exitResolve(code);
+  }
+
+  function stopJob(job) {
+    if (job.state !== "running") return;
+    job.state = "stopped";
+    job.stopResolve?.("stopped");
+  }
+
+  function resumeJob(job) {
+    if (job.state !== "stopped") return;
+    job.state = "running";
+    for (const go of job.pendingGos.splice(0)) go();
+  }
+
+  function killJob(job, code) {
+    if (job.state === "done") return;
+    for (const c of job.controls) c.kill(code);
+    jobDone(job, code);
+  }
+
+  /** Hold the foreground on `job` until it exits or stops (^Z). Resolves to
+   * the exit code, or the string 'stopped'. */
+  function foregroundWait(job) {
+    fgJob = job;
+    const stopP = new Promise((res) => {
+      job.stopResolve = res;
+    });
+    return Promise.race([job.exitPromise, stopP]).finally(() => {
+      if (fgJob === job) fgJob = null;
+      job.stopResolve = null;
+    });
+  }
+
+  /** %n (job number) or pid; null/undefined → most recent stopped, else most
+   * recent job. */
+  function findJob(spec) {
+    const all = [...jobs.values()].filter((j) => j.state !== "done");
+    if (!spec) {
+      return all.findLast((j) => j.state === "stopped") ?? all.at(-1) ?? null;
+    }
+    if (spec.startsWith("%")) {
+      const n = parseInt(spec.slice(1), 10);
+      return all.find((j) => j.jobNo === n) ?? null;
+    }
+    return jobs.get(parseInt(spec, 10)) ?? null;
+  }
+
+  function jobLine(job) {
+    const st =
+      job.state === "done"
+        ? `Done(${job.exitCode})`
+        : job.state === "stopped"
+          ? "Stopped"
+          : "Running";
+    return `[${job.jobNo}]  ${String(job.pid).padEnd(6)} ${st.padEnd(10)} ${job.label}\n`;
+  }
+
+  /** Re-attach the terminal foreground to `job` and wait (shared by the fg
+   * launch path and the `fg` command). Returns the exit code, or 148 after a
+   * (re-)stop. */
+  async function attachForeground(job, write) {
+    const prevSink = currentSink;
+    if (job.stdinQueue) currentSink = job.stdinQueue;
+    const r = await foregroundWait(job);
+    currentSink = prevSink;
+    if (r === "stopped") {
+      write(`\n[${job.jobNo}]+  Stopped    ${job.label}\n`);
+      return 148; // 128 + SIGTSTP, bash-style
+    }
+    job.stdinQueue?.eof();
+    jobs.delete(job.pid);
+    return r;
+  }
+
+  // Session job-control commands — resolved by `runner` before the desktop
+  // registry, so they work in both fork children and pipelines.
+  const jobCommands = new Map();
+  {
+    const W = (ctx) => (/** @type {string} */ t) =>
+      ctx.stdout.write(enc.encode(t.replace(/\n/g, "\r\n")));
+    const E = (ctx) => (/** @type {string} */ t) =>
+      ctx.stderr.write(enc.encode(t.replace(/\n/g, "\r\n")));
+
+    jobCommands.set("jobs", (ctx) => {
+      const w = W(ctx);
+      for (const job of jobs.values()) {
+        w(jobLine(job));
+        if (job.state === "done") jobs.delete(job.pid); // reap on listing
+      }
+      return 0;
+    });
+
+    jobCommands.set("wait", async (ctx) => {
+      const specs = ctx.argv.slice(1);
+      if (specs.length === 0) {
+        let code = 0;
+        for (const job of jobs.values()) {
+          if (job.state === "done") {
+            code = job.exitCode ?? 0;
+          } else {
+            code = await job.exitPromise;
+          }
+          jobs.delete(job.pid);
+        }
+        return code;
+      }
+      let code = 0;
+      for (const spec of specs) {
+        const job = findJob(spec);
+        if (!job) {
+          E(ctx)(`wait: ${spec}: no such job\n`);
+          return 127;
+        }
+        code = job.state === "done" ? (job.exitCode ?? 0) : await job.exitPromise;
+        jobs.delete(job.pid);
+      }
+      return code;
+    });
+
+    jobCommands.set("fg", async (ctx) => {
+      const job = findJob(ctx.argv[1]);
+      if (!job || job.state === "done") {
+        E(ctx)(`fg: ${ctx.argv[1] ?? "current"}: no such job\n`);
+        return 1;
+      }
+      W(ctx)(`${job.label}\n`);
+      resumeJob(job);
+      return attachForeground(job, W(ctx));
+    });
+
+    jobCommands.set("bg", (ctx) => {
+      const job = findJob(ctx.argv[1]);
+      if (!job || job.state !== "stopped") {
+        E(ctx)(`bg: ${ctx.argv[1] ?? "current"}: no stopped job\n`);
+        return 1;
+      }
+      resumeJob(job);
+      W(ctx)(`[${job.jobNo}]+ ${job.label} &\n`);
+      return 0;
+    });
+
+    jobCommands.set("kill", (ctx) => {
+      const specs = ctx.argv.slice(1).filter((a) => !a.startsWith("-")); // signal names ignored: terminate
+      if (specs.length === 0) {
+        E(ctx)("kill: usage: kill [-signal] %job|pid ...\n");
+        return 1;
+      }
+      let rc = 0;
+      for (const spec of specs) {
+        const job = findJob(spec);
+        if (!job) {
+          E(ctx)(`kill: ${spec}: no such job\n`);
+          rc = 1;
+          continue;
+        }
+        killJob(job, 143); // 128 + SIGTERM
+      }
+      return rc;
+    });
+  }
 
   /**
    * Build the servicer spawn/fork callbacks for ONE shell process (the root
@@ -503,22 +721,31 @@ export async function openShSession(_opts = {}) {
     // forks inside the child all work recursively.
 
     // Foreground subshell: child owns the terminal foreground (so `(read x)`
-    // reads typed input). Background (`&`) / capture children get EOF stdin.
+    // reads typed input) and is registered as a job — ^C kills it, ^Z stops
+    // it (148 back to ash, like bash). Background (`&`) children are tracked
+    // jobs too: ash gets the pid back for `$!`, and `jobs`/`wait`/`fg`/`kill`
+    // act on them.
     async function forkRun(block, bg) {
       if (bg) {
-        // Fire-and-forget: the child streams to the terminal; ash resumes
-        // immediately. (No job table yet — `wait`/`jobs` don't track it.)
-        void runForkChild(block, { emit: emitData, stdinRead: eofRead });
-        return 0;
+        const job = createJob("subshell &");
+        void runForkChild(block, { emit: emitData, stdinRead: eofRead, job }).then((c) =>
+          jobDone(job, c),
+        );
+        return job.pid;
       }
       if (!interactive) {
         // Forked from a non-terminal shell (capture/pipe stage): the child
-        // inherits this shell's stdout sink and stdin source.
+        // inherits this shell's stdout sink and stdin source; no job entry
+        // (it IS part of an enclosing job already).
         return runForkChild(block, { emit, stdinRead });
       }
-      return withForeground((q) =>
-        runForkChild(block, { emit, stdinRead: () => q.read(), terminal: true }),
+      const job = createJob("subshell");
+      const q = makeSinkQueue();
+      job.stdinQueue = q;
+      void runForkChild(block, { emit, stdinRead: () => q.read(), terminal: true, job }).then((c) =>
+        jobDone(job, c),
       );
+      return attachForeground(job, (t) => emitData(enc.encode(t.replace(/\n/g, "\r\n"))));
     }
 
     async function forkCapture(block) {
@@ -545,7 +772,10 @@ export async function openShSession(_opts = {}) {
     // before it, exit code is the last stage's. All-external pipelines never
     // get here (the M2b fast path dispatches them as plain applets).
     async function forkPipeline(blocks, bg) {
-      const exec = async (/** @type {{ read: () => Promise<Uint8Array|null> } | null} */ q) => {
+      const exec = async (
+        /** @type {{ read: () => Promise<Uint8Array|null> } | null} */ q,
+        /** @type {Job | null} */ job,
+      ) => {
         const pipes = blocks.slice(0, -1).map(() => makeSinkQueue());
         const kills = blocks.map(() => /** @type {(() => void) | null} */ (null));
         const runs = blocks.map((block, i) => {
@@ -560,6 +790,7 @@ export async function openShSession(_opts = {}) {
           return runForkChild(block, {
             emit: stageEmit,
             stdinRead: stageStdin,
+            job,
             onSpawn: (kill) => {
               kills[i] = kill;
             },
@@ -573,11 +804,16 @@ export async function openShSession(_opts = {}) {
         return codes[codes.length - 1];
       };
       if (bg) {
-        void exec(null);
-        return 0;
+        const job = createJob("pipeline &");
+        void exec(null, job).then((c) => jobDone(job, c));
+        return job.pid;
       }
-      if (!interactive) return exec(stdinRead ? { read: stdinRead } : null);
-      return withForeground((q) => exec(q));
+      if (!interactive) return exec(stdinRead ? { read: stdinRead } : null, null);
+      const job = createJob("pipeline");
+      const q = makeSinkQueue();
+      job.stdinQueue = q;
+      void exec(q, job).then((c) => jobDone(job, c));
+      return attachForeground(job, (t) => emitData(enc.encode(t.replace(/\n/g, "\r\n"))));
     }
 
     return {
@@ -602,17 +838,31 @@ export async function openShSession(_opts = {}) {
    * @param {{ emit: (b: Uint8Array) => void,
    *           stdinRead: () => Promise<Uint8Array|null>,
    *           terminal?: boolean,
+   *           job?: Job | null,
    *           onSpawn?: (kill: () => void) => void }} opts
    * @returns {Promise<number>}
    */
-  function runForkChild(block, { emit, stdinRead, terminal, onSpawn }) {
+  function runForkChild(block, { emit, stdinRead, terminal, job, onSpawn }) {
     return new Promise((resolve) => {
       const childSab = createSab();
-      const env = makeSpawnEnv(emit, terminal ? null : stdinRead);
+      // Job suspension gate (#180): while the job is stopped, defer emits and
+      // servicer wake-ups — the worker parks in Atomics.wait at its next
+      // syscall (fork children write stdout through the futex too, so a pure
+      // producer parks at its next write).
+      const gatedEmit = (/** @type {Uint8Array} */ b) => {
+        if (job && job.state === "stopped") job.pendingGos.push(() => emit(b));
+        else emit(b);
+      };
+      const env = makeSpawnEnv(gatedEmit, terminal ? null : stdinRead);
       const childServicer = createServicer(childSab, adapter.sync, {
         stdin: stdinRead,
         ...env,
+        stdoutWrite: (b) => gatedEmit(b),
       });
+      const service = () => {
+        if (job && job.state === "stopped") job.pendingGos.push(() => childServicer.service());
+        else childServicer.service();
+      };
       const w = createModuleWorker(SH_WORKER_URL);
       childWorkers.add(w);
       let settled = false;
@@ -624,10 +874,11 @@ export async function openShSession(_opts = {}) {
         resolve(code);
       };
       onSpawn?.(() => done(143));
+      job?.controls.push({ kill: (code) => done(code) });
       w.onmessage = (e) => {
         const m = e.data;
-        if (m.t === "go") childServicer.service();
-        else if (m.t === "out") emit(m.b);
+        if (m.t === "go") service();
+        else if (m.t === "out") gatedEmit(m.b);
         else if (m.t === "err") emitData(m.b);
         else if (m.t === "exit") done(m.code);
       };
@@ -642,6 +893,7 @@ export async function openShSession(_opts = {}) {
         env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
         cwd: "/Home", // the child chdir()s to the serialized curdir itself
         forkBlock: block,
+        blockingStdout: true,
       });
     });
   }
@@ -696,13 +948,22 @@ export async function openShSession(_opts = {}) {
     onLine: (b) => currentSink.push(b),
     onSignal: (sig) => {
       if (sig === "SIGINT") {
-        if (currentSink !== ashQueue) {
+        if (fgJob) {
+          // Foreground fork job (subshell/pipeline): terminate its worker
+          // tree — the M5 SIGPIPE teardown, with SIGINT's status (#180).
+          killJob(fgJob, 130);
+        } else if (currentSink !== ashQueue) {
           // Foreground applet: EOF its stdin so it can unblock + exit.
           currentSink.eof();
         } else {
           // No foreground applet: nudge ash to redraw its prompt.
           ashQueue.push(enc.encode("\n"));
         }
+      } else if (sig === "SIGTSTP") {
+        // ^Z: stop the foreground fork job via deferred service (#180) —
+        // its workers park in Atomics.wait at their next syscall; ash gets
+        // 148 back and returns to the prompt. fg/bg resume it.
+        if (fgJob) stopJob(fgJob);
       }
     },
     // ^D on an empty line:

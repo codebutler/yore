@@ -1,0 +1,403 @@
+// js/apps/terminal/index.js — the Terminal app: a cb-window hosting one or
+// more tabs, each an xterm.js renderer over its own TerminalSession (the JS
+// shell + kernel running real coreutils). No window caching — each Start/dock
+// launch opens a fresh window (its own tab set), like Filer's
+// new-folder-per-launch; the in-window "+" adds tabs to that window.
+//
+// Close kills, it doesn't hide. A terminal that's been closed is gone (SIGHUP
+// the shells, drop the window) — minimize/collapse is the affordance for
+// "keep it running in the background". Since issue #90 that's the desktop
+// default: the × destroys the window, so Terminal no longer overrides
+// _closeAction. It just SIGHUPs its shells + disposes renderers on the
+// TOPIC_BEFORE_CLOSE signal (fired while the window is still in the DOM,
+// before it's removed). A multi-tab _closePrompt warns before closing
+// several sessions at once.
+
+import { mountWindow } from "../../app-mount.js";
+import { appWindows, loadAppModule } from "../../app-registry.js";
+import {
+  showWindowGroup,
+  hideWindowGroup,
+  closeWindow,
+  TOPIC_BEFORE_CLOSE,
+} from "../../window-actions.js";
+import { on as busOn } from "../../bus.js";
+import { confirmDialog } from "../../dialog.js";
+import { openMenu } from "../../menu.js";
+import { tooltip } from "../../tooltip.js";
+import { notify } from "../../notify.js";
+import { beep } from "../../audio.js";
+import { dispatchUrl, isInternalUrl } from "../../url-schemes.js";
+import { importCss } from "../../css-import.js";
+import { loadTemplate } from "../../template-loader.js";
+import { createXtermRenderer } from "./renderer-xterm.js";
+import { openSession } from "./session.js";
+import { openShSession } from "./sh-session.js";
+
+const styleSheet = importCss(import.meta.url, "./style.css");
+const xtermSheet = importCss(import.meta.url, "../../../vendor/xterm/xterm.css");
+const enc = new TextEncoder();
+
+// An OSC 8 hyperlink click → the desktop, never a real browser tab: an internal
+// scheme (notes:, paint:, …) routes through the URL dispatcher; an http(s) link
+// opens in Surf. Mirrors the Run dialog's routing.
+async function openTerminalLink(url) {
+  if (!url) return;
+  if (isInternalUrl(url)) {
+    dispatchUrl(url);
+    return;
+  }
+  if (/^https?:\/\//i.test(url)) {
+    const surf = await loadAppModule("surf");
+    await surf.show?.({ url });
+  }
+}
+
+// Per-window teardown on close. closeWindow fires TOPIC_BEFORE_CLOSE before
+// the default destroy removes the window from the DOM — that's the moment to
+// SIGHUP every shell + dispose its renderer. Doing it here (rather than in
+// onQuit) matters because by the time the registry's auto-quit sweep runs the
+// window is already detached and appWindows() no longer lists it. Gated on
+// win._term so it only acts on terminal windows.
+busOn(TOPIC_BEFORE_CLOSE, (win) => {
+  const state = win._term;
+  if (!state) return;
+  for (const tab of state.tabs.values()) {
+    tab.session?.kill();
+    tab.renderer?.dispose();
+  }
+  state.tabs.clear();
+  state.ro?.disconnect();
+});
+
+// Ghostty is the default renderer (Ghostty's WASM VT parser); its module — and
+// the ~0.6 MB inlined-WASM bundle — is dynamically imported on first use, so it
+// is compiled lazily when the first tab opens. xterm.js is the bundled,
+// synchronous alternative. Both expose the identical renderer duplex, so the
+// app/session below are renderer-agnostic.
+async function makeRenderer(kind) {
+  if (kind === "ghostty") {
+    const { createGhosttyRenderer } = await import("./renderer-ghostty.js");
+    return createGhosttyRenderer();
+  }
+  return createXtermRenderer();
+}
+
+/** @param {{ sessionFactory?: (o?: any) => Promise<any>, title?: string, app?: string }} [opts] */
+async function makeTerminalWindow({
+  sessionFactory, // undefined → kind-based default (openSession/openShSession)
+  title = "Terminal",
+  app = "terminal",
+} = {}) {
+  const win = await mountWindow({
+    app,
+    title,
+    width: 720,
+    height: 440,
+    styles: [xtermSheet, styleSheet],
+    body: () => loadTemplate("js/apps/terminal/template.html", "tpl-terminal"),
+    setup: (mountedWin, root) => wireTerminal(mountedWin, root, sessionFactory),
+  });
+  return win;
+}
+
+function wireTerminal(win, root, sessionFactory) {
+  const tabsEl = root.querySelector(".term-tabs");
+  const panes = root.querySelector(".term-panes");
+  const newBtn = root.querySelector(".term-newtab");
+
+  // tabs: id -> { id, n, screen, tabEl, renderer, session }
+  const state = { tabs: new Map(), activeId: null, counter: 0, tabsEl, panes };
+  win._term = state;
+
+  function killTab(tab) {
+    tab.session?.kill();
+    tab.renderer?.dispose();
+  }
+
+  // Make `id` the visible tab: swap pane display, sync the strip, fit + focus.
+  function activate(id) {
+    const tab = state.tabs.get(id);
+    if (!tab) return;
+    state.activeId = id;
+    for (const [tid, t] of state.tabs) {
+      t.screen.style.display = tid === id ? "block" : "none";
+    }
+    tabsEl.value = id; // silent — no tab-change re-entry
+    tab.renderer.fit();
+    tab.renderer.focus();
+  }
+
+  function focusActive() {
+    state.tabs.get(state.activeId)?.renderer.focus();
+  }
+
+  function cycle(dir) {
+    const ids = [...state.tabs.keys()];
+    if (ids.length < 2) return;
+    const i = ids.indexOf(state.activeId);
+    activate(ids[(i + dir + ids.length) % ids.length]);
+  }
+
+  // Close ONE tab (× on the tab): SIGHUP its shell, drop the pane. When the
+  // last tab goes, close the window through the normal flow (→ _closePrompt,
+  // then the default destroy → TOPIC_BEFORE_CLOSE teardown above).
+  function closeTab(id) {
+    const tab = state.tabs.get(id);
+    if (!tab) return;
+    const ids = [...state.tabs.keys()];
+    const idx = ids.indexOf(id);
+    killTab(tab);
+    tab.tabEl.remove();
+    tab.screen.remove();
+    state.tabs.delete(id);
+    if (state.tabs.size === 0) {
+      closeWindow(win);
+      return;
+    }
+    if (state.activeId === id) {
+      const rest = [...state.tabs.keys()];
+      activate(rest[Math.min(idx, rest.length - 1)]);
+    }
+  }
+
+  // Tab shortcuts intercepted before xterm forwards the key to the shell.
+  // Returning false swallows the event. Meta (⌘) OR Ctrl+Shift to avoid
+  // clobbering terminal control chars (Ctrl+W is readline word-erase).
+  function handleKey(e) {
+    if (e.type !== "keydown") return true;
+    const mod = e.metaKey || (e.ctrlKey && e.shiftKey);
+    if (mod && e.code === "KeyT") {
+      e.preventDefault();
+      newTab("ghostty", { cwd: activeCwd() });
+      return false;
+    }
+    if (mod && e.code === "KeyW") {
+      e.preventDefault();
+      closeTab(state.activeId);
+      return false;
+    }
+    if (e.ctrlKey && e.code === "Tab") {
+      e.preventDefault();
+      cycle(e.shiftKey ? -1 : 1);
+      return false;
+    }
+    if (e.metaKey && e.shiftKey && e.code === "BracketRight") {
+      e.preventDefault();
+      cycle(1);
+      return false;
+    }
+    if (e.metaKey && e.shiftKey && e.code === "BracketLeft") {
+      e.preventDefault();
+      cycle(-1);
+      return false;
+    }
+    return true;
+  }
+
+  // The cwd of the active tab (OSC 7), so a new tab opens in the same place.
+  function activeCwd() {
+    return state.tabs.get(state.activeId)?.cwd;
+  }
+
+  /** @param {string} [kind] @param {{ cwd?: string }} [opts] */
+  async function newTab(kind = "ghostty", { cwd } = {}) {
+    const id = `t${++state.counter}`;
+    const n = state.counter;
+
+    const screen = document.createElement("div");
+    screen.className = "term-screen";
+    panes.appendChild(screen);
+
+    const tabEl = document.createElement("cb-tab");
+    tabEl.setAttribute("value", id);
+    tabEl.dataset.kind = kind;
+    tabEl.innerHTML =
+      `<span class="px-icon px-terminal term-tab-glyph"></span>` +
+      `<span class="term-tab-label">${n}</span>` +
+      `<button class="term-tab-close" tabindex="-1" aria-label="Close tab">` +
+      `<span class="px-icon px-close"></span></button>`;
+    tooltip(tabEl, kind === "ghostty" ? "Ghostty" : kind === "ash" ? "ash (sh.wasm)" : "xterm.js");
+    tabsEl.appendChild(tabEl);
+    tabEl.querySelector(".term-tab-close").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation(); // don't let cb-tabs activate the tab first
+      closeTab(id);
+    });
+
+    // Build the renderer (Ghostty's is async — it compiles its WASM the first
+    // time). If it fails, drop the half-built tab rather than leave a dead one.
+    let renderer;
+    try {
+      renderer = await makeRenderer(kind);
+    } catch (err) {
+      console.error(`[terminal] ${kind} renderer init failed:`, err);
+      tabEl.remove();
+      screen.remove();
+      return;
+    }
+    if (win.dataset.closed) {
+      renderer.dispose();
+      tabEl.remove();
+      screen.remove();
+      return;
+    }
+    const tab = { id, n, kind, screen, tabEl, renderer, session: null, cwd: undefined };
+    state.tabs.set(id, tab);
+
+    // The tab shows the title the shell sets via OSC (cwd at the prompt, the
+    // running command while one runs); until one arrives it falls back to the
+    // tab number. Sessions that emit no title (ash, custom Linux) keep the number.
+    const labelEl = tabEl.querySelector(".term-tab-label");
+    renderer.onTitle?.((title) => {
+      labelEl.textContent = title?.trim() || String(n);
+    });
+
+    // Bell (BEL / OSC visual bell): a short system beep plus a one-shot flash of
+    // the pane, so it works whether or not audio is muted.
+    renderer.onBell?.(() => {
+      beep({ freq: 660, duration: 0.08, volume: 0.04 });
+      screen.classList.remove("term-bell-flash");
+      void screen.offsetWidth; // restart the animation
+      screen.classList.add("term-bell-flash");
+    });
+    // OSC 7: the shell reports its cwd; remember it so a new tab opens here.
+    renderer.onCwd?.((path) => {
+      tab.cwd = path;
+    });
+    // OSC 52: a program asked to set the clipboard.
+    renderer.onClipboard?.((text) => {
+      navigator.clipboard?.writeText(text).catch(() => {});
+    });
+    // OSC 9 / 777 / 99: a program raised a desktop notification → a toast. The
+    // program's own title is the header when it sent one (OSC 777/99); otherwise
+    // "Terminal" labels the source. notify() needs body text, so a title-only
+    // notification (kitty's default) shows the title as the message.
+    renderer.onNotify?.(({ title, body }) => {
+      notify(body || title || "", { title: body ? title || "Terminal" : "Terminal" });
+    });
+    // OSC 8: a hyperlink was clicked → open it on the desktop.
+    renderer.onLink?.((url) => openTerminalLink(url));
+
+    // Show the new pane before opening the renderer so it lays out with real
+    // dims (open + fit on a display:none element gives a 0×0 grid).
+    activate(id);
+    renderer.open(screen);
+    renderer.fit();
+    renderer.onKey(handleKey);
+
+    try {
+      // A custom sessionFactory (the Linux app's openLinuxSession, via openWith)
+      // overrides the tab-kind selection; otherwise xterm/ghostty run the JS
+      // shell and ash runs sh.wasm.
+      const openFn = sessionFactory || (kind === "ash" ? openShSession : openSession);
+      const session = await openFn({
+        winsize: { cols: renderer.cols(), rows: renderer.rows() },
+        cwd,
+      });
+      if (win.dataset.closed || !state.tabs.has(id)) {
+        session.kill();
+        renderer.dispose();
+        return;
+      }
+      tab.session = session;
+      renderer.onData((bytes) => session.write(bytes));
+      session.onData((bytes) => renderer.write(bytes));
+      renderer.onResize((cols, rows) => session.resize(cols, rows));
+      renderer.fit();
+      if (state.activeId === id) renderer.focus();
+    } catch (err) {
+      renderer.write(enc.encode(`\r\n\x1b[31mterminal: ${err?.message ?? err}\x1b[0m\r\n`));
+    }
+    return tab;
+  }
+
+  tabsEl.addEventListener("tab-change", (e) => activate(e.detail.value));
+  // "+" opens a menu to pick the renderer for the new tab; Ghostty is the
+  // default (first item, and what Ctrl/⌘+T opens without the menu).
+  newBtn.addEventListener("click", () => {
+    const r = newBtn.getBoundingClientRect();
+    openMenu({
+      x: r.left,
+      y: r.bottom,
+      items: [
+        {
+          label: "New Tab (Ghostty)",
+          icon: "px-terminal",
+          action: () => newTab("ghostty", { cwd: activeCwd() }),
+        },
+        {
+          label: "New Tab (xterm.js)",
+          icon: "px-terminal",
+          action: () => newTab("xterm", { cwd: activeCwd() }),
+        },
+        {
+          label: "New Tab (ash / sh.wasm)",
+          icon: "px-terminal",
+          action: () => newTab("ash", { cwd: activeCwd() }),
+        },
+      ],
+    });
+  });
+  // Refocus the active tab on any pointer activity in the window (doom-style).
+  win.addEventListener("pointerdown", () => focusActive());
+
+  // Keep the active grid fitted as the window resizes (hidden panes have no
+  // layout box, so only the visible one is meaningful to fit).
+  state.ro = new ResizeObserver(() => state.tabs.get(state.activeId)?.renderer.fit());
+  state.ro.observe(panes);
+
+  // Close kills the shells (the default destroy + the TOPIC_BEFORE_CLOSE
+  // teardown above); warn first if more than one is running so the user
+  // doesn't lose several sessions to a stray click. (Tab × and the last-tab
+  // auto-close go through here with ≤1 tab → no prompt.)
+  win._closePrompt = () => {
+    const n = state.tabs.size;
+    if (n <= 1) return true;
+    return confirmDialog(`Close this terminal? ${n} tabs will be closed.`, {
+      title: "Close Terminal",
+      okLabel: "Close",
+    });
+  };
+
+  newTab(); // open the first tab
+}
+
+export function create() {
+  function isVisible() {
+    return appWindows("terminal").some((w) => !w.classList.contains("minimized"));
+  }
+
+  async function show() {
+    const win = await makeTerminalWindow();
+    showWindowGroup(win);
+  }
+
+  // Published intent: open a terminal window backed by a custom TerminalSession
+  // factory (the Linux app passes openLinuxSession). Reached via
+  // loadAppModule("terminal") — never a cross-app import.
+  async function openWith(opts = {}) {
+    const win = await makeTerminalWindow(opts);
+    showWindowGroup(win);
+    return win;
+  }
+
+  function hide() {
+    for (const w of appWindows("terminal")) {
+      if (!w.classList.contains("minimized")) hideWindowGroup(w);
+    }
+  }
+
+  function onQuit() {
+    for (const w of appWindows("terminal")) {
+      w._term?.ro?.disconnect();
+      for (const t of w._term?.tabs?.values() ?? []) {
+        t.session?.kill();
+        t.renderer?.dispose();
+      }
+      w._term?.tabs?.clear();
+    }
+  }
+
+  return { show, hide, isVisible, onQuit, openWith };
+}

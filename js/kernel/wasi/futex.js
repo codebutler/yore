@@ -149,10 +149,11 @@ export function decodeResponse(v) {
 }
 
 // ── OP.SPAWN codec (pure, no Atomics) ───────────────────────────────────────
-// The argbuf is a NUL-separated list of argv strings (exactly the layout
-// cb_spawn.c produces: argc NUL-terminated strings packed end-to-end).
-// We can't use encodeRequest/decodeRequest for this because the argbuf may
-// contain embedded NULs (TextEncoder would silently truncate on the first one).
+// The argbuf is a leading NUL-terminated cwd (#143) followed by a NUL-separated
+// list of argv strings (exactly the layout cb_spawn.c produces: the cwd, then
+// argc NUL-terminated strings packed end-to-end). We can't use
+// encodeRequest/decodeRequest for this because the argbuf may contain embedded
+// NULs (TextEncoder would silently truncate on the first one).
 
 /**
  * Write a SPAWN request into the SAB. `argbufBytes` is the raw NUL-separated
@@ -171,25 +172,30 @@ export function encodeSpawn(v, argbufBytes, argc) {
 }
 
 /**
- * Decode a SPAWN request: returns `{ argv: string[] }`.
- * Splits the NUL-separated argbuf back into individual argv strings.
+ * Decode a SPAWN request: returns `{ argv: string[], cwd: string }`.
+ * Reads the leading NUL-terminated cwd (#143), then splits the NUL-separated
+ * argbuf back into individual argv strings.
  * @param {ReturnType<typeof viewsOf>} v
- * @returns {{ argv: string[] }}
+ * @returns {{ argv: string[], cwd: string }}
  */
 export function decodeSpawn(v) {
   const reqLen = v.ctrl[I_REQ_LEN];
   const argc = v.ctrl[I_ARG_LEN];
   const raw = v.data.slice(0, reqLen); // copy out of the SAB (SharedArrayBuffer → plain)
+  // Leading field: ash's cwd (#143) — first NUL-terminated string.
+  let cend = 0;
+  while (cend < raw.length && raw[cend] !== 0) cend++;
+  const cwd = dec.decode(raw.slice(0, cend));
   const argv = [];
-  let start = 0;
-  for (let i = 0; i < raw.length; i++) {
+  let start = cend + 1;
+  for (let i = start; i < raw.length; i++) {
     if (raw[i] === 0) {
       argv.push(dec.decode(raw.slice(start, i)));
       start = i + 1;
       if (argv.length >= argc) break;
     }
   }
-  return { argv };
+  return { argv, cwd };
 }
 
 /**
@@ -211,6 +217,7 @@ export function decodeSpawnResult(v) {
 
 // ── OP.SPAWN_PIPELINE codec (pure, no Atomics) ──────────────────────────────
 // The pipeline buffer layout (produced by cb_spawn_pipeline in cb_spawn.c):
+//   [NUL-terminated cwd]  (#143)
 //   [int32 nstages LE]
 //   for each stage:
 //     [int32 argc LE] [NUL-terminated arg0] [NUL-terminated arg1] ...
@@ -236,14 +243,18 @@ export function encodeSpawnPipeline(v, pipelineBuf, nstages) {
 }
 
 /**
- * Decode a SPAWN_PIPELINE request: returns `{ stages: string[][] }`.
+ * Decode a SPAWN_PIPELINE request: returns `{ stages: string[][], cwd: string }`.
  * @param {ReturnType<typeof viewsOf>} v
- * @returns {{ stages: string[][] }}
+ * @returns {{ stages: string[][], cwd: string }}
  */
 export function decodeSpawnPipeline(v) {
   const reqLen = v.ctrl[I_REQ_LEN];
   const raw = v.data.slice(0, reqLen); // copy out of SAB (SharedArrayBuffer → plain)
+  // Leading field: ash's cwd (#143).
   let off = 0;
+  while (off < raw.length && raw[off] !== 0) off++;
+  const cwd = dec.decode(raw.slice(0, off));
+  off += 1; // skip the cwd NUL
 
   function readI32() {
     const val = raw[off] | (raw[off + 1] << 8) | (raw[off + 2] << 16) | (raw[off + 3] << 24);
@@ -264,11 +275,12 @@ export function decodeSpawnPipeline(v) {
     }
     stages.push(argv);
   }
-  return { stages };
+  return { stages, cwd };
 }
 
 // ── OP.SPAWN_REDIRECT codec (pure, no Atomics) ──────────────────────────────
 // Buffer layout (produced by cb_spawn_redirect in cb_spawn.c):
+//   [NUL-terminated cwd]  (#143)
 //   [argc: i32 LE][nredirs: i32 LE]
 //   [NUL-terminated argv strings...]
 //   for each redirect:
@@ -296,7 +308,7 @@ export function encodeSpawnRedirect(v, buf, argc, nredirs) {
 
 /**
  * Decode a SPAWN_REDIRECT request.
- * Returns { argv: string[], redirs: Array<{fd, op, path}> }.
+ * Returns { argv: string[], redirs: Array<{fd, op, path}>, cwd: string }.
  * @param {ReturnType<typeof viewsOf>} v
  */
 export function decodeSpawnRedirect(v) {
@@ -304,7 +316,11 @@ export function decodeSpawnRedirect(v) {
   const argc = v.ctrl[I_ARG_LEN];
   const nredirs = v.ctrl[I_ARG_OFF];
   const raw = v.data.slice(0, bufLen); // copy out of SAB
-  let off = 8; // skip [argc i32][nredirs i32] header
+  // Leading field: ash's cwd (#143).
+  let cend = 0;
+  while (cend < raw.length && raw[cend] !== 0) cend++;
+  const cwd = dec.decode(raw.slice(0, cend));
+  let off = cend + 1 + 8; // skip cwd NUL + [argc i32][nredirs i32] header
 
   // parse argv strings
   const argv = [];
@@ -329,7 +345,7 @@ export function decodeSpawnRedirect(v) {
     redirs.push({ fd, op, path });
   }
 
-  return { argv, redirs };
+  return { argv, redirs, cwd };
 }
 
 // ── OP.SPAWN_CAPTURE codec (pure, no Atomics) ────────────────────────────────
@@ -356,10 +372,10 @@ export function encodeSpawnCapture(v, argbufBytes, argc) {
 /**
  * Decode a SPAWN_CAPTURE request: same shape as decodeSpawn.
  * @param {ReturnType<typeof viewsOf>} v
- * @returns {{ argv: string[] }}
+ * @returns {{ argv: string[], cwd: string }}
  */
 export function decodeSpawnCapture(v) {
-  return decodeSpawn(v); // same layout
+  return decodeSpawn(v); // same layout (leading cwd + NUL-separated argv)
 }
 
 /**
@@ -592,11 +608,13 @@ export class SyncVfsClient {
  * @param {{
  *   stdin?: () => Promise<Uint8Array|null>,
  *   winsize?: () => { cols: number, rows: number },
- *   spawn?: (argv: string[]) => Promise<number>,
- *   spawnPipeline?: (stages: string[][]) => Promise<number>,
- *   spawnRedirect?: (argv: string[], redirs: Array<{fd:number,op:number,path:string}>) => Promise<number>,
- *   spawnCapture?: (argv: string[]) => Promise<Uint8Array|null>,
+ *   spawn?: (argv: string[], cwd: string) => Promise<number>,
+ *   spawnPipeline?: (stages: string[][], cwd: string) => Promise<number>,
+ *   spawnRedirect?: (argv: string[], redirs: Array<{fd:number,op:number,path:string}>, cwd: string) => Promise<number>,
+ *   spawnCapture?: (argv: string[], cwd: string) => Promise<Uint8Array|null>,
  * }} [opts]  stdin chunk reader + spawn/pipeline/redirect/capture callbacks.
+ *   `cwd` is ash's live working directory (#143) — it changes on `cd`, so the
+ *   applet runs against the right directory instead of a hardcoded /Home.
  *   `spawn(argv)` runs a single command; `spawnPipeline(stages)` runs a pipeline.
  *   `spawnRedirect(argv, redirs)` runs with VFS file redirections.
  *   `spawnCapture(argv)` captures stdout into a Uint8Array (null = not found).
@@ -681,11 +699,11 @@ export function createServicer(sab, vfs, opts = {}) {
           // SPAWN is serviced asynchronously: the worker is parked in
           // Atomics.wait while the applet runs on the main thread. When the
           // applet exits, we write the exit code and wake the worker.
-          const { argv } = decodeSpawn(v);
+          const { argv, cwd } = decodeSpawn(v);
           let exitCode = 127;
           if (doSpawn) {
             try {
-              exitCode = await doSpawn(argv);
+              exitCode = await doSpawn(argv, cwd);
             } catch {
               exitCode = 1;
             }
@@ -699,11 +717,11 @@ export function createServicer(sab, vfs, opts = {}) {
           // Like OP.SPAWN but for a multi-stage pipeline. The worker is parked
           // while each stage runs serially on the main thread with pipe-wired
           // stdio. The last stage's exit code is returned.
-          const { stages } = decodeSpawnPipeline(v);
+          const { stages, cwd } = decodeSpawnPipeline(v);
           let pipeExitCode = 127;
           if (doSpawnPipeline) {
             try {
-              pipeExitCode = await doSpawnPipeline(stages);
+              pipeExitCode = await doSpawnPipeline(stages, cwd);
             } catch {
               pipeExitCode = 1;
             }
@@ -717,11 +735,11 @@ export function createServicer(sab, vfs, opts = {}) {
           // M3a: spawn a single command with file redirections. The host opens
           // the VFS files and wires them as the applet's stdio streams, then
           // returns the exit code.
-          const { argv: rdArgv, redirs } = decodeSpawnRedirect(v);
+          const { argv: rdArgv, redirs, cwd } = decodeSpawnRedirect(v);
           let rdExitCode = 127;
           if (doSpawnRedirect) {
             try {
-              rdExitCode = await doSpawnRedirect(rdArgv, redirs);
+              rdExitCode = await doSpawnRedirect(rdArgv, redirs, cwd);
             } catch {
               rdExitCode = 1;
             }
@@ -735,11 +753,11 @@ export function createServicer(sab, vfs, opts = {}) {
           // M3b: run a command and capture its stdout. The captured bytes are
           // written into the SAB data region; I_WROTE holds the byte count.
           // If the command is not an external applet, returns error status (I_STATUS=1).
-          const { argv: capArgv } = decodeSpawnCapture(v);
+          const { argv: capArgv, cwd } = decodeSpawnCapture(v);
           let captured = null;
           if (doSpawnCapture) {
             try {
-              captured = await doSpawnCapture(capArgv);
+              captured = await doSpawnCapture(capArgv, cwd);
             } catch {
               captured = null;
             }

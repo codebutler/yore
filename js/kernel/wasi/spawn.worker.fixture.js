@@ -20,8 +20,9 @@ self.onmessage = (e) => {
   }
 };
 
-function makeArgbuf(...args) {
-  const chunks = args.map((a) => new TextEncoder().encode(a + "\0"));
+// Leading NUL-terminated cwd (#143), then the NUL-separated argv strings.
+function makeArgbuf(cwd, ...args) {
+  const chunks = [cwd, ...args].map((a) => new TextEncoder().encode(a + "\0"));
   const total = chunks.reduce((n, c) => n + c.length, 0);
   const buf = new Uint8Array(total);
   let off = 0;
@@ -34,7 +35,7 @@ function makeArgbuf(...args) {
 
 function runScenario() {
   const args = ["grep", "-r", "pattern", "/Home"];
-  const argbuf = makeArgbuf(...args);
+  const argbuf = makeArgbuf("/Home/Documents", ...args);
   // SyncVfsClient.spawn() blocks until the servicer resolves the spawn callback
   const exitCode = client.spawn(argbuf, args.length);
   return { exitCode, argv: args };

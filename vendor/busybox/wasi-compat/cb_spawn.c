@@ -7,6 +7,7 @@
  *
  * cb_spawn_pipeline (M2b) handles pipelines of external commands.
  * The pipeline buffer format (for N stages):
+ *   [NUL-terminated cwd]
  *   [int32 nstages]
  *   for each stage:
  *     [int32 argc] [NUL-terminated arg0] [NUL-terminated arg1] ...
@@ -14,6 +15,7 @@
  *
  * cb_spawn_redirect (M3a) handles a single external command with redirections.
  * Buffer format:
+ *   [NUL-terminated cwd]
  *   [int32 argc][int32 nredirs]
  *   [NUL-terminated argv strings...]
  *   for each redir:
@@ -25,10 +27,26 @@
  * stdout into a caller-supplied buffer.  Returns bytes written (>= 0) or
  * -1 on error.  The host writes the captured stdout directly into the SAB
  * data region; cb_spawn_capture copies it into the caller's outbuf.
- * Buffer format (argbuf): same NUL-separated argv as cb.spawn. */
+ * Buffer format (argbuf): same NUL-separated argv as cb.spawn.
+ *
+ * The cwd field (#143): EVERY cb_spawn* buffer begins with ash's current
+ * working directory as a leading NUL-terminated string, so the host runs the
+ * spawned applet with the shell's live cwd (which changes on `cd`) instead of a
+ * hardcoded /Home. wasi-libc's emulated cwd is kept in sync with ash's curdir
+ * by the cd builtin's chdir() (and by init(), ash-m3-m4.patch), so getcwd() is
+ * authoritative. The guest applet then chdir()s to env PWD at startup (M4b's
+ * wasi-pwd-chdir.patch), so relative paths resolve against the right place. */
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
+
+/* Pack ash's cwd as a leading NUL-terminated field at buf[0..] (see header).
+ * Returns the field length including the NUL terminator. */
+static int cb_pack_cwd(char *buf, int bufsz) {
+    if (!getcwd(buf, (size_t)bufsz) || buf[0] != '/')
+        strcpy(buf, "/Home");   /* wasi-libc had no cwd — fall back to /Home */
+    return (int)strlen(buf) + 1;
+}
 
 __attribute__((import_module("cb"), import_name("spawn")))
 extern int __cb_spawn(const char *argbuf, int len, int argc);
@@ -51,6 +69,7 @@ extern int __cb_spawn_capture(const char *argbuf, int arglen, int argc,
 int cb_spawn(char **argv) {
     static char buf[16384];
     int argc = 0, off = 0;
+    off += cb_pack_cwd(buf, (int)sizeof(buf));   /* leading cwd field (#143) */
     for (; argv[argc]; argc++) {
         int n = (int)strlen(argv[argc]) + 1;   /* include NUL */
         if (off + n > (int)sizeof(buf)) return 126;
@@ -69,6 +88,8 @@ int cb_spawn_pipeline(char ***stages, int nstages) {
     static char buf[65536];
     int off = 0;
     int s, i;
+
+    off += cb_pack_cwd(buf, (int)sizeof(buf));   /* leading cwd field (#143) */
 
     /* encode nstages as little-endian int32 */
     buf[off++] = (char)(nstages & 0xff);
@@ -115,6 +136,8 @@ int cb_spawn_redirect(char **argv, const cb_redir_spec *redirs, int nredirs) {
     static char buf[32768];
     int off = 0, argc = 0, i;
     int argc_off, nredirs_off;
+
+    off += cb_pack_cwd(buf, (int)sizeof(buf));   /* leading cwd field (#143) */
 
     /* Reserve space for [argc: i32][nredirs: i32] header */
     argc_off   = off; off += 4;
@@ -163,6 +186,7 @@ int cb_spawn_redirect(char **argv, const cb_redir_spec *redirs, int nredirs) {
 int cb_spawn_capture(char **argv, char *outbuf, int outbuf_size) {
     static char argbuf[16384];
     int argc = 0, off = 0;
+    off += cb_pack_cwd(argbuf, (int)sizeof(argbuf));   /* leading cwd field (#143) */
     for (; argv[argc]; argc++) {
         int n = (int)strlen(argv[argc]) + 1;
         if (off + n > (int)sizeof(argbuf)) return -1;

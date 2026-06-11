@@ -1674,7 +1674,8 @@ The work spans these PRs off `main`:
 |----|------|-------|
 | **#94** | `grep`/`sed`/`awk` → `vendor/busybox/busybox.wasm` (multicall, mounted on `/bin`) | ✅ shipped |
 | **#95** | `js/make-worker.js` — module workers that load under `coi-serviceworker` COEP | ✅ shipped |
-| **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4 shipped |
+| **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4/M4c shipped |
+| **#143** | ash `cd` propagates to spawned externals — `cb_spawn` bridge carries ash's cwd (M4c) | ✅ shipped |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -1808,10 +1809,20 @@ Milestones (all on #102):
   `vendor/busybox/wasi-compat/wasi-pwd-chdir.patch` patches BusyBox's `main`
   (covers grep/sed/awk/vi in `busybox.wasm`; a harmless duplicate of the M4
   fix in `sh.wasm`), and `runWasi` defaults `env.PWD` to its `cwd` argument.
-  Known remaining gap: the **ash backend** spawns applets with a hardcoded
-  `cwd`/`PWD` of `/Home` (`sh-session.js spawnApplet`) — `cd` inside the ash
-  tab doesn't yet propagate to spawned externals; the cb_spawn bridge would
-  need to carry ash's cwd.
+- **M4c** ✅ — **`cd` propagates to spawned externals (#143)**. Previously the
+  ash backend spawned applets with a hardcoded `cwd`/`PWD` of `/Home`
+  (`sh-session.js`), so after `cd /Home/Documents` a bare `ls` (and any relative
+  path) still resolved against `/Home`. The fix carries ash's live cwd through
+  the `cb_spawn` bridge: `cb_spawn.c` prepends ash's `getcwd()` as a leading
+  NUL-terminated field on **every** spawn buffer (`cb_spawn` / `_pipeline` /
+  `_redirect` / `_capture`) — wasi-libc's emulated cwd is kept in sync with
+  ash's `curdir` by the `cd` builtin's own `chdir()`, so `getcwd()` is
+  authoritative. The futex codecs (`decodeSpawn*` in `futex.js`) decode the cwd
+  and the servicer passes it to the spawn callbacks, which set `ctx.cwd` /
+  `env.PWD` (the guest then `chdir`s to `PWD` at startup, M4b). `spawnRedirect`
+  also resolves relative redirect targets (`> out.txt`) against the cwd before
+  opening them on the VFS. `sh.wasm` was rebuilt; `busybox.wasm` is unaffected
+  (it doesn't link `cb_spawn.o`) and stays byte-identical.
 
 ### 23.4 What stays impossible — the fork wall
 

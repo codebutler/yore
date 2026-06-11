@@ -962,5 +962,44 @@ function buildInstance() {
     });
   }
 
-  return { show, hide, isVisible, openFile, openUrl, onQuit };
+  // ── Scripting verbs (manifest `verbs:` — docs/cross-app-scripting.md) ──
+
+  // List the backing records (not windows) so the verbs work the same
+  // whether the stickies are currently shown or hidden.
+  async function listStickyRecords() {
+    const items = await vfsList(STICKIES_DIR).catch(() => []);
+    return items.filter((it) => it.type !== "folder");
+  }
+
+  async function newNote(args = {}) {
+    const path = await createSticky();
+    const text = typeof args.text === "string" ? args.text : "";
+    if (text) {
+      const st = await vfsStat(path).catch(() => null);
+      // The open window picks the body up through its followById onChange.
+      if (st) await patchById(st.id, { body: text });
+    }
+    return path;
+  }
+
+  async function count() {
+    return (await listStickyRecords()).length;
+  }
+
+  async function notes() {
+    const out = [];
+    for (const it of await listStickyRecords()) {
+      const rec = await readById(it.id).catch(() => null);
+      out.push({
+        path: it.path,
+        name: it.name,
+        text: rec?.body || "",
+        color: rec?.color || "yellow",
+        pinned: rec?.pinned !== false,
+      });
+    }
+    return out;
+  }
+
+  return { show, hide, isVisible, openFile, openUrl, onQuit, newNote, count, notes };
 }

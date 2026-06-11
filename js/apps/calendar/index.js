@@ -16,7 +16,7 @@ import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { now } from "../../time.js";
 
-import { loadAll, getAllSync, onChange, watchVfs } from "./store.js";
+import { loadAll, getAllSync, onChange, watchVfs, createEvent } from "./store.js";
 import { mount as mountSidebar } from "./sidebar.js";
 import { open as openEditor } from "./editor.js";
 import { installRsvpListener, INVITE_KIND } from "./invites.js";
@@ -206,7 +206,62 @@ export function create() {
     return all.filter((e) => activeCategories.has(e.category || "other"));
   }
 
-  return { show, hide, isVisible, onQuit };
+  // ── Scripting verbs (manifest `verbs:` — docs/cross-app-scripting.md) ──
+  // Store-backed, so they work headless; the open window repaints via the
+  // store's change topic. Times are ISO strings ("2026-06-11" or
+  // "2026-06-11T09:00") parsed in local time.
+
+  function parseWhen(value, name) {
+    const ms = typeof value === "number" ? value : Date.parse(value);
+    if (!Number.isFinite(ms)) {
+      const err = new Error(`"${name}" must be an ISO date/datetime string`);
+      /** @type {any} */ (err).code = "BAD_ARGS";
+      throw err;
+    }
+    return ms;
+  }
+
+  async function addEvent(args) {
+    await loadAll();
+    const dtStart = parseWhen(args.start, "start");
+    const dtEnd = args.end != null ? parseWhen(args.end, "end") : dtStart + 60 * 60 * 1000;
+    const event = await createEvent({
+      title: args.title,
+      location: args.location || "",
+      notes: args.notes || "",
+      category: args.category || "personal",
+      allDay: !!args.allDay,
+      dtStart,
+      dtEnd,
+      recur: null,
+      exdates: [],
+      overrides: {},
+    });
+    return event.id;
+  }
+
+  async function eventsBetween(args) {
+    await loadAll();
+    const from = parseWhen(args.from, "from");
+    const to = parseWhen(args.to, "to");
+    const iso = (ms) => new Date(ms).toISOString();
+    // Recurring events match on their FIRST occurrence only — occurrence
+    // expansion stays inside the views for now.
+    return getAllSync()
+      .filter((e) => e.dtStart < to && (e.dtEnd ?? e.dtStart) > from)
+      .sort((a, b) => a.dtStart - b.dtStart)
+      .map((e) => ({
+        id: e.id,
+        title: e.title || "",
+        start: iso(e.dtStart),
+        end: iso(e.dtEnd ?? e.dtStart),
+        allDay: !!e.allDay,
+        location: e.location || "",
+        category: e.category || "other",
+      }));
+  }
+
+  return { show, hide, isVisible, onQuit, addEvent, eventsBetween };
 }
 
 function headerFor(view, d) {

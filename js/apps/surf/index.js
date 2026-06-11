@@ -716,6 +716,9 @@ function wireUpInstance(win, root) {
     win,
     navigate,
     setBlank,
+    goBack,
+    goForward,
+    reload: () => (current ? load(current.url) : Promise.resolve()),
     get current() {
       return current;
     },
@@ -757,7 +760,51 @@ export function create() {
     showWindowGroup(inst.win);
   }
 
-  return { show, hide, isVisible, openFile, openUrl };
+  // ── Scripting verbs (manifest `verbs:` — docs/cross-app-scripting.md) ──
+  // Surf is multi-instance; verbs act on the frontmost non-minimized window.
+  function frontInstance() {
+    const wins = appWindows("surf").filter(
+      (w) => !w.classList.contains("minimized") && w._surfInstance,
+    );
+    const win = wins.find((w) => w.classList.contains("active")) || wins[wins.length - 1];
+    if (!win) {
+      const err = new Error("no Surf window is open");
+      /** @type {any} */ (err).code = "APP_NOT_RUNNING";
+      throw err;
+    }
+    return win._surfInstance;
+  }
+
+  async function open({ url }) {
+    ensureNetworkForBrowse();
+    let inst = null;
+    try {
+      inst = frontInstance();
+    } catch {
+      /* no window yet — open a fresh one below */
+    }
+    if (!inst) inst = await makeBrowserInstance();
+    showWindowGroup(inst.win);
+    await inst.navigate(url);
+  }
+
+  function currentUrl() {
+    return frontInstance().current?.url || null;
+  }
+
+  async function back() {
+    await frontInstance().goBack();
+  }
+
+  async function forward() {
+    await frontInstance().goForward();
+  }
+
+  async function reload() {
+    await frontInstance().reload();
+  }
+
+  return { show, hide, isVisible, openFile, openUrl, open, currentUrl, back, forward, reload };
 }
 
 function blankDoc() {

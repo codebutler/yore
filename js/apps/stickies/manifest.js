@@ -21,4 +21,23 @@ export const manifest = {
     },
   ],
   module: () => import("./index.js"),
+
+  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  verbs: {
+    newNote: {
+      description: "Create a new sticky on the desktop, optionally pre-filled with text.",
+      args: { text: { type: "string", optional: true } },
+      returns: { type: "string", description: "VFS path of the new sticky" },
+    },
+    count: {
+      description: "Return the number of stickies.",
+      args: {},
+      returns: { type: "int" },
+    },
+    notes: {
+      description: "Return every sticky as a record: {path, name, text, color, pinned}.",
+      args: {},
+      returns: { type: "list", of: "record" },
+    },
+  },
 };

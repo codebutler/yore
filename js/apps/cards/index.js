@@ -596,11 +596,55 @@ export function create() {
     });
   }
 
+  // ── Scripting verbs (manifest `verbs:` — docs/cross-app-scripting.md) ──
+
+  async function openContact({ pubkey }) {
+    const norm = normalizePubkey(pubkey);
+    await show();
+    const entry = decks.get("default");
+    const hit = entry.deck.find((c) => c.buddiesPubkey === norm || c.mailPubkey === norm);
+    if (hit) selectCard(entry, hit.id);
+    return hit ? hit.id : null;
+  }
+
+  async function addContact(args) {
+    const card = makeBlankCard();
+    if (args.name) card.title = args.name;
+    if (typeof args.body === "string") card.body = args.body;
+    for (const field of ["buddiesPubkey", "mailPubkey"]) {
+      const norm = normalizePubkey(args[field]);
+      if (!norm) continue;
+      if (!isValidPubkey(norm)) {
+        const err = new Error(`${field} must be 64 hex chars`);
+        /** @type {any} */ (err).code = "BAD_ARGS";
+        throw err;
+      }
+      card[field] = norm;
+    }
+    const entry = decks.get("default");
+    if (entry) {
+      // Window open — mutate the live deck so the list repaints, and let
+      // the normal save path persist (suppressing the self-refresh).
+      entry.deck.push(card);
+      entry.activeId = card.id;
+      render(entry);
+      flushSave(entry);
+    } else {
+      const deck = await loadAddressBook();
+      deck.push(card);
+      await saveAddressBook(deck);
+    }
+    return card.id;
+  }
+
   const instance = {
     show,
     hide,
     isVisible,
     onQuit,
+    // Declared verbs (manifest `verbs:` block).
+    openContact,
+    addContact,
     // Internal hooks used by the module-level bus subscribers.
     refreshOnlineRoster,
     flushSaveForWin,

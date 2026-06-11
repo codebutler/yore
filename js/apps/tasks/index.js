@@ -379,5 +379,32 @@ export function create() {
     return li;
   }
 
-  return { show, hide, isVisible, onQuit };
+  // ── Scripting verbs (manifest `verbs:` — docs/cross-app-scripting.md) ──
+  // Store-backed, so they work headless (no window required); the open
+  // window repaints itself via the store's change topic.
+
+  async function add(args) {
+    await loadAll();
+    const task = await createTask({ text: args.title, due: args.due ?? null });
+    return task.id;
+  }
+
+  async function complete({ id }) {
+    await loadAll();
+    if (!getTask(id)) {
+      const err = new Error(`unknown task id "${id}"`);
+      /** @type {any} */ (err).code = "BAD_ARGS";
+      throw err;
+    }
+    await setDone(id, true);
+  }
+
+  async function pending() {
+    await loadAll();
+    return getAllSync()
+      .filter((t) => !t.done)
+      .map((t) => ({ id: t.id, title: t.text, due: t.due ?? null }));
+  }
+
+  return { show, hide, isVisible, onQuit, add, complete, pending };
 }

@@ -1,9 +1,9 @@
 // Virtual filesystem access — wraps js/vfs/index.js through the host
-// bridge. Text-only for v1: read returns the body as a String, write
-// takes a String body. Binary payloads (image bodies, music clips) would
-// have to base64 round-trip through Host.call, which is wasteful — see
-// js/wren/FUTURE.md for the planned callBin shim. Until then, image /
-// music records aren't reachable from scripts.
+// bridge. read/write are text (String body in/out); readBlob/writeBin
+// are binary — they ride Host.callBin, so image / music / movie record
+// bytes round-trip raw (a Wren String is a length-counted byte buffer;
+// no base64 inflation). writeBin stores a `file` record with a mime
+// guessed from the path's extension.
 //
 // Writes are limited to writable paths (anything under /Home and one
 // segment deep into /Network/<peer>/<shared>/…); the JS side throws
@@ -19,6 +19,20 @@ class VFS {
     Ensure.string(path, "path")
     Ensure.string(body, "body")
     return Host.callJSON("vfs.write", {"path": path, "body": body})
+  }
+
+  static readBlob(path) {
+    Ensure.string(path, "path")
+    return Host.callBin("vfs.readBlob", path)
+  }
+
+  // Wire format: a JSON-encoded path, a newline, then the raw bytes —
+  // JSON escapes any newline in the path itself, so the first 0x0A is
+  // an unambiguous separator. Returns {path, id} like write.
+  static writeBin(path, bytes) {
+    Ensure.string(path, "path")
+    Ensure.string(bytes, "bytes")
+    return JSON.parse(Host.callBin("vfs.writeBin", JSON.stringify(path) + "\n" + bytes))
   }
 
   static list(path) {

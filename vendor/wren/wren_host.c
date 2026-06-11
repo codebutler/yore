@@ -11,9 +11,11 @@
 // the next — that's how a caller runs a page's blocks one at a time while
 // they share scope.
 //
-// There are NO per-method C bindings. Every host call funnels through ONE
-// generic foreign method, `__Host.call(name, arg)`; the C side just forwards
-// (vmId, name, arg) to JS and returns whatever string JS hands back. Output
+// There are NO per-method C bindings. Every host call funnels through two
+// generic foreign methods: `__Host.call(name, arg)` (UTF-8 strings both ways)
+// and `__Host.callBin(name, bytes)` (raw byte buffers both ways — Wren
+// Strings are length-counted so they carry arbitrary binary); the C side
+// just forwards (vmId, name, arg) to JS and returns what JS hands back. Output
 // and errors are forwarded the same way. The VM's integer id is stashed in
 // its userData and passed on every callback so JS routes to the right VM's
 // host (globalThis.__wrenHosts in js/wren/index.js). The nice-looking host
@@ -39,6 +41,23 @@ EM_ASYNC_JS(char*, host_call, (int id, const char* name, const char* arg), {
   const result = await globalThis.__wrenHosts.call(id, UTF8ToString(name), UTF8ToString(arg));
   return stringToNewUTF8(result == null ? "" : String(result));
 });
+// Binary twin of host_call. Wren Strings carry arbitrary bytes, so the arg
+// comes in as (ptr, len) and the result goes back through out-params: a
+// malloc'd buffer + length the C side copies into the result slot and frees.
+// JS receives/returns Uint8Array — no UTF-8 transcode, no base64.
+EM_ASYNC_JS(void, host_call_bin, (int id, const char* name, const uint8_t* arg, int argLen,
+                                  uint8_t** outBuf, int* outLen), {
+  // Copy the arg bytes BEFORE the await — the Wren-owned buffer (and the
+  // heap view, under ALLOW_MEMORY_GROWTH) is only stable until the fiber
+  // suspends.
+  const argBytes = HEAPU8.slice(arg, arg + argLen);
+  const result = await globalThis.__wrenHosts.callBin(id, UTF8ToString(name), argBytes);
+  const bytes = result == null ? new Uint8Array(0) : result;
+  const buf = _malloc(bytes.length || 1);
+  HEAPU8.set(bytes, buf);
+  HEAPU32[outBuf >> 2] = buf;
+  HEAP32[outLen >> 2] = bytes.length;
+});
 
 // ── The one generic foreign method: __Host.call(name, arg) -> String ──────
 static void fn_call(WrenVM* vm) {
@@ -50,12 +69,29 @@ static void fn_call(WrenVM* vm) {
   free(result);
 }
 
+// ── The binary foreign method: __Host.callBin(name, bytes) -> String ──────
+// Same shape as fn_call; both arg and result are Wren Strings used as raw
+// byte buffers (Wren Strings are length-counted, not NUL-terminated).
+static void fn_call_bin(WrenVM* vm) {
+  int id = (int)(intptr_t)wrenGetUserData(vm);
+  const char* name = wrenGetSlotType(vm, 1) == WREN_TYPE_STRING ? wrenGetSlotString(vm, 1) : "";
+  const char* arg = "";
+  int argLen = 0;
+  if (wrenGetSlotType(vm, 2) == WREN_TYPE_STRING) arg = wrenGetSlotBytes(vm, 2, &argLen);
+  uint8_t* outBuf = NULL;
+  int outLen = 0;
+  host_call_bin(id, name, (const uint8_t*)arg, argLen, &outBuf, &outLen);
+  wrenSetSlotBytes(vm, 0, outBuf ? (const char*)outBuf : "", (size_t)outLen);
+  free(outBuf);
+}
+
 static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
     const char* className, bool isStatic, const char* signature) {
   (void)vm;
   (void)module;
   (void)className;
   if (isStatic && strcmp(signature, "call(_,_)") == 0) return fn_call;
+  if (isStatic && strcmp(signature, "callBin(_,_)") == 0) return fn_call_bin;
   return NULL;
 }
 

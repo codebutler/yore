@@ -1171,9 +1171,10 @@ when the first hung-verb bug report lands.
 
 ### Binary args/results
 
-PR #57's `FUTURE.md` covers `Host.callBin` for binary VFS reads. Verb
-args/results inherit the same limitation: JSON-only. A `Paint.exportPng`
-verb that returns image bytes would need callBin first.
+`Host.callBin` shipped (issue #65): binary VFS reads/writes work via
+`VFS.readBlob` / `VFS.writeBin`. Verb args/results are still JSON-only —
+a `Paint.exportPng` verb that returns image bytes would need a binary
+channel through `App.tell` (see `js/wren/FUTURE.md` for the sketch).
 
 ### Script signing / capability declarations
 

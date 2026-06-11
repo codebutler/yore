@@ -1,0 +1,1 @@
+{ "packages": ["tone"], "expects": ["Synth", "start", "Player"], "tsNoCheck": true }

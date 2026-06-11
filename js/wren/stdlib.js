@@ -38,6 +38,7 @@ import { stat, readBlob, write, list, mkdir, moveToTrash } from "../vfs/index.js
 import { alertDialog, confirmDialog, promptDialog } from "../dialog.js";
 import * as registry from "../app-registry.js";
 import { activateWindow } from "../windows.js";
+import { clampToViewport } from "../window-manager/index.js";
 import { on as busOn, emit as busEmit } from "../bus.js";
 import { createAppDispatcher } from "./app-dispatch.js";
 import { createBusBridge, BusError } from "./bus-bridge.js";
@@ -67,7 +68,7 @@ const STDLIB_FILES = [
 function appMethods() {
   const dispatch = createAppDispatcher({
     registry,
-    wm: { activateWindow },
+    wm: { activateWindow, clampToViewport },
     serialize: safeJsonable,
     dictionary: { getVerbDecl, validateArgs },
     // First-use "Allow scripts to control <App>?" prompt (issue #66).
@@ -128,6 +129,10 @@ function appMethods() {
       const { ref, method } = JSON.parse(j);
       await dispatch.actOnWindow(ref, method);
       return null;
+    }),
+    "window.set": wrap(async (j) => {
+      const { ref, prop, value } = JSON.parse(j);
+      return await dispatch.setWindowProp(ref, prop, value);
     }),
   };
 }

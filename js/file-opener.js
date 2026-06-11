@@ -59,6 +59,10 @@ function defaultAppFor(entry) {
     // not the default for every zip.
     const isDos = /\.(exe|com|bat)$/i.test(fileName);
     if (isDos) return "dosbox";
+    // Disc images mount as removable volumes (see the .iso branch in
+    // openEntry), not via a file-handler app — Archiver remains an
+    // "Open With ▸" secondary for browse/extract.
+    if (/\.iso$/i.test(fileName)) return null;
     // Archives (.zip/.rar/.7z/.tar.gz/…) → Archiver, which browses and
     // extracts them. Matched on the trailing extension.
     const lower = fileName.toLowerCase();
@@ -182,6 +186,23 @@ export async function openEntry(entry) {
   // their own types (`music`/`movie`) and route through the regular
   // creator/opens lookup below.
   if (entry.type === "file") {
+    // Disc images: mount as a removable volume at /<Volume Name> and
+    // open the volume's folder. Eject lives in the icon context menu.
+    if (/\.iso$/i.test(entry.origName || entry.name || "")) {
+      const { mountIso } = await import("./vfs/iso-mount.js");
+      try {
+        const volPath = await mountIso(entry);
+        const vol = await vfsStat(volPath);
+        if (vol) return openEntry(vol);
+        return;
+      } catch (err) {
+        showOpenError(
+          `Can’t mount “${entryName(entry)}” — ${err?.message || "not a readable disc image"}.`,
+          entry,
+        );
+        return;
+      }
+    }
     // An app may claim catch-all `file` records via creator (set at
     // import time — e.g. Viewer for PDFs). mime/extension is the fallback
     // for PDFs written before that binding existed.

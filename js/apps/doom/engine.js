@@ -140,6 +140,70 @@ function audioContextOf(m) {
   return m?.SDL2?.audioContext || m?.audioContext || null;
 }
 
+// chocolate-doom (cloudflare port) sizes its SDL window against the
+// BROWSER, not against our 640×480 stage: SDL2's emscripten video
+// driver reports the desktop display mode from `screen.width/height`
+// (the `emscripten_get_screen_size` import), and re-fires window-size
+// logic on every browser `resize` event. In a desktop-in-a-page that's
+// wrong: a small (or momentarily shrunk) browser window makes the
+// engine clamp its game window to 320×240 logical while the canvas
+// backing stays 640×480 → the GL viewport lands at [0,0,320,240] and
+// the game renders in the bottom-left QUARTER of the canvas, never
+// recovering even after the viewport grows back.
+//
+// We can't rebuild the wasm here, but doom.js is a classic script, so
+// its top-level `var` declarations (`wasmImports`, `HEAP32`,
+// `ASM_CONSTS`) are patchable globals — and `createWasm()` awaits the
+// .wasm network fetch, so patching synchronously after script load is
+// guaranteed to land before the import table is snapshotted:
+//   1. emscripten_get_screen_size → report the stage as the screen, so
+//      SDL's desktop display mode is always exactly our stage.
+//   2. emscripten_set_resize_callback_on_thread → no-op. The game
+//      window is fixed; SDL must never react to browser resizes.
+//   3. The EM_ASM innerWidth/innerHeight thunks (matched by source, not
+//      build-specific address) → stage size, for the textscreen's
+//      window-dimension autodetect.
+// Fixed fake desktop the engine "runs on". Comfortably larger than the
+// 640×480 game window — chocolate-doom's AdjustWindowSize halves the
+// window down to 320×240 if the desktop doesn't have spare room.
+const FAKE_SCREEN_W = 1920;
+const FAKE_SCREEN_H = 1080;
+
+function patchGlueScreenSize(canvas) {
+  const g = /** @type {any} */ (window);
+  if (g.wasmImports) {
+    g.wasmImports.emscripten_get_screen_size = (wPtr, hPtr) => {
+      // Read HEAP32 at call time — emscripten reassigns the global on
+      // memory growth.
+      g.HEAP32[wPtr >> 2] = FAKE_SCREEN_W;
+      g.HEAP32[hPtr >> 2] = FAKE_SCREEN_H;
+    };
+    g.wasmImports.emscripten_set_resize_callback_on_thread = () => 0;
+  } else {
+    console.warn("[doom] wasmImports not found — screen-size patch skipped");
+  }
+  // SDL2's html5 helpers (set/get canvas element size, element CSS
+  // size) resolve their target with document.querySelector("#canvas"),
+  // which can NEVER find our canvas — it lives in the cb-window's
+  // shadow root under id "doom-canvas". Every call returned -4
+  // (UNKNOWN_TARGET), so SDL's canvas size and its internal window
+  // size silently desynced. specialHTMLTargets is the glue's escape
+  // hatch: string keys resolve before the querySelector fallback.
+  if (g.specialHTMLTargets) {
+    g.specialHTMLTargets["#canvas"] = canvas;
+    g.specialHTMLTargets["#doom-canvas"] = canvas;
+    g.specialHTMLTargets["canvas"] = canvas;
+  }
+  const consts = g.ASM_CONSTS;
+  if (consts) {
+    for (const addr of Object.keys(consts)) {
+      const src = String(consts[addr]);
+      if (src.includes("window.innerWidth")) consts[addr] = () => FAKE_SCREEN_W;
+      else if (src.includes("window.innerHeight")) consts[addr] = () => FAKE_SCREEN_H;
+    }
+  }
+}
+
 export async function bootEngine({
   canvas = null,
   stage: _stage = null,
@@ -302,6 +366,7 @@ export async function bootEngine({
     window.Module = Module;
 
     await loadClassicScript(SCRIPT_URL);
+    patchGlueScreenSize(canvas);
     await readyPromise;
 
     engineHandle = {

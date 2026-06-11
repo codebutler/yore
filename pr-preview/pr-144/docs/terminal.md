@@ -1,0 +1,1969 @@
+# Terminal — design
+
+Design for a *real* terminal in pc: a Ghostty-WASM visual emulator sitting on
+top of a genuine tty/process substrate that runs commands as processes — real
+`wasm32-wasi` programs (uutils coreutils) over the existing VFS from day one,
+with only the irreducible shell intrinsics (`cd`, `export`, app-launch) staying
+in JS. The explicit non-goal is a window that merely *looks* like a terminal —
+and a secondary non-goal is reimplementing coreutils in JavaScript: `ls`/`cat`/
+`cp` are the real uutils binaries, not toy JS stand-ins. The visible terminal
+is the thin top of a layered stack (terminal ⟂ tty ⟂ kernel/process ⟂ shell)
+where "running a command" and "running an app" are the same primitive: a
+process.
+
+**Layered on top of:** the registry's process/service model (`getProc`,
+`registerService`, `listRunningProcesses`, Internals' Processes tab), the VFS
+(`js/vfs/`), `mountWindow` (`js/app-mount.js`), and the already-vendored
+`@bjorn3/browser_wasi_shim` (`vendor/flite/flite.mjs`, proven by the Flite
+voice running a real WASI CLI binary in-browser today).
+
+> **Status & how to read this doc (kept current — last touched 2026-06).** This
+> is the canonical terminal **design and implementation** record. **§1–22 are the
+> original V1 design** (the JS-shell process supervisor + real-WASI uutils
+> coreutils over the VFS); that substrate is **built and on `main`** — every
+> `§X of docs/terminal.md` reference in `js/kernel/`, `js/shell/`, `js/tty/`, and
+> `js/apps/terminal/` resolves here. **§23 is the living implementation log for
+> Phase-3 "terminal breadth" (#91)**: `grep`/`sed`/`awk` as wasm (#94), the
+> module-worker COEP fix (#95), and a real BusyBox **`ash`** (`sh.wasm`) via the
+> `cb_spawn` host bridge (#102 — = option B of §10.0). Where §19's "Phase 3" and
+> §21's "deferred" items have since shipped, **§23 is authoritative** over the
+> original-design wording. **Keep §23 current as terminal work lands.** Deep build
+> provenance lives in `vendor/coreutils/SOURCE.md`, `vendor/busybox/SOURCE.md`,
+> and the `docs/terminal-sh-*-plan.md` working notes.
+
+## Contents
+
+1. [Goals & non-goals](#1-goals--non-goals)
+2. [Context — what we already have](#2-context--what-we-already-have)
+3. [Conceptual model](#3-conceptual-model)
+4. [Architecture](#4-architecture)
+5. [Module layout](#5-module-layout)
+6. [The Ghostty renderer interface](#6-the-ghostty-renderer-interface)
+7. [PTY + line discipline (`js/tty/`)](#7-pty--line-discipline-jstty)
+8. [Process model & the kernel service (`js/kernel/`)](#8-process-model--the-kernel-service-jskernel)
+9. [The process contract & `spawn`](#9-the-process-contract--spawn)
+10. [The shell](#10-the-shell)
+11. [Shell intrinsics — the only JS commands](#11-shell-intrinsics--the-only-js-commands)
+12. [App-launch builtins](#12-app-launch-builtins)
+13. [WASI host & the VFS⇄WASI-FS bridge](#13-wasi-host--the-vfswasi-fs-bridge)
+14. [Real coreutils via uutils (Rust → wasm32-wasi)](#14-real-coreutils-via-uutils-rust--wasm32-wasi)
+15. [Interactive WASI programs (worker + SAB)](#15-interactive-wasi-programs-worker--sab)
+16. [The terminal app](#16-the-terminal-app)
+17. [Lifecycle & cleanup](#17-lifecycle--cleanup)
+18. [Testing strategy](#18-testing-strategy)
+19. [Build order / phasing](#19-build-order--phasing)
+20. [Open questions](#20-open-questions)
+21. [Deferred / future](#21-deferred--future)
+22. [Prior art & references](#22-prior-art--references)
+23. [Phase 3 — terminal breadth: grep/sed/awk, the worker COEP fix & real ash (#91)](#23-phase-3--terminal-breadth-grepsedawk-the-worker-coep-fix--real-ash-91)
+
+---
+
+## 1. Goals & non-goals
+
+### Goals
+
+- **An actual terminal, not a fake.** The visible window is a VT emulator
+  (Ghostty WASM) whose only contract is bytes-in / bytes-out. It has no
+  knowledge of the shell, the VFS, or apps.
+- **A genuine tty.** A pseudo-terminal (pty) pair with a line discipline:
+  echo, canonical vs raw mode, signal-generating control chars
+  (Ctrl-C → SIGINT, Ctrl-D → EOF, Ctrl-Z → SIGTSTP), and a window size that
+  propagates on resize.
+- **Processes as the universal primitive.** A command is a process with
+  `{ argv, env, cwd, stdin, stdout, stderr } → exitCode`. A JS builtin and a
+  WASI binary satisfy the *same* contract; the shell dispatches both without
+  caring which it is. "Launching an app" is just another builtin.
+- **Real coreutils over the real VFS, from the start.** `ls`, `cat`, `cp`,
+  `mv`, `rm`, `mkdir`, `wc`, `head`, `tail`, `sort`, … are the actual
+  [uutils/coreutils][uutils] `wasm32-wasi` binaries, run on the WASI host
+  (§13) against actual VFS records under `/Home`, obeying the VFS write policy
+  (EROFS outside writable mounts). **No JS reimplementation of coreutils** —
+  that JS-only phase is explicitly skipped as uninteresting busywork.
+- **JS only where WASI cannot reach.** The sole JS commands are shell
+  intrinsics that mutate shell/kernel state or cross into the desktop —
+  `cd`, `export`, `alias`, `jobs`/`fg`/`bg`, and the app-launch verbs
+  (`open`, `quit`). A sandboxed WASI process structurally cannot do these
+  (§11); everything else is a `/bin` WASI program.
+- **Visible in Internals.** The kernel registers as a service
+  (`registerService`) and its processes surface in the existing Processes
+  tab — the terminal is a first-class part of the OS, not a sandboxed island.
+
+### Non-goals
+
+- **Not a real OS kernel.** No memory protection, no real scheduling
+  preemption between JS builtins (they're cooperative async functions),
+  no syscall ABI beyond what WASI preview1 already gives us.
+- **No POSIX shell language compliance (v1).** The v1 shell is a small,
+  honest pipeline+redirection parser, not bash. A real `sh.wasm` is a Phase-3
+  option (§15), not a goal of the JS shell.
+- **No networking sockets from WASI programs (v1).** WASI preview1 sockets
+  are out of scope; net access stays in JS-land via the existing
+  `js/network/` surface if a builtin ever needs it.
+- **Not multi-user / no real uid-gid.** WASI has no users; `whoami`-style
+  data comes from `identity.js`, not a passwd file.
+
+[uutils]: https://github.com/uutils/coreutils
+
+---
+
+## 2. Context — what we already have
+
+Three existing subsystems make this tractable without inventing a kernel from
+scratch:
+
+### 2.1 The process/service substrate (`js/app-registry.js`)
+
+- **`ProcessRecord` + `getProc(id)`** (registry lines ~318–396) — a per-owner
+  handle whose `setInterval` / `setTimeout` / `rAF` / `addListener` / `onBus` /
+  `observe` / `registerTeardown` helpers auto-record every resource so
+  `killApp(id)` can tear them down even if cooperative cleanup never runs.
+- **Services** (registry lines ~723–754) — `registerService(id, { label,
+  isActive(), quit() })`, surfaced by Internals' Processes tab as a distinct
+  "service" row with a Stop button. Existing examples:
+  `js/net-fs/bootstrap.js` (`sharing`), `js/net-web/bootstrap.js`
+  (`web-server`).
+- **`listRunningProcesses()`** (registry lines ~704–721) — the data Internals
+  renders; emits on `TOPIC_PROCESSES_CHANGED`.
+
+The kernel service plugs into exactly this: `registerService('kernel', …)`,
+and (Phase 3+) the kernel's process table can feed a richer Internals view.
+
+### 2.2 A working WASI runtime (`vendor/flite/`, `js/apps/butler/voices/flite.js`)
+
+The Flite voice **already runs a real `wasm32-wasi` CLI binary in-browser**:
+
+```js
+// js/apps/butler/voices/flite.js (paraphrased)
+const { WASI, WASIProcExit, File, OpenFile, PreopenDirectory, ConsoleStdout }
+  = await import("../../../../vendor/flite/flite.mjs");
+const root = new PreopenDirectory(".", new Map());
+const fds = [
+  new OpenFile(new File([])),   // fd 0 stdin
+  new ConsoleStdout(() => {}),  // fd 1 stdout
+  new ConsoleStdout(() => {}),  // fd 2 stderr
+  root,                         // fd 3 preopen "."
+];
+const wasi = new WASI(["flite", "-voice", "slt", text, "out.wav"], [], fds);
+const inst = await WebAssembly.instantiate(mod, { wasi_snapshot_preview1: wasi.wasiImport });
+try { wasi.start(inst); } catch (e) { if (!(e instanceof WASIProcExit)) throw e; }
+const wav = root.dir.contents.get("out.wav");   // read result back out
+```
+
+That is the POSIX compatibility layer. `@bjorn3/browser_wasi_shim` is a
+pure-JS WASI **preview1** implementation with an **in-memory, synchronous**
+virtual filesystem (`File`, `Directory`, `OpenFile`, `PreopenDirectory`,
+`ConsoleStdout`, and a subclassable `Fd`). The full preview1 syscall surface
+(`fd_read`, `fd_write`, `path_open`, `fd_readdir`, `path_filestat_get`, …) is
+implemented. Any uutils/busybox `wasm32-wasi` build runs on it.
+
+> The shim is currently *bundled inside* `vendor/flite/flite.mjs` (alongside
+> the 21 MB flite.wasm). Phase 1 decouples it into its own tiny
+> `vendor/wasi/` subvendor (just the shim) so the terminal doesn't pull in
+> flite. Same bun-bundler pattern as the other subvendors (`build.json` +
+> `entry.mjs`, dep already in `vendor/package.json`).
+
+### 2.3 The VFS (`js/vfs/`)
+
+Async, IndexedDB-backed under `/Home` (writable), static/listing mounts
+elsewhere (EROFS on mutation). Surface we lean on:
+`stat`, `list`, `readBlob`, `readURL`, `write`, `mkdir`, `move`, `copy`,
+`remove`, `moveToTrash`, `pathFor`. The shell's `cwd` is a VFS path; builtins
+and the WASI bridge both resolve against it.
+
+The mismatch to design around: **VFS is async; the WASI shim FS is sync.**
+§13 is entirely about that bridge.
+
+---
+
+## 3. Conceptual model
+
+Four layers, each ignorant of the ones above it:
+
+```
+  Ghostty WASM            VT emulator. Bytes in → glyphs. Keys → bytes out.
+       ⇅  bytes           (no shell/VFS/app knowledge)
+  PTY (tty)               master⇄slave byte streams + line discipline
+       ⇅  fds             (echo, canonical mode, ^C/^D/^Z, winsize)
+  Kernel / process table  pids, fds, process groups, spawn(), signals
+       ⇅  stdio
+  Shell (a process)       parse → pipeline → spawn builtins / WASI programs
+```
+
+Invariants:
+
+- **The renderer is swappable.** Anything implementing `GhosttyTerminal`
+  (§6) works. **xterm.js** (which the real ghostty-web is API-compatible with)
+  serves as the dev-harness renderer so the whole stack runs and is tested
+  before the Ghostty artifact lands.
+- **A command is a process.** One contract (§9) for JS builtins *and* WASI
+  programs. The shell, pipes, and redirection are written once against it.
+- **The shell is itself a process** spawned by the kernel as session leader on
+  a tty — so "replace the JS shell with `sh.wasm`" is a Phase-3 swap, not a
+  rewrite.
+
+---
+
+## 4. Architecture
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ js/apps/terminal/  (cb-window, shadow DOM)                     │
+│   GhosttyTerminal renderer  ── write(bytes) ─▶ render          │
+│                             ◀─ onData(bytes) ── keys/paste     │
+│                             ── onResize(c,r) ─▶                │
+└───────────────┬──────────────────────────────────────────────┘
+        master  │  bytes ↕
+┌───────────────┴──────────────────────────────────────────────┐
+│ js/tty/   Pty { master, slave } + LineDiscipline               │
+│   echo · ICANON line editing · ^C→SIGINT ^D→EOF ^Z→SIGTSTP     │
+│   winsize(cols,rows) → SIGWINCH + $COLUMNS/$LINES              │
+└───────────────┬──────────────────────────────────────────────┘
+        slave    │  stdin/stdout/stderr (Stream, §9.1)
+┌───────────────┴──────────────────────────────────────────────┐
+│ js/kernel/   service('kernel')                                 │
+│   process table: { pid, pgid, argv, cwd, env, fds, status }    │
+│   spawn(spec) → runs a JS builtin OR a WASI program            │
+│   signals · pipes · wait() · exit codes                        │
+│   ── WASI host + VFS⇄FS bridge (§13) ──▶ vendor/wasi shim      │
+└───────────────┬──────────────────────────────────────────────┘
+                │
+        ┌───────┴────────┐
+        ▼                ▼
+  JS intrinsics    /bin/* WASI programs        (both = process contract)
+  (cd, export,     (uutils coreutils,
+   open <app>…)     in a worker, §13.2 B)
+```
+
+Everything below the renderer is plain ES modules; the renderer is the only
+WASM the terminal *requires* (the coreutils WASM is optional/Phase-3).
+
+---
+
+## 5. Module layout
+
+```
+js/tty/
+  pty.js            Pty pair: two Streams + winsize, SIGWINCH emit
+  line-discipline.js  canonical/raw mode, echo, control-char → signal map
+  index.js          public surface (openPty, etc.)
+
+js/kernel/
+  index.js          createKernel() → the service; spawn/wait/kill/signal
+  process.js        Process record + status state machine
+  stream.js         byte Stream (async-iterable, EOF, backpressure)
+  devfs.js          /dev/null|stdin|stdout|stderr|tty|zero|full special fds (§10.5)
+  builtins/         JS shell intrinsics ONLY (no coreutils — those are WASI)
+    shell.js        cd export unset env alias jobs fg bg type which exit …
+    apps.js         open / quit (registry handoffs)
+  wasi/
+    host.js         run a wasm32-wasi module on the process contract
+    vfs-bridge.js   PreopenDirectory backed by a VFS subtree snapshot (§13)
+  bootstrap.js      registerService('kernel', …); singleton kernel
+
+js/shell/
+  index.js          createShell({ tty, kernel, cwd }) → REPL loop
+  parser.js         bash-parser wrapper → AST (+ incomplete-input detect, §10.1)
+  expand.js         POSIX expansion pipeline over env+VFS (pure core, §10.2)
+  exec.js           execute the AST: pipelines, redirection, control flow,
+                    functions, subshells, $() — over Streams (§10.5–10.6)
+  readline.js       interactive line editor: history, completion, ^R (§10.7)
+  job-control.js    foreground/background, ^Z/^C, jobs/fg/bg/wait
+
+js/apps/terminal/
+  manifest.js  index.js  template.html  style.css
+  renderer-ghostty.js   GhosttyTerminal impl over vendor/ghostty (Phase 2)
+  renderer-xterm.js     xterm.js dev-harness renderer (Phase 1, §6)
+
+vendor/wasi/            decoupled @bjorn3/browser_wasi_shim (Phase 1)
+vendor/coreutils/       uutils wasm32-wasi multicall binary (Phase 1)
+```
+
+`js/tty/`, `js/kernel/`, `js/shell/` are **service dirs** (like `js/network/`,
+`js/collab/`) — shared, importable, outliving any single window. The terminal
+app is just one client; a second terminal window is a second pty + shell on
+the same kernel.
+
+---
+
+## 6. The Ghostty renderer interface
+
+The seam that makes the renderer swappable and lets us build before the
+artifact arrives. Ghostty is treated as a pure I/O black box.
+
+```ts
+interface GhosttyTerminal {
+  // bytes from the program → screen (UTF-8 / VT sequences)
+  write(bytes: Uint8Array): void;
+  // keystrokes / paste → program (already VT-encoded by the renderer)
+  onData(cb: (bytes: Uint8Array) => void): void;
+  // user resized the window; renderer reports new grid size
+  onResize(cb: (cols: number, rows: number) => void): void;
+  cols(): number;
+  rows(): number;
+  focus(): void;
+  // OSC 0/2 title the program set (the shell sets it to cwd/command) → tab label
+  onTitle(cb: (title: string) => void): () => void;
+  // BEL → system beep + visual flash
+  onBell(cb: () => void): () => void;
+  // OSC 7 cwd report → new-tab-here
+  onCwd(cb: (path: string) => void): () => void;
+  // OSC 52 program-set clipboard → navigator.clipboard
+  onClipboard(cb: (text: string) => void): () => void;
+  // OSC 8 hyperlink click → desktop URL dispatcher (both renderers; see §6.1)
+  onLink(cb: (url: string) => void): () => void;
+  // mount into the app's shadow-root content element
+  attach(host: HTMLElement): void;
+  dispose(): void;
+}
+```
+
+Two byte-stream gotchas the renderers paper over (both because ghostty-web only
+honors the relevant option/detector for **string** input, while we always write
+`Uint8Array`): (1) `convertEol` — the v1 session emits bare `\n`, so each
+renderer inserts the `\r` itself or output staircases; (2) OSC detection —
+ghostty's title/cwd/clipboard detection is string-only, so `renderer-ghostty.js`
+runs its own byte-level OSC scanner (`term-protocol.js`). xterm parses titles +
+bell from bytes natively but its bundled build doesn't expose
+`registerOscHandler`, so it uses the *same* scanner for OSC 7/52. The default
+tab renderer is **Ghostty** (xterm.js + ash stay in the "+" menu).
+
+### 6.1 Escape-sequence feature coverage
+
+The VT *parsing* is essentially complete on both engines (SGR incl. truecolor,
+cursor/scroll regions, insert/delete, alt-screen, bracketed paste, DA/DSR/CPR
+query responses). The host-cooperative features — the ones that need the wrapper
+or app to act, not just parse — are wired as follows:
+
+| Feature (escape) | Ghostty (default) | xterm.js |
+|---|---|---|
+| **Title** OSC 0/2 | byte OSC scanner → tab label | native `onTitleChange` |
+| **Bell** BEL | byte OSC scanner → beep + pane flash (NOT ghostty's `onBell`, which fires on any `0x07` in a write chunk — including OSC terminators, so the shell's per-prompt title/cwd reports would ring it) | native `onBell` → beep + flash |
+| **cwd** OSC 7 | byte OSC scanner → new-tab-here | byte OSC scanner → new-tab-here |
+| **Clipboard** OSC 52 (set) | scanner → `navigator.clipboard` | scanner → `navigator.clipboard` |
+| **Notifications** OSC 9 / 777 / 99 | byte OSC scanner → `onNotify` → `notify()` toast. OSC 9 (iTerm2 body), OSC 777 (urxvt `notify;title;body`), OSC 99 (kitty — id-keyed title/body, base64 `e=1`, chunked `d=0/1`, assembled by `createKittyNotifications`). | same scanner + helpers → `notify()` toast |
+| **Mouse** 1000/1002/1003 + SGR 1006 | **synthesized** in the wrapper (engine tracks the mode via `getMode()` but never emits reports; capture-phase listeners encode + send, suppressing text-selection) | **native** (emits via `onData`) |
+| **Focus** 1004 (CSI I/O) | synthesized from focus/blur | native |
+| **Hyperlink** OSC 8 | vendor patch (`vendor/patches/ghostty-web@<ver>.patch`) routes link activation to a per-terminal `onLinkActivate` hook → `onLink` (instead of ghostty's hardcoded `window.open`); a Ctrl/⌘-click reaches the desktop URL dispatcher. Ghostty's bare-URL auto-detection routes the same way. **Resolving the OSC 8 URI needs the ghostty-web prerelease** (see §22.3): stable 0.4.0 stubs `getHyperlinkUri` to `null`, so only bare-URL detection worked there. | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
+| **Dynamic colors** OSC 10/11/12, 4/104 | **dropped** — ghostty-web's WASM is built without the allocator these OSCs need (`OSC 10 requires an allocator, but none was provided`); no desktop-token hook either | native to xterm, but no desktop-token integration |
+| **Synchronized output** 2026 | engine-internal | native batch |
+| **Cursor shape** DECSCUSR | engine-internal | native |
+| OSC 52 **read**, kitty/Sixel/iTerm2 **graphics**, kitty **keyboard** | not supported (OSC 52 read is refused by design; the canvas renderers are text-only — no image path) | same |
+
+OSC 52 clipboard *reads* are deliberately refused (a program shouldn't be able
+to exfiltrate the user's clipboard). **SIGWINCH**: a resize updates the exported
+`COLUMNS`/`LINES` immediately (so the next prompt/command is correct), but live
+mid-run reflow of a full-screen program still needs the §23.5 substrate work.
+Mouse/focus reporting flows back through the existing `onData` channel.
+
+This interface is deliberately the **xterm.js API subset** — `write()`,
+`onData()`, `open(el)`, `resize()` — because the real Ghostty web build,
+[coder/ghostty-web][gw], is *itself* xterm.js-API-compatible (it compiles
+Ghostty's Zig VT parser to a ~400 KB `ghostty-vt.wasm` behind
+`init()` + `new Terminal({fontSize, theme})` + `term.write/onData/open`). So
+both renderers below satisfy the same shape with no adapter gymnastics.
+
+- **Phase 1 — xterm.js as the dev-harness renderer.** Rather than hand-roll a
+  VT emulator, vendor **xterm.js** (the JS-reimplemented incumbent ghostty-web
+  mimics) as `renderer-xterm.js`. It's a drop-in for the interface, fully
+  drives/tests the stack headless, and means zero throwaway renderer code.
+  (Vendored like our other third-party JS — no CDN.)
+- **Phase 2 — `renderer-ghostty.js`.** Wrap `vendor/ghostty/` (coder/ghostty-web
+  or, once it ships, Mitchell Hashimoto's native `libghostty` WASM
+  distribution, which ghostty-web will consume). Same `init()`/`Terminal`
+  surface → the adapter is nearly a re-export. The data path is unchanged:
+  `pty.master` ⇄ `terminal`. MIT-licensed. **Now shipped as the default tab
+  renderer** — the first tab and ⌘/Ctrl+T open Ghostty (its WASM is compiled
+  lazily on first use); xterm.js stays available from the "+" menu.
+
+The app wires renderer↔pty in ~4 lines:
+
+```js
+term.onData((bytes) => pty.master.write(bytes));   // keys → program
+term.onResize((c, r) => pty.setWinsize(c, r));      // resize → SIGWINCH/$COLUMNS
+pty.master.onData((bytes) => term.write(bytes));    // program → screen
+term.open(root.querySelector(".term-screen"));
+```
+
+[gw]: https://github.com/coder/ghostty-web
+
+---
+
+## 7. PTY + line discipline (`js/tty/`)
+
+### 7.1 `Pty`
+
+A pty is two byte Streams (§9.1) cross-wired through a line discipline plus a
+window size:
+
+```ts
+interface Pty {
+  master: { write(b: Uint8Array): void; onData(cb): void };  // terminal side
+  slave:  Stream;            // process side: the shell's stdin/stdout/stderr
+  setWinsize(cols: number, rows: number): void;
+  winsize(): { cols: number; rows: number };
+}
+```
+
+Data flow:
+- **master.write(keys)** → line discipline → (echo back to master if enabled)
+  + (on Enter in canonical mode) push the cooked line to `slave` readable.
+- **slave.write(out)** → straight to master.onData → renderer.
+
+### 7.2 Line discipline
+
+`line-discipline.js` is a pure, testable state machine (no DOM, no timers) —
+prime `bun test` material. Responsibilities:
+
+- **Canonical (cooked) mode:** buffer a line, handle Backspace/Ctrl-U/Ctrl-W,
+  echo edits, deliver the line on `\r`/`\n`. The shell reads cooked lines.
+- **Raw mode:** byte-for-byte passthrough (a full-screen WASI program, or the
+  shell's own line editor, takes over editing). Realized for BusyBox `vi` in the
+  ash tab — `sh-session.js` flips to raw via `ld.setMode("raw")` and routes
+  keystrokes through the `onRaw` callback; see §23.5.
+- **Control chars → signals** (configurable like termios `c_cc`):
+  - `^C` (0x03) → `SIGINT` to the foreground process group
+  - `^D` (0x04) → EOF on `slave` readable (if line empty)
+  - `^Z` (0x1a) → `SIGTSTP` to the foreground group
+  - `^\\` (0x1c) → `SIGQUIT`
+- **Echo policy:** on in canonical, off for password reads (`ECHO` flag).
+
+### 7.3 Window size
+
+WASI preview1 has **no `ioctl`/`TIOCGWINSZ`**. So winsize reaches programs two
+ways: the kernel delivers `SIGWINCH` to the foreground group (JS builtins can
+observe it), and — more usefully for WASI binaries — the shell exports
+`$COLUMNS`/`$LINES` into the child env, refreshed on resize. uutils `ls`
+column layout reads terminal width from these env fallbacks.
+
+---
+
+## 8. Process model & the kernel service (`js/kernel/`)
+
+### 8.1 Process record
+
+```ts
+type Status =
+  | { state: "running" }
+  | { state: "stopped" }                 // ^Z
+  | { state: "exited"; code: number }
+  | { state: "signaled"; signal: string };
+
+interface Process {
+  pid: number;
+  pgid: number;          // process group (job control)
+  argv: string[];
+  cwd: string;           // VFS path
+  env: Record<string,string>;
+  fds: Stream[];         // [stdin, stdout, stderr, …]
+  status: Status;
+  kind: "builtin" | "wasi";
+  wait(): Promise<number>;       // resolves with exit code
+  signal(sig: string): void;     // SIGINT/SIGTERM/SIGKILL/SIGTSTP/SIGCONT
+}
+```
+
+### 8.2 Kernel surface
+
+```ts
+interface Kernel {
+  spawn(spec: SpawnSpec): Process;            // §9
+  wait(pid: number): Promise<number>;
+  kill(pid: number, sig: string): void;
+  killpg(pgid: number, sig: string): void;
+  list(): Process[];                          // → Internals
+  pipe(): [Stream, Stream];                   // shell pipelines (§9.1)
+  openDev(name: string): Stream;              // /dev/null|tty|zero… (§10.5)
+  // service plumbing
+  isActive(): boolean;                        // any live process?
+  quit(): void;                               // signal all, tear down
+}
+```
+
+The kernel also owns a tiny **devfs** (`/dev/null`, `/dev/stdin|stdout|stderr`,
+`/dev/tty`, `/dev/zero`, `/dev/full`) — special fds, not VFS records — so
+`2>/dev/null` and friends work (§10.5).
+
+### 8.3 As a service
+
+```js
+// js/kernel/bootstrap.js
+import { registerService, notifyServicesChanged } from "../app-registry.js";
+let kernel = null;
+export function getKernel() {
+  if (!kernel) {
+    kernel = createKernel();
+    registerService("kernel", {
+      label: "Kernel",
+      isActive: () => kernel.list().some(p => p.status.state === "running"),
+      quit: () => kernel.quit(),
+    });
+  }
+  return kernel;
+}
+```
+
+The kernel is a process-less background service: it has no window, so it
+lives in the services map and Internals shows it with a Stop button exactly
+like `sharing` / `web-server`. (Later we can give Internals a real per-process
+view fed by `kernel.list()`; not required for v1.)
+
+---
+
+## 9. The process contract & `spawn`
+
+The crux. One shape; two implementations.
+
+### 9.1 `Stream`
+
+A byte stream with EOF and async iteration — the fd primitive:
+
+```ts
+interface Stream {
+  write(b: Uint8Array): void;
+  end(): void;                       // signal EOF to readers
+  onData(cb: (b: Uint8Array) => void): () => void;
+  read(): Promise<Uint8Array|null>;  // null at EOF
+  [Symbol.asyncIterator](): AsyncIterator<Uint8Array>;
+  readonly closed: boolean;
+}
+```
+
+Pipes are just `a.stdout → b.stdin` (one Stream handed to both). Redirection
+`> file` wraps a VFS write in a Stream sink; `< file` wraps `vfs.readBlob` in
+a Stream source.
+
+### 9.2 `SpawnSpec` and the command function
+
+```ts
+interface SpawnSpec {
+  argv: string[];
+  env?: Record<string,string>;
+  cwd?: string;
+  stdin?: Stream; stdout?: Stream; stderr?: Stream;
+  pgid?: number;            // join an existing job, else new group
+}
+
+// Every JS builtin is exactly this:
+type Builtin = (ctx: {
+  argv: string[];
+  env: Record<string,string>;
+  cwd: string;
+  stdin: Stream; stdout: Stream; stderr: Stream;
+  signal: AbortSignal;      // fires on SIGINT/SIGTERM → cooperative cancel
+  kernel: Kernel;           // for `open`, sub-spawns, cwd changes
+}) => Promise<number>;      // exit code
+```
+
+`spawn` resolves `argv[0]`:
+1. a **shell intrinsic** registered in the builtin table (`cd`, `export`,
+   `open`, … — §11; the *short* list of things that can't be WASI) → run the
+   `Builtin` async fn, wiring its ctx streams;
+2. else a path on `$PATH` resolving to a **`.wasm`** under `/bin` → hand to
+   the WASI host (§13), which presents the *same* ctx (its stdio Streams
+   become WASI fds 0/1/2; its cwd becomes a preopen). This is where all
+   coreutils live.
+
+The shell never branches on intrinsic-vs-wasi beyond resolution; pipelines and
+redirection operate purely on Streams. Since v1 runs WASI in a worker with a
+lazy backing (§13.2 B), pipeline stages run **concurrently** — `a`'s stdout
+streams into `b`'s stdin live, real Unix semantics — rather than the
+run-to-completion buffering an eager main-thread model would force.
+
+### 9.3 Signals & cancellation
+
+- JS builtins receive an `AbortSignal`; `^C`/`SIGINT` aborts it and a
+  well-behaved builtin bails (loops check `signal.aborted`). This is
+  cooperative — there is no preemption of a runaway synchronous JS builtin.
+- A WASI program runs in a **worker** (§13.2 B), so `^C`/`SIGINT` gets **true
+  preemption**: the kernel `worker.terminate()`s it (and respawns the worker for
+  the next program). No latching needed — a hung `grep` dies immediately.
+
+---
+
+## 10. The shell
+
+`createShell({ tty, kernel, cwd })` runs the classic REPL: print prompt, read
+a cooked line from the tty slave, parse, expand, build the pipeline, spawn,
+`wait`, repeat. The shell *is* a process (session leader on the tty).
+
+### 10.0 Why not a real WASI shell from the start?
+
+The obvious question: skip the JS shell, run a real `dash`/`bash`/`busybox sh`
+compiled to wasm. We can't — **WASI preview1 has no process model.** Three
+blockers, the last fundamental:
+
+1. **Blocking stdin.** A shell does a synchronous `read(0)` and waits. The
+   bjorn3 shim runs synchronously on the main thread, so a blocking read
+   freezes the tab unless the program runs in a worker with SAB +
+   `Atomics.wait` (§15).
+2. **Endless REPL.** It never returns — can't run-to-completion on the main
+   thread; needs a worker.
+3. **No `fork`/`exec`/`posix_spawn` in WASI preview1.** A shell's defining job
+   is to spawn children; preview1 has *no* process-creation syscall. So a
+   stock `sh.wasm` cannot launch `ls.wasm` at all, and `ls | grep` (two
+   processes) is impossible. busybox NOFORK/NOEXEC tricks don't save it —
+   pipelines still need a process per stage.
+
+**Can't we just *provide* fork/exec to a real busybox?** Conceptually ash does
+expect the kernel to provide them — and the JS host *is* the kernel here. The
+catch is the wiring. On a real OS, libc `fork()` issues a hardware **syscall
+trap** into a kernel table that *has* a fork entry. In wasm there's no syscall
+trap; the only boundary out of the sandbox is the **import table**, and **WASI
+*is* that syscall ABI** — which deliberately has **no process-creation entry**
+(fork's address-space-duplication semantics are hostile to wasm; preview2
+doesn't add it either). So stock wasi-libc's `fork`/`execve` are absent or
+compiled-in `-ENOSYS` stubs: the call never names an import, so there's no wire
+for our kernel to answer through. The gap isn't "the kernel doesn't define
+fork" — it's "the binary has no way to ask," because a wasm module reaches the
+kernel only via imports it was *compiled to name*, and stock wasi-libc was
+never built to name a fork syscall. (Bundling doesn't help either: busybox is
+one multicall binary, but `ash` still spawns applets as separate processes —
+`NOFORK` covers only trivial cases; a pipeline needs two *concurrent*
+processes. One binary ≠ no process model.)
+
+Both options below are therefore just *adding the missing syscall wire* so ash
+can reach the kernel it already expects — two ways, both heavier than the JS
+shell:
+- **(A) WASIX** (`@wasmer/sdk`) — a *forked* wasi-libc where `fork()` calls
+  new imports (`proc_fork`/`proc_exec`/`thread_spawn`/`sock_*`) plus a runtime
+  that implements them (in-browser `proc_fork` = snapshot the whole linear
+  memory + asyncified stack and continue two instances). Heavyweight: SAB +
+  COOP/COEP from day one, and a sandboxed `sh` still can't call `openApp` for
+  `open calc`. Crucially its filesystem is **storage-first, not hook-first**:
+  the runtime owns an in-memory `mem_fs` and you either *mount* a pre-filled
+  `Directory` into it (snapshot-in/out again) or implement the Rust
+  `FileSystem` trait — there's no live per-syscall JS callback into our VFS
+  (it's a known gap; see wasmer-js issues #337/#395). You feed its FS rather
+  than *being* its FS — backwards for a VFS-centric desktop. Contrast the
+  bjorn3 shim (§13.2), which is **hook-first**: every `Fd`/`Directory` is a JS
+  object you subclass, so `fd_read`/`path_open` call straight into our VFS as a
+  single `SyncVfs` adapter.
+- **(B) Patch the shell to call *our* kernel via custom host imports** — take
+  busybox `ash` and rewrite its command-execution to declared wasm imports
+  (`cb_spawn(argv,fds)→pid`, `cb_wait(pid)`, `cb_pipe`) supplied at
+  instantiation, so those calls trap **back into JS land** where the kernel
+  instantiates each child `/bin/*.wasm`, wires its Streams as fds, and tracks
+  pids (recursively: ash → `cb_spawn` → kernel → a new WASI instance whose own
+  preview1 imports are also JS-backed). It's a **`spawn` model, not real
+  `fork`** — we never duplicate the address space (the thing WASIX copies
+  linear memory to fake), only "start program X with these fds" — and
+  `cb_pipe` is just our Stream pair. **But that's the rub:** `spawn` only
+  covers `fork`+`exec` (external commands, `$(ls)`). ash *also* forks
+  **without** exec — subshells `( … )`, command substitution running shell
+  code (`$(cd /x; echo $PWD)`), builtins in a pipeline, backgrounded builtins —
+  where the child keeps running **ash's own code on a copy of its memory**. A
+  spawn model can't reproduce that; you'd need either real `fork` (asyncify
+  linear-memory copy — the hard WASIX thing) or an imperfect "re-spawn
+  `ash -c '<body>'`" emulation that loses shell-local vars/functions/traps. So
+  a spawn-patched ash is a *usable* shell, not a *faithful* one. The remaining
+  hard import is **`cb_wait`** (and blocking `read`): ash expects to block
+  until the child exits, impossible on the main thread — so it needs
+  **asyncify** or a **worker + SAB + `Atomics.wait`**. Net: real ash grammar
+  over our kernel, but you maintain a patched busybox build + asyncify, wrestle
+  fork-without-exec, and still wire desktop reach. "The JS shell, but with the
+  parser in patched-wasm" — at the cost of a C fork + asyncify + SAB.
+
+**Our own syscall table, not WASIX.** Option (B) is really "define our own
+minimal process ABI" — the ~4 imports above (`cb_spawn`/`cb_waitpid`/`cb_pipe`/
+`cb_kill`) implemented in JS over the kernel. WASIX's bulk isn't "having a
+custom table"; it's *which* calls it implements — real `fork()`
+(linear-memory + asyncified-stack duplication), threads, and sockets. Our
+table is ~4 functions, not a whole runtime. A **spawn** model (`posix_spawn`,
+not `fork`) is enough to *launch external commands* — but, per option (B)
+above, **not enough to be a faithful shell**: subshells and command
+substitution need fork-*without*-exec, which spawn can't do. And the catch is
+orthogonal to WASIX anyway: asyncify/worker+SAB is a **wasm-execution fact** (a
+wasm program can't block-and-yield on the main thread), so any *wasm* shell
+that blocks in `cb_waitpid` or on the REPL's `read(0)` needs it regardless of
+whose syscalls it calls.
+
+**Which is why the JS shell wins (decision).** The fork-without-exec problem is
+*exactly what a JS shell doesn't have*: it holds shell state in JS, runs
+subshells / `$()` / control flow as JS, and only ever **spawns the leaf
+external commands** (the real coreutils) via the same `cb_spawn`. So it gets
+correct subshell + command-substitution semantics **for free, with no `fork`,
+no asyncify, no SAB, no COOP/COEP, no patched-busybox build** — *and* native
+VFS + first-class `open calc`. A spawn-patched ash buys bit-for-bit ash syntax
+at the cost of all of that plus imperfect subshells. So **Phase 1 ships a JS
+shell**; a real `sh.wasm` (option B) and WASIX bash (option A) stay documented
+fallbacks (§21) if bit-for-bit shell compatibility ever outweighs the cost.
+Either way the coreutils are real — this only decides who runs the *grammar*.
+
+And that table already exists: **the kernel's `spawn`/`wait`/`pipe` API *is*
+our syscall table.** The only question is who consumes it — from **JS** (our
+shell, today: the consumer can `await`, so blocking + the REPL loop are free,
+no asyncify, phase-0-ready) or from **wasm** (a patched ash, later: same table
+across the import boundary, now paying the asyncify/worker tax). So the JS
+shell is **not a placeholder** — it *is* the process supervisor, our own
+syscall table consumed in-process. We get the full "our own table, no WASIX"
+benefit now; swapping to a wasm ash (§21) just relocates the consumer across
+the boundary. The interesting WASI execution lives in the *commands* (real
+coreutils), which we run for real either way — but a wasm shell is not phase 0.
+
+### 10.1 Parser (`parser.js`, pure → `bun test`)
+
+**Reuse a parser, don't hand-roll the lexer/grammar** (§22.7). **Decision:
+bash-parser** (evaluate the maintained TS fork **`@ein/bash-parser`** first —
+it adds *async* expansion resolvers that fit our async VFS). A June-2026 spike
+comparing it to shell-quote on representative lines was decisive:
+- **Expansions are *marked, not performed*.** `$VAR`/`$(…)`/globs parse to
+  nodes that keep the original text (`Word{ expansion:[{parameter:'HOME'}] }`,
+  `CommandExpansion{ commandAST }`), so *we* resolve them against our env/VFS,
+  deferred + async. shell-quote expands eagerly at parse time and **destroys**
+  the info (`cd "$HOME"` → `"cd", ""` — the var is gone).
+- **Real executable tree** — `Pipeline`/`Command`/`Redirect`/
+  `LogicalExpression`/`Subshell`/`For`/`If`/`CommandExpansion`, incl. nested
+  command substitution. shell-quote returns flat operator-soup (`x=$(ls)` is
+  mangled; `for`/subshell/`if` come back as bare words).
+- **REPL continuation:** incomplete input throws distinguishable errors
+  (`Unclosed "`, `Unclosed $(`, `Unexpected 'EOF'`) → the shell knows to prompt
+  for the next line.
+
+shell-quote is a *word-splitter*, not a shell parser — rejected. Build caveat
+(not a blocker): bash-parser pulls ~30 transitive deps (jison) → **vendor +
+bundle** via the repo's bun pipeline and confirm it imports headless under
+`bun test`; upstream is quiet, so be ready to patch. (Puter's **Phoenix** is the
+same architecture done but **AGPL-3.0** — design reference only, not liftable.)
+We write only the *executor*.
+
+v1 grammar — bash-parser gives us the full tree; v1 *executes* a deliberate
+subset and grows from there:
+- pipelines: `a | b | c`
+- redirection: `> >> < 2> &>`
+- sequencing: `;`, `&&`, `||`, background `&`
+- quoting: `'…'`, `"…"`, `\` escapes; comments: `#`
+- command substitution `$(…)`, subshells `( … )` (recurse the AST)
+- control flow (`if`/`for`/`while`) as the executor matures
+
+### 10.2 Expansion (`expand.js`, pure → `bun test`)
+
+bash-parser *marks* expansion sites (§10.1); the executor **evaluates** them, in
+POSIX order, against our env + async VFS:
+
+1. **brace** `{a,b}`, `{1..5}` — pure string (bash-ism; v1-optional).
+2. **tilde** `~`, `~/…`, `~user` → home VFS path.
+3. **parameter** `$VAR`, `${VAR}`, plus operators `${V:-def}` `${V:=}` `${V:?}`
+   `${V:+}` `${#V}` `${V#p}`/`##`/`%`/`%%` `${V/a/b}` `${V:off:len}`. Specials:
+   `$?` `$$` `$!` `$#` `$@` `$*` `$0` `$1…` (positional) `$IFS`.
+4. **command substitution** `$(…)` / `` `…` `` — recurse the AST, run it,
+   capture stdout (trailing newlines trimmed).
+5. **arithmetic** `$(( … ))` — integer math (v1-optional).
+6. **word splitting** on `$IFS` — *unquoted* expansions split into words,
+   quoted don't. Subtle and **mandatory** — the #1 source of shell bugs.
+7. **pathname (glob)** `* ? [..]` resolved against the VFS (`vfs.list`), async
+   hook so the matcher core stays pure/testable; nullglob policy.
+8. **quote removal.**
+
+v1 must do tilde, `$VAR`/positional/specials, `$()`, word-splitting, glob, and
+quote removal. Parameter-expansion operators, brace, and arithmetic grow in.
+
+### 10.3 Job control (`job-control.js`)
+
+Foreground job owns the tty (raw/cooked handed off). `^Z` → SIGTSTP →
+job `stopped`; `jobs`/`fg`/`bg`/`kill %1`. v1 can ship without full job
+control (foreground-only) and add it once the process model is solid.
+
+### 10.4 Environment & cwd
+
+Shell-owned env map seeded with `HOME`, `PATH=/bin`, `PWD`, `USER`
+(from `identity.js`), `TERM=xterm-256color`, `COLUMNS`/`LINES`. `cd` mutates
+`cwd`+`PWD` (+`OLDPWD`, `cd -`); `export` mutates env; both flow into every
+spawned child. Shell vars (unexported) stay shell-local; only exported ones
+reach children.
+
+### 10.5 Redirection, here-docs & device files
+
+The executor builds each command's fd table *before* spawn:
+- `> >> <` — sink/source backed by the VFS (`vfs.write` truncate/append,
+  `readBlob` source).
+- `2>` `&>` `2>&1` `n>&m` `>&-` — **fd duplication & closing** (a per-command
+  dup table; `2>&1` ordering is significant).
+- here-docs `<<EOF` / `<<-EOF` (tab-strip) and here-strings `<<<` — materialize
+  the body as an in-memory Stream on fd 0.
+- **device files** — `/dev/null`, `/dev/stdin|stdout|stderr`, `/dev/tty`,
+  `/dev/zero`, `/dev/full`. The kernel must expose a tiny **devfs** (special
+  fds, not VFS records) so `2>/dev/null`, `cat /dev/null`, `… >/dev/tty` work.
+  This is a **kernel responsibility** (§8) — called out here because it's easy
+  to forget and `2>/dev/null` is *everywhere*.
+
+### 10.6 Control flow, functions & conditionals
+
+Executing the AST, all driven by **exit status**:
+- `if/elif/else`, `for…in`, `while/until`, `case/esac` (and later `select`).
+- `break`/`continue` (loops), `return` (functions), `exit [n]`.
+- pipeline negation `! cmd`; `&&`/`||` short-circuit on `$?`; `pipefail`.
+- **functions** `name() { … }` — stored in shell state, called like commands,
+  with their own positional params (`$1…`), `return`, and local scope.
+- conditionals: `[[ … ]]` is a **shell keyword** the executor evaluates
+  (string/file tests, `=~`); `[` / `test` are real **uutils applets** on
+  `/bin` (so `[ -f x ]` just spawns). Don't conflate the two.
+- options the executor honors: `set -e` (errexit), `-o pipefail`, `-u`
+  (nounset), `-x` (xtrace), `-f` (noglob).
+- `trap SIG cmd` — handlers on `INT`/`TERM`/`EXIT`/etc.
+
+### 10.7 Interactive line editing (the readline layer, `readline.js`)
+
+A real interactive shell does its **own** line editing — the cooked
+line-discipline (§7.2) is for *programs* that read lines, not the prompt. At
+the prompt the shell switches the tty to **raw mode** and runs a readline:
+- **history** (↑/↓), **persisted** across reloads (localStorage/VFS),
+- **reverse-search** `^R`,
+- cursor movement + kill/yank (`^A`/`^E`/`^K`/`^W`/`^U`/`^Y`), `^L` clear,
+- **tab completion** — commands (builtins + `/bin` applets) and **paths against
+  the VFS** (`vfs.list`); a natural win for a file-centric desktop,
+- continuation prompt (`PS2`) when bash-parser reports incomplete input
+  (§10.1); `^C` discards the line, `^D` on empty line = EOF/exit.
+
+This is a real component, not free — it's most of the "interactive" in an
+interactive shell. The shell hands raw→cooked back when a foreground program
+wants canonical input, and reclaims raw on return.
+
+**Prompt timing:** the editor paints the prompt when `read()` begins an
+interactive wait — *not* eagerly when Enter submits a line. An eager paint
+lands before the submitted command has produced any output (`/Home $ ls` →
+`/Home $ Apps Home …`), and snapshots a stale cwd in the prompt when the
+command is `cd`. Submitting sets a `_promptPending` flag; the next `read()`
+paints (or full-repaints if type-ahead already edited the next line).
+
+### 10.8 Startup, sourcing & scripts
+
+- **startup rc**: a login shell sources `/Home/.profile` (env/aliases/functions
+  the user sets); absent ⇒ no-op, created lazily.
+- `.` / `source FILE` — run a script in the *current* shell (mutates its state),
+  vs. `sh FILE` which spawns a subshell.
+- script execution: `sh FILE` or a `#!/bin/sh` shebang from the VFS — sets
+  `$0`/`$1…`/`$#`/`$@`; ties into §21 + the cross-app scripting surface.
+
+### 10.9 The "running" surface — v1 / later checklist
+
+So nothing is forgotten. v1 = first genuinely usable interactive terminal.
+
+| Capability | v1 | Later |
+|---|---|---|
+| spawn external (uutils) + builtins | ✓ | |
+| pipelines, `;` / `&&` / `\|\|` | ✓ | |
+| redirection `>` `>>` `<` `2>` `&>` | ✓ | |
+| fd dup `2>&1`, close `>&-` | ✓ | |
+| here-docs `<<` / here-strings `<<<` | | ✓ |
+| `/dev/null` + devfs | ✓ (null+std) | rest |
+| `$VAR`/positional/specials, `$()`, word-split, glob, quote-removal | ✓ | |
+| param-expansion ops `${x:-…}`, brace, `$(( ))` | | ✓ |
+| subshells `( )`, command groups `{ }` | ✓ | |
+| control flow `if`/`for`/`while`/`case` | ✓ | `select` |
+| functions, `return`, local scope | | ✓ |
+| `[[ ]]` keyword (`[`/`test` via uutils) | ✓ | |
+| `set -e`/`-u`/`-x`/`pipefail` | | ✓ |
+| `trap` | | ✓ |
+| background `&` + `jobs`/`fg`/`bg`/`wait` | foreground-first | full job control |
+| readline: history+persist, completion, `^R` | ✓ | richer completion |
+| rc/startup, `source`, scripts + shebang | `source`/scripts | login rc |
+| `^C`/`^Z` → fg job, `PS2` continuation | ✓ | |
+
+---
+
+## 11. Shell intrinsics — the only JS commands
+
+We do **not** reimplement coreutils in JS (`ls`/`cat`/`cp`/`mkdir`/`rm`/`wc`/…
+all come from the uutils WASM, §13–14). The JS builtin table holds only
+commands that **structurally cannot be a sandboxed WASI process**, because
+they mutate state that lives outside the process:
+
+| Intrinsic | Why it can't be WASI |
+|---|---|
+| `cd [dir]` | mutates the *shell's* `cwd` — a child process can't change its parent's directory |
+| `export` / `unset` / `env` | mutates the shell's env map |
+| `alias` / `unalias` | shell-local name rewriting |
+| `jobs` / `fg` / `bg` / `kill %n` | job control over the kernel's process table |
+| `type` / `which` / `command` / `builtin` | name resolution introspection |
+| `exit` / `:` / `true` / `false` | shell control (trivial, kept local) |
+| `open <app\|path>` / `quit <app>` | desktop handoff via the **registry** (§12) — no WASI sandbox reaches `openApp`/`quitApp` |
+| `clear` | emits `ESC c` to the tty (could be `/bin/clear`, kept trivial) |
+
+Each is a `Builtin` (§9.2). They're a small, irreducible set — not a coreutils
+clone — so they're legitimately JS, not the "boring busywork" we're skipping.
+`pwd`, `echo`, `printf`, and the file/text utilities are **not** here: they're
+real uutils applets on `/bin`.
+
+The VFS write policy still surfaces honestly, but now through the WASI bridge
+(§13): a uutils `mkdir /System/x` hits the `SyncVfs` adapter, which raises the
+EROFS the VFS returns, and uutils prints `mkdir: cannot create directory
+'/System/x': Read-only file system` and exits non-zero — real tool, real
+error, real policy.
+
+---
+
+## 12. App-launch builtins
+
+"Run an app" is just a builtin, going through the **registry**, never a
+cross-app import (per the no-cross-app-imports rule):
+
+```js
+// js/kernel/builtins/apps.js
+import { openApp, loadAppModule, appsByKind } from "../../app-registry.js";
+
+const open = async ({ argv, stderr, cwd }) => {
+  const [, target, ...rest] = argv;       // `open calc` | `open file.txt`
+  if (isAppId(target)) { await openApp(target); return 0; }
+  // else treat as a path → resolve a handler app and openFile
+  …
+};
+```
+
+- `open <app-id>` → `openApp(id)` (focus-or-launch).
+- `open <path>` → resolve a file-type handler and hand it the VFS entry
+  (same path the Filer double-click uses).
+- `calc`, `notes`, … (bare app ids on `$PATH`) can be sugar for
+  `open <id>` via auto-generated builtins from `appsByKind('app')`.
+- `quit <app-id>` / `kill <app-id>` → `quitApp` / `killApp`.
+
+So the terminal can drive the desktop (`open paint`, `quit doom`) and the
+"commands (apps)" half of the brief is satisfied with zero new coupling.
+
+---
+
+## 13. WASI host & the VFS⇄WASI-FS bridge
+
+The single hardest piece, and the gateway to real coreutils. Two impedance
+mismatches to reconcile.
+
+### 13.1 The mismatches
+
+1. **Sync vs async.** `@bjorn3/browser_wasi_shim`'s FS is *synchronous*
+   (`fd_read`/`path_open` return immediately); the VFS is *async*
+   (`await vfs.readBlob`). WASI syscalls can't `await`.
+2. **In-memory vs IndexedDB.** The shim models files as in-memory `File`
+   (a `Uint8Array`) inside `Directory`/`PreopenDirectory` `Map`s; the VFS is
+   the source of truth on disk.
+
+### 13.2 The key abstraction: a `SyncVfs` adapter
+
+Rather than special-casing the shim, the WASI host codes against one
+**synchronous VFS interface**, and we provide two backings. This is the
+"sync adapter on top of the async VFS" — made explicit as a seam so the hard
+part (how the bytes are actually obtained synchronously) is swappable:
+
+```ts
+interface SyncVfs {                 // all synchronous — the shim demands it
+  stat(path: string): VStat | null;
+  list(path: string): VDirent[];
+  read(path: string): Uint8Array;        // throws ENOENT
+  write(path: string, bytes: Uint8Array): void;
+  mkdir(path: string): void;
+  remove(path: string): void;
+}
+```
+
+The shim's `Fd` / `Directory` / `PreopenDirectory` subclasses (`path_open`,
+`fd_read`, `fd_readdir`, `path_filestat_get`, …) call straight into a
+`SyncVfs`. The host never sees async; only the *backing* differs.
+
+> **Decision: prefetch is rejected.** An eager snapshot-in/diff-out backing is
+> *not live* (won't see concurrent VFS changes) and **can't serve an unknown
+> working set** — `find /`, `grep -r /`, anything that walks the tree. So v1
+> uses a **lazy, live** backing from the start; the two viable ones are (B) and
+> (C) below. (A) is documented only as the rejected baseline.
+
+- **(A) Eager-cache backing — REJECTED.** Pre-populate an in-memory cache from
+  the cwd subtree + path operands before `wasi.start`, serve reads sync, flush
+  writes after. Simple and main-thread, but not live and needs a *known*
+  working set — fatal for tree-walking programs. Not used.
+- **(B) Worker + SAB futex (the primary).** Run WASI in a Worker;
+  `SyncVfs.read(path)` blocks on `Atomics.wait` while the main thread services
+  the async `vfs.readBlob` and signals back through a `SharedArrayBuffer`
+  (§13.5). A *true* lazy, live view of the VFS — no snapshot, no diff,
+  streaming- and interactive-capable, **works on unmodified uutils**. The same
+  futex that serves the FS serves **blocking stdin**, so this one mechanism also
+  delivers interactive programs + concurrent pipelines (folding in §15). Needs
+  cross-origin isolation (COOP/COEP) for SAB (§20). *(Future: mirror a VFS
+  subtree into **OPFS** and a worker gets native sync I/O via
+  `createSyncAccessHandle` — no SAB round-trip, §21.)*
+- **(C) Asyncify (header-free alternative).** Suspend the wasm instead of
+  blocking (§13.5 C): main-thread, **no COOP/COEP**, but must **instrument
+  every binary** (`uutils.async.wasm` via `wasm-opt --asyncify`, ~2× size +
+  overhead) and run on the main thread (heavy commands jank, runaways can't be
+  preempted). The header-free choice. *(JSPI would also suspend with no
+  instrumentation, but it's **dropped** — Chrome-only in 2026, absent from
+  Bun/JSC.)*
+
+Same WASI host, same `Fd` code across (B)/(C). **Decided (§20): route B** —
+worker+SAB futex (off-thread, preemptible, unmodified binaries); C-Asyncify
+kept only as a documented fallback.
+
+### 13.3 v1 host shape (lazy backing, in a worker)
+
+```ts
+// js/kernel/wasi/host.ts — runs in a Worker; SyncVfs is futex-backed (B)
+function runWasi(ctx, wasmModule, syncfs /* LazySyncVfs over SAB */): number {
+  const fds = [stdinFd(ctx), stdoutFd(ctx), stderrFd(ctx),
+               ...syncfs.preopens()];        // every fd op → live VFS via futex
+  const wasi = new WASI(ctx.argv, envPairs(ctx.env), fds);
+  const inst = new WebAssembly.Instance(wasmModule,        // sync instantiate
+    { wasi_snapshot_preview1: wasi.wasiImport });
+  try { wasi.start(inst); return 0; }
+  catch (e) { if (e instanceof WASIProcExit) return e.code; throw e; }
+  // no prefetch, no flush — reads/writes hit the VFS live, per syscall
+}
+```
+
+stdout/stderr are custom `Fd`s whose `fd_write` pushes bytes live onto the
+process Streams; stdin is drained to an in-memory `File` (true streaming stdin
+needs the worker, §15).
+
+**cwd is a guest-side fix, not a preopen trick.** WASI has no process cwd;
+wasi-libc emulates one (`__wasilibc_cwd`, default `"/"`) and absolutizes every
+relative path against it *before* preopen matching — so by the time the host
+sees a path, `ls` (→ `.` → `/`) and `ls /` are byte-identical, and no preopen
+naming scheme can route them differently (tried; naming the cwd preopen `"."`
+just makes it an alias of `"/"` that hijacks absolute paths instead). The fix
+lives in the guests: every vendored binary chdir's to `getenv("PWD")` at
+startup — `vendor/coreutils/wasi-pwd-chdir.patch` (uutils multicall main),
+`vendor/busybox/wasi-compat/wasi-pwd-chdir.patch` (BusyBox `main`, both
+binaries), and ash's own `init()` fix in `ash-m3-m4.patch` (M4, §23). The host
+side (`runWasi`) defaults `env.PWD` to its `cwd` argument so callers can't
+forget, and keeps two preopens (root `/` + the cwd named by its absolute path)
+so wasi-libc's longest-prefix matching routes both forms correctly after the
+chdir.
+
+### 13.4 The bridge module (`vfs-bridge.js`, partially `bun test`-able)
+
+`LazySyncVfs` splits into a pure part (the `SyncVfs` request/response codec +
+fd/handle table + path resolution) and the transport edges (the SAB futex /
+servicer). The pure part is unit-testable headless against a fake synchronous
+backend; only the transport touches a worker/SAB and the servicer touches
+IndexedDB. The `SyncVfs` *interface* is the stable contract the host, both
+backings, and the tests target.
+
+Because reads/writes are **live and lazy** (per syscall, no snapshot), there's
+no working-set bound and no diff/flush — `find /`, `grep -r`, and concurrent
+edits all just work. The cost moves to per-syscall latency (a futex round-trip
+each), mitigated by servicing whole `fd_read` chunks per trip and by OPFS sync
+handles later (§13.2).
+
+### 13.5 Mechanics: how a *sync* call gets *async* bytes
+
+`SyncVfs.read()` must return synchronously, but `vfs.readBlob` is async, and
+**JS cannot block on a Promise on the main thread.** Three ways to bridge —
+the `SyncVfs` interface is identical; only the backing differs:
+
+**(A) Eager — REJECTED (§13.2).** Prefetch into a sync `Map` before the run;
+no blocking, no mutex — but not live and needs a known working set. Not used.
+
+**(B) Lazy via a futex — the primary backing.** Run the wasm in a **Worker**.
+`Atomics.wait(int32, i, expected)` **synchronously blocks the calling thread**
+until another thread `Atomics.notify`s that slot — a futex. It **throws on the
+main thread** (can't freeze the UI), so the wasm side must be a worker:
+
+```
+ WASI worker (sync wasm)            servicer (main thread / VFS worker)
+   fd_read(path):
+     {path,len} → SAB
+     Atomics.store(ctrl,0,REQ)
+     postMessage('go') ───────────▶  onmessage:
+     Atomics.wait(ctrl,0,REQ)          bytes = await vfs.readBlob(path)  // async
+       … blocked (no spin) …           bytes → SAB; store(ctrl,0,DONE)
+       wakes ◀───────────────────────  Atomics.notify(ctrl,0)
+     read bytes ← SAB; return          // looks synchronous to the wasm
+```
+
+A `SharedArrayBuffer` carries a control word (`Int32Array`) + a data region;
+big reads chunk through it. Needs **cross-origin isolation** (COOP/COEP) for
+SAB (§20). **Don't hand-roll** — `sync-message`/`comsync` and wa-sqlite's OPFS
+VFS implement exactly this futex bridge.
+
+**(C) Suspend instead of block — Asyncify (no mutex).** Make the import
+*genuinely async* and suspend the wasm via **Asyncify** (Binaryen stack
+unwind/rewind — main-thread, no SAB, but instruments the binary). The wasm
+yields to the event loop, the import `await`s, the wasm resumes. wasi-fs-access
+ships an asyncified uutils doing this. *(JSPI would do the same with no
+instrumentation but is dropped — Chrome-only, not in Bun/JSC.)*
+
+**Prefetch (A) is rejected (§13.2), so v1 is lazy from the start: (B) or (C).**
+(B) keeps binaries pristine + gives concurrency/interactivity but needs
+COOP/COEP; (C) avoids COOP/COEP but needs Asyncify instrumentation +
+main-thread. The B-vs-C call is the §20 open decision.
+
+---
+
+## 14. Real coreutils via uutils (Rust → wasm32-wasi)
+
+**Decision:** target [uutils/coreutils][uutils], a Rust reimplementation of
+the GNU coreutils, compiled to `wasm32-wasi` as a single **multicall**
+binary (`coreutils ls …`, dispatched on `argv`), mounted as `/bin/coreutils`
+with applet symlinks (`/bin/ls` → `coreutils ls`).
+
+### 14.0 uutils vs BusyBox
+
+Worth weighing, since BusyBox bundles a shell + `grep`/`sed`/`awk` that uutils
+lacks. The tradeoff is **build difficulty vs. coverage**:
+
+| | **uutils** (Rust) | **BusyBox** (C) |
+|---|---|---|
+| WASI build | `cargo build --target wasm32-wasip1` — the cleanest wasm path; std has real wasi support | autotools + wasi-sdk/clang + wasi-libc; heavy Linux-isms (`fork`/`exec`, `ioctl`, signals, `/proc`, termios, sockets) need patching/pruning to link & run |
+| One artifact | multicall coreutils only | multicall **incl. `sh`, `grep`, `sed`, `awk`, `vi`** |
+| Maturity on WASI | actively built/tested for wasm | partial, patched community ports |
+| License | MIT | GPLv2 |
+
+So BusyBox is **not actually easier to *start* with**: its value (`sh` +
+`grep`/`sed`/`awk` in one blob) is exactly the *interactive* surface that
+needs the worker+SAB model (§15) — a BusyBox `sh` blocks on stdin — so it
+can't accelerate Phases 1–2, and its C/WASI build is the harder one. uutils,
+by contrast, gives us the non-interactive file/text utils we want first, on
+the easier toolchain.
+
+**Recommendation:** uutils for the coreutils artifact now; revisit BusyBox (or
+a dedicated `sh.wasm` + `ripgrep.wasm`/`sed.wasm`) once the interactive worker
+model exists and we specifically want a real in-blob shell + grep/sed/awk.
+Neither changes Phase 1, whose only JS commands are the shell intrinsics (§11).
+
+### 14.1 Why uutils
+
+- **Cleanest toolchain.** `cargo build --target wasm32-wasip1` is the least
+  painful wasm path of the options (vs. autotools+wasi-sdk for GNU/busybox).
+- **Multicall = one artifact.** One `.wasm` provides `ls cat cp mv rm mkdir
+  wc head tail sort uniq cut tr seq printf echo basename dirname …` —
+  loaded once, dispatched by `argv[0]`/first arg, like busybox.
+- **MIT-licensed**, actively maintained, good WASI track record.
+
+### 14.2 Coverage & gaps (honest)
+
+WASI preview1 lacks users/groups, real `ioctl`, signals, process spawning,
+and (standard) sockets. So:
+- **Work well:** the file/text utils we actually want — `ls cat cp mv rm
+  mkdir touch wc head tail sort uniq cut tr seq printf echo true false yes
+  basename dirname realpath stat`.
+- **Degraded/meaningless:** `chmod/chown/id/who` (no uid-gid model — map to
+  no-ops or VFS-policy-aware stubs), `date -s`, anything needing tty ioctls
+  (use the `$COLUMNS`/`$LINES` env fallback, §7.3).
+- **Not in coreutils at all:** `grep`, `sed`, `awk` — separate projects.
+  v1 keeps the JS `grep` builtin; later we can vendor `ripgrep`→wasi (for
+  grep) and/or a `sed`/`awk` wasm as additional `/bin` programs. Out of scope
+  for the coreutils artifact.
+
+### 14.3 Build (`vendor/coreutils/build.sh`) — now on the critical path
+
+Skipping the JS-only phase puts the uutils artifact on the **Phase-1 critical
+path**: it's the *first* real command the terminal runs. Good news from prior
+art (§22): **this artifact already exists upstream.** uutils ships a
+`wasm32-wasip1` multicall build behind the **`feat_wasm`** feature gate (70+
+utils), and their own browser **playground** drives it with a minimal JS shell
+over `browser_wasi_shim` — i.e. nearly our exact stack. So sourcing is
+low-risk; the only blocker is that the Rust toolchain **isn't in the cloud
+container** (same constraint as Ghostty). So:
+- I'll author `vendor/coreutils/build.sh` + `SOURCE.md` following the
+  self-contained-build precedent (`vendor/doom/build.sh`,
+  `vendor/wren/build.sh`): pin an upstream commit, `rustup target add
+  wasm32-wasip1`, `cargo build --release --features feat_wasm`, emit
+  `coreutils.wasm` + provenance. (Or lift the playground's prebuilt artifact.)
+- **You run it (or provide the prebuilt `coreutils.wasm`)**, I vendor the
+  artifact and wire `/bin`. The committed `.wasm` runs as-is; the toolchain
+  is only needed to *rebuild*, exactly like doom/wren today.
+- **Developing before the artifact lands:** the WASI host + `SyncVfs` bridge
+  (§13) don't need uutils specifically — they need *a* `wasm32-wasi` binary.
+  I validate them against a tiny known test binary (e.g. a 20-line Rust/Zig
+  `cat`/`ls`, or an off-the-shelf prebuilt wasi test program) seeded into a
+  VFS subtree, so steps 1–5 of §19 are fully testable in-session; only the
+  final "real uutils on `/bin`" wiring waits on the artifact.
+
+### 14.4 Mounting `/bin`
+
+`/bin` is a VFS listing mount (or a static manifest the kernel reads) of
+applet names → `(coreutils.wasm, appletArg)`. `spawn` resolution: builtin
+table first (fast JS path), then `/bin` → WASI host with the multicall module
++ `argv` rewritten to `["coreutils", applet, …args]`. Lazy-load the `.wasm`
+once on first `/bin` hit; cache the compiled `WebAssembly.Module`.
+
+---
+
+## 15. Interactive WASI programs (folded into the v1 backing)
+
+Because v1 drops prefetch for a **lazy** backing (§13.2), interactivity largely
+**comes for free with the same mechanism** — there is no separate "interactive
+phase". The same blocking-bridge that serves the live FS serves streaming
+stdin, long-running programs, and `^C`:
+- **under (B)** the worker's futex that blocks on `fd_read` of the VFS *also*
+  blocks on `fd_read` of stdin (fed from the pty), and `^C` = terminate +
+  respawn the worker — so a REPL / `vi` / streaming `cat` work with no extra
+  machinery;
+- **under (C)** the same Asyncify suspend covers stdin reads too.
+
+The two underlying techniques (recorded for the §20 B-vs-C decision and §13.5):
+
+**Route 1 — Asyncify (main thread, no SAB).** Instrument the wasm binary
+(Binaryen `--asyncify`) so a host import can suspend the wasm stack, run an
+async JS operation (`await vfs.readBlob`, or await the next tty line), and
+resume. This is exactly how GoogleChromeLabs' **wasi-fs-access** runs an
+asyncified uutils/coreutils against the async File System Access API — *on the
+main thread, with no SharedArrayBuffer and no cross-origin isolation*. Cost:
+the binary grows and slows (asyncify instrumentation), and uutils would need an
+`--asyncify` post-build pass (`uutils.async.wasm` in their repo is precedent).
+
+**Route 2 — Worker + SAB.** Run the WASI instance in a **Web Worker**;
+`fd_read` blocks the *worker* on `Atomics.wait` until the main thread posts tty
+input / VFS bytes into a `SharedArrayBuffer`. This is how **WebAssembly.sh**
+(Wasmer) and OPFS-backed SQLite VFSs work. No binary instrumentation, true
+parallelism, and clean `^C` (terminate + respawn the worker) — but needs
+cross-origin isolation (COOP/COEP) for SAB.
+
+Either route (the *same* one chosen for the lazy `SyncVfs`, §13.2):
+- gives the **live lazy VFS** view (no prefetch),
+- **unblocks streaming stdin** → real interactive programs (`vi`, a REPL),
+- enables **concurrent pipelines** (under B) and clean `^C`.
+
+**Tradeoff (the §20 B-vs-C decision):** worker+SAB (B) keeps binaries pristine,
+runs off-thread, gives real concurrency + preemptible `^C`, but needs site-wide
+COOP/COEP; Asyncify (C) avoids the headers but instruments every binary and runs
+on the main thread (jank/no-preempt on heavy commands). **Recommendation: (B)**
+— it's the genuine substrate and the
+FS, stdin, and concurrency all fall out of one mechanism.
+
+Note the **JS shell still drives the prompt REPL** regardless — it's JS, so it
+awaits the next tty line natively. The lazy backing is what makes the *WASI
+programs* it spawns interactive- and stream-capable from v1, not just filters.
+
+---
+
+## 16. The terminal app
+
+Standard windowed app (`js/apps/terminal/`), factory pattern, shadow-DOM
+isolated, mounted via `mountWindow`. Per the app model:
+
+- **Manifest** (`manifest.js`): `{ label: "Terminal", kind: "app", category:
+  "tool", icon: "px-terminal", keywords: ["shell","cli","bash","console"],
+  module: () => import("./index.js") }`. Registered in `app-registry.js`.
+  (`px-terminal` glyph already exists.)
+- **Caching:** *no* singleton/instanceKey — each launch opens a **new**
+  terminal window (new pty + new shell on the shared kernel), like Filer's
+  new-folder-per-launch. Multiple terminals are independent sessions.
+- **`create()`** returns `{ show, hide, isVisible, onQuit }`:
+  - `show()` → `mountWindow({ app:"terminal", width:720, height:440,
+    styles:[sheet], setup })`; `setup(win, root)` builds the renderer, opens a
+    **`TerminalSession`** backend, and wires renderer↔session (§6).
+  - `onQuit()` → `session.kill()` + dispose the renderer. **Audio/timers/wasm
+    teardown belongs here, not `hide()`.**
+- **Renderer *and* backend are both swappable.** The app is backend-agnostic
+  plumbing over a byte-duplex `TerminalSession { write, onData, resize, kill }`.
+  The V1 backend opens a pty + starts the JS shell (`session` = the pty
+  master); the wiring is the ~4 lines in §6 with `session` in place of `pty`.
+  This is the seam V2 reuses (§21.1): a linux-wasm console is just another
+  `TerminalSession`, so the *same app + renderer + window* front-ends both —
+  surfaced as session profiles ("pc shell" vs "Linux") or two registry entries.
+  Factor the app as `renderer + TerminalSession` from the start so V2 is a
+  backend swap, not a rewrite.
+- **Resources via `getProc("terminal")`** so kill-path teardown works even if
+  `onQuit` is skipped.
+- **Shadow-DOM specifics:** query through `root`; freeze nothing global; the
+  renderer canvas focus management mirrors doom's (refocus on
+  `pointerdown`/`focusin` within the `cb-window`, §doom engine precedent).
+  CSS adopted into the shadow via `styles:[importCss(...)]`; colors/cursors
+  from tokens — no hand-rolled palette.
+
+---
+
+## 17. Lifecycle & cleanup
+
+- **Kernel** is a long-lived singleton service; `quit()` SIGKILLs all
+  processes and is exposed via the Internals Stop button.
+- **Each terminal window** owns one pty + one shell process tree. Closing the
+  window (`onQuit`) hangs up that session only; other terminals and the
+  kernel survive.
+- **WASI runs** execute in a worker (§13.2 B), one wasm instance per spawn;
+  the host disposes it (and may recycle the worker) on exit. Compiled
+  `WebAssembly.Module`s (coreutils.wasm) are cached across spawns.
+- **All intervals/listeners** go through `getProc(...)` handles so
+  `killApp("terminal")` / `kernel.quit()` reclaim everything; closure-local
+  state only (no module-level mutable state per the app rules), except the
+  intentional kernel singleton (a cross-app service, the sanctioned
+  exception).
+
+---
+
+## 18. Testing strategy
+
+Following the repo split (pure logic → `bun test`; DOM/visual → Playwright):
+
+- **`bun test` (pure, headless, dependency-light):**
+  - `js/shell/parser.test.js` — AST shape for pipelines/redirection/`$()`/
+    subshells/control-flow; incomplete-input detection (§10.1).
+  - `js/shell/expand.test.js` — the expansion pipeline (§10.2): `$VAR`/params/
+    specials, **word-splitting on `$IFS`** (quoted vs unquoted), glob-match core
+    (glob via injected pure dir-lister), quote removal.
+  - `js/shell/exec.test.js` — pipeline wiring, redirection + fd-dup (`2>&1`),
+    `&&`/`||`/`;` on exit status, `if`/`for`/`while`, functions, `$()` capture
+    (kernel/streams stubbed).
+  - `js/shell/readline.test.js` — history nav, completion candidate generation,
+    `^R` search, kill/yank, `PS2` continuation (pure editor core).
+  - `js/tty/line-discipline.test.js` — cooked-mode editing, control-char →
+    signal mapping, echo policy.
+  - `js/kernel/stream.test.js` — EOF, backpressure, async iteration, pipe
+    fan-out.
+  - `js/kernel/wasi/vfs-bridge.test.js` — the snapshot/diff tree algorithm
+    (pure part), no IDB.
+  These modules must import cleanly with no DOM/IDB at module load
+  (CLAUDE.md leaf-module rule).
+- **Playwright (headless Chromium, `dev-server.py`):**
+  - Launch terminal via `openApp("terminal")`; type `ls /Home`, assert
+    rendered grid; `mkdir /Home/x && ls /Home` round-trips the VFS;
+    `open calc` opens the Calc window; `^C` interrupts a builtin.
+  - Screenshot before/after for the app UI (CLAUDE.md visual rule); the
+    xterm.js renderer makes this deterministic pre-Ghostty.
+- **WASI bridge integration (Phase 1, core):** a tiny known `wasm32-wasi`
+  test binary (e.g. a 20-line Rust `cat`) exercised against a seeded VFS
+  subtree to validate the lazy `SyncVfs` (live reads/writes + an unknown-
+  working-set walk) end to end — this is how we prove the engine before the
+  uutils artifact (or Ghostty) exists.
+- **The whole *engine* runs headless in Bun — including route B.** Bun (JSC) has
+  Workers + `SharedArrayBuffer` + `Atomics.wait` + `WebAssembly` natively, and
+  **no COOP/COEP is needed in Bun**, so the worker+SAB futer host *and real
+  uutils* run under `bun test`. Back the `vfs.*` interface with an in-memory/`fs`
+  adapter (no IDB) and drive the stack through a **fake `TerminalSession`** (feed
+  bytes, capture bytes): a full `ls /Home`/`mkdir`+round-trip/`echo|grep`
+  integration test runs with zero pixels. So Bun covers streams, pty, parser,
+  expand, exec, readline, kernel/spawn, the WASI host + futer + real uutils, and
+  devfs. **Only the UI needs a browser** (the cb-window app, xterm/Ghostty
+  *rendering*, tray/Internals, and the real IDB-backed VFS) → Playwright. Build
+  in Bun first; gate the browser to the end.
+
+---
+
+## 19. Build order / phasing
+
+No JS-only milestone — coreutils are real WASI from the first runnable build.
+
+**Phase 1 — the real substrate (steps 1–5 testable in-session; 6–7 need artifacts):**
+1. `vendor/wasi/` — decouple the bjorn3 shim from flite into its own
+   subvendor (no new dep; reuse `vendor/package.json`).
+2. `js/kernel/stream.js` + `js/tty/` (pty + line discipline) + `bun` tests.
+3. `js/kernel/` process model + `spawn` (intrinsic **and** WASI paths) +
+   `pipe` + **devfs** (`/dev/null`…) + service registration; surface in
+   Internals.
+4. **`js/kernel/wasi/` host + lazy live `SyncVfs` bridge** (§13; worker+SAB
+   futex — §20 decision: route B) + pure codec/handle-table tests; validate
+   end-to-end against a tiny known `wasm32-wasi` test binary that reads/writes a
+   live VFS subtree (incl. an unknown-working-set walk like a mini `find`).
+   Dev-tested with `dev-server.py` setting COOP/COEP; production COEP waits on
+   #72 (vendor CDN deps).
+5. `js/shell/` — parser (bash-parser wrapper) + expansion pipeline + **exec**
+   (pipelines, redirection/fd-dup, control flow, functions, `$()`/subshells) +
+   **readline** (history, tab-completion, `^R`, `PS2`) + the JS **shell
+   intrinsics** (`cd`/`export`/`alias`/`jobs`/`open`/`quit`, §11–12) + tests.
+   Scope per the §10.9 v1 column. No JS coreutils.
+6. Vendor **`coreutils.wasm`** (you build/provide, §14.3); mount uutils
+   applets on `/bin`. → real `ls`/`cat`/`cp`/… running over the VFS.
+7. `js/apps/terminal/` + renderer (xterm.js dev-harness now, or
+   `renderer-ghostty.js` if the artifact is already in hand); wire
+   renderer↔pty↔shell.
+   → **A real terminal running real coreutils on a real tty/process service.**
+
+**Phase 2 — real renderer (if not folded into step 7):**
+8. Drop in provided `vendor/ghostty/`; `renderer-ghostty.js` adapter against
+   the unchanged `GhosttyTerminal` interface.
+
+(The worker + SAB lazy backing, streaming stdin, true `^C`, and COOP/COEP are
+**Phase 1** now — folded into step 4, since prefetch is rejected.)
+
+**Phase 3 — breadth (in progress — the live record is §23):**
+9. Additional `/bin` wasm: `grep`/`sed`/`awk` (ripgrep→wasi, etc.); a real
+   `sh.wasm` (option B, §10.0) if bit-for-bit shell compat is ever wanted.
+   — **Done:** `busybox.wasm` (grep/sed/awk, #94) + `sh.wasm` (`ash`, #102).
+10. Full-screen TUI programs (`vi`, pagers) on the raw-mode + resize path.
+    — **Next (#91 item 3).**
+
+Steps 1–5 + the bridge are the genuinely interesting engine and are buildable
+in-session; the artifacts (uutils, Ghostty) gate only the final wiring.
+
+---
+
+## 20. Open questions
+
+1. **[DECIDED] Lazy backing: route B (worker + SAB futex).**
+   WASI runs in a Worker; every `fd_read`/`path_open`/stdin read blocks on an
+   `Atomics.wait` futex while the main thread services the async `vfs.readBlob`
+   (§13.5 B). Chosen over C-Asyncify because it runs **unmodified uutils**,
+   **off the main thread** (no UI jank on heavy commands), is **preemptible**
+   (`worker.terminate()` for a real `^C`), gives concurrent pipelines, and is
+   **testable headless under `bun`** (JSC has Workers+SAB+Atomics). Prefetch
+   (A) and JSPI are rejected (§13.2).
+   - **Cost = cross-origin isolation** (`COOP: same-origin` + `COEP`). The audit
+     showed **no app needs cross-origin content** — the only `require-corp`
+     casualties are CDN-loaded code/fonts in the shell, vendored away by
+     **#72** (Google Fonts, Tone.js, matter-js, @tonejs/midi, js-synthesizer).
+     web-llm (CORS) and trystero/WebRTC (WS/RTC) are COEP-exempt. So once #72
+     lands, COEP has **zero breakage**.
+   - **Prerequisite:** issue #72 (vendor CDN deps) before flipping COEP on in
+     production; `dev-server.py` sets the headers locally for in-session dev.
+     GitHub Pages can't set headers → use `coi-serviceworker` in prod.
+2. **`/bin` representation.** Real VFS listing mount under `/bin` vs. a
+   kernel-internal manifest the shell consults? Leaning manifest (no VFS
+   write policy questions, no user-visible clutter) unless you want `/bin`
+   browsable in Filer.
+3. **Bootstrapping before artifacts.** Phase-1 steps 1–5 are validated with a
+   tiny throwaway `wasm32-wasi` test binary (§14.3) and the xterm.js renderer.
+   Do you want to provide the uutils `coreutils.wasm` (and Ghostty) early so
+   step 6–7 wiring isn't blocked, or should I land the engine + tests first
+   and wire the real artifacts when they arrive? (Resolution itself is now
+   unambiguous — intrinsics like `cd` can't collide with `/bin`, so there's no
+   builtin-vs-coreutil precedence question left.)
+4. **Per-syscall latency** of the lazy backing (§13.2 B): each `fd_read`/
+   `path_open` is a futex round-trip. Fine for interactive use; for big
+   sequential reads, service whole chunks per trip (and consider OPFS sync
+   handles, §13.2) so throughput stays reasonable. (The old `cp -r` /
+   working-set-memory worry is gone with prefetch.)
+5. **Persistence of shell state.** History/env/cwd per terminal — persist to
+   `localStorage`/VFS across reloads (like document drafts), or ephemeral?
+6. **uutils feature trim.** Which applets to compile in (binary size vs.
+   coverage)? Proposed: the file/text core in §14.2, drop the
+   uid-gid/time/tty-bound ones.
+
+---
+
+## 21. Deferred / future
+
+- **A real `sh.wasm`** replacing the JS shell once the worker model lands —
+  via option (B) in §10.0 (busybox `ash` patched to call the kernel's
+  `cb_spawn`/`cb_wait`/`cb_pipe` host imports + asyncify for blocking reads),
+  giving full POSIX grammar over the same kernel. The JS shell's job is to be
+  replaceable. — **Shipped (#102), as an *optional tab* not a replacement:
+  BusyBox `ash` over `cb_spawn`/`cb_spawn_pipeline` on the worker+SAB futex (not
+  asyncify); the JS shell stays the default. See §23.3.**
+- **`grep`/`sed`/`awk`** as additional `/bin` wasm (ripgrep→wasi, etc.). —
+  **Shipped (#94): one BusyBox `busybox.wasm` multicall provides all three. See §23.1.**
+- **Full-screen TUI programs** (`vi`, `htop`-style) once raw mode + worker +
+  resize plumbing are all in. — **Next: #91 item 3 (`vi`); the cooked-mode line
+  discipline (§23.3, M2c) is the first piece.**
+- **Richer Internals integration** — a real per-process tree fed by
+  `kernel.list()`, with per-process Quit/Kill, ps/top parity.
+- **Pipes to/from apps** — e.g. `cat note.txt | open -a notes`, or an app
+  publishing a stdin sink, bridging the CLI and GUI worlds.
+- **Networking** — any networked CLI capability rides the **internal P2P stack**
+  (`js/network/` / trystero), never external sockets/relays (pc stays
+  self-contained). Well past v1.
+- **Remote terminals over the internal network stack** (no SSH, no relay — pc
+  stays self-contained on its own P2P). A **`RemoteSession`** `TerminalSession`
+  backend (§16) over a **WebRTC data channel** (trystero, `js/network/`) to a
+  peer's shell server: your Ed25519 **identity *is* the key**, the Buddies roster
+  is known-hosts, DTLS encrypts, and it's consent-gated like an incoming IM. It
+  reuses the session seam + identity + network stack, gives you the peer's shell
+  with no SSH crypto, and the *same* mechanism front-ends a remote **Linux
+  console** in V2. (External/real-SSH-to-the-internet is explicitly **not** a
+  goal — remote access is pc↔pc only.)
+- **Scripting** — `#!/bin/sh` script files from the VFS, droplet-style, tying
+  into the existing cross-app scripting surface (`docs/cross-app-scripting.md`).
+
+### 21.1 V2 — real Linux (linux-wasm), VFS over 9P, Nix on demand
+
+A real Linux kernel ([linux-wasm](https://joelseverin.github.io/linux-wasm/))
+as a pc app, with pc's VFS mounted into it over **9P** and **Nix** for
+compile-on-demand "run anything," **reusing the V1 terminal app** via the
+`TerminalSession` seam (§16). Real kernel ⇒ real `fork`/`exec`/`clone` (the WASI
+fork wall, §10.0, simply doesn't exist). Shares the VFS and the #72 cross-origin
+isolation prerequisite with V1.
+
+→ **Full design: `docs/linux.md`** (and its tracking issue). It covers the
+kernel, the cross-compile-to-wasm userspace model, host-instantiated `exec`, the
+9P server + transport, control-file desktop handoff, Nix compile-on-demand, the
+networking hurdle, phasing, and open questions. V1 ships now and stays as-is.
+
+---
+
+## 22. Prior art & references
+
+A web survey (June 2026) of everyone who's built adjacent things. The headline:
+**our exact approach is proven** — the uutils playground is nearly this design,
+and the Ghostty web renderer exists with the API we want. The novel parts are
+the integration (real pty + our process-service + VFS-backed `SyncVfs` +
+desktop handoffs), not the primitives.
+
+### 22.1 The realism spectrum
+
+In-browser "run real commands" projects fall on a spectrum from full machine
+emulation to native-WASI. We sit deliberately at the lightweight, integrated
+end:
+
+| Tier | Examples | How | Trade |
+|---|---|---|---|
+| **Full machine emulation** | [v86][v86], [CheerpX / WebVM][webvm], [container2wasm][c2w] | JIT/emulate an x86/RISC-V CPU + Linux syscalls; run *unmodified* Debian + real bash/coreutils | Total fidelity (real bash, fork, everything) but huge images (WebVM ≈ full Debian), slower, and a **sealed VM** with its own FS — no integration with our VFS/registry |
+| **WASIX runtime** | [WebAssembly.sh][washsh] / [@wasmer/sdk][wasix] | extended WASI ABI (fork/exec/threads/sockets/TTY); real bash, pipes via Comlink workers | Real POSIX, but a whole runtime + its own FS, needs SAB; sandbox can't reach our desktop. = our **option (A)** (§10.0) |
+| **Native-WASI + JS shell** ← us | **[uutils playground][uup]**, [wasi-fs-access][wfa], [jswasi][jsw] | `browser_wasi_shim` + a multicall coreutils `.wasm`, a minimal JS shell wiring pipes per command | Lightest; integrates a real FS; no fork (spawn model). Exactly our plan |
+| **Renderer** | **[ghostty-web][gw]**, [xterm.js][xtj] | VT emulator in the page | ghostty-web = Ghostty's Zig parser → wasm, xterm.js-compatible API |
+
+### 22.2 Direct precedent — the uutils playground
+
+The single closest prior art. Per uutils' own writeup: *"a minimal JavaScript
+shell parses your input, sets up pipes between stages, and executes each one by
+instantiating the WASM binary with the right arguments. A virtual in-memory
+filesystem backed by `browser_wasi_shim` provides file I/O. Everything runs
+client-side."* And explicitly: *"basic piping and redirection… variable
+expansion, globbing, and control flow are… shell features provided by Bash,
+Zsh, or similar — not by coreutils."* That is our §9–§11 split verbatim:
+**coreutils = the wasm; shell grammar = the (JS) shell.**
+- **What they have:** the multicall `wasm32-wasip1` build (`feat_wasm`, 70+
+  utils), the shim, the per-command instantiate-with-pipes loop, an in-memory
+  FS. Validates §9/§13/§14 and de-risks the artifact.
+- **What we add:** a real **pty + line discipline** (they have no tty), the
+  **kernel process-service** + Internals visibility, a **VFS-backed `SyncVfs`**
+  (theirs is throwaway in-memory), **desktop handoffs** (`open calc`), and the
+  **Ghostty** renderer (they use a plain textarea/xterm).
+
+### 22.3 The renderer — ghostty-web
+
+[coder/ghostty-web][gw]: compiles Ghostty's battle-tested Zig VT100 parser to a
+**~400 KB `ghostty-vt.wasm`**, exposing an **xterm.js-compatible API**
+(`init()`, `new Terminal({fontSize, theme})`, `term.write()`, `term.onData()`,
+`term.open(el)`). MIT. Built with Zig+Bun (a "very minimal" patch to Ghostty);
+roadmap says it *"will eventually consume a native Ghostty WASM distribution
+once available"* (Mitchell Hashimoto's `libghostty`). Implication for us
+(§6): make `GhosttyTerminal` the xterm.js subset, use **xterm.js as the
+dev-harness renderer** and ghostty-web as the real one — no hand-rolled VT, no
+adapter friction.
+
+**Version pin — prerelease for OSC 8.** `vendor/package.json` pins ghostty-web to
+a `0.4.0-next.*` prerelease rather than stable `0.4.0`. Reason: stable 0.4.0
+parses OSC 8 and tags cells with a `hyperlink_id`, but its `getHyperlinkUri()` is
+a hardcoded `return null` stub (the WASM exports no URI getter) **and** it reuses
+`hyperlink_id` 1 across opened-then-closed links — so the on-screen URI can't be
+recovered from JS at all (a JS-side id→URI map would resolve multiple links to
+the wrong URL). The prerelease adds the real WASM exports
+(`ghostty_terminal_get_hyperlink_uri` + a scrollback variant) and resolves the
+URI **per cell** `(row, col)`, which fixes both. Our patch then only redirects
+the resolved click from `window.open` to the `onLinkActivate` hook. The wrapper
+uses none of the prerelease-only surface beyond this; the API we depend on
+(`init`/`Terminal`/`FitAddon`, `getMode`, `onData`/`onResize`/`onBell`,
+`customWheelEventHandler`, `attachCustomKeyEventHandler`) is unchanged from 0.4.0.
+
+### 22.4 The sync-over-async technique
+
+The core hard problem (sync WASI syscalls ↔ async web I/O) has two proven
+solutions, both directly applicable to our `SyncVfs` (§13) and interactivity
+(§15):
+- **Asyncify** — [GoogleChromeLabs/wasi-fs-access][wfa] (Ingvar Stepanyan) runs
+  an **asyncified uutils/coreutils** against the async File System Access API
+  *on the main thread, no SAB, no cross-origin isolation*. Their repo even
+  ships `uutils.async.wasm` / `coreutils.async.wasm`. This is the precedent
+  for our Route 1.
+- **Worker + SAB + `Atomics.wait`** — [WebAssembly.sh][washsh] (pipes across
+  Comlink workers) and OPFS-backed SQLite VFSs (wa-sqlite). Precedent for our
+  Route 2.
+- **OPFS `createSyncAccessHandle`** — [native synchronous file I/O][opfs], but
+  **dedicated-worker-only**; the "real sync FS" future option in §13.2.
+
+### 22.5 The WASI shim & extensions
+
+*Hook-first vs storage-first / batteries-included* — the axis that decides
+whether the embedding app implements the syscalls (and owns the FS/process
+model) or the runtime does:
+
+- **[@bjorn3/browser_wasi_shim][shim]** — pure-JS preview1, **hook-first**: we
+  already vendor it (via flite). Every `Fd`/`Directory` is a JS object you
+  subclass, so the FS *is* whatever you supply. The uutils playground uses this
+  exact shim, so coverage is proven adequate. Our substrate.
+- **[uwasi][uwasi]** (swiftwasm) — "micro modularized WASI runtime for JS"; the
+  hook-first philosophy taken to a modular extreme (plug in each syscall
+  implementation). Standard WASI only — no process extensions.
+- **[@oligami/browser_wasi_shim-threads][shimt]** — a threads-capable fork of
+  the bjorn3 shim; a path to concurrent processes without a full worker rebuild.
+- **[WALI — WebAssembly Linux Interface][wali]** (CMU, arXiv 2312.03858) — the
+  *purest* expression of "WASIX-but-just-a-bridge": specifies ~150 Linux
+  syscalls (incl. process/fork/thread/signal) as **plain wasm host-function
+  imports** that *"do not require a custom-built runtime… can be built as an
+  extension to any existing runtime."* Exactly the "host implements everything"
+  model — but **native-targeted** (passthrough to the real Linux kernel; Rust
+  `wasm32-wali-linux-musl`) and 150 syscalls vs. the ~4 we need. No browser/JS
+  host of it found, though one is conceivable. Generalizes our option (B).
+- **[jswasi][jsw]** (Antmicro) — the closest *browser* instance of a JS-side
+  process model: a "kernel" adding process management/signals/char-devices via
+  a `wasi_ext_lib` extension, running `wasm32-wasi` executables. But a **full,
+  opinionated runtime** with its own FS — you adopt jswasi, you don't implement
+  everything against your own VFS. Nearest cousin to our kernel; worth studying
+  for its process/fd design.
+- **[WASIX][wasix]** — the fork/exec/threads/sockets superset; Wasmer-only,
+  **storage-first** runtime (§10.0 A). Confirms why a *stock* real shell needs
+  an extended ABI.
+
+**The gap we sit in.** A thin, **hook-first, browser** process-syscall layer
+(`cb_spawn`/`cb_wait`/`cb_pipe`) implemented by the *app's own JS* over its
+*own VFS* is not a shipped package: WALI generalizes the philosophy (native,
+150 syscalls), jswasi instantiates it (but as its own runtime), WASIX does it
+batteries-included (storage-first). The reason it's unoccupied is telling —
+once you have a JS process orchestrator (which you need anyway), you rarely
+expose it *back* to wasm as syscalls; you just drive from JS. That's why the
+uutils playground and webassembly.sh never give a wasm program a `spawn`
+syscall, and why our Phase-1 JS shell is the pragmatic norm and option (B) the
+rarely-trodden path.
+
+### 22.6 Desktop-metaphor peers
+
+- **[daedalOS][dos]** (Dustin Brett) — browser desktop with a terminal; reaches
+  "real" commands via **v86 emulation** + xterm.js (the heavy tier), not native
+  WASI. Closest product peer; different substrate choice.
+- **[Puter][put]** — browser "OS" with a terminal; app-platform focus.
+
+**Net:** no one in the desktop-metaphor space has paired a native-WASI coreutils
+shell with a real pty + an OS process model + a Ghostty renderer over an
+existing app VFS — but every individual piece has a working precedent, so the
+risk is integration, not invention.
+
+### 22.7 Existing JS shells (for the grammar layer)
+
+We don't hand-roll the parser (§10.1). Surveyed:
+- **[Phoenix][phx]** (Puter, `src/phoenix`) — a **pure-JS shell** with a
+  CST parser, **pipelines built on the Streams API**, and a builtin registry;
+  runs in-browser *and* Node. Architecturally **exactly our JS-shell design**,
+  already built — strong validation. **But AGPL-3.0**, so a *design reference
+  only*, not code we can lift into pc (would force pc to AGPL). Read for ideas.
+- **[mvdan/sh][mvsh]** — the gold-standard shell parser **+ interpreter with a
+  pluggable `ExecHandler`** (override how commands run); the ideal model, but
+  **Go**. Parser-only is shipped as the wasm package **[sh-syntax][shsyn]**
+  (permissive); the interpreter isn't packaged for JS.
+- **[shell-quote][shq]** (MIT, ~2k dependents) — lightweight tokenizer
+  (operators, quoting, env, glob markers). Best pairing with our own executor
+  for the minimal v1 grammar.
+- **[bash-parser][bp]** (vorpaljs, MIT) — full bash→AST via jison; fuller
+  grammar, lightly maintained.
+- **[jsash][jsash]** — a one-commit stub ("port ash to JS"); not usable.
+
+**Verdict:** no permissively-licensed turnkey JS shell drops in. Reuse a
+*parser* and write only the **executor** (Streams pipelines + builtin registry
++ dispatch to `kernel.spawn`) — which is inherently ours anyway (it talks to
+our kernel/VFS/registry: `open calc`, `cd`, pty wiring). Phoenix is the
+blueprint; the parser is the off-the-shelf part. **Parser chosen: bash-parser**
+(or `@ein/bash-parser`) — a spike (§10.1) showed shell-quote eagerly expands
+and flattens (destroying `$VAR`/`$()` and all structure), while bash-parser
+yields a real AST with *marked, deferred* expansions + incomplete-input
+detection for the REPL.
+
+[v86]: https://github.com/copy/v86
+[webvm]: https://github.com/leaningtech/webvm
+[c2w]: https://github.com/container2wasm/container2wasm
+[washsh]: https://github.com/wasmerio/webassembly.sh
+[wasix]: https://wasix.org/
+[uup]: https://uutils.github.io/playground/
+[wfa]: https://github.com/GoogleChromeLabs/wasi-fs-access
+[jsw]: https://antmicro.com/blog/2024/03/introducing-jswasi-a-wasm-runtime-for-browsers/
+[gw]: https://github.com/coder/ghostty-web
+[xtj]: https://github.com/xtermjs/xterm.js
+[shim]: https://github.com/bjorn3/browser_wasi_shim
+[shimt]: https://www.npmjs.com/package/@oligami/browser_wasi_shim-threads
+[uwasi]: https://github.com/swiftwasm/uwasi
+[wali]: https://github.com/arjunr2/WALI
+[opfs]: https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createSyncAccessHandle
+[phx]: https://github.com/HeyPuter/puter/tree/main/src/phoenix
+[mvsh]: https://github.com/mvdan/sh
+[shsyn]: https://github.com/un-ts/sh-syntax
+[shq]: https://github.com/ljharb/shell-quote
+[bp]: https://github.com/vorpaljs/bash-parser
+[jsash]: https://github.com/KernelDeimos/jsash
+[dos]: https://github.com/DustinBrett/daedalOS
+[put]: https://puter.com/
+
+---
+
+## 23. Phase 3 — terminal breadth: grep/sed/awk, the worker COEP fix & real ash (#91)
+
+Issue **#91** ("terminal breadth") grows the V1 substrate (§1–22) outward along
+the §19 *Phase 3* axis without disturbing the JS-shell-is-default decision
+(§10.0): (1) `grep`/`sed`/`awk` as real wasm, (2) an optional real `sh.wasm`
+shell, (3) full-screen TUIs (`vi`). It is **breadth on the V1 engine** — *not*
+the real-Linux V2 (`docs/linux.md`, §21.1). This section is the running record;
+**update it as work lands.** Status legend: ✅ shipped · 🚧 in progress · ⏭ next ·
+⛔ permanently out.
+
+The work spans these PRs off `main`:
+
+| PR / branch | Item | State |
+|----|------|-------|
+| **#94** | `grep`/`sed`/`awk` → `vendor/busybox/busybox.wasm` (multicall, mounted on `/bin`) | ✅ shipped |
+| **#95** | `js/make-worker.js` — module workers that load under `coi-serviceworker` COEP | ✅ shipped |
+| **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4 shipped |
+| `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
+
+### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
+
+§14 mounts uutils as one multicall binary; Phase 3 needs a *second* toolbox
+(BusyBox). So the WASI runner was generalised from "the coreutils module" to a
+list of **packages**, each `{ argv0, module, applets }` with its own
+`applets.json` `/bin` list:
+
+- `loadCoreutils()` / `loadBusybox()` / `loadPackage(name, wasmURL, appletsURL)`
+  compile-and-cache each module once.
+- `makeWorkerBinRunner({ packages, asyncVfs })` resolves an applet name across
+  every package's `/bin` list and runs it in the §15 worker+SAB host, rewriting
+  `argv` to `[argv0, applet, …]` for that package's multicall dispatch.
+
+This is the seam that makes "add another wasm toolbox" cheap; it's shared by the
+JS-shell backend (`js/apps/terminal/session.js`) **and** the ash backend
+(`sh-session.js`) — both load `[coreutils, busybox]`.
+
+### 23.1 `grep`/`sed`/`awk` via BusyBox wasm — #94
+
+`vendor/busybox/busybox.wasm` (~152 KB): a BusyBox **1.36.1** multicall binary
+built to `wasm32-wasi` (wasi-sdk 25 / clang 19), providing exactly
+`["awk","grep","sed"]` (`vendor/busybox/applets.json`) — the three text tools
+uutils deliberately lacks (§14.2). Mounted on `/bin` *alongside* `coreutils.wasm`,
+so they "just work" from both the JS shell and ash and feed
+`type`/`which`/completion.
+
+WASI preview1 is not Linux, and BusyBox assumes fork/exec/termios/sockets/users.
+The entire port lives under `vendor/busybox/wasi-compat/` (the editable source —
+never hand-edit the upstream tree; re-run `build.sh`): shim headers for the ~19
+POSIX headers wasi-libc omits, a force-included `wasi_extra.h`, runtime stubs
+(`wasi_stubs.c`: `popen`→`ENOSYS`, a real `mkstemp` for `sed -i`),
+`-D_WASI_EMULATED_*`, setjmp via `-mllvm -wasm-enable-sjlj` (lowered to the wasm
+exception-handling proposal, for awk/ash error recovery), and a hand-rolled final
+link (BusyBox's `trylink` is GNU-ld-shaped and emits an empty wasm under
+`wasm-ld`). Full, honest coverage/gaps + reproduce steps:
+**`vendor/busybox/SOURCE.md`**. Anything that shells out (`awk "cmd" | getline`,
+`system()`, `sed s///e`) is out — WASI has no subprocess.
+
+### 23.2 The module-worker COEP fix — #95 (`js/make-worker.js`)
+
+The §15 / §20.1 worker+SAB substrate needs cross-origin isolation. In production
+(GitHub Pages can't send headers) that isolation comes from
+**`coi-serviceworker.js`**, which re-serves every fetch with COEP. But Chromium
+then **blocks the top-level module-worker *script*** fetched through that
+reconstructed response with `net::ERR_BLOCKED_BY_RESPONSE` — silently breaking
+*every* wasm worker in prod (the entire WASI bridge, Butler's web-llm), leaving
+only a detail-less `ErrorEvent`. This was a latent break in the whole terminal on
+Pages, surfaced while testing #95.
+
+Fix: **`createModuleWorker(url)`**. When a service worker controls the page, boot
+the worker from a tiny **Blob shim** (`import "<abs-url>"`) — the shim's `import`s
+are ordinary subresources the SW serves fine, and a Blob worker bypasses the SW
+while still inheriting isolation (so `SharedArrayBuffer` + `Atomics` work). Off
+the SW path (dev-server sends real headers; `bun test` has no SW) it stays a plain
+`new Worker(url, { type:"module" })` — no behaviour change. Wired into the bin
+runner (`coreutils.js`), the ash session (`sh-session.js`), and `butler/llm.js`.
+The worker `onerror` handlers were also made non-silent (log the raw event +
+nested error, write a useful stderr line) in the same pass.
+
+### 23.3 Real `ash` (`sh.wasm`) via `cb_spawn` — #102 (= §10.0 option B)
+
+`vendor/busybox/sh.wasm` (~158 KB): the same BusyBox tree built with the `ash`
+applet kept in (the `busybox.wasm` variant patches it out). **This is option B of
+§10.0, realized.** §10.0 concluded the JS shell *wins as the default* (it gets
+subshells / `$()` / control-flow for free, with no `fork`); ash ships as an
+**optional tab** for bit-for-bit POSIX grammar, *not* a replacement. It's offered
+in the terminal "+" menu as **"New Tab (ash / sh.wasm)"** (`kind:"ash"` →
+`openShSession()` in `index.js`); the JS shell stays the default tab.
+
+ash runs as a real WASI process in its own worker (`sh-worker.js`) over the §13
+futex VFS bridge. Its REPL, builtins (`echo`/`test`/`printf`/`read`/`cd`/`export`/
+`local`/…), `$(())`, `for`/`while`/`if`/`case`, functions, and parameter
+expansion all run **in-process**. External commands are the hard part — WASI has
+no fork/exec (§10.0) — so the port supplies the **`cb_spawn` host bridge** (option
+B's "~4-import syscall table," here distilled to two imports):
+
+- **The ash patch** (`vendor/busybox/wasi-compat/ash-cb-spawn.patch` +
+  `cb_spawn.c`): ash's `CMDUNKNOWN` path (a command that's not a builtin/function)
+  calls the imported `cb_spawn(argv)`; an all-external **pipeline** (ash's
+  `evalpipe` detects every stage is a bare `NCMD` with no redirections) calls
+  `cb_spawn_pipeline(stages)`. Args are expanded by ash's own
+  `expandarg(EXP_FULL|EXP_TILDE)` *before* marshalling, so quotes, `$VARS`, globs,
+  and `~` all work. `sh.wasm` therefore imports a `cb` module in addition to
+  `wasi_snapshot_preview1` (`build.sh`'s import check allows this for `sh.wasm`
+  only).
+- **The wire** (`js/kernel/wasi/futex.js`): two new futex ops, `OP.SPAWN` (9) and
+  `OP.SPAWN_PIPELINE` (10), with pure codecs + servicer branches.
+- **The servicer** (`js/apps/terminal/sh-session.js`): `spawnApplet` /
+  `spawnPipeline` run the applet(s) through the *same* `makeWorkerBinRunner` the
+  JS shell uses (§23.0) — exactly the "our own syscall table, consumed from wasm
+  instead of from JS" relocation §10.0 predicted. Pipelines run stages serially
+  with in-memory pipes.
+
+Milestones (all on #102):
+
+- **M2a** ✅ — a single foreground external command (`ls`, `grep`, `cat`, …).
+- **M2b** ✅ — all-external pipelines with full arg expansion
+  (`seq 1 20 | grep '[0-9][0-9]'`, `ls *.txt | wc -l`, `echo "$HOME" | grep Home`).
+  A pipeline containing a *builtin* stage falls back to ash's native `evalpipe`,
+  which errors (no real pipes) — those stay unsupported.
+- **M2c** ✅ — **live stdin** to the foreground applet. A stack-style "current
+  sink" routes cooked terminal lines to the running applet (pipeline stage 0 reads
+  live; later stages read the previous stage's buffer); `^D` / `^C` EOF only the
+  applet, and ash resumes afterward. Because ash has no `FEATURE_EDITING` it never
+  echoes, so the session wires the §7.2 cooked-mode **`LineDiscipline`**
+  (`js/tty/`) for echo + Backspace/`^U`/`^W` + whole-line delivery.
+- **M3a** ✅ — **file redirections** for external commands and builtins: `>`
+  (truncate write), `>>` (append), `<` (stdin read), `2>` (stderr). `dup2` is
+  implemented via WASI `fd_renumber` (patched to copy-not-move semantics and
+  to support empty target slots). The WASI shim's `path_open` allocator now
+  scans for free fd slots instead of appending, preventing sparse-array
+  collisions with the dup slot range (500-519). `>&N` fd-dup and here-docs
+  fall back to plain spawn.
+- **M3b** ✅ — **`$(external_cmd)` command substitution**. A fast path in
+  `evalbackcmd` (ash's `ash-m3-m4.patch`) detects simple external NCMD and
+  dispatches via `cb_spawn_capture` → `OP.SPAWN_CAPTURE`. The host captures
+  stdout in the SAB data region and copies it back into wasm linear memory.
+  `$(basename /path/to/name)`, `X=$(ls /)`, etc. all work. Builtin `$()`
+  falls back to the pipe path (fails, same as before).
+- **M4** ✅ — **`pwd` returns `/Home`**. ash's `init()` was patched to trust
+  the `PWD` env var when it looks absolute (the WASI preopened-fd stat check
+  always fails under our shim), and to call `chdir(p)` so wasi-libc's
+  `__wasilibc_cwd` stays in sync with ash's `curdir`.
+- **M4b** ✅ — **the same chdir-from-PWD fix, generalized to every vendored
+  binary** (the JS shell's externals were still resolving every relative path
+  — including bare `ls`'s implicit `.` — against `/`, regardless of the
+  shell's cwd; §13.3 explains why no host-side preopen scheme can fix this).
+  `vendor/coreutils/wasi-pwd-chdir.patch` patches uutils' multicall `main`,
+  `vendor/busybox/wasi-compat/wasi-pwd-chdir.patch` patches BusyBox's `main`
+  (covers grep/sed/awk/vi in `busybox.wasm`; a harmless duplicate of the M4
+  fix in `sh.wasm`), and `runWasi` defaults `env.PWD` to its `cwd` argument.
+  Known remaining gap: the **ash backend** spawns applets with a hardcoded
+  `cwd`/`PWD` of `/Home` (`sh-session.js spawnApplet`) — `cd` inside the ash
+  tab doesn't yet propagate to spawned externals; the cb_spawn bridge would
+  need to carry ash's cwd.
+
+### 23.4 What stays impossible — the fork wall
+
+- ⛔ **fork-without-exec** (the §10.0 wall): `$(builtin)`, `(subshells)` running
+  shell code, builtins *inside* a pipeline, and shell functions in `$()`. These
+  run *ash's own* code on a copy of its memory; a spawn model can't reproduce
+  that, and wasm can't clone a live instance. This is precisely why the **JS shell
+  stays the faithful default** — it holds shell state in JS and only ever spawns
+  leaf external commands. ash is the "bit-for-bit grammar, with these holes"
+  option.
+
+### 23.5 Full-screen TUIs — `vi` and raw mode (#91 item 3)
+
+The third #91 item: a full-screen, raw-mode TUI. **BusyBox `vi` works in the ash
+tab** — it enters the alternate screen, edits, and `:wq` writes back through the
+§13 VFS bridge; xterm.js renders it. Three pieces had to come together — the
+binary, the tty switching to raw, and a `poll()` shim — and the third is the only
+non-obvious one.
+
+**The binary** (`vendor/busybox/build.sh`). `vi` is compiled into
+**`busybox.wasm`** (not `sh.wasm` — it's a text-tool applet alongside
+grep/sed/awk), enabling `FEATURE_VI_COLON` / `SEARCH` / `YANKMARK` / `DOT_CMD`
+(the `:`-commands, `/`-search, yank-put, and `.`-repeat that make it a usable
+editor) plus `FEATURE_VI_WIN_RESIZE` (#119 — the live re-query path; see
+"Resize-mid-edit" below). `FEATURE_VI_USE_SIGNALS` stays **off** — WASI has no
+signals, and vi doesn't need them for reflow (refresh() handles the no-SIGWINCH
+case itself). One
+build wrinkle: turning `vi` on pulls in new kconfig sub-symbols, and BusyBox's
+`silentoldconfig` *prompts* for those — which dies on the build's redirected
+stdin. The fix is a two-pass `yes "" | make oldconfig` (each pass in a
+`set +o pipefail` subshell so `yes`'s `SIGPIPE` doesn't fail the build), which
+takes each new symbol's default non-interactively; a `grep -q '^CONFIG_VI=y'`
+guard then asserts vi actually landed. `applets.json` now lists `vi`.
+
+**Raw mode** (`js/apps/terminal/sh-session.js`). A module-level
+`FULLSCREEN = new Set(["vi"])` marks applets that take over the screen. When
+`spawnApplet` runs one it flips the §7.2 `LineDiscipline` to **raw** mode
+(`ld.setMode("raw")` inside a `try` / `finally ld.setMode("canonical")`), so
+keystrokes reach vi byte-for-byte with no echo or line-cooking, and the cooked
+prompt + line editing come back on exit. The discipline grew an **`onRaw`**
+callback that routes those raw bytes to the same M2c "current sink" the cooked
+path uses (`onRaw: (b) => currentSink.push(b)`). The child env gains `TERM=xterm`
+but deliberately **without** `COLUMNS`/`LINES` — BusyBox's
+`get_terminal_width_height` prefers the env over a *successful* ioctl
+(`wh_helper`'s documented env-override), so passing them would pin vi to the
+launch-time size; vi reads its size live via the `cb.get_winsize` bridge instead
+("Resize-mid-edit" below, #119). Ordinary spawns keep `COLUMNS`/`LINES` (§7.3 —
+they're `ls`'s only width source under WASI).
+
+**The `poll()` shim** (`vendor/busybox/wasi-compat/wasi_vi_stubs.c`) is the subtle
+part. vi doesn't simply `read()` stdin — it reads one byte at a time and gates
+every read on `poll()`, two ways: a **long / infinite** timeout means "block until
+a key arrives," and a **short** (50 ms) timeout is its ESC-vs-escape-sequence
+lookahead — after an ESC it polls briefly for a following `[`-sequence byte
+(`libbb/read_key.c`). WASI preview1's `poll_oneoff` isn't wired into our
+`@bjorn3/browser_wasi_shim` host, so libc `poll()` returns `ENOSYS` — which vi
+spams to the screen and which breaks its input loop. The shim serves both modes:
+
+```c
+__attribute__((import_module("cb"), import_name("poll_stdin")))
+extern int cb_poll_stdin(void);   // host: "is a byte buffered right now?" (1/0)
+
+int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
+    int ready = (timeout < 0 || timeout > 100) ? 1 : cb_poll_stdin();
+    for (nfds_t i = 0; i < nfds; i++) fds[i].revents = ready ? (fds[i].events & POLLIN) : 0;
+    return ready ? (int)nfds : 0;
+}
+```
+
+- **long timeout → report the fd readable.** vi then does a genuine *blocking*
+  `read()`, and the host's raw line discipline hands it the live keystroke. (The
+  read blocks in the worker over the §13 futex bridge — the same M2c stdin path
+  external commands use.)
+- **short timeout → ask the host what's *actually* buffered** via the
+  `cb.poll_stdin` import (futex `OP.POLL_STDIN`; the servicer answers from its
+  stdin leftover buffer without consuming). This is the **#112 arrow-key fix**:
+  the `LineDiscipline` now delivers a whole raw write as **one chunk** (an atomic
+  escape sequence), so the moment vi reads the `ESC` the rest of `ESC [ A` is
+  already sitting in the servicer's `stdinBuf` — `cb_poll_stdin()` reports
+  readable and vi reads the `[` and `A`, decoding the arrow. A *lone* ESC leaves
+  nothing buffered → not readable → taken as ESC. (The old shim guessed "not
+  readable" from the short timeout alone, which degraded every arrow to its
+  component keys.) Arrow keys now navigate in vi; `hjkl` of course still works.
+
+**Byte-identical discipline.** `wasi_vi_stubs.c` is linked into **`busybox.wasm`
+only** — `sh.wasm` and `coreutils.wasm` are untouched, so ash stays byte-for-byte
+identical. (An earlier attempt that added `poll()` to the *shared*
+`wasi_sh_stubs.c` moved `sh.wasm` by ~1 KB, because ash also calls `poll()`;
+isolating the shim to a busybox-only translation unit is what preserves the
+no-needless-rebuild discipline §23 keeps for the vendored binaries.) busybox.wasm
+now imports **`cb.poll_stdin`** in addition to `wasi_snapshot_preview1`;
+`build.sh`'s import sanity check allows exactly that one `cb` import for
+busybox.wasm (and still asserts `sh.wasm`'s `cb.spawn*` set). The host provides
+`cb.poll_stdin` for every applet worker (`wasi-worker.js` →
+`client.pollStdin()`); the other multicall binaries simply don't import it.
+
+**The JS-shell default tab** (`js/shell/index.js` + `js/shell/exec.js`). vi works
+in the **default** tab too, not just the ash tab. That tab drives input through
+its own readline (§10.7), not the `LineDiscipline`, so it gets its own raw path:
+`exec`'s external-command spawn calls `ctx.tty.enterForeground(argv)`; the shell
+owns a `FULLSCREEN = new Set(["vi"])` and, for a match, flips the foreground input
+router to **raw passthrough** — the whole input event goes straight to the
+command's stdin in one `write` (escape sequences intact), and `^C`/`^D` are *not*
+intercepted (vi handles them). `COLUMNS`/`LINES`/`TERM` already ride the exported
+env (refreshed by the session's `resize`). On exit the router reverts and the
+cooked prompt returns. Renderer-agnostic: verified in the xterm.js, Ghostty, and
+ash tabs.
+
+**Resize-mid-edit** (#119, the former follow-up — ✅ shipped). Resizing the
+window while vi is open now reflows live, with **no signals**. The trick is that
+BusyBox vi already has an explicit no-`SIGWINCH` path: with
+`FEATURE_VI_WIN_RESIZE` on, `refresh()` re-queries the size on **every repaint**
+(`vi.c` — "update screen memory since SIGWINCH won't have done it" — does
+`new_screen()` + full-screen redraw when it changed), so all the substrate has to
+provide is (a) a truthful `ioctl(TIOCGWINSZ)` and (b) a reason for vi to repaint.
+Two pieces:
+
+- **`ioctl(TIOCGWINSZ)` → `cb.get_winsize`** (`wasi_vi_stubs.c`, busybox.wasm
+  only). wasi-libc's `ioctl` fails `ENOTTY` for everything (WASI has no ioctl
+  syscall); the shim defines a strong `ioctl` that answers `TIOCGWINSZ` from a
+  new host import, serviced over the futex SAB as **`OP.GET_WINSIZE`** (packed
+  `(cols<<16)|rows`; 0 = host has no winsize → `ENOTTY` → env fallback, the
+  pre-#119 behavior). The live size getter rides `ctx.winsize` — a
+  `() => ({cols, rows})` the session passes through `makeWorkerBinRunner` to
+  `createServicer` (ash tab: `winCols`/`winRows` in `sh-session.js`; JS-shell
+  tab: the shell's `COLUMNS`/`LINES` scope vars via `kernel.spawn`'s
+  `spec.winsize`). **Gotcha:** the `COLUMNS`/`LINES` env must NOT be passed to a
+  full-screen spawn — `wh_helper` (libbb) prefers the env over a successful
+  ioctl, which silently pins the launch-time size; both shells strip them for
+  `FULLSCREEN` argv (the JS shell via `tty.isFullscreen` in `exec.js`).
+- **NUL wake-up.** Between keystrokes vi is parked in a blocking stdin read
+  (futex `OP.READ_STDIN`), so a resize alone wouldn't repaint until the next
+  key. Both backends' `resize(cols, rows)` therefore inject a **NUL byte** into
+  the foreground TUI's stdin (ash tab: `currentSink.push` when
+  `fullscreenForeground`; JS-shell tab: `shell.resize` → `cmdStdin.write` when
+  `rawForeground`). NUL is a no-op key in every vi mode (command mode:
+  `case 0x00: ignore`; insert/replace: the `1 <= c || Isprint(c)` gate drops
+  it), so vi wakes, ignores the key, and its post-key `refresh()` re-queries →
+  immediate reflow of wrapping, `~` column, and status line.
+
+One vi source patch rides the busybox.wasm build
+(`wasi-compat/vi-win-resize.patch`): the no-SIGWINCH resize branch resets
+`last_status_cksum` so the status line is re-emitted at the new bottom row —
+upstream only forces that from the SIGWINCH handler (`redraw(TRUE)`), which a
+signal-less host never runs, leaving the bottom row blank after a reflow.
+
+`sh.wasm` + `coreutils.wasm` stay byte-identical; only `busybox.wasm` changed
+(it now imports `cb.get_winsize` alongside `cb.poll_stdin` — `build.sh`'s import
+sanity check allows exactly those two). Working notes: `docs/terminal-vi-plan.md`.
+
+Provenance + reproduce steps live in `vendor/busybox/SOURCE.md` (both BusyBox
+binaries, incl. the `vi` poll shim) and `vendor/coreutils/SOURCE.md` (uutils); the
+milestone working notes are `docs/terminal-sh-m2-plan.md`,
+`terminal-sh-m2b-plan.md`, `terminal-sh-finish-plan.md`, and
+`terminal-vi-plan.md`.

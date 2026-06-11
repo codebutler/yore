@@ -88,6 +88,16 @@ still exit 2 on a boot panic, re-run):
 - **`threads.mjs`** (`threads.html`) — the N2 feasibility gates: **pthreads** (create/join/return values/shared atomics — needs the musl clone-varargs fix, `patches/musl/0001`) and **POSIX file locking** (flock + fcntl on ramfs AND the 9P mount — needs `CONFIG_FILE_LOCKING` + the server's `Tlock`/`Tgetlock`). Program in `cbthreads/` (cbhello-style recipe).
 - **`exec-prog-nix.mjs`** (`exec-prog-nix.html`) — Phase E/N1 end-to-end: seed a **read-only content-addressed `/nix` store** with `cbhello`, register it as the `nix` 9P export, mount it at `/nix` over the **same `trans_cb` ring** as `/mnt/pc` (two mounts, isolated by connection id), and exec the program from its content-addressed `/nix/store/<hash>-cbhello-1.0/bin/cbhello` path.
 
+## Debugging guest traps (`debug.mjs`, `DEBUG=1`)
+
+`run.mjs`/`smoke.mjs`/`probe.mjs` install `installDebugCapture(page, label)`:
+any non-noise `[pageerror]` prints the **full error stack (wasm frames
+included) plus the recent browser-console tail** — the page console is where
+kernel-mode wasm traps name the faulting function (e.g. the set\*id panic's
+`RuntimeError: function signature mismatch` at `__wasm_syscall_3`), which no
+guest-transcript check can see. `DEBUG=1` additionally streams every browser
+console message live. New harness scripts should install it too.
+
 > Needs cross-origin isolation (the dev-server provides it) and a Chromium
 > Playwright can launch. The kernel artifacts come from `vendor/linux-wasm/`
 > (`build.sh` regenerates them — heavy toolchain, see that dir's `SOURCE.md`).

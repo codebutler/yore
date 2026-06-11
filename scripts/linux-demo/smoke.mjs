@@ -20,6 +20,7 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { installDebugCapture } from "./debug.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
@@ -34,7 +35,7 @@ const launch = { headless: true, args: ["--no-sandbox"] };
 if (process.env.CHROME_BIN) launch.executablePath = process.env.CHROME_BIN;
 const browser = await chromium.launch(launch);
 const page = await browser.newPage();
-page.on("pageerror", (e) => { if (!/host glue|secondary cpu/i.test(e.message)) console.log("[pageerror]", e.message); });
+installDebugCapture(page, "smoke");
 
 await page.goto(`http://localhost:${port}/scripts/linux-demo/realvfs.html`, { waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => window.__ready || window.__err, null, { timeout: 30000 }).catch(() => {});

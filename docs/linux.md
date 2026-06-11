@@ -221,6 +221,11 @@ rebuild to the layer that changed (a userspace-only change needs kernel
 - **Console input gotcha:** batching several command lines in one
   `__sendInput()` can drop everything after the first newline under newer
   Chromium builds — send one command per prompt (`run.mjs`/`smoke.mjs` do).
+- **Wasm-trap capture** (`scripts/linux-demo/debug.mjs`, #129): the harness
+  scripts dump the full `[pageerror]` stack + the browser-console tail on any
+  trap, and `DEBUG=1` streams the console live — kernel-mode wasm traps (the
+  "Aiee" class) name the faulting function only in the page console, never in
+  the guest transcript.
 - **Multi-tty is verified headless** — `scripts/linux-demo/multitty.mjs` boots one
   kernel, opens three hvc consoles, and asserts each shell is independent (a
   distinct marker + `tty` per console shows only in its own console). PR #105's

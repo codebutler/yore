@@ -1,0 +1,68 @@
+# Rebuilds vendor/linux-wasm's userspace artifact (initramfs.cpio.gz — musl +
+# BusyBox + pc-init) and commits it back to the dispatching branch. Pairs with
+# linux-wasm-toolchain.yml (issue #129): the patched-LLVM release cache makes
+# this a ~10–15 min job instead of a ~2h cold build, which matters because the
+# cache asset lives on a private repo — sandboxed dev sessions have no GitHub
+# token, so they can author a musl/BusyBox patch but not rebuild. Dispatch this
+# on the feature branch instead; the rebuilt artifact lands as a commit you can
+# pull and verify locally (running the artifacts needs no toolchain).
+#
+# Triggers: manual dispatch on the branch carrying the patch
+#   gh workflow run linux-wasm-userspace.yml --ref <branch>
+# or automatically on a push that touches the userspace inputs (the sandboxed
+# session's MCP token can't dispatch workflows, so pushing the patch IS the
+# trigger). The commit-back below uses the default GITHUB_TOKEN, whose pushes
+# never retrigger workflows — no loop.
+name: linux-wasm userspace
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [gh-pages]
+    paths:
+      - vendor/linux-wasm/patches/musl/**
+      - vendor/linux-wasm/pc-init
+      - .github/workflows/linux-wasm-userspace.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git clang lld cmake ninja-build flex bison \
+            bc cpio zstd gzip xz-utils python3 rsync
+
+      # The harness's fetch-musl/fetch-busybox apply their wasm patch with
+      # `git am`, which refuses to run without a committer identity.
+      - name: Configure git identity
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # `userspace` = cached toolchain + kernel HEADERS only (no vmlinux
+      # compile) + musl (with patches/musl/*) + BusyBox + initramfs repack.
+      - name: Build userspace
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LW_WORK: ${{ runner.temp }}/lw
+        run: vendor/linux-wasm/build.sh userspace
+
+      - name: Commit rebuilt initramfs
+        run: |
+          if git diff --quiet -- vendor/linux-wasm/initramfs.cpio.gz; then
+            echo "initramfs unchanged — nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/linux-wasm/initramfs.cpio.gz
+          git commit -m "build(linux-wasm): rebuild initramfs.cpio.gz (userspace stage, cached toolchain)"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

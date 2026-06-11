@@ -53,7 +53,6 @@ function makeCompleter(intrinsics, commandNames) {
  *   output: { write: (b: Uint8Array) => void },
  *   kernel: object,
  *   vfs?: object,             // exec's vfs hook (read/write/append/list, async)
- *   desktop?: object,         // { open, quit } for the open/quit intrinsics
  *   env?: Record<string,string>,
  *   cwd?: string,
  *   winsize?: { cols: number, rows: number },
@@ -64,7 +63,7 @@ function makeCompleter(intrinsics, commandNames) {
  */
 export async function createShell(opts) {
   await initParser();
-  const { input, output, kernel, vfs, desktop } = opts;
+  const { input, output, kernel, vfs } = opts;
   const env = opts.env ?? {};
   const home = env.HOME ?? "/Home";
   const cwd = opts.cwd ?? home;
@@ -86,7 +85,7 @@ export async function createShell(opts) {
   });
 
   const isExternal = opts.isExternal ?? ((n) => Boolean(kernel.hasBuiltin?.(n)));
-  const intrinsics = createIntrinsics({ vfs, desktop, isExternal });
+  const intrinsics = createIntrinsics({ vfs, isExternal });
   const homeFn = (user) => (user ? null : scope.vars.HOME);
   const vfsHook = defaultVfsHook(vfs);
 

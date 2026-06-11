@@ -1,8 +1,9 @@
 // js/shell/intrinsics.js — the JS shell intrinsics (§11–12 of
-// docs/terminal.md): the ONLY commands that aren't WASI processes, because
-// they mutate state that lives outside a sandboxed process — the shell's cwd /
-// env / aliases, or the desktop (via the registry). Everything else (ls, cat,
-// echo, pwd, …) is a real /bin program the kernel spawns.
+// docs/terminal.md): the ONLY commands that aren't kernel-spawned, because
+// they mutate SHELL state — cwd / env / aliases. Everything else is spawned
+// through the kernel: real /bin programs (ls, cat, echo, pwd, …) AND the
+// desktop host commands (`open`, `quit` — kernel JS builtins from the shared
+// js/host-commands.js registry, #106 item 5).
 //
 // Each entry matches exec.js's builtin contract:
 //   ({ scope, argv, io, kernel, env, ctx }) => number | Promise<number>
@@ -10,8 +11,7 @@
 // — exec hands a cloned scope), which is why they can't be kernel processes.
 //
 // Pure-ish: the only outside reach is via injected deps (vfs for `cd`
-// validation, desktop for `open`/`quit`), so the whole table is unit-testable
-// with fakes.
+// validation), so the whole table is unit-testable with fakes.
 
 const enc = new TextEncoder();
 
@@ -30,14 +30,12 @@ function resolvePath(cwd, p) {
  * Build the intrinsics map.
  * @param {{
  *   vfs?: { stat: (p: string) => Promise<{type:string}|null> },
- *   desktop?: { open: (target: string, args?: string[]) => Promise<void>,
- *               quit: (target: string) => Promise<void> },
  *   isExternal?: (name: string) => boolean,
  * }} [deps]
  * @returns {Map<string, Function>}
  */
 export function createIntrinsics(deps = {}) {
-  const { vfs, desktop, isExternal } = deps;
+  const { vfs, isExternal } = deps;
   const m = new Map();
   const out = (io, s) => io.stdout.write(enc.encode(s));
   const err = (io, s) => io.stderr.write(enc.encode(s));
@@ -179,38 +177,6 @@ export function createIntrinsics(deps = {}) {
   m.set("bg", ({ io }) => {
     err(io, "bg: no job control\n");
     return 1;
-  });
-
-  m.set("open", async ({ argv, io }) => {
-    if (!desktop) {
-      err(io, "open: not supported here\n");
-      return 1;
-    }
-    if (!argv[1]) {
-      err(io, "open: usage: open <app|path>\n");
-      return 1;
-    }
-    try {
-      await desktop.open(argv[1], argv.slice(2));
-      return 0;
-    } catch (e) {
-      err(io, `open: ${e?.message ?? e}\n`);
-      return 1;
-    }
-  });
-
-  m.set("quit", async ({ argv, io }) => {
-    if (!desktop) {
-      err(io, "quit: not supported here\n");
-      return 1;
-    }
-    try {
-      await desktop.quit(argv[1]);
-      return 0;
-    } catch (e) {
-      err(io, `quit: ${e?.message ?? e}\n`);
-      return 1;
-    }
   });
 
   return m;

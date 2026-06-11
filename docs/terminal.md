@@ -886,8 +886,15 @@ they mutate state that lives outside the process:
 | `jobs` / `fg` / `bg` / `kill %n` | job control over the kernel's process table |
 | `type` / `which` / `command` / `builtin` | name resolution introspection |
 | `exit` / `:` / `true` / `false` | shell control (trivial, kept local) |
-| `open <app\|path>` / `quit <app>` | desktop handoff via the **registry** (§12) — no WASI sandbox reaches `openApp`/`quitApp` |
 | `clear` | emits `ESC c` to the tty (could be `/bin/clear`, kept trivial) |
+
+`open <app|path>` / `quit <app>` started here but are NOT shell intrinsics
+anymore: they touch the desktop, not shell scope, so they moved to the shared
+**host-command registry** (`js/host-commands.js`, #106 item 5). They run as
+kernel JS builtins — resolved by exec.js's ordinary kernel.spawn miss path in
+the JS shell, and by the ash tab's spawn callbacks before the wasm applet map
+(§12, §23.6). Same desktop handoff (the registry, never a WASI sandbox),
+different seam: they're *commands*, available to any shell backend.
 
 Each is a `Builtin` (§9.2). They're a small, irreducible set — not a coreutils
 clone — so they're legitimately JS, not the "boring busywork" we're skipping.
@@ -902,22 +909,34 @@ error, real policy.
 
 ---
 
-## 12. App-launch builtins
+## 12. App-launch host commands
 
-"Run an app" is just a builtin, going through the **registry**, never a
-cross-app import (per the no-cross-app-imports rule):
+"Run an app" is just a command, going through the **registry**, never a
+cross-app import (per the no-cross-app-imports rule). As built (#106 item 5):
+the command table is the pure factory `createHostCommands(desktop)` in
+`js/host-commands.js` (entries match the kernel/runner command contract,
+`{ argv, env, cwd, stdin, stdout, stderr } → exitCode`); the `desktop`
+handoff object (`openApp`/`quitApp` via the app registry) lives in
+`js/apps/terminal/desktop.js`:
 
 ```js
-// js/kernel/builtins/apps.js
-import { openApp, loadAppModule, appsByKind } from "../../app-registry.js";
+// js/apps/terminal/desktop.js
+import { openApp, quitApp, APPS } from "../../app-registry.js";
 
-const open = async ({ argv, stderr, cwd }) => {
-  const [, target, ...rest] = argv;       // `open calc` | `open file.txt`
-  if (isAppId(target)) { await openApp(target); return 0; }
-  // else treat as a path → resolve a handler app and openFile
-  …
+export const desktop = {
+  async open(target) {
+    if (APPS[target]) return openApp(target);
+    throw new Error(`${target}: not an app`);
+  },
+  // … quit(target) likewise
 };
 ```
+
+Both shell backends consume the same table: the JS shell registers it into
+the kernel as JS builtins (`installHostCommands(kernel, desktop)` in
+session.js — exec.js resolves them through its normal kernel.spawn miss
+path), and the ash tab's spawn callbacks check it before the wasm applet map
+(sh-session.js), so `open calc` works in the sandboxed shell too — see §23.6.
 
 - `open <app-id>` → `openApp(id)` (focus-or-launch).
 - `open <path>` → resolve a file-type handler and hand it the VFS entry
@@ -1685,6 +1704,8 @@ The work spans these PRs off `main`:
 | **#95** | `js/make-worker.js` — module workers that load under `coi-serviceworker` COEP | ✅ shipped |
 | **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4/M4c/M5 shipped |
 | **#143** | ash `cd` propagates to spawned externals — `cb_spawn` bridge carries ash's cwd (M4c) | ✅ shipped |
+| **#167** | concurrent streaming pipelines in the ash tab (M5, #106 item 3) | ✅ shipped |
+| **#171** | shared desktop host-command registry — `open`/`quit` in the ash tab (#106 item 5, §23.6) | ✅ shipped |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -2004,3 +2025,32 @@ binaries, incl. the `vi` poll shim) and `vendor/coreutils/SOURCE.md` (uutils); t
 milestone working notes are `docs/terminal-sh-m2-plan.md`,
 `terminal-sh-m2b-plan.md`, `terminal-sh-finish-plan.md`, and
 `terminal-vi-plan.md`.
+
+### 23.6 Desktop reach for ash — the host-command registry (#106 item 5)
+
+ash is a sandbox; its only host escape is the `cb` import table, so #106
+flagged desktop verbs (`open`, `quit`) as a per-verb-bridge problem. The
+solution dissolves it: desktop verbs are **commands, not shell builtins** —
+ash already routes every non-builtin argv through `cb_spawn` to the host with
+full arg expansion, so the host just resolves them BEFORE the wasm applet
+map. No new bridge ops, no `sh.wasm` change.
+
+- `js/host-commands.js` — `createHostCommands(desktop)`, a pure factory over
+  an injected `desktop` (headless under `bun test` with a fake), entries in
+  the kernel/runner command contract; `installHostCommands(kernel, desktop)`
+  registers them as kernel JS builtins.
+- `js/apps/terminal/desktop.js` — the `desktop` handoff (registry
+  `openApp`/`quitApp`; hoisted out of session.js, shared by both backends).
+- JS shell: `open`/`quit` are no longer intrinsics (`js/shell/intrinsics.js`
+  dropped them + the `desktop` dep) — they resolve via exec.js's ordinary
+  kernel.spawn miss path, exactly the seam exec.js documented for them.
+- ash tab: `sh-session.js` wraps its runner — host command hit → run the JS
+  entry; miss → the wasm applet path. Because they're spawn-path commands,
+  they also work *inside pipelines and `$()`* in ash, which a builtin never
+  could (§23.4).
+
+What this does NOT cover (stays JS-shell-only by design): ash's own builtins
+(`cd`, `read`, …) remain vanilla BusyBox — VFS-policy-aware builtin behavior
+and the `#!/bin/sh` droplet seam (§11–12) are wired to the JS shell's
+executor. Item 5 shrinks from "ash can't reach the desktop" to "ash's
+builtins are vanilla".

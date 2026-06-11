@@ -55,6 +55,26 @@ describe("real uutils over a MemVfs (runWasi)", () => {
     expect(out.split(/\s+/).filter(Boolean).sort()).toEqual(["a.txt", "b.txt", "sub"]);
   });
 
+  // Relative paths: a WASI host can't set the guest's emulated cwd (wasi-libc
+  // defaults it to "/"), so the vendored binaries chdir(getenv("PWD")) at
+  // startup (wasi-pwd-chdir.patch) and runWasi defaults PWD to its cwd arg.
+  // Regression for "bare ls in /Home listed / and relative operands ENOENT'd".
+  test("bare ls lists the cwd, not the root", () => {
+    const mem = MemVfs.from({ Home: { "a.txt": "x", Documents: {} }, Apps: {} });
+    const { out, code } = run(mem, ["ls"], { cwd: "/Home" });
+    expect(code).toBe(0);
+    expect(out.split(/\s+/).filter(Boolean).sort()).toEqual(["Documents", "a.txt"]);
+  });
+
+  test("relative operands resolve against cwd; absolute still against /", () => {
+    const mem = MemVfs.from({ Home: { "a.txt": "x", Documents: {} }, Apps: {} });
+    expect(run(mem, ["cat", "a.txt"], { cwd: "/Home" }).out).toBe("x");
+    expect(run(mem, ["ls", "Documents"], { cwd: "/Home" }).code).toBe(0);
+    expect(run(mem, ["ls", "/Apps"], { cwd: "/Home" }).code).toBe(0);
+    expect(run(mem, ["mkdir", "sub"], { cwd: "/Home" }).code).toBe(0);
+    expect(mem.stat("/Home/sub")).toEqual({ type: "dir", size: 0 });
+  });
+
   test("cat reads a VFS file", () => {
     const mem = MemVfs.from({ "greeting.txt": "hello\nfrom\nvfs\n" });
     expect(run(mem, ["cat", "/greeting.txt"]).out).toBe("hello\nfrom\nvfs\n");

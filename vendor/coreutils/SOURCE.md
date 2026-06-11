@@ -28,6 +28,13 @@ Layout:
   completion).
 - `build.sh` — reproducible build (self-contained-WASM subvendor; no
   `build.json`, so `vendor/build.sh` skips it — same as doom/wren).
+- `wasi-pwd-chdir.patch` — applied by `build.sh` before the cargo build:
+  `chdir(getenv("PWD"))` at multicall-`main` start. WASI has no process cwd
+  and a host can't set wasi-libc's emulated one (default `"/"`), so without
+  this every relative path — including bare `ls`'s implicit `.` — resolved
+  against the root regardless of the shell's cwd. The host
+  (`js/kernel/wasi/host.js runWasi`) defaults `env.PWD` to its `cwd` argument.
+  Same fix as ash's `ash-m3-m4.patch` (docs/terminal.md §23 M4/M4b).
 - `LICENSE` — uutils MIT.
 
 **This is a self-contained build** (doom/wren pattern): the committed `.wasm`

@@ -36,6 +36,12 @@ curl -sSL "https://codeload.github.com/uutils/coreutils/tar.gz/refs/tags/$VER" -
 tar xzf "$WORK/src.tgz" -C "$WORK"
 SRC="$WORK/coreutils-$VER"
 
+# wasi-pwd-chdir.patch: chdir(getenv("PWD")) at multicall-main start, so
+# wasi-libc's emulated cwd (default "/") matches the shell's cwd and relative
+# paths resolve correctly (the ash-m3-m4.patch fix, applied to uutils).
+log "applying wasi-pwd-chdir.patch"
+( cd "$SRC" && patch -p1 < "$HERE/wasi-pwd-chdir.patch" )
+
 log "building wasm32-wasip1 (feat_wasm, size-optimized) — a few minutes"
 ( cd "$SRC" && cargo build --release --target wasm32-wasip1 \
     --no-default-features --features feat_wasm \

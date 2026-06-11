@@ -1,0 +1,15 @@
+<template id="tpl-tic80">
+  <div class="tic80-stage" data-state="idle">
+    <!-- SDL/emscripten looks the canvas up via specialHTMLTargets (see
+         engine.js); the id is informational + a future-rename tripwire. -->
+    <canvas class="tic80-canvas" id="tic80-canvas" width="240" height="136"></canvas>
+    <div class="tic80-overlay" data-when="idle">
+      <span class="px-icon px-cartridge tic80-bigicon"></span>
+      <p class="tic80-msg">Booting TIC-80…</p>
+    </div>
+    <div class="tic80-overlay" data-when="error" hidden>
+      <span class="px-icon px-info-box tic80-bigicon"></span>
+      <p class="tic80-msg tic80-errmsg">TIC-80 failed to start.</p>
+    </div>
+  </div>
+</template>

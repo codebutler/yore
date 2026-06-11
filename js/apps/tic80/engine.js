@@ -1,0 +1,374 @@
+// TIC-80 engine wrapper — loads vendor/tic80/tic80.js (the official
+// prebuilt Emscripten browser build) and binds it to the cb-window's
+// <canvas>. Classic-script glue like DOOM's: we pre-populate
+// window.Module, inject a <script> tag, and patch the glue's globals
+// synchronously after script eval (the wasm fetch hasn't resolved yet,
+// so patches land before the runtime starts).
+//
+// Persistence: the wasm mounts IDBFS at a directory chosen by C code
+// (its XDG data dir) and calls FS.syncfs(true) once to hydrate it, then
+// FS.syncfs(false) after every save. The glue predates/omits
+// FS.trackingDelegate, so the VFS mirror can't be event-driven like
+// DOSBox's — instead we wrap FS.syncfs:
+//   - the first populate=true completion = "persist dir is hydrated" →
+//     index.js seeds /Home/TIC-80 content in and installs the mirror;
+//   - every populate=false completion = "TIC-80 saved something" → we
+//     snapshot the persist dir, diff against the previous snapshot
+//     (fs-snapshot.js), and report the changes outbound.
+// IDBFS stays as TIC-80's native cache; the VFS copy is the user-visible
+// truth (re-seeded into the FS on every boot).
+
+import { diffSnapshots, snapshotTree } from "./fs-snapshot.js";
+
+const SCRIPT_URL = "vendor/tic80/tic80.js";
+
+// Top-level entries in TIC-80's persist dir that are engine-owned, not
+// user carts — never mirrored to /Home/TIC-80. `.tic.cfg` etc. would be
+// caught by the dot rule; keep the explicit names for the known ones.
+const EXCLUDE_TOP = new Set([".local", ".tic80config"]);
+const isHidden = (name) => name.startsWith(".");
+
+let instance = null; // { module, canvas, persistDir, … } once booted
+let bootPromise = null; // in-flight boot, dedup'd across callers
+let loadedScript = null; // injected <script> tag; nullable after teardown
+
+export function getInstance() {
+  return instance;
+}
+
+// Walk the persist dir into a rel→bytes snapshot (excluding hidden /
+// engine-owned top-level entries).
+function takeSnapshot(FS, persistDir) {
+  const reader = {
+    list(rel) {
+      const abs = rel ? persistDir + "/" + rel : persistDir;
+      let names = [];
+      try {
+        names = FS.readdir(abs);
+      } catch {
+        return [];
+      }
+      const out = [];
+      for (const name of names) {
+        if (name === "." || name === "..") continue;
+        if (!rel && isHidden(name)) continue;
+        let st;
+        try {
+          st = FS.stat(abs + "/" + name);
+        } catch {
+          continue;
+        }
+        out.push({ name, dir: FS.isDir(st.mode) });
+      }
+      return out;
+    },
+    read(rel) {
+      try {
+        return FS.readFile(persistDir + "/" + rel);
+      } catch {
+        return null;
+      }
+    },
+  };
+  return snapshotTree(reader, { exclude: EXCLUDE_TOP });
+}
+
+function fsMkdirp(FS, abs) {
+  let cur = "";
+  for (const seg of String(abs).split("/")) {
+    if (!seg) continue;
+    cur += "/" + seg;
+    try {
+      FS.mkdir(cur);
+    } catch {
+      /* exists */
+    }
+  }
+}
+
+function rmrf(FS, abs) {
+  let st;
+  try {
+    st = FS.stat(abs);
+  } catch {
+    return; // already gone
+  }
+  if (FS.isDir(st.mode)) {
+    for (const name of FS.readdir(abs)) {
+      if (name === "." || name === "..") continue;
+      rmrf(FS, abs + "/" + name);
+    }
+    FS.rmdir(abs);
+  } else {
+    FS.unlink(abs);
+  }
+}
+
+// MirrorBridge (js/wasm-fs createVfsMirror's delegate) rooted at the
+// persist dir. Inbound mutations also update the engine's snapshot so
+// the next syncfs diff doesn't echo VFS-originated writes back out.
+function makeBridge(inst) {
+  const abs = (rel) => inst.persistDir + "/" + rel;
+  return {
+    readFile(rel) {
+      if (!rel) return null;
+      try {
+        return inst.FS.readFile(abs(rel));
+      } catch {
+        return null;
+      }
+    },
+    writeFile(rel, bytes) {
+      if (!rel) return;
+      try {
+        const dir = abs(rel).split("/").slice(0, -1).join("/");
+        fsMkdirp(inst.FS, dir);
+        inst.FS.writeFile(abs(rel), bytes);
+        inst.snapshot.set(rel, bytes);
+      } catch (e) {
+        console.warn("[tic80] inbound write:", rel, e);
+      }
+    },
+    mkdir(rel) {
+      if (!rel) return;
+      try {
+        fsMkdirp(inst.FS, abs(rel));
+      } catch (e) {
+        console.warn("[tic80] inbound mkdir:", rel, e);
+      }
+    },
+    removePath(rel) {
+      if (!rel) return;
+      try {
+        rmrf(inst.FS, abs(rel));
+        for (const key of [...inst.snapshot.keys()]) {
+          if (key === rel || key.startsWith(rel + "/")) inst.snapshot.delete(key);
+        }
+      } catch (e) {
+        console.warn("[tic80] inbound remove:", rel, e);
+      }
+    },
+    dirExists(rel) {
+      try {
+        inst.FS.stat(abs(rel));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  };
+}
+
+/**
+ * Boot TIC-80 onto `canvas`. Dedup'd: concurrent callers share one boot.
+ * @param {{
+ *   canvas?: HTMLCanvasElement,
+ *   onPersistReady?: (inst: any) => void | Promise<void>,
+ *   onChanges?: (changes: { kind: "write" | "delete", path: string }[]) => void,
+ * }} [opts]
+ *   onPersistReady — IDBFS is hydrated; persist dir + bridge are known.
+ *     Seed VFS content via `inst.bridge` here, then `inst.resetSnapshot()`.
+ *   onChanges — TIC-80 saved something (post-save syncfs); diffed changes.
+ */
+export async function bootEngine({ canvas, onPersistReady = null, onChanges = null } = {}) {
+  if (instance) return instance;
+  if (bootPromise) return bootPromise;
+  if (!canvas) throw new Error("bootEngine: canvas is required");
+
+  bootPromise = (async () => {
+    let ready;
+    const readyPromise = new Promise((resolve, reject) => {
+      ready = { resolve, reject };
+      setTimeout(() => reject(new Error("tic80: wasm runtime never initialized")), 30_000);
+    });
+
+    const Module = {
+      canvas,
+      arguments: [],
+      // The glue resolves tic80.wasm against its own script URL, but our
+      // cache-busting query string makes that brittle — pin it.
+      locateFile: (path, prefix) =>
+        path === "tic80.wasm" ? "vendor/tic80/tic80.wasm" : prefix + path,
+      onRuntimeInitialized: () => ready.resolve(),
+      // The stock glue's add-file popup does document.getElementById on
+      // light-DOM ids that don't exist here (and files arrive through
+      // the /Home/TIC-80 mirror anyway) — answer "cancelled".
+      showAddPopup: (callback) => callback(null, null),
+      print: (text) => console.log("[tic80]", text),
+      printErr: (text) => console.warn("[tic80]", text),
+      setStatus: () => {},
+      monitorRunDependencies: () => {},
+    };
+    window.Module = Module;
+
+    await loadClassicScript(SCRIPT_URL);
+
+    const g = /** @type {any} */ (window);
+    // SDL's html5 helpers resolve "#canvas" with document.querySelector,
+    // which can't pierce the cb-window's shadow root. specialHTMLTargets
+    // is the glue's escape hatch: string keys resolve before the
+    // querySelector fallback.
+    if (g.specialHTMLTargets) {
+      g.specialHTMLTargets["#canvas"] = canvas;
+      g.specialHTMLTargets["#tic80-canvas"] = canvas;
+      g.specialHTMLTargets["canvas"] = canvas;
+    }
+
+    // tic80.js is a classic top-level script, so its `var FS` lands on
+    // window — patch the FS *object* (shared with the glue's closure
+    // references) before the wasm runs.
+    const FS = g.FS;
+    if (!FS) throw new Error("tic80: FS global missing after glue load");
+
+    const inst = {
+      module: Module,
+      canvas,
+      FS,
+      persistDir: null, // captured from the IDBFS mount
+      bridge: null,
+      snapshot: new Map(),
+      resetSnapshot() {
+        this.snapshot = takeSnapshot(FS, this.persistDir);
+      },
+    };
+
+    // The runtime's only FS.mount call is the IDBFS persist dir —
+    // capture wherever upstream points it instead of hardcoding the
+    // XDG path.
+    const origMount = FS.mount.bind(FS);
+    FS.mount = (type, opts, dir) => {
+      if (dir && dir !== "/" && !inst.persistDir) {
+        inst.persistDir = dir;
+        inst.bridge = makeBridge(inst);
+      }
+      return origMount(type, opts, dir);
+    };
+
+    // syncfs(true) hydrates from IDB (once, at startup); syncfs(false)
+    // persists after each save. Hook both completions.
+    let persistAnnounced = false;
+    const origSyncfs = FS.syncfs.bind(FS);
+    FS.syncfs = (populate, callback) => {
+      if (typeof populate === "function") {
+        callback = populate;
+        populate = false;
+      }
+      return origSyncfs(populate, (err) => {
+        try {
+          callback?.(err);
+        } finally {
+          if (err) {
+            console.warn("[tic80] syncfs:", err);
+          } else if (populate && !persistAnnounced && inst.persistDir) {
+            persistAnnounced = true;
+            Promise.resolve(onPersistReady?.(inst)).catch((e) =>
+              console.warn("[tic80] persist seed failed:", e),
+            );
+          } else if (!populate && inst.persistDir && onChanges) {
+            const next = takeSnapshot(FS, inst.persistDir);
+            const changes = diffSnapshots(inst.snapshot, next);
+            inst.snapshot = next;
+            if (changes.length) onChanges(changes);
+          }
+        }
+      });
+    };
+
+    await readyPromise;
+    instance = inst;
+    return inst;
+  })().catch((err) => {
+    bootPromise = null; // allow retry after a failed boot
+    throw err;
+  });
+
+  return bootPromise;
+}
+
+// Fully tear down the wasm so a later bootEngine() starts fresh.
+// Same shape as DOOM's shutdown (see js/apps/doom/engine.js):
+//   1. pause the main loop, 2. close SDL's AudioContext, 3. clone the
+//   canvas to drop SDL listeners, 4. remove the script tag, 5. drop
+//   window.Module (re-eval of the glue reassigns its other globals).
+export function shutdownEngine() {
+  const inst = instance;
+  instance = null;
+  bootPromise = null;
+  if (!inst) return;
+  const m = inst.module;
+
+  try {
+    /** @type {any} */ (m).pauseMainLoop?.();
+  } catch (e) {
+    console.warn("[tic80] pauseMainLoop:", e);
+  }
+
+  const ac = /** @type {any} */ (m)?.SDL2?.audioContext || /** @type {any} */ (m)?.audioContext;
+  if (ac) {
+    try {
+      ac.close();
+    } catch {}
+  }
+
+  if (inst.canvas?.parentNode) {
+    const clone = inst.canvas.cloneNode(false);
+    inst.canvas.parentNode.replaceChild(clone, inst.canvas);
+  }
+
+  if (loadedScript?.parentNode) loadedScript.parentNode.removeChild(loadedScript);
+  loadedScript = null;
+
+  if (window.Module === m) {
+    try {
+      delete window.Module;
+    } catch {
+      window.Module = undefined;
+    }
+  }
+}
+
+// Type a console command into the runtime by synthesizing keyboard
+// events on the canvas (SDL2's emscripten backend doesn't check
+// isTrusted). Used by openFile to `load`/`run` a cart that was just
+// written into the persist dir.
+export function typeCommand(text) {
+  const c = instance?.canvas;
+  if (!c) return;
+  const send = (type, init) =>
+    c.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
+  for (const ch of text) {
+    if (ch === "\n") {
+      send("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13 });
+      send("keyup", { key: "Enter", code: "Enter", keyCode: 13, which: 13 });
+      continue;
+    }
+    const upper = ch.toUpperCase();
+    const code = /[a-z]/i.test(ch)
+      ? "Key" + upper
+      : /[0-9]/.test(ch)
+        ? "Digit" + ch
+        : ch === " "
+          ? "Space"
+          : ch === "."
+            ? "Period"
+            : "";
+    const keyCode = upper.charCodeAt(0);
+    send("keydown", { key: ch, code, keyCode, which: keyCode });
+    send("keypress", { key: ch, code, keyCode: ch.charCodeAt(0), which: ch.charCodeAt(0) });
+    send("keyup", { key: ch, code, keyCode, which: keyCode });
+  }
+}
+
+function loadClassicScript(url) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    // Bust the per-session cache so a relaunch after shutdown actually
+    // re-evaluates the glue with a fresh closure.
+    s.src = url + "?t=" + Date.now();
+    s.async = true;
+    s.onload = () => resolve(undefined);
+    s.onerror = () => reject(new Error("tic80: script load failed (" + url + ")"));
+    document.head.appendChild(s);
+    loadedScript = s;
+  });
+}

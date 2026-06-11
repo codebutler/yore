@@ -6,6 +6,13 @@
 #   -fwasm-exceptions   wasm EH — the only unwinding model on wasm; libc++abi's
 #                       __gxx_wasm_personality_v0 + libunwind's _Unwind_* shims
 #   -nostdlib++ + explicit -lc++ -lc++abi -lunwind from the cxx sysroot
+#   -Wl,-Bsymbolic      C++ PIC objects address vtables/typeinfo through the
+#                       GOT; without this, wasm-ld -shared leaves ~1000
+#                       interposable GOT.mem/GOT.func IMPORTS that the kernel
+#                       host bridge doesn't provide (instantiate fails →
+#                       SIGILL). -Bsymbolic binds them locally so the GOT is
+#                       internalized — the import surface stays the fixed
+#                       env.{memory,table,stack,syscalls} set cbhello has.
 #
 #   Reproduce:  LW_INSTALL=/path/to/lw-build/ws/install \
 #               scripts/linux-demo/cbcpp/build.sh
@@ -39,7 +46,7 @@ die() { printf '\033[1;31m[cbcpp]\033[0m %s\n' "$*" >&2; exit 1; }
   -O2 \
   "$HERE/cbcpp.cpp" -o "$HERE/cbcpp.wasm" \
   -nostdlib++ -L"$CXXRT/lib" -lc++ -lc++abi -lunwind \
-  -Wl,-shared \
+  -Wl,-shared -Wl,-Bsymbolic \
   -Wl,-no-gc-sections -Wl,--no-merge-data-segments -Wl,--no-entry \
   -Wl,--export-all -Wl,--import-memory -Wl,--shared-memory \
   -Wl,--max-memory=4294967296 -Wl,--import-undefined -Wl,--import-table

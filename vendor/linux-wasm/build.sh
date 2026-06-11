@@ -246,8 +246,12 @@ build_userspace() {
 	#        getty/login record console sessions, wall/who/w/last read them
 	#   0003 exact-arity set*id — musl's generic 3-arg __setxid invocation is a
 	#        typed-call signature mismatch on wasm → kernel trap ("Aiee" panic)
-	# Per-patch reverse-check is safe here because the three touch disjoint files
-	# (unlike the kernel set above).
+	#   0004 exact-arity misc — same trap class at every other short-arity site
+	#        the #137 audit found (2-arg fcntl incl. fopen-append's F_GETFL,
+	#        3-arg openat, 4-arg ppoll in pause(), 0-arg exit in __unmapself,
+	#        5-arg ptrace); scripts/linux-audit/syscall-arity.mjs must stay green
+	# Per-patch reverse-check is safe here because the patches touch disjoint
+	# files (unlike the kernel set above).
 	if [ ! -d "$LW_WORKSPACE/src/musl/.git" ]; then
 		"$SH" fetch-musl
 	fi

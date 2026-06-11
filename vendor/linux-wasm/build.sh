@@ -291,6 +291,7 @@ build_userspace() {
 ensure_llvm_src() {
 	local LSRC="$LW_WORKSPACE/src/llvm"
 	if [ -d "$LSRC/.git" ] || [ -d "$LSRC/runtimes" ]; then
+		ensure_llvm_patches
 		return 0
 	fi
 	mkdir -p "$LSRC"
@@ -303,6 +304,21 @@ ensure_llvm_src() {
 	done
 	git -C "$LSRC" checkout -q FETCH_HEAD \
 		|| { echo "build.sh: llvm source fetch/checkout failed after retries" >&2; exit 1; }
+	ensure_llvm_patches
+}
+
+# pc's LLVM runtime patches (patches/llvm/) — currently the wasm-EH fix for
+# __cxa_init_primary_exception (LLVM 18 added it without the wasm
+# dtor-returns-this signature; fixed upstream after 18). Per-patch
+# reverse-check is safe (disjoint files), same as the musl set.
+ensure_llvm_patches() {
+	local LSRC="$LW_WORKSPACE/src/llvm"
+	for p in "$HERE"/patches/llvm/[0-9]*.patch; do
+		[ -e "$p" ] || continue
+		if ! git -C "$LSRC" apply --reverse --check "$p" 2>/dev/null; then
+			git -C "$LSRC" apply "$p"
+		fi
+	done
 }
 
 # C++ runtime for the guest (#139 Gate 0) — libunwind + libc++abi + libc++ as

@@ -70,86 +70,57 @@ function taskButtonFor(win) {
   return null;
 }
 
-function getFadeEls(win) {
-  return win.querySelectorAll(
-    ".cb-title, cb-close, cb-minimize, cb-maximize, cb-collapse, cb-body",
-  );
-}
-
 // ── FLIP morph ───────────────────────────────────────────────────────
+// The whole window (contents included) shrinks as ONE composited layer —
+// no fade, no layout reflow (transform never triggers layout) — landing on
+// the task button's FULL footprint (non-uniform scale on both axes) so the
+// post-morph hide is imperceptible. Restore plays the same morph in reverse.
 
-function animateToTarget(win, targetRect, opts = {}) {
-  const winRect = win.getBoundingClientRect();
+function flipTransform(winRect, targetRect) {
   const dx = targetRect.left + targetRect.width / 2 - (winRect.left + winRect.width / 2);
   const dy = targetRect.top + targetRect.height / 2 - (winRect.top + winRect.height / 2);
-  const scale = targetRect.width / winRect.width;
+  const scaleX = winRect.width ? targetRect.width / winRect.width : 0.1;
+  const scaleY = winRect.height ? targetRect.height / winRect.height : 0.1;
+  return `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`;
+}
+
+function animateToTarget(win, targetRect, opts = {}) {
+  const transform = flipTransform(win.getBoundingClientRect(), targetRect);
 
   win.dataset.animating = "1";
-
-  const fadeEls = getFadeEls(win);
-  fadeEls.forEach((el) => {
-    el.style.transition = `opacity ${FADE_MS}ms ease`;
-    el.style.opacity = "0";
-  });
+  win.style.transformOrigin = "center";
+  win.style.transition = `transform ${SHRINK_MS}ms ease`;
+  void win.offsetHeight;
+  win.style.transform = transform;
 
   setTimeout(() => {
-    win.style.transformOrigin = "center";
-    win.style.transition = `transform ${SHRINK_MS}ms ease`;
-    void win.offsetHeight;
-    win.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
-
-    setTimeout(() => {
-      win.classList.add("minimized");
-      win.style.transform = "";
-      win.style.transition = "";
-      win.style.transformOrigin = "";
-      fadeEls.forEach((el) => {
-        el.style.opacity = "";
-        el.style.transition = "";
-      });
-      delete win.dataset.animating;
-      win.classList.remove("active");
-      removeFromActiveStack(win);
-      notifyWindowDeactivated(win);
-      if (opts.onComplete) opts.onComplete();
-    }, SHRINK_MS);
-  }, FADE_MS);
+    win.classList.add("minimized");
+    win.style.transform = "";
+    win.style.transition = "";
+    win.style.transformOrigin = "";
+    delete win.dataset.animating;
+    win.classList.remove("active");
+    removeFromActiveStack(win);
+    notifyWindowDeactivated(win);
+    if (opts.onComplete) opts.onComplete();
+  }, SHRINK_MS);
 }
 
 function animateFromTarget(win, targetRect, opts = {}) {
-  const winRect = win.getBoundingClientRect();
-  const dx = targetRect.left + targetRect.width / 2 - (winRect.left + winRect.width / 2);
-  const dy = targetRect.top + targetRect.height / 2 - (winRect.top + winRect.height / 2);
-  const scale = targetRect.width / winRect.width;
-
-  const fadeEls = getFadeEls(win);
-  fadeEls.forEach((el) => {
-    el.style.transition = "none";
-    el.style.opacity = "0";
-  });
   win.style.transformOrigin = "center";
   win.style.transition = "none";
-  win.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+  win.style.transform = flipTransform(win.getBoundingClientRect(), targetRect);
   void win.offsetHeight;
 
   win.style.transition = `transform ${SHRINK_MS}ms ease`;
   win.style.transform = "";
 
   setTimeout(() => {
-    fadeEls.forEach((el) => {
-      el.style.transition = `opacity ${FADE_MS}ms ease`;
-      el.style.opacity = "";
-    });
-    setTimeout(() => {
-      win.style.transition = "";
-      win.style.transform = "";
-      win.style.transformOrigin = "";
-      fadeEls.forEach((el) => {
-        el.style.transition = "";
-      });
-      delete win.dataset.animating;
-      if (opts.onComplete) opts.onComplete();
-    }, FADE_MS);
+    win.style.transition = "";
+    win.style.transform = "";
+    win.style.transformOrigin = "";
+    delete win.dataset.animating;
+    if (opts.onComplete) opts.onComplete();
   }, SHRINK_MS);
 }
 

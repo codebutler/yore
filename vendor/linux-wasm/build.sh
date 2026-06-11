@@ -528,6 +528,11 @@ build_guest_clang() {
 		"-DCMAKE_CXX_FLAGS=$CXXFLAGS" \
 		"-DCMAKE_EXE_LINKER_FLAGS=$LDFLAGS" \
 		-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+		`# wasm output isn't ELF, so CMake can't relink-on-install to fix` \
+		`# RPATHs (generate-step hard error under Ninja); RPATH is meaningless` \
+		`# for wasm anyway — link with the (skipped) install RPATH up front.` \
+		-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+		-DCMAKE_SKIP_INSTALL_RPATH=ON \
 		"-DCROSS_TOOLCHAIN_FLAGS_NATIVE=-DCMAKE_C_COMPILER=cc;-DCMAKE_CXX_COMPILER=c++" \
 		-DLLVM_HOST_TRIPLE=wasm32-unknown-linux-musl \
 		-DLLVM_DEFAULT_TARGET_TRIPLE=wasm32-unknown-unknown \

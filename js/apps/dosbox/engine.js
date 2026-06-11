@@ -30,6 +30,7 @@ const SYS_DIRS = new Set(["tmp", "home", "dev", "proc"]);
 let loaderPromise = null; // in-flight / resolved <script> load of js-dos.js
 let instance = null; // { dos, ci, canvas, fs, emFs } once booted
 let bootPromise = null; // in-flight boot, dedup'd across callers
+let suppressTracking = false; // true while applying VFS→C: changes (no echo)
 
 // Load the js-dos UMD loader once per session. Resolves with window.Dos.
 function loadLoader() {
@@ -156,6 +157,7 @@ export async function bootEngine({ canvas, program = null, mount = null } = {}) 
 // Wire the emscripten FS.trackingDelegate to forward user-path mutations.
 function installTracking(emFs, onChange) {
   const emit = (c) => {
+    if (suppressTracking) return; // change originated from the VFS side
     try {
       onChange(c);
     } catch (e) {
@@ -196,6 +198,99 @@ export function readCFile(rel) {
     return instance.emFs.readFile("/" + rel);
   } catch {
     return null;
+  }
+}
+
+// ── Inbound sync: VFS → live C: ─────────────────────────────────────
+// Sync mutations applied to the live FS from VFS-side (Filer) changes.
+// All run with the trackingDelegate suppressed so they don't echo back
+// out as DOS writes. No-ops when no session is running.
+
+/** Write bytes to C:\<rel>, creating parent dirs as needed. */
+export function writeCFile(rel, bytes) {
+  const emFs = instance?.emFs;
+  if (!emFs || !rel) return;
+  suppressTracking = true;
+  try {
+    mkdirParents(emFs, rel);
+    emFs.writeFile("/" + rel, bytes);
+  } catch (e) {
+    console.warn("[dosbox] inbound write:", rel, e);
+  } finally {
+    suppressTracking = false;
+  }
+}
+
+/** Ensure the directory C:\<rel> exists. */
+export function mkdirC(rel) {
+  const emFs = instance?.emFs;
+  if (!emFs || !rel) return;
+  suppressTracking = true;
+  try {
+    mkdirParents(emFs, rel + "/x"); // treat rel itself as a parent
+  } catch (e) {
+    console.warn("[dosbox] inbound mkdir:", rel, e);
+  } finally {
+    suppressTracking = false;
+  }
+}
+
+/** Remove C:\<rel> (file or directory subtree). Missing paths are a no-op. */
+export function removeCPath(rel) {
+  const emFs = instance?.emFs;
+  if (!emFs || !rel) return;
+  suppressTracking = true;
+  try {
+    rmrf(emFs, "/" + rel);
+  } catch (e) {
+    console.warn("[dosbox] inbound remove:", rel, e);
+  } finally {
+    suppressTracking = false;
+  }
+}
+
+// Ask DOSBox to drop its mounted-drive directory cache so externally added
+// files become visible to DIR/open. Queued via the js-dos shell-input seam,
+// so it runs at the next C:\> prompt (immediately if the shell is idle;
+// deferred until a running program exits otherwise).
+export function rescanDrive() {
+  try {
+    instance?.ci?.shell?.("rescan");
+  } catch (e) {
+    console.warn("[dosbox] rescan:", e);
+  }
+}
+
+// mkdir -p for every parent segment of a C:-relative file path.
+function mkdirParents(emFs, rel) {
+  const parts = rel.split("/");
+  parts.pop();
+  let cur = "";
+  for (const seg of parts) {
+    cur += "/" + seg;
+    try {
+      emFs.mkdir(cur);
+    } catch {
+      /* exists */
+    }
+  }
+}
+
+function rmrf(emFs, abs) {
+  let st;
+  try {
+    st = emFs.stat(abs);
+  } catch {
+    return; // already gone
+  }
+  if (emFs.isDir(st.mode)) {
+    for (const name of emFs.readdir(abs)) {
+      if (name === "." || name === "..") continue;
+      rmrf(emFs, abs + "/" + name);
+    }
+    emFs.rmdir(abs);
+  } else {
+    emFs.unlink(abs);
   }
 }
 

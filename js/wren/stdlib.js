@@ -18,6 +18,8 @@
 //   Bus            — on/off/emit/onAny — subscribe to system events
 //                    (window.*, vfs.*, app.changed) and broadcast to
 //                    other scripts. Same doc.
+//   FolderAction   — watch(path, handlers) — folder-action sugar over
+//                    Bus.on("vfs.*") filtered by path prefix. Same doc.
 //
 // Every typed call funnels through Host.callJSON(name, arg) → the JS
 // method registered under the same dotted name (e.g. "vfs.read") does
@@ -29,7 +31,8 @@
 // stdlib classes are interpreted into the VM's "main" module before the
 // caller's source runs — concretely that means stdlib class names
 // (Host, JSON, Ensure, Runtime, VFS, Dialog, Clipboard, Time, App, Bus,
-// BusDispatch_) are reserved in any script that opts in.
+// BusDispatch_, FolderAction, FolderActionHandle_) are reserved in any
+// script that opts in.
 
 import { stat, readBlob, write, list, mkdir, moveToTrash } from "../vfs/index.js";
 import { alertDialog, confirmDialog, promptDialog } from "../dialog.js";
@@ -54,6 +57,7 @@ const STDLIB_FILES = [
   "time.wren",
   "app.wren",
   "bus.wren",
+  "folder-action.wren",
 ];
 
 // Glue between the JS app-dispatcher and the host-call envelope. Each

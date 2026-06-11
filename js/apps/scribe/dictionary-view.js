@@ -94,6 +94,19 @@ export function mountDictionaryView({ container, apps, onInsert }) {
     });
     stdBody.appendChild(row);
   }
+  // Folder actions — FolderAction.watch sugar over Bus.on("vfs.*").
+  const faHead = document.createElement("div");
+  faHead.className = "scribe-dict-grouphead";
+  faHead.textContent = "Folder Actions";
+  stdBody.appendChild(faHead);
+  stdBody.appendChild(
+    makeVerbRow({
+      label: "FolderAction.watch(path, handlers)",
+      description:
+        "Run handlers when items are added / removed / changed under a folder. Returns a handle; .stop() unsubscribes.",
+      onClick: () => onInsert(folderActionSnippet()),
+    }),
+  );
   stdSection.appendChild(stdBody);
   list.appendChild(stdSection);
 
@@ -181,6 +194,19 @@ export function mountDictionaryView({ container, apps, onInsert }) {
       // have to special-case its absence.
     },
   };
+}
+
+function folderActionSnippet() {
+  const text = [
+    `FolderAction.watch("/Home/Inbox", {`,
+    `  "onAdd": Fn.new {|e|`,
+    `    System.print("added: %(e["path"])")`,
+    `  },`,
+    `})`,
+  ].join("\n");
+  // Cursor inside the watched-path string literal.
+  const pathStart = text.indexOf('"/Home/Inbox"');
+  return { text, cursorOffset: pathStart >= 0 ? pathStart + 1 : null };
 }
 
 function renderVerbSignature(className, verb, decl) {

@@ -860,13 +860,18 @@ System.print("Auto-reply armed.")
 ### Folder action — convert pasted PNGs to JPEG
 
 ```wren
-Bus.on("vfs.itemAdded", Fn.new {|e|
-  if (!e["path"].startsWith("/Home/Inbox/")) return
-  if (!e["path"].endsWith(".png")) return
-  // (assumes a future Paint.convert verb)
-  Paint.convert({"path": e["path"], "to": "jpeg"})
+FolderAction.watch("/Home/Inbox", {
+  "onAdd": Fn.new {|e|
+    if (!e["path"].endsWith(".png")) return
+    // (assumes a future Paint.convert verb)
+    Paint.convert({"path": e["path"], "to": "jpeg"})
+  },
 })
 ```
+
+(`FolderAction.watch` is pure-Wren sugar over `Bus.on("vfs.*")` with a
+path-prefix filter — see `js/wren/stdlib/folder-action.wren`. It returns
+a handle whose `.stop()` unsubscribes every wrapped `Bus.on`.)
 
 ### Quit every game
 
@@ -1126,17 +1131,19 @@ Builds on Layer 1+2; nothing in this plan blocks it.
 
 ### Folder actions
 
-`Bus.on("vfs.itemAdded", fn)` filtered by path prefix is already a
-folder action. A nicer wrapper would be:
+**Shipped** (issue #61) as `js/wren/stdlib/folder-action.wren`:
 
 ```wren
-FolderAction.watch("/Home/Inbox", {
-  "onAdd": Fn.new {|e| ... },
-  "onRemove": Fn.new {|e| ... },
+var fa = FolderAction.watch("/Home/Inbox", {
+  "onAdd": Fn.new {|e| ... },      // vfs.itemAdded
+  "onRemove": Fn.new {|e| ... },   // vfs.itemRemoved
+  "onChange": Fn.new {|e| ... },   // vfs.itemChanged
 })
+fa.stop()
 ```
 
-Pure Wren sugar over `Bus.on`; ship if/when there's demand.
+Pure Wren sugar — three `Bus.on` calls filtered by path prefix. The
+handle's `.stop()` unsubscribes every wrapped subscription.
 
 ### Butler `tell_app` auto-tool
 

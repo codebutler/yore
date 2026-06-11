@@ -116,8 +116,8 @@ function appMethods() {
     "app.windows": wrap(async (j) => dispatch.windows(JSON.parse(j))),
     "app.windowCount": wrap(async (j) => dispatch.windowCount(JSON.parse(j))),
     "app.tell": wrap(async (j) => {
-      const { app, verb, args } = JSON.parse(j);
-      return await dispatch.tell(app, verb, args);
+      const { app, verb, args, opts } = JSON.parse(j);
+      return await dispatch.tell(app, verb, args, opts ?? null);
     }),
     "window.get": wrap(async (j) => dispatch.getWindow(JSON.parse(j))),
     "window.act": wrap(async (j) => {

@@ -331,6 +331,85 @@ test("tell on unknown app throws UNKNOWN_APP", async () => {
   }
 });
 
+// ── tell timeout (issue #64) ────────────────────────────────────────────
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("tell with a timeout throws TIMEOUT when the verb hangs", async () => {
+  const inst = { doStuff: () => sleep(5000).then(() => "too late") };
+  const { dispatch } = makeFixture({
+    apps: { slow: { label: "Slow", kind: "app" } },
+    instances: { slow: inst },
+  });
+  try {
+    await dispatch.tell("slow", "doStuff", null, { timeout: 20 });
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e).toBeInstanceOf(DispatchError);
+    expect(e.code).toBe("TIMEOUT");
+    expect(e.message).toBe("slow.doStuff exceeded 20ms");
+  }
+});
+
+test("tell with a timeout resolves normally when the verb beats the timer", async () => {
+  const inst = { doStuff: async (args) => `done:${args.x}` };
+  const { dispatch } = makeFixture({
+    apps: { fast: { label: "Fast", kind: "app" } },
+    instances: { fast: inst },
+  });
+  const result = await dispatch.tell("fast", "doStuff", { x: 1 }, { timeout: 1000 });
+  expect(result).toBe("done:1");
+});
+
+test("tell timeout applies to Standard Suite verbs too", async () => {
+  const inst = { show: () => sleep(5000) };
+  const { dispatch } = makeFixture({
+    apps: { slow: { label: "Slow", kind: "app" } },
+    instances: { slow: inst },
+  });
+  await expect(dispatch.tell("slow", "show", null, { timeout: 20 })).rejects.toMatchObject({
+    code: "TIMEOUT",
+  });
+});
+
+test("tell timeout does not surface a late rejection from the abandoned call", async () => {
+  let rejectLate;
+  const inst = { doStuff: () => new Promise((_, rej) => (rejectLate = rej)) };
+  const { dispatch } = makeFixture({
+    apps: { slow: { label: "Slow", kind: "app" } },
+    instances: { slow: inst },
+  });
+  await expect(dispatch.tell("slow", "doStuff", null, { timeout: 10 })).rejects.toMatchObject({
+    code: "TIMEOUT",
+  });
+  // Settle the abandoned call after the timeout already won the race —
+  // must not produce an unhandled rejection (bun fails the test if so).
+  rejectLate(new Error("late failure"));
+  await sleep(5);
+});
+
+test("tell rejects a non-positive or non-numeric timeout with BAD_ARGS", async () => {
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: { mail: { ping: async () => "pong" } },
+  });
+  for (const bad of [0, -5, "soon", NaN, Infinity]) {
+    await expect(dispatch.tell("mail", "ping", null, { timeout: bad })).rejects.toMatchObject({
+      code: "BAD_ARGS",
+    });
+  }
+});
+
+test("tell without opts (or without timeout) does not start a timer race", async () => {
+  const inst = { doStuff: async () => "ok" };
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: { mail: inst },
+  });
+  expect(await dispatch.tell("mail", "doStuff", null)).toBe("ok");
+  expect(await dispatch.tell("mail", "doStuff", null, {})).toBe("ok");
+});
+
 // ── Win proxy operations ────────────────────────────────────────────────
 
 test("windows snapshots stamp a scriptId on uncached cb-window elements", () => {

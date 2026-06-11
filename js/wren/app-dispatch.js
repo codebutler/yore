@@ -292,13 +292,47 @@ export function createAppDispatcher({
   // route to the JS method (verb name or jsMethod override). Otherwise
   // fall back to PR A's behavior — call any callable method by name —
   // so apps with intent methods but no manifest dictionary still work.
-  async function tell(id, verb, args) {
+  // `opts` (optional, 4th arg) currently carries only `timeout` (ms): the
+  // verb call is raced against setTimeout and TIMEOUT is thrown on expiry
+  // (issue #64, AppleScript's `with timeout`). No cancellation — the
+  // underlying JS call still runs to completion; only the caller's fiber
+  // wakes early so the script can react.
+  async function tell(id, verb, args, opts = null) {
     entryOrThrow(registry, id);
-    if (STANDARD_VERBS.has(verb)) {
-      // Mutating standard verbs gate inside their own implementations;
-      // read-only ones stay ungated.
-      return await standardCall(id, verb, args);
+    const timeout = opts?.timeout ?? null;
+    if (
+      timeout != null &&
+      (typeof timeout !== "number" || !Number.isFinite(timeout) || timeout <= 0)
+    ) {
+      fail(
+        "BAD_ARGS",
+        `opts.timeout must be a positive number of milliseconds (got ${JSON.stringify(timeout)})`,
+      );
     }
+    const call = STANDARD_VERBS.has(verb)
+      ? // Mutating standard verbs gate inside their own implementations;
+        // read-only ones stay ungated.
+        standardCall(id, verb, args)
+      : intentCall(id, verb, args);
+    if (timeout == null) return await call;
+    let timer;
+    const expiry = new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new DispatchError("TIMEOUT", `${id}.${verb} exceeded ${timeout}ms`)),
+        timeout,
+      );
+    });
+    try {
+      return await Promise.race([call, expiry]);
+    } finally {
+      clearTimeout(timer);
+      // If the race was lost to the timeout, the still-running call must
+      // not surface an unhandled rejection when it eventually settles.
+      call.catch(() => {});
+    }
+  }
+
+  async function intentCall(id, verb, args) {
     // Every non-standard tell is a control verb — gate before loading
     // the app module so a denied script doesn't even boot the target.
     await gate(id, verb);

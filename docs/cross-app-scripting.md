@@ -767,15 +767,19 @@ if (err != null) {
 | `WINDOW_PROP_READ_ONLY` | `w.id = "x"` |
 | `APP_NOT_RUNNING` | a verb requires a running instance (e.g. window-scoped) |
 | `KIND_MISMATCH` | `App.show` on a wallpaper |
+| `TIMEOUT` | `App.tell(..., {"timeout": ms})` expired before the verb returned |
 
 ### Timeout
 
-No `with timeout` equivalent in v1 — Wren has no preemption and we don't
-want to introduce hard cancellation. If a verb implementation hangs, the
-fiber hangs; the user closes the Scribe window and `vm.dispose()`
-unwedges. Document this as a known limitation. v2 could add
-`App.tell(id, verb, args, {"timeout": 5000})` that races against
-`setTimeout` and throws `TIMEOUT`.
+Shipped (issue #64): `App.tell(id, verb, args, {"timeout": 5000})` races
+the verb call against `setTimeout` and aborts the fiber with
+`TIMEOUT: <app>.<verb> exceeded <ms>ms` on expiry. Synthesized per-app
+classes carry a matching `(args, opts)` overload (`Mail.send(args,
+{"timeout": 5000})`). There is still no hard cancellation — the
+underlying JS call runs to completion; only the Wren fiber wakes early
+so the script can react. A verb called WITHOUT a timeout that hangs
+still hangs the fiber; the user closes the Scribe window and
+`vm.dispose()` unwedges.
 
 ## 12. Scribe "Dictionary" tab
 
@@ -1172,11 +1176,9 @@ never. Stored per-app in the same place as `setPref`. Enforced in
 
 ### `with timeout` equivalent
 
-`App.tell(id, verb, args, { "timeout": 5000 })` races against `setTimeout`
-and throws `TIMEOUT`. The host fn is `await Promise.race([fn(args),
-sleep(ms).then(() => Promise.reject(...))])` — the underlying call still
-runs to completion in JS (no cancellation), but Wren wakes early. Ship
-when the first hung-verb bug report lands.
+Shipped (issue #64) — see §11 "Timeout". `App.tell(id, verb, args,
+{ "timeout": 5000 })` races the verb against `setTimeout` and throws
+`TIMEOUT`; no cancellation of the underlying JS call.
 
 ### Binary args/results
 

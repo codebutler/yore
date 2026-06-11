@@ -255,7 +255,8 @@ const STANDARD_SUITE_PROXIES = [
 /**
  * Generate the Wren source for every app's synthesized class. One class
  * per app with verbs declared; methods route through App.tell. Verb
- * overloads cover the no-arg and with-arg cases. Every synthesized class
+ * overloads cover the no-arg, with-arg, and with-arg-plus-opts cases
+ * (opts: {"timeout": ms} — see App.tell). Every synthesized class
  * ALSO carries the Standard Suite (launch/activate/quit/show/hide/...)
  * forwarded to App.<verb>(id) so scripts can stay inside the per-app
  * class (e.g. `Calc.activate(); Calc.press(...)`) without switching to
@@ -284,6 +285,9 @@ export function synthesizeAppClasses(apps) {
       );
       parts.push(
         `  static ${verb}(args) { App.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}, args) }`,
+      );
+      parts.push(
+        `  static ${verb}(args, opts) { App.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}, args, opts) }`,
       );
     }
     // Standard Suite forwarders — only those NOT already declared (so

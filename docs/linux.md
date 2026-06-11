@@ -8,7 +8,19 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-11 (+ #118 root-caused & fixed: 4K kernel-stack
+> **Last updated:** 2026-06-11 (**#139 Gate 0.1 PASS** — the C++ runtime works
+> in-guest: `build.sh cxx` builds libc++/libc++abi (hermetic static, hidden
+> visibility, wasm EH via `patches/llvm/0001` + the `Unwind-wasm.c` shim) for
+> `wasm32-linux-musl`; `linux-wasm-cbcpp.yml` builds + commits `cbcpp.wasm`
+> from a token-less session; `scripts/linux-demo/exec-cpp.mjs` verifies
+> static-init/iostreams/heap/RTTI/exceptions+unwinding/TLS/pthreads/std::thread
+> in-guest. Root-caused and fixed en route: **`patches/musl/0005`** — the wasm
+> port gave child threads no LLVM TLS block (their `__tls_base` aliased the
+> `struct pthread`; only "worked" while `__musl_tp` was the program's sole TLS
+> var at offset 0), so any threaded program with real TLS exited/corrupted;
+> threads now get a real `__wasm_init_tls`'d block (initramfs rebuilt; smoke +
+> threads suites green). Host bridge additions: `env.__cpp_exception` wasm-EH
+> tag + `logAPIs` no-op for exec'd programs.) · (+ #118 root-caused & fixed: 4K kernel-stack
 > overflow → `patches/0005` 16K stacks + stack-end canary) · added the
 > **Known guest gaps** section + the **`scripts/linux-audit/` syscall-arity
 > audit** and **`applet-sweep.mjs`** runtime detector (#137); the audit found a
@@ -168,6 +180,29 @@ What pc adds on top of upstream:
   mismatch → kernel-mode trap → the "Aiee" panic. Dispatches by `nr` with exact
   arity. Found because `login`/`su` (any credential change) panicked the kernel;
   bare shells never call set*id, which is why multi-tty never tripped it.
+- **`patches/musl/0005-wasm-per-thread-llvm-tls-block.patch`** (#139 Gate 0.1)
+  — the wasm port had no per-thread LLVM TLS: `TP_ADJ(p)=p`, so a child's
+  `__tls_base` pointed at its `struct pthread`, and `__pthread_self()`
+  (reading the `__musl_tp` thread_local) only worked because `__musl_tp` was
+  the program's sole TLS variable, aliasing the `self` field at offset 0.
+  Linking anything with real TLS (the C++ runtime) moved it → child
+  `pthread_self()==0` → musl's lone-thread check `exit(0)`d the process, and
+  the child's thread_locals scribbled over its pthread struct. Now
+  `pthread_create` reserves a real TLS block below the struct (sized by the
+  final module's linker-synthesized `__tls_size`/`__tls_align`, so the
+  precompiled libc adapts per program), passes it as the clone TLS arg, and
+  the child `__wasm_init_tls`'s it + sets `__musl_tp` before any TLS access.
+- **`patches/llvm/0001-wasm-eh-init-primary-exception.patch`** (#139 Gate 0.1)
+  — backport of the post-18 upstream fix: LLVM 18 added
+  `__cxa_init_primary_exception` without the wasm dtor-returns-this
+  signature, breaking the libc++abi build under wasm EH. Applied by
+  `build.sh`'s `ensure_llvm_src` (the `cxx` step) onto the pinned LLVM tree.
+- **`runtime/kernel-worker.js` user-exec imports** (#139 Gate 0.1) — exec'd
+  programs may import `env.__cpp_exception` (the C++ wasm-EH tag; wasm-ld
+  imports rather than defines it under `-shared`) and `env.logAPIs` (a debug
+  hook from the harness musl hacks; no-op). Everything else must resolve at
+  link — `scripts/linux-demo/cbcpp/build.sh` enforces the import surface at
+  build time.
 - **`pc-init`** — the initramfs `/init`: `mount -t 9p -o
   trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc`, seed
   `/etc/passwd` + `/etc/group` + empty `/var/run/utmp` + `/var/log/wtmp`, write
@@ -234,6 +269,17 @@ never set it). The self-service path is to let CI do the build:
   restore the shippable artifact with
   `git checkout <real-build-sha> -- vendor/linux-wasm/vmlinux.wasm`.
 - `workflow_dispatch` is also wired for a human to run it from the Actions UI.
+- The same pattern extends to other expensive artifacts: pushing the workflow
+  file itself from a session works (the git proxy accepts
+  `.github/workflows/**`), so a session can add a path-filtered build-and-
+  commit-back workflow for new artifact kinds.
+  `.github/workflows/linux-wasm-cbcpp.yml` (#139 Gate 0.1) is the first:
+  push to `scripts/linux-demo/cbcpp/{cbcpp.cpp,build.sh}` or
+  `vendor/linux-wasm/build.sh` on a `claude/**` branch → CI restores the
+  cached toolchain, runs `build.sh cxx` (libunwind + libc++abi + libc++ for
+  `wasm32-linux-musl`, from a depth-1 fetch of the pinned LLVM source — the
+  release cache holds only the install tree), builds `cbcpp.wasm`, and
+  commits it back to the branch.
 
 This is a workaround for the session-environment limitation, not the preferred
 loop — when a toolchain restore *can* run locally (token present), a direct

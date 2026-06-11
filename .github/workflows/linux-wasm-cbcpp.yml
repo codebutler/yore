@@ -1,0 +1,87 @@
+# Builds the #139 Gate 0.1 artifact: scripts/linux-demo/cbcpp/cbcpp.wasm — a
+# C++ guest program linked against the wasm32-linux-musl libc++ stack
+# (`vendor/linux-wasm/build.sh cxx`: libunwind + libc++abi + libc++, static,
+# from the pinned LLVM tree, toolchain restored from the linux-wasm-toolchain
+# release cache). Exists for the same reason as linux-wasm-kernel.yml: cloud
+# sessions have no token path to the toolchain cache, so CI builds the
+# artifact and commits it back to the pushing branch; the session pulls it and
+# runs the in-guest proof (scripts/linux-demo/exec-cpp.mjs) headless.
+#
+# Triggers: a push touching the cbcpp sources / the cxx build step / this
+# file, or manual dispatch on a branch. Commit-back uses GITHUB_TOKEN, whose
+# pushes never retrigger workflows — no loop.
+name: linux-wasm cbcpp (Gate 0.1)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - scripts/linux-demo/cbcpp/cbcpp.cpp
+      - scripts/linux-demo/cbcpp/build.sh
+      - vendor/linux-wasm/build.sh
+      - vendor/linux-wasm/patches/musl/**
+      - vendor/linux-wasm/patches/llvm/**
+      - .github/workflows/linux-wasm-cbcpp.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-wasm-cbcpp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git clang lld cmake ninja-build flex bison \
+            bc cpio zstd gzip xz-utils python3 rsync
+
+      # The harness's fetch-musl/fetch-busybox apply their wasm patch with
+      # `git am`, which refuses to run without a committer identity.
+      - name: Configure git identity
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # `cxx` = cached toolchain + (userspace if the musl sysroot is missing —
+      # always, on a fresh runner) + the libc++/libc++abi/libunwind runtimes
+      # build for wasm32-linux-musl.
+      - name: Build guest C++ runtime (libc++ stack)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LW_WORK: ${{ runner.temp }}/lw
+        run: vendor/linux-wasm/build.sh cxx
+
+      - name: Build cbcpp.wasm
+        env:
+          LW_INSTALL: ${{ runner.temp }}/lw/ws/install
+        run: scripts/linux-demo/cbcpp/build.sh
+
+      - name: Commit cbcpp.wasm to the branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/linux-demo/cbcpp/cbcpp.wasm
+          if git diff --cached --quiet; then
+            echo "nothing to commit"; exit 0
+          fi
+          git commit -m "build(linux): cbcpp.wasm via CI (Gate 0.1, #139 — guest C++ runtime)"
+          # Discard incidental in-job build outputs (the cxx step rebuilds
+          # initramfs.cpio.gz in the tree) so the rebase below can run; the
+          # userspace workflow owns committing that artifact.
+          git checkout -- .
+          # The branch may move during the build; rebase the artifact commit.
+          for attempt in 1 2 3; do
+            git push origin "HEAD:${{ github.ref_name }}" && exit 0
+            git fetch origin "${{ github.ref_name }}"
+            git rebase -X theirs "origin/${{ github.ref_name }}"
+          done
+          git push origin "HEAD:${{ github.ref_name }}"

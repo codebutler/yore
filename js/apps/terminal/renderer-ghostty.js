@@ -271,6 +271,17 @@ export async function createGhosttyRenderer() {
     onKey: (cb) => term.attachCustomKeyEventHandler((e) => !cb(e)),
     dispose: () => {
       document.removeEventListener("mouseup", onMouseUp, true);
+      // Detach host listeners too: closing the window removes it from the
+      // DOM AFTER the app disposes us, which fires a blur on the focused
+      // terminal element — onBlur's term.getMode() would throw "Terminal
+      // has been disposed".
+      if (host) {
+        host.removeEventListener("mousedown", onMouseDown, true);
+        host.removeEventListener("mousemove", onMouseMove, true);
+        host.removeEventListener("focus", onFocus, true);
+        host.removeEventListener("blur", onBlur, true);
+        host = null;
+      }
       term.dispose();
     },
   };

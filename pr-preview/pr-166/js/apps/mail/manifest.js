@@ -1,0 +1,37 @@
+export const manifest = {
+  label: "Mail",
+  kind: "app",
+  category: "internet",
+  icon: "px-mail",
+  fileIcon: "px-mail",
+  description: "Email client.",
+  keywords: ["email", "mail", "inbox", "messages", "gmail", "outlook"],
+  opens: ["mail"],
+  module: () => import("./index.js"),
+
+  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  verbs: {
+    compose: {
+      description: "Open a new compose window, optionally pre-filled.",
+      args: {
+        to: { type: "string", optional: true },
+        toName: { type: "string", optional: true },
+        subject: { type: "string", optional: true },
+        body: { type: "string", optional: true },
+        draftId: { type: "string", optional: true },
+      },
+      jsMethod: "openCompose", // back-compat with existing intent method
+    },
+  },
+
+  events: {
+    received: {
+      description: "An incoming mail envelope was decrypted and persisted to the inbox.",
+      payload: {
+        from: { type: "string" },
+        subject: { type: "string" },
+        body: { type: "string" },
+      },
+    },
+  },
+};

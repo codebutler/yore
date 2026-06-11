@@ -62,8 +62,14 @@ jobs:
 
       - name: Drop patches (variant builds only)
         if: ${{ steps.req.outputs.go == 'true' && steps.req.outputs.drop_patches != '' }}
+        # DROP comes through env, not ${{ }} interpolation into the script
+        # body — the request file is branch content, so never let it splice
+        # shell syntax into the run block (Actions script-injection shape).
+        env:
+          DROP: ${{ steps.req.outputs.drop_patches }}
         run: |
-          for p in ${{ steps.req.outputs.drop_patches }}; do
+          for p in $DROP; do
+            case "$p" in (*[!0-9]*) echo "bad patch prefix: $p" >&2; exit 1;; esac
             rm -v vendor/linux-wasm/patches/"$p"*.patch
           done
 
@@ -76,6 +82,8 @@ jobs:
 
       - name: Commit vmlinux.wasm to the branch
         if: ${{ steps.req.outputs.go == 'true' }}
+        env:
+          DROP: ${{ steps.req.outputs.drop_patches }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -86,8 +94,8 @@ jobs:
             echo "nothing to commit"; exit 0
           fi
           suffix=""
-          if [ -n "${{ steps.req.outputs.drop_patches }}" ]; then
-            suffix=" [VARIANT: without patches ${{ steps.req.outputs.drop_patches }} — diagnosis build, do not ship]"
+          if [ -n "$DROP" ]; then
+            suffix=" [VARIANT: without patches $DROP — diagnosis build, do not ship]"
           fi
           git commit -m "build(linux): vmlinux.wasm via CI kernel rebuild$suffix"
           # The branch may have moved during the ~15 min build (sessions keep

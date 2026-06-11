@@ -290,5 +290,25 @@ export function create() {
     }
   }
 
-  return { show, hide, isVisible, onQuit };
+  // Scripting verb (manifest `verbs:` — docs/cross-app-scripting.md).
+  // Named currentTime so it doesn't shadow the imported now() helper;
+  // the manifest maps the public `now` verb here via jsMethod.
+  function currentTime() {
+    const d = now();
+    const pad = (n) => String(n).padStart(2, "0");
+    return {
+      iso:
+        `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+        `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
+      year: d.getFullYear(),
+      month: d.getMonth() + 1,
+      day: d.getDate(),
+      hour: d.getHours(),
+      minute: d.getMinutes(),
+      second: d.getSeconds(),
+      weekday: d.getDay(),
+    };
+  }
+
+  return { show, hide, isVisible, onQuit, currentTime };
 }

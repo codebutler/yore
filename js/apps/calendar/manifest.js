@@ -6,4 +6,49 @@ export const manifest = {
   description: "Calendar with events and reminders.",
   keywords: ["calendar", "schedule", "events", "dates", "agenda", "appointments", "ical"],
   module: () => import("./index.js"),
+
+  // Scriptable surface — see docs/cross-app-scripting.md §7. Store-backed:
+  // verbs work whether or not the window is open. Times are ISO strings
+  // ("2026-06-11" or "2026-06-11T09:00"), parsed in local time.
+  verbs: {
+    addEvent: {
+      description:
+        "Create a calendar event. `end` defaults to one hour after `start`; " +
+        "`category` is work/personal/birthday/holiday/travel/other (default personal).",
+      args: {
+        title: { type: "string" },
+        start: { type: "string" },
+        end: { type: "string", optional: true },
+        allDay: { type: "bool", optional: true },
+        location: { type: "string", optional: true },
+        notes: { type: "string", optional: true },
+        category: { type: "string", optional: true },
+      },
+      returns: { type: "string", description: "the new event id" },
+    },
+    eventsBetween: {
+      description:
+        "Return events overlapping [from, to) as {id, title, start, end, allDay, location, category}.",
+      args: {
+        from: { type: "string" },
+        to: { type: "string" },
+      },
+      returns: { type: "list", of: "record" },
+    },
+  },
+
+  events: {
+    changed: {
+      description:
+        "A calendar event was created, updated, or deleted. " +
+        "Payload: {kind, id?, event?} — kind is create/update/delete/reload.",
+      payload: {
+        kind: { type: "string" },
+        id: { type: "string", optional: true },
+        event: { type: "record", optional: true },
+      },
+      // Existing internal store topic (js/apps/calendar/store.js).
+      topic: "cb.calendar.events.changed",
+    },
+  },
 };

@@ -712,5 +712,62 @@ export function create() {
     await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
   }
 
-  return { show, hide, isVisible, openFile, openUrl, onQuit };
+  // ── Scripting verbs (manifest `verbs:` — docs/cross-app-scripting.md) ──
+  // Editing verbs act on the frontmost open text window.
+  function frontEntry() {
+    const wins = liveTexts().filter(isWinVisible);
+    const win = wins.find((w) => w.classList.contains("active")) || wins[wins.length - 1];
+    if (!win) {
+      const err = new Error("no Text window is open");
+      /** @type {any} */ (err).code = "APP_NOT_RUNNING";
+      throw err;
+    }
+    return win._instance;
+  }
+
+  // Unlike show() with no path (which restores existing drafts first),
+  // `new` always creates a fresh draft window.
+  async function newDoc(args = {}) {
+    bindLifecycleListeners();
+    const { createDraft } = await import("../../document-window.js");
+    const target = await createDraft(textDocumentCfg);
+    await show(target);
+    const text = typeof args.text === "string" ? args.text : "";
+    if (text) {
+      const entry = liveTexts()
+        .map((w) => w._instance)
+        .find((e) => e.path === target);
+      if (entry?.editor) {
+        entry.editor.setValue(text); // suppresses onChange → save explicitly
+        markDocumentEdited(entry.win);
+        updateStatus(entry);
+        renderPreview(entry);
+        flushSave(entry);
+      }
+    }
+    return target;
+  }
+
+  function insertText({ text }) {
+    const entry = frontEntry();
+    if (!entry.editor) return;
+    if (!entry.isPeer && !isWritablePath(entry.path)) {
+      const err = new Error("the frontmost Text window is read only");
+      /** @type {any} */ (err).code = "EROFS";
+      throw err;
+    }
+    const view = entry.editor.view;
+    view.dispatch(view.state.replaceSelection(text));
+    markDocumentEdited(entry.win);
+  }
+
+  function content() {
+    return frontEntry().editor?.getValue() ?? "";
+  }
+
+  async function save() {
+    await flushSave(frontEntry());
+  }
+
+  return { show, hide, isVisible, openFile, openUrl, onQuit, newDoc, insertText, content, save };
 }

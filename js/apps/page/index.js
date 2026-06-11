@@ -369,6 +369,19 @@ function wirePageWindow(entry, opts = {}) {
     max: 100,
   });
   entry.win._history = entry.history;
+  // Document menu's "Revert to ▸" (VFS version history). Disabled during
+  // collab — a whole-doc restore would clobber peers. apply() reloads the
+  // restored record through the same sanitize path as a normal open, then
+  // re-baselines undo history on it.
+  entry.win._revert = {
+    enabled: () => !entry.shareMod?.isSharing(entry) && entry.writable !== false,
+    flush: () => flushSave(entry),
+    apply: async () => {
+      await loadInto(entry);
+      updateStatus(entry);
+      entry.history.sync();
+    },
+  };
   if (opts.peer) {
     // Peer window: no file. Editor starts read-only + empty; the session's
     // sync fills it and onShareStatus flips editability once connected.
@@ -1054,12 +1067,16 @@ function flushSave(entry) {
   // editor.innerHTML reads, not assigns — safe. Find highlights are
   // presentation-only and stripped through a clone so the live panel
   // isn't disturbed mid-search.
-  writeById(entry.id, { type: "page", creator: "page", body: serializeBody(entry.editor) }).catch(
-    (err) => {
-      console.error("[page] save failed:", err);
-      showSaveErrorToast(entry, err);
-    },
-  );
+  // Returned so the document menu's Revert flow can await the flush
+  // before restoring a version (fire-and-forget callers ignore it).
+  return writeById(entry.id, {
+    type: "page",
+    creator: "page",
+    body: serializeBody(entry.editor),
+  }).catch((err) => {
+    console.error("[page] save failed:", err);
+    showSaveErrorToast(entry, err);
+  });
 }
 
 function showSaveErrorToast(entry, err) {

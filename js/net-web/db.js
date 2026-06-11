@@ -1,15 +1,17 @@
 // Shared IndexedDB handle for the net-web subsystem. One DB (`cb-netweb`)
-// with two stores: `config` (your web-server settings — see config.js) and
-// `kv` (the sandboxed page-script storage — see storage.js). Both stores
-// are created in a single onupgradeneeded so either module can open the DB
-// first without racing the other into a missing-store error.
+// with three stores: `config` (your web-server settings — see config.js),
+// `kv` (the sandboxed page-script storage — see storage.js), and
+// `kv-versions` (prior values captured on overwrite/delete — see
+// storage.js). All stores are created in a single onupgradeneeded so any
+// module can open the DB first without racing the others into a
+// missing-store error.
 //
 // Independent of the net-fs DB (`cb-netfs`); only the machine identity
 // (hostname + pubkey) is shared, via js/net-fs/identity.js.
 
 const DB_NAME = "cb-netweb";
-const DB_VERSION = 1;
-const STORES = ["config", "kv"];
+const DB_VERSION = 2; // v2: kv-versions store
+const STORES = ["config", "kv", "kv-versions"];
 
 let dbPromise = null;
 

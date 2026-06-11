@@ -20,6 +20,7 @@ import { glyphForEntry } from "./icon-glyph.js";
 import { createFile } from "./file-creator.js";
 import { startInlineRename } from "./icon-tile.js";
 import { openQuickLook } from "./quick-look.js";
+import { openVersionHistory } from "./version-history.js";
 import {
   isPinned as isQlPinned,
   pinToQuickLaunch,
@@ -198,6 +199,17 @@ export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
       }
     : null;
 
+  // Version history exists only for userFS-backed content records —
+  // /Home subtree, real inode id (not a synthesized listing: id), and a
+  // type that carries content (folders/aliases never version).
+  const canShowVersions =
+    typeof entry.path === "string" &&
+    entry.path.startsWith("/Home/") &&
+    typeof entry.id === "string" &&
+    !entry.id.startsWith("listing:") &&
+    entry.type !== "folder" &&
+    entry.type !== "alias";
+
   const items = [
     { label: "Open", action: () => onOpen?.(entry) },
     ...(openWithItem ? [openWithItem] : []),
@@ -210,6 +222,9 @@ export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
       ? { label: "Restore", action: () => vfsRestoreFromTrash(entry.path) }
       : { label: "Move to Trash", action: () => vfsMoveToTrash(entry.path), disabled: !writable },
     { separator: true },
+    ...(canShowVersions
+      ? [{ label: "Version History", action: () => openVersionHistory(entry) }]
+      : []),
     { label: "Info", action: () => showProperties(entry) },
   ];
   openContextMenu(x, y, items);

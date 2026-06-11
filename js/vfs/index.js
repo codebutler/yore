@@ -834,6 +834,55 @@ export async function renameById(id, { name, parentId } = {}) {
   return entry;
 }
 
+// ── Version history ──────────────────────────────────────────────────
+// Backed by the userFS `versions` store (see js/vfs/user-fs.js header).
+// Backends opt in by implementing listVersionsById / readVersionById /
+// restoreVersionById / deleteVersionById; everything else reports an
+// empty history. Capture is automatic inside the backend's write paths
+// — these entry points only read/restore/delete what's already there.
+
+export async function listVersionsById(id) {
+  if (isListingId(id)) return [];
+  const backend = backendForId(id);
+  if (!backend || typeof backend.fs.listVersionsById !== "function") return [];
+  return backend.fs.listVersionsById(id);
+}
+
+export async function listVersions(path) {
+  const s = await stat(normalize(path));
+  if (!s) throw new Error("ENOENT: " + path);
+  return listVersionsById(s.id);
+}
+
+// Full version row ({ vid, recordId, ts, size, snapshot }) or null.
+export async function readVersionById(id, vid) {
+  if (isListingId(id)) return null;
+  const backend = backendForId(id);
+  if (!backend || typeof backend.fs.readVersionById !== "function") return null;
+  return backend.fs.readVersionById(id, vid);
+}
+
+// Restore a version's content onto the live record (the pre-restore
+// state is captured as a new version first, so this is undoable).
+export async function restoreVersionById(id, vid) {
+  if (isListingId(id)) erofs("restoreVersion", id);
+  const backend = backendForId(id);
+  if (!backend || typeof backend.fs.restoreVersionById !== "function") {
+    throw new Error("ENOENT: id " + id);
+  }
+  const result = await backend.fs.restoreVersionById(id, vid);
+  const entry = reshape(backend, [result])[0];
+  notifyChange(entry.path, { id });
+  return entry;
+}
+
+export async function deleteVersionById(id, vid) {
+  if (isListingId(id)) erofs("deleteVersion", id);
+  const backend = backendForId(id);
+  if (!backend || typeof backend.fs.deleteVersionById !== "function") return;
+  await backend.fs.deleteVersionById(id, vid);
+}
+
 // Path lookup for a held id. Returns the full path (with mount prefix)
 // or null if the id is gone.
 export async function pathFor(id) {
@@ -921,10 +970,11 @@ export async function restoreFromTrash(trashPath) {
     const name = await uniqueName(parent, basename(target));
     target = parent + "/" + name;
   }
-  const restored = { ...rec };
-  delete restored.originalPath;
-  await write(target, restored);
-  await remove(trashPath);
+  // Restore is a move, not write+remove — the inode survives, so open
+  // editors holding the id keep working and the record's attached
+  // version history rides back out of the trash with it.
+  await move(trashPath, target);
+  await patch(target, { originalPath: null });
   return target;
 }
 
@@ -1039,6 +1089,12 @@ export const vfs = {
   removeById,
   renameById,
   pathFor,
+  // Version history.
+  listVersions,
+  listVersionsById,
+  readVersionById,
+  restoreVersionById,
+  deleteVersionById,
 };
 
 // Dev convenience: window.vfs in the browser console.

@@ -111,6 +111,7 @@ class App {
 //   * cached getters (read from the snapshot — fast, may be stale)
 //   * .refresh() — re-fetch a live snapshot from the host
 //   * .close() / .focus() / .minimize() / .restore() — actions
+//   * setters — .title = "…", .bounds = [x, y, w, h] (group is read-only)
 //
 // Map-style subscript (w["app"]) is preserved so scripts written
 // against App.windows-as-records (PR A) keep working.
@@ -124,6 +125,7 @@ class Win {
   app { _ref["app"] }
   id  { _ref["id"] }
   label { _ref["label"] }
+  title { _ref["label"] }
   group { _ref["group"] }
   minimized { _ref["minimized"] }
   focused { _ref["focused"] }
@@ -135,6 +137,18 @@ class Win {
     var r = App.invoke_("window.get", _ref)
     if (r != null) _ref = r
     return this
+  }
+
+  // Setters — round-trip through window.set on the host (issue #63).
+  // The host returns a fresh snapshot, so cached getters stay current.
+  // `group` is read-only and aborts with WINDOW_PROP_READ_ONLY; assigning
+  // any other snapshot prop is rejected host-side too.
+  title=(v) { setProp_("title", v) }
+  bounds=(v) { setProp_("bounds", v) }
+  group=(v) { setProp_("group", v) }
+  setProp_(prop, v) {
+    var r = App.invoke_("window.set", {"ref": _ref, "prop": prop, "value": v})
+    if (r != null) _ref = r
   }
 
   // Actions — fiber-suspend through the host bridge.

@@ -83,6 +83,30 @@ function snapshotWindow(winEl) {
   };
 }
 
+// Settable Win props vs the read-only remainder of the snapshot shape.
+// `group` is deliberately read-only: regrouping a live window would orphan
+// its cluster members (issue #63). Pure — bun-tested without a DOM.
+const WINDOW_SETTABLE_PROPS = new Set(["title", "bounds"]);
+const WINDOW_READ_ONLY_PROPS = new Set(["group", "app", "id", "label", "minimized", "focused"]);
+
+export function validateWindowSet(prop, value) {
+  if (!WINDOW_SETTABLE_PROPS.has(prop)) {
+    if (WINDOW_READ_ONLY_PROPS.has(prop)) {
+      fail("WINDOW_PROP_READ_ONLY", `window property "${prop}" is read-only`);
+    }
+    fail("UNKNOWN_WINDOW_PROP", `unknown window property "${prop}"`);
+  }
+  if (prop === "title" && typeof value !== "string") {
+    fail("BAD_ARGS", `title must be a string (got ${typeof value})`);
+  }
+  if (prop === "bounds") {
+    const ok = Array.isArray(value) && value.length === 4 && value.every((n) => Number.isFinite(n));
+    if (!ok) fail("BAD_ARGS", `bounds must be [x, y, w, h] numbers (got ${JSON.stringify(value)})`);
+    const [, , w, h] = value;
+    if (w <= 0 || h <= 0) fail("BAD_ARGS", `bounds width/height must be positive (got ${w}x${h})`);
+  }
+}
+
 export const STANDARD_VERBS = new Set([
   "launch",
   "activate",
@@ -285,6 +309,41 @@ export function createAppDispatcher({
     }
   }
 
+  // window.set — property setters on the Win proxy (issue #63). Validation
+  // is pure (bun-testable); the bounds clamp goes through the injected
+  // wm.clampToViewport (real impl: window-manager's helper) so a script
+  // can't strand a window's titlebar off-screen.
+  async function setWindowProp(ref, prop, value) {
+    validateWindowSet(prop, value);
+    const winEl = resolveWinRef(ref);
+    await gate(ref.app, "window.set");
+    switch (prop) {
+      case "title": {
+        if (typeof winEl.setTitle !== "function") {
+          fail("WINDOW_PROP_READ_ONLY", `${ref.app}#${ref.id} doesn't support retitling`);
+        }
+        winEl.setTitle(value);
+        break;
+      }
+      case "bounds": {
+        const [x, y, w, h] = value.map((n) => Math.round(n));
+        winEl.style.width = w + "px";
+        winEl.style.height = h + "px";
+        // applyHeight reflows the collapse/body split on cb-window; absent
+        // on test stubs.
+        winEl.applyHeight?.();
+        const pos = wm.clampToViewport ? wm.clampToViewport(winEl, x, y) : { left: x, top: y };
+        winEl.style.left = pos.left + "px";
+        winEl.style.top = pos.top + "px";
+        break;
+      }
+      default:
+        // validateWindowSet only lets title/bounds through.
+        fail("UNKNOWN_WINDOW_PROP", `window property "${prop}" not settable`);
+    }
+    return snapshotWindow(winEl);
+  }
+
   // ── Generic tell ───────────────────────────────────────────────────
   // Standard Suite checked first so an app can't shadow `launch`/`quit`
   // with an identically-named intent method. Then the dictionary: if the
@@ -376,6 +435,7 @@ export function createAppDispatcher({
     tell,
     getWindow,
     actOnWindow,
+    setWindowProp,
   };
 }
 

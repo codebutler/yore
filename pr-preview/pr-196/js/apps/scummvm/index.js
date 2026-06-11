@@ -1,16 +1,17 @@
 // ScummVM — upstream emscripten port in a single cb-window. engine.js
-// owns the wasm; this module owns the window + game picker overlay.
+// owns the wasm; this module owns the window + the loading overlay.
+// Launching the app boots straight into ScummVM's own launcher GUI
+// with the three bundled games registered (engine.js seeds the ini),
+// so quitting a game returns to the launcher — no custom picker.
 // Factory pattern: create() returns the instance; all state lives in
-// the closure. The wasm can't be re-instantiated in place, so once a
-// game boots the picker stays gone until the app quits (full teardown
-// in onQuit, like DOOM).
+// the closure. The wasm can't be re-instantiated in place, so the app
+// fully tears down in onQuit (like DOOM).
 
 import { importCss } from "../../css-import.js";
 import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { isMobile } from "../../mobile.js";
 import { loadTemplate } from "../../template-loader.js";
-import { GAMES } from "./games.js";
 
 const styleSheet = importCss(import.meta.url, "./style.css");
 
@@ -42,29 +43,10 @@ export function create() {
       w.style.width = "642px";
       w.style.height = "502px";
     }
-    const r = /** @type {any} */ (w).$root;
-    const gamesEl = r.querySelector(".svm-games");
-    for (const g of GAMES) {
-      const btn = document.createElement("button");
-      btn.className = "svm-game-btn";
-      btn.dataset.game = g.id;
-      btn.append(g.label);
-      const meta = document.createElement("span");
-      meta.className = "svm-game-meta";
-      meta.textContent = g.year + " · " + g.developer;
-      btn.append(meta);
-      gamesEl.append(btn);
-    }
-    r.addEventListener("click", (e) => {
-      const btn = /** @type {HTMLButtonElement | null} */ (
-        /** @type {HTMLElement} */ (e.target).closest(".svm-game-btn")
-      );
-      if (btn && !btn.disabled) bootGame(btn.dataset.game);
-    });
     return w;
   }
 
-  async function bootGame(gameId) {
+  async function boot() {
     if (bootStarted) return;
     bootStarted = true;
 
@@ -97,7 +79,6 @@ export function create() {
       const { bootEngine } = await import("./engine.js");
       await bootEngine({
         canvas,
-        gameId,
         onProgress: ({ label: text, received, total }) => {
           if (label) label.textContent = text;
           if (bar && total) bar.value = Math.min(100, Math.round((received / total) * 100));
@@ -107,7 +88,7 @@ export function create() {
       queueMicrotask(() => canvas.focus({ preventScroll: true }));
     } catch (e) {
       console.warn("[scummvm] boot failed:", e);
-      stage.setAttribute("data-mode", "pick");
+      stage.setAttribute("data-mode", "error");
       bootStarted = false;
     }
   }
@@ -116,6 +97,7 @@ export function create() {
     async show() {
       await ensureMounted();
       showWindowGroup(win());
+      boot();
     },
     hide() {
       const w = win();

@@ -1,11 +1,12 @@
 /* ScummVM — vendored upstream emscripten port rendered into a <canvas>.
-   The game picker lives in an overlay placeholder inside the same
-   window (same shape as DOOM's mode picker). */
+   The loading overlay lives in a placeholder inside the same window
+   (same shape as DOOM's placeholders); the wasm boots into ScummVM's
+   own launcher GUI. */
 
 cb-body { padding: 0; }
 
-/* Stage centers the 640×480 SDL canvas (320×200 games at 2x with
-   aspect-ratio correction → 640×480, the original 4:3 CRT look). */
+/* Stage centers the SDL canvas (640×480 launcher; SDL resizes the
+   canvas per game, e.g. 640×400 for 320×200 games). */
 .svm-stage {
   position: relative;
   overflow: hidden;
@@ -21,20 +22,25 @@ cb-body { padding: 0; }
   image-rendering: pixelated;
   background: #000;
   outline: 0;
-  max-width: 100%;
-  max-height: 100%;
+  /* NO css width/height: SDL's CreateWindow probes the canvas by
+     setting its attrs to 1×1 and reading the CSS size back — a
+     CSS-sized canvas flips SDL into "external sizing" where it adopts
+     measured (transform-scaled, fractional) values and mis-sizes the
+     window. Attr-driven layout keeps the probe round-trip exact;
+     engine.js additionally reports transform-free sizes from
+     getBoundingClientRect (cb-windows carry a .fade-in scale(0.98)). */
 }
 
 /* Placeholder visibility — driven by data-mode on the stage:
-     pick    → game picker
      loading → fetch progress
      ready   → engine running, canvas only
-   "empty" shows when the vendor probe failed (data-mode="empty"). */
+     empty   → vendor probe failed
+     error   → boot threw */
 .svm-stage .svm-placeholder { display: none; }
 .svm-stage:not([data-mode="ready"]) .svm-canvas { visibility: hidden; }
 .svm-stage[data-mode="empty"]   .svm-placeholder[data-state="empty"]   { display: flex; }
-.svm-stage[data-mode="pick"]    .svm-placeholder[data-state="pick"]    { display: flex; }
 .svm-stage[data-mode="loading"] .svm-placeholder[data-state="loading"] { display: flex; }
+.svm-stage[data-mode="error"]   .svm-placeholder[data-state="error"]   { display: flex; }
 
 .svm-placeholder {
   position: absolute;
@@ -59,7 +65,6 @@ cb-body { padding: 0; }
   text-shadow: 0 2px 0 rgb(0 0 0 / 0.7);
 }
 .svm-line { font-size: 16px; opacity: 0.85; }
-.svm-tagline { opacity: 0.65; }
 .svm-hint { opacity: 0.5; font-size: 14px; margin-top: 10px; }
 .svm-placeholder code {
   font-family: 'Geist Mono', monospace;
@@ -69,33 +74,6 @@ cb-body { padding: 0; }
   border-radius: 2px;
 }
 
-/* Game picker buttons */
-.svm-games {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 16px;
-  min-width: 300px;
-}
-.svm-game-btn {
-  font-family: 'VT323', monospace;
-  font-size: 17px;
-  padding: 9px 14px;
-  background: rgb(232 163 61 / 0.14);
-  border: 1px solid rgb(232 163 61 / 0.5);
-  color: #eee;
-  cursor: var(--cursor-pointer);
-  text-align: center;
-}
-.svm-game-btn:hover:not(:disabled) { background: rgb(232 163 61 / 0.3); }
-.svm-game-btn:disabled { opacity: 0.4; cursor: var(--cursor-not-allowed); }
-.svm-game-meta {
-  display: block;
-  font-size: 12px;
-  opacity: 0.55;
-  letter-spacing: 0.06em;
-}
-
-/* Launch progress */
+/* Boot progress */
 .svm-progress { width: 280px; }
 .svm-progress-label { min-height: 20px; }

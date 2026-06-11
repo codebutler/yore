@@ -1,7 +1,8 @@
 // The bundled freeware games. Pure data — safe to import headless.
 // Each entry's files live at vendor/scummvm/games/<id>/<file>; bytes
-// are fetched on launch and written into the wasm's MEMFS, then
-// ScummVM is started with --auto-detect against that directory.
+// are fetched at boot, written into the wasm's MEMFS at /games/<id>,
+// and registered in the seeded scummvm.ini so ScummVM's launcher
+// lists them (id doubles as engineid/gameid/ini section).
 // `bytes` is the total download size, used for launch progress.
 
 export const GAMES = [
@@ -30,7 +31,3 @@ export const GAMES = [
     bytes: 2595840,
   },
 ];
-
-export function gameById(id) {
-  return GAMES.find((g) => g.id === id) || null;
-}

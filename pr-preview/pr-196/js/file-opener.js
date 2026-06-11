@@ -59,6 +59,10 @@ function defaultAppFor(entry) {
     // not the default for every zip.
     const isDos = /\.(exe|com|bat)$/i.test(fileName);
     if (isDos) return "dosbox";
+    // Disc images mount as removable volumes (see the .iso branch in
+    // openEntry), not via a file-handler app — Archiver remains an
+    // "Open With ▸" secondary for browse/extract.
+    if (/\.iso$/i.test(fileName)) return null;
     // Archives (.zip/.rar/.7z/.tar.gz/…) → Archiver, which browses and
     // extracts them. Matched on the trailing extension.
     const lower = fileName.toLowerCase();
@@ -69,6 +73,29 @@ function defaultAppFor(entry) {
   }
   if (entry.creator && APPS[entry.creator]) return entry.creator;
   return appForType(entry.type);
+}
+
+// Disc images route to the mount action, not an app. The pseudo-id lets
+// "Open With ▸" list the mount verb as the default candidate alongside
+// real app handlers (Archiver); openEntryWith special-cases it.
+const MOUNT_ISO_ID = "__mount-iso";
+
+function isIsoEntry(entry) {
+  return entry?.type === "file" && /\.iso$/i.test(entry.origName || entry.name || "");
+}
+
+async function mountAndOpenIso(entry) {
+  const { mountIso } = await import("./vfs/iso-mount.js");
+  try {
+    const volPath = await mountIso(entry);
+    const vol = await vfsStat(volPath);
+    if (vol) return openEntry(vol);
+  } catch (err) {
+    showOpenError(
+      `Can’t mount “${entryName(entry)}” — ${err?.message || "not a readable disc image"}.`,
+      entry,
+    );
+  }
 }
 
 // Types that open themselves (launch / indirection) rather than via a
@@ -89,6 +116,9 @@ export function candidateAppsFor(entry) {
     seen.add(id);
     out.push({ id, label: APPS[id].label || id, icon: APPS[id].icon || null, isDefault });
   };
+  if (isIsoEntry(entry)) {
+    out.push({ id: MOUNT_ISO_ID, label: "Mount Image", icon: "px-cd", isDefault: true });
+  }
   add(defaultAppFor(entry), true);
   for (const [id, app] of Object.entries(APPS)) {
     if (appHandlesAsSecondary(app, entry)) add(id, false);
@@ -182,6 +212,9 @@ export async function openEntry(entry) {
   // their own types (`music`/`movie`) and route through the regular
   // creator/opens lookup below.
   if (entry.type === "file") {
+    // Disc images: mount as a removable volume at /<Volume Name> and
+    // open the volume's folder. Eject lives in the icon context menu.
+    if (isIsoEntry(entry)) return mountAndOpenIso(entry);
     // An app may claim catch-all `file` records via creator (set at
     // import time — e.g. Viewer for PDFs). mime/extension is the fallback
     // for PDFs written before that binding existed.
@@ -227,5 +260,6 @@ export async function openEntry(entry) {
 // error as a double-click if the app lacks an openFile hook.
 export async function openEntryWith(appId, entry) {
   if (!entry) return;
+  if (appId === MOUNT_ISO_ID) return mountAndOpenIso(entry);
   return openViaApp(appId, entry);
 }

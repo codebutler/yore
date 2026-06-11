@@ -141,10 +141,12 @@
 /* Generic px-* mask icons used via paintGlyph + app registry entries. */
 .px-mail          { --icon: url(../img/icons/pixelarticons/mail.svg); }
 .px-archive       { --icon: url(../img/icons/pixelarticons/archive.svg); }
+.px-cd            { --icon: url(../img/icons/pc/cd.svg); }
 .px-contact       { --icon: url(../img/icons/pixelarticons/contact.svg); }
 .px-arrow-left    { --icon: url(../img/icons/pixelarticons/arrow-left.svg); }
 .px-arrow-right   { --icon: url(../img/icons/pixelarticons/arrow-right.svg); }
 .px-arrow-up      { --icon: url(../img/icons/pixelarticons/arrow-up.svg); }
+.px-file          { --icon: url(../img/icons/pixelarticons/file.svg); }
 .px-file-text     { --icon: url(../img/icons/pixelarticons/file-text.svg); }
 .px-eye           { --icon: url(../img/icons/pixelarticons/eye.svg); }
 .px-eye-off       { --icon: url(../img/icons/pixelarticons/eye-off.svg); }

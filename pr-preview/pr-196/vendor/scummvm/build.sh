@@ -60,7 +60,7 @@ for f in scummvm.js scummvm.wasm; do
   cp "$DIST/$f" "$VENDOR_DIR/$f"
 done
 mkdir -p "$VENDOR_DIR/data"
-for f in scummclassic.zip scummmodern.zip helpdialog.zip sky.cpt queen.tbl lure.dat; do
+for f in scummclassic.zip scummmodern.zip scummremastered.zip helpdialog.zip gui-icons.dat sky.cpt queen.tbl lure.dat; do
   [[ -f "$DIST/data/$f" ]] || die "dist data missing $f"
   cp "$DIST/data/$f" "$VENDOR_DIR/data/$f"
 done

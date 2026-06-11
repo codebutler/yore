@@ -217,7 +217,7 @@ node -e '
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
   const cbImps=WebAssembly.Module.imports(m).filter(i=>i.module==="cb");
   const cbNames=cbImps.map(i=>i.name);
-  const required=["spawn","spawn_pipeline","spawn_redirect","spawn_capture","fork_run","fork_capture","fork_block","fork_pipeline"];
+  const required=["spawn","spawn_pipeline","spawn_redirect","fork_run","fork_capture","fork_block","fork_pipeline","here_fd","poll_signal","poll_stdin_ms"];
   for (const n of required)
     if (!cbNames.includes(n)) { console.error("cb."+n+" import missing in "+process.argv[1]); process.exit(1); }
   console.log("sh.wasm cb imports:", cbNames.join(", "));

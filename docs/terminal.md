@@ -1710,6 +1710,7 @@ The work spans these PRs off `main`:
 | M7 | **job control via deferred service** — `$!`/`jobs`/`wait`/`kill`, `^C`, `^Z`/`fg`/`bg`, blocking stdout (#180, §23.4) | ✅ shipped |
 | M7b | **live signal/trap delivery** — SAB pending-signal cell → ash's own `signal_handler`/`dotrap` (#180, §23.4) | ✅ shipped |
 | M8 | **heredocs** (`cb.here_fd` in-memory fd + op-3 external stdin) + **/dev/null** adapter view (#182 items 1–2) | ✅ shipped |
+| M9 | **truthful isatty** for pipeline/capture stages + **real `read -t`** (timed futex poll) + boot smoke + CI rebuild gate (#181, #182 items 3/5) | ✅ shipped |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -1977,8 +1978,18 @@ plain shared-memory read, no futex round) at `evaltree` entry and in the
   models a minimal devfs view (reads EOF, writes vanish, `stat`/`ls /dev`
   answer), so `2>/dev/null` and friends behave in both shells without each
   path special-casing it.
-- Process substitution (`<(…)`) and `read -t N` timeouts (degrade to
-  blocking) — pre-existing gaps, unchanged (#182).
+- **`read -t N` works (M9, #182 item 3)** — the `poll()` shim routes a
+  timed single-fd stdin poll through `cb.poll_stdin_ms` → `OP.POLL_STDIN_MS`,
+  a futex round the servicer answers by racing the stdin queue's
+  non-consuming `waitReadable(ms)` against the timeout.
+- **Truthful `isatty(1)` (M9, #182 item 5)** — pipeline middle stages,
+  `$()` captures, and file-redirected stdout report `FILETYPE_UNKNOWN`
+  (`ctx.tty` threaded host→worker→`SinkStdout`/`BlockingStdout`), so
+  `ls | grep x` sees a pipe and lists one-per-line while a direct `ls`
+  keeps its tty columns.
+- Process substitution (`<(…)`) — **not planned**: it's a bash extension
+  that `BASH_PROCESS_SUBST` (off in our allnoconfig ash) never compiled in;
+  in the ash tab it's a clean syntax error, not a hang.
 - **Semantics note**: a forkshell child *replays serialized state in a fresh
   instance* rather than copying memory — shell-private fd state and
   in-flight parse positions don't cross; `$RANDOM` is reseeded (deliberate,

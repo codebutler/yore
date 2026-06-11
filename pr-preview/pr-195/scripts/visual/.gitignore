@@ -1,0 +1,5 @@
+node_modules/
+shots/
+bun.lock
+bun.lockb
+package-lock.json

@@ -1,0 +1,35 @@
+---
+paths:
+  - "js/kernel/**"
+  - "js/shell/**"
+  - "js/tty/**"
+  - "js/apps/terminal/**"
+  - "vendor/busybox/**"
+  - "vendor/coreutils/**"
+---
+
+# Terminal subsystem — keep `docs/terminal.md` in sync
+
+`docs/terminal.md` is the canonical **design and implementation** record for the
+terminal stack you're editing. Source comments across these directories cite it
+by section number (`§X of docs/terminal.md`), so it is a live reference, not a
+historical artifact — keep those references valid.
+
+**When a change here alters terminal behavior, architecture, the
+process/WASI/tty contract, the shell, or a vendored wasm build, update
+`docs/terminal.md` in the same change:**
+
+- Phase-3 "terminal breadth" work — `grep`/`sed`/`awk` (`busybox.wasm`), the
+  module-worker/COEP plumbing (`js/make-worker.js`), BusyBox `ash` (`sh.wasm`)
+  and the `cb_spawn` host bridge — goes in **§23**, the living implementation
+  log. Update its status markers (✅ shipped · 🚧 in progress · ⏭ next ·
+  ⛔ impossible) and milestone notes (M2a/M2b/M2c, redirections, `$()`, `pwd`).
+- Changes to the V1 substrate (kernel/process model, the `Stream` contract, the
+  WASI host + futex bridge, the line discipline, the uutils `/bin` mount, the
+  terminal app) update the relevant **§8–§16** section.
+- Rebuilt a vendored binary? Keep `vendor/busybox/SOURCE.md` and
+  `vendor/coreutils/SOURCE.md` accurate, and remember `busybox.wasm` must stay
+  byte-identical unless its own patch/source actually changed.
+
+Prefer a short, honest status update over silence — if something is partial or
+deferred, say so rather than implying it works.

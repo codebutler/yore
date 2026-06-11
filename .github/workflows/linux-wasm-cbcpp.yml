@@ -19,6 +19,7 @@ on:
     paths:
       - scripts/linux-demo/cbcpp/cbcpp.cpp
       - scripts/linux-demo/cbcpp/build.sh
+      - vendor/linux-wasm/build.sh
       - .github/workflows/linux-wasm-cbcpp.yml
 
 permissions:

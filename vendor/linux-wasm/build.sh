@@ -284,6 +284,27 @@ build_userspace() {
 	cp "$LW_WORKSPACE/install/initramfs-$VARIANT/initramfs.cpio.gz" "$HERE/initramfs.cpio.gz"
 }
 
+# The pinned LLVM source tree — present after a from-source toolchain build,
+# but NOT after a release-cache restore (the cache holds only the install
+# tree). The runtimes build (build_cxx) needs the source; fetch the exact
+# pinned commit at depth 1, same shape as ensure_kernel_src.
+ensure_llvm_src() {
+	local LSRC="$LW_WORKSPACE/src/llvm"
+	if [ -d "$LSRC/.git" ] || [ -d "$LSRC/runtimes" ]; then
+		return 0
+	fi
+	mkdir -p "$LSRC"
+	git -C "$LSRC" init -q
+	git -C "$LSRC" remote add origin "https://github.com/joelseverin/llvm.git"
+	for attempt in 1 2 3 4; do
+		git -C "$LSRC" fetch --depth 1 --no-tags origin "$LLVM_REF" && break
+		echo "build.sh: llvm fetch attempt $attempt failed; retrying in 5s…" >&2
+		sleep 5
+	done
+	git -C "$LSRC" checkout -q FETCH_HEAD \
+		|| { echo "build.sh: llvm source fetch/checkout failed after retries" >&2; exit 1; }
+}
+
 # C++ runtime for the guest (#139 Gate 0) — libunwind + libc++abi + libc++ as
 # static, PIC archives for the wasm32-linux-musl ABI, from the SAME pinned LLVM
 # tree the toolchain builds from. Mirrors the cbhello recipe's compile flags
@@ -299,6 +320,7 @@ build_cxx() {
 		ensure_kernel_headers
 		build_userspace
 	fi
+	ensure_llvm_src
 	local LLVMBIN="$LW_WORKSPACE/install/llvm/bin"
 	local SRC="$LW_WORKSPACE/src/llvm/runtimes"
 	local BUILD="$LW_WORKSPACE/build/cxx-$VARIANT"

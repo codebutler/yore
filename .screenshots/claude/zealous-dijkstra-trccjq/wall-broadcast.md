@@ -8,7 +8,7 @@ and the `wall` broadcast from the left terminal lands in the right one.
 **Area:** vendor/linux-wasm/ (patches/musl/0001-utmp-file-backed.patch, pc-init,
 initramfs.cpio.gz rebuild), scripts/linux-demo/wall.mjs
 **Used in:** PR #TBD · commit TBD
-**Captured:** 2026-06-10
+**Captured:** 2026-06-11
 
 <table>
   <tr><th>before</th><th>after</th></tr>

@@ -98,8 +98,10 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
 - **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
   over 9P (`trans=cb`), seeds `/etc/passwd` + `/etc/group` + empty
   `/var/run/utmp` + `/var/log/wtmp`, writes an `/etc/inittab` running
-  `syslogd -n -C64` (in-memory ring buffer — read with `logread`; keeps
-  login(1)'s per-session syslog records off the consoles) plus a
+  a throttled file-backed `syslogd` (`/var/log/messages`, 16KB rotate —
+  no `-C`: the shm ring needs SYSVIPC which this kernel lacks, and a dying
+  respawn line storms unthrottled BusyBox init; keeps login(1)'s per-session
+  records off the consoles) plus a
   `getty -L -i -n -l /bin/autologin 0 hvcN` chain on each `/dev/hvcN`
   (`/bin/autologin` = `exec login -f root`, so each console boots straight to a
   root shell **and** the session is registered in utmp — that's what

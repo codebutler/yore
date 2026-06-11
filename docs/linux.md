@@ -8,7 +8,7 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-10 · **landed:** the #74 V2 vertical slice
+> **Last updated:** 2026-06-11 · **landed:** the #74 V2 vertical slice
 > (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
 > (#105) + **TIOCSWINSZ** resize (stacked) + the **#108 fix for realistic use**
 > (kernel `patches/0004` forces single-CPU; an extreme-concurrency residual stays
@@ -146,9 +146,10 @@ What pc adds on top of upstream:
 - **`pc-init`** — the initramfs `/init`: `mount -t 9p -o
   trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc`, seed
   `/etc/passwd` + `/etc/group` + empty `/var/run/utmp` + `/var/log/wtmp`, write
-  an inittab running `syslogd -n -C64` (ring buffer; `logread` to view — keeps
-  login's syslog records off the consoles) + `getty -L -i -n -l /bin/autologin
-  0 hvcN` per console (autologin = `exec login -f root`, so each console still
+  an inittab running a throttled file-backed `syslogd` (`/var/log/messages` —
+  no `-C`: shm needs SYSVIPC which this kernel lacks, and a dying respawn line
+  storms unthrottled BusyBox init) + `getty -L -i -n -l /bin/autologin 0 hvcN`
+  per console (autologin = `exec login -f root`, so each console still
   boots straight to a shell but the session is **registered in utmp** on the
   way — that's what `wall`/`who` walk), then `exec /sbin/init`.
 - **`runtime/kernel-host.js` + `kernel-worker.js`** — the JS host that loads the
@@ -205,10 +206,16 @@ LLVM 18 + kernel build, like `vendor/doom`/`vendor/wren`). See
   and `echo … > /mnt/pc/Ctl/notify` pops a toast (PR #105 screenshots).
 - **The committed artifacts are real builds** — the single-console kernel
   (2026-06-09), the **multi-console rebuild** (2026-06-10: 8 hvc lines +
-  devtmpfs, PR #105), and the **utmp userspace rebuild** (2026-06-10:
-  `initramfs.cpio.gz` only — musl file-backed utmpx + getty/login inittab;
-  `vmlinux.wasm` untouched/byte-identical). `build.sh` is idempotent and pins
-  the kernel SHA.
+  devtmpfs, PR #105), and the **utmp userspace rebuild** (2026-06-11:
+  `initramfs.cpio.gz` only — musl file-backed utmpx + exact-arity set*id +
+  getty/login/syslogd inittab; `vmlinux.wasm` untouched/byte-identical).
+  `build.sh` re-runs on a patched tree without re-applying (kernel set is
+  all-or-nothing; musl per-patch).
+- **Known-failing on main (pre-existing):** `writes.mjs` — the `>>` append
+  case sees NULs where the first write's bytes should be (file recreated
+  sparse). Fails identically on the previous committed initramfs, so it
+  predates the utmp work; likely fallout from the Phase E/N1 multi-connection
+  server change or a Chromium update. Needs its own bisect.
 
 ## Remaining work
 

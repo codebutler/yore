@@ -51,16 +51,30 @@
  * wasi_vi_stubs.c, which is linked into that binary only.) */
 __attribute__((import_module("cb"), import_name("poll_signal")))
 extern int __cb_poll_signal(int consume);
+/* poll_stdin_ms (#182 item 3): timed stdin-readability wait over the futex —
+ * blocks up to `ms` for stdin to become readable (1) or times out (0). */
+__attribute__((import_module("cb"), import_name("poll_stdin_ms")))
+extern int __cb_poll_stdin_ms(int ms);
 
 int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
     nfds_t i;
     int n = 0;
-    (void)timeout;
     /* #180 trap delivery: a pending host signal aborts the poll (EINTR-
      * style), so ash's `read` builtin stops blocking; the signal itself is
      * consumed + dispatched by the evaltree/cmdloop poll right after. */
     if (__cb_poll_signal(0))
         return -1;
+    /* #182 item 3 (`read -t N`): a real timeout on a single stdin POLLIN —
+     * ask the host to wait up to `timeout` ms for readability. timeout < 0
+     * keeps the report-ready path (the blocking read does the waiting). */
+    if (timeout >= 0 && nfds == 1 && fds[0].fd == 0 && (fds[0].events & POLLIN)) {
+        if (__cb_poll_stdin_ms(timeout)) {
+            fds[0].revents = POLLIN;
+            return 1;
+        }
+        fds[0].revents = 0;
+        return 0;
+    }
     for (i = 0; i < nfds; i++) {
         fds[i].revents = (short)(fds[i].events & (POLLIN | POLLOUT));
         if (fds[i].revents) n++;

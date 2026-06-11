@@ -338,7 +338,7 @@ or app to act, not just parse — are wired as follows:
 | Feature (escape) | Ghostty (default) | xterm.js |
 |---|---|---|
 | **Title** OSC 0/2 | byte OSC scanner → tab label | native `onTitleChange` |
-| **Bell** BEL | `onBell` → beep + pane flash | native `onBell` → beep + flash |
+| **Bell** BEL | byte OSC scanner → beep + pane flash (NOT ghostty's `onBell`, which fires on any `0x07` in a write chunk — including OSC terminators, so the shell's per-prompt title/cwd reports would ring it) | native `onBell` → beep + flash |
 | **cwd** OSC 7 | byte OSC scanner → new-tab-here | byte OSC scanner → new-tab-here |
 | **Clipboard** OSC 52 (set) | scanner → `navigator.clipboard` | scanner → `navigator.clipboard` |
 | **Notifications** OSC 9 / 777 / 99 | byte OSC scanner → `onNotify` → `notify()` toast. OSC 9 (iTerm2 body), OSC 777 (urxvt `notify;title;body`), OSC 99 (kitty — id-keyed title/body, base64 `e=1`, chunked `d=0/1`, assembled by `createKittyNotifications`). | same scanner + helpers → `notify()` toast |

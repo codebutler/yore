@@ -46,6 +46,10 @@ export const P9 = {
   Rreaddir: 41,
   Tfsync: 50,
   Rfsync: 51,
+  Tlock: 52,
+  Rlock: 53,
+  Tgetlock: 54,
+  Rgetlock: 55,
   Tmkdir: 72,
   Rmkdir: 73,
   Trenameat: 74,
@@ -257,6 +261,34 @@ const SCHEMA = {
     ["datasync", "u32"],
   ],
   [P9.Rfsync]: [],
+  // Byte-range locks (net/9p TLOCK "dbdqqds" / TGETLOCK "dbqqds"). v9fs keeps
+  // local lock state (locks_lock_file_wait) before consulting the server, so a
+  // single-client server can always grant (see server.js).
+  [P9.Tlock]: [
+    ["fid", "u32"],
+    ["locktype", "u8"],
+    ["flags", "u32"],
+    ["start", "u64"],
+    ["length", "u64"],
+    ["proc_id", "u32"],
+    ["client_id", "str"],
+  ],
+  [P9.Rlock]: [["status", "u8"]],
+  [P9.Tgetlock]: [
+    ["fid", "u32"],
+    ["locktype", "u8"],
+    ["start", "u64"],
+    ["length", "u64"],
+    ["proc_id", "u32"],
+    ["client_id", "str"],
+  ],
+  [P9.Rgetlock]: [
+    ["locktype", "u8"],
+    ["start", "u64"],
+    ["length", "u64"],
+    ["proc_id", "u32"],
+    ["client_id", "str"],
+  ],
   [P9.Tmkdir]: [
     ["dfid", "u32"],
     ["name", "str"],

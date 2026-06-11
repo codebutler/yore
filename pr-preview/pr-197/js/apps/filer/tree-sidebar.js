@@ -183,7 +183,7 @@ export function createFilerTree({ onNavigate } = {}) {
     if (destroyed) return;
     const paths = evt.kind === "move" ? [evt.from, evt.to] : [evt.path];
     if (!paths.some((p) => p && loaded.has(parentOf(p)))) return;
-    if (evt.kind === "move" || evt.kind === "remove") {
+    if (evt.kind === "move" || evt.kind === "remove" || evt.kind === "unmount") {
       scheduleReload();
       return;
     }

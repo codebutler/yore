@@ -11,6 +11,7 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { installDebugCapture } from "./debug.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
@@ -26,7 +27,7 @@ const launch = { headless: true, args: ["--no-sandbox"] };
 if (process.env.CHROME_BIN) launch.executablePath = process.env.CHROME_BIN;
 const browser = await chromium.launch(launch);
 const page = await browser.newPage();
-page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+installDebugCapture(page, "run");
 
 const url = `http://localhost:${port}/scripts/linux-demo/index.html`;
 console.log("[run] goto", url);

@@ -5,6 +5,7 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { installDebugCapture } from "./debug.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
@@ -18,6 +19,7 @@ await new Promise((r) => setTimeout(r, 800));
 
 const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
 const page = await browser.newPage();
+installDebugCapture(page, "probe");
 await page.goto(`http://localhost:${port}/scripts/linux-demo/multitty.html`, { waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => window.__ready || window.__err, null, { timeout: 30000 }).catch(() => {});
 

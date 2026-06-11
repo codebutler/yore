@@ -40,6 +40,13 @@ jobs:
           sudo apt-get install -y git clang lld cmake ninja-build flex bison \
             bc cpio zstd gzip xz-utils python3 rsync
 
+      # The harness's fetch-musl/fetch-busybox apply their wasm patch with
+      # `git am`, which refuses to run without a committer identity.
+      - name: Configure git identity
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
       # `userspace` = cached toolchain + kernel HEADERS only (no vmlinux
       # compile) + musl (with patches/musl/*) + BusyBox + initramfs repack.
       - name: Build userspace

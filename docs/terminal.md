@@ -1704,6 +1704,8 @@ The work spans these PRs off `main`:
 | **#95** | `js/make-worker.js` — module workers that load under `coi-serviceworker` COEP | ✅ shipped |
 | **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4/M4c/M5 shipped |
 | **#143** | ash `cd` propagates to spawned externals — `cb_spawn` bridge carries ash's cwd (M4c) | ✅ shipped |
+| **#167** | concurrent streaming pipelines in the ash tab (M5, #106 item 3) | ✅ shipped |
+| **#171** | shared desktop host-command registry — `open`/`quit` in the ash tab (#106 item 5, §23.6) | ✅ shipped |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)

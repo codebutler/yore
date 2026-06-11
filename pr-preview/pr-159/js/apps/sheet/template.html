@@ -1,0 +1,42 @@
+<template id="tpl-sheet">
+  <div class="sheet-body">
+    <div class="sheet-banner" hidden>Read only — this file lives on another machine.</div>
+    <cb-toolbar class="sheet-toolbar">
+      <span class="sheet-cellref"></span>
+      <span class="sheet-divider"></span>
+      <button class="sheet-btn" data-cmd="bold" data-tooltip="Bold"><span class="px-icon px-bold-solid"></span></button>
+      <button class="sheet-btn" data-cmd="italic" data-tooltip="Italic"><span class="px-icon px-italics-solid"></span></button>
+      <span class="sheet-divider"></span>
+      <button class="sheet-btn" data-cmd="alignLeft" data-tooltip="Align left"><span class="px-icon px-text-align-left"></span></button>
+      <button class="sheet-btn" data-cmd="alignCenter" data-tooltip="Align center"><span class="px-icon px-text-align-center"></span></button>
+      <button class="sheet-btn" data-cmd="alignRight" data-tooltip="Align right"><span class="px-icon px-text-align-right"></span></button>
+      <span class="sheet-divider"></span>
+      <button class="sheet-btn" data-fmt="number" data-tooltip="Number"><span class="px-icon px-hash"></span></button>
+      <button class="sheet-btn" data-fmt="currency" data-tooltip="Currency"><span class="px-icon px-dollar"></span></button>
+      <button class="sheet-btn" data-fmt="percent" data-tooltip="Percent"><span class="px-icon px-percent"></span></button>
+      <span class="sheet-divider"></span>
+      <button class="sheet-btn sheet-insert-row" data-tooltip="Insert row"><span class="px-icon px-add-row"></span></button>
+      <button class="sheet-btn sheet-insert-col" data-tooltip="Insert column"><span class="px-icon px-add-col"></span></button>
+      <button class="sheet-btn sheet-delete-row" data-tooltip="Delete row"><span class="px-icon px-delete-row"></span></button>
+      <button class="sheet-btn sheet-delete-col" data-tooltip="Delete column"><span class="px-icon px-delete-col"></span></button>
+      <span class="sheet-divider"></span>
+      <button class="sheet-btn sheet-fancytext-btn" data-tooltip="Insert FancyText"><span class="px-icon px-sparkles"></span></button>
+      <button class="sheet-btn sheet-clipart-btn" data-tooltip="Insert Clipart"><span class="px-icon px-image"></span></button>
+    </cb-toolbar>
+    <div class="sheet-formula-bar">
+      <span class="sheet-formula-label">fx</span>
+      <input class="sheet-formula-input" type="text" placeholder="" />
+    </div>
+    <div class="sheet-grid-wrap">
+      <div class="sheet-grid-scroller">
+        <table class="sheet-grid"><thead></thead><tbody></tbody></table>
+        <div class="sheet-overlay"></div>
+      </div>
+    </div>
+    <cb-statusbar class="sheet-status">
+      <span class="sheet-stat-summary"></span>
+      <span class="sheet-stat-path"></span>
+      <cb-share-status hidden></cb-share-status>
+    </cb-statusbar>
+  </div>
+</template>

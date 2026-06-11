@@ -56,14 +56,16 @@ export async function loadModel(modelId, onProgress) {
   // off the main thread — without this, big models freeze the desktop
   // UI during streaming and tool dispatch.
   model = webLLM(modelId, { worker: ensureWorker(), initProgressCallback: cb });
-  await model.getEngine({}, cb);
+  // getEngine/engine are typed private on WebLLMLanguageModel, but preloading
+  // the engine (and unloading it below) is the supported lifecycle hook.
+  await /** @type {any} */ (model).getEngine({}, cb);
   loadedModelId = modelId;
 }
 
 export async function unload() {
   if (!model) return;
   try {
-    await model.engine?.unload?.();
+    await /** @type {any} */ (model).engine?.unload?.();
   } catch (e) {
     console.warn("[butler] unload error", e);
   }

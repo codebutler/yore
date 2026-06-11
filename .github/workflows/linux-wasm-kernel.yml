@@ -98,4 +98,11 @@ jobs:
             suffix=" [VARIANT: without patches $DROP — diagnosis build, do not ship]"
           fi
           git commit -m "build(linux): vmlinux.wasm via CI kernel rebuild$suffix"
+          # The branch may have moved during the ~15 min build (sessions keep
+          # pushing); rebase our one artifact commit onto the current tip.
+          for attempt in 1 2 3; do
+            git push origin "HEAD:${{ github.ref_name }}" && exit 0
+            git fetch origin "${{ github.ref_name }}"
+            git rebase -X theirs "origin/${{ github.ref_name }}"
+          done
           git push origin "HEAD:${{ github.ref_name }}"

@@ -173,7 +173,8 @@ ensure_kernel_src() {
 			|| { echo "build.sh: kernel fetch/checkout failed after retries" >&2; exit 1; }
 	fi
 	# Layer our kernel patches, in order: 9P trans_cb, hvc multi-console, hvc
-	# winsize, single-CPU pin. All-or-nothing: per-patch reverse-checking is NOT
+	# winsize, single-CPU pin, 16K kernel stacks (#118). All-or-nothing:
+	# per-patch reverse-checking is NOT
 	# safe on a patched tree (0002/0003 overlap in hvc_wasm.c, so reversing 0002
 	# under 0003 fails and the loop would mis-apply) — instead, if the first patch
 	# forward-applies the tree is clean → apply all; otherwise it's already
@@ -197,11 +198,14 @@ configure_kernel() {
 	kernel_make "${VARIANT}_defconfig"
 	# Enable 9P + our host-callback transport, plus devtmpfs for /dev/hvcN (the
 	# multi-tty consoles), plus POSIX file locking (flock/fcntl — sqlite et al;
-	# the base tinyconfig has it off), on top of the known-good defconfig.
+	# the base tinyconfig has it off), plus the stack-end canary check (#118 —
+	# the wasm shadow stack has no guard page, see patches/0005), on top of the
+	# known-good defconfig.
 	"$KSRC/scripts/config" --file "$KBUILD/.config" \
 		--enable CONFIG_NET --enable CONFIG_NET_9P --enable CONFIG_NET_9P_CB --enable CONFIG_9P_FS \
 		--enable CONFIG_DEVTMPFS --enable CONFIG_DEVTMPFS_MOUNT \
-		--enable CONFIG_FILE_LOCKING
+		--enable CONFIG_FILE_LOCKING \
+		--enable CONFIG_SCHED_STACK_END_CHECK
 	kernel_make olddefconfig
 }
 
@@ -246,8 +250,12 @@ build_userspace() {
 	#        getty/login record console sessions, wall/who/w/last read them
 	#   0003 exact-arity set*id — musl's generic 3-arg __setxid invocation is a
 	#        typed-call signature mismatch on wasm → kernel trap ("Aiee" panic)
-	# Per-patch reverse-check is safe here because the three touch disjoint files
-	# (unlike the kernel set above).
+	#   0004 exact-arity misc — same trap class at every other short-arity site
+	#        the #137 audit found (2-arg fcntl incl. fopen-append's F_GETFL,
+	#        3-arg openat, 4-arg ppoll in pause(), 0-arg exit in __unmapself,
+	#        5-arg ptrace); scripts/linux-audit/syscall-arity.mjs must stay green
+	# Per-patch reverse-check is safe here because the patches touch disjoint
+	# files (unlike the kernel set above).
 	if [ ! -d "$LW_WORKSPACE/src/musl/.git" ]; then
 		"$SH" fetch-musl
 	fi

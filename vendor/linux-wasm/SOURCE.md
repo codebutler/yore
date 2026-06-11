@@ -64,13 +64,30 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   `numbers[].ns`) → in-kernel fault → `irqentry_nmi_enter()`+`make_task_dead()` →
   "Aiee, killing interrupt handler!" panic. This patch pins every user task to the
   boot CPU and drops the hot-plug, so the guest runs strictly single-CPU (the
-  well-exercised cooperative mode). A terminal needs no SMP parallelism. (A deep
-  residual reap race under synthetic extreme load — 8 terminals all hammering —
-  remains; tracked in our issue #118, not upstreamed.)
+  well-exercised cooperative mode). A terminal needs no SMP parallelism. (The
+  residual single-CPU panic under synthetic extreme load turned out to be a
+  stack overflow — see `patches/0005`.)
+- **`patches/0005-wasm-enlarge-kernel-stack.patch`** — fixes the #118 residual
+  panic (the rest of #108). The wasm arch gives each task a **one-page (4K)
+  kernel shadow stack** (`THREAD_SIZE_ORDER 0` — the `__stack_pointer` stack
+  holding address-taken locals) in plain linear memory with **no guard page**.
+  Deep kernel paths under heavy concurrent child-reaping (wait/release_task/
+  free_pid + signal delivery + poll frames) overrun 4K, and the overflow
+  silently corrupts whatever page precedes the stack — captured as a wild
+  `pid->numbers[].ns` whose top bytes were ASCII digits from a number-
+  formatting buffer; the later dereference faults and surfaces via the wasm
+  NMI path as "Aiee, killing interrupt handler!". The patch bumps
+  `THREAD_SIZE_ORDER` to 2 (16K stacks, like other 32-bit ports' 8–16K).
+  Verified with the repro (`scripts/linux-demo/stress8.mjs`, 8 consoles ×
+  120-iteration fork loops): 4K-stack kernel panics 3/3; 16K kernel survives
+  4/4 (plus 2/2 at 240 iterations).
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
   shells, plus `CONFIG_FILE_LOCKING` (flock/fcntl — sqlite et al; off in the base
-  tinyconfig). (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them
+  tinyconfig), plus `CONFIG_SCHED_STACK_END_CHECK` (#118 — any future stack
+  overflow BUGs loudly at the culprit in `schedule()` instead of silently
+  corrupting a neighbouring page; one canary compare per context switch).
+  (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them
   for reference.)
 - **`patches/musl/0001-clone-varargs-tls-ctid.patch`** — fixes musl's
   `clone()`/`__clone()` wrappers (the linux-wasm musl patch added them because
@@ -107,6 +124,22 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   The patch dispatches by `nr` with the exact argument count. Without it,
   *any* program that drops/sets credentials — `login`, `su`, `getty`+login,
   BusyBox suid-applet handling — panics the kernel on first use.
+- **`patches/musl/0004-misc-exact-syscall-arity.patch`** — the rest of the
+  short-arity syscall sites the #137 audit (`scripts/linux-audit/`) found:
+  same trap class as `0003` (wasm typed-call signature mismatch → "Aiee"
+  panic). Pads musl's 2-arg `fcntl` invocations to the kernel's 3-arg
+  `sys_fcntl64` — the hot one is `__fdopen`'s `F_GETFL`, which made **every
+  `fopen(…, "a")` panic the kernel** (confirmed in-guest:
+  `awk 'BEGIN{print "x" >> "/tmp/a"}'`); also `dup2(x,x)`, the
+  `fchmod`/`fchown`/`fchdir` EBADF probes, and `posix_spawn`'s dup2-onto-self
+  — plus 3-arg `openat` (`fchmodat` `AT_SYMLINK_NOFOLLOW` path), 4-arg
+  `ppoll` (`pause()`), 0-arg `exit` (`__unmapself`, detached-pthread exit),
+  and 5-arg `ptrace` (drop the SPARC-only `addr2`). `fork`'s 2-arg
+  `SYS_clone` is deliberately NOT padded: clone/exec/exit-family syscalls are
+  host-threaded (`ret_from_fork`/`__libc_clone_callback`), not plain typed
+  table dispatches, and fork is verified working — it's allowlisted in the
+  audit instead. Rebuilt into `initramfs.cpio.gz` via the
+  `linux-wasm-userspace` workflow (cached toolchain).
 - **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
   over 9P (`trans=cb`), seeds `/etc/passwd` + `/etc/group` + empty
   `/var/run/utmp` + `/var/log/wtmp`, writes an `/etc/inittab` running
@@ -134,9 +167,11 @@ driver support).
 Building the committed artifacts (2026-06-10; `vmlinux.wasm` rebuilt for the
 `patches/0004` single-CPU pin, the `patches/0001` per-connection `cid`, and
 `CONFIG_FILE_LOCKING`; `initramfs.cpio.gz` + the musl sysroot rebuilt
-2026-06-11 with all three `patches/musl/` patches — clone varargs/tls/ctid,
-file-backed utmp, exact-arity set*id — plus the getty/login/syslogd `pc-init`;
-kernel binary unchanged from main's) confirmed end-to-end:
+2026-06-11 — latest via the `linux-wasm-userspace` workflow on the cached
+toolchain — with all four `patches/musl/` patches: clone varargs/tls/ctid,
+file-backed utmp, exact-arity set*id, exact-arity misc (#137) — plus the
+getty/login/syslogd `pc-init`; kernel binary unchanged from main's) confirmed
+end-to-end:
 
 - the patched LLVM 18 builds from source;
 - `net/9p/trans_cb.o` **compiles** against the real Linux 7.0 9P API and is a
@@ -147,6 +182,13 @@ kernel binary unchanged from main's) confirmed end-to-end:
   wasm import section, alongside `wasm_driver_hvc_get`);
 - the `cb` transport (`MODULE_ALIAS_9P("cb")` → `9p-cb`) registers at boot;
 - BusyBox + musl + the `pc-init` initramfs build and package cleanly.
+
+- the `patches/musl/0004` rebuild is verified in-guest: the previously
+  kernel-killing `awk 'BEGIN{print "x" >> "/tmp/a"}'` (2-arg fcntl from
+  `fopen "a"`) now appends correctly; the wall/writes/threads suites pass;
+  and `scripts/linux-demo/applet-sweep.mjs` runs all 397 BusyBox applets in
+  one boot with **zero kernel panics** (the static audit
+  `scripts/linux-audit/syscall-arity.mjs` reports zero active mismatches).
 
 The JS↔kernel contract is additionally unit-tested headless end-to-end
 (`js/linux/ninep/*.test.js`), including the `wasm_driver_9p_request` marshalling.

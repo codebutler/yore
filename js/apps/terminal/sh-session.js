@@ -19,6 +19,24 @@ import { createVfsAdapter } from "./vfs-adapter.js";
 
 const enc = new TextEncoder();
 
+// Default cwd when the spawn bridge reports none (older sh.wasm, or a getcwd
+// failure in the guest). The bridge normally carries ash's live cwd (#143).
+const DEFAULT_CWD = "/Home";
+
+/** Resolve a possibly-relative path against `cwd`, collapsing `.`/`..` — the
+ * same normalization the JS shell uses (exec.js resolvePath). Redirect targets
+ * arrive relative to ash's cwd, but the host opens them by absolute VFS path. */
+function resolveAgainstCwd(cwd, p) {
+  const abs = p.startsWith("/") ? p : (cwd === "/" ? "" : cwd) + "/" + p;
+  const out = [];
+  for (const seg of abs.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") out.pop();
+    else out.push(seg);
+  }
+  return "/" + out.join("/");
+}
+
 // Applets that take over the screen (raw mode + alt-screen). For these the
 // terminal switches the line discipline to RAW so keystrokes reach the program
 // byte-for-byte, and passes the window size in COLUMNS/LINES (#91 item 3).
@@ -161,7 +179,10 @@ export async function openShSession(_opts = {}) {
   // The spawn callback: given argv from ash's cb.spawn, run the applet via the
   // worker-based bin runner. Stdio is wired to the terminal output (emitData).
   // M2c: stdin is routed from the terminal's LD while the applet is running.
-  async function spawnApplet(argv) {
+  // `cwd` is ash's live working directory (#143) — carried by the cb_spawn
+  // bridge so `cd` propagates to spawned externals (relative paths, bare `ls`).
+  async function spawnApplet(argv, cwd) {
+    const pwd = cwd || DEFAULT_CWD;
     // Full-screen TUIs (vi) need the tty in RAW mode — byte-for-byte keystrokes
     // (arrows, ESC, `:`) straight to the program, no echo/line-cooking. Restore
     // cooked mode on exit so the prompt + line editing come back. The window
@@ -172,8 +193,8 @@ export async function openShSession(_opts = {}) {
     // launch-time size, breaking resize-mid-edit reflow.
     const fullscreen = FULLSCREEN.has(argv[0]);
     const env = fullscreen
-      ? { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home", TERM: "xterm" }
-      : { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" };
+      ? { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd, TERM: "xterm" }
+      : { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd };
     if (fullscreen) {
       ld.setMode("raw");
       fullscreenForeground = true;
@@ -187,7 +208,7 @@ export async function openShSession(_opts = {}) {
         const ctx = {
           argv,
           env,
-          cwd: "/Home",
+          cwd: pwd,
           stdin: stdinPipe,
           stdout,
           stderr,
@@ -209,7 +230,8 @@ export async function openShSession(_opts = {}) {
   // M2b/M2c pipeline callback: run all stages serially with in-memory pipes.
   // The FIRST stage reads from the live terminal (M2c); later stages read the
   // previous stage's buffered output. stderr from every stage → terminal.
-  async function spawnPipeline(stages) {
+  async function spawnPipeline(stages, cwd) {
+    const pwd = cwd || DEFAULT_CWD;
     return withForeground(async (q) => {
       let inputBuf = /** @type {Uint8Array | null} */ (null); // null = live queue for stage 0
       let exitCode = 0;
@@ -250,8 +272,8 @@ export async function openShSession(_opts = {}) {
 
         const ctx = {
           argv,
-          env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
-          cwd: "/Home",
+          env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd },
+          cwd: pwd,
           stdin: stdinPipe,
           stdout,
           stderr,
@@ -285,7 +307,8 @@ export async function openShSession(_opts = {}) {
   //   op 1 = append (>>)            fd 0 = stdin
   //   op 2 = read (<)
   // We only handle fd 0/1/2.  Other fds fall back to plain spawnApplet.
-  async function spawnRedirect(argv, redirs) {
+  async function spawnRedirect(argv, redirs, cwd) {
+    const pwd = cwd || DEFAULT_CWD;
     return withForeground(async (q) => {
       // Build redirect streams for stdin (fd=0), stdout (fd=1), stderr (fd=2).
       // Unknown fds: ignore for now (fall back to terminal I/O).
@@ -293,7 +316,11 @@ export async function openShSession(_opts = {}) {
       let stdoutCollect = null; // {chunks, path, append}
       let stderrCollect = null; // {chunks, path, append}
 
-      for (const { fd, op, path } of redirs) {
+      // Redirect targets arrive relative to ash's cwd (#143); the host opens
+      // them by absolute VFS path, so resolve each against pwd first.
+      for (const r of redirs) {
+        const { fd, op } = r;
+        const path = resolveAgainstCwd(pwd, r.path);
         if (fd === 0 && op === 2) {
           // stdin from file
           let stdinContent = null;
@@ -335,8 +362,8 @@ export async function openShSession(_opts = {}) {
 
       const ctx = {
         argv,
-        env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
-        cwd: "/Home",
+        env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd },
+        cwd: pwd,
         stdin: stdinPipe,
         stdout,
         stderr,
@@ -399,7 +426,8 @@ export async function openShSession(_opts = {}) {
   // M3b: spawnCapture — run a single external command and capture its stdout.
   // Returns a Uint8Array of captured stdout bytes, or null if the command is
   // not an external applet (host can't run it).
-  async function spawnCapture(argv) {
+  async function spawnCapture(argv, cwd) {
+    const pwd = cwd || DEFAULT_CWD;
     const chunks = /** @type {Uint8Array[]} */ ([]);
     const stdout = {
       write: (/** @type {Uint8Array} */ b) =>
@@ -413,8 +441,8 @@ export async function openShSession(_opts = {}) {
     const stdinPipe = { read: () => Promise.resolve(null) }; // empty stdin for capture
     const ctx = {
       argv,
-      env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
-      cwd: "/Home",
+      env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd },
+      cwd: pwd,
       stdin: stdinPipe,
       stdout,
       stderr,

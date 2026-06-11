@@ -71,6 +71,7 @@ export const OP = {
   FORK_CAPTURE: 16, // FORK_RUN + capture the child's stdout ($(shell-code), M6)
   FORK_PIPELINE: 17, // N forkshell blocks, one per pipeline stage, host-piped (M6b)
   WRITE_STDOUT: 18, // blocking stdout write (fork children: backpressure + ^Z, #180)
+  POLL_STDIN_MS: 19, // timed "does stdin become readable within N ms?" (read -t, #182)
 };
 
 /** Default data region: 1 MiB — comfortably larger than any single fd_read
@@ -615,6 +616,21 @@ export class SyncVfsClient {
   }
 
   /**
+   * Timed stdin-readability wait (#182 item 3, `read -t N`): blocks up to
+   * `ms` milliseconds for the process's stdin to become readable. Returns
+   * 1 (readable / EOF) or 0 (timed out). ms=0 is an immediate probe.
+   * @param {number} ms
+   * @returns {number} 1 | 0
+   */
+  pollStdinMs(ms) {
+    encodeRequest(this._v, OP.POLL_STDIN_MS, { argLen: ms });
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    return decodeResponse(this._v).wrote;
+  }
+
+  /**
    * Blocking spawn: write the argbuf + argc into the SAB, hand off to the
    * servicer, wait for the exit code. Called from the cb.spawn wasm import in
    * the sh-worker (M2 #91 option B). Returns the exit code (0..255).
@@ -808,6 +824,7 @@ export class SyncVfsClient {
  *   forkCapture?: (block: Uint8Array) => Promise<{captured: Uint8Array, status: number}|null>,
  *   forkPipeline?: (blocks: Uint8Array[], bg: number) => Promise<number>,
  *   stdoutWrite?: (bytes: Uint8Array) => void | Promise<void>,
+ *   stdinReadable?: (ms: number) => Promise<boolean>,
  * }} [opts]  stdin chunk reader + spawn/pipeline/redirect/capture callbacks.
  *   `cwd` is ash's live working directory (#143) — it changes on `cd`, so the
  *   applet runs against the right directory instead of a hardcoded /Home.
@@ -829,6 +846,7 @@ export function createServicer(sab, vfs, opts = {}) {
   const doForkCapture = opts.forkCapture;
   const doForkPipeline = opts.forkPipeline;
   const doStdoutWrite = opts.stdoutWrite;
+  const doStdinReadable = opts.stdinReadable;
   let stdinBuf = /** @type {Uint8Array} */ (new Uint8Array(0)); // leftover from a chunk > size
   let stdinEof = false;
 
@@ -853,6 +871,14 @@ export function createServicer(sab, vfs, opts = {}) {
           served.set(stdinBuf.subarray(0, n));
           result = { bytes: served }; // empty ⇒ EOF
           stdinBuf = stdinBuf.subarray(n);
+          break;
+        }
+        case OP.POLL_STDIN_MS: {
+          // read -t (#182): wait up to argLen ms for stdin readability.
+          // Leftover buffered bytes / EOF answer immediately.
+          let ready = stdinBuf.length > 0 || stdinEof;
+          if (!ready && doStdinReadable) ready = await doStdinReadable(req.argLen);
+          result = { wrote: ready ? 1 : 0 };
           break;
         }
         case OP.POLL_STDIN: {

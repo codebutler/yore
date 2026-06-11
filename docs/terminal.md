@@ -1707,7 +1707,8 @@ The work spans these PRs off `main`:
 | **#167** | concurrent streaming pipelines in the ash tab (M5, #106 item 3) | ✅ shipped |
 | **#171** | shared desktop host-command registry — `open`/`quit` in the ash tab (#106 item 5, §23.6) | ✅ shipped |
 | M6 | **fork-without-exec via forkshell** — subshells, `$(shell-code)`, `&`, builtins in pipelines (#106 item 1, §23.4) | ✅ shipped |
-| M7 | **job control via deferred service** — `$!`/`jobs`/`wait`/`kill`, `^C`, `^Z`/`fg`/`bg`, blocking stdout (#180, §23.4) | ✅ shipped (traps ⏭) |
+| M7 | **job control via deferred service** — `$!`/`jobs`/`wait`/`kill`, `^C`, `^Z`/`fg`/`bg`, blocking stdout (#180, §23.4) | ✅ shipped |
+| M7b | **live signal/trap delivery** — SAB pending-signal cell → ash's own `signal_handler`/`dotrap` (#180, §23.4) | ✅ shipped |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -1938,13 +1939,29 @@ controls when a child *runs* simply by deciding when to service it:
   the desktop registry); **`wait`** is ash's builtin `waitcmd` delegated to
   the host through `cb_spawn` (ash's own jobtab is always empty here).
 
+**Signal/trap delivery (M7b, #180 part 3).** The SAB header carries a
+pending-signal cell (`I_SIGNAL`): the host `Atomics.store`s a signo into it
+at ANY time (`raiseSignal` — the one slot written outside the turn-taking
+protocol), and ash polls it with a non-blocking `cb.poll_signal` import (a
+plain shared-memory read, no futex round) at `evaltree` entry and in the
+`cmdloop`, feeding its OWN `signal_handler` → `dotrap()` machinery. So:
+- `^C` with no foreground job delivers SIGINT to the root shell itself — a
+  `trap '…' INT` handler runs, and an untrapped `^C` `raise_interrupt`s the
+  in-flight command — **`^C` breaks a busy loop running inside ash**.
+- `kill -INT %n` (and `-HUP`/`-USR1`/…) delivers to a job's shells via their
+  SAB cells; the job keeps running and its trap handlers fire. `-KILL`/`-TERM`
+  terminate the worker tree (no in-guest default-action machinery);
+  `-CONT` resumes a stopped job.
+- The `read` builtin's `poll()` shim peeks the cell (consume=0) and aborts
+  EINTR-style so a blocked `read` yields to the dispatcher.
+
 **What still stays out** (the honest residue):
-- ⛔ **Preempting a zero-syscall job**: a stage that computes forever without
-  reading, writing, or spawning can't be stopped by deferred service — only
-  `kill` (terminate) reaches it.
-- **`trap` delivery** (#180 part 3): handlers currently fire only at exit;
-  live delivery needs a pending-signal cell checked at ash's interruption
-  points + EINTR from blocking ops. Children clear traps per POSIX (M6).
+- ⛔ **Preempting a zero-syscall, zero-write loop in a CHILD worker**: the
+  root shell now takes ^C anywhere (evaltree polls every node), but a fork
+  child that neither syscalls nor writes is only reachable by `kill`.
+- `^C` to a foreground fork job terminates it rather than delivering SIGINT
+  to its traps (use `kill -INT %n` for delivery); signals queue one-deep
+  (the cell holds one signo — a second raise before the poll overwrites).
 - A `fg`'d job that was *started* in the background keeps its EOF stdin
   (there's no terminal queue to re-attach).
 - Process substitution (`<(…)`), heredocs over `PIPE_BUF` via `openhere`'s

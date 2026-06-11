@@ -200,6 +200,12 @@ instance. The state of play:
   workers). `jobs`/`fg`/`bg`/`kill` need no C at all (session host-commands).
   Fork children also run with BLOCKING stdout (`OP.WRITE_STDOUT` futex) so
   `^Z` can park a pure producer at its next write.
+- **Work now (M7b, #180)** — **live signal/trap delivery**: `cb.poll_signal`
+  (non-blocking shared-memory read of the SAB pending-signal cell) is polled
+  at `evaltree` entry and in `cmdloop`, feeding ash's own `signal_handler` →
+  `dotrap()`. `^C` aborts an in-shell busy loop / runs INT traps; `kill -INT`
+  reaches background jobs' traps. The `poll()` shim in `cb_spawn.c` peeks the
+  cell so a blocked `read` builtin yields EINTR-style.
 - **Work now (M6 ride-along)** — **the `read` builtin works**. ash polls fd 0
   before every byte (`shell_common.c`, even with no `-t`), and sh.wasm had no
   `poll()` — so `read` always bailed instantly. `cb_spawn.c` now defines a

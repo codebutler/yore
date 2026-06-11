@@ -108,6 +108,11 @@ self.onmessage = (e) => {
       const buf = new Uint8Array(wasmMemory.buffer, bufPtr, len).slice();
       return client.forkPipeline(buf, bg);
     },
+    // #180 trap delivery: non-blocking shared-memory read of the pending-
+    // signal cell (no futex round; the host Atomics.store's it at any time).
+    poll_signal(consume) {
+      return client.pollSignal(consume);
+    },
     fork_block(bufPtr, len) {
       if (!forkBlock) return -1;
       if (len === 0) return forkBlock.length;

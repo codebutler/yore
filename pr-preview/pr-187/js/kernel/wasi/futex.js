@@ -36,7 +36,7 @@ const dec = new TextDecoder();
 
 // ── SAB layout ───────────────────────────────────────────────────────────
 // Header: Int32Array control slots. Data: the bytes after the header.
-const HEADER_SLOTS = 8;
+const HEADER_SLOTS = 9;
 export const DATA_OFFSET = HEADER_SLOTS * 4; // bytes
 
 const I_TURN = 0; // whose turn: TURN_WORKER | TURN_SERVICER (the futex slot)
@@ -47,6 +47,7 @@ const I_RES_LEN = 4; // response payload byte length
 const I_ARG_OFF = 5; // op arg: read/write offset
 const I_ARG_LEN = 6; // op arg: read length / write data length / truncate size
 const I_WROTE = 7; // write result: bytes written
+const I_SIGNAL = 8; // pending-signal cell (#180): host stores a signo, guest polls
 
 const TURN_WORKER = 0;
 const TURN_SERVICER = 1;
@@ -75,6 +76,21 @@ export const OP = {
 /** Default data region: 1 MiB — comfortably larger than any single fd_read
  * chunk a WASI program issues. */
 const DEFAULT_DATA_BYTES = 1024 * 1024;
+
+/**
+ * Raise a signal on a shell process (#180 trap delivery): store the signo in
+ * the SAB's pending-signal cell. The guest polls it (cb.poll_signal — a plain
+ * shared-memory read, NO futex round) at evaltree/cmdloop boundaries and
+ * feeds ash's own signal_handler, so traps run and untrapped SIGINT aborts
+ * the in-flight command. Callable from the main thread at ANY time — this is
+ * the one slot written outside the turn-taking protocol (a lone Atomics.store
+ * into a cell only ever exchanged whole, so no torn state).
+ * @param {SharedArrayBuffer} sab
+ * @param {number} signo
+ */
+export function raiseSignal(sab, signo) {
+  Atomics.store(viewsOf(sab).ctrl, I_SIGNAL, signo | 0);
+}
 
 /** Allocate the shared buffer the worker and servicer both map. */
 export function createSab(dataBytes = DEFAULT_DATA_BYTES) {
@@ -678,6 +694,19 @@ export class SyncVfsClient {
     // before the next SAB round-trip overwrites data[]).
     const dataView = this._v.data.slice(0, capturedBytes);
     return { capturedBytes, dataView };
+  }
+
+  /**
+   * Non-blocking probe of the pending-signal cell (#180). consume=1 clears it
+   * (the evaltree/cmdloop dispatch sites), consume=0 peeks (the read
+   * builtin's poll shim, which must leave the signal for the dispatcher).
+   * @param {number} consume
+   * @returns {number} pending signo, or 0
+   */
+  pollSignal(consume) {
+    return consume
+      ? Atomics.exchange(this._v.ctrl, I_SIGNAL, 0)
+      : Atomics.load(this._v.ctrl, I_SIGNAL);
   }
 
   /**

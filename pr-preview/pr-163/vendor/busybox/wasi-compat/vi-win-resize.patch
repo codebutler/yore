@@ -1,0 +1,24 @@
+vi: force the status line redraw when the no-SIGWINCH resize path reflows (#119)
+
+On a no-signals host (WASI) a window resize is only ever noticed by refresh()'s
+FEATURE_VI_WIN_RESIZE re-query (the "since SIGWINCH won't have done it" branch).
+That branch reallocates the virtual screen and forces a full repaint, but —
+unlike the SIGWINCH handler's redraw(TRUE) — it never resets last_status_cksum,
+so the (unchanged) status line is not re-emitted and the repaint leaves the
+bottom row blank until the status text next changes. Mirror redraw(TRUE)'s
+forced status update. Applied to the busybox.wasm build only (vi.c is not
+compiled into sh.wasm).
+
+--- a/editors/vi.c
++++ b/editors/vi.c
+@@ -1007,6 +1007,10 @@
+ 			full_screen = TRUE;
+ 			// update screen memory since SIGWINCH won't have done it
+ 			new_screen(rows, columns);
++			// no-signals hosts (WASI) reach a resize only through this
++			// path; force the status line redraw the way the SIGWINCH
++			// handler's redraw(TRUE) would (#119)
++			last_status_cksum = 0;
+ 		}
+ #endif
+ 	}

@@ -11,7 +11,7 @@
 # this to rebuild (like vendor/doom, vendor/wren).
 #
 # ── Usage ─────────────────────────────────────────────────────────────────────
-#   build.sh [all|toolchain|kernel|userspace|initramfs|toolchain-key]
+#   build.sh [all|toolchain|kernel|userspace|initramfs|cxx|toolchain-key]
 #
 #   all (default)  — full build: toolchain + kernel + userspace + initramfs.
 #   toolchain      — just ensure the patched LLVM exists (download the cached
@@ -23,6 +23,12 @@
 #   initramfs      — repack initramfs.cpio.gz only (pc-init / inittab tweaks;
 #                    seconds, no compiler). Requires a prior userspace build in
 #                    the workspace ($LW_WORK).
+#   cxx            — C++ runtime for the GUEST (#139 Gate 0): libunwind +
+#                    libc++abi + libc++ static archives for wasm32-linux-musl,
+#                    built from the same pinned LLVM source against the musl
+#                    sysroot (built if missing). Installs to
+#                    $LW_WORK/ws/install/cxx-$VARIANT; nothing is committed —
+#                    guest programs (scripts/linux-demo/cbcpp/) link against it.
 #   toolchain-key  — print the toolchain cache asset name (used by CI).
 #
 # ── Toolchain cache (issue #129) ──────────────────────────────────────────────
@@ -278,6 +284,62 @@ build_userspace() {
 	cp "$LW_WORKSPACE/install/initramfs-$VARIANT/initramfs.cpio.gz" "$HERE/initramfs.cpio.gz"
 }
 
+# C++ runtime for the guest (#139 Gate 0) — libunwind + libc++abi + libc++ as
+# static, PIC archives for the wasm32-linux-musl ABI, from the SAME pinned LLVM
+# tree the toolchain builds from. Mirrors the cbhello recipe's compile flags
+# (PIC + atomics + bulk-memory + the manual __linux__ defines, since the real
+# triple is wasm32-unknown-unknown). Exceptions use wasm EH (-fwasm-exceptions
+# — the only unwinding model that exists on wasm; libunwind contributes the
+# _Unwind_* shims via __WASM_EXCEPTIONS__).
+build_cxx() {
+	local MUSL="$LW_WORKSPACE/install/musl-$VARIANT"
+	local KHDR="$LW_WORKSPACE/install/busybox-kernel-headers-$VARIANT"
+	if [ ! -f "$MUSL/lib/crt1.o" ] || [ ! -d "$KHDR/linux" ]; then
+		echo "build.sh: musl sysroot / kernel headers missing — building userspace first" >&2
+		ensure_kernel_headers
+		build_userspace
+	fi
+	local LLVMBIN="$LW_WORKSPACE/install/llvm/bin"
+	local SRC="$LW_WORKSPACE/src/llvm/runtimes"
+	local BUILD="$LW_WORKSPACE/build/cxx-$VARIANT"
+	local INST="$LW_WORKSPACE/install/cxx-$VARIANT"
+	local FLAGS="-fPIC --sysroot=$MUSL -isystem $KHDR -D__linux__ -D__unix__ -D__unix -matomics -mbulk-memory -fwasm-exceptions -O2"
+	mkdir -p "$BUILD"
+	cmake -G Ninja -S "$SRC" -B "$BUILD" \
+		-DCMAKE_BUILD_TYPE=Release \
+		"-DCMAKE_INSTALL_PREFIX=$INST" \
+		-DCMAKE_SYSTEM_NAME=Linux \
+		-DCMAKE_SYSTEM_PROCESSOR=wasm32 \
+		"-DCMAKE_C_COMPILER=$LLVMBIN/clang" \
+		"-DCMAKE_CXX_COMPILER=$LLVMBIN/clang++" \
+		"-DCMAKE_AR=$LLVMBIN/llvm-ar" \
+		"-DCMAKE_RANLIB=$LLVMBIN/llvm-ranlib" \
+		-DCMAKE_C_COMPILER_TARGET=wasm32-unknown-unknown \
+		-DCMAKE_CXX_COMPILER_TARGET=wasm32-unknown-unknown \
+		"-DCMAKE_C_FLAGS=$FLAGS" \
+		"-DCMAKE_CXX_FLAGS=$FLAGS" \
+		-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+		-DLLVM_ENABLE_RUNTIMES="libunwind;libcxxabi;libcxx" \
+		-DLIBUNWIND_ENABLE_SHARED=OFF \
+		-DLIBUNWIND_ENABLE_STATIC=ON \
+		-DLIBUNWIND_USE_COMPILER_RT=ON \
+		-DLIBCXXABI_ENABLE_SHARED=OFF \
+		-DLIBCXXABI_ENABLE_STATIC=ON \
+		-DLIBCXXABI_USE_COMPILER_RT=ON \
+		-DLIBCXXABI_USE_LLVM_UNWINDER=ON \
+		-DLIBCXXABI_ENABLE_THREADS=ON \
+		-DLIBCXX_ENABLE_SHARED=OFF \
+		-DLIBCXX_ENABLE_STATIC=ON \
+		-DLIBCXX_USE_COMPILER_RT=ON \
+		-DLIBCXX_CXX_ABI=libcxxabi \
+		-DLIBCXX_HAS_MUSL_LIBC=ON \
+		-DLIBCXX_ENABLE_THREADS=ON \
+		-DLIBCXX_INCLUDE_BENCHMARKS=OFF \
+		-DLIBCXX_INCLUDE_TESTS=OFF
+	cmake --build "$BUILD" -j"$JOBS"
+	cmake --install "$BUILD"
+}
+
 repack_initramfs() {
 	ensure_harness
 	if [ ! -d "$LW_WORKSPACE/install/busybox-$VARIANT" ] && [ ! -d "$LW_WORKSPACE/build/busybox-$VARIANT" ]; then
@@ -309,6 +371,11 @@ case "$CMD" in
 		build_userspace
 		echo "Built: vendor/linux-wasm/initramfs.cpio.gz (variant=$VARIANT)"
 		;;
+	cxx)
+		ensure_llvm
+		build_cxx
+		echo "Built: \$LW_WORK/ws/install/cxx-$VARIANT (libunwind+libc++abi+libc++ for wasm32-linux-musl)"
+		;;
 	initramfs)
 		repack_initramfs
 		echo "Repacked: vendor/linux-wasm/initramfs.cpio.gz (variant=$VARIANT)"
@@ -320,7 +387,7 @@ case "$CMD" in
 		echo "Built: vendor/linux-wasm/{vmlinux.wasm,initramfs.cpio.gz} (variant=$VARIANT)"
 		;;
 	*)
-		echo "usage: build.sh [all|toolchain|kernel|userspace|initramfs|toolchain-key]" >&2
+		echo "usage: build.sh [all|toolchain|kernel|userspace|initramfs|cxx|toolchain-key]" >&2
 		exit 2
 		;;
 esac

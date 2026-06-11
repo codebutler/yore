@@ -19,7 +19,13 @@ const enc = new TextEncoder();
 // arg as a string ("0","2","7","8","10","11","52",…) and `payload` is
 // everything after the first ";" (UTF-8 decoded). Returns a stateful scan(bytes)
 // closure; one per terminal so the cross-chunk state doesn't bleed between tabs.
-export function createOscScanner(handler) {
+//
+// `onBell` (optional) fires for each BEL byte OUTSIDE an OSC sequence — i.e. a
+// real audible bell, not the BEL that terminates an OSC. The ghostty wrapper
+// needs this because ghostty-web's own bell event fires on ANY 0x07 in a write
+// chunk, so the shell's BEL-terminated title/cwd reports would ring it at
+// every prompt (beep + flash the moment the terminal opens).
+export function createOscScanner(handler, onBell) {
   let state = 0; // 0 normal · 1 after ESC · 2 in payload · 3 ESC inside payload (maybe ST)
   let buf = [];
   const flush = () => {
@@ -31,8 +37,10 @@ export function createOscScanner(handler) {
   return function scan(bytes) {
     for (let k = 0; k < bytes.length; k++) {
       const b = bytes[k];
-      if (state === 0) state = b === 0x1b ? 1 : 0;
-      else if (state === 1) {
+      if (state === 0) {
+        if (b === 0x1b) state = 1;
+        else if (b === 0x07) onBell?.();
+      } else if (state === 1) {
         state = b === 0x5d ? 2 : 0;
         if (state === 2) buf = [];
       } else if (state === 2) {

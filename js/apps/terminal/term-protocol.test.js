@@ -6,6 +6,7 @@ import { test, expect } from "bun:test";
 import {
   parseSimpleNotification,
   createKittyNotifications,
+  createOscScanner,
   pathFromOsc7,
   textFromOsc52,
 } from "./term-protocol.js";
@@ -86,6 +87,69 @@ test("kitty notifications don't bleed across identifiers", () => {
   k("i=b:p=body", "B"); // different id completes independently
   k("i=a:p=body:d=1", "A2");
   expect(got).toEqual([{ body: "B" }, { body: "AA2" }]);
+});
+
+// ── createOscScanner bell discrimination ────────────────────────────────────
+// The BEL that *terminates* an OSC must not ring the bell; only a bare BEL in
+// the output stream is audible. (Regression: the shell's per-prompt OSC 0/7
+// title+cwd reports made the terminal beep+flash the moment it opened.)
+const bytes = (s) => new TextEncoder().encode(s);
+
+test("BEL terminating an OSC does not ring the bell", () => {
+  const oscs = [];
+  let bells = 0;
+  const scan = createOscScanner(
+    (code, payload) => oscs.push([code, payload]),
+    () => bells++,
+  );
+  scan(bytes("\x1b]0;~/projects\x07\x1b]7;file:///Home\x07"));
+  expect(oscs).toEqual([
+    ["0", "~/projects"],
+    ["7", "file:///Home"],
+  ]);
+  expect(bells).toBe(0);
+});
+
+test("bare BEL rings the bell, once per BEL", () => {
+  let bells = 0;
+  const scan = createOscScanner(
+    () => {},
+    () => bells++,
+  );
+  scan(bytes("before\x07after\x07"));
+  expect(bells).toBe(2);
+});
+
+test("bell discrimination holds across chunk splits mid-OSC", () => {
+  const oscs = [];
+  let bells = 0;
+  const scan = createOscScanner(
+    (code, payload) => oscs.push([code, payload]),
+    () => bells++,
+  );
+  scan(bytes("\x1b]0;tit"));
+  scan(bytes("le\x07\x07")); // first BEL ends the OSC, second is a real bell
+  expect(oscs).toEqual([["0", "title"]]);
+  expect(bells).toBe(1);
+});
+
+test("ST-terminated OSC plus bare BEL", () => {
+  const oscs = [];
+  let bells = 0;
+  const scan = createOscScanner(
+    (code, payload) => oscs.push([code, payload]),
+    () => bells++,
+  );
+  scan(bytes("\x1b]2;hi\x1b\\\x07"));
+  expect(oscs).toEqual([["2", "hi"]]);
+  expect(bells).toBe(1);
+});
+
+test("scanner without an onBell callback ignores bare BEL", () => {
+  const oscs = [];
+  const scan = createOscScanner((code, payload) => oscs.push([code, payload]));
+  scan(bytes("\x07\x1b]0;t\x07"));
+  expect(oscs).toEqual([["0", "t"]]);
 });
 
 // guard the untouched helpers still behave (no regression from the edit)

@@ -412,7 +412,9 @@ async function bootEngineWhenReady(mode) {
   if (mode === "join") extraArgs = ["-connect", "1", "-wss", "ws://router/"];
 
   const { bootEngine } = await import("./engine.js");
-  await bootEngine({ canvas, stage, extraArgs });
+  // User WADs from /Home/Games only in single-player — netplay peers
+  // must agree on game data, so MP always boots the shareware WAD.
+  await bootEngine({ canvas, stage, extraArgs, useUserWads: mode === "sp" });
   stage.setAttribute("data-engine", "ready");
   // The picker button that fired this still owns focus from the click
   // event. Once boot is done + the placeholder hides, deliberately pull

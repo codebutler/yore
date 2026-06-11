@@ -193,6 +193,13 @@ instance. The state of play:
   queues). Subshells, `$(anything)`, builtins-in-pipelines, and backgrounded
   compounds all work; see docs/terminal.md §23.4 for design + residue
   (signals/job control are still #106 item 2).
+- **Work now (M7, #180)** — **job control hooks**: bg `cb.fork_run`/
+  `cb.fork_pipeline` return the host pid and the patch stores it in
+  `backgndpid` (`$!`); `waitcmd` delegates to the host job table via
+  `cb_spawn` (ash's own jobtab is always empty — fork children are host-side
+  workers). `jobs`/`fg`/`bg`/`kill` need no C at all (session host-commands).
+  Fork children also run with BLOCKING stdout (`OP.WRITE_STDOUT` futex) so
+  `^Z` can park a pure producer at its next write.
 - **Work now (M6 ride-along)** — **the `read` builtin works**. ash polls fd 0
   before every byte (`shell_common.c`, even with no `-t`), and sh.wasm had no
   `poll()` — so `read` always bailed instantly. `cb_spawn.c` now defines a

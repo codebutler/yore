@@ -84,7 +84,25 @@
  /* ============ Hash table sizes. Configurable. */
  
  #define VTABSIZE 39
-@@ -6610,132 +6687,27 @@
+@@ -4648,6 +4725,17 @@
+ 	struct job *job;
+ 	int retval;
+ 	struct job *jp;
++
++	/* cb forkshell (#180): fork children are host-side workers tracked in a
++	 * HOST job table — ash's own jobtab is always empty here, so the stock
++	 * dowait/waitpid path can only fail. Delegate to the host's `wait`
++	 * session command through the spawn bridge (blocks until the job(s)
++	 * exit, returns the exit status). */
++	{
++		extern int cb_spawn(char **xargv);
++		return cb_spawn(argv);
++	}
++
+ #if BASH_WAIT_N
+ 	int status;
+ 	char one = nextopt("n");
+@@ -6610,132 +6698,27 @@
  		goto out;
  	}
  
@@ -236,7 +254,7 @@
  
   out:
  	TRACE(("evalbackcmd done: fd=%d buf=0x%x nleft=%d jp=0x%x\n",
-@@ -9013,6 +8985,9 @@
+@@ -9013,6 +8996,9 @@
  /*static int funcstringsize;    // size of strings in node */
  static void *funcblock;         /* block to allocate function from */
  static char *funcstring_end;    /* end of block to allocate strings from */
@@ -246,7 +264,7 @@
  
  static const uint8_t nodesize[N_NUMBER] ALIGN1 = {
  	[NCMD     ] = SHELL_ALIGN(sizeof(struct ncmd)),
-@@ -9145,14 +9120,33 @@
+@@ -9145,14 +9131,33 @@
  }
  
  static char *
@@ -281,7 +299,7 @@
  static struct nodelist *
  copynodelist(struct nodelist *lp)
  {
-@@ -9164,6 +9158,7 @@
+@@ -9164,6 +9169,7 @@
  		*lpp = funcblock;
  		funcblock = (char *) funcblock + SHELL_ALIGN(sizeof(struct nodelist));
  		(*lpp)->n = copynode(lp->n);
@@ -289,7 +307,7 @@
  		lp = lp->next;
  		lpp = &(*lpp)->next;
  	}
-@@ -9187,10 +9182,12 @@
+@@ -9187,10 +9193,12 @@
  		new->ncmd.args = copynode(n->ncmd.args);
  		new->ncmd.assign = copynode(n->ncmd.assign);
  		new->ncmd.linno = n->ncmd.linno;
@@ -302,7 +320,7 @@
  		break;
  	case NREDIR:
  	case NBACKGND:
-@@ -9198,6 +9195,7 @@
+@@ -9198,6 +9206,7 @@
  		new->nredir.redirect = copynode(n->nredir.redirect);
  		new->nredir.n = copynode(n->nredir.n);
  		new->nredir.linno = n->nredir.linno;
@@ -310,7 +328,7 @@
  		break;
  	case NAND:
  	case NOR:
-@@ -9206,37 +9204,44 @@
+@@ -9206,37 +9215,44 @@
  	case NUNTIL:
  		new->nbinary.ch2 = copynode(n->nbinary.ch2);
  		new->nbinary.ch1 = copynode(n->nbinary.ch1);
@@ -355,7 +373,7 @@
  		break;
  	case NTO:
  #if BASH_REDIR_OUTPUT
-@@ -9249,6 +9254,7 @@
+@@ -9249,6 +9265,7 @@
  		new->nfile.fname = copynode(n->nfile.fname);
  		new->nfile.fd = n->nfile.fd;
  		new->nfile.next = copynode(n->nfile.next);
@@ -363,7 +381,7 @@
  		break;
  	case NTOFD:
  	case NFROMFD:
-@@ -9256,15 +9262,18 @@
+@@ -9256,15 +9273,18 @@
  		new->ndup.dupfd = n->ndup.dupfd;
  		new->ndup.fd = n->ndup.fd;
  		new->ndup.next = copynode(n->ndup.next);
@@ -382,7 +400,7 @@
  		break;
  	};
  	new->type = n->type;
-@@ -9668,34 +9677,32 @@
+@@ -9668,34 +9688,36 @@
  static int
  evalsubshell(union node *n, int flags)
  {
@@ -428,12 +446,16 @@
 +	fs.flags = flags;
 +	fs.mode = backgnd;
 +	status = forkshell_run(&fs, backgnd);
-+	if (backgnd)
++	if (backgnd) {
++		/* host returns the child's pid for `$!` / jobs (#180) */
++		if (status > 0)
++			backgndpid = status;
 +		status = 0;
++	}
  	INT_ON;
  	return status;
  }
-@@ -9877,51 +9884,19 @@
+@@ -9877,51 +9899,23 @@
  		}
  	}
  
@@ -486,16 +508,19 @@
 -	if (n->npipe.pipe_backgnd == 0) {
 -		status = waitforjob(jp);
 -		TRACE(("evalpipe:  job done exit status %d\n", status));
--	}
 +	status = forkshell_pipeline(n, flags);
-+	if (n->npipe.pipe_backgnd)
++	if (n->npipe.pipe_backgnd) {
++		/* host returns the job's pid for `$!` / jobs (#180) */
++		if (status > 0)
++			backgndpid = status;
 +		status = 0;
+ 	}
  	INT_ON;
 +	(void)jp; (void)prevfd; (void)pip;
  
  	return status;
  }
-@@ -14920,6 +14895,14 @@
+@@ -14920,6 +14914,14 @@
  #endif
  	INIT_G_cmdtable();
  
@@ -510,7 +535,7 @@
  #if PROFILE
  	monitor(4, etext, profile_buf, sizeof(profile_buf), 50);
  #endif
-@@ -15086,3 +15069,725 @@
+@@ -15086,3 +15088,725 @@
   * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
   * SUCH DAMAGE.
   */

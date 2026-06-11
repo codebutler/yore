@@ -2031,11 +2031,17 @@ readline in front of ash:
   delivered to ash's signal cell (traps, M7b) and `^Z` is dropped (no
   foreground job). The `read` builtin at top level reads through the same
   readline (cosmetic quirk: a `$ ` prompt paints before the answer line).
-- `js/apps/terminal/index.js`: ghostty/xterm tab kinds now open
-  `openShSession`; the JS shell remains as the "js" tab kind (Ghostty
-  renderer). `openShSession` honors `cwd` (Filer's "open terminal here").
-  The `#!/bin/sh` droplet / cross-app-scripting seam (§11–12) still runs the
-  JS shell's executor — unchanged by the tab default.
+- `js/apps/terminal/index.js`: tabs carry independent `{renderer, shell}`
+  axes (the coupled "kind" is gone). The "+" button opens a tab with the
+  saved defaults immediately; RIGHT-clicking it opens a settings menu with
+  two radio groups (renderer: Ghostty/xterm.js, shell: ash/JS shell) that
+  persist in localStorage (`cb.term.defaults`). Picking a radio keeps the
+  menu open — `js/menu.js` grew opt-in `keepOpen`/`radioGroup` item flags
+  for exactly this (the pick updates `is-current` across the group in
+  place). Ctrl/⌘+T also opens a defaults tab. `openShSession` honors `cwd`
+  (Filer's "open terminal here"). The `#!/bin/sh` droplet /
+  cross-app-scripting seam (§11–12) still runs the JS shell's executor —
+  unchanged by the tab default.
 
 ### 23.5 Full-screen TUIs — `vi` and raw mode (#91 item 3)
 

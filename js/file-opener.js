@@ -32,6 +32,7 @@ import { stat as vfsStat, resolveAlias } from "./vfs/index.js";
 import { alertDialog } from "./dialog.js";
 import { appHandlesAsSecondary } from "./file-handlers.js";
 import { ARCHIVE_EXTS } from "./apps/archiver/manifest.js";
+import { ROM_EXTS } from "./apps/retro/manifest.js";
 
 function appForType(type) {
   for (const [id, app] of Object.entries(APPS)) {
@@ -62,6 +63,8 @@ function defaultAppFor(entry) {
     // extracts them. Matched on the trailing extension.
     const lower = fileName.toLowerCase();
     if (ARCHIVE_EXTS.some((ext) => lower.endsWith("." + ext))) return "archiver";
+    // Console ROMs (.nes/.sfc/.gb/.gba/…) → Retro, the multi-system emulator.
+    if (ROM_EXTS.some((ext) => lower.endsWith("." + ext))) return "retro";
     return null;
   }
   if (entry.creator && APPS[entry.creator]) return entry.creator;

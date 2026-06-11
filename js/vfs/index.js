@@ -1014,6 +1014,7 @@ export async function init() {
   await ensureFolder("/Home/Documents", { icon: appFolderIcon("px-file-text") });
   await ensureFolder("/Home/Music");
   await ensureFolder("/Home/Movies");
+  await ensureFolder("/Home/Games", { icon: appFolderIcon("px-gamepad") });
   await ensureFolder("/Home/Shared", { icon: appFolderIcon("px-users") });
   await ensureFolder("/Home/Trash", { icon: "px-trash" });
   // /Home/Library — system-owned umbrella for app data the user doesn't

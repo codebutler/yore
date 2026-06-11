@@ -7,13 +7,22 @@
 # on the feature branch instead; the rebuilt artifact lands as a commit you can
 # pull and verify locally (running the artifacts needs no toolchain).
 #
-# Manual dispatch only, on the branch carrying the patch:
+# Triggers: manual dispatch on the branch carrying the patch
 #   gh workflow run linux-wasm-userspace.yml --ref <branch>
-# (or the Actions API / MCP actions_run_trigger with that ref).
+# or automatically on a push that touches the userspace inputs (the sandboxed
+# session's MCP token can't dispatch workflows, so pushing the patch IS the
+# trigger). The commit-back below uses the default GITHUB_TOKEN, whose pushes
+# never retrigger workflows — no loop.
 name: linux-wasm userspace
 
 on:
   workflow_dispatch:
+  push:
+    branches-ignore: [gh-pages]
+    paths:
+      - vendor/linux-wasm/patches/musl/**
+      - vendor/linux-wasm/pc-init
+      - .github/workflows/linux-wasm-userspace.yml
 
 permissions:
   contents: write

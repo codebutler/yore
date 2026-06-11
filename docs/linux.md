@@ -11,8 +11,10 @@
 > **Last updated:** 2026-06-11 (+ build/test-cycle speedups #129) · added the
 > **Known guest gaps** section + the **`scripts/linux-audit/` syscall-arity
 > audit** and **`applet-sweep.mjs`** runtime detector (#137); the audit found a
-> confirmed live panic — stdio append mode (`fopen "a"`) issues a 2-arg `fcntl`
-> against the kernel's 3-arg `sys_fcntl64`. · **landed:** the #74 V2 vertical slice
+> confirmed live panic — stdio append mode (`fopen "a"`) issued a 2-arg `fcntl`
+> against the kernel's 3-arg `sys_fcntl64` — **fixed by `patches/musl/0004`**
+> (initramfs rebuilt via the new `linux-wasm-userspace` workflow on the #129
+> toolchain cache). · **landed:** the #74 V2 vertical slice
 > (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
 > (#105) + **TIOCSWINSZ** resize (stacked) + the **#108 fix for realistic use**
 > (kernel `patches/0004` forces single-CPU; an extreme-concurrency residual stays
@@ -425,15 +427,17 @@ threaded through the host (not the plain typed table), so e.g. `fork`'s 2-arg
 `SYS_clone` is **safe** despite a 5-arg `sys_clone` — confirm a static finding
 with a real boot (`PROBE_CMDS=… bun scripts/linux-demo/probe.mjs`).
 
-Open findings (from the arity audit, against the committed artifacts):
+Audit findings against the 2026-06-11 artifacts — **all fixed by
+`patches/musl/0004-misc-exact-syscall-arity.patch`** (initramfs rebuilt via
+the `linux-wasm-userspace` workflow). Kept for the record:
 
 | Site | musl→kernel | Reach | Status |
 |---|---|---|---|
-| `fcntl@2` → `sys_fcntl64` (3) | 2 vs 3 | **stdio append mode** (`fopen "a"` / `__fdopen` `F_GETFL`/`F_SETFL`), `dup2(x,x)`, `fchmod`/`fchown`/`fchdir`, `posix_spawn` dup2 | **CONFIRMED PANIC** — `awk 'BEGIN{print "x" >> "/tmp/a"}'` kills the kernel. Highest priority. Fix: pad the musl sites to 3 args (à la `0003`). |
-| `openat@3` → `sys_openat` (4) | 3 vs 4 | `fchmodat` with `AT_SYMLINK_NOFOLLOW` only | candidate — not yet hit in-guest (BusyBox `chmod` takes the 3-arg `fchmodat` fast path, which matches) |
-| `ppoll@4` → `sys_ppoll` (5) | 4 vs 5 | `pause()` (no `SYS_pause` on wasm → `ppoll(0,0,0,0)`) | candidate — any program calling `pause()` |
-| `exit@0` → `sys_exit` (1) | 0 vs 1 | **detached** pthread self-unmap (`__unmapself`; normal thread exit uses the 1-arg form) | candidate — relevant to the Phase E threads work |
-| `ptrace@5` → `sys_ptrace` (4) | 5 vs 4 | `ptrace()` callers (no BusyBox `strace`) | candidate — low reach |
+| `fcntl@2` → `sys_fcntl64` (3) | 2 vs 3 | **stdio append mode** (`fopen "a"` / `__fdopen` `F_GETFL`/`F_SETFL`), `dup2(x,x)`, `fchmod`/`fchown`/`fchdir`, `posix_spawn` dup2 | was a **confirmed panic** — `awk 'BEGIN{print "x" >> "/tmp/a"}'` killed the kernel; fixed (padded to 3 args) |
+| `openat@3` → `sys_openat` (4) | 3 vs 4 | `fchmodat` with `AT_SYMLINK_NOFOLLOW` only | fixed (BusyBox `chmod` takes the 3-arg `fchmodat` fast path, which already matched) |
+| `ppoll@4` → `sys_ppoll` (5) | 4 vs 5 | `pause()` (no `SYS_pause` on wasm → `ppoll(0,0,0,0)`) | fixed |
+| `exit@0` → `sys_exit` (1) | 0 vs 1 | **detached** pthread self-unmap (`__unmapself`; normal thread exit uses the 1-arg form) | fixed — was relevant to the Phase E threads work |
+| `ptrace@5` → `sys_ptrace` (4) | 5 vs 4 | `ptrace()` callers (no BusyBox `strace`) | fixed (dropped the SPARC-only 5th arg) |
 
 Cross-class (compiled out now, so `-ENOSYS` today — but a **latent panic** the
 moment the `CONFIG` is enabled *without* also fixing the musl arity):

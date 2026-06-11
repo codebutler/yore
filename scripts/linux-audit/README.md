@@ -67,10 +67,16 @@ A trap shows as `Kernel panic … Aiee` with a `function signature mismatch` at
 runs the whole BusyBox applet set this way in one boot (the runtime companion
 to this static audit).
 
-## Known current finding
+## Findings record
 
-`fcntl@2` is a **confirmed, reachable** panic: musl's stdio append mode
-(`fopen(…, "a")` / `__fdopen`'s `F_GETFL`/`F_SETFL`) and several other sites
-issue a 2-arg `fcntl` against the kernel's 3-arg `sys_fcntl64`. Repro:
-`awk 'BEGIN{print "x" >> "/tmp/a"}'` panics the kernel. See `docs/linux.md`
-→ "Known guest gaps".
+The first run of this audit (2026-06-11) found 5 active mismatches — including
+a **confirmed, reachable** panic: musl's stdio append mode (`fopen(…, "a")` /
+`__fdopen`'s `F_GETFL`/`F_SETFL`) issued a 2-arg `fcntl` against the kernel's
+3-arg `sys_fcntl64`; `awk 'BEGIN{print "x" >> "/tmp/a"}'` panicked the kernel.
+All five are fixed by `vendor/linux-wasm/patches/musl/0004` (rebuilt into the
+initramfs via the `linux-wasm-userspace` workflow), so a clean tree now audits
+to **zero active mismatches**. Two COND_SYSCALL-gated
+mismatches (`membarrier@2`, `fanotify_mark@6`) remain flagged: ENOSYS today,
+panic if their CONFIG is enabled without fixing the musl side (`fanotify_mark`
+also needs a `sys_wasm32_*` split for its raw u64 mask). Details in
+`docs/linux.md` → "Known guest gaps".

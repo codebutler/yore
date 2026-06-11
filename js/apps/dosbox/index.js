@@ -8,6 +8,14 @@
 // FS.trackingDelegate — see engine.js). Drop a game folder into
 // /Home/Library/DOS via Filer and it's just there; saves persist.
 //
+// The mirror is two-way live: while a persistent session runs, a
+// vfs.subscribe on /Home/Library/DOS pushes external (Filer-side) changes
+// into the live C: drive too, so files dropped/renamed/deleted in Filer
+// appear in DOS without a reboot. Echoes are suppressed in both directions
+// (selfEcho for our own VFS writes; tracking suppression in engine.js for
+// inbound MEMFS writes). See docs/dosbox-fs.md for why this stays a mirror
+// rather than a true synchronous VFS passthrough driver (#115).
+//
 // Opened on a DOS program (.exe/.com/.bat) via file-opener.js it instead
 // (re)boots a *transient* C: with just that file mounted and runs it —
 // no write-through, so one-off programs don't pollute the persistent drive.
@@ -24,7 +32,7 @@ const styleSheet = importCss(import.meta.url, "./style.css");
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { readBlob, list, stat, mkdir, write, remove } from "../../vfs/index.js";
+import { readBlob, list, stat, mkdir, write, remove, subscribe } from "../../vfs/index.js";
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
@@ -37,6 +45,13 @@ export function create() {
   const pendingWrites = new Set();
   const pendingDeletes = new Set();
   let flushTimer = null;
+
+  // Inbound sync state (VFS → live C:). selfEcho holds VFS paths we are
+  // mutating ourselves so the subscription ignores their notifications.
+  let unsubInbound = null;
+  const inboundPending = new Set();
+  let inboundTimer = null;
+  const selfEcho = new Set();
 
   function win() {
     return getSingletonWindow("dosbox");
@@ -90,6 +105,7 @@ export function create() {
     if (!stage || !canvas) return;
 
     const engine = await import("./engine.js");
+    removeInboundSync();
     if (engine.getInstance()) {
       // Flush the outgoing session's pending writes before it's torn down.
       if (persistent) await persistCaptured(await capturePending());
@@ -103,6 +119,7 @@ export function create() {
 
     try {
       await engine.bootEngine({ canvas, program, mount });
+      if (persistent) installInboundSync();
       stage.setAttribute("data-state", "ready");
       w.setTitle?.(label ? "DOSBox — " + label : "DOSBox");
       queueMicrotask(() => canvas.focus({ preventScroll: true }));
@@ -171,6 +188,7 @@ export function create() {
 
   async function onQuit() {
     const engine = await import("./engine.js").catch(() => null);
+    removeInboundSync();
     // Capture pending writes while the FS is still alive, then tear down.
     const cap = persistent && engine ? await capturePending() : null;
     try {
@@ -257,21 +275,30 @@ export function create() {
   }
 
   // Apply a captured job to the VFS. All paths are confined to DOS_DIR.
+  // Each mutation's VFS path sits in selfEcho for its duration so the
+  // inbound subscription (which fires synchronously inside write/remove)
+  // doesn't loop our own changes back onto C:.
   async function persistCaptured({ writes, deletes }) {
     for (const { rel, bytes } of writes) {
       if (!bytes) continue; // gone since capture — a delete will cover it
       await ensureParents(rel);
       const blob = new Blob([bytes], { type: "application/octet-stream" });
-      await write(DOS_DIR + "/" + rel, {
+      const vp = DOS_DIR + "/" + rel;
+      selfEcho.add(vp);
+      await write(vp, {
         type: "file",
         blob,
         mime: "application/octet-stream",
         size: blob.size,
         origName: rel.split("/").pop(),
       }).catch((e) => console.warn("[dosbox] persist write:", rel, e));
+      selfEcho.delete(vp);
     }
     for (const rel of deletes) {
-      await remove(DOS_DIR + "/" + rel).catch(() => {}); // may already be gone
+      const vp = DOS_DIR + "/" + rel;
+      selfEcho.add(vp);
+      await remove(vp).catch(() => {}); // may already be gone
+      selfEcho.delete(vp);
     }
   }
 
@@ -281,7 +308,107 @@ export function create() {
     let cur = DOS_DIR;
     for (const seg of parts) {
       cur += "/" + seg;
+      selfEcho.add(cur);
       await ensureDir(cur);
+      selfEcho.delete(cur);
+    }
+  }
+
+  // ── Inbound sync: VFS folder → live C: ──────────────────────────────
+  // While a persistent session runs, external changes under DOS_DIR
+  // (Filer drops, renames, deletes) are mirrored into the live MEMFS so
+  // DOS sees them without a reboot. Notifications are coalesced per path
+  // and applied on the same debounce as the outbound flush.
+
+  function installInboundSync() {
+    removeInboundSync();
+    unsubInbound = subscribe(DOS_DIR, (evt) => {
+      const p = evt?.path;
+      if (!p || p === DOS_DIR || selfEcho.has(p)) return;
+      inboundPending.add(p);
+      if (!inboundTimer) inboundTimer = setTimeout(applyInbound, FLUSH_MS);
+    });
+  }
+
+  function removeInboundSync() {
+    unsubInbound?.();
+    unsubInbound = null;
+    inboundPending.clear();
+    if (inboundTimer) {
+      clearTimeout(inboundTimer);
+      inboundTimer = null;
+    }
+  }
+
+  async function applyInbound() {
+    inboundTimer = null;
+    const engine = await import("./engine.js");
+    if (!persistent || !engine.getInstance()) {
+      inboundPending.clear();
+      return;
+    }
+    const paths = [...inboundPending];
+    inboundPending.clear();
+    let changed = false;
+    for (const p of paths) {
+      const rel = p.slice(DOS_DIR.length + 1);
+      if (!rel) continue;
+      const entry = await stat(p).catch(() => null);
+      if (!entry) {
+        engine.removeCPath(rel); // deleted or moved away
+        changed = true;
+      } else if (entry.type === "folder") {
+        // A folder moved/created here may carry children that never get
+        // their own notifications — seed the whole subtree (byte-compare
+        // makes re-seeding an existing tree a no-op).
+        changed = (await seedSubtree(engine, p, rel)) || changed;
+      } else {
+        changed = (await seedFile(engine, p, rel)) || changed;
+      }
+    }
+    // DOSBox caches the mounted drive's directory listing; without a rescan
+    // the new files exist in MEMFS but DIR/open can't see them.
+    if (changed) engine.rescanDrive();
+  }
+
+  // Write one VFS file onto the live C:, skipping when bytes already match.
+  // Returns true when C: was actually mutated.
+  async function seedFile(engine, vfsPath, rel) {
+    let bytes;
+    try {
+      bytes = new Uint8Array(await (await readBlob(vfsPath)).arrayBuffer());
+    } catch {
+      return false; // unreadable — leave C: as-is
+    }
+    const cur = engine.readCFile(rel);
+    if (cur && cur.length === bytes.length && cur.every((b, i) => b === bytes[i])) return false;
+    engine.writeCFile(rel, bytes);
+    return true;
+  }
+
+  async function seedSubtree(engine, vfsPath, rel) {
+    let changed = !cDirExists(engine, rel); // newly created dir is itself a change
+    engine.mkdirC(rel);
+    let entries = [];
+    try {
+      entries = await list(vfsPath);
+    } catch {
+      return changed;
+    }
+    for (const e of entries) {
+      const childRel = rel + "/" + e.name;
+      if (e.type === "folder") changed = (await seedSubtree(engine, e.path, childRel)) || changed;
+      else changed = (await seedFile(engine, e.path, childRel)) || changed;
+    }
+    return changed;
+  }
+
+  function cDirExists(engine, rel) {
+    try {
+      engine.getInstance()?.emFs?.stat("/" + rel);
+      return true;
+    } catch {
+      return false;
     }
   }
 

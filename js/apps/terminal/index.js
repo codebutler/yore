@@ -76,7 +76,7 @@ busOn(TOPIC_BEFORE_CLOSE, (win) => {
 // synchronous alternative. Both expose the identical renderer duplex, so the
 // app/session below are renderer-agnostic.
 async function makeRenderer(kind) {
-  if (kind === "ghostty") {
+  if (kind === "ghostty" || kind === "js") {
     const { createGhosttyRenderer } = await import("./renderer-ghostty.js");
     return createGhosttyRenderer();
   }
@@ -232,7 +232,16 @@ function wireTerminal(win, root, sessionFactory) {
       `<span class="term-tab-label">${n}</span>` +
       `<button class="term-tab-close" tabindex="-1" aria-label="Close tab">` +
       `<span class="px-icon px-close"></span></button>`;
-    tooltip(tabEl, kind === "ghostty" ? "Ghostty" : kind === "ash" ? "ash (sh.wasm)" : "xterm.js");
+    tooltip(
+      tabEl,
+      kind === "js"
+        ? "JS shell (Ghostty)"
+        : kind === "ghostty"
+          ? "ash (Ghostty)"
+          : kind === "ash"
+            ? "ash (xterm.js)"
+            : "ash (xterm.js)",
+    );
     tabsEl.appendChild(tabEl);
     tabEl.querySelector(".term-tab-close").addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -332,9 +341,11 @@ function wireTerminal(win, root, sessionFactory) {
 
     try {
       // A custom sessionFactory (the Linux app's openLinuxSession, via openWith)
-      // overrides the tab-kind selection; otherwise xterm/ghostty run the JS
-      // shell and ash runs sh.wasm.
-      const openFn = sessionFactory || (kind === "ash" ? openShSession : openSession);
+      // overrides the tab-kind selection; otherwise ash (sh.wasm) is the
+      // DEFAULT shell on every renderer (§10.0 decision reversed after
+      // forkshell/job-control/traps landed — docs/terminal.md §23.7), and
+      // the JS shell remains available as the "js" tab kind.
+      const openFn = sessionFactory || (kind === "js" ? openSession : openShSession);
       const session = await openFn({
         winsize: { cols: renderer.cols(), rows: renderer.rows() },
         cwd,
@@ -376,9 +387,9 @@ function wireTerminal(win, root, sessionFactory) {
           action: () => newTab("xterm", { cwd: activeCwd() }),
         },
         {
-          label: "New Tab (ash / sh.wasm)",
+          label: "New Tab (JS shell)",
           icon: "px-terminal",
-          action: () => newTab("ash", { cwd: activeCwd() }),
+          action: () => newTab("js", { cwd: activeCwd() }),
         },
       ],
     });

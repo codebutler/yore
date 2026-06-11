@@ -687,7 +687,16 @@ wasm program can't block-and-yield on the main thread), so any *wasm* shell
 that blocks in `cb_waitpid` or on the REPL's `read(0)` needs it regardless of
 whose syscalls it calls.
 
-**Which is why the JS shell wins (decision).** The fork-without-exec problem is
+**[2026-06-11 UPDATE — decision REVERSED, §23.7]: ash (sh.wasm) is now the
+terminal's default shell.** Everything below was true when written, and the
+fork-without-exec analysis is why M6 took the forkshell route — but forkshell
+(§23.4), job control + traps (M7), heredocs (M8), and the host-command
+registry (§23.6) eliminated every *correctness* argument, and §23.7 closed
+the UX gap (the JS shell's readline now fronts ash). The JS shell remains
+available as the "JS shell" tab kind and still owns the `#!/bin/sh` droplet
+seam (§11–12). Original analysis kept for the record:
+
+**Which is why the JS shell wins (decision — since reversed, see above).** The fork-without-exec problem is
 *exactly what a JS shell doesn't have*: it holds shell state in JS, runs
 subshells / `$()` / control flow as JS, and only ever **spawns the leaf
 external commands** (the real coreutils) via the same `cb_spawn`. So it gets
@@ -1711,6 +1720,7 @@ The work spans these PRs off `main`:
 | M7b | **live signal/trap delivery** — SAB pending-signal cell → ash's own `signal_handler`/`dotrap` (#180, §23.4) | ✅ shipped |
 | M8 | **heredocs** (`cb.here_fd` in-memory fd + op-3 external stdin) + **/dev/null** adapter view (#182 items 1–2) | ✅ shipped |
 | M9 | **truthful isatty** for pipeline/capture stages + **real `read -t`** (timed futex poll) + boot smoke + CI rebuild gate (#181, #182 items 3/5) | ✅ shipped |
+| M10 | **ash is the DEFAULT shell** — JS-shell readline fronts ash; §10.0 reversed (§23.7) | ✅ shipped |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -1997,6 +2007,35 @@ plain shared-memory read, no futex round) at `evaltree` entry and in the
 
 The §10.0 default-shell decision is now a *preference* question (desktop
 reach, maintenance weight) rather than a correctness wall.
+
+### 23.7 ash as the default shell (M10) — §10.0 reversed
+
+With forkshell (§23.4), job control + signal delivery (M7), heredocs (M8),
+and desktop reach via the host-command registry (§23.6), the JS shell's
+remaining advantage was the *prompt UX*: its readline (history, ^R, Tab
+completion, kill/yank, PS2 multi-line — §10.7). M10 reuses that exact
+readline in front of ash:
+
+- `sh-session.js` constructs the same `createReadline` the JS shell uses.
+  ash's own PS1 is silenced (`env PS1=""` — note ash then flushes
+  zero-length prompt writes; both `emitData` and the ghostty renderer guard
+  len-0, whose ring buffer faults on them). The prompt is **armed when ash
+  blocks on stdin** (the OP.READ_STDIN servicer callback), so it paints
+  after command output, never mid-run.
+- Multi-line continuation uses the JS parser's `tryParse` completeness check
+  (close enough to ash's grammar; ash re-parses the submitted text anyway).
+  Completion candidates = applets + host commands + job commands + a static
+  ash-builtin list.
+- Input routing: raw mode (vi) and foreground applets/jobs keep the
+  line-discipline path; at the prompt readline owns the bytes — `^C` is also
+  delivered to ash's signal cell (traps, M7b) and `^Z` is dropped (no
+  foreground job). The `read` builtin at top level reads through the same
+  readline (cosmetic quirk: a `$ ` prompt paints before the answer line).
+- `js/apps/terminal/index.js`: ghostty/xterm tab kinds now open
+  `openShSession`; the JS shell remains as the "js" tab kind (Ghostty
+  renderer). `openShSession` honors `cwd` (Filer's "open terminal here").
+  The `#!/bin/sh` droplet / cross-app-scripting seam (§11–12) still runs the
+  JS shell's executor — unchanged by the tab default.
 
 ### 23.5 Full-screen TUIs — `vi` and raw mode (#91 item 3)
 

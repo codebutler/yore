@@ -130,9 +130,15 @@ export async function openShSession(_opts = {}) {
     const chunks = /** @type {Uint8Array[]} */ ([]);
     let isEof = false;
     let waiter = /** @type {((v: Uint8Array | null) => void) | null} */ (null);
+    /** Non-consuming readability waiters (read -t, #182). */
+    const peekWaiters = /** @type {Array<() => void>} */ ([]);
 
+    function notifyPeek() {
+      for (const w of peekWaiters.splice(0)) w();
+    }
     function push(bytes) {
       if (isEof) return;
+      notifyPeek();
       if (waiter) {
         const resolve = waiter;
         waiter = null;
@@ -144,6 +150,7 @@ export async function openShSession(_opts = {}) {
     function eof() {
       if (isEof) return;
       isEof = true;
+      notifyPeek();
       if (waiter) {
         const resolve = waiter;
         waiter = null;
@@ -157,7 +164,19 @@ export async function openShSession(_opts = {}) {
         waiter = resolve;
       });
     }
-    return { push, eof, read };
+    /** Wait up to `ms` for data/EOF WITHOUT consuming. true = readable. */
+    function waitReadable(ms) {
+      if (chunks.length || isEof) return Promise.resolve(true);
+      if (ms <= 0) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        const t = setTimeout(() => resolve(false), ms);
+        peekWaiters.push(() => {
+          clearTimeout(t);
+          resolve(true);
+        });
+      });
+    }
+    return { push, eof, read, waitReadable };
   }
 
   // Ash's stdin queue — receives terminal input when no applet is running.
@@ -826,7 +845,7 @@ export async function openShSession(_opts = {}) {
     // get here (the M2b fast path dispatches them as plain applets).
     async function forkPipeline(blocks, bg) {
       const exec = async (
-        /** @type {{ read: () => Promise<Uint8Array|null> } | null} */ q,
+        /** @type {ReturnType<typeof makeSinkQueue> | null} */ q,
         /** @type {Job | null} */ job,
       ) => {
         const pipes = blocks.slice(0, -1).map(() => makeSinkQueue());
@@ -834,6 +853,12 @@ export async function openShSession(_opts = {}) {
         const runs = blocks.map((block, i) => {
           const isLast = i === blocks.length - 1;
           const stageStdin = i === 0 ? (q ? () => q.read() : eofRead) : () => pipes[i - 1].read();
+          const stageReadable =
+            i === 0
+              ? q
+                ? (/** @type {number} */ ms) => q.waitReadable(ms)
+                : undefined
+              : (/** @type {number} */ ms) => pipes[i - 1].waitReadable(ms);
           const stageEmit = isLast
             ? bg
               ? emitData
@@ -843,6 +868,7 @@ export async function openShSession(_opts = {}) {
           return runForkChild(block, {
             emit: stageEmit,
             stdinRead: stageStdin,
+            stdinReadable: stageReadable,
             job,
             tty: isLast ? (bg ? true : tty) : false, // mid-pipeline = pipe (#182)
             onSpawn: (kill) => {
@@ -862,7 +888,14 @@ export async function openShSession(_opts = {}) {
         void exec(null, job).then((c) => jobDone(job, c));
         return job.pid;
       }
-      if (!interactive) return exec(stdinRead ? { read: stdinRead } : null, null);
+      if (!interactive) {
+        return exec(
+          stdinRead
+            ? /** @type {any} */ ({ read: stdinRead, waitReadable: () => Promise.resolve(true) })
+            : null,
+          null,
+        );
+      }
       const job = createJob("pipeline");
       const q = makeSinkQueue();
       job.stdinQueue = q;
@@ -894,10 +927,14 @@ export async function openShSession(_opts = {}) {
    *           terminal?: boolean,
    *           job?: Job | null,
    *           tty?: boolean,
+   *           stdinReadable?: (ms: number) => Promise<boolean>,
    *           onSpawn?: (kill: () => void) => void }} opts
    * @returns {Promise<number>}
    */
-  function runForkChild(block, { emit, stdinRead, terminal, job, tty = true, onSpawn }) {
+  function runForkChild(
+    block,
+    { emit, stdinRead, terminal, job, tty = true, stdinReadable, onSpawn },
+  ) {
     return new Promise((resolve) => {
       const childSab = createSab();
       // Job suspension gate (#180): while the job is stopped, defer emits and
@@ -911,6 +948,7 @@ export async function openShSession(_opts = {}) {
       const env = makeSpawnEnv(gatedEmit, terminal ? null : stdinRead, tty);
       const childServicer = createServicer(childSab, adapter.sync, {
         stdin: stdinRead,
+        stdinReadable, // read -t in fork children (#182)
         ...env,
         stdoutWrite: (b) => gatedEmit(b),
       });
@@ -964,6 +1002,7 @@ export async function openShSession(_opts = {}) {
   const rootEnv = makeSpawnEnv(emitData, null);
   const servicer = createServicer(sab, adapter.sync, {
     stdin: () => ashQueue.read(),
+    stdinReadable: (ms) => ashQueue.waitReadable(ms), // read -t (#182)
     ...rootEnv,
   });
 

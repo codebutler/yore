@@ -116,6 +116,10 @@ self.onmessage = (e) => {
     poll_signal(consume) {
       return client.pollSignal(consume);
     },
+    // #182 item 3: read -t — timed stdin-readability wait over the futex.
+    poll_stdin_ms(ms) {
+      return client.pollStdinMs(ms);
+    },
     // #182 item 1: heredocs. Insert an in-memory byte Fd into the LIVE WASI
     // fd table and return its index — ash's openhere() dup2s it onto the
     // target fd. No pipe, no temp file, no host round-trip.

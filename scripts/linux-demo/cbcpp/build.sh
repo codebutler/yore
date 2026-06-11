@@ -47,6 +47,7 @@ die() { printf '\033[1;31m[cbcpp]\033[0m %s\n' "$*" >&2; exit 1; }
   "$HERE/cbcpp.cpp" -o "$HERE/cbcpp.wasm" \
   -nostdlib++ -L"$CXXRT/lib" -lc++ -lc++abi -lunwind \
   -Wl,-shared -Wl,-Bsymbolic \
+  -Wl,-y,_Znwm -Wl,-y,_ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEE3putEc -Wl,-y,__cxa_throw \
   -Wl,-no-gc-sections -Wl,--no-merge-data-segments -Wl,--no-entry \
   -Wl,--export-all -Wl,--import-memory -Wl,--shared-memory \
   -Wl,--max-memory=4294967296 -Wl,--import-undefined -Wl,--import-table
@@ -98,9 +99,9 @@ then
   echo "[cbcpp] import-surface check FAILED — archive diagnostics:" >&2
   for lib in "$CXXRT/lib/libc++.a" "$CXXRT/lib/libc++abi.a" "$CXXRT/lib/libunwind.a"; do
     echo "== $lib ==" >&2
-    "$REAL_LLVM/llvm-ar" t "$lib" 2>&1 | head -5 >&2
-    "$REAL_LLVM/llvm-nm" "$lib" 2>&1 | grep -E ' (T|D) ' | head -5 >&2
-    "$REAL_LLVM/llvm-nm" "$lib" 2>&1 | grep -m2 '_Znwm\|basic_ostream' >&2 || true
+    nm_out="$("$REAL_LLVM/llvm-nm" "$lib" 2>&1 || true)"
+    echo "$nm_out" | grep -c ' T _ZNSt3__1' >&2 || true
+    echo "$nm_out" | grep ' _Znwm$\|basic_ostream.*3putEc$\|__cxa_throw$' | head -5 >&2 || true
   done
   exit 1
 fi

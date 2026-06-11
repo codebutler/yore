@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs";
 import { encodeNar, filesToNode } from "../../js/linux/nar.js";
 import { narHash } from "../../js/linux/nix-substitute.js";
 import { nixBase32Encode } from "../../js/linux/nix-base32.js";
+import { fingerprint } from "../../js/linux/nix-signature.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
@@ -44,20 +45,37 @@ const nar = encodeNar(filesToNode({ "bin/cbhello": prog }, (p) => p.startsWith("
 const xz = await xzCompress(nar);
 const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", nar));
 const storeDir = nixBase32Encode(digest.subarray(0, 20)) + "-cbhello-1.0";
+const storePath = "/nix/store/" + storeDir;
 const url = "nar/" + storeDir + ".nar.xz";
+const narHashStr = await narHash(nar);
+
+// Sign the narinfo with a throwaway Ed25519 key — exactly as a binary cache
+// signs its paths. The page pins the matching public key and the substituter
+// must verify the Sig before trusting the path (the full trusted-cache model).
+const kp = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+const pub = btoa(
+  String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey))),
+);
+const keyName = "cb-demo-1";
+const fp = fingerprint({ storePath, narHash: narHashStr, narSize: nar.length, references: [] });
+const sigBytes = new Uint8Array(
+  await crypto.subtle.sign({ name: "Ed25519" }, kp.privateKey, new TextEncoder().encode(fp)),
+);
+const trustedKey = keyName + ":" + pub;
 const narinfo =
   [
-    "StorePath: /nix/store/" + storeDir,
+    "StorePath: " + storePath,
     "URL: " + url,
     "Compression: xz",
     "FileHash: " + (await narHash(xz)),
     "FileSize: " + xz.length,
-    "NarHash: " + (await narHash(nar)),
+    "NarHash: " + narHashStr,
     "NarSize: " + nar.length,
     "References: ",
+    "Sig: " + keyName + ":" + btoa(String.fromCharCode(...sigBytes)),
   ].join("\n") + "\n";
-const fixture = { storeDir, url, narinfo, xzB64: Buffer.from(xz).toString("base64") };
-console.log(`[substitute-xz] NAR ${nar.length} B → xz ${xz.length} B; store ${storeDir}`);
+const fixture = { storeDir, url, narinfo, xzB64: Buffer.from(xz).toString("base64"), trustedKey };
+console.log(`[substitute-xz] NAR ${nar.length} B → xz ${xz.length} B; signed; store ${storeDir}`);
 
 const port = Number(process.env.PORT || 8210);
 const server = spawn("python3", ["dev-server.py", String(port)], { cwd: root, stdio: "ignore" });
@@ -120,7 +138,7 @@ if (!booted) {
 }
 
 const sub = await page.evaluate(() => window.__substituted);
-const storePath = sub.storePath;
+// storePath (declared above) is the same value the page resolved (sub.storePath).
 console.log("[substitute-xz] substituted from xz:", sub.xzBytes, "B compressed →", storePath);
 const run = async (cmd, ms = 4500) => {
   await send(cmd + "\n");
@@ -149,6 +167,7 @@ check(
   sub.compression === "xz" && sub.xzBytes > 0,
   "served as Compression: xz (real binary-cache wire format)",
 );
+check(sub.signed === true, "narinfo Sig verified under the pinned Ed25519 trusted key");
 check(sub.count === 1, "substituter realized the closure from the xz cache");
 check(exit(/\bM_NIX=(\d+)/) === "0", "xz-substituted /nix store mounts over 9P");
 check(/-rwxr-xr-x\s.*cbhello/.test(b), "decompressed binary is present + executable over 9P");

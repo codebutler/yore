@@ -22,14 +22,13 @@
 // `opts.decompressors` ({ [Compression value]: async bytes=>bytes }). `none` is
 // built in; `xz` is provided by js/linux/nix-decompress.js (wrapping the
 // vendored liblzma-wasm), injected at the call site so this module stays a pure
-// leaf (headless under `bun test`, no wasm). Integrity is verified on BOTH ends:
-// `FileHash`/`FileSize` over the downloaded (compressed) file, then `NarHash`/
-// `NarSize` over the decompressed NAR — what makes pulling from an untrusted
-// cache safe.
+// leaf (headless under `bun test`, no wasm). Trust is verified on THREE legs:
+// `Sig:` (a pinned trusted key vouched for the narinfo — opt-in via
+// `opts.trustedKeys`, js/linux/nix-signature.js), `FileHash`/`FileSize` (the
+// download is intact), and `NarHash`/`NarSize` (the unpacked NAR matches) —
+// what makes pulling from an untrusted cache safe.
 //
 // Scope (boundaries still explicit):
-//   - Signature (`Sig:`) verification is not done — trust is "whoever serves the
-//     cache". Ed25519 narinfo-sig checking is the next integrity layer.
 //   - Only `none` + `xz` decompressors ship; zstd/bzip2 slot in by adding an
 //     entry to the injected decompressor map.
 //   - The realized files feed nix-store.js's `createNixStoreFromPaths`, which
@@ -38,6 +37,7 @@
 
 import { decodeNar, nodeToFiles } from "./nar.js";
 import { nixBase32Encode } from "./nix-base32.js";
+import { verifyNarInfoSig } from "./nix-signature.js";
 
 /**
  * SHA-256 of bytes as a Nix `sha256:<nixbase32>` hash string. Used for both
@@ -65,7 +65,7 @@ export function storeHash(pathOrName) {
  * @param {string} text
  * @returns {{ storePath:string, url:string, compression:string, narHash:string,
  *   narSize:number, references:string[], deriver:string, fileHash:string,
- *   fileSize:number, sig:string }}
+ *   fileSize:number, sigs:string[] }}
  */
 export function parseNarInfo(text) {
   const info = {
@@ -78,7 +78,7 @@ export function parseNarInfo(text) {
     deriver: "",
     fileHash: "",
     fileSize: 0,
-    sig: "",
+    /** @type {string[]} */ sigs: [], // a narinfo may carry several Sig: lines
   };
   for (const line of text.split("\n")) {
     const i = line.indexOf(":");
@@ -114,7 +114,7 @@ export function parseNarInfo(text) {
         info.fileSize = Number(val) || 0;
         break;
       case "Sig":
-        info.sig = val;
+        info.sigs.push(val);
         break;
       default:
         break; // ignore unknown keys (CA, etc.)
@@ -129,7 +129,10 @@ export function parseNarInfo(text) {
  *   narInfo(h:string):Promise<string|null>,
  *   fetchNar(url:string):Promise<Uint8Array>,
  * }} BinaryCache
- * @typedef {{ decompressors?: Record<string, (b:Uint8Array)=>Promise<Uint8Array>> }} SubstituteOpts
+ * @typedef {{
+ *   decompressors?: Record<string, (b:Uint8Array)=>Promise<Uint8Array>>,
+ *   trustedKeys?: string[],
+ * }} SubstituteOpts
  */
 
 /**
@@ -139,7 +142,8 @@ export function parseNarInfo(text) {
  * @param {string} hash the 32-char store-path hash
  * @param {BinaryCache} cache
  * @param {SubstituteOpts} [opts] `decompressors` maps a `Compression` value to a
- *   decoder; `none` is built in, inject `xz` (js/linux/nix-decompress.js) etc.
+ *   decoder (`none` built in, inject `xz`); `trustedKeys` (`<name>:<base64
+ *   pubkey>`), when non-empty, require a valid narinfo `Sig:` from one of them.
  * @returns {Promise<{ storePath:string, dir:string, files:Record<string,Uint8Array>, references:string[], narHash:string }>}
  */
 export async function substitutePath(hash, cache, opts = {}) {
@@ -147,6 +151,20 @@ export async function substitutePath(hash, cache, opts = {}) {
   const text = await cache.narInfo(hash);
   if (!text) throw new Error("substitute: " + hash + " is not in the cache");
   const info = parseNarInfo(text);
+
+  // 0. If trusted keys are pinned, require a valid signature over the narinfo
+  //    BEFORE downloading anything — a cache we don't trust gets no further.
+  if (opts.trustedKeys && opts.trustedKeys.length) {
+    if (!(await verifyNarInfoSig(info, opts.trustedKeys))) {
+      throw new Error(
+        "substitute: no trusted signature for " +
+          info.storePath +
+          " (signatures: " +
+          (info.sigs.join(", ") || "none") +
+          ")",
+      );
+    }
+  }
 
   // 1. Verify the downloaded (possibly compressed) file before trusting it.
   const fileBytes = await cache.fetchNar(info.url);

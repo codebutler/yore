@@ -41,13 +41,16 @@
         async fetchNar(u) { if (u !== fx.url) throw new Error("cache 404: " + u); return xzBytes; },
       };
 
-      // Substitute with the xz decompressor injected. Throws if FileHash (over
-      // the .xz) or NarHash (over the decompressed NAR) fails — clean boot ⇒ both
-      // passed and liblzma-wasm decompressed it correctly.
-      const entries = await substituteClosure("/nix/store/" + fx.storeDir, cache, { decompressors });
+      // Substitute with the xz decompressor injected AND the cache's public key
+      // pinned as trusted. Throws if the narinfo Sig doesn't verify under that
+      // key, or if FileHash (over the .xz) / NarHash (over the decompressed NAR)
+      // fails — so a clean boot ⇒ signature trusted, integrity intact, and
+      // liblzma-wasm decompressed it correctly.
+      const trustedKeys = fx.trustedKey ? [fx.trustedKey] : [];
+      const entries = await substituteClosure("/nix/store/" + fx.storeDir, cache, { decompressors, trustedKeys });
       const nixStore = createNixStoreFromPaths(entries);
       window.__nixStorePath = nixStore.storePaths[0];
-      window.__substituted = { storePath: nixStore.storePaths[0], compression: "xz", xzBytes: xzBytes.length, count: entries.length };
+      window.__substituted = { storePath: nixStore.storePaths[0], compression: "xz", xzBytes: xzBytes.length, count: entries.length, signed: trustedKeys.length > 0 };
 
       const vfs = MemVfs.from({ Home: { "hello.txt": "Hello from pc's VFS!\n" } });
       const lx = await bootLinux({ vfs, nixStore });

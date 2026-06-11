@@ -10,6 +10,7 @@ import {
   substitutePath,
   substituteClosure,
 } from "./nix-substitute.js";
+import { fingerprint } from "./nix-signature.js";
 
 const b = (s) => new TextEncoder().encode(s);
 const str = (u8) => new TextDecoder().decode(u8);
@@ -53,6 +54,25 @@ function makeCache(pkgs) {
 
 const HASH_A = "00000000000000000000000000000001";
 const HASH_B = "00000000000000000000000000000002";
+
+// Ed25519 signing helpers for the trusted-key tests.
+async function makeKey(name) {
+  const kp = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const pub = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
+  return { name, kp, trusted: name + ":" + btoa(String.fromCharCode(...pub)) };
+}
+async function signPkg(pkg, key) {
+  const info = parseNarInfo(pkg.info);
+  const sig = new Uint8Array(
+    await crypto.subtle.sign(
+      { name: "Ed25519" },
+      key.kp.privateKey,
+      new TextEncoder().encode(fingerprint(info)),
+    ),
+  );
+  const token = key.name + ":" + btoa(String.fromCharCode(...sig));
+  return { ...pkg, info: pkg.info.trimEnd() + "\nSig: " + token + "\n" };
+}
 
 describe("nix-substitute", () => {
   test("narHash is sha256:<52 nixbase32 chars> and deterministic", async () => {
@@ -190,5 +210,38 @@ describe("nix-substitute", () => {
     expect(dirs).toEqual([HASH_A + "-appa-1.0", HASH_B + "-libb-1.0"]);
     const appEntry = closure.find((e) => e.dir.includes("appa"));
     expect(str(appEntry.files["bin/appa"])).toBe("\0asm-APP");
+  });
+
+  test("a trusted signature lets substitution proceed", async () => {
+    const key = await makeKey("cb-cache-1");
+    const pkg = await signPkg(
+      await makePkg(HASH_A + "-cbhello-1.0", { "bin/cbhello": b("\0asm-PROG") }),
+      key,
+    );
+    const out = await substitutePath(HASH_A, makeCache([pkg]), { trustedKeys: [key.trusted] });
+    expect(str(out.files["bin/cbhello"])).toBe("\0asm-PROG");
+  });
+
+  test("an unsigned path is rejected when trustedKeys are pinned", async () => {
+    const pkg = await makePkg(HASH_A + "-foo", { "bin/foo": b("x") }); // no Sig
+    const key = await makeKey("cb-cache-1");
+    await expect(
+      substitutePath(HASH_A, makeCache([pkg]), { trustedKeys: [key.trusted] }),
+    ).rejects.toThrow(/no trusted signature/);
+  });
+
+  test("a path signed by an untrusted key is rejected", async () => {
+    const signer = await makeKey("cb-cache-1");
+    const pinned = await makeKey("cb-cache-1"); // same name, different key
+    const pkg = await signPkg(await makePkg(HASH_A + "-foo", { "bin/foo": b("x") }), signer);
+    await expect(
+      substitutePath(HASH_A, makeCache([pkg]), { trustedKeys: [pinned.trusted] }),
+    ).rejects.toThrow(/no trusted signature/);
+  });
+
+  test("without trustedKeys, signatures aren't required (back-compat)", async () => {
+    const pkg = await makePkg(HASH_A + "-foo", { "bin/foo": b("x") }); // unsigned
+    const out = await substitutePath(HASH_A, makeCache([pkg])); // no trustedKeys
+    expect(out.dir).toBe(HASH_A + "-foo");
   });
 });

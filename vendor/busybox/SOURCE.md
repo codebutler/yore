@@ -212,6 +212,15 @@ instance. The state of play:
   in-memory byte Fd into the live WASI fd table (lowest free slot — high
   indexes tripped ash's fd bookkeeping). External commands get their heredoc
   via an op-3 `cb_spawn_redirect` spec (body shipped as the path field).
+- **Work now (M9, #182 item 3)** — **`read -t N` has a real timeout**: the
+  `poll()` shim in `cb_spawn.c` routes a timed stdin poll through
+  `cb.poll_stdin_ms` (a blocking futex round with a host-side timer) instead
+  of reporting ready. The import-surface note: `cb.spawn_capture` is GONE
+  from sh.wasm — M6 removed its only caller (the M3b fast path) and
+  gc-sections pruned the import; `build.sh`'s required list tracks this.
+  A bun-test boot smoke for both committed binaries lives at
+  `js/kernel/wasi/sh-boot-smoke.test.js`, and `.github/workflows/
+  busybox-rebuild.yml` rebuilds from source on any vendor/busybox/ PR (#181).
 - **Work now (M6 ride-along)** — **the `read` builtin works**. ash polls fd 0
   before every byte (`shell_common.c`, even with no `-t`), and sh.wasm had no
   `poll()` — so `read` always bailed instantly. `cb_spawn.c` now defines a

@@ -1,0 +1,42 @@
+name: busybox wasm rebuild
+
+# Maintenance gate for the vendored BusyBox binaries (#181): whenever anything
+# under vendor/busybox/ changes in a PR (patches, stubs, build.sh, or the
+# committed .wasm artifacts), rebuild both binaries from source on the pinned
+# 1.36.1 tag. This proves the patch stack still applies cleanly and the
+# binaries are reproducible from the checked-in sources — the build is a
+# patched C stack (wasi-sdk toolchain, four ash.c patches incl. forkshell,
+# WASI stubs), so "the committed wasm runs" doesn't imply "the sources still
+# build". build.sh's own import sanity check validates the cb surface.
+#
+# Byte-identity with the committed binaries is NOT asserted (clang point
+# releases move codegen); buildability + the import surface are the gate.
+# The boot smoke for the COMMITTED binaries runs in ci.yml via bun test
+# (js/kernel/wasi/sh-boot-smoke.test.js).
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "vendor/busybox/**"
+      - ".github/workflows/busybox-rebuild.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: busybox-rebuild-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host toolchain (wasi-sdk is fetched by build.sh)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bison gcc make
+      - name: Rebuild busybox.wasm + sh.wasm from source
+        run: bash vendor/busybox/build.sh
+      - name: Report drift vs committed binaries (informational)
+        run: git diff --stat -- vendor/busybox || true

@@ -1,12 +1,11 @@
 <template id="tpl-scummvm">
-  <!-- Single window. The game picker overlays the canvas until a game
-       boots; the canvas is what SDL2 renders into. -->
-  <div class="svm-stage" data-mode="pick">
-    <!-- 640×480: all three bundled games are 320×200; we launch with
-         --aspect-ratio so ScummVM renders 640×480 (matching the
-         original 4:3 CRT stretch). SDL can't resize a shadow-DOM
-         canvas itself (its #canvas lookup misses), so the attrs must
-         match what ScummVM will request. -->
+  <!-- Single window. The loading overlay covers the canvas until the
+       wasm boots into ScummVM's launcher GUI. -->
+  <div class="svm-stage" data-mode="loading">
+    <!-- 640×480 attrs are the launcher's size; SDL resizes the canvas
+         itself per game (640×400 for 320×200 games). No CSS sizing —
+         SDL's CreateWindow probes the canvas CSS size and must read
+         the probe value back (see engine.js). -->
     <canvas class="svm-canvas" id="scummvm-canvas" width="640" height="480"
             tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 
@@ -17,19 +16,18 @@
       <div class="svm-line svm-hint">See <code>vendor/scummvm/README.md</code></div>
     </div>
 
-    <!-- Game picker. Populated from games.js at mount. -->
-    <div class="svm-placeholder" data-state="pick">
-      <div class="svm-title">ScummVM</div>
-      <div class="svm-line svm-tagline">Point-and-click adventures</div>
-      <div class="svm-games"></div>
-      <div class="svm-line svm-hint">Freeware releases distributed with ScummVM</div>
-    </div>
-
-    <!-- Launch progress (game data download). -->
+    <!-- Boot progress (game data download). -->
     <div class="svm-placeholder" data-state="loading">
       <div class="svm-title">ScummVM</div>
       <div class="svm-line svm-progress-label">Loading…</div>
       <progress class="svm-progress" max="100" value="0"></progress>
+      <div class="svm-line svm-hint">Freeware games distributed with ScummVM</div>
+    </div>
+
+    <!-- Boot failure. -->
+    <div class="svm-placeholder" data-state="error">
+      <div class="svm-title">ScummVM</div>
+      <div class="svm-line">Failed to start — see console.</div>
     </div>
   </div>
 </template>

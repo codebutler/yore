@@ -1,35 +1,61 @@
 // ScummVM engine wrapper — loads vendor/scummvm/scummvm.js (emscripten
-// glue + wasm + preloaded data) and binds it to the cb-window's
-// <canvas>. Modeled on js/apps/doom/engine.js; differences:
+// glue + wasm) and binds it to the cb-window's <canvas>. Modeled on
+// js/apps/doom/engine.js; differences:
 //
-//  - Game data is fetched per-launch (the selected game only) and
-//    written into MEMFS in preRun, then ScummVM autodetects + runs it.
+//  - Boots into ScummVM's real launcher GUI with all three bundled
+//    games pre-registered: game data is fetched up front, written into
+//    MEMFS at /games/<id>, and a default scummvm.ini with the three
+//    targets is seeded on first run (the ini lives on the persistent
+//    mount, so launcher/options tweaks survive).
 //  - Saves persist: /saves is an IDBFS mount (the vendored build links
 //    -lidbfs.js). We restore it before main runs and flush it on a
-//    timer + at shutdown. scummvm.ini lives there too, so in-game
-//    option tweaks survive reloads.
+//    timer + at shutdown.
 //  - The upstream --pre-js resets Module.arguments from location.hash,
 //    so we boot with noInitialRun and call Module.callMain(args)
 //    ourselves (callMain is in EXPORTED_RUNTIME_METHODS).
 
-import { gameById } from "./games.js";
+import { GAMES } from "./games.js";
 
 const VENDOR_BASE = "vendor/scummvm/";
 const SCRIPT_URL = VENDOR_BASE + "scummvm.js";
 
 // Support files ScummVM expects at DATA_PATH (/data), trimmed to what
-// the three bundled engines + the classic GUI theme actually need.
-// Sizes are baked in for launch-progress accuracy (build.sh keeps them
-// in sync — they're only used for the progress denominator).
+// the three bundled engines + the GUI need. Sizes are baked in for
+// launch-progress accuracy (build.sh keeps them in sync — they're only
+// used for the progress denominator).
 const DATA_FILES = [
   ["scummclassic.zip", 15872],
   ["scummmodern.zip", 64149],
+  ["scummremastered.zip", 92714], // the default GUI theme
   ["helpdialog.zip", 207764],
+  ["gui-icons.dat", 3300128], // launcher grid-view game artwork
   ["sky.cpt", 419427], // Beneath a Steel Sky control data
   ["queen.tbl", 1100505], // FOTAQ resource table
   ["lure.dat", 769120], // Lure of the Temptress engine data
 ];
 const DATA_BYTES = DATA_FILES.reduce((n, [, b]) => n + Number(b), 0);
+
+// First-run scummvm.ini: registers the three bundled games so the
+// launcher lists them. Only written when /saves/scummvm.ini doesn't
+// exist — after that ScummVM owns the file and user tweaks persist.
+function defaultIni() {
+  let ini = "[scummvm]\n";
+  for (const g of GAMES) {
+    ini +=
+      "\n[" +
+      g.id +
+      "]\nengineid=" +
+      g.id +
+      "\ngameid=" +
+      g.id +
+      "\ndescription=" +
+      g.label +
+      "\npath=/games/" +
+      g.id +
+      "\n";
+  }
+  return ini;
+}
 
 let engineHandle = null; // resolved after first bootEngine()
 let bootPromise = null; // in-flight boot, dedup'd across callers
@@ -62,9 +88,9 @@ function syncSaves(m, done) {
   }
 }
 
-// Fully tear down the wasm so a subsequent bootEngine() starts fresh
-// (game picker re-shows). Same steps as DOOM's shutdownEngine, plus a
-// final save flush before the FS goes away.
+// Fully tear down the wasm so a subsequent bootEngine() starts fresh.
+// Same steps as DOOM's shutdownEngine, plus a final save flush before
+// the FS goes away.
 export function shutdownEngine() {
   if (!engineHandle) return;
   const m = engineHandle.module;
@@ -113,7 +139,7 @@ export function shutdownEngine() {
   bootPromise = null;
 }
 
-// Fetch one game file with byte-granular progress.
+// Fetch one file with byte-granular progress.
 async function fetchFile(url, onBytes) {
   const res = await fetch(url);
   if (!res.ok) throw new Error("fetch failed: " + url + " (" + res.status + ")");
@@ -141,27 +167,30 @@ async function fetchFile(url, onBytes) {
   return out;
 }
 
-export async function bootEngine({ canvas = null, gameId = null, onProgress = null } = {}) {
+export async function bootEngine({ canvas = null, onProgress = null } = {}) {
   if (engineHandle) return engineHandle;
   if (bootPromise) return bootPromise;
   if (!canvas) throw new Error("bootEngine: canvas is required");
-  const game = gameById(gameId);
-  if (!game) throw new Error("bootEngine: unknown game " + gameId);
 
   bootPromise = (async () => {
-    // Fetch the game's data files + ScummVM's /data support set up
-    // front so preRun can write them synchronously into MEMFS.
+    // Fetch every bundled game + ScummVM's /data support set up front
+    // so preRun can write them synchronously into MEMFS.
     let received = 0;
-    const total = game.bytes + DATA_BYTES;
+    const total = GAMES.reduce((n, g) => n + g.bytes, 0) + DATA_BYTES;
     const report = (label) => onProgress?.({ label, received, total });
     const onBytes = (n) => {
       received += n;
-      report("Loading " + game.label + "…");
+      report("Loading games…");
     };
-    report("Loading " + game.label + "…");
-    const fileBytes = [];
-    for (const f of game.files) {
-      fileBytes.push(await fetchFile(VENDOR_BASE + "games/" + game.id + "/" + f, onBytes));
+    report("Loading games…");
+    const gameBytes = new Map(); // "<id>/<file>" → Uint8Array
+    for (const g of GAMES) {
+      for (const f of g.files) {
+        gameBytes.set(
+          g.id + "/" + f,
+          await fetchFile(VENDOR_BASE + "games/" + g.id + "/" + f, onBytes),
+        );
+      }
     }
     const dataBytes = [];
     for (const [f] of DATA_FILES) {
@@ -186,10 +215,13 @@ export async function bootEngine({ canvas = null, gameId = null, onProgress = nu
       },
       preRun: () => {
         const FS = Module.FS;
-        FS.mkdir("/game");
-        game.files.forEach((name, i) => {
-          FS.createDataFile("/game", name, fileBytes[i], true, false);
-        });
+        FS.mkdir("/games");
+        for (const g of GAMES) {
+          FS.mkdir("/games/" + g.id);
+          for (const f of g.files) {
+            FS.createDataFile("/games/" + g.id, f, gameBytes.get(g.id + "/" + f), true, false);
+          }
+        }
         // ScummVM looks for themes + engine support data at DATA_PATH
         // (compiled in as /data).
         FS.mkdir("/data");
@@ -198,12 +230,16 @@ export async function bootEngine({ canvas = null, gameId = null, onProgress = nu
         });
         // Persistent saves + config: IDBFS mounted at /saves, restored
         // before main runs. addRunDependency holds the runtime until
-        // the restore completes.
+        // the restore completes; the first-run ini seed has to happen
+        // inside the callback (after restore) so an existing ini wins.
         FS.mkdir("/saves");
         FS.mount(FS.filesystems.IDBFS, {}, "/saves");
         Module.addRunDependency("scummvm-idbfs");
         FS.syncfs(true, (err) => {
           if (err) console.warn("[scummvm] IDBFS restore failed:", err);
+          if (!FS.analyzePath("/saves/scummvm.ini").exists) {
+            FS.writeFile("/saves/scummvm.ini", defaultIni());
+          }
           Module.removeRunDependency("scummvm-idbfs");
         });
       },
@@ -216,25 +252,29 @@ export async function bootEngine({ canvas = null, gameId = null, onProgress = nu
 
     window.Module = Module;
     await loadClassicScript(SCRIPT_URL);
+    // The canvas lives in a shadow root, so emscripten's selector-based
+    // lookups (document.querySelector("#canvas") — used by SDL's
+    // window-sizing, pointer lock, fullscreen) can't find it.
+    // specialHTMLTargets is emscripten's override map, consulted before
+    // querySelector.
+    const sht = /** @type {any} */ (globalThis).specialHTMLTargets;
+    if (sht) sht["#canvas"] = canvas;
+    // SDL sizes its window from getBoundingClientRect — which is scaled
+    // by ancestor transforms. cb-windows carry a .fade-in scale(0.98)
+    // (with a 0.5s transition to 1), so SDL's CreateWindow probe reads
+    // a fractional size, floors it, and spirals into a 0×0 window.
+    // Report the transform-free layout size instead; left/top stay real
+    // for mouse coordinate mapping.
+    const origRect = canvas.getBoundingClientRect.bind(canvas);
+    canvas.getBoundingClientRect = () => {
+      const r = origRect();
+      return new DOMRect(r.x, r.y, canvas.offsetWidth, canvas.offsetHeight);
+    };
     await readyPromise;
 
-    // --auto-detect: detect + launch the game at -p without needing a
-    // pre-seeded scummvm.ini. Config + saves both live on the IDBFS
-    // mount so in-game settings persist too.
-    // --aspect-ratio: 320×200 games render 640×480 (original 4:3 CRT
-    // stretch) — must match the canvas attrs in template.html.
-    // --gfx-mode=surfacesdl: the OpenGL graphics manager mis-sizes its
-    // viewport against our shadow-DOM canvas (frame drawn shifted up
-    // with a black band at the bottom); the software path sizes
-    // correctly and 320×200 games don't need GL.
-    Module.callMain([
-      "--auto-detect",
-      "--path=/game",
-      "--savepath=/saves",
-      "--config=/saves/scummvm.ini",
-      "--aspect-ratio",
-      "--gfx-mode=surfacesdl",
-    ]);
+    // No game target → ScummVM's launcher GUI, with the three bundled
+    // games registered via the seeded ini.
+    Module.callMain(["--savepath=/saves", "--config=/saves/scummvm.ini"]);
 
     saveSyncTimer = window.setInterval(() => {
       if (engineHandle) syncSaves(Module, null);
@@ -243,7 +283,6 @@ export async function bootEngine({ canvas = null, gameId = null, onProgress = nu
     engineHandle = {
       module: Module,
       canvas,
-      gameId,
       destroy() {
         if (window.Module === Module) delete window.Module;
         engineHandle = null;

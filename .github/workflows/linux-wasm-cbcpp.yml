@@ -74,6 +74,10 @@ jobs:
             echo "nothing to commit"; exit 0
           fi
           git commit -m "build(linux): cbcpp.wasm via CI (Gate 0.1, #139 — guest C++ runtime)"
+          # Discard incidental in-job build outputs (the cxx step rebuilds
+          # initramfs.cpio.gz in the tree) so the rebase below can run; the
+          # userspace workflow owns committing that artifact.
+          git checkout -- .
           # The branch may move during the build; rebase the artifact commit.
           for attempt in 1 2 3; do
             git push origin "HEAD:${{ github.ref_name }}" && exit 0

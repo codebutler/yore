@@ -16,6 +16,10 @@
 //     items: [{
 //       label, icon?, action?, items?,
 //       current?, disabled?, separator?, header?,
+//       indicator?: 'radio' | 'check',
+//       keepOpen?,      // action runs but the menu STAYS open (settings rows)
+//       radioGroup?,    // with keepOpen: activating updates is-current across
+//                       // the group's rows in place, so the toggle is visible
 //     }]
 //     `items` may be an array OR an async function returning an array
 //     (lazy submenus). A row with `items` becomes a submenu parent.
@@ -100,6 +104,7 @@ function buildRow(it, ctrl) {
   // marks the on state; the class drives the visual.
   if (it.indicator === "radio") el.classList.add("has-radio");
   if (it.indicator === "check") el.classList.add("has-check");
+  if (it.radioGroup) el.dataset.radioGroup = it.radioGroup;
   const hasSub = !!it.items;
   if (hasSub) el.classList.add("has-submenu");
 
@@ -164,16 +169,27 @@ function buildRow(it, ctrl) {
       safeOpen(e.clientX, e.clientY, () => closeFrom(ctrl.depth + 1));
     });
     el.addEventListener("pointerleave", cancelPending);
-    el.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      closeAllMenus();
+    const activate = () => {
       try {
         it.action?.();
       } catch (err) {
         console.error("[menu] action threw:", err);
       }
+      if (!it.keepOpen) return;
+      // keepOpen radio row: reflect the new pick in place.
+      if (it.radioGroup && ctrl.el) {
+        for (const row of ctrl.el.querySelectorAll(`[data-radio-group="${it.radioGroup}"]`)) {
+          row.classList.toggle("is-current", row === el);
+        }
+      }
+    };
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!it.keepOpen) closeAllMenus();
+      activate();
     });
+    if (it.keepOpen) it._activate = activate;
   }
 
   const kb = {
@@ -185,9 +201,14 @@ function buildRow(it, ctrl) {
           openMyChildren(null);
           return false;
         }
-      : () => {
-          it.action?.();
-        },
+      : it.keepOpen
+        ? () => {
+            it._activate?.();
+            return false; // keep the menu open (settings row)
+          }
+        : () => {
+            it.action?.();
+          },
     expand: hasSub ? () => openMyChildren(null) : null,
   };
   return { el, kb };

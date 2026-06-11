@@ -336,7 +336,11 @@ export function runWasi({
   extraImports,
   onInstance,
 }) {
-  const envPairs = Object.entries(env).map(([k, v]) => `${k}=${v}`);
+  // PWD defaults to cwd: the vendored guests chdir(getenv("PWD")) at startup
+  // (wasi-pwd-chdir.patch in vendor/coreutils + vendor/busybox) so wasi-libc's
+  // emulated cwd — which a WASI host cannot set directly — matches `cwd` and
+  // relative paths resolve correctly. An explicit env.PWD wins.
+  const envPairs = Object.entries({ PWD: joinVfs("/", cwd), ...env }).map(([k, v]) => `${k}=${v}`);
   const fds = [
     stdinFd ?? new BytesStdin(stdin),
     new SinkStdout(onStdout ?? (() => {})),

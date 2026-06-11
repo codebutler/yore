@@ -69,6 +69,12 @@ SRC="$WORK/busybox"
 cd "$SRC"
 cp shell/Config.src "$WORK/Config.src.orig"   # pristine (ash enabled)
 
+# wasi-pwd-chdir.patch: chdir(getenv("PWD")) at multicall-main start so
+# wasi-libc's emulated cwd (default "/") matches the shell's cwd and relative
+# paths in applets (grep/sed/awk/vi) resolve correctly. Applies to BOTH
+# binaries (in sh.wasm it duplicates ash-m3-m4.patch's init() chdir, harmlessly).
+patch -p1 < "$COMPAT/wasi-pwd-chdir.patch"
+
 # --- toolchain knobs ----------------------------------------------------------
 DEFS=(-D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_PROCESS_CLOCKS
       -D_WASI_EMULATED_GETPID -DSOCK_RAW=3 -DSOCK_RDM=4 -DSOCK_SEQPACKET=5)

@@ -71,18 +71,27 @@ export class Readline {
     // reverse-search state
     this._search = null; // { query, idx } when in ^R mode
 
-    this._started = false;
+    // The next interactive read() must paint a prompt (true at startup and
+    // after each submitted line). Deferring the paint to read() — i.e. until
+    // the shell is actually back at the prompt — keeps the prompt AFTER the
+    // submitted command's output, and lets a live prompt() (cwd) reflect
+    // changes the command made (cd).
+    this._promptPending = true;
   }
 
   /** Read the next command. The editor maintains its line buffer continuously
    * (so a whole pasted/queued chunk edits correctly across submits); read()
-   * just hands back the next finished line, painting only the first prompt. */
+   * just hands back the next finished line, painting the prompt only when it
+   * actually begins an interactive wait. */
   read() {
     if (this._queue.length > 0) return Promise.resolve(this._queue.shift());
-    if (!this._started) {
-      this._started = true;
-      this._reset();
-      this._paintPrompt();
+    if (this._promptPending) {
+      this._promptPending = false;
+      // Type-ahead may already have edited the next line (echoed via
+      // _repaint, which paints its own prompt) — repaint in full then;
+      // otherwise just paint the fresh prompt.
+      if (this._line) this._repaint();
+      else this._paintPrompt();
     }
     return new Promise((resolve) => {
       this._resolver = resolve;
@@ -270,11 +279,14 @@ export class Readline {
     if (this._accept(full)) {
       this._emit("\r\n");
       if (full.trim() !== "") this._history.push(full);
-      // Reset to a fresh line + paint the next prompt NOW, so any further
-      // bytes in the same feed edit the next command rather than this one.
+      // Reset to a fresh line so any further bytes in the same feed edit the
+      // next command rather than this one — but do NOT paint the next prompt
+      // here: the delivered command hasn't produced its output yet, so an
+      // eager prompt would land BEFORE the command's output ("/Home $ ls" →
+      // "/Home $ Apps Home …"). The next read() paints it instead.
       this._reset();
+      this._promptPending = true;
       this._deliver(full);
-      this._paintPrompt();
       return;
     }
     // Incomplete → continuation line.

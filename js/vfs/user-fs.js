@@ -9,12 +9,29 @@
 // the same id, so anyone holding the id keeps working when their file
 // gets moved or renamed.
 //
-// IDB schema (version 2):
+// IDB schema (version 3):
 //   db:           'cb-vfs'
 //   objectStore:  'files', keyPath: 'id'
 //   indexes:
 //     byParent      → parentId            (all children of a folder)
 //     byParentName  → [parentId, name]    (sub-path resolution)
+//   objectStore:  'versions', keyPath: 'vid' (autoIncrement)
+//   indexes:
+//     byRecord      → recordId            (all versions of a record)
+//
+// ── Version history (issue #59) ──────────────────────────────────
+// Every content-changing overwrite of an existing record (write /
+// writeById / patchById — patch routes through write) snapshots the
+// *prior* record into `versions` before the put, in the same tx:
+//   { vid, recordId, ts, size, snapshot }
+// ts is the prior record's modifiedAt (when that content was authored),
+// size its payload byte count, snapshot the full prior record (Blobs
+// structured-clone into IDB). New records create no version; metadata
+// writes (rename/move/icon/x/y) don't either — see contentChanged() in
+// versions-policy.js, which also owns the retention pruning run after
+// each capture. Records opt out with `versioning: false`. Deleting a
+// record (remove / clobbering move/rename) purges its versions; Trash
+// is a plain move, so a trashed record's history rides along for free.
 //
 // Record shape:
 //   { id, parentId, name, type, modifiedAt, ...payload }
@@ -46,11 +63,15 @@
 // is resolved from a path→id map built in depth order. The root inode
 // (id: ROOT_ID, parentId: null, name: '') is always inserted first.
 
+import { contentChanged, payloadSize, pruneVersions } from "./versions-policy.js";
+
 const DB_NAME = "cb-vfs";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE = "files";
 const INDEX_PARENT = "byParent";
 const INDEX_PARENT_NAME = "byParentName";
+const VERSIONS = "versions";
+const INDEX_BY_RECORD = "byRecord";
 
 // Well-known root id for the userFS mount. Records whose parentId is
 // ROOT_ID live at the top of the writable subtree (sub-path '/<name>').
@@ -81,29 +102,39 @@ function upgradeFn(e) {
   const db = e.target.result;
   const upgradeTx = e.target.transaction;
 
-  // v0 → v2 OR v1 → v2 OR fresh
-  if (db.objectStoreNames.contains(STORE)) {
-    // v1 store exists with path as keyPath. Read everything first, then
-    // tear down + recreate. The chained .onsuccess handlers all run
-    // within the same upgrade tx so they complete atomically.
-    const oldStore = upgradeTx.objectStore(STORE);
-    const getAll = oldStore.getAll();
-    getAll.onsuccess = () => {
-      const oldRecords = getAll.result;
-      db.deleteObjectStore(STORE);
+  // The v1→v2 keyPath migration only applies when coming from v1 — a v2
+  // store also `contains(STORE)`, but its records carry no `path` field,
+  // so re-running the migrator on them would drop everything.
+  if (e.oldVersion < 2) {
+    if (db.objectStoreNames.contains(STORE)) {
+      // v1 store exists with path as keyPath. Read everything first, then
+      // tear down + recreate. The chained .onsuccess handlers all run
+      // within the same upgrade tx so they complete atomically.
+      const oldStore = upgradeTx.objectStore(STORE);
+      const getAll = oldStore.getAll();
+      getAll.onsuccess = () => {
+        const oldRecords = getAll.result;
+        db.deleteObjectStore(STORE);
+        const next = createV2Store(db);
+        migrateRecordsInto(next, oldRecords);
+      };
+    } else {
+      // Fresh DB — create the v2 store + seed the root inode.
       const next = createV2Store(db);
-      migrateRecordsInto(next, oldRecords);
-    };
-  } else {
-    // Fresh DB — create the v2 store + seed the root inode.
-    const next = createV2Store(db);
-    next.add({
-      id: ROOT_ID,
-      parentId: null,
-      name: "",
-      type: "folder",
-      modifiedAt: Date.now(),
-    });
+      next.add({
+        id: ROOT_ID,
+        parentId: null,
+        name: "",
+        type: "folder",
+        modifiedAt: Date.now(),
+      });
+    }
+  }
+
+  // v3: version-history store (fresh DBs get it too).
+  if (!db.objectStoreNames.contains(VERSIONS)) {
+    const versions = db.createObjectStore(VERSIONS, { keyPath: "vid", autoIncrement: true });
+    versions.createIndex(INDEX_BY_RECORD, "recordId", { unique: false });
   }
 }
 
@@ -162,10 +193,14 @@ function migrateRecordsInto(store, oldRecords) {
 }
 
 // Promisified IDB transaction helper. mode = 'readonly' or 'readwrite'.
+// Spans both stores so version capture lands atomically with the write
+// it snapshots; `fn` gets the files store plus the tx for reaching the
+// versions store. IMPORTANT: only await IDB requests inside `fn` — any
+// other await yields the event loop and auto-commits the tx.
 async function tx(mode, fn) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, mode);
+    const t = db.transaction([STORE, VERSIONS], mode);
     const store = t.objectStore(STORE);
     let result;
     Promise.resolve(fn(store, t))
@@ -248,6 +283,40 @@ async function withPath(store, record) {
   return { ...record, path };
 }
 
+// ── Version capture / purge (same-tx as the triggering mutation) ────
+
+// Snapshot `prior` into the versions store if overwriting it with
+// `next` counts as a content change, then prune per the retention
+// policy. No-op for folders, opted-out records, and metadata writes.
+async function maybeCaptureVersion(t, prior, next) {
+  if (!prior || prior.type === "folder") return;
+  if (prior.versioning === false || next?.versioning === false) return;
+  if (!contentChanged(prior, next)) return;
+  const versions = t.objectStore(VERSIONS);
+  await reqAsync(
+    versions.add({
+      recordId: prior.id,
+      ts: prior.modifiedAt || Date.now(),
+      size: payloadSize(prior),
+      snapshot: { ...prior },
+    }),
+  );
+  const all = await reqAsync(versions.index(INDEX_BY_RECORD).getAll(prior.id));
+  const drop = pruneVersions(
+    all.map((v) => ({ vid: v.vid, ts: v.ts, size: v.size })),
+    Date.now(),
+  );
+  for (const vid of drop) await reqAsync(versions.delete(vid));
+}
+
+// Drop every version of a record — called wherever the record itself is
+// deleted (remove/removeById and clobbering move/renameById).
+async function purgeVersions(t, recordId) {
+  const versions = t.objectStore(VERSIONS);
+  const keys = await reqAsync(versions.index(INDEX_BY_RECORD).getAllKeys(recordId));
+  for (const k of keys) await reqAsync(versions.delete(k));
+}
+
 // ── Public API ────────────────────────────────────────────────────────
 
 export const userFS = {
@@ -292,7 +361,7 @@ export const userFS = {
   // at this sub-path, its id is preserved (this is what makes rename-
   // free saves work). Parent must exist as a folder.
   async write(subPath, record) {
-    return tx("readwrite", async (store) => {
+    return tx("readwrite", async (store, t) => {
       const name = basename(subPath);
       const parentPath = dirname(subPath);
       const parent = await resolveSubPath(store, parentPath);
@@ -308,6 +377,7 @@ export const userFS = {
         name,
         modifiedAt: Date.now(),
       };
+      if (existing) await maybeCaptureVersion(t, existing, full);
       await reqAsync(store.put(full));
       return { ...full, path: subPath };
     });
@@ -328,9 +398,10 @@ export const userFS = {
   },
 
   async remove(subPath) {
-    return tx("readwrite", async (store) => {
+    return tx("readwrite", async (store, t) => {
       const rec = await resolveSubPath(store, subPath);
       if (!rec) return;
+      await purgeVersions(t, rec.id);
       await reqAsync(store.delete(rec.id));
     });
   },
@@ -340,7 +411,7 @@ export const userFS = {
   // For folders, the descendants' paths change implicitly (their stored
   // parentId still points at this folder; the parent's id never moved).
   async move(srcSubPath, dstSubPath) {
-    return tx("readwrite", async (store) => {
+    return tx("readwrite", async (store, t) => {
       const rec = await resolveSubPath(store, srcSubPath);
       if (!rec) throw new Error("ENOENT: " + srcSubPath);
       const dstName = basename(dstSubPath);
@@ -353,6 +424,7 @@ export const userFS = {
       // semantics — caller is responsible for clobber avoidance).
       const dstExisting = await findChildByName(store, dstParent.id, dstName);
       if (dstExisting && dstExisting.id !== rec.id) {
+        await purgeVersions(t, dstExisting.id);
         await reqAsync(store.delete(dstExisting.id));
       }
       const updated = {
@@ -385,7 +457,7 @@ export const userFS = {
   // Update the record at `id` with `record`'s fields. Keeps the
   // existing parentId/name (use renameById to change those).
   async writeById(id, record) {
-    return tx("readwrite", async (store) => {
+    return tx("readwrite", async (store, t) => {
       const existing = await reqAsync(store.get(id));
       if (!existing) throw new Error("ENOENT: id " + id);
       const next = {
@@ -395,26 +467,29 @@ export const userFS = {
         name: existing.name,
         modifiedAt: Date.now(),
       };
+      await maybeCaptureVersion(t, existing, next);
       await reqAsync(store.put(next));
       return withPath(store, next);
     });
   },
 
   async patchById(id, partial) {
-    return tx("readwrite", async (store) => {
+    return tx("readwrite", async (store, t) => {
       const existing = await reqAsync(store.get(id));
       if (!existing) throw new Error("ENOENT: id " + id);
       const next = { ...existing, ...partial, id, modifiedAt: Date.now() };
       // Ignore parentId/name overrides via patchById — use renameById.
       next.parentId = existing.parentId;
       next.name = existing.name;
+      await maybeCaptureVersion(t, existing, next);
       await reqAsync(store.put(next));
       return withPath(store, next);
     });
   },
 
   async removeById(id) {
-    return tx("readwrite", async (store) => {
+    return tx("readwrite", async (store, t) => {
+      await purgeVersions(t, id);
       await reqAsync(store.delete(id));
     });
   },
@@ -435,7 +510,7 @@ export const userFS = {
    * @param {{ parentId?: any, name?: any }} [opts]
    */
   async renameById(id, { parentId, name } = {}) {
-    return tx("readwrite", async (store) => {
+    return tx("readwrite", async (store, t) => {
       const rec = await reqAsync(store.get(id));
       if (!rec) throw new Error("ENOENT: id " + id);
       const nextParentId = parentId !== undefined ? parentId : rec.parentId;
@@ -450,6 +525,7 @@ export const userFS = {
       // Clobber any existing child at the destination.
       const clash = await findChildByName(store, nextParentId, nextName);
       if (clash && clash.id !== id) {
+        await purgeVersions(t, clash.id);
         await reqAsync(store.delete(clash.id));
       }
       const updated = {
@@ -461,6 +537,51 @@ export const userFS = {
       await reqAsync(store.put(updated));
       return withPath(store, updated);
     });
+  },
+
+  // ── Version history (see header comment) ────────────────────────
+
+  // Newest-first version metadata for a record. Snapshots stay in IDB —
+  // callers fetch one via readVersionById when they need the payload.
+  async listVersionsById(id) {
+    return tx("readonly", async (_store, t) => {
+      const all = await reqAsync(t.objectStore(VERSIONS).index(INDEX_BY_RECORD).getAll(id));
+      return all
+        .map((v) => ({ vid: v.vid, ts: v.ts, size: v.size, type: v.snapshot?.type }))
+        .sort((a, b) => b.ts - a.ts || b.vid - a.vid);
+    });
+  },
+
+  // Full version row ({ vid, recordId, ts, size, snapshot }) or null.
+  async readVersionById(id, vid) {
+    return tx("readonly", async (_store, t) => {
+      const v = await reqAsync(t.objectStore(VERSIONS).get(vid));
+      return v && v.recordId === id ? v : null;
+    });
+  },
+
+  async deleteVersionById(id, vid) {
+    return tx("readwrite", async (_store, t) => {
+      const v = await reqAsync(t.objectStore(VERSIONS).get(vid));
+      if (v && v.recordId === id) await reqAsync(t.objectStore(VERSIONS).delete(vid));
+    });
+  },
+
+  // Restore a version's content onto the live record. Routes through
+  // writeById, so the current state is itself captured as a new version
+  // first — restore is always undoable. Identity/location fields stay
+  // current (restore changes content, not where the file lives).
+  async restoreVersionById(id, vid) {
+    const version = await this.readVersionById(id, vid);
+    if (!version) throw new Error("ENOENT: version " + vid + " of id " + id);
+    const cur = await this.readById(id);
+    const next = { ...version.snapshot };
+    for (const k of ["id", "parentId", "name", "path"]) delete next[k];
+    for (const k of ["x", "y", "originalPath"]) {
+      if (cur[k] !== undefined) next[k] = cur[k];
+      else delete next[k];
+    }
+    return this.writeById(id, next);
   },
 
   // Root inode is well-known.

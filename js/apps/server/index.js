@@ -28,7 +28,17 @@ import {
   setServingEnabled,
   servingEnabledProp,
 } from "../../net-web/config.js";
-import { kvSnapshot, kvSet, kvDelete, kvClear, TOPIC_KV_CHANGED } from "../../net-web/storage.js";
+import {
+  kvSnapshot,
+  kvSet,
+  kvDelete,
+  kvClear,
+  kvVersions,
+  kvVersionedKeys,
+  kvRestore,
+  TOPIC_KV_CHANGED,
+} from "../../net-web/storage.js";
+import { openMenu } from "../../menu.js";
 import { getLog, getStats, clearLog, subscribe as subLog } from "../../net-web/request-log.js";
 import { KIND_INFO, KIND_GET, KIND_POST } from "../../net-web/protocol.js";
 import { on as busOn } from "../../bus.js";
@@ -240,13 +250,41 @@ export function create() {
 
   // ── Live KV ───────────────────────────────────────────────────────
 
+  // Per-key history menu (kv-versions, see net-web/storage.js): prior
+  // values newest-first; picking one writes it back via kvRestore (which
+  // captures the current value first, so the restore is undoable).
+  async function openKvHistory(anchorBtn, k) {
+    let versions = [];
+    try {
+      versions = await kvVersions(k);
+    } catch {}
+    const rect = anchorBtn.getBoundingClientRect();
+    const items =
+      versions.length === 0
+        ? [{ label: "No history", disabled: true }]
+        : versions.map((v) => ({
+            label: `${new Date(v.ts).toLocaleString()} — ${String(v.value)}`,
+            action: () => kvRestore(k, v.value),
+          }));
+    openMenu({ x: rect.left, y: rect.bottom, items });
+  }
+
   async function renderKv() {
     els.kvContent.replaceChildren();
     let snap = {};
     try {
       snap = await kvSnapshot();
     } catch {}
-    const keys = Object.keys(snap).sort();
+    // Keys with history but no live value (deleted / cleared) render as
+    // dimmed recovery rows — history is the whole point of keeping them
+    // visible after a misclicked Delete.
+    let versionedKeys = [];
+    try {
+      versionedKeys = await kvVersionedKeys();
+    } catch {}
+    const live = Object.keys(snap);
+    const deleted = versionedKeys.filter((k) => !(k in snap));
+    const keys = [...live, ...deleted].sort();
     if (keys.length === 0) {
       const empty = document.createElement("div");
       empty.className = "server-empty";
@@ -257,33 +295,52 @@ export function create() {
     const table = document.createElement("table");
     table.className = "server-kv-table";
     for (const k of keys) {
+      const isDeleted = !(k in snap);
       const tr = document.createElement("tr");
+      if (isDeleted) tr.className = "server-kv-deleted";
       const tdKey = document.createElement("td");
       tdKey.className = "server-kv-key";
       tdKey.textContent = k;
       const tdVal = document.createElement("td");
       tdVal.className = "server-kv-val";
-      tdVal.textContent = String(snap[k]);
-      tooltip(tdVal, "Click to edit");
-      tdVal.addEventListener("click", async () => {
-        const next = await promptDialog(`Value for "${k}"`, { defaultValue: String(snap[k]) });
-        if (next == null) return;
-        const n = Number(next);
-        const val = next !== "" && !Number.isNaN(n) && String(n) === next ? n : next;
-        await kvSet(k, val);
-        // TOPIC_KV_CHANGED fires from kvSet — re-render is wired via subscribe.
-      });
+      if (isDeleted) {
+        tdVal.textContent = "(deleted)";
+        tooltip(tdVal, "Restore from history");
+      } else {
+        tdVal.textContent = String(snap[k]);
+        tooltip(tdVal, "Click to edit");
+        tdVal.addEventListener("click", async () => {
+          const next = await promptDialog(`Value for "${k}"`, { defaultValue: String(snap[k]) });
+          if (next == null) return;
+          const n = Number(next);
+          const val = next !== "" && !Number.isNaN(n) && String(n) === next ? n : next;
+          await kvSet(k, val);
+          // TOPIC_KV_CHANGED fires from kvSet — re-render is wired via subscribe.
+        });
+      }
+      const tdHist = document.createElement("td");
+      tdHist.className = "server-kv-hist";
+      const histBtn = document.createElement("button");
+      histBtn.type = "button";
+      const clock = document.createElement("span");
+      clock.className = "px-icon px-clock";
+      histBtn.appendChild(clock);
+      tooltip(histBtn, "History");
+      histBtn.addEventListener("click", () => openKvHistory(histBtn, k));
+      tdHist.appendChild(histBtn);
       const tdDel = document.createElement("td");
       tdDel.className = "server-kv-del";
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      const x = document.createElement("span");
-      x.className = "px-icon px-close";
-      delBtn.appendChild(x);
-      tooltip(delBtn, "Delete");
-      delBtn.addEventListener("click", () => kvDelete(k));
-      tdDel.appendChild(delBtn);
-      tr.append(tdKey, tdVal, tdDel);
+      if (!isDeleted) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        const x = document.createElement("span");
+        x.className = "px-icon px-close";
+        delBtn.appendChild(x);
+        tooltip(delBtn, "Delete");
+        delBtn.addEventListener("click", () => kvDelete(k));
+        tdDel.appendChild(delBtn);
+      }
+      tr.append(tdKey, tdVal, tdHist, tdDel);
       table.appendChild(tr);
     }
     els.kvContent.appendChild(table);

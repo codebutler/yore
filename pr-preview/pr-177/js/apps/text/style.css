@@ -1,0 +1,124 @@
+/* Text — plaintext editor backed by the shared CodeMirror editor
+   (createCodeEditor in js/code-editor.js). Status fields sit in
+   <cb-statusbar>, which already owns its own height/padding/font.
+
+   Adopted into the window's shadow root (the app is isolated), so rules
+   apply directly — no @scope wrapper needed; the shadow boundary is the
+   scope. Theme tokens + cursor vars inherit through the boundary. */
+
+.text-body {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.text-banner {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  background: rgb(var(--c-accent) / 0.12);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
+  color: rgb(var(--c-fg) / 0.85);
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+/* Editor + optional preview live side by side; the column flex of
+   .text-body gives this row the remaining height between banner and
+   statusbar. */
+.text-split {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+/* CodeMirror mounts its .cm-editor as a direct child here; baseTheme
+   gives .cm-editor { height: 100% }, so we just need a positioned box
+   with intrinsic height (the flex row item gives that). */
+.text-area-wrap {
+  flex: 1 1 0;
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Draggable divider between editor and preview (wired in index.js via
+   js/splitter.js). It stays exactly 1px wide at all times — hover/drag
+   only re-tint it, never resize it (no layout reflow). A wider invisible
+   ::before grab strip keeps the 1px line easy to grab. */
+.text-splitter {
+  flex: 0 0 1px;
+  position: relative;
+  background: rgb(var(--c-fg) / 0.18);
+  cursor: var(--cursor-col-resize);
+  z-index: 1;
+}
+.text-splitter::before {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+}
+.text-splitter:hover,
+.text-splitter.is-dragging {
+  background: rgb(var(--c-accent) / 0.6);
+}
+.text-splitter[hidden] { display: none; }
+
+/* Shown only for .md / .html files when the toggle is on (JS clears the
+   hidden attribute). Splits the remaining width with the editor. The
+   explicit [hidden] rule is required because `display: flex` would
+   otherwise override the attribute's default `display: none`. */
+.text-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+}
+.text-preview[hidden] { display: none; }
+
+/* Statusbar eye button toggles the preview pane. Right-aligned via
+   margin-left:auto (sits just left of the share-status chip). */
+.text-preview-toggle {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 3px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.text-preview-toggle:hover { color: rgb(var(--c-fg) / 0.85); }
+.text-preview-toggle.is-active { color: rgb(var(--c-accent)); }
+.text-preview-toggle[hidden] { display: none; }
+.text-preview-toggle .px-icon { width: 15px; height: 15px; }
+.text-preview-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: var(--bg-window);
+}
+
+.text-sep {
+  opacity: 0.45;
+  padding: 0 2px;
+}
+.text-linecol, .text-chars {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Remote cursors + selections from y-codemirror.next. yRemoteSelections
+   sets per-peer color via INLINE style on each widget (background-color =
+   user.color, border-color = user.color for the caret, colorLight = color
+   + '33' for the range fill). What we own here is the everything-else: the
+   name label's font (CM ships serif; we want the OS-wide VT323 monospace
+   to match the rest of the UI) and a slightly tighter caret. Must live in
+   the app's shadow-adopted sheet — y-codemirror's own baseTheme already
+   attaches to the CM editor (it crosses into the shadow because CM
+   adopts its StyleModule onto the editor's root), but our overrides are
+   app-level and don't belong in any global sheet. */
+.cm-ySelectionInfo {
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+}

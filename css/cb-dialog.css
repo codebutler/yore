@@ -212,3 +212,12 @@ cb-window.cb-dialog-sheet cb-titlebar { display: none; }
 }
 .cb-modal-host.open::backdrop    { opacity: 1; }
 .cb-modal-host.closing::backdrop { opacity: 0; }
+
+/* Secondary explainer line under a dialog's main message (e.g. the
+   script-permission prompt's "remembered in Sharing settings" note). */
+.cb-dialog-note {
+  margin-top: 8px;
+  font-size: 0.85em;
+  color: rgb(var(--c-fg) / 0.6);
+  max-width: 340px;
+}

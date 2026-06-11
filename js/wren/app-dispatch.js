@@ -103,8 +103,24 @@ export function isStandardVerb(verb) {
 /**
  * Build a dispatcher bound to a particular registry/wm/serialize triple.
  * The stdlib glue passes the real implementations; the test passes stubs.
+ *
+ * `checkPermission(appId, verb, label)` — optional first-use permission
+ * gate (issue #66): awaited before any control verb (Standard Suite
+ * mutations, every `tell` intent, window actions); throws to deny. Only
+ * the Wren stdlib wires it (js/scripting/permissions.js) — Butler's
+ * tell_app tool and in-realm direct callers stay ungated.
  */
-export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictionary = null }) {
+export function createAppDispatcher({
+  registry,
+  wm,
+  serialize = (v) => v,
+  dictionary = null,
+  checkPermission = null,
+}) {
+  async function gate(id, verb) {
+    if (!checkPermission) return;
+    await checkPermission(id, verb, registry.APPS[id]?.label || id);
+  }
   // ── Registry queries ───────────────────────────────────────────────
   function listApps() {
     const running = new Set();
@@ -143,6 +159,7 @@ export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictio
   // For visuals we still go through openApp so mutual exclusion holds.
   async function launch(id) {
     const entry = entryOrThrow(registry, id);
+    await gate(id, "launch");
     if (WINDOWED_KINDS.has(entry.kind)) {
       const mod = await registry.loadAppModule(id);
       if (typeof mod.show !== "function") {
@@ -156,6 +173,7 @@ export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictio
 
   async function activate(id) {
     const entry = entryOrThrow(registry, id);
+    await gate(id, "activate");
     await launch(id);
     // For windowed apps, also bring a window to the front. Visual kinds
     // are already foreground by virtue of starting.
@@ -168,17 +186,20 @@ export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictio
 
   async function quit(id) {
     entryOrThrow(registry, id);
+    await gate(id, "quit");
     await registry.quitApp(id);
   }
 
-  function kill(id) {
+  async function kill(id) {
     entryOrThrow(registry, id);
+    await gate(id, "kill");
     registry.killApp(id);
   }
 
   async function show(id) {
     const entry = entryOrThrow(registry, id);
     assertWindowed(entry, id, "show");
+    await gate(id, "show");
     const mod = await registry.loadAppModule(id);
     if (typeof mod.show !== "function") {
       fail("VERB_NOT_IMPLEMENTED", `${id} doesn't export show()`);
@@ -189,6 +210,7 @@ export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictio
   async function hide(id) {
     const entry = entryOrThrow(registry, id);
     assertWindowed(entry, id, "hide");
+    await gate(id, "hide");
     const mod = await registry.loadAppModule(id);
     if (typeof mod.hide !== "function") {
       fail("VERB_NOT_IMPLEMENTED", `${id} doesn't export hide()`);
@@ -239,6 +261,7 @@ export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictio
 
   async function actOnWindow(ref, method) {
     const winEl = resolveWinRef(ref);
+    await gate(ref.app, method);
     // Lazy-load to dodge a startup cycle: the window-actions module
     // depends on a bunch of UI plumbing we don't want at app-dispatch
     // load time.
@@ -272,8 +295,13 @@ export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictio
   async function tell(id, verb, args) {
     entryOrThrow(registry, id);
     if (STANDARD_VERBS.has(verb)) {
+      // Mutating standard verbs gate inside their own implementations;
+      // read-only ones stay ungated.
       return await standardCall(id, verb, args);
     }
+    // Every non-standard tell is a control verb — gate before loading
+    // the app module so a denied script doesn't even boot the target.
+    await gate(id, verb);
     const mod = await registry.loadAppModule(id);
     const decl = dictionary?.getVerbDecl ? dictionary.getVerbDecl(registry.APPS, id, verb) : null;
     let fn;
@@ -311,7 +339,7 @@ export function createAppDispatcher({ registry, wm, serialize = (v) => v, dictio
         await quit(id);
         return null;
       case "kill":
-        kill(id);
+        await kill(id);
         return null;
       case "show":
         await show(id);

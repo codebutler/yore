@@ -41,6 +41,7 @@ import { createBusBridge, BusError } from "./bus-bridge.js";
 import { PUBLIC_TOPICS, isPublicTopic, isEmittableByScript } from "../scripting/system-events.js";
 import { getVerbDecl, validateArgs, synthesizeAppClasses } from "../scripting/dictionary.js";
 import { safeJsonable } from "../scripting/safe-jsonable.js";
+import { createScriptPermissionGate } from "../scripting/permissions.js";
 
 const STDLIB_FILES = [
   "host.wren",
@@ -65,6 +66,9 @@ function appMethods() {
     wm: { activateWindow },
     serialize: safeJsonable,
     dictionary: { getVerbDecl, validateArgs },
+    // First-use "Allow scripts to control <App>?" prompt (issue #66).
+    // One gate per VM, so an "Once" grant covers the rest of this run.
+    checkPermission: createScriptPermissionGate().check,
   });
 
   const wrap = (fn) => async (json) => {
@@ -97,7 +101,7 @@ function appMethods() {
       return null;
     }),
     "app.kill": wrap(async (j) => {
-      dispatch.kill(JSON.parse(j));
+      await dispatch.kill(JSON.parse(j));
       return null;
     }),
     "app.show": wrap(async (j) => {

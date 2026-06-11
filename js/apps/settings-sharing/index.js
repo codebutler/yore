@@ -25,6 +25,9 @@ import { broadcastHello, isStarted } from "../../net-fs/lobby.js";
 import { invalidate as vfsInvalidate } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 import { getServingEnabledSync, setServingEnabled } from "../../net-web/config.js";
+import { loadOrCreate, setPref } from "../../identity.js";
+import { PERMISSIONS_PREF_KEY } from "../../scripting/permissions.js";
+import { APPS } from "../../app-registry.js";
 
 // Post-pick guard: the picker shows everything, so we refuse these
 // system / owner-private slots after the user picks. Keep paths
@@ -206,6 +209,25 @@ export function create() {
     );
     root.appendChild(webBlurb);
 
+    // ── Script permissions (issue #66) ─────────────────────────────────
+    const permsDivider = document.createElement("div");
+    permsDivider.className = "cb-sharing-divider";
+    root.appendChild(permsDivider);
+
+    const permsSection = document.createElement("div");
+    permsSection.className = "cb-sharing-row";
+    const permsLabel = document.createElement("span");
+    permsLabel.className = "cb-sharing-label";
+    permsLabel.textContent = "Script Permissions";
+    const permsBlurb = document.createElement("div");
+    permsBlurb.className = "cb-sharing-blurb";
+    permsBlurb.textContent =
+      "Apps that scripts have asked to control. “Ask” forgets the saved choice.";
+    const permsList = document.createElement("ul");
+    permsList.className = "cb-sharing-folders cb-sharing-perms";
+    permsSection.append(permsLabel, permsBlurb, permsList);
+    root.appendChild(permsSection);
+
     els = {
       enabledToggle,
       gated,
@@ -216,8 +238,46 @@ export function create() {
       addBtn,
       status,
       webToggle,
+      permsList,
     };
     return root;
+  }
+
+  async function renderPermissions() {
+    const prefs = (await loadOrCreate()).prefs;
+    const perms = prefs[PERMISSIONS_PREF_KEY] || {};
+    clearChildren(els.permsList);
+    const ids = Object.keys(perms).sort();
+    if (ids.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "empty-state cb-sharing-folder-empty";
+      empty.textContent = "No scripts have asked for permission.";
+      els.permsList.appendChild(empty);
+      return;
+    }
+    for (const appId of ids) {
+      const li = document.createElement("li");
+      li.className = "cb-sharing-folder-row cb-sharing-perm-row";
+      const name = document.createElement("span");
+      name.className = "cb-sharing-folder-name";
+      name.textContent = APPS[appId]?.label || appId;
+      const sel = /** @type {any} */ (document.createElement("cb-select"));
+      sel.options = [
+        { value: "always", label: "Always" },
+        { value: "never", label: "Never" },
+        { value: "ask", label: "Ask" },
+      ];
+      sel.value = perms[appId];
+      sel.addEventListener("change", async () => {
+        const cur = { ...(await loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] };
+        if (sel.value === "ask") delete cur[appId];
+        else cur[appId] = sel.value;
+        await setPref(PERMISSIONS_PREF_KEY, cur);
+        await renderPermissions();
+      });
+      li.append(name, sel);
+      els.permsList.appendChild(li);
+    }
   }
 
   async function refresh() {
@@ -228,6 +288,7 @@ export function create() {
     els.hostnameInput.value = id.hostname;
     els.webToggle.checked = getServingEnabledSync();
     await renderFolders();
+    await renderPermissions();
     setStatus("");
   }
 

@@ -187,7 +187,7 @@ test("quit and kill route to the registry", async () => {
     apps: { mail: { label: "Mail", kind: "app" } },
   });
   await dispatch.quit("mail");
-  dispatch.kill("mail");
+  await dispatch.kill("mail");
   expect(calls).toEqual([
     ["quit", "mail"],
     ["kill", "mail"],
@@ -444,4 +444,85 @@ test("tell uses the serialize hook on return values", async () => {
   });
   const result = await filtering.tell("foo", "gimmeStuff", null);
   expect(result).toEqual({ x: 1 });
+});
+
+// ── Permission gate (issue #66) ───────────────────────────────────────
+
+function makeGatedFixture(check) {
+  const checked = [];
+  const fixture = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: {
+      mail: {
+        show: async () => {},
+        hide: async () => {},
+        openCompose: async () => "composed",
+      },
+    },
+  });
+  // Rebuild the dispatcher with the gate wired in.
+  return {
+    ...fixture,
+    checked,
+    dispatch: createAppDispatcher({
+      registry: {
+        APPS: { mail: { label: "Mail", kind: "app" } },
+        listRunningProcesses: () => [],
+        isAppActive: () => true,
+        appWindows: () => [],
+        loadAppModule: async () => ({
+          show: async () => {},
+          hide: async () => {},
+          openCompose: async () => "composed",
+        }),
+        openApp: async () => {},
+        quitApp: async () => {},
+        killApp: () => {},
+      },
+      wm: { activateWindow: () => {} },
+      checkPermission: async (id, verb, label) => {
+        checked.push([id, verb, label]);
+        await check(id, verb);
+      },
+    }),
+  };
+}
+
+test("checkPermission gates control verbs and passes the app label", async () => {
+  const { dispatch, checked } = makeGatedFixture(async () => {});
+  await dispatch.launch("mail");
+  await dispatch.quit("mail");
+  await dispatch.kill("mail");
+  await dispatch.show("mail");
+  await dispatch.hide("mail");
+  await dispatch.tell("mail", "openCompose", {});
+  const verbs = checked.map(([, v]) => v);
+  expect(verbs).toEqual(["launch", "quit", "kill", "show", "hide", "openCompose"]);
+  for (const [id, , label] of checked) {
+    expect(id).toBe("mail");
+    expect(label).toBe("Mail");
+  }
+});
+
+test("checkPermission denial blocks the verb before the module loads", async () => {
+  const err = Object.assign(new Error("nope"), { code: "PERMISSION_DENIED" });
+  const { dispatch } = makeGatedFixture(async () => {
+    throw err;
+  });
+  await expect(dispatch.tell("mail", "openCompose", {})).rejects.toBe(err);
+  await expect(dispatch.launch("mail")).rejects.toBe(err);
+});
+
+test("read-only verbs bypass the permission gate", async () => {
+  const { dispatch, checked } = makeGatedFixture(async () => {
+    throw new Error("should not be asked");
+  });
+  dispatch.listApps();
+  dispatch.exists("mail");
+  dispatch.isRunning("mail");
+  dispatch.isVisible("mail");
+  dispatch.windows("mail");
+  await dispatch.tell("mail", "isRunning", null);
+  await dispatch.tell("mail", "windows", null);
+  expect(checked).toEqual([]);
 });

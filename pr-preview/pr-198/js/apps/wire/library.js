@@ -1,0 +1,506 @@
+// Local file catalog for Wire. Walks each configured share root, classifies
+// every file by extension into kind buckets (audio/image/video/doc/archive/
+// other), and answers searches in memory. Magic-byte sniffing and ID3-style
+// metadata extraction layer on top in the indexing pass (added in a later
+// commit); for now `kind` is the extension hint and `meta` is null.
+//
+// Security gate: isPathShared(path) is the whitelist check used by every
+// code path that touches a peer-supplied path (xfReq handler, lsReq
+// handler, resume on the uploader side).
+
+import { list as vfsList, read as vfsRead, subscribe as vfsSubscribe } from "../../vfs/index.js";
+import * as settings from "./settings.js";
+import { sniffMagic } from "../../magic.js";
+import { extractMeta } from "./meta.js";
+import { MAX_FILE_BYTES } from "./protocol.js";
+
+const MAX_DEPTH = 4;
+const MAX_FILES = 5_000;
+const SCAN_YIELD_EVERY = 50;
+const WATCH_DEBOUNCE_MS = 250;
+const HASH_CONCURRENCY = 2;
+const IGNORE_PREFIXES = ["."];
+const IGNORE_NAMES = new Set([".DS_Store", "Thumbs.db"]);
+
+const EXT_BY_KIND = {
+  audio: ["mid", "midi", "mp3", "wav", "flac", "ogg", "m4a", "aac", "opus", "wma"],
+  image: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "ico"],
+  video: ["mp4", "webm", "mov", "avi", "mkv", "m4v", "ogv"],
+  doc: ["txt", "md", "pdf", "rtf", "html", "htm", "json", "csv", "note", "webpage"],
+  archive: ["zip", "tar", "gz", "bz2", "7z", "rar"],
+};
+
+const KIND_BY_EXT = (() => {
+  const map = new Map();
+  for (const [kind, exts] of Object.entries(EXT_BY_KIND)) {
+    for (const e of exts) map.set(e, kind);
+  }
+  return map;
+})();
+
+export function kindForExt(ext) {
+  return KIND_BY_EXT.get(ext) || "other";
+}
+export function extOf(name) {
+  const dot = name.lastIndexOf(".");
+  return dot >= 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : "";
+}
+
+// ── State ──────────────────────────────────────────────────────────
+
+let catalog = []; // [row, ...]
+let catalogById = new Map(); // id → row
+let lastScanAt = 0;
+let scanning = false;
+let scanToken = 0;
+let progress = { seen: 0, root: null };
+let watcherUnsubs = [];
+const subs = new Set();
+
+function notify() {
+  for (const fn of subs) {
+    try {
+      fn();
+    } catch (e) {
+      console.warn("[wire/library] sub failed", e);
+    }
+  }
+}
+
+export function subscribe(fn) {
+  subs.add(fn);
+  return () => subs.delete(fn);
+}
+
+export function getCatalog() {
+  return catalog;
+}
+export function size() {
+  return catalog.length;
+}
+export function isScanning() {
+  return scanning;
+}
+export function lastScan() {
+  return lastScanAt;
+}
+export function scanProgress() {
+  return progress;
+}
+
+// Per-kind breakdown for the Library tab stats line.
+export function kindBreakdown() {
+  const out = { audio: 0, image: 0, video: 0, doc: 0, archive: 0, other: 0 };
+  for (const r of catalog) out[r.kind] = (out[r.kind] || 0) + 1;
+  return out;
+}
+export function totalBytes() {
+  let sum = 0;
+  for (const r of catalog) sum += r.size || 0;
+  return sum;
+}
+
+// Files-per-root, for the Library tab.
+export function rootCounts() {
+  const out = new Map();
+  for (const r of catalog) out.set(r.root, (out.get(r.root) || 0) + 1);
+  return out;
+}
+
+// ── Path classification ────────────────────────────────────────────
+
+function idFor(root, path) {
+  return root + ":" + path;
+}
+
+function rootOf(path) {
+  const roots = settings.getShareRoots();
+  for (const r of roots) {
+    if (path === r || path.startsWith(r + "/")) return r;
+  }
+  return null;
+}
+
+// Security: validate any peer-supplied path against the active share roots.
+// No `..` segments (VFS normalizes, but defence in depth), no traversal
+// outside the configured roots.
+export function isPathShared(path) {
+  if (typeof path !== "string" || !path.startsWith("/")) return false;
+  if (path.includes("/../") || path.endsWith("/..")) return false;
+  return rootOf(path) !== null;
+}
+
+// ── Scan ───────────────────────────────────────────────────────────
+
+// scan({ roots? }) — full or partial rescan. Cancellable: a later call
+// supersedes an in-flight one. When called with a subset of roots, only
+// those roots are re-walked; rows belonging to other roots are kept.
+/** @param {{ roots?: string[] }} [opts] */
+export async function scan({ roots } = {}) {
+  const myToken = ++scanToken;
+  const fullScan = !roots;
+  const walkRoots = roots || settings.getShareRoots();
+
+  // Wait for any in-flight scan to finish so we don't interleave writes.
+  while (scanning) {
+    if (myToken !== scanToken) return; // already superseded
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  scanning = true;
+  progress = { seen: 0, root: null };
+  notify();
+
+  try {
+    const collected = new Map(); // id → row, for the roots we walked
+    for (const root of walkRoots) {
+      if (myToken !== scanToken) return;
+      progress.root = root;
+      await walk(root, root, 0, collected, myToken);
+    }
+    if (myToken !== scanToken) return;
+
+    if (fullScan) {
+      const next = new Map();
+      for (const [id, row] of collected) next.set(id, mergeFromPrev(id, row));
+      catalogById = next;
+      catalog = [...next.values()];
+    } else {
+      const next = new Map(catalogById);
+      for (const [id, row] of Array.from(next)) {
+        if (walkRoots.includes(row.root)) next.delete(id);
+      }
+      for (const [id, row] of collected) next.set(id, mergeFromPrev(id, row));
+      catalogById = next;
+      catalog = [...next.values()];
+    }
+    lastScanAt = Date.now();
+  } finally {
+    scanning = false;
+    progress = { seen: 0, root: null };
+    notify();
+  }
+  scheduleIndexing(myToken);
+}
+
+function mergeFromPrev(id, row) {
+  const prev = catalogById.get(id);
+  // Carry forward already-computed fields (hash, meta, mime) when the
+  // underlying file looks unchanged. Final magic-byte + metadata pass is
+  // hooked up in a later commit; for now this just preserves whatever
+  // got attached.
+  if (prev && prev.size === row.size && prev.mtime === row.mtime) {
+    if (prev.hash) {
+      row.hash = prev.hash;
+      row.indexState = prev.indexState || "done";
+    }
+    if (prev.meta) row.meta = prev.meta;
+    if (prev.mime) row.mime = prev.mime;
+    // If extension matches but indexing already corrected the kind from
+    // bytes, keep the corrected kind.
+    if (prev.kind && prev.indexState === "done") row.kind = prev.kind;
+  }
+  return row;
+}
+
+async function walk(root, path, depth, into, token) {
+  if (depth > MAX_DEPTH) return;
+  if (into.size >= MAX_FILES) return;
+  if (token !== scanToken) return;
+
+  let entries;
+  try {
+    entries = await vfsList(path);
+  } catch (e) {
+    console.warn("[wire/library] list failed for", path, e);
+    return;
+  }
+
+  for (const e of entries) {
+    if (token !== scanToken) return;
+    if (!e || !e.name) continue;
+    if (IGNORE_NAMES.has(e.name)) continue;
+    if (IGNORE_PREFIXES.some((p) => e.name.startsWith(p))) continue;
+
+    if (e.type === "folder") {
+      await walk(root, e.path, depth + 1, into, token);
+      continue;
+    }
+    const id = idFor(root, e.path);
+    const ext = extOf(e.name);
+    const row = {
+      id,
+      root,
+      path: e.path,
+      relPath: e.path.slice(root.length).replace(/^\//, ""),
+      name: e.name,
+      ext,
+      kind: kindForExt(ext),
+      mime: null,
+      size: typeof e.size === "number" ? e.size : guessSize(e),
+      oversize: false, // refined by the indexer
+      hash: null,
+      indexState: "pending",
+      mtime: typeof e.mtime === "number" ? e.mtime : null,
+      scanTs: Date.now(),
+      meta: null,
+    };
+    into.set(id, row);
+    progress.seen = into.size;
+
+    if (into.size >= MAX_FILES) {
+      console.warn("[wire/library] reached MAX_FILES =", MAX_FILES);
+      return;
+    }
+    if (into.size % SCAN_YIELD_EVERY === 0) {
+      await new Promise((r) => setTimeout(r, 0));
+      if (token !== scanToken) return;
+      notify();
+    }
+  }
+}
+
+// ── Indexing (sniff + meta + hash; single read) ────────────────────
+
+function scheduleIndexing(scanTokenAtStart) {
+  const queue = catalog.filter((r) => r.indexState === "pending" && !r.oversize);
+  if (!queue.length) return;
+  let active = 0;
+  const idle = (cb) =>
+    typeof requestIdleCallback === "function"
+      ? requestIdleCallback(cb, { timeout: 500 })
+      : setTimeout(cb, 0);
+
+  const next = () => {
+    if (scanTokenAtStart !== scanToken) return;
+    while (active < HASH_CONCURRENCY && queue.length) {
+      const row = queue.shift();
+      active++;
+      idle(() =>
+        indexOne(row).finally(() => {
+          active--;
+          next();
+        }),
+      );
+    }
+  };
+  next();
+}
+
+async function indexOne(row) {
+  row.indexState = "indexing";
+  notify();
+  try {
+    const rec = await vfsRead(row.path);
+    if (!rec) {
+      row.indexState = "failed";
+      return;
+    }
+    const bytes = await materializeBytesForIndex(rec);
+    if (!bytes) {
+      row.indexState = "skipped";
+      return;
+    }
+    if (bytes.byteLength > MAX_FILE_BYTES) {
+      row.oversize = true;
+      row.indexState = "skipped";
+      return;
+    }
+    row.size = bytes.byteLength;
+
+    // (1) Magic-byte classification — overrides the extension hint.
+    const sniff = sniffMagic(bytes);
+    if (sniff) {
+      row.kind = sniff.kind;
+      row.mime = sniff.mime;
+    }
+
+    // (2) Metadata extraction (kind-aware).
+    row.meta = await extractMeta(row, bytes);
+
+    // (3) Hash.
+    const buf = await crypto.subtle.digest("SHA-256", bytes);
+    row.hash = bytesToHex(new Uint8Array(buf));
+    row.indexState = "done";
+  } catch (e) {
+    console.warn("[wire/library] index failed for", row.path, e);
+    row.indexState = "failed";
+  }
+  notify();
+}
+
+async function materializeBytesForIndex(rec) {
+  if (rec.body instanceof ArrayBuffer) return new Uint8Array(rec.body);
+  if (ArrayBuffer.isView(rec.body))
+    return new Uint8Array(rec.body.buffer, rec.body.byteOffset, rec.body.byteLength);
+  if (typeof rec.body === "string" && rec.body.startsWith("data:")) {
+    const comma = rec.body.indexOf(",");
+    if (comma < 0) return null;
+    const head = rec.body.slice(5, comma);
+    const isB64 = /;base64/i.test(head);
+    const body = rec.body.slice(comma + 1);
+    if (isB64) {
+      const bin = atob(body);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    return new TextEncoder().encode(decodeURIComponent(body));
+  }
+  if (typeof rec.body === "string") return new TextEncoder().encode(rec.body);
+  if (typeof rec.file === "string") {
+    try {
+      const resp = await fetch(rec.file);
+      if (!resp.ok) return null;
+      return new Uint8Array(await resp.arrayBuffer());
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function bytesToHex(u8) {
+  return Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function guessSize(entry) {
+  if (typeof entry.size === "number") return entry.size;
+  if (typeof entry.body === "string") return new TextEncoder().encode(entry.body).byteLength;
+  if (entry.body instanceof ArrayBuffer) return entry.body.byteLength;
+  if (ArrayBuffer.isView(entry.body)) return entry.body.byteLength;
+  return 0;
+}
+
+// Drop all rows belonging to a removed share root, without rescanning.
+export function dropRoot(root) {
+  const next = new Map();
+  for (const [id, row] of catalogById) {
+    if (row.root !== root) next.set(id, row);
+  }
+  catalogById = next;
+  catalog = [...next.values()];
+  notify();
+}
+
+// Forget everything (called on quit()).
+export function reset() {
+  catalog = [];
+  catalogById = new Map();
+  lastScanAt = 0;
+  progress = { seen: 0, root: null };
+  scanToken++;
+  for (const u of watcherUnsubs)
+    try {
+      u();
+    } catch {}
+  watcherUnsubs = [];
+  notify();
+}
+
+// ── Watchers (auto-rescan on VFS mutations) ────────────────────────
+
+let watchTimer = null;
+const dirtyRoots = new Set();
+
+export function installWatchers() {
+  // Tear down any prior watchers, then re-subscribe to the current roots.
+  for (const u of watcherUnsubs)
+    try {
+      u();
+    } catch {}
+  watcherUnsubs = [];
+  for (const root of settings.getShareRoots()) {
+    const unsub = vfsSubscribe(root, () => onRootChange(root));
+    watcherUnsubs.push(unsub);
+  }
+}
+
+function onRootChange(root) {
+  dirtyRoots.add(root);
+  if (watchTimer) return;
+  watchTimer = setTimeout(() => {
+    const roots = [...dirtyRoots];
+    dirtyRoots.clear();
+    watchTimer = null;
+    scan({ roots });
+  }, WATCH_DEBOUNCE_MS);
+}
+
+// ── Search ─────────────────────────────────────────────────────────
+
+export function search(q, kind, cap = 50) {
+  const needle = (q || "").toLowerCase().trim();
+  if (!needle) return [];
+  const hits = [];
+  for (const row of catalog) {
+    if (kind && row.kind !== kind) continue;
+    // Match filename + extracted metadata fields (title/artist/album).
+    const meta = row.meta || {};
+    const hay = [row.name, meta.title, meta.artist, meta.album, meta.albumArtist]
+      .filter(Boolean)
+      .join("\n")
+      .toLowerCase();
+    if (!hay.includes(needle)) continue;
+    hits.push({
+      name: row.name,
+      size: row.size,
+      ext: row.ext,
+      kind: row.kind,
+      mime: row.mime,
+      path: row.path,
+      hash: row.hash || null,
+      meta: row.meta || null,
+    });
+    if (hits.length >= cap) break;
+  }
+  return hits;
+}
+
+// ── Browse (lsTree) ────────────────────────────────────────────────
+
+// listTree(path) — peer-visible listing. Used by the lsReq handler.
+//   path === '/' or '' → list configured share roots themselves
+//   otherwise → vfs.list under the appropriate share root
+export async function listTree(path) {
+  if (!path || path === "/") {
+    return settings.getShareRoots().map((r) => ({
+      name: r,
+      kind: "folder",
+    }));
+  }
+  if (!isPathShared(path)) {
+    const err = new Error("EFORBIDDEN");
+    err.code = "EFORBIDDEN";
+    throw err;
+  }
+  let entries;
+  try {
+    entries = await vfsList(path);
+  } catch {
+    const err = new Error("ENOENT");
+    err.code = "ENOENT";
+    throw err;
+  }
+  const root = rootOf(path);
+  return entries
+    .filter(
+      (e) =>
+        e &&
+        e.name &&
+        !IGNORE_NAMES.has(e.name) &&
+        !IGNORE_PREFIXES.some((p) => e.name.startsWith(p)),
+    )
+    .map((e) => {
+      if (e.type === "folder") return { name: e.name, kind: "folder" };
+      const ext = extOf(e.name);
+      const id = idFor(root, e.path);
+      const row = catalogById.get(id);
+      return {
+        name: e.name,
+        kind: "file",
+        size: row?.size ?? (typeof e.size === "number" ? e.size : 0),
+        ext,
+        hash: row?.hash || null,
+      };
+    });
+}

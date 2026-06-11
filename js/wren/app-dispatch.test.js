@@ -331,6 +331,85 @@ test("tell on unknown app throws UNKNOWN_APP", async () => {
   }
 });
 
+// ── tell timeout (issue #64) ────────────────────────────────────────────
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("tell with a timeout throws TIMEOUT when the verb hangs", async () => {
+  const inst = { doStuff: () => sleep(5000).then(() => "too late") };
+  const { dispatch } = makeFixture({
+    apps: { slow: { label: "Slow", kind: "app" } },
+    instances: { slow: inst },
+  });
+  try {
+    await dispatch.tell("slow", "doStuff", null, { timeout: 20 });
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e).toBeInstanceOf(DispatchError);
+    expect(e.code).toBe("TIMEOUT");
+    expect(e.message).toBe("slow.doStuff exceeded 20ms");
+  }
+});
+
+test("tell with a timeout resolves normally when the verb beats the timer", async () => {
+  const inst = { doStuff: async (args) => `done:${args.x}` };
+  const { dispatch } = makeFixture({
+    apps: { fast: { label: "Fast", kind: "app" } },
+    instances: { fast: inst },
+  });
+  const result = await dispatch.tell("fast", "doStuff", { x: 1 }, { timeout: 1000 });
+  expect(result).toBe("done:1");
+});
+
+test("tell timeout applies to Standard Suite verbs too", async () => {
+  const inst = { show: () => sleep(5000) };
+  const { dispatch } = makeFixture({
+    apps: { slow: { label: "Slow", kind: "app" } },
+    instances: { slow: inst },
+  });
+  await expect(dispatch.tell("slow", "show", null, { timeout: 20 })).rejects.toMatchObject({
+    code: "TIMEOUT",
+  });
+});
+
+test("tell timeout does not surface a late rejection from the abandoned call", async () => {
+  let rejectLate;
+  const inst = { doStuff: () => new Promise((_, rej) => (rejectLate = rej)) };
+  const { dispatch } = makeFixture({
+    apps: { slow: { label: "Slow", kind: "app" } },
+    instances: { slow: inst },
+  });
+  await expect(dispatch.tell("slow", "doStuff", null, { timeout: 10 })).rejects.toMatchObject({
+    code: "TIMEOUT",
+  });
+  // Settle the abandoned call after the timeout already won the race —
+  // must not produce an unhandled rejection (bun fails the test if so).
+  rejectLate(new Error("late failure"));
+  await sleep(5);
+});
+
+test("tell rejects a non-positive or non-numeric timeout with BAD_ARGS", async () => {
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: { mail: { ping: async () => "pong" } },
+  });
+  for (const bad of [0, -5, "soon", NaN, Infinity]) {
+    await expect(dispatch.tell("mail", "ping", null, { timeout: bad })).rejects.toMatchObject({
+      code: "BAD_ARGS",
+    });
+  }
+});
+
+test("tell without opts (or without timeout) does not start a timer race", async () => {
+  const inst = { doStuff: async () => "ok" };
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: { mail: inst },
+  });
+  expect(await dispatch.tell("mail", "doStuff", null)).toBe("ok");
+  expect(await dispatch.tell("mail", "doStuff", null, {})).toBe("ok");
+});
+
 // ── Win proxy operations ────────────────────────────────────────────────
 
 test("windows snapshots stamp a scriptId on uncached cb-window elements", () => {
@@ -525,4 +604,122 @@ test("read-only verbs bypass the permission gate", async () => {
   await dispatch.tell("mail", "isRunning", null);
   await dispatch.tell("mail", "windows", null);
   expect(checked).toEqual([]);
+});
+
+// ── window.set (issue #63) ─────────────────────────────────────────────
+
+function makeSetFixture({ clamp } = {}) {
+  const setTitles = [];
+  const style = {};
+  const win = {
+    dataset: { instanceKey: "42" },
+    style,
+    getAttribute: (k) => ({ app: "text", label: "Hello" })[k] ?? null,
+    classList: { contains: () => false },
+    getBoundingClientRect: () => ({ left: 10, top: 20, width: 300, height: 200 }),
+    setTitle: (t) => {
+      setTitles.push(t);
+    },
+  };
+  const registry = {
+    APPS: { text: { label: "Text", kind: "app" } },
+    listRunningProcesses: () => [],
+    isAppActive: () => true,
+    appWindows: (id) => (id === "text" ? [win] : []),
+    loadAppModule: async () => ({}),
+    openApp: async () => {},
+    quitApp: async () => {},
+    killApp: () => {},
+  };
+  const wm = { activateWindow: () => {}, ...(clamp ? { clampToViewport: clamp } : {}) };
+  return { dispatch: createAppDispatcher({ registry, wm }), win, style, setTitles };
+}
+
+test("setWindowProp title routes through win.setTitle", async () => {
+  const { dispatch, setTitles } = makeSetFixture();
+  const snap = await dispatch.setWindowProp({ app: "text", id: "42" }, "title", "renamed.txt");
+  expect(setTitles).toEqual(["renamed.txt"]);
+  expect(snap.id).toBe("42");
+});
+
+test("setWindowProp bounds writes style and clamps position", async () => {
+  const clamped = [];
+  const { dispatch, style } = makeSetFixture({
+    clamp: (w, x, y) => {
+      clamped.push([x, y]);
+      return { left: x + 5, top: y + 5 };
+    },
+  });
+  await dispatch.setWindowProp({ app: "text", id: "42" }, "bounds", [50, 50, 900, 700]);
+  expect(clamped).toEqual([[50, 50]]);
+  expect(style.width).toBe("900px");
+  expect(style.height).toBe("700px");
+  expect(style.left).toBe("55px");
+  expect(style.top).toBe("55px");
+});
+
+test("setWindowProp bounds works without a clamp helper (test/headless)", async () => {
+  const { dispatch, style } = makeSetFixture();
+  await dispatch.setWindowProp({ app: "text", id: "42" }, "bounds", [0, 0, 800, 600]);
+  expect(style.left).toBe("0px");
+  expect(style.top).toBe("0px");
+});
+
+test("setWindowProp rejects group and other snapshot props as read-only", async () => {
+  const { dispatch } = makeSetFixture();
+  for (const prop of ["group", "app", "id", "label", "minimized", "focused"]) {
+    try {
+      await dispatch.setWindowProp({ app: "text", id: "42" }, prop, "x");
+      throw new Error("should have thrown for " + prop);
+    } catch (e) {
+      expect(e.code).toBe("WINDOW_PROP_READ_ONLY");
+    }
+  }
+});
+
+test("setWindowProp rejects unknown props", async () => {
+  const { dispatch } = makeSetFixture();
+  try {
+    await dispatch.setWindowProp({ app: "text", id: "42" }, "opacity", 0.5);
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("UNKNOWN_WINDOW_PROP");
+  }
+});
+
+test("setWindowProp validates value shapes", async () => {
+  const { dispatch } = makeSetFixture();
+  const cases = [
+    ["title", 42],
+    ["bounds", [1, 2, 3]],
+    ["bounds", "0,0,800,600"],
+    ["bounds", [0, 0, -800, 600]],
+    ["bounds", [0, 0, 800, 0]],
+    ["bounds", [0, 0, NaN, 600]],
+  ];
+  for (const [prop, value] of cases) {
+    try {
+      await dispatch.setWindowProp({ app: "text", id: "42" }, prop, value);
+      throw new Error("should have thrown for " + JSON.stringify([prop, value]));
+    } catch (e) {
+      expect(e.code).toBe("BAD_ARGS");
+    }
+  }
+});
+
+test("setWindowProp validates before resolving, throws UNKNOWN_WINDOW after", async () => {
+  const { dispatch } = makeSetFixture();
+  // Bad prop on a dead ref → prop error wins (validation is first).
+  try {
+    await dispatch.setWindowProp({ app: "text", id: "ghost" }, "group", "x");
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("WINDOW_PROP_READ_ONLY");
+  }
+  try {
+    await dispatch.setWindowProp({ app: "text", id: "ghost" }, "title", "x");
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("UNKNOWN_WINDOW");
+  }
 });

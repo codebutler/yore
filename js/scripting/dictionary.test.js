@@ -235,9 +235,10 @@ test("synthesizeAppClasses produces one class per app with verbs", () => {
   expect(src).toContain("class Mail {");
   expect(src).toContain("class Buzz {");
   expect(src).not.toContain("class Calc {");
-  // Two overloads per declared verb
+  // Three overloads per declared verb (no-arg / args / args+opts)
   expect(src).toContain(`static compose() { App.tell("mail", "compose") }`);
   expect(src).toContain(`static compose(args) { App.tell("mail", "compose", args) }`);
+  expect(src).toContain(`static compose(args, opts) { App.tell("mail", "compose", args, opts) }`);
   expect(src).toContain(`static openIm(args) { App.tell("buzz", "openIm", args) }`);
   // Standard Suite forwarders are also emitted on every synthesized class
   expect(src).toContain(`static activate() { App.activate("mail") }`);

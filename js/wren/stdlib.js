@@ -38,6 +38,7 @@ import { stat, readBlob, write, list, mkdir, moveToTrash } from "../vfs/index.js
 import { alertDialog, confirmDialog, promptDialog } from "../dialog.js";
 import * as registry from "../app-registry.js";
 import { activateWindow } from "../windows.js";
+import { clampToViewport } from "../window-manager/index.js";
 import { on as busOn, emit as busEmit } from "../bus.js";
 import { createAppDispatcher } from "./app-dispatch.js";
 import { createBusBridge, BusError } from "./bus-bridge.js";
@@ -67,7 +68,7 @@ const STDLIB_FILES = [
 function appMethods() {
   const dispatch = createAppDispatcher({
     registry,
-    wm: { activateWindow },
+    wm: { activateWindow, clampToViewport },
     serialize: safeJsonable,
     dictionary: { getVerbDecl, validateArgs },
     // First-use "Allow scripts to control <App>?" prompt (issue #66).
@@ -120,14 +121,18 @@ function appMethods() {
     "app.windows": wrap(async (j) => dispatch.windows(JSON.parse(j))),
     "app.windowCount": wrap(async (j) => dispatch.windowCount(JSON.parse(j))),
     "app.tell": wrap(async (j) => {
-      const { app, verb, args } = JSON.parse(j);
-      return await dispatch.tell(app, verb, args);
+      const { app, verb, args, opts } = JSON.parse(j);
+      return await dispatch.tell(app, verb, args, opts ?? null);
     }),
     "window.get": wrap(async (j) => dispatch.getWindow(JSON.parse(j))),
     "window.act": wrap(async (j) => {
       const { ref, method } = JSON.parse(j);
       await dispatch.actOnWindow(ref, method);
       return null;
+    }),
+    "window.set": wrap(async (j) => {
+      const { ref, prop, value } = JSON.parse(j);
+      return await dispatch.setWindowProp(ref, prop, value);
     }),
   };
 }

@@ -9,7 +9,14 @@
 > the **Section map** at the bottom).
 >
 > **Last updated:** 2026-06-11 (+ #118 root-caused & fixed: 4K kernel-stack
-> overflow → `patches/0005` 16K stacks + stack-end canary) · **landed:** the #74 V2 vertical slice
+> overflow → `patches/0005` 16K stacks + stack-end canary) · added the
+> **Known guest gaps** section + the **`scripts/linux-audit/` syscall-arity
+> audit** and **`applet-sweep.mjs`** runtime detector (#137); the audit found a
+> confirmed live panic — stdio append mode (`fopen "a"`) issued a 2-arg `fcntl`
+> against the kernel's 3-arg `sys_fcntl64` — **fixed by `patches/musl/0004`**
+> (initramfs rebuilt via the new `linux-wasm-userspace` workflow on the #129
+> toolchain cache; repro verified green + a 397-applet sweep with zero
+> panics). · **landed:** the #74 V2 vertical slice
 > (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
 > (#105) + **TIOCSWINSZ** resize (stacked) + the **#108/#118 "Aiee" panic fully
 > fixed** (kernel `patches/0004` forces single-CPU; `patches/0005` 16K stacks)
@@ -398,6 +405,86 @@ Deferred:
 - **Console reuse** — closing a Linux window frees its hvc console back to a
   pool; reopening may land on a console whose shell carries prior state (the
   shell isn't reset). Fine for a PoC; revisit if it bites.
+
+## Known guest gaps
+
+The guest is a real kernel + a patched musl/BusyBox userspace, not a complete
+POSIX system. Gaps fall into three classes by **failure mode** (issue #137).
+This is the one grep target for "why did the guest do something weird?" — keep
+it current as the gaps below close.
+
+Two detectors find these before a user does:
+- **`scripts/linux-audit/syscall-arity.mjs`** — offline (sources only, no
+  toolchain): cross-checks every musl `__syscall*(SYS_x, …)` call-site arity
+  against the kernel's `SYSCALL_DEFINEk` arity. Catches the whole **panic**
+  class statically. Run via `scripts/linux-audit/fetch-trees.sh` first.
+- **`scripts/linux-demo/applet-sweep.mjs`** — one boot, runs every BusyBox
+  applet in trivial form, asserting zero panics and logging ENOSYS / silent
+  outliers. Catches what static analysis can't model (fallbacks, `/dev`
+  expectations, applet wiring).
+
+### Class 3 — wasm syscall-arity mismatch → **kernel panic** (most dangerous)
+
+On wasm a syscall is a **typed indirect call** into the kernel's
+`sys_call_table` (`arch/wasm/kernel/traps.c` `__wasm_syscall_N`). A musl call
+site whose arg count ≠ the kernel's `SYSCALL_DEFINEk` arity is a
+function-signature-mismatch trap **in kernel mode** → `"Aiee, killing interrupt
+handler!"`. Fixed instance: musl's 3-arg `__setxid()` vs 1/2-arg `sys_set*id`
+(`patches/musl/0003`). Caveat for triage: the clone/exec/exit *family* is
+threaded through the host (not the plain typed table), so e.g. `fork`'s 2-arg
+`SYS_clone` is **safe** despite a 5-arg `sys_clone` — confirm a static finding
+with a real boot (`PROBE_CMDS=… bun scripts/linux-demo/probe.mjs`).
+
+Audit findings against the 2026-06-11 artifacts — **all fixed by
+`patches/musl/0004-misc-exact-syscall-arity.patch`** (initramfs rebuilt via
+the `linux-wasm-userspace` workflow; verified: the awk repro appends
+correctly, wall/writes/threads suites pass, and the full applet sweep — 397
+applets, one boot — reports zero panics and zero ENOSYS outliers). Kept for
+the record:
+
+| Site | musl→kernel | Reach | Status |
+|---|---|---|---|
+| `fcntl@2` → `sys_fcntl64` (3) | 2 vs 3 | **stdio append mode** (`fopen "a"` / `__fdopen` `F_GETFL`/`F_SETFL`), `dup2(x,x)`, `fchmod`/`fchown`/`fchdir`, `posix_spawn` dup2 | was a **confirmed panic** — `awk 'BEGIN{print "x" >> "/tmp/a"}'` killed the kernel; fixed (padded to 3 args) + verified green |
+| `openat@3` → `sys_openat` (4) | 3 vs 4 | `fchmodat` with `AT_SYMLINK_NOFOLLOW` only | fixed (BusyBox `chmod` takes the 3-arg `fchmodat` fast path, which already matched) |
+| `ppoll@4` → `sys_ppoll` (5) | 4 vs 5 | `pause()` (no `SYS_pause` on wasm → `ppoll(0,0,0,0)`) | fixed |
+| `exit@0` → `sys_exit` (1) | 0 vs 1 | **detached** pthread self-unmap (`__unmapself`; normal thread exit uses the 1-arg form) | fixed — was relevant to the Phase E threads work |
+| `ptrace@5` → `sys_ptrace` (4) | 5 vs 4 | `ptrace()` callers (no BusyBox `strace`) | fixed (dropped the SPARC-only 5th arg) |
+
+Cross-class (compiled out now, so `-ENOSYS` today — but a **latent panic** the
+moment the `CONFIG` is enabled *without* also fixing the musl arity):
+
+| Site | musl→kernel | Note |
+|---|---|---|
+| `membarrier@2` → `sys_membarrier` (3) | 2 vs 3 | `CONFIG_MEMBARRIER=n`. #137 flags membarrier for future language runtimes — enabling it needs the musl site padded too. |
+| `fanotify_mark@6` → `sys_fanotify_mark` (5) | 6 vs 5 | `CONFIG_FANOTIFY` off. |
+
+### Class 2 — compiled-out kernel features → **ENOSYS / dead applet**
+
+Present-but-dead userspace from the tinyconfig-derived `pc.config`. Each is a
+decision: enable in `pc.config` (kernel rebuild) or accept as unsupported —
+never leave *undocumented* (an undocumented dead `syslogd -C` fork-stormed
+BusyBox init in #136).
+
+- `CONFIG_SYSVIPC=n` → `ipcs`/`ipcrm` dead; `syslogd -C` (handled — `pc-init`
+  runs file-backed `syslogd`, no `-C`); POSIX `shm_open`/`sem_open` need
+  `/dev/shm` (no SYSVIPC + no `CONFIG_TMPFS` → would have to be ramfs).
+- `CONFIG_INOTIFY_USER=n` → `inotifyd` dead.
+- `CONFIG_POSIX_MQUEUE=n`, `CONFIG_AIO=n`, `CONFIG_MEMBARRIER=n` (see Class 3
+  cross-over), `CONFIG_KCMP=n`.
+- `CONFIG_TMPFS` absent → no `/dev/shm`; POSIX shared memory unsupported.
+
+### Class 1 — musl deliberate stubs → **silent no-op**
+
+musl stubs whole APIs by design; calls "succeed" doing nothing.
+
+- **utmp** — *fixed*: musl stubbed the whole API (`getutxent()`→NULL), making
+  `wall`/`who`/`w`/`last` silent no-ops; `patches/musl/0002` gives a real
+  file-backed utmpx (verified, `wall.mjs`).
+- **`dlopen`/`dlsym`** — always fail in static binaries. Irrelevant to BusyBox;
+  decide the story before the Phase E Nix work (which links `libdl`-shaped
+  things) — tracked in #139.
+- **`catopen`/`catgets`** — message catalogs unsupported (cosmetic).
+- **`shm_open`/`sem_open`** — need the `/dev/shm` mount above (Class 2).
 
 ## Section map
 

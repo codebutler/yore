@@ -54,6 +54,11 @@ Layout:
 - `build.sh` — reproducible build of **both** binaries (self-contained-WASM
   subvendor; no `build.json`, so `vendor/build.sh` skips it — like doom/wren).
 - `wasi-compat/` — the BusyBox→WASI "patch" that `build.sh` consumes (below).
+  `wasi-pwd-chdir.patch` applies to BOTH binaries: `chdir(getenv("PWD"))` at
+  multicall-`main` start, so wasi-libc's emulated cwd (default `"/"`, not
+  settable by a WASI host) matches the shell's cwd and relative paths in
+  grep/sed/awk/vi resolve correctly. In sh.wasm it harmlessly duplicates the
+  ash `init()` fix from `ash-m3-m4.patch` (docs/terminal.md §23 M4/M4b).
 - `LICENSE` — BusyBox GPL-2.0.
 
 **This is a self-contained build** (doom/wren/coreutils pattern): the committed
@@ -168,6 +173,14 @@ instance. The state of play:
   ash's init was extended to trust the `PWD` env var if it is absolute (the WASI
   preopened-fd stat check always failed), and to call `chdir(p)` before
   `setpwd(p, 0)` so wasi-libc's internal `__wasilibc_cwd` stays in sync.
+- **Work now (M4c, #143)** — **`cd` propagates to spawned externals**. Every
+  `cb_spawn*` buffer now begins with a leading NUL-terminated **cwd** field that
+  `cb_spawn.c` fills from `getcwd()` (kept current by the `cd` builtin's own
+  `chdir()`). The host decodes it and runs the applet with that `cwd`/`env.PWD`,
+  so after `cd /Home/Documents` a bare `ls`, a relative `cat foo`, a relative
+  redirect `> out.txt`, and pipelines all resolve against the right directory
+  instead of the old hardcoded `/Home`. Only `cb_spawn.c` changed, so `sh.wasm`
+  was rebuilt; `busybox.wasm` (no `cb_spawn.o`) stays byte-identical.
 - **Inherently limited** — **fork-without-exec**: `$(echo …)` and other
   `$(builtin)`, `(subshells)` running shell code, and shell functions in `$()`.
   These run *shell* code in a child sharing parent memory; wasm can't do that

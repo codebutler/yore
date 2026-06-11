@@ -124,6 +124,22 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   The patch dispatches by `nr` with the exact argument count. Without it,
   *any* program that drops/sets credentials — `login`, `su`, `getty`+login,
   BusyBox suid-applet handling — panics the kernel on first use.
+- **`patches/musl/0004-misc-exact-syscall-arity.patch`** — the rest of the
+  short-arity syscall sites the #137 audit (`scripts/linux-audit/`) found:
+  same trap class as `0003` (wasm typed-call signature mismatch → "Aiee"
+  panic). Pads musl's 2-arg `fcntl` invocations to the kernel's 3-arg
+  `sys_fcntl64` — the hot one is `__fdopen`'s `F_GETFL`, which made **every
+  `fopen(…, "a")` panic the kernel** (confirmed in-guest:
+  `awk 'BEGIN{print "x" >> "/tmp/a"}'`); also `dup2(x,x)`, the
+  `fchmod`/`fchown`/`fchdir` EBADF probes, and `posix_spawn`'s dup2-onto-self
+  — plus 3-arg `openat` (`fchmodat` `AT_SYMLINK_NOFOLLOW` path), 4-arg
+  `ppoll` (`pause()`), 0-arg `exit` (`__unmapself`, detached-pthread exit),
+  and 5-arg `ptrace` (drop the SPARC-only `addr2`). `fork`'s 2-arg
+  `SYS_clone` is deliberately NOT padded: clone/exec/exit-family syscalls are
+  host-threaded (`ret_from_fork`/`__libc_clone_callback`), not plain typed
+  table dispatches, and fork is verified working — it's allowlisted in the
+  audit instead. Rebuilt into `initramfs.cpio.gz` via the
+  `linux-wasm-userspace` workflow (cached toolchain).
 - **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
   over 9P (`trans=cb`), seeds `/etc/passwd` + `/etc/group` + empty
   `/var/run/utmp` + `/var/log/wtmp`, writes an `/etc/inittab` running
@@ -151,9 +167,11 @@ driver support).
 Building the committed artifacts (2026-06-10; `vmlinux.wasm` rebuilt for the
 `patches/0004` single-CPU pin, the `patches/0001` per-connection `cid`, and
 `CONFIG_FILE_LOCKING`; `initramfs.cpio.gz` + the musl sysroot rebuilt
-2026-06-11 with all three `patches/musl/` patches — clone varargs/tls/ctid,
-file-backed utmp, exact-arity set*id — plus the getty/login/syslogd `pc-init`;
-kernel binary unchanged from main's) confirmed end-to-end:
+2026-06-11 — latest via the `linux-wasm-userspace` workflow on the cached
+toolchain — with all four `patches/musl/` patches: clone varargs/tls/ctid,
+file-backed utmp, exact-arity set*id, exact-arity misc (#137) — plus the
+getty/login/syslogd `pc-init`; kernel binary unchanged from main's) confirmed
+end-to-end:
 
 - the patched LLVM 18 builds from source;
 - `net/9p/trans_cb.o` **compiles** against the real Linux 7.0 9P API and is a
@@ -164,6 +182,13 @@ kernel binary unchanged from main's) confirmed end-to-end:
   wasm import section, alongside `wasm_driver_hvc_get`);
 - the `cb` transport (`MODULE_ALIAS_9P("cb")` → `9p-cb`) registers at boot;
 - BusyBox + musl + the `pc-init` initramfs build and package cleanly.
+
+- the `patches/musl/0004` rebuild is verified in-guest: the previously
+  kernel-killing `awk 'BEGIN{print "x" >> "/tmp/a"}'` (2-arg fcntl from
+  `fopen "a"`) now appends correctly; the wall/writes/threads suites pass;
+  and `scripts/linux-demo/applet-sweep.mjs` runs all 397 BusyBox applets in
+  one boot with **zero kernel panics** (the static audit
+  `scripts/linux-audit/syscall-arity.mjs` reports zero active mismatches).
 
 The JS↔kernel contract is additionally unit-tested headless end-to-end
 (`js/linux/ninep/*.test.js`), including the `wasm_driver_9p_request` marshalling.

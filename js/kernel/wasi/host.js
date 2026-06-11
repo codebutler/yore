@@ -336,7 +336,11 @@ export function runWasi({
   extraImports,
   onInstance,
 }) {
-  const envPairs = Object.entries(env).map(([k, v]) => `${k}=${v}`);
+  // PWD defaults to cwd: the vendored guests chdir(getenv("PWD")) at startup
+  // (wasi-pwd-chdir.patch in vendor/coreutils + vendor/busybox) so wasi-libc's
+  // emulated cwd — which a WASI host cannot set directly — matches `cwd` and
+  // relative paths resolve correctly. An explicit env.PWD wins.
+  const envPairs = Object.entries({ PWD: joinVfs("/", cwd), ...env }).map(([k, v]) => `${k}=${v}`);
   const fds = [
     stdinFd ?? new BytesStdin(stdin),
     new SinkStdout(onStdout ?? (() => {})),
@@ -353,7 +357,9 @@ export function runWasi({
   onInstance?.(inst);
   // WASI.start() runs _start and RETURNS the exit code (0 on normal return,
   // the proc_exit code otherwise); it re-throws only genuine wasm traps.
-  return w.start(inst);
+  // WebAssembly.Instance.exports is the opaque Exports type; the shim wants
+  // the narrowed { memory, _start } shape, which any wasm32-wasi command has.
+  return w.start(/** @type {any} */ (inst));
 }
 
 export { joinVfs };

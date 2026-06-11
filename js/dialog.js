@@ -40,7 +40,8 @@ let screenDialog = null;
 
 /**
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
- *           cancelLabel?: any, mode?: any, parent?: any,
+ *           cancelLabel?: any, extraButtons?: { label: string, value: any }[],
+ *           mode?: any, parent?: any,
  *           cancel?: boolean, styles?: any[], windowClass?: string }} opts
  */
 function openDialog({
@@ -49,6 +50,7 @@ function openDialog({
   body: bodyNode,
   okLabel,
   cancelLabel,
+  extraButtons,
   mode,
   parent,
   cancel: showCancel = true,
@@ -94,6 +96,13 @@ function openDialog({
       cancelBtn.textContent = cancelLabel || "Cancel";
       cancelBtn.addEventListener("click", () => resolveWith(false));
       btns.appendChild(cancelBtn);
+    }
+    for (const extra of extraButtons || []) {
+      const btn = document.createElement("button");
+      btn.className = "cb-dialog-btn";
+      btn.textContent = extra.label;
+      btn.addEventListener("click", () => resolveWith(extra.value));
+      btns.appendChild(btn);
     }
     const ok = document.createElement("button");
     ok.className = "cb-dialog-btn primary";
@@ -207,8 +216,12 @@ export function confirmDialog(message, opts = {}) {
 // `windowClass` adds a class to the cb-window itself (light DOM) for sizing /
 // making it resizable — the file picker uses it to be a 600×460 resizable
 // window instead of a shrink-to-fit dialog.
+// `extraButtons` adds buttons between Cancel and OK; each `{ label, value }`
+// resolves the dialog with its value (e.g. the script-permission prompt's
+// three-way Always / Once / Never).
 /**
  * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any,
+ *           extraButtons?: { label: string, value: any }[],
  *           parent?: any, cancel?: boolean, styles?: any[],
  *           windowClass?: string }} [opts]
  */
@@ -217,6 +230,7 @@ export function customDialog({
   body,
   okLabel,
   cancelLabel,
+  extraButtons,
   parent,
   cancel,
   styles,
@@ -227,6 +241,7 @@ export function customDialog({
     body,
     okLabel,
     cancelLabel,
+    extraButtons,
     parent,
     cancel,
     styles,

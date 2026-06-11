@@ -1,0 +1,21 @@
+--- a/src/bin/coreutils.rs
++++ b/src/bin/coreutils.rs
+@@ -51,6 +51,18 @@
+ 
+ #[allow(clippy::cognitive_complexity)]
+ fn main() {
++    // pc(wasi): WASI has no process cwd; wasi-libc's emulated cwd defaults to
++    // "/", so every relative path would resolve against the root preopen.
++    // Sync it from the PWD env (set by the host shell) so relative paths
++    // resolve against the shell's cwd — the same fix BusyBox ash got in
++    // pc's ash-m3-m4.patch (docs/terminal.md §23, M4).
++    #[cfg(target_os = "wasi")]
++    if let Ok(pwd) = std::env::var("PWD") {
++        if pwd.starts_with('/') {
++            let _ = std::env::set_current_dir(&pwd);
++        }
++    }
++
+     let utils = util_map();
+     let mut args = uucore::args_os();
+ 

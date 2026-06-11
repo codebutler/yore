@@ -1683,7 +1683,7 @@ The work spans these PRs off `main`:
 |----|------|-------|
 | **#94** | `grep`/`sed`/`awk` → `vendor/busybox/busybox.wasm` (multicall, mounted on `/bin`) | ✅ shipped |
 | **#95** | `js/make-worker.js` — module workers that load under `coi-serviceworker` COEP | ✅ shipped |
-| **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4/M4c shipped |
+| **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `cb_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4/M4c/M5 shipped |
 | **#143** | ash `cd` propagates to spawned externals — `cb_spawn` bridge carries ash's cwd (M4c) | ✅ shipped |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
@@ -1777,8 +1777,8 @@ B's "~4-import syscall table," here distilled to two imports):
 - **The servicer** (`js/apps/terminal/sh-session.js`): `spawnApplet` /
   `spawnPipeline` run the applet(s) through the *same* `makeWorkerBinRunner` the
   JS shell uses (§23.0) — exactly the "our own syscall table, consumed from wasm
-  instead of from JS" relocation §10.0 predicted. Pipelines run stages serially
-  with in-memory pipes.
+  instead of from JS" relocation §10.0 predicted. Pipelines run all stages
+  concurrently, joined by async pipe queues (M5; serial-with-a-buffer in M2b).
 
 Milestones (all on #102):
 
@@ -1832,6 +1832,23 @@ Milestones (all on #102):
   also resolves relative redirect targets (`> out.txt`) against the cwd before
   opening them on the VFS. `sh.wasm` was rebuilt; `busybox.wasm` is unaffected
   (it doesn't link `cb_spawn.o`) and stays byte-identical.
+- **M5** ✅ — **concurrent (streaming) pipelines (#106 item 3)**. `spawnPipeline`
+  in `sh-session.js` no longer runs stages serially with an in-memory buffer —
+  all stages now start CONCURRENTLY, each in its own applet worker, joined by
+  async pipe queues (the same single-waiter FIFO as the stdin sinks). Stage 0
+  still reads the live terminal (M2c); stage N's stdout pushes into stage N+1's
+  stdin queue, delivered chunk-by-chunk over the futex stdin path as the
+  consumer reads. EOF propagates downstream (a stage's exit EOFs the next
+  stage's stdin), and a downstream exit aborts every stage BEFORE it
+  (SIGPIPE-ish — abort = `worker.terminate()` via `ctx.signal`, the same path
+  as `^C`), so `yes | head -n 3` prints three lines and returns to the prompt
+  instead of hanging. Pipeline exit code is the last stage's (POSIX, no
+  pipefail). Host-side only — `sh.wasm`/`busybox.wasm` untouched. Known limit:
+  applet stdout arrives via non-blocking `postMessage`, so there's no real
+  backpressure — a producer can outrun its consumer and grow the pipe queue
+  until a downstream exit tears it down (fine for `yes | head`; pathological
+  only for an infinite producer feeding a slow consumer that never exits —
+  real blocking stdout would need an OP.WRITE futex hop).
 
 ### 23.4 What stays impossible — the fork wall
 

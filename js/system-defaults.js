@@ -43,6 +43,8 @@ const MOVIES_SEED_VERSION = 1;
 const MOVIES_SEED_VERSION_KEY = "cb.movies-seed-version";
 const DOCUMENTS_SEED_VERSION = 1;
 const DOCUMENTS_SEED_VERSION_KEY = "cb.documents-seed-version";
+const GAMES_SEED_VERSION = 1;
+const GAMES_SEED_VERSION_KEY = "cb.games-seed-version";
 const TYPE_MIGRATION_VERSION = 2;
 const TYPE_MIGRATION_VERSION_KEY = "cb.type-migration-version";
 
@@ -503,6 +505,44 @@ async function seedDocuments() {
   });
 }
 
+// Seed the bundled homebrew ROM starter pack into /Home/Games from
+// roms/manifest.json (provenance + licensing: roms/SOURCE.md). Two row
+// kinds: "rom" (opens in Retro via file-opener's ROM ext routing) and
+// "text" (the game's license/readme — Anguna's license requires the
+// text to ship alongside the binary, so they're real files in the
+// folder, not just repo paperwork).
+async function seedGames() {
+  await seedFromManifest({
+    url: "roms/manifest.json",
+    folder: "/Home/Games",
+    versionKey: GAMES_SEED_VERSION_KEY,
+    version: GAMES_SEED_VERSION,
+    makeRecord: (row) => ({
+      path: "/Home/Games/" + row.name,
+      record:
+        row.kind === "text"
+          ? {
+              type: "file",
+              mime: "text/plain",
+              kind: "doc",
+              file: row.file,
+              origName: row.name,
+              icon: "px-file-text",
+            }
+          : {
+              type: "file",
+              mime: "application/octet-stream",
+              kind: "rom",
+              file: row.file,
+              origName: row.name,
+              title: row.title,
+              credit: row.author ?? null,
+              icon: "px-gamepad",
+            },
+    }),
+  });
+}
+
 // Recursive walk under /Home, yielding every entry (files + folders).
 async function* walkHome() {
   const stack = ["/Home"];
@@ -602,5 +642,6 @@ export async function seedSystemDefaults() {
   await seedMusic();
   await seedMovies();
   await seedDocuments();
+  await seedGames();
   await reconcileDesktop();
 }

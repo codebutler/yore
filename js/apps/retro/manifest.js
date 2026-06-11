@@ -1,13 +1,19 @@
 // ROM extensions per system. The system key doubles as the EmulatorJS
 // `EJS_core` value (it resolves system → core internally: nes→fceumm,
-// snes→snes9x, gb→gambatte, gba→mgba). Leaf data — file-opener.js
-// imports ROM_EXTS for default double-click routing, like Archiver's
-// ARCHIVE_EXTS.
+// snes→snes9x, gb→gambatte, gba→mgba, segaMD/segaMS/segaGG→
+// genesis_plus_gx). Leaf data — file-opener.js imports ROM_EXTS for
+// default double-click routing, like Archiver's ARCHIVE_EXTS.
+//
+// .bin is deliberately NOT claimed for Genesis — it's far too generic an
+// extension to default-route every .bin file to the emulator.
 export const SYSTEMS = {
   nes: { label: "Nintendo (NES)", core: "fceumm", exts: ["nes", "fds", "unf", "unif"] },
   snes: { label: "Super Nintendo", core: "snes9x", exts: ["sfc", "smc"] },
   gb: { label: "Game Boy / Color", core: "gambatte", exts: ["gb", "gbc", "dmg"] },
   gba: { label: "Game Boy Advance", core: "mgba", exts: ["gba"] },
+  segaMD: { label: "Genesis / Mega Drive", core: "genesis_plus_gx", exts: ["md", "gen", "smd"] },
+  segaMS: { label: "Sega Master System", core: "genesis_plus_gx", exts: ["sms"] },
+  segaGG: { label: "Sega Game Gear", core: "genesis_plus_gx", exts: ["gg"] },
 };
 
 export const ROM_EXTS = Object.values(SYSTEMS).flatMap((s) => s.exts);
@@ -27,7 +33,7 @@ export const manifest = {
   category: "game",
   icon: "px-gamepad",
   description:
-    "Multi-system retro console emulator — NES, SNES, Game Boy/Color, Game Boy Advance ROMs.",
+    "Multi-system retro console emulator — NES, SNES, Game Boy/Color, Game Boy Advance, Genesis/Mega Drive, Master System, and Game Gear ROMs.",
   keywords: [
     "emulator",
     "console",
@@ -35,6 +41,9 @@ export const manifest = {
     "snes",
     "gameboy",
     "gba",
+    "genesis",
+    "megadrive",
+    "sega",
     "rom",
     "libretro",
     "retroarch",

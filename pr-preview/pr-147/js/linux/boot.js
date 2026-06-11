@@ -35,16 +35,16 @@ export const HVC_CONSOLES = 8;
 // maxcpus=1: a terminal needs no SMP parallelism, and single-CPU sidesteps the
 // linux-wasm secondary-CPU bringup fragility. Paired with patches/0004 (which
 // pins every user task to the boot CPU and never hot-plugs a CPU on demand) the
-// guest runs strictly on CPU0 — which fixes the #108 "Aiee, killing interrupt
-// handler!" panic for realistic use. #108 is really a memory-corruption race:
-// under heavy *concurrent* child-reaping the kernel leaves a wild pid->numbers
-// [].ns pointer, and dereferencing it (free_pid) faults; on the wasm arch that
-// in-kernel fault is reported via irqentry_nmi_enter()+make_task_dead() as the
-// panic. The old affinity code cpu_device_up()'d a fresh CPU per concurrent user
-// task (even at maxcpus=1), so busy multi-terminal sessions ran truly parallel
-// and corrupted often; pinning to one CPU removes that. A residual remains only
-// under synthetic extreme load (8 terminals all in tight fork loops) — tracked
-// in #118; far outside real terminal use.
+// guest runs strictly on CPU0 — which fixed most of the #108 "Aiee, killing
+// interrupt handler!" panic (the old affinity code cpu_device_up()'d a fresh
+// CPU per concurrent user task even at maxcpus=1, so busy multi-terminal
+// sessions ran truly parallel and corrupted shared state). The residual
+// single-CPU panic under extreme load (#118 — 8 terminals in tight fork loops)
+// was a kernel shadow-stack overflow: each task had a 4K unguarded stack in
+// linear memory, and deep reap/signal paths overran it into the neighbouring
+// slab page (the captured wild pid->numbers[].ns). Fixed by patches/0005 (16K
+// stacks) + CONFIG_SCHED_STACK_END_CHECK (a future overflow BUGs loudly at the
+// culprit instead of corrupting silently). Repro: scripts/linux-demo/stress8.mjs.
 const DEFAULT_CMDLINE =
   "maxcpus=1 root=/dev/ram0 rootfstype=ramfs init=/init console=hvc console=ttyS0";
 

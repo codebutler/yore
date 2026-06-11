@@ -505,6 +505,37 @@ export async function sendChatMessage(slug, text, style = {}) {
   }
 }
 
+// Local-only line in a room's log (mIRC's /echo): persisted + emitted so
+// the open window renders it, but never sent to peers. Used by the Buzz
+// scripting layer (Chat.echo) so a script can talk to its own user
+// without spamming the channel.
+export async function localEcho(slug, text) {
+  const state = rooms.get(slug);
+  if (!state) return;
+  const id = currentIdentity();
+  const body = { text, style: { italic: true } };
+  const msgId = newMsgId();
+  const ts = Date.now();
+  const sc = scopeFor(slug);
+  await addMessage(sc, ts, {
+    msgId,
+    direction: "out",
+    fromPubkey: id.signingPubkey,
+    body,
+    screenName: id.screenName,
+    local: true,
+  });
+  emit(state, "message", {
+    fromPubkey: id.signingPubkey,
+    screenName: id.screenName,
+    body,
+    ts,
+    msgId,
+    fromSelf: true,
+    local: true,
+  });
+}
+
 export async function setTopic(slug, text) {
   const state = rooms.get(slug);
   if (!state) return false;

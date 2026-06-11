@@ -11,7 +11,7 @@ import { createVM } from "../../../wren/index.js";
 import { current as currentIdentity } from "../../../identity.js";
 import { requestAttention } from "../../../window-actions.js";
 import { beep } from "../../../audio.js";
-import { sendChatMessage } from "../rooms.js";
+import { sendChatMessage, localEcho } from "../rooms.js";
 import { PRELUDE } from "./prelude.js";
 import { append as consoleAppend } from "./console.js";
 
@@ -105,6 +105,19 @@ export async function loadScript(name, source) {
         await sendChatMessage(chan, "* " + text, { italic: true });
       } catch (e) {
         console.warn(`[script:${name}] action failed:`, e);
+      }
+      return "";
+    },
+    // Local-only line (mIRC /echo) — never hits the wire, so no rate limit.
+    echo: async (a) => {
+      const i = a.indexOf("\n");
+      if (i < 0) return "";
+      const chan = a.slice(0, i);
+      const text = a.slice(i + 1);
+      try {
+        await localEcho(chan, text);
+      } catch (e) {
+        console.warn(`[script:${name}] echo failed:`, e);
       }
       return "";
     },

@@ -35,40 +35,47 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    # Skip the delete-the-request-file push (file absent → nothing requested).
-    if: ${{ github.event_name == 'workflow_dispatch' || hashFiles('vendor/linux-wasm/.rebuild-request') != '' }}
     steps:
       - uses: actions/checkout@v4
 
+      - name: Read rebuild request
+        id: req
+        # A push that DELETES the request file (without a CI commit) means
+        # nothing is requested — skip the build via the `go` output.
+        run: |
+          drop=""
+          go=true
+          if [ -f vendor/linux-wasm/.rebuild-request ]; then
+            drop="$(sed -n 's/^drop_patches=//p' vendor/linux-wasm/.rebuild-request)"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            go=false
+          fi
+          echo "drop_patches=$drop" >> "$GITHUB_OUTPUT"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+
       - name: Install build prerequisites
+        if: ${{ steps.req.outputs.go == 'true' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y git clang lld cmake ninja-build flex bison \
             bc cpio zstd gzip xz-utils python3 rsync
 
-      - name: Read rebuild request
-        id: req
-        run: |
-          drop=""
-          if [ -f vendor/linux-wasm/.rebuild-request ]; then
-            drop="$(sed -n 's/^drop_patches=//p' vendor/linux-wasm/.rebuild-request)"
-          fi
-          echo "drop_patches=$drop" >> "$GITHUB_OUTPUT"
-
       - name: Drop patches (variant builds only)
-        if: ${{ steps.req.outputs.drop_patches != '' }}
+        if: ${{ steps.req.outputs.go == 'true' && steps.req.outputs.drop_patches != '' }}
         run: |
           for p in ${{ steps.req.outputs.drop_patches }}; do
             rm -v vendor/linux-wasm/patches/"$p"*.patch
           done
 
       - name: Build the kernel (toolchain from release cache)
+        if: ${{ steps.req.outputs.go == 'true' }}
         run: vendor/linux-wasm/build.sh kernel
         env:
           LW_WORK: ${{ runner.temp }}/lw
           GITHUB_TOKEN: ${{ github.token }}
 
       - name: Commit vmlinux.wasm to the branch
+        if: ${{ steps.req.outputs.go == 'true' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

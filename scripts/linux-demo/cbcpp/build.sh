@@ -35,6 +35,13 @@ die() { printf '\033[1;31m[cbcpp]\033[0m %s\n' "$*" >&2; exit 1; }
 [ -d "$KHDR/linux" ]         || die "kernel headers not found at \$KHDR ($KHDR)"
 [ -f "$CXXRT/lib/libc++.a" ] || die "libc++ not found at \$CXXRT ($CXXRT) — run vendor/linux-wasm/build.sh cxx"
 
+# Only the kernel-host env surface may remain undefined (imported): the abort
+# hook + the typed syscall thunks. Everything else must resolve at link time —
+# a blanket --import-undefined hid unresolved libc++ symbols as imports that
+# then failed at instantiate (SIGILL in-guest).
+ALLOW="$HERE/.allow-undefined.txt"
+{ echo __wasm_abort; for n in 0 1 2 3 4 5 6; do echo "__wasm_syscall_$n"; done; } > "$ALLOW"
+
 "$REAL_LLVM/clang++" \
   --target=wasm32-unknown-unknown -fPIC \
   --sysroot="$MUSL" -isystem "$KHDR" \
@@ -50,7 +57,8 @@ die() { printf '\033[1;31m[cbcpp]\033[0m %s\n' "$*" >&2; exit 1; }
   -Wl,-y,_Znwm -Wl,-y,_ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEE3putEc -Wl,-y,__cxa_throw \
   -Wl,-no-gc-sections -Wl,--no-merge-data-segments -Wl,--no-entry \
   -Wl,--export-all -Wl,--import-memory -Wl,--shared-memory \
-  -Wl,--max-memory=4294967296 -Wl,--import-undefined -Wl,--import-table
+  -Wl,--max-memory=4294967296 -Wl,--import-table \
+  -Wl,--allow-undefined-file="$ALLOW"
 
 # Guard the import surface: a guest program may import ONLY the fixed env set
 # the kernel host bridge provides (memory/table/stack/bases/abort/syscalls).

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>pc · Linux/Wasm — exec a user-built program (Phase C)</title>
+  <script src="../../coi-serviceworker.js"></script>
+</head>
+<body>
+  <pre id="out" style="white-space:pre-wrap;font:13px/1.35 monospace"></pre>
+  <script type="module">
+    // Phase C (#74): boot the kernel over a MemVfs that has been seeded with a
+    // *non-BusyBox* program (cbhello.wasm, built from cbhello/cbhello.c with the
+    // linux-wasm musl+clang toolchain). The 9P server reports VFS files
+    // executable, so exec-ing /mnt/pc/Home/cbhello instantiates the module on a
+    // fresh worker via binfmt_wasm + the host bridge. Drive with exec-prog.mjs.
+    import { bootLinux } from "../../js/linux/boot.js";
+    import { MemVfs } from "../../js/linux/ninep/mem-vfs.js";
+
+    window.__boot = "";
+    window.__err = null;
+    window.__ready = false;
+    const out = document.getElementById("out");
+    const dec = new TextDecoder();
+    const onData = (bytes) => { const d = dec.decode(bytes); window.__boot += d; out.textContent += d; };
+
+    (async () => {
+      if (!self.crossOriginIsolated) { window.__err = "not crossOriginIsolated (no SAB)"; return; }
+      const prog = new Uint8Array(await (await fetch("./cbhello/cbhello.wasm")).arrayBuffer());
+      const vfs = MemVfs.from({
+        Home: {
+          cbhello: prog, // a hand-built wasm program, seeded as a VFS byte file
+          "hello.txt": "Hello from pc's VFS, served over 9P (trans_cb)!\n",
+        },
+      });
+      const lx = await bootLinux({ vfs });
+      const con = lx.console(0);
+      con.onData(onData);
+      window.__sendInput = (s) => con.write(s);
+      window.__ready = true;
+    })().catch((e) => { window.__err = String((e && e.stack) || e); window.__boot += "[ERR] " + window.__err + "\n"; });
+  </script>
+</body>
+</html>

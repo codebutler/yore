@@ -110,7 +110,9 @@ const htmlWren = new LanguageSupport(htmlLanguage.configure({ wrap: wrenWrap }))
 const mdWren = new LanguageSupport(
   new Language(
     markdownLanguage.data,
-    markdownLanguage.parser.configure({ wrap: mdMixedWrap }),
+    // Typed as the abstract Parser, but at runtime it's a MarkdownParser,
+    // which does have .configure.
+    /** @type {any} */ (markdownLanguage.parser).configure({ wrap: mdMixedWrap }),
     [],
     "markdown",
   ),

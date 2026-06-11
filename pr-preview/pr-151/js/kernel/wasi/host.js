@@ -357,7 +357,9 @@ export function runWasi({
   onInstance?.(inst);
   // WASI.start() runs _start and RETURNS the exit code (0 on normal return,
   // the proc_exit code otherwise); it re-throws only genuine wasm traps.
-  return w.start(inst);
+  // WebAssembly.Instance.exports is the opaque Exports type; the shim wants
+  // the narrowed { memory, _start } shape, which any wasm32-wasi command has.
+  return w.start(/** @type {any} */ (inst));
 }
 
 export { joinVfs };

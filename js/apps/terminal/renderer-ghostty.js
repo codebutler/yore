@@ -138,30 +138,36 @@ export async function createGhosttyRenderer() {
   // 9/777/99 → desktop notification. (OSC 8 hyperlink CLICKS are detected inside
   // ghostty-web's Zig engine; the vendor patch routes their activation to
   // onLinkActivate above → onLink, so they reach the desktop like on xterm.)
+  // The bell comes from the scanner too — NOT term.onBell: ghostty-web fires
+  // its bell event for any 0x07 anywhere in a write chunk, including the BEL
+  // that terminates an OSC, so the shell's per-prompt title/cwd reports would
+  // ring it constantly. The scanner knows OSC state and only reports real BELs.
   const kittyNotify = createKittyNotifications((n) => fire(notifyCbs, n));
-  const scanOsc = createOscScanner((code, payload) => {
-    if (code === "0" || code === "2") fire(titleCbs, payload);
-    else if (code === "7") fire(cwdCbs, pathFromOsc7(payload));
-    else if (code === "52") {
-      const text = textFromOsc52(payload);
-      if (text != null) fire(clipboardCbs, text);
-    } else if (code === "99") {
-      // kitty: OSC 99 ; <metadata> ; <payload> — split off the metadata (the
-      // outer scanner already stripped the leading "99;").
-      const semi = payload.indexOf(";");
-      kittyNotify(
-        semi >= 0 ? payload.slice(0, semi) : "",
-        semi >= 0 ? payload.slice(semi + 1) : "",
-      );
-    } else {
-      const n = parseSimpleNotification(code, payload); // OSC 9 / 777
-      if (n) fire(notifyCbs, n);
-    }
-  });
+  const scanOsc = createOscScanner(
+    (code, payload) => {
+      if (code === "0" || code === "2") fire(titleCbs, payload);
+      else if (code === "7") fire(cwdCbs, pathFromOsc7(payload));
+      else if (code === "52") {
+        const text = textFromOsc52(payload);
+        if (text != null) fire(clipboardCbs, text);
+      } else if (code === "99") {
+        // kitty: OSC 99 ; <metadata> ; <payload> — split off the metadata (the
+        // outer scanner already stripped the leading "99;").
+        const semi = payload.indexOf(";");
+        kittyNotify(
+          semi >= 0 ? payload.slice(0, semi) : "",
+          semi >= 0 ? payload.slice(semi + 1) : "",
+        );
+      } else {
+        const n = parseSimpleNotification(code, payload); // OSC 9 / 777
+        if (n) fire(notifyCbs, n);
+      }
+    },
+    () => fire(bellCbs, undefined),
+  );
 
   term.onData((s) => emitData(enc.encode(s)));
   term.onResize(({ cols, rows }) => fire(resizeCbs, { cols, rows }));
-  term.onBell?.(() => fire(bellCbs, undefined));
 
   // ── Mouse + focus reporting ───────────────────────────────────────────────
   // The engine tracks the DECSET modes (getMode) but never sends the reports,

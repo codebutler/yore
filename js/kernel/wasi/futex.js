@@ -715,8 +715,8 @@ export function createServicer(sab, vfs, opts = {}) {
         }
         case OP.SPAWN_PIPELINE: {
           // Like OP.SPAWN but for a multi-stage pipeline. The worker is parked
-          // while each stage runs serially on the main thread with pipe-wired
-          // stdio. The last stage's exit code is returned.
+          // while the stages run concurrently on the main thread with
+          // pipe-wired stdio (M5). The last stage's exit code is returned.
           const { stages, cwd } = decodeSpawnPipeline(v);
           let pipeExitCode = 127;
           if (doSpawnPipeline) {

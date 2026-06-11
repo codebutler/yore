@@ -3,6 +3,7 @@ import { test, expect, describe } from "bun:test";
 import { createShell } from "./index.js";
 import { createKernel } from "../kernel/index.js";
 import { MemVfs } from "../kernel/wasi/sync-vfs.js";
+import { installHostCommands } from "../host-commands.js";
 
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);
@@ -56,7 +57,6 @@ async function makeShell(over = {}) {
     kernel,
     vfs: memShellVfs(mem),
     env: { HOME: "/Home", USER: "eric" },
-    desktop: over.desktop,
     ...over.opts,
   });
   return { sh, input, output, mem, kernel, text: () => out.join("") };
@@ -115,11 +115,11 @@ describe("intrinsics wired into the REPL", () => {
     expect(await drive(h, "export FOO=bar\nprintenv1\nexit\n")).toContain("bar");
   });
 
-  test("open routes through the desktop dep", async () => {
+  test("open routes through the kernel-registered host command", async () => {
     const opened = [];
-    const h = await makeShell({
-      desktop: { open: async (t) => opened.push(t), quit: async () => {} },
-    });
+    const kernel = setupKernel();
+    installHostCommands(kernel, { open: async (t) => opened.push(t), quit: async () => {} });
+    const h = await makeShell({ kernel });
     await drive(h, "open calc\nexit\n");
     expect(opened).toEqual(["calc"]);
   });

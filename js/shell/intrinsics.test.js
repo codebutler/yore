@@ -145,31 +145,6 @@ describe("type / which", () => {
   });
 });
 
-describe("open / quit (desktop handoff)", () => {
-  test("open routes to the desktop dep", async () => {
-    const calls = [];
-    const m = createIntrinsics({
-      desktop: { open: async (t, a) => calls.push(["open", t, a]), quit: async () => {} },
-    });
-    expect((await call(m, "open", ["calc"])).code).toBe(0);
-    expect(calls).toEqual([["open", "calc", []]]);
-  });
-  test("quit routes to the desktop dep", async () => {
-    const calls = [];
-    const m = createIntrinsics({
-      desktop: { open: async () => {}, quit: async (t) => calls.push(t) },
-    });
-    await call(m, "quit", ["doom"]);
-    expect(calls).toEqual(["doom"]);
-  });
-  test("without a desktop dep they fail gracefully", async () => {
-    const m = createIntrinsics();
-    const r = await call(m, "open", ["calc"]);
-    expect(r.code).toBe(1);
-    expect(r.io.err()).toContain("not supported");
-  });
-});
-
 describe("job-control stubs (v1 foreground-only)", () => {
   test("jobs is a no-op; fg/bg report no job control", async () => {
     const m = createIntrinsics();

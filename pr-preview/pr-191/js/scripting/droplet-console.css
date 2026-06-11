@@ -1,0 +1,35 @@
+/* Droplet console — the output window every running droplet owns
+   (js/scripting/droplets.js). Adopted into the window's shadow root;
+   bare selectors, the boundary is the scope. */
+
+.droplet-console {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.droplet-console-output {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 8px;
+  background: var(--bg-input);
+  font-size: 15px;
+  line-height: 1.3;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.droplet-line-out {
+  color: rgb(var(--c-fg) / 0.9);
+}
+
+.droplet-line-err {
+  color: rgb(var(--c-accent));
+}
+
+.droplet-line-info {
+  color: rgb(var(--c-fg) / 0.55);
+  font-style: italic;
+}

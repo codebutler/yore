@@ -1,0 +1,4 @@
+{
+  "packages": ["@tanstack/table-core"],
+  "expects": ["createTable", "getCoreRowModel", "getSortedRowModel"]
+}

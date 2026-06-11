@@ -34,9 +34,16 @@ export function pushHandler(name, handler) {
 // True when the focused element is something the user is typing into and
 // global shortcuts should yield. Handlers that bind plain letters/space
 // should early-bail when this is true.
+//
+// Must inspect composedPath()[0], not e.target: app bodies render inside a
+// shadow root, so by the time the event reaches this window-level listener
+// the target has been RETARGETED to the shadow host (cb-window/cb-body) and
+// an input/textarea/contenteditable inside the app — including the
+// terminal's contenteditable screen — would look like a non-text element
+// (typing `?` in the terminal used to open the shortcuts overlay).
 export function isTextInput(e) {
-  const t = e.target;
-  if (!t) return false;
+  const t = e.composedPath?.()[0] ?? e.target;
+  if (!t || !t.tagName) return false;
   if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return true;
   if (t.isContentEditable) return true;
   return false;

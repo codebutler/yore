@@ -292,8 +292,13 @@ class JSONScanner {
   }
 
   advance () {
-    _cursor = _cursor + 1
-    return _input[_cursor - 1]
+    // Wren string subscripts are BYTE offsets that yield the whole code
+    // point starting there, so step by the char's byte width — a +1 step
+    // lands mid-codepoint on any non-ASCII char and desyncs the scanner
+    // (local fix over the verbatim brandly/wren-json vendor).
+    var char = _input[_cursor]
+    _cursor = _cursor + char.bytes.count
+    return char
   }
 
   isAlpha (char) {
@@ -303,7 +308,10 @@ class JSONScanner {
   }
 
   isAtEnd () {
-    return _cursor >= _input.count
+    // _cursor is a byte offset (see advance), but String.count is CODE
+    // POINTS — compare against the byte length or any multibyte char
+    // makes the scanner stop short of the real end.
+    return _cursor >= _input.bytes.count
   }
 
   peek () {

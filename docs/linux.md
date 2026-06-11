@@ -8,7 +8,7 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-11 · **landed:** the #74 V2 vertical slice
+> **Last updated:** 2026-06-11 (+ build/test-cycle speedups #129) · **landed:** the #74 V2 vertical slice
 > (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
 > (#105) + **TIOCSWINSZ** resize (stacked) + the **#108 fix for realistic use**
 > (kernel `patches/0004` forces single-CPU; an extreme-concurrency residual stays
@@ -191,6 +191,12 @@ What pc adds on top of upstream:
 Rebuilding needs a toolchain **not in the default cloud container** (patched
 LLVM 18 + kernel build, like `vendor/doom`/`vendor/wren`). See
 `vendor/linux-wasm/SOURCE.md` for the exact prereqs and `build.sh` invocation.
+Since #129 the toolchain no longer has to be compiled per session: the
+manual-dispatch workflow `.github/workflows/linux-wasm-toolchain.yml` caches
+the patched LLVM as a release asset (keyed by the LLVM pin), `build.sh`
+restores it automatically, and `build.sh kernel|userspace|initramfs` scope a
+rebuild to the layer that changed (a userspace-only change needs kernel
+*headers*, not a vmlinux compile; a `pc-init` tweak is a seconds-long repack).
 
 ## Testing
 
@@ -204,6 +210,22 @@ LLVM 18 + kernel build, like `vendor/doom`/`vendor/wren`). See
   serves the repo with COOP/COEP, boots `vmlinux.wasm`, runs `ls`/`cat` against
   `/mnt/pc`, and fails unless real files come back over 9P. `index.html` boots
   over a seeded `MemVfs`; `realvfs.html` boots over the **real** `js/vfs`.
+- **`scripts/linux-demo/smoke.mjs` is the cheap default loop (#129)** — one
+  kernel boot (over the real `js/vfs`), then mount + read + write/append + `ls`
+  assertions in sequence, instead of paying a 30–60s boot per test. It caught
+  the multi-export regression where the 9P server's `{vfs,root}` duck-typing
+  mistook the `js/vfs` module namespace (which exports a `vfs` aggregate) for a
+  wrapper and silently served a backend without `readBlob` — every `Tread` came
+  back empty (`cat: ENODATA`, appends zero-filled). Fixed in
+  `ninep/server.js` `addExport` + locked by a `server.test.js` regression test.
+- **Console input gotcha:** batching several command lines in one
+  `__sendInput()` can drop everything after the first newline under newer
+  Chromium builds — send one command per prompt (`run.mjs`/`smoke.mjs` do).
+- **Wasm-trap capture** (`scripts/linux-demo/debug.mjs`, #129): the harness
+  scripts dump the full `[pageerror]` stack + the browser-console tail on any
+  trap, and `DEBUG=1` streams the console live — kernel-mode wasm traps (the
+  "Aiee" class) name the faulting function only in the page console, never in
+  the guest transcript.
 - **Multi-tty is verified headless** — `scripts/linux-demo/multitty.mjs` boots one
   kernel, opens three hvc consoles, and asserts each shell is independent (a
   distinct marker + `tty` per console shows only in its own console). PR #105's

@@ -4,6 +4,7 @@ test-results/
 .claude/*
 !.claude/settings.json
 !.claude/rules/
+!.claude/hooks/
 player-*.png
 smoke-*.png
 verify-*.png
@@ -19,9 +20,8 @@ verify-*.png
 vendor/node_modules/
 vendor/bun.lock
 
+# linux-wasm rebuild workspace (toolchain + kernel/userspace trees).
+vendor/linux-wasm/.build/
+
 # Isolated workspaces for subagent-driven development.
 .worktrees/
-
-# linux-wasm rebuild workspace (vendor/linux-wasm/build.sh's default LW_WORK):
-# LLVM + kernel + userspace trees — only the committed artifacts are vendored.
-vendor/linux-wasm/.build/

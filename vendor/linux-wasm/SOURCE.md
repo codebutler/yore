@@ -157,7 +157,7 @@ The JS↔kernel contract is additionally unit-tested headless end-to-end
 # Prereqs (NOT in the default cloud container — like vendor/doom, vendor/wren):
 apt-get update && apt-get install -y \
     git clang lld cmake ninja-build flex bison bc cpio zstd gzip xz-utils python3 rsync
-vendor/linux-wasm/build.sh        # long first build — compiles patched LLVM 18, then kernel + userspace
+vendor/linux-wasm/build.sh        # full build (= `build.sh all`)
 ```
 
 `build.sh` is the literal sequence that produced the committed artifacts: clone
@@ -165,6 +165,28 @@ the harness (`LW_REF`), build LLVM, fetch + patch + 9P-config + build the kernel
 fetch musl, mirror-clone + patch BusyBox, install `pc-init`, build the userspace,
 and copy the artifacts here. Override `LW_VARIANT` (`wasm32_nommu` default, or
 `wasm64_nommu`), `LW_JOBS`, `LW_REF`, `BUSYBOX_REF`, or `LW_WORK` via env.
+
+### Toolchain cache + partial rebuilds (issue #129)
+
+The patched LLVM is ~90% of a cold build (~2h). The manual-dispatch workflow
+`.github/workflows/linux-wasm-toolchain.yml` builds it once on GH Actions and
+attaches `llvm-<sha12>-linux-x64.tar.zst` to the rolling release
+`linux-wasm-toolchain` on this repo; `build.sh` downloads + unpacks it (needs
+`gh` authed or `GITHUB_TOKEN` — the repo is private) before falling back to a
+source build. The asset name is keyed by the pinned LLVM commit (`LLVM_REF`),
+so moving the pin self-invalidates the cache — re-run the workflow after.
+
+Scope a rebuild to what actually changed:
+
+```sh
+vendor/linux-wasm/build.sh kernel      # kernel patches / pc.config → vmlinux.wasm
+vendor/linux-wasm/build.sh userspace   # musl/BusyBox changes → initramfs.cpio.gz
+                                       #   (kernel *headers* only — no vmlinux compile;
+                                       #    ~10 min with a cached toolchain)
+vendor/linux-wasm/build.sh initramfs   # pc-init / inittab tweaks → repack only
+                                       #   (seconds, no compiler; needs a prior
+                                       #    userspace build in the workspace)
+```
 
 Do not hand-edit `vmlinux.wasm` / `initramfs.cpio.gz` — re-run `build.sh`. The
 editable sources are `patches/`, `pc.config`, and `pc-init`.

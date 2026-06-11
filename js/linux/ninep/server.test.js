@@ -521,4 +521,31 @@ describe("multi-connection (multi-mount, Phase E/N1)", () => {
     expect(r.type).toBe(P9.Rwalk);
     expect(r.qids.length).toBe(2);
   });
+
+  test("a backend that itself carries a .vfs property is NOT mistaken for a {vfs,root} wrapper", async () => {
+    // Regression: js/vfs/index.js's module namespace exports a `vfs` aggregate,
+    // so `exports: { "/": vfsModule }` used to silently swap in the aggregate
+    // as the backend — which (then) lacked readBlob, turning every Tread into
+    // an empty read (cat: ENODATA; appends zero-filled the existing bytes).
+    const backend = MemVfs.from({ Home: { "u.txt": "real backend" } });
+    backend.vfs = { stat: async () => null }; // decoy aggregate, like the module namespace
+    const srv2 = createNinePServer({ exports: { "/": backend } });
+    const c0 = clientOn(srv2, 0);
+    await version(c0);
+    const root = c0.fid();
+    await attach(c0, root, "/");
+    const w = await c0.rpc({
+      type: P9.Twalk,
+      fid: root,
+      newfid: c0.fid(),
+      wnames: ["Home", "u.txt"],
+    });
+    expect(w.type).toBe(P9.Rwalk);
+    const fid = c0.fid();
+    await c0.rpc({ type: P9.Twalk, fid: root, newfid: fid, wnames: ["Home", "u.txt"] });
+    await c0.rpc({ type: P9.Tlopen, fid, flags: 0 });
+    const r = await c0.rpc({ type: P9.Tread, fid, offset: 0, count: 4096 });
+    expect(r.type).toBe(P9.Rread);
+    expect(dec(r.data)).toBe("real backend");
+  });
 });

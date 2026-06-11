@@ -8,7 +8,7 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-10 · **landed:** the #74 V2 vertical slice
+> **Last updated:** 2026-06-11 · **landed:** the #74 V2 vertical slice
 > (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
 > (#105) + **TIOCSWINSZ** resize (stacked) + the **#108 fix for realistic use**
 > (kernel `patches/0004` forces single-CPU; an extreme-concurrency residual stays
@@ -19,7 +19,12 @@
 > runs from `/nix/store` over 9P (concurrent with `/mnt/pc`), verified headless
 > (`exec-prog-nix.mjs`) + **N2 gates open** — pthreads work (musl clone-varargs
 > fix) and POSIX file locking works on ramfs + 9P (`CONFIG_FILE_LOCKING` +
-> server `Tlock`/`Tgetlock`), `threads.mjs` · **verified headless** in Chromium.
+> server `Tlock`/`Tgetlock`), `threads.mjs` · **verified headless** in Chromium
+> + **the substituter machinery (JS) landed** — NAR codec + `.narinfo` parse +
+> real-nixbase32 NAR-hash verification + closure walk (`nar.js` /
+> `nix-substitute.js` / `nix-base32.js`); a program runs from a `/nix/store`
+> path **substituted from a binary cache** (in-memory), verified headless
+> (`substitute.mjs`).
 
 ## What it is
 
@@ -89,7 +94,10 @@ VFS inodes** so they're stable across rename.
 | `ring.js` | The SAB ABI both sides pin: a doorbell + N request/reply slots; the client frees a slot only after reading its reply. Each request slot also carries a `cid` word (connection id = which guest mount) so the server can isolate per-mount state (Phase E/N1). |
 | `transport.js` | The 9P-server loop. `serviceOnce()` drains slots and dispatches `server.handle(bytes, cid)` (cid read from the slot); `run()` sleeps on the doorbell via `Atomics.waitAsync`. |
 | `host-call.js` | `wasm_driver_9p_request(cid, …)` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest(frame, cid)` (blocking the task-worker), copies the reply back (grow-safe). `cid` is the per-mount id `trans_cb` assigns. |
-| `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. Registered as `boot.js`'s `nix` 9P export (`opts.nixStore`) and **verified e2e** (`scripts/linux-demo/exec-prog-nix.mjs`: mount at `/nix`, run `cbhello` from its store path, concurrent with `/mnt/pc`). The `pc-init` boot-time `/nix` mount is the remaining polish; OPFS persistence is an N2.5 concern, once substitution writes store paths. |
+| `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. Registered as `boot.js`'s `nix` 9P export (`opts.nixStore`) and **verified e2e** (`scripts/linux-demo/exec-prog-nix.mjs`: mount at `/nix`, run `cbhello` from its store path, concurrent with `/mnt/pc`). `createNixStoreFromPaths(entries)` is the substituter seam — same read-only store, but places files at a *given* store path (the cache's narinfo is authoritative; no content-hash recompute). The `pc-init` boot-time `/nix` mount is the remaining polish; OPFS persistence is an N2.5 concern, once substitution writes store paths. |
+| `nar.js` | The Nix Archive (NAR) codec — `encodeNar`/`decodeNar` (the canonical reproducible file-tree serialization a binary cache ships) + `filesToNode`/`nodeToFiles` (flat `{path:bytes}` ↔ node tree). Pure, dependency-light (`bun test`). |
+| `nix-substitute.js` | The minimal **substituter** (Phase E/N2): `substitutePath`/`substituteClosure` fetch a `.narinfo` + NAR from a binary-cache abstraction, **verify the NAR's SHA-256 against `NarHash:`** (integrity — the cache is untrusted), decode, and walk `References:` for the whole closure → entries for `createNixStoreFromPaths`. In-memory cache today; xz decompression + `Sig:` verification + a real remote fetch are the scoped-out follow-ups. Verified e2e (`scripts/linux-demo/substitute.mjs`). |
+| `nix-base32.js` | The *real* Nix base32 hash codec (`nixBase32Encode`/`Decode`) — byte-compatible with `nix-hash`/`.narinfo`, used for NAR-hash verification. (Distinct from `nix-store.js`'s self-seed scheme.) Pure. |
 
 ### Desktop bridge — `js/vfs/backends/ctl-device.js`
 A synthetic "device" VFS backend (Plan 9 control-file style): **read generates,
@@ -258,6 +266,22 @@ only extracted tls/ctid for `CLONE_CHILD_SETTID`, so pthread_create's
 ctid meant joins never woke). **POSIX file locking works** on ramfs and the 9P
 mount (`CONFIG_FILE_LOCKING=y` + server `Tlock`/`Tgetlock`; v9fs emulates
 `flock` as a whole-file POSIX lock, so don't mix flock+fcntl on one 9P file).
+**The substituter machinery (JS-side) is in** (`nar.js` / `nix-substitute.js` /
+`nix-base32.js`, `scripts/linux-demo/substitute.mjs`). "Substitute" is how Nix
+*installs without building*: fetch a pre-built store path from a binary cache.
+We implement that path end to end at the JS layer — the **NAR codec** (Nix's
+reproducible archive format), `.narinfo` parsing, **NAR-hash integrity
+verification** (real nixbase32 over SHA-256 — the check that makes an untrusted
+cache safe), and a `References:` **closure walk** — then lay the result into the
+store via `createNixStoreFromPaths`. Verified e2e: cbhello is packaged as a NAR,
+published into an in-memory cache, *substituted*, mounted at `/nix`, and run from
+its content-addressed path. Scoped out (explicit boundaries, not silent gaps):
+`xz`/`zstd` decompression (caches serve `nar.xz` — a vendoring follow-up; the
+hash check is over the decoded NAR so it slots in unchanged), `Sig:` Ed25519
+verification, and a real remote/same-origin-mirror fetch (the cache is an
+in-memory abstraction today). This is the transport for the N2.5 rung; it does
+**not** put Nix itself in the guest (that's N2).
+
 The remaining N2 work is building nix's C++ closure for `wasm32-linux-musl` —
 toolchain work, no known kernel/runtime walls. Note for that toolchain: user
 programs must define `main(int, char**)` — a `main(void)` signature takes a
@@ -268,8 +292,10 @@ store VFS, verified e2e by `exec-prog-nix.mjs`; the only follow-up is baking the
 `/nix` mount into `pc-init` for a boot-time mount instead of the post-boot one the
 test issues) → N2 (Nix in-guest,
 offline) → N2.5 (substitute from a prebuilt, same-origin binary cache mirrored
-into the VFS — the everyday install path) → N3 (in-guest source build) → N4
-(optional open-web fetch). The hard novel piece is the build-time
+into the VFS — the everyday install path; **the substituter mechanism for this
+rung now exists in JS** — what's left is decompression, sig-checking, and pointing
+it at a mirrored cache instead of an in-memory one) → N3 (in-guest source build)
+→ N4 (optional open-web fetch). The hard novel piece is the build-time
 `wasm32-linux-wasm` nixpkgs `stdenv` that *produces* the cache; users never run
 the toolchain.
 

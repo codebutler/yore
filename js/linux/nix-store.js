@@ -113,12 +113,45 @@ export async function createNixStore(packages = []) {
     store[dir] = buildTree(pkg.files);
     storePaths.push(`/nix/store/${dir}`);
   }
-  // Mounted at /nix (aname=nix), so the export root maps to /nix: the tree is
-  // { store: … } → /store/… here is /nix/store/… in the guest.
+  return makeReadOnlyStore(store, storePaths);
+}
+
+/**
+ * Build the same read-only /nix store from pre-resolved store paths — the shape
+ * the substituter (nix-substitute.js) produces from a binary cache. Unlike
+ * createNixStore, the store path is taken AS GIVEN: the cache's narinfo is
+ * authoritative for the path, so we place the files verbatim rather than
+ * recomputing a content hash (a substituted path's hash is over its derivation
+ * / NAR upstream, not our self-seed scheme).
+ *
+ * @param {Array<{ storePath?: string, dir?: string, files: Record<string, Uint8Array> }>} entries
+ *   each entry's store directory comes from `dir` or the basename of `storePath`.
+ * @returns {any} a read-only store VFS (stat/list/readBlob + EROFS mutations) +
+ *   a `storePaths` array of the absolute guest paths created.
+ */
+export function createNixStoreFromPaths(entries = []) {
+  const store = {};
+  const storePaths = [];
+  for (const e of entries) {
+    const dir = e.dir || (e.storePath || "").replace(/^\/nix\/store\//, "");
+    if (!dir) throw new Error("createNixStoreFromPaths: entry is missing storePath/dir");
+    store[dir] = buildTree(e.files);
+    storePaths.push(`/nix/store/${dir}`);
+  }
+  return makeReadOnlyStore(store, storePaths);
+}
+
+// Wrap a { <dir>: tree } store map as a read-only content-addressed VFS: reads
+// forward to an in-memory MemVfs, every mutation rejects EROFS. Shared by the
+// hand-seeded constructor (createNixStore) and the substituter-fed one
+// (createNixStoreFromPaths).
+//
+// Mounted at /nix (aname=nix), so the export root maps to /nix: the tree is
+// { store: … } → /store/… here is /nix/store/… in the guest. The store owns its
+// read-only invariant directly (every mutation rejects EROFS) rather than
+// leaning on MemVfs's prefix mechanism (which doesn't special-case a "/" root).
+function makeReadOnlyStore(store, storePaths) {
   const tree = MemVfs.from({ store });
-  // The store owns its read-only invariant — every mutation rejects with EROFS,
-  // rather than leaning on MemVfs's prefix mechanism (which doesn't special-case
-  // a "/" root). Reads forward to the in-memory tree.
   return {
     stat: (p) => tree.stat(p),
     list: (p) => tree.list(p),

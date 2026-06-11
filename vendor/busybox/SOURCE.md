@@ -54,6 +54,11 @@ Layout:
 - `build.sh` — reproducible build of **both** binaries (self-contained-WASM
   subvendor; no `build.json`, so `vendor/build.sh` skips it — like doom/wren).
 - `wasi-compat/` — the BusyBox→WASI "patch" that `build.sh` consumes (below).
+  `wasi-pwd-chdir.patch` applies to BOTH binaries: `chdir(getenv("PWD"))` at
+  multicall-`main` start, so wasi-libc's emulated cwd (default `"/"`, not
+  settable by a WASI host) matches the shell's cwd and relative paths in
+  grep/sed/awk/vi resolve correctly. In sh.wasm it harmlessly duplicates the
+  ash `init()` fix from `ash-m3-m4.patch` (docs/terminal.md §23 M4/M4b).
 - `LICENSE` — BusyBox GPL-2.0.
 
 **This is a self-contained build** (doom/wren/coreutils pattern): the committed

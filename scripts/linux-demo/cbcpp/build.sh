@@ -51,4 +51,58 @@ die() { printf '\033[1;31m[cbcpp]\033[0m %s\n' "$*" >&2; exit 1; }
   -Wl,--export-all -Wl,--import-memory -Wl,--shared-memory \
   -Wl,--max-memory=4294967296 -Wl,--import-undefined -Wl,--import-table
 
+# Guard the import surface: a guest program may import ONLY the fixed env set
+# the kernel host bridge provides (memory/table/stack/bases/abort/syscalls).
+# wasm-ld -shared silently turns unresolved symbols into imports
+# (--import-undefined), which then fail at instantiate as SIGILL — catch that
+# here, at build time, with diagnostics about what the archives contain.
+if ! python3 - "$HERE/cbcpp.wasm" <<'PY'
+import sys
+data = open(sys.argv[1],'rb').read()
+def uleb(b, i):
+    r=s=0
+    while True:
+        x=b[i]; i+=1; r|=(x&0x7f)<<s; s+=7
+        if not x&0x80: return r,i
+i=8; bad=[]
+allowed = {'memory','__indirect_function_table','__stack_pointer','__memory_base','__table_base','__wasm_abort'}
+while i<len(data):
+    sid=data[i]; i+=1
+    size,i=uleb(data,i)
+    if sid==2:
+        j=i; n,j=uleb(data,j)
+        for _ in range(n):
+            ml,j=uleb(data,j); mod=data[j:j+ml].decode(); j+=ml
+            nl,j=uleb(data,j); name=data[j:j+nl].decode(); j+=nl
+            kind=data[j]; j+=1
+            if kind==0: _,j=uleb(data,j)
+            elif kind==1:
+                j+=1; fl=data[j]; j+=1; _,j=uleb(data,j)
+                if fl&1: _,j=uleb(data,j)
+            elif kind==2:
+                fl=data[j]; j+=1; _,j=uleb(data,j)
+                if fl&1: _,j=uleb(data,j)
+            elif kind==3: j+=2
+            elif kind==4: j+=1; _,j=uleb(data,j)
+            if not (mod=='env' and (name in allowed or name.startswith('__wasm_syscall'))):
+                bad.append(f'{mod}.{name}')
+        break
+    i+=size
+if bad:
+    print(f"[cbcpp] {len(bad)} imports outside the kernel-host env surface (first 12):")
+    for b_ in bad[:12]: print("  ", b_)
+    sys.exit(1)
+print("[cbcpp] import surface clean")
+PY
+then
+  echo "[cbcpp] import-surface check FAILED — archive diagnostics:" >&2
+  for lib in "$CXXRT/lib/libc++.a" "$CXXRT/lib/libc++abi.a" "$CXXRT/lib/libunwind.a"; do
+    echo "== $lib ==" >&2
+    "$REAL_LLVM/llvm-ar" t "$lib" 2>&1 | head -5 >&2
+    "$REAL_LLVM/llvm-nm" "$lib" 2>&1 | grep -E ' (T|D) ' | head -5 >&2
+    "$REAL_LLVM/llvm-nm" "$lib" 2>&1 | grep -m2 '_Znwm\|basic_ostream' >&2 || true
+  done
+  exit 1
+fi
+
 printf '\033[1;36m[cbcpp]\033[0m built %s (%s bytes)\n' "$HERE/cbcpp.wasm" "$(wc -c < "$HERE/cbcpp.wasm")"

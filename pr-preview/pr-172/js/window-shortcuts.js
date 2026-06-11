@@ -1,27 +1,19 @@
 // Global window-level keyboard shortcuts. Owns Cmd/Ctrl-modifier combos
 // that should work regardless of which app is focused — close, minimize,
-// cycle windows — plus the `?` cheat-sheet overlay.
+// cycle windows. Also home of the `?` cheat-sheet overlay, but the `?` KEY
+// belongs to the DESKTOP's key handler (js/desktop/index.js imports
+// toggleHelp) — a keystroke inside a window/dialog/terminal is that
+// surface's to consume, so the overlay only opens from the bare desktop.
 //
 // Registered at app boot near the bottom of the broker stack: games and
 // menus push above this, so they only see the keys we don't claim.
 
-import { pushHandler, isTextInput } from "./keyboard.js";
+import { pushHandler } from "./keyboard.js";
 import { activateWindow } from "./components/cb-window.js";
 import { minimizeWindow } from "./window-actions.js";
 
 function activeWindow() {
   return document.querySelector("cb-window.active");
-}
-
-// True when a keydown originates from the bare desktop — not from inside a
-// window, dialog, menu, or any other focusable surface that might want the
-// key for itself.
-function isDesktopKey(e) {
-  const path = e.composedPath?.() ?? [e.target];
-  return !path.some((el) => {
-    const tag = el?.tagName;
-    return tag === "CB-WINDOW" || tag === "DIALOG" || tag === "CB-START-MENU";
-  });
 }
 
 function visibleWindows() {
@@ -44,16 +36,6 @@ export function initWindowShortcuts() {
     // Cmd (mac) or Ctrl (linux/win) modifies the shortcut keys. We never
     // claim plain letters here — those should reach the active app.
     const mod = e.metaKey || e.ctrlKey;
-
-    // ? (Shift+/) toggles the cheat-sheet — no modifier needed, but ONLY
-    // from the desktop: a keystroke originating inside any window, dialog,
-    // or other floater belongs to that surface (terminals, games, text
-    // fields — anything may bind a literal "?"). Walk composedPath, not
-    // e.target: shadow roots retarget to the host.
-    if (e.key === "?" && !isTextInput(e) && isDesktopKey(e)) {
-      toggleHelp();
-      return true;
-    }
 
     if (!mod) return false;
 
@@ -85,8 +67,9 @@ export function initWindowShortcuts() {
 }
 
 // ── Help overlay ──────────────────────────────────────────────────────
-// Triggered by `?`. Lists the global shortcuts; clicking anywhere or
-// pressing Escape dismisses it.
+// Triggered by `?` from the bare desktop (the desktop's key handler calls
+// toggleHelp). Lists the global shortcuts; clicking anywhere or pressing
+// Escape dismisses it.
 
 const HELP_ID = "kb-help-overlay";
 let helpUnregister = null;
@@ -126,12 +109,12 @@ const HELP_SECTIONS = [
       ["⌘ W", "Minimize active window"],
       ["⌘ M", "Minimize active window"],
       ["⌘ `", "Cycle visible windows"],
-      ["?", "Toggle this help"],
+      ["?", "Toggle this help (from the desktop)"],
     ],
   ],
 ];
 
-function toggleHelp() {
+export function toggleHelp() {
   if (document.getElementById(HELP_ID)) {
     closeHelp();
     return;

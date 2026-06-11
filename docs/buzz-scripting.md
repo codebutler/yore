@@ -1,6 +1,6 @@
-# Buddies scripting — design + mIRC API reference
+# Buzz scripting — design + mIRC API reference
 
-Design for adding mIRC-style scripting to the Buddies chat app, using the existing Wren integration. Users drop `.wren` files into a known folder; those scripts react to chat events and add custom `/commands` to channel composers.
+Design for adding mIRC-style scripting to the Buzz chat app, using the existing Wren integration. Users drop `.wren` files into a known folder; those scripts react to chat events and add custom `/commands` to channel composers.
 
 ## Contents
 
@@ -27,10 +27,10 @@ Design for adding mIRC-style scripting to the Buddies chat app, using the existi
 
 ### Goals
 
-- Make the app feel alive — let users add `/slap`, `/roll`, auto-greets, highlight rules without touching Buddies' source.
+- Make the app feel alive — let users add `/slap`, `/roll`, auto-greets, highlight rules without touching Buzz' source.
 - Preserve the mIRC feel: lightweight scripts, identifier-style API (`Chat.nick`, `Chat.chan`), event handlers, aliases.
 - Stay inside the existing Wren bridge (one-string-in / one-string-out via `Host.call`). No bridge changes.
-- Per-script isolation: a crashing script never takes Buddies down.
+- Per-script isolation: a crashing script never takes Buzz down.
 
 ### Non-goals (v1)
 
@@ -44,18 +44,18 @@ Design for adding mIRC-style scripting to the Buddies chat app, using the existi
 
 ## 2. User model
 
-A user opens Filer, navigates to `/Home/Library/Buddies/Scripts/`, and finds a small collection of `.wren` files seeded on first launch. They can:
+A user opens Filer, navigates to `/Home/Library/Buzz/Scripts/`, and finds a small collection of `.wren` files seeded on first launch. They can:
 
-- Open one in the Text editor, modify it, save — Buddies hot-reloads it (or the user clicks "Reload Scripts" from the menu).
-- Drop a new `.wren` file into the folder — Buddies picks it up on next reload.
-- Delete a file — Buddies drops the script on next reload.
+- Open one in the Text editor, modify it, save — Buzz hot-reloads it (or the user clicks "Reload Scripts" from the menu).
+- Drop a new `.wren` file into the folder — Buzz picks it up on next reload.
+- Delete a file — Buzz drops the script on next reload.
 - Right-click in the folder → "New Wren Script" → blank file with a starter comment.
 
 In any channel window, typing `/slap eric<Enter>` triggers the slap alias defined by `slap.wren` — the alias runs, no message is sent verbatim.
 
-A **Scripts** menu on the Buddies buddy-list window provides discoverability.
+A **Scripts** menu on the Buzz buddy-list window provides discoverability.
 
-A **Buddies Console** window shows script `print` output and error tracebacks.
+A **Buzz Console** window shows script `print` output and error tracebacks.
 
 ## 3. Architecture
 
@@ -129,7 +129,7 @@ The prelude is a string constant defining `Chat`, `Sys`, `Win` classes — adopt
 | Surface | Description |
 |---|---|
 | `Sys.random(min, max)` | Inclusive random integer. |
-| `Sys.print(s)` | Append `s` to the Buddies Console (with script-name prefix). |
+| `Sys.print(s)` | Append `s` to the Buzz Console (with script-name prefix). |
 | `Sys.now` | Wall-clock ms (uses `js/time.js` so tests can mock). |
 | `Sys.time` | Current time as `hh:mm:ss`. |
 | `Sys.date` | Current date as `YYYY-MM-DD`. |
@@ -200,7 +200,7 @@ Handler ordering: insertion order, all matching handlers fire for a given event.
 
 **Load order:**
 
-1. On Buddies launch: scripts module reads `/Home/Library/Buddies/Scripts/*.wren` from VFS.
+1. On Buzz launch: scripts module reads `/Home/Library/Buzz/Scripts/*.wren` from VFS.
 2. For each file: `createVM` → `interpret(prelude)` → `interpret(userSource)`. Errors go to console; the script may still be "loaded" with partial registration if it errored mid-source.
 3. Scripts module subscribes to `rooms.js` events once (one bus subscription regardless of script count).
 4. Composer send hook installed once (intercept point in `chat-room-view`).
@@ -219,9 +219,9 @@ Click the menu item to uncheck:
 
 1. Dispose that script's VM.
 2. Remove its entries from handler/alias registries.
-3. Remember the disabled state in localStorage (`cb.buddies.disabledScripts`) so it stays off across reloads.
+3. Remember the disabled state in localStorage (`cb.buzz.disabledScripts`) so it stays off across reloads.
 
-**Buddies quit:**
+**Buzz quit:**
 
 `onQuit` disposes every VM and tears down subscriptions. Console window closes.
 
@@ -246,9 +246,9 @@ Open Scripts Folder…
 - "Open Scripts Folder…" calls `loadAppModule("filer")` then opens at the script dir.
 - A script with a compile/load error gets `(error)` postfix in red and clicking it focuses the console.
 
-### Buddies Console window
+### Buzz Console window
 
-Singleton cb-window mounted with `singleton: true`, `name: "Console"`, app `buddies`. Body is an append-only scrollable `<pre>` with monospace VT323. Lines:
+Singleton cb-window mounted with `singleton: true`, `name: "Console"`, app `buzz`. Body is an append-only scrollable `<pre>` with monospace VT323. Lines:
 
 ```
 [12:04:33] [slap.wren] (loaded)
@@ -271,7 +271,7 @@ Auto-opens on first error per session, not after.
 | Runtime error in alias | Same — the alias call's interpret rejects, console logs, the user's typed line is not sent verbatim (it was already consumed). User sees a console note. |
 | Infinite loop in script | Not handled in v1. Wren is cooperative — a runaway `while (true) {}` blocks the VM forever. The script's events will queue up but eventually be dropped. Add a budgeted execution if it becomes a problem. |
 
-The first error per session also flashes the Buddies tray icon (using existing `cb-dock-icon[attention]` pattern from tamagotchi).
+The first error per session also flashes the Buzz tray icon (using existing `cb-dock-icon[attention]` pattern from tamagotchi).
 
 ## 11. Security boundary
 
@@ -298,28 +298,28 @@ Rate limiting: outbound `Chat.msg` is rate-limited to ~1 msg/sec per script (sil
 
 ### New files
 
-- `js/apps/buddies/scripts/index.js` — registry, scan/load/dispatch
-- `js/apps/buddies/scripts/runtime.js` — per-script VM wrapper, host method table
-- `js/apps/buddies/scripts/prelude.js` — exports the Wren prelude as a string
-- `js/apps/buddies/scripts/console.js` — Console cb-window
-- `js/apps/buddies/scripts/menu.js` — Scripts menu builder
+- `js/apps/buzz/scripts/index.js` — registry, scan/load/dispatch
+- `js/apps/buzz/scripts/runtime.js` — per-script VM wrapper, host method table
+- `js/apps/buzz/scripts/prelude.js` — exports the Wren prelude as a string
+- `js/apps/buzz/scripts/console.js` — Console cb-window
+- `js/apps/buzz/scripts/menu.js` — Scripts menu builder
 
 ### Modified
 
-- `js/apps/buddies/index.js` — call `scripts.init()` on app start, `scripts.dispose()` in onQuit
-- `js/apps/buddies/chat-room-view.js` — composer send hook calls `scripts.maybeRunAlias()` before falling through to `sendChatMessage`; emit `input` event to scripts before sending
-- `js/apps/buddies/rooms.js` — emit text/action/join/part events through scripts module (or scripts module subscribes via the existing bus topic)
-- `js/apps/buddies/buddy-list-view.js` — add Scripts menu to titlebar
+- `js/apps/buzz/index.js` — call `scripts.init()` on app start, `scripts.dispose()` in onQuit
+- `js/apps/buzz/chat-room-view.js` — composer send hook calls `scripts.maybeRunAlias()` before falling through to `sendChatMessage`; emit `input` event to scripts before sending
+- `js/apps/buzz/rooms.js` — emit text/action/join/part events through scripts module (or scripts module subscribes via the existing bus topic)
+- `js/apps/buzz/buddy-list-view.js` — add Scripts menu to titlebar
 
 ### Seed data
 
-- `js/apps/buddies/scripts/seed/slap.wren`
-- `js/apps/buddies/scripts/seed/dice.wren`
-- `js/apps/buddies/scripts/seed/8ball.wren`
-- `js/apps/buddies/scripts/seed/greet.wren`
-- `js/apps/buddies/scripts/seed/highlight.wren`
+- `js/apps/buzz/scripts/seed/slap.wren`
+- `js/apps/buzz/scripts/seed/dice.wren`
+- `js/apps/buzz/scripts/seed/8ball.wren`
+- `js/apps/buzz/scripts/seed/greet.wren`
+- `js/apps/buzz/scripts/seed/highlight.wren`
 
-On first launch, if `/Home/Library/Buddies/Scripts/` doesn't exist, the init code creates it and writes the seed files. Subsequent launches don't touch existing files (so user edits aren't clobbered).
+On first launch, if `/Home/Library/Buzz/Scripts/` doesn't exist, the init code creates it and writes the seed files. Subsequent launches don't touch existing files (so user edits aren't clobbered).
 
 ## 13. Seed scripts
 
@@ -392,7 +392,7 @@ Chat.on("text") {
 5. **Scan + dispose + reload.** Dir scan, multi-script registry, menu reload action.
 6. **Scripts menu.** Build the menu, wire toggles, persist disabled state.
 7. **Polish.** Rate-limiting, tray-icon attention on first error, first-launch seed scripts, `Win.flash` and `Sys.beep`.
-8. **Type-check + smoke test in headless Playwright** (the project's standard verify loop): launch Buddies, join a test room, type `/slap eric`, confirm the action shows.
+8. **Type-check + smoke test in headless Playwright** (the project's standard verify loop): launch Buzz, join a test room, type `/slap eric`, confirm the action shows.
 
 Each step is independently testable; commit per step.
 
@@ -403,7 +403,7 @@ Each step is independently testable; commit per step.
 - **Hot reload trigger.** Manual menu button only, or auto-reload when a `.wren` file changes? VFS doesn't currently have a change-event API. Punt to manual for v1; add watcher later if it feels needed.
 - **Disabled state scope.** localStorage keys whether disabled state is per-identity or per-device. Probably per-device is fine; revisit if multi-identity becomes a real thing.
 - **What's "an action"?** `Chat.action` sends a chat message with an `action: true` flag in the body style. Existing rendering already supports this for `/me` from the composer (worth confirming during build).
-- **App naming.** Codebase uses "Buddies" (dir, registry id). Eric sometimes calls it "Buzz". Doc uses "Buddies"; rename throughout if a rename happens.
+- ~~**App naming.**~~ Resolved: the app was renamed to "Buzz" (dir `js/apps/buzz/`, registry id `buzz`) mid-implementation; this doc has been swept to match.
 
 ### v2 ideas
 
@@ -421,7 +421,7 @@ Each step is independently testable; commit per step.
 
 ## 16. mIRC API mapping
 
-Full mIRC scripting API mapped against the planned Buddies surface. Status values:
+Full mIRC scripting API mapped against the planned Buzz surface. Status values:
 
 - **v1** — directly in the planned v1 surface
 - **v2** — explicitly planned for v2

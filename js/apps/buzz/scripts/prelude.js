@@ -16,6 +16,7 @@ export const PRELUDE = `
 class Chat {
   static msg(chan, text) { Host.call("msg", "%(chan)\n%(text)") }
   static action(chan, text) { Host.call("action", "%(chan)\n%(text)") }
+  static echo(chan, text) { Host.call("echo", "%(chan)\n%(text)") }
 
   static on(event, fn) {
     if (__h == null) __h = []

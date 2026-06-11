@@ -1039,6 +1039,15 @@ answers. Each chosen for safer-default + cheap-to-revisit.
    checkPermission(app, verb)`); cheap to add when pc grows multi-user
    or a public script gallery.
 
+   *Update (issue #66):* the gate shipped. Control verbs (Standard Suite
+   mutations + every `tell` intent + window actions) now go through a
+   per-app first-use prompt — "Allow scripts to control <App>?" with
+   Always / Once / Never (`js/scripting/permissions.js`, wired via
+   `createAppDispatcher`'s `checkPermission` hook in the Wren stdlib
+   only). Always/Never persist in identity prefs and are manageable in
+   Sharing settings; read-only queries, Bus subscriptions, in-realm
+   direct callers, and Butler's `tell_app` tool stay ungated.
+
 3. **Public topics are curated, not auto-exposed.** Three reasons:
    - **Stability** — every exposed `TOPIC_*` becomes API; refactors of
      internal topic names would silently break scripts.

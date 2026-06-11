@@ -163,3 +163,10 @@
   border-top: 1px solid rgb(var(--c-accent) / 0.25);
   margin: 2px 0;
 }
+
+/* Script-permission rows reuse the folder-list look; the cb-select on the
+   right stays compact. */
+.cb-sharing-perm-row cb-select {
+  flex: 0 0 auto;
+  min-width: 80px;
+}

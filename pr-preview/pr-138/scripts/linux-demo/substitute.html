@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>pc · Linux/Wasm — substitute a /nix/store path from a binary cache (Phase E/N2)</title>
+  <script src="../../coi-serviceworker.js"></script>
+</head>
+<body>
+  <pre id="out" style="white-space:pre-wrap;font:13px/1.35 monospace"></pre>
+  <script type="module">
+    // Phase E/N2 end-to-end: instead of HAND-SEEDING the /nix store (exec-prog-nix
+    // does that), populate it via the SUBSTITUTER. We package cbhello as a NAR,
+    // publish it + a matching narinfo into an in-memory "binary cache", then run
+    // the substituter: fetch narinfo → fetch NAR → verify NarHash → decode → lay
+    // into the store. The store is then mounted at /nix over 9P and the program
+    // exec'd from its content-addressed path — proving the fetch-instead-of-build
+    // path Nix uses against cache.nixos.org, end to end (minus xz + sig, scoped
+    // out in nix-substitute.js).
+    import { bootLinux } from "../../js/linux/boot.js";
+    import { MemVfs } from "../../js/linux/ninep/mem-vfs.js";
+    import { createNixStoreFromPaths } from "../../js/linux/nix-store.js";
+    import { encodeNar, filesToNode } from "../../js/linux/nar.js";
+    import { nixBase32Encode } from "../../js/linux/nix-base32.js";
+    import { narHash, substituteClosure } from "../../js/linux/nix-substitute.js";
+
+    window.__boot = "";
+    window.__err = null;
+    window.__ready = false;
+    const out = document.getElementById("out");
+    const dec = new TextDecoder();
+    const onData = (bytes) => { const d = dec.decode(bytes); window.__boot += d; out.textContent += d; };
+
+    (async () => {
+      if (!self.crossOriginIsolated) { window.__err = "not crossOriginIsolated (no SAB)"; return; }
+      const prog = new Uint8Array(await (await fetch("./cbhello/cbhello.wasm")).arrayBuffer());
+
+      // 1. Package cbhello as a NAR (bin/cbhello, executable).
+      const nar = encodeNar(filesToNode({ "bin/cbhello": prog }, (p) => p.startsWith("bin/")));
+
+      // 2. Derive a content-addressed store path from the NAR (CA-style: the
+      //    20-byte truncated SHA-256 of the NAR, real nixbase32) and write a
+      //    narinfo for it. cbhello is static → no References (empty closure leaf).
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", nar));
+      const storeDir = nixBase32Encode(digest.subarray(0, 20)) + "-cbhello-1.0";
+      const url = "nar/" + storeDir + ".nar";
+      const narinfo =
+        [
+          "StorePath: /nix/store/" + storeDir,
+          "URL: " + url,
+          "Compression: none",
+          "NarHash: " + (await narHash(nar)),
+          "NarSize: " + nar.length,
+          "References: ",
+        ].join("\n") + "\n";
+
+      // 3. The in-memory binary cache (narinfo by hash, NAR by url).
+      const cache = {
+        async narInfo(h) { return h === storeDir.slice(0, 32) ? narinfo : null; },
+        async fetchNar(u) { if (u !== url) throw new Error("cache 404: " + u); return nar; },
+      };
+
+      // 4. Substitute the closure → read-only /nix store. (Throws if the NAR
+      //    fails its NarHash check — so a clean boot means integrity passed.)
+      const entries = await substituteClosure("/nix/store/" + storeDir, cache);
+      const nixStore = createNixStoreFromPaths(entries);
+      window.__nixStorePath = nixStore.storePaths[0];
+      window.__substituted = { storePath: nixStore.storePaths[0], narHash: await narHash(nar), count: entries.length };
+
+      const vfs = MemVfs.from({ Home: { "hello.txt": "Hello from pc's VFS!\n" } });
+      const lx = await bootLinux({ vfs, nixStore });
+      const con = lx.console(0);
+      con.onData(onData);
+      window.__sendInput = (s) => con.write(s);
+      window.__ready = true;
+    })().catch((e) => { window.__err = String((e && e.stack) || e); window.__boot += "[ERR] " + window.__err + "\n"; });
+  </script>
+</body>
+</html>

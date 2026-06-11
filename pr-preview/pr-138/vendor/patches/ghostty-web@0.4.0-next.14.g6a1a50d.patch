@@ -1,0 +1,22 @@
+diff --git a/dist/ghostty-web.js b/dist/ghostty-web.js
+index a1b440f408cb0180b2ab437336a5825e02693c2e..43a74c521a266dabd6bf72991611bceaffd216bf 100644
+--- a/dist/ghostty-web.js
++++ b/dist/ghostty-web.js
+@@ -1466,7 +1466,7 @@ class AA {
+           text: h,
+           range: a,
+           activate: (t) => {
+-            (t.ctrlKey || t.metaKey) && window.open(h, "_blank", "noopener,noreferrer");
++            (t.ctrlKey || t.metaKey) && (this.terminal.onLinkActivate ? this.terminal.onLinkActivate(h) : window.open(h, "_blank", "noopener,noreferrer"));
+           }
+         });
+       }
+@@ -1585,7 +1585,7 @@ const x = class q {
+           end: { x: w, y: A }
+         },
+         activate: (h) => {
+-          (h.ctrlKey || h.metaKey) && window.open(D, "_blank", "noopener,noreferrer");
++          (h.ctrlKey || h.metaKey) && (this.terminal.onLinkActivate ? this.terminal.onLinkActivate(D) : window.open(D, "_blank", "noopener,noreferrer"));
+         }
+       }), I = q.URL_REGEX.exec(C);
+     }

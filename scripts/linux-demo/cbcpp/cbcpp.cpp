@@ -11,8 +11,10 @@
  * Markers print one per line as CBCPP_<name>=<value> so the harness asserts
  * them individually. main MUST be main(int, char**) (see ../cbhello).
  */
+#include <cstdint>
 #include <cstdio>
 #include <iostream>
+#include <pthread.h>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -79,8 +81,24 @@ int main(int argc, char** argv) {
   std::cout << "CBCPP_EXCEPTIONS=" << caught << ":unwound=" << unwound
             << std::endl;
 
-  // TLS + std::thread
+  // TLS + threads — staged markers so a failure bisects: main-thread TLS,
+  // then raw pthreads (the proven N2 gate), then std::thread on top.
   tls_counter = 1; // main thread's copy
+  std::cout << "CBCPP_TLS_MAIN=" << tls_counter << std::endl;
+
+  void* rv = nullptr;
+  pthread_t pt;
+  int prc = pthread_create(
+      &pt, nullptr,
+      [](void*) -> void* {
+        tls_counter += 5; // fresh per-thread copy: 100 + 5
+        return (void*)(intptr_t)tls_counter;
+      },
+      nullptr);
+  std::cout << "CBCPP_PTHREAD_CREATE=" << prc << std::endl;
+  pthread_join(pt, &rv);
+  std::cout << "CBCPP_PTHREAD=" << (int)(intptr_t)rv << std::endl;
+
   int from_thread = -1;
   std::thread t([&] {
     tls_counter += 7; // fresh per-thread copy: 100 + 7

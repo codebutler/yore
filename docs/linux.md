@@ -23,6 +23,15 @@
 > (getty→login per console + musl patched with file-backed utmpx, so
 > `wall`/`who`/`w` work across the multi-tty consoles — `wall.mjs`) ·
 > **verified headless** in Chromium.
+>
+> **#74 is the foundation and is considered done** — the kernel, the 9P VFS
+> bridge, multi-tty + desktop control, exec-arbitrary-wasm (Phase C), the N1
+> `/nix` store mount, and the N2 gates (pthreads + file locking). **The Nix port
+> proper — running real Nix in-guest and building packages from source — is split
+> out into its own effort: #139.** (A brief detour that reimplemented Nix's
+> install path in JS — NAR/narinfo/nixbase32/sig/xz/cache-client — was merged in
+> #138 and then **reverted**: real Nix does all of that itself in C++, so the JS
+> version was dead weight. #139 ports the Nix binary instead.)
 
 ## What it is
 
@@ -51,7 +60,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/pc/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (`scripts/linux-demo/writes.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ✅ | Done. `fs/binfmt_wasm.c` + the host bridge instantiate *any* PIC-wasm (dylink.0); the 9P server reports VFS files executable. Verified **end-to-end with a non-BusyBox program** — `cbhello`, built from C via the `wasm32-linux-musl` recipe (`scripts/linux-demo/cbhello/build.sh`) and exec'd from the 9P VFS (`exec-prog.mjs`). The reusable build recipe seeds Phase E's stdenv. |
 | **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). |
-| **E** | Nix ladder (N0→N4) | 🟡 | **N0 ✅ N1 ✅** — a read-only content-addressed `/nix` store mounts beside `/mnt/pc` (multi-mount 9P by per-connection `cid`) and a program runs from its store path (`exec-prog-nix.mjs`). **N2 feasibility gates open** (`threads.mjs`): pthreads work (musl clone-varargs fix) + POSIX file locking works on ramfs/9P (`CONFIG_FILE_LOCKING` + `Tlock`). Remaining: build nix's C++ closure for `wasm32-linux-musl` (the genuinely novel `stdenv` piece) — toolchain work, no known kernel walls. |
+| **E** | Nix ladder (N0→N4) | 🟡 → **#139** | **N0 ✅ N1 ✅** — a read-only content-addressed `/nix` store mounts beside `/mnt/pc` (multi-mount 9P by per-connection `cid`) and a program runs from its store path (`exec-prog-nix.mjs`). **N2 gates ✅** (`threads.mjs`): pthreads (musl clone-varargs fix) + POSIX file locking on ramfs/9P (`CONFIG_FILE_LOCKING` + `Tlock`) — both needed by Nix (sqlite store DB + clang). **The Nix port proper is #139** — port real Nix (C++) to run in-guest on `wasm32-linux-musl` and build packages from source; the first gate is a C++ toolchain (`libc++` + `clang`) running in-guest. (Do **not** reimplement Nix's internals in JS — that detour was reverted; see the header note.) |
 
 **Dependency:** #72 (cross-origin isolation → `SharedArrayBuffer`) — satisfied
 (dev-server sends COOP/COEP; GitHub Pages gets it via `coi-serviceworker.js`).

@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <iostream>
 #include <pthread.h>
+#include <unistd.h>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -91,6 +92,13 @@ int main(int argc, char** argv) {
   int prc = pthread_create(
       &pt, nullptr,
       [](void*) -> void* {
+        // Raw write()s first — no TLS/iostream dependency, so they tell us
+        // the child entered its body even if its thread pointer is broken.
+        static const char entered[] = "CBCPP_CHILD_ENTERED=1\n";
+        write(1, entered, sizeof(entered) - 1);
+        char selfbuf[] = "CBCPP_CHILD_SELF=?\n";
+        selfbuf[17] = pthread_self() ? 'y' : '0';
+        write(1, selfbuf, sizeof(selfbuf) - 1);
         tls_counter += 5; // fresh per-thread copy: 100 + 5
         return (void*)(intptr_t)tls_counter;
       },

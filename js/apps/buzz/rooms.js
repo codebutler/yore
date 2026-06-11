@@ -11,18 +11,9 @@ import { isCurated, curatedOwner } from "./curated-rooms.js";
 import { setRoomList } from "../../buzz/presence.js";
 import { messageDing } from "../../buzz/sounds.js";
 import { installPresenceProtocol } from "../../network/presence.js";
+import { emit as busEmit } from "../../bus.js";
 
 const rooms = new Map(); // slug -> RoomState
-
-// Cross-room listeners — Buzz scripting subscribes here once and
-// receives every event from every joined room. Signature is
-// (slug, event, data); per-room listeners (onRoomEvent) still get
-// (event, data).
-const globalListeners = new Set();
-export function onAnyRoomEvent(fn) {
-  globalListeners.add(fn);
-  return () => globalListeners.delete(fn);
-}
 
 function slugify(name) {
   return name
@@ -74,19 +65,40 @@ async function tryDecryptRoomMsg(state, payload) {
   }
 }
 
+// Mirror inbound room events onto the system bus as the script-public
+// topics declared in manifest.js (`events:` → buzz.text / buzz.join /
+// buzz.part). Buzz scripts (and droplets) subscribe via Bus.on; the
+// manifest declaration makes the topics app-owned so scripts can't
+// forge them with Bus.emit. Returns null for events that shouldn't
+// reach scripts.
+function busEventFor(slug, event, data) {
+  if (event === "message") {
+    // Own outbound messages also emit "message" with fromSelf: true —
+    // skip those so a Chat.on("text") { Chat.msg(...) } handler can't
+    // trivially infinite-loop on itself. Matches mIRC convention.
+    if (data?.fromSelf) return null;
+    return {
+      topic: "buzz.text",
+      payload: { chan: slug, nick: data?.screenName ?? "", text: data?.body?.text ?? "" },
+    };
+  }
+  if (event === "system" && data?.kind === "joined") {
+    return { topic: "buzz.join", payload: { chan: slug, nick: data?.screenName ?? "", text: "" } };
+  }
+  if (event === "system" && data?.kind === "left") {
+    return { topic: "buzz.part", payload: { chan: slug, nick: data?.screenName ?? "", text: "" } };
+  }
+  return null;
+}
+
 function emit(state, event, data) {
+  const busEvt = busEventFor(state.slug, event, data);
+  if (busEvt) busEmit(busEvt.topic, busEvt.payload);
   for (const fn of state.listeners) {
     try {
       fn(event, data);
     } catch (e) {
       console.error("[room] listener:", e);
-    }
-  }
-  for (const fn of globalListeners) {
-    try {
-      fn(state.slug, event, data);
-    } catch (e) {
-      console.error("[room] global listener:", e);
     }
   }
 }

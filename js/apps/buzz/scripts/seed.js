@@ -46,7 +46,7 @@ const GREET = `Chat.on("join") {
 
 const HIGHLIGHT = `Chat.on("text") {
   if (Chat.text.contains(Chat.me)) {
-    Win.flash(Chat.chan)
+    Chat.flash(Chat.chan)
     Sys.beep()
   }
 }

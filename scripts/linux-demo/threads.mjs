@@ -5,7 +5,7 @@
 // execs it. Asserts:
 //   - two pthreads run to completion, pthread_join returns, return values
 //     propagate, and the shared atomic counter is exact (400000). Until the
-//     musl clone-varargs fix (vendor/linux-wasm/patches/musl-0001) this was
+//     musl clone-varargs fix (vendor/linux-wasm/patches/musl/0001) this was
 //     broken: pthread_create's clone dropped tls+ctid, the new thread ran with
 //     TP=0 and its exit either exit(0)'d the whole process or left joins
 //     hanging forever.

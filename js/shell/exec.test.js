@@ -97,6 +97,7 @@ async function run(src, opts = {}) {
     vfs: vfsHook(mem),
     home: () => "/Home/eric",
     io: { stdin: endedStream(kernel), stdout: out, stderr: err },
+    tty: opts.tty,
   };
   try {
     const status = await exec(tree.rootNode, ctx);
@@ -243,5 +244,52 @@ describe("control flow", () => {
   test("negation inverts status", async () => {
     expect((await run("! false")).status).toBe(0);
     expect((await run("! true")).status).toBe(1);
+  });
+});
+
+describe("fullscreen spawn env (vi winsize, #119)", () => {
+  // A kernel whose wasiRunner just captures the env the spawned command gets.
+  function capturingKernel(captured) {
+    const k = createKernel();
+    k.setWasiRunner((ctx) => {
+      captured.env = ctx.env;
+      return Promise.resolve(0);
+    });
+    return k;
+  }
+  const tty = { isFullscreen: (argv) => argv[0] === "vi" };
+  const sizedScope = () =>
+    makeScope({
+      cwd: "/Home",
+      vars: { COLUMNS: "100", LINES: "30" },
+      exported: ["COLUMNS", "LINES"],
+    });
+
+  test("auto-exported COLUMNS/LINES are stripped from a fullscreen spawn", async () => {
+    const captured = {};
+    await run("vi f.txt", { kernel: capturingKernel(captured), scope: sizedScope(), tty });
+    // BusyBox prefers the env over a successful ioctl(TIOCGWINSZ); the live
+    // size rides ctx.winsize instead, so the exported snapshot must not leak.
+    expect(captured.env.COLUMNS).toBeUndefined();
+    expect(captured.env.LINES).toBeUndefined();
+  });
+
+  test("an explicit command-line COLUMNS=… assignment survives", async () => {
+    const captured = {};
+    await run("COLUMNS=42 vi f.txt", {
+      kernel: capturingKernel(captured),
+      scope: sizedScope(),
+      tty,
+    });
+    expect(captured.env.COLUMNS).toBe("42"); // deliberate user override — honored
+    expect(captured.env.LINES).toBeUndefined(); // still stripped
+  });
+
+  test("ordinary commands keep the exported COLUMNS/LINES", async () => {
+    const captured = {};
+    await run("ls", { kernel: capturingKernel(captured), scope: sizedScope(), tty });
+    // ls has no ioctl path under WASI — the env is its only width source.
+    expect(captured.env.COLUMNS).toBe("100");
+    expect(captured.env.LINES).toBe("30");
   });
 });

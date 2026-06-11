@@ -63,6 +63,7 @@ export function createKernel(opts = {}) {
    *   env?: Record<string,string>, cwd?: string,
    *   stdin?: object, stdout?: object, stderr?: object,
    *   pgid?: number,
+   *   winsize?: () => { cols: number, rows: number },
    * }} spec
    * @returns {Process}
    */
@@ -97,6 +98,9 @@ export function createKernel(opts = {}) {
       signal: proc.abortSignal,
       kernel: api,
       proc,
+      // Live tty winsize getter (optional) — the WASI runner feeds it to vi's
+      // TIOCGWINSZ shim so resize-mid-edit reflows (#119).
+      winsize: spec.winsize,
     };
 
     const run = builtin

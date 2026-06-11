@@ -131,6 +131,9 @@ set_config() {  # apply CONFIG_X=y for each arg
 log "configuring busybox.wasm (grep/sed/awk/vi)"
 cp "$WORK/Config.src.orig" shell/Config.src
 sed -i 's/^\tdefault SH_IS_ASH/\tdefault SH_IS_NONE/' shell/Config.src
+# vi: force the status-line redraw on the no-SIGWINCH resize path (#119).
+# vi.c isn't compiled into sh.wasm, so this can't move the ash binary.
+patch -p1 < "$COMPAT/vi-win-resize.patch"
 sed -i '/^[[:space:]]*select SHELL_ASH/d; /^[[:space:]]*select SHELL_HUSH/d' shell/Config.src
 make mrproper >/dev/null 2>&1
 make allnoconfig HOSTCC=gcc >/dev/null
@@ -142,9 +145,13 @@ sed -i 's|^CONFIG_EXTRA_LDLIBS=.*|CONFIG_EXTRA_LDLIBS=""|' .config
 # stdin). Feeding empty answers takes each new symbol's default, non-interactively.
 ( set +o pipefail; yes "" | make oldconfig HOSTCC=gcc >/dev/null )
 # pass 2: enable the vi sub-features that make it a usable editor (:cmds, search,
-# yank/put, the . repeat). No FEATURE_VI_USE_SIGNALS (WASI has no signals) and no
-# WIN_RESIZE (vi falls back to the COLUMNS/LINES env the host injects).
-set_config FEATURE_VI_COLON FEATURE_VI_SEARCH FEATURE_VI_YANKMARK FEATURE_VI_DOT_CMD
+# yank/put, the . repeat). No FEATURE_VI_USE_SIGNALS (WASI has no signals — and
+# vi doesn't need them: with WIN_RESIZE on, refresh() itself re-queries the size
+# and reflows, the explicit no-SIGWINCH path in vi.c). WIN_RESIZE routes that
+# re-query through ioctl(TIOCGWINSZ) → the cb.get_winsize host import in
+# wasi_vi_stubs.c, so resize-mid-edit reflows live (#119).
+set_config FEATURE_VI_COLON FEATURE_VI_SEARCH FEATURE_VI_YANKMARK FEATURE_VI_DOT_CMD \
+  FEATURE_VI_WIN_RESIZE
 ( set +o pipefail; yes "" | make oldconfig HOSTCC=gcc >/dev/null )
 grep -q '^CONFIG_SHELL_ASH=y' .config && die "ash leaked into busybox.wasm"
 grep -q '^CONFIG_VI=y' .config || die "vi not enabled for busybox.wasm"
@@ -180,15 +187,17 @@ cp "$SRC/LICENSE" "$HERE/LICENSE"
 printf '["awk","grep","sed","vi"]\n' > "$HERE/applets.json"
 
 # sanity: busybox.wasm is wasi-only EXCEPT cb.poll_stdin (vi's ESC-lookahead
-# readability probe, #112); sh.wasm additionally imports the cb.spawn* bridge
-# (M2/M2b/M3 #91 option B).
+# readability probe, #112) and cb.get_winsize (vi's live TIOCGWINSZ, #119);
+# sh.wasm additionally imports the cb.spawn* bridge (M2/M2b/M3 #91 option B).
 # M3: cb.spawn_redirect (redirections) + cb.spawn_capture ($(external)) are also expected.
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
-  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&!(i.module==="cb"&&i.name==="poll_stdin"));
+  const allowed=["poll_stdin","get_winsize"];
+  const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&!(i.module==="cb"&&allowed.includes(i.name)));
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
   const cbNames=WebAssembly.Module.imports(m).filter(i=>i.module==="cb").map(i=>i.name);
-  if (!cbNames.includes("poll_stdin")) { console.error("cb.poll_stdin import missing in "+process.argv[1]); process.exit(1); }
+  for (const n of allowed)
+    if (!cbNames.includes(n)) { console.error("cb."+n+" import missing in "+process.argv[1]); process.exit(1); }
   console.log("busybox.wasm cb imports:", cbNames.join(", "));
 ' "$HERE/busybox.wasm" 2>/dev/null || log "warn: node unavailable to verify imports for busybox.wasm"
 node -e '

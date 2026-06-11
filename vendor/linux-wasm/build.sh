@@ -191,10 +191,12 @@ configure_kernel() {
 	mkdir -p "$KBUILD"
 	kernel_make "${VARIANT}_defconfig"
 	# Enable 9P + our host-callback transport, plus devtmpfs for /dev/hvcN (the
-	# multi-tty consoles), on top of the known-good defconfig.
+	# multi-tty consoles), plus POSIX file locking (flock/fcntl — sqlite et al;
+	# the base tinyconfig has it off), on top of the known-good defconfig.
 	"$KSRC/scripts/config" --file "$KBUILD/.config" \
 		--enable CONFIG_NET --enable CONFIG_NET_9P --enable CONFIG_NET_9P_CB --enable CONFIG_9P_FS \
-		--enable CONFIG_DEVTMPFS --enable CONFIG_DEVTMPFS_MOUNT
+		--enable CONFIG_DEVTMPFS --enable CONFIG_DEVTMPFS_MOUNT \
+		--enable CONFIG_FILE_LOCKING
 	kernel_make olddefconfig
 }
 
@@ -231,10 +233,19 @@ install_pc_init() {
 }
 
 build_userspace() {
-	# musl (upstream URL works).
+	# musl (upstream URL works) + pc's musl patches, layered idempotently the
+	# same way as the kernel ones. musl-0001 fixes clone()'s varargs extraction so
+	# pthread_create's tls/ctid reach the kernel — without it every pthread runs
+	# with TP=0 and either exit(0)s the whole process or leaves joins hanging.
 	if [ ! -d "$LW_WORKSPACE/src/musl/.git" ]; then
 		"$SH" fetch-musl
 	fi
+	for p in "$HERE"/patches/musl-[0-9]*.patch; do
+		[ -e "$p" ] || continue
+		if ! git -C "$LW_WORKSPACE/src/musl" apply --reverse --check "$p" 2>/dev/null; then
+			git -C "$LW_WORKSPACE/src/musl" apply "$p"
+		fi
+	done
 	# BusyBox from the mirror (see NOTE above) + the same wasm patch.
 	local BSRC="$LW_WORKSPACE/src/busybox"
 	if [ ! -d "$BSRC/.git" ]; then

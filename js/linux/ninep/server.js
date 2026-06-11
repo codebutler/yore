@@ -149,13 +149,14 @@ export function createNinePServer(opts) {
   // aname (normalized) → { vfs, root }. Tattach selects by aname.
   const exportsByName = new Map();
   const addExport = (name, val) => {
-    // A `{ vfs, root }` wrapper is detected by having a .vfs but NOT itself
-    // looking like a backend. A bare backend can legitimately carry a .vfs
-    // property (js/vfs/index.js exports a `vfs` aggregate on its namespace) —
-    // treating that as a wrapper silently swaps in the aggregate, which lacks
-    // readBlob, and every Tread comes back empty (cat: ENODATA).
-    const isWrapper = val && val.vfs && typeof val.stat !== "function";
-    const e = isWrapper ? { vfs: val.vfs, root: val.root || "/" } : { vfs: val, root: "/" };
+    // Detect a backend by its VFS surface (callable stat), NOT by a `.vfs`
+    // property: the real js/vfs module namespace itself exports a `vfs` symbol
+    // (and withCtlDevice mirrors it), so `.vfs`-presence duck-typing grabbed
+    // that inner export as the backend — readBlob broke and 9P writes silently
+    // zero-filled (caught by writes.mjs against realvfs.html; MemVfs has no
+    // `.vfs`, so unit tests never saw it).
+    const isVfs = val && typeof val.stat === "function";
+    const e = isVfs ? { vfs: val, root: "/" } : { vfs: val.vfs, root: val.root || "/" };
     exportsByName.set(normAname(name), e);
   };
   if (opts.exports) {
@@ -518,6 +519,31 @@ export function createNinePServer(opts) {
       case P9.Tfsync: {
         getFid(cid, m.fid);
         return { type: P9.Rfsync };
+      }
+
+      // Byte-range locks. v9fs arbitrates locks LOCALLY first
+      // (locks_lock_file_wait in v9fs_file_do_lock) and then notifies the
+      // server, so with one client per export (each guest mount is its own
+      // connection) always granting is correct: every real contention is
+      // between guest processes, and the guest kernel already resolved it.
+      // Without these handlers flock/fcntl on a 9P mount fail outright —
+      // which breaks sqlite (the Nix db, Phase E/N2).
+      case P9.Tlock: {
+        getFid(cid, m.fid);
+        return { type: P9.Rlock, status: 0 }; // P9_LOCK_SUCCESS
+      }
+
+      case P9.Tgetlock: {
+        getFid(cid, m.fid);
+        // "No conflicting lock": type F_UNLCK; echo the probe's range back.
+        return {
+          type: P9.Rgetlock,
+          locktype: 2, // P9_LOCK_TYPE_UNLCK
+          start: m.start,
+          length: m.length,
+          proc_id: m.proc_id,
+          client_id: m.client_id || "",
+        };
       }
 
       default:

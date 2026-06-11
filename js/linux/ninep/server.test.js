@@ -388,6 +388,68 @@ function clientOn(srv, cid) {
   };
 }
 
+describe("export registration (addExport duck-typing)", () => {
+  test("a backend that itself has a .vfs property is used as the backend", async () => {
+    // The real js/vfs module namespace exports a `vfs` symbol; registering it
+    // must use the MODULE (which has stat/readBlob), not its inner .vfs.
+    const real = MemVfs.from({ Home: { "a.txt": "abc" } });
+    real.vfs = { somethingElse: true }; // mimic `export const vfs = {...}`
+    const srv2 = createNinePServer({ exports: { "/": real } });
+    const c2 = client(srv2);
+    const root = await mount(c2);
+    const { fid } = await walk(c2, root, ["Home", "a.txt"]);
+    await c2.rpc({ type: P9.Tlopen, fid, flags: 0 });
+    const r = await c2.rpc({ type: P9.Tread, fid, offset: 0, count: 16 });
+    expect(dec(r.data)).toBe("abc"); // readBlob worked → right object picked
+  });
+});
+
+describe("byte-range locks (Tlock/Tgetlock)", () => {
+  test("Tlock always grants; Tgetlock reports no conflict", async () => {
+    const root = await mount(c);
+    const { fid } = await walk(c, root, ["Home", "notes.txt"]);
+    const l = await c.rpc({
+      type: P9.Tlock,
+      fid,
+      locktype: 1, // WRLCK
+      flags: 0,
+      start: 0,
+      length: 0,
+      proc_id: 42,
+      client_id: "cb",
+    });
+    expect(l.type).toBe(P9.Rlock);
+    expect(l.status).toBe(0); // P9_LOCK_SUCCESS
+    const g = await c.rpc({
+      type: P9.Tgetlock,
+      fid,
+      locktype: 1,
+      start: 0,
+      length: 0,
+      proc_id: 42,
+      client_id: "cb",
+    });
+    expect(g.type).toBe(P9.Rgetlock);
+    expect(g.locktype).toBe(2); // P9_LOCK_TYPE_UNLCK = no conflict
+  });
+
+  test("lock on an unknown fid → Rlerror EBADF", async () => {
+    await mount(c);
+    const l = await c.rpc({
+      type: P9.Tlock,
+      fid: 9999,
+      locktype: 1,
+      flags: 0,
+      start: 0,
+      length: 0,
+      proc_id: 1,
+      client_id: "cb",
+    });
+    expect(l.type).toBe(P9.Rlerror);
+    expect(l.ecode).toBe(E.BADF);
+  });
+});
+
 describe("multi-connection (multi-mount, Phase E/N1)", () => {
   const attach = (c, fid, aname) =>
     c.rpc({ type: P9.Tattach, fid, afid: NOFID, uname: "eric", aname, n_uname: 0 });

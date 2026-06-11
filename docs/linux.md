@@ -18,7 +18,9 @@
 > multi-mount 9P (per-connection `cid` from `trans_cb` through the ring to a
 > per-connection server) + a read-only content-addressed `/nix` store; a program
 > runs from `/nix/store` over 9P (concurrent with `/mnt/pc`), verified headless
-> (`exec-prog-nix.mjs`) · **verified headless** in Chromium.
+> (`exec-prog-nix.mjs`) + **N2 gates open** — pthreads work (musl clone-varargs
+> fix) and POSIX file locking works on ramfs + 9P (`CONFIG_FILE_LOCKING` +
+> server `Tlock`/`Tgetlock`), `threads.mjs` · **verified headless** in Chromium.
 
 ## What it is
 
@@ -47,7 +49,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/pc/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (`scripts/linux-demo/writes.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ✅ | Done. `fs/binfmt_wasm.c` + the host bridge instantiate *any* PIC-wasm (dylink.0); the 9P server reports VFS files executable. Verified **end-to-end with a non-BusyBox program** — `cbhello`, built from C via the `wasm32-linux-musl` recipe (`scripts/linux-demo/cbhello/build.sh`) and exec'd from the 9P VFS (`exec-prog.mjs`). The reusable build recipe seeds Phase E's stdenv. |
 | **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). |
-| **E** | Nix ladder (N0→N4) | ⬜ | Source-based package manager targeting wasm + a prebuilt binary cache mirrored into the VFS. Depends on C. The build-time `wasm32-linux-wasm` nixpkgs `stdenv` is the genuinely novel piece. |
+| **E** | Nix ladder (N0→N4) | 🟡 | **N0 ✅ N1 ✅** — a read-only content-addressed `/nix` store mounts beside `/mnt/pc` (multi-mount 9P by per-connection `cid`) and a program runs from its store path (`exec-prog-nix.mjs`). **N2 feasibility gates open** (`threads.mjs`): pthreads work (musl clone-varargs fix) + POSIX file locking works on ramfs/9P (`CONFIG_FILE_LOCKING` + `Tlock`). Remaining: build nix's C++ closure for `wasm32-linux-musl` (the genuinely novel `stdenv` piece) — toolchain work, no known kernel walls. |
 
 **Dependency:** #72 (cross-origin isolation → `SharedArrayBuffer`) — satisfied
 (dev-server sends COOP/COEP; GitHub Pages gets it via `coi-serviceworker.js`).
@@ -83,7 +85,7 @@ VFS inodes** so they're stable across rename.
 | File | Role |
 |---|---|
 | `protocol.js` | Schema-driven 9P2000.L wire codec (encode/decode). Pure, dependency-free — no standalone JS 9P lib exists, so we wrote one. |
-| `server.js` | `createNinePServer({ vfs })` (or `{ exports: { "/": vfs, nix: storeVfs } }`) — one handler per message → a plain `vfs.*` call; inode→qid interning; honors `O_TRUNC` on `Tlopen`. **Multi-connection** (Phase E/N1): `handle(bytes, cid)` keys per-connection state (negotiated msize + fid namespace) by a connection id, and `Tattach` selects a backend by `aname` — so several guest mounts (`/mnt/pc`, `/nix`) share one `trans_cb` ring without colliding fids or clobbering msize. `cid` defaults to 0 (single mount = today's behavior). No app-specific special-casing. |
+| `server.js` | `createNinePServer({ vfs })` (or `{ exports: { "/": vfs, nix: storeVfs } }`) — one handler per message → a plain `vfs.*` call; inode→qid interning; honors `O_TRUNC` on `Tlopen`. **Multi-connection** (Phase E/N1): `handle(bytes, cid)` keys per-connection state (negotiated msize + fid namespace) by a connection id, and `Tattach` selects a backend by `aname` — so several guest mounts (`/mnt/pc`, `/nix`) share one `trans_cb` ring without colliding fids or clobbering msize. `cid` defaults to 0 (single mount = today's behavior). Byte-range locks (`Tlock`/`Tgetlock`) always grant / report no conflict — v9fs arbitrates locks locally first, so with one client per export that's correct (sqlite needs this; v9fs emulates `flock` as a whole-file POSIX lock). No app-specific special-casing. |
 | `mem-vfs.js` | In-memory implementation of the async typed-record VFS API, so the request path runs headless under `bun test`. |
 | `ring.js` | The SAB ABI both sides pin: a doorbell + N request/reply slots; the client frees a slot only after reading its reply. Each request slot also carries a `cid` word (connection id = which guest mount) so the server can isolate per-mount state (Phase E/N1). |
 | `transport.js` | The 9P-server loop. `serviceOnce()` drains slots and dispatches `server.handle(bytes, cid)` (cid read from the slot); `run()` sleeps on the doorbell via `Atomics.waitAsync`. |
@@ -264,6 +266,20 @@ turns C into a runnable guest program. Phase E generalizes it into a package
 manager (deps, a store, substitution) — no further kernel/host work needed.
 
 ### 3. Phase E — the Nix ladder
+
+**N2 feasibility gates — both open** (`scripts/linux-demo/threads.mjs` +
+`cbthreads/`): **pthreads work end-to-end** (create/join/return values/shared
+atomics) after the musl clone-varargs fix (`patches/musl-0001` — the wrapper
+only extracted tls/ctid for `CLONE_CHILD_SETTID`, so pthread_create's
+`CLONE_SETTLS|CLONE_CHILD_CLEARTID` got TP=0: `pthread_self()`=NULL made
+`__pthread_exit`'s lone-thread check `exit(0)` the whole process, and the NULL
+ctid meant joins never woke). **POSIX file locking works** on ramfs and the 9P
+mount (`CONFIG_FILE_LOCKING=y` + server `Tlock`/`Tgetlock`; v9fs emulates
+`flock` as a whole-file POSIX lock, so don't mix flock+fcntl on one 9P file).
+The remaining N2 work is building nix's C++ closure for `wasm32-linux-musl` —
+toolchain work, no known kernel/runtime walls. Note for that toolchain: user
+programs must define `main(int, char**)` — a `main(void)` signature takes a
+broken crt path (`__original_main`, no TLS init) and SIGILLs at startup.
 N0 (exec a wasm program — ✅ done, Phase C above) → N1 (seeded `/nix/store` over
 9P — ✅ done: multi-mount 9P by per-connection `cid` + a read-only content-addressed
 store VFS, verified e2e by `exec-prog-nix.mjs`; the only follow-up is baking the

@@ -19,9 +19,10 @@ const enc = new TextEncoder();
 
 // Applets that take over the whole terminal (raw mode + alt-screen). For these
 // the shell switches its foreground input to byte-for-byte passthrough so
-// keystrokes — arrows (ESC [ A), ESC, `:`, ^C — reach the program intact, and
-// passes the live window size via the exported COLUMNS/LINES env (#112). Mirrors
-// the ash backend's FULLSCREEN set in sh-session.js.
+// keystrokes — arrows (ESC [ A), ESC, `:`, ^C — reach the program intact (#112),
+// and hands them the LIVE window size via ctx.winsize (ioctl TIOCGWINSZ, #119)
+// instead of the COLUMNS/LINES env. Mirrors the ash backend's FULLSCREEN set in
+// sh-session.js.
 const FULLSCREEN = new Set(["vi"]);
 
 /** Adapt a VFS to exec's hook (read whole-file / write+truncate / append /
@@ -105,6 +106,14 @@ export async function createShell(opts) {
     output.write(enc.encode(`\x1b]7;file://${c.split("/").map(encodeURIComponent).join("/")}\x07`));
   };
 
+  // Live winsize getter handed to spawned externals via ctx (#119): reads the
+  // scope vars (kept current by resize() below) so a full-screen TUI's
+  // TIOCGWINSZ shim sees the size NOW, not the launch-time env snapshot.
+  const winsizeNow = () => ({
+    cols: Number(scope.vars.COLUMNS) || 80,
+    rows: Number(scope.vars.LINES) || 24,
+  });
+
   const history = opts.history ?? [];
   const rl = createReadline({
     write: (b) => output.write(b),
@@ -132,6 +141,7 @@ export async function createShell(opts) {
       home: homeFn,
       io: { stdin, stdout: output, stderr: output },
       tty,
+      winsize: winsizeNow,
     };
     let status;
     try {
@@ -167,6 +177,13 @@ export async function createShell(opts) {
   // when it foregrounds an external command; the shell decides (FULLSCREEN)
   // whether to flip the input router to raw and returns a restore fn.
   const tty = {
+    // Full-screen TUIs read their size live via ioctl(TIOCGWINSZ) → the
+    // ctx.winsize getter (#119); exec drops COLUMNS/LINES from their env
+    // (BusyBox prefers the env over a successful ioctl, which would pin the
+    // launch-time size and break resize-mid-edit reflow).
+    isFullscreen(argv) {
+      return FULLSCREEN.has(argv[0]);
+    },
     enterForeground(argv) {
       if (!FULLSCREEN.has(argv[0])) return undefined;
       rawForeground = true;
@@ -223,6 +240,15 @@ export async function createShell(opts) {
     done: loop,
     stop() {
       running = false;
+    },
+    /** Terminal resized: refresh the exported COLUMNS/LINES, and if a
+     * full-screen TUI (vi) is foreground, wake it with a NUL byte — a no-op
+     * key in every vi mode — so its next refresh() re-queries the size via
+     * the TIOCGWINSZ shim and reflows immediately (#119). */
+    resize(cols, rows) {
+      scope.vars.COLUMNS = String(cols);
+      scope.vars.LINES = String(rows);
+      if (rawForeground) cmdStdin?.write(Uint8Array.of(0));
     },
   };
 }

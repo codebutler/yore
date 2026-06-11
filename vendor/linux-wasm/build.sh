@@ -325,7 +325,7 @@ build_cxx() {
 	local SRC="$LW_WORKSPACE/src/llvm/runtimes"
 	local BUILD="$LW_WORKSPACE/build/cxx-$VARIANT"
 	local INST="$LW_WORKSPACE/install/cxx-$VARIANT"
-	local FLAGS="-fPIC --sysroot=$MUSL -isystem $KHDR -D__linux__ -D__unix__ -D__unix -matomics -mbulk-memory -fwasm-exceptions -O2"
+	local FLAGS="-fPIC --sysroot=$MUSL -isystem $KHDR -D__linux__ -D__unix__ -D__unix -matomics -mbulk-memory -fwasm-exceptions -O2 -I$LW_WORKSPACE/src/llvm/libunwind/include"
 	mkdir -p "$BUILD"
 	cmake -G Ninja -S "$SRC" -B "$BUILD" \
 		-DCMAKE_BUILD_TYPE=Release \
@@ -341,14 +341,11 @@ build_cxx() {
 		"-DCMAKE_C_FLAGS=$FLAGS" \
 		"-DCMAKE_CXX_FLAGS=$FLAGS" \
 		-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
-		-DLLVM_ENABLE_RUNTIMES="libunwind;libcxxabi;libcxx" \
-		-DLIBUNWIND_ENABLE_SHARED=OFF \
-		-DLIBUNWIND_ENABLE_STATIC=ON \
-		-DLIBUNWIND_USE_COMPILER_RT=ON \
+		-DLLVM_ENABLE_RUNTIMES="libcxxabi;libcxx" \
 		-DLIBCXXABI_ENABLE_SHARED=OFF \
 		-DLIBCXXABI_ENABLE_STATIC=ON \
 		-DLIBCXXABI_USE_COMPILER_RT=ON \
-		-DLIBCXXABI_USE_LLVM_UNWINDER=ON \
+		-DLIBCXXABI_USE_LLVM_UNWINDER=OFF \
 		-DLIBCXXABI_ENABLE_THREADS=ON \
 		-DLIBCXX_ENABLE_SHARED=OFF \
 		-DLIBCXX_ENABLE_STATIC=ON \
@@ -360,6 +357,18 @@ build_cxx() {
 		-DLIBCXX_INCLUDE_TESTS=OFF
 	cmake --build "$BUILD" -j"$JOBS"
 	cmake --install "$BUILD"
+	# The full libunwind doesn't build for (or mean anything on) wasm — the
+	# only piece wasm EH needs is the Unwind-wasm.c shim (_Unwind_RaiseException
+	# → __builtin_wasm_throw, the landing-pad context). Compile just that into
+	# libunwind.a, like Emscripten does. _LIBUNWIND_HIDE_SYMBOLS avoids the
+	# __declspec(dllexport) export path libunwind picks on non-ELF targets.
+	"$LLVMBIN/clang" $FLAGS \
+		--target=wasm32-unknown-unknown \
+		-D_LIBUNWIND_HIDE_SYMBOLS \
+		-I "$LW_WORKSPACE/src/llvm/libunwind/src" \
+		-c "$LW_WORKSPACE/src/llvm/libunwind/src/Unwind-wasm.c" \
+		-o "$BUILD/Unwind-wasm.o"
+	"$LLVMBIN/llvm-ar" rcs "$INST/lib/libunwind.a" "$BUILD/Unwind-wasm.o"
 }
 
 repack_initramfs() {

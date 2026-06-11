@@ -13,8 +13,21 @@
 //  - The upstream --pre-js resets Module.arguments from location.hash,
 //    so we boot with noInitialRun and call Module.callMain(args)
 //    ourselves (callMain is in EXPORTED_RUNTIME_METHODS).
+//  - User-supplied games: /Home/Games (created on first launch) is
+//    imported read-only into MEMFS at /vfs via the shared js/wasm-fs
+//    bridge (#201), so the launcher's "Add Game…" browser can see
+//    files dropped there with Filer. Registration persists for free —
+//    scummvm.ini lives on the IDBFS /saves mount — and the /vfs paths
+//    stay valid because the import re-runs on every boot. Note the
+//    vendored build only compiles the sky/queen/lure engines, so only
+//    games those engines run can actually be added today.
 
 import { GAMES } from "./games.js";
+import { readVfsTree, writeTree } from "../../wasm-fs/index.js";
+import { adaptShadowCanvas, installCanvasRefocus } from "../../wasm-canvas.js";
+
+// VFS folder users drop game data into; mirrored to /vfs in the wasm.
+const USER_GAMES_DIR = "/Home/Games";
 
 const VENDOR_BASE = "vendor/scummvm/";
 const SCRIPT_URL = VENDOR_BASE + "scummvm.js";
@@ -196,6 +209,13 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
     for (const [f] of DATA_FILES) {
       dataBytes.push(await fetchFile(VENDOR_BASE + "data/" + f, onBytes));
     }
+    // User-supplied game data from the VFS, read up front so preRun
+    // can write it synchronously. Failures (e.g. storage trouble)
+    // must not block the bundled games.
+    const userFiles = await readVfsTree(USER_GAMES_DIR, { ensure: true }).catch((e) => {
+      console.warn("[scummvm] /Home/Games import failed:", e);
+      return [];
+    });
     report("Starting…");
 
     let ready;
@@ -228,6 +248,10 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
         DATA_FILES.forEach(([name], i) => {
           FS.createDataFile("/data", name, dataBytes[i], true, false);
         });
+        // /Home/Games → /vfs (read-only import; nothing syncs back).
+        // "Add Game…" browses the wasm FS, so this is what makes user
+        // files visible to the launcher.
+        writeTree(FS, "/vfs", userFiles);
         // Persistent saves + config: IDBFS mounted at /saves, restored
         // before main runs. addRunDependency holds the runtime until
         // the restore completes; the first-run ini seed has to happen
@@ -252,24 +276,10 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
 
     window.Module = Module;
     await loadClassicScript(SCRIPT_URL);
-    // The canvas lives in a shadow root, so emscripten's selector-based
-    // lookups (document.querySelector("#canvas") — used by SDL's
-    // window-sizing, pointer lock, fullscreen) can't find it.
-    // specialHTMLTargets is emscripten's override map, consulted before
-    // querySelector.
-    const sht = /** @type {any} */ (globalThis).specialHTMLTargets;
-    if (sht) sht["#canvas"] = canvas;
-    // SDL sizes its window from getBoundingClientRect — which is scaled
-    // by ancestor transforms. cb-windows carry a .fade-in scale(0.98)
-    // (with a 0.5s transition to 1), so SDL's CreateWindow probe reads
-    // a fractional size, floors it, and spirals into a 0×0 window.
-    // Report the transform-free layout size instead; left/top stay real
-    // for mouse coordinate mapping.
-    const origRect = canvas.getBoundingClientRect.bind(canvas);
-    canvas.getBoundingClientRect = () => {
-      const r = origRect();
-      return new DOMRect(r.x, r.y, canvas.offsetWidth, canvas.offsetHeight);
-    };
+    // Shadow-DOM fixes (specialHTMLTargets registration + transform-free
+    // getBoundingClientRect) — shared adapter, see js/wasm-canvas.js.
+    // Must run after the glue script (specialHTMLTargets exists then).
+    adaptShadowCanvas(canvas);
     await readyPromise;
 
     // No game target → ScummVM's launcher GUI, with the three bundled
@@ -292,16 +302,7 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
     // Canvas needs focus for SDL2's key handling; re-grab focus on any
     // pointer activity inside the cb-window (clicks on chrome steal it).
     canvas.focus();
-    const canvasRoot = /** @type {any} */ (canvas.getRootNode());
-    const win = (canvasRoot.host || canvas).closest("cb-window");
-    if (win) {
-      const refocus = () => {
-        if (engineHandle?.canvas?.isConnected) {
-          engineHandle.canvas.focus({ preventScroll: true });
-        }
-      };
-      win.addEventListener("pointerdown", refocus);
-    }
+    installCanvasRefocus(canvas, { isLive: () => !!engineHandle });
 
     return engineHandle;
   })();

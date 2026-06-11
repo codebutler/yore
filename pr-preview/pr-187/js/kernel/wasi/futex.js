@@ -69,6 +69,7 @@ export const OP = {
   FORK_RUN: 15, // run a serialized forkshell block in a fresh sh.wasm child (M6, #106 item 1)
   FORK_CAPTURE: 16, // FORK_RUN + capture the child's stdout ($(shell-code), M6)
   FORK_PIPELINE: 17, // N forkshell blocks, one per pipeline stage, host-piped (M6b)
+  WRITE_STDOUT: 18, // blocking stdout write (fork children: backpressure + ^Z, #180)
 };
 
 /** Default data region: 1 MiB — comfortably larger than any single fd_read
@@ -680,6 +681,24 @@ export class SyncVfsClient {
   }
 
   /**
+   * Blocking stdout write (#180): the servicer end controls when this
+   * completes, so a suspended job parks at its next write (and a fast
+   * producer can't outrun its consumer). Returns bytes written.
+   * @param {Uint8Array} bytes
+   * @returns {number}
+   */
+  writeStdout(bytes) {
+    if (bytes.length > this.capacity) bytes = bytes.subarray(0, this.capacity);
+    this._v.data.set(bytes, 0);
+    this._v.ctrl[I_OP] = OP.WRITE_STDOUT;
+    this._v.ctrl[I_REQ_LEN] = bytes.length;
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    return decodeResponse(this._v).wrote;
+  }
+
+  /**
    * Blocking fork_run (M6, #106 item 1): hand a serialized forkshell block to
    * the host, which runs it in a fresh sh.wasm child. Foreground waits for
    * the child's exit status; bg=1 returns 0 immediately. -1 on host error.
@@ -759,6 +778,7 @@ export class SyncVfsClient {
  *   forkRun?: (block: Uint8Array, bg: number) => Promise<number>,
  *   forkCapture?: (block: Uint8Array) => Promise<{captured: Uint8Array, status: number}|null>,
  *   forkPipeline?: (blocks: Uint8Array[], bg: number) => Promise<number>,
+ *   stdoutWrite?: (bytes: Uint8Array) => void | Promise<void>,
  * }} [opts]  stdin chunk reader + spawn/pipeline/redirect/capture callbacks.
  *   `cwd` is ash's live working directory (#143) — it changes on `cd`, so the
  *   applet runs against the right directory instead of a hardcoded /Home.
@@ -779,6 +799,7 @@ export function createServicer(sab, vfs, opts = {}) {
   const doForkRun = opts.forkRun;
   const doForkCapture = opts.forkCapture;
   const doForkPipeline = opts.forkPipeline;
+  const doStdoutWrite = opts.stdoutWrite;
   let stdinBuf = /** @type {Uint8Array} */ (new Uint8Array(0)); // leftover from a chunk > size
   let stdinEof = false;
 
@@ -822,6 +843,15 @@ export function createServicer(sab, vfs, opts = {}) {
           // spawn) so the C side falls back to the COLUMNS/LINES env.
           const ws = getWinsize ? getWinsize() : null;
           result = { wrote: ws ? (((ws.cols & 0xffff) << 16) | (ws.rows & 0xffff)) >>> 0 : 0 };
+          break;
+        }
+        case OP.WRITE_STDOUT: {
+          // #180: blocking stdout for fork children. The job layer defers
+          // calling service() while the job is stopped, so the child parks
+          // here — suspension at the next write, and real backpressure.
+          const outBytes = v.data.slice(0, v.ctrl[I_REQ_LEN]);
+          if (doStdoutWrite) await doStdoutWrite(outBytes);
+          result = { wrote: outBytes.length };
           break;
         }
         case OP.STAT:

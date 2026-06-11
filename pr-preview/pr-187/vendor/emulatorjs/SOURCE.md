@@ -26,7 +26,8 @@ Multi-system libretro frontend compiled to wasm. Used by the Retro app
   per the core report + GPU support, so both must be present (otherwise
   its built-in CDN failsafe fires — a remote fetch we never want).
   Cores: `fceumm` (NES), `snes9x` (SNES), `gambatte` (GB/GBC),
-  `mgba` (GBA).
+  `mgba` (GBA), `genesis_plus_gx` (Genesis/Mega Drive, Master System,
+  Game Gear).
 - `data/cores/reports/<core>.json` — build metadata (same CDN path,
   `cores/reports/`); without it core caching is disabled.
 

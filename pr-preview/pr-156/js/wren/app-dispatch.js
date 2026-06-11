@@ -1,0 +1,382 @@
+// Wren↔registry bridge for the `App` namespace — pure JS, easier to test in
+// isolation than wedged into stdlib.js. The dispatcher implements the
+// Standard Suite (launch/activate/quit/kill/show/hide/isVisible/isRunning/
+// windows/list/exists) plus a generic `tell` that calls a named method on
+// the app's instance. Verb declarations (the dictionary) are NOT consulted
+// here — that comes with PR C of docs/cross-app-scripting.md. v1's `tell`
+// is back-compat with the existing ad-hoc intent methods (Mail.openCompose,
+// Buzz.openIm, …) — any callable on the instance is fair game.
+//
+// Deps that are deliberately injected (not imported here) so
+// app-dispatch.test.js can exercise the dispatch logic against stubs
+// without booting the real app registry:
+//
+//   registry  — { APPS, openApp, quitApp, killApp, loadAppModule,
+//                 appWindows, listRunningProcesses, isAppActive }
+//   wm        — { activateWindow }           (window-manager bringToFront)
+//   serialize(value) → JSON-able             (drops DOM nodes etc.; falls
+//                                             back to null on cycles)
+//   dictionary — optional { getVerbDecl(apps, appId, verb), validateArgs }
+//                (real impl from js/scripting/dictionary.js; tests pass
+//                 stubs or omit to exercise the back-compat path)
+//
+// The dispatcher throws Error instances with a `.code` string so the
+// stdlib glue can wrap them in the {__err:{code, message}} envelope every
+// other stdlib host method already uses.
+
+const _VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
+const WINDOWED_KINDS = new Set(["app"]);
+
+class DispatchError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+const fail = (code, message) => {
+  throw new DispatchError(code, message);
+};
+
+function entryOrThrow(registry, id) {
+  const entry = registry.APPS[id];
+  if (!entry) fail("UNKNOWN_APP", `no app "${id}"`);
+  return entry;
+}
+
+function assertWindowed(entry, id, verb) {
+  if (!WINDOWED_KINDS.has(entry.kind)) {
+    fail("KIND_MISMATCH", `${id} is a ${entry.kind}, "${verb}" requires a windowed app`);
+  }
+}
+
+// Stamp a stable id on a cb-window so the Win proxy (App.windows) can
+// re-find it later for property reads and actions. Cached windows
+// (Text/Page/Sheet/Paint/Mail) already carry dataset.instanceKey (the
+// inode); uncached ones (Filer's per-folder, Buzz IM windows) get a
+// fresh `w_<random>` stamped lazily on first snapshot. Stable until the
+// element is removed from the DOM.
+function ensureWindowId(winEl) {
+  if (winEl?.dataset?.instanceKey) return winEl.dataset.instanceKey;
+  if (winEl?.dataset?.scriptId) return winEl.dataset.scriptId;
+  if (winEl?.dataset) {
+    winEl.dataset.scriptId = "w_" + Math.random().toString(36).slice(2, 10);
+    return winEl.dataset.scriptId;
+  }
+  return null;
+}
+
+// Lightweight window snapshot — what App.windows() returns. Wrapped on
+// the Wren side into a Win class (see stdlib/app.wren). The `label`
+// field falls back to `name` because most windowed apps stamp their
+// title there (per-app fixed) — `label` is only set when the per-instance
+// rename overrides it (Filer folders, document apps).
+function snapshotWindow(winEl) {
+  const r = winEl.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
+  return {
+    id: ensureWindowId(winEl),
+    app: winEl.getAttribute?.("app") || null,
+    label: winEl.getAttribute?.("label") || winEl.getAttribute?.("name") || "",
+    group: winEl.getAttribute?.("group") || null,
+    minimized: !!winEl.classList?.contains("minimized"),
+    focused: !!winEl.classList?.contains("active"),
+    bounds: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
+  };
+}
+
+export const STANDARD_VERBS = new Set([
+  "launch",
+  "activate",
+  "quit",
+  "kill",
+  "show",
+  "hide",
+  "isVisible",
+  "isRunning",
+  "windows",
+  "windowCount",
+]);
+
+export function isStandardVerb(verb) {
+  return STANDARD_VERBS.has(verb);
+}
+
+/**
+ * Build a dispatcher bound to a particular registry/wm/serialize triple.
+ * The stdlib glue passes the real implementations; the test passes stubs.
+ *
+ * `checkPermission(appId, verb, label)` — optional first-use permission
+ * gate (issue #66): awaited before any control verb (Standard Suite
+ * mutations, every `tell` intent, window actions); throws to deny. Only
+ * the Wren stdlib wires it (js/scripting/permissions.js) — Butler's
+ * tell_app tool and in-realm direct callers stay ungated.
+ */
+export function createAppDispatcher({
+  registry,
+  wm,
+  serialize = (v) => v,
+  dictionary = null,
+  checkPermission = null,
+}) {
+  async function gate(id, verb) {
+    if (!checkPermission) return;
+    await checkPermission(id, verb, registry.APPS[id]?.label || id);
+  }
+  // ── Registry queries ───────────────────────────────────────────────
+  function listApps() {
+    const running = new Set();
+    for (const row of registry.listRunningProcesses()) running.add(row.id);
+    const out = [];
+    for (const [id, entry] of Object.entries(registry.APPS)) {
+      out.push({
+        id,
+        label: entry.label,
+        kind: entry.kind,
+        category: entry.category || entry.kind,
+        icon: entry.icon || null,
+        isRunning: running.has(id),
+      });
+    }
+    return out;
+  }
+
+  function exists(id) {
+    return !!registry.APPS[id];
+  }
+
+  function isRunning(id) {
+    if (!registry.APPS[id]) return false;
+    for (const row of registry.listRunningProcesses()) {
+      if (row.id === id) return true;
+    }
+    return false;
+  }
+
+  // ── Standard Suite ─────────────────────────────────────────────────
+  // For windowed apps, we await mod.show() directly rather than going
+  // through openApp — the registry's openApp deliberately doesn't await
+  // mod.show() (many callers don't care), but scripts need deterministic
+  // completion ("App.launch then App.windows" must see the mounted window).
+  // For visuals we still go through openApp so mutual exclusion holds.
+  async function launch(id) {
+    const entry = entryOrThrow(registry, id);
+    await gate(id, "launch");
+    if (WINDOWED_KINDS.has(entry.kind)) {
+      const mod = await registry.loadAppModule(id);
+      if (typeof mod.show !== "function") {
+        fail("VERB_NOT_IMPLEMENTED", `${id} doesn't export show()`);
+      }
+      await mod.show();
+    } else {
+      await registry.openApp(id);
+    }
+  }
+
+  async function activate(id) {
+    const entry = entryOrThrow(registry, id);
+    await gate(id, "activate");
+    await launch(id);
+    // For windowed apps, also bring a window to the front. Visual kinds
+    // are already foreground by virtue of starting.
+    if (WINDOWED_KINDS.has(entry.kind)) {
+      const wins = registry.appWindows(id);
+      const first = wins.find((w) => !w.classList?.contains("minimized")) || wins[0];
+      if (first) wm.activateWindow(first);
+    }
+  }
+
+  async function quit(id) {
+    entryOrThrow(registry, id);
+    await gate(id, "quit");
+    await registry.quitApp(id);
+  }
+
+  async function kill(id) {
+    entryOrThrow(registry, id);
+    await gate(id, "kill");
+    registry.killApp(id);
+  }
+
+  async function show(id) {
+    const entry = entryOrThrow(registry, id);
+    assertWindowed(entry, id, "show");
+    await gate(id, "show");
+    const mod = await registry.loadAppModule(id);
+    if (typeof mod.show !== "function") {
+      fail("VERB_NOT_IMPLEMENTED", `${id} doesn't export show()`);
+    }
+    await mod.show();
+  }
+
+  async function hide(id) {
+    const entry = entryOrThrow(registry, id);
+    assertWindowed(entry, id, "hide");
+    await gate(id, "hide");
+    const mod = await registry.loadAppModule(id);
+    if (typeof mod.hide !== "function") {
+      fail("VERB_NOT_IMPLEMENTED", `${id} doesn't export hide()`);
+    }
+    await mod.hide();
+  }
+
+  function isVisible(id) {
+    const entry = entryOrThrow(registry, id);
+    assertWindowed(entry, id, "isVisible");
+    return registry.isAppActive(id);
+  }
+
+  function windows(id) {
+    const entry = entryOrThrow(registry, id);
+    assertWindowed(entry, id, "windows");
+    return registry.appWindows(id).map(snapshotWindow);
+  }
+
+  function windowCount(id) {
+    return windows(id).length;
+  }
+
+  // ── Win proxy operations ───────────────────────────────────────────
+  // resolveWinRef walks the app's windows looking for a matching id.
+  // The Wren-side Win caches its ref, so the JS side has to handle
+  // "this window has been closed since the ref was minted" gracefully:
+  // missing → UNKNOWN_WINDOW; the script can wrap in Fiber.try() to
+  // tolerate races.
+  function resolveWinRef(ref) {
+    const app = ref?.app;
+    const id = ref?.id;
+    if (!app || id == null) {
+      fail("UNKNOWN_WINDOW", `window ref must carry {app, id} (got ${JSON.stringify(ref)})`);
+    }
+    const all = registry.appWindows(app);
+    for (const w of all) {
+      const wid = ensureWindowId(w);
+      if (wid === id) return w;
+    }
+    fail("UNKNOWN_WINDOW", `${app}#${id} not found (closed since vended?)`);
+  }
+
+  function getWindow(ref) {
+    const winEl = resolveWinRef(ref);
+    return snapshotWindow(winEl);
+  }
+
+  async function actOnWindow(ref, method) {
+    const winEl = resolveWinRef(ref);
+    await gate(ref.app, method);
+    // Lazy-load to dodge a startup cycle: the window-actions module
+    // depends on a bunch of UI plumbing we don't want at app-dispatch
+    // load time.
+    const wa = await import("../window-actions.js");
+    const wins = await import("../windows.js");
+    switch (method) {
+      case "close":
+        await wa.closeWindow(winEl);
+        return null;
+      case "focus":
+        wins.activateWindow(winEl);
+        return null;
+      case "minimize":
+        wa.minimizeWindow(winEl);
+        return null;
+      case "restore":
+        wa.restoreWindow(winEl);
+        return null;
+      default:
+        fail("UNKNOWN_VERB", `window method "${method}" not supported`);
+    }
+  }
+
+  // ── Generic tell ───────────────────────────────────────────────────
+  // Standard Suite checked first so an app can't shadow `launch`/`quit`
+  // with an identically-named intent method. Then the dictionary: if the
+  // manifest declares this verb, validate args against the schema and
+  // route to the JS method (verb name or jsMethod override). Otherwise
+  // fall back to PR A's behavior — call any callable method by name —
+  // so apps with intent methods but no manifest dictionary still work.
+  async function tell(id, verb, args) {
+    entryOrThrow(registry, id);
+    if (STANDARD_VERBS.has(verb)) {
+      // Mutating standard verbs gate inside their own implementations;
+      // read-only ones stay ungated.
+      return await standardCall(id, verb, args);
+    }
+    // Every non-standard tell is a control verb — gate before loading
+    // the app module so a denied script doesn't even boot the target.
+    await gate(id, verb);
+    const mod = await registry.loadAppModule(id);
+    const decl = dictionary?.getVerbDecl ? dictionary.getVerbDecl(registry.APPS, id, verb) : null;
+    let fn;
+    let validatedArgs = args;
+    if (decl) {
+      const jsMethod = decl.jsMethod || verb;
+      fn = mod[jsMethod];
+      if (typeof fn !== "function") {
+        fail(
+          "VERB_NOT_IMPLEMENTED",
+          `${id}'s manifest declares "${verb}" but instance doesn't export ${jsMethod}()`,
+        );
+      }
+      validatedArgs = dictionary.validateArgs(decl, args, `${id}.${verb}`);
+    } else {
+      // Back-compat path — preserves PR A behaviour.
+      fn = mod[verb];
+      if (typeof fn !== "function") {
+        fail("UNKNOWN_VERB", `${id} doesn't respond to "${verb}"`);
+      }
+    }
+    const result = await fn(validatedArgs);
+    return serialize(result);
+  }
+
+  async function standardCall(id, verb, _args) {
+    switch (verb) {
+      case "launch":
+        await launch(id);
+        return null;
+      case "activate":
+        await activate(id);
+        return null;
+      case "quit":
+        await quit(id);
+        return null;
+      case "kill":
+        await kill(id);
+        return null;
+      case "show":
+        await show(id);
+        return null;
+      case "hide":
+        await hide(id);
+        return null;
+      case "isVisible":
+        return isVisible(id);
+      case "isRunning":
+        return isRunning(id);
+      case "windows":
+        return windows(id);
+      case "windowCount":
+        return windowCount(id);
+      default:
+        fail("UNKNOWN_VERB", `Standard verb "${verb}" not implemented`);
+    }
+  }
+
+  return {
+    listApps,
+    exists,
+    isRunning,
+    launch,
+    activate,
+    quit,
+    kill,
+    show,
+    hide,
+    isVisible,
+    windows,
+    windowCount,
+    tell,
+    getWindow,
+    actOnWindow,
+  };
+}
+
+export { DispatchError };

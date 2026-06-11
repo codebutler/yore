@@ -1706,6 +1706,7 @@ The work spans these PRs off `main`:
 | **#143** | ash `cd` propagates to spawned externals — `cb_spawn` bridge carries ash's cwd (M4c) | ✅ shipped |
 | **#167** | concurrent streaming pipelines in the ash tab (M5, #106 item 3) | ✅ shipped |
 | **#171** | shared desktop host-command registry — `open`/`quit` in the ash tab (#106 item 5, §23.6) | ✅ shipped |
+| M6 | **fork-without-exec via forkshell** — subshells, `$(shell-code)`, `&`, builtins in pipelines (#106 item 1, §23.4) | ✅ shipped |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -1871,15 +1872,69 @@ Milestones (all on #102):
   only for an infinite producer feeding a slow consumer that never exits —
   real blocking stdout would need an OP.WRITE futex hop).
 
-### 23.4 What stays impossible — the fork wall
+### 23.4 Fork-without-exec — the forkshell port (M6, #106 item 1)
 
-- ⛔ **fork-without-exec** (the §10.0 wall): `$(builtin)`, `(subshells)` running
-  shell code, builtins *inside* a pipeline, and shell functions in `$()`. These
-  run *ash's own* code on a copy of its memory; a spawn model can't reproduce
-  that, and wasm can't clone a live instance. This is precisely why the **JS shell
-  stays the faithful default** — it holds shell state in JS and only ever spawns
-  leaf external commands. ash is the "bit-for-bit grammar, with these holes"
-  option.
+The §10.0 "fork wall" — `$(shell-code)`, `(subshells)`, builtins *inside* a
+pipeline, backgrounded compounds — is **down**. The trick is not cloning the
+wasm instance (still impossible) but **not needing to**: busybox-w32 has run
+ash on Windows (which also has no `fork()`) for years with **forkshell** —
+serialize the state a child shell needs and re-enter a fresh process with it.
+`vendor/busybox/wasi-compat/ash-forkshell.patch` ports that machinery to the
+WASI build:
+
+- **Parent**: at each fork-without-exec site, `forkshell_prepare()` packs the
+  shell state — variables (`vartab`), functions + hashed commands
+  (`cmdtable`), aliases (`atab`), `globals_misc`/`globals_var`, the
+  parse-tree **node to run** (via ash's own `copynode`/`calcsize`) — into one
+  flat malloc'd block with a trailing **relocation bitmap** (one bit per
+  pointer slot, recorded by `SAVE_PTR` during the copy, busybox-w32 style).
+- **Bridge**: three new blocking `cb` imports — `cb.fork_run(block, bg)`
+  (subshells; bg=1 returns immediately for `&`), `cb.fork_capture(block,
+  outbuf, &status)` (`$(shell-code)` — stdout comes back as a buffer into
+  ash's `backcmd.buf`, **no pipe at all**), and `cb.fork_pipeline(blocks)`
+  (M6b: one serialized block per non-external pipeline stage, joined by the
+  M5 pipe queues). Serviced as futex OPs 15–17 (`js/kernel/wasi/futex.js`).
+- **Child**: the host boots a **fresh sh.wasm worker** with `argv ["sh",
+  "--fs"]`; `forkshell_init()` fetches the block via `cb.fork_block`,
+  **relocates** every marked pointer by the base delta, installs the state
+  (`ASSIGN_CONST_PTR` of the two globals, cmdtable/atab, builtin-index →
+  pointer fixup, `reinitvar()` re-linking the `varinit` fixed vars),
+  `chdir()`s to the serialized `curdir` (M4 parity), clears traps (POSIX),
+  and evaluates the node. Child stdio is wired by the host: terminal for
+  subshells, the capture buffer for `$()`, pipe queues for pipeline stages.
+- **Host** (`js/apps/terminal/sh-session.js`): `makeSpawnEnv(emit, stdinRead)`
+  builds the spawn/fork servicer callbacks for ONE shell process, and
+  `runForkChild` boots children with their own SAB + servicer from the same
+  factory — so externals, pipelines, `$()` and **further forks inside the
+  child all work recursively**. `withForeground` now restores the *previous*
+  sink so nested foregrounds unwind correctly.
+- **`read` builtin fix** (rode along): ash's `read` polls fd 0 before every
+  byte; sh.wasm had no `poll()` at all, so `read` bailed instantly —
+  everywhere, root shell included. `cb_spawn.c` now ships a report-ready
+  `poll()` (sh.wasm only; vi's truthful probe in busybox.wasm is untouched)
+  and the blocking `read()` does the waiting.
+
+Verified in the real ash tab: `(cd /x; pwd)` isolation, `echo "[$(cd /;
+pwd)]"`, `x=1; (x=2)` isolation, functions/aliases across the fork, nested
+`$( $( ) )`, `(exit 7); echo $?`, `seq 3 | while read l`, `echo hi | read x`
+(subshell semantics), compound pipeline stages, `&`.
+
+**What still stays out** (the honest residue):
+- ⛔ **Signals & job control** (#106 item 2): `trap` handlers fire only at
+  exit (children clear traps per POSIX), no `jobs`/`fg`/`bg`/`wait` tracking
+  of `&` children (fire-and-forget), no `^Z`. Needs a host process table +
+  pending-signal cell — tractable follow-up now that children are real
+  workers, except `^Z` (can't suspend a running worker).
+- Process substitution (`<(…)`), heredocs over `PIPE_BUF` via `openhere`'s
+  fork, `read -t N` timeouts (degrade to blocking), `/dev/null` redirects
+  (no devfs in the shell VFS view) — pre-existing gaps, unchanged.
+- **Semantics note**: a forkshell child *replays serialized state in a fresh
+  instance* rather than copying memory — shell-private fd state and
+  in-flight parse positions don't cross; `$RANDOM` is reseeded (deliberate,
+  as in busybox-w32).
+
+The §10.0 default-shell decision is now a *preference* question (desktop
+reach, maintenance weight) rather than a correctness wall.
 
 ### 23.5 Full-screen TUIs — `vi` and raw mode (#91 item 3)
 

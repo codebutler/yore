@@ -27,6 +27,7 @@ import { makeDraggable, makeFolderDropTarget } from "./drop-targets.js";
 import { dropOnFolder } from "./drop-action.js";
 import { extractDropFiles, importDropFilesInto } from "./external-drop.js";
 import { openIconMenu, openFolderMenu } from "./icon-menu.js";
+import { isDropletEntry } from "./scripting/droplet-manifest.js";
 
 function sortEntries(entries) {
   return entries.slice().sort((a, b) => {
@@ -327,6 +328,18 @@ export function createFolderView(opts) {
             if (files.length) await importDropFilesInto(files, targetPath);
           },
         },
+      );
+    } else if (isDropletEntry(entry)) {
+      // Droplet tiles (the .app entry in /Apps/Droplets, or a stamped
+      // .wren script) accept file drops — each dropped path dispatches
+      // to the droplet's Main.onOpen(path) handler.
+      makeFolderDropTarget(
+        tile,
+        async (srcPaths) => {
+          const { openPathsWithDroplet } = await import("./scripting/droplets.js");
+          await openPathsWithDroplet(entry, srcPaths);
+        },
+        { accept: (sps) => sps.every((sp) => sp !== entry.path) },
       );
     }
     return tile;

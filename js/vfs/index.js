@@ -69,6 +69,7 @@ const MOUNTS = [
         "/Media": () => appsByCategory("media").map(appEntry),
         "/Studio": () => appsByCategory("studio").map(appEntry),
         "/Desk": () => appsByCategory("desk").map(appEntry),
+        "/Droplets": () => appsByCategory("droplet").map(appEntry),
       },
       xattrs: {
         "/": { icon: "px-blocks" },
@@ -78,6 +79,7 @@ const MOUNTS = [
         "/Tools": { icon: "px-toolcase" },
         "/Studio": { icon: "px-image" },
         "/Desk": { icon: "px-file-text" },
+        "/Droplets": { icon: "px-script" },
       },
     }),
   },
@@ -414,8 +416,10 @@ const USER_READONLY_PREFIXES = ["/Home/Library", "/Home/Trash"];
 // "drop a file in" semantics we want to expose. /Home/Library/Startup
 // is the only one today: the boot orchestrator opens every entry it
 // finds there, so the user (or an app) can drop an alias in to make
-// something auto-launch.
-const USER_WRITABLE_EXCEPTIONS = ["/Home/Library/Startup"];
+// something auto-launch. /Home/Library/Scripts holds user-authored Wren
+// scripts (Droplets/ is scanned at boot by js/scripting/droplets.js) —
+// the user manages those files directly in Filer.
+const USER_WRITABLE_EXCEPTIONS = ["/Home/Library/Startup", "/Home/Library/Scripts"];
 export function isUserReadOnly(path) {
   if (typeof path !== "string") return false;
   if (USER_WRITABLE_EXCEPTIONS.some((p) => path === p || path.startsWith(p + "/"))) return false;

@@ -39,7 +39,7 @@ function isInTrash(path) {
 // `writable` boolean on every entry; honor it when set, and fall back
 // to type + path checks for callers that synthesize entry objects by
 // hand.
-const WRITABLE_TYPES = new Set(["folder", "note", "page", "alias", "image"]);
+const WRITABLE_TYPES = new Set(["folder", "note", "page", "alias", "image", "wren"]);
 function isWritableEntry(entry) {
   if (!entry) return false;
   if (!WRITABLE_TYPES.has(entry.type)) return false;
@@ -210,8 +210,23 @@ export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
     entry.type !== "folder" &&
     entry.type !== "alias";
 
+  // "Run" — Wren scripts route through the droplet runner (a synthetic
+  // app with a console window; see js/scripting/droplets.js), distinct
+  // from Open which edits the script in Scribe.
+  const runItem =
+    entry.type === "wren" && !inTrash
+      ? {
+          label: "Run",
+          action: async () => {
+            const { runWrenEntry } = await import("./scripting/droplets.js");
+            runWrenEntry(entry);
+          },
+        }
+      : null;
+
   const items = [
     { label: "Open", action: () => onOpen?.(entry) },
+    ...(runItem ? [runItem] : []),
     ...(openWithItem ? [openWithItem] : []),
     { label: "Quick Look", action: () => openQuickLook(entry) },
     { separator: true },

@@ -137,13 +137,20 @@ What pc adds on top of upstream:
   pututxline overwrite-last-read-slot/search/append — the exact contract
   BusyBox's `libbb/utmp.c` depends on) and points `_PATH_UTMP`/`_PATH_WTMP` at
   real files. Applied by `build.sh` on top of the harness's own musl wasm patch.
+- **`patches/musl/0002-setxid-exact-syscall-arity.patch`** — musl's `__setxid()`
+  always issues a 3-arg syscall; on wasm, syscalls are typed indirect calls, so
+  invoking 1-arg `sys_setuid` (or 2-arg `sys_setreuid`) that way is a signature
+  mismatch → kernel-mode trap → the "Aiee" panic. Dispatches by `nr` with exact
+  arity. Found because `login`/`su` (any credential change) panicked the kernel;
+  bare shells never call set*id, which is why multi-tty never tripped it.
 - **`pc-init`** — the initramfs `/init`: `mount -t 9p -o
   trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc`, seed
   `/etc/passwd` + `/etc/group` + empty `/var/run/utmp` + `/var/log/wtmp`, write
-  an inittab running `getty -L -i -n -l /bin/autologin 0 hvcN` per console
-  (autologin = `exec login -f root`, so each console still boots straight to a
-  shell but the session is **registered in utmp** on the way — that's what
-  `wall`/`who` walk), then `exec /sbin/init`.
+  an inittab running `syslogd -n -C64` (ring buffer; `logread` to view — keeps
+  login's syslog records off the consoles) + `getty -L -i -n -l /bin/autologin
+  0 hvcN` per console (autologin = `exec login -f root`, so each console still
+  boots straight to a shell but the session is **registered in utmp** on the
+  way — that's what `wall`/`who` walk), then `exec /sbin/init`.
 - **`runtime/kernel-host.js` + `kernel-worker.js`** — the JS host that loads the
   kernel (main-thread orchestrator + one Web Worker per task), **adapted from
   linux-wasm's GPL `runtime/`**. pc's additions (marked in-file) thread the SAB

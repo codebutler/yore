@@ -63,6 +63,10 @@ still exit 2 on a boot panic, re-run):
   `vendor/linux-wasm/patches/musl/`), then `wall` from console 0 must land on
   consoles 1 AND 2. Uses `wall /tmp/m` (a file, not `echo … | wall` — pipes of
   builtins hit the NOMMU fork wall).
+- **`probe.mjs`** — interactive dev aid, not a test: boot to a console-0 prompt,
+  send `PROBE_CMDS` (`;;`-separated) one at a time, dump output, exit 2 on a
+  kernel panic. For bisecting guest-side breakage from a live shell (e.g.
+  `PROBE_CMDS='who;;login -f root' bun probe.mjs` pinned the set*id trap).
 - **`resize.mjs`** — TIOCSWINSZ: resize a console, assert `stty size` reflects it.
 - **`writes.mjs`** — Phase B: `echo`/`>>` into `/mnt/pc/Home/*` round-trips to the real VFS.
 - **`ctl-e2e.mjs`** (`ctlvfs.html`) — `/Ctl` over 9P: `open`/`notify`/`clipboard` (the real `js/clipboard.js` mirror).

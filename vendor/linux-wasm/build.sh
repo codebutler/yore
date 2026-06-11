@@ -77,12 +77,18 @@ if [ ! -d "$KSRC/.git" ]; then
 	git -C "$KSRC" checkout -q FETCH_HEAD \
 		|| { echo "build.sh: kernel fetch/checkout failed after retries" >&2; exit 1; }
 fi
-# Layer our kernel patches idempotently, in order: 9P trans_cb, hvc multi-console.
-for p in "$HERE"/patches/[0-9]*.patch; do
-	if ! git -C "$KSRC" apply --reverse --check "$p" 2>/dev/null; then
+# Layer our kernel patches, in order: 9P trans_cb, hvc multi-console, hvc
+# winsize, single-CPU pin. All-or-nothing: per-patch reverse-checking is NOT
+# safe on a patched tree (0002/0003 overlap in hvc_wasm.c, so reversing 0002
+# under 0003 fails and the loop would mis-apply) — instead, if the first patch
+# forward-applies the tree is clean → apply all; otherwise it's already
+# patched → skip.
+first=("$HERE"/patches/[0-9]*.patch)
+if git -C "$KSRC" apply --check "${first[0]}" 2>/dev/null; then
+	for p in "$HERE"/patches/[0-9]*.patch; do
 		git -C "$KSRC" apply "$p"
-	fi
-done
+	done
+fi
 
 KBUILD="$LW_WORKSPACE/build/kernel-$VARIANT"
 INSTK="$LW_WORKSPACE/install/kernel-$VARIANT"
@@ -103,9 +109,12 @@ cp -R "$KBUILD/usr/include/." "$INSTK/include"
 cp "$KBUILD/vmlinux" "$INSTK/vmlinux.wasm"
 
 # 4. musl (upstream URL works), plus pc's patches on top of the harness's
-# wasm patch: file-backed utmp/utmpx (musl stubs it out by design), so
+# wasm patch: 0001 file-backed utmp/utmpx (musl stubs it out by design), so
 # BusyBox getty/login can record console sessions and wall/who/w/last see
-# them. Applied idempotently, like the kernel patches above.
+# them; 0002 exact-arity set*id syscalls (musl's generic 3-arg __setxid
+# invocation is a typed-call signature mismatch on wasm → kernel trap).
+# Per-patch reverse-check is safe here because these patches touch disjoint
+# files (unlike the kernel set above).
 if [ ! -d "$LW_WORKSPACE/src/musl/.git" ]; then
 	"$SH" fetch-musl
 fi

@@ -40,7 +40,10 @@ if (initErr) { console.log("[run] FAIL — init error:", initErr); await browser
 
 const cons = (i) => page.evaluate((n) => window.__c[n] || "", i);
 const send = (i, s) => page.evaluate(({ i, s }) => window["__send" + i](s), { i, s });
-const promptRe = /[#$]\s*$/;
+// "shell is up" = its prompt appeared. Don't anchor to end-of-buffer: early
+// syslog lines (e.g. a login record beating syslogd's /dev/log socket) may
+// trail the prompt on the boot console.
+const promptSeen = (t) => t.includes("~ #");
 const dump = async (msg) => {
   const [c0, c1, c2] = await Promise.all([cons(0), cons(1), cons(2)]);
   console.log("[run] FAIL — " + msg + "\n--c0--\n" + c0 + "\n--c1--\n" + c1 + "\n--c2--\n" + c2);
@@ -55,7 +58,7 @@ const bootDeadline = Date.now() + 60000;
 while (Date.now() < bootDeadline) {
   await new Promise((r) => setTimeout(r, 1000));
   const [c0, c1, c2] = await Promise.all([cons(0), cons(1), cons(2)]);
-  if (promptRe.test(c0.trimEnd()) && promptRe.test(c1.trimEnd()) && promptRe.test(c2.trimEnd())) { booted = true; break; }
+  if (promptSeen(c0) && promptSeen(c1) && promptSeen(c2)) { booted = true; break; }
 }
 if (!booted) await dump("not all consoles reached a prompt");
 console.log("[run] all three consoles at a prompt");

@@ -84,9 +84,22 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   `/var/run/utmp` / `/var/log/wtmp`. Locking is best-effort `flock()`; the
   guest is single-user/single-CPU. `build.sh` applies it idempotently on top of
   the harness's own musl wasm patch (`fetch-musl` step).
+- **`patches/musl/0002-setxid-exact-syscall-arity.patch`** — musl's `__setxid()`
+  issues every set*id syscall through one generic 3-argument invocation
+  (`__syscall(nr, id, eid, sid)`). On wasm, syscalls are **typed indirect
+  calls** into the kernel's table — invoking 1-arg `sys_setuid`/`sys_setgid`
+  (or 2-arg `sys_setreuid`/`sys_setregid`) through a 3-arg call site is a
+  signature mismatch → kernel-mode trap → the "Aiee" panic. (Native ABIs
+  silently ignore the extra register args, which is why upstream musl can get
+  away with it; the port's other syscall sites pass exact arity by macro.)
+  The patch dispatches by `nr` with the exact argument count. Without it,
+  *any* program that drops/sets credentials — `login`, `su`, `getty`+login,
+  BusyBox suid-applet handling — panics the kernel on first use.
 - **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
   over 9P (`trans=cb`), seeds `/etc/passwd` + `/etc/group` + empty
-  `/var/run/utmp` + `/var/log/wtmp`, writes an `/etc/inittab` running a
+  `/var/run/utmp` + `/var/log/wtmp`, writes an `/etc/inittab` running
+  `syslogd -n -C64` (in-memory ring buffer — read with `logread`; keeps
+  login(1)'s per-session syslog records off the consoles) plus a
   `getty -L -i -n -l /bin/autologin 0 hvcN` chain on each `/dev/hvcN`
   (`/bin/autologin` = `exec login -f root`, so each console boots straight to a
   root shell **and** the session is registered in utmp — that's what

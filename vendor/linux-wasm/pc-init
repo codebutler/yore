@@ -49,6 +49,11 @@ chmod +x /bin/autologin
 # has no real baud rate).
 i=0
 : > /etc/inittab
+# syslogd first (in-memory ring buffer, read with `logread`): login(1) logs
+# every session over /dev/log; without a syslogd those messages fall back to
+# the console and spray "login[N]: root login on 'hvcN'" over hvc0. -n keeps
+# it in the foreground so respawn supervises the real process.
+echo "::respawn:/sbin/syslogd -n -C64" >> /etc/inittab
 while [ "$i" -lt 8 ]; do
 	echo "hvc$i::respawn:/sbin/getty -L -i -n -l /bin/autologin 0 hvc$i" >> /etc/inittab
 	i=$((i + 1))

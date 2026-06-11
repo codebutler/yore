@@ -8,4 +8,32 @@ export const manifest = {
   keywords: ["browser", "web", "internet", "url", "website", "surf"],
   opens: ["webpage"],
   module: () => import("./index.js"),
+
+  // Scriptable surface — see docs/cross-app-scripting.md §7. Navigation
+  // verbs act on the frontmost Surf window; `open` reuses it (or opens a
+  // fresh window when none is up).
+  verbs: {
+    open: {
+      description:
+        "Navigate to a URL — surf://<host>/<path>, file:///Home/…, or a bare server name.",
+      args: { url: { type: "string" } },
+    },
+    currentUrl: {
+      description: "Return the frontmost window's current URL (null on the blank page).",
+      args: {},
+      returns: { type: "string" },
+    },
+    back: {
+      description: "Go back one entry in the frontmost window's history.",
+      args: {},
+    },
+    forward: {
+      description: "Go forward one entry in the frontmost window's history.",
+      args: {},
+    },
+    reload: {
+      description: "Reload the frontmost window's current page.",
+      args: {},
+    },
+  },
 };

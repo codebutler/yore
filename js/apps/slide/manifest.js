@@ -30,4 +30,42 @@ export const manifest = {
     },
   ],
   module: () => import("./index.js"),
+
+  // Scriptable surface — see docs/cross-app-scripting.md §7. Verbs act on
+  // the frontmost open stack window. Names mirror the in-stack button-script
+  // API (js/apps/slide/script.js) so authors learn one vocabulary; the two
+  // run in separate VMs (button scripts in the stack's own VM, these in
+  // Scribe's), so the identical class name doesn't collide.
+  verbs: {
+    next: {
+      description: "Go to the next card in the frontmost stack.",
+      args: {},
+    },
+    previous: {
+      description: "Go to the previous card in the frontmost stack.",
+      args: {},
+    },
+    first: {
+      description: "Go to the first card in the frontmost stack.",
+      args: {},
+    },
+    last: {
+      description: "Go to the last card in the frontmost stack.",
+      args: {},
+    },
+    goTo: {
+      description: "Jump to a card by 1-based number in the frontmost stack.",
+      args: { card: { type: "int" } },
+    },
+    count: {
+      description: "Return the number of cards in the frontmost stack.",
+      args: {},
+      returns: { type: "int" },
+    },
+    current: {
+      description: "Return the 1-based number of the card currently shown.",
+      args: {},
+      returns: { type: "int" },
+    },
+  },
 };

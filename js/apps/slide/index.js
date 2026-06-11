@@ -612,6 +612,45 @@ export function create() {
     return s.length > n ? s.slice(0, n - 1) + "…" : s;
   }
 
+  // ── Scripting verbs (manifest `verbs:` — docs/cross-app-scripting.md) ──
+  // All act on the frontmost visible stack window; without one they throw
+  // APP_NOT_RUNNING so scripts get a typed error instead of a silent no-op.
+  function frontStack() {
+    const wins = liveSlides().filter(isWinVisible);
+    const win = wins.find((w) => w.classList.contains("active")) || wins[wins.length - 1];
+    if (!win) {
+      const err = new Error("no Slide stack window is open");
+      /** @type {any} */ (err).code = "APP_NOT_RUNNING";
+      throw err;
+    }
+    return win;
+  }
+
+  async function next() {
+    const win = frontStack();
+    await gotoCard(win, win._instance.stack.current + 1);
+  }
+  async function previous() {
+    const win = frontStack();
+    await gotoCard(win, win._instance.stack.current - 1);
+  }
+  async function first() {
+    await gotoCard(frontStack(), 0);
+  }
+  async function last() {
+    const win = frontStack();
+    await gotoCard(win, win._instance.stack.cards.length - 1);
+  }
+  async function goTo({ card }) {
+    await gotoCard(frontStack(), card - 1);
+  }
+  function count() {
+    return frontStack()._instance.stack.cards.length;
+  }
+  function current() {
+    return frontStack()._instance.stack.current + 1;
+  }
+
   // Re-exposed for later modules.
   return {
     show,
@@ -620,6 +659,14 @@ export function create() {
     openFile,
     openUrl,
     onQuit,
+    // Declared verbs (manifest `verbs:` block).
+    next,
+    previous,
+    first,
+    last,
+    goTo,
+    count,
+    current,
     _internal: { gotoCard, scheduleSave, updateStatusLabel },
   };
 }

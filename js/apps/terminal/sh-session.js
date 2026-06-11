@@ -12,7 +12,7 @@
 // renderer is backend-agnostic.
 
 import { loadCoreutils, loadBusybox, makeWorkerBinRunner } from "../../kernel/wasi/coreutils.js";
-import { createSab, createServicer } from "../../kernel/wasi/futex.js";
+import { createSab, createServicer, raiseSignal } from "../../kernel/wasi/futex.js";
 import { createHostCommands } from "../../host-commands.js";
 import { createModuleWorker } from "../../make-worker.js";
 import { LineDiscipline } from "../../tty/line-discipline.js";
@@ -214,7 +214,7 @@ export async function openShSession(_opts = {}) {
 
   /** @typedef {{ pid: number, jobNo: number, label: string,
    *   state: 'running'|'stopped'|'done', exitCode: number|null,
-   *   controls: Array<{ kill: (code: number) => void }>,
+   *   controls: Array<{ kill: (code: number) => void, signal?: (signo: number) => void }>,
    *   pendingGos: Array<() => void>,
    *   stdinQueue: ReturnType<typeof makeSinkQueue>|null,
    *   exitPromise: Promise<number>, exitResolve: (code: number) => void,
@@ -272,6 +272,16 @@ export async function openShSession(_opts = {}) {
     if (job.state === "done") return;
     for (const c of job.controls) c.kill(code);
     jobDone(job, code);
+  }
+
+  /** Deliver a (non-fatal) signal to a job's shells — trap delivery (#180).
+   * The job keeps running; its shells pick the signal up at their next
+   * evaltree/cmdloop poll and run their trap handlers (or abort the current
+   * command for untrapped SIGINT). */
+  function signalJob(job, signo) {
+    if (job.state === "done") return;
+    for (const c of job.controls) c.signal?.(signo);
+    if (job.state === "stopped") resumeJob(job); // a signal wakes a stopped job
   }
 
   /** Hold the foreground on `job` until it exits or stops (^Z). Resolves to
@@ -395,8 +405,23 @@ export async function openShSession(_opts = {}) {
       return 0;
     });
 
+    // kill -SIG: deliverable signals go to the job's signal cell (traps run,
+    // untrapped SIGINT aborts); KILL/TERM (and bare kill) terminate the
+    // worker tree — there's no in-guest default-action machinery to do it.
+    const SIGNOS = { HUP: 1, INT: 2, QUIT: 3, KILL: 9, USR1: 10, USR2: 12, TERM: 15, CONT: 18 };
     jobCommands.set("kill", (ctx) => {
-      const specs = ctx.argv.slice(1).filter((a) => !a.startsWith("-")); // signal names ignored: terminate
+      let signo = 15;
+      const specs = [];
+      for (const a of ctx.argv.slice(1)) {
+        if (a.startsWith("-")) {
+          const name = a.slice(1).replace(/^SIG/, "").toUpperCase();
+          signo = /^\d+$/.test(name) ? parseInt(name, 10) : (SIGNOS[name] ?? -1);
+          if (signo < 0) {
+            E(ctx)(`kill: ${a}: invalid signal\n`);
+            return 1;
+          }
+        } else specs.push(a);
+      }
       if (specs.length === 0) {
         E(ctx)("kill: usage: kill [-signal] %job|pid ...\n");
         return 1;
@@ -409,7 +434,10 @@ export async function openShSession(_opts = {}) {
           rc = 1;
           continue;
         }
-        killJob(job, 143); // 128 + SIGTERM
+        if (signo === 9 || signo === 15) killJob(job, 128 + signo);
+        else if (signo === 18)
+          resumeJob(job); // SIGCONT = bg-style resume
+        else signalJob(job, signo);
       }
       return rc;
     });
@@ -874,7 +902,12 @@ export async function openShSession(_opts = {}) {
         resolve(code);
       };
       onSpawn?.(() => done(143));
-      job?.controls.push({ kill: (code) => done(code) });
+      job?.controls.push({
+        kill: (code) => done(code),
+        // #180 trap delivery: store the signo in the child's SAB cell; the
+        // child polls it at evaltree/cmdloop and runs its own traps.
+        signal: (signo) => raiseSignal(childSab, signo),
+      });
       w.onmessage = (e) => {
         const m = e.data;
         if (m.t === "go") service();
@@ -956,7 +989,12 @@ export async function openShSession(_opts = {}) {
           // Foreground applet: EOF its stdin so it can unblock + exit.
           currentSink.eof();
         } else {
-          // No foreground applet: nudge ash to redraw its prompt.
+          // No foreground fork job / applet: deliver SIGINT to the root
+          // shell itself (#180) — a trap handler runs, an untrapped ^C
+          // aborts whatever evaltree is mid-flight (finally: ^C breaks a
+          // busy loop running INSIDE ash) — and nudge a prompt-blocked
+          // shell awake so the cmdloop poll picks the signal up now.
+          raiseSignal(sab, 2);
           ashQueue.push(enc.encode("\n"));
         }
       } else if (sig === "SIGTSTP") {

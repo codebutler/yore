@@ -49,10 +49,18 @@
  * the waiting. `read -t N` timeouts therefore degrade to a blocking read.
  * (busybox.wasm is unaffected — vi's truthful cb.poll_stdin probe lives in
  * wasi_vi_stubs.c, which is linked into that binary only.) */
+__attribute__((import_module("cb"), import_name("poll_signal")))
+extern int __cb_poll_signal(int consume);
+
 int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
     nfds_t i;
     int n = 0;
     (void)timeout;
+    /* #180 trap delivery: a pending host signal aborts the poll (EINTR-
+     * style), so ash's `read` builtin stops blocking; the signal itself is
+     * consumed + dispatched by the evaltree/cmdloop poll right after. */
+    if (__cb_poll_signal(0))
+        return -1;
     for (i = 0; i < nfds; i++) {
         fds[i].revents = (short)(fds[i].events & (POLLIN | POLLOUT));
         if (fds[i].revents) n++;

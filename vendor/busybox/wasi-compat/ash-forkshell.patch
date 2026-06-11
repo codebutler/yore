@@ -1,6 +1,6 @@
 --- a/shell/ash.c
 +++ b/shell/ash.c
-@@ -308,6 +308,83 @@
+@@ -308,6 +308,90 @@
  # error "Do not even bother, ash will not run on NOMMU machine"
  #endif
  
@@ -72,6 +72,13 @@
 +__attribute__((import_module("cb"), import_name("fork_pipeline")))
 +extern int __cb_fork_pipeline(const char *buf, int len, int bg);
 +
++/* poll_signal (#180 trap delivery): NON-blocking probe of the host's
++ * pending-signal cell in the futex SAB header (the host Atomics.store's a
++ * signo there at any time; this is a plain shared-memory read, no futex
++ * round). consume=1 clears the cell, consume=0 peeks. */
++__attribute__((import_module("cb"), import_name("poll_signal")))
++extern int __cb_poll_signal(int consume);
++
 +static int forkshell_run(struct forkshell *fs, int bg);
 +static int forkshell_pipeline(union node *n, int flags);
 +static int forkshell_capture(struct forkshell *fs, char **bufp, int *statusp);
@@ -84,7 +91,7 @@
  /* ============ Hash table sizes. Configurable. */
  
  #define VTABSIZE 39
-@@ -4648,6 +4725,17 @@
+@@ -4648,6 +4732,17 @@
  	struct job *job;
  	int retval;
  	struct job *jp;
@@ -102,7 +109,7 @@
  #if BASH_WAIT_N
  	int status;
  	char one = nextopt("n");
-@@ -6610,132 +6698,27 @@
+@@ -6610,132 +6705,27 @@
  		goto out;
  	}
  
@@ -254,7 +261,7 @@
  
   out:
  	TRACE(("evalbackcmd done: fd=%d buf=0x%x nleft=%d jp=0x%x\n",
-@@ -9013,6 +8996,9 @@
+@@ -9013,6 +9003,9 @@
  /*static int funcstringsize;    // size of strings in node */
  static void *funcblock;         /* block to allocate function from */
  static char *funcstring_end;    /* end of block to allocate strings from */
@@ -264,7 +271,7 @@
  
  static const uint8_t nodesize[N_NUMBER] ALIGN1 = {
  	[NCMD     ] = SHELL_ALIGN(sizeof(struct ncmd)),
-@@ -9145,14 +9131,33 @@
+@@ -9145,14 +9138,33 @@
  }
  
  static char *
@@ -299,7 +306,7 @@
  static struct nodelist *
  copynodelist(struct nodelist *lp)
  {
-@@ -9164,6 +9169,7 @@
+@@ -9164,6 +9176,7 @@
  		*lpp = funcblock;
  		funcblock = (char *) funcblock + SHELL_ALIGN(sizeof(struct nodelist));
  		(*lpp)->n = copynode(lp->n);
@@ -307,7 +314,7 @@
  		lp = lp->next;
  		lpp = &(*lpp)->next;
  	}
-@@ -9187,10 +9193,12 @@
+@@ -9187,10 +9200,12 @@
  		new->ncmd.args = copynode(n->ncmd.args);
  		new->ncmd.assign = copynode(n->ncmd.assign);
  		new->ncmd.linno = n->ncmd.linno;
@@ -320,7 +327,7 @@
  		break;
  	case NREDIR:
  	case NBACKGND:
-@@ -9198,6 +9206,7 @@
+@@ -9198,6 +9213,7 @@
  		new->nredir.redirect = copynode(n->nredir.redirect);
  		new->nredir.n = copynode(n->nredir.n);
  		new->nredir.linno = n->nredir.linno;
@@ -328,7 +335,7 @@
  		break;
  	case NAND:
  	case NOR:
-@@ -9206,37 +9215,44 @@
+@@ -9206,37 +9222,44 @@
  	case NUNTIL:
  		new->nbinary.ch2 = copynode(n->nbinary.ch2);
  		new->nbinary.ch1 = copynode(n->nbinary.ch1);
@@ -373,7 +380,7 @@
  		break;
  	case NTO:
  #if BASH_REDIR_OUTPUT
-@@ -9249,6 +9265,7 @@
+@@ -9249,6 +9272,7 @@
  		new->nfile.fname = copynode(n->nfile.fname);
  		new->nfile.fd = n->nfile.fd;
  		new->nfile.next = copynode(n->nfile.next);
@@ -381,7 +388,7 @@
  		break;
  	case NTOFD:
  	case NFROMFD:
-@@ -9256,15 +9273,18 @@
+@@ -9256,15 +9280,18 @@
  		new->ndup.dupfd = n->ndup.dupfd;
  		new->ndup.fd = n->ndup.fd;
  		new->ndup.next = copynode(n->ndup.next);
@@ -400,7 +407,26 @@
  		break;
  	};
  	new->type = n->type;
-@@ -9668,34 +9688,36 @@
+@@ -9418,6 +9445,18 @@
+ 	}
+ 	TRACE(("evaltree(%p: %d, %d) called\n", n, n->type, flags));
+ 
++	/* cb signal delivery (#180): the host raises a signal by storing its
++	 * number in a shared SAB cell; poll it here (a cheap import call, once
++	 * per node) and feed ash's OWN handler — the dotrap() below then runs
++	 * trap handlers exactly as on a real OS, and an untrapped SIGINT
++	 * aborts the in-flight command via raise_interrupt (so ^C breaks a
++	 * busy loop running inside the shell itself). */
++	{
++		int cb_sig = __cb_poll_signal(1);
++		if (cb_sig > 0 && cb_sig < NSIG)
++			signal_handler(cb_sig);
++	}
++
+ 	dotrap();
+ 
+ 	switch (n->type) {
+@@ -9668,34 +9707,36 @@
  static int
  evalsubshell(union node *n, int flags)
  {
@@ -455,7 +481,7 @@
  	INT_ON;
  	return status;
  }
-@@ -9877,51 +9899,23 @@
+@@ -9877,51 +9918,23 @@
  		}
  	}
  
@@ -520,7 +546,24 @@
  
  	return status;
  }
-@@ -14920,6 +14914,14 @@
+@@ -13834,6 +13847,16 @@
+ 			inter++;
+ 			chkmail();
+ 		}
++		/* cb signal delivery (#180): a signal raised while the shell was
++		 * blocked reading the prompt (e.g. ^C with a trap set) is picked
++		 * up here, so the trap fires before the next command instead of
++		 * being deferred until one runs. */
++		{
++			int cb_sig = __cb_poll_signal(1);
++			if (cb_sig > 0 && cb_sig < NSIG)
++				signal_handler(cb_sig);
++			dotrap();
++		}
+ 		n = parsecmd(inter);
+ #if DEBUG
+ 		if (DEBUG > 2 && debug && (n != NODE_EOF))
+@@ -14920,6 +14943,14 @@
  #endif
  	INIT_G_cmdtable();
  
@@ -535,7 +578,7 @@
  #if PROFILE
  	monitor(4, etext, profile_buf, sizeof(profile_buf), 50);
  #endif
-@@ -15086,3 +15088,725 @@
+@@ -15086,3 +15117,725 @@
   * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
   * SUCH DAMAGE.
   */

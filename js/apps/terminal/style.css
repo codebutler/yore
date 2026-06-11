@@ -13,8 +13,8 @@
   display: flex;
   align-items: stretch;
   flex: 0 0 auto;
-  background: #0e1013;
-  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  background: var(--bg-button);
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.15);
 }
 
 .term-tabs {
@@ -22,22 +22,23 @@
   min-width: 0; /* let the strip scroll instead of pushing out the + button */
 }
 
-/* The tabs render dark-on-dark to match the terminal body, not the OS chrome. */
+/* The tabs pull from the theme tokens (like the terminal body, which derives
+   its colors from them in term-theme.js), so they flip with light/dark. */
 .term-tabs cb-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 8px 4px 10px;
-  color: rgb(214 218 224 / 0.55);
-  border-right: 1px solid rgb(255 255 255 / 0.06);
+  color: rgb(var(--c-fg) / 0.55);
+  border-right: 1px solid rgb(var(--c-fg) / 0.1);
 }
 .term-tabs cb-tab:hover {
-  color: rgb(214 218 224 / 0.85);
-  background: rgb(255 255 255 / 0.04);
+  color: rgb(var(--c-fg) / 0.85);
+  background: rgb(var(--c-fg) / 0.05);
 }
 .term-tabs cb-tab[active] {
-  color: #d6dae0;
-  background: #14161a;
+  color: rgb(var(--c-fg));
+  background: var(--bg-input);
 }
 
 .term-tab-glyph {
@@ -68,7 +69,7 @@
 }
 .term-tab-close:hover {
   opacity: 1;
-  background: rgb(255 255 255 / 0.12);
+  background: rgb(var(--c-fg) / 0.15);
 }
 .term-tab-close .px-icon {
   font-size: 12px;
@@ -81,31 +82,69 @@
   justify-content: center;
   width: 30px;
   border: 0;
-  border-left: 1px solid rgb(255 255 255 / 0.06);
+  border-left: 1px solid rgb(var(--c-fg) / 0.1);
   background: transparent;
-  color: rgb(214 218 224 / 0.6);
+  color: rgb(var(--c-fg) / 0.6);
   cursor: var(--cursor-pointer);
 }
 .term-newtab:hover {
-  color: #d6dae0;
-  background: rgb(255 255 255 / 0.06);
+  color: rgb(var(--c-fg));
+  background: rgb(var(--c-fg) / 0.08);
 }
 .term-newtab .px-icon {
   font-size: 15px;
 }
 
 /* ── Panes ───────────────────────────────────────────────────────────── */
+/* The pane background matches the renderers' token-derived theme background
+   (term-theme.js builds it from --bg-input) so resize gaps don't flash. */
 .term-panes {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  background: #14161a;
+  background: var(--bg-input);
 }
 
 .term-screen {
   position: absolute;
   inset: 0;
-  background: #14161a;
+  background: var(--bg-input);
+}
+
+/* ── Prompt-mark gutter (OSC 133 shell integration) ──────────────────── */
+/* Overlays the left edge of the pane; dots are positioned per visible
+   prompt row by the app (index.js drawGutter). Display:none until the
+   first mark arrives. */
+.term-gutter {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 9px;
+  pointer-events: none;
+  z-index: 2;
+}
+.term-mark {
+  position: absolute;
+  left: 1px;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: none;
+  border-radius: 1px;
+  background: rgb(var(--c-accent) / 0.65);
+  pointer-events: auto;
+  cursor: var(--cursor-pointer);
+}
+.term-mark:hover {
+  background: rgb(var(--c-accent));
+}
+.term-mark.is-failed {
+  background: rgb(var(--c-warn) / 0.9);
+}
+.term-mark.is-failed:hover {
+  background: rgb(var(--c-warn));
+}
+.term-mark.is-running {
+  background: rgb(var(--c-fg) / 0.4);
 }
 
 /* Visual bell: a brief overlay flash on BEL (paired with a system beep). */
@@ -113,7 +152,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: rgb(214 218 224 / 0.22);
+  background: rgb(var(--c-fg) / 0.22);
   pointer-events: none;
   animation: term-bell 0.12s ease-out;
 }

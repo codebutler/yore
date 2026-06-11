@@ -312,6 +312,13 @@ interface GhosttyTerminal {
   onClipboard(cb: (text: string) => void): () => void;
   // OSC 8 hyperlink click → desktop URL dispatcher (both renderers; see §6.1)
   onLink(cb: (url: string) => void): () => void;
+  // OSC 133 prompt marks + the viewport geometry the gutter overlay needs
+  // (lines are absolute buffer coordinates; see §6.1 "Shell integration")
+  marks(): { line: number, exit: number | undefined, running: boolean }[];
+  onMarksChanged(cb: () => void): () => void;
+  viewport(): { top: number, rows: number, cellHeight: number };
+  onViewportChange(cb: () => void): () => void;
+  scrollToAbsLine(line: number): void;
   // mount into the app's shadow-root content element
   attach(host: HTMLElement): void;
   dispose(): void;
@@ -345,7 +352,9 @@ or app to act, not just parse — are wired as follows:
 | **Mouse** 1000/1002/1003 + SGR 1006 | **synthesized** in the wrapper (engine tracks the mode via `getMode()` but never emits reports; capture-phase listeners encode + send, suppressing text-selection) | **native** (emits via `onData`) |
 | **Focus** 1004 (CSI I/O) | synthesized from focus/blur | native |
 | **Hyperlink** OSC 8 | vendor patch (`vendor/patches/ghostty-web@<ver>.patch`) routes link activation to a per-terminal `onLinkActivate` hook → `onLink` (instead of ghostty's hardcoded `window.open`); a Ctrl/⌘-click reaches the desktop URL dispatcher. Ghostty's bare-URL auto-detection routes the same way. **Resolving the OSC 8 URI needs the ghostty-web prerelease** (see §22.3): stable 0.4.0 stubs `getHyperlinkUri` to `null`, so only bare-URL detection worked there. | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
-| **Dynamic colors** OSC 10/11/12, 4/104 | **dropped** — ghostty-web's WASM is built without the allocator these OSCs need (`OSC 10 requires an allocator, but none was provided`); no desktop-token hook either | native to xterm, but no desktop-token integration |
+| **Dynamic colors** OSC 10/11/12, 4/104, 110-112 | **wrapper-owned** (`term-colors.js`): the WASM drops these (built without the allocator they need — `OSC 10 requires an allocator, but none was provided`), so the byte scanner feeds a set/query/reset state machine. Sets re-theme the Canvas renderer (`setTheme` + a draw-time `rgbToCSS` remap of construction-theme colors, since the wasm RGB-resolves cells against its construction config) + full redraw; queries answer `rgb:rrrr/gggg/bbbb` with the requester's BEL/ST terminator. | same `term-colors.js` state machine via the scanner; the parser-level handlers just *consume* these OSCs so xterm's native machinery doesn't double-apply/answer. Sets land via `options.theme`. |
+| **Theme** (base colors) | both renderers build their startup theme from the desktop tokens (`term-theme.js` reads `--bg-input` / `--c-fg` / `--c-accent`; ANSI-16 hand-tuned per scheme) and re-apply on a light/dark flip — program overrides (the row above) survive the flip, and OSC 104/110-112 reset back to the OS base. | same |
+| **Shell integration** OSC 133 (A/C/D prompt marks) | byte scanner queues marks; resolved to absolute buffer lines after the (synchronous) `term.write` — accurate because the shell flushes `133;A` in the same chunk as the prompt. Surfaced as the app's gutter overlay (exit-status dots; amber = nonzero) + jump-to-prompt (⌘/Ctrl+Shift+↑/↓, click a dot). Marks can drift once the 2000-line scrollback cap trims (absolute coordinates freeze). | parser-level OSC handler + `registerMarker(0)` — exact lines, trim-tracked (markers self-dispose). Same gutter/navigation UI. The JS shell emits A/C/D;status (`js/shell/index.js`); ash/sh.wasm emits none → no gutter. |
 | **Synchronized output** 2026 | engine-internal | native batch |
 | **Cursor shape** DECSCUSR | engine-internal | native |
 | OSC 52 **read**, kitty/Sixel/iTerm2 **graphics**, kitty **keyboard** | not supported (OSC 52 read is refused by design; the canvas renderers are text-only — no image path) | same |

@@ -592,8 +592,23 @@ export async function openShSession(_opts = {}) {
 
         // Redirect targets arrive relative to ash's cwd (#143); the host opens
         // them by absolute VFS path, so resolve each against pwd first.
+        // op 3 (#182 item 1): the "path" field IS the heredoc body — feed it
+        // to the applet's stdin directly, no VFS involved.
         for (const r of redirs) {
           const { fd, op } = r;
+          if (fd === 0 && op === 3) {
+            const body = enc.encode(r.path);
+            let hOff = 0;
+            stdinPipe = {
+              read: () => {
+                if (hOff >= body.length) return Promise.resolve(null);
+                const chunk = body.subarray(hOff, hOff + 16384);
+                hOff += chunk.length;
+                return Promise.resolve(chunk);
+              },
+            };
+            continue;
+          }
           const path = resolveAgainstCwd(pwd, r.path);
           if (fd === 0 && op === 2) {
             // stdin from file
@@ -654,6 +669,7 @@ export async function openShSession(_opts = {}) {
         // Flush collected stdout/stderr to VFS.
         for (const col of [stdoutCollect, stderrCollect]) {
           if (!col) continue;
+          if (col.path === "/dev/null") continue; // #182: discard
           const totalLen = col.chunks.reduce((s, c) => s + c.length, 0);
           const combined = new Uint8Array(totalLen);
           let off = 0;

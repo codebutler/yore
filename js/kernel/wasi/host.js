@@ -54,8 +54,10 @@ const ftOf = (type) => (type === "dir" ? FT_DIR() : FT_REG());
 // ── fds ──────────────────────────────────────────────────────────────────
 
 /** stdin fed from a fixed byte buffer (the process's stdin drained up-front;
- * the worker path will block on the futex instead). */
-class BytesStdin extends Fd {
+ * the worker path will block on the futex instead). Exported for the
+ * cb.here_fd heredoc bridge (#182): the sh-worker inserts one of these into
+ * the live WASI fd table so ash can dup2 a heredoc body onto fd 0. */
+export class BytesStdin extends Fd {
   constructor(bytes) {
     super();
     this.data = bytes ?? new Uint8Array(0);
@@ -343,6 +345,7 @@ class SyncVfsDir extends Fd {
  *   onStderr?: (b: Uint8Array) => void,
  *   extraImports?: Record<string, Record<string, Function>>,
  *   onInstance?: (inst: WebAssembly.Instance) => void,
+ *   onWasi?: (w: object) => void,
  * }} spec
  * @returns {number} exit code
  */
@@ -359,6 +362,7 @@ export function runWasi({
   onStderr,
   extraImports,
   onInstance,
+  onWasi,
 }) {
   // PWD defaults to cwd: the vendored guests chdir(getenv("PWD")) at startup
   // (wasi-pwd-chdir.patch in vendor/coreutils + vendor/busybox) so wasi-libc's
@@ -376,6 +380,7 @@ export function runWasi({
     new SyncVfsDir(syncVfs, joinVfs("/", cwd), joinVfs("/", cwd)),
   ];
   const w = new WASI(argv, envPairs, fds, { debug: false });
+  onWasi?.(w);
   const imports = { wasi_snapshot_preview1: w.wasiImport, ...extraImports };
   const inst = new WebAssembly.Instance(module, imports);
   onInstance?.(inst);

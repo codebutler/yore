@@ -20,6 +20,14 @@ function vfsError(code, path) {
   return e;
 }
 
+// Minimal devfs view (#182 item 2): the desktop VFS has no /dev mount, but
+// shell idiom leans hard on /dev/null (`2>/dev/null`, `< /dev/null`). Model
+// it here — reads are EOF, writes/truncates succeed and vanish — so every
+// consumer (WASI applets, redirect flushes, the JS shell's exec hook) gets
+// it without each special-casing the path.
+const DEV_DIR = "/dev";
+const DEV_NULL = "/dev/null";
+
 /** @param {import("../../vfs/index.js")} vfs the js/vfs module */
 export function createVfsAdapter(vfs) {
   async function readWhole(path) {
@@ -48,12 +56,15 @@ export function createVfsAdapter(vfs) {
   }
 
   const stat = async (path) => {
+    if (path === DEV_NULL) return { type: TYPE_FILE, size: 0 };
+    if (path === DEV_DIR) return { type: TYPE_DIR, size: 0 };
     const r = await vfs.stat(path);
     if (!r) return null;
     return { type: r.type === "folder" ? TYPE_DIR : TYPE_FILE, size: r.size ?? 0 };
   };
 
   const list = async (path) => {
+    if (path === DEV_DIR) return [{ name: "null", type: TYPE_FILE }];
     const entries = await vfs.list(path);
     return entries.map((e) => ({ name: e.name, type: e.type === "folder" ? TYPE_DIR : TYPE_FILE }));
   };
@@ -62,11 +73,13 @@ export function createVfsAdapter(vfs) {
     stat,
     list,
     async read(path, offset = 0, length = Infinity) {
+      if (path === DEV_NULL) return new Uint8Array(0);
       const buf = await readWhole(path);
       const end = length === Infinity ? buf.length : Math.min(buf.length, offset + length);
       return buf.slice(Math.max(0, offset), Math.max(offset, end));
     },
     async write(path, offset, bytes) {
+      if (path === DEV_NULL) return bytes.length;
       const cur = (await readWholeOrEmpty(path)) ?? new Uint8Array(0);
       const end = offset + bytes.length;
       const out = new Uint8Array(Math.max(cur.length, end));
@@ -76,6 +89,7 @@ export function createVfsAdapter(vfs) {
       return bytes.length;
     },
     async truncate(path, size) {
+      if (path === DEV_NULL) return;
       const cur = (await readWholeOrEmpty(path)) ?? new Uint8Array(0);
       const out = new Uint8Array(size);
       out.set(cur.subarray(0, size));
@@ -93,9 +107,11 @@ export function createVfsAdapter(vfs) {
   };
 
   const execHook = {
-    read: (path) => readWhole(path),
-    write: (path, bytes) => writeWhole(path, bytes),
+    read: (path) => (path === DEV_NULL ? Promise.resolve(new Uint8Array(0)) : readWhole(path)),
+    write: (path, bytes) =>
+      path === DEV_NULL ? Promise.resolve(bytes.length) : writeWhole(path, bytes),
     async append(path, bytes) {
+      if (path === DEV_NULL) return;
       const cur = (await readWholeOrEmpty(path)) ?? new Uint8Array(0);
       const out = new Uint8Array(cur.length + bytes.length);
       out.set(cur);

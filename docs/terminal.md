@@ -1709,6 +1709,7 @@ The work spans these PRs off `main`:
 | M6 | **fork-without-exec via forkshell** — subshells, `$(shell-code)`, `&`, builtins in pipelines (#106 item 1, §23.4) | ✅ shipped |
 | M7 | **job control via deferred service** — `$!`/`jobs`/`wait`/`kill`, `^C`, `^Z`/`fg`/`bg`, blocking stdout (#180, §23.4) | ✅ shipped |
 | M7b | **live signal/trap delivery** — SAB pending-signal cell → ash's own `signal_handler`/`dotrap` (#180, §23.4) | ✅ shipped |
+| M8 | **heredocs** (`cb.here_fd` in-memory fd + op-3 external stdin) + **/dev/null** adapter view (#182 items 1–2) | ✅ shipped |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -1964,9 +1965,20 @@ plain shared-memory read, no futex round) at `evaltree` entry and in the
   (the cell holds one signo — a second raise before the poll overwrites).
 - A `fg`'d job that was *started* in the background keeps its EOF stdin
   (there's no terminal queue to re-attach).
-- Process substitution (`<(…)`), heredocs over `PIPE_BUF` via `openhere`'s
-  fork, `read -t N` timeouts (degrade to blocking), `/dev/null` redirects
-  (no devfs in the shell VFS view) — pre-existing gaps, unchanged.
+- **Heredocs work (M8, #182 item 1)** — stock `openhere()` called `pipe()`
+  unconditionally, which WEDGED the shell on any heredoc. Now: for in-shell
+  consumers (builtins, compounds), `openhere` hands the expanded body to
+  `cb.here_fd`, and the worker inserts an in-memory byte Fd straight into the
+  live WASI fd table (no pipe, no temp file, any size) — ash `dup2`s it onto
+  the target fd as usual. For EXTERNAL commands, the M3a redirect collection
+  ships the body as an op-3 spec and the host feeds it to the applet's stdin
+  directly. `$(cat <<E …)` nests fine (the capture child does the same).
+- **`/dev/null` works (M8, #182 item 2)** — the terminal's VFS adapter
+  models a minimal devfs view (reads EOF, writes vanish, `stat`/`ls /dev`
+  answer), so `2>/dev/null` and friends behave in both shells without each
+  path special-casing it.
+- Process substitution (`<(…)`) and `read -t N` timeouts (degrade to
+  blocking) — pre-existing gaps, unchanged (#182).
 - **Semantics note**: a forkshell child *replays serialized state in a fresh
   instance* rather than copying memory — shell-private fd state and
   in-flight parse positions don't cross; `$RANDOM` is reseeded (deliberate,

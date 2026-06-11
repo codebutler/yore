@@ -9,7 +9,7 @@
 //   { t:"out"|"err", b } — stdout/stderr bytes
 //   { t:"exit", code }   — ash exited
 // (main → worker): one start message { module, sab, argv, env, cwd }.
-import { runWasi, BlockingStdin, BlockingStdout } from "../../kernel/wasi/host.js";
+import { runWasi, BlockingStdin, BlockingStdout, BytesStdin } from "../../kernel/wasi/host.js";
 import { SyncVfsClient } from "../../kernel/wasi/futex.js";
 
 // Surface uncaught errors back to the terminal + console. (A failure to *load*
@@ -51,6 +51,7 @@ self.onmessage = (e) => {
   // onInstance after instantiation) and call the matching client method, which
   // parks on Atomics.wait while the main-thread servicer runs the applet(s).
   let wasmMemory = null;
+  let wasiObj = null;
   const cbImports = {
     spawn(argbufPtr, len, argc) {
       if (!wasmMemory) return 127;
@@ -113,6 +114,20 @@ self.onmessage = (e) => {
     poll_signal(consume) {
       return client.pollSignal(consume);
     },
+    // #182 item 1: heredocs. Insert an in-memory byte Fd into the LIVE WASI
+    // fd table and return its index — ash's openhere() dup2s it onto the
+    // target fd. No pipe, no temp file, no host round-trip.
+    here_fd(textPtr, len) {
+      if (!wasmMemory || !wasiObj) return -1;
+      const bytes = new Uint8Array(wasmMemory.buffer, textPtr, len).slice();
+      // Lowest free slot (the shim's own path_open allocation strategy) —
+      // appending at fds.length lands in the hundreds on a long-lived shell,
+      // which trips ash's fd bookkeeping (observed: dup2 EBADF at fd 501).
+      let fd = 3;
+      while (wasiObj.fds[fd] !== undefined && wasiObj.fds[fd] !== null) fd++;
+      wasiObj.fds[fd] = new BytesStdin(bytes);
+      return fd;
+    },
     fork_block(bufPtr, len) {
       if (!forkBlock) return -1;
       if (len === 0) return forkBlock.length;
@@ -136,6 +151,10 @@ self.onmessage = (e) => {
       onInstance: (inst) => {
         // Capture the wasm Memory export so cb.spawn can dereference argbufPtr.
         wasmMemory = inst.exports.memory;
+      },
+      onWasi: (w) => {
+        // Capture the WASI object so cb.here_fd can insert heredoc fds.
+        wasiObj = w;
       },
       onStdout: (b) => postMessage({ t: "out", b }),
       onStderr: (b) => postMessage({ t: "err", b }),

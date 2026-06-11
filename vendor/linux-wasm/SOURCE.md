@@ -107,6 +107,22 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   The patch dispatches by `nr` with the exact argument count. Without it,
   *any* program that drops/sets credentials — `login`, `su`, `getty`+login,
   BusyBox suid-applet handling — panics the kernel on first use.
+- **`patches/musl/0004-misc-exact-syscall-arity.patch`** — the rest of the
+  short-arity syscall sites the #137 audit (`scripts/linux-audit/`) found:
+  same trap class as `0003` (wasm typed-call signature mismatch → "Aiee"
+  panic). Pads musl's 2-arg `fcntl` invocations to the kernel's 3-arg
+  `sys_fcntl64` — the hot one is `__fdopen`'s `F_GETFL`, which made **every
+  `fopen(…, "a")` panic the kernel** (confirmed in-guest:
+  `awk 'BEGIN{print "x" >> "/tmp/a"}'`); also `dup2(x,x)`, the
+  `fchmod`/`fchown`/`fchdir` EBADF probes, and `posix_spawn`'s dup2-onto-self
+  — plus 3-arg `openat` (`fchmodat` `AT_SYMLINK_NOFOLLOW` path), 4-arg
+  `ppoll` (`pause()`), 0-arg `exit` (`__unmapself`, detached-pthread exit),
+  and 5-arg `ptrace` (drop the SPARC-only `addr2`). `fork`'s 2-arg
+  `SYS_clone` is deliberately NOT padded: clone/exec/exit-family syscalls are
+  host-threaded (`ret_from_fork`/`__libc_clone_callback`), not plain typed
+  table dispatches, and fork is verified working — it's allowlisted in the
+  audit instead. Rebuilt into `initramfs.cpio.gz` via the
+  `linux-wasm-userspace` workflow (cached toolchain).
 - **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
   over 9P (`trans=cb`), seeds `/etc/passwd` + `/etc/group` + empty
   `/var/run/utmp` + `/var/log/wtmp`, writes an `/etc/inittab` running

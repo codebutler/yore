@@ -1,0 +1,151 @@
+/* Desktop icons: positioned absolutely inside <cb-desktop>, drag to
+   reposition (icon-drag.js), double-click to open. */
+
+cb-desktop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-desktop);
+  /* Receive pointerdown so the rubber-band marquee can be scoped here
+     rather than at the document level (where it would fight every other
+     chrome surface). Windows / taskbar / menus stack above us via
+     z-index so they still get their own clicks. Cursor stays the
+     default arrow at rest — wireMarquee toggles body.cb-marquee-active
+     during a drag-select, which swaps the cursor to crosshair globally
+     (see css/cursors.css). */
+  pointer-events: auto;
+}
+body.saver-active cb-desktop { display: none; }
+
+cb-desktop-icon {
+  position: absolute;
+  width: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  pointer-events: auto;
+  color: rgb(var(--c-fg) / 0.85);
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+}
+cb-desktop-icon.dragging {
+  /* Source dims while the OS-rendered drag image follows the cursor.
+     No pointer-events: none — HTML5 DnD doesn't need it (the drag is
+     tracked at the OS level, not via DOM pointer events), and toggling
+     pointer-events on the source can cause some browsers to cancel
+     the in-flight drag. */
+  opacity: 0.5;
+}
+cb-desktop-icon.drop-target {
+  background: rgb(var(--c-accent) / 0.28);
+  outline: 1px dashed rgb(var(--c-accent) / 0.8);
+}
+
+/* Drag-select marquee. position: absolute relative to its appendTo
+   container — the painter (icon-tile.js) converts viewport clientX/Y
+   into container-local coords. pointer-events:none so it doesn't
+   interfere with the underlying pointermove flow. Shared by the
+   desktop and any other icon grid that wires wireMarquee(). Stacking
+   is the caller's problem — pick an appendTo whose stacking context
+   confines the marquee correctly (e.g. cb-desktop for the desktop, so
+   the marquee can't paint over windows inside the sibling #content
+   layer). The appendTo MUST be a positioning context (non-static
+   position) so the marquee uses it as offsetParent. */
+.cb-marquee {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border: 1px dashed rgb(var(--c-accent) / 0.7);
+  background: rgb(var(--c-accent) / 0.12);
+}
+cb-desktop-icon.is-selected {
+  background: rgb(var(--c-accent) / 0.18);
+  outline: 1px dashed rgb(var(--c-accent) / 0.55);
+}
+/* Unfocused: any window has focus → desktop is "not the active surface",
+   so muted gray rather than the accent color. */
+body:has(cb-window.active) cb-desktop-icon.is-selected {
+  background: rgb(var(--c-fg) / 0.08);
+  outline-color: rgb(var(--c-fg) / 0.35);
+}
+
+/* Structural rules come from .cb-glyph in base.css — only the size
+   vars are tuned here. */
+.cb-desktop-glyph {
+  --cb-glyph-size: 32px;
+  --cb-glyph-icon: 28px;
+  --cb-glyph-overlay: 14px;
+}
+/* Inline rename input — replaces the name label in-place. The renamer
+   copies the label's classes + measured width/height onto the input so
+   they occupy the same box. We zero padding/border, use OUTLINE for
+   the focus ring (sits on top of the box, doesn't push text), and
+   inherit font/color/align so the text doesn't shift on activate. */
+.cb-tile-rename {
+  font: inherit;
+  color: inherit;
+  background: var(--bg-window);
+  border: 0;
+  outline: 1px solid rgb(var(--c-accent) / 0.7);
+  outline-offset: 0;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  display: block;
+  text-align: inherit;
+}
+.cb-tile-rename:focus {
+  outline-color: rgb(var(--c-accent) / 1);
+}
+
+/* Fallback glyph: tiny window shape (same vibe as the old dock-icon
+   mini-window). Desktop-specific because the title-stripe gives it
+   more character than the bare .cb-glyph-fallback box. */
+.cb-desktop-mini-window {
+  width: 26px;
+  height: 20px;
+  border: 1px solid rgb(var(--c-accent) / 0.55);
+  background: var(--bg-window);
+  position: relative;
+}
+.cb-desktop-mini-window::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 4px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
+  );
+}
+
+.cb-desktop-name {
+  max-width: 88px;
+  text-align: center;
+  line-height: 1.1;
+  word-break: break-word;
+}
+
+/* Toast (broken alias, etc.) */
+.cb-toast {
+  position: fixed;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-modal);
+  padding: 10px 14px;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.6);
+  color: rgb(var(--c-fg) / 0.95);
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+}

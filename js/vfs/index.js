@@ -39,6 +39,7 @@ function listingId(path) {
 //     direct `xattrs` map keyed by mount-relative sub-path. The
 //     dispatcher overlays these onto records that don't already declare
 //     the same fields — never overrides an existing xattr.
+/** @type {Array<{ path: string, fs: any, xattrs?: Record<string, any>, removable?: boolean }>} */
 const MOUNTS = [
   // ── /Home — the single user home. Everything under /Home is userFS
   //     (IDB). The seeded music/movie library lives here too — see
@@ -117,6 +118,48 @@ const MOUNTS = [
     },
   },
 ];
+
+// ── Dynamic mounts ───────────────────────────────────────────────────
+// Removable volumes (mounted ISO images today) attach and detach at
+// runtime. They live in the same MOUNTS table as the fixed mounts, so
+// the dispatcher needs no special casing — a mounted disc at /<name>
+// shows up in the root listing via derivedFolders like any other mount.
+// `removable: true` marks the entry ejectable; isEjectable() is the
+// shell's gate for showing an Eject menu item.
+
+/**
+ * @param {string} path
+ * @param {any} fs
+ * @param {{ xattrs?: Record<string, any>, removable?: boolean }} [opts]
+ */
+export function mount(path, fs, { xattrs, removable = true } = {}) {
+  path = normalize(path);
+  if (backendFor(path) || mountsUnder(path).length > 0) {
+    const err = new Error("EEXIST: mount point busy: " + path);
+    err.code = "EEXIST";
+    throw err;
+  }
+  MOUNTS.push({ path, fs, xattrs, removable });
+  notifyChange(path, { kind: "mount" });
+}
+
+export function unmount(path) {
+  path = normalize(path);
+  const i = MOUNTS.findIndex((m) => m.path === path && m.removable);
+  if (i < 0) {
+    const err = new Error("EINVAL: not an ejectable mount: " + path);
+    err.code = "EINVAL";
+    throw err;
+  }
+  MOUNTS.splice(i, 1);
+  notifyChange(path, { kind: "unmount" });
+}
+
+export function isEjectable(path) {
+  if (typeof path !== "string") return false;
+  const p = normalize(path);
+  return MOUNTS.some((m) => m.path === p && m.removable);
+}
 
 // Xattrs for the synthesized root listing (`/`) — which has no mount of
 // its own, just the four mount-point rows under it.
@@ -689,8 +732,25 @@ function scheduleRevoke(id) {
 // object URL whose lifetime is bounded by URL_TTL_MS. Callers
 // don't need to revoke — re-call readURL() to keep the URL alive.
 export async function readURL(path) {
+  path = normalize(path);
   const rec = await read(path);
   if (rec.file) return rec.file;
+  // Backends that own byte materialization (devices, mounted ISO
+  // images) have no blob/body/file on the record — mint the object URL
+  // from their readBlob().
+  const backend = backendFor(path);
+  if (backend && typeof backend.fs.readBlob === "function") {
+    const id = rec.id || path;
+    const cachedDev = liveUrls.get(id);
+    if (cachedDev) {
+      scheduleRevoke(id);
+      return cachedDev.url;
+    }
+    const url = URL.createObjectURL(await readBlob(path));
+    liveUrls.set(id, { url, timer: null });
+    scheduleRevoke(id);
+    return url;
+  }
   // Inline data URLs (Paint) are themselves a valid src — return as-is.
   if (typeof rec.body === "string" && rec.body.startsWith("data:")) return rec.body;
   const id = rec.id || path;
@@ -1072,6 +1132,9 @@ export const vfs = {
   readBlob,
   readURL,
   isWritablePath,
+  mount,
+  unmount,
+  isEjectable,
   write,
   mkdir,
   patch,

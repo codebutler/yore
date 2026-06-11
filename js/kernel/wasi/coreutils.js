@@ -130,6 +130,9 @@ export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL
         argv: [pkg.argv0, ...ctx.argv],
         env: ctx.env,
         cwd: ctx.cwd,
+        // stdout tty-ness (#182 item 5): pipeline/capture stages pass
+        // ctx.tty === false so isatty(1) is truthful in the applet.
+        tty: ctx.tty !== false,
       });
     });
   };

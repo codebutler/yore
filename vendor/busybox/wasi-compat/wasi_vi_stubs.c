@@ -2,7 +2,10 @@
  * doesn't usefully provide. Linked ONLY into busybox.wasm (not sh.wasm), so it
  * can't alter ash's binary. */
 
+#include <errno.h>
 #include <poll.h>
+#include <stdarg.h>
+#include <termios.h> /* compat header: struct winsize + TIOCGWINSZ */
 
 /* Host bridge: "is stdin readable right now?" — 1 if a byte is buffered (or
  * EOF), else 0. Serviced over the futex SAB (OP.POLL_STDIN) by the JS worker;
@@ -28,4 +31,38 @@ int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
     int ready = (timeout < 0 || timeout > 100) ? 1 : cb_poll_stdin();
     for (nfds_t i = 0; i < nfds; i++) fds[i].revents = ready ? (fds[i].events & POLLIN) : 0;
     return ready ? (int)nfds : 0;
+}
+
+/* Host bridge: the LIVE tty window size, packed (cols<<16)|rows; 0 when the
+ * host has no winsize for this spawn (non-tty stdio). Serviced over the futex
+ * SAB (OP.GET_WINSIZE), same shape as cb.poll_stdin above. */
+__attribute__((import_module("cb"), import_name("get_winsize")))
+extern int cb_get_winsize(void);
+
+/* WASI has no ioctl syscall; wasi-libc's ioctl() fails ENOTTY for everything,
+ * which is why vi used to read its size from the COLUMNS/LINES env once at
+ * launch and never reflow (#119). With FEATURE_VI_WIN_RESIZE enabled, vi's
+ * refresh() re-queries via get_terminal_width_height() → ioctl(TIOCGWINSZ)
+ * after every key — define a strong ioctl here (the object file beats the libc
+ * archive at link) that answers TIOCGWINSZ from the host. The terminal injects
+ * a NUL key on resize to wake vi's blocked read, so the reflow is immediate.
+ * Anything else still fails ENOTTY, and a 0 from the host (no winsize) does
+ * too — get_terminal_width_height then falls back to the env, the pre-#119
+ * behavior. */
+int ioctl(int fd, int request, ...) {
+    (void)fd;
+    if (request == TIOCGWINSZ) {
+        va_list ap;
+        va_start(ap, request);
+        struct winsize *ws = va_arg(ap, struct winsize *);
+        va_end(ap);
+        int packed = cb_get_winsize();
+        if (packed <= 0) { errno = ENOTTY; return -1; }
+        ws->ws_col = (packed >> 16) & 0xffff;
+        ws->ws_row = packed & 0xffff;
+        ws->ws_xpixel = ws->ws_ypixel = 0;
+        return 0;
+    }
+    errno = ENOTTY;
+    return -1;
 }

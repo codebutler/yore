@@ -41,10 +41,16 @@ self.onmessage = (e) => {
       stdinFd,
       onStdout: (b) => postMessage({ t: "out", b }),
       onStderr: (b) => postMessage({ t: "err", b }),
-      // busybox.wasm's vi poll() shim imports cb.poll_stdin for its ESC-lookahead
-      // (real buffered-readability, not a timeout guess — #112). Harmless for the
-      // other multicall binaries, which don't import it.
-      extraImports: { cb: { poll_stdin: () => client.pollStdin() } },
+      // busybox.wasm's vi shims import cb.poll_stdin for the ESC-lookahead
+      // (real buffered-readability, not a timeout guess — #112) and
+      // cb.get_winsize for ioctl(TIOCGWINSZ) (live reflow on resize — #119).
+      // Harmless for the other multicall binaries, which don't import them.
+      extraImports: {
+        cb: {
+          poll_stdin: () => client.pollStdin(),
+          get_winsize: () => client.getWinsize(),
+        },
+      },
     });
   } catch (err) {
     console.error("[wasi-worker] runWasi threw:", err);

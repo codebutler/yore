@@ -6,9 +6,12 @@
 > ESC-lookahead and the `LineDiscipline` delivers raw writes atomically, so the
 > rest of `ESC [ A` is buffered when vi peeks (decisions #1/#2 below, plus the
 > #112 follow-up). The JS-shell-tab raw path lives in `js/shell/{index,exec}.js`
-> (`ctx.tty.enterForeground`). **Still deferred:** `SIGWINCH` resize-mid-edit
-> (decision #4 — needs a vi rebuild with the re-query path + WASI winsize/signal
-> delivery). See `docs/terminal.md` §23.5.
+> (`ctx.tty.enterForeground`). **Resize-mid-edit now reflows live** (#119,
+> superseding decision #4's deferral): vi is rebuilt with `FEATURE_VI_WIN_RESIZE`
+> (signals still off — `refresh()`'s own no-SIGWINCH re-query path),
+> `ioctl(TIOCGWINSZ)` is shimmed to the `cb.get_winsize` host import (futex
+> `OP.GET_WINSIZE`), and both backends inject a NUL wake-up key on resize.
+> See `docs/terminal.md` §23.5 "Resize-mid-edit".
 
 
 Goal: run **`vi`** (a full-screen, raw-mode, alt-screen TUI) in the terminal —

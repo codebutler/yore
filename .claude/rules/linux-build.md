@@ -25,6 +25,15 @@ scope the rebuild**. Full spec: `vendor/linux-wasm/SOURCE.md`.
   `vmlinux.wasm` back to the branch (request-file options in the workflow
   header). Then pull and continue. Full walkthrough: `docs/linux.md`
   § "Rebuilding a kernel from a token-less session".
+  - The pattern is **session-extensible**: the git proxy accepts
+    `.github/workflows/**`, so a session can push a NEW path-filtered
+    build-and-commit-back workflow for a new artifact kind (precedent:
+    `linux-wasm-cbcpp.yml`, #139 Gate 0.1). Don't conclude an artifact is
+    unbuildable just because no workflow exists yet.
+  - The GitHub MCP can NOT dispatch workflows from a session — the
+    `actions_run_trigger` tool exists but the integration token 403s
+    (verified live 2026-06-11). Push-triggered workflows are the only
+    session-side trigger.
 - **Scope the rebuild to the layer you touched:**
   - kernel patches / `pc.config` → `build.sh kernel`
   - musl / BusyBox patches → `build.sh userspace` (~10 min warm — installs
@@ -34,6 +43,11 @@ scope the rebuild**. Full spec: `vendor/linux-wasm/SOURCE.md`.
   re-dispatch `.github/workflows/linux-wasm-toolchain.yml` (manual,
   `contents: write`; the run takes ~2.5h on a hosted runner) to repopulate,
   and update the provenance tables (`SOURCE.md` + `docs/linux.md`).
+- **The toolchain cache is the install tree only — the LLVM *source* is a
+  separate asset** (`llvm-src-<sha12>.tar.zst`, same release, same `LLVM_REF`
+  key). `build.sh cxx` / `llvm-src` restore it automatically and the cache
+  self-populates on a miss in CI (`LW_UPLOAD_LLVM_SRC=1`) — don't add ad-hoc
+  LLVM clones to workflows.
 - **Patch-loop semantics are deliberate — don't "simplify" them.** The kernel
   patches apply all-or-nothing (they overlap in `hvc_wasm.c`; per-patch
   reverse-check misapplies on a patched tree). The musl patches use per-patch

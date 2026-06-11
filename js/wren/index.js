@@ -9,9 +9,11 @@
 //
 // Host interaction is dynamic and lives entirely in JS. A VM is created with a
 // `write` sink, an `onError` callback, and a `methods` table. A script reaches
-// the host through the single generic foreign primitive the shim binds,
-// `__Host.call(name, arg)` (both strings, returns a string); a caller layers
-// any nice Wren API (Slide.*, Store.*, …) on top as plain Wren that calls it.
+// the host through the generic foreign primitives the shim binds:
+// `__Host.call(name, arg)` (both strings, returns a string) and
+// `__Host.callBin(name, bytes)` (raw byte buffers both ways — handlers live in
+// a separate `binMethods` table and exchange Uint8Arrays); a caller layers any
+// nice Wren API (Slide.*, Store.*, …) on top as plain Wren that calls them.
 // Adding a host method is therefore pure JS — no C, no rebuild.
 //
 // Why interprets are serialised: the module is built with Emscripten ASYNCIFY
@@ -21,7 +23,7 @@
 // execution is serialised — moot on JS's single thread.)
 
 import createWrenModule from "../../vendor/wren/wren.mjs";
-import { loadStdlibSource, stdlibMethods } from "./stdlib.js";
+import { loadStdlibSource, stdlibMethods, stdlibBinMethods } from "./stdlib.js";
 
 let modulePromise = null;
 function loadModule() {
@@ -29,8 +31,9 @@ function loadModule() {
   return modulePromise;
 }
 
-// id → { write, methods, onError }, keyed by the integer the C side stores in
-// each VM's userData and passes back on every write / error / call.
+// id → { write, methods, binMethods, onError }, keyed by the integer the C
+// side stores in each VM's userData and passes back on every write / error /
+// call / callBin.
 const hosts = new Map();
 const noop = () => {};
 
@@ -50,6 +53,20 @@ globalThis.__wrenHosts = {
     const r = await fn(arg);
     return r == null ? "" : String(r);
   },
+  // Binary twin of call. The handler receives a Uint8Array (the raw bytes of
+  // the Wren String arg) and may return a Uint8Array, an ArrayBuffer, or a
+  // string (UTF-8 encoded on the way back). The C shim copies the returned
+  // bytes into a fresh Wren String — no base64, no transcode.
+  async callBin(id, name, argBytes) {
+    const h = hosts.get(id);
+    const fn = h && h.binMethods[name];
+    if (!fn) return new Uint8Array(0);
+    const r = await fn(argBytes);
+    if (r == null) return new Uint8Array(0);
+    if (r instanceof Uint8Array) return r;
+    if (r instanceof ArrayBuffer) return new Uint8Array(r);
+    return new TextEncoder().encode(String(r));
+  },
 };
 
 // The generic foreign primitive every host call funnels through, defined once
@@ -57,7 +74,8 @@ globalThis.__wrenHosts = {
 // `__Host` — a leading `__` makes Wren parse the name as a static field.)
 // Used only when `stdlib: false`; the stdlib bundle defines its own richer
 // Host class (with callJSON) on top of the same foreign declaration.
-const HOST_CLASS = "class Host {\n  foreign static call(name, arg)\n}\n";
+const HOST_CLASS =
+  "class Host {\n  foreign static call(name, arg)\n  foreign static callBin(name, arg)\n}\n";
 
 let tail = Promise.resolve();
 /**
@@ -95,6 +113,7 @@ async function interpret(Module, id, source) {
  * @param {{
  *   write?: (text: string) => void,
  *   methods?: Record<string, (arg: string) => unknown>,
+ *   binMethods?: Record<string, (arg: Uint8Array) => unknown>,
  *   onError?: (type: number, module: string, line: number, message: string) => void,
  *   stdlib?: boolean,
  * }} [opts]
@@ -117,9 +136,13 @@ export async function createVM(opts = {}) {
   const methods = opts.stdlib
     ? { ...stdlibMethods({ vmRef }), ...opts.methods }
     : opts.methods || {};
+  const binMethods = opts.stdlib
+    ? { ...stdlibBinMethods(), ...opts.binMethods }
+    : opts.binMethods || {};
   hosts.set(id, {
     write: opts.write || noop,
     methods,
+    binMethods,
     onError: opts.onError,
   });
   const bootstrap = opts.stdlib ? await loadStdlibSource() : HOST_CLASS;

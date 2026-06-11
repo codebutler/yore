@@ -8,7 +8,8 @@
 //   JSON           — pure-Wren parser + stringifier (brandly/wren-json, MIT)
 //   Ensure         — argument validators (wren-console, MIT)
 //   Runtime        — version + capability metadata
-//   VFS            — read/write/list/stat/mkdir/moveToTrash, text-only
+//   VFS            — read/write (text) + readBlob/writeBin (binary, via
+//                    Host.callBin) /list/stat/mkdir/moveToTrash
 //   Dialog         — alert/confirm/prompt, suspends the fiber
 //   Clipboard      — read/write
 //   Time           — now (epoch ms), sleep (suspends the fiber)
@@ -206,9 +207,9 @@ function busMethods(vmRef) {
 }
 
 // Each method receives a string (the JSON-encoded arg from Host.callJSON)
-// and returns a string (the JSON-encoded result Wren will parse). For VFS
-// reads we always go through readBlob().text() — binary records would
-// stringify as base64 garbage. See FUTURE.md for the planned callBin path.
+// and returns a string (the JSON-encoded result Wren will parse). VFS.read
+// goes through readBlob().text() — text records only; binary records ride
+// the callBin path (stdlibBinMethods below) as raw bytes.
 //
 // `opts.vmRef` is required for the Bus namespace (subscriptions need a
 // per-VM cleanup hook on dispose); appMethods doesn't need it.
@@ -289,6 +290,58 @@ export function stdlibMethods(opts = {}) {
       const ms = JSON.parse(json);
       await new Promise((r) => setTimeout(r, Math.max(0, Number(ms) || 0)));
       return JSON.stringify(null);
+    },
+  };
+}
+
+const MIME_BY_EXT = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  mid: "audio/midi",
+  midi: "audio/midi",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  pdf: "application/pdf",
+};
+
+function mimeForPath(path) {
+  const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
+  return (ext && MIME_BY_EXT[ext]) || "application/octet-stream";
+}
+
+// Binary host methods — the Host.callBin side of the bridge. Each receives
+// the arg as a Uint8Array and returns Uint8Array | string | null (strings
+// are UTF-8 encoded by the bridge). See js/wren/stdlib/vfs.wren for the
+// writeBin wire format (JSON path + "\n" + raw bytes).
+export function stdlibBinMethods() {
+  const td = new TextDecoder();
+  return {
+    "vfs.readBlob": async (bytes) => {
+      const path = td.decode(bytes);
+      const blob = await readBlob(path);
+      return new Uint8Array(await blob.arrayBuffer());
+    },
+    "vfs.writeBin": async (bytes) => {
+      const nl = bytes.indexOf(0x0a);
+      if (nl < 0) throw new Error("vfs.writeBin: malformed payload (no header separator)");
+      const path = JSON.parse(td.decode(bytes.subarray(0, nl)));
+      const body = bytes.slice(nl + 1);
+      const mime = mimeForPath(path);
+      const entry = await write(path, {
+        type: "file",
+        creator: "script",
+        blob: new Blob([body], { type: mime }),
+        mime,
+        size: body.byteLength,
+      });
+      return JSON.stringify({ path: entry.path, id: entry.id });
     },
   };
 }

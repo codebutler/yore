@@ -49,6 +49,8 @@ ALLOW="$HERE/.allow-undefined.txt"
   -Xclang -target-feature -Xclang +atomics \
   -Xclang -target-feature -Xclang +bulk-memory \
   -fwasm-exceptions -D__USING_WASM_EXCEPTIONS__ \
+  -fvisibility=hidden -fvisibility-inlines-hidden \
+  -D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS -D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS \
   -nostdinc++ -isystem "$CXXRT/include/c++/v1" \
   -O2 \
   "$HERE/cbcpp.cpp" -o "$HERE/cbcpp.wasm" \

@@ -341,7 +341,7 @@ build_cxx() {
 	local SRC="$LW_WORKSPACE/src/llvm/runtimes"
 	local BUILD="$LW_WORKSPACE/build/cxx-$VARIANT"
 	local INST="$LW_WORKSPACE/install/cxx-$VARIANT"
-	local FLAGS="-fPIC --sysroot=$MUSL -isystem $KHDR -D__linux__ -D__unix__ -D__unix -matomics -mbulk-memory -fwasm-exceptions -D__USING_WASM_EXCEPTIONS__ -O2 -I$LW_WORKSPACE/src/llvm/libunwind/include"
+	local FLAGS="-fPIC --sysroot=$MUSL -isystem $KHDR -D__linux__ -D__unix__ -D__unix -matomics -mbulk-memory -fwasm-exceptions -D__USING_WASM_EXCEPTIONS__ -fvisibility=hidden -fvisibility-inlines-hidden -O2 -I$LW_WORKSPACE/src/llvm/libunwind/include"
 	mkdir -p "$BUILD"
 	cmake -G Ninja -S "$SRC" -B "$BUILD" \
 		-DCMAKE_BUILD_TYPE=Release \
@@ -360,6 +360,8 @@ build_cxx() {
 		-DLLVM_ENABLE_RUNTIMES="libcxxabi;libcxx" \
 		-DLIBCXXABI_ENABLE_SHARED=OFF \
 		-DLIBCXXABI_ENABLE_STATIC=ON \
+		-DLIBCXXABI_HERMETIC_STATIC_LIBRARY=ON \
+		-DLIBCXX_HERMETIC_STATIC_LIBRARY=ON \
 		-DLIBCXXABI_USE_COMPILER_RT=ON \
 		-DLIBCXXABI_USE_LLVM_UNWINDER=OFF \
 		-DLIBCXXABI_ENABLE_THREADS=ON \

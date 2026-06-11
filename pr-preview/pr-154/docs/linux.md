@@ -16,7 +16,8 @@
 > against the kernel's 3-arg `sys_fcntl64` — **fixed by `patches/musl/0004`**
 > (initramfs rebuilt via the new `linux-wasm-userspace` workflow on the #129
 > toolchain cache; repro verified green + a 397-applet sweep with zero
-> panics). · **landed:** the #74 V2 vertical slice
+> panics) · #129 closeout: CI kernel-rebuild escape hatch docs + the
+> path-filtered `linux-smoke.yml` PR gate. · **landed:** the #74 V2 vertical slice
 > (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
 > (#105) + **TIOCSWINSZ** resize (stacked) + the **#108/#118 "Aiee" panic fully
 > fixed** (kernel `patches/0004` forces single-CPU; `patches/0005` 16K stacks)
@@ -205,6 +206,35 @@ the patched LLVM as a release asset (keyed by the LLVM pin), `build.sh`
 restores it automatically, and `build.sh kernel|userspace|initramfs` scope a
 rebuild to the layer that changed (a userspace-only change needs kernel
 *headers*, not a vmlinux compile; a `pc-init` tweak is a seconds-long repack).
+
+**Rebuilding a kernel from a token-less session — the CI escape hatch.**
+`build.sh`'s automatic toolchain restore only works when it can reach the
+release asset, i.e. `gh` is authed or `GITHUB_TOKEN` is set. A bare cloud/web
+session has neither, and its git proxy speaks only the git protocol (no HTTPS
+asset fetch), so the local restore — and therefore a local `build.sh kernel` —
+is impossible. The GitHub MCP integration can't paper over it either: it gets
+a 403 dispatching `workflow_dispatch`. The remaining self-service path is to
+let CI do the build:
+
+- Write `vendor/linux-wasm/.rebuild-request` and push it on a `claude/**`
+  branch. That path-filtered push triggers `.github/workflows/linux-wasm-kernel.yml`,
+  which restores the cached LLVM, runs `build.sh kernel`, and commits the
+  resulting `vmlinux.wasm` **back to the same branch** (a CI bot commit, made
+  with `GITHUB_TOKEN`, which by design does not re-trigger the workflow). A
+  full build lands in ~12 min; pull the branch once the run is green.
+- The request file is line-oriented options. The only one today is
+  `drop_patches=<space-separated prefixes>` (e.g. `drop_patches=0005`), which
+  **deletes** the matching `patches/<prefix>*.patch` before building, to
+  produce an **A/B diagnosis kernel** (used to isolate the #118 stack-overflow
+  root cause by building the small-stack variant). Variant builds are committed
+  with a `[VARIANT: … — diagnosis build, do not ship]` marker in the message;
+  restore the shippable artifact with
+  `git checkout <real-build-sha> -- vendor/linux-wasm/vmlinux.wasm`.
+- `workflow_dispatch` is also wired for a human to run it from the Actions UI.
+
+This is a workaround for the session-environment limitation, not the preferred
+loop — when a toolchain restore *can* run locally (token present), a direct
+`build.sh kernel` is faster and doesn't churn the branch with bot commits.
 
 ## Testing
 

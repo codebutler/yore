@@ -186,11 +186,21 @@
 }
 .server-kv-val:hover { background: rgb(var(--c-accent) / 0.08); }
 .server-kv-del { text-align: right; }
-.server-kv-del button {
+.server-kv-hist { text-align: right; }
+.server-kv-del button,
+.server-kv-hist button {
   display: inline-flex;
   align-items: center;
   padding: 1px 4px;
 }
+/* Deleted-but-recoverable keys (history survives kvDelete/kvClear). */
+.server-kv-deleted .server-kv-key { color: rgb(var(--c-fg) / 0.45); }
+.server-kv-deleted .server-kv-val {
+  color: rgb(var(--c-fg) / 0.45);
+  font-style: italic;
+  cursor: var(--cursor-default);
+}
+.server-kv-deleted .server-kv-val:hover { background: none; }
 
 .server-empty {
   color: rgb(var(--c-fg) / 0.55);

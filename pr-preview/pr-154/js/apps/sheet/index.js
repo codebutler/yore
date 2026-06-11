@@ -405,6 +405,21 @@ async function wireSheetWindow(entry, opts = {}) {
     max: UNDO_MAX,
   });
   entry.win._history = entry.history;
+  // Document menu's "Revert to ▸" (VFS version history). Disabled during
+  // collab — a whole-state restore would clobber peers. apply() reloads
+  // the restored record and re-renders, then re-baselines undo history.
+  entry.win._revert = {
+    enabled: () => !entry.shareMod?.isSharing(entry) && entry.writable !== false,
+    flush: () => flushSave(entry),
+    apply: async () => {
+      await loadInto(entry);
+      renderGrid(entry);
+      setActive(entry, entry.active.col, entry.active.row);
+      updateStatus(entry);
+      import("./overlay.js").then((o) => o.renderAll(entry)).catch(() => {});
+      entry.history.sync();
+    },
+  };
   renderGrid(entry);
   setActive(entry, entry.active.col, entry.active.row);
   updateStatus(entry);
@@ -1474,7 +1489,9 @@ function flushSave(entry) {
   }
   if (!entry.id) return;
   if (entry.writable === false) return;
-  writeById(entry.id, { type: "sheet", creator: "sheet", body: serializeBody(entry) }).catch(
+  // Returned so the document menu's Revert flow can await the flush
+  // before restoring a version (fire-and-forget callers ignore it).
+  return writeById(entry.id, { type: "sheet", creator: "sheet", body: serializeBody(entry) }).catch(
     (err) => {
       console.error("[sheet] save failed:", err);
       showSaveErrorToast(entry, err);

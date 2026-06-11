@@ -449,6 +449,23 @@ async function wirePaintWindow(entry) {
   setSize(entry, 1);
   setStatus(entry, toolLabel(entry));
 
+  // Document menu's "Revert to ▸" (VFS version history). Disabled while
+  // the canvas is shared (peers' strokes don't belong to one file) and
+  // for peer windows (no file). apply() redraws the restored data URL
+  // through the normal load path; pushUndo first so the pre-revert
+  // canvas stays one Ctrl+Z away (when the dimensions didn't change —
+  // a resize clears the stale stack as usual).
+  if (!entry.isPeer) {
+    entry.win._revert = {
+      enabled: () => !entry.share && isWritablePath(entry.path),
+      flush: () => flushSave(entry),
+      apply: async () => {
+        pushUndo(entry);
+        await loadInto(entry);
+      },
+    };
+  }
+
   // Follow rename/move from any source (menu, Filer, peer sync) so the
   // visible label and the path we save to both stay in sync. onGone
   // closes the now-orphaned window. Peer windows have no file to follow.
@@ -681,7 +698,9 @@ function flushSave(entry) {
   // they Leave the board.
   if (entry.share) return;
   const body = entry.base.toDataURL("image/png");
-  writeById(entry.id, { type: "image", creator: "paint", body }).catch((err) => {
+  // Returned so the document menu's Revert flow can await the flush
+  // before restoring a version (fire-and-forget callers ignore it).
+  return writeById(entry.id, { type: "image", creator: "paint", body }).catch((err) => {
     console.error("[paint] save failed:", err);
   });
 }

@@ -8,7 +8,12 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-11 (#199: the pinned LLVM *source* is now cached on
+> **Last updated:** 2026-06-11 (**#139 Gate 0.2 in flight** — `build.sh
+> guest-clang` cross-builds the pinned LLVM's clang + lld to the guest ABI;
+> `linux-wasm-clang.yml` builds it in CI, uploads
+> `clang-guest-<sha12>-<variant>.tar.zst` to the rolling release, and runs the
+> in-guest `clang --version` GO/NO-GO probe `exec-clang.mjs` in the job) ·
+> (#199: the pinned LLVM *source* is now cached on
 > the `linux-wasm-toolchain` release as `llvm-src-<sha12>.tar.zst` — restored by
 > `ensure_llvm_src`, self-populating on a miss in CI; the MCP-dispatch-403 fact
 > is now dated in the escape-hatch section) · (**#139 Gate 0.1 PASS** — the C++ runtime works
@@ -287,6 +292,12 @@ never set it). The self-service path is to let CI do the build:
   `llvm-src-<sha12>.tar.zst` on the same release, since the toolchain asset
   holds only the install tree; a miss depth-1-fetches and re-uploads, #199),
   builds `cbcpp.wasm`, and commits it back to the branch.
+  `.github/workflows/linux-wasm-clang.yml` (#139 Gate 0.2) extends it to
+  artifacts too big to commit back: it cross-builds clang + lld to the guest
+  ABI (`build.sh guest-clang`), uploads `clang-guest-<sha12>-<variant>.tar.zst`
+  to the rolling release, and runs the in-guest `clang --version` probe
+  (`scripts/linux-demo/exec-clang.mjs`) inside the job — a token-less session
+  reads the GO/NO-GO verdict from the job log rather than pulling the asset.
 
 This is a workaround for the session-environment limitation, not the preferred
 loop — when a toolchain restore *can* run locally (token present), a direct

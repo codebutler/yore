@@ -229,6 +229,15 @@ set — re-uploads the archive so the cache self-populates. pc's
 `patches/llvm/` are applied after restore (per-patch reverse-check), so the
 cached archive stays pristine. `build.sh llvm-src` runs just this step.
 
+**Guest compiler (#139 Gate 0.2).** `build.sh guest-clang` cross-compiles the
+pinned LLVM's clang + lld *to the guest ABI* (`wasm32-linux-musl`, WebAssembly
+backend only, single-threaded, MinSizeRel, cbcpp-style PIC/`-shared` link
+against the `cxx` sysroot). The result is far too big to commit:
+`.github/workflows/linux-wasm-clang.yml` builds it, uploads
+`clang-guest-<sha12>-<variant>.tar.zst` to the same rolling release, and runs
+the in-guest `clang --version` probe (`scripts/linux-demo/exec-clang.mjs`)
+right in the job, so token-less sessions read the verdict from the log.
+
 Scope a rebuild to what actually changed:
 
 ```sh

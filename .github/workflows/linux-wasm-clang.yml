@@ -1,0 +1,103 @@
+# Builds the #139 Gate 0.2 artifact: clang + lld cross-compiled to the
+# wasm32-linux-musl guest ABI (`vendor/linux-wasm/build.sh guest-clang` —
+# WebAssembly backend only, single-threaded, MinSizeRel, linked like the
+# Gate 0.1 cbcpp recipe against the cxx sysroot), then runs the in-guest
+# GO/NO-GO probe: boot the kernel headless and exec `clang --version` /
+# `wasm-ld --version` from the 9P VFS (scripts/linux-demo/exec-clang.mjs).
+#
+# Unlike cbcpp.wasm, the binaries are far too big to commit back to the
+# branch — they're uploaded to the `linux-wasm-toolchain` rolling release as
+# clang-guest-<sha12>-<variant>.tar.zst (keyed by the LLVM pin, like the
+# toolchain/source assets), and the proof runs HERE in CI so a token-less
+# session reads the verdict from the job log instead of pulling artifacts.
+# The upload happens before the proof so a failing probe still leaves the
+# build cached for inspection.
+#
+# Triggers: a push touching the guest-clang build path / the probe / this
+# file, or manual dispatch on a branch.
+name: linux-wasm guest clang (Gate 0.2)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - scripts/linux-demo/exec-clang.mjs
+      - scripts/linux-demo/exec-clang.html
+      - vendor/linux-wasm/build.sh
+      - vendor/linux-wasm/patches/musl/**
+      - vendor/linux-wasm/patches/llvm/**
+      - .github/workflows/linux-wasm-clang.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-wasm-clang-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git clang lld cmake ninja-build flex bison \
+            bc cpio zstd gzip xz-utils python3 rsync
+
+      # The harness's fetch-musl/fetch-busybox apply their wasm patch with
+      # `git am`, which refuses to run without a committer identity.
+      - name: Configure git identity
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # guest-clang = cached toolchain + (userspace + cxx runtimes if missing —
+      # always, on a fresh runner) + the LLVM source + the cross build itself.
+      - name: Cross-build clang + lld for the guest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LW_WORK: ${{ runner.temp }}/lw
+          LW_UPLOAD_LLVM_SRC: "1"
+        run: vendor/linux-wasm/build.sh guest-clang
+
+      - name: Upload to the rolling release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ASSET="$(vendor/linux-wasm/build.sh guest-clang-key)"
+          tar -C "${{ runner.temp }}/lw/ws/install/guest-clang-wasm32_nommu" -cf - . \
+            | zstd -T0 -8 -o "$ASSET"
+          ls -lh "$ASSET"
+          gh release upload linux-wasm-toolchain "$ASSET" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+
+      - name: Install demo harness + Chromium
+        run: |
+          cd scripts/linux-demo
+          bun install --frozen-lockfile
+          bunx playwright install --with-deps chromium
+
+      # The in-guest GO/NO-GO probe (exit 2 = inconclusive boot panic — retry
+      # once, same policy as linux-smoke.yml).
+      - name: Exec clang --version in-guest
+        run: |
+          mkdir -p scripts/linux-demo/guest-clang
+          cp "${{ runner.temp }}/lw/ws/install/guest-clang-wasm32_nommu/bin/"*.wasm \
+            scripts/linux-demo/guest-clang/
+          cd scripts/linux-demo
+          set +e
+          bun exec-clang.mjs; rc=$?
+          if [ "$rc" = "2" ]; then
+            echo "::warning::inconclusive boot (panic) — retrying once"
+            bun exec-clang.mjs; rc=$?
+          fi
+          exit $rc

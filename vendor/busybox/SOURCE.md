@@ -23,7 +23,7 @@ on the first argv (`busybox grep …`, `sh -c …`). `applets.json` is the
 | Target | `wasm32-wasi` (preview1) |
 | Toolchain | wasi-sdk 25 (clang 19 + wasi-sysroot) |
 | `busybox.wasm` | `awk grep sed`, ~150 KB |
-| `sh.wasm` | `ash` + builtins/arith, ~160 KB |
+| `sh.wasm` | `ash` + builtins/arith + forkshell, ~165 KB |
 | Build opts | `-Os` + `--gc-sections` + `--strip-all` |
 | License | GPL-2.0 (see `LICENSE`) |
 
@@ -163,12 +163,11 @@ instance. The state of play:
   than appending (preventing sparse-array collisions with the dup slot range).
   `2>` (stderr redirect) is handled too. `>&N` fd-dup and here-docs fall back
   to plain spawn.
-- **Work now (M3b)** — **`$(external_cmd)` command substitution**. A fast path
-  in `evalbackcmd` detects simple NCMD with no redirects or assigns and dispatches
-  via `cb_spawn_capture` → `OP.SPAWN_CAPTURE`, which captures the applet's stdout
-  directly in the SAB data region and copies it back into wasm linear memory.
-  `$(basename /a/b/c)`, `X=$(ls /)`, etc. all work. Builtin `$()` (which needs
-  fork) still falls back to the pipe path and fails as before.
+- **Work now (M3b, superseded by M6)** — `$(external_cmd)` command substitution
+  via a `cb_spawn_capture` fast path in `evalbackcmd`. **Removed by
+  `ash-forkshell.patch`**: M6's `cb_fork_capture` handles ALL `$(...)` bodies
+  (functions, builtins, compounds, externals) with correct PATH/builtin/function
+  precedence, so the fast path (which couldn't see shell functions) is gone.
 - **Work now (M4)** — **`pwd` returns `/Home`** (the actual cwd) instead of `/`.
   ash's init was extended to trust the `PWD` env var if it is absolute (the WASI
   preopened-fd stat check always failed), and to call `chdir(p)` before
@@ -181,11 +180,25 @@ instance. The state of play:
   redirect `> out.txt`, and pipelines all resolve against the right directory
   instead of the old hardcoded `/Home`. Only `cb_spawn.c` changed, so `sh.wasm`
   was rebuilt; `busybox.wasm` (no `cb_spawn.o`) stays byte-identical.
-- **Inherently limited** — **fork-without-exec**: `$(echo …)` and other
-  `$(builtin)`, `(subshells)` running shell code, and shell functions in `$()`.
-  These run *shell* code in a child sharing parent memory; wasm can't do that
-  without re-execing a whole fresh ash with serialized state. This is exactly
-  why the JS shell supervisor stays the default (#91, option B, §10.0).
+- **Work now (M6, #106 item 1)** — **fork-without-exec via `forkshell`**
+  (`wasi-compat/ash-forkshell.patch`, a port of busybox-w32's forkshell — the
+  machinery that has run ash on fork-less Windows for years). The parent
+  serializes shell state (vartab/cmdtable/atab/globals + the parse-tree node)
+  into a relocatable block; the host boots a fresh `sh.wasm` child
+  (`sh --fs`) that fetches it via `cb.fork_block`, relocates pointers, installs
+  the state, and runs the node. Three new blocking imports: `cb.fork_run`
+  (subshells, `&` with bg=1), `cb.fork_capture` (`$(shell-code)` — stdout
+  returned as a buffer, exit status via out-param), `cb.fork_pipeline` (M6b:
+  one block per non-external pipeline stage, joined by the host's M5 pipe
+  queues). Subshells, `$(anything)`, builtins-in-pipelines, and backgrounded
+  compounds all work; see docs/terminal.md §23.4 for design + residue
+  (signals/job control are still #106 item 2).
+- **Work now (M6 ride-along)** — **the `read` builtin works**. ash polls fd 0
+  before every byte (`shell_common.c`, even with no `-t`), and sh.wasm had no
+  `poll()` — so `read` always bailed instantly. `cb_spawn.c` now defines a
+  report-ready `poll()` (linked into sh.wasm ONLY; vi's truthful
+  `cb.poll_stdin` probe in busybox.wasm is untouched) and the blocking
+  `read()` does the waiting. `read -t N` degrades to a blocking read.
 
 The import sanity check in `build.sh` allows the `cb` module for `sh.wasm`
 (busybox.wasm remains wasi-only).

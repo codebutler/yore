@@ -66,6 +66,9 @@ export const OP = {
   SPAWN_CAPTURE: 12, // spawn and capture stdout into SAB data region (M3b, cb_spawn_capture)
   POLL_STDIN: 13, // non-blocking "is stdin readable right now?" (vi ESC-lookahead, #112)
   GET_WINSIZE: 14, // live tty window size, packed (cols<<16)|rows (vi TIOCGWINSZ, #119)
+  FORK_RUN: 15, // run a serialized forkshell block in a fresh sh.wasm child (M6, #106 item 1)
+  FORK_CAPTURE: 16, // FORK_RUN + capture the child's stdout ($(shell-code), M6)
+  FORK_PIPELINE: 17, // N forkshell blocks, one per pipeline stage, host-piped (M6b)
 };
 
 /** Default data region: 1 MiB — comfortably larger than any single fd_read
@@ -398,6 +401,91 @@ export function encodeSpawnCaptureResult(v, captured) {
   return v;
 }
 
+// ── OP.FORK_RUN / OP.FORK_CAPTURE codec (pure, no Atomics) ──────────────────
+// The forkshell block (M6, #106 item 1) is an opaque byte blob produced by
+// ash's forkshell_prepare(): serialized shell state + the parse-tree node to
+// run + a relocation bitmap. The host never parses it — it hands the bytes to
+// a fresh sh.wasm child ("sh --fs"), which fetches them via cb.fork_block and
+// relocates/installs the state itself. I_REQ_LEN carries the block length;
+// I_ARG_OFF carries the bg flag (FORK_RUN only).
+
+/**
+ * Write a FORK_RUN / FORK_CAPTURE request into the SAB.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @param {number} op  OP.FORK_RUN | OP.FORK_CAPTURE
+ * @param {Uint8Array} blockBytes  the serialized forkshell block
+ * @param {number} bg  1 = background (don't wait), 0 = foreground
+ */
+export function encodeFork(v, op, blockBytes, bg = 0) {
+  if (blockBytes.length > v.capacity) throw new VfsError("EMSGSIZE", "<fork>");
+  v.data.set(blockBytes, 0);
+  v.ctrl[I_OP] = op;
+  v.ctrl[I_REQ_LEN] = blockBytes.length;
+  v.ctrl[I_ARG_OFF] = bg;
+  v.ctrl[I_ARG_LEN] = 0;
+  return v;
+}
+
+/**
+ * Decode a FORK_RUN / FORK_CAPTURE request.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @returns {{ block: Uint8Array, bg: number }}
+ */
+export function decodeFork(v) {
+  return {
+    block: v.data.slice(0, v.ctrl[I_REQ_LEN]), // copy out of the SAB
+    bg: v.ctrl[I_ARG_OFF],
+  };
+}
+
+/**
+ * Write a FORK_CAPTURE response: captured stdout in the data region, the
+ * child's exit status in I_ARG_LEN (I_WROTE carries the byte count, like
+ * SPAWN_CAPTURE).
+ * @param {ReturnType<typeof viewsOf>} v
+ * @param {{ captured: Uint8Array, status: number } | null} result  null on error
+ */
+export function encodeForkCaptureResult(v, result) {
+  if (!result) {
+    v.ctrl[I_STATUS] = 1;
+    v.ctrl[I_WROTE] = 0;
+    v.ctrl[I_RES_LEN] = 0;
+    return v;
+  }
+  const toWrite = result.captured.length > v.capacity ? v.capacity : result.captured.length;
+  v.data.set(result.captured.subarray(0, toWrite), 0);
+  v.ctrl[I_STATUS] = 0;
+  v.ctrl[I_WROTE] = toWrite;
+  v.ctrl[I_RES_LEN] = toWrite;
+  v.ctrl[I_ARG_LEN] = result.status & 0xff;
+  return v;
+}
+
+/**
+ * Decode a FORK_PIPELINE request. The buffer (built by forkshell_pipeline in
+ * ash) is [i32 nstages LE][per stage: i32 len LE, block bytes]; bg rides in
+ * I_ARG_OFF like FORK_RUN.
+ * @param {ReturnType<typeof viewsOf>} v
+ * @returns {{ blocks: Uint8Array[], bg: number }}
+ */
+export function decodeForkPipeline(v) {
+  const raw = v.data.slice(0, v.ctrl[I_REQ_LEN]); // copy out of the SAB
+  let off = 0;
+  const readI32 = () => {
+    const val = raw[off] | (raw[off + 1] << 8) | (raw[off + 2] << 16) | (raw[off + 3] << 24);
+    off += 4;
+    return val;
+  };
+  const nstages = readI32();
+  const blocks = [];
+  for (let i = 0; i < nstages; i++) {
+    const len = readI32();
+    blocks.push(raw.slice(off, off + len));
+    off += len;
+  }
+  return { blocks, bg: v.ctrl[I_ARG_OFF] };
+}
+
 // ── Worker side: the synchronous SyncVfs client ─────────────────────────────
 
 /**
@@ -590,6 +678,62 @@ export class SyncVfsClient {
     const dataView = this._v.data.slice(0, capturedBytes);
     return { capturedBytes, dataView };
   }
+
+  /**
+   * Blocking fork_run (M6, #106 item 1): hand a serialized forkshell block to
+   * the host, which runs it in a fresh sh.wasm child. Foreground waits for
+   * the child's exit status; bg=1 returns 0 immediately. -1 on host error.
+   * @param {Uint8Array} blockBytes
+   * @param {number} bg
+   * @returns {number} exit code, or -1 on error
+   */
+  forkRun(blockBytes, bg) {
+    encodeFork(this._v, OP.FORK_RUN, blockBytes, bg);
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    const res = decodeResponse(this._v);
+    if (res.status !== 0) return -1;
+    return decodeSpawnResult(this._v);
+  }
+
+  /**
+   * Blocking fork_capture (M6): like forkRun but the host captures the
+   * child's stdout into the SAB data region and reports its exit status.
+   * @param {Uint8Array} blockBytes
+   * @returns {{ capturedBytes: number, dataView: Uint8Array, status: number } | { error: true }}
+   */
+  forkCapture(blockBytes) {
+    encodeFork(this._v, OP.FORK_CAPTURE, blockBytes, 0);
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    if (this._v.ctrl[I_STATUS] !== 0) return { error: true };
+    const capturedBytes = this._v.ctrl[I_WROTE];
+    return {
+      capturedBytes,
+      dataView: this._v.data.slice(0, capturedBytes),
+      status: this._v.ctrl[I_ARG_LEN],
+    };
+  }
+
+  /**
+   * Blocking fork_pipeline (M6b): N serialized stage blocks; the host runs
+   * each in its own child shell joined by pipe queues. Returns the last
+   * stage's exit code, or -1 on error.
+   * @param {Uint8Array} buf  [i32 nstages][i32 len, block]* from ash
+   * @param {number} bg
+   * @returns {number}
+   */
+  forkPipeline(buf, bg) {
+    encodeFork(this._v, OP.FORK_PIPELINE, buf, bg);
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    const res = decodeResponse(this._v);
+    if (res.status !== 0) return -1;
+    return decodeSpawnResult(this._v);
+  }
 }
 
 // ── Servicer side: fulfils requests from an async VFS ───────────────────────
@@ -612,6 +756,9 @@ export class SyncVfsClient {
  *   spawnPipeline?: (stages: string[][], cwd: string) => Promise<number>,
  *   spawnRedirect?: (argv: string[], redirs: Array<{fd:number,op:number,path:string}>, cwd: string) => Promise<number>,
  *   spawnCapture?: (argv: string[], cwd: string) => Promise<Uint8Array|null>,
+ *   forkRun?: (block: Uint8Array, bg: number) => Promise<number>,
+ *   forkCapture?: (block: Uint8Array) => Promise<{captured: Uint8Array, status: number}|null>,
+ *   forkPipeline?: (blocks: Uint8Array[], bg: number) => Promise<number>,
  * }} [opts]  stdin chunk reader + spawn/pipeline/redirect/capture callbacks.
  *   `cwd` is ash's live working directory (#143) — it changes on `cd`, so the
  *   applet runs against the right directory instead of a hardcoded /Home.
@@ -629,6 +776,9 @@ export function createServicer(sab, vfs, opts = {}) {
   const doSpawnPipeline = opts.spawnPipeline;
   const doSpawnRedirect = opts.spawnRedirect;
   const doSpawnCapture = opts.spawnCapture;
+  const doForkRun = opts.forkRun;
+  const doForkCapture = opts.forkCapture;
+  const doForkPipeline = opts.forkPipeline;
   let stdinBuf = /** @type {Uint8Array} */ (new Uint8Array(0)); // leftover from a chunk > size
   let stdinEof = false;
 
@@ -763,6 +913,60 @@ export function createServicer(sab, vfs, opts = {}) {
             }
           }
           encodeSpawnCaptureResult(v, captured);
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return;
+        }
+        case OP.FORK_RUN: {
+          // M6 (#106 item 1): run a serialized forkshell block in a fresh
+          // sh.wasm child. The worker is parked in Atomics.wait while the
+          // child runs (foreground) — or woken immediately for bg=1.
+          const { block, bg } = decodeFork(v);
+          let forkExitCode = -1;
+          if (doForkRun) {
+            try {
+              forkExitCode = await doForkRun(block, bg);
+            } catch {
+              forkExitCode = -1;
+            }
+          }
+          encodeSpawnResult(v, forkExitCode);
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return;
+        }
+        case OP.FORK_CAPTURE: {
+          // M6: $(shell-code) — run the block in a child shell, capture its
+          // stdout into the SAB data region, report its exit status.
+          const { block: capBlock } = decodeFork(v);
+          let forkCaptured = null;
+          if (doForkCapture) {
+            try {
+              forkCaptured = await doForkCapture(capBlock);
+            } catch {
+              forkCaptured = null;
+            }
+          }
+          encodeForkCaptureResult(
+            v,
+            forkCaptured ? { captured: forkCaptured.captured, status: forkCaptured.status } : null,
+          );
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return;
+        }
+        case OP.FORK_PIPELINE: {
+          // M6b: pipeline of forkshell stages, host-piped (see forkPipeline).
+          const { blocks, bg: plBg } = decodeForkPipeline(v);
+          let plExitCode = -1;
+          if (doForkPipeline) {
+            try {
+              plExitCode = await doForkPipeline(blocks, plBg);
+            } catch {
+              plExitCode = -1;
+            }
+          }
+          encodeSpawnResult(v, plExitCode);
           Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
           Atomics.notify(v.ctrl, I_TURN);
           return;

@@ -38,7 +38,7 @@ self.addEventListener("unhandledrejection", (e) => {
 });
 
 self.onmessage = (e) => {
-  const { module, sab, argv, env, cwd } = e.data;
+  const { module, sab, argv, env, cwd, forkBlock } = e.data;
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
   const stdinFd = new BlockingStdin((size) => client.readStdin(size));
 
@@ -77,6 +77,39 @@ self.onmessage = (e) => {
       const toWrite = Math.min(capturedBytes, outbufSize);
       new Uint8Array(wasmMemory.buffer, outbufPtr, toWrite).set(dataView.subarray(0, toWrite));
       return toWrite;
+    },
+    // ── cb forkshell (M6, #106 item 1) ──────────────────────────────────────
+    // fork_run / fork_capture hand ash's serialized forkshell block to the
+    // host, which runs it in a fresh sh.wasm child worker. fork_block is the
+    // CHILD side: it serves the block this worker was started with (carried
+    // in the start message — no futex round needed). len=0 probes the size.
+    fork_run(blockPtr, len, bg) {
+      if (!wasmMemory) return -1;
+      const block = new Uint8Array(wasmMemory.buffer, blockPtr, len).slice();
+      return client.forkRun(block, bg);
+    },
+    fork_capture(blockPtr, len, outbufPtr, outbufSize, statusPtr) {
+      if (!wasmMemory) return -1;
+      const block = new Uint8Array(wasmMemory.buffer, blockPtr, len).slice();
+      const result = client.forkCapture(block);
+      if (result.error) return -1;
+      const { capturedBytes, dataView, status } = result;
+      const toWrite = Math.min(capturedBytes, outbufSize);
+      new Uint8Array(wasmMemory.buffer, outbufPtr, toWrite).set(dataView.subarray(0, toWrite));
+      new DataView(wasmMemory.buffer).setInt32(statusPtr, status, true);
+      return toWrite;
+    },
+    fork_pipeline(bufPtr, len, bg) {
+      if (!wasmMemory) return -1;
+      const buf = new Uint8Array(wasmMemory.buffer, bufPtr, len).slice();
+      return client.forkPipeline(buf, bg);
+    },
+    fork_block(bufPtr, len) {
+      if (!forkBlock) return -1;
+      if (len === 0) return forkBlock.length;
+      if (!wasmMemory || len < forkBlock.length) return -1;
+      new Uint8Array(wasmMemory.buffer, bufPtr, forkBlock.length).set(forkBlock);
+      return forkBlock.length;
     },
   };
 

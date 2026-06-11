@@ -1,0 +1,67 @@
+# Builds vendor/linux-wasm/vmlinux.wasm via build.sh kernel — restoring the
+# patched-LLVM toolchain from the `linux-wasm-toolchain` release cache (#129)
+# — and commits the artifact back to the dispatching branch. Exists because
+# cloud sessions have no gh/GITHUB_TOKEN path to the toolchain cache (the git
+# proxy only speaks git protocol), so the only way a session can rebuild the
+# kernel without a ~2h local LLVM compile is to have CI do it (~20 min).
+#
+# Manual dispatch only. `drop_patches` (space-separated prefixes, e.g. "0005")
+# deletes matching vendor/linux-wasm/patches/<prefix>* before the build — for
+# A/B diagnosis kernels (used to prove #118's stack-overflow root cause by
+# building the 4K-stack kernel with the stack-end canary). Such variant
+# artifacts are committed with a clearly-marked message; restore the real one
+# with `git checkout <fix-build-sha> -- vendor/linux-wasm/vmlinux.wasm`.
+name: linux-wasm kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      drop_patches:
+        description: "space-separated patch prefixes to DELETE before building (variant/diagnosis builds)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git clang lld cmake ninja-build flex bison \
+            bc cpio zstd gzip xz-utils python3 rsync
+
+      - name: Drop patches (variant builds only)
+        if: ${{ inputs.drop_patches != '' }}
+        run: |
+          for p in ${{ inputs.drop_patches }}; do
+            rm -v vendor/linux-wasm/patches/"$p"*.patch
+          done
+
+      - name: Build the kernel (toolchain from release cache)
+        run: vendor/linux-wasm/build.sh kernel
+        env:
+          LW_WORK: ${{ runner.temp }}/lw
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Commit vmlinux.wasm to the dispatching branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -- vendor/linux-wasm/patches  # undo any drop_patches deletions
+          git add vendor/linux-wasm/vmlinux.wasm
+          if git diff --cached --quiet; then
+            echo "vmlinux.wasm unchanged — nothing to commit"; exit 0
+          fi
+          suffix=""
+          if [ -n "${{ inputs.drop_patches }}" ]; then
+            suffix=" [VARIANT: without patches ${{ inputs.drop_patches }} — diagnosis build, do not ship]"
+          fi
+          git commit -m "build(linux): vmlinux.wasm via CI kernel rebuild$suffix"
+          git push origin "HEAD:${{ github.ref_name }}"

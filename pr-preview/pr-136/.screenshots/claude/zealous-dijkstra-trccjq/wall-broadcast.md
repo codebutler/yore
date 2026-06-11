@@ -7,7 +7,7 @@ old image had no `/tmp` either — note the `can't open '/tmp/m'` error). In
 and the `wall` broadcast from the left terminal lands in the right one.
 **Area:** vendor/linux-wasm/ (patches/musl/0002-utmp-file-backed.patch, pc-init,
 initramfs.cpio.gz rebuild), scripts/linux-demo/wall.mjs
-**Used in:** branch `claude/zealous-dijkstra-trccjq` · commit 4490d962
+**Used in:** PR #136 · commit 4490d962
 **Captured:** 2026-06-11
 
 <table>

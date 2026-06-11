@@ -1,9 +1,10 @@
 // Scripts registry for the Buzz app. Owns the set of loaded scripts,
 // their VMs, and the lifecycle hooks the app calls (init on launch,
-// dispose on quit). Subscribes to every joined room once via
-// onAnyRoomEvent and fans inbound chat events out to every loaded
-// script's Wren VM through runtime.fire(), plus intercepts composer
-// /alias lines via maybeRunAlias().
+// dispose on quit), plus intercepts composer /alias lines via
+// maybeRunAlias(). Inbound chat events don't pass through here — rooms.js
+// emits them on the system bus (buzz.text / buzz.join / buzz.part) and
+// each script VM's stdlib Bus bridge delivers them straight to the
+// Chat.on handler closures.
 //
 // On init, ensures /Home/Library/Buzz/Scripts/ exists and seeds it
 // with starter scripts if empty; subsequent launches keep whatever
@@ -11,8 +12,7 @@
 // triggered by the menu in step 6 or programmatically.
 
 import * as vfs from "../../../vfs/index.js";
-import { loadScript, setEvent, clearEvent, setAlias, clearAlias } from "./runtime.js";
-import { onAnyRoomEvent } from "../rooms.js";
+import { loadScript } from "./runtime.js";
 import {
   append as consoleAppend,
   noteLoaded,
@@ -71,7 +71,6 @@ export async function setEnabled(name, enabled) {
 const scripts = new Map(); // filename -> ScriptInstance
 
 let initialized = false;
-let unsubRooms = null;
 
 export async function init() {
   if (initialized) return;
@@ -82,14 +81,9 @@ export async function init() {
   } catch (e) {
     console.error("[Buzz] script init failed:", e);
   }
-  unsubRooms = onAnyRoomEvent(handleRoomEvent);
 }
 
 export function dispose() {
-  if (unsubRooms) {
-    unsubRooms();
-    unsubRooms = null;
-  }
   for (const s of scripts.values()) {
     try {
       s.dispose();
@@ -164,57 +158,6 @@ async function scan() {
   }
 }
 
-// Map a rooms.js event onto a script event name. Returns null if the
-// event should not fire (own messages, non-join system events, etc.).
-function mapEvent(slug, event, data) {
-  if (event === "message") {
-    // Outbound own messages also emit "message" with fromSelf: true —
-    // skip those so a "Chat.on('text') { Chat.msg(...) }" handler can't
-    // trivially infinite-loop on itself. Matches mIRC convention.
-    if (data?.fromSelf) return null;
-    return {
-      kind: "text",
-      chan: slug,
-      nick: data?.screenName ?? "",
-      text: data?.body?.text ?? "",
-    };
-  }
-  if (event === "system" && data?.kind === "joined") {
-    return {
-      kind: "join",
-      chan: slug,
-      nick: data?.screenName ?? "",
-      text: "",
-    };
-  }
-  if (event === "system" && data?.kind === "left") {
-    return {
-      kind: "part",
-      chan: slug,
-      nick: data?.screenName ?? "",
-      text: "",
-    };
-  }
-  return null;
-}
-
-async function handleRoomEvent(slug, event, data) {
-  const evt = mapEvent(slug, event, data);
-  if (!evt) return;
-  setEvent(evt);
-  try {
-    for (const s of scripts.values()) {
-      try {
-        await s.fire(evt.kind);
-      } catch (e) {
-        console.error(`[Buzz] script ${s.name} fire(${evt.kind}) failed:`, e);
-      }
-    }
-  } finally {
-    clearEvent();
-  }
-}
-
 /**
  * Composer pre-send hook. If `text` looks like `/foo args` and any loaded
  * script claims `foo` as an alias, the first matching script runs and we
@@ -232,13 +175,10 @@ export async function maybeRunAlias(chan, text) {
     }
   }
   if (!script) return false;
-  setAlias({ chan, args: parsed.args });
   try {
-    await script.runAlias(parsed.name);
+    await script.runAlias(parsed.name, chan, parsed.args);
   } catch (e) {
     console.error(`[Buzz] alias /${parsed.name} failed:`, e);
-  } finally {
-    clearAlias();
   }
   return true;
 }

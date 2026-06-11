@@ -69,7 +69,10 @@ export function createBusBridge({
     const safe = sanitize(payload);
     // First stringify produces the JSON the Wren side will parse;
     // second stringify embeds it as a Wren-readable string literal.
-    return JSON.stringify(JSON.stringify(safe == null ? null : safe));
+    // Wren interpolates "%(...)" inside string literals, so a payload
+    // carrying user text like "%(Chat.me)" would compile-error (or
+    // inject) — escape every % with Wren's \% escape.
+    return JSON.stringify(JSON.stringify(safe == null ? null : safe)).replace(/%/g, "\\%");
   }
 
   function deliver(id, topic, payload) {

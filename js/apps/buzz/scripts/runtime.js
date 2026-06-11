@@ -1,11 +1,11 @@
 // Per-script Wren VM wrapper. loadScript(name, source) creates a fresh,
-// isolated VM, registers a host method table that the prelude calls into,
-// runs the prelude + user source, and returns a handle with fire() +
-// dispose(). Events are dispatched in two phases: the registry stashes
-// the current event in this module via setEvent(), then calls
-// script.fire("text") for each loaded script — the script's prelude
-// __fire walks its handler list and any block that reads Chat.chan /
-// Chat.nick / Chat.text picks up the stashed values via Host.call.
+// isolated VM with the pc stdlib (so scripts get JSON, VFS, Dialog, App,
+// Bus, … for free), registers the Buzz-specific "chat.*" host methods the
+// prelude calls into, runs the prelude + user source, and returns a handle
+// with runAlias() + dispose(). Chat events are NOT dispatched here — the
+// prelude's Chat.on subscribes via the stdlib Bus bridge to the buzz.*
+// topics rooms.js emits, and the bridge delivers each payload directly to
+// the handler closure inside the VM.
 
 import { createVM } from "../../../wren/index.js";
 import { current as currentIdentity } from "../../../identity.js";
@@ -38,31 +38,17 @@ function flashChannel(chan) {
   if (win) requestAttention(/** @type {HTMLElement} */ (win));
 }
 
-// "Current event" — the event currently being dispatched. Set by the
-// registry around each fire() call. All script VMs share this one slot
-// because the JS event loop is single-threaded and we drive one event
-// to completion across all subscribed scripts before moving on.
-let _currentEvent = null;
-
-export function setEvent(evt) {
-  _currentEvent = evt;
+// Embed a JS value as a Wren string literal carrying its JSON encoding
+// (the same double-stringify + \%-escape the bus bridge uses — Wren
+// interpolates %(...) inside string literals, and alias args are
+// user-typed text).
+function wrenJsonLiteral(value) {
+  return wrenStr(JSON.stringify(value));
 }
 
-export function clearEvent() {
-  _currentEvent = null;
-}
-
-// "Current alias" — set by the registry around each runAlias() call.
-// Carries the chan the user typed in and the parsed args; reads through
-// Chat.chan / Chat.arg / Chat.argCount Host.call getters.
-let _currentAlias = null;
-
-export function setAlias(a) {
-  _currentAlias = a;
-}
-
-export function clearAlias() {
-  _currentAlias = null;
+// Embed a JS string as a plain Wren string literal.
+function wrenStr(s) {
+  return JSON.stringify(s).replace(/%/g, "\\%");
 }
 
 /**
@@ -73,86 +59,71 @@ export async function loadScript(name, source) {
   const aliases = new Set();
   const sendTimes = []; // sliding window for shouldRateLimit
 
+  // Buzz-specific host methods, on the stdlib Host.callJSON envelope:
+  // each receives a JSON-encoded arg string and returns a JSON-encoded
+  // result string.
   const methods = {
-    msg: async (a) => {
-      const i = a.indexOf("\n");
-      if (i < 0) return "";
+    "chat.msg": async (json) => {
+      const { chan, text } = JSON.parse(json);
       if (shouldRateLimit(sendTimes)) {
         consoleAppend(name, "rate-limited (msg dropped)", true);
-        return "";
+        return "null";
       }
-      const chan = a.slice(0, i);
-      const text = a.slice(i + 1);
       try {
         await sendChatMessage(chan, text);
       } catch (e) {
         console.warn(`[script:${name}] msg failed:`, e);
       }
-      return "";
+      return "null";
     },
     // No real CTCP-ACTION wire format in our protocol; render as "* text"
     // (italic) so /me-style scripts look distinct. mIRC convention.
-    action: async (a) => {
-      const i = a.indexOf("\n");
-      if (i < 0) return "";
+    "chat.action": async (json) => {
+      const { chan, text } = JSON.parse(json);
       if (shouldRateLimit(sendTimes)) {
         consoleAppend(name, "rate-limited (action dropped)", true);
-        return "";
+        return "null";
       }
-      const chan = a.slice(0, i);
-      const text = a.slice(i + 1);
       try {
         await sendChatMessage(chan, "* " + text, { italic: true });
       } catch (e) {
         console.warn(`[script:${name}] action failed:`, e);
       }
-      return "";
+      return "null";
     },
     // Local-only line (mIRC /echo) — never hits the wire, so no rate limit.
-    echo: async (a) => {
-      const i = a.indexOf("\n");
-      if (i < 0) return "";
-      const chan = a.slice(0, i);
-      const text = a.slice(i + 1);
+    "chat.echo": async (json) => {
+      const { chan, text } = JSON.parse(json);
       try {
         await localEcho(chan, text);
       } catch (e) {
         console.warn(`[script:${name}] echo failed:`, e);
       }
-      return "";
+      return "null";
     },
-    beep: () => {
+    "chat.beep": () => {
       beep();
-      return "";
+      return "null";
     },
-    flash: (chan) => {
-      flashChannel(chan);
-      return "";
+    "chat.flash": (json) => {
+      flashChannel(JSON.parse(json));
+      return "null";
     },
-    random: (a) => {
-      const [lo, hi] = a.split("\n").map(Number);
+    "chat.random": (json) => {
+      const { lo, hi } = JSON.parse(json);
       const min = Math.min(lo, hi);
       const max = Math.max(lo, hi);
-      return String(min + Math.floor(Math.random() * (max - min + 1)));
+      return JSON.stringify(min + Math.floor(Math.random() * (max - min + 1)));
     },
-    print: (s) => {
-      consoleAppend(name, String(s));
-      return "";
+    "chat.registerAlias": (json) => {
+      aliases.add(JSON.parse(json));
+      return "null";
     },
-    registerAlias: (n) => {
-      aliases.add(n);
-      return "";
-    },
-    me: () => currentIdentity()?.screenName ?? "",
-    // chan reads from whichever dispatch slot is active (event or alias)
-    chan: () => _currentEvent?.chan ?? _currentAlias?.chan ?? "",
-    nick: () => _currentEvent?.nick ?? "",
-    text: () => _currentEvent?.text ?? "",
-    arg: (i) => _currentAlias?.args?.[Number(i)] ?? "",
-    argCount: () => String(_currentAlias?.args?.length ?? 0),
+    "chat.me": () => JSON.stringify(currentIdentity()?.screenName ?? ""),
   };
 
   const vm = await createVM({
+    stdlib: true,
     methods,
     write: (s) => {
       const trimmed = s.replace(/\n$/, "");
@@ -170,8 +141,8 @@ export async function loadScript(name, source) {
     name,
     vm,
     aliases,
-    fire: (event) => vm.interpret(`Chat.dispatch_("${event}")`),
-    runAlias: (aliasName) => vm.interpret(`Chat.runAlias_("${aliasName}")`),
+    runAlias: (aliasName, chan, args) =>
+      vm.interpret(`Chat.runAlias_(${wrenStr(aliasName)}, ${wrenJsonLiteral({ chan, args })})`),
     dispose: () => vm.dispose(),
   };
 }

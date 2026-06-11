@@ -26,4 +26,23 @@ export const manifest = {
       args: { pubkey: { type: "string" } },
     },
   },
+
+  // Chat events mirrored onto the bus by rooms.js (topics buzz.text /
+  // buzz.join / buzz.part). Buzz's own Chat.on prelude sugar and any
+  // stdlib script's Bus.on subscribe to these; declaring them here makes
+  // them app-owned so scripts can't forge them with Bus.emit.
+  events: {
+    text: {
+      description: "A chat message arrived in a joined room (own messages excluded).",
+      payload: { chan: "string", nick: "string", text: "string" },
+    },
+    join: {
+      description: "A peer joined a room.",
+      payload: { chan: "string", nick: "string", text: "string" },
+    },
+    part: {
+      description: "A peer left a room.",
+      payload: { chan: "string", nick: "string", text: "string" },
+    },
+  },
 };

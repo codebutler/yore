@@ -1,69 +1,76 @@
-// Wren prelude adopted into every script VM before user source runs.
-// Defines the Chat / Sys namespaces that scripts call into; each method
-// here is a thin wrapper around Host.call("name", arg) which routes to a
-// host-side dispatcher in runtime.js. Multi-field args are passed as
-// "\n"-separated strings (the bridge is one-string-in / one-string-out;
-// see js/wren/index.js).
+// Wren prelude adopted into every script VM after the pc stdlib and
+// before user source runs. Defines the Chat / Sys namespaces (the old
+// Win.flash moved to Chat.flash — the stdlib reserves Win for its
+// window-snapshot class);
+// Buzz-specific host methods use the stdlib's Host.callJSON convention
+// (dotted "chat.*" names, JSON-encoded args/results — see
+// js/wren/stdlib.js for the envelope).
 //
-// Event handlers (Chat.on) store blocks in a class-level list — JS has
-// no way to invoke a Wren closure directly, so dispatch stays Wren-side.
-// The host fires events by interpreting a snippet that calls
-// Chat.__fire("text"); the prelude walks its handler list and invokes
-// any block whose pattern matches the current channel (read via Host.call
-// from inside the block — mIRC's $chan / $nick / $text identifier style).
+// Chat.on(event) is sugar over Bus.on("buzz.<event>") — chat events are
+// emitted onto the system bus by rooms.js (buzz.text / buzz.join /
+// buzz.part, declared in manifest.js). The bus delivers the payload
+// straight to the handler closure, so the prelude stashes it in a
+// class-level field for the duration of the call and the classic
+// Chat.chan / Chat.nick / Chat.text identifier-style getters read from
+// there — no host round-trips, no JS-side current-event slot.
+//
+// Aliases have no Bus analogue: Chat.alias stores blocks in a class-level
+// map and the host runs one via Chat.runAlias_(name, payloadJson), with
+// the chan + parsed args carried in the payload.
 
 export const PRELUDE = `
 class Chat {
-  static msg(chan, text) { Host.call("msg", "%(chan)\n%(text)") }
-  static action(chan, text) { Host.call("action", "%(chan)\n%(text)") }
-  static echo(chan, text) { Host.call("echo", "%(chan)\n%(text)") }
+  static msg(chan, text) { Host.callJSON("chat.msg", {"chan": chan, "text": text}) }
+  static action(chan, text) { Host.callJSON("chat.action", {"chan": chan, "text": text}) }
+  static echo(chan, text) { Host.callJSON("chat.echo", {"chan": chan, "text": text}) }
+  static flash(chan) { Host.callJSON("chat.flash", chan) }
 
-  static on(event, fn) {
-    if (__h == null) __h = []
-    __h.add([event, "*", fn])
-  }
+  static on(event, fn) { Chat.on(event, "*", fn) }
   static on(event, pattern, fn) {
-    if (__h == null) __h = []
-    __h.add([event, pattern, fn])
+    Bus.on("buzz.%(event)") {|e|
+      if (pattern == "*" || pattern == e["chan"]) {
+        __e = e
+        fn.call()
+        __e = null
+      }
+    }
   }
 
   static alias(name, fn) {
     if (__a == null) __a = {}
     __a[name] = fn
-    Host.call("registerAlias", name)
+    Host.callJSON("chat.registerAlias", name)
   }
 
-  static me { Host.call("me", "") }
-  static chan { Host.call("chan", "") }
-  static nick { Host.call("nick", "") }
-  static text { Host.call("text", "") }
-  static arg(i) { Host.call("arg", i.toString) }
-  static argCount { Num.fromString(Host.call("argCount", "")) }
-
-  static dispatch_(event) {
-    if (__h == null) return
-    var here = Chat.chan
-    for (h in __h) {
-      if (h[0] == event && (h[1] == "*" || h[1] == here)) {
-        h[2].call()
-      }
-    }
+  static me { Host.callJSON("chat.me") }
+  static chan {
+    if (__e != null) return __e["chan"]
+    if (__alias != null) return __alias["chan"]
+    return ""
   }
+  static nick { __e == null ? "" : __e["nick"] }
+  static text { __e == null ? "" : __e["text"] }
+  static arg(i) {
+    if (__alias == null) return ""
+    var args = __alias["args"]
+    return i < args.count ? args[i] : ""
+  }
+  static argCount { __alias == null ? 0 : __alias["args"].count }
 
-  static runAlias_(name) {
+  static runAlias_(name, payloadJson) {
     if (__a == null) return
     var fn = __a[name]
-    if (fn != null) fn.call()
+    if (fn == null) return
+    __e = null
+    __alias = JSON.parse(payloadJson)
+    fn.call()
+    __alias = null
   }
 }
 
 class Sys {
-  static print(s) { Host.call("print", s.toString) }
-  static random(lo, hi) { Num.fromString(Host.call("random", "%(lo)\n%(hi)")) }
-  static beep() { Host.call("beep", "") }
-}
-
-class Win {
-  static flash(chan) { Host.call("flash", chan) }
+  static print(s) { System.print(s) }
+  static random(lo, hi) { Host.callJSON("chat.random", {"lo": lo, "hi": hi}) }
+  static beep() { Host.callJSON("chat.beep") }
 }
 `;

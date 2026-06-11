@@ -106,6 +106,17 @@ test("bus emit on a subscribed topic queues a vm.interpret call", async () => {
   expect(interpretCalls[0]).toContain('\\"path\\":\\"/Home/foo.txt\\"');
 });
 
+test("payload % is escaped so Wren string interpolation can't fire", async () => {
+  const { bridge, bus, interpretCalls } = makeBridge();
+  bridge.on("vfs.itemAdded", 7);
+  bus.emit("vfs.itemAdded", { text: "hi %(Chat.me) 100%" });
+  await new Promise((r) => setTimeout(r, 0));
+  expect(interpretCalls).toHaveLength(1);
+  // Every % must arrive escaped as \% so Wren can't interpolate.
+  expect(interpretCalls[0]).not.toMatch(/[^\\]%/);
+  expect(interpretCalls[0]).toContain("\\%(Chat.me) 100\\%");
+});
+
 test("re-using the same id replaces the prior subscription", () => {
   const { bridge, bus } = makeBridge();
   bridge.on("window.opened", 1);

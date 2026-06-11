@@ -15,10 +15,13 @@ const enc = new TextEncoder();
 // ── Streaming OSC scanner ──────────────────────────────────────────────────
 // Parse OSC sequences out of a byte stream that may split a single sequence
 // across write() chunks: ESC ] <code> ; <payload> (BEL | ESC \). Calls
-// handler(code, payload) for each completed OSC — `code` is the leading numeric
-// arg as a string ("0","2","7","8","10","11","52",…) and `payload` is
-// everything after the first ";" (UTF-8 decoded). Returns a stateful scan(bytes)
-// closure; one per terminal so the cross-chunk state doesn't bleed between tabs.
+// handler(code, payload, terminator) for each completed OSC — `code` is the
+// leading numeric arg as a string ("0","2","7","8","10","11","52",…),
+// `payload` is everything after the first ";" (UTF-8 decoded; "" when the OSC
+// has no ";" at all, e.g. a bare `OSC 104`), and `terminator` is the BEL or
+// ST ("\x07" / "\x1b\\") that ended it — query responses echo the requester's
+// form. Returns a stateful scan(bytes) closure; one per terminal so the
+// cross-chunk state doesn't bleed between tabs.
 //
 // `onBell` (optional) fires for each BEL byte OUTSIDE an OSC sequence — i.e. a
 // real audible bell, not the BEL that terminates an OSC. The ghostty wrapper
@@ -28,10 +31,11 @@ const enc = new TextEncoder();
 export function createOscScanner(handler, onBell) {
   let state = 0; // 0 normal · 1 after ESC · 2 in payload · 3 ESC inside payload (maybe ST)
   let buf = [];
-  const flush = () => {
+  const flush = (terminator) => {
     const s = new TextDecoder().decode(new Uint8Array(buf));
     const i = s.indexOf(";");
-    if (i >= 0) handler(s.slice(0, i), s.slice(i + 1));
+    if (i >= 0) handler(s.slice(0, i), s.slice(i + 1), terminator);
+    else if (s) handler(s, "", terminator);
     buf = [];
   };
   return function scan(bytes) {
@@ -46,14 +50,14 @@ export function createOscScanner(handler, onBell) {
       } else if (state === 2) {
         if (b === 0x07) {
           // BEL terminates
-          flush();
+          flush("\x07");
           state = 0;
         } else if (b === 0x1b)
           state = 3; // maybe ST (ESC \)
         else if (buf.length < 8192) buf.push(b); // cap guards a runaway/binary payload
       } else if (b === 0x5c) {
         // ESC \ = ST terminates
-        flush();
+        flush("\x1b\\");
         state = 0;
       } else state = 2; // lone ESC mid-OSC: ignore it, keep collecting
     }

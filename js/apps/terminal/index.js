@@ -192,6 +192,21 @@ function wireTerminal(win, root, sessionFactory) {
       cycle(-1);
       return false;
     }
+    // Jump to previous/next prompt (OSC 133 marks from the shell).
+    if (mod && (e.code === "ArrowUp" || e.code === "ArrowDown")) {
+      const r = state.tabs.get(state.activeId)?.renderer;
+      const ms = r?.marks?.() ?? [];
+      if (ms.length) {
+        e.preventDefault();
+        const { top } = r.viewport();
+        const target =
+          e.code === "ArrowUp"
+            ? [...ms].reverse().find((m) => m.line < top)
+            : ms.find((m) => m.line > top);
+        if (target) r.scrollToAbsLine(target.line);
+        return false;
+      }
+    }
     return true;
   }
 
@@ -278,6 +293,35 @@ function wireTerminal(win, root, sessionFactory) {
     });
     // OSC 8: a hyperlink was clicked → open it on the desktop.
     renderer.onLink?.((url) => openTerminalLink(url));
+    // OSC 133 prompt marks → the gutter overlay: one dot per visible prompt,
+    // tinted by the command's exit status; clicking a dot scrolls that prompt
+    // to the top. Hidden until the first mark arrives, so sessions whose shell
+    // doesn't emit 133 (ash, custom Linux) never show a gutter.
+    const gutter = document.createElement("div");
+    gutter.className = "term-gutter";
+    gutter.style.display = "none";
+    screen.appendChild(gutter);
+    const drawGutter = () => {
+      const ms = renderer.marks?.() ?? [];
+      gutter.replaceChildren();
+      if (!ms.length) return;
+      const { top, rows, cellHeight } = renderer.viewport();
+      if (!cellHeight) return;
+      gutter.style.display = "block";
+      for (const m of ms) {
+        const row = m.line - top;
+        if (row < 0 || row >= rows) continue;
+        const dot = document.createElement("button");
+        dot.className = "term-mark" + (m.exit ? " is-failed" : m.running ? " is-running" : "");
+        dot.style.top = `${Math.round(row * cellHeight + (cellHeight - 7) / 2)}px`;
+        tooltip(dot, m.running ? "Running…" : m.exit === undefined ? "Prompt" : `Exit ${m.exit}`);
+        dot.addEventListener("click", () => renderer.scrollToAbsLine(m.line));
+        gutter.appendChild(dot);
+      }
+    };
+    renderer.onMarksChanged?.(drawGutter);
+    renderer.onViewportChange?.(drawGutter);
+    renderer.onResize(() => requestAnimationFrame(drawGutter)); // cellHeight changed
 
     // Show the new pane before opening the renderer so it lays out with real
     // dims (open + fit on a display:none element gives a 0×0 grid).

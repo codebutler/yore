@@ -105,6 +105,12 @@ export async function createShell(opts) {
     lastCwd = c;
     output.write(enc.encode(`\x1b]7;file://${c.split("/").map(encodeURIComponent).join("/")}\x07`));
   };
+  // OSC 133 shell-integration marks (FinalTerm/iTerm2): A = a prompt is about
+  // to be drawn, C = the command's output starts, D;<status> = it finished.
+  // The terminal renders them as a prompt-mark gutter (exit status at a
+  // glance) and uses them for jump-to-prompt navigation. Interactive loop
+  // only — headless runLine() output stays clean.
+  const mark = (m) => output.write(enc.encode(`\x1b]133;${m}\x07`));
 
   // Live winsize getter handed to spawned externals via ctx (#119): reads the
   // scope vars (kept current by resize() below) so a full-screen TUI's
@@ -220,13 +226,16 @@ export async function createShell(opts) {
       atPrompt = true;
       setTitle(titleForCwd(scope.cwd)); // cwd may have changed via cd last round
       reportCwd(scope.cwd);
+      mark("A"); // prompt mark — emitted just before rl.read() draws the prompt
       const line = await rl.read();
       if (line === null || !running) break; // ^D / stop()
       atPrompt = false;
       const name = line.trim().split(/\s+/)[0]; // leading word → title while it runs
       if (name) setTitle(name);
       cmdStdin = kernel.pipe();
-      await execLine(line, cmdStdin);
+      mark("C"); // command output starts
+      const status = await execLine(line, cmdStdin);
+      mark(`D;${status ?? scope.status ?? 0}`); // command finished + exit status
       cmdStdin = null;
       if (scope.exitRequested) break;
     }

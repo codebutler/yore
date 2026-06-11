@@ -31,26 +31,11 @@ import {
   encodeMouse,
   mouseTrackingMode,
 } from "./term-protocol.js";
+import { ANSI_KEYS, createDynamicColors } from "./term-colors.js";
+import { createPromptMarks, parseOsc133 } from "./term-marks.js";
+import { currentTheme, onThemeChange } from "./term-theme.js";
 
 const enc = new TextEncoder();
-
-// Same dark, OS-flavored theme as the xterm renderer so the two are visually
-// consistent (theming off the desktop tokens is a shared follow-up).
-const THEME = {
-  background: "#14161a",
-  foreground: "#d6dae0",
-  cursor: "#7fd1b9",
-  selectionBackground: "#33405a",
-  black: "#14161a",
-  brightBlack: "#5a626e",
-  red: "#e06c75",
-  green: "#98c379",
-  yellow: "#e5c07b",
-  blue: "#61afef",
-  magenta: "#c678dd",
-  cyan: "#56b6c2",
-  white: "#d6dae0",
-};
 
 let initPromise = null;
 function ensureInit() {
@@ -73,19 +58,100 @@ function ensureInit() {
  *   onNotify: (cb: (n: { title?: string, body?: string }) => void) => () => void,
  *   onLink: (cb: (url: string) => void) => () => void,
  *   onKey: (cb: (e: KeyboardEvent) => boolean) => void,
+ *   marks: () => { line: number, exit: number | undefined, running: boolean }[],
+ *   onMarksChanged: (cb: () => void) => () => void,
+ *   viewport: () => { top: number, rows: number, cellHeight: number },
+ *   onViewportChange: (cb: () => void) => () => void,
+ *   scrollToAbsLine: (line: number) => void,
  *   dispose: () => void,
  * }>}
  */
 export async function createGhosttyRenderer() {
   await ensureInit();
 
+  const initialTheme = currentTheme();
   const term = new Terminal({
     fontFamily: "'VT323', monospace",
     fontSize: 17,
     cursorBlink: true,
-    theme: THEME,
+    theme: initialTheme,
     scrollback: 2000,
   });
+
+  // Dynamic colors (OSC 10/11/12, 4/104, 110-112). ghostty-vt.wasm drops
+  // these outright (built without the allocator they need), so the wrapper
+  // owns them: term-colors.js tracks program overrides over the token-derived
+  // base and answers queries. Applying needs two pieces, because the wasm
+  // RGB-resolves every cell's colors against the CONSTRUCTION-time config —
+  // there is no runtime config-update export, so resolved cells would keep
+  // their old colors forever:
+  //   1. term.renderer.setTheme(merged) — the row/canvas background, cursor,
+  //      and selection colors the Canvas renderer reads live.
+  //   2. a draw-time remap on the renderer's rgbToCSS: a resolved cell color
+  //      equal to one of the construction theme's colors (default bg/fg or an
+  //      ANSI-16 slot) is substituted with the current merged theme's color
+  //      for that slot. (A cell SGR-set to the exact same RGB as a theme slot
+  //      remaps too — accepted edge.)
+  // plus a forced full redraw so every visible row repaints through the
+  // remap. (§6.1 of docs/terminal.md.)
+  let liveTheme = initialTheme;
+  const remapKeys = new Map(); // "r,g,b" of the construction theme -> theme key
+  for (const k of ["background", "foreground", ...ANSI_KEYS]) {
+    const h = initialTheme[k];
+    if (h) {
+      const rgb = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(",");
+      if (!remapKeys.has(rgb)) remapKeys.set(rgb, k);
+    }
+  }
+  const installColorRemap = (r) => {
+    if (r.__cbColorRemap) return;
+    r.__cbColorRemap = true;
+    const orig = r.rgbToCSS.bind(r);
+    r.rgbToCSS = (R, G, B) => {
+      const key = remapKeys.get(`${R},${G},${B}`);
+      return (key && liveTheme[key]) || orig(R, G, B);
+    };
+  };
+  const fullRedraw = () => {
+    const r = /** @type {any} */ (term).renderer;
+    if (r) r.lastViewportY = -1; // render loop treats a viewport delta as "redraw all"
+  };
+  const colors = createDynamicColors({
+    getBase: currentTheme,
+    apply: (theme) => {
+      liveTheme = theme;
+      const r = /** @type {any} */ (term).renderer;
+      if (r) {
+        installColorRemap(r);
+        r.setTheme(theme);
+        fullRedraw();
+      } else term.options.theme = theme; // before open(): plain option set
+    },
+    respond: (s) => emitData(enc.encode(s)),
+  });
+  // Desktop light/dark flip → re-merge program overrides over the new base.
+  const offTheme = onThemeChange(() => colors.reapply());
+
+  // OSC 133 prompt marks (FinalTerm/iTerm2 shell integration): the scanner
+  // queues them during the chunk scan, and they resolve to buffer lines after
+  // term.write() lands the same chunk — ghostty's write is synchronous, and
+  // the shell emits 133;A immediately before the prompt text in the same
+  // flush, so the post-write cursor row IS the prompt row.
+  const marks = createPromptMarks();
+  /** @type {{kind:string, status?:number}[]} */
+  let pendingMarks = [];
+  const flushMarks = () => {
+    if (!pendingMarks.length) return;
+    const queued = pendingMarks;
+    pendingMarks = [];
+    const buf = /** @type {any} */ (term).buffer?.active;
+    if (!buf || buf.type === "alternate") return; // no marks on the alt screen
+    for (const m of queued) {
+      if (m.kind === "prompt") marks.prompt(term.getScrollbackLength() + buf.cursorY);
+      else if (m.kind === "start") marks.commandStart();
+      else marks.commandEnd(m.status ?? 0);
+    }
+  };
 
   // The v1 session emits bare \n (no ONLCR through the pty), which staircases
   // unless converted to \r\n. ghostty-web HAS a convertEol option, but it only
@@ -144,8 +210,12 @@ export async function createGhosttyRenderer() {
   // ring it constantly. The scanner knows OSC state and only reports real BELs.
   const kittyNotify = createKittyNotifications((n) => fire(notifyCbs, n));
   const scanOsc = createOscScanner(
-    (code, payload) => {
-      if (code === "0" || code === "2") fire(titleCbs, payload);
+    (code, payload, terminator) => {
+      if (colors.handle(code, payload, terminator)) return; // 10/11/12, 4/104, 110-112
+      if (code === "133") {
+        const m = parseOsc133(payload);
+        if (m) pendingMarks.push(m); // resolved post-write (see flushMarks)
+      } else if (code === "0" || code === "2") fire(titleCbs, payload);
       else if (code === "7") fire(cwdCbs, pathFromOsc7(payload));
       else if (code === "52") {
         const text = textFromOsc52(payload);
@@ -241,7 +311,8 @@ export async function createGhosttyRenderer() {
   return {
     write: (bytes) => {
       scanOsc(bytes);
-      term.write(convertEol(bytes));
+      term.write(convertEol(bytes)); // synchronous — wasm parses before return
+      flushMarks();
     },
     onData: subscribe(dataCbs),
     onResize: (cb) => {
@@ -275,7 +346,31 @@ export async function createGhosttyRenderer() {
     // xterm convention (true = pass through, false = swallow our shortcut), so
     // flip the result here — otherwise ghostty swallows every keystroke.
     onKey: (cb) => term.attachCustomKeyEventHandler((e) => !cb(e)),
+    // OSC 133 prompt marks + the viewport geometry the gutter overlay needs.
+    // Lines are absolute buffer coordinates (scrollback + screen row);
+    // ghostty's viewportY counts UP from the live bottom, so the top visible
+    // line is scrollbackLength - viewportY.
+    marks: () => marks.list(),
+    onMarksChanged: (cb) => marks.onChange(cb),
+    viewport: () => {
+      const canvas = host?.querySelector("canvas");
+      const h = canvas ? canvas.getBoundingClientRect().height : 0;
+      return {
+        top: term.getScrollbackLength() - term.getViewportY(),
+        rows: term.rows,
+        cellHeight: term.rows ? h / term.rows : 0,
+      };
+    },
+    onViewportChange: (cb) => {
+      const d = term.onScroll(() => cb());
+      return () => d.dispose();
+    },
+    scrollToAbsLine: (line) => {
+      const sb = term.getScrollbackLength();
+      term.scrollToLine(Math.max(0, Math.min(sb, sb - line)));
+    },
     dispose: () => {
+      offTheme();
       document.removeEventListener("mouseup", onMouseUp, true);
       // Detach host listeners too: closing the window removes it from the
       // DOM AFTER the app disposes us, which fires a blur on the focused

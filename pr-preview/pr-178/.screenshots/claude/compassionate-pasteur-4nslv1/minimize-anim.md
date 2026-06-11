@@ -2,7 +2,7 @@
 
 **Shows:** A mid-minimize frame (~120ms in) of the Calc window. Before (main): contents faded to blank, frame still at rest. After (v2 backport): the whole window — titlebar + body visible — scales non-uniformly toward its task button.
 **Area:** js/window-actions.js (animateToTarget / animateFromTarget)
-**Used in:** PR #TBD · commit TBD
+**Used in:** PR #178 · commit 7befc688
 **Captured:** 2026-06-11
 
 <table>

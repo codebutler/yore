@@ -1,5 +1,0 @@
-{
-  "packages": ["xz-decompress"],
-  "expects": ["XzReadableStream"],
-  "tsNoCheck": true
-}

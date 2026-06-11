@@ -22,7 +22,6 @@
     "@trystero-p2p/nostr": "0.24.0",
     "@trystero-p2p/core": "0.24.0",
     "@noble/secp256k1": "3.1.0",
-    "xz-decompress": "0.2.3",
     "y-protocols": "1.0.7",
     "yjs": "13.6.30",
     "jspdf": "2.5.2",

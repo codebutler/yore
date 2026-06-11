@@ -22,8 +22,6 @@ vendor/bun.lock
 # Isolated workspaces for subagent-driven development.
 .worktrees/
 
-# Generated binary cache for the substitute-http e2e (regenerated each run)
-scripts/linux-demo/nixcache/served/
 # linux-wasm rebuild workspace (vendor/linux-wasm/build.sh's default LW_WORK):
 # LLVM + kernel + userspace trees — only the committed artifacts are vendored.
 vendor/linux-wasm/.build/

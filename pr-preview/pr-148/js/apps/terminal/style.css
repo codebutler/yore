@@ -1,0 +1,135 @@
+/* Terminal app — a tab strip over a stack of xterm renderer panes. Adopted
+   into the window's shadow root (mountWindow `styles`); xterm.css is adopted
+   alongside so the .xterm DOM xterm.open() creates inside the shadow is
+   styled. */
+.cb-body-inner {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Tab bar ─────────────────────────────────────────────────────────── */
+.term-tabbar {
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  background: #0e1013;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.term-tabs {
+  flex: 1 1 auto;
+  min-width: 0; /* let the strip scroll instead of pushing out the + button */
+}
+
+/* The tabs render dark-on-dark to match the terminal body, not the OS chrome. */
+.term-tabs cb-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 10px;
+  color: rgb(214 218 224 / 0.55);
+  border-right: 1px solid rgb(255 255 255 / 0.06);
+}
+.term-tabs cb-tab:hover {
+  color: rgb(214 218 224 / 0.85);
+  background: rgb(255 255 255 / 0.04);
+}
+.term-tabs cb-tab[active] {
+  color: #d6dae0;
+  background: #14161a;
+}
+
+.term-tab-glyph {
+  font-size: 13px;
+  opacity: 0.7;
+}
+.term-tab-label {
+  font-size: 15px;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.term-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  cursor: var(--cursor-pointer);
+}
+.term-tab-close:hover {
+  opacity: 1;
+  background: rgb(255 255 255 / 0.12);
+}
+.term-tab-close .px-icon {
+  font-size: 12px;
+}
+
+.term-newtab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  border: 0;
+  border-left: 1px solid rgb(255 255 255 / 0.06);
+  background: transparent;
+  color: rgb(214 218 224 / 0.6);
+  cursor: var(--cursor-pointer);
+}
+.term-newtab:hover {
+  color: #d6dae0;
+  background: rgb(255 255 255 / 0.06);
+}
+.term-newtab .px-icon {
+  font-size: 15px;
+}
+
+/* ── Panes ───────────────────────────────────────────────────────────── */
+.term-panes {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #14161a;
+}
+
+.term-screen {
+  position: absolute;
+  inset: 0;
+  background: #14161a;
+}
+
+/* Visual bell: a brief overlay flash on BEL (paired with a system beep). */
+.term-screen.term-bell-flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(214 218 224 / 0.22);
+  pointer-events: none;
+  animation: term-bell 0.12s ease-out;
+}
+@keyframes term-bell {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* xterm sizes itself to the container; make sure it truly fills. */
+.term-screen .xterm,
+.term-screen .xterm-viewport,
+.term-screen .xterm-screen {
+  width: 100%;
+  height: 100%;
+}

@@ -38,13 +38,15 @@ self.addEventListener("unhandledrejection", (e) => {
 });
 
 self.onmessage = (e) => {
-  const { module, sab, argv, env, cwd, forkBlock, blockingStdout } = e.data;
+  const { module, sab, argv, env, cwd, forkBlock, blockingStdout, tty } = e.data;
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
   const stdinFd = new BlockingStdin((size) => client.readStdin(size));
   // Fork children write stdout through the futex (OP.WRITE_STDOUT) so the
   // job layer can suspend them at their next write (^Z, #180) and apply
   // backpressure; the root shell keeps the non-blocking postMessage path.
-  const stdoutFd = blockingStdout ? new BlockingStdout((b) => client.writeStdout(b)) : undefined;
+  const stdoutFd = blockingStdout
+    ? new BlockingStdout((b) => client.writeStdout(b), tty !== false)
+    : undefined;
 
   // The cb import module. cb.spawn / cb.spawn_pipeline / cb.spawn_redirect /
   // cb.spawn_capture read their buffers from wasm linear memory (captured via

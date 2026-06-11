@@ -16,6 +16,11 @@
 //
 //   App.tell(id, verb)              — call any verb declared by the app
 //   App.tell(id, verb, args)        OR any Standard Suite verb above
+//   App.tell(id, verb, args, opts)  — opts: {"timeout": ms} races the verb
+//                                     against a timer; aborts the fiber
+//                                     with TIMEOUT on expiry. No JS-side
+//                                     cancellation — the call still runs
+//                                     to completion; the fiber wakes early.
 //
 // `App.tell` calls the named method on the app's instance (back-compat
 // with existing intent methods like Mail.openCompose, Buzz.openIm).
@@ -103,6 +108,11 @@ class App {
     Ensure.string(id, "id")
     Ensure.string(verb, "verb")
     return App.invoke_("app.tell", {"app": id, "verb": verb, "args": args})
+  }
+  static tell(id, verb, args, opts) {
+    Ensure.string(id, "id")
+    Ensure.string(verb, "verb")
+    return App.invoke_("app.tell", {"app": id, "verb": verb, "args": args, "opts": opts})
   }
 }
 

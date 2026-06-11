@@ -40,7 +40,7 @@ die() { printf '\033[1;31m[cbcpp]\033[0m %s\n' "$*" >&2; exit 1; }
 # a blanket --import-undefined hid unresolved libc++ symbols as imports that
 # then failed at instantiate (SIGILL in-guest).
 ALLOW="$HERE/.allow-undefined.txt"
-{ echo __wasm_abort; for n in 0 1 2 3 4 5 6; do echo "__wasm_syscall_$n"; done; } > "$ALLOW"
+{ echo __wasm_abort; echo __cpp_exception; echo logAPIs; for n in 0 1 2 3 4 5 6; do echo "__wasm_syscall_$n"; done; } > "$ALLOW"
 
 "$REAL_LLVM/clang++" \
   --target=wasm32-unknown-unknown -fPIC \
@@ -76,7 +76,7 @@ def uleb(b, i):
         x=b[i]; i+=1; r|=(x&0x7f)<<s; s+=7
         if not x&0x80: return r,i
 i=8; bad=[]
-allowed = {'memory','__indirect_function_table','__stack_pointer','__memory_base','__table_base','__wasm_abort'}
+allowed = {'memory','__indirect_function_table','__stack_pointer','__memory_base','__table_base','__wasm_abort','__cpp_exception','logAPIs'}
 while i<len(data):
     sid=data[i]; i+=1
     size,i=uleb(data,i)

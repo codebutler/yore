@@ -133,6 +133,17 @@ test("bell discrimination holds across chunk splits mid-OSC", () => {
   expect(bells).toBe(1);
 });
 
+test("scanner reports the terminator (BEL vs ST) and semicolon-less OSCs", () => {
+  const oscs = [];
+  const scan = createOscScanner((code, payload, term) => oscs.push([code, payload, term]));
+  scan(bytes("\x1b]11;?\x07\x1b]10;?\x1b\\\x1b]104\x07"));
+  expect(oscs).toEqual([
+    ["11", "?", "\x07"],
+    ["10", "?", "\x1b\\"],
+    ["104", "", "\x07"], // bare OSC 104 (reset whole palette) still delivered
+  ]);
+});
+
 test("ST-terminated OSC plus bare BEL", () => {
   const oscs = [];
   let bells = 0;

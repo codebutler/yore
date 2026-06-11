@@ -12,6 +12,7 @@ import {
   list as vfsList,
   isWritablePath,
   isUserReadOnly,
+  isEjectable,
 } from "./vfs/index.js";
 import { showProperties } from "./properties-window.js";
 import { creatableFiles } from "./app-registry.js";
@@ -224,9 +225,23 @@ export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
         }
       : null;
 
+  // "Eject" — mounted removable volumes (ISO images) only. The volume
+  // root folder is the ejectable thing; entries inside it are not.
+  const ejectItem = isEjectable(entry.path)
+    ? {
+        label: "Eject",
+        icon: "px-eject",
+        action: async () => {
+          const { ejectIso } = await import("./vfs/iso-mount.js");
+          ejectIso(entry.path);
+        },
+      }
+    : null;
+
   const items = [
     { label: "Open", action: () => onOpen?.(entry) },
     ...(runItem ? [runItem] : []),
+    ...(ejectItem ? [ejectItem] : []),
     ...(openWithItem ? [openWithItem] : []),
     { label: "Quick Look", action: () => openQuickLook(entry) },
     { separator: true },

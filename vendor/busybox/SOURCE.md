@@ -173,6 +173,14 @@ instance. The state of play:
   ash's init was extended to trust the `PWD` env var if it is absolute (the WASI
   preopened-fd stat check always failed), and to call `chdir(p)` before
   `setpwd(p, 0)` so wasi-libc's internal `__wasilibc_cwd` stays in sync.
+- **Work now (M4c, #143)** — **`cd` propagates to spawned externals**. Every
+  `cb_spawn*` buffer now begins with a leading NUL-terminated **cwd** field that
+  `cb_spawn.c` fills from `getcwd()` (kept current by the `cd` builtin's own
+  `chdir()`). The host decodes it and runs the applet with that `cwd`/`env.PWD`,
+  so after `cd /Home/Documents` a bare `ls`, a relative `cat foo`, a relative
+  redirect `> out.txt`, and pipelines all resolve against the right directory
+  instead of the old hardcoded `/Home`. Only `cb_spawn.c` changed, so `sh.wasm`
+  was rebuilt; `busybox.wasm` (no `cb_spawn.o`) stays byte-identical.
 - **Inherently limited** — **fork-without-exec**: `$(echo …)` and other
   `$(builtin)`, `(subshells)` running shell code, and shell functions in `$()`.
   These run *shell* code in a child sharing parent memory; wasm can't do that

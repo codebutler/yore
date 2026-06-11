@@ -21,9 +21,9 @@ self.onmessage = (e) => {
 };
 
 // Build the pipeline buffer format that cb_spawn_pipeline.c would produce:
-//   [int32 LE nstages]
+//   [NUL-terminated cwd] (#143) [int32 LE nstages]
 //   for each stage: [int32 LE argc] [NUL-terminated arg0] [NUL-terminated arg1] ...
-function makePipelineBuf(stages) {
+function makePipelineBuf(stages, cwd = "/Home") {
   const parts = [];
 
   function le32(n) {
@@ -43,6 +43,7 @@ function makePipelineBuf(stages) {
     return b;
   }
 
+  parts.push(nulStr(cwd)); // leading cwd field (#143)
   parts.push(le32(stages.length));
   for (const argv of stages) {
     parts.push(le32(argv.length));
@@ -64,7 +65,7 @@ function runScenario() {
     ["ls", "/Home"],
     ["grep", "foo"],
   ];
-  const buf = makePipelineBuf(stages);
+  const buf = makePipelineBuf(stages, "/Home/Documents");
   const exitCode = client.spawnPipeline(buf, stages.length);
   return { exitCode, stages };
 }

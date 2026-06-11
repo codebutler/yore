@@ -80,9 +80,10 @@ describe("futex codec (pure, no worker)", () => {
 describe("OP.SPAWN codec (pure, no worker)", () => {
   const mkViews = (dataBytes = 4096) => viewsOf(new ArrayBuffer(DATA_OFFSET + dataBytes));
 
-  // Build a NUL-separated argbuf the same way cb_spawn.c does
-  function makeArgbuf(...args) {
-    const chunks = args.map((a) => new TextEncoder().encode(a + "\0"));
+  // Build a buffer the same way cb_spawn.c does: a leading NUL-terminated cwd
+  // (#143) followed by the NUL-separated argv strings.
+  function makeArgbuf(cwd, ...args) {
+    const chunks = [cwd, ...args].map((a) => new TextEncoder().encode(a + "\0"));
     const total = chunks.reduce((n, c) => n + c.length, 0);
     const buf = new Uint8Array(total);
     let off = 0;
@@ -93,14 +94,15 @@ describe("OP.SPAWN codec (pure, no worker)", () => {
     return buf;
   }
 
-  test("encodeSpawn / decodeSpawn round-trips argv", () => {
+  test("encodeSpawn / decodeSpawn round-trips argv + cwd", () => {
     const v = mkViews();
     const args = ["ls", "-la", "/Home"];
-    const argbuf = makeArgbuf(...args);
+    const argbuf = makeArgbuf("/Home/Documents", ...args);
     encodeSpawn(v, argbuf, args.length);
     expect(v.ctrl[0 + 1]).toBe(OP.SPAWN); // I_OP slot
-    const { argv } = decodeSpawn(v);
+    const { argv, cwd } = decodeSpawn(v);
     expect(argv).toEqual(args);
+    expect(cwd).toBe("/Home/Documents");
   });
 
   test("encodeSpawnResult / decodeSpawnResult round-trips exit code", () => {
@@ -125,9 +127,11 @@ describe("OP.SPAWN end-to-end (servicer + Worker + SAB)", () => {
     const sab = createSab(64 * 1024);
     const mem = MemVfs.from({ Home: { "a.txt": "hello" } });
     let spawnedArgv = null;
+    let spawnedCwd = null;
     const servicer = createServicer(sab, toAsyncVfs(mem), {
-      spawn: async (argv) => {
+      spawn: async (argv, cwd) => {
         spawnedArgv = argv;
+        spawnedCwd = cwd;
         return 42; // mock exit code
       },
     });
@@ -154,6 +158,7 @@ describe("OP.SPAWN end-to-end (servicer + Worker + SAB)", () => {
     expect(result.exitCode).toBe(42);
     expect(result.argv).toEqual(["grep", "-r", "pattern", "/Home"]);
     expect(spawnedArgv).toEqual(["grep", "-r", "pattern", "/Home"]);
+    expect(spawnedCwd).toBe("/Home/Documents");
   }, 10000);
 });
 
@@ -161,8 +166,9 @@ describe("OP.SPAWN_PIPELINE codec (pure, no worker)", () => {
   const mkViews = (dataBytes = 65536) => viewsOf(new ArrayBuffer(DATA_OFFSET + dataBytes));
 
   // Build the pipeline buffer format that cb_spawn_pipeline.c produces:
-  //   [int32 LE nstages] [stage0: int32 LE argc, NUL-sep args] [stage1: ...] ...
-  function makePipelineBuf(stages) {
+  //   [NUL-terminated cwd] (#143) [int32 LE nstages]
+  //   [stage0: int32 LE argc, NUL-sep args] [stage1: ...] ...
+  function makePipelineBuf(stages, cwd = "/Home") {
     const parts = [];
     function le32(n) {
       const b = new Uint8Array(4);
@@ -179,6 +185,7 @@ describe("OP.SPAWN_PIPELINE codec (pure, no worker)", () => {
       b[s.length] = 0;
       return b;
     }
+    parts.push(nulStr(cwd)); // leading cwd field
     parts.push(le32(stages.length));
     for (const argv of stages) {
       parts.push(le32(argv.length));
@@ -194,17 +201,18 @@ describe("OP.SPAWN_PIPELINE codec (pure, no worker)", () => {
     return buf;
   }
 
-  test("encodeSpawnPipeline / decodeSpawnPipeline round-trips 2-stage pipeline", () => {
+  test("encodeSpawnPipeline / decodeSpawnPipeline round-trips 2-stage pipeline + cwd", () => {
     const v = mkViews();
     const stages = [
       ["ls", "-la", "/Home"],
       ["grep", "foo"],
     ];
-    const buf = makePipelineBuf(stages);
+    const buf = makePipelineBuf(stages, "/Home/Documents");
     encodeSpawnPipeline(v, buf, stages.length);
     expect(v.ctrl[1]).toBe(OP.SPAWN_PIPELINE); // I_OP slot
-    const { stages: decoded } = decodeSpawnPipeline(v);
+    const { stages: decoded, cwd } = decodeSpawnPipeline(v);
     expect(decoded).toEqual(stages);
+    expect(cwd).toBe("/Home/Documents");
   });
 
   test("encodeSpawnPipeline / decodeSpawnPipeline round-trips 3-stage pipeline", () => {
@@ -240,9 +248,11 @@ describe("OP.SPAWN_PIPELINE end-to-end (servicer + Worker + SAB)", () => {
       remove: async () => {},
     };
     let spawnedStages = null;
+    let spawnedCwd = null;
     const servicer = createServicer(sab, mem, {
-      spawnPipeline: async (stages) => {
+      spawnPipeline: async (stages, cwd) => {
         spawnedStages = stages;
+        spawnedCwd = cwd;
         return 7; // mock exit code from last stage
       },
     });
@@ -275,6 +285,7 @@ describe("OP.SPAWN_PIPELINE end-to-end (servicer + Worker + SAB)", () => {
       ["ls", "/Home"],
       ["grep", "foo"],
     ]);
+    expect(spawnedCwd).toBe("/Home/Documents");
   }, 10000);
 });
 

@@ -8,7 +8,11 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-11 (+ #118 root-caused & fixed: 4K kernel-stack
+> **Last updated:** 2026-06-11 (#139 Gate 0.1 in progress: `build.sh cxx`
+> builds the guest C++ runtime — libunwind + libc++abi + libc++ static/PIC for
+> `wasm32-linux-musl`, wasm EH — and `linux-wasm-cbcpp.yml` builds + commits
+> `cbcpp.wasm` from a token-less session; in-guest proof is
+> `scripts/linux-demo/exec-cpp.mjs`) · (+ #118 root-caused & fixed: 4K kernel-stack
 > overflow → `patches/0005` 16K stacks + stack-end canary) · added the
 > **Known guest gaps** section + the **`scripts/linux-audit/` syscall-arity
 > audit** and **`applet-sweep.mjs`** runtime detector (#137); the audit found a
@@ -231,6 +235,17 @@ let CI do the build:
   restore the shippable artifact with
   `git checkout <real-build-sha> -- vendor/linux-wasm/vmlinux.wasm`.
 - `workflow_dispatch` is also wired for a human to run it from the Actions UI.
+- The same pattern extends to other expensive artifacts: pushing the workflow
+  file itself from a session works (the git proxy accepts
+  `.github/workflows/**`), so a session can add a path-filtered build-and-
+  commit-back workflow for new artifact kinds.
+  `.github/workflows/linux-wasm-cbcpp.yml` (#139 Gate 0.1) is the first:
+  push to `scripts/linux-demo/cbcpp/{cbcpp.cpp,build.sh}` or
+  `vendor/linux-wasm/build.sh` on a `claude/**` branch → CI restores the
+  cached toolchain, runs `build.sh cxx` (libunwind + libc++abi + libc++ for
+  `wasm32-linux-musl`, from a depth-1 fetch of the pinned LLVM source — the
+  release cache holds only the install tree), builds `cbcpp.wasm`, and
+  commits it back to the branch.
 
 This is a workaround for the session-environment limitation, not the preferred
 loop — when a toolchain restore *can* run locally (token present), a direct

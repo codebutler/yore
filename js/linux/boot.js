@@ -33,10 +33,18 @@ import { withCtlDevice } from "./ctl-mount.js";
 export const HVC_CONSOLES = 8;
 
 // maxcpus=1: a terminal needs no SMP parallelism, and single-CPU sidesteps the
-// linux-wasm secondary-CPU bringup fragility. NOTE: this does NOT fix the
-// intermittent do_exit-in-interrupt panic ("Aiee, killing interrupt handler!",
-// ~1% per command exit) — a pre-existing linux-wasm bug independent of CPU count
-// (same rate at maxcpus 1 and 3). Tracked in #108.
+// linux-wasm secondary-CPU bringup fragility. Paired with patches/0004 (which
+// pins every user task to the boot CPU and never hot-plugs a CPU on demand) the
+// guest runs strictly on CPU0 — which fixes the #108 "Aiee, killing interrupt
+// handler!" panic for realistic use. #108 is really a memory-corruption race:
+// under heavy *concurrent* child-reaping the kernel leaves a wild pid->numbers
+// [].ns pointer, and dereferencing it (free_pid) faults; on the wasm arch that
+// in-kernel fault is reported via irqentry_nmi_enter()+make_task_dead() as the
+// panic. The old affinity code cpu_device_up()'d a fresh CPU per concurrent user
+// task (even at maxcpus=1), so busy multi-terminal sessions ran truly parallel
+// and corrupted often; pinning to one CPU removes that. A residual remains only
+// under synthetic extreme load (8 terminals all in tight fork loops) — tracked
+// in #118; far outside real terminal use.
 const DEFAULT_CMDLINE =
   "maxcpus=1 root=/dev/ram0 rootfstype=ramfs init=/init console=hvc console=ttyS0";
 
@@ -55,6 +63,7 @@ const dec = new TextDecoder();
  *   consoleCount?: number,            // hvc consoles to expose (default HVC_CONSOLES)
  *   onLog?: (text: string) => void,   // host/diagnostic log sink
  *   ctl?: object,                     // /Ctl device seams (open/clipboard/notify); omit to skip the mount
+ *   nixStore?: any,                   // a read-only /nix store VFS (createNixStore); registered as the `nix` 9P export (Phase E/N1)
  * }} opts
  * @returns {Promise<{
  *   consoleCount: number,
@@ -101,7 +110,11 @@ export async function bootLinux(opts) {
 
   // 9P transport: ring + server, serviced on this thread (real VFS lives here).
   const ring = Ring.create(8, 65536);
-  const transport = createNinePTransport({ ring, server: createNinePServer({ vfs }) });
+  // Register the user VFS at the root aname; add the /nix store as a second
+  // export when provided (Phase E/N1 — the guest mounts it at /nix via aname=nix,
+  // sharing this one ring; the server isolates the two mounts by connection id).
+  const exports = opts.nixStore ? { "/": vfs, nix: opts.nixStore } : { "/": vfs };
+  const transport = createNinePTransport({ ring, server: createNinePServer({ exports }) });
   transport.run(); // Atomics.waitAsync server loop; self-driving, resolves on stop()
 
   const workerUrl = new URL("../../vendor/linux-wasm/runtime/kernel-worker.js", import.meta.url);

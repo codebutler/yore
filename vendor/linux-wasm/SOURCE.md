@@ -37,19 +37,51 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
 
 - **`patches/0001-9p-trans_cb.patch`** — `net/9p/trans_cb.c`, a `p9_trans_module`
   named `cb` whose `.request()` calls one Wasm host import,
-  `wasm_driver_9p_request(tc, tc_size, rc, rc_cap)` (plus its `Kconfig`/`Makefile`
-  wiring, `CONFIG_NET_9P_CB`). The blocking + the real 9P work happen on the JS
-  side — exactly like the in-tree console driver `drivers/tty/hvc/hvc_wasm.c`
-  (`wasm_driver_hvc_get`). The JS half lives in `js/linux/ninep/`:
-  `host-call.js` (the import → `ring.clientRequest`), `transport.js` + `ring.js`
-  (the SAB ring + 9P-server worker loop), `server.js` (9P2000.L ↔ `vfs.*`).
+  `wasm_driver_9p_request(cid, tc, tc_size, rc, rc_cap)` (plus its `Kconfig`/`Makefile`
+  wiring, `CONFIG_NET_9P_CB`). Each mount is its own `p9_client`; `.create()` tags it
+  with a unique connection id (`cid`, held in the transport-private `client->trans`)
+  passed on every request, so several mounts sharing the one ring get isolated
+  per-connection 9P state on the JS side (Phase E/N1 — `/mnt/pc` + `/nix`). The
+  blocking + the real 9P work happen on the JS side — exactly like the in-tree
+  console driver `drivers/tty/hvc/hvc_wasm.c` (`wasm_driver_hvc_get`). The JS half
+  lives in `js/linux/ninep/`: `host-call.js` (the import → `ring.clientRequest`),
+  `transport.js` + `ring.js` (the SAB ring — request slots carry the `cid` — + the
+  9P-server worker loop), `server.js` (9P2000.L ↔ `vfs.*`, keyed per-connection so
+  fid spaces don't collide across mounts).
 - **`patches/0002-hvc-wasm-multi-console.patch`** — multi-tty (§13.1): forwards
   the hvc framework's `vtermno` to the `wasm_driver_hvc_put/get` host imports and
   `hvc_alloc`s `HVC_WASM_NR_CONSOLES` (8) lines, so several terminals share one
   kernel — one `/dev/hvcN` per window. hvc0 stays the boot console.
+- **`patches/0003-hvc-wasm-winsize.patch`** — TIOCSWINSZ: the hvc driver polls a
+  `wasm_driver_hvc_winsize(vtermno)` host import and `__hvc_resize`s the tty, so
+  the guest tracks each terminal window's size (`set_winsize` in the runtime
+  writes a per-console winsize SAB).
+- **`patches/0004-wasm-pin-user-tasks-single-cpu.patch`** — fixes the #108 panic
+  for realistic use. `arch/wasm`'s `user_task_set_affinity()` used to spread each
+  user task onto its own CPU, `cpu_device_up()`ing a fresh one on demand — so even
+  `maxcpus=1` fanned out to many real-parallel CPUs under a few busy shells, and
+  the resulting concurrent child-reaping corrupted a `pid` struct (wild
+  `numbers[].ns`) → in-kernel fault → `irqentry_nmi_enter()`+`make_task_dead()` →
+  "Aiee, killing interrupt handler!" panic. This patch pins every user task to the
+  boot CPU and drops the hot-plug, so the guest runs strictly single-CPU (the
+  well-exercised cooperative mode). A terminal needs no SMP parallelism. (A deep
+  residual reap race under synthetic extreme load — 8 terminals all hammering —
+  remains; tracked in our issue #118, not upstreamed.)
+- **`patches/musl-0001-clone-varargs-tls-ctid.patch`** — fixes musl's
+  `clone()`/`__clone()` wrappers (the linux-wasm musl patch added them because
+  wasm can't call variadic asm): the variadic tail `(parent_tid, tls, child_tid)`
+  was only consumed under `CLONE_CHILD_SETTID`, so pthread_create's flag set
+  (`CLONE_SETTLS|CLONE_CHILD_CLEARTID`) silently dropped tls+ctid — every
+  pthread ran with TP=0 (its exit `exit(0)`'d the whole process via
+  `__pthread_exit`'s lone-thread check) and joins never woke (NULL ctid = no
+  CLEARTID futex wake). Now consumed positionally, gated on the flags that
+  reference each position. Applied idempotently by `build.sh` after
+  `fetch-musl`; rebuilding musl rebuilds the sysroot `libc.a` AND BusyBox/the
+  initramfs.
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
-  shells. (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them
+  shells, plus `CONFIG_FILE_LOCKING` (flock/fcntl — sqlite et al; off in the base
+  tinyconfig). (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them
   for reference.)
 - **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
   over 9P (`trans=cb`), writes an `/etc/inittab` respawning a shell on each
@@ -67,7 +99,10 @@ driver support).
 
 ## Verified
 
-Building the committed artifacts (2026-06-09) confirmed end-to-end:
+Building the committed artifacts (2026-06-10; `vmlinux.wasm` rebuilt for the
+`patches/0004` single-CPU pin, the `patches/0001` per-connection `cid`, and
+`CONFIG_FILE_LOCKING`; `initramfs.cpio.gz` + the musl sysroot rebuilt for
+`patches/musl-0001`) confirmed end-to-end:
 
 - the patched LLVM 18 builds from source;
 - `net/9p/trans_cb.o` **compiles** against the real Linux 7.0 9P API and is a

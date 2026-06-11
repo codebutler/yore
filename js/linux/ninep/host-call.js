@@ -2,7 +2,11 @@
 // (docs/linux.md §9). This implements the single Wasm host import that the
 // kernel side calls:
 //
-//   long wasm_driver_9p_request(const u8 *tc, u32 tc_size, u8 *rc, u32 rc_cap)
+//   long wasm_driver_9p_request(u32 cid, const u8 *tc, u32 tc_size, u8 *rc, u32 rc_cap)
+//
+// `cid` is the connection id trans_cb assigns each p9_client (one per guest
+// mount); it rides the ring slot so the JS 9P server keeps per-connection state
+// (msize + fid namespace) when several mounts share this one ring (Phase E/N1).
 //
 // It runs on a kernel *task-worker* (the same thread that issued the syscall),
 // so it is allowed to block. It:
@@ -24,20 +28,20 @@ const EIO = -5; // -EIO: transport failure (ring full, copy error, …)
 /**
  * Build the wasm_driver_9p_request import bound to a kernel memory + ring.
  *
- * @param {{ memory: { buffer: ArrayBufferLike }, ring: { clientRequest(frame: Uint8Array): Uint8Array } }} opts
+ * @param {{ memory: { buffer: ArrayBufferLike }, ring: { clientRequest(frame: Uint8Array, cid?: number): Uint8Array } }} opts
  *   - memory: the kernel's WebAssembly.Memory (its `.buffer` is re-read on every
  *     access because a concurrent task-worker may grow it while we're blocked).
  *   - ring: a Ring (js/linux/ninep/ring.js) over the shared 9P transport SAB.
- * @returns {(tc: number, tc_size: number, rc: number, rc_cap: number) => number}
+ * @returns {(cid: number, tc: number, tc_size: number, rc: number, rc_cap: number) => number}
  */
 export function makeWasm9pRequest({ memory, ring }) {
-  return function wasm_driver_9p_request(tc, tc_size, rc, rc_cap) {
+  return function wasm_driver_9p_request(cid, tc, tc_size, rc, rc_cap) {
     let reply;
     try {
       // Copy the request frame out BEFORE blocking: clientRequest may park
       // this worker, and a grow() on another worker would detach this view.
       const frame = new Uint8Array(memory.buffer, tc, tc_size).slice();
-      reply = ring.clientRequest(frame);
+      reply = ring.clientRequest(frame, cid);
     } catch {
       return EIO;
     }

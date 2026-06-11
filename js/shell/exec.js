@@ -231,13 +231,27 @@ async function execCommand(node, ctx, io) {
     return ctx.scope.status;
   }
 
+  const explicitAssigns = Object.fromEntries(assignKV);
+  const env = /** @type {Record<string, string>} */ (childEnv(ctx.scope, explicitAssigns));
+  // A full-screen TUI (vi) reads its size live via ctx.winsize (#119); strip
+  // the auto-exported COLUMNS/LINES from ITS env only — BusyBox prefers the
+  // env over a successful ioctl(TIOCGWINSZ), which would pin the launch-time
+  // size and break resize-mid-edit reflow. An EXPLICIT command-line assignment
+  // (`COLUMNS=40 vi f`) survives: that override semantic is exactly why
+  // BusyBox's wh_helper prefers env, so honor it. Ordinary commands (ls) keep
+  // the env — it's their only width source under WASI.
+  if (ctx.tty?.isFullscreen?.(argv)) {
+    if (!("COLUMNS" in explicitAssigns)) delete env.COLUMNS;
+    if (!("LINES" in explicitAssigns)) delete env.LINES;
+  }
   const proc = ctx.kernel.spawn({
     argv,
-    env: childEnv(ctx.scope, Object.fromEntries(assignKV)),
+    env,
     cwd: ctx.scope.cwd,
     stdin: io.stdin,
     stdout: io.stdout,
     stderr: io.stderr,
+    winsize: ctx.winsize, // live tty size getter for full-screen TUIs (#119)
   });
   // A full-screen TUI (vi) takes over the terminal: ask the tty to switch the
   // shell's foreground input to raw passthrough (byte-for-byte, no ^C/^D

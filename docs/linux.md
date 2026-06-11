@@ -10,7 +10,16 @@
 >
 > **Last updated:** 2026-06-10 · **landed:** the #74 V2 vertical slice
 > (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
-> (#105) + **TIOCSWINSZ** resize (stacked) · **verified headless** in Chromium.
+> (#105) + **TIOCSWINSZ** resize (stacked) + the **#108 fix for realistic use**
+> (kernel `patches/0004` forces single-CPU; an extreme-concurrency residual stays
+> tracked in #118) + **Phase C done** (a non-BusyBox program, built from C via the
+> `wasm32-linux-musl` recipe, runs from the 9P VFS) + **Phase E/N1 done** —
+> multi-mount 9P (per-connection `cid` from `trans_cb` through the ring to a
+> per-connection server) + a read-only content-addressed `/nix` store; a program
+> runs from `/nix/store` over 9P (concurrent with `/mnt/pc`), verified headless
+> (`exec-prog-nix.mjs`) + **N2 gates open** — pthreads work (musl clone-varargs
+> fix) and POSIX file locking works on ramfs + 9P (`CONFIG_FILE_LOCKING` +
+> server `Tlock`/`Tgetlock`), `threads.mjs` · **verified headless** in Chromium.
 
 ## What it is
 
@@ -35,11 +44,11 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 
 | Phase | Goal | State | Notes |
 |---|---|---|---|
-| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Runs `maxcpus=1` (single CPU). **Known issue:** an intermittent kernel panic on process exit (#108), independent of CPU count. |
+| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU), which **fixes the #108 panic for realistic use** (single shell + up to 6 busy terminals clean); a deep concurrent-reap race remains only under synthetic extreme load (8 terminals all in tight loops), tracked in #118. |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/pc/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (`scripts/linux-demo/writes.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
-| **C** | Host-instantiated `exec` (`cb_exec`) | ⬜ | Only the BusyBox applets baked into the initramfs run. Running an arbitrary program `.wasm` on a fresh worker is not built yet. Prereq for Nix. |
+| **C** | Host-instantiated `exec` (`cb_exec`) | ✅ | Done. `fs/binfmt_wasm.c` + the host bridge instantiate *any* PIC-wasm (dylink.0); the 9P server reports VFS files executable. Verified **end-to-end with a non-BusyBox program** — `cbhello`, built from C via the `wasm32-linux-musl` recipe (`scripts/linux-demo/cbhello/build.sh`) and exec'd from the 9P VFS (`exec-prog.mjs`). The reusable build recipe seeds Phase E's stdenv. |
 | **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). |
-| **E** | Nix ladder (N0→N4) | ⬜ | Source-based package manager targeting wasm + a prebuilt binary cache mirrored into the VFS. Depends on C. The build-time `wasm32-linux-wasm` nixpkgs `stdenv` is the genuinely novel piece. |
+| **E** | Nix ladder (N0→N4) | 🟡 | **N0 ✅ N1 ✅** — a read-only content-addressed `/nix` store mounts beside `/mnt/pc` (multi-mount 9P by per-connection `cid`) and a program runs from its store path (`exec-prog-nix.mjs`). **N2 feasibility gates open** (`threads.mjs`): pthreads work (musl clone-varargs fix) + POSIX file locking works on ramfs/9P (`CONFIG_FILE_LOCKING` + `Tlock`). Remaining: build nix's C++ closure for `wasm32-linux-musl` (the genuinely novel `stdenv` piece) — toolchain work, no known kernel walls. |
 
 **Dependency:** #72 (cross-origin isolation → `SharedArrayBuffer`) — satisfied
 (dev-server sends COOP/COEP; GitHub Pages gets it via `coi-serviceworker.js`).
@@ -75,11 +84,12 @@ VFS inodes** so they're stable across rename.
 | File | Role |
 |---|---|
 | `protocol.js` | Schema-driven 9P2000.L wire codec (encode/decode). Pure, dependency-free — no standalone JS 9P lib exists, so we wrote one. |
-| `server.js` | `createNinePServer({ vfs })` — one handler per message → a plain `vfs.*` call; inode→qid interning; honors `O_TRUNC` on `Tlopen`. No app-specific special-casing. |
+| `server.js` | `createNinePServer({ vfs })` (or `{ exports: { "/": vfs, nix: storeVfs } }`) — one handler per message → a plain `vfs.*` call; inode→qid interning; honors `O_TRUNC` on `Tlopen`. **Multi-connection** (Phase E/N1): `handle(bytes, cid)` keys per-connection state (negotiated msize + fid namespace) by a connection id, and `Tattach` selects a backend by `aname` — so several guest mounts (`/mnt/pc`, `/nix`) share one `trans_cb` ring without colliding fids or clobbering msize. `cid` defaults to 0 (single mount = today's behavior). Byte-range locks (`Tlock`/`Tgetlock`) always grant / report no conflict — v9fs arbitrates locks locally first, so with one client per export that's correct (sqlite needs this; v9fs emulates `flock` as a whole-file POSIX lock). No app-specific special-casing. |
 | `mem-vfs.js` | In-memory implementation of the async typed-record VFS API, so the request path runs headless under `bun test`. |
-| `ring.js` | The SAB ABI both sides pin: a doorbell + N request/reply slots; the client frees a slot only after reading its reply. |
-| `transport.js` | The 9P-server loop. `serviceOnce()` drains slots and dispatches `server.handle()`; `run()` sleeps on the doorbell via `Atomics.waitAsync`. |
-| `host-call.js` | `wasm_driver_9p_request` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest` (blocking the task-worker), copies the reply back (grow-safe). |
+| `ring.js` | The SAB ABI both sides pin: a doorbell + N request/reply slots; the client frees a slot only after reading its reply. Each request slot also carries a `cid` word (connection id = which guest mount) so the server can isolate per-mount state (Phase E/N1). |
+| `transport.js` | The 9P-server loop. `serviceOnce()` drains slots and dispatches `server.handle(bytes, cid)` (cid read from the slot); `run()` sleeps on the doorbell via `Atomics.waitAsync`. |
+| `host-call.js` | `wasm_driver_9p_request(cid, …)` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest(frame, cid)` (blocking the task-worker), copies the reply back (grow-safe). `cid` is the per-mount id `trans_cb` assigns. |
+| `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. Registered as `boot.js`'s `nix` 9P export (`opts.nixStore`) and **verified e2e** (`scripts/linux-demo/exec-prog-nix.mjs`: mount at `/nix`, run `cbhello` from its store path, concurrent with `/mnt/pc`). The `pc-init` boot-time `/nix` mount is the remaining polish; OPFS persistence is an N2.5 concern, once substitution writes store paths. |
 
 ### Desktop bridge — `js/vfs/backends/ctl-device.js`
 A synthetic "device" VFS backend (Plan 9 control-file style): **read generates,
@@ -162,9 +172,9 @@ LLVM 18 + kernel build, like `vendor/doom`/`vendor/wren`). See
   kernel, opens three hvc consoles, and asserts each shell is independent (a
   distinct marker + `tty` per console shows only in its own console). PR #105's
   desktop screenshots show two Linux terminals (`/dev/hvc0` + `/dev/hvc1`) on one
-  kernel. An intermittent `do_exit`-in-interrupt panic (#108) hits ~1% per command
-  exit, **independent of CPU count** (same at `maxcpus` 1 and 3) — a pre-existing
-  linux-wasm bug, not a multi-tty regression.
+  kernel. The "Aiee, killing interrupt handler!" panic (#108) is **fixed for
+  realistic use** by `patches/0004` (force single-CPU); a residual remains only
+  under synthetic extreme concurrency — see §1.
 - **/Ctl verified** — `js/linux/ctl-mount.test.js` (6 tests) locks the composite
   routing headless; in the live desktop, `echo calc > /mnt/pc/Ctl/open` opens Calc
   and `echo … > /mnt/pc/Ctl/notify` pops a toast (PR #105 screenshots).
@@ -176,26 +186,87 @@ LLVM 18 + kernel build, like `vendor/doom`/`vendor/wren`). See
 
 In rough dependency order.
 
-### 1. Intermittent `do_exit` panic (#108)
-The kernel occasionally panics on **process exit** — `do_exit()` in interrupt
-context → "Aiee, killing interrupt handler!", ~1% per fork/exec'd command. It's a
-pre-existing linux-wasm bug, **independent of CPU count** (same rate at
-`maxcpus=1` and `maxcpus=3`), so `boot.js`'s `maxcpus=1` (a single-CPU default)
-doesn't fix it. The real fix is upstream, in the wasm task-exit / interrupt
-accounting. Reload recovers. Tracked in #108.
+### `make_task_dead` "Aiee" panic (#108) — fixed for realistic use; residual tracked
+The kernel used to panic with **"Aiee, killing interrupt handler!"** during busy
+sessions. The real story (the old "`do_exit` in interrupt, independent of CPU
+count" framing was wrong):
+
+- **It's not a scheduling/IRQ-accounting bug.** The panic is `make_task_dead()`
+  (the oops/die path, *not* `do_exit()`) hitting its `in_interrupt()` guard,
+  because a **kernel-mode wasm trap** is reported through `arch/wasm`'s
+  `do_exception()` → `irqentry_nmi_enter()` (NMI context) → `make_task_dead()`.
+- **The trap is a memory-OOB while reaping an exited child:** `free_pid()` reads
+  a **wild `pid->numbers[].ns` pointer** (`__ns_ref_active_put` faults on it).
+  The `pid` is otherwise intact (refcount/level/nr sane) — a localized stray-write
+  into one field. So it's **pid-struct corruption during concurrent reaping**, in
+  Linux 7.0's bleeding-edge pid/namespace teardown.
+- **It scales with concurrent reaping, not `maxcpus`.** The old
+  `user_task_set_affinity()` `cpu_device_up()`'d a *fresh* CPU per concurrent user
+  task, so even `maxcpus=1` fanned out to many real-parallel CPUs under a few busy
+  shells. Reproduced at `maxcpus=1` with 6 concurrent `ls` loops; **never** with a
+  single shell (3000-iter churn is clean) — which is why the single-terminal
+  default looked safe and #108 was mis-filed as CPU-independent.
+
+**Fix — `patches/0004-wasm-pin-user-tasks-single-cpu.patch`:** pin every user task
+to the boot CPU and drop the on-demand `cpu_device_up()`, so the guest runs
+strictly on CPU0 (the well-exercised pre-SMP cooperative mode), removing the
+multi-CPU parallelism that drove the corruption. Verified: only CPU0 ever onlines
+(`nproc`=1) even under load; **single shell and up to 6 concurrently-busy
+terminals are now clean** (k=6 was ~1/2 panic → 0/4 after), and
+multitty / survives-close / 9P read all pass. A terminal needs no SMP parallelism.
+
+**Residual (tracked in #118):** the *synthetic extreme* of **8 terminals all
+running tight fork loops at once** still trips a broader form of the corruption
+(it surfaces at multiple sites, single-CPU — a targeted `free_pid` guard does
+*not* contain it: 4/5 still panicked). That's a deep concurrent-reap race in the
+upstream kernel; pc keeps it as a known limitation rather than carrying a
+corruption-masking band-aid. Far outside realistic terminal use.
 
 > `TIOCSWINSZ` resize **landed** (`patches/0003-hvc-wasm-winsize.patch`): the hvc
 > driver polls a host winsize call and `__hvc_resize`s the tty, so the guest
 > tracks the window size — `scripts/linux-demo/resize.mjs` PASS.
 
-### 2. Phase C — `cb_exec` (host-instantiated exec)
-The kernel exec hook + JS host bridge that `new WebAssembly.Instance(...)`s a
-program `.wasm` on a fresh worker importing the kernel's shared memory + syscall
-table (a *new* module, not modified code — wasm-legal). Unlocks running programs
-beyond the baked-in BusyBox image. Substantial kernel + host work; prereq for Nix.
+### 2. Phase C — host-instantiated `exec` — ✅ done
+`fs/binfmt_wasm.c` loads any position-independent wasm with a `dylink.0` MEMINFO
+section (mmaps the file via `vm_mmap`, parses meminfo) and `wasm_load_executable()`
+hands the bytes to the host, which `WebAssembly.instantiate()`s the module with
+the syscall imports on the task's worker. The 9P server reports VFS files
+executable (`0755` in `js/linux/ninep/server.js` `modeOf` — without it `MAY_EXEC`
+rejects every VFS file, since chmod is a no-op), so `vm_mmap` over `trans_cb`
+serves the program bytes and a program runs straight from `/mnt/pc`.
+
+**Verified end-to-end with a non-BusyBox program** (`scripts/linux-demo/exec-prog.mjs`):
+`cbhello` — built from `cbhello/cbhello.c` via the `wasm32-linux-musl`, `-fPIC
+-shared` (→ `dylink.0`) recipe in `cbhello/build.sh` — is seeded into the VFS and
+exec'd from `/mnt/pc/Home/cbhello`, printing its message and echoing argv (exit
+0). The recipe emits a module with crt1.o's `_start` + the `__wasm_syscall_N` /
+`memory` / table imports the host bridge wires (the same shape as `vendor/busybox`).
+(`scripts/linux-demo/exec.mjs` separately exec's a copied busybox from ramfs + VFS.)
+
+`cbhello/build.sh` is the **seed of Phase E's `stdenv`**: the reusable recipe that
+turns C into a runnable guest program. Phase E generalizes it into a package
+manager (deps, a store, substitution) — no further kernel/host work needed.
 
 ### 3. Phase E — the Nix ladder
-N0 (exec a wasm program) → N1 (seeded `/nix/store` over 9P) → N2 (Nix in-guest,
+
+**N2 feasibility gates — both open** (`scripts/linux-demo/threads.mjs` +
+`cbthreads/`): **pthreads work end-to-end** (create/join/return values/shared
+atomics) after the musl clone-varargs fix (`patches/musl-0001` — the wrapper
+only extracted tls/ctid for `CLONE_CHILD_SETTID`, so pthread_create's
+`CLONE_SETTLS|CLONE_CHILD_CLEARTID` got TP=0: `pthread_self()`=NULL made
+`__pthread_exit`'s lone-thread check `exit(0)` the whole process, and the NULL
+ctid meant joins never woke). **POSIX file locking works** on ramfs and the 9P
+mount (`CONFIG_FILE_LOCKING=y` + server `Tlock`/`Tgetlock`; v9fs emulates
+`flock` as a whole-file POSIX lock, so don't mix flock+fcntl on one 9P file).
+The remaining N2 work is building nix's C++ closure for `wasm32-linux-musl` —
+toolchain work, no known kernel/runtime walls. Note for that toolchain: user
+programs must define `main(int, char**)` — a `main(void)` signature takes a
+broken crt path (`__original_main`, no TLS init) and SIGILLs at startup.
+N0 (exec a wasm program — ✅ done, Phase C above) → N1 (seeded `/nix/store` over
+9P — ✅ done: multi-mount 9P by per-connection `cid` + a read-only content-addressed
+store VFS, verified e2e by `exec-prog-nix.mjs`; the only follow-up is baking the
+`/nix` mount into `pc-init` for a boot-time mount instead of the post-boot one the
+test issues) → N2 (Nix in-guest,
 offline) → N2.5 (substitute from a prebuilt, same-origin binary cache mirrored
 into the VFS — the everyday install path) → N3 (in-guest source build) → N4
 (optional open-web fetch). The hard novel piece is the build-time
@@ -221,14 +292,17 @@ the toolchain.
 
 Deferred:
 - [ ] **CI kernel-boot coverage** — the headless boot tests (`run` / `multitty` /
-  `resize` / `writes` / `ctl-e2e` / `survives-close`) need a browser and would be
-  **#108-flaky**, so a CI job is net-negative until #108 is fixed. They stay manual.
+  `resize` / `writes` / `ctl-e2e` / `survives-close`) need a browser. With the
+  #108 fix (`patches/0004`) realistic-load boots are now reliable, so these are
+  CI-viable; the only flaky case left is the synthetic 8-terminals-hammering
+  extreme (#108 residual), which CI shouldn't run. Still manual for now.
 
 ### Housekeeping
 - Track upstream `linux-wasm` `master`/`wasm-7.0`; the patches (`trans_cb`, hvc
-  multi-console, hvc winsize) are thin — upstreaming them is plausible (their
-  roadmap lists driver support), and the `do_exit` panic (#108) is worth an
-  upstream report.
+  multi-console, hvc winsize, single-CPU pin) are thin — upstreaming the first
+  three is plausible (their roadmap lists driver support). The residual
+  concurrent-reap pid corruption (after #108's fix) is tracked in **our** issue
+  #118, not filed upstream.
 - The merged stack branches (`claude/linux-9p-1…7`) are stale and can be deleted.
 
 ## Known limitations (PoC)
@@ -237,10 +311,12 @@ Deferred:
   *substitution* `$(cmd)`, subshells, and pipes-of-builtins fail with
   *"vfork() is not implemented yet, use clone() instead!"*. Direct fork+exec
   (`ls`, `cat`, `tty`, `uname`, external commands) works fine.
-- **Intermittent panic on command exit** — the kernel occasionally panics
-  (`do_exit` in interrupt context) on process exit, ~1% per command; reload
-  recovers. Pre-existing linux-wasm bug, independent of CPU count (#108).
-  `boot.js` runs `maxcpus=1` (single CPU; a terminal needs no SMP).
+- **Panic only under synthetic extreme concurrency** — fixed for realistic use
+  (`patches/0004` forces single-CPU; single shell + up to 6 busy terminals are
+  clean). A residual concurrent-reap pid-corruption race (surfaces as the
+  `make_task_dead` "Aiee" panic) still trips when ~8 terminals all run tight fork
+  loops simultaneously; reload recovers. Deep upstream kernel bug, tracked in #118
+  (see Remaining work §1).
 - **Console reuse** — closing a Linux window frees its hvc console back to a
   pool; reopening may land on a console whose shell carries prior state (the
   shell isn't reset). Fine for a PoC; revisit if it bites.

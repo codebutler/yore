@@ -53,12 +53,18 @@ PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun multitty.mjs   # SHOT=multitty.png
 ## More headless tests
 
 Same pattern (spawn `dev-server.py`, drive headless Chromium). Several boot the
-kernel, so they tolerate the intermittent #108 panic (exit 2 = re-run):
+kernel; the #108 panic is fixed for realistic use, so single-/light-load tests
+are reliable (the residual #118 only bites under ~8 hammering shells — these
+still exit 2 on a boot panic, re-run):
 
 - **`resize.mjs`** — TIOCSWINSZ: resize a console, assert `stty size` reflects it.
 - **`writes.mjs`** — Phase B: `echo`/`>>` into `/mnt/pc/Home/*` round-trips to the real VFS.
 - **`ctl-e2e.mjs`** (`ctlvfs.html`) — `/Ctl` over 9P: `open`/`notify`/`clipboard` (the real `js/clipboard.js` mirror).
 - **`survives-close.mjs`** — §13.1 lifecycle on the desktop: close → kernel survives (tray) → relaunch → Shut Down.
+- **`exec.mjs`** — Phase C: exec an arbitrary program (a copied busybox `.wasm`) from the root ramfs **and from the 9P VFS** (`/mnt/pc`), proving `binfmt_wasm` + the host bridge run programs beyond the baked-in image once VFS files report executable.
+- **`exec-prog.mjs`** (`exec-prog.html`) — Phase C end-to-end: build a **non-BusyBox** program (`cbhello/`, from C via the `wasm32-linux-musl` toolchain — see `cbhello/build.sh`), seed it into the MemVfs, and exec it from `/mnt/pc/Home/cbhello`. Proves the kernel runs arbitrary user-built wasm; the build recipe seeds Phase E's stdenv.
+- **`threads.mjs`** (`threads.html`) — the N2 feasibility gates: **pthreads** (create/join/return values/shared atomics — needs the musl clone-varargs fix, `patches/musl-0001`) and **POSIX file locking** (flock + fcntl on ramfs AND the 9P mount — needs `CONFIG_FILE_LOCKING` + the server's `Tlock`/`Tgetlock`). Program in `cbthreads/` (cbhello-style recipe).
+- **`exec-prog-nix.mjs`** (`exec-prog-nix.html`) — Phase E/N1 end-to-end: seed a **read-only content-addressed `/nix` store** with `cbhello`, register it as the `nix` 9P export, mount it at `/nix` over the **same `trans_cb` ring** as `/mnt/pc` (two mounts, isolated by connection id), and exec the program from its content-addressed `/nix/store/<hash>-cbhello-1.0/bin/cbhello` path.
 
 > Needs cross-origin isolation (the dev-server provides it) and a Chromium
 > Playwright can launch. The kernel artifacts come from `vendor/linux-wasm/`

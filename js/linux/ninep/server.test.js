@@ -373,3 +373,152 @@ function parseDirentsFull(buf) {
 function parseDirents(buf) {
   return parseDirentsFull(buf).map((d) => d.name);
 }
+
+// A client bound to a specific connection id (cid) — the per-mount channel the
+// transport supplies. Two clientOn(srv, 0/1) model two guest mounts sharing one
+// server (Phase E/N1: /mnt/pc + /nix over one trans_cb ring).
+function clientOn(srv, cid) {
+  let tag = 0;
+  let nextFid = 1;
+  return {
+    fid: () => nextFid++,
+    async rpc(msg) {
+      return decode(await srv.handle(encode({ tag: ++tag, ...msg }), cid));
+    },
+  };
+}
+
+describe("export registration (addExport duck-typing)", () => {
+  test("a backend that itself has a .vfs property is used as the backend", async () => {
+    // The real js/vfs module namespace exports a `vfs` symbol; registering it
+    // must use the MODULE (which has stat/readBlob), not its inner .vfs.
+    const real = MemVfs.from({ Home: { "a.txt": "abc" } });
+    real.vfs = { somethingElse: true }; // mimic `export const vfs = {...}`
+    const srv2 = createNinePServer({ exports: { "/": real } });
+    const c2 = client(srv2);
+    const root = await mount(c2);
+    const { fid } = await walk(c2, root, ["Home", "a.txt"]);
+    await c2.rpc({ type: P9.Tlopen, fid, flags: 0 });
+    const r = await c2.rpc({ type: P9.Tread, fid, offset: 0, count: 16 });
+    expect(dec(r.data)).toBe("abc"); // readBlob worked → right object picked
+  });
+});
+
+describe("byte-range locks (Tlock/Tgetlock)", () => {
+  test("Tlock always grants; Tgetlock reports no conflict", async () => {
+    const root = await mount(c);
+    const { fid } = await walk(c, root, ["Home", "notes.txt"]);
+    const l = await c.rpc({
+      type: P9.Tlock,
+      fid,
+      locktype: 1, // WRLCK
+      flags: 0,
+      start: 0,
+      length: 0,
+      proc_id: 42,
+      client_id: "cb",
+    });
+    expect(l.type).toBe(P9.Rlock);
+    expect(l.status).toBe(0); // P9_LOCK_SUCCESS
+    const g = await c.rpc({
+      type: P9.Tgetlock,
+      fid,
+      locktype: 1,
+      start: 0,
+      length: 0,
+      proc_id: 42,
+      client_id: "cb",
+    });
+    expect(g.type).toBe(P9.Rgetlock);
+    expect(g.locktype).toBe(2); // P9_LOCK_TYPE_UNLCK = no conflict
+  });
+
+  test("lock on an unknown fid → Rlerror EBADF", async () => {
+    await mount(c);
+    const l = await c.rpc({
+      type: P9.Tlock,
+      fid: 9999,
+      locktype: 1,
+      flags: 0,
+      start: 0,
+      length: 0,
+      proc_id: 1,
+      client_id: "cb",
+    });
+    expect(l.type).toBe(P9.Rlerror);
+    expect(l.ecode).toBe(E.BADF);
+  });
+});
+
+describe("multi-connection (multi-mount, Phase E/N1)", () => {
+  const attach = (c, fid, aname) =>
+    c.rpc({ type: P9.Tattach, fid, afid: NOFID, uname: "eric", aname, n_uname: 0 });
+  const version = (c, msize = 65536) =>
+    c.rpc({ type: P9.Tversion, tag: NOTAG, msize, version: DOTL_VERSION });
+
+  test("aname selects the backend; two mounts get isolated fid spaces", async () => {
+    const user = MemVfs.from({ Home: { "u.txt": "user" } });
+    const store = MemVfs.from({ "abc-pkg": { marker: "STORE" } });
+    const srv2 = createNinePServer({ exports: { "/": user, nix: store } });
+    const c0 = clientOn(srv2, 0); // mount 1 → user VFS
+    const c1 = clientOn(srv2, 1); // mount 2 → store
+
+    await version(c0);
+    await version(c1);
+    // Both connections reuse the SAME low fid number — only cid disambiguates.
+    const f0 = c0.fid();
+    const f1 = c1.fid();
+    expect(f0).toBe(f1);
+    expect((await attach(c0, f0, "/")).type).toBe(P9.Rattach);
+    expect((await attach(c1, f1, "nix")).type).toBe(P9.Rattach);
+
+    // Each fid1 walks within ITS backend.
+    const w0 = await c0.rpc({
+      type: P9.Twalk,
+      fid: f0,
+      newfid: c0.fid(),
+      wnames: ["Home", "u.txt"],
+    });
+    expect(w0.type).toBe(P9.Rwalk);
+    expect(w0.qids.length).toBe(2);
+    const w1 = await c1.rpc({
+      type: P9.Twalk,
+      fid: f1,
+      newfid: c1.fid(),
+      wnames: ["abc-pkg", "marker"],
+    });
+    expect(w1.type).toBe(P9.Rwalk);
+    expect(w1.qids.length).toBe(2);
+
+    // Cross-check: neither mount can see the other's tree.
+    const x0 = await c0.rpc({ type: P9.Twalk, fid: f0, newfid: c0.fid(), wnames: ["abc-pkg"] });
+    expect(x0.type).toBe(P9.Rlerror);
+    const x1 = await c1.rpc({ type: P9.Twalk, fid: f1, newfid: c1.fid(), wnames: ["Home"] });
+    expect(x1.type).toBe(P9.Rlerror);
+  });
+
+  test("a second mount's Tversion does not clobber the first's fids", async () => {
+    const user = MemVfs.from({ Home: { "u.txt": "user" } });
+    const store = MemVfs.from({ "abc-pkg": { marker: "STORE" } });
+    const srv2 = createNinePServer({ exports: { "/": user, nix: store } });
+    const c0 = clientOn(srv2, 0);
+    const c1 = clientOn(srv2, 1);
+
+    await version(c0);
+    const f0 = c0.fid();
+    await attach(c0, f0, "/");
+    // Second mount versions (which resets ITS state) AFTER c0 has a live fid.
+    await version(c1, 8192);
+    await attach(c1, c1.fid(), "nix");
+    // c0's fid is still valid — the shared-msize/shared-fids bug the spike hit
+    // would have cleared it.
+    const r = await c0.rpc({
+      type: P9.Twalk,
+      fid: f0,
+      newfid: c0.fid(),
+      wnames: ["Home", "u.txt"],
+    });
+    expect(r.type).toBe(P9.Rwalk);
+    expect(r.qids.length).toBe(2);
+  });
+});

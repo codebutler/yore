@@ -33,15 +33,24 @@ Layout:
 - `applets.json` — `["awk","grep","sed","vi"]` (the `busybox.wasm` `/bin` list).
   `vi` is a full-screen editor (#91 item 3); it works in the terminal's ash tab,
   the default JS-shell tab, and the Ghostty renderer (raw-mode + alt-screen). Its
-  only extra shim is `poll()` in `wasi-compat/wasi_vi_stubs.c`, linked into
-  `busybox.wasm` ONLY (not `sh.wasm`, so ash stays byte-identical). That shim
-  imports **`cb.poll_stdin`** — the host's "is stdin readable right now?" probe
-  (futex `OP.POLL_STDIN`) — for vi's ESC-vs-escape-sequence lookahead, so **arrow
-  keys navigate** (#112; the old timeout-threshold shim degraded them to their
-  component keys). busybox.wasm therefore imports `wasi_snapshot_preview1` +
-  `cb.poll_stdin` (the import check allows that one `cb` import). Remaining
-  limitation: no `SIGWINCH` resize-mid-edit — vi is built with `WIN_RESIZE`/
-  `USE_SIGNALS` off and reads `COLUMNS`/`LINES` once at launch.
+  only extra shims are `poll()` + `ioctl()` in `wasi-compat/wasi_vi_stubs.c`,
+  linked into `busybox.wasm` ONLY (not `sh.wasm`, so ash stays byte-identical).
+  `poll()` imports **`cb.poll_stdin`** — the host's "is stdin readable right
+  now?" probe (futex `OP.POLL_STDIN`) — for vi's ESC-vs-escape-sequence
+  lookahead, so **arrow keys navigate** (#112; the old timeout-threshold shim
+  degraded them to their component keys). `ioctl()` answers `TIOCGWINSZ` from
+  **`cb.get_winsize`** (futex `OP.GET_WINSIZE`, packed `(cols<<16)|rows`; 0 →
+  `ENOTTY` → env fallback), and vi is built with `FEATURE_VI_WIN_RESIZE` on, so
+  its `refresh()` re-queries the size after every key — combined with the
+  terminal injecting a NUL wake-up key on resize, **resize-mid-edit reflows
+  live** (#119; `FEATURE_VI_USE_SIGNALS` stays off — no signals needed).
+  busybox.wasm therefore imports `wasi_snapshot_preview1` + `cb.poll_stdin` +
+  `cb.get_winsize` (the import check allows exactly those two `cb` imports).
+  One vi source patch rides the busybox.wasm build:
+  `wasi-compat/vi-win-resize.patch` resets `last_status_cksum` in the
+  no-SIGWINCH resize branch so the status line is re-emitted at the new bottom
+  row (upstream only forces that from the SIGWINCH handler, which WASI never
+  runs); vi.c isn't compiled into sh.wasm, so ash is unaffected.
 - `build.sh` — reproducible build of **both** binaries (self-contained-WASM
   subvendor; no `build.json`, so `vendor/build.sh` skips it — like doom/wren).
 - `wasi-compat/` — the BusyBox→WASI "patch" that `build.sh` consumes (below).

@@ -74,8 +74,9 @@ a **confirmed, reachable** panic: musl's stdio append mode (`fopen(…, "a")` /
 `__fdopen`'s `F_GETFL`/`F_SETFL`) issued a 2-arg `fcntl` against the kernel's
 3-arg `sys_fcntl64`; `awk 'BEGIN{print "x" >> "/tmp/a"}'` panicked the kernel.
 All five are fixed by `vendor/linux-wasm/patches/musl/0004` (rebuilt into the
-initramfs via the `linux-wasm-userspace` workflow), so a clean tree now audits
-to **zero active mismatches**. Two COND_SYSCALL-gated
+initramfs via the `linux-wasm-userspace` workflow; the awk repro and the full
+397-applet sweep verified green afterwards), so a clean tree now audits to
+**zero active mismatches**. Two COND_SYSCALL-gated
 mismatches (`membarrier@2`, `fanotify_mark@6`) remain flagged: ENOSYS today,
 panic if their CONFIG is enabled without fixing the musl side (`fanotify_mark`
 also needs a `sys_wasm32_*` split for its raw u64 mask). Details in

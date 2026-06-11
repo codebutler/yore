@@ -14,7 +14,8 @@
 > confirmed live panic — stdio append mode (`fopen "a"`) issued a 2-arg `fcntl`
 > against the kernel's 3-arg `sys_fcntl64` — **fixed by `patches/musl/0004`**
 > (initramfs rebuilt via the new `linux-wasm-userspace` workflow on the #129
-> toolchain cache). · **landed:** the #74 V2 vertical slice
+> toolchain cache; repro verified green + a 397-applet sweep with zero
+> panics). · **landed:** the #74 V2 vertical slice
 > (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
 > (#105) + **TIOCSWINSZ** resize (stacked) + the **#108 fix for realistic use**
 > (kernel `patches/0004` forces single-CPU; an extreme-concurrency residual stays
@@ -429,11 +430,14 @@ with a real boot (`PROBE_CMDS=… bun scripts/linux-demo/probe.mjs`).
 
 Audit findings against the 2026-06-11 artifacts — **all fixed by
 `patches/musl/0004-misc-exact-syscall-arity.patch`** (initramfs rebuilt via
-the `linux-wasm-userspace` workflow). Kept for the record:
+the `linux-wasm-userspace` workflow; verified: the awk repro appends
+correctly, wall/writes/threads suites pass, and the full applet sweep — 397
+applets, one boot — reports zero panics and zero ENOSYS outliers). Kept for
+the record:
 
 | Site | musl→kernel | Reach | Status |
 |---|---|---|---|
-| `fcntl@2` → `sys_fcntl64` (3) | 2 vs 3 | **stdio append mode** (`fopen "a"` / `__fdopen` `F_GETFL`/`F_SETFL`), `dup2(x,x)`, `fchmod`/`fchown`/`fchdir`, `posix_spawn` dup2 | was a **confirmed panic** — `awk 'BEGIN{print "x" >> "/tmp/a"}'` killed the kernel; fixed (padded to 3 args) |
+| `fcntl@2` → `sys_fcntl64` (3) | 2 vs 3 | **stdio append mode** (`fopen "a"` / `__fdopen` `F_GETFL`/`F_SETFL`), `dup2(x,x)`, `fchmod`/`fchown`/`fchdir`, `posix_spawn` dup2 | was a **confirmed panic** — `awk 'BEGIN{print "x" >> "/tmp/a"}'` killed the kernel; fixed (padded to 3 args) + verified green |
 | `openat@3` → `sys_openat` (4) | 3 vs 4 | `fchmodat` with `AT_SYMLINK_NOFOLLOW` only | fixed (BusyBox `chmod` takes the 3-arg `fchmodat` fast path, which already matched) |
 | `ppoll@4` → `sys_ppoll` (5) | 4 vs 5 | `pause()` (no `SYS_pause` on wasm → `ppoll(0,0,0,0)`) | fixed |
 | `exit@0` → `sys_exit` (1) | 0 vs 1 | **detached** pthread self-unmap (`__unmapself`; normal thread exit uses the 1-arg form) | fixed — was relevant to the Phase E threads work |

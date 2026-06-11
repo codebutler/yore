@@ -150,9 +150,11 @@ driver support).
 Building the committed artifacts (2026-06-10; `vmlinux.wasm` rebuilt for the
 `patches/0004` single-CPU pin, the `patches/0001` per-connection `cid`, and
 `CONFIG_FILE_LOCKING`; `initramfs.cpio.gz` + the musl sysroot rebuilt
-2026-06-11 with all three `patches/musl/` patches — clone varargs/tls/ctid,
-file-backed utmp, exact-arity set*id — plus the getty/login/syslogd `pc-init`;
-kernel binary unchanged from main's) confirmed end-to-end:
+2026-06-11 — latest via the `linux-wasm-userspace` workflow on the cached
+toolchain — with all four `patches/musl/` patches: clone varargs/tls/ctid,
+file-backed utmp, exact-arity set*id, exact-arity misc (#137) — plus the
+getty/login/syslogd `pc-init`; kernel binary unchanged from main's) confirmed
+end-to-end:
 
 - the patched LLVM 18 builds from source;
 - `net/9p/trans_cb.o` **compiles** against the real Linux 7.0 9P API and is a
@@ -163,6 +165,13 @@ kernel binary unchanged from main's) confirmed end-to-end:
   wasm import section, alongside `wasm_driver_hvc_get`);
 - the `cb` transport (`MODULE_ALIAS_9P("cb")` → `9p-cb`) registers at boot;
 - BusyBox + musl + the `pc-init` initramfs build and package cleanly.
+
+- the `patches/musl/0004` rebuild is verified in-guest: the previously
+  kernel-killing `awk 'BEGIN{print "x" >> "/tmp/a"}'` (2-arg fcntl from
+  `fopen "a"`) now appends correctly; the wall/writes/threads suites pass;
+  and `scripts/linux-demo/applet-sweep.mjs` runs all 397 BusyBox applets in
+  one boot with **zero kernel panics** (the static audit
+  `scripts/linux-audit/syscall-arity.mjs` reports zero active mismatches).
 
 The JS↔kernel contract is additionally unit-tested headless end-to-end
 (`js/linux/ninep/*.test.js`), including the `wasm_driver_9p_request` marshalling.

@@ -13,9 +13,11 @@
 
 import { loadCoreutils, loadBusybox, makeWorkerBinRunner } from "../../kernel/wasi/coreutils.js";
 import { createSab, createServicer } from "../../kernel/wasi/futex.js";
+import { createHostCommands } from "../../host-commands.js";
 import { createModuleWorker } from "../../make-worker.js";
 import { LineDiscipline } from "../../tty/line-discipline.js";
 import * as vfs from "../../vfs/index.js";
+import { desktop } from "./desktop.js";
 import { createVfsAdapter } from "./vfs-adapter.js";
 
 const enc = new TextEncoder();
@@ -81,8 +83,17 @@ export async function openShSession(_opts = {}) {
   const [packages, shModule] = await Promise.all([loadPackages(), loadSh()]);
 
   // Build the runner used by spawnApplet. Each ash tab gets its own runner
-  // instance pointing at the same packages + async VFS.
-  const runner = makeWorkerBinRunner({ packages, asyncVfs: adapter.sync });
+  // instance pointing at the same packages + async VFS. Desktop host commands
+  // (`open`, `quit` — js/host-commands.js, #106 item 5) resolve FIRST: ash
+  // routes every non-builtin through cb_spawn, so a JS-implemented command in
+  // the spawn path gives the sandboxed shell desktop reach with no new bridge
+  // ops — and it works inside pipelines and `$()`, which a builtin can't.
+  const hostCommands = createHostCommands(desktop);
+  const wasmRunner = makeWorkerBinRunner({ packages, asyncVfs: adapter.sync });
+  const runner = (ctx) => {
+    const host = hostCommands.get(ctx.argv[0]);
+    return host ? Promise.resolve(host(ctx)) : wasmRunner(ctx);
+  };
 
   // Output pipe: bytes from ash's stdout/stderr (or from spawned applets whose
   // output is forwarded by the spawn servicer) flow here to the renderer.

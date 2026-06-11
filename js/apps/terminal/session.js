@@ -8,7 +8,8 @@ import { createShell } from "../../shell/index.js";
 import { getKernel } from "../../kernel/bootstrap.js";
 import { loadCoreutils, loadBusybox, makeWorkerBinRunner } from "../../kernel/wasi/coreutils.js";
 import * as vfs from "../../vfs/index.js";
-import { openApp, quitApp, APPS } from "../../app-registry.js";
+import { installHostCommands } from "../../host-commands.js";
+import { desktop } from "./desktop.js";
 import { createVfsAdapter } from "./vfs-adapter.js";
 
 // The shared kernel runs ONE wasiRunner over the desktop VFS, backed by both
@@ -20,24 +21,15 @@ async function ensureBins(kernel, asyncVfs) {
   if (!installed) {
     installed = Promise.all([loadCoreutils(), loadBusybox()]).then((packages) => {
       kernel.setWasiRunner(makeWorkerBinRunner({ packages, asyncVfs }));
-      return packages.flatMap((pkg) => pkg.applets);
+      // Desktop verbs (`open`, `quit`) are kernel JS builtins from the shared
+      // host-command registry — resolved by exec.js's normal kernel.spawn
+      // path, not shell intrinsics (#106 item 5).
+      const hostNames = installHostCommands(kernel, desktop);
+      return packages.flatMap((pkg) => pkg.applets).concat(hostNames);
     });
   }
   return installed;
 }
-
-// `open` / `quit` desktop handoffs go through the registry (never a cross-app
-// import). v1 handles app ids; path-opening is a follow-up.
-const desktop = {
-  async open(target) {
-    if (APPS[target]) return openApp(target);
-    throw new Error(`${target}: not an app`);
-  },
-  async quit(target) {
-    if (APPS[target]) return quitApp(target);
-    throw new Error(`${target}: not running`);
-  },
-};
 
 /**
  * Open a shell session. Returns the byte-duplex the renderer wires to.
@@ -55,7 +47,6 @@ export async function openSession(opts = {}) {
     output,
     kernel,
     vfs: adapter.execHook,
-    desktop,
     env: { HOME: "/Home", USER: "user" },
     cwd: opts.cwd || "/Home",
     winsize: opts.winsize ?? { cols: 80, rows: 24 },

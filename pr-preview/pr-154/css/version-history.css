@@ -1,0 +1,65 @@
+/* Version History dialog body (js/version-history.js). Adopted into the
+   dialog window's shadow root via the customDialog `styles` option, so
+   selectors are bare — the shadow is the scope. */
+
+.cb-vh {
+  width: 380px;
+  max-width: 70vw;
+}
+
+.cb-vh-list {
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid rgb(var(--c-fg) / 0.25);
+  background: var(--bg-input);
+}
+
+.cb-vh-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 8px;
+}
+
+.cb-vh-row + .cb-vh-row {
+  border-top: 1px solid rgb(var(--c-fg) / 0.12);
+}
+
+.cb-vh-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cb-vh-when {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cb-vh-size {
+  color: rgb(var(--c-fg) / 0.55);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.cb-vh-actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.cb-vh-empty {
+  padding: 14px 10px;
+  font-style: italic;
+  color: rgb(var(--c-fg) / 0.55);
+}
+
+.cb-vh-status {
+  min-height: 18px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: rgb(var(--c-fg) / 0.65);
+}

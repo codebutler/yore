@@ -325,7 +325,7 @@ build_cxx() {
 	local SRC="$LW_WORKSPACE/src/llvm/runtimes"
 	local BUILD="$LW_WORKSPACE/build/cxx-$VARIANT"
 	local INST="$LW_WORKSPACE/install/cxx-$VARIANT"
-	local FLAGS="-fPIC --sysroot=$MUSL -isystem $KHDR -D__linux__ -D__unix__ -D__unix -matomics -mbulk-memory -fwasm-exceptions -O2 -I$LW_WORKSPACE/src/llvm/libunwind/include"
+	local FLAGS="-fPIC --sysroot=$MUSL -isystem $KHDR -D__linux__ -D__unix__ -D__unix -matomics -mbulk-memory -fwasm-exceptions -D__USING_WASM_EXCEPTIONS__ -O2 -I$LW_WORKSPACE/src/llvm/libunwind/include"
 	mkdir -p "$BUILD"
 	cmake -G Ninja -S "$SRC" -B "$BUILD" \
 		-DCMAKE_BUILD_TYPE=Release \

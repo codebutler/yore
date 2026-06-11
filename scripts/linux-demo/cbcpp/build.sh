@@ -34,7 +34,7 @@ die() { printf '\033[1;31m[cbcpp]\033[0m %s\n' "$*" >&2; exit 1; }
   -D__linux__ -D__unix__ -D__unix \
   -Xclang -target-feature -Xclang +atomics \
   -Xclang -target-feature -Xclang +bulk-memory \
-  -fwasm-exceptions \
+  -fwasm-exceptions -D__USING_WASM_EXCEPTIONS__ \
   -nostdinc++ -isystem "$CXXRT/include/c++/v1" \
   -O2 \
   "$HERE/cbcpp.cpp" -o "$HERE/cbcpp.wasm" \

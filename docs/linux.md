@@ -213,8 +213,11 @@ release asset, i.e. `gh` is authed or `GITHUB_TOKEN` is set. A bare cloud/web
 session has neither, and its git proxy speaks only the git protocol (no HTTPS
 asset fetch), so the local restore — and therefore a local `build.sh kernel` —
 is impossible. The GitHub MCP integration can't paper over it either: it gets
-a 403 dispatching `workflow_dispatch`. The remaining self-service path is to
-let CI do the build:
+a 403 dispatching `workflow_dispatch`. **Do NOT fall back to building LLVM
+from source** — `build.sh` now hard-errors on a cache miss rather than
+silently sinking ~2h into a source build (explicit `LW_LLVM_FROM_SOURCE=1`
+required, intended for credentialed humans only; an agent session should
+never set it). The self-service path is to let CI do the build:
 
 - Write `vendor/linux-wasm/.rebuild-request` and push it on a `claude/**`
   branch. That path-filtered push triggers `.github/workflows/linux-wasm-kernel.yml`,

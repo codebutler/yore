@@ -1133,6 +1133,20 @@ becomes a pseudo-app the registry can launch. Manifest is generated;
 `show()` triggers `onRun`, `openFile(entry)` triggers `onOpen`, etc.
 Builds on Layer 1+2; nothing in this plan blocks it.
 
+*Update (issue #60):* shipped. `restoreDroplets()` (boot, main.js) scans
+`/Home/Library/Scripts/Droplets/*.wren` and registers each as a
+synthetic registry app (id `droplet:<stem>`, category `droplet` →
+`/Apps/Droplets`, live folder watch). Handler detection is a static
+source scan (`js/scripting/droplet-manifest.js`, bun-tested); the runner
++ per-droplet output console live in `js/scripting/droplets.js`.
+`Main.onIdle()` is polled via `proc.setInterval` so the registry sweep
+tears it down; closing the console quits the droplet (`Main.onQuit()` →
+VM dispose). Filer gets a context-menu **Run** on any `.wren`; Scribe's
+title menu gets **Save as Droplet** (inode-preserving move + creator
+stamp `droplet:<stem>`, which is what routes double-click to Run instead
+of the editor). Droplet tiles are drop targets — each dropped path
+dispatches `Main.onOpen(path)`.
+
 ### Folder actions
 
 **Shipped** (issue #61) as `js/wren/stdlib/folder-action.wren`:

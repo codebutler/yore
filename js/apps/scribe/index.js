@@ -137,6 +137,26 @@ export function create() {
     folderIcon: "px-script",
     draftBody: { type: "wren", creator: "scribe", body: "" },
     open: (p) => show(p),
+    // "Save as Droplet" — move the script into /Home/Library/Scripts/
+    // Droplets/ and register it as a launchable pseudo-app (issue #60).
+    // The move is inode-preserving, so this window follows via followById.
+    extraMenuItems: (win) => [
+      { separator: true },
+      {
+        label: "Save as Droplet",
+        action: async () => {
+          const entry = win._instance;
+          if (!entry) return;
+          flushSave(entry);
+          try {
+            const { saveAsDroplet } = await import("../../scripting/droplets.js");
+            entry.creator = await saveAsDroplet(entry.id);
+          } catch (e) {
+            console.error("[scribe] save as droplet failed:", e);
+          }
+        },
+      },
+    ],
   };
 
   let beforeCloseUnsub = null;
@@ -218,6 +238,7 @@ export function create() {
           saveTimer: null,
           id,
           path: entryStat.path,
+          creator: entryStat.creator || null,
         };
         mountedWin._instance = entry;
         entry.ready = wireScribeWindow(entry);
@@ -417,6 +438,10 @@ export function create() {
   async function readFileBody(entry) {
     try {
       const rec = await readById(entry.id);
+      // Remember the record's creator so saves don't clobber it — a
+      // script saved as a droplet carries creator "droplet:<stem>"
+      // (drives double-click → Run routing) and must keep it.
+      if (rec?.creator) entry.creator = rec.creator;
       return rec?.body || "";
     } catch (e) {
       console.error("[scribe] load failed:", e);
@@ -438,7 +463,7 @@ export function create() {
     }
     if (!isWritablePath(entry.path)) return;
     const body = entry.editor.getValue();
-    writeById(entry.id, { type: "wren", creator: "scribe", body }).catch((e) => {
+    writeById(entry.id, { type: "wren", creator: entry.creator || "scribe", body }).catch((e) => {
       console.error("[scribe] save failed:", e);
     });
   }

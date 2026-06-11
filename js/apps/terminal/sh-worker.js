@@ -9,7 +9,7 @@
 //   { t:"out"|"err", b } — stdout/stderr bytes
 //   { t:"exit", code }   — ash exited
 // (main → worker): one start message { module, sab, argv, env, cwd }.
-import { runWasi, BlockingStdin } from "../../kernel/wasi/host.js";
+import { runWasi, BlockingStdin, BlockingStdout } from "../../kernel/wasi/host.js";
 import { SyncVfsClient } from "../../kernel/wasi/futex.js";
 
 // Surface uncaught errors back to the terminal + console. (A failure to *load*
@@ -38,9 +38,13 @@ self.addEventListener("unhandledrejection", (e) => {
 });
 
 self.onmessage = (e) => {
-  const { module, sab, argv, env, cwd, forkBlock } = e.data;
+  const { module, sab, argv, env, cwd, forkBlock, blockingStdout } = e.data;
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
   const stdinFd = new BlockingStdin((size) => client.readStdin(size));
+  // Fork children write stdout through the futex (OP.WRITE_STDOUT) so the
+  // job layer can suspend them at their next write (^Z, #180) and apply
+  // backpressure; the root shell keeps the non-blocking postMessage path.
+  const stdoutFd = blockingStdout ? new BlockingStdout((b) => client.writeStdout(b)) : undefined;
 
   // The cb import module. cb.spawn / cb.spawn_pipeline / cb.spawn_redirect /
   // cb.spawn_capture read their buffers from wasm linear memory (captured via
@@ -122,6 +126,7 @@ self.onmessage = (e) => {
       cwd,
       syncVfs: client,
       stdinFd,
+      stdoutFd,
       extraImports: { cb: cbImports },
       onInstance: (inst) => {
         // Capture the wasm Memory export so cb.spawn can dereference argbufPtr.

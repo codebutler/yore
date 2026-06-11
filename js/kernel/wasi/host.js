@@ -86,6 +86,28 @@ export class BlockingStdin extends Fd {
   }
 }
 
+/** stdout that BLOCKS on a synchronous writer (the futex `writeStdout` in the
+ * worker) — the servicer end controls when the write completes, which gives
+ * fork children real backpressure AND makes them suspendable at their next
+ * write (^Z via deferred service, #180). */
+export class BlockingStdout extends Fd {
+  constructor(write) {
+    super();
+    this.write = write;
+  }
+  fd_fdstat_get() {
+    const f = new wasi.Fdstat(wasi.FILETYPE_CHARACTER_DEVICE, 0);
+    f.fs_rights_base = BigInt(wasi.RIGHTS_FD_WRITE);
+    return { ret: 0, fdstat: f };
+  }
+  fd_filestat_get() {
+    return { ret: 0, filestat: new wasi.Filestat(0n, wasi.FILETYPE_CHARACTER_DEVICE, 0n) };
+  }
+  fd_write(data) {
+    return { ret: 0, nwritten: this.write(data.slice()) };
+  }
+}
+
 /** stdout/stderr — each fd_write hands a (copied) chunk to a sink callback,
  * which pushes it onto the process's Stream. Non-blocking. */
 class SinkStdout extends Fd {
@@ -316,6 +338,7 @@ class SyncVfsDir extends Fd {
  *   syncVfs: object,
  *   stdin?: Uint8Array,
  *   stdinFd?: object,
+ *   stdoutFd?: object,
  *   onStdout?: (b: Uint8Array) => void,
  *   onStderr?: (b: Uint8Array) => void,
  *   extraImports?: Record<string, Record<string, Function>>,
@@ -331,6 +354,7 @@ export function runWasi({
   syncVfs,
   stdin,
   stdinFd,
+  stdoutFd,
   onStdout,
   onStderr,
   extraImports,
@@ -343,7 +367,7 @@ export function runWasi({
   const envPairs = Object.entries({ PWD: joinVfs("/", cwd), ...env }).map(([k, v]) => `${k}=${v}`);
   const fds = [
     stdinFd ?? new BytesStdin(stdin),
-    new SinkStdout(onStdout ?? (() => {})),
+    stdoutFd ?? new SinkStdout(onStdout ?? (() => {})),
     new SinkStdout(onStderr ?? (() => {})),
     new SyncVfsDir(syncVfs, "/", "/"), // absolute paths
     // cwd preopen named by its ABSOLUTE path so wasi-libc's longest-prefix

@@ -7,7 +7,7 @@ import { renderCard } from "./render.js";
 import { executeLink } from "./link.js";
 import { bgForCard } from "./model.js";
 import { playTransition } from "./transition.js";
-import { runScript } from "./script.js";
+import { createScriptSession } from "./script.js";
 
 export function startPlay(win) {
   const entry = win._instance;
@@ -37,6 +37,14 @@ export function startPlay(win) {
   win.style.height = stack.height + padPx * 2 + titleBarPx + "px";
 
   host.classList.add("slide-play-active");
+
+  // One persistent VM for the whole play run, so script state (the G map)
+  // survives across clicks. Disposed in stop(); VM built on first script.
+  const scripts = createScriptSession({
+    go: (i) => gotoIndex(i),
+    count: stack.cards.length,
+    current: () => stack.current,
+  });
 
   // Re-render in present mode so resize handles aren't drawn.
   renderCard(cardEl, stack.cards[stack.current], bgForCard(stack, stack.cards[stack.current]), {
@@ -76,12 +84,7 @@ export function startPlay(win) {
     } else if (obj.link.kind === "card") {
       gotoIndex(obj.link.index);
     } else if (obj.link.kind === "script") {
-      runScript(obj.link.src, {
-        go: gotoIndex,
-        count: stack.cards.length,
-        current: () => stack.current,
-        win,
-      });
+      scripts.run(obj.link.src);
     } else {
       // url / file — same dispatch as fullscreen present.
       executeLink(win, obj.link);
@@ -130,6 +133,7 @@ export function startPlay(win) {
     if (!entry.playState) return;
     cardEl.removeEventListener("click", onClick);
     window.removeEventListener("keydown", onKey);
+    scripts.dispose();
     stopBtn?.removeEventListener("click", onStop);
     host.classList.remove("slide-play-active");
     win.style.width = prevSize.width;

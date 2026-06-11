@@ -2,7 +2,7 @@ import { renderCard } from "./render.js";
 import { executeLink } from "./link.js";
 import { bgForCard } from "./model.js";
 import { playTransition } from "./transition.js";
-import { runScript } from "./script.js";
+import { createScriptSession } from "./script.js";
 import { importCss } from "../../css-import.js";
 
 // The overlay is appended to <body>, outside the slide window's shadow root,
@@ -59,6 +59,14 @@ export function startPresentation(win) {
     if (idx !== prev) playTransition(card, stack.cards[idx].transition);
   }
 
+  // One persistent VM for the whole presentation, so script state (the G
+  // map) survives across clicks. Disposed in close(); built on first script.
+  const scripts = createScriptSession({
+    go: (i) => gotoIndex(i),
+    count: stack.cards.length,
+    current: () => idx,
+  });
+
   fit();
   paintCurrent();
   window.addEventListener("resize", fit);
@@ -92,12 +100,7 @@ export function startPresentation(win) {
     } else if (obj.link.kind === "card") {
       gotoIndex(obj.link.index);
     } else if (obj.link.kind === "script") {
-      runScript(obj.link.src, {
-        go: gotoIndex,
-        count: stack.cards.length,
-        current: () => idx,
-        win,
-      });
+      scripts.run(obj.link.src);
     } else {
       executeLink(win, obj.link);
     }
@@ -115,6 +118,7 @@ export function startPresentation(win) {
   function close() {
     window.removeEventListener("keydown", onKey);
     window.removeEventListener("resize", fit);
+    scripts.dispose();
     overlay.remove();
     win._instance.goto(idx);
   }

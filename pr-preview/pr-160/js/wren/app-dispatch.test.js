@@ -1,0 +1,607 @@
+// @ts-nocheck
+import { test, expect } from "bun:test";
+import { createAppDispatcher, DispatchError, isStandardVerb } from "./app-dispatch.js";
+
+// Build a minimal stub registry/wm. Each test customises as needed.
+function makeFixture({ apps = {}, instances = {}, running = [], windows = {} } = {}) {
+  const calls = [];
+  const trackedActivations = [];
+  const registry = {
+    APPS: apps,
+    listRunningProcesses: () => running.map((id) => ({ id, label: apps[id]?.label || id })),
+    isAppActive: (id) => running.includes(id),
+    appWindows: (id) => windows[id] || [],
+    loadAppModule: async (id) => {
+      calls.push(["load", id]);
+      const inst = instances[id];
+      if (!inst) throw new Error("test: no instance for " + id);
+      return inst;
+    },
+    openApp: async (id, ...args) => {
+      calls.push(["open", id, ...args]);
+    },
+    quitApp: async (id) => {
+      calls.push(["quit", id]);
+    },
+    killApp: (id) => {
+      calls.push(["kill", id]);
+    },
+  };
+  const wm = {
+    activateWindow: (w) => {
+      trackedActivations.push(w);
+    },
+  };
+  return {
+    dispatch: createAppDispatcher({ registry, wm }),
+    calls,
+    activations: trackedActivations,
+  };
+}
+
+test("isStandardVerb covers every Standard Suite verb", () => {
+  for (const v of [
+    "launch",
+    "activate",
+    "quit",
+    "kill",
+    "show",
+    "hide",
+    "isVisible",
+    "isRunning",
+    "windows",
+    "windowCount",
+  ]) {
+    expect(isStandardVerb(v)).toBe(true);
+  }
+  expect(isStandardVerb("openCompose")).toBe(false);
+  expect(isStandardVerb("nonsense")).toBe(false);
+});
+
+test("list returns one row per app with running flag set", () => {
+  const { dispatch } = makeFixture({
+    apps: {
+      mail: { label: "Mail", kind: "app" },
+      snake: { label: "Snake", kind: "wallpaper" },
+    },
+    running: ["mail"],
+  });
+  const rows = dispatch.listApps();
+  expect(rows).toHaveLength(2);
+  const mail = rows.find((r) => r.id === "mail");
+  expect(mail).toMatchObject({ id: "mail", label: "Mail", kind: "app", isRunning: true });
+  const snake = rows.find((r) => r.id === "snake");
+  expect(snake).toMatchObject({ id: "snake", kind: "wallpaper", isRunning: false });
+});
+
+test("exists / isRunning", () => {
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    running: ["mail"],
+  });
+  expect(dispatch.exists("mail")).toBe(true);
+  expect(dispatch.exists("nope")).toBe(false);
+  expect(dispatch.isRunning("mail")).toBe(true);
+  expect(dispatch.isRunning("nope")).toBe(false);
+});
+
+test("launch loads instance and awaits mod.show for windowed apps", async () => {
+  const inst = {
+    show: async () => {
+      inst._shown = true;
+    },
+  };
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: { mail: inst },
+  });
+  await dispatch.launch("mail");
+  expect(inst._shown).toBe(true);
+});
+
+test("launch routes visual kinds through openApp", async () => {
+  const { dispatch, calls } = makeFixture({
+    apps: { snake: { label: "Snake", kind: "wallpaper" } },
+  });
+  await dispatch.launch("snake");
+  expect(calls).toEqual([["open", "snake"]]);
+});
+
+test("launch throws VERB_NOT_IMPLEMENTED if windowed instance has no show", async () => {
+  const { dispatch } = makeFixture({
+    apps: { broken: { label: "Broken", kind: "app" } },
+    instances: {
+      broken: {
+        /* no show */
+      },
+    },
+  });
+  try {
+    await dispatch.launch("broken");
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("VERB_NOT_IMPLEMENTED");
+  }
+});
+
+test("launch on unknown app throws UNKNOWN_APP", async () => {
+  const { dispatch } = makeFixture({});
+  try {
+    await dispatch.launch("ghost");
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e).toBeInstanceOf(DispatchError);
+    expect(e.code).toBe("UNKNOWN_APP");
+  }
+});
+
+test("activate launches then focuses front window for windowed apps", async () => {
+  const w1 = { classList: { contains: (c) => c === "active" }, _name: "w1" };
+  const w2 = { classList: { contains: () => false }, _name: "w2" };
+  const inst = { show: async () => {} };
+  const { dispatch, activations } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: { mail: inst },
+    windows: { mail: [w1, w2] },
+  });
+  await dispatch.activate("mail");
+  // Skips minimized windows; w1 doesn't have `minimized` set so it's picked.
+  expect(activations).toEqual([w1]);
+});
+
+test("activate on a visual doesn't try to focus a window", async () => {
+  const { dispatch, calls, activations } = makeFixture({
+    apps: { snake: { label: "Snake", kind: "wallpaper" } },
+  });
+  await dispatch.activate("snake");
+  expect(calls).toEqual([["open", "snake"]]);
+  expect(activations).toEqual([]);
+});
+
+test("activate picks first non-minimized window", async () => {
+  const minimized = { classList: { contains: (c) => c === "minimized" } };
+  const visible = { classList: { contains: () => false } };
+  const { dispatch, activations } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    instances: { text: { show: async () => {} } },
+    windows: { text: [minimized, visible] },
+  });
+  await dispatch.activate("text");
+  expect(activations).toEqual([visible]);
+});
+
+test("activate falls back to first window if all are minimized", async () => {
+  const m1 = { classList: { contains: (c) => c === "minimized" } };
+  const m2 = { classList: { contains: (c) => c === "minimized" } };
+  const { dispatch, activations } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    instances: { text: { show: async () => {} } },
+    windows: { text: [m1, m2] },
+  });
+  await dispatch.activate("text");
+  expect(activations).toEqual([m1]);
+});
+
+test("quit and kill route to the registry", async () => {
+  const { dispatch, calls } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+  });
+  await dispatch.quit("mail");
+  await dispatch.kill("mail");
+  expect(calls).toEqual([
+    ["quit", "mail"],
+    ["kill", "mail"],
+  ]);
+});
+
+test("show calls mod.show on windowed apps", async () => {
+  const mailInstance = {
+    show: async () => {
+      mailInstance._shown = true;
+    },
+  };
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: { mail: mailInstance },
+  });
+  await dispatch.show("mail");
+  expect(mailInstance._shown).toBe(true);
+});
+
+test("show on a wallpaper throws KIND_MISMATCH", async () => {
+  const { dispatch } = makeFixture({
+    apps: { snake: { label: "Snake", kind: "wallpaper" } },
+  });
+  try {
+    await dispatch.show("snake");
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("KIND_MISMATCH");
+  }
+});
+
+test("show on instance without show() throws VERB_NOT_IMPLEMENTED", async () => {
+  const { dispatch } = makeFixture({
+    apps: { broken: { label: "Broken", kind: "app" } },
+    instances: {
+      broken: {
+        /* no show */
+      },
+    },
+  });
+  try {
+    await dispatch.show("broken");
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("VERB_NOT_IMPLEMENTED");
+  }
+});
+
+test("isVisible delegates to registry.isAppActive", () => {
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    running: ["mail"],
+  });
+  expect(dispatch.isVisible("mail")).toBe(true);
+});
+
+test("windows snapshots have the expected shape", () => {
+  const win = {
+    dataset: { instanceKey: "42" },
+    getAttribute: (k) => ({ app: "text", label: "Hello.txt", group: null })[k],
+    classList: {
+      contains: (c) => c === "active",
+    },
+    getBoundingClientRect: () => ({ left: 100, top: 50, width: 800, height: 600 }),
+  };
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    windows: { text: [win] },
+  });
+  const snaps = dispatch.windows("text");
+  expect(snaps).toEqual([
+    {
+      id: "42",
+      app: "text",
+      label: "Hello.txt",
+      group: null,
+      minimized: false,
+      focused: true,
+      bounds: [100, 50, 800, 600],
+    },
+  ]);
+  expect(dispatch.windowCount("text")).toBe(1);
+});
+
+test("tell dispatches Standard Suite verbs directly", async () => {
+  const inst = {
+    show: async () => {
+      inst._shown = true;
+    },
+  };
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: { mail: inst },
+  });
+  await dispatch.tell("mail", "launch", null);
+  expect(inst._shown).toBe(true);
+});
+
+test("tell calls the named method on the app's instance", async () => {
+  let received;
+  const inst = {
+    openCompose: async (args) => {
+      received = args;
+      return "draft-123";
+    },
+  };
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: { mail: inst },
+  });
+  const result = await dispatch.tell("mail", "openCompose", { to: "alice" });
+  expect(received).toEqual({ to: "alice" });
+  expect(result).toBe("draft-123");
+});
+
+test("tell with unknown verb throws UNKNOWN_VERB", async () => {
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: {
+      mail: {
+        /* no openCompose */
+      },
+    },
+  });
+  try {
+    await dispatch.tell("mail", "openCompose", null);
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("UNKNOWN_VERB");
+  }
+});
+
+test("tell on unknown app throws UNKNOWN_APP", async () => {
+  const { dispatch } = makeFixture({});
+  try {
+    await dispatch.tell("ghost", "doSomething", null);
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("UNKNOWN_APP");
+  }
+});
+
+// ── tell timeout (issue #64) ────────────────────────────────────────────
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("tell with a timeout throws TIMEOUT when the verb hangs", async () => {
+  const inst = { doStuff: () => sleep(5000).then(() => "too late") };
+  const { dispatch } = makeFixture({
+    apps: { slow: { label: "Slow", kind: "app" } },
+    instances: { slow: inst },
+  });
+  try {
+    await dispatch.tell("slow", "doStuff", null, { timeout: 20 });
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e).toBeInstanceOf(DispatchError);
+    expect(e.code).toBe("TIMEOUT");
+    expect(e.message).toBe("slow.doStuff exceeded 20ms");
+  }
+});
+
+test("tell with a timeout resolves normally when the verb beats the timer", async () => {
+  const inst = { doStuff: async (args) => `done:${args.x}` };
+  const { dispatch } = makeFixture({
+    apps: { fast: { label: "Fast", kind: "app" } },
+    instances: { fast: inst },
+  });
+  const result = await dispatch.tell("fast", "doStuff", { x: 1 }, { timeout: 1000 });
+  expect(result).toBe("done:1");
+});
+
+test("tell timeout applies to Standard Suite verbs too", async () => {
+  const inst = { show: () => sleep(5000) };
+  const { dispatch } = makeFixture({
+    apps: { slow: { label: "Slow", kind: "app" } },
+    instances: { slow: inst },
+  });
+  await expect(dispatch.tell("slow", "show", null, { timeout: 20 })).rejects.toMatchObject({
+    code: "TIMEOUT",
+  });
+});
+
+test("tell timeout does not surface a late rejection from the abandoned call", async () => {
+  let rejectLate;
+  const inst = { doStuff: () => new Promise((_, rej) => (rejectLate = rej)) };
+  const { dispatch } = makeFixture({
+    apps: { slow: { label: "Slow", kind: "app" } },
+    instances: { slow: inst },
+  });
+  await expect(dispatch.tell("slow", "doStuff", null, { timeout: 10 })).rejects.toMatchObject({
+    code: "TIMEOUT",
+  });
+  // Settle the abandoned call after the timeout already won the race —
+  // must not produce an unhandled rejection (bun fails the test if so).
+  rejectLate(new Error("late failure"));
+  await sleep(5);
+});
+
+test("tell rejects a non-positive or non-numeric timeout with BAD_ARGS", async () => {
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: { mail: { ping: async () => "pong" } },
+  });
+  for (const bad of [0, -5, "soon", NaN, Infinity]) {
+    await expect(dispatch.tell("mail", "ping", null, { timeout: bad })).rejects.toMatchObject({
+      code: "BAD_ARGS",
+    });
+  }
+});
+
+test("tell without opts (or without timeout) does not start a timer race", async () => {
+  const inst = { doStuff: async () => "ok" };
+  const { dispatch } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: { mail: inst },
+  });
+  expect(await dispatch.tell("mail", "doStuff", null)).toBe("ok");
+  expect(await dispatch.tell("mail", "doStuff", null, {})).toBe("ok");
+});
+
+// ── Win proxy operations ────────────────────────────────────────────────
+
+test("windows snapshots stamp a scriptId on uncached cb-window elements", () => {
+  const dataset = {}; // dataset is mutable; ensureWindowId writes scriptId
+  const win = {
+    dataset,
+    getAttribute: (k) => ({ app: "filer", label: "Documents" })[k] ?? null,
+    classList: { contains: () => false },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 50 }),
+  };
+  const { dispatch } = makeFixture({
+    apps: { filer: { label: "PC", kind: "app" } },
+    windows: { filer: [win] },
+  });
+  const snaps = dispatch.windows("filer");
+  expect(snaps[0].id).toBeTruthy();
+  // The stamped id sticks for subsequent snapshots
+  const snaps2 = dispatch.windows("filer");
+  expect(snaps2[0].id).toBe(snaps[0].id);
+  // ...and lives on the element's dataset
+  expect(dataset.scriptId).toBe(snaps[0].id);
+});
+
+test("windows snapshots prefer existing instanceKey over a fresh scriptId", () => {
+  const dataset = { instanceKey: "42" };
+  const win = {
+    dataset,
+    getAttribute: () => null,
+    classList: { contains: () => false },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
+  };
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    windows: { text: [win] },
+  });
+  expect(dispatch.windows("text")[0].id).toBe("42");
+  expect(dataset.scriptId).toBeUndefined();
+});
+
+test("getWindow returns a fresh snapshot via the ref", () => {
+  const dataset = { instanceKey: "42" };
+  let mini = false;
+  const win = {
+    dataset,
+    getAttribute: (k) => ({ app: "text", label: "Hello" })[k] ?? null,
+    classList: { contains: (c) => (c === "minimized" ? mini : false) },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
+  };
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    windows: { text: [win] },
+  });
+  const before = dispatch.getWindow({ app: "text", id: "42" });
+  expect(before.minimized).toBe(false);
+  mini = true;
+  const after = dispatch.getWindow({ app: "text", id: "42" });
+  expect(after.minimized).toBe(true);
+});
+
+test("getWindow throws UNKNOWN_WINDOW when the ref no longer resolves", () => {
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    windows: { text: [] },
+  });
+  try {
+    dispatch.getWindow({ app: "text", id: "ghost" });
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("UNKNOWN_WINDOW");
+  }
+});
+
+test("getWindow throws UNKNOWN_WINDOW when ref is malformed", () => {
+  const { dispatch } = makeFixture({});
+  try {
+    dispatch.getWindow({ id: "no-app" });
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("UNKNOWN_WINDOW");
+  }
+});
+
+test("tell uses the serialize hook on return values", async () => {
+  const inst = { gimmeStuff: async () => ({ x: 1, fn: () => {} }) };
+  // makeFixture's default-serialize dispatcher isn't exercised here; we
+  // build a fresh dispatcher with a non-identity `serialize` to prove
+  // the hook actually filters return values.
+  const filtering = createAppDispatcher({
+    registry: {
+      APPS: { foo: { label: "Foo", kind: "app" } },
+      listRunningProcesses: () => [],
+      isAppActive: () => false,
+      appWindows: () => [],
+      loadAppModule: async () => inst,
+      openApp: async () => {},
+      quitApp: async () => {},
+      killApp: () => {},
+    },
+    wm: { activateWindow: () => {} },
+    serialize: (v) => {
+      // Drop function-valued props.
+      if (v && typeof v === "object") {
+        const out = {};
+        for (const [k, val] of Object.entries(v)) {
+          if (typeof val !== "function") out[k] = val;
+        }
+        return out;
+      }
+      return v;
+    },
+  });
+  const result = await filtering.tell("foo", "gimmeStuff", null);
+  expect(result).toEqual({ x: 1 });
+});
+
+// ── Permission gate (issue #66) ───────────────────────────────────────
+
+function makeGatedFixture(check) {
+  const checked = [];
+  const fixture = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: {
+      mail: {
+        show: async () => {},
+        hide: async () => {},
+        openCompose: async () => "composed",
+      },
+    },
+  });
+  // Rebuild the dispatcher with the gate wired in.
+  return {
+    ...fixture,
+    checked,
+    dispatch: createAppDispatcher({
+      registry: {
+        APPS: { mail: { label: "Mail", kind: "app" } },
+        listRunningProcesses: () => [],
+        isAppActive: () => true,
+        appWindows: () => [],
+        loadAppModule: async () => ({
+          show: async () => {},
+          hide: async () => {},
+          openCompose: async () => "composed",
+        }),
+        openApp: async () => {},
+        quitApp: async () => {},
+        killApp: () => {},
+      },
+      wm: { activateWindow: () => {} },
+      checkPermission: async (id, verb, label) => {
+        checked.push([id, verb, label]);
+        await check(id, verb);
+      },
+    }),
+  };
+}
+
+test("checkPermission gates control verbs and passes the app label", async () => {
+  const { dispatch, checked } = makeGatedFixture(async () => {});
+  await dispatch.launch("mail");
+  await dispatch.quit("mail");
+  await dispatch.kill("mail");
+  await dispatch.show("mail");
+  await dispatch.hide("mail");
+  await dispatch.tell("mail", "openCompose", {});
+  const verbs = checked.map(([, v]) => v);
+  expect(verbs).toEqual(["launch", "quit", "kill", "show", "hide", "openCompose"]);
+  for (const [id, , label] of checked) {
+    expect(id).toBe("mail");
+    expect(label).toBe("Mail");
+  }
+});
+
+test("checkPermission denial blocks the verb before the module loads", async () => {
+  const err = Object.assign(new Error("nope"), { code: "PERMISSION_DENIED" });
+  const { dispatch } = makeGatedFixture(async () => {
+    throw err;
+  });
+  await expect(dispatch.tell("mail", "openCompose", {})).rejects.toBe(err);
+  await expect(dispatch.launch("mail")).rejects.toBe(err);
+});
+
+test("read-only verbs bypass the permission gate", async () => {
+  const { dispatch, checked } = makeGatedFixture(async () => {
+    throw new Error("should not be asked");
+  });
+  dispatch.listApps();
+  dispatch.exists("mail");
+  dispatch.isRunning("mail");
+  dispatch.isVisible("mail");
+  dispatch.windows("mail");
+  await dispatch.tell("mail", "isRunning", null);
+  await dispatch.tell("mail", "windows", null);
+  expect(checked).toEqual([]);
+});

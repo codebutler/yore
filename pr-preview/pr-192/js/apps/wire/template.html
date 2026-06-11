@@ -1,0 +1,129 @@
+<!-- Templates for Wire (P2P file-sharing app). Loaded via loadTemplate(). -->
+
+<template id="tpl-wire-main">
+  <div class="swap-root">
+    <cb-tabs>
+      <cb-tab value="search"   active>Search</cb-tab>
+      <cb-tab value="hotlist">Hot List</cb-tab>
+      <cb-tab value="library">Library</cb-tab>
+      <cb-tab value="transfer">Transfer</cb-tab>
+      <cb-tab value="lobby">Lobby</cb-tab>
+    </cb-tabs>
+
+    <!-- ── Search pane ────────────────────────────────────────────── -->
+    <section class="swap-pane" data-pane="search">
+      <div class="swap-search-bar">
+        <input type="text" class="swap-q" placeholder="Search for file name, title, or artist&hellip;" autocomplete="off" spellcheck="false">
+        <cb-select class="swap-kind">
+          <option value="">All Types</option>
+          <option value="audio">Audio</option>
+          <option value="image">Image</option>
+          <option value="video">Video</option>
+          <option value="doc">Document</option>
+        </cb-select>
+        <button class="swap-go">Search</button>
+        <button class="swap-cancel" disabled>Cancel</button>
+      </div>
+      <div class="swap-results">
+        <table class="swap-list">
+          <thead><tr class="swap-cols-all">
+            <th class="swap-c-name">File Name</th>
+            <th class="swap-c-size">Size</th>
+            <th class="swap-c-type">Type</th>
+            <th class="swap-c-src">Sources</th>
+            <th class="swap-c-user">User</th>
+            <th class="swap-c-ping">Ping</th>
+          </tr></thead>
+          <tbody class="swap-rows"></tbody>
+        </table>
+        <cb-empty class="swap-empty" data-overlay>No results yet. Try a search.</cb-empty>
+      </div>
+      <div class="swap-search-foot">
+        <span class="swap-result-count">0 results</span>
+        <button class="swap-get" disabled>Get Selected File(s)</button>
+      </div>
+      <details class="swap-wishlist-drawer">
+        <summary>Wishlist <span class="swap-wish-count"></span></summary>
+        <div class="swap-wishlist-body">
+          <ul class="swap-wishlist"></ul>
+          <div class="swap-wishlist-add">
+            <input type="text" class="swap-wish-q" placeholder="Save a search&hellip;">
+            <cb-select class="swap-wish-kind">
+              <option value="">All Types</option>
+              <option value="audio">Audio</option>
+              <option value="image">Image</option>
+              <option value="video">Video</option>
+              <option value="doc">Document</option>
+            </cb-select>
+            <button class="swap-wish-add">Add</button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- ── Hot List pane ──────────────────────────────────────────── -->
+    <section class="swap-pane" data-pane="hotlist" hidden>
+      <div class="swap-hotlist-head">
+        <span class="swap-hotlist-count">0 contacts</span>
+      </div>
+      <ul class="swap-hotlist-rows"></ul>
+      <cb-empty class="swap-hotlist-empty">No contacts yet. Right-click a peer in search results to add them.</cb-empty>
+    </section>
+
+    <!-- ── Library pane ───────────────────────────────────────────── -->
+    <section class="swap-pane" data-pane="library" hidden>
+      <div class="swap-library-head">
+        <div class="swap-lib-stats">
+          <div class="swap-lib-line">Indexed: <b class="swap-lib-count">0</b> files (<span class="swap-lib-bytes">0 B</span>)</div>
+          <div class="swap-lib-line">Tagged: <b class="swap-lib-tagged">0</b>/<span class="swap-lib-tagged-total">0</span> <progress class="swap-lib-progress" value="0" max="1"></progress></div>
+          <div class="swap-lib-line swap-lib-kinds"></div>
+          <div class="swap-lib-line swap-lib-scan-line">Last scan: <span class="swap-lib-when">never</span> <span class="swap-lib-scanning" hidden>· scanning&hellip;</span></div>
+        </div>
+        <button class="swap-lib-rescan">Rescan</button>
+      </div>
+      <cb-table class="swap-roots" persist="wire.roots"></cb-table>
+      <button class="swap-add-root">Add Folder&hellip;</button>
+    </section>
+
+    <!-- ── Transfer pane ──────────────────────────────────────────── -->
+    <section class="swap-pane" data-pane="transfer" hidden>
+      <div class="swap-xf-section">
+        <h3>Downloads</h3>
+        <cb-table class="swap-downloads" persist="wire.downloads"></cb-table>
+        <cb-empty class="swap-xf-empty" data-for="downloads">No downloads.</cb-empty>
+      </div>
+      <div class="swap-xf-section">
+        <h3>Uploads</h3>
+        <cb-table class="swap-uploads" persist="wire.uploads"></cb-table>
+        <cb-empty class="swap-xf-empty" data-for="uploads">No uploads.</cb-empty>
+      </div>
+      <div class="swap-xf-foot">
+        <button class="swap-xf-clear">Clear Completed</button>
+      </div>
+    </section>
+
+    <!-- ── Lobby pane ─────────────────────────────────────────────── -->
+    <section class="swap-pane" data-pane="lobby" hidden>
+      <div class="swap-lobby-banner">Public room. Everyone running Wire can read what you type here.</div>
+      <div class="swap-lobby-body">
+        <div class="swap-lobby-scrollback" aria-live="polite"></div>
+        <ul class="swap-lobby-members"></ul>
+      </div>
+      <div class="swap-lobby-composer">
+        <textarea class="swap-lobby-text" rows="2" placeholder="Say something to the room&hellip;"></textarea>
+        <button class="swap-lobby-send">Send</button>
+      </div>
+    </section>
+  </div>
+</template>
+
+<!-- Browse-remote-library child window -->
+<template id="tpl-wire-browse">
+  <div class="swap-browse-root">
+    <div class="swap-browse-path"><span class="swap-browse-crumb-list"></span></div>
+    <div class="swap-browse-area">
+      <cb-table class="swap-browse-list" persist="wire.browse"></cb-table>
+      <cb-empty class="swap-browse-empty" data-overlay>Loading&hellip;</cb-empty>
+    </div>
+  </div>
+</template>

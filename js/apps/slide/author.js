@@ -590,7 +590,7 @@ export function attachAuthor(win, root, { scheduleSave }) {
     scriptArea.rows = 6;
     scriptArea.spellcheck = false;
     scriptArea.placeholder =
-      'Slide.next()\nSlide.answer("Hello!")\nSlide.openUrl("https://example.com")';
+      'Slide.next()\nSlide.answer("Hello!")\nG["n"] = (G["n"] || 0) + 1  // persists across clicks';
     scriptArea.value = draft.script;
     scriptArea.style.width = "100%";
     scriptArea.style.fontFamily = "'VT323', monospace";

@@ -27,7 +27,7 @@ self.addEventListener("error", (e) => {
 });
 
 self.onmessage = (e) => {
-  const { module, sab, argv, env, cwd } = e.data;
+  const { module, sab, argv, env, cwd, tty } = e.data;
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
   const stdinFd = new BlockingStdin((size) => client.readStdin(size));
   let code;
@@ -39,6 +39,7 @@ self.onmessage = (e) => {
       cwd,
       syncVfs: client,
       stdinFd,
+      stdoutIsTty: tty !== false,
       onStdout: (b) => postMessage({ t: "out", b }),
       onStderr: (b) => postMessage({ t: "err", b }),
       // busybox.wasm's vi shims import cb.poll_stdin for the ESC-lookahead

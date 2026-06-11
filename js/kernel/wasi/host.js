@@ -93,17 +93,18 @@ export class BlockingStdin extends Fd {
  * fork children real backpressure AND makes them suspendable at their next
  * write (^Z via deferred service, #180). */
 export class BlockingStdout extends Fd {
-  constructor(write) {
+  constructor(write, tty = true) {
     super();
     this.write = write;
+    this.filetype = tty ? wasi.FILETYPE_CHARACTER_DEVICE : wasi.FILETYPE_UNKNOWN;
   }
   fd_fdstat_get() {
-    const f = new wasi.Fdstat(wasi.FILETYPE_CHARACTER_DEVICE, 0);
+    const f = new wasi.Fdstat(this.filetype, 0);
     f.fs_rights_base = BigInt(wasi.RIGHTS_FD_WRITE);
     return { ret: 0, fdstat: f };
   }
   fd_filestat_get() {
-    return { ret: 0, filestat: new wasi.Filestat(0n, wasi.FILETYPE_CHARACTER_DEVICE, 0n) };
+    return { ret: 0, filestat: new wasi.Filestat(0n, this.filetype, 0n) };
   }
   fd_write(data) {
     return { ret: 0, nwritten: this.write(data.slice()) };
@@ -111,19 +112,22 @@ export class BlockingStdout extends Fd {
 }
 
 /** stdout/stderr — each fd_write hands a (copied) chunk to a sink callback,
- * which pushes it onto the process's Stream. Non-blocking. */
+ * which pushes it onto the process's Stream. Non-blocking. `tty: false`
+ * reports FILETYPE_UNKNOWN so isatty(1) is false for pipeline/capture stages
+ * (#182 item 5 — `ls | grep` sees a pipe and lists one-per-line). */
 class SinkStdout extends Fd {
-  constructor(onWrite) {
+  constructor(onWrite, tty = true) {
     super();
     this.onWrite = onWrite;
+    this.filetype = tty ? wasi.FILETYPE_CHARACTER_DEVICE : wasi.FILETYPE_UNKNOWN;
   }
   fd_fdstat_get() {
-    const f = new wasi.Fdstat(wasi.FILETYPE_CHARACTER_DEVICE, 0);
+    const f = new wasi.Fdstat(this.filetype, 0);
     f.fs_rights_base = BigInt(wasi.RIGHTS_FD_WRITE);
     return { ret: 0, fdstat: f };
   }
   fd_filestat_get() {
-    return { ret: 0, filestat: new wasi.Filestat(0n, wasi.FILETYPE_CHARACTER_DEVICE, 0n) };
+    return { ret: 0, filestat: new wasi.Filestat(0n, this.filetype, 0n) };
   }
   fd_write(data) {
     this.onWrite(data.slice());
@@ -341,6 +345,7 @@ class SyncVfsDir extends Fd {
  *   stdin?: Uint8Array,
  *   stdinFd?: object,
  *   stdoutFd?: object,
+ *   stdoutIsTty?: boolean,
  *   onStdout?: (b: Uint8Array) => void,
  *   onStderr?: (b: Uint8Array) => void,
  *   extraImports?: Record<string, Record<string, Function>>,
@@ -358,6 +363,7 @@ export function runWasi({
   stdin,
   stdinFd,
   stdoutFd,
+  stdoutIsTty = true,
   onStdout,
   onStderr,
   extraImports,
@@ -371,7 +377,7 @@ export function runWasi({
   const envPairs = Object.entries({ PWD: joinVfs("/", cwd), ...env }).map(([k, v]) => `${k}=${v}`);
   const fds = [
     stdinFd ?? new BytesStdin(stdin),
-    stdoutFd ?? new SinkStdout(onStdout ?? (() => {})),
+    stdoutFd ?? new SinkStdout(onStdout ?? (() => {}), stdoutIsTty),
     new SinkStdout(onStderr ?? (() => {})),
     new SyncVfsDir(syncVfs, "/", "/"), // absolute paths
     // cwd preopen named by its ABSOLUTE path so wasi-libc's longest-prefix

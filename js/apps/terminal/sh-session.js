@@ -454,10 +454,14 @@ export async function openShSession(_opts = {}) {
    * pipeline stage's `cat` reads the pipe, a capture child's reads EOF).
    * stderr always goes to the terminal (emitData), matching POSIX $(...)
    * semantics.
+   * `tty` is whether this process's stdout reaches the terminal (false for
+   * capture children and non-last pipeline stages — isatty truthfulness,
+   * #182 item 5).
    * @param {(b: Uint8Array) => void} emit
    * @param {(() => Promise<Uint8Array|null>) | null} stdinRead
+   * @param {boolean} [tty]
    */
-  function makeSpawnEnv(emit, stdinRead) {
+  function makeSpawnEnv(emit, stdinRead, tty = true) {
     const interactive = stdinRead === null;
     const withStdin = interactive
       ? withForeground
@@ -499,6 +503,7 @@ export async function openShSession(_opts = {}) {
             stdin: stdinPipe,
             stdout,
             stderr,
+            tty,
             winsize: () => ({ cols: winCols, rows: winRows }),
           };
           return runner(ctx).catch((err) => {
@@ -554,6 +559,7 @@ export async function openShSession(_opts = {}) {
             stdin: stdinPipe,
             stdout,
             stderr,
+            tty: isLast ? tty : false, // mid-pipeline stdout is a pipe (#182)
             signal: aborters[i].signal,
           };
           return runner(ctx)
@@ -656,6 +662,7 @@ export async function openShSession(_opts = {}) {
           stdin: stdinPipe,
           stdout,
           stderr,
+          tty: stdoutCollect ? false : tty, // redirected stdout is a file (#182)
         };
 
         let exitCode;
@@ -736,6 +743,7 @@ export async function openShSession(_opts = {}) {
         stdin: stdinPipe,
         stdout,
         stderr,
+        tty: false, // $() capture is a pipe (#182)
       };
 
       try {
@@ -772,16 +780,16 @@ export async function openShSession(_opts = {}) {
     async function forkRun(block, bg) {
       if (bg) {
         const job = createJob("subshell &");
-        void runForkChild(block, { emit: emitData, stdinRead: eofRead, job }).then((c) =>
+        void runForkChild(block, { emit: emitData, stdinRead: eofRead, job, tty: true }).then((c) =>
           jobDone(job, c),
         );
         return job.pid;
       }
       if (!interactive) {
         // Forked from a non-terminal shell (capture/pipe stage): the child
-        // inherits this shell's stdout sink and stdin source; no job entry
-        // (it IS part of an enclosing job already).
-        return runForkChild(block, { emit, stdinRead });
+        // inherits this shell's stdout sink, stdin source, and tty-ness; no
+        // job entry (it IS part of an enclosing job already).
+        return runForkChild(block, { emit, stdinRead, tty });
       }
       const job = createJob("subshell");
       const q = makeSinkQueue();
@@ -797,6 +805,7 @@ export async function openShSession(_opts = {}) {
       const status = await runForkChild(block, {
         emit: (b) => chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
         stdinRead: eofRead,
+        tty: false, // $() capture is a pipe (#182)
       });
       const totalLen = chunks.reduce((s, c) => s + c.length, 0);
       const captured = new Uint8Array(totalLen);
@@ -835,6 +844,7 @@ export async function openShSession(_opts = {}) {
             emit: stageEmit,
             stdinRead: stageStdin,
             job,
+            tty: isLast ? (bg ? true : tty) : false, // mid-pipeline = pipe (#182)
             onSpawn: (kill) => {
               kills[i] = kill;
             },
@@ -883,10 +893,11 @@ export async function openShSession(_opts = {}) {
    *           stdinRead: () => Promise<Uint8Array|null>,
    *           terminal?: boolean,
    *           job?: Job | null,
+   *           tty?: boolean,
    *           onSpawn?: (kill: () => void) => void }} opts
    * @returns {Promise<number>}
    */
-  function runForkChild(block, { emit, stdinRead, terminal, job, onSpawn }) {
+  function runForkChild(block, { emit, stdinRead, terminal, job, tty = true, onSpawn }) {
     return new Promise((resolve) => {
       const childSab = createSab();
       // Job suspension gate (#180): while the job is stopped, defer emits and
@@ -897,7 +908,7 @@ export async function openShSession(_opts = {}) {
         if (job && job.state === "stopped") job.pendingGos.push(() => emit(b));
         else emit(b);
       };
-      const env = makeSpawnEnv(gatedEmit, terminal ? null : stdinRead);
+      const env = makeSpawnEnv(gatedEmit, terminal ? null : stdinRead, tty);
       const childServicer = createServicer(childSab, adapter.sync, {
         stdin: stdinRead,
         ...env,
@@ -943,6 +954,7 @@ export async function openShSession(_opts = {}) {
         cwd: "/Home", // the child chdir()s to the serialized curdir itself
         forkBlock: block,
         blockingStdout: true,
+        tty,
       });
     });
   }

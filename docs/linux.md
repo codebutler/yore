@@ -8,7 +8,10 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-11 (**#139 Gate 0.1 PASS** — the C++ runtime works
+> **Last updated:** 2026-06-11 (#199: the pinned LLVM *source* is now cached on
+> the `linux-wasm-toolchain` release as `llvm-src-<sha12>.tar.zst` — restored by
+> `ensure_llvm_src`, self-populating on a miss in CI; the MCP-dispatch-403 fact
+> is now dated in the escape-hatch section) · (**#139 Gate 0.1 PASS** — the C++ runtime works
 > in-guest: `build.sh cxx` builds libc++/libc++abi (hermetic static, hidden
 > visibility, wasm EH via `patches/llvm/0001` + the `Unwind-wasm.c` shim) for
 > `wasm32-linux-musl`; `linux-wasm-cbcpp.yml` builds + commits `cbcpp.wasm`
@@ -248,7 +251,10 @@ release asset, i.e. `gh` is authed or `GITHUB_TOKEN` is set. A bare cloud/web
 session has neither, and its git proxy speaks only the git protocol (no HTTPS
 asset fetch), so the local restore — and therefore a local `build.sh kernel` —
 is impossible. The GitHub MCP integration can't paper over it either: it gets
-a 403 dispatching `workflow_dispatch`. **Do NOT fall back to building LLVM
+a 403 dispatching `workflow_dispatch` (verified live 2026-06-11 — the session
+carries `actions_run_trigger`, but the integration token lacks the permission:
+"Resource not accessible by integration". Re-test cheaply before re-litigating
+if the integration's permissions ever change). **Do NOT fall back to building LLVM
 from source** — `build.sh` now hard-errors on a cache miss rather than
 silently sinking ~2h into a source build (explicit `LW_LLVM_FROM_SOURCE=1`
 required, intended for credentialed humans only; an agent session should
@@ -277,9 +283,10 @@ never set it). The self-service path is to let CI do the build:
   push to `scripts/linux-demo/cbcpp/{cbcpp.cpp,build.sh}` or
   `vendor/linux-wasm/build.sh` on a `claude/**` branch → CI restores the
   cached toolchain, runs `build.sh cxx` (libunwind + libc++abi + libc++ for
-  `wasm32-linux-musl`, from a depth-1 fetch of the pinned LLVM source — the
-  release cache holds only the install tree), builds `cbcpp.wasm`, and
-  commits it back to the branch.
+  `wasm32-linux-musl`, from the pinned LLVM *source* — cached separately as
+  `llvm-src-<sha12>.tar.zst` on the same release, since the toolchain asset
+  holds only the install tree; a miss depth-1-fetches and re-uploads, #199),
+  builds `cbcpp.wasm`, and commits it back to the branch.
 
 This is a workaround for the session-environment limitation, not the preferred
 loop — when a toolchain restore *can* run locally (token present), a direct

@@ -218,6 +218,17 @@ attaches `llvm-<sha12>-linux-x64.tar.zst` to the rolling release
 source build. The asset name is keyed by the pinned LLVM commit (`LLVM_REF`),
 so moving the pin self-invalidates the cache — re-run the workflow after.
 
+**The toolchain cache is NOT the LLVM source.** The asset above holds only the
+install tree (`install/llvm/`); anything that compiles the LLVM *runtimes* —
+`build.sh cxx` (#139's guest libc++ stack) — needs the source tree too. That
+is cached on the same rolling release as `llvm-src-<sha12>.tar.zst` (a pristine
+`git archive` of the pinned commit, also keyed by `LLVM_REF`):
+`ensure_llvm_src` restores it, falls back to a depth-1 fetch of the pinned
+commit on a miss, and — with `LW_UPLOAD_LLVM_SRC=1`, which the CI workflows
+set — re-uploads the archive so the cache self-populates. pc's
+`patches/llvm/` are applied after restore (per-patch reverse-check), so the
+cached archive stays pristine. `build.sh llvm-src` runs just this step.
+
 Scope a rebuild to what actually changed:
 
 ```sh

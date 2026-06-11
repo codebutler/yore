@@ -16,6 +16,8 @@ import { createSab, createServicer, raiseSignal } from "../../kernel/wasi/futex.
 import { createHostCommands } from "../../host-commands.js";
 import { createModuleWorker } from "../../make-worker.js";
 import { LineDiscipline } from "../../tty/line-discipline.js";
+import { createReadline } from "../../shell/readline.js";
+import { tryParse, initParser } from "../../shell/parser.js";
 import * as vfs from "../../vfs/index.js";
 import { desktop } from "./desktop.js";
 import { createVfsAdapter } from "./vfs-adapter.js";
@@ -45,6 +47,43 @@ function resolveAgainstCwd(cwd, p) {
 // byte-for-byte, and passes the window size in COLUMNS/LINES (#91 item 3).
 const FULLSCREEN = new Set(["vi"]);
 
+// ash builtins surfaced to tab-completion (the spawn bridge handles
+// everything else; these run inside sh.wasm and never reach the host).
+const ASH_BUILTINS = [
+  "alias",
+  "bg",
+  "cd",
+  "command",
+  "echo",
+  "eval",
+  "exec",
+  "exit",
+  "export",
+  "false",
+  "fg",
+  "getopts",
+  "hash",
+  "jobs",
+  "kill",
+  "local",
+  "printf",
+  "pwd",
+  "read",
+  "return",
+  "set",
+  "shift",
+  "sleep",
+  "test",
+  "trap",
+  "true",
+  "type",
+  "ulimit",
+  "umask",
+  "unalias",
+  "unset",
+  "wait",
+];
+
 const SH_WASM_URL = new URL("../../../vendor/busybox/sh.wasm", import.meta.url);
 const SH_WORKER_URL = new URL("./sh-worker.js", import.meta.url);
 
@@ -69,7 +108,7 @@ function loadPackages() {
  * Open an ash (sh.wasm) session. Returns the byte-duplex the renderer wires to.
  * The session duplex is identical to openSession()'s so the terminal app is
  * backend-agnostic — same { write, onData, resize, kill } shape.
- * @param {{ winsize?: { cols: number, rows: number } }} [_opts]
+ * @param {{ winsize?: { cols: number, rows: number }, cwd?: string }} [_opts]
  */
 export async function openShSession(_opts = {}) {
   const adapter = createVfsAdapter(vfs);
@@ -79,8 +118,9 @@ export async function openShSession(_opts = {}) {
   let winCols = _opts.winsize?.cols ?? 80;
   let winRows = _opts.winsize?.rows ?? 24;
 
-  // Load applet packages and sh.wasm in parallel — both are cached.
-  const [packages, shModule] = await Promise.all([loadPackages(), loadSh()]);
+  // Load applet packages, sh.wasm, and the line parser (readline's PS2
+  // completeness check) in parallel — all cached after first launch.
+  const [packages, shModule] = await Promise.all([loadPackages(), loadSh(), initParser()]);
 
   // Build the runner used by spawnApplet. Each ash tab gets its own runner
   // instance pointing at the same packages + async VFS. Desktop host commands
@@ -107,6 +147,7 @@ export async function openShSession(_opts = {}) {
     listeners.push(cb);
   }
   function emitData(bytes) {
+    if (bytes.length === 0) return; // ash flushes empty writes (PS1="") — drop them
     for (const cb of listeners) cb(bytes);
   }
 
@@ -997,11 +1038,65 @@ export async function openShSession(_opts = {}) {
     });
   }
 
+  // ── Interactive prompt: the SAME readline the JS shell uses ──────────────
+  // (history ↑/↓, ^R reverse-search, Tab completion, kill/yank, multi-line
+  // PS2 via the JS parser's completeness check). ash's own PS1 is silenced
+  // (env PS1=""); readline paints the prompt — armed exactly when ash blocks
+  // on stdin (OP.READ_STDIN), so it appears AFTER a command's output, never
+  // mid-run. The line discipline stays in charge for raw mode (vi) and for
+  // foreground applets/jobs reading the terminal.
+  const completionNames = [
+    ...new Set([
+      ...packages.flatMap((pkg) => pkg.applets),
+      ...hostCommands.keys(),
+      ...jobCommands.keys(),
+      ...ASH_BUILTINS,
+    ]),
+  ].sort();
+  const complete = (/** @type {string} */ line, /** @type {number} */ cursor) => {
+    const left = line.slice(0, cursor);
+    const frag = /(\S*)$/.exec(left)?.[1] ?? "";
+    const start = cursor - frag.length;
+    const isFirstWord = left.slice(0, start).trim() === "";
+    if (!isFirstWord || frag.includes("/")) return { start, end: cursor, candidates: [] };
+    return { start, end: cursor, candidates: completionNames.filter((n) => n.startsWith(frag)) };
+  };
+  const rl = createReadline({
+    write: (b) => emitData(b),
+    prompt: "$ ",
+    ps2: "> ",
+    history: [],
+    // The JS shell's parser is close enough to ash's grammar to drive PS2
+    // continuation (quotes, heredocs, compound commands); if it ever
+    // disagrees, ash still parses the submitted text itself.
+    accept: (text) => tryParse(text).status !== "incomplete",
+    complete,
+  });
+
+  // Arm one readline read when ash blocks for stdin; the resolved line (or
+  // accumulated multi-line text) is pushed onto ash's queue.
+  let rlPending = false;
+  function armReadline() {
+    if (rlPending) return;
+    rlPending = true;
+    void rl.read().then((line) => {
+      rlPending = false;
+      if (line === null) {
+        closeStdin(); // ^D at an empty prompt: ash exits
+        return;
+      }
+      ashQueue.push(enc.encode(line + "\n"));
+    });
+  }
+
   // The OP.READ_STDIN servicer pulls from ash's queue only.  Applets get their
   // own queue wired directly through the runner's stdin pipe (above).
   const rootEnv = makeSpawnEnv(emitData, null);
   const servicer = createServicer(sab, adapter.sync, {
-    stdin: () => ashQueue.read(),
+    stdin: () => {
+      armReadline(); // ash is at (or returning to) the prompt — paint it
+      return ashQueue.read();
+    },
     stdinReadable: (ms) => ashQueue.waitReadable(ms), // read -t (#182)
     ...rootEnv,
   });
@@ -1083,16 +1178,38 @@ export async function openShSession(_opts = {}) {
     },
   });
 
+  const startCwd = _opts.cwd || "/Home";
   worker.postMessage({
     module: shModule,
     sab,
     argv: ["sh"],
-    env: { HOME: "/Home", USER: "user", PS1: "$ ", PATH: "/bin", PWD: "/Home" },
-    cwd: "/Home",
+    // PS1 empty: readline paints the prompt (ash printing its own would
+    // double it). cwd honors the caller (Filer's "open terminal here").
+    env: { HOME: "/Home", USER: "user", PS1: "", PATH: "/bin", PWD: startCwd },
+    cwd: startCwd,
   });
 
   return {
-    write: (bytes) => ld.write(bytes),
+    write: (bytes) => {
+      // Raw mode (vi) and foreground applets/jobs keep the line-discipline
+      // path (echo + cooking + ^C/^Z signal handling). At the ash prompt the
+      // readline owns the bytes — except ^C, which also delivers SIGINT to
+      // ash (trap handlers, #189) alongside readline's discard-line, and ^Z,
+      // which is meaningless with no foreground job.
+      if (!ld.canonical || currentSink !== ashQueue) {
+        ld.write(bytes);
+        return;
+      }
+      for (const b of bytes) {
+        if (b === 0x03) {
+          raiseSignal(sab, 2);
+          ashQueue.push(enc.encode("\n")); // wake a prompt-blocked ash to run the trap
+        } else if (b === 0x1a) {
+          continue; // ^Z at the prompt: no foreground job to stop
+        }
+        rl.feed(Uint8Array.of(b));
+      }
+    },
     onData,
     resize: (cols, rows) => {
       // Track the window size so full-screen TUIs (vi) get the right

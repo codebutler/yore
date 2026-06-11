@@ -310,6 +310,7 @@ export async function createGhosttyRenderer() {
 
   return {
     write: (bytes) => {
+      if (bytes.length === 0) return; // ghostty's ring buffer faults on len-0 writes
       scanOsc(bytes);
       term.write(convertEol(bytes)); // synchronous — wasm parses before return
       flushMarks();

@@ -10,7 +10,7 @@ Two `wasm32-wasi` **multicall** binaries built from one [BusyBox](https://busybo
 - **`sh.wasm`** — `ash`, a real shell (item #2). REPL, builtins, `$(())`
   arithmetic, `for`/`while`/`if`/`case`, functions, and parameter expansion all
   work; external commands + pipes need the `cb_spawn` host bridge (see "sh.wasm"
-  below). The JS shell supervisor remains the terminal's default.
+  below). **ash is the terminal's default shell since M10** (docs/terminal.md §23.7); the JS shell remains the optional "js" tab kind.
 
 Multicall, exactly like coreutils: one `.wasm` provides every applet, dispatched
 on the first argv (`busybox grep …`, `sh -c …`). `applets.json` is the

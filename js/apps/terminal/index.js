@@ -169,7 +169,7 @@ function wireTerminal(win, root, sessionFactory) {
     const mod = e.metaKey || (e.ctrlKey && e.shiftKey);
     if (mod && e.code === "KeyT") {
       e.preventDefault();
-      newTab("ghostty", { cwd: activeCwd() });
+      newTab({ cwd: activeCwd() });
       return false;
     }
     if (mod && e.code === "KeyW") {
@@ -215,8 +215,36 @@ function wireTerminal(win, root, sessionFactory) {
     return state.tabs.get(state.activeId)?.cwd;
   }
 
-  /** @param {string} [kind] @param {{ cwd?: string }} [opts] */
-  async function newTab(kind = "ghostty", { cwd } = {}) {
+  // New-tab defaults (renderer + shell), persisted across launches. Read
+  // fresh per use (no long-lived module state); written by the "+" button's
+  // right-click settings menu.
+  const DEFAULTS_KEY = "cb.term.defaults";
+  function tabDefaults() {
+    try {
+      const d = JSON.parse(localStorage.getItem(DEFAULTS_KEY) || "{}");
+      return {
+        renderer: d.renderer === "xterm" ? "xterm" : "ghostty",
+        shell: d.shell === "js" ? "js" : "ash",
+      };
+    } catch {
+      return { renderer: "ghostty", shell: "ash" };
+    }
+  }
+  function setTabDefault(key, value) {
+    const d = tabDefaults();
+    d[key] = value;
+    try {
+      localStorage.setItem(DEFAULTS_KEY, JSON.stringify(d));
+    } catch {
+      /* private mode etc. — the pick still applies via tabDefaults' fallback */
+    }
+  }
+
+  /** @param {{ renderer?: string, shell?: string, cwd?: string }} [opts] */
+  async function newTab({ renderer: rendererKind, shell, cwd } = {}) {
+    const defs = tabDefaults();
+    rendererKind ??= defs.renderer;
+    shell ??= defs.shell;
     const id = `t${++state.counter}`;
     const n = state.counter;
 
@@ -226,13 +254,19 @@ function wireTerminal(win, root, sessionFactory) {
 
     const tabEl = document.createElement("cb-tab");
     tabEl.setAttribute("value", id);
-    tabEl.dataset.kind = kind;
+    tabEl.dataset.renderer = rendererKind;
+    tabEl.dataset.shell = shell;
     tabEl.innerHTML =
       `<span class="px-icon px-terminal term-tab-glyph"></span>` +
       `<span class="term-tab-label">${n}</span>` +
       `<button class="term-tab-close" tabindex="-1" aria-label="Close tab">` +
       `<span class="px-icon px-close"></span></button>`;
-    tooltip(tabEl, kind === "ghostty" ? "Ghostty" : kind === "ash" ? "ash (sh.wasm)" : "xterm.js");
+    tooltip(
+      tabEl,
+      `${shell === "js" ? "JS shell" : "ash (sh.wasm)"} · ${
+        rendererKind === "ghostty" ? "Ghostty" : "xterm.js"
+      }`,
+    );
     tabsEl.appendChild(tabEl);
     tabEl.querySelector(".term-tab-close").addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -244,9 +278,9 @@ function wireTerminal(win, root, sessionFactory) {
     // time). If it fails, drop the half-built tab rather than leave a dead one.
     let renderer;
     try {
-      renderer = await makeRenderer(kind);
+      renderer = await makeRenderer(rendererKind);
     } catch (err) {
-      console.error(`[terminal] ${kind} renderer init failed:`, err);
+      console.error(`[terminal] ${rendererKind} renderer init failed:`, err);
       tabEl.remove();
       screen.remove();
       return;
@@ -257,7 +291,17 @@ function wireTerminal(win, root, sessionFactory) {
       screen.remove();
       return;
     }
-    const tab = { id, n, kind, screen, tabEl, renderer, session: null, cwd: undefined };
+    const tab = {
+      id,
+      n,
+      rendererKind,
+      shell,
+      screen,
+      tabEl,
+      renderer,
+      session: null,
+      cwd: undefined,
+    };
     state.tabs.set(id, tab);
 
     // The tab shows the title the shell sets via OSC (cwd at the prompt, the
@@ -331,10 +375,10 @@ function wireTerminal(win, root, sessionFactory) {
     renderer.onKey(handleKey);
 
     try {
-      // A custom sessionFactory (the Linux app's openLinuxSession, via openWith)
-      // overrides the tab-kind selection; otherwise xterm/ghostty run the JS
-      // shell and ash runs sh.wasm.
-      const openFn = sessionFactory || (kind === "ash" ? openShSession : openSession);
+      // A custom sessionFactory (the Linux app's openLinuxSession, via
+      // openWith) overrides the shell selection; otherwise the tab's shell
+      // setting picks ash (the default since §23.7) or the JS shell.
+      const openFn = sessionFactory || (shell === "js" ? openSession : openShSession);
       const session = await openFn({
         winsize: { cols: renderer.cols(), rows: renderer.rows() },
         cwd,
@@ -357,29 +401,35 @@ function wireTerminal(win, root, sessionFactory) {
   }
 
   tabsEl.addEventListener("tab-change", (e) => activate(e.detail.value));
-  // "+" opens a menu to pick the renderer for the new tab; Ghostty is the
-  // default (first item, and what Ctrl/⌘+T opens without the menu).
-  newBtn.addEventListener("click", () => {
+  // "+" opens a new tab with the saved defaults; RIGHT-clicking it opens the
+  // defaults menu — two radio groups (renderer, shell) that persist via
+  // localStorage. Picking a radio keeps the menu open (keepOpen/radioGroup,
+  // js/menu.js) so both can be set in one visit.
+  newBtn.addEventListener("click", () => newTab({ cwd: activeCwd() }));
+  newBtn.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const defs = tabDefaults();
+    const radio = (group, label, value) => ({
+      label,
+      indicator: "radio",
+      current: defs[group] === value,
+      keepOpen: true,
+      radioGroup: group,
+      action: () => setTabDefault(group, value),
+    });
     const r = newBtn.getBoundingClientRect();
     openMenu({
       x: r.left,
       y: r.bottom,
       items: [
-        {
-          label: "New Tab (Ghostty)",
-          icon: "px-terminal",
-          action: () => newTab("ghostty", { cwd: activeCwd() }),
-        },
-        {
-          label: "New Tab (xterm.js)",
-          icon: "px-terminal",
-          action: () => newTab("xterm", { cwd: activeCwd() }),
-        },
-        {
-          label: "New Tab (ash / sh.wasm)",
-          icon: "px-terminal",
-          action: () => newTab("ash", { cwd: activeCwd() }),
-        },
+        { header: "Default Renderer" },
+        radio("renderer", "Ghostty", "ghostty"),
+        radio("renderer", "xterm.js", "xterm"),
+        { separator: true },
+        { header: "Default Shell" },
+        radio("shell", "ash (sh.wasm)", "ash"),
+        radio("shell", "JS shell", "js"),
       ],
     });
   });

@@ -1,7 +1,7 @@
 /* cbthreads.c — pthreads + file-locking smoke test for the linux-wasm guest
  * (the N2 feasibility gates, docs/linux.md §3). Exercises:
  *   - pthread_create/join with return values + shared-memory atomics. This was
- *     broken until the musl clone-varargs fix (patches/musl-0001): the wrapper
+ *     broken until the musl clone-varargs fix (patches/musl/0001): the wrapper
  *     only extracted tls/ctid for CLONE_CHILD_SETTID, so pthread_create's flag
  *     set (CLONE_SETTLS|CLONE_CHILD_CLEARTID) got TP=0 — pthread_self()=NULL,
  *     and __pthread_exit's lone-thread check exit(0)'d the whole process — and

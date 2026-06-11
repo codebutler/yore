@@ -67,7 +67,12 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   well-exercised cooperative mode). A terminal needs no SMP parallelism. (A deep
   residual reap race under synthetic extreme load — 8 terminals all hammering —
   remains; tracked in our issue #118, not upstreamed.)
-- **`patches/musl-0001-clone-varargs-tls-ctid.patch`** — fixes musl's
+- **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
+  `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
+  shells, plus `CONFIG_FILE_LOCKING` (flock/fcntl — sqlite et al; off in the base
+  tinyconfig). (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them
+  for reference.)
+- **`patches/musl/0001-clone-varargs-tls-ctid.patch`** — fixes musl's
   `clone()`/`__clone()` wrappers (the linux-wasm musl patch added them because
   wasm can't call variadic asm): the variadic tail `(parent_tid, tls, child_tid)`
   was only consumed under `CLONE_CHILD_SETTID`, so pthread_create's flag set
@@ -78,14 +83,41 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   reference each position. Applied idempotently by `build.sh` after
   `fetch-musl`; rebuilding musl rebuilds the sysroot `libc.a` AND BusyBox/the
   initramfs.
-- **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
-  `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
-  shells, plus `CONFIG_FILE_LOCKING` (flock/fcntl — sqlite et al; off in the base
-  tinyconfig). (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them
-  for reference.)
+- **`patches/musl/0002-utmp-file-backed.patch`** — a real, file-backed
+  utmp/utmpx for musl. Upstream musl *deliberately* stubs the whole utmp API
+  (every `getutxent()` returns NULL; `_PATH_UTMP` is `/dev/null/utmp`), which
+  made BusyBox `wall`/`who`/`w`/`users`/`last` silent no-ops in the guest. The
+  patch reimplements `src/legacy/utmpx.c` with the classic glibc
+  `login/utmp_file.c` semantics over `/var/run/utmp` — sequential `getutxent`,
+  `pututxline` that overwrites the last-read slot on a `ut_id` match / searches
+  forward / appends (the exact contract BusyBox's `libbb/utmp.c update_utmp()`
+  positions writes with), append-only `updwtmpx` that never creates wtmp — and
+  points `_PATH_UTMP`/`_PATH_WTMP` (in `paths.h` + `utmp.h`) at
+  `/var/run/utmp` / `/var/log/wtmp`. Locking is best-effort `flock()`; the
+  guest is single-user/single-CPU. `build.sh` applies it idempotently on top of
+  the harness's own musl wasm patch (`fetch-musl` step).
+- **`patches/musl/0003-setxid-exact-syscall-arity.patch`** — musl's `__setxid()`
+  issues every set*id syscall through one generic 3-argument invocation
+  (`__syscall(nr, id, eid, sid)`). On wasm, syscalls are **typed indirect
+  calls** into the kernel's table — invoking 1-arg `sys_setuid`/`sys_setgid`
+  (or 2-arg `sys_setreuid`/`sys_setregid`) through a 3-arg call site is a
+  signature mismatch → kernel-mode trap → the "Aiee" panic. (Native ABIs
+  silently ignore the extra register args, which is why upstream musl can get
+  away with it; the port's other syscall sites pass exact arity by macro.)
+  The patch dispatches by `nr` with the exact argument count. Without it,
+  *any* program that drops/sets credentials — `login`, `su`, `getty`+login,
+  BusyBox suid-applet handling — panics the kernel on first use.
 - **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
-  over 9P (`trans=cb`), writes an `/etc/inittab` respawning a shell on each
-  `/dev/hvcN`, then hands off to BusyBox `init`.
+  over 9P (`trans=cb`), seeds `/etc/passwd` + `/etc/group` + empty
+  `/var/run/utmp` + `/var/log/wtmp`, writes an `/etc/inittab` running
+  a throttled file-backed `syslogd` (`/var/log/messages`, 16KB rotate —
+  no `-C`: the shm ring needs SYSVIPC which this kernel lacks, and a dying
+  respawn line storms unthrottled BusyBox init; keeps login(1)'s per-session
+  records off the consoles) plus a
+  `getty -L -i -n -l /bin/autologin 0 hvcN` chain on each `/dev/hvcN`
+  (`/bin/autologin` = `exec login -f root`, so each console boots straight to a
+  root shell **and** the session is registered in utmp — that's what
+  `wall`/`who`/`w` walk), then hands off to BusyBox `init`.
 - **`runtime/`** — the JS host that loads the kernel: `kernel-host.js`
   (main-thread orchestrator: shared `WebAssembly.Memory` + one Web Worker per
   CPU/task) and `kernel-worker.js` (the per-task worker), **adapted** from
@@ -101,8 +133,10 @@ driver support).
 
 Building the committed artifacts (2026-06-10; `vmlinux.wasm` rebuilt for the
 `patches/0004` single-CPU pin, the `patches/0001` per-connection `cid`, and
-`CONFIG_FILE_LOCKING`; `initramfs.cpio.gz` + the musl sysroot rebuilt for
-`patches/musl-0001`) confirmed end-to-end:
+`CONFIG_FILE_LOCKING`; `initramfs.cpio.gz` + the musl sysroot rebuilt
+2026-06-11 with all three `patches/musl/` patches — clone varargs/tls/ctid,
+file-backed utmp, exact-arity set*id — plus the getty/login/syslogd `pc-init`;
+kernel binary unchanged from main's) confirmed end-to-end:
 
 - the patched LLVM 18 builds from source;
 - `net/9p/trans_cb.o` **compiles** against the real Linux 7.0 9P API and is a

@@ -33,7 +33,11 @@
 #   1. an existing install ($LW_WORKSPACE/install/llvm/bin/clang)
 #   2. downloading that asset (needs `gh` authed, or GITHUB_TOKEN/GH_TOKEN —
 #      the repo is private, so an unauthenticated curl can't fetch it)
-#   3. building from source via the harness (`linux-wasm.sh all-llvm`)
+#   3. building from source via the harness (`linux-wasm.sh all-llvm`) — but
+#      ONLY with explicit opt-in (LW_LLVM_FROM_SOURCE=1). Without it, a cache
+#      miss is a hard error that points at the CI escape hatch
+#      (`.rebuild-request`, see docs/linux.md) so a token-less cloud session
+#      never silently sinks ~2h into compiling LLVM.
 # The asset name is keyed by the pinned LLVM commit (LLVM_REF), so moving the
 # pin self-invalidates the cache (re-run the workflow to repopulate).
 #
@@ -149,7 +153,24 @@ ensure_llvm() {
 		echo "build.sh: toolchain restored from release cache" >&2
 		return 0
 	fi
-	echo "build.sh: toolchain cache unavailable — building LLVM from source (~1h on 4 cores)" >&2
+	if [ "${LW_LLVM_FROM_SOURCE:-}" != "1" ]; then
+		cat >&2 <<-'EOF'
+			build.sh: toolchain cache unavailable and LW_LLVM_FROM_SOURCE is not set.
+			REFUSING the ~2h from-source LLVM build. Pick the right path instead:
+			  - Token-less cloud/web session (no gh, no GITHUB_TOKEN): do NOT build
+			    locally. Push a `vendor/linux-wasm/.rebuild-request` file on your
+			    claude/** branch — .github/workflows/linux-wasm-kernel.yml builds with
+			    the cached toolchain (~15 min) and commits vmlinux.wasm back.
+			  - Credentialed machine: auth `gh` or export GITHUB_TOKEN and re-run;
+			    the cache restore takes ~2 min.
+			  - LLVM pin moved (cache key miss): re-dispatch
+			    .github/workflows/linux-wasm-toolchain.yml to repopulate the cache.
+			  - You really do want a local from-source build: re-run with
+			    LW_LLVM_FROM_SOURCE=1.
+		EOF
+		exit 1
+	fi
+	echo "build.sh: LW_LLVM_FROM_SOURCE=1 — building LLVM from source (~1h on 4 cores)" >&2
 	rm -rf "$LW_WORKSPACE/install/llvm"
 	"$SH" all-llvm
 }

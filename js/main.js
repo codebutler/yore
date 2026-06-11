@@ -36,6 +36,7 @@ import { initDesktopContextMenu } from "./desktop/context-menu.js";
 import { initWindowShortcuts } from "./window-shortcuts.js";
 import { initRunDialog } from "./run-dialog.js";
 import { runStartupItems } from "./startup.js";
+import { restoreDroplets } from "./scripting/droplets.js";
 import { initScreensaver } from "./screensaver-orchestrator.js";
 import { initClipboard } from "./clipboard.js";
 import { consumeLinkOnBoot } from "./url-schemes.js";
@@ -82,6 +83,11 @@ initNetwork();
 // (Amp on first show, Buzz on first show, Egg eagerly). The
 // tray icon IS the "this app is running" indicator — no pre-registering
 // from the system.
+
+// Register Wren droplets (/Home/Library/Scripts/Droplets/*.wren) as
+// synthetic apps BEFORE the Startup folder runs, so a Startup alias to
+// a droplet resolves like any other app.
+await restoreDroplets();
 
 // Boot-time autostart: open every entry in /Home/Library/Startup via
 // the standard file-opener. Empty on a fresh install. Replaces the

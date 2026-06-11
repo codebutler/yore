@@ -246,6 +246,31 @@ export const APPS = {
   "flying-toasters": flyingToastersManifest,
 };
 
+// ── Dynamic (synthetic) registration ─────────────────────────────────
+// Runtime-generated apps — Wren droplets (js/scripting/droplets.js) —
+// register here instead of shipping a manifest file. The entry shape is
+// identical to a static manifest; everything downstream (openApp,
+// appsByCategory → /Apps listing → Start menu, file-opener creator
+// lookup, process records) works unmodified because it all reads APPS
+// at call time. Callers own VFS invalidation (the registry doesn't know
+// which listing paths an entry surfaces under) and must killApp(id)
+// before unregistering a running app.
+export function registerDynamicApp(id, manifest) {
+  if (!id || !manifest) throw new Error("registerDynamicApp: id and manifest required");
+  if (APPS[id] && !APPS[id]._dynamic) {
+    throw new Error("registerDynamicApp: id collides with a static app: " + id);
+  }
+  APPS[id] = { ...manifest, _dynamic: true };
+  notifyProcessesChanged();
+}
+
+export function unregisterDynamicApp(id) {
+  const entry = APPS[id];
+  if (!entry || !entry._dynamic) return;
+  delete APPS[id];
+  notifyProcessesChanged();
+}
+
 // Full-screen-visual kinds: any of these takes over the grid canvas.
 // Mutual exclusion in launchApp / startApp / currentVisualId / screensaver
 // spans this whole set — they can't coexist visually.
@@ -1001,6 +1026,7 @@ const CATEGORY_PATHS = {
   media: "/Apps/Media/",
   studio: "/Apps/Studio/",
   desk: "/Apps/Desk/",
+  droplet: "/Apps/Droplets/",
   setting: "/System/Settings/",
 };
 export function appPath(id) {

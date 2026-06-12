@@ -8,7 +8,12 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-11 (#199: the pinned LLVM *source* is now cached on
+> **Last updated:** 2026-06-12 (close-crash fix: `makeConsoleSession.kill()`
+> now detaches its console `onData` subscriptions before the `onKill` hook, so
+> the Ctrl-D-induced shell respawn output backlogs for the console's next
+> tenant instead of writing into the just-disposed renderer — closing a Linux
+> terminal window crashed Ghostty with "Terminal has been disposed") ·
+> (#199: the pinned LLVM *source* is now cached on
 > the `linux-wasm-toolchain` release as `llvm-src-<sha12>.tar.zst` — restored by
 > `ensure_llvm_src`, self-populating on a miss in CI; the MCP-dispatch-403 fact
 > is now dated in the escape-hatch section) · (**#139 Gate 0.1 PASS** — the C++ runtime works
@@ -142,7 +147,7 @@ the root listing), and the Linux app injects the desktop seams — `openApp`,
 | File | Role |
 |---|---|
 | `boot.js` | `bootLinux({ vfs, onData })` — compiles `vmlinux.wasm`, loads the initramfs, creates the ring, runs the 9P server on this thread, and spawns the kernel host with the ring wired in. Returns `{ write, onData (via opts), kill }`. |
-| `session.js` | `openLinuxSession()` — adapts `boot.js`'s console to the V1 `TerminalSession` seam (`{ write, onData, resize, kill }`), wired to the real `js/vfs`. Buffers boot output until the renderer attaches so the boot log isn't lost. `resize()` is a no-op (TIOCSWINSZ TODO). |
+| `session.js` | `makeConsoleSession(con, { onKill })` — adapts one `boot.js` console to the V1 `TerminalSession` seam (`{ write, onData, resize, kill }`). `kill()` detaches every `onData` subscription **before** running `onKill`, so post-kill console output (the Ctrl-D shell respawn) backlogs for the next tenant instead of hitting a disposed renderer. `resize()` propagates TIOCSWINSZ via `__hvc_resize`. `openLinuxSession()` is the standalone boot-console-0 path (demos/tests); the app shares one kernel via `kernel-service.js`. |
 
 ### The app — `js/apps/linux/`
 `manifest.js` registers **Linux** (`px-terminal`, category `tool`). `index.js` is

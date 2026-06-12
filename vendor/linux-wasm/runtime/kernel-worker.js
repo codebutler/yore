@@ -442,6 +442,21 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
         }
       };
 
+          // pc (#139 Gate 0.2): surface silently-failing user syscalls. A guest
+      // malloc that can't get memory comes back as a quiet -ENOMEM and dies
+      // later as std::bad_alloc with no kernel dump — log the syscall nr +
+      // args at the boundary instead. Only the failure paths log, so the
+      // upstream "no slow JavaScript wrapper" intent survives in spirit:
+      // one compare per syscall.
+      const syscall_logged = (fn) => (...args) => {
+        const r = fn(...args);
+        const rn = Number(r);
+        if (rn === -12 || rn === -38) {
+          console.error(`[user-exec] syscall(nr=${args[0]}) = ${rn === -12 ? "-ENOMEM" : "-ENOSYS"} args=[${args.slice(1).join(", ")}]`);
+        }
+        return r;
+      };
+
       // This is a global error handler that is used when calling Wasm code.
       const wasm_error = (error) => {
         // console.error, not log(): log() drains into boot.js's onLog sink,
@@ -567,13 +582,13 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
             // To make syscalls faster (allowing them to not go through a slow JavaScript wrapper), we skip transferring
             // them back to the user instance. They always have to be transferred to vmlinux at syscall sites, as a
             // signal being handled in its return path would need to save (and restore) them on its signal stack.
-            __wasm_syscall_0: vmlinux_instance.exports.wasm_syscall_0,
-            __wasm_syscall_1: vmlinux_instance.exports.wasm_syscall_1,
-            __wasm_syscall_2: vmlinux_instance.exports.wasm_syscall_2,
-            __wasm_syscall_3: vmlinux_instance.exports.wasm_syscall_3,
-            __wasm_syscall_4: vmlinux_instance.exports.wasm_syscall_4,
-            __wasm_syscall_5: vmlinux_instance.exports.wasm_syscall_5,
-            __wasm_syscall_6: vmlinux_instance.exports.wasm_syscall_6,
+            __wasm_syscall_0: syscall_logged(vmlinux_instance.exports.wasm_syscall_0),
+            __wasm_syscall_1: syscall_logged(vmlinux_instance.exports.wasm_syscall_1),
+            __wasm_syscall_2: syscall_logged(vmlinux_instance.exports.wasm_syscall_2),
+            __wasm_syscall_3: syscall_logged(vmlinux_instance.exports.wasm_syscall_3),
+            __wasm_syscall_4: syscall_logged(vmlinux_instance.exports.wasm_syscall_4),
+            __wasm_syscall_5: syscall_logged(vmlinux_instance.exports.wasm_syscall_5),
+            __wasm_syscall_6: syscall_logged(vmlinux_instance.exports.wasm_syscall_6),
 
             __wasm_abort: () => {
               debugger

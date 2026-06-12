@@ -75,6 +75,26 @@ let bootPromise = null; // in-flight boot, dedup'd across callers
 let loadedScript = null; // injected <script>; nullable after teardown
 let saveSyncTimer = 0; // periodic IDBFS flush
 let syncInFlight = false;
+let removeIdShim = null; // restores document.getElementById after teardown
+
+// ScummVM's own EM_JS helpers (toggleFullscreen, autoResumeAudioContext)
+// look the canvas up via document.getElementById("canvas"), which can't
+// see into the cb-window's shadow root — enabling fullscreen from the
+// GUI threw a TypeError *after* SDL had already resized its window to
+// the whole browser viewport, leaving the display cut off in the fixed
+// 640×480 stage. Nothing on the page uses the id "canvas", so shim the
+// lookup while the engine is alive. (specialHTMLTargets doesn't help
+// here — these helpers are ScummVM's, not emscripten's event code.)
+function installCanvasIdShim(canvas) {
+  const proto = Document.prototype.getElementById;
+  document.getElementById = function (id) {
+    return id === "canvas" ? canvas : proto.call(this, id);
+  };
+  removeIdShim = () => {
+    delete (/** @type {any} */ (document).getElementById); // falls back to the prototype
+    removeIdShim = null;
+  };
+}
 
 export function getEngine() {
   return engineHandle;
@@ -140,8 +160,22 @@ export function shutdownEngine() {
 
   if (loadedScript?.parentNode) loadedScript.parentNode.removeChild(loadedScript);
   loadedScript = null;
+  removeIdShim?.();
 
   if (window.Module === m) {
+    // ScummVM schedules its OSystem timers through the glue's
+    // Browser.safeSetTimeout; any still pending after teardown would
+    // re-enter the wasm via the global Module binding deleted below →
+    // "ReferenceError: Module is not defined". callUserCallback gates
+    // on the glue's global ABORT — trip it so stale timers no-op.
+    // (Guarded by the Module identity check: if another emscripten app
+    // has since loaded its glue, the globals are theirs, leave them.)
+    /** @type {any} */ (window).ABORT = true;
+    // The glue declares `var calledRun;` with no initializer, so
+    // re-evaluating the script on relaunch inherits this instance's
+    // true and doRun() bails — the second boot then hangs at "wasm
+    // runtime never initialized". Reset it with the other globals.
+    /** @type {any} */ (window).calledRun = false;
     try {
       delete window.Module;
     } catch {
@@ -263,11 +297,33 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
           if (err) console.warn("[scummvm] IDBFS restore failed:", err);
           if (!FS.analyzePath("/saves/scummvm.ini").exists) {
             FS.writeFile("/saves/scummvm.ini", defaultIni());
+          } else {
+            // Heal a persisted fullscreen=true: at boot there's no user
+            // gesture, so the Fullscreen API can't engage and ScummVM
+            // would size its window to the whole browser viewport —
+            // cut off / broken in the fixed 640×480 stage. Fullscreen
+            // is a per-session toggle here, not a persistent pref.
+            const ini = FS.readFile("/saves/scummvm.ini", { encoding: "utf8" });
+            const cleaned = ini.replace(/^fullscreen=true\n?/gm, "");
+            if (cleaned !== ini) FS.writeFile("/saves/scummvm.ini", cleaned);
           }
           Module.removeRunDependency("scummvm-idbfs");
         });
       },
       onRuntimeInitialized: () => ready.resolve(),
+      // ScummVM exiting on its own (GMM "Quit") unwinds through the
+      // glue's quit_ — close the cb-window so the app doesn't sit
+      // around as a frozen canvas. Rethrow so the glue still unwinds
+      // its main loop; the registry quit path runs shutdownEngine.
+      quit: (_status, toThrow) => {
+        if (engineHandle) {
+          setTimeout(async () => {
+            const { quitApp } = await import("../../app-registry.js");
+            quitApp("scummvm");
+          }, 0);
+        }
+        throw toThrow;
+      },
       print: (text) => console.log("[scummvm]", text),
       printErr: (text) => console.warn("[scummvm]", text),
       setStatus: () => {},
@@ -275,6 +331,7 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
     };
 
     window.Module = Module;
+    installCanvasIdShim(canvas);
     await loadClassicScript(SCRIPT_URL);
     // Shadow-DOM fixes (specialHTMLTargets registration + transform-free
     // getBoundingClientRect) — shared adapter, see js/wasm-canvas.js.

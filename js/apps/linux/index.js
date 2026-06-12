@@ -49,7 +49,7 @@ export function create() {
     tray.add({
       id: TRAY_ID,
       label: "Linux",
-      icon: "px-terminal",
+      icon: "px-linux",
       onClick: openTrayMenu,
       onContextMenu: openTrayMenu,
     });

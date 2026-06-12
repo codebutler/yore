@@ -516,7 +516,18 @@ build_guest_clang() {
 	} > "$ALLOW"
 	local FLAGS="-fPIC --sysroot=$MUSL -isystem $KHDR -D__linux__ -D__unix__ -D__unix -matomics -mbulk-memory -fwasm-exceptions -D__USING_WASM_EXCEPTIONS__ -fvisibility=hidden -fvisibility-inlines-hidden -D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS -D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS"
 	local CXXFLAGS="$FLAGS -nostdinc++ -isystem $CXXRT/include/c++/v1"
-	local LDFLAGS="-nostdlib++ -L$CXXRT/lib -lc++ -lc++abi -lunwind -Wl,-shared -Wl,-Bsymbolic -Wl,--no-entry -Wl,--export-all -Wl,--import-memory -Wl,--shared-memory -Wl,--max-memory=4294967296 -Wl,--import-table -Wl,--no-merge-data-segments -Wl,--allow-undefined-file=$ALLOW"
+	# Exports: NOT --export-all (cbcpp-style) — on a 100MB binary the kernel
+	# host bridge only ever touches this fixed set (see runtime/
+	# kernel-worker.js: instantiate → __wasm_apply_data_relocs/__set_tls_base,
+	# run → _start/__wasm_call_ctors, clone → __libc_clone_callback, signals →
+	# __libc_handle_signal), and dropping export-all lets --gc-sections (the
+	# wasm-ld default) strip unreachable code instead of keeping everything
+	# live. --strip-all drops the giant name section on top.
+	local EXPORTS="-Wl,--export=_start"
+	for e in __wasm_apply_data_relocs __wasm_call_ctors __set_tls_base __libc_clone_callback __libc_handle_signal; do
+		EXPORTS="$EXPORTS -Wl,--export-if-defined=$e"
+	done
+	local LDFLAGS="-nostdlib++ -L$CXXRT/lib -lc++ -lc++abi -lunwind -Wl,-shared -Wl,-Bsymbolic -Wl,--no-entry $EXPORTS -Wl,--strip-all -Wl,--import-memory -Wl,--shared-memory -Wl,--max-memory=4294967296 -Wl,--import-table -Wl,--no-merge-data-segments -Wl,--allow-undefined-file=$ALLOW"
 	cmake -G Ninja -S "$SRC" -B "$BUILD" \
 		-DCMAKE_BUILD_TYPE=MinSizeRel \
 		"-DCMAKE_INSTALL_PREFIX=$INST" \

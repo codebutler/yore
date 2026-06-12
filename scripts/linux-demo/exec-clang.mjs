@@ -44,27 +44,35 @@ for (let i = 0; i < 40; i++) {
 if (!booted) { console.log("[exec-clang] no prompt"); await browser.close(); stop(); process.exit(1); }
 
 // One command per prompt; a 100MB exec may take a while under NOMMU — poll
-// generously for each result marker before declaring anything.
+// generously for each result marker before declaring anything. wasm-ld
+// (smaller) goes first so its verdict isn't confounded by whatever memory
+// state the big clang exec leaves behind.
 const runUntil = async (cmd, marker, secs) => {
+  const t0 = Date.now();
   await send(cmd + "\n");
   for (let i = 0; i < secs; i++) {
     await sleep(1000);
-    if (marker.test(await buf())) return;
+    if (marker.test(await buf())) break;
   }
+  console.log(`  [${((Date.now() - t0) / 1000).toFixed(1)}s] ${cmd}`);
 };
-await runUntil("/mnt/pc/Home/clang --version 2>&1; echo R_CLANG=$?", /R_CLANG=\d+/, 300);
+await runUntil("ls -l /mnt/pc/Home/ 2>&1; echo R_LS=$?", /R_LS=\d+/, 30);
 await runUntil("/mnt/pc/Home/wasm-ld --version 2>&1; echo R_LD=$?", /R_LD=\d+/, 300);
+await runUntil("/mnt/pc/Home/clang --version 2>&1; echo R_CLANG=$?", /R_CLANG=\d+/, 300);
 
 const b = await buf();
 let pass = true;
 const check = (cond, label) => { console.log(`  ${cond ? "ok " : "FAIL"} ${label}`); pass = cond && pass; };
-check(/clang version 18\.1/.test(b), "clang printed its version (driver + LLVM inited in-guest)");
-check((b.match(/\bR_CLANG=(\d+)/) || [])[1] === "0", "clang exited 0");
 check(/LLD 18\.1/.test(b), "wasm-ld printed its version");
 check((b.match(/\bR_LD=(\d+)/) || [])[1] === "0", "wasm-ld exited 0");
+check(/clang version 18\.1/.test(b), "clang printed its version (driver + LLVM inited in-guest)");
+check((b.match(/\bR_CLANG=(\d+)/) || [])[1] === "0", "clang exited 0");
 check(!/panic/i.test(b), "no kernel panic");
 
-console.log("\n=== tail ===\n" + b.split("\n").slice(-25).join("\n"));
+// Full transcript (capped) — the run-2 postmortem lost the clang exec's
+// kernel dump to a 25-line tail; never again.
+const lines = b.split("\n");
+console.log(`\n=== transcript (${lines.length} lines, last 400) ===\n` + lines.slice(-400).join("\n"));
 await browser.close();
 stop();
 console.log("\n[exec-clang] " + (pass ? "PASS" : "FAIL") + " — Gate 0.2: a real compiler binary " + (pass ? "runs" : "does NOT yet run") + " under the NOMMU guest");

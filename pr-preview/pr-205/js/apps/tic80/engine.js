@@ -22,6 +22,11 @@ import { diffSnapshots, snapshotTree } from "./fs-snapshot.js";
 
 const SCRIPT_URL = "vendor/tic80/tic80.js";
 
+// TIC-80's full frame (240×136 screen + built-in border) — the aspect
+// every canvas size must be a multiple of.
+const FRAME_W = 256;
+const FRAME_H = 144;
+
 // Top-level entries in TIC-80's persist dir that are engine-owned, not
 // user carts — never mirrored to /Home/TIC-80. `.tic.cfg` etc. would be
 // caught by the dot rule; keep the explicit names for the known ones.
@@ -307,17 +312,29 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
 
     await readyPromise;
 
-    // TIC-80 creates its SDL window at 256×144×uiScale and only re-syncs
-    // to the canvas's real size when a browser `resize` fires — which
-    // never happens for a desktop window. Without this nudge the frame
-    // renders small and letterboxed inside the canvas. Keep nudging on
-    // cb-window resizes too (SDL re-reads the canvas client size).
-    const syncSize = () => window.dispatchEvent(new Event("resize"));
-    // The SDL window (and its resize listener) only exists once main()
-    // reaches the console — nudging earlier is a no-op.
-    consoleReady.then(syncSize);
-    const ro = new ResizeObserver(() => syncSize());
-    ro.observe(canvas);
+    // Sizing contract: the CANVAS is always exactly 16:9 (TIC-80's full
+    // 256×144 frame) — JS aspect-fits it inside the stage and the stage
+    // letterboxes (flex-centered, border-colored background). Keeping
+    // the canvas on-ratio matters because SDL renders to ITS window
+    // size: an off-ratio canvas (maximize on a portrait screen) sends
+    // SDL/renderer state through resize paths that end with the frame
+    // painted small and misplaced. The synthetic `resize` makes SDL
+    // re-read the canvas size — it never fires naturally for a desktop
+    // window, and the SDL window only exists once main() reaches the
+    // console, so the first nudge waits for consoleReady.
+    const stage = canvas.parentElement;
+    const fitCanvas = () => {
+      if (!stage || !canvas.isConnected) return;
+      const s = Math.min(stage.clientWidth / FRAME_W, stage.clientHeight / FRAME_H);
+      if (s <= 0) return;
+      // `important` so SDL's own inline style writes can't win.
+      canvas.style.setProperty("width", Math.round(FRAME_W * s) + "px", "important");
+      canvas.style.setProperty("height", Math.round(FRAME_H * s) + "px", "important");
+      window.dispatchEvent(new Event("resize"));
+    };
+    consoleReady.then(fitCanvas);
+    const ro = new ResizeObserver(fitCanvas);
+    if (stage) ro.observe(stage);
     inst.resizeObserver = ro;
 
     instance = inst;

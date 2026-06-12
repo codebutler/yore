@@ -4,7 +4,7 @@
 export const manifest = {
   label: "Internals",
   kind: "app",
-  category: "tool",
+  category: "system",
   icon: "px-cpu",
   description: "Task manager, event bus monitor, and registry editor.",
   keywords: [

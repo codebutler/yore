@@ -448,11 +448,17 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
       // args at the boundary instead. Only the failure paths log, so the
       // upstream "no slow JavaScript wrapper" intent survives in spirit:
       // one compare per syscall.
+      let syscall_trace_budget = 120;
       const syscall_logged = (fn) => (...args) => {
         const r = fn(...args);
         const rn = Number(r);
-        if (rn === -12 || rn === -38) {
-          console.error(`[user-exec] syscall(nr=${args[0]}) = ${rn === -12 ? "-ENOMEM" : "-ENOSYS"} args=[${args.slice(1).join(", ")}]`);
+        // Trace every failing user syscall (budgeted): the bad_alloc hunt
+        // showed failures can be quiet — no single errno is the interesting
+        // one a priori, and the last few failures before a crash localize
+        // the dying code path.
+        if (rn < 0 && rn > -4096 && syscall_trace_budget > 0) {
+          syscall_trace_budget--;
+          console.error(`[user-exec] syscall(nr=${args[0]}) = ${rn} args=[${args.slice(1).join(", ")}]`);
         }
         return r;
       };

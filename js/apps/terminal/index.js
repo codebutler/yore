@@ -283,8 +283,9 @@ function wireTerminal(win, root, firstShell) {
     tabEl.setAttribute("value", id);
     tabEl.dataset.renderer = rendererKind;
     tabEl.dataset.shell = shell;
+    const tabGlyph = shell === "linux" ? "px-linux" : "px-terminal";
     tabEl.innerHTML =
-      `<span class="px-icon px-terminal term-tab-glyph"></span>` +
+      `<span class="px-icon ${tabGlyph} term-tab-glyph"></span>` +
       `<span class="term-tab-label">${n}</span>` +
       `<button class="term-tab-close" tabindex="-1" aria-label="Close tab">` +
       `<span class="px-icon px-close"></span></button>`;

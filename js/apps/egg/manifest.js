@@ -3,7 +3,7 @@
 export const manifest = {
   label: "Egg",
   kind: "app",
-  category: "game",
+  category: "game-beta",
   icon: "px-egg",
   description: "Virtual pet you raise from an egg.",
   keywords: ["pet", "tamagotchi", "egg", "virtual pet", "creature", "game"],

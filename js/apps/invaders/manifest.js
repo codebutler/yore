@@ -14,7 +14,7 @@ export const wallpaperManifest = {
 export const appManifest = {
   label: "Invaders",
   kind: "app",
-  category: "game",
+  category: "game-beta",
   icon: "px-alien",
   description: "Space Invaders shoot-em-up.",
   keywords: ["invaders", "space invaders", "shooter", "arcade", "aliens", "game"],

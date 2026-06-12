@@ -4,7 +4,7 @@
 export const appManifest = {
   label: "Asteroids",
   kind: "app",
-  category: "game",
+  category: "game-beta",
   icon: "px-asteroid",
   description: "Asteroids spaceship shooter.",
   keywords: ["asteroids", "shooter", "arcade", "spaceship", "space", "game"],

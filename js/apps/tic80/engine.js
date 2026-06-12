@@ -230,6 +230,12 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
       g.specialHTMLTargets["#canvas"] = canvas;
       g.specialHTMLTargets["#tic80-canvas"] = canvas;
       g.specialHTMLTargets["canvas"] = canvas;
+      // The glue's getCanvasElementSize round-trips through the BARE
+      // element id (`target.id`, no "#") — without this key the lookup
+      // falls through to querySelector("tic80-canvas"), a tag selector
+      // that matches nothing, and SDL's resize path reads a size from
+      // nowhere (the frame wedges small after any post-boot resize).
+      g.specialHTMLTargets["tic80-canvas"] = canvas;
     }
 
     // tic80.js is a classic top-level script, so its `var FS` lands on
@@ -313,27 +319,34 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
     await readyPromise;
 
     // Sizing contract: the CANVAS is always exactly 16:9 (TIC-80's full
-    // 256×144 frame) — JS aspect-fits it inside the stage and the stage
-    // letterboxes (flex-centered, border-colored background). Keeping
-    // the canvas on-ratio matters because SDL renders to ITS window
-    // size: an off-ratio canvas (maximize on a portrait screen) sends
-    // SDL/renderer state through resize paths that end with the frame
-    // painted small and misplaced. The synthetic `resize` makes SDL
-    // re-read the canvas size — it never fires naturally for a desktop
-    // window, and the SDL window only exists once main() reaches the
-    // console, so the first nudge waits for consoleReady.
+    // 256×144 frame) — JS aspect-fits its CSS box inside the stage and
+    // the stage letterboxes (flex-centered, border-colored background).
+    //
+    // SDL learns the canvas size EXACTLY ONCE: a synthetic `resize`
+    // after the console is up (its SDL window starts at 256×144×uiScale
+    // and only re-reads the canvas on a browser resize, which never
+    // fires naturally for a desktop window). It must never hear about
+    // later size changes — on high-DPI displays ANY post-boot resize
+    // wedges its renderer at a small stale size, unrecoverably (a
+    // bare-id specialHTMLTargets alias, same-size re-nudges, and
+    // two-step resizes were all tried; none heal it). So the backing
+    // stays at its boot resolution and window resize/maximize scales
+    // only the CSS box — nearest-neighbor upscale on chunky pixels,
+    // and SDL's mouse handling already scales by the CSS rect.
     const stage = canvas.parentElement;
-    const fitCanvas = () => {
+    const fitBox = () => {
       if (!stage || !canvas.isConnected) return;
       const s = Math.min(stage.clientWidth / FRAME_W, stage.clientHeight / FRAME_H);
       if (s <= 0) return;
       // `important` so SDL's own inline style writes can't win.
       canvas.style.setProperty("width", Math.round(FRAME_W * s) + "px", "important");
       canvas.style.setProperty("height", Math.round(FRAME_H * s) + "px", "important");
-      window.dispatchEvent(new Event("resize"));
     };
-    consoleReady.then(fitCanvas);
-    const ro = new ResizeObserver(fitCanvas);
+    consoleReady.then(() => {
+      fitBox();
+      window.dispatchEvent(new Event("resize")); // the one and only SDL sync
+    });
+    const ro = new ResizeObserver(fitBox);
     if (stage) ro.observe(stage);
     inst.resizeObserver = ro;
 

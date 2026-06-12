@@ -25,3 +25,7 @@ vendor/linux-wasm/.build/
 
 # Isolated workspaces for subagent-driven development.
 .worktrees/
+
+# Gate 0.2 (#139): CI extracts the clang-guest release asset here for
+# exec-clang.mjs — the binaries are ~100MB and never committed.
+scripts/linux-demo/guest-clang/

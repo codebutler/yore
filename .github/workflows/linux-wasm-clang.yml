@@ -104,7 +104,11 @@ jobs:
 
       # The in-guest GO/NO-GO probe (exit 2 = inconclusive boot panic — retry
       # once, same policy as linux-smoke.yml).
+      # DEBUG=1 streams the browser console into the log — wasm traps name
+      # their faulting function there, not in the guest transcript.
       - name: Exec clang --version in-guest
+        env:
+          DEBUG: "1"
         run: |
           mkdir -p scripts/linux-demo/guest-clang
           cp "${{ runner.temp }}/lw/ws/install/guest-clang-wasm32_nommu/bin/"*.wasm \

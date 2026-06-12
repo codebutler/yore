@@ -67,9 +67,12 @@ await runUntil("/mnt/pc/Home/clang --version 2>&1; echo R_CLANG=$?", /R_CLANG=\d
 const b = await buf();
 let pass = true;
 const check = (cond, label) => { console.log(`  ${cond ? "ok " : "FAIL"} ${label}`); pass = cond && pass; };
-check(/LLD 18\.1/.test(b), "wasm-ld printed its version");
+// ^-anchored: the kernel BOOT BANNER contains "(clang version 18.1.2 …, LLD
+// 18.1.2)" mid-line (the kernel was built by that clang) — an unanchored
+// match passes before the probe binaries ever run. Burned runs 2 and 4.
+check(/^LLD 18\.1/m.test(b), "wasm-ld printed its version");
 check((b.match(/\bR_LD=(\d+)/) || [])[1] === "0", "wasm-ld exited 0");
-check(/clang version 18\.1/.test(b), "clang printed its version (driver + LLVM inited in-guest)");
+check(/^clang version 18\.1/m.test(b), "clang printed its version (driver + LLVM inited in-guest)");
 check((b.match(/\bR_CLANG=(\d+)/) || [])[1] === "0", "clang exited 0");
 check(!/panic/i.test(b), "no kernel panic");
 

@@ -58,6 +58,55 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
     });
   };
 
+  // pc (#139 Gate 0.2): the required initial size of a user binary's imported
+  // __indirect_function_table, parsed from its import section. Instantiate
+  // fails ("table import is smaller than initial N") if the provided table is
+  // smaller than the binary declares, and big programs blow past any fixed
+  // guess — clang.wasm needs ~27k entries vs the 4096 previously hardcoded.
+  // Returns 0 when no table import exists (caller keeps a sane floor).
+  const table_import_initial = (bytes) => {
+    const uleb = (i) => {
+      let r = 0, s = 0, b;
+      do { b = bytes[i++]; r += (b & 0x7f) * 2 ** s; s += 7; } while (b & 0x80);
+      return [r, i];
+    };
+    let i = 8; // magic + version
+    while (i < bytes.length) {
+      const id = bytes[i++];
+      let size;
+      [size, i] = uleb(i);
+      if (id !== 2) { i += size; continue; }
+      let n;
+      [n, i] = uleb(i);
+      for (let k = 0; k < n; k++) {
+        let len;
+        [len, i] = uleb(i); i += len; // module name
+        [len, i] = uleb(i); i += len; // field name
+        const kind = bytes[i++];
+        if (kind === 0) { // function: type index
+          [, i] = uleb(i);
+        } else if (kind === 1) { // table: reftype + limits — what we came for
+          i++;
+          const flags = bytes[i++];
+          let initial;
+          [initial, i] = uleb(i);
+          return initial;
+        } else if (kind === 2) { // memory: limits
+          const flags = bytes[i++];
+          [, i] = uleb(i);
+          if (flags & 1) [, i] = uleb(i);
+        } else if (kind === 3) { // global: valtype + mutability
+          i += 2;
+        } else if (kind === 4) { // tag: attribute + type index
+          i++;
+          [, i] = uleb(i);
+        }
+      }
+      return 0;
+    }
+    return 0;
+  };
+
   /// Get a JS string object from a (nul-terminated) C-string in a Uint8Array.
   const get_cstring = (memory, index) => {
     const memory_u8 = new Uint8Array(memory.buffer);
@@ -169,10 +218,12 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
 
     /// Replace the currently executing image (kthread spawning init, or user process) with a new user process image.
     wasm_load_executable: (bin_start, bin_end, data_start, table_start) => {
-      user_executable = WebAssembly.compile(new Uint8Array(memory.buffer).slice(bin_start, bin_end));
+      const bin = new Uint8Array(memory.buffer).slice(bin_start, bin_end);
+      user_executable = WebAssembly.compile(bin);
       user_executable_params = {
         data_start: data_start,
         table_start: table_start,
+        table_initial: table_import_initial(bin),
       };
 
       // We release our reference already, just to be sure. The promise chain will still have a reference until the
@@ -451,7 +502,10 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
             memory: memory,
             __memory_base: new WebAssembly.Global({ value: 'i' + arch_bits, mutable: false }, Ulong(user_executable_params.data_start)),
             __stack_pointer: new WebAssembly.Global({ value: 'i' + arch_bits, mutable: true }, stack_pointer),
-            __indirect_function_table: new WebAssembly.Table({ initial: 4096, element: "anyfunc" }), // TODO: fix this!
+            // Sized per-binary from the import section (pc, #139 Gate 0.2) —
+            // a table smaller than the binary's declared initial fails
+            // instantiate. 4096 remains the floor for safety.
+            __indirect_function_table: new WebAssembly.Table({ initial: Math.max(4096, user_executable_params.table_initial || 0), element: "anyfunc" }),
             __table_base: new WebAssembly.Global({ value: 'i' + arch_bits, mutable: false }, Ulong(user_executable_params.table_start)),
             __table_base32: new WebAssembly.Global({ value: 'i32', mutable: false }, Number(user_executable_params.table_start)),
 
@@ -492,6 +546,19 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
             //   the linux-wasm musl hacks; harmless no-op.
             __cpp_exception: new WebAssembly.Tag({ parameters: ['i' + arch_bits] }),
             logAPIs: () => {},
+            // pc additions (#139 Gate 0.2 — clang/lld-sized programs):
+            // * __dlsym_time64 — musl's dlsym(3) time64 redirector; only
+            //   meaningful under a dynamic linker. A weak undefined that
+            //   wasm-ld -shared turns into an import. NULL = "not found",
+            //   which is the correct static-link answer.
+            // * __cxa_thread_atexit_impl — glibc-style hook libc++abi
+            //   prefers for thread_local destructors (weak undefined →
+            //   import, same mechanism). Stub returns 0 ("registered"):
+            //   thread_local dtors don't run at THREAD exit; process-exit
+            //   cleanup is unaffected. Fine for Gate 0.2 (--version runs);
+            //   revisit if in-guest tools start leaking per-thread state.
+            __dlsym_time64: () => 0,
+            __cxa_thread_atexit_impl: () => 0,
           },
         };
 

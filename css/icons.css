@@ -275,6 +275,8 @@
 .px-cpu           { --icon: url(../img/icons/pixelarticons/cpu.svg); }
 /* MS-DOS wordmark redrawn as a B&W pixel sprite — DOSBox app icon. */
 .px-dosbox        { --icon: url(../img/icons/pc/dosbox.svg); }
+/* Linux Tux silhouette — Linux app icon. */
+.px-linux         { --icon: url(../img/icons/pc/linux.svg); }
 /* Official TIC-80 icon geometry recolored white-ink/black-hole — the
    SVG is a luminance mask, not the usual alpha mask. */
 .px-tic80         { --icon: url(../img/icons/pc/tic80.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }

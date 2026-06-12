@@ -2,7 +2,7 @@
 
 **Shows:** Start menu ▸ Games submenu, DOSBox row, before (generic `px-computer`) vs after (new `px-dosbox`: a "C:\" prompt in a square terminal frame, sibling of `px-terminal`). Captured at 3× scale.
 **Area:** img/icons/pc/dosbox.svg, css/icons.css, js/apps/dosbox/manifest.js
-**Used in:** PR #TBD · commit TBD
+**Used in:** PR #212 · commit a7efa2a6
 **Captured:** 2026-06-12
 
 <table>

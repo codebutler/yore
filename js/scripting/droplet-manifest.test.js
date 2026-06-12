@@ -32,8 +32,8 @@ describe("droplet ids", () => {
 });
 
 describe("isDropletEntry / dropletIdForEntry", () => {
-  test("synthesized .app entry", () => {
-    const entry = { type: "app", appId: "droplet:Auto", path: "/Apps/Droplets/Auto.app" };
+  test("entry with droplet appId", () => {
+    const entry = { type: "app", appId: "droplet:Auto", path: "/somewhere/Auto.app" };
     expect(isDropletEntry(entry)).toBe(true);
     expect(dropletIdForEntry(entry)).toBe("droplet:Auto");
   });

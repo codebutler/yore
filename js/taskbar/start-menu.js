@@ -26,6 +26,7 @@ import {
   findPinByTarget,
 } from "./quick-launch.js";
 import { openRunDialog } from "../run-dialog.js";
+import { DROPLETS_DIR } from "../scripting/droplet-manifest.js";
 
 let menuEl = null;
 let activeUnregister = null;
@@ -132,6 +133,9 @@ async function openMenu() {
   // shortcuts pull their icon from the folder's own VFS metadata so
   // they pick up whatever the folder is associated with.
   items.push({ separator: true });
+  if (hasStartMenuDroplets()) {
+    items.push(await folderShortcut(DROPLETS_DIR, "Droplets"));
+  }
   items.push(await folderShortcut("/", "PC"));
   items.push(await folderShortcut("/System/Settings", "Settings"));
   items.push({
@@ -199,6 +203,14 @@ async function folderShortcut(path, label) {
     openOnClick: true,
     activate: () => openEntry({ type: "folder", path }),
   };
+}
+
+function hasStartMenuDroplets() {
+  for (const app of Object.values(APPS)) {
+    const cat = app?.category || app?.kind;
+    if (cat === "droplet") return true;
+  }
+  return false;
 }
 
 // `opts.openOnClick` — when true (PC subtree), folder items also carry

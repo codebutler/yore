@@ -330,9 +330,9 @@ export function createFolderView(opts) {
         },
       );
     } else if (isDropletEntry(entry)) {
-      // Droplet tiles (the .app entry in /Apps/Droplets, or a stamped
-      // .wren script) accept file drops — each dropped path dispatches
-      // to the droplet's Main.onOpen(path) handler.
+      // Droplet tiles (a stamped .wren script) accept file drops — each
+      // dropped path dispatches to the droplet's Main.onOpen(path)
+      // handler.
       makeFolderDropTarget(
         tile,
         async (srcPaths) => {

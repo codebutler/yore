@@ -1,0 +1,17 @@
+<template id="tpl-clock">
+  <div class="clock-body">
+    <canvas class="clock-face" width="140" height="140"></canvas>
+    <div class="clock-digital">
+      <span class="clock-time">--:-- --</span>
+      <span class="clock-date">— — —</span>
+    </div>
+    <div class="clock-cal">
+      <div class="clock-cal-head">
+        <button class="clock-cal-nav" data-dir="-1" title="Previous month"><span class="px-icon px-chevron-left-2"></span></button>
+        <span class="clock-cal-title">—</span>
+        <button class="clock-cal-nav" data-dir="+1" title="Next month"><span class="px-icon px-chevron-right-2"></span></button>
+      </div>
+      <div class="clock-cal-grid"></div>
+    </div>
+  </div>
+</template>

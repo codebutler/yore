@@ -245,9 +245,16 @@ pinned LLVM's clang + lld *to the guest ABI* (`wasm32-linux-musl`, WebAssembly
 backend only, single-threaded, MinSizeRel, cbcpp-style PIC/`-shared` link
 against the `cxx` sysroot). The result is far too big to commit:
 `.github/workflows/linux-wasm-clang.yml` builds it, uploads
-`clang-guest-<sha12>-<variant>.tar.zst` to the same rolling release, and runs
-the in-guest `clang --version` probe (`scripts/linux-demo/exec-clang.mjs`)
-right in the job, so token-less sessions read the verdict from the log.
+`clang-guest-<sha12>-<recipe>-<variant>.tar.zst` to the same rolling release,
+and runs the in-guest `clang --version` probe
+(`scripts/linux-demo/exec-clang.mjs`) right in the job, so token-less sessions
+read the verdict from the log. The asset is keyed by the LLVM pin **plus a
+hash of the build recipe** (`build_guest_clang` + `build_cxx` function bodies
++ the llvm/musl patch sets — `guest_clang_recipe_hash`, #210), and
+`build.sh guest-clang` *restores* it instead of rebuilding when one exists for
+the current key — skipping the toolchain/userspace/cxx prerequisites entirely,
+so a probe-only push completes the workflow in ~10 min while any recipe or
+patch edit self-invalidates and rebuilds (~3h).
 
 Scope a rebuild to what actually changed:
 

@@ -7,11 +7,19 @@
 #
 # Unlike cbcpp.wasm, the binaries are far too big to commit back to the
 # branch — they're uploaded to the `linux-wasm-toolchain` rolling release as
-# clang-guest-<sha12>-<variant>.tar.zst (keyed by the LLVM pin, like the
-# toolchain/source assets), and the proof runs HERE in CI so a token-less
-# session reads the verdict from the job log instead of pulling artifacts.
-# The upload happens before the proof so a failing probe still leaves the
-# build cached for inspection.
+# clang-guest-<sha12>-<recipe>-<variant>.tar.zst (keyed by the LLVM pin plus
+# a hash of the build recipe + llvm/musl patches — see guest_clang_asset in
+# build.sh, #210), and the proof runs HERE in CI so a token-less session
+# reads the verdict from the job log instead of pulling artifacts. The
+# upload happens before the proof so a failing probe still leaves the build
+# cached for inspection.
+#
+# Asset-restore fast path (#210): `build.sh guest-clang` restores that asset
+# instead of rebuilding when one exists for the current key, so a probe-only
+# push (exec-clang.*) finishes in ~10 min. Any recipe/patch edit changes the
+# key, provably misses the cache, rebuilds from scratch (~3h) and uploads
+# under the new name. On a restore the upload step is skipped (the asset is
+# already there — build.sh leaves a .guest-clang-restored marker).
 #
 # Triggers: a push touching the guest-clang build path / the probe / this
 # file, or manual dispatch on a branch.
@@ -56,19 +64,27 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      # guest-clang = cached toolchain + (userspace + cxx runtimes if missing —
-      # always, on a fresh runner) + the LLVM source + the cross build itself.
-      - name: Cross-build clang + lld for the guest
+      # Cache hit (#210): restore the release asset and skip every build
+      # prerequisite. Cache miss: cached toolchain + (userspace + cxx
+      # runtimes if missing — always, on a fresh runner) + the LLVM source +
+      # the cross build itself.
+      - name: Restore or cross-build clang + lld for the guest
         env:
           GH_TOKEN: ${{ github.token }}
           LW_WORK: ${{ runner.temp }}/lw
           LW_UPLOAD_LLVM_SRC: "1"
         run: vendor/linux-wasm/build.sh guest-clang
 
+      # Skipped on a cache restore — the asset under this key is by
+      # definition already on the release.
       - name: Upload to the rolling release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ -f "${{ runner.temp }}/lw/.guest-clang-restored" ]; then
+            echo "guest clang restored from the release cache — skipping re-upload"
+            exit 0
+          fi
           ASSET="$(vendor/linux-wasm/build.sh guest-clang-key)"
           tar -C "${{ runner.temp }}/lw/ws/install/guest-clang-wasm32_nommu" -cf - . \
             | zstd -T0 -8 -o "$ASSET"

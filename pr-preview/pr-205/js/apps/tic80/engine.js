@@ -240,6 +240,7 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
       FS,
       persistDir: null, // captured from the IDBFS mount
       bridge: null,
+      resizeObserver: /** @type {ResizeObserver | null} */ (null),
       snapshot: new Map(),
       // Resolves once IDBFS is hydrated and the VFS seed has run —
       // the earliest moment console commands can see user carts.
@@ -305,6 +306,20 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
     };
 
     await readyPromise;
+
+    // TIC-80 creates its SDL window at 256×144×uiScale and only re-syncs
+    // to the canvas's real size when a browser `resize` fires — which
+    // never happens for a desktop window. Without this nudge the frame
+    // renders small and letterboxed inside the canvas. Keep nudging on
+    // cb-window resizes too (SDL re-reads the canvas client size).
+    const syncSize = () => window.dispatchEvent(new Event("resize"));
+    // The SDL window (and its resize listener) only exists once main()
+    // reaches the console — nudging earlier is a no-op.
+    consoleReady.then(syncSize);
+    const ro = new ResizeObserver(() => syncSize());
+    ro.observe(canvas);
+    inst.resizeObserver = ro;
+
     instance = inst;
     return inst;
   })().catch((err) => {
@@ -326,6 +341,10 @@ export function shutdownEngine() {
   bootPromise = null;
   if (!inst) return;
   const m = inst.module;
+
+  try {
+    inst.resizeObserver?.disconnect();
+  } catch {}
 
   try {
     /** @type {any} */ (m).pauseMainLoop?.();

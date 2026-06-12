@@ -14,7 +14,7 @@ export const wallpaperManifest = {
 export const appManifest = {
   label: "Snake",
   kind: "app",
-  category: "game",
+  category: "game-beta",
   icon: "px-spiral",
   description: "Classic snake game in a window.",
   keywords: ["snake", "nibbles", "arcade", "classic", "game"],

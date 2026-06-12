@@ -14,7 +14,7 @@ export const wallpaperManifest = {
 export const appManifest = {
   label: "Mines",
   kind: "app",
-  category: "game",
+  category: "game-beta",
   icon: "px-bomb",
   description: "Minesweeper puzzle game.",
   keywords: ["mines", "minesweeper", "puzzle", "bombs", "grid", "game"],

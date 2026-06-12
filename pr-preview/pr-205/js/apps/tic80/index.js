@@ -62,11 +62,14 @@ export function create() {
       app: "tic80",
       title: "TIC-80",
       singleton: true,
-      // 240×136 at 3× = 720×408 canvas + 1px borders + 20px titlebar.
-      width: 722,
-      height: 430,
-      minWidth: 242,
-      minHeight: 158,
+      // TIC-80 integer-scales its full 256×144 frame (240×136 screen +
+      // built-in border) into the canvas, so the canvas must be an
+      // exact multiple or large margins appear. 3× = 768×432, plus the
+      // cb-window chrome (4px horizontal borders, 24px titlebar+border).
+      width: 772,
+      height: 456,
+      minWidth: 260,
+      minHeight: 165,
       isolated: true,
       styles: [styleSheet],
       body: () => loadTemplate("js/apps/tic80/template.html", "tpl-tic80"),

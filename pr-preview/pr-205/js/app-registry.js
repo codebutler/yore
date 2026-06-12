@@ -228,8 +228,9 @@ export const APPS = {
   mines: minesManifest,
   walls: wallsManifest,
 
-  // Toys-as-apps — same game logic, windowed. category:'game' places
-  // them in /Apps/Games alongside Cards and Egg.
+  // Toys-as-apps — same game logic, windowed. category:'game-beta'
+  // places them in /Apps/Games/Beta alongside Egg and the other
+  // homegrown games (the wasm ports of real games stay in /Apps/Games).
   "snake-app": snakeAppManifest,
   "arkanoid-app": arkanoidAppManifest,
   "chomp-app": chompAppManifest,
@@ -993,8 +994,8 @@ export function eligibleSaverIds() {
 // /System/Savers.
 //
 // `category` defaults to `kind` but can be overridden per entry to place
-// a windowed app in the Games folder (e.g. Cards is kind:'app' for
-// launch semantics but category:'game' so it sits in /Apps/Games).
+// a windowed app elsewhere (e.g. Solitaire is kind:'app' for launch
+// semantics but category:'game-beta' so it sits in /Apps/Games/Beta).
 export function appsByKind(kind) {
   const out = [];
   for (const [id, entry] of Object.entries(APPS)) {
@@ -1037,6 +1038,7 @@ const CATEGORY_PATHS = {
   app: "/Apps/",
   tool: "/Apps/Tools/",
   game: "/Apps/Games/",
+  "game-beta": "/Apps/Games/Beta/",
   internet: "/Apps/Internet/",
   media: "/Apps/Media/",
   studio: "/Apps/Studio/",

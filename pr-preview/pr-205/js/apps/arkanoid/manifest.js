@@ -14,7 +14,7 @@ export const wallpaperManifest = {
 export const appManifest = {
   label: "Arkanoid",
   kind: "app",
-  category: "game",
+  category: "game-beta",
   icon: "px-gamepad",
   description: "Arkanoid brick-breaker game.",
   keywords: ["arkanoid", "breakout", "brick", "paddle", "ball", "arcade", "game"],

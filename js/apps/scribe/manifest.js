@@ -1,7 +1,7 @@
 export const manifest = {
   label: "Scribe",
   kind: "app",
-  category: "tool",
+  category: "system",
   icon: "px-script",
   fileIcon: "px-script",
   description: "Edit and run Wren scripts. Editor + REPL in one window.",

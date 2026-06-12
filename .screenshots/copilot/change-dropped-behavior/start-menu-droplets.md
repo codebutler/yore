@@ -2,7 +2,7 @@
 
 **Shows:** Start menu shell section now includes conditional Droplets shortcut above PC
 **Area:** js/taskbar/start-menu.js and droplets category/VFS mapping
-**Used in:** PR #TBD · commit TBD
+**Used in:** PR #TBD · commit 919fe91e
 **Captured:** 2026-06-12
 
 <table>

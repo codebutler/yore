@@ -30,8 +30,8 @@ export function getActivity() {
 }
 
 // Game detection: any non-minimized window whose app entry sits in the
-// 'game' listing category. Includes the windowed game twins (snake-app
-// etc.), Cards, and Egg — anything that surfaces under /Apps/Games.
+// 'game' or 'game-beta' listing categories. Includes the windowed game
+// twins (snake-app etc.) and Egg — anything under /Apps/Games (+ /Beta).
 // Fullscreen game wallpapers (kind:'game', category:'wallpaper') don't
 // count: there's no window for them, and they're a different "mode".
 function detectGame() {
@@ -39,7 +39,8 @@ function detectGame() {
   for (const w of wins) {
     const id = w.getAttribute("app");
     const entry = APPS[id];
-    if (entry && (entry.category || entry.kind) === "game") {
+    const cat = entry && (entry.category || entry.kind);
+    if (cat === "game" || cat === "game-beta") {
       return { id, label: entry.label };
     }
   }

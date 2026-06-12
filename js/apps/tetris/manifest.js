@@ -3,7 +3,7 @@
 export const appManifest = {
   label: "Tetris",
   kind: "app",
-  category: "game",
+  category: "game-beta",
   icon: "px-blocks",
   description: "Tetris falling-blocks puzzle.",
   keywords: ["tetris", "blocks", "falling", "puzzle", "tetrominoes", "arcade", "game"],

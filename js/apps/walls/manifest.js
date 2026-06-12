@@ -14,7 +14,7 @@ export const wallpaperManifest = {
 export const appManifest = {
   label: "Walls",
   kind: "app",
-  category: "game",
+  category: "game-beta",
   icon: "px-volleyball",
   description: "Pong-style paddle game.",
   keywords: ["walls", "pong", "paddle", "ball", "arcade", "game"],

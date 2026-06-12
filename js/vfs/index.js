@@ -66,6 +66,7 @@ const MOUNTS = [
         "/": () => appsByCategory("app").map(appEntry),
         "/Tools": () => appsByCategory("tool").map(appEntry),
         "/Games": () => appsByCategory("game").map(appEntry),
+        "/Games/Beta": () => appsByCategory("game-beta").map(appEntry),
         "/Internet": () => appsByCategory("internet").map(appEntry),
         "/Media": () => appsByCategory("media").map(appEntry),
         "/Studio": () => appsByCategory("studio").map(appEntry),
@@ -75,6 +76,7 @@ const MOUNTS = [
       xattrs: {
         "/": { icon: "px-blocks" },
         "/Games": { icon: "px-gamepad" },
+        "/Games/Beta": { icon: "px-bug" },
         "/Internet": { icon: "px-cloud" },
         "/Media": { icon: "px-media" },
         "/Tools": { icon: "px-toolcase" },

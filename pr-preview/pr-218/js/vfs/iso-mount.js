@@ -1,0 +1,65 @@
+// ISO mounting service — glues an .iso file in the VFS to a mounted
+// removable volume at /<Volume Name> (Mac-style: the disc appears at
+// the computer root next to /Home, /Apps, etc.).
+//
+// Double-clicking an .iso routes here from file-opener.js; "Eject" in
+// the icon context menu routes back through ejectIso(). Mounts are
+// session-scoped — a reload starts with no discs mounted, which keeps
+// eject trivial and avoids stale references to deleted source files.
+
+import { readBlob, stat, mount, unmount, isEjectable } from "./index.js";
+import { parseIso } from "./iso9660.js";
+import { createIsoFs } from "./backends/iso-fs.js";
+
+let counter = 0;
+const active = new Map(); // mountPath → { sourceId }
+
+// Volume label → a usable root folder name. ISO labels are often
+// ALL-CAPS d-characters; fall back to the file's stem when blank.
+function volumeName(label, entry) {
+  let name = (label || "").trim();
+  if (!name) {
+    name = (entry.origName || entry.name || "Untitled Disc").replace(/\.iso$/i, "");
+  }
+  return name.replace(/[/\\]/g, "_").slice(0, 64) || "Untitled Disc";
+}
+
+async function freeMountPath(name) {
+  let candidate = "/" + name;
+  for (let n = 2; await stat(candidate); n++) candidate = "/" + name + " " + n;
+  return candidate;
+}
+
+// Mount the ISO backing `entry` (a VFS file record). Re-mounting the
+// same source file returns the existing volume path. Resolves to the
+// mounted volume's path.
+export async function mountIso(entry) {
+  for (const [path, info] of active) {
+    if (entry.id && info.sourceId === entry.id) return path;
+  }
+  const blob = await readBlob(entry.path);
+  const parsed = await parseIso(blob);
+  const name = volumeName(parsed.volumeLabel, entry);
+  const path = await freeMountPath(name);
+  const fs = createIsoFs({
+    blob,
+    parsed,
+    key: String(++counter),
+    rootName: path.slice(1),
+  });
+  mount(path, fs, { xattrs: { "/": { icon: "px-cd" } } });
+  active.set(path, { sourceId: entry.id || null });
+  return path;
+}
+
+export function ejectIso(path) {
+  if (!active.has(path)) return false;
+  unmount(path);
+  active.delete(path);
+  return true;
+}
+
+// True when `path` is the root of a mounted disc (shows Eject in menus).
+export function isMountedVolume(path) {
+  return active.has(path) && isEjectable(path);
+}

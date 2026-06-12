@@ -5,8 +5,12 @@
 
 cb-body { padding: 0; }
 
-/* Stage centers the SDL canvas (640×480 launcher; SDL resizes the
-   canvas per game, e.g. 640×400 for 320×200 games). */
+/* Stage centers the SDL canvas. 640×480 is only the pre-boot
+   placeholder size: index.js gives the canvas an explicit CSS size
+   before the engine starts (SDL "external sizing" — the engine adopts
+   the CSS size as its window size, which is what makes the cb-window
+   user-resizable) and then tracks the engine-driven size with a
+   ResizeObserver, resizing stage + window to match. */
 .svm-stage {
   position: relative;
   overflow: hidden;
@@ -22,13 +26,11 @@ cb-body { padding: 0; }
   image-rendering: pixelated;
   background: #000;
   outline: 0;
-  /* NO css width/height: SDL's CreateWindow probes the canvas by
-     setting its attrs to 1×1 and reading the CSS size back — a
-     CSS-sized canvas flips SDL into "external sizing" where it adopts
-     measured (transform-scaled, fractional) values and mis-sizes the
-     window. Attr-driven layout keeps the probe round-trip exact;
-     engine.js additionally reports transform-free sizes from
-     getBoundingClientRect (cb-windows carry a .fade-in scale(0.98)). */
+  /* CSS sizing is set from index.js, not here: SDL's CreateWindow
+     probes the canvas by reading its CSS size back, and external
+     sizing only works because adaptShadowCanvas reports transform-free
+     integral sizes (cb-windows carry a .fade-in scale(0.98) that would
+     otherwise yield fractional values and mis-size the window). */
 }
 
 /* Placeholder visibility — driven by data-mode on the stage:

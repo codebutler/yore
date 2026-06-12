@@ -1,0 +1,5 @@
+{
+  "packages": ["jspdf", "html2canvas"],
+  "expects": ["jsPDF", "html2canvas"],
+  "tsNoCheck": true
+}

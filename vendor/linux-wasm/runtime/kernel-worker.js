@@ -404,8 +404,52 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
         },
       };
 
+      // pc (#139 Gate 0.2): a C++ exception that escapes _start surfaces here
+      // as a bare WebAssembly.Exception ("Exception" — zero diagnostic value).
+      // Decode its payload: the thrown pointer sits right after libc++abi's
+      // __cxa_exception header, whose exceptionType field is a type_info
+      // whose name pointer is the mangled type name. Header layout isn't
+      // worth hardcoding — scan the words just before the thrown object for
+      // a pointer that dereferences like a type_info with a plausible
+      // mangled-name string, and report what we find. Best-effort.
+      const describe_cpp_exception = (error) => {
+        try {
+          const tag = user_executable_imports && user_executable_imports.env.__cpp_exception;
+          if (!tag || !(error instanceof WebAssembly.Exception) || !error.is(tag)) return null;
+          const ptr = Number(error.getArg(tag, 0));
+          const dv = new DataView(memory.buffer);
+          const u8 = new Uint8Array(memory.buffer);
+          const cstr = (p, max = 256) => {
+            if (p < 8 || p + max > u8.length) return null;
+            let s = "";
+            for (let i = 0; i < max && u8[p + i]; i++) s += String.fromCharCode(u8[p + i]);
+            return s;
+          };
+          for (let back = 4; back <= 160; back += 4) {
+            const ti = dv.getUint32(ptr - back, true);
+            if (ti < 8 || ti + 8 > u8.length) continue;
+            const name = cstr(dv.getUint32(ti + 4, true));
+            if (name && /^(\d+\w|N\w|St\w|PK?\w)/.test(name) && name.length > 2) {
+              // Most exception types derive std::exception: first object
+              // field is the vptr, what() strings aren't reachable without
+              // a vcall — the type name is the actionable part.
+              return `uncaught C++ exception @${ptr}: type ${name}`;
+            }
+          }
+          return `uncaught C++ exception @${ptr}: type unknown (header scan failed)`;
+        } catch {
+          return null;
+        }
+      };
+
       // This is a global error handler that is used when calling Wasm code.
       const wasm_error = (error) => {
+        // console.error, not log(): log() drains into boot.js's onLog sink,
+        // which defaults to a no-op — the page console is what the headless
+        // harness (debug.mjs) actually captures.
+        const cpp = describe_cpp_exception(error);
+        if (cpp) console.error("[user-exec] " + cpp);
+        console.error("[user-exec] Wasm crash: " + error.toString() + (error.stack ? "\n" + error.stack : ""));
         log("Wasm crash: " + error.toString());
         console.error(error);
 

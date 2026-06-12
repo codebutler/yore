@@ -19,6 +19,7 @@
 // truth (re-seeded into the FS on every boot).
 
 import { diffSnapshots, snapshotTree } from "./fs-snapshot.js";
+import { adaptShadowCanvas } from "../../wasm-canvas.js";
 
 const SCRIPT_URL = "vendor/tic80/tic80.js";
 
@@ -222,20 +223,22 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
     await loadClassicScript(SCRIPT_URL);
 
     const g = /** @type {any} */ (window);
-    // SDL's html5 helpers resolve "#canvas" with document.querySelector,
-    // which can't pierce the cb-window's shadow root. specialHTMLTargets
-    // is the glue's escape hatch: string keys resolve before the
-    // querySelector fallback.
+    // Shared SDL/shadow-DOM adapter (js/wasm-canvas.js): registers the
+    // canvas in specialHTMLTargets (emscripten's querySelector can't
+    // pierce the shadow root) AND shims getBoundingClientRect to report
+    // the transform-free layout size — cb-windows carry a .fade-in
+    // scale(0.98)/settling transform, and SDL re-adopting those scaled
+    // fractional rects on every resize event is what made the frame
+    // spiral smaller on drag-resize.
+    adaptShadowCanvas(canvas);
     if (g.specialHTMLTargets) {
-      g.specialHTMLTargets["#canvas"] = canvas;
+      // Extra aliases beyond the adapter's "#canvas": the glue's
+      // getCanvasElementSize round-trips through the BARE element id
+      // (`target.id`, no "#"), which would otherwise fall through to
+      // querySelector("tic80-canvas") — a tag selector matching nothing.
       g.specialHTMLTargets["#tic80-canvas"] = canvas;
-      g.specialHTMLTargets["canvas"] = canvas;
-      // The glue's getCanvasElementSize round-trips through the BARE
-      // element id (`target.id`, no "#") — without this key the lookup
-      // falls through to querySelector("tic80-canvas"), a tag selector
-      // that matches nothing, and SDL's resize path reads a size from
-      // nowhere (the frame wedges small after any post-boot resize).
       g.specialHTMLTargets["tic80-canvas"] = canvas;
+      g.specialHTMLTargets["canvas"] = canvas;
     }
 
     // tic80.js is a classic top-level script, so its `var FS` lands on
@@ -324,15 +327,18 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
     //
     // SDL learns the canvas size EXACTLY ONCE: a synthetic `resize`
     // after the console is up (its SDL window starts at 256×144×uiScale
-    // and only re-reads the canvas on a browser resize, which never
-    // fires naturally for a desktop window). It must never hear about
-    // later size changes — on high-DPI displays ANY post-boot resize
-    // wedges its renderer at a small stale size, unrecoverably (a
-    // bare-id specialHTMLTargets alias, same-size re-nudges, and
-    // two-step resizes were all tried; none heal it). So the backing
-    // stays at its boot resolution and window resize/maximize scales
-    // only the CSS box — nearest-neighbor upscale on chunky pixels,
-    // and SDL's mouse handling already scales by the CSS rect.
+    // and only re-reads the canvas on browser resize events, which
+    // never fire naturally for a desktop window). This particular
+    // prebuilt glue (emscripten 2023) wedges its renderer at a small
+    // stale size on ANY post-boot resize when devicePixelRatio > 1 —
+    // unrecoverably, even with adaptShadowCanvas's transform-free
+    // rects, settled single resizes, same-size re-nudges, and two-step
+    // resizes (all tried; ScummVM's newer SDL build doesn't have this
+    // bug, see .claude/rules/sdl-emscripten.md's external-sizing notes).
+    // So the backing stays at its boot resolution and window
+    // resize/maximize rescales only the CSS box — nearest-neighbor
+    // upscale on chunky pixels, and SDL's mouse handling already
+    // scales by the CSS rect.
     const stage = canvas.parentElement;
     const fitBox = () => {
       if (!stage || !canvas.isConnected) return;
@@ -398,6 +404,11 @@ export function shutdownEngine() {
   loadedScript = null;
 
   if (window.Module === m) {
+    // Gate the glue's callUserCallback so stale Browser.safeSetTimeout
+    // timers firing after teardown no-op instead of throwing
+    // "Module is not defined" (see .claude/rules — classic-script
+    // globals are shared; only touch them while they're still ours).
+    /** @type {any} */ (window).ABORT = true;
     try {
       delete window.Module;
     } catch {

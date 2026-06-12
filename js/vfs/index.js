@@ -86,7 +86,9 @@ const MOUNTS = [
         "/System": { icon: "px-cpu" },
         "/Studio": { icon: "px-image" },
         "/Desk": { icon: "px-file-text" },
-        "/Droplets": { icon: "px-script" },
+        // Empty for most users (droplets are user-created scripts) —
+        // keep the folder out of /Apps until one exists.
+        "/Droplets": { icon: "px-script", hideIfEmpty: true },
       },
     }),
   },

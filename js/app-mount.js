@@ -68,6 +68,10 @@
 //                   that own their stacking via the modal host / sheet sync.
 //   trayId        — tray icon id this window animates toward when
 //                   minimized (used when noTaskButton is set).
+//   aspectBody    — "W/H": lock the BODY to a fixed ratio during user
+//                   resize (width drives, height derives + chrome) and
+//                   keep the manifest width/height exact (no grid
+//                   snap). For fixed-aspect canvases (TIC-80).
 //   minWidth      — px floor for user resize (default 220).
 //   minHeight     — px floor for user resize (default 60). Apps with
 //                   mandatory chrome (toolbar + statusbar) bump this.
@@ -378,6 +382,7 @@ async function doMountWindow(manifest) {
   setAttr(win, "always-on-top", manifest.alwaysOnTop);
   setAttr(win, "min-width", manifest.minWidth);
   setAttr(win, "min-height", manifest.minHeight);
+  setAttr(win, "aspect-body", manifest.aspectBody);
   // Initial dimensions. Manifest fields are the preferred path — when
   // present we set inline style immediately. Without them, defer the
   // fallback to a microtask so legacy callers that set style.width
@@ -397,8 +402,13 @@ async function doMountWindow(manifest) {
   // manifest-set lead height (unsnapped) and a sibling re-set via
   // setWindowGeom (snapped) can disagree by up to CELL/2, leaving the
   // dock topology a few pixels off-axis.
-  if (manifest.width != null) win.style.width = snap(manifest.width) + "px";
-  if (manifest.height != null) win.style.height = snap(manifest.height) + "px";
+  // aspect-body windows keep their manifest size EXACTLY — their body
+  // must stay an integer multiple of a fixed frame (TIC-80's 256×144),
+  // and grid-rounding the height would reintroduce letterbox slivers.
+  // The cb-window resize handler preserves the ratio from then on.
+  const snapSize = manifest.aspectBody ? (v) => v : snap;
+  if (manifest.width != null) win.style.width = snapSize(manifest.width) + "px";
+  if (manifest.height != null) win.style.height = snapSize(manifest.height) + "px";
   // Restore persisted geometry before the cascade/center fallback so the
   // !win.style.left guard below sees the saved position and skips its
   // default placement. Size restore is gated on a resizable window —

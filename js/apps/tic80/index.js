@@ -62,13 +62,15 @@ export function create() {
       app: "tic80",
       title: "TIC-80",
       singleton: true,
-      // TIC-80 integer-scales its full 256×144 frame (240×136 screen +
-      // built-in border) into the canvas, so the canvas must be an
-      // exact multiple or large margins appear. 3× = 768×432, plus the
-      // cb-window chrome (4px horizontal borders, 24px titlebar+border).
-      width: 772,
-      height: 456,
-      minWidth: 260,
+      // The body is locked to TIC-80's full 256×144 frame ratio
+      // (aspectBody) so the picture always fills it edge to edge —
+      // freeform height would letterbox or squash. Default = 3×
+      // (768×432) plus the cb-window chrome (2px borders, 21px
+      // titlebar). aspectBody also keeps these exact (no grid snap).
+      aspectBody: "256/144",
+      width: 770,
+      height: 453,
+      minWidth: 258,
       minHeight: 165,
       isolated: true,
       styles: [styleSheet],

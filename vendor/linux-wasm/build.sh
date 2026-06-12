@@ -11,7 +11,7 @@
 # this to rebuild (like vendor/doom, vendor/wren).
 #
 # ── Usage ─────────────────────────────────────────────────────────────────────
-#   build.sh [all|toolchain|kernel|userspace|initramfs|cxx|toolchain-key]
+#   build.sh [all|toolchain|kernel|userspace|initramfs|cxx|guest-clang|llvm-src|toolchain-key|guest-clang-key]
 #
 #   all (default)  — full build: toolchain + kernel + userspace + initramfs.
 #   toolchain      — just ensure the patched LLVM exists (download the cached
@@ -29,6 +29,22 @@
 #                    sysroot (built if missing). Installs to
 #                    $LW_WORK/ws/install/cxx-$VARIANT; nothing is committed —
 #                    guest programs (scripts/linux-demo/cbcpp/) link against it.
+#   guest-clang    — clang + lld cross-built FOR THE GUEST (#139 Gate 0.2):
+#                    the pinned LLVM's clang/lld compiled to the
+#                    wasm32-linux-musl ABI (same PIC/-shared link recipe as
+#                    scripts/linux-demo/cbcpp/) against the cxx sysroot, so
+#                    the guest can run a compiler in-guest. WebAssembly
+#                    backend only, single-threaded, MinSizeRel. Installs to
+#                    $LW_WORK/ws/install/guest-clang-$VARIANT; CI uploads it
+#                    as clang-guest-<sha12>-<recipe>-<variant>.tar.zst (too
+#                    big for a branch commit). Nothing is committed.
+#                    Restores that asset instead of building when one exists
+#                    for the current key (#210) — the key folds in a hash of
+#                    the build recipe + llvm/musl patches, so recipe changes
+#                    self-invalidate while probe-only changes restore in
+#                    minutes (skipping the toolchain/userspace/cxx prereqs
+#                    entirely).
+#   guest-clang-key— print that release asset's name (used by CI).
 #   llvm-src       — just ensure the pinned LLVM *source* tree exists in the
 #                    workspace (restore the llvm-src release asset, else
 #                    depth-1 fetch; with LW_UPLOAD_LLVM_SRC=1, upload it back
@@ -249,13 +265,17 @@ configure_kernel() {
 	# Enable 9P + our host-callback transport, plus devtmpfs for /dev/hvcN (the
 	# multi-tty consoles), plus POSIX file locking (flock/fcntl — sqlite et al;
 	# the base tinyconfig has it off), plus the stack-end canary check (#118 —
-	# the wasm shadow stack has no guard page, see patches/0005), on top of the
+	# the wasm shadow stack has no guard page, see patches/0005), plus a 128MB
+	# buddy max order (#139 Gate 0.2 — NOMMU exec needs the WHOLE binary in one
+	# contiguous allocation, so the default order 10 = 4MB caps executable
+	# size below any real compiler; knob added by patches/0006), on top of the
 	# known-good defconfig.
 	"$KSRC/scripts/config" --file "$KBUILD/.config" \
 		--enable CONFIG_NET --enable CONFIG_NET_9P --enable CONFIG_NET_9P_CB --enable CONFIG_9P_FS \
 		--enable CONFIG_DEVTMPFS --enable CONFIG_DEVTMPFS_MOUNT \
 		--enable CONFIG_FILE_LOCKING \
-		--enable CONFIG_SCHED_STACK_END_CHECK
+		--enable CONFIG_SCHED_STACK_END_CHECK \
+		--set-val CONFIG_ARCH_FORCE_MAX_ORDER 15
 	kernel_make olddefconfig
 }
 
@@ -461,6 +481,170 @@ build_cxx() {
 	"$LLVMBIN/llvm-ar" rcs "$INST/lib/libunwind.a" "$BUILD/Unwind-wasm.o"
 }
 
+# Everything that shapes the guest clang/lld *binaries* besides the LLVM pin
+# (#210): the build_guest_clang recipe (flags/cmake config), the build_cxx
+# recipe (its libc++/libunwind archives are statically linked in), and the
+# llvm/musl patch sets (applied to the source / baked into the sysroot).
+# Folding a hash of those into the asset key means any recipe or patch edit
+# self-invalidates the cache and rebuilds, while probe-only changes
+# (scripts/linux-demo/exec-clang.*) keep the key and restore in minutes.
+# `declare -f` prints the parsed function body, so comment-only edits don't
+# churn the key.
+guest_clang_recipe_hash() {
+	{
+		declare -f build_cxx build_guest_clang
+		local p
+		for p in "$HERE"/patches/llvm/[0-9]*.patch "$HERE"/patches/musl/[0-9]*.patch; do
+			[ -e "$p" ] || continue
+			cat "$p"
+		done
+	} | sha256sum | cut -c1-12
+}
+
+# The Gate 0.2 guest-compiler release asset (clang + lld cross-built to the
+# guest ABI). Keyed by LLVM_REF like the toolchain/source assets, plus the
+# recipe hash above (#210); the variant is part of the ABI so it's in the
+# name too.
+guest_clang_asset() {
+	echo "clang-guest-${LLVM_REF:0:12}-$(guest_clang_recipe_hash)-$VARIANT.tar.zst"
+}
+
+# Fast path for `guest-clang` (#210): restore the cross-built binaries from
+# the rolling release instead of paying the ~2.5h cross-build, mirroring
+# ensure_llvm. On a hit this skips ALL build prerequisites — host toolchain,
+# userspace, cxx runtimes, LLVM source — the in-guest probe needs nothing
+# from the sysroot. A restore drops a marker file ($WORK/.guest-clang-restored)
+# so CI can skip the redundant re-upload. On a miss (new recipe hash, cold
+# cache, or no credentials) it falls through to the full build.
+ensure_guest_clang() {
+	local INST="$LW_WORKSPACE/install/guest-clang-$VARIANT"
+	rm -f "$WORK/.guest-clang-restored"
+	if [ -s "$INST/bin/clang.wasm" ] && [ -s "$INST/bin/lld.wasm" ]; then
+		echo "build.sh: guest clang already installed ($INST)" >&2
+		return 0
+	fi
+	local asset tmp
+	asset="$(guest_clang_asset)"
+	tmp="$WORK/$asset"
+	echo "build.sh: trying guest-clang cache ($asset)…" >&2
+	if download_release_asset "$asset" "$tmp" 2>/dev/null; then
+		rm -rf "$INST"
+		mkdir -p "$INST"
+		tar --use-compress-program=unzstd -xf "$tmp" -C "$INST"
+		if [ -s "$INST/bin/clang.wasm" ] && [ -s "$INST/bin/lld.wasm" ] && [ -d "$INST/lib/clang" ]; then
+			echo "build.sh: guest clang restored from release cache" >&2
+			: > "$WORK/.guest-clang-restored"
+			return 0
+		fi
+		echo "build.sh: bad guest-clang asset — falling back to a build" >&2
+		rm -rf "$INST"
+	fi
+	echo "build.sh: no guest-clang cache for this key — cross-building (~2.5h)" >&2
+	ensure_llvm
+	build_guest_clang
+}
+
+# clang + lld FOR THE GUEST (#139 Gate 0.2) — the pinned LLVM cross-compiled
+# to wasm32-linux-musl against the cxx sysroot, so the guest can exec a real
+# compiler. Scope is the minimum that can compile+link for the guest's own
+# ABI (Gate 0.3): WebAssembly backend only, clang + lld, no threads, no
+# plugins/zlib/terminfo. Compile/link flags mirror cbcpp/build.sh — that
+# recipe is the proven path to a binary the kernel host can instantiate
+# (PIC + -shared + -Bsymbolic + the fixed env import surface). MinSizeRel:
+# the open Gate 0.2 question is whether a ~100MB binary loads under NOMMU,
+# so size is part of the experiment.
+build_guest_clang() {
+	local MUSL="$LW_WORKSPACE/install/musl-$VARIANT"
+	local KHDR="$LW_WORKSPACE/install/busybox-kernel-headers-$VARIANT"
+	local CXXRT="$LW_WORKSPACE/install/cxx-$VARIANT"
+	if [ ! -f "$CXXRT/lib/libc++.a" ]; then
+		echo "build.sh: cxx runtimes missing — building them first" >&2
+		build_cxx
+	fi
+	ensure_llvm_src
+	local LLVMBIN="$LW_WORKSPACE/install/llvm/bin"
+	local SRC="$LW_WORKSPACE/src/llvm/llvm"
+	local BUILD="$LW_WORKSPACE/build/guest-clang-$VARIANT"
+	local INST="$LW_WORKSPACE/install/guest-clang-$VARIANT"
+	mkdir -p "$BUILD"
+	# Only the kernel-host env surface may remain an import (same guard idea as
+	# cbcpp/build.sh — everything else must resolve at link time).
+	local ALLOW="$BUILD/allow-undefined.txt"
+	{
+		echo __wasm_abort
+		echo __cpp_exception
+		echo logAPIs
+		for n in 0 1 2 3 4 5 6; do echo "__wasm_syscall_$n"; done
+	} > "$ALLOW"
+	local FLAGS="-fPIC --sysroot=$MUSL -isystem $KHDR -D__linux__ -D__unix__ -D__unix -matomics -mbulk-memory -fwasm-exceptions -D__USING_WASM_EXCEPTIONS__ -fvisibility=hidden -fvisibility-inlines-hidden -D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS -D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS"
+	local CXXFLAGS="$FLAGS -nostdinc++ -isystem $CXXRT/include/c++/v1"
+	# Exports: NOT --export-all (cbcpp-style) — on a 100MB binary the kernel
+	# host bridge only ever touches this fixed set (see runtime/
+	# kernel-worker.js: instantiate → __wasm_apply_data_relocs/__set_tls_base,
+	# run → _start/__wasm_call_ctors, clone → __libc_clone_callback, signals →
+	# __libc_handle_signal), and dropping export-all lets --gc-sections (the
+	# wasm-ld default) strip unreachable code instead of keeping everything
+	# live. --strip-all drops the giant name section on top.
+	local EXPORTS="-Wl,--export=_start"
+	for e in __wasm_apply_data_relocs __wasm_call_ctors __set_tls_base __libc_clone_callback __libc_handle_signal; do
+		EXPORTS="$EXPORTS -Wl,--export-if-defined=$e"
+	done
+	local LDFLAGS="-nostdlib++ -L$CXXRT/lib -lc++ -lc++abi -lunwind -Wl,-shared -Wl,-Bsymbolic -Wl,--no-entry $EXPORTS -Wl,--strip-all -Wl,--import-memory -Wl,--shared-memory -Wl,--max-memory=4294967296 -Wl,--import-table -Wl,--no-merge-data-segments -Wl,--allow-undefined-file=$ALLOW"
+	cmake -G Ninja -S "$SRC" -B "$BUILD" \
+		-DCMAKE_BUILD_TYPE=MinSizeRel \
+		"-DCMAKE_INSTALL_PREFIX=$INST" \
+		-DCMAKE_SYSTEM_NAME=Linux \
+		-DCMAKE_SYSTEM_PROCESSOR=wasm32 \
+		"-DCMAKE_C_COMPILER=$LLVMBIN/clang" \
+		"-DCMAKE_CXX_COMPILER=$LLVMBIN/clang++" \
+		"-DCMAKE_AR=$LLVMBIN/llvm-ar" \
+		"-DCMAKE_RANLIB=$LLVMBIN/llvm-ranlib" \
+		-DCMAKE_C_COMPILER_TARGET=wasm32-unknown-unknown \
+		-DCMAKE_CXX_COMPILER_TARGET=wasm32-unknown-unknown \
+		"-DCMAKE_C_FLAGS=$FLAGS" \
+		"-DCMAKE_CXX_FLAGS=$CXXFLAGS" \
+		"-DCMAKE_EXE_LINKER_FLAGS=$LDFLAGS" \
+		-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+		`# wasm output isn't ELF, so CMake can't relink-on-install to fix` \
+		`# RPATHs (generate-step hard error under Ninja); RPATH is meaningless` \
+		`# for wasm anyway — link with the (skipped) install RPATH up front.` \
+		-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+		-DCMAKE_SKIP_INSTALL_RPATH=ON \
+		"-DCROSS_TOOLCHAIN_FLAGS_NATIVE=-DCMAKE_C_COMPILER=cc;-DCMAKE_CXX_COMPILER=c++" \
+		-DLLVM_HOST_TRIPLE=wasm32-unknown-linux-musl \
+		-DLLVM_DEFAULT_TARGET_TRIPLE=wasm32-unknown-unknown \
+		-DLLVM_TARGETS_TO_BUILD=WebAssembly \
+		"-DLLVM_ENABLE_PROJECTS=clang;lld" \
+		-DLLVM_ENABLE_THREADS=OFF \
+		-DLLVM_ENABLE_ZLIB=OFF \
+		-DLLVM_ENABLE_ZSTD=OFF \
+		-DLLVM_ENABLE_LIBXML2=OFF \
+		-DLLVM_ENABLE_TERMINFO=OFF \
+		-DLLVM_ENABLE_LIBEDIT=OFF \
+		-DLLVM_ENABLE_PLUGINS=OFF \
+		-DLLVM_ENABLE_BINDINGS=OFF \
+		-DLLVM_ENABLE_BACKTRACES=OFF \
+		-DLLVM_ENABLE_CRASH_OVERRIDES=OFF \
+		-DLLVM_INCLUDE_EXAMPLES=OFF \
+		-DLLVM_INCLUDE_TESTS=OFF \
+		-DLLVM_INCLUDE_BENCHMARKS=OFF \
+		-DLLVM_INCLUDE_DOCS=OFF \
+		-DCLANG_ENABLE_ARCMT=OFF \
+		-DCLANG_ENABLE_STATIC_ANALYZER=OFF \
+		-DCLANG_PLUGIN_SUPPORT=OFF
+	cmake --build "$BUILD" -j"$JOBS" --target clang lld
+	rm -rf "$INST"
+	mkdir -p "$INST/bin" "$INST/lib"
+	# clang's driver binary is clang-18 (`clang` is a symlink); lld is one
+	# multi-call binary (wasm-ld etc. dispatch on argv[0] — the guest symlinks).
+	cp "$BUILD/bin/clang-18" "$INST/bin/clang.wasm"
+	cp "$BUILD/bin/lld" "$INST/bin/lld.wasm"
+	# The clang resource dir (builtin headers — stddef.h et al) for Gate 0.3's
+	# in-guest compile.
+	cp -R "$BUILD/lib/clang" "$INST/lib/"
+	ls -lh "$INST/bin"
+}
+
 repack_initramfs() {
 	ensure_harness
 	if [ ! -d "$LW_WORKSPACE/install/busybox-$VARIANT" ] && [ ! -d "$LW_WORKSPACE/build/busybox-$VARIANT" ]; then
@@ -501,6 +685,13 @@ case "$CMD" in
 		ensure_llvm_src
 		echo "LLVM source ready: \$LW_WORK/ws/src/llvm (pin ${LLVM_REF:0:12})"
 		;;
+	guest-clang-key)
+		guest_clang_asset
+		;;
+	guest-clang)
+		ensure_guest_clang
+		echo "Ready: \$LW_WORK/ws/install/guest-clang-$VARIANT (clang+lld for wasm32-linux-musl)"
+		;;
 	initramfs)
 		repack_initramfs
 		echo "Repacked: vendor/linux-wasm/initramfs.cpio.gz (variant=$VARIANT)"
@@ -512,7 +703,7 @@ case "$CMD" in
 		echo "Built: vendor/linux-wasm/{vmlinux.wasm,initramfs.cpio.gz} (variant=$VARIANT)"
 		;;
 	*)
-		echo "usage: build.sh [all|toolchain|kernel|userspace|initramfs|cxx|llvm-src|toolchain-key]" >&2
+		echo "usage: build.sh [all|toolchain|kernel|userspace|initramfs|cxx|guest-clang|llvm-src|toolchain-key|guest-clang-key]" >&2
 		exit 2
 		;;
 esac

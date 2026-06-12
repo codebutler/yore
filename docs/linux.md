@@ -8,7 +8,19 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-12 (**Terminal-owns-windows split**: the Linux app
+> **Last updated:** 2026-06-12 (**#139 Gate 0.2** — root-caused the in-guest
+> exec SIGILL: the host bridge's user `__indirect_function_table` was a fixed
+> 4096 entries (clang.wasm declares ~27k) → instantiate LinkError → SIGILL;
+> `kernel-worker.js` now sizes it per-binary from the import section, and
+> stubs the `__dlsym_time64` / `__cxa_thread_atexit_impl` weak imports.
+> En route: kernel `patches/0006` ARCH_FORCE_MAX_ORDER=15 — NOMMU exec needs
+> the whole binary in ONE buddy allocation, so order 10 = a 4MB executable
+> cap; plus explicit-export/gc/strip link flags shrank clang.wasm 102→57MB) ·
+> (**#210** — the guest clang/lld asset is now
+> recipe-keyed (`clang-guest-<sha12>-<recipe>-<variant>.tar.zst`) and
+> `build.sh guest-clang` restores it instead of rebuilding on a key hit, so a
+> probe-only push runs `linux-wasm-clang.yml` in ~10 min) ·
+> (**Terminal-owns-windows split**: the Linux app
 > now owns NO windows — it's the kernel service + tray, publishing an
 > `openConsole()` intent that Terminal's new `linux` session provider reaches
 > via `loadAppModule` (network-style boot-on-demand; docs/terminal.md §23.8).
@@ -181,7 +193,14 @@ What pc adds on top of upstream:
   `wasm_driver_9p_request` (+ `Kconfig`/`Makefile`, `CONFIG_NET_9P_CB`). Mirrors
   the in-tree console driver `drivers/tty/hvc/hvc_wasm.c`. Built-in (`=y`), not a
   loadable module — wasm can't load `.ko`.
-- **`pc.config`** — `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`.
+- **`patches/0006-wasm-force-max-order.patch`** (#139 Gate 0.2) — exposes the
+  standard `ARCH_FORCE_MAX_ORDER` knob in `arch/wasm`. NOMMU exec
+  (`binfmt_wasm` → `do_mmap_private`) loads the whole binary into ONE
+  contiguous buddy allocation, so the default max order 10 (4MB) was a hard
+  executable-size cap — fatal for a real compiler binary. pc's build sets
+  order 15 (128MB blocks) via `configure_kernel`.
+- **`pc.config`** — `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
+  `CONFIG_ARCH_FORCE_MAX_ORDER=15` (see `patches/0006`).
 - **`patches/musl/0001-clone-varargs-tls-ctid.patch`** — musl's wasm `clone()`
   wrapper dropped the variadic tls/ctid tail unless `CLONE_CHILD_SETTID` was
   set, so pthreads ran with TP=0; consumed positionally now (landed with #130,
@@ -216,12 +235,20 @@ What pc adds on top of upstream:
   `__cxa_init_primary_exception` without the wasm dtor-returns-this
   signature, breaking the libc++abi build under wasm EH. Applied by
   `build.sh`'s `ensure_llvm_src` (the `cxx` step) onto the pinned LLVM tree.
-- **`runtime/kernel-worker.js` user-exec imports** (#139 Gate 0.1) — exec'd
-  programs may import `env.__cpp_exception` (the C++ wasm-EH tag; wasm-ld
-  imports rather than defines it under `-shared`) and `env.logAPIs` (a debug
-  hook from the harness musl hacks; no-op). Everything else must resolve at
-  link — `scripts/linux-demo/cbcpp/build.sh` enforces the import surface at
-  build time.
+- **`runtime/kernel-worker.js` user-exec imports** (#139 Gate 0.1 + 0.2) —
+  exec'd programs may import `env.__cpp_exception` (the C++ wasm-EH tag;
+  wasm-ld imports rather than defines it under `-shared`), `env.logAPIs` (a
+  debug hook from the harness musl hacks; no-op), `env.__dlsym_time64`
+  (musl's dlsym time64 redirector; stub returns NULL = not found, the
+  static-link answer) and `env.__cxa_thread_atexit_impl` (libc++abi's
+  preferred thread_local-dtor hook; stub means thread_local dtors don't run
+  at *thread* exit — fine until in-guest tools leak per-thread state).
+  Everything else must resolve at link — `scripts/linux-demo/cbcpp/build.sh`
+  enforces the import surface at build time. The imported
+  `__indirect_function_table` is **sized per-binary** from the import
+  section's declared initial (floor 4096) — a fixed-size table fails
+  instantiate for anything big (clang.wasm declares ~27k entries), which
+  surfaced as instant SIGILL on exec.
 - **`pc-init`** — the initramfs `/init`: `mount -t 9p -o
   trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc`, seed
   `/etc/passwd` + `/etc/group` + empty `/var/run/utmp` + `/var/log/wtmp`, write
@@ -303,6 +330,18 @@ never set it). The self-service path is to let CI do the build:
   `llvm-src-<sha12>.tar.zst` on the same release, since the toolchain asset
   holds only the install tree; a miss depth-1-fetches and re-uploads, #199),
   builds `cbcpp.wasm`, and commits it back to the branch.
+  `.github/workflows/linux-wasm-clang.yml` (#139 Gate 0.2) extends it to
+  artifacts too big to commit back: it cross-builds clang + lld to the guest
+  ABI (`build.sh guest-clang`), uploads
+  `clang-guest-<sha12>-<recipe>-<variant>.tar.zst` to the rolling release, and
+  runs the in-guest `clang --version` probe
+  (`scripts/linux-demo/exec-clang.mjs`) inside the job — a token-less session
+  reads the GO/NO-GO verdict from the job log rather than pulling the asset.
+  The asset key folds in a hash of the build recipe + llvm/musl patches
+  (#210), and `build.sh guest-clang` restores the asset instead of rebuilding
+  on a key hit (skipping the toolchain/userspace/cxx prerequisites — the
+  probe needs nothing from the sysroot), so probe-only pushes finish in
+  ~10 min while recipe/patch edits self-invalidate and rebuild.
 
 This is a workaround for the session-environment limitation, not the preferred
 loop — when a toolchain restore *can* run locally (token present), a direct

@@ -25,7 +25,7 @@ const CATEGORY_PATHS = {
   internet: "/Apps/Internet/",
   media: "/Apps/Media/",
   studio: "/Apps/Studio/",
-  desk: "/Apps/Desk/",
+  desk: "/Apps/Work/",
   droplet: "/Apps/Droplets/",
   setting: "/System/Settings/",
 };

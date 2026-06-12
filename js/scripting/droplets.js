@@ -1,7 +1,7 @@
 // Wren droplets — script-as-app (issue #60, docs/cross-app-scripting.md
 // §17). A `.wren` file under /Home/Library/Scripts/Droplets/ is
 // registered at boot as a synthetic registry app (id `droplet:<stem>`),
-// so it launches from the Start menu (/Apps/Droplets), Filer, and
+// so it launches from the Start menu (Droplets shell shortcut), Filer, and
 // `App.launch("droplet:<stem>")` like any other app.
 //
 // Lifecycle mapping (runner ↔ script's `class Main` statics, detected
@@ -224,9 +224,9 @@ function makeDropletModule(id, stem, inode) {
 // ── Registration ─────────────────────────────────────────────────────
 
 // Register one .wren VFS entry as a droplet app. `hidden` keeps it out
-// of /Apps/Droplets and the Start menu (category 'shell' has no
-// CATEGORY_PATHS slot) — used for ad-hoc "Run" on scripts outside the
-// Droplets folder. Returns the registry id.
+// of the Start menu (category 'shell' has no CATEGORY_PATHS slot) —
+// used for ad-hoc "Run" on scripts outside the Droplets folder.
+// Returns the registry id.
 function registerDropletFile(entry, { hidden = false } = {}) {
   const prior = inodeRegisteredAs(entry.id);
   if (prior) {
@@ -293,7 +293,7 @@ async function rescan() {
     if (id && APPS[id]?.label !== dropletStem(entry.name)) unregisterDroplet(id);
   }
   for (const entry of wren) registerDropletFile(entry);
-  vfsInvalidate("/Apps/Droplets");
+  vfsInvalidate(DROPLETS_DIR);
 }
 
 // Boot hook — called from main.js before the Startup folder runs, so a
@@ -321,9 +321,8 @@ export async function runWrenEntry(entry) {
   await openApp(id);
 }
 
-// Drag-drop onto a droplet tile (the .app entry in /Apps/Droplets or
-// the stamped .wren file itself): route each dropped path to the
-// droplet's openFile → Main.onOpen(path).
+// Drag-drop onto a droplet tile (the stamped .wren file): route each
+// dropped path to the droplet's openFile → Main.onOpen(path).
 export async function openPathsWithDroplet(tileEntry, paths) {
   const id = dropletIdForEntry(tileEntry) || inodeRegisteredAs(tileEntry?.id);
   if (!id || !APPS[id]) return;
@@ -361,6 +360,6 @@ export async function saveAsDroplet(inode) {
   // Stamp creator so the file-opener routes double-click to the droplet.
   const rec = await readById(inode);
   await writeById(inode, { type: "wren", creator: id, body: rec?.body || "" });
-  vfsInvalidate("/Apps/Droplets");
+  vfsInvalidate(DROPLETS_DIR);
   return id;
 }

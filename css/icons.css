@@ -271,6 +271,8 @@
 .px-computer      { --icon: url(../img/icons/pixelarticons/computer.svg); }
 .px-pc-case       { --icon: url(../img/icons/pixelarticons/pc-case.svg); }
 .px-cpu           { --icon: url(../img/icons/pixelarticons/cpu.svg); }
+/* MS-DOS wordmark redrawn as a B&W pixel sprite — DOSBox app icon. */
+.px-dosbox        { --icon: url(../img/icons/pc/dosbox.svg); }
 /* Pixelarticons doesn't ship a trash icon — borrow from HackerNoon.
    Open lid for empty, solid for filled. */
 .px-trash         { --icon: url(../img/icons/hackernoon/regular/trash.svg); }

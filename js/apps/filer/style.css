@@ -86,28 +86,19 @@ cb-tree.cb-filer-tree {
      cb-tree's rows live in its shadow root; flatten the emphasis through the
      component's custom-property hook rather than reaching into the shadow. */
   --cb-tree-branch-weight: normal;
-  /* Compact scrollbars. Scoped to :host so it affects the tree's shadow-rooted
-     scrollbar without impacting other content. Same pattern as Amp. */
-  --cb-tree-scrollbar-size: 10px;
-}
-
-/* Compact scrollbars for the tree component. Matches the Amp pattern:
-   the :host selector targets cb-tree's shadow root content. */
-:host cb-tree.cb-filer-tree {
-  --cb-tree-scrollbar-size: 10px;
 }
 
 /* Smaller scrollbar styling for the tree (applied inside cb-tree's shadow). */
-cb-tree.cb-filer-tree ::-webkit-scrollbar {
+cb-tree.cb-filer-tree::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
-cb-tree.cb-filer-tree ::-webkit-scrollbar-button:vertical:start:decrement,
-cb-tree.cb-filer-tree ::-webkit-scrollbar-button:vertical:end:increment {
+cb-tree.cb-filer-tree::-webkit-scrollbar-button:vertical:start:decrement,
+cb-tree.cb-filer-tree::-webkit-scrollbar-button:vertical:end:increment {
   height: 10px;
 }
-cb-tree.cb-filer-tree ::-webkit-scrollbar-button:horizontal:start:decrement,
-cb-tree.cb-filer-tree ::-webkit-scrollbar-button:horizontal:end:increment {
+cb-tree.cb-filer-tree::-webkit-scrollbar-button:horizontal:start:decrement,
+cb-tree.cb-filer-tree::-webkit-scrollbar-button:horizontal:end:increment {
   width: 10px;
 }
 

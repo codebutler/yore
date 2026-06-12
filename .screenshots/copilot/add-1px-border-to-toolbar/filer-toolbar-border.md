@@ -2,7 +2,7 @@
 
 **Shows:** Filer window toolbar before and after adding a 1px bottom border
 **Area:** js/apps/filer/
-**Used in:** PR #TBD · commit pending
+**Used in:** PR #TBD · commit 8d81771a
 **Captured:** 2026-06-12
 
 <table>

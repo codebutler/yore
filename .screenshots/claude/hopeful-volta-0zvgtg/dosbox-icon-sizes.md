@@ -1,8 +1,8 @@
-# DOSBox icon at multiple sizes
+# DOSBox C:\ icon at multiple sizes
 
-**Shows:** The new `img/icons/pc/dosbox.svg` (MS-DOS wordmark redrawn as a 24×24 B&W pixel sprite) rendered at 192/96/48/24 px, plus inverted on dark.
+**Shows:** The final `img/icons/pc/dosbox.svg` ("C:\" with 2px strokes in a square terminal frame) at 96/48/32/24/16px, light + dark, next to the thin-stroke draft and the existing `px-terminal` glyph it riffs on.
 **Area:** img/icons/pc/dosbox.svg
 **Used in:** PR #TBD · commit TBD
 **Captured:** 2026-06-12
 
-![MS-DOS wordmark icon at 192, 96, 48 and 24 px, light and dark](./dosbox-icon-sizes.png)
+![C:\ icon at multiple sizes vs px-terminal](./dosbox-icon-sizes.png)

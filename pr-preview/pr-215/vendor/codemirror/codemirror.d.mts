@@ -1,0 +1,46 @@
+// Type sibling for codemirror.mjs (see vendor/yjs/yjs.d.mts for the pattern).
+export {
+  EditorState,
+  Compartment,
+  Prec,
+  Facet,
+  Annotation,
+  EditorSelection,
+  RangeSet,
+} from "@codemirror/state";
+export {
+  EditorView,
+  keymap,
+  drawSelection,
+  dropCursor,
+  rectangularSelection,
+  crosshairCursor,
+  highlightActiveLine,
+  ViewPlugin,
+  WidgetType,
+  Decoration,
+} from "@codemirror/view";
+export {
+  history,
+  historyKeymap,
+  defaultKeymap,
+  indentWithTab,
+  undo,
+  redo,
+  undoDepth,
+  redoDepth,
+} from "@codemirror/commands";
+export {
+  StreamLanguage,
+  LRLanguage,
+  Language,
+  LanguageSupport,
+  syntaxHighlighting,
+  HighlightStyle,
+  bracketMatching,
+  indentOnInput,
+} from "@codemirror/language";
+export { tags, Tag } from "@lezer/highlight";
+export { parseMixed } from "@lezer/common";
+export { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+export { html, htmlLanguage } from "@codemirror/lang-html";

@@ -1,11 +1,11 @@
 # SDL/Emscripten apps — everything we've learned the hard way
 
 Applies to any app that runs an emscripten-compiled SDL engine in a
-cb-window (`js/apps/doom/`, `js/apps/scummvm/`; shared helpers in
-`js/wasm-canvas.js`, `js/wasm-fs/`). Most of this was diagnosed in
-PR #196/#201 (DOOM shadow-DOM port) and PR #209 (ScummVM display /
-close-crash / resize). Read this BEFORE porting a new engine or
-debugging one.
+cb-window (`js/apps/doom/`, `js/apps/scummvm/`, `js/apps/tic80/`;
+shared helpers in `js/wasm-canvas.js`, `js/wasm-fs/`). Most of this
+was diagnosed in PR #196/#201 (DOOM shadow-DOM port), PR #209 (ScummVM
+display / close-crash / resize), and PR #205 (TIC-80 sizing / input /
+relaunch). Read this BEFORE porting a new engine or debugging one.
 
 ## The two canvas sizing modes — pick deliberately
 
@@ -39,6 +39,27 @@ reads the CSS size back.
 - HiDPI: SDL multiplies the backing store by `devicePixelRatio` in
   external mode (attrs = CSS × dpr). Display size stays CSS-driven;
   that's fine.
+- **Old prebuilt glues can't external-size at dpr>1 — use once-only
+  sizing.** TIC-80's official browser build (emscripten ~2023) wedges
+  its renderer at a small stale size on ANY post-boot resize when
+  `devicePixelRatio > 1`, unrecoverably — clean settled single
+  resizes, same-size re-nudges, two-step resizes, and
+  `adaptShadowCanvas`'s transform-free rects were all tried and none
+  heal it (ScummVM's newer SDL build is fine). The working pattern
+  (tic80 `engine.js`): dispatch ONE synthetic `resize` after the
+  engine is interactive so SDL adopts the boot canvas size, then never
+  again — window resize/maximize rescales only the canvas's CSS box
+  (aspect-fit; nearest-neighbor looks fine on chunky pixels, and SDL
+  mouse coords already scale by the CSS rect). Test resize behavior
+  at `deviceScaleFactor: 2` — dpr 1 hides this entire bug class.
+- Engines that poll a HELD-KEY state array once per frame (TIC-80's
+  `platform.keyboard.state`) never see Playwright's `press()` — its
+  keydown+keyup land within one frame. Hold keys across frames in
+  tests (`down` → ~100ms → `up`). Synthetic KeyboardEvents from app
+  code additionally need `composed: true` (constructed events default
+  to non-composed and never escape the shadow root) and a VALID
+  `code`/`keyCode` pair per character — an unmappable pair resolves to
+  a random SDL key (tic80's `typeCommand`).
 
 ## Shadow DOM — the engine can't find anything
 
@@ -47,6 +68,12 @@ reads the CSS size back.
   Register the canvas in `specialHTMLTargets` — that's
   `adaptShadowCanvas(canvas)`, which must run AFTER the glue script
   loads (the map doesn't exist before) and before `callMain`.
+- **Also register the BARE element id.** The glue's
+  `getCanvasElementSize` round-trips through `target.id` (no `#`), so
+  a canvas id'd `tic80-canvas` needs `specialHTMLTargets["tic80-canvas"]`
+  too — otherwise the lookup falls through to
+  `querySelector("tic80-canvas")`, a tag selector matching nothing
+  (tic80 `engine.js` registers `#canvas`, `#<id>`, `<id>`, `canvas`).
 - **App-specific EM_JS/EM_ASM helpers bypass `specialHTMLTargets`.**
   ScummVM's own `toggleFullscreen` / `autoResumeAudioContext` do
   `document.getElementById("canvas")` → null inside a shadow root → a
@@ -77,6 +104,15 @@ is a window property, shared by ALL emscripten apps. Consequences:
   never initialized" after open → quit → open). Reset
   `window.calledRun = false` at shutdown. Initialized vars
   (`var ABORT=false`) reset themselves on re-eval.
+- **`unwind` escapes through async callbacks → BSOD.** Emscripten
+  exits `main` by throwing the literal string `"unwind"`; thrown
+  synchronously it's caught by `callMain`, but when the main loop
+  starts from inside an async callback (TIC-80 boots from its IDBFS
+  `FS.syncfs(true)` completion) nothing upstream catches it and it
+  lands on `window.onerror` — the desktop's global error handler
+  shows a BSOD over a perfectly healthy engine. If you wrap such a
+  callback, swallow `e !== "unwind"` exactly like `callMain` does
+  (tic80 `engine.js` syncfs hook).
 - **Only one classic-glue app owns the globals at a time.** Guard every
   global mutation with `window.Module === m`; if another emscripten app
   loaded its glue since, the globals are theirs. Two engines running

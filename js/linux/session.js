@@ -15,10 +15,12 @@ import * as vfs from "../vfs/index.js";
  * Wrap one boot.js console seam as a V1 TerminalSession.
  * @param {{ write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void }} con
  * @param {{ onKill?: () => void }} [hooks]
- * @returns {{ write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, kill(): void }}
+ * @returns {{ write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, kill(): void, hangup(text?: string): void }}
  */
 export function makeConsoleSession(con, hooks = {}) {
   let killed = false;
+  /** @type {Set<(b: Uint8Array) => void>} renderer callbacks (for hangup) */
+  const listeners = new Set();
   /** @type {Set<() => void>} console-side unsubscribers for every onData() */
   const unsubs = new Set();
   return {
@@ -28,8 +30,10 @@ export function makeConsoleSession(con, hooks = {}) {
     onData(cb) {
       if (killed) return () => {};
       const off = con.onData(cb);
+      listeners.add(cb);
       unsubs.add(off);
       return () => {
+        listeners.delete(cb);
         unsubs.delete(off);
         off();
       };
@@ -49,7 +53,17 @@ export function makeConsoleSession(con, hooks = {}) {
       // not in a renderer that's about to be disposed (#crash on close).
       for (const off of unsubs) off();
       unsubs.clear();
+      listeners.clear();
       hooks.onKill?.();
+    },
+    // Server-side hangup (kernel Shut Down with this tab still open): deliver a
+    // final notice to the attached renderer(s), then kill. The tab stays open
+    // showing the message — like a dropped ssh session — input goes nowhere.
+    hangup(text = "\r\n\x1b[33m[Linux has shut down]\x1b[0m\r\n") {
+      if (killed) return;
+      const bytes = new TextEncoder().encode(text);
+      for (const cb of listeners) cb(bytes);
+      this.kill();
     },
   };
 }

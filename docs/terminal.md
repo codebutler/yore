@@ -2043,6 +2043,27 @@ readline in front of ash:
   cross-app-scripting seam (§11–12) still runs the JS shell's executor —
   unchanged by the tab default.
 
+### 23.8 Session providers — Terminal owns ALL terminal windows (✅ shipped)
+
+The tab "shell" axis (§23.7) is generalized to a **session provider** table in
+`js/apps/terminal/index.js` (`PROVIDERS`): `ash` (`openShSession`), `js`
+(`openSession`), and `linux` — each `{ id, label, cwd, open(opts) }`. The
+"Default Shell" radio group, tab tooltips, and cwd inheritance ("+"/⌘T pass
+`cwd` only when `provider.cwd`) all derive from the table; "+"/⌘T inherit the
+**active tab's** provider (a tab next to a Linux tab is another Linux console),
+while the persisted default applies to fresh windows.
+
+The `linux` provider is the network-service auto-connect pattern: `open()` does
+`loadAppModule("linux").openConsole()` — first use launches the Linux app (tray
+icon) and boots the kernel on demand; later tabs share it. Consequently the
+old `openWith({ sessionFactory, title, app })` intent is now just
+`openWith({ shell })`, and **every terminal window is `app:"terminal"`** — the
+Linux app owns the kernel service + tray but no windows (docs/linux.md §13.1).
+Kernel Shut Down hangs up still-attached tabs ("[Linux has shut down]" via
+`makeConsoleSession.hangup()`); the windows stay open like a dropped ssh
+session. Console exhaustion surfaces as the provider `open()` throwing — the
+tab renders the error, one path for "+" and fresh launches alike.
+
 ### 23.5 Full-screen TUIs — `vi` and raw mode (#91 item 3)
 
 The third #91 item: a full-screen, raw-mode TUI. **BusyBox `vi` works in the ash

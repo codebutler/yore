@@ -19,12 +19,20 @@ import * as vfs from "../vfs/index.js";
  */
 export function makeConsoleSession(con, hooks = {}) {
   let killed = false;
+  /** @type {Set<() => void>} console-side unsubscribers for every onData() */
+  const unsubs = new Set();
   return {
     write(data) {
       if (!killed) con.write(data);
     },
     onData(cb) {
-      return con.onData(cb);
+      if (killed) return () => {};
+      const off = con.onData(cb);
+      unsubs.add(off);
+      return () => {
+        unsubs.delete(off);
+        off();
+      };
     },
     // Propagate the renderer's size to the kernel (TIOCSWINSZ → __hvc_resize):
     // boot's console seam writes it to the shared winsize array the hvc driver
@@ -35,6 +43,12 @@ export function makeConsoleSession(con, hooks = {}) {
     kill() {
       if (killed) return;
       killed = true;
+      // Detach the renderer BEFORE onKill: the kernel-service hook writes
+      // Ctrl-D, which makes inittab respawn a shell on this hvc — those bytes
+      // must land in the console's backlog (cleared by the hook's reset()),
+      // not in a renderer that's about to be disposed (#crash on close).
+      for (const off of unsubs) off();
+      unsubs.clear();
       hooks.onKill?.();
     },
   };

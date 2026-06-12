@@ -62,6 +62,14 @@ check(/^CBCPP_PTHREAD_CREATE=0$/m.test(b), "pthread_create succeeded");
 check(/^CBCPP_PTHREAD=105$/m.test(b), "raw pthread ran with its own TLS copy + join returned its value");
 check(/^CBCPP_TLS=main:1:thread:107$/m.test(b), "thread_local per-thread copies + std::thread join");
 check(/^CBCPP_DONE=0$/m.test(b), "reached end of main");
+// #139 Gate 0.2 diagnostics (see cbcpp.cpp) — the values matter more than
+// pass/fail while the clang bad_alloc hunt is on; they print in the tail.
+check(/^CBCPP_PAGESZ=4096:4096:4096$/m.test(b), "page size is 4096 via sysconf/auxv/getpagesize");
+check(/^CBCPP_MMAP_64K=1$/m.test(b), "direct anonymous mmap works");
+check(/^CBCPP_MEMALIGN_4K_1M=1$/m.test(b), "posix_memalign(4K, 1M) works");
+check(/^CBCPP_MALLOC_STRESS=1:/m.test(b), "50k-allocation size-class sweep survives");
+check(/^CBCPP_NEW_STRESS=1$/m.test(b), "20k operator-new churn survives");
+check(/^CBCPP_DIAG_DONE=0$/m.test(b), "diagnostics completed");
 check((b.match(/\bR_PROG=(\d+)/) || [])[1] === "0", "program exited 0");
 check(!/panic/i.test(b), "no kernel panic");
 

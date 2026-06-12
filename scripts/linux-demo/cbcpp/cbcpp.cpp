@@ -13,8 +13,12 @@
  */
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <pthread.h>
+#include <sys/auxv.h>
+#include <sys/mman.h>
 #include <unistd.h>
 #include <memory>
 #include <stdexcept>
@@ -136,5 +140,55 @@ int main(int argc, char** argv) {
             << std::endl;
 
   std::cout << "CBCPP_DONE=0" << std::endl;
+
+  // ── #139 Gate 0.2 diagnostics ──────────────────────────────────────────
+  // clang/lld die in-guest with std::bad_alloc right after an
+  // mmap(0, len=0, RW, ANON) → -EINVAL. Neither busybox nor the tests above
+  // ever hit it. Probe the suspects: the page-size view (a 0/garbage page
+  // size makes page-rounding collapse lengths to 0) and an allocator stress
+  // that walks many size classes at volume (clang's static init makes ~10^4
+  // allocations — a rare mallocng internal path could need that pressure).
+  std::cout << "CBCPP_PAGESZ=" << sysconf(_SC_PAGESIZE) << ":"
+            << getauxval(AT_PAGESZ) << ":" << getpagesize() << std::endl;
+  void* mm = mmap(nullptr, 65536, PROT_READ | PROT_WRITE,
+                  MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  std::cout << "CBCPP_MMAP_64K=" << (mm != MAP_FAILED ? 1 : 0) << std::endl;
+  if (mm != MAP_FAILED) munmap(mm, 65536);
+  void* ap = nullptr;
+  int arc = posix_memalign(&ap, 4096, 1 << 20);
+  std::cout << "CBCPP_MEMALIGN_4K_1M=" << (arc == 0 && ap ? 1 : 0) << std::endl;
+  free(ap);
+  {
+    int failed_at = -1;
+    std::vector<void*> live;
+    live.reserve(60000);
+    size_t total = 0;
+    for (int i = 0; i < 50000; i++) {
+      // Geometric sweep 16B..200KB, hitting every mallocng size class
+      // repeatedly, with half the blocks held live (fragmentation pressure).
+      size_t sz = 16 + (size_t)(i % 977) * ((i % 13) + 1) * 16;
+      if (i % 50 == 0) sz = 64 * 1024 + (size_t)(i % 7) * 24 * 1024;
+      void* p = malloc(sz);
+      if (!p) { failed_at = i; break; }
+      memset(p, 0x5a, sz < 4096 ? sz : 4096);
+      total += sz;
+      if (i % 2) live.push_back(p);
+      else free(p);
+      if (live.size() > 30000) { free(live.back()); live.pop_back(); }
+    }
+    for (void* p : live) free(p);
+    std::cout << "CBCPP_MALLOC_STRESS=" << (failed_at < 0 ? 1 : 0) << ":at="
+              << failed_at << ":total=" << (total >> 20) << "M" << std::endl;
+  }
+  try {
+    std::vector<std::unique_ptr<std::string>> v;
+    for (int i = 0; i < 20000; i++)
+      v.push_back(std::make_unique<std::string>(std::to_string(i) + std::string(i % 333, 'x')));
+    std::cout << "CBCPP_NEW_STRESS=1" << std::endl;
+  } catch (const std::bad_alloc&) {
+    std::cout << "CBCPP_NEW_STRESS=0" << std::endl;
+  }
+
+  std::cout << "CBCPP_DIAG_DONE=0" << std::endl;
   return 0;
 }

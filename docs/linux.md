@@ -8,7 +8,13 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-12 (close-crash fix: `makeConsoleSession.kill()`
+> **Last updated:** 2026-06-12 (**Terminal-owns-windows split**: the Linux app
+> now owns NO windows — it's the kernel service + tray, publishing an
+> `openConsole()` intent that Terminal's new `linux` session provider reaches
+> via `loadAppModule` (network-style boot-on-demand; docs/terminal.md §23.8).
+> All terminal windows are `app:"terminal"`; `openWith` is now
+> `{ shell }`-based; kernel Shut Down hangs up attached tabs via
+> `makeConsoleSession.hangup()`) · (close-crash fix: `makeConsoleSession.kill()`
 > now detaches its console `onData` subscriptions before the `onKill` hook, so
 > the Ctrl-D-induced shell respawn output backlogs for the console's next
 > tenant instead of writing into the just-disposed renderer — closing a Linux
@@ -147,17 +153,22 @@ the root listing), and the Linux app injects the desktop seams — `openApp`,
 | File | Role |
 |---|---|
 | `boot.js` | `bootLinux({ vfs, onData })` — compiles `vmlinux.wasm`, loads the initramfs, creates the ring, runs the 9P server on this thread, and spawns the kernel host with the ring wired in. Returns `{ write, onData (via opts), kill }`. |
-| `session.js` | `makeConsoleSession(con, { onKill })` — adapts one `boot.js` console to the V1 `TerminalSession` seam (`{ write, onData, resize, kill }`). `kill()` detaches every `onData` subscription **before** running `onKill`, so post-kill console output (the Ctrl-D shell respawn) backlogs for the next tenant instead of hitting a disposed renderer. `resize()` propagates TIOCSWINSZ via `__hvc_resize`. `openLinuxSession()` is the standalone boot-console-0 path (demos/tests); the app shares one kernel via `kernel-service.js`. |
+| `session.js` | `makeConsoleSession(con, { onKill })` — adapts one `boot.js` console to the V1 `TerminalSession` seam (`{ write, onData, resize, kill, hangup }`). `kill()` detaches every `onData` subscription **before** running `onKill`, so post-kill console output (the Ctrl-D shell respawn) backlogs for the next tenant instead of hitting a disposed renderer. `hangup(text?)` is the server-side close (kernel Shut Down with the tab still attached): deliver a final "[Linux has shut down]" notice to the renderer, then `kill()`. `resize()` propagates TIOCSWINSZ via `__hvc_resize`. `openLinuxSession()` is the standalone boot-console-0 path (demos/tests); the app shares one kernel via `kernel-service.js` (which tracks live sessions and hangs them all up in `shutdown()`). |
 
 ### The app — `js/apps/linux/`
-`manifest.js` registers **Linux** (`px-terminal`, category `tool`). `index.js` is
-a thin launcher: `loadAppModule("terminal").openWith({ sessionFactory:
-openLinuxSession, title: "Linux", app: "linux" })` — it reuses the Terminal app's
-window + xterm renderer through a **published intent** (never a cross-app
-import). The window is `app:"linux"`, so its lifecycle (and the kernel it carries)
-belongs to the Linux app. `js/apps/terminal/index.js` grew the `openWith({
-sessionFactory, title, app })` intent to make any `TerminalSession` backend
-mountable.
+`manifest.js` registers **Linux** (`px-terminal`, category `tool`). `index.js`
+IS the kernel service and owns **no windows**: it holds the singleton
+`createKernelService` + tray icon (which keeps the registry record alive), and
+publishes an **`openConsole()` intent** — boot-on-demand, next free hvc console
+as a `TerminalSession`, throws when all are in use. The Terminal app's `linux`
+session provider (docs/terminal.md §23.8) reaches it via
+`loadAppModule("linux")` — the network-service auto-connect pattern (first use
+boots kernel + tray; later tabs share it). Every terminal window is
+`app:"terminal"`; launching Linux from the Start menu / tray just calls
+Terminal's `openWith({ shell: "linux" })`. Tray "Shut Down" →
+`quitApp("linux")` → `kernel.shutdown()`, which **hangs up** still-attached
+tabs ("[Linux has shut down]") — the Terminal windows stay open, like a
+dropped ssh session.
 
 ### Kernel + vendored artifacts — `vendor/linux-wasm/`
 Two committed artifacts pc loads as-is (`build.sh` only regenerates them):

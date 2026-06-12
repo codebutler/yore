@@ -63,6 +63,15 @@
 //                 file. Stays unloaded until the app is launched.
 //   opens       — list of VFS entry type codes this app handles. Looked
 //                 up by file-opener.js when no creator overrides it.
+//   openMimes   — list of mime types this app is the default opener for
+//                 (type 'file' entries; e.g. viewer claims
+//                 'application/pdf'). Scanned by file-opener.js; beats
+//                 openExts because a mime is asserted by the producer.
+//   openExts    — list of filename extensions (no dot, matched on the
+//                 lowercased name end, so 'gz' covers '.tar.gz') this
+//                 app is the default opener for (type 'file' entries;
+//                 e.g. retro's ROM_EXTS, dosbox's exe/com/bat,
+//                 tic80's tic). Registration order wins on overlap.
 //   secondaryOpens — list of matchers for files this app CAN open but
 //                 isn't the default for. Surfaced in the "Open With ▸"
 //                 context-menu submenu (never auto-routed). Each matcher
@@ -124,6 +133,7 @@ import { manifest as pinballManifest } from "./apps/pinball/manifest.js";
 import { manifest as doomManifest } from "./apps/doom/manifest.js";
 import { manifest as dosboxManifest } from "./apps/dosbox/manifest.js";
 import { manifest as scummvmManifest } from "./apps/scummvm/manifest.js";
+import { manifest as tic80Manifest } from "./apps/tic80/manifest.js";
 
 // ── Games (wallpaper twin + windowed twin live in the same dir) ──────
 import {
@@ -234,6 +244,7 @@ export const APPS = {
   doom: doomManifest,
   dosbox: dosboxManifest,
   scummvm: scummvmManifest,
+  tic80: tic80Manifest,
 
   // Wallpapers
   matrix: matrixManifest,

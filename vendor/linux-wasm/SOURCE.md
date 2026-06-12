@@ -90,6 +90,15 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   never load ("nommu: Allocation of length … failed"). The patch keeps the
   kernel default (10); pc's build sets order 15 (128MB blocks) via
   `configure_kernel`.
+- **`patches/0007-wasm-binfmt-no-brk-slack.patch`** (#139 Gate 0.2) —
+  `binfmt_wasm` used ONE mapping as both the brk area and the process stack
+  (`end_brk = start_brk + stack_size = start_stack`), so brk(2) "succeeded"
+  by handing out the live stack. musl mallocng allocates its metadata pages
+  via brk → allocation-heavy programs (clang's static init; cbcpp's
+  50k-malloc stress) corrupted stack and heap into each other (integrity
+  aborts, garbage allocator state, std::bad_alloc); BusyBox survived on a
+  single meta page. brk now gets zero slack (`end_brk = start_brk`) — a
+  clean brk failure flips mallocng to its supported NOMMU mmap fallback.
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
   shells, plus `CONFIG_FILE_LOCKING` (flock/fcntl — sqlite et al; off in the base

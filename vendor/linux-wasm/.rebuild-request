@@ -1,0 +1,4 @@
+# 2026-06-12 (2): rebuild with patches/0007-wasm-binfmt-no-brk-slack.patch —
+# binfmt_wasm let brk grow into the process stack; mallocng's brk-allocated
+# metadata corrupted the stack (and vice versa) in allocation-heavy programs
+# (#139 Gate 0.2: clang/lld bad_alloc, cbcpp 50k-malloc stress abort).

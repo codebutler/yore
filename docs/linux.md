@@ -182,6 +182,12 @@ What pc adds on top of upstream:
   `wasm_driver_9p_request` (+ `Kconfig`/`Makefile`, `CONFIG_NET_9P_CB`). Mirrors
   the in-tree console driver `drivers/tty/hvc/hvc_wasm.c`. Built-in (`=y`), not a
   loadable module — wasm can't load `.ko`.
+- **`patches/0007-wasm-binfmt-no-brk-slack.patch`** (#139 Gate 0.2) — the
+  guest heap-corruption root cause: `binfmt_wasm` pointed brk INTO the
+  process-stack mapping (`end_brk = start_stack`), so musl mallocng's
+  brk-allocated metadata and the stack scribbled over each other in any
+  allocation-heavy program. Zero brk slack now; mallocng's mmap fallback is
+  the supported NOMMU path. Repro: cbcpp's `CBCPP_MALLOC_STRESS` diagnostic.
 - **`patches/0006-wasm-force-max-order.patch`** (#139 Gate 0.2) — exposes the
   standard `ARCH_FORCE_MAX_ORDER` knob in `arch/wasm`. NOMMU exec
   (`binfmt_wasm` → `do_mmap_private`) loads the whole binary into ONE

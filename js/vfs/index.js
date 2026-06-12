@@ -73,7 +73,6 @@ const MOUNTS = [
         "/Media": () => appsByCategory("media").map(appEntry),
         "/Studio": () => appsByCategory("studio").map(appEntry),
         "/Work": () => appsByCategory("desk").map(appEntry),
-        "/Droplets": () => appsByCategory("droplet").map(appEntry),
       },
       xattrs: {
         "/": { icon: "px-blocks" },
@@ -86,9 +85,6 @@ const MOUNTS = [
         "/System": { icon: "px-cpu" },
         "/Studio": { icon: "px-image" },
         "/Work": { icon: "px-briefcase" },
-        // Empty for most users (droplets are user-created scripts) —
-        // keep the folder out of /Apps until one exists.
-        "/Droplets": { icon: "px-script", hideIfEmpty: true },
       },
     }),
   },

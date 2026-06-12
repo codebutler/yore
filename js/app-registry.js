@@ -1045,7 +1045,6 @@ const CATEGORY_PATHS = {
   media: "/Apps/Media/",
   studio: "/Apps/Studio/",
   desk: "/Apps/Desk/",
-  droplet: "/Apps/Droplets/",
   setting: "/System/Settings/",
 };
 export function appPath(id) {

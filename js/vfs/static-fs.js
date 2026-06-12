@@ -17,9 +17,8 @@
 //                a parent listing. A `hideIfEmpty: true` flag is
 //                consumed here (never surfaced on entries): the folder
 //                is omitted from its parent's listing while its subtree
-//                function returns no entries (e.g. /Apps/Droplets until
-//                the user creates a droplet). Direct stat/navigation
-//                still resolves.
+//                function returns no entries. Direct stat/navigation still
+//                resolves.
 //
 // Entry paths returned by subtree functions may be full (e.g.
 // '/Apps/Tools/Hearts.app') or mount-relative — the backend strips the

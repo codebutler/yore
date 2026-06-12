@@ -8,7 +8,11 @@ on:
       - synchronize
       - closed
 
-concurrency: preview-${{ github.ref }}
+# Shared with deploy.yml (see note there): serializes every gh-pages write so
+# a merge's prod deploy can't race this workflow's close-teardown commit.
+concurrency:
+  group: gh-pages-writes
+  cancel-in-progress: false
 
 permissions:
   contents: write

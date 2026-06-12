@@ -72,6 +72,16 @@ export function create() {
       return;
     }
 
+    // External-size mode: a CSS-sized canvas makes SDL adopt the CSS
+    // size as its window size — at CreateWindow and again on every
+    // browser resize event — which is what lets the user resize the
+    // cb-window and have ScummVM re-layout to fit (see the
+    // cb-window-geom-changed wiring below). Safe now that
+    // adaptShadowCanvas reports transform-free integral sizes; the old
+    // fractional-probe failure documented in style.css doesn't apply.
+    canvas.style.width = "640px";
+    canvas.style.height = "480px";
+
     stage.setAttribute("data-mode", "loading");
     const label = /** @type {HTMLElement} */ (stage.querySelector(".svm-progress-label"));
     const bar = /** @type {HTMLProgressElement} */ (stage.querySelector(".svm-progress"));
@@ -85,6 +95,45 @@ export function create() {
         },
       });
       stage.setAttribute("data-mode", "ready");
+      // SDL drives the canvas attrs, and they aren't fixed at 640×480:
+      // the launcher sizes itself off window.innerWidth/innerHeight
+      // (720×540 on a 1440×900 viewport, bigger on retina laptops),
+      // and games switch to their own resolution. Follow the canvas
+      // with the stage + window so nothing gets clipped. Skip while
+      // fullscreened (the canvas overlays the page) and ignore SDL's
+      // transient 1×1 CreateWindow probe sizes.
+      const ro = new ResizeObserver(() => {
+        if (document.fullscreenElement) return;
+        const cw = canvas.offsetWidth;
+        const ch = canvas.offsetHeight;
+        if (cw < 320 || ch < 200) return;
+        stage.style.width = cw + "px";
+        stage.style.height = ch + "px";
+        const w = /** @type {HTMLElement | null} */ (win());
+        if (w && !isMobile()) {
+          w.style.width = cw + 2 + "px"; // 1px borders
+          w.style.height = ch + 22 + "px"; // 20px titlebar + borders
+        }
+      });
+      ro.observe(canvas);
+      // User resize (end of drag) → tell SDL the new body size. SDL
+      // reads the canvas CSS size when a window resize event fires,
+      // may snap it to a resolution the engine supports, and
+      // re-asserts the result — which the ResizeObserver above then
+      // mirrors back onto the stage + window. No loop: this only runs
+      // on the user's pointerup, the observer only on engine changes.
+      win()?.addEventListener("cb-window-geom-changed", () => {
+        const w = /** @type {HTMLElement | null} */ (win());
+        if (!w || stage.getAttribute("data-mode") !== "ready") return;
+        const cw = w.offsetWidth - 2; // 1px borders
+        const ch = w.offsetHeight - 22; // 20px titlebar + borders
+        if (cw < 320 || ch < 200) return;
+        stage.style.width = cw + "px";
+        stage.style.height = ch + "px";
+        canvas.style.width = cw + "px";
+        canvas.style.height = ch + "px";
+        window.dispatchEvent(new UIEvent("resize"));
+      });
       queueMicrotask(() => canvas.focus({ preventScroll: true }));
     } catch (e) {
       console.warn("[scummvm] boot failed:", e);

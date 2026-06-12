@@ -3,7 +3,8 @@
 // session comes from a PROVIDER (ash / JS shell / a Linux kernel console —
 // see PROVIDERS below). No window caching — each Start/dock launch opens a
 // fresh window (its own tab set), like Filer's new-folder-per-launch; the
-// in-window "+" adds tabs to that window, inheriting the active tab's shell.
+// in-window "+" opens a new-tab menu (PC Shell / Linux), while ⌘T adds a tab
+// inheriting the active tab's shell.
 //
 // Close kills, it doesn't hide. A terminal that's been closed is gone (SIGHUP
 // the shells, drop the window) — minimize/collapse is the affordance for
@@ -46,12 +47,16 @@ const enc = new TextEncoder();
 // published openConsole() intent via loadAppModule — the network-service
 // auto-connect pattern: first use launches the app (tray icon) and boots the
 // kernel on demand; later tabs share it. NOT a cross-app import.
+// `menu: true` lists the provider in the "+" button's left-click new-tab menu
+// (user-facing taxonomy: the desktop's own shell vs a real Linux kernel); the
+// legacy JS shell stays reachable via the right-click defaults menu only.
 const PROVIDERS = {
-  ash: { id: "ash", label: "ash (sh.wasm)", cwd: true, open: openShSession },
-  js: { id: "js", label: "JS shell", cwd: true, open: openSession },
+  ash: { id: "ash", label: "PC Shell", menu: true, cwd: true, open: openShSession },
+  js: { id: "js", label: "JS shell (legacy)", menu: false, cwd: true, open: openSession },
   linux: {
     id: "linux",
     label: "Linux",
+    menu: true,
     cwd: false,
     open: async () => (await loadAppModule("linux")).openConsole(),
   },
@@ -416,11 +421,27 @@ function wireTerminal(win, root, firstShell) {
   }
 
   tabsEl.addEventListener("tab-change", (e) => activate(e.detail.value));
-  // "+" opens a new tab with the saved defaults; RIGHT-clicking it opens the
-  // defaults menu — two radio groups (renderer, shell) that persist via
-  // localStorage. Picking a radio keeps the menu open (keepOpen/radioGroup,
-  // js/menu.js) so both can be set in one visit.
-  newBtn.addEventListener("click", () => newTab({ shell: activeShell(), cwd: activeCwd() }));
+  // "+" opens the new-tab menu — one entry per menu:true provider (PC Shell /
+  // Linux). ⌘T stays the instant path (new tab, active tab's shell, no menu).
+  // RIGHT-clicking "+" opens the defaults menu — two radio groups (renderer,
+  // shell) that persist via localStorage. Picking a radio keeps the menu open
+  // (keepOpen/radioGroup, js/menu.js) so both can be set in one visit.
+  newBtn.addEventListener("click", () => {
+    const r = newBtn.getBoundingClientRect();
+    openMenu({
+      x: r.left,
+      y: r.bottom,
+      items: [
+        { header: "New Tab" },
+        ...Object.values(PROVIDERS)
+          .filter((p) => p.menu)
+          .map((p) => ({
+            label: p.label,
+            action: () => newTab({ shell: p.id, cwd: activeCwd() }),
+          })),
+      ],
+    });
+  });
   newBtn.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     e.stopPropagation();

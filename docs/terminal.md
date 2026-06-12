@@ -2046,12 +2046,15 @@ readline in front of ash:
 ### 23.8 Session providers — Terminal owns ALL terminal windows (✅ shipped)
 
 The tab "shell" axis (§23.7) is generalized to a **session provider** table in
-`js/apps/terminal/index.js` (`PROVIDERS`): `ash` (`openShSession`), `js`
-(`openSession`), and `linux` — each `{ id, label, cwd, open(opts) }`. The
-"Default Shell" radio group, tab tooltips, and cwd inheritance ("+"/⌘T pass
-`cwd` only when `provider.cwd`) all derive from the table; "+"/⌘T inherit the
-**active tab's** provider (a tab next to a Linux tab is another Linux console),
-while the persisted default applies to fresh windows.
+`js/apps/terminal/index.js` (`PROVIDERS`): `ash` (`openShSession`, labeled
+**PC Shell**), `js` (`openSession`, "JS shell (legacy)"), and `linux` — each
+`{ id, label, menu, cwd, open(opts) }`. The "Default Shell" radio group, tab
+tooltips, and cwd inheritance (`cwd` is passed only when `provider.cwd`) all
+derive from the table. **Left-clicking "+" opens a new-tab menu** listing the
+`menu: true` providers (PC Shell / Linux — the legacy JS shell stays a
+right-click default only); **⌘T is the instant path**, inheriting the **active
+tab's** provider (a tab next to a Linux tab is another Linux console). The
+persisted default applies to fresh windows.
 
 The `linux` provider is the network-service auto-connect pattern: `open()` does
 `loadAppModule("linux").openConsole()` — first use launches the Linux app (tray

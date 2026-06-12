@@ -85,6 +85,27 @@ export function create() {
         },
       });
       stage.setAttribute("data-mode", "ready");
+      // SDL drives the canvas attrs, and they aren't fixed at 640×480:
+      // the launcher sizes itself off window.innerWidth/innerHeight
+      // (720×540 on a 1440×900 viewport, bigger on retina laptops),
+      // and games switch to their own resolution. Follow the canvas
+      // with the stage + window so nothing gets clipped. Skip while
+      // fullscreened (the canvas overlays the page) and ignore SDL's
+      // transient 1×1 CreateWindow probe sizes.
+      const ro = new ResizeObserver(() => {
+        if (document.fullscreenElement) return;
+        const cw = canvas.offsetWidth;
+        const ch = canvas.offsetHeight;
+        if (cw < 320 || ch < 200) return;
+        stage.style.width = cw + "px";
+        stage.style.height = ch + "px";
+        const w = /** @type {HTMLElement | null} */ (win());
+        if (w && !isMobile()) {
+          w.style.width = cw + 2 + "px"; // 1px borders
+          w.style.height = ch + 22 + "px"; // 20px titlebar + borders
+        }
+      });
+      ro.observe(canvas);
       queueMicrotask(() => canvas.focus({ preventScroll: true }));
     } catch (e) {
       console.warn("[scummvm] boot failed:", e);

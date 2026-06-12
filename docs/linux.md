@@ -170,7 +170,14 @@ What pc adds on top of upstream:
   `wasm_driver_9p_request` (+ `Kconfig`/`Makefile`, `CONFIG_NET_9P_CB`). Mirrors
   the in-tree console driver `drivers/tty/hvc/hvc_wasm.c`. Built-in (`=y`), not a
   loadable module — wasm can't load `.ko`.
-- **`pc.config`** — `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`.
+- **`patches/0006-wasm-force-max-order.patch`** (#139 Gate 0.2) — exposes the
+  standard `ARCH_FORCE_MAX_ORDER` knob in `arch/wasm`. NOMMU exec
+  (`binfmt_wasm` → `do_mmap_private`) loads the whole binary into ONE
+  contiguous buddy allocation, so the default max order 10 (4MB) was a hard
+  executable-size cap — fatal for a real compiler binary. pc's build sets
+  order 15 (128MB blocks) via `configure_kernel`.
+- **`pc.config`** — `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
+  `CONFIG_ARCH_FORCE_MAX_ORDER=15` (see `patches/0006`).
 - **`patches/musl/0001-clone-varargs-tls-ctid.patch`** — musl's wasm `clone()`
   wrapper dropped the variadic tls/ctid tail unless `CLONE_CHILD_SETTID` was
   set, so pthreads ran with TP=0; consumed positionally now (landed with #130,

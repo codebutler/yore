@@ -259,13 +259,17 @@ configure_kernel() {
 	# Enable 9P + our host-callback transport, plus devtmpfs for /dev/hvcN (the
 	# multi-tty consoles), plus POSIX file locking (flock/fcntl — sqlite et al;
 	# the base tinyconfig has it off), plus the stack-end canary check (#118 —
-	# the wasm shadow stack has no guard page, see patches/0005), on top of the
+	# the wasm shadow stack has no guard page, see patches/0005), plus a 128MB
+	# buddy max order (#139 Gate 0.2 — NOMMU exec needs the WHOLE binary in one
+	# contiguous allocation, so the default order 10 = 4MB caps executable
+	# size below any real compiler; knob added by patches/0006), on top of the
 	# known-good defconfig.
 	"$KSRC/scripts/config" --file "$KBUILD/.config" \
 		--enable CONFIG_NET --enable CONFIG_NET_9P --enable CONFIG_NET_9P_CB --enable CONFIG_9P_FS \
 		--enable CONFIG_DEVTMPFS --enable CONFIG_DEVTMPFS_MOUNT \
 		--enable CONFIG_FILE_LOCKING \
-		--enable CONFIG_SCHED_STACK_END_CHECK
+		--enable CONFIG_SCHED_STACK_END_CHECK \
+		--set-val CONFIG_ARCH_FORCE_MAX_ORDER 15
 	kernel_make olddefconfig
 }
 

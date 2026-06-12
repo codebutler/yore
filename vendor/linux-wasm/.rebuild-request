@@ -1,0 +1,3 @@
+# 2026-06-12: rebuild with patches/0006-wasm-force-max-order.patch +
+# CONFIG_ARCH_FORCE_MAX_ORDER=15 (128MB buddy blocks) so NOMMU exec can load
+# a real compiler binary (#139 Gate 0.2).

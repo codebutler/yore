@@ -81,12 +81,23 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   Verified with the repro (`scripts/linux-demo/stress8.mjs`, 8 consoles ×
   120-iteration fork loops): 4K-stack kernel panics 3/3; 16K kernel survives
   4/4 (plus 2/2 at 240 iterations).
+- **`patches/0006-wasm-force-max-order.patch`** (#139 Gate 0.2) — adds the
+  standard `ARCH_FORCE_MAX_ORDER` Kconfig knob to `arch/wasm` (mmzone.h
+  already honors it; the arch just never exposed it). On NOMMU, exec
+  (`binfmt_wasm` → `do_mmap_private`) needs the WHOLE program binary in one
+  contiguous buddy allocation, so the default order 10 (4MB) is a hard cap on
+  executable size — a real compiler binary (clang.wasm, ~10s of MB) could
+  never load ("nommu: Allocation of length … failed"). The patch keeps the
+  kernel default (10); pc's build sets order 15 (128MB blocks) via
+  `configure_kernel`.
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
   shells, plus `CONFIG_FILE_LOCKING` (flock/fcntl — sqlite et al; off in the base
   tinyconfig), plus `CONFIG_SCHED_STACK_END_CHECK` (#118 — any future stack
   overflow BUGs loudly at the culprit in `schedule()` instead of silently
-  corrupting a neighbouring page; one canary compare per context switch).
+  corrupting a neighbouring page; one canary compare per context switch),
+  plus `CONFIG_ARCH_FORCE_MAX_ORDER=15` (#139 Gate 0.2 — 128MB buddy blocks
+  so NOMMU exec can load big binaries; knob from `patches/0006`).
   (`build.sh` applies these via `scripts/config`; `pc.config` mirrors them
   for reference.)
 - **`patches/musl/0001-clone-varargs-tls-ctid.patch`** — fixes musl's

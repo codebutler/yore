@@ -158,6 +158,7 @@
 /* App / desktop / start-menu icons. */
 .px-ai-user-circle { --icon: url(../img/icons/pixelarticons/ai-user-circle.svg); }
 .px-user          { --icon: url(../img/icons/pixelarticons/user.svg); }
+.px-avatar-square { --icon: url(../img/icons/pixelarticons/avatar-square.svg); }
 .px-briefcase     { --icon: url(../img/icons/pixelarticons/briefcase.svg); }
 .px-book          { --icon: url(../img/icons/pixelarticons/book-open.svg); }
 .px-bookmark      { --icon: url(../img/icons/pixelarticons/bookmark.svg); }

@@ -80,7 +80,7 @@ const MOUNTS = [
         "/Games": { icon: "px-gamepad" },
         "/Games/Beta": { icon: "px-bug" },
         "/Internet": { icon: "px-cloud" },
-        "/Media": { icon: "px-media" },
+        "/Media": { icon: "px-image" },
         "/Tools": { icon: "px-toolcase" },
         "/Personal": { icon: "px-avatar-square" },
         "/System": { icon: "px-cpu" },

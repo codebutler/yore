@@ -62,10 +62,9 @@ export function create() {
       x: e.clientX,
       y: e.clientY,
       items: [
-        { header: "Linux kernel" },
-        { label: "New Terminal", icon: "px-terminal", action: openTerminal },
+        { label: "New Terminal", action: openTerminal },
         { separator: true },
-        { label: "Shut Down Linux", icon: "px-power", action: () => quitApp(TRAY_ID) },
+        { label: "Shut Down Linux", action: () => quitApp(TRAY_ID) },
       ],
     });
   }

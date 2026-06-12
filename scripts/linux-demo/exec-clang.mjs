@@ -5,6 +5,10 @@
 // release asset into ./guest-clang/) and execs `clang --version` and
 // `wasm-ld --version` from the 9P VFS.
 //
+// Probe-only changes to this file ride the asset-restore fast path in CI
+// (#210): linux-wasm-clang.yml restores the recipe-keyed clang-guest release
+// asset instead of rebuilding, so the workflow answers in minutes, not hours.
+//
 // Run:  PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun exec-clang.mjs
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";

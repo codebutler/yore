@@ -36,8 +36,14 @@
 #                    the guest can run a compiler in-guest. WebAssembly
 #                    backend only, single-threaded, MinSizeRel. Installs to
 #                    $LW_WORK/ws/install/guest-clang-$VARIANT; CI uploads it
-#                    as clang-guest-<sha12>.tar.zst (too big for a branch
-#                    commit). Nothing is committed.
+#                    as clang-guest-<sha12>-<recipe>-<variant>.tar.zst (too
+#                    big for a branch commit). Nothing is committed.
+#                    Restores that asset instead of building when one exists
+#                    for the current key (#210) — the key folds in a hash of
+#                    the build recipe + llvm/musl patches, so recipe changes
+#                    self-invalidate while probe-only changes restore in
+#                    minutes (skipping the toolchain/userspace/cxx prereqs
+#                    entirely).
 #   guest-clang-key— print that release asset's name (used by CI).
 #   llvm-src       — just ensure the pinned LLVM *source* tree exists in the
 #                    workspace (restore the llvm-src release asset, else
@@ -475,11 +481,67 @@ build_cxx() {
 	"$LLVMBIN/llvm-ar" rcs "$INST/lib/libunwind.a" "$BUILD/Unwind-wasm.o"
 }
 
+# Everything that shapes the guest clang/lld *binaries* besides the LLVM pin
+# (#210): the build_guest_clang recipe (flags/cmake config), the build_cxx
+# recipe (its libc++/libunwind archives are statically linked in), and the
+# llvm/musl patch sets (applied to the source / baked into the sysroot).
+# Folding a hash of those into the asset key means any recipe or patch edit
+# self-invalidates the cache and rebuilds, while probe-only changes
+# (scripts/linux-demo/exec-clang.*) keep the key and restore in minutes.
+# `declare -f` prints the parsed function body, so comment-only edits don't
+# churn the key.
+guest_clang_recipe_hash() {
+	{
+		declare -f build_cxx build_guest_clang
+		local p
+		for p in "$HERE"/patches/llvm/[0-9]*.patch "$HERE"/patches/musl/[0-9]*.patch; do
+			[ -e "$p" ] || continue
+			cat "$p"
+		done
+	} | sha256sum | cut -c1-12
+}
+
 # The Gate 0.2 guest-compiler release asset (clang + lld cross-built to the
-# guest ABI). Keyed by LLVM_REF like the toolchain/source assets; the variant
-# is part of the ABI so it's in the name too.
+# guest ABI). Keyed by LLVM_REF like the toolchain/source assets, plus the
+# recipe hash above (#210); the variant is part of the ABI so it's in the
+# name too.
 guest_clang_asset() {
-	echo "clang-guest-${LLVM_REF:0:12}-$VARIANT.tar.zst"
+	echo "clang-guest-${LLVM_REF:0:12}-$(guest_clang_recipe_hash)-$VARIANT.tar.zst"
+}
+
+# Fast path for `guest-clang` (#210): restore the cross-built binaries from
+# the rolling release instead of paying the ~2.5h cross-build, mirroring
+# ensure_llvm. On a hit this skips ALL build prerequisites — host toolchain,
+# userspace, cxx runtimes, LLVM source — the in-guest probe needs nothing
+# from the sysroot. A restore drops a marker file ($WORK/.guest-clang-restored)
+# so CI can skip the redundant re-upload. On a miss (new recipe hash, cold
+# cache, or no credentials) it falls through to the full build.
+ensure_guest_clang() {
+	local INST="$LW_WORKSPACE/install/guest-clang-$VARIANT"
+	rm -f "$WORK/.guest-clang-restored"
+	if [ -s "$INST/bin/clang.wasm" ] && [ -s "$INST/bin/lld.wasm" ]; then
+		echo "build.sh: guest clang already installed ($INST)" >&2
+		return 0
+	fi
+	local asset tmp
+	asset="$(guest_clang_asset)"
+	tmp="$WORK/$asset"
+	echo "build.sh: trying guest-clang cache ($asset)…" >&2
+	if download_release_asset "$asset" "$tmp" 2>/dev/null; then
+		rm -rf "$INST"
+		mkdir -p "$INST"
+		tar --use-compress-program=unzstd -xf "$tmp" -C "$INST"
+		if [ -s "$INST/bin/clang.wasm" ] && [ -s "$INST/bin/lld.wasm" ] && [ -d "$INST/lib/clang" ]; then
+			echo "build.sh: guest clang restored from release cache" >&2
+			: > "$WORK/.guest-clang-restored"
+			return 0
+		fi
+		echo "build.sh: bad guest-clang asset — falling back to a build" >&2
+		rm -rf "$INST"
+	fi
+	echo "build.sh: no guest-clang cache for this key — cross-building (~2.5h)" >&2
+	ensure_llvm
+	build_guest_clang
 }
 
 # clang + lld FOR THE GUEST (#139 Gate 0.2) — the pinned LLVM cross-compiled
@@ -627,9 +689,8 @@ case "$CMD" in
 		guest_clang_asset
 		;;
 	guest-clang)
-		ensure_llvm
-		build_guest_clang
-		echo "Built: \$LW_WORK/ws/install/guest-clang-$VARIANT (clang+lld for wasm32-linux-musl)"
+		ensure_guest_clang
+		echo "Ready: \$LW_WORK/ws/install/guest-clang-$VARIANT (clang+lld for wasm32-linux-musl)"
 		;;
 	initramfs)
 		repack_initramfs

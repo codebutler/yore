@@ -8,10 +8,14 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-11 (**#139 Gate 0.2 in flight** — `build.sh
+> **Last updated:** 2026-06-12 (**#210** — the guest clang/lld asset is now
+> recipe-keyed (`clang-guest-<sha12>-<recipe>-<variant>.tar.zst`) and
+> `build.sh guest-clang` restores it instead of rebuilding on a key hit, so a
+> probe-only push runs `linux-wasm-clang.yml` in ~10 min) ·
+> (**#139 Gate 0.2 in flight** — `build.sh
 > guest-clang` cross-builds the pinned LLVM's clang + lld to the guest ABI;
-> `linux-wasm-clang.yml` builds it in CI, uploads
-> `clang-guest-<sha12>-<variant>.tar.zst` to the rolling release, and runs the
+> `linux-wasm-clang.yml` builds it in CI, uploads the asset
+> to the rolling release, and runs the
 > in-guest `clang --version` GO/NO-GO probe `exec-clang.mjs` in the job) ·
 > (#199: the pinned LLVM *source* is now cached on
 > the `linux-wasm-toolchain` release as `llvm-src-<sha12>.tar.zst` — restored by
@@ -301,10 +305,16 @@ never set it). The self-service path is to let CI do the build:
   builds `cbcpp.wasm`, and commits it back to the branch.
   `.github/workflows/linux-wasm-clang.yml` (#139 Gate 0.2) extends it to
   artifacts too big to commit back: it cross-builds clang + lld to the guest
-  ABI (`build.sh guest-clang`), uploads `clang-guest-<sha12>-<variant>.tar.zst`
-  to the rolling release, and runs the in-guest `clang --version` probe
+  ABI (`build.sh guest-clang`), uploads
+  `clang-guest-<sha12>-<recipe>-<variant>.tar.zst` to the rolling release, and
+  runs the in-guest `clang --version` probe
   (`scripts/linux-demo/exec-clang.mjs`) inside the job — a token-less session
   reads the GO/NO-GO verdict from the job log rather than pulling the asset.
+  The asset key folds in a hash of the build recipe + llvm/musl patches
+  (#210), and `build.sh guest-clang` restores the asset instead of rebuilding
+  on a key hit (skipping the toolchain/userspace/cxx prerequisites — the
+  probe needs nothing from the sysroot), so probe-only pushes finish in
+  ~10 min while recipe/patch edits self-invalidate and rebuild.
 
 This is a workaround for the session-environment limitation, not the preferred
 loop — when a toolchain restore *can* run locally (token present), a direct

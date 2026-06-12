@@ -31,7 +31,7 @@ const TIC_DIR = "/Home/TIC-80";
 // Bundled cartridges (vendor/tic80/carts/ — see SOURCE.md there for the
 // per-cart license/provenance table). Copied into /Home/TIC-80 only when
 // that folder doesn't exist yet.
-const BUNDLED_CARTS = ["8_bit_panda.tic", "dunkman.tic", "wolf_80.tic", "grow_quickly.tic"];
+const BUNDLED_CARTS = ["8_bit_panda.tic", "wolf_80.tic", "grow_quickly.tic", "nibiruman.tic"];
 
 export function create() {
   let mirror = null; // js/wasm-fs createVfsMirror for the current session
@@ -181,49 +181,57 @@ export function create() {
     if (w) hideWindowGroup(w);
   }
 
-  // file-opener entry point for .tic cartridges. The cart is written
-  // into TIC-80's filesystem (under its plain name) and loaded+run via
-  // synthesized console input. Carts already inside /Home/TIC-80 are in
-  // the FS via the mirror anyway; this just runs them.
-  async function openFile(entry) {
-    if (!entry?.path) return;
-    const engine = await import("./engine.js");
-    const wasRunning = !!engine.getInstance();
-    const inst = await boot();
-    if (!inst) return;
-
-    const name = ticName(entry.origName || entry.name || "cart.tic");
-    try {
-      const blob = await readBlob(entry.path);
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      inst.bridge?.writeFile(name, bytes);
-    } catch (err) {
-      console.warn("[tic80] cart read failed:", err);
-      return;
-    }
-    // A cold boot lands on the console a beat after the runtime reports
-    // ready; give it a moment before typing.
-    setTimeout(
-      () => {
-        engine.typeCommand("load " + name + "\nrun\n");
-      },
-      wasRunning ? 100 : 1500,
-    );
-  }
-
-  async function onQuit() {
-    const engine = await import("./engine.js").catch(() => null);
-    // Flush pending mirror writes while the FS is still alive.
+  // Flush the mirror and tear the wasm down (no-ops when not running).
+  async function teardown(engine) {
     if (mirror) {
-      await mirror.dispose().catch((e) => console.warn("[tic80] quit flush failed:", e));
+      await mirror.dispose().catch((e) => console.warn("[tic80] mirror flush failed:", e));
       mirror = null;
     }
     try {
       engine?.shutdownEngine();
     } catch (e) {
-      console.warn("[tic80] quit teardown failed:", e);
+      console.warn("[tic80] teardown failed:", e);
     }
     bridgeRef.current = null;
+  }
+
+  // file-opener entry point for .tic cartridges. The cart is written
+  // into TIC-80's filesystem (under its plain name) and loaded+run via
+  // synthesized console input. A running session is rebooted first —
+  // a running game would swallow the keystrokes, and there's no API to
+  // ask the console to take over (same reboot semantics as DOSBox's
+  // openFile).
+  async function openFile(entry) {
+    if (!entry?.path) return;
+    const name = ticName(entry.origName || entry.name || "cart.tic");
+    let bytes;
+    try {
+      bytes = new Uint8Array(await (await readBlob(entry.path)).arrayBuffer());
+    } catch (err) {
+      console.warn("[tic80] cart read failed:", err);
+      return;
+    }
+
+    const engine = await import("./engine.js");
+    if (engine.getInstance()) await teardown(engine);
+    const inst = await boot();
+    if (!inst) return;
+
+    // Wait for the persist dir + VFS seed AND the interactive console
+    // prompt (keystrokes typed during the boot animation fall into the
+    // void), write the cart where the console can see it, then type.
+    // typeCommand is queue-free best-effort — a user already typing
+    // would interleave, but they just asked to open this cart.
+    await inst.persistReady;
+    await inst.consoleReady;
+    inst.bridge?.writeFile(name, bytes);
+    await new Promise((r) => setTimeout(r, 400));
+    engine.typeCommand("load " + name + "\nrun\n");
+  }
+
+  async function onQuit() {
+    const engine = await import("./engine.js").catch(() => null);
+    await teardown(engine);
   }
 
   return { show, hide, isVisible, openFile, onQuit };

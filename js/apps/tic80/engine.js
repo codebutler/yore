@@ -182,6 +182,12 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
       setTimeout(() => reject(new Error("tic80: wasm runtime never initialized")), 30_000);
     });
 
+    let consoleReadyResolve;
+    /** @type {Promise<void>} */
+    const consoleReady = new Promise((r) => {
+      consoleReadyResolve = r;
+    });
+
     const Module = {
       canvas,
       arguments: [],
@@ -194,7 +200,14 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
       // light-DOM ids that don't exist here (and files arrive through
       // the /Home/TIC-80 mirror anyway) — answer "cancelled".
       showAddPopup: (callback) => callback(null, null),
-      print: (text) => console.log("[tic80]", text),
+      // The console greets with "hello! type help for help" once it's
+      // interactive — the only observable "ready for typed commands"
+      // signal (runtime init + persist mount both happen earlier,
+      // while keystrokes still fall into the void).
+      print: (text) => {
+        console.log("[tic80]", text);
+        if (String(text).includes("type help")) consoleReadyResolve();
+      },
       printErr: (text) => console.warn("[tic80]", text),
       setStatus: () => {},
       monitorRunDependencies: () => {},
@@ -220,6 +233,7 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
     const FS = g.FS;
     if (!FS) throw new Error("tic80: FS global missing after glue load");
 
+    let persistReadyResolve;
     const inst = {
       module: Module,
       canvas,
@@ -227,6 +241,15 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
       persistDir: null, // captured from the IDBFS mount
       bridge: null,
       snapshot: new Map(),
+      // Resolves once IDBFS is hydrated and the VFS seed has run —
+      // the earliest moment console commands can see user carts.
+      persistReady: /** @type {Promise<void>} */ (
+        new Promise((r) => {
+          persistReadyResolve = r;
+        })
+      ),
+      // Resolves when the console prompt accepts typed input.
+      consoleReady,
       resetSnapshot() {
         this.snapshot = takeSnapshot(FS, this.persistDir);
       },
@@ -238,7 +261,7 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
     const origMount = FS.mount.bind(FS);
     FS.mount = (type, opts, dir) => {
       if (dir && dir !== "/" && !inst.persistDir) {
-        inst.persistDir = dir;
+        inst.persistDir = String(dir).replace(/\/+$/, "");
         inst.bridge = makeBridge(inst);
       }
       return origMount(type, opts, dir);
@@ -256,14 +279,21 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
       return origSyncfs(populate, (err) => {
         try {
           callback?.(err);
+        } catch (e) {
+          // emscripten longjmps out of main with a literal "unwind"
+          // throw when the main loop starts; via this async callback
+          // nothing upstream catches it, so swallow it here exactly
+          // like emscripten's own callMain does (anything else would
+          // hit the global error handler → BSOD).
+          if (e !== "unwind") throw e;
         } finally {
           if (err) {
             console.warn("[tic80] syncfs:", err);
           } else if (populate && !persistAnnounced && inst.persistDir) {
             persistAnnounced = true;
-            Promise.resolve(onPersistReady?.(inst)).catch((e) =>
-              console.warn("[tic80] persist seed failed:", e),
-            );
+            Promise.resolve(onPersistReady?.(inst))
+              .catch((e) => console.warn("[tic80] persist seed failed:", e))
+              .finally(persistReadyResolve);
           } else if (!populate && inst.persistDir && onChanges) {
             const next = takeSnapshot(FS, inst.persistDir);
             const changes = diffSnapshots(inst.snapshot, next);
@@ -325,39 +355,82 @@ export function shutdownEngine() {
       window.Module = undefined;
     }
   }
+
+  // The glue declares `var calledRun;` (no initializer) at top level.
+  // Re-evaluating the script does NOT reset an already-defined var
+  // global, and var globals can't be `delete`d — so after one boot the
+  // stale `true` makes the next eval's doRun() bail before initRuntime
+  // and the relaunch hangs forever on a black screen. Reset by
+  // assignment. (Globals declared WITH initializers reassign on
+  // re-eval and don't need this.)
+  /** @type {any} */ (window).calledRun = undefined;
 }
 
 // Type a console command into the runtime by synthesizing keyboard
 // events on the canvas (SDL2's emscripten backend doesn't check
 // isTrusted). Used by openFile to `load`/`run` a cart that was just
 // written into the persist dir.
-export function typeCommand(text) {
-  const c = instance?.canvas;
-  if (!c) return;
+//
+// Two non-obvious requirements, both verified empirically:
+//  - `composed: true` — constructed KeyboardEvents default to
+//    composed:false and never escape the canvas's shadow root, so the
+//    glue's window-level listeners would miss them.
+//  - keys must be HELD across frames: TIC-80 keeps a held-key state
+//    array (down on keydown, up on keyup) that its main loop samples
+//    once per frame, so a keydown+keyup in the same task is invisible.
+//    Characters echo through the keypress/TEXTINPUT path immediately,
+//    but Enter is keydown-state only — hold each key a couple frames.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function typeCommand(text) {
   const send = (type, init) =>
-    c.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
+    instance?.canvas?.dispatchEvent(
+      new KeyboardEvent(type, { bubbles: true, cancelable: true, composed: true, ...init }),
+    );
   for (const ch of text) {
+    if (!instance) return; // torn down mid-type
     if (ch === "\n") {
-      send("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13 });
-      send("keyup", { key: "Enter", code: "Enter", keyCode: 13, which: 13 });
+      const enter = { key: "Enter", code: "Enter", keyCode: 13, which: 13 };
+      send("keydown", enter);
+      await sleep(50); // ≥2 frames at 60fps so the held state is sampled
+      send("keyup", enter);
+      await sleep(34);
       continue;
     }
-    const upper = ch.toUpperCase();
-    const code = /[a-z]/i.test(ch)
-      ? "Key" + upper
-      : /[0-9]/.test(ch)
-        ? "Digit" + ch
-        : ch === " "
-          ? "Space"
-          : ch === "."
-            ? "Period"
-            : "";
-    const keyCode = upper.charCodeAt(0);
-    send("keydown", { key: ch, code, keyCode, which: keyCode });
-    send("keypress", { key: ch, code, keyCode: ch.charCodeAt(0), which: ch.charCodeAt(0) });
-    send("keyup", { key: ch, code, keyCode, which: keyCode });
+    // Printable characters need BOTH halves: a keydown with a VALID
+    // `code` (SDL only activates its text-input path off a mappable
+    // scancode — and a wrong guess maps to a random key; an unmapped
+    // underscore once resolved to a line-clearing key and ate the
+    // whole command), plus a keypress whose charCode carries the text.
+    const k = KEY_INIT[ch.toLowerCase()];
+    if (!k) {
+      console.warn("[tic80] typeCommand: unmapped char", JSON.stringify(ch));
+      continue;
+    }
+    const cc = ch.charCodeAt(0);
+    send("keydown", { key: ch, ...k });
+    send("keypress", { key: ch, code: k.code, charCode: cc, keyCode: cc, which: cc });
+    send("keyup", { key: ch, ...k });
+    await sleep(34);
   }
 }
+
+// Browser code/keyCode pairs for the characters console commands use
+// (cart names are sanitized to [a-z0-9_-] by index.js's ticName).
+const KEY_INIT = (() => {
+  /** @type {Record<string, { code: string, keyCode: number, shiftKey?: boolean }>} */
+  const m = {};
+  for (let i = 0; i < 26; i++) {
+    const c = String.fromCharCode(97 + i);
+    m[c] = { code: "Key" + c.toUpperCase(), keyCode: 65 + i };
+  }
+  for (let d = 0; d <= 9; d++) m[String(d)] = { code: "Digit" + d, keyCode: 48 + d };
+  m[" "] = { code: "Space", keyCode: 32 };
+  m["."] = { code: "Period", keyCode: 190 };
+  m["-"] = { code: "Minus", keyCode: 189 };
+  m["_"] = { code: "Minus", keyCode: 189, shiftKey: true };
+  return m;
+})();
 
 function loadClassicScript(url) {
   return new Promise((resolve, reject) => {

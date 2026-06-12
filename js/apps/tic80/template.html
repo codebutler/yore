@@ -2,7 +2,8 @@
   <div class="tic80-stage" data-state="idle">
     <!-- SDL/emscripten looks the canvas up via specialHTMLTargets (see
          engine.js); the id is informational + a future-rename tripwire. -->
-    <canvas class="tic80-canvas" id="tic80-canvas" width="240" height="136"></canvas>
+    <canvas class="tic80-canvas" id="tic80-canvas" width="240" height="136"
+            tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
     <div class="tic80-overlay" data-when="idle">
       <span class="px-icon px-cartridge tic80-bigicon"></span>
       <p class="tic80-msg">Booting TIC-80…</p>

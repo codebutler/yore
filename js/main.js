@@ -133,3 +133,13 @@ installScriptingBridges();
 // routing runs only after the user has logged in.
 await runBootSession();
 consumeLinkOnBoot();
+
+// PR-preview desktop stamp (Windows-beta "Evaluation copy" watermark).
+// Only previews carry a preview-stamp.json; gate on the subpath (plus a
+// dev override) so prod never even fetches it.
+if (
+  location.pathname.includes("/pr-preview/") ||
+  new URLSearchParams(location.search).has("previewstamp")
+) {
+  import("./preview-stamp.js").then((m) => m.initPreviewStamp());
+}

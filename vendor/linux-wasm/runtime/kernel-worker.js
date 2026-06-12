@@ -18,6 +18,28 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
   const text_decoder = new TextDecoder("utf-8");
   const text_encoder = new TextEncoder();
 
+  // pc (#139 Gate 0.2): surface silently-failing user syscalls. A guest
+  // malloc that can't get memory comes back as a quiet -ENOMEM and dies
+  // later as std::bad_alloc with no kernel dump — log the syscall nr +
+  // args at the boundary instead. Only the failure paths log, so the
+  // upstream "no slow JavaScript wrapper" intent survives in spirit:
+  // one compare per syscall.
+  let syscall_trace_budget = 120;
+  const syscall_logged = (fn) => (...args) => {
+    const r = fn(...args);
+    const rn = Number(r);
+    // Trace failing user syscalls (budgeted; the budget resets on each
+    // exec — see wasm_load_executable — so boot/shell noise can't starve
+    // the binary under investigation). The thunk's first arg is the task
+    // context; the syscall NR is args[1].
+    if (rn < 0 && rn > -4096 && syscall_trace_budget > 0) {
+      syscall_trace_budget--;
+      console.error(`[user-exec ${runner_name}] syscall nr=${args[1]} = ${rn} args=[${args.slice(2).join(", ")}]`);
+    }
+    return r;
+  };
+  const reset_syscall_trace = () => { syscall_trace_budget = 120; };
+
   /// A string denoting the runner name (same as Worker name), useful for debugging.
   let runner_name = "[Unknown]";
 
@@ -218,6 +240,7 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
 
     /// Replace the currently executing image (kthread spawning init, or user process) with a new user process image.
     wasm_load_executable: (bin_start, bin_end, data_start, table_start) => {
+      reset_syscall_trace();
       const bin = new Uint8Array(memory.buffer).slice(bin_start, bin_end);
       user_executable = WebAssembly.compile(bin);
       user_executable_params = {
@@ -442,28 +465,7 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
         }
       };
 
-          // pc (#139 Gate 0.2): surface silently-failing user syscalls. A guest
-      // malloc that can't get memory comes back as a quiet -ENOMEM and dies
-      // later as std::bad_alloc with no kernel dump — log the syscall nr +
-      // args at the boundary instead. Only the failure paths log, so the
-      // upstream "no slow JavaScript wrapper" intent survives in spirit:
-      // one compare per syscall.
-      let syscall_trace_budget = 120;
-      const syscall_logged = (fn) => (...args) => {
-        const r = fn(...args);
-        const rn = Number(r);
-        // Trace every failing user syscall (budgeted): the bad_alloc hunt
-        // showed failures can be quiet — no single errno is the interesting
-        // one a priori, and the last few failures before a crash localize
-        // the dying code path.
-        if (rn < 0 && rn > -4096 && syscall_trace_budget > 0) {
-          syscall_trace_budget--;
-          console.error(`[user-exec] syscall(nr=${args[0]}) = ${rn} args=[${args.slice(1).join(", ")}]`);
-        }
-        return r;
-      };
-
-      // This is a global error handler that is used when calling Wasm code.
+// This is a global error handler that is used when calling Wasm code.
       const wasm_error = (error) => {
         // console.error, not log(): log() drains into boot.js's onLog sink,
         // which defaults to a no-op — the page console is what the headless

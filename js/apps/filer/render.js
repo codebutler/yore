@@ -7,6 +7,7 @@
 import { createFolderView } from "../../folder-view.js";
 import { createPathBar } from "../../path-bar.js";
 import { tooltip } from "../../tooltip.js";
+import { wireSplitter } from "../../splitter.js";
 
 const VIEW_KEY = "filer.viewMode";
 function getViewMode() {
@@ -230,7 +231,24 @@ export async function renderFiler(path, navigate, opts = {}) {
   // sidebar on the left, folder view filling the rest.
   const bodyRow = document.createElement("div");
   bodyRow.className = "cb-filer-body";
-  if (aside) bodyRow.appendChild(aside);
+  if (aside) {
+    bodyRow.appendChild(aside);
+    // Draggable divider between the tree sidebar and folder view
+    const divider = document.createElement("div");
+    divider.className = "cb-filer-sidebar-divider";
+    bodyRow.appendChild(divider);
+    // Wire the splitter with localStorage persistence
+    wireSplitter(divider, {
+      axis: "x",
+      getSize: () => aside.getBoundingClientRect().width,
+      setSize: (px) => {
+        aside.style.flex = `0 0 ${px}px`;
+      },
+      min: 80,
+      max: 400,
+      persistKey: "filer.sidebar.w",
+    });
+  }
   bodyRow.appendChild(view.el);
   root.appendChild(bodyRow);
   root.appendChild(status);

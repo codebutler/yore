@@ -3,9 +3,11 @@
 
 cb-body { padding: 0; }
 
-/* Stage fills the window; the canvas scales to fit while keeping the
-   240×136 aspect (SDL writes inline sizes — pin them like DOSBox does).
-   TIC-80's own border color fills the letterbox. */
+/* Stage fills the window and letterboxes the canvas, which engine.js
+   keeps at EXACTLY TIC-80's 256:144 frame ratio (off-ratio canvases
+   send SDL's resize plumbing somewhere bad — see engine.js). The stage
+   background matches TIC-80's default border color so the bands read
+   as part of the console. */
 .tic80-stage {
   position: relative;
   overflow: hidden;
@@ -18,8 +20,10 @@ cb-body { padding: 0; }
 }
 .tic80-canvas {
   display: block;
-  width: 100% !important;
-  height: 100% !important;
+  /* pre-boot placeholder size; engine.js takes over with inline
+     !important sizes once the runtime is up */
+  width: 100%;
+  height: 100%;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   background: #1a1c2c;

@@ -1,4 +1,5 @@
-// <cb-window name="…" label="…" task-label="…" min-id="…" minimized no-resize label-suffix="…">
+// <cb-window name="…" label="…" task-label="…" min-id="…" minimized no-resize label-suffix="…"
+//            aspect-body="W/H">
 //
 // `name` is the window's identity attribute — unique per app, used by
 // querySelector lookups across window-manager, taskbar, and apps.
@@ -808,6 +809,24 @@ class CbWindow extends HTMLElement {
       // min-content size and uses that as the floor, so apps don't have
       // to hand-tune pixel values — the window can shrink as small as
       // its content lets it, but no smaller.
+      // aspect-body="W/H": resize keeps the BODY locked to W:H — width
+      // drives, height derives (body height + measured chrome). For
+      // fixed-aspect canvases (TIC-80's 256×144 frame) where freeform
+      // height would letterbox or squash the picture.
+      const aspectAttr = this.getAttribute("aspect-body");
+      let aspect = null;
+      if (aspectAttr && body && !yOnly) {
+        const [aw, ah] = aspectAttr.split("/").map(Number);
+        if (aw > 0 && ah > 0) {
+          aspect = {
+            r: ah / aw,
+            chromeW: startW - body.offsetWidth,
+            chromeH: startH - body.offsetHeight,
+          };
+        }
+      }
+      const aspectH = (w) =>
+        aspect ? Math.round((w - aspect.chromeW) * aspect.r) + aspect.chromeH : 0;
       const minWAttr = this.getAttribute("min-width");
       const minHAttr = this.getAttribute("min-height");
       let minW = parseInt(minWAttr, 10) || 220;
@@ -819,13 +838,13 @@ class CbWindow extends HTMLElement {
       }
       const onMove = (ev) => {
         const rawW = yOnly ? startW : Math.max(minW, startW + ev.clientX - startX);
-        const rawH = Math.max(minH, startH + ev.clientY - startY);
+        const rawH = aspect ? aspectH(rawW) : Math.max(minH, startH + ev.clientY - startY);
         const snapW = yOnly ? startW : Math.max(minW, Math.round(rawW / CELL) * CELL);
-        const snapH = Math.max(minH, Math.round(rawH / CELL) * CELL);
+        const snapH = aspect ? aspectH(snapW) : Math.max(minH, Math.round(rawH / CELL) * CELL);
         const dW = rawW - snapW;
         const dH = rawH - snapH;
         const easedW = snapW + (dW * Math.abs(dW)) / half;
-        const easedH = snapH + (dH * Math.abs(dH)) / half;
+        const easedH = aspect ? aspectH(easedW) : snapH + (dH * Math.abs(dH)) / half;
         pendingW = snapW;
         pendingH = snapH;
         if (!yOnly) this.style.width = easedW + "px";

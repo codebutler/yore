@@ -55,10 +55,13 @@ export const manifest = {
     "winrar",
     "compress",
   ],
+  // Default opener for archive extensions (file-opener.js scans
+  // manifests' openExts) — except .iso, which mounts as a removable
+  // volume by default; Archiver stays available for it via the
+  // secondaryOpens ("Open With ▸") list below.
+  openExts: ARCHIVE_EXTS.filter((ext) => ext !== "iso"),
   secondaryOpens: [{ type: "file", ext: ARCHIVE_EXTS }],
   module: () => import("./index.js"),
 };
 
-// Exported so file-opener.js can route these extensions to Archiver as
-// the default handler without duplicating the list.
 export { ARCHIVE_EXTS };

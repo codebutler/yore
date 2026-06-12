@@ -1,0 +1,5 @@
+<!-- Official TIC-80 icon (nesbox/TIC-80, MIT) with its original pixel
+     geometry, colors remapped to white-ink / black-hole for use as a
+     LUMINANCE mask — .px-tic80 in css/icons.css sets mask-mode:
+     luminance (the one icon that is not a plain alpha mask). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 4.233 4.233"><path fill="#fff" d="M.265 0v.265H0v3.704h.265v.264h1.322V3.97h.265v.264h1.323V3.97h.265v-.265h.264V2.646h.265V2.38h.264V1.058h-.529V.265H3.44V0Z"/><path fill="#fff" d="M.265 3.175h2.91v.529H.265zM.529.265h2.646v.794H.529z"/><path fill="#000" d="M.265.53v2.91h2.91V.53Z"/><g fill="#fff"><path d="M.529 3.44h.794v.529H.529zm1.588 0h.794v.529h-.794z"/><path d="M2.91.53v2.91h.53V2.38h.264v-.264H3.44V.529Z"/><path d="M3.704 1.323h.265v.794h-.265zm-2.646 0h.265v.794h-.265zm1.059 0h.265v.794h-.265z"/></g><path fill="#fff" d="M1.323 2.91h.794v.265h-.794zm-.265-.264h.265v.265h-.265zm1.059 0h.265v.265h-.265z"/></svg>

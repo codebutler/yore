@@ -39,7 +39,7 @@ await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentlo
 await page.waitForSelector("cb-taskbar", { timeout: 20000 });
 
 const panicked = () => page.evaluate(() =>
-  [...document.querySelectorAll('cb-window[app="linux"]')].some((e) => /panic/i.test(e.textContent || "")));
+  [...document.querySelectorAll('cb-window[app="terminal"]')].some((e) => /panic/i.test(e.textContent || "")));
 
 // Open Linux, let the kernel boot to a prompt.
 await page.evaluate(async () => { const r = await import("/js/app-registry.js"); await r.openApp("linux"); });
@@ -50,7 +50,7 @@ if (await panicked()) { console.log("[close-crash] INCONCLUSIVE — boot panic (
 // session, disposes the renderer, then the kernel respawns the shell.
 await page.evaluate(async () => {
   const { closeWindow } = await import("/js/window-actions.js");
-  const win = document.querySelector('cb-window[app="linux"]');
+  const win = document.querySelector('cb-window[app="terminal"]');
   if (!win) throw new Error("no linux window to close");
   await closeWindow(win);
 });
@@ -59,7 +59,7 @@ await page.evaluate(async () => {
 // a generous window to (not) crash the disposed renderer.
 await new Promise((r) => setTimeout(r, 8000));
 
-const winGone = await page.evaluate(() => !document.querySelector('cb-window[app="linux"]'));
+const winGone = await page.evaluate(() => !document.querySelector('cb-window[app="terminal"]'));
 const trayAlive = await page.evaluate(() => !!document.querySelector('cb-tray-icon[data-id="linux"]'));
 console.log(`[close-crash] window gone: ${winGone}, tray alive: ${trayAlive}, disposed errors: ${disposedErrors.length}`);
 for (const m of disposedErrors) console.log("  →", m);

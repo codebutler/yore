@@ -1,8 +1,11 @@
-// survives-close.mjs — verifies the §13.1 lifecycle on the real desktop: the
-// singleton kernel survives a window close (tray icon stays), reopening lands a
-// new window on the same kernel, and tray "Shut Down" tears it down (tray icon
-// gone). DOM-asserted; needs a kernel boot, so it tolerates #108 (re-run on a
-// boot panic → exit 2).
+// survives-close.mjs — verifies the §13.1 lifecycle on the real desktop. Since
+// the Terminal-owns-windows split (issue #74 follow-up): Linux owns NO windows;
+// launching it opens a Terminal window (app:"terminal") whose first tab is a
+// Linux console. The singleton kernel survives a window close (tray icon
+// stays), reopening lands a new window on the same kernel, and tray "Shut Down"
+// kills the kernel + tray while a still-open window's tab gets the hangup
+// notice ("[Linux has shut down]"). DOM-asserted; needs a kernel boot, so it
+// tolerates #108 (re-run on a boot panic → exit 2).
 //
 // Run:  PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun survives-close.mjs
 import { chromium } from "playwright";
@@ -23,14 +26,21 @@ if (process.env.CHROME_BIN) launch.executablePath = process.env.CHROME_BIN;
 const browser = await chromium.launch(launch);
 const page = await browser.newPage({ viewport: { width: 1100, height: 720 } });
 page.on("pageerror", (e) => { if (!/host glue|secondary cpu/i.test(e.message)) console.log("[pageerror]", e.message); });
-await page.addInitScript(() => { try { localStorage.setItem("cb.boot.mobileWarningDismissed", "1"); } catch {} });
+await page.addInitScript(() => {
+  try {
+    localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+    // xterm.js renderer: DOM rows (readable textContent) — Ghostty is canvas.
+    localStorage.setItem("cb.term.defaults", JSON.stringify({ renderer: "xterm", shell: "ash" }));
+  } catch {}
+});
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("cb-taskbar", { timeout: 20000 });
 
-const winCount = () => page.evaluate(() => document.querySelectorAll('cb-window[app="linux"]').length);
+const winCount = () => page.evaluate(() => document.querySelectorAll('cb-window[app="terminal"]').length);
 const trayShown = () => page.evaluate(() => !!document.querySelector('cb-tray-icon[data-id="linux"]'));
-const panicked = () => page.evaluate(() =>
-  [...document.querySelectorAll('cb-window[app="linux"] .xterm-rows, cb-window[app="linux"]')].some((e) => /panic/i.test(e.textContent || "")));
+const termText = () => page.evaluate(() =>
+  [...document.querySelectorAll('cb-window[app="terminal"]')].map((w) => w.$root?.textContent || w.textContent || "").join("\n"));
+const panicked = async () => /panic/i.test(await termText());
 
 const openLinux = () => page.evaluate(async () => { const r = await import("/js/app-registry.js"); await r.openApp("linux"); });
 
@@ -40,16 +50,16 @@ if (await panicked()) { console.log("[survives-close] INCONCLUSIVE — boot pani
 
 let pass = true;
 const check = (cond, label) => { console.log(`  ${cond ? "ok " : "FAIL"} ${label}`); pass = cond && pass; };
-check((await winCount()) === 1, "launch → one Linux window");
+check((await winCount()) === 1, "launch → one Terminal window (Linux tab)");
 check(await trayShown(), "tray icon present");
 
 // Close the window — kernel must survive (tray icon stays).
 await page.evaluate(async () => {
   const r = await import("/js/window-actions.js");
-  r.closeWindow(document.querySelector('cb-window[app="linux"]'));
+  r.closeWindow(document.querySelector('cb-window[app="terminal"]'));
 });
 await new Promise((r) => setTimeout(r, 1500));
-check((await winCount()) === 0, "after close → no Linux windows");
+check((await winCount()) === 0, "after close → no Terminal windows");
 check(await trayShown(), "after close → tray icon STILL present (kernel survives)");
 
 // Relaunch → a new window on the same kernel.
@@ -57,10 +67,12 @@ await openLinux();
 await new Promise((r) => setTimeout(r, 4000));
 check((await winCount()) === 1, "relaunch → new window on the same kernel");
 
-// Shut Down (what the tray menu's item calls).
+// Shut Down (what the tray menu's item calls) — with the window still open:
+// the kernel + tray go away; the Terminal window STAYS, its tab hung up.
 await page.evaluate(async () => { const r = await import("/js/app-registry.js"); await r.quitApp("linux"); });
 await new Promise((r) => setTimeout(r, 2000));
-check((await winCount()) === 0, "Shut Down → no Linux windows");
+check((await winCount()) === 1, "Shut Down → Terminal window stays open");
+check(/Linux has shut down/.test(await termText()), "Shut Down → tab shows the hangup notice");
 check(!(await trayShown()), "Shut Down → tray icon gone");
 
 await browser.close();

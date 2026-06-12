@@ -1,6 +1,0 @@
-{
-  "packages": [],
-  "expects": ["default"],
-  "tsNoCheck": true,
-  "$comment": "Built from intergalacticspacehighway/yoga@css-grid (fork adding CSS Grid to Yoga). The fork's JS is babel-transpiled from javascript/src/*.ts before being placed under raw/dist/. See README.md for the rebuild recipe."
-}

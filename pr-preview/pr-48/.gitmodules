@@ -1,3 +1,0 @@
-[submodule "scripts/wpt/wpt-corpus"]
-	path = scripts/wpt/wpt-corpus
-	url = https://github.com/web-platform-tests/wpt.git

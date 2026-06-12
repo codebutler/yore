@@ -1,5 +1,0 @@
-{
-  "packages": ["@emotion/css"],
-  "expects": ["createInstance"],
-  "tsNoCheck": true
-}

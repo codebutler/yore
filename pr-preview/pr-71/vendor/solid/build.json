@@ -1,5 +1,0 @@
-{
-  "packages": ["solid-js"],
-  "expects": ["createSignal", "createEffect", "createRenderer", "For", "jsx", "jsxs", "Fragment"],
-  "tsNoCheck": true
-}

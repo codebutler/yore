@@ -18,19 +18,22 @@ function basename(label, ext) {
 const CATEGORY_PATHS = {
   app: "/Apps/",
   tool: "/Apps/Tools/",
+  personal: "/Apps/Personal/",
+  system: "/Apps/System/",
   game: "/Apps/Games/",
+  "game-beta": "/Apps/Games/Beta/",
   internet: "/Apps/Internet/",
   media: "/Apps/Media/",
   studio: "/Apps/Studio/",
-  desk: "/Apps/Desk/",
+  desk: "/Apps/Work/",
   droplet: "/Apps/Droplets/",
   setting: "/System/Settings/",
 };
 
 export function appEntry(row) {
   // type carries launch semantics ('app' or 'game'); category controls
-  // placement in the VFS tree. Cards is type:'app' (windowed) but
-  // category:'game' so it lives in /Apps/Games.
+  // placement in the VFS tree. Solitaire is type:'app' (windowed) but
+  // category:'game-beta' so it lives in /Apps/Games/Beta.
   const cat = row.category || row.kind;
   const name = basename(row.label, ".app");
   const base = CATEGORY_PATHS[cat] || CATEGORY_PATHS.app;

@@ -1,7 +1,7 @@
 export const manifest = {
   label: "Terminal",
   kind: "app",
-  category: "tool",
+  category: "system",
   icon: "px-terminal",
   description: "A real terminal — a JS shell running wasm coreutils over the VFS.",
   keywords: ["terminal", "shell", "cli", "bash", "console", "command", "prompt"],

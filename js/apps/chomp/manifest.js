@@ -14,7 +14,7 @@ export const wallpaperManifest = {
 export const appManifest = {
   label: "Chomp",
   kind: "app",
-  category: "game",
+  category: "game-beta",
   icon: "px-ghost",
   description: "Pac-Man-style maze chase game.",
   keywords: ["chomp", "pacman", "pac-man", "arcade", "maze", "ghosts", "game"],

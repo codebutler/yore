@@ -13,8 +13,21 @@
 //  - The upstream --pre-js resets Module.arguments from location.hash,
 //    so we boot with noInitialRun and call Module.callMain(args)
 //    ourselves (callMain is in EXPORTED_RUNTIME_METHODS).
+//  - User-supplied games: /Home/Games (created on first launch) is
+//    imported read-only into MEMFS at /vfs via the shared js/wasm-fs
+//    bridge (#201), so the launcher's "Add Game…" browser can see
+//    files dropped there with Filer. Registration persists for free —
+//    scummvm.ini lives on the IDBFS /saves mount — and the /vfs paths
+//    stay valid because the import re-runs on every boot. Note the
+//    vendored build only compiles the sky/queen/lure engines, so only
+//    games those engines run can actually be added today.
 
 import { GAMES } from "./games.js";
+import { readVfsTree, writeTree } from "../../wasm-fs/index.js";
+import { adaptShadowCanvas, installCanvasRefocus } from "../../wasm-canvas.js";
+
+// VFS folder users drop game data into; mirrored to /vfs in the wasm.
+const USER_GAMES_DIR = "/Home/Games";
 
 const VENDOR_BASE = "vendor/scummvm/";
 const SCRIPT_URL = VENDOR_BASE + "scummvm.js";
@@ -62,6 +75,26 @@ let bootPromise = null; // in-flight boot, dedup'd across callers
 let loadedScript = null; // injected <script>; nullable after teardown
 let saveSyncTimer = 0; // periodic IDBFS flush
 let syncInFlight = false;
+let removeIdShim = null; // restores document.getElementById after teardown
+
+// ScummVM's own EM_JS helpers (toggleFullscreen, autoResumeAudioContext)
+// look the canvas up via document.getElementById("canvas"), which can't
+// see into the cb-window's shadow root — enabling fullscreen from the
+// GUI threw a TypeError *after* SDL had already resized its window to
+// the whole browser viewport, leaving the display cut off in the fixed
+// 640×480 stage. Nothing on the page uses the id "canvas", so shim the
+// lookup while the engine is alive. (specialHTMLTargets doesn't help
+// here — these helpers are ScummVM's, not emscripten's event code.)
+function installCanvasIdShim(canvas) {
+  const proto = Document.prototype.getElementById;
+  document.getElementById = function (id) {
+    return id === "canvas" ? canvas : proto.call(this, id);
+  };
+  removeIdShim = () => {
+    delete (/** @type {any} */ (document).getElementById); // falls back to the prototype
+    removeIdShim = null;
+  };
+}
 
 export function getEngine() {
   return engineHandle;
@@ -127,8 +160,22 @@ export function shutdownEngine() {
 
   if (loadedScript?.parentNode) loadedScript.parentNode.removeChild(loadedScript);
   loadedScript = null;
+  removeIdShim?.();
 
   if (window.Module === m) {
+    // ScummVM schedules its OSystem timers through the glue's
+    // Browser.safeSetTimeout; any still pending after teardown would
+    // re-enter the wasm via the global Module binding deleted below →
+    // "ReferenceError: Module is not defined". callUserCallback gates
+    // on the glue's global ABORT — trip it so stale timers no-op.
+    // (Guarded by the Module identity check: if another emscripten app
+    // has since loaded its glue, the globals are theirs, leave them.)
+    /** @type {any} */ (window).ABORT = true;
+    // The glue declares `var calledRun;` with no initializer, so
+    // re-evaluating the script on relaunch inherits this instance's
+    // true and doRun() bails — the second boot then hangs at "wasm
+    // runtime never initialized". Reset it with the other globals.
+    /** @type {any} */ (window).calledRun = false;
     try {
       delete window.Module;
     } catch {
@@ -196,6 +243,13 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
     for (const [f] of DATA_FILES) {
       dataBytes.push(await fetchFile(VENDOR_BASE + "data/" + f, onBytes));
     }
+    // User-supplied game data from the VFS, read up front so preRun
+    // can write it synchronously. Failures (e.g. storage trouble)
+    // must not block the bundled games.
+    const userFiles = await readVfsTree(USER_GAMES_DIR, { ensure: true }).catch((e) => {
+      console.warn("[scummvm] /Home/Games import failed:", e);
+      return [];
+    });
     report("Starting…");
 
     let ready;
@@ -228,6 +282,10 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
         DATA_FILES.forEach(([name], i) => {
           FS.createDataFile("/data", name, dataBytes[i], true, false);
         });
+        // /Home/Games → /vfs (read-only import; nothing syncs back).
+        // "Add Game…" browses the wasm FS, so this is what makes user
+        // files visible to the launcher.
+        writeTree(FS, "/vfs", userFiles);
         // Persistent saves + config: IDBFS mounted at /saves, restored
         // before main runs. addRunDependency holds the runtime until
         // the restore completes; the first-run ini seed has to happen
@@ -239,11 +297,33 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
           if (err) console.warn("[scummvm] IDBFS restore failed:", err);
           if (!FS.analyzePath("/saves/scummvm.ini").exists) {
             FS.writeFile("/saves/scummvm.ini", defaultIni());
+          } else {
+            // Heal a persisted fullscreen=true: at boot there's no user
+            // gesture, so the Fullscreen API can't engage and ScummVM
+            // would size its window to the whole browser viewport —
+            // cut off / broken in the fixed 640×480 stage. Fullscreen
+            // is a per-session toggle here, not a persistent pref.
+            const ini = FS.readFile("/saves/scummvm.ini", { encoding: "utf8" });
+            const cleaned = ini.replace(/^fullscreen=true\n?/gm, "");
+            if (cleaned !== ini) FS.writeFile("/saves/scummvm.ini", cleaned);
           }
           Module.removeRunDependency("scummvm-idbfs");
         });
       },
       onRuntimeInitialized: () => ready.resolve(),
+      // ScummVM exiting on its own (GMM "Quit") unwinds through the
+      // glue's quit_ — close the cb-window so the app doesn't sit
+      // around as a frozen canvas. Rethrow so the glue still unwinds
+      // its main loop; the registry quit path runs shutdownEngine.
+      quit: (_status, toThrow) => {
+        if (engineHandle) {
+          setTimeout(async () => {
+            const { quitApp } = await import("../../app-registry.js");
+            quitApp("scummvm");
+          }, 0);
+        }
+        throw toThrow;
+      },
       print: (text) => console.log("[scummvm]", text),
       printErr: (text) => console.warn("[scummvm]", text),
       setStatus: () => {},
@@ -251,25 +331,12 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
     };
 
     window.Module = Module;
+    installCanvasIdShim(canvas);
     await loadClassicScript(SCRIPT_URL);
-    // The canvas lives in a shadow root, so emscripten's selector-based
-    // lookups (document.querySelector("#canvas") — used by SDL's
-    // window-sizing, pointer lock, fullscreen) can't find it.
-    // specialHTMLTargets is emscripten's override map, consulted before
-    // querySelector.
-    const sht = /** @type {any} */ (globalThis).specialHTMLTargets;
-    if (sht) sht["#canvas"] = canvas;
-    // SDL sizes its window from getBoundingClientRect — which is scaled
-    // by ancestor transforms. cb-windows carry a .fade-in scale(0.98)
-    // (with a 0.5s transition to 1), so SDL's CreateWindow probe reads
-    // a fractional size, floors it, and spirals into a 0×0 window.
-    // Report the transform-free layout size instead; left/top stay real
-    // for mouse coordinate mapping.
-    const origRect = canvas.getBoundingClientRect.bind(canvas);
-    canvas.getBoundingClientRect = () => {
-      const r = origRect();
-      return new DOMRect(r.x, r.y, canvas.offsetWidth, canvas.offsetHeight);
-    };
+    // Shadow-DOM fixes (specialHTMLTargets registration + transform-free
+    // getBoundingClientRect) — shared adapter, see js/wasm-canvas.js.
+    // Must run after the glue script (specialHTMLTargets exists then).
+    adaptShadowCanvas(canvas);
     await readyPromise;
 
     // No game target → ScummVM's launcher GUI, with the three bundled
@@ -292,16 +359,7 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
     // Canvas needs focus for SDL2's key handling; re-grab focus on any
     // pointer activity inside the cb-window (clicks on chrome steal it).
     canvas.focus();
-    const canvasRoot = /** @type {any} */ (canvas.getRootNode());
-    const win = (canvasRoot.host || canvas).closest("cb-window");
-    if (win) {
-      const refocus = () => {
-        if (engineHandle?.canvas?.isConnected) {
-          engineHandle.canvas.focus({ preventScroll: true });
-        }
-      };
-      win.addEventListener("pointerdown", refocus);
-    }
+    installCanvasRefocus(canvas, { isLive: () => !!engineHandle });
 
     return engineHandle;
   })();

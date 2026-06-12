@@ -1,4 +1,4 @@
-// Snake windowed-app entry. Lives in /Apps/Games. Mounts a cb-window
+// Snake windowed-app entry. Lives in /Apps/Games/Beta. Mounts a cb-window
 // whose body is a canvas, runs the same game logic from ./game.js but
 // with no desktop-window obstacles (the windowed host's obstacle
 // queries return empty).

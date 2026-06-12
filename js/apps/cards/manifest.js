@@ -1,7 +1,7 @@
 export const manifest = {
   label: "Cards",
   kind: "app",
-  category: "tool",
+  category: "personal",
   icon: "px-contact",
   description: "Address book of contact cards.",
   keywords: ["contacts", "address book", "cards", "people", "rolodex", "phonebook", "addresses"],

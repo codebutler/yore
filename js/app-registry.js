@@ -63,6 +63,15 @@
 //                 file. Stays unloaded until the app is launched.
 //   opens       — list of VFS entry type codes this app handles. Looked
 //                 up by file-opener.js when no creator overrides it.
+//   openMimes   — list of mime types this app is the default opener for
+//                 (type 'file' entries; e.g. viewer claims
+//                 'application/pdf'). Scanned by file-opener.js; beats
+//                 openExts because a mime is asserted by the producer.
+//   openExts    — list of filename extensions (no dot, matched on the
+//                 lowercased name end, so 'gz' covers '.tar.gz') this
+//                 app is the default opener for (type 'file' entries;
+//                 e.g. retro's ROM_EXTS, dosbox's exe/com/bat,
+//                 tic80's tic). Registration order wins on overlap.
 //   secondaryOpens — list of matchers for files this app CAN open but
 //                 isn't the default for. Surfaced in the "Open With ▸"
 //                 context-menu submenu (never auto-routed). Each matcher
@@ -124,6 +133,7 @@ import { manifest as pinballManifest } from "./apps/pinball/manifest.js";
 import { manifest as doomManifest } from "./apps/doom/manifest.js";
 import { manifest as dosboxManifest } from "./apps/dosbox/manifest.js";
 import { manifest as scummvmManifest } from "./apps/scummvm/manifest.js";
+import { manifest as tic80Manifest } from "./apps/tic80/manifest.js";
 
 // ── Games (wallpaper twin + windowed twin live in the same dir) ──────
 import {
@@ -218,8 +228,9 @@ export const APPS = {
   mines: minesManifest,
   walls: wallsManifest,
 
-  // Toys-as-apps — same game logic, windowed. category:'game' places
-  // them in /Apps/Games alongside Cards and Egg.
+  // Toys-as-apps — same game logic, windowed. category:'game-beta'
+  // places them in /Apps/Games/Beta alongside Egg and the other
+  // homegrown games (the wasm ports of real games stay in /Apps/Games).
   "snake-app": snakeAppManifest,
   "arkanoid-app": arkanoidAppManifest,
   "chomp-app": chompAppManifest,
@@ -233,6 +244,7 @@ export const APPS = {
   doom: doomManifest,
   dosbox: dosboxManifest,
   scummvm: scummvmManifest,
+  tic80: tic80Manifest,
 
   // Wallpapers
   matrix: matrixManifest,
@@ -982,8 +994,8 @@ export function eligibleSaverIds() {
 // /System/Savers.
 //
 // `category` defaults to `kind` but can be overridden per entry to place
-// a windowed app in the Games folder (e.g. Cards is kind:'app' for
-// launch semantics but category:'game' so it sits in /Apps/Games).
+// a windowed app elsewhere (e.g. Solitaire is kind:'app' for launch
+// semantics but category:'game-beta' so it sits in /Apps/Games/Beta).
 export function appsByKind(kind) {
   const out = [];
   for (const [id, entry] of Object.entries(APPS)) {
@@ -1025,7 +1037,10 @@ export function appsByCategory(category) {
 const CATEGORY_PATHS = {
   app: "/Apps/",
   tool: "/Apps/Tools/",
+  personal: "/Apps/Personal/",
+  system: "/Apps/System/",
   game: "/Apps/Games/",
+  "game-beta": "/Apps/Games/Beta/",
   internet: "/Apps/Internet/",
   media: "/Apps/Media/",
   studio: "/Apps/Studio/",

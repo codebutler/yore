@@ -164,6 +164,7 @@
 .px-folder        { --icon: url(../img/icons/pixelarticons/folder.svg); }
 .px-home          { --icon: url(../img/icons/pixelarticons/home.svg); }
 .px-toolcase      { --icon: url(../img/icons/pixelarticons/tool-case-sharp.svg); }
+.px-sunglasses    { --icon: url(../img/icons/pixelarticons/sunglasses.svg); }
 .px-terminal      { --icon: url(../img/icons/pixelarticons/terminal.svg); }
 .px-script        { --icon: url(../img/icons/pixelarticons/script.svg); }
 .px-list-box      { --icon: url(../img/icons/pixelarticons/list-box-sharp.svg); }
@@ -271,6 +272,11 @@
 .px-computer      { --icon: url(../img/icons/pixelarticons/computer.svg); }
 .px-pc-case       { --icon: url(../img/icons/pixelarticons/pc-case.svg); }
 .px-cpu           { --icon: url(../img/icons/pixelarticons/cpu.svg); }
+/* MS-DOS wordmark redrawn as a B&W pixel sprite — DOSBox app icon. */
+.px-dosbox        { --icon: url(../img/icons/pc/dosbox.svg); }
+/* Official TIC-80 icon geometry recolored white-ink/black-hole — the
+   SVG is a luminance mask, not the usual alpha mask. */
+.px-tic80         { --icon: url(../img/icons/pc/tic80.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
 /* Pixelarticons doesn't ship a trash icon — borrow from HackerNoon.
    Open lid for empty, solid for filled. */
 .px-trash         { --icon: url(../img/icons/hackernoon/regular/trash.svg); }

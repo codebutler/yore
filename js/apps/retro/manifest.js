@@ -49,6 +49,7 @@ export const manifest = {
     "retroarch",
     "games",
   ],
+  openExts: ROM_EXTS,
   secondaryOpens: [{ type: "file", ext: ROM_EXTS }],
   module: () => import("./index.js"),
 };

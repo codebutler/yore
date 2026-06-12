@@ -1911,6 +1911,7 @@
     "computer-favicon.svg",
     "delete-col.svg",
     "delete-row.svg",
+    "dosbox.svg",
     "eject.svg",
     "lime.svg",
     "pager.svg",
@@ -1919,7 +1920,8 @@
     "paint-line.svg",
     "play-solid.svg",
     "radio-on.svg",
-    "stop.svg"
+    "stop.svg",
+    "tic80.svg"
   ],
   "dotto": [
     "adhesive_bandage.svg",

@@ -1,8 +1,10 @@
 // js/apps/terminal/index.js — the Terminal app: a cb-window hosting one or
-// more tabs, each an xterm.js renderer over its own TerminalSession (the JS
-// shell + kernel running real coreutils). No window caching — each Start/dock
-// launch opens a fresh window (its own tab set), like Filer's
-// new-folder-per-launch; the in-window "+" adds tabs to that window.
+// more tabs, each an xterm.js renderer over its own TerminalSession. A tab's
+// session comes from a PROVIDER (ash / JS shell / a Linux kernel console —
+// see PROVIDERS below). No window caching — each Start/dock launch opens a
+// fresh window (its own tab set), like Filer's new-folder-per-launch; the
+// in-window "+" opens a new-tab menu (PC Shell / Linux), while ⌘T adds a tab
+// inheriting the active tab's shell.
 //
 // Close kills, it doesn't hide. A terminal that's been closed is gone (SIGHUP
 // the shells, drop the window) — minimize/collapse is the affordance for
@@ -37,6 +39,28 @@ import { openShSession } from "./sh-session.js";
 const styleSheet = importCss(import.meta.url, "./style.css");
 const xtermSheet = importCss(import.meta.url, "../../../vendor/xterm/xterm.css");
 const enc = new TextEncoder();
+
+// Session providers — everything a tab's "shell" can be. Each self-describes:
+// `label` names it in the defaults menu + tab tooltip; `cwd: false` means the
+// provider neither accepts a starting cwd nor reports one (no OSC 7), so tabs
+// don't try to inherit it. The Linux provider reaches the Linux app's
+// published openConsole() intent via loadAppModule — the network-service
+// auto-connect pattern: first use launches the app (tray icon) and boots the
+// kernel on demand; later tabs share it. NOT a cross-app import.
+// `menu: true` lists the provider in the "+" button's left-click new-tab menu
+// (user-facing taxonomy: the desktop's own shell vs a real Linux kernel); the
+// legacy JS shell stays reachable via the right-click defaults menu only.
+const PROVIDERS = {
+  ash: { id: "ash", label: "PC Shell", menu: true, cwd: true, open: openShSession },
+  js: { id: "js", label: "JS shell (legacy)", menu: false, cwd: true, open: openSession },
+  linux: {
+    id: "linux",
+    label: "Linux",
+    menu: true,
+    cwd: false,
+    open: async () => (await loadAppModule("linux")).openConsole(),
+  },
+};
 
 // An OSC 8 hyperlink click → the desktop, never a real browser tab: an internal
 // scheme (notes:, paint:, …) routes through the URL dispatcher; an http(s) link
@@ -83,25 +107,21 @@ async function makeRenderer(kind) {
   return createXtermRenderer();
 }
 
-/** @param {{ sessionFactory?: (o?: any) => Promise<any>, title?: string, app?: string }} [opts] */
-async function makeTerminalWindow({
-  sessionFactory, // undefined → kind-based default (openSession/openShSession)
-  title = "Terminal",
-  app = "terminal",
-} = {}) {
+/** @param {{ shell?: string }} [opts] - first tab's provider id (default: saved default) */
+async function makeTerminalWindow({ shell } = {}) {
   const win = await mountWindow({
-    app,
-    title,
+    app: "terminal",
+    title: "Terminal",
     width: 720,
     height: 440,
     styles: [xtermSheet, styleSheet],
     body: () => loadTemplate("js/apps/terminal/template.html", "tpl-terminal"),
-    setup: (mountedWin, root) => wireTerminal(mountedWin, root, sessionFactory),
+    setup: (mountedWin, root) => wireTerminal(mountedWin, root, shell),
   });
   return win;
 }
 
-function wireTerminal(win, root, sessionFactory) {
+function wireTerminal(win, root, firstShell) {
   const tabsEl = root.querySelector(".term-tabs");
   const panes = root.querySelector(".term-panes");
   const newBtn = root.querySelector(".term-newtab");
@@ -169,7 +189,7 @@ function wireTerminal(win, root, sessionFactory) {
     const mod = e.metaKey || (e.ctrlKey && e.shiftKey);
     if (mod && e.code === "KeyT") {
       e.preventDefault();
-      newTab({ cwd: activeCwd() });
+      newTab({ shell: activeShell(), cwd: activeCwd() });
       return false;
     }
     if (mod && e.code === "KeyW") {
@@ -215,6 +235,12 @@ function wireTerminal(win, root, sessionFactory) {
     return state.tabs.get(state.activeId)?.cwd;
   }
 
+  // The active tab's provider id — "+" / ⌘T inherit it (a new tab next to a
+  // Linux tab is another Linux console; the saved default is for fresh windows).
+  function activeShell() {
+    return state.tabs.get(state.activeId)?.shell;
+  }
+
   // New-tab defaults (renderer + shell), persisted across launches. Read
   // fresh per use (no long-lived module state); written by the "+" button's
   // right-click settings menu.
@@ -224,7 +250,7 @@ function wireTerminal(win, root, sessionFactory) {
       const d = JSON.parse(localStorage.getItem(DEFAULTS_KEY) || "{}");
       return {
         renderer: d.renderer === "xterm" ? "xterm" : "ghostty",
-        shell: d.shell === "js" ? "js" : "ash",
+        shell: Object.hasOwn(PROVIDERS, d.shell) ? d.shell : "ash",
       };
     } catch {
       return { renderer: "ghostty", shell: "ash" };
@@ -244,7 +270,8 @@ function wireTerminal(win, root, sessionFactory) {
   async function newTab({ renderer: rendererKind, shell, cwd } = {}) {
     const defs = tabDefaults();
     rendererKind ??= defs.renderer;
-    shell ??= defs.shell;
+    shell = Object.hasOwn(PROVIDERS, shell ?? "") ? shell : defs.shell;
+    const provider = PROVIDERS[shell];
     const id = `t${++state.counter}`;
     const n = state.counter;
 
@@ -261,12 +288,7 @@ function wireTerminal(win, root, sessionFactory) {
       `<span class="term-tab-label">${n}</span>` +
       `<button class="term-tab-close" tabindex="-1" aria-label="Close tab">` +
       `<span class="px-icon px-close"></span></button>`;
-    tooltip(
-      tabEl,
-      `${shell === "js" ? "JS shell" : "ash (sh.wasm)"} · ${
-        rendererKind === "ghostty" ? "Ghostty" : "xterm.js"
-      }`,
-    );
+    tooltip(tabEl, `${provider.label} · ${rendererKind === "ghostty" ? "Ghostty" : "xterm.js"}`);
     tabsEl.appendChild(tabEl);
     tabEl.querySelector(".term-tab-close").addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -375,13 +397,11 @@ function wireTerminal(win, root, sessionFactory) {
     renderer.onKey(handleKey);
 
     try {
-      // A custom sessionFactory (the Linux app's openLinuxSession, via
-      // openWith) overrides the shell selection; otherwise the tab's shell
-      // setting picks ash (the default since §23.7) or the JS shell.
-      const openFn = sessionFactory || (shell === "js" ? openSession : openShSession);
-      const session = await openFn({
+      // The provider opens the session (ash/JS shell directly; Linux boots the
+      // kernel service on demand). cwd only when the provider supports one.
+      const session = await provider.open({
         winsize: { cols: renderer.cols(), rows: renderer.rows() },
-        cwd,
+        cwd: provider.cwd ? cwd : undefined,
       });
       if (win.dataset.closed || !state.tabs.has(id)) {
         session.kill();
@@ -401,11 +421,27 @@ function wireTerminal(win, root, sessionFactory) {
   }
 
   tabsEl.addEventListener("tab-change", (e) => activate(e.detail.value));
-  // "+" opens a new tab with the saved defaults; RIGHT-clicking it opens the
-  // defaults menu — two radio groups (renderer, shell) that persist via
-  // localStorage. Picking a radio keeps the menu open (keepOpen/radioGroup,
-  // js/menu.js) so both can be set in one visit.
-  newBtn.addEventListener("click", () => newTab({ cwd: activeCwd() }));
+  // "+" opens the new-tab menu — one entry per menu:true provider (PC Shell /
+  // Linux). ⌘T stays the instant path (new tab, active tab's shell, no menu).
+  // RIGHT-clicking "+" opens the defaults menu — two radio groups (renderer,
+  // shell) that persist via localStorage. Picking a radio keeps the menu open
+  // (keepOpen/radioGroup, js/menu.js) so both can be set in one visit.
+  newBtn.addEventListener("click", () => {
+    const r = newBtn.getBoundingClientRect();
+    openMenu({
+      x: r.left,
+      y: r.bottom,
+      items: [
+        { header: "New Tab" },
+        ...Object.values(PROVIDERS)
+          .filter((p) => p.menu)
+          .map((p) => ({
+            label: p.label,
+            action: () => newTab({ shell: p.id, cwd: activeCwd() }),
+          })),
+      ],
+    });
+  });
   newBtn.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -428,8 +464,9 @@ function wireTerminal(win, root, sessionFactory) {
         radio("renderer", "xterm.js", "xterm"),
         { separator: true },
         { header: "Default Shell" },
-        radio("shell", "ash (sh.wasm)", "ash"),
-        radio("shell", "JS shell", "js"),
+        // One radio per provider — picking Linux makes new windows/tabs boot
+        // the kernel service on demand (network-style auto-connect).
+        ...Object.values(PROVIDERS).map((p) => radio("shell", p.label, p.id)),
       ],
     });
   });
@@ -454,7 +491,7 @@ function wireTerminal(win, root, sessionFactory) {
     });
   };
 
-  newTab(); // open the first tab
+  newTab({ shell: firstShell }); // open the first tab
 }
 
 export function create() {
@@ -467,11 +504,12 @@ export function create() {
     showWindowGroup(win);
   }
 
-  // Published intent: open a terminal window backed by a custom TerminalSession
-  // factory (the Linux app passes openLinuxSession). Reached via
+  // Published intent: open a terminal window whose first tab runs the given
+  // provider (the Linux app passes { shell: "linux" }). Reached via
   // loadAppModule("terminal") — never a cross-app import.
-  async function openWith(opts = {}) {
-    const win = await makeTerminalWindow(opts);
+  /** @param {{ shell?: string }} [opts] */
+  async function openWith({ shell } = {}) {
+    const win = await makeTerminalWindow({ shell });
     showWindowGroup(win);
     return win;
   }

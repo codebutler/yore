@@ -35,6 +35,11 @@ export function create() {
       minHeight: 340,
       width: 642,
       height: 502,
+      // The body is pure SDL output and the window tracks the engine's
+      // canvas size (ResizeObserver in boot()); a user resize could
+      // only ever expose dead space, so drop the handle (same as Calc,
+      // Pinball, and the other fixed-content windows).
+      noResize: true,
       styles: [styleSheet],
       body: () => loadTemplate("js/apps/scummvm/template.html", "tpl-scummvm"),
     });

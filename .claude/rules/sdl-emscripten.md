@@ -116,14 +116,33 @@ is a window property, shared by ALL emscripten apps. Consequences:
 - **Only one classic-glue app owns the globals at a time.** Guard every
   global mutation with `window.Module === m`; if another emscripten app
   loaded its glue since, the globals are theirs. Two engines running
-  concurrently share `Module`/`Browser`/`ABORT` and will trample each
-  other — that's a known, unsolved limitation.
-- Teardown checklist (scummvm/doom `shutdownEngine`): clear app timers →
-  `pauseMainLoop` → final IDBFS flush → close the SDL audio context
-  (`m.SDL2.audioContext`) → replace the canvas with a clone (drops
-  SDL's canvas-side listeners) → remove the `<script>` → set
+  concurrently share `Module`/`Browser`/`ABORT`/`JSEvents` and trample
+  each other — so DOOM, ScummVM, and TIC-80 are mutually exclusive at
+  runtime. `js/emscripten-slot.js` enforces this: each app
+  `acquireSlot(id, label)` synchronously at its boot entry (before any
+  await), and a busy slot throws `EngineBusyError` → the app shows a
+  "quit X first" dialog instead of booting a second engine on top of the
+  first (which crashed with `querySelector: The provided selector is
+  empty` — the new glue's `findEventTarget` reading the old engine's
+  heap). `releaseSlot(id)` runs at teardown + on any boot that bails.
+- Teardown checklist (scummvm/doom/tic80 `shutdownEngine`): clear app
+  timers → `pauseMainLoop` → final IDBFS flush → close the SDL audio
+  context (`m.SDL2.audioContext`) → replace the canvas with a clone
+  (drops SDL's canvas-side listeners) → remove the `<script>` →
+  `dropEngineEventListeners()` (js/wasm-canvas.js) → set
   `ABORT`/`calledRun` → delete `window.Module`. Engines can't be
   re-instantiated in place; relaunch loads everything fresh.
+- **The window/document SDL listeners DON'T leak harmlessly — drop them.**
+  Cloning the canvas only removes canvas-side listeners; SDL also
+  registers window/document handlers (resize, focus, keyboard) tracked
+  in the glue's global `JSEvents` table. That table is flushed at
+  `__ATEXIT__` normally, but these engines never exit cleanly, so the
+  listeners survive teardown and keep firing. Once the NEXT classic-glue
+  engine reuses the shared globals, a leaked listener calls the dead
+  engine's funcref index against the new engine's wasm table →
+  `WebAssembly.Table.get(): invalid address …`. `dropEngineEventListeners`
+  calls `JSEvents.removeAllEventListeners()` while the engine still owns
+  the globals (inside the `window.Module === m` guard).
 
 ## Boot patterns
 

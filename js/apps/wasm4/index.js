@@ -69,8 +69,9 @@ export function create() {
         const searchEl = r.querySelector(".w4-search");
         searchEl?.addEventListener("input", () => filterCatalog(r, searchEl.value));
 
-        // "Open from Files" — loads a .wasm from the VFS
-        r.querySelector(".w4-open-btn")?.addEventListener("click", async () => {
+        // Toolbar "Open from Files" — loads a .wasm from the VFS
+        r.querySelector(".w4-toolbar")?.addEventListener("toolbar-action", async (e) => {
+          if (e.detail.act !== "open") return;
           const entry = await pickPath({ title: "Open WASM-4 Cart" });
           if (!entry) return;
           launchVfsCart(r, entry);

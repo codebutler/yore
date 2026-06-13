@@ -24,25 +24,7 @@ cb-body { padding: 0; }
 }
 .w4-stage:not([data-state="picker"]) .w4-picker { display: none; }
 
-.w4-picker-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-bottom: 1px solid rgb(var(--c-fg) / 0.1);
-  flex-shrink: 0;
-}
-.w4-logo {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
-.w4-header-label {
-  font-size: 14px;
-  letter-spacing: 0.06em;
-  opacity: 0.7;
-  flex-shrink: 0;
-}
+.w4-toolbar { flex-shrink: 0; }
 .w4-search {
   flex: 1;
   min-width: 0;
@@ -52,11 +34,14 @@ cb-body { padding: 0; }
   border: 1px solid rgb(var(--c-fg) / 0.2);
   color: inherit;
 }
+.w4-open-btn { flex-shrink: 0; white-space: nowrap; }
 
-/* Catalog grid: fixed-width colored tiles, flex-wrapped.
-   Fixed width (not 1fr) keeps the tile width definite so the square
-   thumb's aspect-ratio resolves to real height — a %-width column
-   collapses the row (grid/flex treat the derived height as zero). */
+/* Catalog grid: flex-wrapped colored tiles that grow to fill each row.
+   flex-grow resolves tile width on the main axis first, so the square
+   thumb's aspect-ratio then derives a real height on the cross axis —
+   no cycle (a 1fr grid column collapses the row because the derived
+   height counts as zero during track sizing). max-width keeps a sparse
+   last row from ballooning. */
 .w4-catalog-grid {
   display: flex;
   flex-wrap: wrap;
@@ -68,8 +53,9 @@ cb-body { padding: 0; }
 }
 
 .w4-catalog-tile {
-  flex: 0 0 104px;
-  width: 104px;
+  flex: 1 1 104px;
+  min-width: 104px;
+  max-width: 168px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -114,22 +100,6 @@ cb-body { padding: 0; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-.w4-picker-footer {
-  padding: 6px 10px;
-  border-top: 1px solid rgb(var(--c-fg) / 0.1);
-  flex-shrink: 0;
-}
-.w4-open-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: var(--cursor-pointer);
-  font-size: 12px;
-  padding: 3px 6px;
-  opacity: 0.7;
-}
-.w4-open-btn:hover { opacity: 1; }
 
 /* ── Player ──────────────────────────────────────────────────────── */
 .w4-player {

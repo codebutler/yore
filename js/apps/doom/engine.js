@@ -16,8 +16,28 @@
 // pre-populated Module config. Module reads our preRun to populate the
 // in-memory FS with doom1.wad before the engine starts.
 
+import { readVfsTree } from "../../wasm-fs/index.js";
+import { routeWindowTitle, dropEngineEventListeners } from "../../wasm-canvas.js";
+import { releaseSlot } from "../../emscripten-slot.js";
+
 const SCRIPT_URL = "vendor/doom/doom.js";
 const WAD_URL = "vendor/doom/doom1.wad";
+
+// User WADs (single-player only): .wad files dropped into /Home/Games
+// are imported into the wasm FS via the shared js/wasm-fs bridge
+// (#201). A recognized full-game IWAD replaces the shareware doom1.wad
+// (-iwad); everything else loads as a PWAD (-file). Netplay sticks to
+// the shareware WAD so peers always agree on game data.
+const USER_WADS_DIR = "/Home/Games";
+const IWAD_NAMES = new Set([
+  "doom.wad",
+  "doom1.wad",
+  "doom2.wad",
+  "plutonia.wad",
+  "tnt.wad",
+  "freedoom1.wad",
+  "freedoom2.wad",
+]);
 
 // Base chocolate-doom args. Netplay callers append
 //   -server -wss <stub-url>      (host / chocolate-doom server, UID=1)
@@ -27,7 +47,9 @@ const WAD_URL = "vendor/doom/doom1.wad";
 // packets over Trystero — but chocolate-doom needs *some* string so
 // M_CheckParmWithArgs("-wss", 1) succeeds.
 //
-//   -iwad doom1.wad   : the shareware WAD we preload into emscripten's FS
+// The -iwad arg is prepended per boot (shareware doom1.wad unless a
+// user IWAD from /Home/Games takes over — see bootEngine).
+//
 //   -window           : windowed mode (browser builds ignore -fullscreen
 //                       anyway, but spell it out for intent)
 //   -nogui            : skip the launcher dialog
@@ -38,7 +60,7 @@ const WAD_URL = "vendor/doom/doom1.wad";
 //                       640×480 4:3). Without this, chocolate-doom asks
 //                       SDL to pick a window size from detected screen
 //                       dimensions; in wasm that returns junk.
-const BASE_ARGS = ["-iwad", "doom1.wad", "-window", "-nogui", "-nomusic", "-2"];
+const BASE_ARGS = ["-window", "-nogui", "-nomusic", "-2"];
 
 let engineHandle = null; // resolved after first bootEngine()
 let bootPromise = null; // in-flight boot, dedup'd across callers
@@ -86,8 +108,8 @@ export function shutdownEngine() {
 
   // SDL2's input listeners are attached to canvas + window. Replacing
   // the canvas with a clone drops the canvas-side ones; the window-side
-  // ones leak but they fire on bookkeeping that's about to be gone
-  // anyway (the wasm Instance becomes unreachable).
+  // ones are dropped below by dropEngineEventListeners (they DON'T leak
+  // harmlessly — see js/wasm-canvas.js).
   if (engineHandle.canvas?.parentNode) {
     const clone = engineHandle.canvas.cloneNode(false);
     engineHandle.canvas.parentNode.replaceChild(clone, engineHandle.canvas);
@@ -97,6 +119,9 @@ export function shutdownEngine() {
   loadedScript = null;
 
   if (window.Module === m) {
+    // Drop the leaked window/document SDL listeners before another engine
+    // reuses these globals (see js/wasm-canvas.js).
+    dropEngineEventListeners();
     try {
       delete window.Module;
     } catch {
@@ -105,6 +130,7 @@ export function shutdownEngine() {
   }
   engineHandle = null;
   bootPromise = null;
+  releaseSlot("doom");
 }
 
 // resumeEngine is no longer needed — every show() that needs the engine
@@ -120,7 +146,76 @@ function audioContextOf(m) {
   return m?.SDL2?.audioContext || m?.audioContext || null;
 }
 
-export async function bootEngine({ canvas = null, stage: _stage = null, extraArgs = [] } = {}) {
+// chocolate-doom (cloudflare port) sizes its SDL window against the
+// BROWSER, not against our 640×480 stage: SDL2's emscripten video
+// driver reports the desktop display mode from `screen.width/height`
+// (the `emscripten_get_screen_size` import), and re-fires window-size
+// logic on every browser `resize` event. In a desktop-in-a-page that's
+// wrong: a small (or momentarily shrunk) browser window makes the
+// engine clamp its game window to 320×240 logical while the canvas
+// backing stays 640×480 → the GL viewport lands at [0,0,320,240] and
+// the game renders in the bottom-left QUARTER of the canvas, never
+// recovering even after the viewport grows back.
+//
+// We can't rebuild the wasm here, but doom.js is a classic script, so
+// its top-level `var` declarations (`wasmImports`, `HEAP32`,
+// `ASM_CONSTS`) are patchable globals — and `createWasm()` awaits the
+// .wasm network fetch, so patching synchronously after script load is
+// guaranteed to land before the import table is snapshotted:
+//   1. emscripten_get_screen_size → report the stage as the screen, so
+//      SDL's desktop display mode is always exactly our stage.
+//   2. emscripten_set_resize_callback_on_thread → no-op. The game
+//      window is fixed; SDL must never react to browser resizes.
+//   3. The EM_ASM innerWidth/innerHeight thunks (matched by source, not
+//      build-specific address) → stage size, for the textscreen's
+//      window-dimension autodetect.
+// Fixed fake desktop the engine "runs on". Comfortably larger than the
+// 640×480 game window — chocolate-doom's AdjustWindowSize halves the
+// window down to 320×240 if the desktop doesn't have spare room.
+const FAKE_SCREEN_W = 1920;
+const FAKE_SCREEN_H = 1080;
+
+function patchGlueScreenSize(canvas) {
+  const g = /** @type {any} */ (window);
+  if (g.wasmImports) {
+    g.wasmImports.emscripten_get_screen_size = (wPtr, hPtr) => {
+      // Read HEAP32 at call time — emscripten reassigns the global on
+      // memory growth.
+      g.HEAP32[wPtr >> 2] = FAKE_SCREEN_W;
+      g.HEAP32[hPtr >> 2] = FAKE_SCREEN_H;
+    };
+    g.wasmImports.emscripten_set_resize_callback_on_thread = () => 0;
+  } else {
+    console.warn("[doom] wasmImports not found — screen-size patch skipped");
+  }
+  // SDL2's html5 helpers (set/get canvas element size, element CSS
+  // size) resolve their target with document.querySelector("#canvas"),
+  // which can NEVER find our canvas — it lives in the cb-window's
+  // shadow root under id "doom-canvas". Every call returned -4
+  // (UNKNOWN_TARGET), so SDL's canvas size and its internal window
+  // size silently desynced. specialHTMLTargets is the glue's escape
+  // hatch: string keys resolve before the querySelector fallback.
+  if (g.specialHTMLTargets) {
+    g.specialHTMLTargets["#canvas"] = canvas;
+    g.specialHTMLTargets["#doom-canvas"] = canvas;
+    g.specialHTMLTargets["canvas"] = canvas;
+  }
+  const consts = g.ASM_CONSTS;
+  if (consts) {
+    for (const addr of Object.keys(consts)) {
+      const src = String(consts[addr]);
+      if (src.includes("window.innerWidth")) consts[addr] = () => FAKE_SCREEN_W;
+      else if (src.includes("window.innerHeight")) consts[addr] = () => FAKE_SCREEN_H;
+    }
+  }
+}
+
+export async function bootEngine({
+  canvas = null,
+  stage: _stage = null,
+  extraArgs = [],
+  useUserWads = false,
+} = {}) {
   if (engineHandle) return engineHandle;
   if (bootPromise) return bootPromise;
   if (!canvas) throw new Error("bootEngine: canvas is required");
@@ -140,6 +235,45 @@ export async function bootEngine({ canvas = null, stage: _stage = null, extraArg
     // initializes its FS, no second round-trip.
     const wadBytes = await fetchWad();
 
+    // User WADs from /Home/Games (single-player boots only). Read up
+    // front like the shareware WAD so preRun writes them synchronously.
+    // Nested folders are flattened to basenames (chocolate-doom args
+    // are flat filenames); duplicates and a redundant doom1.wad skip.
+    let userWads = [];
+    if (useUserWads) {
+      userWads = await readVfsTree(USER_WADS_DIR, {
+        filter: (rel) => rel.toLowerCase().endsWith(".wad"),
+      }).catch((e) => {
+        console.warn("[doom] /Home/Games WAD import failed:", e);
+        return [];
+      });
+    }
+    const seen = new Set(["doom1.wad"]);
+    const wadFiles = [];
+    let iwad = "doom1.wad";
+    for (const f of userWads) {
+      const name = f.path.split("/").pop();
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      wadFiles.push({ name, bytes: f.bytes });
+      if (iwad === "doom1.wad" && IWAD_NAMES.has(key)) iwad = name;
+    }
+    // The shareware IWAD hard-refuses -file ("You cannot -file with the
+    // shareware version. Register!" → engine exits before V_Init), so
+    // PWADs only ride along when a full-game user IWAD took over.
+    let pwads = [];
+    if (iwad !== "doom1.wad") {
+      pwads = wadFiles.filter((f) => !IWAD_NAMES.has(f.name.toLowerCase())).map((f) => f.name);
+      console.log("[doom] using IWAD from /Home/Games:", iwad);
+      if (pwads.length) console.log("[doom] loading PWADs from /Home/Games:", pwads.join(", "));
+    } else if (wadFiles.length) {
+      console.warn(
+        "[doom] PWADs in /Home/Games ignored — the shareware IWAD can't -file.",
+        "Drop a full-game IWAD (doom.wad, doom2.wad, …) alongside them.",
+      );
+    }
+
     // Module config matches the shape the upstream index.html uses,
     // with our canvas substituted. We DON'T set noInitialRun: true —
     // the upstream index.html only does that because its `callMain` is
@@ -156,7 +290,13 @@ export async function bootEngine({ canvas = null, stage: _stage = null, extraArg
       setTimeout(() => reject(new Error("doom: wasm runtime never initialized")), 30_000);
     });
 
-    const args = [...BASE_ARGS, ...extraArgs];
+    const args = [
+      "-iwad",
+      iwad,
+      ...BASE_ARGS,
+      ...(pwads.length ? ["-file", ...pwads] : []),
+      ...extraArgs,
+    ];
     const Module = {
       canvas,
       arguments: args,
@@ -170,6 +310,12 @@ export async function bootEngine({ canvas = null, stage: _stage = null, extraArg
       },
       preRun: () => {
         Module.FS.createDataFile("/", "doom1.wad", wadBytes, true, false);
+        // Only the WADs actually referenced by args — unused bytes
+        // would just bloat MEMFS.
+        for (const f of wadFiles) {
+          if (f.name !== iwad && !pwads.includes(f.name)) continue;
+          Module.FS.createDataFile("/", f.name, f.bytes, true, false);
+        }
         // default.cfg pre-seed:
         //   aspect_ratio_correct=1 — with `-2`, builds a 640×480 (4:3)
         //     SDL window instead of 640×400 (8:5). Matches the
@@ -226,6 +372,10 @@ export async function bootEngine({ canvas = null, stage: _stage = null, extraArg
     window.Module = Module;
 
     await loadClassicScript(SCRIPT_URL);
+    patchGlueScreenSize(canvas);
+    // Route SDL_SetWindowTitle to the cb-window titlebar, not the
+    // browser tab (see routeWindowTitle in js/wasm-canvas.js).
+    routeWindowTitle(canvas, { format: (t) => t || "DOOM" });
     await readyPromise;
 
     engineHandle = {

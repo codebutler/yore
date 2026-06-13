@@ -5,7 +5,7 @@
 //     obstacles, global keyboard via pushHandler. Started from /System/Toys
 //     or the wallpaper picker.
 //   - App mode — runs inside a cb-window, no desktop obstacles, scoped
-//     keyboard. Lives in /Apps/Games.
+//     keyboard. Lives in /Apps/Games/Beta.
 //
 // Every game's pure game logic is parameterized by a "host" describing the
 // surface: where to draw, how big the playfield is, what counts as an

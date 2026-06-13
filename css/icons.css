@@ -158,12 +158,14 @@
 /* App / desktop / start-menu icons. */
 .px-ai-user-circle { --icon: url(../img/icons/pixelarticons/ai-user-circle.svg); }
 .px-user          { --icon: url(../img/icons/pixelarticons/user.svg); }
+.px-avatar-square { --icon: url(../img/icons/pixelarticons/avatar-square.svg); }
 .px-briefcase     { --icon: url(../img/icons/pixelarticons/briefcase.svg); }
 .px-book          { --icon: url(../img/icons/pixelarticons/book-open.svg); }
 .px-bookmark      { --icon: url(../img/icons/pixelarticons/bookmark.svg); }
 .px-folder        { --icon: url(../img/icons/pixelarticons/folder.svg); }
 .px-home          { --icon: url(../img/icons/pixelarticons/home.svg); }
 .px-toolcase      { --icon: url(../img/icons/pixelarticons/tool-case-sharp.svg); }
+.px-sunglasses    { --icon: url(../img/icons/pixelarticons/sunglasses.svg); }
 .px-terminal      { --icon: url(../img/icons/pixelarticons/terminal.svg); }
 .px-script        { --icon: url(../img/icons/pixelarticons/script.svg); }
 .px-list-box      { --icon: url(../img/icons/pixelarticons/list-box-sharp.svg); }
@@ -271,6 +273,16 @@
 .px-computer      { --icon: url(../img/icons/pixelarticons/computer.svg); }
 .px-pc-case       { --icon: url(../img/icons/pixelarticons/pc-case.svg); }
 .px-cpu           { --icon: url(../img/icons/pixelarticons/cpu.svg); }
+/* MS-DOS wordmark redrawn as a B&W pixel sprite — DOSBox app icon. */
+.px-dosbox        { --icon: url(../img/icons/pc/dosbox.svg); }
+/* Linux Tux silhouette — Linux app icon. */
+.px-linux         { --icon: url(../img/icons/pc/linux.svg); }
+/* Official TIC-80 icon geometry recolored white-ink/black-hole — the
+   SVG is a luminance mask, not the usual alpha mask. */
+.px-tic80         { --icon: url(../img/icons/pc/tic80.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
+/* WASM-4 fantasy console icon — 4-block palette grid in a screen bezel.
+   Luminance mask so white-ink SVG tints with the icon color. */
+.px-wasm4         { --icon: url(../img/icons/pc/wasm4.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
 /* Pixelarticons doesn't ship a trash icon — borrow from HackerNoon.
    Open lid for empty, solid for filled. */
 .px-trash         { --icon: url(../img/icons/hackernoon/regular/trash.svg); }

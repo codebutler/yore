@@ -14,7 +14,11 @@
 //                the mount root and synthesized intermediate folders.
 //                Exposed via xattrsFor(sub) so the dispatcher can also
 //                use them when synthesizing the mount-point row from
-//                a parent listing.
+//                a parent listing. A `hideIfEmpty: true` flag is
+//                consumed here (never surfaced on entries): the folder
+//                is omitted from its parent's listing while its subtree
+//                function returns no entries. Direct stat/navigation still
+//                resolves.
 //
 // Entry paths returned by subtree functions may be full (e.g.
 // '/Apps/Tools/Hearts.app') or mount-relative — the backend strips the
@@ -61,21 +65,17 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
     }
     return [...names].map((name) => {
       const fullSub = childPrefix === "/" ? "/" + name : childPrefix + name;
-      return stampId({
-        type: "folder",
-        name,
-        path: fullSub,
-        ...xattrs[fullSub],
-      });
+      return folderEntry(fullSub);
     });
   }
 
   function folderEntry(sub) {
+    const { hideIfEmpty: _hideIfEmpty, ...meta } = xattrs[sub] || {};
     return stampId({
       type: "folder",
       name: basename(sub),
       path: sub,
-      ...xattrs[sub],
+      ...meta,
     });
   }
 
@@ -94,7 +94,14 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
     async list(sub) {
       const fn = subtree[sub];
       const leaves = fn ? relativize(await fn()) : [];
-      const folders = syntheticFolders(sub);
+      const folders = [];
+      for (const f of syntheticFolders(sub)) {
+        if (xattrs[f.path]?.hideIfEmpty) {
+          const childFn = subtree[f.path];
+          if (childFn && (await childFn()).length === 0) continue;
+        }
+        folders.push(f);
+      }
       const seen = new Set(leaves.map((e) => e.name));
       return [...leaves, ...folders.filter((f) => !seen.has(f.name))];
     },

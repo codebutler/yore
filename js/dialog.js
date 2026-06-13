@@ -61,9 +61,12 @@ function openDialog({
     const cancelValue = mode === "confirm" || mode === "custom" ? false : undefined;
     const okValue = mode === "confirm" || mode === "custom" ? true : undefined;
 
-    // Resolve the parent window: explicit opt, else the active window.
+    // Resolve the parent window. Explicit `parent` wins — including an
+    // explicit `null`, which forces a centered screen modal (use when the
+    // dialog isn't "about" the active window, e.g. a refusal to launch).
+    // When `parent` is omitted entirely, fall back to the active window.
     // A connected cb-window → sheet; otherwise full-screen modal.
-    let parentWin = parent || activeWindow();
+    let parentWin = parent === undefined ? activeWindow() : parent;
     // Mobile has no window metaphor — always full-screen, never a sheet.
     if (document.documentElement.classList.contains("mobile")) parentWin = null;
     if (parentWin && (parentWin.tagName !== "CB-WINDOW" || !document.body.contains(parentWin))) {

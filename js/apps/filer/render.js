@@ -7,6 +7,7 @@
 import { createFolderView } from "../../folder-view.js";
 import { createPathBar } from "../../path-bar.js";
 import { tooltip } from "../../tooltip.js";
+import { wireSplitter } from "../../splitter.js";
 
 const VIEW_KEY = "filer.viewMode";
 function getViewMode() {
@@ -167,6 +168,13 @@ export async function renderFiler(path, navigate, opts = {}) {
   status.className = "cb-filer-status";
   /** @type {HTMLButtonElement | null} */
   let sidebarBtn = null;
+  // Forward-declared so the toggle handler can collapse the resize divider
+  // along with the sidebar (the divider is built further down, once the
+  // folder view exists). Without this a hidden sidebar leaves an orphaned
+  // 1px divider — plus its invisible grab strip — floating at the body's
+  // left edge.
+  /** @type {HTMLDivElement | null} */
+  let divider = null;
   if (treeEl && aside) {
     const sideAside = aside;
     let visible = getSidebarVisible();
@@ -187,6 +195,7 @@ export async function renderFiler(path, navigate, opts = {}) {
       visible = !visible;
       setSidebarVisible(visible);
       sideAside.hidden = !visible;
+      if (divider) divider.hidden = !visible;
       sidebarBtn?.classList.toggle("is-active", visible);
       sidebarBtn?.setAttribute("aria-pressed", visible ? "true" : "false");
       tooltip(sidebarBtn, label());
@@ -230,7 +239,26 @@ export async function renderFiler(path, navigate, opts = {}) {
   // sidebar on the left, folder view filling the rest.
   const bodyRow = document.createElement("div");
   bodyRow.className = "cb-filer-body";
-  if (aside) bodyRow.appendChild(aside);
+  if (aside) {
+    bodyRow.appendChild(aside);
+    // Draggable divider between the tree sidebar and folder view. Mirrors
+    // the sidebar's collapsed state so it never lingers without a sidebar.
+    divider = document.createElement("div");
+    divider.className = "cb-filer-sidebar-divider";
+    divider.hidden = aside.hidden;
+    bodyRow.appendChild(divider);
+    // Wire the splitter with localStorage persistence
+    wireSplitter(divider, {
+      axis: "x",
+      getSize: () => aside.getBoundingClientRect().width,
+      setSize: (px) => {
+        aside.style.flex = `0 0 ${px}px`;
+      },
+      min: 80,
+      max: 400,
+      persistKey: "filer.sidebar.w",
+    });
+  }
   bodyRow.appendChild(view.el);
   root.appendChild(bodyRow);
   root.appendChild(status);

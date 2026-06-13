@@ -1911,15 +1911,19 @@
     "computer-favicon.svg",
     "delete-col.svg",
     "delete-row.svg",
+    "dosbox.svg",
     "eject.svg",
     "lime.svg",
+    "linux.svg",
     "pager.svg",
     "paint-eraser.svg",
     "paint-eyedropper.svg",
     "paint-line.svg",
     "play-solid.svg",
     "radio-on.svg",
-    "stop.svg"
+    "stop.svg",
+    "tic80.svg",
+    "wasm4.svg"
   ],
   "dotto": [
     "adhesive_bandage.svg",

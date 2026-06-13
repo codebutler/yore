@@ -8,7 +8,11 @@ on:
       - synchronize
       - closed
 
-concurrency: preview-${{ github.ref }}
+# Shared with deploy.yml (see note there): serializes every gh-pages write so
+# a merge's prod deploy can't race this workflow's close-teardown commit.
+concurrency:
+  group: gh-pages-writes
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -18,7 +22,19 @@ jobs:
   deploy-preview:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.2.2
+      # Desktop "Evaluation copy" watermark (js/preview-stamp.js): stamp the
+      # deployed tree with branch/commit/build-time. Only previews get this
+      # file, so prod never shows the watermark.
+      - name: Write preview stamp
+        if: github.event.action != 'closed'
+        env:
+          BRANCH: ${{ github.head_ref }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.number }}
+        run: |
+          printf '{"pr": %s, "branch": "%s", "commit": "%s", "builtAt": "%s"}\n' \
+            "$PR" "$BRANCH" "$COMMIT" "$(date -u +%FT%TZ)" > preview-stamp.json
       - uses: rossjrw/pr-preview-action@v1
         with:
           source-dir: .

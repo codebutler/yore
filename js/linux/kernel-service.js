@@ -23,6 +23,8 @@ export function createKernelService(opts = {}) {
   let nextConsole = 0;
   /** @type {number[]} freed console indices, reused before allocating new ones */
   const freeList = [];
+  /** @type {Set<{ hangup(text?: string): void }>} live sessions, for shutdown hangup */
+  const sessions = new Set();
 
   function isBooted() {
     return handle != null;
@@ -58,12 +60,13 @@ export function createKernelService(opts = {}) {
     else if (nextConsole < h.consoleCount) vt = nextConsole++;
     else throw new Error(`Linux: all ${h.consoleCount} terminals are already open`);
 
-    return makeConsoleSession(h.console(vt), {
+    const session = makeConsoleSession(h.console(vt), {
       // Closing a window frees its console for reuse; the kernel stays running.
       // Reset the freed console so the next tenant starts clean: Ctrl-D (EOF)
       // makes the shell exit — inittab respawns a fresh /bin/sh on that hvc —
       // and reset() drops any buffered output before returning it to the pool.
       onKill: () => {
+        sessions.delete(session);
         try {
           const c = h.console(vt);
           c.write("\x04");
@@ -72,10 +75,18 @@ export function createKernelService(opts = {}) {
         freeList.push(vt);
       },
     });
+    sessions.add(session);
+    return session;
   }
 
-  /** Tear the kernel down (Shut Down): stop the 9P server + drop all state. */
+  /** Tear the kernel down (Shut Down): stop the 9P server + drop all state.
+   *  Tabs still attached to a console get a final "[Linux has shut down]"
+   *  notice (hangup) — the windows are the Terminal app's, so they stay open. */
   function shutdown() {
+    // (hangup → kill → onKill deletes the entry; deleting the CURRENT entry
+    // during Set iteration is safe per spec)
+    for (const s of sessions) s.hangup();
+    sessions.clear();
     handle?.kill();
     handle = null;
     bootPromise = null;

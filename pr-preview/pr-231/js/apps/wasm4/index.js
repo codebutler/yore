@@ -87,16 +87,44 @@ export function create() {
   }
 
   // ── Catalog population ────────────────────────────────────────────
+
+  // WASM-4 4-color palette (looped across tiles for visual variety)
+  const CART_COLORS = [
+    "#3b5dc9",
+    "#257179",
+    "#38b764",
+    "#b13e53",
+    "#5d275d",
+    "#29366f",
+    "#41a6f6",
+    "#7b5e2a",
+  ];
+
   async function populateCatalog(r) {
     const catalog = await loadCatalog();
     const grid = r.querySelector(".w4-catalog-grid");
     if (!grid || !catalog.length) return;
 
-    for (const game of catalog) {
+    for (let i = 0; i < catalog.length; i++) {
+      const game = catalog[i];
       const tile = document.createElement("button");
       tile.className = "w4-catalog-tile";
       tile.dataset.label = game.label.toLowerCase();
-      tile.textContent = game.label;
+      tile.style.setProperty("--cart-color", CART_COLORS[i % CART_COLORS.length]);
+
+      const img = document.createElement("img");
+      img.className = "w4-tile-thumb";
+      img.src = `https://wasm4.org/img/carts/${game.slug}.png`;
+      img.alt = "";
+      img.loading = "lazy";
+      img.crossOrigin = "anonymous";
+      tile.appendChild(img);
+
+      const label = document.createElement("span");
+      label.className = "w4-tile-label";
+      label.textContent = game.label;
+      tile.appendChild(label);
+
       tile.addEventListener("click", () => launchOnlineCart(r, game));
       grid.appendChild(tile);
     }

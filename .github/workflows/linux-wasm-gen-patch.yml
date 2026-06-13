@@ -1,0 +1,108 @@
+# Generates vendor/linux-wasm/patches/0008-wasm-nommu-mprotect-return-success.patch
+# by actually applying patches 0001-0007 to the pinned kernel source, making
+# the sys_mprotect change directly, and running git diff — so the patch file
+# has correct line numbers and context, not hand-crafted ones.
+#
+# Trigger: push vendor/linux-wasm/.gen-patch-request on a claude/** branch.
+# After this workflow commits the generated patch, bump .rebuild-request to
+# trigger the actual kernel build.
+name: linux-wasm gen patch 0008
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["vendor/linux-wasm/.gen-patch-request"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-wasm-gen-patch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch kernel at pinned ref
+        run: |
+          KERNEL_URL="https://github.com/joelseverin/linux.git"
+          KERNEL_REF="039e5f3e583f56f329657d1fe9945510dba10f41"
+          mkdir -p /tmp/ksrc
+          git -C /tmp/ksrc init -q
+          git -C /tmp/ksrc remote add origin "$KERNEL_URL"
+          for attempt in 1 2 3; do
+            git -C /tmp/ksrc fetch --depth 1 --no-tags origin "$KERNEL_REF" && break
+            echo "fetch attempt $attempt failed; retrying..." && sleep 5
+          done
+          git -C /tmp/ksrc checkout -q FETCH_HEAD
+
+      - name: Apply patches 0001-0007
+        run: |
+          for p in vendor/linux-wasm/patches/000[1-7]-*.patch; do
+            echo "Applying $p"
+            git -C /tmp/ksrc apply "$p"
+          done
+
+      - name: Add sys_mprotect to arch/wasm/kernel/process.c
+        run: |
+          # Find the closing } of user_task_set_affinity (the function that ends
+          # with p->flags |= PF_NO_SETAFFINITY; return set_cpus_allowed_ptr(...))
+          # and insert sys_mprotect after it.
+          python3 - <<'EOF'
+          import re, sys
+
+          path = '/tmp/ksrc/arch/wasm/kernel/process.c'
+          src = open(path).read()
+
+          # The insertion point: right after the closing } of user_task_set_affinity.
+          # That function ends with: return set_cpus_allowed_ptr(p, cpumask_of(0));\n}
+          # We insert the new function after that } (before the next blank+function).
+          marker = '\treturn set_cpus_allowed_ptr(p, cpumask_of(0));\n}\n'
+          if marker not in src:
+              print('ERROR: insertion marker not found in process.c', file=sys.stderr)
+              print('File tail:', src[-500:], file=sys.stderr)
+              sys.exit(1)
+
+          insert_after = src.index(marker) + len(marker)
+
+          new_fn = (
+              '\n'
+              '/* NOMMU: there are no page tables so mprotect cannot enforce access\n'
+              ' * control.  Return success rather than ENOSYS -- callers (LLVM static\n'
+              ' * initialisers, musl alloc_meta guard-page) treat ENOSYS as a hard\n'
+              ' * error and fall back to mmap(NULL, 0, ...) which returns EINVAL and\n'
+              ' * is converted to std::bad_alloc.  On a page-table-free kernel the\n'
+              ' * mapping is always readable/writable, so success is both POSIX-\n'
+              ' * correct and honest.  Overrides cond_syscall(sys_mprotect) in\n'
+              ' * kernel/sys_ni.c. */\n'
+              'asmlinkage long sys_mprotect(unsigned long start, size_t len,\n'
+              '\t\t\t     unsigned long prot)\n'
+              '{\n'
+              '\treturn 0;\n'
+              '}\n'
+          )
+
+          new_src = src[:insert_after] + new_fn + src[insert_after:]
+          open(path, 'w').write(new_src)
+          print('Inserted sys_mprotect successfully.')
+          EOF
+
+      - name: Generate patch via git diff
+        run: |
+          git -C /tmp/ksrc add arch/wasm/kernel/process.c
+          git -C /tmp/ksrc diff --cached -- arch/wasm/kernel/process.c \
+            > vendor/linux-wasm/patches/0008-wasm-nommu-mprotect-return-success.patch
+          echo "Generated patch:"
+          cat vendor/linux-wasm/patches/0008-wasm-nommu-mprotect-return-success.patch
+
+      - name: Commit generated patch
+        run: |
+          git config user.name "CI"
+          git config user.email "ci@github.com"
+          git add vendor/linux-wasm/patches/0008-wasm-nommu-mprotect-return-success.patch
+          git commit -m "build(linux): generate patch 0008 via git diff (correct context/offsets)"
+          git push

@@ -280,6 +280,9 @@
 /* Official TIC-80 icon geometry recolored white-ink/black-hole — the
    SVG is a luminance mask, not the usual alpha mask. */
 .px-tic80         { --icon: url(../img/icons/pc/tic80.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
+/* WASM-4 fantasy console icon — 4-block palette grid in a screen bezel.
+   Luminance mask so white-ink SVG tints with the icon color. */
+.px-wasm4         { --icon: url(../img/icons/pc/wasm4.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
 /* Pixelarticons doesn't ship a trash icon — borrow from HackerNoon.
    Open lid for empty, solid for filled. */
 .px-trash         { --icon: url(../img/icons/hackernoon/regular/trash.svg); }

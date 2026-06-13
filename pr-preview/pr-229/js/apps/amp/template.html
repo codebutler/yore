@@ -1,0 +1,123 @@
+<template id="tpl-amp-controls">
+    <div class="amp-body amp-body--controls">
+        <div class="amp-display-grid">
+            <div class="amp-display amp-display--time">
+                <div class="amp-display-time" id="amp-time-cur">0:00</div>
+                <div class="amp-display-meta">
+                    <span
+                        class="amp-display-state"
+                        id="amp-display-state"
+                    ></span>
+                    <span class="amp-display-tot" id="amp-time-tot">─</span>
+                </div>
+            </div>
+            <div class="amp-display amp-display--track">
+                <div class="amp-now-playing" id="amp-now-playing">
+                    — No file —
+                </div>
+            </div>
+            <div class="amp-display-vol">
+                <button
+                    class="cb-mini-btn amp-mute-btn"
+                    id="amp-mute"
+                >
+                    <span class="px-icon px-volume"></span>
+                </button>
+                <input
+                    class="amp-slider amp-slider--compact"
+                    id="amp-vol"
+                    type="range"
+                    min="0"
+                    max="100"
+                    value="80"
+                />
+                <span class="amp-spacer"></span>
+                <button
+                    class="cb-mini-btn cb-mini-btn--toggle"
+                    id="amp-toggle-viz"
+                >
+                    VZ
+                </button>
+                <button
+                    class="cb-mini-btn cb-mini-btn--toggle"
+                    id="amp-toggle-playlist"
+                >
+                    PL
+                </button>
+                <button
+                    class="cb-mini-btn cb-mini-btn--toggle"
+                    id="amp-toggle-sequencer"
+                >
+                    SQ
+                </button>
+            </div>
+        </div>
+        <div class="amp-progress" id="amp-progress"></div>
+        <div class="amp-controls">
+            <button class="amp-btn" id="amp-prev">
+                <span class="px-icon px-prev"></span>
+            </button>
+            <button class="amp-btn" id="amp-play">
+                <span class="px-icon px-play-solid"></span>
+            </button>
+            <button
+                class="amp-btn"
+                id="amp-pause"
+                style="display: none"
+            >
+                <span class="px-icon px-pause"></span>
+            </button>
+            <button class="amp-btn" id="amp-stop">
+                <span class="px-icon px-stop"></span>
+            </button>
+            <button class="amp-btn" id="amp-next">
+                <span class="px-icon px-next"></span>
+            </button>
+            <span class="amp-spacer amp-spacer--sm"></span>
+            <button class="amp-btn" id="amp-eject">
+                <span class="px-icon px-eject"></span>
+            </button>
+            <span class="amp-spacer"></span>
+            <button
+                class="amp-btn amp-btn--toggle"
+                id="amp-shuffle"
+            >
+                <span class="px-icon px-shuffle"></span>
+            </button>
+            <button
+                class="amp-btn amp-btn--toggle"
+                id="amp-repeat"
+            >
+                <span class="px-icon px-repeat"></span>
+            </button>
+            <button
+                class="amp-btn amp-btn--toggle"
+                id="amp-cat-toggle"
+            >
+                <span class="px-icon px-cat-pixel"></span>
+            </button>
+        </div>
+    </div>
+</template>
+
+<template id="tpl-amp-viz">
+    <div class="amp-body amp-body--viz">
+        <canvas id="amp-viz" class="amp-viz" width="320" height="120"></canvas>
+    </div>
+</template>
+
+<template id="tpl-amp-playlist">
+    <div class="amp-body amp-body--playlist">
+        <ol class="amp-playlist" id="amp-playlist"></ol>
+    </div>
+</template>
+
+<template id="tpl-amp-sequencer">
+    <div class="amp-body amp-body--sequencer" id="amp-sequencer">
+        <div class="amp-sequencer-labels"></div>
+        <div class="amp-sequencer-scroll">
+            <canvas class="amp-sequencer-canvas"></canvas>
+        </div>
+        <div class="amp-sequencer-playhead"></div>
+    </div>
+</template>

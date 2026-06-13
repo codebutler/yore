@@ -9,7 +9,7 @@ instead forces two classes of callers into a bad code path:
 
   1. LLVM's large-binary static initialisers call mprotect to "commit"
      a writable region.  On ENOSYS the caller falls back to
-     mmap(NULL, len=0, …) → EINVAL → std::bad_alloc.  This kills every
+     mmap(NULL, len=0, ...) -> EINVAL -> std::bad_alloc.  This kills every
      exec of clang/lld; cbcpp is too small to trigger it.
 
   2. musl mallocng alloc_meta guards the last page of each meta arena
@@ -23,15 +23,13 @@ because the kernel never had page-table enforcement to offer.
 
 --- a/arch/wasm/kernel/process.c
 +++ b/arch/wasm/kernel/process.c
-@@ -113,4 +113,17 @@
- 	p->flags |= PF_NO_SETAFFINITY;
- 	return set_cpus_allowed_ptr(p, cpumask_of(0));
+@@ -115,3 +115,17 @@
  }
-
+ 
 +/* NOMMU: there are no page tables so mprotect cannot enforce access
-+ * control.  Return success rather than ENOSYS — callers (LLVM static
++ * control.  Return success rather than ENOSYS -- callers (LLVM static
 + * initialisers, musl alloc_meta guard-page) treat ENOSYS as a hard
-+ * error and fall back to mmap(NULL, 0, …) which returns EINVAL and is
++ * error and fall back to mmap(NULL, 0, ...) which returns EINVAL and is
 + * converted to std::bad_alloc.  On a page-table-free kernel the
 + * mapping is always readable/writable, so success is both POSIX-
 + * correct and honest.  Overrides cond_syscall(sys_mprotect) in
@@ -42,3 +40,4 @@ because the kernel never had page-table enforcement to offer.
 +	return 0;
 +}
 +
+ asmlinkage unsigned

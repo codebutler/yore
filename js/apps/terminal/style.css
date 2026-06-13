@@ -29,6 +29,7 @@
 .term-tabs[variant="subtle"] {
   padding: 0;
   border-bottom: 0;
+  gap: 0;
 }
 
 /* The tabs pull from the theme tokens (like the terminal body, which derives

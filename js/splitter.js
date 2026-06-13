@@ -40,31 +40,46 @@ export function wireSplitter(divider, opts) {
     e.preventDefault();
     const startSize = getSize();
     const startPos = axis === "x" ? e.clientX : e.clientY;
+    // Track the last clamped size from onMove so teardown can persist it
+    // without re-reading getSize() — the leading pane may already be
+    // detached (size 0) by the time we finish if the owning view tore the
+    // divider out mid-drag (see finish()).
+    let lastSize = startSize;
+    let finished = false;
     divider.setPointerCapture(e.pointerId);
     divider.classList.add("is-dragging");
 
     const onMove = (ev) => {
       const pos = axis === "x" ? ev.clientX : ev.clientY;
-      const next = clamp(startSize + (pos - startPos), min, max);
-      setSize(next);
+      lastSize = clamp(startSize + (pos - startPos), min, max);
+      setSize(lastSize);
     };
-    const onUp = () => {
-      divider.removeEventListener("pointermove", onMove);
-      divider.removeEventListener("pointerup", onUp);
-      divider.removeEventListener("pointercancel", onUp);
+    // Single, idempotent teardown. Move/up/cancel are bound to `window`,
+    // not the divider, on purpose: an owning view may re-render its body
+    // mid-drag and tear the divider out of the DOM (Filer rebuilds on every
+    // VFS event), and a detached element never receives its own pointerup —
+    // so listeners on it would leak and the pointer capture would never be
+    // released, wedging every subsequent pointer interaction (notably in
+    // WebKit). `window` always fires, so we always finalize.
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
       try {
         divider.releasePointerCapture(e.pointerId);
       } catch {}
       divider.classList.remove("is-dragging");
       if (persistKey) {
         try {
-          localStorage.setItem(PERSIST_PREFIX + persistKey, String(getSize()));
+          localStorage.setItem(PERSIST_PREFIX + persistKey, String(lastSize));
         } catch {}
       }
     };
-    divider.addEventListener("pointermove", onMove);
-    divider.addEventListener("pointerup", onUp);
-    divider.addEventListener("pointercancel", onUp);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
   });
 }
 

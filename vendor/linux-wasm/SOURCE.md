@@ -160,6 +160,29 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   table dispatches, and fork is verified working — it's allowlisted in the
   audit instead. Rebuilt into `initramfs.cpio.gz` via the
   `linux-wasm-userspace` workflow (cached toolchain).
+- **`patches/musl/0005-wasm-per-thread-llvm-tls-block.patch`** — gives each
+  cloned thread a real, `__wasm_init_tls`'d TLS block carved below its
+  `struct pthread` (sized from the final module's linker TLS globals), instead
+  of aliasing `__tls_base` onto the `struct pthread`. The old aliasing only
+  "worked" while `__musl_tp` was the program's sole TLS variable (offset 0 over
+  the `self` field); any program with real TLS (the C++ runtime, clang)
+  corrupted the struct. Flushed out by #139 Gate 0.1 (C++ runtime in-guest).
+- **`patches/musl/0006-wasm-seed-page-size-before-ctors.patch`** — seeds
+  `__libc.page_size = 4096` at its definition (wasm only). The linux-wasm host
+  (`runtime/kernel-worker.js`, `user_executable_run`) runs a program's
+  constructors (`__wasm_call_ctors` / init_array) **before** `_start →
+  __libc_start_main → __init_libc`, which is what normally sets `page_size`
+  from `AT_PAGESZ`. So a heap allocation from a constructor — LLVM's global
+  ctors do many — ran with `page_size == 0`; mallocng's `alloc_group` rounds
+  the group size up to `page_size` via `needed += -needed & (pagesize-1)`,
+  which with `pagesize == 0` wraps `needed` to exactly **0**, so `mmap(…,0,…)`
+  fails EINVAL, `malloc` returns 0, and the C++ runtime throws `std::bad_alloc`
+  (#139 Gate 0.2 — clang/wasm-ld could not start in-guest; smaller programs
+  like cbcpp/BusyBox survived because their small allocations stay in the
+  sub-page group path). The seed makes the early-ctor window safe;
+  `__init_libc` overwrites `page_size` with the real `AT_PAGESZ` (also 4096)
+  moments later. Verified locally: poking `page_size = 4096` into the guest
+  before ctors made `wasm-ld --version` print `LLD 18.1.2` and exit 0.
 - **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
   over 9P (`trans=cb`), seeds `/etc/passwd` + `/etc/group` + empty
   `/var/run/utmp` + `/var/log/wtmp`, writes an `/etc/inittab` running

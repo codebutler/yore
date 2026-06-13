@@ -1,0 +1,205 @@
+/* WASM-4 — cartridge launcher + 160×160 game player.
+   Shadow-root scoped: bare selectors, no @scope wrapper. */
+
+cb-body { padding: 0; }
+
+/* ── Stage (root container) ──────────────────────────────────────── */
+.w4-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-window);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Picker ──────────────────────────────────────────────────────── */
+.w4-picker {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.w4-stage:not([data-state="picker"]) .w4-picker { display: none; }
+
+.w4-picker-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.1);
+  flex-shrink: 0;
+}
+.w4-logo {
+  width: 20px;
+  height: 20px;
+}
+.w4-header-label {
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  opacity: 0.8;
+}
+
+.w4-cart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+  padding: 10px;
+  flex: 1;
+  overflow-y: auto;
+  align-content: start;
+}
+
+.w4-cart-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  min-height: 90px;
+  padding: 8px 10px;
+  background: var(--cart-color, var(--bg-button));
+  border: 2px solid rgb(0 0 0 / 0.15);
+  cursor: var(--cursor-pointer);
+  color: #f4f4f4;
+  gap: 2px;
+  text-align: left;
+  transition: border-color 0.1s, filter 0.1s;
+}
+.w4-cart-tile:hover {
+  border-color: rgb(255 255 255 / 0.4);
+  filter: brightness(1.1);
+}
+.w4-cart-tile:active { filter: brightness(0.9); }
+.w4-cart-name {
+  font-size: 15px;
+  font-weight: bold;
+  line-height: 1.2;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+}
+.w4-cart-desc {
+  font-size: 11px;
+  opacity: 0.75;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+  line-height: 1.3;
+}
+
+.w4-picker-footer {
+  padding: 8px 10px;
+  border-top: 1px solid rgb(var(--c-fg) / 0.1);
+  flex-shrink: 0;
+}
+.w4-open-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: var(--cursor-pointer);
+  font-size: 13px;
+  padding: 4px 8px;
+}
+
+/* ── Player ──────────────────────────────────────────────────────── */
+.w4-player {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1a1c2c;
+}
+.w4-stage:not([data-state="playing"]) .w4-player { display: none; }
+
+/* wasm4-app fills as a square that fits the player.
+   After the vmin→% patch, its internal .content is 100% of the host. */
+wasm4-app {
+  display: block;
+  /* Square aspect: take the smaller of available w/h */
+  width: min(100%, 100vh);
+  height: min(100%, 100vh);
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Back-to-launcher button: hidden until the player is hovered */
+.w4-back-btn {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: rgb(0 0 0 / 0.55);
+  color: #f4f4f4;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  cursor: var(--cursor-pointer);
+  font-size: 13px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.w4-player:hover .w4-back-btn { opacity: 1; }
+.w4-back-btn:hover { background: rgb(0 0 0 / 0.75); }
+
+/* ── Loading overlay ─────────────────────────────────────────────── */
+.w4-loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #1a1c2c;
+  color: #94b0c2;
+}
+.w4-stage:not([data-state="loading"]) .w4-loading-overlay { display: none; }
+
+.w4-loading-logo {
+  width: 36px;
+  height: 36px;
+  opacity: 0.6;
+}
+@keyframes w4-pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.8; }
+}
+.w4-loading-logo { animation: w4-pulse 1.4s ease-in-out infinite; }
+.w4-loading-msg { font-size: 16px; letter-spacing: 0.08em; }
+
+/* ── Error overlay ───────────────────────────────────────────────── */
+.w4-error-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: #1a1c2c;
+  color: #94b0c2;
+}
+.w4-stage:not([data-state="error"]) .w4-error-overlay { display: none; }
+
+.w4-err-icon {
+  width: 32px;
+  height: 32px;
+  opacity: 0.7;
+}
+.w4-errmsg {
+  margin: 0;
+  font-size: 14px;
+  color: #b13e53;
+  max-width: 260px;
+}
+.w4-err-back-btn {
+  margin-top: 4px;
+  padding: 4px 16px;
+  cursor: var(--cursor-pointer);
+}

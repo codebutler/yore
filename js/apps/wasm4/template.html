@@ -1,0 +1,45 @@
+<template id="tpl-wasm4">
+  <!-- data-state: "picker" | "loading" | "playing" | "error" -->
+  <div class="w4-stage" data-state="picker">
+
+    <!-- ── Picker: bundled cartridge grid + open-from-files ───────── -->
+    <div class="w4-picker">
+      <div class="w4-picker-header">
+        <span class="px-icon px-wasm4 w4-logo"></span>
+        <span class="w4-header-label">WASM-4</span>
+      </div>
+      <div class="w4-cart-grid">
+        <!-- Populated by index.js -->
+      </div>
+      <div class="w4-picker-footer">
+        <button class="w4-open-btn">
+          <span class="px-icon px-folder"></span>
+          Open from Files…
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Player: hosts <wasm4-app> while a game runs ────────────── -->
+    <div class="w4-player">
+      <!-- <wasm4-app> is appended here by index.js -->
+      <button class="w4-back-btn" title="Back to launcher">
+        <span class="px-icon px-chevron-left"></span>
+        Launcher
+      </button>
+    </div>
+
+    <!-- ── Loading overlay ────────────────────────────────────────── -->
+    <div class="w4-loading-overlay" aria-live="polite">
+      <span class="px-icon px-wasm4 w4-loading-logo"></span>
+      <span class="w4-loading-msg">Loading…</span>
+    </div>
+
+    <!-- ── Error overlay ──────────────────────────────────────────── -->
+    <div class="w4-error-overlay">
+      <span class="px-icon px-info-box w4-err-icon"></span>
+      <p class="w4-errmsg"></p>
+      <button class="w4-err-back-btn">Back to Launcher</button>
+    </div>
+
+  </div>
+</template>

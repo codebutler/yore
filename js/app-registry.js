@@ -137,6 +137,7 @@ import { manifest as dosboxManifest } from "./apps/dosbox/manifest.js";
 import { manifest as scummvmManifest } from "./apps/scummvm/manifest.js";
 import { manifest as tic80Manifest } from "./apps/tic80/manifest.js";
 import { manifest as tuxracerManifest } from "./apps/tuxracer/manifest.js";
+import { manifest as wasm4Manifest } from "./apps/wasm4/manifest.js";
 
 // ── Games (wallpaper twin + windowed twin live in the same dir) ──────
 import {
@@ -251,6 +252,7 @@ export const APPS = {
   scummvm: scummvmManifest,
   tic80: tic80Manifest,
   tuxracer: tuxracerManifest,
+  wasm4: wasm4Manifest,
 
   // Wallpapers
   matrix: matrixManifest,

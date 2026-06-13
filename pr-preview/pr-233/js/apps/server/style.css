@@ -1,0 +1,261 @@
+/* Server — control panel for net-web. Adopted into the window's shadow
+   root by mountWindow (manifest `styles`), so rules are bare. */
+
+.server-body {
+  width: 100%;
+  height: 100%;
+  min-width: 360px;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.server-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.server-sidebar {
+  flex: 0 0 140px;
+  width: 140px;
+  min-width: 0;
+}
+
+.server-views {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+/* Only one view at a time — the rest are display:none via [hidden]. */
+.server-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.server-view[hidden] { display: none; }
+
+.server-banner {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid rgb(var(--c-accent) / 0.5);
+  background: rgb(var(--c-accent) / 0.06);
+  color: rgb(var(--c-fg) / 0.78);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.server-banner-warn {
+  border-left-color: rgb(220 60 60 / 0.7);
+  background: rgb(220 60 60 / 0.08);
+}
+.server-banner code {
+  background: rgb(var(--c-accent) / 0.1);
+  padding: 0 4px;
+  border-radius: 2px;
+}
+
+/* ── Status ─────────────────────────────────────────────────────────── */
+
+.server-serving-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgb(var(--c-fg) / 0.18);
+  background: var(--bg-input);
+}
+.server-serving-led {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgb(120 120 120 / 0.5);
+  box-shadow: 0 0 0 2px rgb(var(--c-fg) / 0.1);
+}
+.server-serving-led[data-on="true"] {
+  background: rgb(60 200 80);
+  box-shadow: 0 0 6px rgb(60 200 80 / 0.6), 0 0 0 2px rgb(60 200 80 / 0.2);
+}
+.server-serving-text {
+  flex: 1 1 auto;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+.server-serving-toggle {
+  padding: 4px 12px;
+}
+
+.server-info,
+.server-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+  font-size: 13px;
+}
+.server-info-row,
+.server-stat {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  background: rgb(var(--c-fg) / 0.04);
+}
+.server-info-label,
+.server-stat-label {
+  color: rgb(var(--c-fg) / 0.6);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.server-info-value,
+.server-stat-value {
+  margin-top: 2px;
+  font-family: "Geist Mono", monospace;
+  word-break: break-all;
+}
+.server-stat-value {
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+}
+
+.server-actions {
+  display: flex;
+  gap: 8px;
+}
+.server-actions button,
+.server-visit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+}
+
+/* ── Live KV ────────────────────────────────────────────────────────── */
+
+.server-store-bar,
+.server-files-bar,
+.server-log-bar {
+  display: flex;
+  gap: 6px;
+}
+.server-store-bar button,
+.server-files-bar button,
+.server-log-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.server-store-content,
+.server-files-content,
+.server-log-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.server-kv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.server-kv-table td {
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.1);
+  padding: 4px 6px;
+  vertical-align: top;
+}
+.server-kv-key {
+  font-weight: 600;
+  white-space: nowrap;
+  color: rgb(var(--c-accent));
+}
+.server-kv-val {
+  width: 100%;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: var(--cursor-text);
+}
+.server-kv-val:hover { background: rgb(var(--c-accent) / 0.08); }
+.server-kv-del { text-align: right; }
+.server-kv-hist { text-align: right; }
+.server-kv-del button,
+.server-kv-hist button {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 4px;
+}
+/* Deleted-but-recoverable keys (history survives kvDelete/kvClear). */
+.server-kv-deleted .server-kv-key { color: rgb(var(--c-fg) / 0.45); }
+.server-kv-deleted .server-kv-val {
+  color: rgb(var(--c-fg) / 0.45);
+  font-style: italic;
+  cursor: var(--cursor-default);
+}
+.server-kv-deleted .server-kv-val:hover { background: none; }
+
+.server-empty {
+  color: rgb(var(--c-fg) / 0.55);
+  font-style: italic;
+}
+
+/* ── Files ──────────────────────────────────────────────────────────── */
+
+.server-files-tree {
+  width: 100%;
+}
+
+/* ── Request log ────────────────────────────────────────────────────── */
+
+.server-log-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: "Geist Mono", monospace;
+}
+.server-log-table th,
+.server-log-table td {
+  padding: 3px 6px;
+  text-align: left;
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.08);
+  white-space: nowrap;
+}
+.server-log-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-window);
+  font-weight: 600;
+  color: rgb(var(--c-fg) / 0.7);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.server-log-row[data-ok="false"] {
+  color: rgb(200 60 60);
+}
+.server-log-status-ok { color: rgb(60 160 80); }
+.server-log-status-err { color: rgb(200 60 60); }
+.server-log-path {
+  font-family: "Geist Mono", monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+.server-log-peer {
+  font-family: "Geist Mono", monospace;
+  color: rgb(var(--c-fg) / 0.7);
+}
+.server-log-ms {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--c-fg) / 0.55);
+}

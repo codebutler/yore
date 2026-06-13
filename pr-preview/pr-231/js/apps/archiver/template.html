@@ -1,0 +1,39 @@
+<template id="tpl-archiver">
+  <div class="arc-root">
+    <cb-toolbar class="arc-toolbar">
+      <button class="arc-tool" data-act="open" type="button">
+        <span class="px-icon px-folder"></span>
+        <span class="arc-tool-label">Open</span>
+      </button>
+      <button class="arc-tool" data-act="extract" type="button" disabled>
+        <span class="px-icon px-download"></span>
+        <span class="arc-tool-label">Extract</span>
+      </button>
+      <button class="arc-tool" data-act="view" type="button" disabled>
+        <span class="px-icon px-eye"></span>
+        <span class="arc-tool-label">View</span>
+      </button>
+      <span class="arc-tool-sep"></span>
+      <button class="arc-tool" data-act="up" type="button" disabled>
+        <span class="px-icon px-arrow-up"></span>
+        <span class="arc-tool-label">Up</span>
+      </button>
+    </cb-toolbar>
+
+    <div class="arc-pathbar" id="arc-path"></div>
+
+    <div class="arc-list" id="arc-list"></div>
+
+    <cb-statusbar class="arc-status cb-selectable" id="arc-status"></cb-statusbar>
+
+    <div class="arc-preview" id="arc-preview" hidden>
+      <div class="arc-preview-bar">
+        <span class="arc-preview-name" id="arc-preview-name"></span>
+        <button class="arc-preview-close" id="arc-preview-close" type="button">
+          <span class="px-icon px-external-link"></span> Close
+        </button>
+      </div>
+      <div class="arc-preview-body" id="arc-preview-body"></div>
+    </div>
+  </div>
+</template>

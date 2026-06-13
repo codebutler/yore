@@ -1,0 +1,262 @@
+// js/shell/index.js — createShell: the REPL (§10 of docs/terminal.md). Ties
+// the parser (tryParse → readline's `accept`), the word-expansion + executor,
+// the interactive line editor, and the JS intrinsics together over a byte
+// duplex (input/output) + the kernel. The terminal app wires `input`/`output`
+// to a pty's slave; here they're plain Streams so the whole REPL is headless-
+// testable.
+//
+// The shell IS a process (session leader). It runs the prompt in raw mode via
+// readline; input is routed to the line editor at the prompt and to the
+// foreground command's stdin while one runs (with ^C → SIGINT to the fg group,
+// ^D → EOF on its stdin).
+
+import { initParser, tryParse } from "./parser.js";
+import { exec, makeScope } from "./exec.js";
+import { createReadline } from "./readline.js";
+import { createIntrinsics } from "./intrinsics.js";
+
+const enc = new TextEncoder();
+
+// Applets that take over the whole terminal (raw mode + alt-screen). For these
+// the shell switches its foreground input to byte-for-byte passthrough so
+// keystrokes — arrows (ESC [ A), ESC, `:`, ^C — reach the program intact (#112),
+// and hands them the LIVE window size via ctx.winsize (ioctl TIOCGWINSZ, #119)
+// instead of the COLUMNS/LINES env. Mirrors the ash backend's FULLSCREEN set in
+// sh-session.js.
+const FULLSCREEN = new Set(["vi"]);
+
+/** Adapt a VFS to exec's hook (read whole-file / write+truncate / append /
+ * list). The terminal app passes the real js/vfs; tests pass a MemVfs adapter. */
+function defaultVfsHook(vfs) {
+  return vfs;
+}
+
+/** First-word command-name completion (intrinsics + a provided command list).
+ * Path completion against the async VFS is deferred (readline's `complete` is
+ * synchronous). */
+function makeCompleter(intrinsics, commandNames) {
+  const names = [...new Set([...intrinsics.keys(), ...commandNames])].sort();
+  return (line, cursor) => {
+    const left = line.slice(0, cursor);
+    const frag = /(\S*)$/.exec(left)[1];
+    const start = cursor - frag.length;
+    const isFirstWord = left.slice(0, start).trim() === "";
+    if (!isFirstWord || frag.includes("/")) return { start, end: cursor, candidates: [] };
+    return { start, end: cursor, candidates: names.filter((n) => n.startsWith(frag)) };
+  };
+}
+
+/**
+ * Create a shell over a byte duplex.
+ * @param {{
+ *   input: { onData: (cb: (b: Uint8Array) => void) => () => void },
+ *   output: { write: (b: Uint8Array) => void },
+ *   kernel: object,
+ *   vfs?: object,             // exec's vfs hook (read/write/append/list, async)
+ *   env?: Record<string,string>,
+ *   cwd?: string,
+ *   winsize?: { cols: number, rows: number },
+ *   isExternal?: (name: string) => boolean,
+ *   commandNames?: string[],  // for tab-completion
+ *   history?: string[],
+ * }} opts
+ */
+export async function createShell(opts) {
+  await initParser();
+  const { input, output, kernel, vfs } = opts;
+  const env = opts.env ?? {};
+  const home = env.HOME ?? "/Home";
+  const cwd = opts.cwd ?? home;
+  const winsize = opts.winsize ?? { cols: 80, rows: 24 };
+
+  const scope = makeScope({
+    cwd,
+    vars: {
+      HOME: home,
+      PATH: "/bin",
+      PWD: cwd,
+      USER: env.USER ?? "user",
+      TERM: "xterm-256color",
+      COLUMNS: String(winsize.cols),
+      LINES: String(winsize.rows),
+      ...env,
+    },
+    exported: ["HOME", "PATH", "PWD", "USER", "TERM", "COLUMNS", "LINES", ...Object.keys(env)],
+  });
+
+  const isExternal = opts.isExternal ?? ((n) => Boolean(kernel.hasBuiltin?.(n)));
+  const intrinsics = createIntrinsics({ vfs, isExternal });
+  const homeFn = (user) => (user ? null : scope.vars.HOME);
+  const vfsHook = defaultVfsHook(vfs);
+
+  // Terminal title (OSC 0): the shell sets it the way bash's PS1 does — to the
+  // cwd at the prompt (HOME collapsed to ~) and to the running command's name
+  // while one is foreground. The renderer surfaces it as the tab label. Emitted
+  // only in the interactive loop, so headless runLine() output stays clean.
+  const titleForCwd = (c) =>
+    c === home ? "~" : c.startsWith(home + "/") ? "~" + c.slice(home.length) : c;
+  const setTitle = (t) => output.write(enc.encode(`\x1b]0;${t}\x07`));
+  // OSC 7 reports the cwd as a file URL so the terminal can open a new tab in
+  // the same directory. Emitted with the prompt-title, whenever the cwd changes.
+  let lastCwd = null;
+  const reportCwd = (c) => {
+    if (c === lastCwd) return;
+    lastCwd = c;
+    output.write(enc.encode(`\x1b]7;file://${c.split("/").map(encodeURIComponent).join("/")}\x07`));
+  };
+  // OSC 133 shell-integration marks (FinalTerm/iTerm2): A = a prompt is about
+  // to be drawn, C = the command's output starts, D;<status> = it finished.
+  // The terminal renders them as a prompt-mark gutter (exit status at a
+  // glance) and uses them for jump-to-prompt navigation. Interactive loop
+  // only — headless runLine() output stays clean.
+  const mark = (m) => output.write(enc.encode(`\x1b]133;${m}\x07`));
+
+  // Live winsize getter handed to spawned externals via ctx (#119): reads the
+  // scope vars (kept current by resize() below) so a full-screen TUI's
+  // TIOCGWINSZ shim sees the size NOW, not the launch-time env snapshot.
+  const winsizeNow = () => ({
+    cols: Number(scope.vars.COLUMNS) || 80,
+    rows: Number(scope.vars.LINES) || 24,
+  });
+
+  const history = opts.history ?? [];
+  const rl = createReadline({
+    write: (b) => output.write(b),
+    prompt: () => `${scope.cwd} $ `,
+    ps2: "> ",
+    history,
+    accept: (text) => tryParse(text).status !== "incomplete",
+    complete: makeCompleter(intrinsics, opts.commandNames ?? []),
+  });
+
+  // Run a single command line through parse → exec with the given stdin.
+  async function execLine(text, stdin) {
+    const parsed = tryParse(text);
+    if (parsed.status === "error") {
+      output.write(enc.encode("sh: syntax error\n"));
+      scope.status = 2;
+      return 2;
+    }
+    if (parsed.status !== "ok") return scope.status;
+    const ctx = {
+      scope,
+      kernel,
+      builtins: intrinsics,
+      vfs: vfsHook,
+      home: homeFn,
+      io: { stdin, stdout: output, stderr: output },
+      tty,
+      winsize: winsizeNow,
+    };
+    let status;
+    try {
+      status = await exec(parsed.tree.rootNode, ctx);
+    } catch (e) {
+      output.write(enc.encode(`sh: ${e?.message ?? e}\n`));
+      status = 1;
+    } finally {
+      parsed.tree.delete();
+    }
+    return status;
+  }
+
+  const endedStream = () => {
+    const s = kernel.pipe();
+    s.end();
+    return s;
+  };
+
+  /** Run one command line directly (no tty); resolves with its exit status.
+   * Handy for scripts/tests and `source`-style use. */
+  function runLine(text) {
+    return execLine(text, endedStream());
+  }
+
+  // ── interactive REPL ──────────────────────────────────────────────────
+  let running = true;
+  let atPrompt = true;
+  let cmdStdin = null;
+  let rawForeground = false; // a full-screen TUI (vi) owns the input right now
+
+  // tty controller handed to exec via ctx: exec calls enterForeground(argv)
+  // when it foregrounds an external command; the shell decides (FULLSCREEN)
+  // whether to flip the input router to raw and returns a restore fn.
+  const tty = {
+    // Full-screen TUIs read their size live via ioctl(TIOCGWINSZ) → the
+    // ctx.winsize getter (#119); exec drops COLUMNS/LINES from their env
+    // (BusyBox prefers the env over a successful ioctl, which would pin the
+    // launch-time size and break resize-mid-edit reflow).
+    isFullscreen(argv) {
+      return FULLSCREEN.has(argv[0]);
+    },
+    enterForeground(argv) {
+      if (!FULLSCREEN.has(argv[0])) return undefined;
+      rawForeground = true;
+      return () => {
+        rawForeground = false;
+      };
+    },
+  };
+
+  const offInput = input.onData((bytes) => {
+    if (atPrompt) {
+      rl.feed(bytes);
+      return;
+    }
+    // A full-screen TUI (vi) is foreground: pass the keystrokes through
+    // byte-for-byte in ONE chunk so multi-byte escape sequences (arrow keys)
+    // stay intact, and don't steal ^C/^D — vi handles those itself.
+    if (rawForeground) {
+      cmdStdin?.write(bytes);
+      return;
+    }
+    // A normal foreground command is running: route bytes to its stdin,
+    // intercept ^C (interrupt every running process — v1 is foreground-only, no
+    // jobs) and ^D (EOF on the command's stdin).
+    for (const b of bytes) {
+      if (b === 0x03) for (const p of kernel.list?.() ?? []) p.signal("SIGINT");
+      else if (b === 0x04) cmdStdin?.end();
+      else cmdStdin?.write(Uint8Array.of(b));
+    }
+  });
+
+  const loop = (async () => {
+    for (;;) {
+      atPrompt = true;
+      setTitle(titleForCwd(scope.cwd)); // cwd may have changed via cd last round
+      reportCwd(scope.cwd);
+      mark("A"); // prompt mark — emitted just before rl.read() draws the prompt
+      const line = await rl.read();
+      if (line === null || !running) break; // ^D / stop()
+      atPrompt = false;
+      const name = line.trim().split(/\s+/)[0]; // leading word → title while it runs
+      if (name) setTitle(name);
+      cmdStdin = kernel.pipe();
+      mark("C"); // command output starts
+      const status = await execLine(line, cmdStdin);
+      mark(`D;${status ?? scope.status ?? 0}`); // command finished + exit status
+      cmdStdin = null;
+      if (scope.exitRequested) break;
+    }
+    offInput();
+  })();
+
+  return {
+    scope,
+    history,
+    runLine,
+    done: loop,
+    stop() {
+      running = false;
+    },
+    /** Terminal resized: refresh the exported COLUMNS/LINES, and if a
+     * full-screen TUI (vi) is foreground, wake it with a NUL byte — a no-op
+     * key in every vi mode — so its next refresh() re-queries the size via
+     * the TIOCGWINSZ shim and reflows immediately (#119). */
+    resize(cols, rows) {
+      scope.vars.COLUMNS = String(cols);
+      scope.vars.LINES = String(rows);
+      if (rawForeground) cmdStdin?.write(Uint8Array.of(0));
+    },
+  };
+}

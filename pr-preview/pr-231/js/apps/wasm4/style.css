@@ -67,7 +67,7 @@ cb-body { padding: 0; }
   overflow: hidden;
   transition: filter 0.1s;
 }
-.w4-catalog-tile:hover { filter: brightness(1.15); }
+.w4-catalog-tile:hover { filter: brightness(1.15); background: var(--cart-color, var(--bg-button)); }
 .w4-catalog-tile:active { filter: brightness(0.85); }
 .w4-catalog-tile[hidden] { display: none; }
 .w4-catalog-spacer {

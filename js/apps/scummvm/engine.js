@@ -24,7 +24,12 @@
 
 import { GAMES } from "./games.js";
 import { readVfsTree, writeTree } from "../../wasm-fs/index.js";
-import { adaptShadowCanvas, installCanvasRefocus, routeWindowTitle, dropEngineEventListeners } from "../../wasm-canvas.js";
+import {
+  adaptShadowCanvas,
+  installCanvasRefocus,
+  routeWindowTitle,
+  dropEngineEventListeners,
+} from "../../wasm-canvas.js";
 import { releaseSlot } from "../../emscripten-slot.js";
 
 // VFS folder users drop game data into; mirrored to /vfs in the wasm.

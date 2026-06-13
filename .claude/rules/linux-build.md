@@ -52,6 +52,25 @@ scope the rebuild**. Full spec: `vendor/linux-wasm/SOURCE.md`.
   patches apply all-or-nothing (they overlap in `hvc_wasm.c`; per-patch
   reverse-check misapplies on a patched tree). The musl patches use per-patch
   reverse-check (disjoint files). Keep new patches consistent with their set.
+- **NEVER hand-write a kernel patch's hunk header / context — generate it with
+  `git diff` and verify with `git apply --check`.** `build.sh` applies patches
+  with `git apply`, which is **strict** (zero fuzz, exact context — unlike GNU
+  `patch --fuzz`, which tolerates offset/context drift). Hand-counting `@@`
+  line numbers wastes a ~15-min CI rebuild per guess. The proper loop, runnable
+  locally in a cloud session (the kernel mirror is reachable; only the *LLVM
+  toolchain* needs the cache):
+  ```sh
+  cd $(mktemp -d) && git init -q && git remote add origin \
+    https://github.com/joelseverin/linux.git
+  git fetch --depth 1 --no-tags origin <KERNEL_REF>   # from build.sh
+  git checkout -q FETCH_HEAD
+  for p in <repo>/vendor/linux-wasm/patches/000[1-N]-*.patch; do git apply "$p"; done
+  git add -A && git commit -qm base                   # freeze the patched tree
+  $EDITOR arch/wasm/kernel/<file>.c                   # make the change
+  git diff -- arch/wasm/kernel/<file>.c > <repo>/vendor/linux-wasm/patches/000<N+1>-*.patch
+  ```
+  Then re-apply the new patch on the committed base with `git apply --check` to
+  confirm it lands and the delta is *only* your change before triggering CI.
 - **Never hand-edit `vmlinux.wasm` / `initramfs.cpio.gz`** — the editable
   sources are `patches/`, `pc.config`, `pc-init`. Rebuild, don't patch bytes.
 - New expensive, pinned build outputs (e.g. #139's libc++ sysroot or cross

@@ -21,16 +21,29 @@
   flex: 1 1 auto;
   min-width: 0; /* let the strip scroll instead of pushing out the + button */
 }
+/* cb-tabs' subtle variant draws its own strip-wide bottom border, but that
+   line stops at the + button (the strip is flex:1, the button is its sibling),
+   so the divider looked broken under the button. The .term-tabbar border-bottom
+   is the single full-width divider instead — drop the strip's so they don't
+   double up. Also zero its padding so flat tabs sit flush. */
+.term-tabs[variant="subtle"] {
+  padding: 0;
+  border-bottom: 0;
+}
 
 /* The tabs pull from the theme tokens (like the terminal body, which derives
-   its colors from them in term-theme.js), so they flip with light/dark. */
+   its colors from them in term-theme.js), so they flip with light/dark.
+   border:0 resets cb-tabs' default boxed ::slotted outline — terminal tabs are
+   flat, separated only by a right divider. */
 .term-tabs cb-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 8px 4px 10px;
   color: rgb(var(--c-fg) / 0.55);
+  border: 0;
   border-right: 1px solid rgb(var(--c-fg) / 0.15);
+  margin: 0;
 }
 .term-tabs cb-tab:hover {
   color: rgb(var(--c-fg) / 0.85);
@@ -83,7 +96,6 @@
   width: 30px;
   border: 0;
   border-left: 1px solid rgb(var(--c-fg) / 0.1);
-  border-bottom: 1px solid rgb(var(--c-fg) / 0.15);
   background: transparent;
   color: rgb(var(--c-fg) / 0.6);
   cursor: var(--cursor-pointer);

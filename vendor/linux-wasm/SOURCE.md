@@ -99,6 +99,25 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   aborts, garbage allocator state, std::bad_alloc); BusyBox survived on a
   single meta page. brk now gets zero slack (`end_brk = start_brk`) — a
   clean brk failure flips mallocng to its supported NOMMU mmap fallback.
+- **`patches/0008-wasm-nommu-mprotect-return-success.patch`** (#139 Gate 0.2)
+  — a strong `sys_mprotect` returning 0 on NOMMU (overriding the
+  `COND_SYSCALL(mprotect)` weak stub). Correct POSIX behaviour on NOMMU, and
+  mallocng's `alloc_meta` does call `mprotect(PROT_READ|PROT_WRITE)` on its
+  metadata pages — without this it got `-ENOSYS`.
+- **`patches/0009-wasm-trap-force-fatal-sig.patch`** (#139 Gate 0.2) — a Wasm
+  trap (call_indirect signature mismatch, memory OOB, unreachable) has already
+  unwound the faulting program on the host side before `raise_exception()` runs,
+  so there is no instruction to resume and no way to run a user signal handler
+  and return to the fault. `do_exception()` delivered the trap as a *catchable*
+  `SIGILL`; if the task had a handler installed (LLVM/clang install crash
+  handlers), the kernel tried to build a signal frame on `raise_exception()`'s
+  synthetic stack pointer — not the trapped task's — and faulted out of bounds
+  in `setup_rt_frame`/`signal_setup_done`, killing the *kernel* (surfaced when
+  clang aborts during exit-cleanup: it prints `clang version 18.1.2` then the
+  guest dies). `do_exception()` now calls `force_fatal_sig(SIGILL)` so a Wasm
+  trap is unconditionally fatal (the only correct outcome — the program can't
+  resume), terminating just the task and leaving the kernel/shell alive. Matters
+  for the Nix ladder, where build processes trap/abort routinely.
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
   shells, plus `CONFIG_FILE_LOCKING` (flock/fcntl — sqlite et al; off in the base

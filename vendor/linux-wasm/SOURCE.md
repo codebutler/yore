@@ -119,14 +119,14 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   resume), terminating just the task and leaving the kernel/shell alive. Matters
   for the Nix ladder, where build processes trap/abort routinely.
 - **`patches/0010-wasm-enlarge-user-stack.patch`** (#139 Gate 0.2) — bumps
-  `WASM_STACK_SIZE` from `2*PAGE_SIZE` (8K) to 8 MiB. On NOMMU the user C stack
+  `WASM_STACK_SIZE` from `2*PAGE_SIZE` (8K) to 1 MiB. On NOMMU the user C stack
   is a single up-front mmap with no guard page or growth; 8K was overrun by
   LLVM's deeply-recursive init/parsing, silently corrupting the adjacent heap.
   The corruption only surfaced at `clang` exit cleanup (`llvm_shutdown` →
   `cl::Option` `StringMap` dtor → `free`) as a mallocng integrity abort, or as
   a corrupted-function-pointer "signature mismatch" — layout-sensitive, i.e.
   memory corruption, not a static ABI bug. cbcpp/BusyBox survived only because
-  their call depth stays well under 8K.
+  their call depth stays well under 8K. (8 MiB was tried first but fragmented away the big contiguous block the ~57 MB binary mmap needs.)
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
   shells, plus `CONFIG_FILE_LOCKING` (flock/fcntl — sqlite et al; off in the base

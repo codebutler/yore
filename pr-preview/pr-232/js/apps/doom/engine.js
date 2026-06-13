@@ -17,8 +17,8 @@
 // in-memory FS with doom1.wad before the engine starts.
 
 import { readVfsTree } from "../../wasm-fs/index.js";
+import { routeWindowTitle, dropEngineEventListeners } from "../../wasm-canvas.js";
 import { releaseSlot } from "../../emscripten-slot.js";
-import { dropEngineEventListeners } from "../../wasm-canvas.js";
 
 const SCRIPT_URL = "vendor/doom/doom.js";
 const WAD_URL = "vendor/doom/doom1.wad";
@@ -373,6 +373,9 @@ export async function bootEngine({
 
     await loadClassicScript(SCRIPT_URL);
     patchGlueScreenSize(canvas);
+    // Route SDL_SetWindowTitle to the cb-window titlebar, not the
+    // browser tab (see routeWindowTitle in js/wasm-canvas.js).
+    routeWindowTitle(canvas, { format: (t) => t || "DOOM" });
     await readyPromise;
 
     engineHandle = {

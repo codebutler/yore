@@ -19,7 +19,7 @@
 // truth (re-seeded into the FS on every boot).
 
 import { diffSnapshots, snapshotTree } from "./fs-snapshot.js";
-import { adaptShadowCanvas, dropEngineEventListeners } from "../../wasm-canvas.js";
+import { adaptShadowCanvas, routeWindowTitle, dropEngineEventListeners } from "../../wasm-canvas.js";
 import { releaseSlot } from "../../emscripten-slot.js";
 
 const SCRIPT_URL = "vendor/tic80/tic80.js";
@@ -232,6 +232,9 @@ export async function bootEngine({ canvas, onPersistReady = null, onChanges = nu
     // fractional rects on every resize event is what made the frame
     // spiral smaller on drag-resize.
     adaptShadowCanvas(canvas);
+    // Route SDL_SetWindowTitle to the cb-window titlebar, not the
+    // browser tab (see routeWindowTitle in js/wasm-canvas.js).
+    routeWindowTitle(canvas, { format: (t) => t || "TIC-80" });
     if (g.specialHTMLTargets) {
       // Extra aliases beyond the adapter's "#canvas": the glue's
       // getCanvasElementSize round-trips through the BARE element id

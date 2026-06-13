@@ -20,6 +20,7 @@
 
 import { diffSnapshots, snapshotTree } from "./fs-snapshot.js";
 import { adaptShadowCanvas, routeWindowTitle } from "../../wasm-canvas.js";
+import { releaseSlot } from "../../emscripten-slot.js";
 
 const SCRIPT_URL = "vendor/tic80/tic80.js";
 
@@ -427,6 +428,8 @@ export function shutdownEngine() {
   // assignment. (Globals declared WITH initializers reassign on
   // re-eval and don't need this.)
   /** @type {any} */ (window).calledRun = undefined;
+
+  releaseSlot("tic80");
 }
 
 // Type a console command into the runtime by synthesizing keyboard

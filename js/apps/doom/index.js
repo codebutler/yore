@@ -21,6 +21,8 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountWindow } from "../../app-mount.js";
 import { isMobile } from "../../mobile.js";
 import { loadTemplate } from "../../template-loader.js";
+import { alertDialog } from "../../dialog.js";
+import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
 import * as net from "./net.js";
 
 function doomWin() {
@@ -377,47 +379,66 @@ function renderMatches(ul, matches) {
 
 async function bootEngineWhenReady(mode) {
   if (bootStarted) return;
+  // Only one classic-script SDL engine (DOOM/ScummVM/TIC-80) can run at
+  // a time — they share emscripten's window globals. Claim the slot
+  // synchronously so a concurrent launch is refused, not booted over us.
+  // (see js/emscripten-slot.js)
+  try {
+    acquireSlot("doom", "DOOM");
+  } catch (e) {
+    if (e instanceof EngineBusyError) {
+      await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
+        title: "Can't start DOOM",
+      });
+      return;
+    }
+    throw e;
+  }
+
   bootStarted = true;
   bootMode = mode;
-  stopJoinScan();
-
-  await ensureMounted();
-  const root = doomRoot();
-  const stage = /** @type {HTMLElement | null} */ (root?.querySelector(".doom-stage"));
-  const canvas = /** @type {HTMLCanvasElement | null} */ (root?.querySelector(".doom-canvas"));
-  if (!stage || !canvas) {
-    bootStarted = false;
-    bootMode = null;
-    return;
-  }
-
-  let probe;
+  // Hold the slot only while the engine is actually running; on any
+  // bail-out reset boot state and release. A live engine is released
+  // later by onQuit → shutdownEngine.
+  let running = false;
   try {
-    probe = await fetch("vendor/doom/doom.wasm", { method: "HEAD" });
-  } catch {
-    bootStarted = false;
-    bootMode = null;
-    return;
-  }
-  if (!probe.ok) {
-    bootStarted = false;
-    bootMode = null;
-    return;
-  }
+    stopJoinScan();
 
-  // Mode → chocolate-doom args. The -wss URL is a stub; net.js' polyfill
-  // intercepts WebSocket construction so the actual URL is meaningless.
-  let extraArgs = [];
-  if (mode === "host") extraArgs = ["-server", "-wss", "ws://router/"];
-  if (mode === "join") extraArgs = ["-connect", "1", "-wss", "ws://router/"];
+    await ensureMounted();
+    const root = doomRoot();
+    const stage = /** @type {HTMLElement | null} */ (root?.querySelector(".doom-stage"));
+    const canvas = /** @type {HTMLCanvasElement | null} */ (root?.querySelector(".doom-canvas"));
+    if (!stage || !canvas) return;
 
-  const { bootEngine } = await import("./engine.js");
-  // User WADs from /Home/Games only in single-player — netplay peers
-  // must agree on game data, so MP always boots the shareware WAD.
-  await bootEngine({ canvas, stage, extraArgs, useUserWads: mode === "sp" });
-  stage.setAttribute("data-engine", "ready");
-  // The picker button that fired this still owns focus from the click
-  // event. Once boot is done + the placeholder hides, deliberately pull
-  // focus to the canvas so SDL2 sees the very next keydown.
-  queueMicrotask(() => canvas.focus({ preventScroll: true }));
+    let probe;
+    try {
+      probe = await fetch("vendor/doom/doom.wasm", { method: "HEAD" });
+    } catch {
+      return;
+    }
+    if (!probe.ok) return;
+
+    // Mode → chocolate-doom args. The -wss URL is a stub; net.js' polyfill
+    // intercepts WebSocket construction so the actual URL is meaningless.
+    let extraArgs = [];
+    if (mode === "host") extraArgs = ["-server", "-wss", "ws://router/"];
+    if (mode === "join") extraArgs = ["-connect", "1", "-wss", "ws://router/"];
+
+    const { bootEngine } = await import("./engine.js");
+    // User WADs from /Home/Games only in single-player — netplay peers
+    // must agree on game data, so MP always boots the shareware WAD.
+    await bootEngine({ canvas, stage, extraArgs, useUserWads: mode === "sp" });
+    stage.setAttribute("data-engine", "ready");
+    // The picker button that fired this still owns focus from the click
+    // event. Once boot is done + the placeholder hides, deliberately pull
+    // focus to the canvas so SDL2 sees the very next keydown.
+    queueMicrotask(() => canvas.focus({ preventScroll: true }));
+    running = true;
+  } finally {
+    if (!running) {
+      bootStarted = false;
+      bootMode = null;
+      releaseSlot("doom");
+    }
+  }
 }

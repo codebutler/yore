@@ -12,6 +12,8 @@ import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { isMobile } from "../../mobile.js";
 import { loadTemplate } from "../../template-loader.js";
+import { alertDialog } from "../../dialog.js";
+import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
 
 const styleSheet = importCss(import.meta.url, "./style.css");
 
@@ -46,8 +48,11 @@ export function create() {
     return w;
   }
 
+  // Returns true once an engine is running (freshly booted or already
+  // up), false if boot bailed — the caller uses this to decide whether
+  // to keep or release the emulator slot.
   async function boot() {
-    if (bootStarted) return;
+    if (bootStarted) return true;
     bootStarted = true;
 
     const r = root();
@@ -55,7 +60,7 @@ export function create() {
     const canvas = /** @type {HTMLCanvasElement | null} */ (r?.querySelector(".svm-canvas"));
     if (!stage || !canvas) {
       bootStarted = false;
-      return;
+      return false;
     }
 
     // Vendor probe — show the "not vendored" placeholder instead of a
@@ -69,7 +74,7 @@ export function create() {
     if (!probe?.ok) {
       stage.setAttribute("data-mode", "empty");
       bootStarted = false;
-      return;
+      return false;
     }
 
     // External-size mode: a CSS-sized canvas makes SDL adopt the CSS
@@ -135,18 +140,43 @@ export function create() {
         window.dispatchEvent(new UIEvent("resize"));
       });
       queueMicrotask(() => canvas.focus({ preventScroll: true }));
+      return true;
     } catch (e) {
       console.warn("[scummvm] boot failed:", e);
       stage.setAttribute("data-mode", "error");
       bootStarted = false;
+      return false;
     }
   }
 
   return {
     async show() {
-      await ensureMounted();
-      showWindowGroup(win());
-      boot();
+      // Only one classic-script SDL engine (DOOM/ScummVM/TIC-80) can run
+      // at a time — they share emscripten's window globals. Claim the slot
+      // synchronously here so a concurrent launch is refused, not booted
+      // on top of us. (see js/emscripten-slot.js)
+      try {
+        acquireSlot("scummvm", "ScummVM");
+      } catch (e) {
+        if (e instanceof EngineBusyError) {
+          await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
+            title: "Can't start ScummVM",
+          });
+          return;
+        }
+        throw e;
+      }
+      // Hold the slot only while an engine is actually running: release it
+      // if boot bails (missing canvas, not-vendored, boot error). A live
+      // engine is released later by onQuit → shutdownEngine.
+      let running = false;
+      try {
+        await ensureMounted();
+        showWindowGroup(win());
+        running = await boot();
+      } finally {
+        if (!running) releaseSlot("scummvm");
+      }
     },
     hide() {
       const w = win();

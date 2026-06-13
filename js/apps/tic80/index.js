@@ -24,6 +24,8 @@ import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { stat, write, readBlob } from "../../vfs/index.js";
 import { readVfsTree, ensureVfsDir, createVfsMirror } from "../../wasm-fs/index.js";
+import { alertDialog } from "../../dialog.js";
+import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
 
 // The VFS folder bridged to TIC-80's filesystem.
 const TIC_DIR = "/Home/TIC-80";
@@ -114,66 +116,95 @@ export function create() {
   }
 
   // Boot the runtime into the window (no-op when already running).
+  // Returns the engine instance once running, null if boot bailed.
+  // Owns the emulator slot: only one classic-script SDL engine
+  // (DOOM/ScummVM/TIC-80) can run at a time since they share emscripten's
+  // window globals. Claiming here (not in show()) covers the openFile
+  // reboot path too, which calls boot() directly. (see js/emscripten-slot.js)
   async function boot() {
-    const w = await ensureWindow();
-    showWindowGroup(w);
-    const engine = await import("./engine.js");
-    if (engine.getInstance()) {
-      const c = w.$root?.querySelector(".tic80-canvas");
-      queueMicrotask(() => c?.focus?.({ preventScroll: true }));
-      return engine.getInstance();
+    let acquired = false;
+    try {
+      acquireSlot("tic80", "TIC-80");
+      acquired = true;
+    } catch (e) {
+      if (e instanceof EngineBusyError) {
+        await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
+          title: "Can't start TIC-80",
+        });
+        return null;
+      }
+      throw e;
     }
 
-    const root = w.$root;
-    const stage = root.querySelector(".tic80-stage");
-    const canvas = root.querySelector(".tic80-canvas");
-    if (!stage || !canvas) return null;
-    stage.setAttribute("data-state", "idle");
-
-    await ensureTicDir();
-    // Read the folder up front — onPersistReady is sync-ish inside the
-    // runtime's first syncfs callback, so fetch the bytes beforehand.
-    const seed = await readVfsTree(TIC_DIR);
-
-    mirror?.dispose();
-    mirror = createVfsMirror({
-      vfsDir: TIC_DIR,
-      bridge: lazyBridge,
-      isLive: () => !!bridgeRef.current,
-    });
-
+    // Hold the slot only while an engine is actually running; release it
+    // on any bail-out. A live engine is released later by onQuit →
+    // teardown → shutdownEngine.
+    let running = false;
     try {
-      const inst = await engine.bootEngine({
-        canvas,
-        // IDBFS is hydrated: seed the VFS folder in (VFS is the truth —
-        // overwrite differing bytes, drop mirrored files the VFS no
-        // longer has), then baseline the snapshot and open the inbound
-        // (Filer → FS) half of the mirror.
-        onPersistReady(i) {
-          bridgeRef.current = i.bridge;
-          i.resetSnapshot();
-          const vfsPaths = new Set(seed.map((f) => f.path));
-          for (const rel of i.snapshot.keys()) {
-            if (!vfsPaths.has(rel)) i.bridge.removePath(rel);
-          }
-          for (const f of seed) i.bridge.writeFile(f.path, f.bytes);
-          mirror?.install();
-        },
-        onChanges(changes) {
-          for (const c of changes) mirror?.onChange(c);
-        },
+      const w = await ensureWindow();
+      showWindowGroup(w);
+      const engine = await import("./engine.js");
+      if (engine.getInstance()) {
+        const c = w.$root?.querySelector(".tic80-canvas");
+        queueMicrotask(() => c?.focus?.({ preventScroll: true }));
+        running = true;
+        return engine.getInstance();
+      }
+
+      const root = w.$root;
+      const stage = root.querySelector(".tic80-stage");
+      const canvas = root.querySelector(".tic80-canvas");
+      if (!stage || !canvas) return null;
+      stage.setAttribute("data-state", "idle");
+
+      await ensureTicDir();
+      // Read the folder up front — onPersistReady is sync-ish inside the
+      // runtime's first syncfs callback, so fetch the bytes beforehand.
+      const seed = await readVfsTree(TIC_DIR);
+
+      mirror?.dispose();
+      mirror = createVfsMirror({
+        vfsDir: TIC_DIR,
+        bridge: lazyBridge,
+        isLive: () => !!bridgeRef.current,
       });
-      stage.setAttribute("data-state", "ready");
-      queueMicrotask(() => canvas.focus({ preventScroll: true }));
-      return inst;
-    } catch (err) {
-      console.warn("[tic80] boot failed:", err);
-      stage.setAttribute("data-state", "error");
-      const errEl = root.querySelector('.tic80-overlay[data-when="error"]');
-      const msg = root.querySelector(".tic80-errmsg");
-      if (errEl) errEl.hidden = false;
-      if (msg) msg.textContent = "TIC-80 failed to start: " + (err?.message || err);
-      return null;
+
+      try {
+        const inst = await engine.bootEngine({
+          canvas,
+          // IDBFS is hydrated: seed the VFS folder in (VFS is the truth —
+          // overwrite differing bytes, drop mirrored files the VFS no
+          // longer has), then baseline the snapshot and open the inbound
+          // (Filer → FS) half of the mirror.
+          onPersistReady(i) {
+            bridgeRef.current = i.bridge;
+            i.resetSnapshot();
+            const vfsPaths = new Set(seed.map((f) => f.path));
+            for (const rel of i.snapshot.keys()) {
+              if (!vfsPaths.has(rel)) i.bridge.removePath(rel);
+            }
+            for (const f of seed) i.bridge.writeFile(f.path, f.bytes);
+            mirror?.install();
+          },
+          onChanges(changes) {
+            for (const c of changes) mirror?.onChange(c);
+          },
+        });
+        stage.setAttribute("data-state", "ready");
+        queueMicrotask(() => canvas.focus({ preventScroll: true }));
+        running = true;
+        return inst;
+      } catch (err) {
+        console.warn("[tic80] boot failed:", err);
+        stage.setAttribute("data-state", "error");
+        const errEl = root.querySelector('.tic80-overlay[data-when="error"]');
+        const msg = root.querySelector(".tic80-errmsg");
+        if (errEl) errEl.hidden = false;
+        if (msg) msg.textContent = "TIC-80 failed to start: " + (err?.message || err);
+        return null;
+      }
+    } finally {
+      if (acquired && !running) releaseSlot("tic80");
     }
   }
 

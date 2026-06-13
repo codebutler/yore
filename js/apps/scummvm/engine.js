@@ -25,6 +25,7 @@
 import { GAMES } from "./games.js";
 import { readVfsTree, writeTree } from "../../wasm-fs/index.js";
 import { adaptShadowCanvas, installCanvasRefocus, routeWindowTitle } from "../../wasm-canvas.js";
+import { releaseSlot } from "../../emscripten-slot.js";
 
 // VFS folder users drop game data into; mirrored to /vfs in the wasm.
 const USER_GAMES_DIR = "/Home/Games";
@@ -184,6 +185,7 @@ export function shutdownEngine() {
   }
   engineHandle = null;
   bootPromise = null;
+  releaseSlot("scummvm");
 }
 
 // Fetch one file with byte-granular progress.

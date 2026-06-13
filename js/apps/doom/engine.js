@@ -18,6 +18,7 @@
 
 import { readVfsTree } from "../../wasm-fs/index.js";
 import { routeWindowTitle } from "../../wasm-canvas.js";
+import { releaseSlot } from "../../emscripten-slot.js";
 
 const SCRIPT_URL = "vendor/doom/doom.js";
 const WAD_URL = "vendor/doom/doom1.wad";
@@ -126,6 +127,7 @@ export function shutdownEngine() {
   }
   engineHandle = null;
   bootPromise = null;
+  releaseSlot("doom");
 }
 
 // resumeEngine is no longer needed — every show() that needs the engine

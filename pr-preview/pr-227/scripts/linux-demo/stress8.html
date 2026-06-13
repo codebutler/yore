@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>pc · Linux #118 stress (8 hvc consoles, concurrent fork loops)</title>
+  <script src="../../coi-serviceworker.js"></script>
+</head>
+<body>
+  <script type="module">
+    // #118 repro: ONE kernel, EIGHT hvc consoles. The driver (stress8.mjs)
+    // runs a tight fork loop on all 8 simultaneously and watches for the
+    // "Aiee, killing interrupt handler!" panic.
+    import { createKernelService } from "../../js/linux/kernel-service.js";
+    import { MemVfs } from "../../js/linux/ninep/mem-vfs.js";
+
+    const dec = new TextDecoder();
+    const N = 8;
+    window.__c = Array.from({ length: N }, () => "");
+    window.__err = null;
+    window.__ready = false;
+
+    (async () => {
+      if (!self.crossOriginIsolated) { window.__err = "not crossOriginIsolated (no SAB)"; return; }
+      const kernel = createKernelService({
+        vfs: MemVfs.from({ Home: { "hello.txt": "stress\n" } }),
+      });
+      for (let i = 0; i < N; i++) {
+        const session = await kernel.openConsole();
+        session.onData((b) => { window.__c[i] += dec.decode(b); });
+        window["__send" + i] = (s) => session.write(s);
+      }
+      window.__ready = true;
+    })().catch((e) => { window.__err = String((e && e.stack) || e); });
+  </script>
+</body>
+</html>

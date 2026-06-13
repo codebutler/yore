@@ -1,0 +1,219 @@
+/* Cards — Windows 1.0 Cardfile-style rolodex. Left pane lists card titles; right
+   pane shows the selected card on a "paper-cream" stack against the window
+   background. Theme-aware via the standard rgb(var(--c-*)) tokens so it
+   flips with light/dark mode.
+
+   Adopted into the window's shadow root (the app is isolated) — rules apply
+   directly, no @scope wrapper. */
+
+  .cards-body {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    box-sizing: border-box;
+  }
+
+  /* ── Toolbar ─────────────────────────────────────────────────────── */
+  /* Container layout is from <cb-toolbar>; buttons use .cb-toolbar-btn;
+     input uses .cb-input-flat. This rule just sets app-specific overrides. */
+  .cards-toolbar { gap: 6px; padding: 6px 8px; }
+  /* Jump-to-letter input — narrower than the default cb-input-flat. */
+  .cards-jump { width: 110px; font-size: 15px; }
+
+  /* ── Split ───────────────────────────────────────────────────────── */
+  /* Layout (flex column + overflow + border + accent background) comes
+     from .cb-split / .cb-split-left / .cb-split-right in base.css. We
+     override only the left-pane width and the list's font/padding. */
+  .cards-split { --cb-split-left-w: 180px; }
+
+  /* ── List pane ───────────────────────────────────────────────────── */
+  .cards-list {
+    margin: 0;
+    padding: 4px 0;
+    list-style: none;
+    font-family: 'VT323', monospace;
+    font-size: 16px;
+  }
+
+  .cards-list li {
+    padding: 3px 10px;
+    cursor: var(--cursor-pointer);
+    color: rgb(var(--c-fg) / 0.85);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cards-list li:hover {
+    background: rgb(var(--c-accent) / 0.1);
+  }
+  .cards-list li.is-active {
+    background: rgb(var(--c-accent) / 0.28);
+    color: rgb(var(--c-fg) / 1);
+  }
+  /* .empty-state in base.css owns the placeholder styling. Cards's only
+     override is the hover transparency (list rows have a hover bg). */
+  .cards-list .cards-empty:hover { background: transparent; }
+
+  /* ── Editor pane ─────────────────────────────────────────────────── */
+  /* Layout (flex 1, overflow, min-width) comes from .cb-split-right. */
+  .cards-editor {
+    padding: 14px;
+    background: rgb(var(--c-bg) / 0.4);
+  }
+
+  /* The "paper card". Light mode: a cream tint warmer than window bg.
+     Dark mode: a slate slightly darker than window bg. We approximate
+     both with mixes of bg + a hint of accent + a tiny fg wash, which
+     flips automatically when the theme tokens change. */
+  .cards-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 220px;
+    padding: 12px 14px;
+    box-sizing: border-box;
+    background:
+      linear-gradient(rgb(var(--c-fg) / 0.04), rgb(var(--c-fg) / 0.04)),
+      rgb(var(--c-bg) / 0.95);
+    border: 1px solid rgb(var(--c-accent) / 0.35);
+    border-radius: 6px;
+    box-shadow:
+      0 1px 0 rgb(var(--c-fg) / 0.05),
+      0 4px 12px rgb(0 0 0 / 0.18);
+  }
+
+  .cards-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    border-bottom: 1px dashed rgb(var(--c-accent) / 0.4);
+    padding: 4px 4px 6px;
+  }
+  .cards-title-row:focus-within {
+    border-bottom-color: rgb(var(--c-accent) / 0.8);
+  }
+
+  .cards-online-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: rgb(var(--c-fg) / 0.25);
+    box-shadow: inset 0 0 0 1px rgb(var(--c-fg) / 0.15);
+    flex: 0 0 auto;
+  }
+  .cards-online-dot[data-online="1"] {
+    background: rgb(60 200 100 / 0.95);
+    box-shadow: inset 0 0 0 1px rgb(20 100 50 / 0.5);
+  }
+  .cards-online-dot[data-tracked="0"] { display: none; }
+
+  .cards-title {
+    font-family: 'Bitcount Single Ink', 'VT323', monospace;
+    font-size: 26px;
+    line-height: 1.1;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    color: rgb(var(--c-fg) / 0.95);
+    flex: 1 1 auto;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  .cards-title:focus { outline: none; }
+  .cards-title:disabled { color: rgb(var(--c-fg) / 0.4); }
+
+  .cards-link-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 2px 0;
+    padding: 0 4px;
+  }
+  .cards-link-label {
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    width: 56px;
+    flex: 0 0 56px;
+    color: rgb(var(--c-fg) / 0.6);
+  }
+  .cards-link {
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 2px 4px;
+    border: 1px solid rgb(var(--c-accent) / 0.25);
+    background: rgb(var(--c-bg) / 0.6);
+    color: rgb(var(--c-fg) / 0.9);
+    border-radius: 3px;
+    box-sizing: border-box;
+  }
+  .cards-link:focus {
+    outline: none;
+    border-color: rgb(var(--c-accent) / 0.8);
+  }
+  .cards-link:disabled {
+    color: rgb(var(--c-fg) / 0.4);
+    background: transparent;
+  }
+  .cards-link.invalid {
+    border-color: rgb(220 80 80 / 0.7);
+  }
+
+  .cards-text {
+    font-family: 'VT323', monospace;
+    font-size: 16px;
+    line-height: 1.35;
+    flex: 1 1 auto;
+    width: 100%;
+    margin-top: 6px;
+    padding: 6px 4px;
+    border: none;
+    background: transparent;
+    color: rgb(var(--c-fg) / 0.9);
+    resize: none;
+    box-sizing: border-box;
+  }
+  .cards-text:focus { outline: none; }
+  .cards-text:disabled { color: rgb(var(--c-fg) / 0.4); }
+
+  .cards-actions {
+    /* Layout chrome from .cb-actions in base.css; this only overrides
+       justify so the buttons start-align (instead of end-align). */
+    justify-content: flex-start;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .cards-action {
+    font-family: 'VT323', monospace;
+    font-size: 14px;
+    padding: 3px 10px;
+    border: 1px solid rgb(var(--c-accent) / 0.45);
+    background: rgb(var(--c-bg) / 0.6);
+    color: rgb(var(--c-fg) / 0.9);
+    border-radius: 3px;
+    cursor: var(--cursor-pointer);
+  }
+  .cards-action:hover:not(:disabled) {
+    background: rgb(var(--c-accent) / 0.18);
+  }
+  .cards-action:disabled {
+    color: rgb(var(--c-fg) / 0.35);
+    cursor: var(--cursor-default);
+    border-color: rgb(var(--c-accent) / 0.2);
+  }
+
+  .cards-list-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgb(var(--c-fg) / 0.25);
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  .cards-list-dot[data-online="1"] {
+    background: rgb(60 200 100 / 0.95);
+  }

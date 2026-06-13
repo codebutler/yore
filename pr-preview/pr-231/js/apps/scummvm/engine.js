@@ -24,7 +24,7 @@
 
 import { GAMES } from "./games.js";
 import { readVfsTree, writeTree } from "../../wasm-fs/index.js";
-import { adaptShadowCanvas, installCanvasRefocus } from "../../wasm-canvas.js";
+import { adaptShadowCanvas, installCanvasRefocus, routeWindowTitle } from "../../wasm-canvas.js";
 
 // VFS folder users drop game data into; mirrored to /vfs in the wasm.
 const USER_GAMES_DIR = "/Home/Games";
@@ -337,6 +337,9 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
     // getBoundingClientRect) — shared adapter, see js/wasm-canvas.js.
     // Must run after the glue script (specialHTMLTargets exists then).
     adaptShadowCanvas(canvas);
+    // Route SDL_SetWindowTitle to the cb-window titlebar instead of the
+    // browser tab (see routeWindowTitle in js/wasm-canvas.js).
+    routeWindowTitle(canvas, { format: (t) => t || "ScummVM" });
     await readyPromise;
 
     // No game target → ScummVM's launcher GUI, with the three bundled

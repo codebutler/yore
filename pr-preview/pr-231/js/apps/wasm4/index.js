@@ -26,6 +26,22 @@ let scriptLoadPromise = null;
 
 function loadRuntime() {
   return (scriptLoadPromise ??= new Promise((resolve, reject) => {
+    // Inject wasm4-font into the document so it's available inside shadow roots.
+    // wasm4.css also has an html,body reset we don't want, so fetch and extract
+    // only the @font-face rule.
+    fetch("vendor/wasm4/wasm4.css")
+      .then((r) => r.text())
+      .then((css) => {
+        const match = css.match(/@font-face\{[^}]+\}/);
+        if (match && !document.getElementById("wasm4-font-face")) {
+          const style = document.createElement("style");
+          style.id = "wasm4-font-face";
+          style.textContent = match[0];
+          document.head.appendChild(style);
+        }
+      })
+      .catch(() => {});
+
     const s = document.createElement("script");
     s.src = "vendor/wasm4/wasm4.js";
     s.onload = resolve;

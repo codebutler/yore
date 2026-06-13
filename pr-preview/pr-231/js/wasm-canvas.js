@@ -50,3 +50,53 @@ export function installCanvasRefocus(canvas, { isLive = () => true } = {}) {
   win.addEventListener("pointerdown", refocus, true);
   win.addEventListener("focusin", refocus, true);
 }
+
+// SDL2's emscripten_set_window_title import (SDL_SetWindowTitle, which
+// engines like ScummVM/DOOM call as they switch games/levels) defaults
+// to clobbering the BROWSER tab's document.title — wrong in a
+// desktop-in-a-page, where the window's own titlebar should reflect the
+// engine state instead. Re-point the import at the host cb-window's
+// setTitle. Call AFTER the classic glue <script> loads (the global
+// `wasmImports` import table + `UTF8ToString` decoder exist then) and
+// BEFORE main runs, so the patched function is the one captured into the
+// wasm import object.
+//
+// `format` maps the raw engine title to the displayed title (e.g. to
+// keep an app-name prefix); return a falsy value to ignore an update.
+//
+// The import KEY is build-specific: an unminified glue (DOOM) names it
+// `emscripten_set_window_title`, but a minified one (ScummVM, TIC-80)
+// exposes a two-letter alias (`Te`) — so we locate the entry by its
+// function body (`document.title`) rather than by name. Note this only
+// takes effect if it runs BEFORE the wasm captures its import table at
+// instantiation; call it right after the glue <script> loads.
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {{ format?: (title: string) => string }} [opts]
+ */
+export function routeWindowTitle(canvas, { format = (t) => t } = {}) {
+  const g = /** @type {any} */ (globalThis);
+  const imports = g.wasmImports;
+  if (!imports || typeof g.UTF8ToString !== "function") {
+    console.warn("[wasm-canvas] routeWindowTitle: glue not loaded — title not routed");
+    return;
+  }
+  const canvasRoot = /** @type {any} */ (canvas.getRootNode());
+  const win = (canvasRoot.host || canvas).closest("cb-window");
+  if (!win) return;
+  const route = (ptr) => {
+    const title = format(g.UTF8ToString(ptr));
+    if (title) win.setTitle(title);
+  };
+  let patched = false;
+  for (const key of Object.keys(imports)) {
+    const fn = imports[key];
+    if (typeof fn === "function" && /document\.title/.test(Function.prototype.toString.call(fn))) {
+      imports[key] = route;
+      patched = true;
+    }
+  }
+  if (!patched) {
+    console.warn("[wasm-canvas] routeWindowTitle: set_window_title import not found");
+  }
+}

@@ -1,3 +1,0 @@
-# 2026-06-13: rebuild with patches/0008-wasm-nommu-mprotect-return-success.patch
-# sys_mprotect returns 0 on NOMMU so clang/lld don't bad_alloc on static init
-# (retry 2: use } + blank + asmlinkage context at -115 instead of p->flags at -113)

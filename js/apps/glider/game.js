@@ -500,10 +500,13 @@ function ensureDither(ctx, fg, bg, dark) {
   oc.fillStyle = bg;
   oc.fillRect(0, 0, 8, 8);
   oc.fillStyle = fg;
-  // 50% checker — faithful System 7 wallpaper texture at 1x.
-  for (let y = 0; y < 8; y++) {
-    for (let x = 0; x < 8; x++) {
-      if ((x + y) & 1) oc.fillRect(x, y, 1, 1);
+  // Sparse dot grid — one pixel per 4x4 cell (~6% coverage). A faithful
+  // light System-7 wallpaper texture: enough to read as patterned wall
+  // without drowning the black furniture/hazards/plane drawn over it (a
+  // 50% checker did exactly that — the room looked like solid grey).
+  for (let y = 0; y < 8; y += 4) {
+    for (let x = 0; x < 8; x += 4) {
+      oc.fillRect(x, y, 1, 1);
     }
   }
   ditherPattern = ctx.createPattern(off, "repeat");

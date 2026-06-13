@@ -4,8 +4,9 @@ Extreme Tux Racer, via **TuxRacer.js** — a TypeScript/WebGL2 browser port.
 
 - Upstream: https://github.com/ebbejan/tux-racer-js
 - License: GPL (engine + assets, inherited from Extreme Tux Racer)
-- `tuxracer.js` — Vite library build of the patched `src/main.ts`, exporting
-  `startGame(options)` instead of running eagerly on import.
+- `tuxracer.mjs` — minified Vite library build of the patched `src/main.ts`,
+  exporting `startGame(options)` instead of running eagerly on import. Named
+  `.mjs` and minified to match the other vendored ES bundles.
 - `assets/` — copied verbatim from the upstream `public/assets/` (courses,
   skyboxes, music, sounds, textures, models, items, HUD images).
 
@@ -16,18 +17,19 @@ git clone https://github.com/ebbejan/tux-racer-js.git
 cd tux-racer-js
 # apply the patches below, then:
 npm install
-npm run build          # → dist/tuxracer.js + dist/assets/
-cp dist/tuxracer.js     <repo>/vendor/tuxracer/tuxracer.js
+npm run build          # → dist/tuxracer.mjs + dist/assets/  (vite.config has build.minify enabled)
+cp dist/tuxracer.mjs    <repo>/vendor/tuxracer/tuxracer.mjs
 cp -r dist/assets       <repo>/vendor/tuxracer/assets
 # prepend a ts-nocheck so the project typechecker skips the bundle
-sed -i '1i // @ts-nocheck' <repo>/vendor/tuxracer/tuxracer.js
+sed -i '1i // @ts-nocheck' <repo>/vendor/tuxracer/tuxracer.mjs
 ```
 
 ## Patches (minimal, kept small on purpose)
 
 1. **`vite.config.js`** — switched to a `build.lib` config (ES format, single
-   file `tuxracer.js`, `inlineDynamicImports`) so the output is an importable
-   module rather than an `index.html`-driven app. `base: "./"` kept.
+   file `tuxracer.mjs`, `inlineDynamicImports`, `build.minify` enabled) so the
+   output is a minified, importable module rather than an `index.html`-driven
+   app. `base: "./"` kept.
 
 2. **`src/main.ts`** — the top-level side effects (canvas lookup, RAF loop,
    page-navigation on game-over, URL-param course/env selection) were wrapped

@@ -251,7 +251,6 @@ export const APPS = {
   dosbox: dosboxManifest,
   scummvm: scummvmManifest,
   tic80: tic80Manifest,
-<<<<<<< HEAD
   tuxracer: tuxracerManifest,
   wasm4: wasm4Manifest,
 

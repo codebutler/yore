@@ -1,8 +1,8 @@
 // WASM-4 — the open-source fantasy console (wasm4.org, ISC license).
-// Boots a cart-picker grid; selecting a cartridge loads it into the
-// vendored <wasm4-app> web component (vendor/wasm4/wasm4.js).
-// Cartridge bytes are either fetched from vendor/wasm4/carts/ (bundled)
-// or read from the VFS (user-dropped .wasm files via Filer).
+// Shows a searchable 143-game catalog (vendor/wasm4/catalog.json); clicking
+// a game fetches its .wasm from wasm4.org (CORS-enabled, COEP-safe) and
+// boots it in the vendored <wasm4-app> Lit web component.
+// "Open from Files" loads any .wasm from the VFS instead.
 //
 // Shadow DOM notes:
 //  - <wasm4-app> is a Lit custom element that mounts its own shadow
@@ -20,21 +20,6 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { readBlob } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 
-// Bundled cartridges shipped under vendor/wasm4/carts/.
-// Tile colors drawn from the WASM-4 default 16-color palette.
-const BUNDLED_CARTS = [
-  { id: "watris", label: "Watris", desc: "Tetris-like puzzle game", color: "#3b5dc9" },
-  { id: "pong", label: "Pong", desc: "Classic two-paddle game", color: "#257179" },
-  { id: "snake", label: "Snake", desc: "Collect and grow", color: "#38b764" },
-  { id: "dodgeball", label: "Dodgeball", desc: "Dodge the ball", color: "#b13e53" },
-  {
-    id: "the-romans-are-coming",
-    label: "The Romans Are Coming",
-    desc: "Banner placement strategy",
-    color: "#5d275d",
-  },
-];
-
 // wasm4.js is a classic IIFE loaded once into the page; loading twice
 // would re-register the custom element and throw.
 let scriptLoadPromise = null;
@@ -47,6 +32,14 @@ function loadRuntime() {
     s.onerror = () => reject(new Error("Could not load vendor/wasm4/wasm4.js"));
     document.head.appendChild(s);
   }));
+}
+
+// Bundled catalog JSON (same-origin, available offline).
+let catalogPromise = null;
+function loadCatalog() {
+  return (catalogPromise ??= fetch("vendor/wasm4/catalog.json")
+    .then((r) => r.json())
+    .catch(() => []));
 }
 
 export function create() {
@@ -72,46 +65,67 @@ export function create() {
       setup(w, r) {
         root = r;
 
-        // Build picker grid from BUNDLED_CARTS
-        const grid = r.querySelector(".w4-cart-grid");
-        for (const cart of BUNDLED_CARTS) {
-          const tile = document.createElement("button");
-          tile.className = "w4-cart-tile";
-          tile.style.setProperty("--cart-color", cart.color);
-          tile.innerHTML =
-            `<span class="w4-cart-name">${cart.label}</span>` +
-            `<span class="w4-cart-desc">${cart.desc}</span>`;
-          tile.addEventListener("click", () => launchBundledCart(r, cart));
-          grid.appendChild(tile);
-        }
+        // Search input filters the catalog list
+        const searchEl = r.querySelector(".w4-search");
+        searchEl?.addEventListener("input", () => filterCatalog(r, searchEl.value));
 
-        // "Open from Files" — reads a .wasm file from the VFS
+        // "Open from Files" — loads a .wasm from the VFS
         r.querySelector(".w4-open-btn")?.addEventListener("click", async () => {
           const entry = await pickPath({ title: "Open WASM-4 Cart" });
           if (!entry) return;
           launchVfsCart(r, entry);
         });
 
-        // Back-to-launcher button (shown on hover over the player)
+        // Back-to-launcher and error-back buttons
         r.querySelector(".w4-back-btn")?.addEventListener("click", () => stopCart(r));
-
-        // Error overlay: back button
         r.querySelector(".w4-err-back-btn")?.addEventListener("click", () => stopCart(r));
+
+        // Populate catalog asynchronously
+        populateCatalog(r);
       },
     });
   }
 
+  // ── Catalog population ────────────────────────────────────────────
+  async function populateCatalog(r) {
+    const catalog = await loadCatalog();
+    const grid = r.querySelector(".w4-catalog-grid");
+    if (!grid || !catalog.length) return;
+
+    for (const game of catalog) {
+      const tile = document.createElement("button");
+      tile.className = "w4-catalog-tile";
+      tile.dataset.label = game.label.toLowerCase();
+      tile.textContent = game.label;
+      tile.addEventListener("click", () => launchOnlineCart(r, game));
+      grid.appendChild(tile);
+    }
+  }
+
+  function filterCatalog(r, query) {
+    const q = query.toLowerCase().trim();
+    const tiles = r.querySelectorAll(".w4-catalog-tile");
+    for (const tile of tiles) {
+      tile.hidden = q ? !tile.dataset.label.includes(q) : false;
+    }
+  }
+
   // ── Cart loading ──────────────────────────────────────────────────
-  async function launchBundledCart(r, cart) {
+  async function launchOnlineCart(r, game) {
     setState(r, "loading");
+    r.querySelector(".w4-loading-msg").textContent = `Downloading ${game.label}…`;
     try {
-      const res = await fetch(`vendor/wasm4/carts/${cart.id}.wasm`);
-      if (!res.ok) throw new Error(`HTTP ${res.status} for ${cart.id}.wasm`);
+      const url = `https://wasm4.org/carts/${game.slug}.wasm`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
-      await startCart(r, bytes, `wasm4-${cart.id}`);
+      await startCart(r, bytes, `wasm4-${game.slug}`);
     } catch (err) {
-      console.error("[wasm4] cart load failed", err);
-      showError(r, err.message);
+      console.error("[wasm4] online cart load failed", err);
+      showError(r, `Could not load "${game.label}": ${err.message}`);
+    } finally {
+      const msgEl = r.querySelector(".w4-loading-msg");
+      if (msgEl) msgEl.textContent = "Loading…";
     }
   }
 
@@ -129,7 +143,7 @@ export function create() {
   }
 
   async function startCart(r, bytes, diskName) {
-    // Load the runtime bundle (idempotent — only happens once)
+    // Load the runtime bundle (idempotent — only happens once per page load)
     await loadRuntime();
     await customElements.whenDefined("wasm4-app");
 

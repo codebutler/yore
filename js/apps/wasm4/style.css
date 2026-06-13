@@ -1,4 +1,4 @@
-/* WASM-4 — cartridge launcher + 160×160 game player.
+/* WASM-4 — searchable 143-game catalog launcher + 160×160 game player.
    Shadow-root scoped: bare selectors, no @scope wrapper. */
 
 cb-body { padding: 0; }
@@ -28,65 +28,58 @@ cb-body { padding: 0; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-bottom: 1px solid rgb(var(--c-fg) / 0.1);
   flex-shrink: 0;
 }
 .w4-logo {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 .w4-header-label {
-  font-size: 16px;
+  font-size: 14px;
   letter-spacing: 0.06em;
-  opacity: 0.8;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+.w4-search {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  padding: 2px 6px;
+  background: var(--bg-input);
+  border: 1px solid rgb(var(--c-fg) / 0.2);
+  color: inherit;
 }
 
-.w4-cart-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 8px;
-  padding: 10px;
+/* Catalog grid: compact rows — just name text, no tall tiles */
+.w4-catalog-grid {
   flex: 1;
   overflow-y: auto;
-  align-content: start;
+  padding: 4px 0;
 }
 
-.w4-cart-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-end;
-  min-height: 90px;
-  padding: 8px 10px;
-  background: var(--cart-color, var(--bg-button));
-  border: 2px solid rgb(0 0 0 / 0.15);
-  cursor: var(--cursor-pointer);
-  color: #f4f4f4;
-  gap: 2px;
+.w4-catalog-tile {
+  display: block;
+  width: 100%;
   text-align: left;
-  transition: border-color 0.1s, filter 0.1s;
+  padding: 5px 12px;
+  font-size: 13px;
+  cursor: var(--cursor-pointer);
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.05);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: transparent;
+  color: inherit;
 }
-.w4-cart-tile:hover {
-  border-color: rgb(255 255 255 / 0.4);
-  filter: brightness(1.1);
-}
-.w4-cart-tile:active { filter: brightness(0.9); }
-.w4-cart-name {
-  font-size: 15px;
-  font-weight: bold;
-  line-height: 1.2;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
-}
-.w4-cart-desc {
-  font-size: 11px;
-  opacity: 0.75;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
-  line-height: 1.3;
-}
+.w4-catalog-tile:hover { background: rgb(var(--c-fg) / 0.07); }
+.w4-catalog-tile:active { background: rgb(var(--c-fg) / 0.14); }
+.w4-catalog-tile[hidden] { display: none; }
 
 .w4-picker-footer {
-  padding: 8px 10px;
+  padding: 6px 10px;
   border-top: 1px solid rgb(var(--c-fg) / 0.1);
   flex-shrink: 0;
 }
@@ -95,9 +88,11 @@ cb-body { padding: 0; }
   align-items: center;
   gap: 6px;
   cursor: var(--cursor-pointer);
-  font-size: 13px;
-  padding: 4px 8px;
+  font-size: 12px;
+  padding: 3px 6px;
+  opacity: 0.7;
 }
+.w4-open-btn:hover { opacity: 1; }
 
 /* ── Player ──────────────────────────────────────────────────────── */
 .w4-player {
@@ -114,7 +109,6 @@ cb-body { padding: 0; }
    After the vmin→% patch, its internal .content is 100% of the host. */
 wasm4-app {
   display: block;
-  /* Square aspect: take the smaller of available w/h */
   width: min(100%, 100vh);
   height: min(100%, 100vh);
   max-width: 100%;

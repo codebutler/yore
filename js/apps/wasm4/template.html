@@ -2,19 +2,20 @@
   <!-- data-state: "picker" | "loading" | "playing" | "error" -->
   <div class="w4-stage" data-state="picker">
 
-    <!-- ── Picker: bundled cartridge grid + open-from-files ───────── -->
+    <!-- ── Picker: searchable online catalog ─────────────────────── -->
     <div class="w4-picker">
       <div class="w4-picker-header">
         <span class="px-icon px-wasm4 w4-logo"></span>
         <span class="w4-header-label">WASM-4</span>
+        <input class="w4-search" type="search" placeholder="Search 143 games…" aria-label="Search games">
       </div>
-      <div class="w4-cart-grid">
-        <!-- Populated by index.js -->
+      <div class="w4-catalog-grid">
+        <!-- Populated by index.js from vendor/wasm4/catalog.json -->
       </div>
       <div class="w4-picker-footer">
         <button class="w4-open-btn">
           <span class="px-icon px-folder"></span>
-          Open from Files…
+          Open .wasm from Files…
         </button>
       </div>
     </div>

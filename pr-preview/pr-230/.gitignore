@@ -1,0 +1,31 @@
+.DS_Store
+.playwright-mcp/
+test-results/
+.claude/*
+!.claude/settings.json
+!.claude/rules/
+!.claude/hooks/
+player-*.png
+smoke-*.png
+verify-*.png
+
+# Dev-tooling deps (oxlint/oxfmt/typescript) for `bun run lint|format|typecheck`.
+# Installed from the root package.json; the site itself still has no build step.
+/node_modules/
+
+# vendor/build.sh installs into vendor/node_modules — the bundled
+# outputs (vendor/<name>/<name>.mjs) are checked in, the workspace isn't.
+# vendor/bun.lock is part of that workspace (deps are pinned in
+# vendor/package.json; patches apply via its patchedDependencies).
+vendor/node_modules/
+vendor/bun.lock
+
+# linux-wasm rebuild workspace (toolchain + kernel/userspace trees).
+vendor/linux-wasm/.build/
+
+# Isolated workspaces for subagent-driven development.
+.worktrees/
+
+# Gate 0.2 (#139): CI extracts the clang-guest release asset here for
+# exec-clang.mjs — the binaries are ~100MB and never committed.
+scripts/linux-demo/guest-clang/

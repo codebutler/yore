@@ -30,7 +30,7 @@
   gap: 6px;
   padding: 4px 8px 4px 10px;
   color: rgb(var(--c-fg) / 0.55);
-  border-right: 1px solid rgb(var(--c-fg) / 0.1);
+  border-right: 1px solid rgb(var(--c-fg) / 0.15);
 }
 .term-tabs cb-tab:hover {
   color: rgb(var(--c-fg) / 0.85);
@@ -83,6 +83,7 @@
   width: 30px;
   border: 0;
   border-left: 1px solid rgb(var(--c-fg) / 0.1);
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.15);
   background: transparent;
   color: rgb(var(--c-fg) / 0.6);
   cursor: var(--cursor-pointer);

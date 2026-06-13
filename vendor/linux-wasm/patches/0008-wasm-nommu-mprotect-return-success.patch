@@ -23,7 +23,7 @@ because the kernel never had page-table enforcement to offer.
 
 --- a/arch/wasm/kernel/process.c
 +++ b/arch/wasm/kernel/process.c
-@@ -116,4 +116,17 @@
+@@ -113,4 +113,17 @@
  	p->flags |= PF_NO_SETAFFINITY;
  	return set_cpus_allowed_ptr(p, cpumask_of(0));
  }

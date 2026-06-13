@@ -17,7 +17,7 @@
 // in-memory FS with doom1.wad before the engine starts.
 
 import { readVfsTree } from "../../wasm-fs/index.js";
-import { routeWindowTitle } from "../../wasm-canvas.js";
+import { routeWindowTitle, dropEngineEventListeners } from "../../wasm-canvas.js";
 import { releaseSlot } from "../../emscripten-slot.js";
 
 const SCRIPT_URL = "vendor/doom/doom.js";
@@ -108,8 +108,8 @@ export function shutdownEngine() {
 
   // SDL2's input listeners are attached to canvas + window. Replacing
   // the canvas with a clone drops the canvas-side ones; the window-side
-  // ones leak but they fire on bookkeeping that's about to be gone
-  // anyway (the wasm Instance becomes unreachable).
+  // ones are dropped below by dropEngineEventListeners (they DON'T leak
+  // harmlessly — see js/wasm-canvas.js).
   if (engineHandle.canvas?.parentNode) {
     const clone = engineHandle.canvas.cloneNode(false);
     engineHandle.canvas.parentNode.replaceChild(clone, engineHandle.canvas);
@@ -119,6 +119,9 @@ export function shutdownEngine() {
   loadedScript = null;
 
   if (window.Module === m) {
+    // Drop the leaked window/document SDL listeners before another engine
+    // reuses these globals (see js/wasm-canvas.js).
+    dropEngineEventListeners();
     try {
       delete window.Module;
     } catch {

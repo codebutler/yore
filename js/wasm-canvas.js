@@ -98,5 +98,23 @@ export function routeWindowTitle(canvas, { format = (t) => t } = {}) {
   }
   if (!patched) {
     console.warn("[wasm-canvas] routeWindowTitle: set_window_title import not found");
+
+// Detach the SDL2/emscripten event listeners the running engine
+// registered on window/document/canvas. The glue tracks them in its
+// global `JSEvents` table and would normally flush them at process exit
+// (`JSEvents.removeAllEventListeners` is pushed onto `__ATEXIT__`), but
+// these engines never exit cleanly — we tear them down externally — so
+// the window/document listeners leak (cloning the canvas only drops the
+// canvas-side ones). A leaked listener keeps firing after teardown; once
+// the NEXT classic-script engine reuses the shared globals, it calls the
+// dead engine's funcref index against the new engine's wasm table →
+// "WebAssembly.Table.get(): invalid address …". Call this from
+// shutdownEngine while the engine still owns the globals (i.e. inside the
+// `window.Module === m` guard, before Module is dropped).
+export function dropEngineEventListeners() {
+  try {
+    /** @type {any} */ (globalThis).JSEvents?.removeAllEventListeners?.();
+  } catch (e) {
+    console.warn("[wasm-canvas] removeAllEventListeners failed:", e);
   }
 }

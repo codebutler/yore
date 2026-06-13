@@ -19,7 +19,7 @@
 // truth (re-seeded into the FS on every boot).
 
 import { diffSnapshots, snapshotTree } from "./fs-snapshot.js";
-import { adaptShadowCanvas, routeWindowTitle } from "../../wasm-canvas.js";
+import { adaptShadowCanvas, routeWindowTitle, dropEngineEventListeners } from "../../wasm-canvas.js";
 import { releaseSlot } from "../../emscripten-slot.js";
 
 const SCRIPT_URL = "vendor/tic80/tic80.js";
@@ -408,6 +408,9 @@ export function shutdownEngine() {
   loadedScript = null;
 
   if (window.Module === m) {
+    // Drop the leaked window/document SDL listeners before another engine
+    // reuses these globals (see js/wasm-canvas.js).
+    dropEngineEventListeners();
     // Gate the glue's callUserCallback so stale Browser.safeSetTimeout
     // timers firing after teardown no-op instead of throwing
     // "Module is not defined" (see .claude/rules — classic-script

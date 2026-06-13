@@ -51,7 +51,7 @@ export function create() {
   function ensureWindow() {
     return mountWindow({
       app: "tuxracer",
-      title: "Extreme Tux Racer",
+      title: "Tux Racer",
       singleton: true,
       width: 800,
       height: 600,
@@ -89,7 +89,7 @@ export function create() {
 
     installIdShim(root);
     try {
-      const { startGame } = await import("../../../vendor/tuxracer/tuxracer.js");
+      const { startGame } = await import("../../../vendor/tuxracer/tuxracer.mjs");
       gameHandle = await startGame({ assetBase: "vendor/tuxracer/" });
       if (overlay) overlay.hidden = true;
     } catch (err) {

@@ -4,11 +4,11 @@
 // boot stays cheap.
 
 export const manifest = {
-  label: "Extreme Tux Racer",
+  label: "Tux Racer",
   kind: "app",
   category: "game",
   icon: "px-flag",
-  description: "Extreme Tux Racer — race a penguin down icy mountain slopes.",
+  description: "Tux Racer — race a penguin down icy mountain slopes.",
   keywords: ["tux", "racer", "racing", "penguin", "ski", "snow", "downhill", "game"],
   module: () => import("./index.js"),
 };

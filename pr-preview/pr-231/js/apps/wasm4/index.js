@@ -69,8 +69,9 @@ export function create() {
         const searchEl = r.querySelector(".w4-search");
         searchEl?.addEventListener("input", () => filterCatalog(r, searchEl.value));
 
-        // "Open from Files" — loads a .wasm from the VFS
-        r.querySelector(".w4-open-btn")?.addEventListener("click", async () => {
+        // Toolbar "Open from Files" — loads a .wasm from the VFS
+        r.querySelector(".w4-toolbar")?.addEventListener("toolbar-action", async (e) => {
+          if (e.detail.act !== "open") return;
           const entry = await pickPath({ title: "Open WASM-4 Cart" });
           if (!entry) return;
           launchVfsCart(r, entry);
@@ -112,13 +113,19 @@ export function create() {
       tile.dataset.label = game.label.toLowerCase();
       tile.style.setProperty("--cart-color", CART_COLORS[i % CART_COLORS.length]);
 
+      const thumb = document.createElement("span");
+      thumb.className = "w4-tile-thumb";
       const img = document.createElement("img");
-      img.className = "w4-tile-thumb";
-      img.src = `https://wasm4.org/img/carts/${game.slug}.png`;
+      img.src = `https://wasm4.org/carts/${game.slug}.png`;
       img.alt = "";
       img.loading = "lazy";
+      // wasm4.org sends ACAO:* but no CORP header; under COEP require-corp a
+      // plain <img> is blocked, so load it in CORS mode via crossOrigin.
       img.crossOrigin = "anonymous";
-      tile.appendChild(img);
+      // Drop the <img> if the screenshot 404s; the colored thumb box remains.
+      img.addEventListener("error", () => img.remove());
+      thumb.appendChild(img);
+      tile.appendChild(thumb);
 
       const label = document.createElement("span");
       label.className = "w4-tile-label";

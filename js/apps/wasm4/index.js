@@ -135,6 +135,14 @@ export function create() {
       tile.addEventListener("click", () => launchOnlineCart(r, game));
       grid.appendChild(tile);
     }
+
+    // Invisible spacers absorb flex-grow on the last row so those tiles
+    // keep the same width as the rest instead of stretching.
+    for (let i = 0; i < 8; i++) {
+      const spacer = document.createElement("div");
+      spacer.className = "w4-catalog-spacer";
+      grid.appendChild(spacer);
+    }
   }
 
   function filterCatalog(r, query) {

@@ -36,25 +36,29 @@ cb-body { padding: 0; }
 }
 .w4-open-btn { flex-shrink: 0; white-space: nowrap; }
 
-/* Catalog grid: CSS grid with auto-fill columns.
-   aspect-ratio: 1 on the grid ITEM (not a child) lets the browser
-   resolve the column width first, then derive the row height from it —
-   no circular dependency. A percentage-based child (width:100% +
-   aspect-ratio) collapses auto rows because % sizing is circular during
-   intrinsic track sizing; the grid-item approach avoids that entirely. */
+/* Catalog grid: flex-wrap tiles that grow to fill each row.
+   Square thumb + a solid title bar below. Flexbox (not CSS grid) is the
+   reliable primitive here: a grid 1fr column collapses the auto row
+   because the thumb's aspect-ratio-derived height counts as zero during
+   intrinsic track sizing; in flex the tile width resolves on the main
+   axis first, so the thumb's square height resolves cleanly on the
+   cross axis. Invisible spacers keep the last row from stretching. */
 .w4-catalog-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 8px;
   flex: 1;
   overflow-y: auto;
-  align-content: start;
+  align-content: flex-start;
 }
 
 .w4-catalog-tile {
-  position: relative;
-  aspect-ratio: 1;
+  flex: 1 1 104px;
+  min-width: 104px;
+  max-width: 168px;
+  display: flex;
+  flex-direction: column;
   padding: 0;
   cursor: var(--cursor-pointer);
   background: var(--cart-color, var(--bg-button));
@@ -66,11 +70,19 @@ cb-body { padding: 0; }
 .w4-catalog-tile:hover { filter: brightness(1.15); }
 .w4-catalog-tile:active { filter: brightness(0.85); }
 .w4-catalog-tile[hidden] { display: none; }
+.w4-catalog-spacer {
+  flex: 1 1 104px;
+  max-width: 168px;
+  height: 0;
+  pointer-events: none;
+}
 
 .w4-tile-thumb {
   display: block;
   width: 100%;
-  height: 100%;
+  aspect-ratio: 1;
+  line-height: 0;
+  background: rgb(0 0 0 / 0.18);
 }
 .w4-tile-thumb img {
   display: block;
@@ -81,20 +93,16 @@ cb-body { padding: 0; }
   image-rendering: crisp-edges;
 }
 
-/* Label overlays the bottom of the thumbnail */
+/* Solid cart-color title bar below the thumbnail */
 .w4-tile-label {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 14px 7px 5px;
+  display: block;
+  padding: 4px 7px;
   font-size: 11px;
-  background: linear-gradient(transparent, rgb(0 0 0 / 0.65));
   text-align: left;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
 }
 
 /* ── Player ──────────────────────────────────────────────────────── */

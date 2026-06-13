@@ -271,7 +271,19 @@ export async function openFiler(path = "/") {
     // Move events whose subject is the current folder are handled by
     // followById above; skip them here.
     if (evt.kind === "move" && evt.id === win._filerCurrentId) return;
-    refresh(win, current);
+    // A change in/around the current folder only affects the listing. The
+    // rest of the body is path-derived and the path hasn't changed: the
+    // toolbar, path bar, and divider are static, and the tree sidebar
+    // refreshes itself off its own VFS subscription (tree-sidebar.js). So
+    // re-list just the folder view in place rather than tearing down and
+    // rebuilding the whole body — a full rebuild rips out stateful chrome
+    // mid-interaction (e.g. an in-flight splitter drag, see #227) and walks
+    // the VFS more than needed. The folder view preserves selection and
+    // updates the status count via its own onListChange. Fall back to a
+    // full refresh only if the view handle isn't ready yet.
+    const view = /** @type {any} */ (win)._filerView;
+    if (view?.refresh) view.refresh();
+    else refresh(win, current);
   });
 
   const obs = new MutationObserver(() => {

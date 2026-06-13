@@ -53,18 +53,23 @@ cb-body { padding: 0; }
   color: inherit;
 }
 
-/* Catalog grid: colored tiles in a wrapping grid */
+/* Catalog grid: fixed-width colored tiles, flex-wrapped.
+   Fixed width (not 1fr) keeps the tile width definite so the square
+   thumb's aspect-ratio resolves to real height — a %-width column
+   collapses the row (grid/flex treat the derived height as zero). */
 .w4-catalog-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 8px;
   flex: 1;
   overflow-y: auto;
-  align-content: start;
+  align-content: flex-start;
 }
 
 .w4-catalog-tile {
+  flex: 0 0 104px;
+  width: 104px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -83,15 +88,22 @@ cb-body { padding: 0; }
 .w4-catalog-tile:active { filter: brightness(0.85); }
 .w4-catalog-tile[hidden] { display: none; }
 
+/* Square thumb: tile width is definite (104px), so aspect-ratio
+   resolves to a real 104px height. */
 .w4-tile-thumb {
   display: block;
   width: 100%;
   aspect-ratio: 1;
+  background: rgb(0 0 0 / 0.18);
+}
+.w4-tile-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
-.w4-tile-thumb[src=""] { display: none; }
 
 .w4-tile-label {
   display: block;

@@ -1,0 +1,1 @@
+# rebuild vmlinux.wasm with patch 0010 at 1MiB user stack (#139)

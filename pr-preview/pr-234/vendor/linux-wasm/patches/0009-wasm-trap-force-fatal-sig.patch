@@ -1,0 +1,23 @@
+diff --git a/arch/wasm/kernel/traps.c b/arch/wasm/kernel/traps.c
+index 85d75544c..dcb7f2ec4 100644
+--- a/arch/wasm/kernel/traps.c
++++ b/arch/wasm/kernel/traps.c
+@@ -179,7 +179,17 @@ static void do_exception(struct pt_regs *regs)
+ 	 */
+ 	if (user_mode(regs)) {
+ 		irqentry_enter_from_user_mode(regs);
+-		force_sig_fault(SIGILL, ILL_ILLOPC, (void __user *)0U);
++		/*
++		 * A Wasm trap has already unwound the faulting program's stack
++		 * on the host side, so there is no instruction to resume and no
++		 * way to run a user signal handler and return to the fault.
++		 * Delivering the signal to a handler here makes the kernel set
++		 * up a signal frame on a stack pointer that is no longer the
++		 * trapped task's (raise_exception() runs on a synthetic frame),
++		 * which faults out of bounds (#139). Force the default fatal
++		 * action so the task is simply terminated instead.
++		 */
++		force_fatal_sig(SIGILL);
+ 		irqentry_exit_to_user_mode(regs);
+ 	} else {
+ 		irqentry_state_t state = irqentry_nmi_enter(regs);

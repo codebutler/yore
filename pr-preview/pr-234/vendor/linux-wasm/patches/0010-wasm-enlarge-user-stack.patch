@@ -1,0 +1,22 @@
+diff --git a/fs/binfmt_wasm.c b/fs/binfmt_wasm.c
+index 5c4594b64..79c0152df 100644
+--- a/fs/binfmt_wasm.c
++++ b/fs/binfmt_wasm.c
+@@ -20,7 +20,16 @@
+ #include <linux/uaccess.h>
+ #include <linux/vmalloc.h>
+ 
+-#define WASM_STACK_SIZE		(2UL * PAGE_SIZE)
++/*
++ * NOMMU has no demand-paged or guard-paged stack: this whole region is one
++ * up-front mmap and the program's C stack grows down into it with no overflow
++ * trap. 2*PAGE_SIZE (8K) is far too small — LLVM's deeply-recursive init
++ * overran it and silently corrupted the adjacent heap, surfacing only as a
++ * mallocng free() abort during clang's exit cleanup (#139 Gate 0.2). Use 1 MiB:
++ * ample for clang while still leaving the big contiguous block the ~57 MB
++ * binary's own mmap needs (a larger 8 MiB stack fragmented that away).
++ */
++#define WASM_STACK_SIZE		(1UL * 1024 * 1024)
+ 
+ /*
+  * Userland expects the stack to be page aligned as of now, which allows it to

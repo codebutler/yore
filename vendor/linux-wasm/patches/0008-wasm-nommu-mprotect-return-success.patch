@@ -1,0 +1,44 @@
+wasm: sys_mprotect — return 0 (success) on NOMMU (pc #139 Gate 0.2)
+
+On NOMMU there are no page tables, so mprotect(2) is unenforceable.
+The generic NOMMU path returns ENOSYS via cond_syscall in kernel/sys_ni.c.
+
+That is semantically wrong: POSIX defines mprotect(addr, 0, prot) as a
+no-op that returns 0, and Linux/MMU does the same.  Returning ENOSYS
+instead forces two classes of callers into a bad code path:
+
+  1. LLVM's large-binary static initialisers call mprotect to "commit"
+     a writable region.  On ENOSYS the caller falls back to
+     mmap(NULL, len=0, …) → EINVAL → std::bad_alloc.  This kills every
+     exec of clang/lld; cbcpp is too small to trigger it.
+
+  2. musl mallocng alloc_meta guards the last page of each meta arena
+     with mprotect; it already tolerates ENOSYS (errno check in 1.2.5),
+     but returning 0 is cleaner.
+
+Provide a strong sys_mprotect that returns 0, overriding the weak
+cond_syscall stub in kernel/sys_ni.c.  On a NOMMU kernel every mapping
+is already effectively RW; no guard-page or W^X protection is lost
+because the kernel never had page-table enforcement to offer.
+
+--- a/arch/wasm/kernel/process.c
++++ b/arch/wasm/kernel/process.c
+@@ -116,4 +116,17 @@
+ 	p->flags |= PF_NO_SETAFFINITY;
+ 	return set_cpus_allowed_ptr(p, cpumask_of(0));
+ }
+
++/* NOMMU: there are no page tables so mprotect cannot enforce access
++ * control.  Return success rather than ENOSYS — callers (LLVM static
++ * initialisers, musl alloc_meta guard-page) treat ENOSYS as a hard
++ * error and fall back to mmap(NULL, 0, …) which returns EINVAL and is
++ * converted to std::bad_alloc.  On a page-table-free kernel the
++ * mapping is always readable/writable, so success is both POSIX-
++ * correct and honest.  Overrides cond_syscall(sys_mprotect) in
++ * kernel/sys_ni.c. */
++asmlinkage long sys_mprotect(unsigned long start, size_t len,
++			     unsigned long prot)
++{
++	return 0;
++}
++

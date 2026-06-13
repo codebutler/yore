@@ -55,6 +55,7 @@ cb-body { padding: 0; }
 .w4-catalog-tile {
   position: relative;
   aspect-ratio: 1;
+  padding: 0;
   cursor: var(--cursor-pointer);
   background: var(--cart-color, var(--bg-button));
   color: #f4f4f4;

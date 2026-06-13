@@ -161,6 +161,7 @@ export function create() {
         if (e instanceof EngineBusyError) {
           await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
             title: "Can't start ScummVM",
+            parent: null, // centered screen modal, not a sheet on the running emulator
           });
           return;
         }

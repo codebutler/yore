@@ -121,6 +121,9 @@ cb-tree.cb-filer-tree::-webkit-scrollbar-button:horizontal:end:increment {
 .cb-filer-sidebar-divider.is-dragging {
   background: rgb(var(--c-accent) / 0.6);
 }
+/* Element+class outweighs the UA [hidden] rule, so the collapsed divider
+   needs its own rule — same as .cb-filer-sidebar[hidden] above. */
+.cb-filer-sidebar-divider[hidden] { display: none; }
 
 /* Find button in the toolbar — matches the view-toggle button density,
    without the segmented frame. Active state mirrors sidebar-toggle. */

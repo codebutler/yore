@@ -168,6 +168,13 @@ export async function renderFiler(path, navigate, opts = {}) {
   status.className = "cb-filer-status";
   /** @type {HTMLButtonElement | null} */
   let sidebarBtn = null;
+  // Forward-declared so the toggle handler can collapse the resize divider
+  // along with the sidebar (the divider is built further down, once the
+  // folder view exists). Without this a hidden sidebar leaves an orphaned
+  // 1px divider — plus its invisible grab strip — floating at the body's
+  // left edge.
+  /** @type {HTMLDivElement | null} */
+  let divider = null;
   if (treeEl && aside) {
     const sideAside = aside;
     let visible = getSidebarVisible();
@@ -188,6 +195,7 @@ export async function renderFiler(path, navigate, opts = {}) {
       visible = !visible;
       setSidebarVisible(visible);
       sideAside.hidden = !visible;
+      if (divider) divider.hidden = !visible;
       sidebarBtn?.classList.toggle("is-active", visible);
       sidebarBtn?.setAttribute("aria-pressed", visible ? "true" : "false");
       tooltip(sidebarBtn, label());
@@ -233,9 +241,11 @@ export async function renderFiler(path, navigate, opts = {}) {
   bodyRow.className = "cb-filer-body";
   if (aside) {
     bodyRow.appendChild(aside);
-    // Draggable divider between the tree sidebar and folder view
-    const divider = document.createElement("div");
+    // Draggable divider between the tree sidebar and folder view. Mirrors
+    // the sidebar's collapsed state so it never lingers without a sidebar.
+    divider = document.createElement("div");
     divider.className = "cb-filer-sidebar-divider";
+    divider.hidden = aside.hidden;
     bodyRow.appendChild(divider);
     // Wire the splitter with localStorage persistence
     wireSplitter(divider, {

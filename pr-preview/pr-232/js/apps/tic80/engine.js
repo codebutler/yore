@@ -19,7 +19,11 @@
 // truth (re-seeded into the FS on every boot).
 
 import { diffSnapshots, snapshotTree } from "./fs-snapshot.js";
-import { adaptShadowCanvas, routeWindowTitle, dropEngineEventListeners } from "../../wasm-canvas.js";
+import {
+  adaptShadowCanvas,
+  routeWindowTitle,
+  dropEngineEventListeners,
+} from "../../wasm-canvas.js";
 import { releaseSlot } from "../../emscripten-slot.js";
 
 const SCRIPT_URL = "vendor/tic80/tic80.js";

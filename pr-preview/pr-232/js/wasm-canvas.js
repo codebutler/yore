@@ -98,6 +98,8 @@ export function routeWindowTitle(canvas, { format = (t) => t } = {}) {
   }
   if (!patched) {
     console.warn("[wasm-canvas] routeWindowTitle: set_window_title import not found");
+  }
+}
 
 // Detach the SDL2/emscripten event listeners the running engine
 // registered on window/document/canvas. The glue tracks them in its

@@ -110,14 +110,25 @@ export async function bootLinux(opts) {
   }
 
   // 9P transport: ring + server, serviced on this thread (real VFS lives here).
-  const ring = Ring.create(8, 65536);
+  // msize is the max bytes per 9P request/reply. Each round-trip pays cooperative
+  // guest↔host Atomics-scheduling latency, so big file I/O is round-trip-bound:
+  // exec'ing the 25 MB nix.wasm at the old 64 KB took ~390 round-trips (~6 s);
+  // 512 KB cuts that to ~50 (~2.5 s). 512 KB is the kernel transport's cap
+  // (P9_CB_MAXSIZE, patches/0001-9p-trans_cb.patch) — the practical max here,
+  // and the remaining cost is the tool's own startup, not the read. The ring
+  // and the negotiated server msize must agree; pc-init mounts request it too.
+  const NINEP_MSIZE = 512 * 1024;
+  const ring = Ring.create(8, NINEP_MSIZE);
   // Register the user VFS at the root aname; add the /nix store as a second
   // export when provided (Phase E/N1 — the guest mounts it at /nix via aname=nix,
   // sharing this one ring; the server isolates the two mounts by connection id).
   const exports = { "/": vfs };
   if (opts.nixStore) exports.nix = opts.nixStore; // read-only /nix store (Phase E/N1)
   if (opts.guestTools) exports.tools = opts.guestTools; // read-only large guest tool binaries (nix.wasm), pc-init mounts at /opt/bin
-  const transport = createNinePTransport({ ring, server: createNinePServer({ exports }) });
+  const transport = createNinePTransport({
+    ring,
+    server: createNinePServer({ exports, msize: NINEP_MSIZE }),
+  });
   transport.run(); // Atomics.waitAsync server loop; self-driving, resolves on stop()
 
   const workerUrl = new URL("../../vendor/linux-wasm/runtime/kernel-worker.js", import.meta.url);

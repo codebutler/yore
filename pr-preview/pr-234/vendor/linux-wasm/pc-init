@@ -24,7 +24,7 @@ mount -t devpts none /dev/pts 2>/dev/null
 mkdir -p /mnt/pc
 # trans=cb selects net/9p/trans_cb.c → wasm_driver_9p_request → JS 9P server
 # (vfs.*). aname=/ exports the VFS root; msize matches the JS server.
-mount -t 9p -o trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc \
+mount -t 9p -o trans=cb,version=9p2000.L,msize=524288,aname=/ cb /mnt/pc \
 	|| echo "pc: 9p mount failed (continuing without /mnt/pc)"
 
 # Large guest tool binaries (Nix; #139 Phase B), served read-only + lazily by the
@@ -33,7 +33,7 @@ mount -t 9p -o trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc \
 # didn't register the export (e.g. tests) or the binary isn't present yet — the
 # tool simply won't exec until it is.
 mkdir -p /opt/bin
-mount -t 9p -o trans=cb,version=9p2000.L,msize=65536,aname=tools cb /opt/bin 2>/dev/null \
+mount -t 9p -o trans=cb,version=9p2000.L,msize=524288,aname=tools cb /opt/bin 2>/dev/null \
 	&& ln -sf /opt/bin/nix /bin/nix
 
 # Nix expects a writable store + a config. /nix lives on the ramfs root (writable,

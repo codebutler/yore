@@ -1,0 +1,2 @@
+reason: add CONFIG_UNIX98_PTYS for Nix builder PTY (/dev/ptmx) — #139 Phase B
+ts: 2026-06-14T09-pty

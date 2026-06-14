@@ -8,7 +8,20 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-12 (**#139 Gate 0.2** — root-caused the in-guest
+> **Last updated:** 2026-06-14 (**#139 Phase B — Nix builds packages from
+> source in-guest, end-to-end.** Real Nix 2.34.7 cross-built to
+> `wasm32-linux-musl` now realizes a derivation inside the guest:
+> `nix build` → instantiate `.drv` → spawn builder → capture output → register
+> in `/nix/store`, verified by reading the built file back (`built-in-guest`).
+> Keystone fixes: the wasm/NOMMU kernel can't copy-fork (per-task memory base +
+> function table), so Nix's builder spawn is routed onto the `clone(fn,
+> CLONE_VM|CLONE_VFORK)` **vfork** path (`scripts/linux-demo/nixbuild/`); musl
+> `fork()`'s clone padded to the kernel's 5-arg arity
+> (`patches/musl/0007`); kernel `CONFIG_UNIX98_PTYS` + devpts for the builder
+> PTY; nix.conf `filter-syscalls = false` (no seccomp) and the default
+> `/nix/store` (not a `/nix` chroot store). Known gap: busybox `$(…)` uses an
+> unimplemented `vfork()`. Recipe + reproducible port patch:
+> `scripts/linux-demo/nixbuild/README.md`.) · (**#139 Gate 0.2** — root-caused the in-guest
 > exec SIGILL: the host bridge's user `__indirect_function_table` was a fixed
 > 4096 entries (clang.wasm declares ~27k) → instantiate LinkError → SIGILL;
 > `kernel-worker.js` now sizes it per-binary from the import section, and

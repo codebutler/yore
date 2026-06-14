@@ -20,7 +20,7 @@
 # The link flags below carry the dylink ABI plus the two signal-handling
 # exports (__set_tls_base / __libc_handle_signal) the host bridge calls on
 # signal delivery — mandatory for any guest binary that may receive a signal.
-# Layer-2 adds blake3, toml11, editline, boost, openssl, curl, git2 — TODO.
+# Layer-2 adds editline, boost (iostreams+url), openssl, curl, git2 — TODO.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -170,6 +170,24 @@ build_libarchive() {
     cp libarchive/archive.h libarchive/archive_entry.h "$SYSROOT/include/" )
   note "libarchive.a built"
 }
+build_blake3() {
+  fetch BLAKE3-1.5.4.tar.gz https://github.com/BLAKE3-team/BLAKE3/archive/refs/tags/1.5.4.tar.gz ddd24f26a31d23373e63d9be2e723263ac46c8b6d49902ab08024b573fd2a416
+  rm -rf "$SRC/BLAKE3-1.5.4"; tar -C "$SRC" -xzf "$SRC/BLAKE3-1.5.4.tar.gz"
+  ( cd "$SRC/BLAKE3-1.5.4/c"
+    # Portable backend only — wasm has no SSE/AVX/NEON; the dispatcher falls
+    # back to blake3_portable when every SIMD target is compiled out.
+    PORT="-DBLAKE3_NO_SSE2 -DBLAKE3_NO_SSE41 -DBLAKE3_NO_AVX2 -DBLAKE3_NO_AVX512 -DBLAKE3_NO_NEON"
+    for f in blake3 blake3_dispatch blake3_portable; do $CLANG $CFLAGS_GUEST $PORT -c "$f.c" -o "$f.o"; done
+    "$AR" rcs "$SYSROOT/lib/libblake3.a" blake3.o blake3_dispatch.o blake3_portable.o
+    cp blake3.h "$SYSROOT/include/" )
+  note "libblake3.a built"
+}
+build_toml11() {
+  fetch toml11-3.8.1.tar.gz https://github.com/ToruNiina/toml11/archive/refs/tags/v3.8.1.tar.gz 6a3d20080ecca5ea42102c078d3415bef80920f6c4ea2258e87572876af77849
+  rm -rf "$SRC/toml11-3.8.1"; tar -C "$SRC" -xzf "$SRC/toml11-3.8.1.tar.gz"
+  cp -r "$SRC/toml11-3.8.1/toml.hpp" "$SRC/toml11-3.8.1/toml" "$SYSROOT/include/"   # header-only (C++)
+  note "toml11 headers installed"
+}
 build_njson() {
   fetch json.hpp     https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_include/nlohmann/json.hpp     9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6
   fetch json_fwd.hpp https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_include/nlohmann/json_fwd.hpp 5cefbba751baf5243033fd894c70be9b37103d64b3d3a959e4173197d71137b9
@@ -178,11 +196,12 @@ build_njson() {
   note "nlohmann_json headers installed"
 }
 
-DEPS=("${@:-zlib bzip2 xz sodium sqlite brotli libarchive njson}")
+DEPS=("${@:-zlib bzip2 xz sodium sqlite brotli libarchive blake3 toml11 njson}")
 for d in ${DEPS[@]}; do
   case "$d" in
     zlib) build_zlib;; bzip2) build_bzip2;; xz) build_xz;; sodium) build_sodium;;
-    sqlite) build_sqlite;; brotli) build_brotli;; libarchive) build_libarchive;; njson) build_njson;;
+    sqlite) build_sqlite;; brotli) build_brotli;; libarchive) build_libarchive;;
+    blake3) build_blake3;; toml11) build_toml11;; njson) build_njson;;
     *) die "unknown dep: $d";;
   esac
 done

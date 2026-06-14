@@ -21,6 +21,8 @@ on:
     branches-ignore: [gh-pages]
     paths:
       - vendor/linux-wasm/patches/musl/**
+      - vendor/linux-wasm/patches/busybox/**
+      - vendor/linux-wasm/build.sh
       - vendor/linux-wasm/pc-init
       - .github/workflows/linux-wasm-userspace.yml
 

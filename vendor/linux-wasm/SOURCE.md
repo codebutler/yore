@@ -211,27 +211,30 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   `__init_libc` overwrites `page_size` with the real `AT_PAGESZ` (also 4096)
   moments later. Verified locally: poking `page_size = 4096` into the guest
   before ctors made `wasm-ld --version` print `LLD 18.1.2` and exit 0.
-- **`patches/musl/0007-wasm-drop-sa-restorer-ksigaction-abi.patch`** (#139) —
-  removes `#define SA_RESTORER 0x04000000` from `arch/wasm/bits/signal.h`. The
-  wasm signal model never uses a userspace restorer trampoline (the kernel sets
-  `_TIF_DELIVER_SIGNAL` and the host bridge `runtime/kernel-worker.js` calls the
-  user module's `__libc_handle_signal()`, which runs `__restore_rt` itself), but
-  defining `SA_RESTORER` made musl's `struct k_sigaction` (gated in
-  `src/internal/ksigaction.h`) carry a 4-byte `restorer` field the kernel's uapi
-  `struct sigaction` lacks (asm-generic, `SA_RESTORER` undefined for wasm). The
-  kernel then read musl's restorer pointer as the first 4 bytes of `sa_mask`,
-  corrupting the per-handler signal mask on **every** `sigaction()` with a
-  handler. Dropping the define realigns `k_sigaction.mask` with the kernel at
-  offset 8. Found via the in-guest signal probe `scripts/linux-demo/sigtest/`,
-  which confirms the Nix-critical paths (sync syscall-driven delivery; async
-  timer signal interrupting a blocking syscall with `-EINTR`) work once a guest
-  binary also **exports `__set_tls_base` + `__libc_handle_signal`** (the host
-  bridge calls them during delivery; `--export-all` drops them as hidden
-  symbols, so the first signal otherwise traps — see that recipe's `build.sh`).
-  Known remaining limitation (not on Nix's path, so unfixed): `SA_SIGINFO`
-  (3-arg) delivery reads `info_param` as NULL on the wasm path even though the
-  kernel stores `SA_SIGINFO` correctly, so a 3-arg handler is mis-invoked with
-  the 1-arg signature.
+- **musl `SA_RESTORER` / `k_sigaction` ABI skew — DIAGNOSED, fix DEFERRED (#139).**
+  The wasm signal model never uses a userspace restorer trampoline (the kernel
+  sets `_TIF_DELIVER_SIGNAL` and the host bridge `runtime/kernel-worker.js` calls
+  the user module's `__libc_handle_signal()`, which runs `__restore_rt` itself),
+  yet musl-wasm defines `SA_RESTORER`, so `struct k_sigaction` (gated in
+  `src/internal/ksigaction.h`) carries a 4-byte `restorer` field the kernel's
+  uapi `struct sigaction` lacks (asm-generic, `SA_RESTORER` undefined for wasm).
+  The kernel reads musl's restorer pointer as the first 4 bytes of `sa_mask`,
+  corrupting the per-handler signal mask on every `sigaction()` with a handler.
+  A patch dropping the define (was `0007`) was tried and **reverted**: realigning
+  the mask made busybox `init` actually receive a deliverable signal (e.g.
+  SIGCHLD) and invoke a handler — but the **initramfs busybox is linked WITHOUT
+  the `__set_tls_base`/`__libc_handle_signal` exports** (its link lives in the
+  upstream linux-wasm harness's `build-busybox` step, not pc's `build.sh`), so
+  the host bridge throws `__libc_handle_signal() not defined` → init dies →
+  kernel panic at boot. The misaligned mask had been *accidentally suppressing*
+  handler invocation. So re-landing the mask fix is a package deal: it needs the
+  busybox link to also export those two symbols (upstream-harness change). Until
+  then the mask stays misaligned — harmless for Gate 0.2 (clang doesn't rely on
+  signal masks) and the dep builds. The in-guest probe `scripts/linux-demo/sigtest/`
+  still stands: it confirms the Nix-critical paths (sync delivery; async timer
+  signal → `-EINTR`) work for a binary that DOES export the two symbols.
+  Separately-known: `SA_SIGINFO` (3-arg) delivery reads `info_param` as NULL even
+  though the kernel stores the flag — a 3-arg handler is mis-invoked 1-arg.
 - **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
   over 9P (`trans=cb`), seeds `/etc/passwd` + `/etc/group` + empty
   `/var/run/utmp` + `/var/log/wtmp`, writes an `/etc/inittab` running

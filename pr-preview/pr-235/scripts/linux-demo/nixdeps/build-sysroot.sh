@@ -20,7 +20,7 @@
 # The link flags below carry the dylink ABI plus the two signal-handling
 # exports (__set_tls_base / __libc_handle_signal) the host bridge calls on
 # signal delivery — mandatory for any guest binary that may receive a signal.
-# Layer-2 adds editline, boost (iostreams+url), openssl, curl, git2 — TODO.
+# Layer-2 adds boost (iostreams+url), openssl, curl, git2 — TODO.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -170,6 +170,16 @@ build_libarchive() {
     cp libarchive/archive.h libarchive/archive_entry.h "$SYSROOT/include/" )
   note "libarchive.a built"
 }
+build_editline() {
+  fetch editline-1.17.1.tar.gz https://github.com/troglobit/editline/releases/download/1.17.1/editline-1.17.1.tar.gz 781e03b6a935df75d99fb963551e2e9f09a714a8c49fc53280c716c90bf44d26
+  rm -rf "$SRC/editline-1.17.1"; tar -C "$SRC" -xzf "$SRC/editline-1.17.1.tar.gz"
+  ( cd "$SRC/editline-1.17.1"
+    ./configure --host=wasm32-unknown-linux-musl --prefix="$SYSROOT" --disable-shared --enable-static \
+      CC="$WRAP/wcc" AR="$WRAP/war" RANLIB="$WRAP/wranlib" >/dev/null
+    make -j"$JOBS" >/dev/null
+    make install >/dev/null )
+  note "libeditline.a built"
+}
 build_blake3() {
   fetch BLAKE3-1.5.4.tar.gz https://github.com/BLAKE3-team/BLAKE3/archive/refs/tags/1.5.4.tar.gz ddd24f26a31d23373e63d9be2e723263ac46c8b6d49902ab08024b573fd2a416
   rm -rf "$SRC/BLAKE3-1.5.4"; tar -C "$SRC" -xzf "$SRC/BLAKE3-1.5.4.tar.gz"
@@ -196,12 +206,12 @@ build_njson() {
   note "nlohmann_json headers installed"
 }
 
-DEPS=("${@:-zlib bzip2 xz sodium sqlite brotli libarchive blake3 toml11 njson}")
+DEPS=("${@:-zlib bzip2 xz sodium sqlite brotli libarchive editline blake3 toml11 njson}")
 for d in ${DEPS[@]}; do
   case "$d" in
     zlib) build_zlib;; bzip2) build_bzip2;; xz) build_xz;; sodium) build_sodium;;
     sqlite) build_sqlite;; brotli) build_brotli;; libarchive) build_libarchive;;
-    blake3) build_blake3;; toml11) build_toml11;; njson) build_njson;;
+    editline) build_editline;; blake3) build_blake3;; toml11) build_toml11;; njson) build_njson;;
     *) die "unknown dep: $d";;
   esac
 done

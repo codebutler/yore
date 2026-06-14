@@ -26,15 +26,25 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
   // one compare per syscall.
   let syscall_trace_budget = 120;
   const syscall_logged = (fn) => (...args) => {
-    const r = fn(...args);
+    let r;
+    try {
+      r = fn(...args);
+    } catch (e) {
+      // pc (#139 Phase B): a wasm "function signature mismatch" trap here
+      // means the user called wasm_syscall_N for a syscall whose kernel
+      // handler has a different arity (call_indirect type check fails).
+      // The wrappers are (sp, tp, nr, arg0..argN), so nr is args[2].
+      console.error(`[user-exec ${runner_name}] TRAP at syscall nr=${args[2]} args=[${args.slice(3).join(", ")}] : ${e}`);
+      throw e;
+    }
     const rn = Number(r);
     // Trace failing user syscalls (budgeted; the budget resets on each
     // exec — see wasm_load_executable — so boot/shell noise can't starve
-    // the binary under investigation). The thunk's first arg is the task
-    // context; the syscall NR is args[1].
+    // the binary under investigation). The wrappers are (sp, tp, nr, ...),
+    // so the syscall NR is args[2].
     if (rn < 0 && rn > -4096 && syscall_trace_budget > 0) {
       syscall_trace_budget--;
-      console.error(`[user-exec ${runner_name}] syscall nr=${args[1]} = ${rn} args=[${args.slice(2).join(", ")}]`);
+      console.error(`[user-exec ${runner_name}] syscall nr=${args[2]} = ${rn} args=[${args.slice(3).join(", ")}]`);
     }
     return r;
   };

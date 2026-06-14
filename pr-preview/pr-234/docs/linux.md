@@ -26,8 +26,17 @@
 > `fork()`'s clone padded to the kernel's 5-arg arity
 > (`patches/musl/0007`); kernel `CONFIG_UNIX98_PTYS` + devpts for the builder
 > PTY; nix.conf `filter-syscalls = false` (no seccomp) and the default
-> `/nix/store` (not a `/nix` chroot store). Known gap: busybox `$(…)` uses an
-> unimplemented `vfork()`. The whole `nix.wasm` build is now reproducible from two
+> `/nix/store` (not a `/nix` chroot store). **busybox `$(…)` command
+> substitution now works** (#139): hush's command-sub spawn used `vfork()`,
+> which wasm can't do (no return-twice on the structured call stack), so it's
+> routed through the same `clone(CLONE_VM | CLONE_VFORK)` path the harness
+> already uses for pipes (`patches/busybox/0002-wasm-hush-cmdsub-clone.patch`;
+> verified in-guest: `$(echo x)`, piped `$(… | …)`, and nested `$()`). The fix
+> also force-exports the host-bridge signal ABI (`__libc_handle_signal` /
+> `__set_tls_base`) in the BusyBox link — the refactor exposed that the link
+> had been keeping those host-called symbols by gc luck (build.sh injects the
+> exports, matching every other guest binary). Remaining fork gap: only
+> `setup_heredoc`'s double-`vfork` (heredocs larger than the pipe buffer). The whole `nix.wasm` build is now reproducible from two
 > committed scripts — `scripts/linux-demo/nixdeps/build-sysroot.sh` (the 16-lib
 > wasm32 dep sysroot, incl. the Layer-2 curl/boost_url/git2-stub deps; clean-room
 > verified) and `scripts/linux-demo/nixbuild/build-nix-wasm.sh` (clone+patch Nix

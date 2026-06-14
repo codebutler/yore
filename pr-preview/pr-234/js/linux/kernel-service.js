@@ -10,7 +10,16 @@
 
 import { bootLinux } from "./boot.js";
 import { makeConsoleSession } from "./session.js";
+import { createGuestTools } from "./guest-tools.js";
 import * as vfs from "../vfs/index.js";
+
+// Large guest tool binaries served to the guest read-only + LAZILY (fetched only
+// when exec'd — see guest-tools.js). pc-init mounts this `tools` export at
+// /opt/bin and links it into PATH. nix.wasm is the cross-built Nix (#139 Phase B);
+// it lives beside the other linux-wasm artifacts and is produced by CI (a local
+// dev build can drop it at the same path). Absent binary → the mount is still
+// fine; the tool just fails to exec until the artifact is present.
+const NIX_WASM_URL = new URL("../../vendor/linux-wasm/nix.wasm", import.meta.url).href;
 
 /**
  * @param {{ vfs?: any, ctl?: object }} [opts]
@@ -41,7 +50,8 @@ export function createKernelService(opts = {}) {
     if (bootPromise) return bootPromise;
     // opts.ctl (the /Ctl desktop-control seams) is injected by the Linux app and
     // threaded to boot.js, which mounts /Ctl over 9P.
-    bootPromise = bootLinux({ vfs: opts.vfs || vfs, ctl: opts.ctl }).then((h) => {
+    const guestTools = createGuestTools({ nix: { url: NIX_WASM_URL } });
+    bootPromise = bootLinux({ vfs: opts.vfs || vfs, ctl: opts.ctl, guestTools }).then((h) => {
       handle = h;
       return h;
     });

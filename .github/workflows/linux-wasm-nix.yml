@@ -1,0 +1,131 @@
+# Builds the #139 Phase B artifact: vendor/linux-wasm/nix.wasm — Nix 2.34.7
+# cross-compiled to the wasm32-linux-musl guest ABI and direct-linked into one
+# executable that runs in-guest (the kernel-service `tools` 9P export serves it
+# to /opt/bin/nix). Same rationale as linux-wasm-cbcpp.yml / -kernel.yml: cloud
+# sessions have no token path to the toolchain cache, so CI builds the artifact
+# and commits it back to the pushing branch; the session pulls it and the
+# preview deploy runs the in-guest proof.
+#
+# Pipeline (all reproducible from committed scripts):
+#   1. build.sh cxx        → restores the patched-LLVM toolchain + builds the
+#                            wasm32-linux-musl musl sysroot + libc++ stack into
+#                            $LW_INSTALL (exactly as cbcpp.yml consumes it).
+#   2. build-sysroot.sh    → cross-builds the 16-lib dep sysroot (zlib … curl,
+#                            boost_url, git2 stubs) against $LW_INSTALL.
+#   3. build-nix-wasm.sh   → clones+patches Nix 2.34.7, compiles with clang-21
+#                            -O2, links 290 objects → stripped ~16 MB nix.wasm.
+#
+# The Nix C++ needs stock clang-21 (NOT the patched LLVM-18 kernel toolchain —
+# libc++-18 constexpr/wasm-EH differences), installed here via apt.llvm.org.
+# The dep sysroot is rebuilt in-job (~10 min); caching it as a keyed release
+# asset (like the clang-guest asset) is a future optimization — TODO if the
+# ~10 min ever bites. The commit-back uses GITHUB_TOKEN, whose pushes never
+# retrigger workflows — no loop.
+#
+# Triggers: a push touching the recipe scripts / the port patch / the stubs /
+# build.sh / this file, or manual dispatch on a branch.
+name: linux-wasm nix (Phase B)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - scripts/linux-demo/nixdeps/build-sysroot.sh
+      - scripts/linux-demo/nixbuild/build-nix-wasm.sh
+      - scripts/linux-demo/nixbuild/misc-stubs.c
+      - scripts/linux-demo/nixbuild/git2-stubs.c
+      - scripts/linux-demo/nixbuild/patches/**
+      - vendor/linux-wasm/build.sh
+      - vendor/linux-wasm/patches/musl/**
+      - vendor/linux-wasm/patches/llvm/**
+      - .github/workflows/linux-wasm-nix.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-wasm-nix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      # The runner ships ~14 GB free; the toolchain restore + nix source tree +
+      # 290 -O2 objects (25 MB unstripped) fit, but trim the big preinstalled
+      # SDKs we never touch to be safe.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /usr/local/.ghcup "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git clang lld cmake ninja-build flex bison \
+            bc cpio zstd gzip xz-utils python3 rsync meson pkgconf unzip \
+            libboost-dev libgit2-dev
+          # clang-21 for the Nix C++ (apt.llvm.org installer).
+          wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 21
+          sudo apt-get install -y llvm-21 lld-21
+          clang-21 --version | head -1
+
+      # `git am` (musl/busybox patch apply inside build.sh) needs an identity.
+      - name: Configure git identity
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # Restores the patched-LLVM toolchain from the linux-wasm-toolchain release
+      # cache and builds the wasm32-linux-musl musl sysroot + libc++ stack into
+      # $LW_WORK/ws/install. LW_UPLOAD_LLVM_SRC self-heals the llvm-src cache.
+      - name: Build guest C++ runtime (restore toolchain + musl sysroot)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LW_WORK: ${{ runner.temp }}/lw
+          LW_UPLOAD_LLVM_SRC: "1"
+        run: vendor/linux-wasm/build.sh cxx
+
+      - name: Build the wasm32 dependency sysroot
+        env:
+          LW_INSTALL: ${{ runner.temp }}/lw/ws/install
+          OUT: ${{ runner.temp }}/nixdeps
+        run: scripts/linux-demo/nixdeps/build-sysroot.sh
+
+      - name: Build nix.wasm
+        env:
+          LW_INSTALL: ${{ runner.temp }}/lw/ws/install
+          SYSROOT: ${{ runner.temp }}/nixdeps/sysroot
+          OUT: ${{ runner.temp }}/nixwasm
+        run: |
+          scripts/linux-demo/nixbuild/build-nix-wasm.sh
+          cp "${{ runner.temp }}/nixwasm/nix.wasm" vendor/linux-wasm/nix.wasm
+          ls -l vendor/linux-wasm/nix.wasm
+
+      - name: Commit nix.wasm to the branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/linux-wasm/nix.wasm
+          if git diff --cached --quiet; then
+            echo "nothing to commit (nix.wasm unchanged)"; exit 0
+          fi
+          git commit -m "build(linux-nix): nix.wasm via CI (Phase B, #139 — reproducible)"
+          # Discard incidental in-job build outputs (the cxx step rebuilds
+          # initramfs.cpio.gz in the tree) so the rebase can run; the userspace
+          # workflow owns committing that artifact.
+          git checkout -- .
+          # The branch may move during the ~90 min build; rebase the artifact.
+          for attempt in 1 2 3; do
+            git push origin "HEAD:${{ github.ref_name }}" && exit 0
+            git fetch origin "${{ github.ref_name }}"
+            git rebase -X theirs "origin/${{ github.ref_name }}"
+          done
+          git push origin "HEAD:${{ github.ref_name }}"

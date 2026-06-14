@@ -1,0 +1,247 @@
+From: pc linux-wasm <noreply@codebutler>
+Date: Sat, 14 Jun 2026 00:00:00 +0000
+Subject: [PATCH] wasm: reserved exec arena for executable mappings (#139)
+
+NOMMU has no demand paging, so binfmt_wasm loads a whole binary into ONE
+physically-contiguous allocation. Large binaries (clang.wasm is 57 MB) sit
+in the general heap for the process's lifetime; under a real build `make`
+stays resident and forks `sh -c "cc ..."` per file, so make + sh + the clang
+driver + clang -cc1 are all VM_EXEC and concurrent, fragmenting the general
+heap. After a few files no 57 MB-contiguous block remains and exec OOMs
+("Unable to mmap process binary, errno: -12"; max free block ~32 MB).
+
+Reserve a dedicated 256 MB contiguous region from memblock at boot and route
+ONLY executable (VM_EXEC) mappings there via a gen_pool, isolated from the
+general heap so build binaries can't fragment each other. The free path
+discriminates by address range. NULL from the arena (full/disabled) falls
+back to the buddy allocator, so this is strictly additive.
+
+Interim fix; superseded by the host-side compiled-Module cache
+(docs/linux-exec-module-cache.md), which streams the binary so nothing is
+held resident in the guest. Undo this when that lands.
+---
+diff --git a/arch/wasm/Kconfig b/arch/wasm/Kconfig
+index 455e686..a09c0fe 100644
+--- a/arch/wasm/Kconfig
++++ b/arch/wasm/Kconfig
+@@ -11,6 +11,7 @@ config WASM
+ 	# The execution model of one task per cpu mandates the below options.
+ 	# One CPU is kept clear of tasks to act as a tick broadcast device.
+ 	select SMP
++	select GENERIC_ALLOCATOR
+ 	select ARCH_NO_PREEMPT
+ 	select GENERIC_CLOCKEVENTS_BROADCAST
+ 	select ARCH_HAS_TICK_BROADCAST if GENERIC_CLOCKEVENTS_BROADCAST
+diff --git a/arch/wasm/include/asm/exec-arena.h b/arch/wasm/include/asm/exec-arena.h
+new file mode 100644
+index 0000000..8894c20
+--- /dev/null
++++ b/arch/wasm/include/asm/exec-arena.h
+@@ -0,0 +1,31 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Dedicated contiguous arena for loading executable mappings (#139).
++ *
++ * NOMMU has no demand paging, so binfmt_wasm loads a whole binary into ONE
++ * physically-contiguous allocation. Large binaries (clang.wasm is 57 MB) sit in
++ * the general heap for the process's lifetime; sequential execs then can't find
++ * a contiguous block (the freed binary doesn't coalesce against make/cc/sh
++ * allocations) and OOM. Routing only executable (VM_EXEC) mappings to a reserved
++ * region isolates them from the general heap so they can't fragment each other.
++ *
++ * INTERIM fix — superseded by the host-side Module cache (docs/linux-exec-module-cache.md),
++ * which streams the binary so nothing is held in the guest; UNDO this when that lands.
++ */
++#ifndef _ASM_WASM_EXEC_ARENA_H
++#define _ASM_WASM_EXEC_ARENA_H
++
++#include <linux/types.h>
++
++/* Reserve the arena from memblock — call early, before the buddy takes over. */
++void wasm_exec_arena_reserve(void);
++
++/* Allocate/free a contiguous chunk from the arena. alloc returns NULL when the
++ * arena is full or not ready (caller falls back to the general allocator). */
++void *wasm_exec_arena_alloc(size_t size);
++void wasm_exec_arena_free(void *addr, size_t size);
++
++/* Is this address inside the arena? (Used on the free path to pick allocator.) */
++bool wasm_exec_arena_contains(unsigned long addr);
++
++#endif /* _ASM_WASM_EXEC_ARENA_H */
+diff --git a/arch/wasm/kernel/setup.c b/arch/wasm/kernel/setup.c
+index 807de07..8820fb0 100644
+--- a/arch/wasm/kernel/setup.c
++++ b/arch/wasm/kernel/setup.c
+@@ -2,6 +2,7 @@
+ 
+ #include <linux/init.h>
+ #include <linux/memblock.h>
++#include <asm/exec-arena.h>
+ #include <linux/module.h>
+ #include <linux/mm.h>
+ #include <asm/processor.h>
+@@ -67,6 +68,10 @@ void __init setup_arch(char **cmdline_p)
+ 	memblock_reserve(memory_start, memory_kernel_break - memory_start);
+ 	memblock_add(memory_start, memory_end - memory_start);
+ 
++	/* #139: reserve a contiguous arena for executable mappings (see exec_arena.c)
++	 * BEFORE the buddy takes the rest, so large binaries can't fragment the heap. */
++	wasm_exec_arena_reserve();
++
+ 	/* pcpu_find_block_fit() returns signed 32-bit memory addresses, ugh. */
+ 	memblock_set_current_limit(0x80000000); /* Only positive addresses. */
+ 
+diff --git a/arch/wasm/mm/Makefile b/arch/wasm/mm/Makefile
+index 661744a..8dfad07 100644
+--- a/arch/wasm/mm/Makefile
++++ b/arch/wasm/mm/Makefile
+@@ -1,3 +1,4 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+ 
+ obj-y += init.o
++obj-y += exec_arena.o
+diff --git a/arch/wasm/mm/exec_arena.c b/arch/wasm/mm/exec_arena.c
+new file mode 100644
+index 0000000..32fc771
+--- /dev/null
++++ b/arch/wasm/mm/exec_arena.c
+@@ -0,0 +1,72 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Dedicated contiguous arena for executable mappings (#139). See
++ * asm/exec-arena.h for the why. Reserved early from memblock; managed by a
++ * gen_pool created once slab is up.
++ */
++#include <linux/genalloc.h>
++#include <linux/memblock.h>
++#include <linux/init.h>
++#include <linux/printk.h>
++#include <asm/page.h>
++#include <asm/exec-arena.h>
++
++/* 256 MB. `clang -c` forks `clang -cc1`, so the 57 MB driver AND the 57 MB cc1
++ * are resident *concurrently* (114 MB), on top of the builder's sh + make (all
++ * VM_EXEC, all routed here). 128 MB sat right at that edge — gen_pool first-fit
++ * bumped against the top of RAM and execs failed/corrupted non-deterministically.
++ * 256 MB gives driver+cc1+shells comfortable headroom; the other 256 MB of RAM
++ * stays with the general allocator for clang's compile working set (measured
++ * well under that). */
++#define EXEC_ARENA_SIZE (256UL << 20)
++
++static struct gen_pool *exec_pool;
++static unsigned long arena_base, arena_end;
++
++void __init wasm_exec_arena_reserve(void)
++{
++	void *base = memblock_alloc(EXEC_ARENA_SIZE, PAGE_SIZE);
++
++	if (!base) {
++		pr_warn("exec-arena: could not reserve %lu MB; binaries use the general heap\n",
++			EXEC_ARENA_SIZE >> 20);
++		return;
++	}
++	arena_base = (unsigned long)base;
++	arena_end = arena_base + EXEC_ARENA_SIZE;
++}
++
++/* gen_pool_create() needs slab — do it after mm_init, before userspace. */
++static int __init wasm_exec_arena_init(void)
++{
++	if (!arena_base)
++		return 0;
++	exec_pool = gen_pool_create(PAGE_SHIFT, -1);
++	if (!exec_pool || gen_pool_add(exec_pool, arena_base, EXEC_ARENA_SIZE, -1)) {
++		pr_warn("exec-arena: gen_pool init failed\n");
++		exec_pool = NULL;
++		return 0;
++	}
++	pr_info("exec-arena: %lu MB at %#lx for executable mappings\n",
++		EXEC_ARENA_SIZE >> 20, arena_base);
++	return 0;
++}
++arch_initcall(wasm_exec_arena_init);
++
++void *wasm_exec_arena_alloc(size_t size)
++{
++	if (!exec_pool)
++		return NULL;
++	return (void *)gen_pool_alloc(exec_pool, size);
++}
++
++void wasm_exec_arena_free(void *addr, size_t size)
++{
++	if (exec_pool && addr)
++		gen_pool_free(exec_pool, (unsigned long)addr, size);
++}
++
++bool wasm_exec_arena_contains(unsigned long addr)
++{
++	return arena_base && addr >= arena_base && addr < arena_end;
++}
+diff --git a/mm/nommu.c b/mm/nommu.c
+index c3a23b0..03401dc 100644
+--- a/mm/nommu.c
++++ b/mm/nommu.c
+@@ -38,6 +38,7 @@
+ #include <linux/uaccess.h>
+ #include <linux/uio.h>
+ #include <asm/tlb.h>
++#include <asm/exec-arena.h>
+ #include <asm/tlbflush.h>
+ #include <asm/mmu_context.h>
+ #include "internal.h"
+@@ -542,8 +543,13 @@ static void __put_nommu_region(struct vm_region *region)
+ 
+ 		/* IO memory and memory shared directly out of the pagecache
+ 		 * from ramfs/tmpfs mustn't be released here */
+-		if (region->vm_flags & VM_MAPPED_COPY)
+-			free_page_series(region->vm_start, region->vm_top);
++		if (region->vm_flags & VM_MAPPED_COPY) {
++			if (wasm_exec_arena_contains(region->vm_start))
++				wasm_exec_arena_free((void *)region->vm_start,
++					region->vm_top - region->vm_start);
++			else
++				free_page_series(region->vm_start, region->vm_top);
++		}
+ 		kmem_cache_free(vm_region_jar, region);
+ 	} else {
+ 		up_write(&nommu_region_sem);
+@@ -956,11 +962,19 @@ static int do_mmap_private(struct vm_area_struct *vma,
+ 	if (sysctl_nr_trim_pages && total - point >= sysctl_nr_trim_pages)
+ 		total = point;
+ 
+-	base = alloc_pages_exact(total << PAGE_SHIFT, GFP_KERNEL);
+-	if (!base)
+-		goto enomem;
+-
+-	atomic_long_add(total, &mmap_pages_allocated);
++	/* #139: route executable mappings to the reserved arena so large
++	 * binaries (clang ~57 MB) can't fragment the general heap. NULL =>
++	 * arena full/disabled, fall back to the buddy allocator. */
++	base = NULL;
++	if (vma->vm_flags & VM_EXEC)
++		base = wasm_exec_arena_alloc(total << PAGE_SHIFT);
++	if (!base) {
++		base = alloc_pages_exact(total << PAGE_SHIFT, GFP_KERNEL);
++		if (!base)
++			goto enomem;
++
++		atomic_long_add(total, &mmap_pages_allocated);
++	}
+ 
+ 	vm_flags_set(vma, VM_MAPPED_COPY);
+ 	region->vm_flags = vma->vm_flags;
+@@ -993,7 +1007,11 @@ static int do_mmap_private(struct vm_area_struct *vma,
+ 	return 0;
+ 
+ error_free:
+-	free_page_series(region->vm_start, region->vm_top);
++	if (wasm_exec_arena_contains(region->vm_start))
++		wasm_exec_arena_free((void *)region->vm_start,
++			region->vm_top - region->vm_start);
++	else
++		free_page_series(region->vm_start, region->vm_top);
+ 	region->vm_start = vma->vm_start = 0;
+ 	region->vm_end   = vma->vm_end = 0;
+ 	region->vm_top   = 0;

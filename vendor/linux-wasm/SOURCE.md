@@ -127,6 +127,22 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   a corrupted-function-pointer "signature mismatch" — layout-sensitive, i.e.
   memory corruption, not a static ABI bug. cbcpp/BusyBox survived only because
   their call depth stays well under 8K. (8 MiB was tried first but fragmented away the big contiguous block the ~57 MB binary mmap needs.)
+- **`patches/0011-wasm-exec-arena.patch`** (#139 in-browser builds) — reserves a
+  dedicated 256 MB contiguous region from memblock at boot
+  (`arch/wasm/mm/exec_arena.c`, a `gen_pool`; selects `GENERIC_ALLOCATOR`) and
+  routes ONLY executable (`VM_EXEC`) mappings there in `mm/nommu.c`'s
+  `do_mmap_private`, isolated from the general heap. NOMMU loads a whole binary
+  into one physically-contiguous allocation (clang.wasm is 57 MB); under a real
+  build `make` stays resident and forks `sh -c "cc ..."` per file, so
+  make + sh + clang driver + clang `-cc1` are all `VM_EXEC` and concurrent,
+  fragmenting the general heap until no 57 MB block remains
+  (`Unable to mmap process binary, errno: -12`; reproduced cleanly — committed
+  kernel OOMs at the ~8th object with max free block ~32 MB, the arena kernel
+  runs `cc` per file with no mmap failure). The free path discriminates by
+  address range; a NULL from the arena (full/disabled) falls back to the buddy
+  allocator, so the change is strictly additive. **Interim** — superseded by the
+  host-side compiled-Module cache (`docs/linux-exec-module-cache.md`), which
+  streams the binary so nothing is held resident; undo the arena when that lands.
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
   shells, plus `CONFIG_FILE_LOCKING` (flock/fcntl — sqlite et al; off in the base

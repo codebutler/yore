@@ -8,7 +8,18 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-14 (**#139 — Nix is wired into the Terminal app + made
+> **Last updated:** 2026-06-14 (**#139 — in-browser-build OOM fixed: host-side
+> compiled-Module cache for exec** (`patches/0011-wasm-exec-module-cache.patch` +
+> `runtime/kernel-{host,worker}.js`). `binfmt_wasm` no longer maps the whole
+> ~57 MB binary into guest memory (one contiguous NOMMU alloc that a real `make`
+> — make+sh+clang-driver+clang-`cc1` resident at once — fragments until exec
+> OOMs); it streams the file to a host-side `WebAssembly.Module` cache keyed per
+> inode, reused by exec reloads and `clone()`'d workers. Fixes the OOM **and**
+> the per-exec recompile **without** carving the guest heap — the reverted exec
+> arena's fatal flaw (it starved Nix's ~171 MB alloc). The `_make.mjs` repro now
+> runs all 10 `cc` compiles rc=0 where the old kernel OOM'd at ~object 8;
+> `exec-cc.mjs` (the test the arena regressed) passes. Full design + as-built:
+> `docs/linux-exec-module-cache.md`. · **Nix is wired into the Terminal app + made
 > fast.** Open the Linux app, run `nix build` — no setup: a lazy read-only `tools`
 > 9P export serves `nix.wasm` (`js/linux/guest-tools.js`), and `pc-init` mounts it
 > into PATH + writes `nix.conf` + makes a writable `/nix`. The same `tools` export
@@ -304,6 +315,23 @@ What pc adds on top of upstream:
   section's declared initial (floor 4096) — a fixed-size table fails
   instantiate for anything big (clang.wasm declares ~27k entries), which
   surfaced as instant SIGILL on exec.
+- **Host-side compiled-Module cache** (#139 tasks #11+#12,
+  `patches/0011-wasm-exec-module-cache.patch` + `runtime/kernel-host.js` +
+  `runtime/kernel-worker.js`) — `binfmt_wasm` streams the user binary to the
+  host instead of `vm_mmap`-ing the whole thing into guest memory (the
+  in-browser-build OOM: a 57 MB contiguous NOMMU alloc that `make`'s concurrent
+  resident binaries fragment away). The host (`kernel-host.js`) compiles each
+  binary once into a `WebAssembly.Module`, caches it in a main-thread `Map`
+  keyed by an opaque per-inode `key`, and hands the (structured-cloneable)
+  Module to exec reloads (same worker, `loaded_module`) and `clone()`'d task
+  workers (attached to their `init` message) — never a shared-memory byte range.
+  A task worker answers `binfmt`'s `wasm_exec_cached(key)` synchronously from a
+  shared, append-only SAB key-set (`module_keys`, written only by main). New
+  kernel host imports: `wasm_exec_cached` / `wasm_exec_chunk` /
+  `wasm_exec_compile`; `mm->start_code` carries the key (not an address). This
+  is the robust replacement for the reverted exec arena (which fixed the OOM but
+  starved Nix's heap). Design + as-built + the arena post-mortem:
+  `docs/linux-exec-module-cache.md`.
 - **`pc-init`** — the initramfs `/init`: `mount -t 9p -o
   trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc`, seed
   `/etc/passwd` + `/etc/group` + empty `/var/run/utmp` + `/var/log/wtmp`, write

@@ -127,6 +127,24 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   a corrupted-function-pointer "signature mismatch" — layout-sensitive, i.e.
   memory corruption, not a static ABI bug. cbcpp/BusyBox survived only because
   their call depth stays well under 8K. (8 MiB was tried first but fragmented away the big contiguous block the ~57 MB binary mmap needs.)
+- **`patches/0011-wasm-exec-module-cache.patch`** (#139, tasks #11+#12) — the
+  fix for the in-browser-build OOM. `binfmt_wasm` no longer `vm_mmap`s the whole
+  (up to ~57 MB) user binary into guest memory — on NOMMU that is one contiguous
+  buddy allocation, and a real `make` keeps several big binaries (make + sh +
+  clang-driver + clang-`cc1`) resident at once, fragmenting the heap until exec
+  can't find a free block (`Unable to mmap process binary, errno: -12`). Instead
+  it reads just the head to parse the dylink.0 meminfo, then **streams the file
+  to the host's compiled-Module cache** (`runtime/kernel-host.js`): the host
+  compiles each binary once, keyed by an opaque per-inode `key`, and hands the
+  cached `WebAssembly.Module` to exec reloads (same worker) and `clone()`'d task
+  workers (via init) instead of a shared-memory byte range. New host imports:
+  `wasm_exec_cached`/`wasm_exec_chunk`/`wasm_exec_compile`; `mm->start_code` now
+  carries the cache key, not an address. This removes the OOM **and** the
+  per-exec recompile, **without** carving the guest heap (the reverted exec
+  arena's fatal flaw — it starved Nix's ~171 MB contiguous alloc). Full design +
+  as-built: `docs/linux-exec-module-cache.md`. Replaces the streaming idea
+  sketched under `patches/0007`. Verified locally (`smoke.mjs`, `exec-cc.mjs`,
+  the `_make.mjs` OOM repro); CI rebuild pending (Actions down).
 - **`pc.config`** — enables `CONFIG_NET` / `NET_9P` / `NET_9P_CB` / `9P_FS`, plus
   `CONFIG_DEVTMPFS` / `DEVTMPFS_MOUNT` so `/dev/hvc0..7` exist for the per-console
   shells, plus `CONFIG_FILE_LOCKING` (flock/fcntl — sqlite et al; off in the base

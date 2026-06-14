@@ -1,13 +1,23 @@
-# linux-wasm: host-side compiled-Module cache for exec (design spec)
+# linux-wasm: host-side compiled-Module cache for exec (design + as-built)
 
-**Status:** NOT IMPLEMENTED — design for later, and now the **primary** plan: the
-interim *reserved exec arena* was built, validated against make-OOM, and then
-**reverted** because it regresses Nix (see "Why the reserved exec arena was
-reverted" at the end). This document is the robust replacement and the way
-forward.
+**Status:** ✅ **IMPLEMENTED 2026-06-14** (`patches/0011-wasm-exec-module-cache.patch`
++ `runtime/kernel-{host,worker}.js`). The interim *reserved exec arena* was
+built, validated against make-OOM, then **reverted** because it starves Nix's
+heap (see the section at the end); this cache is the robust replacement that
+shipped. The design below is as-built — minor deltas from the original sketch
+are noted inline (the cache key folds in the superblock; the worker compiles
+streamed bytes locally rather than main accumulating chunks; cached-key
+membership is answered from a shared SAB set, not a round-trip).
 
-**Problem owner:** #139 in-browser builds (task #11). Written 2026-06-14 after
-mapping the exec/clone/scheduling path.
+**Verified locally** (CI is down): `smoke.mjs` (boot + busybox exec), `exec-cc.mjs`
+(Nix builds C from source in-guest — the exact test the arena **regressed**, now
+**passes**), and the make-residency OOM repro (`_make.mjs`: real `make` forking
+`cc` per file — `make`+`sh`+clang-driver+clang-`cc1` all concurrently VM_EXEC)
+which **OOM'd at ~object 8 on the committed kernel and now runs all 10 with
+rc=0, no OOM, no panic**.
+
+**Problem owner:** #139 in-browser builds (tasks #11 + #12). Written 2026-06-14
+after mapping the exec/clone/scheduling path; updated same day on landing.
 
 ---
 

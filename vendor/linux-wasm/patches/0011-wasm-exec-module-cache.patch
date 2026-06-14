@@ -1,0 +1,380 @@
+diff --git a/arch/wasm/include/asm/wasm.h b/arch/wasm/include/asm/wasm.h
+index 36fd7b70c..9b9711a6b 100644
+--- a/arch/wasm/include/asm/wasm.h
++++ b/arch/wasm/include/asm/wasm.h
+@@ -23,6 +23,24 @@ extern void wasm_load_executable(unsigned long bin_start, unsigned long bin_end,
+ 	unsigned long data_start, unsigned long table_start);
+ extern void wasm_reload_program(void);
+ 
++/*
++ * pc (#139): host-side compiled-Module cache for exec. Rather than mapping the
++ * whole (multi-MB) user binary into guest memory — which fragments the NOMMU
++ * buddy heap until exec can no longer find a contiguous block — binfmt_wasm
++ * streams the file to the host, which compiles it once and caches the
++ * WebAssembly.Module keyed by `key`. `bin_start` then carries this key (not an
++ * address) into wasm_load_executable / wasm_create_and_run_task.
++ *
++ *   wasm_exec_cached(key)        -> 1 if the host already has this module
++ *   wasm_exec_chunk(key,ptr,len) -> append len bytes at guest `ptr` to the
++ *                                   host's accumulation buffer for `key`
++ *   wasm_exec_compile(key)       -> compile the accumulated bytes & cache them
++ */
++extern int wasm_exec_cached(unsigned long key);
++extern void wasm_exec_chunk(unsigned long key, const void *ptr,
++	unsigned long len);
++extern void wasm_exec_compile(unsigned long key);
++
+ extern void wasm_clone_callback(void);
+ 
+ #endif /* _ASM_WASM_WASM_H */
+diff --git a/fs/binfmt_wasm.c b/fs/binfmt_wasm.c
+index 79c0152df..5a74e2448 100644
+--- a/fs/binfmt_wasm.c
++++ b/fs/binfmt_wasm.c
+@@ -19,6 +19,7 @@
+ #include <linux/init.h>
+ #include <linux/uaccess.h>
+ #include <linux/vmalloc.h>
++#include <asm/wasm.h>	/* pc (#139): wasm_exec_cached/chunk/compile host imports */
+ 
+ /*
+  * NOMMU has no demand-paged or guard-paged stack: this whole region is one
+@@ -42,6 +43,13 @@
+ 
+ #define WASM_DYLINK_MEMINFO	(0x01)
+ 
++/*
++ * pc (#139): bounce-buffer size for streaming the user binary to the host's
++ * compiled-Module cache. The guest only ever holds this much of the binary at
++ * once (vs. the whole multi-MB file under the old vm_mmap path).
++ */
++#define WASM_EXEC_CHUNK		(64UL * 1024UL)
++
+ /*
+  * Parse the env- and arg-strings in new user memory and create the pointer
+  * tables from them, and put their addresses on the "stack", recording the new
+@@ -146,48 +154,23 @@ wasm_consume_varU32(char **bufp, unsigned int *output, unsigned long count)
+ 	return !(chunk & 0x80);
+ }
+ 
+-/*
+- * User data version of wasm_consume_varU32.
+- */
+-static bool wasm_consume_varU32_user(
+-		unsigned long *bufp, unsigned int *output, unsigned long count)
+-{
+-	unsigned int result = 0;
+-	unsigned long buf = *bufp;
+-	unsigned long end = buf + count;
+-	unsigned char chunk;
+-	int shift = 0;
+-
+-	while (buf != end) {
+-		if (get_user(chunk, (unsigned char __user *)(buf++)))
+-			return false;
+-
+-		result |= (chunk & 0x7F) << shift;
+-		shift += 7;
+-
+-		if (!(chunk & 0x80))
+-			break;
+-	}
+-
+-	*output = result;
+-	*bufp = buf;
+-
+-	/*
+-	 * Return false to signal if the "continue bit" was set on the last
+-	 * byte, indicating faulty input data, or premature exit if count < 5.
+-	 */
+-	return !(chunk & 0x80);
+-}
+-
+ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+ {
+ 	unsigned long data_start = 0; /* Will contain data and bss */
+ 	unsigned long stack_size;
+-	unsigned long whole_start, whole_p, whole_size, whole_end;
++	unsigned long whole_size;
+ 	loff_t whole_size_ll;
+ 	char *parsed = bprm->buf;
+ 	int ret;
+ 
++	/* pc (#139): host-side Module cache — stream instead of mapping. */
++	struct inode *inode;
++	unsigned long key;
++	char *chunk = NULL;	/* small bounce buffer for kernel_read */
++	char *cp, *cend;	/* cursor + end while parsing the head chunk */
++	loff_t pos;
++	ssize_t nread;
++
+ 	/* Related to Wasm dylink.0 parsing: */
+ 	unsigned int dylink_0_length;
+ 	unsigned long count;
+@@ -229,11 +212,15 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+ 	parsed += 9UL;
+ 
+ 	/*
+-	 * Map the whole file into memory so we can read it and hand it off to
+-	 * the host. We will unmap this as soon as the host has made its copy
+-	 * (the host would not be able to use a shared buffer as source anyway).
++	 * pc (#139): do NOT map the whole (possibly 50+ MB) binary into guest
++	 * memory. On NOMMU that is one contiguous allocation that fragments the
++	 * buddy heap until exec can no longer find a free block of that size
++	 * (the in-browser-build OOM). Instead read just the head to parse the
++	 * dylink.0 meminfo, then stream the file to the host, which compiles it
++	 * once and caches the WebAssembly.Module keyed by `key`.
+ 	 */
+-	whole_size_ll = i_size_read(file_inode(bprm->file));
++	inode = file_inode(bprm->file);
++	whole_size_ll = i_size_read(inode);
+ 	if (sizeof(long) < sizeof(loff_t) && whole_size_ll > (loff_t)ULONG_MAX)
+ 		return -ENOMEM;
+ 
+@@ -241,6 +228,17 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+ 	if (whole_size < (unsigned long)(parsed - bprm->buf))
+ 		return -ENOEXEC;
+ 
++	/*
++	 * Cache key: per-inode, mixed with the superblock pointer so identical
++	 * inode numbers from different mounts can't alias to one cached module.
++	 * Opaque to the host (only equality matters) and kept non-zero for the
++	 * scheduler's BUG_ON(!mm->start_code).
++	 */
++	key = (unsigned long)inode->i_ino;
++	key ^= (unsigned long)inode->i_sb * 0x9e3779b1UL;
++	if (!key)
++		key = 1;
++
+ 	/*
+ 	 * This would be a placed to check RLIMITs, but since Wasm can allocate
+ 	 * as much memory it wants on its own stack that makes little sense.
+@@ -253,99 +251,132 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+ 	set_personality(PER_LINUX_32BIT);
+ 	setup_new_exec(bprm);
+ 
+-	whole_start = vm_mmap(bprm->file, 0, whole_size,
+-			PROT_READ | PROT_EXEC, MAP_PRIVATE, 0);
+-	if (!whole_start || IS_ERR_VALUE(whole_start)) {
+-		ret = whole_start ? (int)whole_start : -ENOMEM;
+-		pr_err("Unable to mmap process binary, errno: %d\n", ret);
+-		return ret;
+-	}
+-	whole_end = whole_start + whole_size;
++	chunk = kmalloc(WASM_EXEC_CHUNK, GFP_KERNEL);
++	if (!chunk)
++		return -ENOMEM;
+ 
+-	/* Move parsed to the whole file, since bprm->buf is cut off. */
+-	whole_p = whole_start +
+-		((unsigned long)parsed - (unsigned long)bprm->buf);
++	/*
++	 * Read the head of the file and parse the dylink.0 meminfo straight out
++	 * of the kernel buffer (the meminfo subsection sits at the very start,
++	 * well within one chunk).
++	 */
++	pos = 0;
++	nread = kernel_read(bprm->file, chunk, WASM_EXEC_CHUNK, &pos);
++	if (nread < 0) {
++		ret = (int)nread;
++		goto out_free;
++	}
++	cp = chunk + ((unsigned long)parsed - (unsigned long)bprm->buf);
++	cend = chunk + nread;
+ 
+ 	/* Time to read some subsections of the dylink.0 section! */
+ 	while (!has_meminfo) {
+-		if (whole_p == whole_end) {
+-			pr_err("No dylink.0 subsection id");
++		if (cp >= cend) {
++			pr_err("No dylink.0 subsection id (head chunk too small?)\n");
+ 			ret = -ENOEXEC;
+-			goto out_unmap;
+-		} else if (get_user(subsection_id, (u8 __user *)(whole_p++))) {
+-			pr_err("Failed to read dylink.0 subsection id");
+-			ret = -EFAULT;
+-			goto out_unmap;
++			goto out_free;
+ 		}
++		subsection_id = *(u8 *)(cp++);
+ 
+-		count = min_t(unsigned long, 5UL, whole_end - whole_p);
+-		if (!wasm_consume_varU32_user(&whole_p, &subsection_length, count)) {
+-			pr_err("Failed to read dylink.0 subsection length");
++		count = min_t(unsigned long, 5UL, (unsigned long)(cend - cp));
++		if (!wasm_consume_varU32(&cp, &subsection_length, count)) {
++			pr_err("Failed to read dylink.0 subsection length\n");
+ 			ret = -ENOEXEC;
+-			goto out_unmap;
++			goto out_free;
+ 		}
+ 
+-		subsection_end = whole_p + subsection_length;
+-		if (subsection_end < whole_p /* overflow */
+-				|| subsection_end > whole_end) {
+-			pr_err("dylink.0 subsection length overflow");
++		subsection_end = (unsigned long)cp + subsection_length;
++		if (subsection_end < (unsigned long)cp /* overflow */
++				|| subsection_end > (unsigned long)cend) {
++			pr_err("dylink.0 subsection length overflow\n");
+ 			ret = -ENOEXEC;
+-			goto out_unmap;
++			goto out_free;
+ 		}
+ 
+ 		if (subsection_id == WASM_DYLINK_MEMINFO) {
+-			count = min_t(unsigned long, 5UL, subsection_end - whole_p);
+-			if (!wasm_consume_varU32_user(&whole_p, &data_size, count)) {
+-				pr_err("Failed to read dylink.0 meminfo memory size");
++			count = min_t(unsigned long, 5UL,
++				subsection_end - (unsigned long)cp);
++			if (!wasm_consume_varU32(&cp, &data_size, count)) {
++				pr_err("Failed to read dylink.0 meminfo memory size\n");
+ 				ret = -ENOEXEC;
+-				goto out_unmap;
++				goto out_free;
+ 			}
+ 			data_size = PAGE_ALIGN(data_size);
+ 
+-			count = min_t(unsigned long, 5UL, subsection_end - whole_p);
+-			if (!wasm_consume_varU32_user(&whole_p, &data_align, count)) {
+-				pr_err("Failed to read dylink.0 meminfo memory alignment");
++			count = min_t(unsigned long, 5UL,
++				subsection_end - (unsigned long)cp);
++			if (!wasm_consume_varU32(&cp, &data_align, count)) {
++				pr_err("Failed to read dylink.0 meminfo memory alignment\n");
+ 				ret = -ENOEXEC;
+-				goto out_unmap;
++				goto out_free;
+ 			} else if (data_align > 31U) {
+-				pr_err("dylink.0 meminfo memory alignment too large");
++				pr_err("dylink.0 meminfo memory alignment too large\n");
+ 				ret = -ENOEXEC;
+-				goto out_unmap;
++				goto out_free;
+ 			}
+ 			data_align = 1UL <<  (int)data_align;
+ 
+-			count = min_t(unsigned long, 5UL, subsection_end - whole_p);
+-			if (!wasm_consume_varU32_user(&whole_p, &table_size, count)) {
+-				pr_err("Failed to read dylink.0 meminfo table size");
++			count = min_t(unsigned long, 5UL,
++				subsection_end - (unsigned long)cp);
++			if (!wasm_consume_varU32(&cp, &table_size, count)) {
++				pr_err("Failed to read dylink.0 meminfo table size\n");
+ 				ret = -ENOEXEC;
+-				goto out_unmap;
++				goto out_free;
+ 			}
+ 			table_size = PAGE_ALIGN(table_size);
+ 
+-			count = min_t(unsigned long, 5UL, subsection_end - whole_p);
+-			if (!wasm_consume_varU32_user(&whole_p, &table_align, count)) {
+-				pr_err("Failed to read dylink.0 meminfo table alignment");
++			count = min_t(unsigned long, 5UL,
++				subsection_end - (unsigned long)cp);
++			if (!wasm_consume_varU32(&cp, &table_align, count)) {
++				pr_err("Failed to read dylink.0 meminfo table alignment\n");
+ 				ret = -ENOEXEC;
+-				goto out_unmap;
++				goto out_free;
+ 			} else if (table_align > 31U) {
+-				pr_err("dylink.0 meminfo table alignment too large");
++				pr_err("dylink.0 meminfo table alignment too large\n");
+ 				ret = -ENOEXEC;
+-				goto out_unmap;
++				goto out_free;
+ 			}
+ 			table_align = 1UL << (int)table_align;
+ 
+ 			has_meminfo = true;
+ 		}
+ 
+-		whole_p = subsection_end;
++		cp = (char *)subsection_end;
+ 	}
+ 
+ 	if (!has_meminfo) {
+-		pr_err("No dylink.0 meminfo found");
++		pr_err("No dylink.0 meminfo found\n");
+ 		ret = -ENOEXEC;
+-		goto out_unmap;
++		goto out_free;
+ 	}
+ 
++	/*
++	 * Hand the binary to the host's compiled-Module cache. On a miss, stream
++	 * the whole file in chunks (the guest only ever holds WASM_EXEC_CHUNK of
++	 * it at once); on a hit the host already has the compiled module, so we
++	 * skip the transfer entirely. `table_size`/`*_align` are validated above
++	 * but not otherwise needed — the host derives the table size from the
++	 * bytes it receives.
++	 */
++	if (!wasm_exec_cached(key)) {
++		pos = 0;
++		for (;;) {
++			nread = kernel_read(bprm->file, chunk,
++					WASM_EXEC_CHUNK, &pos);
++			if (nread < 0) {
++				ret = (int)nread;
++				goto out_free;
++			}
++			if (nread == 0)
++				break;
++			wasm_exec_chunk(key, chunk, (unsigned long)nread);
++		}
++		wasm_exec_compile(key);
++	}
++
++	kfree(chunk);
++	chunk = NULL;
++
+ 	/*
+ 	 * MAP_ANMONYMOUS clears the data (and bss). In Wasm, the runtime
+ 	 * manages bss inside the data area. The runtime may rely on the data
+@@ -358,7 +389,7 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+ 		ret = data_start ? (int)data_start : -ENOMEM;
+ 		pr_err("Unable to allocate RAM for process data, errno: %d\n",
+ 			ret);
+-		goto out_unmap;
++		return ret;
+ 	}
+ 
+ 	/*
+@@ -376,7 +407,8 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+ 			(int)current->mm->start_brk : -ENOMEM;
+ 		pr_err("Unable to allocate RAM for stack, errno: %d\n", ret);
+ 		current->mm->start_brk = 0;
+-		goto out_unmap;
++		vm_munmap(data_start, data_size);
++		return ret;
+ 	}
+ 	current->mm->brk = current->mm->start_brk; /* Already page aligned... */
+ #ifndef CONFIG_MMU
+@@ -384,18 +416,19 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+ #endif
+ 	current->mm->start_stack = current->mm->start_brk + stack_size;
+ 
+-	/* Only set these if the above succeeds. */
+-	current->mm->start_code = whole_start;
+-	current->mm->end_code = whole_end;
++	/*
++	 * start_code carries the host's compiled-Module cache key, not an
++	 * address; end_code is unused under the streaming path.
++	 */
++	current->mm->start_code = key;
++	current->mm->end_code = 0;
+ 	current->mm->start_data = data_start;
+ 	current->mm->end_data = data_start + data_size;
+ 
+ 	return 0;
+ 
+-out_unmap:
+-	vm_munmap(whole_start, whole_size);
+-	if (data_start)
+-		vm_munmap(data_start, data_size);
++out_free:
++	kfree(chunk);
+ 	return ret;
+ }
+ 

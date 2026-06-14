@@ -85,3 +85,27 @@ can't emit unresolved TLS relocations).
 - Resolve curl/git2 (build real for wasm, or fail-at-runtime stubs).
 - Exec `nix.wasm` in-guest with a `/nix` store; debug the runtime.
 - Layer 3: the wasm32 stdenv (building packages from source in-guest).
+
+## Runtime: it runs in-guest 🎉
+
+`nix.wasm` executes on the linux-wasm NOMMU kernel:
+
+```
+~ # nix --version
+nix (Nix) 2.34.7
+~ # nix eval --expr '1 + 2'
+3
+~ # nix eval --expr 'builtins.toJSON { a = [1 2 3]; b = "hi"; }'
+"{\"a\":[1,2,3],\"b\":\"hi\"}"
+```
+
+From the linked `nix.wasm`, the runnable binary is:
+
+1. **Strip** — `llvm-strip` takes `-O0 -g` from ~316 MB to ~25 MB (debug info is 93%); fits the guest, no `-O2` rebuild needed.
+2. **curl** — built real for wasm32 (autotools, `--with-openssl=<sysroot> --with-zlib=<sysroot>` against the built `libcrypto.a`+`libssl.a`). Isolate pkg-config to the sysroot and strip the host-auto-detected `USE_GSASL` from `lib/curl_config.h`.
+3. **git2** — `gen-git2-stubs.py` derives fail-at-runtime stubs from the headers (git2 isn't used for a local build). Note: 3 *address-taken* `git_{reference,branch,tag}_name_is_valid` functions surface as `GOT.func` imports (not in the direct-call undefined set) and must also be stubbed, or instantiation fails. For the few funcs with current+deprecated header variants, use the preprocessed (`clang -E`) active signature.
+4. **misc** — `misc-stubs.c`: `_Unwind_Backtrace`, `lzma_stream_encoder_mt`, `lzma_cputhreads` (liblzma was built `--without-pthreads`).
+5. **Relink** with `-lcurl -lgit2 -lmiscstub -lssl` ⇒ zero undefined imports beyond the kernel host set ⇒ self-contained.
+6. **Exec** — `../exec-nix.{html,mjs}` seeds `nix.wasm` into a `MemVfs`, boots the kernel, and runs `/mnt/pc/Home/nix --version`.
+
+**Remaining (Layer 3):** a `/nix` store + the wasm32 stdenv to `nix-build` a derivation from source in-guest (the #139 goal), plus functional polish (real git2, networking, GC).

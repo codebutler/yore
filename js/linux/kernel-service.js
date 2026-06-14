@@ -20,6 +20,11 @@ import * as vfs from "../vfs/index.js";
 // dev build can drop it at the same path). Absent binary → the mount is still
 // fine; the tool just fails to exec until the artifact is present.
 const NIX_WASM_URL = new URL("../../vendor/linux-wasm/nix.wasm", import.meta.url).href;
+// make.wasm — pdpmake (a small POSIX make) cross-compiled to the guest ABI
+// (scripts/linux-demo/maketool/build.sh). BusyBox 1.36.1 has no make applet;
+// pdpmake runs recipes via system() -> posix_spawn -> clone(CLONE_VFORK), the
+// only spawn mode the wasm/NOMMU kernel supports. #139 Layer 3 (Step B).
+const MAKE_WASM_URL = new URL("../../vendor/linux-wasm/make.wasm", import.meta.url).href;
 
 /**
  * @param {{ vfs?: any, ctl?: object }} [opts]
@@ -50,7 +55,10 @@ export function createKernelService(opts = {}) {
     if (bootPromise) return bootPromise;
     // opts.ctl (the /Ctl desktop-control seams) is injected by the Linux app and
     // threaded to boot.js, which mounts /Ctl over 9P.
-    const guestTools = createGuestTools({ nix: { url: NIX_WASM_URL } });
+    const guestTools = createGuestTools({
+      nix: { url: NIX_WASM_URL },
+      make: { url: MAKE_WASM_URL },
+    });
     bootPromise = bootLinux({ vfs: opts.vfs || vfs, ctl: opts.ctl, guestTools }).then((h) => {
       handle = h;
       return h;

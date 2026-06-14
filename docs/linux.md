@@ -11,7 +11,13 @@
 > **Last updated:** 2026-06-14 (**#139 — Nix is wired into the Terminal app + made
 > fast.** Open the Linux app, run `nix build` — no setup: a lazy read-only `tools`
 > 9P export serves `nix.wasm` (`js/linux/guest-tools.js`), and `pc-init` mounts it
-> into PATH + writes `nix.conf` + makes a writable `/nix`. Perf: bumped 9P `msize`
+> into PATH + writes `nix.conf` + makes a writable `/nix`. The same `tools` export
+> now also serves **`make`** (pdpmake → `vendor/linux-wasm/make.wasm`, built by
+> `scripts/linux-demo/maketool/build.sh`; BusyBox 1.36.1 has no make applet) at
+> `/bin/make` — #139 Layer 3 "Step B". pdpmake runs recipes via
+> `system()`→`posix_spawn`→`clone(CLONE_VFORK)` (the only spawn mode the wasm
+> kernel supports) and recipes use `$()` (the hush command-sub fix); verified
+> end-to-end via `scripts/linux-demo/exec-make.mjs`. Perf: bumped 9P `msize`
 > 64 KB→512 KB (the kernel transport's `P9_CB_MAXSIZE` cap; big file I/O is 9P
 > round-trip-bound) AND rebuilt `nix.wasm` at `-O2` (25 MB→16 MB) — `nix --version`
 > ~6 s → 1.5 s. NOTE: per-syscall console tracing in kernel-worker.js is now gated

@@ -34,7 +34,8 @@ mount -t 9p -o trans=cb,version=9p2000.L,msize=524288,aname=/ cb /mnt/pc \
 # tool simply won't exec until it is.
 mkdir -p /opt/bin
 mount -t 9p -o trans=cb,version=9p2000.L,msize=524288,aname=tools cb /opt/bin 2>/dev/null \
-	&& ln -sf /opt/bin/nix /bin/nix
+	&& ln -sf /opt/bin/nix /bin/nix \
+	&& ln -sf /opt/bin/make /bin/make
 
 # Nix expects a writable store + a config. /nix lives on the ramfs root (writable,
 # session-scoped — fine for builds); the config disables the sandbox/seccomp the

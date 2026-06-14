@@ -90,8 +90,10 @@ The default local store uses `/nix/store` directly.
 
 ## Known limitations / next
 
-- **`$(…)` command substitution fails in busybox** — it uses `vfork()`, and the guest
-  musl prints `vfork() is not implemented yet`. Pipes/clone (the build path) are fine.
+- **`$(…)` command substitution now works in busybox** (`vendor/linux-wasm/patches/busybox/0002-wasm-hush-cmdsub-clone.patch`)
+  — hush's command-sub spawn used `vfork()` (which wasm can't do); it's routed through the
+  same `clone(CLONE_VM|CLONE_VFORK)` path used for pipes. Remaining gap: `setup_heredoc`'s
+  double-`vfork` (only for heredocs larger than the pipe buffer).
 - **Productionize**: `nix.wasm` is wired into the pc Linux app (the kernel-service
   guest-tools 9P export → `/opt/bin/nix`). The build is now reproducible from
   `build-nix-wasm.sh` (above); turning that into a CI job (like `cbcpp.wasm`)

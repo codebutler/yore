@@ -341,6 +341,29 @@ build_userspace() {
 		git -C "$BSRC" -c user.email=pc@local -c user.name=pc \
 			am < "$LW/patches/busybox/"0001-*.patch
 	fi
+	# pc's BusyBox patches (patches/busybox/), layered on the harness's 0001.
+	# Disjoint files → per-patch reverse-check is idempotent (as for musl):
+	#   0002 hush $(...) spawn via clone() — command substitution used vfork(),
+	#        which wasm can't do (no return-twice on the structured call stack);
+	#        route it through the same clone(CLONE_VM|CLONE_VFORK) path the
+	#        harness already uses for pipes (run_pipe_child).
+	for p in "$HERE"/patches/busybox/[0-9]*.patch; do
+		[ -e "$p" ] || continue
+		if ! git -C "$BSRC" apply --reverse --check "$p" 2>/dev/null; then
+			git -C "$BSRC" apply "$p"
+		fi
+	done
+	# Force the host-bridge signal ABI exports into the BusyBox link. The host
+	# calls __libc_handle_signal / __set_tls_base on signal delivery, but no
+	# guest code references them, so --gc-sections drops them unless they are
+	# explicit export roots — exactly as every other guest binary (clang.wasm,
+	# nix.wasm, …) force-exports them. The upstream harness links BusyBox with
+	# only "-shared --export-all", which cannot resurrect a gc'd symbol, so
+	# inject the exports into its LDFLAGS line (idempotent; the harness clone is
+	# re-created fresh on a cold build).
+	if ! grep -q 'export=__libc_handle_signal' "$SH"; then
+		sed -i 's|CONFIG_EXTRA_LDFLAGS="-m$LW_ARCH -shared"|CONFIG_EXTRA_LDFLAGS="-m$LW_ARCH -shared -Wl,--export=__libc_handle_signal -Wl,--export=__set_tls_base"|' "$SH"
+	fi
 	install_pc_init
 	for step in build-musl build-busybox-kernel-headers build-busybox build-initramfs; do
 		"$SH" "$step"

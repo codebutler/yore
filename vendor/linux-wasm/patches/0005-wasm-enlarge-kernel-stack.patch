@@ -18,12 +18,12 @@ index 4cf08ef85..ccee65ab2 100644
 + * numbers[].ns pointer overwritten with ASCII digits from a number-
 + * formatting buffer), which later faults at unrelated sites and surfaces
 + * through the wasm NMI path as the "Aiee, killing interrupt handler!"
-+ * panic. Give tasks 16K like other modern ports; pair it with
++ * panic. Give tasks 64K (16K held busybox; Nix's build fork/exec/wait #139); pair it with
 + * CONFIG_SCHED_STACK_END_CHECK (pc.config) so any future overflow is
 + * caught loudly at the culprit instead of corrupting silently.
   */
 -#define THREAD_SIZE_ORDER	(0)
-+#define THREAD_SIZE_ORDER	(2)
++#define THREAD_SIZE_ORDER	(4)
  #define THREAD_SIZE		(PAGE_SIZE << THREAD_SIZE_ORDER)
  #define THREAD_MASK		(~(THREAD_SIZE - 1))
  

@@ -20,16 +20,37 @@ built-in-guest
 
 ## How it's built
 
+One command, given the linux-wasm toolchain + the dep sysroot:
+
+```sh
+# 1. dep sysroot (once) — see ../nixdeps/
+LW_INSTALL=/path/to/linux-wasm/install ../nixdeps/build-sysroot.sh
+# 2. nix.wasm against it
+LW_INSTALL=/path/to/linux-wasm/install SYSROOT=/path/to/nixdeps/out/sysroot \
+  ./build-nix-wasm.sh
+# 3. ship
+cp out/nix.wasm ../../../vendor/linux-wasm/nix.wasm
+```
+
+`build-nix-wasm.sh` clones Nix `2.34.7`, applies `patches/nix-2.34.7-wasm32-port.patch`,
+generates the cross toolchain wrappers + meson cross-file + pkg-config files inline
+(no hardcoded paths), then:
+
 Nix's C++ is cross-compiled to `wasm32-unknown-unknown` (musl, `-fwasm-exceptions`)
 with **stock clang-21** (not the patched kernel LLVM) against the linux-wasm musl
 sysroot + a set of cross-built deps (sqlite, sodium, bz2, lzma, z, brotli, archive,
 crypto/ssl, blake3, editline, boost_url, curl, git2). meson's `-r` prelink can't emit
-wasm TLS relocations, so all `.o` are linked directly into one executable (see the
-`wcxx21` wrapper + `nix-objs.txt`). Built `-O2` (`meson configure -Doptimization=2
--Ddebug=false` in the build dir, then `ninja -k0` — the meson `-r` link steps fail
+wasm TLS relocations, so all `.o` are linked directly into one executable (the
+generated `wcxx` wrapper + a `find`-built object list). Built `-O2`
+(`-Doptimization=2 -Ddebug=false`, then `ninja -k0` — the meson `-r` link steps fail
 as expected; only the `.o` objects are needed); `llvm-strip-21` then takes the
 linked output to **~16 MB** (an `-O0 -g` build is ~25 MB stripped / 320 MB raw).
 The smaller `-O2` binary also loads faster in-guest (less to stream over 9P).
+
+The link pulls in two fail-soft stub libs from this dir: `git2-stubs.c`
+(`builtins.fetchGit`, never used by a local build) and `misc-stubs.c`
+(libunwind backtrace + liblzma's multithreaded-xz API, which our
+`--without-pthreads` liblzma omits).
 
 ## Patches
 
@@ -71,6 +92,9 @@ The default local store uses `/nix/store` directly.
 
 - **`$(…)` command substitution fails in busybox** — it uses `vfork()`, and the guest
   musl prints `vfork() is not implemented yet`. Pipes/clone (the build path) are fine.
-- **Productionize**: the 25 MB `nix.wasm` is a local build; it should come from a CI job
-  (like `cbcpp.wasm`) and be wired into the pc Linux app. Layer 3 (a minimal wasm32
-  stdenv reusing clang.wasm + busybox) is the path to building *real* packages.
+- **Productionize**: `nix.wasm` is wired into the pc Linux app (the kernel-service
+  guest-tools 9P export → `/opt/bin/nix`). The build is now reproducible from
+  `build-nix-wasm.sh` (above); turning that into a CI job (like `cbcpp.wasm`)
+  needs the linux-wasm cross toolchain cached — that toolchain build is the
+  remaining piece. Layer 3 (a minimal wasm32 stdenv reusing clang.wasm + busybox)
+  is the path to building *real* packages.

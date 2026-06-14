@@ -8,9 +8,16 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-14 (**#139 Phase B — Nix builds packages from
-> source in-guest, end-to-end.** Real Nix 2.34.7 cross-built to
-> `wasm32-linux-musl` now realizes a derivation inside the guest:
+> **Last updated:** 2026-06-14 (**#139 — Nix is wired into the Terminal app + made
+> fast.** Open the Linux app, run `nix build` — no setup: a lazy read-only `tools`
+> 9P export serves `nix.wasm` (`js/linux/guest-tools.js`), and `pc-init` mounts it
+> into PATH + writes `nix.conf` + makes a writable `/nix`. Perf: bumped 9P `msize`
+> 64 KB→512 KB (the kernel transport's `P9_CB_MAXSIZE` cap; big file I/O is 9P
+> round-trip-bound) AND rebuilt `nix.wasm` at `-O2` (25 MB→16 MB) — `nix --version`
+> ~6 s → 1.5 s. NOTE: per-syscall console tracing in kernel-worker.js is now gated
+> off by default (it flooded the tab under Nix's process churn). · **#139 Phase B —
+> Nix builds packages from source in-guest, end-to-end.** Real Nix 2.34.7 cross-built
+> to `wasm32-linux-musl` now realizes a derivation inside the guest:
 > `nix build` → instantiate `.drv` → spawn builder → capture output → register
 > in `/nix/store`, verified by reading the built file back (`built-in-guest`).
 > Keystone fixes: the wasm/NOMMU kernel can't copy-fork (per-task memory base +

@@ -25,6 +25,15 @@ const NIX_WASM_URL = new URL("../../vendor/linux-wasm/nix.wasm", import.meta.url
 // pdpmake runs recipes via system() -> posix_spawn -> clone(CLONE_VFORK), the
 // only spawn mode the wasm/NOMMU kernel supports. #139 Layer 3 (Step B).
 const MAKE_WASM_URL = new URL("../../vendor/linux-wasm/make.wasm", import.meta.url).href;
+// In-guest C toolchain (#139 Layer 3 "Step C"): clang + wasm-ld cross-compile to
+// the guest's own wasm32-linux-musl ABI; `cc` is the wrapper driver, served as a
+// script; cc-sysroot.cpio is the minimal musl+builtins sysroot it unpacks. All
+// lazy (fetched only when the guest first exec's them) — a session that never
+// compiles never pays the ~87 MB. pc-init drops `cc` on PATH.
+const CLANG_WASM_URL = new URL("../../vendor/linux-wasm/clang.wasm", import.meta.url).href;
+const WASM_LD_URL = new URL("../../vendor/linux-wasm/wasm-ld.wasm", import.meta.url).href;
+const CC_URL = new URL("../../vendor/linux-wasm/cc", import.meta.url).href;
+const CC_SYSROOT_URL = new URL("../../vendor/linux-wasm/cc-sysroot.cpio", import.meta.url).href;
 
 /**
  * @param {{ vfs?: any, ctl?: object }} [opts]
@@ -58,6 +67,10 @@ export function createKernelService(opts = {}) {
     const guestTools = createGuestTools({
       nix: { url: NIX_WASM_URL },
       make: { url: MAKE_WASM_URL },
+      clang: { url: CLANG_WASM_URL },
+      "wasm-ld": { url: WASM_LD_URL },
+      cc: { url: CC_URL },
+      "cc-sysroot.cpio": { url: CC_SYSROOT_URL },
     });
     bootPromise = bootLinux({ vfs: opts.vfs || vfs, ctl: opts.ctl, guestTools }).then((h) => {
       handle = h;

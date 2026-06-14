@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8" /><title>nix builds C via cc — Step C stdenv</title>
+<script src="../../coi-serviceworker.js"></script></head>
+<body><pre id="out" style="white-space:pre-wrap;font:13px monospace"></pre>
+<script type="module">
+import { bootLinux } from "../../js/linux/boot.js";
+import { MemVfs } from "../../js/linux/ninep/mem-vfs.js";
+import { createGuestTools } from "../../js/linux/guest-tools.js";
+window.__boot = ""; window.__err = null; window.__ready = false;
+const out = document.getElementById("out"); const dec = new TextDecoder();
+const onData = (b) => { const d = dec.decode(b); window.__boot += d; out.textContent += d; };
+(async () => {
+  if (!self.crossOriginIsolated) { window.__err = "no SAB"; return; }
+  const V = "../../vendor/linux-wasm/";
+  // same toolchain registration as kernel-service.js
+  const guestTools = createGuestTools({
+    nix: { url: V + "nix.wasm" },
+    clang: { url: V + "clang.wasm" },
+    "wasm-ld": { url: V + "wasm-ld.wasm" },
+    cc: { url: V + "cc" },
+    "cc-sysroot.cpio": { url: V + "cc-sysroot.cpio" },
+  });
+  const hello = "#include <stdio.h>\nint main(int c, char **v) { printf(\"built-by-cc-via-nix argc=%d\\n\", c); return 0; }\n";
+  const build = ["set -e", "export PATH=/bin:/usr/bin", "mkdir -p $out/bin", "cc -O2 -o $out/bin/prog /root/hello.c", "echo CC_STDENV_OK", ""].join("\n");
+  const vfs = MemVfs.from({ Home: { "hello.c": hello, "build.sh": build } });
+  const lx = await bootLinux({ vfs, guestTools });
+  const con = lx.console(0); con.onData(onData);
+  window.__sendInput = (s) => con.write(s); window.__ready = true;
+})().catch((e) => { window.__err = String((e && e.stack) || e); window.__boot += "[ERR] " + window.__err + "\n"; });
+</script></body></html>

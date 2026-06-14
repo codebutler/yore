@@ -17,7 +17,16 @@
 > `/bin/make` — #139 Layer 3 "Step B". pdpmake runs recipes via
 > `system()`→`posix_spawn`→`clone(CLONE_VFORK)` (the only spawn mode the wasm
 > kernel supports) and recipes use `$()` (the hush command-sub fix); verified
-> end-to-end via `scripts/linux-demo/exec-make.mjs`. Perf: bumped 9P `msize`
+> end-to-end via `scripts/linux-demo/exec-make.mjs`. The same `tools` export also
+> serves the **in-guest C toolchain** (#139 Layer 3 "Step C"): `clang.wasm` +
+> `wasm-ld.wasm` cross-compile to the guest's own wasm32-linux-musl ABI, with a
+> `cc` wrapper (pc-init drops it at `/bin/cc`) and `cc-sysroot.cpio` (the slim
+> musl+builtins sysroot it unpacks; built by `scripts/linux-demo/guest-cc/`).
+> **Nix builds a C program from source in-guest** — a derivation's builder runs
+> `cc -O2 -o $out/bin/prog x.c`, the output registers in the store and runs
+> (verified by `scripts/linux-demo/exec-cc.mjs`). All toolchain artifacts are
+> lazy: a session that never compiles never downloads the ~87 MB. This is the
+> ticket's core goal — "build packages from source" — for compiled C. Perf: bumped 9P `msize`
 > 64 KB→512 KB (the kernel transport's `P9_CB_MAXSIZE` cap; big file I/O is 9P
 > round-trip-bound) AND rebuilt `nix.wasm` at `-O2` (25 MB→16 MB) — `nix --version`
 > ~6 s → 1.5 s. NOTE: per-syscall console tracing in kernel-worker.js is now gated

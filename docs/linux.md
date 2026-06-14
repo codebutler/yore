@@ -26,15 +26,7 @@
 > `cc -O2 -o $out/bin/prog x.c`, the output registers in the store and runs
 > (verified by `scripts/linux-demo/exec-cc.mjs`). All toolchain artifacts are
 > lazy: a session that never compiles never downloads the ~87 MB. This is the
-> ticket's core goal — "build packages from source" — for compiled C. **Multi-file
-> `make` builds no longer OOM**: NOMMU loads each binary into one contiguous
-> allocation (clang.wasm is 57 MB), and a real `make` keeps make+sh+clang-driver+
-> clang-cc1 resident concurrently, fragmenting the heap until exec fails
-> (`Unable to mmap process binary, errno: -12`). `patches/0011-wasm-exec-arena.patch`
-> reserves a dedicated 256 MB contiguous region and routes only `VM_EXEC` mappings
-> there (isolated from the general heap), eliminating the fragmentation OOM
-> (interim fix; the host-side Module cache in `docs/linux-exec-module-cache.md`
-> supersedes it). Perf: bumped 9P `msize`
+> ticket's core goal — "build packages from source" — for compiled C. Perf: bumped 9P `msize`
 > 64 KB→512 KB (the kernel transport's `P9_CB_MAXSIZE` cap; big file I/O is 9P
 > round-trip-bound) AND rebuilt `nix.wasm` at `-O2` (25 MB→16 MB) — `nix --version`
 > ~6 s → 1.5 s. NOTE: per-syscall console tracing in kernel-worker.js is now gated

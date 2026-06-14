@@ -32,12 +32,14 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/sys/musl" "$STAGE/sys/clang/include" "$STAGE/sys/clang/lib"
 
 cp -r "$MUSL/include" "$MUSL/lib" "$STAGE/sys/musl/"
-# clang C builtin headers only (no openmp/cuda/intrinsics).
-for h in stddef.h __stddef_*.h stdarg.h __stdarg_*.h stdbool.h stdint.h \
-         stdatomic.h stdalign.h stdnoreturn.h limits.h float.h iso646.h \
-         varargs.h tgmath.h inttypes.h; do
-  cp "$CLANGRES/include/$h" "$STAGE/sys/clang/include/" 2>/dev/null || true
-done
+# clang C builtin headers only (no openmp/cuda/intrinsics, which are the 6.5 MB
+# bulk). Run cp FROM the include dir so the __stddef_*/__stdarg_* globs expand
+# against the filesystem — stddef.h #includes those sub-headers (__stddef_ptrdiff_t.h
+# etc.), so missing them breaks real compiles even though trivial code links.
+( cd "$CLANGRES/include" && cp \
+    stddef.h __stddef_*.h stdarg.h __stdarg_*.h stdbool.h stdint.h \
+    stdatomic.h stdalign.h stdnoreturn.h limits.h float.h iso646.h \
+    tgmath.h inttypes.h "$STAGE/sys/clang/include/" )
 # compiler-rt builtins (division/multi-word helpers) for wasm32.
 cp -r "$CLANGRES/lib/wasm32-unknown-unknown" "$STAGE/sys/clang/lib/" 2>/dev/null \
   || die "libclang_rt.builtins for wasm32 not found under $CLANGRES/lib"

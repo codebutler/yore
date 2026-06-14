@@ -1,0 +1,24 @@
+diff --git a/arch/wasm/bits/signal.h b/arch/wasm/bits/signal.h
+index ab24d3d..656bddc 100644
+--- a/arch/wasm/bits/signal.h
++++ b/arch/wasm/bits/signal.h
+@@ -43,7 +43,18 @@ typedef struct __ucontext {
+ #define SA_RESTART    0x10000000
+ #define SA_NODEFER    0x40000000
+ #define SA_RESETHAND  0x80000000
+-#define SA_RESTORER   0x04000000
++/*
++ * No SA_RESTORER: the wasm signal model never uses a userspace restorer
++ * trampoline — the kernel sets _TIF_DELIVER_SIGNAL and the host bridge
++ * (linux-wasm runtime/kernel-worker.js) calls __libc_handle_signal(), which
++ * invokes __restore_rt itself. Defining SA_RESTORER would add a `restorer`
++ * field to struct k_sigaction (src/internal/ksigaction.h gates it on
++ * SA_RESTORER), but the wasm kernel's uapi `struct sigaction` has no such
++ * field (asm-generic, SA_RESTORER undefined there). That 4-byte layout skew
++ * made the kernel read musl's restorer pointer as the start of sa_mask,
++ * corrupting the per-handler signal mask on every sigaction (#139). Omitting
++ * SA_RESTORER aligns k_sigaction.mask with the kernel at offset 8.
++ */
+ 
+ #endif
+ 

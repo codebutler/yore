@@ -211,6 +211,27 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   `__init_libc` overwrites `page_size` with the real `AT_PAGESZ` (also 4096)
   moments later. Verified locally: poking `page_size = 4096` into the guest
   before ctors made `wasm-ld --version` print `LLD 18.1.2` and exit 0.
+- **`patches/musl/0007-wasm-drop-sa-restorer-ksigaction-abi.patch`** (#139) —
+  removes `#define SA_RESTORER 0x04000000` from `arch/wasm/bits/signal.h`. The
+  wasm signal model never uses a userspace restorer trampoline (the kernel sets
+  `_TIF_DELIVER_SIGNAL` and the host bridge `runtime/kernel-worker.js` calls the
+  user module's `__libc_handle_signal()`, which runs `__restore_rt` itself), but
+  defining `SA_RESTORER` made musl's `struct k_sigaction` (gated in
+  `src/internal/ksigaction.h`) carry a 4-byte `restorer` field the kernel's uapi
+  `struct sigaction` lacks (asm-generic, `SA_RESTORER` undefined for wasm). The
+  kernel then read musl's restorer pointer as the first 4 bytes of `sa_mask`,
+  corrupting the per-handler signal mask on **every** `sigaction()` with a
+  handler. Dropping the define realigns `k_sigaction.mask` with the kernel at
+  offset 8. Found via the in-guest signal probe `scripts/linux-demo/sigtest/`,
+  which confirms the Nix-critical paths (sync syscall-driven delivery; async
+  timer signal interrupting a blocking syscall with `-EINTR`) work once a guest
+  binary also **exports `__set_tls_base` + `__libc_handle_signal`** (the host
+  bridge calls them during delivery; `--export-all` drops them as hidden
+  symbols, so the first signal otherwise traps — see that recipe's `build.sh`).
+  Known remaining limitation (not on Nix's path, so unfixed): `SA_SIGINFO`
+  (3-arg) delivery reads `info_param` as NULL on the wasm path even though the
+  kernel stores `SA_SIGINFO` correctly, so a 3-arg handler is mis-invoked with
+  the 1-arg signature.
 - **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
   over 9P (`trans=cb`), seeds `/etc/passwd` + `/etc/group` + empty
   `/var/run/utmp` + `/var/log/wtmp`, writes an `/etc/inittab` running

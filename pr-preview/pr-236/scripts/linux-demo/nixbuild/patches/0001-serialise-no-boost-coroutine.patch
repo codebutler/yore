@@ -1,0 +1,162 @@
+diff --git a/src/libutil/serialise.cc b/src/libutil/serialise.cc
+index 22b3565..d975dca 100644
+--- a/src/libutil/serialise.cc
++++ b/src/libutil/serialise.cc
+@@ -9,8 +9,6 @@
+ #include <cerrno>
+ #include <memory>
+ 
+-#include <boost/coroutine2/coroutine.hpp>
+-#include <boost/coroutine2/protected_fixedsize_stack.hpp>
+ 
+ #ifdef _WIN32
+ #  include <fileapi.h>
+@@ -307,57 +305,31 @@ CompressedSource::CompressedSource(RestartableSource & source, CompressionAlgo c
+ 
+ std::unique_ptr<FinishSink> sourceToSink(fun<void(Source &)> reader)
+ {
++    /* wasm32 port (#139): the upstream implementation uses a boost stackful
++       coroutine so `reader` can pull lazily as data is pushed. wasm has no
++       fcontext stack-switch backend, so we buffer all pushed bytes and run
++       `reader` over the complete buffer at finish(). Loses streaming (the whole
++       input is held in memory) but is functionally equivalent for a consumer
++       that reads to EOF. */
+     struct SourceToSink : FinishSink
+     {
+-        typedef boost::coroutines2::coroutine<bool> coro_t;
+-
+         fun<void(Source &)> reader;
+-        std::optional<coro_t::push_type> coro;
++        std::string buffer;
+ 
+         SourceToSink(fun<void(Source &)> reader)
+             : reader(reader)
+         {
+         }
+ 
+-        std::string_view cur;
+-
+         void operator()(std::string_view in) override
+         {
+-            if (in.empty())
+-                return;
+-            cur = in;
+-
+-            if (!coro) {
+-                coro =
+-                    coro_t::push_type(boost::coroutines2::protected_fixedsize_stack(), [&](coro_t::pull_type & yield) {
+-                        LambdaSource source([&](char * out, size_t out_len) {
+-                            if (cur.empty()) {
+-                                yield();
+-                                if (yield.get())
+-                                    throw EndOfFile("coroutine has finished");
+-                            }
+-
+-                            size_t n = cur.copy(out, out_len);
+-                            cur.remove_prefix(n);
+-                            return n;
+-                        });
+-                        reader(source);
+-                    });
+-            }
+-
+-            if (!*coro) {
+-                unreachable();
+-            }
+-
+-            if (!cur.empty()) {
+-                (*coro)(false);
+-            }
++            buffer.append(in);
+         }
+ 
+         void finish() override
+         {
+-            if (coro && *coro)
+-                (*coro)(true);
++            StringSource source(buffer);
++            reader(source);
+         }
+     };
+ 
+@@ -366,13 +338,16 @@ std::unique_ptr<FinishSink> sourceToSink(fun<void(Source &)> reader)
+ 
+ std::unique_ptr<Source> sinkToSource(fun<void(Sink &)> writer, fun<void()> eof)
+ {
++    /* wasm32 port (#139): boost-coroutine-free counterpart of the above. Run
++       `writer` eagerly into a buffer on first read, then serve reads from it;
++       call eof() once drained. Same streaming-vs-memory tradeoff. */
+     struct SinkToSource : Source
+     {
+-        typedef boost::coroutines2::coroutine<std::string_view> coro_t;
+-
+         fun<void(Sink &)> writer;
+         fun<void()> eof;
+-        std::optional<coro_t::pull_type> coro;
++        std::string buffer;
++        size_t pos = 0;
++        bool produced = false;
+ 
+         SinkToSource(fun<void(Sink &)> writer, fun<void()> eof)
+             : writer(writer)
+@@ -380,49 +355,23 @@ std::unique_ptr<Source> sinkToSource(fun<void(Sink &)> writer, fun<void()> eof)
+         {
+         }
+ 
+-        std::string_view cur;
+-
+         size_t read(char * data, size_t len) override
+         {
+-            bool hasCoro = coro.has_value();
+-            if (!hasCoro) {
+-                coro =
+-                    coro_t::pull_type(boost::coroutines2::protected_fixedsize_stack(), [&](coro_t::push_type & yield) {
+-                        LambdaSink sink([&](std::string_view data) {
+-                            if (!data.empty()) {
+-                                yield(data);
+-                            }
+-                        });
+-                        writer(sink);
+-                    });
++            if (!produced) {
++                StringSink sink;
++                writer(sink);
++                buffer = std::move(sink.s);
++                produced = true;
+             }
+ 
+-            if (cur.empty()) {
+-                if (hasCoro && *coro) {
+-                    (*coro)();
+-                }
+-                if (*coro) {
+-                    cur = coro->get();
+-                } else {
+-                    coro.reset();
+-                    eof();
+-                    unreachable();
+-                }
+-            }
+-
+-            size_t n = cur.copy(data, len);
+-            cur.remove_prefix(n);
+-
+-            /* This is necessary to ensure that the coroutine gets resumed
+-               after the consumer has finished reading the Source. Otherwise the
+-               coroutine is always abandoned (i.e. it is always destroyed when
+-               suspended). */
+-            if (cur.empty() && coro && *coro) {
+-                (*coro)();
+-                if (*coro)
+-                    cur = coro->get();
++            if (pos >= buffer.size()) {
++                eof();
++                unreachable();
+             }
+ 
++            size_t n = std::min(len, buffer.size() - pos);
++            memcpy(data, buffer.data() + pos, n);
++            pos += n;
+             return n;
+         }
+     };

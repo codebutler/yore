@@ -1,0 +1,12 @@
+[
+  { "kind": "rom", "file": "roms/driar.nes", "name": "Driar.nes", "title": "Driar", "author": "Adolfsson & Eriksson" },
+  { "kind": "text", "file": "roms/driar.txt", "name": "Driar readme.txt" },
+  { "kind": "rom", "file": "roms/superbossgaiden.sfc", "name": "Super Boss Gaiden.sfc", "title": "Super Boss Gaiden", "author": "Chrono Moogle and Dieter von Laser" },
+  { "kind": "text", "file": "roms/superbossgaiden.txt", "name": "Super Boss Gaiden readme.txt" },
+  { "kind": "rom", "file": "roms/tobu.gb", "name": "Tobu Tobu Girl.gb", "title": "Tobu Tobu Girl", "author": "Tangram Games" },
+  { "kind": "text", "file": "roms/tobu-LICENSE.txt", "name": "Tobu Tobu Girl LICENSE.txt" },
+  { "kind": "rom", "file": "roms/anguna.gba", "name": "Anguna.gba", "title": "Anguna", "author": "Nathan Tolbert & Chris Hildenbrand" },
+  { "kind": "text", "file": "roms/anguna.txt", "name": "Anguna readme.txt" },
+  { "kind": "rom", "file": "roms/bottled.md", "name": "Bottled.md", "title": "Bottled", "author": "cero" },
+  { "kind": "text", "file": "roms/bottled.txt", "name": "Bottled readme.txt" }
+]

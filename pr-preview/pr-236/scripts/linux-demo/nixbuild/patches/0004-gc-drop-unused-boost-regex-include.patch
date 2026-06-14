@@ -1,0 +1,12 @@
+diff --git a/src/libstore/gc.cc b/src/libstore/gc.cc
+index 16b81ab..bc3d394 100644
+--- a/src/libstore/gc.cc
++++ b/src/libstore/gc.cc
+@@ -16,7 +16,6 @@
+ 
+ #include <boost/unordered/unordered_flat_map.hpp>
+ #include <boost/unordered/unordered_flat_set.hpp>
+-#include <boost/regex.hpp>
+ #include <queue>
+ #include <thread>
+ #include <errno.h>

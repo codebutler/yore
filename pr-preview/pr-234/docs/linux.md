@@ -27,7 +27,12 @@
 > (`patches/musl/0007`); kernel `CONFIG_UNIX98_PTYS` + devpts for the builder
 > PTY; nix.conf `filter-syscalls = false` (no seccomp) and the default
 > `/nix/store` (not a `/nix` chroot store). Known gap: busybox `$(…)` uses an
-> unimplemented `vfork()`. Recipe + reproducible port patch:
+> unimplemented `vfork()`. The whole `nix.wasm` build is now reproducible from two
+> committed scripts — `scripts/linux-demo/nixdeps/build-sysroot.sh` (the 16-lib
+> wasm32 dep sysroot, incl. the Layer-2 curl/boost_url/git2-stub deps; clean-room
+> verified) and `scripts/linux-demo/nixbuild/build-nix-wasm.sh` (clone+patch Nix
+> 2.34.7 → clang-21 -O2 → direct-link 290 objects → strip; link verified to
+> reproduce the committed 16 MB binary). Recipe + reproducible port patch:
 > `scripts/linux-demo/nixbuild/README.md`.) · (**#139 Gate 0.2** — root-caused the in-guest
 > exec SIGILL: the host bridge's user `__indirect_function_table` was a fixed
 > 4096 entries (clang.wasm declares ~27k) → instantiate LinkError → SIGILL;

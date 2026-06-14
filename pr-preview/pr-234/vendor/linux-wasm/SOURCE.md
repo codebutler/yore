@@ -235,6 +235,26 @@ kernel reuses its in-tree `v9fs` client; we add only the transport:
   signal → `-EINTR`) work for a binary that DOES export the two symbols.
   Separately-known: `SA_SIGINFO` (3-arg) delivery reads `info_param` as NULL even
   though the kernel stores the flag — a 3-arg handler is mis-invoked 1-arg.
+- **BusyBox can't service signals — `__libc_handle_signal`/`__set_tls_base` not
+  exported (#139, latent).** The host bridge delivers a signal by calling those
+  two musl symbols on the user module, but the upstream harness links BusyBox via
+  `tools/fake-llvm` with `--export-all` + the default `--gc-sections`: nothing in
+  BusyBox *references* `__libc_handle_signal` (only the host does), so it's
+  garbage-collected before `--export-all` can export it. When init actually
+  invokes a handler the bridge throws `__libc_handle_signal() not defined` → init
+  dies → "Attempted to kill init" panic. This stayed hidden as long as BusyBox's
+  signal *delivery* was itself broken (e.g. a wrong sa_mask, or a pre-fix syscall
+  arity), so no handler ever fired. A routine `build-busybox` initramfs rebuild
+  (which picked up a musl fix that made delivery work) surfaced it — the rebuilt
+  `initramfs.cpio.gz` panics at boot while the prior one (built before the fix)
+  boots clean. **Stopgap:** the committed `initramfs.cpio.gz` is pinned to the
+  last boot-clean build (the kernel ABI in `vmlinux.wasm` is unchanged, so it's
+  compatible) — fine for Gate 0.2, which never needs BusyBox signal handlers.
+  **Proper fix (deferred to the Nix work, where userspace signals matter):** add
+  `--export-if-defined=__libc_handle_signal --export-if-defined=__set_tls_base`
+  to the BusyBox link (the `fake-llvm` `get_linker_flags`, or BusyBox's
+  `CONFIG_EXTRA_LDFLAGS` in the harness), then rebuild — the same export set the
+  cbcpp/guest-clang recipe already carries (`build.sh build_guest_clang`).
 - **`pc-init`** — the initramfs `/init`: mounts devtmpfs + pc's VFS at `/mnt/pc`
   over 9P (`trans=cb`), seeds `/etc/passwd` + `/etc/group` + empty
   `/var/run/utmp` + `/var/log/wtmp`, writes an `/etc/inittab` running

@@ -259,19 +259,25 @@ build_curl() {
   note "libcurl.a built"
 }
 
-# Boost.URL (boostorg/url @ boost-1.90.0). Its header deps (align/assert/config/
-# core/system/type_traits) come from the host apt libboost-dev via -idirafter.
+# Boost.URL — built from the full Boost 1.90.0 RELEASE so the URL sources AND
+# their header deps (core/assert/config/system/mp11/variant2/…) all come from
+# ONE pinned tree. The earlier recipe cloned only boostorg/url and pulled the
+# dep headers from the host apt libboost-dev via `-idirafter /usr/include` — a
+# silent host-version leak that built on a machine with Boost ≥1.90 but FAILED
+# in CI (Ubuntu's older Boost lacks headers the 1.90 url module needs, e.g.
+# boost/core/detail/static_assert.hpp). The full boost/ header tree is also
+# installed into the sysroot so Nix's own boost::url compile resolves it there
+# (it has the same dependency closure), not from a host include path.
 build_boost_url() {
-  if [ ! -d "$SRC/boost-url" ]; then
-    git clone --depth 1 -b boost-1.90.0 https://github.com/boostorg/url.git "$SRC/boost-url"
-  fi
-  ( cd "$SRC/boost-url"; rm -rf obj; mkdir obj
-    for f in $(find src -name '*.cpp'); do
-      $CXX -I include -idirafter /usr/include -c "$f" -o "obj/$(echo "${f%.cpp}" | tr / _).o"
+  fetch boost_1_90_0.tar.bz2 https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.bz2 49551aff3b22cbc5c5a9ed3dbc92f0e23ea50a0f7325b0d198b705e8ee3fc305
+  rm -rf "$SRC/boost_1_90_0"; tar -C "$SRC" -xf "$SRC/boost_1_90_0.tar.bz2"
+  ( cd "$SRC/boost_1_90_0"; rm -rf obj; mkdir obj
+    for f in libs/url/src/*.cpp; do
+      $CXX -I . -c "$f" -o "obj/$(basename "${f%.cpp}").o"
     done
     "$AR" rcs "$SYSROOT/lib/libboost_url.a" obj/*.o )
-  cp -r "$SRC/boost-url/include/boost" "$SYSROOT/include/"
-  note "libboost_url.a built"
+  cp -r "$SRC/boost_1_90_0/boost" "$SYSROOT/include/"   # full headers (url + deps)
+  note "libboost_url.a built (Boost 1.90.0 release, self-contained)"
 }
 
 # git2: Nix references libgit2 for builtins.fetchGit, which a local nix-build

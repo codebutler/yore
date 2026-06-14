@@ -75,8 +75,12 @@ cache are **not committed** — they are reproducible from this script.
   secure-zero fns; libarchive's Windows/BSD fns).
 
 - **C++ deps** (boost_url) compile against the static libc++/libc++abi/libunwind
-  from `$CXXRT` (`cxx-$VARIANT`) with `-fwasm-exceptions`; their Boost header
-  deps come from the host apt `libboost-dev` via `-idirafter /usr/include`.
+  from `$CXXRT` (`cxx-$VARIANT`) with `-fwasm-exceptions`. Boost.URL is built from
+  the **full Boost 1.90.0 release** (sha-pinned) so the URL sources and their
+  header deps come from one pinned tree — NOT the host apt `libboost-dev`, whose
+  version varies and silently broke CI when older than the url module. The full
+  `boost/` header tree installs into the sysroot so Nix's own `boost::url`
+  compile resolves it there too.
 - **git2 is stubbed, not built**: Nix references libgit2 only for
   `builtins.fetchGit`, which a local `nix-build` never invokes. The stubs
   (`../nixbuild/git2-stubs.c`, generated from the apt libgit2 headers) satisfy the

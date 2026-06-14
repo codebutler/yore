@@ -9,6 +9,17 @@ paths:
 Rebuilding the vendored artifacts is cheap **only if you use the cache and
 scope the rebuild**. Full spec: `vendor/linux-wasm/SOURCE.md`.
 
+- **PREFER A LOCAL kernel/userspace build when the toolchain install tree is
+  already present.** A local build does NOT rebuild LLVM — it reuses the
+  installed toolchain, so it's fast (kernel: ~5 min clean, ~10–15 s incremental;
+  userspace: ~10 min) and needs no `gh`/CI. Check first:
+  `[ -x "$LW_WORK/ws/install/llvm/bin/clang" ]` (point `LW_WORK` at the install
+  tree). `ensure_llvm` short-circuits when that clang exists (build.sh:193), so
+  `LW_WORK=<dir> build.sh kernel` / `build.sh userspace` just works — no cache
+  fetch, no credentials. This is the **default** whenever the toolchain is on
+  disk; the CI escape hatch below is the fallback for when it ISN'T (a fresh
+  cloud session with nothing installed). The per-machine `LW_WORK` path lives in
+  agent memory, not here.
 - **Never compile the patched LLVM from source in an agent session — period.**
   `build.sh` auto-restores the toolchain (~2 min) from the
   `linux-wasm-toolchain` release asset (`llvm-<sha12>-linux-x64.tar.zst`) when
@@ -17,9 +28,11 @@ scope the rebuild**. Full spec: `vendor/linux-wasm/SOURCE.md`.
   `LW_LLVM_FROM_SOURCE=1`, reserved for humans on credentialed machines who
   know why they need it. "No credentials" is never a reason to build from
   source; it's the trigger for the CI escape hatch below.
-- **Token-less cloud/web session (no `gh`, no `GITHUB_TOKEN`): the CI escape
-  hatch is the ONLY sanctioned rebuild path.** Don't opt into the source
-  build and don't wait one out. Push a `vendor/linux-wasm/.rebuild-request`
+- **Token-less session with NO local toolchain installed (a fresh cloud/web
+  session): the CI escape hatch is the sanctioned rebuild path.** (If the
+  toolchain IS installed locally, use the local build above instead — it's
+  faster and needs no CI.) Don't opt into the source build and don't wait one
+  out. Push a `vendor/linux-wasm/.rebuild-request`
   file on your `claude/**` branch: `.github/workflows/linux-wasm-kernel.yml`
   restores the cached toolchain, builds the kernel (~15 min), and commits
   `vmlinux.wasm` back to the branch (request-file options in the workflow

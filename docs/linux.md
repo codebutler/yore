@@ -343,12 +343,21 @@ restores it automatically, and `build.sh kernel|userspace|initramfs` scope a
 rebuild to the layer that changed (a userspace-only change needs kernel
 *headers*, not a vmlinux compile; a `pc-init` tweak is a seconds-long repack).
 
-**Rebuilding a kernel from a token-less session — the CI escape hatch.**
+**First check for an installed toolchain — prefer a LOCAL build.** If the
+toolchain install tree already exists on disk
+(`$LW_WORK/ws/install/llvm/bin/clang`), `ensure_llvm` short-circuits (build.sh:193)
+and a local `build.sh kernel` / `build.sh userspace` reuses it — no asset fetch,
+no credentials, no LLVM rebuild (~5 min clean / ~10–15 s incremental for the
+kernel). This is the preferred path whenever the toolchain is present (e.g. a
+dev machine that has built before); the CI escape hatch below is only for a
+session that has nothing installed. Point `LW_WORK` at the install tree.
+
+**Rebuilding a kernel from a session with NO local toolchain — the CI escape hatch.**
 `build.sh`'s automatic toolchain restore only works when it can reach the
 release asset, i.e. `gh` is authed or `GITHUB_TOKEN` is set. A bare cloud/web
-session has neither, and its git proxy speaks only the git protocol (no HTTPS
-asset fetch), so the local restore — and therefore a local `build.sh kernel` —
-is impossible. The GitHub MCP integration can't paper over it either: it gets
+session with nothing installed has neither, and its git proxy speaks only the
+git protocol (no HTTPS asset fetch), so the restore — and therefore a local
+`build.sh kernel` from scratch — is impossible there. The GitHub MCP integration can't paper over it either: it gets
 a 403 dispatching `workflow_dispatch` (verified live 2026-06-11 — the session
 carries `actions_run_trigger`, but the integration token lacks the permission:
 "Resource not accessible by integration". Re-test cheaply before re-litigating

@@ -1,0 +1,2 @@
+reason: bump kernel shadow stack 16K->64K (THREAD_SIZE_ORDER 2->4) for Nix in-guest builds (#139)
+ts: 2026-06-14T11-nixbuild

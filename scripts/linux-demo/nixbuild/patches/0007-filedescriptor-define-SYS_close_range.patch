@@ -1,0 +1,14 @@
+diff --git a/src/libutil/unix/file-descriptor.cc b/src/libutil/unix/file-descriptor.cc
+index 05ec38a..21aaf27 100644
+--- a/src/libutil/unix/file-descriptor.cc
++++ b/src/libutil/unix/file-descriptor.cc
+@@ -76,6 +76,9 @@ void Pipe::create()
+ //////////////////////////////////////////////////////////////////////
+ 
+ #if defined(__linux__) || defined(__FreeBSD__)
++#  if !defined(SYS_close_range)
++#    define SYS_close_range 436  /* wasm32 port (#139): musl-wasm lacks the syscall number */
++#  endif
+ static int unix_close_range(unsigned int first, unsigned int last, int flags)
+ {
+ #  if !HAVE_CLOSE_RANGE

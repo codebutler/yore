@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# build-sysroot.sh — cross-compile the Nix-port (#139) Layer-1 leaf dependencies
+# to the wasm32-linux-musl guest ABI and assemble a `sysroot/{lib,include}` that
+# later layers (Nix itself, Layer 2) link against. Each lib here is a LEAF (no
+# heavy deps): the proven-in-guest set behind issue #139's dependency ladder.
+#
+# Toolchain: the SAME cross clang/wasm-ld + musl sysroot that builds the kernel
+# and the guest clang (see vendor/linux-wasm/SOURCE.md). Stock apt clang-18 also
+# works for these USER libs (the joelseverin linker-script patch is kernel-only).
+# Point the env vars at a linux-wasm build tree:
+#
+#   Reproduce:  LW_INSTALL=/path/to/linux-wasm/install \
+#               REAL_LLVM=$LW_INSTALL/llvm/bin \
+#               scripts/linux-demo/nixdeps/build-sysroot.sh
+#
+# Produces $OUT/sysroot (default ./out/sysroot). Verify each lib in-guest with
+# the matching exec-*.mjs harness (they exec a tiny round-trip test from the 9P
+# VFS). The sysroot itself is NOT committed — it is reproducible from here.
+#
+# The link flags below carry the dylink ABI plus the two signal-handling
+# exports (__set_tls_base / __libc_handle_signal) the host bridge calls on
+# signal delivery — mandatory for any guest binary that may receive a signal.
+# Layer-2 adds blake3, toml11, editline, boost, openssl, curl, git2 — TODO.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VARIANT="${LW_VARIANT:-wasm32_nommu}"
+LW_INSTALL="${LW_INSTALL:-/root/lw-build/ws/install}"
+export REAL_LLVM="${REAL_LLVM:-$LW_INSTALL/llvm/bin}"
+MUSL="${MUSL:-$LW_INSTALL/musl-$VARIANT}"
+CLANG="${CLANG:-$REAL_LLVM/clang}"
+AR="${AR:-$REAL_LLVM/llvm-ar}"
+RANLIB="${RANLIB:-$REAL_LLVM/llvm-ranlib}"
+
+OUT="${OUT:-$HERE/out}"
+SRC="${SRC:-$OUT/src}"
+SYSROOT="${SYSROOT:-$OUT/sysroot}"
+WRAP="$OUT/wrap"
+JOBS="${JOBS:-4}"
+
+die() { printf '\033[1;31m[nixdeps]\033[0m %s\n' "$*" >&2; exit 1; }
+note() { printf '\033[1;36m[nixdeps]\033[0m %s\n' "$*"; }
+[ -x "$CLANG" ] || die "clang not found at \$CLANG ($CLANG) — set LW_INSTALL/REAL_LLVM (see vendor/linux-wasm/SOURCE.md)"
+[ -f "$MUSL/lib/crt1.o" ] || die "musl sysroot not found at \$MUSL ($MUSL)"
+
+mkdir -p "$SRC" "$SYSROOT/lib" "$SYSROOT/include" "$WRAP"
+
+# Shared flags ---------------------------------------------------------------
+CFLAGS_GUEST="--target=wasm32-unknown-unknown -fPIC --sysroot=$MUSL -D__linux__ -D_GNU_SOURCE -D_LARGEFILE64_SOURCE -matomics -mbulk-memory -O2"
+# Dylink link flags for the autotools "can the CC link?" test (configure needs a
+# successful link). --allow-undefined-file lists the kernel's host-import names.
+cat > "$WRAP/allow.txt" <<'EOF'
+__wasm_abort
+__cpp_exception
+logAPIs
+__dlsym_time64
+__cxa_thread_atexit_impl
+__wasm_syscall_0
+__wasm_syscall_1
+__wasm_syscall_2
+__wasm_syscall_3
+__wasm_syscall_4
+__wasm_syscall_5
+__wasm_syscall_6
+EOF
+LDFLAGS_DYLINK="-Wl,-shared -Wl,-Bsymbolic -Wl,--no-entry -Wl,--export-all -Wl,--import-memory -Wl,--shared-memory -Wl,--max-memory=4294967296 -Wl,--import-table -Wl,--no-merge-data-segments -Wl,--export-if-defined=__set_tls_base -Wl,--export-if-defined=__libc_handle_signal"
+
+# Autotools CC wrapper: configure invokes it for both compile and the link test.
+cat > "$WRAP/wcc" <<EOF
+#!/bin/sh
+# -Qunused-arguments: configure compiles objects with -c, where the trailing
+# link flags are unused — silence the per-object warning noise (they ARE needed
+# for the link step of configure's "can the CC produce executables?" test).
+exec "$CLANG" -Qunused-arguments $CFLAGS_GUEST $LDFLAGS_DYLINK -Wl,--allow-undefined-file=$WRAP/allow.txt "\$@"
+EOF
+chmod +x "$WRAP/wcc"
+ln -sf "$AR" "$WRAP/war" 2>/dev/null || cp "$AR" "$WRAP/war"
+ln -sf "$RANLIB" "$WRAP/wranlib" 2>/dev/null || cp "$RANLIB" "$WRAP/wranlib"
+
+# fetch <file> <url> <sha256> — cached download with integrity check.
+fetch() {
+  local f="$SRC/$1" url="$2" sha="$3"
+  if [ ! -f "$f" ]; then note "fetch $1"; curl -fsSL "$url" -o "$f" || die "download failed: $url"; fi
+  echo "$sha  $f" | sha256sum -c - >/dev/null 2>&1 || die "sha256 mismatch for $1 (got $(sha256sum "$f" | cut -d' ' -f1))"
+}
+
+cc_objs() { # compile a list of .c (in $PWD) to .o
+  for f in "$@"; do $CLANG $CFLAGS_GUEST -I. -c "$f.c" -o "$f.o"; done
+}
+
+# --- deps -------------------------------------------------------------------
+build_zlib() {
+  fetch zlib-1.3.1.tar.gz https://zlib.net/fossils/zlib-1.3.1.tar.gz 9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
+  rm -rf "$SRC/zlib-1.3.1"; tar -C "$SRC" -xzf "$SRC/zlib-1.3.1.tar.gz"
+  ( cd "$SRC/zlib-1.3.1"
+    cc_objs adler32 crc32 deflate infback inffast inflate inftrees trees zutil compress uncompr gzclose gzlib gzread gzwrite
+    "$AR" rcs "$SYSROOT/lib/libz.a" *.o
+    cp zlib.h zconf.h "$SYSROOT/include/" )
+  note "libz.a built"
+}
+build_bzip2() {
+  fetch bzip2-1.0.8.tar.gz https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269
+  rm -rf "$SRC/bzip2-1.0.8"; tar -C "$SRC" -xzf "$SRC/bzip2-1.0.8.tar.gz"
+  ( cd "$SRC/bzip2-1.0.8"
+    cc_objs blocksort huffman crctable randtable compress decompress bzlib
+    "$AR" rcs "$SYSROOT/lib/libbz2.a" *.o
+    cp bzlib.h "$SYSROOT/include/" )
+  note "libbz2.a built"
+}
+build_xz() {
+  fetch xz-5.4.6.tar.gz https://github.com/tukaani-project/xz/releases/download/v5.4.6/xz-5.4.6.tar.gz aeba3e03bf8140ddedf62a0a367158340520f6b384f75ca6045ccc6c0d43fd5c
+  rm -rf "$SRC/xz-5.4.6"; tar -C "$SRC" -xzf "$SRC/xz-5.4.6.tar.gz"
+  ( cd "$SRC/xz-5.4.6"
+    ./configure --host=wasm32-unknown-linux-musl --prefix="$SYSROOT" --disable-shared --enable-static \
+      --disable-xz --disable-xzdec --disable-lzmadec --disable-lzmainfo --disable-scripts --disable-doc \
+      CC="$WRAP/wcc" AR="$WRAP/war" RANLIB="$WRAP/wranlib" >/dev/null
+    make -j"$JOBS" >/dev/null
+    make install >/dev/null )
+  note "liblzma.a built"
+}
+build_sodium() {
+  fetch libsodium-1.0.19.tar.gz https://download.libsodium.org/libsodium/releases/libsodium-1.0.19.tar.gz 018d79fe0a045cca07331d37bd0cb57b2e838c51bc48fd837a1472e50068bbea
+  rm -rf "$SRC/libsodium-stable"; tar -C "$SRC" -xzf "$SRC/libsodium-1.0.19.tar.gz"
+  ( cd "$SRC/libsodium-stable"
+    # autotools mis-detects C11/C23 secure-zero fns under cross — force absent.
+    ./configure --host=wasm32-unknown-linux-musl --prefix="$SYSROOT" --disable-shared --enable-static \
+      --disable-pie --disable-ssp --without-pthreads \
+      ac_cv_func_memset_s=no ac_cv_func_explicit_bzero=no ac_cv_func_memset_explicit=no ac_cv_func_explicit_memset=no \
+      CC="$WRAP/wcc" AR="$WRAP/war" RANLIB="$WRAP/wranlib" >/dev/null
+    make -j"$JOBS" >/dev/null
+    make install >/dev/null )
+  note "libsodium.a built"
+}
+build_sqlite() {
+  fetch sqlite-amalgamation-3450100.zip https://sqlite.org/2024/sqlite-amalgamation-3450100.zip 5592243caf28b2cdef41e6ab58d25d653dfc53deded8450eb66072c929f030c4
+  rm -rf "$SRC/sqlite-amalgamation-3450100"; ( cd "$SRC" && unzip -oq sqlite-amalgamation-3450100.zip )
+  ( cd "$SRC/sqlite-amalgamation-3450100"
+    $CLANG $CFLAGS_GUEST -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_WAL -c sqlite3.c -o sqlite3.o
+    "$AR" rcs "$SYSROOT/lib/libsqlite3.a" sqlite3.o
+    cp sqlite3.h sqlite3ext.h "$SYSROOT/include/" )
+  note "libsqlite3.a built"
+}
+build_brotli() {
+  fetch brotli-1.1.0.tar.gz https://github.com/google/brotli/archive/refs/tags/v1.1.0.tar.gz e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff
+  rm -rf "$SRC/brotli-1.1.0"; tar -C "$SRC" -xzf "$SRC/brotli-1.1.0.tar.gz"
+  ( cd "$SRC/brotli-1.1.0/c"
+    for grp in common dec enc; do
+      rm -f obj-*.o
+      i=0; for f in "$grp"/*.c; do $CLANG $CFLAGS_GUEST -Iinclude -c "$f" -o "obj-$grp-$i.o"; i=$((i+1)); done
+      "$AR" rcs "$SYSROOT/lib/libbrotli$grp.a" obj-$grp-*.o
+    done
+    cp -r include/brotli "$SYSROOT/include/" )
+  note "libbrotli{common,dec,enc}.a built"
+}
+build_libarchive() {
+  fetch libarchive-3.7.4.tar.gz https://github.com/libarchive/libarchive/releases/download/v3.7.4/libarchive-3.7.4.tar.gz 7875d49596286055b52439ed42f044bd8ad426aa4cc5aabd96bfe7abb971d5e8
+  rm -rf "$SRC/libarchive-3.7.4"; tar -C "$SRC" -xzf "$SRC/libarchive-3.7.4.tar.gz"
+  ( cd "$SRC/libarchive-3.7.4"
+    # -shared lets configure mis-detect Windows/BSD fns musl lacks — force absent.
+    ./configure --host=wasm32-unknown-linux-musl --prefix="$SYSROOT" --disable-shared --enable-static \
+      --disable-bsdtar --disable-bsdcpio --disable-bsdcat --disable-bsdunzip \
+      --without-xml2 --without-openssl --without-libb2 --without-lz4 --without-zstd \
+      --without-nettle --without-expat --without-iconv --without-cng --without-lzo2 \
+      ac_cv_func_arc4random_buf=no ac_cv_func__fseeki64=no ac_cv_func__ctime64_s=no \
+      ac_cv_func__gmtime64_s=no ac_cv_func__localtime64_s=no ac_cv_func__mkgmtime=no ac_cv_func__get_timezone=no \
+      CC="$WRAP/wcc" AR="$WRAP/war" RANLIB="$WRAP/wranlib" \
+      CPPFLAGS="-I$SYSROOT/include" LDFLAGS="-L$SYSROOT/lib" >/dev/null
+    make -j"$JOBS" libarchive.la >/dev/null
+    cp .libs/libarchive.a "$SYSROOT/lib/"
+    cp libarchive/archive.h libarchive/archive_entry.h "$SYSROOT/include/" )
+  note "libarchive.a built"
+}
+build_njson() {
+  fetch json.hpp     https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_include/nlohmann/json.hpp     9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6
+  fetch json_fwd.hpp https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_include/nlohmann/json_fwd.hpp 5cefbba751baf5243033fd894c70be9b37103d64b3d3a959e4173197d71137b9
+  mkdir -p "$SYSROOT/include/nlohmann"
+  cp "$SRC/json.hpp" "$SRC/json_fwd.hpp" "$SYSROOT/include/nlohmann/"
+  note "nlohmann_json headers installed"
+}
+
+DEPS=("${@:-zlib bzip2 xz sodium sqlite brotli libarchive njson}")
+for d in ${DEPS[@]}; do
+  case "$d" in
+    zlib) build_zlib;; bzip2) build_bzip2;; xz) build_xz;; sodium) build_sodium;;
+    sqlite) build_sqlite;; brotli) build_brotli;; libarchive) build_libarchive;; njson) build_njson;;
+    *) die "unknown dep: $d";;
+  esac
+done
+
+note "sysroot ready at $SYSROOT"
+ls -la "$SYSROOT/lib"/*.a 2>/dev/null | awk '{printf "  %8d  %s\n",$5,$9}'

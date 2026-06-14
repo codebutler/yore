@@ -21,6 +21,7 @@ before Nix itself (Layer 2) can be cross-compiled.
 | sqlite3 | 3.45.1 | amalgamation → `libsqlite3.a` | SQL + 9P file I/O + fcntl locking |
 | brotli | 1.1.0 | object list → `libbrotli{common,dec,enc}.a` | compress/decompress roundtrip |
 | libarchive | 3.7.4 | autotools (uses zlib/bz2/lzma) | ustar tar write/read roundtrip |
+| openssl (libcrypto) | 3.3.2 | `Configure linux-generic32 no-asm` → `libcrypto.a` | SHA256 + MD5 official vectors |
 | editline | 1.17.1 | autotools → `libeditline.a` | links (readline/add_history); REPL line editor |
 | blake3 | 1.5.4 | portable backend → `libblake3.a` | official empty + "hello world" vectors |
 | toml11 | 3.8.1 | header-only (C++) | parse + typed lookup |

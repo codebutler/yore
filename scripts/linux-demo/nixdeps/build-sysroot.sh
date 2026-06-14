@@ -20,7 +20,7 @@
 # The link flags below carry the dylink ABI plus the two signal-handling
 # exports (__set_tls_base / __libc_handle_signal) the host bridge calls on
 # signal delivery — mandatory for any guest binary that may receive a signal.
-# Layer-2 adds boost (iostreams+url), openssl, curl, git2 — TODO.
+# Layer-2 adds boost (iostreams+url), curl, git2 — TODO.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,6 +28,7 @@ VARIANT="${LW_VARIANT:-wasm32_nommu}"
 LW_INSTALL="${LW_INSTALL:-/root/lw-build/ws/install}"
 export REAL_LLVM="${REAL_LLVM:-$LW_INSTALL/llvm/bin}"
 MUSL="${MUSL:-$LW_INSTALL/musl-$VARIANT}"
+KHDR="${KHDR:-$LW_INSTALL/busybox-kernel-headers-$VARIANT}"
 CLANG="${CLANG:-$REAL_LLVM/clang}"
 AR="${AR:-$REAL_LLVM/llvm-ar}"
 RANLIB="${RANLIB:-$REAL_LLVM/llvm-ranlib}"
@@ -170,6 +171,23 @@ build_libarchive() {
     cp libarchive/archive.h libarchive/archive_entry.h "$SYSROOT/include/" )
   note "libarchive.a built"
 }
+build_openssl() {
+  fetch openssl-3.3.2.tar.gz https://github.com/openssl/openssl/releases/download/openssl-3.3.2/openssl-3.3.2.tar.gz 2e8a40b01979afe8be0bbfb3de5dc1c6709fedb46d6c89c10da114ab5fc3d281
+  rm -rf "$SRC/openssl-3.3.2"; tar -C "$SRC" -xzf "$SRC/openssl-3.3.2.tar.gz"
+  ( cd "$SRC/openssl-3.3.2"
+    # libcrypto only (Nix's hash.cc uses MD5/SHA1/SHA256/SHA512). no-asm (wasm),
+    # static, no threads/dso/sock. -isystem $KHDR for crypto/mem_sec.c's
+    # <linux/mman.h>; relax int-conversion (clang-18 errors on older openssl C).
+    CC="$WRAP/wcc" AR="$WRAP/war" RANLIB="$WRAP/wranlib" \
+      ./Configure linux-generic32 no-asm no-shared no-threads no-dso no-engine \
+        no-tests no-apps no-docs no-quic no-module no-sock --prefix="$SYSROOT" \
+        -isystem "$KHDR" -Wno-int-conversion -Wno-error=int-conversion -Wno-implicit-function-declaration >/dev/null
+    make -j"$JOBS" build_generated >/dev/null   # opensslv.h etc. (generated from *.in)
+    make -j"$JOBS" libcrypto.a >/dev/null
+    cp libcrypto.a "$SYSROOT/lib/"
+    cp -rL include/openssl "$SYSROOT/include/" )
+  note "libcrypto.a built"
+}
 build_editline() {
   fetch editline-1.17.1.tar.gz https://github.com/troglobit/editline/releases/download/1.17.1/editline-1.17.1.tar.gz 781e03b6a935df75d99fb963551e2e9f09a714a8c49fc53280c716c90bf44d26
   rm -rf "$SRC/editline-1.17.1"; tar -C "$SRC" -xzf "$SRC/editline-1.17.1.tar.gz"
@@ -206,12 +224,12 @@ build_njson() {
   note "nlohmann_json headers installed"
 }
 
-DEPS=("${@:-zlib bzip2 xz sodium sqlite brotli libarchive editline blake3 toml11 njson}")
+DEPS=("${@:-zlib bzip2 xz sodium sqlite brotli libarchive openssl editline blake3 toml11 njson}")
 for d in ${DEPS[@]}; do
   case "$d" in
     zlib) build_zlib;; bzip2) build_bzip2;; xz) build_xz;; sodium) build_sodium;;
     sqlite) build_sqlite;; brotli) build_brotli;; libarchive) build_libarchive;;
-    editline) build_editline;; blake3) build_blake3;; toml11) build_toml11;; njson) build_njson;;
+    openssl) build_openssl;; editline) build_editline;; blake3) build_blake3;; toml11) build_toml11;; njson) build_njson;;
     *) die "unknown dep: $d";;
   esac
 done

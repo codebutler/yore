@@ -64,6 +64,7 @@ const dec = new TextDecoder();
  *   onLog?: (text: string) => void,   // host/diagnostic log sink
  *   ctl?: object,                     // /Ctl device seams (open/clipboard/notify); omit to skip the mount
  *   nixStore?: any,                   // a read-only /nix store VFS (createNixStore); registered as the `nix` 9P export (Phase E/N1)
+ *   guestTools?: any,                 // a read-only VFS of large guest tool binaries (createGuestTools, e.g. nix.wasm); registered as the `tools` 9P export, mounted read-only by pc-init
  * }} opts
  * @returns {Promise<{
  *   consoleCount: number,
@@ -113,7 +114,9 @@ export async function bootLinux(opts) {
   // Register the user VFS at the root aname; add the /nix store as a second
   // export when provided (Phase E/N1 — the guest mounts it at /nix via aname=nix,
   // sharing this one ring; the server isolates the two mounts by connection id).
-  const exports = opts.nixStore ? { "/": vfs, nix: opts.nixStore } : { "/": vfs };
+  const exports = { "/": vfs };
+  if (opts.nixStore) exports.nix = opts.nixStore; // read-only /nix store (Phase E/N1)
+  if (opts.guestTools) exports.tools = opts.guestTools; // read-only large guest tool binaries (nix.wasm), pc-init mounts at /opt/bin
   const transport = createNinePTransport({ ring, server: createNinePServer({ exports }) });
   transport.run(); // Atomics.waitAsync server loop; self-driving, resolves on stop()
 

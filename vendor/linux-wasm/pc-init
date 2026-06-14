@@ -27,6 +27,28 @@ mkdir -p /mnt/pc
 mount -t 9p -o trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc \
 	|| echo "pc: 9p mount failed (continuing without /mnt/pc)"
 
+# Large guest tool binaries (Nix; #139 Phase B), served read-only + lazily by the
+# host (aname=tools → js/linux/guest-tools.js). Mount it and link `nix` into PATH
+# so the Terminal can just run `nix`. The mount/symlink are harmless if the host
+# didn't register the export (e.g. tests) or the binary isn't present yet — the
+# tool simply won't exec until it is.
+mkdir -p /opt/bin
+mount -t 9p -o trans=cb,version=9p2000.L,msize=65536,aname=tools cb /opt/bin 2>/dev/null \
+	&& ln -sf /opt/bin/nix /bin/nix
+
+# Nix expects a writable store + a config. /nix lives on the ramfs root (writable,
+# session-scoped — fine for builds); the config disables the sandbox/seccomp the
+# wasm guest can't provide, and uses the default /nix/store (NOT a /nix chroot
+# store, which would double the path to /nix/nix/store). See scripts/linux-demo/
+# nixbuild/README.md.
+mkdir -p /nix/store /nix/var/nix/db /etc/nix
+[ -f /etc/nix/nix.conf ] || printf '%s\n' \
+	'experimental-features = nix-command flakes' \
+	'build-users-group =' \
+	'sandbox = false' \
+	'filter-syscalls = false' \
+	'system = wasm32-linux' > /etc/nix/nix.conf
+
 # Minimal user database + session-accounting files. login(1) wants
 # passwd/group and a home dir; utmp must pre-exist for getty/login to record
 # sessions into, and "man utmp" says wtmp is never created automagically —

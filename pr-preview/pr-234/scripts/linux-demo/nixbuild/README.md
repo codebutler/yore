@@ -25,7 +25,11 @@ with **stock clang-21** (not the patched kernel LLVM) against the linux-wasm mus
 sysroot + a set of cross-built deps (sqlite, sodium, bz2, lzma, z, brotli, archive,
 crypto/ssl, blake3, editline, boost_url, curl, git2). meson's `-r` prelink can't emit
 wasm TLS relocations, so all `.o` are linked directly into one executable (see the
-`wcxx21` wrapper + `nix-objs.txt`). `llvm-strip-21` takes it 320 MB → 25 MB.
+`wcxx21` wrapper + `nix-objs.txt`). Built `-O2` (`meson configure -Doptimization=2
+-Ddebug=false` in the build dir, then `ninja -k0` — the meson `-r` link steps fail
+as expected; only the `.o` objects are needed); `llvm-strip-21` then takes the
+linked output to **~16 MB** (an `-O0 -g` build is ~25 MB stripped / 320 MB raw).
+The smaller `-O2` binary also loads faster in-guest (less to stream over 9P).
 
 ## Patches
 

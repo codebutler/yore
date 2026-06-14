@@ -1,8 +1,10 @@
 # linux-wasm: host-side compiled-Module cache for exec (design spec)
 
-**Status:** NOT IMPLEMENTED — design for later. The shipped interim fix is the
-*reserved exec arena* (see "Relationship to the reserved exec arena" at the end);
-this document is the robust replacement.
+**Status:** NOT IMPLEMENTED — design for later, and now the **primary** plan: the
+interim *reserved exec arena* was built, validated against make-OOM, and then
+**reverted** because it regresses Nix (see "Why the reserved exec arena was
+reverted" at the end). This document is the robust replacement and the way
+forward.
 
 **Problem owner:** #139 in-browser builds (task #11). Written 2026-06-14 after
 mapping the exec/clone/scheduling path.
@@ -138,28 +140,37 @@ cached `Module`.
 
 ---
 
-## 3. Relationship to the reserved exec arena (the interim fix)
+## 3. Why the reserved exec arena was reverted (tried 2026-06-14)
 
-The shipped interim fix reserves a dedicated contiguous region and loads the
-binary there (isolated from the general heap so it can't be fragmented by
-`make`/`cc`/`sh`). It keeps the binary **resident in guest memory** — it just
-puts it somewhere that doesn't fragment.
+The interim fix reserved a dedicated contiguous region (a `gen_pool` over a
+memblock-reserved block) and routed only `VM_EXEC` mappings there, isolated from
+the general heap so build binaries can't fragment it. It was **built, validated
+against make-OOM, and reverted** (commit ebe04a36 → revert 4df326f4). What we
+learned — and what this design MUST respect:
 
-**The Module cache SUPERSEDES the arena — it is a replacement, not a layer.**
-With the Module cache, `binfmt` streams the binary and holds nothing, so:
+- **It works for make-OOM.** Reproduced cleanly: a real `make` keeps
+  make + sh + clang-driver + clang `-cc1` resident concurrently (all `VM_EXEC`),
+  fragmenting the heap until exec can't find 57 MB contiguous
+  (`Unable to mmap process binary, errno: -12`). With a 256 MB arena, no OOM.
+- **But it starves Nix's heap → regresses `exec-cc.mjs`.** Carving 256 MB for the
+  arena leaves only ~251 MB for the general buddy heap. The `nix` process then
+  needs a **~171 MB contiguous non-exec allocation** (`do_mmap` →
+  `alloc_pages_exact`) that the shrunken heap can't satisfy (max free block
+  ~32 MB) → `error: out of memory`, the build fails, `exec-cc` (which passes on
+  the committed kernel) **FAILS**.
+- **The squeeze is unsolvable by sizing on 512 MB RAM.** 128 MB arena is too
+  tight for make (driver+cc1 = 114 MB + shells, non-deterministic fail/panic);
+  256 MB starves Nix. make needs a big *exec* region AND Nix needs a big
+  contiguous *heap*, and on 512 MB they can't both fit a static partition.
+  "Fixing" it would require bumping total guest RAM (invasive; the size is baked
+  into the kernel link / wasm memory section) — scope creep for an interim fix.
 
-- the reserved region becomes **dead weight** (memory carved out of the general
-  heap for no user), and
-- the `binfmt` arena-allocation path is **replaced** by the streaming path.
+**This is the case FOR the Module cache.** The Module cache holds **nothing**
+resident in the guest — it streams the binary to the host and compiles/caches
+the `WebAssembly.Module` there. So there is **no static partition and no
+squeeze**: the full ~500 MB stays available to the general heap for Nix, and exec
+costs only the small `data_start` + stack. **Design rule for this doc: do NOT
+carve the guest heap** (that's exactly what failed). Stream, don't reserve.
 
-**So when the Module cache lands, UNDO the arena:**
-1. Remove the boot-time region reservation (return that RAM to the general
-   allocator / `configure_kernel`'s memory sizing).
-2. Replace the `binfmt_wasm.c` arena-allocation of the binary with the chunked
-   streaming described above (don't keep both).
-3. Drop any arena allocator/free hooks and the arena Kconfig/▸knobs.
-
-Keep the arena and the Module cache **mutually exclusive** — a `# CONFIG` or a
-clear `binfmt` `#ifdef`/branch so it's obvious they're alternatives. The arena
-exists only to unblock builds *before* the cache is built; once the cache works,
-the arena's whole reason (hold 57 MB without fragmenting) is gone.
+The arena patch lives in git history (commit ebe04a36) if a RAM-bumped variant is
+ever wanted, but the Module cache is the way forward.

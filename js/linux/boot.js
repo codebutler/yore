@@ -65,6 +65,8 @@ const dec = new TextDecoder();
  *   ctl?: object,                     // /Ctl device seams (open/clipboard/notify); omit to skip the mount
  *   nixStore?: any,                   // a read-only /nix store VFS (createNixStore); registered as the `nix` 9P export (Phase E/N1)
  *   guestTools?: any,                 // a read-only VFS of large guest tool binaries (createGuestTools, e.g. nix.wasm); registered as the `tools` 9P export, mounted read-only by pc-init
+ *   nixCache?: any,                   // a read-only Nix binary cache VFS (createNixCacheExport); registered as the `nixcache` 9P export, mounted at /nix-cache so in-guest nix substitutes from it (#141)
+ *   onModuleCached?: () => void,      // fires when a streamed user binary finishes compiling + caching host-side — lets the UI close a "loading <tool>…" indicator (#141)
  * }} opts
  * @returns {Promise<{
  *   consoleCount: number,
@@ -125,6 +127,7 @@ export async function bootLinux(opts) {
   const exports = { "/": vfs };
   if (opts.nixStore) exports.nix = opts.nixStore; // read-only /nix store (Phase E/N1)
   if (opts.guestTools) exports.tools = opts.guestTools; // read-only large guest tool binaries (nix.wasm), pc-init mounts at /opt/bin
+  if (opts.nixCache) exports.nixcache = opts.nixCache; // read-only Nix binary cache, pc-init mounts at /nix-cache + substituters=file:///nix-cache (#141)
   const transport = createNinePTransport({
     ring,
     server: createNinePServer({ exports, msize: NINEP_MSIZE }),
@@ -132,16 +135,17 @@ export async function bootLinux(opts) {
   transport.run(); // Atomics.waitAsync server loop; self-driving, resolves on stop()
 
   const workerUrl = new URL("../../vendor/linux-wasm/runtime/kernel-worker.js", import.meta.url);
-  const os = await linux(
-    workerUrl,
+  const os = await linux({
+    worker_url: workerUrl,
     variant,
     vmlinux,
-    opts.cmdline || DEFAULT_CMDLINE,
+    boot_cmdline: opts.cmdline || DEFAULT_CMDLINE,
     initrd,
-    onLog,
-    emit,
-    ring.buffer,
-  );
+    log: onLog,
+    console_write: emit,
+    ninep_ring: ring.buffer,
+    on_module_cached: opts.onModuleCached, // pc (#141): fires when a streamed binary finishes compiling+caching
+  });
 
   let alive = true;
   return {

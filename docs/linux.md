@@ -19,7 +19,21 @@
 > arena's fatal flaw (it starved Nix's ~171 MB alloc). The `_make.mjs` repro now
 > runs all 10 `cc` compiles rc=0 where the old kernel OOM'd at ~object 8;
 > `exec-cc.mjs` (the test the arena regressed) passes. Full design + as-built:
-> `docs/linux-exec-module-cache.md`. · **Nix is wired into the Terminal app + made
+> `docs/linux-exec-module-cache.md`. (Follow-up: the streaming bounce buffer was
+> bumped 64K→256K — one 9P Tread per chunk, ~4× fewer round-trips on a first
+> exec.) · **#141 — in-guest Nix substitutes host-built wasm packages from a
+> committed `file://` binary cache.** A read-only `nixcache` 9P export
+> (`js/linux/nix-cache.js`, an HTTP proxy — `baseUrl + relpath` per file, lazy)
+> serves a real Nix binary cache; `pc-init` mounts it at `/nix-cache` and points
+> `nix.conf` `substituters` at it, so in-guest `nix-store --realise` /
+> `nix copy --from file:///nix-cache` pulls a prebuilt wasm32 package over 9P with
+> **no build** (verified `scripts/linux-demo/_nixsub.mjs`). The host-side producer
+> (a wasm32-linux-musl Nix stdenv + package set) is in progress — see #141. ·
+> **Tool-load progress indicator:** the first exec of a big tool (nix.wasm 16MB,
+> clang.wasm 57MB) shows a tray/toast `<progress>` while it downloads + compiles
+> (`guest-tools.js` reports fetch bytes → `kernel-service.js` activity →
+> `js/apps/linux/index.js` → `notifyProgress`); cached execs are instant and show
+> nothing. · **Nix is wired into the Terminal app + made
 > fast.** Open the Linux app, run `nix build` — no setup: a lazy read-only `tools`
 > 9P export serves `nix.wasm` (`js/linux/guest-tools.js`), and `pc-init` mounts it
 > into PATH + writes `nix.conf` + makes a writable `/nix`. The same `tools` export

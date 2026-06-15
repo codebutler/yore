@@ -6,6 +6,11 @@
 // (above the taskbar), then fades after `timeout` ms (default 4500). Toasts
 // stack; click one to dismiss it. Body-mounted floater (like menus/dialogs):
 // it styles itself from the global theme tokens, no per-app sheet.
+//
+// notifyProgress(text, { title? }) → a STICKY toast with a live <progress> bar;
+// returns { update({text?, value?, max?}), done(text?), dismiss() }. Used for
+// the Linux tool-load indicator (#141): update() during the download (a real
+// bar) / compile tail (omit value → indeterminate), done() to finish + auto-fade.
 
 let container = null;
 
@@ -20,16 +25,10 @@ function ensureContainer() {
   return container;
 }
 
-/**
- * Show a transient notification toast.
- * @param {string} text
- * @param {{ title?: string, timeout?: number }} [opts]
- * @returns {() => void} a dismiss function
- */
-export function notify(text, opts = {}) {
-  const timeout = opts.timeout ?? 4500;
+// Build the shared toast shell (used by notify + notifyProgress) and return its
+// element, body line, and a dismiss fn. The toast is faded in immediately.
+function buildToast(opts = {}) {
   const host = ensureContainer();
-
   const el = document.createElement("div");
   el.className = "cb-notify";
   el.style.cssText =
@@ -46,7 +45,6 @@ export function notify(text, opts = {}) {
     el.appendChild(h);
   }
   const body = document.createElement("div");
-  body.textContent = text;
   body.style.whiteSpace = "pre-wrap";
   el.appendChild(body);
   host.appendChild(el);
@@ -71,6 +69,52 @@ export function notify(text, opts = {}) {
     el.style.opacity = "1";
     el.style.transform = "translateY(0)";
   });
+  return { el, body, dismiss };
+}
+
+/**
+ * Show a transient notification toast.
+ * @param {string} text
+ * @param {{ title?: string, timeout?: number }} [opts]
+ * @returns {() => void} a dismiss function
+ */
+export function notify(text, opts = {}) {
+  const timeout = opts.timeout ?? 4500;
+  const { body, dismiss } = buildToast(opts);
+  body.textContent = text;
   if (timeout > 0) setTimeout(dismiss, timeout);
   return dismiss;
+}
+
+/**
+ * Show a sticky toast with a live <progress> bar (e.g. a download).
+ * @param {string} text
+ * @param {{ title?: string }} [opts]
+ * @returns {{ update: (p?: { text?: string, value?: number, max?: number }) => void, done: (text?: string) => void, dismiss: () => void }}
+ *   update: set the label and/or bar (omit value/max → indeterminate animated bar);
+ *   done: set a final label, drop the bar, and auto-fade after ~2s.
+ */
+export function notifyProgress(text, opts = {}) {
+  const { el, body, dismiss } = buildToast(opts);
+  body.textContent = text;
+  const bar = document.createElement("progress");
+  bar.style.cssText = "width:100%;margin-top:6px;display:block;height:12px;";
+  el.appendChild(bar);
+  return {
+    update(p = {}) {
+      if (p.text != null) body.textContent = p.text;
+      if (p.value == null || !p.max)
+        bar.removeAttribute("value"); // indeterminate
+      else {
+        bar.max = p.max;
+        bar.value = p.value;
+      }
+    },
+    done(finalText) {
+      if (finalText != null) body.textContent = finalText;
+      bar.remove();
+      setTimeout(dismiss, 2000);
+    },
+    dismiss,
+  };
 }

@@ -44,17 +44,28 @@ if mount -t 9p -o trans=cb,version=9p2000.L,msize=524288,aname=tools cb /opt/bin
 	cp /opt/bin/cc /bin/cc 2>/dev/null && chmod +x /bin/cc
 fi
 
+# Nix binary cache (#141): a read-only file:// store of host-built
+# wasm32-linux-musl packages, served lazily by the host (aname=nixcache →
+# js/linux/nix-cache.js). Mount it so in-guest `nix` can SUBSTITUTE prebuilt
+# packages instead of building from source. Harmless if the host didn't register
+# the export (e.g. tests) — the mount just fails and nix finds no substituter.
+mkdir -p /nix-cache
+mount -t 9p -o trans=cb,version=9p2000.L,msize=524288,aname=nixcache cb /nix-cache 2>/dev/null || true
+
 # Nix expects a writable store + a config. /nix lives on the ramfs root (writable,
 # session-scoped — fine for builds); the config disables the sandbox/seccomp the
 # wasm guest can't provide, and uses the default /nix/store (NOT a /nix chroot
-# store, which would double the path to /nix/nix/store). See scripts/linux-demo/
-# nixbuild/README.md.
+# store, which would double the path to /nix/nix/store). substituters points at
+# the mounted binary cache (require-sigs off — it's a trusted same-origin cache).
+# See scripts/linux-demo/nixbuild/README.md.
 mkdir -p /nix/store /nix/var/nix/db /etc/nix
 [ -f /etc/nix/nix.conf ] || printf '%s\n' \
 	'experimental-features = nix-command flakes' \
 	'build-users-group =' \
 	'sandbox = false' \
 	'filter-syscalls = false' \
+	'substituters = file:///nix-cache' \
+	'require-sigs = false' \
 	'system = wasm32-linux' > /etc/nix/nix.conf
 
 # Minimal user database + session-accounting files. login(1) wants

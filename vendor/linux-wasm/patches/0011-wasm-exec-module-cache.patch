@@ -28,7 +28,7 @@ index 36fd7b70c..9b9711a6b 100644
  
  #endif /* _ASM_WASM_WASM_H */
 diff --git a/fs/binfmt_wasm.c b/fs/binfmt_wasm.c
-index 79c0152df..5a74e2448 100644
+index 79c0152df..246d74a53 100644
 --- a/fs/binfmt_wasm.c
 +++ b/fs/binfmt_wasm.c
 @@ -19,6 +19,7 @@
@@ -39,21 +39,24 @@ index 79c0152df..5a74e2448 100644
  
  /*
   * NOMMU has no demand-paged or guard-paged stack: this whole region is one
-@@ -42,6 +43,13 @@
+@@ -42,6 +43,16 @@
  
  #define WASM_DYLINK_MEMINFO	(0x01)
  
 +/*
 + * pc (#139): bounce-buffer size for streaming the user binary to the host's
 + * compiled-Module cache. The guest only ever holds this much of the binary at
-+ * once (vs. the whole multi-MB file under the old vm_mmap path).
++ * once (vs. the whole multi-MB file under the old vm_mmap path). Sized just
++ * under the 9P msize (512K) so each kernel_read is a single Tread round-trip —
++ * larger buys nothing (the 9P client re-splits at msize), smaller wastes
++ * round-trips (64K → 256K cut the per-exec streaming round-trips ~4x).
 + */
-+#define WASM_EXEC_CHUNK		(64UL * 1024UL)
++#define WASM_EXEC_CHUNK		(256UL * 1024UL)
 +
  /*
   * Parse the env- and arg-strings in new user memory and create the pointer
   * tables from them, and put their addresses on the "stack", recording the new
-@@ -146,48 +154,23 @@ wasm_consume_varU32(char **bufp, unsigned int *output, unsigned long count)
+@@ -146,48 +157,23 @@ wasm_consume_varU32(char **bufp, unsigned int *output, unsigned long count)
  	return !(chunk & 0x80);
  }
  
@@ -111,7 +114,7 @@ index 79c0152df..5a74e2448 100644
  	/* Related to Wasm dylink.0 parsing: */
  	unsigned int dylink_0_length;
  	unsigned long count;
-@@ -229,11 +212,15 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+@@ -229,11 +215,15 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
  	parsed += 9UL;
  
  	/*
@@ -131,7 +134,7 @@ index 79c0152df..5a74e2448 100644
  	if (sizeof(long) < sizeof(loff_t) && whole_size_ll > (loff_t)ULONG_MAX)
  		return -ENOMEM;
  
-@@ -241,6 +228,17 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+@@ -241,6 +231,17 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
  	if (whole_size < (unsigned long)(parsed - bprm->buf))
  		return -ENOEXEC;
  
@@ -149,7 +152,7 @@ index 79c0152df..5a74e2448 100644
  	/*
  	 * This would be a placed to check RLIMITs, but since Wasm can allocate
  	 * as much memory it wants on its own stack that makes little sense.
-@@ -253,99 +251,132 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+@@ -253,99 +254,132 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
  	set_personality(PER_LINUX_32BIT);
  	setup_new_exec(bprm);
  
@@ -332,7 +335,7 @@ index 79c0152df..5a74e2448 100644
  	/*
  	 * MAP_ANMONYMOUS clears the data (and bss). In Wasm, the runtime
  	 * manages bss inside the data area. The runtime may rely on the data
-@@ -358,7 +389,7 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+@@ -358,7 +392,7 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
  		ret = data_start ? (int)data_start : -ENOMEM;
  		pr_err("Unable to allocate RAM for process data, errno: %d\n",
  			ret);
@@ -341,7 +344,7 @@ index 79c0152df..5a74e2448 100644
  	}
  
  	/*
-@@ -376,7 +407,8 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+@@ -376,7 +410,8 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
  			(int)current->mm->start_brk : -ENOMEM;
  		pr_err("Unable to allocate RAM for stack, errno: %d\n", ret);
  		current->mm->start_brk = 0;
@@ -351,7 +354,7 @@ index 79c0152df..5a74e2448 100644
  	}
  	current->mm->brk = current->mm->start_brk; /* Already page aligned... */
  #ifndef CONFIG_MMU
-@@ -384,18 +416,19 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
+@@ -384,18 +419,19 @@ static int load_wasm_file(struct linux_binprm *bprm, unsigned long extra_stack)
  #endif
  	current->mm->start_stack = current->mm->start_brk + stack_size;
  

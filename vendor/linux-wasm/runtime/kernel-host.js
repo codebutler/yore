@@ -3,9 +3,11 @@
 //
 // Adapted from linux-wasm's runtime/linux.js (Joel Severin, GPL-2.0) — the
 // main-thread orchestrator that creates the shared memory and spawns a Web
-// Worker per CPU/task. pc additions (ticket #74) are marked "pc:": the 8th
-// `ninep_ring` arg threads our SAB 9P ring into each task worker, and workers
-// are module-type so they can import the 9P glue. See SOURCE.md.
+// Worker per CPU/task. pc additions (ticket #74) are marked "pc:": the
+// `ninep_ring` option threads our SAB 9P ring into each task worker, and workers
+// are module-type so they can import the 9P glue. (pc also took the upstream
+// positional args into a single options object — `on_module_cached` (#141) made
+// it 9, which was unwieldy.) See SOURCE.md.
 //
 // pc: module workers are spawned via createModuleWorker (a Blob shim under
 // coi-serviceworker) so they actually load on GitHub Pages — Chromium otherwise
@@ -17,7 +19,17 @@ import { createModuleWorker } from "../../../js/make-worker.js";
 // pc (ticket #74, multi-tty): `console_write` is now called `(vtermno, text)` —
 // output is tagged with its hvc console index — and the returned
 // `key_input(vtermno, data)` takes the same index.
-export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, log, console_write, ninep_ring) => {
+export const linux = async ({
+  worker_url,
+  variant,
+  vmlinux,
+  boot_cmdline,
+  initrd,
+  log,
+  console_write,
+  ninep_ring,
+  on_module_cached,
+}) => {
   const arch_bits = variant.startsWith("wasm32_") ? 32 : 64;
   const Ulong = (arch_bits == 32) ? Number : BigInt;
 
@@ -56,6 +68,14 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
     module_keys[1 + n * 2] = key | 0;
     module_keys[2 + n * 2] = table_initial | 0;
     Atomics.store(module_keys, 0, n + 1); // release: publish key+ti before count
+    // pc (#141): a freshly-streamed binary finished compiling+caching — lets the
+    // UI close out the "loading <tool>…" indicator after its download (the
+    // compile is the opaque tail with no progress events of its own).
+    if (on_module_cached) {
+      try {
+        on_module_cached();
+      } catch {}
+    }
   };
 
   /// Per-console input buffers (keyboard → tty), keyed by hvc vtermno. pc

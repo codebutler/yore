@@ -23,10 +23,41 @@ function vfsError(code, path) {
 
 const norm = (path) => (path || "/").replace(/^\/+/, "").replace(/\/+$/, "");
 
-export function createGuestTools(tools = {}) {
+/**
+ * @param {Record<string, { url: string }>} tools
+ * @param {{ onProgress?: (ev: { tool: string, loaded: number, total: number, done?: boolean, error?: boolean }) => void }} [opts]
+ *   onProgress reports the lazy first-fetch of each (large) tool binary so the UI
+ *   can show a loading indicator (#141 — the first `nix`/`clang` exec downloads
+ *   tens of MB). Fired per body chunk; `done` on completion, `error` on failure.
+ */
+export function createGuestTools(tools = {}, opts = {}) {
   const names = Object.keys(tools);
+  const onProgress = opts.onProgress;
   /** @type {Map<string, Promise<Blob>>} name → in-flight/cached fetch */
   const cache = new Map();
+
+  // Fetch a tool binary, streaming the body so download progress can be
+  // reported (the bytes are the bulk of a first-exec's wall time). Falls back to
+  // a plain blob() when there's no reader (or no listener).
+  const fetchWithProgress = async (name, url) => {
+    const r = await fetch(url);
+    if (!r.ok) throw vfsError("EIO", url + " (HTTP " + r.status + ")");
+    if (!onProgress || !r.body) return r.blob();
+    const total = Number(r.headers.get("content-length")) || 0;
+    const reader = r.body.getReader();
+    const chunks = [];
+    let loaded = 0;
+    onProgress({ tool: name, loaded, total });
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.length;
+      onProgress({ tool: name, loaded, total });
+    }
+    onProgress({ tool: name, loaded, total: total || loaded, done: true });
+    return new Blob(chunks);
+  };
 
   // A fixed mtime: these binaries are immutable per session, so a constant keeps
   // the derived 9P qid version stable (server.js derives it from modifiedAt).
@@ -69,12 +100,10 @@ export function createGuestTools(tools = {}) {
       if (!cache.has(p)) {
         cache.set(
           p,
-          fetch(t.url).then((r) => {
-            if (!r.ok) {
-              cache.delete(p); // allow a retry on the next exec
-              throw vfsError("EIO", t.url + " (HTTP " + r.status + ")");
-            }
-            return r.blob();
+          fetchWithProgress(p, t.url).catch((e) => {
+            cache.delete(p); // allow a retry on the next exec
+            onProgress?.({ tool: p, loaded: 0, total: 0, error: true });
+            throw e;
           }),
         );
       }

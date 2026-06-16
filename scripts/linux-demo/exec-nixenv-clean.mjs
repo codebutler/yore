@@ -49,15 +49,19 @@ console.log("[running: nix-env -iA sl]");
 await send("nix-env -iA sl 2>&1; echo IRC=$?\n");
 await waitFor(/IRC=\d+/, 300);
 
-// Where did the name land on PATH?
-await send("ls -l /root/.nix-profile/bin/ 2>&1; readlink -f /root/.nix-profile/bin/sl 2>&1; echo PRC=$?\n");
+// The real test of "installed by name": `sl` resolves as a BARE command on PATH
+// (pc-init's /etc/profile puts ~/.nix-profile/bin on PATH), not just that the
+// file exists in the profile dir.
+await send("command -v sl 2>&1; echo PRC=$?\n");
 await waitFor(/PRC=\d+/);
 
 const o = await buf();
 console.log("\n=== console tail ===\n" + o.split("\n").slice(-22).join("\n"));
 const irc = (o.match(/IRC=(\d+)/) || [])[1];
 const hasEnv = /\/bin\/nix-env ->/.test(o) || /nix-env/.test(o);
-const onPath = /\.nix-profile\/bin\/sl/.test(o) && /\/nix\/store\/\S*sl-wasm32/.test(o);
+// `command -v sl` prints the resolved path; accept either the profile symlink or
+// the store target it points at.
+const onPath = /command -v sl[\s\S]*?(\/root\/\.nix-profile\/bin\/sl|\/nix\/store\/\S*sl-wasm32\S*\/bin\/sl)/.test(o);
 console.log("\n--- results ---");
 console.log("nix-env symlink present:", hasEnv ? "YES" : "NO");
 console.log("nix-env -iA sl exit:", irc ?? "(none)");

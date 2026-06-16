@@ -94,6 +94,19 @@ mkdir -p /etc /var/run /var/log /root /tmp
 : > /var/run/utmp
 : > /var/log/wtmp
 
+# Put the Nix user profile on PATH so packages installed by name (`nix-env -iA
+# <pkg>`) are runnable as bare commands (e.g. `sl`). nix-env links them into
+# ~/.nix-profile/bin (= /root/.nix-profile/bin for root); login(1) runs the
+# shell as a login shell, which sources /etc/profile. The PATH entry is just a
+# string, so it works whether or not the profile exists yet — the dir is
+# searched at command-lookup time, so newly-installed packages appear without
+# re-login.
+[ -f /etc/profile ] || cat > /etc/profile <<'EOF'
+export PATH="/root/.nix-profile/bin:/nix/var/nix/profiles/default/bin:$PATH"
+# Source the profile's own env hook if a package provides one.
+[ -f /root/.nix-profile/etc/profile.d/nix.sh ] && . /root/.nix-profile/etc/profile.d/nix.sh
+EOF
+
 # Auto-login wrapper: getty -l execs this instead of /bin/login. It logs root
 # straight in (no prompt — pc's guest is single-user), so each console still
 # boots to a shell like the old bare-sh inittab, but with the session

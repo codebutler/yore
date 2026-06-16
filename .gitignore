@@ -29,3 +29,6 @@ vendor/linux-wasm/.build/
 # Gate 0.2 (#139): CI extracts the clang-guest release asset here for
 # exec-clang.mjs — the binaries are ~100MB and never committed.
 scripts/linux-demo/guest-clang/
+
+# Throwaway overlay-symlink spike (in-guest scratch test).
+scripts/linux-demo/spike-symlink/

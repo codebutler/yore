@@ -268,14 +268,30 @@ configure_kernel() {
 	# the wasm shadow stack has no guard page, see patches/0005), plus a 128MB
 	# buddy max order (#139 Gate 0.2 — NOMMU exec needs the WHOLE binary in one
 	# contiguous allocation, so the default order 10 = 4MB caps executable
-	# size below any real compiler; knob added by patches/0006), on top of the
+	# size below any real compiler; knob added by patches/0006), plus overlayfs
+	# (Plan 2 — a read-only /nix store served over 9P, unioned with a writable
+	# upper so nix-env can install; see pc.config for the why), on top of the
 	# known-good defconfig.
+	#
+	# OVERLAY_FS upper-fs note (NOMMU): we ALSO request CONFIG_SHMEM/CONFIG_TMPFS
+	# as the ideal upper (tmpfs has full d_type + xattr/whiteout support), but on
+	# this NOMMU kernel olddefconfig DROPS both — mainline gates SHMEM behind MMU
+	# (tmpfs depends on SHMEM), so they silently vanish from .config. Verified
+	# 2026-06-16: only CONFIG_OVERLAY_FS=y survives. The bootstrap therefore uses
+	# RAMFS (always built in — it's the rootfs) as the overlay upperdir; ramfs
+	# under this kernel does support whiteouts + d_type well enough for overlay
+	# (proven by the in-guest test in scripts/linux-demo/exec-overlay.*). Leaving
+	# the SHMEM/TMPFS enables in is harmless (they no-op on NOMMU) and documents
+	# the attempt + flips them on automatically if a future MMU/EXPERT change
+	# makes tmpfs selectable.
 	"$KSRC/scripts/config" --file "$KBUILD/.config" \
 		--enable CONFIG_NET --enable CONFIG_NET_9P --enable CONFIG_NET_9P_CB --enable CONFIG_9P_FS \
 		--enable CONFIG_DEVTMPFS --enable CONFIG_DEVTMPFS_MOUNT \
 		--enable CONFIG_FILE_LOCKING \
 		--enable CONFIG_SCHED_STACK_END_CHECK \
-		--set-val CONFIG_ARCH_FORCE_MAX_ORDER 15
+		--set-val CONFIG_ARCH_FORCE_MAX_ORDER 15 \
+		--enable CONFIG_SHMEM --enable CONFIG_TMPFS \
+		--enable CONFIG_OVERLAY_FS
 	kernel_make olddefconfig
 }
 

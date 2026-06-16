@@ -3,9 +3,11 @@
 //
 // Adapted from linux-wasm's runtime/linux.js (Joel Severin, GPL-2.0) — the
 // main-thread orchestrator that creates the shared memory and spawns a Web
-// Worker per CPU/task. pc additions (ticket #74) are marked "pc:": the 8th
-// `ninep_ring` arg threads our SAB 9P ring into each task worker, and workers
-// are module-type so they can import the 9P glue. See SOURCE.md.
+// Worker per CPU/task. pc additions (ticket #74) are marked "pc:": the
+// `ninep_ring` option threads our SAB 9P ring into each task worker, and workers
+// are module-type so they can import the 9P glue. (pc also took the upstream
+// positional args into a single options object — `on_module_cached` (#141) made
+// it 9, which was unwieldy.) See SOURCE.md.
 //
 // pc: module workers are spawned via createModuleWorker (a Blob shim under
 // coi-serviceworker) so they actually load on GitHub Pages — Chromium otherwise
@@ -17,7 +19,17 @@ import { createModuleWorker } from "../../../js/make-worker.js";
 // pc (ticket #74, multi-tty): `console_write` is now called `(vtermno, text)` —
 // output is tagged with its hvc console index — and the returned
 // `key_input(vtermno, data)` takes the same index.
-export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, log, console_write, ninep_ring) => {
+export const linux = async ({
+  worker_url,
+  variant,
+  vmlinux,
+  boot_cmdline,
+  initrd,
+  log,
+  console_write,
+  ninep_ring,
+  on_module_cached,
+}) => {
   const arch_bits = variant.startsWith("wasm32_") ? 32 : 64;
   const Ulong = (arch_bits == 32) ? Number : BigInt;
 
@@ -26,6 +38,45 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
 
   /// Dict of tasks.
   const tasks = {};
+
+  /// pc (#139): host-side compiled-Module cache for exec. The guest no longer
+  /// holds the (multi-MB) user binary resident; binfmt_wasm streams it to us
+  /// (a kernel task worker compiles it) and we cache the WebAssembly.Module
+  /// here, keyed by the kernel's opaque `key` (a per-inode token). Both exec
+  /// reloads and clone()'d task workers reuse the cached Module instead of a
+  /// 57MB shared-memory range, which removes the in-browser-build OOM AND the
+  /// ~per-exec recompile. A `Module` is structured-cloneable across workers, so
+  /// we hand it back over postMessage. See docs/linux-exec-module-cache.md.
+  const module_cache = new Map(); // key -> { module, table_initial }
+
+  /// Shared, append-only set of cached keys so a task worker can answer
+  /// binfmt's wasm_exec_cached(key) synchronously (no round-trip) while it runs
+  /// the execve syscall. Layout: i32[count, key0, ti0, key1, ti1, ...]. Single
+  /// writer (this thread, on cache_module); workers only read. Keys are written
+  /// before count is bumped (release), so a reader seeing count=n sees all n.
+  const MODULE_KEYS_CAP = 512;
+  const module_keys = new Int32Array(new SharedArrayBuffer((1 + MODULE_KEYS_CAP * 2) * 4));
+
+  const cache_remember = (key, module, table_initial) => {
+    if (module_cache.has(key)) return;
+    module_cache.set(key, { module, table_initial });
+    const n = Atomics.load(module_keys, 0);
+    if (n >= MODULE_KEYS_CAP) {
+      log("[module-cache] key set full (" + MODULE_KEYS_CAP + "); not advertising " + key);
+      return;
+    }
+    module_keys[1 + n * 2] = key | 0;
+    module_keys[2 + n * 2] = table_initial | 0;
+    Atomics.store(module_keys, 0, n + 1); // release: publish key+ti before count
+    // pc (#141): a freshly-streamed binary finished compiling+caching — lets the
+    // UI close out the "loading <tool>…" indicator after its download (the
+    // compile is the opaque tail with no progress events of its own).
+    if (on_module_cached) {
+      try {
+        on_module_cached();
+      } catch {}
+    }
+  };
 
   /// Per-console input buffers (keyboard → tty), keyed by hvc vtermno. pc
   /// (ticket #74, multi-tty): one buffer per console so N terminals can each
@@ -91,6 +142,25 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
     create_and_run_task: (message) => {
       // ret_from_fork will make sure the task switch finishes.
       make_task(message.prev_task, message.new_task, message.name, message.user_executable);
+    },
+
+    // pc (#139): a task worker streamed + compiled a user binary; cache the
+    // Module so future execs/clones of the same binary reuse it.
+    cache_module: (message) => {
+      cache_remember(message.key, message.module, message.table_initial);
+    },
+
+    // pc (#139): a task worker hit the cache (so it skipped streaming) and now
+    // needs the compiled Module to instantiate. Hand it back.
+    request_module: (message, worker) => {
+      const entry = module_cache.get(message.key);
+      if (!entry) log("[module-cache] request for uncached key " + message.key);
+      worker.postMessage({
+        method: "deliver_module",
+        key: message.key,
+        module: entry ? entry.module : null,
+        table_initial: entry ? entry.table_initial : 0,
+      });
     },
 
     release_task: (message) => {
@@ -184,6 +254,19 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
    * able to suspend them from JS, the host OS will do that.
    */
   const make_task = (prev_task, new_task, name, user_executable) => {
+    // pc (#139): a user task clones an already-exec'd image, so its Module is
+    // already in our cache (the parent's exec populated it). Attach the cached
+    // Module to the new worker's init so it instantiates directly — no
+    // streaming, no recompile, no 57MB shared-memory range.
+    if (user_executable && user_executable.key) {
+      const entry = module_cache.get(user_executable.key);
+      if (!entry) log("[module-cache] make_task: uncached key " + user_executable.key);
+      user_executable = {
+        ...user_executable,
+        module: entry ? entry.module : null,
+        table_initial: entry ? entry.table_initial : 0,
+      };
+    }
     const options = {
       runner_type: "task",
       prev_task: prev_task,
@@ -252,6 +335,7 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
       runner_name: name,
       ninep_ring: ninep_ring, // ticket #74: shared 9P transport ring (SAB)
       winsize_buf: winsizes.buffer, // ticket #74: per-console winsize (SAB)
+      module_keys: module_keys.buffer, // pc (#139): shared cached-key set (SAB)
     });
 
     return {

@@ -1,4 +1,4 @@
-// exec-clang.mjs — Gate 0.2 of the Nix port (#139): the GO/NO-GO probe — does
+// exec-clang.mjs — Gate 0.2 (mprotect-fix probe) of the Nix port (#139): the GO/NO-GO probe — does
 // a real ~100MB compiler binary load and run under the NOMMU cooperative
 // guest? Boots exec-clang.html (MemVfs seeded with clang.wasm + lld.wasm from
 // `vendor/linux-wasm/build.sh guest-clang`; CI extracts the clang-guest

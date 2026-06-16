@@ -14,11 +14,59 @@ mount -t sysfs none /sys
 # the kernel already auto-mounted it.
 mount -t devtmpfs none /dev 2>/dev/null
 
+# Unix98 PTYs (#139 Phase B): devtmpfs exposes /dev/ptmx (the PTY multiplexor),
+# but the slave nodes live on a devpts mount. Nix's builder-output capture
+# (posix_openpt → grantpt/unlockpt → /dev/pts/N) needs this; without it
+# `nix build` dies at "opening pseudoterminal master". Needs CONFIG_UNIX98_PTYS.
+mkdir -p /dev/pts
+mount -t devpts none /dev/pts 2>/dev/null
+
 mkdir -p /mnt/pc
 # trans=cb selects net/9p/trans_cb.c → wasm_driver_9p_request → JS 9P server
 # (vfs.*). aname=/ exports the VFS root; msize matches the JS server.
-mount -t 9p -o trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc \
+mount -t 9p -o trans=cb,version=9p2000.L,msize=524288,aname=/ cb /mnt/pc \
 	|| echo "pc: 9p mount failed (continuing without /mnt/pc)"
+
+# Large guest tool binaries (Nix; #139 Phase B), served read-only + lazily by the
+# host (aname=tools → js/linux/guest-tools.js). Mount it and link `nix` into PATH
+# so the Terminal can just run `nix`. The mount/symlink are harmless if the host
+# didn't register the export (e.g. tests) or the binary isn't present yet — the
+# tool simply won't exec until it is.
+mkdir -p /opt/bin
+if mount -t 9p -o trans=cb,version=9p2000.L,msize=524288,aname=tools cb /opt/bin 2>/dev/null; then
+	ln -sf /opt/bin/nix /bin/nix
+	ln -sf /opt/bin/make /bin/make
+	# In-guest C toolchain (#139 Layer 3): clang + wasm-ld linked into PATH; `cc`
+	# is a script (the 9P export is read-only, so copy it onto the writable rootfs
+	# to exec it). All lazy — the big binaries download only when first run.
+	ln -sf /opt/bin/clang /bin/clang
+	ln -sf /opt/bin/wasm-ld /bin/wasm-ld
+	cp /opt/bin/cc /bin/cc 2>/dev/null && chmod +x /bin/cc
+fi
+
+# Nix binary cache (#141): a read-only file:// store of host-built
+# wasm32-linux-musl packages, served lazily by the host (aname=nixcache →
+# js/linux/nix-cache.js). Mount it so in-guest `nix` can SUBSTITUTE prebuilt
+# packages instead of building from source. Harmless if the host didn't register
+# the export (e.g. tests) — the mount just fails and nix finds no substituter.
+mkdir -p /nix-cache
+mount -t 9p -o trans=cb,version=9p2000.L,msize=524288,aname=nixcache cb /nix-cache 2>/dev/null || true
+
+# Nix expects a writable store + a config. /nix lives on the ramfs root (writable,
+# session-scoped — fine for builds); the config disables the sandbox/seccomp the
+# wasm guest can't provide, and uses the default /nix/store (NOT a /nix chroot
+# store, which would double the path to /nix/nix/store). substituters points at
+# the mounted binary cache (require-sigs off — it's a trusted same-origin cache).
+# See scripts/linux-demo/nixbuild/README.md.
+mkdir -p /nix/store /nix/var/nix/db /etc/nix
+[ -f /etc/nix/nix.conf ] || printf '%s\n' \
+	'experimental-features = nix-command flakes' \
+	'build-users-group =' \
+	'sandbox = false' \
+	'filter-syscalls = false' \
+	'substituters = file:///nix-cache' \
+	'require-sigs = false' \
+	'system = wasm32-linux' > /etc/nix/nix.conf
 
 # Minimal user database + session-accounting files. login(1) wants
 # passwd/group and a home dir; utmp must pre-exist for getty/login to record
@@ -62,4 +110,31 @@ while [ "$i" -lt 8 ]; do
 	i=$((i + 1))
 done
 
+# --- Stage 2: boot the Nix-built userspace, if one is mounted (#141) ---------
+# A read-only /nix store (aname=nix → js/linux/nix-store.js) holding a Nix-built
+# busybox turns the guest's userspace into one served from /nix/store — the
+# NixOS model: PID 1 (init) and every login shell come from the store. The whole
+# block is best-effort — if the host didn't register the export, the mount
+# fails and we fall through to the normal initramfs busybox below, so a boot
+# without a Nix store is unaffected.
+if mount -t 9p -o trans=cb,version=9p2000.L,msize=524288,aname=nix cb /nix 2>/dev/null; then
+	for BB in /nix/store/*-busybox-*/bin/busybox; do
+		[ -x "$BB" ] || continue
+		# Repoint the userspace at the Nix busybox. `--install -s` lays down all
+		# applet symlinks in one process (no per-applet fork storm); then make
+		# sure the inittab-referenced paths (sh/login in /bin, init/getty/syslogd
+		# in /sbin) resolve to it too. /bin/autologin stays our shell script.
+		# Point /bin/busybox at the Nix one FIRST: `--install -s` lays down the
+		# applet symlinks as a relative `busybox` (→ /bin/busybox), so this is
+		# what makes the coreutils (ls/cat/…) resolve into the store too.
+		ln -sf "$BB" /bin/busybox
+		"$BB" --install -s 2>/dev/null
+		for a in sh login; do ln -sf "$BB" "/bin/$a"; done
+		for a in init getty syslogd; do ln -sf "$BB" "/sbin/$a"; done
+		echo "pc: booting Nix-built userspace from $BB"
+		exec "$BB" init
+	done
+fi
+
+# --- Fallback: the initramfs busybox userspace -------------------------------
 exec /sbin/init

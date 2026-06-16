@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>pc · Linux/Wasm — make (pdpmake) as a guest tool (#139 Layer 3 Step B)</title>
+  <script src="../../coi-serviceworker.js"></script>
+</head>
+<body>
+  <pre id="out" style="white-space:pre-wrap;font:13px/1.35 monospace"></pre>
+  <script type="module">
+    // #139 Layer 3 (Step B): prove a real `make` runs in-guest via the SAME
+    // production path the Linux app uses — pdpmake's make.wasm served lazily
+    // over the `tools` 9P export (createGuestTools), mounted to /opt/bin by
+    // pc-init and symlinked to /bin/make. The Makefile's recipe spawns the
+    // shell (system() -> posix_spawn -> clone(CLONE_VFORK)) and uses $()
+    // command substitution. Drive with exec-make.mjs.
+    import { bootLinux } from "../../js/linux/boot.js";
+    import { MemVfs } from "../../js/linux/ninep/mem-vfs.js";
+    import { createGuestTools } from "../../js/linux/guest-tools.js";
+
+    window.__boot = "";
+    window.__err = null;
+    window.__ready = false;
+    const out = document.getElementById("out");
+    const dec = new TextDecoder();
+    const onData = (bytes) => { const d = dec.decode(bytes); window.__boot += d; out.textContent += d; };
+
+    (async () => {
+      if (!self.crossOriginIsolated) { window.__err = "not crossOriginIsolated (no SAB)"; return; }
+      const mk = [
+        "all:",
+        "\tsh -c 'v=$$(echo via-cmdsub); echo MAKE_RECIPE_OK=$$v' > /tmp/r",
+        "\tcat /tmp/r",
+        "",
+      ].join("\n");
+      const guestTools = createGuestTools({ make: { url: "../../vendor/linux-wasm/make.wasm" } });
+      const vfs = MemVfs.from({ Home: { Makefile: mk } });
+      const lx = await bootLinux({ vfs, guestTools });
+      const con = lx.console(0);
+      con.onData(onData);
+      window.__sendInput = (s) => con.write(s);
+      window.__ready = true;
+    })().catch((e) => { window.__err = String((e && e.stack) || e); window.__boot += "[ERR] " + window.__err + "\n"; });
+  </script>
+</body>
+</html>

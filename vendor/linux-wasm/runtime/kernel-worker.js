@@ -82,20 +82,6 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
   let user_executable_instance = null;
   let user_executable_imports = null;
 
-  /// pc (#139): host-side Module cache plumbing. `module_keys` is the shared,
-  /// append-only set of cached keys (see kernel-host.js cache_remember) we read
-  /// synchronously to answer binfmt's wasm_exec_cached(key). `loaded_module` is
-  /// the compiled Module this worker should run ({ key, module, table_initial })
-  /// — set either by compiling streamed bytes (exec on a cache miss) or from the
-  /// Module main attaches to our init (clone). `stream_chunks` accumulates the
-  /// binary during a miss, in THIS worker's JS heap (not the shared guest
-  /// memory, so it can't fragment the NOMMU buddy heap). See
-  /// docs/linux-exec-module-cache.md.
-  let module_keys = null;
-  let loaded_module = null;
-  let stream_chunks = [];
-  const pending_module_requests = new Map(); // key -> resolve fn
-
   /// Flag that a clone callback should be called instead of _start().
   let should_call_clone_callback = false;
 
@@ -214,28 +200,6 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
   /// Per-console window size (SAB), polled by wasm_driver_hvc_winsize. ticket #74.
   let winsizes = null;
 
-  /// pc (#139): scan the shared cached-key set for `key`; return its binary's
-  /// required __indirect_function_table initial size, or -1 if not cached.
-  const lookupCachedTi = (key) => {
-    if (!module_keys) return -1;
-    const n = Atomics.load(module_keys, 0); // acquire: see all keys below count
-    const k = key | 0;
-    for (let i = 0; i < n; i++) {
-      if (module_keys[1 + i * 2] === k) return module_keys[2 + i * 2];
-    }
-    return -1;
-  };
-
-  /// pc (#139): ask main for a cached Module by key (cache hit, but this worker
-  /// didn't compile it). Resolves when main posts deliver_module — processed
-  /// once the synchronous syscall stack unwinds (the exec Trap), which is
-  /// before user_executable_setup awaits this promise.
-  const requestModuleFromMain = (key) =>
-    new Promise((resolve) => {
-      pending_module_requests.set(key, resolve);
-      port.postMessage({ method: "request_module", key });
-    });
-
   /// Callbacks from within Linux/Wasm out to our host code (cpu is not neccessarily ours).
   const host_callbacks = {
     /// Start secondary CPU.
@@ -268,11 +232,12 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
         name: get_cstring(memory, name),
 
         // For user tasks, there is user code to load first before trying to run
-        // it. pc (#139): bin_start is the host Module-cache key (not an address);
-        // main resolves it to the cached Module for the new worker.
+        // it. pc (new exec ABI): pass the binary's byte range in the SHARED
+        // kernel memory; the spawned worker compiles it from shared memory.
         user_executable: bin_start
           ? {
-              key: bin_start,
+              bin_start: bin_start,
+              bin_end: bin_end,
               data_start: data_start,
               table_start: table_start,
             }
@@ -326,72 +291,26 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
       }
     },
 
-    // pc (#139): binfmt asks whether we already have this module compiled and
-    // cached (answered synchronously from the shared key set). On a hit it
-    // skips streaming the binary to us entirely.
-    wasm_exec_cached: (key) => (lookupCachedTi(key) >= 0 ? 1 : 0),
-
-    // pc (#139): on a cache miss, binfmt streams the binary to us one chunk at
-    // a time. Copy each chunk OUT of guest memory into this worker's JS heap
-    // (a fresh Uint8Array, not a view on the shared buffer) so the guest never
-    // holds the whole (multi-MB) binary resident.
-    wasm_exec_chunk: (_key, ptr, len) => {
-      stream_chunks.push(new Uint8Array(memory.buffer, ptr, len).slice());
-    },
-
-    // pc (#139): streaming done — compile the accumulated bytes, keep the
-    // Module for this worker's own exec (loaded_module), and hand it to main to
-    // cache for future execs/clones. Compiling synchronously here is fine: we
-    // are mid-execve syscall with nothing else to do, and sync compile is
-    // permitted off the main thread.
-    wasm_exec_compile: (key) => {
-      let total = 0;
-      for (const c of stream_chunks) total += c.length;
-      const bytes = new Uint8Array(total);
-      let off = 0;
-      for (const c of stream_chunks) {
-        bytes.set(c, off);
-        off += c.length;
-      }
-      stream_chunks = []; // free the source copy; the Module retains the code
-      const module = new WebAssembly.Module(bytes);
-      const table_initial = table_import_initial(bytes);
-      loaded_module = { key: key, module: module, table_initial: table_initial };
-      port.postMessage({ method: "cache_module", key: key, module: module, table_initial: table_initial });
-    },
-
     /// Replace the currently executing image (kthread spawning init, or user process) with a new user process image.
-    /// pc (#139): `bin_start` is now the host Module-cache key (not an address).
-    /// The compiled Module comes from this worker's just-finished stream+compile
-    /// (loaded_module) or, on a cache hit, is fetched from main by key.
+    /// pc (new exec ABI): `bin_start`/`bin_end` are now a byte range in the
+    /// SHARED kernel memory (binfmt_wasm places the user binary there); compile
+    /// it straight from that range. No host Module cache / key resolution.
     wasm_load_executable: (bin_start, bin_end, data_start, table_start) => {
-      reset_syscall_trace();
-      // We release our references already, just to be sure. The promise chain
-      // still holds the new module until the kernel exits back to userland.
+      reset_syscall_trace(); // pc (#139): re-arm the per-exec syscall-trace budget
+      const bytes = new Uint8Array(memory.buffer).slice(bin_start, bin_end);
+      user_executable = WebAssembly.compile(bytes);
+      user_executable_params = {
+        data_start: data_start,
+        table_start: table_start,
+        // pc (#139 Gate 0.2): size the user table from the binary's import
+        // section (a table smaller than declared fails instantiate).
+        table_initial: table_import_initial(bytes),
+      };
+
+      // We release our reference already, just to be sure. The promise chain will still have a reference until the
+      // kernel exits back to userland, which will termintate the user executable with a Trap.
       user_executable_instance = null;
       user_executable_imports = null;
-
-      const key = bin_start;
-      if (loaded_module && loaded_module.key === key) {
-        user_executable = Promise.resolve(loaded_module.module);
-        user_executable_params = {
-          data_start: data_start,
-          table_start: table_start,
-          table_initial: loaded_module.table_initial,
-        };
-      } else {
-        // Cache hit populated by another worker: fetch the Module from main.
-        // The table size lives in the shared set and is read synchronously now
-        // — the import object is built from table_initial before the Module
-        // promise resolves.
-        const ti = lookupCachedTi(key);
-        user_executable_params = {
-          data_start: data_start,
-          table_start: table_start,
-          table_initial: ti >= 0 ? ti : 0,
-        };
-        user_executable = requestModuleFromMain(key);
-      }
     },
 
     /// Handle user mode return (e.g. from syscall) that should not proceed normally. (Not called on normal returns.)
@@ -558,24 +477,16 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
       if (message.winsize_buf) {
         winsizes = new Int32Array(message.winsize_buf);
       }
-      if (message.module_keys) {
-        module_keys = new Int32Array(message.module_keys); // pc (#139)
-      }
 
       if (message.user_executable) {
-        // We are in a new runner that should duplicate the user executable
-        // (clone()). pc (#139): main attached the cached Module; adopt it so
-        // wasm_load_executable resolves it from loaded_module (by key) without
-        // streaming or recompiling.
-        const ue = message.user_executable;
-        if (ue.module) {
-          loaded_module = {
-            key: ue.key,
-            module: ue.module,
-            table_initial: ue.table_initial || 0,
-          };
-        }
-        host_callbacks.wasm_load_executable(ue.key, 0, ue.data_start, ue.table_start);
+        // We are in a new runner that should duplicate the user executable. Happens when someone calls clone().
+        // pc (new exec ABI): the binary lives as a byte range in the SHARED
+        // kernel memory; compile it straight from there (no host Module cache).
+        host_callbacks.wasm_load_executable(
+          message.user_executable.bin_start,
+          message.user_executable.bin_end,
+          message.user_executable.data_start,
+          message.user_executable.table_start);
       }
 
       let import_object = {
@@ -920,15 +831,6 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
       // handle this as an error and wait. Our life ends when the kernel kills us by terminating the whole Worker. Oh,
       // and exex() can trap us, in which case we have to circle back to loading new user code and executing it agian.
       vmlinux_setup().then(vmlinux_run).catch(wasm_error).then(user_executable_chain);
-    },
-
-    // pc (#139): main returning a cached Module we asked for (request_module).
-    deliver_module: (message) => {
-      const resolve = pending_module_requests.get(message.key);
-      if (resolve) {
-        pending_module_requests.delete(message.key);
-        resolve(message.module);
-      }
     },
   };
 

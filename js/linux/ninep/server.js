@@ -546,6 +546,14 @@ export function createNinePServer(opts) {
         };
       }
 
+      // Txattrwalk: overlayfs probes trusted.overlay.* xattrs on lower files
+      // during lookup. MemVfs has no xattrs, so report every attr absent
+      // (ENODATA) — overlayfs treats that as "not set" and proceeds. Without
+      // this, Txattrwalk falls to the unknown-op path → EINVAL, which overlayfs
+      // treats as fatal, breaking reads through a 9P-lowerdir overlay union.
+      case P9.Txattrwalk:
+        throw p9err(E.NODATA);
+
       default:
         throw p9err(E.NOSYS);
     }

@@ -1,0 +1,18 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"/><title>pc · Linux/Wasm — overlayfs (read-only lower + writable upper) on NOMMU (Plan 2)</title>
+<script src="../../coi-serviceworker.js"></script></head><body>
+<pre id="out" style="white-space:pre-wrap;font:13px/1.35 monospace"></pre>
+<script type="module">
+import { bootLinux } from "../../js/linux/boot.js";
+import { MemVfs } from "../../js/linux/ninep/mem-vfs.js";
+window.__boot=""; window.__err=null; window.__ready=false;
+const out=document.getElementById("out"); const dec=new TextDecoder();
+const onData=(b)=>{const d=dec.decode(b);window.__boot+=d;out.textContent+=d;};
+(async()=>{
+  if(!self.crossOriginIsolated){window.__err="not crossOriginIsolated";return;}
+  // The host VFS root is mounted READ-ONLY-ish at /mnt/pc over 9P. We seed a
+  // file under it so the bonus test can use a 9p path as the overlay lowerdir.
+  const vfs=MemVfs.from({Home:{}, OvLower:{ "ninep_a.txt":"NINEP_LOWERFILE\n" }});
+  const lx=await bootLinux({vfs}); const con=lx.console(0); con.onData(onData);
+  window.__sendInput=(s)=>con.write(s); window.__ready=true;
+})().catch((e)=>{window.__err=String((e&&e.stack)||e);window.__boot+="[ERR] "+window.__err+"\n";});
+</script></body></html>

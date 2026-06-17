@@ -759,7 +759,15 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
         );
 
         woken = woken.then((instance) => {
-          instance.exports.__wasm_apply_data_relocs();
+          // wasm-ld only emits __wasm_apply_data_relocs when the module actually has
+          // data relocations to apply. A program that references no relocatable data
+          // (e.g. `int main(void){return 0;}` — no libc objects pulled, no embedded
+          // pointers) has none, so the export is absent. Calling it unconditionally
+          // would throw and kill the process at startup. Guard it exactly like the
+          // __wasm_call_ctors call below (an optional dylink-module startup export).
+          if (instance.exports.__wasm_apply_data_relocs) {
+            instance.exports.__wasm_apply_data_relocs();
+          }
           if (should_call_clone_callback) {
             // Note: __wasm_init_tls cannot be used as it would also re-initilize the _Thread_local variables' data. But
             // on a clone(), it is none of our business to do that. It's up to the libc to do that as part of pthreads.

@@ -1,0 +1,28 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"/><title>pc · Linux/Wasm — boot the Nix-built userspace (served closure + overlay)</title>
+<script src="../../coi-serviceworker.js"></script></head><body>
+<pre id="out" style="white-space:pre-wrap;font:13px/1.35 monospace"></pre>
+<script type="module">
+// Boots the kernel with the NEW nix-built initramfs (generated /init) AND the
+// served wasm-system closure (createNixClosureStore over store.json) as the
+// `nix` 9P export. The /init mounts + overlays the served store -> /nix, runs
+// $sys/activate, then execs busybox init -> getty -> autologin root -> shell.
+// guestTools (nix.wasm) + nixCache make `nix-env -iA sl` work in that userspace.
+import { bootLinux } from "../../js/linux/boot.js";
+import { MemVfs } from "../../js/linux/ninep/mem-vfs.js";
+import { createGuestTools } from "../../js/linux/guest-tools.js";
+import { createNixCacheExport } from "../../js/linux/nix-cache.js";
+import { createNixClosureStore } from "../../js/linux/nix-closure-store.js";
+window.__boot=""; window.__err=null; window.__ready=false;
+const out=document.getElementById("out"); const dec=new TextDecoder();
+const onData=(b)=>{const d=dec.decode(b);window.__boot+=d;out.textContent+=d;};
+(async()=>{
+  if(!self.crossOriginIsolated){window.__err="not crossOriginIsolated";return;}
+  const vfs=MemVfs.from({Home:{}});
+  const guestTools=createGuestTools({ nix:{ url:"./guest-clang/nix.wasm" } });
+  const nixCache=createNixCacheExport(new URL("../../vendor/linux-wasm/nix-cache",import.meta.url).href);
+  const nixStore=await createNixClosureStore(new URL("../../vendor/linux-wasm/store.json",import.meta.url).href);
+  window.__hasStore = !!nixStore;
+  const lx=await bootLinux({vfs, guestTools, nixCache, nixStore}); const con=lx.console(0); con.onData(onData);
+  window.__sendInput=(s)=>con.write(s); window.__ready=true;
+})().catch((e)=>{window.__err=String((e&&e.stack)||e);window.__boot+="[ERR] "+window.__err+"\n";});
+</script></body></html>

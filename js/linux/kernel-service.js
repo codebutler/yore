@@ -12,6 +12,7 @@ import { bootLinux } from "./boot.js";
 import { makeConsoleSession } from "./session.js";
 import { createGuestTools } from "./guest-tools.js";
 import { createNixCacheExport } from "./nix-cache.js";
+import { createNixClosureStore } from "./nix-closure-store.js";
 import * as vfs from "../vfs/index.js";
 
 // Large guest tool binaries served to the guest read-only + LAZILY (fetched only
@@ -42,6 +43,12 @@ const CC_SYSROOT_URL = new URL("../../vendor/linux-wasm/cc-sysroot.cpio", import
 // substitutes prebuilt packages instead of building from source. Absent dir →
 // the mount/substituter degrade gracefully (nix just finds nothing to fetch).
 const NIX_CACHE_URL = new URL("../../vendor/linux-wasm/nix-cache", import.meta.url).href;
+// Nix closure store manifest (#141 Phase B): a JSON index of the wasm-system
+// closure (all /nix/store paths needed to boot the NixOS userspace). Served
+// same-origin; createNixClosureStore fetches it lazily and presents the store
+// paths as a read-only 9P export mounted at /nix in the guest. Absent file →
+// boot still succeeds (the 9P mount is skipped when nixStore is undefined).
+const STORE_MANIFEST_URL = new URL("../../vendor/linux-wasm/store.json", import.meta.url).href;
 
 /**
  * @param {{ vfs?: any, ctl?: object }} [opts]
@@ -133,16 +140,21 @@ export function createKernelService(opts = {}) {
       { onProgress: onDownload },
     );
     const nixCache = createNixCacheExport(NIX_CACHE_URL);
-    bootPromise = bootLinux({
-      vfs: opts.vfs || vfs,
-      ctl: opts.ctl,
-      guestTools,
-      nixCache,
-      onModuleCached: onCompiled,
-    }).then((h) => {
-      handle = h;
-      return h;
-    });
+    bootPromise = createNixClosureStore(STORE_MANIFEST_URL)
+      .then((nixStore) =>
+        bootLinux({
+          vfs: opts.vfs || vfs,
+          ctl: opts.ctl,
+          guestTools,
+          nixCache,
+          nixStore,
+          onModuleCached: onCompiled,
+        }),
+      )
+      .then((h) => {
+        handle = h;
+        return h;
+      });
     return bootPromise;
   }
 

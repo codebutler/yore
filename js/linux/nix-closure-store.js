@@ -50,14 +50,30 @@ function mkdirP(fs, path) {
 
 /**
  * @param {string} manifestUrl URL of store.json.
- * @returns {Promise<any>} a read-only VFS (stat/list/readBlob; EROFS mutations)
- *   rooted at /nix (export root). `storePaths` lists the /nix/store/<...> dirs.
+ * @returns {Promise<any|null>} a read-only VFS (stat/list/readBlob; EROFS
+ *   mutations) rooted at /nix (export root), with a `storePaths` array of the
+ *   /nix/store/<...> dirs — or `null` if the manifest can't be fetched/parsed.
+ *   A null result is NON-FATAL: boot.js only registers the `nix` 9P export when
+ *   nixStore is truthy, and the guest /init falls back to a shell when no system
+ *   is found. This mirrors how the nix-cache export degrades when absent.
  */
 export async function createNixClosureStore(manifestUrl) {
-  const r = await fetch(manifestUrl);
-  if (!r.ok)
-    throw new Error("nix-closure-store: HTTP " + r.status + " for " + manifestUrl);
-  const manifest = await r.json();
+  let manifest;
+  try {
+    const r = await fetch(manifestUrl);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    manifest = await r.json();
+  } catch (e) {
+    console.warn(
+      "nix-closure-store: manifest unavailable (" +
+        // @ts-ignore — Error.message
+        (e && e.message ? e.message : e) +
+        ") for " +
+        manifestUrl +
+        " — booting without a served /nix store",
+    );
+    return null;
+  }
 
   const fs = new MemVfs();
   const storePaths = [];

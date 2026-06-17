@@ -65,4 +65,11 @@ describe("createNixClosureStore", () => {
     const store = await createNixClosureStore(manifestUrl({ "store/x": { t: "d" } }));
     await expect(store.move("/store/x", "/store/y")).rejects.toThrow(/EROFS/);
   });
+
+  test("missing/unfetchable manifest is non-fatal (returns null)", async () => {
+    // A nonexistent file:// URL: fetch rejects (or returns !ok) — either way the
+    // store degrades to null so the kernel still boots (guest /init falls back).
+    const store = await createNixClosureStore("file:///nonexistent-closure-xyz.json");
+    expect(store).toBeNull();
+  });
 });

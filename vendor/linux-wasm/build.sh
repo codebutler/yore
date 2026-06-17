@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Build the linux-wasm kernel artifact for pc's Linux app (ticket #74, V2).
 #
-# Produces (and this repo vendors) the two files pc loads:
+# NOTE: As of 2026-06-16, kernel + initramfs + store.json are built by nix-wasm
+# (nix build .#kernel / .#wasm-initramfs / .#wasm-store-manifest) and vendored
+# from there. This script no longer produces initramfs.cpio.gz or store.json.
+#
+# Produces (and this repo vendors):
 #   vendor/linux-wasm/vmlinux.wasm        — kernel (Linux 7.0 wasm arch port) with
 #                                           our trans_cb 9P transport built in
-#   vendor/linux-wasm/initramfs.cpio.gz   — BusyBox + musl userspace + pc-init
+#   vendor/linux-wasm/initramfs.cpio.gz   — nix-built initramfs (see nix-wasm .#wasm-initramfs)
+#   vendor/linux-wasm/store.json          — nix closure manifest (see nix-wasm .#wasm-store-manifest)
 #
 # This script encodes the EXACT sequence that produced the committed artifacts
 # (validated 2026-06-09). The committed .wasm/.cpio.gz run as-is; you only need
@@ -20,9 +25,7 @@
 #   userspace      — toolchain + kernel *headers only* (no vmlinux compile) +
 #                    musl + BusyBox + initramfs. For musl/BusyBox/libc work —
 #                    ~10 min with a cached toolchain instead of a ~2h full build.
-#   initramfs      — repack initramfs.cpio.gz only (pc-init / inittab tweaks;
-#                    seconds, no compiler). Requires a prior userspace build in
-#                    the workspace ($LW_WORK).
+#   initramfs      — (STUB) initramfs is now built by nix-wasm; see nix build .#wasm-initramfs.
 #   cxx            — C++ runtime for the GUEST (#139 Gate 0): libunwind +
 #                    libc++abi + libc++ static archives for wasm32-linux-musl,
 #                    built from the same pinned LLVM source against the musl
@@ -321,12 +324,6 @@ ensure_kernel_headers() {
 	install_kernel_headers
 }
 
-install_pc_init() {
-	# pc's /init (mounts /mnt/pc over 9P) into the initramfs template.
-	cp "$HERE/pc-init" "$LW/patches/initramfs/init"
-	chmod +x "$LW/patches/initramfs/init"
-}
-
 build_userspace() {
 	# musl (upstream URL works) + pc's musl patches (patches/musl/), layered
 	# on top of the harness's own wasm patch:
@@ -357,11 +354,11 @@ build_userspace() {
 		git -C "$BSRC" -c user.email=pc@local -c user.name=pc \
 			am < "$LW/patches/busybox/"0001-*.patch
 	fi
-	install_pc_init
-	for step in build-musl build-busybox-kernel-headers build-busybox build-initramfs; do
+	# build-initramfs is no longer run here — initramfs is produced by nix-wasm
+	# (.#wasm-initramfs) and vendored separately.
+	for step in build-musl build-busybox-kernel-headers build-busybox; do
 		"$SH" "$step"
 	done
-	cp "$LW_WORKSPACE/install/initramfs-$VARIANT/initramfs.cpio.gz" "$HERE/initramfs.cpio.gz"
 }
 
 # The pinned LLVM source tree — present after a from-source toolchain build,
@@ -662,14 +659,9 @@ build_guest_clang() {
 }
 
 repack_initramfs() {
-	ensure_harness
-	if [ ! -d "$LW_WORKSPACE/install/busybox-$VARIANT" ] && [ ! -d "$LW_WORKSPACE/build/busybox-$VARIANT" ]; then
-		echo "build.sh: no userspace build in $LW_WORKSPACE — run 'build.sh userspace' first" >&2
-		exit 1
-	fi
-	install_pc_init
-	"$SH" build-initramfs
-	cp "$LW_WORKSPACE/install/initramfs-$VARIANT/initramfs.cpio.gz" "$HERE/initramfs.cpio.gz"
+	# initramfs is now built by nix-wasm — this function is a no-op stub.
+	echo "initramfs is now built by nix-wasm: nix build .#wasm-initramfs; cp result/initramfs.cpio.gz vendor/linux-wasm/ (see docs/superpowers/plans/2026-06-16-nix-userspace-boot.md)"
+	exit 0
 }
 
 CMD="${1:-all}"
@@ -690,7 +682,7 @@ case "$CMD" in
 		ensure_llvm
 		ensure_kernel_headers
 		build_userspace
-		echo "Built: vendor/linux-wasm/initramfs.cpio.gz (variant=$VARIANT)"
+		echo "Built: musl + busybox sysroot in \$LW_WORK/ws/install/ (variant=$VARIANT; initramfs is now built by nix-wasm)"
 		;;
 	cxx)
 		ensure_llvm
@@ -710,13 +702,11 @@ case "$CMD" in
 		;;
 	initramfs)
 		repack_initramfs
-		echo "Repacked: vendor/linux-wasm/initramfs.cpio.gz (variant=$VARIANT)"
 		;;
 	all)
 		ensure_llvm
 		build_kernel
-		build_userspace
-		echo "Built: vendor/linux-wasm/{vmlinux.wasm,initramfs.cpio.gz} (variant=$VARIANT)"
+		echo "Built: vendor/linux-wasm/vmlinux.wasm (variant=$VARIANT; initramfs+store.json come from nix-wasm)"
 		;;
 	*)
 		echo "usage: build.sh [all|toolchain|kernel|userspace|initramfs|cxx|guest-clang|llvm-src|toolchain-key|guest-clang-key]" >&2

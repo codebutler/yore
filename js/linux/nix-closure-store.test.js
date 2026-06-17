@@ -11,12 +11,14 @@ const b64 = (s) => Buffer.from(s).toString("base64");
 
 describe("createNixClosureStore", () => {
   test("serves files, dirs, and symlinks at real store paths", async () => {
-    const store = await createNixClosureStore(manifestUrl({
-      "store/abc-foo": { t: "d" },
-      "store/abc-foo/bin": { t: "d" },
-      "store/abc-foo/bin/hello": { t: "f", x: true, d: b64("#!/bin/sh\necho hi\n") },
-      "var/nix/profiles/system": { t: "l", to: "store/abc-foo" },
-    }));
+    const store = await createNixClosureStore(
+      manifestUrl({
+        "store/abc-foo": { t: "d" },
+        "store/abc-foo/bin": { t: "d" },
+        "store/abc-foo/bin/hello": { t: "f", x: true, d: b64("#!/bin/sh\necho hi\n") },
+        "var/nix/profiles/system": { t: "l", to: "store/abc-foo" },
+      }),
+    );
 
     // file contents (mounted at /nix -> export root, so "/store/.." is "/nix/store/..")
     const blob = await store.readBlob("/store/abc-foo/bin/hello");
@@ -35,9 +37,11 @@ describe("createNixClosureStore", () => {
 
   test("creates missing parent directories (manifest omits some parents)", async () => {
     // 'var', 'var/nix', 'var/nix/profiles' are NOT in the manifest — only the leaf.
-    const store = await createNixClosureStore(manifestUrl({
-      "var/nix/profiles/system": { t: "l", to: "/nix/store/x" },
-    }));
+    const store = await createNixClosureStore(
+      manifestUrl({
+        "var/nix/profiles/system": { t: "l", to: "/nix/store/x" },
+      }),
+    );
     // listing intermediate dirs must work (they were auto-created)
     const ls = await store.list("/var/nix/profiles");
     expect(ls.map((r) => r.name)).toContain("system");
@@ -52,10 +56,12 @@ describe("createNixClosureStore", () => {
 
   test("readBlob returns a Blob (server reads .size)", async () => {
     const bytes = "hello world";
-    const store = await createNixClosureStore(manifestUrl({
-      "store/x": { t: "d" },
-      "store/x/f": { t: "f", x: false, d: b64(bytes) },
-    }));
+    const store = await createNixClosureStore(
+      manifestUrl({
+        "store/x": { t: "d" },
+        "store/x/f": { t: "f", x: false, d: b64(bytes) },
+      }),
+    );
     const blob = await store.readBlob("/store/x/f");
     expect(typeof blob.size).toBe("number");
     expect(blob.size).toBe(bytes.length);

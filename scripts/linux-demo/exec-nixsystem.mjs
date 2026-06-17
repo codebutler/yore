@@ -58,15 +58,21 @@ const pathOk = /P=\[[^\]]*\/run\/current-system\/sw\/bin/.test(env);
 const etcSymlink = /\/etc\/passwd -> /.test(env);
 
 // ---- Phase B: install + run sl in the Nix userspace ----------------------
+// sl is an ncurses program: it draws the locomotive with cursor-addressed writes
+// straight to the tty, so we run it directly (NOT piped — a pipe makes sl hang on
+// the non-tty) and scan the console buffer for the engine's distinctive art. It
+// animates the train across the screen and exits on its own.
+const SL_SIG = /=\| *o *\|=|\(_\)---|_D _\||\|\/-=\|___\|/;
 console.log("[B] nix-env -iA sl ...");
 await send(`nix-env -iA sl 2>&1 | tail -3; echo R_ENV=$?\n`);
 const gotEnv = await waitFor(/R_ENV=\d+/, 240);
 let ranSl = false, slMethod = "none";
 if (gotEnv && /R_ENV=0/.test(await buf())) {
   slMethod = "nix-env";
-  await send(`TERM=xterm-256color timeout 4 sl 2>&1 | cat -v | tr -d '\\n' | head -c 400; echo; echo R_SL=$?\n`);
-  await waitFor(/R_SL=\d+/, 30);
-  ranSl = /\(@@\)|\(  \)|====|C__|##|kjlkj/.test(await buf());
+  await send(`TERM=xterm-256color sl; echo R_SL=$?\n`);
+  await waitFor(new RegExp(SL_SIG.source + "|R_SL="), 30);
+  await sleep(2000);
+  ranSl = SL_SIG.test(await buf());
 }
 if (!ranSl) {
   // fallback: substitute directly + run by store path (the proven exec-sl path)
@@ -74,10 +80,10 @@ if (!ranSl) {
   const SL = "/nix/store/3asz3j6wsdmw8s686gnqfrvf762gj7sm-sl-wasm32-unknown-linux-musl-5.05";
   await send(`nix copy --from file:///nix-cache --no-check-sigs ${SL} 2>&1 | tail -2; echo R_COPY=$?\n`);
   await waitFor(/R_COPY=\d+/, 240);
-  await send(`TERM=xterm-256color timeout 4 ${SL}/bin/sl 2>&1 | cat -v | tr -d '\\n' | head -c 400; echo; echo R_SL2=$?\n`);
-  await waitFor(/R_SL2=\d+/, 30);
-  const o = await buf();
-  if (/\(@@\)|\(  \)|====|C__|##|kjlkj/.test(o)) { ranSl = true; slMethod = "nix copy"; }
+  await send(`TERM=xterm-256color ${SL}/bin/sl; echo R_SL2=$?\n`);
+  await waitFor(new RegExp(SL_SIG.source + "|R_SL2="), 30);
+  await sleep(2000);
+  if (SL_SIG.test(await buf())) { ranSl = true; slMethod = "nix copy"; }
 }
 
 const o = await buf();

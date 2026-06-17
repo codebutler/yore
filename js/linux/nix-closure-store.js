@@ -35,15 +35,15 @@ function mkdirP(fs, path) {
   // We want to mkdir every prefix except the last segment (the entry itself).
   for (let i = 1; i < segs.length; i++) {
     const ancestor = "/" + segs.slice(0, i).join("/");
-    // _mkdirSync throws EEXIST if the path is a non-folder, but returns
-    // the record if it's already a folder — safe to call unconditionally.
+    // _mkdirSync returns the existing record silently if the path is already a
+    // folder; it only throws EEXIST if the path exists but is not a folder (a
+    // real conflict that should propagate).
     try {
       fs._mkdirSync(ancestor);
     } catch (e) {
       // @ts-ignore
       if (e.code !== "EEXIST") throw e;
-      // EEXIST on a folder is fine (already exists); on a non-folder it's a
-      // real conflict that should propagate.
+      // EEXIST means a non-folder node is in the way — real conflict, rethrow.
     }
   }
 }
@@ -100,13 +100,10 @@ export async function createNixClosureStore(manifestUrl) {
   return {
     stat: (p) => fs.stat(p),
     list: (p) => fs.list(p),
-    // MemVfs.readBlob returns a Blob; unwrap to Uint8Array so callers (including
-    // the test's TextDecoder.decode and the 9P server's readBytes helper) get raw
-    // bytes without needing an extra await .arrayBuffer() everywhere.
-    async readBlob(p) {
-      const blob = await fs.readBlob(p);
-      return new Uint8Array(await blob.arrayBuffer());
-    },
+    // MemVfs.readBlob returns a Blob. Return it directly — server.js sizeOf does
+    // `(await vfs.readBlob(path)).size` which requires a Blob (Uint8Array has no
+    // .size). The server's readBytes helper already converts Blob → Uint8Array.
+    readBlob: (p) => fs.readBlob(p),
     async write() {
       throw erofs("write");
     },
@@ -115,6 +112,9 @@ export async function createNixClosureStore(manifestUrl) {
     },
     async remove() {
       throw erofs("remove");
+    },
+    async move() {
+      throw erofs("move");
     },
     async rename() {
       throw erofs("rename");

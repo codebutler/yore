@@ -20,7 +20,8 @@ describe("createNixClosureStore", () => {
 
     // file contents (mounted at /nix -> export root, so "/store/.." is "/nix/store/..")
     const blob = await store.readBlob("/store/abc-foo/bin/hello");
-    expect(new TextDecoder().decode(blob)).toContain("echo hi");
+    // readBlob returns a Blob (server.js sizeOf needs .size); decode via arrayBuffer.
+    expect(new TextDecoder().decode(await blob.arrayBuffer())).toContain("echo hi");
 
     // dir listing
     const ls = await store.list("/store/abc-foo/bin");
@@ -47,5 +48,21 @@ describe("createNixClosureStore", () => {
   test("is read-only (EROFS on write)", async () => {
     const store = await createNixClosureStore(manifestUrl({ "store/x": { t: "d" } }));
     await expect(store.write("/store/x/y", new Uint8Array())).rejects.toThrow(/EROFS/);
+  });
+
+  test("readBlob returns a Blob (server reads .size)", async () => {
+    const bytes = "hello world";
+    const store = await createNixClosureStore(manifestUrl({
+      "store/x": { t: "d" },
+      "store/x/f": { t: "f", x: false, d: b64(bytes) },
+    }));
+    const blob = await store.readBlob("/store/x/f");
+    expect(typeof blob.size).toBe("number");
+    expect(blob.size).toBe(bytes.length);
+  });
+
+  test("move is read-only (EROFS)", async () => {
+    const store = await createNixClosureStore(manifestUrl({ "store/x": { t: "d" } }));
+    await expect(store.move("/store/x", "/store/y")).rejects.toThrow(/EROFS/);
   });
 });

@@ -10,32 +10,16 @@
 
 import { bootLinux } from "./boot.js";
 import { makeConsoleSession } from "./session.js";
-import { createGuestTools } from "./guest-tools.js";
 import { createNixCacheExport } from "./nix-cache.js";
 import { createNixClosureStore } from "./nix-closure-store.js";
 import * as vfs from "../vfs/index.js";
 
-// Large guest tool binaries served to the guest read-only + LAZILY (fetched only
-// when exec'd — see guest-tools.js). pc-init mounts this `tools` export at
-// /opt/bin and links it into PATH. nix.wasm is the cross-built Nix (#139 Phase B);
-// it lives beside the other linux-wasm artifacts and is produced by CI (a local
-// dev build can drop it at the same path). Absent binary → the mount is still
-// fine; the tool just fails to exec until the artifact is present.
-const NIX_WASM_URL = new URL("../../vendor/linux-wasm/nix.wasm", import.meta.url).href;
-// make.wasm — pdpmake (a small POSIX make) cross-compiled to the guest ABI
-// (scripts/linux-demo/maketool/build.sh). BusyBox 1.36.1 has no make applet;
-// pdpmake runs recipes via system() -> posix_spawn -> clone(CLONE_VFORK), the
-// only spawn mode the wasm/NOMMU kernel supports. #139 Layer 3 (Step B).
-const MAKE_WASM_URL = new URL("../../vendor/linux-wasm/make.wasm", import.meta.url).href;
-// In-guest C toolchain (#139 Layer 3 "Step C"): clang + wasm-ld cross-compile to
-// the guest's own wasm32-linux-musl ABI; `cc` is the wrapper driver, served as a
-// script; cc-sysroot.cpio is the minimal musl+builtins sysroot it unpacks. All
-// lazy (fetched only when the guest first exec's them) — a session that never
-// compiles never pays the ~87 MB. pc-init drops `cc` on PATH.
-const CLANG_WASM_URL = new URL("../../vendor/linux-wasm/clang.wasm", import.meta.url).href;
-const WASM_LD_URL = new URL("../../vendor/linux-wasm/wasm-ld.wasm", import.meta.url).href;
-const CC_URL = new URL("../../vendor/linux-wasm/cc", import.meta.url).href;
-const CC_SYSROOT_URL = new URL("../../vendor/linux-wasm/cc-sysroot.cpio", import.meta.url).href;
+// The in-guest toolchain (nix, clang, wasm-ld, cc, make) is no longer served as a
+// separate `tools`/`/opt/bin` export of loose binaries: it's folded into the Nix
+// system closure (store.json below) and lands on PATH via the system profile, so
+// `nix`/`clang`/`cc`/`make` are just store paths like any other package. The big
+// binaries are fetched LAZILY by the closure store (store-content/, on first exec)
+// — see nix-closure-store.js — so a session that never compiles never pays for them.
 // Committed Nix binary cache of host-built wasm32-linux-musl packages (#141): a
 // real `file://` store (nix-cache-info + <hash>.narinfo + nar/<hash>.nar + a
 // manifest.json index) served same-origin + lazily. pc-init mounts it at
@@ -68,8 +52,8 @@ export function createKernelService(opts = {}) {
   // indicator while a big tool binary (nix.wasm ~16MB, clang.wasm ~57MB) is
   // fetched + compiled on its first exec. ONE slot — loads are effectively
   // serialized (you run a tool, wait, it's cached). `phase` is 'download' (real
-  // bytes, from guest-tools) then 'preparing' (the opaque stream+compile tail,
-  // closed by the host's on_module_cached). null = idle.
+  // bytes, from the closure store's lazy blob fetch) then 'preparing' (the opaque
+  // stream+compile tail, closed by the host's on_module_cached). null = idle.
   /** @type {{ tool: string, loaded: number, total: number, phase: 'download'|'preparing' } | null} */
   let activity = null;
   /** @type {Set<(a: typeof activity) => void>} */
@@ -88,7 +72,7 @@ export function createKernelService(opts = {}) {
     cb(activity);
     return () => activityListeners.delete(cb);
   }
-  // guest-tools download progress → activity.
+  // closure-store lazy-blob download progress → activity.
   const onDownload = (ev) => {
     if (ev.error) {
       if (activity && activity.tool === ev.tool) {
@@ -128,24 +112,12 @@ export function createKernelService(opts = {}) {
     if (bootPromise) return bootPromise;
     // opts.ctl (the /Ctl desktop-control seams) is injected by the Linux app and
     // threaded to boot.js, which mounts /Ctl over 9P.
-    const guestTools = createGuestTools(
-      {
-        nix: { url: NIX_WASM_URL },
-        make: { url: MAKE_WASM_URL },
-        clang: { url: CLANG_WASM_URL },
-        "wasm-ld": { url: WASM_LD_URL },
-        cc: { url: CC_URL },
-        "cc-sysroot.cpio": { url: CC_SYSROOT_URL },
-      },
-      { onProgress: onDownload },
-    );
     const nixCache = createNixCacheExport(NIX_CACHE_URL);
-    bootPromise = createNixClosureStore(STORE_MANIFEST_URL)
+    bootPromise = createNixClosureStore(STORE_MANIFEST_URL, { onProgress: onDownload })
       .then((nixStore) =>
         bootLinux({
           vfs: opts.vfs || vfs,
           ctl: opts.ctl,
-          guestTools,
           nixCache,
           nixStore,
           onModuleCached: onCompiled,

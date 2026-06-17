@@ -17,9 +17,16 @@ copy the output into this directory; pc carries no build harness of its own.
 |---|---|---|
 | `nix build .#vmlinux` | the kernel | `vmlinux.wasm` |
 | `nix build .#wasm-initramfs` | musl + BusyBox + init | `initramfs.cpio.gz` |
-| `nix build .#wasm-store-manifest` | the wasm-system closure manifest | `store.json` |
-| `nix build .#nix-wasm` | Nix 2.34.7 itself | `nix.wasm` |
-| `nix build .#guest-clang` | in-guest clang + lld | `clang.wasm`, `wasm-ld.wasm` |
+| `nix build .#wasm-store-manifest` | the wasm-system closure (userspace **+ the whole toolchain**: nix, clang, wasm-ld, cc, make) | `store.json` + `store-content/` |
+
+The in-guest toolchain (`nix`, `clang`, `wasm-ld`, `cc`, `make`) is **no longer
+vendored as loose binaries on an `/opt/bin` side-mount** — it's folded into the Nix
+system closure above, so those tools are just store paths on PATH via the system
+profile, exactly like `sl`. `nix build .#{nix-wasm,guest-clang,guest-cc,cc-sysroot,make-wasm}`
+still build the individual pieces (for inspection), but pc consumes them only
+through `store.json`. The large binaries live in `store-content/<sha256>` and are
+fetched **lazily** by `nix-closure-store.js` on first exec (a session that never
+compiles never downloads clang/wasm-ld) — small files are inlined in `store.json`.
 
 > The earlier in-tree build path (a `build.sh` driving a patched LLVM-18 from
 > joelseverin's forks, with kernel/musl/BusyBox patches under `patches/`, plus
@@ -34,11 +41,8 @@ copy the output into this directory; pc carries no build harness of its own.
 |---|---|
 | `vmlinux.wasm` | the kernel (Linux 7.0 wasm arch port, `039e5f3e`) with the `trans_cb` 9P transport built in |
 | `initramfs.cpio.gz` | musl + BusyBox userspace + init |
-| `store.json` | the Nix wasm-system closure manifest, served over 9P as `/nix` |
-| `nix.wasm` | Nix 2.34.7 cross-compiled to the guest ABI |
-| `clang.wasm`, `wasm-ld.wasm` | the in-guest C/C++ compiler + linker |
-| `make.wasm` | in-guest GNU make |
-| `cc`, `cc-sysroot.cpio` | the guest cc wrapper + its sysroot |
+| `store.json` | the Nix wasm-system closure manifest (userspace + toolchain), served over 9P as `/nix`; small files inlined, large files referenced by sha256 |
+| `store-content/<sha256>` | the lazy blobs for `store.json`'s large files (the toolchain binaries: clang, wasm-ld, nix, …), fetched on first read |
 | `nix-cache/` | a seeded binary-cache slice for in-guest substitution |
 | `runtime/kernel-host.js`, `runtime/kernel-worker.js` | the JS host that loads the kernel (`js/linux/boot.js` drives it) |
 

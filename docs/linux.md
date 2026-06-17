@@ -51,27 +51,26 @@
 > (a wasm32-linux-musl Nix stdenv + package set) is in progress — see #141. ·
 > **Tool-load progress indicator:** the first exec of a big tool (nix.wasm 16MB,
 > clang.wasm 57MB) shows a tray/toast `<progress>` while it downloads + compiles
-> (`guest-tools.js` reports fetch bytes → `kernel-service.js` activity →
-> `js/apps/linux/index.js` → `notifyProgress`); cached execs are instant and show
+> (`nix-closure-store.js` reports lazy-blob fetch bytes → `kernel-service.js`
+> activity → `js/apps/linux/index.js` → `notifyProgress`); cached execs are instant and show
 > nothing. · **Nix is wired into the Terminal app + made
-> fast.** Open the Linux app, run `nix build` — no setup: a lazy read-only `tools`
-> 9P export serves `nix.wasm` (`js/linux/guest-tools.js`), and `pc-init` mounts it
-> into PATH + writes `nix.conf` + makes a writable `/nix`. The same `tools` export
-> now also serves **`make`** (pdpmake → `vendor/linux-wasm/make.wasm`, built by
-> `scripts/linux-demo/maketool/build.sh`; BusyBox 1.36.1 has no make applet) at
-> `/bin/make` — #139 Layer 3 "Step B". pdpmake runs recipes via
-> `system()`→`posix_spawn`→`clone(CLONE_VFORK)` (the only spawn mode the wasm
-> kernel supports) and recipes use `$()` (the hush command-sub fix); verified
-> end-to-end via `scripts/linux-demo/exec-make.mjs`. The same `tools` export also
-> serves the **in-guest C toolchain** (#139 Layer 3 "Step C"): `clang.wasm` +
-> `wasm-ld.wasm` cross-compile to the guest's own wasm32-linux-musl ABI, with a
-> `cc` wrapper (pc-init drops it at `/bin/cc`) and `cc-sysroot.cpio` (the slim
-> musl+builtins sysroot it unpacks; built by `scripts/linux-demo/guest-cc/`).
-> **Nix builds a C program from source in-guest** — a derivation's builder runs
-> `cc -O2 -o $out/bin/prog x.c`, the output registers in the store and runs
-> (verified by `scripts/linux-demo/exec-cc.mjs`). All toolchain artifacts are
-> lazy: a session that never compiles never downloads the ~87 MB. This is the
-> ticket's core goal — "build packages from source" — for compiled C. Perf: bumped 9P `msize`
+> fast.** Open the Linux app, run `nix build` — no setup. The **entire in-guest
+> toolchain — `nix`, `clang`, `wasm-ld`, `cc`, `make` — is part of the Nix system
+> closure** (`store.json`), on PATH via the system profile like any other package;
+> there is **no `/opt/bin` side-mount of loose binaries** anymore. The large tool
+> binaries live in `store-content/<sha256>` and `nix-closure-store.js` fetches them
+> **lazily** on first exec (a session that never compiles never downloads
+> clang/wasm-ld), reporting bytes → `kernel-service.js` activity → the same toast.
+> **`make`** is pdpmake (`nix build .#make-wasm`; BusyBox 1.36.1 has no make
+> applet); it runs recipes via `system()`→`posix_spawn`→`clone(CLONE_VFORK)` (the
+> only spawn mode the wasm kernel supports) and recipes use `$()` (the hush
+> command-sub fix). The **C toolchain** is `clang` + `wasm-ld` (`nix build
+> .#guest-clang`, LLVM-21 cross-compiled to the guest's own wasm32-linux-musl ABI)
+> with a `cc` wrapper (`.#guest-cc`) over a musl+builtins sysroot (`.#cc-sysroot`,
+> referenced by store path — no cpio unpack). **Nix builds a C program from source
+> in-guest** — a derivation's builder runs `cc -O2 -o $out/bin/prog x.c`, the
+> output registers in the store and runs. This is the ticket's core goal — "build
+> packages from source" — for compiled C. Perf: bumped 9P `msize`
 > 64 KB→512 KB (the kernel transport's `P9_CB_MAXSIZE` cap; big file I/O is 9P
 > round-trip-bound) AND rebuilt `nix.wasm` at `-O2` (25 MB→16 MB) — `nix --version`
 > ~6 s → 1.5 s. NOTE: per-syscall console tracing in kernel-worker.js is now gated

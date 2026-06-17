@@ -67,6 +67,55 @@ describe("createNixClosureStore", () => {
     expect(blob.size).toBe(bytes.length);
   });
 
+  test("large files are lazy: stat reports size without fetching; readBlob fetches store-content/<h> once", async () => {
+    const big = "X".repeat(1000);
+    const h = "deadbeefcafe";
+    const base = "https://closure.test/store.json";
+    const realFetch = globalThis.fetch;
+    const fetched = [];
+    globalThis.fetch = async (url) => {
+      fetched.push(String(url));
+      if (String(url) === base) {
+        return new Response(
+          JSON.stringify({
+            "store/x": { t: "d" },
+            "store/x/big": { t: "f", x: true, s: big.length, h },
+          }),
+          { status: 200 },
+        );
+      }
+      if (String(url) === "https://closure.test/store-content/" + h) {
+        return new Response(new TextEncoder().encode(big), { status: 200 });
+      }
+      return new Response("nope", { status: 404 });
+    };
+    try {
+      const progress = [];
+      const store = await createNixClosureStore(base, { onProgress: (e) => progress.push(e) });
+      // Creation fetched ONLY the manifest — not the content blob.
+      expect(fetched).toEqual([base]);
+      // stat reports the manifest-declared size, still WITHOUT fetching content
+      // (so server.js Tgetattr/sizeOf never forces a download).
+      const st = await store.stat("/store/x/big");
+      expect(st.size).toBe(big.length);
+      expect(fetched).toEqual([base]);
+      // readBlob fetches the content lazily and returns the real bytes.
+      const blob = await store.readBlob("/store/x/big");
+      expect(blob.size).toBe(big.length);
+      expect(new TextDecoder().decode(await blob.arrayBuffer())).toBe(big);
+      expect(fetched).toContain("https://closure.test/store-content/" + h);
+      // progress reported the right total and a terminal done.
+      expect(progress.some((p) => p.total === big.length)).toBe(true);
+      expect(progress.some((p) => p.done)).toBe(true);
+      // A second read is served from cache — no second content fetch.
+      const n = fetched.length;
+      await store.readBlob("/store/x/big");
+      expect(fetched.length).toBe(n);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   test("move is read-only (EROFS)", async () => {
     const store = await createNixClosureStore(manifestUrl({ "store/x": { t: "d" } }));
     await expect(store.move("/store/x", "/store/y")).rejects.toThrow(/EROFS/);

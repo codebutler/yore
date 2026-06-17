@@ -72,7 +72,7 @@ still exit 2 on a boot panic, re-run):
 - **`wall.mjs`** (`wall.html`) — utmp session accounting: `who` on console 0 must
   list the root sessions on hvc0/1/2 (each console boots getty → `login -f root`,
   which records the session via musl's file-backed utmpx —
-  `vendor/linux-wasm/patches/musl/`), then `wall` from console 0 must land on
+  `nix-wasm/patches/musl/`), then `wall` from console 0 must land on
   consoles 1 AND 2. Uses `wall /tmp/m` (a file, not `echo … | wall` — pipes of
   builtins hit the NOMMU fork wall).
 - **`probe.mjs`** — interactive dev aid, not a test: boot to a console-0 prompt,
@@ -85,10 +85,14 @@ still exit 2 on a boot panic, re-run):
 - **`survives-close.mjs`** — §13.1 lifecycle on the desktop: close → kernel survives (tray) → relaunch → Shut Down.
 - **`exec.mjs`** — Phase C: exec an arbitrary program (a copied busybox `.wasm`) from the root ramfs **and from the 9P VFS** (`/mnt/pc`), proving `binfmt_wasm` + the host bridge run programs beyond the baked-in image once VFS files report executable.
 - **`exec-prog.mjs`** (`exec-prog.html`) — Phase C end-to-end: build a **non-BusyBox** program (`cbhello/`, from C via the `wasm32-linux-musl` toolchain — see `cbhello/build.sh`), seed it into the MemVfs, and exec it from `/mnt/pc/Home/cbhello`. Proves the kernel runs arbitrary user-built wasm; the build recipe seeds Phase E's stdenv.
-- **`threads.mjs`** (`threads.html`) — the N2 feasibility gates: **pthreads** (create/join/return values/shared atomics — needs the musl clone-varargs fix, `patches/musl/0001`) and **POSIX file locking** (flock + fcntl on ramfs AND the 9P mount — needs `CONFIG_FILE_LOCKING` + the server's `Tlock`/`Tgetlock`). Program in `cbthreads/` (cbhello-style recipe).
-- **`exec-cpp.mjs`** (`exec-cpp.html`) — #139 Gate 0.1: exec `cbcpp/cbcpp.wasm` (C++ against the `build.sh cxx` libc++ stack) from the 9P VFS and assert static init, heap, RTTI, wasm-EH exceptions, TLS, pthreads and `std::thread` all work in-guest.
-- **`exec-clang.mjs`** (`exec-clang.html`) — #139 Gate 0.2 GO/NO-GO: exec the guest-ABI `clang --version` + `wasm-ld --version` from the 9P VFS. The binaries (~100MB, never committed) come from the `clang-guest-<sha12>` release asset — `.github/workflows/linux-wasm-clang.yml` builds them (`build.sh guest-clang`), uploads the asset, extracts it into `guest-clang/` (gitignored) and runs this probe in the job.
-- **`exec-prog-nix.mjs`** (`exec-prog-nix.html`) — Phase E/N1 end-to-end: seed a **read-only content-addressed `/nix` store** with `cbhello`, register it as the `nix` 9P export, mount it at `/nix` over the **same `trans_cb` ring** as `/mnt/pc` (two mounts, isolated by connection id), and exec the program from its content-addressed `/nix/store/<hash>-cbhello-1.0/bin/cbhello` path.
+- **`threads.mjs`** (`threads.html`) — the N2 feasibility gates: **pthreads** (create/join/return values/shared atomics — needs the musl clone-varargs fix) and **POSIX file locking** (flock + fcntl on ramfs AND the 9P mount — needs `CONFIG_FILE_LOCKING` + the server's `Tlock`/`Tgetlock`). Program in `cbthreads/`.
+
+> The in-guest **Nix** and **C/C++ toolchain** harnesses (`exec-nix*`,
+> `exec-cc`/`exec-clang`/`exec-cpp`/`exec-make`, `exec-overlay`, `exec-sl`,
+> `exec-nixsystem`, `cbcpp/`) lived here while the Nix port was developed
+> in-tree. That work moved to the [`nix-wasm`](https://github.com/codebutler/nix-wasm)
+> repo, which now builds those artifacts; the harnesses for them go with it.
+> What remains here is pc's own kernel / 9P / VFS / exec validation.
 
 ## Debugging guest traps (`debug.mjs`, `DEBUG=1`)
 
@@ -101,5 +105,6 @@ guest-transcript check can see. `DEBUG=1` additionally streams every browser
 console message live. New harness scripts should install it too.
 
 > Needs cross-origin isolation (the dev-server provides it) and a Chromium
-> Playwright can launch. The kernel artifacts come from `vendor/linux-wasm/`
-> (`build.sh` regenerates them — heavy toolchain, see that dir's `SOURCE.md`).
+> Playwright can launch. The kernel artifacts come from `vendor/linux-wasm/`;
+> they're built by the [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo
+> and vendored in (see that dir's `SOURCE.md`), not regenerated here.

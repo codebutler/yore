@@ -49,7 +49,9 @@ await send(`echo MNT_START; grep -E ' /nix ' /proc/mounts; echo MNT_END\n`);
 await waitFor(/MNT_END/, 20);
 await send(`echo "T=[$TERM]"; echo "P=[$PATH]"; echo "LS="; ls -l /etc/passwd; echo "SW="; readlink /run/current-system/sw; echo PROBE_DONE\n`);
 await waitFor(/PROBE_DONE/, 20);
-const env = await buf();
+// busybox `ls` colorizes on a tty, wrapping names in ANSI SGR codes
+// (…/etc/passwd\x1b[m -> …); strip them so the structural checks below match.
+const env = (await buf()).replace(/\x1b\[[0-9;]*m/g, "");
 const overlayOnNix = /overlay .* \/nix |[^ ]*overlay[^ ]* \/nix/.test(env) || / \/nix .*overlay/.test(env);
 const termOk = /T=\[xterm-256color\]/.test(env);
 const pathOk = /P=\[[^\]]*\/run\/current-system\/sw\/bin/.test(env);

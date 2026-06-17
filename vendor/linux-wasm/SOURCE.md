@@ -17,12 +17,12 @@ copy the output into this directory; pc carries no build harness of its own.
 |---|---|---|
 | `nix build .#vmlinux` | the kernel | `vmlinux.wasm` |
 | `nix build .#wasm-initramfs` | musl + BusyBox + init | `initramfs.cpio.gz` |
-| `nix build .#wasm-store-manifest` | the wasm-system closure (userspace **+ the whole toolchain**: nix, clang, wasm-ld, cc, make) | `store.json` + `store-content/` |
+| `nix build .#wasm-store-manifest` | the wasm-system closure (userspace **+ the whole toolchain**: nix, clang, wasm-ld, cc, c++, make) | `store.json` + `store-content/` |
 
 The in-guest toolchain (`nix`, `clang`, `wasm-ld`, `cc`, `make`) is **no longer
 vendored as loose binaries on an `/opt/bin` side-mount** — it's folded into the Nix
 system closure above, so those tools are just store paths on PATH via the system
-profile, exactly like `sl`. `nix build .#{nix-wasm,guest-clang,guest-cc,cc-sysroot,make-wasm}`
+profile, exactly like `sl`. `nix build .#{nix-wasm,guest-clang,guest-cc,guest-cxx,cc-sysroot,make-wasm}`
 still build the individual pieces (for inspection), but pc consumes them only
 through `store.json`. The large binaries live in `store-content/<sha256>` and are
 fetched **lazily** by `nix-closure-store.js` on first exec (a session that never

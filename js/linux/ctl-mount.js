@@ -2,7 +2,7 @@
 // 9P bridge (ticket #74 §10). Routes /Ctl/* to a ctl-device (which runs the
 // desktop side effects from injected seams — open/clipboard/notify), and
 // everything else to the base VFS (the real js/vfs). So `ls /mnt/pc` shows
-// Home/Apps/… plus Ctl, and the 9P server (js/linux/ninep/server.js) stays a
+// Home/Apps/… plus Ctl, and the 9P server (vendor/linux-wasm/runtime/ninep/server.js) stays a
 // pure bridge.
 //
 // The base is the js/vfs module namespace — we build a plain forwarding object

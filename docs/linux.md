@@ -8,7 +8,10 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-17 (the linux-wasm build moved to the separate
+> **Last updated:** 2026-06-18 (the JS runtime engine extracted to nix-wasm's
+> `runtime/` package and vendored into pc at `vendor/linux-wasm/runtime/`; pc's
+> own `js/linux/` is now thin glue — `kernel-service.js` + `ctl-mount.js` only.
+> The linux-wasm build moved to the separate
 > [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo; the in-tree
 > `build.sh` + `patches/` and the `linux-wasm-*` rebuild workflows were removed,
 > and pc now only vendors the built artifacts. Provenance/rebuild docs above
@@ -43,7 +46,7 @@
 > bumped 64K→256K — one 9P Tread per chunk, ~4× fewer round-trips on a first
 > exec.) · **#141 — in-guest Nix substitutes host-built wasm packages from a
 > committed `file://` binary cache.** A read-only `nixcache` 9P export
-> (`js/linux/nix-cache.js`, an HTTP proxy — `baseUrl + relpath` per file, lazy)
+> (`vendor/linux-wasm/runtime/nix-cache.js`, an HTTP proxy — `baseUrl + relpath` per file, lazy)
 > serves a real Nix binary cache; `pc-init` mounts it at `/nix-cache` and points
 > `nix.conf` `substituters` at it, so in-guest `nix-store --realise` /
 > `nix copy --from file:///nix-cache` pulls a prebuilt wasm32 package over 9P with
@@ -215,11 +218,11 @@ BusyBox  ls
   → v9fs                              (in-kernel 9P client, stock)
   → trans_cb.request()               vendor/linux-wasm/patches/0001-9p-trans_cb.patch
   → wasm_driver_9p_request()         host import (the only line of C we add to 9P)
-  → js/linux/ninep/host-call.js      copies the frame out of kernel memory,
-                                     drives the ring, blocks the task-worker
-  → js/linux/ninep/ring.js           SAB ABI: doorbell + N request/reply slots
-  → js/linux/ninep/transport.js      run(): Atomics.waitAsync loop on MAIN thread
-  → js/linux/ninep/server.js         9P2000.L decode → one vfs.* call → encode
+  → vendor/linux-wasm/runtime/ninep/host-call.js   copies the frame out of kernel memory,
+                                                    drives the ring, blocks the task-worker
+  → vendor/linux-wasm/runtime/ninep/ring.js         SAB ABI: doorbell + N request/reply slots
+  → vendor/linux-wasm/runtime/ninep/transport.js    run(): Atomics.waitAsync loop on MAIN thread
+  → vendor/linux-wasm/runtime/ninep/server.js       9P2000.L decode → one vfs.* call → encode
   → js/vfs/*                         the real IndexedDB-backed VFS
 ```
 
@@ -232,7 +235,7 @@ VFS inodes** so they're stable across rename.
 
 ## Component reference
 
-### JS 9P stack — `js/linux/ninep/`
+### JS 9P stack — `vendor/linux-wasm/runtime/ninep/`
 | File | Role |
 |---|---|
 | `protocol.js` | Schema-driven 9P2000.L wire codec (encode/decode). Pure, dependency-free — no standalone JS 9P lib exists, so we wrote one. |
@@ -254,11 +257,27 @@ pure bridge — side effects live in the node handler. **Wired into the live app
 the root listing), and the Linux app injects the desktop seams — `openApp`,
 `openEntry`, the `js/clipboard.js` mirror, and the `js/notify.js` toast.
 
-### Boot + session — `js/linux/`
+### Boot + session — `js/linux/` (thin glue) and `vendor/linux-wasm/runtime/` (engine)
+
+> **As of 2026-06-18**, the JS engine (boot orchestrator, 9P stack, nix-store/cache
+> wiring, kernel host/worker) lives in `vendor/linux-wasm/runtime/`, synced from
+> the [nix-wasm](https://github.com/codebutler/nix-wasm) repo's `runtime/` package
+> via `nix-wasm/runtime/sync-to-pc.sh`. pc does **not** build or hand-edit this JS.
+> pc's own `js/linux/` contains only the two files below.
+
 | File | Role |
 |---|---|
-| `boot.js` | `bootLinux({ vfs, onData })` — compiles `vmlinux.wasm`, loads the initramfs, creates the ring, runs the 9P server on this thread, and spawns the kernel host with the ring wired in. Returns `{ write, onData (via opts), kill }`. |
-| `session.js` | `makeConsoleSession(con, { onKill })` — adapts one `boot.js` console to the V1 `TerminalSession` seam (`{ write, onData, resize, kill, hangup }`). `kill()` detaches every `onData` subscription **before** running `onKill`, so post-kill console output (the Ctrl-D shell respawn) backlogs for the next tenant instead of hitting a disposed renderer. `hangup(text?)` is the server-side close (kernel Shut Down with the tab still attached): deliver a final "[Linux has shut down]" notice to the renderer, then `kill()`. `resize()` propagates TIOCSWINSZ via `__hvc_resize`. `openLinuxSession()` is the standalone boot-console-0 path (demos/tests); the app shares one kernel via `kernel-service.js` (which tracks live sessions and hangs them all up in `shutdown()`). |
+| `js/linux/kernel-service.js` | Thin boot orchestrator for the pc app. Calls `bootNixSystem({ vfs, baseUrl })` from the vendored engine entry (`vendor/linux-wasm/runtime/index.js`), wrapping the VFS with `withCtlDevice` first. Holds the singleton kernel service + tray, publishes `openConsole()`. |
+| `js/linux/ctl-mount.js` | pc's `/Ctl` desktop-control device — composes the ctl-device backend onto the real `js/vfs` for the 9P bridge. Owned by pc (not by the engine). |
+
+The engine files (previously `js/linux/boot.js`, `js/linux/session.js`, and the
+whole `js/linux/ninep/` tree) now live in `vendor/linux-wasm/runtime/`:
+
+| Vendored file | Role |
+|---|---|
+| `vendor/linux-wasm/runtime/index.js` | Engine entry — exports `bootNixSystem({ vfs, baseUrl })`. |
+| `vendor/linux-wasm/runtime/boot.js` | `bootLinux({ vfs, onData })` — compiles `vmlinux.wasm`, loads the initramfs, creates the ring, runs the 9P server on this thread, and spawns the kernel host with the ring wired in. Returns `{ write, onData (via opts), kill }`. |
+| `vendor/linux-wasm/runtime/session.js` | `makeConsoleSession(con, { onKill })` — adapts one `boot.js` console to the V1 `TerminalSession` seam (`{ write, onData, resize, kill, hangup }`). `kill()` detaches every `onData` subscription **before** running `onKill`. `hangup(text?)` is the server-side close. `resize()` propagates TIOCSWINSZ via `__hvc_resize`. |
 
 ### The app — `js/apps/linux/`
 `manifest.js` registers **Linux** (`px-terminal`, category `tool`). `index.js`
@@ -276,7 +295,14 @@ tabs ("[Linux has shut down]") — the Terminal windows stay open, like a
 dropped ssh session.
 
 ### Kernel + vendored artifacts — `vendor/linux-wasm/`
-Two committed artifacts pc loads as-is (`build.sh` only regenerates them):
+
+> **JS runtime engine:** `vendor/linux-wasm/runtime/` holds the boot orchestrator,
+> the JS 9P stack (`ninep/`), the nix store/cache wiring (`nix-cache.js`, etc.),
+> and the kernel host/worker (`kernel-host.js`, `kernel-worker.js`). This is the
+> nix-wasm repo's `runtime/` package, synced via `nix-wasm/runtime/sync-to-pc.sh`.
+> pc does **not** own or hand-edit it; see `vendor/linux-wasm/SOURCE.md`.
+
+Two committed binary artifacts pc loads as-is:
 `vmlinux.wasm` (5.7 MB — Linux 7.0 wasm arch port **with `trans_cb` built in**)
 and `initramfs.cpio.gz` (660 KB — BusyBox 1.36.1 + musl 1.2.5 + `pc-init`).
 
@@ -381,7 +407,7 @@ What pc adds on top of upstream:
   `js/make-worker.js`'s `createModuleWorker` (a Blob shim) so module workers
   survive `coi-serviceworker` on GitHub Pages.
 
-**Pinned provenance** (tracked in the [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo, which builds these artifacts):
+**Pinned provenance** (tracked in the [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo, which builds these artifacts and owns the JS runtime engine in its `runtime/` package):
 
 | Component | Upstream | Pin |
 |---|---|---|
@@ -419,8 +445,11 @@ once nix-wasm took over the build.)
 - **Headless `bun test`** covers the JS↔kernel contract: the 9P codec, the
   VFS-backed server, the ring + transport loop (incl. a real cross-thread futex
   round-trip in a Worker), `host-call` marshalling, the `/Ctl` device + an
-  end-to-end run through the real 9P server. These are the `js/linux/ninep/*.test.js`
-  and `js/vfs/backends/ctl-device.test.js` files. (Whole suite: 560 pass / 0 fail.)
+  end-to-end run through the real 9P server. The engine's unit tests
+  (`ninep/*.test.js` etc.) now live in the nix-wasm repo's `runtime/` package;
+  pc keeps `js/linux/ctl-bridge.test.js` (the ctl-device↔9P-server bridge test)
+  and `js/linux/ctl-mount.test.js` + `js/vfs/backends/ctl-device.test.js`.
+  (Whole suite: 694 pass / 0 fail.)
 - **Booting the kernel needs a browser** — SMP bringup deadlocks under Bun but
   works in headless **Chromium** (pc's real target). `scripts/linux-demo/run.mjs`
   serves the repo with COOP/COEP, boots `vmlinux.wasm`, runs `ls`/`cat` against
@@ -522,7 +551,7 @@ runs: the Playwright **headless-shell** build crashes the whole tab under the
 section (mmaps the file via `vm_mmap`, parses meminfo) and `wasm_load_executable()`
 hands the bytes to the host, which `WebAssembly.instantiate()`s the module with
 the syscall imports on the task's worker. The 9P server reports VFS files
-executable (`0755` in `js/linux/ninep/server.js` `modeOf` — without it `MAY_EXEC`
+executable (`0755` in `vendor/linux-wasm/runtime/ninep/server.js` `modeOf` — without it `MAY_EXEC`
 rejects every VFS file, since chmod is a no-op), so `vm_mmap` over `trans_cb`
 serves the program bytes and a program runs straight from `/mnt/pc`.
 

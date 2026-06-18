@@ -53,9 +53,31 @@ export interface CompositorGlobals {
   unregister(): void;
 }
 
+// Low-level connection seam (Phase 2: feed a guest Wayland client's raw wire
+// bytes through Greenfield without a transport). `display.createClient(id)`
+// mints a Client whose `connection` is the byte duplex: inbound via
+// `message({ buffer, fds })`, outbound via the `onFlush` callback.
+export interface WireMessage {
+  buffer: ArrayBuffer;
+  fds: Array<Uint8Array | number>;
+  bufferOffset: number;
+}
+export interface CompositorConnection {
+  message(incoming: { buffer: Uint32Array; fds: Array<Uint8Array | number> }): void;
+  onFlush?: (outMessages: WireMessage[]) => void;
+}
+export interface CompositorClientLowLevel extends CompositorClient {
+  connection: CompositorConnection;
+  onClose?: () => Promise<void>;
+}
+export interface CompositorDisplay {
+  createClient(clientId: string): CompositorClientLowLevel;
+}
+
 export interface CompositorSession {
   userShell: UserShellApi;
   globals: CompositorGlobals;
+  display: CompositorDisplay;
 }
 
 export interface SessionConfig {

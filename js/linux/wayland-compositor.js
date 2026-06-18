@@ -48,6 +48,9 @@ let sessionPromise = null;
  * @property {CompositorSession} session
  * @property {(url: string | URL) => AppContext} launchWebApp
  * @property {() => Map<string, HTMLElement>} windows
+ * @property {(clientId: number|string, buffer: Uint8Array, fds: Uint8Array[], replyTo: (reply: Uint8Array) => void) => void} feedFromGuest
+ *   Phase 2 (2b): feed a guest connection's outbound wayland bytes into a
+ *   Greenfield client; replies flow back via `replyTo` (→ guest IN vring).
  */
 
 /**
@@ -179,6 +182,68 @@ async function boot() {
     if (record.win) closeWindow(record.win);
   };
 
+  // --- Phase 2 (2b): the guest wl-wire bridge --------------------------------
+  //
+  // The linux-wasm guest's virtio_wl device (in the kernel worker) posts a
+  // client's outbound wayland bytes to the main thread via os.wayland (boot
+  // option). We feed those into a Greenfield client created off the LOW-LEVEL
+  // seam `session.display.createClient(id)`; the client's `connection.onFlush`
+  // gives us the compositor's reply bytes, which we hand back to the guest via
+  // the `replyTo` callback (→ os.wayland_in → IN vring). One Greenfield client
+  // per guest ctx vfd_id (the `clientId`).
+
+  /** clientId (string) → { client, replyTo } */
+  const guestClients = new Map();
+
+  /** Get (or lazily create) the Greenfield client for a guest connection. */
+  function guestClientFor(clientId, replyTo) {
+    const key = String(clientId);
+    let entry = guestClients.get(key);
+    if (entry) {
+      entry.replyTo = replyTo; // refresh the reply sink (worker may re-post)
+      return entry;
+    }
+    const client = session.display.createClient(key);
+    entry = { client, replyTo };
+    guestClients.set(key, entry);
+    // Outbound: Greenfield → guest. onFlush hands us the queued wire messages;
+    // each carries an ArrayBuffer `buffer` written up to `bufferOffset` bytes
+    // (+ fds we don't send back to the guest yet — server→client fd passing is
+    // post-2c). Concatenate to one byte blob and ship it to the IN vring.
+    client.connection.onFlush = (wireMessages) => {
+      let total = 0;
+      for (const m of wireMessages) total += m.bufferOffset ?? m.buffer.byteLength;
+      const out = new Uint8Array(total);
+      let off = 0;
+      for (const m of wireMessages) {
+        const len = m.bufferOffset ?? m.buffer.byteLength;
+        out.set(new Uint8Array(m.buffer, 0, len), off);
+        off += len;
+      }
+      if (out.length && entry.replyTo) entry.replyTo(out);
+    };
+    client.onClose?.().then?.(() => guestClients.delete(key));
+    return entry;
+  }
+
+  /**
+   * Feed a guest connection's outbound wayland bytes into Greenfield.
+   * @param {number|string} clientId  the guest ctx vfd_id
+   * @param {Uint8Array} buffer       raw wayland wire bytes (4-byte aligned)
+   * @param {Uint8Array[]} fds        shm fds as live Uint8Array views over guest mem
+   * @param {(reply: Uint8Array) => void} replyTo  sink for server→client bytes
+   */
+  function feedFromGuest(clientId, buffer, fds, replyTo) {
+    const { client } = guestClientFor(clientId, replyTo);
+    // Greenfield reads the wire as a Uint32Array (wayland messages are u32-
+    // aligned). Copy to a fresh, 4-aligned ArrayBuffer to be safe.
+    const aligned = buffer.byteLength % 4 === 0 ? buffer : padTo4(buffer);
+    const u32 = new Uint32Array(
+      aligned.buffer.slice(aligned.byteOffset, aligned.byteOffset + aligned.byteLength),
+    );
+    client.connection.message({ buffer: u32, fds: fds || [] });
+  }
+
   /** @type {WaylandCompositor} */
   const compositor = {
     session,
@@ -192,8 +257,17 @@ async function boot() {
       for (const [key, rec] of surfaces) if (rec.win) out.set(key, rec.win);
       return out;
     },
+    feedFromGuest,
   };
   return compositor;
+}
+
+/** Pad a Uint8Array up to a 4-byte boundary (wayland messages are u32-aligned;
+ *  a well-formed guest stream already is, this is belt-and-braces). */
+function padTo4(buf) {
+  const padded = new Uint8Array((buf.byteLength + 3) & ~3);
+  padded.set(buf);
+  return padded;
 }
 
 /**

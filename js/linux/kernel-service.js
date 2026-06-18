@@ -10,6 +10,7 @@
 
 import { bootNixSystem, makeConsoleSession } from "../../vendor/linux-wasm/runtime/index.js";
 import { withCtlDevice } from "./ctl-mount.js";
+import { getWaylandCompositor } from "./wayland-compositor.js";
 import * as vfs from "../vfs/index.js";
 
 // The vendored engine + its build artifacts (vmlinux.wasm, initramfs.cpio.gz,
@@ -105,6 +106,19 @@ export function createKernelService(opts = {}) {
       baseUrl: ARTIFACTS_BASE,
       onDownload, // closure-store lazy-blob progress → tray activity
       onModuleCached: onCompiled, // a streamed tool finished compiling → close the indicator
+      // Wayland Phase 2 (2b): bridge the guest virtio_wl device (kernel worker)
+      // to the main-thread Greenfield compositor. A guest VFD_SEND's wayland
+      // bytes arrive here; feed them into a Greenfield client and pipe the
+      // compositor's replies back via `replyTo` (→ IN vring). The compositor is
+      // loaded lazily on the first OUT (a session that never starts Wayland
+      // never boots Greenfield's ~12MB).
+      wayland: {
+        onOut: (clientId, buffer, fds, replyTo) => {
+          getWaylandCompositor()
+            .then((c) => c.feedFromGuest(clientId, buffer, fds, replyTo))
+            .catch((e) => console.error("[linux] wayland bridge failed", e));
+        },
+      },
     }).then((h) => {
       handle = h;
       return h;

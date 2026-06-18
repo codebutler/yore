@@ -111,6 +111,14 @@ declare module "*vendor/linux-wasm/runtime/index.js" {
     cmdline?: string;
     onLog?: (line: string) => void;
     nix?: any;
+    wayland?: {
+      onOut: (
+        clientId: number,
+        buffer: Uint8Array,
+        fds: Uint8Array[],
+        replyTo: (reply: Uint8Array) => void,
+      ) => void;
+    };
   }): Promise<any>;
   export function makeConsoleSession(con: any, opts?: any): any;
 }

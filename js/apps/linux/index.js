@@ -19,7 +19,7 @@ import { openEntry } from "../../file-opener.js";
 import { copyText, getClipboardText } from "../../clipboard.js";
 import { notify, notifyProgress } from "../../notify.js";
 import { createKernelService } from "../../linux/kernel-service.js";
-import { HVC_CONSOLES } from "../../linux/boot.js";
+import { HVC_CONSOLES } from "../../vendor/linux-wasm/runtime/index.js";
 
 const TRAY_ID = "linux";
 

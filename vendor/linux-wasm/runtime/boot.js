@@ -1,30 +1,27 @@
-// boot.js — boot the linux-wasm kernel and mount pc's VFS into it over 9P
-// (ticket #74, docs/linux.md §9/§13).
+// boot.js — boot the linux-wasm kernel and mount a VFS into it over 9P.
 //
 // Wiring:
 //   - compile vmlinux.wasm + load the initramfs (BusyBox + pc-init),
 //   - create the SAB 9P ring and run the 9P server ON THIS THREAD via
 //     transport.run() (an Atomics.waitAsync loop — non-blocking), so it can use
-//     the real `js/vfs` (which is window-bound and can't run in a worker). The
-//     kernel's task-workers are the ones that block (on the ring's reply word),
-//     not the UI thread,
-//   - hand the ring into the kernel host (vendor/linux-wasm/runtime), which
-//     spawns a Web Worker per CPU/task over a shared WebAssembly.Memory. Each
-//     task worker's wasm_driver_9p_request drives the ring → our 9P server.
+//     the real VFS (which may be window-bound or Node-side). The kernel's
+//     task-workers are the ones that block (on the ring's reply word), not the
+//     host thread,
+//   - hand the ring into the kernel host, which spawns a Web Worker per
+//     CPU/task over a shared WebAssembly.Memory. Each task worker's
+//     wasm_driver_9p_request drives the ring → our 9P server.
 //
-// Multi-tty (ticket #74 §13.1): the kernel registers HVC_CONSOLES hvc lines
-// (hvc0..hvc{N-1}); pc-init respawns a shell on each. `bootLinux()` returns a
-// handle exposing every console as an independent byte duplex —
-// `console(vtermno) → { write, onData }` — plus `consoleCount` and `kill()`.
-// Output that arrives before a renderer attaches is buffered PER CONSOLE so no
-// boot/prompt bytes are lost. js/linux/kernel-service.js boots this once and
-// hands one console to each terminal window.
+// Multi-tty: the kernel registers HVC_CONSOLES hvc lines (hvc0..hvc{N-1});
+// pc-init respawns a shell on each. `bootLinux()` returns a handle exposing
+// every console as an independent byte duplex —
+// `console(vtermno) → { write, onData, resize, reset }` — plus `consoleCount`
+// and `kill()`. Output that arrives before a renderer attaches is buffered PER
+// CONSOLE so no boot/prompt bytes are lost.
 
-import { linux } from "../../vendor/linux-wasm/runtime/kernel-host.js";
+import { linux } from "./kernel-host.js";
 import { Ring } from "./ninep/ring.js";
 import { createNinePServer } from "./ninep/server.js";
 import { createNinePTransport } from "./ninep/transport.js";
-import { withCtlDevice } from "./ctl-mount.js";
 
 // Number of hvc consoles the kernel registers (hvc0..hvc{N-1}) — one per Linux
 // terminal window; hvc0 also carries the kernel boot log. MUST match the
@@ -52,17 +49,16 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 /**
- * Boot a linux-wasm kernel with pc's VFS mounted at /mnt/pc over 9P.
+ * Boot a linux-wasm kernel with a VFS mounted at /mnt/pc over 9P.
  *
  * @param {{
- *   vfs: any,                         // the async typed-record VFS (js/vfs in prod, MemVfs in tests)
+ *   vfs: any,                         // the async typed-record VFS (MemVfs in tests, pc vfs in prod)
  *   variant?: string,                 // 'wasm32_nommu' (default) | 'wasm64_nommu'
- *   vmlinuxUrl?: string,              // URL of the kernel wasm (default: the vendored artifact)
- *   initrdUrl?: string,               // URL of the initramfs.cpio.gz
+ *   vmlinuxUrl: string,               // URL of the kernel wasm (required)
+ *   initrdUrl: string,                // URL of the initramfs.cpio.gz (required)
  *   cmdline?: string,                 // kernel command line
  *   consoleCount?: number,            // hvc consoles to expose (default HVC_CONSOLES)
  *   onLog?: (text: string) => void,   // host/diagnostic log sink
- *   ctl?: object,                     // /Ctl device seams (open/clipboard/notify); omit to skip the mount
  *   nixStore?: any,                   // a read-only /nix store VFS (createNixClosureStore); registered as the `nix` 9P export — carries the whole userspace + toolchain closure
  *   nixCache?: any,                   // a read-only Nix binary cache VFS (createNixCacheExport); registered as the `nixcache` 9P export, mounted at /nix-cache so in-guest nix substitutes from it (#141)
  *   onModuleCached?: () => void,      // fires when a streamed user binary finishes compiling + caching host-side — lets the UI close a "loading <tool>…" indicator (#141)
@@ -74,14 +70,14 @@ const dec = new TextDecoder();
  * }>}
  */
 export async function bootLinux(opts) {
-  // Mount the /Ctl desktop-control device when the caller injects its seams
-  // (the Linux app does; the headless demos don't, staying dependency-light).
-  const vfs = opts.ctl ? withCtlDevice(opts.vfs, opts.ctl) : opts.vfs;
+  const vfs = opts.vfs;
   const variant = opts.variant || "wasm32_nommu";
   const consoleCount = opts.consoleCount || HVC_CONSOLES;
-  const base = new URL("../../vendor/linux-wasm/", import.meta.url);
-  const vmlinuxUrl = opts.vmlinuxUrl || new URL("vmlinux.wasm", base).href;
-  const initrdUrl = opts.initrdUrl || new URL("initramfs.cpio.gz", base).href;
+  const vmlinuxUrl = opts.vmlinuxUrl;
+  const initrdUrl = opts.initrdUrl;
+  if (!vmlinuxUrl || !initrdUrl) {
+    throw new Error("bootLinux: vmlinuxUrl and initrdUrl are required");
+  }
   const onLog = opts.onLog || (() => {});
 
   const [vmlinux, initrd] = await Promise.all([
@@ -132,7 +128,7 @@ export async function bootLinux(opts) {
   });
   transport.run(); // Atomics.waitAsync server loop; self-driving, resolves on stop()
 
-  const workerUrl = new URL("../../vendor/linux-wasm/runtime/kernel-worker.js", import.meta.url);
+  const workerUrl = new URL("./kernel-worker.js", import.meta.url);
   const os = await linux({
     worker_url: workerUrl,
     variant,
@@ -142,7 +138,7 @@ export async function bootLinux(opts) {
     log: onLog,
     console_write: emit,
     ninep_ring: ring.buffer,
-    on_module_cached: opts.onModuleCached, // pc (#141): fires when a streamed binary finishes compiling+caching
+    on_module_cached: opts.onModuleCached, // fires when a streamed binary finishes compiling+caching
   });
 
   let alive = true;
@@ -192,5 +188,3 @@ export async function bootLinux(opts) {
 }
 
 export { DEFAULT_CMDLINE };
-// (re-exported for callers that want to feed pre-encoded bytes)
-export const encodeInput = (s) => enc.encode(s);

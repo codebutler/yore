@@ -8,7 +8,7 @@
 //
 // It implements the standard VFS backend contract (the sub-path-based shape in
 // js/vfs/static-fs.js: name/init/stat/list/read/readBlob/write/isWritablePath),
-// so the 9P server (js/linux/ninep/server.js) stays a *pure* bridge — it just
+// so the 9P server (vendor/linux-wasm/runtime/ninep/server.js) stays a *pure* bridge — it just
 // does vfs.write('/Ctl/open', …); the side effect lives here, in the node's
 // handler. `readBlob` is delegated by the dispatcher (js/vfs/index.js) so reads
 // compute fresh each time (no record/caching layer).

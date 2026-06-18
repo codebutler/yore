@@ -7,10 +7,18 @@
 // delegation); index.js itself can't be imported headless (pulls `window`), so
 // we reproduce just the routing it would do for the /Ctl mount.
 import { test, expect, describe, beforeEach } from "bun:test";
-import { P9, QT, DOTL_VERSION, NOFID, NOTAG, encode, decode } from "./protocol.js";
-import { createNinePServer } from "./server.js";
-import { MemVfs } from "./mem-vfs.js";
-import { createCtlDevice } from "../../vfs/backends/ctl-device.js";
+import {
+  P9,
+  QT,
+  DOTL_VERSION,
+  NOFID,
+  NOTAG,
+  encode,
+  decode,
+} from "../../vendor/linux-wasm/runtime/ninep/protocol.js";
+import { createNinePServer } from "../../vendor/linux-wasm/runtime/ninep/server.js";
+import { MemVfs } from "../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
+import { createCtlDevice } from "../vfs/backends/ctl-device.js";
 
 const dec = (b) => new TextDecoder().decode(b);
 const O_TRUNC = 0x200;

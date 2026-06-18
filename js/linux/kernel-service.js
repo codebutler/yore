@@ -8,37 +8,22 @@
 // its lifetime tracks the app's registry record — which the tray icon keeps
 // alive across window closes. A fresh create() builds a fresh service.
 
-import { bootLinux } from "./boot.js";
-import { makeConsoleSession } from "./session.js";
-import { createNixCacheExport } from "./nix-cache.js";
-import { createNixClosureStore } from "./nix-closure-store.js";
+import { bootNixSystem, makeConsoleSession } from "../../vendor/linux-wasm/runtime/index.js";
+import { withCtlDevice } from "./ctl-mount.js";
 import * as vfs from "../vfs/index.js";
 
-// The in-guest toolchain (nix, clang, wasm-ld, cc, make) is no longer served as a
-// separate `tools`/`/opt/bin` export of loose binaries: it's folded into the Nix
-// system closure (store.json below) and lands on PATH via the system profile, so
-// `nix`/`clang`/`cc`/`make` are just store paths like any other package. The big
-// binaries are fetched LAZILY by the closure store (store-content/, on first exec)
-// — see nix-closure-store.js — so a session that never compiles never pays for them.
-// Committed Nix binary cache of host-built wasm32-linux-musl packages (#141): a
-// real `file://` store (nix-cache-info + <hash>.narinfo + nar/<hash>.nar + a
-// manifest.json index) served same-origin + lazily. pc-init mounts it at
-// /nix-cache and points nix.conf `substituters` at it, so in-guest `nix`
-// substitutes prebuilt packages instead of building from source. Absent dir →
-// the mount/substituter degrade gracefully (nix just finds nothing to fetch).
-const NIX_CACHE_URL = new URL("../../vendor/linux-wasm/nix-cache", import.meta.url).href;
-// Nix closure store manifest (#141 Phase B): a JSON index of the wasm-system
-// closure (all /nix/store paths needed to boot the NixOS userspace). Served
-// same-origin; createNixClosureStore fetches it lazily and presents the store
-// paths as a read-only 9P export mounted at /nix in the guest. Absent file →
-// boot still succeeds (the 9P mount is skipped when nixStore is undefined).
-const STORE_MANIFEST_URL = new URL("../../vendor/linux-wasm/store.json", import.meta.url).href;
+// The vendored engine + its build artifacts (vmlinux.wasm, initramfs.cpio.gz,
+// store.json, nix-cache/) live under vendor/linux-wasm/; bootNixSystem resolves
+// the four artifacts under this baseUrl, wires the read-only /nix closure store
+// + /nix-cache binary cache, and boots. The engine is synced from nix-wasm — pc
+// never builds or hand-edits it (see vendor/linux-wasm/SOURCE.md).
+const ARTIFACTS_BASE = new URL("../../vendor/linux-wasm/", import.meta.url).href;
 
 /**
  * @param {{ vfs?: any, ctl?: object }} [opts]
  */
 export function createKernelService(opts = {}) {
-  /** @type {{ consoleCount: number, console(vt: number): any, kill(): void } | null} */
+  /** @type {any} */
   let handle = null;
   /** @type {Promise<any> | null} */
   let bootPromise = null;
@@ -110,23 +95,20 @@ export function createKernelService(opts = {}) {
 
   function ensureBooted() {
     if (bootPromise) return bootPromise;
-    // opts.ctl (the /Ctl desktop-control seams) is injected by the Linux app and
-    // threaded to boot.js, which mounts /Ctl over 9P.
-    const nixCache = createNixCacheExport(NIX_CACHE_URL);
-    bootPromise = createNixClosureStore(STORE_MANIFEST_URL, { onProgress: onDownload })
-      .then((nixStore) =>
-        bootLinux({
-          vfs: opts.vfs || vfs,
-          ctl: opts.ctl,
-          nixCache,
-          nixStore,
-          onModuleCached: onCompiled,
-        }),
-      )
-      .then((h) => {
-        handle = h;
-        return h;
-      });
+    // Wrap the real VFS with the /Ctl desktop-control device when the app injects
+    // its seams (open/clipboard/notify), then hand it to the vendored engine. The
+    // engine's boot.js no longer wraps ctl itself — pc owns ctl-mount.
+    const baseVfs = opts.vfs || vfs;
+    const wrappedVfs = opts.ctl ? withCtlDevice(baseVfs, opts.ctl) : baseVfs;
+    bootPromise = bootNixSystem({
+      vfs: wrappedVfs,
+      baseUrl: ARTIFACTS_BASE,
+      onDownload, // closure-store lazy-blob progress → tray activity
+      onModuleCached: onCompiled, // a streamed tool finished compiling → close the indicator
+    }).then((h) => {
+      handle = h;
+      return h;
+    });
     return bootPromise;
   }
 

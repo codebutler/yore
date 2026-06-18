@@ -44,7 +44,7 @@ compiles never downloads clang/wasm-ld) — small files are inlined in `store.js
 | `store.json` | the Nix wasm-system closure manifest (userspace + toolchain), served over 9P as `/nix`; small files inlined, large files referenced by sha256 |
 | `store-content/<sha256>` | the lazy blobs for `store.json`'s large files (the toolchain binaries: clang, wasm-ld, nix, …), fetched on first read |
 | `nix-cache/` | a seeded binary-cache slice for in-guest substitution |
-| `runtime/kernel-host.js`, `runtime/kernel-worker.js` | the JS host that loads the kernel (`js/linux/boot.js` drives it) |
+| `runtime/index.js` (entry) | the full JS engine synced from nix-wasm's `runtime/` package. Entry exports `bootNixSystem` / `bootLinux` / `makeConsoleSession` / `createNixStore` / `createNixCacheExport` / `createNixClosureStore` / `MemVfs`. Sub-modules: `boot.js`, `session.js`, `nix-*.js` (store/cache/closure-store wiring), `make-worker.js`, `kernel-host.js` (main-thread orchestrator), `kernel-worker.js` (per-task Web Worker), and `ninep/` (9P server: `protocol.js`, `server.js`, `ring.js`, `transport.js`, `host-call.js`, `mem-vfs.js`). pc no longer owns this JS — it is entirely upstream from nix-wasm. |
 
 ## Provenance — upstream pins (tracked in `nix-wasm`)
 
@@ -59,7 +59,7 @@ Upstream is dual-author work (Joel Severin's port rebased on 7.0, with parts
 from Tom Bell's https://github.com/tombl/linux). GPL-2.0; `LICENSE` is the
 kernel's COPYING.
 
-## What pc adds — the 9P transport (kernel) + JS host (`runtime/`)
+## What pc adds — the 9P transport (kernel)
 
 The design (`docs/linux.md` §9) mounts pc's VFS into Linux over **9P**. The
 kernel reuses its in-tree `v9fs` client; nix-wasm's `patches/kernel/0001-9p-trans_cb.patch`
@@ -67,7 +67,7 @@ adds only the transport — `net/9p/trans_cb.c`, a `p9_trans_module` named `cb`
 whose `.request()` calls one Wasm host import, `wasm_driver_9p_request(cid, …)`.
 Each mount is its own `p9_client` tagged with a unique connection id (`cid`), so
 several mounts sharing the one ring (`/mnt/pc` + `/nix`) get isolated 9P state.
-The blocking and the real 9P work happen JS-side, in `js/linux/ninep/`:
+The blocking and the real 9P work happen JS-side, in the vendored `runtime/ninep/`:
 `host-call.js` (the import → `ring.clientRequest`), `transport.js` + `ring.js`
 (the SAB ring + 9P-server worker loop), `server.js` (9P2000.L ↔ `vfs.*`, keyed
 per-connection). The companion kernel patches add multi-console hvc
@@ -76,14 +76,21 @@ stacks, and `ARCH_FORCE_MAX_ORDER` for NOMMU exec of large binaries; the musl
 patches fix wasm syscall arity, clone varargs/TLS, and a file-backed utmp. All
 of these live in `nix-wasm/patches/`.
 
-`runtime/kernel-host.js` (main-thread orchestrator: shared `WebAssembly.Memory`
-+ one Web Worker per task) and `runtime/kernel-worker.js` (the per-task worker)
-are adapted from linux-wasm's `runtime/linux.js` / `linux-worker.js` (GPL-2.0);
-pc's additions thread the SAB 9P ring into each task worker.
+The entire `runtime/` JS engine (orchestrator, workers, 9P server, Nix store/cache
+wiring) is now **upstream** in nix-wasm's `runtime/` package — pc no longer owns
+or modifies it. It is synced here by `nix-wasm/runtime/sync-to-pc.sh` (see the
+`<!-- runtime-sync -->` provenance line at the bottom of this file).
 
 ## Verifying the vendored artifacts
 
-The JS↔kernel contract is unit-tested headless (`js/linux/ninep/*.test.js`).
-The kernel boots and exercises the 9P bridge under `.github/workflows/linux-smoke.yml`
-(`scripts/linux-demo/smoke.mjs`). In-guest behavior (Nix, the C toolchain) is
-validated with the `scripts/linux-demo/exec-*.mjs` headless harnesses.
+The JS↔kernel contract is unit-tested in the **nix-wasm** repo's `runtime/`
+package (`bun test`): 9P codec, VFS-backed server, ring + transport loop,
+host-call marshalling, and the `/Ctl` bridge. The kernel boots and exercises the
+9P bridge via nix-wasm's `runtime/node/smoke.mjs` (full nix system boot over a
+real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
+`js/linux/ctl-bridge.test.js` (ctl-device↔9P-server bridge, runs under
+`bun test js/`) and the app-level Playwright harnesses in
+`scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
+`shoot-newtab-menu.mjs`).
+
+<!-- runtime-sync --> Engine synced from nix-wasm@74736f9 on 2026-06-18.

@@ -94,3 +94,23 @@ interface Navigator {
 interface Error {
   code?: string;
 }
+
+// Vendored linux-wasm runtime — excluded from the jsconfig include glob
+// (vendor/**) so tsc can't infer types from source. Wildcard module
+// declaration covers any relative-path import of this file from anywhere
+// in the js/ tree. Only the three exports pc actually imports are listed;
+// the full runtime surface lives in the nix-wasm repo's runtime/ package.
+declare module "*vendor/linux-wasm/runtime/index.js" {
+  export const HVC_CONSOLES: number;
+  export function bootNixSystem(opts: {
+    vfs: any;
+    baseUrl: string;
+    onDownload?: (ev: any) => void;
+    onModuleCached?: () => void;
+    consoleCount?: number;
+    cmdline?: string;
+    onLog?: (line: string) => void;
+    nix?: any;
+  }): Promise<any>;
+  export function makeConsoleSession(con: any, opts?: any): any;
+}

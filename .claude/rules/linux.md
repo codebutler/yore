@@ -13,10 +13,11 @@ work (a real linux-wasm kernel mounting pc's VFS over 9P). When you change
 anything under these paths, update the doc **in the same change** so it never
 drifts from reality:
 
-- **Architecture / code changes** (the 9P request path, the `js/linux/ninep/`
-  modules, the `trans_cb` kernel patch, boot/session/app wiring, the vendored
-  artifacts) → update the matching **Architecture** / **Component reference**
-  section.
+- **Architecture / code changes** (the 9P request path, the vendored JS engine in
+  `vendor/linux-wasm/runtime/` — synced from the nix-wasm repo, never hand-edited —
+  the `trans_cb` kernel patch, pc's thin `js/linux/` glue (`kernel-service.js` +
+  `ctl-mount.js`), the vendored artifacts) → update the matching **Architecture** /
+  **Component reference** section.
 - **A phase moves (A–E)** → update the **Status at a glance** table *and* the
   **Remaining work** section together. Don't leave one stale.
 - **A deferred item ships** (multi-tty, `/Ctl` wiring, `cb_exec`, the Nix ladder)

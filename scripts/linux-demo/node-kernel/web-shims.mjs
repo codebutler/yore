@@ -80,6 +80,7 @@ async function fileResponse(url) {
     status: 200,
     url,
     arrayBuffer: async () => u8.slice().buffer,
+    blob: async () => new Blob([u8]),
     text: async () => buf.toString("utf8"),
     json: async () => JSON.parse(buf.toString("utf8")),
     // nix-closure-store streams via r.body.getReader() when present; body:null

@@ -9,13 +9,13 @@ unchanged. It shims the three browser globals the runtime needs — `Worker`
 
 ```sh
 # Interactive shell (Ctrl-] to quit). Drop --no-nix for the full /nix closure.
-node scripts/linux-demo/node-kernel/attach.mjs --no-nix
+node --no-warnings scripts/linux-demo/node-kernel/attach.mjs --no-nix
 
 # Playwright-free smoke test (boot + 9P read/write/ls + nix-env -iA sl).
-node scripts/linux-demo/node-kernel/smoke-node.mjs
+node --no-warnings scripts/linux-demo/node-kernel/smoke-node.mjs
 
 # Unit tests for the shims + worker bridge.
-node --test scripts/linux-demo/node-kernel/*.test.mjs
+node --no-warnings --test scripts/linux-demo/node-kernel/*.test.mjs
 ```
 
 ## Programmatic (expect API)

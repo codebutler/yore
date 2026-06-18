@@ -14,6 +14,6 @@ const self = {
 globalThis.self = self;
 
 parentPort.on("message", (data) => self.onmessage?.({ data }));
-parentPort.on("messageerror", (e) => self.onmessageerror?.(e));
+parentPort.on("messageerror", (e) => self.onmessageerror?.({ data: e }));
 
 await import(workerData.realUrl);

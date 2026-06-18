@@ -8,6 +8,9 @@ import { fileURLToPath } from "node:url";
 
 const BOOTSTRAP = new URL("./worker-bootstrap.mjs", import.meta.url);
 
+// Registry of all live WebWorker instances so terminateAllWorkers() can sweep them.
+const _liveWorkers = new Set();
+
 // boot.js → make-worker.js calls `new Worker(url, {type:"module"})`; we spawn
 // worker-bootstrap.mjs which installs a `self` shim then imports the real worker.
 class WebWorker {
@@ -29,23 +32,36 @@ class WebWorker {
         error: err,
       }),
     );
+    _liveWorkers.add(this);
   }
   // Host posts Module + shared Memory + SAB arrays — all cloneable, no transfer.
   postMessage(msg, transfer) {
     this._w.postMessage(msg, transfer);
   }
   terminate() {
+    _liveWorkers.delete(this);
     return this._w.terminate();
   }
 }
 export { WebWorker };
+
+/**
+ * Terminate all live WebWorker instances and clear the registry.
+ * Returns a Promise that resolves when all workers have exited.
+ * Call this after handle.kill() to ensure the Node process can exit.
+ */
+export function terminateAllWorkers() {
+  const promises = [..._liveWorkers].map((w) => w.terminate());
+  _liveWorkers.clear();
+  return Promise.all(promises);
+}
 
 export function installFetchShim() {
   if (globalThis.__fileFetchInstalled) return;
   const native = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const url =
-      typeof input === "string" ? input : input?.url ?? String(input);
+      typeof input === "string" ? input : input?.url ?? input?.href ?? String(input);
     if (url.startsWith("file:")) return fileResponse(url);
     return native(input, init);
   };
@@ -90,7 +106,7 @@ async function fileResponse(url) {
 }
 
 export function installWebShims() {
-  if (!globalThis.Worker) globalThis.Worker = WebWorker;
+  if (globalThis.Worker !== WebWorker) globalThis.Worker = WebWorker;
   installFetchShim();
 }
 

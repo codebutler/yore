@@ -1,7 +1,7 @@
 // boot-node.mjs — boot the linux-wasm guest to a shell from Node (no browser).
 // Reuses js/linux/boot.js + the nix-system wiring (closure store + nix-cache),
 // returning a session with raw consoles + an expect API (send/waitForOutput).
-import "./web-shims.mjs";
+import { terminateAllWorkers } from "./web-shims.mjs";
 import { bootLinux } from "../../../js/linux/boot.js";
 import { MemVfs } from "../../../js/linux/ninep/mem-vfs.js";
 import { createNixClosureStore } from "../../../js/linux/nix-closure-store.js";
@@ -69,7 +69,8 @@ export async function bootNode(opts = {}) {
       return false;
     },
     kill() {
-      handle.kill();
+      handle.kill(); // stops the 9P Atomics.waitAsync loop
+      terminateAllWorkers(); // terminates the kernel worker_threads workers
     },
   };
 }

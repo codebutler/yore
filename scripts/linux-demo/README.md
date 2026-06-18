@@ -12,23 +12,16 @@ registry, and exercise app-lifecycle and desktop-integration behaviour.
 > `runtime/node/` and `runtime/web/`. The node CLI and the browser demo
 > that used to live in `scripts/linux-demo/node-kernel/` moved there too.
 
-## Harnesses
+## App-level Playwright harnesses
 
 - **`close-crash.mjs`** — open the Linux/Terminal app, close it, verify no
   crash / unhandled rejection is thrown (regression for close-crash bug).
 
-- **`ctl-e2e.mjs`** — end-to-end test for the `/Ctl` desktop-control bridge
-  over 9P: `open`/`notify`/`clipboard` writes from inside Linux reach the
-  real `js/clipboard.js` mirror.  
-  > Note: this harness boots a standalone `ctlvfs.html` engine fixture (now
-  > deleted from the repo). It needs to be ported to drive the desktop app
-  > via the app registry before it can run again.
-
-- **`survives-close.mjs`** — §13.1 lifecycle on the desktop: close the
-  Linux/Terminal window → kernel survives in the tray → relaunch → Shut Down.
+- **`survives-close.mjs`** — desktop lifecycle: close the Linux/Terminal
+  window → kernel survives in the tray → relaunch → Shut Down.
 
 - **`shoot-newtab-menu.mjs`** — screenshot the Terminal's "New Tab" context
-  menu (visual regression).
+  menu (visual regression test).
 
 ## Run
 

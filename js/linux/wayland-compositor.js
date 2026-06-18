@@ -241,7 +241,11 @@ async function boot() {
     const u32 = new Uint32Array(
       aligned.buffer.slice(aligned.byteOffset, aligned.byteOffset + aligned.byteLength),
     );
-    client.connection.message({ buffer: u32, fds: fds || [] });
+    try {
+      client.connection.message({ buffer: u32, fds: fds || [] });
+    } catch (e) {
+      console.error(`[wayland] feedFromGuest message() failed for client=${clientId}`, e);
+    }
   }
 
   /** @type {WaylandCompositor} */

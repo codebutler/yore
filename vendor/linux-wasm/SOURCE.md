@@ -93,4 +93,4 @@ real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
 `scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
 `shoot-newtab-menu.mjs`).
 
-<!-- runtime-sync --> Engine synced from nix-wasm@74736f9 on 2026-06-18.
+<!-- runtime-sync --> Engine synced from nix-wasm@21059a3 on 2026-06-18.

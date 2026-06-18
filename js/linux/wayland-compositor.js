@@ -51,6 +51,8 @@ let sessionPromise = null;
  * @property {(clientId: number|string, buffer: Uint8Array, fds: Uint8Array[], replyTo: (reply: Uint8Array) => void) => void} feedFromGuest
  *   Phase 2 (2b): feed a guest connection's outbound wayland bytes into a
  *   Greenfield client; replies flow back via `replyTo` (→ guest IN vring).
+ * @property {(x: number, y: number, key?: string) => boolean} pointerMove
+ *   Phase 2 (2c): forward pointer motion to a guest surface (input + repaint nudge).
  */
 
 /**
@@ -61,6 +63,7 @@ let sessionPromise = null;
  * @property {{ bitmap: ImageBitmap, width: number, height: number }[] | null} pending
  *   Frames received before the window finished mounting (coalesced to the latest).
  *   Set to null once the window's canvas is live.
+ * @property {any} [cs] the Greenfield CompositorSurface (for input forwarding).
  */
 
 /**
@@ -125,7 +128,7 @@ async function boot() {
     // Reserve the slot synchronously so a fast surfaceContentUpdated that lands
     // before the async mount resolves doesn't trigger a second mount.
     /** @type {SurfaceRecord} */
-    const record = { win: null, canvas: null, ctx: null, pending: [] };
+    const record = { win: null, canvas: null, ctx: null, pending: [], cs: compositorSurface };
     surfaces.set(key, record);
 
     mountWindow({
@@ -262,6 +265,26 @@ async function boot() {
       return out;
     },
     feedFromGuest,
+    /** Forward pointer motion to a guest surface (input + nudges a repaint).
+     *  Targets the first mapped surface if no key given. */
+    pointerMove(x, y, key) {
+      for (const [k, rec] of surfaces) {
+        if (key && k !== key) continue;
+        if (rec.cs) {
+          try {
+            // Activate first so the surface is focused (the Wayland security
+            // model only delivers pointer events to the focused surface), then
+            // move — wl-eyes repaints + commits, giving Greenfield a fresh frame.
+            session.userShell.actions.activateSurface?.(rec.cs);
+            session.userShell.actions.pointerMotion(rec.cs, x, y);
+          } catch (e) {
+            console.debug("[wayland] pointerMotion failed", String(e));
+          }
+          return true;
+        }
+      }
+      return false;
+    },
   };
   return compositor;
 }

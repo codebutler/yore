@@ -20,6 +20,29 @@ import * as vfs from "../vfs/index.js";
 // never builds or hand-edits it (see vendor/linux-wasm/SOURCE.md).
 const ARTIFACTS_BASE = new URL("../../vendor/linux-wasm/", import.meta.url).href;
 
+/** Await up to `maxFrames` animation frames or `maxMs`, whichever comes first —
+ *  lets Greenfield's rAF-driven deferred flushes (xdg_surface.configure) run so
+ *  the bridge can collect their bytes before settling the guest's SAB. Pure
+ *  helper (no app state). */
+function drainFrames(maxFrames, maxMs) {
+  return new Promise((resolve) => {
+    let frames = 0;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    const tick = () => {
+      if (done) return;
+      if (++frames >= maxFrames) return finish();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    setTimeout(finish, maxMs);
+  });
+}
+
 /**
  * @param {{ vfs?: any, ctl?: object }} [opts]
  */
@@ -28,6 +51,11 @@ export function createKernelService(opts = {}) {
   let handle = null;
   /** @type {Promise<any> | null} */
   let bootPromise = null;
+  // Wayland (Phase 2 2c): the resolved Greenfield compositor, held so the
+  // virtio_wl bridge's onOut can feed it SYNCHRONOUSLY (see the wayland option
+  // below). Pre-warmed at boot; stays null until the ~12MB compositor loads.
+  /** @type {import('./wayland-compositor.js').WaylandCompositor | null} */
+  let compositorReady = null;
   let nextConsole = 0;
   /** @type {number[]} freed console indices, reused before allocating new ones */
   const freeList = [];
@@ -101,22 +129,66 @@ export function createKernelService(opts = {}) {
     // engine's boot.js no longer wraps ctl itself — pc owns ctl-mount.
     const baseVfs = opts.vfs || vfs;
     const wrappedVfs = opts.ctl ? withCtlDevice(baseVfs, opts.ctl) : baseVfs;
+    // Pre-warm Greenfield so the synchronous wayland bridge (below) has a
+    // resolved compositor by the time the guest first speaks Wayland.
+    getWaylandCompositor()
+      .then((c) => {
+        compositorReady = c;
+      })
+      .catch((e) => console.error("[linux] Greenfield pre-warm failed", e));
     bootPromise = bootNixSystem({
       vfs: wrappedVfs,
       baseUrl: ARTIFACTS_BASE,
+      // Forward kernel/device diagnostic logs to the console only when explicitly
+      // enabled (Wayland shm/surface debugging) — gated so normal sessions stay
+      // quiet. Set `window.__linuxWlDebug = true` before boot to surface the
+      // [virtio-wl] / [wayland] instrumentation.
+      onLog:
+        typeof window !== "undefined" && /** @type {any} */ (window).__linuxWlDebug
+          ? (t) => console.debug(t)
+          : undefined,
       onDownload, // closure-store lazy-blob progress → tray activity
       onModuleCached: onCompiled, // a streamed tool finished compiling → close the indicator
-      // Wayland Phase 2 (2b): bridge the guest virtio_wl device (kernel worker)
+      // Wayland Phase 2 (2b/2c): bridge the guest virtio_wl device (kernel worker)
       // to the main-thread Greenfield compositor. A guest VFD_SEND's wayland
       // bytes arrive here; feed them into a Greenfield client and pipe the
-      // compositor's replies back via `replyTo` (→ IN vring). The compositor is
-      // loaded lazily on the first OUT (a session that never starts Wayland
-      // never boots Greenfield's ~12MB).
+      // compositor's replies back via `replyTo` (→ IN vring).
+      //
+      // `onOut` MUST be SYNCHRONOUS: the vendored boot.js bridge calls it inside
+      // the worker's blocked SAB round-trip and reads the replies `replyTo`
+      // accumulates by the time it RETURNS (Greenfield's onFlush fires
+      // synchronously inside `client.connection.message`). An async feed (a
+      // `.then`) would return before any reply was queued → the worker unblocks
+      // with an empty reply → the guest's wl_display_roundtrip hangs forever.
+      // So we PRE-WARM the compositor (kicked off below) and feed synchronously
+      // against the resolved instance. The first OUT only arrives once the user
+      // starts waylandproxyd in the guest, long after Greenfield (~12MB) loads.
       wayland: {
-        onOut: (clientId, buffer, fds, replyTo) => {
-          getWaylandCompositor()
-            .then((c) => c.feedFromGuest(clientId, buffer, fds, replyTo))
-            .catch((e) => console.error("[linux] wayland bridge failed", e));
+        onOut: async (clientId, buffer, fds, replyTo) => {
+          const c = compositorReady;
+          if (!c) {
+            // Greenfield not loaded yet — drop this SEND's reply. The pre-warm
+            // (started at boot) makes this practically unreachable; log it so a
+            // genuine race is visible rather than a silent hang.
+            console.warn("[linux] wayland OUT before compositor ready; dropping reply");
+            return;
+          }
+          try {
+            c.feedFromGuest(clientId, buffer, fds, replyTo);
+            // Drain Greenfield's deferred flush queue before settling the SAB.
+            // Greenfield emits some events (notably xdg_surface.configure after a
+            // role-establishing commit) NOT synchronously but on a later turn —
+            // microtasks AND a requestAnimationFrame (its commit/render is rAF-
+            // driven). So yield microtasks, then await up to a few animation
+            // frames (capped by a short timeout) so those onFlush callbacks run
+            // and `replyTo` collects their bytes. Without this wl-eyes hangs
+            // forever waiting for configure. The worker is parked in Atomics.wait
+            // (15s budget), so this main-thread wait is safe.
+            for (let i = 0; i < 2; i++) await Promise.resolve();
+            await drainFrames(3, 120);
+          } catch (e) {
+            console.error("[linux] wayland feedFromGuest failed", e);
+          }
         },
       },
     }).then((h) => {

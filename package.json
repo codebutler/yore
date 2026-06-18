@@ -7,7 +7,7 @@
     "lint:fix": "oxlint --fix js",
     "format": "oxfmt --write --threads=1 js && oxfmt --write --threads=1 js",
     "format:check": "oxfmt --check --threads=1 js",
-    "test": "bun test"
+    "test": "bun test js/"
   },
   "devDependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2",

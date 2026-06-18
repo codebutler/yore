@@ -27,7 +27,7 @@
 > NOT linux-wasm's fake-llvm rig); the only cross-plumbing needed was wrapping
 > `ld.lld`→`wasm-ld` (lld's argv0 ELF/wasm dispatch), pinning `HOSTCC` native, and
 > baking the guest's kernel UAPI headers into the sysroot. Verified headless
-> (`scripts/linux-demo/exec-nixboot.mjs` / `nixos-demo.mjs`): `/proc/1/exe` →
+> (nix-wasm `runtime/node/smoke.mjs`): `/proc/1/exe` →
 > `/nix/store/…/busybox`. The pc-init handoff ships in `initramfs.cpio.gz`;
 > wiring `kernel-service` to actually serve the Nix store to the live Linux app
 > is the remaining integration step (today the harness supplies it). · **#139 —
@@ -50,7 +50,7 @@
 > serves a real Nix binary cache; `pc-init` mounts it at `/nix-cache` and points
 > `nix.conf` `substituters` at it, so in-guest `nix-store --realise` /
 > `nix copy --from file:///nix-cache` pulls a prebuilt wasm32 package over 9P with
-> **no build** (verified `scripts/linux-demo/_nixsub.mjs`). The host-side producer
+> **no build** (verified in nix-wasm). The host-side producer
 > (a wasm32-linux-musl Nix stdenv + package set) is in progress — see #141. ·
 > **Tool-load progress indicator:** the first exec of a big tool (nix.wasm 16MB,
 > clang.wasm 57MB) shows a tray/toast `<progress>` while it downloads + compiles
@@ -84,7 +84,7 @@
 > in `/nix/store`, verified by reading the built file back (`built-in-guest`).
 > Keystone fixes: the wasm/NOMMU kernel can't copy-fork (per-task memory base +
 > function table), so Nix's builder spawn is routed onto the `clone(fn,
-> CLONE_VM|CLONE_VFORK)` **vfork** path (`scripts/linux-demo/nixbuild/`); musl
+> CLONE_VM|CLONE_VFORK)` **vfork** path (nix-wasm `patches/busybox/`); musl
 > `fork()`'s clone padded to the kernel's 5-arg arity
 > (`patches/musl/0007`); kernel `CONFIG_UNIX98_PTYS` + devpts for the builder
 > PTY; nix.conf `filter-syscalls = false` (no seccomp) and the default
@@ -99,12 +99,10 @@
 > had been keeping those host-called symbols by gc luck (build.sh injects the
 > exports, matching every other guest binary). Remaining fork gap: only
 > `setup_heredoc`'s double-`vfork` (heredocs larger than the pipe buffer). The whole `nix.wasm` build is now reproducible from two
-> committed scripts — `scripts/linux-demo/nixdeps/build-sysroot.sh` (the 16-lib
-> wasm32 dep sysroot, incl. the Layer-2 curl/boost_url/git2-stub deps; clean-room
-> verified) and `scripts/linux-demo/nixbuild/build-nix-wasm.sh` (clone+patch Nix
-> 2.34.7 → clang-21 -O2 → direct-link 290 objects → strip; link verified to
-> reproduce the committed 16 MB binary). Recipe + reproducible port patch:
-> `scripts/linux-demo/nixbuild/README.md`.) · (**#139 Gate 0.2** — root-caused the in-guest
+> committed scripts in the nix-wasm repo (`build-sysroot.sh` for the 16-lib
+> wasm32 dep sysroot + `build-nix-wasm.sh` — clone+patch Nix 2.34.7 → clang-21
+> -O2 → direct-link 290 objects → strip; link verified to reproduce the committed
+> 16 MB binary). Recipe + reproducible port patch: nix-wasm `README.md`.) · (**#139 Gate 0.2** — root-caused the in-guest
 > exec SIGILL: the host bridge's user `__indirect_function_table` was a fixed
 > 4096 entries (clang.wasm declares ~27k) → instantiate LinkError → SIGILL;
 > `kernel-worker.js` now sizes it per-binary from the import section, and
@@ -134,7 +132,7 @@
 > in-guest: `build.sh cxx` builds libc++/libc++abi (hermetic static, hidden
 > visibility, wasm EH via `patches/llvm/0001` + the `Unwind-wasm.c` shim) for
 > `wasm32-linux-musl`; `linux-wasm-cbcpp.yml` builds + commits `cbcpp.wasm`
-> from a token-less session; `scripts/linux-demo/exec-cpp.mjs` verifies
+> from a token-less session; nix-wasm `runtime/node/smoke.mjs` verifies
 > static-init/iostreams/heap/RTTI/exceptions+unwinding/TLS/pthreads/std::thread
 > in-guest. Root-caused and fixed en route: **`patches/musl/0005`** — the wasm
 > port gave child threads no LLVM TLS block (their `__tls_base` aliased the
@@ -150,8 +148,7 @@
 > against the kernel's 3-arg `sys_fcntl64` — **fixed by `patches/musl/0004`**
 > (initramfs rebuilt via the new `linux-wasm-userspace` workflow on the #129
 > toolchain cache; repro verified green + a 397-applet sweep with zero
-> panics) · #129 closeout: CI kernel-rebuild escape hatch docs + the
-> path-filtered `linux-smoke.yml` PR gate. · **landed:** the #74 V2 vertical slice
+> panics) · #129 closeout: CI kernel-rebuild escape hatch docs. · **landed:** the #74 V2 vertical slice
 > (PRs #96–#103, on `main`) + the §13.1 app — multi-tty + /Ctl desktop control
 > (#105) + **TIOCSWINSZ** resize (stacked) + the **#108/#118 "Aiee" panic fully
 > fixed** (kernel `patches/0004` forces single-CPU; `patches/0005` 16K stacks)
@@ -199,11 +196,11 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 
 | Phase | Goal | State | Notes |
 |---|---|---|---|
-| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Each console boots a **getty → login (autologin root) chain that records the session in `/var/run/utmp`** (musl patched with a file-backed utmpx — `patches/musl/`), so `wall` broadcasts across terminals and `who`/`w`/`users`/`last` report real sessions (`wall.mjs`). Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU) with **16K kernel stacks + stack-end canary** (`patches/0005`), which **fully fixes the #108/#118 "Aiee" panic** — the residual was a 4K kernel shadow-stack overflow; 8 concurrently-hammering terminals now survive (`stress8.mjs`). |
-| **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/pc/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (`scripts/linux-demo/writes.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
-| **C** | Host-instantiated `exec` (`cb_exec`) | ✅ | Done. `fs/binfmt_wasm.c` + the host bridge instantiate *any* PIC-wasm (dylink.0); the 9P server reports VFS files executable. Verified **end-to-end with a non-BusyBox program** — `cbhello`, built from C via the `wasm32-linux-musl` recipe (`scripts/linux-demo/cbhello/build.sh`) and exec'd from the 9P VFS (`exec-prog.mjs`). The reusable build recipe seeds Phase E's stdenv. |
+| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Each console boots a **getty → login (autologin root) chain that records the session in `/var/run/utmp`** (musl patched with a file-backed utmpx — `patches/musl/`), so `wall` broadcasts across terminals and `who`/`w`/`users`/`last` report real sessions (nix-wasm `runtime/`). Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU) with **16K kernel stacks + stack-end canary** (`patches/0005`), which **fully fixes the #108/#118 "Aiee" panic** — the residual was a 4K kernel shadow-stack overflow; 8 concurrently-hammering terminals now survive (nix-wasm `runtime/` stress test). |
+| **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/pc/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (nix-wasm `runtime/node/smoke.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
+| **C** | Host-instantiated `exec` (`cb_exec`) | ✅ | Done. `fs/binfmt_wasm.c` + the host bridge instantiate *any* PIC-wasm (dylink.0); the 9P server reports VFS files executable. Verified **end-to-end with a non-BusyBox program** — `cbhello`, built from C via the `wasm32-linux-musl` recipe (`cbhello/build.sh` in nix-wasm) and exec'd from the 9P VFS (nix-wasm `runtime/`). The reusable build recipe seeds Phase E's stdenv. |
 | **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). |
-| **E** | Nix ladder (N0→N4) | 🟡 → **#139** | **N0 ✅ N1 ✅** — a read-only content-addressed `/nix` store mounts beside `/mnt/pc` (multi-mount 9P by per-connection `cid`) and a program runs from its store path (`exec-prog-nix.mjs`). **N2 gates ✅** (`threads.mjs`): pthreads (musl clone-varargs fix) + POSIX file locking on ramfs/9P (`CONFIG_FILE_LOCKING` + `Tlock`) — both needed by Nix (sqlite store DB + clang). **The Nix port proper is #139** — port real Nix (C++) to run in-guest on `wasm32-linux-musl` and build packages from source; the first gate is a C++ toolchain (`libc++` + `clang`) running in-guest. (Do **not** reimplement Nix's internals in JS — that detour was reverted; see the header note.) |
+| **E** | Nix ladder (N0→N4) | 🟡 → **#139** | **N0 ✅ N1 ✅** — a read-only content-addressed `/nix` store mounts beside `/mnt/pc` (multi-mount 9P by per-connection `cid`) and a program runs from its store path (nix-wasm `runtime/`). **N2 gates ✅** (nix-wasm `runtime/`): pthreads (musl clone-varargs fix) + POSIX file locking on ramfs/9P (`CONFIG_FILE_LOCKING` + `Tlock`) — both needed by Nix (sqlite store DB + clang). **The Nix port proper is #139** — port real Nix (C++) to run in-guest on `wasm32-linux-musl` and build packages from source; the first gate is a C++ toolchain (`libc++` + `clang`) running in-guest. (Do **not** reimplement Nix's internals in JS — that detour was reverted; see the header note.) |
 
 **Dependency:** #72 (cross-origin isolation → `SharedArrayBuffer`) — satisfied
 (dev-server sends COOP/COEP; GitHub Pages gets it via `coi-serviceworker.js`).
@@ -244,7 +241,7 @@ VFS inodes** so they're stable across rename.
 | `ring.js` | The SAB ABI both sides pin: a doorbell + N request/reply slots; the client frees a slot only after reading its reply. Each request slot also carries a `cid` word (connection id = which guest mount) so the server can isolate per-mount state (Phase E/N1). |
 | `transport.js` | The 9P-server loop. `serviceOnce()` drains slots and dispatches `server.handle(bytes, cid)` (cid read from the slot); `run()` sleeps on the doorbell via `Atomics.waitAsync`. |
 | `host-call.js` | `wasm_driver_9p_request(cid, …)` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest(frame, cid)` (blocking the task-worker), copies the reply back (grow-safe). `cid` is the per-mount id `trans_cb` assigns. |
-| `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. Registered as `boot.js`'s `nix` 9P export (`opts.nixStore`) and **verified e2e** (`scripts/linux-demo/exec-prog-nix.mjs`: mount at `/nix`, run `cbhello` from its store path, concurrent with `/mnt/pc`). The `pc-init` boot-time `/nix` mount is the remaining polish; OPFS persistence is an N2.5 concern, once substitution writes store paths. |
+| `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. Registered as `boot.js`'s `nix` 9P export (`opts.nixStore`) and **verified e2e** (nix-wasm `runtime/node/smoke.mjs`: mount at `/nix`, run `cbhello` from its store path, concurrent with `/mnt/pc`). The `pc-init` boot-time `/nix` mount is the remaining polish; OPFS persistence is an N2.5 concern, once substitution writes store paths. |
 
 ### Desktop bridge — `js/vfs/backends/ctl-device.js`
 A synthetic "device" VFS backend (Plan 9 control-file style): **read generates,
@@ -451,11 +448,11 @@ once nix-wasm took over the build.)
   and `js/linux/ctl-mount.test.js` + `js/vfs/backends/ctl-device.test.js`.
   (Whole suite: 694 pass / 0 fail.)
 - **Booting the kernel needs a browser** — SMP bringup deadlocks under Bun but
-  works in headless **Chromium** (pc's real target). `scripts/linux-demo/run.mjs`
-  serves the repo with COOP/COEP, boots `vmlinux.wasm`, runs `ls`/`cat` against
-  `/mnt/pc`, and fails unless real files come back over 9P. `index.html` boots
-  over a seeded `MemVfs`; `realvfs.html` boots over the **real** `js/vfs`.
-- **`scripts/linux-demo/smoke.mjs` is the cheap default loop (#129)** — one
+  works in headless **Chromium** (pc's real target). The nix-wasm repo's
+  `runtime/node/smoke.mjs` boots `vmlinux.wasm`, runs `ls`/`cat` against
+  `/mnt/pc`, and fails unless real files come back over 9P. The `runtime/web/`
+  browser demo pages boot over a seeded `MemVfs` or the real VFS.
+- **nix-wasm `runtime/node/smoke.mjs` is the cheap default loop** — one
   kernel boot (over the real `js/vfs`), then mount + read + write/append + `ls`
   assertions in sequence, instead of paying a 30–60s boot per test. It caught
   the multi-export regression where the 9P server's `{vfs,root}` duck-typing
@@ -465,25 +462,24 @@ once nix-wasm took over the build.)
   `ninep/server.js` `addExport` + locked by a `server.test.js` regression test.
 - **Console input gotcha:** batching several command lines in one
   `__sendInput()` can drop everything after the first newline under newer
-  Chromium builds — send one command per prompt (`run.mjs`/`smoke.mjs` do).
-- **Wasm-trap capture** (`scripts/linux-demo/debug.mjs`, #129): the harness
-  scripts dump the full `[pageerror]` stack + the browser-console tail on any
-  trap, and `DEBUG=1` streams the console live — kernel-mode wasm traps (the
-  "Aiee" class) name the faulting function only in the page console, never in
-  the guest transcript.
-- **Multi-tty is verified headless** — `scripts/linux-demo/multitty.mjs` boots one
-  kernel, opens three hvc consoles, and asserts each shell is independent (a
-  distinct marker + `tty` per console shows only in its own console). PR #105's
-  desktop screenshots show two Linux terminals (`/dev/hvc0` + `/dev/hvc1`) on one
-  kernel. The "Aiee, killing interrupt handler!" panic (#108) is **fixed for
-  realistic use** by `patches/0004` (force single-CPU); a residual remains only
-  under synthetic extreme concurrency — see §1.
-- **utmp accounting + `wall` are verified headless** — `scripts/linux-demo/wall.mjs`
-  boots one kernel, opens three consoles, asserts `who` lists the root sessions
-  on hvc0/1/2 (recorded by the getty→login chain through musl's file-backed
-  utmpx), then runs `wall` on console 0 and asserts the broadcast lands on
-  consoles 1 AND 2. (The message goes through a file — `wall /tmp/m` — because
-  `echo … | wall` is a pipe-of-a-builtin, which the NOMMU fork wall forbids.)
+  Chromium builds — send one command per prompt.
+- **Wasm-trap capture**: the nix-wasm harnesses dump the full `[pageerror]`
+  stack + the browser-console tail on any trap, and `DEBUG=1` streams the
+  console live — kernel-mode wasm traps (the "Aiee" class) name the faulting
+  function only in the page console, never in the guest transcript.
+- **Multi-tty is verified headless** (nix-wasm `runtime/`): one kernel, three
+  hvc consoles, each shell is independent (a distinct marker + `tty` per console
+  shows only in its own console). PR #105's desktop screenshots show two Linux
+  terminals (`/dev/hvc0` + `/dev/hvc1`) on one kernel. The "Aiee, killing
+  interrupt handler!" panic (#108) is **fixed for realistic use** by
+  `patches/0004` (force single-CPU); a residual remains only under synthetic
+  extreme concurrency — see §1.
+- **utmp accounting + `wall` are verified headless** (nix-wasm `runtime/`):
+  one kernel, three consoles, `who` lists the root sessions on hvc0/1/2
+  (recorded by the getty→login chain through musl's file-backed utmpx), then
+  `wall` on console 0 asserts the broadcast lands on consoles 1 AND 2. (The
+  message goes through a file — `wall /tmp/m` — because `echo … | wall` is a
+  pipe-of-a-builtin, which the NOMMU fork wall forbids.)
 - **/Ctl verified** — `js/linux/ctl-mount.test.js` (6 tests) locks the composite
   routing headless; in the live desktop, `echo calc > /mnt/pc/Ctl/open` opens Calc
   and `echo … > /mnt/pc/Ctl/notify` pops a toast (PR #105 screenshots).
@@ -532,10 +528,10 @@ sessions. Two stacked causes, both fixed:
   single-CPU, scaled with load, surfaced at multiple sites, and why a targeted
   `free_pid` guard couldn't contain it.
 
-**Verification (`scripts/linux-demo/stress8.mjs` — 8 consoles × 120-iteration
-fork loops, full-Chromium under xvfb):** baseline kernel panicked **3/3**; with
-`patches/0005` (16K stacks) it survived **4/4** (plus 2/2 at 240 iterations),
-with multitty/boot regressions green. `CONFIG_SCHED_STACK_END_CHECK` is now on
+**Verification** (nix-wasm `runtime/` — 8 consoles × 120-iteration fork loops,
+full-Chromium under xvfb): baseline kernel panicked **3/3**; with `patches/0005`
+(16K stacks) it survived **4/4** (plus 2/2 at 240 iterations), with
+multitty/boot regressions green. `CONFIG_SCHED_STACK_END_CHECK` is now on
 (pc.config + build.sh) so any future overflow BUGs loudly at the culprit task
 in `schedule()` instead of silently corrupting a neighbour. Note for stress
 runs: the Playwright **headless-shell** build crashes the whole tab under the
@@ -544,7 +540,7 @@ runs: the Playwright **headless-shell** build crashes the whole tab under the
 
 > `TIOCSWINSZ` resize **landed** (`patches/0003-hvc-wasm-winsize.patch`): the hvc
 > driver polls a host winsize call and `__hvc_resize`s the tty, so the guest
-> tracks the window size — `scripts/linux-demo/resize.mjs` PASS.
+> tracks the window size — verified in nix-wasm PASS.
 
 ### 2. Phase C — host-instantiated `exec` — ✅ done
 `fs/binfmt_wasm.c` loads any position-independent wasm with a `dylink.0` MEMINFO
@@ -555,13 +551,13 @@ executable (`0755` in `vendor/linux-wasm/runtime/ninep/server.js` `modeOf` — w
 rejects every VFS file, since chmod is a no-op), so `vm_mmap` over `trans_cb`
 serves the program bytes and a program runs straight from `/mnt/pc`.
 
-**Verified end-to-end with a non-BusyBox program** (`scripts/linux-demo/exec-prog.mjs`):
+**Verified end-to-end with a non-BusyBox program** (nix-wasm `runtime/`):
 `cbhello` — built from `cbhello/cbhello.c` via the `wasm32-linux-musl`, `-fPIC
 -shared` (→ `dylink.0`) recipe in `cbhello/build.sh` — is seeded into the VFS and
 exec'd from `/mnt/pc/Home/cbhello`, printing its message and echoing argv (exit
 0). The recipe emits a module with crt1.o's `_start` + the `__wasm_syscall_N` /
 `memory` / table imports the host bridge wires (the same shape as `vendor/busybox`).
-(`scripts/linux-demo/exec.mjs` separately exec's a copied busybox from ramfs + VFS.)
+(A separate test exec's a copied busybox from ramfs + VFS.)
 
 `cbhello/build.sh` is the **seed of Phase E's `stdenv`**: the reusable recipe that
 turns C into a runnable guest program. Phase E generalizes it into a package
@@ -569,8 +565,7 @@ manager (deps, a store, substitution) — no further kernel/host work needed.
 
 ### 3. Phase E — the Nix ladder
 
-**N2 feasibility gates — both open** (`scripts/linux-demo/threads.mjs` +
-`cbthreads/`): **pthreads work end-to-end** (create/join/return values/shared
+**N2 feasibility gates — both open** (nix-wasm `runtime/`): **pthreads work end-to-end** (create/join/return values/shared
 atomics) after the musl clone-varargs fix (`patches/musl/0001` — the wrapper
 only extracted tls/ctid for `CLONE_CHILD_SETTID`, so pthread_create's
 `CLONE_SETTLS|CLONE_CHILD_CLEARTID` got TP=0: `pthread_self()`=NULL made
@@ -584,7 +579,7 @@ programs must define `main(int, char**)` — a `main(void)` signature takes a
 broken crt path (`__original_main`, no TLS init) and SIGILLs at startup.
 N0 (exec a wasm program — ✅ done, Phase C above) → N1 (seeded `/nix/store` over
 9P — ✅ done: multi-mount 9P by per-connection `cid` + a read-only content-addressed
-store VFS, verified e2e by `exec-prog-nix.mjs`; the only follow-up is baking the
+store VFS, verified e2e in nix-wasm `runtime/`; the only follow-up is baking the
 `/nix` mount into `pc-init` for a boot-time mount instead of the post-boot one the
 test issues) → N2 (Nix in-guest,
 offline) → N2.5 (substitute from a prebuilt, same-origin binary cache mirrored
@@ -597,7 +592,7 @@ the toolchain.
 **Done** (all verified headless):
 - [x] **Clipboard end-to-end** — `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard
   and `echo > /Ctl/clipboard` sets it, both via the real `js/clipboard.js`
-  `getClipboardText` mirror (`scripts/linux-demo/ctl-e2e.mjs`). The mirror reflects
+  `getClipboardText` mirror (nix-wasm `runtime/`). The mirror reflects
   pc-side copies (`copyText` + selection), **not** arbitrary OS-clipboard content
   (browsers can't read it synchronously) — that bound is by design.
 - [x] **Console reuse reset** — closing a window sends Ctrl-D to the freed console
@@ -606,18 +601,18 @@ the toolchain.
   (`kernel-service.js` `onKill` + `boot.js` `console().reset()`).
 - [x] **Console cap** — past `HVC_CONSOLES` the app shows a clear alert instead of
   opening a dead window (`hasFreeConsole()` gate).
-- [x] **Shut Down / survives-close test** — `scripts/linux-demo/survives-close.mjs`:
-  close → kernel stays (tray) → relaunch resumes → Shut Down tears down.
+- [x] **Shut Down / survives-close test** — `scripts/linux-demo/survives-close.mjs`
+  (pc app-level Playwright harness): close → kernel stays (tray) → relaunch resumes → Shut Down tears down.
 - [x] **`/Ctl/open` path mapping** — strips a `/mnt/pc` prefix (so the in-guest path
   works) and notifies on a missing target instead of silently no-op'ing.
 
 Deferred:
-- [ ] **CI kernel-boot coverage** — the headless boot tests (`run` / `multitty` /
-  `resize` / `writes` / `ctl-e2e` / `survives-close`) need a browser. With #108
-  (`patches/0004`) and #118 (`patches/0005`) fixed, boots are reliable even
-  under the 8-terminal stress (`stress8.mjs` — note it needs the full Chromium
-  build under `xvfb-run`; the headless shell crashes under that load). Still
-  manual for now.
+- [ ] **CI kernel-boot coverage** — the headless boot tests (multitty / resize /
+  writes / ctl-e2e / survives-close) need a browser; they now live in the
+  nix-wasm repo's `runtime/`. With #108 (`patches/0004`) and #118
+  (`patches/0005`) fixed, boots are reliable even under the 8-terminal stress
+  (note: needs the full Chromium build under `xvfb-run`; the headless shell
+  crashes under that load). Still manual for now.
 
 ### Housekeeping
 - Track upstream `linux-wasm` `master`/`wasm-7.0`; the patches (`trans_cb`, hvc
@@ -655,10 +650,10 @@ Two detectors find these before a user does:
   toolchain): cross-checks every musl `__syscall*(SYS_x, …)` call-site arity
   against the kernel's `SYSCALL_DEFINEk` arity. Catches the whole **panic**
   class statically. Run via `scripts/linux-audit/fetch-trees.sh` first.
-- **`scripts/linux-demo/applet-sweep.mjs`** — one boot, runs every BusyBox
-  applet in trivial form, asserting zero panics and logging ENOSYS / silent
-  outliers. Catches what static analysis can't model (fallbacks, `/dev`
-  expectations, applet wiring).
+- **nix-wasm `runtime/` applet-sweep** — one boot, runs every BusyBox applet in
+  trivial form, asserting zero panics and logging ENOSYS / silent outliers.
+  Catches what static analysis can't model (fallbacks, `/dev` expectations,
+  applet wiring).
 
 ### Class 3 — wasm syscall-arity mismatch → **kernel panic** (most dangerous)
 
@@ -670,7 +665,7 @@ handler!"`. Fixed instance: musl's 3-arg `__setxid()` vs 1/2-arg `sys_set*id`
 (`patches/musl/0003`). Caveat for triage: the clone/exec/exit *family* is
 threaded through the host (not the plain typed table), so e.g. `fork`'s 2-arg
 `SYS_clone` is **safe** despite a 5-arg `sys_clone` — confirm a static finding
-with a real boot (`PROBE_CMDS=… bun scripts/linux-demo/probe.mjs`).
+with a real boot (nix-wasm `runtime/node/smoke.mjs` or the `runtime/web/` browser demo).
 
 Audit findings against the 2026-06-11 artifacts — **all fixed by
 `patches/musl/0004-misc-exact-syscall-arity.patch`** (initramfs rebuilt via

@@ -83,9 +83,14 @@ or modifies it. It is synced here by `nix-wasm/runtime/sync-to-pc.sh` (see the
 
 ## Verifying the vendored artifacts
 
-The JS↔kernel contract is unit-tested headless (`js/linux/ninep/*.test.js`).
-The kernel boots and exercises the 9P bridge under `.github/workflows/linux-smoke.yml`
-(`scripts/linux-demo/smoke.mjs`). In-guest behavior (Nix, the C toolchain) is
-validated with the `scripts/linux-demo/exec-*.mjs` headless harnesses.
+The JS↔kernel contract is unit-tested in the **nix-wasm** repo's `runtime/`
+package (`bun test`): 9P codec, VFS-backed server, ring + transport loop,
+host-call marshalling, and the `/Ctl` bridge. The kernel boots and exercises the
+9P bridge via nix-wasm's `runtime/node/smoke.mjs` (full nix system boot over a
+real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
+`js/linux/ctl-bridge.test.js` (ctl-device↔9P-server bridge, runs under
+`bun test js/`) and the app-level Playwright harnesses in
+`scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
+`shoot-newtab-menu.mjs`).
 
 <!-- runtime-sync --> Engine synced from nix-wasm@74736f9 on 2026-06-18.

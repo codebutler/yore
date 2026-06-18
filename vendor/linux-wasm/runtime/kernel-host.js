@@ -1,3 +1,5 @@
+// @ts-nocheck
+// oxlint-disable -- vendored upstream linux-wasm host runtime (adapted from linux.js/linux-worker.js); exempt from our lint rules, like pc's vendor/ tree
 // SPDX-License-Identifier: GPL-2.0-only
 // @ts-nocheck — vendored upstream glue (wasm/BigInt browser-isms; not pc-typed)
 //
@@ -13,7 +15,7 @@
 // coi-serviceworker) so they actually load on GitHub Pages — Chromium otherwise
 // blocks the top-level module-worker script served through the SW's
 // reconstructed COEP response (net::ERR_BLOCKED_BY_RESPONSE → opaque ErrorEvent).
-import { createModuleWorker } from "../../../js/make-worker.js";
+import { createModuleWorker } from "./make-worker.js";
 
 /// Create a Linux machine and run it.
 // pc (ticket #74, multi-tty): `console_write` is now called `(vtermno, text)` —
@@ -34,7 +36,7 @@ export const linux = async ({
   on_module_cached,
 }) => {
   const arch_bits = variant.startsWith("wasm32_") ? 32 : 64;
-  const Ulong = (arch_bits == 32) ? Number : BigInt;
+  const Ulong = arch_bits == 32 ? Number : BigInt;
 
   /// Dict of online CPUs.
   const cpus = {};
@@ -78,7 +80,7 @@ export const linux = async ({
     start_primary: (message) => {
       // CPU 0 has init_task which sits in static storage. After booting it becomes CPU 0's idle task. The runner will
       // in this special case tell us where it is so that we can register it.
-      log("Starting cpu 0 with init_task " + message.init_task)
+      log("Starting cpu 0 with init_task " + message.init_task);
       tasks[message.init_task] = cpus[0];
     },
 
@@ -94,9 +96,13 @@ export const linux = async ({
     stop_secondary: (message) => {
       if (message.cpu <= 0) {
         // If you arrive here, you probably got panic():ed with a broken stack.
-        if (!confirm("Trying to stop secondary cpu with ID 0.\n\n" +
-          "You probably got panic():ed with a broken stack. Continue?\n\n" +
-          " (Say ok if you know what you are doing and want to catch the panic, otherwise cancel.)")) {
+        if (
+          !confirm(
+            "Trying to stop secondary cpu with ID 0.\n\n" +
+              "You probably got panic():ed with a broken stack. Continue?\n\n" +
+              " (Say ok if you know what you are doing and want to catch the panic, otherwise cancel.)",
+          )
+        ) {
           throw new Error("Trying to stop secondary cpu with ID 0");
         }
       }
@@ -106,7 +112,11 @@ export const linux = async ({
         cpus[message.cpu].worker.terminate();
         delete cpus[message.cpu];
       } else {
-        log("[Main]: Tried to stop CPU " + message.cpu + " but it was already stopped (broken system)!");
+        log(
+          "[Main]: Tried to stop CPU " +
+            message.cpu +
+            " but it was already stopped (broken system)!",
+        );
       }
     },
 
@@ -166,7 +176,7 @@ export const linux = async ({
     initial: Ulong(30), // TODO: extract this automatically from vmlinux.
     maximum: Ulong(0x10000), // Allow the full 32-bit address space to be allocated.
     shared: true,
-    address: 'i' + arch_bits,
+    address: "i" + arch_bits,
   });
 
   /**
@@ -178,14 +188,14 @@ export const linux = async ({
    */
   const make_cpu = (cpu, idle_task) => {
     const options = {
-      runner_type: (cpu == 0) ? "primary_cpu" : "secondary_cpu",
+      runner_type: cpu == 0 ? "primary_cpu" : "secondary_cpu",
       idle_task: idle_task,
     };
 
     if (cpu == 0) {
       options.boot_cmdline = boot_cmdline;
       options.initrd = initrd;
-      initrd = null;  // allow gc
+      initrd = null; // allow gc
     }
 
     // idle_task is undefined for cpu 0, we will know it first when start_primary notifies us.
@@ -296,7 +306,7 @@ export const linux = async ({
     // selects the hvc line (which window/shell); defaults are the caller's job.
     key_input: (vtermno, data) => {
       const vt = vtermno | 0;
-      const key_buffer = text_encoder.encode(data);  // Possibly UTF-8 (up to 16 bits).
+      const key_buffer = text_encoder.encode(data); // Possibly UTF-8 (up to 16 bits).
 
       // Append key_buffer to the end of this console's input buffer.
       const old = inbuf(vt);
@@ -314,4 +324,3 @@ export const linux = async ({
     },
   };
 };
-

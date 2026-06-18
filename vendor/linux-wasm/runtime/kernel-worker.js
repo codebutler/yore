@@ -1,3 +1,5 @@
+// @ts-nocheck
+// oxlint-disable -- vendored upstream linux-wasm host runtime (adapted from linux.js/linux-worker.js); exempt from our lint rules, like pc's vendor/ tree
 // SPDX-License-Identifier: GPL-2.0-only
 // @ts-nocheck — vendored upstream glue (wasm/BigInt browser-isms; not pc-typed)
 //
@@ -5,8 +7,8 @@
 // the per-task Web Worker that runs vmlinux/user wasm over the shared memory.
 // pc additions (ticket #74) are marked "pc:": the wasm_driver_9p_request host
 // import wired to our SAB 9P ring. See vendor/linux-wasm/SOURCE.md.
-import { Ring } from "../../../js/linux/ninep/ring.js";
-import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
+import { Ring } from "./ninep/ring.js";
+import { makeWasm9pRequest } from "./ninep/host-call.js";
 
 (function (console) {
   let port = self;
@@ -486,7 +488,8 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
           message.user_executable.bin_start,
           message.user_executable.bin_end,
           message.user_executable.data_start,
-          message.user_executable.table_start);
+          message.user_executable.table_start,
+        );
       }
 
       let import_object = {

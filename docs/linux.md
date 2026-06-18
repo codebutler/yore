@@ -8,7 +8,100 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-12 (**#139 Gate 0.2** — root-caused the in-guest
+> **Last updated:** 2026-06-17 (the linux-wasm build moved to the separate
+> [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo; the in-tree
+> `build.sh` + `patches/` and the `linux-wasm-*` rebuild workflows were removed,
+> and pc now only vendors the built artifacts. Provenance/rebuild docs above
+> updated to point at nix-wasm.)
+> _Earlier (2026-06-14, **#141**): the guest boots a Nix-built userspace._
+> `pc-init` gained a stage-2 handoff: if a read-only `/nix` store (aname=nix) is
+> mounted holding a Nix-built busybox, it repoints the userspace at it
+> (`--install -s` + `/bin/busybox`,`/bin/sh`,`/sbin/{init,getty,syslogd}` →
+> `/nix/store/<hash>-busybox-…/bin/busybox`) and `exec`s it as init — so PID 1,
+> the login shell, and the coreutils all come from `/nix/store`. The busybox is
+> nixpkgs 1.36.1 cross-compiled to `wasm32-linux-musl` **through nix**, driven by
+> our own cc-wrapper (nixpkgs LLVM-18 — the same toolchain that builds sl/ncurses,
+> NOT linux-wasm's fake-llvm rig); the only cross-plumbing needed was wrapping
+> `ld.lld`→`wasm-ld` (lld's argv0 ELF/wasm dispatch), pinning `HOSTCC` native, and
+> baking the guest's kernel UAPI headers into the sysroot. Verified headless
+> (`scripts/linux-demo/exec-nixboot.mjs` / `nixos-demo.mjs`): `/proc/1/exe` →
+> `/nix/store/…/busybox`. The pc-init handoff ships in `initramfs.cpio.gz`;
+> wiring `kernel-service` to actually serve the Nix store to the live Linux app
+> is the remaining integration step (today the harness supplies it). · **#139 —
+> in-browser-build OOM fixed: host-side
+> compiled-Module cache for exec** (`patches/0011-wasm-exec-module-cache.patch` +
+> `runtime/kernel-{host,worker}.js`). `binfmt_wasm` no longer maps the whole
+> ~57 MB binary into guest memory (one contiguous NOMMU alloc that a real `make`
+> — make+sh+clang-driver+clang-`cc1` resident at once — fragments until exec
+> OOMs); it streams the file to a host-side `WebAssembly.Module` cache keyed per
+> inode, reused by exec reloads and `clone()`'d workers. Fixes the OOM **and**
+> the per-exec recompile **without** carving the guest heap — the reverted exec
+> arena's fatal flaw (it starved Nix's ~171 MB alloc). The `_make.mjs` repro now
+> runs all 10 `cc` compiles rc=0 where the old kernel OOM'd at ~object 8;
+> `exec-cc.mjs` (the test the arena regressed) passes. Full design + as-built:
+> `docs/linux-exec-module-cache.md`. (Follow-up: the streaming bounce buffer was
+> bumped 64K→256K — one 9P Tread per chunk, ~4× fewer round-trips on a first
+> exec.) · **#141 — in-guest Nix substitutes host-built wasm packages from a
+> committed `file://` binary cache.** A read-only `nixcache` 9P export
+> (`js/linux/nix-cache.js`, an HTTP proxy — `baseUrl + relpath` per file, lazy)
+> serves a real Nix binary cache; `pc-init` mounts it at `/nix-cache` and points
+> `nix.conf` `substituters` at it, so in-guest `nix-store --realise` /
+> `nix copy --from file:///nix-cache` pulls a prebuilt wasm32 package over 9P with
+> **no build** (verified `scripts/linux-demo/_nixsub.mjs`). The host-side producer
+> (a wasm32-linux-musl Nix stdenv + package set) is in progress — see #141. ·
+> **Tool-load progress indicator:** the first exec of a big tool (nix.wasm 16MB,
+> clang.wasm 57MB) shows a tray/toast `<progress>` while it downloads + compiles
+> (`nix-closure-store.js` reports lazy-blob fetch bytes → `kernel-service.js`
+> activity → `js/apps/linux/index.js` → `notifyProgress`); cached execs are instant and show
+> nothing. · **Nix is wired into the Terminal app + made
+> fast.** Open the Linux app, run `nix build` — no setup. The **entire in-guest
+> toolchain — `nix`, `clang`, `wasm-ld`, `cc`, `make` — is part of the Nix system
+> closure** (`store.json`), on PATH via the system profile like any other package;
+> there is **no `/opt/bin` side-mount of loose binaries** anymore. The large tool
+> binaries live in `store-content/<sha256>` and `nix-closure-store.js` fetches them
+> **lazily** on first exec (a session that never compiles never downloads
+> clang/wasm-ld), reporting bytes → `kernel-service.js` activity → the same toast.
+> **`make`** is pdpmake (`nix build .#make-wasm`; BusyBox 1.36.1 has no make
+> applet); it runs recipes via `system()`→`posix_spawn`→`clone(CLONE_VFORK)` (the
+> only spawn mode the wasm kernel supports) and recipes use `$()` (the hush
+> command-sub fix). The **C toolchain** is `clang` + `wasm-ld` (`nix build
+> .#guest-clang`, LLVM-21 cross-compiled to the guest's own wasm32-linux-musl ABI)
+> with a `cc` wrapper (`.#guest-cc`) over a musl+builtins sysroot (`.#cc-sysroot`,
+> referenced by store path — no cpio unpack). **Nix builds a C program from source
+> in-guest** — a derivation's builder runs `cc -O2 -o $out/bin/prog x.c`, the
+> output registers in the store and runs. This is the ticket's core goal — "build
+> packages from source" — for compiled C. Perf: bumped 9P `msize`
+> 64 KB→512 KB (the kernel transport's `P9_CB_MAXSIZE` cap; big file I/O is 9P
+> round-trip-bound) AND rebuilt `nix.wasm` at `-O2` (25 MB→16 MB) — `nix --version`
+> ~6 s → 1.5 s. NOTE: per-syscall console tracing in kernel-worker.js is now gated
+> off by default (it flooded the tab under Nix's process churn). · **#139 Phase B —
+> Nix builds packages from source in-guest, end-to-end.** Real Nix 2.34.7 cross-built
+> to `wasm32-linux-musl` now realizes a derivation inside the guest:
+> `nix build` → instantiate `.drv` → spawn builder → capture output → register
+> in `/nix/store`, verified by reading the built file back (`built-in-guest`).
+> Keystone fixes: the wasm/NOMMU kernel can't copy-fork (per-task memory base +
+> function table), so Nix's builder spawn is routed onto the `clone(fn,
+> CLONE_VM|CLONE_VFORK)` **vfork** path (`scripts/linux-demo/nixbuild/`); musl
+> `fork()`'s clone padded to the kernel's 5-arg arity
+> (`patches/musl/0007`); kernel `CONFIG_UNIX98_PTYS` + devpts for the builder
+> PTY; nix.conf `filter-syscalls = false` (no seccomp) and the default
+> `/nix/store` (not a `/nix` chroot store). **busybox `$(…)` command
+> substitution now works** (#139): hush's command-sub spawn used `vfork()`,
+> which wasm can't do (no return-twice on the structured call stack), so it's
+> routed through the same `clone(CLONE_VM | CLONE_VFORK)` path the harness
+> already uses for pipes (`patches/busybox/0002-wasm-hush-cmdsub-clone.patch`;
+> verified in-guest: `$(echo x)`, piped `$(… | …)`, and nested `$()`). The fix
+> also force-exports the host-bridge signal ABI (`__libc_handle_signal` /
+> `__set_tls_base`) in the BusyBox link — the refactor exposed that the link
+> had been keeping those host-called symbols by gc luck (build.sh injects the
+> exports, matching every other guest binary). Remaining fork gap: only
+> `setup_heredoc`'s double-`vfork` (heredocs larger than the pipe buffer). The whole `nix.wasm` build is now reproducible from two
+> committed scripts — `scripts/linux-demo/nixdeps/build-sysroot.sh` (the 16-lib
+> wasm32 dep sysroot, incl. the Layer-2 curl/boost_url/git2-stub deps; clean-room
+> verified) and `scripts/linux-demo/nixbuild/build-nix-wasm.sh` (clone+patch Nix
+> 2.34.7 → clang-21 -O2 → direct-link 290 objects → strip; link verified to
+> reproduce the committed 16 MB binary). Recipe + reproducible port patch:
+> `scripts/linux-demo/nixbuild/README.md`.) · (**#139 Gate 0.2** — root-caused the in-guest
 > exec SIGILL: the host bridge's user `__indirect_function_table` was a fixed
 > 4096 entries (clang.wasm declares ~27k) → instantiate LinkError → SIGILL;
 > `kernel-worker.js` now sizes it per-binary from the import section, and
@@ -193,6 +286,12 @@ What pc adds on top of upstream:
   `wasm_driver_9p_request` (+ `Kconfig`/`Makefile`, `CONFIG_NET_9P_CB`). Mirrors
   the in-tree console driver `drivers/tty/hvc/hvc_wasm.c`. Built-in (`=y`), not a
   loadable module — wasm can't load `.ko`.
+- **`patches/0007-wasm-binfmt-no-brk-slack.patch`** (#139 Gate 0.2) — the
+  guest heap-corruption root cause: `binfmt_wasm` pointed brk INTO the
+  process-stack mapping (`end_brk = start_stack`), so musl mallocng's
+  brk-allocated metadata and the stack scribbled over each other in any
+  allocation-heavy program. Zero brk slack now; mallocng's mmap fallback is
+  the supported NOMMU path. Repro: cbcpp's `CBCPP_MALLOC_STRESS` diagnostic.
 - **`patches/0006-wasm-force-max-order.patch`** (#139 Gate 0.2) — exposes the
   standard `ARCH_FORCE_MAX_ORDER` knob in `arch/wasm`. NOMMU exec
   (`binfmt_wasm` → `do_mmap_private`) loads the whole binary into ONE
@@ -249,6 +348,23 @@ What pc adds on top of upstream:
   section's declared initial (floor 4096) — a fixed-size table fails
   instantiate for anything big (clang.wasm declares ~27k entries), which
   surfaced as instant SIGILL on exec.
+- **Host-side compiled-Module cache** (#139 tasks #11+#12,
+  `patches/0011-wasm-exec-module-cache.patch` + `runtime/kernel-host.js` +
+  `runtime/kernel-worker.js`) — `binfmt_wasm` streams the user binary to the
+  host instead of `vm_mmap`-ing the whole thing into guest memory (the
+  in-browser-build OOM: a 57 MB contiguous NOMMU alloc that `make`'s concurrent
+  resident binaries fragment away). The host (`kernel-host.js`) compiles each
+  binary once into a `WebAssembly.Module`, caches it in a main-thread `Map`
+  keyed by an opaque per-inode `key`, and hands the (structured-cloneable)
+  Module to exec reloads (same worker, `loaded_module`) and `clone()`'d task
+  workers (attached to their `init` message) — never a shared-memory byte range.
+  A task worker answers `binfmt`'s `wasm_exec_cached(key)` synchronously from a
+  shared, append-only SAB key-set (`module_keys`, written only by main). New
+  kernel host imports: `wasm_exec_cached` / `wasm_exec_chunk` /
+  `wasm_exec_compile`; `mm->start_code` carries the key (not an address). This
+  is the robust replacement for the reverted exec arena (which fixed the OOM but
+  starved Nix's heap). Design + as-built + the arena post-mortem:
+  `docs/linux-exec-module-cache.md`.
 - **`pc-init`** — the initramfs `/init`: `mount -t 9p -o
   trans=cb,version=9p2000.L,msize=65536,aname=/ cb /mnt/pc`, seed
   `/etc/passwd` + `/etc/group` + empty `/var/run/utmp` + `/var/log/wtmp`, write
@@ -265,87 +381,38 @@ What pc adds on top of upstream:
   `js/make-worker.js`'s `createModuleWorker` (a Blob shim) so module workers
   survive `coi-serviceworker` on GitHub Pages.
 
-**Pinned provenance** (the exact commits the committed artifacts were built from):
+**Pinned provenance** (tracked in the [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo, which builds these artifacts):
 
-| Component | Upstream | Commit |
+| Component | Upstream | Pin |
 |---|---|---|
-| Build harness | `joelseverin/linux-wasm` (`master`) | `3103d5c` |
-| LLVM (patched) | `joelseverin/llvm` (`wasm-18.1.2`) | `30dfc8f` |
-| Kernel | `joelseverin/linux` (`wasm-7.0`) | `039e5f3` |
-| musl | `git.musl-libc.org/musl` (`v1.2.5`) | `7fd8de8` |
-| BusyBox | **`github.com/mirror/busybox`** (`1_36_1`) | `f236fb2` |
+| LLVM (stock + patched `wasm-ld`/libllvm MC) | `llvmPackages_21` (nixpkgs) | LLVM 21 |
+| Kernel | `joelseverin/linux` (wasm arch port) | `7.0-039e5f3e` |
+| musl + BusyBox | nixpkgs `wasm32-unknown-linux-musl` crossSystem (static) | — |
+| Nix | `NixOS/nix` | `2.34.7` |
 
 > BusyBox is the GitHub mirror, not `git.busybox.net` (that host's TLS cert is
 > expired). GPL-2.0; `vendor/linux-wasm/LICENSE` is the kernel's COPYING.
 
-Rebuilding needs a toolchain **not in the default cloud container** (patched
-LLVM 18 + kernel build, like `vendor/doom`/`vendor/wren`). See
-`vendor/linux-wasm/SOURCE.md` for the exact prereqs and `build.sh` invocation.
-Since #129 the toolchain no longer has to be compiled per session: the
-manual-dispatch workflow `.github/workflows/linux-wasm-toolchain.yml` caches
-the patched LLVM as a release asset (keyed by the LLVM pin), `build.sh`
-restores it automatically, and `build.sh kernel|userspace|initramfs` scope a
-rebuild to the layer that changed (a userspace-only change needs kernel
-*headers*, not a vmlinux compile; a `pc-init` tweak is a seconds-long repack).
+These artifacts are **not built in this repo.** They are produced by the
+separate [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo, which builds
+the whole `wasm32-linux-musl` NOMMU guest — kernel, userspace, the in-guest
+Nix + clang toolchain — **entirely through Nix derivations** (no hand-rolled
+build scripts). To regenerate an artifact, build the matching target there and
+copy the output into `vendor/linux-wasm/`:
 
-**Rebuilding a kernel from a token-less session — the CI escape hatch.**
-`build.sh`'s automatic toolchain restore only works when it can reach the
-release asset, i.e. `gh` is authed or `GITHUB_TOKEN` is set. A bare cloud/web
-session has neither, and its git proxy speaks only the git protocol (no HTTPS
-asset fetch), so the local restore — and therefore a local `build.sh kernel` —
-is impossible. The GitHub MCP integration can't paper over it either: it gets
-a 403 dispatching `workflow_dispatch` (verified live 2026-06-11 — the session
-carries `actions_run_trigger`, but the integration token lacks the permission:
-"Resource not accessible by integration". Re-test cheaply before re-litigating
-if the integration's permissions ever change). **Do NOT fall back to building LLVM
-from source** — `build.sh` now hard-errors on a cache miss rather than
-silently sinking ~2h into a source build (explicit `LW_LLVM_FROM_SOURCE=1`
-required, intended for credentialed humans only; an agent session should
-never set it). The self-service path is to let CI do the build:
+| nix-wasm target | vendored here as |
+|---|---|
+| `nix build .#vmlinux` | `vmlinux.wasm` |
+| `nix build .#wasm-initramfs` | `initramfs.cpio.gz` |
+| `nix build .#wasm-store-manifest` | `store.json` |
+| `nix build .#nix-wasm` | `nix.wasm` |
+| `nix build .#guest-clang` | `clang.wasm`, `wasm-ld.wasm` |
 
-- Write `vendor/linux-wasm/.rebuild-request` and push it on a `claude/**`
-  branch. That path-filtered push triggers `.github/workflows/linux-wasm-kernel.yml`,
-  which restores the cached LLVM, runs `build.sh kernel`, and commits the
-  resulting `vmlinux.wasm` **back to the same branch** (a CI bot commit, made
-  with `GITHUB_TOKEN`, which by design does not re-trigger the workflow). A
-  full build lands in ~12 min; pull the branch once the run is green.
-- The request file is line-oriented options. The only one today is
-  `drop_patches=<space-separated prefixes>` (e.g. `drop_patches=0005`), which
-  **deletes** the matching `patches/<prefix>*.patch` before building, to
-  produce an **A/B diagnosis kernel** (used to isolate the #118 stack-overflow
-  root cause by building the small-stack variant). Variant builds are committed
-  with a `[VARIANT: … — diagnosis build, do not ship]` marker in the message;
-  restore the shippable artifact with
-  `git checkout <real-build-sha> -- vendor/linux-wasm/vmlinux.wasm`.
-- `workflow_dispatch` is also wired for a human to run it from the Actions UI.
-- The same pattern extends to other expensive artifacts: pushing the workflow
-  file itself from a session works (the git proxy accepts
-  `.github/workflows/**`), so a session can add a path-filtered build-and-
-  commit-back workflow for new artifact kinds.
-  `.github/workflows/linux-wasm-cbcpp.yml` (#139 Gate 0.1) is the first:
-  push to `scripts/linux-demo/cbcpp/{cbcpp.cpp,build.sh}` or
-  `vendor/linux-wasm/build.sh` on a `claude/**` branch → CI restores the
-  cached toolchain, runs `build.sh cxx` (libunwind + libc++abi + libc++ for
-  `wasm32-linux-musl`, from the pinned LLVM *source* — cached separately as
-  `llvm-src-<sha12>.tar.zst` on the same release, since the toolchain asset
-  holds only the install tree; a miss depth-1-fetches and re-uploads, #199),
-  builds `cbcpp.wasm`, and commits it back to the branch.
-  `.github/workflows/linux-wasm-clang.yml` (#139 Gate 0.2) extends it to
-  artifacts too big to commit back: it cross-builds clang + lld to the guest
-  ABI (`build.sh guest-clang`), uploads
-  `clang-guest-<sha12>-<recipe>-<variant>.tar.zst` to the rolling release, and
-  runs the in-guest `clang --version` probe
-  (`scripts/linux-demo/exec-clang.mjs`) inside the job — a token-less session
-  reads the GO/NO-GO verdict from the job log rather than pulling the asset.
-  The asset key folds in a hash of the build recipe + llvm/musl patches
-  (#210), and `build.sh guest-clang` restores the asset instead of rebuilding
-  on a key hit (skipping the toolchain/userspace/cxx prerequisites — the
-  probe needs nothing from the sysroot), so probe-only pushes finish in
-  ~10 min while recipe/patch edits self-invalidate and rebuild.
-
-This is a workaround for the session-environment limitation, not the preferred
-loop — when a toolchain restore *can* run locally (token present), a direct
-`build.sh kernel` is faster and doesn't churn the branch with bot commits.
+The kernel/musl/BusyBox patches that shape these binaries live in
+`nix-wasm/patches/`; see `vendor/linux-wasm/SOURCE.md` for the artifact list and
+provenance. (The old in-tree `build.sh` + `patches/` path and the
+`linux-wasm-{toolchain,kernel,userspace,cbcpp,clang}` CI workflows were removed
+once nix-wasm took over the build.)
 
 ## Testing
 

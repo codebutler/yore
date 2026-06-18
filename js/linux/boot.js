@@ -63,7 +63,9 @@ const dec = new TextDecoder();
  *   consoleCount?: number,            // hvc consoles to expose (default HVC_CONSOLES)
  *   onLog?: (text: string) => void,   // host/diagnostic log sink
  *   ctl?: object,                     // /Ctl device seams (open/clipboard/notify); omit to skip the mount
- *   nixStore?: any,                   // a read-only /nix store VFS (createNixStore); registered as the `nix` 9P export (Phase E/N1)
+ *   nixStore?: any,                   // a read-only /nix store VFS (createNixClosureStore); registered as the `nix` 9P export — carries the whole userspace + toolchain closure
+ *   nixCache?: any,                   // a read-only Nix binary cache VFS (createNixCacheExport); registered as the `nixcache` 9P export, mounted at /nix-cache so in-guest nix substitutes from it (#141)
+ *   onModuleCached?: () => void,      // fires when a streamed user binary finishes compiling + caching host-side — lets the UI close a "loading <tool>…" indicator (#141)
  * }} opts
  * @returns {Promise<{
  *   consoleCount: number,
@@ -109,25 +111,39 @@ export async function bootLinux(opts) {
   }
 
   // 9P transport: ring + server, serviced on this thread (real VFS lives here).
-  const ring = Ring.create(8, 65536);
+  // msize is the max bytes per 9P request/reply. Each round-trip pays cooperative
+  // guest↔host Atomics-scheduling latency, so big file I/O is round-trip-bound:
+  // exec'ing the 25 MB nix.wasm at the old 64 KB took ~390 round-trips (~6 s);
+  // 512 KB cuts that to ~50 (~2.5 s). 512 KB is the kernel transport's cap
+  // (P9_CB_MAXSIZE, patches/0001-9p-trans_cb.patch) — the practical max here,
+  // and the remaining cost is the tool's own startup, not the read. The ring
+  // and the negotiated server msize must agree; pc-init mounts request it too.
+  const NINEP_MSIZE = 512 * 1024;
+  const ring = Ring.create(8, NINEP_MSIZE);
   // Register the user VFS at the root aname; add the /nix store as a second
   // export when provided (Phase E/N1 — the guest mounts it at /nix via aname=nix,
   // sharing this one ring; the server isolates the two mounts by connection id).
-  const exports = opts.nixStore ? { "/": vfs, nix: opts.nixStore } : { "/": vfs };
-  const transport = createNinePTransport({ ring, server: createNinePServer({ exports }) });
+  const exports = { "/": vfs };
+  if (opts.nixStore) exports.nix = opts.nixStore; // read-only /nix store: the whole userspace + toolchain closure (lazy big files)
+  if (opts.nixCache) exports.nixcache = opts.nixCache; // read-only Nix binary cache, pc-init mounts at /nix-cache + substituters=file:///nix-cache (#141)
+  const transport = createNinePTransport({
+    ring,
+    server: createNinePServer({ exports, msize: NINEP_MSIZE }),
+  });
   transport.run(); // Atomics.waitAsync server loop; self-driving, resolves on stop()
 
   const workerUrl = new URL("../../vendor/linux-wasm/runtime/kernel-worker.js", import.meta.url);
-  const os = await linux(
-    workerUrl,
+  const os = await linux({
+    worker_url: workerUrl,
     variant,
     vmlinux,
-    opts.cmdline || DEFAULT_CMDLINE,
+    boot_cmdline: opts.cmdline || DEFAULT_CMDLINE,
     initrd,
-    onLog,
-    emit,
-    ring.buffer,
-  );
+    log: onLog,
+    console_write: emit,
+    ninep_ring: ring.buffer,
+    on_module_cached: opts.onModuleCached, // pc (#141): fires when a streamed binary finishes compiling+caching
+  });
 
   let alive = true;
   return {

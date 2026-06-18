@@ -8,6 +8,12 @@ paths:
 Every headless test pays a 30–75s kernel boot; the suite is ~8 boots. Spend
 them wisely. Full test index: `scripts/linux-demo/README.md`.
 
+> These are **local dev harnesses** for pc's kernel / 9P / VFS / exec paths —
+> they boot the *vendored* `vmlinux.wasm` (built by the
+> [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo, not here). There is
+> no longer a kernel-boot CI gate in pc; the in-guest **Nix** and **toolchain**
+> harnesses moved to nix-wasm along with the build.
+
 - **Start with `smoke.mjs`** — boots ONCE (real `js/vfs`) and asserts
   mount + read + write/overwrite/append + `ls` in sequence. It's the cheap
   default loop; reach for the specialized tests only when touching their area.

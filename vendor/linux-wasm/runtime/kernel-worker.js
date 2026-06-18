@@ -13,10 +13,57 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
   let variant;
   let arch_bits;
   let Ulong;
-  let memory = null;  // Note: memory.buffer has to be re-accessed after growing the memory!
+  let memory = null; // Note: memory.buffer has to be re-accessed after growing the memory!
   let locks = null;
   const text_decoder = new TextDecoder("utf-8");
   const text_encoder = new TextEncoder();
+
+  // pc (#139): per-syscall console tracing is a DEEP-DEBUG aid for bisecting
+  // guest failures (Gate 0.2 surfaced silent -ENOMEM; Phase B located the fork
+  // arity/signature-mismatch traps this way). It is OFF BY DEFAULT — emitting a
+  // console.error per failing syscall AND per benign exec/sigreturn unwind
+  // throttles the whole browser tab under a process-heavy workload (e.g. Nix
+  // spawning hundreds of builder/helper processes wedged the UI for minutes).
+  // When off, syscalls take the upstream zero-overhead path (no wrapper try/
+  // catch, no logging). Enable for a debug session by setting `trace_syscalls`
+  // in the worker init message (the init handler spreads `...options`).
+  let trace_enabled = false;
+  let syscall_trace_budget = 120;
+  const syscall_logged =
+    (fn) =>
+    (...args) => {
+      if (!trace_enabled) return fn(...args); // fast path: upstream behaviour
+      let r;
+      try {
+        r = fn(...args);
+      } catch (e) {
+        // A wasm "function signature mismatch" trap here means the user called
+        // wasm_syscall_N for a syscall whose kernel handler has a different arity
+        // (call_indirect type check fails). The wrappers are (sp, tp, nr,
+        // arg0..argN), so nr is args[2]. Skip the BENIGN exec/sigreturn unwind
+        // exceptions (host glue control flow) — only real traps are interesting.
+        if (!/should be ignored/.test(String((e && e.message) || e))) {
+          console.error(
+            `[user-exec ${runner_name}] TRAP at syscall nr=${args[2]} args=[${args.slice(3).join(", ")}] : ${e}`,
+          );
+        }
+        throw e;
+      }
+      const rn = Number(r);
+      // Trace failing user syscalls (budgeted; the budget resets on each exec —
+      // see wasm_load_executable — so boot/shell noise can't starve the binary
+      // under investigation). The wrappers are (sp, tp, nr, ...), so nr is args[2].
+      if (rn < 0 && rn > -4096 && syscall_trace_budget > 0) {
+        syscall_trace_budget--;
+        console.error(
+          `[user-exec ${runner_name}] syscall nr=${args[2]} = ${rn} args=[${args.slice(3).join(", ")}]`,
+        );
+      }
+      return r;
+    };
+  const reset_syscall_trace = () => {
+    syscall_trace_budget = 120;
+  };
 
   /// A string denoting the runner name (same as Worker name), useful for debugging.
   let runner_name = "[Unknown]";
@@ -66,8 +113,14 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
   // Returns 0 when no table import exists (caller keeps a sane floor).
   const table_import_initial = (bytes) => {
     const uleb = (i) => {
-      let r = 0, s = 0, b;
-      do { b = bytes[i++]; r += (b & 0x7f) * 2 ** s; s += 7; } while (b & 0x80);
+      let r = 0,
+        s = 0,
+        b;
+      do {
+        b = bytes[i++];
+        r += (b & 0x7f) * 2 ** s;
+        s += 7;
+      } while (b & 0x80);
       return [r, i];
     };
     let i = 8; // magic + version
@@ -75,29 +128,39 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
       const id = bytes[i++];
       let size;
       [size, i] = uleb(i);
-      if (id !== 2) { i += size; continue; }
+      if (id !== 2) {
+        i += size;
+        continue;
+      }
       let n;
       [n, i] = uleb(i);
       for (let k = 0; k < n; k++) {
         let len;
-        [len, i] = uleb(i); i += len; // module name
-        [len, i] = uleb(i); i += len; // field name
+        [len, i] = uleb(i);
+        i += len; // module name
+        [len, i] = uleb(i);
+        i += len; // field name
         const kind = bytes[i++];
-        if (kind === 0) { // function: type index
+        if (kind === 0) {
+          // function: type index
           [, i] = uleb(i);
-        } else if (kind === 1) { // table: reftype + limits — what we came for
+        } else if (kind === 1) {
+          // table: reftype + limits — what we came for
           i++;
           const flags = bytes[i++];
           let initial;
           [initial, i] = uleb(i);
           return initial;
-        } else if (kind === 2) { // memory: limits
+        } else if (kind === 2) {
+          // memory: limits
           const flags = bytes[i++];
           [, i] = uleb(i);
           if (flags & 1) [, i] = uleb(i);
-        } else if (kind === 3) { // global: valtype + mutability
+        } else if (kind === 3) {
+          // global: valtype + mutability
           i += 2;
-        } else if (kind === 4) { // tag: attribute + type index
+        } else if (kind === 4) {
+          // tag: attribute + type index
           i++;
           [, i] = uleb(i);
         }
@@ -128,7 +191,7 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
   const serialize_me = () => {
     // Wait for some other task or CPU to wake us up.
     lock_wait("serialize");
-    return switch_to_last_task[0];  // last_task was written by the caller just prior to waking.
+    return switch_to_last_task[0]; // last_task was written by the caller just prior to waking.
   };
 
   /// 9P host-call (ticket #74), set up in init() if a ring SAB was provided.
@@ -152,7 +215,15 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
     },
 
     /// Creation of tasks on our end. Runs them too.
-    wasm_create_and_run_task: (prev_task, new_task, name, bin_start, bin_end, data_start, table_start) => {
+    wasm_create_and_run_task: (
+      prev_task,
+      new_task,
+      name,
+      bin_start,
+      bin_end,
+      data_start,
+      table_start,
+    ) => {
       // Tell main to create the new task, and then run it for the first time!
       port.postMessage({
         method: "create_and_run_task",
@@ -160,13 +231,17 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
         new_task: new_task,
         name: get_cstring(memory, name),
 
-        // For user tasks, there is user code to load first before trying to run it.
-        user_executable: bin_start ? {
-          bin_start: bin_start,
-          bin_end: bin_end,
-          data_start: data_start,
-          table_start: table_start,
-        } : null,
+        // For user tasks, there is user code to load first before trying to run
+        // it. pc (new exec ABI): pass the binary's byte range in the SHARED
+        // kernel memory; the spawned worker compiles it from shared memory.
+        user_executable: bin_start
+          ? {
+              bin_start: bin_start,
+              bin_end: bin_end,
+              data_start: data_start,
+              table_start: table_start,
+            }
+          : null,
       });
 
       // Serialize this (old) task.
@@ -217,13 +292,19 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
     },
 
     /// Replace the currently executing image (kthread spawning init, or user process) with a new user process image.
+    /// pc (new exec ABI): `bin_start`/`bin_end` are now a byte range in the
+    /// SHARED kernel memory (binfmt_wasm places the user binary there); compile
+    /// it straight from that range. No host Module cache / key resolution.
     wasm_load_executable: (bin_start, bin_end, data_start, table_start) => {
-      const bin = new Uint8Array(memory.buffer).slice(bin_start, bin_end);
-      user_executable = WebAssembly.compile(bin);
+      reset_syscall_trace(); // pc (#139): re-arm the per-exec syscall-trace budget
+      const bytes = new Uint8Array(memory.buffer).slice(bin_start, bin_end);
+      user_executable = WebAssembly.compile(bytes);
       user_executable_params = {
         data_start: data_start,
         table_start: table_start,
-        table_initial: table_import_initial(bin),
+        // pc (#139 Gate 0.2): size the user table from the binary's import
+        // section (a table smaller than declared fails instantiate).
+        table_initial: table_import_initial(bytes),
       };
 
       // We release our reference already, just to be sure. The promise chain will still have a reference until the
@@ -246,19 +327,27 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
           try {
             if (user_executable_instance.exports.__libc_handle_signal) {
               // Setup signal frame...
-              user_executable_imports.env.__stack_pointer.value = vmlinux_instance.exports.get_user_stack_pointer();
-              user_executable_instance.exports.__set_tls_base(vmlinux_instance.exports.get_user_tls_base());
+              user_executable_imports.env.__stack_pointer.value =
+                vmlinux_instance.exports.get_user_stack_pointer();
+              user_executable_instance.exports.__set_tls_base(
+                vmlinux_instance.exports.get_user_tls_base(),
+              );
 
               user_executable_instance.exports.__libc_handle_signal();
-              throw new Error("Wasm function __libc_handle_signal() returned (it should never return)!");
+              throw new Error(
+                "Wasm function __libc_handle_signal() returned (it should never return)!",
+              );
             } else {
               throw new Error("Wasm function __libc_handle_signal() not defined!");
             }
           } catch (error) {
             if (error instanceof Trap && error.kind == "signal_return") {
               // ...restore signal frame.
-              user_executable_imports.env.__stack_pointer.value = vmlinux_instance.exports.get_user_stack_pointer();
-              user_executable_instance.exports.__set_tls_base(vmlinux_instance.exports.get_user_tls_base());
+              user_executable_imports.env.__stack_pointer.value =
+                vmlinux_instance.exports.get_user_stack_pointer();
+              user_executable_instance.exports.__set_tls_base(
+                vmlinux_instance.exports.get_user_tls_base(),
+              );
             } else {
               // Either a genuine error, or a Trap() from exec() (signal handlers are allowed to call exec()).
               throw error;
@@ -359,7 +448,7 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
     init: (message) => {
       variant = message.variant;
       arch_bits = variant.startsWith("wasm32_") ? 32 : 64;
-      Ulong = (arch_bits == 32) ? Number : BigInt;
+      Ulong = arch_bits == 32 ? Number : BigInt;
 
       if (arch_bits == 64) {
         // Quick hack that truncates parameters to 32-bit Number, then upsamples them to BigInt. Ugly but works in practice for memories <4G.
@@ -375,6 +464,7 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
       }
 
       runner_name = message.runner_name;
+      if (message.trace_syscalls) trace_enabled = true; // pc (#139): opt-in deep-debug syscall tracing (off by default)
       memory = message.memory;
       locks = message.locks;
       switch_to_last_task = message.last_task; // Only defined for tasks and CPU 0 (init task).
@@ -390,6 +480,8 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
 
       if (message.user_executable) {
         // We are in a new runner that should duplicate the user executable. Happens when someone calls clone().
+        // pc (new exec ABI): the binary lives as a byte range in the SHARED
+        // kernel memory; compile it straight from there (no host Module cache).
         host_callbacks.wasm_load_executable(
           message.user_executable.bin_start,
           message.user_executable.bin_end,
@@ -404,8 +496,54 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
         },
       };
 
+      // pc (#139 Gate 0.2): a C++ exception that escapes _start surfaces here
+      // as a bare WebAssembly.Exception ("Exception" — zero diagnostic value).
+      // Decode its payload: the thrown pointer sits right after libc++abi's
+      // __cxa_exception header, whose exceptionType field is a type_info
+      // whose name pointer is the mangled type name. Header layout isn't
+      // worth hardcoding — scan the words just before the thrown object for
+      // a pointer that dereferences like a type_info with a plausible
+      // mangled-name string, and report what we find. Best-effort.
+      const describe_cpp_exception = (error) => {
+        try {
+          const tag = user_executable_imports && user_executable_imports.env.__cpp_exception;
+          if (!tag || !(error instanceof WebAssembly.Exception) || !error.is(tag)) return null;
+          const ptr = Number(error.getArg(tag, 0));
+          const dv = new DataView(memory.buffer);
+          const u8 = new Uint8Array(memory.buffer);
+          const cstr = (p, max = 256) => {
+            if (p < 8 || p + max > u8.length) return null;
+            let s = "";
+            for (let i = 0; i < max && u8[p + i]; i++) s += String.fromCharCode(u8[p + i]);
+            return s;
+          };
+          for (let back = 4; back <= 160; back += 4) {
+            const ti = dv.getUint32(ptr - back, true);
+            if (ti < 8 || ti + 8 > u8.length) continue;
+            const name = cstr(dv.getUint32(ti + 4, true));
+            if (name && /^(\d+\w|N\w|St\w|PK?\w)/.test(name) && name.length > 2) {
+              // Most exception types derive std::exception: first object
+              // field is the vptr, what() strings aren't reachable without
+              // a vcall — the type name is the actionable part.
+              return `uncaught C++ exception @${ptr}: type ${name}`;
+            }
+          }
+          return `uncaught C++ exception @${ptr}: type unknown (header scan failed)`;
+        } catch {
+          return null;
+        }
+      };
+
       // This is a global error handler that is used when calling Wasm code.
       const wasm_error = (error) => {
+        // console.error, not log(): log() drains into boot.js's onLog sink,
+        // which defaults to a no-op — the page console is what the headless
+        // harness (debug.mjs) actually captures.
+        const cpp = describe_cpp_exception(error);
+        if (cpp) console.error("[user-exec] " + cpp);
+        console.error(
+          "[user-exec] Wasm crash: " + error.toString() + (error.stack ? "\n" + error.stack : ""),
+        );
         log("Wasm crash: " + error.toString());
         console.error(error);
 
@@ -449,17 +587,35 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
           // All typed arrays and views on memory.buffer become invalid by growing and need to be re-created. grow()
           // will return the old size, which becomes our base address for initrd.
           if (arch_bits == 64) {
-            const initrd_start = memory.grow(BigInt(((message.initrd.byteLength + 0xFFFF) / 0x10000) | 0)) * 0x10000n;
+            const initrd_start =
+              memory.grow(BigInt(((message.initrd.byteLength + 0xffff) / 0x10000) | 0)) * 0x10000n;
             const initrd_end = initrd_start + BigInt(message.initrd.byteLength);
             new Uint8Array(memory.buffer).set(new Uint8Array(message.initrd), Number(initrd_start));
-            new DataView(memory.buffer).setBigUint64(Number(vmlinux_instance.exports.initrd_start.value), initrd_start, true);
-            new DataView(memory.buffer).setBigUint64(Number(vmlinux_instance.exports.initrd_end.value), initrd_end, true);
+            new DataView(memory.buffer).setBigUint64(
+              Number(vmlinux_instance.exports.initrd_start.value),
+              initrd_start,
+              true,
+            );
+            new DataView(memory.buffer).setBigUint64(
+              Number(vmlinux_instance.exports.initrd_end.value),
+              initrd_end,
+              true,
+            );
           } else {
-            const initrd_start = memory.grow(((message.initrd.byteLength + 0xFFFF) / 0x10000) | 0) * 0x10000;
+            const initrd_start =
+              memory.grow(((message.initrd.byteLength + 0xffff) / 0x10000) | 0) * 0x10000;
             const initrd_end = initrd_start + message.initrd.byteLength;
             new Uint8Array(memory.buffer).set(new Uint8Array(message.initrd), initrd_start);
-            new DataView(memory.buffer).setUint32(vmlinux_instance.exports.initrd_start.value, initrd_start, true);
-            new DataView(memory.buffer).setUint32(vmlinux_instance.exports.initrd_end.value, initrd_end, true);
+            new DataView(memory.buffer).setUint32(
+              vmlinux_instance.exports.initrd_start.value,
+              initrd_start,
+              true,
+            );
+            new DataView(memory.buffer).setUint32(
+              vmlinux_instance.exports.initrd_end.value,
+              initrd_end,
+              true,
+            );
           }
 
           // This will boot the maching on the primary CPU. Later on, it will boot secondaries...
@@ -477,7 +633,10 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
           throw new Error("start_secondary returned");
         } else if (message.runner_type == "task") {
           // A fresh task, possibly serialized on CPU 0 before secondaries are brought up.
-          should_call_clone_callback = vmlinux_instance.exports.ret_from_fork(Ulong(message.prev_task), Ulong(message.new_task));
+          should_call_clone_callback = vmlinux_instance.exports.ret_from_fork(
+            Ulong(message.prev_task),
+            Ulong(message.new_task),
+          );
 
           // Two cases exist when we reach here:
           // 1. The kthread that spawned init retuned.
@@ -500,14 +659,29 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
         user_executable_imports = {
           env: {
             memory: memory,
-            __memory_base: new WebAssembly.Global({ value: 'i' + arch_bits, mutable: false }, Ulong(user_executable_params.data_start)),
-            __stack_pointer: new WebAssembly.Global({ value: 'i' + arch_bits, mutable: true }, stack_pointer),
+            __memory_base: new WebAssembly.Global(
+              { value: "i" + arch_bits, mutable: false },
+              Ulong(user_executable_params.data_start),
+            ),
+            __stack_pointer: new WebAssembly.Global(
+              { value: "i" + arch_bits, mutable: true },
+              stack_pointer,
+            ),
             // Sized per-binary from the import section (pc, #139 Gate 0.2) —
             // a table smaller than the binary's declared initial fails
             // instantiate. 4096 remains the floor for safety.
-            __indirect_function_table: new WebAssembly.Table({ initial: Math.max(4096, user_executable_params.table_initial || 0), element: "anyfunc" }),
-            __table_base: new WebAssembly.Global({ value: 'i' + arch_bits, mutable: false }, Ulong(user_executable_params.table_start)),
-            __table_base32: new WebAssembly.Global({ value: 'i32', mutable: false }, Number(user_executable_params.table_start)),
+            __indirect_function_table: new WebAssembly.Table({
+              initial: Math.max(4096, user_executable_params.table_initial || 0),
+              element: "anyfunc",
+            }),
+            __table_base: new WebAssembly.Global(
+              { value: "i" + arch_bits, mutable: false },
+              Ulong(user_executable_params.table_start),
+            ),
+            __table_base32: new WebAssembly.Global(
+              { value: "i32", mutable: false },
+              Number(user_executable_params.table_start),
+            ),
 
             // To be correct, we should save AND restore these globals between the user instance and vmlinux instance:
             // __stack_pointer <-> __user_stack_pointer
@@ -523,17 +697,17 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
             // To make syscalls faster (allowing them to not go through a slow JavaScript wrapper), we skip transferring
             // them back to the user instance. They always have to be transferred to vmlinux at syscall sites, as a
             // signal being handled in its return path would need to save (and restore) them on its signal stack.
-            __wasm_syscall_0: vmlinux_instance.exports.wasm_syscall_0,
-            __wasm_syscall_1: vmlinux_instance.exports.wasm_syscall_1,
-            __wasm_syscall_2: vmlinux_instance.exports.wasm_syscall_2,
-            __wasm_syscall_3: vmlinux_instance.exports.wasm_syscall_3,
-            __wasm_syscall_4: vmlinux_instance.exports.wasm_syscall_4,
-            __wasm_syscall_5: vmlinux_instance.exports.wasm_syscall_5,
-            __wasm_syscall_6: vmlinux_instance.exports.wasm_syscall_6,
+            __wasm_syscall_0: syscall_logged(vmlinux_instance.exports.wasm_syscall_0),
+            __wasm_syscall_1: syscall_logged(vmlinux_instance.exports.wasm_syscall_1),
+            __wasm_syscall_2: syscall_logged(vmlinux_instance.exports.wasm_syscall_2),
+            __wasm_syscall_3: syscall_logged(vmlinux_instance.exports.wasm_syscall_3),
+            __wasm_syscall_4: syscall_logged(vmlinux_instance.exports.wasm_syscall_4),
+            __wasm_syscall_5: syscall_logged(vmlinux_instance.exports.wasm_syscall_5),
+            __wasm_syscall_6: syscall_logged(vmlinux_instance.exports.wasm_syscall_6),
 
             __wasm_abort: () => {
-              debugger
-              throw WebAssembly.RuntimeError('abort');
+              debugger;
+              throw WebAssembly.RuntimeError("abort");
             },
 
             // pc additions (#139 Gate 0.1 — C++ programs in-guest):
@@ -544,7 +718,7 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
             //   never cross instances, so per-worker identity is enough.)
             // * logAPIs — debug-logging hook referenced by some objects from
             //   the linux-wasm musl hacks; harmless no-op.
-            __cpp_exception: new WebAssembly.Tag({ parameters: ['i' + arch_bits] }),
+            __cpp_exception: new WebAssembly.Tag({ parameters: ["i" + arch_bits] }),
             logAPIs: () => {},
             // pc additions (#139 Gate 0.2 — clang/lld-sized programs):
             // * __dlsym_time64 — musl's dlsym(3) time64 redirector; only
@@ -580,10 +754,20 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
         // * clone: clone explicitly passes its tls pointer to the kernel as part of the syscall. Unless the tls pointer
         //   has been overridden with CLONE_SETTLS, it will be copied from the old task to the new one. This is mostly
         //   useful when CLONE_VFORK is used, in which case the new task can borrow the TLS until it calls exec or exit.
-        let woken = user_executable.then((user_module) => WebAssembly.instantiate(user_module, user_executable_imports));
+        let woken = user_executable.then((user_module) =>
+          WebAssembly.instantiate(user_module, user_executable_imports),
+        );
 
         woken = woken.then((instance) => {
-          instance.exports.__wasm_apply_data_relocs();
+          // wasm-ld only emits __wasm_apply_data_relocs when the module actually has
+          // data relocations to apply. A program that references no relocatable data
+          // (e.g. `int main(void){return 0;}` — no libc objects pulled, no embedded
+          // pointers) has none, so the export is absent. Calling it unconditionally
+          // would throw and kill the process at startup. Guard it exactly like the
+          // __wasm_call_ctors call below (an optional dylink-module startup export).
+          if (instance.exports.__wasm_apply_data_relocs) {
+            instance.exports.__wasm_apply_data_relocs();
+          }
           if (should_call_clone_callback) {
             // Note: __wasm_init_tls cannot be used as it would also re-initilize the _Thread_local variables' data. But
             // on a clone(), it is none of our business to do that. It's up to the libc to do that as part of pthreads.
@@ -605,7 +789,9 @@ import { makeWasm9pRequest } from "../../../js/linux/ninep/host-call.js";
 
           if (instance.exports.__libc_clone_callback) {
             instance.exports.__libc_clone_callback();
-            throw new Error("Wasm function __libc_clone_callback() returned (it should never return)!");
+            throw new Error(
+              "Wasm function __libc_clone_callback() returned (it should never return)!",
+            );
           } else {
             throw new Error("Wasm function __libc_clone_callback() not defined!");
           }

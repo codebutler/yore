@@ -42,6 +42,8 @@ export const P9 = {
   Rgetattr: 25,
   Tsetattr: 26,
   Rsetattr: 27,
+  Txattrwalk: 30,
+  Rxattrwalk: 31,
   Treaddir: 40,
   Rreaddir: 41,
   Tfsync: 50,
@@ -114,6 +116,7 @@ export const E = {
   NAMETOOLONG: 36,
   NOSYS: 38,
   NOTEMPTY: 39,
+  NODATA: 61, // ENODATA — "no such xattr" (overlayfs treats this as "not set")
 };
 
 // Sentinels + version string.
@@ -250,6 +253,11 @@ const SCHEMA = {
     ["mtime_nsec", "u64"],
   ],
   [P9.Rsetattr]: [],
+  [P9.Txattrwalk]: [
+    ["fid", "u32"],
+    ["newfid", "u32"],
+    ["name", "str"],
+  ],
   [P9.Treaddir]: [
     ["fid", "u32"],
     ["offset", "u64"],

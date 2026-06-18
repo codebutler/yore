@@ -3,9 +3,11 @@
 //
 // Adapted from linux-wasm's runtime/linux.js (Joel Severin, GPL-2.0) — the
 // main-thread orchestrator that creates the shared memory and spawns a Web
-// Worker per CPU/task. pc additions (ticket #74) are marked "pc:": the 8th
-// `ninep_ring` arg threads our SAB 9P ring into each task worker, and workers
-// are module-type so they can import the 9P glue. See SOURCE.md.
+// Worker per CPU/task. pc additions (ticket #74) are marked "pc:": the
+// `ninep_ring` option threads our SAB 9P ring into each task worker, and workers
+// are module-type so they can import the 9P glue. (pc also took the upstream
+// positional args into a single options object — `on_module_cached` (#141) made
+// it 9, which was unwieldy.) See SOURCE.md.
 //
 // pc: module workers are spawned via createModuleWorker (a Blob shim under
 // coi-serviceworker) so they actually load on GitHub Pages — Chromium otherwise
@@ -17,7 +19,20 @@ import { createModuleWorker } from "../../../js/make-worker.js";
 // pc (ticket #74, multi-tty): `console_write` is now called `(vtermno, text)` —
 // output is tagged with its hvc console index — and the returned
 // `key_input(vtermno, data)` takes the same index.
-export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, log, console_write, ninep_ring) => {
+export const linux = async ({
+  worker_url,
+  variant,
+  vmlinux,
+  boot_cmdline,
+  initrd,
+  log,
+  console_write,
+  ninep_ring,
+  // pc: accepted for caller API stability but now a no-op — the new exec ABI
+  // compiles user binaries from shared memory per-exec, so there is no
+  // host-side streamed-Module cache whose completion this would signal.
+  on_module_cached,
+}) => {
   const arch_bits = variant.startsWith("wasm32_") ? 32 : 64;
   const Ulong = (arch_bits == 32) ? Number : BigInt;
 
@@ -26,6 +41,13 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
 
   /// Dict of tasks.
   const tasks = {};
+
+  /// pc (new exec ABI): the host-side compiled-Module cache (keyed by an opaque
+  /// per-inode token) is GONE. binfmt_wasm now places the user binary as a byte
+  /// range in the SHARED kernel memory; each task worker compiles it directly
+  /// from that range (see kernel-worker.js wasm_load_executable). exec reloads
+  /// and clone()'d workers both read the same shared range, so there is nothing
+  /// to cache or marshal across workers here.
 
   /// Per-console input buffers (keyboard → tty), keyed by hvc vtermno. pc
   /// (ticket #74, multi-tty): one buffer per console so N terminals can each
@@ -184,6 +206,9 @@ export const linux = async (worker_url, variant, vmlinux, boot_cmdline, initrd, 
    * able to suspend them from JS, the host OS will do that.
    */
   const make_task = (prev_task, new_task, name, user_executable) => {
+    // pc (new exec ABI): user_executable is the binary's byte range
+    // ({bin_start,bin_end,data_start,table_start}) in the SHARED kernel memory.
+    // Pass it straight to the new worker, which compiles it from shared memory.
     const options = {
       runner_type: "task",
       prev_task: prev_task,

@@ -1,0 +1,84 @@
+# vendor/greenfield — Greenfield Wayland HTML5 compositor
+
+In-browser Wayland compositor, vendored for the pc Linux app's Wayland GUI
+effort (Phase 2). Boots in a pc window and renders Wayland surfaces as pixels
+in cb-windows.
+
+## Provenance
+
+- **Upstream:** Greenfield (https://github.com/udevbe/greenfield), extended fork.
+- **Source tree:** `~/Code/greenfield` (outside pc).
+- **Commit:** `5bf2e35dd295add2fa77eeba79fef1e51f6cbeec`
+  ("wayland-wasm: in-browser Wayland apps on Greenfield (extended fork)").
+- **License:** `@gfld/compositor` is AGPL-3.0-or-later; `@gfld/compositor-wasm`
+  (libpixman / libxkbcommon Emscripten libs) is MIT.
+
+## What is bundled
+
+`@gfld/compositor`'s prebuilt **ESM** dist (`packages/compositor/dist/index.js`)
+plus all of its `@gfld/*` workspace deps (`@gfld/common`,
+`@gfld/compositor-protocol`, `@gfld/compositor-wasm`,
+`@gfld/compositor-ffmpeg-h264`, `@gfld/xtsb`), tree-bundled into a single ES
+module. The two Emscripten WASM libs (libpixman ~740KB, libxkbcommon ~4.8MB)
+are **embedded as base64 `data:` URIs inside their own JS modules upstream**,
+so they bundle inline — there is no separate `.wasm` to load and no classic
+`<script>` tag needed. `initWasm()` instantiates them from the inlined data.
+
+The cursor / window-decoration PNGs (`src/assets/*.png`, used only by the
+XWayland frame path) are inlined as `data:` URLs via esbuild's `dataurl` loader,
+keeping `greenfield.mjs` a single self-contained file with no sidecar assets.
+
+### Files
+
+- `greenfield.mjs` (~6.2 MB) — the bundle. Exports `initWasm`,
+  `createCompositorSession`, `createAppLauncher`, plus the event helpers.
+- `H264NALDecoder.worker.js` (~1.7 MB) — the h264 NAL decoder worker, bundled
+  as a sibling. Loaded lazily via `new Worker(new URL("./H264NALDecoder.worker.js",
+  import.meta.url))` and ONLY when a *remote* (proxy) app streams h264 — the
+  web:// and (future) guest-shm paths never touch it. Kept next to
+  `greenfield.mjs` so the relative worker URL resolves.
+- `samples/wl-eyes/` — Greenfield's OWN prebuilt web:// wl-eyes sample
+  (`examples/webapps/wl-eyes/dist/{eyes.html,eyes.js,eyes.wasm,eyes.worker.js}`),
+  copied so it is served same-origin (the WebAppLauncher `fetch`es the html and
+  re-hosts it via iframe `srcdoc` + injected `<base href>`; same-origin avoids
+  CORP/COEP breakage under pc's cross-origin isolation). Used by the 2a smoke.
+
+## Build command
+
+Run from the pc worktree root (requires `~/Code/greenfield` checked out at the
+commit above, with its workspace `node_modules` symlinks present):
+
+```sh
+GF=~/Code/greenfield
+bunx esbuild "$GF/packages/compositor/dist/index.js" \
+  --bundle --format=esm --loader:.png=dataurl \
+  --outfile=vendor/greenfield/greenfield.mjs
+bunx esbuild "$GF/packages/compositor/dist/remote/H264NALDecoder.worker.js" \
+  --bundle --format=esm --loader:.png=dataurl \
+  --outfile=vendor/greenfield/H264NALDecoder.worker.js
+mkdir -p vendor/greenfield/samples/wl-eyes
+cp "$GF/examples/webapps/wl-eyes/dist/"{eyes.html,eyes.js,eyes.wasm,eyes.worker.js} \
+   vendor/greenfield/samples/wl-eyes/
+```
+
+esbuild auto-resolves the `@gfld/*` workspace deps from
+`packages/compositor/node_modules/@gfld/*` (symlinks into `packages/*` and
+`libs/*`).
+
+## No remote dependencies
+
+Verified CDN-free (pc requirement — no unpkg / esm.sh / jsdelivr / cdnjs /
+googleapis, no cross-origin subresource under COEP `require-corp`):
+
+```sh
+grep -rE 'unpkg|esm\.(sh|run)|jsdelivr|cdnjs|googleapis' vendor/greenfield/  # → no matches
+```
+
+The only `import.meta.url` references in the bundle are the wasm modules'
+`_scriptDir` (unused — wasm is inlined) and the lazy h264 worker URL (resolved
+to the local sibling file).
+
+## Rebuild, do not hand-edit
+
+Per pc's vendoring rule: regenerate from upstream with the command above; never
+hand-patch `greenfield.mjs` or the worker.

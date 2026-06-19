@@ -327,6 +327,23 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           },
         };
         d = new WlDevice(common);
+        // Wayland (idle wake): hand the main thread the address of raised_irqs[0]
+        // so it can deliver an unsolicited server→client event to a FULLY IDLE
+        // guest by replicating raise_interrupt() (OR irq bit + memory.atomic.notify
+        // on this word) directly on shared memory — the parked idle Worker can't
+        // run JS to service an async `wayland_in` postMessage (the 4e finding).
+        // per_cpu_ptr(&raised_irqs, 0) is fixed after per-cpu init; publish once.
+        // CPU 0 is the sole online CPU under maxcpus=1, so cpu 0 is the wait64 target.
+        try {
+          const fn = vmlinux_instance.exports.wasm_raised_irqs_ptr;
+          if (typeof fn === "function") {
+            port.postMessage({ method: "wayland_irq_addr", addr: Number(fn(0)) >>> 0 });
+          } else {
+            log("[virtio-wl] wasm_raised_irqs_ptr export missing (stale vmlinux?) — idle wake off");
+          }
+        } catch (e) {
+          log("[virtio-wl] wasm_raised_irqs_ptr failed: " + e);
+        }
       } else if (id === VW_DEV_ECHO) d = new EchoDevice(common);
       else {
         log(`[virtio] import for unknown device index ${id}`);
@@ -1029,32 +1046,16 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       // and exex() can trap us, in which case we have to circle back to loading new user code and executing it agian.
       vmlinux_setup().then(vmlinux_run).catch(wasm_error).then(user_executable_chain);
     },
-
-    // Wayland Phase 2 (2c): an UNSOLICITED server→client event from the
-    // main-thread compositor (pointer enter/motion/leave, keyboard, frame
-    // callbacks — flushed OUTSIDE any guest SEND's synchronous round-trip, so the
-    // SAB reply path can't carry it). Injects into the IN vring + raises the IRQ.
-    //
-    // KNOWN LIMITATION (Phase 4e diagnosis): this handler only runs when the
-    // worker returns to its JS event loop. But this runtime schedules tasks with
-    // synchronous wasm + Atomics.wait — when the whole guest is idle (every task
-    // blocked in poll()), the running worker is parked in Atomics.wait (idle task
-    // or serialize lock), NOT in the JS event loop, so a queued `wayland_in`
-    // postMessage is never dequeued and this never fires. Server-initiated events
-    // therefore can't wake a fully-idle guest. Driving any guest CPU activity
-    // (e.g. a shell command) lets the worker drain the message and the IRQ lands.
-    // The real fix is guest-side: arch_cpu_idle must yield the worker's JS thread
-    // periodically (bounded Atomics.wait → return to event loop → re-enter) so
-    // host postMessages are serviced while idle. See p4-cursor-fix-report.md.
-    wayland_in: (message) => {
-      const d = get_virtio_device(VW_DEV_WL);
-      if (!d || typeof d.injectIn !== "function") {
-        log(`[virtio-wl] wayland_in but device not ready`);
-        return;
-      }
-      log(`[virtio-wl] wayland_in RX client=${message.clientId >>> 0} ${message.buffer.byteLength}B`);
-      d.injectIn(message.clientId >>> 0, new Uint8Array(message.buffer));
-    },
+    // Wayland (idle wake): there is intentionally NO `wayland_in` handler here.
+    // Unsolicited server→client events (pointer enter/motion/leave, keyboard,
+    // frame callbacks) are injected DIRECTLY by the main thread (kernel-host
+    // wayland_push_in → host WlDevice over the shared queue SAB), which then wakes
+    // the parked idle CPU by replicating raise_interrupt() on raised_irqs[0]. This
+    // replaces the old postMessage path, which the Phase 4e diagnosis showed could
+    // never fire while the guest was idle: the worker is parked in arch_cpu_idle's
+    // wait64, not its JS event loop, so a queued `wayland_in` was never dequeued
+    // (the cursor-not-tracking bug). Events that ride a guest SEND are still
+    // delivered inline via the SAB reply path (waylandBridge.onOut).
   };
 
   self.onmessage = (message_event) => {

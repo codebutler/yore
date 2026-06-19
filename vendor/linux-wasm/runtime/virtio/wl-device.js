@@ -1,3 +1,6 @@
+// @ts-nocheck -- vendored linux-wasm runtime (browser-isms; not pc-typed), like
+// kernel-host.js / kernel-worker.js. Pulled into the typecheck graph once
+// kernel-host.js began importing WlDevice for host-side idle-wake injection.
 // wl-device.js — host (JS) model of the virtio-wl device for the `virtio_wasm`
 // transport (Linux/Wasm, "pc" Wayland Phase 1 1b). This is the device the guest
 // virtio_wl driver (drivers/virtio/virtio_wl.c, /dev/wl0) talks to.

@@ -68,6 +68,7 @@ const dec = new TextDecoder();
  * @returns {Promise<{
  *   consoleCount: number,
  *   console(vtermno: number): { write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, reset(): void },
+ *   pushIn(clientId: number, bytes: Uint8Array): void,
  *   kill(): void,
  * }>}
  */
@@ -291,6 +292,19 @@ export async function bootLinux(opts) {
           backlog.set(vt, []);
         },
       };
+    },
+
+    /**
+     * Push an UNSOLICITED server→client wayland event to the guest, outside any
+     * pending guest SEND round-trip. The compositor uses this for events
+     * Greenfield emits on its own (pointer enter/motion/leave, keyboard, frame
+     * callbacks, wl_buffer.release): there is no `onOut`/`replyTo` cycle to ride,
+     * so the bytes go straight onto the IN vring + raise the IRQ, waking the
+     * guest if it is parked in poll()/dispatch. No-op if the wayland bridge is
+     * not wired. @param {number} clientId guest ctx vfd_id @param {Uint8Array} bytes
+     */
+    pushIn(clientId, bytes) {
+      waylandPushIn?.(clientId, bytes);
     },
 
     /** Stop the 9P server loop. (Worker teardown is the caller's concern.) */

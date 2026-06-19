@@ -1031,18 +1031,28 @@ import { SharedQueues } from "./virtio/shared-queues.js";
     },
 
     // Wayland Phase 2 (2c): an UNSOLICITED server→client event from the
-    // main-thread compositor (e.g. xdg_surface.configure, emitted after Greenfield
-    // assigns the toplevel role — it arrives in a flush OUTSIDE any guest SEND's
-    // synchronous round-trip, so the SAB reply path can't carry it). The boot
-    // worker (which holds the live wasm instance) is idle here — the guest task is
-    // blocked IN THE KERNEL on the vfd read, not in wasm_virtio_notify — so we can
-    // inject it into the IN vring + raise the IRQ right now, waking the guest.
+    // main-thread compositor (pointer enter/motion/leave, keyboard, frame
+    // callbacks — flushed OUTSIDE any guest SEND's synchronous round-trip, so the
+    // SAB reply path can't carry it). Injects into the IN vring + raises the IRQ.
+    //
+    // KNOWN LIMITATION (Phase 4e diagnosis): this handler only runs when the
+    // worker returns to its JS event loop. But this runtime schedules tasks with
+    // synchronous wasm + Atomics.wait — when the whole guest is idle (every task
+    // blocked in poll()), the running worker is parked in Atomics.wait (idle task
+    // or serialize lock), NOT in the JS event loop, so a queued `wayland_in`
+    // postMessage is never dequeued and this never fires. Server-initiated events
+    // therefore can't wake a fully-idle guest. Driving any guest CPU activity
+    // (e.g. a shell command) lets the worker drain the message and the IRQ lands.
+    // The real fix is guest-side: arch_cpu_idle must yield the worker's JS thread
+    // periodically (bounded Atomics.wait → return to event loop → re-enter) so
+    // host postMessages are serviced while idle. See p4-cursor-fix-report.md.
     wayland_in: (message) => {
       const d = get_virtio_device(VW_DEV_WL);
       if (!d || typeof d.injectIn !== "function") {
         log(`[virtio-wl] wayland_in but device not ready`);
         return;
       }
+      log(`[virtio-wl] wayland_in RX client=${message.clientId >>> 0} ${message.buffer.byteLength}B`);
       d.injectIn(message.clientId >>> 0, new Uint8Array(message.buffer));
     },
   };

@@ -190,6 +190,11 @@ export function createKernelService(opts = {}) {
             console.warn("[linux] wayland OUT before compositor ready; dropping reply");
             return;
           }
+          // Open the synchronous SEND window: server→client bytes Greenfield
+          // emits for THIS request (replies + deferred configure) ride `replyTo`
+          // so the worker's blocked round-trip unblocks with them. Unsolicited
+          // events emitted later (pointer/keyboard/frame) go async via pushIn.
+          c.beginGuestSend();
           try {
             c.feedFromGuest(clientId, buffer, fds, replyTo);
             // Drain Greenfield's deferred flush queue before settling the SAB.
@@ -205,11 +210,29 @@ export function createKernelService(opts = {}) {
             await drainFrames(3, 120);
           } catch (e) {
             console.error("[linux] wayland feedFromGuest failed", e);
+          } finally {
+            c.endGuestSend();
           }
         },
       },
     }).then((h) => {
       handle = h;
+      // Wayland Phase 4e: wire the async server→guest IN-vring sink. Events
+      // Greenfield emits outside a guest SEND (pointer enter/motion, keyboard,
+      // frame callbacks) have no `replyTo` to ride; they go over the IN vring +
+      // IRQ via the boot handle's `pushIn`, which wakes the parked guest.
+      if (compositorReady && typeof h.pushIn === "function") {
+        compositorReady.setPushIn((clientId, bytes) => h.pushIn(Number(clientId) >>> 0, bytes));
+      } else {
+        // Compositor may resolve slightly after boot; install when it's ready.
+        getWaylandCompositor()
+          .then((c) => {
+            if (typeof h.pushIn === "function") {
+              c.setPushIn((clientId, bytes) => h.pushIn(Number(clientId) >>> 0, bytes));
+            }
+          })
+          .catch(() => {});
+      }
       return h;
     });
     return bootPromise;

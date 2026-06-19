@@ -215,37 +215,14 @@ export function createKernelService(opts = {}) {
     return bootPromise;
   }
 
-  /** Phase 4d helper — watch for the first busybox ash prompt ("# ") on a new
-   *  session, then inject the Wayland environment exports before the user types
-   *  anything. Written this way (prompt-watcher) because the hvc console only
-   *  wires to a shell process after inittab respawns one; writing exports
-   *  immediately after `makeConsoleSession` loses them if the shell hasn't started.
-   *  @param {{ write(b: string): void, onData(cb: (b: Uint8Array) => void): () => void }} sess */
-  function injectWaylandEnv(sess) {
-    let injected = false;
-    let buf = "";
-    const off = sess.onData((chunk) => {
-      if (injected) return;
-      buf += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
-      // busybox ash emits "# " at the prompt; match it anywhere in the output.
-      if (!buf.includes("# ")) return;
-      injected = true;
-      off(); // unsubscribe — we only need the first prompt
-      // The two vars libwayland clients read to find the compositor socket.
-      // No visible output: exports are silent in ash.
-      sess.write("export WAYLAND_DISPLAY=wayland-0\n");
-      sess.write("export XDG_RUNTIME_DIR=/tmp\n");
-    });
-  }
-
   /**
    * Boot the kernel if needed, then bind the next free hvc console as a
    * TerminalSession. Throws if every console is already in use.
    *
    * Phase 4d: automatically starts waylandproxyd (idempotent, fire-and-forget)
-   * and injects WAYLAND_DISPLAY + XDG_RUNTIME_DIR into every new shell session
-   * so that `wl-eyes` (and any other Wayland client) just works without the user
-   * exporting those variables manually.
+   * so that `wl-eyes` (and any other Wayland client) just works. The Wayland
+   * env (WAYLAND_DISPLAY, XDG_RUNTIME_DIR) is now baked into /etc/profile in
+   * the guest image — no typed injection needed.
    *
    * @returns {Promise<{ write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, kill(): void }>}
    */
@@ -275,25 +252,12 @@ export function createKernelService(opts = {}) {
 
     // Phase 4d — Wayland session auto-start.
     //
-    // Two things happen concurrently, fire-and-forget, without blocking the
-    // caller (Terminal's tab-open path):
-    //
-    // 1. waylandproxyd: ensureWaylandProxy() is idempotent — first call starts
-    //    the proxy on the control console; subsequent calls are no-ops. Starting
-    //    it now means it is up (or being brought up) before the user types their
-    //    first Wayland command.
-    //
-    // 2. Env injection: WAYLAND_DISPLAY and XDG_RUNTIME_DIR must be in the shell
-    //    environment so libwayland clients locate the compositor socket. Writing
-    //    them directly to the session works, BUT the hvc console is only wired to
-    //    a shell process once inittab has spawned one — so we must wait for the
-    //    first shell prompt ("# " in busybox ash output) before sending the
-    //    exports. A one-time prompt-watcher does this transparently; the user
-    //    never sees it and cannot race it (the watcher is the first listener).
+    // Start waylandproxyd (idempotent, fire-and-forget) so it is up before the
+    // user types their first Wayland command. WAYLAND_DISPLAY and XDG_RUNTIME_DIR
+    // are set silently via /etc/profile in the guest image — no typed injection.
     ensureWaylandProxy().catch((e) =>
       console.warn("[linux] ensureWaylandProxy failed on console open:", e),
     );
-    injectWaylandEnv(session);
 
     return session;
   }

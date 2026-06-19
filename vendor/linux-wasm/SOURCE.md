@@ -95,4 +95,4 @@ real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
 
 <!-- runtime-sync --> Engine synced from nix-wasm@26e2063 on 2026-06-18.
 
-<!-- initramfs-sync --> `initramfs.cpio.gz` re-vendored from nix-wasm@35c6314 on 2026-06-19 (adds `/bin/weston-flowers` — the real upstream weston demo, cairo toytoolkit, Phase 4b). Kernel + store closure unchanged (weston-flowers links cairo/pixman/wayland statically into the binary; no new store paths).
+<!-- initramfs-sync --> `initramfs.cpio.gz` re-vendored from nix-wasm@4a797b2 on 2026-06-19 (adds WAYLAND_DISPLAY + XDG_RUNTIME_DIR to /etc/profile — silent env for every login shell; Phase 4d env fix). Kernel + store closure unchanged.

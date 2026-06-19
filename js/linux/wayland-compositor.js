@@ -29,6 +29,7 @@ import {
 } from "../../vendor/greenfield/greenfield.mjs";
 import { mountWindow } from "../app-mount.js";
 import { closeWindow } from "../window-actions.js";
+import { activateWindow } from "../window-manager/index.js";
 
 // Module-level guard: a Greenfield session owns process-global state (the single
 // window `message` listener for web-app frames, the wasm libs). Only one
@@ -64,6 +65,8 @@ let sessionPromise = null;
  *   Frames received before the window finished mounting (coalesced to the latest).
  *   Set to null once the window's canvas is live.
  * @property {any} [cs] the Greenfield CompositorSurface (for input forwarding).
+ * @property {string|number} [clientId] the Greenfield client id (for closeClient).
+ * @property {boolean} [destroying] set once we've initiated teardown (avoids loops).
  */
 
 /**
@@ -128,7 +131,15 @@ async function boot() {
     // Reserve the slot synchronously so a fast surfaceContentUpdated that lands
     // before the async mount resolves doesn't trigger a second mount.
     /** @type {SurfaceRecord} */
-    const record = { win: null, canvas: null, ctx: null, pending: [], cs: compositorSurface };
+    const record = {
+      win: null,
+      canvas: null,
+      ctx: null,
+      pending: [],
+      cs: compositorSurface,
+      clientId: compositorSurface.client?.id,
+      destroying: false,
+    };
     surfaces.set(key, record);
 
     mountWindow({
@@ -143,11 +154,18 @@ async function boot() {
         canvas.height = 1;
         canvas.style.display = "block";
         canvas.style.imageRendering = "pixelated";
+        // The surface canvas is the window BODY — keyboard input is pulled off
+        // it, so make it focusable. The cb-window TITLEBAR (pc chrome) keeps its
+        // own drag/move; we only listen on the body canvas, never the titlebar.
+        canvas.tabIndex = -1;
+        canvas.style.outline = "none";
         root.appendChild(canvas);
         const ctx = canvas.getContext("2d");
         record.win = win;
         record.canvas = canvas;
         record.ctx = ctx;
+        wireInput(record);
+        wireLifecycle(record);
         // Drain any frames that arrived before the window finished mounting.
         const pending = record.pending;
         record.pending = null;
@@ -158,6 +176,126 @@ async function boot() {
       surfaces.delete(key);
     });
   };
+
+  // --- 3a: input forwarding (cb-window body canvas → Greenfield seat) --------
+  //
+  // The browser already hit-tested which window a pointer event belongs to
+  // (it landed on THIS surface's canvas), so we use the DOM-windows direct-
+  // delivery actions (pointerMotion/pointerLeave) with surface-LOCAL coords.
+  // Coords map: the canvas backing store is the surface's native pixel size,
+  // but its CSS box may be scaled (window resize) — divide the pointer offset
+  // within the rendered rect by the rect size and multiply by the native size.
+  function surfaceCoords(record, ev) {
+    const { canvas } = record;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    const sx = ((ev.clientX - rect.left) / rect.width) * canvas.width;
+    const sy = ((ev.clientY - rect.top) / rect.height) * canvas.height;
+    return { x: sx, y: sy };
+  }
+
+  function wireInput(record) {
+    const { canvas, cs } = record;
+    if (!canvas) return;
+    const actions = session.userShell.actions;
+
+    canvas.addEventListener("pointermove", (ev) => {
+      const p = surfaceCoords(record, ev);
+      if (!p) return;
+      try {
+        actions.pointerMotion(cs, p.x, p.y);
+      } catch (e) {
+        console.debug("[wayland] pointerMotion failed", String(e));
+      }
+    });
+
+    // Pointer enter / button-down focus the surface (Wayland only delivers
+    // pointer/keyboard to the focused surface) and raise the pc window. The
+    // UserShell exposes no button-delivery action, so down/up are treated as
+    // focus gestures here (wl-eyes needs only motion; see report concerns).
+    const focus = () => {
+      try {
+        actions.activateSurface?.(cs);
+      } catch (e) {
+        console.debug("[wayland] activateSurface failed", String(e));
+      }
+    };
+    canvas.addEventListener("pointerenter", focus);
+    canvas.addEventListener("pointerdown", () => {
+      focus();
+      canvas.focus();
+    });
+    canvas.addEventListener("pointerleave", () => {
+      try {
+        actions.pointerLeave?.(cs);
+      } catch (e) {
+        console.debug("[wayland] pointerLeave failed", String(e));
+      }
+    });
+
+    // Keyboard: the broker only delivers keydown, and Wayland needs key UP
+    // too, so listen directly on the focusable canvas. notifyKey takes a real
+    // KeyboardEvent (it reads .code). Only forward while this surface is the
+    // focused one — pointerenter/down set that via activateSurface.
+    canvas.addEventListener("keydown", (ev) => {
+      try {
+        actions.notifyKey(ev, true);
+      } catch (e) {
+        console.debug("[wayland] notifyKey down failed", String(e));
+      }
+    });
+    canvas.addEventListener("keyup", (ev) => {
+      try {
+        actions.notifyKey(ev, false);
+      } catch (e) {
+        console.debug("[wayland] notifyKey up failed", String(e));
+      }
+    });
+  }
+
+  // --- 3b: window lifecycle (cb-window × ⇄ guest xdg_toplevel) ----------------
+  //
+  // Clicking the cb-window × must ask the GUEST client to exit (closeClient →
+  // the client's socket closes → its xdg_toplevel/surface tear down), not just
+  // yank the pc window out from under a still-running process. We override the
+  // window's close action so × routes to closeClient; the resulting
+  // surfaceDestroyed then does the real closeWindow + map cleanup. If the
+  // client is already gone, fall through to a direct closeWindow.
+  function wireLifecycle(record) {
+    const { win } = record;
+    if (!win) return;
+    // Destroy the pc window directly, bypassing our own close-action override
+    // (which routes through closeClient) so we never re-enter it. closeWindow →
+    // _closeAction → … would loop forever otherwise.
+    const destroyNow = () => {
+      win._closeAction = null;
+      closeWindow(win);
+    };
+    // The × button calls closeWindow, which invokes this override. Ask the
+    // GUEST client to exit; its surfaceDestroyed then does the real teardown.
+    win._closeAction = () => {
+      if (record.destroying) {
+        destroyNow();
+        return;
+      }
+      record.destroying = true;
+      const id = record.clientId;
+      try {
+        if (id != null) session.userShell.actions.closeClient({ id });
+        else destroyNow();
+      } catch (e) {
+        console.debug("[wayland] closeClient failed; closing window directly", String(e));
+        destroyNow();
+        return;
+      }
+      // Safety net: if the guest never tears the surface down (e.g. a wedged
+      // client), close the pc window anyway after a grace period.
+      setTimeout(() => {
+        if (surfaces.has(keyOf(record.cs))) destroyNow();
+      }, 2000);
+    };
+  }
 
   events.surfaceContentUpdated = (compositorSurface, content) => {
     const record = surfaces.get(keyOf(compositorSurface));
@@ -177,12 +315,45 @@ async function boot() {
     }
   };
 
+  // app-id is a fallback title source when no human title was set.
+  events.surfaceAppIdUpdated = (compositorSurface, appId) => {
+    const record = surfaces.get(keyOf(compositorSurface));
+    if (record?.win && appId && !record.win.getAttribute("label")) {
+      record.win.setTitle(appId);
+    }
+  };
+
+  // 3b: reflect Greenfield's activation state onto pc. When Greenfield makes a
+  // guest surface active (it became the focused/raised toplevel), raise the
+  // matching cb-window so pc's active chrome + key-handler stack agree with the
+  // seat focus. Avoid re-entrancy: activateWindow only flips pc state.
+  events.surfaceActivationUpdated = (compositorSurface, active) => {
+    if (!active) return;
+    const record = surfaces.get(keyOf(compositorSurface));
+    if (record?.win && !record.win.classList.contains("active")) {
+      try {
+        activateWindow(record.win);
+      } catch (e) {
+        console.debug("[wayland] activateWindow failed", String(e));
+      }
+    }
+  };
+
+  // The guest surface went away (client exited, toplevel destroyed, or our own
+  // closeClient took effect). Tear down the pc window + drop the map entry.
+  // `destroying` is already set if this came from the × button's closeClient.
   events.surfaceDestroyed = (compositorSurface) => {
     const key = keyOf(compositorSurface);
     const record = surfaces.get(key);
     if (!record) return;
     surfaces.delete(key);
-    if (record.win) closeWindow(record.win);
+    record.destroying = true;
+    if (record.win) {
+      // Clear our close-action override first so closeWindow does its plain
+      // destroy (the guest is already gone; don't re-route through closeClient).
+      record.win._closeAction = null;
+      closeWindow(record.win);
+    }
   };
 
   // --- Phase 2 (2b): the guest wl-wire bridge --------------------------------

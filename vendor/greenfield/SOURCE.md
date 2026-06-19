@@ -10,6 +10,16 @@ in cb-windows.
 - **Source tree:** `~/Code/greenfield` (outside pc).
 - **Commit:** `5bf2e35dd295add2fa77eeba79fef1e51f6cbeec`
   ("wayland-wasm: in-browser Wayland apps on Greenfield (extended fork)").
+- **Local patch (pc Wayland Phase 4b):** `src/Shm.ts` `createPool` now clamps the
+  pool mapping to the wire-declared `size` instead of the backing fd's
+  `byteLength`. The guest virtio_wl shm fd is page-rounded LARGER than the
+  declared pool size (posix_fallocate / ftruncate round up to a page), so the
+  unclamped mapping made `data.byteLength` exceed the real pool size and a later
+  legitimate `wl_shm_pool.resize` tripped a spurious "Can't grow pool" protocol
+  error that disconnected the client (the weston-flowers render blocker). Rebuilt
+  with `tsc --noEmitOnError false` (the upstream fork's dist has pre-existing
+  SAB-vs-ArrayBuffer strict-type errors unrelated to this change) then re-bundled
+  per the command below. Apply this same patch upstream-side before any rebuild.
 - **License:** `@gfld/compositor` is AGPL-3.0-or-later; `@gfld/compositor-wasm`
   (libpixman / libxkbcommon Emscripten libs) is MIT.
 

@@ -59,7 +59,10 @@ export interface CompositorGlobals {
 // `message({ buffer, fds })`, outbound via the `onFlush` callback.
 export interface WireMessage {
   buffer: ArrayBuffer;
-  fds: Array<Uint8Array | number>;
+  // A marshalled fd is either an shm view (Uint8Array), a raw fd number, or — on
+  // the server→client path — whatever object the client's `inputOutput.mkstempMmap`
+  // returned as its `.fd` (e.g. the keymap-fd carrier the guest bridge installs).
+  fds: Array<Uint8Array | number | object>;
   bufferOffset: number;
 }
 export interface CompositorConnection {
@@ -69,6 +72,10 @@ export interface CompositorConnection {
 export interface CompositorClientLowLevel extends CompositorClient {
   connection: CompositorConnection;
   onClose?: () => Promise<void>;
+  // Per-client facilities Greenfield reads during protocol handling. Notably
+  // `userData.inputOutput.mkstempMmap(blob)` allocates server→client fds (the
+  // wl_keyboard keymap fd). The guest bridge installs one before feeding bytes.
+  userData?: { inputOutput?: unknown } & Record<string, unknown>;
 }
 export interface CompositorDisplay {
   createClient(clientId: string): CompositorClientLowLevel;

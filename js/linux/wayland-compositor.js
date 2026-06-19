@@ -49,7 +49,7 @@ let sessionPromise = null;
  * @property {CompositorSession} session
  * @property {(url: string | URL) => AppContext} launchWebApp
  * @property {() => Map<string, HTMLElement>} windows
- * @property {(clientId: number|string, buffer: Uint8Array, fds: Uint8Array[], replyTo: (reply: Uint8Array) => void) => void} feedFromGuest
+ * @property {(clientId: number|string, buffer: Uint8Array, fds: Uint8Array[], replyTo: (reply: Uint8Array, fds?: Uint8Array[]) => void) => void} feedFromGuest
  *   Phase 2 (2b): feed a guest connection's outbound wayland bytes into a
  *   Greenfield client; replies flow back via `replyTo` (→ guest IN vring).
  * @property {(x: number, y: number, key?: string) => boolean} pointerMove
@@ -378,23 +378,43 @@ async function boot() {
       return entry;
     }
     const client = session.display.createClient(key);
+    // Greenfield's server→client fd-passing facility. Several protocol events
+    // ship an fd to the client (most notably wl_keyboard.keymap, which carries
+    // the xkb keymap as a memory-backed fd). Greenfield asks the client's
+    // `userData.inputOutput.mkstempMmap(blob)` to allocate that fd; the web://
+    // path uses WebInputOutput (returns a Uint8Array as the "fd"). For a guest
+    // client the fd must become a host→guest virtio_wl vfd the client receives
+    // over SCM_RIGHTS, so we instead return a tagged carrier whose BYTES we lift
+    // out in onFlush below and ship to the worker (→ VFD_NEW + VFD_RECV). The
+    // carrier's `.fd` is the object that lands in the wire message's `fds` array.
+    client.userData = { inputOutput: makeGuestInputOutput() };
     entry = { client, replyTo };
     guestClients.set(key, entry);
     // Outbound: Greenfield → guest. onFlush hands us the queued wire messages;
-    // each carries an ArrayBuffer `buffer` written up to `bufferOffset` bytes
-    // (+ fds we don't send back to the guest yet — server→client fd passing is
-    // post-2c). Concatenate to one byte blob and ship it to the IN vring.
+    // each carries an ArrayBuffer `buffer` written up to `bufferOffset` bytes,
+    // plus a `fds` array (the fd VALUES marshalled positionally — for a guest
+    // client these are our mkstempMmap carriers). Concatenate the bytes to one
+    // blob; collect each carrier's payload bytes IN ORDER. The worker turns each
+    // payload into a host→guest vfd and delivers it alongside the reply bytes so
+    // the client receives the keymap fd over SCM_RIGHTS.
     client.connection.onFlush = (wireMessages) => {
       let total = 0;
       for (const m of wireMessages) total += m.bufferOffset ?? m.buffer.byteLength;
       const out = new Uint8Array(total);
       let off = 0;
+      /** @type {Uint8Array[]} */
+      const fdPayloads = [];
       for (const m of wireMessages) {
         const len = m.bufferOffset ?? m.buffer.byteLength;
         out.set(new Uint8Array(m.buffer, 0, len), off);
         off += len;
+        for (const fd of m.fds || []) {
+          const payload = guestFdPayload(fd);
+          if (payload) fdPayloads.push(payload);
+          else console.warn("[wayland] server→client fd is not a guest carrier; dropping", fd);
+        }
       }
-      if (out.length && entry.replyTo) entry.replyTo(out);
+      if ((out.length || fdPayloads.length) && entry.replyTo) entry.replyTo(out, fdPayloads);
     };
     client.onClose?.().then?.(() => guestClients.delete(key));
     return entry;
@@ -405,7 +425,8 @@ async function boot() {
    * @param {number|string} clientId  the guest ctx vfd_id
    * @param {Uint8Array} buffer       raw wayland wire bytes (4-byte aligned)
    * @param {Uint8Array[]} fds        shm fds as live Uint8Array views over guest mem
-   * @param {(reply: Uint8Array) => void} replyTo  sink for server→client bytes
+   * @param {(reply: Uint8Array, fds?: Uint8Array[]) => void} replyTo  sink for
+   *   server→client bytes (and any server→client fd payloads, e.g. the keymap).
    */
   function feedFromGuest(clientId, buffer, fds, replyTo) {
     const { client } = guestClientFor(clientId, replyTo);
@@ -458,6 +479,70 @@ async function boot() {
     },
   };
   return compositor;
+}
+
+// --- server→client fd passing (the keymap-fd carrier) ----------------------
+//
+// Greenfield calls `client.userData.inputOutput.mkstempMmap(blob)` to allocate a
+// memory-backed fd it then sends to the client (e.g. wl_keyboard.keymap). The
+// returned object's `.fd` is what gets marshalled into the wire message's `fds`
+// array. For a guest client we can't hand back a real fd here — the fd must
+// become a host→guest virtio_wl vfd delivered over SCM_RIGHTS. So mkstempMmap
+// returns a CARRIER tagging the blob's bytes; onFlush lifts those bytes out
+// (guestFdPayload) and the worker materializes the vfd. The carrier still
+// satisfies Greenfield's InputOutputFD shape (write/read/close) so any code that
+// touches it post-send doesn't crash, but the bytes are captured at creation.
+
+const GUEST_FD_TAG = Symbol("cb-guest-fd");
+
+/** Build the per-client InputOutput facility Greenfield needs for fd passing. */
+function makeGuestInputOutput() {
+  return {
+    async mkstempMmap(data) {
+      const bytes = new Uint8Array(await data.arrayBuffer());
+      return makeCarrier(bytes);
+    },
+    // mkfifo/wrapFD aren't exercised by the toytoolkit keymap path; provide
+    // minimal stubs so a future fd-passing event doesn't hit an undefined.
+    async mkfifo() {
+      throw new Error("[wayland] mkfifo unsupported for guest clients");
+    },
+    wrapFD(fd) {
+      if (fd instanceof Uint8Array) return makeCarrier(fd);
+      throw new Error("[wayland] wrapFD unsupported for guest clients");
+    },
+  };
+}
+
+/** A carrier that doubles as both the InputOutputFD and its own `.fd` value, so
+ *  whichever Greenfield marshals (it pushes `shmFD.fd`) we can still recognize. */
+function makeCarrier(bytes) {
+  const carrier = {
+    [GUEST_FD_TAG]: bytes,
+    async write() {},
+    async read() {
+      return new Blob([bytes]);
+    },
+    async readBlob() {
+      return new Blob([bytes]);
+    },
+    async readStream() {
+      return new Blob([bytes]).stream();
+    },
+    async close() {},
+  };
+  // `.fd` is the value marshalled into the wire `fds` array. Point it back at the
+  // carrier so guestFdPayload can lift the bytes whether Greenfield kept the
+  // carrier or its `.fd`.
+  carrier.fd = carrier;
+  return carrier;
+}
+
+/** Extract the keymap bytes from a marshalled server→client fd, or null. */
+function guestFdPayload(fd) {
+  if (fd && fd[GUEST_FD_TAG]) return fd[GUEST_FD_TAG];
+  if (fd && fd.fd && fd.fd[GUEST_FD_TAG]) return fd.fd[GUEST_FD_TAG];
+  return null;
 }
 
 /** Pad a Uint8Array up to a 4-byte boundary (wayland messages are u32-aligned;

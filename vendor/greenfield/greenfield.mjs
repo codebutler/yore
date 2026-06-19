@@ -21558,7 +21558,10 @@ var Shm = class _Shm {
     }
   }
   createPool(resource, id, fd, size) {
-    const poolMemory = fd;
+    let poolMemory = fd;
+    if (size > 0 && size < poolMemory.byteLength) {
+      poolMemory = new Uint8Array(poolMemory.buffer, poolMemory.byteOffset, size);
+    }
     const wlShmPoolResource = new WlShmPoolResource(resource.client, id, resource.version);
     const shmPool = new ShmPool(wlShmPoolResource, poolMemory);
     wlShmPoolResource.implementation = shmPool;

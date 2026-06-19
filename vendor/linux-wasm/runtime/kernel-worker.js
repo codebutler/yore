@@ -297,9 +297,33 @@ import { SharedQueues } from "./virtio/shared-queues.js";
               return null;
             }
             const len = Atomics.load(ctrl, 1) >>> 0;
+            const fdLen = ctrl.length > 2 ? Atomics.load(ctrl, 2) >>> 0 : 0;
             Atomics.store(ctrl, 0, WL_CH_IDLE);
-            if (len === 0) return null;
-            return replyBuf.slice(0, len);
+            // Decode any server→client fd payloads: [u32 fdCount][u32 len,bytes]*.
+            let replyFds = null;
+            if (fdLen >= 4 && wayland_channel.fdBytes) {
+              const fdv = new DataView(
+                wayland_channel.fdBytes.buffer,
+                wayland_channel.fdBytes.byteOffset,
+                wayland_channel.fdBytes.byteLength,
+              );
+              const count = fdv.getUint32(0, true);
+              let off = 4;
+              const out = [];
+              for (let i = 0; i < count && off + 4 <= fdLen; i++) {
+                const plen = fdv.getUint32(off, true);
+                off += 4;
+                if (off + plen > fdLen) break;
+                out.push(wayland_channel.fdBytes.slice(off, off + plen));
+                off += plen;
+              }
+              if (out.length) replyFds = out;
+            }
+            if (len === 0 && !replyFds) return null;
+            // Return a structured reply when fds are present; otherwise keep the
+            // legacy bare-Uint8Array shape (the device handles both).
+            const bytes = len ? replyBuf.slice(0, len) : new Uint8Array(0);
+            return replyFds ? { bytes, fds: replyFds } : bytes;
           },
         };
         d = new WlDevice(common);
@@ -635,6 +659,10 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         wayland_channel = {
           ctrl: new Int32Array(message.wayland_channel.ctrl),
           bytes: new Uint8Array(message.wayland_channel.bytes),
+          // Optional server→client fd-payload region (e.g. the keymap fd).
+          fdBytes: message.wayland_channel.fdBytes
+            ? new Uint8Array(message.wayland_channel.fdBytes)
+            : null,
         };
       }
 

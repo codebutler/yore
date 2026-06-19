@@ -1,0 +1,10 @@
+{
+  "packages": ["y-codemirror.next"],
+  "expects": ["yCollab", "yUndoManagerKeymap"],
+  "tsNoCheck": true,
+  "externalAlias": {
+    "yjs": "../yjs/yjs.mjs",
+    "@codemirror/state": "../codemirror/codemirror.mjs",
+    "@codemirror/view": "../codemirror/codemirror.mjs"
+  }
+}

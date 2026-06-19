@@ -103,16 +103,6 @@ export function create() {
       items: [
         { label: "New Terminal", action: openTerminal },
         { separator: true },
-        // Wayland (Phase 4a): launch a real guest Wayland GUI app. The first
-        // launch auto-starts waylandproxyd + loads Greenfield (compositor);
-        // wl-eyes' toplevel then appears as its own cb-window.
-        { label: "Wayland Eyes", icon: "px-eye", action: () => launchGuestApp("wl-eyes") },
-        {
-          label: "Weston Flowers",
-          icon: "px-paint-brush",
-          action: () => launchGuestApp("weston-flowers"),
-        },
-        { separator: true },
         { label: "Shut Down Linux", action: () => quitApp(TRAY_ID) },
       ],
     });

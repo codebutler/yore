@@ -53,16 +53,16 @@ const wlDebug =
  * @property {CompositorSession} session
  * @property {(url: string | URL) => AppContext} launchWebApp
  * @property {() => Map<string, HTMLElement>} windows
- * @property {(clientId: number|string, buffer: Uint8Array, fds: Uint8Array[], replyTo: (reply: Uint8Array, fds?: Uint8Array[]) => void) => void} feedFromGuest
- *   Phase 2 (2b): feed a guest connection's outbound wayland bytes into a
- *   Greenfield client; replies flow back via `replyTo` (→ guest IN vring).
- * @property {(fn: ((clientId: string|number, bytes: Uint8Array) => void) | null) => void} setPushIn
- *   Phase 4e: install the async server→guest IN-vring sink (the boot handle's
- *   `pushIn`). Used for events Greenfield emits OUTSIDE a guest SEND round-trip
- *   (pointer enter/motion, keyboard, frame callbacks) — those have no `replyTo`
- *   to ride, so they go straight to the IN vring + IRQ to wake the guest.
- * @property {() => void} beginGuestSend  open a synchronous SEND round-trip window.
- * @property {() => void} endGuestSend    close it (later events go async via pushIn).
+ * @property {(clientId: number|string, buffer: Uint8Array, fds: Uint8Array[]) => void} feedFromGuest
+ *   Phase 4f: feed a guest connection's outbound wayland bytes into a Greenfield
+ *   client (one-way). Any server→client response flows back asynchronously over
+ *   the IN queue via `setPushIn`'s sink.
+ * @property {(fn: ((clientId: string|number, bytes: Uint8Array, fds?: Uint8Array[]) => void) | null) => void} setPushIn
+ *   Phase 4f: install the SINGLE async server→guest IN sink (the boot handle's
+ *   `pushIn`). EVERY server→client message Greenfield emits — replies,
+ *   xdg_surface.configure, pointer/keyboard, frame callbacks, wl_buffer.release,
+ *   and server→client fds (the keymap) — goes through it to the IN vring + IRQ,
+ *   waking the guest if it's parked.
  * @property {(x: number, y: number, key?: string) => boolean} pointerMove
  *   Phase 2 (2c): forward pointer motion to a guest surface (input + repaint nudge).
  */
@@ -367,40 +367,34 @@ async function boot() {
     }
   };
 
-  // --- Phase 2 (2b): the guest wl-wire bridge --------------------------------
+  // --- the guest wl-wire bridge (Phase 4f) -----------------------------------
   //
   // The linux-wasm guest's virtio_wl device (in the kernel worker) posts a
   // client's outbound wayland bytes to the main thread via os.wayland (boot
   // option). We feed those into a Greenfield client created off the LOW-LEVEL
   // seam `session.display.createClient(id)`; the client's `connection.onFlush`
-  // gives us the compositor's reply bytes, which we hand back to the guest via
-  // the `replyTo` callback (→ os.wayland_in → IN vring). One Greenfield client
-  // per guest ctx vfd_id (the `clientId`).
+  // gives us the compositor's server→client bytes (and fds), which we deliver
+  // back to the guest asynchronously over the IN vring via `pushIn`. One
+  // Greenfield client per guest ctx vfd_id (the `clientId`).
 
-  /** clientId (string) → { client, replyTo } */
+  /** clientId (string) → { client } */
   const guestClients = new Map();
 
-  // Async server→guest IN-vring sink (the boot handle's `pushIn`), installed by
-  // kernel-service via setPushIn once the kernel is up. Greenfield emits many
-  // events OUTSIDE a guest SEND round-trip — pointer enter/motion/leave,
-  // keyboard, frame callbacks, wl_buffer.release. Those have no in-flight
-  // `replyTo` SAB slot to ride, so they must be delivered asynchronously over
-  // the IN vring (which raises the IRQ and wakes the guest if it's parked in
-  // poll()/wl_display_dispatch). `feedDepth > 0` means we're inside a
-  // synchronous feedFromGuest (a guest SEND): those replies ride `replyTo`
-  // instead so the worker's blocked SAB round-trip unblocks with them.
-  /** @type {((clientId: string|number, bytes: Uint8Array) => void) | null} */
+  // Phase 4f: the SINGLE async server→guest IN sink (the boot handle's `pushIn`),
+  // installed by kernel-service via setPushIn once the kernel is up. EVERY
+  // server→client message Greenfield emits — replies, xdg_surface.configure,
+  // pointer/keyboard, frame callbacks, wl_buffer.release, and server→client fds
+  // (the keymap) — is delivered over the IN vring (which raises the IRQ and wakes
+  // the guest if it's parked in poll()/wl_display_dispatch). No synchronous SEND
+  // window any more — that dropped events firing after its bounded drain.
+  /** @type {((clientId: string|number, bytes: Uint8Array, fds?: Uint8Array[]) => void) | null} */
   let pushIn = null;
-  let feedDepth = 0;
 
   /** Get (or lazily create) the Greenfield client for a guest connection. */
-  function guestClientFor(clientId, replyTo) {
+  function guestClientFor(clientId) {
     const key = String(clientId);
     let entry = guestClients.get(key);
-    if (entry) {
-      entry.replyTo = replyTo; // refresh the reply sink (worker may re-post)
-      return entry;
-    }
+    if (entry) return entry;
     const client = session.display.createClient(key);
     // Greenfield's server→client fd-passing facility. Several protocol events
     // ship an fd to the client (most notably wl_keyboard.keymap, which carries
@@ -409,10 +403,10 @@ async function boot() {
     // path uses WebInputOutput (returns a Uint8Array as the "fd"). For a guest
     // client the fd must become a host→guest virtio_wl vfd the client receives
     // over SCM_RIGHTS, so we instead return a tagged carrier whose BYTES we lift
-    // out in onFlush below and ship to the worker (→ VFD_NEW + VFD_RECV). The
+    // out in onFlush below and pass to pushIn (→ host VFD_NEW + VFD_RECV). The
     // carrier's `.fd` is the object that lands in the wire message's `fds` array.
     client.userData = { inputOutput: makeGuestInputOutput() };
-    entry = { client, replyTo };
+    entry = { client };
     guestClients.set(key, entry);
     // Outbound: Greenfield → guest. onFlush hands us the queued wire messages;
     // each carries an ArrayBuffer `buffer` written up to `bufferOffset` bytes,
@@ -439,26 +433,24 @@ async function boot() {
         }
       }
       if (!out.length && !fdPayloads.length) return;
-      // Inside a synchronous guest SEND (feedDepth>0): ride the `replyTo` SAB
-      // slot so the worker's blocked round-trip unblocks with these bytes
-      // (and any fds, e.g. the keymap, which only ever ship during a SEND).
-      if (feedDepth > 0 && entry.replyTo) {
-        entry.replyTo(out, fdPayloads);
-        return;
-      }
-      // Unsolicited (pointer/keyboard/frame): there's no in-flight SAB slot, so
-      // deliver over the IN vring + IRQ. These events carry no fds.
-      if (out.length && pushIn) {
+      // Phase 4f: ONE delivery path. EVERY server→client message — replies,
+      // xdg_surface.configure, pointer/keyboard, frame callbacks, wl_buffer.release,
+      // and server→client fds (the keymap, in `fdPayloads`) — goes over the IN
+      // vring + IRQ via `pushIn`, which wakes the guest if it's parked. There is no
+      // synchronous SEND window: Wayland events are async, so treating any of them
+      // as a synchronous reply (the old replyTo path) dropped events that fired
+      // after the window — notably steady-state frame callbacks (the animation
+      // stall). `pushIn` is installed once the kernel is up; before then there is
+      // no guest to deliver to, so dropping is correct (warned).
+      if (pushIn) {
         if (wlDebug)
-          console.debug(`[wayland] pushIn client=${key} ${out.length}B (async server→guest)`);
-        pushIn(key, out);
-      } else if (out.length) {
-        console.warn("[wayland] unsolicited server→client bytes but no pushIn sink; dropping");
-      }
-      if (fdPayloads.length) {
+          console.debug(
+            `[wayland] pushIn client=${key} ${out.length}B${fdPayloads.length ? ` +${fdPayloads.length}fd` : ""} (server→guest)`,
+          );
+        pushIn(key, out, fdPayloads.length ? fdPayloads : undefined);
+      } else {
         console.warn(
-          "[wayland] unsolicited server→client fds dropped (no async fd path)",
-          fdPayloads.length,
+          `[wayland] server→client (${out.length}B, ${fdPayloads.length} fd) but no pushIn sink yet; dropping`,
         );
       }
     };
@@ -467,15 +459,15 @@ async function boot() {
   }
 
   /**
-   * Feed a guest connection's outbound wayland bytes into Greenfield.
+   * Feed a guest connection's outbound wayland bytes into Greenfield. Any
+   * server→client response flows back asynchronously over the IN queue via
+   * `pushIn` (Phase 4f) — this is a one-way feed.
    * @param {number|string} clientId  the guest ctx vfd_id
    * @param {Uint8Array} buffer       raw wayland wire bytes (4-byte aligned)
    * @param {Uint8Array[]} fds        shm fds as live Uint8Array views over guest mem
-   * @param {(reply: Uint8Array, fds?: Uint8Array[]) => void} replyTo  sink for
-   *   server→client bytes (and any server→client fd payloads, e.g. the keymap).
    */
-  function feedFromGuest(clientId, buffer, fds, replyTo) {
-    const { client } = guestClientFor(clientId, replyTo);
+  function feedFromGuest(clientId, buffer, fds) {
+    const { client } = guestClientFor(clientId);
     // Greenfield reads the wire as a Uint32Array (wayland messages are u32-
     // aligned). Copy to a fresh, 4-aligned ArrayBuffer to be safe.
     const aligned = buffer.byteLength % 4 === 0 ? buffer : padTo4(buffer);
@@ -506,17 +498,6 @@ async function boot() {
     setPushIn(fn) {
       pushIn = fn;
       if (wlDebug) console.debug(`[wayland] setPushIn installed=${!!fn}`);
-    },
-    // Bracket a guest SEND round-trip. While open (feedDepth>0), server→client
-    // bytes Greenfield emits ride the synchronous `replyTo` SAB slot; the worker
-    // is blocked awaiting them. kernel-service's onOut opens this around the
-    // whole feed + deferred-flush drain (configure rides the same round-trip),
-    // then closes it so later unsolicited events go async via `pushIn`.
-    beginGuestSend() {
-      feedDepth++;
-    },
-    endGuestSend() {
-      if (feedDepth > 0) feedDepth--;
     },
     /** Forward pointer motion to a guest surface (input + nudges a repaint).
      *  Targets the first mapped surface if no key given. */

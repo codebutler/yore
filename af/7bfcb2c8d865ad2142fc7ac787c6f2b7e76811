@@ -1,0 +1,30 @@
+js/linux/kernel-service.js
+  s_2759e1f8dbb051::t_d781742cafaa73 31-33
+  s_2759e1f8dbb051::t_b80e5607ee9fa2 151-160,162,165-167,171
+  s_2759e1f8dbb051::t_1e6f4192c03c8e 179-184,186,191
+  s_2759e1f8dbb051::t_ca12230c635c34 146-149
+js/linux/wayland-compositor.js
+  s_2759e1f8dbb051::t_c4a7fbec6b28ce 56-65
+  s_2759e1f8dbb051::t_f25365e27488a0 380,383-390,394,397
+  s_2759e1f8dbb051::t_1f13cb640d3965 436-445,450-451,453
+  s_2759e1f8dbb051::t_01f0797a6f4050 462-464,469-470
+  s_2759e1f8dbb051::t_72f22a3c2bcba1 406,409
+  s_2759e1f8dbb051::t_f6c2126fe203bf 370,376-378
+  s_2759e1f8dbb051::t_e9f254aed1eec8 447-449
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "af7bfcb2c8d865ad2142fc7ac787c6f2b7e76811",
+  "prompts": {},
+  "sessions": {
+    "s_2759e1f8dbb051": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8228b50b-0db4-4cce-bcbf-adbba2856d3b",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

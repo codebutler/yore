@@ -107,6 +107,11 @@ export function create() {
         // launch auto-starts waylandproxyd + loads Greenfield (compositor);
         // wl-eyes' toplevel then appears as its own cb-window.
         { label: "Wayland Eyes", icon: "px-eye", action: () => launchGuestApp("wl-eyes") },
+        {
+          label: "Weston Flowers",
+          icon: "px-paint-brush",
+          action: () => launchGuestApp("weston-flowers"),
+        },
         { separator: true },
         { label: "Shut Down Linux", action: () => quitApp(TRAY_ID) },
       ],

@@ -94,3 +94,5 @@ real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
 `shoot-newtab-menu.mjs`).
 
 <!-- runtime-sync --> Engine synced from nix-wasm@26e2063 on 2026-06-18.
+
+<!-- initramfs-sync --> `initramfs.cpio.gz` re-vendored from nix-wasm@35c6314 on 2026-06-19 (adds `/bin/weston-flowers` — the real upstream weston demo, cairo toytoolkit, Phase 4b). Kernel + store closure unchanged (weston-flowers links cairo/pixman/wayland statically into the binary; no new store paths).

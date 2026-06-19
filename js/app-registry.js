@@ -121,6 +121,7 @@ import { manifest as internalsManifest } from "./apps/internals/manifest.js";
 import { manifest as terminalManifest } from "./apps/terminal/manifest.js";
 import { manifest as linuxManifest } from "./apps/linux/manifest.js";
 import { manifest as wlEyesManifest } from "./apps/wl-eyes/manifest.js";
+import { manifest as westonFlowersManifest } from "./apps/weston-flowers/manifest.js";
 import { manifest as serverManifest } from "./apps/server/manifest.js";
 import { manifest as glyphsManifest } from "./apps/glyphs/manifest.js";
 import { manifest as settingsScreensaverManifest } from "./apps/settings-screensaver/manifest.js";
@@ -213,6 +214,7 @@ export const APPS = {
   terminal: terminalManifest,
   linux: linuxManifest,
   "wl-eyes": wlEyesManifest,
+  "weston-flowers": westonFlowersManifest,
   server: serverManifest,
   glyphs: glyphsManifest,
   "settings-screensaver": settingsScreensaverManifest,

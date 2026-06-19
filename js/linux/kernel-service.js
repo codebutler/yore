@@ -56,6 +56,14 @@ export function createKernelService(opts = {}) {
   // below). Pre-warmed at boot; stays null until the ~12MB compositor loads.
   /** @type {import('./wayland-compositor.js').WaylandCompositor | null} */
   let compositorReady = null;
+  // Wayland (Phase 4a): a dedicated hvc console reserved for the Wayland control
+  // shell — waylandproxyd runs here, and `launchGuestApp` writes its client
+  // commands here too. Reserved out of the user terminal pool (the LAST console
+  // index) so `openConsole()` never hands a Terminal window the proxy's shell.
+  // Allocated lazily on first ensureWaylandProxy(); -1 = not yet reserved.
+  let wlConsoleVt = -1;
+  /** @type {Promise<void> | null} idempotent waylandproxyd-startup, per boot. */
+  let wlProxyPromise = null;
   let nextConsole = 0;
   /** @type {number[]} freed console indices, reused before allocating new ones */
   const freeList = [];
@@ -115,11 +123,20 @@ export function createKernelService(opts = {}) {
     return handle != null;
   }
 
-  /** Whether a free hvc console is available. Lets the app avoid opening a dead
-   *  window once all consoles are in use. (Not booted yet → console 0 is free.) */
+  /** How many hvc consoles user Terminal windows may bind — every console
+   *  EXCEPT the one reserved for the Wayland control shell (the last index).
+   *  Reserving it unconditionally (whether or not Wayland is in use yet) keeps a
+   *  stable console layout: Terminal always gets 0..N-2, Wayland always N-1. */
+  function userConsoleCount() {
+    return handle ? Math.max(1, handle.consoleCount - 1) : 1;
+  }
+
+  /** Whether a free hvc console is available for a Terminal window. Lets the app
+   *  avoid opening a dead window once all user consoles are in use. (Not booted
+   *  yet → console 0 is free.) */
   function hasFreeConsole() {
     if (!handle) return true;
-    return freeList.length > 0 || nextConsole < handle.consoleCount;
+    return freeList.length > 0 || nextConsole < userConsoleCount();
   }
 
   function ensureBooted() {
@@ -207,8 +224,8 @@ export function createKernelService(opts = {}) {
     const h = await ensureBooted();
     let vt;
     if (freeList.length) vt = /** @type {number} */ (freeList.pop());
-    else if (nextConsole < h.consoleCount) vt = nextConsole++;
-    else throw new Error(`Linux: all ${h.consoleCount} terminals are already open`);
+    else if (nextConsole < userConsoleCount()) vt = nextConsole++;
+    else throw new Error(`Linux: all ${userConsoleCount()} terminals are already open`);
 
     const session = makeConsoleSession(h.console(vt), {
       // Closing a window frees its console for reuse; the kernel stays running.
@@ -229,6 +246,64 @@ export function createKernelService(opts = {}) {
     return session;
   }
 
+  // --- Wayland (Phase 4a): auto-start the proxy + launch guest GUI apps -------
+  //
+  // M1: start `waylandproxyd` ONCE per boot on the reserved control console
+  // (hvc{N-1}, kept out of the Terminal pool by userConsoleCount). The guest's
+  // autologin shell already runs on that console (inittab), so we just drive it:
+  // export the Wayland env, then launch the proxy in the background. Idempotent —
+  // `wlProxyPromise` caches the in-flight/finished startup; relaunching the Linux
+  // app builds a fresh service (and on a fresh boot wlProxyPromise is null again).
+  //
+  // The compositor is pre-warmed at boot (ensureBooted); the proxy's first OUT
+  // round-trip needs it resolved, so we await it before returning.
+  function ensureWaylandProxy() {
+    if (wlProxyPromise) return wlProxyPromise;
+    wlProxyPromise = (async () => {
+      const h = await ensureBooted();
+      // Reserve the control console (last index) on first use.
+      if (wlConsoleVt < 0) wlConsoleVt = h.consoleCount - 1;
+      const c = h.console(wlConsoleVt);
+      // Greenfield (~12MB) must be loaded before the proxy speaks Wayland; the
+      // boot pre-warm started it, so await the resolved instance here.
+      if (!compositorReady) {
+        try {
+          compositorReady = await getWaylandCompositor();
+        } catch (e) {
+          console.error("[linux] Greenfield load failed; Wayland apps unavailable", e);
+          throw e;
+        }
+      }
+      // Drive the control shell: env + background proxy. WAYLAND_DISPLAY/
+      // XDG_RUNTIME_DIR are what stock libwayland clients read; the proxy serves
+      // $XDG_RUNTIME_DIR/wayland-0. `2>/dev/null` keeps the control console quiet.
+      c.write("export XDG_RUNTIME_DIR=/tmp\n");
+      c.write("export WAYLAND_DISPLAY=wayland-0\n");
+      c.write("waylandproxyd >/var/log/waylandproxyd.log 2>&1 &\n");
+      // Give the proxy a beat to bind wayland-0 before any client connects.
+      await new Promise((r) => setTimeout(r, 1000));
+    })().catch((e) => {
+      // Reset so a later attempt can retry (e.g. transient compositor load fail).
+      wlProxyPromise = null;
+      throw e;
+    });
+    return wlProxyPromise;
+  }
+
+  /**
+   * M2: launch a guest Wayland GUI app from the pc UI. Ensures the proxy is up,
+   * then runs the client in the background on the control console — its toplevel
+   * surfaces appear as cb-windows (the compositor maps them). The app inherits
+   * the Wayland env exported by ensureWaylandProxy on that same shell.
+   * @param {string} cmd  guest command line, e.g. "wl-eyes" (already on PATH).
+   */
+  async function launchGuestApp(cmd) {
+    await ensureWaylandProxy();
+    const h = handle;
+    if (!h) throw new Error("Linux: kernel not booted");
+    h.console(wlConsoleVt).write(`${cmd} &\n`);
+  }
+
   /** Tear the kernel down (Shut Down): stop the 9P server + drop all state.
    *  Tabs still attached to a console get a final "[Linux has shut down]"
    *  notice (hangup) — the windows are the Terminal app's, so they stay open. */
@@ -242,11 +317,23 @@ export function createKernelService(opts = {}) {
     bootPromise = null;
     nextConsole = 0;
     freeList.length = 0;
+    wlConsoleVt = -1;
+    wlProxyPromise = null;
+    compositorReady = null;
     if (activity) {
       activity = null;
       emitActivity();
     }
   }
 
-  return { ensureBooted, openConsole, shutdown, isBooted, hasFreeConsole, onActivity };
+  return {
+    ensureBooted,
+    openConsole,
+    shutdown,
+    isBooted,
+    hasFreeConsole,
+    onActivity,
+    ensureWaylandProxy,
+    launchGuestApp,
+  };
 }

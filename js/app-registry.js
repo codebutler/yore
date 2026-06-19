@@ -120,6 +120,7 @@ import { manifest as cardsManifest } from "./apps/cards/manifest.js";
 import { manifest as internalsManifest } from "./apps/internals/manifest.js";
 import { manifest as terminalManifest } from "./apps/terminal/manifest.js";
 import { manifest as linuxManifest } from "./apps/linux/manifest.js";
+import { manifest as wlEyesManifest } from "./apps/wl-eyes/manifest.js";
 import { manifest as serverManifest } from "./apps/server/manifest.js";
 import { manifest as glyphsManifest } from "./apps/glyphs/manifest.js";
 import { manifest as settingsScreensaverManifest } from "./apps/settings-screensaver/manifest.js";
@@ -211,6 +212,7 @@ export const APPS = {
   internals: internalsManifest,
   terminal: terminalManifest,
   linux: linuxManifest,
+  "wl-eyes": wlEyesManifest,
   server: serverManifest,
   glyphs: glyphsManifest,
   "settings-screensaver": settingsScreensaverManifest,

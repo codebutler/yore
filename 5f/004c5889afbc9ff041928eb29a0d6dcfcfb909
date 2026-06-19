@@ -1,0 +1,34 @@
+js/linux/wayland-compositor.js
+  s_2759e1f8dbb051::t_aafc5ba84da813 506-516
+  s_2759e1f8dbb051::t_4aa94dd77ef6e3 42-45
+  s_2759e1f8dbb051::t_a64d10ff5098e0 59-63
+  s_2759e1f8dbb051::t_06d4f2f76b1069 64-65
+  s_2759e1f8dbb051::t_c42a82b581a49d 383-395
+  s_2759e1f8dbb051::t_c36869341a7eab 441-451,453-459
+  s_2759e1f8dbb051::t_f930e225513f0e 452
+js/linux/kernel-service.js
+  s_2759e1f8dbb051::t_02d2bea55bb42c 193-197
+  s_2759e1f8dbb051::t_34718b20112873 213-214,220-224,226-230,232-235
+  s_2759e1f8dbb051::t_1d500458084a29 225,231
+.screenshots/wayland-phase2/4e-cursor-tracking.md
+  s_2759e1f8dbb051::t_8a40e615e16d05 1-71
+scripts/wl-eyes-cursor-diag.mjs
+  s_2759e1f8dbb051::t_75182f3b5fffb7 164-166,170
+  s_2759e1f8dbb051::t_4c30f3559b5b1c 1-163,167-169,171-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "5f004c5889afbc9ff041928eb29a0d6dcfcfb909",
+  "prompts": {},
+  "sessions": {
+    "s_2759e1f8dbb051": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8228b50b-0db4-4cce-bcbf-adbba2856d3b",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

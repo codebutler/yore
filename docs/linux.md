@@ -8,7 +8,11 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-18 (the JS runtime engine extracted to nix-wasm's
+> **Last updated:** 2026-06-20 (re-vendored `store.json` from nix-wasm@27fdd56
+> so the interactive `/bin/sh` ash has busybox lineedit — tab completion,
+> arrow-key editing, history, reverse-search — which the prior store closure was
+> built without; see `vendor/linux-wasm/SOURCE.md` `<!-- store-sync -->`.
+> Earlier, 2026-06-18: the JS runtime engine extracted to nix-wasm's
 > `runtime/` package and vendored into pc at `vendor/linux-wasm/runtime/`; pc's
 > own `js/linux/` is now thin glue — `kernel-service.js` + `ctl-mount.js` only.
 > The linux-wasm build moved to the separate

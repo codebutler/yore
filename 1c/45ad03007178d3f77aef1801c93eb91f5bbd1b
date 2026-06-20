@@ -1,0 +1,23 @@
+js/linux/wayland-compositor.js
+  s_2759e1f8dbb051::t_a72ba604188ef2 524-525
+  s_2759e1f8dbb051::t_af67f3b714d35b 507-523,526-535,539
+  s_2759e1f8dbb051::t_027dfa055f1d50 56-59
+js/linux/kernel-service.js
+  s_2759e1f8dbb051::t_90b1a4cf7f9c99 176-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "1c45ad03007178d3f77aef1801c93eb91f5bbd1b",
+  "prompts": {},
+  "sessions": {
+    "s_2759e1f8dbb051": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8228b50b-0db4-4cce-bcbf-adbba2856d3b",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

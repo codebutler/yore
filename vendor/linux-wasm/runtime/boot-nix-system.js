@@ -19,8 +19,9 @@ import { createNixCacheExport } from "./nix-cache.js";
  *   cmdline?: string,
  *   onLog?: (text: string) => void,
  *   nix?: boolean,                    // default true; false → busybox-only, no /nix
+ *   wayland?: { sendOut: (clientId:number, buffer:Uint8Array, fds:Uint8Array[])=>void },  // Phase 4f: worker→main Greenfield bridge (fire-and-forget)
  * }} opts
- * @returns {Promise<ReturnType<import('./boot.js').bootLinux>>}
+ * @returns {ReturnType<import('./boot.js').bootLinux>}
  */
 export async function bootNixSystem(opts) {
   const base = new URL(
@@ -38,6 +39,7 @@ export async function bootNixSystem(opts) {
     cmdline: opts.cmdline,
     onLog: opts.onLog,
     onModuleCached: opts.onModuleCached,
+    wayland: opts.wayland,
     nixStore: useNix
       ? await createNixClosureStore(u("store.json"), { onProgress: opts.onDownload })
       : undefined,

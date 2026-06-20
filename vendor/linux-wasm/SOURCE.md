@@ -93,4 +93,13 @@ real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
 `scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
 `shoot-newtab-menu.mjs`).
 
-<!-- runtime-sync --> Engine synced from nix-wasm@74736f9 on 2026-06-18.
+<!-- runtime-sync --> Engine synced from nix-wasm@3ccf259 on 2026-06-19.
+
+> Local-ahead (Phase 4e, 2026-06-19): `boot.js` (expose `pushIn` on the handle —
+> surfaces `os.wayland_push_in` for async server→guest events) and `kernel-worker.js`
+> (gated `wayland_in RX` log + corrected KNOWN-LIMITATION comment on the idle-worker
+> scheduler) carry pc-local edits mirrored into `~/Code/nix-wasm/runtime/` but not yet
+> committed/synced upstream. Re-sync once nix-wasm lands them. The fd-payload SAB
+> extension noted earlier is also still ahead of nix-wasm@26e2063.
+
+<!-- initramfs-sync --> `initramfs.cpio.gz` re-vendored from nix-wasm@4a797b2 on 2026-06-19 (adds WAYLAND_DISPLAY + XDG_RUNTIME_DIR to /etc/profile — silent env for every login shell; Phase 4d env fix). Kernel + store closure unchanged.

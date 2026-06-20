@@ -19,6 +19,7 @@
 // CONSOLE so no boot/prompt bytes are lost.
 
 import { linux } from "./kernel-host.js";
+import { makeSharedQueues } from "./virtio/shared-queues.js";
 import { Ring } from "./ninep/ring.js";
 import { createNinePServer } from "./ninep/server.js";
 import { createNinePTransport } from "./ninep/transport.js";
@@ -62,10 +63,12 @@ const dec = new TextDecoder();
  *   nixStore?: any,                   // a read-only /nix store VFS (createNixClosureStore); registered as the `nix` 9P export — carries the whole userspace + toolchain closure
  *   nixCache?: any,                   // a read-only Nix binary cache VFS (createNixCacheExport); registered as the `nixcache` 9P export, mounted at /nix-cache so in-guest nix substitutes from it (#141)
  *   onModuleCached?: () => void,      // fires when a streamed user binary finishes compiling + caching host-side — lets the UI close a "loading <tool>…" indicator (#141)
+ *   wayland?: { sendOut: (clientId: number, buffer: Uint8Array, fds: Uint8Array[]) => void },  // Phase 4f: worker→main Greenfield bridge (fire-and-forget)
  * }} opts
  * @returns {Promise<{
  *   consoleCount: number,
  *   console(vtermno: number): { write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, reset(): void },
+ *   pushIn(clientId: number, bytes: Uint8Array, fds?: Uint8Array[]): void,
  *   kill(): void,
  * }>}
  */
@@ -128,6 +131,24 @@ export async function bootLinux(opts) {
   });
   transport.run(); // Atomics.waitAsync server loop; self-driving, resolves on stop()
 
+  // Wayland Phase 1 (1b): cross-worker virtio queue-layout store (SAB), threaded
+  // into every task worker so a queue set up on the boot worker is serviceable
+  // from a userspace task worker (same model as the 9P ring).
+  const virtioQueues = makeSharedQueues();
+
+  // Wayland Phase 4f: the caller's compositor bridge, passed straight through. A
+  // guest VFD_SEND's bytes are posted out FIRE-AND-FORGET (kernel-host calls
+  // `wayland.sendOut(clientId, buffer, fds)`); the host feeds them to Greenfield
+  // and the server→client response — replies, configure, pointer/keyboard, frame
+  // callbacks, the keymap fd — returns ASYNCHRONOUSLY over the IN queue via
+  // `os.wayland_push_in`. There is no SAB reply channel: Wayland events are async
+  // (the client never blocks on its own request), and the self-wake IN path can
+  // wake a parked guest, so the old synchronous round-trip is gone (it dropped
+  // steady-state frame callbacks — see wl-device.js / kernel-worker.js).
+  /** @type {{ sendOut?: (clientId:number, buffer:Uint8Array, fds:Uint8Array[])=>void } | undefined} */
+  const wayland = opts.wayland;
+  let waylandPushIn = null; // os.wayland_push_in: the single async host→guest path
+
   const workerUrl = new URL("./kernel-worker.js", import.meta.url);
   const os = await linux({
     worker_url: workerUrl,
@@ -138,8 +159,14 @@ export async function bootLinux(opts) {
     log: onLog,
     console_write: emit,
     ninep_ring: ring.buffer,
+    virtio_queues: virtioQueues,
+    wayland,
     on_module_cached: opts.onModuleCached, // fires when a streamed binary finishes compiling+caching
   });
+
+  // Now that the boot worker exists, wire the async IN sink so the compositor
+  // bridge can deliver server→client messages (incl fds) to the guest.
+  if (wayland) waylandPushIn = os.wayland_push_in;
 
   let alive = true;
   return {
@@ -176,6 +203,21 @@ export async function bootLinux(opts) {
           backlog.set(vt, []);
         },
       };
+    },
+
+    /**
+     * Deliver a server→client wayland message to the guest — the SINGLE async
+     * host→guest path (Phase 4f). The compositor calls this for EVERY event
+     * Greenfield emits: replies, xdg_surface.configure, pointer/keyboard, frame
+     * callbacks, wl_buffer.release, and server→client fds (the keymap). The bytes
+     * (+ any fds) go onto the IN vring and raise the IRQ, waking the guest if it
+     * is parked in poll()/dispatch. No-op if the wayland bridge is not wired.
+     * @param {number} clientId guest ctx vfd_id
+     * @param {Uint8Array} bytes wire bytes
+     * @param {Uint8Array[]} [fds] server→client fd payloads (keymap)
+     */
+    pushIn(clientId, bytes, fds) {
+      waylandPushIn?.(clientId, bytes, fds);
     },
 
     /** Stop the 9P server loop. (Worker teardown is the caller's concern.) */

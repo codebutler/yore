@@ -9,6 +9,9 @@
 // import wired to our SAB 9P ring. See vendor/linux-wasm/SOURCE.md.
 import { Ring } from "./ninep/ring.js";
 import { makeWasm9pRequest } from "./ninep/host-call.js";
+import { EchoDevice } from "./virtio/echo-device.js";
+import { WlDevice } from "./virtio/wl-device.js";
+import { SharedQueues } from "./virtio/shared-queues.js";
 
 (function (console) {
   let port = self;
@@ -198,6 +201,102 @@ import { makeWasm9pRequest } from "./ninep/host-call.js";
 
   /// 9P host-call (ticket #74), set up in init() if a ring SAB was provided.
   let ninep_request = null;
+
+  /// Wayland Phase 1 (1b): cross-worker virtio queue-layout store (SAB),
+  /// attached in init(). Shared so a queue set up on the boot worker is
+  /// serviceable from a userspace task worker.
+  let virtio_queues = null;
+
+  /// Wayland Phase 1 (1a/1b): the JS virtio device models for the `virtio_wasm`
+  /// transport, keyed by the host device index `dev` the guest passes in every
+  /// import call. Lazily built on first use because they need the guest's
+  /// raise_interrupt export (only available once vmlinux_instance exists; the
+  /// kick comes from the CPU-0 worker, which holds the same shared `memory`).
+  /// The transport assigns dev=0 to virtio_wl and dev=1 to the echo self-test,
+  /// with irq = VIRTIO_WASM_IRQ_BASE(8) + dev (see drivers/virtio/virtio_wasm.c).
+  ///
+  /// CPU-0 RULE (1a finding, now owned by VirtioWasmDevice): pc boots maxcpus=1,
+  /// so CPU 0 is the only online CPU; the kernel's nominal IRQ_CPU=1 idle loop
+  /// never runs (raise_interrupt(1,…) sets a bit nobody reads). Every device
+  /// derives its interrupt-target CPU from the online mask (default {0}) — when
+  /// a task blocks (wait_for_completion), CPU 0's idle task runs arch_cpu_idle(),
+  /// memory.atomic.wait64's on raised_irqs[0], and dispatches on wake.
+  const VIRTIO_WASM_IRQ_BASE = 8;
+  const VW_DEV_WL = 0;
+  const VW_DEV_ECHO = 1;
+
+  /** @type {Map<number, import("./virtio/device.js").VirtioWasmDevice>} */
+  const virtio_devices = new Map();
+  const get_virtio_device = (dev) => {
+    const id = dev >>> 0;
+    let d = virtio_devices.get(id);
+    if (!d && vmlinux_instance && virtio_queues) {
+      const common = {
+        dev: id,
+        irq: VIRTIO_WASM_IRQ_BASE + id,
+        memory,
+        raiseInterrupt: (cpu, irq) => vmlinux_instance.exports.raise_interrupt(cpu, irq),
+        onlineCpus: [0], // maxcpus=1
+        sharedQueues: virtio_queues,
+        log: (m) => log(m),
+      };
+      if (id === VW_DEV_WL) {
+        // Wayland Phase 4f: the virtio_wl device runs in THIS worker, but the
+        // Greenfield compositor is on the MAIN thread. A guest VFD_SEND's wayland
+        // bytes are posted OUT to the host FIRE-AND-FORGET; the guest's SEND
+        // completes on the synchronous OUT ack the device writes back. The
+        // compositor's server→client response (replies, configure, pointer/keyboard
+        // events, frame callbacks, keymap fd) arrives LATER, asynchronously, over
+        // the IN queue — the MAIN thread injects it directly (host-side WlDevice +
+        // raised_irqs self-wake), so this worker never blocks and there is NO SAB
+        // reply channel. This replaced the 2b/2c synchronous SAB round-trip, whose
+        // bounded deferred-flush window dropped steady-state frame callbacks (they
+        // fired after the window and were written to a closed reply slot), stalling
+        // animation. Wayland events are inherently async, so a synchronous "reply
+        // to this SEND" was the wrong model. Single producer per direction: worker
+        // owns OUT, host owns IN.
+        common.waylandBridge = {
+          sendOut: (clientId, data, fds) => {
+            const fdViews = fds.map((v) => ({ byteOffset: v.byteOffset, length: v.byteLength }));
+            port.postMessage({
+              method: "wayland_out",
+              dev: id,
+              clientId: clientId >>> 0,
+              buffer: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
+              fds: fdViews,
+            });
+          },
+          // The guest refilled the IN avail ring; the host owns IN delivery, so
+          // tell it to flush anything it deferred for lack of a free inbuf.
+          onInRefill: () => port.postMessage({ method: "wayland_in_refill", dev: id }),
+        };
+        d = new WlDevice(common);
+        // Wayland (idle wake): hand the main thread the address of raised_irqs[0]
+        // so it can deliver an unsolicited server→client event to a FULLY IDLE
+        // guest by replicating raise_interrupt() (OR irq bit + memory.atomic.notify
+        // on this word) directly on shared memory — the parked idle Worker can't
+        // run JS to service an async `wayland_in` postMessage (the 4e finding).
+        // per_cpu_ptr(&raised_irqs, 0) is fixed after per-cpu init; publish once.
+        // CPU 0 is the sole online CPU under maxcpus=1, so cpu 0 is the wait64 target.
+        try {
+          const fn = vmlinux_instance.exports.wasm_raised_irqs_ptr;
+          if (typeof fn === "function") {
+            port.postMessage({ method: "wayland_irq_addr", addr: Number(fn(0)) >>> 0 });
+          } else {
+            log("[virtio-wl] wasm_raised_irqs_ptr export missing (stale vmlinux?) — idle wake off");
+          }
+        } catch (e) {
+          log("[virtio-wl] wasm_raised_irqs_ptr failed: " + e);
+        }
+      } else if (id === VW_DEV_ECHO) d = new EchoDevice(common);
+      else {
+        log(`[virtio] import for unknown device index ${id}`);
+        return null;
+      }
+      virtio_devices.set(id, d);
+    }
+    return d;
+  };
 
   /// Per-console window size (SAB), polled by wasm_driver_hvc_winsize. ticket #74.
   let winsizes = null;
@@ -443,6 +542,38 @@ import { makeWasm9pRequest } from "./ninep/host-call.js";
     // window size, packed (rows<<16)|cols (0 = unset), read straight from the
     // shared winsize array the main thread writes via set_winsize.
     wasm_driver_hvc_winsize: (vtermno) => (winsizes ? Atomics.load(winsizes, vtermno | 0) : 0),
+
+    // Wayland Phase 1 (1a/1b): the `virtio_wasm` transport's host imports. Every
+    // call leads with the host device index `dev`. setup_queue hands us a vq's
+    // split-vring byte offsets (nommu identity phys) so the device indexes
+    // `memory.buffer` directly; notify is the guest->host kick. The device
+    // services the queue synchronously here, then raise_interrupt(0, irq)
+    // delivers the used-buffer interrupt. get_features/config_read/config_write/
+    // reset back the transport's virtio_config_ops with real host state.
+    wasm_virtio_setup_queue: (dev, q, desc, avail, used, num) => {
+      const d = get_virtio_device(dev);
+      if (d) d.setupQueue(q, desc, avail, used, num);
+    },
+    wasm_virtio_notify: (dev, q) => {
+      const d = get_virtio_device(dev);
+      if (d) d.onNotify(q);
+    },
+    wasm_virtio_get_features: (dev) => {
+      const d = get_virtio_device(dev);
+      return d ? d.getFeatures() : 0n;
+    },
+    wasm_virtio_config_read: (dev, off, buf, len) => {
+      const d = get_virtio_device(dev);
+      if (d) d.configRead(Number(off), d.memView(buf, len));
+    },
+    wasm_virtio_config_write: (dev, off, buf, len) => {
+      const d = get_virtio_device(dev);
+      if (d) d.configWrite(Number(off), d.memView(buf, len));
+    },
+    wasm_virtio_reset: (dev) => {
+      const d = get_virtio_device(dev);
+      if (d) d.reset();
+    },
   };
 
   /// Callbacks from the main thread.
@@ -478,6 +609,10 @@ import { makeWasm9pRequest } from "./ninep/host-call.js";
       }
       if (message.winsize_buf) {
         winsizes = new Int32Array(message.winsize_buf);
+      }
+      // Wayland Phase 1 (1b): attach the shared virtio queue-layout store.
+      if (message.virtio_queues) {
+        virtio_queues = new SharedQueues(message.virtio_queues);
       }
 
       if (message.user_executable) {
@@ -843,6 +978,16 @@ import { makeWasm9pRequest } from "./ninep/host-call.js";
       // and exex() can trap us, in which case we have to circle back to loading new user code and executing it agian.
       vmlinux_setup().then(vmlinux_run).catch(wasm_error).then(user_executable_chain);
     },
+    // Wayland Phase 4f: there is intentionally NO `wayland_in` handler here. ALL
+    // server→client events — replies, xdg_surface.configure, pointer/keyboard,
+    // frame callbacks, the keymap fd — are injected DIRECTLY by the main thread
+    // (kernel-host wayland_push_in → host WlDevice over the shared queue SAB),
+    // which wakes the parked idle CPU by replicating raise_interrupt() on
+    // raised_irqs[0]. The worker only services OUT (it writes each SEND's
+    // synchronous ack); IN is the host's. This unifies the two old paths (the
+    // synchronous SAB reply + the async wayland_in postMessage) onto one async
+    // route, fixing both the cursor-not-tracking bug (4e) and the lost steady-state
+    // frame callbacks (4f). The worker forwards VQ_IN refills via wayland_in_refill.
   };
 
   self.onmessage = (message_event) => {

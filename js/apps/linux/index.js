@@ -126,6 +126,21 @@ export function create() {
     return loadAppModule("terminal").then((terminal) => terminal.openWith({ shell: "linux" }));
   }
 
+  // Published intent (Phase 4a): launch a guest Wayland GUI app. Boots the kernel
+  // on demand, auto-starts waylandproxyd (idempotent) + loads Greenfield, then
+  // runs the client in the guest — its toplevels surface as cb-windows that the
+  // host compositor maps. The tray "Wayland Eyes" item and any future launcher
+  // entry route here; surfaces a toast on failure (boot/compositor errors).
+  async function launchGuestApp(cmd) {
+    ensureTray();
+    try {
+      await kernel.launchGuestApp(cmd);
+    } catch (e) {
+      console.error("[linux] launchGuestApp failed", e);
+      notify(`Couldn't launch "${cmd}" — ${e?.message || e}`, { title: "Linux" });
+    }
+  }
+
   // No windows of our own: every launch opens a fresh Linux-shell terminal
   // (matching Terminal's own new-window-per-launch behavior).
   const isVisible = () => false;
@@ -142,5 +157,5 @@ export function create() {
     tray.remove(TRAY_ID);
   }
 
-  return { show, hide, isVisible, onQuit, openConsole };
+  return { show, hide, isVisible, onQuit, openConsole, launchGuestApp };
 }

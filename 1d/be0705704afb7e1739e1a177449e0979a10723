@@ -1,0 +1,23 @@
+js/apps/terminal/index.js
+  s_87398fb56b87fb::t_23f7c26760c832 341
+js/audio.js
+  s_87398fb56b87fb::t_967e84948eefb0 85-94,110-122
+  s_87398fb56b87fb::t_0c546ac82dfdee 95-101
+  s_87398fb56b87fb::t_bee3ee7c2919b8 107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "1dbe0705704afb7e1739e1a177449e0979a10723",
+  "prompts": {},
+  "sessions": {
+    "s_87398fb56b87fb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c5adb66f-828d-43a8-98e0-0c8a607a8a6c",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

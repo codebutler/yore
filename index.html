@@ -10,6 +10,68 @@
      the headers are already present (dev-server.py). Must be at the site root
      for SW scope. See vendor/coi-serviceworker/ + issue #72. -->
 <script src="coi-serviceworker.js"></script>
+<!-- Cursor URLs — base-prefixed ABSOLUTE so they resolve under any deploy
+     base. css/cursors.css defines the --cursor-* custom props with RELATIVE
+     url('../img/…') values; when consumed via var(--cursor-*) (notably through
+     adoptedStyleSheets into a shadow root) the relative URL resolves against the
+     DOCUMENT base, so on /pc/pr-preview/pr-N/ the "../img" drops the pr-N
+     segment → 404 → native-keyword fallback (issue #29). Redefining each prop
+     here with an absolute url("<base>img/…") removes the relative-resolution
+     quirk entirely. Must run before cursors.css is relied on — this does. -->
+<script>
+  (function () {
+    var base = location.pathname.replace(/[^/]*$/, "");
+    var cur = base + "img/cursors/pixelarticons/svg-cursor/";
+    var cv = document.createElement("style");
+    cv.textContent =
+      ":root {" +
+      '--cursor-default: url("' + cur + 'default.svg") 4 3, default;' +
+      '--cursor-pointer: url("' + cur + 'pointer.svg") 8 3, pointer;' +
+      '--cursor-text: url("' + cur + 'text.svg") 10 10, text;' +
+      '--cursor-crosshair: url("' + cur + 'crosshair.svg") 10 10, crosshair;' +
+      '--cursor-move: url("' + cur + 'move.svg") 10 10, move;' +
+      '--cursor-not-allowed: url("' + cur + 'not-allowed.svg") 10 10, not-allowed;' +
+      '--cursor-wait: url("' + cur + 'wait.svg") 10 10, wait;' +
+      '--cursor-progress: url("' + cur + 'wait.svg") 10 10, progress;' +
+      '--cursor-help: url("' + cur + 'help.svg") 4 3, help;' +
+      '--cursor-copy: url("' + cur + 'copy.svg") 4 3, copy;' +
+      '--cursor-cell: url("' + cur + 'default-alt.svg") 4 3, cell;' +
+      '--cursor-grab: url("' + cur + 'grab.svg") 10 10, grab;' +
+      '--cursor-grabbing: url("' + cur + 'grabbing.svg") 10 10, grabbing;' +
+      '--cursor-zoom-in: url("' + cur + 'zoom-in.svg") 8 8, zoom-in;' +
+      '--cursor-zoom-out: url("' + cur + 'zoom-out.svg") 8 8, zoom-out;' +
+      '--cursor-col-resize: url("' + cur + 'col-resize.svg") 10 10, col-resize;' +
+      '--cursor-row-resize: url("' + cur + 'row-resize.svg") 10 10, row-resize;' +
+      '--cursor-ew-resize: url("' + cur + 'ew-resize.svg") 10 10, ew-resize;' +
+      '--cursor-ns-resize: url("' + cur + 'ns-resize.svg") 10 10, ns-resize;' +
+      '--cursor-nesw-resize: url("' + cur + 'nesw-resize.svg") 10 10, nesw-resize;' +
+      '--cursor-nwse-resize: url("' + cur + 'nwse-resize.svg") 10 10, nwse-resize;' +
+      '--cursor-n-resize: url("' + cur + 'n-resize.svg") 10 10, n-resize;' +
+      '--cursor-s-resize: url("' + cur + 's-resize.svg") 10 10, s-resize;' +
+      '--cursor-e-resize: url("' + cur + 'e-resize.svg") 10 10, e-resize;' +
+      '--cursor-w-resize: url("' + cur + 'w-resize.svg") 10 10, w-resize;' +
+      '--cursor-ne-resize: url("' + cur + 'ne-resize.svg") 10 10, ne-resize;' +
+      '--cursor-nw-resize: url("' + cur + 'nw-resize.svg") 10 10, nw-resize;' +
+      '--cursor-se-resize: url("' + cur + 'se-resize.svg") 10 10, se-resize;' +
+      '--cursor-sw-resize: url("' + cur + 'sw-resize.svg") 10 10, sw-resize;' +
+      "}" +
+      "@media (prefers-color-scheme: dark) {:root {" +
+      '--cursor-default: url("' + cur + 'default-dark.svg") 4 3, default;' +
+      '--cursor-pointer: url("' + cur + 'pointer-dark.svg") 8 3, pointer;' +
+      '--cursor-not-allowed: url("' + cur + 'not-allowed-dark.svg") 10 10, not-allowed;' +
+      '--cursor-wait: url("' + cur + 'wait-dark.svg") 10 10, wait;' +
+      '--cursor-progress: url("' + cur + 'wait-dark.svg") 10 10, progress;' +
+      '--cursor-help: url("' + cur + 'help-dark.svg") 4 3, help;' +
+      '--cursor-copy: url("' + cur + 'copy-dark.svg") 4 3, copy;' +
+      '--cursor-cell: url("' + cur + 'default-alt-dark.svg") 4 3, cell;' +
+      '--cursor-grab: url("' + cur + 'grab-dark.svg") 10 10, grab;' +
+      '--cursor-grabbing: url("' + cur + 'grabbing-dark.svg") 10 10, grabbing;' +
+      '--cursor-zoom-in: url("' + cur + 'zoom-in-dark.svg") 8 8, zoom-in;' +
+      '--cursor-zoom-out: url("' + cur + 'zoom-out-dark.svg") 8 8, zoom-out;' +
+      "}}";
+    document.head.appendChild(cv);
+  })();
+</script>
 <link rel="icon" type="image/svg+xml" href="img/icons/pc/computer-favicon.svg" media="(prefers-color-scheme: light)">
 <link rel="icon" type="image/svg+xml" href="img/icons/pc/computer-favicon-dark.svg" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="css/fonts.css">

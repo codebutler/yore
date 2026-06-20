@@ -38,6 +38,7 @@ export interface UserShellApiActions {
   destroyScene(sceneId: string): void;
   closeClient(applicationClient: Pick<CompositorClient, "id">): void;
   activateSurface(compositorSurface: CompositorSurface): void;
+  requestSurfaceClose(compositorSurface: CompositorSurface): void;
   pointerMotion(compositorSurface: CompositorSurface, x: number, y: number): void;
   pointerLeave(compositorSurface: CompositorSurface): void;
   notifyKey(keyboardEvent: KeyboardEvent, pressed: boolean): void;

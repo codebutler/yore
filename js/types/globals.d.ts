@@ -45,6 +45,9 @@ interface HTMLElement {
   // titlebar text). `_appSheets`/`_contentRoot` are internal wiring.
   $root?: DocumentFragment | HTMLElement | ShadowRoot;
   setTitle?(label: string): void;
+  // Resize the window so its body's content box is exactly w×h (chrome added on
+  // top). Used to frame fixed-size embedded content (e.g. a guest Wayland surface).
+  setBodySize?(w: number, h: number): void;
   _appSheets?: CSSStyleSheet[];
   _contentRoot?: ShadowRoot | HTMLElement;
 

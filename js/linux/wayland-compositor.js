@@ -136,7 +136,24 @@ async function boot() {
   // surfaceKey (string "<clientId>:<surfaceId>") → SurfaceRecord
   /** @type {Map<string, SurfaceRecord>} */
   const surfaces = new Map();
+  // key → { title?, appId? }. Greenfield emits surfaceTitleUpdated /
+  // surfaceAppIdUpdated as the client's set_title / set_app_id requests arrive,
+  // which is BEFORE the toplevel role triggers surfaceCreated — so when the title
+  // lands there's no surface record (or window) yet. Stash it here so the window
+  // can mount with the real title instead of the "Wayland" placeholder.
+  /** @type {Map<string, { title?: string, appId?: string }>} */
+  const titleMeta = new Map();
   const keyOf = (cs) => `${cs.client.id}:${cs.id}`;
+  const metaFor = (key) => {
+    let m = titleMeta.get(key);
+    if (!m) titleMeta.set(key, (m = {}));
+    return m;
+  };
+  /** Best known display title for a surface: human title, else app-id, else default. */
+  const bestTitle = (key) => {
+    const m = titleMeta.get(key);
+    return (m && (m.title || m.appId)) || "Wayland";
+  };
 
   const events = session.userShell.events;
 
@@ -160,7 +177,7 @@ async function boot() {
     mountWindow({
       app: "linux",
       instanceKey: key,
-      title: "Wayland",
+      title: bestTitle(key),
       width: 320,
       height: 240,
       setup(win, root) {
@@ -343,16 +360,20 @@ async function boot() {
   };
 
   events.surfaceTitleUpdated = (compositorSurface, title) => {
-    const record = surfaces.get(keyOf(compositorSurface));
+    const key = keyOf(compositorSurface);
+    metaFor(key).title = title;
+    const record = surfaces.get(key);
     if (record?.win && typeof record.win.setTitle === "function") {
-      record.win.setTitle(title || "Wayland");
+      record.win.setTitle(title || metaFor(key).appId || "Wayland");
     }
   };
 
   // app-id is a fallback title source when no human title was set.
   events.surfaceAppIdUpdated = (compositorSurface, appId) => {
-    const record = surfaces.get(keyOf(compositorSurface));
-    if (record?.win && appId && !record.win.getAttribute("label")) {
+    const key = keyOf(compositorSurface);
+    metaFor(key).appId = appId;
+    const record = surfaces.get(key);
+    if (record?.win && appId && !metaFor(key).title) {
       record.win.setTitle(appId);
     }
   };
@@ -381,6 +402,7 @@ async function boot() {
     const record = surfaces.get(key);
     if (!record) return;
     surfaces.delete(key);
+    titleMeta.delete(key);
     record.destroying = true;
     if (record.win) {
       // Clear our close-action override first so closeWindow does its plain
@@ -525,6 +547,7 @@ async function boot() {
     for (const [k, rec] of surfaces) {
       if (String(rec.clientId) !== key) continue;
       surfaces.delete(k);
+      titleMeta.delete(k);
       rec.destroying = true;
       if (rec.win) {
         rec.win._closeAction = null; // plain destroy; the guest is already gone

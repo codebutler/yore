@@ -18,9 +18,27 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 class NoCacheHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
-        self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
-        self.send_header('Pragma', 'no-cache')
-        self.send_header('Expires', '0')
+        if self.path.startswith('/vendor/'):
+            # `/vendor/` is immutable third-party build artifacts (never
+            # hand-edited; rebuilt out-of-band and re-vendored deliberately).
+            # `no-cache` lets the browser STORE them but ALWAYS revalidate:
+            # SimpleHTTPRequestHandler sends Last-Modified and answers
+            # If-Modified-Since with 304 (no body) when the file is unchanged,
+            # and a fresh 200 the moment its mtime changes. That stops the Linux
+            # app from re-DOWNLOADING the whole kernel-worker module graph (it
+            # spawns one module Worker per guest task/kthread, and a module
+            # worker re-fetches its entire import graph on construction) plus the
+            # 6MB vmlinux.wasm / 27MB store.json on every boot — WITHOUT the
+            # staleness trap of max-age/immutable: a normal reload still picks up
+            # a re-vendor, no hard reload needed. (Validation is mtime-based, not
+            # ETag — SimpleHTTPRequestHandler emits no ETag; 1s granularity is
+            # fine here since re-vendoring bumps mtime.)
+            self.send_header('Cache-Control', 'no-cache')
+        else:
+            # Live-edited source: never cache, so a plain reload picks up edits.
+            self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            self.send_header('Pragma', 'no-cache')
+            self.send_header('Expires', '0')
         # Cross-origin isolation → SharedArrayBuffer (the Terminal's WASI
         # worker+futex bridge). Prod (GitHub Pages) gets these via the
         # coi-serviceworker registered in index.html; this serves them directly.

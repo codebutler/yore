@@ -53,6 +53,10 @@ const wlDebug =
  * @property {CompositorSession} session
  * @property {(url: string | URL) => AppContext} launchWebApp
  * @property {() => Map<string, HTMLElement>} windows
+ * @property {(clientId: number|string) => void} destroyGuestClient
+ *   Tear down the Greenfield client + its pc windows when the guest closes its
+ *   ctx (the Wayland client exited). The prompt teardown path (vs the close-button
+ *   safety timeout); also handles apps that exit on their own.
  * @property {(clientId: number|string, buffer: Uint8Array, fds: Uint8Array[]) => void} feedFromGuest
  *   Phase 4f: feed a guest connection's outbound wayland bytes into a Greenfield
  *   client (one-way). Any server→client response flows back asynchronously over
@@ -500,9 +504,39 @@ async function boot() {
     }
   }
 
+  // The guest closed a ctx vfd (its Wayland client exited — window ×, or the app
+  // quit on its own). Tear down the server-side Greenfield client and close any pc
+  // windows backed by its surfaces. This is the prompt teardown path: without it
+  // the client lingered until win._closeAction's 2s safety timeout, and Greenfield
+  // kept emitting events (pointer, etc.) to the dead ctx (the "recv for unknown
+  // vfd_id" flood). clientId is the guest ctx vfd_id, which is also the Greenfield
+  // client id (guestClientFor keys the createClient id off it).
+  function destroyGuestClient(clientId) {
+    const key = String(clientId);
+    guestClients.delete(key);
+    // Stop Greenfield emitting to this gone client.
+    try {
+      session.userShell.actions.closeClient({ id: key });
+    } catch (e) {
+      console.debug("[wayland] destroyGuestClient closeClient failed", String(e));
+    }
+    // Close any pc windows for this client's surfaces (mirror surfaceDestroyed).
+    // Deleting the current entry during Map for-of iteration is safe per spec.
+    for (const [k, rec] of surfaces) {
+      if (String(rec.clientId) !== key) continue;
+      surfaces.delete(k);
+      rec.destroying = true;
+      if (rec.win) {
+        rec.win._closeAction = null; // plain destroy; the guest is already gone
+        closeWindow(rec.win);
+      }
+    }
+  }
+
   /** @type {WaylandCompositor} */
   const compositor = {
     session,
+    destroyGuestClient,
     launchWebApp(url) {
       const launcher = createAppLauncher(session, "web");
       const u = url instanceof URL ? url : new URL(url, document.baseURI);

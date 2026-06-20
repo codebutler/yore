@@ -173,6 +173,18 @@ export function createKernelService(opts = {}) {
             console.error("[linux] wayland feedFromGuest failed", e);
           }
         },
+        // The guest closed a ctx vfd — its Wayland client exited (window ×, or the
+        // app quit on its own). Tear down the matching Greenfield client now so
+        // its window closes immediately and the compositor stops pumping events to
+        // a dead ctx (otherwise it lingered until a 2s safety timeout, flooding the
+        // guest with "recv for unknown vfd_id" until then).
+        onClose: (clientId) => {
+          try {
+            compositorReady?.destroyGuestClient(clientId);
+          } catch (e) {
+            console.error("[linux] wayland onClose failed", e);
+          }
+        },
       },
     }).then((h) => {
       handle = h;

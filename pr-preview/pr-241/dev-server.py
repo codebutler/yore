@@ -18,19 +18,24 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 class NoCacheHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
-        # `/vendor/` holds immutable third-party build artifacts (never
-        # hand-edited; rebuilt out-of-band and re-vendored deliberately). Letting
-        # the browser cache them matters a lot for the Linux app: its kernel host
-        # spawns ONE module Worker per guest task/kthread, and a module worker
-        # re-fetches its WHOLE import graph on construction — under blanket
-        # no-store that re-downloaded vendor/linux-wasm/runtime/*.js (and the
-        # 6MB vmlinux.wasm / 27MB store.json on every boot) over and over. Cache
-        # them; everything else (live-edited js/css/html/templates) stays
-        # no-store so a normal reload still picks up edits. After re-vendoring,
-        # hard-reload (the artifacts are immutable within a session).
         if self.path.startswith('/vendor/'):
-            self.send_header('Cache-Control', 'public, max-age=86400, immutable')
+            # `/vendor/` is immutable third-party build artifacts (never
+            # hand-edited; rebuilt out-of-band and re-vendored deliberately).
+            # `no-cache` lets the browser STORE them but ALWAYS revalidate:
+            # SimpleHTTPRequestHandler sends Last-Modified and answers
+            # If-Modified-Since with 304 (no body) when the file is unchanged,
+            # and a fresh 200 the moment its mtime changes. That stops the Linux
+            # app from re-DOWNLOADING the whole kernel-worker module graph (it
+            # spawns one module Worker per guest task/kthread, and a module
+            # worker re-fetches its entire import graph on construction) plus the
+            # 6MB vmlinux.wasm / 27MB store.json on every boot — WITHOUT the
+            # staleness trap of max-age/immutable: a normal reload still picks up
+            # a re-vendor, no hard reload needed. (Validation is mtime-based, not
+            # ETag — SimpleHTTPRequestHandler emits no ETag; 1s granularity is
+            # fine here since re-vendoring bumps mtime.)
+            self.send_header('Cache-Control', 'no-cache')
         else:
+            # Live-edited source: never cache, so a plain reload picks up edits.
             self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
             self.send_header('Pragma', 'no-cache')
             self.send_header('Expires', '0')

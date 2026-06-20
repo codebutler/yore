@@ -421,6 +421,34 @@ class CbWindow extends HTMLElement {
     }
   }
 
+  // Size the window so its body's CONTENT box is exactly w×h: the chrome
+  // (titlebar, borders, body padding) is measured from the live layout and added
+  // on top. The window component owns its own chrome, so callers say how big the
+  // CONTENT should be and let the window do the conversion — the same chrome math
+  // the resize handler uses for aspect-body windows, exposed as an API. Used to
+  // frame fixed-size embedded content (a guest Wayland surface) at its natural
+  // pixel size without the caller reverse-engineering titlebar/border sizes.
+  setBodySize(w, h) {
+    if (!(w > 0) || !(h > 0)) return;
+    const body = this.querySelector("cb-body");
+    if (!body) return;
+    // Self-correcting: the chrome between the window outer and the body's content
+    // box isn't a fixed constant (a scrollbar appearing/disappearing shifts it),
+    // so measure the SETTLED layout and adjust the outer size by exactly the
+    // residual. Window-outer ↔ body-content is 1:1, so this converges in a couple
+    // of passes; reading offsetWidth/clientWidth each pass forces the reflow.
+    for (let pass = 0; pass < 4; pass++) {
+      const cs = getComputedStyle(body);
+      const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+      const dw = w - (body.clientWidth - padX);
+      const dh = h - (body.clientHeight - padY);
+      if (Math.abs(dw) < 0.5 && Math.abs(dh) < 0.5) break;
+      this.style.width = Math.round(this.offsetWidth + dw) + "px";
+      this.style.height = Math.round(this.offsetHeight + dh) + "px";
+    }
+  }
+
   connectedCallback() {
     if (this._built) {
       registerWindow(this);

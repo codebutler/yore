@@ -165,6 +165,11 @@ async function boot() {
         canvas.height = 1;
         canvas.style.display = "block";
         canvas.style.imageRendering = "pixelated";
+        // Fill the body. The window is sized to the surface (setBodySize below),
+        // so this is a 1:1 crisp render; if the body is ever a hair off (sub-pixel
+        // rounding) the canvas scales to fit rather than clipping.
+        canvas.style.width = "100%";
+        canvas.style.height = "100%";
         // The surface canvas is the window BODY — keyboard input is pulled off
         // it, so make it focusable. The cb-window TITLEBAR (pc chrome) keeps its
         // own drag/move; we only listen on the body canvas, never the titlebar.
@@ -283,27 +288,41 @@ async function boot() {
       win._closeAction = null;
       closeWindow(win);
     };
-    // The × button calls closeWindow, which invokes this override. Ask the
-    // GUEST client to exit; its surfaceDestroyed then does the real teardown.
+    // The × button calls closeWindow, which invokes this override. Send the
+    // GUEST client a graceful Wayland close (xdg_toplevel.close) so it runs its
+    // own shutdown and EXITS; its surfaceDestroyed then does the real teardown.
+    //
+    // Why not closeClient: that only tears down the SERVER side of the connection.
+    // Over the guest bridge there is no real socket between Greenfield and the
+    // guest (it's message-passing via feedFromGuest/pushIn), so closeClient never
+    // reaches the guest — the pc window vanished but the wl-eyes process kept
+    // running. requestSurfaceClose emits the protocol close event, which DOES flow
+    // to the guest (onFlush → pushIn), and the client quits like any Wayland app.
     win._closeAction = () => {
       if (record.destroying) {
         destroyNow();
         return;
       }
       record.destroying = true;
-      const id = record.clientId;
       try {
-        if (id != null) session.userShell.actions.closeClient({ id });
-        else destroyNow();
+        session.userShell.actions.requestSurfaceClose(record.cs);
       } catch (e) {
-        console.debug("[wayland] closeClient failed; closing window directly", String(e));
+        console.debug("[wayland] requestSurfaceClose failed; closing window directly", String(e));
         destroyNow();
         return;
       }
-      // Safety net: if the guest never tears the surface down (e.g. a wedged
-      // client), close the pc window anyway after a grace period.
+      // Safety net: if the client ignores the close (wedged, or no toplevel-close
+      // handler) force the connection down AND close the pc window after a grace
+      // period. closeClient here is the hard kill, not the primary path.
       setTimeout(() => {
-        if (surfaces.has(keyOf(record.cs))) destroyNow();
+        if (!surfaces.has(keyOf(record.cs))) return;
+        const id = record.clientId;
+        try {
+          if (id != null) session.userShell.actions.closeClient({ id });
+        } catch (e) {
+          console.debug("[wayland] closeClient (safety net) failed", String(e));
+        }
+        destroyNow();
       }, 2000);
     };
   }
@@ -608,11 +627,17 @@ function paintSurface(record, content) {
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
-    // Grow the window body to fit the surface's native pixel size on first
-    // real frame (the 320×240 mount default is a placeholder).
-    if (win) {
-      canvas.style.width = w + "px";
-      canvas.style.height = h + "px";
+    // Frame the cb-window to the surface's native size — a compositor decorates a
+    // toplevel at its surface/window-geometry size (here the committed buffer).
+    // The window component owns the chrome math (titlebar/borders), so we just
+    // tell it the desired BODY size. The size-change guard means this runs once
+    // per surface size and won't fight a later user resize. Re-assert after a
+    // layout settle: the first buffer can arrive mid-mount (before the body box
+    // is final), so a single measure can land a hair off — setBodySize is
+    // idempotent, so a post-paint re-call converges it exactly.
+    if (win && typeof win.setBodySize === "function") {
+      win.setBodySize(w, h);
+      requestAnimationFrame(() => win.setBodySize?.(w, h));
     }
   }
   ctx.clearRect(0, 0, w, h);

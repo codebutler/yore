@@ -8,8 +8,14 @@ in cb-windows.
 
 - **Upstream:** Greenfield (https://github.com/udevbe/greenfield), extended fork.
 - **Source tree:** `~/Code/greenfield` (outside pc).
-- **Commit:** `5bf2e35dd295add2fa77eeba79fef1e51f6cbeec`
-  ("wayland-wasm: in-browser Wayland apps on Greenfield (extended fork)").
+- **Commit:** `5217f3b` ("UserShellApi: add requestSurfaceClose action"), on top
+  of `5bf2e35` ("wayland-wasm: in-browser Wayland apps on Greenfield (extended fork)").
+- **Local patch (pc Wayland Phase 4f):** `src/UserShellApi.ts` adds a
+  `requestSurfaceClose(compositorSurface)` action — sends `xdg_toplevel.close` to
+  the client (via the desktop surface's `requestClose`) and flushes, the standard
+  Wayland window-close path. DOM-windows mode (pc's cb-windows) calls it from the
+  window × button so the guest client exits cleanly; `closeClient` only tears down
+  the server side, which never reaches the guest over the message-passing bridge.
 - **Local patch (pc Wayland Phase 4b):** `src/Shm.ts` `createPool` now clamps the
   pool mapping to the wire-declared `size` instead of the backing fd's
   `byteLength`. The guest virtio_wl shm fd is page-rounded LARGER than the

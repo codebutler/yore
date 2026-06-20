@@ -1,0 +1,74 @@
+/* cb-tabs + cb-tab — shared tab strip primitive. See cb-tabs.js. Adopted
+   into cb-tabs' own shadow root: the strip is :host, and the cb-tab
+   children are slotted, so they're styled via ::slotted(). Per-app
+   overrides still use `cb-tabs.your-class cb-tab { … }` from the app's own
+   sheet — slotted tabs stay in the app's light tree, so those descendant
+   selectors keep matching (and win over ::slotted on the cascade). */
+
+:host {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 4px 6px 0;
+  background: rgb(var(--c-accent) / 0.08);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+::slotted(cb-tab) {
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  padding: 4px 14px 5px;
+  border: 1px solid rgb(var(--c-accent) / 0.3);
+  border-bottom: none;
+  background: rgb(var(--c-accent) / 0.04);
+  color: rgb(var(--c-fg) / 0.65);
+  cursor: var(--cursor-pointer);
+  margin-bottom: -1px;     /* overlap the cb-tabs bottom border when active */
+  white-space: nowrap;
+  flex: 0 0 auto;
+  display: inline-block;
+  user-select: none;
+  outline: none;
+}
+::slotted(cb-tab:hover) { color: rgb(var(--c-fg) / 0.9); }
+::slotted(cb-tab:focus-visible) {
+  outline: 1px dotted rgb(var(--c-accent) / 0.85);
+  outline-offset: -3px;
+}
+::slotted(cb-tab[active]) {
+  background: rgb(var(--c-accent) / 0.16);
+  color: rgb(var(--c-fg) / 0.95);
+  border-color: rgb(var(--c-accent) / 0.65);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.16);
+  font-weight: 600;
+}
+::slotted(cb-tab[disabled]) {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Subtle variant — nested sub-tabs inside another panel. */
+:host([variant="subtle"]) {
+  background: transparent;
+  padding: 3px 6px 0;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+}
+:host([variant="subtle"]) ::slotted(cb-tab) {
+  font-size: 13px;
+  padding: 2px 10px 3px;
+  border: 1px solid rgb(var(--c-accent) / 0.25);
+  border-bottom: none;
+  background: rgb(var(--c-accent) / 0.03);
+  color: rgb(var(--c-fg) / 0.6);
+}
+:host([variant="subtle"]) ::slotted(cb-tab[active]) {
+  background: rgb(var(--c-accent) / 0.12);
+  color: rgb(var(--c-fg) / 0.95);
+  border-color: rgb(var(--c-accent) / 0.5);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.12);
+  font-weight: 600;
+}

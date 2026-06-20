@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+# Static dev server that disables HTTP caching so a browser reload picks
+# up edited modules. Stock `python3 -m http.server` sends no Cache-Control,
+# which lets the browser cache JS modules indefinitely — and ES module
+# imports cache so hard that a normal reload won't fetch them again.
+#
+# Also sets COOP/COEP so the page is cross-origin isolated — that enables
+# SharedArrayBuffer, which the Terminal's WASI worker+futex bridge (route B,
+# js/kernel/wasi/) needs to run real coreutils. GitHub Pages can't set these
+# headers, so production uses coi-serviceworker (gated on issue #72); this
+# dev server provides them directly.
+#
+# Usage: python3 dev-server.py [port]   (default 8000)
+
+import sys
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+
+class NoCacheHandler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        # `/vendor/` holds immutable third-party build artifacts (never
+        # hand-edited; rebuilt out-of-band and re-vendored deliberately). Letting
+        # the browser cache them matters a lot for the Linux app: its kernel host
+        # spawns ONE module Worker per guest task/kthread, and a module worker
+        # re-fetches its WHOLE import graph on construction — under blanket
+        # no-store that re-downloaded vendor/linux-wasm/runtime/*.js (and the
+        # 6MB vmlinux.wasm / 27MB store.json on every boot) over and over. Cache
+        # them; everything else (live-edited js/css/html/templates) stays
+        # no-store so a normal reload still picks up edits. After re-vendoring,
+        # hard-reload (the artifacts are immutable within a session).
+        if self.path.startswith('/vendor/'):
+            self.send_header('Cache-Control', 'public, max-age=86400, immutable')
+        else:
+            self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            self.send_header('Pragma', 'no-cache')
+            self.send_header('Expires', '0')
+        # Cross-origin isolation → SharedArrayBuffer (the Terminal's WASI
+        # worker+futex bridge). Prod (GitHub Pages) gets these via the
+        # coi-serviceworker registered in index.html; this serves them directly.
+        self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
+        self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
+        super().end_headers()
+
+
+if __name__ == '__main__':
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+    with ThreadingHTTPServer(('', port), NoCacheHandler) as httpd:
+        print(f'serving on http://localhost:{port} (no-cache)')
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass

@@ -1,0 +1,89 @@
+// Line-level LCS diff — pure, dependency-free, bun-testable. Used by the
+// Version History dialog to show what changed between a stored version
+// and the current record. (The single-splice helper in
+// js/collab/text-diff.js serves a different need — minimal edits for a
+// Y.Text — and can't express multi-hunk views.)
+//
+// Returns [{ kind: 'same' | 'del' | 'add', text }] in display order, or
+// null when the changed region exceeds `maxLines` (caller falls back to
+// a non-diff preview rather than freezing on a quadratic DP).
+
+export function diffLines(prevText, nextText, { maxLines = 2000 } = {}) {
+  const a = String(prevText).split("\n");
+  const b = String(nextText).split("\n");
+
+  // Trim the common prefix/suffix so the quadratic LCS only runs over
+  // the changed middle — typical edits touch a few lines of a long doc.
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA--;
+    endB--;
+  }
+  const n = endA - start;
+  const m = endB - start;
+  if (n > maxLines || m > maxLines) return null;
+
+  // LCS lengths, bottom-up. dp[i][j] = LCS of a[start+i..endA) vs
+  // b[start+j..endB).
+  const dp = [];
+  for (let i = 0; i <= n; i++) dp.push(new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] =
+        a[start + i] === b[start + j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+
+  const out = [];
+  for (let k = 0; k < start; k++) out.push({ kind: "same", text: a[k] });
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[start + i] === b[start + j]) {
+      out.push({ kind: "same", text: a[start + i] });
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      out.push({ kind: "del", text: a[start + i] });
+      i++;
+    } else {
+      out.push({ kind: "add", text: b[start + j] });
+      j++;
+    }
+  }
+  while (i < n) out.push({ kind: "del", text: a[start + i++] });
+  while (j < m) out.push({ kind: "add", text: b[start + j++] });
+  for (let k = endA; k < a.length; k++) out.push({ kind: "same", text: a[k] });
+  return out;
+}
+
+// Collapse long unchanged runs for display: keep `context` same-lines on
+// each side of a change, replace the rest with { kind: 'skip', count }.
+export function collapseContext(diff, { context = 2 } = {}) {
+  if (!diff) return null;
+  const keep = new Set();
+  for (let i = 0; i < diff.length; i++) {
+    if (diff[i].kind === "same") continue;
+    for (let k = Math.max(0, i - context); k <= Math.min(diff.length - 1, i + context); k++) {
+      keep.add(k);
+    }
+  }
+  const out = [];
+  let skipped = 0;
+  for (let i = 0; i < diff.length; i++) {
+    if (keep.has(i)) {
+      if (skipped > 0) {
+        out.push({ kind: "skip", count: skipped });
+        skipped = 0;
+      }
+      out.push(diff[i]);
+    } else {
+      skipped++;
+    }
+  }
+  if (skipped > 0) out.push({ kind: "skip", count: skipped });
+  return out;
+}

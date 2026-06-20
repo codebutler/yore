@@ -290,16 +290,21 @@ export function createKernelService(opts = {}) {
 
   /**
    * M2: launch a guest Wayland GUI app from the pc UI. Ensures the proxy is up,
-   * then runs the client in the background on the control console — its toplevel
-   * surfaces appear as cb-windows (the compositor maps them). The app inherits
-   * the Wayland env exported by ensureWaylandProxy on that same shell.
+   * then runs the client in a detached SUBSHELL on the control console — its
+   * toplevel surfaces appear as cb-windows (the compositor maps them). The app
+   * inherits the Wayland env exported by ensureWaylandProxy on that same shell.
+   *
+   * `( cmd & )` (not a bare `cmd &`) reparents the client to init: when the user
+   * closes its window (→ xdg_toplevel.close → the client exits) it's reaped by
+   * init instead of becoming a defunct zombie under the idle launcher shell,
+   * which never gets a prompt cycle to reap its own background jobs.
    * @param {string} cmd  guest command line, e.g. "wl-eyes" (already on PATH).
    */
   async function launchGuestApp(cmd) {
     await ensureWaylandProxy();
     const h = handle;
     if (!h) throw new Error("Linux: kernel not booted");
-    h.console(wlConsoleVt).write(`${cmd} &\n`);
+    h.console(wlConsoleVt).write(`( ${cmd} & )\n`);
   }
 
   /** Tear the kernel down (Shut Down): stop the 9P server + drop all state.

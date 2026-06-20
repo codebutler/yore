@@ -1,0 +1,188 @@
+/* Terminal app — a tab strip over a stack of xterm renderer panes. Adopted
+   into the window's shadow root (mountWindow `styles`); xterm.css is adopted
+   alongside so the .xterm DOM xterm.open() creates inside the shadow is
+   styled. */
+.cb-body-inner {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Tab bar ─────────────────────────────────────────────────────────── */
+.term-tabbar {
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  background: var(--bg-button);
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.15);
+}
+
+.term-tabs {
+  flex: 1 1 auto;
+  min-width: 0; /* let the strip scroll instead of pushing out the + button */
+}
+/* cb-tabs' subtle variant draws its own strip-wide bottom border, but that
+   line stops at the + button (the strip is flex:1, the button is its sibling),
+   so the divider looked broken under the button. The .term-tabbar border-bottom
+   is the single full-width divider instead — drop the strip's so they don't
+   double up. Also zero its padding so flat tabs sit flush. */
+.term-tabs[variant="subtle"] {
+  padding: 0;
+  border-bottom: 0;
+  gap: 0;
+}
+
+/* The tabs pull from the theme tokens (like the terminal body, which derives
+   its colors from them in term-theme.js), so they flip with light/dark.
+   border:0 resets cb-tabs' default boxed ::slotted outline — terminal tabs are
+   flat, separated only by a right divider. */
+.term-tabs cb-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 10px;
+  color: rgb(var(--c-fg) / 0.55);
+  border: 0;
+  border-right: 1px solid rgb(var(--c-fg) / 0.15);
+  margin: 0;
+}
+.term-tabs cb-tab:hover {
+  color: rgb(var(--c-fg) / 0.85);
+  background: rgb(var(--c-fg) / 0.05);
+}
+.term-tabs cb-tab[active] {
+  color: rgb(var(--c-fg));
+  background: var(--bg-input);
+}
+
+.term-tab-glyph {
+  font-size: 13px;
+  opacity: 0.7;
+}
+.term-tab-label {
+  font-size: 15px;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.term-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  cursor: var(--cursor-pointer);
+}
+.term-tab-close:hover {
+  opacity: 1;
+  background: rgb(var(--c-fg) / 0.15);
+}
+.term-tab-close .px-icon {
+  font-size: 12px;
+}
+
+.term-newtab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  border: 0;
+  border-left: 1px solid rgb(var(--c-fg) / 0.1);
+  background: transparent;
+  color: rgb(var(--c-fg) / 0.6);
+  cursor: var(--cursor-pointer);
+}
+.term-newtab:hover {
+  color: rgb(var(--c-fg));
+  background: rgb(var(--c-fg) / 0.08);
+}
+.term-newtab .px-icon {
+  font-size: 15px;
+}
+
+/* ── Panes ───────────────────────────────────────────────────────────── */
+/* The pane background matches the renderers' token-derived theme background
+   (term-theme.js builds it from --bg-input) so resize gaps don't flash. */
+.term-panes {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--bg-input);
+}
+
+.term-screen {
+  position: absolute;
+  inset: 0;
+  background: var(--bg-input);
+}
+
+/* ── Prompt-mark gutter (OSC 133 shell integration) ──────────────────── */
+/* Overlays the left edge of the pane; dots are positioned per visible
+   prompt row by the app (index.js drawGutter). Display:none until the
+   first mark arrives. */
+.term-gutter {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 9px;
+  pointer-events: none;
+  z-index: 2;
+}
+.term-mark {
+  position: absolute;
+  left: 1px;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: none;
+  border-radius: 1px;
+  background: rgb(var(--c-accent) / 0.65);
+  pointer-events: auto;
+  cursor: var(--cursor-pointer);
+}
+.term-mark:hover {
+  background: rgb(var(--c-accent));
+}
+.term-mark.is-failed {
+  background: rgb(var(--c-warn) / 0.9);
+}
+.term-mark.is-failed:hover {
+  background: rgb(var(--c-warn));
+}
+.term-mark.is-running {
+  background: rgb(var(--c-fg) / 0.4);
+}
+
+/* Visual bell: a brief overlay flash on BEL (paired with a system beep). */
+.term-screen.term-bell-flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--c-fg) / 0.22);
+  pointer-events: none;
+  animation: term-bell 0.12s ease-out;
+}
+@keyframes term-bell {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* xterm sizes itself to the container; make sure it truly fills. */
+.term-screen .xterm,
+.term-screen .xterm-viewport,
+.term-screen .xterm-screen {
+  width: 100%;
+  height: 100%;
+}

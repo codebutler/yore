@@ -24,7 +24,13 @@
 
 import { GAMES } from "./games.js";
 import { readVfsTree, writeTree } from "../../wasm-fs/index.js";
-import { adaptShadowCanvas, installCanvasRefocus, routeWindowTitle } from "../../wasm-canvas.js";
+import {
+  adaptShadowCanvas,
+  installCanvasRefocus,
+  routeWindowTitle,
+  dropEngineEventListeners,
+} from "../../wasm-canvas.js";
+import { releaseSlot } from "../../emscripten-slot.js";
 
 // VFS folder users drop game data into; mirrored to /vfs in the wasm.
 const USER_GAMES_DIR = "/Home/Games";
@@ -151,8 +157,8 @@ export function shutdownEngine() {
   }
 
   // Replacing the canvas with a clone drops SDL2's canvas-side input
-  // listeners; window-side ones leak but reference an Instance that's
-  // about to be unreachable.
+  // listeners; window-side ones are dropped below by
+  // dropEngineEventListeners (see js/wasm-canvas.js).
   if (engineHandle.canvas?.parentNode) {
     const clone = engineHandle.canvas.cloneNode(false);
     engineHandle.canvas.parentNode.replaceChild(clone, engineHandle.canvas);
@@ -163,6 +169,9 @@ export function shutdownEngine() {
   removeIdShim?.();
 
   if (window.Module === m) {
+    // Drop the leaked window/document SDL listeners before another engine
+    // reuses these globals (see js/wasm-canvas.js).
+    dropEngineEventListeners();
     // ScummVM schedules its OSystem timers through the glue's
     // Browser.safeSetTimeout; any still pending after teardown would
     // re-enter the wasm via the global Module binding deleted below →
@@ -184,6 +193,7 @@ export function shutdownEngine() {
   }
   engineHandle = null;
   bootPromise = null;
+  releaseSlot("scummvm");
 }
 
 // Fetch one file with byte-granular progress.

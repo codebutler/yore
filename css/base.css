@@ -392,13 +392,30 @@ progress::-webkit-progress-value {
   transition: width 0.2s linear;
 }
 progress::-moz-progress-bar { background: rgb(var(--c-accent) / 0.55); }
-/* Indeterminate progress (no `value`) — animated diagonal hatch. */
+/* Indeterminate progress (no `value`) — a diagonal hatch that marches in one
+   direction. A custom-styled <progress> (appearance:none above) loses the
+   browser's native indeterminate animation, so we drive our own. The hatch is a
+   single fixed-size tile (background-size) that repeats, and the animation
+   translates by exactly one tile width — so the march is perfectly seamless at
+   any angle. (Both the webkit track pseudo and the element background are styled
+   so it animates in Chromium and Firefox.) */
+progress:not([value]),
 progress:not([value])::-webkit-progress-bar {
-  background: repeating-linear-gradient(
+  background-color: rgb(var(--c-accent) / 0.08);
+  background-image: linear-gradient(
     -45deg,
-    rgb(var(--c-accent) / 0.08) 0 6px,
-    rgb(var(--c-accent) / 0.25) 6px 12px
+    rgb(var(--c-accent) / 0.3) 25%,
+    transparent 25% 50%,
+    rgb(var(--c-accent) / 0.3) 50% 75%,
+    transparent 75%
   );
+  background-size: 14px 14px;
+  animation: cb-progress-march 0.6s linear infinite;
+}
+@keyframes cb-progress-march {
+  to {
+    background-position: -14px 0;
+  }
 }
 
 /* Scroll fade-in */

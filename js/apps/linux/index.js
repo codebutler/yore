@@ -17,9 +17,9 @@ import * as tray from "../../taskbar/tray.js";
 import * as vfs from "../../vfs/index.js";
 import { openEntry } from "../../file-opener.js";
 import { copyText, getClipboardText } from "../../clipboard.js";
-import { notify } from "../../notify.js";
+import { notify, notifyProgress } from "../../notify.js";
 import { createKernelService } from "../../linux/kernel-service.js";
-import { HVC_CONSOLES } from "../../linux/boot.js";
+import { HVC_CONSOLES } from "../../../vendor/linux-wasm/runtime/index.js";
 
 const TRAY_ID = "linux";
 
@@ -42,6 +42,45 @@ export function create() {
     notify: (s) => notify(s, { title: "Linux" }),
   };
   const kernel = createKernelService({ ctl });
+
+  // Tool-loading indicator (#141): the first exec of a big tool (nix.wasm ~16MB,
+  // clang.wasm ~57MB) downloads + compiles it (tens of seconds); after that it's
+  // cached and instant. Surface that one-time wait on the tray icon (live label +
+  // attention pulse) plus a start/ready toast, so it doesn't look frozen. Cached
+  // execs produce no activity, so the indicator only shows on a genuine load.
+  const fmtMB = (n) => (n / 1048576).toFixed(1) + " MB";
+  /** @type {{ tool: string, handle: ReturnType<typeof notifyProgress> } | null} */
+  let load = null;
+  kernel.onActivity((a) => {
+    if (!a) {
+      if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: "Linux", attention: false });
+      if (load) {
+        load.handle.done(`${load.tool} ready`);
+        load = null;
+      }
+      return;
+    }
+    // Only surface sizable loads (a few hundred KB of cc-sysroot isn't worth it);
+    // unknown size (no content-length) still shows as an indeterminate bar.
+    if (a.total && a.total < 2 * 1048576) return;
+    const text =
+      a.phase === "preparing"
+        ? `Preparing ${a.tool}…`
+        : a.total
+          ? `Loading ${a.tool}…  ${fmtMB(a.loaded)} / ${fmtMB(a.total)}`
+          : `Loading ${a.tool}…`;
+    if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: text, attention: true });
+    if (!load || load.tool !== a.tool) {
+      if (load) load.handle.dismiss();
+      load = { tool: a.tool, handle: notifyProgress(text, { title: "Linux" }) };
+    }
+    // Download → a real bar; preparing/unknown-size → indeterminate (omit value).
+    load.handle.update({
+      text,
+      value: a.phase === "download" && a.total ? a.loaded : undefined,
+      max: a.total || undefined,
+    });
+  });
 
   // The tray icon's presence is what keeps this app — and the resident kernel —
   // alive (registry keepsRunning()); there are no windows to keep it. Idempotent.
@@ -87,6 +126,21 @@ export function create() {
     return loadAppModule("terminal").then((terminal) => terminal.openWith({ shell: "linux" }));
   }
 
+  // Published intent (Phase 4a): launch a guest Wayland GUI app. Boots the kernel
+  // on demand, auto-starts waylandproxyd (idempotent) + loads Greenfield, then
+  // runs the client in the guest — its toplevels surface as cb-windows that the
+  // host compositor maps. The tray "Wayland Eyes" item and any future launcher
+  // entry route here; surfaces a toast on failure (boot/compositor errors).
+  async function launchGuestApp(cmd) {
+    ensureTray();
+    try {
+      await kernel.launchGuestApp(cmd);
+    } catch (e) {
+      console.error("[linux] launchGuestApp failed", e);
+      notify(`Couldn't launch "${cmd}" — ${e?.message || e}`, { title: "Linux" });
+    }
+  }
+
   // No windows of our own: every launch opens a fresh Linux-shell terminal
   // (matching Terminal's own new-window-per-launch behavior).
   const isVisible = () => false;
@@ -103,5 +157,5 @@ export function create() {
     tray.remove(TRAY_ID);
   }
 
-  return { show, hide, isVisible, onQuit, openConsole };
+  return { show, hide, isVisible, onQuit, openConsole, launchGuestApp };
 }

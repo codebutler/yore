@@ -338,7 +338,7 @@ function wireTerminal(win, root, firstShell) {
     // Bell (BEL / OSC visual bell): a short system beep plus a one-shot flash of
     // the pane, so it works whether or not audio is muted.
     renderer.onBell?.(() => {
-      beep({ freq: 660, duration: 0.08, volume: 0.04 });
+      beep({ freq: 660, type: "sine", volume: 0.06, decay: 0.18 });
       screen.classList.remove("term-bell-flash");
       void screen.offsetWidth; // restart the animation
       screen.classList.add("term-bell-flash");

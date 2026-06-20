@@ -82,22 +82,44 @@ export function ensureAudio() {
   masterGain.connect(analyserWave);
 }
 
-// Short one-shot tone — square-wave "system beep" for scripts, alerts,
-// etc. Routes through the master gain so the user's volume / mute
-// settings apply. Safe to call before any user-gesture audio unlock —
-// browsers that block autoplay just suspend until the next interaction.
-export function beep({ freq = 880, duration = 0.12, volume = 0.05 } = {}) {
+// Short one-shot tone — a "system beep" for scripts, alerts, etc. Routes
+// through the master gain so the user's volume / mute settings apply. Safe to
+// call before any user-gesture audio unlock — browsers that block autoplay just
+// suspend until the next interaction.
+//
+// Defaults reproduce the classic flat square beep (Buzz, Slide). Pass `type`
+// for a softer waveform and `decay` (seconds) for a smooth ding: a brief attack
+// ramp (no onset click) into an exponential decay, instead of a flat tone with
+// a hard stop. With `decay` set, `duration` is ignored — the envelope defines
+// the length.
+export function beep({
+  freq = 880,
+  duration = 0.12,
+  volume = 0.05,
+  type = "square",
+  decay = 0,
+} = {}) {
   try {
     ensureAudio();
     const ctx = /** @type {AudioContext} */ (audioCtx);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = "square";
+    osc.type = /** @type {OscillatorType} */ (type);
     osc.frequency.value = freq;
-    gain.gain.value = volume;
     osc.connect(gain).connect(/** @type {GainNode} */ (masterGain));
-    osc.start();
-    osc.stop(ctx.currentTime + duration);
+    if (decay > 0) {
+      const t0 = ctx.currentTime;
+      const attack = 0.004;
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(volume, t0 + attack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + attack + decay);
+      osc.start(t0);
+      osc.stop(t0 + attack + decay + 0.02);
+    } else {
+      gain.gain.value = volume;
+      osc.start();
+      osc.stop(ctx.currentTime + duration);
+    }
   } catch {
     /* ignore — no audio, autoplay blocked, etc. */
   }

@@ -93,7 +93,7 @@ real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
 `scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
 `shoot-newtab-menu.mjs`).
 
-<!-- runtime-sync --> Engine synced from nix-wasm@3ccf259 on 2026-06-19.
+<!-- runtime-sync --> Engine synced from nix-wasm@1b9849d on 2026-06-20.
 
 > Local-ahead (Phase 4e, 2026-06-19): `boot.js` (expose `pushIn` on the handle —
 > surfaces `os.wayland_push_in` for async server→guest events) and `kernel-worker.js`

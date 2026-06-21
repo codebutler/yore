@@ -1,0 +1,24 @@
+js/apps/machines/vm-window.js
+  s_232f8ba7c83e90::t_d281642d399339 30-39
+  s_232f8ba7c83e90::t_b304acc7006799 49
+js/apps/machines/index.js
+  s_232f8ba7c83e90::t_759567cb1ef05b 47-63
+js/apps/machines/template.html
+  s_232f8ba7c83e90::t_229274a822a4b2 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "6742d33ba4de127b47a222298f2afdfb1bc12024",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

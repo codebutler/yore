@@ -19,6 +19,8 @@ import { autogenScreenName } from "./screen-names.js";
 import { mountWindow } from "./app-mount.js";
 import { importCss } from "./css-import.js";
 import { loginChime, logoutChime } from "./system-sounds.js";
+import { confirmDialog } from "./dialog.js";
+import { lockScreen } from "./screensaver-orchestrator.js";
 
 // Boot panels render their body (login form / warning) in the modal window's
 // shadow root, so the body styling — cb-dialog.css (.cb-dialog-body / buttons)
@@ -212,6 +214,152 @@ export function showLogin({ required = true, curtain = null } = {}) {
         input.focus();
         input.select();
       });
+    });
+  });
+}
+
+// Factory reset — wipe ALL local state (every IndexedDB database plus
+// localStorage / sessionStorage) and reload to a pristine first-run boot.
+// This drops the identity, every app's stored data, prefs, recents — the lot.
+async function factoryReset() {
+  try {
+    if (typeof indexedDB.databases === "function") {
+      const dbs = await indexedDB.databases();
+      await Promise.all(
+        dbs.map(
+          (d) =>
+            d.name &&
+            new Promise((res) => {
+              const r = indexedDB.deleteDatabase(d.name);
+              r.onsuccess = r.onerror = r.onblocked = () => res();
+            }),
+        ),
+      );
+    }
+  } catch (e) {
+    console.error("factoryReset: IndexedDB wipe failed", e);
+  }
+  try {
+    localStorage.clear();
+  } catch {}
+  try {
+    sessionStorage.clear();
+  } catch {}
+  location.reload();
+}
+
+// "Log Off pc" dialog — the Win2000-style shut-down panel. A dropdown of
+// system actions (Log Off, Lock, Factory Reset) with a one-line description,
+// plus OK / Cancel. Routed from the Start menu's "Log Off…" item. Lives here
+// as system chrome alongside the login/boot panels it hands off to.
+export function showLogOffDialog() {
+  const ACTIONS = {
+    logoff: {
+      label: "Log off",
+      desc: "End this session and return to the Log On screen.",
+      run: () => showLogin({ required: false }),
+    },
+    lock: {
+      label: "Lock",
+      desc: "Lock the screen — your session stays open.",
+      run: () => lockScreen(),
+    },
+    reset: {
+      label: "Factory reset…",
+      desc: "Erase all data and restore this system to first-run defaults.",
+      run: async () => {
+        const ok = await confirmDialog(
+          "This permanently erases your identity and ALL local data — every " +
+            "document, app setting, and saved file. This cannot be undone.\n\n" +
+            "Reset to factory defaults?",
+          { title: "Factory Reset", okLabel: "Erase Everything" },
+        );
+        if (ok) await factoryReset();
+      },
+    },
+  };
+
+  const c = makeCurtain();
+  logoutChime();
+
+  return new Promise((resolve) => {
+    const bodyEl = document.createElement("div");
+    bodyEl.className = "cb-dialog-body";
+
+    const msg = document.createElement("p");
+    msg.className = "boot-text";
+    msg.textContent = "What do you want the computer to do?";
+    bodyEl.appendChild(msg);
+
+    const select = document.createElement("cb-select");
+    /** @type {any} */ (select).options = Object.entries(ACTIONS).map(([value, a]) => ({
+      value,
+      label: a.label,
+    }));
+    select.className = "boot-logoff-select";
+    bodyEl.appendChild(select);
+
+    const desc = document.createElement("p");
+    desc.className = "boot-text boot-logoff-desc";
+    bodyEl.appendChild(desc);
+
+    let choice = "logoff";
+    const syncDesc = () => {
+      desc.textContent = ACTIONS[choice].desc;
+    };
+    /** @type {any} */ (select).value = choice;
+    syncDesc();
+    select.addEventListener("change", (e) => {
+      choice = /** @type {any} */ (e).detail?.value ?? choice;
+      syncDesc();
+    });
+
+    const btns = document.createElement("div");
+    btns.className = "cb-actions cb-dialog-buttons";
+    const cancel = document.createElement("button");
+    cancel.className = "cb-dialog-btn";
+    cancel.textContent = "Cancel";
+    const ok = document.createElement("button");
+    ok.className = "cb-dialog-btn primary";
+    ok.textContent = "OK";
+    btns.appendChild(cancel);
+    btns.appendChild(ok);
+
+    let off = null;
+    let finished = false;
+    let win = /** @type {any} */ (null);
+    const close = () => {
+      if (off) off();
+      win?._modalTeardown?.();
+      removeCurtain(c);
+    };
+    const finish = async (commit) => {
+      if (finished) return;
+      finished = true;
+      const action = ACTIONS[choice];
+      // Tear the panel + curtain down before running the action: each action
+      // mounts its own UI (relog curtain, lock, reset reload) on a clean stage.
+      close();
+      resolve();
+      if (commit) await action.run();
+    };
+    cancel.addEventListener("click", () => finish(false));
+    ok.addEventListener("click", () => finish(true));
+
+    mountPanel({ title: "Log Off pc", bodyEl, btns, onDismiss: () => finish(false) }).then((w) => {
+      win = w;
+      off = pushHandler("boot-logoff", (e) => {
+        if (e.key === "Enter") {
+          finish(true);
+          return true;
+        }
+        if (e.key === "Escape") {
+          finish(false);
+          return true;
+        }
+        return false;
+      });
+      requestAnimationFrame(() => ok.focus());
     });
   });
 }

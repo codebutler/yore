@@ -239,7 +239,17 @@ function openMenuInternal({ x, y, items, className, attachTo, depth = 0, cursor,
     if (kb) kbItems.push(kb);
   }
 
-  document.body.appendChild(el);
+  // Mount into the topmost open native <dialog> when one exists, otherwise
+  // document.body. A modal <dialog> (boot/login panels, mountWindow modals)
+  // lives in the browser's top layer — anything in plain document.body renders
+  // BEHIND it no matter its z-index, so a menu opened from inside a modal
+  // (e.g. cb-select in the Log Off panel) would be hidden. Parenting the menu
+  // to that same dialog puts it in the dialog's stacking context, where the
+  // menu's z-index lifts it above the dialog body. Flyouts inherit the same
+  // parent as their root via the open menu still being in that dialog.
+  const openDialogs = document.querySelectorAll("dialog[open]");
+  const mountParent = openDialogs.length ? openDialogs[openDialogs.length - 1] : document.body;
+  mountParent.appendChild(el);
 
   // Position — anchored to (x, y) for roots, to the parent row for flyouts.
   // Use offsetWidth / offsetHeight for size (layout-based, transform-free) —

@@ -1,0 +1,13 @@
+[
+  {
+    "file": "documents/welcome.pdf",
+    "name": "Welcome to Viewer.pdf",
+    "mime": "application/pdf"
+  },
+  {
+    "file": "documents/sample-disc.iso",
+    "name": "Sample Disc.iso",
+    "mime": "application/x-iso9660-image",
+    "icon": "px-cd"
+  }
+]

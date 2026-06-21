@@ -2,11 +2,18 @@ import { importCss } from "../../css-import.js";
 const styleSheet = importCss(import.meta.url, "./style.css");
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import {
+  showWindowGroup,
+  hideWindowGroup,
+  closeWindow,
+  TOPIC_BEFORE_CLOSE,
+} from "../../window-actions.js";
+import { on as busOn } from "../../bus.js";
 import { confirmDialog } from "../../dialog.js";
-import { listVms, deleteVm, createVm } from "./store.js";
+import { listVms, deleteVm, createVm, loadSnapshot, saveSnapshot, markBooted } from "./store.js";
 import { renderLibrary, renderGallery, showGallery } from "./manager.js";
 import { GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.js";
+import { openVmWindow } from "./vm-window.js";
 
 export function create() {
   let root = null;
@@ -52,9 +59,34 @@ export function create() {
     });
     showGallery(root, true);
   }
-  function bootVm(_id) {
-    console.log("[machines] boot — Task 7");
-  } // Task 7
+  async function bootVm(id) {
+    if (!id || running.has(id)) return;
+    const vms = await listVms();
+    const vm = vms.find((v) => v.id === id);
+    if (!vm) return;
+    const backend = await getBackend(vm.backendId);
+    const profile = backend.catalog().find((p) => p.id === vm.profileId);
+    if (!profile) return;
+    const savedState = await loadSnapshot(id);
+    const { win } = await openVmWindow({
+      vm,
+      profile,
+      backend,
+      savedState,
+      onClosed: async (blob) => {
+        await saveSnapshot(id, blob);
+      },
+    });
+    running.set(id, { win });
+    await markBooted(id, Date.now());
+    const unsub = busOn(TOPIC_BEFORE_CLOSE, (closingWin) => {
+      if (closingWin !== win) return;
+      unsub();
+      running.delete(id);
+      refresh();
+    });
+    refresh();
+  }
 
   async function removeSelected() {
     if (!selectedId) return;
@@ -86,8 +118,10 @@ export function create() {
           const act = b.dataset.act;
           if (act === "new") openGallery();
           else if (act === "start") bootVm(selectedId);
-          else if (act === "poweroff") console.log("[machines] poweroff — Task 7");
-          else if (act === "remove") removeSelected();
+          else if (act === "poweroff") {
+            const rec = selectedId && running.get(selectedId);
+            if (rec) closeWindow(rec.win);
+          } else if (act === "remove") removeSelected();
         });
         refresh();
       },
@@ -103,9 +137,9 @@ export function create() {
     if (w) hideWindowGroup(w);
   }
   async function onQuit() {
-    for (const { handle } of running.values()) {
+    for (const { win } of running.values()) {
       try {
-        await handle.destroy();
+        closeWindow(win);
       } catch {}
     }
     running.clear();

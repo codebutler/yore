@@ -1,6 +1,6 @@
 export const manifest = {
   label: "Starfield",
   kind: "saver",
-  icon: "px-square",
+  icon: "px-sparkles",
   module: () => import("./index.js"),
 };

@@ -15,7 +15,12 @@ test("default config is valid", () => {
 });
 
 test("rejects gateway outside its subnet", () => {
-  const r = validateConfig({ ...DEFAULT_CONFIG, gatewayCidr: "10.0.2.1/30", dhcpStart: "10.0.2.100", dhcpEnd: "10.0.2.200" });
+  const r = validateConfig({
+    ...DEFAULT_CONFIG,
+    gatewayCidr: "10.0.2.1/30",
+    dhcpStart: "10.0.2.100",
+    dhcpEnd: "10.0.2.200",
+  });
   expect(r.ok).toBe(false);
 });
 

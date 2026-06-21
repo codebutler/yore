@@ -15,6 +15,7 @@ import {
   post as netPost,
   backfillFrom as netBackfillFrom,
   like as netLike,
+  reply as netReply,
 } from "../../chirp/net.js";
 import { likesFor, likedBy, repostsFor, repliesTo } from "../../chirp/interactions.js";
 import { getSeen } from "../../chirp/store.js";
@@ -41,6 +42,8 @@ export function create() {
 
   let followSet = new Set(); // pubkeys I follow
   let profilePubkey = null; // author currently shown in Profile tab
+  let threadPostId = null; // id of the post whose thread is open, or null
+  let threadReturnTab = "firehose"; // tab to return to when Back is clicked
 
   const cleanups = [];
 
@@ -258,7 +261,25 @@ export function create() {
     return b;
   }
 
-  function openThread(_event) {} // Task 5
+  async function openThread(event) {
+    if (!root) return;
+    threadPostId = event.id;
+    const tabs = root.querySelector("cb-tabs.chirp-tabs");
+    threadReturnTab = (tabs && tabs.value) || "firehose";
+    for (const v of root.querySelectorAll(".chirp-view")) {
+      v.hidden = v.getAttribute("data-view") !== "thread";
+    }
+    const parent = root.querySelector(".chirp-thread-parent");
+    parent.textContent = "";
+    parent.append(renderPost(event, nameForAuthor(event.author)));
+    const feed = root.querySelector('.chirp-feed[data-feed="thread"]');
+    feed.textContent = "";
+    for (const r of repliesTo([...knownEvents.values()], event.id)) {
+      feed.append(renderPost(r, nameForAuthor(r.author)));
+    }
+    wireReplyComposer(event);
+  }
+
   function openRepost(_event) {} // Task 6
 
   function refreshCounts(postId) {
@@ -274,7 +295,31 @@ export function create() {
     }
   }
 
-  function appendReplyIfThreadOpen(_e) {} // replaced in Task 5
+  function appendReplyIfThreadOpen(event) {
+    if (!root || threadPostId !== event.replyTo) return;
+    const feed = root.querySelector('.chirp-feed[data-feed="thread"]');
+    if (feed) feed.append(renderPost(event, nameForAuthor(event.author)));
+  }
+
+  function wireReplyComposer(parentEvent) {
+    const ta = root.querySelector(".chirp-reply-text");
+    const btn = root.querySelector(".chirp-reply-btn");
+    ta.value = "";
+    btn.disabled = true;
+    ta.oninput = () => (btn.disabled = ta.value.trim().length === 0);
+    btn.onclick = async () => {
+      const text = ta.value.trim();
+      if (!text) return;
+      btn.disabled = true;
+      try {
+        await netReply(text, parentEvent.id, parentEvent.author);
+        ta.value = "";
+      } catch (e) {
+        console.error("[Chirp] reply failed", e);
+        btn.disabled = false;
+      }
+    };
+  }
 
   function cssEscape(s) {
     return window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, "\\$&");
@@ -337,6 +382,14 @@ export function create() {
         root.appendChild(tpl);
         wireTabs(root);
         wireComposer(root);
+        root.querySelector(".chirp-thread-back").addEventListener("click", () => {
+          threadPostId = null;
+          const tabs = root.querySelector("cb-tabs.chirp-tabs");
+          if (tabs) tabs.value = threadReturnTab;
+          for (const v of root.querySelectorAll(".chirp-view")) {
+            v.hidden = v.getAttribute("data-view") !== threadReturnTab;
+          }
+        });
         const off = busOn(TOPIC_FOLLOWS_CHANGED, () => refreshFollows());
         cleanups.push(off);
       },
@@ -394,6 +447,8 @@ export function create() {
       backfilled.clear();
       followSet = new Set();
       profilePubkey = null;
+      threadPostId = null;
+      threadReturnTab = "firehose";
       win = null;
       root = null;
     },

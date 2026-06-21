@@ -23,6 +23,15 @@
       <div class="chirp-profile"></div>
       <div class="chirp-feed" data-feed="profile"></div>
     </div>
+    <div class="chirp-view" data-view="thread" hidden>
+      <button class="chirp-thread-back">← Back</button>
+      <div class="chirp-thread-parent"></div>
+      <div class="chirp-reply-composer">
+        <textarea class="chirp-reply-text" maxlength="280" placeholder="Post your reply"></textarea>
+        <button class="chirp-reply-btn" disabled>Reply</button>
+      </div>
+      <div class="chirp-feed" data-feed="thread"></div>
+    </div>
     <cb-statusbar class="chirp-status cb-selectable">offline</cb-statusbar>
   </div>
 </template>

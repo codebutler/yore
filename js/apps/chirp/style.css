@@ -31,3 +31,14 @@
 .chirp-action.is-active { color: rgb(var(--c-accent) / 1); }
 .chirp-action .px-icon { width: 16px; height: 16px; }
 .chirp-action-count { font-variant-numeric: tabular-nums; min-width: 1ch; }
+.chirp-thread-back {
+  display: block; padding: 6px 10px; margin: 4px;
+  background: none; border: 1px solid rgb(var(--c-fg) / 0.25);
+  cursor: var(--cursor-pointer);
+}
+.chirp-thread-back:hover { background: rgb(var(--c-fg) / 0.07); }
+.chirp-thread-parent { border-bottom: 2px solid rgb(var(--c-fg) / 0.2); }
+.chirp-reply-composer { padding: 8px; display: flex; gap: 6px; border-bottom: 1px solid rgb(var(--c-fg) / 0.15); }
+.chirp-reply-text { flex: 1; min-height: 48px; resize: vertical; box-sizing: border-box; }
+.chirp-reply-btn:disabled { opacity: 0.5; cursor: var(--cursor-not-allowed); }
+[data-feed="thread"] .chirp-post { padding-left: 16px; }

@@ -1,0 +1,22 @@
+// @ts-nocheck
+// registry.test.js
+import { test, expect } from "bun:test";
+import { mockBackend } from "./mock.js";
+
+function assertBackendShape(b) {
+  expect(typeof b.id).toBe("string");
+  expect(typeof b.label).toBe("string");
+  expect(typeof b.exclusive).toBe("boolean");
+  expect(typeof b.catalog).toBe("function");
+  expect(typeof b.boot).toBe("function");
+  for (const p of b.catalog()) {
+    expect(typeof p.id).toBe("string");
+    expect(typeof p.name).toBe("string");
+    expect(typeof p.description).toBe("string");
+    expect(p.icon).toMatch(/^px-/);
+  }
+}
+
+test("mock backend conforms to the Backend interface", () => {
+  assertBackendShape(mockBackend);
+});

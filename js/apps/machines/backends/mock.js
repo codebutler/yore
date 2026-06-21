@@ -1,0 +1,59 @@
+// mock.js — test/screenshot backend. No network, no wasm: paints a static
+// "MOCK VM" canvas so Playwright can exercise the manager + VM-window shell
+// deterministically. Hidden from the production gallery (see registry.js).
+/** @typedef {import("./backend-types.js").Backend} Backend */
+/** @typedef {import("./backend-types.js").VmHandle} VmHandle */
+
+/** @type {Backend} */
+export const mockBackend = {
+  id: "mock",
+  label: "Mock",
+  exclusive: false,
+  catalog() {
+    return [
+      {
+        id: "mock-os",
+        name: "Mock OS",
+        description: "A fake VM for tests.",
+        icon: "px-monitor",
+        config: {},
+      },
+    ];
+  },
+  async boot(container, profile) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 200;
+    canvas.className = "machines-mock-canvas";
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, 320, 200);
+    ctx.fillStyle = "#3f6";
+    ctx.font = "16px monospace";
+    ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
+    container.appendChild(canvas);
+    let paused = false;
+    return {
+      pause() {
+        paused = true;
+        canvas.style.opacity = "0.5";
+      },
+      resume() {
+        paused = false;
+        canvas.style.opacity = "1";
+      },
+      reset() {
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, 320, 200);
+        ctx.fillStyle = "#3f6";
+        ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
+      },
+      async saveState() {
+        return new Blob([new Uint8Array([paused ? 1 : 0])]);
+      },
+      async destroy() {
+        canvas.remove();
+      },
+    };
+  },
+};

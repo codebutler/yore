@@ -158,10 +158,7 @@ export function create() {
 
     // Tab switching
     els.tabsEl.addEventListener("tab-change", (/** @type {CustomEvent} */ e) => {
-      const val = e.detail.value;
-      for (const panel of els.panels) {
-        panel.hidden = panel.dataset.tab !== val;
-      }
+      showTabPanel(e.detail.value);
     });
 
     unsubState = on(TOPIC_VNET_STATE, () => renderStatus());
@@ -172,28 +169,6 @@ export function create() {
   function buildBody() {
     const root = document.createElement("div");
     root.className = "sn-body";
-
-    // ── Enable/disable row ────────────────────────────────────────────
-    const topRow = document.createElement("div");
-    topRow.className = "sn-top-row";
-
-    const enableLabel = document.createElement("label");
-    enableLabel.className = "sn-enable-label";
-    const enableToggle = document.createElement("input");
-    enableToggle.type = "checkbox";
-    enableToggle.className = "sn-enable-toggle";
-    els.enableToggle = enableToggle;
-    const enableSpan = document.createElement("span");
-    enableSpan.textContent = "Enable virtual network";
-    enableLabel.append(enableToggle, enableSpan);
-    topRow.appendChild(enableLabel);
-
-    const statusBadge = document.createElement("span");
-    statusBadge.className = "sn-status-badge";
-    els.statusBadge = statusBadge;
-    topRow.appendChild(statusBadge);
-
-    root.appendChild(topRow);
 
     // ── Tabs ──────────────────────────────────────────────────────────
     const tabsEl = document.createElement("cb-tabs");
@@ -216,6 +191,18 @@ export function create() {
     const generalPanel = document.createElement("div");
     generalPanel.className = "sn-tab-panel";
     generalPanel.dataset.tab = "general";
+
+    // Enable virtual network — first row of the General tab.
+    const enableLabel = document.createElement("label");
+    enableLabel.className = "sn-enable-label";
+    const enableToggle = document.createElement("input");
+    enableToggle.type = "checkbox";
+    enableToggle.className = "sn-enable-toggle";
+    els.enableToggle = enableToggle;
+    const enableSpan = document.createElement("span");
+    enableSpan.textContent = "Enable virtual network";
+    enableLabel.append(enableToggle, enableSpan);
+    generalPanel.appendChild(enableLabel);
 
     // Group: IP address
     const ipGroup = makeGroupBox("IP address");
@@ -476,9 +463,6 @@ export function create() {
 
   function renderStatus() {
     const status = getStatus();
-    // Badge
-    els.statusBadge.textContent = status.enabled ? "Online" : "Offline";
-    els.statusBadge.className = "sn-status-badge " + (status.enabled ? "is-online" : "is-offline");
     // Sync toggle
     els.enableToggle.checked = status.enabled;
 
@@ -596,10 +580,16 @@ export function create() {
   }
 
   function onAdvanced() {
-    // Switch to DHCP tab
+    // Switch to DHCP tab. Setting `.value` is silent (no tab-change event),
+    // so swap the panel directly via the shared helper.
     els.tabsEl.value = "dhcp";
+    showTabPanel("dhcp");
+  }
+
+  /** Show the panel matching `val`, hide the rest. */
+  function showTabPanel(val) {
     for (const panel of els.panels) {
-      panel.hidden = panel.dataset.tab !== "dhcp";
+      panel.hidden = panel.dataset.tab !== val;
     }
   }
 

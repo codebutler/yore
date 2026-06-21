@@ -72,5 +72,48 @@ class Sys {
   static print(s) { System.print(s) }
   static random(lo, hi) { Host.callJSON("chat.random", {"lo": lo, "hi": hi}) }
   static beep() { Host.callJSON("chat.beep") }
+
+  static now { Host.callJSON("sys.now") }
+  static time { Host.callJSON("sys.time") }
+  static date { Host.callJSON("sys.date") }
+
+  // Timers. timer() fires once after ms; repeat() fires every ms until
+  // cancel(id). The block is stashed class-side and the host re-enters via
+  // runTimer_ when the JS timer fires. id 0 means the host refused (limit).
+  static timer(ms, fn) {
+    if (__t == null) __t = {}
+    var id = Host.callJSON("sys.setTimer", {"ms": ms, "repeat": false})
+    if (id != 0) __t[id] = fn
+    return id
+  }
+  static repeat(ms, fn) {
+    if (__t == null) __t = {}
+    var id = Host.callJSON("sys.setTimer", {"ms": ms, "repeat": true})
+    if (id != 0) __t[id] = fn
+    return id
+  }
+  static everyMinute(fn) {
+    return Sys.repeat(60000, fn)
+  }
+  static cancel(id) {
+    Host.callJSON("sys.clearTimer", id)
+    if (__t != null) __t[id] = null
+  }
+  static runTimer_(id, repeat) {
+    if (__t == null) return
+    var fn = __t[id]
+    if (fn == null) return
+    if (!repeat) __t[id] = null
+    fn.call()
+  }
+}
+
+// Per-script persistent key/value store (survives reloads + restarts).
+// Values are anything JSON can carry; get() returns null for a missing key.
+class Storage {
+  static get(key) { Host.callJSON("storage.get", {"key": key}) }
+  static set(key, value) { Host.callJSON("storage.set", {"key": key, "value": value}) }
+  static del(key) { Host.callJSON("storage.del", {"key": key}) }
+  static keys { Host.callJSON("storage.keys") }
 }
 `;

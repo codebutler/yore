@@ -52,10 +52,47 @@ const HIGHLIGHT = `Chat.on("text") {
 }
 `;
 
+// /remind <seconds> <message> — one-shot timer that echoes back later.
+const REMIND = `Chat.alias("remind") {
+  var secs = Num.fromString(Chat.arg(0))
+  if (secs == null || secs <= 0) {
+    Chat.echo(Chat.chan, "usage: /remind <seconds> <message>")
+    return
+  }
+  var chan = Chat.chan
+  var msg = ""
+  for (i in 1...Chat.argCount) {
+    if (i > 1) msg = msg + " "
+    msg = msg + Chat.arg(i)
+  }
+  Chat.echo(chan, "ok, reminding you in %(secs)s")
+  Sys.timer(secs * 1000) {
+    Chat.echo(chan, "reminder: %(msg)")
+    Sys.beep()
+  }
+}
+`;
+
+// /seen — counts how many messages you've sent, persisted across restarts.
+const SEEN = `Chat.on("input") {
+  var n = Storage.get("count")
+  if (n == null) n = 0
+  Storage.set("count", n + 1)
+}
+
+Chat.alias("seen") {
+  var n = Storage.get("count")
+  if (n == null) n = 0
+  Chat.echo(Chat.chan, "you've sent %(n) messages")
+}
+`;
+
 export const SEED_SCRIPTS = {
   "slap.wren": SLAP,
   "dice.wren": DICE,
   "8ball.wren": EIGHTBALL,
   "greet.wren": GREET,
   "highlight.wren": HIGHLIGHT,
+  "remind.wren": REMIND,
+  "seen.wren": SEEN,
 };

@@ -1,0 +1,25 @@
+<!-- Butler is a single utility window styled after the classic Mac
+     PlainTalk / Speakable Items panel: butler sprite on the left,
+     reply + input on the right. Esc below the sprite cancels in-
+     flight speech or generation. Right-click anywhere for the
+     mute / settings menu. -->
+
+<template id="tpl-butler">
+  <div class="butler-shell" data-no-drag>
+    <div class="butler-side">
+      <div class="butler-thought" id="butler-thought" aria-hidden="true"></div>
+      <div class="butler-face">
+        <div class="butler-character"></div>
+        <canvas class="butler-mouth" id="butler-mouth" aria-hidden="true"></canvas>
+      </div>
+      <div class="butler-state-label" id="butler-state-label"></div>
+    </div>
+    <div class="butler-main">
+      <div class="butler-reply cb-selectable" id="butler-reply"></div>
+      <div class="butler-input-row">
+        <span class="px-icon px-chevron-right butler-prompt" aria-hidden="true"></span>
+        <textarea id="butler-input" class="butler-input" placeholder="Enter query…" rows="1" disabled></textarea>
+      </div>
+    </div>
+  </div>
+</template>

@@ -1,0 +1,237 @@
+/* settings-network — virtual-network control panel styles.
+   Adopted into the window shadow root; bare selectors are scoped by the
+   shadow boundary. :host([mobile]) for mobile overrides.
+   Theme tokens only — no hardcoded colors (except @media print). */
+
+.sn-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 12px 14px 0;
+  color: rgb(var(--c-fg) / 0.9);
+  font-size: 13px;
+  overflow-y: auto;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+/* ── Top row: toggle + badge ─────────────────────────────────────── */
+
+.sn-top-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
+  margin-bottom: 10px;
+}
+
+.sn-enable-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: var(--cursor-pointer);
+  flex: 1;
+}
+
+.sn-enable-toggle {
+  margin: 0;
+  cursor: var(--cursor-pointer);
+}
+
+.sn-status-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  background: rgb(var(--c-accent) / 0.06);
+  white-space: nowrap;
+}
+
+.sn-status-badge.is-online {
+  color: #4caf50;
+  border-color: rgba(76, 175, 80, 0.45);
+  background: rgba(76, 175, 80, 0.08);
+}
+
+.sn-status-badge.is-offline {
+  opacity: 0.6;
+}
+
+/* ── Sections ────────────────────────────────────────────────────── */
+
+.sn-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.sn-section-title {
+  font-size: 11px;
+  opacity: 0.6;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.15);
+  padding-bottom: 3px;
+  margin-bottom: 2px;
+}
+
+/* ── Form fields ─────────────────────────────────────────────────── */
+
+.sn-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sn-field-label {
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.sn-input,
+.sn-textarea {
+  font: inherit;
+  color: rgb(var(--c-fg) / 0.95);
+  background: rgb(var(--c-accent) / 0.06);
+  border: 1px solid rgb(var(--c-accent) / 0.3);
+  padding: 4px 7px;
+  outline: none;
+  resize: vertical;
+}
+
+.sn-input:focus,
+.sn-textarea:focus {
+  border-color: rgb(var(--c-accent) / 0.65);
+  background: rgb(var(--c-accent) / 0.1);
+}
+
+.sn-textarea {
+  min-height: 56px;
+  font-size: 12px;
+}
+
+/* ── Validation / save messages ──────────────────────────────────── */
+
+.sn-validation-msg {
+  color: rgb(var(--c-accent) / 1);
+  font-size: 11px;
+  min-height: 1.2em;
+  background: rgb(var(--c-accent) / 0.06);
+  border-left: 2px solid rgb(var(--c-accent) / 0.8);
+  padding: 3px 7px;
+}
+
+.sn-save-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.sn-btn {
+  font: inherit;
+  color: rgb(var(--c-fg) / 0.9);
+  background: rgb(var(--c-accent) / 0.08);
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  padding: 4px 14px;
+  cursor: var(--cursor-pointer);
+}
+
+.sn-btn:hover {
+  background: rgb(var(--c-accent) / 0.18);
+}
+
+.sn-save-status {
+  font-size: 11px;
+  opacity: 0.75;
+  color: rgb(var(--c-accent) / 0.9);
+}
+
+/* ── Live status: ports ──────────────────────────────────────────── */
+
+.sn-ports-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 18px;
+}
+
+.sn-no-ports {
+  font-size: 12px;
+  opacity: 0.55;
+  font-style: italic;
+}
+
+.sn-port-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  padding: 1px 3px;
+}
+
+.sn-port-row .px-icon {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+}
+
+.sn-port-label {
+  font-family: "Share Tech Mono", "VT323", monospace;
+}
+
+/* ── Live status: leases table ───────────────────────────────────── */
+
+.sn-leases-title {
+  font-size: 11px;
+  opacity: 0.6;
+  margin-top: 4px;
+}
+
+.sn-leases-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: "Share Tech Mono", "VT323", monospace;
+}
+
+.sn-leases-table th {
+  text-align: left;
+  font-size: 11px;
+  opacity: 0.6;
+  font-weight: normal;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
+  padding: 1px 5px 2px 0;
+}
+
+.sn-leases-table td {
+  padding: 2px 5px 2px 0;
+  color: rgb(var(--c-fg) / 0.9);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.08);
+}
+
+.sn-leases-empty {
+  opacity: 0.5;
+  font-style: italic;
+  text-align: center;
+  padding: 6px 0;
+}
+
+/* ── Status bar ──────────────────────────────────────────────────── */
+
+.sn-statusbar {
+  margin-top: auto;
+}
+
+/* ── Mobile overrides ────────────────────────────────────────────── */
+
+:host([mobile]) .sn-body {
+  padding: 10px;
+}
+
+:host([mobile]) .sn-input,
+:host([mobile]) .sn-textarea {
+  font-size: 14px;
+  padding: 6px 8px;
+}

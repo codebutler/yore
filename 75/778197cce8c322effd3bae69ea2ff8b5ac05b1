@@ -1,0 +1,22 @@
+js/vnet/config.test.js
+  s_8dd181a5441a15::t_e1f7e9ed5b712b 2-45
+  s_8dd181a5441a15::t_9db59d3367229d 1
+js/vnet/config.js
+  s_8dd181a5441a15::t_46d697dd7edd6c 1-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "75778197cce8c322effd3bae69ea2ff8b5ac05b1",
+  "prompts": {},
+  "sessions": {
+    "s_8dd181a5441a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e05b01a6-a947-47a6-9771-6c8f9aaf43e7",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

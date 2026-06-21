@@ -26,6 +26,7 @@ export const mockBackend = {
     canvas.height = 200;
     canvas.className = "machines-mock-canvas";
     const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("mock backend: 2d canvas context unavailable");
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, 320, 200);
     ctx.fillStyle = "#3f6";

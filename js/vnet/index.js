@@ -24,6 +24,17 @@ let enabled = false;
 const ports = new Map();
 let nextPortId = 1;
 
+// Serialize bridge-mutating operations (attach/detach both remove+recreate the
+// shared `bridge` across awaits; concurrent callers would race/double-remove).
+let bridgeMutex = Promise.resolve();
+/** @param {() => Promise<void>} fn */
+function withBridgeLock(fn) {
+  const run = bridgeMutex.then(fn, fn);
+  // Keep the chain alive even if fn rejects, so later ops still serialize.
+  bridgeMutex = run.catch(() => {});
+  return run;
+}
+
 function loadConfig() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -140,14 +151,28 @@ function buildDnsRequestHandler(cfg) {
 }
 
 /**
- * Create a tap, add it to the bridge, and pipe the stream.
- * The bridge is re-created each time a new tap is added because
- * BridgeInterfaceOptions.ports is the only way to associate taps.
+ * Re-create the bridge from the current tap set. BridgeInterfaceOptions.ports
+ * is the only way to associate taps, so adding/removing a port means rebuilding
+ * the bridge. Callers MUST hold the bridge lock (withBridgeLock).
+ */
+async function rebuildBridge() {
+  const { ip: gw, prefix } = parseCidr(config.gatewayCidr);
+  if (bridge) {
+    await stack.interfaces.remove(bridge);
+    bridge = null;
+  }
+  bridge = await stack.interfaces.createBridge({
+    ports: currentTaps(),
+    mac: GW_MAC,
+    ip: `${gw}/${prefix}`,
+  });
+}
+
+/**
+ * Create a tap, pipe the stream, and bridge it in.
  * @param {{ id: string, stream: {readable: ReadableStream, writable: WritableStream}, mac: string, tap: object | null, abort: AbortController | null }} p
  */
 async function attachPort(p) {
-  const { ip: gw, prefix } = parseCidr(config.gatewayCidr);
-
   const tap = await stack.interfaces.createTap({ mac: p.mac });
   p.tap = tap;
   p.abort = new AbortController();
@@ -157,14 +182,7 @@ async function attachPort(p) {
   tap.readable.pipeTo(p.stream.writable, { signal: p.abort.signal }).catch(() => {});
 
   // Re-create the bridge with all current taps so the new tap is bridged.
-  if (bridge) {
-    await stack.interfaces.remove(bridge);
-  }
-  bridge = await stack.interfaces.createBridge({
-    ports: currentTaps(),
-    mac: GW_MAC,
-    ip: `${gw}/${prefix}`,
-  });
+  await withBridgeLock(rebuildBridge);
 }
 
 function currentTaps() {
@@ -178,23 +196,46 @@ function currentTaps() {
  * @returns {{ id: string, detach(): void }}
  */
 export function addPort(stream, opts = {}) {
-  const id = `port${nextPortId++}`;
-  const mac = opts.mac || `52:54:00:cb:01:${String(nextPortId).padStart(2, "0")}`;
+  const n = nextPortId++;
+  const id = `port${n}`;
+  const mac = opts.mac || `52:54:00:cb:01:${String(n).padStart(2, "0")}`;
   const p = { id, stream, mac, tap: null, abort: null };
   ports.set(id, p);
   if (enabled) {
     attachPort(p)
       .then(announce)
-      .catch(() => {});
+      .catch((err) => {
+        // Don't throw from the fire-and-forget path; surface + re-announce so
+        // getStatus reflects that this port failed to attach (tap stays null).
+        console.warn(`vnet: failed to attach ${id}:`, err);
+        announce();
+      });
   }
   return {
     id,
     detach() {
       p.abort?.abort();
+      const tap = p.tap;
       p.tap = null;
       p.abort = null;
       ports.delete(id);
-      announce();
+      // When enabled, the tap is still a bridge member + registered in the
+      // stack — remove it and rebuild the bridge so no dead member lingers.
+      if (enabled && tap) {
+        withBridgeLock(async () => {
+          try {
+            await stack.interfaces.remove(tap);
+          } catch {}
+          await rebuildBridge();
+        })
+          .then(announce)
+          .catch((err) => {
+            console.warn(`vnet: failed to detach ${id}:`, err);
+            announce();
+          });
+      } else {
+        announce();
+      }
     },
   };
 }
@@ -221,22 +262,25 @@ function leaseShape(l) {
 
 /**
  * Ping an IP address using ICMP echo. Returns true if a reply is received.
- * PingSession.ping() returns a PingReply directly (confirmed from types.d.ts).
+ * PingSession.ping() returns a PingReply directly; the native session timeout
+ * (PingSessionOptions.timeout) rejects ping() on its own, so no manual race —
+ * and the session is closed on every path via finally.
  * @param {string} ip
  * @param {{ timeoutMs?: number }} [opts]
  * @returns {Promise<boolean>}
  */
 export async function ping(ip, { timeoutMs = 3000 } = {}) {
   if (!enabled || !stack) return false;
+  let session = null;
   try {
-    const session = await stack.ping.createSession({ host: ip });
-    const reply = await Promise.race([
-      session.ping(),
-      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), timeoutMs)),
-    ]);
-    await session.close();
+    session = await stack.ping.createSession({ host: ip, timeout: timeoutMs });
+    const reply = await session.ping();
     return !!reply;
   } catch {
     return false;
+  } finally {
+    try {
+      await session?.close();
+    } catch {}
   }
 }

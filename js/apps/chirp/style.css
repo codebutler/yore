@@ -18,3 +18,7 @@
 .chirp-post-text { white-space: pre-wrap; word-break: break-word; margin-top: 2px; }
 .chirp-post-btn:disabled { opacity: 0.5; cursor: var(--cursor-not-allowed); }
 :host([mobile]) .chirp-composer { padding: 6px; }
+.chirp-profile { padding: 10px; border-bottom: 1px solid rgb(var(--c-fg) / 0.15); }
+.chirp-profile-name { font-weight: bold; font-size: 1.2em; }
+.chirp-profile-handle { opacity: 0.55; margin-bottom: 6px; }
+.chirp-follow-btn { cursor: var(--cursor-pointer); }

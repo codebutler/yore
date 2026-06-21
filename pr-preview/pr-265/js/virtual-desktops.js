@@ -1,0 +1,196 @@
+// Virtual desktops (workspaces) + the Compiz cube transition.
+//
+// A small fixed set of workspaces; every cb-window belongs to one (tracked in
+// `dataset.workspace`, defaulting to whichever desktop was current when the
+// window first appeared). Switching desktops hides the windows that don't
+// belong to the target and shows those that do — orthogonal to per-window
+// minimize state, so it rides on a dedicated `.cb-ws-hidden` class.
+//
+// When html-in-canvas is available the switch plays as a cube: we composite
+// each desktop into a face texture (the wallpaper canvas under a
+// drawElementImage capture of cb-desktop) and hand the pair to
+// js/window-effects/cube.js. With the flag off it's an instant cut.
+//
+// Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar tray pager.
+
+import { listWindows, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.js";
+import { emit as busEmit } from "./bus.js";
+import { pushHandler, isTextInput } from "./keyboard.js";
+import { isSupported, captureElement } from "./html-canvas.js";
+import * as tray from "./taskbar/tray.js";
+
+export const NUM_DESKTOPS = 4;
+const TRAY_ID = "virtual-desktops";
+
+let current = 0;
+let animating = false;
+
+function workspaceOf(win) {
+  const w = win.dataset.workspace;
+  return w == null ? current : parseInt(w, 10) || 0;
+}
+
+// Windows with no explicit workspace stick to whatever desktop is current —
+// stamp them so a later switch leaves them behind correctly.
+function stampUnassigned() {
+  for (const win of listWindows()) {
+    if (win.dataset.workspace == null) win.dataset.workspace = String(current);
+  }
+}
+
+export function isOnCurrentWorkspace(win) {
+  return workspaceOf(win) === current;
+}
+
+function applyVisibility() {
+  for (const win of listWindows()) {
+    win.classList.toggle("cb-ws-hidden", workspaceOf(win) !== current);
+  }
+}
+
+export function currentDesktop() {
+  return current;
+}
+
+// Move a window to another desktop (used by the window context menu / drag).
+export function moveWindowToDesktop(win, index) {
+  win.dataset.workspace = String(index);
+  if (index !== current) win.classList.add("cb-ws-hidden");
+  busEmit(TOPIC_WINDOWS_CHANGED);
+}
+
+// Composite the live desktop into one canvas for a cube face. The desktop is
+// layered across sibling elements (none of which wrap them all without the
+// taskbar): the wallpaper canvas#grid at the back, desktop icons in
+// cb-desktop, and the windows in #content. We rasterize the two element
+// layers and stack them over the wallpaper. Returns null if capture fails.
+async function captureDesktopFace() {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const rect = { left: 0, top: 0, width: vw, height: vh };
+  const iconsCap = await captureElement(document.querySelector("cb-desktop"), {
+    rect,
+    asContainer: true,
+  });
+  const winsCap = await captureElement(document.getElementById("content"), {
+    rect,
+    asContainer: true,
+  });
+  if (!winsCap && !iconsCap) return null;
+
+  const dpr = window.devicePixelRatio || 1;
+  const face = document.createElement("canvas");
+  face.width = Math.ceil(vw * dpr);
+  face.height = Math.ceil(vh * dpr);
+  const ctx = face.getContext("2d");
+  ctx.fillStyle = getComputedStyle(document.body).backgroundColor || "#222";
+  ctx.fillRect(0, 0, face.width, face.height);
+  const grid = /** @type {HTMLCanvasElement | null} */ (document.getElementById("grid"));
+  if (grid && grid.width) ctx.drawImage(grid, 0, 0, face.width, face.height);
+  if (iconsCap) ctx.drawImage(iconsCap, 0, 0, face.width, face.height);
+  if (winsCap) ctx.drawImage(winsCap, 0, 0, face.width, face.height);
+  return face;
+}
+
+// Switch to desktop `target`. Plays the cube when supported + idle.
+export async function switchToDesktop(target) {
+  if (animating) return;
+  target = ((target % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
+  if (target === current) return;
+  stampUnassigned();
+  const direction = target > current ? 1 : -1;
+
+  if (!isSupported()) {
+    current = target;
+    applyVisibility();
+    updatePager();
+    busEmit(TOPIC_WINDOWS_CHANGED);
+    return;
+  }
+
+  animating = true;
+  try {
+    const { primeCube, runCube } = await import("./window-effects/cube.js");
+    const fromFace = await captureDesktopFace();
+    if (!fromFace) {
+      current = target;
+      applyVisibility();
+      updatePager();
+      busEmit(TOPIC_WINDOWS_CHANGED);
+      return;
+    }
+    // Cover the screen with the outgoing desktop, THEN flip visibility and
+    // capture the incoming face behind the cover (no flash).
+    primeCube(fromFace);
+    current = target;
+    applyVisibility();
+    const toFace = await captureDesktopFace();
+    updatePager();
+    busEmit(TOPIC_WINDOWS_CHANGED);
+    await runCube(toFace || fromFace, direction);
+  } finally {
+    animating = false;
+  }
+}
+
+export function nextDesktop() {
+  switchToDesktop(current + 1);
+}
+export function prevDesktop() {
+  switchToDesktop(current - 1);
+}
+
+// ── Tray pager ───────────────────────────────────────────────────────
+function pagerGlyph() {
+  const wrap = document.createElement("span");
+  wrap.className = "cb-pager";
+  for (let i = 0; i < NUM_DESKTOPS; i++) {
+    const cell = document.createElement("span");
+    cell.className = "cb-pager-cell" + (i === current ? " is-active" : "");
+    wrap.appendChild(cell);
+  }
+  return wrap;
+}
+
+function updatePager() {
+  if (tray.has(TRAY_ID)) {
+    tray.update(TRAY_ID, { icon: pagerGlyph(), label: `Desktop ${current + 1}` });
+  }
+}
+
+export function initVirtualDesktops() {
+  tray.add({
+    id: TRAY_ID,
+    label: `Desktop ${current + 1}`,
+    icon: pagerGlyph(),
+    onClick: () => nextDesktop(),
+    onContextMenu: async (e) => {
+      const { openContextMenu } = await import("./context-menu.js");
+      const items = [];
+      for (let i = 0; i < NUM_DESKTOPS; i++) {
+        items.push({
+          label: `Desktop ${i + 1}`,
+          indicator: "radio",
+          current: i === current,
+          radioGroup: "virtual-desktops",
+          action: () => switchToDesktop(i),
+        });
+      }
+      openContextMenu(e.clientX, e.clientY, items);
+    },
+  });
+
+  pushHandler("virtual-desktops", (e) => {
+    if (!e.ctrlKey || !e.altKey || e.metaKey) return false;
+    if (isTextInput(e)) return false;
+    if (e.key === "ArrowRight") {
+      nextDesktop();
+      return true;
+    }
+    if (e.key === "ArrowLeft") {
+      prevDesktop();
+      return true;
+    }
+    return false;
+  });
+}

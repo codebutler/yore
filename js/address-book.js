@@ -1,5 +1,5 @@
 // Address Book — canonical "people directory" data layer. Cards UI consumes
-// this, but Buzz and Mail also lazy-import it for read-only lookups to
+// this, but Pager and Mail also lazy-import it for read-only lookups to
 // route an incoming pubkey to a human-friendly card. Storage is a single
 // VFS file at /Home/Library/Cards/Address Book.
 
@@ -46,7 +46,7 @@ function welcomeCard() {
     title: "Welcome to your Address Book",
     body: `This is your Address Book.
 
-Each card represents a person. Link a card to a Buzz
+Each card represents a person. Link a card to a Pager
 pubkey for live chat, a Mail pubkey for async messaging,
 or both — Cards becomes the one place where they line up
 to a single name.

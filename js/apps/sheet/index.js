@@ -28,6 +28,7 @@ import {
 import { followById } from "../../follow-by-id.js";
 import { recalc } from "./formula.js";
 import { markDocumentEdited } from "../../document-window.js";
+import { notify } from "../../notify.js";
 import { makeShareInfo } from "../../collab/share-dialogs.js";
 import { buildJoinUrl } from "../../collab/invite.js";
 import { createHistory, historyKeydown } from "../../undo-history.js";
@@ -1500,15 +1501,11 @@ function flushSave(entry) {
 }
 
 function showSaveErrorToast(entry, err) {
-  const toast = document.createElement("div");
-  toast.className = "cb-toast";
   const msg =
     err && err.code === "EROFS"
       ? '"' + pathLabel(entry.path) + '" is read-only — changes not saved.'
       : 'Could not save "' + pathLabel(entry.path) + '".';
-  toast.textContent = msg;
-  document.body.appendChild(toast);
-  setTimeout(() => toast.remove(), 5000);
+  notify(msg, { title: "Sheet", timeout: 5000 });
 }
 
 function scheduleSave(entry) {

@@ -12,7 +12,7 @@ export const manifest = {
   verbs: {
     openContact: {
       description:
-        "Open the rolodex focused on the card whose Buzz or Mail pubkey matches. " +
+        "Open the rolodex focused on the card whose Pager or Mail pubkey matches. " +
         "Returns the card id, or null when no card carries that pubkey.",
       args: { pubkey: { type: "string" } },
       returns: { type: "string" },

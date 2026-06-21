@@ -2,7 +2,7 @@
 // the network state machine in js/network.js. Joins the cb-netfs room
 // whenever the network is online; tears down cleanly when it isn't.
 //
-// Does NOT auto-dial. The user opens the network via Buzz / the
+// Does NOT auto-dial. The user opens the network via Pager / the
 // network tray icon / or (the inviting path) by entering /Network in
 // Filer — see ensureNetworkForBrowse() below for the lazy-dial helper
 // that the netFS backend can call when /Network is first navigated.

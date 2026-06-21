@@ -120,7 +120,7 @@
 //                   dirty-check + TOPIC_BEFORE_CLOSE emit first, then calls
 //                   this. Use it to opt into close-to-HIDE for tray-resident
 //                   apps that keep running in the background (Mail, Calendar,
-//                   Tasks, Egg, Wire, Butler, Buzz → `onClose: hide`), or for
+//                   Tasks, Egg, Wire, Butler, Pager → `onClose: hide`), or for
 //                   apps where × means "quit" (Amp → quitApp).
 //   document      — optional object enabling system-level "Document
 //                   window" chrome (file icon + chevron in the title
@@ -549,7 +549,7 @@ async function doMountWindow(manifest) {
   // saved, and the next drag will save it).
   if (pKey && !isMobile()) {
     win.addEventListener("cb-window-geom-changed", () => {
-      if (win.classList.contains("maximized")) return;
+      if (win.classList.contains("maximized") || win.classList.contains("snapped")) return;
       // Apps with drifting identity (Filer navigating between folders)
       // can override the save key by setting win._geomKey. Falls back
       // to the initial cache-derived key.
@@ -631,7 +631,7 @@ async function doMountWindow(manifest) {
 
 // Set (or clear) a custom raster icon for a window. Used by apps whose
 // individual windows need per-window glyphs that aren't the app's
-// launcher icon — Buzz IM windows use the buddy's identicon so each
+// launcher icon — Pager IM windows use the buddy's identicon so each
 // task button carries the buddy's avatar.
 //
 // Task-buttons (and any future window-list renderer) read this via a

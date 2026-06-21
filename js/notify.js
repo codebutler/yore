@@ -2,10 +2,14 @@
 // notification surface; this is the small shared helper. Used by Linux's
 // /Ctl/notify bridge (`echo hi > /mnt/pc/Ctl/notify`) and available to any app.
 //
-// notify(text, { title?, timeout? }) → a themed toast appears bottom-right
-// (above the taskbar), then fades after `timeout` ms (default 4500). Toasts
-// stack; click one to dismiss it. Body-mounted floater (like menus/dialogs):
-// it styles itself from the global theme tokens, no per-app sheet.
+// notify(text, { title?, timeout?, actions? }) → a themed toast appears
+// bottom-right (above the taskbar), then fades after `timeout` ms (default
+// 4500). Toasts stack; click one to dismiss it. Pass `actions: [{ label,
+// onClick }]` for buttons (e.g. "Remove", "New deal") — clicking a button
+// runs onClick then dismisses, without bubbling to the dismiss-on-click.
+// Body-mounted floater (like menus/dialogs): it styles itself from the global
+// theme tokens, no per-app sheet. This is the ONE notification surface — apps
+// must not hand-roll their own toast DOM.
 //
 // notifyProgress(text, { title? }) → a STICKY toast with a live <progress> bar;
 // returns { update({text?, value?, max?}), done(text?), dismiss() }. Used for
@@ -75,13 +79,32 @@ function buildToast(opts = {}) {
 /**
  * Show a transient notification toast.
  * @param {string} text
- * @param {{ title?: string, timeout?: number }} [opts]
+ * @param {{ title?: string, timeout?: number, actions?: Array<{ label: string, onClick?: () => void }> }} [opts]
  * @returns {() => void} a dismiss function
  */
 export function notify(text, opts = {}) {
   const timeout = opts.timeout ?? 4500;
-  const { body, dismiss } = buildToast(opts);
+  const { el, body, dismiss } = buildToast(opts);
   body.textContent = text;
+  if (opts.actions?.length) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:6px;justify-content:flex-end;margin-top:8px;";
+    for (const action of opts.actions) {
+      const btn = document.createElement("button");
+      btn.textContent = action.label;
+      btn.style.cssText =
+        "font:inherit;padding:2px 10px;cursor:var(--cursor-pointer);" +
+        "color:rgb(var(--c-fg));background:var(--bg-button);" +
+        "border:1px solid rgb(var(--c-fg) / 0.35);";
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation(); // don't trigger the toast's dismiss-on-click
+        action.onClick?.();
+        dismiss();
+      });
+      row.appendChild(btn);
+    }
+    el.appendChild(row);
+  }
   if (timeout > 0) setTimeout(dismiss, timeout);
   return dismiss;
 }

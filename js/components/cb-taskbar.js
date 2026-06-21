@@ -100,7 +100,7 @@ class CbTaskButton extends HTMLElement {
   }
   // Accepts any spec paintGlyph understands: a px-* class string,
   // a { base, overlay? } composed spec, a { img } blueprint raster, or
-  // an { avatarImg } full-color raster (Buzz identicons). Null/empty
+  // an { avatarImg } full-color raster (Pager identicons). Null/empty
   // clears the slot — it still occupies its reserved width for layout
   // stability.
   setIcon(glyph) {

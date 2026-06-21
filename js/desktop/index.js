@@ -49,6 +49,7 @@ import { trashPosition, clampToMain, resolvePositions, ICON_W, ICON_H } from "./
 import { dropOnFolder } from "../drop-action.js";
 import { dataTransferHasFiles, extractDropFiles, importDropFilesInto } from "../external-drop.js";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../quick-look.js";
+import { notify } from "../notify.js";
 
 // ── Built-in icon positions ──────────────────────────────────────────
 // PC and Trash live in the DOM only, never in the VFS. A user-dragged
@@ -207,7 +208,7 @@ async function trashSpec() {
           err?.code === "EROFS"
             ? `Can't trash "${name}" — it's owned by an app.`
             : `Couldn't trash "${name}": ${err?.message || err}`;
-        showDropToast(msg);
+        notify(msg);
         console.error("[desktop] moveToTrash failed:", err);
       }),
     isTrashItself: true,
@@ -380,26 +381,17 @@ async function openQuickLookForIcon(iconEl) {
 }
 
 function showBrokenAliasToast(entry) {
-  const toast = document.createElement("div");
-  toast.className = "cb-toast";
-  toast.textContent = `"${nameOf(entry)}" could not be found.`;
-  const btn = document.createElement("button");
-  btn.textContent = "Remove";
-  btn.addEventListener("click", () => {
-    vfsRemove(entry.path).catch(() => {});
-    toast.remove();
+  notify(`"${nameOf(entry)}" could not be found.`, {
+    timeout: 5000,
+    actions: [
+      {
+        label: "Remove",
+        onClick: () => {
+          vfsRemove(entry.path).catch(() => {});
+        },
+      },
+    ],
   });
-  toast.appendChild(btn);
-  document.body.appendChild(toast);
-  setTimeout(() => toast.remove(), 5000);
-}
-
-function showDropToast(text) {
-  const toast = document.createElement("div");
-  toast.className = "cb-toast";
-  toast.textContent = text;
-  document.body.appendChild(toast);
-  setTimeout(() => toast.remove(), 4000);
 }
 
 // ── Rerender ─────────────────────────────────────────────────────────
@@ -472,7 +464,7 @@ export async function initDesktop() {
   if (!desktopEl) return;
   // Kick the net-fs subsystem in the background. It waits for the
   // network to be online before doing anything, so this is cheap and
-  // safe — once the user dials (via Buzz / the tray icon / the
+  // safe — once the user dials (via Pager / the tray icon / the
   // Network desktop icon below), the cb-netfs lobby joins and peers
   // populate /Network.
   import("../net-fs/bootstrap.js")

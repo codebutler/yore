@@ -175,7 +175,7 @@ function formatTime(seconds) {
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 }
 
-// Publish to the activity broker — Buzz presence picks this up and
+// Publish to the activity broker — Pager presence picks this up and
 // folds it into the next presence broadcast. Only the actively-playing
 // state counts as "now playing"; pause/stop clear it.
 function publishActivity() {

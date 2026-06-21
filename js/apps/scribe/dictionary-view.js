@@ -17,7 +17,7 @@
 //      Events
 //        mail.received
 //
-//   ▾ Buzz
+//   ▾ Pager
 //      Verbs
 //        openIm(args)
 //

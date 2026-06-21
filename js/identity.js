@@ -4,9 +4,9 @@
 // derive shared secrets for invite encryption.
 //
 // The `screenName` field on the record is a generic display name used
-// by every app that needs one (Buzz, Mail, Paint, DOOM). Identity
+// by every app that needs one (Pager, Mail, Paint, DOOM). Identity
 // creates new records with screenName: null; the first app that needs
-// it (in practice Buzz's sign-on flow) fills it in via setScreenName.
+// it (in practice Pager's sign-on flow) fills it in via setScreenName.
 // Keeping autogen out of this layer prevents identity from reaching
 // into app code for a default value.
 

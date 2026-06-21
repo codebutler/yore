@@ -1,0 +1,32 @@
+js/apps/chirp/index.js
+  s_9855a6b995fb7d::t_58b5912061e25c 450-451
+  s_9855a6b995fb7d::t_a43504531126af 385-392
+  s_9855a6b995fb7d::t_db6240ba9185be 45-46
+  s_9855a6b995fb7d::t_e5588bded387ef 18
+  s_9855a6b995fb7d::t_d07ab4b4e15e89 264-282
+  s_9855a6b995fb7d::t_8e9f6aaf80cb4f 298-322
+.screenshots/worktree-chirp-phase1/chirp-thread-view.md
+  s_9855a6b995fb7d::t_5639b204ee17ae 1-8
+js/apps/chirp/template.html
+  s_9855a6b995fb7d::t_8f42bc2d0dd554 26-34
+js/apps/chirp/style.css
+  s_9855a6b995fb7d::t_35b9d8b89b322d 34-44
+scripts/chirp/verify-threads.mjs
+  s_9855a6b995fb7d::t_00da5c533d0657 1-198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "c9edf77a9d3a1bd1b0e4a05a7b46092148456635",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

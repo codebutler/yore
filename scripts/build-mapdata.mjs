@@ -1,4 +1,4 @@
-// Builds js/apps/maps/us.json — the single self-contained map-data file for
+// Builds js/apps/atlas/us.json — the single self-contained map-data file for
 // the Maps app — from Natural Earth public-domain GeoJSON. Run once at build
 // time; the live app never touches Natural Earth or any network.
 //
@@ -144,7 +144,7 @@ for (const f of roadsRaw.features) {
 }
 
 const out = { bbox: BBOX, states, lakes, cities, roads };
-const path = join("js", "apps", "maps", "us.json");
+const path = join("js", "apps", "atlas", "us.json");
 writeFileSync(path, JSON.stringify(out));
 const kb = (s) => (s / 1024).toFixed(0) + "KB";
 console.log(`states ${states.length}, lakes ${lakes.length}, cities ${cities.length}, roads ${roads.length}`);

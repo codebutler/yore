@@ -1,4 +1,4 @@
-// Maps — a road atlas of the continental US rendered to a 2D canvas from a
+// Atlas — a road atlas of the continental US rendered to a 2D canvas from a
 // single vendored data file (us.json, built from public-domain Natural Earth
 // data by scripts/build-mapdata.mjs). No tiles, no network: the whole map is
 // ~330KB of simplified vector geometry fetched once.
@@ -17,7 +17,7 @@ import { tooltip } from "../../tooltip.js";
 import { promptDialog } from "../../dialog.js";
 import * as vfs from "../../vfs/index.js";
 
-const PINS_PATH = "/Home/Documents/Maps Pushpins.json";
+const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 
 // Equirectangular projection: scale longitude by cos(midlat) so the lower-48
 // keeps roughly true proportions. World units are degrees; y points down.
@@ -65,30 +65,30 @@ export function create() {
   let routePath = null; // { coords:[[lon,lat]...], miles } | null
   let graph = null; // lazily built road network
 
-  function mapsWin() {
-    return getSingletonWindow("maps");
+  function atlasWin() {
+    return getSingletonWindow("atlas");
   }
   function isVisible() {
-    const w = mapsWin();
+    const w = atlasWin();
     return !!(w && !w.classList.contains("minimized"));
   }
 
   async function show() {
     const win = await mountWindow({
-      app: "maps",
-      title: "Maps",
+      app: "atlas",
+      title: "Atlas",
       singleton: true,
       width: 820,
       height: 580,
       isolated: true,
       styles: [styleSheet],
-      body: () => loadTemplate("js/apps/maps/template.html", "tpl-maps"),
+      body: () => loadTemplate("js/apps/atlas/template.html", "tpl-atlas"),
       setup: wireUp,
     });
     showWindowGroup(win);
   }
   function hide() {
-    const w = mapsWin();
+    const w = atlasWin();
     if (w) hideWindowGroup(w);
   }
 
@@ -131,11 +131,11 @@ export function create() {
     const H = canvas.clientHeight;
     ctx.clearRect(0, 0, W, H);
 
-    const land = css("--maps-land") || "#dfe6cf";
-    const water = css("--maps-water") || "#bcd4e6";
-    const border = css("--maps-border") || "#8a9a6b";
-    const road = css("--maps-road") || "#c98a4b";
-    const ink = css("--maps-ink") || "#3a3a32";
+    const land = css("--atlas-land") || "#dfe6cf";
+    const water = css("--atlas-water") || "#bcd4e6";
+    const border = css("--atlas-border") || "#8a9a6b";
+    const road = css("--atlas-road") || "#c98a4b";
+    const ink = css("--atlas-ink") || "#3a3a32";
 
     // water backdrop
     ctx.fillStyle = water;
@@ -432,7 +432,7 @@ export function create() {
   }
   async function savePins() {
     try {
-      await vfs.write(PINS_PATH, { type: "note", body: JSON.stringify(pins), creator: "maps" });
+      await vfs.write(PINS_PATH, { type: "note", body: JSON.stringify(pins), creator: "atlas" });
     } catch (err) {
       console.warn("maps: could not save pushpins", err);
     }
@@ -442,7 +442,7 @@ export function create() {
   function setMode(m) {
     mode = m;
     root
-      .querySelectorAll(".maps-mode")
+      .querySelectorAll(".atlas-mode")
       .forEach((b) => b.classList.toggle("is-active", b.dataset.mode === m));
     canvas.style.cursor = m === "pan" ? "var(--cursor-grab)" : "var(--cursor-crosshair)";
     setMsg(
@@ -454,11 +454,11 @@ export function create() {
     );
   }
   function setMsg(t) {
-    const el = root.querySelector(".maps-msg");
+    const el = root.querySelector(".atlas-msg");
     if (el) el.textContent = t || "";
   }
   function setCoords(lon, lat) {
-    const el = root.querySelector(".maps-coords");
+    const el = root.querySelector(".atlas-coords");
     if (el)
       el.textContent = `${Math.abs(lat).toFixed(3)}°${lat >= 0 ? "N" : "S"}  ${Math.abs(lon).toFixed(3)}°${lon >= 0 ? "E" : "W"}`;
   }
@@ -476,15 +476,15 @@ export function create() {
 
   function wireUp(win, contentRoot) {
     root = contentRoot;
-    canvas = root.querySelector(".maps-canvas");
+    canvas = root.querySelector(".atlas-canvas");
     ctx = canvas.getContext("2d");
 
     root.querySelectorAll("[data-tip]").forEach((el) => tooltip(el, el.dataset.tip));
     root
-      .querySelectorAll(".maps-mode")
+      .querySelectorAll(".atlas-mode")
       .forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
     root
-      .querySelectorAll(".maps-zoom")
+      .querySelectorAll(".atlas-zoom")
       .forEach((b) =>
         b.addEventListener("click", () =>
           zoomAt(
@@ -494,7 +494,7 @@ export function create() {
           ),
         ),
       );
-    root.querySelector(".maps-clear").addEventListener("click", () => {
+    root.querySelector(".atlas-clear").addEventListener("click", () => {
       pins = [];
       routePts = [];
       routePath = null;
@@ -506,7 +506,7 @@ export function create() {
     wirePointer();
 
     ro = new ResizeObserver(() => resize());
-    ro.observe(root.querySelector(".maps-stage"));
+    ro.observe(root.querySelector(".atlas-stage"));
 
     loadData()
       .then(async (d) => {
@@ -603,8 +603,8 @@ export function create() {
   }
 
   function wireSearch() {
-    const input = root.querySelector(".maps-search-input");
-    const suggest = root.querySelector(".maps-suggest");
+    const input = root.querySelector(".atlas-search-input");
+    const suggest = root.querySelector(".atlas-suggest");
     const render = (matches) => {
       if (!matches.length) {
         suggest.hidden = true;
@@ -614,7 +614,7 @@ export function create() {
       suggest.innerHTML = "";
       for (const c of matches) {
         const row = document.createElement("div");
-        row.className = "maps-suggest-row";
+        row.className = "atlas-suggest-row";
         row.textContent = c.state ? `${c.name}, ${c.state}` : c.name;
         row.addEventListener("click", () => {
           goToCity(c);

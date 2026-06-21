@@ -1,0 +1,19 @@
+.screenshots/worktree-chirp-phase1/chirp-blocking.md
+  s_9855a6b995fb7d::t_ac2aa12d76198c 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "95cabe850e480df5ad8b97e47dff9dd4e1b0b5e1",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

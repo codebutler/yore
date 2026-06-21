@@ -1,0 +1,63 @@
+/* TIC-80 — official Emscripten build rendered into a <canvas>. The boot
+   overlay sits on top of the same stage until the runtime is ready. */
+
+cb-body { padding: 0; }
+
+/* Stage fills the window and letterboxes the canvas, which engine.js
+   keeps at EXACTLY TIC-80's 256:144 frame ratio (off-ratio canvases
+   send SDL's resize plumbing somewhere bad — see engine.js). The stage
+   background matches TIC-80's default border color so the bands read
+   as part of the console. */
+.tic80-stage {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  background: #1a1c2c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tic80-canvas {
+  display: block;
+  /* pre-boot placeholder size; engine.js takes over with inline
+     !important sizes once the runtime is up */
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background: #1a1c2c;
+  outline: 0;
+}
+
+/* Overlay — boot/error feedback over the (still-blank) canvas. */
+.tic80-stage[data-state="ready"] .tic80-overlay { display: none; }
+.tic80-stage:not([data-state="ready"]) .tic80-canvas { visibility: hidden; }
+
+.tic80-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 24px;
+  background: #1a1c2c;
+  color: #94b0c2;
+}
+.tic80-overlay[hidden] { display: none; }
+.tic80-stage:not([data-state="idle"]) .tic80-overlay[data-when="idle"] { display: none; }
+
+.tic80-bigicon {
+  width: 44px;
+  height: 44px;
+  opacity: 0.85;
+}
+.tic80-msg {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+.tic80-errmsg { color: #b13e53; }

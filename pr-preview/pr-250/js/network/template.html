@@ -1,0 +1,25 @@
+<template id="tpl-network-dialup">
+  <div class="cb-network-dialup">
+    <div class="cb-network-logo">
+      <span class="cb-network-modem px-icon px-modem" aria-hidden="true"></span>
+    </div>
+    <div class="cb-network-body">
+      <div class="cb-network-status"></div>
+      <div class="cb-network-progress"><div class="cb-network-progress-bar"></div></div>
+      <div class="cb-network-error" hidden></div>
+      <dl class="cb-network-stats" hidden>
+        <dt>Peers</dt><dd class="cb-network-stat-peers">0</dd>
+        <dt>Rooms</dt><dd class="cb-network-stat-rooms">0</dd>
+        <dt>Relays</dt><dd class="cb-network-stat-relays">0</dd>
+        <dt>TX</dt><dd class="cb-network-stat-tx">0</dd>
+        <dt>RX</dt><dd class="cb-network-stat-rx">0</dd>
+      </dl>
+    </div>
+    <div class="cb-network-actions">
+      <button class="cb-network-cancel" hidden>Cancel</button>
+      <button class="cb-network-retry" hidden>Retry</button>
+      <button class="cb-network-disconnect" hidden>Disconnect</button>
+      <button class="cb-network-connect">Connect</button>
+    </div>
+  </div>
+</template>

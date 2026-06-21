@@ -1,0 +1,5 @@
+{
+  "packages": ["sam-js"],
+  "expects": ["SamJs"],
+  "tsNoCheck": true
+}

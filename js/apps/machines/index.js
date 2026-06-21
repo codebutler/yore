@@ -69,22 +69,27 @@ export function create() {
       const backend = await getBackend(id);
       for (const profile of backend.catalog()) entries.push({ backendId: id, profile });
     }
-    // A proper modal: hosted in a native <dialog> (centered, backdrop, Esc) by
-    // the window manager — so no taskbar button and no showWindowGroup (the
-    // modal host owns display/teardown).
+    // The gallery is an attached sheet: it slides from the manager's titlebar
+    // and dims the manager's body (macOS-style), rather than a free-floating
+    // centered modal. `sheet: <parent>` wires the dim + geometry-follow; the
+    // sheet has no taskbar button, and clicking the dimmed parent dismisses it.
+    const parent = managerWin();
+    if (!parent) return;
     await mountWindow({
       app: "machines",
       title: "New Virtual Machine",
-      modal: true,
+      sheet: parent,
       noTaskButton: true,
-      width: 600,
-      height: 460,
+      width: 560,
+      height: 400,
       minWidth: 360,
-      minHeight: 300,
+      minHeight: 280,
       isolated: true,
       styles: [styleSheet],
       body: () => loadTemplate("js/apps/machines/template.html", "tpl-machines-gallery"),
       setup(w, r) {
+        // Click-away on the dimmed manager dismisses the sheet.
+        /** @type {any} */ (w)._onDialogDismiss = () => closeWindow(w);
         renderGallery(r, {
           entries,
           onPick: async (backendId, profile) => {

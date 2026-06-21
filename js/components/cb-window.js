@@ -607,6 +607,17 @@ class CbWindow extends HTMLElement {
     // which is never .active — would eat the click on its own OK/Done button.
     if (this.hasAttribute("no-activate")) return;
     this.addEventListener("pointerdown", (e) => {
+      // macOS-style: the window controls (close / minimize / collapse)
+      // act on a BACKGROUND window without raising or focusing it — you
+      // can dismiss or shade an unfocused window in place, leaving the
+      // current focus untouched. The control's own click handler still
+      // fires (it stops propagation and calls into window-actions). We
+      // skip activation entirely here so the window stays where it is in
+      // the stack. Maximize is intentionally excluded — like macOS zoom,
+      // maximizeWindow() brings its window forward.
+      if (/** @type {HTMLElement} */ (e.target).closest("cb-close, cb-minimize, cb-collapse")) {
+        return;
+      }
       const wasInactive = !this.classList.contains("active");
       bringToFront(this);
       // Swallow the activation click so an interactive control inside

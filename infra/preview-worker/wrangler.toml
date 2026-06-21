@@ -1,0 +1,15 @@
+# pc PR-preview Worker. Deploy once with `wrangler deploy` (see README.md).
+# Serves the overlay/union view of the `pc-previews` R2 bucket and adds the
+# cross-origin-isolation headers a bare R2 URL can't.
+name = "pc-previews"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# Bind the R2 bucket that holds base/ + pr-<N>/ layers.
+[[r2_buckets]]
+binding = "PREVIEWS"
+bucket_name = "pc-previews"
+
+# A workers.dev subdomain is fine; the preview URL is
+# https://pc-previews.<your-subdomain>.workers.dev/pr-<N>/
+workers_dev = true

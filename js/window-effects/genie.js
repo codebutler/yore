@@ -1,0 +1,212 @@
+// Genie minimize/restore — the macOS "suck into the dock" warp.
+//
+// CSS transforms are affine, so they can only ever do the FLIP shrink that
+// window-actions.js falls back to. A real genie is a NON-affine mesh warp:
+// the window funnels into a thin neck as it pours into the taskbar button.
+// We get the pixels via js/html-canvas.js (drawElementImage) and deform them
+// on a textured WebGL mesh whose vertices are recomputed every frame.
+//
+// Geometry: the window is a (COLS × ROWS) grid in normalized (u,v) space
+// (u: 0→1 left→right, v: 0→1 top→bottom). A per-row "phase" makes the bottom
+// rows reach the dock target first while the top trails behind — that lag IS
+// the stretched neck. Each column simultaneously converges onto the target's
+// narrow horizontal span, giving the pinch. Output vertices are mapped from
+// screen pixels into clip space against a full-viewport overlay canvas.
+
+import { captureWindow } from "../html-canvas.js";
+
+const COLS = 16;
+const ROWS = 48;
+const SPREAD = 0.65; // how much the bottom leads the top (the neck length)
+const DURATION = 480;
+
+const VERT_SRC = `
+  attribute vec2 a_clip;
+  attribute vec2 a_uv;
+  varying vec2 v_uv;
+  void main() {
+    v_uv = a_uv;
+    gl_Position = vec4(a_clip, 0.0, 1.0);
+  }
+`;
+
+const FRAG_SRC = `
+  precision mediump float;
+  varying vec2 v_uv;
+  uniform sampler2D u_tex;
+  uniform float u_alpha;
+  void main() {
+    vec4 c = texture2D(u_tex, v_uv);
+    gl_FragColor = vec4(c.rgb, c.a * u_alpha);
+  }
+`;
+
+function compile(gl, type, src) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    throw new Error("genie shader: " + gl.getShaderInfoLog(sh));
+  }
+  return sh;
+}
+
+// Lazily-built singleton GL overlay shared across all genie animations.
+let _stage = null;
+function stage() {
+  if (_stage) return _stage;
+  const canvas = document.createElement("canvas");
+  canvas.className = "cb-genie-stage";
+  canvas.style.cssText =
+    "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:90000;display:none";
+  document.body.appendChild(canvas);
+  const gl = canvas.getContext("webgl", { premultipliedAlpha: true, alpha: true });
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const loc = {
+    clip: gl.getAttribLocation(prog, "a_clip"),
+    uv: gl.getAttribLocation(prog, "a_uv"),
+    alpha: gl.getUniformLocation(prog, "u_alpha"),
+  };
+  const clipBuf = gl.createBuffer();
+  const uvBuf = gl.createBuffer();
+  const idxBuf = gl.createBuffer();
+
+  // UVs + index buffer are static; only clip-space positions change per frame.
+  const uvs = new Float32Array((COLS + 1) * (ROWS + 1) * 2);
+  let k = 0;
+  for (let r = 0; r <= ROWS; r++) {
+    for (let c = 0; c <= COLS; c++) {
+      uvs[k++] = c / COLS;
+      uvs[k++] = r / ROWS;
+    }
+  }
+  const idx = [];
+  const stride = COLS + 1;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const a = r * stride + c;
+      const b = a + 1;
+      const d = a + stride;
+      const e = d + 1;
+      idx.push(a, b, d, b, e, d);
+    }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+  _stage = { canvas, gl, prog, loc, clipBuf, uvBuf, idxBuf, idxCount: idx.length, uvs };
+  return _stage;
+}
+
+function easeInOut(t) {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
+
+// Build clip-space vertex positions for genie progress p∈[0,1].
+function buildPositions(out, winRect, targetRect, p, vw, vh) {
+  const wx0 = winRect.left;
+  const wy0 = winRect.top;
+  const ww = winRect.width;
+  const wh = winRect.height;
+  // Target = the narrow dock/task-button footprint the window pours into.
+  const tx0 = targetRect.left;
+  const tw = targetRect.width;
+  const tcy = targetRect.top + targetRect.height / 2;
+
+  let k = 0;
+  for (let r = 0; r <= ROWS; r++) {
+    const v = r / ROWS;
+    // Bottom rows (v→1) lead; top rows (v→0) trail by up to SPREAD.
+    const phase = Math.min(1, Math.max(0, p * (1 + SPREAD) - (1 - v) * SPREAD));
+    const t = easeInOut(phase);
+    const rowY = wy0 + v * wh;
+    for (let c = 0; c <= COLS; c++) {
+      const u = c / COLS;
+      const winX = wx0 + u * ww;
+      const tgtX = tx0 + u * tw;
+      const x = winX + (tgtX - winX) * t;
+      const y = rowY + (tcy - rowY) * t;
+      // pixel → clip space
+      out[k++] = (x / vw) * 2 - 1;
+      out[k++] = 1 - (y / vh) * 2;
+    }
+  }
+}
+
+// Run the genie. `direction` is "minimize" (window→dock) or "restore"
+// (dock→window). Resolves when the animation completes. The caller owns
+// hiding/showing the real window around this.
+export async function runGenie(win, targetRect, direction = "minimize", opts = {}) {
+  const winRect = opts.rect || win.getBoundingClientRect();
+  const cap = opts.snapshot || (await captureWindow(win, { rect: winRect }));
+  if (!cap) return false;
+
+  const st = stage();
+  const { gl, loc } = st;
+  const dpr = window.devicePixelRatio || 1;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  st.canvas.width = Math.ceil(vw * dpr);
+  st.canvas.height = Math.ceil(vh * dpr);
+  st.canvas.style.display = "block";
+  gl.viewport(0, 0, st.canvas.width, st.canvas.height);
+
+  // Upload the window snapshot as the mesh texture.
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  // The capture canvas is already top-row-first; our UV v=0 maps to the top
+  // vertex, so no flip — flipping would render the window upside down.
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cap.canvas);
+
+  const positions = new Float32Array((COLS + 1) * (ROWS + 1) * 2);
+
+  // Static UV attribute.
+  gl.bindBuffer(gl.ARRAY_BUFFER, st.uvBuf);
+  gl.enableVertexAttribArray(loc.uv);
+  gl.vertexAttribPointer(loc.uv, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, st.idxBuf);
+
+  const start = performance.now();
+  return new Promise((resolve) => {
+    function frame(now) {
+      let raw = Math.min(1, (now - start) / DURATION);
+      const p = direction === "restore" ? 1 - raw : raw;
+      buildPositions(positions, winRect, targetRect, p, vw, vh);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(loc.clip);
+      gl.vertexAttribPointer(loc.clip, 2, gl.FLOAT, false, 0, 0);
+
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1f(loc.alpha, 1.0);
+      gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
+
+      if (raw < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        st.canvas.style.display = "none";
+        gl.deleteTexture(tex);
+        resolve(true);
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+}

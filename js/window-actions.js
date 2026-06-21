@@ -36,6 +36,7 @@ import { saveClusterOpenState } from "./components/cb-window.js";
 import { confirmDialog } from "./dialog.js";
 import { isMobile } from "./mobile.js";
 import { emit as busEmit } from "./bus.js";
+import { isSupported as canHtmlCanvas } from "./html-canvas.js";
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
@@ -123,6 +124,56 @@ function animateFromTarget(win, targetRect, opts = {}) {
     delete win.dataset.animating;
     if (opts.onComplete) opts.onComplete();
   }, SHRINK_MS);
+}
+
+// ── Genie warp (html-in-canvas) ──────────────────────────────────────
+// When drawElementImage is available we replace the affine FLIP with a true
+// genie: snapshot the window to a texture, hide the live window, and pour the
+// texture into the task button on a deforming WebGL mesh. Cluster non-leads
+// just hide/show without their own warp (one snapshot per minimize is plenty;
+// overlapping warps would only muddy the effect). Returns false if the
+// snapshot couldn't be taken, so callers fall back to the FLIP.
+
+async function genieMinimize(win, targetRect, members, onComplete) {
+  const { runGenie } = await import("./window-effects/genie.js");
+  const snapshot = await import("./html-canvas.js").then((m) =>
+    m.captureWindow(win, { rect: win.getBoundingClientRect() }),
+  );
+  if (!snapshot) return false;
+  // Hide every cluster member instantly; the genie texture stands in for the
+  // lead while it warps.
+  for (const m of members) m.style.visibility = "hidden";
+  await runGenie(win, targetRect, "minimize", { snapshot });
+  for (const m of members) {
+    m.classList.add("minimized");
+    m.style.visibility = "";
+    m.classList.remove("active");
+    removeFromActiveStack(m);
+    notifyWindowDeactivated(m);
+  }
+  if (onComplete) onComplete();
+  return true;
+}
+
+async function genieRestore(win, targetRect, members, onComplete) {
+  // The window is still display:none here, so snapshot it off-screen by
+  // un-hiding it invisibly for the capture.
+  const { runGenie } = await import("./window-effects/genie.js");
+  const { captureWindow } = await import("./html-canvas.js");
+  for (const m of members) {
+    m.classList.remove("minimized");
+    m.style.visibility = "hidden";
+  }
+  void win.offsetWidth;
+  const snapshot = await captureWindow(win, { rect: win.getBoundingClientRect() });
+  if (!snapshot) {
+    for (const m of members) m.style.visibility = "";
+    return false;
+  }
+  await runGenie(win, targetRect, "restore", { snapshot });
+  for (const m of members) m.style.visibility = "";
+  if (onComplete) onComplete();
+  return true;
 }
 
 // ── Show / hide (no animation, just fade via .visible class) ─────────
@@ -459,18 +510,35 @@ export function minimizeWindow(winOrChild) {
   // Skip subordinate panels the user already individually closed —
   // they're already display:none, so animating them is wasted work.
   const animMembers = cluster.filter((m) => !m.dataset.userClosed);
-  let pending = animMembers.length || 1;
   if (!animMembers.length) {
     button.removeAttribute("morphing");
     focusPrevious();
+    return;
   }
+
+  const finishMinimize = () => {
+    button.removeAttribute("morphing");
+    focusPrevious();
+  };
+
+  // Genie warp when html-in-canvas is available; FLIP otherwise.
+  if (canHtmlCanvas()) {
+    win.dataset.animating = "1";
+    genieMinimize(win, targetRect, animMembers, finishMinimize).then((ok) => {
+      delete win.dataset.animating;
+      if (!ok) flipMinimize(animMembers, targetRect, finishMinimize);
+    });
+    return;
+  }
+  flipMinimize(animMembers, targetRect, finishMinimize);
+}
+
+function flipMinimize(animMembers, targetRect, onDone) {
+  let pending = animMembers.length || 1;
   for (const member of animMembers) {
     animateToTarget(member, targetRect, {
       onComplete: () => {
-        if (--pending === 0) {
-          button.removeAttribute("morphing");
-          focusPrevious();
-        }
+        if (--pending === 0) onDone();
       },
     });
   }
@@ -510,12 +578,30 @@ export function restoreWindow(winOrId) {
   button.setAttribute("morphing", "");
 
   const animMembers = cluster.filter((m) => !m.dataset.userClosed);
+  if (!animMembers.length) {
+    button.removeAttribute("morphing");
+    return;
+  }
+  const finishRestore = () => {
+    for (const m of animMembers) delete m.dataset.animating;
+    button.removeAttribute("morphing");
+  };
+
+  if (canHtmlCanvas()) {
+    genieRestore(win, targetRect, animMembers, finishRestore).then((ok) => {
+      if (!ok) flipRestore(animMembers, targetRect, finishRestore);
+    });
+    return;
+  }
+  flipRestore(animMembers, targetRect, finishRestore);
+}
+
+function flipRestore(animMembers, targetRect, onDone) {
   let pending = animMembers.length || 1;
-  if (!animMembers.length) button.removeAttribute("morphing");
   for (const member of animMembers) {
     animateFromTarget(member, targetRect, {
       onComplete: () => {
-        if (--pending === 0) button.removeAttribute("morphing");
+        if (--pending === 0) onDone();
       },
     });
   }

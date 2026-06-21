@@ -69,6 +69,7 @@ const dec = new TextDecoder();
  *   consoleCount: number,
  *   console(vtermno: number): { write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, reset(): void },
  *   pushIn(clientId: number, bytes: Uint8Array, fds?: Uint8Array[]): void,
+ *   net: { readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array>, setLinkUp(up: boolean): void },
  *   kill(): void,
  * }>}
  */
@@ -219,6 +220,15 @@ export async function bootLinux(opts) {
     pushIn(clientId, bytes, fds) {
       waylandPushIn?.(clientId, bytes, fds);
     },
+
+    /**
+     * Guest networking (virtio-net eth0). The seam pc's js/vnet/ consumes:
+     *   - `readable`: a ReadableStream<Uint8Array> of guest-egress ethernet frames.
+     *   - `writable`: a WritableStream<Uint8Array>; writing a frame injects it into
+     *     the guest's RX vring (host→guest), waking a parked idle CPU.
+     *   - `setLinkUp(up)`: flips the reported link-status config bit.
+     */
+    net: os.net,
 
     /** Stop the 9P server loop. (Worker teardown is the caller's concern.) */
     kill() {

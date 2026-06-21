@@ -38,7 +38,11 @@
     "@codemirror/lang-html": "6.4.10",
     "@lezer/highlight": "1.2.3",
     "@lezer/common": "1.5.2",
-    "y-codemirror.next": "0.3.5"
+    "y-codemirror.next": "0.3.5",
+    "tcpip": "*",
+    "@tcpip/dhcp": "*",
+    "@tcpip/dns": "*",
+    "@tcpip/v86": "*"
   },
   "patchedDependencies": {
     "@echogarden/svoxpico-wasm@0.2.0": "patches/@echogarden%2Fsvoxpico-wasm@0.2.0.patch",

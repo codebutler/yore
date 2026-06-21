@@ -3,6 +3,7 @@
     <cb-tabs class="chirp-tabs">
       <cb-tab value="firehose" active>Firehose</cb-tab>
       <cb-tab value="following">Following</cb-tab>
+      <cb-tab value="notifications">Notifications</cb-tab>
       <cb-tab value="profile">Profile</cb-tab>
     </cb-tabs>
     <div class="chirp-view" data-view="firehose">
@@ -30,6 +31,10 @@
     <div class="chirp-view" data-view="following" hidden>
       <div class="chirp-feed" data-feed="following"></div>
       <cb-empty data-overlay hidden>No posts from people you follow yet.</cb-empty>
+    </div>
+    <div class="chirp-view" data-view="notifications" hidden>
+      <div class="chirp-feed" data-feed="notifications"></div>
+      <cb-empty data-overlay hidden>No notifications yet.</cb-empty>
     </div>
     <div class="chirp-view" data-view="profile" hidden>
       <div class="chirp-profile"></div>

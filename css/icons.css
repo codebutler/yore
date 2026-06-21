@@ -141,6 +141,7 @@
 /* Generic px-* mask icons used via paintGlyph + app registry entries. */
 .px-mail          { --icon: url(../img/icons/pixelarticons/mail.svg); }
 .px-archive       { --icon: url(../img/icons/pixelarticons/archive.svg); }
+.px-at-sign       { --icon: url(../img/icons/pixelarticons/at-sign.svg); }
 .px-cd            { --icon: url(../img/icons/pc/cd.svg); }
 .px-contact       { --icon: url(../img/icons/pixelarticons/contact.svg); }
 .px-arrow-left    { --icon: url(../img/icons/pixelarticons/arrow-left.svg); }

@@ -85,3 +85,14 @@
   max-width: 100%; max-height: 320px; margin-top: 6px; border-radius: 4px;
   border: 1px solid rgb(var(--c-fg) / 0.15); display: block; cursor: var(--cursor-zoom-in);
 }
+.chirp-notif {
+  padding: 8px; border-bottom: 1px solid rgb(var(--c-fg) / 0.1);
+  display: flex; gap: 8px; align-items: flex-start; cursor: var(--cursor-pointer);
+}
+.chirp-notif.is-unread { background: rgb(var(--c-accent) / 0.08); }
+.chirp-notif-glyph .px-icon { width: 16px; height: 16px; color: rgb(var(--c-accent) / 1); }
+.chirp-notif-body { flex: 1; min-width: 0; }
+.chirp-notif-line { word-break: break-word; }
+.chirp-notif-actor { font-weight: bold; }
+.chirp-notif-time { opacity: 0.55; margin-left: 6px; }
+.chirp-notif-snippet { opacity: 0.7; white-space: pre-wrap; word-break: break-word; }

@@ -31,7 +31,15 @@ import {
   topLevelPosts,
 } from "../../chirp/interactions.js";
 import { parseHashtags } from "../../chirp/protocol.js";
-import { getSeen, putMedia, hasMedia, getMedia } from "../../chirp/store.js";
+import {
+  getSeen,
+  putMedia,
+  hasMedia,
+  getMedia,
+  getLastReadTs,
+  setLastReadTs,
+} from "../../chirp/store.js";
+import { notificationsFor, unreadCount } from "../../chirp/notifications.js";
 import {
   getFollows,
   isFollowing,
@@ -103,6 +111,8 @@ export function create() {
   const cleanups = [];
 
   let pendingMedia = null; // { blob, mime, w, h, hash } staged for the next post
+  let lastReadTs = 0; // notifications watermark (loaded on start)
+  let unread = 0; // current unread notification count
 
   // -------------------------------------------------------------------
   // Mention-autocomplete state (one shared popover, body-mounted floater)
@@ -488,6 +498,11 @@ export function create() {
       refreshCounts(event.replyTo); // bump the parent's reply count
       appendReplyIfThreadOpen(event); // Task 5 defines; safe no-op stub until then
     }
+    // Any inbound event may change my notifications/unread.
+    if (root && !root.querySelector('.chirp-view[data-view="notifications"]').hidden) {
+      renderNotifications();
+    }
+    recomputeUnread();
     updateStatus();
   }
 
@@ -700,6 +715,96 @@ export function create() {
     img.src = url;
   }
 
+  const NOTIF_GLYPH = {
+    reply: "px-message",
+    like: "px-heart",
+    repost: "px-repeat",
+    mention: "px-at-sign",
+  };
+  const NOTIF_VERB = {
+    reply: "replied to you",
+    like: "liked your post",
+    repost: "reposted you",
+    mention: "mentioned you",
+  };
+
+  function myNotifications() {
+    const me = current();
+    if (!me) return [];
+    return notificationsFor([...knownEvents.values()], me.signingPubkey, me.screenName || "");
+  }
+
+  function renderNotif(n) {
+    const row = document.createElement("div");
+    row.className = "chirp-notif";
+    if (n.event.ts > lastReadTs) row.classList.add("is-unread");
+    const g = document.createElement("div");
+    g.className = "chirp-notif-glyph";
+    const gi = document.createElement("span");
+    gi.className = "px-icon " + (NOTIF_GLYPH[n.kind] || "px-message");
+    g.appendChild(gi);
+    const body = document.createElement("div");
+    body.className = "chirp-notif-body";
+    const line = document.createElement("div");
+    line.className = "chirp-notif-line";
+    const actor = document.createElement("span");
+    actor.className = "chirp-notif-actor";
+    actor.textContent = nameForAuthor(n.event.author) || shortPubkey(n.event.author);
+    const verb = document.createElement("span");
+    verb.textContent = " " + (NOTIF_VERB[n.kind] || "");
+    const time = document.createElement("span");
+    time.className = "chirp-notif-time";
+    time.textContent = relTime(n.event.ts);
+    line.append(actor, verb, time);
+    body.append(line);
+    if (n.event.text) {
+      const snip = document.createElement("div");
+      snip.className = "chirp-notif-snippet";
+      snip.textContent =
+        n.event.text.length > 140 ? n.event.text.slice(0, 140) + "…" : n.event.text;
+      body.append(snip);
+    }
+    row.append(g, body);
+    // Click → open the thread of the targeted post (or the mention itself).
+    row.addEventListener("click", () => {
+      const target = knownEvents.get(n.targetId) || n.event;
+      openThread(target);
+    });
+    return row;
+  }
+
+  function renderNotifications() {
+    if (!root) return;
+    const feed = root.querySelector('.chirp-feed[data-feed="notifications"]');
+    if (!feed) return;
+    const notifs = myNotifications();
+    feed.textContent = "";
+    for (const n of notifs) feed.append(renderNotif(n));
+    const empty = root.querySelector('.chirp-view[data-view="notifications"] cb-empty');
+    if (empty) empty.hidden = notifs.length > 0;
+  }
+
+  // Recompute unread and update the tray badge (Task 6 supplies setTrayAttention).
+  function recomputeUnread() {
+    unread = unreadCount(myNotifications(), lastReadTs);
+    setTrayAttention(unread > 0);
+  }
+
+  function markNotificationsRead() {
+    lastReadTs = now().getTime();
+    setLastReadTs(lastReadTs);
+    unread = 0;
+    setTrayAttention(false);
+    // Drop the unread highlight on currently-rendered rows.
+    if (root) {
+      for (const r of root.querySelectorAll(".chirp-notif.is-unread"))
+        r.classList.remove("is-unread");
+    }
+  }
+
+  // Replaced in Task 6 with the real tray badge toggle.
+  function setTrayAttention(_on) {}
+
   function wireComposer(r) {
     const ta = r.querySelector(".chirp-compose-text");
     const btn = r.querySelector(".chirp-post-btn");
@@ -773,6 +878,8 @@ export function create() {
     const cached = await getSeen({ limit: 200 });
     for (const ev of cached.slice().reverse()) onEvent(ev);
     await refreshFollows();
+    lastReadTs = await getLastReadTs();
+    recomputeUnread();
     if (netStarted) return;
     netStarted = true;
     await netStart({
@@ -832,6 +939,10 @@ export function create() {
       // Selecting the Profile tab shows YOUR own profile (name-clicks open
       // other people's via openProfile). Without this the tab is blank
       // until a name is clicked.
+      if (value === "notifications") {
+        renderNotifications();
+        markNotificationsRead();
+      }
       if (value === "profile") {
         const me = current();
         if (me) openProfile(me.signingPubkey, me.screenName || "");
@@ -874,6 +985,8 @@ export function create() {
       netStop();
       netStarted = false;
       pendingMedia = null;
+      lastReadTs = 0;
+      unread = 0;
       knownEvents.clear();
       backfilled.clear();
       followSet = new Set();

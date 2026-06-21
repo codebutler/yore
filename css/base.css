@@ -963,3 +963,10 @@ html.mobile button {
   min-height: 44px;
   line-height: 1;
 }
+
+/* Windows not on the current virtual desktop (js/virtual-desktops.js). Kept
+   separate from .minimized so workspace visibility and minimize state are
+   independent. */
+.cb-ws-hidden {
+    display: none !important;
+}

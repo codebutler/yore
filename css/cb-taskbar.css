@@ -915,3 +915,20 @@ html[data-taskbar-edge="right"] cb-show-desktop {
     border: 1px solid rgb(var(--c-fg) / 0.15);
     background: var(--bg-window);
 }
+
+/* Virtual-desktop tray pager (js/virtual-desktops.js) — a 2×2 grid of cells,
+   the current desktop highlighted. */
+.cb-pager {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    width: 16px;
+    height: 16px;
+}
+.cb-pager-cell {
+    background: rgb(var(--c-fg) / 0.25);
+    border-radius: 1px;
+}
+.cb-pager-cell.is-active {
+    background: rgb(var(--c-accent) / 0.95);
+}

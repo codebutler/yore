@@ -27,6 +27,7 @@ import {
 } from "./quick-launch.js";
 import { isSupported as canPreview } from "../html-canvas.js";
 import { attachPreview } from "./task-preview.js";
+import { isOnCurrentWorkspace } from "../virtual-desktops.js";
 
 let stripEl = null;
 
@@ -51,6 +52,9 @@ function isLead(win) {
   // Closed windows lose their task button entirely (re-launch via
   // Start / desktop creates a fresh button).
   if (win.dataset.closed) return false;
+  // Windows living on another virtual desktop don't show in this desktop's
+  // taskbar.
+  if (!isOnCurrentWorkspace(win)) return false;
   const group = win.getAttribute("group");
   return !group || win.hasAttribute("group-lead");
 }

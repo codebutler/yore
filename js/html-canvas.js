@@ -73,13 +73,22 @@ export async function captureElement(el, opts = {}) {
   try {
     document.body.appendChild(canvas);
     el.replaceWith(placeholder);
-    // Neutralize the window's own absolute positioning / fade transform so it
-    // lays out at the canvas origin.
-    el.style.position = "static";
     el.style.transform = "none";
     el.style.margin = "0";
     el.style.left = "0";
     el.style.top = "0";
+    if (opts.asContainer) {
+      // The element is a full-area wrapper whose children are out-of-flow
+      // (absolutely-positioned windows/icons). Static layout would collapse it
+      // to a zero box and rasterize nothing — so pin it at viewport size and
+      // keep it a containing block so the children stay anchored to it.
+      el.style.position = "relative";
+      el.style.width = `${w}px`;
+      el.style.height = `${h}px`;
+    } else {
+      // A self-contained element (a window) — let it lay out at the origin.
+      el.style.position = "static";
+    }
     canvas.appendChild(el);
 
     await nextFrame();

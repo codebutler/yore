@@ -16,7 +16,9 @@ import {
   backfillFrom as netBackfillFrom,
   like as netLike,
   reply as netReply,
+  repost as netRepost,
 } from "../../chirp/net.js";
+import { promptDialog } from "../../dialog.js";
 import { likesFor, likedBy, repostsFor, repliesTo } from "../../chirp/interactions.js";
 import { getSeen } from "../../chirp/store.js";
 import {
@@ -89,29 +91,81 @@ export function create() {
     return r ? r.screenName : "";
   }
 
+  function renderQuoteCard(targetEvent) {
+    const card = document.createElement("div");
+    card.className = "chirp-quote";
+    if (!targetEvent) {
+      card.textContent = "post unavailable";
+      card.style.opacity = "0.5";
+      return card;
+    }
+    const authorName = nameForAuthor(targetEvent.author) || shortPubkey(targetEvent.author);
+    const qHead = document.createElement("div");
+    qHead.className = "chirp-post-head";
+    const qName = document.createElement("span");
+    qName.className = "chirp-post-name";
+    qName.textContent = authorName;
+    const qHandle = document.createElement("span");
+    qHandle.className = "chirp-post-handle";
+    qHandle.textContent = "@" + shortPubkey(targetEvent.author);
+    const qTime = document.createElement("span");
+    qTime.className = "chirp-post-time";
+    qTime.textContent = relTime(targetEvent.ts);
+    qHead.append(qName, qHandle, qTime);
+    const qText = document.createElement("div");
+    qText.className = "chirp-post-text";
+    qText.textContent = targetEvent.text || "";
+    card.append(qHead, qText);
+    return card;
+  }
+
   function renderPost(event, name) {
     const el = document.createElement("div");
     el.className = "chirp-post";
     el.dataset.id = event.id;
     el.dataset.author = event.author;
     const displayName = name || nameForAuthor(event.author) || shortPubkey(event.author);
-    const head = document.createElement("div");
-    head.className = "chirp-post-head";
-    const nameEl = document.createElement("span");
-    nameEl.className = "chirp-post-name";
-    nameEl.textContent = displayName;
-    nameEl.style.cursor = "var(--cursor-pointer)";
-    nameEl.addEventListener("click", () => openProfile(event.author, displayName));
-    const handle = document.createElement("span");
-    handle.className = "chirp-post-handle";
-    handle.textContent = "@" + shortPubkey(event.author);
-    const time = document.createElement("span");
-    time.className = "chirp-post-time";
-    time.textContent = relTime(event.ts);
-    head.append(nameEl, handle, time);
-    const text = document.createElement("div");
-    text.className = "chirp-post-text";
-    text.textContent = event.text || "";
+
+    if (event.kind === "repost") {
+      // Repost card: header line + optional comment + nested quote
+      const repostHead = document.createElement("div");
+      repostHead.className = "chirp-repost-head";
+      const repostGlyph = document.createElement("span");
+      repostGlyph.className = "px-icon px-repeat";
+      const repostLabel = document.createElement("span");
+      repostLabel.textContent = " " + displayName + " reposted";
+      repostHead.append(repostGlyph, repostLabel);
+      el.append(repostHead);
+
+      if (event.comment) {
+        const commentEl = document.createElement("div");
+        commentEl.className = "chirp-post-text";
+        commentEl.textContent = event.comment;
+        el.append(commentEl);
+      }
+
+      const targetEvent = knownEvents.get(event.target);
+      el.append(renderQuoteCard(targetEvent));
+    } else {
+      const head = document.createElement("div");
+      head.className = "chirp-post-head";
+      const nameEl = document.createElement("span");
+      nameEl.className = "chirp-post-name";
+      nameEl.textContent = displayName;
+      nameEl.style.cursor = "var(--cursor-pointer)";
+      nameEl.addEventListener("click", () => openProfile(event.author, displayName));
+      const handle = document.createElement("span");
+      handle.className = "chirp-post-handle";
+      handle.textContent = "@" + shortPubkey(event.author);
+      const time = document.createElement("span");
+      time.className = "chirp-post-time";
+      time.textContent = relTime(event.ts);
+      head.append(nameEl, handle, time);
+      const text = document.createElement("div");
+      text.className = "chirp-post-text";
+      text.textContent = event.text || "";
+      el.append(head, text);
+    }
 
     const actions = document.createElement("div");
     actions.className = "chirp-actions";
@@ -141,7 +195,7 @@ export function create() {
     });
 
     actions.append(replyBtn, repostBtn, likeBtn);
-    el.append(head, text, actions);
+    el.append(actions);
     return el;
   }
 
@@ -167,8 +221,19 @@ export function create() {
         const feed = root && root.querySelector('.chirp-feed[data-feed="profile"]');
         if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
       }
-    } else if (event.kind === "like" || event.kind === "repost") {
+    } else if (event.kind === "like") {
       refreshCounts(event.target);
+    } else if (event.kind === "repost") {
+      refreshCounts(event.target);
+      prependToFeed("firehose", event);
+      if (followSet.has(event.author)) {
+        const feed = root && root.querySelector('.chirp-feed[data-feed="following"]');
+        if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
+      }
+      if (profilePubkey === event.author) {
+        const feed = root && root.querySelector('.chirp-feed[data-feed="profile"]');
+        if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
+      }
     } else if (event.kind === "post" && event.replyTo) {
       refreshCounts(event.replyTo); // bump the parent's reply count
       appendReplyIfThreadOpen(event); // Task 5 defines; safe no-op stub until then
@@ -280,7 +345,15 @@ export function create() {
     wireReplyComposer(event);
   }
 
-  function openRepost(_event) {} // Task 6
+  async function openRepost(event) {
+    const comment = await promptDialog("Add a comment (optional) and repost:", {
+      title: "Repost",
+      okLabel: "Repost",
+      defaultValue: "",
+    });
+    if (comment === null) return; // cancelled
+    await netRepost(event.id, event.author, comment.trim());
+  }
 
   function refreshCounts(postId) {
     if (!root || !postId) return;

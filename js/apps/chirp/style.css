@@ -43,3 +43,11 @@
 .chirp-reply-text { flex: 1; min-height: 48px; resize: vertical; box-sizing: border-box; }
 .chirp-reply-btn:disabled { opacity: 0.5; cursor: var(--cursor-not-allowed); }
 [data-feed="thread"] .chirp-post { padding-left: 16px; }
+.chirp-quote {
+  border: 1px solid rgb(var(--c-fg) / 0.2);
+  border-radius: 4px;
+  padding: 6px;
+  margin-top: 4px;
+}
+.chirp-repost-head { opacity: 0.6; font-size: 0.9em; }
+.chirp-repost-head .px-icon { width: 14px; height: 14px; }

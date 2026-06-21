@@ -1,0 +1,61 @@
+// Local "what is this user doing right now" broker. Apps publish their
+// activity (Amp → music; the game observer here → game window open),
+// Pager presence subscribes and folds it into its broadcast payload.
+//
+// Decoupled both ways: Amp never imports Pager, Pager never
+// imports Amp. No persistence — activity is ephemeral session state.
+
+import { TOPIC_WINDOWS_CHANGED } from "./window-manager/index.js";
+import { APPS } from "./app-registry.js";
+import { on as busOn, property as busProperty } from "./bus.js";
+
+// Bus property holding the current activity snapshot. Subscribers get
+// the full { music, game } object on each change.
+export const TOPIC_ACTIVITY = "cb.activity";
+export const activityProp = busProperty(TOPIC_ACTIVITY, { music: null, game: null });
+
+export function setMusic(track) {
+  const cur = activityProp.get();
+  activityProp.set({ ...cur, music: track || null });
+}
+
+export function clearMusic() {
+  const cur = activityProp.get();
+  if (cur.music === null) return;
+  activityProp.set({ ...cur, music: null });
+}
+
+export function getActivity() {
+  return activityProp.get();
+}
+
+// Game detection: any non-minimized window whose app entry sits in the
+// 'game' or 'game-beta' listing categories. Includes the windowed game
+// twins (snake-app etc.) and Egg — anything under /Apps/Games (+ /Beta).
+// Fullscreen game wallpapers (kind:'game', category:'wallpaper') don't
+// count: there's no window for them, and they're a different "mode".
+function detectGame() {
+  const wins = document.querySelectorAll("cb-window[app]:not(.minimized):not([data-closed])");
+  for (const w of wins) {
+    const id = w.getAttribute("app");
+    const entry = APPS[id];
+    const cat = entry && (entry.category || entry.kind);
+    if (cat === "game" || cat === "game-beta") {
+      return { id, label: entry.label };
+    }
+  }
+  return null;
+}
+
+function gamesEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.id === b.id;
+}
+
+busOn(TOPIC_WINDOWS_CHANGED, () => {
+  const cur = activityProp.get();
+  const next = detectGame();
+  if (gamesEqual(next, cur.game)) return;
+  activityProp.set({ ...cur, game: next });
+});

@@ -1,0 +1,26 @@
+.screenshots/worktree-chirp-phase1/chirp-tray.md
+  s_9855a6b995fb7d::t_657a3c4471f3c2 1-8
+scripts/chirp/verify-tray.mjs
+  s_9855a6b995fb7d::t_f495ed9d5592ee 1-45,47-50
+  s_9855a6b995fb7d::t_84211c5cae7c37 46
+js/apps/chirp/index.js
+  s_9855a6b995fb7d::t_cf89a2e6de5140 54
+  s_9855a6b995fb7d::t_de1f5b541be001 985,989,1007,1037
+  s_9855a6b995fb7d::t_5c2e7e3df69ee7 806-838
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "5cbf5003c9c1e0b0dd6150461f768fd7b453b412",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

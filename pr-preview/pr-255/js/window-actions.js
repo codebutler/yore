@@ -29,6 +29,7 @@ import {
   focusPrevious,
   notifyWindowDeactivated,
   removeFromActiveStack,
+  snapRectFor,
   workingArea,
 } from "./window-manager/index.js";
 import { saveClusterOpenState } from "./components/cb-window.js";
@@ -268,6 +269,12 @@ export function hideWindowGroup(win, opts = {}) {
 // animating out before it's yanked from the DOM.
 export function destroyWindowGroup(win) {
   if (!win || win.dataset.animating) return;
+  // If this is a modal window, tear down its <dialog> host (and ::backdrop).
+  // Without this, closing a modal by any generic path (× button, closeWindow,
+  // killApp) removes the cb-window but leaves the empty open <dialog> in the
+  // top layer, so the backdrop dim never goes away. dialog.js's own buttons
+  // call this teardown directly; this covers every other close path.
+  /** @type {any} */ (win)._modalTeardown?.();
   const members = clusterMembers(win);
   for (const m of members) {
     m.dataset.closed = "1";
@@ -525,12 +532,19 @@ export function toggleMaximize(winOrChild) {
 
 export function maximizeWindow(win) {
   if (win.classList.contains("maximized")) return;
-  win._preMaxRect = {
-    left: win.style.left,
-    top: win.style.top,
-    width: win.style.width,
-    height: win.style.height,
-  };
+  // Preserve the pre-snap rect when maximizing a snapped window — its
+  // _preMaxRect already holds the original floating geometry, so don't
+  // overwrite it with the snapped rect.
+  if (!win.classList.contains("snapped")) {
+    win._preMaxRect = {
+      left: win.style.left,
+      top: win.style.top,
+      width: win.style.width,
+      height: win.style.height,
+    };
+  }
+  win.classList.remove("snapped");
+  delete win.dataset.snapRegion;
   const wa = workingArea();
   win.classList.add("maximized");
   win.style.left = wa.left + "px";
@@ -549,8 +563,55 @@ export function maximizeWindow(win) {
 
 export function unmaximizeWindow(win) {
   if (!win.classList.contains("maximized")) return;
-  const r = win._preMaxRect || {};
+  restoreWindowRect(win);
   win.classList.remove("maximized");
+}
+
+// ── Snap / split-screen tiling ───────────────────────────────────────
+// macOS-style window tiling: snap the window to a half or quarter of the
+// working area. Like maximize, the pre-snap rect is stashed (in the same
+// _preMaxRect slot, since a window is either floating, maximized, OR
+// snapped) so a later restore returns the window to its previous size.
+// The region is recorded in dataset.snapRegion so the window-manager can
+// re-tile it when the working area changes (viewport resize / struts).
+
+export function snapWindow(win, region) {
+  const w = win.tagName === "CB-WINDOW" ? win : win.closest("cb-window");
+  if (!w || w.dataset.animating) return;
+  if (w.hasAttribute("no-maximize")) return;
+  const wa = workingArea();
+  const r = snapRectFor(region, wa);
+  if (!r) return;
+  // Toggle off when re-snapping to the same region.
+  if (w.classList.contains("snapped") && w.dataset.snapRegion === region) {
+    restoreWindowRect(w);
+    w.classList.remove("snapped");
+    delete w.dataset.snapRegion;
+    return;
+  }
+  if (!w.classList.contains("snapped") && !w.classList.contains("maximized")) {
+    w._preMaxRect = {
+      left: w.style.left,
+      top: w.style.top,
+      width: w.style.width,
+      height: w.style.height,
+    };
+  }
+  w.classList.remove("maximized");
+  w.classList.add("snapped");
+  w.dataset.snapRegion = region;
+  w.style.left = r.left + "px";
+  w.style.top = r.top + "px";
+  w.style.width = r.width + "px";
+  w.style.height = r.height + "px";
+  if (!isMobile() && typeof w.applyHeight === "function") w.applyHeight(r.height);
+  bringToFront(w);
+}
+
+// Restore a window's inline geometry to the rect stashed before it was
+// maximized/snapped. Shared by unmaximizeWindow + snap toggle-off.
+function restoreWindowRect(win) {
+  const r = win._preMaxRect || {};
   win.style.left = r.left || "";
   win.style.top = r.top || "";
   win.style.width = r.width || "";

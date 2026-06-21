@@ -4,7 +4,6 @@ import { mockBackend } from "./mock.js";
 /** @typedef {import("./backend-types.js").Backend} Backend */
 
 const LOADERS = {
-  // @ts-ignore — v86.js is created in Task 4; lazy-imported so tests run standalone
   v86: () => import("./v86.js").then((m) => m.v86Backend),
   mock: () => Promise.resolve(mockBackend),
 };

@@ -48,13 +48,15 @@
 }
 
 .sn-status-badge.is-online {
-  color: #4caf50;
-  border-color: rgba(76, 175, 80, 0.45);
-  background: rgba(76, 175, 80, 0.08);
+  color: rgb(var(--c-accent));
+  border-color: rgb(var(--c-accent) / 0.45);
+  background: rgb(var(--c-accent) / 0.08);
 }
 
 .sn-status-badge.is-offline {
-  opacity: 0.6;
+  color: rgb(var(--c-warn));
+  border-color: rgb(var(--c-warn) / 0.4);
+  background: rgb(var(--c-warn) / 0.06);
 }
 
 /* ── Sections ────────────────────────────────────────────────────── */
@@ -177,10 +179,6 @@
   opacity: 0.7;
 }
 
-.sn-port-label {
-  font-family: "Share Tech Mono", "VT323", monospace;
-}
-
 /* ── Live status: leases table ───────────────────────────────────── */
 
 .sn-leases-title {
@@ -193,7 +191,6 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 12px;
-  font-family: "Share Tech Mono", "VT323", monospace;
 }
 
 .sn-leases-table th {

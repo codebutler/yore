@@ -32,6 +32,9 @@ export function create() {
   }
 
   async function show() {
+    // Fresh `els` per launch — a singleton can be relaunched after
+    // maybeQuit (which nulls `els` in onQuit), and buildBody() populates it.
+    els = {};
     await mountWindow({
       app: "settings-network",
       title: "Network",
@@ -446,9 +449,6 @@ export function create() {
       showValidationError(err instanceof Error ? err.message : String(err));
     }
   }
-
-  // Store `els` early so buildBody can populate it.
-  els = {};
 
   return { show, hide, isVisible, onQuit };
 }

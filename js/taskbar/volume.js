@@ -10,6 +10,7 @@
 import { add as addTray, update as updateTray } from "./tray.js";
 import { getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp } from "../audio.js";
 import { openContextMenu } from "../context-menu.js";
+import { getEdge } from "./edge.js";
 
 let flyoutEl = null;
 
@@ -85,9 +86,26 @@ function openFlyout(anchorEl) {
   const a = anchorEl.getBoundingClientRect();
   const fw = flyoutEl.offsetWidth;
   const fh = flyoutEl.offsetHeight;
-  let left = a.left + a.width / 2 - fw / 2;
-  left = Math.max(8, Math.min(window.innerWidth - fw - 8, left));
-  const top = Math.max(8, a.top - fh - 6);
+  const clampX = (v) => Math.max(8, Math.min(window.innerWidth - fw - 8, v));
+  const clampY = (v) => Math.max(8, Math.min(window.innerHeight - fh - 8, v));
+  // Pop the flyout away from the taskbar's docked edge so it never
+  // overlaps the bar: above for a bottom bar, below for a top bar, and
+  // to the side for a vertical bar.
+  const edge = getEdge();
+  let left, top;
+  if (edge === "left") {
+    left = a.right + 6;
+    top = clampY(a.top + a.height / 2 - fh / 2);
+  } else if (edge === "right") {
+    left = a.left - fw - 6;
+    top = clampY(a.top + a.height / 2 - fh / 2);
+  } else if (edge === "top") {
+    left = clampX(a.left + a.width / 2 - fw / 2);
+    top = a.bottom + 6;
+  } else {
+    left = clampX(a.left + a.width / 2 - fw / 2);
+    top = Math.max(8, a.top - fh - 6);
+  }
   flyoutEl.style.left = left + "px";
   flyoutEl.style.top = top + "px";
 

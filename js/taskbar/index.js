@@ -3,8 +3,8 @@
 // the taskbar's pixels, and wires up the start-button click, task
 // buttons, tray flush, and clock tick.
 
-import { reserveStrut } from "../window-manager/index.js";
 import { isMobile } from "../mobile.js";
+import { initEdge, getEdge, applyEdge, edgeForPoint } from "./edge.js";
 import { flushPending as flushTray } from "./tray.js";
 import { initClock } from "./clock.js";
 import { initVolume } from "./volume.js";
@@ -78,10 +78,11 @@ export function initTaskbar() {
     }
   });
 
-  // Reserve the bar's edge with the WM. Function form so display:none
-  // (saver-active) collapses the strut automatically. Mobile flips to
-  // the top edge (Windows CE layout) — the WM already supports all four.
-  reserveStrut({ edge: isMobile() ? "top" : "bottom", size: () => bar.offsetHeight });
+  // Dock the bar (restores the saved edge) and reserve its strut with the
+  // WM. Mobile is pinned to the top edge (Windows CE layout); desktop can
+  // drag it to any side — see initTaskbarDrag below.
+  initEdge(bar);
+  if (!isMobile()) initTaskbarDrag(bar);
 
   // Start button click — wired in step 8 (start menu). For now dispatch
   // a placeholder event so the click is visible during development.
@@ -97,4 +98,49 @@ export function initTaskbar() {
   initShowDesktop();
   initTaskbarContextMenu();
   flushTray();
+}
+
+// XP-style drag-to-dock: grab an empty part of the bar and drag toward a
+// screen edge to re-dock there. The bar follows the cursor's nearest edge
+// live; the final edge is persisted on release. A small movement threshold
+// keeps an ordinary click on empty bar space from triggering a re-dock.
+function initTaskbarDrag(bar) {
+  bar.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const t = /** @type {HTMLElement} */ (e.target);
+    // Only start from empty bar space — never from an interactive child.
+    if (
+      t.closest(
+        "cb-start-button, cb-task-button, cb-tray-icon, cb-tray, cb-show-desktop, cb-clock, .cb-tray-toggle, .cb-quick-launch-icon",
+      )
+    ) {
+      return;
+    }
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let dragging = false;
+    bar.setPointerCapture(e.pointerId);
+
+    const onMove = (ev) => {
+      if (!dragging) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 12) return;
+        dragging = true;
+        document.body.classList.add("cb-taskbar-dragging");
+      }
+      const edge = edgeForPoint(ev.clientX, ev.clientY);
+      if (edge !== getEdge()) applyEdge(edge, { persist: false });
+    };
+    const onUp = () => {
+      bar.removeEventListener("pointermove", onMove);
+      bar.removeEventListener("pointerup", onUp);
+      bar.removeEventListener("pointercancel", onUp);
+      if (dragging) {
+        document.body.classList.remove("cb-taskbar-dragging");
+        applyEdge(getEdge(), { persist: true });
+      }
+    };
+    bar.addEventListener("pointermove", onMove);
+    bar.addEventListener("pointerup", onUp);
+    bar.addEventListener("pointercancel", onUp);
+  });
 }

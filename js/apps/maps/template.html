@@ -1,0 +1,32 @@
+<template id="tpl-maps">
+  <div class="maps-root">
+    <cb-toolbar class="maps-toolbar">
+      <button class="maps-mode is-active" data-mode="pan" data-tip="Pan & zoom">
+        <span class="px-icon px-globe"></span>
+      </button>
+      <button class="maps-mode" data-mode="pin" data-tip="Drop pushpin">
+        <span class="px-icon px-flag"></span>
+      </button>
+      <button class="maps-mode" data-mode="route" data-tip="Plan route">
+        <span class="px-icon px-target"></span>
+      </button>
+      <cb-menu-separator></cb-menu-separator>
+      <button class="maps-zoom" data-z="in" data-tip="Zoom in"><span class="px-icon px-plus"></span></button>
+      <button class="maps-zoom" data-z="out" data-tip="Zoom out"><span class="px-icon px-minus"></span></button>
+      <cb-menu-separator></cb-menu-separator>
+      <button class="maps-clear" data-tip="Clear pins & route"><span class="px-icon px-trash"></span></button>
+      <div class="maps-search">
+        <span class="px-icon px-search"></span>
+        <input class="maps-search-input" type="text" placeholder="Find a city…" spellcheck="false" />
+        <div class="maps-suggest" hidden></div>
+      </div>
+    </cb-toolbar>
+    <div class="maps-stage">
+      <canvas class="maps-canvas"></canvas>
+    </div>
+    <cb-statusbar class="maps-status">
+      <span class="maps-coords cb-selectable"></span>
+      <span class="maps-msg"></span>
+    </cb-statusbar>
+  </div>
+</template>

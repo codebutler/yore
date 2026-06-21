@@ -1,0 +1,100 @@
+/* Maps — canvas atlas. The map palette is derived from theme tokens so it
+   flips with light/dark automatically; the canvas renderer reads these custom
+   properties via getComputedStyle. Pin/route marker colors are fixed semantic
+   accents (like game-piece highlights), set in index.js. */
+
+.maps-root {
+  --maps-water: rgb(var(--c-accent) / 0.2);
+  --maps-land: var(--bg-window);
+  --maps-border: rgb(var(--c-fg) / 0.35);
+  --maps-road: rgb(var(--c-accent) / 0.85);
+  --maps-ink: rgb(var(--c-fg));
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.maps-toolbar {
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.maps-mode.is-active {
+  background: rgb(var(--c-accent) / 0.25);
+  border-color: rgb(var(--c-accent) / 0.6);
+}
+
+.maps-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  position: relative;
+  padding-left: 6px;
+}
+
+.maps-search .px-icon {
+  opacity: 0.6;
+}
+
+.maps-search-input {
+  width: 150px;
+}
+
+.maps-suggest {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  min-width: 170px;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-fg) / 0.3);
+  box-shadow: 2px 2px 0 rgb(var(--c-fg) / 0.2);
+}
+
+.maps-suggest-row {
+  padding: 3px 8px;
+  cursor: var(--cursor-pointer);
+  white-space: nowrap;
+}
+
+.maps-suggest-row:hover {
+  background: rgb(var(--c-accent) / 0.25);
+}
+
+.maps-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.maps-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: var(--cursor-grab);
+  touch-action: none;
+}
+
+.maps-status {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.maps-coords {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.maps-msg {
+  opacity: 0.9;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -109,6 +109,7 @@ export function create() {
         count.textContent = "280";
       } catch (e) {
         console.error("[Chirp] post failed", e);
+        btn.disabled = ta.value.trim().length === 0;
       }
     });
   }

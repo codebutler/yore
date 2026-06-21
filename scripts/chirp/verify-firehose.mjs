@@ -90,6 +90,7 @@ console.log("firehose verify: PASS");
 
 // Reload + re-open and assert the post is still there (hydrated from getSeen)
 await page.reload();
+pageErrors.length = 0; // pre-reload errors must not fail the post-reload checks
 await page.evaluate(async () => (await import("/js/app-registry.js")).openApp("chirp"));
 const win2 = page.locator('cb-window[app="chirp"]');
 await win2.waitFor({ timeout: 5000 });

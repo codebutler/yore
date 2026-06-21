@@ -1,0 +1,26 @@
+js/vnet/index.js
+  s_8dd181a5441a15::t_32a99cf89593c4 126
+  s_8dd181a5441a15::t_e17642a8d9dabe 215-216
+  s_8dd181a5441a15::t_7e81d44327c87e 146
+  s_8dd181a5441a15::t_1c7c1d1767ed1b 1-14,16,18,20,23-83,85-115,117-125,127-145,147-214,217-242
+  s_8dd181a5441a15::t_693e72643fc1f8 15,17,19,21
+  s_8dd181a5441a15::t_5edb20a9b5a4cb 84
+  s_8dd181a5441a15::t_6043942713c03a 116
+  s_8dd181a5441a15::t_30f03d0f2c750c 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "787f643a04f3af5dc9609bdc96dad9c6545cab88",
+  "prompts": {},
+  "sessions": {
+    "s_8dd181a5441a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e05b01a6-a947-47a6-9771-6c8f9aaf43e7",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

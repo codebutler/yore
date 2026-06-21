@@ -1,0 +1,21 @@
+js/apps/settings-network/index.js
+  s_8dd181a5441a15::t_bff0e4700b5b8b 40
+js/apps/settings-network/manifest.js
+  s_8dd181a5441a15::t_be4f60f243fb38 2,7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "4dfbe93ff9d59ed7437af28cde82d05df8dc3d2c",
+  "prompts": {},
+  "sessions": {
+    "s_8dd181a5441a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e05b01a6-a947-47a6-9771-6c8f9aaf43e7",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

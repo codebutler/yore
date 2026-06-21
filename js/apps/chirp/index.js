@@ -46,6 +46,11 @@ import {
   follow as doFollow,
   unfollow as doUnfollow,
   TOPIC_FOLLOWS_CHANGED,
+  getBlocks,
+  isBlocked,
+  block as doBlock,
+  unblock as doUnblock,
+  TOPIC_BLOCKS_CHANGED,
 } from "../../chirp/lists.js";
 import { on as busOn } from "../../bus.js";
 import { current } from "../../identity.js";
@@ -104,6 +109,7 @@ export function create() {
   const backfilled = new Set(); // pubkeys already backfilled this session
 
   let followSet = new Set(); // pubkeys I follow
+  let blockSet = new Set(); // pubkeys I block (cached for filtering)
   let profilePubkey = null; // author currently shown in Profile tab
   let threadPostId = null; // id of the post whose thread is open, or null
   let threadReturnTab = "firehose"; // tab to return to when Back is clicked
@@ -470,6 +476,10 @@ export function create() {
   function onEvent(event) {
     if (knownEvents.has(event.id)) return;
     knownEvents.set(event.id, event);
+    if (blockSet.has(event.author)) {
+      updateStatus();
+      return; // cached but not surfaced
+    }
     if (event.kind === "post" && !event.replyTo) {
       prependToFeed("firehose", event);
       if (followSet.has(event.author)) {
@@ -500,7 +510,7 @@ export function create() {
       appendReplyIfThreadOpen(event); // Task 5 defines; safe no-op stub until then
     }
     // Any inbound event may change my notifications/unread.
-    if (root && !root.querySelector('.chirp-view[data-view="notifications"]').hidden) {
+    if (root && root.querySelector('.chirp-view[data-view="notifications"]')?.hidden === false) {
       renderNotifications();
     }
     recomputeUnread();
@@ -521,6 +531,28 @@ export function create() {
     if (profilePubkey) await renderProfileHeader(profilePubkey);
   }
 
+  async function refreshBlocks() {
+    blockSet = new Set((await getBlocks()).map((b) => b.pubkey));
+    // Re-render every view so blocked authors disappear immediately.
+    rebuildFirehose();
+    rebuildFollowing();
+    if (profilePubkey) await openProfile(profilePubkey, "");
+    renderNotifications();
+    recomputeUnread();
+  }
+
+  function rebuildFirehose() {
+    if (!root) return;
+    const feed = root.querySelector('.chirp-feed[data-feed="firehose"]');
+    if (!feed) return;
+    feed.textContent = "";
+    const items = [...knownEvents.values()]
+      .filter((e) => !blockSet.has(e.author))
+      .filter((e) => (e.kind === "post" && !e.replyTo) || e.kind === "repost")
+      .sort((a, b) => b.ts - a.ts);
+    for (const ev of items) feed.append(renderPost(ev, nameForAuthor(ev.author)));
+  }
+
   function rebuildFollowing() {
     if (!root) return;
     const feed = root.querySelector('.chirp-feed[data-feed="following"]');
@@ -529,6 +561,7 @@ export function create() {
     feed.textContent = "";
     const seen = [...knownEvents.values()]
       .filter((e) => e.kind === "post" && !e.replyTo && followSet.has(e.author))
+      .filter((e) => !blockSet.has(e.author))
       .sort((a, b) => b.ts - a.ts);
     for (const ev of seen) feed.append(renderPost(ev, nameForAuthor(ev.author)));
     if (empty) empty.hidden = seen.length > 0;
@@ -550,6 +583,7 @@ export function create() {
     const name = screenName || nameForAuthor(pubkey);
     const posts = [...knownEvents.values()]
       .filter((e) => e.kind === "post" && !e.replyTo && e.author === pubkey)
+      .filter((e) => !blockSet.has(e.author))
       .sort((a, b) => b.ts - a.ts);
     for (const ev of posts) feed.append(renderPost(ev, name));
   }
@@ -579,6 +613,15 @@ export function create() {
         else await doFollow(pubkey, name);
       });
       box.append(btn);
+      const blockBtn = document.createElement("button");
+      const blocked = await isBlocked(pubkey);
+      blockBtn.className = "chirp-block-btn";
+      blockBtn.textContent = blocked ? "Unblock" : "Block";
+      blockBtn.addEventListener("click", async () => {
+        if (await isBlocked(pubkey)) await doUnblock(pubkey);
+        else await doBlock(pubkey, name);
+      });
+      box.append(blockBtn);
     }
   }
 
@@ -624,11 +667,13 @@ export function create() {
     const feed = root.querySelector('.chirp-feed[data-feed="hashtag"]');
     if (!feed) return;
     feed.textContent = "";
-    const posts = topLevelPosts([...knownEvents.values()]).filter((e) =>
-      parseHashtags(e.text || "")
-        .map((t) => t.toLowerCase())
-        .includes(tag),
-    );
+    const posts = topLevelPosts([...knownEvents.values()])
+      .filter((e) => !blockSet.has(e.author))
+      .filter((e) =>
+        parseHashtags(e.text || "")
+          .map((t) => t.toLowerCase())
+          .includes(tag),
+      );
     for (const ev of posts) feed.append(renderPost(ev, nameForAuthor(ev.author)));
     const empty = root.querySelector('.chirp-view[data-view="hashtag"] cb-empty');
     if (empty) {
@@ -732,7 +777,11 @@ export function create() {
   function myNotifications() {
     const me = current();
     if (!me) return [];
-    return notificationsFor([...knownEvents.values()], me.signingPubkey, me.screenName || "");
+    return notificationsFor(
+      [...knownEvents.values()],
+      me.signingPubkey,
+      me.screenName || "",
+    ).filter((n) => !blockSet.has(n.event.author));
   }
 
   function renderNotif(n) {
@@ -910,6 +959,7 @@ export function create() {
     const cached = await getSeen({ limit: 200 });
     for (const ev of cached.slice().reverse()) onEvent(ev);
     await refreshFollows();
+    await refreshBlocks();
     lastReadTs = await getLastReadTs();
     recomputeUnread();
     if (netStarted) return;
@@ -956,6 +1006,8 @@ export function create() {
         });
         const off = busOn(TOPIC_FOLLOWS_CHANGED, () => refreshFollows());
         cleanups.push(off);
+        const offBlocks = busOn(TOPIC_BLOCKS_CHANGED, () => refreshBlocks());
+        cleanups.push(offBlocks);
       },
     });
     return win;
@@ -1024,6 +1076,7 @@ export function create() {
       knownEvents.clear();
       backfilled.clear();
       followSet = new Set();
+      blockSet = new Set();
       followsRef = [];
       rosterRef = [];
       profilePubkey = null;

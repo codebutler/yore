@@ -62,3 +62,47 @@ export async function unfollow(pubkey) {
   if (list.length === prev.length) return;
   await save(list);
 }
+
+export const BLOCKS_PATH = "/Home/Library/Chirp/blocks.json";
+export const TOPIC_BLOCKS_CHANGED = "cb.chirp.blocks-changed";
+
+export async function getBlocks() {
+  try {
+    const blob = await readBlob(BLOCKS_PATH);
+    const arr = JSON.parse(await blob.text());
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+async function saveBlocks(list) {
+  await ensureDir();
+  const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
+  await write(BLOCKS_PATH, {
+    type: "file",
+    blob,
+    mime: "application/json",
+    size: blob.size,
+    origName: "blocks.json",
+  });
+  busEmit(TOPIC_BLOCKS_CHANGED, null);
+}
+
+export async function isBlocked(pubkey) {
+  return (await getBlocks()).some((b) => b.pubkey === pubkey);
+}
+
+export async function block(pubkey, screenName) {
+  const list = await getBlocks();
+  if (list.some((b) => b.pubkey === pubkey)) return;
+  list.push({ pubkey, screenName: screenName || "" });
+  await saveBlocks(list);
+}
+
+export async function unblock(pubkey) {
+  const prev = await getBlocks();
+  const list = prev.filter((b) => b.pubkey !== pubkey);
+  if (list.length === prev.length) return;
+  await saveBlocks(list);
+}

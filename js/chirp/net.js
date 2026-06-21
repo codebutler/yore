@@ -17,10 +17,17 @@ import { loadOrCreate, current, bytesToHex } from "../identity.js";
 import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS, parseMentions } from "./protocol.js";
 import { now } from "../time.js";
 import { putSeen, putMyEvent, getMyEventsSince, getMedia, putMedia } from "./store.js";
+import { getBlocks, TOPIC_BLOCKS_CHANGED } from "./lists.js";
+import { on as busOn } from "../bus.js";
 
 async function hashBlobBytes(blob) {
   const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
   return bytesToHex(new Uint8Array(digest));
+}
+
+let blockSet = new Set();
+async function refreshBlocks() {
+  blockSet = new Set((await getBlocks()).map((b) => b.pubkey));
 }
 
 let room = null;
@@ -50,6 +57,8 @@ export async function start(
   if (started) return;
   await ensureOnline();
   await loadOrCreate();
+  await refreshBlocks();
+  busOn(TOPIC_BLOCKS_CHANGED, () => refreshBlocks());
   const trystero = getTrystero();
   room = trystero.joinRoom({ appId: APP_ID }, ROOM);
   actions = setupActions(room);
@@ -105,6 +114,7 @@ function setupActions(r) {
     if (!pend) return;
     for (const ev of /** @type {any[]} */ (events || [])) {
       if (await verifyEvent(ev)) {
+        if (blockSet.has(ev.author)) continue;
         await putSeen(ev);
         handlers.onEvent?.(ev);
         pend.events.push(ev);
@@ -153,6 +163,7 @@ function setupActions(r) {
 
 async function ingest(event) {
   if (!(await verifyEvent(event))) return;
+  if (blockSet.has(event.author)) return; // refuse-their-pushes (and broadcasts)
   noteActivity();
   await putSeen(event);
   handlers.onEvent?.(event);

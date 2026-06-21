@@ -20,8 +20,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4.2.2
+      # The apt rclone is an old build that hits Cloudflare R2's "501 Not
+      # Implemented" on PutObject metadata ops, leaving the upload incomplete.
+      # Install the current upstream build, which has the Cloudflare provider
+      # quirks and works reliably against R2.
       - name: Install rclone
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
       - name: Sync tree to base/
         env:
           RCLONE_CONFIG_R2_TYPE: s3
@@ -36,4 +42,4 @@ jobs:
             --exclude 'node_modules/**' \
             --exclude 'infra/**' \
             --exclude '.github/**' \
-            --fast-list --transfers 16 --checkers 32 -v
+            --s3-no-check-bucket --fast-list --transfers 16 --checkers 32 -v

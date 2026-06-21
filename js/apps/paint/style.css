@@ -176,6 +176,14 @@
   image-rendering: crisp-edges;
   pointer-events: none;
 }
+/* The cursor overlay is only present during a shared session. The explicit
+   `display: block` above otherwise defeats the `hidden` attribute's UA
+   `display: none`, leaving a 480×320 overlay in the layout that pins the
+   wrap's scroll region open — so the scrollbars stop tracking the base
+   canvas on resize. Re-assert the hide so it contributes nothing when off. */
+.paint-cursors[hidden] {
+  display: none;
+}
 
 /* Canvas resize handles — small filled squares straddling the canvas's
    right edge, bottom edge, and bottom-right corner. Positioned by JS

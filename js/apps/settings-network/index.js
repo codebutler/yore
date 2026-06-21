@@ -2,7 +2,7 @@
 // XP-style "Internet Protocol (TCP/IP) Properties" layout.
 // Tabs: General (IP address + DNS group boxes) and DHCP (server range + DNS records + Status).
 // Enable checkbox + Online/Offline badge above the tabs.
-// Bottom button row: Advanced… / OK / Cancel.
+// Bottom button row: OK (save + close) / Cancel / Apply (save, stay open).
 
 import { importCss } from "../../css-import.js";
 const styleSheet = importCss(import.meta.url, "./style.css");
@@ -154,7 +154,7 @@ export function create() {
     els.enableToggle.addEventListener("change", onToggleEnabled);
     els.okBtn.addEventListener("click", onOk);
     els.cancelBtn.addEventListener("click", onCancel);
-    els.advancedBtn.addEventListener("click", onAdvanced);
+    els.applyBtn.addEventListener("click", onApply);
 
     // Tab switching
     els.tabsEl.addEventListener("tab-change", (/** @type {CustomEvent} */ e) => {
@@ -318,11 +318,6 @@ export function create() {
     saveStatus.hidden = true;
     els.saveStatus = saveStatus;
 
-    const advancedBtn = document.createElement("button");
-    advancedBtn.className = "sn-btn";
-    advancedBtn.textContent = "Advanced…";
-    els.advancedBtn = advancedBtn;
-
     const okBtn = document.createElement("button");
     okBtn.className = "sn-btn sn-btn-ok";
     okBtn.textContent = "OK";
@@ -333,7 +328,12 @@ export function create() {
     cancelBtn.textContent = "Cancel";
     els.cancelBtn = cancelBtn;
 
-    btnRow.append(validationMsg, saveStatus, advancedBtn, okBtn, cancelBtn);
+    const applyBtn = document.createElement("button");
+    applyBtn.className = "sn-btn";
+    applyBtn.textContent = "Apply";
+    els.applyBtn = applyBtn;
+
+    btnRow.append(validationMsg, saveStatus, okBtn, cancelBtn, applyBtn);
     root.appendChild(btnRow);
 
     // ── Status bar ────────────────────────────────────────────────────
@@ -556,34 +556,39 @@ export function create() {
     }
   }
 
-  async function onOk() {
+  /** Validate + save the form. Returns true on success. */
+  async function applyConfig() {
     clearValidation();
     clearSaveStatus();
     const cfg = readForm();
     const v = validateConfig(cfg);
     if (!v.ok) {
       showValidationError(v.error);
-      return;
+      return false;
     }
     try {
       await setConfig(cfg);
       showSaveStatus("Saved.");
+      return true;
     } catch (err) {
       showValidationError(err instanceof Error ? err.message : String(err));
+      return false;
     }
+  }
+
+  async function onApply() {
+    await applyConfig();
+  }
+
+  async function onOk() {
+    if (await applyConfig()) hide();
   }
 
   function onCancel() {
     clearValidation();
     clearSaveStatus();
     refresh();
-  }
-
-  function onAdvanced() {
-    // Switch to DHCP tab. Setting `.value` is silent (no tab-change event),
-    // so swap the panel directly via the shared helper.
-    els.tabsEl.value = "dhcp";
-    showTabPanel("dhcp");
+    hide();
   }
 
   /** Show the panel matching `val`, hide the rest. */

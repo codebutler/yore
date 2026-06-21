@@ -166,6 +166,30 @@ cb-start-menu.closing, .cb-start-menu.closing {
 .cb-start-submenu.open  { transform: translateX(0);    opacity: 1; }
 .cb-start-submenu.closing { transform: translateX(-6px); opacity: 0; }
 
+/* Taskbar docking — slide the menu out from behind whichever edge the
+   bar is on. JS sets the anchor (left/right/top/bottom); these rules just
+   pick the matching slide-in transform. Bottom is the base rule above. */
+html[data-taskbar-edge="top"] cb-start-menu,
+html[data-taskbar-edge="top"] .cb-start-menu { transform: translateY(-100%); }
+html[data-taskbar-edge="top"] cb-start-menu.open,
+html[data-taskbar-edge="top"] .cb-start-menu.open { transform: translateY(0); }
+html[data-taskbar-edge="top"] cb-start-menu.closing,
+html[data-taskbar-edge="top"] .cb-start-menu.closing { transform: translateY(-100%); }
+
+html[data-taskbar-edge="left"] cb-start-menu,
+html[data-taskbar-edge="left"] .cb-start-menu { transform: translateX(-100%); }
+html[data-taskbar-edge="left"] cb-start-menu.open,
+html[data-taskbar-edge="left"] .cb-start-menu.open { transform: translateX(0); }
+html[data-taskbar-edge="left"] cb-start-menu.closing,
+html[data-taskbar-edge="left"] .cb-start-menu.closing { transform: translateX(-100%); }
+
+html[data-taskbar-edge="right"] cb-start-menu,
+html[data-taskbar-edge="right"] .cb-start-menu { transform: translateX(100%); }
+html[data-taskbar-edge="right"] cb-start-menu.open,
+html[data-taskbar-edge="right"] .cb-start-menu.open { transform: translateX(0); }
+html[data-taskbar-edge="right"] cb-start-menu.closing,
+html[data-taskbar-edge="right"] .cb-start-menu.closing { transform: translateX(100%); }
+
 /* Mobile: full-screen overlay. */
 @media (max-width: 640px) {
   cb-start-menu, .cb-start-menu {

@@ -105,11 +105,14 @@ export function wireDesktopIconDrag(iconEl, { srcPath, onReposition }) {
       // dragend with (0,0) means the OS cancelled the drag (Esc, etc.).
       if (clientX === 0 && clientY === 0) return;
       const r = iconEl.getBoundingClientRect();
-      const newRight = Math.max(0, snap(window.innerWidth - clientX + grabOffsetX - r.width));
-      const newTop = Math.max(0, snap(clientY - grabOffsetY));
+      // Anchor against the working area (not the raw viewport) so the
+      // top-right model stays correct when the taskbar is docked on the
+      // top or right edge and cb-desktop is inset away from those edges.
+      const area = workingArea();
+      const newRight = Math.max(0, snap(area.right - clientX + grabOffsetX - r.width));
+      const newTop = Math.max(0, snap(clientY - grabOffsetY - area.top));
       // Clamp into the main section so an icon can't be dropped into the
       // area owned by the Trash (or off-screen).
-      const area = workingArea();
       if (snapshot) {
         const deltaRight = newRight - (parseFloat(iconEl.style.right) || 0);
         const deltaTop = newTop - (parseFloat(iconEl.style.top) || 0);

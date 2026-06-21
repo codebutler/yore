@@ -17,6 +17,7 @@ import { showLogOffDialog } from "../boot-session.js";
 import { TOPIC_META_TAP } from "../meta-tracker.js";
 import { on as busOn } from "../bus.js";
 import { isMobile } from "../mobile.js";
+import { getEdge } from "./edge.js";
 import { getIdentity } from "../net-fs/identity.js";
 import { openContextMenu } from "../context-menu.js";
 import {
@@ -164,14 +165,24 @@ async function openMenu() {
 
   document.body.appendChild(menuEl);
 
-  // Anchor: desktop opens upward (bottom-aligned with the start button);
-  // mobile drops downward from under the bar.
+  // Anchor relative to the taskbar's docked edge: bottom edge opens
+  // upward, top edge drops down, vertical edges pop out beside the bar
+  // aligned with its top. Mobile always drops down from under the bar.
   const btnRect = startBtn.getBoundingClientRect();
-  menuEl.style.left = btnRect.left + "px";
-  if (isMobile()) {
+  const barRect = (document.querySelector("cb-taskbar") || startBtn).getBoundingClientRect();
+  const edge = getEdge();
+  menuEl.style.left = menuEl.style.right = menuEl.style.top = menuEl.style.bottom = "auto";
+  if (isMobile() || edge === "top") {
+    menuEl.style.left = btnRect.left + "px";
     menuEl.style.top = btnRect.bottom + "px";
-    menuEl.style.bottom = "auto";
+  } else if (edge === "left") {
+    menuEl.style.left = barRect.right + "px";
+    menuEl.style.top = barRect.top + "px";
+  } else if (edge === "right") {
+    menuEl.style.right = window.innerWidth - barRect.left + "px";
+    menuEl.style.top = barRect.top + "px";
   } else {
+    menuEl.style.left = btnRect.left + "px";
     menuEl.style.bottom = window.innerHeight - btnRect.top + "px";
   }
 

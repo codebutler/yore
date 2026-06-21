@@ -45,6 +45,8 @@ import { openIconMenu } from "../icon-menu.js";
 import { openContextMenu } from "../context-menu.js";
 import { alertDialog } from "../dialog.js";
 import { workingArea } from "../window-manager/index.js";
+import { on as busOn } from "../bus.js";
+import { TOPIC_EDGE } from "../taskbar/edge.js";
 import { trashPosition, clampToMain, resolvePositions, ICON_W, ICON_H } from "./section-layout.js";
 import { dropOnFolder } from "../drop-action.js";
 import { dataTransferHasFiles, extractDropFiles, importDropFilesInto } from "../external-drop.js";
@@ -75,6 +77,19 @@ export function saveBuiltinPosition(id, pos) {
 }
 
 let desktopEl = null;
+
+// Inset cb-desktop to the working area so icons (anchored top-right
+// within it) stay clear of the taskbar wherever it's docked. The bar's
+// WM strut defines the inset; the top-right anchor model then resolves
+// against cb-desktop's box, which equals the working area.
+function updateDesktopInset(area = workingArea()) {
+  if (!desktopEl) return;
+  const top = area.top;
+  const left = area.left;
+  const right = window.innerWidth - area.right;
+  const bottom = window.innerHeight - area.bottom;
+  desktopEl.style.inset = `${top}px ${right}px ${bottom}px ${left}px`;
+}
 
 function nameOf(entry) {
   return entry.label || entry.name || "";
@@ -443,6 +458,7 @@ async function rerender() {
   // spot) re-flows the main section instead of piling icons up or
   // letting them collide with the Trash.
   const area = workingArea();
+  updateDesktopInset(area);
   trash.position = trashPosition(area);
   const positions = resolvePositions(mainSpecs, area);
   mainSpecs.forEach((s, i) => {
@@ -476,6 +492,13 @@ export async function initDesktop() {
     .then((m) => m.start())
     .catch((e) => console.warn("[desktop] net-web bootstrap failed:", e));
   await rerender();
+  // Re-inset + reflow when the taskbar is re-docked to another edge — the
+  // working area changes shape, so icons must move clear of the bar. (A
+  // viewport resize is already handled by the resize listener below.)
+  busOn(TOPIC_EDGE, () => {
+    updateDesktopInset();
+    rerender();
+  });
   // Clicks anywhere outside a desktop icon deselect the desktop's
   // selection. Document-level so clicking into a window also clears
   // (cb-desktop only sees its own empty area now).

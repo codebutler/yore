@@ -1,6 +1,9 @@
 import { chromium } from "playwright";
 const PORT = process.env.PORT || "8099";
-const browser = await chromium.launch({ args: ["--no-sandbox"] });
+const browser = await chromium.launch({
+  args: ["--no-sandbox"],
+  ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+});
 const page = await browser.newPage();
 
 const pageErrors = [];
@@ -54,6 +57,21 @@ if (text.trim() !== "first chirp!") {
   await browser.close();
   process.exit(1);
 }
+
+// Regression guard: the author must be a real signingPubkey prefix, not the
+// "????????" empty fallback (Task 4 bug: events posted with author=undefined).
+const handle = await win.locator(".chirp-post-handle").first().textContent();
+if (handle.includes("?")) {
+  console.error("FAIL — author empty (handle has '?'): " + handle);
+  await browser.close();
+  process.exit(1);
+}
+if (!/^@[0-9a-f]{8}$/.test(handle.trim())) {
+  console.error("FAIL — handle not @<8 hex chars>: " + handle);
+  await browser.close();
+  process.exit(1);
+}
+console.log("author handle: " + handle.trim());
 
 if (checkErrors() || (await checkBsod())) {
   await browser.close();

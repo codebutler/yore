@@ -29,7 +29,7 @@ const pendingReq = new Map(); // reqId -> { resolve, events: [] }
 
 export function MY_PUBKEY() {
   const c = current();
-  return c ? c.pubkey : null;
+  return c ? c.signingPubkey : null;
 }
 
 export function getRoster() {
@@ -123,13 +123,13 @@ async function ingest(event) {
 function broadcastHello() {
   if (!actions) return;
   const c = current();
-  actions.sendHello({ pubkey: c?.pubkey, screenName: c?.screenName || "" });
+  actions.sendHello({ pubkey: c?.signingPubkey, screenName: c?.screenName || "" });
 }
 
 export async function post(text) {
   const c = current();
   const event = await makeEvent(
-    { kind: EVENT_KINDS.POST, author: c.pubkey, ts: now(), text },
+    { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now(), text },
     c.signingPrivateKey,
   );
   await putMyEvent(event);

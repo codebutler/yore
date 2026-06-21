@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-06-21-chirp-phase3-media-notifications.md
+  s_9855a6b995fb7d::t_fead973ba24ab4 1-1673
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "7f5e5cf268a23781a8c661a2f64a70d9c68e9367",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

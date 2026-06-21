@@ -51,6 +51,7 @@ import { on as busOn } from "../../bus.js";
 import { current } from "../../identity.js";
 import { now } from "../../time.js";
 import { networkState } from "../../network/index.js";
+import * as tray from "../../taskbar/tray.js";
 
 const APP_ID = "chirp";
 
@@ -802,8 +803,39 @@ export function create() {
     }
   }
 
-  // Replaced in Task 6 with the real tray badge toggle.
-  function setTrayAttention(_on) {}
+  const TRAY_ID = "chirp";
+
+  function ensureTray() {
+    if (tray.has(TRAY_ID)) return;
+    tray.add({
+      id: TRAY_ID,
+      label: "Chirp",
+      icon: "px-bird",
+      onClick: () => openFromTray(),
+    });
+  }
+
+  function setTrayAttention(on) {
+    if (!tray.has(TRAY_ID)) return;
+    // Only badge while the window isn't the active foreground view — if the
+    // user is looking at Chirp, there's nothing to alert.
+    const w = getSingletonWindow(APP_ID);
+    const visible = !!(w && !w.dataset.closed && !w.classList.contains("minimized"));
+    tray.update(TRAY_ID, { attention: on && !visible });
+  }
+
+  async function openFromTray() {
+    await instance.show();
+    const tabs = root && root.querySelector("cb-tabs.chirp-tabs");
+    if (tabs) tabs.value = "notifications";
+    if (root) {
+      for (const v of root.querySelectorAll(".chirp-view")) {
+        v.hidden = v.getAttribute("data-view") !== "notifications";
+      }
+    }
+    renderNotifications();
+    markNotificationsRead();
+  }
 
   function wireComposer(r) {
     const ta = r.querySelector(".chirp-compose-text");
@@ -950,10 +982,11 @@ export function create() {
     });
   }
 
-  return {
+  const instance = {
     async show() {
       const w = await ensureWindow();
       showWindowGroup(w);
+      ensureTray();
       await startNetwork();
     },
     hide() {
@@ -971,6 +1004,7 @@ export function create() {
       if (m) await openProfile(m[1], "");
     },
     onQuit() {
+      tray.remove(TRAY_ID);
       if (replyAutoCleanup) {
         replyAutoCleanup();
         replyAutoCleanup = null;
@@ -1000,4 +1034,5 @@ export function create() {
       root = null;
     },
   };
+  return instance;
 }

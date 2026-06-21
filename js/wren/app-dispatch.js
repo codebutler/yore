@@ -5,7 +5,7 @@
 // the app's instance. Verb declarations (the dictionary) are NOT consulted
 // here — that comes with PR C of docs/cross-app-scripting.md. v1's `tell`
 // is back-compat with the existing ad-hoc intent methods (Mail.openCompose,
-// Buzz.openIm, …) — any callable on the instance is fair game.
+// Pager.openIm, …) — any callable on the instance is fair game.
 //
 // Deps that are deliberately injected (not imported here) so
 // app-dispatch.test.js can exercise the dispatch logic against stubs
@@ -52,7 +52,7 @@ function assertWindowed(entry, id, verb) {
 // Stamp a stable id on a cb-window so the Win proxy (App.windows) can
 // re-find it later for property reads and actions. Cached windows
 // (Text/Page/Sheet/Paint/Mail) already carry dataset.instanceKey (the
-// inode); uncached ones (Filer's per-folder, Buzz IM windows) get a
+// inode); uncached ones (Filer's per-folder, Pager IM windows) get a
 // fresh `w_<random>` stamped lazily on first snapshot. Stable until the
 // element is removed from the DOM.
 function ensureWindowId(winEl) {

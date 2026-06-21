@@ -67,7 +67,7 @@ function titleFor(win) {
 
 // Glyph for a task button. Precedence:
 //   1. `data-icon-img` — raster URL for a per-window full-color glyph
-//      (Buzz sets it to the buddy's identicon SVG data URI so each
+//      (Pager sets it to the buddy's identicon SVG data URI so each
 //      IM window's task button carries the buddy's avatar).
 //   2. `icon` attribute — px-* class override (Filer uses this when
 //      navigating between root/folders; apps with shifting identity

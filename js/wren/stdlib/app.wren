@@ -23,7 +23,7 @@
 //                                     to completion; the fiber wakes early.
 //
 // `App.tell` calls the named method on the app's instance (back-compat
-// with existing intent methods like Mail.openCompose, Buzz.openIm).
+// with existing intent methods like Mail.openCompose, Pager.openIm).
 // PR C adds manifest-declared verb dictionaries; until then, any callable
 // on the instance is reachable.
 //

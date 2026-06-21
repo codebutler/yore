@@ -24,7 +24,7 @@
 import { ensureOnline, getTrystero } from "../../network/index.js";
 import { installPresenceProtocol } from "../../network/presence.js";
 import { current as currentIdentity } from "../../identity.js";
-import { syncBuzzRoom } from "./buzz-bridge.js";
+import { syncPagerRoom } from "./pager-bridge.js";
 
 const APP_ID = "cb-doom";
 const LOBBY_ROOM = "cb-doom-lobby";
@@ -216,14 +216,14 @@ export async function hostMatch(matchId) {
   // matches map stays empty even though the match room exists.
   await joinLobby();
   startAnnouncingMatch(matchId);
-  syncBuzzRoom("in-match");
+  syncPagerRoom("in-match");
   return match;
 }
 
 export async function joinMatch(matchId, routerPubkey) {
   installPolyfill();
   await beginMatch(matchId, /* asRouter */ false, routerPubkey);
-  syncBuzzRoom("in-match");
+  syncPagerRoom("in-match");
   return match;
 }
 
@@ -389,7 +389,7 @@ export async function joinLobby() {
 
   room.onPeerLeave((id) => lobby.peers.delete(id));
 
-  syncBuzzRoom("in-lobby");
+  syncPagerRoom("in-lobby");
   return lobby;
 }
 
@@ -403,7 +403,7 @@ export async function leaveLobby() {
     lobby.room.leave();
   } catch {}
   lobby = null;
-  syncBuzzRoom("idle");
+  syncPagerRoom("idle");
 }
 
 export function getLobby() {

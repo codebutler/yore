@@ -115,7 +115,7 @@ export const TOOLS = {
     inputSchema: z.object({
       app: z
         .string()
-        .describe("The app id (lowercase — 'mail', 'buzz', 'filer'). Use list_apps to look up."),
+        .describe("The app id (lowercase — 'mail', 'pager', 'filer'). Use list_apps to look up."),
       verb: z.string().describe("The verb name (e.g. 'compose', 'showDesktop', 'launch')."),
       args: z
         .record(z.string(), z.any())

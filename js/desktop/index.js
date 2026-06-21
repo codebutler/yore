@@ -472,7 +472,7 @@ export async function initDesktop() {
   if (!desktopEl) return;
   // Kick the net-fs subsystem in the background. It waits for the
   // network to be online before doing anything, so this is cheap and
-  // safe — once the user dials (via Buzz / the tray icon / the
+  // safe — once the user dials (via Pager / the tray icon / the
   // Network desktop icon below), the cb-netfs lobby joins and peers
   // populate /Network.
   import("../net-fs/bootstrap.js")

@@ -160,7 +160,7 @@ export function showWindowGroup(lead, { bringToFront: doBringToFront = true } = 
 // (cb-task-button.attention in cb-taskbar.css) until the window is
 // activated, at which point the attribute is cleared by bringToFront in
 // window-manager. Use for events that should surface non-intrusively
-// (e.g. Buzz: incoming IM while the window isn't focused).
+// (e.g. Pager: incoming IM while the window isn't focused).
 export function requestAttention(winOrChild) {
   const win = !winOrChild
     ? null

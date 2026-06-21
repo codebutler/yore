@@ -1,6 +1,6 @@
 // Optional Wren standard library — loaded into a VM at create time when
 // `createVM({ stdlib: true })`. Default off so existing apps (slide,
-// buzz, surf, weave) that register their own `__Host.call` methods stay
+// pager, surf, weave) that register their own `__Host.call` methods stay
 // unchanged.
 //
 // What ships:

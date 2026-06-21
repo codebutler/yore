@@ -87,7 +87,7 @@ export function ensureAudio() {
 // call before any user-gesture audio unlock — browsers that block autoplay just
 // suspend until the next interaction.
 //
-// Defaults reproduce the classic flat square beep (Buzz, Slide). Pass `type`
+// Defaults reproduce the classic flat square beep (Pager, Slide). Pass `type`
 // for a softer waveform and `decay` (seconds) for a smooth ding: a brief attack
 // ramp (no onset click) into an exponential decay, instead of a flat tone with
 // a hard stop. With `decay` set, `duration` is ignored — the envelope defines

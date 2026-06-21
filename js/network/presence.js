@@ -57,7 +57,7 @@ export function installPresenceProtocol(room, opts) {
   }
 
   // recv is optional — apps that already wire their own action recv
-  // handler (e.g. Buzz's chat rooms wiring recvPresence via a central
+  // handler (e.g. Pager's chat rooms wiring recvPresence via a central
   // wireActions function) just pass build/no-recv and continue handling
   // incoming presence on their own dispatcher.
   if (typeof recv === "function") recvPresence(recv);

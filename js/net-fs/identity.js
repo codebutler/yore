@@ -1,10 +1,10 @@
-// Per-instance identity for the net-fs subsystem. Independent of Buzz's
+// Per-instance identity for the net-fs subsystem. Independent of Pager's
 // identity. A random hostname (visible to peers as the folder name under
 // /Network) and a stable pubkey (used as the inode-id namespace for VFS
 // entries served from this machine).
 //
 // Persisted in its own IndexedDB DB (`cb-netfs`, store `identity`,
-// key `'me'`) so wiping Buzz doesn't wipe the network-share identity
+// key `'me'`) so wiping Pager doesn't wipe the network-share identity
 // and vice versa.
 
 import { randomHostname } from "./hostnames.js";

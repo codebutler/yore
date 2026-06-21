@@ -52,5 +52,9 @@ export const manifest = {
       description: "A direct message (IM) arrived from a peer.",
       payload: { chan: "string", nick: "string", text: "string", buddy: "string" },
     },
+    action: {
+      description: "A peer sent an action (mIRC /me) in a joined room (own actions excluded).",
+      payload: { chan: "string", nick: "string", text: "string" },
+    },
   },
 };

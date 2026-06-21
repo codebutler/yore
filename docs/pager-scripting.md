@@ -180,9 +180,9 @@ at once; all of a script's timers are cleared when it's disabled/reloaded/quit.
 | `Sys.sha256(s)` | Hex SHA-256 of `s`. |
 | `Sys.hmac(key, msg)` | Hex HMAC-SHA-256 of `msg` under `key`. |
 
-### Still deferred
+### Actions (v2, shipped)
 
-- `Chat.on("action", fn)` — a distinct `/me` action event needs a wire-format action flag (and a `/me` command); today actions arrive as ordinary `text`.
+`/me <text>` in the composer (or `Chat.action(chan, text)` from a script) sends an action: a normal message carrying `body.action: true`. Receivers render it as "* name text" and fire `Chat.on("action")` instead of `text`. This completes the v2 roadmap.
 
 ## 5. Bridge design
 
@@ -204,8 +204,10 @@ Events that fire today:
 | `join` | `rooms.js` presence | Peer joins. **Does not fire for own joins.** |
 | `part` | same | Peer leaves. **Does not fire for own.** |
 | `input` | composer send hook (`emitInput`) | Local user sent a line. Fires **before** the message goes out, alias lines included. *(v2, shipped.)* |
+| `action` | `rooms.js` message handler | Peer sent a `/me` action (`body.action` flag). **Does not fire for own.** *(v2, shipped.)* |
+| `private` | `index.js` `recvIm` | A direct message arrived. `Chat.buddy` is the sender pubkey, `Chat.chan` is empty. *(v2, shipped.)* |
 
-`action` (peer `/me`) is not yet a distinct event — actions currently arrive as ordinary `text`. Still deferred.
+Actions ride the normal message wire with a `body.action: true` flag, sent via the composer's `/me <text>` command or a script's `Chat.action`; receivers render them as "* name text" and fire `action` instead of `text`.
 
 Default "don't fire for own" matches mIRC convention and prevents the trivial echo loop (`Chat.on("text") { Chat.msg(Chat.chan, Chat.text) }`).
 

@@ -26,6 +26,7 @@ async function hashBlobBytes(blob) {
 }
 
 let blockSet = new Set();
+let blocksOff = null; // unsubscribe for the TOPIC_BLOCKS_CHANGED listener
 async function refreshBlocks() {
   blockSet = new Set((await getBlocks()).map((b) => b.pubkey));
 }
@@ -58,7 +59,7 @@ export async function start(
   await ensureOnline();
   await loadOrCreate();
   await refreshBlocks();
-  busOn(TOPIC_BLOCKS_CHANGED, () => refreshBlocks());
+  blocksOff = busOn(TOPIC_BLOCKS_CHANGED, () => refreshBlocks());
   const trystero = getTrystero();
   room = trystero.joinRoom({ appId: APP_ID }, ROOM);
   actions = setupActions(room);
@@ -76,6 +77,10 @@ export async function stop() {
   room = null;
   actions = null;
   started = false;
+  if (blocksOff) {
+    blocksOff();
+    blocksOff = null;
+  }
   roster.clear();
   pubkeyToPeer.clear();
   pendingReq.clear();

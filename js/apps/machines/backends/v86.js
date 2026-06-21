@@ -1,9 +1,10 @@
 // v86.js — the v86 (x86) backend. The engine + BIOS are vendored under
-// vendor/v86/; OS disk images are fetched at boot from the copy/images repo
-// via raw.githubusercontent.com (COEP-safe) — the documented remote-content
-// exception; see js/apps/wasm4/ for the same pattern. v86 is plain JS+wasm,
-// so it does NOT use emscripten-slot:
-// exclusive = false (multiple VMs may run at once).
+// vendor/v86/; OS disk images stream at boot from the v86 CDN `i.copy.sh`
+// (sends Access-Control-Allow-Origin: *; its Referer hotlink-guard is bypassed
+// by the global no-referrer meta in index.html, so images load under COEP
+// require-corp). The documented remote-content exception; see js/apps/wasm4/
+// for the same pattern. v86 is plain JS+wasm, so it does NOT use
+// emscripten-slot: exclusive = false (multiple VMs may run at once).
 import { V86_PROFILES } from "./v86-catalog.js";
 /** @typedef {import("./backend-types.js").Backend} Backend */
 /** @typedef {import("./backend-types.js").VmHandle} VmHandle */
@@ -18,13 +19,6 @@ function loadV86() {
     s.onerror = () => reject(new Error("Could not load vendor/v86/libv86.js"));
     document.head.appendChild(s);
   }));
-}
-
-// Map a catalog image descriptor to v86's image-config key.
-function imageConfig(image) {
-  const desc = { url: image.url, async: image.async ?? image.kind === "hda" };
-  if (image.size != null) desc.size = image.size;
-  return { [image.kind]: desc };
 }
 
 /** @type {Backend} */
@@ -47,17 +41,17 @@ export const v86Backend = {
     screen.append(textDiv, canvas);
     container.appendChild(screen);
 
-    const c = profile.config;
+    // profile.config is the v86-native options blob (memory_size, vga_memory_size,
+    // fda/cdrom/hda/state/filesystem/bzimage/initrd/cmdline/acpi/…) — spread it
+    // straight into the V86 constructor. A user snapshot (savedState) overrides
+    // any pre-booted `state` in the profile, restored after construction below.
     const emulator = new /** @type {any} */ (window).V86({
       wasm_path: "vendor/v86/v86.wasm",
       bios: { url: "vendor/v86/bios/seabios.bin" },
       vga_bios: { url: "vendor/v86/bios/vgabios.bin" },
       screen_container: screen,
-      memory_size: c.memory_size,
-      vga_memory_size: c.vga_memory_size,
-      boot_order: c.boot === "fda" ? 0x123 : undefined,
       autostart: !savedState, // restoring? start manually after restore_state (below)
-      ...imageConfig(c.image),
+      ...profile.config,
     });
 
     if (savedState) {

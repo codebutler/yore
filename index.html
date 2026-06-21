@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- Strip Referer from all outbound requests. pc is self-contained, so nothing
+     needs it, and it's privacy-positive. Required by the Machines app: the v86
+     image CDN (i.copy.sh) hotlink-guards by Referer (403s non-copy.sh origins)
+     but serves normally with no Referer — covers both v86's fetch and its XHR
+     range loads. -->
+<meta name="referrer" content="no-referrer">
 <title>PC</title>
 <!-- First script: registers a service worker that adds COOP/COEP so the page
      is cross-origin isolated (→ SharedArrayBuffer for the Terminal's WASI

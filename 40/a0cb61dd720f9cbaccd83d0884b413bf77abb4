@@ -1,0 +1,35 @@
+.screenshots/guest-networking/settings-network-before.md
+  s_8dd181a5441a15::t_2240060b86ad67 1-8
+js/apps/settings-network/index.js
+  s_8dd181a5441a15::t_4476691a5054a1 1-94,96-102,104-125,127-137,139-149,151-161,163-454
+  s_8dd181a5441a15::t_498899eb2ffe78 95,103
+js/app-registry.js
+  s_8dd181a5441a15::t_27278ff84ea60f 127
+  s_8dd181a5441a15::t_d54441824aab54 219
+.screenshots/guest-networking/settings-network-enabled.md
+  s_8dd181a5441a15::t_0cde4ee05efb7a 1-8
+js/apps/settings-network/manifest.js
+  s_8dd181a5441a15::t_c440e4f3d85adb 1-9
+.screenshots/guest-networking/settings-network-validation.md
+  s_8dd181a5441a15::t_c4201030086130 1-8
+.screenshots/guest-networking/settings-network-saved.md
+  s_8dd181a5441a15::t_1b307df976a58e 1-8
+js/apps/settings-network/style.css
+  s_8dd181a5441a15::t_5a5f5bf754c113 1-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "40a0cb61dd720f9cbaccd83d0884b413bf77abb4",
+  "prompts": {},
+  "sessions": {
+    "s_8dd181a5441a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e05b01a6-a947-47a6-9771-6c8f9aaf43e7",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -142,10 +142,33 @@ The prelude is a string constant defining `Chat`, `Sys`, `Win` classes — adopt
 | `Win.flash(chan)` | Flash the channel window's taskbar entry (or tray icon if window's closed). |
 | `Win.notify(text)` | Tiny toast above the tray (rate-limited). |
 
+### `Storage` — per-script persistence (v2, shipped)
+
+Per-script key/value store backed by one localStorage blob per script
+(`cb.pager.storage.<filename>`). Values are anything JSON can round-trip;
+`get` returns `null` for a missing key. Capped at 64 KB serialized per script.
+
+| Surface | Description |
+|---|---|
+| `Storage.get(key)` | Read a value (or `null`). |
+| `Storage.set(key, value)` | Persist a JSON-serializable value. |
+| `Storage.del(key)` | Remove a key. |
+| `Storage.keys` | List of stored keys. |
+
+### `Sys` timers (v2, shipped)
+
+| Surface | Description |
+|---|---|
+| `Sys.timer(ms, fn)` | Fire `fn` once after `ms`; returns a timer id (`0` = refused). |
+| `Sys.repeat(ms, fn)` | Fire `fn` every `ms` until cancelled; returns a timer id. |
+| `Sys.everyMinute(fn)` | Sugar for `Sys.repeat(60000, fn)`. |
+| `Sys.cancel(id)` | Cancel a scheduled timer. |
+
+Intervals are clamped to a 50 ms floor and a script may hold at most 25 timers
+at once; all of a script's timers are cleared when it's disabled/reloaded/quit.
+
 ### Deferred to v2
 
-- `Storage.get/set/del` — per-script key-value store.
-- `Sys.timer(ms, fn)` / `Sys.everyMinute(fn)` — needs JS-side `setInterval` registration + cleanup hooks.
 - `Chat.topic` / `Chat.setTopic` — needs prelude wiring; the underlying room API exists.
 - `Chat.on("private", fn)` — DM events.
 - `Chat.transform(fn)` — rewrite outgoing message text (autocorrect, link expander).
@@ -164,15 +187,16 @@ The Wren↔JS bridge is the existing one: `Host.call(name, arg) → string` (for
 
 ## 6. Event model
 
-Five events fire in v1:
+Events that fire today:
 
 | Event | Source | When |
 |---|---|---|
 | `text` | `rooms.js` message handler | Peer sends a chat message. **Does not fire for own messages.** |
-| `action` | same, with action flag | Peer sends `/me`. **Does not fire for own.** |
 | `join` | `rooms.js` presence | Peer joins. **Does not fire for own joins.** |
 | `part` | same | Peer leaves. **Does not fire for own.** |
-| `input` | composer send hook | Local user pressed Enter. Fires **before** the message goes out. |
+| `input` | composer send hook (`emitInput`) | Local user sent a line. Fires **before** the message goes out, alias lines included. *(v2, shipped.)* |
+
+`action` (peer `/me`) is not yet a distinct event — actions currently arrive as ordinary `text`. Still deferred.
 
 Default "don't fire for own" matches mIRC convention and prevents the trivial echo loop (`Chat.on("text") { Chat.msg(Chat.chan, Chat.text) }`).
 

@@ -103,6 +103,14 @@ function emit(state, event, data) {
   }
 }
 
+// Mirror a locally-typed line onto the bus as pager.input (mIRC's ON INPUT).
+// Fires for every send, alias lines included, before the message goes out —
+// nick is the local user so scripts can attribute it.
+export function emitInput(slug, text) {
+  const id = currentIdentity();
+  busEmit("pager.input", { chan: slug, nick: id?.screenName ?? "", text });
+}
+
 export function onRoomEvent(slug, fn) {
   const state = rooms.get(slug);
   if (!state) return () => {};

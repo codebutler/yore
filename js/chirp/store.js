@@ -9,8 +9,8 @@
 // Independent of the net-web DB; nothing shared.
 
 const DB_NAME = "cb-chirp";
-const DB_VERSION = 2;
-const STORES = ["mine", "seen", "media"];
+const DB_VERSION = 3;
+const STORES = ["mine", "seen", "media", "meta"];
 
 export const SEEN_CAP = 1000;
 
@@ -95,4 +95,14 @@ export async function getMedia(hash) {
 
 export async function hasMedia(hash) {
   return (await getMedia(hash)) != null;
+}
+
+// Small key/value meta (e.g. the notifications last-read watermark).
+export async function getLastReadTs() {
+  const v = await tx("meta", "readonly", (os) => os.get("notifLastRead"));
+  return typeof v === "number" ? v : 0;
+}
+
+export async function setLastReadTs(ts) {
+  await tx("meta", "readwrite", (os) => os.put(ts, "notifLastRead"));
 }

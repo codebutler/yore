@@ -139,6 +139,7 @@ consumeLinkOnBoot();
 // dev override) so prod never even fetches it.
 if (
   location.pathname.includes("/pr-preview/") ||
+  /\/pr-\d+\//.test(location.pathname) ||
   new URLSearchParams(location.search).has("previewstamp")
 ) {
   import("./preview-stamp.js").then((m) => m.initPreviewStamp());

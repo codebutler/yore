@@ -1,0 +1,146 @@
+// pc PR-preview Worker — overlay/union filesystem in front of one R2 bucket.
+//
+// The bucket holds two kinds of layers:
+//   base/<path>      one shared copy of `main` (synced by preview-base-sync.yml)
+//   pr-<N>/<path>    ONLY the files a PR changes vs main (synced by pr-preview.yml)
+//
+// A request for /pr-<N>/<path> resolves like a union mount: try the PR's
+// overlay first, fall back to base/. So a preview only stores its diff, and the
+// big vendored blobs (linux-wasm store, soundfonts) live once in base/ and are
+// shared by every preview. Deletions in a PR are expressed with a whiteout
+// marker object (pr-<N>/<path>.cb-whiteout) so absence still falls through to
+// base correctly — the marker forces a 404 instead.
+//
+// The Worker also stamps every response with COOP/COEP/CORP so the preview is
+// cross-origin isolated (SharedArrayBuffer → Terminal's WASI bridge), which a
+// plain R2 public bucket URL cannot do.
+//
+// Binding: env.PREVIEWS (R2 bucket). Configured in wrangler.toml.
+
+const WHITEOUT_SUFFIX = ".cb-whiteout";
+
+const ISOLATION_HEADERS = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+  "Cross-Origin-Resource-Policy": "cross-origin",
+};
+
+// Minimal content-type table — R2 object metadata may not carry one, and the
+// desktop is picky about module/wasm MIME types.
+const TYPES = {
+  html: "text/html; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
+  mjs: "text/javascript; charset=utf-8",
+  css: "text/css; charset=utf-8",
+  json: "application/json; charset=utf-8",
+  wasm: "application/wasm",
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  ico: "image/x-icon",
+  woff: "font/woff",
+  woff2: "font/woff2",
+  ttf: "font/ttf",
+  otf: "font/otf",
+  map: "application/json; charset=utf-8",
+  wav: "audio/wav",
+  mp3: "audio/mpeg",
+  ogg: "audio/ogg",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  sf2: "application/octet-stream",
+  txt: "text/plain; charset=utf-8",
+  wasm4: "application/octet-stream",
+};
+
+function contentType(path) {
+  const ext = path.split(".").pop().toLowerCase();
+  return TYPES[ext] || "application/octet-stream";
+}
+
+function withHeaders(body, init, path, extra) {
+  const headers = new Headers(init?.headers);
+  for (const [k, v] of Object.entries(ISOLATION_HEADERS)) headers.set(k, v);
+  if (path && !headers.has("Content-Type")) {
+    headers.set("Content-Type", contentType(path));
+  }
+  if (extra) for (const [k, v] of Object.entries(extra)) headers.set(k, v);
+  return new Response(body, { ...init, headers });
+}
+
+// Look a path up across the overlay then base. Returns the R2 object, or null
+// (genuinely missing), or "whiteout" (deleted by the PR).
+async function lookup(bucket, layer, path) {
+  // Overlay whiteout wins — the PR deleted this file.
+  if (await bucket.head(`${layer}/${path}${WHITEOUT_SUFFIX}`)) return "whiteout";
+  const overlay = await bucket.get(`${layer}/${path}`);
+  if (overlay) return overlay;
+  return bucket.get(`base/${path}`);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    let pathname = decodeURIComponent(url.pathname);
+
+    // Root: a small index of nothing useful — point people at a PR.
+    if (pathname === "/" || pathname === "") {
+      return withHeaders(
+        "pc PR previews are served at /pr-<number>/\n",
+        { status: 404 },
+        "x.txt",
+      );
+    }
+
+    // First segment is the layer: pr-<N> (or "base" for direct inspection).
+    const segs = pathname.replace(/^\/+/, "").split("/");
+    const layer = segs[0];
+    if (!/^pr-\d+$/.test(layer) && layer !== "base") {
+      return withHeaders("Not found\n", { status: 404 }, "x.txt");
+    }
+
+    // Redirect /pr-<N> → /pr-<N>/ so relative asset paths resolve correctly.
+    if (segs.length === 1) {
+      return new Response(null, {
+        status: 308,
+        headers: { Location: `${url.origin}/${layer}/${url.search}` },
+      });
+    }
+
+    let rest = segs.slice(1).join("/");
+    if (rest === "" || rest.endsWith("/")) rest += "index.html";
+
+    let obj = await lookup(env.PREVIEWS, layer, rest);
+
+    // Directory-style request that wasn't a file → try its index.html.
+    if (!obj && !rest.includes(".")) {
+      obj = await lookup(env.PREVIEWS, layer, `${rest}/index.html`);
+      if (obj && obj !== "whiteout") rest = `${rest}/index.html`;
+    }
+
+    if (!obj || obj === "whiteout") {
+      // SPA-ish fallback: unknown deep path serves the layer's index.html so a
+      // hard-reload on a client route still boots the desktop.
+      const idx = await lookup(env.PREVIEWS, layer, "index.html");
+      if (idx && idx !== "whiteout") {
+        return withHeaders(idx.body, { status: 200 }, "index.html", {
+          "Cache-Control": "no-store",
+        });
+      }
+      return withHeaders("Not found\n", { status: 404 }, "x.txt");
+    }
+
+    const cache =
+      rest.endsWith(".html") || rest.endsWith("preview-stamp.json")
+        ? "no-store"
+        : "public, max-age=300";
+
+    return withHeaders(obj.body, { status: 200 }, rest, {
+      "Cache-Control": cache,
+      ETag: obj.httpEtag,
+    });
+  },
+};

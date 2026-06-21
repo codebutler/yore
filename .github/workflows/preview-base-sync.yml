@@ -1,0 +1,39 @@
+name: Sync preview base layer
+
+# Keeps the shared base/ layer of the pc-previews R2 bucket equal to main.
+# PR previews are overlays on top of this: they store only their diff vs main
+# and the Worker falls back to base/ for everything unchanged. The big vendored
+# blobs (linux-wasm store, soundfonts) live here ONCE and are shared by every
+# preview.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: preview-base-sync
+  cancel-in-progress: true
+
+jobs:
+  sync-base:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - name: Install rclone
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+      - name: Sync tree to base/
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+        run: |
+          rclone sync . r2:pc-previews/base \
+            --exclude '.git/**' \
+            --exclude 'node_modules/**' \
+            --exclude 'infra/**' \
+            --exclude '.github/**' \
+            --fast-list --transfers 16 --checkers 32 -v

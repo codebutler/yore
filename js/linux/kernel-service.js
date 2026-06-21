@@ -12,6 +12,7 @@ import { bootNixSystem, makeConsoleSession } from "../../vendor/linux-wasm/runti
 import { withCtlDevice } from "./ctl-mount.js";
 import { getWaylandCompositor } from "./wayland-compositor.js";
 import * as vfs from "../vfs/index.js";
+import * as vnet from "../vnet/index.js";
 
 // The vendored engine + its build artifacts (vmlinux.wasm, initramfs.cpio.gz,
 // store.json, nix-cache/) live under vendor/linux-wasm/; bootNixSystem resolves
@@ -28,6 +29,8 @@ export function createKernelService(opts = {}) {
   let handle = null;
   /** @type {Promise<any> | null} */
   let bootPromise = null;
+  /** @type {{ id: string, detach(): void } | null} active vnet tap port for the guest NIC */
+  let netPort = null;
   // Wayland: the resolved Greenfield compositor, held so the virtio_wl bridge's
   // sendOut can feed it (see the wayland option below). Pre-warmed at boot; stays
   // null until the ~12MB compositor loads.
@@ -186,7 +189,7 @@ export function createKernelService(opts = {}) {
           }
         },
       },
-    }).then((h) => {
+    }).then(async (h) => {
       handle = h;
       // Wayland Phase 4f: wire the SINGLE async server→guest IN sink. EVERY event
       // Greenfield emits — replies, configure, pointer/keyboard, frame callbacks,
@@ -203,6 +206,14 @@ export function createKernelService(opts = {}) {
             if (typeof h.pushIn === "function") wire(c);
           })
           .catch(() => {});
+      }
+      // vnet: attach the guest virtio-net NIC to the virtual network bridge.
+      // v1 policy: bring the LAN up with the guest (one place; Phase 3 control
+      // panel can change this to follow a saved vnet-enabled flag instead).
+      if (h.net) {
+        if (!vnet.isEnabled()) await vnet.enable();
+        netPort = vnet.addPort(h.net, { mac: "52:54:00:cb:00:02" });
+        h.net.setLinkUp(vnet.isEnabled());
       }
       return h;
     });
@@ -327,6 +338,8 @@ export function createKernelService(opts = {}) {
     // during Set iteration is safe per spec)
     for (const s of sessions) s.hangup();
     sessions.clear();
+    netPort?.detach();
+    netPort = null;
     handle?.kill();
     handle = null;
     bootPromise = null;

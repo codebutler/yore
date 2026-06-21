@@ -1,0 +1,33 @@
+<template id="tpl-scummvm">
+  <!-- Single window. The loading overlay covers the canvas until the
+       wasm boots into ScummVM's launcher GUI. -->
+  <div class="svm-stage" data-mode="loading">
+    <!-- 640×480 attrs are just the pre-boot placeholder; index.js sets
+         an explicit CSS size before the engine starts (SDL external
+         sizing) and SDL drives both attrs and CSS from there — per
+         game and on user window-resize (see index.js boot()). -->
+    <canvas class="svm-canvas" id="scummvm-canvas" width="640" height="480"
+            tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+
+    <!-- Shown when the wasm artifacts aren't vendored at all. -->
+    <div class="svm-placeholder" data-state="empty">
+      <div class="svm-title">ScummVM</div>
+      <div class="svm-line">Engine artifacts not vendored.</div>
+      <div class="svm-line svm-hint">See <code>vendor/scummvm/README.md</code></div>
+    </div>
+
+    <!-- Boot progress (game data download). -->
+    <div class="svm-placeholder" data-state="loading">
+      <div class="svm-title">ScummVM</div>
+      <div class="svm-line svm-progress-label">Loading…</div>
+      <progress class="svm-progress" max="100" value="0"></progress>
+      <div class="svm-line svm-hint">Freeware games distributed with ScummVM</div>
+    </div>
+
+    <!-- Boot failure. -->
+    <div class="svm-placeholder" data-state="error">
+      <div class="svm-title">ScummVM</div>
+      <div class="svm-line">Failed to start — see console.</div>
+    </div>
+  </div>
+</template>

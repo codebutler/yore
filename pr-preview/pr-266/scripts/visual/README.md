@@ -1,0 +1,60 @@
+# Visual regression — screenshot every window, diff before/after
+
+Catches per-app styling regressions (e.g. from the shadow-DOM isolation
+work) by launching **every** window — app windows *and* secondary/system
+windows — screenshotting each, and diffing two git revs pixel-by-pixel.
+
+## Run
+
+```sh
+scripts/visual/run.sh                 # before=26e5fc5 (pre-isolation), after=HEAD
+scripts/visual/run.sh 26e5fc5 31d1282 # isolation-only (no main-merge noise)
+open  scripts/visual/shots/diff/report.html
+```
+
+First run does `bun install` here + `bunx playwright install chromium`.
+The report is sorted by severity: **size** (window dims changed) → **diff**
+(% pixels changed, with a red-highlight image) → **added/removed**.
+`bun inline-report.mjs ./shots 0.3` makes a single self-contained HTML
+(base64 images, meaningful diffs only) you can share without the `shots/` tree.
+
+## What it captures
+
+- **Phase 1** — every `kind:'app'`/`'game'` window via the registry's
+  `openApp(id)`.
+- **Phase 2** — a scene catalog of windows that only open on interaction,
+  driven with **mock data**: Mail compose, Calendar editor, Buddies
+  IM/Get-Info/Prefs/Away/Invite, Properties, Run, file picker, Quick Look,
+  alert/confirm/prompt dialogs, a context menu, the Start menu, the
+  share-info dialog. (~58 windows total.)
+
+Add a scene by appending to `SCENES` in `shoot-windows.mjs`: `{ name, open }`
+where `open` runs in the page (import the module + call its opener), plus
+either `win:true` (screenshot the newest `cb-window`) or `shoot:'<selector>'`
+(for a `document.body` floater).
+
+## How it boots cleanly
+
+- Skips the first-run **Log On** panel via `?user=<name>` (see
+  `js/boot-session.js`); falls back to seeding `identity.setScreenName()` +
+  reload on revs predating that param.
+- **Freezes** animations/transitions, including inside each window's shadow
+  root, for stable shots.
+- Chromium launches with `--no-sandbox` (sandboxed container).
+
+## Caveat — non-determinism
+
+A pixel diff can't tell a style regression from changing content. Random card
+deals (Hearts/Solitaire), the live clock, mid-game state, and audio
+visualizers differ every run → **false** diffs. Treat the % as a screen and
+eyeball the before/after in the report. The trustworthy signals are **size
+changes** and static-UI apps.
+
+## Pieces
+
+- `shoot-windows.mjs` — Playwright capture (`--url`, `--out`, `--only`, `--skip`).
+- `png-diff.mjs` — pixelmatch diff → diff images + `report.html`.
+- `inline-report.mjs` — self-contained shareable report.
+- `run.sh` — worktree per rev → `dev-server.py` → shoot → diff.
+
+`node_modules/` and `shots/` are gitignored.

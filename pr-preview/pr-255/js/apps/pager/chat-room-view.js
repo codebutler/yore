@@ -17,6 +17,7 @@ import { current as currentIdentity } from "../../identity.js";
 import { messagesFor } from "./storage.js";
 import {
   joinRoom,
+  emitInput,
   leaveRoom,
   onRoomEvent,
   roomMembers,
@@ -423,6 +424,8 @@ async function doSend(state) {
   if (!text) return;
   const style = state.composer.bodyStyle();
   state.composer.clear();
+  // Notify scripts of the typed line (mIRC ON INPUT) before anything else.
+  emitInput(state.slug, text);
   // Scripts get first crack at slash-prefixed lines. On a match the alias
   // runs and we swallow the send entirely — no message goes out verbatim.
   if (await maybeRunAlias(state.slug, text)) return;

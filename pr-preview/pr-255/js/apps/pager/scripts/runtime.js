@@ -11,6 +11,7 @@ import { createVM } from "../../../wren/index.js";
 import { current as currentIdentity } from "../../../identity.js";
 import { requestAttention } from "../../../window-actions.js";
 import { beep } from "../../../audio.js";
+import { now } from "../../../time.js";
 import { sendChatMessage, localEcho } from "../rooms.js";
 import { PRELUDE } from "./prelude.js";
 import { append as consoleAppend } from "./console.js";
@@ -22,6 +23,18 @@ import { append as consoleAppend } from "./console.js";
 // normal use (a quiz bot answering instantly), aggressive for spam.
 const SEND_WINDOW_MS = 2000;
 const SEND_BUDGET = 5;
+
+// Timer safety. Scripts can schedule callbacks (Sys.timer / Sys.repeat),
+// but a 1ms repeat would peg a fiber and a script that leaks timers would
+// accumulate them forever — so clamp the interval and cap how many a single
+// script may hold at once. All of a script's timers are cleared on dispose.
+const MIN_TIMER_MS = 50;
+const MAX_TIMERS = 25;
+
+// Per-script persistent storage budget. localStorage is a shared, smallish
+// quota; cap a single script's blob so one can't starve the rest (or the
+// host). Serialized JSON bytes.
+const MAX_STORAGE_BYTES = 64 * 1024;
 
 function shouldRateLimit(times) {
   const now = Date.now();
@@ -58,6 +71,39 @@ function wrenStr(s) {
 export async function loadScript(name, source) {
   const aliases = new Set();
   const sendTimes = []; // sliding window for shouldRateLimit
+
+  // Assigned after createVM below; timer callbacks fire later and need a
+  // handle on the VM to re-enter it via Sys.runTimer_.
+  let vm;
+
+  // Active timers for this script: id -> { handle, repeat }. Cleared wholesale
+  // on dispose so a torn-down script leaves nothing firing.
+  const timers = new Map();
+  let nextTimerId = 1;
+
+  // Per-script persistent KV, backed by one localStorage blob per script.
+  const storageKey = `cb.pager.storage.${name}`;
+  const loadStorage = () => {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey) || "{}");
+    } catch {
+      return {};
+    }
+  };
+  const saveStorage = (obj) => {
+    const json = JSON.stringify(obj);
+    if (json.length > MAX_STORAGE_BYTES) {
+      consoleAppend(name, `storage over ${MAX_STORAGE_BYTES} bytes; write dropped`, true);
+      return false;
+    }
+    try {
+      localStorage.setItem(storageKey, json);
+      return true;
+    } catch {
+      consoleAppend(name, "storage write failed (quota?)", true);
+      return false;
+    }
+  };
 
   // Pager-specific host methods, on the stdlib Host.callJSON envelope:
   // each receives a JSON-encoded arg string and returns a JSON-encoded
@@ -120,9 +166,60 @@ export async function loadScript(name, source) {
       return "null";
     },
     "chat.me": () => JSON.stringify(currentIdentity()?.screenName ?? ""),
+    "sys.now": () => JSON.stringify(now()),
+    "sys.time": () => JSON.stringify(new Date(now()).toTimeString().slice(0, 8)),
+    "sys.date": () => JSON.stringify(new Date(now()).toISOString().slice(0, 10)),
+    "sys.setTimer": (json) => {
+      const { ms, repeat } = JSON.parse(json);
+      if (timers.size >= MAX_TIMERS) {
+        consoleAppend(name, `timer limit reached (${MAX_TIMERS}); ignored`, true);
+        return JSON.stringify(0);
+      }
+      const delay = Math.max(MIN_TIMER_MS, Math.floor(ms) || 0);
+      const id = nextTimerId++;
+      const fire = () => {
+        if (!repeat) timers.delete(id);
+        vm.interpret(`Sys.runTimer_(${id}, ${repeat ? "true" : "false"})`).catch((e) =>
+          console.warn(`[script:${name}] timer ${id} failed:`, e),
+        );
+      };
+      const handle = repeat ? setInterval(fire, delay) : setTimeout(fire, delay);
+      timers.set(id, { handle, repeat });
+      return JSON.stringify(id);
+    },
+    "sys.clearTimer": (json) => {
+      const id = JSON.parse(json);
+      const t = timers.get(id);
+      if (t) {
+        if (t.repeat) clearInterval(t.handle);
+        else clearTimeout(t.handle);
+        timers.delete(id);
+      }
+      return "null";
+    },
+    "storage.get": (json) => {
+      const { key } = JSON.parse(json);
+      const store = loadStorage();
+      return JSON.stringify(key in store ? store[key] : null);
+    },
+    "storage.set": (json) => {
+      const { key, value } = JSON.parse(json);
+      const store = loadStorage();
+      store[key] = value;
+      saveStorage(store);
+      return "null";
+    },
+    "storage.del": (json) => {
+      const { key } = JSON.parse(json);
+      const store = loadStorage();
+      delete store[key];
+      saveStorage(store);
+      return "null";
+    },
+    "storage.keys": () => JSON.stringify(Object.keys(loadStorage())),
   };
 
-  const vm = await createVM({
+  vm = await createVM({
     stdlib: true,
     methods,
     write: (s) => {
@@ -143,6 +240,13 @@ export async function loadScript(name, source) {
     aliases,
     runAlias: (aliasName, chan, args) =>
       vm.interpret(`Chat.runAlias_(${wrenStr(aliasName)}, ${wrenJsonLiteral({ chan, args })})`),
-    dispose: () => vm.dispose(),
+    dispose: () => {
+      for (const t of timers.values()) {
+        if (t.repeat) clearInterval(t.handle);
+        else clearTimeout(t.handle);
+      }
+      timers.clear();
+      vm.dispose();
+    },
   };
 }

@@ -1,8 +1,8 @@
-# Machines — OS gallery
+# Machines — new-machine gallery (modal)
 
-**Shows:** The New VM OS gallery grid with four tiles: FreeDOS, KolibriOS, Linux, and OpenBSD, each with an icon, name, and description.
+**Shows:** The "New Virtual Machine" modal opened from the toolbar — a searchable grid of all 118 v86 systems (icons + names + sources), streamed from the i.copy.sh CDN.
 **Area:** js/apps/machines/
-**Used in:** PR (Machines VM app) · commit pending
+**Used in:** PR (Machines VM app)
 **Captured:** 2026-06-21
 
-![Machines OS gallery](./gallery.png)
+![New-machine gallery modal](./gallery.png)

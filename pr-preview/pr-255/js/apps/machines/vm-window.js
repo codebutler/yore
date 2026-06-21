@@ -8,6 +8,33 @@ import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn } from "../../bus.js";
 
+// Size the window to the guest's native screen resolution (capped to the
+// viewport) so it opens at a sensible size instead of a fixed default with
+// scrollbars. v86 sets the <canvas> width/height attributes when the guest
+// changes video mode, so we watch those and re-fit; the CSS scales the screen
+// to contain within the body, so it's never clipped or scrolled.
+function fitWindowToGuest(win, host) {
+  const canvas = host.querySelector("canvas");
+  if (!canvas) return;
+  const CHROME_W = 6; // borders
+  const CHROME_H = 58; // toolbar + statusbar + borders
+  const apply = () => {
+    const gw = canvas.width;
+    const gh = canvas.height;
+    if (!gw || !gh) return;
+    const w = Math.min(gw + CHROME_W, Math.round(window.innerWidth * 0.95));
+    const h = Math.min(gh + CHROME_H, Math.round(window.innerHeight * 0.92));
+    win.style.width = w + "px";
+    win.style.height = h + "px";
+  };
+  apply();
+  // Re-fit when the guest switches resolution (e.g. text → graphical).
+  new MutationObserver(apply).observe(canvas, {
+    attributes: true,
+    attributeFilter: ["width", "height"],
+  });
+}
+
 export async function openVmWindow({ vm, profile, backend, savedState, onClosed }) {
   let handle = null;
   let paused = false;
@@ -38,6 +65,7 @@ export async function openVmWindow({ vm, profile, backend, savedState, onClosed 
       }
       statusEl.textContent = `${vm.name} — running`;
       w._vmHandle = handle;
+      fitWindowToGuest(w, host);
 
       root.querySelector(".vm-toolbar").addEventListener("click", (e) => {
         const b = e.target.closest("button[data-act]");

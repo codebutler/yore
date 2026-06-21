@@ -1,8 +1,8 @@
-# Machines — VM library with one entry
+# Machines — library + details (VirtualBox layout)
 
-**Shows:** The Machines manager library view with a FreeDOS VM entry listed, showing the VM name and "Powered Off" status. Status bar shows "1 machine".
+**Shows:** Sidebar VM list (OS icon + name + power state, selected highlighted), the right-hand details pane (General / System sections) and a Preview thumbnail — VirtualBox-style.
 **Area:** js/apps/machines/
-**Used in:** PR (Machines VM app) · commit pending
+**Used in:** PR (Machines VM app)
 **Captured:** 2026-06-21
 
-![Machines VM library with FreeDOS entry](./library.png)
+![Machines library with details](./library.png)

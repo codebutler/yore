@@ -1,4 +1,4 @@
-/* settings-network — virtual-network control panel styles.
+/* settings-network — XP-style TCP/IP Properties layout.
    Adopted into the window shadow root; bare selectors are scoped by the
    shadow boundary. :host([mobile]) for mobile overrides.
    Theme tokens only — no hardcoded colors (except @media print). */
@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding: 12px 14px 0;
+  padding: 10px 12px 0;
   color: rgb(var(--c-fg) / 0.9);
   font-size: 13px;
   overflow-y: auto;
@@ -21,9 +21,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-bottom: 10px;
+  padding-bottom: 8px;
   border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
 }
 
 .sn-enable-label {
@@ -59,95 +60,145 @@
   background: rgb(var(--c-warn) / 0.06);
 }
 
-/* ── Sections ────────────────────────────────────────────────────── */
+/* ── Tabs ────────────────────────────────────────────────────────── */
 
-.sn-section {
+cb-tabs {
+  flex-shrink: 0;
+}
+
+/* ── Tab panels ──────────────────────────────────────────────────── */
+
+.sn-tab-panel {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  overflow-y: auto;
+  padding-top: 6px;
+  min-height: 0;
+}
+
+.sn-tab-panel[hidden] {
+  display: none;
+}
+
+/* ── XP-style group boxes ────────────────────────────────────────── */
+
+.sn-group {
+  border: 1px solid rgb(var(--c-fg) / 0.4);
+  padding: 6px 10px 8px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sn-group-legend {
+  font-size: 11px;
+  color: rgb(var(--c-fg) / 0.7);
+  padding: 0 4px;
+}
+
+/* ── Radio rows ──────────────────────────────────────────────────── */
+
+.sn-radio-row {
+  display: flex;
+  align-items: center;
   gap: 6px;
-  margin-bottom: 12px;
+  font-size: 12px;
+  cursor: default;
+  user-select: none;
 }
 
-.sn-section-title {
-  font-size: 11px;
-  opacity: 0.6;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.15);
-  padding-bottom: 3px;
-  margin-bottom: 2px;
+.sn-radio-row input[type="radio"] {
+  margin: 0;
+  cursor: default;
 }
 
-/* ── Form fields ─────────────────────────────────────────────────── */
+.sn-radio-dimmed {
+  opacity: 0.45;
+}
 
-.sn-field {
+/* ── Aligned two-column rows ─────────────────────────────────────── */
+
+.sn-aligned-rows {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
-.sn-field-label {
-  font-size: 11px;
-  opacity: 0.65;
+.sn-aligned-rows.sn-indented {
+  padding-left: 14px;
+  margin-top: 2px;
 }
 
-.sn-input,
+.sn-aligned-row {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  align-items: center;
+  gap: 6px;
+}
+
+.sn-aligned-label {
+  text-align: right;
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.8);
+  white-space: nowrap;
+}
+
+/* ── Four-octet IP input ─────────────────────────────────────────── */
+
+.sn-ip-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  border: 1px solid rgb(var(--c-accent) / 0.3);
+  background: rgb(var(--c-accent) / 0.06);
+}
+
+.sn-ip-input:focus-within {
+  border-color: rgb(var(--c-accent) / 0.65);
+  background: rgb(var(--c-accent) / 0.1);
+}
+
+.sn-octet {
+  font: inherit;
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.95);
+  background: transparent;
+  border: none;
+  outline: none;
+  width: 36px;
+  text-align: center;
+  padding: 3px 2px;
+}
+
+.sn-ip-dot {
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.6);
+  padding: 0 1px;
+  user-select: none;
+}
+
+/* ── DNS records textarea ────────────────────────────────────────── */
+
 .sn-textarea {
   font: inherit;
+  font-size: 12px;
   color: rgb(var(--c-fg) / 0.95);
   background: rgb(var(--c-accent) / 0.06);
   border: 1px solid rgb(var(--c-accent) / 0.3);
   padding: 4px 7px;
   outline: none;
   resize: vertical;
+  min-height: 52px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
-.sn-input:focus,
 .sn-textarea:focus {
   border-color: rgb(var(--c-accent) / 0.65);
   background: rgb(var(--c-accent) / 0.1);
-}
-
-.sn-textarea {
-  min-height: 56px;
-  font-size: 12px;
-}
-
-/* ── Validation / save messages ──────────────────────────────────── */
-
-.sn-validation-msg {
-  color: rgb(var(--c-accent) / 1);
-  font-size: 11px;
-  min-height: 1.2em;
-  background: rgb(var(--c-accent) / 0.06);
-  border-left: 2px solid rgb(var(--c-accent) / 0.8);
-  padding: 3px 7px;
-}
-
-.sn-save-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-.sn-btn {
-  font: inherit;
-  color: rgb(var(--c-fg) / 0.9);
-  background: rgb(var(--c-accent) / 0.08);
-  border: 1px solid rgb(var(--c-accent) / 0.35);
-  padding: 4px 14px;
-  cursor: var(--cursor-pointer);
-}
-
-.sn-btn:hover {
-  background: rgb(var(--c-accent) / 0.18);
-}
-
-.sn-save-status {
-  font-size: 11px;
-  opacity: 0.75;
-  color: rgb(var(--c-accent) / 0.9);
 }
 
 /* ── Live status: ports ──────────────────────────────────────────── */
@@ -156,7 +207,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-height: 18px;
+  min-height: 16px;
 }
 
 .sn-no-ports {
@@ -215,20 +266,73 @@
   padding: 6px 0;
 }
 
+/* ── Button row ──────────────────────────────────────────────────── */
+
+.sn-btn-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px 0 6px;
+  border-top: 1px solid rgb(var(--c-accent) / 0.15);
+  flex-shrink: 0;
+}
+
+.sn-validation-msg {
+  color: rgb(var(--c-accent) / 1);
+  font-size: 11px;
+  background: rgb(var(--c-accent) / 0.06);
+  border-left: 2px solid rgb(var(--c-accent) / 0.8);
+  padding: 2px 6px;
+  flex: 1;
+  margin-right: 4px;
+}
+
+.sn-save-status {
+  font-size: 11px;
+  opacity: 0.75;
+  color: rgb(var(--c-accent) / 0.9);
+  flex: 1;
+  margin-right: 4px;
+}
+
+.sn-btn {
+  font: inherit;
+  color: rgb(var(--c-fg) / 0.9);
+  background: rgb(var(--c-accent) / 0.08);
+  border: 1px solid rgb(var(--c-accent) / 0.35);
+  padding: 4px 14px;
+  cursor: var(--cursor-pointer);
+  white-space: nowrap;
+}
+
+.sn-btn:hover {
+  background: rgb(var(--c-accent) / 0.18);
+}
+
 /* ── Status bar ──────────────────────────────────────────────────── */
 
 .sn-statusbar {
   margin-top: auto;
+  flex-shrink: 0;
 }
 
 /* ── Mobile overrides ────────────────────────────────────────────── */
 
 :host([mobile]) .sn-body {
-  padding: 10px;
+  padding: 8px;
 }
 
-:host([mobile]) .sn-input,
+:host([mobile]) .sn-octet {
+  width: 40px;
+  font-size: 14px;
+}
+
 :host([mobile]) .sn-textarea {
   font-size: 14px;
   padding: 6px 8px;
+}
+
+:host([mobile]) .sn-aligned-row {
+  grid-template-columns: 140px 1fr;
 }

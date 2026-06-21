@@ -1,7 +1,8 @@
 // settings-network — virtual-network control panel.
-// Enable/disable the vnet bridge, edit gateway/DHCP/DNS config, view
-// live link state + DHCP leases. Singleton utility window; no template
-// (body built in JS, following the settings-sharing pattern).
+// XP-style "Internet Protocol (TCP/IP) Properties" layout.
+// Tabs: General (IP address + DNS group boxes) and DHCP (server range + DNS records + Status).
+// Enable checkbox + Online/Offline badge above the tabs.
+// Bottom button row: Advanced… / OK / Cancel.
 
 import { importCss } from "../../css-import.js";
 const styleSheet = importCss(import.meta.url, "./style.css");
@@ -18,22 +19,102 @@ import {
   getStatus,
   TOPIC_VNET_STATE,
 } from "../../vnet/index.js";
-import { validateConfig } from "../../vnet/config.js";
+import { validateConfig, parseCidr } from "../../vnet/config.js";
+
+/** Convert a dotted-quad subnet mask to a prefix length. */
+function maskToPrefix(dottedMask) {
+  const parts = dottedMask.split(".").map(Number);
+  let bits = 0;
+  for (const p of parts) {
+    let b = p;
+    while (b & 0x80) {
+      bits++;
+      b = (b << 1) & 0xff;
+    }
+  }
+  return bits;
+}
+
+/**
+ * Build a four-octet IP input widget.
+ * @param {string} initial  dotted-quad, e.g. "10.0.2.1"
+ * @returns {{ el: HTMLElement, getValue(): string, setValue(s: string): void }}
+ */
+function makeIpInput(initial) {
+  const wrap = document.createElement("span");
+  wrap.className = "sn-ip-input";
+
+  const octets = ["", "", "", ""].map((_, i) => {
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.inputMode = "numeric";
+    inp.maxLength = 3;
+    inp.className = "sn-octet";
+    inp.setAttribute("aria-label", `octet ${i + 1}`);
+    // Auto-advance on dot or when 3 digits typed
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === ".") {
+        e.preventDefault();
+        const next = wrap.querySelectorAll(".sn-octet")[i + 1];
+        if (next) /** @type {HTMLInputElement} */ (next).focus();
+      }
+    });
+    inp.addEventListener("input", () => {
+      const v = inp.value.replace(/\D/g, "");
+      inp.value = v;
+      if (v.length === 3) {
+        const next = wrap.querySelectorAll(".sn-octet")[i + 1];
+        if (next) /** @type {HTMLInputElement} */ (next).focus();
+      }
+    });
+    return inp;
+  });
+
+  octets.forEach((inp, i) => {
+    wrap.appendChild(inp);
+    if (i < 3) {
+      const dot = document.createElement("span");
+      dot.className = "sn-ip-dot";
+      dot.textContent = ".";
+      wrap.appendChild(dot);
+    }
+  });
+
+  function getValue() {
+    return octets.map((o) => o.value || "0").join(".");
+  }
+
+  function setValue(s) {
+    const parts = String(s).split(".");
+    octets.forEach((inp, i) => {
+      inp.value = parts[i] !== undefined ? parts[i] : "";
+    });
+  }
+
+  setValue(initial || "");
+  return { el: wrap, getValue, setValue };
+}
 
 export function create() {
   /** @type {HTMLElement | null} */
   let win = null;
-  let els = null;
+  let els = /** @type {Record<string, any>} */ ({});
   /** @type {(() => void) | null} */
   let unsubState = null;
+
+  // IP input instances (set during buildBody)
+  let ipInput = /** @type {ReturnType<makeIpInput>} */ (/** @type {unknown} */ (null));
+  let subnetMaskInput = /** @type {ReturnType<makeIpInput>} */ (/** @type {unknown} */ (null));
+  let preferredDnsInput = /** @type {ReturnType<makeIpInput>} */ (/** @type {unknown} */ (null));
+  let alternateDnsInput = /** @type {ReturnType<makeIpInput>} */ (/** @type {unknown} */ (null));
+  let dhcpStartInput = /** @type {ReturnType<makeIpInput>} */ (/** @type {unknown} */ (null));
+  let dhcpEndInput = /** @type {ReturnType<makeIpInput>} */ (/** @type {unknown} */ (null));
 
   function isVisible() {
     return !!(win && win.isConnected && !win.classList.contains("minimized"));
   }
 
   async function show() {
-    // Fresh `els` per launch — a singleton can be relaunched after
-    // maybeQuit (which nulls `els` in onQuit), and buildBody() populates it.
     els = {};
     await mountWindow({
       app: "settings-network",
@@ -45,8 +126,8 @@ export function create() {
       noMaximize: true,
       noResize: true,
       isolated: true,
-      width: 420,
-      height: 520,
+      width: 440,
+      height: 500,
       styles: [styleSheet],
       body: buildBody,
       setup: wireUp,
@@ -65,17 +146,23 @@ export function create() {
       unsubState = null;
     }
     win = null;
-    els = null;
+    els = {};
   }
 
   function wireUp(mountedWin) {
     win = mountedWin;
     els.enableToggle.addEventListener("change", onToggleEnabled);
-    els.saveBtn.addEventListener("click", onSave);
-    els.gwCidrInput.addEventListener("input", onFormInput);
-    els.dhcpStartInput.addEventListener("input", onFormInput);
-    els.dhcpEndInput.addEventListener("input", onFormInput);
-    els.dnsServersInput.addEventListener("input", onFormInput);
+    els.okBtn.addEventListener("click", onOk);
+    els.cancelBtn.addEventListener("click", onCancel);
+    els.advancedBtn.addEventListener("click", onAdvanced);
+
+    // Tab switching
+    els.tabsEl.addEventListener("tab-change", (/** @type {CustomEvent} */ e) => {
+      const val = e.detail.value;
+      for (const panel of els.panels) {
+        panel.hidden = panel.dataset.tab !== val;
+      }
+    });
 
     unsubState = on(TOPIC_VNET_STATE, () => renderStatus());
   }
@@ -108,124 +195,106 @@ export function create() {
 
     root.appendChild(topRow);
 
-    // ── Config form ───────────────────────────────────────────────────
-    const formSection = document.createElement("div");
-    formSection.className = "sn-section";
+    // ── Tabs ──────────────────────────────────────────────────────────
+    const tabsEl = document.createElement("cb-tabs");
+    els.tabsEl = tabsEl;
 
-    const sectionTitle = document.createElement("div");
-    sectionTitle.className = "sn-section-title";
-    sectionTitle.textContent = "Configuration";
-    formSection.appendChild(sectionTitle);
+    const tabGeneral = document.createElement("cb-tab");
+    tabGeneral.setAttribute("value", "general");
+    tabGeneral.setAttribute("active", "");
+    tabGeneral.textContent = "General";
+    tabsEl.appendChild(tabGeneral);
 
-    // Gateway CIDR
-    formSection.appendChild(
-      makeField("Gateway CIDR", (inp) => {
-        inp.className = "sn-input";
-        inp.type = "text";
-        inp.placeholder = "10.0.2.1/24";
-        inp.spellcheck = false;
-        inp.autocomplete = "off";
-        els.gwCidrInput = inp;
-      }),
+    const tabDhcp = document.createElement("cb-tab");
+    tabDhcp.setAttribute("value", "dhcp");
+    tabDhcp.textContent = "DHCP";
+    tabsEl.appendChild(tabDhcp);
+
+    root.appendChild(tabsEl);
+
+    // ── General tab panel ─────────────────────────────────────────────
+    const generalPanel = document.createElement("div");
+    generalPanel.className = "sn-tab-panel";
+    generalPanel.dataset.tab = "general";
+
+    // Group: IP address
+    const ipGroup = makeGroupBox("IP address");
+
+    const ipRadioDisabled = makeRadioRow("Obtain an IP address automatically", true, false);
+    const ipRadioFixed = makeRadioRow("Use the following IP address:", true, true);
+    ipGroup.append(ipRadioDisabled, ipRadioFixed);
+
+    ipInput = makeIpInput("0.0.0.0");
+    subnetMaskInput = makeIpInput("0.0.0.0");
+
+    const ipAligned = makeAlignedRows([
+      ["IP address:", ipInput.el],
+      ["Subnet mask:", subnetMaskInput.el],
+    ]);
+    ipAligned.classList.add("sn-indented");
+    ipGroup.appendChild(ipAligned);
+
+    generalPanel.appendChild(ipGroup);
+
+    // Group: DNS server addresses
+    const dnsGroup = makeGroupBox("DNS server addresses");
+
+    const dnsRadioDisabled = makeRadioRow("Obtain DNS server address automatically", true, false);
+    const dnsRadioFixed = makeRadioRow("Use the following DNS server addresses:", true, true);
+    dnsGroup.append(dnsRadioDisabled, dnsRadioFixed);
+
+    preferredDnsInput = makeIpInput("0.0.0.0");
+    alternateDnsInput = makeIpInput("0.0.0.0");
+
+    const dnsAligned = makeAlignedRows([
+      ["Preferred DNS server:", preferredDnsInput.el],
+      ["Alternate DNS server:", alternateDnsInput.el],
+    ]);
+    dnsAligned.classList.add("sn-indented");
+    dnsGroup.appendChild(dnsAligned);
+
+    generalPanel.appendChild(dnsGroup);
+
+    // ── DHCP tab panel ────────────────────────────────────────────────
+    const dhcpPanel = document.createElement("div");
+    dhcpPanel.className = "sn-tab-panel";
+    dhcpPanel.dataset.tab = "dhcp";
+    dhcpPanel.hidden = true;
+
+    // Group: DHCP server
+    const dhcpGroup = makeGroupBox("DHCP server");
+    dhcpStartInput = makeIpInput("0.0.0.0");
+    dhcpEndInput = makeIpInput("0.0.0.0");
+    dhcpGroup.appendChild(
+      makeAlignedRows([
+        ["Start address:", dhcpStartInput.el],
+        ["End address:", dhcpEndInput.el],
+      ]),
     );
+    dhcpPanel.appendChild(dhcpGroup);
 
-    // DHCP start
-    formSection.appendChild(
-      makeField("DHCP Start", (inp) => {
-        inp.className = "sn-input";
-        inp.type = "text";
-        inp.placeholder = "10.0.2.100";
-        inp.spellcheck = false;
-        inp.autocomplete = "off";
-        els.dhcpStartInput = inp;
-      }),
-    );
-
-    // DHCP end
-    formSection.appendChild(
-      makeField("DHCP End", (inp) => {
-        inp.className = "sn-input";
-        inp.type = "text";
-        inp.placeholder = "10.0.2.200";
-        inp.spellcheck = false;
-        inp.autocomplete = "off";
-        els.dhcpEndInput = inp;
-      }),
-    );
-
-    // DNS servers (comma-separated)
-    formSection.appendChild(
-      makeField("DNS Servers", (inp) => {
-        inp.className = "sn-input";
-        inp.type = "text";
-        inp.placeholder = "10.0.2.1";
-        inp.spellcheck = false;
-        inp.autocomplete = "off";
-        els.dnsServersInput = inp;
-      }),
-    );
-
-    // DNS records (textarea: name=ip per line)
-    const dnsRecordsField = document.createElement("div");
-    dnsRecordsField.className = "sn-field";
-    const dnsRecordsLabel = document.createElement("label");
-    dnsRecordsLabel.className = "sn-field-label";
-    dnsRecordsLabel.textContent = "DNS Records (name=ip, one per line)";
+    // Group: DNS records
+    const dnsRecGroup = makeGroupBox("DNS records");
     const dnsRecordsArea = document.createElement("textarea");
     dnsRecordsArea.className = "sn-textarea";
     dnsRecordsArea.rows = 3;
     dnsRecordsArea.spellcheck = false;
     dnsRecordsArea.placeholder = "gateway.cb=10.0.2.1";
-    dnsRecordsArea.addEventListener("input", onFormInput);
-    dnsRecordsLabel.setAttribute("for", "sn-dns-records");
-    dnsRecordsArea.id = "sn-dns-records";
     els.dnsRecordsArea = dnsRecordsArea;
-    dnsRecordsField.append(dnsRecordsLabel, dnsRecordsArea);
-    formSection.appendChild(dnsRecordsField);
+    dnsRecGroup.appendChild(dnsRecordsArea);
+    dhcpPanel.appendChild(dnsRecGroup);
 
-    // Inline validation error
-    const validationMsg = document.createElement("div");
-    validationMsg.className = "sn-validation-msg";
-    validationMsg.hidden = true;
-    els.validationMsg = validationMsg;
-    formSection.appendChild(validationMsg);
-
-    // Save button row
-    const saveRow = document.createElement("div");
-    saveRow.className = "sn-save-row";
-    const saveBtn = document.createElement("button");
-    saveBtn.className = "sn-btn";
-    saveBtn.textContent = "Save";
-    els.saveBtn = saveBtn;
-    saveRow.appendChild(saveBtn);
-
-    const saveStatus = document.createElement("span");
-    saveStatus.className = "sn-save-status";
-    saveStatus.hidden = true;
-    els.saveStatus = saveStatus;
-    saveRow.appendChild(saveStatus);
-
-    formSection.appendChild(saveRow);
-    root.appendChild(formSection);
-
-    // ── Live status ───────────────────────────────────────────────────
-    const statusSection = document.createElement("div");
-    statusSection.className = "sn-section";
-
-    const statusTitle = document.createElement("div");
-    statusTitle.className = "sn-section-title";
-    statusTitle.textContent = "Status";
-    statusSection.appendChild(statusTitle);
-
+    // Group: Status
+    const statusGroup = makeGroupBox("Status");
     const portsList = document.createElement("div");
     portsList.className = "sn-ports-list";
     els.portsList = portsList;
-    statusSection.appendChild(portsList);
+    statusGroup.appendChild(portsList);
 
     const leasesTitle = document.createElement("div");
     leasesTitle.className = "sn-leases-title";
     leasesTitle.textContent = "DHCP Leases";
-    statusSection.appendChild(leasesTitle);
+    statusGroup.appendChild(leasesTitle);
 
     const leasesTable = document.createElement("table");
     leasesTable.className = "sn-leases-table";
@@ -240,9 +309,45 @@ export function create() {
     const tbody = document.createElement("tbody");
     els.leasesTbody = tbody;
     leasesTable.append(thead, tbody);
-    statusSection.appendChild(leasesTable);
+    statusGroup.appendChild(leasesTable);
 
-    root.appendChild(statusSection);
+    dhcpPanel.appendChild(statusGroup);
+
+    // ── Panels collection ─────────────────────────────────────────────
+    els.panels = [generalPanel, dhcpPanel];
+    root.append(generalPanel, dhcpPanel);
+
+    // ── Button row ────────────────────────────────────────────────────
+    const btnRow = document.createElement("div");
+    btnRow.className = "sn-btn-row";
+
+    const validationMsg = document.createElement("span");
+    validationMsg.className = "sn-validation-msg";
+    validationMsg.hidden = true;
+    els.validationMsg = validationMsg;
+
+    const saveStatus = document.createElement("span");
+    saveStatus.className = "sn-save-status";
+    saveStatus.hidden = true;
+    els.saveStatus = saveStatus;
+
+    const advancedBtn = document.createElement("button");
+    advancedBtn.className = "sn-btn";
+    advancedBtn.textContent = "Advanced…";
+    els.advancedBtn = advancedBtn;
+
+    const okBtn = document.createElement("button");
+    okBtn.className = "sn-btn sn-btn-ok";
+    okBtn.textContent = "OK";
+    els.okBtn = okBtn;
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.className = "sn-btn";
+    cancelBtn.textContent = "Cancel";
+    els.cancelBtn = cancelBtn;
+
+    btnRow.append(validationMsg, saveStatus, advancedBtn, okBtn, cancelBtn);
+    root.appendChild(btnRow);
 
     // ── Status bar ────────────────────────────────────────────────────
     const statusBar = document.createElement("cb-statusbar");
@@ -255,32 +360,61 @@ export function create() {
     return root;
   }
 
+  // ── DOM helpers ───────────────────────────────────────────────────────
+
   /**
-   * Helper: create a labeled input field row, calling configureFn(input).
-   * @param {string} labelText
-   * @param {(inp: HTMLInputElement) => void} configureFn
+   * Create an XP-style group box (fieldset + legend).
+   * @param {string} caption
    */
-  function makeField(labelText, configureFn) {
-    const field = document.createElement("div");
-    field.className = "sn-field";
-    const label = document.createElement("label");
-    label.className = "sn-field-label";
-    label.textContent = labelText;
-    const inp = document.createElement("input");
-    configureFn(inp);
-    field.append(label, inp);
-    return field;
+  function makeGroupBox(caption) {
+    const fs = document.createElement("fieldset");
+    fs.className = "sn-group";
+    const legend = document.createElement("legend");
+    legend.className = "sn-group-legend";
+    legend.textContent = caption;
+    fs.appendChild(legend);
+    return fs;
+  }
+
+  /**
+   * Create a radio row (always visually checked or unchecked; functionally disabled).
+   * @param {string} label
+   * @param {boolean} disabled
+   * @param {boolean} checked
+   */
+  function makeRadioRow(label, disabled, checked) {
+    const row = document.createElement("label");
+    row.className = "sn-radio-row" + (disabled && !checked ? " sn-radio-dimmed" : "");
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.disabled = disabled;
+    radio.checked = checked;
+    const span = document.createElement("span");
+    span.textContent = label;
+    row.append(radio, span);
+    return row;
+  }
+
+  /**
+   * Create a two-column aligned-rows grid.
+   * @param {Array<[string, HTMLElement]>} rows
+   */
+  function makeAlignedRows(rows) {
+    const grid = document.createElement("div");
+    grid.className = "sn-aligned-rows";
+    for (const [labelText, inputEl] of rows) {
+      const labelEl = document.createElement("span");
+      labelEl.className = "sn-aligned-label";
+      labelEl.textContent = labelText;
+      const row = document.createElement("div");
+      row.className = "sn-aligned-row";
+      row.append(labelEl, inputEl);
+      grid.appendChild(row);
+    }
+    return grid;
   }
 
   // ── Data helpers ──────────────────────────────────────────────────────
-
-  /** Parse DNS servers input → string[] */
-  function parseDnsServers() {
-    return els.dnsServersInput.value
-      .split(/[,\n]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }
 
   /** Parse DNS records textarea → { name, ip }[] */
   function parseDnsRecords() {
@@ -298,11 +432,14 @@ export function create() {
 
   /** Read current form values into a config object */
   function readForm() {
+    const prefix = maskToPrefix(subnetMaskInput.getValue());
     return {
-      gatewayCidr: els.gwCidrInput.value.trim(),
-      dhcpStart: els.dhcpStartInput.value.trim(),
-      dhcpEnd: els.dhcpEndInput.value.trim(),
-      dnsServers: parseDnsServers(),
+      gatewayCidr: `${ipInput.getValue()}/${prefix}`,
+      dhcpStart: dhcpStartInput.getValue(),
+      dhcpEnd: dhcpEndInput.getValue(),
+      dnsServers: [preferredDnsInput.getValue(), alternateDnsInput.getValue()]
+        .map((s) => s.trim())
+        .filter((s) => s && s !== "0.0.0.0"),
       dnsRecords: parseDnsRecords(),
     };
   }
@@ -311,10 +448,25 @@ export function create() {
 
   async function refresh() {
     const cfg = getConfig();
-    els.gwCidrInput.value = cfg.gatewayCidr;
-    els.dhcpStartInput.value = cfg.dhcpStart;
-    els.dhcpEndInput.value = cfg.dhcpEnd;
-    els.dnsServersInput.value = (cfg.dnsServers || []).join(", ");
+    let cidrIp = "0.0.0.0";
+    let cidrMask = "0.0.0.0";
+    try {
+      const parsed = parseCidr(cfg.gatewayCidr);
+      cidrIp = parsed.ip;
+      cidrMask = parsed.netmask;
+    } catch {
+      // leave defaults
+    }
+    ipInput.setValue(cidrIp);
+    subnetMaskInput.setValue(cidrMask);
+
+    const dns = cfg.dnsServers || [];
+    preferredDnsInput.setValue(dns[0] || "0.0.0.0");
+    alternateDnsInput.setValue(dns[1] || "");
+
+    dhcpStartInput.setValue(cfg.dhcpStart || "0.0.0.0");
+    dhcpEndInput.setValue(cfg.dhcpEnd || "0.0.0.0");
+
     els.dnsRecordsArea.value = (cfg.dnsRecords || []).map((r) => `${r.name}=${r.ip}`).join("\n");
     els.enableToggle.checked = isEnabled();
     clearValidation();
@@ -415,25 +567,12 @@ export function create() {
         await disable();
       }
     } catch (err) {
-      // Revert toggle on failure
       els.enableToggle.checked = !next;
       showValidationError(err instanceof Error ? err.message : String(err));
     }
   }
 
-  function onFormInput() {
-    // Live validate as the user types — show error but don't block.
-    clearSaveStatus();
-    const cfg = readForm();
-    const v = validateConfig(cfg);
-    if (!v.ok) {
-      showValidationError(v.error);
-    } else {
-      clearValidation();
-    }
-  }
-
-  async function onSave() {
+  async function onOk() {
     clearValidation();
     clearSaveStatus();
     const cfg = readForm();
@@ -447,6 +586,20 @@ export function create() {
       showSaveStatus("Saved.");
     } catch (err) {
       showValidationError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function onCancel() {
+    clearValidation();
+    clearSaveStatus();
+    refresh();
+  }
+
+  function onAdvanced() {
+    // Switch to DHCP tab
+    els.tabsEl.value = "dhcp";
+    for (const panel of els.panels) {
+      panel.hidden = panel.dataset.tab !== "dhcp";
     }
   }
 

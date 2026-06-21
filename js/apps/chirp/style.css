@@ -32,10 +32,11 @@
 .chirp-action .px-icon { width: 16px; height: 16px; }
 .chirp-action-count { font-variant-numeric: tabular-nums; min-width: 1ch; }
 .chirp-thread-back {
-  display: block; padding: 6px 10px; margin: 4px;
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; margin: 4px;
   background: none; border: 1px solid rgb(var(--c-fg) / 0.25);
   cursor: var(--cursor-pointer);
 }
+.chirp-thread-back .px-icon { width: 14px; height: 14px; }
 .chirp-thread-back:hover { background: rgb(var(--c-fg) / 0.07); }
 .chirp-thread-parent { border-bottom: 2px solid rgb(var(--c-fg) / 0.2); }
 .chirp-reply-composer { padding: 8px; display: flex; gap: 6px; border-bottom: 1px solid rgb(var(--c-fg) / 0.15); }

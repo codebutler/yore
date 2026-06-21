@@ -1,0 +1,21 @@
+js/chirp/store.js
+  s_9855a6b995fb7d::t_9fd38b944912e5 1-85
+scripts/chirp/verify-store.mjs
+  s_9855a6b995fb7d::t_e16a0add27398c 1-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "65d0971812a6c505c3c9801888cf6583648b0e61",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

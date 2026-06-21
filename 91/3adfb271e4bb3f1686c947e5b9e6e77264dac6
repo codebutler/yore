@@ -1,0 +1,22 @@
+docs/superpowers/specs/2026-06-21-chirp-design.md
+  s_9855a6b995fb7d::t_29550d5b7051ba 1-63,70-101,104-192,195-228
+  s_9855a6b995fb7d::t_6fc00ca67ce5ae 193-194
+  s_9855a6b995fb7d::t_db6a41fb41fa75 64-69
+  s_9855a6b995fb7d::t_2fa933bd2f20ce 102-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "913adfb271e4bb3f1686c947e5b9e6e77264dac6",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

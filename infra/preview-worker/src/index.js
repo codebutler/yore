@@ -122,15 +122,11 @@ export default {
     }
 
     if (!obj || obj === "whiteout") {
-      // SPA-ish fallback: unknown deep path serves the layer's index.html so a
-      // hard-reload on a client route still boots the desktop.
-      const idx = await lookup(env.PREVIEWS, layer, "index.html");
-      if (idx && idx !== "whiteout") {
-        return withHeaders(idx.body, { status: 200 }, "index.html", {
-          "Cache-Control": "no-store",
-        });
-      }
-      return withHeaders("Not found\n", { status: 404 }, "x.txt");
+      // 404 a genuinely missing asset. (No SPA-style fallback to index.html:
+      // pc serves real files for every path, so returning HTML here would make
+      // a missing module fail with a confusing "MIME type text/html" error
+      // instead of an honest 404 you can see in the Network tab.)
+      return withHeaders(`Not found: ${rest}\n`, { status: 404 }, "x.txt");
     }
 
     const cache =

@@ -74,12 +74,11 @@ function setupActions(r) {
   const [_sendPush, recvPush] = r.makeAction("push");
 
   recvEvt(async (event, _peerId) => {
-    noteActivity();
     await ingest(event);
   });
 
   recvHello((hello, peerId) => {
-    if (!hello || typeof hello.pubkey !== "string") return;
+    if (!hello || typeof hello.pubkey !== "string" || !/^[0-9a-f]{64}$/.test(hello.pubkey)) return;
     const rec = { peerId, pubkey: hello.pubkey, screenName: hello.screenName || "" };
     roster.set(peerId, rec);
     pubkeyToPeer.set(hello.pubkey, peerId);
@@ -93,6 +92,7 @@ function setupActions(r) {
   });
 
   recvFresp(async (/** @type {any} */ payload) => {
+    noteActivity();
     const { reqId, events } = payload || {};
     const pend = pendingReq.get(reqId);
     if (!pend) return;
@@ -116,6 +116,7 @@ function setupActions(r) {
 
 async function ingest(event) {
   if (!(await verifyEvent(event))) return;
+  noteActivity();
   await putSeen(event);
   handlers.onEvent?.(event);
 }
@@ -129,7 +130,7 @@ function broadcastHello() {
 export async function post(text) {
   const c = current();
   const event = await makeEvent(
-    { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now(), text },
+    { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now().getTime(), text },
     c.signingPrivateKey,
   );
   await putMyEvent(event);

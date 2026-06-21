@@ -39,6 +39,18 @@ test("tampering with text fails verification", async () => {
   expect(await verifyEvent(forged)).toBe(false);
 });
 
+test("JSON round-trip preserves numeric ts and verifies", async () => {
+  const { kp, pubHex } = await makeKeypair();
+  const ev = await makeEvent(
+    { kind: EVENT_KINDS.POST, author: pubHex, ts: Date.now(), text: "round-trip" },
+    kp.privateKey,
+  );
+  expect(typeof ev.ts).toBe("number");
+  const parsed = JSON.parse(JSON.stringify(ev));
+  expect(typeof parsed.ts).toBe("number");
+  expect(await verifyEvent(parsed)).toBe(true);
+});
+
 test("a wrong author pubkey fails verification", async () => {
   const { kp, pubHex } = await makeKeypair();
   const other = await makeKeypair();

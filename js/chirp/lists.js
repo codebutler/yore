@@ -57,6 +57,8 @@ export async function follow(pubkey, screenName) {
 }
 
 export async function unfollow(pubkey) {
-  const list = (await getFollows()).filter((f) => f.pubkey !== pubkey);
+  const prev = await getFollows();
+  const list = prev.filter((f) => f.pubkey !== pubkey);
+  if (list.length === prev.length) return;
   await save(list);
 }

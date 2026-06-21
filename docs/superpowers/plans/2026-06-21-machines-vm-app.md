@@ -4,15 +4,15 @@
 
 **Goal:** Build `machines`, a VirtualBox-style VM manager app for pc: a persistent library of VMs you add from an OS gallery and boot into per-VM windows, running on the v86 (x86) backend behind a pluggable backend interface.
 
-**Architecture:** A singleton "manager" window owns the library list + a New→gallery flow; booting a VM opens a per-VM `instanceKey` window hosting a backend-rendered screen. All emulator specifics live behind a `Backend` interface (`catalog()` + `boot()→VmHandle`); v1 registers two backends — `v86` (real) and `mock` (test-only, no network). VM records + state snapshots persist in an app-owned IndexedDB (`cb-machines`). OS disk images are fetched from copy.sh at boot, following the WASM-4 remote-content precedent.
+**Architecture:** A singleton "manager" window owns the library list + a New→gallery flow; booting a VM opens a per-VM `instanceKey` window hosting a backend-rendered screen. All emulator specifics live behind a `Backend` interface (`catalog()` + `boot()→VmHandle`); v1 registers two backends — `v86` (real) and `mock` (test-only, no network). VM records + state snapshots persist in an app-owned IndexedDB (`cb-machines`). OS disk images are fetched at boot from the v86 author's image repo (`copy/images` via `raw.githubusercontent.com`, which is COEP-safe), following the WASM-4 remote-content precedent.
 
 **Tech Stack:** Vanilla ES modules (no build step), v86 (vendored under `vendor/v86/`, BSD-2), native IndexedDB, `bun test` for pure logic, Playwright for the shell. Spec: `docs/superpowers/specs/2026-06-21-machines-vm-app-design.md`.
 
 ## Global Constraints
 
 - **No build step.** Vanilla ES modules served statically. App lives in `js/apps/machines/`.
-- **No remote dependencies EXCEPT OS disk images.** The v86 engine, BIOS, app code, and the profile catalog are vendored/same-origin. Only OS image *bytes* are fetched remotely (copy.sh), at boot — the documented exception, modeled on `js/apps/wasm4/`.
-- **Cross-origin isolation (COEP `require-corp`).** A cross-origin fetch is blocked unless the response carries CORS (`Access-Control-Allow-Origin`) or CORP. `fetch()` and `<img crossOrigin="anonymous">` work against a CORS host (wasm4.org sends `ACAO:*`); v86 fetches images itself, so copy.sh must send `ACAO` — **this is what Task 1 verifies first.**
+- **No remote dependencies EXCEPT OS disk images.** The v86 engine, BIOS, app code, and the profile catalog are vendored/same-origin. Only OS image *bytes* are fetched remotely (`raw.githubusercontent.com/copy/images`), at boot — the documented exception, modeled on `js/apps/wasm4/`.
+- **Cross-origin isolation (COEP `require-corp`).** A cross-origin fetch is blocked unless the response carries CORS (`Access-Control-Allow-Origin`) or CORP. The chosen mirror (`raw.githubusercontent.com`) sends BOTH `ACAO:*` and `CORP:cross-origin` (controller-verified), so v86's own internal image fetch succeeds. (copy.sh was rejected — it sends no CORS headers.)
 - **Shadow DOM isolation.** Every window body renders in a shadow root. App `style.css` uses bare selectors and is passed via `styles: [importCss(import.meta.url, "./style.css")]`. Query body via the `root` handed to `setup(win, root)` — never `win.querySelector`.
 - **UI primitives only.** `cb-toolbar`/`cb-statusbar`/`cb-empty`; `confirmDialog`/`promptDialog` from `js/dialog.js` (never `window.alert/confirm`); `paintGlyph`/`px-*` glyphs (never emoji/text); `.is-selected` for row selection; `cursor: var(--cursor-*)` never bare keywords.
 - **Factory pattern.** `export function create()` returns `{ show, hide, isVisible, onQuit }`. No module-level mutable state — all state inside the closure.
@@ -37,7 +37,7 @@ js/apps/machines/
     registry.js            getBackend(id) / listBackends() / GALLERY_BACKENDS
     registry.test.js       backend-interface conformance + catalog shape
     v86.js                 v86 backend (catalog + boot→VmHandle)
-    v86-catalog.js         pure data: v86 Profile[] (image URLs/sizes harvested from copy.sh)
+    v86-catalog.js         pure data: v86 Profile[] (image URLs via copy/images mirror)
     v86-catalog.test.js    bun test: profile shape + unique ids
     mock.js                test/screenshot backend (static canvas, no network)
   template.html            manager body + per-VM body templates
@@ -50,9 +50,9 @@ js/app-registry.js         MODIFY: import machinesManifest + add to APPS
 
 ---
 
-## Task 1: Vendor v86 + verify copy.sh CORS + harvest the catalog
+## Task 1: Vendor v86 engine + CORS-safe image catalog
 
-**Why first:** the entire app is dead if copy.sh images won't load under COEP `require-corp`. Prove it before building any shell, and capture the real image configs as data.
+**Why first:** the entire app is dead if the OS images won't load under COEP `require-corp`. The controller already de-risked this (copy.sh rejected, `copy/images` mirror confirmed); this task vendors the engine and lands the confirmed catalog as data.
 
 **Files:**
 - Create: `vendor/v86/libv86.js`, `vendor/v86/v86.wasm`, `vendor/v86/bios/seabios.bin`, `vendor/v86/bios/vgabios.bin`
@@ -63,9 +63,12 @@ js/app-registry.js         MODIFY: import machinesManifest + add to APPS
 **Interfaces:**
 - Produces: `v86-catalog.js` default export `V86_PROFILES: Profile[]` where each `Profile = { id, name, description, icon, config }` and `config` is a v86-shaped object `{ memory_size, vga_memory_size, boot, image: { kind: "fda"|"cdrom"|"hda", url, size?, async? } }`.
 
-- [ ] **Step 1: Vendor the v86 runtime.** Obtain the prebuilt v86 release artifacts (BSD-2 licensed) — `libv86.js`, `v86.wasm`, and the SeaBIOS/VGABIOS blobs from the v86 project's `build/` output. Place them at the paths above. Write `vendor/v86/SOURCE.md` recording the upstream repo, version/commit, license, and that these are prebuilt (not hand-edited), following the format of `vendor/emulatorjs/SOURCE.md`.
+**RESOLVED upstream (controller did the de-risk — do NOT re-investigate the mirror):**
+The original plan targeted copy.sh, but **copy.sh sends no CORS headers**, so its images are blocked under COEP `require-corp`. The controller verified an alternative: **the v86 author's own image repo `copy/images`, fetched via `raw.githubusercontent.com`**, sends `access-control-allow-origin: *` AND `cross-origin-resource-policy: cross-origin` (fully COEP-safe) and returns real image bytes. Base URL: `https://raw.githubusercontent.com/copy/images/master/<file>`. Confirmed free images (size): `freedos722.img` (737280), `kolibri.img` (1474560), `linux.iso` (5666816), `openbsd.img` (1474560). (`msdos.img`/`windows101.img` exist too but are MS-copyright — exclude.) Use exactly these four for v1.
 
-- [ ] **Step 2: Write a throwaway CORS probe page.** Create `scripts/v86-cors-probe.html` containing:
+- [ ] **Step 1: Vendor the v86 runtime.** Obtain the prebuilt v86 release artifacts (BSD-2 licensed) — `libv86.js`, `v86.wasm`, and the SeaBIOS/VGABIOS blobs from the v86 project's `build/` output (GitHub `copy/v86`, `build/` directory of a release — `curl` the raw files). Place them at the paths above. Write `vendor/v86/SOURCE.md` recording the upstream repo, version/commit, license (BSD-2), and that these are prebuilt (not hand-edited), following the format of `vendor/emulatorjs/SOURCE.md`. NOTE: only the engine + BIOS are vendored — the OS *images* are fetched at boot from the mirror above (the documented remote-content exception, modeled on `js/apps/wasm4/`).
+
+- [ ] **Step 2: Re-confirm the mirror loads under COEP isolation** (cheap sanity check — the controller already verified via curl; this confirms it through a real browser fetch). Create a throwaway `scripts/v86-cors-probe.html`:
 
 ```html
 <!doctype html>
@@ -74,23 +77,20 @@ js/app-registry.js         MODIFY: import machinesManifest + add to APPS
   <pre id="out">probing…</pre>
   <script type="module">
     const out = document.getElementById("out");
-    const urls = ["https://copy.sh/v86/images/freedos722.img"];
-    for (const url of urls) {
+    const base = "https://raw.githubusercontent.com/copy/images/master/";
+    for (const f of ["freedos722.img", "kolibri.img", "linux.iso", "openbsd.img"]) {
       try {
-        const r = await fetch(url);
+        const r = await fetch(base + f);
         const buf = await r.arrayBuffer();
-        out.textContent += `\nOK   ${url}  (${r.status}, ${buf.byteLength} bytes, ACAO=${r.headers.get("access-control-allow-origin")})`;
+        out.textContent += `\nOK   ${f}  (${r.status}, ${buf.byteLength} bytes)`;
       } catch (e) {
-        out.textContent += `\nFAIL ${url}  ${e.message}`;
+        out.textContent += `\nFAIL ${f}  ${e.message}`;
       }
     }
   </script>
 </body>
 ```
-
-- [ ] **Step 3: Serve it under cross-origin isolation and probe.** `dev-server.py` sends `COOP: same-origin` + `COEP: require-corp`, reproducing prod isolation.
-
-Run:
+Serve under isolation (`dev-server.py` sends `COOP: same-origin` + `COEP: require-corp`) and probe:
 ```bash
 python3 dev-server.py 8011 &
 bun add -D playwright >/dev/null 2>&1; bunx playwright install chromium >/dev/null 2>&1
@@ -100,44 +100,81 @@ const { chromium } = require("playwright");
   const b = await chromium.launch({ args: ["--no-sandbox"] });
   const p = await b.newPage();
   await p.goto("http://localhost:8011/scripts/v86-cors-probe.html");
-  await p.waitForTimeout(8000);
+  await p.waitForTimeout(10000);
   console.log(await p.locator("#out").textContent());
   await b.close();
 })();'
 ```
-Expected: a line starting `OK   https://copy.sh/v86/images/freedos722.img` with a non-zero byte count. **If it says `FAIL … blocked by COEP`/CORS**, copy.sh does not send `ACAO`; STOP and switch strategy — pin the v1 catalog to images we vendor locally under `vendor/v86/images/` (TIC-80 `BUNDLED_CARTS` approach) and adjust the `config.image.url` entries in Step 5 to same-origin paths. Record the outcome in the commit message.
+Expected: four `OK` lines with the byte counts above. (If any line is `FAIL`, drop that one image from the catalog in Step 3 — but the controller confirmed all four via curl, so failures here would indicate a COEP/browser-mode nuance, not a dead host.)
 
-- [ ] **Step 4: Harvest the real profile configs from copy.sh.** Open `https://copy.sh/v86/` and read its page source (it defines a `profiles`/OS list with each entry's `memory_size`, `vga_memory_size`, and `fda`/`cdrom`/`hda` `{ url, size, async }`). Pick a curated v1 set of free, small-to-medium images: **FreeDOS, KolibriOS, ReactOS, a small Linux, Windows 3.x, SerenityOS, Oberon** (drop any that failed the Step 3 probe). Re-run the Step 3 probe with all chosen URLs in the `urls` array to confirm each loads.
-
-- [ ] **Step 5: Write `v86-catalog.js` with the harvested data.** One entry per confirmed profile. Example concrete entry (FreeDOS — fill the rest from Step 4, using `px-*` glyphs that exist in `css/icons.css`):
+- [ ] **Step 3: Write `v86-catalog.js`** with these exact four profiles. Image `kind`: floppies (`freedos722`, `kolibri`, `openbsd`) → `fda`; `linux.iso` → `cdrom`. Use `px-*` glyphs that exist in `css/icons.css` (verify each — `px-dosbox`, `px-linux` exist; pick sensible existing glyphs for KolibriOS/OpenBSD, e.g. `px-monitor`).
 
 ```js
-// v86-catalog.js — pure data: the v86 backend's gallery profiles. Image
-// URLs/sizes harvested from copy.sh/v86 (the documented remote-content
-// exception; see the spec). `config` is consumed only by v86.js.
+// v86-catalog.js — pure data: the v86 backend's gallery profiles. OS images
+// are fetched at boot from the v86 author's image repo (copy/images) via
+// raw.githubusercontent.com — COEP-safe (ACAO:* + CORP:cross-origin). This
+// is the documented remote-content exception, modeled on js/apps/wasm4/.
+// `config` is consumed only by v86.js.
 /** @typedef {import("./backend-types.js").Profile} Profile */
+
+const MIRROR = "https://raw.githubusercontent.com/copy/images/master/";
 
 /** @type {Profile[]} */
 export const V86_PROFILES = [
   {
     id: "freedos",
     name: "FreeDOS",
-    description: "FreeDOS on a 1.44M boot floppy — a C:\\> prompt.",
+    description: "FreeDOS on a 720K boot floppy — a C:\\> prompt.",
     icon: "px-dosbox",
     config: {
       memory_size: 32 * 1024 * 1024,
       vga_memory_size: 2 * 1024 * 1024,
       boot: "fda",
-      image: { kind: "fda", url: "https://copy.sh/v86/images/freedos722.img" },
+      image: { kind: "fda", url: MIRROR + "freedos722.img" },
     },
   },
-  // …KolibriOS, ReactOS, Linux, Windows 3.x, SerenityOS, Oberon (from Step 4)…
+  {
+    id: "kolibri",
+    name: "KolibriOS",
+    description: "KolibriOS — a tiny assembly-written GUI OS on a 1.44M floppy.",
+    icon: "px-monitor",
+    config: {
+      memory_size: 64 * 1024 * 1024,
+      vga_memory_size: 8 * 1024 * 1024,
+      boot: "fda",
+      image: { kind: "fda", url: MIRROR + "kolibri.img" },
+    },
+  },
+  {
+    id: "linux",
+    name: "Linux",
+    description: "A small Linux live CD (boots to a shell).",
+    icon: "px-linux",
+    config: {
+      memory_size: 128 * 1024 * 1024,
+      vga_memory_size: 8 * 1024 * 1024,
+      boot: "cdrom",
+      image: { kind: "cdrom", url: MIRROR + "linux.iso" },
+    },
+  },
+  {
+    id: "openbsd",
+    name: "OpenBSD",
+    description: "OpenBSD on a 1.44M boot floppy.",
+    icon: "px-monitor",
+    config: {
+      memory_size: 64 * 1024 * 1024,
+      vga_memory_size: 8 * 1024 * 1024,
+      boot: "fda",
+      image: { kind: "fda", url: MIRROR + "openbsd.img" },
+    },
+  },
 ];
 
 export default V86_PROFILES;
 ```
 
-- [ ] **Step 6: Write the catalog shape test.**
+- [ ] **Step 4: Write the catalog shape test.**
 
 ```js
 // v86-catalog.test.js
@@ -152,7 +189,7 @@ test("every profile has the required Profile fields", () => {
     expect(typeof p.description).toBe("string");
     expect(p.icon).toMatch(/^px-/);
     expect(["fda", "cdrom", "hda"]).toContain(p.config.image.kind);
-    expect(p.config.image.url).toMatch(/^https?:|^vendor\//);
+    expect(p.config.image.url).toMatch(/^https:\/\/raw\.githubusercontent\.com\//);
   }
 });
 
@@ -162,14 +199,12 @@ test("profile ids are unique", () => {
 });
 ```
 
-- [ ] **Step 7: Run the test.** Run: `bun test js/apps/machines/backends/v86-catalog.test.js`. Expected: PASS.
+- [ ] **Step 5: Run the test.** Run: `bun test js/apps/machines/backends/v86-catalog.test.js`. Expected: PASS.
 
-- [ ] **Step 8: Clean up + commit.** Delete `scripts/v86-cors-probe.html` (it was a probe). 
+- [ ] **Step 6: Clean up + commit.** Delete `scripts/v86-cors-probe.html` (it was a probe).
 ```bash
 git add vendor/v86 js/apps/machines/backends/v86-catalog.js js/apps/machines/backends/v86-catalog.test.js
-git commit -m "feat(machines): vendor v86 + harvest copy.sh image catalog
-
-CORS probe result: <OK / fell back to local images>.
+git commit -m "feat(machines): vendor v86 engine + CORS-safe image catalog (copy/images mirror)
 <trailers>"
 ```
 
@@ -487,9 +522,10 @@ git commit -m "feat(machines): backend interface, registry, and mock backend
 
 ```js
 // v86.js — the v86 (x86) backend. The engine + BIOS are vendored under
-// vendor/v86/; OS disk images are fetched from copy.sh at boot (the
-// documented remote-content exception — see js/apps/wasm4/ for the same
-// pattern). v86 is plain JS+wasm, so it does NOT use emscripten-slot:
+// vendor/v86/; OS disk images are fetched at boot from the copy/images repo
+// via raw.githubusercontent.com (COEP-safe) — the documented remote-content
+// exception; see js/apps/wasm4/ for the same pattern. v86 is plain JS+wasm,
+// so it does NOT use emscripten-slot:
 // exclusive = false (multiple VMs may run at once).
 import { V86_PROFILES } from "./v86-catalog.js";
 /** @typedef {import("./backend-types.js").Backend} Backend */
@@ -1088,9 +1124,9 @@ git commit -m "docs(machines): UI screenshots (manager, gallery, VM window)
 <trailers>"
 ```
 
-- [ ] **Step 4: Real-v86 verification (requires network — do on the PR preview deploy).** Open the PR preview URL, launch Machines, New → pick **FreeDOS**, confirm it boots to a `C:\>` prompt in its window; power it off and re-open to confirm the snapshot resumed. Record the result (pass/fail + screenshot) in a PR comment. If copy.sh failed isolation back in Task 1 and you fell back to local images, verify the local-image profile instead.
+- [ ] **Step 4: Real-v86 verification (requires network — do on the PR preview deploy).** Open the PR preview URL, launch Machines, New → pick **FreeDOS**, confirm it boots to a `C:\>` prompt in its window; power it off and re-open to confirm the snapshot resumed. Record the result (pass/fail + screenshot) in a PR comment. (Boot needs the image fetch from `raw.githubusercontent.com/copy/images` to succeed under the live deploy's COEP isolation — the whole point of the Task-1 mirror choice.)
 
-- [ ] **Step 5: Open the PR.** Push the branch and open a PR whose body embeds the screenshots inline via the `blob/<full-sha>/<path>?raw=true` form (per CLAUDE.md), references each sidecar as a provenance footnote, and explicitly calls out the **remote-fetch exception** (copy.sh images, modeled on WASM-4) plus the Task-1 CORS-probe outcome so reviewers see the deviation was deliberate and verified. End the PR body with the Generated-with trailer.
+- [ ] **Step 5: Open the PR.** Push the branch and open a PR whose body embeds the screenshots inline via the `blob/<full-sha>/<path>?raw=true` form (per CLAUDE.md), references each sidecar as a provenance footnote, and explicitly calls out the **remote-fetch exception** (OS images from `raw.githubusercontent.com/copy/images`, modeled on WASM-4; copy.sh was rejected for lacking CORS) so reviewers see the deviation was deliberate and verified. End the PR body with the Generated-with trailer.
 
 ---
 
@@ -1100,14 +1136,14 @@ git commit -m "docs(machines): UI screenshots (manager, gallery, VM window)
 - Manager + per-VM windows → Tasks 5, 7. ✅
 - Backend interface (catalog/boot/VmHandle, `exclusive`) → Task 3 (+ v86 Task 4, mock Task 3). ✅
 - Persistent library + snapshots (cb-machines IndexedDB) → Task 2; snapshot on close / restore on boot → Task 7. ✅
-- Gallery (copy.sh-mirrored profiles) → Tasks 1 (data) + 6 (UI). ✅
+- Gallery (copy/images-mirrored profiles) → Tasks 1 (data) + 6 (UI). ✅
 - Remote-fetch exception + WASM-4 precedent + COEP de-risk → Task 1 (probe), Task 4 (v86 fetch), Task 8 (PR callout + preview verify). ✅
 - `mock` backend for sandbox testing/screenshots → Task 3, used in Tasks 7–8. ✅
 - Registry wiring, manifest, no-emoji glyphs, UI primitives, factory/`onQuit` → Task 5. ✅
 - bun-test leaf logic (catalog shape, name dedup, conformance) → Tasks 1, 2, 3. ✅
 - Future Mac backends slot into the same interface → satisfied by the Task 3 interface; no v1 task (correct — out of scope). ✅
 
-**Placeholder scan:** The only "fill the rest" is Task 1 Step 5's catalog, which is an explicit *harvest real data from copy.sh* deliverable with a concrete source + a seed entry + a verifying probe — not a TODO. The `console.log` stubs in Task 5 are deliberately replaced in Tasks 6/7 (called out in the Interfaces blocks).
+**Placeholder scan:** The only "fill the rest" is Task 1 Step 5's catalog, which the controller pre-resolved to four concrete profiles with confirmed mirror URLs — not a TODO. The `console.log` stubs in Task 5 are deliberately replaced in Tasks 6/7 (called out in the Interfaces blocks).
 
 **Type consistency:** `VmHandle` = `{ pause, resume, reset, saveState, destroy }` consistent across `backend-types.js`, `mock.js`, `v86.js`, and `vm-window.js`. `Profile` = `{ id, name, description, icon, config }` consistent across types, catalog, gallery. Store fns (`listVms/createVm/deleteVm/loadSnapshot/saveSnapshot/markBooted`) match between `store.js` and `index.js`/`vm-window.js`. `GALLERY_BACKEND_IDS` named consistently in Tasks 3 and 6.
 

@@ -42,6 +42,7 @@ import { streamText, stepCountIs } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
 import * as llm from "./llm.js";
 import { createButlerVoice } from "./tts.js";
+import { createAgent, STANDARD_ANIMATIONS } from "./agent.js";
 import { VOICE_ENGINES } from "./voices/index.js";
 import { now } from "../../time.js";
 
@@ -175,9 +176,22 @@ export function create() {
         label: /** @type {HTMLElement}         */ (root.querySelector("#butler-state-label")),
         reply: /** @type {HTMLElement}         */ (root.querySelector("#butler-reply")),
         input: /** @type {HTMLTextAreaElement} */ (root.querySelector("#butler-input")),
+        thought: /** @type {HTMLElement}        */ (root.querySelector("#butler-thought")),
       },
       speaking: false,
     };
+
+    // Microsoft Agent-compatible character controller (Play / Speak /
+    // Think / MoveTo / GestureAt / Stop), driving the robot sprite. See
+    // ./agent.js. Verbs are exposed on the app instance below so scripts
+    // and the LLM (tell_app) can drive Butler like a classic MS Agent.
+    state.agent = createAgent({
+      face: state.els.char.parentElement,
+      bubble: state.els.thought,
+      getWindow: () => butlerWin(),
+      speak: (text) => revealAndSpeak(text),
+      stopSpeak: stopSpeaking,
+    });
 
     // Draw the idle mouth once the window has laid out (clientWidth is 0
     // until then).
@@ -953,5 +967,64 @@ export function create() {
     });
   }
 
-  return { show, hide, isVisible, onQuit };
+  // ── Microsoft Agent scripting surface ─────────────────────────────────
+  // Verbs modeled on the classic MS Agent Character object, declared in
+  // manifest.js and dispatched via the cross-app scripting bridge (Wren
+  // scripts + Butler's own tell_app tool). Each ensures the character is
+  // shown first (MS Agent required Show before animating) so the verbs work
+  // standalone, then delegates to the agent controller. None of these
+  // touch the LLM — they drive the sprite directly.
+
+  /** @param {{ animation?: string }} [args] */
+  async function play({ animation } = {}) {
+    await show();
+    return state?.agent?.play(animation);
+  }
+
+  /** @param {{ text?: string }} [args] */
+  async function speak({ text } = {}) {
+    await show();
+    return state?.agent?.speak(text);
+  }
+
+  /** @param {{ text?: string }} [args] */
+  async function think({ text } = {}) {
+    await show();
+    return state?.agent?.think(text);
+  }
+
+  /** @param {{ x?: number, y?: number, speed?: number }} [args] */
+  async function moveTo({ x, y, speed } = {}) {
+    await show();
+    return state?.agent?.moveTo(x, y, speed);
+  }
+
+  /** @param {{ x?: number, y?: number }} [args] */
+  async function gestureAt({ x, y } = {}) {
+    await show();
+    return state?.agent?.gestureAt(x, y);
+  }
+
+  function stopAgent() {
+    state?.agent?.stop();
+  }
+
+  // The list of animation names Play accepts (the MS Agent Standard Set).
+  function animations() {
+    return STANDARD_ANIMATIONS;
+  }
+
+  return {
+    show,
+    hide,
+    isVisible,
+    onQuit,
+    play,
+    speak,
+    think,
+    moveTo,
+    gestureAt,
+    stop: stopAgent,
+    animations,
+  };
 }

@@ -1,0 +1,23 @@
+js/linux/kernel-service.js
+  s_8dd181a5441a15::t_b3e7f46aa6460b 214-223
+.screenshots/guest-networking/desktop-loaded.md
+  s_8dd181a5441a15::t_cd3ada25302f5e 8
+.screenshots/guest-networking/kernel-timeout.md
+  s_8dd181a5441a15::t_adf2b5c3036bf4 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "8c632fa90bd3bf53afa2cdcfc4ab8db494d195de",
+  "prompts": {},
+  "sessions": {
+    "s_8dd181a5441a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e05b01a6-a947-47a6-9771-6c8f9aaf43e7",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

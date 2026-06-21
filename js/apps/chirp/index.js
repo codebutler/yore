@@ -406,31 +406,37 @@ export function create() {
       el.append(head, text);
     }
 
+    // For a repost card the action row engages the original post, not the repost event.
+    // If the original isn't cached yet (quote shows "post unavailable"), omit the row.
+    const actionTarget = event.kind === "repost" ? knownEvents.get(event.target) : event;
+    if (!actionTarget) return el;
+
     const actions = document.createElement("div");
     actions.className = "chirp-actions";
+    actions.dataset.countFor = actionTarget.id;
     const me = current();
     const all = () => [...knownEvents.values()];
 
     const replyBtn = actionButton("px-message", "reply");
     replyBtn.querySelector(".chirp-action-count").textContent = String(
-      repliesTo(all(), event.id).length,
+      repliesTo(all(), actionTarget.id).length,
     );
-    replyBtn.addEventListener("click", () => openThread(event)); // Task 5 defines openThread
+    replyBtn.addEventListener("click", () => openThread(actionTarget));
 
     const repostBtn = actionButton("px-repeat", "repost");
     repostBtn.querySelector(".chirp-action-count").textContent = String(
-      repostsFor(all(), event.id).length,
+      repostsFor(all(), actionTarget.id).length,
     );
-    repostBtn.addEventListener("click", () => openRepost(event)); // Task 6 defines openRepost
+    repostBtn.addEventListener("click", () => openRepost(actionTarget));
 
     const likeBtn = actionButton("px-heart", "like");
-    const likers = likesFor(all(), event.id);
+    const likers = likesFor(all(), actionTarget.id);
     likeBtn.querySelector(".chirp-action-count").textContent = String(likers.length);
-    if (me && likedBy(all(), event.id, me.signingPubkey)) likeBtn.classList.add("is-active");
+    if (me && likedBy(all(), actionTarget.id, me.signingPubkey)) likeBtn.classList.add("is-active");
     likeBtn.addEventListener("click", async () => {
-      if (me && likedBy([...knownEvents.values()], event.id, me.signingPubkey)) return; // one like
+      if (me && likedBy([...knownEvents.values()], actionTarget.id, me.signingPubkey)) return; // one like
       likeBtn.classList.add("is-active");
-      await netLike(event.id, event.author);
+      await netLike(actionTarget.id, actionTarget.author);
     });
 
     actions.append(replyBtn, repostBtn, likeBtn);
@@ -604,7 +610,10 @@ export function create() {
     );
     for (const ev of posts) feed.append(renderPost(ev, nameForAuthor(ev.author)));
     const empty = root.querySelector('.chirp-view[data-view="hashtag"] cb-empty');
-    if (empty) empty.hidden = posts.length > 0;
+    if (empty) {
+      empty.textContent = `No cached posts with #${tag} yet.`;
+      empty.hidden = posts.length > 0;
+    }
   }
 
   async function openRepost(event) {
@@ -620,10 +629,14 @@ export function create() {
   function refreshCounts(postId) {
     if (!root || !postId) return;
     const all = [...knownEvents.values()];
-    for (const el of root.querySelectorAll(`.chirp-post[data-id="${cssEscape(postId)}"]`)) {
-      const r = el.querySelector(".chirp-action-reply .chirp-action-count");
-      const rp = el.querySelector(".chirp-action-repost .chirp-action-count");
-      const lk = el.querySelector(".chirp-action-like .chirp-action-count");
+    // Select action rows by data-count-for — covers both the original post's own card
+    // AND any repost card whose action row engages this post (Fix 2).
+    for (const actions of root.querySelectorAll(
+      `.chirp-actions[data-count-for="${cssEscape(postId)}"]`,
+    )) {
+      const r = actions.querySelector(".chirp-action-reply .chirp-action-count");
+      const rp = actions.querySelector(".chirp-action-repost .chirp-action-count");
+      const lk = actions.querySelector(".chirp-action-like .chirp-action-count");
       if (r) r.textContent = String(repliesTo(all, postId).length);
       if (rp) rp.textContent = String(repostsFor(all, postId).length);
       if (lk) lk.textContent = String(likesFor(all, postId).length);

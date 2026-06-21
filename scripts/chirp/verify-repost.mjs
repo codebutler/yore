@@ -200,6 +200,124 @@ if (checkErrors() || (await checkBsod())) {
   process.exit(1);
 }
 
+// --- FIX 1 verification: repost card's action row engages the ORIGINAL post ---
+// The repost card should have an action row with data-count-for = original post's id.
+// Its repost count should be "1" (the repost we just did), not "0".
+const repostCardActionsCountFor = await page.evaluate(() => {
+  const win = document.querySelector('cb-window[app="chirp"]');
+  if (!win) return null;
+  const root = win.$root || win.shadowRoot;
+  if (!root) return null;
+  const posts = root.querySelectorAll('.chirp-feed[data-feed="firehose"] .chirp-post');
+  for (const p of posts) {
+    if (p.querySelector(".chirp-repost-head")) {
+      const actions = p.querySelector(".chirp-actions");
+      return actions ? actions.dataset.countFor : null;
+    }
+  }
+  return null;
+});
+if (!repostCardActionsCountFor) {
+  console.error("FAIL — repost card has no action row or missing data-count-for");
+  await browser.close();
+  process.exit(1);
+}
+// The data-count-for on the repost card's action row must NOT be the repost event's id.
+// We verify by checking that the count shows the original post's engagement, not zero.
+const repostCardRepostCount = await page.evaluate(() => {
+  const win = document.querySelector('cb-window[app="chirp"]');
+  if (!win) return null;
+  const root = win.$root || win.shadowRoot;
+  if (!root) return null;
+  const posts = root.querySelectorAll('.chirp-feed[data-feed="firehose"] .chirp-post');
+  for (const p of posts) {
+    if (p.querySelector(".chirp-repost-head")) {
+      const ct = p.querySelector(".chirp-action-repost .chirp-action-count");
+      return ct ? ct.textContent : null;
+    }
+  }
+  return null;
+});
+if (repostCardRepostCount !== "1") {
+  console.error(
+    "FAIL — repost card's action row repost count should be '1' (original's count), got: " +
+      repostCardRepostCount,
+  );
+  await browser.close();
+  process.exit(1);
+}
+console.log("repost card action row shows original post's repost count ('1') ✓");
+
+// Verify the repost card's action row data-count-for matches the original post's data-id
+const [repostCardCountFor, originalPostId] = await page.evaluate(() => {
+  const win = document.querySelector('cb-window[app="chirp"]');
+  if (!win) return [null, null];
+  const root = win.$root || win.shadowRoot;
+  if (!root) return [null, null];
+  const posts = root.querySelectorAll('.chirp-feed[data-feed="firehose"] .chirp-post');
+  let countFor = null;
+  let origId = null;
+  for (const p of posts) {
+    if (p.querySelector(".chirp-repost-head")) {
+      const actions = p.querySelector(".chirp-actions");
+      countFor = actions ? actions.dataset.countFor : null;
+    } else {
+      origId = p.dataset.id;
+    }
+  }
+  return [countFor, origId];
+});
+if (!repostCardCountFor || repostCardCountFor !== originalPostId) {
+  console.error(
+    `FAIL — repost card data-count-for (${repostCardCountFor}) != original post id (${originalPostId})`,
+  );
+  await browser.close();
+  process.exit(1);
+}
+console.log("repost card data-count-for matches original post id ✓");
+
+// --- FIX 1 verification: clicking Like on repost card increments ORIGINAL post's like count ---
+// Click the like button on the repost card
+await page.evaluate(() => {
+  const win = document.querySelector('cb-window[app="chirp"]');
+  if (!win) return;
+  const root = win.$root || win.shadowRoot;
+  if (!root) return;
+  const posts = root.querySelectorAll('.chirp-feed[data-feed="firehose"] .chirp-post');
+  for (const p of posts) {
+    if (p.querySelector(".chirp-repost-head")) {
+      const likeBtn = p.querySelector(".chirp-action-like");
+      if (likeBtn) likeBtn.click();
+      return;
+    }
+  }
+});
+// Wait for both the repost card and original post to show like count "1"
+await page.waitForFunction(
+  () => {
+    const win = document.querySelector('cb-window[app="chirp"]');
+    if (!win) return false;
+    const root = win.$root || win.shadowRoot;
+    if (!root) return false;
+    const posts = root.querySelectorAll('.chirp-feed[data-feed="firehose"] .chirp-post');
+    let origLikeCount = null;
+    for (const p of posts) {
+      if (!p.querySelector(".chirp-repost-head")) {
+        const ct = p.querySelector(".chirp-action-like .chirp-action-count");
+        origLikeCount = ct ? ct.textContent : null;
+      }
+    }
+    return origLikeCount === "1";
+  },
+  { timeout: 5000 },
+);
+console.log("like on repost card → original post like count became '1' ✓");
+
+if (checkErrors() || (await checkBsod())) {
+  await browser.close();
+  process.exit(1);
+}
+
 // Take screenshot
 await win.evaluate((w) => {
   w.style.transform = "none";

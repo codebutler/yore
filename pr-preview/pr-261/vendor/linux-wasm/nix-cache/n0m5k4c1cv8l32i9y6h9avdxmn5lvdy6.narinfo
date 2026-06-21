@@ -1,9 +1,0 @@
-StorePath: /nix/store/n0m5k4c1cv8l32i9y6h9avdxmn5lvdy6-ncurses-wasm32-unknown-linux-musl-6.4.20221231
-URL: nar/16bq6c3cyj7acjrk5hvjwvyd174vqn5wjv98b7q6p7nnw1jv5zfm.nar
-Compression: none
-FileHash: sha256:16bq6c3cyj7acjrk5hvjwvyd174vqn5wjv98b7q6p7nnw1jv5zfm
-FileSize: 5111320
-NarHash: sha256:16bq6c3cyj7acjrk5hvjwvyd174vqn5wjv98b7q6p7nnw1jv5zfm
-NarSize: 5111320
-References: n0m5k4c1cv8l32i9y6h9avdxmn5lvdy6-ncurses-wasm32-unknown-linux-musl-6.4.20221231
-Deriver: a155v4b4r12kl97ljls4rxz0g4k3aqmp-ncurses-wasm32-unknown-linux-musl-6.4.20221231.drv

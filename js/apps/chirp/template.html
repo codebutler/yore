@@ -8,7 +8,19 @@
     <div class="chirp-view" data-view="firehose">
       <div class="chirp-composer">
         <textarea class="chirp-compose-text" maxlength="280" placeholder="What's happening?"></textarea>
+        <div class="chirp-media-preview" hidden>
+          <img class="chirp-media-thumb" alt="attached image" />
+          <button class="chirp-media-remove" data-tooltip="Remove image">
+            <span class="px-icon px-close"></span>
+          </button>
+        </div>
         <div class="chirp-compose-row">
+          <div class="chirp-compose-tools">
+            <button class="chirp-attach-btn" data-tooltip="Attach image">
+              <span class="px-icon px-image"></span>
+            </button>
+            <input class="chirp-attach-input" type="file" accept="image/*" hidden />
+          </div>
           <span class="chirp-charcount">280</span>
           <button class="chirp-post-btn" disabled>Chirp</button>
         </div>

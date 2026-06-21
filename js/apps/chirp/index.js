@@ -19,7 +19,9 @@ import {
   repost as netRepost,
   resolveMention,
   getRoster,
+  requestMedia as netRequestMedia,
 } from "../../chirp/net.js";
+import { prepareImage } from "../../chirp/media.js";
 import { promptDialog } from "../../dialog.js";
 import {
   likesFor,
@@ -29,7 +31,7 @@ import {
   topLevelPosts,
 } from "../../chirp/interactions.js";
 import { parseHashtags } from "../../chirp/protocol.js";
-import { getSeen } from "../../chirp/store.js";
+import { getSeen, putMedia, hasMedia, getMedia } from "../../chirp/store.js";
 import {
   getFollows,
   isFollowing,
@@ -99,6 +101,8 @@ export function create() {
   let hashtagReturnTab = "firehose"; // tab to return to when hashtag Back is clicked
 
   const cleanups = [];
+
+  let pendingMedia = null; // { blob, mime, w, h, hash } staged for the next post
 
   // -------------------------------------------------------------------
   // Mention-autocomplete state (one shared popover, body-mounted floater)
@@ -404,6 +408,7 @@ export function create() {
       text.className = "chirp-post-text";
       linkifyInto(text, event.text || "");
       el.append(head, text);
+      if (event.media) attachMediaImg(el, event);
     }
 
     // For a repost card the action row engages the original post, not the repost event.
@@ -677,27 +682,87 @@ export function create() {
     return window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, "\\$&");
   }
 
+  // Append an <img> for a post's media ref, fetching bytes on demand.
+  async function attachMediaImg(container, event) {
+    if (!event.media || !event.media.hash) return;
+    const img = document.createElement("img");
+    img.className = "chirp-post-media";
+    img.alt = "attached image";
+    container.appendChild(img);
+    let rec = (await hasMedia(event.media.hash)) ? await getMedia(event.media.hash) : null;
+    if (!rec) rec = await netRequestMedia(event.author, event.media.hash);
+    if (!rec || !rec.blob) {
+      img.remove();
+      return;
+    }
+    const url = URL.createObjectURL(rec.blob);
+    img.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
+    img.src = url;
+  }
+
   function wireComposer(r) {
     const ta = r.querySelector(".chirp-compose-text");
     const btn = r.querySelector(".chirp-post-btn");
     const count = r.querySelector(".chirp-charcount");
+    const attachBtn = r.querySelector(".chirp-attach-btn");
+    const attachInput = r.querySelector(".chirp-attach-input");
+    const preview = r.querySelector(".chirp-media-preview");
+    const thumb = r.querySelector(".chirp-media-thumb");
+    const removeBtn = r.querySelector(".chirp-media-remove");
+
+    function syncPostEnabled() {
+      btn.disabled = ta.value.trim().length === 0 && !pendingMedia;
+    }
+    function clearAttachment() {
+      if (thumb.src) URL.revokeObjectURL(thumb.src);
+      pendingMedia = null;
+      thumb.removeAttribute("src");
+      preview.hidden = true;
+      attachInput.value = "";
+      syncPostEnabled();
+    }
+
     ta.addEventListener("input", () => {
-      const left = 280 - ta.value.length;
-      count.textContent = String(left);
-      btn.disabled = ta.value.trim().length === 0;
+      count.textContent = String(280 - ta.value.length);
+      syncPostEnabled();
     });
     cleanups.push(attachAutocomplete(ta));
+
+    attachBtn.addEventListener("click", () => attachInput.click());
+    attachInput.addEventListener("change", async () => {
+      const file = attachInput.files && attachInput.files[0];
+      if (!file) return;
+      try {
+        const prepared = await prepareImage(file, 1600);
+        await putMedia(prepared.hash, {
+          blob: prepared.blob,
+          mime: prepared.mime,
+          w: prepared.w,
+          h: prepared.h,
+        });
+        pendingMedia = { hash: prepared.hash, mime: prepared.mime, w: prepared.w, h: prepared.h };
+        if (thumb.src) URL.revokeObjectURL(thumb.src);
+        thumb.src = URL.createObjectURL(prepared.blob);
+        preview.hidden = false;
+        syncPostEnabled();
+      } catch (e) {
+        console.error("[Chirp] image attach failed", e);
+      }
+    });
+    removeBtn.addEventListener("click", clearAttachment);
+
     btn.addEventListener("click", async () => {
       const text = ta.value.trim();
-      if (!text) return;
+      if (!text && !pendingMedia) return;
       btn.disabled = true;
       try {
-        await netPost(text);
+        await netPost(text, pendingMedia || undefined);
         ta.value = "";
         count.textContent = "280";
+        clearAttachment();
       } catch (e) {
         console.error("[Chirp] post failed", e);
-        btn.disabled = ta.value.trim().length === 0;
+        syncPostEnabled();
       }
     });
   }
@@ -808,6 +873,7 @@ export function create() {
       cleanups.length = 0;
       netStop();
       netStarted = false;
+      pendingMedia = null;
       knownEvents.clear();
       backfilled.clear();
       followSet = new Set();

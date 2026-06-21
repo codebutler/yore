@@ -112,8 +112,16 @@ test("parseHashtags extracts unique lowercased tags", () => {
 // A nested object's inner keys must survive canonicalization (regression:
 // the old array-replacer stripped them, corrupting id/sig for media posts).
 test("canonicalize preserves nested object fields, key-sorted at every depth", () => {
-  const a = canonicalize({ kind: "post", media: { w: 10, mime: "image/jpeg", h: 20, hash: "ab" }, ts: 1 });
-  const b = canonicalize({ ts: 1, media: { hash: "ab", h: 20, w: 10, mime: "image/jpeg" }, kind: "post" });
+  const a = canonicalize({
+    kind: "post",
+    media: { w: 10, mime: "image/jpeg", h: 20, hash: "ab" },
+    ts: 1,
+  });
+  const b = canonicalize({
+    ts: 1,
+    media: { hash: "ab", h: 20, w: 10, mime: "image/jpeg" },
+    kind: "post",
+  });
   expect(a).toBe(b); // order-independent
   expect(a).toContain('"hash":"ab"');
   expect(a).toContain('"w":10');
@@ -124,7 +132,13 @@ test("a media post signs and verifies (nested ref is covered by the signature)",
   const raw = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
   const hex = [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
   const ev = await makeEvent(
-    { kind: EVENT_KINDS.POST, author: hex, ts: 123, text: "pic", media: { hash: "deadbeef", mime: "image/jpeg", w: 800, h: 600 } },
+    {
+      kind: EVENT_KINDS.POST,
+      author: hex,
+      ts: 123,
+      text: "pic",
+      media: { hash: "deadbeef", mime: "image/jpeg", w: 800, h: 600 },
+    },
     kp.privateKey,
   );
   expect(await verifyEvent(ev)).toBe(true);

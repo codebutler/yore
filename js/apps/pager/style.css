@@ -549,6 +549,11 @@
 }
 .cb-pager-msg-self .cb-pager-msg-who { color: rgb(var(--c-accent) / 1); }
 .cb-pager-msg-other .cb-pager-msg-who { color: rgb(var(--c-fg) / 0.85); }
+.cb-pager-msg-action-text {
+  font-style: italic;
+  color: rgb(var(--c-fg) / 0.8);
+  margin-right: 6px;
+}
 .cb-pager-msg-ts {
   font-family: 'VT323', monospace;
   font-size: 11px;

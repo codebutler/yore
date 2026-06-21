@@ -12,7 +12,8 @@ import { current as currentIdentity } from "../../../identity.js";
 import { requestAttention } from "../../../window-actions.js";
 import { beep } from "../../../audio.js";
 import { now } from "../../../time.js";
-import { sendChatMessage, localEcho } from "../rooms.js";
+import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.js";
+import { getRoster } from "../../../pager/presence.js";
 import { PRELUDE } from "./prelude.js";
 import { append as consoleAppend } from "./console.js";
 
@@ -44,6 +45,27 @@ function shouldRateLimit(times) {
   return false;
 }
 
+function toHex(buf) {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256Hex(s) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return toHex(digest);
+}
+
+async function hmacHex(key, msg) {
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(key),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(msg));
+  return toHex(sig);
+}
+
 function flashChannel(chan) {
   // Channel windows are named "#slug" (the title mountWindow stamps).
   const name = chan.startsWith("#") ? chan : "#" + chan;
@@ -71,6 +93,12 @@ function wrenStr(s) {
 export async function loadScript(name, source) {
   const aliases = new Set();
   const sendTimes = []; // sliding window for shouldRateLimit
+
+  // Outgoing-text transform state. hasTransforms gates whether the send
+  // path bothers re-entering this VM; lastTransformResult is the slot the
+  // Wren runner writes its chained result into (see applyTransform below).
+  let hasTransforms = false;
+  let lastTransformResult;
 
   // Assigned after createVM below; timer callbacks fire later and need a
   // handle on the VM to re-enter it via Sys.runTimer_.
@@ -122,8 +150,8 @@ export async function loadScript(name, source) {
       }
       return "null";
     },
-    // No real CTCP-ACTION wire format in our protocol; render as "* text"
-    // (italic) so /me-style scripts look distinct. mIRC convention.
+    // Action message (mIRC /me) — carries the action flag so peers fire
+    // their on("action") handlers and it renders as "* name text".
     "chat.action": async (json) => {
       const { chan, text } = JSON.parse(json);
       if (shouldRateLimit(sendTimes)) {
@@ -131,7 +159,7 @@ export async function loadScript(name, source) {
         return "null";
       }
       try {
-        await sendChatMessage(chan, "* " + text, { italic: true });
+        await sendChatMessage(chan, text, { action: true });
       } catch (e) {
         console.warn(`[script:${name}] action failed:`, e);
       }
@@ -166,6 +194,42 @@ export async function loadScript(name, source) {
       return "null";
     },
     "chat.me": () => JSON.stringify(currentIdentity()?.screenName ?? ""),
+    "chat.topic": (json) => JSON.stringify(roomTopic(JSON.parse(json)) ?? null),
+    "chat.setTopic": async (json) => {
+      const { chan, text } = JSON.parse(json);
+      try {
+        await setTopic(chan, text);
+      } catch (e) {
+        console.warn(`[script:${name}] setTopic failed:`, e);
+      }
+      return "null";
+    },
+    "chat.query": async (json) => {
+      const nick = JSON.parse(json);
+      const match = getRoster().find((r) => r.screenName === nick);
+      if (!match) {
+        consoleAppend(name, `query: no peer named "${nick}"`, true);
+        return "null";
+      }
+      // Lazy import: im-window-view pulls in the app boot graph, so a static
+      // import here would create a load-time cycle through index.js.
+      const { openFor } = await import("../im-window-view.js");
+      openFor(match.pubkey);
+      return "null";
+    },
+    "chat.registerTransform": () => {
+      hasTransforms = true;
+      return "null";
+    },
+    "chat.transformResult": (json) => {
+      lastTransformResult = JSON.parse(json).text;
+      return "null";
+    },
+    "sys.sha256": async (json) => JSON.stringify(await sha256Hex(JSON.parse(json))),
+    "sys.hmac": async (json) => {
+      const { key, msg } = JSON.parse(json);
+      return JSON.stringify(await hmacHex(key, msg));
+    },
     "sys.now": () => JSON.stringify(now()),
     "sys.time": () => JSON.stringify(new Date(now()).toTimeString().slice(0, 8)),
     "sys.date": () => JSON.stringify(new Date(now()).toISOString().slice(0, 10)),
@@ -238,6 +302,17 @@ export async function loadScript(name, source) {
     name,
     vm,
     aliases,
+    get hasTransforms() {
+      return hasTransforms;
+    },
+    // Run this script's transform chain over `text`. Returns the rewritten
+    // string, or null if a transform cancelled the send. On error or if the
+    // VM wrote nothing, returns the input unchanged.
+    applyTransform: async (chan, text) => {
+      lastTransformResult = text;
+      await vm.interpret(`Chat.runTransform_(${wrenJsonLiteral({ chan, text })})`);
+      return lastTransformResult;
+    },
     runAlias: (aliasName, chan, args) =>
       vm.interpret(`Chat.runAlias_(${wrenStr(aliasName)}, ${wrenJsonLiteral({ chan, args })})`),
     dispose: () => {

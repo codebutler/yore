@@ -159,6 +159,28 @@ async function scan() {
 }
 
 /**
+ * Composer pre-send hook for outgoing text. Runs every loaded script's
+ * transform chain (in load order) over `text`; each script sees the prior
+ * one's output. Returns the rewritten string, or null if any transform
+ * cancelled the send (mIRC /halt). Only the local user's non-alias sends
+ * pass through here — script-generated Chat.msg output is never transformed.
+ */
+export async function applyTransforms(chan, text) {
+  let out = text;
+  for (const s of scripts.values()) {
+    if (!s.hasTransforms) continue;
+    try {
+      out = await s.applyTransform(chan, out);
+    } catch (e) {
+      console.error(`[Pager] transform in ${s.name} failed:`, e);
+      continue;
+    }
+    if (out == null) return null;
+  }
+  return out;
+}
+
+/**
  * Composer pre-send hook. If `text` looks like `/foo args` and any loaded
  * script claims `foo` as an alias, the first matching script runs and we
  * return true so the caller can swallow the literal send. Otherwise

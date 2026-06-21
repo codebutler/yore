@@ -32,7 +32,7 @@ import { identiconImg } from "./identicon.js";
 import { wireComposer } from "./composer.js";
 import { openPopover, closePopover } from "./popover.js";
 import { renderMentions, containsMentionOf, getMentionContext, commitMention } from "./mentions.js";
-import { maybeRunAlias } from "./scripts/index.js";
+import { maybeRunAlias, applyTransforms } from "./scripts/index.js";
 // Shared per-window stylesheet, adopted into each room window's shadow root.
 import { styleSheet } from "./index.js";
 
@@ -104,6 +104,28 @@ function appendLine(state, { fromPubkey, screenName, body, ts, fromSelf }) {
     const avatar = identiconImg(fromPubkey, 16, screenName || "");
     avatar.classList.add("cb-pager-msg-avatar");
     row.appendChild(avatar);
+  }
+  // Action messages (mIRC /me) render as "* name does something" — no
+  // "name:" label, italic — instead of the normal who/text split.
+  if (body.action) {
+    row.classList.add("cb-pager-msg-action");
+    const tx = document.createElement("span");
+    tx.className = "cb-pager-msg-action-text";
+    tx.appendChild(
+      renderMentions(`* ${screenName || "someone"} ${body.text || ""}`, {
+        selfScreenName: mySelf,
+        inner: (s) => smileyize(s),
+      }),
+    );
+    row.appendChild(tx);
+    const tsEl = document.createElement("span");
+    tsEl.className = "cb-pager-msg-ts";
+    tsEl.textContent = new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    row.appendChild(tsEl);
+    state.elements.log.appendChild(row);
+    state.elements.log.scrollTop = state.elements.log.scrollHeight;
+    if (mentionsMe) requestAttention(state.win);
+    return;
   }
   const who = document.createElement("span");
   who.className = "cb-pager-msg-who";
@@ -426,13 +448,24 @@ async function doSend(state) {
   state.composer.clear();
   // Notify scripts of the typed line (mIRC ON INPUT) before anything else.
   emitInput(state.slug, text);
+  // /me <text> → an action message (mIRC /me). Transform still applies.
+  const action = /^\/me\s+([\s\S]+)$/.exec(text);
+  if (action) {
+    const t = await applyTransforms(state.slug, action[1]);
+    if (t == null) return;
+    await sendChatMessage(state.slug, t, { ...style, action: true });
+    return;
+  }
   // Scripts get first crack at slash-prefixed lines. On a match the alias
   // runs and we swallow the send entirely — no message goes out verbatim.
   if (await maybeRunAlias(state.slug, text)) return;
+  // Let scripts rewrite the outgoing text (mIRC transform). null cancels.
+  const finalText = await applyTransforms(state.slug, text);
+  if (finalText == null) return;
   // sendChatMessage expects a flat fmt object — translate back from
   // body.style (the composer's outgoing shape).
   const flatFmt = style ? { ...style } : {};
-  await sendChatMessage(state.slug, text, flatFmt);
+  await sendChatMessage(state.slug, finalText, flatFmt);
 }
 
 export async function openFor(slug, password = null) {

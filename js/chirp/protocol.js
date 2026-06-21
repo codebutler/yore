@@ -13,7 +13,7 @@ export const ROOM = "cb-feed";
 export const APP_ID = "cb-chirp";
 export const PROTOCOL_VERSION = 1;
 
-export const EVENT_KINDS = { POST: "post" };
+export const EVENT_KINDS = { POST: "post", REPOST: "repost", LIKE: "like" };
 
 const enc = new TextEncoder();
 
@@ -77,4 +77,31 @@ export async function verifyEvent(event) {
   } catch {
     return false;
   }
+}
+
+// A mention/hashtag token: the sigil, then 1–32 word chars, not preceded
+// by a word char (so emails like a@b don't match). Returns lowercased
+// unique values in first-seen order.
+function parseTokens(text, sigil) {
+  if (typeof text !== "string") return [];
+  const re = new RegExp(`(^|[^\\w])\\${sigil}([A-Za-z0-9_]{1,32})`, "g");
+  const out = [];
+  const seen = new Set();
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const tok = m[2].toLowerCase();
+    if (!seen.has(tok)) {
+      seen.add(tok);
+      out.push(tok);
+    }
+  }
+  return out;
+}
+
+export function parseMentions(text) {
+  return parseTokens(text, "@");
+}
+
+export function parseHashtags(text) {
+  return parseTokens(text, "#");
 }

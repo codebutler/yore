@@ -1,5 +1,13 @@
 import { test, expect } from "bun:test";
-import { makeEvent, verifyEvent, eventId, canonicalize, EVENT_KINDS } from "./protocol.js";
+import {
+  makeEvent,
+  verifyEvent,
+  eventId,
+  canonicalize,
+  EVENT_KINDS,
+  parseMentions,
+  parseHashtags,
+} from "./protocol.js";
 
 // Generate a throwaway Ed25519 keypair + its raw-hex public key.
 async function makeKeypair() {
@@ -60,4 +68,43 @@ test("a wrong author pubkey fails verification", async () => {
   );
   const lyingAuthor = { ...ev, author: other.pubHex };
   expect(await verifyEvent(lyingAuthor)).toBe(false);
+});
+
+test("a reply is a post carrying replyTo, and verifies", async () => {
+  const { kp, pubHex } = await makeKeypair();
+  const ev = await makeEvent(
+    { kind: EVENT_KINDS.POST, author: pubHex, ts: 5, text: "re: hi", replyTo: "parent-id" },
+    kp.privateKey,
+  );
+  expect(ev.kind).toBe("post");
+  expect(ev.replyTo).toBe("parent-id");
+  expect(await verifyEvent(ev)).toBe(true);
+});
+
+test("like and repost events verify and carry target", async () => {
+  const { kp, pubHex } = await makeKeypair();
+  const like = await makeEvent(
+    { kind: EVENT_KINDS.LIKE, author: pubHex, ts: 1, target: "post-id" },
+    kp.privateKey,
+  );
+  const repost = await makeEvent(
+    { kind: EVENT_KINDS.REPOST, author: pubHex, ts: 2, target: "post-id", comment: "nice" },
+    kp.privateKey,
+  );
+  expect(like.kind).toBe("like");
+  expect(like.target).toBe("post-id");
+  expect(repost.comment).toBe("nice");
+  expect(await verifyEvent(like)).toBe(true);
+  expect(await verifyEvent(repost)).toBe(true);
+});
+
+test("parseMentions extracts unique lowercased handles", () => {
+  expect(parseMentions("hey @Alice and @bob and @Alice!")).toEqual(["alice", "bob"]);
+  expect(parseMentions("no mentions here")).toEqual([]);
+  expect(parseMentions("email like a@b.com is not a mention")).toEqual([]); // @ must start a token
+});
+
+test("parseHashtags extracts unique lowercased tags", () => {
+  expect(parseHashtags("#p2p is #Cool and #cool")).toEqual(["p2p", "cool"]);
+  expect(parseHashtags("nothing")).toEqual([]);
 });

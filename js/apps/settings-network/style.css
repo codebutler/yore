@@ -7,32 +7,23 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding: 10px 12px 0;
+  /* No outer padding — the statusbar must sit flush to the window edges.
+     Inner content (tab panels, button row) carries its own horizontal pad. */
+  padding: 0;
   color: rgb(var(--c-fg) / 0.9);
   font-size: 13px;
-  overflow-y: auto;
+  overflow: hidden;
   height: 100%;
   box-sizing: border-box;
 }
 
-/* ── Top row: toggle + badge ─────────────────────────────────────── */
-
-.sn-top-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.2);
-  margin-bottom: 8px;
-  flex-shrink: 0;
-}
+/* ── Enable virtual network (first row of the General tab) ───────── */
 
 .sn-enable-label {
   display: flex;
   align-items: center;
   gap: 7px;
   cursor: var(--cursor-pointer);
-  flex: 1;
 }
 
 .sn-enable-toggle {
@@ -40,30 +31,11 @@
   cursor: var(--cursor-pointer);
 }
 
-.sn-status-badge {
-  font-size: 11px;
-  padding: 2px 8px;
-  border: 1px solid rgb(var(--c-accent) / 0.35);
-  background: rgb(var(--c-accent) / 0.06);
-  white-space: nowrap;
-}
-
-.sn-status-badge.is-online {
-  color: rgb(var(--c-accent));
-  border-color: rgb(var(--c-accent) / 0.45);
-  background: rgb(var(--c-accent) / 0.08);
-}
-
-.sn-status-badge.is-offline {
-  color: rgb(var(--c-warn));
-  border-color: rgb(var(--c-warn) / 0.4);
-  background: rgb(var(--c-warn) / 0.06);
-}
-
 /* ── Tabs ────────────────────────────────────────────────────────── */
 
 cb-tabs {
   flex-shrink: 0;
+  padding: 8px 12px 0;
 }
 
 /* ── Tab panels ──────────────────────────────────────────────────── */
@@ -74,7 +46,7 @@ cb-tabs {
   gap: 8px;
   flex: 1;
   overflow-y: auto;
-  padding-top: 6px;
+  padding: 8px 12px 0;
   min-height: 0;
 }
 
@@ -273,7 +245,7 @@ cb-tabs {
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
-  padding: 8px 0 6px;
+  padding: 8px 12px;
   border-top: 1px solid rgb(var(--c-accent) / 0.15);
   flex-shrink: 0;
 }
@@ -315,12 +287,18 @@ cb-tabs {
 .sn-statusbar {
   margin-top: auto;
   flex-shrink: 0;
+  /* Flush to the window edges (full width, very bottom). */
+  width: 100%;
+  box-sizing: border-box;
 }
 
 /* ── Mobile overrides ────────────────────────────────────────────── */
 
-:host([mobile]) .sn-body {
-  padding: 8px;
+:host([mobile]) .sn-tab-panel,
+:host([mobile]) cb-tabs,
+:host([mobile]) .sn-btn-row {
+  padding-left: 10px;
+  padding-right: 10px;
 }
 
 :host([mobile]) .sn-octet {

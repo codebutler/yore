@@ -14,7 +14,7 @@
 
 import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
 import { loadOrCreate, current } from "../identity.js";
-import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS } from "./protocol.js";
+import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS, parseMentions } from "./protocol.js";
 import { now } from "../time.js";
 import { putSeen, putMyEvent, getMyEventsSince } from "./store.js";
 
@@ -71,7 +71,7 @@ function setupActions(r) {
   const [sendHello, recvHello] = r.makeAction("hello");
   const [sendFreq, recvFreq] = r.makeAction("freq");
   const [sendFresp, recvFresp] = r.makeAction("fresp");
-  const [_sendPush, recvPush] = r.makeAction("push");
+  const [sendPush, recvPush] = r.makeAction("push");
 
   recvEvt(async (event, _peerId) => {
     await ingest(event);
@@ -111,7 +111,7 @@ function setupActions(r) {
     await ingest(event); // later phases: replies/mentions targeted at us
   });
 
-  return { sendEvt, sendHello, sendFreq, sendFresp };
+  return { sendEvt, sendHello, sendFreq, sendFresp, sendPush };
 }
 
 async function ingest(event) {
@@ -127,17 +127,81 @@ function broadcastHello() {
   actions.sendHello({ pubkey: c?.signingPubkey, screenName: c?.screenName || "" });
 }
 
+// Store locally, broadcast to the room, and best-effort push to specific
+// target authors (so they get it even if not currently in the room).
+async function publish(event, pushTo = []) {
+  await putMyEvent(event);
+  await putSeen(event);
+  actions?.sendEvt(event);
+  for (const pk of new Set(pushTo)) {
+    if (pk && pk !== event.author) eventPush(pk, event);
+  }
+  handlers.onEvent?.(event); // loopback so it shows immediately
+  return event;
+}
+
+export function eventPush(pubkey, event) {
+  if (!actions) return;
+  const peerId = pubkeyToPeer.get(pubkey);
+  if (peerId) actions.sendPush(event, peerId);
+}
+
+export function resolveMention(handle) {
+  const h = String(handle || "").toLowerCase();
+  for (const r of roster.values()) {
+    if ((r.screenName || "").toLowerCase() === h) return r.pubkey;
+  }
+  return null;
+}
+
+function mentionTargets(text) {
+  const out = [];
+  for (const h of parseMentions(text)) {
+    const pk = resolveMention(h);
+    if (pk) out.push(pk);
+  }
+  return out;
+}
+
 export async function post(text) {
   const c = current();
   const event = await makeEvent(
     { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now().getTime(), text },
     c.signingPrivateKey,
   );
-  await putMyEvent(event);
-  await putSeen(event);
-  actions?.sendEvt(event);
-  handlers.onEvent?.(event); // loopback so my own post shows immediately
-  return event;
+  return publish(event, mentionTargets(text));
+}
+
+export async function reply(text, parentId, parentAuthor) {
+  const c = current();
+  const event = await makeEvent(
+    {
+      kind: EVENT_KINDS.POST,
+      author: c.signingPubkey,
+      ts: now().getTime(),
+      text,
+      replyTo: parentId,
+    },
+    c.signingPrivateKey,
+  );
+  return publish(event, [parentAuthor, ...mentionTargets(text)]);
+}
+
+export async function like(target, targetAuthor) {
+  const c = current();
+  const event = await makeEvent(
+    { kind: EVENT_KINDS.LIKE, author: c.signingPubkey, ts: now().getTime(), target },
+    c.signingPrivateKey,
+  );
+  return publish(event, [targetAuthor]);
+}
+
+export async function repost(target, targetAuthor, comment) {
+  const c = current();
+  const fields = { kind: EVENT_KINDS.REPOST, author: c.signingPubkey, ts: now().getTime(), target };
+  if (comment) fields.comment = comment;
+  const event = await makeEvent(fields, c.signingPrivateKey);
+  return publish(event, [targetAuthor]);
 }
 
 export async function backfillFrom(pubkey, sinceTs) {

@@ -1,0 +1,27 @@
+import { chromium } from "playwright";
+const exe = process.env.CHROMIUM_PATH;
+const b = await chromium.launch({ args: ["--no-sandbox"], ...(exe ? { executablePath: exe } : {}) });
+const p = await b.newPage();
+const errs = [];
+p.on("pageerror", (e) => errs.push(e.message));
+await p.goto(`http://localhost:${process.env.PORT || 8099}/?user=Acts&mocknet=1`);
+const ok = await p.evaluate(async () => {
+  const net = await import("/js/chirp/net.js");
+  const proto = await import("/js/chirp/protocol.js");
+  const got = [];
+  await net.start({ onEvent: (e) => got.push(e), onRoster: () => {} });
+  const base = await net.post("parent #tag @nobody");
+  const lk = await net.like(base.id, base.author);
+  const rp = await net.repost(base.id, base.author, "quote!");
+  const re = await net.reply("a reply", base.id, base.author);
+  for (const ev of [base, lk, rp, re]) if (!(await proto.verifyEvent(ev))) throw new Error("verify failed " + ev.kind);
+  if (lk.kind !== "like" || lk.target !== base.id) throw new Error("bad like");
+  if (rp.kind !== "repost" || rp.comment !== "quote!") throw new Error("bad repost");
+  if (re.replyTo !== base.id) throw new Error("bad reply");
+  if (!got.find((e) => e.id === lk.id)) throw new Error("like not looped back");
+  return true;
+});
+if (errs.length) throw new Error("page errors: " + errs.join("; "));
+console.log("interactions verify:", ok ? "PASS" : "FAIL");
+await b.close();
+if (!ok) process.exit(1);

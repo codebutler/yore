@@ -9,7 +9,12 @@ const styleSheet = importCss(import.meta.url, "./style.css");
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { loadTemplate } from "../../template-loader.js";
-import { start as netStart, stop as netStop, post as netPost } from "../../chirp/net.js";
+import {
+  start as netStart,
+  stop as netStop,
+  post as netPost,
+  backfillFrom as netBackfillFrom,
+} from "../../chirp/net.js";
 import { getSeen } from "../../chirp/store.js";
 import {
   getFollows,
@@ -30,6 +35,7 @@ export function create() {
   let root = null;
 
   const knownEvents = new Map(); // id -> event (dedupe + re-filter for Following/Profile)
+  const backfilled = new Set(); // pubkeys already backfilled this session
 
   let followSet = new Set(); // pubkeys I follow
   let profilePubkey = null; // author currently shown in Profile tab
@@ -39,6 +45,21 @@ export function create() {
   let rosterRef = [];
   function getRosterRef() {
     return rosterRef;
+  }
+
+  function lastTsForAuthor(pubkey) {
+    let max = 0;
+    for (const e of knownEvents.values()) if (e.author === pubkey && e.ts > max) max = e.ts;
+    return max;
+  }
+
+  async function maybeBackfill(roster) {
+    for (const r of roster) {
+      if (!followSet.has(r.pubkey)) continue;
+      if (backfilled.has(r.pubkey)) continue;
+      backfilled.add(r.pubkey);
+      await netBackfillFrom(r.pubkey, lastTsForAuthor(r.pubkey));
+    }
   }
 
   function shortPubkey(pk) {
@@ -142,6 +163,7 @@ export function create() {
   }
 
   async function openProfile(pubkey, screenName) {
+    if (!root) return;
     profilePubkey = pubkey;
     // switch the tab UI to profile
     const tabs = root.querySelector("cb-tabs.chirp-tabs");
@@ -224,6 +246,7 @@ export function create() {
       onEvent,
       onRoster: (r) => {
         rosterRef = r;
+        maybeBackfill(r);
       },
     });
     updateStatus();
@@ -275,6 +298,12 @@ export function create() {
       const w = getSingletonWindow(APP_ID);
       return !!(w && !w.dataset.closed && !w.classList.contains("minimized"));
     },
+    async openUrl(url) {
+      // chirp:user?pk=<hex> — open a profile by pubkey
+      const m = /[?&]pk=([0-9a-fA-F]{64})/.exec(url || "");
+      await this.show();
+      if (m) await openProfile(m[1], "");
+    },
     onQuit() {
       for (const fn of cleanups) {
         try {
@@ -285,6 +314,7 @@ export function create() {
       netStop();
       netStarted = false;
       knownEvents.clear();
+      backfilled.clear();
       followSet = new Set();
       profilePubkey = null;
       win = null;

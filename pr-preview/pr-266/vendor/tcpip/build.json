@@ -1,6 +1,0 @@
-{
-  "packages": ["tcpip", "@tcpip/dhcp", "@tcpip/dns", "@tcpip/v86"],
-  "expects": ["createStack", "createDhcp", "createDns", "createV86NetworkStream"],
-  "tsNoCheck": true,
-  "copy": [["tcpip/tcpip.wasm", "../tcpip.wasm"]]
-}

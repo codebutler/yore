@@ -1,5 +1,0 @@
-{
-  "packages": ["sucrase"],
-  "expects": ["transform"],
-  "tsNoCheck": true
-}

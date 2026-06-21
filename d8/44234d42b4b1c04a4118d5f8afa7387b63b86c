@@ -1,0 +1,26 @@
+.screenshots/guest-networking/settings-network-xp-general.md
+  s_8dd181a5441a15::t_7c6e9ce38df8aa 3,5
+js/apps/settings-network/index.js
+  s_8dd181a5441a15::t_4e44f71924fdcb 331-336
+  s_8dd181a5441a15::t_ae1a7744fbc44d 5
+  s_8dd181a5441a15::t_b38a1b121e92d0 157
+  s_8dd181a5441a15::t_90171cc7f9f5f9 559-560,567,572,575,579-586,591
+.screenshots/guest-networking/settings-network-xp-dhcp.md
+  s_8dd181a5441a15::t_f9f017de1f9509 3,5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "d844234d42b4b1c04a4118d5f8afa7387b63b86c",
+  "prompts": {},
+  "sessions": {
+    "s_8dd181a5441a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e05b01a6-a947-47a6-9771-6c8f9aaf43e7",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

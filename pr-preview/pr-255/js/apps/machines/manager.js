@@ -121,23 +121,38 @@ function section(title, icon, rows) {
 }
 
 /**
- * Populate the modal gallery: a search box + a tile grid. `entries` are
- * `{ backendId, profile }`. Wires live search filtering and per-tile pick.
+ * Populate the gallery: a search box + a tile grid. `entries` are
+ * `{ backendId, profile }`. Clicking a tile SELECTS it (highlighted) and calls
+ * `onSelect(entry)`; double-clicking selects then `onConfirm(entry)` (same as
+ * picking + OK). `onSelect(null)` fires when the selection is filtered away.
  */
-export function renderGallery(root, { entries, onPick }) {
+export function renderGallery(root, { entries, onSelect, onConfirm }) {
   const grid = root.querySelector(".gallery-grid");
   const search = root.querySelector(".gallery-search");
   const count = root.querySelector(".gallery-count");
   grid.innerHTML = "";
 
-  const tiles = entries.map(({ backendId, profile }) => {
+  let selected = null;
+  const select = (tile, entry) => {
+    if (selected) selected.classList.remove("is-selected");
+    selected = tile;
+    if (tile) tile.classList.add("is-selected");
+    onSelect?.(entry || null);
+  };
+
+  const tiles = entries.map((entry) => {
+    const { profile } = entry;
     const tile = el("button", "machines-tile");
     tile.type = "button";
     tile.dataset.search = `${profile.name} ${profile.description}`.toLowerCase();
     tile.appendChild(el("span", `px-icon ${profile.icon}`));
     tile.appendChild(el("span", "tile-name", profile.name));
     tile.appendChild(el("span", "tile-desc", profile.description));
-    tile.addEventListener("click", () => onPick(backendId, profile));
+    tile.addEventListener("click", () => select(tile, entry));
+    tile.addEventListener("dblclick", () => {
+      select(tile, entry);
+      onConfirm?.(entry);
+    });
     grid.appendChild(tile);
     return tile;
   });
@@ -150,6 +165,8 @@ export function renderGallery(root, { entries, onPick }) {
       t.hidden = !match;
       if (match) shown++;
     }
+    // If the current selection was filtered out, clear it.
+    if (selected && selected.hidden) select(null, null);
     count.textContent = `${shown} system${shown === 1 ? "" : "s"}`;
   };
   search.addEventListener("input", applyFilter);

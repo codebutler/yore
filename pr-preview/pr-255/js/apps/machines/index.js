@@ -90,15 +90,31 @@ export function create() {
       setup(w, r) {
         // Click-away on the dimmed manager dismisses the sheet.
         /** @type {any} */ (w)._onDialogDismiss = () => closeWindow(w);
+
+        let chosen = null;
+        const okBtn = r.querySelector(".gallery-ok");
+        const confirm = async (entry) => {
+          if (!entry) return;
+          const rec = await createVm({
+            name: entry.profile.name,
+            backendId: entry.backendId,
+            profileId: entry.profile.id,
+          });
+          selectedId = rec.id;
+          closeWindow(w);
+          refresh();
+        };
+
         renderGallery(r, {
           entries,
-          onPick: async (backendId, profile) => {
-            const rec = await createVm({ name: profile.name, backendId, profileId: profile.id });
-            selectedId = rec.id;
-            closeWindow(w);
-            refresh();
+          onSelect: (entry) => {
+            chosen = entry;
+            okBtn.disabled = !entry;
           },
+          onConfirm: confirm, // double-click a tile = select + OK
         });
+        okBtn.addEventListener("click", () => confirm(chosen));
+        r.querySelector(".gallery-cancel").addEventListener("click", () => closeWindow(w));
         r.querySelector(".gallery-search")?.focus();
       },
     });

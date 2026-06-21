@@ -167,13 +167,22 @@ Per-script key/value store backed by one localStorage blob per script
 Intervals are clamped to a 50 ms floor and a script may hold at most 25 timers
 at once; all of a script's timers are cleared when it's disabled/reloaded/quit.
 
-### Deferred to v2
+### Topic, DMs, transform, query, crypto (v2, shipped)
 
-- `Chat.topic` / `Chat.setTopic` — needs prelude wiring; the underlying room API exists.
-- `Chat.on("private", fn)` — DM events.
-- `Chat.transform(fn)` — rewrite outgoing message text (autocorrect, link expander).
-- `Chat.query(nick)` — open an IM window.
-- `Sys.sha256(s)` / `Sys.hmac(key, s)` — WebCrypto-backed hashes.
+| Surface | Description |
+|---|---|
+| `Chat.topic` | Topic of the current channel (or `null`). |
+| `Chat.setTopic(text)` | Set the current channel's topic (owner/op only). |
+| `Chat.on("private", fn)` | A direct message (IM) arrived. `Chat.nick`/`Chat.text` carry the sender + body; `Chat.buddy` is the sender's stable pubkey. `Chat.chan` is empty. |
+| `Chat.buddy` | Sender pubkey inside a `private` handler. |
+| `Chat.query(nick)` | Open an IM window with the peer whose screen name matches `nick`. |
+| `Chat.transform(fn)` | Rewrite the local user's outgoing text. `fn` receives the text and returns the replacement; returning `null` cancels the send (mIRC `/halt`). Transforms from all scripts chain in load order. Applies only to user-typed, non-alias sends — never to `Chat.msg` from scripts. |
+| `Sys.sha256(s)` | Hex SHA-256 of `s`. |
+| `Sys.hmac(key, msg)` | Hex HMAC-SHA-256 of `msg` under `key`. |
+
+### Still deferred
+
+- `Chat.on("action", fn)` — a distinct `/me` action event needs a wire-format action flag (and a `/me` command); today actions arrive as ordinary `text`.
 
 ## 5. Bridge design
 

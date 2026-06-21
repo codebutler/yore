@@ -47,7 +47,7 @@ import {
   broadcastPresence,
   TOPIC_PRESENCE_CHANGED,
 } from "../../pager/presence.js";
-import { on as busOn } from "../../bus.js";
+import { on as busOn, emit as busEmit } from "../../bus.js";
 import { verify, encryptForPeer, decryptFromPeer } from "../../pager/protocol.js";
 import { issueWarn, handleIncomingWarn } from "./warnings.js";
 import { doorOpen, doorSlam } from "../../pager/sounds.js";
@@ -485,6 +485,14 @@ function wireLobbyHandlers() {
       msgId: inner.msgId,
       body: inner.body,
       ts: inner.ts,
+    });
+    // Mirror onto the bus for scripts (mIRC private/query). chan is empty
+    // for a DM; buddy carries the stable sender pubkey.
+    busEmit("pager.private", {
+      chan: "",
+      nick: rec.screenName ?? "",
+      text: inner.body?.text ?? "",
+      buddy: rec.pubkey,
     });
     // Auto-ack.
     const id = currentIdentity();

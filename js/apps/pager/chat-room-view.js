@@ -32,7 +32,7 @@ import { identiconImg } from "./identicon.js";
 import { wireComposer } from "./composer.js";
 import { openPopover, closePopover } from "./popover.js";
 import { renderMentions, containsMentionOf, getMentionContext, commitMention } from "./mentions.js";
-import { maybeRunAlias } from "./scripts/index.js";
+import { maybeRunAlias, applyTransforms } from "./scripts/index.js";
 // Shared per-window stylesheet, adopted into each room window's shadow root.
 import { styleSheet } from "./index.js";
 
@@ -429,10 +429,13 @@ async function doSend(state) {
   // Scripts get first crack at slash-prefixed lines. On a match the alias
   // runs and we swallow the send entirely — no message goes out verbatim.
   if (await maybeRunAlias(state.slug, text)) return;
+  // Let scripts rewrite the outgoing text (mIRC transform). null cancels.
+  const finalText = await applyTransforms(state.slug, text);
+  if (finalText == null) return;
   // sendChatMessage expects a flat fmt object — translate back from
   // body.style (the composer's outgoing shape).
   const flatFmt = style ? { ...style } : {};
-  await sendChatMessage(state.slug, text, flatFmt);
+  await sendChatMessage(state.slug, finalText, flatFmt);
 }
 
 export async function openFor(slug, password = null) {

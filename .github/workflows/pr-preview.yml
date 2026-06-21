@@ -9,8 +9,13 @@ name: Deploy PR preview
 # Required repo secrets:  CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID,
 #                         R2_SECRET_ACCESS_KEY
 # Required repo variable:  PREVIEW_BASE_URL  (e.g. https://pc-previews.<sub>.workers.dev)
+# pull_request_target (not pull_request) so the workflow ALWAYS runs from
+# main's copy with secrets available — every PR, however old its branch, uses
+# the current preview logic instead of a stale copy committed on its branch.
+# We only diff + upload files (never execute PR code) and the repo is private /
+# single-owner, so checking out the PR head here is safe.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, reopened, synchronize, closed]
 
 # Serialize writes to a given PR's prefix so a rapid second push can't race the
@@ -95,6 +100,7 @@ jobs:
       - uses: actions/checkout@v4.2.2
         if: steps.cfg.outputs.configured == 'true'
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
       - name: Install rclone
         if: steps.cfg.outputs.configured == 'true'

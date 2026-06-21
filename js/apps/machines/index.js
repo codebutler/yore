@@ -44,20 +44,24 @@ export function create() {
   }
 
   async function openGallery() {
-    const entries = [];
-    for (const id of GALLERY_BACKEND_IDS) {
-      const backend = await getBackend(id);
-      for (const profile of backend.catalog()) entries.push({ backendId: id, profile });
+    try {
+      const entries = [];
+      for (const id of GALLERY_BACKEND_IDS) {
+        const backend = await getBackend(id);
+        for (const profile of backend.catalog()) entries.push({ backendId: id, profile });
+      }
+      renderGallery(root, {
+        entries,
+        onPick: async (backendId, profile) => {
+          await createVm({ name: profile.name, backendId, profileId: profile.id });
+          showGallery(root, false);
+          await refresh();
+        },
+      });
+      showGallery(root, true);
+    } catch (err) {
+      console.error("[machines] openGallery failed", err);
     }
-    renderGallery(root, {
-      entries,
-      onPick: async (backendId, profile) => {
-        await createVm({ name: profile.name, backendId, profileId: profile.id });
-        showGallery(root, false);
-        await refresh();
-      },
-    });
-    showGallery(root, true);
   }
   async function bootVm(id) {
     if (!id || running.has(id)) return;

@@ -27,9 +27,16 @@ export async function openVmWindow({ vm, profile, backend, savedState, onClosed 
     body: () => loadTemplate("js/apps/machines/template.html", "tpl-machines-vm"),
     async setup(w, root) {
       const host = root.querySelector(".vm-screen-host");
-      root.querySelector(".vm-status").textContent = `${vm.name} — booting…`;
-      handle = await backend.boot(host, profile, savedState);
-      root.querySelector(".vm-status").textContent = `${vm.name} — running`;
+      const statusEl = root.querySelector(".vm-status");
+      statusEl.textContent = `${vm.name} — booting…`;
+      try {
+        handle = await backend.boot(host, profile, savedState);
+      } catch (err) {
+        console.error("[machines] boot failed", err);
+        statusEl.textContent = `${vm.name} — failed to start: ${err?.message || err}`;
+        return;
+      }
+      statusEl.textContent = `${vm.name} — running`;
       w._vmHandle = handle;
 
       root.querySelector(".vm-toolbar").addEventListener("click", (e) => {
@@ -39,8 +46,7 @@ export async function openVmWindow({ vm, profile, backend, savedState, onClosed 
           paused = !paused;
           if (paused) handle.pause();
           else handle.resume();
-          root.querySelector(".vm-status").textContent =
-            `${vm.name} — ${paused ? "paused" : "running"}`;
+          statusEl.textContent = `${vm.name} — ${paused ? "paused" : "running"}`;
         } else if (b.dataset.act === "reset") {
           handle.reset();
         } else if (b.dataset.act === "poweroff") {

@@ -36,11 +36,12 @@ same interface without touching the manager shell.
 
 ## Decisions (from brainstorming)
 
-1. **Asset sourcing — remote-fetch exception.** OS disk images are fetched
-   on-demand from their upstream host (copy.sh) at boot time. This makes
-   `machines` the *one* deliberate exception to pc's "everything vendored, no
-   remote fetches" rule. The exception is **scoped to OS images only** — the
-   v86 engine, BIOS, and all app code stay vendored.
+1. **Asset sourcing — remote content fetch, following the WASM-4 precedent.**
+   OS disk images are fetched on-demand from their upstream host (copy.sh) at
+   boot time, while the engine + BIOS + a small catalog stay vendored. This is
+   **not a novel deviation** — it mirrors the established `js/apps/wasm4/`
+   pattern (see "The remote-fetch pattern" below). The fetch is **scoped to OS
+   images only**.
 2. **Persistent library.** "Add VM" creates a saved record; disk/machine state
    persists across reloads via v86 `save_state()` snapshots.
 3. **v86 only in v1.** Backend interface designed for the others; they ship
@@ -146,25 +147,50 @@ load.
 - **Remove:** context-menu / toolbar Remove → `deleteVm` + `deleteSnapshot`
   (confirm dialog first).
 
-## The remote-fetch exception (documented deviation)
+## The remote-fetch pattern (precedent: `js/apps/wasm4/`)
 
 pc is otherwise 100% self-contained (no CDN fetches — required for offline,
-privacy, and COEP `require-corp`). `machines` is the explicit, deliberate
-exception, and only for **OS disk images**:
+privacy, and COEP `require-corp`). `machines` follows the **same exception
+already shipping in WASM-4**, which fetches game carts from `wasm4.org` while
+keeping its runtime vendored. The shape to copy:
 
-- The v86 engine + BIOS + all app code are vendored. Only image bytes come from
-  the network, fetched lazily at boot.
-- `index.js` (and the v86 backend) carry a top-of-file comment documenting the
-  carve-out — mirroring the way `js/apps/retro/player.js` documents its
-  opposite (block-all-remote) policy.
-- **Known technical risk — verify on the PR preview deploy.** Under COEP
-  `require-corp`, a cross-origin fetch is blocked unless the response carries
-  `Cross-Origin-Resource-Policy` (or proper CORS). Locally `dev-server.py`
-  sets the isolation headers and copy.sh images may or may not send CORP; in
-  prod the `coi-serviceworker.js` path may need to mediate. This cannot be
-  exercised in the locked-down sandbox — it must be checked on the
-  `pr-preview` deploy. Any profile whose host won't load under isolation is
-  dropped from the catalog (or we mirror that single image).
+- **Vendor the engine + a small catalog, fetch the heavy content.** WASM-4
+  vendors `vendor/wasm4/{wasm4.js, *.wasm, catalog.json}` (the 7.8 KB catalog
+  is same-origin / offline) and fetches each cart at click-time from
+  `https://wasm4.org/carts/<slug>.wasm`. `machines` does the analog: vendor
+  `vendor/v86/` + the v86 profile catalog as local data, fetch each OS image
+  from copy.sh at boot.
+- **Three load paths, mirroring WASM-4's `launchOnlineCart` / `launchVfsCart`:**
+  remote image (gallery profile), local VFS image (future "open my own disk"),
+  and the `mock` backend (no network, for tests).
+- **The `window.fetch` interceptor trick.** v86 fetches its own image bytes by
+  URL internally (config `{ url, async, size }`), exactly like WASM-4's runtime
+  fetching `cart.wasm`. If we need to hand v86 pre-downloaded bytes (e.g. to
+  add progress UI or serve a VFS image), use the same scoped `window.fetch`
+  shim WASM-4 uses around the boot call, restored immediately after.
+- `index.js` / the v86 backend carry a top-of-file comment pointing at this
+  precedent (the way `js/apps/retro/player.js` documents its opposite,
+  block-all-remote policy).
+
+**The one real unknown — copy.sh's headers.** WASM-4 works because wasm4.org is
+*CORS-enabled and COEP-safe* (its responses are loadable under cross-origin
+isolation). The single load-bearing risk for `machines` is whether **copy.sh
+serves its v86 images with equivalent headers**. Under COEP `require-corp` a
+cross-origin fetch is blocked unless the response carries
+`Cross-Origin-Resource-Policy` or proper CORS. This **must be confirmed as the
+first step of implementation** (see Plan note below); it cannot be exercised in
+the locked-down sandbox and ultimately needs the `pr-preview` deploy. Fallbacks
+if a host won't cooperate: drop that profile from the catalog, or vendor that
+single small image locally (TIC-80's `BUNDLED_CARTS` approach).
+
+## First de-risking step (before building the shell)
+
+Confirm copy.sh image URLs are fetchable under cross-origin isolation:
+`fetch()` a representative v86 image (e.g. FreeDOS) from a page served with
+`COOP: same-origin` + `COEP: require-corp` (via `dev-server.py`) and verify the
+bytes load rather than erroring on CORP/CORS. If copy.sh fails, pivot the
+v1 catalog to images we can vendor locally (FreeDOS and similar small free
+images) before writing the shell — this keeps the gallery real either way.
 
 ## UI
 

@@ -29,7 +29,7 @@ export function create() {
       styles: [styleSheet],
       setup(w, contentRoot) {
         root = contentRoot;
-        root.appendChild(tpl.content.cloneNode(true));
+        root.appendChild(tpl);
         wireTabs(root);
       },
     });
@@ -48,11 +48,12 @@ export function create() {
 
   return {
     async show() {
-      await ensureWindow();
-      showWindowGroup(APP_ID);
+      const w = await ensureWindow();
+      showWindowGroup(w);
     },
     hide() {
-      hideWindowGroup(APP_ID);
+      const w = getSingletonWindow(APP_ID);
+      if (w) hideWindowGroup(w);
     },
     isVisible() {
       const w = getSingletonWindow(APP_ID);

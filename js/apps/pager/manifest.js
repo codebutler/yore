@@ -44,5 +44,9 @@ export const manifest = {
       description: "A peer left a room.",
       payload: { chan: "string", nick: "string", text: "string" },
     },
+    input: {
+      description: "The local user sent a line in a room (fires before the message goes out).",
+      payload: { chan: "string", nick: "string", text: "string" },
+    },
   },
 };

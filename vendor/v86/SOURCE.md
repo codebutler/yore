@@ -4,7 +4,7 @@ x86 PC emulator in WebAssembly/JavaScript. Used by the Machines app
 (`js/apps/machines/`) to run OS images in the browser.
 
 - Upstream: https://github.com/copy/v86
-- Artifacts: prebuilt from the `latest` GitHub release (engine) + `master` branch `bios/` (BIOS blobs)
+- Artifacts: prebuilt from the `latest` GitHub release (engine) + `master` branch `bios/` (BIOS blobs); fetched 2026-06-21
 - License: BSD-2-Clause (`LICENSE` — see upstream)
 
 ## What's vendored

@@ -1,0 +1,19 @@
+.screenshots/worktree-chirp-phase1/chirp-notifications.md
+  s_9855a6b995fb7d::t_472b9e15854c3d 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "0e76dd7a8854b12d79cf530d149f07281fcba3a5",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

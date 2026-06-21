@@ -1,19 +1,21 @@
-// Show Desktop button — toggle that minimizes every visible window and
-// restores the same set on next click. Snapshots the windows that were
-// visible at minimize-time so a later click brings back exactly those,
-// not whatever happens to be open.
+// Show Desktop button — Exposé-style "float to edges" toggle. Instead of
+// minimizing every window, it slides each visible window outward to the
+// nearest corner of the working area so the center of the desktop is
+// revealed. A second click restores every window to exactly where it was.
 //
-// Cluster handling falls through to minimizeWindow/restoreWindow, which
-// already expand a member to its full group. We snapshot only the lead
-// (or any single member) per cluster to avoid double work.
+// We snapshot the windows (and their resting positions) at float-time so a
+// later click brings back the same set in the same place, not whatever
+// happens to be open or wherever a window drifted.
 
-import { minimizeWindow, restoreWindow } from "../window-actions.js";
+import { workingArea } from "../window-manager/index.js";
 
-let snapshot = null; // Array<cb-window> or null when no "desktop shown" state
+const FLOAT_MS = 300;
 
-// Stickies live on the desktop conceptually — they aren't windowed apps
-// the user wants to clear out of the way. Skip them so a Show Desktop
-// click leaves the sticky notes in place.
+let snapshot = null; // Array<{ win, left, top }> or null when not floated
+
+// Stickies live on the desktop conceptually — they aren't windowed apps the
+// user wants to clear out of the way. Skip them so a Show Desktop click
+// leaves the sticky notes in place.
 function isDesktopWidget(win) {
   return win.getAttribute("app") === "stickies";
 }
@@ -24,42 +26,54 @@ function isVisible(win) {
   );
 }
 
-// Pick one cb-window per cluster. Non-grouped windows are their own
-// cluster of one.
-function uniqueClusterMembers(wins) {
-  const seenGroups = new Set();
-  const out = [];
-  for (const w of wins) {
-    const g = w.getAttribute("group");
-    if (!g) {
-      out.push(w);
-      continue;
-    }
-    if (seenGroups.has(g)) continue;
-    seenGroups.add(g);
-    out.push(w);
-  }
-  return out;
-}
-
+// Every visible window moves independently — grouped cluster members each
+// float to their own nearest corner (they're already positioned together,
+// so they travel as a pack).
 function visibleWindows() {
-  return uniqueClusterMembers([...document.querySelectorAll("cb-window")].filter(isVisible));
+  return [...document.querySelectorAll("cb-window")].filter(isVisible);
 }
 
-function showDesktop() {
+// Slide a window to (left, top), animating the move.
+function moveWindow(win, left, top) {
+  win.style.transition = `left ${FLOAT_MS}ms ease, top ${FLOAT_MS}ms ease`;
+  win.style.left = left + "px";
+  win.style.top = top + "px";
+  setTimeout(() => {
+    win.style.transition = "";
+  }, FLOAT_MS);
+}
+
+// Float every visible window outward to the nearest corner of the working
+// area, clearing the center of the desktop.
+function floatToEdges() {
   const visible = visibleWindows();
   if (visible.length === 0) return;
-  snapshot = visible;
-  for (const w of visible) minimizeWindow(w);
+  const wa = workingArea();
+  const cx = (wa.left + wa.right) / 2;
+  const cy = (wa.top + wa.bottom) / 2;
+
+  snapshot = [];
+  for (const win of visible) {
+    const rect = win.getBoundingClientRect();
+    snapshot.push({ win, left: rect.left, top: rect.top });
+
+    const winCx = rect.left + rect.width / 2;
+    const winCy = rect.top + rect.height / 2;
+    // Push toward whichever horizontal/vertical edge the window already
+    // leans to, clamping its far edge against the working area.
+    const left = winCx < cx ? wa.left : Math.max(wa.left, wa.right - rect.width);
+    const top = winCy < cy ? wa.top : Math.max(wa.top, wa.bottom - rect.height);
+    moveWindow(win, left, top);
+  }
 }
 
 function restoreSnapshot() {
   const list = snapshot;
   snapshot = null;
   if (!list) return;
-  for (const w of list) {
-    if (!w.isConnected) continue;
-    restoreWindow(w);
+  for (const { win, left, top } of list) {
+    if (!win.isConnected) continue;
+    moveWindow(win, left, top);
   }
 }
 
@@ -68,6 +82,6 @@ export function initShowDesktop() {
   if (!btn) return;
   btn.addEventListener("click", () => {
     if (snapshot) restoreSnapshot();
-    else showDesktop();
+    else floatToEdges();
   });
 }

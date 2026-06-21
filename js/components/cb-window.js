@@ -294,7 +294,12 @@ function placeDocked(child, parent) {
   if (side === "top" || side === "bottom") {
     if (align === "start") {
       child.style.left = pL + "px";
-      child.style.width = p.w + "px";
+      // Width inheritance is opt-out: a start-aligned child normally
+      // matches the parent's width so the stack reads as one column, but
+      // a child marked dock-fit-width="false" (e.g. Amp's horizontally
+      // resizable Sequencer) keeps its own user-set width while still
+      // snapping its left edge to the column.
+      if (child.getAttribute("dock-fit-width") !== "false") child.style.width = p.w + "px";
     } else if (align === "center") {
       child.style.left = pL + (p.w - c.w) / 2 + "px";
     } else {

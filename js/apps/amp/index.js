@@ -1383,7 +1383,10 @@ export async function mountPlayerWindows() {
       minId: "dock-sequencer",
       minimized: true,
       startClosed: true,
-      resizeY: true,
+      // Full (both-axis) resize: unlike Viz/Playlist, the sequencer's
+      // note canvas scrolls horizontally, so a wider window reveals more
+      // of the track — the most useful axis. dock-fit-width="false"
+      // (set in setup) lets that user width survive cluster reflows.
       noMaximize: true,
       group: "amp",
       width: PLAYER_W,
@@ -1396,6 +1399,10 @@ export async function mountPlayerWindows() {
       body: () => loadTemplate("js/apps/amp/template.html", "tpl-amp-sequencer"),
       setup: (win, root) => {
         roots.sequencer = root;
+        win.setAttribute("dock-fit-width", "false");
+        // Reposition the playhead overlay when the panel is resized while
+        // paused (the playback tick already handles it during playback).
+        win.addEventListener("cb-window-geom-changed", () => sequencer.relayout(root));
       },
     }),
   ]);

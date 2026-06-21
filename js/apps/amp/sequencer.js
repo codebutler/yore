@@ -237,6 +237,13 @@ export function tick(root, currentSec) {
   ctx.scroll.scrollLeft = target;
 }
 
+// Public: re-place the playhead after a panel resize (the per-frame
+// tick covers this during playback; this handles the paused case).
+export function relayout(root) {
+  const ctx = state.get(root);
+  if (ctx) positionPlayhead(ctx);
+}
+
 // Public: drop the cache + clear mute state. Used when a new MIDI
 // loads — init() is what actually rebuilds.
 export function resetMutes(root) {

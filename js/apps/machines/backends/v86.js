@@ -56,13 +56,14 @@ export const v86Backend = {
       memory_size: c.memory_size,
       vga_memory_size: c.vga_memory_size,
       boot_order: c.boot === "fda" ? 0x123 : undefined,
-      autostart: true,
+      autostart: !savedState, // restoring? start manually after restore_state (below)
       ...imageConfig(c.image),
     });
 
     if (savedState) {
       const buf = await savedState.arrayBuffer();
       await emulator.restore_state(buf);
+      emulator.run();
     }
 
     /** @type {VmHandle} */

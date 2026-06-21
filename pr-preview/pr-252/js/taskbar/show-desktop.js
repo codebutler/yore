@@ -1,7 +1,8 @@
-// Show Desktop button — Exposé-style "float to edges" toggle. Instead of
-// minimizing every window, it slides each visible window outward to the
-// nearest corner of the working area so the center of the desktop is
-// revealed. A second click restores every window to exactly where it was.
+// Show Desktop button — macOS-style "float to edges" toggle. Instead of
+// minimizing every window, it slides each visible window toward whichever
+// edge of the working area it's closest to, pushing it mostly off-screen
+// so only a thin sliver peeks back in. A second click restores every
+// window to exactly where it was.
 //
 // We snapshot the windows (and their resting positions) at float-time so a
 // later click brings back the same set in the same place, not whatever
@@ -10,6 +11,8 @@
 import { workingArea } from "../window-manager/index.js";
 
 const FLOAT_MS = 300;
+// How much of a window stays on-screen after it floats off its edge.
+const PEEK = 28;
 
 let snapshot = null; // Array<{ win, left, top }> or null when not floated
 
@@ -43,26 +46,32 @@ function moveWindow(win, left, top) {
   }, FLOAT_MS);
 }
 
-// Float every visible window outward to the nearest corner of the working
-// area, clearing the center of the desktop.
+// Float every visible window off the edge it's closest to, leaving only a
+// PEEK-wide sliver showing, clearing the center of the desktop.
 function floatToEdges() {
   const visible = visibleWindows();
   if (visible.length === 0) return;
   const wa = workingArea();
-  const cx = (wa.left + wa.right) / 2;
-  const cy = (wa.top + wa.bottom) / 2;
 
   snapshot = [];
   for (const win of visible) {
     const rect = win.getBoundingClientRect();
     snapshot.push({ win, left: rect.left, top: rect.top });
 
-    const winCx = rect.left + rect.width / 2;
-    const winCy = rect.top + rect.height / 2;
-    // Push toward whichever horizontal/vertical edge the window already
-    // leans to, clamping its far edge against the working area.
-    const left = winCx < cx ? wa.left : Math.max(wa.left, wa.right - rect.width);
-    const top = winCy < cy ? wa.top : Math.max(wa.top, wa.bottom - rect.height);
+    // Distance from each window edge to the matching working-area edge.
+    const dLeft = rect.left - wa.left;
+    const dRight = wa.right - (rect.left + rect.width);
+    const dTop = rect.top - wa.top;
+    const dBottom = wa.bottom - (rect.top + rect.height);
+    const min = Math.min(dLeft, dRight, dTop, dBottom);
+
+    // Slide off the nearest edge; the other axis stays put.
+    let left = rect.left;
+    let top = rect.top;
+    if (min === dLeft) left = wa.left - rect.width + PEEK;
+    else if (min === dRight) left = wa.right - PEEK;
+    else if (min === dTop) top = wa.top - rect.height + PEEK;
+    else top = wa.bottom - PEEK;
     moveWindow(win, left, top);
   }
 }

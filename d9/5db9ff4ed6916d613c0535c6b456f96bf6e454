@@ -1,0 +1,21 @@
+js/chirp/net.js
+  s_9855a6b995fb7d::t_3afa9d4888b126 62
+  s_9855a6b995fb7d::t_81d32cf9d9dabc 80-83
+  s_9855a6b995fb7d::t_6715ab96ec35f3 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "d95db9ff4ed6916d613c0535c6b456f96bf6e454",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

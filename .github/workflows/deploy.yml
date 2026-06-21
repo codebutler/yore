@@ -9,9 +9,9 @@ on:
 permissions:
   contents: write
 
-# Shared with pr-preview.yml: any job that writes gh-pages must serialize,
-# or the prod deploy's clean-exclude snapshot races a preview teardown and
-# resurrects the just-removed pr-preview/pr-<N>/ dir.
+# Serialize prod deploys. PR previews no longer live on gh-pages (they're on
+# Cloudflare R2 via .github/workflows/pr-preview.yml), so there's no preview
+# teardown to race anymore.
 concurrency:
   group: gh-pages-writes
   cancel-in-progress: false
@@ -25,6 +25,4 @@ jobs:
         with:
           folder: .
           branch: gh-pages
-          # Keep PR previews intact; never force-push (it would wipe in-flight previews).
-          clean-exclude: pr-preview
           force: false

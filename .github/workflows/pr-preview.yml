@@ -1,43 +1,195 @@
-name: Deploy PR previews
+name: Deploy PR preview
 
+# Overlay PR previews on Cloudflare R2, served by the pc-previews Worker
+# (infra/preview-worker). Each PR uploads ONLY its diff vs main into the
+# pr-<N>/ prefix; the Worker falls back to the shared base/ layer for every
+# unchanged file. No git commits, no gh-pages writes, no shared-branch races —
+# a typical push syncs a handful of files in seconds.
+#
+# Required repo secrets:  CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID,
+#                         R2_SECRET_ACCESS_KEY
+# Required repo variable:  PREVIEW_BASE_URL  (e.g. https://pc-previews.<sub>.workers.dev)
 on:
   pull_request:
-    types:
-      - opened
-      - reopened
-      - synchronize
-      - closed
+    types: [opened, reopened, synchronize, closed]
 
-# Shared with deploy.yml (see note there): serializes every gh-pages write so
-# a merge's prod deploy can't race this workflow's close-teardown commit.
+# Serialize writes to a given PR's prefix so a rapid second push can't race the
+# purge/upload of the first. Per-PR group, and cancel the in-flight run — only
+# the latest commit's preview matters.
 concurrency:
-  group: gh-pages-writes
-  cancel-in-progress: false
+  group: pr-preview-${{ github.event.number }}
+  cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
   pull-requests: write
 
+env:
+  PR: ${{ github.event.number }}
+  RCLONE_CONFIG_R2_TYPE: s3
+  RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+  RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+  RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+  RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+  RCLONE_CONFIG_R2_ACL: private
+
 jobs:
-  deploy-preview:
+  # ---- PR closed: tear the overlay down -------------------------------------
+  teardown:
+    if: github.event.action == 'closed'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4.2.2
-      # Desktop "Evaluation copy" watermark (js/preview-stamp.js): stamp the
-      # deployed tree with branch/commit/build-time. Only previews get this
-      # file, so prod never shows the watermark.
-      - name: Write preview stamp
-        if: github.event.action != 'closed'
+      - name: Check provisioning
+        id: cfg
         env:
-          BRANCH: ${{ github.head_ref }}
-          COMMIT: ${{ github.event.pull_request.head.sha }}
-          PR: ${{ github.event.number }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          KEY: ${{ secrets.R2_ACCESS_KEY_ID }}
+          SECRET: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
-          printf '{"pr": %s, "branch": "%s", "commit": "%s", "builtAt": "%s"}\n' \
-            "$PR" "$BRANCH" "$COMMIT" "$(date -u +%FT%TZ)" > preview-stamp.json
-      - uses: rossjrw/pr-preview-action@v1
+          if [ -n "$ACCOUNT" ] && [ -n "$KEY" ] && [ -n "$SECRET" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::R2 preview secrets not set — skipping teardown. See infra/preview-worker/README.md."
+          fi
+      - name: Install rclone
+        if: steps.cfg.outputs.configured == 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+      - name: Purge pr-${{ env.PR }}/ overlay
+        if: steps.cfg.outputs.configured == 'true'
+        run: rclone purge "r2:pc-previews/pr-${PR}" --retries 1 --low-level-retries 1 --contimeout 15s || true
+      - name: Comment teardown
+        if: steps.cfg.outputs.configured == 'true'
+        uses: actions/github-script@v7.0.1
         with:
-          source-dir: .
-          preview-branch: gh-pages
-          umbrella-dir: pr-preview
-          qr-code: false
+          script: |
+            const marker = '<!-- pc-preview -->';
+            const body = `${marker}\n🧹 Preview for this PR was torn down.`;
+            const { data: comments } = await github.rest.issues.listComments({
+              ...context.repo, issue_number: process.env.PR,
+            });
+            const existing = comments.find(c => c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+            }
+
+  # ---- PR opened/updated: sync the diff overlay -----------------------------
+  deploy:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check provisioning
+        id: cfg
+        env:
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          KEY: ${{ secrets.R2_ACCESS_KEY_ID }}
+          SECRET: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -n "$ACCOUNT" ] && [ -n "$KEY" ] && [ -n "$SECRET" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::R2 preview secrets not set — skipping preview deploy. See infra/preview-worker/README.md."
+          fi
+      - uses: actions/checkout@v4.2.2
+        if: steps.cfg.outputs.configured == 'true'
+        with:
+          fetch-depth: 0
+      - name: Install rclone
+        if: steps.cfg.outputs.configured == 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+
+      - name: Compute diff vs base and stage overlay
+        if: steps.cfg.outputs.configured == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BASE_SHA" || true
+          MERGE_BASE="$(git merge-base "$BASE_SHA" "$HEAD_SHA" || echo "$BASE_SHA")"
+          echo "diffing $MERGE_BASE..$HEAD_SHA"
+
+          OVERLAY="$RUNNER_TEMP/overlay"
+          mkdir -p "$OVERLAY"
+
+          # Files added/modified/typechanged/copied → copy into the overlay.
+          # Deleted/renamed-away → write a whiteout marker so the Worker 404s
+          # instead of falling through to base.
+          git diff --name-status -z "$MERGE_BASE" "$HEAD_SHA" > "$RUNNER_TEMP/diff.z"
+          python3 - "$RUNNER_TEMP/diff.z" "$OVERLAY" <<'PY'
+          import os, sys, shutil
+          diff_path, overlay = sys.argv[1], sys.argv[2]
+          data = open(diff_path, "rb").read().split(b"\0")
+          i = 0
+          def place(rel):
+              dst = os.path.join(overlay, rel)
+              os.makedirs(os.path.dirname(dst), exist_ok=True)
+              shutil.copy2(rel, dst)
+          def whiteout(rel):
+              dst = os.path.join(overlay, rel + ".cb-whiteout")
+              os.makedirs(os.path.dirname(dst), exist_ok=True)
+              open(dst, "w").close()
+          while i < len(data):
+              status = data[i].decode(errors="replace")
+              if not status:
+                  i += 1; continue
+              code = status[0]
+              if code in ("R", "C"):
+                  old, new = data[i+1].decode(), data[i+2].decode()
+                  i += 3
+                  if code == "R":
+                      whiteout(old)
+                  if os.path.exists(new):
+                      place(new)
+              else:
+                  path = data[i+1].decode()
+                  i += 2
+                  if code == "D":
+                      whiteout(path)
+                  elif os.path.exists(path):
+                      place(path)
+          PY
+
+          # Never ship vendored build-only / infra dirs into an overlay.
+          rm -rf "$OVERLAY/.git" "$OVERLAY/node_modules" "$OVERLAY/infra" "$OVERLAY/.github"
+
+          # Preview watermark (js/preview-stamp.js reads this).
+          printf '{"pr": %s, "branch": "%s", "commit": "%s", "builtAt": "%s"}\n' \
+            "$PR" "$BRANCH" "$HEAD_SHA" "$(date -u +%FT%TZ)" > "$OVERLAY/preview-stamp.json"
+
+          echo "OVERLAY=$OVERLAY" >> "$GITHUB_ENV"
+          echo "--- overlay contents ---"; find "$OVERLAY" -type f | sed "s#$OVERLAY/##"
+
+      - name: Replace pr-${{ env.PR }}/ overlay in R2
+        if: steps.cfg.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          # Purge then upload so a reverted file never lingers in the overlay.
+          rclone purge "r2:pc-previews/pr-${PR}" --retries 1 --low-level-retries 1 --contimeout 15s || true
+          rclone copy "$OVERLAY" "r2:pc-previews/pr-${PR}" \
+            --transfers 16 --checkers 32 --retries 2 --low-level-retries 2 --contimeout 15s -v
+
+      - name: Comment preview link
+        if: steps.cfg.outputs.configured == 'true'
+        uses: actions/github-script@v7.0.1
+        env:
+          PREVIEW_BASE_URL: ${{ vars.PREVIEW_BASE_URL }}
+        with:
+          script: |
+            const base = process.env.PREVIEW_BASE_URL;
+            if (!base) { core.warning('PREVIEW_BASE_URL repo variable is unset'); return; }
+            const url = `${base.replace(/\/+$/,'')}/pr-${process.env.PR}/`;
+            const marker = '<!-- pc-preview -->';
+            const sha = process.env.GITHUB_SHA || '';
+            const body = `${marker}\n🚀 **Preview ready:** ${url}\n\n<sub>Overlay of \`main\` · commit \`${sha.slice(0,8)}\` · updated on every push.</sub>`;
+            const { data: comments } = await github.rest.issues.listComments({
+              ...context.repo, issue_number: process.env.PR,
+            });
+            const existing = comments.find(c => c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: process.env.PR, body });
+            }

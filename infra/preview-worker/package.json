@@ -1,0 +1,13 @@
+{
+  "name": "pc-preview-worker",
+  "private": true,
+  "description": "Cloudflare Worker serving pc PR previews as an R2 overlay filesystem",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "tail": "wrangler tail"
+  },
+  "devDependencies": {
+    "wrangler": "4.42.0"
+  }
+}

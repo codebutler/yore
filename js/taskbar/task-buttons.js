@@ -25,6 +25,8 @@ import {
   unpinFromQuickLaunch,
   findPinByTarget,
 } from "./quick-launch.js";
+import { isSupported as canPreview } from "../html-canvas.js";
+import { attachPreview } from "./task-preview.js";
 
 let stripEl = null;
 
@@ -132,7 +134,9 @@ function rebuild() {
       btn = document.createElement("cb-task-button");
       btn.dataset.target = id;
       btn.setAttribute("label", label);
-      btn.setAttribute("data-tooltip", label);
+      // Rich hover preview replaces the text tooltip when html-in-canvas is
+      // available; otherwise fall back to the plain data-tooltip.
+      if (!canPreview()) btn.setAttribute("data-tooltip", label);
       // Enter animation: starts at zero width, transitions to natural
       // width on the next frame. CSS owns the actual transition.
       btn.classList.add("entering");
@@ -148,9 +152,10 @@ function rebuild() {
         openButtonContextMenu(e.clientX, e.clientY, win);
       });
       wireDragReorder(btn);
+      attachPreview(btn, () => win);
     } else {
       btn.setLabel?.(label);
-      btn.setAttribute("data-tooltip", label);
+      if (!canPreview()) btn.setAttribute("data-tooltip", label);
       btn.setIcon?.(glyphForWindow(win));
       if (cursor !== btn) stripEl.insertBefore(btn, cursor);
     }

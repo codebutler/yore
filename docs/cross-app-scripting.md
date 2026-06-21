@@ -54,7 +54,7 @@ classes (`Mail`, `Finder`, `Calc`…) from the dictionary at VM boot.
   async-only, no shared JS references through Wren. So that if apps later
   move to iframes/workers, the bridge swap is self-contained.
 - **No invasive changes to app code.** Apps publish intent methods today via
-  ad-hoc convention (`mail.openCompose`, `buzz.openIm`). The dictionary
+  ad-hoc convention (`mail.openCompose`, `pager.openIm`). The dictionary
   formalises the same pattern; existing methods become declared verbs by
   adding a manifest entry, not by rewriting code.
 
@@ -957,7 +957,7 @@ tracking + cleanup on `vm.dispose()`. Curated public topic allowlist in
 **Scope:** manifest `verbs:` + `events:` blocks. Arg validation. Verb
 dispatch checks the dictionary if present; falls back to back-compat if
 absent. Auto-generated per-app Wren classes (`Mail`, `Filer`, `Calc`, …).
-Convert ~5 apps (mail, buzz, calc, filer, slide) as the first batch —
+Convert ~5 apps (mail, pager, calc, filer, slide) as the first batch —
 their existing intent methods become declared verbs.
 
 **Files touched:**
@@ -965,7 +965,7 @@ their existing intent methods become declared verbs.
   per-app classes and interpret them.
 - `js/scripting/dictionary.js` — `validateArgs`, `synthesizeAppClasses`.
 - `js/apps/mail/manifest.js` — `verbs:` + `events:`.
-- `js/apps/buzz/manifest.js` — same.
+- `js/apps/pager/manifest.js` — same.
 - `js/apps/calc/manifest.js` — same; plus add `evaluate`/`press`/`display`
   verbs to Calc's instance methods.
 - `js/apps/filer/manifest.js` — same; plus `showDesktop` verb implementation.
@@ -1080,7 +1080,7 @@ answers. Each chosen for safer-default + cheap-to-revisit.
 
 5. **Window-id instability is accepted and documented.** Cached windows
    (Text/Page/Sheet/Paint/Mail's singleton) use the inode as id — stable
-   across hide/show/rename. Uncached windows (Filer per-folder, Buzz IM,
+   across hide/show/rename. Uncached windows (Filer per-folder, Pager IM,
    Amp cluster members) get a synthetic `win_<ts>_<nanoid>` id stamped
    onto `win.dataset.scriptId` at registration; closing and reopening
    produces a different id. A script holding a stale `Win` reference

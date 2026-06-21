@@ -2,7 +2,7 @@
 // once per VM by createVM(); typed-arg helpers (callJSON) layer on top.
 //
 // Host.call(name, arg)  — both strings, returns a string. Used by app code
-//   that wants to stay close to the bridge (slide/buzz/surf/weave).
+//   that wants to stay close to the bridge (slide/pager/surf/weave).
 // Host.callBin(name, bytes) — raw byte buffers both ways. Wren has no Bytes
 //   type, but its String is length-counted and carries arbitrary bytes
 //   (build one with String.fromBytes). Routes to the JS-side `binMethods`

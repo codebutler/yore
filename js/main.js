@@ -80,7 +80,7 @@ initTaskbar();
 initNetwork();
 
 // Tray icons are now registered by each app the first time it boots
-// (Amp on first show, Buzz on first show, Egg eagerly). The
+// (Amp on first show, Pager on first show, Egg eagerly). The
 // tray icon IS the "this app is running" indicator — no pre-registering
 // from the system.
 

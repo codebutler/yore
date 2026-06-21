@@ -19,7 +19,7 @@
 //                          filter themselves.
 //   - { avatarImg }      → raster <img> rendered as-is, no tint filter.
 //                          For full-color portraits / identicons that
-//                          need to keep their own colors (e.g. Buzz
+//                          need to keep their own colors (e.g. Pager
 //                          IM-window icons).
 //   - null               → caller's fallback runs instead
 //

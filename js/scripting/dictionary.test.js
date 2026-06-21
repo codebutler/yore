@@ -52,12 +52,12 @@ test("getEventDecl returns normalized event with default topic", () => {
 test("listOwnedTopics collects every event topic across apps", () => {
   const apps = {
     mail: { events: { received: { payload: {} }, sent: { payload: {} } } },
-    buzz: { events: { signOn: { payload: {}, topic: "buzz.signed-on" } } },
+    pager: { events: { signOn: { payload: {}, topic: "pager.signed-on" } } },
   };
   const set = listOwnedTopics(apps);
   expect(set.has("mail.received")).toBe(true);
   expect(set.has("mail.sent")).toBe(true);
-  expect(set.has("buzz.signed-on")).toBe(true);
+  expect(set.has("pager.signed-on")).toBe(true);
   expect(set.size).toBe(3);
 });
 
@@ -169,7 +169,7 @@ test("pascalCaseLabel strips non-alnum and PascalCases", () => {
   expect(pascalCaseLabel("Mail")).toBe("Mail");
   expect(pascalCaseLabel("snake-app")).toBe("SnakeApp");
   expect(pascalCaseLabel("settings-screensaver")).toBe("SettingsScreensaver");
-  expect(pascalCaseLabel("buzz.app")).toBe("BuzzApp");
+  expect(pascalCaseLabel("pager.app")).toBe("PagerApp");
   expect(pascalCaseLabel("123-foo")).toBe("App123Foo"); // leading digit fallback
 });
 
@@ -225,24 +225,24 @@ test("synthesizeAppClasses produces one class per app with verbs", () => {
         send: { args: { draftId: "string" } },
       },
     },
-    buzz: {
-      label: "Buzz",
+    pager: {
+      label: "Pager",
       verbs: { openIm: { args: { pubkey: "string" } } },
     },
     calc: { label: "Calc" }, // no verbs — skipped
   };
   const src = synthesizeAppClasses(apps);
   expect(src).toContain("class Mail {");
-  expect(src).toContain("class Buzz {");
+  expect(src).toContain("class Pager {");
   expect(src).not.toContain("class Calc {");
   // Three overloads per declared verb (no-arg / args / args+opts)
   expect(src).toContain(`static compose() { App.tell("mail", "compose") }`);
   expect(src).toContain(`static compose(args) { App.tell("mail", "compose", args) }`);
   expect(src).toContain(`static compose(args, opts) { App.tell("mail", "compose", args, opts) }`);
-  expect(src).toContain(`static openIm(args) { App.tell("buzz", "openIm", args) }`);
+  expect(src).toContain(`static openIm(args) { App.tell("pager", "openIm", args) }`);
   // Standard Suite forwarders are also emitted on every synthesized class
   expect(src).toContain(`static activate() { App.activate("mail") }`);
-  expect(src).toContain(`static quit() { App.quit("buzz") }`);
+  expect(src).toContain(`static quit() { App.quit("pager") }`);
 });
 
 test("synthesizeAppClasses skips Standard Suite proxy when an app declares a same-named verb", () => {

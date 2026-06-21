@@ -673,7 +673,7 @@ export function create() {
     if (!pubkey) return;
     const items = [
       { label: "Browse Files", action: () => browse.openFor(pubkey) },
-      { label: "Message in Buzz", action: () => openImInBuzz(pubkey) },
+      { label: "Message in Pager", action: () => openImInPager(pubkey) },
       { type: "separator" },
       { label: "Add to Hot List", action: () => addToHotList(pubkey, screenName) },
     ];
@@ -930,12 +930,12 @@ async function openSavedFile(savePath) {
     console.warn("[wire] openSavedFile failed", e);
   }
 }
-async function openImInBuzz(pubkey) {
+async function openImInPager(pubkey) {
   try {
-    const buddies = await loadAppModule("buzz");
+    const buddies = await loadAppModule("pager");
     if (typeof buddies.openIm === "function") buddies.openIm(pubkey);
     else if (typeof buddies.show === "function") await buddies.show();
   } catch (e) {
-    console.warn("[wire] could not open Buzz IM", e);
+    console.warn("[wire] could not open Pager IM", e);
   }
 }

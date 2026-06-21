@@ -49,7 +49,7 @@ const TYPE_MIGRATION_VERSION = 2;
 const TYPE_MIGRATION_VERSION_KEY = "cb.type-migration-version";
 
 // Default icons for the desktop's main (top-right) section, in auto-flow
-// order: Home, Amp, Buzz, Butler, codebutler.com, GitHub.
+// order: Home, Amp, Pager, Butler, codebutler.com, GitHub.
 // PC, Network and Trash are NOT seeded — the desktop renderer stamps them
 // as built-in DOM-only icons (PC/Network lead the main section; Trash
 // owns the bottom band). Explicit `icon` on each entry so they
@@ -72,7 +72,13 @@ const DESKTOP_ITEMS = [
     icon: "px-audio-waveform",
     ordinal: 2,
   },
-  { kind: "alias", name: "Buzz", target: "/Apps/Internet/Buzz.app", icon: "px-pager", ordinal: 3 },
+  {
+    kind: "alias",
+    name: "Pager",
+    target: "/Apps/Internet/Pager.app",
+    icon: "px-pager",
+    ordinal: 3,
+  },
   { kind: "alias", name: "Butler", target: "/Apps/Tools/Butler.app", icon: "px-robot", ordinal: 4 },
   {
     kind: "shortcut",

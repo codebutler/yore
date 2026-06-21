@@ -1,0 +1,11 @@
+.machines-body { overflow: auto; height: 100%; }
+.machines-list { list-style: none; margin: 0; padding: 0; }
+.machines-list li { display: flex; gap: 8px; align-items: center; padding: 6px 10px; cursor: var(--cursor-pointer); border-bottom: 1px solid rgb(var(--c-fg) / 0.08); }
+.machines-list li.is-selected { background: rgb(var(--c-accent) / 0.18); }
+.machines-vm-name { flex: 1; }
+.machines-vm-status { opacity: 0.6; font-size: 0.85em; }
+.machines-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; padding: 12px; }
+.machines-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border: 1px solid rgb(var(--c-fg) / 0.15); background: var(--bg-button); cursor: var(--cursor-pointer); }
+.machines-tile:hover { background: rgb(var(--c-accent) / 0.12); }
+.vm-screen-host { display: flex; justify-content: center; align-items: center; background: #000; overflow: hidden; }
+.machines-v86-screen canvas, .machines-mock-canvas { display: block; image-rendering: pixelated; }

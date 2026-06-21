@@ -1,0 +1,24 @@
+<template id="tpl-machines-manager">
+  <cb-toolbar class="machines-toolbar">
+    <button data-act="new" data-tooltip="New VM"><span class="px-icon px-plus"></span></button>
+    <button data-act="start" data-tooltip="Start"><span class="px-icon px-play"></span></button>
+    <button data-act="poweroff" data-tooltip="Power Off"><span class="px-icon px-power"></span></button>
+    <button data-act="remove" data-tooltip="Remove"><span class="px-icon px-trash"></span></button>
+  </cb-toolbar>
+  <div class="machines-body">
+    <ul class="machines-list" hidden></ul>
+    <cb-empty class="machines-empty">No virtual machines yet — click New.</cb-empty>
+    <div class="machines-gallery" hidden></div>
+  </div>
+  <cb-statusbar class="machines-status cb-selectable"></cb-statusbar>
+</template>
+
+<template id="tpl-machines-vm">
+  <cb-toolbar class="vm-toolbar">
+    <button data-act="pause" data-tooltip="Pause"><span class="px-icon px-pause"></span></button>
+    <button data-act="reset" data-tooltip="Reset"><span class="px-icon px-reload"></span></button>
+    <button data-act="poweroff" data-tooltip="Power Off"><span class="px-icon px-power"></span></button>
+  </cb-toolbar>
+  <div class="vm-screen-host"></div>
+  <cb-statusbar class="vm-status"></cb-statusbar>
+</template>

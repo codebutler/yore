@@ -1,0 +1,67 @@
+// Archiver — open / browse / extract archive files (zip, rar, 7z, tar,
+// gz, bz2, xz, iso, cab, …) via the vendored libarchive.js WASM engine.
+// WinRAR-inspired chrome: toolbar of labeled icon buttons, a path bar
+// for navigating folders inside the archive, and a file list.
+//
+// Archives are the catch-all `file` VFS type, so we can't claim them via
+// `opens` (a type code) without grabbing every file. Instead the known
+// archive extensions route to Archiver as the default `file` handler in
+// file-opener.js, and `secondaryOpens` lists them so Archiver also shows
+// up in the "Open With ▸" menu for anything else.
+const ARCHIVE_EXTS = [
+  "zip",
+  "rar",
+  "7z",
+  "tar",
+  "gz",
+  "tgz",
+  "bz2",
+  "tbz",
+  "tbz2",
+  "xz",
+  "txz",
+  "lzma",
+  "zst",
+  "zstd",
+  "cab",
+  "iso",
+  "cpio",
+  "ar",
+  "jar",
+  "war",
+  "apk",
+];
+
+export const manifest = {
+  label: "Archiver",
+  kind: "app",
+  category: "tool",
+  icon: "px-archive",
+  fileIcon: "px-archive",
+  description: "Open, browse, and extract archive files — zip, rar, 7z, tar, gz, and more.",
+  keywords: [
+    "archive",
+    "zip",
+    "unzip",
+    "rar",
+    "unrar",
+    "7z",
+    "7zip",
+    "tar",
+    "gzip",
+    "extract",
+    "decompress",
+    "winzip",
+    "winrar",
+    "compress",
+  ],
+  // Default opener for archive extensions (file-opener.js scans
+  // manifests' openExts) — except .iso, which mounts as a removable
+  // volume by default; Archiver stays available for it via the
+  // secondaryOpens ("Open With ▸") list below.
+  openExts: ARCHIVE_EXTS.filter((ext) => ext !== "iso"),
+  secondaryOpens: [{ type: "file", ext: ARCHIVE_EXTS }],
+  module: () => import("./index.js"),
+};
+
+export { ARCHIVE_EXTS };

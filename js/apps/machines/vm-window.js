@@ -18,7 +18,7 @@ export async function openVmWindow({ vm, profile, backend, savedState, onClosed 
     title: "machines:" + vm.id,
     label: vm.name,
     minimized: true,
-    width: 660,
+    width: 720,
     height: 460,
     minWidth: 360,
     minHeight: 280,

@@ -37,7 +37,7 @@ export function create() {
     els = {};
     await mountWindow({
       app: "settings-network",
-      title: "Network",
+      title: "TCP/IP",
       singleton: true,
       minimized: true,
       utility: true,

@@ -1,0 +1,95 @@
+import { chromium } from "playwright";
+const PORT = process.env.PORT || "8099";
+const browser = await chromium.launch({ args: ["--no-sandbox"] });
+const page = await browser.newPage();
+
+const pageErrors = [];
+page.on("pageerror", (e) => pageErrors.push(e));
+page.on("console", (m) => console.log("[page]", m.text()));
+
+function checkErrors() {
+  if (pageErrors.length) {
+    console.error("FAIL — page errors:");
+    for (const e of pageErrors) console.error(`  ${e.message}`);
+    return true;
+  }
+  return false;
+}
+
+async function checkBsod() {
+  const bsodCount = await page.locator("#bsod").count();
+  if (bsodCount !== 0) {
+    console.error("FAIL — BSOD present");
+    return true;
+  }
+  return false;
+}
+
+await page.goto(`http://localhost:${PORT}/?user=Poster&mocknet=1`);
+await page.evaluate(async () => {
+  const reg = await import("/js/app-registry.js");
+  await reg.openApp("chirp");
+});
+
+const win = page.locator('cb-window[app="chirp"]');
+await win.waitFor({ timeout: 5000 });
+
+if (checkErrors() || (await checkBsod())) {
+  await browser.close();
+  process.exit(1);
+}
+
+await win.locator(".chirp-compose-text").fill("first chirp!");
+await win.locator(".chirp-post-btn").click();
+await win
+  .locator('.chirp-feed[data-feed="firehose"] .chirp-post')
+  .first()
+  .waitFor({ timeout: 5000 });
+const text = await win
+  .locator('.chirp-feed[data-feed="firehose"] .chirp-post-text')
+  .first()
+  .textContent();
+if (text.trim() !== "first chirp!") {
+  console.error("FAIL — post not rendered: " + text);
+  await browser.close();
+  process.exit(1);
+}
+
+if (checkErrors() || (await checkBsod())) {
+  await browser.close();
+  process.exit(1);
+}
+
+await win.evaluate((w) => {
+  w.style.transform = "none";
+  w.style.opacity = "1";
+  w.style.transition = "none";
+  w.classList.remove("fade-in");
+});
+await page.waitForTimeout(100);
+await win.screenshot({ path: "/tmp/chirp-firehose.png" });
+console.log("firehose verify: PASS");
+
+// Reload + re-open and assert the post is still there (hydrated from getSeen)
+await page.reload();
+await page.evaluate(async () => (await import("/js/app-registry.js")).openApp("chirp"));
+const win2 = page.locator('cb-window[app="chirp"]');
+await win2.waitFor({ timeout: 5000 });
+
+if (checkErrors() || (await checkBsod())) {
+  await browser.close();
+  process.exit(1);
+}
+
+await win2
+  .locator('.chirp-feed[data-feed="firehose"] .chirp-post')
+  .first()
+  .waitFor({ timeout: 5000 });
+
+if (checkErrors() || (await checkBsod())) {
+  await browser.close();
+  process.exit(1);
+}
+
+console.log("persistence verify: PASS");
+await browser.close();

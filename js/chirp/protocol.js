@@ -13,19 +13,36 @@ export const ROOM = "cb-feed";
 export const APP_ID = "cb-chirp";
 export const PROTOCOL_VERSION = 1;
 
+// kind "post" body: { text, replyTo?, media? }
+//   media?: { hash, mime, w, h } — an attached image. The bytes are NOT in
+//   the event (Trystero size limits); only this content-addressed reference
+//   is signed. Recipients fetch bytes via net.requestMedia(author, hash).
 export const EVENT_KINDS = { POST: "post", REPOST: "repost", LIKE: "like" };
 
 const enc = new TextEncoder();
 
-// Canonical JSON over the SIGNED fields (everything but `sig`), keys
-// sorted so signer and verifier hash identical bytes.
+// Deterministic JSON: object keys sorted at EVERY depth, `undefined`
+// dropped, arrays preserved in order. Unlike a JSON array-replacer (which
+// filters nested keys too), this keeps nested objects like `media` intact.
+function canonicalJSON(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonicalJSON).join(",") + "]";
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value)
+      .filter((k) => value[k] !== undefined)
+      .sort();
+    return "{" + keys.map((k) => JSON.stringify(k) + ":" + canonicalJSON(value[k])).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+
+// Canonical JSON over the SIGNED fields (everything but `sig`).
 export function canonicalize(event) {
   const signed = {};
   for (const k of Object.keys(event)) {
     if (k === "sig") continue;
     signed[k] = event[k];
   }
-  return JSON.stringify(signed, Object.keys(signed).sort());
+  return canonicalJSON(signed);
 }
 
 export async function eventId(event) {

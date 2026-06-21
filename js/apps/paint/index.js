@@ -535,6 +535,15 @@ function resizeCanvas(entry, w, h) {
   if (entry.base.height !== h) entry.base.height = h;
   if (entry.preview.width !== w) entry.preview.width = w;
   if (entry.preview.height !== h) entry.preview.height = h;
+  // Keep the (shared-mode) cursor overlay in lockstep with the base dims so
+  // it never sticks out past the canvas and holds the wrap's scroll region
+  // open. Harmless when hidden — display:none means it isn't in the layout.
+  if (entry.cursors) {
+    if (entry.cursors.width !== w) entry.cursors.width = w;
+    if (entry.cursors.height !== h) entry.cursors.height = h;
+    entry.cursors.style.width = w + "px";
+    entry.cursors.style.height = h + "px";
+  }
   entry.baseCtx.imageSmoothingEnabled = false;
   entry.previewCtx.imageSmoothingEnabled = false;
   // Prior snapshots are stale at the new dimensions — putImageData can't
@@ -1002,12 +1011,21 @@ function prepCanvas(entry) {
   // still there to reopen after Leave. (Peer windows have no file.)
   flushSave(entry);
 
-  // Normalize to a known canvas size so peers paint at the same coords.
-  // Fresh white surface for everyone — easier than negotiating dims at
-  // join time.
+  // Normalize to a known canvas size so peers paint at the same coords,
+  // but DON'T discard the artist's work — stash the current bitmap and
+  // re-stamp it onto the normalized white surface (cropped if it was
+  // larger than 800×500). The host seeds this baseline to peers in
+  // beginSharingHost so late joiners see it too. Peer windows have a blank
+  // canvas here, so the stash is a harmless no-op for them.
+  const stash = document.createElement("canvas");
+  stash.width = entry.base.width;
+  stash.height = entry.base.height;
+  stash.getContext("2d").drawImage(entry.base, 0, 0);
+
   resizeCanvas(entry, 800, 500);
   entry.baseCtx.fillStyle = "#ffffff";
   entry.baseCtx.fillRect(0, 0, entry.base.width, entry.base.height);
+  entry.baseCtx.drawImage(stash, 0, 0);
   clearPreview(entry);
   // Force bg to white so the local eraser matches the shared wire color
   // (applyStroke hardcodes white for the 'eraser' tool).
@@ -1056,6 +1074,17 @@ async function beginSharingHost(entry, shareModuleFn) {
     onStart: () => onStart(entry, mod),
     onStatus: (s) => onShareStatus(entry, s),
     onStop: () => onStop(entry, mod),
+  });
+  // Seed the shared board with the host's current artwork as the baseline
+  // image stroke. Strokes are append-only in the CRDT, so this is what
+  // late-joining peers replay first — preserving what was on the canvas
+  // when the host hit Share (instead of everyone starting blank).
+  mod.broadcastStroke(entry, {
+    strokeId: newStrokeId(),
+    tool: "image",
+    color: "#ffffff",
+    size: 1,
+    dataURL: entry.base.toDataURL("image/png"),
   });
   return link;
 }

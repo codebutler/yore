@@ -12,6 +12,8 @@
 //     line/rect/ellipse   → { start: {x,y}, end: {x,y} }
 //     fill                → { point: {x,y} }
 //     clear               → no op fields
+//     image               → { dataURL }  (full-canvas baseline blit — the
+//                            host's pre-share artwork, seeded once at start)
 
 import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.js";
 
@@ -62,6 +64,16 @@ export function applyStroke(stroke, baseCtx) {
       baseCtx.fillStyle = "#ffffff";
       baseCtx.fillRect(0, 0, baseCtx.canvas.width, baseCtx.canvas.height);
       return;
+    case "image": {
+      // Baseline full-canvas blit (host's pre-share artwork). Image decode
+      // is async; draw on load. Idempotent — replaying it again just
+      // re-stamps the same pixels.
+      if (!stroke.dataURL) return;
+      const img = new Image();
+      img.onload = () => baseCtx.drawImage(img, 0, 0);
+      img.src = stroke.dataURL;
+      return;
+    }
   }
 }
 

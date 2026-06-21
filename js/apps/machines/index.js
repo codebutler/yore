@@ -18,7 +18,7 @@ import { openVmWindow } from "./vm-window.js";
 export function create() {
   let root = null;
   let selectedId = null;
-  const running = new Map(); // vmId -> { handle, win }  (populated in Task 7)
+  const running = new Map(); // vmId -> { win, handle: () => VmHandle|null }
 
   function managerWin() {
     return getSingletonWindow("machines");
@@ -68,7 +68,7 @@ export function create() {
     const profile = backend.catalog().find((p) => p.id === vm.profileId);
     if (!profile) return;
     const savedState = await loadSnapshot(id);
-    const { win } = await openVmWindow({
+    const { win, handle } = await openVmWindow({
       vm,
       profile,
       backend,
@@ -77,7 +77,7 @@ export function create() {
         await saveSnapshot(id, blob);
       },
     });
-    running.set(id, { win });
+    running.set(id, { win, handle });
     await markBooted(id, Date.now());
     const unsub = busOn(TOPIC_BEFORE_CLOSE, (closingWin) => {
       if (closingWin !== win) return;
@@ -136,10 +136,15 @@ export function create() {
     const w = managerWin();
     if (w) hideWindowGroup(w);
   }
-  async function onQuit() {
-    for (const { win } of running.values()) {
+  function onQuit() {
+    // Force-quit / kill path. The registry does NOT await onQuit, so a reliable
+    // (async) snapshot can't be taken here. Normal closes (× / Power Off) snapshot
+    // via each window's TOPIC_BEFORE_CLOSE handler before quit and usually drain
+    // `running`; here we just stop each emulator synchronously so its audio /
+    // timers / wasm don't leak.
+    for (const { handle } of running.values()) {
       try {
-        closeWindow(win);
+        handle?.()?.destroy();
       } catch {}
     }
     running.clear();

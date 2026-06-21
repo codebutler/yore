@@ -112,6 +112,48 @@ export function workingArea() {
   return { top, left, right, bottom, width: right - left, height: bottom - top };
 }
 
+// Half/quarter tiling regions for the maximize-button split-screen menu.
+// Each returns a rect within the working area. Snapped windows store their
+// region in dataset.snapRegion so reapplyMaximized can re-tile them when the
+// working area changes (viewport resize / strut add-remove).
+export const SNAP_REGIONS = [
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
+];
+
+export function snapRectFor(region, wa = workingArea()) {
+  const halfW = wa.width / 2;
+  const halfH = wa.height / 2;
+  const midX = wa.left + halfW;
+  const midY = wa.top + halfH;
+  switch (region) {
+    case "left":
+      return { left: wa.left, top: wa.top, width: halfW, height: wa.height };
+    case "right":
+      return { left: midX, top: wa.top, width: halfW, height: wa.height };
+    case "top":
+      return { left: wa.left, top: wa.top, width: wa.width, height: halfH };
+    case "bottom":
+      return { left: wa.left, top: midY, width: wa.width, height: halfH };
+    case "top-left":
+      return { left: wa.left, top: wa.top, width: halfW, height: halfH };
+    case "top-right":
+      return { left: midX, top: wa.top, width: halfW, height: halfH };
+    case "bottom-left":
+      return { left: wa.left, top: midY, width: halfW, height: halfH };
+    case "bottom-right":
+      return { left: midX, top: midY, width: halfW, height: halfH };
+    default:
+      return null;
+  }
+}
+
 // Chrome change (strut added/removed) re-clamps + re-applies maximized
 // rects. Window viewport-resize is handled by the same path.
 function onChrome() {
@@ -363,7 +405,7 @@ function clampAllWindows() {
   for (const win of /** @type {NodeListOf<HTMLElement>} */ (
     document.querySelectorAll("cb-window:not(.minimized)")
   )) {
-    if (win.classList.contains("maximized")) continue;
+    if (win.classList.contains("maximized") || win.classList.contains("snapped")) continue;
     const L = parseFloat(win.style.left);
     const T = parseFloat(win.style.top);
     if (Number.isNaN(L) || Number.isNaN(T)) continue;
@@ -388,6 +430,17 @@ function reapplyMaximized() {
     win.style.width = wa.width + "px";
     win.style.height = wa.height + "px";
     if (typeof win.applyHeight === "function") win.applyHeight(wa.height);
+  }
+  for (const win of /** @type {NodeListOf<HTMLElement>} */ (
+    document.querySelectorAll("cb-window.snapped:not(.minimized)")
+  )) {
+    const r = snapRectFor(win.dataset.snapRegion || "", wa);
+    if (!r) continue;
+    win.style.left = r.left + "px";
+    win.style.top = r.top + "px";
+    win.style.width = r.width + "px";
+    win.style.height = r.height + "px";
+    if (typeof win.applyHeight === "function") win.applyHeight(r.height);
   }
 }
 

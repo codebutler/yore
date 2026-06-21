@@ -65,6 +65,16 @@
 .px-pause-solid   { --icon: url(../img/icons/hackernoon/solid/pause-solid.svg); }
 .px-stop          { --icon: url(../img/icons/pc/stop.svg); }
 .px-eject         { --icon: url(../img/icons/pc/eject.svg); }
+
+/* Window tiling / split-screen (maximize-button right-click menu) */
+.px-snap-left         { --icon: url(../img/icons/pc/snap-left.svg); }
+.px-snap-right        { --icon: url(../img/icons/pc/snap-right.svg); }
+.px-snap-top          { --icon: url(../img/icons/pc/snap-top.svg); }
+.px-snap-bottom       { --icon: url(../img/icons/pc/snap-bottom.svg); }
+.px-snap-top-left     { --icon: url(../img/icons/pc/snap-top-left.svg); }
+.px-snap-top-right    { --icon: url(../img/icons/pc/snap-top-right.svg); }
+.px-snap-bottom-left  { --icon: url(../img/icons/pc/snap-bottom-left.svg); }
+.px-snap-bottom-right { --icon: url(../img/icons/pc/snap-bottom-right.svg); }
 .px-prev          { --icon: url(../img/icons/pixelarticons/v1/prev.svg); }
 .px-next          { --icon: url(../img/icons/pixelarticons/v1/next.svg); }
 .px-shuffle       { --icon: url(../img/icons/pixelarticons/shuffle.svg); }

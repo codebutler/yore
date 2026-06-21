@@ -342,7 +342,7 @@ export function create() {
         const row = document.createElement("div");
         row.className = "sn-port-row";
         const icon = document.createElement("span");
-        icon.className = "px-icon px-ethernet";
+        icon.className = "px-icon px-server";
         const label = document.createElement("span");
         label.className = "sn-port-label";
         label.textContent = `${p.id}  ${p.mac}`;

@@ -1,0 +1,353 @@
+// @ts-nocheck
+import { test, expect } from "bun:test";
+import {
+  normalizeVerb,
+  normalizeEvent,
+  getVerbDecl,
+  getEventDecl,
+  listOwnedTopics,
+  listEventTopics,
+  listDictionaries,
+  validateArgs,
+  pascalCaseLabel,
+  scriptClassFor,
+  assertNoClassCollisions,
+  synthesizeAppClasses,
+  verbSnippet,
+  eventSnippet,
+  ValidationError,
+} from "./dictionary.js";
+
+// ── Normalisation ───────────────────────────────────────────────────────
+
+test("normalizeVerb expands shorthand string types", () => {
+  const n = normalizeVerb({
+    description: "Send mail",
+    args: { to: "string", subject: { type: "string", optional: true } },
+  });
+  expect(n.args.to).toEqual({ type: "string" });
+  expect(n.args.subject).toEqual({ type: "string", optional: true });
+  expect(n.returns).toEqual({ type: "void" });
+});
+
+test("normalizeEvent defaults topic to appId.eventName", () => {
+  const n = normalizeEvent({ payload: { from: "string" } }, "mail.received");
+  expect(n.topic).toBe("mail.received");
+});
+
+test("getVerbDecl reads from manifest map", () => {
+  const apps = { mail: { verbs: { compose: { args: { to: "string" } } } } };
+  expect(getVerbDecl(apps, "mail", "compose").args.to.type).toBe("string");
+  expect(getVerbDecl(apps, "mail", "nope")).toBeNull();
+  expect(getVerbDecl(apps, "nope", "compose")).toBeNull();
+});
+
+test("getEventDecl returns normalized event with default topic", () => {
+  const apps = { mail: { events: { received: { payload: {} } } } };
+  expect(getEventDecl(apps, "mail", "received").topic).toBe("mail.received");
+});
+
+// ── Topic listing ───────────────────────────────────────────────────────
+
+test("listOwnedTopics collects every event topic across apps", () => {
+  const apps = {
+    mail: { events: { received: { payload: {} }, sent: { payload: {} } } },
+    pager: { events: { signOn: { payload: {}, topic: "pager.signed-on" } } },
+  };
+  const set = listOwnedTopics(apps);
+  expect(set.has("mail.received")).toBe(true);
+  expect(set.has("mail.sent")).toBe(true);
+  expect(set.has("pager.signed-on")).toBe(true);
+  expect(set.size).toBe(3);
+});
+
+test("listEventTopics returns mapping with owner info", () => {
+  const apps = {
+    mail: { events: { received: { payload: { from: "string" } } } },
+  };
+  const map = listEventTopics(apps);
+  expect(map.get("mail.received")?.appId).toBe("mail");
+  expect(map.get("mail.received")?.eventName).toBe("received");
+});
+
+// ── Validation ──────────────────────────────────────────────────────────
+
+test("validateArgs accepts well-typed args", () => {
+  const decl = normalizeVerb({
+    args: { to: "string", subject: "string" },
+  });
+  expect(validateArgs(decl, { to: "x", subject: "y" })).toEqual({
+    to: "x",
+    subject: "y",
+  });
+});
+
+test("validateArgs throws BAD_ARGS on type mismatch", () => {
+  const decl = normalizeVerb({ args: { to: "string" } });
+  try {
+    validateArgs(decl, { to: 42 }, "mail.compose");
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e).toBeInstanceOf(ValidationError);
+    expect(e.code).toBe("BAD_ARGS");
+    expect(e.message).toContain('arg "to"');
+    expect(e.message).toContain("string");
+    expect(e.message).toContain("number");
+  }
+});
+
+test("validateArgs throws BAD_ARGS on missing required arg", () => {
+  const decl = normalizeVerb({ args: { to: "string" } });
+  try {
+    validateArgs(decl, {});
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("BAD_ARGS");
+    expect(e.message).toContain("missing required arg");
+  }
+});
+
+test("validateArgs accepts missing optional args", () => {
+  const decl = normalizeVerb({
+    args: { to: "string", subject: { type: "string", optional: true } },
+  });
+  expect(validateArgs(decl, { to: "x" })).toEqual({ to: "x" });
+});
+
+test("validateArgs applies default values", () => {
+  const decl = normalizeVerb({
+    args: { count: { type: "int", default: 10 } },
+  });
+  expect(validateArgs(decl, {})).toEqual({ count: 10 });
+});
+
+test("validateArgs drops unknown fields silently", () => {
+  const decl = normalizeVerb({ args: { to: "string" } });
+  expect(validateArgs(decl, { to: "x", weirdo: 99 })).toEqual({ to: "x" });
+});
+
+test("validateArgs accepts null args and treats as empty record", () => {
+  const decl = normalizeVerb({
+    args: { foo: { type: "string", optional: true } },
+  });
+  expect(validateArgs(decl, null)).toEqual({});
+});
+
+test("validateArgs accepts integers for int but not floats", () => {
+  const decl = normalizeVerb({ args: { n: "int" } });
+  expect(validateArgs(decl, { n: 5 })).toEqual({ n: 5 });
+  try {
+    validateArgs(decl, { n: 5.5 });
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("BAD_ARGS");
+  }
+});
+
+test("validateArgs list / record / bool / any types", () => {
+  const decl = normalizeVerb({
+    args: {
+      tags: "list",
+      meta: "record",
+      enabled: "bool",
+      whatever: "any",
+    },
+  });
+  expect(
+    validateArgs(decl, {
+      tags: [1, 2],
+      meta: { x: 1 },
+      enabled: true,
+      whatever: "anything",
+    }),
+  ).toEqual({ tags: [1, 2], meta: { x: 1 }, enabled: true, whatever: "anything" });
+});
+
+// ── Class naming ────────────────────────────────────────────────────────
+
+test("pascalCaseLabel strips non-alnum and PascalCases", () => {
+  expect(pascalCaseLabel("Mail")).toBe("Mail");
+  expect(pascalCaseLabel("snake-app")).toBe("SnakeApp");
+  expect(pascalCaseLabel("settings-screensaver")).toBe("SettingsScreensaver");
+  expect(pascalCaseLabel("pager.app")).toBe("PagerApp");
+  expect(pascalCaseLabel("123-foo")).toBe("App123Foo"); // leading digit fallback
+});
+
+test("scriptClassFor honours explicit scriptClass override", () => {
+  const apps = {
+    foo: { label: "Foo", scriptClass: "MyFoo" },
+    bar: { label: "Bar" },
+  };
+  expect(scriptClassFor(apps, "foo")).toBe("MyFoo");
+  expect(scriptClassFor(apps, "bar")).toBe("Bar");
+});
+
+test("assertNoClassCollisions throws clearly on duplicate names", () => {
+  const apps = {
+    one: { label: "Mail", verbs: { x: {} } },
+    two: { label: "Mail", verbs: { y: {} } },
+  };
+  try {
+    assertNoClassCollisions(apps);
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.message).toContain("scriptClass collision");
+    expect(e.message).toContain('"one"');
+    expect(e.message).toContain('"two"');
+    expect(e.message).toContain('"Mail"');
+  }
+});
+
+test("assertNoClassCollisions ignores apps without verbs", () => {
+  const apps = {
+    one: { label: "Mail" }, // no verbs — not synthesized → no collision
+    two: { label: "Mail", verbs: { x: {} } },
+  };
+  expect(() => assertNoClassCollisions(apps)).not.toThrow();
+});
+
+test("scriptClass override resolves an otherwise-colliding pair", () => {
+  const apps = {
+    one: { label: "Settings", verbs: { x: {} }, scriptClass: "SettingsA" },
+    two: { label: "Settings", verbs: { y: {} } },
+  };
+  expect(() => assertNoClassCollisions(apps)).not.toThrow();
+});
+
+// ── Synthesis ───────────────────────────────────────────────────────────
+
+test("synthesizeAppClasses produces one class per app with verbs", () => {
+  const apps = {
+    mail: {
+      label: "Mail",
+      verbs: {
+        compose: { args: { to: "string" } },
+        send: { args: { draftId: "string" } },
+      },
+    },
+    pager: {
+      label: "Pager",
+      verbs: { openIm: { args: { pubkey: "string" } } },
+    },
+    calc: { label: "Calc" }, // no verbs — skipped
+  };
+  const src = synthesizeAppClasses(apps);
+  expect(src).toContain("class Mail {");
+  expect(src).toContain("class Pager {");
+  expect(src).not.toContain("class Calc {");
+  // Three overloads per declared verb (no-arg / args / args+opts)
+  expect(src).toContain(`static compose() { App.tell("mail", "compose") }`);
+  expect(src).toContain(`static compose(args) { App.tell("mail", "compose", args) }`);
+  expect(src).toContain(`static compose(args, opts) { App.tell("mail", "compose", args, opts) }`);
+  expect(src).toContain(`static openIm(args) { App.tell("pager", "openIm", args) }`);
+  // Standard Suite forwarders are also emitted on every synthesized class
+  expect(src).toContain(`static activate() { App.activate("mail") }`);
+  expect(src).toContain(`static quit() { App.quit("pager") }`);
+});
+
+test("synthesizeAppClasses skips Standard Suite proxy when an app declares a same-named verb", () => {
+  const apps = {
+    foo: { label: "Foo", verbs: { launch: { description: "custom launch" } } },
+  };
+  const src = synthesizeAppClasses(apps);
+  // Declared overload IS emitted...
+  expect(src).toContain(`static launch() { App.tell("foo", "launch") }`);
+  expect(src).toContain(`static launch(args) { App.tell("foo", "launch", args) }`);
+  // ...and the App.launch forwarder is NOT, so no duplicate-method compile error.
+  expect(src).not.toContain(`static launch() { App.launch("foo") }`);
+});
+
+test("synthesizeAppClasses honours scriptClass override", () => {
+  const apps = {
+    snakeApp: {
+      label: "Snake",
+      scriptClass: "SnakeWin",
+      verbs: { start: {} },
+    },
+  };
+  const src = synthesizeAppClasses(apps);
+  expect(src).toContain("class SnakeWin {");
+  expect(src).not.toContain("class Snake {");
+});
+
+// ── Discovery / UI helpers ──────────────────────────────────────────────
+
+test("listDictionaries returns sorted entries with verbs + events", () => {
+  const apps = {
+    mail: {
+      label: "Mail",
+      icon: "px-mail",
+      description: "Email client.",
+      verbs: { compose: { args: { to: "string" } } },
+      events: { received: { payload: { from: "string" } } },
+    },
+    apple: { label: "Apple", verbs: { eat: {} } },
+    // Apps without any scriptable surface are omitted entirely.
+    boring: { label: "Boring" },
+  };
+  const list = listDictionaries(apps);
+  expect(list).toHaveLength(2);
+  expect(list[0].label).toBe("Apple"); // sorted alphabetically
+  expect(list[1].label).toBe("Mail");
+  expect(list[1].className).toBe("Mail");
+  expect(list[1].verbs.compose.args.to.type).toBe("string");
+  expect(list[1].events.received.topic).toBe("mail.received");
+});
+
+test("verbSnippet builds a callable with placeholder args", () => {
+  const decl = normalizeVerb({
+    args: { to: "string", subject: "string" },
+  });
+  const { text, cursorOffset } = verbSnippet("Mail", "compose", decl);
+  expect(text).toBe('Mail.compose({"to": "", "subject": ""})');
+  // Cursor lands inside the FIRST "" (between the two quotes)
+  expect(text[cursorOffset - 1]).toBe('"');
+  expect(text[cursorOffset]).toBe('"');
+});
+
+test("verbSnippet for no-arg verbs has null cursor offset", () => {
+  const decl = normalizeVerb({ args: {} });
+  const { text, cursorOffset } = verbSnippet("Finder", "showDesktop", decl);
+  expect(text).toBe("Finder.showDesktop()");
+  expect(cursorOffset).toBeNull();
+});
+
+test("verbSnippet picks the right placeholder for each type", () => {
+  const decl = normalizeVerb({
+    args: { n: "int", flag: "bool", items: "list", meta: "record" },
+  });
+  const { text } = verbSnippet("X", "doit", decl);
+  expect(text).toContain(`"n": 0`);
+  expect(text).toContain(`"flag": false`);
+  expect(text).toContain(`"items": []`);
+  expect(text).toContain(`"meta": {}`);
+});
+
+test("eventSnippet builds a Bus.on with handler stub", () => {
+  const decl = normalizeEvent({ payload: { from: "string", subject: "string" } }, "mail.received");
+  const { text, cursorOffset } = eventSnippet("mail.received", decl);
+  expect(text).toContain(`Bus.on("mail.received"`);
+  expect(text).toContain(`|e|`);
+  // First payload key gets sampled into the handler body
+  expect(text).toContain(`e["from"]`);
+  expect(cursorOffset).toBeGreaterThan(0);
+});
+
+test("eventSnippet handles empty payload shape", () => {
+  const decl = normalizeEvent({ payload: {} }, "x.y");
+  const { text } = eventSnippet("x.y", decl);
+  expect(text).toContain("System.print(e)");
+});
+
+test("synthesizeAppClasses propagates collision error", () => {
+  const apps = {
+    a: { label: "Foo", verbs: { x: {} } },
+    b: { label: "Foo", verbs: { y: {} } },
+  };
+  try {
+    synthesizeAppClasses(apps);
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.message).toContain("scriptClass collision");
+  }
+});

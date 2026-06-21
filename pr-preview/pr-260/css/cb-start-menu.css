@@ -1,0 +1,303 @@
+/* Start menu — anchored above the start button. Matches the CRT chrome
+   aesthetic: VT323, accent borders, scanline texture, no Win95 bevels. */
+
+cb-start-menu, .cb-start-menu {
+  display: flex;
+  flex-direction: row;
+  position: fixed;
+  z-index: var(--z-modal);
+  min-width: 224px;
+  max-width: 304px;
+  max-height: 70vh;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.6);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  color: rgb(var(--c-fg) / 0.9);
+  /* Slide up from fully behind the taskbar — no fade. The taskbar's
+     higher z-index covers the menu while it travels, so the menu
+     visibly emerges from above the start button. */
+  transform: translateY(100%);
+  transition: transform 180ms ease-out;
+}
+cb-start-menu.open, .cb-start-menu.open {
+  transform: translateY(0);
+}
+cb-start-menu.closing, .cb-start-menu.closing {
+  transform: translateY(100%);
+}
+
+/* Win2k-style sidebar — vertical strip, brand text rotated -90° so it
+   reads bottom-to-top. The rotated span keeps its natural horizontal
+   layout box; flex centers it inside the narrow strip and the parent's
+   overflow:hidden clips the long sides of the rotated bounding box. */
+.cb-start-sidebar {
+  flex: 0 0 24px;
+  align-self: stretch;
+  background: var(--bg-window);
+  border-right: 1px solid rgb(var(--c-accent) / 0.35);
+  position: relative;
+  overflow: hidden;
+}
+.cb-start-sidebar-text {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  /* Pivot around the unrotated bottom-left corner so the rotated text's
+     bottom edge ends up at `bottom: 12px`. translateX nudges right by
+     ~half a line-height to keep the rotated strip horizontally centered
+     in the 24px sidebar (which is otherwise off-center because the
+     rotation extends only to the LEFT of the pivot). */
+  transform-origin: left bottom;
+  transform: translateX(0.6em) rotate(-90deg);
+  white-space: nowrap;
+  font-family: 'VT323', monospace;
+  font-size: 18px;
+  letter-spacing: 0.18em;
+  color: rgb(var(--c-accent) / 0.9);
+}
+
+.cb-start-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
+  );
+}
+
+.cb-start-separator {
+  height: 1px;
+  background: rgb(var(--c-accent) / 0.35);
+}
+
+.cb-start-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
+  cursor: var(--cursor-pointer);
+  /* Match the icon's 16px box so flex centers them on the same axis.
+     VT323's glyph sits high in a larger line-box, which made the text
+     read as offset upward against the icon. */
+  line-height: 16px;
+  /* Single source of truth for label + icon color (px-icon paints with
+     currentColor). Same tone as cb-context-menu-item. */
+  color: rgb(var(--c-fg) / 0.85);
+}
+.cb-start-item:hover,
+.cb-start-item.is-highlighted {
+  background: rgb(var(--c-accent) / 0.10);
+}
+.cb-start-empty {
+  cursor: var(--cursor-default);
+  opacity: 0.5;
+  font-style: italic;
+}
+.cb-start-empty:hover {
+  background: none;
+  color: inherit;
+}
+/* Structural rules come from .cb-glyph in base.css — only size vars
+   are tuned here. Tight 16px box for menu rows; smaller overlay. */
+.cb-start-icon {
+  --cb-glyph-size: 16px;
+  --cb-glyph-icon: 16px;
+  --cb-glyph-overlay: 9px;
+  --cb-glyph-overlay-offset: -3px;
+  /* Alias/shared corner mark — proportionally smaller than at desktop/
+     Filer size so it doesn't eat half of a 16px icon. Content size 6
+     + 1px border each side = 8px visual (~50% of the icon). */
+  --cb-glyph-badge: 6px;
+  --cb-glyph-accent: 1;
+}
+.cb-start-item .cb-start-label {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* The bare `.cb-start-label` rule in cb-taskbar.css paints the start
+     BUTTON's command glyph with c-accent. Menu items reuse the same
+     class name, so without this more-specific override the labels here
+     would render in accent instead of c-fg. Keep this rule in lockstep
+     with `.cb-start-item`'s color (icon inherits via currentColor). */
+  color: rgb(var(--c-fg) / 0.85);
+}
+.cb-start-arrow {
+  flex: 0 0 auto;
+  color: rgb(var(--c-fg) / 0.55);
+  font-size: 11px;
+}
+
+.cb-start-submenu {
+  /* Mounted on document.body so position:fixed escapes the parent's
+     transform clip — JS places left/top. */
+  display: block;
+  position: fixed;
+  z-index: calc(var(--z-modal) + 1);
+  min-width: 180px;
+  max-width: 240px;
+  max-height: 70vh;
+  overflow-y: auto;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.6);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  color: rgb(var(--c-fg) / 0.9);
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
+  );
+  /* Slide-in from the left edge of the parent menu. */
+  transform-origin: left top;
+  transform: translateX(-8px);
+  opacity: 0;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+.cb-start-submenu.open  { transform: translateX(0);    opacity: 1; }
+.cb-start-submenu.closing { transform: translateX(-6px); opacity: 0; }
+
+/* Taskbar docking — slide the menu out from behind whichever edge the
+   bar is on. JS sets the anchor (left/right/top/bottom); these rules just
+   pick the matching slide-in transform. Bottom is the base rule above. */
+html[data-taskbar-edge="top"] cb-start-menu,
+html[data-taskbar-edge="top"] .cb-start-menu { transform: translateY(-100%); }
+html[data-taskbar-edge="top"] cb-start-menu.open,
+html[data-taskbar-edge="top"] .cb-start-menu.open { transform: translateY(0); }
+html[data-taskbar-edge="top"] cb-start-menu.closing,
+html[data-taskbar-edge="top"] .cb-start-menu.closing { transform: translateY(-100%); }
+
+html[data-taskbar-edge="left"] cb-start-menu,
+html[data-taskbar-edge="left"] .cb-start-menu { transform: translateX(-100%); }
+html[data-taskbar-edge="left"] cb-start-menu.open,
+html[data-taskbar-edge="left"] .cb-start-menu.open { transform: translateX(0); }
+html[data-taskbar-edge="left"] cb-start-menu.closing,
+html[data-taskbar-edge="left"] .cb-start-menu.closing { transform: translateX(-100%); }
+
+html[data-taskbar-edge="right"] cb-start-menu,
+html[data-taskbar-edge="right"] .cb-start-menu { transform: translateX(100%); }
+html[data-taskbar-edge="right"] cb-start-menu.open,
+html[data-taskbar-edge="right"] .cb-start-menu.open { transform: translateX(0); }
+html[data-taskbar-edge="right"] cb-start-menu.closing,
+html[data-taskbar-edge="right"] .cb-start-menu.closing { transform: translateX(100%); }
+
+/* Mobile: full-screen overlay. */
+@media (max-width: 640px) {
+  cb-start-menu, .cb-start-menu {
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 28px !important;
+    max-width: 100vw;
+    max-height: calc(100vh - 28px);
+  }
+  .cb-start-submenu {
+    left: 0 !important;
+    right: 0 !important;
+    top: auto !important;
+    bottom: 0 !important;
+    max-width: 100vw;
+  }
+}
+
+/* Mobile (touch): taskbar lives at the top, so the menu drops downward.
+   Reverse the slide direction so it emerges from behind the bar above.
+   Always fills the viewport below the bar — every level (root + every
+   submenu) covers the same full-screen rectangle. */
+html.mobile cb-start-menu, html.mobile .cb-start-menu {
+  transform: translateY(-100%);
+  top: calc(40px + env(safe-area-inset-top)) !important;
+  bottom: 0 !important;
+  height: auto;
+  max-height: none;
+}
+html.mobile cb-start-menu.open, html.mobile .cb-start-menu.open {
+  transform: translateY(0);
+}
+html.mobile cb-start-menu.closing, html.mobile .cb-start-menu.closing {
+  transform: translateY(-100%);
+}
+
+/* Mobile submenu: drill-down replacement instead of a pop-out flyout.
+   Slides in from the right and fills the same full-screen rectangle as
+   the root menu, so each level completely covers the previous. A back
+   row prepended by start-menu.js handles the pop. */
+html.mobile .cb-start-submenu {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  top: calc(40px + env(safe-area-inset-top)) !important;
+  bottom: 0 !important;
+  width: 100vw;
+  min-width: 0;
+  max-width: 100vw;
+  height: auto;
+  max-height: none;
+  transform: translateX(100%);
+  transition: transform 180ms ease-out, opacity 0s;
+  opacity: 1;
+}
+html.mobile .cb-start-submenu.open { transform: translateX(0); }
+html.mobile .cb-start-submenu.closing { transform: translateX(100%); opacity: 1; }
+
+/* Bigger row targets in every start-menu list on mobile. */
+html.mobile .cb-start-item {
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 17px;
+  gap: 12px;
+}
+html.mobile .cb-start-icon { --cb-glyph-size: 22px; --cb-glyph-icon: 22px; }
+html.mobile .cb-start-arrow { font-size: 18px; }
+/* VT323's glyph metrics leave the text sitting high in its line-box;
+   flex centering aligns it to the row's vertical midpoint. */
+html.mobile .cb-start-label {
+  display: flex;
+  align-items: center;
+}
+
+/* Back row at the top of each mobile submenu — prepended by start-menu.js.
+   Sticky so it stays pinned while the list scrolls. Opaque background
+   (matches the menu chrome) so rows scrolling beneath don't show through. */
+.cb-start-back {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  min-height: 44px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+  background: var(--bg-window);
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.05) 1px, rgb(var(--c-accent) / 0.05) 2px
+  );
+  color: rgb(var(--c-accent) / 0.95);
+  cursor: var(--cursor-pointer);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.cb-start-back::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  margin-right: 4px;
+}
+.cb-start-back:active {
+  background: rgb(var(--c-accent) / 0.18);
+}

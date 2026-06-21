@@ -1,0 +1,43 @@
+<template id="tpl-cards">
+  <div class="cards-body">
+    <cb-toolbar class="cards-toolbar">
+      <cb-tool-button act="prev" title="Previous card"><span class="px-icon px-chevron-left"></span></cb-tool-button>
+      <cb-tool-button act="next" title="Next card"><span class="px-icon px-chevron-right"></span></cb-tool-button>
+      <input class="cb-input-flat cards-jump" type="text" maxlength="1"
+             placeholder="Jump to letter…" spellcheck="false" autocomplete="off" />
+      <span class="spacer"></span>
+      <cb-tool-button act="add">Add Card</cb-tool-button>
+      <cb-tool-button act="delete">Delete Card</cb-tool-button>
+    </cb-toolbar>
+    <div class="cb-split cards-split">
+      <ul class="cb-split-left cards-list" tabindex="-1"></ul>
+      <div class="cb-split-right cards-editor">
+        <div class="cards-card">
+          <div class="cards-title-row">
+            <span class="cards-online-dot" data-online="0" title="offline"></span>
+            <input class="cards-title" type="text" spellcheck="false"
+                   placeholder="Title" />
+          </div>
+          <div class="cards-link-row">
+            <label class="cards-link-label">Pager</label>
+            <input class="cards-link cards-link-buddies" type="text" spellcheck="false"
+                   autocomplete="off" placeholder="64 hex characters" />
+          </div>
+          <div class="cards-link-row">
+            <label class="cards-link-label">Mail</label>
+            <input class="cards-link cards-link-mail" type="text" spellcheck="false"
+                   autocomplete="off" placeholder="64 hex characters" />
+          </div>
+          <textarea class="cards-text" spellcheck="false"
+                    placeholder="Notes…"></textarea>
+          <div class="cb-actions cards-actions">
+            <button class="cards-action cards-action-mail"    type="button" disabled>Send Mail</button>
+            <button class="cards-action cards-action-chat"    type="button" disabled>Open Chat</button>
+            <button class="cards-action cards-action-copy-b"  type="button" disabled>Copy Pager</button>
+            <button class="cards-action cards-action-copy-m"  type="button" disabled>Copy Mail</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

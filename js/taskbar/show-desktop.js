@@ -15,6 +15,7 @@ const FLOAT_MS = 300;
 const PEEK = 28;
 
 let snapshot = null; // Array<{ win, left, top }> or null when not floated
+let guards = []; // Array<{ win, handler }> — capture-phase click interceptors
 
 // Stickies live on the desktop conceptually — they aren't windowed apps the
 // user wants to clear out of the way. Skip them so a Show Desktop click
@@ -73,10 +74,33 @@ function floatToEdges() {
     else if (min === dTop) top = wa.top - rect.height + PEEK;
     else top = wa.bottom - PEEK;
     moveWindow(win, left, top);
+    armRestoreGuard(win);
   }
 }
 
+// While floated, a pointerdown on any window restores all of them and is
+// swallowed — the click must NOT reach the window's own controls (focus,
+// drag, buttons). Capture phase + stopImmediatePropagation beats every
+// handler inside the window (including shadow-DOM body content).
+function armRestoreGuard(win) {
+  const handler = (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    restoreSnapshot();
+  };
+  win.addEventListener("pointerdown", handler, { capture: true });
+  guards.push({ win, handler });
+}
+
+function disarmRestoreGuards() {
+  for (const { win, handler } of guards) {
+    win.removeEventListener("pointerdown", handler, { capture: true });
+  }
+  guards = [];
+}
+
 function restoreSnapshot() {
+  disarmRestoreGuards();
   const list = snapshot;
   snapshot = null;
   if (!list) return;

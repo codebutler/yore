@@ -167,13 +167,22 @@ Per-script key/value store backed by one localStorage blob per script
 Intervals are clamped to a 50 ms floor and a script may hold at most 25 timers
 at once; all of a script's timers are cleared when it's disabled/reloaded/quit.
 
-### Deferred to v2
+### Topic, DMs, transform, query, crypto (v2, shipped)
 
-- `Chat.topic` / `Chat.setTopic` — needs prelude wiring; the underlying room API exists.
-- `Chat.on("private", fn)` — DM events.
-- `Chat.transform(fn)` — rewrite outgoing message text (autocorrect, link expander).
-- `Chat.query(nick)` — open an IM window.
-- `Sys.sha256(s)` / `Sys.hmac(key, s)` — WebCrypto-backed hashes.
+| Surface | Description |
+|---|---|
+| `Chat.topic` | Topic of the current channel (or `null`). |
+| `Chat.setTopic(text)` | Set the current channel's topic (owner/op only). |
+| `Chat.on("private", fn)` | A direct message (IM) arrived. `Chat.nick`/`Chat.text` carry the sender + body; `Chat.buddy` is the sender's stable pubkey. `Chat.chan` is empty. |
+| `Chat.buddy` | Sender pubkey inside a `private` handler. |
+| `Chat.query(nick)` | Open an IM window with the peer whose screen name matches `nick`. |
+| `Chat.transform(fn)` | Rewrite the local user's outgoing text. `fn` receives the text and returns the replacement; returning `null` cancels the send (mIRC `/halt`). Transforms from all scripts chain in load order. Applies only to user-typed, non-alias sends — never to `Chat.msg` from scripts. |
+| `Sys.sha256(s)` | Hex SHA-256 of `s`. |
+| `Sys.hmac(key, msg)` | Hex HMAC-SHA-256 of `msg` under `key`. |
+
+### Actions (v2, shipped)
+
+`/me <text>` in the composer (or `Chat.action(chan, text)` from a script) sends an action: a normal message carrying `body.action: true`. Receivers render it as "* name text" and fire `Chat.on("action")` instead of `text`. This completes the v2 roadmap.
 
 ## 5. Bridge design
 
@@ -195,8 +204,10 @@ Events that fire today:
 | `join` | `rooms.js` presence | Peer joins. **Does not fire for own joins.** |
 | `part` | same | Peer leaves. **Does not fire for own.** |
 | `input` | composer send hook (`emitInput`) | Local user sent a line. Fires **before** the message goes out, alias lines included. *(v2, shipped.)* |
+| `action` | `rooms.js` message handler | Peer sent a `/me` action (`body.action` flag). **Does not fire for own.** *(v2, shipped.)* |
+| `private` | `index.js` `recvIm` | A direct message arrived. `Chat.buddy` is the sender pubkey, `Chat.chan` is empty. *(v2, shipped.)* |
 
-`action` (peer `/me`) is not yet a distinct event — actions currently arrive as ordinary `text`. Still deferred.
+Actions ride the normal message wire with a `body.action: true` flag, sent via the composer's `/me <text>` command or a script's `Chat.action`; receivers render them as "* name text" and fire `action` instead of `text`.
 
 Default "don't fire for own" matches mIRC convention and prevents the trivial echo loop (`Chat.on("text") { Chat.msg(Chat.chan, Chat.text) }`).
 

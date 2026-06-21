@@ -36,6 +36,33 @@ class Chat {
     }
   }
 
+  // Rewrite the local user's outgoing text before it's sent. The block
+  // receives the current text and returns the replacement; returning null
+  // cancels the send (mIRC /halt). Transforms from all scripts chain in
+  // load order. Does NOT apply to alias output or Chat.msg from scripts.
+  static transform(fn) {
+    if (__x == null) __x = []
+    __x.add(fn)
+    Host.callJSON("chat.registerTransform")
+  }
+  static runTransform_(payloadJson) {
+    var p = JSON.parse(payloadJson)
+    __tx = p
+    var t = p["text"]
+    if (__x != null) {
+      for (fn in __x) {
+        if (t == null) break
+        t = fn.call(t)
+      }
+    }
+    __tx = null
+    Host.callJSON("chat.transformResult", {"text": t})
+  }
+
+  static topic { Host.callJSON("chat.topic", Chat.chan) }
+  static setTopic(text) { Host.callJSON("chat.setTopic", {"chan": Chat.chan, "text": text}) }
+  static query(nick) { Host.callJSON("chat.query", nick) }
+
   static alias(name, fn) {
     if (__a == null) __a = {}
     __a[name] = fn
@@ -46,10 +73,16 @@ class Chat {
   static chan {
     if (__e != null) return __e["chan"]
     if (__alias != null) return __alias["chan"]
+    if (__tx != null) return __tx["chan"]
     return ""
   }
   static nick { __e == null ? "" : __e["nick"] }
   static text { __e == null ? "" : __e["text"] }
+  static buddy {
+    if (__e == null) return ""
+    var b = __e["buddy"]
+    return b == null ? "" : b
+  }
   static arg(i) {
     if (__alias == null) return ""
     var args = __alias["args"]
@@ -76,6 +109,9 @@ class Sys {
   static now { Host.callJSON("sys.now") }
   static time { Host.callJSON("sys.time") }
   static date { Host.callJSON("sys.date") }
+
+  static sha256(s) { Host.callJSON("sys.sha256", s) }
+  static hmac(key, msg) { Host.callJSON("sys.hmac", {"key": key, "msg": msg}) }
 
   // Timers. timer() fires once after ms; repeat() fires every ms until
   // cancel(id). The block is stashed class-side and the host re-enters via

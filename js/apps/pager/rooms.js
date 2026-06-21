@@ -78,7 +78,7 @@ function busEventFor(slug, event, data) {
     // trivially infinite-loop on itself. Matches mIRC convention.
     if (data?.fromSelf) return null;
     return {
-      topic: "pager.text",
+      topic: data?.body?.action ? "pager.action" : "pager.text",
       payload: { chan: slug, nick: data?.screenName ?? "", text: data?.body?.text ?? "" },
     };
   }
@@ -481,6 +481,7 @@ export async function sendChatMessage(slug, text, style = {}) {
   if (!state) return;
   const id = currentIdentity();
   const body = { text };
+  if (style.action) body.action = true;
   if (style.bold) body.style = { ...body.style, bold: true };
   if (style.italic) body.style = { ...body.style, italic: true };
   if (style.underline) body.style = { ...body.style, underline: true };

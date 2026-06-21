@@ -8,6 +8,11 @@ const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage();
 page.on("console", (m) => console.log("[page]", m.text()));
 await page.goto(`http://localhost:${PORT}/?user=Tester`);
+// Wait for the app boot sequence (which includes vfs.init) to settle
+// before exercising VFS-backed modules. Store tests use their own IDB
+// and don't need this; the follows tests write via the VFS path layer
+// which requires /Home/Library to already exist.
+await page.waitForLoadState("networkidle");
 
 const ok = await page.evaluate(async () => {
   const s = await import("/js/chirp/store.js");
@@ -25,5 +30,19 @@ const ok = await page.evaluate(async () => {
   return true;
 });
 console.log("store verify:", ok ? "PASS" : "FAIL");
-await browser.close();
 if (!ok) process.exit(1);
+
+const okFollows = await page.evaluate(async () => {
+  const L = await import("/js/chirp/lists.js");
+  await L.follow("pubA", "Alice");
+  await L.follow("pubA", "Alice"); // idempotent
+  await L.follow("pubB", "Bob");
+  if (!(await L.isFollowing("pubA"))) throw new Error("isFollowing A failed");
+  await L.unfollow("pubA");
+  const f = await L.getFollows();
+  if (f.length !== 1 || f[0].pubkey !== "pubB") throw new Error("follows wrong");
+  return true;
+});
+console.log("lists verify:", okFollows ? "PASS" : "FAIL");
+await browser.close();
+if (!okFollows) process.exit(1);

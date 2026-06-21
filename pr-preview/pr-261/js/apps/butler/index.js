@@ -176,7 +176,6 @@ export function create() {
         label: /** @type {HTMLElement}         */ (root.querySelector("#butler-state-label")),
         reply: /** @type {HTMLElement}         */ (root.querySelector("#butler-reply")),
         input: /** @type {HTMLTextAreaElement} */ (root.querySelector("#butler-input")),
-        thought: /** @type {HTMLElement}        */ (root.querySelector("#butler-thought")),
       },
       speaking: false,
     };
@@ -187,9 +186,9 @@ export function create() {
     // and the LLM (tell_app) can drive Butler like a classic MS Agent.
     state.agent = createAgent({
       face: state.els.char.parentElement,
-      bubble: state.els.thought,
       getWindow: () => butlerWin(),
       speak: (text) => revealAndSpeak(text),
+      think: (text) => renderThought(text),
       stopSpeak: stopSpeaking,
     });
 
@@ -380,6 +379,21 @@ export function create() {
       segments.push({ node, originalStart: last, originalEnd: text.length });
     }
     return segments;
+  }
+
+  // Think — render a silent line into the reply area, styled as a muted
+  // italic "thought" (distinct from a spoken reply). No audio. Used by the
+  // MS Agent `think` verb.
+  function renderThought(text) {
+    const reply = state?.els?.reply;
+    if (!reply) return;
+    stopSpeaking();
+    reply.textContent = "";
+    const em = document.createElement("em");
+    em.className = "butler-thought";
+    em.textContent = String(text ?? "");
+    reply.appendChild(em);
+    scrollReplyToBottom();
   }
 
   // Renders the formatted reply (so <em> wrappers are in place from the

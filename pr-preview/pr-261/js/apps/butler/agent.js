@@ -14,6 +14,12 @@
 //   Show() / Hide()   — appear / depart  (handled by the app shell)
 //   Stop()            — cancel queued + in-flight requests
 //
+// Note on Think: the real MS Agent drew a cartoon thought balloon. In
+// Butler's small PlainTalk-style window that reads as out of place, so
+// Think instead writes a silent (no-audio) line into the reply area — the
+// same surface Speak uses. The distinction MS Agent cared about (Speak =
+// text + voice, Think = text only) is preserved; the balloon chrome isn't.
+//
 // MS Agent processed all animation requests ASYNCHRONOUSLY through a
 // per-character queue (see "Animating a Character" on Microsoft Learn:
 // https://learn.microsoft.com/en-us/windows/win32/lwef/animating-a-character
@@ -243,26 +249,20 @@ export function durationForSpeed(speed) {
  *
  * @param {{
  *   face: HTMLElement,            // sprite + mouth wrapper (animated)
- *   bubble: HTMLElement,          // thought balloon element
  *   getWindow: () => HTMLElement|null,
  *   speak: (text: string) => Promise<any>,   // Butler's revealAndSpeak
+ *   think: (text: string) => void,           // render a silent line into the reply
  *   stopSpeak: () => void,
- *   onState?: (label: string|null) => void,  // optional status hook
  * }} deps
  */
 export function createAgent(deps) {
-  const { face, bubble, getWindow, speak, stopSpeak, onState } = deps;
+  const { face, getWindow, speak, think: renderThought, stopSpeak } = deps;
 
   /** @type {Promise<any>} */
   let chain = Promise.resolve();
   // Cleanup for the currently-playing gesture (class removal + timer), so
   // Stop() can cut it short.
   let cancelCurrent = null;
-  let bubbleTimer = 0;
-
-  function setState(label) {
-    onState?.(label ?? null);
-  }
 
   // Enqueue work onto the single request queue. Each returns a promise that
   // resolves when its turn completes (MS Agent's async request model).
@@ -303,13 +303,6 @@ export function createAgent(deps) {
     });
   }
 
-  function clearBubble() {
-    clearTimeout(bubbleTimer);
-    bubbleTimer = 0;
-    bubble.classList.remove("is-shown");
-    bubble.textContent = "";
-  }
-
   // ── Public verbs ──────────────────────────────────────────────────────
 
   function play(animation) {
@@ -317,26 +310,15 @@ export function createAgent(deps) {
     return enqueue(() => playGesture(category));
   }
 
+  // Think — render a silent line of text into the reply area, paired with a
+  // brief "Think" pose. No audio (that's what Speak is for).
   function think(text) {
     const msg = String(text ?? "");
-    return enqueue(
-      () =>
-        new Promise((resolve) => {
-          clearBubble();
-          bubble.textContent = msg;
-          bubble.classList.add("is-shown");
-          setState("Thinking");
-          // Thought balloons linger ~ proportional to text length, then
-          // auto-dismiss (MS Agent kept them until the next request; we add
-          // a cap so a forgotten balloon doesn't stick forever).
-          const hold = Math.min(8000, 1500 + msg.length * 60);
-          bubbleTimer = window.setTimeout(() => {
-            clearBubble();
-            setState(null);
-            resolve();
-          }, hold);
-        }),
-    );
+    return enqueue(() => {
+      renderThought(msg);
+      playGesture("think");
+      return Promise.resolve();
+    });
   }
 
   function speakText(text) {
@@ -345,7 +327,6 @@ export function createAgent(deps) {
     // Play a small "announce" gesture as speech begins, then let Butler's
     // voice pipeline (TTS + mouth waveform) carry the utterance.
     return enqueue(async () => {
-      clearBubble();
       playGesture("announce");
       await speak(msg);
     });
@@ -400,10 +381,8 @@ export function createAgent(deps) {
   function stop() {
     chain = Promise.resolve();
     if (cancelCurrent) cancelCurrent();
-    clearBubble();
     stopSpeak();
-    setState(null);
   }
 
-  return { play, speak: speakText, think, moveTo, gestureAt, stop, clearBubble };
+  return { play, speak: speakText, think, moveTo, gestureAt, stop };
 }

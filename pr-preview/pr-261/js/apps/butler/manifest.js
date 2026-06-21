@@ -34,8 +34,9 @@ export const manifest = {
     },
     think: {
       description:
-        "Show text in a thought balloon above the character (no audio), " +
-        "the way a Microsoft Agent character 'thinks'.",
+        "Write a silent line of text into Butler's reply area (no audio), " +
+        "the way a Microsoft Agent character 'thinks' — as opposed to speak, " +
+        "which voices it.",
       args: { text: "string" },
       returns: { type: "void" },
     },

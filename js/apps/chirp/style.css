@@ -51,3 +51,6 @@
 }
 .chirp-repost-head { opacity: 0.6; font-size: 0.9em; }
 .chirp-repost-head .px-icon { width: 14px; height: 14px; }
+/* Linkified tokens */
+.chirp-link { color: rgb(var(--c-accent) / 1); cursor: var(--cursor-pointer); }
+.chirp-link:hover { text-decoration: underline; }

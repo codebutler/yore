@@ -17,6 +17,8 @@ import {
   like as netLike,
   reply as netReply,
   repost as netRepost,
+  resolveMention,
+  getRoster,
 } from "../../chirp/net.js";
 import { promptDialog } from "../../dialog.js";
 import { likesFor, likedBy, repostsFor, repliesTo } from "../../chirp/interactions.js";
@@ -35,6 +37,47 @@ import { networkState } from "../../network/index.js";
 
 const APP_ID = "chirp";
 
+// ---------------------------------------------------------------------------
+// Linkify helper — token regex at module level (stateless, reusable).
+// The actual linkifyInto function is defined inside create() so it can
+// close over openProfile. See below.
+// ---------------------------------------------------------------------------
+const TOKEN_RE = /(^|[^\w])([@#])([A-Za-z0-9_]{1,32})/g;
+
+// ---------------------------------------------------------------------------
+// Mention-autocomplete popover — body-mounted floater. CSS adopted globally
+// once at module load (the documented floater exception, like Buzz's popover).
+// ---------------------------------------------------------------------------
+const POPOVER_CSS = `
+.chirp-mention-pop {
+  position: absolute;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-fg) / 0.25);
+  z-index: 10001;
+  min-width: 160px;
+  max-width: 260px;
+  box-shadow: 2px 2px 6px rgb(0 0 0 / 0.3);
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+}
+.chirp-mention-pop-item {
+  padding: 4px 8px;
+  cursor: var(--cursor-pointer);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgb(var(--c-fg) / 1);
+}
+.chirp-mention-pop-item:hover,
+.chirp-mention-pop-item.is-selected {
+  background: rgb(var(--c-accent) / 0.18);
+  color: rgb(var(--c-accent) / 1);
+}
+`;
+const popoverSheet = new CSSStyleSheet();
+popoverSheet.replaceSync(POPOVER_CSS);
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, popoverSheet];
+
 export function create() {
   let win = null;
   let root = null;
@@ -49,7 +92,192 @@ export function create() {
 
   const cleanups = [];
 
+  // -------------------------------------------------------------------
+  // Mention-autocomplete state (one shared popover, body-mounted floater)
+  // -------------------------------------------------------------------
+  let popoverEl = null;
+  let popoverItems = [];
+  let popoverIndex = -1;
+  let popoverTA = null; // textarea the popover is currently serving
+
+  function destroyPopover() {
+    if (popoverEl) {
+      popoverEl.remove();
+      popoverEl = null;
+    }
+    popoverItems = [];
+    popoverIndex = -1;
+    popoverTA = null;
+  }
+
+  function renderPopover(candidates, ta) {
+    if (!candidates.length) {
+      destroyPopover();
+      return;
+    }
+    popoverTA = ta;
+    if (!popoverEl) {
+      popoverEl = document.createElement("div");
+      popoverEl.className = "chirp-mention-pop";
+      document.body.appendChild(popoverEl);
+    }
+    popoverEl.textContent = "";
+    popoverItems = candidates;
+    popoverIndex = -1;
+    for (let i = 0; i < candidates.length; i++) {
+      const item = document.createElement("div");
+      item.className = "chirp-mention-pop-item";
+      item.textContent = "@" + candidates[i];
+      item.addEventListener("mousedown", (e) => {
+        e.preventDefault(); // don't blur the textarea
+        acceptCandidate(candidates[i]);
+      });
+      popoverEl.appendChild(item);
+    }
+    // Position below the textarea
+    const rect = ta.getBoundingClientRect();
+    popoverEl.style.left = rect.left + "px";
+    popoverEl.style.top = rect.bottom + 4 + "px";
+  }
+
+  function highlightPopoverItem(idx) {
+    const items = popoverEl ? popoverEl.querySelectorAll(".chirp-mention-pop-item") : [];
+    for (let i = 0; i < items.length; i++) {
+      items[i].classList.toggle("is-selected", i === idx);
+    }
+  }
+
+  function acceptCandidate(name) {
+    if (!popoverTA) return;
+    const ta = popoverTA;
+    const before = ta.value.slice(0, ta.selectionStart);
+    const after = ta.value.slice(ta.selectionStart);
+    const replaced = before.replace(/@([A-Za-z0-9_]*)$/, "@" + name + " ");
+    ta.value = replaced + after;
+    // Put caret right after inserted text
+    const pos = replaced.length;
+    ta.setSelectionRange(pos, pos);
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    destroyPopover();
+    ta.focus();
+  }
+
+  function getPopoverCandidates(fragment) {
+    const frag = fragment.toLowerCase();
+    const seen = new Set();
+    const names = [];
+    // Live roster: online peers (getRoster from net.js)
+    for (const r of getRoster()) {
+      const sn = (r.screenName || "").trim();
+      if (sn && sn.toLowerCase().startsWith(frag) && !seen.has(sn.toLowerCase())) {
+        seen.add(sn.toLowerCase());
+        names.push(sn);
+      }
+    }
+    // Cached follows: people we follow even when offline (followsRef updated on TOPIC_FOLLOWS_CHANGED)
+    for (const f of followsRef) {
+      const sn = (f.screenName || "").trim();
+      if (sn && sn.toLowerCase().startsWith(frag) && !seen.has(sn.toLowerCase())) {
+        seen.add(sn.toLowerCase());
+        names.push(sn);
+      }
+    }
+    return names.slice(0, 6);
+  }
+
+  function attachAutocomplete(ta) {
+    function onInput() {
+      const before = ta.value.slice(0, ta.selectionStart);
+      const m = /@([A-Za-z0-9_]*)$/.exec(before);
+      if (m) {
+        const candidates = getPopoverCandidates(m[1]);
+        renderPopover(candidates, ta);
+      } else {
+        destroyPopover();
+      }
+    }
+
+    function onKeydown(e) {
+      if (!popoverEl) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        popoverIndex = Math.min(popoverIndex + 1, popoverItems.length - 1);
+        highlightPopoverItem(popoverIndex);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        popoverIndex = Math.max(popoverIndex - 1, 0);
+        highlightPopoverItem(popoverIndex);
+      } else if (e.key === "Enter" && popoverIndex >= 0) {
+        e.preventDefault();
+        acceptCandidate(popoverItems[popoverIndex]);
+      } else if (e.key === "Escape") {
+        destroyPopover();
+      }
+    }
+
+    function onBlur() {
+      // Small delay so mousedown on a popover item fires first
+      setTimeout(() => {
+        if (popoverTA === ta) destroyPopover();
+      }, 150);
+    }
+
+    ta.addEventListener("input", onInput);
+    ta.addEventListener("keydown", onKeydown);
+    ta.addEventListener("blur", onBlur);
+
+    return () => {
+      ta.removeEventListener("input", onInput);
+      ta.removeEventListener("keydown", onKeydown);
+      ta.removeEventListener("blur", onBlur);
+      if (popoverTA === ta) destroyPopover();
+    };
+  }
+
+  // -------------------------------------------------------------------
+  // Linkify — converts text into DOM nodes with styled mention/hashtag spans.
+  // Defined inside create() to close over openProfile (defined further below).
+  // NEVER uses innerHTML with user content.
+  // -------------------------------------------------------------------
+  /** @param {HTMLElement} container @param {string} str */
+  function linkifyInto(container, str) {
+    if (!str) return;
+    TOKEN_RE.lastIndex = 0;
+    let last = 0;
+    let m;
+    while ((m = TOKEN_RE.exec(str)) !== null) {
+      const pre = m[1]; // prefix char (non-word) or ""
+      const sigil = m[2]; // @ or #
+      const word = m[3];
+      const matchStart = m.index + pre.length; // index of the sigil
+      if (matchStart > last) {
+        container.appendChild(document.createTextNode(str.slice(last, matchStart)));
+      }
+      const span = document.createElement("span");
+      if (sigil === "@") {
+        const pk = resolveMention(word) || "";
+        span.className = "chirp-link chirp-mention";
+        span.dataset.pk = pk;
+        span.textContent = "@" + word;
+        if (pk) {
+          span.style.cursor = "var(--cursor-pointer)";
+          span.addEventListener("click", () => openProfile(pk, word));
+        }
+      } else {
+        span.className = "chirp-link chirp-hashtag";
+        span.dataset.tag = word.toLowerCase();
+        span.textContent = "#" + word;
+      }
+      container.appendChild(span);
+      last = m.index + m[0].length;
+    }
+    if (last < str.length) {
+      container.appendChild(document.createTextNode(str.slice(last)));
+    }
+  }
+
   let rosterRef = [];
+  let followsRef = []; // cached follow list for autocomplete (populated by refreshFollows)
   function getRosterRef() {
     return rosterRef;
   }
@@ -114,7 +342,7 @@ export function create() {
     qHead.append(qName, qHandle, qTime);
     const qText = document.createElement("div");
     qText.className = "chirp-post-text";
-    qText.textContent = targetEvent.text || "";
+    linkifyInto(qText, targetEvent.text || "");
     card.append(qHead, qText);
     return card;
   }
@@ -163,7 +391,7 @@ export function create() {
       head.append(nameEl, handle, time);
       const text = document.createElement("div");
       text.className = "chirp-post-text";
-      text.textContent = event.text || "";
+      linkifyInto(text, event.text || "");
       el.append(head, text);
     }
 
@@ -250,6 +478,7 @@ export function create() {
   async function refreshFollows() {
     const list = await getFollows();
     followSet = new Set(list.map((f) => f.pubkey));
+    followsRef = list; // cache for autocomplete
     rebuildFollowing();
     if (profilePubkey) await renderProfileHeader(profilePubkey);
   }
@@ -380,6 +609,9 @@ export function create() {
     ta.value = "";
     btn.disabled = true;
     ta.oninput = () => (btn.disabled = ta.value.trim().length === 0);
+    // Attach autocomplete each time the reply composer is opened (thread may change)
+    // We store the cleanup directly; it gets cleared in onQuit via destroyPopover fallback
+    attachAutocomplete(ta);
     btn.onclick = async () => {
       const text = ta.value.trim();
       if (!text) return;
@@ -407,6 +639,7 @@ export function create() {
       count.textContent = String(left);
       btn.disabled = ta.value.trim().length === 0;
     });
+    cleanups.push(attachAutocomplete(ta));
     btn.addEventListener("click", async () => {
       const text = ta.value.trim();
       if (!text) return;
@@ -508,6 +741,7 @@ export function create() {
       if (m) await openProfile(m[1], "");
     },
     onQuit() {
+      destroyPopover();
       for (const fn of cleanups) {
         try {
           fn();
@@ -519,6 +753,8 @@ export function create() {
       knownEvents.clear();
       backfilled.clear();
       followSet = new Set();
+      followsRef = [];
+      rosterRef = [];
       profilePubkey = null;
       threadPostId = null;
       threadReturnTab = "firehose";

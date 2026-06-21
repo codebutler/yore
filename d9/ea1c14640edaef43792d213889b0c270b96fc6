@@ -1,0 +1,24 @@
+js/chirp/notifications.test.js
+  s_9855a6b995fb7d::t_afa1613868c858 1-32
+js/chirp/notifications.js
+  s_9855a6b995fb7d::t_f32f3d6290d9d7 1-34
+js/chirp/store.js
+  s_9855a6b995fb7d::t_64d71cdaaa1c8f 12-13
+  s_9855a6b995fb7d::t_3119aec06ca861 99-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "d9ea1c14640edaef43792d213889b0c270b96fc6",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

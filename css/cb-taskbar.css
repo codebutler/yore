@@ -775,3 +775,104 @@ html.mobile .cb-switcher-row {
     padding: 0 18px;
     font-size: 16px;
 }
+
+/* ── Taskbar docking — top / left / right edges (XP-style) ───────────
+   The base cb-taskbar rule (top of file) is the BOTTOM dock. These
+   variants reposition the fixed bar and, for vertical docks, flip the
+   layout axis to a column. js/taskbar/edge.js stamps the edge onto
+   <html data-taskbar-edge> (and persists it). Desktop only — mobile is
+   pinned to the top via html.mobile rules above. */
+
+/* Top dock — same horizontal layout, flipped border. */
+html[data-taskbar-edge="top"]:not(.mobile) cb-taskbar {
+    top: 0;
+    bottom: auto;
+    border-top: 0;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+}
+
+/* Vertical docks — full-height column down one side. */
+html[data-taskbar-edge="left"] cb-taskbar,
+html[data-taskbar-edge="right"] cb-taskbar {
+    flex-direction: column;
+    top: 0;
+    bottom: 0;
+    height: auto;
+    width: 132px;
+}
+html[data-taskbar-edge="left"] cb-taskbar {
+    left: 0;
+    right: auto;
+    border-top: 0;
+    border-right: 1px solid rgb(var(--c-accent) / 0.55);
+}
+html[data-taskbar-edge="right"] cb-taskbar {
+    right: 0;
+    left: auto;
+    border-top: 0;
+    border-left: 1px solid rgb(var(--c-accent) / 0.55);
+}
+
+/* Child layout for the vertical docks: stack everything, swap the
+   between-section dividers from vertical borders to horizontal ones, and
+   let the task list grow down the middle. */
+html[data-taskbar-edge="left"] cb-start-button,
+html[data-taskbar-edge="right"] cb-start-button {
+    justify-content: center;
+    padding: 8px 0;
+    border-right: 0;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.35);
+}
+html[data-taskbar-edge="left"] .cb-tasks,
+html[data-taskbar-edge="right"] .cb-tasks {
+    flex-direction: column;
+    align-items: stretch;
+}
+html[data-taskbar-edge="left"] cb-task-button,
+html[data-taskbar-edge="right"] cb-task-button {
+    flex: 0 0 auto;
+    max-width: none;
+    min-height: 24px;
+}
+/* Reorder drop-indicator flips to top/bottom edges when stacked. */
+html[data-taskbar-edge="left"] cb-task-button.drop-before,
+html[data-taskbar-edge="right"] cb-task-button.drop-before {
+    box-shadow: inset 0 2px 0 0 rgb(var(--c-accent) / 0.95);
+}
+html[data-taskbar-edge="left"] cb-task-button.drop-after,
+html[data-taskbar-edge="right"] cb-task-button.drop-after {
+    box-shadow: inset 0 -2px 0 0 rgb(var(--c-accent) / 0.95);
+}
+html[data-taskbar-edge="left"] cb-tray,
+html[data-taskbar-edge="right"] cb-tray {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 6px;
+    border-left: 0;
+    border-top: 1px solid rgb(var(--c-accent) / 0.35);
+}
+html[data-taskbar-edge="left"] cb-clock,
+html[data-taskbar-edge="right"] cb-clock {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    padding: 4px 0;
+    border-left: 0;
+    border-top: 1px solid rgb(var(--c-accent) / 0.35);
+}
+html[data-taskbar-edge="left"] .cb-clock-date,
+html[data-taskbar-edge="right"] .cb-clock-date {
+    display: inline;
+}
+html[data-taskbar-edge="left"] cb-show-desktop,
+html[data-taskbar-edge="right"] cb-show-desktop {
+    padding: 8px 0;
+    border-left: 0;
+    border-top: 1px solid rgb(var(--c-accent) / 0.35);
+}
+
+/* Grab cursor while a dock-drag is in flight. */
+.cb-taskbar-dragging,
+.cb-taskbar-dragging cb-taskbar {
+    cursor: var(--cursor-grabbing);
+}

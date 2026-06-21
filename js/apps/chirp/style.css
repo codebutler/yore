@@ -22,3 +22,12 @@
 .chirp-profile-name { font-weight: bold; font-size: 1.2em; }
 .chirp-profile-handle { opacity: 0.55; margin-bottom: 6px; }
 .chirp-follow-btn { cursor: var(--cursor-pointer); }
+.chirp-actions { display: flex; gap: 16px; margin-top: 6px; }
+.chirp-action {
+  display: inline-flex; align-items: center; gap: 4px; background: none; border: none;
+  padding: 2px 4px; cursor: var(--cursor-pointer); color: rgb(var(--c-fg) / 0.6);
+}
+.chirp-action:hover { color: rgb(var(--c-fg) / 0.9); }
+.chirp-action.is-active { color: rgb(var(--c-accent) / 1); }
+.chirp-action .px-icon { width: 16px; height: 16px; }
+.chirp-action-count { font-variant-numeric: tabular-nums; min-width: 1ch; }

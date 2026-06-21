@@ -14,7 +14,9 @@ import {
   stop as netStop,
   post as netPost,
   backfillFrom as netBackfillFrom,
+  like as netLike,
 } from "../../chirp/net.js";
+import { likesFor, likedBy, repostsFor, repliesTo } from "../../chirp/interactions.js";
 import { getSeen } from "../../chirp/store.js";
 import {
   getFollows,
@@ -107,7 +109,36 @@ export function create() {
     const text = document.createElement("div");
     text.className = "chirp-post-text";
     text.textContent = event.text || "";
-    el.append(head, text);
+
+    const actions = document.createElement("div");
+    actions.className = "chirp-actions";
+    const me = current();
+    const all = () => [...knownEvents.values()];
+
+    const replyBtn = actionButton("px-message", "reply");
+    replyBtn.querySelector(".chirp-action-count").textContent = String(
+      repliesTo(all(), event.id).length,
+    );
+    replyBtn.addEventListener("click", () => openThread(event)); // Task 5 defines openThread
+
+    const repostBtn = actionButton("px-repeat", "repost");
+    repostBtn.querySelector(".chirp-action-count").textContent = String(
+      repostsFor(all(), event.id).length,
+    );
+    repostBtn.addEventListener("click", () => openRepost(event)); // Task 6 defines openRepost
+
+    const likeBtn = actionButton("px-heart", "like");
+    const likers = likesFor(all(), event.id);
+    likeBtn.querySelector(".chirp-action-count").textContent = String(likers.length);
+    if (me && likedBy(all(), event.id, me.signingPubkey)) likeBtn.classList.add("is-active");
+    likeBtn.addEventListener("click", async () => {
+      if (me && likedBy([...knownEvents.values()], event.id, me.signingPubkey)) return; // one like
+      likeBtn.classList.add("is-active");
+      await netLike(event.id, event.author);
+    });
+
+    actions.append(replyBtn, repostBtn, likeBtn);
+    el.append(head, text, actions);
     return el;
   }
 
@@ -119,19 +150,25 @@ export function create() {
   }
 
   function onEvent(event) {
-    if (event.kind !== "post") return; // Phase 1: posts only
     if (knownEvents.has(event.id)) return;
     knownEvents.set(event.id, event);
-    prependToFeed("firehose", event);
-    if (followSet.has(event.author)) {
-      const feed = root && root.querySelector('.chirp-feed[data-feed="following"]');
-      if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
-      const empty = root && root.querySelector("cb-empty[data-overlay]");
-      if (empty) empty.hidden = true;
-    }
-    if (profilePubkey === event.author) {
-      const feed = root && root.querySelector('.chirp-feed[data-feed="profile"]');
-      if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
+    if (event.kind === "post" && !event.replyTo) {
+      prependToFeed("firehose", event);
+      if (followSet.has(event.author)) {
+        const feed = root && root.querySelector('.chirp-feed[data-feed="following"]');
+        if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
+        const empty = root && root.querySelector("cb-empty[data-overlay]");
+        if (empty) empty.hidden = true;
+      }
+      if (profilePubkey === event.author) {
+        const feed = root && root.querySelector('.chirp-feed[data-feed="profile"]');
+        if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
+      }
+    } else if (event.kind === "like" || event.kind === "repost") {
+      refreshCounts(event.target);
+    } else if (event.kind === "post" && event.replyTo) {
+      refreshCounts(event.replyTo); // bump the parent's reply count
+      appendReplyIfThreadOpen(event); // Task 5 defines; safe no-op stub until then
     }
     updateStatus();
   }
@@ -156,7 +193,7 @@ export function create() {
     if (!feed) return;
     feed.textContent = "";
     const seen = [...knownEvents.values()]
-      .filter((e) => e.kind === "post" && followSet.has(e.author))
+      .filter((e) => e.kind === "post" && !e.replyTo && followSet.has(e.author))
       .sort((a, b) => b.ts - a.ts);
     for (const ev of seen) feed.append(renderPost(ev, nameForAuthor(ev.author)));
     if (empty) empty.hidden = seen.length > 0;
@@ -177,7 +214,7 @@ export function create() {
     feed.textContent = "";
     const name = screenName || nameForAuthor(pubkey);
     const posts = [...knownEvents.values()]
-      .filter((e) => e.kind === "post" && e.author === pubkey)
+      .filter((e) => e.kind === "post" && !e.replyTo && e.author === pubkey)
       .sort((a, b) => b.ts - a.ts);
     for (const ev of posts) feed.append(renderPost(ev, name));
   }
@@ -208,6 +245,39 @@ export function create() {
       });
       box.append(btn);
     }
+  }
+
+  function actionButton(glyph, kind) {
+    const b = document.createElement("button");
+    b.className = `chirp-action chirp-action-${kind}`;
+    const ic = document.createElement("span");
+    ic.className = `px-icon ${glyph}`;
+    const ct = document.createElement("span");
+    ct.className = "chirp-action-count";
+    b.append(ic, ct);
+    return b;
+  }
+
+  function openThread(_event) {} // Task 5
+  function openRepost(_event) {} // Task 6
+
+  function refreshCounts(postId) {
+    if (!root || !postId) return;
+    const all = [...knownEvents.values()];
+    for (const el of root.querySelectorAll(`.chirp-post[data-id="${cssEscape(postId)}"]`)) {
+      const r = el.querySelector(".chirp-action-reply .chirp-action-count");
+      const rp = el.querySelector(".chirp-action-repost .chirp-action-count");
+      const lk = el.querySelector(".chirp-action-like .chirp-action-count");
+      if (r) r.textContent = String(repliesTo(all, postId).length);
+      if (rp) rp.textContent = String(repostsFor(all, postId).length);
+      if (lk) lk.textContent = String(likesFor(all, postId).length);
+    }
+  }
+
+  function appendReplyIfThreadOpen(_e) {} // replaced in Task 5
+
+  function cssEscape(s) {
+    return window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, "\\$&");
   }
 
   function wireComposer(r) {

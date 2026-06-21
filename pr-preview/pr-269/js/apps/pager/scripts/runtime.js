@@ -150,8 +150,8 @@ export async function loadScript(name, source) {
       }
       return "null";
     },
-    // No real CTCP-ACTION wire format in our protocol; render as "* text"
-    // (italic) so /me-style scripts look distinct. mIRC convention.
+    // Action message (mIRC /me) — carries the action flag so peers fire
+    // their on("action") handlers and it renders as "* name text".
     "chat.action": async (json) => {
       const { chan, text } = JSON.parse(json);
       if (shouldRateLimit(sendTimes)) {
@@ -159,7 +159,7 @@ export async function loadScript(name, source) {
         return "null";
       }
       try {
-        await sendChatMessage(chan, "* " + text, { italic: true });
+        await sendChatMessage(chan, text, { action: true });
       } catch (e) {
         console.warn(`[script:${name}] action failed:`, e);
       }

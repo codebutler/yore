@@ -1,0 +1,26 @@
+docs/superpowers/plans/2026-06-21-machines-vm-app.md
+  s_232f8ba7c83e90::t_8d2d5326915bc6 7
+  s_232f8ba7c83e90::t_d381cb3075e4c8 40,1139,1146
+  s_232f8ba7c83e90::t_311aa4cf9d5d57 53,55
+  s_232f8ba7c83e90::t_ad77c2e28a8b7e 525-528
+  s_232f8ba7c83e90::t_ac72cb44f4bda2 1129
+  s_232f8ba7c83e90::t_f1e79b68c065f1 66-67,69-71,80-81,83,85,87,93,103,108,110,113-117,120-121,127,133-169,177,192,202,204,207
+  s_232f8ba7c83e90::t_f8f10b74caad85 1127
+  s_232f8ba7c83e90::t_453b1e5397303e 14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "f22dd5966e54a02b5588edd9092ec937631071aa",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

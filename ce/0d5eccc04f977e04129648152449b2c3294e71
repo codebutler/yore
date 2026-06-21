@@ -1,0 +1,26 @@
+js/apps/machines/backends/v86-catalog.js
+  s_232f8ba7c83e90::t_6fc9458fe21bdc 1-62
+js/apps/machines/backends/v86-catalog.test.js
+  s_232f8ba7c83e90::t_e90dc18a8cc08f 2-21
+  s_232f8ba7c83e90::t_ca61edae5b0fb0 1
+package.json
+  s_232f8ba7c83e90::t_a8a973a1fc90bb 32
+js/apps/machines/backends/backend-types.js
+  s_232f8ba7c83e90::t_bc6c83007e092b 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "ce0d5eccc04f977e04129648152449b2c3294e71",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

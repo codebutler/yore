@@ -29,6 +29,7 @@ import {
   recordWin,
   recordLoss,
 } from "../../card-engine/persist.js";
+import { notify } from "../../notify.js";
 
 import * as klondike from "./games/klondike.js";
 import * as freecell from "./games/freecell.js";
@@ -61,9 +62,7 @@ export function create() {
   let statsBtn = null;
   let statsPanel = null;
   let win = null;
-  let bodyRoot = null; // window's shadow root (content lives here)
-  let resumeToast = null;
-  let resumeToastTimer = null;
+  let resumeToast = null; // dismiss fn for the active resume toast, if any
 
   function solitaireWin() {
     return getSingletonWindow("solitaire");
@@ -181,41 +180,26 @@ export function create() {
   }
 
   function showResumeToast() {
-    if (resumeToast) {
-      resumeToast.remove();
-      resumeToast = null;
-    }
-    if (resumeToastTimer) {
-      clearTimeout(resumeToastTimer);
-      resumeToastTimer = null;
-    }
-    resumeToast = document.createElement("div");
-    resumeToast.className = "solitaire-toast";
-    const txt = document.createElement("span");
-    txt.textContent = "Resumed last game · ";
-    const btn = document.createElement("button");
-    btn.className = "solitaire-toast-btn";
-    btn.textContent = "New deal";
-    btn.addEventListener("click", () => {
-      dismissResumeToast();
-      if (activeHandle) {
-        activeHandle.newGame();
-        saveActive();
-        refreshChrome();
-      }
+    dismissResumeToast();
+    resumeToast = notify("Resumed last game", {
+      timeout: 5000,
+      actions: [
+        {
+          label: "New deal",
+          onClick: () => {
+            if (activeHandle) {
+              activeHandle.newGame();
+              saveActive();
+              refreshChrome();
+            }
+          },
+        },
+      ],
     });
-    resumeToast.appendChild(txt);
-    resumeToast.appendChild(btn);
-    bodyRoot.appendChild(resumeToast);
-    resumeToastTimer = setTimeout(dismissResumeToast, 5000);
   }
   function dismissResumeToast() {
-    if (resumeToastTimer) {
-      clearTimeout(resumeToastTimer);
-      resumeToastTimer = null;
-    }
     if (resumeToast) {
-      resumeToast.remove();
+      resumeToast();
       resumeToast = null;
     }
   }
@@ -346,7 +330,6 @@ export function create() {
 
   function wireUp(mountedWin, root) {
     win = mountedWin;
-    bodyRoot = root;
     boardEl = root.querySelector("#solitaire-board");
     menuEl = root.querySelector(".solitaire-menu");
     undoBtn = root.querySelector("#solitaire-undo");

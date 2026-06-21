@@ -17,6 +17,7 @@ import {
   stat as vfsStat,
   uniqueName,
 } from "./vfs/index.js";
+import { notify } from "./notify.js";
 
 function basename(path) {
   if (!path || path === "/") return "";
@@ -42,7 +43,7 @@ export async function dropOnFolder(srcPath, targetFolderPath) {
   let dst = targetFolderPath === "/" ? "/" + name : targetFolderPath + "/" + name;
   if (dst === srcPath) return false;
   if (!isWritablePath(targetFolderPath)) {
-    showDropToast(`Can't drop into "${basename(targetFolderPath)}" — read only.`);
+    notify(`Can't drop into "${basename(targetFolderPath)}" — read only.`);
     return false;
   }
   // Avoid clobber: if a file with the same name already lives in the
@@ -56,21 +57,20 @@ export async function dropOnFolder(srcPath, targetFolderPath) {
   }
   try {
     await vfsMove(srcPath, dst);
-    if (finalName !== name) showDropToast(`Renamed to "${finalName}" — "${name}" already exists.`);
+    if (finalName !== name) notify(`Renamed to "${finalName}" — "${name}" already exists.`);
     return true;
   } catch (err) {
     if (err && (err.code === "EXDEV" || err.code === "EROFS")) {
       try {
         await vfsCopy(srcPath, dst);
-        if (finalName !== name)
-          showDropToast(`Copied as "${finalName}" — "${name}" already exists.`);
+        if (finalName !== name) notify(`Copied as "${finalName}" — "${name}" already exists.`);
         return true;
       } catch (copyErr) {
-        showDropToast(`Couldn't copy "${name}": ${describe(copyErr)}`);
+        notify(`Couldn't copy "${name}": ${describe(copyErr)}`);
         return false;
       }
     }
-    showDropToast(`Couldn't move "${name}": ${describe(err)}`);
+    notify(`Couldn't move "${name}": ${describe(err)}`);
     return false;
   }
 }
@@ -78,12 +78,4 @@ export async function dropOnFolder(srcPath, targetFolderPath) {
 function describe(err) {
   if (!err) return "unknown error";
   return err.message || err.code || String(err);
-}
-
-function showDropToast(text) {
-  const toast = document.createElement("div");
-  toast.className = "cb-toast";
-  toast.textContent = text;
-  document.body.appendChild(toast);
-  setTimeout(() => toast.remove(), 4000);
 }

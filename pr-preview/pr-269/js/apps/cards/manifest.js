@@ -1,0 +1,39 @@
+export const manifest = {
+  label: "Cards",
+  kind: "app",
+  category: "personal",
+  icon: "px-contact",
+  description: "Address book of contact cards.",
+  keywords: ["contacts", "address book", "cards", "people", "rolodex", "phonebook", "addresses"],
+  opens: ["card"],
+  module: () => import("./index.js"),
+
+  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  verbs: {
+    openContact: {
+      description:
+        "Open the rolodex focused on the card whose Pager or Mail pubkey matches. " +
+        "Returns the card id, or null when no card carries that pubkey.",
+      args: { pubkey: { type: "string" } },
+      returns: { type: "string" },
+    },
+    addContact: {
+      description: "Add a new contact card to the address book.",
+      args: {
+        name: { type: "string" },
+        body: { type: "string", optional: true },
+        buddiesPubkey: { type: "string", optional: true },
+        mailPubkey: { type: "string", optional: true },
+      },
+      returns: { type: "string", description: "the new card id" },
+    },
+  },
+
+  events: {
+    changed: {
+      description: "The address book was saved (card added, edited, or deleted).",
+      payload: {},
+      topic: "cb.address-book.changed",
+    },
+  },
+};

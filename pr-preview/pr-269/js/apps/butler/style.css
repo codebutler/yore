@@ -1,0 +1,393 @@
+/* Butler is a single PlainTalk-style window: butler sprite on the
+   left, reply + input on the right. Utility chrome (small titlebar +
+   close button), sticky z-band. Drag the titlebar to move.
+
+   Body rules live in this app's shadow stylesheet (adopted by
+   mountWindow via the manifest's `styles`); the window is isolated so
+   no `@scope` wrapper is needed to prevent cross-app leakage. The
+   chrome rules below target light-DOM titlebar elements (cb-collapse,
+   .cb-title) that cb-window stamps OUTSIDE the shadow root, so they
+   stay top-level — they can't move into the shadow. */
+
+/* cb-window always appends a <cb-collapse> button — no `no-collapse`
+   mount flag, so hide it via CSS. close (×) stays; minimize/maximize
+   are suppressed via noMinimize/noMaximize on the mount. Titlebar
+   chrome lives in the window's light DOM, so this rule stays top-level
+   (it can't reach into the shadow body). */
+cb-window[app="butler"] cb-collapse {
+    display: none;
+}
+
+/* The default .cb-title rule reserves 100px on either side for the
+   full button set. Butler's utility window only has one chrome button
+   (close), so reserve just enough for it. Titlebar chrome → top-level. */
+cb-window[app="butler"] .cb-title {
+    max-width: calc(100% - 32px);
+}
+
+.butler-shell {
+    display: flex;
+    align-items: stretch;
+    height: 100%;
+    box-sizing: border-box;
+}
+
+/* Left column: sprite + state label. The column is a square sized
+ from the cb-window's content height; the divider on the right
+ runs full height. */
+.butler-side {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    width: 120px;
+    padding: 8px;
+    border-right: 1px solid rgb(var(--c-fg) / 0.25);
+    box-sizing: border-box;
+}
+/* The sprite + its mouth overlay share this square so the canvas can
+   be positioned in the robot's face coordinate space. */
+.butler-face {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    flex: 0 0 auto;
+}
+.butler-character {
+    width: 64px;
+    height: 64px;
+    background-color: rgb(var(--c-fg));
+    mask: url(../../../img/icons/noun-project/robot.svg) center/contain no-repeat;
+    -webkit-mask: url(../../../img/icons/noun-project/robot.svg) center/contain no-repeat;
+    cursor: var(--cursor-pointer);
+}
+/* The robot's mouth, in the lower-centre of the head (below the eye
+   cut-outs). No frame — drawMouth() in index.js paints a Bender-style
+   mouth directly onto the silhouette: two mirrored waveforms (the
+   top lip + its flipped copy) enclosing a --bg-window fill, so the
+   opening reads as a cut-out matching the eyes and bulges with the
+   voice. A thin slit when idle. Transparent canvas elsewhere. */
+/* Coords track the robot's mouth area now that robot.svg carries 8.3%
+   padding in its viewBox (content sits at ~53px centred in the 64px
+   box), so the mouth is inset + scaled to match the sprite. */
+.butler-mouth {
+    position: absolute;
+    left: 20px;
+    top: 22px;
+    width: 23px;
+    height: 13px;
+    pointer-events: none;
+}
+.butler-shell.is-asleep .butler-mouth {
+    opacity: 0.55;
+}
+.butler-state-label {
+    font-family: "VT323", monospace;
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    line-height: 1;
+    color: rgb(var(--c-fg) / 0.6);
+    min-height: 12px;
+    text-align: center;
+}
+
+/* Asleep visual: dim the sprite + zZz overlay. The shell-level
+ ::after positions over the sprite (since .butler-character is
+ mask-clipped and can't host its own pseudo). */
+.butler-shell.is-asleep .butler-character {
+    opacity: 0.55;
+}
+.butler-shell.is-asleep .butler-side::after {
+    content: "zZz";
+    position: absolute;
+    margin-left: 36px;
+    margin-top: -6px;
+    font-family: "VT323", monospace;
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    color: rgb(var(--c-fg) / 0.8);
+    pointer-events: none;
+}
+.butler-side {
+    position: relative;
+}
+
+/* Right column: reply on top, input below. Padding lives on the
+ children so the divider runs the full height of the shell. */
+.butler-main {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding-bottom: 1px;
+}
+.butler-reply {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    min-height: 0;
+    padding: 8px 8px 8px 10px;
+    border-bottom: 1px solid rgb(var(--c-fg) / 0.25);
+}
+.butler-reply em {
+    font-style: italic;
+    color: rgb(var(--c-fg) / 0.65);
+}
+.butler-message {
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: rgb(var(--c-fg) / 0.06);
+    color: rgb(var(--c-fg) / 0.8);
+}
+.butler-message.is-loading {
+    font-style: italic;
+}
+
+/* Slim 10px scrollbar (mirrors Amp's clustered subordinates). The
+ global :not([group-lead]) rule doesn't catch Butler, so re-declare
+ here. The reply/input live in the shadow body, so these class-
+ qualified scrollbar rules belong inside the shadow stylesheet (the
+ top-level cb-window descendant selector can't reach shadow content). */
+.butler-reply::-webkit-scrollbar,
+.butler-input::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+.butler-reply::-webkit-scrollbar-button:vertical:start:decrement,
+.butler-reply::-webkit-scrollbar-button:vertical:end:increment,
+.butler-input::-webkit-scrollbar-button:vertical:start:decrement,
+.butler-input::-webkit-scrollbar-button:vertical:end:increment {
+    height: 10px;
+}
+
+.butler-input-row {
+    flex: 0 0 auto;
+    position: relative;
+    padding: 0 4px;
+    background: var(--bg-input);
+}
+.butler-prompt {
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    height: 1.3em;
+    display: flex;
+    align-items: center;
+    color: rgb(var(--c-fg) / 0.7);
+    pointer-events: none;
+}
+.butler-input {
+    display: block;
+    width: 100%;
+    resize: none;
+    background: transparent;
+    border: none;
+    padding: 4px 0 4px calc(1em + 4px);
+    line-height: 1.3;
+    box-sizing: border-box;
+    max-height: calc(1.3em * 5 + 8px);
+    overflow-y: hidden;
+}
+.butler-input:focus {
+    outline: none;
+}
+.butler-input:read-only {
+    color: rgb(var(--c-fg) / 0.55);
+}
+.butler-input-row:focus-within .butler-prompt {
+    color: rgb(var(--c-accent));
+}
+.butler-input-row:has(.butler-input:disabled) .butler-prompt,
+.butler-input-row:has(.butler-input:read-only) .butler-prompt {
+    opacity: 0.55;
+}
+
+/* Settings form. Rendered in the settings sheet (customDialog attached to
+   the main window) — this stylesheet is adopted into that sheet's shadow
+   root via customDialog's `styles`, so these top-level rules reach the form.
+   No button row: every control auto-applies on change; the titlebar × / Esc /
+   click-away dismisses. The .cb-dialog-body padding wraps it, so no padding
+   here. */
+.butler-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.butler-settings-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.butler-settings-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* ── Microsoft Agent character surface ──────────────────────────────────
+   The gesture animations Play/MoveTo/GestureAt apply to .butler-face. The
+   robot is a single silhouette, so MS Agent's ~60 Standard Animations are
+   mapped (see agent.js#resolveAnimation) onto this small vocabulary of
+   transform-based gestures. Keyframes live at the top level (names are
+   global), per CSS conventions. */
+
+/* Think() renders a silent line into the reply area, styled as a muted
+   italic thought distinct from a spoken reply. Reuses the reply's em look
+   but block-level so a multi-word thought reads as its own line. */
+.butler-reply em.butler-thought {
+    display: block;
+    font-style: italic;
+    color: rgb(var(--c-fg) / 0.6);
+}
+
+/* The animated unit is the face (sprite + mouth), so the mouth waveform
+   rides along with every gesture. transform-origin at the base so leans
+   and bobs pivot naturally. */
+.butler-face {
+    transform-origin: 50% 90%;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .butler-face.is-nod {
+        animation: butler-nod 0.7s ease-in-out;
+    }
+    .butler-face.is-shake {
+        animation: butler-shake 0.7s ease-in-out;
+    }
+    .butler-face.is-wave {
+        animation: butler-wave 1.2s ease-in-out;
+    }
+    .butler-face.is-celebrate {
+        animation: butler-celebrate 1.4s ease-in-out;
+    }
+    .butler-face.is-sad {
+        animation: butler-sad 1.4s ease-in-out;
+    }
+    .butler-face.is-surprised {
+        animation: butler-surprised 0.9s ease-out;
+    }
+    .butler-face.is-confused {
+        animation: butler-confused 1.1s ease-in-out;
+    }
+    .butler-face.is-think {
+        animation: butler-think 1.6s ease-in-out;
+    }
+    .butler-face.is-listen {
+        animation: butler-listen 1.2s ease-in-out;
+    }
+    .butler-face.is-process {
+        animation: butler-process 1.6s ease-in-out;
+    }
+    .butler-face.is-announce {
+        animation: butler-announce 0.9s ease-in-out;
+    }
+    .butler-face.is-magic {
+        animation: butler-celebrate 1.2s ease-in-out;
+    }
+    .butler-face.is-blink {
+        animation: butler-process 0.6s ease-in-out;
+    }
+    .butler-face.is-idle {
+        animation: butler-process 1.2s ease-in-out;
+    }
+    .butler-face.is-show {
+        animation: butler-show 0.7s ease-out;
+    }
+    .butler-face.is-hide {
+        animation: butler-hide 0.7s ease-in;
+    }
+    .butler-face.is-gesture-left {
+        animation: butler-gesture-left 0.9s ease-in-out;
+    }
+    .butler-face.is-gesture-right {
+        animation: butler-gesture-right 0.9s ease-in-out;
+    }
+    .butler-face.is-gesture-up {
+        animation: butler-gesture-up 0.9s ease-in-out;
+    }
+    .butler-face.is-gesture-down {
+        animation: butler-gesture-down 0.9s ease-in-out;
+    }
+}
+
+@keyframes butler-nod {
+    0%, 100% { transform: translateY(0); }
+    35% { transform: translateY(4px) scaleY(0.96); }
+    70% { transform: translateY(-1px); }
+}
+@keyframes butler-shake {
+    0%, 100% { transform: rotate(0); }
+    20% { transform: rotate(-8deg); }
+    50% { transform: rotate(8deg); }
+    80% { transform: rotate(-5deg); }
+}
+@keyframes butler-wave {
+    0%, 100% { transform: rotate(0); }
+    20% { transform: rotate(-9deg); }
+    40% { transform: rotate(7deg); }
+    60% { transform: rotate(-7deg); }
+    80% { transform: rotate(5deg); }
+}
+@keyframes butler-celebrate {
+    0%, 100% { transform: translateY(0) scale(1); }
+    25% { transform: translateY(-8px) scale(1.04); }
+    50% { transform: translateY(0) scale(1); }
+    75% { transform: translateY(-5px) scale(1.03); }
+}
+@keyframes butler-sad {
+    0% { transform: translateY(0) rotate(0); }
+    100% { transform: translateY(4px) rotate(-3deg); filter: saturate(0.7); }
+}
+@keyframes butler-surprised {
+    0% { transform: scale(1); }
+    30% { transform: scale(1.12) translateY(-3px); }
+    100% { transform: scale(1); }
+}
+@keyframes butler-confused {
+    0%, 100% { transform: rotate(0); }
+    25% { transform: rotate(6deg); }
+    50% { transform: rotate(-6deg); }
+    75% { transform: rotate(3deg); }
+}
+@keyframes butler-think {
+    0%, 100% { transform: rotate(0); }
+    40%, 70% { transform: rotate(-7deg); }
+}
+@keyframes butler-listen {
+    0%, 100% { transform: rotate(0); }
+    50% { transform: rotate(7deg) translateY(-1px); }
+}
+@keyframes butler-process {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(0.97); opacity: 0.8; }
+}
+@keyframes butler-announce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px) scale(1.03); }
+}
+@keyframes butler-show {
+    0% { transform: scale(0.4); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+}
+@keyframes butler-hide {
+    0% { transform: scale(1); opacity: 1; }
+    100% { transform: scale(0.4); opacity: 0; }
+}
+@keyframes butler-gesture-left {
+    0%, 100% { transform: translateX(0) rotate(0); }
+    50% { transform: translateX(-6px) rotate(-6deg); }
+}
+@keyframes butler-gesture-right {
+    0%, 100% { transform: translateX(0) rotate(0); }
+    50% { transform: translateX(6px) rotate(6deg); }
+}
+@keyframes butler-gesture-up {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-7px) scale(1.03); }
+}
+@keyframes butler-gesture-down {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(5px) scaleY(0.95); }
+}

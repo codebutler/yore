@@ -1,0 +1,78 @@
+export const manifest = {
+  label: "Butler",
+  kind: "app",
+  category: "tool",
+  icon: "px-robot",
+  description: "AI assistant that can open apps and answer questions.",
+  keywords: ["ai", "assistant", "chat", "chatbot", "llm", "agent", "helper", "gpt", "claude"],
+  module: () => import("./index.js"),
+
+  // Scriptable surface — see docs/cross-app-scripting.md §7. These verbs
+  // recreate the classic Microsoft Agent Character object (the API behind
+  // Clippy, Merlin, Genie, Peedy, …) on top of Butler's robot sprite, so
+  // scripts — and Butler's own LLM via tell_app — can drive the character:
+  // Play an animation, Speak (with TTS + lip-sync), Think (thought
+  // balloon), MoveTo a screen location, GestureAt a point, or Stop.
+  // Reference: https://learn.microsoft.com/en-us/windows/win32/lwef/agent-states
+  verbs: {
+    play: {
+      description:
+        "Play a character animation by name. Accepts the Microsoft Agent " +
+        "Standard Animation Set — e.g. Greet, Wave, Acknowledge, Congratulate, " +
+        "Confused, Decline, Explain, Pleased, Sad, Surprised, Think, " +
+        "GestureLeft/Right/Up/Down, LookLeft/Right/Up/Down. Call animations() " +
+        "for the full list. Unknown names fall back to a neutral idle.",
+      args: { animation: "string" },
+      returns: { type: "void" },
+    },
+    speak: {
+      description:
+        "Speak a line of text out loud (synthesized voice + lip-sync), " +
+        "showing it in Butler's reply area. Does not consult the AI model.",
+      args: { text: "string" },
+      returns: { type: "void" },
+    },
+    think: {
+      description:
+        "Write a silent line of text into Butler's reply area (no audio), " +
+        "the way a Microsoft Agent character 'thinks' — as opposed to speak, " +
+        "which voices it.",
+      args: { text: "string" },
+      returns: { type: "void" },
+    },
+    moveTo: {
+      description:
+        "Glide the character window to a screen location (x, y in pixels). " +
+        "Optional speed is the glide duration in milliseconds (default 1000; " +
+        "0 jumps instantly), matching MS Agent's MoveTo.",
+      args: {
+        x: "num",
+        y: "num",
+        speed: { type: "num", optional: true },
+      },
+      returns: { type: "void" },
+    },
+    gestureAt: {
+      description:
+        "Point/gesture toward a screen location (x, y in pixels). The " +
+        "character plays the appropriate directional gesture, like MS Agent's " +
+        "GestureAt.",
+      args: { x: "num", y: "num" },
+      returns: { type: "void" },
+    },
+    stop: {
+      description:
+        "Stop all queued and in-flight requests — cancel the current " +
+        "animation, drop the thought balloon, and halt speech (MS Agent's Stop).",
+      args: {},
+      returns: { type: "void" },
+    },
+    animations: {
+      description:
+        "Return the list of animation names play() accepts (the Microsoft " +
+        "Agent Standard Animation Set).",
+      args: {},
+      returns: { type: "list" },
+    },
+  },
+};

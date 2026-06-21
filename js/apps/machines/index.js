@@ -4,8 +4,9 @@ import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { confirmDialog } from "../../dialog.js";
-import { listVms, deleteVm } from "./store.js";
-import { renderLibrary } from "./manager.js";
+import { listVms, deleteVm, createVm } from "./store.js";
+import { renderLibrary, renderGallery, showGallery } from "./manager.js";
+import { GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.js";
 
 export function create() {
   let root = null;
@@ -35,9 +36,22 @@ export function create() {
     });
   }
 
-  function openGallery() {
-    console.log("[machines] gallery — Task 6");
-  } // Task 6
+  async function openGallery() {
+    const entries = [];
+    for (const id of GALLERY_BACKEND_IDS) {
+      const backend = await getBackend(id);
+      for (const profile of backend.catalog()) entries.push({ backendId: id, profile });
+    }
+    renderGallery(root, {
+      entries,
+      onPick: async (backendId, profile) => {
+        await createVm({ name: profile.name, backendId, profileId: profile.id });
+        showGallery(root, false);
+        await refresh();
+      },
+    });
+    showGallery(root, true);
+  }
   function bootVm(_id) {
     console.log("[machines] boot — Task 7");
   } // Task 7

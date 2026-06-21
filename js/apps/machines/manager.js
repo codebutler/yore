@@ -32,3 +32,29 @@ export function renderLibrary(root, { vms, runningIds, selectedId, onSelect }) {
     ? `${vms.length} machine${vms.length === 1 ? "" : "s"}`
     : "No machines";
 }
+
+export function showGallery(root, show) {
+  root.querySelector(".machines-gallery").hidden = !show;
+  root.querySelector(".machines-list").hidden = show || !root.querySelector(".machines-list li");
+  root.querySelector(".machines-empty").hidden = show || !!root.querySelector(".machines-list li");
+}
+
+export function renderGallery(root, { entries, onPick }) {
+  const grid = root.querySelector(".machines-gallery");
+  grid.innerHTML = "";
+  for (const { backendId, profile } of entries) {
+    const tile = document.createElement("button");
+    tile.className = "machines-tile";
+    tile.type = "button";
+    const icon = document.createElement("span");
+    icon.className = `px-icon ${profile.icon}`;
+    const name = document.createElement("span");
+    name.textContent = profile.name;
+    const desc = document.createElement("span");
+    desc.className = "machines-vm-status";
+    desc.textContent = profile.description;
+    tile.append(icon, name, desc);
+    tile.addEventListener("click", () => onPick(backendId, profile));
+    grid.appendChild(tile);
+  }
+}

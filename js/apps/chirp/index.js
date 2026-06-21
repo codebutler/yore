@@ -21,7 +21,14 @@ import {
   getRoster,
 } from "../../chirp/net.js";
 import { promptDialog } from "../../dialog.js";
-import { likesFor, likedBy, repostsFor, repliesTo } from "../../chirp/interactions.js";
+import {
+  likesFor,
+  likedBy,
+  repostsFor,
+  repliesTo,
+  topLevelPosts,
+} from "../../chirp/interactions.js";
+import { parseHashtags } from "../../chirp/protocol.js";
 import { getSeen } from "../../chirp/store.js";
 import {
   getFollows,
@@ -89,6 +96,7 @@ export function create() {
   let profilePubkey = null; // author currently shown in Profile tab
   let threadPostId = null; // id of the post whose thread is open, or null
   let threadReturnTab = "firehose"; // tab to return to when Back is clicked
+  let hashtagReturnTab = "firehose"; // tab to return to when hashtag Back is clicked
 
   const cleanups = [];
 
@@ -265,9 +273,11 @@ export function create() {
           span.addEventListener("click", () => openProfile(pk, word));
         }
       } else {
+        const tag = word.toLowerCase();
         span.className = "chirp-link chirp-hashtag";
-        span.dataset.tag = word.toLowerCase();
+        span.dataset.tag = tag;
         span.textContent = "#" + word;
+        span.addEventListener("click", () => openHashtag(tag));
       }
       container.appendChild(span);
       last = m.index + m[0].length;
@@ -575,6 +585,28 @@ export function create() {
     wireReplyComposer(event);
   }
 
+  function openHashtag(tag) {
+    if (!root) return;
+    const tabs = root.querySelector("cb-tabs.chirp-tabs");
+    hashtagReturnTab = (tabs && tabs.value) || "firehose";
+    for (const v of root.querySelectorAll(".chirp-view")) {
+      v.hidden = v.getAttribute("data-view") !== "hashtag";
+    }
+    const title = root.querySelector(".chirp-hashtag-title");
+    if (title) title.textContent = "#" + tag;
+    const feed = root.querySelector('.chirp-feed[data-feed="hashtag"]');
+    if (!feed) return;
+    feed.textContent = "";
+    const posts = topLevelPosts([...knownEvents.values()]).filter((e) =>
+      parseHashtags(e.text || "")
+        .map((t) => t.toLowerCase())
+        .includes(tag),
+    );
+    for (const ev of posts) feed.append(renderPost(ev, nameForAuthor(ev.author)));
+    const empty = root.querySelector('.chirp-view[data-view="hashtag"] cb-empty');
+    if (empty) empty.hidden = posts.length > 0;
+  }
+
   async function openRepost(event) {
     const comment = await promptDialog("Add a comment (optional) and repost:", {
       title: "Repost",
@@ -698,6 +730,13 @@ export function create() {
             v.hidden = v.getAttribute("data-view") !== threadReturnTab;
           }
         });
+        root.querySelector(".chirp-hashtag-back").addEventListener("click", () => {
+          const tabs = root.querySelector("cb-tabs.chirp-tabs");
+          if (tabs) tabs.value = hashtagReturnTab;
+          for (const v of root.querySelectorAll(".chirp-view")) {
+            v.hidden = v.getAttribute("data-view") !== hashtagReturnTab;
+          }
+        });
         const off = busOn(TOPIC_FOLLOWS_CHANGED, () => refreshFollows());
         cleanups.push(off);
       },
@@ -764,6 +803,7 @@ export function create() {
       profilePubkey = null;
       threadPostId = null;
       threadReturnTab = "firehose";
+      hashtagReturnTab = "firehose";
       win = null;
       root = null;
     },

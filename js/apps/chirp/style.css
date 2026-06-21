@@ -56,3 +56,14 @@
 .chirp-link { color: rgb(var(--c-accent) / 1); }
 .chirp-link:hover { text-decoration: underline; }
 .chirp-hashtag { cursor: var(--cursor-pointer); }
+.chirp-hashtag-back {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; margin: 4px;
+  background: none; border: 1px solid rgb(var(--c-fg) / 0.25);
+  cursor: var(--cursor-pointer);
+}
+.chirp-hashtag-back .px-icon { width: 14px; height: 14px; }
+.chirp-hashtag-back:hover { background: rgb(var(--c-fg) / 0.07); }
+.chirp-hashtag-title {
+  font-weight: bold; font-size: 1.1em; padding: 4px 10px 6px;
+  border-bottom: 2px solid rgb(var(--c-fg) / 0.2);
+}

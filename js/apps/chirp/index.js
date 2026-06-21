@@ -281,6 +281,13 @@ export function create() {
       for (const v of r.querySelectorAll(".chirp-view")) {
         v.hidden = v.getAttribute("data-view") !== value;
       }
+      // Selecting the Profile tab shows YOUR own profile (name-clicks open
+      // other people's via openProfile). Without this the tab is blank
+      // until a name is clicked.
+      if (value === "profile") {
+        const me = current();
+        if (me) openProfile(me.signingPubkey, me.screenName || "");
+      }
     });
   }
 

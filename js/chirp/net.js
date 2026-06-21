@@ -39,7 +39,7 @@ let handlers = { onEvent: null, onRoster: null };
 const roster = new Map(); // peerId -> { peerId, pubkey, screenName }
 const pubkeyToPeer = new Map(); // pubkey -> peerId
 const pendingReq = new Map(); // reqId -> { resolve, events: [] }
-const pendingMedia = new Map(); // hash -> { resolve }
+const pendingMedia = new Map(); // hash -> { resolve, waiters: [] }
 
 export function MY_PUBKEY() {
   const c = current();
@@ -158,8 +158,8 @@ function setupActions(r) {
     await putMedia(m.hash, rec);
     const pend = pendingMedia.get(m.hash);
     if (pend) {
-      pend.resolve(rec);
-      pendingMedia.delete(m.hash);
+      pend.resolve?.(rec);
+      // Do not delete here — requestMedia deletes after the race and fans out to waiters.
     }
   });
 
@@ -262,15 +262,23 @@ export async function requestMedia(pubkey, hash) {
   const have = await getMedia(hash);
   if (have && have.blob) return have;
   if (!actions) return null;
+  // Coalesce: if a fetch for this hash is already in flight, await the same result.
+  const existing = pendingMedia.get(hash);
+  if (existing) return new Promise((resolve) => existing.waiters.push(resolve));
   const peerId = pubkeyToPeer.get(pubkey);
   if (!peerId) return null;
-  const done = new Promise((resolve) => pendingMedia.set(hash, { resolve }));
+  const entry = { waiters: [] };
+  pendingMedia.set(hash, entry);
+  const done = new Promise((resolve) => {
+    entry.resolve = resolve;
+  });
   actions.sendMreq({ hash }, peerId);
   const rec = await Promise.race([
     done,
     new Promise((resolve) => setTimeout(() => resolve(null), 8000)),
   ]);
   pendingMedia.delete(hash);
+  for (const w of entry.waiters) w(rec);
   return rec;
 }
 

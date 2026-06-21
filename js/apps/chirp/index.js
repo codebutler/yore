@@ -512,6 +512,7 @@ export function create() {
     // Any inbound event may change my notifications/unread.
     if (root && root.querySelector('.chirp-view[data-view="notifications"]')?.hidden === false) {
       renderNotifications();
+      markNotificationsRead();
     }
     recomputeUnread();
     updateStatus();
@@ -758,6 +759,7 @@ export function create() {
     }
     const url = URL.createObjectURL(rec.blob);
     img.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
+    img.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
     img.src = url;
   }
 
@@ -1044,6 +1046,9 @@ export function create() {
     hide() {
       const w = getSingletonWindow(APP_ID);
       if (w) hideWindowGroup(w);
+      // Re-evaluate the badge: if unread accumulated while Chirp was foreground,
+      // badge now that the window is no longer visible.
+      setTrayAttention(unread > 0);
     },
     isVisible() {
       const w = getSingletonWindow(APP_ID);

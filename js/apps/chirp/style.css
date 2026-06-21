@@ -76,6 +76,10 @@
 .chirp-attach-btn:hover, .chirp-media-remove:hover { color: rgb(var(--c-accent) / 1); }
 .chirp-attach-btn .px-icon, .chirp-media-remove .px-icon { width: 18px; height: 18px; }
 .chirp-media-preview { position: relative; margin: 4px 0; display: inline-block; }
+/* The class's `display` would otherwise override the [hidden] attribute's
+   display:none (class specificity beats the UA [hidden] rule), leaving the
+   empty preview's broken-image placeholder visible. Keep hidden honored. */
+.chirp-media-preview[hidden] { display: none; }
 .chirp-media-thumb { max-width: 120px; max-height: 120px; border: 1px solid rgb(var(--c-fg) / 0.2); display: block; }
 .chirp-media-remove {
   position: absolute; top: 2px; right: 2px; background: rgb(var(--bg-window-rgb, 0 0 0) / 0.6);

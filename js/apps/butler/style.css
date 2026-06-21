@@ -228,53 +228,19 @@ cb-window[app="butler"] .cb-title {
 }
 
 /* ── Microsoft Agent character surface ──────────────────────────────────
-   Thought balloon (Think) + the gesture animations Play/MoveTo/GestureAt
-   apply to .butler-face. The robot is a single silhouette, so MS Agent's
-   ~60 Standard Animations are mapped (see agent.js#resolveAnimation) onto
-   this small vocabulary of transform-based gestures. Keyframes live at the
-   top level (names are global), per CSS conventions. */
+   The gesture animations Play/MoveTo/GestureAt apply to .butler-face. The
+   robot is a single silhouette, so MS Agent's ~60 Standard Animations are
+   mapped (see agent.js#resolveAnimation) onto this small vocabulary of
+   transform-based gestures. Keyframes live at the top level (names are
+   global), per CSS conventions. */
 
-/* Thought balloon — shown above the sprite by Agent.think(). The two
-   trailing dots echo the classic cartoon thought bubble. */
-.butler-thought {
-    position: absolute;
-    left: 50%;
-    top: 0;
-    transform: translate(-50%, -4px);
-    max-width: 108px;
-    padding: 3px 7px;
-    background: var(--bg-window);
-    color: rgb(var(--c-fg) / 0.85);
-    border: 1px solid rgb(var(--c-fg) / 0.35);
-    border-radius: 10px;
-    font-family: "VT323", monospace;
-    font-size: 12px;
-    line-height: 1.2;
-    text-align: center;
-    pointer-events: none;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.15s ease, transform 0.15s ease;
-    z-index: 1;
-}
-.butler-thought.is-shown {
-    opacity: 1;
-    visibility: visible;
-    transform: translate(-50%, 2px);
-}
-.butler-thought::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 100%;
-    width: 5px;
-    height: 5px;
-    margin-left: -8px;
-    margin-top: 1px;
-    border-radius: 50%;
-    background: var(--bg-window);
-    border: 1px solid rgb(var(--c-fg) / 0.35);
-    box-shadow: 5px 4px 0 -1px var(--bg-window), 5px 4px 0 rgb(var(--c-fg) / 0.35);
+/* Think() renders a silent line into the reply area, styled as a muted
+   italic thought distinct from a spoken reply. Reuses the reply's em look
+   but block-level so a multi-word thought reads as its own line. */
+.butler-reply em.butler-thought {
+    display: block;
+    font-style: italic;
+    color: rgb(var(--c-fg) / 0.6);
 }
 
 /* The animated unit is the face (sprite + mouth), so the mouth waveform

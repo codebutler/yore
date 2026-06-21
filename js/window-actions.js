@@ -269,6 +269,13 @@ export function hideWindowGroup(win, opts = {}) {
 // animating out before it's yanked from the DOM.
 export function destroyWindowGroup(win) {
   if (!win || win.dataset.animating) return;
+  // If this is a modal or sheet window, tear down its host chrome (the
+  // <dialog> + ::backdrop, or the sheet dim over the parent). Without this,
+  // closing by any generic path (× button, closeWindow, killApp) removes the
+  // cb-window but leaves the backdrop/dim behind. dialog.js's own buttons call
+  // these teardowns directly; this covers every other close path.
+  /** @type {any} */ (win)._modalTeardown?.();
+  /** @type {any} */ (win)._sheetTeardown?.();
   const members = clusterMembers(win);
   for (const m of members) {
     m.dataset.closed = "1";

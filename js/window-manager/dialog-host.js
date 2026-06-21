@@ -26,7 +26,24 @@ export function hostModal(win, { onDismiss } = {}) {
   host.appendChild(win);
   document.body.appendChild(host);
   host.showModal();
-  requestAnimationFrame(() => host.classList.add("open"));
+
+  // Centre the window in the viewport once. The host fills the viewport and the
+  // window is absolutely positioned, so we set its real left/top edge (not a
+  // translate — cb-window owns `transform` for its fade-in). After this the
+  // user can freely drag it; we don't re-centre.
+  const centerWindow = () => {
+    const w = win.offsetWidth;
+    const h = win.offsetHeight;
+    if (!w || !h) return;
+    win.style.left = Math.max(0, Math.round((window.innerWidth - w) / 2)) + "px";
+    win.style.top = Math.max(0, Math.round((window.innerHeight - h) / 2)) + "px";
+  };
+  centerWindow();
+  // Re-centre on the next frame in case chrome/styles settle the size late.
+  requestAnimationFrame(() => {
+    centerWindow();
+    host.classList.add("open");
+  });
 
   // Native Esc fires `cancel`; prevent the default close so our animated
   // teardown owns it, then route to onDismiss.

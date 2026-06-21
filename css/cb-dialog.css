@@ -47,10 +47,10 @@ cb-window.cb-run-dialog:not(.active) cb-titlebar {
 cb-window.cb-dialog:not(.active) .cb-title,
 cb-window.cb-run-dialog:not(.active) .cb-title { background: var(--bg-button); }
 
-/* Modal centering: the cb-window inside the .cb-modal-host <dialog> must be
-   in-flow so the host (margin:auto) centers it in the viewport — cb-window's
-   default position:absolute would take it out of flow and offset it. */
-.cb-modal-host cb-window { position: static; }
+/* The modal cb-window keeps its default position:absolute so it can be dragged
+   (a static window ignores the left/top the drag sets — it'd stay pinned to the
+   host's center). The host fills the viewport (below) and hostModal() centres
+   the window once on open; from then on the user owns its position. */
 
 .cb-dialog-body {
   padding: 16px 16px 18px;
@@ -194,10 +194,16 @@ cb-window.cb-dialog-sheet {
 cb-window.cb-dialog-sheet cb-titlebar { display: none; }
 
 /* Modal host — a chrome-less native <dialog> that only provides modality
-   (top-layer, ::backdrop, focus trap, Esc). The cb-window child carries all
-   chrome, so the host itself is just a transparent centering container. */
+   (top-layer, ::backdrop, focus trap, Esc). It fills the viewport (rather than
+   shrink-wrapping + margin:auto centering) so the absolutely-positioned
+   cb-window child can be placed/dragged anywhere; hostModal() centres it on
+   open. The cb-window child carries all chrome. */
 .cb-modal-host {
-  margin: auto;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
   padding: 0;
   border: 0;
   background: transparent;

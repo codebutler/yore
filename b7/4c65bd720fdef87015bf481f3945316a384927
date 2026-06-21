@@ -1,0 +1,27 @@
+js/linux/kernel-service.js
+  s_8dd181a5441a15::t_693255214b8e4c 15
+  s_8dd181a5441a15::t_18456e01399833 341-342
+  s_8dd181a5441a15::t_ec4f6343741b0f 192
+  s_8dd181a5441a15::t_79fb03ce60ed2c 32-33
+  s_8dd181a5441a15::t_1b71827c943244 210-217
+.screenshots/guest-networking/desktop-loaded.md
+  s_8dd181a5441a15::t_04de269a3627ef 1-8
+.screenshots/guest-networking/kernel-timeout.md
+  s_8dd181a5441a15::t_af138ed633a406 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "b74c65bd720fdef87015bf481f3945316a384927",
+  "prompts": {},
+  "sessions": {
+    "s_8dd181a5441a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e05b01a6-a947-47a6-9771-6c8f9aaf43e7",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

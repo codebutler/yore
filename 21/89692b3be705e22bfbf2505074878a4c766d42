@@ -1,0 +1,22 @@
+js/chirp/interactions.test.js
+  s_9855a6b995fb7d::t_8abe1da901e4c9 1-30
+js/chirp/interactions.js
+  s_9855a6b995fb7d::t_a5427b26cd8052 1-25,27
+  s_9855a6b995fb7d::t_80ff82da418636 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "2189692b3be705e22bfbf2505074878a4c766d42",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

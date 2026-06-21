@@ -5,4 +5,4 @@
 **Used in:** Task 2.4 vnet wiring · smoke test
 **Captured:** 2026-06-21
 
-![Desktop loaded](./ desktop-loaded.png)
+![Desktop loaded](./desktop-loaded.png)

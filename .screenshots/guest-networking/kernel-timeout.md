@@ -5,4 +5,4 @@
 **Used in:** Task 2.4 vnet wiring · smoke test (deferred — see report)
 **Captured:** 2026-06-21
 
-![Kernel timeout](./ kernel-timeout.png)
+![Kernel timeout](./kernel-timeout.png)

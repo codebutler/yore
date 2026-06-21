@@ -211,9 +211,16 @@ export function createKernelService(opts = {}) {
       // v1 policy: bring the LAN up with the guest (one place; Phase 3 control
       // panel can change this to follow a saved vnet-enabled flag instead).
       if (h.net) {
-        if (!vnet.isEnabled()) await vnet.enable();
-        netPort = vnet.addPort(h.net, { mac: "52:54:00:cb:00:02" });
-        h.net.setLinkUp(vnet.isEnabled());
+        // Best-effort: a vnet/tcpip init failure must degrade to "no guest
+        // network", never reject bootPromise (which would look like a boot fail).
+        try {
+          if (!vnet.isEnabled()) await vnet.enable();
+          netPort = vnet.addPort(h.net, { mac: "52:54:00:cb:00:02" });
+          h.net.setLinkUp(vnet.isEnabled());
+        } catch (e) {
+          console.warn("[linux] vnet attach failed — guest will have no network:", e);
+          h.net.setLinkUp(false);
+        }
       }
       return h;
     });

@@ -35,7 +35,8 @@ import {
   syncWindowKeyHandler,
   unregisterWindow,
 } from "../window-manager/index.js";
-import { closeWindow, minimizeWindow, toggleMaximize } from "../window-actions.js";
+import { closeWindow, minimizeWindow, snapWindow, toggleMaximize } from "../window-actions.js";
+import { openMenu } from "../menu.js";
 import { storage } from "../app-state.js";
 import { isMobile } from "../mobile.js";
 
@@ -594,7 +595,16 @@ class CbWindow extends HTMLElement {
   }
 
   disconnectedCallback() {
-    unregisterWindow(this);
+    // Defer the unregister: a transient reparent (html-canvas capture moving
+    // the window — or its #content ancestor — into a capture canvas and back)
+    // fires disconnect then reconnect in the same tick. Unregistering
+    // synchronously would drop the window from the manager and yank its
+    // taskbar button for a frame. By the microtask, a reconnected window is
+    // back in the document, so we only unregister windows that are genuinely
+    // gone. registerWindow on reconnect is idempotent, so nothing re-fires.
+    queueMicrotask(() => {
+      if (!this.isConnected) unregisterWindow(this);
+    });
   }
 
   // Activation ----------------------------------------------------------
@@ -791,6 +801,10 @@ class CbWindow extends HTMLElement {
           }
         }
         for (const s of starts) {
+          // A user-initiated move turns a tiled window back into a free-
+          // floating one (matches macOS dragging a tiled window off its slot).
+          s.el.classList.remove("snapped");
+          delete s.el.dataset.snapRegion;
           s.el.dispatchEvent(new CustomEvent("cb-window-geom-changed"));
         }
       };
@@ -903,6 +917,9 @@ class CbWindow extends HTMLElement {
         document.removeEventListener("pointermove", onMove);
         document.removeEventListener("pointerup", onUp);
         document.removeEventListener("pointercancel", onUp);
+        // Manual resize unsnaps a tiled window (it owns its size again).
+        this.classList.remove("snapped");
+        delete this.dataset.snapRegion;
         this.dispatchEvent(new CustomEvent("cb-window-geom-changed"));
       };
       document.addEventListener("pointermove", onMove);
@@ -1052,7 +1069,7 @@ customElements.define("cb-resize", class extends Inert {});
 // (::after pseudo-elements in cb-window.css) — these elements are just
 // the clickable target.
 
-function delegator(tag, action) {
+function delegator(tag, action, onContext) {
   class El extends HTMLElement {
     connectedCallback() {
       if (this._wired) return;
@@ -1062,12 +1079,64 @@ function delegator(tag, action) {
         const win = this.closest("cb-window");
         if (win) action(win, this);
       });
+      if (onContext) {
+        this.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const win = this.closest("cb-window");
+          if (win) onContext(win, this, e);
+        });
+      }
     }
   }
   customElements.define(tag, El);
 }
 
+// Right-click the maximize button → macOS-style split-screen tiling menu.
+const SNAP_MENU = [
+  { region: "left", label: "Tile Window Left", icon: "px-snap-left" },
+  { region: "right", label: "Tile Window Right", icon: "px-snap-right" },
+  { region: "top", label: "Tile Window Top", icon: "px-snap-top" },
+  { region: "bottom", label: "Tile Window Bottom", icon: "px-snap-bottom" },
+  { separator: true },
+  { region: "top-left", label: "Top Left", icon: "px-snap-top-left" },
+  { region: "top-right", label: "Top Right", icon: "px-snap-top-right" },
+  { region: "bottom-left", label: "Bottom Left", icon: "px-snap-bottom-left" },
+  { region: "bottom-right", label: "Bottom Right", icon: "px-snap-bottom-right" },
+];
+
+function openSnapMenu(win, button) {
+  if (win.hasAttribute("no-maximize")) return;
+  const maximized = win.classList.contains("maximized");
+  const snapRegion = win.dataset.snapRegion;
+  const items = [
+    {
+      label: maximized ? "Restore" : "Maximize",
+      icon: "px-expand",
+      current: maximized,
+      action: () => toggleMaximize(win),
+    },
+    { separator: true },
+    ...SNAP_MENU.map((m) =>
+      m.separator
+        ? { separator: true }
+        : {
+            label: m.label,
+            icon: m.icon,
+            current: snapRegion === m.region,
+            action: () => snapWindow(win, m.region),
+          },
+    ),
+  ];
+  const rect = button.getBoundingClientRect();
+  openMenu({ x: rect.left, y: rect.bottom + 2, items });
+}
+
 delegator("cb-close", (win) => closeWindow(win));
 delegator("cb-minimize", (win) => minimizeWindow(win));
-delegator("cb-maximize", (win) => toggleMaximize(win));
+delegator(
+  "cb-maximize",
+  (win) => toggleMaximize(win),
+  (win, button) => openSnapMenu(win, button),
+);
 delegator("cb-collapse", (win) => win.toggleCollapse());

@@ -52,15 +52,16 @@ mountBootCurtain();
 // (inline `cursor: var(--cursor-X)` usages otherwise resolve against the
 // document base and drop the subpath). Best-effort + self-polling.
 installCursorPaths();
-// Register the service worker that defeats GitHub Pages' fixed
-// `Cache-Control: max-age=600`, so an ordinary reload picks up new deploys
-// (otherwise only a hard-refresh did — see sw.js). Resolve the URL relative
-// to this module so it lands at the site root under both `/pc/` and
+// Register the service worker that transpiles .ts/.tsx on the fly and defeats
+// GitHub Pages' fixed `Cache-Control: max-age=600`, so an ordinary reload picks
+// up new deploys (otherwise only a hard-refresh did — see sw.js). Resolve the
+// URL relative to this module so it lands at the site root under both `/pc/` and
 // PR-preview subpaths; `updateViaCache: 'none'` keeps the SW script itself
-// fresh. Fire-and-forget — never block boot on it.
+// fresh. `type: 'module'` because sw.js statically imports the vendored sucrase
+// bundle. Fire-and-forget — never block boot on it.
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker
-    .register(new URL("../sw.js", import.meta.url), { updateViaCache: "none" })
+    .register(new URL("../sw.js", import.meta.url), { type: "module", updateViaCache: "none" })
     .catch(() => {});
 }
 // Open the VFS first. Subsequent modules (taskbar, desktop, filer)

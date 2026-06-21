@@ -1,0 +1,27 @@
+img/icons/noun-project/bird.svg
+  s_9855a6b995fb7d::t_3402870655157b 1
+css/icons.css
+  s_9855a6b995fb7d::t_a81c1ab4f263db 156
+img/icons/noun-project/attribution.json
+  s_9855a6b995fb7d::t_4ccd70640f8be1 12
+img/icons/manifest.json
+  s_9855a6b995fb7d::t_1b7a58f45473ec 1893
+js/apps/chirp/manifest.js
+  s_9855a6b995fb7d::t_318a9e23426db7 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "ed5d318fa69a4219fe17f4624ab85fff41b60003",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

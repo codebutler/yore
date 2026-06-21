@@ -130,22 +130,3 @@ body:has(cb-window.active) cb-desktop-icon.is-selected {
   line-height: 1.1;
   word-break: break-word;
 }
-
-/* Toast (broken alias, etc.) */
-.cb-toast {
-  position: fixed;
-  bottom: 40px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: var(--z-modal);
-  padding: 10px 14px;
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-accent) / 0.6);
-  color: rgb(var(--c-fg) / 0.95);
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
-}

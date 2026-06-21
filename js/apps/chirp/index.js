@@ -99,6 +99,7 @@ export function create() {
   let popoverItems = [];
   let popoverIndex = -1;
   let popoverTA = null; // textarea the popover is currently serving
+  let replyAutoCleanup = null; // cleanup for the reply textarea's autocomplete attachment
 
   function destroyPopover() {
     if (popoverEl) {
@@ -609,9 +610,10 @@ export function create() {
     ta.value = "";
     btn.disabled = true;
     ta.oninput = () => (btn.disabled = ta.value.trim().length === 0);
-    // Attach autocomplete each time the reply composer is opened (thread may change)
-    // We store the cleanup directly; it gets cleared in onQuit via destroyPopover fallback
-    attachAutocomplete(ta);
+    // The reply textarea is static (created once in setup). Re-attaching on every
+    // openThread() would stack listeners, so replace the prior attachment first.
+    if (replyAutoCleanup) replyAutoCleanup();
+    replyAutoCleanup = attachAutocomplete(ta);
     btn.onclick = async () => {
       const text = ta.value.trim();
       if (!text) return;
@@ -741,6 +743,10 @@ export function create() {
       if (m) await openProfile(m[1], "");
     },
     onQuit() {
+      if (replyAutoCleanup) {
+        replyAutoCleanup();
+        replyAutoCleanup = null;
+      }
       destroyPopover();
       for (const fn of cleanups) {
         try {

@@ -51,6 +51,8 @@
 }
 .chirp-repost-head { opacity: 0.6; font-size: 0.9em; }
 .chirp-repost-head .px-icon { width: 14px; height: 14px; }
-/* Linkified tokens */
-.chirp-link { color: rgb(var(--c-accent) / 1); cursor: var(--cursor-pointer); }
+/* Linkified tokens. Color only — pointer cursor is set inline on resolved
+   mentions (in index.js); hashtags become clickable in Task 8 so keep theirs. */
+.chirp-link { color: rgb(var(--c-accent) / 1); }
 .chirp-link:hover { text-decoration: underline; }
+.chirp-hashtag { cursor: var(--cursor-pointer); }

@@ -60,6 +60,19 @@ export const v86Backend = {
       emulator.run();
     }
 
+    // Mouse capture. v86 binds its mouse listeners to `window` and filters them
+    // by walking event.target up to the screen container — but our window body
+    // is a shadow root, so `target` retargets to the host and the walk never
+    // reaches the (shadowed) container, dropping every mouse event. v86's own
+    // click-to-capture is gated by that same broken filter, so it never fires.
+    // We request pointer lock ourselves on a real in-shadow click: once
+    // document.pointerLockElement is set, v86's filter short-circuits to true
+    // and relative-mouse guests (KolibriOS, ReactOS, Windows, …) receive the
+    // mouse. Esc releases it (browser default), VirtualBox-style.
+    screen.addEventListener("mousedown", () => {
+      if (!document.pointerLockElement) emulator.lock_mouse();
+    });
+
     /** @type {VmHandle} */
     return {
       pause() {
@@ -76,6 +89,9 @@ export const v86Backend = {
         return new Blob([buf]);
       },
       async destroy() {
+        try {
+          if (document.pointerLockElement) document.exitPointerLock();
+        } catch {}
         try {
           emulator.stop();
         } catch {}

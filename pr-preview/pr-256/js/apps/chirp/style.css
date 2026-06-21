@@ -1,0 +1,24 @@
+/* js/apps/chirp/style.css — shadow-scoped (bare selectors). */
+.chirp-root { display: flex; flex-direction: column; height: 100%; }
+.chirp-view { flex: 1 1 auto; overflow-y: auto; min-height: 0; position: relative; }
+.chirp-composer { padding: 8px; border-bottom: 1px solid rgb(var(--c-fg) / 0.15); }
+.chirp-compose-text {
+  width: 100%; min-height: 56px; resize: vertical; box-sizing: border-box;
+}
+.chirp-compose-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+.chirp-charcount { opacity: 0.6; font-variant-numeric: tabular-nums; }
+.chirp-feed { display: flex; flex-direction: column; }
+.chirp-post {
+  padding: 8px; border-bottom: 1px solid rgb(var(--c-fg) / 0.1); cursor: var(--cursor-default);
+}
+.chirp-post-head { display: flex; gap: 6px; align-items: baseline; }
+.chirp-post-name { font-weight: bold; }
+.chirp-post-handle { opacity: 0.55; }
+.chirp-post-time { opacity: 0.55; margin-left: auto; }
+.chirp-post-text { white-space: pre-wrap; word-break: break-word; margin-top: 2px; }
+.chirp-post-btn:disabled { opacity: 0.5; cursor: var(--cursor-not-allowed); }
+:host([mobile]) .chirp-composer { padding: 6px; }
+.chirp-profile { padding: 10px; border-bottom: 1px solid rgb(var(--c-fg) / 0.15); }
+.chirp-profile-name { font-weight: bold; font-size: 1.2em; }
+.chirp-profile-handle { opacity: 0.55; margin-bottom: 6px; }
+.chirp-follow-btn { cursor: var(--cursor-pointer); }

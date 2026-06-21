@@ -1,0 +1,156 @@
+// js/chirp/net.js
+// Chirp's networking. Joins the dedicated `cb-feed` Trystero room and is
+// the only Chirp module that touches Trystero.
+//
+// Live tier: `post()` broadcasts a signed event; peers receive it on the
+// `evt` action, verify + cache it, and surface it via onEvent — the
+// Firehose updates with no polling.
+// Durable tier: presence (`hello`) builds a roster of reachable authors;
+// `feedReq`/`feedResp` let a follower backfill a peer's timeline on
+// reconnect. `eventPush` (used by later phases for replies/mentions) is
+// wired here too.
+//
+// Action names must fit Trystero's 12-byte limit: evt, hello, freq, fresp, push.
+
+import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
+import { loadOrCreate, current } from "../identity.js";
+import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS } from "./protocol.js";
+import { now } from "../time.js";
+import { putSeen, putMyEvent, getMyEventsSince } from "./store.js";
+
+let room = null;
+let actions = null;
+let started = false;
+/** @type {{ onEvent: ((e: object) => void) | null | undefined, onRoster: ((r: object[]) => void) | null | undefined }} */
+let handlers = { onEvent: null, onRoster: null };
+const roster = new Map(); // peerId -> { peerId, pubkey, screenName }
+const pubkeyToPeer = new Map(); // pubkey -> peerId
+const pendingReq = new Map(); // reqId -> { resolve, events: [] }
+
+export function MY_PUBKEY() {
+  const c = current();
+  return c ? c.signingPubkey : null;
+}
+
+export function getRoster() {
+  return [...roster.values()];
+}
+
+export async function start(
+  /** @type {{ onEvent?: (e: object) => void, onRoster?: (r: object[]) => void }} */ opts = {},
+) {
+  const { onEvent, onRoster } = opts;
+  handlers = { onEvent, onRoster };
+  if (started) return;
+  await ensureOnline();
+  await loadOrCreate();
+  const trystero = getTrystero();
+  room = trystero.joinRoom({ appId: APP_ID }, ROOM);
+  actions = setupActions(room);
+  started = true;
+  broadcastHello();
+  room.onPeerJoin(() => broadcastHello());
+}
+
+export async function stop() {
+  if (room) {
+    try {
+      room.leave();
+    } catch {}
+  }
+  room = null;
+  actions = null;
+  started = false;
+  roster.clear();
+  pubkeyToPeer.clear();
+  pendingReq.clear();
+}
+
+function setupActions(r) {
+  const [sendEvt, recvEvt] = r.makeAction("evt");
+  const [sendHello, recvHello] = r.makeAction("hello");
+  const [sendFreq, recvFreq] = r.makeAction("freq");
+  const [sendFresp, recvFresp] = r.makeAction("fresp");
+  const [_sendPush, recvPush] = r.makeAction("push");
+
+  recvEvt(async (event, _peerId) => {
+    await ingest(event);
+  });
+
+  recvHello((hello, peerId) => {
+    if (!hello || typeof hello.pubkey !== "string" || !/^[0-9a-f]{64}$/.test(hello.pubkey)) return;
+    const rec = { peerId, pubkey: hello.pubkey, screenName: hello.screenName || "" };
+    roster.set(peerId, rec);
+    pubkeyToPeer.set(hello.pubkey, peerId);
+    handlers.onRoster?.(getRoster());
+  });
+
+  recvFreq(async (/** @type {any} */ payload, peerId) => {
+    const { reqId, sinceTs } = payload || {};
+    const events = await getMyEventsSince(typeof sinceTs === "number" ? sinceTs : 0);
+    sendFresp({ reqId, events }, peerId);
+  });
+
+  recvFresp(async (/** @type {any} */ payload) => {
+    noteActivity();
+    const { reqId, events } = payload || {};
+    const pend = pendingReq.get(reqId);
+    if (!pend) return;
+    for (const ev of /** @type {any[]} */ (events || [])) {
+      if (await verifyEvent(ev)) {
+        await putSeen(ev);
+        handlers.onEvent?.(ev);
+        pend.events.push(ev);
+      }
+    }
+    pend.resolve(pend.events.length);
+    pendingReq.delete(reqId);
+  });
+
+  recvPush(async (event) => {
+    await ingest(event); // later phases: replies/mentions targeted at us
+  });
+
+  return { sendEvt, sendHello, sendFreq, sendFresp };
+}
+
+async function ingest(event) {
+  if (!(await verifyEvent(event))) return;
+  noteActivity();
+  await putSeen(event);
+  handlers.onEvent?.(event);
+}
+
+function broadcastHello() {
+  if (!actions) return;
+  const c = current();
+  actions.sendHello({ pubkey: c?.signingPubkey, screenName: c?.screenName || "" });
+}
+
+export async function post(text) {
+  const c = current();
+  const event = await makeEvent(
+    { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now().getTime(), text },
+    c.signingPrivateKey,
+  );
+  await putMyEvent(event);
+  await putSeen(event);
+  actions?.sendEvt(event);
+  handlers.onEvent?.(event); // loopback so my own post shows immediately
+  return event;
+}
+
+export async function backfillFrom(pubkey, sinceTs) {
+  if (!actions) return 0;
+  const peerId = pubkeyToPeer.get(pubkey);
+  if (!peerId) return 0;
+  const reqId = Math.random().toString(36).slice(2, 10);
+  const done = new Promise((resolve) => pendingReq.set(reqId, { resolve, events: [] }));
+  actions.sendFreq({ reqId, sinceTs: sinceTs || 0 }, peerId);
+  const result = await Promise.race([
+    done,
+    new Promise((resolve) => setTimeout(() => resolve(0), 8000)),
+  ]);
+  pendingReq.delete(reqId);
+  return result;
+}

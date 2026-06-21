@@ -1,0 +1,429 @@
+// Mandelbrot wallpaper. Click anywhere on the open desktop to zoom in
+// on that complex coordinate; right-click to zoom back out. R resets to
+// the overview, ESC quits. Iteration count drives a translucent
+// watercolor render in the page accent color, with sinusoidal banding
+// for that topographic-contour look. Cells under windows fade smoothly
+// to transparent — the fractal "wades" around your windows rather than
+// hard-clipping, and right-clicks landing on windows pass through to
+// the window itself.
+//
+// The classic recursion: z₀ = 0; z_{n+1} = z_n² + c. The escape time
+// (iterations until |z| > 2) is what we visualize. Smooth coloring
+// (continuous escape time) softens the contour bands so they don't
+// alias at the boundary.
+
+import { getObstacleRects as getDesktopObstacleRects } from "../../desktop-obstacles.js";
+import { pushHandler, isTextInput } from "../../keyboard.js";
+
+const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
+const ALPHA_CAP = 200; // a bit higher than Turing — Mandelbrot has large solid interior regions that need contrast to read
+const MASK_FADE_RATE = 0.18; // per-frame lerp toward target alpha (1 open, 0 masked)
+
+// Adaptive iteration count. Shallow zoom → fewer iterations (cheap, still
+// looks fine). Deep zoom → more iterations (needed for detail near the
+// boundary). Interpolation is on log-scale because halfW shrinks
+// exponentially during a zoom.
+const ITER_MIN = 90;
+const ITER_MAX = 280;
+const HALFW_SHALLOW = 1.5; // overview scale
+const HALFW_DEEP = 0.0001; // deepest tour scale
+
+// Overview anchor — what the wallpaper starts at and what R returns to.
+const OVERVIEW = { cx: -0.5, cy: 0, halfW: 1.5 };
+
+const APPROACH = 0.08; // exponential approach toward target each frame; higher = snappier zoom
+const ZOOM_FACTOR = 0.25; // each click multiplies halfW by this (zoom in)
+const HALFW_MIN = 1e-7; // floor before float precision artifacts overwhelm the fractal
+const HALFW_MAX = 2.5;
+
+const DRAG_THRESHOLD_PX = 4; // pointer movement below this counts as a click, above counts as a drag-pan
+
+// Adaptive max-iteration: log-linear in halfW between two anchors. The
+// fractal needs more iterations when zoomed in (orbits take longer to
+// decide whether they're escaping), but shallow views look fine with
+// fewer iterations and run much faster.
+function adaptiveMaxIter(halfW) {
+  const t =
+    (Math.log(halfW) - Math.log(HALFW_SHALLOW)) / (Math.log(HALFW_DEEP) - Math.log(HALFW_SHALLOW));
+  const c = Math.max(0, Math.min(1, t));
+  return Math.floor(ITER_MIN + c * (ITER_MAX - ITER_MIN));
+}
+
+export function create() {
+  let active = false;
+  let paused = false;
+  let canvas = null;
+  let ctx = null;
+  let imageData = null;
+  let rafId = null;
+  let unregisterKey = null;
+  let onMouseDown = null;
+  let onMouseMove = null;
+  let onMouseUp = null;
+  let onContext = null;
+  let onResize = null;
+  let drag = null; // { startX, startY, startCx, startCy, moved } while a left-button drag is in progress
+
+  let cols = 0,
+    rows = 0;
+  let iterBuf = null; // Float32Array; smooth iteration count per cell (-1 if in set)
+  let mask = null; // Uint8Array; 1 = under window
+  let cellAlpha = null; // Float32Array; per-cell visibility 0..1, lerps toward !mask
+
+  let cam = { ...OVERVIEW };
+  let target = { ...OVERVIEW };
+
+  function start() {
+    if (active) return;
+    active = true;
+    buildCanvas();
+    allocate();
+    cam = { ...OVERVIEW };
+    target = { ...OVERVIEW };
+    attach();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function stop() {
+    if (!active) return;
+    active = false;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    detach();
+    if (canvas) {
+      canvas.remove();
+      canvas = null;
+    }
+    ctx = null;
+    iterBuf = mask = cellAlpha = imageData = null;
+  }
+
+  function isActive() {
+    return active;
+  }
+
+  function buildCanvas() {
+    canvas = document.createElement("canvas");
+    canvas.id = "mandelbrot-canvas";
+    // will-change: transform promotes the canvas to its own GPU layer.
+    // Without it, the sim-resolution canvas (much smaller than its CSS
+    // box) sometimes failed to composite at all on this page — pixels
+    // were in the backing store but never blitted to the screen. The
+    // hint is essentially free here since we repaint every frame anyway.
+    canvas.style.cssText =
+      "position:fixed;inset:0;width:100vw;height:100vh;z-index:10000;pointer-events:none;will-change:transform";
+    document.body.appendChild(canvas);
+  }
+
+  function allocate() {
+    cols = Math.max(2, Math.ceil(window.innerWidth / SIM_SCALE));
+    rows = Math.max(2, Math.ceil(window.innerHeight / SIM_SCALE));
+    canvas.width = cols;
+    canvas.height = rows;
+    ctx = canvas.getContext("2d");
+    imageData = ctx.createImageData(cols, rows);
+    const N = cols * rows;
+    iterBuf = new Float32Array(N);
+    mask = new Uint8Array(N);
+    cellAlpha = new Float32Array(N);
+  }
+
+  function getObstacleRects() {
+    // Snap each desktop rect to the sim's coarse cell grid so the mask
+    // edges align with cell boundaries.
+    return getDesktopObstacleRects().map((r) => ({
+      left: Math.floor(r.left / SIM_SCALE),
+      top: Math.floor(r.top / SIM_SCALE),
+      right: Math.ceil(r.right / SIM_SCALE),
+      bottom: Math.ceil(r.bottom / SIM_SCALE),
+    }));
+  }
+
+  function updateMask() {
+    mask.fill(0);
+    const obs = getObstacleRects();
+    for (const o of obs) {
+      const x0 = Math.max(0, o.left);
+      const x1 = Math.min(cols, o.right);
+      const y0 = Math.max(0, o.top);
+      const y1 = Math.min(rows, o.bottom);
+      for (let y = y0; y < y1; y++) {
+        const row = y * cols;
+        for (let x = x0; x < x1; x++) mask[row + x] = 1;
+      }
+    }
+  }
+
+  // One Mandelbrot iteration per sim cell. Stores the (smooth) escape
+  // count into iterBuf, or -1 if the cell is in the set.
+  function computeField() {
+    const { cx: centerX, cy: centerY, halfW } = cam;
+    const aspect = rows / cols;
+    const halfH = halfW * aspect;
+    const left = centerX - halfW;
+    const top = centerY - halfH;
+    const stepX = (2 * halfW) / cols;
+    const stepY = (2 * halfH) / rows;
+    const maxIter = adaptiveMaxIter(halfW);
+    // Local refs avoid property lookups in the hot loop.
+    const _iterBuf = iterBuf,
+      _mask = mask;
+    const LN2 = Math.LN2;
+
+    for (let py = 0; py < rows; py++) {
+      const cy = top + py * stepY;
+      const rowOff = py * cols;
+      for (let px = 0; px < cols; px++) {
+        const i = rowOff + px;
+        if (_mask[i]) {
+          // Don't bother computing for masked cells — alpha fades to 0
+          // there anyway. Big perf win when several windows are open.
+          _iterBuf[i] = -1;
+          continue;
+        }
+        const cx_ = left + px * stepX;
+        let zx = 0,
+          zy = 0;
+        let zx2 = 0,
+          zy2 = 0;
+        let n = 0;
+        while (n < maxIter && zx2 + zy2 < 4) {
+          zy = 2 * zx * zy + cy;
+          zx = zx2 - zy2 + cx_;
+          zx2 = zx * zx;
+          zy2 = zy * zy;
+          n++;
+        }
+        if (n >= maxIter) {
+          _iterBuf[i] = -1;
+        } else {
+          // Smooth (continuous) escape count: removes the banding step at
+          // each integer boundary. Standard formula:
+          //   n + 1 − log₂(log |z|)
+          const logZ = Math.log(zx2 + zy2) * 0.5;
+          const smooth = n + 1 - Math.log(logZ) / LN2;
+          _iterBuf[i] = smooth;
+        }
+      }
+    }
+  }
+
+  function render() {
+    const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    // Two color stops: deep accent for cells near the boundary (high iter
+    // count), light accent for cells that escape fast. Light-mode "deep"
+    // is intentionally very dark so the set itself reads as a solid stain
+    // against the pale page background.
+    const deepR = isDark ? 60 : 25;
+    const deepG = isDark ? 100 : 50;
+    const deepB = isDark ? 200 : 130;
+    const lightR = isDark ? 200 : 150;
+    const lightG = isDark ? 230 : 180;
+    const lightB = isDark ? 255 : 230;
+    const data = imageData.data;
+    const N = iterBuf.length;
+    const maxIter = adaptiveMaxIter(cam.halfW);
+
+    for (let i = 0; i < N; i++) {
+      const off = i * 4;
+      // Lerp visibility alpha toward target (1 open, 0 masked).
+      const targetA = mask[i] ? 0 : 1;
+      cellAlpha[i] += (targetA - cellAlpha[i]) * MASK_FADE_RATE;
+      const vis = cellAlpha[i];
+      if (vis < 0.01) {
+        data[off + 3] = 0;
+        continue;
+      }
+
+      const iter = iterBuf[i];
+      let r, g, b, a;
+      if (iter < 0) {
+        // In the set: deepest accent, solid stain at the cap.
+        r = deepR;
+        g = deepG;
+        b = deepB;
+        a = ALPHA_CAP;
+      } else {
+        // Outside the set: color lerps from deep (near boundary, high iter)
+        // toward light (far from set, low iter). Alpha is also higher near
+        // the boundary so the densest contour structure reads as a darker
+        // stain; far-from-set wash stays present but lighter. Sinusoidal
+        // modulation gives the topographic-ring banding.
+        const t = Math.max(0, Math.min(1, 1 - iter / maxIter)); // 0 near boundary → 1 far
+        r = deepR + (lightR - deepR) * t;
+        g = deepG + (lightG - deepG) * t;
+        b = deepB + (lightB - deepB) * t;
+        const band = 0.85 + 0.15 * Math.sin(iter * 0.6);
+        a = ALPHA_CAP * (0.55 + 0.45 * (1 - t)) * band;
+      }
+      a *= vis;
+      if (a > ALPHA_CAP) a = ALPHA_CAP;
+      else if (a < 0) a = 0;
+      data[off] = r;
+      data[off + 1] = g;
+      data[off + 2] = b;
+      data[off + 3] = a;
+    }
+    ctx.putImageData(imageData, 0, 0);
+  }
+
+  function advanceCamera() {
+    // Exponential approach: each frame we close some fraction of the
+    // remaining distance to the target. Center coords lerp linearly,
+    // halfW lerps on log-scale (multiplicative) so the perceived zoom
+    // speed feels uniform regardless of depth.
+    cam.cx += (target.cx - cam.cx) * APPROACH;
+    cam.cy += (target.cy - cam.cy) * APPROACH;
+    cam.halfW *= Math.pow(target.halfW / cam.halfW, APPROACH);
+  }
+
+  // Convert a viewport pixel to its complex coordinate under the CURRENT
+  // camera. Used by the click handlers — the user is pointing at what
+  // they see, not at where the camera is heading.
+  function complexAtClient(clientX, clientY) {
+    const aspect = rows / cols;
+    const halfH = cam.halfW * aspect;
+    const sx = clientX / SIM_SCALE;
+    const sy = clientY / SIM_SCALE;
+    const cx = cam.cx - cam.halfW + (sx / cols) * 2 * cam.halfW;
+    const cy = cam.cy - halfH + (sy / rows) * 2 * halfH;
+    return { cx, cy };
+  }
+
+  // True if the (sim-grid) cell under the given viewport coords is a
+  // wall — i.e. a window/dock/h1 occludes it. Used to decide whether a
+  // click should grab the event or pass through to the underlying UI.
+  function isMaskedAtClient(clientX, clientY) {
+    const sx = Math.floor(clientX / SIM_SCALE);
+    const sy = Math.floor(clientY / SIM_SCALE);
+    if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) return true;
+    return !!mask[sy * cols + sx];
+  }
+
+  function zoomAt(clientX, clientY, factor) {
+    const { cx, cy } = complexAtClient(clientX, clientY);
+    const nextHalfW = Math.max(HALFW_MIN, Math.min(HALFW_MAX, cam.halfW * factor));
+    target = { cx, cy, halfW: nextHalfW };
+  }
+
+  function loop() {
+    if (!active) return;
+    // Mask updates always run so windows passing over the wallpaper still
+    // fade in/out cleanly. Camera + field computation stop on pause —
+    // render keeps painting the frozen field.
+    updateMask();
+    if (!paused) {
+      advanceCamera();
+      computeField();
+    }
+    render();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function attach() {
+    unregisterKey = pushHandler("mandelbrot", (e) => {
+      if (e.key === "Escape") {
+        stop();
+        return true;
+      }
+      if (isTextInput(e)) return false;
+      if (e.key === " ") {
+        paused = !paused;
+        return true;
+      }
+      if (e.key === "r" || e.key === "R") {
+        target = { ...OVERVIEW };
+        return true;
+      }
+      return false;
+    });
+    // Mouse-event-based drag-vs-click discrimination: a release after
+    // movement > DRAG_THRESHOLD_PX is a pan; otherwise it's a zoom-in
+    // click. Mouse events (rather than pointer events) avoid quirks
+    // where preventDefault on pointerdown silently cancels the gesture
+    // in some browsers. All listeners are capture-phase so we beat the
+    // desktop context-menu handler. Mousedowns landing on a window pass
+    // through (we check the mask at start) so window dragging still works.
+    onMouseDown = (e) => {
+      if (e.button !== 0) return;
+      if (isMaskedAtClient(e.clientX, e.clientY)) return;
+      // Defer preventDefault until we KNOW it's a drag — otherwise we'd
+      // suppress text-selection on every click of empty desktop, which
+      // also blocks the synthetic-click path.
+      drag = {
+        startX: e.clientX,
+        startY: e.clientY,
+        startCx: cam.cx,
+        startCy: cam.cy,
+        moved: false,
+      };
+    };
+    onMouseMove = (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD_PX) {
+        drag.moved = true;
+      }
+      if (!drag.moved) return;
+      e.preventDefault(); // suppress text-selection while panning
+      // Pixel-to-complex conversion: dragging right pulls the world right,
+      // which means the camera moves left (cx decreases). cols × SIM_SCALE
+      // ≈ viewport width; same for rows × SIM_SCALE.
+      const aspect = rows / cols;
+      const halfH = cam.halfW * aspect;
+      const dcx = (-dx * (2 * cam.halfW)) / (cols * SIM_SCALE);
+      const dcy = (-dy * (2 * halfH)) / (rows * SIM_SCALE);
+      // Snap both cam and target during a drag so the view tracks the
+      // cursor 1:1 with no easing — it should feel like a physical map,
+      // not a chase.
+      cam.cx = target.cx = drag.startCx + dcx;
+      cam.cy = target.cy = drag.startCy + dcy;
+    };
+    onMouseUp = (e) => {
+      if (!drag) return;
+      const wasClick = !drag.moved;
+      drag = null;
+      if (wasClick) {
+        e.preventDefault();
+        e.stopPropagation();
+        zoomAt(e.clientX, e.clientY, ZOOM_FACTOR);
+      }
+    };
+    onContext = (e) => {
+      if (isMaskedAtClient(e.clientX, e.clientY)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // Zoom out, pivoting around the cursor so right-click feels like
+      // the inverse of left-click rather than a pure scale.
+      zoomAt(e.clientX, e.clientY, 1 / ZOOM_FACTOR);
+    };
+    onResize = () => {
+      allocate();
+    };
+    document.addEventListener("mousedown", onMouseDown, true);
+    document.addEventListener("mousemove", onMouseMove, true);
+    document.addEventListener("mouseup", onMouseUp, true);
+    document.addEventListener("contextmenu", onContext, true);
+    window.addEventListener("resize", onResize);
+  }
+
+  function detach() {
+    if (unregisterKey) {
+      unregisterKey();
+      unregisterKey = null;
+    }
+    document.removeEventListener("mousedown", onMouseDown, true);
+    document.removeEventListener("mousemove", onMouseMove, true);
+    document.removeEventListener("mouseup", onMouseUp, true);
+    document.removeEventListener("contextmenu", onContext, true);
+    window.removeEventListener("resize", onResize);
+    onMouseDown = onMouseMove = onMouseUp = onContext = onResize = null;
+    drag = null;
+    paused = false;
+  }
+
+  return { start, stop, isActive };
+}

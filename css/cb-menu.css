@@ -9,8 +9,13 @@
   /* Above any cb-dialog backdrop (100000) and the run-dialog (100001)
      so menus opened from inside a custom dialog (e.g. cb-select in
      Butler's old Settings, future picker dialogs) render in front of
-     the dialog instead of being hidden behind its backdrop. */
+     the dialog instead of being hidden behind its backdrop. Menus opened
+     over a native modal <dialog> (boot/login panels) additionally render
+     by being parented to that dialog — see js/menu.js. */
   z-index: 110000;
+  /* When opened from inside a modal <dialog>, the menu is parented to that
+     dialog (see js/menu.js) so it shares the dialog's top-layer context; the
+     z-index above then lifts it over the dialog body. */
   min-width: 120px;
   border: 1px solid rgb(var(--c-accent) / 0.55);
   background: var(--bg-window);

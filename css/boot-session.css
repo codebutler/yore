@@ -47,28 +47,14 @@
   justify-content: center;
 }
 
-/* Log Off panel: action chooser as a list of selectable rows. */
-.boot-logoff-options { display: flex; flex-direction: column; gap: 4px; }
-.boot-logoff-option {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 7px 10px;
-  text-align: left;
-  border: 1px solid rgb(var(--c-fg) / 0.25);
-  background: var(--bg-input);
-  cursor: var(--cursor-pointer);
+/* Log Off panel: action dropdown + its one-line description. */
+.boot-logoff-select { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+.boot-logoff-desc {
+  margin: 0;
+  min-height: 2.4em;
+  font-size: 15px;
+  color: rgb(var(--c-fg) / 0.7);
 }
-.boot-logoff-option:hover { border-color: rgb(var(--c-accent) / 0.6); }
-.boot-logoff-option.is-selected {
-  border-color: rgb(var(--c-accent));
-  background: rgb(var(--c-accent) / 0.15);
-}
-.boot-logoff-option-label { font-size: 16px; }
-.boot-logoff-option-desc { font-size: 14px; color: rgb(var(--c-fg) / 0.7); }
 
 .boot-checkbox {
   display: flex;

@@ -291,47 +291,28 @@ export function showLogOffDialog() {
     msg.textContent = "What do you want the computer to do?";
     bodyEl.appendChild(msg);
 
-    // Action chooser as inline selectable rows. A cb-select dropdown can't be
-    // used here: its popup mounts into document.body, but this panel is a modal
-    // <dialog> in the browser's top layer, which renders above document.body —
-    // so the popup would be hidden behind the dialog. Inline rows avoid that.
+    const select = document.createElement("cb-select");
+    /** @type {any} */ (select).options = Object.entries(ACTIONS).map(([value, a]) => ({
+      value,
+      label: a.label,
+    }));
+    select.className = "boot-logoff-select";
+    bodyEl.appendChild(select);
+
+    const desc = document.createElement("p");
+    desc.className = "boot-text boot-logoff-desc";
+    bodyEl.appendChild(desc);
+
     let choice = "logoff";
-    const rows = {};
-    const optionsEl = document.createElement("div");
-    optionsEl.className = "boot-logoff-options";
-    optionsEl.setAttribute("role", "radiogroup");
-    const select = (value) => {
-      choice = value;
-      for (const [v, row] of Object.entries(rows)) {
-        const on = v === value;
-        row.classList.toggle("is-selected", on);
-        row.setAttribute("aria-checked", String(on));
-      }
+    const syncDesc = () => {
+      desc.textContent = ACTIONS[choice].desc;
     };
-    for (const [value, a] of Object.entries(ACTIONS)) {
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className = "boot-logoff-option";
-      row.setAttribute("role", "radio");
-      const label = document.createElement("span");
-      label.className = "boot-logoff-option-label";
-      label.textContent = a.label;
-      const desc = document.createElement("span");
-      desc.className = "boot-logoff-option-desc";
-      desc.textContent = a.desc;
-      row.appendChild(label);
-      row.appendChild(desc);
-      row.addEventListener("click", () => select(value));
-      // Double-click a row = pick it and confirm, like the classic chooser.
-      row.addEventListener("dblclick", () => {
-        select(value);
-        finish(true);
-      });
-      rows[value] = row;
-      optionsEl.appendChild(row);
-    }
-    bodyEl.appendChild(optionsEl);
-    select(choice);
+    /** @type {any} */ (select).value = choice;
+    syncDesc();
+    select.addEventListener("change", (e) => {
+      choice = /** @type {any} */ (e).detail?.value ?? choice;
+      syncDesc();
+    });
 
     const btns = document.createElement("div");
     btns.className = "cb-actions cb-dialog-buttons";

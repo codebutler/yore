@@ -5,11 +5,13 @@ name = "pc-previews"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
 
+# A workers.dev subdomain is fine; the preview URL is
+# https://pc-previews.<your-subdomain>.workers.dev/pr-<N>/
+# (Must stay above the [[r2_buckets]] table — TOML tables capture every
+# top-level key that follows them.)
+workers_dev = true
+
 # Bind the R2 bucket that holds base/ + pr-<N>/ layers.
 [[r2_buckets]]
 binding = "PREVIEWS"
 bucket_name = "pc-previews"
-
-# A workers.dev subdomain is fine; the preview URL is
-# https://pc-previews.<your-subdomain>.workers.dev/pr-<N>/
-workers_dev = true

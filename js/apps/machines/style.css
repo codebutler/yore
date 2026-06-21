@@ -1,11 +1,276 @@
-.machines-body { overflow: auto; height: 100%; }
-.machines-list { list-style: none; margin: 0; padding: 0; }
-.machines-list li { display: flex; gap: 8px; align-items: center; padding: 6px 10px; cursor: var(--cursor-pointer); border-bottom: 1px solid rgb(var(--c-fg) / 0.08); }
-.machines-list li.is-selected { background: rgb(var(--c-accent) / 0.18); }
-.machines-vm-name { flex: 1; }
-.machines-vm-status { opacity: 0.6; font-size: 0.85em; }
-.machines-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; padding: 12px; }
-.machines-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border: 1px solid rgb(var(--c-fg) / 0.15); background: var(--bg-button); cursor: var(--cursor-pointer); }
-.machines-tile:hover { background: rgb(var(--c-accent) / 0.12); }
-.vm-screen-host { display: flex; justify-content: flex-start; align-items: flex-start; background: #000; overflow: auto; }
-.machines-v86-screen canvas, .machines-mock-canvas { display: block; image-rendering: pixelated; }
+/* ── Manager window: VirtualBox-style toolbar + sidebar list + details pane ── */
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* Toolbar: icon-over-label buttons */
+.machines-toolbar {
+  gap: 2px;
+}
+.tb-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 52px;
+  padding: 4px 6px;
+  line-height: 1;
+}
+.tb-btn .px-icon {
+  width: 20px;
+  height: 20px;
+}
+.tb-label {
+  font-size: 0.82em;
+}
+
+/* Main split: sidebar | details */
+.machines-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+.machines-sidebar {
+  position: relative;
+  flex: 0 0 200px;
+  min-width: 150px;
+  overflow: auto;
+  border-right: 1px solid rgb(var(--c-fg) / 0.18);
+  background: rgb(var(--c-fg) / 0.03);
+}
+.machines-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.machines-list li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 7px 10px;
+  cursor: var(--cursor-pointer);
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.06);
+}
+.machines-list li:hover {
+  background: rgb(var(--c-fg) / 0.05);
+}
+.machines-list li.is-selected {
+  background: rgb(var(--c-accent) / 0.85);
+  color: #fff;
+}
+.machines-list .vm-os-icon {
+  grid-row: 1 / 3;
+  width: 24px;
+  height: 24px;
+}
+.machines-list .vm-name {
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.machines-list .vm-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85em;
+  opacity: 0.85;
+}
+.machines-list .vm-state .px-icon {
+  width: 13px;
+  height: 13px;
+}
+.machines-list li.is-selected .vm-state {
+  opacity: 1;
+}
+.vm-state.is-running {
+  color: rgb(64 180 64);
+}
+.machines-list li.is-selected .vm-state.is-running {
+  color: #cffccf;
+}
+
+/* Details pane: stacked sections + a preview thumbnail */
+.machines-details {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+  padding: 10px;
+}
+.machines-detail-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+}
+.detail-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.detail-section {
+  border: 1px solid rgb(var(--c-fg) / 0.15);
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--bg-window);
+}
+.detail-section > h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 0.95em;
+  font-weight: bold;
+  background: rgb(var(--c-accent) / 0.16);
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.12);
+}
+.detail-section > h3 .px-icon {
+  width: 16px;
+  height: 16px;
+}
+.detail-rows {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  padding: 6px 10px;
+}
+.detail-rows dt {
+  opacity: 0.7;
+  white-space: nowrap;
+}
+.detail-rows dd {
+  margin: 0;
+  min-width: 0;
+  word-break: break-word;
+}
+
+/* Preview thumbnail (right column) */
+.detail-preview {
+  flex: 0 0 auto;
+}
+.detail-preview .preview-frame {
+  width: 168px;
+  height: 126px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6px;
+  background: linear-gradient(160deg, #2a2a2a, #050505);
+  border: 1px solid rgb(var(--c-fg) / 0.3);
+  border-radius: 4px;
+  color: #e8e8e8;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+}
+
+/* ── New-machine gallery (modal window body) ── */
+.gallery-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.15);
+}
+.gallery-search {
+  flex: 1 1 auto;
+}
+.gallery-count {
+  opacity: 0.6;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+.gallery-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+  padding: 10px;
+  align-content: start;
+}
+.machines-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 8px;
+  border: 1px solid rgb(var(--c-fg) / 0.15);
+  border-radius: 3px;
+  background: var(--bg-button);
+  cursor: var(--cursor-pointer);
+  text-align: center;
+}
+.machines-tile:hover {
+  background: rgb(var(--c-accent) / 0.14);
+  border-color: rgb(var(--c-accent) / 0.5);
+}
+/* `display:flex` above would otherwise defeat the [hidden] search filter. */
+.machines-tile[hidden] {
+  display: none;
+}
+.machines-tile .px-icon {
+  width: 28px;
+  height: 28px;
+}
+.machines-tile .tile-name {
+  font-weight: bold;
+}
+.machines-tile .tile-desc {
+  font-size: 0.78em;
+  opacity: 0.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* ── Per-VM window: fit the guest screen, never scroll (:host flex-column above
+   applies to every machines window — manager, gallery modal, and VM) ── */
+.vm-screen-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  background: #000;
+  overflow: hidden;
+}
+/* Absolute-fill the host so the screen has a DEFINITE size — that's what lets
+   the canvas's percentage max-height actually resolve (a plain flex parent's
+   height is indefinite, so max-height:100% would be ignored and the guest would
+   overflow). */
+.machines-v86-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* Scale the guest screen to fit, preserving aspect, never upscaling.
+   width/height:auto !important overrides the intrinsic px size; max-* + the
+   host's overflow:hidden means it's letterboxed, never scrolled. */
+.machines-v86-screen canvas,
+.machines-mock-canvas {
+  display: block;
+  width: auto !important;
+  height: auto !important;
+  max-width: 100%;
+  max-height: 100%;
+  image-rendering: pixelated;
+}
+/* the mock backend's canvas isn't wrapped in .machines-v86-screen */
+.vm-screen-host > .machines-mock-canvas {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}

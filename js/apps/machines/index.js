@@ -11,13 +11,14 @@ import {
 import { on as busOn } from "../../bus.js";
 import { confirmDialog } from "../../dialog.js";
 import { listVms, deleteVm, createVm, loadSnapshot, saveSnapshot, markBooted } from "./store.js";
-import { renderLibrary, renderGallery, showGallery } from "./manager.js";
+import { renderLibrary, renderDetails, renderGallery } from "./manager.js";
 import { GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.js";
 import { openVmWindow } from "./vm-window.js";
 
 export function create() {
   let root = null;
   let selectedId = null;
+  let catalog = null; // Map<profileId, Profile> for the v86 backend
   const running = new Map(); // vmId -> { win, handle: () => VmHandle|null }
 
   function managerWin() {
@@ -28,12 +29,25 @@ export function create() {
     return !!(w && !w.classList.contains("minimized"));
   }
 
+  // Resolve the v86 catalog once so the list/details can show OS icon + specs.
+  async function ensureCatalog() {
+    if (!catalog) {
+      const backend = await getBackend("v86");
+      catalog = new Map(backend.catalog().map((p) => [p.id, p]));
+    }
+    return catalog;
+  }
+
   async function refresh() {
     if (!root) return;
-    const vms = await listVms();
+    const [vms, cat] = await Promise.all([listVms(), ensureCatalog()]);
     if (selectedId && !vms.some((v) => v.id === selectedId)) selectedId = null;
+    const enriched = vms.map((vm) => {
+      const profile = cat.get(vm.profileId);
+      return { ...vm, profile, icon: profile?.icon };
+    });
     renderLibrary(root, {
-      vms,
+      vms: enriched,
       runningIds: new Set(running.keys()),
       selectedId,
       onSelect: (id) => {
@@ -41,28 +55,50 @@ export function create() {
         refresh();
       },
     });
+    const sel = enriched.find((v) => v.id === selectedId);
+    renderDetails(
+      root,
+      sel ? { vm: sel, profile: sel.profile, running: running.has(sel.id) } : null,
+    );
   }
 
+  // "New" opens a modal window with the searchable OS gallery.
   async function openGallery() {
-    try {
-      const entries = [];
-      for (const id of GALLERY_BACKEND_IDS) {
-        const backend = await getBackend(id);
-        for (const profile of backend.catalog()) entries.push({ backendId: id, profile });
-      }
-      renderGallery(root, {
-        entries,
-        onPick: async (backendId, profile) => {
-          await createVm({ name: profile.name, backendId, profileId: profile.id });
-          showGallery(root, false);
-          await refresh();
-        },
-      });
-      showGallery(root, true);
-    } catch (err) {
-      console.error("[machines] openGallery failed", err);
+    const entries = [];
+    for (const id of GALLERY_BACKEND_IDS) {
+      const backend = await getBackend(id);
+      for (const profile of backend.catalog()) entries.push({ backendId: id, profile });
     }
+    // A proper modal: hosted in a native <dialog> (centered, backdrop, Esc) by
+    // the window manager — so no taskbar button and no showWindowGroup (the
+    // modal host owns display/teardown).
+    await mountWindow({
+      app: "machines",
+      title: "New Virtual Machine",
+      modal: true,
+      noTaskButton: true,
+      width: 600,
+      height: 460,
+      minWidth: 360,
+      minHeight: 300,
+      isolated: true,
+      styles: [styleSheet],
+      body: () => loadTemplate("js/apps/machines/template.html", "tpl-machines-gallery"),
+      setup(w, r) {
+        renderGallery(r, {
+          entries,
+          onPick: async (backendId, profile) => {
+            const rec = await createVm({ name: profile.name, backendId, profileId: profile.id });
+            selectedId = rec.id;
+            closeWindow(w);
+            refresh();
+          },
+        });
+        r.querySelector(".gallery-search")?.focus();
+      },
+    });
   }
+
   async function bootVm(id) {
     if (!id || running.has(id)) return;
     const vms = await listVms();
@@ -92,8 +128,13 @@ export function create() {
     refresh();
   }
 
+  function powerOffSelected() {
+    const rec = selectedId && running.get(selectedId);
+    if (rec) closeWindow(rec.win);
+  }
+
   async function removeSelected() {
-    if (!selectedId) return;
+    if (!selectedId || running.has(selectedId)) return;
     const ok = await confirmDialog("Remove this virtual machine and its saved state?");
     if (!ok) return;
     await deleteVm(selectedId);
@@ -107,10 +148,10 @@ export function create() {
       title: "Machines",
       singleton: true,
       minimized: true,
-      width: 460,
-      height: 360,
-      minWidth: 320,
-      minHeight: 220,
+      width: 720,
+      height: 440,
+      minWidth: 480,
+      minHeight: 300,
       isolated: true,
       styles: [styleSheet],
       body: () => loadTemplate("js/apps/machines/template.html", "tpl-machines-manager"),
@@ -118,14 +159,12 @@ export function create() {
         root = r;
         r.querySelector(".machines-toolbar").addEventListener("click", (e) => {
           const b = e.target.closest("button[data-act]");
-          if (!b) return;
+          if (!b || b.disabled) return;
           const act = b.dataset.act;
           if (act === "new") openGallery();
           else if (act === "start") bootVm(selectedId);
-          else if (act === "poweroff") {
-            const rec = selectedId && running.get(selectedId);
-            if (rec) closeWindow(rec.win);
-          } else if (act === "remove") removeSelected();
+          else if (act === "poweroff") powerOffSelected();
+          else if (act === "remove") removeSelected();
         });
         refresh();
       },

@@ -1,16 +1,48 @@
 <template id="tpl-machines-manager">
   <cb-toolbar class="machines-toolbar">
-    <button data-act="new" data-tooltip="New VM"><span class="px-icon px-plus"></span></button>
-    <button data-act="start" data-tooltip="Start"><span class="px-icon px-play"></span></button>
-    <button data-act="poweroff" data-tooltip="Power Off"><span class="px-icon px-power"></span></button>
-    <button data-act="remove" data-tooltip="Remove"><span class="px-icon px-trash"></span></button>
+    <button class="tb-btn" data-act="new" data-tooltip="New machine">
+      <span class="px-icon px-plus"></span><span class="tb-label">New</span>
+    </button>
+    <button class="tb-btn" data-act="settings" data-tooltip="No settings — defaults only" disabled>
+      <span class="px-icon px-toolcase"></span><span class="tb-label">Settings</span>
+    </button>
+    <button class="tb-btn" data-act="start" data-tooltip="Start">
+      <span class="px-icon px-play"></span><span class="tb-label">Start</span>
+    </button>
+    <button class="tb-btn" data-act="poweroff" data-tooltip="Power off">
+      <span class="px-icon px-power"></span><span class="tb-label">Power Off</span>
+    </button>
+    <button class="tb-btn" data-act="remove" data-tooltip="Remove machine">
+      <span class="px-icon px-trash"></span><span class="tb-label">Remove</span>
+    </button>
   </cb-toolbar>
-  <div class="machines-body">
-    <ul class="machines-list" hidden></ul>
-    <cb-empty class="machines-empty">No virtual machines yet — click New.</cb-empty>
-    <div class="machines-gallery" hidden></div>
+  <div class="machines-main">
+    <div class="machines-sidebar">
+      <ul class="machines-list"></ul>
+      <cb-empty class="machines-empty" data-overlay>No machines yet — click New.</cb-empty>
+    </div>
+    <div class="machines-details">
+      <cb-empty class="machines-detail-empty" data-overlay
+        >Select a machine to see its details.</cb-empty
+      >
+      <div class="machines-detail-body" hidden></div>
+    </div>
   </div>
   <cb-statusbar class="machines-status cb-selectable"></cb-statusbar>
+</template>
+
+<template id="tpl-machines-gallery">
+  <div class="gallery-head">
+    <input
+      class="gallery-search"
+      type="search"
+      placeholder="Search systems…"
+      autocomplete="off"
+      spellcheck="false"
+    />
+    <span class="gallery-count"></span>
+  </div>
+  <div class="gallery-grid"></div>
 </template>
 
 <template id="tpl-machines-vm">

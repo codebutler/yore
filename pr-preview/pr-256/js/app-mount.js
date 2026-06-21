@@ -549,7 +549,7 @@ async function doMountWindow(manifest) {
   // saved, and the next drag will save it).
   if (pKey && !isMobile()) {
     win.addEventListener("cb-window-geom-changed", () => {
-      if (win.classList.contains("maximized")) return;
+      if (win.classList.contains("maximized") || win.classList.contains("snapped")) return;
       // Apps with drifting identity (Filer navigating between folders)
       // can override the save key by setting win._geomKey. Falls back
       // to the initial cache-derived key.

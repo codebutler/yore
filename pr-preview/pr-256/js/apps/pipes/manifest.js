@@ -1,6 +1,6 @@
 export const manifest = {
   label: "Pipes",
   kind: "saver",
-  icon: "px-square",
+  icon: "px-share",
   module: () => import("./index.js"),
 };

@@ -13,10 +13,15 @@
 // Action names must fit Trystero's 12-byte limit: evt, hello, freq, fresp, push.
 
 import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
-import { loadOrCreate, current } from "../identity.js";
+import { loadOrCreate, current, bytesToHex } from "../identity.js";
 import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS, parseMentions } from "./protocol.js";
 import { now } from "../time.js";
-import { putSeen, putMyEvent, getMyEventsSince } from "./store.js";
+import { putSeen, putMyEvent, getMyEventsSince, getMedia, putMedia } from "./store.js";
+
+async function hashBlobBytes(blob) {
+  const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return bytesToHex(new Uint8Array(digest));
+}
 
 let room = null;
 let actions = null;
@@ -26,6 +31,7 @@ let handlers = { onEvent: null, onRoster: null };
 const roster = new Map(); // peerId -> { peerId, pubkey, screenName }
 const pubkeyToPeer = new Map(); // pubkey -> peerId
 const pendingReq = new Map(); // reqId -> { resolve, events: [] }
+const pendingMedia = new Map(); // hash -> { resolve }
 
 export function MY_PUBKEY() {
   const c = current();
@@ -64,6 +70,7 @@ export async function stop() {
   roster.clear();
   pubkeyToPeer.clear();
   pendingReq.clear();
+  pendingMedia.clear();
 }
 
 function setupActions(r) {
@@ -111,7 +118,37 @@ function setupActions(r) {
     await ingest(event); // later phases: replies/mentions targeted at us
   });
 
-  return { sendEvt, sendHello, sendFreq, sendFresp, sendPush };
+  const [sendMreq, recvMreq] = r.makeAction("mreq");
+  const [sendMresp, recvMresp] = r.makeAction("mresp");
+
+  recvMreq(async (payload, peerId) => {
+    const hash = payload && payload.hash;
+    if (typeof hash !== "string") return;
+    const rec = await getMedia(hash);
+    if (!rec || !rec.blob) return; // we don't have it; stay silent
+    const bytes = new Uint8Array(await rec.blob.arrayBuffer());
+    sendMresp(bytes, peerId, { hash, mime: rec.mime, w: rec.w, h: rec.h });
+  });
+
+  recvMresp(async (data, _peerId, meta) => {
+    noteActivity();
+    const m = meta || {};
+    if (typeof m.hash !== "string") return;
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    const blob = new Blob([bytes], { type: m.mime || "image/jpeg" });
+    // Integrity: the bytes must hash to the ref the post committed to.
+    const got = await hashBlobBytes(blob);
+    if (got !== m.hash) return; // reject mismatched / forged media
+    const rec = { blob, mime: m.mime || "image/jpeg", w: m.w, h: m.h };
+    await putMedia(m.hash, rec);
+    const pend = pendingMedia.get(m.hash);
+    if (pend) {
+      pend.resolve(rec);
+      pendingMedia.delete(m.hash);
+    }
+  });
+
+  return { sendEvt, sendHello, sendFreq, sendFresp, sendPush, sendMreq, sendMresp };
 }
 
 async function ingest(event) {
@@ -163,12 +200,11 @@ function mentionTargets(text) {
   return out;
 }
 
-export async function post(text) {
+export async function post(text, media) {
   const c = current();
-  const event = await makeEvent(
-    { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now().getTime(), text },
-    c.signingPrivateKey,
-  );
+  const fields = { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now().getTime(), text };
+  if (media) fields.media = media;
+  const event = await makeEvent(fields, c.signingPrivateKey);
   return publish(event, mentionTargets(text));
 }
 
@@ -202,6 +238,24 @@ export async function repost(target, targetAuthor, comment) {
   if (comment) fields.comment = comment;
   const event = await makeEvent(fields, c.signingPrivateKey);
   return publish(event, [targetAuthor]);
+}
+
+// Fetch an image's bytes from its author's host (or any peer that has it
+// cached and answers). Resolves the cached record, or null on timeout.
+export async function requestMedia(pubkey, hash) {
+  const have = await getMedia(hash);
+  if (have && have.blob) return have;
+  if (!actions) return null;
+  const peerId = pubkeyToPeer.get(pubkey);
+  if (!peerId) return null;
+  const done = new Promise((resolve) => pendingMedia.set(hash, { resolve }));
+  actions.sendMreq({ hash }, peerId);
+  const rec = await Promise.race([
+    done,
+    new Promise((resolve) => setTimeout(() => resolve(null), 8000)),
+  ]);
+  pendingMedia.delete(hash);
+  return rec;
 }
 
 export async function backfillFrom(pubkey, sinceTs) {

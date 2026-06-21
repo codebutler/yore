@@ -9,8 +9,8 @@
 // Independent of the net-web DB; nothing shared.
 
 const DB_NAME = "cb-chirp";
-const DB_VERSION = 1;
-const STORES = ["mine", "seen"];
+const DB_VERSION = 2;
+const STORES = ["mine", "seen", "media"];
 
 export const SEEN_CAP = 1000;
 
@@ -82,4 +82,17 @@ export async function putSeen(event) {
 export async function getSeen({ limit = 200 } = {}) {
   const all = await allValues("seen");
   return all.sort((a, b) => b.ts - a.ts).slice(0, limit);
+}
+
+// Media blobs, keyed by content hash. Served on `mreq`; cached on receipt.
+export async function putMedia(hash, rec) {
+  await tx("media", "readwrite", (os) => os.put(rec, hash));
+}
+
+export async function getMedia(hash) {
+  return (await tx("media", "readonly", (os) => os.get(hash))) || null;
+}
+
+export async function hasMedia(hash) {
+  return (await getMedia(hash)) != null;
 }

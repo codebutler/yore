@@ -93,7 +93,7 @@ real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
 `scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
 `shoot-newtab-menu.mjs`).
 
-<!-- runtime-sync --> Engine synced from nix-wasm@1b9849d on 2026-06-20.
+<!-- runtime-sync --> Engine synced from nix-wasm@5821357 on 2026-06-21.
 
 > Local-ahead (Phase 4e, 2026-06-19): `boot.js` (expose `pushIn` on the handle —
 > surfaces `os.wayland_push_in` for async server→guest events) and `kernel-worker.js`
@@ -102,6 +102,6 @@ real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
 > committed/synced upstream. Re-sync once nix-wasm lands them. The fd-payload SAB
 > extension noted earlier is also still ahead of nix-wasm@26e2063.
 
-<!-- initramfs-sync --> `initramfs.cpio.gz` re-vendored from nix-wasm@4a797b2 on 2026-06-19 (adds WAYLAND_DISPLAY + XDG_RUNTIME_DIR to /etc/profile — silent env for every login shell; Phase 4d env fix). Kernel unchanged.
+<!-- initramfs-sync --> `initramfs.cpio.gz` re-vendored from nix-wasm@67d0713 on 2026-06-21 — **full reproducible `.#wasm-initramfs` from the committed flake** (networking: udhcpc auto-config). The baked `/init` configures `eth0` via busybox `udhcpc` at boot (before the init handoff; both nix-system and busybox-only boots come up networked), and the initramfs ships the udhcpc lease script at `/usr/share/udhcpc/default.script` plus the NAK-case handler. This is the unmodified `nix build .#wasm-initramfs` output at that commit (~23 MB gzipped) — it includes all `extraBins` from the flake (Wayland dev binaries: wl-eyes, weston-flowers, wltest, waylandproxyd, wlclient, wlhandshake, wl-anim, plus GTK/pango/glib/galculator test bins). Reproducible from the committed nix-wasm flake with no hand-trimming. Verified: `net-spike.mjs` PASS (host→guest ping OK, guest→host ping OK, guest→host TCP OK) against vmlinux.wasm from net-spike-artifacts. Kernel unchanged.
 
 <!-- store-sync --> `store.json` (+ `store-content/`) re-vendored from nix-wasm@27fdd56 on 2026-06-20 (`nix build .#wasm-store-manifest`). Brings nix-wasm#15 (bb04f30): busybox lineedit on the forkshell ash that is promoted to the interactive `/bin/sh` — tab completion, arrow-key editing, history, reverse-search, UTF-8 column awareness — plus default-colored `ls`. The prior store closure was built before that commit, so the vendored `/bin/sh` had no lineedit and tab completion did nothing. Only inlined small files changed (ash/busybox/etc); the large toolchain blobs in `store-content/` are content-identical. Kernel + initramfs unchanged.

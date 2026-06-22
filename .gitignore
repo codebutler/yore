@@ -32,3 +32,6 @@ scripts/linux-demo/guest-clang/
 
 # Throwaway overlay-symlink spike (in-guest scratch test).
 scripts/linux-demo/spike-symlink/
+
+# Omnia: raw Wikisource dump (3.37GB) — provenance kept as URL+derived JSON, not the blob
+data/omnia/_sources/enwikisource-pages-articles.xml.bz2

@@ -122,6 +122,9 @@ export function welcomeMarkdown(appCount) {
     "",
     "- [Application Index](help://app-index) — every installed app.",
     "- [Scripting Reference](help://scripting-ref) — the cross-app verb surface.",
+    "- [System APIs](help://system-apis) — the shared `pc` SDK (windows,",
+    "  dialogs, notifications, filesystem, the event bus, and more), generated",
+    "  from each module's source.",
     "",
   ].join("\n");
 }

@@ -29,9 +29,60 @@ import {
   scriptingRefMarkdown,
   welcomeMarkdown,
 } from "./content.js";
+import { moduleApiMarkdown, systemApiIndexMarkdown } from "./api-doc.js";
 
 const APP_ID = "help";
 const TITLE = "Help";
+
+// Curated shared SDK modules, grouped. Each page is auto-generated from the
+// module's source (header comment + exported signatures) at view time, so it
+// can't drift from the code. Paths are relative (preview/Pages subpath).
+const SYSTEM_APIS = [
+  {
+    group: "Windows & lifecycle",
+    items: [
+      { title: "Windows (mountWindow)", path: "js/app-mount.js", blurb: "create app windows" },
+      { title: "Window actions", path: "js/window-actions.js", blurb: "show/hide/close/minimize" },
+      { title: "Document windows", path: "js/document-window.js", blurb: "file-backed editors" },
+    ],
+  },
+  {
+    group: "UI primitives",
+    items: [
+      { title: "Dialogs", path: "js/dialog.js", blurb: "alert/confirm/prompt/custom" },
+      { title: "Menus", path: "js/menu.js", blurb: "popup + context menus" },
+      { title: "Notifications", path: "js/notify.js", blurb: "transient toasts" },
+      { title: "Tooltips", path: "js/tooltip.js", blurb: "hover tooltips" },
+      { title: "Tray icons", path: "js/taskbar/tray.js", blurb: "taskbar tray" },
+      { title: "File picker", path: "js/file-picker.js", blurb: "pick a path" },
+      { title: "Icons", path: "js/icon-glyph.js", blurb: "glyph painting" },
+    ],
+  },
+  {
+    group: "Data & events",
+    items: [
+      { title: "Virtual filesystem", path: "js/vfs/index.js", blurb: "read/write user files" },
+      { title: "Event bus", path: "js/bus.js", blurb: "in-process pub/sub" },
+      { title: "Identity", path: "js/identity.js", blurb: "the user's keypair" },
+    ],
+  },
+  {
+    group: "System & networking",
+    items: [
+      { title: "URL schemes", path: "js/url-schemes.js", blurb: "deep links between apps" },
+      { title: "Networking", path: "js/network/index.js", blurb: "go online + P2P" },
+      { title: "Time", path: "js/time.js", blurb: "mockable wall clock" },
+      { title: "Audio", path: "js/audio.js", blurb: "shared AudioContext" },
+    ],
+  },
+];
+
+// Flat path → title lookup + the catalog shape the overview page wants.
+const SYSAPI_TITLES = new Map(SYSTEM_APIS.flatMap((s) => s.items.map((it) => [it.path, it.title])));
+const SYSAPI_CATALOG = SYSTEM_APIS.map((s) => ({
+  group: s.group,
+  items: s.items.map((it) => ({ title: it.title, value: "sysapi:" + it.path, blurb: it.blurb })),
+}));
 
 // Curated developer docs surfaced from the repo's markdown. Paths are
 // relative (previews/Pages serve from a subpath — no leading slash).
@@ -75,6 +126,12 @@ export function create() {
       return fetchText(help);
     }
     if (value.startsWith("doc:")) return fetchText(value.slice(4));
+    if (value === "system-apis") return systemApiIndexMarkdown(SYSAPI_CATALOG);
+    if (value.startsWith("sysapi:")) {
+      const path = value.slice("sysapi:".length);
+      const source = await fetchText(path);
+      return moduleApiMarkdown({ title: SYSAPI_TITLES.get(path) || path, path, source });
+    }
     return `# Not found\n\nNo help topic named \`${value}\`.`;
   }
 
@@ -144,6 +201,11 @@ export function create() {
     addItem(devSec, "app-index", "Application Index");
     addItem(devSec, "scripting-ref", "Scripting Reference");
     for (const d of DEV_DOCS) addItem(devSec, d.value, d.title);
+
+    const apiSec = addSection("System APIs");
+    addItem(apiSec, "system-apis", "Overview");
+    for (const section of SYSTEM_APIS)
+      for (const it of section.items) addItem(apiSec, "sysapi:" + it.path, it.title);
 
     nav.addEventListener("sidebar-change", (e) => {
       const value = /** @type {CustomEvent} */ (e).detail?.value;

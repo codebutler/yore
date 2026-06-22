@@ -23,3 +23,14 @@ export async function getBackend(id) {
 
 /** Backend ids offered in the production gallery (mock excluded). */
 export const GALLERY_BACKEND_IDS = ["v86", "minivmac"];
+
+/**
+ * Friendly backend names for UI that can't instantiate the backend (the details
+ * pane, etc.). Mirrors each backend's `.label`; kept here so labels are
+ * available synchronously without loading the engine module.
+ * @type {Record<string, string>}
+ */
+export const BACKEND_LABELS = {
+  v86: "v86 (x86 PC)",
+  minivmac: "Mini vMac (68k Mac)",
+};

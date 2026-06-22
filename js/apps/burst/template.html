@@ -1,17 +1,29 @@
 <template id="tpl-burst">
   <div class="burst-body">
     <div class="burst-workspace">
-      <!-- Left toolbox. Phase 0 ships the layout + the select tool only;
-           shape/pen/text tools are wired in later phases. -->
+      <!-- Left toolbox: select + shape tools, then the pixel-snap toggle. -->
       <div class="burst-toolbox">
-        <button class="burst-tool is-active" data-tool="select" title="Select">
+        <button class="burst-tool is-active" data-tool="select" title="Select (V)">
           <span class="px-icon px-cursor"></span>
+        </button>
+        <button class="burst-tool" data-tool="rect" title="Rectangle (R)">
+          <span class="px-icon px-square"></span>
+        </button>
+        <button class="burst-tool" data-tool="ellipse" title="Ellipse (O)">
+          <span class="px-icon px-circle"></span>
+        </button>
+        <button class="burst-tool" data-tool="line" title="Line (L)">
+          <span class="px-icon px-minus"></span>
+        </button>
+        <div class="burst-tool-sep"></div>
+        <button class="burst-snap is-active" title="Snap to pixel grid">
+          <span class="px-icon px-grid-2x2"></span>
         </button>
       </div>
 
       <!-- Canvas stage. The document SVG renders into .burst-canvas; the
-           overlay SVG (selection handles/guides) sits on top in later
-           phases. The checkerboard wrap shows through transparent docs. -->
+           overlay SVG (selection handles / drag) sits on top and owns
+           pointer events for the tools. -->
       <div class="burst-canvas-wrap">
         <div class="burst-stage">
           <svg class="burst-canvas" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -19,10 +31,17 @@
         </div>
       </div>
 
-      <!-- Right rail: Properties / Layers / Styles (populated in later
-           phases). Empty placeholder keeps the 3-column layout honest. -->
+      <!-- Right rail: Properties + Layers. -->
       <div class="burst-rail">
-        <cb-empty data-overlay hidden>No selection</cb-empty>
+        <div class="burst-section">
+          <div class="burst-section-head">Properties</div>
+          <div class="burst-props"></div>
+          <cb-empty class="burst-props-empty">No selection</cb-empty>
+        </div>
+        <div class="burst-section burst-section-grow">
+          <div class="burst-section-head">Layers</div>
+          <cb-tree class="burst-layers"></cb-tree>
+        </div>
       </div>
     </div>
 

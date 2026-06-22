@@ -7,6 +7,17 @@ import {
   unionBox,
   snapPx,
   hitBox,
+  createRect,
+  createEllipse,
+  createLine,
+  normalizeBox,
+  addObject,
+  findById,
+  removeById,
+  topmostAt,
+  moveObj,
+  setBox,
+  reorder,
   DOC_VERSION,
 } from "./model.js";
 
@@ -66,4 +77,66 @@ test("hitBox respects padding", () => {
   expect(hitBox(box, 5, 5)).toBe(true);
   expect(hitBox(box, 11, 5)).toBe(false);
   expect(hitBox(box, 11, 5, 2)).toBe(true);
+});
+
+test("shape factories allocate ids and carry fill/stroke defaults", () => {
+  const doc = newDoc();
+  const r = createRect(doc, 1, 2, 3, 4, 2);
+  expect(r.kind).toBe("rect");
+  expect(r.rx).toBe(2);
+  expect(r.fill.type).toBe("solid");
+  expect(r.stroke.width).toBe(1);
+  const e = createEllipse(doc, 0, 0, 5, 5);
+  expect(e.id).toBe(r.id + 1);
+  const l = createLine(doc, 10, 10, 4, 2);
+  expect(l.fill).toBeNull();
+  expect(bbox(l)).toEqual({ x: 4, y: 2, w: 6, h: 8 });
+});
+
+test("normalizeBox produces positive extents from any drag direction", () => {
+  expect(normalizeBox(10, 10, 4, 2)).toEqual({ x: 4, y: 2, w: 6, h: 8 });
+});
+
+test("addObject / findById / removeById round-trip", () => {
+  const doc = newDoc();
+  const r = addObject(doc, createRect(doc, 0, 0, 10, 10));
+  expect(findById(doc, r.id)?.obj).toBe(r);
+  expect(removeById(doc, r.id)).toBe(true);
+  expect(findById(doc, r.id)).toBeNull();
+});
+
+test("topmostAt returns the front-most hit and skips hidden layers", () => {
+  const doc = newDoc();
+  const a = addObject(doc, createRect(doc, 0, 0, 20, 20));
+  const b = addObject(doc, createRect(doc, 5, 5, 20, 20));
+  expect(topmostAt(doc, 10, 10)).toBe(b); // b drawn later → on top
+  expect(topmostAt(doc, 2, 2)).toBe(a); // only a covers this point
+  expect(topmostAt(doc, 100, 100)).toBeNull();
+  doc.layers[0].visible = false;
+  expect(topmostAt(doc, 10, 10)).toBeNull();
+});
+
+test("moveObj shifts boxes and line endpoints", () => {
+  const doc = newDoc();
+  const l = createLine(doc, 0, 0, 10, 4);
+  moveObj(l, 3, 5);
+  expect([l.x, l.y, l.x2, l.y2]).toEqual([3, 5, 13, 9]);
+});
+
+test("setBox maps line endpoints proportionally", () => {
+  const doc = newDoc();
+  const l = createLine(doc, 0, 0, 10, 10);
+  setBox(l, { x: 0, y: 0, w: 20, h: 20 });
+  expect([l.x2, l.y2]).toEqual([20, 20]);
+});
+
+test("reorder moves an object within its layer", () => {
+  const doc = newDoc();
+  const a = addObject(doc, createRect(doc, 0, 0, 1, 1));
+  const b = addObject(doc, createRect(doc, 0, 0, 1, 1));
+  reorder(doc, a.id, "front");
+  expect(doc.layers[0].objects[1]).toBe(a);
+  reorder(doc, a.id, "back");
+  expect(doc.layers[0].objects[0]).toBe(a);
+  expect(doc.layers[0].objects[1]).toBe(b);
 });

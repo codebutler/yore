@@ -96,3 +96,162 @@ export function hitBox(box, px, py, pad = 0) {
     px >= box.x - pad && px <= box.x + box.w + pad && py >= box.y - pad && py <= box.y + box.h + pad
   );
 }
+
+// ── Shape construction ────────────────────────────────────────────────
+// Phase 1 ships rect / ellipse / line with a solid fill + stroke. Each
+// factory allocates an id from `doc` and stamps the shared Base fields.
+
+export function defaultFill() {
+  return { type: "solid", color: "#4a90d9" };
+}
+export function defaultStroke() {
+  return {
+    color: "#1f3a5f",
+    width: 1,
+    align: "center",
+    cap: "butt",
+    join: "miter",
+    dash: null,
+  };
+}
+
+function base(doc, kind, x, y, w, h, name) {
+  return {
+    id: allocId(doc),
+    kind,
+    name: name || kind,
+    x,
+    y,
+    w,
+    h,
+    rotation: 0,
+    opacity: 1,
+    fill: defaultFill(),
+    stroke: defaultStroke(),
+    effects: [],
+  };
+}
+
+/** Rect from a normalized box (rx = corner radius). */
+export function createRect(doc, x, y, w, h, rx = 0) {
+  return { ...base(doc, "rect", x, y, w, h, "Rectangle"), rx };
+}
+
+export function createEllipse(doc, x, y, w, h) {
+  return base(doc, "ellipse", x, y, w, h, "Ellipse");
+}
+
+/** Line is stored by its two endpoints; x/y/w/h mirror the bbox for Base. */
+export function createLine(doc, x1, y1, x2, y2) {
+  const x = Math.min(x1, x2);
+  const y = Math.min(y1, y2);
+  const obj = base(doc, "line", x, y, Math.abs(x2 - x1), Math.abs(y2 - y1), "Line");
+  obj.x = x1;
+  obj.y = y1;
+  obj.x2 = x2;
+  obj.y2 = y2;
+  obj.fill = null; // lines have no fill
+  return obj;
+}
+
+/** Normalize a drag (start → current) into a positive-extent box. */
+export function normalizeBox(x0, y0, x1, y1) {
+  return {
+    x: Math.min(x0, x1),
+    y: Math.min(y0, y1),
+    w: Math.abs(x1 - x0),
+    h: Math.abs(y1 - y0),
+  };
+}
+
+// ── Layer / object mutation ───────────────────────────────────────────
+
+/** Append an object to the top of the given layer (default: first layer). */
+export function addObject(doc, obj, layerIndex = 0) {
+  const layer = doc.layers[layerIndex] || doc.layers[0];
+  layer.objects.push(obj);
+  return obj;
+}
+
+/** Find an object (and its containing array + index) by id. */
+export function findById(doc, id) {
+  for (const layer of doc.layers) {
+    const i = layer.objects.findIndex((o) => o.id === id);
+    if (i >= 0) return { obj: layer.objects[i], list: layer.objects, index: i, layer };
+  }
+  return null;
+}
+
+/** Remove an object by id; returns true if removed. */
+export function removeById(doc, id) {
+  const found = findById(doc, id);
+  if (!found) return false;
+  found.list.splice(found.index, 1);
+  return true;
+}
+
+/**
+ * Topmost object whose bbox contains the point, searched front-to-back
+ * across visible, unlocked layers. Returns the object or null.
+ */
+export function topmostAt(doc, px, py, pad = 0) {
+  for (let li = doc.layers.length - 1; li >= 0; li--) {
+    const layer = doc.layers[li];
+    if (!layer.visible || layer.locked) continue;
+    for (let i = layer.objects.length - 1; i >= 0; i--) {
+      const obj = layer.objects[i];
+      if (hitBox(bbox(obj), px, py, obj.kind === "line" ? Math.max(pad, 4) : pad)) return obj;
+    }
+  }
+  return null;
+}
+
+/** Translate an object by (dx, dy), keeping line endpoints in sync. */
+export function moveObj(obj, dx, dy) {
+  obj.x += dx;
+  obj.y += dy;
+  if (obj.kind === "line") {
+    obj.x2 += dx;
+    obj.y2 += dy;
+  }
+}
+
+/**
+ * Resize an object to a new box, mapping line endpoints proportionally so a
+ * line tracks the box it was drawn in.
+ */
+export function setBox(obj, box) {
+  if (obj.kind === "line") {
+    const old = bbox(obj);
+    const sx = old.w === 0 ? 1 : box.w / old.w;
+    const sy = old.h === 0 ? 1 : box.h / old.h;
+    obj.x = box.x + (obj.x - old.x) * sx;
+    obj.y = box.y + (obj.y - old.y) * sy;
+    obj.x2 = box.x + (obj.x2 - old.x) * sx;
+    obj.y2 = box.y + (obj.y2 - old.y) * sy;
+  } else {
+    obj.x = box.x;
+    obj.y = box.y;
+    obj.w = box.w;
+    obj.h = box.h;
+  }
+}
+
+/** Z-order. `where` ∈ "front" | "back" | "up" | "down". */
+export function reorder(doc, id, where) {
+  const found = findById(doc, id);
+  if (!found) return false;
+  const { list, index } = found;
+  const [obj] = list.splice(index, 1);
+  if (where === "front") list.push(obj);
+  else if (where === "back") list.unshift(obj);
+  else if (where === "up") list.splice(Math.min(index + 1, list.length), 0, obj);
+  else if (where === "down") list.splice(Math.max(index - 1, 0), 0, obj);
+  else list.splice(index, 0, obj);
+  return true;
+}
+
+/** Snap a box's position + size to the integer pixel grid. */
+export function snapBox(box) {
+  return { x: snapPx(box.x), y: snapPx(box.y), w: snapPx(box.w), h: snapPx(box.h) };
+}

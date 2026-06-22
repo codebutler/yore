@@ -79,15 +79,91 @@
 .burst-overlay {
   position: absolute;
   inset: 0;
-  pointer-events: none;
+  /* The overlay owns pointer events for the tools (hit-testing happens in
+     document coordinates against the model). */
+  touch-action: none;
+}
+.burst-stage.tool-draw .burst-overlay {
+  cursor: var(--cursor-crosshair);
+}
+
+.burst-tool-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: rgb(var(--c-fg) / 0.15);
+}
+.burst-snap {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: var(--cursor-pointer);
+}
+.burst-snap:hover {
+  background: rgb(var(--c-fg) / 0.08);
+}
+.burst-snap.is-active {
+  border-color: rgb(var(--c-accent) / 0.6);
+  background: rgb(var(--c-accent) / 0.15);
 }
 
 /* Right rail */
 .burst-rail {
-  position: relative;
+  display: flex;
+  flex-direction: column;
   border-left: 1px solid rgb(var(--c-fg) / 0.15);
   background: var(--bg-button);
+  min-height: 0;
+}
+.burst-section {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.15);
+  min-height: 0;
+}
+.burst-section-grow {
+  flex: 1 1 auto;
   overflow: auto;
+}
+.burst-section-head {
+  padding: 4px 8px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.7;
+  background: rgb(var(--c-fg) / 0.05);
+}
+.burst-props {
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.burst-prop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.burst-prop-label {
+  opacity: 0.8;
+}
+.burst-prop-color {
+  width: 44px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgb(var(--c-fg) / 0.3);
+  background: none;
+  cursor: var(--cursor-pointer);
+}
+.burst-prop-num {
+  width: 64px;
+}
+.burst-props-empty {
+  padding: 4px 8px;
 }
 
 .burst-coords {

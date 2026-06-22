@@ -15,6 +15,7 @@ const styleSheet = importCss(import.meta.url, "./style.css");
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { loadTemplate } from "../../template-loader.js";
+import { now } from "../../time.js";
 
 const DATA = new URL("../../../data/omnia/", import.meta.url);
 const MAX_RESULTS = 300;
@@ -132,8 +133,13 @@ export function create() {
   const SECTIONS = [makeEncyclopedia(), makeDictionary()];
   const byKey = new Map(SECTIONS.map((s) => [s.key, s]));
 
+  const encyclopedia = byKey.get("encyclopedia");
+
   let root = null;
-  let active = SECTIONS[0];
+  // The section the search box / results list act on. `mode` decides whether
+  // the reader shows the Home landing or a section entry.
+  let active = encyclopedia;
+  let mode = "home"; // "home" | "section"
   let selectedId = null;
   let reqToken = 0; // guards against out-of-order async renders
 
@@ -170,12 +176,21 @@ export function create() {
   function buildSidebar() {
     const sidebar = el("omnia-sidebar");
     sidebar.innerHTML = "";
+
+    const top = document.createElement("cb-sidebar-section");
+    const homeItem = document.createElement("cb-sidebar-item");
+    homeItem.setAttribute("value", "home");
+    if (mode === "home") homeItem.setAttribute("active", "");
+    homeItem.textContent = "Home";
+    top.appendChild(homeItem);
+    sidebar.appendChild(top);
+
     const section = document.createElement("cb-sidebar-section");
     section.setAttribute("header", "Library");
     for (const s of SECTIONS) {
       const item = document.createElement("cb-sidebar-item");
       item.setAttribute("value", s.key);
-      if (s === active) item.setAttribute("active", "");
+      if (mode === "section" && s === active) item.setAttribute("active", "");
       item.textContent = s.label;
       section.appendChild(item);
     }
@@ -212,6 +227,7 @@ export function create() {
   }
 
   async function openEntry(entry, row) {
+    mode = "section";
     selectedId = entry.id ?? entry.word;
     for (const r of el("omnia-list").querySelectorAll(".omnia-list-item")) {
       r.classList.toggle("is-selected", r === row);
@@ -227,15 +243,27 @@ export function create() {
     el("omnia-reader").scrollTop = 0;
   }
 
-  // Click an in-article cross-reference → jump to that article.
+  // Reader-pane clicks: Home tiles/random, and in-article cross-references.
   async function onReaderClick(e) {
-    const a = e.target.closest("a[data-xref]");
-    if (!a || active.key !== "encyclopedia") return;
+    const tile = e.target.closest("[data-section]");
+    if (tile) {
+      selectSection(tile.dataset.section);
+      return;
+    }
+    if (e.target.closest("[data-random]")) {
+      openRandom();
+      return;
+    }
+    const x = e.target.closest("[data-xref]");
+    if (!x) return;
     e.preventDefault();
-    const entry = active.resolveXref?.(a.dataset.xref);
+    await encyclopedia.ensureIndex();
+    const entry = encyclopedia.resolveXref(x.dataset.xref);
     if (!entry) return;
+    mode = "section";
+    active = encyclopedia;
     el("omnia-search").value = "";
-    await active.ensureIndex();
+    buildSidebar();
     renderList();
     openEntry(entry, null);
   }
@@ -246,6 +274,14 @@ export function create() {
   }
 
   async function selectSection(key) {
+    if (key === "home") {
+      mode = "home";
+      selectedId = null;
+      el("omnia-search").value = "";
+      await renderHome();
+      return;
+    }
+    mode = "section";
     active = byKey.get(key) ?? SECTIONS[0];
     selectedId = null;
     el("omnia-search").value = "";
@@ -256,17 +292,103 @@ export function create() {
     renderList();
   }
 
+  // Deterministic "Article of the Day": same article for everyone on a given
+  // calendar day, derived from the date so it rotates without storing state.
+  function pickOfTheDay(list) {
+    const d = new Date(now());
+    const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    let h = 0;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    return list[h % list.length];
+  }
+
+  function teaser(html, n = 320) {
+    const text = html
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return text.length > n ? text.slice(0, n).replace(/\s+\S*$/, "") + "…" : text;
+  }
+
+  async function renderHome() {
+    buildSidebar();
+    el("omnia-empty").hidden = true;
+    el("omnia-list").innerHTML =
+      '<div class="omnia-list-hint">Search above, pick a section, or read the Article of the Day.</div>';
+    const article = el("omnia-article");
+    article.hidden = false;
+    article.scrollTop = 0;
+
+    const idx = await encyclopedia.ensureIndex();
+    let featured = "";
+    if (idx.length) {
+      const pick = pickOfTheDay(idx);
+      const { title, html } = await encyclopedia.loadEntry(pick);
+      featured = `
+        <div class="omnia-home-card" data-xref="${escapeHtml(pick.title)}">
+          <div class="omnia-home-kicker">Article of the Day</div>
+          <h2>${escapeHtml(title)}</h2>
+          <p>${escapeHtml(teaser(html))}</p>
+          <span class="omnia-home-more">Read article →</span>
+        </div>`;
+    }
+
+    article.innerHTML = `
+      <div class="omnia-home">
+        <h1 class="omnia-home-title">Omnia</h1>
+        <p class="omnia-home-tagline">A multimedia reference library — entirely offline.</p>
+        ${featured}
+        <div class="omnia-home-shelf">
+          <button class="omnia-home-tile" data-section="encyclopedia">
+            <strong>Encyclopedia</strong>
+            <small>1911 Encyclopædia Britannica · ${idx.length.toLocaleString()} articles</small>
+          </button>
+          <button class="omnia-home-tile" data-section="dictionary">
+            <strong>Dictionary</strong>
+            <small>Webster's Revised Unabridged · 1913</small>
+          </button>
+          <button class="omnia-home-tile" data-random>
+            <strong>Surprise me</strong>
+            <small>Jump to a random article</small>
+          </button>
+        </div>
+      </div>`;
+    setStatus("Home");
+  }
+
+  async function openRandom() {
+    const idx = await encyclopedia.ensureIndex();
+    if (!idx.length) return;
+    const pick = idx[Math.floor(Math.random() * idx.length)];
+    mode = "section";
+    active = encyclopedia;
+    el("omnia-search").value = "";
+    buildSidebar();
+    renderList();
+    openEntry(pick, null);
+  }
+
   async function wireUp(win, contentRoot) {
     root = contentRoot;
     buildSidebar();
     el("omnia-sidebar").addEventListener("sidebar-change", (e) => {
       selectSection(/** @type {any} */ (e).detail.value);
     });
-    el("omnia-search").addEventListener("input", renderList);
+    el("omnia-search").addEventListener("input", () => {
+      // Typing from Home drops into the Encyclopedia search.
+      if (mode === "home") {
+        if (!el("omnia-search").value.trim()) return;
+        mode = "section";
+        active = encyclopedia;
+        el("omnia-article").hidden = true;
+        el("omnia-empty").hidden = false;
+        buildSidebar();
+      }
+      renderList();
+    });
     el("omnia-reader").addEventListener("click", onReaderClick);
     setStatus("Loading…");
-    await active.ensureIndex();
-    renderList();
+    await renderHome();
   }
 
   return { show, hide, isVisible };

@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>wasm-worker harness boot proof</title>
+<canvas id="screen" width="512" height="342" style="border:1px solid #888;image-rendering:pixelated;width:1024px;height:684px"></canvas>
+<pre id="log"></pre>
+<script type="module">
+  // Boots Mini vMac through the REAL js/wasm-worker/ harness (worker-host →
+  // emulator-worker over SABs), replacing the throwaway minivmac-spike host.
+  import { startEngine } from "/js/wasm-worker/worker-host.js";
+  const log = (m) => (document.getElementById("log").textContent += m + "\n");
+  const canvas = document.getElementById("screen");
+
+  const [rom, disk] = await Promise.all([
+    fetch("/vendor/minivmac/vMac-Plus.rom").then((r) => r.arrayBuffer()),
+    fetch("/vendor/minivmac/System-6.0.8.dsk").then((r) => r.arrayBuffer()),
+  ]);
+  log(`rom ${rom.byteLength}  disk ${disk.byteLength}`);
+
+  const handle = await startEngine({
+    engineUrl: "/vendor/minivmac/minivmac.mjs",
+    canvas,
+    romBytes: new Uint8Array(rom),
+    diskBytes: new Uint8Array(disk),
+  });
+  window.__handle = handle;
+  log("startEngine returned");
+</script>

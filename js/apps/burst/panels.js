@@ -10,7 +10,7 @@
 
 import "../../components/cb-tree.js";
 import "../../components/cb-select.js";
-import { convertFill, addEffect, removeEffect, moveEffect } from "./model.js";
+import { convertFill, addEffect, removeEffect, moveEffect, alignInDoc } from "./model.js";
 
 function row(label, control) {
   const r = document.createElement("div");
@@ -112,6 +112,7 @@ export function createPanels(root, cb) {
     if (emptyEl) emptyEl.hidden = has;
     if (!has) return;
 
+    buildArrangeSection(obj, doc);
     if (obj.fill) buildFillSection(obj);
     if (obj.stroke) buildStrokeSection(obj);
     buildEffectsSection(obj);
@@ -128,6 +129,25 @@ export function createPanels(root, cb) {
         ),
       ),
     );
+  }
+
+  // Align the selection within the document bounds.
+  function buildArrangeSection(obj, doc) {
+    propsEl.appendChild(sectionTitle("Align to canvas"));
+    const bar = document.createElement("div");
+    bar.className = "burst-align-bar";
+    const btns = [
+      ["px-align-left", "Left", "left"],
+      ["px-align-middle", "Center", "hcenter"],
+      ["px-align-right", "Right", "right"],
+      ["px-align-top", "Top", "top"],
+      ["px-align-middle-vert", "Middle", "vcenter"],
+      ["px-align-bottom", "Bottom", "bottom"],
+    ];
+    for (const [glyph, title, where] of btns) {
+      bar.appendChild(iconButton(glyph, title, () => cb.commit(() => alignInDoc(obj, doc, where))));
+    }
+    propsEl.appendChild(bar);
   }
 
   function buildFillSection(obj) {

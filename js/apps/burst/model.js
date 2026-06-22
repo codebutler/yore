@@ -332,6 +332,24 @@ export function snapBox(box) {
   return { x: snapPx(box.x), y: snapPx(box.y), w: snapPx(box.w), h: snapPx(box.h) };
 }
 
+/**
+ * Align an object within the document bounds. `where` ∈ left | hcenter |
+ * right | top | vcenter | bottom. Moves by a delta so line/path geometry
+ * stays intact.
+ */
+export function alignInDoc(obj, doc, where) {
+  const b = bbox(obj);
+  let dx = 0;
+  let dy = 0;
+  if (where === "left") dx = -b.x;
+  else if (where === "hcenter") dx = (doc.width - b.w) / 2 - b.x;
+  else if (where === "right") dx = doc.width - b.w - b.x;
+  else if (where === "top") dy = -b.y;
+  else if (where === "vcenter") dy = (doc.height - b.h) / 2 - b.y;
+  else if (where === "bottom") dy = doc.height - b.h - b.y;
+  if (dx || dy) moveObj(obj, dx, dy);
+}
+
 // ── Fills ─────────────────────────────────────────────────────────────
 // Solid is the createRect/Ellipse default; these build the gradient fills.
 

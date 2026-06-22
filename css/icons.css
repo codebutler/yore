@@ -265,6 +265,13 @@
 .px-text-align-left   { --icon: url(../img/icons/pixelarticons/text-align-left.svg); }
 .px-text-align-center { --icon: url(../img/icons/pixelarticons/text-align-center.svg); }
 .px-text-align-right  { --icon: url(../img/icons/pixelarticons/text-align-right.svg); }
+/* Object alignment (Burst arrange controls). */
+.px-align-left        { --icon: url(../img/icons/pixelarticons/align-start-vertical.svg); }
+.px-align-middle      { --icon: url(../img/icons/pixelarticons/align-center-vertical.svg); }
+.px-align-right       { --icon: url(../img/icons/pixelarticons/align-end-vertical.svg); }
+.px-align-top         { --icon: url(../img/icons/pixelarticons/align-start-horizontal.svg); }
+.px-align-middle-vert { --icon: url(../img/icons/pixelarticons/align-center-horizontal.svg); }
+.px-align-bottom      { --icon: url(../img/icons/pixelarticons/align-end-horizontal.svg); }
 /* Pixelarticons doesn't ship indent/outdent — borrow from HackerNoon. */
 .px-indent        { --icon: url(../img/icons/hackernoon/regular/indent.svg); }
 .px-outdent       { --icon: url(../img/icons/hackernoon/regular/outdent.svg); }

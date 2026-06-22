@@ -87,6 +87,15 @@ export function create() {
     folderIcon: "px-zap",
     draftBody: { type: "burst", creator: "burst", body: "" },
     open: (p) => show(p),
+    exporter: {
+      formats: ["png", "svg"],
+      async build(win, format) {
+        const doc = win._instance?.doc;
+        if (!doc) return null;
+        const { toPNG, toSVGString } = await import("./export.js");
+        return format === "png" ? toPNG(doc, 2) : toSVGString(doc);
+      },
+    },
   };
 
   function liveBursts() {

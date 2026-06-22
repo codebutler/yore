@@ -22,6 +22,7 @@ import {
   styleFromObject,
   applyStyle,
   addStyle,
+  alignInDoc,
   normalizeBox,
   addObject,
   findById,
@@ -217,6 +218,21 @@ test("styles: capture, register (dedup by name), and apply", () => {
   // Deep clone — mutating b must not touch the stored style.
   b.fill.color = "#000000";
   expect(doc.styles[0].fill.color).toBe("#abcdef");
+});
+
+test("alignInDoc positions an object against the document bounds", () => {
+  const doc = newDoc(200, 100);
+  const r = createRect(doc, 10, 10, 40, 20);
+  alignInDoc(r, doc, "right");
+  expect(bbox(r).x).toBe(160); // 200 - 40
+  alignInDoc(r, doc, "hcenter");
+  expect(bbox(r).x).toBe(80); // (200-40)/2
+  alignInDoc(r, doc, "bottom");
+  expect(bbox(r).y).toBe(80); // 100 - 20
+  // Lines move by delta (geometry preserved, not boxed).
+  const l = createLine(doc, 0, 0, 30, 10);
+  alignInDoc(l, doc, "right");
+  expect([l.x, l.x2]).toEqual([170, 200]);
 });
 
 test("reorder moves an object within its layer", () => {

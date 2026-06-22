@@ -74,9 +74,24 @@ async function boot({ engineUrl, romBytes, diskBytes, framebufferSAB, controlSAB
   // early engine callback can reach it. Cast through unknown to bypass the
   // Window type — this file runs in a Worker context, not the main thread.
   /** @type {any} */ (self).workerApi = {
-    // Correction #6: InputBufferAddresses returns the INPUT index map from
-    // protocol.js; getInputValue reads atomically from the control SAB.
-    InputBufferAddresses: INPUT,
+    // InputBufferAddresses maps the engine's EXACT field names (OSGLUESC.c reads
+    // `InputBufferAddresses.mouseButtonStateAddr` etc. — note the `Addr` suffix)
+    // to our protocol.js control-SAB indices. Using INPUT directly would expose
+    // suffix-less keys, so the engine reads `undefined` → Atomics.load(control,
+    // undefined) coerces to index 0 (the lock word) → every input field reads
+    // the lock state (1 while held) → phantom permanent mouse-down + keys that
+    // wedge the boot. The `Addr` names below are required, not cosmetic.
+    InputBufferAddresses: {
+      mouseButtonStateAddr: INPUT.mouseButtonState,
+      mousePositionFlagAddr: INPUT.mousePositionFlag,
+      mousePositionXAddr: INPUT.mousePositionX,
+      mousePositionYAddr: INPUT.mousePositionY,
+      keyEventFlagAddr: INPUT.keyEventFlag,
+      keyCodeAddr: INPUT.keyCode,
+      keyStateAddr: INPUT.keyState,
+      speedFlagAddr: INPUT.speedFlag,
+      speedAddr: INPUT.speed,
+    },
     getInputValue: (/** @type {number} */ addr) => Atomics.load(control, addr),
     acquireInputLock: () => (Atomics.compareExchange(control, INPUT.lock, 0, 1) === 0 ? 1 : 0),
     releaseInputLock: () => Atomics.store(control, INPUT.lock, 0),

@@ -43,12 +43,58 @@ export function renderObject(obj) {
     });
   } else if (obj.kind === "line") {
     node = el("line", { x1: obj.x, y1: obj.y, x2: obj.x2, y2: obj.y2 });
+  } else if (obj.kind === "path") {
+    node = el("path", { d: pathData(obj) });
+  } else if (obj.kind === "bitmap") {
+    node = el("image", { x: obj.x, y: obj.y, width: obj.w, height: obj.h, href: obj.src });
+    node.setAttributeNS("http://www.w3.org/1999/xlink", "href", obj.src);
+    if (obj.opacity != null && obj.opacity < 1) node.setAttribute("opacity", String(obj.opacity));
+    node.dataset.id = String(obj.id);
+    return node;
+  } else if (obj.kind === "text") {
+    node = renderText(obj);
+    node.dataset.id = String(obj.id);
+    return node;
   } else {
     return null;
   }
   applyPaint(node, obj);
   node.dataset.id = String(obj.id);
   return node;
+}
+
+/** SVG path `d` for a polyline/closed path. */
+export function pathData(obj) {
+  if (!obj.points?.length) return "";
+  const [first, ...rest] = obj.points;
+  let d = `M ${first.x} ${first.y}`;
+  for (const p of rest) d += ` L ${p.x} ${p.y}`;
+  if (obj.closed) d += " Z";
+  return d;
+}
+
+function renderText(obj) {
+  const t = el("text", {
+    x: obj.x,
+    y: obj.y + obj.size, // baseline ≈ top + size
+    "font-family": obj.font,
+    "font-size": obj.size,
+    "font-weight": obj.weight || 400,
+    "text-anchor": obj.align === "center" ? "middle" : obj.align === "right" ? "end" : "start",
+  });
+  if (obj.fill && obj.fill.type === "solid") t.setAttribute("fill", obj.fill.color);
+  if (obj.opacity != null && obj.opacity < 1) t.setAttribute("opacity", String(obj.opacity));
+  const lines = String(obj.text ?? "").split("\n");
+  if (lines.length === 1) {
+    t.textContent = lines[0];
+  } else {
+    lines.forEach((line, i) => {
+      const span = el("tspan", { x: obj.x, dy: i === 0 ? 0 : obj.size * obj.lineHeight });
+      span.textContent = line;
+      t.appendChild(span);
+    });
+  }
+  return t;
 }
 
 /** Render the whole document into the document <svg>. */

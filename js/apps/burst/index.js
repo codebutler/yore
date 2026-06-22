@@ -24,16 +24,21 @@ import {
   stat as vfsStat,
   mkdir as vfsMkdir,
   readById,
+  readBlob,
   writeById,
   write as vfsWrite,
   isWritablePath,
 } from "../../vfs/index.js";
+import { pickPath } from "../../file-picker.js";
 import {
   newDoc,
   bbox,
   createRect,
   createEllipse,
   createLine,
+  createPath,
+  createText,
+  createBitmap,
   normalizeBox,
   addObject,
   findById,
@@ -48,6 +53,9 @@ import {
 import { serialize, parse } from "./serialize.js";
 import { renderDoc, drawSelection } from "./render.js";
 import { createPanels } from "./panels.js";
+
+const SVGNS = "http://www.w3.org/2000/svg";
+const CLOSE_DIST = 8; // px from the first anchor that closes a pen path
 
 const SAVE_DEBOUNCE_MS = 600;
 const UNDO_LIMIT = 40;
@@ -203,6 +211,8 @@ function newEntry(path) {
     history: null,
     unfollow: null,
     drag: null, // active interaction state, see onPointerDown
+    pen: null, // in-progress pen path: { points: [...] }
+    editing: null, // active text editor: { obj, textarea }
   };
 }
 
@@ -254,6 +264,11 @@ async function wireBurstWindow(entry) {
     if (e.target.closest(".burst-snap")) {
       entry.snap = !entry.snap;
       root.querySelector(".burst-snap").classList.toggle("is-active", entry.snap);
+      return;
+    }
+    if (e.target.closest(".burst-place")) {
+      activateWindow(entry.win);
+      placeImage(entry);
     }
   });
 
@@ -262,6 +277,17 @@ async function wireBurstWindow(entry) {
   entry.overlay.addEventListener("pointermove", (e) => onPointerMove(entry, e));
   entry.overlay.addEventListener("pointerup", (e) => onPointerUp(entry, e));
   entry.overlay.addEventListener("pointercancel", (e) => onPointerUp(entry, e));
+  // Double-click a text object (select tool) to re-edit it in place.
+  entry.overlay.addEventListener("dblclick", (e) => {
+    if (entry.tool !== "select") return;
+    const p = docPoint(entry, e);
+    const hit = topmostAt(entry.doc, p.x, p.y);
+    if (hit?.kind === "text") {
+      entry.selectedId = hit.id;
+      entry.history?.record();
+      openTextEditor(entry, hit, false);
+    }
+  });
 
   entry.win.setKeyHandler((e) => onKey(entry, e));
 
@@ -301,10 +327,47 @@ function selectedObj(entry) {
 function renderAll(entry) {
   renderDoc(entry.canvas, entry.doc);
   const obj = selectedObj(entry);
-  drawSelection(entry.overlay, entry.doc, entry.tool === "select" ? obj : null, 1);
+  if (entry.pen) {
+    drawPenPreview(entry);
+  } else {
+    drawSelection(entry.overlay, entry.doc, entry.tool === "select" ? obj : null, 1);
+  }
   entry.panels.renderProps(obj);
   entry.panels.renderLayers(entry.doc, entry.selectedId);
   setStatus(entry, statusText(entry));
+}
+
+// Live preview of the pen path being drawn (committed anchors + the segment
+// to the cursor), with a small marker on each anchor.
+function drawPenPreview(entry) {
+  const { overlay, doc } = entry;
+  overlay.setAttribute("width", String(doc.width));
+  overlay.setAttribute("height", String(doc.height));
+  overlay.setAttribute("viewBox", `0 0 ${doc.width} ${doc.height}`);
+  const pts = entry.pen.points;
+  const frag = document.createDocumentFragment();
+  if (pts.length) {
+    const path = document.createElementNS(SVGNS, "path");
+    let d = `M ${pts[0].x} ${pts[0].y}`;
+    for (const p of pts.slice(1)) d += ` L ${p.x} ${p.y}`;
+    if (entry.pen.cursor) d += ` L ${entry.pen.cursor.x} ${entry.pen.cursor.y}`;
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "#1e90ff");
+    path.setAttribute("stroke-width", "1");
+    frag.appendChild(path);
+    for (const p of pts) {
+      const m = document.createElementNS(SVGNS, "rect");
+      m.setAttribute("x", String(p.x - 3));
+      m.setAttribute("y", String(p.y - 3));
+      m.setAttribute("width", "6");
+      m.setAttribute("height", "6");
+      m.setAttribute("fill", "#ffffff");
+      m.setAttribute("stroke", "#1e90ff");
+      frag.appendChild(m);
+    }
+  }
+  overlay.replaceChildren(frag);
 }
 
 function statusText(entry) {
@@ -348,7 +411,6 @@ function maybeSnap(entry, v) {
 function onPointerDown(entry, e) {
   if (e.button !== 0) return;
   activateWindow(entry.win);
-  entry.overlay.setPointerCapture(e.pointerId);
   const p = docPoint(entry, e);
 
   if (entry.tool === "select") {
@@ -356,12 +418,14 @@ function onPointerDown(entry, e) {
     const handle = e.target?.dataset?.handle;
     const obj = selectedObj(entry);
     if (handle && obj) {
+      entry.overlay.setPointerCapture(e.pointerId);
       entry.history?.record();
       entry.drag = { mode: "resize", handle, startBox: bbox(obj), recorded: true };
       return;
     }
     const hit = topmostAt(entry.doc, p.x, p.y);
     if (hit) {
+      entry.overlay.setPointerCapture(e.pointerId);
       if (entry.selectedId !== hit.id) selectObject(entry, hit.id);
       entry.drag = { mode: "move", startX: p.x, startY: p.y, recorded: false };
     } else {
@@ -371,14 +435,60 @@ function onPointerDown(entry, e) {
     return;
   }
 
+  if (entry.tool === "pen") {
+    const pt = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
+    const pts = entry.pen?.points;
+    // Click near the first anchor (≥3 points) closes the path.
+    if (pts && pts.length >= 3 && dist(pt, pts[0]) <= CLOSE_DIST) {
+      finishPen(entry, true);
+      return;
+    }
+    if (!entry.pen) entry.pen = { points: [pt], cursor: pt };
+    else pts.push(pt);
+    renderAll(entry);
+    return;
+  }
+
+  if (entry.tool === "text") {
+    const x = maybeSnap(entry, p.x);
+    const y = maybeSnap(entry, p.y);
+    entry.history?.record();
+    const obj = createText(entry.doc, x, y, "");
+    addObject(entry.doc, obj);
+    entry.selectedId = obj.id;
+    openTextEditor(entry, obj, true);
+    return;
+  }
+
   // Shape tools: the object isn't created until the pointer actually drags
   // (a plain click leaves the document — and undo history — untouched).
+  entry.overlay.setPointerCapture(e.pointerId);
   entry.drag = {
     mode: "create",
     originX: maybeSnap(entry, p.x),
     originY: maybeSnap(entry, p.y),
     created: false,
   };
+}
+
+function dist(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+// Commit the in-progress pen path into a real object (≥2 anchors needed).
+function finishPen(entry, closed) {
+  const pen = entry.pen;
+  entry.pen = null;
+  if (!pen || pen.points.length < 2) {
+    renderAll(entry);
+    return;
+  }
+  entry.history?.record();
+  const obj = createPath(entry.doc, pen.points, closed);
+  addObject(entry.doc, obj);
+  entry.selectedId = obj.id;
+  setTool(entry, "select");
+  scheduleSave(entry);
 }
 
 // Create the in-progress shape on the first drag move.
@@ -398,6 +508,11 @@ function beginShape(entry, drag) {
 function onPointerMove(entry, e) {
   const p = docPoint(entry, e);
   setCoords(entry, Math.round(p.x), Math.round(p.y));
+  if (entry.pen) {
+    entry.pen.cursor = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
+    drawPenPreview(entry);
+    return;
+  }
   const drag = entry.drag;
   if (!drag) return;
   // Lazily materialize a shape on the first drag of a shape tool.
@@ -480,6 +595,130 @@ function onPointerUp(entry, e) {
   scheduleSave(entry);
 }
 
+// ── Text editing ──────────────────────────────────────────────────────
+// A floating <textarea> over the canvas. On commit the text is written back
+// and the rendered SVG box is measured to update the object's extent.
+function openTextEditor(entry, obj, isNew) {
+  if (entry.editing) commitText(entry);
+  const stage = entry.root.querySelector(".burst-stage");
+  const ta = document.createElement("textarea");
+  ta.className = "burst-text-edit";
+  ta.value = obj.text || "";
+  ta.style.left = obj.x + "px";
+  ta.style.top = obj.y + "px";
+  ta.style.fontFamily = obj.font;
+  ta.style.fontSize = obj.size + "px";
+  ta.style.lineHeight = String(obj.lineHeight);
+  ta.style.color = obj.fill?.color || "#000";
+  const autosize = () => {
+    ta.style.width = "auto";
+    ta.style.height = "auto";
+    ta.style.width = Math.max(40, ta.scrollWidth + 4) + "px";
+    ta.style.height = Math.max(obj.size, ta.scrollHeight) + "px";
+  };
+  ta.addEventListener("input", autosize);
+  ta.addEventListener("keydown", (ev) => {
+    ev.stopPropagation();
+    if (ev.key === "Enter" && !ev.shiftKey) {
+      ev.preventDefault();
+      commitText(entry);
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      commitText(entry);
+    }
+  });
+  entry.editing = { obj, textarea: ta, isNew };
+  stage.appendChild(ta);
+  autosize();
+  // Defer focus + the blur-commit listener past the click that opened the
+  // editor, so the click's own focus churn doesn't immediately commit an
+  // empty object.
+  requestAnimationFrame(() => {
+    ta.focus();
+    ta.select();
+    ta.addEventListener("blur", () => commitText(entry));
+  });
+}
+
+function commitText(entry) {
+  const ed = entry.editing;
+  if (!ed) return;
+  entry.editing = null;
+  const text = ed.textarea.value;
+  ed.textarea.remove();
+  if (!text.trim()) {
+    // Empty text object — discard it (drop the creation snapshot too).
+    removeById(entry.doc, ed.obj.id);
+    if (entry.selectedId === ed.obj.id) entry.selectedId = null;
+    renderAll(entry);
+    if (ed.isNew) setTool(entry, "select");
+    return;
+  }
+  ed.obj.text = text;
+  renderAll(entry);
+  // Measure the rendered text and write back the true box.
+  const node = entry.canvas.querySelector(`[data-id="${ed.obj.id}"]`);
+  if (node && node.getBBox) {
+    try {
+      const b = node.getBBox();
+      ed.obj.x = b.x;
+      ed.obj.y = b.y;
+      ed.obj.w = b.width;
+      ed.obj.h = b.height;
+    } catch {}
+  }
+  if (ed.isNew) setTool(entry, "select");
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+// ── Image placement ───────────────────────────────────────────────────
+async function placeImage(entry) {
+  const path = await pickPath({ title: "Place Image", mode: "file", startPath: "/Home" });
+  if (!path) return;
+  let dataUrl;
+  try {
+    const blob = await readBlob(path);
+    dataUrl = await blobToDataURL(blob);
+  } catch (err) {
+    console.error("[burst] image read failed:", err);
+    return;
+  }
+  const dims = await imageSize(dataUrl).catch(() => ({ w: 100, h: 100 }));
+  // Fit within the document while preserving aspect.
+  let w = dims.w;
+  let h = dims.h;
+  const maxW = entry.doc.width * 0.9;
+  const maxH = entry.doc.height * 0.9;
+  const scale = Math.min(1, maxW / w, maxH / h);
+  w = Math.round(w * scale);
+  h = Math.round(h * scale);
+  entry.history?.record();
+  const obj = createBitmap(entry.doc, 10, 10, w, h, dataUrl);
+  addObject(entry.doc, obj);
+  entry.selectedId = obj.id;
+  setTool(entry, "select");
+  scheduleSave(entry);
+}
+
+function blobToDataURL(blob) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(/** @type {string} */ (fr.result));
+    fr.onerror = reject;
+    fr.readAsDataURL(blob);
+  });
+}
+
+function imageSize(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ w: img.naturalWidth || 100, h: img.naturalHeight || 100 });
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
 // ── Persistence ───────────────────────────────────────────────────────
 async function loadDoc(entry) {
   let body = "";
@@ -513,6 +752,9 @@ function scheduleSave(entry) {
 
 // ── UI plumbing ───────────────────────────────────────────────────────
 function setTool(entry, tool) {
+  // Leaving the pen mid-path commits whatever anchors exist (≥2) or drops it.
+  if (entry.pen && tool !== "pen") finishPen(entry, false);
+  if (entry.editing) commitText(entry);
   entry.tool = tool;
   entry.root.querySelectorAll(".burst-tool").forEach((b) => {
     b.classList.toggle("is-active", b.dataset.tool === tool);
@@ -564,6 +806,18 @@ function onKey(entry, e) {
     return false;
   }
   if (e.altKey) return false;
+  // While drawing a pen path, Enter commits (open) and Escape cancels.
+  if (entry.pen) {
+    if (e.key === "Enter") {
+      finishPen(entry, false);
+      return true;
+    }
+    if (e.key === "Escape") {
+      entry.pen = null;
+      renderAll(entry);
+      return true;
+    }
+  }
   switch (e.key) {
     case "Delete":
     case "Backspace":
@@ -590,6 +844,14 @@ function onKey(entry, e) {
     case "l":
     case "L":
       setTool(entry, "line");
+      return true;
+    case "p":
+    case "P":
+      setTool(entry, "pen");
+      return true;
+    case "t":
+    case "T":
+      setTool(entry, "text");
       return true;
   }
   return false;

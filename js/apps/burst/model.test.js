@@ -10,6 +10,9 @@ import {
   createRect,
   createEllipse,
   createLine,
+  createPath,
+  createText,
+  createBitmap,
   normalizeBox,
   addObject,
   findById,
@@ -128,6 +131,38 @@ test("setBox maps line endpoints proportionally", () => {
   const l = createLine(doc, 0, 0, 10, 10);
   setBox(l, { x: 0, y: 0, w: 20, h: 20 });
   expect([l.x2, l.y2]).toEqual([20, 20]);
+});
+
+test("createPath derives its bbox from points and moves/scales them", () => {
+  const doc = newDoc();
+  const p = createPath(doc, [
+    { x: 10, y: 10 },
+    { x: 30, y: 50 },
+    { x: 20, y: 40 },
+  ]);
+  expect(bbox(p)).toEqual({ x: 10, y: 10, w: 20, h: 40 });
+  moveObj(p, 5, 5);
+  expect(p.points[0]).toEqual({ x: 15, y: 15 });
+  setBox(p, { x: 15, y: 15, w: 40, h: 80 }); // double size
+  expect(p.points[1]).toEqual({ x: 55, y: 95 });
+});
+
+test("createText carries text + font defaults", () => {
+  const doc = newDoc();
+  const t = createText(doc, 5, 5, "hi", 24);
+  expect(t.kind).toBe("text");
+  expect(t.text).toBe("hi");
+  expect(t.size).toBe(24);
+  expect(t.fill.type).toBe("solid");
+  expect(t.stroke).toBeNull();
+});
+
+test("createBitmap embeds a src and has no fill/stroke", () => {
+  const doc = newDoc();
+  const b = createBitmap(doc, 0, 0, 32, 32, "data:image/png;base64,AAAA");
+  expect(b.kind).toBe("bitmap");
+  expect(b.src).toContain("base64");
+  expect(b.fill).toBeNull();
 });
 
 test("reorder moves an object within its layer", () => {

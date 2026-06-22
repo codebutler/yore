@@ -61,6 +61,19 @@ export function bbox(obj) {
     const y = Math.min(obj.y, obj.y2);
     return { x, y, w: Math.abs(obj.x2 - obj.x), h: Math.abs(obj.y2 - obj.y) };
   }
+  if (obj.kind === "path" && obj.points?.length) {
+    let x1 = Infinity;
+    let y1 = Infinity;
+    let x2 = -Infinity;
+    let y2 = -Infinity;
+    for (const p of obj.points) {
+      if (p.x < x1) x1 = p.x;
+      if (p.y < y1) y1 = p.y;
+      if (p.x > x2) x2 = p.x;
+      if (p.y > y2) y2 = p.y;
+    }
+    return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  }
   return { x: obj.x, y: obj.y, w: obj.w, h: obj.h };
 }
 
@@ -154,6 +167,55 @@ export function createLine(doc, x1, y1, x2, y2) {
   return obj;
 }
 
+/**
+ * Polyline/closed path from a list of {x,y} anchor points (the pen tool).
+ * Bézier handles are a later refinement; v1 paths are straight segments.
+ */
+export function createPath(doc, points, closed = false) {
+  const obj = base(doc, "path", 0, 0, 0, 0, "Path");
+  obj.points = points.map((p) => ({ x: p.x, y: p.y }));
+  obj.closed = closed;
+  if (!closed) obj.fill = null;
+  syncPathBox(obj);
+  return obj;
+}
+
+// Keep the Base x/y/w/h fields in sync with a path's points so generic box
+// consumers (status, layers) stay correct.
+export function syncPathBox(obj) {
+  const b = bbox(obj);
+  obj.x = b.x;
+  obj.y = b.y;
+  obj.w = b.w;
+  obj.h = b.h;
+}
+
+/**
+ * Text object. `w`/`h` are an initial estimate; the editor measures the
+ * rendered box and writes back the real extent.
+ */
+export function createText(doc, x, y, text, size = 18) {
+  const obj = base(doc, "text", x, y, Math.max(20, text.length * size * 0.6), size * 1.3, "Text");
+  obj.text = text;
+  obj.font = "VT323, monospace";
+  obj.size = size;
+  obj.weight = 400;
+  obj.align = "left";
+  obj.lineHeight = 1.3;
+  obj.fill = { type: "solid", color: "#1f3a5f" };
+  obj.stroke = null;
+  return obj;
+}
+
+/** Embedded bitmap (data: URL src). The only raster citizen in Burst. */
+export function createBitmap(doc, x, y, w, h, src) {
+  const obj = base(doc, "bitmap", x, y, w, h, "Image");
+  obj.src = src;
+  obj.fill = null;
+  obj.stroke = null;
+  return obj;
+}
+
 /** Normalize a drag (start → current) into a positive-extent box. */
 export function normalizeBox(x0, y0, x1, y1) {
   return {
@@ -206,13 +268,18 @@ export function topmostAt(doc, px, py, pad = 0) {
   return null;
 }
 
-/** Translate an object by (dx, dy), keeping line endpoints in sync. */
+/** Translate an object by (dx, dy), keeping line/path geometry in sync. */
 export function moveObj(obj, dx, dy) {
   obj.x += dx;
   obj.y += dy;
   if (obj.kind === "line") {
     obj.x2 += dx;
     obj.y2 += dy;
+  } else if (obj.kind === "path") {
+    for (const p of obj.points) {
+      p.x += dx;
+      p.y += dy;
+    }
   }
 }
 
@@ -229,6 +296,15 @@ export function setBox(obj, box) {
     obj.y = box.y + (obj.y - old.y) * sy;
     obj.x2 = box.x + (obj.x2 - old.x) * sx;
     obj.y2 = box.y + (obj.y2 - old.y) * sy;
+  } else if (obj.kind === "path") {
+    const old = bbox(obj);
+    const sx = old.w === 0 ? 1 : box.w / old.w;
+    const sy = old.h === 0 ? 1 : box.h / old.h;
+    for (const p of obj.points) {
+      p.x = box.x + (p.x - old.x) * sx;
+      p.y = box.y + (p.y - old.y) * sy;
+    }
+    syncPathBox(obj);
   } else {
     obj.x = box.x;
     obj.y = box.y;

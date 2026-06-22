@@ -13,7 +13,10 @@ import { acquireSlot, releaseSlot } from "../../../emscripten-slot.js";
 // root-absolute path both 404 under the /pc/ production base path.
 // Resolve from THIS module's URL so we get a fully-qualified href that
 // works regardless of where the worker lives.
-const ENGINE_URL = new URL("../../../vendor/minivmac/minivmac.mjs", import.meta.url).href;
+// Four `../` from js/apps/machines/backends/ reaches the repo root (vendor/ is
+// at root, unlike worker-host.js under js/ which is three). Fully-qualified so
+// the worker's dynamic import(engineUrl) resolves regardless of page base path.
+const ENGINE_URL = new URL("../../../../vendor/minivmac/minivmac.mjs", import.meta.url).href;
 
 /**
  * Fetch a vendored asset and return its bytes.

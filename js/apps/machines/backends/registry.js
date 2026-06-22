@@ -5,6 +5,7 @@ import { mockBackend } from "./mock.js";
 
 const LOADERS = {
   v86: () => import("./v86.js").then((m) => m.v86Backend),
+  minivmac: () => import("./minivmac.js").then((m) => m.minivmacBackend),
   mock: () => Promise.resolve(mockBackend),
 };
 
@@ -21,4 +22,4 @@ export async function getBackend(id) {
 }
 
 /** Backend ids offered in the production gallery (mock excluded). */
-export const GALLERY_BACKEND_IDS = ["v86"];
+export const GALLERY_BACKEND_IDS = ["v86", "minivmac"];

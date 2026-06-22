@@ -79,6 +79,14 @@ initTaskbar();
 // the tray container exists.
 initNetwork();
 
+// Virtual network (vnet): if the user left it enabled in the TCP/IP control
+// panel, bring it back up automatically. Gate on the persisted flag here so a
+// boot that never used networking doesn't pull in the tcpip stack at all.
+// (Key mirrors ENABLED_KEY in js/vnet/index.js.) Fire-and-forget.
+if (localStorage.getItem("cb.vnet.enabled") === "1") {
+  import("./vnet/index.js").then((vnet) => vnet.restore());
+}
+
 // Tray icons are now registered by each app the first time it boots
 // (Amp on first show, Pager on first show, Egg eagerly). The
 // tray icon IS the "this app is running" indicator — no pre-registering

@@ -10,6 +10,10 @@ import { emit } from "../bus.js";
 export const TOPIC_VNET_STATE = "vnet:state";
 const GW_MAC = "52:54:00:cb:00:01";
 const STORE_KEY = "cb.vnet.config";
+// Persisted user preference for whether the stack should be up. Distinct from
+// the live `enabled` flag: a transient guest-boot auto-enable (persist:false)
+// must not overwrite the user's explicit choice. Restored at boot via restore().
+const ENABLED_KEY = "cb.vnet.enabled";
 
 let config = loadConfig();
 // NetworkStack | null (tcpip types not resolvable from project tsconfig — vendor-excluded)
@@ -48,6 +52,18 @@ function persist() {
     localStorage.setItem(STORE_KEY, JSON.stringify(config));
   } catch {}
 }
+function loadEnabledPref() {
+  try {
+    return localStorage.getItem(ENABLED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function persistEnabled(val) {
+  try {
+    localStorage.setItem(ENABLED_KEY, val ? "1" : "0");
+  } catch {}
+}
 function announce() {
   emit(TOPIC_VNET_STATE, getStatus());
 }
@@ -59,20 +75,42 @@ export function isEnabled() {
   return enabled;
 }
 
+/**
+ * Boot-time restore: if the user left the network enabled, bring it back up.
+ * Fire-and-forget from main.js; never throws.
+ */
+export async function restore() {
+  if (!loadEnabledPref()) return;
+  try {
+    await enable();
+  } catch (err) {
+    console.warn("vnet: restore failed:", err);
+  }
+}
+
 export async function setConfig(next) {
   const v = validateConfig(next);
   if (!v.ok) throw new Error(v.error);
   config = { ...next };
   persist();
   if (enabled) {
-    await disable();
-    await enable();
+    // Re-cycle to apply the new config without disturbing the saved
+    // enabled-preference (the user is still enabled).
+    await disable({ persist: false });
+    await enable({ persist: false });
   } else {
     announce();
   }
 }
 
-export async function enable() {
+/**
+ * Bring the stack up.
+ * @param {{ persist?: boolean }} [opts] persist (default true) records the
+ *   user's enabled-preference so it auto-restores on reboot; a transient
+ *   guest-boot auto-enable passes persist:false to leave the preference alone.
+ */
+export async function enable({ persist: persistPref = true } = {}) {
+  if (persistPref) persistEnabled(true);
   if (enabled) return;
   const { ip: gw, prefix } = parseCidr(config.gatewayCidr);
 
@@ -106,7 +144,13 @@ export async function enable() {
   announce();
 }
 
-export async function disable() {
+/**
+ * Take the stack down.
+ * @param {{ persist?: boolean }} [opts] persist (default true) clears the saved
+ *   enabled-preference. See enable() for the persist:false case.
+ */
+export async function disable({ persist: persistPref = true } = {}) {
+  if (persistPref) persistEnabled(false);
   if (!enabled) return;
 
   for (const p of ports.values()) {

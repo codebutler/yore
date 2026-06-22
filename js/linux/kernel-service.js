@@ -208,13 +208,14 @@ export function createKernelService(opts = {}) {
           .catch(() => {});
       }
       // vnet: attach the guest virtio-net NIC to the virtual network bridge.
-      // v1 policy: bring the LAN up with the guest (one place; Phase 3 control
-      // panel can change this to follow a saved vnet-enabled flag instead).
+      // Bring the LAN up with the guest, but transiently (persist:false) so a
+      // guest launch doesn't overwrite the user's saved enabled-preference —
+      // that's owned by the TCP/IP control panel and restored at boot.
       if (h.net) {
         // Best-effort: a vnet/tcpip init failure must degrade to "no guest
         // network", never reject bootPromise (which would look like a boot fail).
         try {
-          if (!vnet.isEnabled()) await vnet.enable();
+          if (!vnet.isEnabled()) await vnet.enable({ persist: false });
           netPort = vnet.addPort(h.net, { mac: "52:54:00:cb:00:02" });
           h.net.setLinkUp(vnet.isEnabled());
         } catch (e) {

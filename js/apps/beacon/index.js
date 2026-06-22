@@ -1,5 +1,5 @@
-// js/apps/newsreader/index.js
-// Newsreader — a P2P feed reader (old-school RSS metaphor, no web feeds).
+// js/apps/beacon/index.js
+// Beacon — a P2P feed reader (old-school RSS metaphor, no web feeds).
 // A "feed" is a peer's Ed25519 pubkey; subscribing means following that
 // pubkey. Posts are signed events broadcast to online followers and
 // backfilled to offline ones on reconnect. Three-pane reader: subscription
@@ -17,19 +17,19 @@ import {
   stop as netStop,
   post as netPost,
   backfillFrom as netBackfillFrom,
-} from "../../newsreader/net.js";
+} from "../../beacon/net.js";
 import {
   getSubs,
   subscribe as doSubscribe,
   unsubscribe as doUnsubscribe,
   TOPIC_SUBS_CHANGED,
-} from "../../newsreader/subs.js";
+} from "../../beacon/subs.js";
 import {
   getSeen,
   getReadIds,
   markRead as storeMarkRead,
   markManyRead,
-} from "../../newsreader/store.js";
+} from "../../beacon/store.js";
 import { promptDialog, alertDialog, confirmDialog } from "../../dialog.js";
 import { openContextMenu } from "../../context-menu.js";
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
@@ -40,8 +40,8 @@ import { networkState } from "../../network/index.js";
 import { toExternalLink } from "../../url-schemes.js";
 import * as tray from "../../taskbar/tray.js";
 
-const APP_ID = "newsreader";
-const TRAY_ID = "newsreader";
+const APP_ID = "beacon";
+const TRAY_ID = "beacon";
 
 export function create() {
   let win = null;
@@ -101,10 +101,33 @@ export function create() {
       list = list.filter((e) => e.author === me);
     } else if (feed === "all") {
       list = list.filter((e) => e.author === me || subSet.has(e.author));
+    } else if (feed === "public") {
+      // Firehose: every post seen on the network, regardless of who you follow.
     } else {
       list = list.filter((e) => e.author === feed);
     }
     return list.sort((a, b) => b.ts - a.ts);
+  }
+
+  // Distinct authors we've ever seen on the network (from cached posts +
+  // live presence), excluding ourselves — the auto-built feed directory.
+  function discoveredFeeds() {
+    const me = myPubkey();
+    const seen = new Map(); // pubkey -> { pubkey, online }
+    for (const e of knownEvents.values()) {
+      if (e.author === me) continue;
+      if (!seen.has(e.author)) seen.set(e.author, { pubkey: e.author, online: false });
+    }
+    for (const r of rosterRef) {
+      if (r.pubkey === me) continue;
+      const rec = seen.get(r.pubkey) || { pubkey: r.pubkey, online: false };
+      rec.online = true;
+      seen.set(r.pubkey, rec);
+    }
+    return [...seen.values()].sort((a, b) => {
+      if (a.online !== b.online) return a.online ? -1 : 1; // online first
+      return nameForAuthor(a.pubkey).localeCompare(nameForAuthor(b.pubkey));
+    });
   }
   function unreadCountFor(feed) {
     return eventsForFeed(feed).filter((e) => !readIds.has(e.id)).length;
@@ -121,7 +144,7 @@ export function create() {
   // ---- rendering ----------------------------------------------------
   function renderSidebar() {
     if (!root) return;
-    const sidebar = root.querySelector(".news-sidebar");
+    const sidebar = root.querySelector(".bc-sidebar");
     if (!sidebar) return;
     sidebar.textContent = "";
 
@@ -130,21 +153,22 @@ export function create() {
       item.setAttribute("value", value);
       if (value === selectedFeed) item.setAttribute("active", "");
       const name = document.createElement("span");
-      name.className = "news-feed-name";
+      name.className = "bc-feed-name";
       name.textContent = label;
       item.appendChild(name);
       if (count > 0) {
         const badge = document.createElement("span");
-        badge.className = "news-unread-count";
+        badge.className = "bc-unread-count";
         badge.textContent = String(count);
         item.appendChild(badge);
       }
       return item;
     };
 
-    // Top (no header): All Items + My Feed
+    // Top (no header): All Items + Public Feeds + My Feed
     const top = document.createElement("cb-sidebar-section");
     top.appendChild(mkItem("all", "All Items", unreadCountFor("all")));
+    top.appendChild(mkItem("public", "Public Feeds", 0));
     top.appendChild(mkItem("mine", "My Feed", 0));
     sidebar.appendChild(top);
 
@@ -163,21 +187,27 @@ export function create() {
     }
     sidebar.appendChild(subSec);
 
-    // Discover — online peers not already subscribed (and not me)
-    const me = myPubkey();
-    const discoverable = rosterRef.filter((r) => r.pubkey !== me && !subSet.has(r.pubkey));
+    // Discover — auto-built directory of every feed seen on the network
+    // that you don't already follow. Online feeds float to the top.
+    const discoverable = discoveredFeeds().filter((f) => !subSet.has(f.pubkey));
     if (discoverable.length) {
       const disc = document.createElement("cb-sidebar-section");
       disc.setAttribute("header", "Discover");
-      for (const r of discoverable) {
+      for (const f of discoverable) {
         const item = document.createElement("cb-sidebar-item");
-        item.setAttribute("value", "discover:" + r.pubkey);
+        item.setAttribute("value", "discover:" + f.pubkey);
         const name = document.createElement("span");
-        name.className = "news-feed-name";
-        name.textContent = r.screenName || shortPubkey(r.pubkey);
+        name.className = "bc-feed-name";
+        name.textContent = nameForAuthor(f.pubkey);
+        if (f.online) {
+          const dot = document.createElement("span");
+          dot.className = "bc-online-dot";
+          dot.title = "online now";
+          name.prepend(dot);
+        }
         item.appendChild(name);
         const add = document.createElement("span");
-        add.className = "px-icon px-plus news-discover-add";
+        add.className = "px-icon px-plus bc-discover-add";
         item.appendChild(add);
         disc.appendChild(item);
       }
@@ -187,17 +217,19 @@ export function create() {
 
   function renderList() {
     if (!root) return;
-    const listEl = root.querySelector(".news-list");
+    const listEl = root.querySelector(".bc-list");
     if (!listEl) return;
     listEl.textContent = "";
     const events = eventsForFeed(selectedFeed);
     if (!events.length) {
       const empty = document.createElement("div");
-      empty.className = "news-list-empty";
+      empty.className = "bc-list-empty";
       empty.textContent =
         selectedFeed === "mine"
           ? "You haven't posted yet. Use the compose button to publish."
-          : "No posts yet. Subscribe to a feed or wait for posts to arrive.";
+          : selectedFeed === "public"
+            ? "No public posts seen yet. They'll appear here as peers broadcast."
+            : "No posts yet. Subscribe to a feed or wait for posts to arrive.";
       listEl.appendChild(empty);
       return;
     }
@@ -208,22 +240,22 @@ export function create() {
 
   function renderRow(ev) {
     const row = document.createElement("div");
-    row.className = "news-row";
+    row.className = "bc-row";
     row.dataset.id = ev.id;
     if (ev.id === selectedPostId) row.classList.add("is-selected");
     if (!readIds.has(ev.id)) row.classList.add("is-unread");
 
     const dot = document.createElement("span");
-    dot.className = "news-row-dot";
+    dot.className = "bc-row-dot";
     row.appendChild(dot);
 
     const main = document.createElement("div");
-    main.className = "news-row-main";
+    main.className = "bc-row-main";
     const title = document.createElement("div");
-    title.className = "news-row-title";
+    title.className = "bc-row-title";
     title.textContent = ev.title || "(untitled)";
     const meta = document.createElement("div");
-    meta.className = "news-row-meta";
+    meta.className = "bc-row-meta";
     meta.textContent = `${nameForAuthor(ev.author)} · ${relTime(ev.ts)}`;
     main.appendChild(title);
     main.appendChild(meta);
@@ -250,20 +282,35 @@ export function create() {
 
   function renderArticle(ev) {
     if (!root) return;
-    const article = root.querySelector(".news-article");
-    const empty = root.querySelector(".news-reader cb-empty");
+    const article = root.querySelector(".bc-article");
+    const empty = root.querySelector(".bc-reader cb-empty");
     if (empty) empty.hidden = true;
     if (!article) return;
     article.hidden = false;
-    article.querySelector(".news-article-title").textContent = ev.title || "(untitled)";
-    article.querySelector(".news-article-meta").textContent =
-      `${nameForAuthor(ev.author)} · ${fullTime(ev.ts)}`;
-    const bodyEl = article.querySelector(".news-article-body");
+    article.querySelector(".bc-article-title").textContent = ev.title || "(untitled)";
+    const metaEl = article.querySelector(".bc-article-meta");
+    metaEl.textContent = `${nameForAuthor(ev.author)} · ${fullTime(ev.ts)}`;
+    // Offer a one-click subscribe when reading an unfollowed author (e.g.
+    // from the Public Feeds firehose).
+    if (ev.author !== myPubkey() && !subSet.has(ev.author)) {
+      const sub = document.createElement("button");
+      sub.className = "bc-subscribe-btn";
+      sub.textContent = "Subscribe";
+      sub.addEventListener("click", async () => {
+        const known = rosterRef.find((r) => r.pubkey === ev.author);
+        await doSubscribe(ev.author, known?.screenName || "");
+        backfilled.delete(ev.author);
+        await maybeBackfill(rosterRef);
+      });
+      metaEl.appendChild(document.createTextNode(" "));
+      metaEl.appendChild(sub);
+    }
+    const bodyEl = article.querySelector(".bc-article-body");
     bodyEl.textContent = "";
     // Render Markdown in a sandboxed iframe (no scripts) — post bodies come
     // from untrusted peers, so raw-HTML passthrough must not execute.
     const frame = document.createElement("iframe");
-    frame.className = "news-article-frame";
+    frame.className = "bc-article-frame";
     frame.setAttribute("sandbox", "");
     frame.srcdoc = wrapMarkdownHtml(mdToHtml(ev.body || ""));
     bodyEl.appendChild(frame);
@@ -272,15 +319,15 @@ export function create() {
   function clearArticle() {
     if (!root) return;
     selectedPostId = null;
-    const article = root.querySelector(".news-article");
-    const empty = root.querySelector(".news-reader cb-empty");
+    const article = root.querySelector(".bc-article");
+    const empty = root.querySelector(".bc-reader cb-empty");
     if (article) article.hidden = true;
     if (empty) empty.hidden = false;
   }
 
   function updateStatus() {
     if (!root) return;
-    const status = root.querySelector(".news-status");
+    const status = root.querySelector(".bc-status");
     if (!status) return;
     const peers = rosterRef.length;
     const unread = totalUnread();
@@ -348,14 +395,14 @@ export function create() {
     // Bare 64-hex pubkey.
     const hex = /^[0-9a-fA-F]{64}$/.exec(s);
     if (hex) return s.toLowerCase();
-    // newsreader:follow?k=<hex> (optionally wrapped as a web #link=).
+    // beacon:follow?k=<hex> (optionally wrapped as a web #link=).
     const m = /[?&]k=([0-9a-fA-F]{64})/.exec(s);
     if (m) return m[1].toLowerCase();
     return null;
   }
 
   async function promptFollow() {
-    const raw = await promptDialog("Paste a feed's pubkey or a Newsreader follow link:", {
+    const raw = await promptDialog("Paste a feed's pubkey or a Beacon follow link:", {
       title: "Follow Feed",
       okLabel: "Follow",
     });
@@ -396,7 +443,7 @@ export function create() {
   async function shareMyFeed() {
     const pk = myPubkey();
     if (!pk) return;
-    const link = toExternalLink(`newsreader:follow?k=${pk}`);
+    const link = toExternalLink(`beacon:follow?k=${pk}`);
     try {
       await navigator.clipboard.writeText(link);
       alertDialog("A link to your feed has been copied to the clipboard.", { title: "Share Feed" });
@@ -427,7 +474,7 @@ export function create() {
     if (tray.has(TRAY_ID)) return;
     tray.add({
       id: TRAY_ID,
-      label: "Newsreader",
+      label: "Beacon",
       icon: "px-rss",
       onClick: () => instance.show(),
     });
@@ -441,15 +488,15 @@ export function create() {
 
   // ---- wiring -------------------------------------------------------
   function wire(r) {
-    r.querySelector(".news-refresh").addEventListener("click", async () => {
+    r.querySelector(".bc-refresh").addEventListener("click", async () => {
       await refreshAll();
     });
-    r.querySelector(".news-compose").addEventListener("click", () => promptCompose());
-    r.querySelector(".news-follow").addEventListener("click", () => promptFollow());
-    r.querySelector(".news-mark-read").addEventListener("click", () => markAllRead());
-    r.querySelector(".news-share").addEventListener("click", () => shareMyFeed());
+    r.querySelector(".bc-compose").addEventListener("click", () => promptCompose());
+    r.querySelector(".bc-follow").addEventListener("click", () => promptFollow());
+    r.querySelector(".bc-mark-read").addEventListener("click", () => markAllRead());
+    r.querySelector(".bc-share").addEventListener("click", () => shareMyFeed());
 
-    const sidebar = r.querySelector(".news-sidebar");
+    const sidebar = r.querySelector(".bc-sidebar");
     sidebar.addEventListener("sidebar-change", async (e) => {
       const value = e.detail.value;
       if (value.startsWith("discover:")) {
@@ -515,10 +562,10 @@ export function create() {
 
   async function ensureWindow() {
     if (win) return win;
-    const tpl = await loadTemplate("js/apps/newsreader/template.html", "tpl-newsreader");
+    const tpl = await loadTemplate("js/apps/beacon/template.html", "tpl-beacon");
     win = await mountWindow({
       app: APP_ID,
-      title: "Newsreader",
+      title: "Beacon",
       singleton: true,
       width: 720,
       height: 520,
@@ -553,7 +600,7 @@ export function create() {
       return !!(w && !w.dataset.closed && !w.classList.contains("minimized"));
     },
     async openUrl(url) {
-      // newsreader:follow?k=<hex> — subscribe to a feed by pubkey.
+      // beacon:follow?k=<hex> — subscribe to a feed by pubkey.
       await this.show();
       const pubkey = parseFollowTarget(url);
       if (pubkey && pubkey !== myPubkey()) {

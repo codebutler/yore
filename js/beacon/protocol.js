@@ -1,4 +1,4 @@
-// Pure event protocol for Newsreader — the signed, content-addressed
+// Pure event protocol for Beacon — the signed, content-addressed
 // envelope every feed post rides in. A "feed" is simply an author's
 // Ed25519 pubkey; subscribing means following that pubkey. No DOM,
 // storage, or network imports → bun-testable leaf.
@@ -10,8 +10,8 @@
 
 import { bytesToHex, hexToBytes } from "../identity.js";
 
-export const ROOM = "cb-news";
-export const APP_ID = "cb-newsreader";
+export const ROOM = "cb-beacon";
+export const APP_ID = "cb-beacon";
 export const PROTOCOL_VERSION = 1;
 
 // kind "post" body: { title, body } — body is Markdown source. Posts are

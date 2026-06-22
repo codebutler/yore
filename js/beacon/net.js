@@ -1,6 +1,6 @@
-// js/newsreader/net.js
-// Newsreader's networking. Joins the dedicated `cb-news` Trystero room and
-// is the only Newsreader module that touches Trystero.
+// js/beacon/net.js
+// Beacon's networking. Joins the dedicated `cb-beacon` Trystero room and
+// is the only Beacon module that touches Trystero.
 //
 // Live tier: `post()` broadcasts a signed event on the `evt` action; online
 // followers receive it, verify + cache it, and surface it via onEvent — the

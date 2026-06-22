@@ -1,5 +1,5 @@
-// js/newsreader/store.js
-// Newsreader's durable storage. Own IndexedDB DB `cb-newsreader` with:
+// js/beacon/store.js
+// Beacon's durable storage. Own IndexedDB DB `cb-beacon` with:
 //   `mine` — posts YOU authored, keyed by event id. Served on feedReq so
 //            followers can backfill your feed when they reconnect.
 //   `seen` — a bounded cache of every post you've received (yours +
@@ -9,7 +9,7 @@
 //   `read` — per-post read watermark: the set of post ids marked read.
 //   `meta` — small key/value (e.g. last-read counters).
 
-const DB_NAME = "cb-newsreader";
+const DB_NAME = "cb-beacon";
 const DB_VERSION = 1;
 const STORES = ["mine", "seen", "read", "meta"];
 

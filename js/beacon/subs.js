@@ -1,5 +1,5 @@
-// js/newsreader/subs.js
-// Newsreader's subscription list — the feeds (author pubkeys) you follow.
+// js/beacon/subs.js
+// Beacon's subscription list — the feeds (author pubkeys) you follow.
 // Stored as a JSON file under /Home (the only writable VFS root), NOT
 // broadcast: who you subscribe to is local/private. Emits
 // TOPIC_SUBS_CHANGED on the bus after a successful write so the reader
@@ -8,9 +8,9 @@
 import { stat, readBlob, write, mkdir } from "../vfs/index.js";
 import { emit as busEmit } from "../bus.js";
 
-export const SUBS_PATH = "/Home/Library/Newsreader/subscriptions.json";
-const DIR = "/Home/Library/Newsreader";
-export const TOPIC_SUBS_CHANGED = "cb.newsreader.subs-changed";
+export const SUBS_PATH = "/Home/Library/Beacon/subscriptions.json";
+const DIR = "/Home/Library/Beacon";
+export const TOPIC_SUBS_CHANGED = "cb.beacon.subs-changed";
 
 async function ensureDir() {
   const existing = await stat(DIR);

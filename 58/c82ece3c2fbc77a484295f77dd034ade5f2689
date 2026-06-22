@@ -1,0 +1,19 @@
+docs/superpowers/specs/2026-06-21-machines-minivmac-backend-design.md
+  s_232f8ba7c83e90::t_70c401ca379284 1,10-49,53-55,57-60,62,64-68,72,74-75,77-79,84-91,93,99-106,109-161,163-180,189,197,201-206,210-213,215,217-220,224-226,230-238,241-258,260
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "58c82ece3c2fbc77a484295f77dd034ade5f2689",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

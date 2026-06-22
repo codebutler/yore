@@ -1,0 +1,34 @@
+/* Help center: a left nav rail (cb-sidebar) + a content pane that renders
+   markdown into a sandboxed iframe. Adopted into the window's shadow root,
+   so selectors are bare (no @scope) and mobile overrides use :host([mobile]). */
+
+.help-body {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+.help-nav {
+  flex: 0 0 200px;
+  overflow-y: auto;
+  border-right: 1px solid rgb(var(--c-fg) / 0.15);
+  background: rgb(var(--c-accent) / 0.03);
+}
+
+.help-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+}
+
+.help-frame {
+  flex: 1 1 auto;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-window, #f2f6fa);
+}
+
+:host([mobile]) .help-nav {
+  flex-basis: 150px;
+}

@@ -98,6 +98,13 @@ interface Error {
   code?: string;
 }
 
+// bun:test — TypeScript doesn't know about this module by default.
+declare module "bun:test" {
+  export function test(name: string, fn: () => void | Promise<void>): void;
+  export function describe(name: string, fn: () => void): void;
+  export const expect: any;
+}
+
 // Vendored linux-wasm runtime — excluded from the jsconfig include glob
 // (vendor/**) so tsc can't infer types from source. Wildcard module
 // declaration covers any relative-path import of this file from anywhere

@@ -1,0 +1,298 @@
+// js/chirp/net.js
+// Chirp's networking. Joins the dedicated `cb-feed` Trystero room and is
+// the only Chirp module that touches Trystero.
+//
+// Live tier: `post()` broadcasts a signed event; peers receive it on the
+// `evt` action, verify + cache it, and surface it via onEvent — the
+// Firehose updates with no polling.
+// Durable tier: presence (`hello`) builds a roster of reachable authors;
+// `feedReq`/`feedResp` let a follower backfill a peer's timeline on
+// reconnect. `eventPush` (used by later phases for replies/mentions) is
+// wired here too.
+//
+// Action names must fit Trystero's 12-byte limit: evt, hello, freq, fresp, push.
+
+import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
+import { loadOrCreate, current, bytesToHex } from "../identity.js";
+import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS, parseMentions } from "./protocol.js";
+import { now } from "../time.js";
+import { putSeen, putMyEvent, getMyEventsSince, getMedia, putMedia } from "./store.js";
+import { getBlocks, TOPIC_BLOCKS_CHANGED } from "./lists.js";
+import { on as busOn } from "../bus.js";
+
+async function hashBlobBytes(blob) {
+  const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return bytesToHex(new Uint8Array(digest));
+}
+
+let blockSet = new Set();
+let blocksOff = null; // unsubscribe for the TOPIC_BLOCKS_CHANGED listener
+async function refreshBlocks() {
+  blockSet = new Set((await getBlocks()).map((b) => b.pubkey));
+}
+
+let room = null;
+let actions = null;
+let started = false;
+/** @type {{ onEvent: ((e: object) => void) | null | undefined, onRoster: ((r: object[]) => void) | null | undefined }} */
+let handlers = { onEvent: null, onRoster: null };
+const roster = new Map(); // peerId -> { peerId, pubkey, screenName }
+const pubkeyToPeer = new Map(); // pubkey -> peerId
+const pendingReq = new Map(); // reqId -> { resolve, events: [] }
+const pendingMedia = new Map(); // hash -> { resolve, waiters: [] }
+
+export function MY_PUBKEY() {
+  const c = current();
+  return c ? c.signingPubkey : null;
+}
+
+export function getRoster() {
+  return [...roster.values()];
+}
+
+export async function start(
+  /** @type {{ onEvent?: (e: object) => void, onRoster?: (r: object[]) => void }} */ opts = {},
+) {
+  const { onEvent, onRoster } = opts;
+  handlers = { onEvent, onRoster };
+  if (started) return;
+  await ensureOnline();
+  await loadOrCreate();
+  await refreshBlocks();
+  blocksOff = busOn(TOPIC_BLOCKS_CHANGED, () => refreshBlocks());
+  const trystero = getTrystero();
+  room = trystero.joinRoom({ appId: APP_ID }, ROOM);
+  actions = setupActions(room);
+  started = true;
+  broadcastHello();
+  room.onPeerJoin(() => broadcastHello());
+}
+
+export async function stop() {
+  if (room) {
+    try {
+      room.leave();
+    } catch {}
+  }
+  room = null;
+  actions = null;
+  started = false;
+  if (blocksOff) {
+    blocksOff();
+    blocksOff = null;
+  }
+  roster.clear();
+  pubkeyToPeer.clear();
+  pendingReq.clear();
+  pendingMedia.clear();
+}
+
+function setupActions(r) {
+  const [sendEvt, recvEvt] = r.makeAction("evt");
+  const [sendHello, recvHello] = r.makeAction("hello");
+  const [sendFreq, recvFreq] = r.makeAction("freq");
+  const [sendFresp, recvFresp] = r.makeAction("fresp");
+  const [sendPush, recvPush] = r.makeAction("push");
+
+  recvEvt(async (event, _peerId) => {
+    await ingest(event);
+  });
+
+  recvHello((hello, peerId) => {
+    if (!hello || typeof hello.pubkey !== "string" || !/^[0-9a-f]{64}$/.test(hello.pubkey)) return;
+    const rec = { peerId, pubkey: hello.pubkey, screenName: hello.screenName || "" };
+    roster.set(peerId, rec);
+    pubkeyToPeer.set(hello.pubkey, peerId);
+    handlers.onRoster?.(getRoster());
+  });
+
+  recvFreq(async (/** @type {any} */ payload, peerId) => {
+    const { reqId, sinceTs } = payload || {};
+    const events = await getMyEventsSince(typeof sinceTs === "number" ? sinceTs : 0);
+    sendFresp({ reqId, events }, peerId);
+  });
+
+  recvFresp(async (/** @type {any} */ payload) => {
+    noteActivity();
+    const { reqId, events } = payload || {};
+    const pend = pendingReq.get(reqId);
+    if (!pend) return;
+    for (const ev of /** @type {any[]} */ (events || [])) {
+      if (await verifyEvent(ev)) {
+        if (blockSet.has(ev.author)) continue;
+        await putSeen(ev);
+        handlers.onEvent?.(ev);
+        pend.events.push(ev);
+      }
+    }
+    pend.resolve(pend.events.length);
+    pendingReq.delete(reqId);
+  });
+
+  recvPush(async (event) => {
+    await ingest(event); // later phases: replies/mentions targeted at us
+  });
+
+  const [sendMreq, recvMreq] = r.makeAction("mreq");
+  const [sendMresp, recvMresp] = r.makeAction("mresp");
+
+  recvMreq(async (payload, peerId) => {
+    const hash = payload && payload.hash;
+    if (typeof hash !== "string") return;
+    const rec = await getMedia(hash);
+    if (!rec || !rec.blob) return; // we don't have it; stay silent
+    const bytes = new Uint8Array(await rec.blob.arrayBuffer());
+    sendMresp(bytes, peerId, { hash, mime: rec.mime, w: rec.w, h: rec.h });
+  });
+
+  recvMresp(async (data, _peerId, meta) => {
+    noteActivity();
+    const m = meta || {};
+    if (typeof m.hash !== "string") return;
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    const blob = new Blob([bytes], { type: m.mime || "image/jpeg" });
+    // Integrity: the bytes must hash to the ref the post committed to.
+    const got = await hashBlobBytes(blob);
+    if (got !== m.hash) return; // reject mismatched / forged media
+    const rec = { blob, mime: m.mime || "image/jpeg", w: m.w, h: m.h };
+    await putMedia(m.hash, rec);
+    const pend = pendingMedia.get(m.hash);
+    if (pend) {
+      pend.resolve?.(rec);
+      // Do not delete here — requestMedia deletes after the race and fans out to waiters.
+    }
+  });
+
+  return { sendEvt, sendHello, sendFreq, sendFresp, sendPush, sendMreq, sendMresp };
+}
+
+async function ingest(event) {
+  if (!(await verifyEvent(event))) return;
+  if (blockSet.has(event.author)) return; // refuse-their-pushes (and broadcasts)
+  noteActivity();
+  await putSeen(event);
+  handlers.onEvent?.(event);
+}
+
+function broadcastHello() {
+  if (!actions) return;
+  const c = current();
+  actions.sendHello({ pubkey: c?.signingPubkey, screenName: c?.screenName || "" });
+}
+
+// Store locally, broadcast to the room, and best-effort push to specific
+// target authors (so they get it even if not currently in the room).
+async function publish(event, pushTo = []) {
+  await putMyEvent(event);
+  await putSeen(event);
+  actions?.sendEvt(event);
+  for (const pk of new Set(pushTo)) {
+    if (pk && pk !== event.author) eventPush(pk, event);
+  }
+  handlers.onEvent?.(event); // loopback so it shows immediately
+  return event;
+}
+
+export function eventPush(pubkey, event) {
+  if (!actions) return;
+  const peerId = pubkeyToPeer.get(pubkey);
+  if (peerId) actions.sendPush(event, peerId);
+}
+
+export function resolveMention(handle) {
+  const h = String(handle || "").toLowerCase();
+  for (const r of roster.values()) {
+    if ((r.screenName || "").toLowerCase() === h) return r.pubkey;
+  }
+  return null;
+}
+
+function mentionTargets(text) {
+  const out = [];
+  for (const h of parseMentions(text)) {
+    const pk = resolveMention(h);
+    if (pk) out.push(pk);
+  }
+  return out;
+}
+
+export async function post(text, media) {
+  const c = current();
+  const fields = { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now().getTime(), text };
+  if (media) fields.media = media;
+  const event = await makeEvent(fields, c.signingPrivateKey);
+  return publish(event, mentionTargets(text));
+}
+
+export async function reply(text, parentId, parentAuthor) {
+  const c = current();
+  const event = await makeEvent(
+    {
+      kind: EVENT_KINDS.POST,
+      author: c.signingPubkey,
+      ts: now().getTime(),
+      text,
+      replyTo: parentId,
+    },
+    c.signingPrivateKey,
+  );
+  return publish(event, [parentAuthor, ...mentionTargets(text)]);
+}
+
+export async function like(target, targetAuthor) {
+  const c = current();
+  const event = await makeEvent(
+    { kind: EVENT_KINDS.LIKE, author: c.signingPubkey, ts: now().getTime(), target },
+    c.signingPrivateKey,
+  );
+  return publish(event, [targetAuthor]);
+}
+
+export async function repost(target, targetAuthor, comment) {
+  const c = current();
+  const fields = { kind: EVENT_KINDS.REPOST, author: c.signingPubkey, ts: now().getTime(), target };
+  if (comment) fields.comment = comment;
+  const event = await makeEvent(fields, c.signingPrivateKey);
+  return publish(event, [targetAuthor]);
+}
+
+// Fetch an image's bytes from its author's host (or any peer that has it
+// cached and answers). Resolves the cached record, or null on timeout.
+export async function requestMedia(pubkey, hash) {
+  const have = await getMedia(hash);
+  if (have && have.blob) return have;
+  if (!actions) return null;
+  // Coalesce: if a fetch for this hash is already in flight, await the same result.
+  const existing = pendingMedia.get(hash);
+  if (existing) return new Promise((resolve) => existing.waiters.push(resolve));
+  const peerId = pubkeyToPeer.get(pubkey);
+  if (!peerId) return null;
+  const entry = { waiters: [] };
+  pendingMedia.set(hash, entry);
+  const done = new Promise((resolve) => {
+    entry.resolve = resolve;
+  });
+  actions.sendMreq({ hash }, peerId);
+  const rec = await Promise.race([
+    done,
+    new Promise((resolve) => setTimeout(() => resolve(null), 8000)),
+  ]);
+  pendingMedia.delete(hash);
+  for (const w of entry.waiters) w(rec);
+  return rec;
+}
+
+export async function backfillFrom(pubkey, sinceTs) {
+  if (!actions) return 0;
+  const peerId = pubkeyToPeer.get(pubkey);
+  if (!peerId) return 0;
+  const reqId = Math.random().toString(36).slice(2, 10);
+  const done = new Promise((resolve) => pendingReq.set(reqId, { resolve, events: [] }));
+  actions.sendFreq({ reqId, sinceTs: sinceTs || 0 }, peerId);
+  const result = await Promise.race([
+    done,
+    new Promise((resolve) => setTimeout(() => resolve(0), 8000)),
+  ]);
+  pendingReq.delete(reqId);
+  return result;
+}

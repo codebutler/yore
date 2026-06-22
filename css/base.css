@@ -178,15 +178,64 @@ cb-select[aria-expanded="true"] {
 }
 cb-select[disabled] { opacity: 0.55; cursor: var(--cursor-not-allowed); }
 
+/* Checkbox + radio — the native UA box is replaced (appearance:none) with a
+   square that matches the form chrome: bordered box on --bg-input, accent fill
+   on check. Checkbox shows the pixelarticons check glyph (mask + accent), radio
+   a centered accent dot. Applies everywhere via the adopted base sheet, so apps
+   get the styled control for free. Margin zeroed (Chromium ships
+   `margin: 3px 3px 3px 4px`); gaps to the label come from flex/layout. */
 input[type="checkbox"], input[type="radio"] {
-  accent-color: rgb(var(--c-accent) / 0.9);
-  /* Zero the UA margin (Chromium ships `margin: 3px 3px 3px 4px`). The
-     targeted reset above intentionally skips form controls, but checkbox/
-     radio rows in lists (Calendar categories, Buddies prefs, the saver
-     pool) were spaced against the old `* { margin: 0 }`; without this they
-     shift a few px per row. Gaps to the label come from flex/layout, not
-     this margin, so zeroing it restores the intended snug spacing. */
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
   margin: 0;
+  vertical-align: -0.15em;
+  display: inline-grid;
+  place-content: center;
+  border: 1px solid rgb(var(--c-accent) / 0.5);
+  background: var(--bg-input);
+  cursor: var(--cursor-pointer);
+}
+input[type="radio"] { border-radius: 50%; }
+
+input[type="checkbox"]::before, input[type="radio"]::before {
+  content: "";
+  transform: scale(0);
+  transition: transform 60ms ease-out;
+}
+input[type="checkbox"]::before {
+  width: 12px;
+  height: 12px;
+  background-color: rgb(var(--c-accent));
+  mask: url(../img/icons/pixelarticons/check.svg) center/contain no-repeat;
+  -webkit-mask: url(../img/icons/pixelarticons/check.svg) center/contain no-repeat;
+}
+input[type="radio"]::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(var(--c-accent));
+}
+input[type="checkbox"]:checked, input[type="radio"]:checked {
+  border-color: rgb(var(--c-accent) / 0.85);
+}
+input[type="checkbox"]:checked::before, input[type="radio"]:checked::before {
+  transform: scale(1);
+}
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
+  outline: 1px solid rgb(var(--c-accent) / 0.6);
+  outline-offset: 1px;
+}
+/* Dim only an unchecked disabled control — a checked+disabled box (e.g. the XP
+   "Use the following…" radios in the TCP/IP panel) must stay visibly selected. */
+input[type="checkbox"]:disabled, input[type="radio"]:disabled {
+  cursor: var(--cursor-not-allowed);
+}
+input[type="checkbox"]:disabled:not(:checked), input[type="radio"]:disabled:not(:checked) {
+  opacity: 0.5;
 }
 
 /* Range slider — pixel-art look matching the rest of the form chrome.

@@ -3,6 +3,7 @@
 // (General / System sections + a preview thumbnail), and the searchable
 // new-machine gallery (rendered into a modal window body). Pure DOM painters;
 // index.js owns state, booting, and persistence.
+import { BACKEND_LABELS } from "./backends/registry.js";
 
 const MB = 1024 * 1024;
 
@@ -86,14 +87,24 @@ export function renderDetails(root, sel) {
       ["State", running ? "Running" : "Powered Off"],
     ]),
   );
-  sections.appendChild(
-    section("System", "px-cpu", [
-      ["Base Memory", fmtMem(c.memory_size)],
-      ["Video Memory", fmtMem(c.vga_memory_size)],
-      ["Boot Source", bootSource(c)],
-      ["Backend", "v86 (x86)"],
-    ]),
-  );
+  const backendLabel = BACKEND_LABELS[vm.backendId] ?? vm.backendId;
+  // The System section is backend-specific — v86 exposes memory/boot config;
+  // Mini vMac is a fixed-spec Mac Plus, so show machine/display instead of the
+  // (absent) v86 fields.
+  const systemRows =
+    vm.backendId === "minivmac"
+      ? [
+          ["Machine", "Macintosh Plus"],
+          ["Display", "512×342 · 1-bit"],
+          ["Backend", backendLabel],
+        ]
+      : [
+          ["Base Memory", fmtMem(c.memory_size)],
+          ["Video Memory", fmtMem(c.vga_memory_size)],
+          ["Boot Source", bootSource(c)],
+          ["Backend", backendLabel],
+        ];
+  sections.appendChild(section("System", "px-cpu", systemRows));
 
   const preview = el("div", "detail-preview");
   const head = el("h3", null);

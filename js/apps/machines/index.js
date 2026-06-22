@@ -29,11 +29,16 @@ export function create() {
     return !!(w && !w.classList.contains("minimized"));
   }
 
-  // Resolve the v86 catalog once so the list/details can show OS icon + specs.
+  // Resolve every gallery backend's catalog once so the list/details can show
+  // each VM's OS icon + specs. Keyed by `${backendId}:${profileId}` so profile
+  // ids can't collide across backends.
   async function ensureCatalog() {
     if (!catalog) {
-      const backend = await getBackend("v86");
-      catalog = new Map(backend.catalog().map((p) => [p.id, p]));
+      catalog = new Map();
+      for (const id of GALLERY_BACKEND_IDS) {
+        const backend = await getBackend(id);
+        for (const p of backend.catalog()) catalog.set(`${id}:${p.id}`, p);
+      }
     }
     return catalog;
   }
@@ -43,7 +48,7 @@ export function create() {
     const [vms, cat] = await Promise.all([listVms(), ensureCatalog()]);
     if (selectedId && !vms.some((v) => v.id === selectedId)) selectedId = null;
     const enriched = vms.map((vm) => {
-      const profile = cat.get(vm.profileId);
+      const profile = cat.get(`${vm.backendId}:${vm.profileId}`);
       return { ...vm, profile, icon: profile?.icon };
     });
     renderLibrary(root, {

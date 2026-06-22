@@ -10,6 +10,13 @@ in cb-windows.
 - **Source tree:** `~/Code/greenfield` (outside pc).
 - **Commit:** `5217f3b` ("UserShellApi: add requestSurfaceClose action"), on top
   of `5bf2e35` ("wayland-wasm: in-browser Wayland apps on Greenfield (extended fork)").
+- **Local patch (log noise):** `src/compositor/Session.ts` — the two
+  decoder-selection lines ("Will use H.264 WebCodecs/WASM Decoder.") are
+  `logger.debug` instead of `logger.info`. The decoder factory is created
+  eagerly at session start but only *used* by remote (proxy/H.264-streaming)
+  clients; pc only drives the local `wl_shm` path, so the line was pure noise on
+  every Linux-app launch. `debug` is a no-op in the default logger, so this
+  silences it while leaving `info`/`warn`/`error` intact for any consumer logger.
 - **Local patch (pc Wayland Phase 4f):** `src/UserShellApi.ts` adds a
   `requestSurfaceClose(compositorSurface)` action — sends `xdg_toplevel.close` to
   the client (via the desktop surface's `requestClose`) and flushes, the standard
@@ -22,10 +29,16 @@ in cb-windows.
   declared pool size (posix_fallocate / ftruncate round up to a page), so the
   unclamped mapping made `data.byteLength` exceed the real pool size and a later
   legitimate `wl_shm_pool.resize` tripped a spurious "Can't grow pool" protocol
-  error that disconnected the client (the weston-flowers render blocker). Rebuilt
-  with `tsc --noEmitOnError false` (the upstream fork's dist has pre-existing
-  SAB-vs-ArrayBuffer strict-type errors unrelated to this change) then re-bundled
-  per the command below. Apply this same patch upstream-side before any rebuild.
+  error that disconnected the client (the weston-flowers render blocker). Apply
+  this same patch upstream-side before any rebuild.
+- **Build note:** rebuild with greenfield's **pinned** TypeScript (5.5.2, in
+  `packages/compositor/node_modules/typescript`) — `node
+  packages/compositor/node_modules/typescript/bin/tsc` from the compositor dir,
+  NOT a global `bunx tsc`. Under 5.5.2 the build is clean. A newer global TS
+  (≥5.7) surfaces ~30 spurious `ArrayBuffer` vs `SharedArrayBuffer`/`ArrayBufferLike`
+  errors in `src/remote/` + `src/web/` from the stricter `lib.dom.d.ts` typed-array
+  change — these are a toolchain artifact, not real source bugs, and do NOT need
+  `--noEmitOnError false`. (An earlier note here wrongly called them "pre-existing.")
 - **License:** `@gfld/compositor` is AGPL-3.0-or-later; `@gfld/compositor-wasm`
   (libpixman / libxkbcommon Emscripten libs) is MIT.
 

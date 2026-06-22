@@ -4,6 +4,7 @@
 // Mini vMac is the first caller; other engines can adopt it later.
 import { INPUT, CONTROL_I32_LEN, framebufferByteLength } from "./protocol.js";
 import { toMacKeyCode } from "./keymap.js";
+import { createAudioBridge } from "./audio-bridge.js";
 
 /**
  * Starts the emulator harness on the main thread.
@@ -78,6 +79,9 @@ export async function startEngine({
     }
   };
 
+  // Audio: the worker posts the guest's PCM to this port, which the bridge plays
+  // on the main thread. The port is transferred to the worker.
+  const audio = createAudioBridge();
   worker.postMessage(
     {
       type: "init",
@@ -86,9 +90,9 @@ export async function startEngine({
       diskSAB,
       framebufferSAB,
       controlSAB,
-      audioPort: null,
+      audioPort: audio.port,
     },
-    [],
+    [audio.port],
   );
 
   // Blit loop: when the worker has set frameReady, paint the framebuffer.
@@ -225,6 +229,7 @@ export async function startEngine({
       window.removeEventListener("mouseup", mu);
       canvas.removeEventListener("keydown", kd);
       canvas.removeEventListener("keyup", ku);
+      audio.stop();
       worker.terminate();
     },
   };

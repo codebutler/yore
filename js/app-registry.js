@@ -98,6 +98,7 @@ import { manifest as pagerManifest } from "./apps/pager/manifest.js";
 import { manifest as butlerManifest } from "./apps/butler/manifest.js";
 import { manifest as wireManifest } from "./apps/wire/manifest.js";
 import { manifest as chirpManifest } from "./apps/chirp/manifest.js";
+import { manifest as newsreaderManifest } from "./apps/newsreader/manifest.js";
 import { manifest as ampManifest } from "./apps/amp/manifest.js";
 import { manifest as camManifest } from "./apps/cam/manifest.js";
 import { manifest as grooveManifest } from "./apps/groove/manifest.js";
@@ -193,6 +194,7 @@ export const APPS = {
   butler: butlerManifest,
   wire: wireManifest,
   chirp: chirpManifest,
+  newsreader: newsreaderManifest,
   amp: ampManifest,
   cam: camManifest,
   groove: grooveManifest,

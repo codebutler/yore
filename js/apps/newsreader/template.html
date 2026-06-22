@@ -1,0 +1,35 @@
+<template id="tpl-newsreader">
+  <div class="news-root">
+    <cb-toolbar class="news-toolbar">
+      <button class="news-refresh" data-tooltip="Refresh — catch up from online feeds">
+        <span class="px-icon px-reload"></span>
+      </button>
+      <button class="news-compose" data-tooltip="New post to your feed">
+        <span class="px-icon px-edit"></span>
+      </button>
+      <button class="news-follow" data-tooltip="Follow a feed by pubkey or link">
+        <span class="px-icon px-plus"></span>
+      </button>
+      <span class="news-toolbar-spacer"></span>
+      <button class="news-mark-read" data-tooltip="Mark all read">
+        <span class="px-icon px-check"></span>
+      </button>
+      <button class="news-share" data-tooltip="Copy a link to your feed">
+        <span class="px-icon px-link"></span>
+      </button>
+    </cb-toolbar>
+    <div class="news-body">
+      <cb-sidebar class="news-sidebar"></cb-sidebar>
+      <div class="news-list" tabindex="0"></div>
+      <div class="news-reader">
+        <cb-empty data-overlay hidden>Select a post to read.</cb-empty>
+        <article class="news-article" hidden>
+          <h1 class="news-article-title"></h1>
+          <div class="news-article-meta"></div>
+          <div class="news-article-body"></div>
+        </article>
+      </div>
+    </div>
+    <cb-statusbar class="news-status cb-selectable">offline</cb-statusbar>
+  </div>
+</template>

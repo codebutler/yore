@@ -45,6 +45,7 @@ import {
   findById,
   removeById,
   topmostAt,
+  objectsInRect,
   moveObj,
   setBox,
   reorder,
@@ -219,11 +220,16 @@ function newEntry(path) {
     panels: null,
     tool: "select",
     snap: true,
+    // selectedId is the PRIMARY selection (single-object ops: create, text
+    // edit, property panel); selectedIds is the full set (move, delete,
+    // align/distribute, marquee). The primary is always in the set.
     selectedId: null,
+    selectedIds: new Set(),
     saveTimer: null,
     history: null,
     unfollow: null,
     drag: null, // active interaction state, see onPointerDown
+    marquee: null, // active rubber-band rect {x,y,w,h} while marquee-dragging
     pen: null, // in-progress pen path: { points: [...] }
     editing: null, // active text editor: { obj, textarea }
   };
@@ -258,6 +264,15 @@ async function wireBurstWindow(entry) {
       renderAll(entry);
       scheduleSave(entry);
     },
+    // Discrete change over the whole selection (align/distribute).
+    commitMany: (fn) => {
+      const objs = selectedObjs(entry);
+      if (!objs.length) return;
+      entry.history?.record();
+      fn(objs, entry.doc);
+      renderAll(entry);
+      scheduleSave(entry);
+    },
     saveStyle: () => saveStyleFromSelection(entry),
     applyStyle: (style) => applyStyleToSelection(entry, style),
   });
@@ -268,9 +283,10 @@ async function wireBurstWindow(entry) {
     snapshot: () => serialize(entry.doc),
     restore: (state) => {
       entry.doc = parse(state);
-      if (entry.selectedId != null && !findById(entry.doc, entry.selectedId)) {
-        entry.selectedId = null;
-      }
+      // Prune the selection to objects that still exist after the restore.
+      const live = [...entry.selectedIds].filter((id) => findById(entry.doc, id));
+      entry.selectedIds = new Set(live);
+      entry.selectedId = live.length ? live[live.length - 1] : null;
       renderAll(entry);
       scheduleSave(entry);
     },
@@ -308,7 +324,7 @@ async function wireBurstWindow(entry) {
     const p = docPoint(entry, e);
     const hit = topmostAt(entry.doc, p.x, p.y);
     if (hit?.kind === "text") {
-      entry.selectedId = hit.id;
+      selOnly(entry, hit.id);
       entry.history?.record();
       openTextEditor(entry, hit, false);
     }
@@ -322,7 +338,7 @@ async function wireBurstWindow(entry) {
     apply: async () => {
       entry.history?.record();
       await loadDoc(entry);
-      entry.selectedId = null;
+      selOnly(entry, null);
       renderAll(entry);
     },
   };
@@ -344,15 +360,43 @@ async function wireBurstWindow(entry) {
   setTool(entry, "select");
 }
 
-// ── Rendering ─────────────────────────────────────────────────────────
+// ── Selection helpers ─────────────────────────────────────────────────
 function selectedObj(entry) {
   return entry.selectedId != null ? findById(entry.doc, entry.selectedId)?.obj || null : null;
+}
+function selectedObjs(entry) {
+  const out = [];
+  for (const id of entry.selectedIds) {
+    const o = findById(entry.doc, id)?.obj;
+    if (o) out.push(o);
+  }
+  return out;
+}
+// Replace the whole selection; the last id becomes the primary.
+function setSelection(entry, ids) {
+  entry.selectedIds = new Set(ids);
+  entry.selectedId = ids.length ? ids[ids.length - 1] : null;
+  renderAll(entry);
+}
+// Set the primary + set without re-rendering (used mid-operation, e.g. while
+// creating a shape or committing text — the caller renders afterward).
+function selOnly(entry, id) {
+  entry.selectedId = id;
+  entry.selectedIds = new Set(id == null ? [] : [id]);
+}
+// Toggle one object's membership (shift-click); it becomes primary on add.
+function toggleSelection(entry, id) {
+  const ids = new Set(entry.selectedIds);
+  if (ids.has(id)) ids.delete(id);
+  else ids.add(id);
+  entry.selectedIds = ids;
+  entry.selectedId = ids.has(id) ? id : ids.size ? [...ids][ids.size - 1] : null;
+  renderAll(entry);
 }
 
 function renderAll(entry) {
   renderCanvasOnly(entry);
-  const obj = selectedObj(entry);
-  entry.panels.renderProps(obj, entry.doc);
+  entry.panels.renderProps(selectedObjs(entry), entry.doc);
   entry.panels.renderLayers(entry.doc, entry.selectedId);
   setStatus(entry, statusText(entry));
 }
@@ -362,12 +406,12 @@ function renderAll(entry) {
 // field isn't torn down mid-edit.
 function renderCanvasOnly(entry) {
   renderDoc(entry.canvas, entry.doc);
-  const obj = selectedObj(entry);
   if (entry.pen) {
     drawPenPreview(entry);
-  } else {
-    drawSelection(entry.overlay, entry.doc, entry.tool === "select" ? obj : null, 1);
+    return;
   }
+  const objs = entry.tool === "select" ? selectedObjs(entry) : [];
+  drawSelection(entry.overlay, entry.doc, objs, entry.marquee, 1);
 }
 
 function saveStyleFromSelection(entry) {
@@ -428,6 +472,7 @@ function drawPenPreview(entry) {
 }
 
 function statusText(entry) {
+  if (entry.selectedIds.size > 1) return `${entry.selectedIds.size} objects selected`;
   const obj = selectedObj(entry);
   if (obj) {
     const b = bbox(obj);
@@ -438,8 +483,7 @@ function statusText(entry) {
 
 // ── Selection ─────────────────────────────────────────────────────────
 function selectObject(entry, id) {
-  entry.selectedId = id;
-  renderAll(entry);
+  setSelection(entry, id == null ? [] : [id]);
 }
 
 // ── Pointer coordinate mapping ────────────────────────────────────────
@@ -461,10 +505,11 @@ function onPointerDown(entry, e) {
   const p = docPoint(entry, e);
 
   if (entry.tool === "select") {
-    // Resize handle? The overlay's handle rects carry data-handle.
+    // Resize handle? (single selection only) The overlay's handle rects
+    // carry data-handle.
     const handle = e.target?.dataset?.handle;
     const obj = selectedObj(entry);
-    if (handle && obj) {
+    if (handle && obj && entry.selectedIds.size === 1) {
       entry.overlay.setPointerCapture(e.pointerId);
       entry.history?.record();
       entry.drag = { mode: "resize", handle, startBox: bbox(obj), recorded: true };
@@ -473,11 +518,26 @@ function onPointerDown(entry, e) {
     const hit = topmostAt(entry.doc, p.x, p.y);
     if (hit) {
       entry.overlay.setPointerCapture(e.pointerId);
-      if (entry.selectedId !== hit.id) selectObject(entry, hit.id);
-      entry.drag = { mode: "move", startX: p.x, startY: p.y, recorded: false };
+      if (e.shiftKey) {
+        toggleSelection(entry, hit.id);
+      } else if (!entry.selectedIds.has(hit.id)) {
+        selectObject(entry, hit.id);
+      }
+      // Drag moves the whole current selection (if the hit is part of it).
+      entry.drag = entry.selectedIds.has(hit.id)
+        ? { mode: "move", startX: p.x, startY: p.y, recorded: false }
+        : null;
     } else {
-      if (entry.selectedId != null) selectObject(entry, null);
-      entry.drag = null;
+      // Empty space → rubber-band marquee (Shift adds to the selection).
+      entry.overlay.setPointerCapture(e.pointerId);
+      if (!e.shiftKey && entry.selectedIds.size) selectObject(entry, null);
+      entry.drag = {
+        mode: "marquee",
+        originX: p.x,
+        originY: p.y,
+        add: e.shiftKey,
+        base: new Set(entry.selectedIds),
+      };
     }
     return;
   }
@@ -502,7 +562,7 @@ function onPointerDown(entry, e) {
     entry.history?.record();
     const obj = createText(entry.doc, x, y, "");
     addObject(entry.doc, obj);
-    entry.selectedId = obj.id;
+    selOnly(entry, obj.id);
     openTextEditor(entry, obj, true);
     return;
   }
@@ -533,7 +593,7 @@ function finishPen(entry, closed) {
   entry.history?.record();
   const obj = createPath(entry.doc, pen.points, closed);
   addObject(entry.doc, obj);
-  entry.selectedId = obj.id;
+  selOnly(entry, obj.id);
   setTool(entry, "select");
   scheduleSave(entry);
 }
@@ -547,7 +607,7 @@ function beginShape(entry, drag) {
   else if (entry.tool === "ellipse") obj = createEllipse(entry.doc, x, y, 0, 0);
   else obj = createLine(entry.doc, x, y, x, y);
   addObject(entry.doc, obj);
-  entry.selectedId = obj.id;
+  selOnly(entry, obj.id);
   drag.created = true;
   return obj;
 }
@@ -562,6 +622,19 @@ function onPointerMove(entry, e) {
   }
   const drag = entry.drag;
   if (!drag) return;
+
+  // Marquee rubber-band: live-update the rect + the provisional selection.
+  if (drag.mode === "marquee") {
+    const rect = normalizeBox(drag.originX, drag.originY, p.x, p.y);
+    entry.marquee = rect;
+    const inside = objectsInRect(entry.doc, rect).map((o) => o.id);
+    const ids = drag.add ? new Set([...drag.base, ...inside]) : new Set(inside);
+    entry.selectedIds = ids;
+    entry.selectedId = ids.size ? [...ids][ids.size - 1] : null;
+    renderCanvasOnly(entry);
+    return;
+  }
+
   // Lazily materialize a shape on the first drag of a shape tool.
   if (drag.mode === "create" && !drag.created) beginShape(entry, drag);
   const obj = selectedObj(entry);
@@ -578,7 +651,7 @@ function onPointerMove(entry, e) {
       dx = snapPx(obj.x + dx) - obj.x;
       dy = snapPx(obj.y + dy) - obj.y;
     }
-    moveObj(obj, dx, dy);
+    for (const o of selectedObjs(entry)) moveObj(o, dx, dy);
     drag.startX += dx;
     drag.startY += dy;
   } else if (drag.mode === "create") {
@@ -624,6 +697,13 @@ function onPointerUp(entry, e) {
   entry.overlay.releasePointerCapture?.(e.pointerId);
   const drag = entry.drag;
   entry.drag = null;
+
+  // Marquee ends → commit the provisional selection and clear the rect.
+  if (drag.mode === "marquee") {
+    entry.marquee = null;
+    renderAll(entry);
+    return;
+  }
 
   // A click with no drag on a shape tool created nothing — just clear any
   // stale coordinate noise and bail (no undo step was recorded).
@@ -696,6 +776,7 @@ function commitText(entry) {
   if (!text.trim()) {
     // Empty text object — discard it (drop the creation snapshot too).
     removeById(entry.doc, ed.obj.id);
+    entry.selectedIds.delete(ed.obj.id);
     if (entry.selectedId === ed.obj.id) entry.selectedId = null;
     renderAll(entry);
     if (ed.isNew) setTool(entry, "select");
@@ -743,7 +824,7 @@ async function placeImage(entry) {
   entry.history?.record();
   const obj = createBitmap(entry.doc, 10, 10, w, h, dataUrl);
   addObject(entry.doc, obj);
-  entry.selectedId = obj.id;
+  selOnly(entry, obj.id);
   setTool(entry, "select");
   scheduleSave(entry);
 }
@@ -821,18 +902,18 @@ function setCoords(entry, x, y) {
 }
 
 function deleteSelection(entry) {
-  if (entry.selectedId == null) return;
+  if (!entry.selectedIds.size) return;
   entry.history?.record();
-  removeById(entry.doc, entry.selectedId);
-  entry.selectedId = null;
+  for (const id of entry.selectedIds) removeById(entry.doc, id);
+  selOnly(entry, null);
   renderAll(entry);
   scheduleSave(entry);
 }
 
 function reorderSelection(entry, where) {
-  if (entry.selectedId == null) return;
+  if (!entry.selectedIds.size) return;
   entry.history?.record();
-  reorder(entry.doc, entry.selectedId, where);
+  for (const id of entry.selectedIds) reorder(entry.doc, id, where);
   renderAll(entry);
   scheduleSave(entry);
 }
@@ -848,6 +929,16 @@ function onKey(entry, e) {
     }
     if (k === "[") {
       reorderSelection(entry, e.shiftKey ? "back" : "down");
+      return true;
+    }
+    if (k === "a") {
+      // Select all objects across visible/unlocked layers.
+      const ids = [];
+      for (const layer of entry.doc.layers) {
+        if (!layer.visible || layer.locked) continue;
+        for (const o of layer.objects) ids.push(o.id);
+      }
+      setSelection(entry, ids);
       return true;
     }
     return false;
@@ -871,7 +962,7 @@ function onKey(entry, e) {
       deleteSelection(entry);
       return true;
     case "Escape":
-      if (entry.selectedId != null) {
+      if (entry.selectedIds.size) {
         selectObject(entry, null);
         return true;
       }

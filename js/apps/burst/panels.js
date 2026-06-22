@@ -10,7 +10,15 @@
 
 import "../../components/cb-tree.js";
 import "../../components/cb-select.js";
-import { convertFill, addEffect, removeEffect, moveEffect, alignInDoc } from "./model.js";
+import {
+  convertFill,
+  addEffect,
+  removeEffect,
+  moveEffect,
+  alignInDoc,
+  alignObjects,
+  distributeObjects,
+} from "./model.js";
 
 function row(label, control) {
   const r = document.createElement("div");
@@ -106,12 +114,18 @@ export function createPanels(root, cb) {
     if (e.detail.kind === "leaf") cb.onSelect(Number(e.detail.id));
   });
 
-  function renderProps(obj, doc) {
+  // `objs` is the selected set: 0 → empty, 1 → full properties, >1 →
+  // multi-object arrange (align between + distribute).
+  function renderProps(objs, doc) {
     propsEl.replaceChildren();
-    const has = !!obj;
-    if (emptyEl) emptyEl.hidden = has;
-    if (!has) return;
-
+    const list = Array.isArray(objs) ? objs : objs ? [objs] : [];
+    if (emptyEl) emptyEl.hidden = list.length > 0;
+    if (list.length === 0) return;
+    if (list.length > 1) {
+      buildMultiArrange(list);
+      return;
+    }
+    const obj = list[0];
     buildArrangeSection(obj, doc);
     if (obj.fill) buildFillSection(obj);
     if (obj.stroke) buildStrokeSection(obj);
@@ -129,6 +143,44 @@ export function createPanels(root, cb) {
         ),
       ),
     );
+  }
+
+  // Align/distribute controls for a multi-object selection.
+  function buildMultiArrange(list) {
+    const note = sectionTitle(`${list.length} selected`);
+    propsEl.appendChild(note);
+    propsEl.appendChild(sectionTitle("Align"));
+    const bar = document.createElement("div");
+    bar.className = "burst-align-bar";
+    const aligns = [
+      ["px-align-left", "Left", "left"],
+      ["px-align-middle", "Center", "hcenter"],
+      ["px-align-right", "Right", "right"],
+      ["px-align-top", "Top", "top"],
+      ["px-align-middle-vert", "Middle", "vcenter"],
+      ["px-align-bottom", "Bottom", "bottom"],
+    ];
+    for (const [glyph, title, where] of aligns) {
+      bar.appendChild(
+        iconButton(glyph, title, () => cb.commitMany((objs) => alignObjects(objs, where))),
+      );
+    }
+    propsEl.appendChild(bar);
+
+    if (list.length >= 3) {
+      propsEl.appendChild(sectionTitle("Distribute"));
+      const dbar = document.createElement("div");
+      dbar.className = "burst-align-bar";
+      dbar.append(
+        iconButton("px-align-middle", "Horizontally", () =>
+          cb.commitMany((objs) => distributeObjects(objs, "h")),
+        ),
+        iconButton("px-align-middle-vert", "Vertically", () =>
+          cb.commitMany((objs) => distributeObjects(objs, "v")),
+        ),
+      );
+      propsEl.appendChild(dbar);
+    }
   }
 
   // Align the selection within the document bounds.

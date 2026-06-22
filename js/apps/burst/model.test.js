@@ -23,6 +23,10 @@ import {
   applyStyle,
   addStyle,
   alignInDoc,
+  boxesIntersect,
+  objectsInRect,
+  alignObjects,
+  distributeObjects,
   normalizeBox,
   addObject,
   findById,
@@ -233,6 +237,41 @@ test("alignInDoc positions an object against the document bounds", () => {
   const l = createLine(doc, 0, 0, 30, 10);
   alignInDoc(l, doc, "right");
   expect([l.x, l.x2]).toEqual([170, 200]);
+});
+
+test("boxesIntersect + objectsInRect select overlapping objects", () => {
+  expect(boxesIntersect({ x: 0, y: 0, w: 10, h: 10 }, { x: 5, y: 5, w: 10, h: 10 })).toBe(true);
+  expect(boxesIntersect({ x: 0, y: 0, w: 10, h: 10 }, { x: 20, y: 0, w: 5, h: 5 })).toBe(false);
+  const doc = newDoc();
+  const a = addObject(doc, createRect(doc, 0, 0, 20, 20));
+  addObject(doc, createRect(doc, 100, 100, 20, 20));
+  const hit = objectsInRect(doc, { x: -5, y: -5, w: 30, h: 30 });
+  expect(hit).toEqual([a]);
+});
+
+test("alignObjects aligns the group to its union", () => {
+  const doc = newDoc();
+  const a = createRect(doc, 0, 0, 10, 10);
+  const b = createRect(doc, 40, 20, 20, 20);
+  alignObjects([a, b], "left");
+  expect(bbox(a).x).toBe(0);
+  expect(bbox(b).x).toBe(0);
+  alignObjects([a, b], "top");
+  expect(bbox(a).y).toBe(0);
+  expect(bbox(b).y).toBe(0);
+});
+
+test("distributeObjects equalizes horizontal gaps", () => {
+  const doc = newDoc();
+  const a = createRect(doc, 0, 0, 10, 10); // ends at 10
+  const b = createRect(doc, 15, 0, 10, 10); // middle, will move
+  const c = createRect(doc, 100, 0, 10, 10); // starts at 100
+  distributeObjects([a, b, c], "h");
+  // gap = (100 - 10 - 10) / 2 = 40 → b sits at x = 10 + 40 = 50
+  expect(bbox(b).x).toBe(50);
+  // outermost untouched
+  expect(bbox(a).x).toBe(0);
+  expect(bbox(c).x).toBe(100);
 });
 
 test("reorder moves an object within its layer", () => {

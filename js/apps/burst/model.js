@@ -350,6 +350,77 @@ export function alignInDoc(obj, doc, where) {
   if (dx || dy) moveObj(obj, dx, dy);
 }
 
+/** Do two boxes overlap (used for marquee rubber-band selection)? */
+export function boxesIntersect(a, b) {
+  return !(a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y);
+}
+
+/** Objects whose bbox intersects `rect`, across visible/unlocked layers. */
+export function objectsInRect(doc, rect) {
+  const out = [];
+  for (const layer of doc.layers) {
+    if (!layer.visible || layer.locked) continue;
+    for (const obj of layer.objects) {
+      if (boxesIntersect(bbox(obj), rect)) out.push(obj);
+    }
+  }
+  return out;
+}
+
+/**
+ * Align several objects relative to their shared union box. `where` ∈ left |
+ * hcenter | right | top | vcenter | bottom. Delta-based so geometry survives.
+ */
+export function alignObjects(objs, where) {
+  if (objs.length < 2) return;
+  const u = unionBox(objs);
+  for (const obj of objs) {
+    const b = bbox(obj);
+    let dx = 0;
+    let dy = 0;
+    if (where === "left") dx = u.x - b.x;
+    else if (where === "hcenter") dx = u.x + (u.w - b.w) / 2 - b.x;
+    else if (where === "right") dx = u.x + u.w - b.w - b.x;
+    else if (where === "top") dy = u.y - b.y;
+    else if (where === "vcenter") dy = u.y + (u.h - b.h) / 2 - b.y;
+    else if (where === "bottom") dy = u.y + u.h - b.h - b.y;
+    if (dx || dy) moveObj(obj, dx, dy);
+  }
+}
+
+/**
+ * Evenly distribute objects so the gaps between them are equal along `axis`
+ * ("h" or "v"). Needs ≥3 objects; the outermost two stay put.
+ */
+export function distributeObjects(objs, axis) {
+  if (objs.length < 3) return;
+  const horiz = axis === "h";
+  const sorted = [...objs].sort((a, b) => center(a, horiz) - center(b, horiz));
+  const first = bbox(sorted[0]);
+  const last = bbox(sorted[sorted.length - 1]);
+  const lo = horiz ? first.x + first.w : first.y + first.h;
+  const hi = horiz ? last.x : last.y;
+  let totalSize = 0;
+  for (let i = 1; i < sorted.length - 1; i++) {
+    const b = bbox(sorted[i]);
+    totalSize += horiz ? b.w : b.h;
+  }
+  const gap = (hi - lo - totalSize) / (sorted.length - 1);
+  let cursor = lo + gap;
+  for (let i = 1; i < sorted.length - 1; i++) {
+    const obj = sorted[i];
+    const b = bbox(obj);
+    if (horiz) moveObj(obj, cursor - b.x, 0);
+    else moveObj(obj, 0, cursor - b.y);
+    cursor += (horiz ? b.w : b.h) + gap;
+  }
+}
+
+function center(obj, horiz) {
+  const b = bbox(obj);
+  return horiz ? b.x + b.w / 2 : b.y + b.h / 2;
+}
+
 // ── Fills ─────────────────────────────────────────────────────────────
 // Solid is the createRect/Ellipse default; these build the gradient fills.
 

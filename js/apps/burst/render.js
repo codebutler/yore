@@ -4,7 +4,7 @@
 // overlay <svg> so handles never appear in exports. DOM-bound; not part of
 // the bun-tested core.
 
-import { bbox } from "./model.js";
+import { bbox, unionBox } from "./model.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
 
@@ -235,22 +235,8 @@ export function handlePoints(box) {
   };
 }
 
-/**
- * Draw the selection bounding box + handles into the overlay <svg>. `zoom`
- * scales handle size so they stay a constant on-screen size. Pass a null/
- * empty `obj` to clear.
- */
-export function drawSelection(overlay, doc, obj, zoom = 1) {
-  overlay.setAttribute("width", String(doc.width));
-  overlay.setAttribute("height", String(doc.height));
-  overlay.setAttribute("viewBox", `0 0 ${doc.width} ${doc.height}`);
-  if (!obj) {
-    overlay.replaceChildren();
-    return;
-  }
-  const box = bbox(obj);
-  const frag = document.createDocumentFragment();
-  const outline = el("rect", {
+function outlineRect(box, zoom, dashed) {
+  const attrs = {
     x: box.x,
     y: box.y,
     width: box.w,
@@ -258,24 +244,64 @@ export function drawSelection(overlay, doc, obj, zoom = 1) {
     fill: "none",
     stroke: "#1e90ff",
     "stroke-width": 1 / zoom,
-    "stroke-dasharray": `${3 / zoom} ${2 / zoom}`,
-  });
-  frag.appendChild(outline);
-  const hs = 6 / zoom; // handle size in doc units
-  const pts = handlePoints(box);
-  for (const name of HANDLES) {
-    const [hx, hy] = pts[name];
-    const h = el("rect", {
-      x: hx - hs / 2,
-      y: hy - hs / 2,
-      width: hs,
-      height: hs,
-      fill: "#ffffff",
+  };
+  if (dashed) attrs["stroke-dasharray"] = `${3 / zoom} ${2 / zoom}`;
+  return el("rect", attrs);
+}
+
+/**
+ * Draw selection chrome into the overlay <svg>. `objs` is the selected set:
+ *   0 → nothing (plus an optional marquee rect)
+ *   1 → bounding box + 8 resize handles
+ *  >1 → per-object outlines + the union box (no handles — move only)
+ * `marquee` is an optional {x,y,w,h} rubber-band rectangle. `zoom` keeps
+ * handle/line sizes constant on screen.
+ */
+export function drawSelection(overlay, doc, objs, marquee = null, zoom = 1) {
+  overlay.setAttribute("width", String(doc.width));
+  overlay.setAttribute("height", String(doc.height));
+  overlay.setAttribute("viewBox", `0 0 ${doc.width} ${doc.height}`);
+  const list = Array.isArray(objs) ? objs : objs ? [objs] : [];
+  const frag = document.createDocumentFragment();
+
+  if (list.length === 1) {
+    const box = bbox(list[0]);
+    frag.appendChild(outlineRect(box, zoom, true));
+    const hs = 6 / zoom;
+    const pts = handlePoints(box);
+    for (const name of HANDLES) {
+      const [hx, hy] = pts[name];
+      const h = el("rect", {
+        x: hx - hs / 2,
+        y: hy - hs / 2,
+        width: hs,
+        height: hs,
+        fill: "#ffffff",
+        stroke: "#1e90ff",
+        "stroke-width": 1 / zoom,
+      });
+      h.dataset.handle = name;
+      frag.appendChild(h);
+    }
+  } else if (list.length > 1) {
+    for (const o of list) frag.appendChild(outlineRect(bbox(o), zoom, false));
+    const u = unionBox(list);
+    if (u) frag.appendChild(outlineRect(u, zoom, true));
+  }
+
+  if (marquee) {
+    const m = el("rect", {
+      x: marquee.x,
+      y: marquee.y,
+      width: marquee.w,
+      height: marquee.h,
+      fill: "rgb(30 144 255 / 0.12)",
       stroke: "#1e90ff",
       "stroke-width": 1 / zoom,
+      "stroke-dasharray": `${2 / zoom} ${2 / zoom}`,
     });
-    h.dataset.handle = name;
-    frag.appendChild(h);
+    frag.appendChild(m);
   }
+
   overlay.replaceChildren(frag);
 }

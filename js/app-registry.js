@@ -105,6 +105,7 @@ import { manifest as flickManifest } from "./apps/flick/manifest.js";
 import { manifest as viewerManifest } from "./apps/viewer/manifest.js";
 import { manifest as calcManifest } from "./apps/calc/manifest.js";
 import { manifest as atlasManifest } from "./apps/atlas/manifest.js";
+import { manifest as omniaManifest } from "./apps/omnia/manifest.js";
 import { manifest as stickiesManifest } from "./apps/stickies/manifest.js";
 import { manifest as textManifest } from "./apps/text/manifest.js";
 import { manifest as scribeManifest } from "./apps/scribe/manifest.js";
@@ -200,6 +201,7 @@ export const APPS = {
   viewer: viewerManifest,
   calc: calcManifest,
   atlas: atlasManifest,
+  omnia: omniaManifest,
   stickies: stickiesManifest,
   text: textManifest,
   scribe: scribeManifest,

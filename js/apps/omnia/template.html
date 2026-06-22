@@ -1,0 +1,22 @@
+<template id="tpl-omnia">
+  <div class="omnia-body">
+    <div class="omnia-toolbar">
+      <input
+        class="omnia-search"
+        id="omnia-search"
+        type="text"
+        placeholder="Search…"
+        autocomplete="off"
+        spellcheck="false">
+    </div>
+    <div class="omnia-main">
+      <cb-sidebar class="omnia-sidebar" id="omnia-sidebar"></cb-sidebar>
+      <div class="omnia-list" id="omnia-list"></div>
+      <div class="omnia-reader" id="omnia-reader">
+        <cb-empty class="omnia-empty" id="omnia-empty">Select an entry to read.</cb-empty>
+        <article class="omnia-article" id="omnia-article" hidden></article>
+      </div>
+    </div>
+    <cb-statusbar class="omnia-statusbar" id="omnia-status"></cb-statusbar>
+  </div>
+</template>

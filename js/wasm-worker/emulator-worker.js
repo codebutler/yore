@@ -6,11 +6,10 @@
 // first user. The worker is started as a module worker ({type:"module"}).
 //
 // Message protocol:
-//   init message:     { type:"init", engineUrl, romBytes, diskBytes,
+//   init message:     { type:"init", engineUrl, romBytes, diskSAB,
 //                       framebufferSAB, controlSAB, audioPort? }
-//   readDisk message: { type:"readDisk", index }
+//   (the disk is a shared SAB; the host snapshots it directly, no message)
 //   video message:    { type:"video", w, h }   (worker → host)
-//   disk message:     { type:"disk", index, bytes }   (worker → host, snapshot)
 //   exit message:     { type:"exit" }   (worker → host)
 import { INPUT } from "./protocol.js";
 
@@ -21,33 +20,32 @@ import { INPUT } from "./protocol.js";
 
 self.onmessage = (e) => {
   const m = e.data;
-  if (m.type === "init") {
-    boot(m);
-    return;
-  }
-  if (m.type === "readDisk") {
-    const d = disks[m.index];
-    self.postMessage({ type: "disk", index: m.index, bytes: d ? d.bytes.slice() : null });
-  }
+  if (m.type === "init") boot(m);
+  // No readDisk message: the disk is in a SharedArrayBuffer the host reads
+  // directly. Once boot() starts the emulator, its main loop parks this thread
+  // in Atomics.wait, so the worker never returns to its event loop to answer
+  // messages anyway — a message-based snapshot could not be serviced.
 };
 
 /**
  * @param {{
  *   engineUrl: string,
  *   romBytes: ArrayBuffer,
- *   diskBytes: ArrayBuffer,
+ *   diskSAB: SharedArrayBuffer,
  *   framebufferSAB: SharedArrayBuffer,
  *   controlSAB: SharedArrayBuffer,
  *   audioPort?: MessagePort,
  * }} msg
  */
-async function boot({ engineUrl, romBytes, diskBytes, framebufferSAB, controlSAB, audioPort: ap }) {
+async function boot({ engineUrl, romBytes, diskSAB, framebufferSAB, controlSAB, audioPort: ap }) {
   control = new Int32Array(controlSAB);
   frame = new Uint8Array(framebufferSAB);
 
-  // Correction #3: the disk name must match the path written into prefs ("disk
-  // /disk0"), so open(name) with name="/disk0" finds index 0.
-  disks = [{ name: "/disk0", bytes: new Uint8Array(diskBytes) }];
+  // The disk is a SharedArrayBuffer: disks[0].bytes is a view onto it, so guest
+  // writes (disks.write) land in shared memory the host can snapshot live, and
+  // a restored snapshot is fed back in via the same SAB. The name must match the
+  // prefs path ("disk /disk0") so open("/disk0") finds index 0.
+  disks = [{ name: "/disk0", bytes: new Uint8Array(diskSAB) }];
   audioPort = ap ?? null;
 
   Atomics.store(control, INPUT.running, 1);

@@ -62,10 +62,8 @@ export const minivmacBackend = {
       const engine = await startEngine({
         engineUrl: ENGINE_URL,
         canvas,
-        // .buffer type is ArrayBufferLike; cast to ArrayBuffer (fetch always
-        // returns a plain ArrayBuffer, not a SharedArrayBuffer).
-        romBytes: /** @type {ArrayBuffer} */ (romBytes.buffer),
-        diskBytes: /** @type {ArrayBuffer} */ (diskBytes.buffer),
+        romBytes, // Uint8Array — the harness copies into MEMFS / a disk SAB
+        diskBytes,
       });
 
       /** @type {VmHandle} */

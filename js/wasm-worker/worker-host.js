@@ -11,8 +11,8 @@ import { toMacKeyCode } from "./keymap.js";
  * @param {{
  *   engineUrl: string,
  *   canvas: HTMLCanvasElement,
- *   romBytes: ArrayBuffer,
- *   diskBytes: ArrayBuffer,
+ *   romBytes: Uint8Array,
+ *   diskBytes: Uint8Array,
  *   maxW?: number,
  *   maxH?: number,
  * }} opts
@@ -37,6 +37,15 @@ export async function startEngine({
   const control = new Int32Array(controlSAB);
   const frame = new Uint8ClampedArray(framebufferSAB);
 
+  // The disk lives in a SharedArrayBuffer so snapshots (readDisk) work WITHOUT a
+  // worker round-trip. That matters because the emulator's main loop blocks the
+  // worker thread (it parks in Atomics.wait between ticks), so the worker never
+  // services postMessage after boot — a message-based readDisk would hang, and
+  // since the window's close path awaits saveState(), closing the VM would hang
+  // too. With the disk in a SAB the host reads the live bytes directly.
+  const diskSAB = new SharedArrayBuffer(diskBytes.length);
+  new Uint8Array(diskSAB).set(diskBytes);
+
   const ctx = canvas.getContext("2d");
   // Pre-allocated pixel buffer avoids a ~700KB GC-pressuring allocation every frame.
   const pixelBuf = new Uint8ClampedArray(framebufferByteLength(maxW, maxH));
@@ -56,8 +65,6 @@ export async function startEngine({
   // handle them). Note: "pause" = freeze display + stop input forwarding; the
   // guest continues running in the background — acceptable for v1.
   let paused = false;
-  /** @type {Map<number, (b: Uint8Array|null) => void>} */
-  const diskWaiters = new Map();
 
   worker.onmessage = (e) => {
     const m = e.data;
@@ -66,12 +73,6 @@ export async function startEngine({
       screenH = m.h;
       canvas.width = m.w;
       canvas.height = m.h;
-    } else if (m.type === "disk") {
-      const resolve = diskWaiters.get(m.index);
-      if (resolve) {
-        resolve(m.bytes);
-        diskWaiters.delete(m.index);
-      }
     } else if (m.type === "exit") {
       alive = false;
     }
@@ -82,7 +83,7 @@ export async function startEngine({
       type: "init",
       engineUrl,
       romBytes,
-      diskBytes,
+      diskSAB,
       framebufferSAB,
       controlSAB,
       audioPort: null,
@@ -202,14 +203,15 @@ export async function startEngine({
       });
     },
     /**
+     * Snapshot the current disk. Reads the shared disk SAB directly — no worker
+     * round-trip (the worker is parked in the blocking emulator loop and can't
+     * answer messages). `index` is accepted for API symmetry; only disk 0 exists.
      * @param {number} [index]
      * @returns {Promise<Uint8Array|null>}
      */
     readDisk(index = 0) {
-      return new Promise((resolve) => {
-        diskWaiters.set(index, resolve);
-        worker.postMessage({ type: "readDisk", index });
-      });
+      if (index !== 0) return Promise.resolve(null);
+      return Promise.resolve(new Uint8Array(diskSAB).slice());
     },
     destroy() {
       alive = false;

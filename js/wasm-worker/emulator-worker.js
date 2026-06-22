@@ -1,0 +1,152 @@
+// emulator-worker.js — runs an emscripten emulator engine and implements the
+// global `workerApi` it calls (video blit, disk I/O, input, audio). Talks to
+// the main thread over two SharedArrayBuffers defined in protocol.js.
+//
+// This is the engine-agnostic worker side of the harness; Mini vMac is the
+// first user. The worker is started as a module worker ({type:"module"}).
+//
+// Message protocol:
+//   init message:     { type:"init", engineUrl, romBytes, diskBytes,
+//                       framebufferSAB, controlSAB, audioPort? }
+//   readDisk message: { type:"readDisk", index }
+//   video message:    { type:"video", w, h }   (worker → host)
+//   disk message:     { type:"disk", index, bytes }   (worker → host, snapshot)
+//   exit message:     { type:"exit" }   (worker → host)
+import { INPUT } from "./protocol.js";
+
+/** @type {Int32Array} */ let control; // view on the control SAB
+/** @type {Uint8Array} */ let frame; // view on the framebuffer SAB
+/** @type {Array<{name:string, bytes:Uint8Array}>} */ let disks = [];
+/** @type {MessagePort|null} */ let audioPort = null;
+
+self.onmessage = (e) => {
+  const m = e.data;
+  if (m.type === "init") {
+    boot(m);
+    return;
+  }
+  if (m.type === "readDisk") {
+    const d = disks[m.index];
+    self.postMessage({ type: "disk", index: m.index, bytes: d ? d.bytes.slice() : null });
+  }
+};
+
+/**
+ * @param {{
+ *   engineUrl: string,
+ *   romBytes: ArrayBuffer,
+ *   diskBytes: ArrayBuffer,
+ *   framebufferSAB: SharedArrayBuffer,
+ *   controlSAB: SharedArrayBuffer,
+ *   audioPort?: MessagePort,
+ * }} msg
+ */
+async function boot({ engineUrl, romBytes, diskBytes, framebufferSAB, controlSAB, audioPort: ap }) {
+  control = new Int32Array(controlSAB);
+  frame = new Uint8Array(framebufferSAB);
+
+  // Correction #3: the disk name must match the path written into prefs ("disk
+  // /disk0"), so open(name) with name="/disk0" finds index 0.
+  disks = [{ name: "/disk0", bytes: new Uint8Array(diskBytes) }];
+  audioPort = ap ?? null;
+
+  Atomics.store(control, INPUT.running, 1);
+
+  // Correction #4: MEMFS layout and prefs format proven by the spike boot.
+  const rom = new Uint8Array(romBytes);
+  const prefs = "rom /rom\ndisk /disk0\nscreen win/512/342\n";
+
+  // Correction #2: pass a moduleArg object; DO NOT await emulator() — main()
+  // is a blocking loop that never returns.
+  const module = {
+    arguments: [],
+    preRun: [
+      () => {
+        module.FS.createDataFile("/", "rom", rom, true, false);
+        module.FS.createDataFile("/", "disk0", disks[0].bytes, true, true);
+        module.FS.createDataFile("/", "prefs", new TextEncoder().encode(prefs), true, false);
+      },
+    ],
+    onExit: () => self.postMessage({ type: "exit" }),
+  };
+
+  // Expose workerApi BEFORE calling emulator() so any synchronous preRun or
+  // early engine callback can reach it. Cast through unknown to bypass the
+  // Window type — this file runs in a Worker context, not the main thread.
+  /** @type {any} */ (self).workerApi = {
+    // Correction #6: InputBufferAddresses returns the INPUT index map from
+    // protocol.js; getInputValue reads atomically from the control SAB.
+    InputBufferAddresses: INPUT,
+    getInputValue: (/** @type {number} */ addr) => Atomics.load(control, addr),
+    acquireInputLock: () => (Atomics.compareExchange(control, INPUT.lock, 0, 1) === 0 ? 1 : 0),
+    releaseInputLock: () => Atomics.store(control, INPUT.lock, 0),
+
+    didOpenVideo: (/** @type {number} */ w, /** @type {number} */ h) => {
+      Atomics.store(control, INPUT.screenW, w);
+      Atomics.store(control, INPUT.screenH, h);
+      self.postMessage({ type: "video", w, h });
+    },
+
+    // Correction #5: ptr/len point at a ready RGBA buffer in module.HEAPU8
+    // (C side already expanded 1-bit → 32-bit, len = w*h*4). len===0 = no
+    // change this tick — skip the copy.
+    blit: (/** @type {number} */ ptr, /** @type {number} */ len) => {
+      if (!len) return;
+      frame.set(module.HEAPU8.subarray(ptr, ptr + len), 0);
+      Atomics.store(control, INPUT.frameReady, 1);
+    },
+
+    disks: {
+      // Correction #3: name is the full path string e.g. "/disk0".
+      open: (/** @type {string} */ name) => disks.findIndex((d) => d.name === name),
+      size: (/** @type {number} */ id) => (disks[id] ? disks[id].bytes.length : -1),
+      read: (
+        /** @type {number} */ id,
+        /** @type {number} */ ptr,
+        /** @type {number} */ start,
+        /** @type {number} */ count,
+      ) => {
+        module.HEAPU8.set(disks[id].bytes.subarray(start, start + count), ptr);
+        return count;
+      },
+      write: (
+        /** @type {number} */ id,
+        /** @type {number} */ ptr,
+        /** @type {number} */ start,
+        /** @type {number} */ count,
+      ) => {
+        disks[id].bytes.set(module.HEAPU8.subarray(ptr, ptr + count), start);
+        return count;
+      },
+      close: () => {},
+      consumeDiskName: () => null, // no hot-insert in v1
+    },
+
+    didOpenAudio: (
+      /** @type {number} */ freq,
+      /** @type {number} */ format,
+      /** @type {number} */ channels,
+    ) => audioPort?.postMessage({ type: "open", freq, format, channels }),
+
+    enqueueAudio: (/** @type {number} */ ptr, /** @type {number} */ len) => {
+      audioPort?.postMessage({ type: "pcm", bytes: module.HEAPU8.slice(ptr, ptr + len) });
+      return len;
+    },
+
+    sleep: (/** @type {number} */ ms) => {
+      // Block the worker thread (allowed off the main thread). The engine calls
+      // this to yield; a timeout bounds the wait so input is still polled.
+      Atomics.wait(control, INPUT.running, 1, Math.max(0, ms | 0));
+    },
+  };
+
+  // Correction #1: the engine is an ES6 module factory (built with
+  // -s MODULARIZE -s EXPORT_ES6 -s EXPORT_NAME=emulator -s ENVIRONMENT=worker).
+  // Load via dynamic import — NOT importScripts. The worker is a module worker
+  // so dynamic import() works correctly.
+  const { default: emulator } = await import(engineUrl);
+
+  // Correction #2: do NOT await — emulator(module) starts the blocking main
+  // loop that never returns. preRun fires synchronously before main().
+  emulator(module);
+}

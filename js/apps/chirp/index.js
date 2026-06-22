@@ -861,7 +861,7 @@ export function create() {
     tray.add({
       id: TRAY_ID,
       label: "Chirp",
-      icon: "px-bird",
+      icon: "px-twitter",
       onClick: () => openFromTray(),
     });
   }

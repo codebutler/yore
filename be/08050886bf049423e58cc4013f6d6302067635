@@ -1,0 +1,23 @@
+js/wasm-worker/audio-bridge.js
+  s_232f8ba7c83e90::t_a4e0e17536b004 1-68
+js/wasm-worker/worker-host.js
+  s_232f8ba7c83e90::t_2da61d3e09cf35 7
+  s_232f8ba7c83e90::t_6ecc91c5b618e7 82-84,93,95
+  s_232f8ba7c83e90::t_24601a376d1703 232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "be08050886bf049423e58cc4013f6d6302067635",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

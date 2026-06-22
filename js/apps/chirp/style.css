@@ -1,0 +1,103 @@
+/* js/apps/chirp/style.css — shadow-scoped (bare selectors). */
+.chirp-root { display: flex; flex-direction: column; height: 100%; }
+.chirp-view { flex: 1 1 auto; overflow-y: auto; min-height: 0; position: relative; }
+.chirp-composer { padding: 8px; border-bottom: 1px solid rgb(var(--c-fg) / 0.15); }
+.chirp-compose-text {
+  width: 100%; min-height: 56px; resize: vertical; box-sizing: border-box;
+}
+.chirp-compose-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+.chirp-charcount { opacity: 0.6; font-variant-numeric: tabular-nums; }
+.chirp-feed { display: flex; flex-direction: column; }
+.chirp-post {
+  padding: 8px; border-bottom: 1px solid rgb(var(--c-fg) / 0.1); cursor: var(--cursor-default);
+}
+.chirp-post-head { display: flex; gap: 6px; align-items: baseline; }
+.chirp-post-name { font-weight: bold; }
+.chirp-post-handle { opacity: 0.55; }
+.chirp-post-time { opacity: 0.55; margin-left: auto; }
+.chirp-post-text { white-space: pre-wrap; word-break: break-word; margin-top: 2px; }
+.chirp-post-btn:disabled { opacity: 0.5; cursor: var(--cursor-not-allowed); }
+:host([mobile]) .chirp-composer { padding: 6px; }
+.chirp-profile { padding: 10px; border-bottom: 1px solid rgb(var(--c-fg) / 0.15); }
+.chirp-profile-name { font-weight: bold; font-size: 1.2em; }
+.chirp-profile-handle { opacity: 0.55; margin-bottom: 6px; }
+.chirp-follow-btn { cursor: var(--cursor-pointer); }
+.chirp-actions { display: flex; gap: 16px; margin-top: 6px; }
+.chirp-action {
+  display: inline-flex; align-items: center; gap: 4px; background: none; border: none;
+  padding: 2px 4px; cursor: var(--cursor-pointer); color: rgb(var(--c-fg) / 0.6);
+}
+.chirp-action:hover { color: rgb(var(--c-fg) / 0.9); }
+.chirp-action.is-active { color: rgb(var(--c-accent) / 1); }
+.chirp-action .px-icon { width: 16px; height: 16px; }
+.chirp-action-count { font-variant-numeric: tabular-nums; min-width: 1ch; }
+.chirp-thread-back {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; margin: 4px;
+  background: none; border: 1px solid rgb(var(--c-fg) / 0.25);
+  cursor: var(--cursor-pointer);
+}
+.chirp-thread-back .px-icon { width: 14px; height: 14px; }
+.chirp-thread-back:hover { background: rgb(var(--c-fg) / 0.07); }
+.chirp-thread-parent { border-bottom: 2px solid rgb(var(--c-fg) / 0.2); }
+.chirp-reply-composer { padding: 8px; display: flex; gap: 6px; border-bottom: 1px solid rgb(var(--c-fg) / 0.15); }
+.chirp-reply-text { flex: 1; min-height: 48px; resize: vertical; box-sizing: border-box; }
+.chirp-reply-btn:disabled { opacity: 0.5; cursor: var(--cursor-not-allowed); }
+[data-feed="thread"] .chirp-post { padding-left: 16px; }
+.chirp-quote {
+  border: 1px solid rgb(var(--c-fg) / 0.2);
+  border-radius: 4px;
+  padding: 6px;
+  margin-top: 4px;
+}
+.chirp-repost-head { opacity: 0.6; font-size: 0.9em; }
+.chirp-repost-head .px-icon { width: 14px; height: 14px; }
+/* Linkified tokens. Color only — pointer cursor is set inline on resolved
+   mentions (in index.js); hashtags become clickable in Task 8 so keep theirs. */
+.chirp-link { color: rgb(var(--c-accent) / 1); }
+.chirp-link:hover { text-decoration: underline; }
+.chirp-hashtag { cursor: var(--cursor-pointer); }
+.chirp-hashtag-back {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; margin: 4px;
+  background: none; border: 1px solid rgb(var(--c-fg) / 0.25);
+  cursor: var(--cursor-pointer);
+}
+.chirp-hashtag-back .px-icon { width: 14px; height: 14px; }
+.chirp-hashtag-back:hover { background: rgb(var(--c-fg) / 0.07); }
+.chirp-hashtag-title {
+  font-weight: bold; font-size: 1.1em; padding: 4px 10px 6px;
+  border-bottom: 2px solid rgb(var(--c-fg) / 0.2);
+}
+.chirp-compose-tools { display: flex; align-items: center; gap: 6px; }
+.chirp-attach-btn, .chirp-media-remove {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: none; padding: 2px; cursor: var(--cursor-pointer);
+  color: rgb(var(--c-fg) / 0.6);
+}
+.chirp-attach-btn:hover, .chirp-media-remove:hover { color: rgb(var(--c-accent) / 1); }
+.chirp-attach-btn .px-icon, .chirp-media-remove .px-icon { width: 18px; height: 18px; }
+.chirp-media-preview { position: relative; margin: 4px 0; display: inline-block; }
+/* The class's `display` would otherwise override the [hidden] attribute's
+   display:none (class specificity beats the UA [hidden] rule), leaving the
+   empty preview's broken-image placeholder visible. Keep hidden honored. */
+.chirp-media-preview[hidden] { display: none; }
+.chirp-media-thumb { max-width: 120px; max-height: 120px; border: 1px solid rgb(var(--c-fg) / 0.2); display: block; }
+.chirp-media-remove {
+  position: absolute; top: 2px; right: 2px; background: rgb(var(--bg-window-rgb, 0 0 0) / 0.6);
+}
+.chirp-media-remove .px-icon { width: 14px; height: 14px; }
+.chirp-post-media {
+  max-width: 100%; max-height: 320px; margin-top: 6px; border-radius: 4px;
+  border: 1px solid rgb(var(--c-fg) / 0.15); display: block; cursor: var(--cursor-zoom-in);
+}
+.chirp-notif {
+  padding: 8px; border-bottom: 1px solid rgb(var(--c-fg) / 0.1);
+  display: flex; gap: 8px; align-items: flex-start; cursor: var(--cursor-pointer);
+}
+.chirp-notif.is-unread { background: rgb(var(--c-accent) / 0.08); }
+.chirp-notif-glyph .px-icon { width: 16px; height: 16px; color: rgb(var(--c-accent) / 1); }
+.chirp-notif-body { flex: 1; min-width: 0; }
+.chirp-notif-line { word-break: break-word; }
+.chirp-notif-actor { font-weight: bold; }
+.chirp-notif-time { opacity: 0.55; margin-left: 6px; }
+.chirp-notif-snippet { opacity: 0.7; white-space: pre-wrap; word-break: break-word; }
+.chirp-block-btn { cursor: var(--cursor-pointer); margin-left: 6px; }

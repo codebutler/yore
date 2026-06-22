@@ -1,0 +1,1096 @@
+// js/apps/chirp/index.js
+// Chirp — P2P microblog. Factory app: one singleton window with three
+// tabs (Firehose, Following, Profile). Wires tab routing, composer,
+// live Firehose feed from net events, and cache hydration on open.
+
+import { importCss } from "../../css-import.js";
+const styleSheet = importCss(import.meta.url, "./style.css");
+
+import { mountWindow, getSingletonWindow } from "../../app-mount.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { loadTemplate } from "../../template-loader.js";
+import {
+  start as netStart,
+  stop as netStop,
+  post as netPost,
+  backfillFrom as netBackfillFrom,
+  like as netLike,
+  reply as netReply,
+  repost as netRepost,
+  resolveMention,
+  getRoster,
+  requestMedia as netRequestMedia,
+} from "../../chirp/net.js";
+import { prepareImage } from "../../chirp/media.js";
+import { promptDialog } from "../../dialog.js";
+import {
+  likesFor,
+  likedBy,
+  repostsFor,
+  repliesTo,
+  topLevelPosts,
+} from "../../chirp/interactions.js";
+import { parseHashtags } from "../../chirp/protocol.js";
+import {
+  getSeen,
+  putMedia,
+  hasMedia,
+  getMedia,
+  getLastReadTs,
+  setLastReadTs,
+} from "../../chirp/store.js";
+import { notificationsFor, unreadCount } from "../../chirp/notifications.js";
+import {
+  getFollows,
+  isFollowing,
+  follow as doFollow,
+  unfollow as doUnfollow,
+  TOPIC_FOLLOWS_CHANGED,
+  getBlocks,
+  isBlocked,
+  block as doBlock,
+  unblock as doUnblock,
+  TOPIC_BLOCKS_CHANGED,
+} from "../../chirp/lists.js";
+import { on as busOn } from "../../bus.js";
+import { current } from "../../identity.js";
+import { now } from "../../time.js";
+import { networkState } from "../../network/index.js";
+import * as tray from "../../taskbar/tray.js";
+
+const APP_ID = "chirp";
+
+// ---------------------------------------------------------------------------
+// Linkify helper — token regex at module level (stateless, reusable).
+// The actual linkifyInto function is defined inside create() so it can
+// close over openProfile. See below.
+// ---------------------------------------------------------------------------
+const TOKEN_RE = /(^|[^\w])([@#])([A-Za-z0-9_]{1,32})/g;
+
+// ---------------------------------------------------------------------------
+// Mention-autocomplete popover — body-mounted floater. CSS adopted globally
+// once at module load (the documented floater exception, like Buzz's popover).
+// ---------------------------------------------------------------------------
+const POPOVER_CSS = `
+.chirp-mention-pop {
+  position: absolute;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-fg) / 0.25);
+  z-index: 10001;
+  min-width: 160px;
+  max-width: 260px;
+  box-shadow: 2px 2px 6px rgb(0 0 0 / 0.3);
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+}
+.chirp-mention-pop-item {
+  padding: 4px 8px;
+  cursor: var(--cursor-pointer);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgb(var(--c-fg) / 1);
+}
+.chirp-mention-pop-item:hover,
+.chirp-mention-pop-item.is-selected {
+  background: rgb(var(--c-accent) / 0.18);
+  color: rgb(var(--c-accent) / 1);
+}
+`;
+const popoverSheet = new CSSStyleSheet();
+popoverSheet.replaceSync(POPOVER_CSS);
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, popoverSheet];
+
+export function create() {
+  let win = null;
+  let root = null;
+
+  const knownEvents = new Map(); // id -> event (dedupe + re-filter for Following/Profile)
+  const backfilled = new Set(); // pubkeys already backfilled this session
+
+  let followSet = new Set(); // pubkeys I follow
+  let blockSet = new Set(); // pubkeys I block (cached for filtering)
+  let profilePubkey = null; // author currently shown in Profile tab
+  let threadPostId = null; // id of the post whose thread is open, or null
+  let threadReturnTab = "firehose"; // tab to return to when Back is clicked
+  let hashtagReturnTab = "firehose"; // tab to return to when hashtag Back is clicked
+
+  const cleanups = [];
+
+  let pendingMedia = null; // { blob, mime, w, h, hash } staged for the next post
+  let lastReadTs = 0; // notifications watermark (loaded on start)
+  let unread = 0; // current unread notification count
+
+  // -------------------------------------------------------------------
+  // Mention-autocomplete state (one shared popover, body-mounted floater)
+  // -------------------------------------------------------------------
+  let popoverEl = null;
+  let popoverItems = [];
+  let popoverIndex = -1;
+  let popoverTA = null; // textarea the popover is currently serving
+  let replyAutoCleanup = null; // cleanup for the reply textarea's autocomplete attachment
+
+  function destroyPopover() {
+    if (popoverEl) {
+      popoverEl.remove();
+      popoverEl = null;
+    }
+    popoverItems = [];
+    popoverIndex = -1;
+    popoverTA = null;
+  }
+
+  function renderPopover(candidates, ta) {
+    if (!candidates.length) {
+      destroyPopover();
+      return;
+    }
+    popoverTA = ta;
+    if (!popoverEl) {
+      popoverEl = document.createElement("div");
+      popoverEl.className = "chirp-mention-pop";
+      document.body.appendChild(popoverEl);
+    }
+    popoverEl.textContent = "";
+    popoverItems = candidates;
+    popoverIndex = -1;
+    for (let i = 0; i < candidates.length; i++) {
+      const item = document.createElement("div");
+      item.className = "chirp-mention-pop-item";
+      item.textContent = "@" + candidates[i];
+      item.addEventListener("mousedown", (e) => {
+        e.preventDefault(); // don't blur the textarea
+        acceptCandidate(candidates[i]);
+      });
+      popoverEl.appendChild(item);
+    }
+    // Position below the textarea
+    const rect = ta.getBoundingClientRect();
+    popoverEl.style.left = rect.left + "px";
+    popoverEl.style.top = rect.bottom + 4 + "px";
+  }
+
+  function highlightPopoverItem(idx) {
+    const items = popoverEl ? popoverEl.querySelectorAll(".chirp-mention-pop-item") : [];
+    for (let i = 0; i < items.length; i++) {
+      items[i].classList.toggle("is-selected", i === idx);
+    }
+  }
+
+  function acceptCandidate(name) {
+    if (!popoverTA) return;
+    const ta = popoverTA;
+    const before = ta.value.slice(0, ta.selectionStart);
+    const after = ta.value.slice(ta.selectionStart);
+    const replaced = before.replace(/@([A-Za-z0-9_]*)$/, "@" + name + " ");
+    ta.value = replaced + after;
+    // Put caret right after inserted text
+    const pos = replaced.length;
+    ta.setSelectionRange(pos, pos);
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    destroyPopover();
+    ta.focus();
+  }
+
+  function getPopoverCandidates(fragment) {
+    const frag = fragment.toLowerCase();
+    const seen = new Set();
+    const names = [];
+    // Live roster: online peers (getRoster from net.js)
+    for (const r of getRoster()) {
+      const sn = (r.screenName || "").trim();
+      if (sn && sn.toLowerCase().startsWith(frag) && !seen.has(sn.toLowerCase())) {
+        seen.add(sn.toLowerCase());
+        names.push(sn);
+      }
+    }
+    // Cached follows: people we follow even when offline (followsRef updated on TOPIC_FOLLOWS_CHANGED)
+    for (const f of followsRef) {
+      const sn = (f.screenName || "").trim();
+      if (sn && sn.toLowerCase().startsWith(frag) && !seen.has(sn.toLowerCase())) {
+        seen.add(sn.toLowerCase());
+        names.push(sn);
+      }
+    }
+    return names.slice(0, 6);
+  }
+
+  function attachAutocomplete(ta) {
+    function onInput() {
+      const before = ta.value.slice(0, ta.selectionStart);
+      const m = /@([A-Za-z0-9_]*)$/.exec(before);
+      if (m) {
+        const candidates = getPopoverCandidates(m[1]);
+        renderPopover(candidates, ta);
+      } else {
+        destroyPopover();
+      }
+    }
+
+    function onKeydown(e) {
+      if (!popoverEl) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        popoverIndex = Math.min(popoverIndex + 1, popoverItems.length - 1);
+        highlightPopoverItem(popoverIndex);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        popoverIndex = Math.max(popoverIndex - 1, 0);
+        highlightPopoverItem(popoverIndex);
+      } else if (e.key === "Enter" && popoverIndex >= 0) {
+        e.preventDefault();
+        acceptCandidate(popoverItems[popoverIndex]);
+      } else if (e.key === "Escape") {
+        destroyPopover();
+      }
+    }
+
+    function onBlur() {
+      // Small delay so mousedown on a popover item fires first
+      setTimeout(() => {
+        if (popoverTA === ta) destroyPopover();
+      }, 150);
+    }
+
+    ta.addEventListener("input", onInput);
+    ta.addEventListener("keydown", onKeydown);
+    ta.addEventListener("blur", onBlur);
+
+    return () => {
+      ta.removeEventListener("input", onInput);
+      ta.removeEventListener("keydown", onKeydown);
+      ta.removeEventListener("blur", onBlur);
+      if (popoverTA === ta) destroyPopover();
+    };
+  }
+
+  // -------------------------------------------------------------------
+  // Linkify — converts text into DOM nodes with styled mention/hashtag spans.
+  // Defined inside create() to close over openProfile (defined further below).
+  // NEVER uses innerHTML with user content.
+  // -------------------------------------------------------------------
+  /** @param {HTMLElement} container @param {string} str */
+  function linkifyInto(container, str) {
+    if (!str) return;
+    TOKEN_RE.lastIndex = 0;
+    let last = 0;
+    let m;
+    while ((m = TOKEN_RE.exec(str)) !== null) {
+      const pre = m[1]; // prefix char (non-word) or ""
+      const sigil = m[2]; // @ or #
+      const word = m[3];
+      const matchStart = m.index + pre.length; // index of the sigil
+      if (matchStart > last) {
+        container.appendChild(document.createTextNode(str.slice(last, matchStart)));
+      }
+      const span = document.createElement("span");
+      if (sigil === "@") {
+        const pk = resolveMention(word) || "";
+        span.className = "chirp-link chirp-mention";
+        span.dataset.pk = pk;
+        span.textContent = "@" + word;
+        if (pk) {
+          span.style.cursor = "var(--cursor-pointer)";
+          span.addEventListener("click", () => openProfile(pk, word));
+        }
+      } else {
+        const tag = word.toLowerCase();
+        span.className = "chirp-link chirp-hashtag";
+        span.dataset.tag = tag;
+        span.textContent = "#" + word;
+        span.addEventListener("click", () => openHashtag(tag));
+      }
+      container.appendChild(span);
+      last = m.index + m[0].length;
+    }
+    if (last < str.length) {
+      container.appendChild(document.createTextNode(str.slice(last)));
+    }
+  }
+
+  let rosterRef = [];
+  let followsRef = []; // cached follow list for autocomplete (populated by refreshFollows)
+  function getRosterRef() {
+    return rosterRef;
+  }
+
+  function lastTsForAuthor(pubkey) {
+    let max = 0;
+    for (const e of knownEvents.values()) if (e.author === pubkey && e.ts > max) max = e.ts;
+    return max;
+  }
+
+  async function maybeBackfill(roster) {
+    for (const r of roster) {
+      if (!followSet.has(r.pubkey)) continue;
+      if (backfilled.has(r.pubkey)) continue;
+      backfilled.add(r.pubkey);
+      await netBackfillFrom(r.pubkey, lastTsForAuthor(r.pubkey));
+    }
+  }
+
+  function shortPubkey(pk) {
+    return pk ? pk.slice(0, 8) : "????????";
+  }
+
+  function relTime(ts) {
+    const secs = Math.max(0, Math.round((now().getTime() - ts) / 1000));
+    if (secs < 60) return `${secs}s`;
+    if (secs < 3600) return `${Math.floor(secs / 60)}m`;
+    if (secs < 86400) return `${Math.floor(secs / 3600)}h`;
+    return `${Math.floor(secs / 86400)}d`;
+  }
+
+  function nameForAuthor(pubkey) {
+    // Own name: screen name from identity (not in roster)
+    const me = current();
+    if (me && me.signingPubkey === pubkey) {
+      return me.screenName || shortPubkey(pubkey);
+    }
+    const r = getRosterRef().find((x) => x.pubkey === pubkey);
+    return r ? r.screenName : "";
+  }
+
+  function renderQuoteCard(targetEvent) {
+    const card = document.createElement("div");
+    card.className = "chirp-quote";
+    if (!targetEvent) {
+      card.textContent = "post unavailable";
+      card.style.opacity = "0.5";
+      return card;
+    }
+    const authorName = nameForAuthor(targetEvent.author) || shortPubkey(targetEvent.author);
+    const qHead = document.createElement("div");
+    qHead.className = "chirp-post-head";
+    const qName = document.createElement("span");
+    qName.className = "chirp-post-name";
+    qName.textContent = authorName;
+    const qHandle = document.createElement("span");
+    qHandle.className = "chirp-post-handle";
+    qHandle.textContent = "@" + shortPubkey(targetEvent.author);
+    const qTime = document.createElement("span");
+    qTime.className = "chirp-post-time";
+    qTime.textContent = relTime(targetEvent.ts);
+    qHead.append(qName, qHandle, qTime);
+    const qText = document.createElement("div");
+    qText.className = "chirp-post-text";
+    linkifyInto(qText, targetEvent.text || "");
+    card.append(qHead, qText);
+    return card;
+  }
+
+  function renderPost(event, name) {
+    const el = document.createElement("div");
+    el.className = "chirp-post";
+    el.dataset.id = event.id;
+    el.dataset.author = event.author;
+    const displayName = name || nameForAuthor(event.author) || shortPubkey(event.author);
+
+    if (event.kind === "repost") {
+      // Repost card: header line + optional comment + nested quote
+      const repostHead = document.createElement("div");
+      repostHead.className = "chirp-repost-head";
+      const repostGlyph = document.createElement("span");
+      repostGlyph.className = "px-icon px-repeat";
+      const repostLabel = document.createElement("span");
+      repostLabel.textContent = " " + displayName + " reposted";
+      repostHead.append(repostGlyph, repostLabel);
+      el.append(repostHead);
+
+      if (event.comment) {
+        const commentEl = document.createElement("div");
+        commentEl.className = "chirp-post-text";
+        commentEl.textContent = event.comment;
+        el.append(commentEl);
+      }
+
+      const targetEvent = knownEvents.get(event.target);
+      el.append(renderQuoteCard(targetEvent));
+    } else {
+      const head = document.createElement("div");
+      head.className = "chirp-post-head";
+      const nameEl = document.createElement("span");
+      nameEl.className = "chirp-post-name";
+      nameEl.textContent = displayName;
+      nameEl.style.cursor = "var(--cursor-pointer)";
+      nameEl.addEventListener("click", () => openProfile(event.author, displayName));
+      const handle = document.createElement("span");
+      handle.className = "chirp-post-handle";
+      handle.textContent = "@" + shortPubkey(event.author);
+      const time = document.createElement("span");
+      time.className = "chirp-post-time";
+      time.textContent = relTime(event.ts);
+      head.append(nameEl, handle, time);
+      const text = document.createElement("div");
+      text.className = "chirp-post-text";
+      linkifyInto(text, event.text || "");
+      el.append(head, text);
+      if (event.media) attachMediaImg(el, event);
+    }
+
+    // For a repost card the action row engages the original post, not the repost event.
+    // If the original isn't cached yet (quote shows "post unavailable"), omit the row.
+    const actionTarget = event.kind === "repost" ? knownEvents.get(event.target) : event;
+    if (!actionTarget) return el;
+
+    const actions = document.createElement("div");
+    actions.className = "chirp-actions";
+    actions.dataset.countFor = actionTarget.id;
+    const me = current();
+    const all = () => [...knownEvents.values()];
+
+    const replyBtn = actionButton("px-message", "reply");
+    replyBtn.querySelector(".chirp-action-count").textContent = String(
+      repliesTo(all(), actionTarget.id).length,
+    );
+    replyBtn.addEventListener("click", () => openThread(actionTarget));
+
+    const repostBtn = actionButton("px-repeat", "repost");
+    repostBtn.querySelector(".chirp-action-count").textContent = String(
+      repostsFor(all(), actionTarget.id).length,
+    );
+    repostBtn.addEventListener("click", () => openRepost(actionTarget));
+
+    const likeBtn = actionButton("px-heart", "like");
+    const likers = likesFor(all(), actionTarget.id);
+    likeBtn.querySelector(".chirp-action-count").textContent = String(likers.length);
+    if (me && likedBy(all(), actionTarget.id, me.signingPubkey)) likeBtn.classList.add("is-active");
+    likeBtn.addEventListener("click", async () => {
+      if (me && likedBy([...knownEvents.values()], actionTarget.id, me.signingPubkey)) return; // one like
+      likeBtn.classList.add("is-active");
+      await netLike(actionTarget.id, actionTarget.author);
+    });
+
+    actions.append(replyBtn, repostBtn, likeBtn);
+    el.append(actions);
+    return el;
+  }
+
+  function prependToFeed(feedName, event) {
+    if (!root) return;
+    const feed = root.querySelector(`.chirp-feed[data-feed="${feedName}"]`);
+    if (!feed) return;
+    feed.prepend(renderPost(event, nameForAuthor(event.author)));
+  }
+
+  function onEvent(event) {
+    if (knownEvents.has(event.id)) return;
+    knownEvents.set(event.id, event);
+    if (blockSet.has(event.author)) {
+      updateStatus();
+      return; // cached but not surfaced
+    }
+    if (event.kind === "post" && !event.replyTo) {
+      prependToFeed("firehose", event);
+      if (followSet.has(event.author)) {
+        const feed = root && root.querySelector('.chirp-feed[data-feed="following"]');
+        if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
+        const empty = root && root.querySelector("cb-empty[data-overlay]");
+        if (empty) empty.hidden = true;
+      }
+      if (profilePubkey === event.author) {
+        const feed = root && root.querySelector('.chirp-feed[data-feed="profile"]');
+        if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
+      }
+    } else if (event.kind === "like") {
+      refreshCounts(event.target);
+    } else if (event.kind === "repost") {
+      refreshCounts(event.target);
+      prependToFeed("firehose", event);
+      if (followSet.has(event.author)) {
+        const feed = root && root.querySelector('.chirp-feed[data-feed="following"]');
+        if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
+      }
+      if (profilePubkey === event.author) {
+        const feed = root && root.querySelector('.chirp-feed[data-feed="profile"]');
+        if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
+      }
+    } else if (event.kind === "post" && event.replyTo) {
+      refreshCounts(event.replyTo); // bump the parent's reply count
+      appendReplyIfThreadOpen(event); // Task 5 defines; safe no-op stub until then
+    }
+    // Any inbound event may change my notifications/unread.
+    if (root && root.querySelector('.chirp-view[data-view="notifications"]')?.hidden === false) {
+      renderNotifications();
+      markNotificationsRead();
+    }
+    recomputeUnread();
+    updateStatus();
+  }
+
+  function updateStatus() {
+    if (!root) return;
+    const status = root.querySelector(".chirp-status");
+    if (status) status.textContent = networkState.get();
+  }
+
+  async function refreshFollows() {
+    const list = await getFollows();
+    followSet = new Set(list.map((f) => f.pubkey));
+    followsRef = list; // cache for autocomplete
+    rebuildFollowing();
+    if (profilePubkey) await renderProfileHeader(profilePubkey);
+  }
+
+  async function refreshBlocks() {
+    blockSet = new Set((await getBlocks()).map((b) => b.pubkey));
+    // Re-render every view so blocked authors disappear immediately.
+    rebuildFirehose();
+    rebuildFollowing();
+    if (profilePubkey) await openProfile(profilePubkey, "");
+    renderNotifications();
+    recomputeUnread();
+  }
+
+  function rebuildFirehose() {
+    if (!root) return;
+    const feed = root.querySelector('.chirp-feed[data-feed="firehose"]');
+    if (!feed) return;
+    feed.textContent = "";
+    const items = [...knownEvents.values()]
+      .filter((e) => !blockSet.has(e.author))
+      .filter((e) => (e.kind === "post" && !e.replyTo) || e.kind === "repost")
+      .sort((a, b) => b.ts - a.ts);
+    for (const ev of items) feed.append(renderPost(ev, nameForAuthor(ev.author)));
+  }
+
+  function rebuildFollowing() {
+    if (!root) return;
+    const feed = root.querySelector('.chirp-feed[data-feed="following"]');
+    const empty = root.querySelector("cb-empty[data-overlay]");
+    if (!feed) return;
+    feed.textContent = "";
+    const seen = [...knownEvents.values()]
+      .filter((e) => e.kind === "post" && !e.replyTo && followSet.has(e.author))
+      .filter((e) => !blockSet.has(e.author))
+      .sort((a, b) => b.ts - a.ts);
+    for (const ev of seen) feed.append(renderPost(ev, nameForAuthor(ev.author)));
+    if (empty) empty.hidden = seen.length > 0;
+  }
+
+  async function openProfile(pubkey, screenName) {
+    if (!root) return;
+    profilePubkey = pubkey;
+    // switch the tab UI to profile
+    const tabs = root.querySelector("cb-tabs.chirp-tabs");
+    if (tabs) tabs.value = "profile";
+    for (const v of root.querySelectorAll(".chirp-view")) {
+      v.hidden = v.getAttribute("data-view") !== "profile";
+    }
+    await renderProfileHeader(pubkey, screenName);
+    const feed = root.querySelector('.chirp-feed[data-feed="profile"]');
+    if (!feed) return;
+    feed.textContent = "";
+    const name = screenName || nameForAuthor(pubkey);
+    const posts = [...knownEvents.values()]
+      .filter((e) => e.kind === "post" && !e.replyTo && e.author === pubkey)
+      .filter((e) => !blockSet.has(e.author))
+      .sort((a, b) => b.ts - a.ts);
+    for (const ev of posts) feed.append(renderPost(ev, name));
+  }
+
+  async function renderProfileHeader(pubkey, screenName) {
+    if (!root) return;
+    const box = root.querySelector(".chirp-profile");
+    if (!box) return;
+    box.textContent = "";
+    const me = current();
+    const isMe = me && me.signingPubkey === pubkey;
+    const name = screenName || nameForAuthor(pubkey) || shortPubkey(pubkey);
+    const h = document.createElement("div");
+    h.className = "chirp-profile-name";
+    h.textContent = name;
+    const handle = document.createElement("div");
+    handle.className = "chirp-profile-handle";
+    handle.textContent = "@" + shortPubkey(pubkey);
+    box.append(h, handle);
+    if (!isMe) {
+      const btn = document.createElement("button");
+      const following = await isFollowing(pubkey);
+      btn.className = "chirp-follow-btn";
+      btn.textContent = following ? "Unfollow" : "Follow";
+      btn.addEventListener("click", async () => {
+        if (await isFollowing(pubkey)) await doUnfollow(pubkey);
+        else await doFollow(pubkey, name);
+      });
+      box.append(btn);
+      const blockBtn = document.createElement("button");
+      const blocked = await isBlocked(pubkey);
+      blockBtn.className = "chirp-block-btn";
+      blockBtn.textContent = blocked ? "Unblock" : "Block";
+      blockBtn.addEventListener("click", async () => {
+        if (await isBlocked(pubkey)) await doUnblock(pubkey);
+        else await doBlock(pubkey, name);
+      });
+      box.append(blockBtn);
+    }
+  }
+
+  function actionButton(glyph, kind) {
+    const b = document.createElement("button");
+    b.className = `chirp-action chirp-action-${kind}`;
+    const ic = document.createElement("span");
+    ic.className = `px-icon ${glyph}`;
+    const ct = document.createElement("span");
+    ct.className = "chirp-action-count";
+    b.append(ic, ct);
+    return b;
+  }
+
+  async function openThread(event) {
+    if (!root) return;
+    threadPostId = event.id;
+    const tabs = root.querySelector("cb-tabs.chirp-tabs");
+    threadReturnTab = (tabs && tabs.value) || "firehose";
+    for (const v of root.querySelectorAll(".chirp-view")) {
+      v.hidden = v.getAttribute("data-view") !== "thread";
+    }
+    const parent = root.querySelector(".chirp-thread-parent");
+    parent.textContent = "";
+    parent.append(renderPost(event, nameForAuthor(event.author)));
+    const feed = root.querySelector('.chirp-feed[data-feed="thread"]');
+    feed.textContent = "";
+    for (const r of repliesTo([...knownEvents.values()], event.id)) {
+      feed.append(renderPost(r, nameForAuthor(r.author)));
+    }
+    wireReplyComposer(event);
+  }
+
+  function openHashtag(tag) {
+    if (!root) return;
+    const tabs = root.querySelector("cb-tabs.chirp-tabs");
+    hashtagReturnTab = (tabs && tabs.value) || "firehose";
+    for (const v of root.querySelectorAll(".chirp-view")) {
+      v.hidden = v.getAttribute("data-view") !== "hashtag";
+    }
+    const title = root.querySelector(".chirp-hashtag-title");
+    if (title) title.textContent = "#" + tag;
+    const feed = root.querySelector('.chirp-feed[data-feed="hashtag"]');
+    if (!feed) return;
+    feed.textContent = "";
+    const posts = topLevelPosts([...knownEvents.values()])
+      .filter((e) => !blockSet.has(e.author))
+      .filter((e) =>
+        parseHashtags(e.text || "")
+          .map((t) => t.toLowerCase())
+          .includes(tag),
+      );
+    for (const ev of posts) feed.append(renderPost(ev, nameForAuthor(ev.author)));
+    const empty = root.querySelector('.chirp-view[data-view="hashtag"] cb-empty');
+    if (empty) {
+      empty.textContent = `No cached posts with #${tag} yet.`;
+      empty.hidden = posts.length > 0;
+    }
+  }
+
+  async function openRepost(event) {
+    const comment = await promptDialog("Add a comment (optional) and repost:", {
+      title: "Repost",
+      okLabel: "Repost",
+      defaultValue: "",
+    });
+    if (comment === null) return; // cancelled
+    await netRepost(event.id, event.author, comment.trim());
+  }
+
+  function refreshCounts(postId) {
+    if (!root || !postId) return;
+    const all = [...knownEvents.values()];
+    // Select action rows by data-count-for — covers both the original post's own card
+    // AND any repost card whose action row engages this post (Fix 2).
+    for (const actions of root.querySelectorAll(
+      `.chirp-actions[data-count-for="${cssEscape(postId)}"]`,
+    )) {
+      const r = actions.querySelector(".chirp-action-reply .chirp-action-count");
+      const rp = actions.querySelector(".chirp-action-repost .chirp-action-count");
+      const lk = actions.querySelector(".chirp-action-like .chirp-action-count");
+      if (r) r.textContent = String(repliesTo(all, postId).length);
+      if (rp) rp.textContent = String(repostsFor(all, postId).length);
+      if (lk) lk.textContent = String(likesFor(all, postId).length);
+    }
+  }
+
+  function appendReplyIfThreadOpen(event) {
+    if (!root || threadPostId !== event.replyTo) return;
+    const feed = root.querySelector('.chirp-feed[data-feed="thread"]');
+    if (feed) feed.append(renderPost(event, nameForAuthor(event.author)));
+  }
+
+  function wireReplyComposer(parentEvent) {
+    const ta = root.querySelector(".chirp-reply-text");
+    const btn = root.querySelector(".chirp-reply-btn");
+    ta.value = "";
+    btn.disabled = true;
+    ta.oninput = () => (btn.disabled = ta.value.trim().length === 0);
+    // The reply textarea is static (created once in setup). Re-attaching on every
+    // openThread() would stack listeners, so replace the prior attachment first.
+    if (replyAutoCleanup) replyAutoCleanup();
+    replyAutoCleanup = attachAutocomplete(ta);
+    btn.onclick = async () => {
+      const text = ta.value.trim();
+      if (!text) return;
+      btn.disabled = true;
+      try {
+        await netReply(text, parentEvent.id, parentEvent.author);
+        ta.value = "";
+      } catch (e) {
+        console.error("[Chirp] reply failed", e);
+        btn.disabled = false;
+      }
+    };
+  }
+
+  function cssEscape(s) {
+    return window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, "\\$&");
+  }
+
+  // Append an <img> for a post's media ref, fetching bytes on demand.
+  async function attachMediaImg(container, event) {
+    if (!event.media || !event.media.hash) return;
+    const img = document.createElement("img");
+    img.className = "chirp-post-media";
+    img.alt = "attached image";
+    container.appendChild(img);
+    let rec = (await hasMedia(event.media.hash)) ? await getMedia(event.media.hash) : null;
+    if (!rec) rec = await netRequestMedia(event.author, event.media.hash);
+    if (!rec || !rec.blob) {
+      img.remove();
+      return;
+    }
+    const url = URL.createObjectURL(rec.blob);
+    img.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
+    img.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
+    img.src = url;
+  }
+
+  const NOTIF_GLYPH = {
+    reply: "px-message",
+    like: "px-heart",
+    repost: "px-repeat",
+    mention: "px-at-sign",
+  };
+  const NOTIF_VERB = {
+    reply: "replied to you",
+    like: "liked your post",
+    repost: "reposted you",
+    mention: "mentioned you",
+  };
+
+  function myNotifications() {
+    const me = current();
+    if (!me) return [];
+    return notificationsFor(
+      [...knownEvents.values()],
+      me.signingPubkey,
+      me.screenName || "",
+    ).filter((n) => !blockSet.has(n.event.author));
+  }
+
+  function renderNotif(n) {
+    const row = document.createElement("div");
+    row.className = "chirp-notif";
+    if (n.event.ts > lastReadTs) row.classList.add("is-unread");
+    const g = document.createElement("div");
+    g.className = "chirp-notif-glyph";
+    const gi = document.createElement("span");
+    gi.className = "px-icon " + (NOTIF_GLYPH[n.kind] || "px-message");
+    g.appendChild(gi);
+    const body = document.createElement("div");
+    body.className = "chirp-notif-body";
+    const line = document.createElement("div");
+    line.className = "chirp-notif-line";
+    const actor = document.createElement("span");
+    actor.className = "chirp-notif-actor";
+    actor.textContent = nameForAuthor(n.event.author) || shortPubkey(n.event.author);
+    const verb = document.createElement("span");
+    verb.textContent = " " + (NOTIF_VERB[n.kind] || "");
+    const time = document.createElement("span");
+    time.className = "chirp-notif-time";
+    time.textContent = relTime(n.event.ts);
+    line.append(actor, verb, time);
+    body.append(line);
+    if (n.event.text) {
+      const snip = document.createElement("div");
+      snip.className = "chirp-notif-snippet";
+      snip.textContent =
+        n.event.text.length > 140 ? n.event.text.slice(0, 140) + "…" : n.event.text;
+      body.append(snip);
+    }
+    row.append(g, body);
+    // Click → open the thread of the targeted post (or the mention itself).
+    row.addEventListener("click", () => {
+      const target = knownEvents.get(n.targetId) || n.event;
+      openThread(target);
+    });
+    return row;
+  }
+
+  function renderNotifications() {
+    if (!root) return;
+    const feed = root.querySelector('.chirp-feed[data-feed="notifications"]');
+    if (!feed) return;
+    const notifs = myNotifications();
+    feed.textContent = "";
+    for (const n of notifs) feed.append(renderNotif(n));
+    const empty = root.querySelector('.chirp-view[data-view="notifications"] cb-empty');
+    if (empty) empty.hidden = notifs.length > 0;
+  }
+
+  // Recompute unread and update the tray badge (Task 6 supplies setTrayAttention).
+  function recomputeUnread() {
+    unread = unreadCount(myNotifications(), lastReadTs);
+    setTrayAttention(unread > 0);
+  }
+
+  function markNotificationsRead() {
+    lastReadTs = now().getTime();
+    setLastReadTs(lastReadTs);
+    unread = 0;
+    setTrayAttention(false);
+    // Drop the unread highlight on currently-rendered rows.
+    if (root) {
+      for (const r of root.querySelectorAll(".chirp-notif.is-unread"))
+        r.classList.remove("is-unread");
+    }
+  }
+
+  const TRAY_ID = "chirp";
+
+  function ensureTray() {
+    if (tray.has(TRAY_ID)) return;
+    tray.add({
+      id: TRAY_ID,
+      label: "Chirp",
+      icon: "px-bird",
+      onClick: () => openFromTray(),
+    });
+  }
+
+  function setTrayAttention(on) {
+    if (!tray.has(TRAY_ID)) return;
+    // Only badge while the window isn't the active foreground view — if the
+    // user is looking at Chirp, there's nothing to alert.
+    const w = getSingletonWindow(APP_ID);
+    const visible = !!(w && !w.dataset.closed && !w.classList.contains("minimized"));
+    tray.update(TRAY_ID, { attention: on && !visible });
+  }
+
+  async function openFromTray() {
+    await instance.show();
+    const tabs = root && root.querySelector("cb-tabs.chirp-tabs");
+    if (tabs) tabs.value = "notifications";
+    if (root) {
+      for (const v of root.querySelectorAll(".chirp-view")) {
+        v.hidden = v.getAttribute("data-view") !== "notifications";
+      }
+    }
+    renderNotifications();
+    markNotificationsRead();
+  }
+
+  function wireComposer(r) {
+    const ta = r.querySelector(".chirp-compose-text");
+    const btn = r.querySelector(".chirp-post-btn");
+    const count = r.querySelector(".chirp-charcount");
+    const attachBtn = r.querySelector(".chirp-attach-btn");
+    const attachInput = r.querySelector(".chirp-attach-input");
+    const preview = r.querySelector(".chirp-media-preview");
+    const thumb = r.querySelector(".chirp-media-thumb");
+    const removeBtn = r.querySelector(".chirp-media-remove");
+
+    function syncPostEnabled() {
+      btn.disabled = ta.value.trim().length === 0 && !pendingMedia;
+    }
+    function clearAttachment() {
+      if (thumb.src) URL.revokeObjectURL(thumb.src);
+      pendingMedia = null;
+      thumb.removeAttribute("src");
+      preview.hidden = true;
+      attachInput.value = "";
+      syncPostEnabled();
+    }
+
+    ta.addEventListener("input", () => {
+      count.textContent = String(280 - ta.value.length);
+      syncPostEnabled();
+    });
+    cleanups.push(attachAutocomplete(ta));
+
+    attachBtn.addEventListener("click", () => attachInput.click());
+    attachInput.addEventListener("change", async () => {
+      const file = attachInput.files && attachInput.files[0];
+      if (!file) return;
+      try {
+        const prepared = await prepareImage(file, 1600);
+        await putMedia(prepared.hash, {
+          blob: prepared.blob,
+          mime: prepared.mime,
+          w: prepared.w,
+          h: prepared.h,
+        });
+        pendingMedia = { hash: prepared.hash, mime: prepared.mime, w: prepared.w, h: prepared.h };
+        if (thumb.src) URL.revokeObjectURL(thumb.src);
+        thumb.src = URL.createObjectURL(prepared.blob);
+        preview.hidden = false;
+        syncPostEnabled();
+      } catch (e) {
+        console.error("[Chirp] image attach failed", e);
+      }
+    });
+    removeBtn.addEventListener("click", clearAttachment);
+
+    btn.addEventListener("click", async () => {
+      const text = ta.value.trim();
+      if (!text && !pendingMedia) return;
+      btn.disabled = true;
+      try {
+        await netPost(text, pendingMedia || undefined);
+        ta.value = "";
+        count.textContent = "280";
+        clearAttachment();
+      } catch (e) {
+        console.error("[Chirp] post failed", e);
+        syncPostEnabled();
+      }
+    });
+  }
+
+  let netStarted = false;
+  async function startNetwork() {
+    // hydrate from cache first so the feed isn't empty pre-connect
+    const cached = await getSeen({ limit: 200 });
+    for (const ev of cached.slice().reverse()) onEvent(ev);
+    await refreshFollows();
+    await refreshBlocks();
+    lastReadTs = await getLastReadTs();
+    recomputeUnread();
+    if (netStarted) return;
+    netStarted = true;
+    await netStart({
+      onEvent,
+      onRoster: (r) => {
+        rosterRef = r;
+        maybeBackfill(r);
+      },
+    });
+    updateStatus();
+  }
+
+  async function ensureWindow() {
+    if (win) return win;
+    const tpl = await loadTemplate("js/apps/chirp/template.html", "tpl-chirp");
+    win = await mountWindow({
+      app: APP_ID,
+      title: "Chirp",
+      singleton: true,
+      width: 460,
+      height: 600,
+      styles: [styleSheet],
+      setup(w, contentRoot) {
+        root = contentRoot;
+        root.appendChild(tpl);
+        wireTabs(root);
+        wireComposer(root);
+        root.querySelector(".chirp-thread-back").addEventListener("click", () => {
+          threadPostId = null;
+          const tabs = root.querySelector("cb-tabs.chirp-tabs");
+          if (tabs) tabs.value = threadReturnTab;
+          for (const v of root.querySelectorAll(".chirp-view")) {
+            v.hidden = v.getAttribute("data-view") !== threadReturnTab;
+          }
+        });
+        root.querySelector(".chirp-hashtag-back").addEventListener("click", () => {
+          const tabs = root.querySelector("cb-tabs.chirp-tabs");
+          if (tabs) tabs.value = hashtagReturnTab;
+          for (const v of root.querySelectorAll(".chirp-view")) {
+            v.hidden = v.getAttribute("data-view") !== hashtagReturnTab;
+          }
+        });
+        const off = busOn(TOPIC_FOLLOWS_CHANGED, () => refreshFollows());
+        cleanups.push(off);
+        const offBlocks = busOn(TOPIC_BLOCKS_CHANGED, () => refreshBlocks());
+        cleanups.push(offBlocks);
+      },
+    });
+    return win;
+  }
+
+  function wireTabs(r) {
+    const tabs = r.querySelector(".chirp-tabs");
+    tabs.addEventListener("tab-change", (e) => {
+      const value = e.detail.value;
+      for (const v of r.querySelectorAll(".chirp-view")) {
+        v.hidden = v.getAttribute("data-view") !== value;
+      }
+      // Selecting the Profile tab shows YOUR own profile (name-clicks open
+      // other people's via openProfile). Without this the tab is blank
+      // until a name is clicked.
+      if (value === "notifications") {
+        renderNotifications();
+        markNotificationsRead();
+      }
+      if (value === "profile") {
+        const me = current();
+        if (me) openProfile(me.signingPubkey, me.screenName || "");
+      }
+    });
+  }
+
+  const instance = {
+    async show() {
+      const w = await ensureWindow();
+      showWindowGroup(w);
+      ensureTray();
+      await startNetwork();
+    },
+    hide() {
+      const w = getSingletonWindow(APP_ID);
+      if (w) hideWindowGroup(w);
+      // Re-evaluate the badge: if unread accumulated while Chirp was foreground,
+      // badge now that the window is no longer visible.
+      setTrayAttention(unread > 0);
+    },
+    isVisible() {
+      const w = getSingletonWindow(APP_ID);
+      return !!(w && !w.dataset.closed && !w.classList.contains("minimized"));
+    },
+    async openUrl(url) {
+      // chirp:user?pk=<hex> — open a profile by pubkey
+      const m = /[?&]pk=([0-9a-fA-F]{64})/.exec(url || "");
+      await this.show();
+      if (m) await openProfile(m[1], "");
+    },
+    onQuit() {
+      tray.remove(TRAY_ID);
+      if (replyAutoCleanup) {
+        replyAutoCleanup();
+        replyAutoCleanup = null;
+      }
+      destroyPopover();
+      for (const fn of cleanups) {
+        try {
+          fn();
+        } catch {}
+      }
+      cleanups.length = 0;
+      netStop();
+      netStarted = false;
+      pendingMedia = null;
+      lastReadTs = 0;
+      unread = 0;
+      knownEvents.clear();
+      backfilled.clear();
+      followSet = new Set();
+      blockSet = new Set();
+      followsRef = [];
+      rosterRef = [];
+      profilePubkey = null;
+      threadPostId = null;
+      threadReturnTab = "firehose";
+      hashtagReturnTab = "firehose";
+      win = null;
+      root = null;
+    },
+  };
+  return instance;
+}

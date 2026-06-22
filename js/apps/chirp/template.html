@@ -1,0 +1,60 @@
+<template id="tpl-chirp">
+  <div class="chirp-root">
+    <cb-tabs class="chirp-tabs">
+      <cb-tab value="firehose" active>Firehose</cb-tab>
+      <cb-tab value="following">Following</cb-tab>
+      <cb-tab value="notifications">Notifications</cb-tab>
+      <cb-tab value="profile">Profile</cb-tab>
+    </cb-tabs>
+    <div class="chirp-view" data-view="firehose">
+      <div class="chirp-composer">
+        <textarea class="chirp-compose-text" maxlength="280" placeholder="What's happening?"></textarea>
+        <div class="chirp-media-preview" hidden>
+          <img class="chirp-media-thumb" alt="attached image" />
+          <button class="chirp-media-remove" data-tooltip="Remove image">
+            <span class="px-icon px-close"></span>
+          </button>
+        </div>
+        <div class="chirp-compose-row">
+          <div class="chirp-compose-tools">
+            <button class="chirp-attach-btn" data-tooltip="Attach image">
+              <span class="px-icon px-image"></span>
+            </button>
+            <input class="chirp-attach-input" type="file" accept="image/*" hidden />
+          </div>
+          <span class="chirp-charcount">280</span>
+          <button class="chirp-post-btn" disabled>Chirp</button>
+        </div>
+      </div>
+      <div class="chirp-feed" data-feed="firehose"></div>
+    </div>
+    <div class="chirp-view" data-view="following" hidden>
+      <div class="chirp-feed" data-feed="following"></div>
+      <cb-empty data-overlay hidden>No posts from people you follow yet.</cb-empty>
+    </div>
+    <div class="chirp-view" data-view="notifications" hidden>
+      <div class="chirp-feed" data-feed="notifications"></div>
+      <cb-empty data-overlay hidden>No notifications yet.</cb-empty>
+    </div>
+    <div class="chirp-view" data-view="profile" hidden>
+      <div class="chirp-profile"></div>
+      <div class="chirp-feed" data-feed="profile"></div>
+    </div>
+    <div class="chirp-view" data-view="hashtag" hidden>
+      <button class="chirp-hashtag-back"><span class="px-icon px-arrow-left"></span>Back</button>
+      <div class="chirp-hashtag-title"></div>
+      <div class="chirp-feed" data-feed="hashtag"></div>
+      <cb-empty data-overlay hidden>No cached posts with that tag yet.</cb-empty>
+    </div>
+    <div class="chirp-view" data-view="thread" hidden>
+      <button class="chirp-thread-back"><span class="px-icon px-arrow-left"></span>Back</button>
+      <div class="chirp-thread-parent"></div>
+      <div class="chirp-reply-composer">
+        <textarea class="chirp-reply-text" maxlength="280" placeholder="Post your reply"></textarea>
+        <button class="chirp-reply-btn" disabled>Reply</button>
+      </div>
+      <div class="chirp-feed" data-feed="thread"></div>
+    </div>
+    <cb-statusbar class="chirp-status cb-selectable">offline</cb-statusbar>
+  </div>
+</template>

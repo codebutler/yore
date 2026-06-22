@@ -1,0 +1,34 @@
+<template id="tpl-burst">
+  <div class="burst-body">
+    <div class="burst-workspace">
+      <!-- Left toolbox. Phase 0 ships the layout + the select tool only;
+           shape/pen/text tools are wired in later phases. -->
+      <div class="burst-toolbox">
+        <button class="burst-tool is-active" data-tool="select" title="Select">
+          <span class="px-icon px-cursor"></span>
+        </button>
+      </div>
+
+      <!-- Canvas stage. The document SVG renders into .burst-canvas; the
+           overlay SVG (selection handles/guides) sits on top in later
+           phases. The checkerboard wrap shows through transparent docs. -->
+      <div class="burst-canvas-wrap">
+        <div class="burst-stage">
+          <svg class="burst-canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+          <svg class="burst-overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+      </div>
+
+      <!-- Right rail: Properties / Layers / Styles (populated in later
+           phases). Empty placeholder keeps the 3-column layout honest. -->
+      <div class="burst-rail">
+        <cb-empty data-overlay hidden>No selection</cb-empty>
+      </div>
+    </div>
+
+    <cb-statusbar>
+      <span class="burst-status">Ready</span>
+      <span class="burst-coords cb-selectable"></span>
+    </cb-statusbar>
+  </div>
+</template>

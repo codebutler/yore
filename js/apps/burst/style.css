@@ -1,0 +1,104 @@
+/* Burst — shadow-scoped app styles. Bare selectors (the shadow root is the
+   scope); colors from tokens.css; cursors via var(--cursor-*). Mobile
+   overrides go through :host([mobile]). */
+
+.burst-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-window);
+}
+
+.burst-workspace {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 40px 1fr 200px;
+  min-height: 0;
+}
+
+/* Left toolbox */
+.burst-toolbox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-right: 1px solid rgb(var(--c-fg) / 0.15);
+  background: var(--bg-button);
+}
+
+.burst-tool {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: var(--cursor-pointer);
+}
+.burst-tool:hover {
+  background: rgb(var(--c-fg) / 0.08);
+}
+.burst-tool.is-active {
+  border-color: rgb(var(--c-accent) / 0.6);
+  background: rgb(var(--c-accent) / 0.15);
+}
+
+/* Canvas stage — scrolls when the document is larger than the viewport. */
+.burst-canvas-wrap {
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(var(--c-fg) / 0.06);
+}
+
+.burst-stage {
+  position: relative;
+  /* Checkerboard shows through transparent documents. */
+  background-color: #fff;
+  background-image: linear-gradient(45deg, #ddd 25%, transparent 25%),
+    linear-gradient(-45deg, #ddd 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #ddd 75%),
+    linear-gradient(-45deg, transparent 75%, #ddd 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
+}
+
+.burst-canvas,
+.burst-overlay {
+  display: block;
+  shape-rendering: geometricPrecision;
+}
+.burst-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Right rail */
+.burst-rail {
+  position: relative;
+  border-left: 1px solid rgb(var(--c-fg) / 0.15);
+  background: var(--bg-button);
+  overflow: auto;
+}
+
+.burst-coords {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mobile: collapse the rail; the toolbox stays. */
+:host([mobile]) .burst-workspace {
+  grid-template-columns: 40px 1fr;
+}
+:host([mobile]) .burst-rail {
+  display: none;
+}

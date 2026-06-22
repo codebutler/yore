@@ -16,16 +16,16 @@
 
 The defining Fireworks traits we keep:
 
-1. **Object model, not a pixel buffer.** The document is a list of *objects*
+1. **Object model, not a pixel buffer.** The document is a list of _objects_
    (rectangles, ellipses, paths, text, bitmaps, groups). Objects stay editable
    — move a rectangle's corner radius weeks later, retype text, recolor a fill.
    Paint already owns the raster-buffer niche; Burst owns the object niche.
 2. **Pixel-accurate vectors.** Coordinates snap to the integer pixel grid by
    default (toggleable). A 1px stroke renders as a crisp 1px line, not a fuzzy
-   2px blur. This is *the* Fireworks differentiator vs. Illustrator and is a
+   2px blur. This is _the_ Fireworks differentiator vs. Illustrator and is a
    natural fit for our chunky-pixel desktop aesthetic.
 3. **Live, non-destructive effects.** Drop shadow, glow, bevel, blur, color
-   adjust — applied as a *stack* on an object, re-orderable and removable,
+   adjust — applied as a _stack_ on an object, re-orderable and removable,
    never baked into pixels. (Fireworks "Live Filters" / the Effects panel.)
 4. **Fills, strokes, styles.** Solid / linear-gradient / radial-gradient fills;
    stroke with width + alignment; reusable named **Styles** (a saved bundle of
@@ -64,11 +64,11 @@ export const manifest = {
   label: "Burst",
   kind: "app",
   category: "studio",
-  icon: "px-burst",                 // new glyph in img/icons/pc/ (§8)
+  icon: "px-burst", // new glyph in img/icons/pc/ (§8)
   fileIcon: "px-burst-doc",
   description: "Vector + bitmap graphics studio.",
   keywords: ["draw", "vector", "fireworks", "icon", "svg", "design"],
-  opens: ["burst"],                 // native document type
+  opens: ["burst"], // native document type
   creates: [
     {
       label: "Drawing",
@@ -97,12 +97,12 @@ to whichever target (screen SVG, PNG export, SVG export).
 ```typescript
 type BurstDoc = {
   version: 1;
-  width: number;            // canvas size in px
+  width: number; // canvas size in px
   height: number;
-  bg: string | null;        // canvas background ("transparent" = null)
-  layers: Layer[];          // bottom-to-top
-  styles: Style[];          // named reusable fill+stroke+effect bundles
-  nextId: number;           // monotonic object id source
+  bg: string | null; // canvas background ("transparent" = null)
+  layers: Layer[]; // bottom-to-top
+  styles: Style[]; // named reusable fill+stroke+effect bundles
+  nextId: number; // monotonic object id source
 };
 
 type Layer = {
@@ -110,7 +110,7 @@ type Layer = {
   name: string;
   visible: boolean;
   locked: boolean;
-  objects: ObjNode[];       // bottom-to-top within the layer
+  objects: ObjNode[]; // bottom-to-top within the layer
 };
 
 type ObjNode = Shape | TextObj | BitmapObj | GroupObj;
@@ -118,18 +118,20 @@ type ObjNode = Shape | TextObj | BitmapObj | GroupObj;
 type Base = {
   id: number;
   name: string;
-  x: number; y: number;     // top-left of the object's local box
-  w: number; h: number;
-  rotation: number;         // degrees, about the box center
-  opacity: number;          // 0..1
+  x: number;
+  y: number; // top-left of the object's local box
+  w: number;
+  h: number;
+  rotation: number; // degrees, about the box center
+  opacity: number; // 0..1
   fill: Fill | null;
   stroke: Stroke | null;
-  effects: Effect[];        // live filter stack (§4)
-  styleRef?: string;        // name of an applied Style, if any
+  effects: Effect[]; // live filter stack (§4)
+  styleRef?: string; // name of an applied Style, if any
 };
 
 type Shape =
-  | (Base & { kind: "rect"; rx: number })          // rounded-rect radius
+  | (Base & { kind: "rect"; rx: number }) // rounded-rect radius
   | (Base & { kind: "ellipse" })
   | (Base & { kind: "line"; x2: number; y2: number })
   | (Base & { kind: "path"; d: PathSeg[]; closed: boolean }); // pen tool
@@ -137,7 +139,7 @@ type Shape =
 type TextObj = Base & {
   kind: "text";
   text: string;
-  font: string;             // family token
+  font: string; // family token
   size: number;
   weight: number;
   align: "left" | "center" | "right";
@@ -146,7 +148,7 @@ type TextObj = Base & {
 
 type BitmapObj = Base & {
   kind: "bitmap";
-  src: string;              // data: URL (embedded PNG/JPEG), self-contained
+  src: string; // data: URL (embedded PNG/JPEG), self-contained
 };
 
 type GroupObj = Base & { kind: "group"; children: ObjNode[] };
@@ -213,19 +215,20 @@ or 2× scale. SVG export serializes the same tree to a standalone `.svg` string.
 
 Left toolbox (one `px-*` glyph each, all distinct per the icon rules):
 
-| Tool | Glyph (placeholder) | Behavior |
-|------|---------------------|----------|
-| **Select / move** | `px-pointer` | Click to select, drag to move, marquee to rubber-band; handles to resize, corner to rotate. Shift = constrain. |
-| **Subselect** | `px-pointer-plus` | Select a single object inside a group; edit a path's anchor points. |
-| **Rectangle** | `px-square` | Drag to draw; while dragging, a corner-radius knob; Shift = square. |
-| **Ellipse** | `px-circle` | Drag to draw; Shift = circle. |
-| **Line** | `px-minus` | Drag endpoint to endpoint. |
-| **Pen** | `px-pen-tool` | Click anchors, drag for béziers, close to finish. The core vector tool. |
-| **Text** | `px-text` | Click to place, type into an inline contenteditable, commit on blur/Esc. Uses `shadow-selection.js`. |
-| **Eyedropper** | `px-eyedropper` | Sample a fill/stroke color from any object. |
-| **Hand / zoom** | `px-hand` / `px-search` | Pan & zoom the canvas (zoom 25%–800%, fit-to-window). |
+| Tool              | Glyph (placeholder)     | Behavior                                                                                                       |
+| ----------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **Select / move** | `px-pointer`            | Click to select, drag to move, marquee to rubber-band; handles to resize, corner to rotate. Shift = constrain. |
+| **Subselect**     | `px-pointer-plus`       | Select a single object inside a group; edit a path's anchor points.                                            |
+| **Rectangle**     | `px-square`             | Drag to draw; while dragging, a corner-radius knob; Shift = square.                                            |
+| **Ellipse**       | `px-circle`             | Drag to draw; Shift = circle.                                                                                  |
+| **Line**          | `px-minus`              | Drag endpoint to endpoint.                                                                                     |
+| **Pen**           | `px-pen-tool`           | Click anchors, drag for béziers, close to finish. The core vector tool.                                        |
+| **Text**          | `px-text`               | Click to place, type into an inline contenteditable, commit on blur/Esc. Uses `shadow-selection.js`.           |
+| **Eyedropper**    | `px-eyedropper`         | Sample a fill/stroke color from any object.                                                                    |
+| **Hand / zoom**   | `px-hand` / `px-search` | Pan & zoom the canvas (zoom 25%–800%, fit-to-window).                                                          |
 
 Interaction rules:
+
 - **Keyboard** goes through `js/keyboard.js` (capture broker). Arrows nudge 1px
   (Shift = 10px); Cmd/Ctrl+Z/Y → `historyKeydown`; Delete removes selection;
   Cmd+G / Cmd+Shift+G group/ungroup; Cmd+] / Cmd+[ raise/lower; Cmd+A select all;
@@ -291,7 +294,7 @@ Mirrors Paint's wiring exactly (the research grounded this):
   `writeById(entry.id, { type: "burst", creator: "burst", body: serialize(entry.doc) })`.
   Flush on `TOPIC_BEFORE_CLOSE` and `pagehide`.
 - **Undo**: `createHistory({ snapshot: () => serialize(doc), restore })`,
-  exposed as `win._history`. Record *before* each mutation.
+  exposed as `win._history`. Record _before_ each mutation.
 - **Version history / revert**: `win._revert = { enabled, flush, apply }` —
   `apply` records undo then reloads the record (automatic versioning rides on
   the `writeById` overwrite, free from the VFS).
@@ -379,10 +382,12 @@ open a PR.
    Fireworks vibe.
 2. **Scope of v1** — is "icon/web-graphics editor through Phase 4" the right
    first target, or do you want a thinner Phase-1-only first cut to feel it out?
-3. **SVG export fidelity** — is best-effort SVG *import* worth it (v1.1), or is
+3. **SVG export fidelity** — is best-effort SVG _import_ worth it (v1.1), or is
    PNG-out + our own native format enough and SVG stays export-only?
 4. **Bitmap editing** — Fireworks blurred vector/bitmap with a pixel sub-mode.
-   I'm proposing bitmaps are *embedded objects only* (no marquee/brush on
+   I'm proposing bitmaps are _embedded objects only_ (no marquee/brush on
    them) and Paint stays the raster tool. Agree?
+
 ```
 
+```

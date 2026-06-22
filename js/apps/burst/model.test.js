@@ -13,6 +13,15 @@ import {
   createPath,
   createText,
   createBitmap,
+  makeLinearFill,
+  convertFill,
+  makeEffect,
+  addEffect,
+  removeEffect,
+  moveEffect,
+  styleFromObject,
+  applyStyle,
+  addStyle,
   normalizeBox,
   addObject,
   findById,
@@ -163,6 +172,51 @@ test("createBitmap embeds a src and has no fill/stroke", () => {
   expect(b.kind).toBe("bitmap");
   expect(b.src).toContain("base64");
   expect(b.fill).toBeNull();
+});
+
+test("convertFill preserves a representative color across types", () => {
+  const solid = { type: "solid", color: "#ff0000" };
+  const lin = convertFill(solid, "linear");
+  expect(lin.type).toBe("linear");
+  expect(lin.stops[0].color).toBe("#ff0000");
+  const back = convertFill(lin, "solid");
+  expect(back).toEqual({ type: "solid", color: "#ff0000" });
+  expect(makeLinearFill().stops).toHaveLength(2);
+});
+
+test("effect stack: add / move / remove", () => {
+  const doc = newDoc();
+  const r = createRect(doc, 0, 0, 10, 10);
+  addEffect(r, "shadow");
+  addEffect(r, "blur");
+  expect(r.effects.map((e) => e.type)).toEqual(["shadow", "blur"]);
+  moveEffect(r, 0, 1);
+  expect(r.effects.map((e) => e.type)).toEqual(["blur", "shadow"]);
+  moveEffect(r, 0, -1); // already top → no-op
+  expect(r.effects.map((e) => e.type)).toEqual(["blur", "shadow"]);
+  removeEffect(r, 0);
+  expect(r.effects.map((e) => e.type)).toEqual(["shadow"]);
+  expect(makeEffect("glow").color).toBeDefined();
+});
+
+test("styles: capture, register (dedup by name), and apply", () => {
+  const doc = newDoc();
+  const a = createRect(doc, 0, 0, 10, 10);
+  a.fill = { type: "solid", color: "#abcdef" };
+  addEffect(a, "glow");
+  const style = addStyle(doc, styleFromObject("Pop", a));
+  expect(doc.styles).toHaveLength(1);
+  addStyle(doc, styleFromObject("Pop", a)); // same name replaces
+  expect(doc.styles).toHaveLength(1);
+
+  const b = createEllipse(doc, 0, 0, 5, 5);
+  applyStyle(b, style);
+  expect(b.fill.color).toBe("#abcdef");
+  expect(b.effects).toHaveLength(1);
+  expect(b.styleRef).toBe("Pop");
+  // Deep clone — mutating b must not touch the stored style.
+  b.fill.color = "#000000";
+  expect(doc.styles[0].fill.color).toBe("#abcdef");
 });
 
 test("reorder moves an object within its layer", () => {

@@ -30,6 +30,7 @@ import {
   isWritablePath,
 } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
+import { promptDialog } from "../../dialog.js";
 import {
   newDoc,
   bbox,
@@ -49,6 +50,9 @@ import {
   reorder,
   snapBox,
   snapPx,
+  styleFromObject,
+  applyStyle,
+  addStyle,
 } from "./model.js";
 import { serialize, parse } from "./serialize.js";
 import { renderDoc, drawSelection } from "./render.js";
@@ -230,11 +234,23 @@ async function wireBurstWindow(entry) {
   await loadDoc(entry);
 
   entry.panels = createPanels(root, {
-    onFill: (c) => mutate(entry, (o) => (o.fill = { type: "solid", color: c })),
-    onStroke: (c) => mutate(entry, (o) => o.stroke && (o.stroke.color = c)),
-    onStrokeWidth: (n) => mutate(entry, (o) => o.stroke && (o.stroke.width = Math.max(0, n))),
-    onOpacity: (n) => mutate(entry, (o) => (o.opacity = Math.max(0, Math.min(1, n)))),
     onSelect: (id) => selectObject(entry, id),
+    // Drag-gesture editing of a property: snapshot once at the start, render
+    // the canvas live on each input, mark dirty + save at the end.
+    beginEdit: () => entry.history?.record(),
+    preview: () => renderCanvasOnly(entry),
+    endEdit: () => scheduleSave(entry),
+    // Discrete change (add/remove effect, change a select): undo + rebuild.
+    commit: (fn) => {
+      const obj = selectedObj(entry);
+      if (!obj) return;
+      entry.history?.record();
+      fn(obj);
+      renderAll(entry);
+      scheduleSave(entry);
+    },
+    saveStyle: () => saveStyleFromSelection(entry),
+    applyStyle: (style) => applyStyleToSelection(entry, style),
   });
 
   renderAll(entry);
@@ -325,6 +341,17 @@ function selectedObj(entry) {
 }
 
 function renderAll(entry) {
+  renderCanvasOnly(entry);
+  const obj = selectedObj(entry);
+  entry.panels.renderProps(obj, entry.doc);
+  entry.panels.renderLayers(entry.doc, entry.selectedId);
+  setStatus(entry, statusText(entry));
+}
+
+// Re-render the canvas + selection overlay without rebuilding the property
+// panel — used for live drag-gesture edits so an open color picker / focused
+// field isn't torn down mid-edit.
+function renderCanvasOnly(entry) {
   renderDoc(entry.canvas, entry.doc);
   const obj = selectedObj(entry);
   if (entry.pen) {
@@ -332,9 +359,30 @@ function renderAll(entry) {
   } else {
     drawSelection(entry.overlay, entry.doc, entry.tool === "select" ? obj : null, 1);
   }
-  entry.panels.renderProps(obj);
-  entry.panels.renderLayers(entry.doc, entry.selectedId);
-  setStatus(entry, statusText(entry));
+}
+
+function saveStyleFromSelection(entry) {
+  const obj = selectedObj(entry);
+  if (!obj) return;
+  promptDialog("Style name:", { title: "Save Style", defaultValue: obj.styleRef || "" }).then(
+    (name) => {
+      if (!name) return;
+      entry.history?.record();
+      addStyle(entry.doc, styleFromObject(name, obj));
+      obj.styleRef = name;
+      renderAll(entry);
+      scheduleSave(entry);
+    },
+  );
+}
+
+function applyStyleToSelection(entry, style) {
+  const obj = selectedObj(entry);
+  if (!obj) return;
+  entry.history?.record();
+  applyStyle(obj, style);
+  renderAll(entry);
+  scheduleSave(entry);
 }
 
 // Live preview of the pen path being drawn (committed anchors + the segment
@@ -379,20 +427,10 @@ function statusText(entry) {
   return `${entry.doc.width} × ${entry.doc.height}`;
 }
 
-// ── Selection + mutation ──────────────────────────────────────────────
+// ── Selection ─────────────────────────────────────────────────────────
 function selectObject(entry, id) {
   entry.selectedId = id;
   renderAll(entry);
-}
-
-// Apply a mutation to the selected object, then record undo + redraw + save.
-function mutate(entry, fn) {
-  const obj = selectedObj(entry);
-  if (!obj) return;
-  entry.history?.record();
-  fn(obj);
-  renderAll(entry);
-  scheduleSave(entry);
 }
 
 // ── Pointer coordinate mapping ────────────────────────────────────────

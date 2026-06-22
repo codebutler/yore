@@ -331,3 +331,104 @@ export function reorder(doc, id, where) {
 export function snapBox(box) {
   return { x: snapPx(box.x), y: snapPx(box.y), w: snapPx(box.w), h: snapPx(box.h) };
 }
+
+// ── Fills ─────────────────────────────────────────────────────────────
+// Solid is the createRect/Ellipse default; these build the gradient fills.
+
+export function makeLinearFill(c0 = "#4a90d9", c1 = "#1f3a5f", angle = 90) {
+  return {
+    type: "linear",
+    angle,
+    stops: [
+      { offset: 0, color: c0 },
+      { offset: 1, color: c1 },
+    ],
+  };
+}
+
+export function makeRadialFill(c0 = "#ffffff", c1 = "#4a90d9") {
+  return {
+    type: "radial",
+    stops: [
+      { offset: 0, color: c0 },
+      { offset: 1, color: c1 },
+    ],
+  };
+}
+
+/**
+ * Switch a fill between solid/linear/radial, preserving a representative
+ * color so toggling type doesn't lose the user's hue.
+ */
+export function convertFill(fill, type) {
+  const color = fill?.type === "solid" ? fill.color : fill?.stops?.[0]?.color || "#4a90d9";
+  if (type === "solid") return { type: "solid", color };
+  if (type === "linear") return makeLinearFill(color, fill?.stops?.[1]?.color || "#1f3a5f");
+  return makeRadialFill(color, fill?.stops?.[1]?.color || "#1f3a5f");
+}
+
+// ── Live effects ──────────────────────────────────────────────────────
+// A per-object, re-orderable, non-destructive filter stack (Fireworks Live
+// Filters). Each factory returns a fresh effect with sane defaults.
+
+export function makeEffect(type) {
+  switch (type) {
+    case "shadow":
+      return { type: "shadow", dx: 3, dy: 3, blur: 3, color: "#000000" };
+    case "glow":
+      return { type: "glow", blur: 4, color: "#ffd000" };
+    case "blur":
+      return { type: "blur", amount: 2 };
+    case "adjust":
+      return { type: "adjust", brightness: 1, saturation: 1 };
+    default:
+      throw new Error("unknown effect: " + type);
+  }
+}
+
+export function addEffect(obj, type) {
+  if (!Array.isArray(obj.effects)) obj.effects = [];
+  const fx = makeEffect(type);
+  obj.effects.push(fx);
+  return fx;
+}
+
+export function removeEffect(obj, index) {
+  if (Array.isArray(obj.effects)) obj.effects.splice(index, 1);
+}
+
+/** Move an effect up (dir -1) or down (dir +1) in the stack. */
+export function moveEffect(obj, index, dir) {
+  const fx = obj.effects;
+  const j = index + dir;
+  if (!fx || j < 0 || j >= fx.length) return;
+  [fx[index], fx[j]] = [fx[j], fx[index]];
+}
+
+// ── Styles (reusable fill+stroke+effects bundles) ─────────────────────
+
+/** Capture the selection's look as a named style (deep-cloned). */
+export function styleFromObject(name, obj) {
+  return {
+    name,
+    fill: obj.fill ? structuredClone(obj.fill) : null,
+    stroke: obj.stroke ? structuredClone(obj.stroke) : null,
+    effects: Array.isArray(obj.effects) ? structuredClone(obj.effects) : [],
+  };
+}
+
+/** Apply a saved style's look onto an object (deep-cloned, by name ref). */
+export function applyStyle(obj, style) {
+  obj.fill = style.fill ? structuredClone(style.fill) : null;
+  obj.stroke = style.stroke ? structuredClone(style.stroke) : null;
+  obj.effects = Array.isArray(style.effects) ? structuredClone(style.effects) : [];
+  obj.styleRef = style.name;
+}
+
+export function addStyle(doc, style) {
+  if (!Array.isArray(doc.styles)) doc.styles = [];
+  const i = doc.styles.findIndex((s) => s.name === style.name);
+  if (i >= 0) doc.styles[i] = style;
+  else doc.styles.push(style);
+  return style;
+}

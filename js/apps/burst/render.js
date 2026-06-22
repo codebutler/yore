@@ -1,7 +1,8 @@
 // Burst — scene graph → SVG. Renders the document tree into the document
-// <svg> and draws selection chrome (bounding box + 8 resize handles) into
-// the separate overlay <svg> so handles never appear in exports. DOM-bound;
-// not part of the bun-tested core.
+// <svg> (gradients + live-effect filters live in a shared <defs>), and draws
+// selection chrome (bounding box + 8 resize handles) into the separate
+// overlay <svg> so handles never appear in exports. DOM-bound; not part of
+// the bun-tested core.
 
 import { bbox } from "./model.js";
 
@@ -13,20 +14,117 @@ function el(name, attrs) {
   return node;
 }
 
-function applyPaint(node, obj) {
-  if (obj.fill && obj.fill.type === "solid") node.setAttribute("fill", obj.fill.color);
-  else node.setAttribute("fill", "none");
+// ── Fills ─────────────────────────────────────────────────────────────
+// Returns a paint value (color or url(#id)), registering a gradient into
+// `defs` for the non-solid cases.
+function fillValue(obj, defs) {
+  const fill = obj.fill;
+  if (!fill) return "none";
+  if (fill.type === "solid") return fill.color;
+  if (!defs) return fill.stops?.[0]?.color || "none";
+  const id = `bf-grad-${obj.id}`;
+  defs.appendChild(buildGradient(fill, id));
+  return `url(#${id})`;
+}
+
+function buildGradient(fill, id) {
+  let grad;
+  if (fill.type === "linear") {
+    const rad = ((fill.angle ?? 90) * Math.PI) / 180;
+    const dx = Math.cos(rad) / 2;
+    const dy = Math.sin(rad) / 2;
+    grad = el("linearGradient", {
+      id,
+      x1: 0.5 - dx,
+      y1: 0.5 - dy,
+      x2: 0.5 + dx,
+      y2: 0.5 + dy,
+    });
+  } else {
+    grad = el("radialGradient", { id });
+  }
+  for (const s of fill.stops || []) {
+    grad.appendChild(el("stop", { offset: s.offset, "stop-color": s.color }));
+  }
+  return grad;
+}
+
+function applyPaint(node, obj, defs) {
+  node.setAttribute("fill", fillValue(obj, defs));
   if (obj.stroke && obj.stroke.width > 0) {
     node.setAttribute("stroke", obj.stroke.color);
     node.setAttribute("stroke-width", String(obj.stroke.width));
     if (obj.stroke.cap) node.setAttribute("stroke-linecap", obj.stroke.cap);
     if (obj.stroke.join) node.setAttribute("stroke-linejoin", obj.stroke.join);
+    if (obj.stroke.dash?.length) node.setAttribute("stroke-dasharray", obj.stroke.dash.join(" "));
   }
   if (obj.opacity != null && obj.opacity < 1) node.setAttribute("opacity", String(obj.opacity));
 }
 
-/** Build the SVG element for a single object (Phase 1: rect/ellipse/line). */
-export function renderObject(obj) {
+// ── Live effects → SVG <filter> ───────────────────────────────────────
+// The effect stack maps to a chain of filter primitives, applied in order.
+function applyEffects(node, obj, defs) {
+  if (!defs || !obj.effects?.length) return;
+  const id = `bf-filt-${obj.id}`;
+  defs.appendChild(buildFilter(obj.effects, id));
+  node.setAttribute("filter", `url(#${id})`);
+}
+
+export function buildFilter(effects, id) {
+  // Generous region so shadows/blurs aren't clipped.
+  const filter = el("filter", {
+    id,
+    x: "-50%",
+    y: "-50%",
+    width: "200%",
+    height: "200%",
+  });
+  let prev = "SourceGraphic";
+  let n = 0;
+  const next = () => `bfr${n++}`;
+  for (const fx of effects) {
+    if (fx.type === "shadow" || fx.type === "glow") {
+      const result = next();
+      filter.appendChild(
+        el("feDropShadow", {
+          in: prev,
+          dx: fx.type === "glow" ? 0 : fx.dx,
+          dy: fx.type === "glow" ? 0 : fx.dy,
+          stdDeviation: fx.blur,
+          "flood-color": fx.color,
+          "flood-opacity": 1,
+          result,
+        }),
+      );
+      prev = result;
+    } else if (fx.type === "blur") {
+      const result = next();
+      filter.appendChild(el("feGaussianBlur", { in: prev, stdDeviation: fx.amount, result }));
+      prev = result;
+    } else if (fx.type === "adjust") {
+      const sat = next();
+      filter.appendChild(
+        el("feColorMatrix", {
+          in: prev,
+          type: "saturate",
+          values: fx.saturation ?? 1,
+          result: sat,
+        }),
+      );
+      const bri = next();
+      const ct = el("feComponentTransfer", { in: sat, result: bri });
+      for (const ch of ["R", "G", "B"]) {
+        ct.appendChild(el(`feFunc${ch}`, { type: "linear", slope: fx.brightness ?? 1 }));
+      }
+      filter.appendChild(ct);
+      prev = bri;
+    }
+  }
+  return filter;
+}
+
+/** Build the SVG element for a single object. */
+export function renderObject(obj, defs = null) {
   let node;
   if (obj.kind === "rect") {
     node = el("rect", { x: obj.x, y: obj.y, width: obj.w, height: obj.h });
@@ -34,6 +132,7 @@ export function renderObject(obj) {
       node.setAttribute("rx", String(obj.rx));
       node.setAttribute("ry", String(obj.rx));
     }
+    applyPaint(node, obj, defs);
   } else if (obj.kind === "ellipse") {
     node = el("ellipse", {
       cx: obj.x + obj.w / 2,
@@ -41,24 +140,23 @@ export function renderObject(obj) {
       rx: obj.w / 2,
       ry: obj.h / 2,
     });
+    applyPaint(node, obj, defs);
   } else if (obj.kind === "line") {
     node = el("line", { x1: obj.x, y1: obj.y, x2: obj.x2, y2: obj.y2 });
+    applyPaint(node, obj, defs);
   } else if (obj.kind === "path") {
     node = el("path", { d: pathData(obj) });
+    applyPaint(node, obj, defs);
   } else if (obj.kind === "bitmap") {
     node = el("image", { x: obj.x, y: obj.y, width: obj.w, height: obj.h, href: obj.src });
     node.setAttributeNS("http://www.w3.org/1999/xlink", "href", obj.src);
     if (obj.opacity != null && obj.opacity < 1) node.setAttribute("opacity", String(obj.opacity));
-    node.dataset.id = String(obj.id);
-    return node;
   } else if (obj.kind === "text") {
     node = renderText(obj);
-    node.dataset.id = String(obj.id);
-    return node;
   } else {
     return null;
   }
-  applyPaint(node, obj);
+  applyEffects(node, obj, defs);
   node.dataset.id = String(obj.id);
   return node;
 }
@@ -104,11 +202,13 @@ export function renderDoc(svg, doc) {
   svg.setAttribute("height", String(height));
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   const frag = document.createDocumentFragment();
+  const defs = el("defs", {});
+  frag.appendChild(defs);
   if (doc.bg) frag.appendChild(el("rect", { x: 0, y: 0, width, height, fill: doc.bg }));
   for (const layer of doc.layers) {
     if (!layer.visible) continue;
     for (const obj of layer.objects) {
-      const node = renderObject(obj);
+      const node = renderObject(obj, defs);
       if (node) frag.appendChild(node);
     }
   }

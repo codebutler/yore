@@ -147,6 +147,18 @@
   flex: 1 1 auto;
   overflow: auto;
 }
+/* Properties can get tall (effect stacks); cap it and scroll so it never
+   crowds out the Layers tree below. */
+.burst-section-props {
+  flex: 0 1 auto;
+  max-height: 60%;
+  overflow: auto;
+}
+.burst-section-props .burst-section-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
 .burst-section-head {
   padding: 4px 8px;
   font-size: 13px;
@@ -183,6 +195,83 @@
 }
 .burst-props-empty {
   padding: 4px 8px;
+}
+.burst-prop-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgb(var(--c-fg) / 0.12);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
+.burst-prop-num {
+  width: 64px;
+}
+.burst-prop-row cb-select {
+  min-width: 92px;
+}
+.burst-fx-add {
+  min-width: 72px;
+}
+.burst-fx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-weight: bold;
+}
+.burst-fx-tools {
+  display: inline-flex;
+  gap: 1px;
+}
+.burst-icon-btn {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: var(--cursor-pointer);
+}
+.burst-icon-btn:hover {
+  background: rgb(var(--c-fg) / 0.1);
+}
+.burst-icon-btn .px-icon {
+  width: 14px;
+  height: 14px;
+}
+.burst-style-save {
+  margin-top: 4px;
+  width: 100%;
+}
+.burst-style-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.burst-style-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid rgb(var(--c-fg) / 0.25);
+  background: var(--bg-input);
+  cursor: var(--cursor-pointer);
+}
+.burst-style-chip.is-selected {
+  border-color: rgb(var(--c-accent) / 0.8);
+  background: rgb(var(--c-accent) / 0.15);
+}
+.burst-style-swatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgb(var(--c-fg) / 0.3);
 }
 
 .burst-coords {

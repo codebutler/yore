@@ -30,6 +30,8 @@ cd "$WORK/minivmac"
 sh ./emscripten_setup.sh
 emmake make -j"$(nproc)"
 
+# The glue self-refers to "minivmac-Plus.wasm" via new URL(..., import.meta.url),
+# so keep that exact wasm name; only the glue is renamed to a .mjs import path.
 cp minivmac-Plus      "$HERE/minivmac.mjs"
-cp minivmac-Plus.wasm "$HERE/minivmac.wasm"
-echo "Built: $HERE/minivmac.mjs + minivmac.wasm"
+cp minivmac-Plus.wasm "$HERE/minivmac-Plus.wasm"
+echo "Built: $HERE/minivmac.mjs + minivmac-Plus.wasm"

@@ -8,9 +8,9 @@ The engine runs **off the main thread** in a Web Worker via `js/wasm-worker/`.
 | File | What | Provenance |
 |---|---|---|
 | `minivmac.mjs` | Built emscripten glue — ES6 module, `export default emulator()` factory, `ENVIRONMENT=worker` | Built by `build.sh` |
-| `minivmac.wasm` | Built engine (Mac Plus / 68000 core) | Built by `build.sh` |
+| `minivmac-Plus.wasm` | Built engine (Mac Plus / 68000 core) | Built by `build.sh` |
 | `vMac-Plus.rom` | Macintosh Plus ROM, 131072 B, checksum `0x4D1F8172` (Plus v3 "Loud Harmonicas") | archive.org `minivmacDev608` → `Goodies/vMac.ROM.zip` |
-| `System-6.0.8.dsk` | Bootable 800K floppy, 819200 B, HFS volume "Sys6SFD" | archive.org `system-6-software` → `System 6 Software.img` |
+| `System-6.0.8.dsk` | **Bootable** "System Startup" 1.44MB floppy, DiskCopy 4.2 format, 1474644 B (engine built with `-sony-dc42 1`, so DC42 is read natively) | archive.org `mac_MacOS_6.0.8` → `MacOS_6.0.8_System_Startup.img` |
 
 sha256 (assets): see `git log` / verify with `sha256sum vendor/minivmac/*`.
 
@@ -24,7 +24,7 @@ bash vendor/minivmac/build.sh
 `build.sh` clones `mihaip/minivmac` at the pinned SHA, runs its
 `emscripten_setup.sh` (Mini vMac's setup tool, `-t emsc -api esc`, Plus
 variant) to generate the Makefile, then `emmake make`. Output is normalized to
-`minivmac.mjs` + `minivmac.wasm`. Do not hand-edit the output.
+`minivmac.mjs` + `minivmac-Plus.wasm`. Do not hand-edit the output.
 
 ## ROM / disk redistribution
 

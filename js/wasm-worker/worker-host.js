@@ -1,0 +1,226 @@
+// worker-host.js — main-thread side of the emulator harness. Spawns the
+// worker, owns the two SharedArrayBuffers, blits the framebuffer to a canvas
+// on rAF, and forwards pointer/keyboard into the control SAB. Engine-agnostic:
+// Mini vMac is the first caller; other engines can adopt it later.
+import { INPUT, CONTROL_I32_LEN, framebufferByteLength } from "./protocol.js";
+import { toMacKeyCode } from "./keymap.js";
+
+/**
+ * Starts the emulator harness on the main thread.
+ *
+ * @param {{
+ *   engineUrl: string,
+ *   canvas: HTMLCanvasElement,
+ *   romBytes: ArrayBuffer,
+ *   diskBytes: ArrayBuffer,
+ *   maxW?: number,
+ *   maxH?: number,
+ * }} opts
+ * @returns {Promise<{
+ *   pause(): void,
+ *   resume(): void,
+ *   reset(): void,
+ *   readDisk(index?: number): Promise<Uint8Array|null>,
+ *   destroy(): void,
+ * }>}
+ */
+export async function startEngine({
+  engineUrl,
+  canvas,
+  romBytes,
+  diskBytes,
+  maxW = 512,
+  maxH = 342,
+}) {
+  const controlSAB = new SharedArrayBuffer(CONTROL_I32_LEN * 4);
+  const framebufferSAB = new SharedArrayBuffer(framebufferByteLength(maxW, maxH));
+  const control = new Int32Array(controlSAB);
+  const frame = new Uint8ClampedArray(framebufferSAB);
+
+  const ctx = canvas.getContext("2d");
+  const worker = new Worker(new URL("./emulator-worker.js", import.meta.url), {
+    type: "module",
+  });
+
+  // Actual screen dimensions are set when the worker reports {type:"video"}.
+  // Until then, screenW/screenH guard against blitting before first video msg.
+  let screenW = 0;
+  let screenH = 0;
+  let raf = 0;
+  let alive = true;
+  // pause is host-side only: the worker/guest keeps ticking but the display is
+  // frozen and no input is forwarded. The esc glue has no clean pause hook so
+  // we avoid sending pause/resume worker messages (emulator-worker.js does not
+  // handle them). Note: "pause" = freeze display + stop input forwarding; the
+  // guest continues running in the background — acceptable for v1.
+  let paused = false;
+  /** @type {Map<number, (b: Uint8Array|null) => void>} */
+  const diskWaiters = new Map();
+
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === "video") {
+      screenW = m.w;
+      screenH = m.h;
+      canvas.width = m.w;
+      canvas.height = m.h;
+    } else if (m.type === "disk") {
+      const resolve = diskWaiters.get(m.index);
+      if (resolve) {
+        resolve(m.bytes);
+        diskWaiters.delete(m.index);
+      }
+    } else if (m.type === "exit") {
+      alive = false;
+    }
+  };
+
+  worker.postMessage(
+    {
+      type: "init",
+      engineUrl,
+      romBytes,
+      diskBytes,
+      framebufferSAB,
+      controlSAB,
+      audioPort: null,
+    },
+    [],
+  );
+
+  // Blit loop: when the worker has set frameReady, paint the framebuffer.
+  // Drawing is gated on screenW/screenH being set by the {type:"video"} message.
+  // Atomics.exchange clears the flag so each frame is drawn exactly once.
+  const tick = () => {
+    if (!alive) return;
+    if (!paused && screenW > 0 && screenH > 0) {
+      if (Atomics.exchange(control, INPUT.frameReady, 0)) {
+        // ImageData requires a plain ArrayBuffer (not SharedArrayBuffer).
+        // Uint8ClampedArray.prototype.slice() copies into a plain ArrayBuffer.
+        const pixelCount = screenW * screenH * 4;
+        const pixels = frame.slice(0, pixelCount);
+        const img = new ImageData(pixels, screenW, screenH);
+        ctx.putImageData(img, 0, 0);
+      }
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+
+  // Input: all writes are under the SAB lock so the engine reads a consistent tick.
+  /**
+   * @param {() => void} fn
+   */
+  const withLock = (fn) => {
+    if (Atomics.compareExchange(control, INPUT.lock, 0, 1) !== 0) return;
+    try {
+      fn();
+    } finally {
+      Atomics.store(control, INPUT.lock, 0);
+    }
+  };
+
+  /**
+   * Maps canvas-relative pointer position to Mac screen coordinates.
+   * @param {MouseEvent} ev
+   * @returns {[number, number]}
+   */
+  const macXY = (ev) => {
+    const r = canvas.getBoundingClientRect();
+    return [
+      Math.round(((ev.clientX - r.left) / r.width) * screenW),
+      Math.round(((ev.clientY - r.top) / r.height) * screenH),
+    ];
+  };
+
+  /** @param {MouseEvent} ev */
+  const onMove = (ev) => {
+    if (paused) return;
+    withLock(() => {
+      const [x, y] = macXY(ev);
+      Atomics.store(control, INPUT.mousePositionX, x);
+      Atomics.store(control, INPUT.mousePositionY, y);
+      Atomics.store(control, INPUT.mousePositionFlag, 1);
+    });
+  };
+
+  /**
+   * @param {boolean} down
+   */
+  const onBtn = (down) => {
+    if (paused) return;
+    withLock(() => Atomics.store(control, INPUT.mouseButtonState, down ? 1 : 0));
+  };
+
+  /**
+   * @param {boolean} down
+   * @returns {(ev: KeyboardEvent) => void}
+   */
+  const onKey = (down) => (ev) => {
+    if (paused) return;
+    const mkc = toMacKeyCode(ev.code);
+    if (mkc == null) return;
+    ev.preventDefault();
+    withLock(() => {
+      Atomics.store(control, INPUT.keyCode, mkc);
+      Atomics.store(control, INPUT.keyState, down ? 1 : 0);
+      Atomics.store(control, INPUT.keyEventFlag, 1);
+    });
+  };
+
+  const md = () => onBtn(true);
+  const mu = () => onBtn(false);
+  const kd = onKey(true);
+  const ku = onKey(false);
+
+  canvas.addEventListener("mousemove", onMove);
+  canvas.addEventListener("mousedown", md);
+  window.addEventListener("mouseup", mu);
+  // canvas needs tabIndex to receive keyboard events when focused
+  canvas.tabIndex = 0;
+  canvas.addEventListener("keydown", kd);
+  canvas.addEventListener("keyup", ku);
+
+  return {
+    // pause/resume are host-side only: stop blitting and forwarding input.
+    // The worker guest keeps ticking in the background (no worker message sent).
+    pause() {
+      paused = true;
+    },
+    resume() {
+      paused = false;
+    },
+    // reset sends a Mac Power key event (MKC 0x7f = Power/Reset on ADB)
+    reset() {
+      withLock(() => {
+        Atomics.store(control, INPUT.keyCode, 0x7f);
+        Atomics.store(control, INPUT.keyState, 1);
+        Atomics.store(control, INPUT.keyEventFlag, 1);
+      });
+    },
+    /**
+     * @param {number} [index]
+     * @returns {Promise<Uint8Array|null>}
+     */
+    readDisk(index = 0) {
+      return new Promise((resolve) => {
+        diskWaiters.set(index, resolve);
+        worker.postMessage({ type: "readDisk", index });
+      });
+    },
+    destroy() {
+      alive = false;
+      cancelAnimationFrame(raf);
+      // Wake any blocked Atomics.wait in the worker before terminate, so the
+      // worker exits cleanly rather than being killed mid-wait.
+      Atomics.store(control, INPUT.running, 0);
+      Atomics.notify(control, INPUT.running);
+      canvas.removeEventListener("mousemove", onMove);
+      canvas.removeEventListener("mousedown", md);
+      window.removeEventListener("mouseup", mu);
+      canvas.removeEventListener("keydown", kd);
+      canvas.removeEventListener("keyup", ku);
+      worker.terminate();
+    },
+  };
+}

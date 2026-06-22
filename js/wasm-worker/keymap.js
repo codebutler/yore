@@ -3,7 +3,7 @@
 // ADB/MKC scan codes; OSGLUESC.c feeds keyCode straight to Keyboard_UpdateKeyMap2.
 
 /** @type {Record<string, number>} */
-const MAP = {
+export const MAP = {
   KeyA: 0x00,
   KeyS: 0x01,
   KeyD: 0x02,
@@ -62,11 +62,11 @@ const MAP = {
   AltLeft: 0x3a,
   ControlLeft: 0x3b,
   ShiftRight: 0x38,
-  // Arrow keys (ADB MKC values from the full ADB table)
-  ArrowLeft: 0x3b,
-  ArrowRight: 0x3c,
-  ArrowDown: 0x3d,
-  ArrowUp: 0x3e,
+  // Arrow keys (ADB MKC codes)
+  ArrowLeft: 0x7b,
+  ArrowRight: 0x7c,
+  ArrowDown: 0x7d,
+  ArrowUp: 0x7e,
   // Function keys
   F1: 0x7a,
   F2: 0x78,
@@ -109,7 +109,7 @@ const MAP = {
   ContextMenu: 0x6e,
   MetaRight: 0x37,
   AltRight: 0x3a,
-  ControlRight: 0x3b,
+  ControlRight: 0x3e,
 };
 
 /**

@@ -38,6 +38,8 @@ export async function startEngine({
   const frame = new Uint8ClampedArray(framebufferSAB);
 
   const ctx = canvas.getContext("2d");
+  // Pre-allocated pixel buffer avoids a ~700KB GC-pressuring allocation every frame.
+  const pixelBuf = new Uint8ClampedArray(framebufferByteLength(maxW, maxH));
   const worker = new Worker(new URL("./emulator-worker.js", import.meta.url), {
     type: "module",
   });
@@ -95,11 +97,12 @@ export async function startEngine({
     if (!alive) return;
     if (!paused && screenW > 0 && screenH > 0) {
       if (Atomics.exchange(control, INPUT.frameReady, 0)) {
-        // ImageData requires a plain ArrayBuffer (not SharedArrayBuffer).
-        // Uint8ClampedArray.prototype.slice() copies into a plain ArrayBuffer.
+        // Copy into the pre-allocated plain-ArrayBuffer pixel buffer.
+        // ImageData requires a plain ArrayBuffer (not SharedArrayBuffer);
+        // pixelBuf is backed by a plain ArrayBuffer, so no allocation per frame.
         const pixelCount = screenW * screenH * 4;
-        const pixels = frame.slice(0, pixelCount);
-        const img = new ImageData(pixels, screenW, screenH);
+        pixelBuf.set(frame.subarray(0, pixelCount));
+        const img = new ImageData(pixelBuf.subarray(0, pixelCount), screenW, screenH);
         ctx.putImageData(img, 0, 0);
       }
     }
@@ -190,10 +193,10 @@ export async function startEngine({
     resume() {
       paused = false;
     },
-    // reset sends a Mac Power key event (MKC 0x7f = Power/Reset on ADB)
+    // reset sends MKC_Reset (0x91) — the code OSGLUESC.c maps to MKC_Reset.
     reset() {
       withLock(() => {
-        Atomics.store(control, INPUT.keyCode, 0x7f);
+        Atomics.store(control, INPUT.keyCode, 0x91);
         Atomics.store(control, INPUT.keyState, 1);
         Atomics.store(control, INPUT.keyEventFlag, 1);
       });

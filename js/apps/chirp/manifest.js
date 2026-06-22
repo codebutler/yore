@@ -2,7 +2,7 @@ export const manifest = {
   label: "Chirp",
   kind: "app",
   category: "internet",
-  icon: "px-bird",
+  icon: "px-twitter",
   description: "P2P microblog — post notes, follow people.",
   keywords: ["twitter", "microblog", "feed", "social", "posts", "follow", "tweet", "chirp"],
   module: () => import("./index.js"),

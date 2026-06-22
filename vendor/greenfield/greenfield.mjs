@@ -23693,9 +23693,9 @@ var Session = class _Session {
     const webCodecSupport = await webVideoDecoderConfig();
     if (webCodecSupport) {
       decoderFactory = webCodecFrameDecoderFactory(webCodecSupport);
-      logger.info("Will use H.264 WebCodecs Decoder.");
+      logger.debug("Will use H.264 WebCodecs Decoder.");
     } else {
-      logger.info("Will use H.264 WASM Decoder.");
+      logger.debug("Will use H.264 WASM Decoder.");
       decoderFactory = createWasmFrameDecoder;
     }
     const session = new _Session(display, { ...sessionConfig, id }, logger, decoderFactory);

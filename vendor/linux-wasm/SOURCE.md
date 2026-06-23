@@ -95,6 +95,16 @@ real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
 
 <!-- runtime-sync --> Engine synced from nix-wasm@5821357 on 2026-06-21.
 
+<!-- artifacts-sync --> Artifacts (`vmlinux.wasm`, `initramfs.cpio.gz`, `store.json`
++ `store-content/`) rebuilt from nix-wasm@dddfb83 on 2026-06-23. Brings GTK3 apps to
+a working visible-window state: `gtk-hello` and the full `gtk3-widget-factory`
+showcase now render. Required fixes (all upstream in nix-wasm): mount `/dev/shm`
+(ramfs) for gdk's `wl_shm` window buffers; a musl `__unmapself` patch so detached
+GThreadPool threads can exit (was SIGILL); guest RAM 1→1.75 GiB for the order-11
+(8 MB) window-buffer mmap; and a served-store de-bloat (strip galculator's dead
+gtk3/X11/glibc-locale refs — store.json 345 MB→28 MB). Engine JS is unchanged
+(identical to nix-wasm master), so only the binary artifacts moved here.
+
 > Local-ahead (Phase 4e, 2026-06-19): `boot.js` (expose `pushIn` on the handle —
 > surfaces `os.wayland_push_in` for async server→guest events) and `kernel-worker.js`
 > (gated `wayland_in RX` log + corrected KNOWN-LIMITATION comment on the idle-worker

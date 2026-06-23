@@ -36,6 +36,7 @@ const FORMAT_META = {
   html: { label: "Web Page", ext: "html", mime: "text/html", record: "file" },
   csv: { label: "CSV", ext: "csv", mime: "text/csv", record: "file" },
   png: { label: "PNG Image", ext: "png", mime: "image/png", record: "image" },
+  svg: { label: "SVG Image", ext: "svg", mime: "image/svg+xml", record: "file" },
 };
 
 function basename(p) {

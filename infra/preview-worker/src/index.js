@@ -54,6 +54,7 @@ const TYPES = {
   sf2: "application/octet-stream",
   txt: "text/plain; charset=utf-8",
   wasm4: "application/octet-stream",
+  iso: "application/x-iso9660-image",
 };
 
 function contentType(path) {
@@ -98,6 +99,19 @@ export default {
     // First segment is the layer: pr-<N> (or "base" for direct inspection).
     const segs = pathname.replace(/^\/+/, "").split("/");
     const layer = segs[0];
+
+    // Disc packages (issue #288): immutable, versioned .iso objects served
+    // straight from R2 with CORP so apps can fetch them under require-corp.
+    if (layer === "packages") {
+      const key = `packages/${segs.slice(1).join("/")}`;
+      const obj = await env.PREVIEWS.get(key);
+      if (!obj) return withHeaders(`Not found: ${key}\n`, { status: 404 }, "x.txt");
+      return withHeaders(obj.body, { status: 200 }, key, {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        ETag: obj.httpEtag,
+      });
+    }
+
     if (!/^pr-\d+$/.test(layer) && layer !== "base") {
       return withHeaders("Not found\n", { status: 404 }, "x.txt");
     }

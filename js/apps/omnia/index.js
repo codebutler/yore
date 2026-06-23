@@ -139,6 +139,46 @@ function makeDictionary() {
   };
 }
 
+// Generic section over a prefix-bucketed corpus (index.json + <bucket>.json
+// shards, each entry { id, title, html }) — shared by Encyclopedia-shaped
+// sections. Dictionary is bespoke (letter shards keyed by word).
+function makeBucketedSection({ key, label, hint, dir }) {
+  let index = null;
+  const shards = new Map();
+  return {
+    key,
+    label,
+    hint,
+    async ensureIndex() {
+      if (!index) {
+        try {
+          index = (await fetchJson(`${dir}/index.json`)).map((e) => ({ ...e, label: e.title }));
+        } catch {
+          index = [];
+        }
+      }
+      return index;
+    },
+    search(q) {
+      if (!index) return [];
+      if (!q) return index;
+      const needle = q.toLowerCase();
+      return index.filter((e) => e.title.toLowerCase().includes(needle));
+    },
+    browse(letter) {
+      return browseByLetter(index, letter);
+    },
+    async loadEntry(entry) {
+      if (!shards.has(entry.bucket)) {
+        shards.set(entry.bucket, fetchJson(`${dir}/${entry.bucket}.json`));
+      }
+      const arr = await shards.get(entry.bucket);
+      const art = arr.find((a) => a.id === entry.id);
+      return { title: art?.title ?? entry.title, html: art?.html ?? "<p>(missing)</p>" };
+    },
+  };
+}
+
 function escapeHtml(t) {
   return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -160,7 +200,22 @@ const SPLASH_ART = `
   </svg>`;
 
 export function create() {
-  const SECTIONS = [makeEncyclopedia(), makeDictionary()];
+  const SECTIONS = [
+    makeEncyclopedia(),
+    makeDictionary(),
+    makeBucketedSection({
+      key: "thesaurus",
+      label: "Thesaurus",
+      hint: "Roget's Thesaurus (1911) — browse concepts and their synonyms.",
+      dir: "thesaurus",
+    }),
+    makeBucketedSection({
+      key: "quotations",
+      label: "Quotations",
+      hint: "Bartlett's Familiar Quotations — search for a phrase.",
+      dir: "quotations",
+    }),
+  ];
   const byKey = new Map(SECTIONS.map((s) => [s.key, s]));
 
   const encyclopedia = byKey.get("encyclopedia");

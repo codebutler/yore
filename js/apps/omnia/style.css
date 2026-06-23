@@ -152,6 +152,20 @@
   max-width: 62ch;
 }
 
+.omnia-quote {
+  margin: 0 0 8px;
+  line-height: 1.5;
+  max-width: 62ch;
+  font-size: 17px;
+}
+
+.omnia-source {
+  margin: 0;
+  color: rgb(var(--c-fg) / 0.65);
+  font-style: italic;
+  max-width: 62ch;
+}
+
 /* Home / Contents splash — Encarta-inspired. When active, the middle results
    column collapses so the splash fills the content area. */
 .omnia-main.is-home {

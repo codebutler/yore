@@ -28,6 +28,24 @@
           <div class="bc-article-meta"></div>
           <div class="bc-article-body"></div>
         </article>
+        <form class="bc-compose-pane" hidden>
+          <input class="bc-compose-title" type="text" placeholder="Post title" maxlength="200" />
+          <div class="bc-compose-tabs">
+            <cb-tabs class="bc-compose-tab-strip" variant="subtle">
+              <cb-tab value="write" active>Write</cb-tab>
+              <cb-tab value="preview">Preview</cb-tab>
+            </cb-tabs>
+          </div>
+          <textarea
+            class="bc-compose-body"
+            placeholder="Write your post… Markdown supported."
+          ></textarea>
+          <iframe class="bc-compose-preview" sandbox="" hidden></iframe>
+          <div class="bc-compose-actions">
+            <button type="button" class="bc-compose-cancel">Cancel</button>
+            <button type="submit" class="bc-compose-publish" disabled>Publish</button>
+          </div>
+        </form>
       </div>
     </div>
     <cb-statusbar class="bc-status cb-selectable">offline</cb-statusbar>

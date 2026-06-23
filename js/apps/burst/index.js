@@ -514,10 +514,26 @@ function onPointerDown(entry, e) {
   const p = docPoint(entry, e);
 
   if (entry.tool === "select") {
+    const obj = selectedObj(entry);
+    // Rotation knob? (single selection)
+    if (e.target?.dataset?.rotate && obj && entry.selectedIds.size === 1) {
+      entry.overlay.setPointerCapture(e.pointerId);
+      entry.history?.record();
+      const b = bbox(obj);
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h / 2;
+      entry.drag = {
+        mode: "rotate",
+        cx,
+        cy,
+        startRot: obj.rotation || 0,
+        startAngle: (Math.atan2(p.y - cy, p.x - cx) * 180) / Math.PI,
+      };
+      return;
+    }
     // Resize handle? (single selection only) The overlay's handle rects
     // carry data-handle.
     const handle = e.target?.dataset?.handle;
-    const obj = selectedObj(entry);
     if (handle && obj && entry.selectedIds.size === 1) {
       entry.overlay.setPointerCapture(e.pointerId);
       entry.history?.record();
@@ -678,6 +694,11 @@ function onPointerMove(entry, e) {
     }
   } else if (drag.mode === "resize") {
     applyResize(entry, obj, drag, p);
+  } else if (drag.mode === "rotate") {
+    const ang = (Math.atan2(p.y - drag.cy, p.x - drag.cx) * 180) / Math.PI;
+    let rot = drag.startRot + (ang - drag.startAngle);
+    if (entry.snap || e.shiftKey) rot = Math.round(rot / 15) * 15; // 15° steps
+    obj.rotation = ((rot % 360) + 360) % 360;
   }
   renderAll(entry);
 }

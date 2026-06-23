@@ -164,6 +164,10 @@ export function renderObject(obj, defs = null) {
     return null;
   }
   applyEffects(node, obj, defs);
+  if (obj.rotation) {
+    const bb = bbox(obj);
+    node.setAttribute("transform", `rotate(${obj.rotation} ${bb.x + bb.w / 2} ${bb.y + bb.h / 2})`);
+  }
   node.dataset.id = String(obj.id);
   return node;
 }
@@ -272,24 +276,58 @@ export function drawSelection(overlay, doc, objs, marquee = null, zoom = 1) {
   const frag = document.createDocumentFragment();
 
   if (list.length === 1) {
-    const box = bbox(list[0]);
-    frag.appendChild(outlineRect(box, zoom, true));
-    const hs = 6 / zoom;
-    const pts = handlePoints(box);
-    for (const name of HANDLES) {
-      const [hx, hy] = pts[name];
-      const h = el("rect", {
-        x: hx - hs / 2,
-        y: hy - hs / 2,
-        width: hs,
-        height: hs,
-        fill: "#ffffff",
-        stroke: "#1e90ff",
-        "stroke-width": 1 / zoom,
-      });
-      h.dataset.handle = name;
-      frag.appendChild(h);
+    const obj = list[0];
+    const box = bbox(obj);
+    // Selection chrome rotates with the object so the box wraps it visually.
+    const g = el("g", {});
+    if (obj.rotation) {
+      g.setAttribute(
+        "transform",
+        `rotate(${obj.rotation} ${box.x + box.w / 2} ${box.y + box.h / 2})`,
+      );
     }
+    g.appendChild(outlineRect(box, zoom, true));
+    const hs = 6 / zoom;
+    // Resize handles only when un-rotated (rotated resize math is deferred).
+    if (!obj.rotation) {
+      const pts = handlePoints(box);
+      for (const name of HANDLES) {
+        const [hx, hy] = pts[name];
+        const h = el("rect", {
+          x: hx - hs / 2,
+          y: hy - hs / 2,
+          width: hs,
+          height: hs,
+          fill: "#ffffff",
+          stroke: "#1e90ff",
+          "stroke-width": 1 / zoom,
+        });
+        h.dataset.handle = name;
+        g.appendChild(h);
+      }
+    }
+    // Rotation knob above the top-center edge.
+    const knobY = box.y - 16 / zoom;
+    const stem = el("line", {
+      x1: box.x + box.w / 2,
+      y1: box.y,
+      x2: box.x + box.w / 2,
+      y2: knobY,
+      stroke: "#1e90ff",
+      "stroke-width": 1 / zoom,
+    });
+    g.appendChild(stem);
+    const knob = el("circle", {
+      cx: box.x + box.w / 2,
+      cy: knobY,
+      r: 5 / zoom,
+      fill: "#ffffff",
+      stroke: "#1e90ff",
+      "stroke-width": 1 / zoom,
+    });
+    knob.dataset.rotate = "1";
+    g.appendChild(knob);
+    frag.appendChild(g);
   } else if (list.length > 1) {
     for (const o of list) frag.appendChild(outlineRect(bbox(o), zoom, false));
     const u = unionBox(list);

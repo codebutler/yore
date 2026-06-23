@@ -33,7 +33,7 @@ original phase plan.
 - [x] **Arrow-key nudge** — move selection 1px (Shift = 10px) with arrow keys (coalesced into one undo step per gesture).
 - [ ] **Layer show/hide/lock toggles** — surface `visible`/`locked` controls in the Layers tree (the model already carries the flags).
 - [x] **Canvas background & size controls** — Document section in the panel (shown when nothing is selected) sets width / height / background.
-- [ ] **Rotation handle** — the model stores `rotation`; expose a rotate handle on the selection box and honor it in render + hit-testing.
+- [x] **Rotation handle** — rotate via a knob on the selection box (15° steps with snap/Shift) or the Properties "Rotation" field; render applies an SVG `rotate()` transform.
 - [ ] **Multiple layers** — add/remove/reorder layers (the model is layer-aware; UI currently uses one).
 - [ ] **Nudge stroke alignment** — `Stroke.align` (center/inside/outside) is in the model but render treats all as center.
 

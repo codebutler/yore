@@ -137,6 +137,17 @@ export function createPanels(root, cb) {
 
     propsEl.appendChild(
       row(
+        "Rotation",
+        numberInput(
+          () => Math.round(obj.rotation || 0),
+          (n) => (obj.rotation = ((n % 360) + 360) % 360),
+          cb,
+          { step: 15 },
+        ),
+      ),
+    );
+    propsEl.appendChild(
+      row(
         "Opacity",
         numberInput(
           () => Math.round((obj.opacity ?? 1) * 100),

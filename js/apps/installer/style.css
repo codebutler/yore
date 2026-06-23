@@ -1,0 +1,11 @@
+/* js/apps/installer/style.css — bare selectors; the window's shadow IS the scope. */
+.setup { display: flex; flex-direction: column; gap: 12px; padding: 14px; min-width: 360px; }
+.setup-banner { display: flex; gap: 12px; align-items: center; }
+.setup-banner-icon { width: 32px; height: 32px; }
+.setup-title { font-size: 1.1em; }
+.setup-message { color: rgb(var(--c-fg) / 0.7); }
+.setup-progress { width: 100%; }
+.setup-stats { font-variant-numeric: tabular-nums; color: rgb(var(--c-fg) / 0.7); }
+.setup-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+.setup-buttons button { cursor: var(--cursor-pointer); }
+.setup.is-error .setup-message { color: rgb(var(--c-accent) / 1); }

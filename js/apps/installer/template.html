@@ -1,0 +1,21 @@
+<template id="tpl-installer">
+  <div class="setup">
+    <div class="setup-banner">
+      <span class="px-icon px-cd setup-banner-icon"></span>
+      <div class="setup-headline">
+        <div class="setup-title">Setup</div>
+        <div class="setup-message">Preparing…</div>
+      </div>
+    </div>
+    <div class="setup-body">
+      <progress class="setup-progress" max="100" value="0"></progress>
+      <div class="setup-stats"><span class="setup-pct">0%</span></div>
+    </div>
+    <div class="setup-buttons">
+      <button class="setup-update" hidden>Update</button>
+      <button class="setup-keep" hidden>Keep Current</button>
+      <button class="setup-retry" hidden>Retry</button>
+      <button class="setup-cancel">Cancel</button>
+    </div>
+  </div>
+</template>

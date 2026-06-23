@@ -1,0 +1,125 @@
+// Setup wizard — a passive progress view driven by js/packages/install.js.
+// ensureDisc() loads this app via the registry and calls installerUI() to
+// get the controller object (begin/progress/fail/confirmUpdate/finish).
+import { importCss } from "../../css-import.js";
+const styleSheet = importCss(import.meta.url, "./style.css");
+import { mountWindow, getSingletonWindow } from "../../app-mount.js";
+import { loadTemplate } from "../../template-loader.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+
+export function create() {
+  let bodyRoot = null;
+
+  function win() {
+    return getSingletonWindow("installer");
+  }
+
+  async function ensureWindow() {
+    const w = await mountWindow({
+      app: "installer",
+      title: "Setup",
+      singleton: true,
+      noResize: true,
+      noMaximize: true,
+      width: 420,
+      height: 220,
+      isolated: true,
+      styles: [styleSheet],
+      body: () => loadTemplate("js/apps/installer/template.html", "tpl-installer"),
+      setup: (_w, root) => {
+        bodyRoot = root;
+      },
+    });
+    showWindowGroup(w);
+    return w;
+  }
+
+  const $ = (sel) => bodyRoot?.querySelector(sel);
+
+  /**
+   * @param {{ update?: boolean, keep?: boolean, retry?: boolean, cancel?: boolean }} opts
+   */
+  function setButtons({ update, keep, retry, cancel } = {}) {
+    $(".setup-update").hidden = !update;
+    $(".setup-keep").hidden = !keep;
+    $(".setup-retry").hidden = !retry;
+    $(".setup-cancel").hidden = !cancel;
+  }
+
+  function onClick(sel, fn) {
+    const el = $(sel);
+    el.onclick = fn;
+  }
+
+  function installerUI() {
+    return {
+      async begin({ title, totalBytes }) {
+        await ensureWindow();
+        $(".setup").classList.remove("is-error");
+        $(".setup-message").textContent = `Installing ${title}…`;
+        const prog = $(".setup-progress");
+        prog.removeAttribute("value"); // indeterminate until first chunk if no length
+        if (totalBytes) prog.value = 0;
+        $(".setup-pct").textContent = totalBytes ? "0%" : "";
+        const controller = new AbortController();
+        setButtons({ cancel: true });
+        onClick(".setup-cancel", () => controller.abort());
+        this._total = totalBytes;
+        return { signal: controller.signal };
+      },
+      progress(loaded) {
+        const prog = $(".setup-progress");
+        if (this._total) {
+          const pct = Math.min(100, Math.round((loaded / this._total) * 100));
+          prog.value = pct;
+          $(".setup-pct").textContent = `${pct}%`;
+        }
+      },
+      async fail(message) {
+        await ensureWindow();
+        $(".setup").classList.add("is-error");
+        $(".setup-message").textContent = `Couldn't install: ${message}`;
+        setButtons({ retry: true, cancel: true });
+        return new Promise((resolve) => {
+          onClick(".setup-retry", () => resolve("retry"));
+          onClick(".setup-cancel", () => resolve("cancel"));
+        });
+      },
+      async confirmUpdate({ title, totalBytes }) {
+        await ensureWindow();
+        $(".setup").classList.remove("is-error");
+        const mb = totalBytes ? ` (${Math.round(totalBytes / 1e6)} MB)` : "";
+        $(".setup-message").textContent = `A newer version of ${title} is available${mb}.`;
+        $(".setup-progress").value = 0;
+        $(".setup-pct").textContent = "";
+        setButtons({ update: true, keep: true });
+        return new Promise((resolve) => {
+          onClick(".setup-update", () => resolve("update"));
+          onClick(".setup-keep", () => resolve("keep"));
+        });
+      },
+      async finish() {
+        $(".setup-message").textContent = "Done.";
+        $(".setup-progress").value = 100;
+        $(".setup-pct").textContent = "100%";
+        setButtons({});
+        await new Promise((r) => setTimeout(r, 800));
+        hide();
+      },
+    };
+  }
+
+  function show() {
+    return ensureWindow();
+  }
+  function hide() {
+    const w = win();
+    if (w) hideWindowGroup(w);
+  }
+  function isVisible() {
+    const w = win();
+    return !!(w && !w.classList.contains("minimized"));
+  }
+
+  return { show, hide, isVisible, installerUI };
+}

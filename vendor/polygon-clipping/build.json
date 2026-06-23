@@ -1,0 +1,5 @@
+{
+  "packages": ["polygon-clipping"],
+  "expects": ["union", "intersection", "difference", "xor"],
+  "tsNoCheck": true
+}

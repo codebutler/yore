@@ -5,6 +5,7 @@ export const manifest = {
   icon: "px-pen-square",
   fileIcon: "px-file-text",
   description: "Rich-text word processor.",
+  help: "js/apps/page/help.md",
   keywords: [
     "word processor",
     "document",

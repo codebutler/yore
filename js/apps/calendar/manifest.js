@@ -5,6 +5,7 @@ export const manifest = {
   icon: "px-calendar-2",
   description: "Calendar with events and reminders.",
   keywords: ["calendar", "schedule", "events", "dates", "agenda", "appointments", "ical"],
+  help: "js/apps/calendar/help.md",
   module: () => import("./index.js"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Store-backed:

@@ -5,6 +5,7 @@ export const manifest = {
   icon: "px-robot",
   description: "AI assistant that can open apps and answer questions.",
   keywords: ["ai", "assistant", "chat", "chatbot", "llm", "agent", "helper", "gpt", "claude"],
+  help: "js/apps/butler/help.md",
   module: () => import("./index.js"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. These verbs

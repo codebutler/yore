@@ -18,6 +18,7 @@ export const appManifest = {
   icon: "px-spiral",
   description: "Classic snake game in a window.",
   keywords: ["snake", "nibbles", "arcade", "classic", "game"],
+  help: "js/apps/snake/help.md",
   scheme: "snake",
   module: () => import("./app.js"),
 };

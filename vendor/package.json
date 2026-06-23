@@ -17,6 +17,7 @@
     "@xterm/addon-fit": "0.11.0",
     "ghostty-web": "0.4.0-next.14.g6a1a50d",
     "marked": "18.0.4",
+    "polygon-clipping": "0.15.7",
     "tone": "15.1.22",
     "mespeak": "2.0.2",
     "pdfjs-dist": "5.7.284",

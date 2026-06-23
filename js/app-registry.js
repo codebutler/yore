@@ -90,6 +90,11 @@
 //                 app exports one, otherwise the dispatcher just
 //                 launches the app.
 //   fileIcon    — file-glyph override (otherwise composed from icon).
+//   help        — relative path to a markdown help page for this app
+//                 (e.g. 'js/apps/calc/help.md'). The Help app lists every
+//                 app that declares one under its "Applications" section
+//                 and renders the file; other apps can deep-link to it via
+//                 loadAppModule('help').then(m => m.show({ app: '<id>' })).
 
 // ── Lazy app windows ─────────────────────────────────────────────────
 import { manifest as surfManifest } from "./apps/surf/manifest.js";
@@ -98,6 +103,7 @@ import { manifest as pagerManifest } from "./apps/pager/manifest.js";
 import { manifest as butlerManifest } from "./apps/butler/manifest.js";
 import { manifest as wireManifest } from "./apps/wire/manifest.js";
 import { manifest as chirpManifest } from "./apps/chirp/manifest.js";
+import { manifest as beaconManifest } from "./apps/beacon/manifest.js";
 import { manifest as ampManifest } from "./apps/amp/manifest.js";
 import { manifest as camManifest } from "./apps/cam/manifest.js";
 import { manifest as grooveManifest } from "./apps/groove/manifest.js";
@@ -116,6 +122,7 @@ import { manifest as mailManifest } from "./apps/mail/manifest.js";
 import { manifest as solitaireManifest } from "./apps/solitaire/manifest.js";
 import { manifest as heartsManifest } from "./apps/hearts/manifest.js";
 import { manifest as paintManifest } from "./apps/paint/manifest.js";
+import { manifest as burstManifest } from "./apps/burst/manifest.js";
 import { manifest as clockManifest } from "./apps/clock/manifest.js";
 import { manifest as calendarManifest } from "./apps/calendar/manifest.js";
 import { manifest as tasksManifest } from "./apps/tasks/manifest.js";
@@ -143,6 +150,7 @@ import { manifest as tic80Manifest } from "./apps/tic80/manifest.js";
 import { manifest as tuxracerManifest } from "./apps/tuxracer/manifest.js";
 import { manifest as wasm4Manifest } from "./apps/wasm4/manifest.js";
 import { manifest as machinesManifest } from "./apps/machines/manifest.js";
+import { manifest as helpManifest } from "./apps/help/manifest.js";
 
 // ── Games (wallpaper twin + windowed twin live in the same dir) ──────
 import {
@@ -194,12 +202,14 @@ export const APPS = {
   butler: butlerManifest,
   wire: wireManifest,
   chirp: chirpManifest,
+  beacon: beaconManifest,
   amp: ampManifest,
   cam: camManifest,
   groove: grooveManifest,
   flick: flickManifest,
   viewer: viewerManifest,
   calc: calcManifest,
+  help: helpManifest,
   atlas: atlasManifest,
   omnia: omniaManifest,
   stickies: stickiesManifest,
@@ -212,6 +222,7 @@ export const APPS = {
   solitaire: solitaireManifest,
   hearts: heartsManifest,
   paint: paintManifest,
+  burst: burstManifest,
   clock: clockManifest,
   calendar: calendarManifest,
   tasks: tasksManifest,

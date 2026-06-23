@@ -23,7 +23,6 @@ export function create() {
       noMaximize: true,
       width: 420,
       height: 220,
-      isolated: true,
       styles: [styleSheet],
       body: () => loadTemplate("js/apps/installer/template.html", "tpl-installer"),
       setup: (_w, root) => {
@@ -59,11 +58,13 @@ export function create() {
         $(".setup").classList.remove("is-error");
         $(".setup-message").textContent = `Installing ${title}…`;
         const prog = $(".setup-progress");
+        prog.hidden = false;
         prog.removeAttribute("value"); // indeterminate until first chunk if no length
         if (totalBytes) prog.value = 0;
         $(".setup-pct").textContent = totalBytes ? "0%" : "";
         const controller = new AbortController();
         setButtons({ cancel: true });
+        $(".setup-cancel").textContent = "Cancel";
         onClick(".setup-cancel", () => controller.abort());
         progressTotal = totalBytes || 0;
         return { signal: controller.signal };
@@ -110,8 +111,21 @@ export function create() {
     };
   }
 
-  function show() {
-    return ensureWindow();
+  async function show() {
+    await ensureWindow();
+    // Direct launch (Start menu): show a benign idle state rather than the
+    // half-initialized "Preparing…" progress view that begin() would leave.
+    // When ensureDisc drives the wizard, begin() runs immediately after and
+    // overwrites this with the real "Installing …" + progress + Cancel UI.
+    $(".setup").classList.remove("is-error");
+    $(".setup-message").textContent = "No installation in progress.";
+    const prog = $(".setup-progress");
+    prog.hidden = true;
+    prog.value = 0;
+    $(".setup-pct").textContent = "";
+    setButtons({ cancel: true });
+    onClick(".setup-cancel", () => hide());
+    $(".setup-cancel").textContent = "Close";
   }
   function hide() {
     const w = win();

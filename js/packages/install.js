@@ -55,11 +55,12 @@ const DISCS_DIR = "/Home/Library/Discs";
  *   verify: (bytes:Uint8Array, sha:string)=>Promise<boolean>,
  *   ui: any,
  *   fetchImpl?: typeof fetch,
+ *   unmountExisting?: (id:string)=>boolean,
  * }} deps
  * @returns {Promise<string>}
  */
 export async function installCore(entry, deps) {
-  const { stat, mkdirp, write, mountIso, verify, ui, fetchImpl = fetch } = deps;
+  const { stat, mkdirp, write, mountIso, verify, ui, fetchImpl = fetch, unmountExisting } = deps;
   const isoPath = `${DISCS_DIR}/${entry.isoName}`;
 
   const existing = await stat(isoPath);
@@ -69,6 +70,9 @@ export async function installCore(entry, deps) {
     }
     const choice = await ui.confirmUpdate({ title: entry.title, totalBytes: entry.bytes });
     if (choice === "keep") return mountIso(existing, { base: "/Discs" });
+    // User chose update: drop any stale session mount before re-downloading,
+    // since mountIso dedups by source id and would otherwise return the old blob.
+    await unmountExisting?.(existing.id);
     // else: fall through and (re)download, overwriting the stale file.
   }
 
@@ -107,7 +111,7 @@ export async function installCore(entry, deps) {
 const inflight = new Map();
 
 /** Recursive mkdir over the VFS, ignoring already-existing segments. */
-async function makeMkdirp(vfs) {
+function makeMkdirp(vfs) {
   return async (dir) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";
@@ -133,7 +137,7 @@ export function ensureDisc(pkgId) {
     const { getPackage } = await import("./registry.js");
     const { verifyBytes } = await import("./verify.js");
     const vfs = await import("../vfs/index.js");
-    const { mountIso } = await import("../vfs/iso-mount.js");
+    const { mountIso, ejectBySourceId } = await import("../vfs/iso-mount.js");
     const { loadAppModule } = await import("../app-registry.js");
 
     const entry = getPackage(pkgId);
@@ -147,6 +151,7 @@ export function ensureDisc(pkgId) {
       mountIso,
       verify: verifyBytes,
       ui,
+      unmountExisting: ejectBySourceId,
     });
   })();
   inflight.set(pkgId, work);

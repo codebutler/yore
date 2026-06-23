@@ -154,3 +154,35 @@ test("checksum mismatch then cancel: rejects with CancelError, nothing written",
   await expect(installCore(ENTRY, deps)).rejects.toBeInstanceOf(CancelError);
   expect(wrote).toBe(false);
 });
+
+test("stale version, user updates: unmountExisting called, fetch + write + mount performed", async () => {
+  let unmountCalledWith = null;
+  let fetched = false;
+  let wrote = false;
+  const deps = baseDeps({
+    stat: async () => ({ id: "id1", path: "/Home/Library/Discs/sample.iso", pkgVersion: 1 }),
+    fetchImpl: async () => {
+      fetched = true;
+      return bytesResponse([1, 2, 3]);
+    },
+    write: async (p, r) => {
+      wrote = true;
+      return { ...r, id: "id1", path: p };
+    },
+    ui: {
+      ...fakeUi(),
+      async confirmUpdate() {
+        return "update";
+      },
+    },
+    unmountExisting: (id) => {
+      unmountCalledWith = id;
+      return true;
+    },
+  });
+  const path = await installCore(ENTRY, deps);
+  expect(path).toBe("/Discs/Sample Disc");
+  expect(unmountCalledWith).toBe("id1");
+  expect(fetched).toBe(true);
+  expect(wrote).toBe(true);
+});

@@ -52,6 +52,22 @@ export async function mountIso(entry, { base = "" } = {}) {
   return path;
 }
 
+// Eject any mounted volume backed by the given source record id. Returns
+// true if one was ejected. Used when re-installing a disc whose bytes
+// changed (mountIso dedups by source id, so a stale mount must be dropped
+// before remounting).
+export function ejectBySourceId(id) {
+  if (!id) return false;
+  for (const [path, info] of active) {
+    if (info.sourceId === id) {
+      unmount(path);
+      active.delete(path);
+      return true;
+    }
+  }
+  return false;
+}
+
 export function ejectIso(path) {
   if (!active.has(path)) return false;
   unmount(path);

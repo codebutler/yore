@@ -65,6 +65,7 @@ const MOUNTS = [
       subtree: {
         "/": () => appsByCategory("app").map(appEntry),
         "/Tools": () => appsByCategory("tool").map(appEntry),
+        "/Reference": () => appsByCategory("reference").map(appEntry),
         "/Personal": () => appsByCategory("personal").map(appEntry),
         "/System": () => appsByCategory("system").map(appEntry),
         "/Games": () => appsByCategory("game").map(appEntry),
@@ -81,6 +82,7 @@ const MOUNTS = [
         "/Internet": { icon: "px-cloud" },
         "/Media": { icon: "px-image" },
         "/Tools": { icon: "px-toolcase" },
+        "/Reference": { icon: "px-book-open" },
         "/Personal": { icon: "px-avatar-square" },
         "/System": { icon: "px-cpu" },
         "/Studio": { icon: "px-image" },

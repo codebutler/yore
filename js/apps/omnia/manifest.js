@@ -1,7 +1,7 @@
 export const manifest = {
   label: "Omnia",
   kind: "app",
-  category: "tool",
+  category: "reference",
   icon: "px-book-open",
   description:
     "Omnia — a multimedia reference library: the 1911 Encyclopædia Britannica, Webster's 1913 dictionary, and more, all offline. A time capsule.",

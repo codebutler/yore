@@ -123,10 +123,95 @@ export function buildFilter(effects, id) {
   return filter;
 }
 
+// Bare geometry element (no paint) for rect/ellipse/path — used for the
+// node itself and for clip/mask copies when stroke alignment isn't centered.
+function geomEl(obj) {
+  if (obj.kind === "rect") {
+    const r = el("rect", { x: obj.x, y: obj.y, width: obj.w, height: obj.h });
+    if (obj.rx) {
+      r.setAttribute("rx", String(obj.rx));
+      r.setAttribute("ry", String(obj.rx));
+    }
+    return r;
+  }
+  if (obj.kind === "ellipse") {
+    return el("ellipse", {
+      cx: obj.x + obj.w / 2,
+      cy: obj.y + obj.h / 2,
+      rx: obj.w / 2,
+      ry: obj.h / 2,
+    });
+  }
+  if (obj.kind === "path") return el("path", { d: pathData(obj) });
+  return null;
+}
+
+function strokeAttrs(node, stroke, width) {
+  node.setAttribute("stroke", stroke.color);
+  node.setAttribute("stroke-width", String(width));
+  if (stroke.cap) node.setAttribute("stroke-linecap", stroke.cap);
+  if (stroke.join) node.setAttribute("stroke-linejoin", stroke.join);
+  if (stroke.dash?.length) node.setAttribute("stroke-dasharray", stroke.dash.join(" "));
+}
+
+// Inside/outside stroke alignment: SVG centers strokes, so split into a fill
+// layer plus a double-width stroke layer that's clipped to the shape
+// (inside) or masked out of its interior (outside).
+function strokeAlignedNode(obj, defs) {
+  const g = el("g", {});
+  const id = obj.id;
+  const fillEl = geomEl(obj);
+  fillEl.setAttribute("fill", fillValue(obj, defs));
+  g.appendChild(fillEl);
+
+  const strokeEl = geomEl(obj);
+  strokeEl.setAttribute("fill", "none");
+  strokeAttrs(strokeEl, obj.stroke, obj.stroke.width * 2);
+  if (obj.stroke.align === "inside") {
+    const clip = el("clipPath", { id: `bf-sclip-${id}` });
+    clip.appendChild(geomEl(obj));
+    defs.appendChild(clip);
+    strokeEl.setAttribute("clip-path", `url(#bf-sclip-${id})`);
+  } else {
+    const b = bbox(obj);
+    const pad = obj.stroke.width + 2;
+    const mask = el("mask", { id: `bf-smask-${id}` });
+    mask.appendChild(
+      el("rect", {
+        x: b.x - pad,
+        y: b.y - pad,
+        width: b.w + 2 * pad,
+        height: b.h + 2 * pad,
+        fill: "white",
+      }),
+    );
+    const black = geomEl(obj);
+    black.setAttribute("fill", "black");
+    mask.appendChild(black);
+    defs.appendChild(mask);
+    strokeEl.setAttribute("mask", `url(#bf-smask-${id})`);
+  }
+  g.appendChild(strokeEl);
+  if (obj.opacity != null && obj.opacity < 1) g.setAttribute("opacity", String(obj.opacity));
+  return g;
+}
+
+function isAlignedStroke(obj) {
+  return (
+    obj.stroke &&
+    obj.stroke.width > 0 &&
+    obj.stroke.align &&
+    obj.stroke.align !== "center" &&
+    (obj.kind === "rect" || obj.kind === "ellipse" || obj.kind === "path")
+  );
+}
+
 /** Build the SVG element for a single object. */
 export function renderObject(obj, defs = null) {
   let node;
-  if (obj.kind === "rect") {
+  if (defs && isAlignedStroke(obj)) {
+    node = strokeAlignedNode(obj, defs);
+  } else if (obj.kind === "rect") {
     node = el("rect", { x: obj.x, y: obj.y, width: obj.w, height: obj.h });
     if (obj.rx) {
       node.setAttribute("rx", String(obj.rx));

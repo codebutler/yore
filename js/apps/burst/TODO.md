@@ -36,7 +36,7 @@ original phase plan.
 - [x] **Canvas background & size controls** — Document section in the panel (shown when nothing is selected) sets width / height / background.
 - [x] **Rotation handle** — rotate via a knob on the selection box (15° steps with snap/Shift) or the Properties "Rotation" field; render applies an SVG `rotate()` transform.
 - [x] **Multiple layers** — add/delete layers (+ / trash in the Layers header); new objects land on the active layer; hidden layers drop from the canvas + exports.
-- [ ] **Nudge stroke alignment** — `Stroke.align` (center/inside/outside) is in the model but render treats all as center.
+- [x] **Stroke inside/outside alignment** — center/inside/outside via the Stroke "Align" select; rendered with a split fill + clipped (inside) / masked (outside) double-width stroke.
 
 ## Notes
 

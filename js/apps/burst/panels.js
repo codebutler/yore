@@ -371,6 +371,20 @@ export function createPanels(root, cb) {
     );
     propsEl.appendChild(
       row(
+        "Align",
+        select(
+          [
+            { value: "center", label: "Center" },
+            { value: "inside", label: "Inside" },
+            { value: "outside", label: "Outside" },
+          ],
+          obj.stroke.align || "center",
+          (v) => cb.commit(() => (obj.stroke.align = v)),
+        ),
+      ),
+    );
+    propsEl.appendChild(
+      row(
         "Cap",
         select(
           [

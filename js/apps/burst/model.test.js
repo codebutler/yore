@@ -166,6 +166,18 @@ test("createPath derives its bbox from points and moves/scales them", () => {
   expect(p.points[1]).toEqual({ x: 55, y: 95 });
 });
 
+test("path bézier handles move + scale with the path", () => {
+  const doc = newDoc();
+  const p = createPath(doc, [
+    { x: 0, y: 0, h2: [10, 0] },
+    { x: 20, y: 0, h1: [10, 0] },
+  ]);
+  expect(p.points[0].h2).toEqual([10, 0]);
+  moveObj(p, 5, 5);
+  expect(p.points[0].h2).toEqual([15, 5]);
+  expect(p.points[1].h1).toEqual([15, 5]);
+});
+
 test("createText carries text + font defaults", () => {
   const doc = newDoc();
   const t = createText(doc, 5, 5, "hi", 24);

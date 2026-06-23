@@ -61,7 +61,7 @@ import {
   addStyle,
 } from "./model.js";
 import { serialize, parse } from "./serialize.js";
-import { renderDoc, drawSelection } from "./render.js";
+import { renderDoc, drawSelection, pathData } from "./render.js";
 import { createPanels } from "./panels.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -469,16 +469,42 @@ function drawPenPreview(entry) {
   overlay.setAttribute("viewBox", `0 0 ${doc.width} ${doc.height}`);
   const pts = entry.pen.points;
   const frag = document.createDocumentFragment();
+  const line = (x1, y1, x2, y2, color) => {
+    const l = document.createElementNS(SVGNS, "line");
+    l.setAttribute("x1", x1);
+    l.setAttribute("y1", y1);
+    l.setAttribute("x2", x2);
+    l.setAttribute("y2", y2);
+    l.setAttribute("stroke", color);
+    l.setAttribute("stroke-width", "1");
+    return l;
+  };
   if (pts.length) {
+    // Committed segments as cubics (matches the final render), plus a
+    // straight rubber-band to the cursor.
     const path = document.createElementNS(SVGNS, "path");
-    let d = `M ${pts[0].x} ${pts[0].y}`;
-    for (const p of pts.slice(1)) d += ` L ${p.x} ${p.y}`;
-    if (entry.pen.cursor) d += ` L ${entry.pen.cursor.x} ${entry.pen.cursor.y}`;
-    path.setAttribute("d", d);
+    path.setAttribute("d", pathData({ points: pts, closed: false }));
     path.setAttribute("fill", "none");
     path.setAttribute("stroke", "#1e90ff");
     path.setAttribute("stroke-width", "1");
     frag.appendChild(path);
+    const lastPt = pts[pts.length - 1];
+    if (entry.pen.cursor)
+      frag.appendChild(line(lastPt.x, lastPt.y, entry.pen.cursor.x, entry.pen.cursor.y, "#9ec5ff"));
+    // Handle arms for any anchor that has them.
+    for (const p of pts) {
+      if (p.h2) frag.appendChild(line(p.x, p.y, p.h2[0], p.h2[1], "#1e90ff"));
+      if (p.h1) frag.appendChild(line(p.x, p.y, p.h1[0], p.h1[1], "#1e90ff"));
+      for (const h of [p.h1, p.h2]) {
+        if (!h) continue;
+        const c = document.createElementNS(SVGNS, "circle");
+        c.setAttribute("cx", h[0]);
+        c.setAttribute("cy", h[1]);
+        c.setAttribute("r", "3");
+        c.setAttribute("fill", "#1e90ff");
+        frag.appendChild(c);
+      }
+    }
     for (const p of pts) {
       const m = document.createElementNS(SVGNS, "rect");
       m.setAttribute("x", String(p.x - 3));
@@ -581,6 +607,7 @@ function onPointerDown(entry, e) {
   }
 
   if (entry.tool === "pen") {
+    entry.overlay.setPointerCapture(e.pointerId);
     const pt = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
     const pts = entry.pen?.points;
     // Click near the first anchor (≥3 points) closes the path.
@@ -588,8 +615,12 @@ function onPointerDown(entry, e) {
       finishPen(entry, true);
       return;
     }
-    if (!entry.pen) entry.pen = { points: [pt], cursor: pt };
-    else pts.push(pt);
+    const anchor = { x: pt.x, y: pt.y };
+    if (!entry.pen) entry.pen = { points: [anchor], cursor: pt };
+    else pts.push(anchor);
+    // Track this anchor so a drag (before pointerup) pulls out smooth
+    // bézier handles (h2 toward the cursor, h1 mirrored).
+    entry.pen.activeIndex = entry.pen.points.length - 1;
     renderAll(entry);
     return;
   }
@@ -655,6 +686,13 @@ function onPointerMove(entry, e) {
   setCoords(entry, Math.round(p.x), Math.round(p.y));
   if (entry.pen) {
     entry.pen.cursor = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
+    // Dragging after placing an anchor pulls out symmetric bézier handles.
+    const ai = entry.pen.activeIndex;
+    if (ai != null && e.buttons & 1) {
+      const a = entry.pen.points[ai];
+      a.h2 = [p.x, p.y];
+      a.h1 = [2 * a.x - p.x, 2 * a.y - p.y];
+    }
     drawPenPreview(entry);
     return;
   }
@@ -736,6 +774,13 @@ function applyResize(entry, obj, drag, p) {
 }
 
 function onPointerUp(entry, e) {
+  // Pen: finish the current anchor (a drag set its handles; a click didn't).
+  if (entry.pen && entry.pen.activeIndex != null) {
+    entry.pen.activeIndex = null;
+    entry.overlay.releasePointerCapture?.(e.pointerId);
+    drawPenPreview(entry);
+    return;
+  }
   if (!entry.drag) return;
   entry.overlay.releasePointerCapture?.(e.pointerId);
   const drag = entry.drag;

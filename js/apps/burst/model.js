@@ -172,11 +172,18 @@ export function createLine(doc, x1, y1, x2, y2) {
 
 /**
  * Polyline/closed path from a list of {x,y} anchor points (the pen tool).
- * Bézier handles are a later refinement; v1 paths are straight segments.
+ * Each anchor is { x, y, h1?: [x,y], h2?: [x,y] } where h1 is the incoming
+ * control point and h2 the outgoing one (absolute coords). Anchors with no
+ * handles render as straight segments; with handles, as cubic béziers.
  */
 export function createPath(doc, points, closed = false) {
   const obj = base(doc, "path", 0, 0, 0, 0, "Path");
-  obj.points = points.map((p) => ({ x: p.x, y: p.y }));
+  obj.points = points.map((p) => {
+    const a = { x: p.x, y: p.y };
+    if (p.h1) a.h1 = [p.h1[0], p.h1[1]];
+    if (p.h2) a.h2 = [p.h2[0], p.h2[1]];
+    return a;
+  });
   obj.closed = closed;
   if (!closed) obj.fill = null;
   syncPathBox(obj);
@@ -282,6 +289,14 @@ export function moveObj(obj, dx, dy) {
     for (const p of obj.points) {
       p.x += dx;
       p.y += dy;
+      if (p.h1) {
+        p.h1[0] += dx;
+        p.h1[1] += dy;
+      }
+      if (p.h2) {
+        p.h2[0] += dx;
+        p.h2[1] += dy;
+      }
     }
   } else if (obj.kind === "group") {
     for (const c of obj.children) moveObj(c, dx, dy);
@@ -305,9 +320,13 @@ export function setBox(obj, box) {
     const old = bbox(obj);
     const sx = old.w === 0 ? 1 : box.w / old.w;
     const sy = old.h === 0 ? 1 : box.h / old.h;
+    const mapX = (vx) => box.x + (vx - old.x) * sx;
+    const mapY = (vy) => box.y + (vy - old.y) * sy;
     for (const p of obj.points) {
-      p.x = box.x + (p.x - old.x) * sx;
-      p.y = box.y + (p.y - old.y) * sy;
+      p.x = mapX(p.x);
+      p.y = mapY(p.y);
+      if (p.h1) p.h1 = [mapX(p.h1[0]), mapY(p.h1[1])];
+      if (p.h2) p.h2 = [mapX(p.h2[0]), mapY(p.h2[1])];
     }
     syncPathBox(obj);
   } else if (obj.kind === "group") {

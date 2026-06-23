@@ -19,7 +19,8 @@ original phase plan.
 
 ### High value
 
-- [ ] **Bézier pen handles + anchor subselect** — drag curve handles while drawing; subselect tool to edit individual path anchors (add/move/delete points, toggle corner/smooth). Biggest "real vector tool" upgrade.
+- [x] **Bézier pen handles** — click-drag each anchor to pull out symmetric handles; paths render as cubic curves.
+- [ ] **Anchor subselect editing** — a subselect mode to drag existing path anchors/handles, add/delete points, toggle corner/smooth.
 - [ ] **Slices & web export** — define named slice rectangles, export each to PNG; the classic Fireworks slice workflow (lightweight, no HTML-table output).
 
 ### Medium value

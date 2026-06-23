@@ -172,12 +172,24 @@ export function renderObject(obj, defs = null) {
   return node;
 }
 
-/** SVG path `d` for a polyline/closed path. */
+/**
+ * SVG path `d`. Each segment is emitted as a cubic — control points come
+ * from the anchors' handles (h2 of the start, h1 of the end), defaulting to
+ * the anchor itself, so a handle-less segment is a straight line.
+ */
 export function pathData(obj) {
-  if (!obj.points?.length) return "";
-  const [first, ...rest] = obj.points;
-  let d = `M ${first.x} ${first.y}`;
-  for (const p of rest) d += ` L ${p.x} ${p.y}`;
+  const pts = obj.points;
+  if (!pts?.length) return "";
+  let d = `M ${pts[0].x} ${pts[0].y}`;
+  const n = pts.length;
+  const segs = obj.closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    const c1 = a.h2 || [a.x, a.y];
+    const c2 = b.h1 || [b.x, b.y];
+    d += ` C ${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${b.x} ${b.y}`;
+  }
   if (obj.closed) d += " Z";
   return d;
 }

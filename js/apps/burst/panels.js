@@ -120,6 +120,7 @@ export function createPanels(root, cb) {
     if (emptyEl) emptyEl.hidden = true; // the Document section fills the gap
     if (list.length === 0) {
       buildDocSection(doc);
+      buildSlicesSection(doc);
       return;
     }
     if (list.length > 1) {
@@ -245,6 +246,28 @@ export function createPanels(root, cb) {
           ),
         ),
       );
+    }
+  }
+
+  // Slices list (web-export regions) with per-slice export + delete.
+  function buildSlicesSection(doc) {
+    const slices = doc?.slices || [];
+    if (!slices.length) return;
+    propsEl.appendChild(sectionTitle("Slices"));
+    for (const s of slices) {
+      const r = document.createElement("div");
+      r.className = "burst-slice-row";
+      const name = document.createElement("span");
+      name.className = "burst-slice-name";
+      name.textContent = `${s.name} (${s.w}×${s.h})`;
+      const tools = document.createElement("span");
+      tools.className = "burst-fx-tools";
+      tools.append(
+        iconButton("px-download", "Export PNG", () => cb.exportSlice(s)),
+        iconButton("px-close", "Delete slice", () => cb.deleteSlice(s.id)),
+      );
+      r.append(name, tools);
+      propsEl.appendChild(r);
     }
   }
 

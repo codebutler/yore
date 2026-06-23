@@ -45,5 +45,6 @@ export function migrate(doc) {
     doc.nextId = max + 1;
   }
   if (!Array.isArray(doc.styles)) doc.styles = [];
+  if (!Array.isArray(doc.slices)) doc.slices = [];
   return doc;
 }

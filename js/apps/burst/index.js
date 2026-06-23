@@ -57,6 +57,8 @@ import {
   addLayer,
   removeLayer,
   layerIndex,
+  addSlice,
+  removeSlice,
   styleFromObject,
   applyStyle,
   addStyle,
@@ -298,6 +300,13 @@ async function wireBurstWindow(entry) {
     },
     saveStyle: () => saveStyleFromSelection(entry),
     applyStyle: (style) => applyStyleToSelection(entry, style),
+    exportSlice: (slice) => exportSlice(entry, slice),
+    deleteSlice: (id) => {
+      entry.history?.record();
+      removeSlice(entry.doc, id);
+      renderAll(entry);
+      scheduleSave(entry);
+    },
   });
 
   renderAll(entry);
@@ -443,7 +452,7 @@ function renderCanvasOnly(entry) {
     }
   }
   const objs = entry.tool === "select" ? selectedObjs(entry) : [];
-  drawSelection(entry.overlay, entry.doc, objs, entry.marquee, 1);
+  drawSelection(entry.overlay, entry.doc, objs, entry.marquee, 1, entry.doc.slices);
 }
 
 function saveStyleFromSelection(entry) {
@@ -459,6 +468,25 @@ function saveStyleFromSelection(entry) {
       scheduleSave(entry);
     },
   );
+}
+
+// Export one slice region to a PNG (2×) the user picks a path for.
+async function exportSlice(entry, slice) {
+  const target = await pickPath({
+    mode: "save",
+    defaultName: `${slice.name}.png`,
+    startPath: "/Home/Documents",
+    title: `Export ${slice.name}`,
+    okLabel: "Export",
+  });
+  if (!target) return;
+  try {
+    const { toPNGRegion } = await import("./export.js");
+    const body = await toPNGRegion(entry.doc, slice, 2);
+    await vfsWrite(target, { type: "image", creator: "burst", body });
+  } catch (err) {
+    console.error("[burst] slice export failed:", err);
+  }
 }
 
 function applyStyleToSelection(entry, style) {
@@ -636,6 +664,12 @@ function onPointerDown(entry, e) {
     return;
   }
 
+  if (entry.tool === "slice") {
+    entry.overlay.setPointerCapture(e.pointerId);
+    entry.drag = { mode: "slice", originX: snapPx(p.x), originY: snapPx(p.y), rect: null };
+    return;
+  }
+
   if (entry.tool === "pen") {
     entry.overlay.setPointerCapture(e.pointerId);
     const pt = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
@@ -728,6 +762,14 @@ function onPointerMove(entry, e) {
   }
   const drag = entry.drag;
   if (!drag) return;
+
+  // Slice rubber-band: reuse the marquee rect for the live preview.
+  if (drag.mode === "slice") {
+    drag.rect = normalizeBox(drag.originX, drag.originY, snapPx(p.x), snapPx(p.y));
+    entry.marquee = drag.rect;
+    renderCanvasOnly(entry);
+    return;
+  }
 
   // Marquee rubber-band: live-update the rect + the provisional selection.
   if (drag.mode === "marquee") {
@@ -844,6 +886,19 @@ function onPointerUp(entry, e) {
   // Marquee ends → commit the provisional selection and clear the rect.
   if (drag.mode === "marquee") {
     entry.marquee = null;
+    renderAll(entry);
+    return;
+  }
+
+  // Slice drag ends → register a slice region (if big enough).
+  if (drag.mode === "slice") {
+    entry.marquee = null;
+    if (drag.rect && drag.rect.w >= MIN_SIZE && drag.rect.h >= MIN_SIZE) {
+      entry.history?.record();
+      addSlice(entry.doc, drag.rect);
+      scheduleSave(entry);
+    }
+    setTool(entry, "select");
     renderAll(entry);
     return;
   }

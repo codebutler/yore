@@ -22,6 +22,39 @@ export function toSVGString(doc) {
  * Draws the serialized SVG through an <img> onto a canvas — the standard
  * SVG→raster path, fully client-side.
  */
+/**
+ * Rasterize a sub-region (a slice rect) of the document to a PNG data: URL.
+ * Renders the full document once, then crops to the region at `scale`.
+ */
+export function toPNGRegion(doc, rect, scale = 1) {
+  const svg = toSVGString(doc);
+  const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(rect.w * scale));
+        canvas.height = Math.max(1, Math.round(rect.h * scale));
+        const ctx = canvas.getContext("2d");
+        // Source rect (in the 1× SVG) → destination canvas (scaled).
+        ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/png"));
+      } catch (e) {
+        reject(e);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = (e) => {
+      URL.revokeObjectURL(url);
+      reject(e);
+    };
+    img.src = url;
+  });
+}
+
 export function toPNG(doc, scale = 1) {
   const svg = toSVGString(doc);
   const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });

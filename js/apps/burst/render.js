@@ -327,12 +327,37 @@ export function drawPathEdit(overlay, doc, path, zoom = 1) {
  * `marquee` is an optional {x,y,w,h} rubber-band rectangle. `zoom` keeps
  * handle/line sizes constant on screen.
  */
-export function drawSelection(overlay, doc, objs, marquee = null, zoom = 1) {
+export function drawSelection(overlay, doc, objs, marquee = null, zoom = 1, slices = null) {
   overlay.setAttribute("width", String(doc.width));
   overlay.setAttribute("height", String(doc.height));
   overlay.setAttribute("viewBox", `0 0 ${doc.width} ${doc.height}`);
   const list = Array.isArray(objs) ? objs : objs ? [objs] : [];
   const frag = document.createDocumentFragment();
+
+  // Slice guides (web-export regions) sit under the selection chrome.
+  for (const s of slices || []) {
+    frag.appendChild(
+      el("rect", {
+        x: s.x,
+        y: s.y,
+        width: s.w,
+        height: s.h,
+        fill: "rgb(120 180 90 / 0.08)",
+        stroke: "#5a9e3a",
+        "stroke-width": 1 / zoom,
+        "stroke-dasharray": `${4 / zoom} ${3 / zoom}`,
+      }),
+    );
+    const label = el("text", {
+      x: s.x + 3 / zoom,
+      y: s.y + 12 / zoom,
+      "font-family": "VT323, monospace",
+      "font-size": 12 / zoom,
+      fill: "#3f7a26",
+    });
+    label.textContent = s.name;
+    frag.appendChild(label);
+  }
 
   if (list.length === 1) {
     const obj = list[0];

@@ -28,6 +28,8 @@ import {
   addLayer,
   removeLayer,
   moveLayer,
+  addSlice,
+  removeSlice,
   boxesIntersect,
   objectsInRect,
   alignObjects,
@@ -336,6 +338,16 @@ test("layers: add / move / remove (never the last)", () => {
   expect(removeLayer(doc, l2.id)).toBe(true);
   expect(doc.layers).toHaveLength(1);
   expect(removeLayer(doc, doc.layers[0].id)).toBe(false); // can't remove last
+});
+
+test("slices: add (rounded) + remove", () => {
+  const doc = newDoc();
+  const s = addSlice(doc, { x: 1.4, y: 2.6, w: 10.2, h: 20.8 }, "Hero");
+  expect(s.name).toBe("Hero");
+  expect([s.x, s.y, s.w, s.h]).toEqual([1, 3, 10, 21]);
+  expect(doc.slices).toHaveLength(1);
+  expect(removeSlice(doc, s.id)).toBe(true);
+  expect(doc.slices).toHaveLength(0);
 });
 
 test("reorder moves an object within its layer", () => {

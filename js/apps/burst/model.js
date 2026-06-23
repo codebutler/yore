@@ -25,8 +25,36 @@ export function newDoc(w = DEFAULT_WIDTH, h = DEFAULT_HEIGHT) {
     bg: "#ffffff",
     layers: [{ id: 1, name: "Layer 1", visible: true, locked: false, objects: [] }],
     styles: [],
+    slices: [], // named export regions (web-graphics slices)
     nextId: 2, // ids 1.. ; layer took 1
   };
+}
+
+// ── Slices ────────────────────────────────────────────────────────────
+// Named export rectangles (Fireworks slices). They are NOT part of the
+// rendered document — they're guides + per-region PNG export targets.
+
+export function addSlice(doc, rect, name) {
+  if (!Array.isArray(doc.slices)) doc.slices = [];
+  const id = allocId(doc);
+  const slice = {
+    id,
+    name: name || `Slice ${doc.slices.length + 1}`,
+    x: Math.round(rect.x),
+    y: Math.round(rect.y),
+    w: Math.round(rect.w),
+    h: Math.round(rect.h),
+  };
+  doc.slices.push(slice);
+  return slice;
+}
+
+export function removeSlice(doc, sliceId) {
+  if (!Array.isArray(doc.slices)) return false;
+  const i = doc.slices.findIndex((s) => s.id === sliceId);
+  if (i < 0) return false;
+  doc.slices.splice(i, 1);
+  return true;
 }
 
 /** Allocate and reserve the next monotonic object id, mutating `doc`. */

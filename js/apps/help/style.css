@@ -35,6 +35,15 @@
   font-size: 16px;
   letter-spacing: 0.06em;
 }
+.help-banner-section {
+  font-size: 14px;
+  opacity: 0.85;
+}
+.help-banner-section:not(:empty)::before {
+  content: "›";
+  margin: 0 8px;
+  opacity: 0.6;
+}
 
 .help-toolbar {
   flex: 0 0 auto;

@@ -153,6 +153,13 @@ export function renderObject(obj, defs = null) {
     if (obj.opacity != null && obj.opacity < 1) node.setAttribute("opacity", String(obj.opacity));
   } else if (obj.kind === "text") {
     node = renderText(obj);
+  } else if (obj.kind === "group") {
+    node = el("g", {});
+    for (const child of obj.children || []) {
+      const c = renderObject(child, defs);
+      if (c) node.appendChild(c);
+    }
+    if (obj.opacity != null && obj.opacity < 1) node.setAttribute("opacity", String(obj.opacity));
   } else {
     return null;
   }

@@ -74,6 +74,9 @@ export function bbox(obj) {
     }
     return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
   }
+  if (obj.kind === "group" && obj.children?.length) {
+    return unionBox(obj.children) || { x: obj.x, y: obj.y, w: 0, h: 0 };
+  }
   return { x: obj.x, y: obj.y, w: obj.w, h: obj.h };
 }
 
@@ -280,6 +283,8 @@ export function moveObj(obj, dx, dy) {
       p.x += dx;
       p.y += dy;
     }
+  } else if (obj.kind === "group") {
+    for (const c of obj.children) moveObj(c, dx, dy);
   }
 }
 
@@ -305,6 +310,20 @@ export function setBox(obj, box) {
       p.y = box.y + (p.y - old.y) * sy;
     }
     syncPathBox(obj);
+  } else if (obj.kind === "group") {
+    const old = bbox(obj);
+    const sx = old.w === 0 ? 1 : box.w / old.w;
+    const sy = old.h === 0 ? 1 : box.h / old.h;
+    for (const c of obj.children) {
+      const cb = bbox(c);
+      setBox(c, {
+        x: box.x + (cb.x - old.x) * sx,
+        y: box.y + (cb.y - old.y) * sy,
+        w: cb.w * sx,
+        h: cb.h * sy,
+      });
+    }
+    syncGroupBox(obj);
   } else {
     obj.x = box.x;
     obj.y = box.y;
@@ -330,6 +349,68 @@ export function reorder(doc, id, where) {
 /** Snap a box's position + size to the integer pixel grid. */
 export function snapBox(box) {
   return { x: snapPx(box.x), y: snapPx(box.y), w: snapPx(box.w), h: snapPx(box.h) };
+}
+
+// ── Grouping ──────────────────────────────────────────────────────────
+// Groups nest their children (stored in absolute document coords); the
+// group's box is the union of its children. Subselect (editing a child
+// inside a group) is a later refinement — for now a group moves/resizes as
+// one unit.
+
+export function syncGroupBox(obj) {
+  const b = unionBox(obj.children) || { x: 0, y: 0, w: 0, h: 0 };
+  obj.x = b.x;
+  obj.y = b.y;
+  obj.w = b.w;
+  obj.h = b.h;
+}
+
+/**
+ * Group several top-level objects (all in one layer) into a GroupObj that
+ * replaces them at the position of the front-most member. Returns the new
+ * group, or null if the objects span layers / there are fewer than two.
+ */
+export function groupObjects(doc, objs) {
+  if (objs.length < 2) return null;
+  const ids = new Set(objs.map((o) => o.id));
+  for (const layer of doc.layers) {
+    const ordered = layer.objects.filter((o) => ids.has(o.id));
+    if (ordered.length !== objs.length) continue; // must all live in this layer
+    const insertAt = layer.objects.findIndex((o) => ids.has(o.id));
+    layer.objects = layer.objects.filter((o) => !ids.has(o.id));
+    const group = {
+      id: allocId(doc),
+      kind: "group",
+      name: "Group",
+      x: 0,
+      y: 0,
+      w: 0,
+      h: 0,
+      rotation: 0,
+      opacity: 1,
+      fill: null,
+      stroke: null,
+      effects: [],
+      children: ordered,
+    };
+    syncGroupBox(group);
+    layer.objects.splice(insertAt, 0, group);
+    return group;
+  }
+  return null;
+}
+
+/** Dissolve a group, splicing its children back in place. Returns child ids. */
+export function ungroupObject(doc, groupId) {
+  for (const layer of doc.layers) {
+    const i = layer.objects.findIndex((o) => o.id === groupId && o.kind === "group");
+    if (i >= 0) {
+      const group = layer.objects[i];
+      layer.objects.splice(i, 1, ...group.children);
+      return group.children.map((c) => c.id);
+    }
+  }
+  return [];
 }
 
 /**

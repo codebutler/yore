@@ -51,6 +51,8 @@ import {
   reorder,
   snapBox,
   snapPx,
+  groupObjects,
+  ungroupObject,
   styleFromObject,
   applyStyle,
   addStyle,
@@ -918,6 +920,27 @@ function reorderSelection(entry, where) {
   scheduleSave(entry);
 }
 
+function groupSelection(entry) {
+  const objs = selectedObjs(entry);
+  if (objs.length < 2) return;
+  entry.history?.record();
+  const group = groupObjects(entry.doc, objs);
+  if (!group) return; // nothing grouped (e.g. objects span layers)
+  selOnly(entry, group.id);
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+function ungroupSelection(entry) {
+  const groups = selectedObjs(entry).filter((o) => o.kind === "group");
+  if (!groups.length) return;
+  entry.history?.record();
+  const childIds = [];
+  for (const g of groups) childIds.push(...ungroupObject(entry.doc, g.id));
+  setSelection(entry, childIds);
+  scheduleSave(entry);
+}
+
 function onKey(entry, e) {
   if (isTextInput(e)) return false;
   if (e.metaKey || e.ctrlKey) {
@@ -939,6 +962,11 @@ function onKey(entry, e) {
         for (const o of layer.objects) ids.push(o.id);
       }
       setSelection(entry, ids);
+      return true;
+    }
+    if (k === "g") {
+      if (e.shiftKey) ungroupSelection(entry);
+      else groupSelection(entry);
       return true;
     }
     return false;

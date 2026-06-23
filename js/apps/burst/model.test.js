@@ -23,6 +23,8 @@ import {
   applyStyle,
   addStyle,
   alignInDoc,
+  groupObjects,
+  ungroupObject,
   boxesIntersect,
   objectsInRect,
   alignObjects,
@@ -272,6 +274,41 @@ test("distributeObjects equalizes horizontal gaps", () => {
   // outermost untouched
   expect(bbox(a).x).toBe(0);
   expect(bbox(c).x).toBe(100);
+});
+
+test("group / ungroup wraps and unwraps objects, box is the union", () => {
+  const doc = newDoc();
+  const a = addObject(doc, createRect(doc, 0, 0, 20, 20));
+  const b = addObject(doc, createRect(doc, 40, 30, 20, 20));
+  const g = groupObjects(doc, [a, b]);
+  expect(g.kind).toBe("group");
+  expect(bbox(g)).toEqual({ x: 0, y: 0, w: 60, h: 50 });
+  // The group replaced its members at the top level.
+  expect(doc.layers[0].objects).toEqual([g]);
+  // Moving the group moves the children (absolute coords).
+  moveObj(g, 10, 5);
+  expect(a.x).toBe(10);
+  expect(b.y).toBe(35);
+  // Ungroup restores the children in place.
+  const ids = ungroupObject(doc, g.id);
+  expect(ids).toEqual([a.id, b.id]);
+  expect(doc.layers[0].objects).toEqual([a, b]);
+});
+
+test("groupObjects refuses fewer than two objects", () => {
+  const doc = newDoc();
+  const a = addObject(doc, createRect(doc, 0, 0, 10, 10));
+  expect(groupObjects(doc, [a])).toBeNull();
+});
+
+test("setBox scales a group's children proportionally", () => {
+  const doc = newDoc();
+  const a = addObject(doc, createRect(doc, 0, 0, 20, 20));
+  const b = addObject(doc, createRect(doc, 20, 0, 20, 20));
+  const g = groupObjects(doc, [a, b]); // box 0,0,40,20
+  setBox(g, { x: 0, y: 0, w: 80, h: 20 }); // double width
+  expect(b.x).toBe(40);
+  expect(b.w).toBe(40);
 });
 
 test("reorder moves an object within its layer", () => {

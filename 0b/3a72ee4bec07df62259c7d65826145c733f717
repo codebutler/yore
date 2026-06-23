@@ -1,0 +1,23 @@
+scripts/build-sample-iso-package.test.js
+  s_1ca52140da503a::t_1586f8ddac673a 1-16
+scripts/build-sample-iso-package.mjs
+  s_1ca52140da503a::t_fad5e4093f4069 1-28
+js/packages/registry.js
+  s_1ca52140da503a::t_a5c5f85b0dbc03 30-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.11",
+  "base_commit_sha": "0b3a72ee4bec07df62259c7d65826145c733f717",
+  "prompts": {},
+  "sessions": {
+    "s_1ca52140da503a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e819025-62e8-48b0-9093-b6a923fad08c",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -11,6 +11,7 @@
 // shared module and commit the regenerated JSON. The script is deterministic
 // (sorted) so re-running on a clean tree produces no diff.
 
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -99,5 +100,8 @@ const groups = dirs.map((dir) => ({
 
 const json = JSON.stringify({ groups }, null, 2) + "\n";
 writeFileSync(OUT, json);
+// Match the repo's oxfmt formatting so `format:check` stays green (oxfmt
+// reflows JSON arrays to fit the line width, which raw JSON.stringify won't).
+execFileSync("bunx", ["oxfmt", "--write", relative(ROOT, OUT)], { cwd: ROOT, stdio: "ignore" });
 const count = groups.reduce((n, g) => n + g.modules.length, 0);
 console.log(`Wrote ${relative(ROOT, OUT)} — ${count} modules across ${groups.length} groups.`);

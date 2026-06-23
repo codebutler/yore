@@ -13,5 +13,6 @@ export const manifest = {
   keywords: ["tic-80", "tic80", "fantasy", "console", "cartridge", "lua", "game", "retro"],
   // .tic cartridges auto-route here (loaded + run in the console).
   openExts: ["tic"],
+  help: "js/apps/tic80/help.md",
   module: () => import("./index.js"),
 };

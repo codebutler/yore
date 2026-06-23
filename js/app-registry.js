@@ -90,6 +90,11 @@
 //                 app exports one, otherwise the dispatcher just
 //                 launches the app.
 //   fileIcon    — file-glyph override (otherwise composed from icon).
+//   help        — relative path to a markdown help page for this app
+//                 (e.g. 'js/apps/calc/help.md'). The Help app lists every
+//                 app that declares one under its "Applications" section
+//                 and renders the file; other apps can deep-link to it via
+//                 loadAppModule('help').then(m => m.show({ app: '<id>' })).
 
 // ── Lazy app windows ─────────────────────────────────────────────────
 import { manifest as surfManifest } from "./apps/surf/manifest.js";
@@ -143,6 +148,7 @@ import { manifest as tic80Manifest } from "./apps/tic80/manifest.js";
 import { manifest as tuxracerManifest } from "./apps/tuxracer/manifest.js";
 import { manifest as wasm4Manifest } from "./apps/wasm4/manifest.js";
 import { manifest as machinesManifest } from "./apps/machines/manifest.js";
+import { manifest as helpManifest } from "./apps/help/manifest.js";
 
 // ── Games (wallpaper twin + windowed twin live in the same dir) ──────
 import {
@@ -201,6 +207,7 @@ export const APPS = {
   flick: flickManifest,
   viewer: viewerManifest,
   calc: calcManifest,
+  help: helpManifest,
   atlas: atlasManifest,
   stickies: stickiesManifest,
   text: textManifest,

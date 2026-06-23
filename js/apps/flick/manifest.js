@@ -7,5 +7,6 @@ export const manifest = {
   description: "Video player.",
   keywords: ["video", "movie", "player", "film", "mp4", "quicktime", "vlc"],
   opens: ["movie"],
+  help: "js/apps/flick/help.md",
   module: () => import("./index.js"),
 };

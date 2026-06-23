@@ -1,0 +1,64 @@
+import { expect, test } from "bun:test";
+import {
+  appIndexMarkdown,
+  appsWithHelp,
+  listedApps,
+  scriptingRefMarkdown,
+  welcomeMarkdown,
+} from "./content.js";
+
+const FIXTURE = {
+  calc: {
+    label: "Calc",
+    kind: "app",
+    category: "tool",
+    description: "Calculator.",
+    help: "js/apps/calc/help.md",
+    verbs: {
+      press: { description: "Press a key.", args: { key: { type: "string" } } },
+      display: { description: "Read the display.", args: {}, returns: { type: "string" } },
+    },
+  },
+  snake: { label: "Snake", kind: "game", description: "Eat the apples." },
+  internals: { label: "Internals", kind: "app", category: "shell", description: "Hidden." },
+  matrix: { label: "Matrix", kind: "wallpaper", description: "Rain." },
+  droplet: { label: "Droplet", kind: "app", _dynamic: true, description: "Runtime." },
+};
+
+test("listedApps keeps windowed apps + games, drops shell/wallpaper/dynamic", () => {
+  const ids = listedApps(FIXTURE).map((a) => a.id);
+  expect(ids).toEqual(["calc", "snake"]); // sorted by label, shell/wallpaper/dynamic gone
+});
+
+test("appsWithHelp returns only apps declaring a help path", () => {
+  const ids = appsWithHelp(FIXTURE).map((a) => a.id);
+  expect(ids).toEqual(["calc"]);
+});
+
+test("appIndexMarkdown lists each app with its kind and description", () => {
+  const md = appIndexMarkdown(FIXTURE);
+  expect(md).toContain("# Application Index");
+  expect(md).toContain("**2**");
+  expect(md).toContain("| Calc | App | Calculator. |");
+  expect(md).toContain("| Snake | Game | Eat the apples. |");
+  expect(md).not.toContain("Matrix");
+});
+
+test("scriptingRefMarkdown documents verbs, args and returns", () => {
+  const md = scriptingRefMarkdown(FIXTURE);
+  expect(md).toContain("## Calc `calc`");
+  expect(md).toContain("### `press(key)`");
+  expect(md).toContain("| `key` | string |");
+  expect(md).toContain("Returns: `string`");
+});
+
+test("scriptingRefMarkdown handles a registry with no verbs", () => {
+  expect(scriptingRefMarkdown({ snake: FIXTURE.snake })).toContain("No apps declare");
+});
+
+test("welcomeMarkdown embeds the app count and nav links", () => {
+  const md = welcomeMarkdown(2);
+  expect(md).toContain("all 2 apps");
+  expect(md).toContain("help://app-index");
+  expect(md).toContain("help://scripting-ref");
+});

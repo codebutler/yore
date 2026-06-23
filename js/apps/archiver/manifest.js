@@ -61,6 +61,7 @@ export const manifest = {
   // secondaryOpens ("Open With ▸") list below.
   openExts: ARCHIVE_EXTS.filter((ext) => ext !== "iso"),
   secondaryOpens: [{ type: "file", ext: ARCHIVE_EXTS }],
+  help: "js/apps/archiver/help.md",
   module: () => import("./index.js"),
 };
 

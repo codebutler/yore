@@ -1,0 +1,151 @@
+/* js/apps/beacon/style.css — shadow-scoped (bare selectors). */
+.bc-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.bc-toolbar-spacer {
+  flex: 1 1 auto;
+}
+.bc-body {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 180px 240px 1fr;
+  min-height: 0;
+}
+
+/* Sidebar */
+.bc-sidebar {
+  border-right: 1px solid rgb(var(--c-fg) / 0.15);
+  overflow-y: auto;
+}
+.bc-feed-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bc-unread-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  background: rgb(var(--c-accent) / 0.2);
+  color: rgb(var(--c-accent) / 1);
+  border-radius: 8px;
+  padding: 0 6px;
+  font-size: 0.85em;
+}
+.bc-discover-add {
+  margin-left: auto;
+  width: 14px;
+  height: 14px;
+  opacity: 0.6;
+}
+.bc-online-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 5px;
+  background: rgb(var(--c-accent) / 1);
+  vertical-align: middle;
+}
+.bc-subscribe-btn {
+  margin-left: 4px;
+  padding: 1px 8px;
+  cursor: var(--cursor-pointer);
+}
+
+/* Headline list */
+.bc-list {
+  border-right: 1px solid rgb(var(--c-fg) / 0.15);
+  overflow-y: auto;
+  outline: none;
+}
+.bc-list-empty {
+  padding: 12px;
+  opacity: 0.6;
+}
+.bc-row {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.1);
+  cursor: var(--cursor-pointer);
+}
+.bc-row:hover {
+  background: rgb(var(--c-fg) / 0.06);
+}
+.bc-row.is-selected {
+  background: rgb(var(--c-accent) / 0.16);
+}
+.bc-row-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex: 0 0 auto;
+  background: transparent;
+}
+.bc-row.is-unread .bc-row-dot {
+  background: rgb(var(--c-accent) / 1);
+}
+.bc-row-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.bc-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bc-row.is-unread .bc-row-title {
+  font-weight: bold;
+}
+.bc-row-meta {
+  opacity: 0.55;
+  font-size: 0.9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Reading pane */
+.bc-reader {
+  position: relative;
+  overflow-y: auto;
+  min-width: 0;
+}
+.bc-article {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.bc-article-title {
+  margin: 12px 14px 4px;
+  font-size: 1.4em;
+}
+.bc-article-meta {
+  margin: 0 14px 8px;
+  opacity: 0.6;
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.15);
+  padding-bottom: 8px;
+}
+.bc-article-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+.bc-article-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  border: none;
+  background: var(--bg-window);
+}
+
+:host([mobile]) .bc-body {
+  grid-template-columns: 1fr;
+}
+:host([mobile]) .bc-sidebar,
+:host([mobile]) .bc-reader {
+  display: none;
+}

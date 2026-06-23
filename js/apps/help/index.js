@@ -8,8 +8,11 @@
 //   Developer    — the project's reference docs (README + docs/*.md),
 //                  surfaced at runtime, plus the Application Index and
 //                  Scripting Reference generated from the registry (content.js).
-//   System APIs  — the shared `pc` SDK, each module page generated from its
-//                  own source at view time (api-doc.js).
+//   System APIs  — every shared module in the js/ tree, grouped by directory
+//                  from the committed sdk-index.json (built by
+//                  scripts/build-help-index.mjs). Each page is generated from
+//                  the module's own source at view time (api-doc.js), and
+//                  inline mentions of known APIs are cross-linked.
 //
 // `show({ app })` / `show({ topic })` deep-links into a specific page so
 // other apps can hand off to the right help page via loadAppModule("help").
@@ -29,7 +32,7 @@ import {
   scriptingRefMarkdown,
   welcomeMarkdown,
 } from "./content.js";
-import { moduleApiMarkdown, systemApiIndexMarkdown } from "./api-doc.js";
+import { linkifyInlineCode, moduleApiMarkdown, systemApiIndexMarkdown } from "./api-doc.js";
 
 const APP_ID = "help";
 const TITLE = "Help";
@@ -40,54 +43,24 @@ const ICON_OPEN = "px-book";
 const ICON_CLOSED = "px-notebook";
 const ICON_PAGE = "px-file-text";
 
-// Curated shared SDK modules, grouped. Each page is auto-generated from the
-// module's source (header comment + exported signatures) at view time, so it
-// can't drift from the code. Paths are relative (preview/Pages subpath).
-const SYSTEM_APIS = [
-  {
-    group: "Windows & lifecycle",
-    items: [
-      { title: "Windows (mountWindow)", path: "js/app-mount.js", blurb: "create app windows" },
-      { title: "Window actions", path: "js/window-actions.js", blurb: "show/hide/close/minimize" },
-      { title: "Document windows", path: "js/document-window.js", blurb: "file-backed editors" },
-    ],
-  },
-  {
-    group: "UI primitives",
-    items: [
-      { title: "Dialogs", path: "js/dialog.js", blurb: "alert/confirm/prompt/custom" },
-      { title: "Menus", path: "js/menu.js", blurb: "popup + context menus" },
-      { title: "Notifications", path: "js/notify.js", blurb: "transient toasts" },
-      { title: "Tooltips", path: "js/tooltip.js", blurb: "hover tooltips" },
-      { title: "Tray icons", path: "js/taskbar/tray.js", blurb: "taskbar tray" },
-      { title: "File picker", path: "js/file-picker.js", blurb: "pick a path" },
-      { title: "Icons", path: "js/icon-glyph.js", blurb: "glyph painting" },
-    ],
-  },
-  {
-    group: "Data & events",
-    items: [
-      { title: "Virtual filesystem", path: "js/vfs/index.js", blurb: "read/write user files" },
-      { title: "Event bus", path: "js/bus.js", blurb: "in-process pub/sub" },
-      { title: "Identity", path: "js/identity.js", blurb: "the user's keypair" },
-    ],
-  },
-  {
-    group: "System & networking",
-    items: [
-      { title: "URL schemes", path: "js/url-schemes.js", blurb: "deep links between apps" },
-      { title: "Networking", path: "js/network/index.js", blurb: "go online + P2P" },
-      { title: "Time", path: "js/time.js", blurb: "mockable wall clock" },
-      { title: "Audio", path: "js/audio.js", blurb: "shared AudioContext" },
-    ],
-  },
-];
-
-const SYSAPI_TITLES = new Map(SYSTEM_APIS.flatMap((s) => s.items.map((it) => [it.path, it.title])));
-const SYSAPI_CATALOG = SYSTEM_APIS.map((s) => ({
-  group: s.group,
-  items: s.items.map((it) => ({ title: it.title, value: "sysapi:" + it.path, blurb: it.blurb })),
-}));
+// Common verbs that aren't useful as unique cross-reference targets.
+const LINK_STOPWORDS = new Set([
+  "show",
+  "hide",
+  "create",
+  "start",
+  "stop",
+  "open",
+  "close",
+  "load",
+  "save",
+  "update",
+  "remove",
+  "render",
+  "reset",
+  "init",
+  "mount",
+]);
 
 // Curated developer docs surfaced from the repo's markdown. Paths are
 // relative (previews/Pages serve from a subpath — no leading slash).
@@ -100,44 +73,6 @@ const DEV_DOCS = [
   { value: "doc:docs/dosbox-fs.md", title: "DOSBox Filesystem" },
 ];
 
-// The Contents outline. Branch nodes (with `children`) are non-navigable —
-// clicking expands them; only leaves load a page.
-function buildOutline() {
-  return [
-    { id: "welcome", label: "Welcome", leafIcon: "px-home" },
-    {
-      id: "grp:apps",
-      label: "Applications",
-      children: appsWithHelp(APPS).map((a) => ({ id: "app:" + a.id, label: a.label || a.id })),
-    },
-    {
-      id: "grp:dev",
-      label: "Developer Reference",
-      children: [
-        { id: "app-index", label: "Application Index" },
-        { id: "scripting-ref", label: "Scripting Reference" },
-        {
-          id: "grp:guides",
-          label: "Guides",
-          children: DEV_DOCS.map((d) => ({ id: d.value, label: d.title })),
-        },
-      ],
-    },
-    {
-      id: "grp:sysapi",
-      label: "System APIs",
-      children: [
-        { id: "system-apis", label: "Overview" },
-        ...SYSTEM_APIS.map((g) => ({
-          id: "grp:sysapi:" + g.group,
-          label: g.group,
-          children: g.items.map((it) => ({ id: "sysapi:" + it.path, label: it.title })),
-        })),
-      ],
-    },
-  ];
-}
-
 export function create() {
   /** @type {any} */ let tree = null;
   /** @type {HTMLElement|null} */ let indexList = null;
@@ -145,21 +80,18 @@ export function create() {
   /** @type {HTMLElement|null} */ let locator = null;
   /** @type {Record<string, HTMLButtonElement>} */ const navBtns = {};
 
-  const outline = buildOutline();
-  // Flatten: id → label, child id → parent id, ordered list of leaf topics.
+  // Loaded once from the committed SDK catalog. Derived lookups are rebuilt
+  // alongside it.
+  /** @type {any} */ let sdkIndex = null;
+  const sysapiTitle = new Map(); // path → module title
+  const sysapiGroupOf = new Map(); // path → group object
+  const linkMap = new Map(); // token → help value (cross-reference links)
+
+  let outline = [];
   const labelOf = new Map();
   const parentOf = new Map();
-  const leaves = [];
-  (function walk(/** @type {any[]} */ nodes, /** @type {string|null} */ parent) {
-    for (const n of nodes) {
-      labelOf.set(n.id, n.label);
-      if (parent) parentOf.set(n.id, parent);
-      if (Array.isArray(n.children)) walk(n.children, n.id);
-      else leaves.push(n);
-    }
-  })(outline, null);
+  let leaves = [];
 
-  // Top-level sections open by default so the tree shows its shape.
   const expanded = new Set(["grp:apps", "grp:dev", "grp:sysapi"]);
   const back = [];
   const forward = [];
@@ -171,41 +103,159 @@ export function create() {
     return res.text();
   }
 
-  // Cross-references for a System API page: its sibling modules in the same
-  // group, plus the scripting guide — the MSDN "See Also" web.
+  async function ensureIndex() {
+    if (sdkIndex) return;
+    try {
+      sdkIndex = await (await fetch("js/apps/help/sdk-index.json")).json();
+    } catch {
+      sdkIndex = { groups: [] };
+    }
+    const nameCount = new Map();
+    for (const group of sdkIndex.groups) {
+      for (const mod of group.modules) {
+        sysapiTitle.set(mod.path, mod.title);
+        sysapiGroupOf.set(mod.path, group);
+        for (const name of mod.exports || []) nameCount.set(name, (nameCount.get(name) || 0) + 1);
+      }
+    }
+    for (const group of sdkIndex.groups) {
+      for (const mod of group.modules) {
+        const value = "sysapi:" + mod.path;
+        const base = mod.path.slice(mod.path.lastIndexOf("/") + 1);
+        linkMap.set(base, value); // foo.js
+        linkMap.set(mod.path, value); // js/foo.js
+        for (const name of mod.exports || []) {
+          // Only unambiguous, API-shaped names become links.
+          if (nameCount.get(name) === 1 && name.length >= 4 && !LINK_STOPWORDS.has(name)) {
+            linkMap.set(name, value);
+          }
+        }
+      }
+    }
+  }
+
+  // Cross-references for a System API page: a few sibling modules in the same
+  // directory group, plus the scripting guide — the MSDN "See also" web.
   function sysapiSeeAlso(path) {
-    const group = SYSTEM_APIS.find((g) => g.items.some((it) => it.path === path));
-    const refs = (group?.items || [])
-      .filter((it) => it.path !== path)
-      .map((it) => ({ title: it.title, value: "sysapi:" + it.path }));
+    const group = sysapiGroupOf.get(path);
+    const refs = (group?.modules || [])
+      .filter((m) => m.path !== path)
+      .slice(0, 8)
+      .map((m) => ({ title: m.title, value: "sysapi:" + m.path }));
     refs.push({ title: "Cross-App Scripting", value: "doc:docs/cross-app-scripting.md" });
     return refs;
+  }
+
+  function seeAlsoFooter(refs) {
+    if (!refs.length) return "";
+    return (
+      "\n\n## See also\n\n" + refs.map((r) => `- [${r.title}](help://${r.value})`).join("\n") + "\n"
+    );
   }
 
   // value → Promise<markdown string>
   async function loadMarkdown(value) {
     if (value === "welcome") return welcomeMarkdown(appsWithHelp(APPS).length);
-    if (value === "app-index") return appIndexMarkdown(APPS);
-    if (value === "scripting-ref") return scriptingRefMarkdown(APPS);
-    if (value === "system-apis") return systemApiIndexMarkdown(SYSAPI_CATALOG);
+    if (value === "app-index") {
+      return (
+        appIndexMarkdown(APPS) +
+        seeAlsoFooter([
+          { title: "Scripting Reference", value: "scripting-ref" },
+          { title: "System APIs", value: "system-apis" },
+        ])
+      );
+    }
+    if (value === "scripting-ref") {
+      return (
+        scriptingRefMarkdown(APPS) +
+        seeAlsoFooter([
+          { title: "Cross-App Scripting", value: "doc:docs/cross-app-scripting.md" },
+          { title: "Application Index", value: "app-index" },
+        ])
+      );
+    }
+    if (value === "system-apis") return systemApiIndexMarkdown(sysapiCatalog());
     if (value.startsWith("app:")) {
       const id = value.slice(4);
       const help = APPS[id]?.help;
       if (!help) return `# ${APPS[id]?.label || id}\n\nNo help available for this app yet.`;
-      return fetchText(help);
+      const refs = [{ title: "Application Index", value: "app-index" }];
+      if (APPS[id]?.verbs) refs.unshift({ title: "Scripting Reference", value: "scripting-ref" });
+      return (await fetchText(help)) + seeAlsoFooter(refs);
     }
     if (value.startsWith("doc:")) return fetchText(value.slice(4));
     if (value.startsWith("sysapi:")) {
       const path = value.slice("sysapi:".length);
       const source = await fetchText(path);
       return moduleApiMarkdown({
-        title: SYSAPI_TITLES.get(path) || path,
+        title: sysapiTitle.get(path) || path,
         path,
         source,
         seeAlso: sysapiSeeAlso(path),
       });
     }
     return `# Not found\n\nNo help topic named \`${value}\`.`;
+  }
+
+  function sysapiCatalog() {
+    return (sdkIndex?.groups || []).map((g) => ({
+      group: g.label,
+      items: g.modules.map((m) => ({
+        title: m.title,
+        value: "sysapi:" + m.path,
+        blurb: m.blurb,
+      })),
+    }));
+  }
+
+  // The Contents outline. Branch nodes (with `children`) are non-navigable —
+  // clicking expands them; only leaves load a page.
+  function buildOutline() {
+    outline = [
+      { id: "welcome", label: "Welcome", leafIcon: "px-home" },
+      {
+        id: "grp:apps",
+        label: "Applications",
+        children: appsWithHelp(APPS).map((a) => ({ id: "app:" + a.id, label: a.label || a.id })),
+      },
+      {
+        id: "grp:dev",
+        label: "Developer Reference",
+        children: [
+          { id: "app-index", label: "Application Index" },
+          { id: "scripting-ref", label: "Scripting Reference" },
+          {
+            id: "grp:guides",
+            label: "Guides",
+            children: DEV_DOCS.map((d) => ({ id: d.value, label: d.title })),
+          },
+        ],
+      },
+      {
+        id: "grp:sysapi",
+        label: "System APIs",
+        children: [
+          { id: "system-apis", label: "Overview" },
+          ...(sdkIndex?.groups || []).map((g) => ({
+            id: "grp:sysapi:" + g.id,
+            label: g.label,
+            children: g.modules.map((m) => ({ id: "sysapi:" + m.path, label: m.title })),
+          })),
+        ],
+      },
+    ];
+
+    labelOf.clear();
+    parentOf.clear();
+    leaves = [];
+    (function walk(/** @type {any[]} */ nodes, /** @type {string|null} */ parent) {
+      for (const n of nodes) {
+        labelOf.set(n.id, n.label);
+        if (parent) parentOf.set(n.id, parent);
+        if (Array.isArray(n.children)) walk(n.children, n.id);
+        else leaves.push(n);
+      }
+    })(outline, null);
   }
 
   // Build cb-tree nodes from the outline, choosing the book/page glyph from
@@ -280,7 +330,7 @@ export function create() {
     }
     // Stale-guard: a faster click may have moved on while we awaited.
     if (current !== value || !frame) return;
-    frame.srcdoc = wrapMarkdownHtml(mdToHtml(md));
+    frame.srcdoc = wrapMarkdownHtml(mdToHtml(linkifyInlineCode(md, linkMap)));
   }
 
   // Reflect the active topic in the tree, the Index list, and the locator.
@@ -308,22 +358,23 @@ export function create() {
     renderContent(value);
   }
 
+  function replay(value) {
+    current = value;
+    syncSelection(value);
+    updateNav();
+    renderContent(value);
+  }
+
   function goBack() {
     if (!back.length) return;
     forward.push(current);
-    current = back.pop();
-    syncSelection(current);
-    updateNav();
-    renderContent(current);
+    replay(back.pop());
   }
 
   function goForward() {
     if (!forward.length) return;
     back.push(current);
-    current = forward.pop();
-    syncSelection(current);
-    updateNav();
-    renderContent(current);
+    replay(forward.pop());
   }
 
   // help:// links inside the rendered page route back into the tree; http(s)
@@ -394,6 +445,8 @@ export function create() {
   }
 
   async function show(opts) {
+    await ensureIndex();
+    buildOutline();
     const win = await mountWindow({
       app: APP_ID,
       title: TITLE,

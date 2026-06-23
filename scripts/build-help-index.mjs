@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+// Generates js/apps/help/sdk-index.json — the catalog the Help app's
+// "System APIs" section reads to build its Contents tree. Walks the shared
+// js/ tree (everything an app can import), excluding app internals
+// (js/apps/**), tests, and vendored code, and records each module's path,
+// title, one-line blurb, and exported names (used for cross-reference
+// linkifying in the Help app).
+//
+// No build step runs in CI, so this is committed like the icon manifest:
+// run `node scripts/build-help-index.mjs` after adding/removing/retitling a
+// shared module and commit the regenerated JSON. The script is deterministic
+// (sorted) so re-running on a clean tree produces no diff.
+
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { extractExports, extractHeader } from "../js/apps/help/api-doc.js";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const JS_DIR = join(ROOT, "js");
+const OUT = join(JS_DIR, "apps/help/sdk-index.json");
+
+// Friendly section labels + display order for known directories. Anything
+// not listed falls back to its path and sorts alphabetically after these.
+const GROUP_LABELS = {
+  js: "Core",
+  "js/components": "UI components",
+  "js/vfs": "Filesystem (VFS)",
+  "js/taskbar": "Taskbar & tray",
+  "js/desktop": "Desktop",
+  "js/window-manager": "Window manager",
+  "js/network": "Networking",
+  "js/collab": "Collaboration",
+  "js/scripting": "Scripting",
+  "js/mail": "Mail service",
+  "js/pager": "Pager service",
+  "js/chirp": "Chirp service",
+  "js/card-engine": "Card engine",
+  "js/lib": "App-shape frames",
+  "js/shell": "Shell",
+  "js/kernel": "Linux kernel",
+  "js/tty": "TTY",
+  "js/net-web": "Net: web",
+  "js/net-fs": "Net: filesystem",
+  "js/vnet": "Virtual network",
+  "js/wren": "Wren scripting",
+  "js/wasm-worker": "WASM worker",
+  "js/wasm-fs": "WASM filesystem",
+  "js/linux": "Linux runtime",
+};
+const GROUP_ORDER = Object.keys(GROUP_LABELS);
+
+function walk(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    const rel = relative(ROOT, full);
+    if (rel.startsWith("js/apps") || rel.includes("vendor")) continue;
+    if (statSync(full).isDirectory()) walk(full, out);
+    else if (name.endsWith(".js") && !name.endsWith(".test.js")) out.push(rel);
+  }
+  return out;
+}
+
+// First sentence of the module header, with a leading "filename — " / ":"
+// prefix stripped, collapsed to one line and trimmed to a blurb length.
+function blurbFor(path, source) {
+  const header = extractHeader(source).replace(/\s+/g, " ").trim();
+  if (!header) return "";
+  let text = header.split(/(?<=[.!?])\s/)[0];
+  text = text.replace(/^[\w./-]+\.js\s*[—:-]\s*/, "");
+  return text.length > 120 ? text.slice(0, 117) + "…" : text;
+}
+
+const files = walk(JS_DIR).sort();
+/** @type {Map<string, any[]>} */
+const byDir = new Map();
+for (const path of files) {
+  const source = readFileSync(join(ROOT, path), "utf8");
+  if (!/^export\s/m.test(source)) continue; // skip side-effect-only modules
+  const dir = path.includes("/", 3) ? path.slice(0, path.lastIndexOf("/")) : "js";
+  const title = path.slice(path.lastIndexOf("/") + 1).replace(/\.js$/, "");
+  const exports = extractExports(source).map((e) => e.name);
+  if (!byDir.has(dir)) byDir.set(dir, []);
+  byDir.get(dir).push({ path, title, blurb: blurbFor(path, source), exports });
+}
+
+const dirs = [...byDir.keys()].sort((a, b) => {
+  const ia = GROUP_ORDER.indexOf(a);
+  const ib = GROUP_ORDER.indexOf(b);
+  if (ia !== -1 || ib !== -1) return (ia === -1 ? 1e9 : ia) - (ib === -1 ? 1e9 : ib);
+  return a.localeCompare(b);
+});
+
+const groups = dirs.map((dir) => ({
+  id: dir,
+  label: GROUP_LABELS[dir] || dir,
+  modules: byDir.get(dir).sort((a, b) => a.title.localeCompare(b.title)),
+}));
+
+const json = JSON.stringify({ groups }, null, 2) + "\n";
+writeFileSync(OUT, json);
+const count = groups.reduce((n, g) => n + g.modules.length, 0);
+console.log(`Wrote ${relative(ROOT, OUT)} — ${count} modules across ${groups.length} groups.`);

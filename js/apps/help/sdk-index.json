@@ -1,0 +1,2524 @@
+{
+  "groups": [
+    {
+      "id": "js",
+      "label": "Core",
+      "modules": [
+        {
+          "path": "js/activity.js",
+          "title": "activity",
+          "blurb": "Local \"what is this user doing right now\" broker.",
+          "exports": [
+            "TOPIC_ACTIVITY",
+            "activityProp",
+            "setMusic",
+            "clearMusic",
+            "getActivity"
+          ]
+        },
+        {
+          "path": "js/address-book.js",
+          "title": "address-book",
+          "blurb": "Address Book — canonical \"people directory\" data layer.",
+          "exports": [
+            "TOPIC_ADDRESS_BOOK_CHANGED",
+            "load",
+            "save",
+            "upsert",
+            "remove",
+            "getAll",
+            "findById",
+            "findByBuddiesPubkey",
+            "findByMailPubkey"
+          ]
+        },
+        {
+          "path": "js/app-mount.js",
+          "title": "app-mount",
+          "blurb": "mountWindow(manifest) — creates a <cb-window> from JS and inserts it into the desktop.",
+          "exports": [
+            "getInstanceWindow",
+            "getSingletonWindow",
+            "clearInstanceCache",
+            "getAllInstanceWindows",
+            "mountWindow",
+            "setWindowIcon"
+          ]
+        },
+        {
+          "path": "js/app-registry.js",
+          "title": "app-registry",
+          "blurb": "Roster of everything launchable — every Start menu entry, every desktop alias, every wallpaper.",
+          "exports": [
+            "APPS",
+            "registerDynamicApp",
+            "unregisterDynamicApp",
+            "TOPIC_PROCESSES_CHANGED",
+            "TOPIC_SERVICES_CHANGED",
+            "getProc",
+            "registerWindow",
+            "unregisterWindow",
+            "appWindows",
+            "registerTrayIcon",
+            "unregisterTrayIcon",
+            "quitApp",
+            "maybeQuit",
+            "killApp",
+            "listRunningProcesses",
+            "registerService",
+            "listActiveServices",
+            "notifyServicesChanged",
+            "loadAppModule",
+            "openApp",
+            "toggleAppVisibility",
+            "isAppActive",
+            "startApp",
+            "stopApp",
+            "currentVisualId",
+            "isGameActive",
+            "eligibleSaverIds",
+            "appsByKind",
+            "appsByCategory",
+            "appPath",
+            "creatableFiles",
+            "iconForType"
+          ]
+        },
+        {
+          "path": "js/app-state.js",
+          "title": "app-state",
+          "blurb": "Type-safe wrapper around localStorage.",
+          "exports": [
+            "storage"
+          ]
+        },
+        {
+          "path": "js/app-styles.js",
+          "title": "app-styles",
+          "blurb": "Shared stylesheet bundle adopted into every isolated app's shadow root.",
+          "exports": [
+            "appBaseSheets",
+            "resolveAppSheets"
+          ]
+        },
+        {
+          "path": "js/audio.js",
+          "title": "audio",
+          "blurb": "Web Audio plumbing: a single AudioContext, a master gain that backends route into, and two analyser nodes the visuali…",
+          "exports": [
+            "TOPIC_AUDIO",
+            "audioProp",
+            "getAudioCtx",
+            "getMasterGain",
+            "getAnalyserFFT",
+            "getAnalyserWave",
+            "getMasterVolume",
+            "isMuted",
+            "setMasterVolume",
+            "setMuted",
+            "ensureAudio",
+            "beep",
+            "loadScript",
+            "loadWorkletModule"
+          ]
+        },
+        {
+          "path": "js/boot-session.js",
+          "title": "boot-session",
+          "blurb": "Boot session: the full-screen curtain shown during boot, plus the mobile-resolution warning and the Win2000-style log…",
+          "exports": [
+            "mountBootCurtain",
+            "showLogin",
+            "showLogOffDialog",
+            "runBootSession"
+          ]
+        },
+        {
+          "path": "js/bus.js",
+          "title": "bus",
+          "blurb": "Single in-process event bus.",
+          "exports": [
+            "on",
+            "emit",
+            "property",
+            "onAny",
+            "snapshotProperties",
+            "debug"
+          ]
+        },
+        {
+          "path": "js/canvas-grid.js",
+          "title": "canvas-grid",
+          "blurb": "Background canvas: blueprint grid lines and the registered-layer hook used by wallpapers (Matrix, Sonar, the Crosshai…",
+          "exports": [
+            "registerLayer",
+            "enterSaverMode",
+            "exitSaverMode",
+            "isSaverMode"
+          ]
+        },
+        {
+          "path": "js/clipart.js",
+          "title": "clipart",
+          "blurb": "Clipart — picker dialog for inserting bundled SVG clipart.",
+          "exports": [
+            "openClipartPicker"
+          ]
+        },
+        {
+          "path": "js/clipboard.js",
+          "title": "clipboard",
+          "blurb": "Central clipboard helper + the \"magic\" that keeps internal URLs portable.",
+          "exports": [
+            "getClipboardText",
+            "copyText",
+            "initClipboard"
+          ]
+        },
+        {
+          "path": "js/code-editor.js",
+          "title": "code-editor",
+          "blurb": "Shared CodeMirror 6 editor for the in-world-web page editors (Weave, and Text).",
+          "exports": [
+            "createCodeEditor"
+          ]
+        },
+        {
+          "path": "js/context-menu.js",
+          "title": "context-menu",
+          "blurb": "Thin compatibility shim over the system menu primitive (js/menu.js).",
+          "exports": [
+            "openContextMenu"
+          ]
+        },
+        {
+          "path": "js/context-menu-keyboard.js",
+          "title": "context-menu-keyboard",
+          "blurb": "Keyboard wiring shared by desktop-menu.js and amp/menu.js.",
+          "exports": [
+            "wireContextMenuKeyboard"
+          ]
+        },
+        {
+          "path": "js/css-import.js",
+          "title": "css-import",
+          "blurb": "Cross-browser shim for `import sheet from './x.css' with { type: 'css' }`.",
+          "exports": [
+            "importCss"
+          ]
+        },
+        {
+          "path": "js/cursor.js",
+          "title": "cursor",
+          "blurb": "Tracks the most recent pointer position on the window.",
+          "exports": [
+            "cursorPosition"
+          ]
+        },
+        {
+          "path": "js/cursor-colors.js",
+          "title": "cursor-colors",
+          "blurb": "Deterministic pubkey → color mapping for multi-user cursor rendering.",
+          "exports": [
+            "cursorColorForPubkey"
+          ]
+        },
+        {
+          "path": "js/cursor-paths.js",
+          "title": "cursor-paths",
+          "blurb": "Absolute-resolve the custom cursor URLs so they survive subpath hosting.",
+          "exports": [
+            "installCursorPaths"
+          ]
+        },
+        {
+          "path": "js/desktop-obstacles.js",
+          "title": "desktop-obstacles",
+          "blurb": "Shared \"what are the windows / dock / chrome doing right now\" service.",
+          "exports": [
+            "getObstacleRects",
+            "getObstacleCellSet",
+            "fillObstacleMask"
+          ]
+        },
+        {
+          "path": "js/dialog.js",
+          "title": "dialog",
+          "blurb": "System alert / confirm / custom dialogs.",
+          "exports": [
+            "alertDialog",
+            "confirmDialog",
+            "customDialog",
+            "promptDialog"
+          ]
+        },
+        {
+          "path": "js/diff-lines.js",
+          "title": "diff-lines",
+          "blurb": "Line-level LCS diff — pure, dependency-free, bun-testable.",
+          "exports": [
+            "diffLines",
+            "collapseContext"
+          ]
+        },
+        {
+          "path": "js/doc-export.js",
+          "title": "doc-export",
+          "blurb": "Shared \"Export\" for document-window apps (Text/Page/Slide/Sheet/Paint).",
+          "exports": [
+            "buildExportMenuItem",
+            "runExport"
+          ]
+        },
+        {
+          "path": "js/document-window.js",
+          "title": "document-window",
+          "blurb": "System-level \"Document window\" helper.",
+          "exports": [
+            "nextDraftName",
+            "createDraft",
+            "currentPath",
+            "openDocumentMenu",
+            "isDraftPath",
+            "restoreDrafts",
+            "installDocumentClose",
+            "installDocumentDirtyTracking",
+            "markDocumentEdited",
+            "installDocumentRename"
+          ]
+        },
+        {
+          "path": "js/drop-action.js",
+          "title": "drop-action",
+          "blurb": "Shared \"I dropped X onto folder Y\" handler.",
+          "exports": [
+            "dropOnFolder"
+          ]
+        },
+        {
+          "path": "js/drop-targets.js",
+          "title": "drop-targets",
+          "blurb": "HTML5 drag-and-drop helpers shared by the desktop and Filer.",
+          "exports": [
+            "DRAG_TYPE",
+            "DRAG_TYPE_ICON",
+            "consumeUncaughtDropFlag",
+            "makeDraggable",
+            "readDragPaths",
+            "makeFolderDropTarget"
+          ]
+        },
+        {
+          "path": "js/emscripten-slot.js",
+          "title": "emscripten-slot",
+          "blurb": "Exclusive slot for classic-script SDL/emscripten engines.",
+          "exports": [
+            "EngineBusyError",
+            "acquireSlot",
+            "releaseSlot"
+          ]
+        },
+        {
+          "path": "js/export-pdf.js",
+          "title": "export-pdf",
+          "blurb": "PDF generation for the document-window Export feature.",
+          "exports": [
+            "pdfFromText",
+            "pdfFromImageSources",
+            "pdfFromElementPages",
+            "pdfFromTallElement"
+          ]
+        },
+        {
+          "path": "js/external-drop.js",
+          "title": "external-drop",
+          "blurb": "External file drag-and-drop import.",
+          "exports": [
+            "dataTransferHasFiles",
+            "extractDropFiles",
+            "recordForFile",
+            "importDropFilesInto"
+          ]
+        },
+        {
+          "path": "js/fancytext.js",
+          "title": "fancytext",
+          "blurb": "FancyText — picker dialog + 30-style SVG renderer.",
+          "exports": [
+            "FANCY_TEXT_STYLES",
+            "renderFancyText",
+            "openFancyTextPicker"
+          ]
+        },
+        {
+          "path": "js/file-creator.js",
+          "title": "file-creator",
+          "blurb": "File creator — the create-side mirror of file-opener.js.",
+          "exports": [
+            "createFile"
+          ]
+        },
+        {
+          "path": "js/file-handlers.js",
+          "title": "file-handlers",
+          "blurb": "Pure matchers for file-handler resolution.",
+          "exports": [
+            "entryFilename",
+            "matchesOpener",
+            "appHandlesAsSecondary"
+          ]
+        },
+        {
+          "path": "js/file-opener.js",
+          "title": "file-opener",
+          "blurb": "File opener — the single entry point for \"the user wants to open this VFS entry\".",
+          "exports": [
+            "candidateAppsFor",
+            "openEntry",
+            "openEntryWith"
+          ]
+        },
+        {
+          "path": "js/file-picker.js",
+          "title": "file-picker",
+          "blurb": "Reusable file / directory picker dialog.",
+          "exports": [
+            "pickPath"
+          ]
+        },
+        {
+          "path": "js/folder-view.js",
+          "title": "folder-view",
+          "blurb": "Shared folder-view component.",
+          "exports": [
+            "createFolderView"
+          ]
+        },
+        {
+          "path": "js/follow-by-id.js",
+          "title": "follow-by-id",
+          "blurb": "followById(id, callbacks) — the editor-app contract for staying attached to a file across renames/moves/deletes.",
+          "exports": [
+            "followById"
+          ]
+        },
+        {
+          "path": "js/host-commands.js",
+          "title": "host-commands",
+          "blurb": "the shared desktop host-command registry (#106 item 5, §11–12 of docs/terminal.md).",
+          "exports": [
+            "createHostCommands",
+            "installHostCommands"
+          ]
+        },
+        {
+          "path": "js/icon-glyph.js",
+          "title": "icon-glyph",
+          "blurb": "Icon glyph resolution + painting.",
+          "exports": [
+            "glyphForEntry",
+            "glyphForApp",
+            "glyphForPath",
+            "createGlyph",
+            "paintGlyph"
+          ]
+        },
+        {
+          "path": "js/icon-menu.js",
+          "title": "icon-menu",
+          "blurb": "Shared context-menu builders for file/folder icons.",
+          "exports": [
+            "openIconMenu",
+            "openFolderMenu"
+          ]
+        },
+        {
+          "path": "js/icon-tile.js",
+          "title": "icon-tile",
+          "blurb": "Shared icon-tile behaviors.",
+          "exports": [
+            "wireTileBehaviors",
+            "wireGridDeselect",
+            "wireMarquee",
+            "arrowKeyTileNav",
+            "startInlineRename"
+          ]
+        },
+        {
+          "path": "js/identity.js",
+          "title": "identity",
+          "blurb": "Identity: Ed25519 signing keypair + X25519 ECDH keypair, both held in IndexedDB across sessions.",
+          "exports": [
+            "loadOrCreate",
+            "setScreenName",
+            "setProfile",
+            "setPref",
+            "current"
+          ]
+        },
+        {
+          "path": "js/identity-storage.js",
+          "title": "identity-storage",
+          "blurb": "Persistent storage for the cryptographic identity record (keypairs + the small bag of metadata `identity.js` hangs of…",
+          "exports": [
+            "getIdentity",
+            "setIdentity"
+          ]
+        },
+        {
+          "path": "js/keyboard.js",
+          "title": "keyboard",
+          "blurb": "Global keyboard event broker.",
+          "exports": [
+            "pushHandler",
+            "isTextInput"
+          ]
+        },
+        {
+          "path": "js/magic.js",
+          "title": "magic",
+          "blurb": "Magic-byte sniffer.",
+          "exports": [
+            "sniffMagic"
+          ]
+        },
+        {
+          "path": "js/make-worker.js",
+          "title": "make-worker",
+          "blurb": "create a module Worker that actually loads under cross-origin isolation on GitHub Pages.",
+          "exports": [
+            "createModuleWorker"
+          ]
+        },
+        {
+          "path": "js/markdown.js",
+          "title": "markdown",
+          "blurb": "Markdown → HTML rendering, shared by Surf (file viewer) and Text (live preview panel).",
+          "exports": [
+            "escapeHtml",
+            "mdToHtml",
+            "wrapMarkdownHtml",
+            "isHtmlPath",
+            "wrapPageDoc"
+          ]
+        },
+        {
+          "path": "js/menu.js",
+          "title": "menu",
+          "blurb": "System-level menu primitive.",
+          "exports": [
+            "closeAllMenus",
+            "openMenu"
+          ]
+        },
+        {
+          "path": "js/menu-triangle.js",
+          "title": "menu-triangle",
+          "blurb": "\"Triangle trick\" — when a flyout submenu is open and the user is moving the cursor diagonally toward it, hovering an …",
+          "exports": [
+            "beginSafeZone",
+            "endSafeZone",
+            "safeOpen",
+            "cancelPending"
+          ]
+        },
+        {
+          "path": "js/meta-tracker.js",
+          "title": "meta-tracker",
+          "blurb": "Meta-key (Cmd / Windows) tap detector.",
+          "exports": [
+            "TOPIC_META_TAP"
+          ]
+        },
+        {
+          "path": "js/midi-fluidsynth.js",
+          "title": "midi-fluidsynth",
+          "blurb": "FluidSynth WASM backend via js-synthesizer with the built-in SMF player.",
+          "exports": [
+            "FluidSynthBackend"
+          ]
+        },
+        {
+          "path": "js/midi-playback.js",
+          "title": "midi-playback",
+          "blurb": "Shared MIDI playback helpers.",
+          "exports": [
+            "unwrapRiffMidi",
+            "firstNoteSec",
+            "loadMidiFile",
+            "startPlaybackLoop"
+          ]
+        },
+        {
+          "path": "js/mobile.js",
+          "title": "mobile",
+          "blurb": "Mobile gate.",
+          "exports": [
+            "isMobile"
+          ]
+        },
+        {
+          "path": "js/notify.js",
+          "title": "notify",
+          "blurb": "minimal transient desktop notifications (toasts).",
+          "exports": [
+            "notify",
+            "notifyProgress"
+          ]
+        },
+        {
+          "path": "js/path-bar.js",
+          "title": "path-bar",
+          "blurb": "Hybrid path bar — Back/Forward/Up nav buttons + a breadcrumb frame that toggles to a free-text path input.",
+          "exports": [
+            "createPathBar"
+          ]
+        },
+        {
+          "path": "js/pixel-draw.js",
+          "title": "pixel-draw",
+          "blurb": "Pure pixel-art drawing primitives — Bresenham line, stroked rect / ellipse, flood fill, color-pick.",
+          "exports": [
+            "stampLine",
+            "strokeRect",
+            "strokeEllipse",
+            "floodFill",
+            "hexToRGBA",
+            "pickColorAt"
+          ]
+        },
+        {
+          "path": "js/preview-stamp.js",
+          "title": "preview-stamp",
+          "blurb": "PR-preview desktop stamp — the Windows-beta \"evaluation copy\" watermark.",
+          "exports": [
+            "initPreviewStamp"
+          ]
+        },
+        {
+          "path": "js/properties-window.js",
+          "title": "properties-window",
+          "blurb": "Properties window — small cb-window showing a label/value table of an entry's metadata.",
+          "exports": [
+            "showProperties"
+          ]
+        },
+        {
+          "path": "js/quick-look.js",
+          "title": "quick-look",
+          "blurb": "Quick Look — a transient HUD that previews a VFS entry's contents without opening its parent app.",
+          "exports": [
+            "isQuickLookOpen",
+            "closeQuickLook",
+            "openQuickLook",
+            "toggleQuickLook"
+          ]
+        },
+        {
+          "path": "js/run-dialog.js",
+          "title": "run-dialog",
+          "blurb": "Run dialog — keyboard-driven launcher.",
+          "exports": [
+            "openRunDialog",
+            "initRunDialog"
+          ]
+        },
+        {
+          "path": "js/screen-names.js",
+          "title": "screen-names",
+          "blurb": "Screen-name autogen.",
+          "exports": [
+            "autogenScreenName"
+          ]
+        },
+        {
+          "path": "js/screensaver-orchestrator.js",
+          "title": "screensaver-orchestrator",
+          "blurb": "Screen saver orchestrator — the POLICY layer.",
+          "exports": [
+            "initScreensaver",
+            "getConfig",
+            "setConfig",
+            "previewSaver",
+            "activateSaver",
+            "lockScreen"
+          ]
+        },
+        {
+          "path": "js/screensaver-runner.js",
+          "title": "screensaver-runner",
+          "blurb": "Screensaver runner — the full-screen takeover RUNTIME for a saver visual.",
+          "exports": [
+            "TOPIC_SCREENSAVER_ACTIVE",
+            "screensaverActive",
+            "isSaverActive",
+            "isInputShielded",
+            "runSaver",
+            "stopSaver"
+          ]
+        },
+        {
+          "path": "js/shadow-selection.js",
+          "title": "shadow-selection",
+          "blurb": "Selection helpers for contenteditable content that may live inside a window's shadow root.",
+          "exports": [
+            "editorSelection",
+            "savedRangeWithin",
+            "restoreRange",
+            "selectionInside"
+          ]
+        },
+        {
+          "path": "js/splitter.js",
+          "title": "splitter",
+          "blurb": "Lightweight pane splitter — drag a thin divider between two flex children to resize them.",
+          "exports": [
+            "wireSplitter"
+          ]
+        },
+        {
+          "path": "js/startup.js",
+          "title": "startup",
+          "blurb": "Startup folder — /Home/Library/Startup.",
+          "exports": [
+            "runStartupItems"
+          ]
+        },
+        {
+          "path": "js/state.js",
+          "title": "state",
+          "blurb": "Shared cross-module state.",
+          "exports": [
+            "CELL",
+            "getResizingWindow",
+            "setResizingWindow"
+          ]
+        },
+        {
+          "path": "js/system-defaults.js",
+          "title": "system-defaults",
+          "blurb": "First-boot \"what does a fresh install look like\" policy.",
+          "exports": [
+            "seedSystemDefaults"
+          ]
+        },
+        {
+          "path": "js/system-sounds.js",
+          "title": "system-sounds",
+          "blurb": "OS-level system sounds (login, logout) synthesized via Tone.js — no audio files.",
+          "exports": [
+            "loginChime",
+            "logoutChime"
+          ]
+        },
+        {
+          "path": "js/template-loader.js",
+          "title": "template-loader",
+          "blurb": "Template loader.",
+          "exports": [
+            "loadTemplate"
+          ]
+        },
+        {
+          "path": "js/time.js",
+          "title": "time",
+          "blurb": "System \"current date\" with the year pinned to 2003 — the site reads as the early-2000s web, so anything that shows a …",
+          "exports": [
+            "now",
+            "yyyymmdd"
+          ]
+        },
+        {
+          "path": "js/tooltip.js",
+          "title": "tooltip",
+          "blurb": "Global hover-tooltip manager.",
+          "exports": [
+            "refreshIfShowing",
+            "tooltip",
+            "installTooltipManager"
+          ]
+        },
+        {
+          "path": "js/undo-history.js",
+          "title": "undo-history",
+          "blurb": "Reusable snapshot-based undo/redo history for the document apps (Page, Sheet, Slide, Text, Paint).",
+          "exports": [
+            "createHistory",
+            "historyKeydown"
+          ]
+        },
+        {
+          "path": "js/url-schemes.js",
+          "title": "url-schemes",
+          "blurb": "Custom URL-scheme dispatcher.",
+          "exports": [
+            "parseSchemeUrl",
+            "appForScheme",
+            "hasScheme",
+            "listSchemes",
+            "dispatchUrl",
+            "isInternalUrl",
+            "toExternalLink",
+            "fromExternalLink",
+            "consumeLinkOnBoot"
+          ]
+        },
+        {
+          "path": "js/version-history.js",
+          "title": "version-history",
+          "blurb": "Version History dialog — system-level browser for a record's VFS version history (issue #59).",
+          "exports": [
+            "openVersionHistory"
+          ]
+        },
+        {
+          "path": "js/wasm-canvas.js",
+          "title": "wasm-canvas",
+          "blurb": "Shadow-DOM canvas adapter for SDL2/Emscripten apps (#201, diagnosed in PR #196).",
+          "exports": [
+            "adaptShadowCanvas",
+            "installCanvasRefocus",
+            "routeWindowTitle",
+            "dropEngineEventListeners"
+          ]
+        },
+        {
+          "path": "js/window-actions.js",
+          "title": "window-actions",
+          "blurb": "Window lifecycle: close / minimize / restore / maximize / show / hide.",
+          "exports": [
+            "SHOW_HIDE_MS",
+            "TOPIC_BEFORE_MINIMIZE",
+            "TOPIC_BEFORE_CLOSE",
+            "TOPIC_WINDOW_CLOSED",
+            "showWindowGroup",
+            "requestAttention",
+            "setWindowDirty",
+            "hideWindowGroup",
+            "destroyWindowGroup",
+            "closeWindow",
+            "hideSingleWindow",
+            "showSingleWindow",
+            "minimizeWindow",
+            "restoreWindow",
+            "toggleMaximize",
+            "maximizeWindow",
+            "unmaximizeWindow",
+            "snapWindow"
+          ]
+        },
+        {
+          "path": "js/window-geom-store.js",
+          "title": "window-geom-store",
+          "blurb": "Per-window geometry persistence.",
+          "exports": [
+            "loadGeom",
+            "saveGeom",
+            "forgetGeom"
+          ]
+        },
+        {
+          "path": "js/window-shortcuts.js",
+          "title": "window-shortcuts",
+          "blurb": "Global window-level keyboard shortcuts.",
+          "exports": [
+            "initWindowShortcuts",
+            "toggleHelp"
+          ]
+        },
+        {
+          "path": "js/windows.js",
+          "title": "windows",
+          "blurb": "Thin compat layer over js/window-manager.",
+          "exports": [
+            "layoutWindows",
+            "initWindows",
+            "openWindow"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/components",
+      "label": "UI components",
+      "modules": [
+        {
+          "path": "js/components/cb-window.js",
+          "title": "cb-window",
+          "blurb": "<cb-window name=\"…\" label=\"…\" task-label=\"…\" min-id=\"…\" minimized no-resize label-suffix=\"…\" aspect-body=\"W/H\"> `name…",
+          "exports": []
+        },
+        {
+          "path": "js/components/seek-bar.js",
+          "title": "seek-bar",
+          "blurb": "Shared seek-bar component.",
+          "exports": [
+            "createSeekBar"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/vfs",
+      "label": "Filesystem (VFS)",
+      "modules": [
+        {
+          "path": "js/vfs/entries.js",
+          "title": "entries",
+          "blurb": "Pure entry-shape mappers.",
+          "exports": [
+            "appEntry",
+            "wpEntry",
+            "saverEntry"
+          ]
+        },
+        {
+          "path": "js/vfs/index.js",
+          "title": "index",
+          "blurb": "VFS facade + mount table.",
+          "exports": [
+            "mount",
+            "unmount",
+            "isEjectable",
+            "listMounts",
+            "subscribe",
+            "invalidate",
+            "list",
+            "stat",
+            "isUserReadOnly",
+            "isWritablePath",
+            "isSharedPath",
+            "read",
+            "write",
+            "mkdir",
+            "patch",
+            "rename",
+            "copy",
+            "move",
+            "readBlob",
+            "readURL",
+            "remove",
+            "statById",
+            "readById",
+            "writeById",
+            "patchById",
+            "removeById",
+            "renameById",
+            "listVersionsById",
+            "listVersions",
+            "readVersionById",
+            "restoreVersionById",
+            "deleteVersionById",
+            "pathFor",
+            "mkAlias",
+            "resolveAlias",
+            "uniqueName",
+            "moveToTrash",
+            "restoreFromTrash",
+            "emptyTrash",
+            "appFolderIcon",
+            "init",
+            "vfs"
+          ]
+        },
+        {
+          "path": "js/vfs/iso-builder.js",
+          "title": "iso-builder",
+          "blurb": "Minimal ISO 9660 image *writer* — test fixture + sample-disc generator support for the parser in iso9660.js.",
+          "exports": [
+            "buildIso"
+          ]
+        },
+        {
+          "path": "js/vfs/iso-mount.js",
+          "title": "iso-mount",
+          "blurb": "ISO mounting service — glues an .iso file in the VFS to a mounted removable volume at /<Volume Name> (Mac-style: the …",
+          "exports": [
+            "mountIso",
+            "ejectIso",
+            "isMountedVolume"
+          ]
+        },
+        {
+          "path": "js/vfs/iso9660.js",
+          "title": "iso9660",
+          "blurb": "ISO 9660 image parser — pure, browser-free leaf module (bun-tested).",
+          "exports": [
+            "parseIso"
+          ]
+        },
+        {
+          "path": "js/vfs/static-fs.js",
+          "title": "static-fs",
+          "blurb": "Read-only static filesystem backend.",
+          "exports": [
+            "staticFs"
+          ]
+        },
+        {
+          "path": "js/vfs/user-fs.js",
+          "title": "user-fs",
+          "blurb": "userFS — IndexedDB-backed read/write filesystem.",
+          "exports": [
+            "ROOT_ID",
+            "userFS"
+          ]
+        },
+        {
+          "path": "js/vfs/versions-policy.js",
+          "title": "versions-policy",
+          "blurb": "Version-history policy — the pure half of the VFS version store (issue #59).",
+          "exports": [
+            "contentChanged",
+            "payloadSize",
+            "DEFAULT_BYTE_BUDGET",
+            "pruneVersions"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/taskbar",
+      "label": "Taskbar & tray",
+      "modules": [
+        {
+          "path": "js/taskbar/clock.js",
+          "title": "clock",
+          "blurb": "Taskbar clock.",
+          "exports": [
+            "initClock"
+          ]
+        },
+        {
+          "path": "js/taskbar/context-menu.js",
+          "title": "context-menu",
+          "blurb": "Right-click menu for the taskbar.",
+          "exports": [
+            "initTaskbarContextMenu"
+          ]
+        },
+        {
+          "path": "js/taskbar/edge.js",
+          "title": "edge",
+          "blurb": "Taskbar docking edge — which side of the screen the bar lives on.",
+          "exports": [
+            "TOPIC_EDGE",
+            "isVertical",
+            "getEdge",
+            "edgeForPoint",
+            "applyEdge",
+            "initEdge"
+          ]
+        },
+        {
+          "path": "js/taskbar/index.js",
+          "title": "index",
+          "blurb": "Mount the bottom taskbar.",
+          "exports": [
+            "initTaskbar"
+          ]
+        },
+        {
+          "path": "js/taskbar/quick-launch.js",
+          "title": "quick-launch",
+          "blurb": "Quick Launch strip — Win98-style pinned-app launchers between the start button and the task buttons.",
+          "exports": [
+            "isPinned",
+            "pinToQuickLaunch",
+            "unpinFromQuickLaunch",
+            "findPinByTarget",
+            "initQuickLaunch"
+          ]
+        },
+        {
+          "path": "js/taskbar/show-desktop.js",
+          "title": "show-desktop",
+          "blurb": "Show Desktop button — macOS-style \"float to edges\" toggle.",
+          "exports": [
+            "initShowDesktop"
+          ]
+        },
+        {
+          "path": "js/taskbar/start-menu.js",
+          "title": "start-menu",
+          "blurb": "Start menu — reads /Apps from the VFS and renders an anchored modal above the start button.",
+          "exports": [
+            "initStartMenu"
+          ]
+        },
+        {
+          "path": "js/taskbar/task-buttons.js",
+          "title": "task-buttons",
+          "blurb": "Task buttons.",
+          "exports": [
+            "initTaskButtons"
+          ]
+        },
+        {
+          "path": "js/taskbar/tray.js",
+          "title": "tray",
+          "blurb": "System tray API.",
+          "exports": [
+            "add",
+            "has",
+            "flashActivity",
+            "setStyleVars",
+            "update",
+            "remove",
+            "flushPending",
+            "finishBootstrap"
+          ]
+        },
+        {
+          "path": "js/taskbar/volume.js",
+          "title": "volume",
+          "blurb": "Volume control tray icon.",
+          "exports": [
+            "initVolume"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/desktop",
+      "label": "Desktop",
+      "modules": [
+        {
+          "path": "js/desktop/context-menu.js",
+          "title": "context-menu",
+          "blurb": "Desktop right-click menu.",
+          "exports": [
+            "initDesktopContextMenu"
+          ]
+        },
+        {
+          "path": "js/desktop/icon-drag.js",
+          "title": "icon-drag",
+          "blurb": "Desktop-icon source-side drag wiring via HTML5 DnD.",
+          "exports": [
+            "wireDesktopIconDrag"
+          ]
+        },
+        {
+          "path": "js/desktop/index.js",
+          "title": "index",
+          "blurb": "Desktop icon renderer.",
+          "exports": [
+            "saveBuiltinPosition",
+            "initDesktop"
+          ]
+        },
+        {
+          "path": "js/desktop/section-layout.js",
+          "title": "section-layout",
+          "blurb": "Pure desktop-icon section geometry.",
+          "exports": [
+            "MARGIN",
+            "COL_W",
+            "ROW_H",
+            "ICON_W",
+            "ICON_H",
+            "trashBandTop",
+            "trashPosition",
+            "mainRows",
+            "clampToMain",
+            "cellOf",
+            "cellKey",
+            "cellPosition",
+            "nextFreeSlot",
+            "resolvePositions"
+          ]
+        },
+        {
+          "path": "js/desktop/wallpaper.js",
+          "title": "wallpaper",
+          "blurb": "Wallpaper persistence: remember the user's pick across reloads.",
+          "exports": [
+            "getWallpaper",
+            "setWallpaper",
+            "restoreWallpaper"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/window-manager",
+      "label": "Window manager",
+      "modules": [
+        {
+          "path": "js/window-manager/dialog-host.js",
+          "title": "dialog-host",
+          "blurb": "Modal hosting for mountWindow.",
+          "exports": [
+            "hostModal",
+            "attachSheet"
+          ]
+        },
+        {
+          "path": "js/window-manager/index.js",
+          "title": "index",
+          "blurb": "Window manager.",
+          "exports": [
+            "TOPIC_WINDOWS_CHANGED",
+            "Z",
+            "nextWindowZ",
+            "nextStickyZ",
+            "nextAlwaysOnTopZ",
+            "registerReflowCluster",
+            "reflowCluster",
+            "reserveStrut",
+            "workingArea",
+            "SNAP_REGIONS",
+            "snapRectFor",
+            "registerWindow",
+            "unregisterWindow",
+            "listWindows",
+            "bringToFront",
+            "focusPrevious",
+            "removeFromActiveStack",
+            "activeWindow",
+            "notifyWindowDeactivated",
+            "syncWindowKeyHandler",
+            "clampToViewport",
+            "snap",
+            "setWindowGeom",
+            "getWindowsInGroup",
+            "seedWindowSize",
+            "onLayout",
+            "layout",
+            "init"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/network",
+      "label": "Networking",
+      "modules": [
+        {
+          "path": "js/network/index.js",
+          "title": "index",
+          "blurb": "System-wide P2P network service.",
+          "exports": [
+            "TOPIC_NETWORK_STATE",
+            "networkState",
+            "TOPIC_NETWORK_PEER_STATS",
+            "peerStatsProp",
+            "getState",
+            "getTrystero",
+            "SELF",
+            "getPeerStats",
+            "getConnections",
+            "TOPIC_NETWORK_MESSAGE",
+            "getMessageLog",
+            "clearMessageLog",
+            "ensureOnline",
+            "disconnect",
+            "noteActivity",
+            "initNetwork"
+          ]
+        },
+        {
+          "path": "js/network/presence.js",
+          "title": "presence",
+          "blurb": "Reusable peer-discovery presence protocol.",
+          "exports": [
+            "installPresenceProtocol"
+          ]
+        },
+        {
+          "path": "js/network/sounds.js",
+          "title": "sounds",
+          "blurb": "Modem sounds for the dial-up modal.",
+          "exports": [
+            "DIAL_DURATION_MS",
+            "DIAL_BEAT_MS",
+            "HANDSHAKE_DURATION_MS",
+            "dialTones",
+            "modemScreech",
+            "connectChime",
+            "hangupTone"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/collab",
+      "label": "Collaboration",
+      "modules": [
+        {
+          "path": "js/collab/doc-collab.js",
+          "title": "doc-collab",
+          "blurb": "Reusable single-session collab controller for document apps that join over Yjs + Trystero.",
+          "exports": [
+            "createDocCollab"
+          ]
+        },
+        {
+          "path": "js/collab/invite.js",
+          "title": "invite",
+          "blurb": "Invite crypto + internal-URL minting/parsing.",
+          "exports": [
+            "randomSecret",
+            "randomNonce",
+            "roomIdForSecret",
+            "buildJoinUrl",
+            "parseJoinParams",
+            "signRoomNonce",
+            "verifyRoomNonce"
+          ]
+        },
+        {
+          "path": "js/collab/model-diff.js",
+          "title": "model-diff",
+          "blurb": "Pure keyed-collection diffing for the model-backed collab bindings (Sheet cells, Slide cards/backgrounds).",
+          "exports": [
+            "stableStringify",
+            "snapshotUnits",
+            "diffSnapshots",
+            "pushUnits",
+            "readUnits"
+          ]
+        },
+        {
+          "path": "js/collab/share-dialogs.js",
+          "title": "share-dialogs",
+          "blurb": "Shared \"collab info\" dialog for collaborative apps (Text, Paint, …).",
+          "exports": [
+            "makeShareInfo"
+          ]
+        },
+        {
+          "path": "js/collab/text-diff.js",
+          "title": "text-diff",
+          "blurb": "Pure text-diffing helpers shared by the string-backed collab bindings (Text's textarea, Page's contenteditable HTML).",
+          "exports": [
+            "computeTextDiff",
+            "applyTextDiff",
+            "adjustCaretAcrossDelta"
+          ]
+        },
+        {
+          "path": "js/collab/y-session.js",
+          "title": "y-session",
+          "blurb": "Generic Yjs↔Trystero session shim.",
+          "exports": [
+            "joinSession"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/scripting",
+      "label": "Scripting",
+      "modules": [
+        {
+          "path": "js/scripting/dictionary.js",
+          "title": "dictionary",
+          "blurb": "Cross-app scripting dictionary — see docs/cross-app-scripting.md §7.",
+          "exports": [
+            "normalizeVerb",
+            "normalizeEvent",
+            "getVerbDecl",
+            "getEventDecl",
+            "listOwnedTopics",
+            "listEventTopics",
+            "validateArgs",
+            "pascalCaseLabel",
+            "scriptClassFor",
+            "assertNoClassCollisions",
+            "synthesizeAppClasses",
+            "listDictionaries",
+            "verbSnippet",
+            "eventSnippet"
+          ]
+        },
+        {
+          "path": "js/scripting/droplet-manifest.js",
+          "title": "droplet-manifest",
+          "blurb": "Pure droplet helpers — naming, id mapping, and handler detection for Wren droplets (a `.wren` file in /Home/Library/S…",
+          "exports": [
+            "DROPLETS_DIR",
+            "DROPLET_ID_PREFIX",
+            "dropletStem",
+            "dropletIdForStem",
+            "isDropletId",
+            "isDropletEntry",
+            "dropletIdForEntry",
+            "detectHandlers"
+          ]
+        },
+        {
+          "path": "js/scripting/droplets.js",
+          "title": "droplets",
+          "blurb": "Wren droplets — script-as-app (issue #60, docs/cross-app-scripting.md §17).",
+          "exports": [
+            "restoreDroplets",
+            "runWrenEntry",
+            "openPathsWithDroplet",
+            "saveAsDroplet"
+          ]
+        },
+        {
+          "path": "js/scripting/permissions.js",
+          "title": "permissions",
+          "blurb": "Per-app permission gate for script-mediated app control (issue #66).",
+          "exports": [
+            "PERMISSIONS_PREF_KEY",
+            "PermissionError",
+            "createPermissionGate",
+            "createScriptPermissionGate"
+          ]
+        },
+        {
+          "path": "js/scripting/safe-jsonable.js",
+          "title": "safe-jsonable",
+          "blurb": "Drops non-JSONable values (DOM nodes, functions, cycles) so a value can cross any JSON boundary (Wren stdlib bridge, …",
+          "exports": [
+            "safeJsonable"
+          ]
+        },
+        {
+          "path": "js/scripting/system-events.js",
+          "title": "system-events",
+          "blurb": "Public bus topics scripts can subscribe to.",
+          "exports": [
+            "PUBLIC_TOPICS",
+            "isPublicTopic",
+            "isEmittableByScript",
+            "installScriptingBridges",
+            "_uninstallScriptingBridges"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/mail",
+      "label": "Mail service",
+      "modules": [
+        {
+          "path": "js/mail/api.js",
+          "title": "api",
+          "blurb": "Shared send pipeline for Mail.",
+          "exports": [
+            "sendEnvelope"
+          ]
+        },
+        {
+          "path": "js/mail/identity.js",
+          "title": "identity",
+          "blurb": "",
+          "exports": [
+            "loadOrCreate",
+            "current"
+          ]
+        },
+        {
+          "path": "js/mail/net.js",
+          "title": "net",
+          "blurb": "",
+          "exports": [
+            "TOPIC_RECEIVED",
+            "TOPIC_SENT",
+            "TOPIC_ROSTER",
+            "TOPIC_OUTBOX",
+            "getKnownPeers",
+            "start",
+            "stop",
+            "retryAllPending",
+            "registerKnownPeer"
+          ]
+        },
+        {
+          "path": "js/mail/preview-renderers.js",
+          "title": "preview-renderers",
+          "blurb": "Preview-renderer registry.",
+          "exports": [
+            "registerPreviewRenderer",
+            "getPreviewRenderer"
+          ]
+        },
+        {
+          "path": "js/mail/protocol.js",
+          "title": "protocol",
+          "blurb": "",
+          "exports": [
+            "signEnvelope",
+            "verifyEnvelope",
+            "newMsgId"
+          ]
+        },
+        {
+          "path": "js/mail/store.js",
+          "title": "store",
+          "blurb": "",
+          "exports": [
+            "FOLDERS",
+            "ensureAllFolders",
+            "envelopeFromRecord",
+            "listFolder",
+            "writeMessage",
+            "readEnvelope",
+            "updateEnvelope",
+            "moveMessage",
+            "deleteMessage",
+            "markRead",
+            "findInboxMsgIds",
+            "seedDefaultsIfNeeded",
+            "findOutboxEnvelopes"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/pager",
+      "label": "Pager service",
+      "modules": [
+        {
+          "path": "js/pager/debug.js",
+          "title": "debug",
+          "blurb": "Diagnostic logging for the Pager app.",
+          "exports": [
+            "log",
+            "dbg",
+            "warn",
+            "err",
+            "shortPub",
+            "payloadSize",
+            "installDumper"
+          ]
+        },
+        {
+          "path": "js/pager/net.js",
+          "title": "net",
+          "blurb": "Pager-specific lobby + per-chat-room joins on top of the shared Network service.",
+          "exports": [
+            "joinLobby",
+            "rejoinLobby",
+            "signOff",
+            "getLobby",
+            "getLobbyActions",
+            "joinChatRoom",
+            "leaveChatRoom",
+            "listJoinedRooms",
+            "getJoinedRoom"
+          ]
+        },
+        {
+          "path": "js/pager/presence.js",
+          "title": "presence",
+          "blurb": "Online roster: who's connected to the lobby right now, what their announced status / screen name / pubkeys are.",
+          "exports": [
+            "TOPIC_PRESENCE_CHANGED",
+            "getRoster",
+            "findPeerByPubkey",
+            "getRecord",
+            "getStatus",
+            "getAwayMessage",
+            "setStatus",
+            "beginAutoAway",
+            "endAutoAway",
+            "noteActivity",
+            "setRoomList",
+            "broadcastPresence",
+            "start",
+            "stop",
+            "announceGoodbye"
+          ]
+        },
+        {
+          "path": "js/pager/protocol.js",
+          "title": "protocol",
+          "blurb": "Sign / verify message envelopes, and the ECDH-derived AES-GCM helpers used by encrypted invites and private rooms.",
+          "exports": [
+            "sign",
+            "verify",
+            "encryptForPeer",
+            "decryptFromPeer",
+            "passwordKey",
+            "encryptWithKey",
+            "decryptWithKey",
+            "newMsgId"
+          ]
+        },
+        {
+          "path": "js/pager/sounds.js",
+          "title": "sounds",
+          "blurb": "Sounds synthesized via Tone.js.",
+          "exports": [
+            "doorOpen",
+            "doorSlam",
+            "messageDing",
+            "knock"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/chirp",
+      "label": "Chirp service",
+      "modules": [
+        {
+          "path": "js/chirp/interactions.js",
+          "title": "interactions",
+          "blurb": "Pure derivation of interaction state from a flat event list.",
+          "exports": [
+            "likesFor",
+            "likedBy",
+            "repostsFor",
+            "repliesTo",
+            "topLevelPosts"
+          ]
+        },
+        {
+          "path": "js/chirp/lists.js",
+          "title": "lists",
+          "blurb": "js/chirp/lists.js Chirp's private follow list.",
+          "exports": [
+            "FOLLOWS_PATH",
+            "TOPIC_FOLLOWS_CHANGED",
+            "getFollows",
+            "isFollowing",
+            "follow",
+            "unfollow",
+            "BLOCKS_PATH",
+            "TOPIC_BLOCKS_CHANGED",
+            "getBlocks",
+            "isBlocked",
+            "block",
+            "unblock"
+          ]
+        },
+        {
+          "path": "js/chirp/media.js",
+          "title": "media",
+          "blurb": "js/chirp/media.js Image preparation for Chirp posts: downscale + recompress to a bounded JPEG, and content-hash the r…",
+          "exports": [
+            "hashBlob",
+            "prepareImage"
+          ]
+        },
+        {
+          "path": "js/chirp/net.js",
+          "title": "net",
+          "blurb": "js/chirp/net.js Chirp's networking.",
+          "exports": [
+            "MY_PUBKEY",
+            "getRoster",
+            "start",
+            "stop",
+            "eventPush",
+            "resolveMention",
+            "post",
+            "reply",
+            "like",
+            "repost",
+            "requestMedia",
+            "backfillFrom"
+          ]
+        },
+        {
+          "path": "js/chirp/notifications.js",
+          "title": "notifications",
+          "blurb": "Pure derivation of \"events that notify me\" from a flat event list.",
+          "exports": [
+            "notificationsFor",
+            "unreadCount"
+          ]
+        },
+        {
+          "path": "js/chirp/protocol.js",
+          "title": "protocol",
+          "blurb": "Pure event protocol for Chirp — the signed, content-addressed envelope every post rides in.",
+          "exports": [
+            "ROOM",
+            "APP_ID",
+            "PROTOCOL_VERSION",
+            "EVENT_KINDS",
+            "canonicalize",
+            "eventId",
+            "makeEvent",
+            "verifyEvent",
+            "parseMentions",
+            "parseHashtags"
+          ]
+        },
+        {
+          "path": "js/chirp/store.js",
+          "title": "store",
+          "blurb": "js/chirp/store.js Chirp's durable storage.",
+          "exports": [
+            "SEEN_CAP",
+            "putMyEvent",
+            "getMyEventsSince",
+            "putSeen",
+            "getSeen",
+            "putMedia",
+            "getMedia",
+            "hasMedia",
+            "getLastReadTs",
+            "setLastReadTs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/card-engine",
+      "label": "Card engine",
+      "modules": [
+        {
+          "path": "js/card-engine/anim.js",
+          "title": "anim",
+          "blurb": "Animations driven by Web Animations API so we can await them.",
+          "exports": [
+            "DEAL_STAGGER_MS",
+            "DEAL_DURATION_MS",
+            "FLIP_MS",
+            "MOVE_MS",
+            "staggerSequence",
+            "moveTo",
+            "flipCard",
+            "fadeOut",
+            "shake",
+            "winWaterfall"
+          ]
+        },
+        {
+          "path": "js/card-engine/card-el.js",
+          "title": "card-el",
+          "blurb": "DOM factory for a single card.",
+          "exports": [
+            "CARD_W",
+            "CARD_H",
+            "makeCardEl",
+            "setFaceUp"
+          ]
+        },
+        {
+          "path": "js/card-engine/deck.js",
+          "title": "deck",
+          "blurb": "Core card model.",
+          "exports": [
+            "SUITS",
+            "SUIT_NAMES",
+            "RED_SUITS",
+            "RANK_LABELS",
+            "RANKS",
+            "isRed",
+            "isBlack",
+            "rankLabel",
+            "cardLabel",
+            "makeCard",
+            "makeDeck",
+            "shuffle",
+            "makeDecks"
+          ]
+        },
+        {
+          "path": "js/card-engine/dnd.js",
+          "title": "dnd",
+          "blurb": "Pointer-based drag & drop between piles.",
+          "exports": [
+            "makeDnd"
+          ]
+        },
+        {
+          "path": "js/card-engine/history.js",
+          "title": "history",
+          "blurb": "Bounded undo stack.",
+          "exports": [
+            "makeHistory"
+          ]
+        },
+        {
+          "path": "js/card-engine/persist.js",
+          "title": "persist",
+          "blurb": "Shared persistence for card games (Solitaire + Hearts).",
+          "exports": [
+            "getMeta",
+            "setMeta",
+            "getState",
+            "setState",
+            "clearState",
+            "recordWin",
+            "recordLoss"
+          ]
+        },
+        {
+          "path": "js/card-engine/pile.js",
+          "title": "pile",
+          "blurb": "A Pile owns a logical stack of cards plus the DOM container that positions them.",
+          "exports": [
+            "PILE_TYPES",
+            "makePile",
+            "pushCard",
+            "popCard",
+            "topCard",
+            "cardElById",
+            "pileSlotPos",
+            "relayout",
+            "relayoutAll",
+            "animateToSlot",
+            "nextSlotRect",
+            "pileFootprintRect"
+          ]
+        },
+        {
+          "path": "js/card-engine/sfx.js",
+          "title": "sfx",
+          "blurb": "Synthesized sound effects shared by Solitaire + Hearts.",
+          "exports": [
+            "isMuted",
+            "setMuted",
+            "play"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/lib",
+      "label": "App-shape frames",
+      "modules": [
+        {
+          "path": "js/lib/toy-shell.js",
+          "title": "toy-shell",
+          "blurb": "Shared scaffolding for the 7 toy games (Snake, Arkanoid, Chomp, Invaders, Mines, Turing, Walls).",
+          "exports": [
+            "buildToyShell",
+            "makeWallpaperHost",
+            "makeWindowedHost"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/shell",
+      "label": "Shell",
+      "modules": [
+        {
+          "path": "js/shell/exec.js",
+          "title": "exec",
+          "blurb": "the executor (§10.5–10.6 of docs/terminal.md).",
+          "exports": [
+            "makeScope",
+            "exec"
+          ]
+        },
+        {
+          "path": "js/shell/expand.js",
+          "title": "expand",
+          "blurb": "the POSIX word-expansion pipeline (§10.2 of docs/terminal.md), evaluating the tree-sitter CST's expansion nodes again…",
+          "exports": [
+            "expandWord",
+            "expandArgs"
+          ]
+        },
+        {
+          "path": "js/shell/index.js",
+          "title": "index",
+          "blurb": "createShell: the REPL (§10 of docs/terminal.md).",
+          "exports": [
+            "createShell"
+          ]
+        },
+        {
+          "path": "js/shell/intrinsics.js",
+          "title": "intrinsics",
+          "blurb": "the JS shell intrinsics (§11–12 of docs/terminal.md): the ONLY commands that aren't kernel-spawned, because they muta…",
+          "exports": [
+            "createIntrinsics"
+          ]
+        },
+        {
+          "path": "js/shell/parser.js",
+          "title": "parser",
+          "blurb": "the shell's grammar seam (§10.1 of docs/terminal.md).",
+          "exports": [
+            "initParser",
+            "parseScript",
+            "tryParse"
+          ]
+        },
+        {
+          "path": "js/shell/readline.js",
+          "title": "readline",
+          "blurb": "the shell's interactive line editor (§10.7 of docs/terminal.md).",
+          "exports": [
+            "Readline",
+            "createReadline",
+            "decodeEcho"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/kernel",
+      "label": "Linux kernel",
+      "modules": [
+        {
+          "path": "js/kernel/bootstrap.js",
+          "title": "bootstrap",
+          "blurb": "Kernel bootstrap — the singleton kernel + its registry service (§8.3 of docs/terminal.md).",
+          "exports": [
+            "getKernel"
+          ]
+        },
+        {
+          "path": "js/kernel/devfs.js",
+          "title": "devfs",
+          "blurb": "devfs — the kernel's tiny device filesystem (§8.2 / §10.5 of docs/terminal.md).",
+          "exports": [
+            "nullDevice",
+            "zeroDevice",
+            "fullDevice",
+            "isDevPath",
+            "devName",
+            "openDev"
+          ]
+        },
+        {
+          "path": "js/kernel/index.js",
+          "title": "index",
+          "blurb": "Kernel — the process service (§8 of docs/terminal.md).",
+          "exports": [
+            "createKernel"
+          ]
+        },
+        {
+          "path": "js/kernel/process.js",
+          "title": "process",
+          "blurb": "Process — a single entry in the kernel's process table (§8.1 of docs/terminal.md).",
+          "exports": [
+            "SIGNUM",
+            "Process"
+          ]
+        },
+        {
+          "path": "js/kernel/stream.js",
+          "title": "stream",
+          "blurb": "Stream — the byte-pipe primitive the whole terminal stack is built on (it's the \"fd\" in §9.1 of docs/terminal.md).",
+          "exports": [
+            "Stream",
+            "createStream"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/tty",
+      "label": "TTY",
+      "modules": [
+        {
+          "path": "js/tty/index.js",
+          "title": "index",
+          "blurb": "js/tty/ — the pseudo-terminal layer (§7 of docs/terminal.md).",
+          "exports": []
+        },
+        {
+          "path": "js/tty/line-discipline.js",
+          "title": "line-discipline",
+          "blurb": "LineDiscipline — the cooked/raw editing layer of a tty (§7.2 of docs/terminal.md).",
+          "exports": [
+            "LineDiscipline"
+          ]
+        },
+        {
+          "path": "js/tty/pty.js",
+          "title": "pty",
+          "blurb": "Pty — a pseudo-terminal pair (§7.1 of docs/terminal.md).",
+          "exports": [
+            "openPty"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/net-web",
+      "label": "Net: web",
+      "modules": [
+        {
+          "path": "js/net-web/bootstrap.js",
+          "title": "bootstrap",
+          "blurb": "Net-web bootstrap.",
+          "exports": [
+            "start",
+            "ensureNetworkForBrowse"
+          ]
+        },
+        {
+          "path": "js/net-web/client.js",
+          "title": "client",
+          "blurb": "Net-web client.",
+          "exports": [
+            "start",
+            "stop",
+            "evictForPubkey",
+            "info",
+            "get",
+            "post"
+          ]
+        },
+        {
+          "path": "js/net-web/config.js",
+          "title": "config",
+          "blurb": "The in-world web is ONE auto-created site per machine, at a fixed path.",
+          "exports": [
+            "SITE_ROOT",
+            "PUBLIC_ROOT",
+            "TOPIC_SERVING_ENABLED",
+            "servingEnabledProp",
+            "getServingEnabledSync",
+            "setServingEnabled",
+            "getWebIdentity"
+          ]
+        },
+        {
+          "path": "js/net-web/db.js",
+          "title": "db",
+          "blurb": "Shared IndexedDB handle for the net-web subsystem.",
+          "exports": [
+            "openDB",
+            "idbGet",
+            "idbPut",
+            "idbEntries",
+            "idbDelete",
+            "idbClear"
+          ]
+        },
+        {
+          "path": "js/net-web/host.js",
+          "title": "host",
+          "blurb": "Net-web host.",
+          "exports": [
+            "start",
+            "stop"
+          ]
+        },
+        {
+          "path": "js/net-web/iframe-nav.js",
+          "title": "iframe-nav",
+          "blurb": "Form-submit + link-click interception for a page-rendering iframe.",
+          "exports": [
+            "wireIframeNav"
+          ]
+        },
+        {
+          "path": "js/net-web/index.js",
+          "title": "index",
+          "blurb": "Public façade for the net-web subsystem, consumed by the Surf app.",
+          "exports": [
+            "isServingSync",
+            "isReady",
+            "onReady",
+            "getServers",
+            "onServersChanged",
+            "resolveHost",
+            "hostnameFor",
+            "fetchInfo",
+            "fetchPage",
+            "fetchPost"
+          ]
+        },
+        {
+          "path": "js/net-web/lobby.js",
+          "title": "lobby",
+          "blurb": "Net-web lobby.",
+          "exports": [
+            "TOPIC_ROSTER_CHANGED",
+            "TOPIC_READY",
+            "getRoster",
+            "findPeerByPubkey",
+            "getActions",
+            "isStarted",
+            "start",
+            "broadcastHello",
+            "stop"
+          ]
+        },
+        {
+          "path": "js/net-web/protocol.js",
+          "title": "protocol",
+          "blurb": "Wire protocol for the net-web subsystem — the in-world web.",
+          "exports": [
+            "ROOM",
+            "APP_ID",
+            "ACT_HELLO",
+            "ACT_REQ",
+            "ACT_RESP",
+            "PROTOCOL_VERSION",
+            "KIND_INFO",
+            "KIND_GET",
+            "KIND_POST",
+            "MAX_BYTES",
+            "REQ_TIMEOUT_MS",
+            "HEARTBEAT_MS",
+            "STALE_MS",
+            "newReqId"
+          ]
+        },
+        {
+          "path": "js/net-web/render.js",
+          "title": "render",
+          "blurb": "PHP-style page renderer.",
+          "exports": [
+            "hasScript",
+            "renderPage"
+          ]
+        },
+        {
+          "path": "js/net-web/request-log.js",
+          "title": "request-log",
+          "blurb": "In-memory request log for the net-web host.",
+          "exports": [
+            "logRequest",
+            "getLog",
+            "getStats",
+            "clearLog",
+            "subscribe"
+          ]
+        },
+        {
+          "path": "js/net-web/storage.js",
+          "title": "storage",
+          "blurb": "Sandboxed key/value storage for page scripts.",
+          "exports": [
+            "TOPIC_KV_CHANGED",
+            "kvGet",
+            "kvSet",
+            "kvDelete",
+            "kvClear",
+            "kvSnapshot",
+            "kvVersions",
+            "kvVersionedKeys",
+            "kvRestore",
+            "kvDeleteVersions"
+          ]
+        },
+        {
+          "path": "js/net-web/wren-encode.js",
+          "title": "wren-encode",
+          "blurb": "Pure encoders that turn JS request/store data into Wren source the page renderer (render.js) injects ahead of a `<?wr…",
+          "exports": [
+            "wrenStrExpr",
+            "wrenValueExpr",
+            "wrenKeysVals"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/net-fs",
+      "label": "Net: filesystem",
+      "modules": [
+        {
+          "path": "js/net-fs/bootstrap.js",
+          "title": "bootstrap",
+          "blurb": "Net-fs bootstrap.",
+          "exports": [
+            "start",
+            "ensureNetworkForBrowse"
+          ]
+        },
+        {
+          "path": "js/net-fs/client.js",
+          "title": "client",
+          "blurb": "Net-fs client.",
+          "exports": [
+            "start",
+            "stop",
+            "evictForPubkey",
+            "list",
+            "stat",
+            "read",
+            "write",
+            "invalidate"
+          ]
+        },
+        {
+          "path": "js/net-fs/host.js",
+          "title": "host",
+          "blurb": "Net-fs host.",
+          "exports": [
+            "start",
+            "stop"
+          ]
+        },
+        {
+          "path": "js/net-fs/hostnames.js",
+          "title": "hostnames",
+          "blurb": "Random hostnames for the net-fs layer — what other peers see in their /Network folder.",
+          "exports": [
+            "randomHostname"
+          ]
+        },
+        {
+          "path": "js/net-fs/identity.js",
+          "title": "identity",
+          "blurb": "Per-instance identity for the net-fs subsystem.",
+          "exports": [
+            "TOPIC_SHARED_PATHS",
+            "TOPIC_SHARING_ENABLED",
+            "sharedPathsProp",
+            "sharingEnabledProp",
+            "getIdentity",
+            "getIdentitySync",
+            "setHostname",
+            "getSharedPaths",
+            "getSharedPathsSync",
+            "setSharedPaths",
+            "getSharingEnabled",
+            "getSharingEnabledSync",
+            "setSharingEnabled"
+          ]
+        },
+        {
+          "path": "js/net-fs/index.js",
+          "title": "index",
+          "blurb": "netFS — VFS backend that serves remote peers' filesystems under /Network.",
+          "exports": [
+            "netFS"
+          ]
+        },
+        {
+          "path": "js/net-fs/lobby.js",
+          "title": "lobby",
+          "blurb": "Net-fs lobby.",
+          "exports": [
+            "TOPIC_ROSTER_CHANGED",
+            "getRoster",
+            "findPeerByPubkey",
+            "getActions",
+            "isStarted",
+            "start",
+            "broadcastHello",
+            "stop"
+          ]
+        },
+        {
+          "path": "js/net-fs/peer-names.js",
+          "title": "peer-names",
+          "blurb": "Display-name resolution for the /Network folder.",
+          "exports": [
+            "uniqueFolderName",
+            "buildNameIndex"
+          ]
+        },
+        {
+          "path": "js/net-fs/protocol.js",
+          "title": "protocol",
+          "blurb": "Wire protocol for the net-fs subsystem.",
+          "exports": [
+            "ROOM",
+            "APP_ID",
+            "ACT_HELLO",
+            "ACT_REQ",
+            "ACT_RESP",
+            "PROTOCOL_VERSION",
+            "KIND_LIST",
+            "KIND_STAT",
+            "KIND_READ",
+            "KIND_WRITE",
+            "MAX_BYTES",
+            "REQ_TIMEOUT_MS",
+            "HEARTBEAT_MS",
+            "STALE_MS",
+            "DEFAULT_SHARED",
+            "newReqId"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/vnet",
+      "label": "Virtual network",
+      "modules": [
+        {
+          "path": "js/vnet/config.js",
+          "title": "config",
+          "blurb": "pure config + validation for the virtual network (js/vnet).",
+          "exports": [
+            "DEFAULT_CONFIG",
+            "parseCidr",
+            "validateConfig",
+            "dhcpServeOptions"
+          ]
+        },
+        {
+          "path": "js/vnet/index.js",
+          "title": "index",
+          "blurb": "the self-contained virtual network service (js/vnet).",
+          "exports": [
+            "TOPIC_VNET_STATE",
+            "getConfig",
+            "isEnabled",
+            "restore",
+            "setConfig",
+            "enable",
+            "disable",
+            "addPort",
+            "getStatus",
+            "ping"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/wren",
+      "label": "Wren scripting",
+      "modules": [
+        {
+          "path": "js/wren/app-dispatch.js",
+          "title": "app-dispatch",
+          "blurb": "Wren↔registry bridge for the `App` namespace — pure JS, easier to test in isolation than wedged into stdlib.js.",
+          "exports": [
+            "validateWindowSet",
+            "STANDARD_VERBS",
+            "isStandardVerb",
+            "createAppDispatcher"
+          ]
+        },
+        {
+          "path": "js/wren/bus-bridge.js",
+          "title": "bus-bridge",
+          "blurb": "Wren↔bus bridge — see docs/cross-app-scripting.md §3-4.",
+          "exports": [
+            "createBusBridge"
+          ]
+        },
+        {
+          "path": "js/wren/index.js",
+          "title": "index",
+          "blurb": "Wren scripting runtime.",
+          "exports": [
+            "createVM"
+          ]
+        },
+        {
+          "path": "js/wren/repl.js",
+          "title": "repl",
+          "blurb": "REPL plumbing for Script Editor.",
+          "exports": [
+            "needsMore",
+            "looksLikeExpression",
+            "buildInterpretSource",
+            "createHistory"
+          ]
+        },
+        {
+          "path": "js/wren/stdlib.js",
+          "title": "stdlib",
+          "blurb": "Optional Wren standard library — loaded into a VM at create time when `createVM({ stdlib: true })`.",
+          "exports": [
+            "loadStdlibSource",
+            "stdlibMethods",
+            "stdlibBinMethods"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/wasm-worker",
+      "label": "WASM worker",
+      "modules": [
+        {
+          "path": "js/wasm-worker/audio-bridge.js",
+          "title": "audio-bridge",
+          "blurb": "plays the emulator's streamed PCM on the main thread.",
+          "exports": [
+            "createAudioBridge"
+          ]
+        },
+        {
+          "path": "js/wasm-worker/keymap.js",
+          "title": "keymap",
+          "blurb": "browser KeyboardEvent.code → Mac (MKC) key code for the esc engine.",
+          "exports": [
+            "MAP",
+            "toMacKeyCode"
+          ]
+        },
+        {
+          "path": "js/wasm-worker/protocol.js",
+          "title": "protocol",
+          "blurb": "shared SAB layout for the wasm-worker harness.",
+          "exports": [
+            "INPUT",
+            "CONTROL_I32_LEN",
+            "LOCK_FREE",
+            "LOCK_HELD",
+            "framebufferByteLength",
+            "acquireLock",
+            "releaseLock"
+          ]
+        },
+        {
+          "path": "js/wasm-worker/worker-host.js",
+          "title": "worker-host",
+          "blurb": "main-thread side of the emulator harness.",
+          "exports": [
+            "startEngine"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/wasm-fs",
+      "label": "WASM filesystem",
+      "modules": [
+        {
+          "path": "js/wasm-fs/index.js",
+          "title": "index",
+          "blurb": "VFS ↔ Emscripten FS bridge — the shared service every wasm app uses to see pc's files (#201).",
+          "exports": [
+            "ensureVfsDir",
+            "readVfsTree",
+            "writeTree",
+            "createFsBridge",
+            "createVfsMirror"
+          ]
+        },
+        {
+          "path": "js/wasm-fs/paths.js",
+          "title": "paths",
+          "blurb": "Pure path/coalescing helpers for the VFS ↔ Emscripten FS bridge (js/wasm-fs/index.js).",
+          "exports": [
+            "toRel",
+            "isUserPath",
+            "bytesEqual",
+            "createPendingOps",
+            "parentDirs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/linux",
+      "label": "Linux runtime",
+      "modules": [
+        {
+          "path": "js/linux/ctl-mount.js",
+          "title": "ctl-mount",
+          "blurb": "compose the /Ctl device backend onto a base VFS for the Linux 9P bridge (ticket #74 §10).",
+          "exports": [
+            "withCtlDevice"
+          ]
+        },
+        {
+          "path": "js/linux/kernel-service.js",
+          "title": "kernel-service",
+          "blurb": "the singleton linux-wasm kernel behind the Linux app (ticket #74, docs/linux.md §13.1).",
+          "exports": [
+            "createKernelService"
+          ]
+        },
+        {
+          "path": "js/linux/wayland-compositor.js",
+          "title": "wayland-compositor",
+          "blurb": "host-side Greenfield Wayland compositor (Phase 2, sub-step 2a).",
+          "exports": [
+            "getWaylandCompositor"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/kernel/wasi",
+      "label": "js/kernel/wasi",
+      "modules": [
+        {
+          "path": "js/kernel/wasi/coreutils.js",
+          "title": "coreutils",
+          "blurb": "load the vendored wasm multicall binaries and expose them as the kernel's wasiRunner (§14 of docs/terminal.md).",
+          "exports": [
+            "loadCoreutils",
+            "loadBusybox",
+            "makeWorkerBinRunner",
+            "makeBinRunner",
+            "makeWorkerCoreutilsRunner",
+            "makeCoreutilsRunner"
+          ]
+        },
+        {
+          "path": "js/kernel/wasi/futex.js",
+          "title": "futex",
+          "blurb": "the lazy, live SyncVfs bridge (route B, §13.2/§13.5 of docs/terminal.md).",
+          "exports": [
+            "DATA_OFFSET",
+            "OP",
+            "raiseSignal",
+            "createSab",
+            "viewsOf",
+            "encodeRequest",
+            "decodeRequest",
+            "encodeResponse",
+            "decodeResponse",
+            "encodeSpawn",
+            "decodeSpawn",
+            "encodeSpawnResult",
+            "decodeSpawnResult",
+            "encodeSpawnPipeline",
+            "decodeSpawnPipeline",
+            "encodeSpawnRedirect",
+            "decodeSpawnRedirect",
+            "encodeSpawnCapture",
+            "decodeSpawnCapture",
+            "encodeSpawnCaptureResult",
+            "encodeFork",
+            "decodeFork",
+            "encodeForkCaptureResult",
+            "decodeForkPipeline",
+            "SyncVfsClient",
+            "createServicer"
+          ]
+        },
+        {
+          "path": "js/kernel/wasi/host.js",
+          "title": "host",
+          "blurb": "the WASI host (§13.3 of docs/terminal.md).",
+          "exports": [
+            "BytesStdin",
+            "BlockingStdin",
+            "BlockingStdout",
+            "runWasi"
+          ]
+        },
+        {
+          "path": "js/kernel/wasi/sync-vfs.js",
+          "title": "sync-vfs",
+          "blurb": "SyncVfs — the synchronous filesystem interface the WASI host codes against (§13.2 of docs/terminal.md).",
+          "exports": [
+            "ERRNO",
+            "ERRNO_NAME",
+            "VfsError",
+            "normPath",
+            "splitPath",
+            "MemVfs",
+            "toAsyncVfs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/vfs/backends",
+      "label": "js/vfs/backends",
+      "modules": [
+        {
+          "path": "js/vfs/backends/ctl-device.js",
+          "title": "ctl-device",
+          "blurb": "a synthetic \"device\" VFS backend (docs/linux.md §10).",
+          "exports": [
+            "createCtlDevice"
+          ]
+        },
+        {
+          "path": "js/vfs/backends/iso-fs.js",
+          "title": "iso-fs",
+          "blurb": "isoFS — read-only VFS backend serving the contents of a mounted ISO 9660 image (parsed by vfs/iso9660.js).",
+          "exports": [
+            "createIsoFs"
+          ]
+        }
+      ]
+    }
+  ]
+}

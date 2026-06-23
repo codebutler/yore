@@ -160,6 +160,32 @@ export function moduleApiMarkdown({ title, path, source, seeAlso = [] }) {
   return lines.join("\n");
 }
 
+// Linkify inline-code mentions of known API tokens into `help://` links —
+// the MSDN deep cross-referencing. `map` is token → help value (e.g.
+// "bus.js" → "sysapi:js/bus.js", "mountWindow" → "sysapi:js/app-mount.js").
+// Only single-backtick inline code is touched, and fenced code blocks are
+// skipped, so signatures/examples aren't rewritten. Tokens that are already
+// part of a markdown link are left alone.
+export function linkifyInlineCode(md, map) {
+  if (!md || !map || map.size === 0) return md;
+  let inFence = false;
+  return String(md)
+    .split("\n")
+    .map((line) => {
+      if (/^\s*```/.test(line)) {
+        inFence = !inFence;
+        return line;
+      }
+      if (inFence) return line;
+      return line.replace(/`([^`]+)`(\]\()?/g, (whole, tok, linkLabel) => {
+        if (linkLabel) return whole; // `tok` is an existing link's label
+        const value = map.get(tok);
+        return value ? `[\`${tok}\`](help://${value})` : whole;
+      });
+    })
+    .join("\n");
+}
+
 // Overview page for the System APIs section, built from the catalog the Help
 // app declares. `catalog` is `[{ group, items: [{ title, value, blurb }] }]`.
 export function systemApiIndexMarkdown(catalog) {

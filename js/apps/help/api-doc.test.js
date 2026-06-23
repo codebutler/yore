@@ -3,6 +3,7 @@ import {
   extractExports,
   extractHeader,
   formatJsDoc,
+  linkifyInlineCode,
   moduleApiMarkdown,
   systemApiIndexMarkdown,
 } from "./api-doc.js";
@@ -89,6 +90,28 @@ test("moduleApiMarkdown renders a See also section from cross-references", () =>
   });
   expect(md).toContain("## See also");
   expect(md).toContain("[Dialogs](help://sysapi:js/dialog.js)");
+});
+
+test("linkifyInlineCode links known tokens, skips fences and existing links", () => {
+  const map = new Map([
+    ["bus.js", "sysapi:js/bus.js"],
+    ["mountWindow", "sysapi:js/app-mount.js"],
+  ]);
+  const out = linkifyInlineCode(
+    "Use `mountWindow` and `bus.js`.\n```\n`mountWindow` stays raw\n```\n`unknown` too.",
+    map,
+  );
+  expect(out).toContain("[`mountWindow`](help://sysapi:js/app-mount.js)");
+  expect(out).toContain("[`bus.js`](help://sysapi:js/bus.js)");
+  expect(out).toContain("`mountWindow` stays raw"); // inside fence, untouched
+  expect(out).toContain("`unknown` too."); // not in map
+});
+
+test("linkifyInlineCode leaves an already-linked token alone", () => {
+  const map = new Map([["x", "sysapi:js/x.js"]]);
+  expect(linkifyInlineCode("[`x`](help://sysapi:js/x.js)", map)).toBe(
+    "[`x`](help://sysapi:js/x.js)",
+  );
 });
 
 test("systemApiIndexMarkdown lists grouped links", () => {

@@ -83,7 +83,7 @@ export async function installCore(entry, deps) {
       await mkdirp(DISCS_DIR);
       const rec = await write(isoPath, {
         type: "file",
-        blob: new Blob([bytes], { type: "application/x-iso9660-image" }),
+        blob: new Blob([/** @type {any} */ (bytes)], { type: "application/x-iso9660-image" }),
         mime: "application/x-iso9660-image",
         size: bytes.length,
         kind: "disc",

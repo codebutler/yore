@@ -1,0 +1,21 @@
+js/vfs/iso-mount.js
+  s_1ca52140da503a::t_17ff339515a641 2-3
+  s_1ca52140da503a::t_48566051a8b425 27-29
+  s_1ca52140da503a::t_47653634c4be63 36,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.11",
+  "base_commit_sha": "b16a3efea7ad40312163942a605320b5295a14c7",
+  "prompts": {},
+  "sessions": {
+    "s_1ca52140da503a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e819025-62e8-48b0-9093-b6a923fad08c",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 // ISO mounting service — glues an .iso file in the VFS to a mounted
-// removable volume at /<Volume Name> (Mac-style: the disc appears at
-// the computer root next to /Home, /Apps, etc.).
+// removable volume at <base>/<Volume Name> (base defaults to "" → the
+// computer root, Mac-style; package installs pass base="/Discs").
 //
 // Double-clicking an .iso routes here from file-opener.js; "Eject" in
 // the icon context menu routes back through ejectIso(). Mounts are
@@ -24,23 +24,23 @@ function volumeName(label, entry) {
   return name.replace(/[/\\]/g, "_").slice(0, 64) || "Untitled Disc";
 }
 
-async function freeMountPath(name) {
-  let candidate = "/" + name;
-  for (let n = 2; await stat(candidate); n++) candidate = "/" + name + " " + n;
+async function freeMountPath(name, base = "") {
+  let candidate = base + "/" + name;
+  for (let n = 2; await stat(candidate); n++) candidate = base + "/" + name + " " + n;
   return candidate;
 }
 
 // Mount the ISO backing `entry` (a VFS file record). Re-mounting the
 // same source file returns the existing volume path. Resolves to the
 // mounted volume's path.
-export async function mountIso(entry) {
+export async function mountIso(entry, { base = "" } = {}) {
   for (const [path, info] of active) {
     if (entry.id && info.sourceId === entry.id) return path;
   }
   const blob = await readBlob(entry.path);
   const parsed = await parseIso(blob);
   const name = volumeName(parsed.volumeLabel, entry);
-  const path = await freeMountPath(name);
+  const path = await freeMountPath(name, base);
   const fs = createIsoFs({
     blob,
     parsed,

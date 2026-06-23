@@ -93,83 +93,111 @@
   max-width: 62ch;
 }
 
-/* Home landing */
-.omnia-home {
-  max-width: 64ch;
+/* Home / Contents splash — Encarta-inspired. When active, the middle results
+   column collapses so the splash fills the content area. */
+.omnia-main.is-home {
+  grid-template-columns: 170px 0 1fr;
+}
+.omnia-main.is-home .omnia-list {
+  border-right: none;
 }
 
-.omnia-home-title {
-  font-size: 32px;
-  margin: 0;
-  letter-spacing: 2px;
-}
-
-.omnia-home-tagline {
-  margin: 2px 0 18px;
-  color: rgb(var(--c-fg) / 0.7);
-}
-
-.omnia-home-card {
-  border: 1px solid rgb(var(--c-fg) / 0.2);
-  background: rgb(var(--c-accent) / 0.08);
-  padding: 14px 16px;
-  margin-bottom: 20px;
-  cursor: var(--cursor-pointer);
-}
-
-.omnia-home-card:hover {
-  background: rgb(var(--c-accent) / 0.15);
-}
-
-.omnia-home-kicker {
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  font-size: 12px;
-  color: rgb(var(--c-accent) / 1);
-}
-
-.omnia-home-card h2 {
-  margin: 4px 0 8px;
-  font-size: 20px;
-}
-
-.omnia-home-card p {
-  margin: 0 0 8px;
-  line-height: 1.5;
-}
-
-.omnia-home-more {
-  color: rgb(var(--c-accent) / 1);
-}
-
-.omnia-home-shelf {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
-}
-
-.omnia-home-tile {
+.omnia-splash {
+  position: relative;
+  height: 100%;
+  padding: 40px 44px;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  align-items: flex-start;
-  text-align: left;
-  padding: 12px;
-  border: 1px solid rgb(var(--c-fg) / 0.2);
-  background: var(--bg-button);
+}
+
+.omnia-splash-art {
+  position: absolute;
+  right: -40px;
+  bottom: -30px;
+  width: min(58%, 420px);
+  height: auto;
+  color: rgb(var(--c-fg) / 1);
+  opacity: 0.1;
+  pointer-events: none;
+}
+
+.omnia-splash-head {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 34px;
+}
+
+.omnia-wordmark {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 64px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 4px;
+  color: rgb(var(--c-fg) / 0.92);
+}
+
+.omnia-edition {
+  font-size: 64px;
+  letter-spacing: 0;
+  margin-left: 10px;
+  color: rgb(var(--c-accent) / 1);
+}
+
+.omnia-subtitle {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: 26px;
+  letter-spacing: 6px;
+  color: rgb(var(--c-fg) / 0.6);
+  margin-top: 2px;
+}
+
+.omnia-contents {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 60ch;
+}
+
+.omnia-link {
+  display: block;
+  padding-left: 12px;
+  border-left: 3px solid rgb(var(--c-fg) / 0.35);
   cursor: var(--cursor-pointer);
+  text-decoration: none;
+  color: inherit;
 }
 
-.omnia-home-tile:hover {
-  background: rgb(var(--c-fg) / 0.06);
+.omnia-link:hover {
+  border-left-color: rgb(var(--c-accent) / 1);
 }
 
-.omnia-home-tile strong {
+.omnia-link strong {
+  display: block;
+  font-size: 19px;
+  font-weight: 700;
+  color: rgb(var(--c-fg) / 0.92);
+}
+
+.omnia-link:hover strong {
+  color: rgb(var(--c-accent) / 1);
+}
+
+.omnia-link em {
+  font-style: italic;
   font-size: 15px;
+  color: rgb(var(--c-fg) / 0.65);
 }
 
-.omnia-home-tile small {
-  color: rgb(var(--c-fg) / 0.65);
+:host([mobile]) .omnia-main.is-home {
+  grid-template-columns: 1fr;
+}
+:host([mobile]) .omnia-wordmark,
+:host([mobile]) .omnia-edition {
+  font-size: 44px;
 }
 
 :host([mobile]) .omnia-main {

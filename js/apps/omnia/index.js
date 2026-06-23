@@ -129,6 +129,22 @@ function escapeHtml(t) {
   return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+// Faint engraving-style backdrop for the Contents splash — a ringed planet
+// and a few line flourishes, à la the Encarta woodcut collage. Stroke-only
+// so it inherits the foreground token (adapts to light/dark) at low opacity.
+const SPLASH_ART = `
+  <svg class="omnia-splash-art" viewBox="0 0 400 400" aria-hidden="true" fill="none"
+       stroke="currentColor" stroke-width="2">
+    <circle cx="150" cy="220" r="92"/>
+    <ellipse cx="150" cy="220" rx="150" ry="34" transform="rotate(-20 150 220)"/>
+    <circle cx="150" cy="220" r="60" stroke-dasharray="3 7"/>
+    <path d="M120 150 q30 -40 60 0"/>
+    <path d="M40 330 h220" stroke-dasharray="2 10"/>
+    <circle cx="300" cy="90" r="5"/>
+    <circle cx="340" cy="150" r="3"/>
+    <circle cx="70" cy="110" r="3"/>
+  </svg>`;
+
 export function create() {
   const SECTIONS = [makeEncyclopedia(), makeDictionary()];
   const byKey = new Map(SECTIONS.map((s) => [s.key, s]));
@@ -228,6 +244,7 @@ export function create() {
 
   async function openEntry(entry, row) {
     mode = "section";
+    el("omnia-main").classList.remove("is-home");
     selectedId = entry.id ?? entry.word;
     for (const r of el("omnia-list").querySelectorAll(".omnia-list-item")) {
       r.classList.toggle("is-selected", r === row);
@@ -282,6 +299,7 @@ export function create() {
       return;
     }
     mode = "section";
+    el("omnia-main").classList.remove("is-home");
     active = byKey.get(key) ?? SECTIONS[0];
     selectedId = null;
     el("omnia-search").value = "";
@@ -302,58 +320,54 @@ export function create() {
     return list[h % list.length];
   }
 
-  function teaser(html, n = 320) {
-    const text = html
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    return text.length > n ? text.slice(0, n).replace(/\s+\S*$/, "") + "…" : text;
-  }
-
   async function renderHome() {
     buildSidebar();
+    mode = "home";
+    el("omnia-main").classList.add("is-home");
     el("omnia-empty").hidden = true;
-    el("omnia-list").innerHTML =
-      '<div class="omnia-list-hint">Search above, pick a section, or read the Article of the Day.</div>';
+    el("omnia-list").innerHTML = "";
     const article = el("omnia-article");
     article.hidden = false;
     article.scrollTop = 0;
 
     const idx = await encyclopedia.ensureIndex();
-    let featured = "";
-    if (idx.length) {
-      const pick = pickOfTheDay(idx);
-      const { title, html } = await encyclopedia.loadEntry(pick);
-      featured = `
-        <div class="omnia-home-card" data-xref="${escapeHtml(pick.title)}">
-          <div class="omnia-home-kicker">Article of the Day</div>
-          <h2>${escapeHtml(title)}</h2>
-          <p>${escapeHtml(teaser(html))}</p>
-          <span class="omnia-home-more">Read article →</span>
-        </div>`;
-    }
+    const aotd = idx.length ? pickOfTheDay(idx) : null;
 
+    // Encarta-style "Contents" splash: serif wordmark + edition mark, a faint
+    // engraving-style backdrop, and a column of bold-label / italic-descriptor
+    // links. The art is line-only and inherits the fg token so it adapts to
+    // light/dark instead of hard-coding the sepia parchment palette.
     article.innerHTML = `
-      <div class="omnia-home">
-        <h1 class="omnia-home-title">Omnia</h1>
-        <p class="omnia-home-tagline">A multimedia reference library — entirely offline.</p>
-        ${featured}
-        <div class="omnia-home-shelf">
-          <button class="omnia-home-tile" data-section="encyclopedia">
-            <strong>Encyclopedia</strong>
-            <small>1911 Encyclopædia Britannica · ${idx.length.toLocaleString()} articles</small>
-          </button>
-          <button class="omnia-home-tile" data-section="dictionary">
-            <strong>Dictionary</strong>
-            <small>Webster's Revised Unabridged · 1913</small>
-          </button>
-          <button class="omnia-home-tile" data-random>
-            <strong>Surprise me</strong>
-            <small>Jump to a random article</small>
-          </button>
-        </div>
+      <div class="omnia-splash">
+        ${SPLASH_ART}
+        <header class="omnia-splash-head">
+          <div class="omnia-wordmark">OMNIA<span class="omnia-edition">1911</span></div>
+          <div class="omnia-subtitle">encyclopedia</div>
+        </header>
+        <nav class="omnia-contents">
+          <a class="omnia-link" data-section="encyclopedia">
+            <strong>encyclopedia articles</strong>
+            <em>find and view ${idx.length.toLocaleString()} articles</em>
+          </a>
+          <a class="omnia-link" data-section="dictionary">
+            <strong>dictionary</strong>
+            <em>look up word definitions</em>
+          </a>
+          ${
+            aotd
+              ? `<a class="omnia-link" data-xref="${escapeHtml(aotd.title)}">
+                  <strong>article of the day</strong>
+                  <em>${escapeHtml(aotd.title)}</em>
+                </a>`
+              : ""
+          }
+          <a class="omnia-link" data-random>
+            <strong>surprise me</strong>
+            <em>jump to a random article</em>
+          </a>
+        </nav>
       </div>`;
-    setStatus("Home");
+    setStatus("Contents");
   }
 
   async function openRandom() {
@@ -379,6 +393,7 @@ export function create() {
       if (mode === "home") {
         if (!el("omnia-search").value.trim()) return;
         mode = "section";
+        el("omnia-main").classList.remove("is-home");
         active = encyclopedia;
         el("omnia-article").hidden = true;
         el("omnia-empty").hidden = false;

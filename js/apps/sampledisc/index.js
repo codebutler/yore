@@ -8,6 +8,7 @@ import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { hideWindowGroup, showWindowGroup } from "../../window-actions.js";
 import { ensureDisc, CancelError } from "../../packages/install.js";
 import { ejectIso, isMountedVolume } from "../../vfs/iso-mount.js";
+import { loadAppModule } from "../../app-registry.js";
 
 const styleSheet = importCss(import.meta.url, "./style.css");
 
@@ -19,6 +20,7 @@ export function create() {
   let installing = false;
 
   async function runInstall() {
+    if (installing) return;
     if (!root) return;
     const statusEl = /** @type {HTMLElement|null} */ (root.querySelector(".sd-status"));
     const openBtn = /** @type {HTMLElement|null} */ (root.querySelector(".sd-open"));
@@ -31,7 +33,6 @@ export function create() {
       return;
     }
 
-    if (installing) return;
     installing = true;
 
     if (statusEl) statusEl.textContent = "Installing…";
@@ -73,7 +74,6 @@ export function create() {
             if (openBtn) {
               openBtn.addEventListener("click", async () => {
                 if (!mountPath) return;
-                const { loadAppModule } = await import("../../app-registry.js");
                 const filer = await loadAppModule("filer");
                 if (typeof filer.openFiler === "function") {
                   filer.openFiler(mountPath);

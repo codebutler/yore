@@ -46,6 +46,9 @@ await page.route(pkgUrl, (route) => {
     headers: {
       "content-type": "application/x-iso9660-image",
       "content-length": String(isoBytes.length),
+      // The real Worker must send both of these for a cross-origin fetch to
+      // read the bytes under COEP require-corp (see infra/preview-worker).
+      "access-control-allow-origin": "*",
       "cross-origin-resource-policy": "cross-origin",
     },
     body: isoBytes,

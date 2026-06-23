@@ -52,6 +52,7 @@ export function create() {
   }
 
   function installerUI() {
+    let progressTotal = 0;
     return {
       async begin({ title, totalBytes }) {
         await ensureWindow();
@@ -64,13 +65,13 @@ export function create() {
         const controller = new AbortController();
         setButtons({ cancel: true });
         onClick(".setup-cancel", () => controller.abort());
-        this._total = totalBytes;
+        progressTotal = totalBytes || 0;
         return { signal: controller.signal };
       },
       progress(loaded) {
         const prog = $(".setup-progress");
-        if (this._total) {
-          const pct = Math.min(100, Math.round((loaded / this._total) * 100));
+        if (progressTotal) {
+          const pct = Math.min(100, Math.round((loaded / progressTotal) * 100));
           prog.value = pct;
           $(".setup-pct").textContent = `${pct}%`;
         }

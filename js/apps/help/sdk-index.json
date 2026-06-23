@@ -649,6 +649,12 @@
           "title": "seek-bar",
           "blurb": "Shared seek-bar component.",
           "exports": ["createSeekBar"]
+        },
+        {
+          "path": "js/components/virtual-list.js",
+          "title": "virtual-list",
+          "blurb": "Thin vanilla wrapper around @tanstack/virtual-core: renders only the visible window of a (potentially huge) flat list…",
+          "exports": ["createVirtualList"]
         }
       ]
     },

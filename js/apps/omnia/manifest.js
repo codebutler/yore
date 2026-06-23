@@ -18,5 +18,6 @@ export const manifest = {
     "article",
     "omnia",
   ],
+  help: "js/apps/omnia/help.md",
   module: () => import("./index.js"),
 };

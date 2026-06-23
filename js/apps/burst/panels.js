@@ -8,7 +8,6 @@
 //   cb.commit(fn)  — discrete change: undo + fn + canvas + save + rebuild
 //   cb.onSelect(id), cb.saveStyle(), cb.applyStyle(style)
 
-import "../../components/cb-tree.js";
 import "../../components/cb-select.js";
 import {
   convertFill,
@@ -108,11 +107,10 @@ function iconButton(glyph, title, onClick) {
 export function createPanels(root, cb) {
   const propsEl = root.querySelector(".burst-props");
   const emptyEl = /** @type {HTMLElement} */ (root.querySelector(".burst-props-empty"));
-  const tree = /** @type {any} */ (root.querySelector(".burst-layers"));
+  const layersEl = root.querySelector(".burst-layers");
 
-  tree.addEventListener("tree-select", (/** @type {CustomEvent} */ e) => {
-    if (e.detail.kind === "leaf") cb.onSelect(Number(e.detail.id));
-  });
+  root.querySelector(".burst-layer-add")?.addEventListener("click", () => cb.addLayer());
+  root.querySelector(".burst-layer-del")?.addEventListener("click", () => cb.deleteLayer());
 
   // `objs` is the selected set: 0 → empty, 1 → full properties, >1 →
   // multi-object arrange (align between + distribute).
@@ -539,17 +537,40 @@ export function createPanels(root, cb) {
     }
   }
 
-  function renderLayers(doc, selectedId) {
-    tree.nodes = doc.layers.map((layer) => ({
-      id: "layer:" + layer.id,
-      label: layer.name,
-      children: [...layer.objects].reverse().map((o) => ({
-        id: String(o.id),
-        label: o.name || o.kind,
-      })),
-    }));
-    tree.expanded = new Set(doc.layers.map((l) => "layer:" + l.id));
-    tree.value = selectedId != null ? String(selectedId) : null;
+  // Custom layers list: per-layer visibility + lock toggles, active-layer
+  // highlight, and the layer's objects (front-to-back) as selectable rows.
+  function renderLayers(doc, selectedId, activeLayerId) {
+    layersEl.replaceChildren();
+    // Front-most layer at the top of the list.
+    for (const layer of [...doc.layers].reverse()) {
+      const head = document.createElement("div");
+      head.className = "burst-layer-head";
+      if (layer.id === activeLayerId) head.classList.add("is-active");
+
+      const vis = iconButton(layer.visible ? "px-eye" : "px-eye-off", "Show/hide layer", (e) => {
+        e.stopPropagation();
+        cb.toggleLayerVisible(layer.id);
+      });
+      const lock = iconButton(layer.locked ? "px-lock" : "px-unlock", "Lock/unlock layer", (e) => {
+        e.stopPropagation();
+        cb.toggleLayerLocked(layer.id);
+      });
+      const name = document.createElement("span");
+      name.className = "burst-layer-name";
+      name.textContent = layer.name;
+      head.append(vis, lock, name);
+      head.addEventListener("click", () => cb.activateLayer(layer.id));
+      layersEl.appendChild(head);
+
+      for (const o of [...layer.objects].reverse()) {
+        const row = document.createElement("div");
+        row.className = "burst-layer-obj";
+        if (o.id === selectedId) row.classList.add("is-selected");
+        row.textContent = o.name || o.kind;
+        row.addEventListener("click", () => cb.onSelect(o.id));
+        layersEl.appendChild(row);
+      }
+    }
   }
 
   return { renderProps, renderLayers };

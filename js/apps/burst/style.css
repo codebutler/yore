@@ -160,12 +160,43 @@
   z-index: 1;
 }
 .burst-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 4px 8px;
   font-size: 13px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   opacity: 0.7;
   background: rgb(var(--c-fg) / 0.05);
+}
+.burst-layer-tools {
+  display: inline-flex;
+  gap: 1px;
+}
+.burst-layer-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  cursor: var(--cursor-pointer);
+}
+.burst-layer-head.is-active {
+  background: rgb(var(--c-accent) / 0.18);
+}
+.burst-layer-name {
+  margin-left: 2px;
+  font-weight: bold;
+}
+.burst-layer-obj {
+  padding: 1px 6px 1px 30px;
+  cursor: var(--cursor-pointer);
+}
+.burst-layer-obj:hover {
+  background: rgb(var(--c-fg) / 0.06);
+}
+.burst-layer-obj.is-selected {
+  background: rgb(var(--c-accent) / 0.2);
 }
 .burst-props {
   padding: 6px 8px;

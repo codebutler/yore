@@ -104,6 +104,7 @@
 .px-crown         { --icon: url(../img/icons/pixelarticons/crown.svg); }
 .px-shield        { --icon: url(../img/icons/pixelarticons/shield.svg); }
 .px-lock          { --icon: url(../img/icons/pixelarticons/lock.svg); }
+.px-unlock        { --icon: url(../img/icons/pixelarticons/unlock.svg); }
 .px-hash          { --icon: url(../img/icons/pixelarticons/hash.svg); }
 
 /* DM action bar */

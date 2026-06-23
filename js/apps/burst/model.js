@@ -400,6 +400,45 @@ export function groupObjects(doc, objs) {
   return null;
 }
 
+// ── Layers ────────────────────────────────────────────────────────────
+
+/** Append a new empty layer on top; returns it. */
+export function addLayer(doc, name) {
+  const id = allocId(doc);
+  const layer = {
+    id,
+    name: name || `Layer ${doc.layers.length + 1}`,
+    visible: true,
+    locked: false,
+    objects: [],
+  };
+  doc.layers.push(layer);
+  return layer;
+}
+
+/** Remove a layer by id (never the last one). Returns true if removed. */
+export function removeLayer(doc, layerId) {
+  if (doc.layers.length <= 1) return false;
+  const i = doc.layers.findIndex((l) => l.id === layerId);
+  if (i < 0) return false;
+  doc.layers.splice(i, 1);
+  return true;
+}
+
+/** Index of a layer by id (or -1). */
+export function layerIndex(doc, layerId) {
+  return doc.layers.findIndex((l) => l.id === layerId);
+}
+
+/** Move a layer up (dir +1, toward front) or down (dir -1) in the stack. */
+export function moveLayer(doc, layerId, dir) {
+  const i = layerIndex(doc, layerId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= doc.layers.length) return false;
+  [doc.layers[i], doc.layers[j]] = [doc.layers[j], doc.layers[i]];
+  return true;
+}
+
 /** Dissolve a group, splicing its children back in place. Returns child ids. */
 export function ungroupObject(doc, groupId) {
   for (const layer of doc.layers) {

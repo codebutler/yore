@@ -25,6 +25,9 @@ import {
   alignInDoc,
   groupObjects,
   ungroupObject,
+  addLayer,
+  removeLayer,
+  moveLayer,
   boxesIntersect,
   objectsInRect,
   alignObjects,
@@ -309,6 +312,18 @@ test("setBox scales a group's children proportionally", () => {
   setBox(g, { x: 0, y: 0, w: 80, h: 20 }); // double width
   expect(b.x).toBe(40);
   expect(b.w).toBe(40);
+});
+
+test("layers: add / move / remove (never the last)", () => {
+  const doc = newDoc();
+  const l2 = addLayer(doc);
+  expect(doc.layers).toHaveLength(2);
+  expect(doc.layers[1]).toBe(l2);
+  expect(moveLayer(doc, l2.id, -1)).toBe(true); // l2 down to index 0
+  expect(doc.layers[0]).toBe(l2);
+  expect(removeLayer(doc, l2.id)).toBe(true);
+  expect(doc.layers).toHaveLength(1);
+  expect(removeLayer(doc, doc.layers[0].id)).toBe(false); // can't remove last
 });
 
 test("reorder moves an object within its layer", () => {

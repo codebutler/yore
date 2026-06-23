@@ -53,6 +53,9 @@ import {
   snapPx,
   groupObjects,
   ungroupObject,
+  addLayer,
+  removeLayer,
+  layerIndex,
   styleFromObject,
   applyStyle,
   addStyle,
@@ -227,6 +230,7 @@ function newEntry(path) {
     // align/distribute, marquee). The primary is always in the set.
     selectedId: null,
     selectedIds: new Set(),
+    activeLayerId: null, // layer new objects are added to (default: top layer)
     saveTimer: null,
     history: null,
     unfollow: null,
@@ -249,9 +253,18 @@ async function wireBurstWindow(entry) {
   entry.overlay = root.querySelector(".burst-overlay");
 
   await loadDoc(entry);
+  entry.activeLayerId = entry.doc.layers[entry.doc.layers.length - 1].id;
 
   entry.panels = createPanels(root, {
     onSelect: (id) => selectObject(entry, id),
+    addLayer: () => addLayerAction(entry),
+    deleteLayer: () => deleteLayerAction(entry),
+    toggleLayerVisible: (id) => toggleLayerFlag(entry, id, "visible"),
+    toggleLayerLocked: (id) => toggleLayerFlag(entry, id, "locked"),
+    activateLayer: (id) => {
+      entry.activeLayerId = id;
+      renderAll(entry);
+    },
     // Drag-gesture editing of a property: snapshot once at the start, render
     // the canvas live on each input, mark dirty + save at the end.
     beginEdit: () => entry.history?.record(),
@@ -406,7 +419,7 @@ function toggleSelection(entry, id) {
 function renderAll(entry) {
   renderCanvasOnly(entry);
   entry.panels.renderProps(selectedObjs(entry), entry.doc);
-  entry.panels.renderLayers(entry.doc, entry.selectedId);
+  entry.panels.renderLayers(entry.doc, entry.selectedId, entry.activeLayerId);
   setStatus(entry, statusText(entry));
 }
 
@@ -586,7 +599,7 @@ function onPointerDown(entry, e) {
     const y = maybeSnap(entry, p.y);
     entry.history?.record();
     const obj = createText(entry.doc, x, y, "");
-    addObject(entry.doc, obj);
+    addToActiveLayer(entry, obj);
     selOnly(entry, obj.id);
     openTextEditor(entry, obj, true);
     return;
@@ -617,7 +630,7 @@ function finishPen(entry, closed) {
   }
   entry.history?.record();
   const obj = createPath(entry.doc, pen.points, closed);
-  addObject(entry.doc, obj);
+  addToActiveLayer(entry, obj);
   selOnly(entry, obj.id);
   setTool(entry, "select");
   scheduleSave(entry);
@@ -631,7 +644,7 @@ function beginShape(entry, drag) {
   if (entry.tool === "rect") obj = createRect(entry.doc, x, y, 0, 0);
   else if (entry.tool === "ellipse") obj = createEllipse(entry.doc, x, y, 0, 0);
   else obj = createLine(entry.doc, x, y, x, y);
-  addObject(entry.doc, obj);
+  addToActiveLayer(entry, obj);
   selOnly(entry, obj.id);
   drag.created = true;
   return obj;
@@ -853,7 +866,7 @@ async function placeImage(entry) {
   h = Math.round(h * scale);
   entry.history?.record();
   const obj = createBitmap(entry.doc, 10, 10, w, h, dataUrl);
-  addObject(entry.doc, obj);
+  addToActiveLayer(entry, obj);
   selOnly(entry, obj.id);
   setTool(entry, "select");
   scheduleSave(entry);
@@ -956,6 +969,43 @@ function nudgeSelection(entry, dx, dy) {
   if (!entry._nudgeAt || now - entry._nudgeAt > 400) entry.history?.record();
   entry._nudgeAt = now;
   for (const o of selectedObjs(entry)) moveObj(o, dx, dy);
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+// Add a new object to the active layer (falling back to the top layer).
+function addToActiveLayer(entry, obj) {
+  let idx = layerIndex(entry.doc, entry.activeLayerId);
+  if (idx < 0) idx = entry.doc.layers.length - 1;
+  addObject(entry.doc, obj, idx);
+}
+
+function addLayerAction(entry) {
+  entry.history?.record();
+  const layer = addLayer(entry.doc);
+  entry.activeLayerId = layer.id;
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+function deleteLayerAction(entry) {
+  if (entry.doc.layers.length <= 1) return;
+  entry.history?.record();
+  // Drop any selection that lived on the doomed layer.
+  const layer = entry.doc.layers.find((l) => l.id === entry.activeLayerId);
+  if (layer) for (const o of layer.objects) entry.selectedIds.delete(o.id);
+  removeLayer(entry.doc, entry.activeLayerId);
+  entry.activeLayerId = entry.doc.layers[entry.doc.layers.length - 1].id;
+  if (entry.selectedId != null && !findById(entry.doc, entry.selectedId)) entry.selectedId = null;
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+function toggleLayerFlag(entry, layerId, flag) {
+  const layer = entry.doc.layers.find((l) => l.id === layerId);
+  if (!layer) return;
+  entry.history?.record();
+  layer[flag] = !layer[flag];
   renderAll(entry);
   scheduleSave(entry);
 }

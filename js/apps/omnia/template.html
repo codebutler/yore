@@ -1,6 +1,17 @@
 <template id="tpl-omnia">
   <div class="omnia-body">
     <div class="omnia-toolbar">
+      <cb-toolbar class="omnia-nav">
+        <button id="omnia-back" class="omnia-navbtn" disabled>
+          <span class="px-icon px-chevron-left"></span>
+        </button>
+        <button id="omnia-fwd" class="omnia-navbtn" disabled>
+          <span class="px-icon px-chevron-right"></span>
+        </button>
+        <button id="omnia-home" class="omnia-navbtn">
+          <span class="px-icon px-home"></span>
+        </button>
+      </cb-toolbar>
       <input
         class="omnia-search"
         id="omnia-search"

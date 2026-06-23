@@ -16,6 +16,7 @@ import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { loadTemplate } from "../../template-loader.js";
 import { now } from "../../time.js";
+import { tooltip } from "../../tooltip.js";
 
 const DATA = new URL("../../../data/omnia/", import.meta.url);
 const MAX_RESULTS = 300;
@@ -159,6 +160,14 @@ export function create() {
   let selectedId = null;
   let reqToken = 0; // guards against out-of-order async renders
 
+  // Browser-style navigation history. A view is { type:"home" },
+  // { type:"section", key } or { type:"entry", sectionKey, entry }. User
+  // actions record a view; Back/Forward replay one without re-recording
+  // (guarded by `restoring`).
+  const history = [];
+  let hIndex = -1;
+  let restoring = false;
+
   function el(id) {
     return root?.getElementById(id) ?? root?.querySelector(`#${id}`);
   }
@@ -258,6 +267,7 @@ export function create() {
     article.hidden = false;
     empty.hidden = true;
     el("omnia-reader").scrollTop = 0;
+    recordView({ type: "entry", sectionKey: active.key, entry });
   }
 
   // Reader-pane clicks: Home tiles/random, and in-article cross-references.
@@ -290,6 +300,55 @@ export function create() {
     if (s) s.textContent = text;
   }
 
+  // ── Navigation history ───────────────────────────────────────────────
+  function recordView(view) {
+    if (restoring) return;
+    // Collapse consecutive duplicates (e.g. Home → Home).
+    const top = history[hIndex];
+    if (top && top.type === view.type && top.type === "home") return;
+    history.length = hIndex + 1; // drop any forward entries
+    history.push(view);
+    hIndex = history.length - 1;
+    updateNavButtons();
+  }
+
+  function updateNavButtons() {
+    const back = el("omnia-back");
+    const fwd = el("omnia-fwd");
+    if (back) back.disabled = hIndex <= 0;
+    if (fwd) fwd.disabled = hIndex >= history.length - 1;
+  }
+
+  async function applyView(view) {
+    if (view.type === "home") {
+      await renderHome();
+    } else if (view.type === "section") {
+      await selectSection(view.key);
+    } else if (view.type === "entry") {
+      mode = "section";
+      el("omnia-main").classList.remove("is-home");
+      active = byKey.get(view.sectionKey) ?? encyclopedia;
+      el("omnia-search").value = "";
+      await active.ensureIndex();
+      buildSidebar();
+      renderList();
+      await openEntry(view.entry, null);
+    }
+  }
+
+  async function go(delta) {
+    const next = hIndex + delta;
+    if (next < 0 || next >= history.length) return;
+    hIndex = next;
+    restoring = true;
+    try {
+      await applyView(history[hIndex]);
+    } finally {
+      restoring = false;
+    }
+    updateNavButtons();
+  }
+
   async function selectSection(key) {
     if (key === "home") {
       mode = "home";
@@ -305,9 +364,11 @@ export function create() {
     el("omnia-search").value = "";
     el("omnia-article").hidden = true;
     el("omnia-empty").hidden = false;
+    buildSidebar();
     setStatus(`Loading ${active.label}…`);
     await active.ensureIndex();
     renderList();
+    recordView({ type: "section", key: active.key });
   }
 
   // Deterministic "Article of the Day": same article for everyone on a given
@@ -368,6 +429,7 @@ export function create() {
         </nav>
       </div>`;
     setStatus("Contents");
+    recordView({ type: "home" });
   }
 
   async function openRandom() {
@@ -402,6 +464,19 @@ export function create() {
       renderList();
     });
     el("omnia-reader").addEventListener("click", onReaderClick);
+
+    const back = el("omnia-back");
+    const fwd = el("omnia-fwd");
+    const homeBtn = el("omnia-home");
+    tooltip(back, "Back");
+    tooltip(fwd, "Forward");
+    tooltip(homeBtn, "Home");
+    back.addEventListener("click", () => go(-1));
+    fwd.addEventListener("click", () => go(1));
+    homeBtn.addEventListener("click", () => {
+      if (mode !== "home") selectSection("home");
+    });
+
     setStatus("Loading…");
     await renderHome();
   }

@@ -1,0 +1,21 @@
+js/packages/registry.test.js
+  s_1ca52140da503a::t_fcbe3ba14c34f1 1-20
+js/packages/registry.js
+  s_1ca52140da503a::t_27ef622b4a22f8 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.11",
+  "base_commit_sha": "c61a274b22148bddfe8fba7ee96f2c3f7880e135",
+  "prompts": {},
+  "sessions": {
+    "s_1ca52140da503a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e819025-62e8-48b0-9093-b6a923fad08c",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

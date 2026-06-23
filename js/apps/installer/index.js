@@ -21,8 +21,8 @@ export function create() {
       singleton: true,
       noResize: true,
       noMaximize: true,
-      width: 420,
-      height: 220,
+      width: 460,
+      height: 270,
       styles: [styleSheet],
       body: () => loadTemplate("js/apps/installer/template.html", "tpl-installer"),
       setup: (_w, root) => {
@@ -54,9 +54,11 @@ export function create() {
     let progressTotal = 0;
     return {
       async begin({ title, totalBytes }) {
-        await ensureWindow();
+        const w = await ensureWindow();
+        if (w?.setTitle) w.setTitle(`${title} Setup`);
         $(".setup").classList.remove("is-error");
-        $(".setup-message").textContent = `Installing ${title}…`;
+        $(".setup-heading").textContent = "Installing";
+        $(".setup-message").textContent = `Please wait while ${title} is installed…`;
         const prog = $(".setup-progress");
         prog.hidden = false;
         prog.removeAttribute("value"); // indeterminate until first chunk if no length
@@ -80,6 +82,7 @@ export function create() {
       async fail(message) {
         await ensureWindow();
         $(".setup").classList.add("is-error");
+        $(".setup-heading").textContent = "Error";
         $(".setup-message").textContent = `Couldn't install: ${message}`;
         setButtons({ retry: true, cancel: true });
         return new Promise((resolve) => {
@@ -91,6 +94,7 @@ export function create() {
         await ensureWindow();
         $(".setup").classList.remove("is-error");
         const mb = totalBytes ? ` (${Math.round(totalBytes / 1e6)} MB)` : "";
+        $(".setup-heading").textContent = "Update Available";
         $(".setup-message").textContent = `A newer version of ${title} is available${mb}.`;
         $(".setup-progress").value = 0;
         $(".setup-pct").textContent = "";
@@ -101,7 +105,8 @@ export function create() {
         });
       },
       async finish() {
-        $(".setup-message").textContent = "Done.";
+        $(".setup-heading").textContent = "Installation Complete";
+        $(".setup-message").textContent = "Setup has finished installing.";
         $(".setup-progress").value = 100;
         $(".setup-pct").textContent = "100%";
         setButtons({});
@@ -118,6 +123,7 @@ export function create() {
     // When ensureDisc drives the wizard, begin() runs immediately after and
     // overwrites this with the real "Installing …" + progress + Cancel UI.
     $(".setup").classList.remove("is-error");
+    $(".setup-heading").textContent = "Setup";
     $(".setup-message").textContent = "No installation in progress.";
     const prog = $(".setup-progress");
     prog.hidden = true;

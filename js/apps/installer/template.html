@@ -1,19 +1,24 @@
 <template id="tpl-installer">
   <div class="setup">
-    <div class="setup-banner">
-      <span class="px-icon px-cd setup-banner-icon"></span>
-      <div class="setup-headline">
-        <div class="setup-title">Setup</div>
+    <div class="nsis-header">
+      <div class="nsis-header-text">
+        <div class="setup-heading">Setup</div>
         <div class="setup-message">Preparing…</div>
       </div>
+      <span class="px-icon px-cd nsis-header-icon"></span>
     </div>
-    <div class="setup-body">
-      <progress class="setup-progress" max="100" value="0"></progress>
-      <div class="setup-stats"><span class="setup-pct">0%</span></div>
+    <div class="nsis-body">
+      <div class="nsis-stage">
+        <progress class="setup-progress" max="100" value="0"></progress>
+        <div class="setup-stats"><span class="setup-pct">0%</span></div>
+      </div>
     </div>
-    <div class="setup-buttons">
+    <div class="nsis-footer">
+      <button class="setup-back" disabled>&lt; Back</button>
+      <button class="setup-next" disabled>Next &gt;</button>
+      <span class="nsis-footer-gap"></span>
       <button class="setup-update" hidden>Update</button>
-      <button class="setup-keep" hidden>Keep Current</button>
+      <button class="setup-keep" hidden>Keep</button>
       <button class="setup-retry" hidden>Retry</button>
       <button class="setup-cancel">Cancel</button>
     </div>

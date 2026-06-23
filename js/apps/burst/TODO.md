@@ -20,7 +20,7 @@ original phase plan.
 ### High value
 
 - [x] **Bézier pen handles** — click-drag each anchor to pull out symmetric handles; paths render as cubic curves.
-- [ ] **Anchor subselect editing** — a subselect mode to drag existing path anchors/handles, add/delete points, toggle corner/smooth.
+- [x] **Anchor subselect editing** — subselect tool (A) drags path anchors (handles follow) and control handles (mirrored, Alt to break).
 - [ ] **Slices & web export** — define named slice rectangles, export each to PNG; the classic Fireworks slice workflow (lightweight, no HTML-table output).
 
 ### Medium value

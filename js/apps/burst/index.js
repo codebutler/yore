@@ -40,6 +40,7 @@ import {
   createPath,
   createText,
   createBitmap,
+  syncPathBox,
   normalizeBox,
   addObject,
   findById,
@@ -61,7 +62,7 @@ import {
   addStyle,
 } from "./model.js";
 import { serialize, parse } from "./serialize.js";
-import { renderDoc, drawSelection, pathData } from "./render.js";
+import { renderDoc, drawSelection, drawPathEdit, pathData } from "./render.js";
 import { createPanels } from "./panels.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -432,6 +433,15 @@ function renderCanvasOnly(entry) {
     drawPenPreview(entry);
     return;
   }
+  // Subselect: show the selected path's anchors + handles instead of the
+  // bounding-box selection chrome.
+  if (entry.tool === "subselect") {
+    const obj = selectedObj(entry);
+    if (obj?.kind === "path") {
+      drawPathEdit(entry.overlay, entry.doc, obj, 1);
+      return;
+    }
+  }
   const objs = entry.tool === "select" ? selectedObjs(entry) : [];
   drawSelection(entry.overlay, entry.doc, objs, entry.marquee, 1);
 }
@@ -606,6 +616,26 @@ function onPointerDown(entry, e) {
     return;
   }
 
+  if (entry.tool === "subselect") {
+    const obj = selectedObj(entry);
+    const anchorIdx = e.target?.dataset?.anchor;
+    const hpt = e.target?.dataset?.hpt;
+    if (obj?.kind === "path" && (anchorIdx != null || hpt != null)) {
+      entry.overlay.setPointerCapture(e.pointerId);
+      entry.history?.record();
+      entry.drag =
+        hpt != null
+          ? { mode: "handle", idx: Number(hpt.split(":")[0]), which: Number(hpt.split(":")[1]) }
+          : { mode: "anchor", idx: Number(anchorIdx) };
+      return;
+    }
+    // Otherwise click selects a path to edit (or clears).
+    const hit = topmostAt(entry.doc, p.x, p.y);
+    selectObject(entry, hit && hit.kind === "path" ? hit.id : null);
+    entry.drag = null;
+    return;
+  }
+
   if (entry.tool === "pen") {
     entry.overlay.setPointerCapture(e.pointerId);
     const pt = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
@@ -750,6 +780,31 @@ function onPointerMove(entry, e) {
     let rot = drag.startRot + (ang - drag.startAngle);
     if (entry.snap || e.shiftKey) rot = Math.round(rot / 15) * 15; // 15° steps
     obj.rotation = ((rot % 360) + 360) % 360;
+  } else if (drag.mode === "anchor" && obj.kind === "path") {
+    const a = obj.points[drag.idx];
+    const nx = maybeSnap(entry, p.x);
+    const ny = maybeSnap(entry, p.y);
+    const dx = nx - a.x;
+    const dy = ny - a.y;
+    a.x = nx;
+    a.y = ny;
+    if (a.h1) {
+      a.h1[0] += dx;
+      a.h1[1] += dy;
+    }
+    if (a.h2) {
+      a.h2[0] += dx;
+      a.h2[1] += dy;
+    }
+    syncPathBox(obj);
+  } else if (drag.mode === "handle" && obj.kind === "path") {
+    const a = obj.points[drag.idx];
+    const key = drag.which === 1 ? "h1" : "h2";
+    const other = drag.which === 1 ? "h2" : "h1";
+    a[key] = [p.x, p.y];
+    // Mirror the opposite handle for a smooth anchor (Alt breaks symmetry).
+    if (a[other] && !e.altKey) a[other] = [2 * a.x - p.x, 2 * a.y - p.y];
+    syncPathBox(obj);
   }
   renderAll(entry);
 }
@@ -790,6 +845,14 @@ function onPointerUp(entry, e) {
   if (drag.mode === "marquee") {
     entry.marquee = null;
     renderAll(entry);
+    return;
+  }
+
+  // Anchor/handle edits don't get the bounding-box snap (it would re-scale
+  // the whole path); just persist.
+  if (drag.mode === "anchor" || drag.mode === "handle") {
+    renderAll(entry);
+    scheduleSave(entry);
     return;
   }
 
@@ -976,7 +1039,7 @@ function setTool(entry, tool) {
     b.classList.toggle("is-active", b.dataset.tool === tool);
   });
   const stage = entry.root.querySelector(".burst-stage");
-  stage.classList.toggle("tool-draw", tool !== "select");
+  stage.classList.toggle("tool-draw", tool !== "select" && tool !== "subselect");
   renderAll(entry);
 }
 
@@ -1157,6 +1220,10 @@ function onKey(entry, e) {
     case "p":
     case "P":
       setTool(entry, "pen");
+      return true;
+    case "a":
+    case "A":
+      setTool(entry, "subselect");
       return true;
     case "t":
     case "T":

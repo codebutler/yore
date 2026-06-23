@@ -273,6 +273,53 @@ function outlineRect(box, zoom, dashed) {
 }
 
 /**
+ * Anchor-editing overlay for a path: draws each anchor as a square
+ * (data-anchor=i) and its handles as circles (data-hpt="i:1|2") with arms,
+ * for the subselect tool.
+ */
+export function drawPathEdit(overlay, doc, path, zoom = 1) {
+  overlay.setAttribute("width", String(doc.width));
+  overlay.setAttribute("height", String(doc.height));
+  overlay.setAttribute("viewBox", `0 0 ${doc.width} ${doc.height}`);
+  const frag = document.createDocumentFragment();
+  const as = 7 / zoom;
+  const hr = 4 / zoom;
+  for (let i = 0; i < path.points.length; i++) {
+    const p = path.points[i];
+    for (const [which, h] of [
+      [1, p.h1],
+      [2, p.h2],
+    ]) {
+      if (!h) continue;
+      const arm = el("line", {
+        x1: p.x,
+        y1: p.y,
+        x2: h[0],
+        y2: h[1],
+        stroke: "#1e90ff",
+        "stroke-width": 1 / zoom,
+      });
+      frag.appendChild(arm);
+      const dot = el("circle", { cx: h[0], cy: h[1], r: hr, fill: "#1e90ff" });
+      dot.dataset.hpt = `${i}:${which}`;
+      frag.appendChild(dot);
+    }
+    const sq = el("rect", {
+      x: p.x - as / 2,
+      y: p.y - as / 2,
+      width: as,
+      height: as,
+      fill: "#ffffff",
+      stroke: "#1e90ff",
+      "stroke-width": 1 / zoom,
+    });
+    sq.dataset.anchor = String(i);
+    frag.appendChild(sq);
+  }
+  overlay.replaceChildren(frag);
+}
+
+/**
  * Draw selection chrome into the overlay <svg>. `objs` is the selected set:
  *   0 → nothing (plus an optional marquee rect)
  *   1 → bounding box + 8 resize handles

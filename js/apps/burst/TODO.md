@@ -25,7 +25,7 @@ original phase plan.
 
 ### Medium value
 
-- [ ] **Symbols** — reusable component instances; edit the master, all instances update.
+- [x] **Symbols** — create from selection, place instances from the Symbols panel, double-click to edit the master in an isolated mode (scratch doc + scratch undo); edits propagate live to every instance.
 - [x] **Boolean path ops** — union/subtract/intersect/exclude via vendored polygon-clipping; shapes flattened to polygons, result stored as an even-odd multi-ring path (holes render correctly). Combine section in the multi-select panel.
 - [x] **Real-time collaboration** — host/peer over y-session (Yjs+Trystero); whole-document sync via a Y.Map; host-authoritative, peers get a live read-only view; `burst:join` invites + share-status chip. (Multi-peer sync verified on the PR preview.)
 

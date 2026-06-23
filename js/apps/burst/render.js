@@ -210,9 +210,31 @@ function isAlignedStroke(obj) {
   );
 }
 
-/** Build the SVG element for a single object. */
-export function renderObject(obj, defs = null) {
+/** Build the SVG element for a single object. `symbols` resolves instances. */
+export function renderObject(obj, defs = null, symbols = null) {
   let node;
+  if (obj.kind === "instance") {
+    node = el("g", {});
+    const master = (symbols || []).find((s) => s.id === obj.symbolId);
+    if (master) {
+      const sx = master.w ? obj.w / master.w : 1;
+      const sy = master.h ? obj.h / master.h : 1;
+      const inner = el("g", { transform: `translate(${obj.x} ${obj.y}) scale(${sx} ${sy})` });
+      for (const child of master.children || []) {
+        const c = renderObject(child, defs, symbols);
+        if (c) inner.appendChild(c);
+      }
+      node.appendChild(inner);
+    }
+    if (obj.opacity != null && obj.opacity < 1) node.setAttribute("opacity", String(obj.opacity));
+    applyEffects(node, obj, defs);
+    if (obj.rotation) {
+      const b = bbox(obj);
+      node.setAttribute("transform", `rotate(${obj.rotation} ${b.x + b.w / 2} ${b.y + b.h / 2})`);
+    }
+    node.dataset.id = String(obj.id);
+    return node;
+  }
   if (defs && isAlignedStroke(obj)) {
     node = strokeAlignedNode(obj, defs);
   } else if (obj.kind === "rect") {
@@ -246,7 +268,7 @@ export function renderObject(obj, defs = null) {
   } else if (obj.kind === "group") {
     node = el("g", {});
     for (const child of obj.children || []) {
-      const c = renderObject(child, defs);
+      const c = renderObject(child, defs, symbols);
       if (c) node.appendChild(c);
     }
     if (obj.opacity != null && obj.opacity < 1) node.setAttribute("opacity", String(obj.opacity));
@@ -333,7 +355,7 @@ export function renderDoc(svg, doc) {
   for (const layer of doc.layers) {
     if (!layer.visible) continue;
     for (const obj of layer.objects) {
-      const node = renderObject(obj, defs);
+      const node = renderObject(obj, defs, doc.symbols);
       if (node) frag.appendChild(node);
     }
   }

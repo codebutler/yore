@@ -46,5 +46,6 @@ export function migrate(doc) {
   }
   if (!Array.isArray(doc.styles)) doc.styles = [];
   if (!Array.isArray(doc.slices)) doc.slices = [];
+  if (!Array.isArray(doc.symbols)) doc.symbols = [];
   return doc;
 }

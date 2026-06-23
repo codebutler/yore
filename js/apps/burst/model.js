@@ -26,8 +26,71 @@ export function newDoc(w = DEFAULT_WIDTH, h = DEFAULT_HEIGHT) {
     layers: [{ id: 1, name: "Layer 1", visible: true, locked: false, objects: [] }],
     styles: [],
     slices: [], // named export regions (web-graphics slices)
+    symbols: [], // reusable master definitions (instances reference these)
     nextId: 2, // ids 1.. ; layer took 1
   };
+}
+
+// ── Symbols ───────────────────────────────────────────────────────────
+// A symbol is a master { id, name, w, h, children } in symbol-local coords
+// (origin 0,0). An instance object references it by symbolId and renders the
+// master scaled into its box — so editing the master updates every instance.
+
+/**
+ * Turn the given top-level objects into a symbol master + a single instance
+ * that replaces them. Returns { symbol, instance }; the caller removes the
+ * originals and adds the instance.
+ */
+export function createSymbolFromSelection(doc, objs, name) {
+  if (!objs.length) return null;
+  const box = unionBox(objs);
+  const children = objs.map((o) => {
+    const clone = structuredClone(o);
+    moveObj(clone, -box.x, -box.y); // normalize to the symbol's origin
+    return clone;
+  });
+  if (!Array.isArray(doc.symbols)) doc.symbols = [];
+  const symbol = {
+    id: allocId(doc),
+    name: name || `Symbol ${doc.symbols.length + 1}`,
+    w: box.w,
+    h: box.h,
+    children,
+  };
+  doc.symbols.push(symbol);
+  const instance = createInstance(doc, symbol.id, box.x, box.y, box.w, box.h);
+  instance.name = symbol.name;
+  return { symbol, instance };
+}
+
+/** A placed instance of a symbol (behaves like a box for move/resize). */
+export function createInstance(doc, symbolId, x, y, w, h) {
+  return {
+    id: allocId(doc),
+    kind: "instance",
+    name: "Instance",
+    symbolId,
+    x,
+    y,
+    w,
+    h,
+    rotation: 0,
+    opacity: 1,
+    fill: null,
+    stroke: null,
+    effects: [],
+  };
+}
+
+export function findSymbol(doc, symbolId) {
+  return (doc.symbols || []).find((s) => s.id === symbolId) || null;
+}
+
+/** Recompute a symbol's box from its children (after a master edit). */
+export function syncSymbolBox(symbol) {
+  const b = unionBox(symbol.children);
+  symbol.w = b ? b.x + b.w : 0; // children are origin-anchored; extent from 0
+  symbol.h = b ? b.y + b.h : 0;
 }
 
 // ── Slices ────────────────────────────────────────────────────────────

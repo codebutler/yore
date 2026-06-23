@@ -120,11 +120,13 @@ export function createPanels(root, cb) {
     if (emptyEl) emptyEl.hidden = true; // the Document section fills the gap
     if (list.length === 0) {
       buildDocSection(doc);
+      buildSymbolsSection(doc);
       buildSlicesSection(doc);
       return;
     }
     if (list.length > 1) {
       buildMultiArrange(list);
+      buildSymbolButton(false);
       return;
     }
     const obj = list[0];
@@ -133,6 +135,7 @@ export function createPanels(root, cb) {
     if (obj.stroke) buildStrokeSection(obj);
     buildEffectsSection(obj);
     buildStylesSection(obj, doc);
+    buildSymbolButton(obj.kind === "instance");
 
     propsEl.appendChild(
       row(
@@ -266,6 +269,48 @@ export function createPanels(root, cb) {
           ),
         ),
       );
+    }
+  }
+
+  // "Create symbol" (any selection) + "Edit symbol" (when an instance).
+  function buildSymbolButton(isInstance) {
+    propsEl.appendChild(sectionTitle("Symbol"));
+    const bar = document.createElement("div");
+    bar.className = "burst-bool-bar";
+    const create = document.createElement("button");
+    create.className = "cb-button burst-bool-btn";
+    create.textContent = "Create symbol";
+    create.addEventListener("click", () => cb.createSymbol());
+    bar.appendChild(create);
+    if (isInstance) {
+      const edit = document.createElement("button");
+      edit.className = "cb-button burst-bool-btn";
+      edit.textContent = "Edit symbol";
+      edit.addEventListener("click", () => cb.editSymbol());
+      bar.appendChild(edit);
+    }
+    propsEl.appendChild(bar);
+  }
+
+  // Symbols library (shown with nothing selected): place / delete each.
+  function buildSymbolsSection(doc) {
+    const symbols = doc?.symbols || [];
+    if (!symbols.length) return;
+    propsEl.appendChild(sectionTitle("Symbols"));
+    for (const s of symbols) {
+      const r = document.createElement("div");
+      r.className = "burst-slice-row";
+      const name = document.createElement("span");
+      name.className = "burst-slice-name";
+      name.textContent = `${s.name} (${Math.round(s.w)}×${Math.round(s.h)})`;
+      const tools = document.createElement("span");
+      tools.className = "burst-fx-tools";
+      tools.append(
+        iconButton("px-plus", "Place instance", () => cb.placeInstance(s.id)),
+        iconButton("px-close", "Delete symbol", () => cb.deleteSymbol(s.id)),
+      );
+      r.append(name, tools);
+      propsEl.appendChild(r);
     }
   }
 

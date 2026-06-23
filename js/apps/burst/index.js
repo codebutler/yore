@@ -61,6 +61,10 @@ import {
   layerIndex,
   addSlice,
   removeSlice,
+  createSymbolFromSelection,
+  createInstance,
+  findSymbol,
+  syncSymbolBox,
   styleFromObject,
   applyStyle,
   addStyle,
@@ -346,6 +350,7 @@ function newEntry(path) {
     marquee: null, // active rubber-band rect {x,y,w,h} while marquee-dragging
     pen: null, // in-progress pen path: { points: [...] }
     editing: null, // active text editor: { obj, textarea }
+    symbolEdit: null, // active symbol-master edit session (see enterSymbolEdit)
     // Collaboration (see share.js). `share` is the live session; peers are
     // read-only; isPeer windows are transient (no backing file).
     share: null,
@@ -409,6 +414,7 @@ async function wireBurstWindow(entry) {
   entry.serializeDoc = () => serialize(entry.doc);
   entry.shareStatus = root.querySelector("cb-share-status");
   entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
+  root.querySelector(".burst-edit-done")?.addEventListener("click", () => exitSymbolEdit(entry));
 
   await loadDoc(entry);
   entry.activeLayerId = entry.doc.layers[entry.doc.layers.length - 1].id;
@@ -458,6 +464,13 @@ async function wireBurstWindow(entry) {
     saveStyle: () => saveStyleFromSelection(entry),
     applyStyle: (style) => applyStyleToSelection(entry, style),
     booleanOp: (op) => booleanSelection(entry, op),
+    createSymbol: () => createSymbolAction(entry),
+    placeInstance: (symbolId) => placeInstanceAction(entry, symbolId),
+    deleteSymbol: (symbolId) => deleteSymbolAction(entry, symbolId),
+    editSymbol: () => {
+      const obj = selectedObj(entry);
+      if (obj?.kind === "instance") enterSymbolEdit(entry, obj);
+    },
     exportSlice: (slice) => exportSlice(entry, slice),
     deleteSlice: (id) => {
       entry.history?.record();
@@ -517,6 +530,8 @@ async function wireBurstWindow(entry) {
       selOnly(entry, hit.id);
       entry.history?.record();
       openTextEditor(entry, hit, false);
+    } else if (hit?.kind === "instance") {
+      enterSymbolEdit(entry, hit);
     }
   });
 
@@ -1229,6 +1244,9 @@ function flushSave(entry) {
     clearTimeout(entry.saveTimer);
     entry.saveTimer = null;
   }
+  // During a symbol edit, entry.doc is a scratch document — never write it to
+  // the file (the edit commits to the master on exit, then saves normally).
+  if (entry.symbolEdit) return;
   if (!entry.doc || !entry.path) return;
   if (!isWritablePath(entry.path)) return;
   const body = serialize(entry.doc);
@@ -1238,6 +1256,7 @@ function flushSave(entry) {
 }
 
 function scheduleSave(entry) {
+  if (entry.symbolEdit) return; // scratch doc — see flushSave
   // Host: publish the document to peers on every edit (Yjs coalesces).
   if (entry.share && !entry.readOnly) entry.shareMod?.broadcastDoc?.(entry);
   if (entry.isPeer) return; // peer windows have no backing file
@@ -1355,6 +1374,116 @@ async function booleanSelection(entry, op) {
   scheduleSave(entry);
 }
 
+// ── Symbols ───────────────────────────────────────────────────────────
+function createSymbolAction(entry) {
+  if (entry.readOnly) return;
+  const ordered = orderedSelection(entry);
+  if (!ordered.length) return;
+  entry.history?.record();
+  const res = createSymbolFromSelection(entry.doc, ordered);
+  if (!res) return;
+  for (const o of ordered) removeById(entry.doc, o.id);
+  addToActiveLayer(entry, res.instance);
+  selOnly(entry, res.instance.id);
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+function placeInstanceAction(entry, symbolId) {
+  if (entry.readOnly) return;
+  const sym = findSymbol(entry.doc, symbolId);
+  if (!sym) return;
+  entry.history?.record();
+  const inst = createInstance(entry.doc, symbolId, 10, 10, sym.w, sym.h);
+  inst.name = sym.name;
+  addToActiveLayer(entry, inst);
+  selOnly(entry, inst.id);
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+function deleteSymbolAction(entry, symbolId) {
+  if (entry.readOnly) return;
+  entry.history?.record();
+  entry.doc.symbols = (entry.doc.symbols || []).filter((s) => s.id !== symbolId);
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+// Enter the isolated symbol-edit mode: the canvas temporarily shows just the
+// symbol's children (on a scratch document + scratch undo stack). On exit the
+// edited children are written back to the master, so every instance updates.
+function enterSymbolEdit(entry, instance) {
+  if (entry.readOnly || entry.symbolEdit) return;
+  const symbol = findSymbol(entry.doc, instance.symbolId);
+  if (!symbol) return;
+  entry.history?.record(); // the whole edit is one undo step on the main doc
+  entry.symbolEdit = {
+    symbol,
+    mainDoc: entry.doc,
+    mainHistory: entry.history,
+    mainActiveLayerId: entry.activeLayerId,
+  };
+  const sdoc = newDoc(Math.max(1, symbol.w), Math.max(1, symbol.h));
+  sdoc.bg = null;
+  sdoc.layers = [
+    {
+      id: -1,
+      name: symbol.name,
+      visible: true,
+      locked: false,
+      objects: structuredClone(symbol.children),
+    },
+  ];
+  sdoc.styles = entry.doc.styles;
+  sdoc.symbols = entry.doc.symbols;
+  sdoc.nextId = entry.doc.nextId;
+  entry.doc = sdoc;
+  entry.activeLayerId = -1;
+  entry.selectedIds = new Set();
+  entry.selectedId = null;
+  entry.history = createHistory({
+    snapshot: () => serialize(entry.doc),
+    restore: (s) => {
+      entry.doc = parse(s);
+      entry.doc.symbols = entry.symbolEdit.mainDoc.symbols;
+      entry.selectedIds = new Set();
+      entry.selectedId = null;
+      renderAll(entry);
+    },
+    max: UNDO_LIMIT,
+  });
+  entry.win._history = entry.history;
+  setSymbolEditBanner(entry, symbol.name);
+  renderAll(entry);
+}
+
+function exitSymbolEdit(entry) {
+  const se = entry.symbolEdit;
+  if (!se) return;
+  se.symbol.children = entry.doc.layers[0].objects;
+  syncSymbolBox(se.symbol);
+  se.mainDoc.nextId = Math.max(se.mainDoc.nextId, entry.doc.nextId);
+  entry.doc = se.mainDoc;
+  entry.history = se.mainHistory;
+  entry.win._history = entry.history;
+  entry.activeLayerId = se.mainActiveLayerId;
+  entry.symbolEdit = null;
+  entry.selectedIds = new Set();
+  entry.selectedId = null;
+  setSymbolEditBanner(entry, null);
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+function setSymbolEditBanner(entry, name) {
+  const bar = entry.root?.querySelector(".burst-edit-banner");
+  if (!bar) return;
+  bar.hidden = !name;
+  const label = bar.querySelector(".burst-edit-name");
+  if (label) label.textContent = name ? `Editing symbol: ${name}` : "";
+}
+
 // Selected objects in document z-order (bottom-to-top), so subtract uses the
 // bottom-most as its base.
 function orderedSelection(entry) {
@@ -1388,6 +1517,10 @@ function ungroupSelection(entry) {
 
 function onKey(entry, e) {
   if (isTextInput(e)) return false;
+  if (entry.symbolEdit && e.key === "Escape") {
+    exitSymbolEdit(entry);
+    return true;
+  }
   if (entry.readOnly) return false; // peers can't edit
   if (e.metaKey || e.ctrlKey) {
     if (historyKeydown(entry.history, e)) return true;

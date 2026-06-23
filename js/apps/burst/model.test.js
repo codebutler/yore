@@ -30,6 +30,9 @@ import {
   moveLayer,
   addSlice,
   removeSlice,
+  createSymbolFromSelection,
+  createInstance,
+  findSymbol,
   boxesIntersect,
   objectsInRect,
   alignObjects,
@@ -348,6 +351,33 @@ test("slices: add (rounded) + remove", () => {
   expect(doc.slices).toHaveLength(1);
   expect(removeSlice(doc, s.id)).toBe(true);
   expect(doc.slices).toHaveLength(0);
+});
+
+test("createSymbolFromSelection normalizes children to origin + makes an instance", () => {
+  const doc = newDoc();
+  const a = createRect(doc, 30, 40, 20, 20);
+  const b = createRect(doc, 60, 50, 20, 20); // union: x30 y40 w50 h30
+  const { symbol, instance } = createSymbolFromSelection(doc, [a, b], "Btn");
+  expect(symbol.name).toBe("Btn");
+  expect(symbol.w).toBe(50);
+  expect(symbol.h).toBe(30);
+  // children offset to origin: first rect was at (30,40) → (0,0)
+  expect(symbol.children[0].x).toBe(0);
+  expect(symbol.children[0].y).toBe(0);
+  expect(symbol.children[1].x).toBe(30);
+  // instance sits where the selection was, references the symbol
+  expect(instance.kind).toBe("instance");
+  expect(instance.symbolId).toBe(symbol.id);
+  expect(bbox(instance)).toEqual({ x: 30, y: 40, w: 50, h: 30 });
+  expect(findSymbol(doc, symbol.id)).toBe(symbol);
+});
+
+test("createInstance is a box-shaped object", () => {
+  const doc = newDoc();
+  const inst = createInstance(doc, 99, 5, 6, 40, 30);
+  expect(bbox(inst)).toEqual({ x: 5, y: 6, w: 40, h: 30 });
+  moveObj(inst, 10, 0);
+  expect(inst.x).toBe(15);
 });
 
 test("reorder moves an object within its layer", () => {

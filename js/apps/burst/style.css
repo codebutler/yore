@@ -8,6 +8,21 @@
   height: 100%;
   background: var(--bg-window);
 }
+.burst-edit-banner[hidden] {
+  display: none;
+}
+.burst-edit-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 8px;
+  background: rgb(var(--c-accent) / 0.18);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.5);
+}
+.burst-edit-name {
+  font-weight: bold;
+}
 
 .burst-workspace {
   flex: 1 1 auto;

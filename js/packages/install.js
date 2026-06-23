@@ -102,3 +102,53 @@ export async function installCore(entry, deps) {
     }
   }
 }
+
+/** @type {Map<string, Promise<string>>} */
+const inflight = new Map();
+
+/** Recursive mkdir over the VFS, ignoring already-existing segments. */
+async function makeMkdirp(vfs) {
+  return async (dir) => {
+    const parts = dir.split("/").filter(Boolean);
+    let cur = "";
+    for (const p of parts) {
+      cur += "/" + p;
+      if (!(await vfs.stat(cur))) {
+        await vfs.mkdir(cur, cur === dir ? { icon: "px-folder" } : undefined);
+      }
+    }
+  };
+}
+
+/**
+ * Ensure the disc for `pkgId` is installed and mounted; returns its
+ * /Discs/<volume> path. Runs the Setup wizard only when a fetch is needed.
+ * Concurrent calls for the same pkgId share one in-flight promise.
+ * @param {string} pkgId
+ * @returns {Promise<string>}
+ */
+export function ensureDisc(pkgId) {
+  if (inflight.has(pkgId)) return /** @type {Promise<string>} */ (inflight.get(pkgId));
+  const work = (async () => {
+    const { getPackage } = await import("./registry.js");
+    const { verifyBytes } = await import("./verify.js");
+    const vfs = await import("../vfs/index.js");
+    const { mountIso } = await import("../vfs/iso-mount.js");
+    const { loadAppModule } = await import("../app-registry.js");
+
+    const entry = getPackage(pkgId);
+    const installer = await loadAppModule("installer");
+    const ui = installer.installerUI();
+
+    return installCore(entry, {
+      stat: vfs.stat,
+      mkdirp: await makeMkdirp(vfs),
+      write: vfs.write,
+      mountIso,
+      verify: verifyBytes,
+      ui,
+    });
+  })();
+  inflight.set(pkgId, work);
+  return work.finally(() => inflight.delete(pkgId));
+}

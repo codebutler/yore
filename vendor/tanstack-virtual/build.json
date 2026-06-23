@@ -1,0 +1,5 @@
+{
+  "packages": ["@tanstack/virtual-core"],
+  "expects": ["Virtualizer", "elementScroll", "observeElementRect", "observeElementOffset"],
+  "tsNoCheck": true
+}

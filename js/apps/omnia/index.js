@@ -17,9 +17,26 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { loadTemplate } from "../../template-loader.js";
 import { now } from "../../time.js";
 import { tooltip } from "../../tooltip.js";
+import { createVirtualList } from "../../components/virtual-list.js";
+
+const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
 
 const DATA = new URL("../../../data/omnia/", import.meta.url);
-const MAX_RESULTS = 300;
+// The list is virtualized, so we can afford a generous match ceiling.
+const MAX_RESULTS = 2000;
+
+// Entries whose title starts with `letter` ("#" = non-alphabetic). The
+// indexes are pre-sorted alphabetically, so the slice stays in order.
+function browseByLetter(index, letter) {
+  if (!index) return [];
+  const L = letter.toLowerCase();
+  const out = [];
+  for (const e of index) {
+    const c = (e.title[0] || "").toLowerCase();
+    if (L === "#" ? !(c >= "a" && c <= "z") : c === L) out.push(e);
+  }
+  return out;
+}
 
 async function fetchJson(path) {
   const res = await fetch(new URL(path, DATA));
@@ -64,6 +81,9 @@ function makeEncyclopedia() {
         }
       }
       return out;
+    },
+    browse(letter) {
+      return browseByLetter(index, letter);
     },
     async loadEntry(entry) {
       if (!shards.has(entry.bucket)) {
@@ -114,6 +134,9 @@ function makeDictionary() {
       }
       return pre.concat(sub).slice(0, MAX_RESULTS);
     },
+    browse(letter) {
+      return browseByLetter(index, letter);
+    },
     async loadEntry(entry) {
       if (!shards.has(entry.letter)) {
         shards.set(entry.letter, fetchJson(`dictionary/${entry.letter}.json`));
@@ -159,6 +182,8 @@ export function create() {
   let mode = "home"; // "home" | "section"
   let selectedId = null;
   let reqToken = 0; // guards against out-of-order async renders
+  let activeLetter = "A"; // which letter the browse list is showing
+  let vlist = null; // virtualized results list
 
   // Browser-style navigation history. A view is { type:"home" },
   // { type:"section", key } or { type:"entry", sectionKey, entry }. User
@@ -222,42 +247,63 @@ export function create() {
     sidebar.appendChild(section);
   }
 
+  // The A–Z (+ '#') jump strip. Browsing a letter shows ALL of its entries
+  // (the list is virtualized, so size is a non-issue) — this is what fixes
+  // "I only see A's": the empty-query list used to be the first 300 entries.
+  function buildLetters() {
+    const strip = el("omnia-letters");
+    strip.innerHTML = "";
+    for (const L of LETTERS) {
+      const b = document.createElement("button");
+      b.className = "omnia-letter";
+      b.textContent = L;
+      b.dataset.letter = L;
+      b.addEventListener("click", () => {
+        el("omnia-search").value = "";
+        activeLetter = L;
+        renderList();
+      });
+      strip.appendChild(b);
+    }
+  }
+
+  function updateLetters(searching) {
+    for (const b of el("omnia-letters").querySelectorAll(".omnia-letter")) {
+      b.classList.toggle("is-selected", !searching && b.dataset.letter === activeLetter);
+    }
+  }
+
+  function rowEl(entry) {
+    const row = document.createElement("div");
+    row.className = "omnia-list-item";
+    row.textContent = entry.label;
+    if ((entry.id ?? entry.word) === selectedId) row.classList.add("is-selected");
+    row.addEventListener("click", () => openEntry(entry));
+    return row;
+  }
+
   function renderList() {
-    const list = el("omnia-list");
     const q = el("omnia-search").value.trim();
-    const results = active.search(q);
-    list.innerHTML = "";
-    if (!results.length) {
-      const hint = document.createElement("div");
-      hint.className = "omnia-list-hint";
-      hint.textContent = active.hint;
-      list.appendChild(hint);
-      setStatus(`${active.label}: ready`);
-      return;
-    }
-    const frag = document.createDocumentFragment();
-    for (const e of results) {
-      const row = document.createElement("div");
-      row.className = "omnia-list-item";
-      row.textContent = e.label;
-      row.dataset.id = e.id ?? e.word;
-      if ((e.id ?? e.word) === selectedId) row.classList.add("is-selected");
-      row.addEventListener("click", () => openEntry(e, row));
-      frag.appendChild(row);
-    }
-    list.appendChild(frag);
+    const results = q ? active.search(q) : active.browse(activeLetter);
+    updateLetters(!!q);
+    vlist.setItems(results);
+    const hint = el("omnia-list-hint");
+    hint.hidden = results.length > 0;
+    hint.textContent = q ? `No results for “${q}”.` : active.hint;
     setStatus(
-      `${results.length} result${results.length === 1 ? "" : "s"}${q ? ` for “${q}”` : ""}`,
+      results.length
+        ? `${results.length.toLocaleString()} ${q ? "result" : "article"}${
+            results.length === 1 ? "" : "s"
+          }${q ? ` for “${q}”` : ` under ${activeLetter}`}`
+        : `${active.label}: ready`,
     );
   }
 
-  async function openEntry(entry, row) {
+  async function openEntry(entry) {
     mode = "section";
     el("omnia-main").classList.remove("is-home");
     selectedId = entry.id ?? entry.word;
-    for (const r of el("omnia-list").querySelectorAll(".omnia-list-item")) {
-      r.classList.toggle("is-selected", r === row);
-    }
+    vlist?.refresh();
     const token = ++reqToken;
     const article = el("omnia-article");
     const empty = el("omnia-empty");
@@ -292,7 +338,7 @@ export function create() {
     el("omnia-search").value = "";
     buildSidebar();
     renderList();
-    openEntry(entry, null);
+    openEntry(entry);
   }
 
   function setStatus(text) {
@@ -332,7 +378,7 @@ export function create() {
       await active.ensureIndex();
       buildSidebar();
       renderList();
-      await openEntry(view.entry, null);
+      await openEntry(view.entry);
     }
   }
 
@@ -386,7 +432,6 @@ export function create() {
     mode = "home";
     el("omnia-main").classList.add("is-home");
     el("omnia-empty").hidden = true;
-    el("omnia-list").innerHTML = "";
     const article = el("omnia-article");
     article.hidden = false;
     article.scrollTop = 0;
@@ -441,12 +486,14 @@ export function create() {
     el("omnia-search").value = "";
     buildSidebar();
     renderList();
-    openEntry(pick, null);
+    openEntry(pick);
   }
 
   async function wireUp(win, contentRoot) {
     root = contentRoot;
     buildSidebar();
+    buildLetters();
+    vlist = createVirtualList(el("omnia-scroll"), { estimateSize: 26, renderRow: rowEl });
     el("omnia-sidebar").addEventListener("sidebar-change", (e) => {
       selectSection(/** @type {any} */ (e).detail.value);
     });

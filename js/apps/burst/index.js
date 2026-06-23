@@ -31,6 +31,8 @@ import {
 } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 import { promptDialog } from "../../dialog.js";
+import { makeShareInfo } from "../../collab/share-dialogs.js";
+import { buildJoinUrl } from "../../collab/invite.js";
 import {
   newDoc,
   bbox,
@@ -105,7 +107,104 @@ export function create() {
         return format === "png" ? toPNG(doc, 2) : toSVGString(doc);
       },
     },
+    extraMenuItems: (win) => [
+      { type: "separator" },
+      {
+        label: win._instance?.share ? "Stop Collab" : "Collab…",
+        action: () => onShareClick(win._instance),
+      },
+    ],
   };
+
+  // The sharing module is lazy — the network stack stays offline until the
+  // user actually clicks Collab.
+  let _share = null;
+  async function shareModule() {
+    if (!_share) _share = await import("./share.js");
+    return _share;
+  }
+
+  async function onShareClick(entry) {
+    if (!entry) return;
+    if (entry.share) {
+      (await shareModule()).stopSharing(entry);
+      return;
+    }
+    const mod = await shareModule();
+    entry.shareMod = mod;
+    const link = await mod.startHost(entry, {
+      onStatus: (s) => onShareStatus(entry, s),
+      onStop: () => onShareStop(entry),
+    });
+    if (link) {
+      entry.shareInfo = makeShareInfo({
+        app: "burst",
+        role: "host",
+        link,
+        parentWin: entry.win,
+        onStop: () => entry.shareMod?.stopSharing(entry),
+      });
+      entry.shareInfo.open();
+    }
+  }
+
+  // Peer: join someone's session in a fresh transient, read-only window so the
+  // user's own files are never touched.
+  async function mountPeerWindow(descriptor) {
+    const win = await mountWindow({
+      app: "burst",
+      title: "burst-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+      label: "Connecting…",
+      minimized: true,
+      minWidth: 420,
+      minHeight: 300,
+      width: 760,
+      height: 560,
+      isolated: true,
+      styles: [styleSheet],
+      body: () => loadTemplate("js/apps/burst/template.html", "tpl-burst"),
+      setup: (mountedWin, root) => {
+        const entry = newEntry(null);
+        entry.win = mountedWin;
+        entry.root = root;
+        entry.isPeer = true;
+        entry.readOnly = true;
+        mountedWin._instance = entry;
+        entry.shareInfo = makeShareInfo({
+          app: "burst",
+          role: "peer",
+          parentWin: entry.win,
+          link: buildJoinUrl({
+            scheme: "burst",
+            secret: descriptor.secret,
+            hostPubkey: descriptor.hostPubkey,
+          }),
+          onStop: () => entry.shareMod?.stopSharing(entry),
+        });
+        entry.ready = wireBurstWindow(entry)
+          .then(async () => {
+            const mod = await shareModule();
+            entry.shareMod = mod;
+            await mod.startPeer(entry, descriptor, {
+              onStatus: (s) => onShareStatus(entry, s),
+              onStop: () => onShareStop(entry),
+              onDoc: (docStr) => applyRemoteDoc(entry, docStr),
+            });
+          })
+          .catch((e) => console.error("[burst] peer join failed:", e));
+      },
+    });
+    showWindowGroup(win);
+  }
+
+  async function openUrl(url) {
+    if (!(url instanceof URL)) return;
+    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.js");
+    const params = parseJoinParams(url);
+    if (!params) return;
+    const roomId = await roomIdForSecret(params.secret);
+    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+  }
 
   function liveBursts() {
     return getAllInstanceWindows("burst");
@@ -127,6 +226,7 @@ export function create() {
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win) => {
       const entry = win._instance;
       if (!entry || win.getAttribute("app") !== "burst") return;
+      if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
       flushSave(entry);
       entry.unfollow?.();
       if (entry.saveTimer) {
@@ -201,6 +301,11 @@ export function create() {
   function onQuit() {
     for (const win of liveBursts()) {
       const entry = win._instance;
+      if (entry?.share && entry.shareMod) {
+        try {
+          entry.shareMod.stopSharing(entry);
+        } catch {}
+      }
       if (entry?.saveTimer) {
         clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
@@ -213,7 +318,7 @@ export function create() {
     window.removeEventListener("pagehide", onPageHide);
   }
 
-  return { show, hide, isVisible, openFile, onQuit };
+  return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
 
 function newEntry(path) {
@@ -241,7 +346,54 @@ function newEntry(path) {
     marquee: null, // active rubber-band rect {x,y,w,h} while marquee-dragging
     pen: null, // in-progress pen path: { points: [...] }
     editing: null, // active text editor: { obj, textarea }
+    // Collaboration (see share.js). `share` is the live session; peers are
+    // read-only; isPeer windows are transient (no backing file).
+    share: null,
+    shareMod: null,
+    shareInfo: null,
+    shareStatus: null,
+    readOnly: false,
+    isPeer: false,
+    serializeDoc: null,
   };
+}
+
+// Apply a document published by the host (peer side): replace the doc and
+// re-render. Stays read-only.
+function applyRemoteDoc(entry, docStr) {
+  entry.doc = parse(docStr);
+  entry.activeLayerId = entry.doc.layers[entry.doc.layers.length - 1]?.id ?? null;
+  entry.selectedIds = new Set();
+  entry.selectedId = null;
+  renderAll(entry);
+}
+
+// Bridge a y-session status update to the window chrome.
+function onShareStatus(entry, s) {
+  const { role, state, memberCount, hostName, hostDocName } = s;
+  entry.shareStatus?.set({ role, state, memberCount, hostName });
+  entry.shareInfo?.update(s);
+  if (role !== "peer") return;
+  // Peer windows have no file — title them with the host's document name.
+  if (hostDocName && entry.win) entry.win.setTitle(hostDocName);
+}
+
+function onShareStop(entry) {
+  entry.shareMod = null;
+  entry.shareStatus?.clear();
+  try {
+    entry.shareInfo?.close();
+  } catch {}
+  entry.shareInfo = null;
+  if (entry.isPeer) {
+    try {
+      entry.win.dataset.closed = "1";
+    } catch {}
+    hideWindowGroup(entry.win);
+  } else {
+    entry.share = null;
+    renderAll(entry);
+  }
 }
 
 function pathLabel(path) {
@@ -254,6 +406,9 @@ async function wireBurstWindow(entry) {
   const root = entry.root;
   entry.canvas = root.querySelector(".burst-canvas");
   entry.overlay = root.querySelector(".burst-overlay");
+  entry.serializeDoc = () => serialize(entry.doc);
+  entry.shareStatus = root.querySelector("cb-share-status");
+  entry.shareStatus?.addEventListener("click", () => entry.shareInfo?.toggle());
 
   await loadDoc(entry);
   entry.activeLayerId = entry.doc.layers[entry.doc.layers.length - 1].id;
@@ -269,14 +424,15 @@ async function wireBurstWindow(entry) {
       renderAll(entry);
     },
     // Drag-gesture editing of a property: snapshot once at the start, render
-    // the canvas live on each input, mark dirty + save at the end.
-    beginEdit: () => entry.history?.record(),
+    // the canvas live on each input, mark dirty + save at the end. (No-ops
+    // for read-only peers.)
+    beginEdit: () => !entry.readOnly && entry.history?.record(),
     preview: () => renderCanvasOnly(entry),
-    endEdit: () => scheduleSave(entry),
+    endEdit: () => !entry.readOnly && scheduleSave(entry),
     // Discrete change (add/remove effect, change a select): undo + rebuild.
     commit: (fn) => {
       const obj = selectedObj(entry);
-      if (!obj) return;
+      if (!obj || entry.readOnly) return;
       entry.history?.record();
       fn(obj);
       renderAll(entry);
@@ -284,6 +440,7 @@ async function wireBurstWindow(entry) {
     },
     // Discrete change to the document itself (canvas size / background).
     commitDoc: (fn) => {
+      if (entry.readOnly) return;
       entry.history?.record();
       fn(entry.doc);
       renderAll(entry);
@@ -292,7 +449,7 @@ async function wireBurstWindow(entry) {
     // Discrete change over the whole selection (align/distribute).
     commitMany: (fn) => {
       const objs = selectedObjs(entry);
-      if (!objs.length) return;
+      if (!objs.length || entry.readOnly) return;
       entry.history?.record();
       fn(objs, entry.doc);
       renderAll(entry);
@@ -588,6 +745,7 @@ function maybeSnap(entry, v) {
 function onPointerDown(entry, e) {
   if (e.button !== 0) return;
   activateWindow(entry.win);
+  if (entry.readOnly) return; // peers follow the host's view, no editing
   const p = docPoint(entry, e);
 
   if (entry.tool === "select") {
@@ -1079,6 +1237,9 @@ function flushSave(entry) {
 }
 
 function scheduleSave(entry) {
+  // Host: publish the document to peers on every edit (Yjs coalesces).
+  if (entry.share && !entry.readOnly) entry.shareMod?.broadcastDoc?.(entry);
+  if (entry.isPeer) return; // peer windows have no backing file
   markDocumentEdited(entry.win);
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
@@ -1144,6 +1305,7 @@ function addToActiveLayer(entry, obj) {
 }
 
 function addLayerAction(entry) {
+  if (entry.readOnly) return;
   entry.history?.record();
   const layer = addLayer(entry.doc);
   entry.activeLayerId = layer.id;
@@ -1152,7 +1314,7 @@ function addLayerAction(entry) {
 }
 
 function deleteLayerAction(entry) {
-  if (entry.doc.layers.length <= 1) return;
+  if (entry.readOnly || entry.doc.layers.length <= 1) return;
   entry.history?.record();
   // Drop any selection that lived on the doomed layer.
   const layer = entry.doc.layers.find((l) => l.id === entry.activeLayerId);
@@ -1165,6 +1327,7 @@ function deleteLayerAction(entry) {
 }
 
 function toggleLayerFlag(entry, layerId, flag) {
+  if (entry.readOnly) return;
   const layer = entry.doc.layers.find((l) => l.id === layerId);
   if (!layer) return;
   entry.history?.record();
@@ -1196,6 +1359,7 @@ function ungroupSelection(entry) {
 
 function onKey(entry, e) {
   if (isTextInput(e)) return false;
+  if (entry.readOnly) return false; // peers can't edit
   if (e.metaKey || e.ctrlKey) {
     if (historyKeydown(entry.history, e)) return true;
     const k = e.key.toLowerCase();

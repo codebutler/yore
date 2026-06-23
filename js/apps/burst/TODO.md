@@ -27,7 +27,7 @@ original phase plan.
 
 - [ ] **Symbols** — reusable component instances; edit the master, all instances update.
 - [ ] **Boolean path ops** — union / subtract / intersect / exclude on overlapping shapes.
-- [ ] **Real-time collaboration** — host/peer Yjs over Trystero (like Text/Paint), invites via the `burst:join` scheme. Data model already collab-friendly (serializable doc, stable ids).
+- [x] **Real-time collaboration** — host/peer over y-session (Yjs+Trystero); whole-document sync via a Y.Map; host-authoritative, peers get a live read-only view; `burst:join` invites + share-status chip. (Multi-peer sync verified on the PR preview.)
 
 ### Quick wins / polish
 

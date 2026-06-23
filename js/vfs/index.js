@@ -82,7 +82,7 @@ const MOUNTS = [
         "/Internet": { icon: "px-cloud" },
         "/Media": { icon: "px-image" },
         "/Tools": { icon: "px-toolcase" },
-        "/Reference": { icon: "px-book-open" },
+        "/Reference": { icon: "px-library" },
         "/Personal": { icon: "px-avatar-square" },
         "/System": { icon: "px-cpu" },
         "/Studio": { icon: "px-image" },

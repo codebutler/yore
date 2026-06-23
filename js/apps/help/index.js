@@ -73,6 +73,75 @@ const DEV_DOCS = [
   { value: "doc:docs/dosbox-fs.md", title: "DOSBox Filesystem" },
 ];
 
+// App categories mirror the Start menu's /Apps folders (see CATEGORY_PATHS
+// in app-registry.js). Ordered for display; `game`/`game-beta` are handled
+// specially so Beta nests under Games like /Apps/Games/Beta.
+const APP_CATEGORY_LABELS = {
+  app: "Accessories",
+  internet: "Internet",
+  media: "Media",
+  studio: "Studio",
+  desk: "Desk",
+  personal: "Personal",
+  tool: "Tools",
+  system: "System",
+  setting: "Settings",
+  game: "Games",
+  "game-beta": "Beta",
+};
+const APP_CATEGORY_ORDER = [
+  "app",
+  "internet",
+  "media",
+  "studio",
+  "desk",
+  "personal",
+  "tool",
+  "system",
+  "setting",
+];
+
+// Build the Applications subtree grouped by category, matching the Start
+// menu's folder organization.
+function appsByCategoryTree() {
+  const byCat = new Map();
+  for (const a of appsWithHelp(APPS)) {
+    const cat = a.category || a.kind;
+    if (!byCat.has(cat)) byCat.set(cat, []);
+    byCat.get(cat).push(a);
+  }
+  const leafNodes = (list) =>
+    /** @type {any[]} */ (
+      [...list]
+        .sort((x, y) => (x.label || x.id).localeCompare(y.label || y.id))
+        .map((a) => ({ id: "app:" + a.id, label: a.label || a.id }))
+    );
+  const catLabel = (cat) => APP_CATEGORY_LABELS[cat] || cat.charAt(0).toUpperCase() + cat.slice(1);
+
+  const out = [];
+  const seen = new Set(["game", "game-beta"]);
+  const ordered = [...APP_CATEGORY_ORDER, ...[...byCat.keys()].filter((c) => !seen.has(c))];
+  for (const cat of ordered) {
+    if (seen.has(cat)) continue;
+    seen.add(cat);
+    const list = byCat.get(cat);
+    if (list?.length) {
+      out.push({ id: "grp:appcat:" + cat, label: catLabel(cat), children: leafNodes(list) });
+    }
+  }
+  // Games, with the Beta toys nested underneath (mirrors /Apps/Games/Beta).
+  const games = byCat.get("game");
+  const beta = byCat.get("game-beta");
+  if (games?.length || beta?.length) {
+    const children = games ? leafNodes(games) : [];
+    if (beta?.length) {
+      children.push({ id: "grp:appcat:game-beta", label: "Beta", children: leafNodes(beta) });
+    }
+    out.push({ id: "grp:appcat:game", label: "Games", children });
+  }
+  return out;
+}
+
 export function create() {
   /** @type {any} */ let tree = null;
   /** @type {HTMLElement|null} */ let indexList = null;
@@ -216,7 +285,7 @@ export function create() {
       {
         id: "grp:apps",
         label: "Applications",
-        children: appsWithHelp(APPS).map((a) => ({ id: "app:" + a.id, label: a.label || a.id })),
+        children: appsByCategoryTree(),
       },
       {
         id: "grp:dev",

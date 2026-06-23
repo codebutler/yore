@@ -11,40 +11,6 @@
   min-height: 0;
 }
 
-/* Blue banner across the top — the MSDN Library masthead. */
-.help-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  background: linear-gradient(
-    90deg,
-    rgb(var(--c-accent)) 0%,
-    rgb(var(--c-accent) / 0.55) 100%
-  );
-  color: #fff;
-  flex: 0 0 auto;
-}
-.help-banner-icon {
-  background-color: #fff;
-  width: 18px;
-  height: 18px;
-}
-.help-banner-title {
-  font-family: "Workbench", monospace;
-  font-size: 16px;
-  letter-spacing: 0.06em;
-}
-.help-banner-section {
-  font-size: 14px;
-  opacity: 0.85;
-}
-.help-banner-section:not(:empty)::before {
-  content: "›";
-  margin: 0 8px;
-  opacity: 0.6;
-}
-
 .help-toolbar {
   flex: 0 0 auto;
   gap: 2px;

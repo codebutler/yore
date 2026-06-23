@@ -147,7 +147,7 @@ export function create() {
   /** @type {HTMLElement|null} */ let indexList = null;
   /** @type {HTMLIFrameElement|null} */ let frame = null;
   /** @type {HTMLElement|null} */ let locator = null;
-  /** @type {HTMLElement|null} */ let bannerSection = null;
+  /** @type {any} */ let win = null;
   /** @type {Record<string, HTMLButtonElement>} */ const navBtns = {};
 
   // Loaded once from the committed SDK catalog. Derived lookups are rebuilt
@@ -403,15 +403,7 @@ export function create() {
     frame.srcdoc = wrapMarkdownHtml(mdToHtml(linkifyInlineCode(md, linkMap)));
   }
 
-  // The top-level section a topic lives under (its outermost ancestor, or
-  // itself if it's a top-level leaf like Welcome).
-  function sectionLabel(value) {
-    const chain = ancestors(value);
-    const top = chain.length ? chain[chain.length - 1] : value;
-    return labelOf.get(top) || "";
-  }
-
-  // Reflect the active topic in the tree, the Index list, the banner section,
+  // Reflect the active topic in the tree, the Index list, the window title,
   // and the locator.
   function syncSelection(value) {
     for (const id of ancestors(value)) expanded.add(id);
@@ -421,7 +413,8 @@ export function create() {
         row.classList.toggle("is-selected", /** @type {HTMLElement} */ (row).dataset.id === value);
       }
     }
-    if (bannerSection) bannerSection.textContent = sectionLabel(value);
+    const label = labelOf.get(value);
+    if (win?.setTitle) win.setTitle(label && value !== "welcome" ? `Help — ${label}` : TITLE);
     if (locator) locator.textContent = breadcrumb(value);
   }
 
@@ -480,12 +473,12 @@ export function create() {
     });
   }
 
-  function setup(win, root) {
+  function setup(w, root) {
+    win = w;
     tree = root.querySelector(".help-tree");
     indexList = root.querySelector(".help-index");
     frame = root.querySelector(".help-frame");
     locator = root.querySelector(".help-locator");
-    bannerSection = root.querySelector(".help-banner-section");
 
     for (const btn of root.querySelectorAll(".help-nav-btn")) {
       navBtns[btn.dataset.act] = btn;
@@ -528,7 +521,7 @@ export function create() {
   async function show(opts) {
     await ensureIndex();
     buildOutline();
-    const win = await mountWindow({
+    const w = await mountWindow({
       app: APP_ID,
       title: TITLE,
       singleton: true,
@@ -538,18 +531,18 @@ export function create() {
       body: () => loadTemplate("js/apps/help/template.html", "tpl-help"),
       setup,
     });
-    showWindowGroup(win);
+    showWindowGroup(w);
     select(targetValue(opts) || current || "welcome");
   }
 
   function hide() {
-    const win = getSingletonWindow(APP_ID);
-    if (win) hideWindowGroup(win);
+    const w = getSingletonWindow(APP_ID);
+    if (w) hideWindowGroup(w);
   }
 
   function isVisible() {
-    const win = getSingletonWindow(APP_ID);
-    return !!(win && !win.classList.contains("minimized"));
+    const w = getSingletonWindow(APP_ID);
+    return !!(w && !w.classList.contains("minimized"));
   }
 
   return { show, hide, isVisible };

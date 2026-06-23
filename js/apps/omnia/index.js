@@ -136,6 +136,14 @@ function makeDictionary() {
       const html = hits.map((d) => `<p class="omnia-defn">${escapeHtml(d.def)}</p>`).join("\n");
       return { title: entry.word, html: html || "<p>(no definition)</p>" };
     },
+    // Look up a bare word (case-insensitive) → { title, html } or null.
+    // Used by the in-article double-click definition popover.
+    async lookup(raw) {
+      await this.ensureIndex();
+      const w = raw.trim().toLowerCase();
+      const hit = index.find((e) => e.word.toLowerCase() === w);
+      return hit ? this.loadEntry(hit) : null;
+    },
   };
 }
 
@@ -363,6 +371,8 @@ export function create() {
 
   // Reader-pane clicks: Home tiles/random, and in-article cross-references.
   async function onReaderClick(e) {
+    if (e.target.closest(".omnia-defn-pop")) return; // clicks inside the popover
+    closeDefnPopover();
     const tile = e.target.closest("[data-section]");
     if (tile) {
       selectSection(tile.dataset.section);
@@ -384,6 +394,51 @@ export function create() {
     buildSidebar();
     renderList();
     openEntry(entry);
+  }
+
+  // ── In-article dictionary popover ────────────────────────────────────
+  // Double-click a word in any article → Webster's 1913 definition in a
+  // small floating card. Reuses the Dictionary section's lookup().
+  function closeDefnPopover() {
+    root?.querySelector(".omnia-defn-pop")?.remove();
+  }
+
+  // The word at a point, expanded from the caret position. More reliable
+  // than reading the selection (and works headless), and pierces the shadow.
+  function wordAtPoint(x, y) {
+    const range = document.caretRangeFromPoint?.(x, y);
+    if (!range || range.startContainer.nodeType !== Node.TEXT_NODE) return "";
+    const text = range.startContainer.textContent ?? "";
+    const isW = (c) => c && /[A-Za-z'-]/.test(c);
+    let s = range.startOffset;
+    let end = s;
+    while (s > 0 && isW(text[s - 1])) s--;
+    while (end < text.length && isW(text[end])) end++;
+    return text.slice(s, end).replace(/^['-]+|['-]+$/g, "");
+  }
+
+  async function onReaderDblClick(e) {
+    if (mode !== "section") return; // not on the Home splash
+    let word = wordAtPoint(e.clientX, e.clientY);
+    if (!word) {
+      const sel = root.getSelection ? root.getSelection() : window.getSelection();
+      word = (sel?.toString() || "").trim();
+    }
+    if (!/^[A-Za-z][A-Za-z'-]{1,30}$/.test(word)) return;
+    const res = await byKey.get("dictionary").lookup(word);
+    closeDefnPopover();
+    const pop = document.createElement("div");
+    pop.className = "omnia-defn-pop";
+    pop.innerHTML = `<div class="omnia-defn-pop-word">${escapeHtml(word)}</div>${
+      res ? res.html : `<p class="omnia-defn">Not in Webster's 1913.</p>`
+    }`;
+    root.querySelector(".omnia-reader").appendChild(pop);
+    // Clamp to the window viewport.
+    const w = 280;
+    const x = Math.min(e.clientX, window.innerWidth - w - 12);
+    pop.style.left = `${Math.max(8, x)}px`;
+    pop.style.top = `${e.clientY + 14}px`;
+    pop.style.width = `${w}px`;
   }
 
   function setStatus(text) {
@@ -556,17 +611,42 @@ export function create() {
       renderList();
     });
     el("omnia-reader").addEventListener("click", onReaderClick);
+    el("omnia-reader").addEventListener("dblclick", onReaderDblClick);
 
     const back = el("omnia-back");
     const fwd = el("omnia-fwd");
     const homeBtn = el("omnia-home");
-    tooltip(back, "Back");
-    tooltip(fwd, "Forward");
-    tooltip(homeBtn, "Home");
+    tooltip(back, "Back (Alt+←)");
+    tooltip(fwd, "Forward (Alt+→)");
+    tooltip(homeBtn, "Home (Alt+Home)");
     back.addEventListener("click", () => go(-1));
     fwd.addEventListener("click", () => go(1));
-    homeBtn.addEventListener("click", () => {
+    const goHome = () => {
       if (mode !== "home") selectSection("home");
+    };
+    homeBtn.addEventListener("click", goHome);
+
+    // Keyboard navigation. Alt+←/→ walk history; Alt+Home returns to
+    // Contents; Escape dismisses the definition popover.
+    win.setKeyHandler((e) => {
+      if (e.key === "Escape" && root.querySelector(".omnia-defn-pop")) {
+        closeDefnPopover();
+        return true;
+      }
+      if (!e.altKey || e.ctrlKey || e.metaKey) return false;
+      if (e.key === "ArrowLeft") {
+        go(-1);
+        return true;
+      }
+      if (e.key === "ArrowRight") {
+        go(1);
+        return true;
+      }
+      if (e.key === "Home") {
+        goHome();
+        return true;
+      }
+      return false;
     });
 
     setStatus("Loading…");

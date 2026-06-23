@@ -128,9 +128,17 @@ function wikiToHtml(wt) {
   s = s.replace(/''([^']+)''/g, "<em>$1</em>");
   s = s.replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, "");
   s = s.replace(/<ref[^>]*\/>/gi, "");
-  // Tidy debris left by removed templates: stray braces, then the empty
-  // parens/brackets and doubled spaces those removals can leave behind.
+  // Tidy debris left by removed templates: stray braces and the † coinage
+  // marker, then trim the insides of parens/brackets and drop any left empty,
+  // and collapse the doubled spaces these removals can leave behind.
   s = s.replace(/[{}]/g, "");
+  s = s.replace(/†/g, "");
+  // Unwrap raw inline HTML carried over from the Page: source (transliteration
+  // spans, sup/sub, etc.), keeping any inner text. Our own <a>/<strong>/<em>
+  // are untouched. Empty ones (e.g. a Greek span) collapse to nothing.
+  s = s.replace(/<\/?(span|abbr|small|big|tt|sup|sub|bdi|bdo|u|s)\b[^>]*>/gi, "");
+  s = s.replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
+  s = s.replace(/\[\s+/g, "[").replace(/\s+\]/g, "]");
   s = s.replace(/\(\s*[,;]?\s*\)/g, "");
   s = s.replace(/\[\s*\]/g, "");
   s = s.replace(/[ \t]{2,}/g, " ");

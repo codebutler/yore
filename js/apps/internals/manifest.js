@@ -18,5 +18,6 @@ export const manifest = {
     "bus",
     "activity",
   ],
+  help: "js/apps/internals/help.md",
   module: () => import("./index.js"),
 };

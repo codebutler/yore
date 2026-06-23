@@ -1,0 +1,28 @@
+# Weave
+
+The authoring side of the in-world web. Weave edits the pages of your own
+site, which other people can read in Surf.
+
+## Using it
+
+- Your site already exists — there is no name to pick or site to create. Pages
+  live directly in your Site folder.
+- The page tree on the left lists your pages and folders. Use the toolbar to
+  add a new page or a new folder.
+- Pages are written in Markdown, and `<?wren ?>` script blocks run when the
+  page is viewed.
+- Edits save automatically as you type.
+
+## Preview
+
+- Toggle the preview pane (the eye button in the status bar) to see the page
+  rendered exactly as a visitor would see it, scripts and all.
+- The preview tabs let you inspect the page's data store, simulate a request,
+  and read the console output of its scripts.
+
+## Publishing
+
+- The **Publish** button pushes your work to the live site so visitors get the
+  latest version.
+- **Open in Surf** opens the current page in the browser to read it as a
+  visitor.

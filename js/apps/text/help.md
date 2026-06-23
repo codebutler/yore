@@ -1,0 +1,29 @@
+# Text
+
+A plain-text editor — no formatting, just the characters you type.
+
+## Using it
+
+- Type into the editor; what you see is exactly what gets saved.
+- Good for notes, code, configuration, and any `.txt` file.
+
+## Files
+
+- Make a new document from the desktop **New** menu, or by launching Text
+  from the Start menu.
+- New documents start as drafts. They keep themselves around across reloads;
+  rename a draft (or pick Save from the title menu) to file it away in your
+  Documents folder.
+- The title menu (click the filename in the title bar) holds Save, rename,
+  recent files, and other document actions.
+
+## Sharing
+
+- Text documents can be edited together in real time. Open the share panel
+  from the status bar to invite someone with a link; whoever holds the link
+  can join.
+
+## Scripting
+
+Text exposes editing verbs (`new`, `insertText`, `content`, `save`) that act
+on the frontmost text window — see the [Scripting Reference](help://scripting-ref).

@@ -108,27 +108,43 @@ export function extractExports(source) {
 }
 
 // Tidy JSDoc tags inside an extracted doc comment into readable markdown:
-// `@param {T} name desc` → a bullet, `@returns {T} desc` → a "Returns" line.
-// Plain (tag-free) doc text passes through untouched.
+// `@param` lines collect into a Parameters table, `@returns` becomes a
+// "Returns" line, and the remaining prose passes through. Plain (tag-free)
+// doc text is returned untouched.
+function cleanType(t) {
+  return t ? t.replace(/^\{|\}$/g, "") : "";
+}
+
 export function formatJsDoc(doc) {
   if (!doc || !doc.includes("@")) return doc;
-  const out = [];
+  const prose = [];
+  const params = []; // { name, type, desc }
+  let returns = null;
   for (const raw of doc.split("\n")) {
     const line = raw.trim();
     let m = line.match(/^@param\s+(?:(\{.*?\})\s+)?(\[?[\w.$]+\]?)\s*-?\s*(.*)$/);
     if (m) {
-      const type = m[1] ? ` *(${m[1].replace(/^\{|\}$/g, "")})*` : "";
-      out.push(`- \`${m[2]}\`${type}${m[3] ? " — " + m[3] : ""}`);
+      params.push({ name: m[2], type: cleanType(m[1]), desc: m[3] });
       continue;
     }
     m = line.match(/^@returns?\s+(?:(\{.*?\})\s+)?(.*)$/);
     if (m) {
-      const type = m[1] ? ` *(${m[1].replace(/^\{|\}$/g, "")})*` : "";
-      out.push(`Returns${type}${m[2] ? " — " + m[2] : ""}`);
+      returns = { type: cleanType(m[1]), desc: m[2] };
       continue;
     }
     if (/^@(example|type|typedef|template)\b/.test(line)) continue;
-    out.push(raw);
+    prose.push(raw);
+  }
+  const out = [prose.join("\n").trim()];
+  if (params.length) {
+    out.push("", "| Parameter | Type | Description |", "| --- | --- | --- |");
+    for (const p of params) {
+      out.push(`| \`${p.name}\` | ${p.type ? "`" + p.type + "`" : "—"} | ${p.desc || ""} |`);
+    }
+  }
+  if (returns) {
+    const type = returns.type ? ` \`${returns.type}\`` : "";
+    out.push("", `**Returns**${type}${returns.desc ? " — " + returns.desc : ""}`);
   }
   return out.join("\n").trim();
 }

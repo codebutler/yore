@@ -73,12 +73,13 @@ test("moduleApiMarkdown renders header + exports", () => {
   expect(md).toContain("_(class)_");
 });
 
-test("formatJsDoc turns @param/@returns into prose, leaves plain text alone", () => {
+test("formatJsDoc builds a params table + returns line, leaves plain text alone", () => {
   expect(formatJsDoc("Just a sentence.")).toBe("Just a sentence.");
   const md = formatJsDoc("Open a thing.\n@param {string} name the name\n@returns {boolean} ok");
   expect(md).toContain("Open a thing.");
-  expect(md).toContain("- `name` *(string)* — the name");
-  expect(md).toContain("Returns *(boolean)* — ok");
+  expect(md).toContain("| Parameter | Type | Description |");
+  expect(md).toContain("| `name` | `string` | the name |");
+  expect(md).toContain("**Returns** `boolean` — ok");
 });
 
 test("moduleApiMarkdown renders a See also section from cross-references", () => {

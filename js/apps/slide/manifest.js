@@ -5,6 +5,7 @@ export const manifest = {
   icon: "px-presentation",
   fileIcon: "px-card",
   description: "HyperCard-style stack of cards.",
+  help: "js/apps/slide/help.md",
   keywords: [
     "slide",
     "slides",

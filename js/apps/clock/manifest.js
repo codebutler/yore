@@ -5,6 +5,7 @@ export const manifest = {
   icon: "px-clock",
   description: "Clock with alarms, timers, and stopwatch.",
   keywords: ["clock", "time", "alarm", "timer", "stopwatch", "countdown", "watch"],
+  help: "js/apps/clock/help.md",
   module: () => import("./index.js"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. The system

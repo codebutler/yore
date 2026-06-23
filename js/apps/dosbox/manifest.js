@@ -15,5 +15,6 @@ export const manifest = {
   // DOS executables auto-route here (mounted onto C: and run).
   openExts: ["exe", "com", "bat"],
   secondaryOpens: [{ type: "file", ext: ["zip"] }],
+  help: "js/apps/dosbox/help.md",
   module: () => import("./index.js"),
 };

@@ -15,7 +15,7 @@ await page.evaluate(async () => {
   const { loadAppModule } = await import("/js/app-registry.js");
   const installer = await loadAppModule("installer");
   const ui = installer.installerUI();
-  ui.begin({ title: "Sample Disc", totalBytes: 1_000_000 });
+  await ui.begin({ title: "Sample Disc", totalBytes: 1_000_000 });
   ui.progress(620_000);
 });
 await page.waitForSelector('cb-window[app="installer"]');

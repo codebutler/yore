@@ -73,7 +73,7 @@ export async function installCore(entry, deps) {
   }
 
   for (;;) {
-    const { signal } = ui.begin({ title: entry.title, totalBytes: entry.bytes });
+    const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes });
     try {
       const bytes = await downloadStream(fetchImpl, entry.url, {
         signal,

@@ -42,3 +42,63 @@ export async function downloadStream(fetchImpl, url, { signal, onProgress } = {}
   }
   return out;
 }
+
+const DISCS_DIR = "/Home/Library/Discs";
+
+/**
+ * @param {import('./registry.js').PackageEntry} entry
+ * @param {{
+ *   stat: (p:string)=>Promise<any>,
+ *   mkdirp: (p:string)=>Promise<void>,
+ *   write: (p:string, rec:any)=>Promise<any>,
+ *   mountIso: (rec:any, opts:{base:string})=>Promise<string>,
+ *   verify: (bytes:Uint8Array, sha:string)=>Promise<boolean>,
+ *   ui: any,
+ *   fetchImpl?: typeof fetch,
+ * }} deps
+ * @returns {Promise<string>}
+ */
+export async function installCore(entry, deps) {
+  const { stat, mkdirp, write, mountIso, verify, ui, fetchImpl = fetch } = deps;
+  const isoPath = `${DISCS_DIR}/${entry.isoName}`;
+
+  const existing = await stat(isoPath);
+  if (existing) {
+    if (existing.pkgVersion === entry.version) {
+      return mountIso(existing, { base: "/Discs" });
+    }
+    const choice = await ui.confirmUpdate({ title: entry.title, totalBytes: entry.bytes });
+    if (choice === "keep") return mountIso(existing, { base: "/Discs" });
+    // else: fall through and (re)download, overwriting the stale file.
+  }
+
+  for (;;) {
+    const { signal } = ui.begin({ title: entry.title, totalBytes: entry.bytes });
+    try {
+      const bytes = await downloadStream(fetchImpl, entry.url, {
+        signal,
+        onProgress: (loaded) => ui.progress(loaded),
+      });
+      if (!(await verify(bytes, entry.sha256))) throw new Error("Checksum mismatch");
+      await mkdirp(DISCS_DIR);
+      const rec = await write(isoPath, {
+        type: "file",
+        blob: new Blob([bytes], { type: "application/x-iso9660-image" }),
+        mime: "application/x-iso9660-image",
+        size: bytes.length,
+        kind: "disc",
+        origName: entry.isoName,
+        icon: "px-cd",
+        pkgVersion: entry.version,
+        versioning: false,
+      });
+      await ui.finish();
+      return mountIso(rec, { base: "/Discs" });
+    } catch (err) {
+      if (err && err.name === "AbortError") throw new CancelError(entry.pkgId);
+      const action = await ui.fail(String((err && err.message) || err));
+      if (action === "cancel") throw new CancelError(entry.pkgId);
+      // action === "retry": loop again.
+    }
+  }
+}

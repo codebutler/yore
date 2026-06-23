@@ -22,8 +22,6 @@ import { createVirtualList } from "../../components/virtual-list.js";
 const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
 
 const DATA = new URL("../../../data/omnia/", import.meta.url);
-// The list is virtualized, so we can afford a generous match ceiling.
-const MAX_RESULTS = 2000;
 
 // Entries whose title starts with `letter` ("#" = non-alphabetic). The
 // indexes are pre-sorted alphabetically, so the slice stays in order.
@@ -71,16 +69,9 @@ function makeEncyclopedia() {
     },
     search(q) {
       if (!index) return [];
-      if (!q) return index.slice(0, MAX_RESULTS);
+      if (!q) return index;
       const needle = q.toLowerCase();
-      const out = [];
-      for (const e of index) {
-        if (e.title.toLowerCase().includes(needle)) {
-          out.push(e);
-          if (out.length >= MAX_RESULTS) break;
-        }
-      }
-      return out;
+      return index.filter((e) => e.title.toLowerCase().includes(needle));
     },
     browse(letter) {
       return browseByLetter(index, letter);
@@ -121,7 +112,7 @@ function makeDictionary() {
     },
     search(q) {
       if (!index) return [];
-      if (!q) return index.slice(0, MAX_RESULTS);
+      if (!q) return index;
       const needle = q.toLowerCase();
       // Prefix matches first (what a dictionary user expects), then contains.
       const pre = [];
@@ -130,9 +121,8 @@ function makeDictionary() {
         const w = e.word.toLowerCase();
         if (w.startsWith(needle)) pre.push(e);
         else if (w.includes(needle)) sub.push(e);
-        if (pre.length >= MAX_RESULTS) break;
       }
-      return pre.concat(sub).slice(0, MAX_RESULTS);
+      return pre.concat(sub);
     },
     browse(letter) {
       return browseByLetter(index, letter);

@@ -89,18 +89,21 @@ export function bbox(obj) {
     const y = Math.min(obj.y, obj.y2);
     return { x, y, w: Math.abs(obj.x2 - obj.x), h: Math.abs(obj.y2 - obj.y) };
   }
-  if (obj.kind === "path" && obj.points?.length) {
-    let x1 = Infinity;
-    let y1 = Infinity;
-    let x2 = -Infinity;
-    let y2 = -Infinity;
-    for (const p of obj.points) {
-      if (p.x < x1) x1 = p.x;
-      if (p.y < y1) y1 = p.y;
-      if (p.x > x2) x2 = p.x;
-      if (p.y > y2) y2 = p.y;
+  if (obj.kind === "path") {
+    const pts = obj.subpaths ? obj.subpaths.flat() : obj.points;
+    if (pts?.length) {
+      let x1 = Infinity;
+      let y1 = Infinity;
+      let x2 = -Infinity;
+      let y2 = -Infinity;
+      for (const p of pts) {
+        if (p.x < x1) x1 = p.x;
+        if (p.y < y1) y1 = p.y;
+        if (p.x > x2) x2 = p.x;
+        if (p.y > y2) y2 = p.y;
+      }
+      return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
     }
-    return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
   }
   if (obj.kind === "group" && obj.children?.length) {
     return unionBox(obj.children) || { x: obj.x, y: obj.y, w: 0, h: 0 };
@@ -314,16 +317,24 @@ export function moveObj(obj, dx, dy) {
     obj.x2 += dx;
     obj.y2 += dy;
   } else if (obj.kind === "path") {
-    for (const p of obj.points) {
-      p.x += dx;
-      p.y += dy;
-      if (p.h1) {
-        p.h1[0] += dx;
-        p.h1[1] += dy;
-      }
-      if (p.h2) {
-        p.h2[0] += dx;
-        p.h2[1] += dy;
+    if (obj.subpaths) {
+      for (const ring of obj.subpaths)
+        for (const p of ring) {
+          p.x += dx;
+          p.y += dy;
+        }
+    } else {
+      for (const p of obj.points) {
+        p.x += dx;
+        p.y += dy;
+        if (p.h1) {
+          p.h1[0] += dx;
+          p.h1[1] += dy;
+        }
+        if (p.h2) {
+          p.h2[0] += dx;
+          p.h2[1] += dy;
+        }
       }
     }
   } else if (obj.kind === "group") {
@@ -350,11 +361,19 @@ export function setBox(obj, box) {
     const sy = old.h === 0 ? 1 : box.h / old.h;
     const mapX = (vx) => box.x + (vx - old.x) * sx;
     const mapY = (vy) => box.y + (vy - old.y) * sy;
-    for (const p of obj.points) {
-      p.x = mapX(p.x);
-      p.y = mapY(p.y);
-      if (p.h1) p.h1 = [mapX(p.h1[0]), mapY(p.h1[1])];
-      if (p.h2) p.h2 = [mapX(p.h2[0]), mapY(p.h2[1])];
+    if (obj.subpaths) {
+      for (const ring of obj.subpaths)
+        for (const p of ring) {
+          p.x = mapX(p.x);
+          p.y = mapY(p.y);
+        }
+    } else {
+      for (const p of obj.points) {
+        p.x = mapX(p.x);
+        p.y = mapY(p.y);
+        if (p.h1) p.h1 = [mapX(p.h1[0]), mapY(p.h1[1])];
+        if (p.h2) p.h2 = [mapX(p.h2[0]), mapY(p.h2[1])];
+      }
     }
     syncPathBox(obj);
   } else if (obj.kind === "group") {

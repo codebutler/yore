@@ -142,7 +142,11 @@ function geomEl(obj) {
       ry: obj.h / 2,
     });
   }
-  if (obj.kind === "path") return el("path", { d: pathData(obj) });
+  if (obj.kind === "path") {
+    const p = el("path", { d: pathData(obj) });
+    if (obj.subpaths) p.setAttribute("fill-rule", "evenodd");
+    return p;
+  }
   return null;
 }
 
@@ -231,6 +235,7 @@ export function renderObject(obj, defs = null) {
     applyPaint(node, obj, defs);
   } else if (obj.kind === "path") {
     node = el("path", { d: pathData(obj) });
+    if (obj.subpaths) node.setAttribute("fill-rule", "evenodd");
     applyPaint(node, obj, defs);
   } else if (obj.kind === "bitmap") {
     node = el("image", { x: obj.x, y: obj.y, width: obj.w, height: obj.h, href: obj.src });
@@ -263,6 +268,18 @@ export function renderObject(obj, defs = null) {
  * the anchor itself, so a handle-less segment is a straight line.
  */
 export function pathData(obj) {
+  // Multi-ring path (boolean result): one closed subpath per ring; even-odd
+  // fill (set on the node) turns inner rings into holes.
+  if (obj.subpaths) {
+    let d = "";
+    for (const ring of obj.subpaths) {
+      if (!ring.length) continue;
+      d += `M ${ring[0].x} ${ring[0].y}`;
+      for (const p of ring.slice(1)) d += ` L ${p.x} ${p.y}`;
+      d += " Z ";
+    }
+    return d.trim();
+  }
   const pts = obj.points;
   if (!pts?.length) return "";
   let d = `M ${pts[0].x} ${pts[0].y}`;

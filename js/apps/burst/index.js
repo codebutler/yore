@@ -457,6 +457,7 @@ async function wireBurstWindow(entry) {
     },
     saveStyle: () => saveStyleFromSelection(entry),
     applyStyle: (style) => applyStyleToSelection(entry, style),
+    booleanOp: (op) => booleanSelection(entry, op),
     exportSlice: (slice) => exportSlice(entry, slice),
     deleteSlice: (id) => {
       entry.history?.record();
@@ -1334,6 +1335,34 @@ function toggleLayerFlag(entry, layerId, flag) {
   layer[flag] = !layer[flag];
   renderAll(entry);
   scheduleSave(entry);
+}
+
+// Combine the selected shapes with a boolean op into one compound path.
+async function booleanSelection(entry, op) {
+  if (entry.readOnly) return;
+  const ordered = orderedSelection(entry); // bottom-to-top (base first)
+  if (ordered.length < 2) return;
+  const { canBoolean, booleanOp } = await import("./boolean.js");
+  if (!ordered.every(canBoolean)) return;
+  const result = booleanOp(entry.doc, ordered, op);
+  if (!result) return;
+  entry.history?.record();
+  // Replace the inputs with the single compound result on the active layer.
+  for (const o of ordered) removeById(entry.doc, o.id);
+  addToActiveLayer(entry, result);
+  selOnly(entry, result.id);
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+// Selected objects in document z-order (bottom-to-top), so subtract uses the
+// bottom-most as its base.
+function orderedSelection(entry) {
+  const out = [];
+  for (const layer of entry.doc.layers) {
+    for (const o of layer.objects) if (entry.selectedIds.has(o.id)) out.push(o);
+  }
+  return out;
 }
 
 function groupSelection(entry) {

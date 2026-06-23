@@ -281,6 +281,15 @@
   gap: 2px;
   margin-top: 4px;
 }
+.burst-bool-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+}
+.burst-bool-btn {
+  flex: 1 1 calc(50% - 3px);
+}
 .burst-align-bar .burst-icon-btn {
   width: 26px;
   height: 24px;

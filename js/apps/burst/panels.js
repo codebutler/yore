@@ -194,6 +194,26 @@ export function createPanels(root, cb) {
       );
       propsEl.appendChild(dbar);
     }
+
+    // Boolean path ops — combine the shapes into one compound path.
+    propsEl.appendChild(sectionTitle("Combine"));
+    const bbar = document.createElement("div");
+    bbar.className = "burst-bool-bar";
+    bbar.append(
+      boolButton("Union", "union"),
+      boolButton("Subtract", "subtract"),
+      boolButton("Intersect", "intersect"),
+      boolButton("Exclude", "exclude"),
+    );
+    propsEl.appendChild(bbar);
+  }
+
+  function boolButton(label, op) {
+    const b = document.createElement("button");
+    b.className = "cb-button burst-bool-btn";
+    b.textContent = label;
+    b.addEventListener("click", () => cb.booleanOp(op));
+    return b;
   }
 
   // Document properties shown when nothing is selected: canvas size + bg.

@@ -1,0 +1,43 @@
+# Burst — roadmap / task list
+
+Living checklist for Burst. Phases 0–6 are merged into the feature branch
+(`claude/compassionate-ride-237o3h`, PR #283). Everything below the line is
+the remaining backlog, in rough value order. See `SPEC.md` §10 for the
+original phase plan.
+
+## Done
+
+- [x] **Phase 0 — skeleton**: manifest + registry, pure `model.js`/`serialize.js`, document window (saves/undo/revert/rename-follow), SVG layout
+- [x] **Phase 1 — shapes & select**: rect/ellipse/line, pixel-snap, move/8-way resize, delete, z-order, Properties + Layers panels
+- [x] **Phase 2 — pen, text, bitmap**: polyline pen, inline text editor, image placement (embed as `data:` URL)
+- [x] **Phase 3 — fills, stroke, effects, styles**: solid/linear/radial fills, stroke cap/join/dash, live-effect stack (shadow/glow/blur/adjust), reusable Styles
+- [x] **Phase 4 — export & align**: PNG (2×) + SVG export, align single object to canvas
+- [x] **Phase 5 — multi-selection**: marquee, shift-click, Cmd+A, multi-move/delete/z-order, align + distribute
+- [x] **Phase 6 — group / ungroup**: Cmd+G / Cmd+Shift+G, group moves/resizes as one, group-level opacity + effects
+
+## Backlog
+
+### High value
+
+- [ ] **Bézier pen handles + anchor subselect** — drag curve handles while drawing; subselect tool to edit individual path anchors (add/move/delete points, toggle corner/smooth). Biggest "real vector tool" upgrade.
+- [ ] **Slices & web export** — define named slice rectangles, export each to PNG; the classic Fireworks slice workflow (lightweight, no HTML-table output).
+
+### Medium value
+
+- [ ] **Symbols** — reusable component instances; edit the master, all instances update.
+- [ ] **Boolean path ops** — union / subtract / intersect / exclude on overlapping shapes.
+- [ ] **Real-time collaboration** — host/peer Yjs over Trystero (like Text/Paint), invites via the `burst:join` scheme. Data model already collab-friendly (serializable doc, stable ids).
+
+### Quick wins / polish
+
+- [ ] **Arrow-key nudge** — move selection 1px (Shift = 10px) with arrow keys.
+- [ ] **Layer show/hide/lock toggles** — surface `visible`/`locked` controls in the Layers tree (the model already carries the flags).
+- [ ] **Canvas background & size controls** — document properties UI to set width/height and background (currently fixed at the 480×360 default).
+- [ ] **Rotation handle** — the model stores `rotation`; expose a rotate handle on the selection box and honor it in render + hit-testing.
+- [ ] **Multiple layers** — add/remove/reorder layers (the model is layer-aware; UI currently uses one).
+- [ ] **Nudge stroke alignment** — `Stroke.align` (center/inside/outside) is in the model but render treats all as center.
+
+## Notes
+
+- Keep the bun-test/Playwright split: pure geometry in `model.js`/`serialize.js` (unit-tested), DOM/interaction in `render.js`/`panels.js`/`index.js`/`export.js` (Playwright-verified).
+- Every increment: run all four CI gates, drive headless to reproduce, commit a `.screenshots/<branch>/` shot + sidecar, update the PR.

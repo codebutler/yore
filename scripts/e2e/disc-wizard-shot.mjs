@@ -1,35 +1,54 @@
 // scripts/e2e/disc-wizard-shot.mjs — run after the dev server is up.
-// Captures the installer wizard at 62% progress and saves as webp.
+// Drives the real installer UI through its three pages (Welcome → install →
+// Finish) and saves a webp of each.
 import { chromium } from "playwright";
 import { execFileSync } from "child_process";
 import { existsSync, unlinkSync } from "fs";
+
 const BASE = process.argv[2] || "http://localhost:8099";
 const OUT_DIR = ".screenshots/feat-disc-package-system";
-const OUT_PNG = `${OUT_DIR}/setup-wizard-tmp.png`;
-const OUT_WEBP = `${OUT_DIR}/setup-wizard.webp`;
+const WIN = 'cb-window[app="installer"]';
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage();
 await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
+
+async function snap(name) {
+  const png = `${OUT_DIR}/${name}-tmp.png`;
+  const webp = `${OUT_DIR}/${name}.webp`;
+  await page.locator(WIN).screenshot({ path: png });
+  execFileSync("convert", [png, webp]); // cwebp not in env; ImageMagick is
+  unlinkSync(png);
+  if (!existsSync(webp)) {
+    console.error(`ERROR: ${webp} not written`);
+    process.exit(1);
+  }
+  console.log(`Screenshot saved: ${webp}`);
+}
+
+// Start begin() (shows Welcome, waits for Next) — don't await; stash on window.
 await page.evaluate(async () => {
   const { loadAppModule } = await import("/js/app-registry.js");
   const installer = await loadAppModule("installer");
-  const ui = installer.installerUI();
-  await ui.begin({ title: "Sample Disc", totalBytes: 1_000_000 });
-  ui.progress(620_000);
+  window.__ui = installer.installerUI();
+  window.__begin = window.__ui.begin({ title: "Sample Disc", totalBytes: 1_000_000 });
 });
-await page.waitForSelector('cb-window[app="installer"]');
-await page.locator('cb-window[app="installer"]').screenshot({ path: OUT_PNG });
+
+// 1. Welcome page.
+await page.waitForSelector(`${WIN} [data-page="welcome"]:not([hidden])`, { timeout: 10_000 });
+await snap("setup-welcome");
+
+// 2. Install page — click Next, then drive the progress bar to 62%.
+await page.locator(`${WIN} .setup-next`).click({ timeout: 10_000 });
+await page.waitForSelector(`${WIN} [data-page="progress"]:not([hidden])`, { timeout: 10_000 });
+await page.evaluate(() => window.__ui.progress(620_000));
+await snap("setup-wizard");
+
+// 3. Finish page.
+await page.evaluate(() => {
+  window.__finish = window.__ui.finish();
+});
+await page.waitForSelector(`${WIN} [data-page="finish"]:not([hidden])`, { timeout: 10_000 });
+await snap("setup-finish");
+
 await browser.close();
-
-// Convert PNG to webp using ImageMagick (cwebp not available in env)
-execFileSync("convert", [OUT_PNG, OUT_WEBP]);
-// Clean up temp PNG
-unlinkSync(OUT_PNG);
-
-if (existsSync(OUT_WEBP)) {
-  console.log(`Screenshot saved: ${OUT_WEBP}`);
-} else {
-  console.error("ERROR: screenshot not found");
-  process.exit(1);
-}

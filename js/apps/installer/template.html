@@ -1,21 +1,45 @@
 <template id="tpl-installer">
   <div class="setup">
-    <div class="nsis-header">
-      <div class="nsis-header-text">
-        <div class="setup-heading">Setup</div>
-        <div class="setup-message">Preparing…</div>
-      </div>
-      <span class="px-icon px-cd nsis-header-icon"></span>
+    <div class="nsis-pages">
+      <!-- Welcome page (also the idle/direct-launch page) — left banner + intro. -->
+      <section class="nsis-page nsis-page-banner" data-page="welcome">
+        <div class="nsis-banner"><span class="px-icon px-cd nsis-banner-icon"></span></div>
+        <div class="nsis-banner-body">
+          <div class="nsis-big-title nsis-welcome-title">Welcome to Setup</div>
+          <p class="nsis-big-text nsis-welcome-text"></p>
+        </div>
+      </section>
+
+      <!-- Install page (interior) — header band + segmented progress. -->
+      <section class="nsis-page nsis-page-interior" data-page="progress" hidden>
+        <div class="nsis-header">
+          <div class="nsis-header-text">
+            <div class="setup-heading">Installing</div>
+            <div class="setup-message">Preparing…</div>
+          </div>
+          <span class="px-icon px-cd nsis-header-icon"></span>
+        </div>
+        <div class="nsis-body">
+          <div class="nsis-stage">
+            <progress class="setup-progress" max="100" value="0"></progress>
+            <div class="setup-stats"><span class="setup-pct">0%</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Finish page — left banner + completion message. -->
+      <section class="nsis-page nsis-page-banner" data-page="finish" hidden>
+        <div class="nsis-banner"><span class="px-icon px-cd nsis-banner-icon"></span></div>
+        <div class="nsis-banner-body">
+          <div class="nsis-big-title nsis-finish-title">Setup Complete</div>
+          <p class="nsis-big-text nsis-finish-text"></p>
+        </div>
+      </section>
     </div>
-    <div class="nsis-body">
-      <div class="nsis-stage">
-        <progress class="setup-progress" max="100" value="0"></progress>
-        <div class="setup-stats"><span class="setup-pct">0%</span></div>
-      </div>
-    </div>
+
     <div class="nsis-footer">
-      <button class="setup-back" disabled>&lt; Back</button>
-      <button class="setup-next" disabled>Next &gt;</button>
+      <button class="setup-back" disabled>&lsaquo; Back</button>
+      <button class="setup-next">Next &rsaquo;</button>
       <span class="nsis-footer-gap"></span>
       <button class="setup-update" hidden>Update</button>
       <button class="setup-keep" hidden>Keep</button>

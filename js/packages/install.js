@@ -96,8 +96,11 @@ export async function installCore(entry, deps) {
         pkgVersion: entry.version,
         versioning: false,
       });
+      // Mount before finish() so the Finish screen truthfully reflects a
+      // mounted disc (finish() may block on the user clicking Finish).
+      const mountPath = await mountIso(rec, { base: "/Discs" });
       await ui.finish();
-      return mountIso(rec, { base: "/Discs" });
+      return mountPath;
     } catch (err) {
       if (err && err.name === "AbortError") throw new CancelError(entry.pkgId);
       const action = await ui.fail(String((err && err.message) || err));

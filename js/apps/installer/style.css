@@ -1,17 +1,39 @@
-/* js/apps/installer/style.css — NSIS Modern-UI-style wizard. Bare selectors;
-   the window's shadow IS the scope. Colors come from theme tokens so the
-   wizard flips with light/dark mode like the rest of the OS. */
+/* js/apps/installer/style.css — NSIS Modern-UI-style wizard (Welcome →
+   install → Finish). Bare selectors; the window's shadow IS the scope.
+   Colors come from theme tokens so the wizard flips with light/dark mode. */
 
 .setup {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-width: 380px;
+  min-width: 400px;
   background: var(--bg-window);
 }
 
-/* Header band — bold heading + indented subtitle, installer glyph at right,
-   divider underneath (the NSIS MUI page header). */
+.nsis-pages {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.nsis-page {
+  flex: 1;
+  min-height: 0;
+}
+.nsis-page-interior {
+  display: flex;
+  flex-direction: column;
+}
+.nsis-page-banner {
+  display: flex;
+  flex-direction: row;
+}
+/* Higher specificity than the layout rules above so a hidden page collapses. */
+.nsis-page[hidden] {
+  display: none;
+}
+
+/* Header band (interior page) — bold heading + indented subtitle, installer
+   glyph at right, divider underneath. */
 .nsis-header {
   display: flex;
   align-items: center;
@@ -41,7 +63,7 @@
   height: 36px;
 }
 
-/* Body — the install stage (progress + status). */
+/* Body (interior page) — install stage. */
 .nsis-body {
   flex: 1;
   display: flex;
@@ -54,6 +76,7 @@
   flex-direction: column;
   gap: 8px;
 }
+
 /* Chunky segmented progress bar — the classic Win9x/NSIS block fill: solid
    accent blocks with thin gaps that reveal the recessed track behind. */
 .setup-progress {
@@ -84,8 +107,42 @@
   color: rgb(var(--c-fg) / 0.7);
 }
 
-/* Footer button bar — divider on top, [< Back] [Next >] left, actions right
-   (the NSIS wizard control strip). Back/Next stay disabled for the look. */
+/* Banner pages (Welcome / Finish) — accent vertical strip with a large glyph,
+   then a big title + intro copy. The glyph uses the window background colour so
+   it reads light on the accent band in light mode (and flips with the theme). */
+.nsis-banner {
+  flex: none;
+  width: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(160deg, rgb(var(--c-accent) / 0.85), rgb(var(--c-accent) / 0.45));
+}
+.nsis-banner-icon {
+  width: 56px;
+  height: 56px;
+  color: rgb(var(--c-bg));
+}
+.nsis-banner-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 22px;
+}
+.nsis-big-title {
+  font-size: 1.4em;
+  font-weight: bold;
+}
+.nsis-big-text {
+  margin: 0;
+  color: rgb(var(--c-fg) / 0.75);
+  white-space: pre-line;
+}
+
+/* Footer button bar — divider on top, [‹ Back] [Next ›] left, actions right
+   (the NSIS wizard control strip). Back stays disabled for the look. */
 .nsis-footer {
   display: flex;
   align-items: center;

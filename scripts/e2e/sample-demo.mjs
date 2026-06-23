@@ -70,6 +70,15 @@ await page.evaluate(async () => {
 await page.waitForSelector('cb-window[app="sampledisc"]', { timeout: 10_000 });
 assert("sampledisc window mounted", true);
 
+// Walk the wizard: the demo's ensureDisc("sample") opens the Setup window on
+// its Welcome page and blocks until Next, then on its Finish page until Finish.
+const installerWin = 'cb-window[app="installer"]';
+await page.waitForSelector(`${installerWin} [data-page="welcome"]:not([hidden])`, { timeout: 10_000 });
+await page.locator(`${installerWin} .setup-next`).click({ timeout: 10_000 }); // Welcome → Next
+await page.waitForSelector(`${installerWin} [data-page="finish"]:not([hidden])`, { timeout: 15_000 });
+assert("wizard reached Finish page", true);
+await page.locator(`${installerWin} .setup-next`).click({ timeout: 10_000 }); // Finish → close
+
 // Poll until disc is mounted (status text updated, up to 15s).
 const mounted = await poll(async () => {
   return page.evaluate(async () => {
@@ -79,12 +88,16 @@ const mounted = await poll(async () => {
 }, 15_000);
 assert("disc mounted at /Discs/Sample Disc", !!mounted);
 
-// Assert window shows "Mounted at" in status. Playwright locators pierce shadow roots.
-const statusText = await page
-  .locator('cb-window[app="sampledisc"] .sd-status')
-  .textContent({ timeout: 5_000 })
-  .catch(() => "");
-assert("status shows mount path", statusText.includes("Mounted at"));
+// Assert window shows "Mounted at" in status (after the wizard resolves).
+// Playwright locators pierce shadow roots.
+const statusText = await poll(async () => {
+  const t = await page
+    .locator('cb-window[app="sampledisc"] .sd-status')
+    .textContent({ timeout: 2_000 })
+    .catch(() => "");
+  return t.includes("Mounted at") ? t : null;
+}, 8_000);
+assert("status shows mount path", !!statusText);
 
 // Screenshot the window.
 const winEl = page.locator('cb-window[app="sampledisc"]');

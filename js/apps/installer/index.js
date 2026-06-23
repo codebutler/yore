@@ -1,6 +1,11 @@
-// Setup wizard — a passive progress view driven by js/packages/install.js.
-// ensureDisc() loads this app via the registry and calls installerUI() to
-// get the controller object (begin/progress/fail/confirmUpdate/finish).
+// Setup wizard — an NSIS-style multi-page installer driven by
+// js/packages/install.js. ensureDisc() loads this app via the registry and
+// calls installerUI() to get the controller (begin/progress/fail/
+// confirmUpdate/finish). The flow is Welcome → install → Finish:
+//   - begin() shows the Welcome page first and WAITS for Next (or Cancel),
+//     then switches to the progress page and returns the abort signal.
+//   - finish() shows the Finish page and WAITS for Finish, then closes.
+// Both are awaited by installCore, so the install gates on the user's clicks.
 import { importCss } from "../../css-import.js";
 const styleSheet = importCss(import.meta.url, "./style.css");
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
@@ -21,8 +26,8 @@ export function create() {
       singleton: true,
       noResize: true,
       noMaximize: true,
-      width: 460,
-      height: 270,
+      width: 480,
+      height: 320,
       styles: [styleSheet],
       body: () => loadTemplate("js/apps/installer/template.html", "tpl-installer"),
       setup: (_w, root) => {
@@ -35,42 +40,105 @@ export function create() {
 
   const $ = (sel) => bodyRoot?.querySelector(sel);
 
-  /**
-   * @param {{ update?: boolean, keep?: boolean, retry?: boolean, cancel?: boolean }} opts
-   */
-  function setButtons({ update, keep, retry, cancel } = {}) {
-    $(".setup-update").hidden = !update;
-    $(".setup-keep").hidden = !keep;
-    $(".setup-retry").hidden = !retry;
-    $(".setup-cancel").hidden = !cancel;
+  function showPage(name) {
+    bodyRoot?.querySelectorAll(".nsis-page").forEach((p) => {
+      p.hidden = p.getAttribute("data-page") !== name;
+    });
   }
 
-  function onClick(sel, fn) {
-    const el = $(sel);
-    el.onclick = fn;
+  /**
+   * Configure the footer buttons. Each key is `false` (hide) or
+   * `{ label?, enabled? }` (show; `enabled:false` disables).
+   * @param {Record<string, { label?: string, enabled?: boolean } | false>} cfg
+   */
+  function setFooter(cfg) {
+    const apply = (sel, c, def) => {
+      const el = $(sel);
+      if (!el) return;
+      if (!c) {
+        el.hidden = true;
+        return;
+      }
+      el.hidden = false;
+      el.disabled = c.enabled === false;
+      el.textContent = c.label ?? def;
+    };
+    apply(".setup-back", cfg.back, "‹ Back");
+    apply(".setup-next", cfg.next, "Next ›");
+    apply(".setup-update", cfg.update, "Update");
+    apply(".setup-keep", cfg.keep, "Keep");
+    apply(".setup-retry", cfg.retry, "Retry");
+    apply(".setup-cancel", cfg.cancel, "Cancel");
+  }
+
+  /**
+   * Resolve when one of the mapped buttons is clicked, with that button's key.
+   * @param {Record<string, string>} map  selector → result key
+   * @returns {Promise<string>}
+   */
+  function awaitClick(map) {
+    return new Promise((resolve) => {
+      for (const [sel, key] of Object.entries(map)) {
+        const el = $(sel);
+        if (el) el.onclick = () => resolve(key);
+      }
+    });
   }
 
   function installerUI() {
     let progressTotal = 0;
+    let welcomed = false;
+    let pkgTitle = "";
     return {
       async begin({ title, totalBytes }) {
         const w = await ensureWindow();
+        pkgTitle = title;
         if (w?.setTitle) w.setTitle(`${title} Setup`);
+        const controller = new AbortController();
+
+        // Welcome page (first attempt only — retries skip straight to install).
+        if (!welcomed) {
+          showPage("welcome");
+          $(".nsis-welcome-title").textContent = `Welcome to the ${title} Setup`;
+          $(".nsis-welcome-text").textContent =
+            `This will install ${title} on your computer.\n\n` +
+            "Click Next to continue, or Cancel to exit Setup.";
+          setFooter({
+            back: { enabled: false },
+            next: { enabled: true },
+            cancel: { enabled: true },
+          });
+          const choice = await awaitClick({ ".setup-next": "next", ".setup-cancel": "cancel" });
+          if (choice === "cancel") {
+            // Hand installCore an already-aborted signal → its downloadStream
+            // throws AbortError → CancelError, the normal cancel path.
+            controller.abort();
+            hide();
+            return { signal: controller.signal };
+          }
+          welcomed = true;
+        }
+
+        // Install (progress) page.
+        showPage("progress");
         $(".setup").classList.remove("is-error");
         $(".setup-heading").textContent = "Installing";
         $(".setup-message").textContent = `Please wait while ${title} is installed…`;
         const prog = $(".setup-progress");
         prog.hidden = false;
-        prog.removeAttribute("value"); // indeterminate until first chunk if no length
+        prog.removeAttribute("value"); // indeterminate until the first chunk
         if (totalBytes) prog.value = 0;
         $(".setup-pct").textContent = totalBytes ? "0%" : "";
-        const controller = new AbortController();
-        setButtons({ cancel: true });
-        $(".setup-cancel").textContent = "Cancel";
-        onClick(".setup-cancel", () => controller.abort());
         progressTotal = totalBytes || 0;
+        setFooter({
+          back: { enabled: false },
+          next: { enabled: false },
+          cancel: { enabled: true },
+        });
+        $(".setup-cancel").onclick = () => controller.abort();
         return { signal: controller.signal };
       },
+
       progress(loaded) {
         const prog = $(".setup-progress");
         if (progressTotal) {
@@ -79,38 +147,47 @@ export function create() {
           $(".setup-pct").textContent = `${pct}%`;
         }
       },
+
       async fail(message) {
         await ensureWindow();
+        showPage("progress");
         $(".setup").classList.add("is-error");
         $(".setup-heading").textContent = "Error";
         $(".setup-message").textContent = `Couldn't install: ${message}`;
-        setButtons({ retry: true, cancel: true });
-        return new Promise((resolve) => {
-          onClick(".setup-retry", () => resolve("retry"));
-          onClick(".setup-cancel", () => resolve("cancel"));
+        setFooter({
+          back: { enabled: false },
+          next: { enabled: false },
+          retry: { enabled: true },
+          cancel: { enabled: true },
         });
+        return awaitClick({ ".setup-retry": "retry", ".setup-cancel": "cancel" });
       },
+
       async confirmUpdate({ title, totalBytes }) {
         await ensureWindow();
+        showPage("progress");
         $(".setup").classList.remove("is-error");
         const mb = totalBytes ? ` (${Math.round(totalBytes / 1e6)} MB)` : "";
         $(".setup-heading").textContent = "Update Available";
         $(".setup-message").textContent = `A newer version of ${title} is available${mb}.`;
         $(".setup-progress").value = 0;
         $(".setup-pct").textContent = "";
-        setButtons({ update: true, keep: true });
-        return new Promise((resolve) => {
-          onClick(".setup-update", () => resolve("update"));
-          onClick(".setup-keep", () => resolve("keep"));
+        setFooter({
+          back: { enabled: false },
+          next: { enabled: false },
+          update: { enabled: true },
+          keep: { enabled: true },
         });
+        return awaitClick({ ".setup-update": "update", ".setup-keep": "keep" });
       },
+
       async finish() {
-        $(".setup-heading").textContent = "Installation Complete";
-        $(".setup-message").textContent = "Setup has finished installing.";
-        $(".setup-progress").value = 100;
-        $(".setup-pct").textContent = "100%";
-        setButtons({});
-        await new Promise((r) => setTimeout(r, 800));
+        showPage("finish");
+        $(".nsis-finish-title").textContent = `Completed the ${pkgTitle} Setup`;
+        $(".nsis-finish-text").textContent =
+          `${pkgTitle} has been installed and mounted.\n\nClick Finish to close Setup.`;
+        setFooter({ back: { enabled: false }, next: { enabled: true, label: "Finish" } });
+        await awaitClick({ ".setup-next": "finish" });
         hide();
       },
     };
@@ -118,20 +195,13 @@ export function create() {
 
   async function show() {
     await ensureWindow();
-    // Direct launch (Start menu): show a benign idle state rather than the
-    // half-initialized "Preparing…" progress view that begin() would leave.
-    // When ensureDisc drives the wizard, begin() runs immediately after and
-    // overwrites this with the real "Installing …" + progress + Cancel UI.
-    $(".setup").classList.remove("is-error");
-    $(".setup-heading").textContent = "Setup";
-    $(".setup-message").textContent = "No installation in progress.";
-    const prog = $(".setup-progress");
-    prog.hidden = true;
-    prog.value = 0;
-    $(".setup-pct").textContent = "";
-    setButtons({ cancel: true });
-    onClick(".setup-cancel", () => hide());
-    $(".setup-cancel").textContent = "Close";
+    // Direct launch (Start menu): a benign idle Welcome page, not a half-built
+    // progress view. When ensureDisc drives the wizard, begin() takes over.
+    showPage("welcome");
+    $(".nsis-welcome-title").textContent = "Setup";
+    $(".nsis-welcome-text").textContent = "No installation in progress.";
+    setFooter({ back: { enabled: false }, next: false, cancel: { enabled: true, label: "Close" } });
+    $(".setup-cancel").onclick = () => hide();
   }
   function hide() {
     const w = win();

@@ -101,13 +101,20 @@ export default {
     const layer = segs[0];
 
     // Disc packages (issue #288): immutable, versioned .iso objects served
-    // straight from R2 with CORP so apps can fetch them under require-corp.
+    // straight from R2. The app fetches these cross-origin (its origin —
+    // codebutler.github.io or localhost — differs from this Worker), so the
+    // bytes need BOTH CORP (to be loadable under COEP require-corp, stamped by
+    // withHeaders) AND CORS Access-Control-Allow-Origin (so a default-mode
+    // fetch() can read the body). These are public immutable assets with no
+    // credentials, so `*` is safe. A simple GET with no custom request headers
+    // doesn't preflight, so no OPTIONS handler is needed.
     if (layer === "packages") {
       const key = `packages/${segs.slice(1).join("/")}`;
       const obj = await env.PREVIEWS.get(key);
       if (!obj) return withHeaders(`Not found: ${key}\n`, { status: 404 }, "x.txt");
       return withHeaders(obj.body, { status: 200 }, key, {
         "Cache-Control": "public, max-age=31536000, immutable",
+        "Access-Control-Allow-Origin": "*",
         ETag: obj.httpEtag,
       });
     }

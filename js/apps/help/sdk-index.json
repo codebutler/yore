@@ -1963,6 +1963,72 @@
       ]
     },
     {
+      "id": "js/beacon",
+      "label": "js/beacon",
+      "modules": [
+        {
+          "path": "js/beacon/net.js",
+          "title": "net",
+          "blurb": "js/beacon/net.js Beacon's networking.",
+          "exports": [
+            "MY_PUBKEY",
+            "getRoster",
+            "peerForPubkey",
+            "start",
+            "stop",
+            "post",
+            "backfillFrom"
+          ]
+        },
+        {
+          "path": "js/beacon/protocol.js",
+          "title": "protocol",
+          "blurb": "Pure event protocol for Beacon — the signed, content-addressed envelope every feed post rides in.",
+          "exports": [
+            "ROOM",
+            "APP_ID",
+            "PROTOCOL_VERSION",
+            "EVENT_KINDS",
+            "canonicalize",
+            "eventId",
+            "makeEvent",
+            "verifyEvent"
+          ]
+        },
+        {
+          "path": "js/beacon/store.js",
+          "title": "store",
+          "blurb": "js/beacon/store.js Beacon's durable storage.",
+          "exports": [
+            "SEEN_CAP",
+            "putMyEvent",
+            "getMyEvents",
+            "getMyEventsSince",
+            "putSeen",
+            "getSeen",
+            "getReadIds",
+            "markRead",
+            "markManyRead",
+            "markUnread",
+            "deleteMyEvent"
+          ]
+        },
+        {
+          "path": "js/beacon/subs.js",
+          "title": "subs",
+          "blurb": "js/beacon/subs.js Beacon's subscription list — the feeds (author pubkeys) you follow.",
+          "exports": [
+            "SUBS_PATH",
+            "TOPIC_SUBS_CHANGED",
+            "getSubs",
+            "isSubscribed",
+            "subscribe",
+            "unsubscribe"
+          ]
+        }
+      ]
+    },
+    {
       "id": "js/kernel/wasi",
       "label": "js/kernel/wasi",
       "modules": [

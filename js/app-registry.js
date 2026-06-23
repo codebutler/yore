@@ -121,6 +121,7 @@ import { manifest as mailManifest } from "./apps/mail/manifest.js";
 import { manifest as solitaireManifest } from "./apps/solitaire/manifest.js";
 import { manifest as heartsManifest } from "./apps/hearts/manifest.js";
 import { manifest as paintManifest } from "./apps/paint/manifest.js";
+import { manifest as burstManifest } from "./apps/burst/manifest.js";
 import { manifest as clockManifest } from "./apps/clock/manifest.js";
 import { manifest as calendarManifest } from "./apps/calendar/manifest.js";
 import { manifest as tasksManifest } from "./apps/tasks/manifest.js";
@@ -219,6 +220,7 @@ export const APPS = {
   solitaire: solitaireManifest,
   hearts: heartsManifest,
   paint: paintManifest,
+  burst: burstManifest,
   clock: clockManifest,
   calendar: calendarManifest,
   tasks: tasksManifest,

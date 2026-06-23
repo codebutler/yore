@@ -18,6 +18,7 @@ export const appManifest = {
   icon: "px-volleyball",
   description: "Pong-style paddle game.",
   keywords: ["walls", "pong", "paddle", "ball", "arcade", "game"],
+  help: "js/apps/walls/help.md",
   scheme: "walls",
   module: () => import("./app.js"),
 };

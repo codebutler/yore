@@ -18,6 +18,7 @@ export const appManifest = {
   icon: "px-bomb",
   description: "Minesweeper puzzle game.",
   keywords: ["mines", "minesweeper", "puzzle", "bombs", "grid", "game"],
+  help: "js/apps/mines/help.md",
   scheme: "mines",
   module: () => import("./app.js"),
 };

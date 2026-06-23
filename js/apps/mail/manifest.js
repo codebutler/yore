@@ -7,6 +7,7 @@ export const manifest = {
   description: "Email client.",
   keywords: ["email", "mail", "inbox", "messages", "gmail", "outlook"],
   opens: ["mail"],
+  help: "js/apps/mail/help.md",
   module: () => import("./index.js"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7.

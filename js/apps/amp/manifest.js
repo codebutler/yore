@@ -20,5 +20,6 @@ export const manifest = {
     "spotify",
   ],
   opens: ["music"],
+  help: "js/apps/amp/help.md",
   module: () => import("./index.js"),
 };

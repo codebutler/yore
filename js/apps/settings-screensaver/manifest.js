@@ -5,5 +5,6 @@ export const manifest = {
   icon: "px-settings-cog",
   description: "Pick which screensavers run when idle.",
   keywords: ["screensaver", "saver", "settings", "preferences", "display", "idle", "lockscreen"],
+  help: "js/apps/settings-screensaver/help.md",
   module: () => import("./index.js"),
 };

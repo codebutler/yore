@@ -1,18 +1,116 @@
-/* Help center: a left nav rail (cb-sidebar) + a content pane that renders
-   markdown into a sandboxed iframe. Adopted into the window's shadow root,
-   so selectors are bare (no @scope) and mobile overrides use :host([mobile]). */
+/* Help center, styled after the classic MSDN Library: a title banner, a
+   Back/Forward/Home nav toolbar, a tabbed left pane (Contents tree + Index),
+   and the article pane. Adopted into the window's shadow root, so selectors
+   are bare; mobile overrides use :host([mobile]). Colors come from theme
+   tokens (dark mode flips automatically). */
 
-.help-body {
+.help-shell {
   display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 0;
 }
 
-.help-nav {
-  flex: 0 0 200px;
+/* Blue banner across the top — the MSDN Library masthead. */
+.help-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--c-accent)) 0%,
+    rgb(var(--c-accent) / 0.55) 100%
+  );
+  color: #fff;
+  flex: 0 0 auto;
+}
+.help-banner-icon {
+  background-color: #fff;
+  width: 18px;
+  height: 18px;
+}
+.help-banner-title {
+  font-family: "Workbench", monospace;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+}
+
+.help-toolbar {
+  flex: 0 0 auto;
+  gap: 2px;
+}
+.help-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.help-nav-btn[disabled] {
+  opacity: 0.4;
+  cursor: var(--cursor-not-allowed);
+}
+.help-locator {
+  margin-left: 10px;
+  font-size: 13px;
+  color: rgb(var(--c-fg) / 0.7);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.help-body {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.help-pane {
+  flex: 0 0 210px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid rgb(var(--c-fg) / 0.18);
+  background: rgb(var(--c-accent) / 0.04);
+}
+.help-tabs {
+  flex: 0 0 auto;
+}
+.help-pane-scroll {
+  flex: 1 1 auto;
   overflow-y: auto;
-  border-right: 1px solid rgb(var(--c-fg) / 0.15);
-  background: rgb(var(--c-accent) / 0.03);
+  min-height: 0;
+}
+
+.help-tree {
+  display: block;
+  padding: 4px 0;
+}
+.help-tree[hidden] {
+  display: none;
+}
+
+/* Index tab: a flat, alphabetical list of every topic. */
+.help-index {
+  padding: 4px 0;
+}
+.help-index-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  cursor: var(--cursor-pointer);
+  white-space: nowrap;
+}
+.help-index-row:hover {
+  background: rgb(var(--c-accent) / 0.1);
+}
+.help-index-row.is-selected {
+  background: rgb(var(--c-accent) / 0.18);
+}
+.help-index-row .px-icon {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
 }
 
 .help-main {
@@ -20,7 +118,6 @@
   min-width: 0;
   display: flex;
 }
-
 .help-frame {
   flex: 1 1 auto;
   border: 0;
@@ -29,6 +126,6 @@
   background: var(--bg-window, #f2f6fa);
 }
 
-:host([mobile]) .help-nav {
+:host([mobile]) .help-pane {
   flex-basis: 150px;
 }

@@ -107,8 +107,36 @@ export function extractExports(source) {
   return out;
 }
 
-// Render one module's extracted API as a markdown help page.
-export function moduleApiMarkdown({ title, path, source }) {
+// Tidy JSDoc tags inside an extracted doc comment into readable markdown:
+// `@param {T} name desc` → a bullet, `@returns {T} desc` → a "Returns" line.
+// Plain (tag-free) doc text passes through untouched.
+export function formatJsDoc(doc) {
+  if (!doc || !doc.includes("@")) return doc;
+  const out = [];
+  for (const raw of doc.split("\n")) {
+    const line = raw.trim();
+    let m = line.match(/^@param\s+(?:(\{.*?\})\s+)?(\[?[\w.$]+\]?)\s*-?\s*(.*)$/);
+    if (m) {
+      const type = m[1] ? ` *(${m[1].replace(/^\{|\}$/g, "")})*` : "";
+      out.push(`- \`${m[2]}\`${type}${m[3] ? " — " + m[3] : ""}`);
+      continue;
+    }
+    m = line.match(/^@returns?\s+(?:(\{.*?\})\s+)?(.*)$/);
+    if (m) {
+      const type = m[1] ? ` *(${m[1].replace(/^\{|\}$/g, "")})*` : "";
+      out.push(`Returns${type}${m[2] ? " — " + m[2] : ""}`);
+      continue;
+    }
+    if (/^@(example|type|typedef|template)\b/.test(line)) continue;
+    out.push(raw);
+  }
+  return out.join("\n").trim();
+}
+
+// Render one module's extracted API as a markdown help page. `seeAlso` is an
+// optional list of `{ title, value }` cross-references rendered as a trailing
+// "See also" section of `help://` links (the MSDN-style cross-referencing).
+export function moduleApiMarkdown({ title, path, source, seeAlso = [] }) {
   const header = extractHeader(source);
   const exps = extractExports(source);
   const lines = [`# ${title}`, "", `Module: \`${path}\``, ""];
@@ -120,8 +148,14 @@ export function moduleApiMarkdown({ title, path, source }) {
     for (const e of exps) {
       const tag = e.kind === "const" ? " _(constant)_" : e.kind === "class" ? " _(class)_" : "";
       lines.push(`### \`${e.signature}\`${tag}`, "");
-      if (e.doc) lines.push(e.doc, "");
+      const doc = formatJsDoc(e.doc);
+      if (doc) lines.push(doc, "");
     }
+  }
+  if (seeAlso.length) {
+    lines.push("## See also", "");
+    for (const ref of seeAlso) lines.push(`- [${ref.title}](help://${ref.value})`);
+    lines.push("");
   }
   return lines.join("\n");
 }

@@ -8,6 +8,7 @@
     "format": "oxfmt --write --threads=1 js && oxfmt --write --threads=1 js",
     "format:check": "oxfmt --check --threads=1 js",
     "build:help-index": "node scripts/build-help-index.mjs",
+    "check:help-index": "node scripts/build-help-index.mjs && git diff --exit-code js/apps/help/sdk-index.json",
     "test": "bun test js/"
   },
   "devDependencies": {

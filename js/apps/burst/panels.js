@@ -119,8 +119,11 @@ export function createPanels(root, cb) {
   function renderProps(objs, doc) {
     propsEl.replaceChildren();
     const list = Array.isArray(objs) ? objs : objs ? [objs] : [];
-    if (emptyEl) emptyEl.hidden = list.length > 0;
-    if (list.length === 0) return;
+    if (emptyEl) emptyEl.hidden = true; // the Document section fills the gap
+    if (list.length === 0) {
+      buildDocSection(doc);
+      return;
+    }
     if (list.length > 1) {
       buildMultiArrange(list);
       return;
@@ -180,6 +183,59 @@ export function createPanels(root, cb) {
         ),
       );
       propsEl.appendChild(dbar);
+    }
+  }
+
+  // Document properties shown when nothing is selected: canvas size + bg.
+  function buildDocSection(doc) {
+    if (!doc) return;
+    propsEl.appendChild(sectionTitle("Document"));
+    propsEl.appendChild(
+      row(
+        "Width",
+        numberInput(
+          () => doc.width,
+          (n) => (doc.width = Math.max(1, Math.round(n))),
+          cb,
+          { min: 1, step: 10 },
+        ),
+      ),
+    );
+    propsEl.appendChild(
+      row(
+        "Height",
+        numberInput(
+          () => doc.height,
+          (n) => (doc.height = Math.max(1, Math.round(n))),
+          cb,
+          { min: 1, step: 10 },
+        ),
+      ),
+    );
+    propsEl.appendChild(
+      row(
+        "Background",
+        select(
+          [
+            { value: "color", label: "Color" },
+            { value: "transparent", label: "Transparent" },
+          ],
+          doc.bg ? "color" : "transparent",
+          (v) => cb.commitDoc((d) => (d.bg = v === "transparent" ? null : d.bg || "#ffffff")),
+        ),
+      ),
+    );
+    if (doc.bg) {
+      propsEl.appendChild(
+        row(
+          "Color",
+          colorInput(
+            () => doc.bg,
+            (c) => (doc.bg = c),
+            cb,
+          ),
+        ),
+      );
     }
   }
 

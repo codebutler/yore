@@ -266,6 +266,13 @@ async function wireBurstWindow(entry) {
       renderAll(entry);
       scheduleSave(entry);
     },
+    // Discrete change to the document itself (canvas size / background).
+    commitDoc: (fn) => {
+      entry.history?.record();
+      fn(entry.doc);
+      renderAll(entry);
+      scheduleSave(entry);
+    },
     // Discrete change over the whole selection (align/distribute).
     commitMany: (fn) => {
       const objs = selectedObjs(entry);
@@ -920,6 +927,18 @@ function reorderSelection(entry, where) {
   scheduleSave(entry);
 }
 
+// Coalesce consecutive arrow nudges into one undo step (so holding an arrow
+// doesn't flood the history); a 400ms idle gap starts a fresh step.
+function nudgeSelection(entry, dx, dy) {
+  if (!entry.selectedIds.size || (!dx && !dy)) return;
+  const now = Date.now();
+  if (!entry._nudgeAt || now - entry._nudgeAt > 400) entry.history?.record();
+  entry._nudgeAt = now;
+  for (const o of selectedObjs(entry)) moveObj(o, dx, dy);
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
 function groupSelection(entry) {
   const objs = selectedObjs(entry);
   if (objs.length < 2) return;
@@ -972,6 +991,14 @@ function onKey(entry, e) {
     return false;
   }
   if (e.altKey) return false;
+  // Arrow-key nudge: move the selection 1px (Shift = 10px).
+  if (e.key.startsWith("Arrow") && entry.selectedIds.size) {
+    const step = e.shiftKey ? 10 : 1;
+    const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+    const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+    nudgeSelection(entry, dx, dy);
+    return true;
+  }
   // While drawing a pen path, Enter commits (open) and Escape cancels.
   if (entry.pen) {
     if (e.key === "Enter") {

@@ -99,12 +99,14 @@ const MOUNTS = [
     fs: staticFs({
       mountPath: "/System",
       subtree: {
+        "/Apps": () => appsByCategory("service").map(appEntry),
         "/Toys": () => appsByCategory("wallpaper").map(wpEntry),
         "/Savers": () => appsByCategory("saver").map(saverEntry),
         "/Settings": () => appsByCategory("setting").map(appEntry),
       },
       xattrs: {
         "/": { icon: "px-toolcase" },
+        "/Apps": { icon: "px-cpu" },
         "/Settings": { icon: "px-settings-cog" },
       },
     }),

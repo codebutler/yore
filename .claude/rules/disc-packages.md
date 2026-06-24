@@ -117,9 +117,11 @@ versioned in the path so the immutable cache is safe.
 ## Adding a new package
 
 1. **Build a deterministic `.iso`.** Write `scripts/build-<pkg>-iso-package.mjs`
-   using `buildIso` from `js/vfs/iso-builder.js` (pure; pattern:
-   `scripts/build-sample-iso-package.mjs`). Add a determinism test (build twice
-   → identical sha256). Run it; it prints the byte length + sha256.
+   using `buildIso` from `js/vfs/iso-builder.js` (a thin deterministic wrapper
+   around the `xorriso` CLI — issue #293; requires `apt-get install xorriso`
+   locally and in CI; pattern: `scripts/build-sample-iso-package.mjs`). Add a
+   determinism test (build twice → identical sha256). Run it; it prints the byte
+   length + sha256.
 2. **Add the registry entry** in `js/packages/registry.js` with the printed
    `bytes` + `sha256`, a `version` (start at 1), and the host `url`
    (`https://pc-previews.eric-c6b.workers.dev/packages/<id>/<version>.iso`).

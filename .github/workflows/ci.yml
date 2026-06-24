@@ -39,4 +39,8 @@ jobs:
         with:
           bun-version: 1.3.11
       - run: bun install --frozen-lockfile
+      # The ISO builder (js/vfs/iso-builder.js) shells out to xorriso, so the
+      # disc-package round-trip tests need the CLI present.
+      - if: matrix.task == 'test'
+        run: sudo apt-get update && sudo apt-get install -y xorriso
       - run: bun run ${{ matrix.task }}

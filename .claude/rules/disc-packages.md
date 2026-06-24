@@ -6,7 +6,7 @@ data) on demand instead of shipping it in the base load. A package is a
 verified, persisted locally, and mounted read-only into the VFS. Offline
 after install. Read this before adding a package or touching the installer.
 
-## The one seam apps use
+## The seams apps use
 
 ```js
 import { ensureDisc } from "../../packages/install.js";
@@ -14,37 +14,79 @@ const mountPath = await ensureDisc("omnia"); // → "/Discs/Omnia Reference"
 const text = await readBlob(`${mountPath}/some/file.txt`); // normal VFS reads
 ```
 
-`ensureDisc(pkgId)`:
+`ensureDisc(pkgId)` — install/mount **one** package:
 - If the disc is already installed (its `.iso` is in `/Home/Library/Discs/`
   and its recorded `pkgVersion` matches the registry), it mounts and returns
   the `/Discs/<Volume Name>` path — instant, offline, no wizard.
 - Otherwise it runs the **Setup wizard** (Welcome → install → Finish): fetch
   → sha256-verify → write the `.iso` under `/Home/Library/Discs/` → mount at
-  `/Discs/<Volume Name>`.
+  `/Discs/<Volume Name>`. On a stale version the wizard prompts Update/Keep and
+  the wording switches Install→Update throughout.
 - Rejects with `CancelError` if the user cancels.
 - Concurrent calls for the same `pkgId` share one in-flight download (module
   `inflight` Map). Concurrent calls for *different* pkgIds share the single
   Setup window — fine in practice, out of the per-pkgId concurrency scope.
 
-Apps never import `iso-mount.js` or the Worker directly. `ensureDisc` is the
-seam. After it resolves, read content through the normal `vfs.readBlob` /
-`vfs.readURL` — the `.iso` is a real mounted volume, so one HTTP fetch backs
-thousands of small-file reads.
+`ensureApp(appId)` — install/mount **all the discs an app declares** via its
+`packages` manifest field (see "Manifest packages field" below). A single
+required component delegates straight to `ensureDisc` (no extra UI — the Omnia
+path). Two-or-more components, or any optional one, show an NSIS-style **Choose
+Components** checklist first, then install each selected disc sequentially with
+one shared Finish. Returns a `{ pkgId → mountPath }` map; `CancelError` on
+cancel. Its own `inflightApps` Map dedups concurrent calls per appId.
+
+Apps never import `iso-mount.js` or the Worker directly — `ensureDisc` /
+`ensureApp` are the seams. (The Add/Remove control panel is the one exception
+that calls `ejectBySourceId` + `moveToTrash` directly, to uninstall.) After a
+seam resolves, read content through the normal `vfs.readBlob` / `vfs.readURL` —
+the `.iso` is a real mounted volume, so one HTTP fetch backs thousands of
+small-file reads.
+
+## Manifest packages field + Add/Remove control panel
+
+An app declares the discs it needs in its manifest so the system can group and
+offer them:
+
+```js
+// js/apps/<id>/manifest.js
+packages: ["omnia"]                                   // one required disc, or
+packages: [{ id: "omnia" }, { id: "omnia-extras", optional: true }]
+```
+
+A bare string is a **required** component; `{ id, optional: true }` is a
+selectable optional one. Read it with `appPackages(appId)` (normalizes to
+`{ id, optional }[]`); reverse lookup is `ownerOfPackage(pkgId)` — both in
+`js/app-registry.js`. The field drives two things: the `ensureApp` Choose
+Components page, and the **Add/Remove Programs** control panel
+(`js/apps/settings-packages/`, in `/System/Settings`), which lists every
+catalog package with its owning app / size / version / status and offers
+Install / Update / Remove. Remove = `ejectBySourceId(rec.id)` then
+`moveToTrash` of the `.iso` (same effect as deleting it in Filer).
 
 ## Where things live
 
 - **Catalog:** `js/packages/registry.js` — in-repo, type-checked. One entry
   per package: `{ pkgId, title, isoName, url, bytes, sha256, version, volumeName }`.
-- **Orchestrator:** `js/packages/install.js` — `installCore` (pure state
-  machine, injected deps, bun-tested) + `ensureDisc` (wires real deps) +
-  `downloadStream` + `CancelError`.
+- **Orchestrator:** `js/packages/install.js` — pure, bun-tested state machine
+  (injected deps): `runInstall` (the fetch→verify→write→mount loop, no
+  Welcome/Finish chrome), `installCore` (one package, full wizard),
+  `planComponents` (classify each disc missing/current/stale) + `installAppCore`
+  (multi-package Choose Components flow). Real-dep wiring: `ensureDisc` /
+  `ensureApp`. Plus `downloadStream` + `CancelError`.
+- **Catalog helpers:** `appPackages(appId)` / `ownerOfPackage(pkgId)` in
+  `js/app-registry.js` resolve the manifest `packages` field.
+- **Control panel:** `js/apps/settings-packages/` — Add/Remove Programs
+  (`/System/Settings`); Install/Update via the wizard, Remove via eject+trash.
 - **Verify:** `js/packages/verify.js` — `sha256Hex` / `verifyBytes` (pure).
 - **Wizard UI:** `js/apps/installer/` — NSIS-style multi-page Setup window
-  (Welcome/Finish banner pages + segmented progress interior page). It is a
-  **passive view**: `installCore` drives it via the `installerUI()` controller
-  (`begin`/`progress`/`fail`/`confirmUpdate`/`finish`). `begin()` shows
-  Welcome and *awaits Next*; `finish()` shows Finish and *awaits Finish* — so
-  the install gates on the user's clicks (both are awaited by `installCore`).
+  (Welcome/Finish banner pages + Choose Components & segmented progress interior
+  pages). It is a **passive view**: `installCore`/`installAppCore` drive it via
+  the `installerUI()` controller (`chooseComponents`/`begin`/`progress`/`fail`/
+  `confirmUpdate`/`finish`/`close`). `begin()` shows Welcome and *awaits Next*
+  (skipped after `chooseComponents` latches `welcomed`); `finish()` shows Finish
+  and *awaits Finish*; `chooseComponents()` shows the checklist and *awaits
+  Next* — so the install gates on the user's clicks. `begin`/`finish` take an
+  `isUpdate` flag that switches all wording Install→Update.
 - **Stored discs:** `/Home/Library/Discs/<isoName>` — ordinary userFS `file`
   records (`kind:'disc'`, `versioning:false`). `/Home/Library/Discs` is a
   carve-out in `USER_WRITABLE_EXCEPTIONS` (`js/vfs/index.js`) so the user can
@@ -113,10 +155,12 @@ the old version get the "Update Available" prompt on next `ensureDisc`.
 ## Testing
 
 - **`bun test`** — pure leaf logic: registry shape, `verify`, `downloadStream`,
-  and the `installCore` state machine with injected fakes (fresh / cache-hit /
-  update-keep / update-download / mismatch-cancel). `install.js` must stay
-  importable headless — `ensureDisc` dynamic-imports the VFS/iso-mount/registry
-  deps so the module loads clean.
+  the `installCore` state machine with injected fakes (fresh / cache-hit /
+  update-keep / update-download / mismatch-cancel), and `planComponents` +
+  `installAppCore` (fresh / deselect optional / all-current / stale-update /
+  cancel). `install.js` must stay importable headless — `ensureDisc` /
+  `ensureApp` dynamic-import the VFS/iso-mount/registry/app-registry deps so the
+  module loads clean.
 - **Playwright** — `scripts/e2e/disc-install.mjs` drives `installCore` against a
   **same-origin fixture** (`test-fixtures/sample-disc.iso`) with real VFS +
   mount + a fake UI: install → read → re-insert (no re-fetch) → eject → uninstall.

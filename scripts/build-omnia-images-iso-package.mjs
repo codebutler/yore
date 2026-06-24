@@ -1,0 +1,62 @@
+// scripts/build-omnia-images-iso-package.mjs
+// Packs the fetched EB1911 plate scans (data/omnia-images/) into a second,
+// optional read-only disc image, "Omnia Images" — installed on demand via
+// ensureDisc("omnia-images") (issue #291). Kept separate from the base
+// "Omnia Reference" disc so the text reference stays lean (CD-sized) while the
+// image-heavy plates ride their own (DVD-sized) volume.
+//
+// Deterministic: a clean tree produces a byte-identical .iso. Prints size +
+// sha256 to paste into js/packages/registry.js.
+//
+//   bun scripts/build-omnia-images-iso-package.mjs
+//
+// The image tree is produced by scripts/omnia/fetch-eb1911-images.mjs and is
+// NOT committed (see .gitignore: data/omnia-images/). Upload the .iso to R2:
+//   bunx wrangler r2 object put pc-previews/packages/omnia-images/1.iso \
+//     --file data/omnia-images/_dist/omnia-images.iso \
+//     --content-type application/x-iso9660-image --remote
+
+import { buildIso } from "../js/vfs/iso-builder.js";
+import { sha256Hex } from "../js/packages/verify.js";
+import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+// Each entry is a section dir holding the section's image files (flat).
+const SECTIONS = ["encyclopedia"];
+const dataDir = fileURLToPath(new URL("../data/omnia-images/", import.meta.url));
+
+const files = {};
+let count = 0;
+for (const section of SECTIONS) {
+  const dir = `${dataDir}${section}`;
+  if (!existsSync(dir)) continue;
+  const names = readdirSync(dir)
+    .filter((n) => !n.startsWith("_") && !n.startsWith("."))
+    .sort();
+  for (const name of names) {
+    files[`/${section}/${name}`] = new Uint8Array(readFileSync(`${dir}/${name}`));
+    count++;
+  }
+}
+
+if (count === 0) {
+  console.error("no images under data/omnia-images/ — run scripts/omnia/fetch-eb1911-images.mjs first");
+  process.exit(1);
+}
+
+const image = buildIso({
+  volumeLabel: "Omnia Images",
+  files,
+  joliet: true,
+  rockRidge: true,
+});
+
+const outDir = fileURLToPath(new URL("../data/omnia-images/_dist/", import.meta.url));
+mkdirSync(outDir, { recursive: true });
+const out = `${outDir}omnia-images.iso`;
+writeFileSync(out, image);
+const sha256 = await sha256Hex(image);
+writeFileSync(`${out}.json`, JSON.stringify({ bytes: image.length, sha256 }, null, 2) + "\n");
+console.log(`packed ${count} images`);
+console.log("wrote", out, image.length, "bytes");
+console.log("sha256", sha256);

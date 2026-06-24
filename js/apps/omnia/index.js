@@ -19,7 +19,7 @@ import { now } from "../../time.js";
 import { tooltip } from "../../tooltip.js";
 import { createVirtualList } from "../../components/virtual-list.js";
 import { ensureDisc, CancelError } from "../../packages/install.js";
-import { readBlob, stat as vfsStat } from "../../vfs/index.js";
+import { readBlob, readURL, stat as vfsStat } from "../../vfs/index.js";
 
 const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
 
@@ -45,6 +45,25 @@ function corpusBase() {
 // only when it won't trigger the Setup wizard on launch.
 async function corpusInstalled() {
   return !!(await vfsStat(ISO_PATH));
+}
+
+// The EB1911 plate scans ship as a SECOND, optional disc (#291) — image-heavy,
+// so the user opts into it. The reader resolves a figure's <img> only when this
+// disc is already installed; otherwise it offers a one-click install. Mirrors
+// corpusBase/corpusInstalled but for "omnia-images".
+const IMAGES_ISO_PATH = "/Home/Library/Discs/omnia-images.iso";
+let imagesBasePromise = null;
+function imagesBase() {
+  if (!imagesBasePromise) {
+    imagesBasePromise = ensureDisc("omnia-images").catch((err) => {
+      imagesBasePromise = null;
+      throw err;
+    });
+  }
+  return imagesBasePromise;
+}
+async function imagesInstalled() {
+  return !!(await vfsStat(IMAGES_ISO_PATH));
 }
 
 // Entries whose title starts with `letter` ("#" = non-alphabetic). The
@@ -414,6 +433,61 @@ export function create() {
     empty.hidden = true;
     el("omnia-reader").scrollTop = 0;
     recordView({ type: "entry", sectionKey: active.key, entry });
+    hydrateFigures(article, token);
+  }
+
+  // Resolve a rendered article's <figure>/<img data-omnia-img> plates against
+  // the optional "Omnia Images" disc (#291). When the disc is installed, each
+  // img gets an object URL off the mounted volume; otherwise the figures show
+  // their captions only and a one-click banner offers to install the disc.
+  async function hydrateFigures(article, token) {
+    const imgs = [...article.querySelectorAll("img[data-omnia-img]")];
+    if (!imgs.length) return;
+    if (await imagesInstalled()) {
+      let base;
+      try {
+        base = await imagesBase();
+      } catch {
+        return; // install cancelled mid-flight
+      }
+      if (token !== reqToken) return;
+      for (const img of imgs) {
+        const name = img.dataset.omniaImg;
+        readURL(`${base}/encyclopedia/${name}`)
+          .then((url) => {
+            if (token === reqToken && url) img.src = url;
+            else img.closest(".omnia-fig")?.classList.add("omnia-fig-missing");
+          })
+          .catch(() => img.closest(".omnia-fig")?.classList.add("omnia-fig-missing"));
+      }
+      return;
+    }
+    // Not installed: collapse the broken <img>s and offer to install.
+    for (const img of imgs) img.closest(".omnia-fig")?.classList.add("omnia-fig-missing");
+    const banner = document.createElement("div");
+    banner.className = "omnia-fig-cta";
+    const n = imgs.length;
+    banner.innerHTML = `<span>${n} figure${n === 1 ? "" : "s"} available on the Omnia Images disc.</span>`;
+    const btn = document.createElement("button");
+    btn.textContent = "Install figures";
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      btn.textContent = "Installing…";
+      try {
+        await imagesBase();
+      } catch (err) {
+        if (err instanceof CancelError) {
+          btn.disabled = false;
+          btn.textContent = "Install figures";
+          return;
+        }
+        btn.textContent = "Install failed";
+        return;
+      }
+      if (token === reqToken) hydrateFigures(article, token);
+    });
+    banner.appendChild(btn);
+    article.insertBefore(banner, article.querySelector(".omnia-fig") ?? null);
   }
 
   // Reader-pane clicks: Home tiles/random, and in-article cross-references.

@@ -23,6 +23,7 @@
 import { mkdirSync, existsSync, createWriteStream, writeFileSync, statSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
+import { extractFigures } from "./wiki-images.js";
 
 const DUMP_URL =
   "https://dumps.wikimedia.org/enwikisource/latest/enwikisource-latest-pages-articles.xml.bz2";
@@ -107,11 +108,16 @@ function esc(t) {
   return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function wikiToHtml(wt) {
+function wikiToHtml(wt, collect) {
   let s = wt;
   s = s.replace(/<!--[\s\S]*?-->/g, ""); // HTML comments
   s = s.replace(/\{\|[\s\S]*?\|\}/g, ""); // wiki tables (markup we don't render)
   s = stripTemplates(s);
+  // Pull [[File:…]]/[[Image:…]] plates out into <figure> markup keyed by a
+  // stable name, recording each referenced file for the image-disc fetcher
+  // (#291). Done before the generic [[…]] link regexes below, which otherwise
+  // drop File:/Image: refs entirely.
+  s = extractFigures(s, collect);
   // Residual ProofreadPage / section tags and magic words.
   s = s.replace(/<\/?pages\b[^>]*>/gi, "");
   s = s.replace(/<section\s+(?:begin|end)\s*=\s*"?[^"/>]+"?\s*\/>/gi, "");
@@ -339,10 +345,11 @@ async function build() {
   const buckets = new Map();
   const index = [];
   const seenIds = new Set();
+  const images = new Map(); // on-disc name → canonical Commons file
   let kept = 0;
   for (const { art, wt } of stubs) {
     const resolved = resolveTransclusions(wt, pageMap) ?? wt; // fall back to inline
-    const html = wikiToHtml(resolved);
+    const html = wikiToHtml(resolved, (ref) => images.set(ref.name, ref.file));
     if (!html) continue;
     let id = slug(art);
     if (!id) continue;
@@ -361,9 +368,18 @@ async function build() {
   }
   index.sort((a, b) => a.title.localeCompare(b.title));
   writeFileSync(`${OUT_DIR}/index.json`, JSON.stringify(index));
+
+  // Manifest of every referenced plate, for the Commons fetcher + the optional
+  // "Omnia Images" disc (#291). Sorted by on-disc name for determinism.
+  const imageList = [...images.entries()]
+    .map(([name, file]) => ({ name, file }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  writeFileSync(`${OUT_DIR}/_images.json`, JSON.stringify(imageList));
+
   console.log(
     `\nbuilt ${kept} articles across ${buckets.size} buckets ` +
-      `(scanned ${scanned} pages, ${pageMap.size} Page: texts) → ${OUT_DIR}`,
+      `(scanned ${scanned} pages, ${pageMap.size} Page: texts, ` +
+      `${imageList.length} plate refs) → ${OUT_DIR}`,
   );
 }
 

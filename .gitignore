@@ -37,3 +37,7 @@ scripts/linux-demo/spike-symlink/
 data/omnia/_sources/enwikisource-pages-articles.xml.bz2
 
 data/omnia/_dist/
+
+# Omnia images (#291): the fetched EB1911 plate scans + their .iso. Large and
+# rebuilt from Commons by the "Rebuild Omnia disc" workflow, never committed.
+data/omnia-images/

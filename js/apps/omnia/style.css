@@ -154,6 +154,50 @@
   text-decoration-style: dotted;
 }
 
+/* EB1911 plates from the optional "Omnia Images" disc (#291). */
+.omnia-fig {
+  margin: 0 0 14px;
+  max-width: 62ch;
+  text-align: center;
+}
+
+.omnia-fig img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid rgb(var(--c-fg) / 0.25);
+  background: rgb(var(--c-fg) / 0.04);
+}
+
+.omnia-fig figcaption {
+  margin-top: 4px;
+  font-size: 13px;
+  font-style: italic;
+  color: rgb(var(--c-fg) / 0.7);
+  text-align: center;
+}
+
+/* No image bytes yet (disc not installed, or this plate missing): hide the
+   broken <img> but keep the caption as a textual reference. */
+.omnia-fig-missing img {
+  display: none;
+}
+
+.omnia-fig-cta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  max-width: 62ch;
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  background: rgb(var(--c-accent) / 0.08);
+}
+
+.omnia-fig-cta span {
+  color: rgb(var(--c-fg) / 0.8);
+}
+
 .omnia-defn {
   margin: 0 0 12px;
   line-height: 1.5;

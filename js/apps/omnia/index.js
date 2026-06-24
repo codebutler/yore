@@ -18,10 +18,34 @@ import { loadTemplate } from "../../template-loader.js";
 import { now } from "../../time.js";
 import { tooltip } from "../../tooltip.js";
 import { createVirtualList } from "../../components/virtual-list.js";
+import { ensureDisc } from "../../packages/install.js";
+import { readBlob, stat as vfsStat } from "../../vfs/index.js";
 
 const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
 
-const DATA = new URL("../../../data/omnia/", import.meta.url);
+// The Omnia corpus ships as an on-demand disc package (issue #288): the heavy
+// content lives on R2, not in the repo. ensureDisc("omnia") installs it on
+// first use (the Setup wizard) and mounts it read-only at
+// "/Discs/Omnia Reference"; thereafter it's instant + offline. Every section
+// read goes through the mounted volume via the VFS.
+const ISO_PATH = "/Home/Library/Discs/omnia.iso";
+
+let basePromise = null;
+function corpusBase() {
+  if (!basePromise) {
+    basePromise = ensureDisc("omnia").catch((err) => {
+      basePromise = null; // don't cache a cancel/failure — allow a later retry
+      throw err;
+    });
+  }
+  return basePromise;
+}
+
+// Is the disc already installed? Lets Home surface the Article of the Day
+// only when it won't trigger the Setup wizard on launch.
+async function corpusInstalled() {
+  return !!(await vfsStat(ISO_PATH));
+}
 
 // Entries whose title starts with `letter` ("#" = non-alphabetic). The
 // indexes are pre-sorted alphabetically, so the slice stays in order.
@@ -36,10 +60,11 @@ function browseByLetter(index, letter) {
   return out;
 }
 
-async function fetchJson(path) {
-  const res = await fetch(new URL(path, DATA));
-  if (!res.ok) throw new Error(`omnia: ${path} → HTTP ${res.status}`);
-  return res.json();
+// Read a JSON file off the mounted disc (relPath like "encyclopedia/index.json").
+async function fetchJson(relPath) {
+  const base = await corpusBase();
+  const blob = await readBlob(`${base}/${relPath}`);
+  return JSON.parse(await blob.text());
 }
 
 // ── Section modules ──────────────────────────────────────────────────
@@ -102,11 +127,15 @@ function makeDictionary() {
     hint: "Webster's Revised Unabridged Dictionary (1913) — type to look up a word.",
     async ensureIndex() {
       if (!index) {
-        index = (await fetchJson("dictionary/index.json")).map((e) => ({
-          ...e,
-          label: e.word,
-          title: e.word,
-        }));
+        try {
+          index = (await fetchJson("dictionary/index.json")).map((e) => ({
+            ...e,
+            label: e.word,
+            title: e.word,
+          }));
+        } catch {
+          index = []; // disc not installed / install cancelled
+        }
       }
       return index;
     },
@@ -222,6 +251,12 @@ export function create() {
       label: "Quotations",
       hint: "Bartlett's Familiar Quotations — search for a phrase.",
       dir: "quotations",
+    }),
+    makeBucketedSection({
+      key: "nations",
+      label: "World Nations",
+      hint: "CIA World Factbook — browse country profiles.",
+      dir: "nations",
     }),
   ];
   const byKey = new Map(SECTIONS.map((s) => [s.key, s]));
@@ -536,7 +571,9 @@ export function create() {
     article.hidden = false;
     article.scrollTop = 0;
 
-    const idx = await encyclopedia.ensureIndex();
+    // Don't trigger the Setup wizard from the Contents splash — only surface
+    // the Article of the Day if the disc is already installed.
+    const idx = (await corpusInstalled()) ? await encyclopedia.ensureIndex() : [];
     const aotd = idx.length ? pickOfTheDay(idx) : null;
 
     // Encarta-style "Contents" splash: serif wordmark + edition mark, a faint

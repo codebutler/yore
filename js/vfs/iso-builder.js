@@ -6,9 +6,9 @@
 // buildIso({ volumeLabel, files, joliet = true, rockRidge = true })
 //   files: { '/README.txt': 'text' | Uint8Array, '/dir/nested.txt': … }
 // Produces a Uint8Array. Layout: 16 reserved sectors, PVD, optional
-// Joliet SVD, terminator, then one sector per directory (per tree) and
-// the file extents. Each directory must fit in one 2048-byte sector —
-// plenty for fixtures and the sample disc.
+// Joliet SVD, terminator, then each directory's sectors (per tree) and
+// the file extents. Directories span as many 2048-byte sectors as their
+// records need (records never straddle a sector boundary).
 
 const SECTOR = 2048;
 const enc = new TextEncoder();
@@ -164,6 +164,58 @@ function eachDir(node, fn) {
   for (const child of node.children.values()) if (child.isDir) eachDir(child, fn);
 }
 
+function setParents(d) {
+  for (const c of d.children.values()) {
+    c.parent = d;
+    if (c.isDir) setParents(c);
+  }
+}
+
+// Byte length of a directory record — mirrors dirRecord()'s sizing exactly.
+function recLen(nameLen, suLen) {
+  let len = 33 + nameLen;
+  if (nameLen % 2 === 0) len += 1;
+  if (suLen) len += suLen;
+  if (len % 2 === 1) len += 1;
+  return len;
+}
+
+// The ordered record specs (".", "..", then children) for one directory in
+// one tree (primary or Joliet). LBAs/sizes are resolved at write time; the
+// record lengths here are stable and drive sector allocation.
+function dirSpecs(d, root, jolietTree, rockRidge) {
+  const rr = !jolietTree && rockRidge;
+  const dotSu = rr
+    ? d === root
+      ? concatSu(spEntry(), rrEntry(0x01), pxEntry(true), erEntry())
+      : concatSu(rrEntry(0x01), pxEntry(true))
+    : undefined;
+  const dotDotSu = rr ? concatSu(rrEntry(0x01), pxEntry(true)) : undefined;
+  const specs = [
+    { ref: "self", nameBytes: new Uint8Array([0]), su: dotSu, isDir: true },
+    { ref: "parent", nameBytes: new Uint8Array([1]), su: dotDotSu, isDir: true },
+  ];
+  for (const c of d.children.values()) {
+    const nameBytes = jolietTree ? ucs2beBytes(c.name) : enc.encode(isoName(c.name, c.isDir));
+    const su = rr ? concatSu(rrEntry(0x09), pxEntry(c.isDir), nmEntry(c.name)) : undefined;
+    specs.push({ ref: "child", node: c, nameBytes, su, isDir: c.isDir });
+  }
+  return specs;
+}
+
+// Sectors a directory occupies: ISO 9660 forbids a record from spanning a
+// 2048-byte boundary, so a record that won't fit in the current sector
+// starts the next one (the gap is left zeroed).
+function specsSectors(specs) {
+  let off = 0;
+  for (const s of specs) {
+    const len = recLen(s.nameBytes.length, s.su ? s.su.length : 0);
+    if (off % SECTOR && (off % SECTOR) + len > SECTOR) off = Math.ceil(off / SECTOR) * SECTOR;
+    off += len;
+  }
+  return Math.max(1, Math.ceil(off / SECTOR));
+}
+
 export function buildIso({
   volumeLabel = "TESTDISC",
   files = {},
@@ -183,12 +235,29 @@ export function buildIso({
   const ptPrimary = { l: next++, m: next++ };
   const ptJoliet = joliet ? { l: next++, m: next++ } : null;
 
+  // Directories can span multiple sectors when they hold many entries.
+  // Compute each dir's record specs + sector count per tree, then allocate
+  // contiguous sector ranges. `sizeP`/`sizeJ` are the extent byte lengths
+  // recorded in the dir's own "." record and its parent's reference.
+  setParents(root);
   eachDir(root, (d) => {
-    d.lbaPrimary = next++;
+    d.specsP = dirSpecs(d, root, false, rockRidge);
+    d.sectorsP = specsSectors(d.specsP);
+    d.sizeP = d.sectorsP * SECTOR;
+  });
+  eachDir(root, (d) => {
+    d.lbaPrimary = next;
+    next += d.sectorsP;
   });
   if (joliet) {
     eachDir(root, (d) => {
-      d.lbaJoliet = next++;
+      d.specsJ = dirSpecs(d, root, true, rockRidge);
+      d.sectorsJ = specsSectors(d.specsJ);
+      d.sizeJ = d.sectorsJ * SECTOR;
+    });
+    eachDir(root, (d) => {
+      d.lbaJoliet = next;
+      next += d.sectorsJ;
     });
   }
   const fileNodes = [];
@@ -204,46 +273,34 @@ export function buildIso({
 
   // ── Directory sectors ────────────────────────────────────────────
   const writeDir = (d, jolietTree) => {
-    const sector = jolietTree ? d.lbaJoliet : d.lbaPrimary;
+    const base = (jolietTree ? d.lbaJoliet : d.lbaPrimary) * SECTOR;
+    const dirSize = jolietTree ? d.sizeJ : d.sizeP;
     const self = jolietTree ? d.lbaJoliet : d.lbaPrimary;
     const parent = d.parent ? (jolietTree ? d.parent.lbaJoliet : d.parent.lbaPrimary) : self;
-    let off = sector * SECTOR;
-    const put = (rec) => {
-      image.set(rec, off);
-      off += rec.length;
-    };
-    const rr = !jolietTree && rockRidge;
-    const dotSu = rr
-      ? d === root
-        ? concatSu(spEntry(), rrEntry(0x01), pxEntry(true), erEntry())
-        : concatSu(rrEntry(0x01), pxEntry(true))
-      : undefined;
-    const dotDotSu = rr ? concatSu(rrEntry(0x01), pxEntry(true)) : undefined;
-    put(
-      dirRecord({
-        nameBytes: new Uint8Array([0]),
-        lba: self,
-        size: SECTOR,
-        isDir: true,
-        su: dotSu,
-      }),
-    );
-    put(
-      dirRecord({
-        nameBytes: new Uint8Array([1]),
-        lba: parent,
-        size: SECTOR,
-        isDir: true,
-        su: dotDotSu,
-      }),
-    );
-    for (const c of d.children.values()) {
-      c.parent = d;
-      const lba = c.isDir ? (jolietTree ? c.lbaJoliet : c.lbaPrimary) : c.lba;
-      const size = c.isDir ? SECTOR : c.bytes.length;
-      const nameBytes = jolietTree ? ucs2beBytes(c.name) : enc.encode(isoName(c.name, c.isDir));
-      const su = rr ? concatSu(rrEntry(0x09), pxEntry(c.isDir), nmEntry(c.name)) : undefined;
-      put(dirRecord({ nameBytes, lba, size, isDir: c.isDir, su }));
+    const parentSize = d.parent ? (jolietTree ? d.parent.sizeJ : d.parent.sizeP) : dirSize;
+    const specs = jolietTree ? d.specsJ : d.specsP;
+    let off = 0; // byte offset within this directory's extent
+    for (const s of specs) {
+      let lba, size;
+      if (s.ref === "self") {
+        lba = self;
+        size = dirSize;
+      } else if (s.ref === "parent") {
+        lba = parent;
+        size = parentSize;
+      } else {
+        const c = s.node;
+        lba = c.isDir ? (jolietTree ? c.lbaJoliet : c.lbaPrimary) : c.lba;
+        size = c.isDir ? (jolietTree ? c.sizeJ : c.sizeP) : c.bytes.length;
+      }
+      const len = recLen(s.nameBytes.length, s.su ? s.su.length : 0);
+      // Don't let a record straddle a 2048-byte boundary.
+      if (off % SECTOR && (off % SECTOR) + len > SECTOR) off = Math.ceil(off / SECTOR) * SECTOR;
+      image.set(
+        dirRecord({ nameBytes: s.nameBytes, lba, size, isDir: s.isDir, su: s.su }),
+        base + off,
+      );
+      off += len;
     }
   };
   eachDir(root, (d) => writeDir(d, false));
@@ -334,7 +391,7 @@ export function buildIso({
     const rootRec = dirRecord({
       nameBytes: new Uint8Array([0]),
       lba: rootLba,
-      size: SECTOR,
+      size: jolietTree ? root.sizeJ : root.sizeP,
       isDir: true,
     });
     vd.set(rootRec.subarray(0, 34), 156);

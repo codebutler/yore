@@ -16,8 +16,16 @@ to return here any time.
 - **Dictionary** — Webster's Revised Unabridged Dictionary (1913).
 - **Thesaurus** — Roget's Thesaurus (1911), organized by concept.
 - **Quotations** — Bartlett's Familiar Quotations.
+- **World Nations** — country profiles from the CIA World Factbook.
 
 Pick a section from the left rail.
+
+## The reference disc
+
+Omnia's content lives on a disc that installs the first time you open a
+section: a short Setup wizard fetches it once, then it's stored on your
+machine and works offline. To remove it, delete the disc image in Filer
+under **/Home/Library/Discs**.
 
 ## Finding things
 

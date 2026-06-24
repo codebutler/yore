@@ -35,3 +35,5 @@ scripts/linux-demo/spike-symlink/
 
 # Omnia: raw Wikisource dump (3.37GB) — provenance kept as URL+derived JSON, not the blob
 data/omnia/_sources/enwikisource-pages-articles.xml.bz2
+
+data/omnia/_dist/

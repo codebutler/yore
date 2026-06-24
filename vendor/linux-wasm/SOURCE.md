@@ -17,16 +17,23 @@ copy the output into this directory; pc carries no build harness of its own.
 |---|---|---|
 | `nix build .#vmlinux` | the kernel | `vmlinux.wasm` |
 | `nix build .#wasm-initramfs` | musl + BusyBox + init | `initramfs.cpio.gz` |
-| `nix build .#wasm-store-manifest` | the wasm-system closure (userspace **+ the whole toolchain**: nix, clang, wasm-ld, cc, c++, make) | `store.json` + `store-content/` |
+| `nix build .#wasm-base-squashfs` | the base wasm-system closure (userspace: busybox/init/getty/GTK/fonts/**nix + ash**) as one zstd **squashfs** image | `base.squashfs` — **NOT vendored**, hosted on R2 (see below) |
+| `nix build .#wasm-binary-cache` | the compiler toolchain (`clang`, `wasm-ld`, `cc`, `c++`, `make`) as a standard Nix binary cache | `nix-cache/` |
 
-The in-guest toolchain (`nix`, `clang`, `wasm-ld`, `cc`, `make`) is **no longer
-vendored as loose binaries on an `/opt/bin` side-mount** — it's folded into the Nix
-system closure above, so those tools are just store paths on PATH via the system
-profile, exactly like `sl`. `nix build .#{nix-wasm,guest-clang,guest-cc,guest-cxx,cc-sysroot,make-wasm}`
-still build the individual pieces (for inspection), but pc consumes them only
-through `store.json`. The large binaries live in `store-content/<sha256>` and are
-fetched **lazily** by `nix-closure-store.js` on first exec (a session that never
-compiles never downloads clang/wasm-ld) — small files are inlined in `store.json`.
+The base `/nix` is now served as a **squashfs image** the guest mounts read-only
+off a **virtio-blk** device (the NixOS-live-ISO model), replacing the old
+`store.json` + `store-content/` manifest (nix-wasm #43). The **compiler toolchain
+is no longer in the base image** — it's published as the `nix-cache/` binary cache
+and **installed on demand in-guest** with `nix-env -iA dev-tools` (substitution,
+exactly as real Nix does). `nix build .#{nix-wasm,guest-clang,guest-cc,guest-cxx,cc-sysroot,make-wasm}`
+still build the individual pieces for inspection.
+
+The **base.squashfs (~53 MB) is hosted on R2, not vendored in git**: the Linux app
+downloads it once via the disc-package installer (`ensurePackageBytes("linux-base")`
+→ Setup wizard + sha256 verify + version/update + offline persistence) and feeds
+the raw bytes to the guest's virtio-blk device. It is **not** mounted as a pc
+`/Discs` volume — Linux mounts the squashfs itself. See `js/packages/registry.js`
+(the `linux-base` entry) and `js/linux/kernel-service.js`.
 
 > The earlier in-tree build path (a `build.sh` driving a patched LLVM-18 from
 > joelseverin's forks, with kernel/musl/BusyBox patches under `patches/`, plus
@@ -41,10 +48,9 @@ compiles never downloads clang/wasm-ld) — small files are inlined in `store.js
 |---|---|
 | `vmlinux.wasm` | the kernel (Linux 7.0 wasm arch port, `039e5f3e`) with the `trans_cb` 9P transport built in |
 | `initramfs.cpio.gz` | musl + BusyBox userspace + init |
-| `store.json` | the Nix wasm-system closure manifest (userspace + toolchain), served over 9P as `/nix`; small files inlined, large files referenced by sha256 |
-| `store-content/<sha256>` | the lazy blobs for `store.json`'s large files (the toolchain binaries: clang, wasm-ld, nix, …), fetched on first read |
-| `nix-cache/` | a seeded binary-cache slice for in-guest substitution |
-| `runtime/index.js` (entry) | the full JS engine synced from nix-wasm's `runtime/` package. Entry exports `bootNixSystem` / `bootLinux` / `makeConsoleSession` / `createNixStore` / `createNixCacheExport` / `createNixClosureStore` / `MemVfs`. Sub-modules: `boot.js`, `session.js`, `nix-*.js` (store/cache/closure-store wiring), `make-worker.js`, `kernel-host.js` (main-thread orchestrator), `kernel-worker.js` (per-task Web Worker), and `ninep/` (9P server: `protocol.js`, `server.js`, `ring.js`, `transport.js`, `host-call.js`, `mem-vfs.js`). pc no longer owns this JS — it is entirely upstream from nix-wasm. |
+| `base.squashfs` | **(not vendored — R2)** the base wasm-system store as a zstd squashfs; the guest mounts it read-only off virtio-blk as the `/nix` overlay lowerdir. Downloaded on demand via the disc-package installer. |
+| `nix-cache/` | the compiler-toolchain Nix binary cache (`nix-cache-info` + `*.narinfo` + `nar/` + `pkgs.nix`), served over 9P at `/nix-cache` for in-guest `nix-env -iA dev-tools` substitution |
+| `runtime/index.js` (entry) | the full JS engine synced from nix-wasm's `runtime/` package. Entry exports `bootNixSystem` / `bootLinux` / `makeConsoleSession` / `createNixStore` / `createNixCacheExport` / `MemVfs`. Sub-modules: `boot.js`, `session.js`, `nix-cache.js`, `make-worker.js`, `kernel-host.js` (main-thread orchestrator), `kernel-worker.js` (per-task Web Worker), `virtio/` (device models incl. `blk-device.js` for the squashfs), and `ninep/` (9P server). pc no longer owns this JS — it is entirely upstream from nix-wasm. |
 
 ## Provenance — upstream pins (tracked in `nix-wasm`)
 
@@ -93,7 +99,7 @@ real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
 `scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
 `shoot-newtab-menu.mjs`).
 
-<!-- runtime-sync --> Engine synced from nix-wasm@5821357 on 2026-06-21.
+<!-- runtime-sync --> Engine synced from nix-wasm@dea6b90 on 2026-06-24.
 
 > Local-ahead (Phase 4e, 2026-06-19): `boot.js` (expose `pushIn` on the handle —
 > surfaces `os.wayland_push_in` for async server→guest events) and `kernel-worker.js`

@@ -1,0 +1,8 @@
+StorePath: /nix/store/rxyzqhjjybdblcc94qsi4n9qlfcfvqzq-wasm-dev-tools
+URL: nar/1isqnmrzlifvy2cmzlxz3iyi2ahgs031mav6f12ysdbxck05avd0.nar.zst
+Compression: zstd
+FileHash: sha256:1isqnmrzlifvy2cmzlxz3iyi2ahgs031mav6f12ysdbxck05avd0
+FileSize: 427
+NarHash: sha256:1vfhwzh0p2xnd7cv2r7sv0y5mg68r56iklgchc0bxf587hncwdas
+NarSize: 1824
+References: 36gzdy5s1r4x1fsv13ngysrvg25l08vw-guest-clang-wasm32-21.1.8 3w2bknbcfrjb7wnjyf9fgab7xyd0s1wq-guest-cc x6bpax563r4cc7v02nh0zxwda3r3i3a8-make-wasm32-pdpmake-699cde9 yn1yk8rif4vyd9y6wygicfncd2rvykm0-guest-cxx

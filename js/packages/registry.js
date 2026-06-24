@@ -45,6 +45,21 @@ const PACKAGES = {
     version: 1,
     volumeName: "Omnia Reference",
   },
+  // The Linux app's base /nix system image (squashfs). Unlike the other entries
+  // this is NOT mounted as a /Discs disc — the Linux app pulls it via
+  // ensurePackageBytes() and feeds the raw bytes to the guest kernel's virtio-blk
+  // device (it mounts the squashfs itself). Hosted on R2; built by nix-wasm's
+  // `.#wasm-base-squashfs`. Bump version + sha256 when republishing a new image.
+  "linux-base": {
+    pkgId: "linux-base",
+    title: "Linux Base System",
+    isoName: "linux-base.squashfs",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/linux-base/1",
+    bytes: 53522432,
+    sha256: "740d0fd62b3aa9b7ee430a6e5c6067eeb6e423d65ed37ddd1f468df0ef0b61f8",
+    version: 1,
+    volumeName: "Linux Base System",
+  },
 };
 
 /** @param {string} pkgId */

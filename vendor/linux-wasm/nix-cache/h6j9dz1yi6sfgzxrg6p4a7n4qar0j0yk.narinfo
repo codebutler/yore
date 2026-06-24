@@ -1,0 +1,8 @@
+StorePath: /nix/store/h6j9dz1yi6sfgzxrg6p4a7n4qar0j0yk-cc-sysroot
+URL: nar/0fgyx0rsxmcrr185gwr0b9paqcl8w9vj0dcslhb50qw1zbgwn06k.nar.zst
+Compression: zstd
+FileHash: sha256:0fgyx0rsxmcrr185gwr0b9paqcl8w9vj0dcslhb50qw1zbgwn06k
+FileSize: 2773343
+NarHash: sha256:1naz6pisswrbjkj185cjbdclp7h5szg1hh05r017vkx126bllgza
+NarSize: 16780976
+References: 

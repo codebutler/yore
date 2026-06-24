@@ -1,6 +1,3 @@
-// @ts-nocheck — build-time / test-only Node module (not part of the browser
-// SDK surface); imports node: builtins, which the browser-targeted tsconfig
-// has no types for.
 // ISO 9660 image *writer* — a thin, deterministic wrapper around the
 // battle-tested `xorriso` CLI (replaces the former hand-rolled packer; see
 // issue #293). Build-time / test only (Node/bun, never the browser): it lays
@@ -17,6 +14,8 @@
 //
 // Requires the `xorriso` CLI on PATH (CI/local: `apt-get install xorriso`).
 
+// @ts-nocheck — build-time / test-only Node module (not part of the browser
+// SDK surface); imports node: builtins the browser-targeted tsconfig can't type.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

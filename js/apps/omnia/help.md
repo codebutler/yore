@@ -22,10 +22,11 @@ Pick a section from the left rail.
 
 ## The reference disc
 
-Omnia's content lives on a disc that installs the first time you open a
-section: a short Setup wizard fetches it once, then it's stored on your
-machine and works offline. To remove it, delete the disc image in Filer
-under **/Home/Library/Discs**.
+Omnia's content lives on a disc that installs when you open Omnia: a short
+Setup wizard fetches it once, then it's stored on your machine and works
+offline. (If you cancel, Omnia opens to its offline Contents page and offers
+to install again next time.) To remove it, use **Add/Remove Programs** in
+Settings, or delete the disc image in Filer under **/Home/Library/Discs**.
 
 ## Finding things
 

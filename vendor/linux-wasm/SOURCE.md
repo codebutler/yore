@@ -15,7 +15,7 @@ copy the output into this directory; pc carries no build harness of its own.
 
 | nix-wasm target | produces | vendored here as |
 |---|---|---|
-| `nix build .#vmlinux` | the kernel | `vmlinux.wasm` |
+| `nix build .#kernel` | the kernel | `vmlinux.wasm` |
 | `nix build .#wasm-initramfs` | musl + BusyBox + init | `initramfs.cpio.gz` |
 | `nix build .#wasm-base-squashfs` | the base wasm-system closure (userspace: busybox/init/getty/GTK/fonts/**nix + ash**) as one zstd **squashfs** image | `base.squashfs` — **NOT vendored**, hosted on R2 (see below) |
 | `nix build .#wasm-binary-cache` | the compiler toolchain (`clang`, `wasm-ld`, `cc`, `c++`, `make`) as a standard Nix binary cache | `nix-cache/` |
@@ -24,7 +24,7 @@ The base `/nix` is now served as a **squashfs image** the guest mounts read-only
 off a **virtio-blk** device (the NixOS-live-ISO model), replacing the old
 `store.json` + `store-content/` manifest (nix-wasm #43). The **compiler toolchain
 is no longer in the base image** — it's published as the `nix-cache/` binary cache
-and **installed on demand in-guest** with `nix-env -iA dev-tools` (substitution,
+and **installed on demand in-guest** with `nix-env -iA guest-clang-wasm32 guest-cc` (substitution,
 exactly as real Nix does). `nix build .#{nix-wasm,guest-clang,guest-cc,guest-cxx,cc-sysroot,make-wasm}`
 still build the individual pieces for inspection.
 
@@ -49,7 +49,7 @@ the raw bytes to the guest's virtio-blk device. It is **not** mounted as a pc
 | `vmlinux.wasm` | the kernel (Linux 7.0 wasm arch port, `039e5f3e`) with the `trans_cb` 9P transport built in |
 | `initramfs.cpio.gz` | musl + BusyBox userspace + init |
 | `base.squashfs` | **(not vendored — R2)** the base wasm-system store as a zstd squashfs; the guest mounts it read-only off virtio-blk as the `/nix` overlay lowerdir. Downloaded on demand via the disc-package installer. |
-| `nix-cache/` | the compiler-toolchain Nix binary cache (`nix-cache-info` + `*.narinfo` + `nar/` + `pkgs.nix`), served over 9P at `/nix-cache` for in-guest `nix-env -iA dev-tools` substitution |
+| `nix-cache/` | the compiler-toolchain Nix binary cache (`nix-cache-info` + `*.narinfo` + `nar/` + `pkgs.nix`), served over 9P at `/nix-cache` for in-guest `nix-env -iA <pkg>` substitution (real package names, e.g. guest-clang-wasm32/guest-cc/make-wasm32) |
 | `runtime/index.js` (entry) | the full JS engine synced from nix-wasm's `runtime/` package. Entry exports `bootNixSystem` / `bootLinux` / `makeConsoleSession` / `createNixStore` / `createNixCacheExport` / `MemVfs`. Sub-modules: `boot.js`, `session.js`, `nix-cache.js`, `make-worker.js`, `kernel-host.js` (main-thread orchestrator), `kernel-worker.js` (per-task Web Worker), `virtio/` (device models incl. `blk-device.js` for the squashfs), and `ninep/` (9P server). pc no longer owns this JS — it is entirely upstream from nix-wasm. |
 
 ## Provenance — upstream pins (tracked in `nix-wasm`)

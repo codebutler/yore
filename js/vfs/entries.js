@@ -23,6 +23,10 @@ const CATEGORY_PATHS = {
   system: "/Apps/System/",
   game: "/Apps/Games/",
   "game-beta": "/Apps/Games/Beta/",
+  // Behind-the-scenes apps not meant to be launched from the Start menu
+  // (it only enumerates /Apps). Setup and future driver/service apps live
+  // here so they stay browsable in Filer but out of the menu.
+  service: "/System/Apps/",
   internet: "/Apps/Internet/",
   media: "/Apps/Media/",
   studio: "/Apps/Studio/",

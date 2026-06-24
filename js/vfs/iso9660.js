@@ -27,6 +27,21 @@ function latin1(bytes) {
   return s;
 }
 
+// Decode one or more byte chunks as a single UTF-8 string (Rock Ridge names).
+const UTF8 = new TextDecoder("utf-8");
+function utf8(parts) {
+  if (parts.length === 1) return UTF8.decode(parts[0]);
+  let total = 0;
+  for (const p of parts) total += p.length;
+  const buf = new Uint8Array(total);
+  let off = 0;
+  for (const p of parts) {
+    buf.set(p, off);
+    off += p.length;
+  }
+  return UTF8.decode(buf);
+}
+
 // UCS-2 big-endian (Joliet). Manual decode — avoids relying on the
 // runtime shipping a 'utf-16be' TextDecoder.
 function ucs2be(bytes) {
@@ -64,7 +79,11 @@ function makeReader(source) {
 // and CE continuation areas). Returns the name string or null.
 async function rockRidgeName(read, su, skip, state) {
   let area = skip > 0 ? su.subarray(Math.min(skip, su.length)) : su;
-  let name = null;
+  // NM payloads are UTF-8 (the de-facto encoding modern writers — xorriso,
+  // genisoimage — emit; ASCII is a subset, so plain names are unaffected). A
+  // multibyte char can be split across CONTINUE chunks / CE areas, so collect
+  // the raw bytes and decode once at the end.
+  const parts = [];
   let sawNm = false;
   for (let depth = 0; depth < 8; depth++) {
     let ce = null;
@@ -80,10 +99,10 @@ async function rockRidgeName(read, su, skip, state) {
         // CURRENT(2)/PARENT(4) refer to "."/".." — no alternate name.
         if (!(flags & 6)) {
           sawNm = true;
-          name = (name || "") + latin1(area.subarray(p + 5, p + len));
+          parts.push(area.subarray(p + 5, p + len));
           if (!(flags & 1)) {
-            state.found = state.found || sawNm;
-            return name;
+            state.found = true;
+            return utf8(parts);
           }
         }
       } else if (sig === "CE" && len >= 28) {
@@ -101,7 +120,7 @@ async function rockRidgeName(read, su, skip, state) {
     area = await read(ce.lba * SECTOR + ce.off, ce.len);
   }
   if (sawNm) state.found = true;
-  return sawNm ? name : null;
+  return sawNm ? utf8(parts) : null;
 }
 
 // ── Directory tree ───────────────────────────────────────────────────

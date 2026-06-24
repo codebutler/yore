@@ -18,6 +18,7 @@ function basename(label, ext) {
 const CATEGORY_PATHS = {
   app: "/Apps/",
   tool: "/Apps/Tools/",
+  reference: "/Apps/Reference/",
   personal: "/Apps/Personal/",
   system: "/Apps/System/",
   game: "/Apps/Games/",

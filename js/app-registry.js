@@ -112,6 +112,7 @@ import { manifest as viewerManifest } from "./apps/viewer/manifest.js";
 import { manifest as calcManifest } from "./apps/calc/manifest.js";
 import { manifest as installerManifest } from "./apps/installer/manifest.js";
 import { manifest as atlasManifest } from "./apps/atlas/manifest.js";
+import { manifest as omniaManifest } from "./apps/omnia/manifest.js";
 import { manifest as stickiesManifest } from "./apps/stickies/manifest.js";
 import { manifest as textManifest } from "./apps/text/manifest.js";
 import { manifest as scribeManifest } from "./apps/scribe/manifest.js";
@@ -212,6 +213,7 @@ export const APPS = {
   installer: installerManifest,
   help: helpManifest,
   atlas: atlasManifest,
+  omnia: omniaManifest,
   stickies: stickiesManifest,
   text: textManifest,
   scribe: scribeManifest,
@@ -1066,6 +1068,7 @@ export function appsByCategory(category) {
 const CATEGORY_PATHS = {
   app: "/Apps/",
   tool: "/Apps/Tools/",
+  reference: "/Apps/Reference/",
   personal: "/Apps/Personal/",
   system: "/Apps/System/",
   game: "/Apps/Games/",

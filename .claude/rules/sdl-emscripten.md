@@ -190,3 +190,110 @@ is a window property, shared by ALL emscripten apps. Consequences:
 - Headless Playwright boots these engines fine (`--no-sandbox`); drive
   via the app registry and screenshot the canvas. WebGL warnings about
   `GL_CLOSE_PATH_NV` / ReadPixels stalls are noise.
+
+## The worker model — `js/wasm-worker/` (issue #278, epic #280)
+
+Everything above is the **main-thread** model: the emscripten engine runs
+on the UI thread, so a busy guest janks the desktop and a window drag
+stutters the guest. `js/wasm-worker/` is the alternative: the engine wasm
+runs in a **Web Worker**, the main thread only blits pixels and forwards
+input. Mini vMac (`js/apps/machines/backends/minivmac.js`) is the first
+consumer; the epic to move DOOM/ScummVM/TIC-80/v86 over is #280, and the
+per-engine feasibility breakdown lives in
+`docs/emulator-worker-migration-plan.md`. Read that before porting an engine.
+
+### What the harness is — and is NOT
+
+It is **not** a generic emscripten-SDL2 worker shim. It is built around a
+**custom-compiled engine that calls a global `workerApi`** for every host
+service. The worker (`emulator-worker.js`) installs
+`self.workerApi = { InputBufferAddresses, getInputValue, blit, disks,
+didOpenVideo, enqueueAudio, sleep, … }`, then
+`const { default: emulator } = await import(engineUrl); emulator(module)`.
+The engine glue is expected to *call back into* `workerApi` — which Mini vMac
+does only because its `OSGLUESC.c` was patched to read
+`InputBufferAddresses.*Addr` and call `workerApi.blit(...)`. A stock upstream
+SDL2 build does **not** call `workerApi`; moving such an engine off-thread is
+either a `-sPROXY_TO_PTHREAD` recompile (emscripten proxies SDL's DOM access,
+no `workerApi` needed) or an Asyncify + manual-`workerApi` patch. Pick per
+engine — see the migration plan.
+
+### The contract (two SABs + an audio port)
+
+`startEngine({ engineUrl, canvas, romBytes, diskBytes, maxW, maxH })` on the
+host (`worker-host.js`) returns `{ pause, resume, reset, readDisk, destroy }`
+and owns:
+
+- **Control SAB** — an `Int32Array` with the named indices in `protocol.js`
+  (`INPUT.*`): the input lock word (index 0), mouse/key/speed fields the
+  engine polls, `frameReady` (worker→host new-frame flag), `screenW/H`, and
+  `running` (1 while the loop is live). **The mouse/key fields are
+  Mac-shaped today**: `keyCode` holds an `MKC_` Mac key code (`worker-host`
+  `toMacKeyCode()` maps `KeyboardEvent.code` → MKC via `keymap.js`), and
+  `reset()` writes `0x91` (MKC_Reset). Generalizing for a non-Mac engine
+  means making the keymap and reset code engine-supplied — do that when the
+  second consumer needs it, not speculatively.
+- **Framebuffer SAB** — `maxW*maxH*4` RGBA bytes. The engine's `blit(ptr,len)`
+  copies its ready RGBA buffer in and sets `frameReady`; the host's rAF
+  `tick()` does `Atomics.exchange(frameReady, 0)` and `putImageData`. The
+  blit assumes the C side already produced RGBA (Mini vMac's
+  `CLUT_BWTo32bit`).
+- **Audio MessagePort** — `createAudioBridge()` makes a port transferred into
+  the worker; the worker posts `{type:'open',freq,…}` / `{type:'pcm',bytes}`
+  and the bridge plays it on the main thread (audio context can't live in the
+  worker).
+
+### The input lock
+
+All control-SAB writes are serialized by a spin lock at `INPUT.lock`
+(`acquireLock`/`releaseLock` = `Atomics.compareExchange`/`store`). Host input
+handlers wrap writes in `withLock(...)`; the engine reads a tick under the
+same lock via `workerApi.acquireInputLock/releaseInputLock`. A write that
+can't grab the lock is **dropped**, not queued — fine for mouse/key at input
+rates. Never write a control field outside the lock.
+
+### The rule that shapes the whole design: the worker can't answer messages after boot
+
+The engine's main loop **parks the worker thread in `Atomics.wait`** between
+ticks (`workerApi.sleep`), so after `boot()` the worker never returns to its
+event loop and `postMessage` is never serviced. Consequences:
+
+- Anything the host needs *back* from the guest after boot (disk image, save
+  state, snapshot) must live in a **SAB the host reads directly** — there is
+  no request/response. Mini vMac puts its single disk in `diskSAB`, so
+  `readDisk()` / `saveState()` just `slice()` the live shared bytes, no
+  round-trip. A message-based `readDisk` would hang, and since the window's
+  close path awaits `saveState()`, closing the VM would hang too.
+- This is **engine-class-specific.** v86 is plain JS+wasm and (when run in a
+  worker) is event-driven, *not* parked in `Atomics.wait`, so it *can* answer
+  a `postMessage` save-state request. Don't assume the Mini-vMac SAB-snapshot
+  constraint applies to every engine — verify how the target engine's loop
+  yields.
+
+### `engineUrl` resolution gotcha
+
+The worker resolves `import(engineUrl)` against **its own** module URL
+(`js/wasm-worker/`), not the document. A relative or root-absolute path 404s
+under the `/pc/` production base path. Resolve to a fully-qualified `href`
+from the *calling adapter's* `import.meta.url` and pass that in — see the
+`ENGINE_URL = new URL("../../../../vendor/minivmac/minivmac.mjs",
+import.meta.url).href` comment in `minivmac.js` (four `../` from
+`js/apps/machines/backends/`, vs three from `js/`).
+
+### Teardown
+
+`destroy()` stops the rAF blit loop, then **wakes the parked worker** before
+terminating: `Atomics.store(running, 0); Atomics.notify(running)` so the
+worker's `Atomics.wait` returns and it exits cleanly rather than being killed
+mid-wait. Then it removes the host input listeners, stops the audio bridge,
+and `worker.terminate()`. Unlike the main-thread engines there are no shared
+classic-glue globals to reset — the worker is a fresh module-worker realm, so
+the `ABORT`/`calledRun`/`JSEvents` teardown dance above does not apply.
+
+### Verifying a worker-model engine
+
+Playwright headless **cannot screenshot a 2D canvas** reliably — verify the
+framebuffer via `getImageData` (or read the framebuffer SAB) rather than a
+pixel screenshot. And test the actual point of the change: that the **desktop
+stays responsive** while the guest is busy (sample main-thread long-tasks
+during a window drag), not merely that the guest boots.

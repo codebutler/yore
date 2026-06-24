@@ -53,15 +53,26 @@ can only be moved off-thread by whatever worker mode upstream already ships.
 
 ### 1. v86 — **recommended first** (separate mechanism from the harness)
 
-v86 already supports running its core in a Web Worker upstream, and rendering to
-an `OffscreenCanvas` (both `new Worker` and `OffscreenCanvas` appear in the
-vendored `libv86.js`). This is the lightest migration **but it does not use the
-`js/wasm-worker/` `workerApi`/`protocol.js` contract at all** — v86 has its own
-worker plumbing. So for v86 the deliverable is:
+**Premise check (done — corrects the issue text).** Grepping the vendored
+`vendor/v86/libv86.js`: the only `new Worker` uses are an internal **zstd
+decompression** worker and a **network** worker — *not* a CPU/emulator-core
+worker. The `OffscreenCanvas` references are internal scaling buffers, not a
+transferred render target. So the prebuilt `latest`-release artifact exposes
+**no public "run the emulator in a worker" option** on the `V86` constructor.
+Off-main-thread v86 is therefore not a flag flip; it means **we** create a
+worker that loads `libv86.js` and constructs `V86` inside it, transferring an
+`OffscreenCanvas` from the main-thread `<canvas>` for the renderer. This is
+still lighter than the SDL recompiles (no toolchain), but more than "the issue
+says it's supported." It does **not** use the `js/wasm-worker/`
+`workerApi`/`protocol.js` contract at all — it's v86's own plumbing inside a
+worker we own. The deliverable:
 
-- Construct `V86` with its worker option enabled and hand it an
-  `OffscreenCanvas` transferred from the main-thread `<canvas>`, OR run the
-  whole `V86` instance inside a worker we own and transfer the canvas.
+- Run the whole `V86` instance inside a worker we own (load `libv86.js`
+  there), and either transfer an `OffscreenCanvas` for the renderer or post
+  framebuffer rows back. v86's `screen_container` adapter assumes DOM text +
+  canvas nodes, so the worker needs a renderer that targets OffscreenCanvas —
+  confirm v86's canvas renderer accepts an OffscreenCanvas before committing,
+  or render to an ImageData SAB like the SDL harness.
 - Keep the existing `backend-types.js` `VmHandle` surface
   (`pause/resume/reset/saveState/destroy`) — `js/apps/machines/backends/v86.js`
   stays the seam; only its internals change.

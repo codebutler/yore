@@ -144,7 +144,6 @@ import { manifest as tic80Manifest } from "./apps/tic80/manifest.js";
 import { manifest as tuxracerManifest } from "./apps/tuxracer/manifest.js";
 import { manifest as wasm4Manifest } from "./apps/wasm4/manifest.js";
 import { manifest as machinesManifest } from "./apps/machines/manifest.js";
-import { manifest as samplediscManifest } from "./apps/sampledisc/manifest.js";
 
 // ── Games (wallpaper twin + windowed twin live in the same dir) ──────
 import {
@@ -266,7 +265,6 @@ export const APPS = {
   tuxracer: tuxracerManifest,
   wasm4: wasm4Manifest,
   machines: machinesManifest,
-  sampledisc: samplediscManifest,
 
   // Wallpapers
   matrix: matrixManifest,

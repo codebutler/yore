@@ -13,12 +13,16 @@ import { withCtlDevice } from "./ctl-mount.js";
 import { getWaylandCompositor } from "./wayland-compositor.js";
 import * as vfs from "../vfs/index.js";
 import * as vnet from "../vnet/index.js";
+import { ensurePackageBytes } from "../packages/install.js";
 
-// The vendored engine + its build artifacts (vmlinux.wasm, initramfs.cpio.gz,
-// store.json, nix-cache/) live under vendor/linux-wasm/; bootNixSystem resolves
-// the four artifacts under this baseUrl, wires the read-only /nix closure store
-// + /nix-cache binary cache, and boots. The engine is synced from nix-wasm — pc
-// never builds or hand-edits it (see vendor/linux-wasm/SOURCE.md).
+// The vendored engine + its small build artifacts (vmlinux.wasm,
+// initramfs.cpio.gz, nix-cache/) live under vendor/linux-wasm/; bootNixSystem
+// resolves vmlinux/initramfs/nix-cache under this baseUrl. The large base /nix
+// image (base.squashfs, ~53MB) is NOT vendored — it's downloaded on demand from
+// R2 via the disc-package installer and passed in as `squashfs` (see ensureBooted
+// below); the guest mounts it off a virtio-blk device as the /nix overlay
+// lowerdir. The engine is synced from nix-wasm — pc never builds or hand-edits it
+// (see vendor/linux-wasm/SOURCE.md).
 const ARTIFACTS_BASE = new URL("../../vendor/linux-wasm/", import.meta.url).href;
 
 /**
@@ -133,98 +137,108 @@ export function createKernelService(opts = {}) {
         compositorReady = c;
       })
       .catch((e) => console.error("[linux] Greenfield pre-warm failed", e));
-    bootPromise = bootNixSystem({
-      vfs: wrappedVfs,
-      baseUrl: ARTIFACTS_BASE,
-      // Forward kernel/device diagnostic logs to the console only when explicitly
-      // enabled (Wayland shm/surface debugging) — gated so normal sessions stay
-      // quiet. Set `window.__linuxWlDebug = true` before boot to surface the
-      // [virtio-wl] / [wayland] instrumentation.
-      onLog:
-        typeof window !== "undefined" && /** @type {any} */ (window).__linuxWlDebug
-          ? (t) => console.debug(t)
-          : undefined,
-      onDownload, // closure-store lazy-blob progress → tray activity
-      onModuleCached: onCompiled, // a streamed tool finished compiling → close the indicator
-      // Wayland: bridge the guest virtio_wl device (kernel worker) to the
-      // main-thread Greenfield compositor. A guest VFD_SEND's wayland bytes arrive
-      // here; we feed them into a Greenfield client. The compositor's responses
-      // flow back over the IN queue via the `pushIn` sink wired below.
-      //
-      // Phase 4f: `sendOut` is FIRE-AND-FORGET. The guest's VFD_SEND already
-      // completed on its synchronous OUT ack; here we just feed the bytes into
-      // Greenfield. Everything Greenfield emits in response — replies,
-      // xdg_surface.configure, pointer/keyboard, frame callbacks, the keymap fd —
-      // flows back ASYNCHRONOUSLY over the IN queue via the compositor's `pushIn`
-      // sink (installed below). No SAB round-trip, no synchronous reply window, no
-      // deferred-flush drain: Wayland events are async by nature, and forcing a
-      // bounded synchronous window dropped steady-state frame callbacks (the
-      // animation stall). The first OUT only arrives once the user starts
-      // waylandproxyd in the guest, long after Greenfield (~12MB) pre-warms.
-      wayland: {
-        sendOut: (clientId, buffer, fds) => {
-          const c = compositorReady;
-          if (!c) {
-            // Greenfield not loaded yet — drop this SEND. The pre-warm (started at
-            // boot) makes this practically unreachable; log a genuine race.
-            console.warn("[linux] wayland OUT before compositor ready; dropping");
-            return;
-          }
-          try {
-            c.feedFromGuest(clientId, buffer, fds);
-          } catch (e) {
-            console.error("[linux] wayland feedFromGuest failed", e);
-          }
+    bootPromise = (async () => {
+      // The base /nix system image (squashfs) is downloaded once from R2 via the
+      // disc-package installer (Setup wizard + sha256 verify + version/update +
+      // offline persistence), then handed to the guest kernel's virtio-blk device,
+      // which mounts the raw squashfs as the /nix overlay lowerdir. It is NOT
+      // vendored in git and NOT mounted as a pc /Discs volume — ensurePackageBytes
+      // runs the same flow as ensureDisc but returns bytes (identity mount). (#43)
+      const squashfs = await ensurePackageBytes("linux-base");
+      return bootNixSystem({
+        squashfs,
+        vfs: wrappedVfs,
+        baseUrl: ARTIFACTS_BASE,
+        // Forward kernel/device diagnostic logs to the console only when explicitly
+        // enabled (Wayland shm/surface debugging) — gated so normal sessions stay
+        // quiet. Set `window.__linuxWlDebug = true` before boot to surface the
+        // [virtio-wl] / [wayland] instrumentation.
+        onLog:
+          typeof window !== "undefined" && /** @type {any} */ (window).__linuxWlDebug
+            ? (t) => console.debug(t)
+            : undefined,
+        onDownload, // closure-store lazy-blob progress → tray activity
+        onModuleCached: onCompiled, // a streamed tool finished compiling → close the indicator
+        // Wayland: bridge the guest virtio_wl device (kernel worker) to the
+        // main-thread Greenfield compositor. A guest VFD_SEND's wayland bytes arrive
+        // here; we feed them into a Greenfield client. The compositor's responses
+        // flow back over the IN queue via the `pushIn` sink wired below.
+        //
+        // Phase 4f: `sendOut` is FIRE-AND-FORGET. The guest's VFD_SEND already
+        // completed on its synchronous OUT ack; here we just feed the bytes into
+        // Greenfield. Everything Greenfield emits in response — replies,
+        // xdg_surface.configure, pointer/keyboard, frame callbacks, the keymap fd —
+        // flows back ASYNCHRONOUSLY over the IN queue via the compositor's `pushIn`
+        // sink (installed below). No SAB round-trip, no synchronous reply window, no
+        // deferred-flush drain: Wayland events are async by nature, and forcing a
+        // bounded synchronous window dropped steady-state frame callbacks (the
+        // animation stall). The first OUT only arrives once the user starts
+        // waylandproxyd in the guest, long after Greenfield (~12MB) pre-warms.
+        wayland: {
+          sendOut: (clientId, buffer, fds) => {
+            const c = compositorReady;
+            if (!c) {
+              // Greenfield not loaded yet — drop this SEND. The pre-warm (started at
+              // boot) makes this practically unreachable; log a genuine race.
+              console.warn("[linux] wayland OUT before compositor ready; dropping");
+              return;
+            }
+            try {
+              c.feedFromGuest(clientId, buffer, fds);
+            } catch (e) {
+              console.error("[linux] wayland feedFromGuest failed", e);
+            }
+          },
+          // The guest closed a ctx vfd — its Wayland client exited (window ×, or the
+          // app quit on its own). Tear down the matching Greenfield client now so
+          // its window closes immediately and the compositor stops pumping events to
+          // a dead ctx (otherwise it lingered until a 2s safety timeout, flooding the
+          // guest with "recv for unknown vfd_id" until then).
+          onClose: (clientId) => {
+            try {
+              compositorReady?.destroyGuestClient(clientId);
+            } catch (e) {
+              console.error("[linux] wayland onClose failed", e);
+            }
+          },
         },
-        // The guest closed a ctx vfd — its Wayland client exited (window ×, or the
-        // app quit on its own). Tear down the matching Greenfield client now so
-        // its window closes immediately and the compositor stops pumping events to
-        // a dead ctx (otherwise it lingered until a 2s safety timeout, flooding the
-        // guest with "recv for unknown vfd_id" until then).
-        onClose: (clientId) => {
-          try {
-            compositorReady?.destroyGuestClient(clientId);
-          } catch (e) {
-            console.error("[linux] wayland onClose failed", e);
-          }
-        },
-      },
-    }).then(async (h) => {
-      handle = h;
-      // Wayland Phase 4f: wire the SINGLE async server→guest IN sink. EVERY event
-      // Greenfield emits — replies, configure, pointer/keyboard, frame callbacks,
-      // wl_buffer.release, and server→client fds (the keymap) — goes over the IN
-      // vring + IRQ via the boot handle's `pushIn`, which wakes the parked guest.
-      const wire = (c) =>
-        c.setPushIn((clientId, bytes, fds) => h.pushIn(Number(clientId) >>> 0, bytes, fds));
-      if (compositorReady && typeof h.pushIn === "function") {
-        wire(compositorReady);
-      } else {
-        // Compositor may resolve slightly after boot; install when it's ready.
-        getWaylandCompositor()
-          .then((c) => {
-            if (typeof h.pushIn === "function") wire(c);
-          })
-          .catch(() => {});
-      }
-      // vnet: attach the guest virtio-net NIC to the virtual network bridge.
-      // Bring the LAN up with the guest, but transiently (persist:false) so a
-      // guest launch doesn't overwrite the user's saved enabled-preference —
-      // that's owned by the TCP/IP control panel and restored at boot.
-      if (h.net) {
-        // Best-effort: a vnet/tcpip init failure must degrade to "no guest
-        // network", never reject bootPromise (which would look like a boot fail).
-        try {
-          if (!vnet.isEnabled()) await vnet.enable({ persist: false });
-          netPort = vnet.addPort(h.net, { mac: "52:54:00:cb:00:02" });
-          h.net.setLinkUp(vnet.isEnabled());
-        } catch (e) {
-          console.warn("[linux] vnet attach failed — guest will have no network:", e);
-          h.net.setLinkUp(false);
+      }).then(async (h) => {
+        handle = h;
+        // Wayland Phase 4f: wire the SINGLE async server→guest IN sink. EVERY event
+        // Greenfield emits — replies, configure, pointer/keyboard, frame callbacks,
+        // wl_buffer.release, and server→client fds (the keymap) — goes over the IN
+        // vring + IRQ via the boot handle's `pushIn`, which wakes the parked guest.
+        const wire = (c) =>
+          c.setPushIn((clientId, bytes, fds) => h.pushIn(Number(clientId) >>> 0, bytes, fds));
+        if (compositorReady && typeof h.pushIn === "function") {
+          wire(compositorReady);
+        } else {
+          // Compositor may resolve slightly after boot; install when it's ready.
+          getWaylandCompositor()
+            .then((c) => {
+              if (typeof h.pushIn === "function") wire(c);
+            })
+            .catch(() => {});
         }
-      }
-      return h;
-    });
+        // vnet: attach the guest virtio-net NIC to the virtual network bridge.
+        // Bring the LAN up with the guest, but transiently (persist:false) so a
+        // guest launch doesn't overwrite the user's saved enabled-preference —
+        // that's owned by the TCP/IP control panel and restored at boot.
+        if (h.net) {
+          // Best-effort: a vnet/tcpip init failure must degrade to "no guest
+          // network", never reject bootPromise (which would look like a boot fail).
+          try {
+            if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+            netPort = vnet.addPort(h.net, { mac: "52:54:00:cb:00:02" });
+            h.net.setLinkUp(vnet.isEnabled());
+          } catch (e) {
+            console.warn("[linux] vnet attach failed — guest will have no network:", e);
+            h.net.setLinkUp(false);
+          }
+        }
+        return h;
+      });
+    })();
     return bootPromise;
   }
 

@@ -41,7 +41,7 @@ const PACKAGES = {
     // and kept in sync by the manual "Rebuild Omnia disc" workflow, which
     // uploads the .iso to R2 and writes these values back here.
     bytes: 273141760,
-    sha256: "1d8e752de13c2804d560ebce367e730d62820bf457a788b0e65a46e58ffa6dff",
+    sha256: "2bd5085f7fbffba41eb67a71f2b091c1313381762d12fa54ff10658f0528d4a3",
     version: 1,
     volumeName: "Omnia Reference",
   },

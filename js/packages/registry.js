@@ -32,6 +32,19 @@ const PACKAGES = {
     version: 1,
     volumeName: "Sample Disc",
   },
+  omnia: {
+    pkgId: "omnia",
+    title: "Omnia Reference",
+    isoName: "omnia.iso",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/omnia/1.iso",
+    // bytes + sha256 are set by the build (scripts/build-omnia-iso-package.mjs)
+    // and kept in sync by the manual "Rebuild Omnia disc" workflow, which
+    // uploads the .iso to R2 and writes these values back here.
+    bytes: 273141760,
+    sha256: "1d8e752de13c2804d560ebce367e730d62820bf457a788b0e65a46e58ffa6dff",
+    version: 1,
+    volumeName: "Omnia Reference",
+  },
 };
 
 /** @param {string} pkgId */

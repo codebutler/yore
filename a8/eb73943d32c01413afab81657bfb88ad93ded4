@@ -3,6 +3,7 @@ js/packages/install.js
   s_af9b2fcb0c03bf::t_8de9c14792e07f 257,318-324,327-331,333-335,337-338,339,340-341,346,348-351
   s_af9b2fcb0c03bf::t_94ed42aa0d3042 347
   s_af9b2fcb0c03bf::t_7bcbd968caae51 332,336
+  s_af9b2fcb0c03bf::t_cb71713859eb50 316,325-326,342-345
 js/packages/registry.js
   s_af9b2fcb0c03bf::t_8e721af33774d9 48-62
 js/linux/kernel-service.js

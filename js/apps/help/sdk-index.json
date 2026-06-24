@@ -722,7 +722,7 @@
         {
           "path": "js/vfs/iso-builder.js",
           "title": "iso-builder",
-          "blurb": "Minimal ISO 9660 image *writer* — test fixture + sample-disc generator support for the parser in iso9660.js.",
+          "blurb": "ISO 9660 image *writer* — a thin, deterministic wrapper around the battle-tested `xorriso` CLI (replaces the former h…",
           "exports": ["buildIso"]
         },
         {

@@ -19,5 +19,7 @@ export const manifest = {
     "omnia",
   ],
   help: "js/apps/omnia/help.md",
+  // The encyclopedia corpus ships as an on-demand disc package (issue #288).
+  packages: ["omnia"],
   module: () => import("./index.js"),
 };

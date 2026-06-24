@@ -720,8 +720,8 @@
         {
           "path": "js/vfs/iso-mount.js",
           "title": "iso-mount",
-          "blurb": "ISO mounting service — glues an .iso file in the VFS to a mounted removable volume at /<Volume Name> (Mac-style: the …",
-          "exports": ["mountIso", "ejectIso", "isMountedVolume"]
+          "blurb": "ISO mounting service — glues an .iso file in the VFS to a mounted removable volume at <base>/<Volume Name> (base defa…",
+          "exports": ["mountIso", "ejectBySourceId", "ejectIso", "isMountedVolume"]
         },
         {
           "path": "js/vfs/iso9660.js",
@@ -2097,6 +2097,30 @@
             "MemVfs",
             "toAsyncVfs"
           ]
+        }
+      ]
+    },
+    {
+      "id": "js/packages",
+      "label": "js/packages",
+      "modules": [
+        {
+          "path": "js/packages/install.js",
+          "title": "install",
+          "blurb": "Disc package installer.",
+          "exports": ["CancelError", "downloadStream", "installCore", "ensureDisc"]
+        },
+        {
+          "path": "js/packages/registry.js",
+          "title": "registry",
+          "blurb": "In-repo catalog of installable disc packages (issue #288).",
+          "exports": ["getPackage", "listPackages"]
+        },
+        {
+          "path": "js/packages/verify.js",
+          "title": "verify",
+          "blurb": "Pure sha256 verification for downloaded package bytes.",
+          "exports": ["sha256Hex", "verifyBytes"]
         }
       ]
     },

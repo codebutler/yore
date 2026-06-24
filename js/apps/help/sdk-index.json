@@ -73,6 +73,8 @@
             "eligibleSaverIds",
             "appsByKind",
             "appsByCategory",
+            "appPackages",
+            "ownerOfPackage",
             "appPath",
             "creatableFiles",
             "iconForType"
@@ -2114,7 +2116,15 @@
           "path": "js/packages/install.js",
           "title": "install",
           "blurb": "Disc package installer.",
-          "exports": ["CancelError", "downloadStream", "installCore", "ensureDisc"]
+          "exports": [
+            "CancelError",
+            "downloadStream",
+            "installCore",
+            "planComponents",
+            "installAppCore",
+            "ensureDisc",
+            "ensureApp"
+          ]
         },
         {
           "path": "js/packages/registry.js",

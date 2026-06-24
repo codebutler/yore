@@ -11,12 +11,17 @@ import { getAudioCtx, loadScript, loadWorkletModule } from "./audio.js";
 // module re-import.
 import { storage } from "./app-state.js";
 
-const DEFAULT_SOUNDFONT_URL = "soundfonts/GeneralUser-GS.sf2";
+const DEFAULT_SOUNDFONT_URL = "soundfonts/GeneralUser-GS.sf3";
 function getSoundFontUrl() {
-  return storage.get("cb-soundfont", DEFAULT_SOUNDFONT_URL);
+  const url = storage.get("cb-soundfont", DEFAULT_SOUNDFONT_URL);
+  // The soundfonts shipped as .sf2 before SF3 (issue #292); migrate any value
+  // a user persisted under the old extension so it still resolves.
+  return url.endsWith(".sf2") ? url.slice(0, -4) + ".sf3" : url;
 }
+// The -with-libsndfile build links Ogg/Vorbis, so it reads SF3 soundfonts
+// (Vorbis-compressed samples) transparently via the same loadSFont call.
 const LIBFLUIDSYNTH_URL = new URL(
-  "../vendor/js-synthesizer/libfluidsynth-2.4.6.js",
+  "../vendor/js-synthesizer/libfluidsynth-2.4.6-with-libsndfile.js",
   import.meta.url,
 ).href;
 const JS_SYNTH_URL = new URL("../vendor/js-synthesizer/js-synthesizer.js", import.meta.url).href;

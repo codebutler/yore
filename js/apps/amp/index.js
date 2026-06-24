@@ -812,7 +812,7 @@ async function toggleCatVocals() {
   if (btn) btn.classList.toggle("is-active", turningOn);
   try {
     if (turningOn) await swapBackend("hybrid", null);
-    else await swapBackend("fluidsynth", "soundfonts/GeneralUser-GS.sf2");
+    else await swapBackend("fluidsynth", "soundfonts/GeneralUser-GS.sf3");
   } catch (e) {
     console.error("[amp] cat toggle failed:", e);
     refreshCatToggleButton();

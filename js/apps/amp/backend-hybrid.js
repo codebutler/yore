@@ -13,10 +13,10 @@
 import { getAudioCtx, loadScript, loadWorkletModule } from "../../audio.js";
 import { storage } from "../../app-state.js";
 
-const MAIN_SF_URL = "soundfonts/GeneralUser-GS.sf2";
-const CAT_SF_URL = "soundfonts/Meowsic-Cat.sf2";
+const MAIN_SF_URL = "soundfonts/GeneralUser-GS.sf3";
+const CAT_SF_URL = "soundfonts/Meowsic-Cat.sf3";
 const LIBFLUIDSYNTH_URL = new URL(
-  "../../../vendor/js-synthesizer/libfluidsynth-2.4.6.js",
+  "../../../vendor/js-synthesizer/libfluidsynth-2.4.6-with-libsndfile.js",
   import.meta.url,
 ).href;
 const JS_SYNTH_URL = new URL("../../../vendor/js-synthesizer/js-synthesizer.js", import.meta.url)

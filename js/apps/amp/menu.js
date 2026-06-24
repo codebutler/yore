@@ -18,13 +18,13 @@ const OPTIONS = [
   {
     key: "fluidsynth:GeneralUser-GS",
     backend: "fluidsynth",
-    sf: "soundfonts/GeneralUser-GS.sf2",
+    sf: "soundfonts/GeneralUser-GS.sf3",
     label: "FluidSynth · GeneralUser GS",
   },
   {
     key: "fluidsynth:Meowsic-Cat",
     backend: "fluidsynth",
-    sf: "soundfonts/Meowsic-Cat.sf2",
+    sf: "soundfonts/Meowsic-Cat.sf3",
     label: "FluidSynth · Meowsic Cat 🐱",
   },
   { key: "hybrid", backend: "hybrid", sf: null, label: "FluidSynth · Hybrid Cat Vocals 🐱🎤" },

@@ -43,7 +43,8 @@
 }
 .cb-path-bar-nav-btn .px-icon { font-size: 16px; }
 
-/* Crumb frame — holds clickable crumbs or the bare text input. */
+/* Crumb frame — holds the crumb scroller and the absolutely-positioned
+   edit toggle. The frame itself never scrolls (so the toggle stays put). */
 .cb-path-bar-crumbs {
   position: relative;
   flex: 1 1 auto;
@@ -53,14 +54,30 @@
      text input — no layout shift on toggle. */
   min-height: 32px;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
   /* Right padding reserves room for the absolutely-positioned edit
      toggle so crumbs / the text input never run under it. */
   padding: 4px 24px 4px 6px;
   border: 1px solid rgb(var(--c-accent) / 0.35);
   background: rgb(var(--c-accent) / 0.06);
+}
+
+/* Inner scroller — the crumbs/input live here and scroll horizontally on
+   a single line (never wrap). Defaults scrolled to the end (deepest crumb;
+   set in js/path-bar.js). Scrollbar hidden to keep the frame chrome-clean. */
+.cb-path-bar-crumb-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.cb-path-bar-crumb-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 /* Text-entry toggle — tucked at the right of the crumb frame. Hidden
@@ -113,6 +130,8 @@
 }
 
 .cb-path-bar-crumb {
+  flex: 0 0 auto;
+  white-space: nowrap;
   font: inherit;
   background: transparent;
   border: 0;
@@ -127,6 +146,7 @@
   text-decoration: none;
 }
 .cb-path-bar-crumb-sep {
+  flex: 0 0 auto;
   color: rgb(var(--c-fg) / 0.45);
   padding: 0 1px;
 }

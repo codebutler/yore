@@ -168,6 +168,12 @@ export function createPathBar({
   function renderCrumbs() {
     clear(crumbs);
 
+    // Inner scroller holds the crumbs / text input; the crumb frame itself
+    // stays put so the absolutely-positioned edit toggle never scrolls away.
+    const scroll = document.createElement("div");
+    scroll.className = "cb-path-bar-crumb-scroll";
+    crumbs.appendChild(scroll);
+
     if (editMode) {
       const field = document.createElement("input");
       field.type = "text";
@@ -178,7 +184,7 @@ export function createPathBar({
       field.autocomplete = "off";
       field.addEventListener("blur", () => exitEdit());
       input = field;
-      crumbs.appendChild(field);
+      scroll.appendChild(field);
       crumbs.appendChild(makeEditToggle());
       requestAnimationFrame(() => {
         field.focus();
@@ -202,7 +208,7 @@ export function createPathBar({
     } else {
       root.addEventListener("click", () => onNavigate("/"));
     }
-    crumbs.appendChild(root);
+    scroll.appendChild(root);
 
     let acc = "";
     segments.forEach((seg, i) => {
@@ -212,7 +218,7 @@ export function createPathBar({
         const sep = document.createElement("span");
         sep.className = "cb-path-bar-crumb-sep";
         sep.textContent = "/";
-        crumbs.appendChild(sep);
+        scroll.appendChild(sep);
       }
 
       acc = acc === "" ? "/" + seg : acc + "/" + seg;
@@ -228,10 +234,17 @@ export function createPathBar({
         const target = acc;
         btn.addEventListener("click", () => onNavigate(target));
       }
-      crumbs.appendChild(btn);
+      scroll.appendChild(btn);
     });
 
     crumbs.appendChild(makeEditToggle());
+
+    // Default to the end (deepest crumb), so long paths show where you are.
+    // rAF so it lands after layout even when the bar isn't attached yet.
+    scroll.scrollLeft = scroll.scrollWidth;
+    requestAnimationFrame(() => {
+      scroll.scrollLeft = scroll.scrollWidth;
+    });
   }
 
   // Initial paint.

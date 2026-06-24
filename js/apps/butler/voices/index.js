@@ -34,45 +34,6 @@ export const VOICE_ENGINES = [
   { id: "dectalk", label: "DECtalk — '90s (Paul)", load: () => import("./dectalk.js") },
   { id: "pico", label: "SVOX Pico — early Android", load: () => import("./pico.js") },
   { id: "flite", label: "Flite — diphone (SLT)", load: () => import("./flite.js") },
-  // MacinTalk homages — the classic Mac novelty voices (Zarvox, Trinoids…)
-  // evoked with eSpeak's Klatt/male/croak variants + pitch/rate. These are
-  // *imitations*, not the real SoftVoice voices: that engine is a Win32-only
-  // proprietary binary with no open reimplementation, so faithful playback
-  // would mean either emulating the original m68k binary or a clean-room
-  // resynthesis from the reverse-engineered voice tables. That investigation
-  // lives in research/macintalk/. Until it lands, these give arbitrary-text
-  // voices in the same spirit. eSpeak's "klatt" variant is at least the same
-  // formant-synthesis family as the original.
-  {
-    id: "macintalk-zarvox",
-    label: "MacinTalk — Zarvox (homage)",
-    load: espeak,
-    config: { variant: "klatt", pitch: 10, speed: 138 },
-  },
-  {
-    id: "macintalk-trinoids",
-    label: "MacinTalk — Trinoids (homage)",
-    load: espeak,
-    config: { variant: "klatt4", pitch: 58, speed: 168 },
-  },
-  {
-    id: "macintalk-bruce",
-    label: "MacinTalk — Bruce (homage)",
-    load: espeak,
-    config: { variant: "m3", pitch: 33, speed: 150 },
-  },
-  {
-    id: "macintalk-junior",
-    label: "MacinTalk — Junior (homage)",
-    load: espeak,
-    config: { variant: "f5", pitch: 78, speed: 172 },
-  },
-  {
-    id: "macintalk-deranged",
-    label: "MacinTalk — Deranged (homage)",
-    load: espeak,
-    config: { variant: "croak", pitch: 18, speed: 120 },
-  },
 ];
 
 export const DEFAULT_ENGINE = "espeak";

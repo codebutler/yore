@@ -17,5 +17,6 @@ export const manifest = {
     "navigation",
     "pushpin",
   ],
+  help: "js/apps/atlas/help.md",
   module: () => import("./index.js"),
 };

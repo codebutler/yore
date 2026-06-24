@@ -28,7 +28,9 @@ import {
   getSeen,
   getReadIds,
   markRead as storeMarkRead,
+  markUnread as storeMarkUnread,
   markManyRead,
+  deleteMyEvent,
 } from "../../beacon/store.js";
 import { promptDialog, alertDialog, confirmDialog } from "../../dialog.js";
 import { openContextMenu } from "../../context-menu.js";
@@ -168,7 +170,7 @@ export function create() {
     // Top (no header): All Items + Public Feeds + My Feed
     const top = document.createElement("cb-sidebar-section");
     top.appendChild(mkItem("all", "All Items", unreadCountFor("all")));
-    top.appendChild(mkItem("public", "Public Feeds", 0));
+    top.appendChild(mkItem("public", "Public Feeds", unreadCountFor("public")));
     top.appendChild(mkItem("mine", "My Feed", 0));
     sidebar.appendChild(top);
 
@@ -262,7 +264,69 @@ export function create() {
     row.appendChild(main);
 
     row.addEventListener("click", () => openPost(ev.id));
+    row.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      openPostMenu(e.clientX, e.clientY, ev);
+    });
     return row;
+  }
+
+  function openPostMenu(x, y, ev) {
+    /** @type {any[]} */
+    const items = [
+      readIds.has(ev.id)
+        ? { label: "Mark as unread", action: () => setRead(ev.id, false) }
+        : { label: "Mark as read", action: () => setRead(ev.id, true) },
+      { label: "Copy link to post", action: () => copyPostLink(ev) },
+    ];
+    if (ev.author === myPubkey()) {
+      items.push({ separator: true });
+      items.push({ label: "Delete post…", action: () => deletePost(ev) });
+    }
+    openContextMenu(x, y, items);
+  }
+
+  async function setRead(id, read) {
+    if (read) {
+      readIds.add(id);
+      await storeMarkRead(id);
+    } else {
+      readIds.delete(id);
+      await storeMarkUnread(id);
+    }
+    renderList();
+    renderSidebar();
+    updateStatus();
+    updateTrayBadge();
+  }
+
+  async function copyPostLink(ev) {
+    const link = toExternalLink(`beacon:post?k=${ev.author}&id=${ev.id}`);
+    try {
+      await navigator.clipboard.writeText(link);
+      alertDialog("A link to this post has been copied to the clipboard.", { title: "Copy Link" });
+    } catch {
+      await promptDialog("Copy this link to share the post:", {
+        title: "Copy Link",
+        defaultValue: link,
+      });
+    }
+  }
+
+  async function deletePost(ev) {
+    const ok = await confirmDialog(
+      "Delete this post? It's removed from your device, but peers who already received it keep their copy.",
+      { title: "Delete Post", okLabel: "Delete" },
+    );
+    if (!ok) return;
+    await deleteMyEvent(ev.id);
+    knownEvents.delete(ev.id);
+    readIds.delete(ev.id);
+    if (selectedPostId === ev.id) clearArticle();
+    renderList();
+    renderSidebar();
+    updateStatus();
+    updateTrayBadge();
   }
 
   async function openPost(id) {
@@ -284,6 +348,8 @@ export function create() {
     if (!root) return;
     const article = root.querySelector(".bc-article");
     const empty = root.querySelector(".bc-reader cb-empty");
+    const pane = root.querySelector(".bc-compose-pane");
+    if (pane) pane.hidden = true;
     if (empty) empty.hidden = true;
     if (!article) return;
     article.hidden = false;
@@ -321,7 +387,9 @@ export function create() {
     selectedPostId = null;
     const article = root.querySelector(".bc-article");
     const empty = root.querySelector(".bc-reader cb-empty");
+    const pane = root.querySelector(".bc-compose-pane");
     if (article) article.hidden = true;
+    if (pane) pane.hidden = true;
     if (empty) empty.hidden = false;
   }
 
@@ -423,20 +491,81 @@ export function create() {
     await maybeBackfill(rosterRef);
   }
 
-  // ---- compose ------------------------------------------------------
-  async function promptCompose() {
-    const title = await promptDialog("Post title:", { title: "New Post", okLabel: "Next" });
-    if (title == null) return;
-    if (!title.trim()) {
-      alertDialog("A post needs a title.", { title: "New Post" });
-      return;
+  // ---- compose (inline pane in the reading column) ------------------
+  function openComposer() {
+    if (!root) return;
+    const article = root.querySelector(".bc-article");
+    const empty = root.querySelector(".bc-reader cb-empty");
+    const pane = root.querySelector(".bc-compose-pane");
+    if (article) article.hidden = true;
+    if (empty) empty.hidden = true;
+    if (!pane) return;
+    pane.hidden = false;
+    const titleEl = pane.querySelector(".bc-compose-title");
+    const bodyEl = pane.querySelector(".bc-compose-body");
+    titleEl.value = "";
+    bodyEl.value = "";
+    pane.querySelector(".bc-compose-publish").disabled = true;
+    setComposeTab(pane, "write");
+    titleEl.focus();
+  }
+
+  function closeComposer() {
+    if (!root) return;
+    const pane = root.querySelector(".bc-compose-pane");
+    if (pane) pane.hidden = true;
+    // Restore whatever the reader was showing before.
+    if (selectedPostId && knownEvents.has(selectedPostId)) {
+      renderArticle(knownEvents.get(selectedPostId));
+    } else {
+      const empty = root.querySelector(".bc-reader cb-empty");
+      if (empty) empty.hidden = false;
     }
-    const body = await promptDialog("Body (Markdown supported):", {
-      title: "New Post",
-      okLabel: "Publish",
+  }
+
+  function setComposeTab(pane, tab) {
+    const strip = pane.querySelector(".bc-compose-tab-strip");
+    if (strip) strip.value = tab;
+    const bodyEl = pane.querySelector(".bc-compose-body");
+    const preview = pane.querySelector(".bc-compose-preview");
+    if (tab === "preview") {
+      preview.srcdoc = wrapMarkdownHtml(mdToHtml(bodyEl.value || ""));
+      bodyEl.hidden = true;
+      preview.hidden = false;
+    } else {
+      preview.hidden = true;
+      bodyEl.hidden = false;
+      bodyEl.focus();
+    }
+  }
+
+  function wireComposer(pane) {
+    const titleEl = pane.querySelector(".bc-compose-title");
+    const bodyEl = pane.querySelector(".bc-compose-body");
+    const publishBtn = pane.querySelector(".bc-compose-publish");
+    const sync = () => {
+      publishBtn.disabled = titleEl.value.trim().length === 0;
+    };
+    titleEl.addEventListener("input", sync);
+    bodyEl.addEventListener("input", sync);
+    pane.querySelector(".bc-compose-tab-strip").addEventListener("tab-change", (e) => {
+      setComposeTab(pane, e.detail.value);
     });
-    if (body == null) return;
-    await netPost(title.trim(), body);
+    pane.querySelector(".bc-compose-cancel").addEventListener("click", () => closeComposer());
+    pane.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = titleEl.value.trim();
+      if (!title) return;
+      publishBtn.disabled = true;
+      try {
+        const ev = await netPost(title, bodyEl.value);
+        pane.hidden = true;
+        await openPost(ev.id); // show the freshly published post
+      } catch (err) {
+        console.error("[Beacon] publish failed", err);
+        publishBtn.disabled = false;
+      }
+    });
   }
 
   // ---- share --------------------------------------------------------
@@ -455,9 +584,9 @@ export function create() {
     }
   }
 
-  // ---- mark all read ------------------------------------------------
-  async function markAllRead() {
-    const ids = eventsForFeed(selectedFeed)
+  // ---- mark read ----------------------------------------------------
+  async function markFeedRead(feed) {
+    const ids = eventsForFeed(feed)
       .map((e) => e.id)
       .filter((id) => !readIds.has(id));
     if (!ids.length) return;
@@ -468,6 +597,7 @@ export function create() {
     updateStatus();
     updateTrayBadge();
   }
+  const markAllRead = () => markFeedRead(selectedFeed);
 
   // ---- tray ---------------------------------------------------------
   function ensureTray() {
@@ -491,7 +621,8 @@ export function create() {
     r.querySelector(".bc-refresh").addEventListener("click", async () => {
       await refreshAll();
     });
-    r.querySelector(".bc-compose").addEventListener("click", () => promptCompose());
+    r.querySelector(".bc-compose").addEventListener("click", () => openComposer());
+    wireComposer(r.querySelector(".bc-compose-pane"));
     r.querySelector(".bc-follow").addEventListener("click", () => promptFollow());
     r.querySelector(".bc-mark-read").addEventListener("click", () => markAllRead());
     r.querySelector(".bc-share").addEventListener("click", () => shareMyFeed());
@@ -517,17 +648,20 @@ export function create() {
       renderSidebar();
     });
 
-    // Right-click a subscription to unsubscribe.
+    // Right-click a feed to mark it read, and unsubscribe (subscriptions only).
     sidebar.addEventListener("contextmenu", (e) => {
       const item = /** @type {HTMLElement} */ (e.target).closest("cb-sidebar-item");
       if (!item) return;
       const value = item.getAttribute("value");
-      if (!value || !subSet.has(value)) return;
+      if (!value || value.startsWith("discover:")) return; // discover items aren't feeds yet
       e.preventDefault();
-      openContextMenu(e.clientX, e.clientY, [
-        {
+      /** @type {any[]} */
+      const items = [{ label: "Mark feed read", action: () => markFeedRead(value) }];
+      if (subSet.has(value)) {
+        items.push({ separator: true });
+        items.push({
           label: "Unsubscribe",
-          onClick: async () => {
+          action: async () => {
             const ok = await confirmDialog(`Unsubscribe from “${nameForAuthor(value)}”?`, {
               title: "Unsubscribe",
             });
@@ -538,8 +672,9 @@ export function create() {
               clearArticle();
             }
           },
-        },
-      ]);
+        });
+      }
+      openContextMenu(e.clientX, e.clientY, items);
     });
   }
 
@@ -600,15 +735,33 @@ export function create() {
       return !!(w && !w.dataset.closed && !w.classList.contains("minimized"));
     },
     async openUrl(url) {
-      // beacon:follow?k=<hex> — subscribe to a feed by pubkey.
       await this.show();
-      const pubkey = parseFollowTarget(url);
-      if (pubkey && pubkey !== myPubkey()) {
-        const known = rosterRef.find((r) => r.pubkey === pubkey);
-        await doSubscribe(pubkey, known?.screenName || "");
-        backfilled.delete(pubkey);
+      // beacon:post?k=<hex>&id=<id> — open a specific post (deep link).
+      const postId = /[?&]id=([0-9a-f]{64})/.exec(url || "")?.[1];
+      const author = parseFollowTarget(url);
+      if (postId) {
+        if (knownEvents.has(postId)) {
+          await openPost(postId);
+        } else if (author && author !== myPubkey()) {
+          // Don't have it cached — subscribe to the author so it backfills,
+          // then open it once it arrives.
+          await doSubscribe(author, "");
+          backfilled.delete(author);
+          await maybeBackfill(rosterRef);
+          if (knownEvents.has(postId)) await openPost(postId);
+          else selectedFeed = author;
+          renderSidebar();
+          renderList();
+        }
+        return;
+      }
+      // beacon:follow?k=<hex> — subscribe to a feed by pubkey.
+      if (author && author !== myPubkey()) {
+        const known = rosterRef.find((r) => r.pubkey === author);
+        await doSubscribe(author, known?.screenName || "");
+        backfilled.delete(author);
         await maybeBackfill(rosterRef);
-        selectedFeed = pubkey;
+        selectedFeed = author;
         renderSidebar();
         renderList();
       }

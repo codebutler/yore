@@ -104,6 +104,7 @@
 .px-crown         { --icon: url(../img/icons/pixelarticons/crown.svg); }
 .px-shield        { --icon: url(../img/icons/pixelarticons/shield.svg); }
 .px-lock          { --icon: url(../img/icons/pixelarticons/lock.svg); }
+.px-unlock        { --icon: url(../img/icons/pixelarticons/unlock.svg); }
 .px-hash          { --icon: url(../img/icons/pixelarticons/hash.svg); }
 
 /* DM action bar */
@@ -172,6 +173,7 @@
 .px-avatar-square { --icon: url(../img/icons/pixelarticons/avatar-square.svg); }
 .px-briefcase     { --icon: url(../img/icons/pixelarticons/briefcase.svg); }
 .px-book          { --icon: url(../img/icons/pixelarticons/book-open.svg); }
+.px-notebook      { --icon: url(../img/icons/pixelarticons/notebook.svg); }
 .px-bookmark      { --icon: url(../img/icons/pixelarticons/bookmark.svg); }
 .px-folder        { --icon: url(../img/icons/pixelarticons/folder.svg); }
 .px-home          { --icon: url(../img/icons/pixelarticons/home.svg); }
@@ -224,6 +226,8 @@
 .px-ghost         { --icon: url(../img/icons/noun-project/ghost.svg); }
 .px-gamepad       { --icon: url(../img/icons/pixelarticons/gamepad.svg); }
 .px-target        { --icon: url(../img/icons/pixelarticons/target.svg); }
+.px-node          { --icon: url(../img/icons/pixelarticons/git-commit.svg); }
+.px-scissors      { --icon: url(../img/icons/pixelarticons/scissors.svg); }
 .px-alien         { --icon: url(../img/icons/pc/alien.svg); }
 .px-asteroid      { --icon: url(../img/icons/pc/asteroid.svg); }
 .px-robot-face-happy { --icon: url(../img/icons/pixelarticons/robot-face-happy.svg); }
@@ -266,6 +270,13 @@
 .px-text-align-left   { --icon: url(../img/icons/pixelarticons/text-align-left.svg); }
 .px-text-align-center { --icon: url(../img/icons/pixelarticons/text-align-center.svg); }
 .px-text-align-right  { --icon: url(../img/icons/pixelarticons/text-align-right.svg); }
+/* Object alignment (Burst arrange controls). */
+.px-align-left        { --icon: url(../img/icons/pixelarticons/align-start-vertical.svg); }
+.px-align-middle      { --icon: url(../img/icons/pixelarticons/align-center-vertical.svg); }
+.px-align-right       { --icon: url(../img/icons/pixelarticons/align-end-vertical.svg); }
+.px-align-top         { --icon: url(../img/icons/pixelarticons/align-start-horizontal.svg); }
+.px-align-middle-vert { --icon: url(../img/icons/pixelarticons/align-center-horizontal.svg); }
+.px-align-bottom      { --icon: url(../img/icons/pixelarticons/align-end-horizontal.svg); }
 /* Pixelarticons doesn't ship indent/outdent — borrow from HackerNoon. */
 .px-indent        { --icon: url(../img/icons/hackernoon/regular/indent.svg); }
 .px-outdent       { --icon: url(../img/icons/hackernoon/regular/outdent.svg); }

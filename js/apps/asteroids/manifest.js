@@ -8,6 +8,7 @@ export const appManifest = {
   icon: "px-asteroid",
   description: "Asteroids spaceship shooter.",
   keywords: ["asteroids", "shooter", "arcade", "spaceship", "space", "game"],
+  help: "js/apps/asteroids/help.md",
   scheme: "asteroids",
   module: () => import("./app.js"),
 };

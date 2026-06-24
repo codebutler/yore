@@ -1,0 +1,31 @@
+<template id="tpl-help">
+  <div class="help-shell">
+    <cb-toolbar class="help-toolbar">
+      <button class="help-nav-btn" data-act="back" disabled>
+        <span class="px-icon px-arrow-left"></span>
+      </button>
+      <button class="help-nav-btn" data-act="forward" disabled>
+        <span class="px-icon px-arrow-right"></span>
+      </button>
+      <button class="help-nav-btn" data-act="home">
+        <span class="px-icon px-home"></span>
+      </button>
+      <span class="help-locator"></span>
+    </cb-toolbar>
+    <div class="help-body">
+      <div class="help-pane">
+        <cb-tabs class="help-tabs">
+          <cb-tab value="contents" active>Contents</cb-tab>
+          <cb-tab value="index">Index</cb-tab>
+        </cb-tabs>
+        <div class="help-pane-scroll">
+          <cb-tree class="help-tree"></cb-tree>
+          <div class="help-index" hidden></div>
+        </div>
+      </div>
+      <div class="help-main">
+        <iframe class="help-frame" sandbox="allow-same-origin" title="Help content"></iframe>
+      </div>
+    </div>
+  </div>
+</template>

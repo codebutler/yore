@@ -115,3 +115,16 @@ export async function markManyRead(ids) {
     for (const id of ids) os.put(1, id);
   });
 }
+
+// Clear a post's read flag so it shows as unread again.
+export async function markUnread(id) {
+  await tx("read", "readwrite", (os) => os.delete(id));
+}
+
+// Delete one of your own posts everywhere it's stored locally. Note: peers
+// who already received the broadcast keep their copy — p2p has no unsend.
+export async function deleteMyEvent(id) {
+  await tx("mine", "readwrite", (os) => os.delete(id));
+  await tx("seen", "readwrite", (os) => os.delete(id));
+  await tx("read", "readwrite", (os) => os.delete(id));
+}

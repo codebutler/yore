@@ -18,6 +18,7 @@ export const manifest = {
     "editor",
   ],
   opens: ["image"],
+  help: "js/apps/paint/help.md",
   creates: [
     {
       label: "Image",

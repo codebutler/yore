@@ -5,6 +5,7 @@ export const manifest = {
   icon: "px-script",
   fileIcon: "px-script",
   description: "Edit and run Wren scripts. Editor + REPL in one window.",
+  help: "js/apps/scribe/help.md",
   keywords: ["scribe", "script", "wren", "editor", "repl", "code", "run", "applescript"],
   opens: ["wren"],
   creates: [

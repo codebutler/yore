@@ -5,6 +5,7 @@ export const manifest = {
   icon: "px-grid-2x2",
   fileIcon: "px-grid-2x2",
   description: "Spreadsheet with cells and formulas.",
+  help: "js/apps/sheet/help.md",
   keywords: ["spreadsheet", "cells", "excel", "table", "numbers", "formulas", "rows", "columns"],
   opens: ["sheet"],
   creates: [

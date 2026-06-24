@@ -18,5 +18,6 @@ export const manifest = {
     "lure of the temptress",
     "game",
   ],
+  help: "js/apps/scummvm/help.md",
   module: () => import("./index.js"),
 };

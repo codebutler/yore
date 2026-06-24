@@ -26,11 +26,13 @@ jobs:
         #   lint = oxlint (zero warnings tolerated)
         #   format:check = oxfmt --check
         #   test = bun test (pure-logic unit tests)
+        #   check:help-index = Help app's sdk-index.json is up to date
         task:
           - "typecheck"
           - "lint"
           - "format:check"
           - "test"
+          - "check:help-index"
     steps:
       - uses: actions/checkout@v4.2.2
       - uses: oven-sh/setup-bun@v2

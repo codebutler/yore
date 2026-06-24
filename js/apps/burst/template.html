@@ -1,0 +1,84 @@
+<template id="tpl-burst">
+  <div class="burst-body">
+    <div class="burst-edit-banner" hidden>
+      <span class="burst-edit-name"></span>
+      <button class="cb-button burst-edit-done">Done</button>
+    </div>
+    <div class="burst-workspace">
+      <!-- Left toolbox: select + shape tools, then the pixel-snap toggle. -->
+      <div class="burst-toolbox">
+        <button class="burst-tool is-active" data-tool="select" title="Select (V)">
+          <span class="px-icon px-cursor"></span>
+        </button>
+        <button class="burst-tool" data-tool="rect" title="Rectangle (R)">
+          <span class="px-icon px-square"></span>
+        </button>
+        <button class="burst-tool" data-tool="ellipse" title="Ellipse (O)">
+          <span class="px-icon px-circle"></span>
+        </button>
+        <button class="burst-tool" data-tool="line" title="Line (L)">
+          <span class="px-icon px-minus"></span>
+        </button>
+        <button class="burst-tool" data-tool="pen" title="Pen (P)">
+          <span class="px-icon px-pen-square"></span>
+        </button>
+        <button class="burst-tool" data-tool="subselect" title="Edit points (A)">
+          <span class="px-icon px-node"></span>
+        </button>
+        <button class="burst-tool" data-tool="text" title="Text (T)">
+          <span class="px-icon px-text-box"></span>
+        </button>
+        <button class="burst-tool" data-tool="slice" title="Slice (web export region)">
+          <span class="px-icon px-scissors"></span>
+        </button>
+        <div class="burst-tool-sep"></div>
+        <button class="burst-place" title="Place image…">
+          <span class="px-icon px-image"></span>
+        </button>
+        <div class="burst-tool-sep"></div>
+        <button class="burst-snap is-active" title="Snap to pixel grid">
+          <span class="px-icon px-grid-2x2"></span>
+        </button>
+      </div>
+
+      <!-- Canvas stage. The document SVG renders into .burst-canvas; the
+           overlay SVG (selection handles / drag) sits on top and owns
+           pointer events for the tools. -->
+      <div class="burst-canvas-wrap">
+        <div class="burst-stage">
+          <svg class="burst-canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+          <svg class="burst-overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+      </div>
+
+      <!-- Right rail: Properties + Layers. -->
+      <div class="burst-rail">
+        <div class="burst-section burst-section-props">
+          <div class="burst-section-head">Properties</div>
+          <div class="burst-props"></div>
+          <cb-empty class="burst-props-empty">No selection</cb-empty>
+        </div>
+        <div class="burst-section burst-section-grow">
+          <div class="burst-section-head">
+            Layers
+            <span class="burst-layer-tools">
+              <button class="burst-icon-btn burst-layer-add" title="New layer">
+                <span class="px-icon px-plus"></span>
+              </button>
+              <button class="burst-icon-btn burst-layer-del" title="Delete layer">
+                <span class="px-icon px-trash"></span>
+              </button>
+            </span>
+          </div>
+          <div class="burst-layers"></div>
+        </div>
+      </div>
+    </div>
+
+    <cb-statusbar>
+      <span class="burst-status">Ready</span>
+      <span class="burst-coords cb-selectable"></span>
+      <cb-share-status hidden></cb-share-status>
+    </cb-statusbar>
+  </div>
+</template>

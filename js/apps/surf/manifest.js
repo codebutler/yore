@@ -7,6 +7,7 @@ export const manifest = {
   description: "Browse the in-world web.",
   keywords: ["browser", "web", "internet", "url", "website", "surf"],
   opens: ["webpage"],
+  help: "js/apps/surf/help.md",
   module: () => import("./index.js"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Navigation

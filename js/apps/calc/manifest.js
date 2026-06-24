@@ -5,6 +5,7 @@ export const manifest = {
   icon: "px-calculator",
   description: "Calculator.",
   keywords: ["calculator", "math", "arithmetic", "compute", "numbers", "add", "subtract"],
+  help: "js/apps/calc/help.md",
   module: () => import("./index.js"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7.

@@ -10,5 +10,6 @@ export const manifest = {
   icon: "px-wasm4",
   description: "WASM-4 fantasy console — play tiny cartridge games.",
   keywords: ["wasm4", "wasm-4", "fantasy", "console", "cartridge", "wasm", "game", "retro"],
+  help: "js/apps/wasm4/help.md",
   module: () => import("./index.js"),
 };

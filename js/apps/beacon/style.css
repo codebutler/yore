@@ -142,6 +142,54 @@
   background: var(--bg-window);
 }
 
+/* A flex/grid display value outranks the UA `[hidden] { display: none }`
+   rule, so panes toggled via the hidden attribute need this to actually hide. */
+.bc-article[hidden],
+.bc-compose-pane[hidden] {
+  display: none;
+}
+
+/* Inline composer */
+.bc-compose-pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  gap: 8px;
+  background: var(--bg-window);
+}
+.bc-compose-title {
+  box-sizing: border-box;
+  width: 100%;
+  font-size: 1.2em;
+  padding: 4px 6px;
+}
+.bc-compose-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  box-sizing: border-box;
+  width: 100%;
+  resize: none;
+}
+.bc-compose-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border: 1px solid rgb(var(--c-fg) / 0.2);
+  background: var(--bg-window);
+}
+.bc-compose-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.bc-compose-publish:disabled {
+  opacity: 0.5;
+  cursor: var(--cursor-not-allowed);
+}
+
 :host([mobile]) .bc-body {
   grid-template-columns: 1fr;
 }

@@ -467,8 +467,15 @@ const USER_READONLY_PREFIXES = ["/Home/Library", "/Home/Trash"];
 // finds there, so the user (or an app) can drop an alias in to make
 // something auto-launch. /Home/Library/Scripts holds user-authored Wren
 // scripts (Droplets/ is scanned at boot by js/scripting/droplets.js) —
-// the user manages those files directly in Filer.
-const USER_WRITABLE_EXCEPTIONS = ["/Home/Library/Startup", "/Home/Library/Scripts"];
+// the user manages those files directly in Filer. /Home/Library/Discs
+// holds installed disc-package .iso files (issue #288); the user deletes
+// one in Filer to uninstall that package, so it must be user-writable
+// through the shell even though Library otherwise isn't.
+const USER_WRITABLE_EXCEPTIONS = [
+  "/Home/Library/Startup",
+  "/Home/Library/Scripts",
+  "/Home/Library/Discs",
+];
 export function isUserReadOnly(path) {
   if (typeof path !== "string") return false;
   if (USER_WRITABLE_EXCEPTIONS.some((p) => path === p || path.startsWith(p + "/"))) return false;

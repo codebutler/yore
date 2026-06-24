@@ -186,3 +186,122 @@ test("stale version, user updates: unmountExisting called, fetch + write + mount
   expect(fetched).toBe(true);
   expect(wrote).toBe(true);
 });
+
+// ── Multi-package component flow ─────────────────────────────────────────
+import { planComponents, installAppCore } from "./install.js";
+
+const CORE = { ...ENTRY, pkgId: "core", isoName: "core.iso", title: "Core", version: 1 };
+const EXTRA = { ...ENTRY, pkgId: "extra", isoName: "extra.iso", title: "Extra", version: 1 };
+
+test("planComponents classifies missing / current / stale", async () => {
+  const installed = {
+    "/Home/Library/Discs/core.iso": { id: "c", pkgVersion: 1 },
+    "/Home/Library/Discs/extra.iso": { id: "e", pkgVersion: 0 }, // older → stale
+  };
+  const plans = await planComponents(
+    [CORE, EXTRA, { ...ENTRY, pkgId: "more", isoName: "more.iso" }],
+    [{ optional: false }, { optional: true }, { optional: true }],
+    async (p) => installed[p] ?? null,
+  );
+  expect(plans.map((p) => p.state)).toEqual(["current", "stale", "missing"]);
+  expect(plans.map((p) => p.optional)).toEqual([false, true, true]);
+});
+
+function fakeAppUi(selected) {
+  return {
+    events: [],
+    async chooseComponents(o) {
+      this.events.push(["chooseComponents", o.components.map((c) => c.pkgId)]);
+      return selected;
+    },
+    begin(o) {
+      this.events.push(["begin", o.title, o.isUpdate]);
+      return { signal: new AbortController().signal };
+    },
+    progress() {},
+    async fail() {
+      return "cancel";
+    },
+    async finish() {
+      this.events.push(["finish"]);
+    },
+    close() {
+      this.events.push(["close"]);
+    },
+  };
+}
+
+test("installAppCore: installs picked missing components, single finish", async () => {
+  const ui = fakeAppUi(["core", "extra"]);
+  const components = await planComponents(
+    [CORE, EXTRA],
+    [{ optional: false }, { optional: true }],
+    async () => null,
+  );
+  const deps = baseDeps({ ui });
+  const out = await installAppCore({ appTitle: "App", appId: "app", components }, deps);
+  expect(Object.keys(out).sort()).toEqual(["core", "extra"]);
+  // begin runs per installed component; finish runs exactly once.
+  expect(ui.events.filter((e) => e[0] === "begin").length).toBe(2);
+  expect(ui.events.filter((e) => e[0] === "finish").length).toBe(1);
+});
+
+test("installAppCore: deselected optional component is skipped", async () => {
+  const ui = fakeAppUi(["core"]); // user unchecks 'extra'
+  const components = await planComponents(
+    [CORE, EXTRA],
+    [{ optional: false }, { optional: true }],
+    async () => null,
+  );
+  const out = await installAppCore({ appTitle: "App", appId: "app", components }, baseDeps({ ui }));
+  expect(Object.keys(out)).toEqual(["core"]);
+  expect(ui.events.filter((e) => e[0] === "begin").length).toBe(1);
+});
+
+test("installAppCore: all-current selection mounts without fetching, no finish", async () => {
+  let fetched = false;
+  const ui = fakeAppUi(["core"]);
+  const components = await planComponents([CORE], [{ optional: false }], async () => ({
+    id: "c",
+    pkgVersion: 1,
+  }));
+  const deps = baseDeps({
+    ui,
+    fetchImpl: async () => {
+      fetched = true;
+      return bytesResponse([1, 2, 3]);
+    },
+  });
+  const out = await installAppCore({ appTitle: "App", appId: "app", components }, deps);
+  expect(out).toEqual({ core: "/Discs/Sample Disc" });
+  expect(fetched).toBe(false);
+  expect(ui.events.some((e) => e[0] === "close")).toBe(true);
+  expect(ui.events.some((e) => e[0] === "finish")).toBe(false);
+});
+
+test("installAppCore: stale picked component updates (begin isUpdate, unmount called)", async () => {
+  let unmounted = null;
+  const ui = fakeAppUi(["extra"]);
+  const components = await planComponents([EXTRA], [{ optional: true }], async () => ({
+    id: "e",
+    pkgVersion: 0,
+  }));
+  const deps = baseDeps({
+    ui,
+    unmountExisting: (id) => {
+      unmounted = id;
+      return true;
+    },
+  });
+  await installAppCore({ appTitle: "App", appId: "app", components }, deps);
+  expect(unmounted).toBe("e");
+  expect(ui.events.find((e) => e[0] === "begin")?.[2]).toBe(true); // isUpdate
+});
+
+test("installAppCore: cancel on the components page rejects with CancelError", async () => {
+  const ui = fakeAppUi(null);
+  const components = await planComponents([CORE], [{ optional: false }], async () => null);
+  await expect(
+    installAppCore({ appTitle: "App", appId: "app", components }, baseDeps({ ui })),
+  ).rejects.toBeInstanceOf(CancelError);
+});

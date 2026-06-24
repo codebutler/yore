@@ -46,8 +46,7 @@ export async function downloadStream(fetchImpl, url, { signal, onProgress } = {}
 const DISCS_DIR = "/Home/Library/Discs";
 
 /**
- * @param {import('./registry.js').PackageEntry} entry
- * @param {{
+ * @typedef {{
  *   stat: (p:string)=>Promise<any>,
  *   mkdirp: (p:string)=>Promise<void>,
  *   write: (p:string, rec:any)=>Promise<any>,
@@ -56,28 +55,25 @@ const DISCS_DIR = "/Home/Library/Discs";
  *   ui: any,
  *   fetchImpl?: typeof fetch,
  *   unmountExisting?: (id:string)=>boolean,
- * }} deps
+ * }} InstallDeps
+ */
+
+// The fetch → verify → write → mount loop for one package, with retry on
+// failure. No Welcome/Finish chrome — begin() shows Welcome only on its
+// first call (the controller's `welcomed` latch), and the caller owns the
+// single Finish, so this is reused for both a single install and each
+// component of a multi-package install.
+/**
+ * @param {import('./registry.js').PackageEntry} entry
+ * @param {InstallDeps} deps
+ * @param {boolean} isUpdate
  * @returns {Promise<string>}
  */
-export async function installCore(entry, deps) {
-  const { stat, mkdirp, write, mountIso, verify, ui, fetchImpl = fetch, unmountExisting } = deps;
+async function runInstall(entry, deps, isUpdate) {
+  const { mkdirp, write, mountIso, verify, ui, fetchImpl = fetch } = deps;
   const isoPath = `${DISCS_DIR}/${entry.isoName}`;
-
-  const existing = await stat(isoPath);
-  if (existing) {
-    if (existing.pkgVersion === entry.version) {
-      return mountIso(existing, { base: "/Discs" });
-    }
-    const choice = await ui.confirmUpdate({ title: entry.title, totalBytes: entry.bytes });
-    if (choice === "keep") return mountIso(existing, { base: "/Discs" });
-    // User chose update: drop any stale session mount before re-downloading,
-    // since mountIso dedups by source id and would otherwise return the old blob.
-    await unmountExisting?.(existing.id);
-    // else: fall through and (re)download, overwriting the stale file.
-  }
-
   for (;;) {
-    const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes });
+    const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
     try {
       const bytes = await downloadStream(fetchImpl, entry.url, {
         signal,
@@ -96,11 +92,7 @@ export async function installCore(entry, deps) {
         pkgVersion: entry.version,
         versioning: false,
       });
-      // Mount before finish() so the Finish screen truthfully reflects a
-      // mounted disc (finish() may block on the user clicking Finish).
-      const mountPath = await mountIso(rec, { base: "/Discs" });
-      await ui.finish();
-      return mountPath;
+      return await mountIso(rec, { base: "/Discs" });
     } catch (err) {
       if (err && err.name === "AbortError") throw new CancelError(entry.pkgId);
       const action = await ui.fail(String((err && err.message) || err));
@@ -108,6 +100,124 @@ export async function installCore(entry, deps) {
       // action === "retry": loop again.
     }
   }
+}
+
+/**
+ * Install (or re-mount) a single package, driving the full Welcome →
+ * progress → Finish wizard. Re-mounts instantly if the current version is
+ * already present; prompts Update/Keep on a stale version.
+ * @param {import('./registry.js').PackageEntry} entry
+ * @param {InstallDeps} deps
+ * @returns {Promise<string>}
+ */
+export async function installCore(entry, deps) {
+  const { stat, mountIso, ui, unmountExisting } = deps;
+  const isoPath = `${DISCS_DIR}/${entry.isoName}`;
+
+  // Whether this run replaces an already-installed older version — drives
+  // the wizard's Install→Update wording throughout.
+  let isUpdate = false;
+
+  const existing = await stat(isoPath);
+  if (existing) {
+    if (existing.pkgVersion === entry.version) {
+      return mountIso(existing, { base: "/Discs" });
+    }
+    isUpdate = true;
+    const choice = await ui.confirmUpdate({ title: entry.title, totalBytes: entry.bytes });
+    if (choice === "keep") return mountIso(existing, { base: "/Discs" });
+    // User chose update: drop any stale session mount before re-downloading,
+    // since mountIso dedups by source id and would otherwise return the old blob.
+    await unmountExisting?.(existing.id);
+    // else: fall through and (re)download, overwriting the stale file.
+  }
+
+  // Mount happens inside runInstall before finish() so the Finish screen
+  // truthfully reflects a mounted disc (finish() may block on the click).
+  const mountPath = await runInstall(entry, deps, isUpdate);
+  await ui.finish({ isUpdate });
+  return mountPath;
+}
+
+/**
+ * @typedef {{
+ *   entry: import('./registry.js').PackageEntry,
+ *   optional: boolean,
+ *   state: 'missing' | 'current' | 'stale',
+ *   existing: any,
+ * }} ComponentPlan
+ */
+
+// Per-package install state for an app's declared components: missing (no
+// .iso), current (installed at the registry version), or stale (older).
+/**
+ * @param {ComponentPlan['entry'][]} entries  resolved package entries
+ * @param {{ optional?: boolean }[]} flags     parallel optional flags
+ * @param {(p:string)=>Promise<any>} stat
+ * @returns {Promise<ComponentPlan[]>}
+ */
+export async function planComponents(entries, flags, stat) {
+  const out = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const existing = await stat(`${DISCS_DIR}/${entry.isoName}`);
+    const state = /** @type {ComponentPlan['state']} */ (
+      !existing ? "missing" : existing.pkgVersion === entry.version ? "current" : "stale"
+    );
+    out.push({ entry, optional: !!flags[i]?.optional, state, existing });
+  }
+  return out;
+}
+
+/**
+ * Drive the multi-package "Choose Components" wizard for one app: show the
+ * component checklist, then install each selected-and-needed component
+ * sequentially, with a single Finish at the end. Returns a map of pkgId →
+ * mounted /Discs path for every component that ends up mounted.
+ *
+ * Required, already-current components are mounted silently and not offered
+ * for toggling; missing/stale ones are checkboxes the user can pick.
+ * @param {{ appTitle: string, appId: string, components: ComponentPlan[] }} plan
+ * @param {InstallDeps} deps
+ * @returns {Promise<Record<string, string>>}
+ */
+export async function installAppCore(plan, deps) {
+  const { mountIso, ui, unmountExisting } = deps;
+  const { appTitle, appId, components } = plan;
+
+  const selected = await ui.chooseComponents({
+    appTitle,
+    components: components.map((c) => ({
+      pkgId: c.entry.pkgId,
+      title: c.entry.title,
+      optional: c.optional,
+      state: c.state,
+      totalBytes: c.entry.bytes,
+    })),
+  });
+  if (!selected || !selected.length) throw new CancelError(appId);
+  const picked = new Set(selected);
+
+  /** @type {Record<string, string>} */
+  const out = {};
+  let installedAny = false;
+  for (const c of components) {
+    if (!picked.has(c.entry.pkgId)) continue;
+    if (c.state === "current") {
+      // Already installed at the right version — just (re)mount it.
+      out[c.entry.pkgId] = await mountIso(c.existing, { base: "/Discs" });
+      continue;
+    }
+    const isUpdate = c.state === "stale";
+    if (isUpdate) await unmountExisting?.(c.existing.id);
+    out[c.entry.pkgId] = await runInstall(c.entry, deps, isUpdate);
+    installedAny = true;
+  }
+  // Only show the Finish page when something was actually fetched; an
+  // all-already-current selection just closes.
+  if (installedAny) await ui.finish({});
+  else ui.close?.();
+  return out;
 }
 
 /** @type {Map<string, Promise<string>>} */
@@ -138,25 +248,68 @@ export function ensureDisc(pkgId) {
   if (inflight.has(pkgId)) return /** @type {Promise<string>} */ (inflight.get(pkgId));
   const work = (async () => {
     const { getPackage } = await import("./registry.js");
-    const { verifyBytes } = await import("./verify.js");
-    const vfs = await import("../vfs/index.js");
-    const { mountIso, ejectBySourceId } = await import("../vfs/iso-mount.js");
-    const { loadAppModule } = await import("../app-registry.js");
-
-    const entry = getPackage(pkgId);
-    const installer = await loadAppModule("installer");
-    const ui = installer.installerUI();
-
-    return installCore(entry, {
-      stat: vfs.stat,
-      mkdirp: await makeMkdirp(vfs),
-      write: vfs.write,
-      mountIso,
-      verify: verifyBytes,
-      ui,
-      unmountExisting: ejectBySourceId,
-    });
+    const { deps } = await wireDeps();
+    return installCore(getPackage(pkgId), deps);
   })();
   inflight.set(pkgId, work);
   return work.finally(() => inflight.delete(pkgId));
+}
+
+// Build the real (VFS / iso-mount / installer-app) deps for installCore /
+// installAppCore. Kept lazy so install.js stays importable headless — the
+// unit tests inject fakes and never reach this.
+async function wireDeps() {
+  const { verifyBytes } = await import("./verify.js");
+  const vfs = await import("../vfs/index.js");
+  const { mountIso, ejectBySourceId } = await import("../vfs/iso-mount.js");
+  const { loadAppModule } = await import("../app-registry.js");
+  const installer = await loadAppModule("installer");
+  /** @type {InstallDeps} */
+  const deps = {
+    stat: vfs.stat,
+    mkdirp: await makeMkdirp(vfs),
+    write: vfs.write,
+    mountIso,
+    verify: verifyBytes,
+    ui: installer.installerUI(),
+    unmountExisting: ejectBySourceId,
+  };
+  return { deps };
+}
+
+/** @type {Map<string, Promise<Record<string, string>>>} */
+const inflightApps = new Map();
+
+/**
+ * Ensure every disc an app declares (via its `packages` manifest field) is
+ * installed and mounted. A single required component delegates to the plain
+ * single-package wizard (no Choose-Components detour — the Omnia path);
+ * otherwise the NSIS-style component checklist runs. Returns pkgId → path.
+ * @param {string} appId
+ * @returns {Promise<Record<string, string>>}
+ */
+export function ensureApp(appId) {
+  if (inflightApps.has(appId)) {
+    return /** @type {Promise<Record<string, string>>} */ (inflightApps.get(appId));
+  }
+  const work = (async () => {
+    const { getPackage } = await import("./registry.js");
+    const { appPackages, APPS } = await import("../app-registry.js");
+    const specs = appPackages(appId);
+    if (!specs.length) return {};
+
+    // Fast path: one required component behaves exactly like ensureDisc, so
+    // launching Omnia shows the normal one-package wizard, not a checklist.
+    if (specs.length === 1 && !specs[0].optional) {
+      const path = await ensureDisc(specs[0].id);
+      return { [specs[0].id]: path };
+    }
+
+    const { deps } = await wireDeps();
+    const entries = specs.map((s) => getPackage(s.id));
+    const components = await planComponents(entries, specs, deps.stat);
+    return installAppCore({ appTitle: APPS[appId]?.label || appId, appId, components }, deps);
+  })();
+  inflightApps.set(appId, work);
+  return work.finally(() => inflightApps.delete(appId));
 }

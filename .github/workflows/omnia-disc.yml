@@ -102,5 +102,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add js/packages/registry.js
-          git commit -m "chore(omnia): publish disc v${VERSION} — update registry digest [skip ci]"
+          # No [skip ci]: this push must trigger the gh-pages deploy so the
+          # corrected registry digest ships to production (otherwise prod
+          # serves a stale sha and installs fail checksum verification).
+          git commit -m "chore(omnia): publish disc v${VERSION} — update registry digest"
           git push

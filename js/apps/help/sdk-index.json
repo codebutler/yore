@@ -2123,7 +2123,8 @@
             "planComponents",
             "installAppCore",
             "ensureDisc",
-            "ensureApp"
+            "ensureApp",
+            "ensurePackageBytes"
           ]
         },
         {

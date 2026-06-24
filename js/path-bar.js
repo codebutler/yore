@@ -64,6 +64,14 @@ export function createPathBar({
   let offEdit = null;
   /** @type {HTMLInputElement | null} */
   let input = null;
+  // The current crumb scroller (recreated on every render). Kept so the
+  // resize observer can re-pin it to the end when the frame narrows.
+  /** @type {HTMLDivElement | null} */
+  let scrollEl = null;
+
+  function scrollToEnd() {
+    if (scrollEl) scrollEl.scrollLeft = scrollEl.scrollWidth;
+  }
 
   const el = document.createElement("div");
   el.className = "cb-path-bar";
@@ -168,6 +176,13 @@ export function createPathBar({
   function renderCrumbs() {
     clear(crumbs);
 
+    // Inner scroller holds the crumbs / text input; the crumb frame itself
+    // stays put so the absolutely-positioned edit toggle never scrolls away.
+    const scroll = document.createElement("div");
+    scroll.className = "cb-path-bar-crumb-scroll";
+    crumbs.appendChild(scroll);
+    scrollEl = scroll;
+
     if (editMode) {
       const field = document.createElement("input");
       field.type = "text";
@@ -178,7 +193,7 @@ export function createPathBar({
       field.autocomplete = "off";
       field.addEventListener("blur", () => exitEdit());
       input = field;
-      crumbs.appendChild(field);
+      scroll.appendChild(field);
       crumbs.appendChild(makeEditToggle());
       requestAnimationFrame(() => {
         field.focus();
@@ -202,7 +217,7 @@ export function createPathBar({
     } else {
       root.addEventListener("click", () => onNavigate("/"));
     }
-    crumbs.appendChild(root);
+    scroll.appendChild(root);
 
     let acc = "";
     segments.forEach((seg, i) => {
@@ -212,7 +227,7 @@ export function createPathBar({
         const sep = document.createElement("span");
         sep.className = "cb-path-bar-crumb-sep";
         sep.textContent = "/";
-        crumbs.appendChild(sep);
+        scroll.appendChild(sep);
       }
 
       acc = acc === "" ? "/" + seg : acc + "/" + seg;
@@ -228,15 +243,29 @@ export function createPathBar({
         const target = acc;
         btn.addEventListener("click", () => onNavigate(target));
       }
-      crumbs.appendChild(btn);
+      scroll.appendChild(btn);
     });
 
     crumbs.appendChild(makeEditToggle());
+
+    // Default to the end (deepest crumb), so long paths show where you are.
+    // rAF so it lands after layout even when the bar isn't attached yet.
+    scrollToEnd();
+    requestAnimationFrame(scrollToEnd);
   }
 
   // Initial paint.
   renderNavButtons();
   renderCrumbs();
+
+  // Keep the crumbs pinned to the end as the frame narrows (window resize):
+  // the current segment must stay visible rather than scrolling off the
+  // right edge. Only re-pins in crumb mode — leave a focused text field's
+  // caret position alone.
+  const resizeObs = new ResizeObserver(() => {
+    if (!editMode) scrollToEnd();
+  });
+  resizeObs.observe(crumbs);
 
   return {
     el,
@@ -248,6 +277,7 @@ export function createPathBar({
     },
     /** Pop any pending path-edit keyboard handler. */
     destroy() {
+      resizeObs.disconnect();
       if (offEdit) {
         offEdit();
         offEdit = null;

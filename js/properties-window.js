@@ -11,7 +11,7 @@ import { importCss } from "./css-import.js";
 // Properties body is isolated like every app window; adopt its own sheet
 // into the shadow root (it's no longer reachable from the global document).
 const styleSheet = importCss(import.meta.url, "../css/cb-properties.css");
-import { restoreFromTrash, isSharedPath } from "./vfs/index.js";
+import { restoreFromTrash, isSharedPath, readBlob } from "./vfs/index.js";
 import { closeWindow } from "./window-actions.js";
 import { followById } from "./follow-by-id.js";
 import { createGlyph, glyphForEntry } from "./icon-glyph.js";
@@ -40,6 +40,7 @@ const SYSTEM_FIELDS = new Set([
   "file",
   "mime",
   "size",
+  "_resolvedSize",
   "path",
   "target",
   "appId",
@@ -53,6 +54,27 @@ const SYSTEM_FIELDS = new Set([
   "icon",
   "writable", // synthesized by the VFS reshape, not an xattr
 ]);
+
+function formatBytes(n) {
+  if (!n) return "0 bytes";
+  if (n < 1024) return n + (n === 1 ? " byte" : " bytes");
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+  if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
+  return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB";
+}
+
+// Best-effort byte count for an entry. OS-dropped files carry an explicit
+// `size`; inline records (notes, data-URL images) report their blob/body
+// length. Static `file:`-backed entries (bundled PDFs, etc.) carry none of
+// these, so showProperties resolves their size by reading the blob and
+// stashes it on `_resolvedSize` for the row below.
+function entrySize(entry) {
+  if (typeof entry._resolvedSize === "number") return entry._resolvedSize;
+  if (typeof entry.size === "number") return entry.size;
+  if (entry.blob && typeof entry.blob.size === "number") return entry.blob.size;
+  if (typeof entry.body === "string") return entry.body.length;
+  return null;
+}
 
 function titleCase(key) {
   // camelCase / snake_case / kebab-case → "Title Case". Single-letter
@@ -131,6 +153,10 @@ function buildBody(entry, { onRestore } = {}) {
     list.appendChild(row("Path", entry.path || ""));
   }
   list.appendChild(row("Type", entry.type || ""));
+  if (entry.type !== "folder") {
+    const size = entrySize(entry);
+    if (size != null) list.appendChild(row("Size", formatBytes(size)));
+  }
   if (entry.target) list.appendChild(row("Target", entry.target));
   if (entry.appId) list.appendChild(row("App", entry.appId));
   if (entry.year) list.appendChild(row("Year", entry.year));
@@ -182,6 +208,24 @@ function repaint(win, entry, opts) {
   win.setTitle((entry.label || entry.name || "Info").toUpperCase());
 }
 
+// Read the entry's bytes to learn its size when no cheap field carries it.
+// Mutates `entry` in place (caches `_resolvedSize`) so subsequent repaints
+// reuse it. Returns true if a size was resolved (caller repaints).
+async function resolveSize(entry) {
+  if (!entry || entry.type === "folder") return false;
+  if (entrySize(entry) != null) return false;
+  try {
+    const blob = await readBlob(entry.path);
+    if (blob && typeof blob.size === "number") {
+      entry._resolvedSize = blob.size;
+      return true;
+    }
+  } catch {
+    /* size stays unknown — no row */
+  }
+  return false;
+}
+
 export async function showProperties(entry) {
   let currentEntry = entry;
   const onRestore = async () => {
@@ -210,6 +254,10 @@ export async function showProperties(entry) {
     body: () => buildBody(currentEntry, { onRestore }),
   });
 
+  // Resolve the byte size for entries that don't carry it cheaply (static
+  // file:-backed bundles), then repaint the now-known Size row.
+  if (await resolveSize(currentEntry)) repaint(win, currentEntry, { onRestore });
+
   // Listing-mount entries (synthesized 'listing:' ids) don't change
   // underneath us — no need to subscribe.
   if (!entry.id || (typeof entry.id === "string" && entry.id.startsWith("listing:"))) {
@@ -217,10 +265,11 @@ export async function showProperties(entry) {
   }
 
   const unfollow = followById(entry.id, {
-    onChange: (fresh) => {
+    onChange: async (fresh) => {
       if (!fresh) return;
       currentEntry = fresh;
       repaint(win, fresh, { onRestore });
+      if (await resolveSize(fresh)) repaint(win, fresh, { onRestore });
     },
     onGone: () => closeWindow(win),
   });

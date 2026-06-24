@@ -519,11 +519,24 @@ async function boot() {
     const u32 = new Uint32Array(
       aligned.buffer.slice(aligned.byteOffset, aligned.byteOffset + aligned.byteLength),
     );
+    // connection.message() is ASYNC (Greenfield parses the wire in a promise), so
+    // a malformed message — e.g. a short fd array → "Not enough file descriptors in
+    // message object" — rejects ASYNCHRONOUSLY. The old sync try/catch only caught
+    // synchronous throws, so that rejection escaped as an UNHANDLED rejection and
+    // tripped the desktop's crash screen on an otherwise-recoverable guest message
+    // (a heavier GTK app like gtk3-widget-factory could take the whole desktop down
+    // mid-render). A single bad guest wayland message must not crash pc, so catch the
+    // promise too (mirrors Greenfield's own `connection.message(...).catch(...)`).
+    let result;
     try {
-      client.connection.message({ buffer: u32, fds: fds || [] });
+      result = client.connection.message({ buffer: u32, fds: fds || [] });
     } catch (e) {
-      console.error(`[wayland] feedFromGuest message() failed for client=${clientId}`, e);
+      console.error(`[wayland] feedFromGuest message() threw for client=${clientId}`, e);
+      return;
     }
+    result?.catch?.((e) =>
+      console.error(`[wayland] feedFromGuest message() rejected for client=${clientId}`, e),
+    );
   }
 
   // The guest closed a ctx vfd (its Wayland client exited — window ×, or the app

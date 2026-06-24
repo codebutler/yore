@@ -95,6 +95,14 @@
 //                 app that declares one under its "Applications" section
 //                 and renders the file; other apps can deep-link to it via
 //                 loadAppModule('help').then(m => m.show({ app: '<id>' })).
+//   packages    — list of disc-package ids (issue #288) this app needs,
+//                 each a string (required) or { id, optional } (a
+//                 selectable optional component). Lets the Setup wizard
+//                 offer an NSIS-style "Choose Components" page and the
+//                 Add/Remove control panel group discs under their app.
+//                 Read via appPackages(id); reverse lookup is
+//                 ownerOfPackage(pkgId). Apps still call ensureDisc /
+//                 installApp to actually install.
 
 // ── Lazy app windows ─────────────────────────────────────────────────
 import { manifest as surfManifest } from "./apps/surf/manifest.js";
@@ -134,6 +142,7 @@ import { manifest as linuxManifest } from "./apps/linux/manifest.js";
 import { manifest as serverManifest } from "./apps/server/manifest.js";
 import { manifest as glyphsManifest } from "./apps/glyphs/manifest.js";
 import { manifest as settingsScreensaverManifest } from "./apps/settings-screensaver/manifest.js";
+import { manifest as settingsPackagesManifest } from "./apps/settings-packages/manifest.js";
 import { manifest as settingsSharingManifest } from "./apps/settings-sharing/manifest.js";
 import { manifest as settingsNetworkManifest } from "./apps/settings-network/manifest.js";
 import { manifest as filerManifest } from "./apps/filer/manifest.js";
@@ -235,6 +244,7 @@ export const APPS = {
   server: serverManifest,
   glyphs: glyphsManifest,
   "settings-screensaver": settingsScreensaverManifest,
+  "settings-packages": settingsPackagesManifest,
   "settings-sharing": settingsSharingManifest,
   "settings-network": settingsNetworkManifest,
   filer: filerManifest,
@@ -1059,6 +1069,36 @@ export function appsByCategory(category) {
     });
   }
   return out;
+}
+
+// Disc packages (issue #288) an app declares via its `packages` manifest
+// field, normalized to { id, optional }. A bare string is a required
+// component; { id, optional:true } is a selectable optional one. Returns
+// [] for apps that declare none.
+/**
+ * @param {string} appId
+ * @returns {{ id: string, optional: boolean }[]}
+ */
+export function appPackages(appId) {
+  const list = APPS[appId]?.packages;
+  if (!Array.isArray(list)) return [];
+  return list.map((p) =>
+    typeof p === "string" ? { id: p, optional: false } : { id: p.id, optional: !!p.optional },
+  );
+}
+
+// Reverse lookup: which app declares `pkgId` in its manifest, or null if
+// no app claims it (e.g. the standalone 'sample' test package). Used by
+// the Add/Remove control panel to label each disc with its owning app.
+/** @param {string} pkgId @returns {string | null} */
+export function ownerOfPackage(pkgId) {
+  for (const [id, entry] of Object.entries(APPS)) {
+    if (!Array.isArray(entry.packages)) continue;
+    for (const p of entry.packages) {
+      if ((typeof p === "string" ? p : p.id) === pkgId) return id;
+    }
+  }
+  return null;
 }
 
 // Canonical VFS .app path for a registry id (e.g. 'notes' →

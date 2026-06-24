@@ -90,9 +90,10 @@ export function create() {
     let welcomed = false;
     let pkgTitle = "";
     return {
-      async begin({ title, totalBytes }) {
+      async begin({ title, totalBytes, isUpdate = false }) {
         const w = await ensureWindow();
         pkgTitle = title;
+        const verb = isUpdate ? "Update" : "Install";
         if (w?.setTitle) w.setTitle(`${title} Setup`);
         const controller = new AbortController();
 
@@ -101,7 +102,7 @@ export function create() {
           showPage("welcome");
           $(".nsis-welcome-title").textContent = `Welcome to the ${title} Setup`;
           $(".nsis-welcome-text").textContent =
-            `This will install ${title} on your computer.\n\n` +
+            `This will ${verb.toLowerCase()} ${title} on your computer.\n\n` +
             "Click Next to continue, or Cancel to exit Setup.";
           setFooter({
             back: { enabled: false },
@@ -122,8 +123,9 @@ export function create() {
         // Install (progress) page.
         showPage("progress");
         $(".setup").classList.remove("is-error");
-        $(".setup-heading").textContent = "Installing";
-        $(".setup-message").textContent = `Please wait while ${title} is installed…`;
+        $(".setup-heading").textContent = isUpdate ? "Updating" : "Installing";
+        $(".setup-message").textContent =
+          `Please wait while ${title} is ${isUpdate ? "updated" : "installed"}…`;
         const prog = $(".setup-progress");
         prog.hidden = false;
         prog.removeAttribute("value"); // indeterminate until the first chunk
@@ -181,11 +183,78 @@ export function create() {
         return awaitClick({ ".setup-update": "update", ".setup-keep": "keep" });
       },
 
-      async finish() {
+      // NSIS-style "Choose Components" page. Required components are checked
+      // and locked; optional ones are user-toggleable. Resolves to the list
+      // of checked pkgIds (null on Cancel). Sets the welcome latch so the
+      // per-component begin() calls go straight to the progress page.
+      async chooseComponents({ appTitle, components }) {
+        const w = await ensureWindow();
+        pkgTitle = appTitle;
+        if (w?.setTitle) w.setTitle(`${appTitle} Setup`);
+        showPage("components");
+        $(".setup").classList.remove("is-error");
+        $(".nsis-components-title").textContent = `Choose Components`;
+        $(".nsis-components-text").textContent = `Choose which features of ${appTitle} to install.`;
+        const list = $(".setup-components");
+        list.textContent = "";
+        for (const c of components) {
+          // current/optional installs are locked-on (uninstall lives in the
+          // control panel); required are always locked-on; the rest toggle.
+          const locked = !c.optional || c.state === "current";
+          const defaultOn = !c.optional || c.state !== "missing";
+          const note =
+            c.state === "current"
+              ? "Installed"
+              : c.state === "stale"
+                ? "Update available"
+                : c.totalBytes
+                  ? `${Math.round(c.totalBytes / 1e6)} MB`
+                  : "";
+          const row = document.createElement("label");
+          row.className = "nsis-component";
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.className = "nsis-component-check";
+          cb.dataset.pkg = c.pkgId;
+          cb.checked = defaultOn;
+          cb.disabled = locked;
+          const title = document.createElement("span");
+          title.className = "nsis-component-title";
+          title.textContent = c.title;
+          const meta = document.createElement("span");
+          meta.className = "nsis-component-note";
+          meta.textContent = note;
+          row.append(cb, title, meta);
+          list.appendChild(row);
+        }
+        setFooter({
+          back: { enabled: false },
+          next: { enabled: true },
+          cancel: { enabled: true },
+        });
+        const choice = await awaitClick({ ".setup-next": "next", ".setup-cancel": "cancel" });
+        if (choice === "cancel") {
+          hide();
+          return null;
+        }
+        welcomed = true; // skip the per-component Welcome page
+        return [...list.querySelectorAll(".nsis-component-check")]
+          .filter((cb) => /** @type {HTMLInputElement} */ (cb).checked)
+          .map((cb) => /** @type {HTMLInputElement} */ (cb).dataset.pkg);
+      },
+
+      // Close the wizard without a Finish page (used when a component
+      // selection required no actual download).
+      close() {
+        hide();
+      },
+
+      async finish({ isUpdate = false } = {}) {
         showPage("finish");
         $(".nsis-finish-title").textContent = `Completed the ${pkgTitle} Setup`;
         $(".nsis-finish-text").textContent =
-          `${pkgTitle} has been installed and mounted.\n\nClick Finish to close Setup.`;
+          `${pkgTitle} has been ${isUpdate ? "updated" : "installed"} and mounted.\n\n` +
+          "Click Finish to close Setup.";
         setFooter({ back: { enabled: false }, next: { enabled: true, label: "Finish" } });
         await awaitClick({ ".setup-next": "finish" });
         hide();

@@ -18,7 +18,7 @@ import { loadTemplate } from "../../template-loader.js";
 import { now } from "../../time.js";
 import { tooltip } from "../../tooltip.js";
 import { createVirtualList } from "../../components/virtual-list.js";
-import { ensureDisc } from "../../packages/install.js";
+import { ensureDisc, CancelError } from "../../packages/install.js";
 import { readBlob, stat as vfsStat } from "../../vfs/index.js";
 
 const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
@@ -305,6 +305,18 @@ export function create() {
       setup: wireUp,
     });
     showWindowGroup(win);
+    // Install the corpus disc on launch rather than deferring to the first
+    // click. Once it's mounted, re-render Home so the Article of the Day
+    // appears. A user cancel (CancelError) is expected — leave the splash as
+    // the offline "Contents" view; a later action retries via corpusBase().
+    corpusBase().then(
+      () => {
+        if (isVisible() && mode === "home") renderHome();
+      },
+      (err) => {
+        if (!(err instanceof CancelError)) console.error(err);
+      },
+    );
   }
   function hide() {
     const w = omniaWin();

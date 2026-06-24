@@ -1,0 +1,8 @@
+StorePath: /nix/store/gvhqavyjri1xsw87v9lnlkrm300dn34b-guest-clang-wasm32-21.1.8
+URL: nar/1gk9ddbc0mdj6xh8zmmsi1p3c142mgnfh9yfhvb6npin1p43113w.nar.zst
+Compression: zstd
+FileHash: sha256:1gk9ddbc0mdj6xh8zmmsi1p3c142mgnfh9yfhvb6npin1p43113w
+FileSize: 26878474
+NarHash: sha256:165y56vw22v07848nq18yr34qac6n68v41vyxsszz3036ijmbpgf
+NarSize: 100900656
+References: 

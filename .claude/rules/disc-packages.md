@@ -179,3 +179,24 @@ migrations (Omnia's corpus, heavy game/engine wasm) are separate PRs that each
 add a build script + registry entry + the `ensureDisc` call. "Setup" appears in
 the Start menu (Tools); launched directly (not via `ensureDisc`) it shows a
 benign idle state — a systemic "hidden app" menu filter is a possible follow-up.
+
+## `linux` — special case: cross-repo channel package
+
+`linux` is **NOT** built by `scripts/build-<pkg>-iso-package.mjs` + xorriso, and
+it does **NOT** have a static `registry.js` row. It is a **cross-repo channel**:
+
+- **Built in nix-wasm** (`nix build .#linux-image`), not in pc. The image bundles
+  the kernel (`vmlinux.wasm`), initramfs, and base wasm-system squashfs with a
+  `manifest.json` stamped with `minEngine` (from nix-wasm `runtime/abi.js`
+  `ENGINE_ABI`).
+- **Resolved at runtime** via `js/packages/linux-channel.js`
+  (`resolveLinuxChannel` fetches `packages/linux/latest.json` from R2). The
+  channel pointer is served `no-cache` so a republish is picked up without a pc
+  deploy.
+- **Republished** per the runbook in
+  `vendor/linux-wasm/SOURCE.md` § "Republish the guest (end-to-end runbook)":
+  build → upload under a new immutable `packages/linux/<v>/` → flip `latest.json`.
+  A normal guest update (kernel/userspace/squashfs change) needs NO pc code change.
+
+The generic xorriso flow ("Adding a new package" above) still applies to
+`sample`, `omnia`, `omnia-images`, and any future standard disc package.

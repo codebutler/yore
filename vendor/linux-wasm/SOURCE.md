@@ -10,47 +10,61 @@ build outputs**: pc loads them as-is and never builds them itself.
 Everything here is produced by the **[`nix-wasm`](https://github.com/codebutler/nix-wasm)**
 repo, which builds the entire `wasm32-linux-musl` NOMMU guest — kernel,
 userspace, toolchain, and `nix.wasm` — **entirely through Nix derivations**
-(no hand-rolled build scripts). To regenerate an artifact, build it there and
-copy the output into this directory; pc carries no build harness of its own.
+(no hand-rolled build scripts). pc carries no build harness of its own.
 
-| nix-wasm target | produces | vendored here as |
+The guest is delivered to pc as a **versioned `linux` channel image on R2**
+(see [Republish the guest](#republish-the-guest-end-to-end-runbook) below).
+Only the JS engine (`runtime/`) is vendored in git.
+
+| nix-wasm target | produces | delivered as |
 |---|---|---|
-| `nix build .#kernel` | the kernel | `vmlinux.wasm` |
-| `nix build .#wasm-initramfs` | musl + BusyBox + init | `initramfs.cpio.gz` |
-| `nix build .#wasm-base-squashfs` | the base wasm-system closure (userspace: busybox/init/getty/GTK/fonts/**nix + ash**) as one zstd **squashfs** image | `base.squashfs` — **NOT vendored**, hosted on R2 (see below) |
-| `nix build .#wasm-binary-cache` | the compiler toolchain (`clang`, `wasm-ld`, `cc`, `c++`, `make`) as a standard Nix binary cache | `nix-cache/` |
+| `nix build .#linux-image` | the versioned channel image (kernel + initramfs + squashfs bundled) | `packages/linux/<v>/linux.iso` on R2 — fetched at runtime via `js/packages/linux-channel.js` |
+| `nix build .#wasm-binary-cache` | the compiler toolchain (`clang`, `wasm-ld`, `cc`, `c++`, `make`) as a standard Nix binary cache | `packages/linux/<v>/nix-cache/` on R2 — served over 9P for in-guest `nix-env -iA <pkg>` |
+| `runtime/` engine JS | the JS host (kernel orchestrator, 9P server, virtio devices, Nix store/cache wiring) | **vendored in git** under `vendor/linux-wasm/runtime/` via `runtime/sync-to-pc.sh` |
 
-The base `/nix` is now served as a **squashfs image** the guest mounts read-only
-off a **virtio-blk** device (the NixOS-live-ISO model), replacing the old
-`store.json` + `store-content/` manifest (nix-wasm #43). The **compiler toolchain
-is no longer in the base image** — it's published as the `nix-cache/` binary cache
-and **installed on demand in-guest** with `nix-env -iA guest-clang-wasm32 guest-cc` (substitution,
-exactly as real Nix does). `nix build .#{nix-wasm,guest-clang,guest-cc,guest-cxx,cc-sysroot,make-wasm}`
-still build the individual pieces for inspection.
-
-The **base.squashfs (~53 MB) is hosted on R2, not vendored in git**: the Linux app
-downloads it once via the disc-package installer (`ensurePackageBytes("linux-base")`
-→ Setup wizard + sha256 verify + version/update + offline persistence) and feeds
-the raw bytes to the guest's virtio-blk device. It is **not** mounted as a pc
-`/Discs` volume — Linux mounts the squashfs itself. See `js/packages/registry.js`
-(the `linux-base` entry) and `js/linux/kernel-service.js`.
+The individual build pieces (`nix build .#{kernel,wasm-initramfs,wasm-base-squashfs,
+wasm-binary-cache,nix-wasm,guest-clang,guest-cc,guest-cxx,cc-sysroot,make-wasm}`)
+are still available for inspection and local dev in nix-wasm.
 
 > The earlier in-tree build path (a `build.sh` driving a patched LLVM-18 from
 > joelseverin's forks, with kernel/musl/BusyBox patches under `patches/`, plus
 > the `linux-wasm-{toolchain,kernel,userspace,cbcpp,clang}` CI workflows that
 > rebuilt-and-committed artifacts) was **removed** once `nix-wasm` took over the
 > build. The patch sources now live in `nix-wasm/patches/{kernel,musl,busybox,llvm}/`
-> (rebased to LLVM-21); their effects are baked into the vendored binaries.
+> (rebased to LLVM-21); their effects are baked into the channel image.
 
 ## Artifacts pc loads
 
-| File | What |
+| File/source | What |
 |---|---|
-| `vmlinux.wasm` | the kernel (Linux 7.0 wasm arch port, `039e5f3e`) with the `trans_cb` 9P transport built in |
-| `initramfs.cpio.gz` | musl + BusyBox userspace + init |
-| `base.squashfs` | **(not vendored — R2)** the base wasm-system store as a zstd squashfs; the guest mounts it read-only off virtio-blk as the `/nix` overlay lowerdir. Downloaded on demand via the disc-package installer. |
-| `nix-cache/` | the compiler-toolchain Nix binary cache (`nix-cache-info` + `*.narinfo` + `nar/` + `pkgs.nix`), served over 9P at `/nix-cache` for in-guest `nix-env -iA <pkg>` substitution (real package names, e.g. guest-clang-wasm32/guest-cc/make-wasm32) |
-| `runtime/index.js` (entry) | the full JS engine synced from nix-wasm's `runtime/` package. Entry exports `bootNixSystem` / `bootLinux` / `makeConsoleSession` / `createNixStore` / `createNixCacheExport` / `MemVfs`. Sub-modules: `boot.js`, `session.js`, `nix-cache.js`, `make-worker.js`, `kernel-host.js` (main-thread orchestrator), `kernel-worker.js` (per-task Web Worker), `virtio/` (device models incl. `blk-device.js` for the squashfs), and `ninep/` (9P server). pc no longer owns this JS — it is entirely upstream from nix-wasm. |
+| `packages/linux/<v>/linux.iso` (R2, runtime fetch) | the versioned channel image: kernel (`vmlinux.wasm`) + initramfs (`initramfs.cpio.gz`) + base wasm-system squashfs (`base.squashfs`) bundled with a `manifest.json`. Resolved via `js/packages/linux-channel.js` (`resolveLinuxChannel` fetches `packages/linux/latest.json`). |
+| `packages/linux/<v>/nix-cache/` (R2, 9P-served) | the compiler-toolchain Nix binary cache (`nix-cache-info` + `*.narinfo` + `nar/` + `pkgs.nix`), served over 9P at `/nix-cache` for in-guest `nix-env -iA <pkg>` substitution (e.g. guest-clang-wasm32/guest-cc/make-wasm32). |
+| `runtime/index.js` (vendored in git) | the full JS engine synced from nix-wasm's `runtime/` package. Entry exports `bootNixSystem` / `bootLinux` / `makeConsoleSession` / `createNixStore` / `createNixCacheExport` / `MemVfs`. Sub-modules: `boot.js`, `session.js`, `nix-cache.js`, `make-worker.js`, `kernel-host.js` (main-thread orchestrator), `kernel-worker.js` (per-task Web Worker), `virtio/` (device models incl. `blk-device.js` for the squashfs), and `ninep/` (9P server). pc no longer owns this JS — it is entirely upstream from nix-wasm. |
+
+## Republish the guest (end-to-end runbook)
+
+A guest change reaches the live site WITHOUT a pc deploy — it republishes the
+`linux` channel on R2:
+
+1. **Build** (nix-wasm): `nix build .#linux-image` and `nix build .#wasm-binary-cache`.
+2. **Upload** under a NEW immutable version `<v>` (bump from the current
+   `latest.json`): `packages/linux/<v>/linux.iso` and the `nix-cache/` tree
+   (`wrangler r2 object put … --remote`).
+3. **Flip** the pointer: overwrite `packages/linux/latest.json` with the new
+   `version`, image `url`/`bytes`/`sha256`, `nixCacheBaseUrl`, and `minEngine`
+   (from `runtime/abi.js` `ENGINE_ABI`). Served `no-cache`, so clients pick it up
+   immediately; installed clients see the Setup "Update" prompt on next open.
+4. **Bump `ENGINE_ABI`** (nix-wasm `runtime/abi.js`) ONLY when
+   the change is an incompatible engine↔guest ABI break — then the engine JS must
+   also be synced (`runtime/sync-to-pc.sh`) and pc deployed, because `minEngine`
+   will exceed older cached engines (which now show "reload pc").
+
+No pc code change is needed for a normal guest republish (steps 1–3).
+
+**Which artifact carries a guest change?** The inittab and guest `/etc` live in
+`base.squashfs` (via `userspace/init.nix → toplevel.nix → base-squashfs.nix`),
+NOT the initramfs — so an `init.nix` change republishes through `.#linux-image`'s
+squashfs member.
 
 ## Provenance — upstream pins (tracked in `nix-wasm`)
 

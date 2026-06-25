@@ -22,7 +22,7 @@ const styleSheet = importCss(import.meta.url, "./style.css");
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { stat, write, readBlob } from "../../vfs/index.js";
+import { write, readBlob } from "../../vfs/index.js";
 import { readVfsTree, ensureVfsDir, createVfsMirror } from "../../wasm-fs/index.js";
 import { alertDialog } from "../../dialog.js";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
@@ -93,9 +93,13 @@ export function create() {
   }
 
   // First launch ever: create /Home/TIC-80 and copy the bundled carts in.
-  // An existing folder is left exactly as the user keeps it.
+  // A folder that already HAS carts is left exactly as the user keeps it.
+  // (Gate on actual contents, not stat: stat resolves truthy for a
+  // not-yet-created /Home/TIC-80, which would skip the seed forever — the
+  // bundled carts never appeared on first launch.)
   async function ensureTicDir() {
-    if (await stat(TIC_DIR).catch(() => null)) return;
+    const existing = await readVfsTree(TIC_DIR).catch(() => []);
+    if (existing.length) return;
     await ensureVfsDir(TIC_DIR);
     for (const name of BUNDLED_CARTS) {
       try {

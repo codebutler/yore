@@ -1,0 +1,28 @@
+js/apps/tic80/index.js
+  s_b859bf901ad836::t_f6e36130b9fdca 96-99,101-102
+  s_b859bf901ad836::t_bd4f71d2fe2c17 25
+js/apps/tic80/engine.js
+  s_b859bf901ad836::t_944c5c1b1eb8bf 24-25
+  s_b859bf901ad836::t_b9fb1b2c3518ed 203-207,210-221
+  s_b859bf901ad836::t_d94c317b8daed2 67-69
+  s_b859bf901ad836::t_a50996638b235f 1,3-18,21-22,29-30,37-38,46-66,70,72,75-98,100-105,107,109-113,115,117-131,134-180,183,185-202,223-248,251
+js/apps/tic80/tic80-worker.js
+  s_b859bf901ad836::t_9342413009828e 140,142-155
+  s_b859bf901ad836::t_ac153cbfe4d6e6 1-22,24-139,141,156-177,179-188,190-193,198,200-207,209-213,217-227,229,231-246,248-258,260-265,267,270-273,275-276,279-297,300,302-303,305-312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "b8d849512b35e53dd33810291822a85b483e3049",
+  "prompts": {},
+  "sessions": {
+    "s_b859bf901ad836": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e610330-6ea2-42d9-b86f-3689ad1929c3",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

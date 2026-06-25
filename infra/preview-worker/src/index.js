@@ -112,8 +112,12 @@ export default {
       const key = `packages/${segs.slice(1).join("/")}`;
       const obj = await env.PREVIEWS.get(key);
       if (!obj) return withHeaders(`Not found: ${key}\n`, { status: 404 }, "x.txt");
+      // The channel pointer (packages/<id>/latest.json) is MUTABLE — overwritten
+      // on every republish — so it must not be cached; the versioned .iso / nar
+      // objects under it stay immutable. (#315)
+      const isPointer = key.endsWith("/latest.json");
       return withHeaders(obj.body, { status: 200 }, key, {
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": isPointer ? "no-cache" : "public, max-age=31536000, immutable",
         "Access-Control-Allow-Origin": "*",
         ETag: obj.httpEtag,
       });

@@ -11,7 +11,15 @@ while DOOM runs is ~20ms.
 
 <table>
 <tr>
-<td><strong>Gameplay (off-thread)</strong><br><img src="./doom-offthread-gameplay.png" width="380" alt="DOOM gameplay rendering off the main thread"></td>
+<td><strong>Title screen (off-thread, audio on)</strong><br><img src="./doom-offthread-title-audio.png" width="380" alt="DOOM title screen rendering off the main thread with audio"></td>
+<td><strong>Gameplay</strong><br><img src="./doom-offthread-gameplay.png" width="380" alt="DOOM gameplay rendering off the main thread"></td>
+</tr>
+<tr>
 <td><strong>After open→quit→reopen</strong><br><img src="./doom-offthread-relaunch.png" width="380" alt="DOOM rendering after relaunch"></td>
+<td></td>
 </tr>
 </table>
+
+Audio (SFX + OPL music) works off-thread via a one-line SDL2 port fix (the
+sample-rate read was a plain `EM_ASM_INT` running on the pthread → hung
+`I_InitSound`; now `MAIN_THREAD_EM_ASM_INT`).

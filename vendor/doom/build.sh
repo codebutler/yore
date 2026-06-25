@@ -98,6 +98,27 @@ cp "$WAD_SRC" "$BUILD_DIR/src/doom1.wad"
 # that our doomtype.h patch (typedef int boolean) prevents the
 # alignment fault that originally drove us to disable SAFE_HEAP.
 
+# ── Step 2c: patch the emscripten SDL2 port for off-thread audio ────────
+# SDL2's emscripten audio reads the AudioContext sample rate with a plain
+# EM_ASM_INT, which under -sPROXY_TO_PTHREAD runs on the worker pthread (no
+# AudioContext there) and hangs I_InitSound. Make it MAIN_THREAD_EM_ASM_INT.
+# The port source lives in the emscripten cache (needs $EM_CACHE set — see the
+# writable-cache note in SOURCE.md), not the doom-wasm tree, so we patch it here
+# and delete the built lib to force a rebuild from the patched source.
+SDL_AUDIO_SRC=$(ls "${EM_CACHE:-/nonexistent}"/ports/sdl2/*/src/audio/emscripten/SDL_emscriptenaudio.c 2>/dev/null | head -n1 || true)
+if [[ -n "$SDL_AUDIO_SRC" ]]; then
+  if grep -q "this->spec.freq = EM_ASM_INT" "$SDL_AUDIO_SRC"; then
+    log "patching emscripten SDL2 port for off-thread audio"
+    ( cd "$(dirname "$SDL_AUDIO_SRC")/../../.." && git apply "$VENDOR_DIR/sdl2-audio-pthread.patch" 2>/dev/null ) \
+      || sed -i 's/this->spec.freq = EM_ASM_INT(/this->spec.freq = MAIN_THREAD_EM_ASM_INT(/' "$SDL_AUDIO_SRC"
+    rm -f "$EM_CACHE"/sysroot/lib/wasm32-emscripten/libSDL2-mt.a "$EM_CACHE"/sysroot/lib/wasm32-emscripten/libSDL2.a
+  else
+    log "emscripten SDL2 audio port already patched"
+  fi
+else
+  log "WARNING: emscripten SDL2 port source not found (\$EM_CACHE unset?) — off-thread audio will hang. See SOURCE.md."
+fi
+
 # ── Step 3: build ───────────────────────────────────────────────────────
 log "running upstream build (this can take a couple of minutes the first time)"
 ( cd "$BUILD_DIR" && ./scripts/clean.sh 2>/dev/null || true )

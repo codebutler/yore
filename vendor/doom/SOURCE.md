@@ -31,6 +31,13 @@ Applied to the doom-wasm source tree before building:
 - **`src/doomtype.h`** — `typedef int boolean` (the enum form triggers an
   alignment fault under pthreads/SharedArrayBuffer + SAFE_HEAP).
 
+Plus a patch to the **emscripten SDL2 port** (not the doom-wasm tree;
+`vendor/doom/sdl2-audio-pthread.patch`, applied by build.sh): SDL2's
+`EMSCRIPTENAUDIO_OpenDevice` reads the AudioContext sample rate with a plain
+`EM_ASM_INT` that runs on the worker pthread (no AudioContext there) and hangs
+`I_InitSound`; made `MAIN_THREAD_EM_ASM_INT` like the rest of the audio path. So
+**audio works** (SFX + OPL music, proxied to the main-thread AudioContext).
+
 ## Why the codemods (vendor/doom/patch-offthread-glue.mjs)
 
 `build.sh` runs this on `doom.js` after emcc. Under MODULARIZE the glue
@@ -48,8 +55,7 @@ old main-thread build applied at runtime have to be baked in:
 
 ## Runtime notes
 
-- The app runs DOOM with `-nosound` (SDL audio EM_ASM needs a main-thread
-  `Module.SDL2`); off-thread audio is a follow-up.
+- Audio (SFX + OPL music) works via the SDL2 port patch above — no `-nosound`.
 - The canvas id must be `"canvas"` (app template) so the offscreen/GL/selector
   paths align.
 

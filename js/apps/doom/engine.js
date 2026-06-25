@@ -60,12 +60,14 @@ const IWAD_NAMES = new Set([
 //                       640×480 4:3). Without this, chocolate-doom asks
 //                       SDL to pick a window size from detected screen
 //                       dimensions; in wasm that returns junk.
-// -nosound (not just -nomusic): the engine runs main() on a worker pthread
-// (PROXY_TO_PTHREAD — see the doom.wasm build), and SDL2's emscripten audio
-// backend creates its AudioContext via EM_ASM against Module.SDL2, which only
-// exists on the main thread — so I_InitSound crashes the pthread. -nosound
-// skips audio init entirely. Off-thread audio is a documented follow-up.
-const BASE_ARGS = ["-window", "-nogui", "-nosound", "-2"];
+// Audio (SFX + OPL music) works off-thread: the engine runs main() on a worker
+// pthread (PROXY_TO_PTHREAD), and SDL2's emscripten audio backend creates its
+// AudioContext via MAIN_THREAD_EM_ASM — proxied to the main thread (workers
+// have no AudioContext). That required a one-line SDL2 port fix: the
+// sample-rate read was a plain EM_ASM_INT that ran on the pthread (where
+// Module.SDL2.audioContext is undefined) and hung I_InitSound; it's now
+// MAIN_THREAD_EM_ASM_INT like the rest. See vendor/doom/sdl2-audio-pthread.patch.
+const BASE_ARGS = ["-window", "-nogui", "-2"];
 
 let engineHandle = null; // resolved after first bootEngine()
 let bootPromise = null; // in-flight boot, dedup'd across callers

@@ -1,0 +1,51 @@
+diff --git a/configure.ac b/configure.ac
+index ae1320b..ff542d5 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -115,7 +115,7 @@ AS_IF([test "x$with_libpng" != xno], [
+ 
+ # TODO: We currently link everything against libraries that don't need it.
+ # Use the specific library CFLAGS/LIBS variables instead of setting them here.
+-EMFLAGS="-gsource-map -s INVOKE_RUN=1 -s USE_SDL=2 -s USE_SDL_MIXER=2 -s LEGACY_GL_EMULATION=0 -s USE_SDL_NET=2 -s ASSERTIONS=0 -s WASM=1 -s ALLOW_MEMORY_GROWTH=0 -s FORCE_FILESYSTEM=1 -s EXTRA_EXPORTED_RUNTIME_METHODS=[['FS','ccall']] -s SAFE_HEAP=1 -s EXIT_RUNTIME=1 -s STACK_OVERFLOW_CHECK=1 -s PROXY_POSIX_SOCKETS=0 -s USE_PTHREADS=0 -s PROXY_TO_PTHREAD=0 -s TOTAL_MEMORY=64MB -s ERROR_ON_UNDEFINED_SYMBOLS=0 -s ASYNCIFY -O3 --source-map-base /"
++EMFLAGS="-gsource-map -s INVOKE_RUN=1 -s USE_SDL=2 -s USE_SDL_MIXER=2 -s LEGACY_GL_EMULATION=0 -s USE_SDL_NET=2 -s ASSERTIONS=0 -s WASM=1 -s ALLOW_MEMORY_GROWTH=0 -s FORCE_FILESYSTEM=1 -s EXTRA_EXPORTED_RUNTIME_METHODS=[['FS','ccall','PThread']] -s SAFE_HEAP=0 -s EXIT_RUNTIME=1 -s STACK_OVERFLOW_CHECK=1 -s PROXY_POSIX_SOCKETS=0 -s USE_PTHREADS=1 -s PROXY_TO_PTHREAD=1 -s PTHREAD_POOL_SIZE=4 -s MODULARIZE=1 -s EXPORT_NAME=createDoomModule --shell-file ../emshell.html -s TOTAL_MEMORY=64MB -s ERROR_ON_UNDEFINED_SYMBOLS=0 -s ASYNCIFY -O3 --source-map-base /"
+ 
+ CFLAGS="$CFLAGS $SDL_CFLAGS ${SAMPLERATE_CFLAGS:-} ${PNG_CFLAGS:-} $EMFLAGS"
+ LDFLAGS="$LDFLAGS $SDL_LIBS ${SAMPLERATE_LIBS:-} ${PNG_LIBS:-} $EMFLAGS -lwebsocket.js"
+diff --git a/src/doomtype.h b/src/doomtype.h
+index 9947a07..9f8df54 100644
+--- a/src/doomtype.h
++++ b/src/doomtype.h
+@@ -108,11 +108,15 @@ typedef bool boolean;
+ 
+ #else
+ 
+-typedef enum 
+-{
+-    false, 
+-    true
+-} boolean;
++// Off-thread (pthread/SharedArrayBuffer) build: a plain enum boolean triggers
++// an alignment fault under SAFE_HEAP. typedef int boolean (the pc patch).
++typedef int boolean;
++#ifndef false
++#define false 0
++#endif
++#ifndef true
++#define true 1
++#endif
+ 
+ #endif
+ 
+diff --git a/src/i_video.c b/src/i_video.c
+index 919d63c..c72466b 100644
+--- a/src/i_video.c
++++ b/src/i_video.c
+@@ -143,7 +143,7 @@ int vga_porch_flash = false;
+ // Force software rendering, for systems which lack effective hardware
+ // acceleration
+ 
+-int force_software_renderer = false;
++int force_software_renderer = true; // off-thread build: SDL accelerated renderer uses EGL which proxies to main (canvas is on the pthread); software renderer blits 2D on the pthread-owned offscreen
+ 
+ // Time to wait for the screen to settle on startup before starting the
+ // game (ms)

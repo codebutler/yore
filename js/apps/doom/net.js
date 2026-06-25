@@ -6,6 +6,13 @@
 //   1. Install a `globalThis.WebSocket` polyfill BEFORE bootEngine loads
 //      doom.js. emscripten_websocket_new() ultimately calls
 //      `new WebSocket(url, protocols)` from JS; our shim catches that.
+//      Off-thread note (#280): the engine runs on a worker pthread now,
+//      but emscripten's websocket library already proxies
+//      _emscripten_websocket_new / _send_binary to the MAIN thread (and
+//      routes callbacks back to the calling thread), so `new WebSocket`
+//      runs on main where this polyfill lives — no extra plumbing needed.
+//      (Trystero/WebRTC can't run in the sandbox, so this path is verified
+//      on the PR preview deploy, not in headless tests.)
 //   2. Per match, one peer is elected "router" (lowest pubkey wins).
 //      The router maintains a `UID → Trystero peerId` table and does
 //      the dispatch doom-workers would normally do.

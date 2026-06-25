@@ -1,0 +1,23 @@
+Off-thread DOOM audio fix for the emscripten SDL2 port (issue #280).
+
+SDL2's emscripten audio backend creates its AudioContext via MAIN_THREAD_EM_ASM
+(proxied to the main thread — workers have no AudioContext). But the
+sample-rate read in EMSCRIPTENAUDIO_OpenDevice is a plain EM_ASM_INT, so under
+-sPROXY_TO_PTHREAD it runs on the worker pthread, where Module.SDL2.audioContext
+is undefined → it corrupts spec.freq and hangs I_InitSound. Make it
+MAIN_THREAD_EM_ASM_INT like every other audio EM_ASM in this file.
+
+Applied to the emscripten SDL2 port source (NOT the doom-wasm tree) before
+building — see vendor/doom/build.sh and SOURCE.md.
+
+--- a/src/audio/emscripten/SDL_emscriptenaudio.c
++++ b/src/audio/emscripten/SDL_emscriptenaudio.c
+@@ -264,7 +264,7 @@
+     this->hidden = (struct SDL_PrivateAudioData *)0x1;
+
+     /* limit to native freq */
+-    this->spec.freq = EM_ASM_INT({
++    this->spec.freq = MAIN_THREAD_EM_ASM_INT({
+       var SDL2 = Module['SDL2'];
+       return SDL2.audioContext.sampleRate;
+     });

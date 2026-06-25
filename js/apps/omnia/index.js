@@ -277,6 +277,12 @@ export function create() {
       hint: "CIA World Factbook — browse country profiles.",
       dir: "nations",
     }),
+    makeBucketedSection({
+      key: "anatomy",
+      label: "Human Body",
+      hint: "Gray's Anatomy of the Human Body (1918) — browse anatomical sections.",
+      dir: "anatomy",
+    }),
   ];
   const byKey = new Map(SECTIONS.map((s) => [s.key, s]));
 

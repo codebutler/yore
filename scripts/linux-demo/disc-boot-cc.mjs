@@ -153,7 +153,6 @@ await page.evaluate(async () => {
   window.__cc = {
     out,
     send: (cmd) => session.write(cmd + "\n"),
-    seen: (marker) => out.text.includes(marker),
   };
 });
 
@@ -187,19 +186,25 @@ const readOut = () => page.evaluate(() => window.__cc.out.text);
 // and is dropped.
 await page.evaluate(() => window.__cc.send(""));
 {
+  let prompted = false;
   const d = Date.now() + 30000;
   while (Date.now() < d) {
-    if (await page.evaluate(() => window.__cc.out.text.includes("# "))) break;
+    if (await page.evaluate(() => window.__cc.out.text.includes("# "))) { prompted = true; break; }
     await new Promise((r) => setTimeout(r, 500));
+  }
+  if (!prompted) {
+    console.log("[disc-boot-cc] FAIL — shell prompt never appeared after boot");
+    console.log((await readOut()).slice(-600));
+    await finish(1);
   }
 }
 console.log("[disc-boot-cc] shell prompt ready");
 
-// Use printf-based sentinels (printf "VARNAME=%d\n" $?) so the marker only
-// appears in the actual command output, not in the shell's command echo.
-// "echo VARNAME=$?" would make the echoed command text itself contain "VARNAME="
-// and match prematurely — printf avoids this because the echo shows
-// `printf "VARNAME=%d\n" $?` which never contains "VARNAME=".
+// Use printf-based sentinels (printf "VARNAME=%d\n" $?) emitted on their own
+// output line. runGuest skips past the echoed command line (everything up to
+// the first \n in new output) before scanning for the sentinel marker — that
+// skip is what prevents the echoed command from matching the sentinel, even
+// though the echo of e.g. `printf "CCWHICH=%d\n" $?` does contain "CCWHICH=".
 try {
   // 1. cc must NOT be pre-baked in the squashfs — it's installed on demand.
   await runGuest('which cc; printf "CCWHICH=%d\\n" $?', "CCWHICH=", 20000);

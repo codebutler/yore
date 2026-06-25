@@ -52,6 +52,22 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(transpileAndServe(req, url.pathname));
     return;
   }
+  // The vendored linux-wasm ENGINE modules are the one exception to the
+  // revalidate-everything rule. They are stable per deploy, and the kernel
+  // spawns a fresh module Worker per guest task — each re-importing the same
+  // ~11 modules (ring.js / blk-device.js / host-call.js / wl-device.js / …) —
+  // so a single Linux boot fetches them ~1175× (≈105 task spawns). Forcing a
+  // conditional revalidation on every one makes boot speed hostage to per-
+  // request latency: fine on the gh-pages CDN (~6 s) but ~6× slower through the
+  // PR-preview Worker (~32 s). Letting the HTTP cache serve the repeats
+  // (default cache mode → respects the server max-age: 300 s preview / 600 s
+  // live) collapses ~1175 round-trips to ~11/boot. Staleness window is bounded
+  // by that max-age and self-heals on the next reload; an engine↔guest ABI
+  // mismatch is independently caught by the linux channel's minEngine guard.
+  if (url.pathname.includes("/vendor/linux-wasm/runtime/")) {
+    event.respondWith(fetch(req));
+    return;
+  }
   event.respondWith(fetch(req, { cache: "no-cache" }));
 });
 

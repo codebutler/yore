@@ -36,6 +36,10 @@ scripts/linux-demo/spike-symlink/
 # Omnia: raw Wikisource dump (3.37GB) — provenance kept as URL+derived JSON, not the blob
 data/omnia/_sources/enwikisource-pages-articles.xml.bz2
 
+# Omnia: CIA World Factbook tree fetched at build time by fetch-factbook.mjs
+# (github.com/factbook/factbook.json) — ~260 files, no longer committed.
+data/omnia/_sources/factbook/
+
 data/omnia/_dist/
 
 # disc-boot-cc e2e: staged squashfs (downloaded once from R2, ~53 MB).

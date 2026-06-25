@@ -4,8 +4,8 @@
 # from R2 (the app installs it via ensureDisc("omnia")). This job rebuilds
 # that .iso from source and publishes it:
 #   1. re-ingest every section (the encyclopedia from a fresh enwikisource
-#      dump; dictionary/thesaurus/quotations/nations from the committed
-#      data/omnia/_sources/ snapshots),
+#      dump; the World Factbook tree fetched from github.com/factbook; the rest
+#      from the committed data/omnia/_sources/ snapshots),
 #   2. pack the sharded JSON into data/omnia/_dist/omnia.iso (deterministic),
 #   3. upload it to R2 at packages/omnia/<version>.iso, and
 #   4. write the new bytes + sha256 (+ version) back into
@@ -61,6 +61,7 @@ jobs:
           bun scripts/omnia/ingest-webster.mjs
           bun scripts/omnia/ingest-roget.mjs
           bun scripts/omnia/ingest-bartlett.mjs
+          bun scripts/omnia/fetch-factbook.mjs   # download the factbook.json tree
           bun scripts/omnia/ingest-factbook.mjs
           bun scripts/omnia/ingest-gray.mjs
 

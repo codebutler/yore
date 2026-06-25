@@ -1,8 +1,9 @@
 // Offline ingest: CIA World Factbook → vendored JSON ("World Nations").
 //
 // Source: github.com/factbook/factbook.json (CC0; a structured mirror of the
-// public-domain US-Gov World Factbook). Vendored under
-// data/omnia/_sources/factbook/. Each country becomes one profile article:
+// public-domain US-Gov World Factbook). Fetched at build time by
+// fetch-factbook.mjs into data/omnia/_sources/factbook/ (gitignored — not
+// committed). Each country becomes one profile article:
 // title = conventional short name, body = the Factbook sections (Geography,
 // Government, Economy, …) flattened to readable prose. Same sharded shape as
 // the other Omnia sections, so it rides the generic bucketed section + A–Z
@@ -20,7 +21,7 @@ const OUT = "data/omnia/nations";
 mkdirSync(OUT, { recursive: true });
 
 if (!existsSync(SRC)) {
-  console.error(`no ${SRC} — vendor the factbook.json tree there first`);
+  console.error(`no ${SRC} — run scripts/omnia/fetch-factbook.mjs first`);
   process.exit(1);
 }
 

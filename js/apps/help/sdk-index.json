@@ -2124,6 +2124,27 @@
       ]
     },
     {
+      "id": "js/omnia",
+      "label": "js/omnia",
+      "modules": [
+        {
+          "path": "js/omnia/fts.js",
+          "title": "fts",
+          "blurb": "Omnia full-text search — the shared, pure tokenizer + ranking primitives behind the encyclopedia's \"Full text\" mode (…",
+          "exports": [
+            "STOPWORDS",
+            "MIN_TOKEN_LEN",
+            "MAX_TOKEN_LEN",
+            "tokenize",
+            "queryTerms",
+            "shardKey",
+            "shardsForTerms",
+            "rankDocs"
+          ]
+        }
+      ]
+    },
+    {
       "id": "js/packages",
       "label": "js/packages",
       "modules": [

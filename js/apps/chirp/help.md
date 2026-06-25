@@ -29,3 +29,13 @@ others are sharing across the network.
 Chirp is peer-to-peer, so it pulls posts from peers who are connected at
 the same time as you. The status line at the bottom shows whether you're
 online or offline.
+
+## Being a relay
+
+Because a post is only reachable while its author (or someone who cached
+it) is online, Chirp lets you volunteer as a **relay**. Turn on **Be a
+relay** in the **Relay** tab and, while your computer stays online, Chirp
+aggregates and re-serves everyone's posts — so people can catch up on a
+person's posts even when that person is offline. Every post is signed, so
+a relay can store and re-serve content but can never forge or alter it.
+The tab shows how many events, authors, and images your relay is holding.

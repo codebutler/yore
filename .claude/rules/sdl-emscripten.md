@@ -190,3 +190,107 @@ is a window property, shared by ALL emscripten apps. Consequences:
 - Headless Playwright boots these engines fine (`--no-sandbox`); drive
   via the app registry and screenshot the canvas. WebGL warnings about
   `GL_CLOSE_PATH_NV` / ReadPixels stalls are noise.
+
+## Off-thread (worker) model — running the engine on a pthread (#280)
+
+Move the engine's game loop OFF the main thread so a busy guest never
+janks the desktop. The reference implementation is **DOOM**
+(`js/apps/doom/`, `vendor/doom/`); **ScummVM gets the identical recipe**.
+This is the hard-won contract — read it before porting a second engine.
+
+### The architecture (and the wall it avoids)
+
+Build with emscripten `-sPROXY_TO_PTHREAD`: `main()` (the game loop)
+runs on a worker pthread; the main thread only handles proxied DOM/GL.
+The trap is **rendering**:
+
+- SDL2's *accelerated* (WebGL) renderer creates its GL context via EGL,
+  and emscripten's `_eglCreateContext` is **hardcoded to proxy to the
+  main thread** when called from a pthread — it can't use an
+  OffscreenCanvas. If you DO transfer the canvas (OffscreenCanvas), the
+  proxied `getContext` then runs on the main thread where the canvas was
+  transferred away → `getContext on a canvas that has transferred its
+  control to offscreen`.
+- So **force SDL's *software* renderer + do NOT transfer the canvas**
+  (no `OFFSCREENCANVAS_SUPPORT`). The software renderer blits via a 2D
+  `putImageData` EM_ASM proxied to the main thread, where the
+  (untransferred) canvas is valid; it reads the framebuffer from the
+  **shared (SAB) wasm heap** the pthread wrote. Net result: game sim on
+  the pthread, a cheap blit on main (~20ms worst rAF gap for DOOM).
+- Without offscreen the *accelerated* renderer can't make a GL context
+  on the pthread (`GLctx undefined → createShader`), which is why
+  software rendering is mandatory, not optional.
+
+### Build with -sMODULARIZE (required for relaunch)
+
+The classic-script glue puts everything on `window` (HEAP, `Module`,
+`SDL2`, `class HandleAllocator`). Re-evaluating it for a second launch
+**collides with the first instance's still-terminating pthread workers
+→ black screen + BSOD**. Build with `-sMODULARIZE=1
+-sEXPORT_NAME=createEngineModule` (needs a throwaway `--shell-file`
+since the build emits `.html`) so each launch is an isolated factory
+call. App side: load the factory script once, `await
+createEngineModule(moduleConfig)` per launch; teardown is per-instance
+(export `PThread` and call `m.PThread.terminateAllThreads()` on quit —
+otherwise the old game keeps simulating on its worker).
+
+### Source patches (engine tree; capture as a .patch)
+
+- `configure.ac` / build flags: `USE_PTHREADS=1 PROXY_TO_PTHREAD=1
+  PTHREAD_POOL_SIZE=4 MODULARIZE=1 SAFE_HEAP=0`, export `PThread`.
+- Force the software renderer (DOOM: `force_software_renderer = true`
+  default in `i_video.c` — it's a chocolate-doom *extra* config var, so
+  a runtime cfg write to `default.cfg` is the wrong file).
+- `typedef int boolean` (or equivalent): an enum boolean faults under
+  pthreads/SharedArrayBuffer + SAFE_HEAP.
+
+### Post-build glue codemods (MODULARIZE hides the globals)
+
+Under MODULARIZE the glue internals live in the factory closure, NOT on
+`window`, so the fixes the main-thread build applied at runtime must be
+**baked into the emitted `.js`** by a post-build script (DOOM:
+`vendor/doom/patch-offthread-glue.mjs`, run by `build.sh`):
+
+- **Fake desktop size** — `emscripten_get_screen_size` + the
+  `window.innerWidth/innerHeight` EM_ASM thunks → a large fixed size,
+  and no-op the resize callback. Otherwise SDL clamps the game viewport
+  to a corner quarter of the canvas.
+- **Shadow-DOM canvas lookup** — `findEventTarget("#canvas")` →
+  `Module.canvas`. SDL resolves the canvas with `document.querySelector`,
+  which can't see into the cb-window's shadow root, so it can't size the
+  canvas (→ also renders quarter-size). The app's canvas id must be
+  exactly `"canvas"`.
+- **Teardown safety** — make `__emscripten_thread_crashed` a no-op when
+  `wasmExports` is gone, and don't re-throw worker teardown stragglers
+  (they reach the worker's onerror → desktop BSOD). Belt-and-suspenders:
+  a capture-phase error swallow scoped to the teardown window
+  (`suppressEngineTeardownErrors` in DOOM's `engine.js`).
+
+### Audio — one SDL2 port bug
+
+SDL2's emscripten audio creates its `AudioContext` via
+`MAIN_THREAD_EM_ASM` (proxied to main — workers have no AudioContext),
+BUT `EMSCRIPTENAUDIO_OpenDevice`'s sample-rate read is a plain
+`EM_ASM_INT` that runs on the pthread (where `Module.SDL2.audioContext`
+is undefined), corrupting `spec.freq` and **hanging `I_InitSound`**.
+One-line fix → `MAIN_THREAD_EM_ASM_INT`
+(`vendor/doom/sdl2-audio-pthread.patch`). The port source is in the
+emscripten cache (`$EM_CACHE/ports/sdl2/SDL-release-*/src/audio/
+emscripten/SDL_emscriptenaudio.c`); patch it and `rm` the built
+`libSDL2-mt.a` to force a rebuild (`build.sh` does this).
+
+### Netplay / WebSocket — no change needed
+
+emscripten's websocket library is already pthread-aware:
+`_emscripten_websocket_new` / `_send_binary` proxy to the main thread
+and callbacks route back per-thread, so `new WebSocket` runs on main
+where a `globalThis.WebSocket` polyfill (DOOM's `net.js` → Trystero)
+lives. (Verify P2P on a deploy — no relays in the sandbox.)
+
+### Build environment
+
+The system emscripten cache is `FROZEN_CACHE = True` + root-owned, so
+port builds (SDL2 etc.) fail. Copy it and unfreeze:
+`cp -a /usr/share/emscripten/cache /tmp/emcache; export
+EM_CACHE=/tmp/emcache EM_FROZEN_CACHE=0`. emcc 3.1.69 here vs the
+3.1.74 the old artifacts used — minor, builds fine.

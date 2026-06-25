@@ -56,6 +56,11 @@ import {
   block as doBlock,
   unblock as doUnblock,
   TOPIC_BLOCKS_CHANGED,
+  getMutes,
+  isMuted,
+  mute as doMute,
+  unmute as doUnmute,
+  TOPIC_MUTES_CHANGED,
 } from "../../chirp/lists.js";
 import { on as busOn } from "../../bus.js";
 import { current } from "../../identity.js";
@@ -115,6 +120,7 @@ export function create() {
 
   let followSet = new Set(); // pubkeys I follow
   let blockSet = new Set(); // pubkeys I block (cached for filtering)
+  let muteSet = new Set(); // pubkeys I mute (hidden from feeds, still cached/served)
   let profilePubkey = null; // author currently shown in Profile tab
   let threadPostId = null; // id of the post whose thread is open, or null
   let threadReturnTab = "firehose"; // tab to return to when Back is clicked
@@ -498,9 +504,12 @@ export function create() {
       updateStatus();
       return; // cached but not surfaced
     }
+    // Muted authors are cached (and relayed) but kept out of the aggregated
+    // feeds — only their own Profile still surfaces them live.
+    const muted = muteSet.has(event.author);
     if (event.kind === "post" && !event.replyTo) {
-      prependToFeed("firehose", event);
-      if (followSet.has(event.author)) {
+      if (!muted) prependToFeed("firehose", event);
+      if (!muted && followSet.has(event.author)) {
         const feed = root && root.querySelector('.chirp-feed[data-feed="following"]');
         if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
         const empty = root && root.querySelector("cb-empty[data-overlay]");
@@ -514,8 +523,8 @@ export function create() {
       refreshCounts(event.target);
     } else if (event.kind === "repost") {
       refreshCounts(event.target);
-      prependToFeed("firehose", event);
-      if (followSet.has(event.author)) {
+      if (!muted) prependToFeed("firehose", event);
+      if (!muted && followSet.has(event.author)) {
         const feed = root && root.querySelector('.chirp-feed[data-feed="following"]');
         if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
       }
@@ -576,13 +585,29 @@ export function create() {
     recomputeUnread();
   }
 
+  async function refreshMutes() {
+    muteSet = new Set((await getMutes()).map((m) => m.pubkey));
+    // Muted authors vanish from aggregated feeds (not from their own profile).
+    rebuildFirehose();
+    rebuildFollowing();
+    renderNotifications();
+    recomputeUnread();
+    if (profilePubkey) await renderProfileHeader(profilePubkey);
+  }
+
+  // Hidden from the AGGREGATED feeds (Firehose/Following/Notifications/
+  // hashtag): blocked OR muted. A muted author's own Profile still shows.
+  function feedHidden(pubkey) {
+    return blockSet.has(pubkey) || muteSet.has(pubkey);
+  }
+
   function rebuildFirehose() {
     if (!root) return;
     const feed = root.querySelector('.chirp-feed[data-feed="firehose"]');
     if (!feed) return;
     feed.textContent = "";
     const items = [...knownEvents.values()]
-      .filter((e) => !blockSet.has(e.author))
+      .filter((e) => !feedHidden(e.author))
       .filter((e) => (e.kind === "post" && !e.replyTo) || e.kind === "repost")
       .sort((a, b) => b.ts - a.ts);
     for (const ev of items) feed.append(renderPost(ev, nameForAuthor(ev.author)));
@@ -596,7 +621,7 @@ export function create() {
     feed.textContent = "";
     const seen = [...knownEvents.values()]
       .filter((e) => e.kind === "post" && !e.replyTo && followSet.has(e.author))
-      .filter((e) => !blockSet.has(e.author))
+      .filter((e) => !feedHidden(e.author))
       .sort((a, b) => b.ts - a.ts);
     for (const ev of seen) feed.append(renderPost(ev, nameForAuthor(ev.author)));
     if (empty) empty.hidden = seen.length > 0;
@@ -648,6 +673,15 @@ export function create() {
         else await doFollow(pubkey, name);
       });
       box.append(btn);
+      const muteBtn = document.createElement("button");
+      const muted = await isMuted(pubkey);
+      muteBtn.className = "chirp-mute-btn";
+      muteBtn.textContent = muted ? "Unmute" : "Mute";
+      muteBtn.addEventListener("click", async () => {
+        if (await isMuted(pubkey)) await doUnmute(pubkey);
+        else await doMute(pubkey, name);
+      });
+      box.append(muteBtn);
       const blockBtn = document.createElement("button");
       const blocked = await isBlocked(pubkey);
       blockBtn.className = "chirp-block-btn";
@@ -703,7 +737,7 @@ export function create() {
     if (!feed) return;
     feed.textContent = "";
     const posts = topLevelPosts([...knownEvents.values()])
-      .filter((e) => !blockSet.has(e.author))
+      .filter((e) => !feedHidden(e.author))
       .filter((e) =>
         parseHashtags(e.text || "")
           .map((t) => t.toLowerCase())
@@ -817,7 +851,7 @@ export function create() {
       [...knownEvents.values()],
       me.signingPubkey,
       me.screenName || "",
-    ).filter((n) => !blockSet.has(n.event.author));
+    ).filter((n) => !feedHidden(n.event.author));
   }
 
   function renderNotif(n) {
@@ -996,6 +1030,7 @@ export function create() {
     for (const ev of cached.slice().reverse()) onEvent(ev);
     await refreshFollows();
     await refreshBlocks();
+    await refreshMutes();
     lastReadTs = await getLastReadTs();
     recomputeUnread();
     if (netStarted) return;
@@ -1044,6 +1079,8 @@ export function create() {
         cleanups.push(off);
         const offBlocks = busOn(TOPIC_BLOCKS_CHANGED, () => refreshBlocks());
         cleanups.push(offBlocks);
+        const offMutes = busOn(TOPIC_MUTES_CHANGED, () => refreshMutes());
+        cleanups.push(offMutes);
       },
     });
     return win;
@@ -1125,6 +1162,7 @@ export function create() {
       backfilled.clear();
       followSet = new Set();
       blockSet = new Set();
+      muteSet = new Set();
       followsRef = [];
       rosterRef = [];
       profilePubkey = null;

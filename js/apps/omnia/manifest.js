@@ -20,6 +20,8 @@ export const manifest = {
   ],
   help: "js/apps/omnia/help.md",
   // The encyclopedia corpus ships as an on-demand disc package (issue #288).
-  packages: ["omnia"],
+  // "omnia-images" is an optional companion disc carrying the EB1911 plate
+  // scans (#291) — the reader installs it on demand when a figure is shown.
+  packages: ["omnia", { id: "omnia-images", optional: true }],
   module: () => import("./index.js"),
 };

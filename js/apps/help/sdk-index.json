@@ -1282,7 +1282,13 @@
             "getBlocks",
             "isBlocked",
             "block",
-            "unblock"
+            "unblock",
+            "MUTES_PATH",
+            "TOPIC_MUTES_CHANGED",
+            "getMutes",
+            "isMuted",
+            "mute",
+            "unmute"
           ]
         },
         {

@@ -60,11 +60,18 @@ const IWAD_NAMES = new Set([
 //                       640×480 4:3). Without this, chocolate-doom asks
 //                       SDL to pick a window size from detected screen
 //                       dimensions; in wasm that returns junk.
-const BASE_ARGS = ["-window", "-nogui", "-nomusic", "-2"];
+// Audio (SFX + OPL music) works off-thread: the engine runs main() on a worker
+// pthread (PROXY_TO_PTHREAD), and SDL2's emscripten audio backend creates its
+// AudioContext via MAIN_THREAD_EM_ASM — proxied to the main thread (workers
+// have no AudioContext). That required a one-line SDL2 port fix: the
+// sample-rate read was a plain EM_ASM_INT that ran on the pthread (where
+// Module.SDL2.audioContext is undefined) and hung I_InitSound; it's now
+// MAIN_THREAD_EM_ASM_INT like the rest. See vendor/doom/sdl2-audio-pthread.patch.
+const BASE_ARGS = ["-window", "-nogui", "-2"];
 
 let engineHandle = null; // resolved after first bootEngine()
 let bootPromise = null; // in-flight boot, dedup'd across callers
-let loadedScript = null; // <script> tag we injected; nullable after teardown
+let factoryScriptPromise = null; // cached load of the MODULARIZE factory script
 
 export function getEngine() {
   return engineHandle;
@@ -89,14 +96,63 @@ export function getEngine() {
 //      crude DOM swap: clone the canvas to drop everything).
 //   4. Remove the injected <script> tag.
 //   5. Drop window.Module + clear module-local state.
+// Swallow doom.js-originated errors for `ms` after teardown begins, so the
+// async pthread-termination stragglers (see shutdownEngine) don't trip the
+// desktop BSOD. Capture phase + stopImmediatePropagation runs before bsod.js's
+// bubble-phase listener. Scoped tightly: only doom.js stack frames, only during
+// the teardown window — a real in-game error still surfaces.
+function suppressEngineTeardownErrors(ms) {
+  const fromDoom = (stack, filename) =>
+    (typeof stack === "string" && stack.includes("doom.js")) ||
+    (typeof filename === "string" && filename.includes("doom.js"));
+  /** @param {ErrorEvent} e */
+  const onError = (e) => {
+    if (fromDoom(e.error?.stack, e.filename)) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+  };
+  /** @param {PromiseRejectionEvent} e */
+  const onReject = (e) => {
+    if (fromDoom(e.reason?.stack)) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+  };
+  window.addEventListener("error", onError, true);
+  window.addEventListener("unhandledrejection", onReject, true);
+  setTimeout(() => {
+    window.removeEventListener("error", onError, true);
+    window.removeEventListener("unhandledrejection", onReject, true);
+  }, ms);
+}
+
 export function shutdownEngine() {
   if (!engineHandle) return;
   const m = engineHandle.module;
+
+  // Belt-and-suspenders: terminating pthread workers is async (worker.terminate()
+  // can't stop a worker mid-op), so a straggler can run one last queued op while
+  // its instance is being torn down and throw. With MODULARIZE these are scoped
+  // to the dying instance (they DON'T collide with the next launch — that's why
+  // we moved to a factory), and the glue's worker catch is patched not to
+  // re-throw teardown stragglers (vendor/doom/patch-offthread-glue.mjs). This
+  // capture-phase swallow is the final guard so none trips the desktop BSOD.
+  suppressEngineTeardownErrors(2500);
 
   try {
     m.pauseMainLoop?.();
   } catch (e) {
     console.warn("[doom] pauseMainLoop:", e);
+  }
+
+  // Terminate THIS instance's pthread pool + main-loop pthread so its workers
+  // don't leak (each instance owns its own set; PThread is exported on the
+  // module for the off-thread build).
+  try {
+    m.PThread?.terminateAllThreads?.();
+  } catch (e) {
+    console.warn("[doom] terminateAllThreads:", e);
   }
 
   const ac = audioContextOf(m);
@@ -106,28 +162,18 @@ export function shutdownEngine() {
     } catch {}
   }
 
-  // SDL2's input listeners are attached to canvas + window. Replacing
-  // the canvas with a clone drops the canvas-side ones; the window-side
-  // ones are dropped below by dropEngineEventListeners (they DON'T leak
-  // harmlessly — see js/wasm-canvas.js).
+  // SDL2's input listeners are attached to canvas + window. Replacing the canvas
+  // with a clone drops the canvas-side ones; the window-side ones are dropped by
+  // dropEngineEventListeners (they DON'T leak harmlessly — see js/wasm-canvas.js).
   if (engineHandle.canvas?.parentNode) {
     const clone = engineHandle.canvas.cloneNode(false);
     engineHandle.canvas.parentNode.replaceChild(clone, engineHandle.canvas);
   }
+  dropEngineEventListeners();
 
-  if (loadedScript?.parentNode) loadedScript.parentNode.removeChild(loadedScript);
-  loadedScript = null;
-
-  if (window.Module === m) {
-    // Drop the leaked window/document SDL listeners before another engine
-    // reuses these globals (see js/wasm-canvas.js).
-    dropEngineEventListeners();
-    try {
-      delete window.Module;
-    } catch {
-      window.Module = undefined;
-    }
-  }
+  // No global Module / calledRun / ABORT teardown: each MODULARIZE instance is
+  // scope-isolated, so there are no shared globals to reset. The factory script
+  // (createDoomModule) stays loaded and is reused by the next launch.
   engineHandle = null;
   bootPromise = null;
   releaseSlot("doom");
@@ -169,46 +215,12 @@ function audioContextOf(m) {
 //   3. The EM_ASM innerWidth/innerHeight thunks (matched by source, not
 //      build-specific address) → stage size, for the textscreen's
 //      window-dimension autodetect.
-// Fixed fake desktop the engine "runs on". Comfortably larger than the
-// 640×480 game window — chocolate-doom's AdjustWindowSize halves the
-// window down to 320×240 if the desktop doesn't have spare room.
-const FAKE_SCREEN_W = 1920;
-const FAKE_SCREEN_H = 1080;
-
-function patchGlueScreenSize(canvas) {
-  const g = /** @type {any} */ (window);
-  if (g.wasmImports) {
-    g.wasmImports.emscripten_get_screen_size = (wPtr, hPtr) => {
-      // Read HEAP32 at call time — emscripten reassigns the global on
-      // memory growth.
-      g.HEAP32[wPtr >> 2] = FAKE_SCREEN_W;
-      g.HEAP32[hPtr >> 2] = FAKE_SCREEN_H;
-    };
-    g.wasmImports.emscripten_set_resize_callback_on_thread = () => 0;
-  } else {
-    console.warn("[doom] wasmImports not found — screen-size patch skipped");
-  }
-  // SDL2's html5 helpers (set/get canvas element size, element CSS
-  // size) resolve their target with document.querySelector("#canvas"),
-  // which can NEVER find our canvas — it lives in the cb-window's
-  // shadow root under id "doom-canvas". Every call returned -4
-  // (UNKNOWN_TARGET), so SDL's canvas size and its internal window
-  // size silently desynced. specialHTMLTargets is the glue's escape
-  // hatch: string keys resolve before the querySelector fallback.
-  if (g.specialHTMLTargets) {
-    g.specialHTMLTargets["#canvas"] = canvas;
-    g.specialHTMLTargets["#doom-canvas"] = canvas;
-    g.specialHTMLTargets["canvas"] = canvas;
-  }
-  const consts = g.ASM_CONSTS;
-  if (consts) {
-    for (const addr of Object.keys(consts)) {
-      const src = String(consts[addr]);
-      if (src.includes("window.innerWidth")) consts[addr] = () => FAKE_SCREEN_W;
-      else if (src.includes("window.innerHeight")) consts[addr] = () => FAKE_SCREEN_H;
-    }
-  }
-}
+// The fake-desktop-size / resize-callback fixes that used to live here as a
+// runtime patch of the glue's global `wasmImports` are now baked into the
+// MODULARIZE'd glue (vendor/doom/patch-offthread-glue.mjs) — the globals don't
+// exist on window under MODULARIZE. SDL finds the shadow-DOM canvas via
+// Module.canvas (the element reference), so no specialHTMLTargets registration
+// is needed for the software-renderer build.
 
 export async function bootEngine({
   canvas = null,
@@ -274,22 +286,11 @@ export async function bootEngine({
       );
     }
 
-    // Module config matches the shape the upstream index.html uses,
-    // with our canvas substituted. We DON'T set noInitialRun: true —
-    // the upstream index.html only does that because its `callMain` is
-    // in the same <script> scope; ours isn't (callMain is local to
-    // doom.js, never exported on Module). Letting the runtime auto-run
-    // main with `Module.arguments` as argv is the only path that works
-    // without patching the glue.
-    let ready;
-    const readyPromise = new Promise((resolve, reject) => {
-      ready = { resolve, reject };
-      // Belt-and-suspenders timeout — if the wasm never initializes the
-      // UI feedback is the placeholder; surface a console error instead
-      // of hanging forever.
-      setTimeout(() => reject(new Error("doom: wasm runtime never initialized")), 30_000);
-    });
-
+    // Module config matches the shape the upstream index.html uses, with our
+    // canvas substituted. INVOKE_RUN=1, so the runtime auto-runs main() with
+    // Module.arguments as argv. The MODULARIZE factory promise resolves once the
+    // runtime is initialized, so that await is the boot gate (no separate
+    // onRuntimeInitialized dance needed).
     const args = [
       "-iwad",
       iwad,
@@ -338,9 +339,17 @@ export async function bootEngine({
         //
         // Override default.cfg from window.DOOM_CFG_OVERRIDE if set,
         // so the test harness can swap configs without code edits.
+        // force_software_renderer is REQUIRED off-thread: main() runs on a
+        // worker pthread (PROXY_TO_PTHREAD), and SDL2's *accelerated* renderer
+        // creates its GL context via EGL — whose emscripten implementation
+        // unconditionally proxies eglCreateContext back to the main thread,
+        // where the canvas has been transferred to the pthread (so getContext
+        // throws). The software renderer instead blits via a 2D putImageData
+        // EM_ASM on Module.canvas, which ON THE PTHREAD is the transferred
+        // OffscreenCanvas — so rendering stays on the worker thread, no EGL.
         const cfg =
           (typeof window !== "undefined" && window.DOOM_CFG_OVERRIDE) ||
-          "aspect_ratio_correct      1\n";
+          "aspect_ratio_correct      1\nforce_software_renderer    1\n";
         Module.FS.createDataFile("/", "default.cfg", cfg, true, true);
         // Force chocolate-doom's textscreen (the netplay waiting-for-
         // players dialog) to use the 8×16 "normal" font. Without this
@@ -355,31 +364,28 @@ export async function bootEngine({
           globalThis.ENV.TEXTSCREEN_FONT = "normal";
         }
       },
-      // Fires after wasm instantiates but BEFORE the runtime auto-calls
-      // main (see doom.js:9770-9771). Our resolve() unblocks bootEngine;
-      // the runtime then runs main(argc, argv) with Module.arguments.
-      onRuntimeInitialized: () => {
-        ready.resolve();
-      },
       print: (text) => console.log("[doom]", text),
       printErr: (text) => console.warn("[doom]", text),
       setStatus: () => {}, // suppress emscripten's "Preparing..." noise
       monitorRunDependencies: () => {},
     };
 
-    // Make Module visible to the classic script before it loads — most
-    // emscripten outputs read `window.Module` at top level.
-    window.Module = Module;
-
-    await loadClassicScript(SCRIPT_URL);
-    patchGlueScreenSize(canvas);
+    // Off-thread DOOM is built with -sMODULARIZE: doom.js defines a factory
+    // `createDoomModule(config) -> Promise<Module>` instead of leaking a global
+    // `Module` + engine internals. Each launch calls the factory for a FRESH,
+    // SCOPE-ISOLATED instance — the ONLY way relaunch works with PROXY_TO_PTHREAD
+    // (the old classic-script model re-evaluated shared globals, so a second
+    // launch's HEAP/SDL2/Module collided with the first's still-terminating
+    // pthread workers → black screen + BSOD). The factory mutates the passed
+    // config into the Module and resolves it once the runtime is initialized.
+    await loadFactoryScript(SCRIPT_URL);
+    const instance = await /** @type {any} */ (window).createDoomModule(Module);
     // Route SDL_SetWindowTitle to the cb-window titlebar, not the
     // browser tab (see routeWindowTitle in js/wasm-canvas.js).
     routeWindowTitle(canvas, { format: (t) => t || "DOOM" });
-    await readyPromise;
 
     engineHandle = {
-      module: Module,
+      module: instance,
       canvas,
       // Phase B/C will replace these with real implementations that
       // hook into doomgeneric's tick boundary. For now they're no-ops
@@ -403,11 +409,7 @@ export async function bootEngine({
         /* Phase B/C: rebind seed + restart */
       },
       destroy() {
-        try {
-          Module._free?.(0);
-        } catch {}
-        if (window.Module === Module) delete window.Module;
-        engineHandle = null;
+        shutdownEngine();
       },
     };
 
@@ -453,18 +455,21 @@ async function fetchWad() {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-function loadClassicScript(url) {
-  return new Promise((resolve, reject) => {
+// Load doom.js ONCE per session: it's a -sMODULARIZE factory, so the global
+// `createDoomModule` is reusable across launches (each call makes a fresh,
+// isolated instance). No cache-bust, no re-eval — that's the whole point of
+// MODULARIZE for relaunch. Cached so concurrent/repeat launches share it.
+function loadFactoryScript(url) {
+  if (/** @type {any} */ (window).createDoomModule) return Promise.resolve();
+  return (factoryScriptPromise ??= new Promise((resolve, reject) => {
     const s = document.createElement("script");
-    // Bust the per-session module cache so a re-load (after shutdown +
-    // re-launch) actually re-executes doom.js with a fresh closure
-    // instead of pulling the parsed-and-cached version. The dev-server
-    // already sends no-store, but classic <script> caching is messier.
-    s.src = url + "?t=" + Date.now();
+    s.src = url;
     s.async = true;
     s.onload = () => resolve();
-    s.onerror = () => reject(new Error("doom: script load failed (" + url + ")"));
+    s.onerror = () => {
+      factoryScriptPromise = null;
+      reject(new Error("doom: script load failed (" + url + ")"));
+    };
     document.head.appendChild(s);
-    loadedScript = s; // remembered so shutdownEngine() can detach it
-  });
+  }));
 }

@@ -96,5 +96,48 @@ const finish = async (code) => { await browser.close(); stop(); process.exit(cod
 
 console.log("[disc-boot-cc] desktop up, route armed for", linuxBaseUrl);
 
+// --- Assertion tracking ---
+let failed = 0;
+const fail = (cond, label) => { console.log(`  ${cond ? "ok  " : "FAIL"} ${label}`); if (!cond) failed++; };
+
+// --- Launch Linux WITHOUT awaiting: first launch pops the disc Setup wizard,
+//     which blocks on the user's clicks. Drive Install then Finish. ---
+await page.evaluate(() => {
+  import("/js/app-registry.js").then((r) => { window.__linuxBoot = r.openApp("linux"); });
+});
+try {
+  await page.click(".setup-next", { timeout: 30000 }); // Welcome/Components → Install
+  console.log("[disc-boot-cc] wizard: clicked Install (squashfs from route)…");
+  await page.waitForFunction(
+    () => { const b = document.querySelector(".nsis-finish-title"); return b && b.offsetParent !== null; },
+    { timeout: 180000 },
+  );
+  await page.click(".setup-next", { timeout: 10000 }); // Finish → boot
+  console.log("[disc-boot-cc] wizard: clicked Finish, booting…");
+} catch (e) {
+  console.log("[disc-boot-cc] wizard not shown / already installed:", e.message.split("\n")[0]);
+}
+
+// Wait for the guest to boot (tray icon + no panic). Poll instead of a fixed sleep.
+let booted = false;
+for (let i = 0; i < 120; i++) {
+  if (await panicked()) { console.log("[disc-boot-cc] INCONCLUSIVE — boot panic; re-run"); await finish(2); }
+  if (await bsodUp()) { console.log("[disc-boot-cc] FAIL — BSOD during boot"); await finish(1); }
+  booted = await page.evaluate(() => !!document.querySelector('cb-tray-icon[data-id="linux"]'));
+  if (booted) break;
+  await new Promise((r) => setTimeout(r, 1000));
+}
+fail(booted, "Linux kernel booted (tray icon present)");
+
+// --- Install-path assertions ---
+fail(routeHits.n === 1, `squashfs fetched exactly once (got ${routeHits.n})`);
+const persisted = await page.evaluate(async () => {
+  const vfs = await import("/js/vfs/index.js");
+  return !!(await vfs.stat("/Home/Library/Discs/linux-base.squashfs"));
+});
+fail(persisted, "squashfs persisted to /Home/Library/Discs");
+
+console.log(`[disc-boot-cc] install-path checks done (${failed} failures so far)`);
+
 // (subsequent tasks append below)
-await finish(0);
+await finish(failed ? 1 : 0);

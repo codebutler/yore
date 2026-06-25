@@ -1,25 +1,30 @@
-// v86.js — the v86 (x86) backend. The engine + BIOS are vendored under
-// vendor/v86/; OS disk images stream at boot from the v86 CDN `i.copy.sh`
-// (sends Access-Control-Allow-Origin: *; its Referer hotlink-guard is bypassed
-// by the global no-referrer meta in index.html, so images load under COEP
-// require-corp). The documented remote-content exception; see js/apps/wasm4/
-// for the same pattern. v86 is plain JS+wasm, so it does NOT use
+// v86.js — the v86 (x86) backend, running OFF the main thread.
+//
+// The emulator core + VGA compositing live in a classic Web Worker
+// (`v86-worker.js`); this host module only owns the on-screen <canvas>, blits
+// the ImageBitmap frames the worker ships, captures pointer/keyboard, and
+// proxies lifecycle (pause/resume/reset/save/destroy) over postMessage. Moving
+// the x86 emulation off the main thread keeps the desktop responsive while a
+// guest is busy (issue #280). Unlike the SDL engines' worker harness, v86's
+// worker is event-driven (not parked in Atomics.wait), so save-state is a plain
+// postMessage round-trip — no SharedArrayBuffer needed.
+//
+// The engine + BIOS are vendored under vendor/v86/; OS disk images stream at
+// boot from the v86 image hosts (Access-Control-Allow-Origin: *), the
+// documented remote-content exception. v86 is plain JS+wasm so it does NOT use
 // emscripten-slot: exclusive = false (multiple VMs may run at once).
 import { V86_PROFILES } from "./v86-catalog.js";
+import { createKeyTranslator } from "./v86-keymap.js";
 /** @typedef {import("./backend-types.js").Backend} Backend */
 /** @typedef {import("./backend-types.js").VmHandle} VmHandle */
 
-let scriptPromise = null;
-function loadV86() {
-  return (scriptPromise ??= new Promise((resolve, reject) => {
-    if (/** @type {any} */ (window).V86) return resolve();
-    const s = document.createElement("script");
-    s.src = "vendor/v86/libv86.js";
-    s.onload = resolve;
-    s.onerror = () => reject(new Error("Could not load vendor/v86/libv86.js"));
-    document.head.appendChild(s);
-  }));
-}
+// Vendored asset URLs resolved against THIS module (so they're correct whatever
+// the document base / pr-preview subpath), passed to the worker which fetches
+// them. The worker imports libv86 via importScripts(libv86Url).
+const libv86Url = new URL("../../../../vendor/v86/libv86.js", import.meta.url).href;
+const wasmPath = new URL("../../../../vendor/v86/v86.wasm", import.meta.url).href;
+const biosUrl = new URL("../../../../vendor/v86/bios/seabios.bin", import.meta.url).href;
+const vgaBiosUrl = new URL("../../../../vendor/v86/bios/vgabios.bin", import.meta.url).href;
 
 /** @type {Backend} */
 export const v86Backend = {
@@ -30,74 +35,223 @@ export const v86Backend = {
     return V86_PROFILES;
   },
   async boot(container, profile, savedState) {
-    await loadV86();
-    // v86 needs a screen_container holding a text <div> and a graphical <canvas>.
     const screen = document.createElement("div");
     screen.className = "machines-v86-screen";
-    const textDiv = document.createElement("div");
-    textDiv.style.whiteSpace = "pre";
-    textDiv.style.font = "14px monospace";
     const canvas = document.createElement("canvas");
-    screen.append(textDiv, canvas);
+    // Seed an initial size so fitWindowToGuest has dimensions before the first
+    // frame; the worker reports the real resolution on the first ImageBitmap.
+    canvas.width = 720;
+    canvas.height = 400;
+    canvas.tabIndex = 0;
+    screen.appendChild(canvas);
     container.appendChild(screen);
+    const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
 
-    // profile.config is the v86-native options blob (memory_size, vga_memory_size,
-    // fda/cdrom/hda/state/filesystem/bzimage/initrd/cmdline/acpi/…) — spread it
-    // straight into the V86 constructor. A user snapshot (savedState) overrides
-    // any pre-booted `state` in the profile, restored after construction below.
-    const emulator = new /** @type {any} */ (window).V86({
-      wasm_path: "vendor/v86/v86.wasm",
-      bios: { url: "vendor/v86/bios/seabios.bin" },
-      vga_bios: { url: "vendor/v86/bios/vgabios.bin" },
-      screen_container: screen,
-      autostart: !savedState, // restoring? start manually after restore_state (below)
-      ...profile.config,
+    // The worker runs as a Blob URL (not the http-served script directly) so it
+    // inherits THIS document's referrer policy — index.html's <meta
+    // name="referrer" content="no-referrer">. That matters because the worker's
+    // XHR loads OS images from i.copy.sh, whose CDN hotlink-guard 403s any
+    // request carrying a Referer. An http(s)-URL worker takes its referrer
+    // policy from the worker script's response headers (absent on GitHub
+    // Pages), not the document — so it would leak a Referer and 403. A
+    // same-origin Blob worker has no response of its own and inherits ours.
+    const workerSrc = await (await fetch(new URL("./v86-worker.js", import.meta.url))).text();
+    const workerUrl = URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" }));
+    const worker = new Worker(workerUrl);
+    URL.revokeObjectURL(workerUrl);
+
+    // Boot resolves when the worker constructs the emulator (or rejects on a
+    // construction/import error).
+    let bootResolve, bootReject;
+    const booted = new Promise((res, rej) => {
+      bootResolve = res;
+      bootReject = rej;
     });
 
+    /** @type {Map<number, (v: any) => void>} pending save-state round-trips */
+    const pendingSaves = new Map();
+    let saveSeq = 0;
+
+    worker.onmessage = (e) => {
+      const m = e.data;
+      switch (m.type) {
+        case "ready":
+          bootResolve();
+          break;
+        case "error":
+          bootReject(new Error(m.message));
+          break;
+        case "worker-log":
+          console.warn("[v86 worker]", m.message);
+          break;
+        case "frame": {
+          const bmp = m.bitmap;
+          if (m.resized && (canvas.width !== bmp.width || canvas.height !== bmp.height)) {
+            // Setting width/height mutates the attributes, which fitWindowToGuest
+            // observes to re-fit the window on a guest resolution change.
+            canvas.width = bmp.width;
+            canvas.height = bmp.height;
+          }
+          ctx.drawImage(bmp, 0, 0);
+          bmp.close();
+          break;
+        }
+        case "save-result": {
+          const resolve = pendingSaves.get(m.id);
+          if (resolve) {
+            pendingSaves.delete(m.id);
+            resolve(m);
+          }
+          break;
+        }
+      }
+    };
+
+    const config = { ...profile.config };
+    // ArrayBuffers are transferred to the worker so restore is zero-copy.
+    const transfer = [];
+    let savedBuf = null;
     if (savedState) {
-      const buf = await savedState.arrayBuffer();
-      await emulator.restore_state(buf);
-      emulator.run();
+      savedBuf = await savedState.arrayBuffer();
+      transfer.push(savedBuf);
     }
+    worker.postMessage(
+      {
+        type: "init",
+        libv86Url,
+        wasmPath,
+        biosUrl,
+        vgaBiosUrl,
+        width: 720,
+        height: 400,
+        config,
+        savedState: savedBuf,
+      },
+      transfer,
+    );
 
-    // Mouse capture. v86 binds its mouse listeners to `window` and filters them
-    // by walking event.target up to the screen container — but our window body
-    // is a shadow root, so `target` retargets to the host and the walk never
-    // reaches the (shadowed) container, dropping every mouse event. v86's own
-    // click-to-capture is gated by that same broken filter, so it never fires.
-    // We request pointer lock ourselves on a real in-shadow click: once
-    // document.pointerLockElement is set, v86's filter short-circuits to true
-    // and relative-mouse guests (KolibriOS, ReactOS, Windows, …) receive the
-    // mouse. Esc releases it (browser default), VirtualBox-style.
-    screen.addEventListener("mousedown", () => {
-      if (!document.pointerLockElement) emulator.lock_mouse();
-    });
+    await booted;
+
+    // ── Input capture (host-side; forwarded to the worker) ──────────────────
+    const translator = createKeyTranslator();
+    let focused = false;
+    const buttons = [false, false, false]; // left, middle, right
+
+    const isActive = () => focused || document.pointerLockElement === canvas;
+
+    /** @param {boolean} down */
+    const onKey = (down) => (ev) => {
+      if (!isActive()) return;
+      const codes = translator.translate(ev.code, ev.keyCode, down, ev.repeat);
+      if (codes.length) {
+        ev.preventDefault();
+        worker.postMessage({ type: "scancodes", codes });
+      }
+    };
+    const kd = onKey(true);
+    const ku = onKey(false);
+
+    const releaseHeldKeys = () => {
+      const codes = translator.releaseAll();
+      if (codes.length) worker.postMessage({ type: "scancodes", codes });
+    };
+
+    /** @param {MouseEvent} ev */
+    const onMove = (ev) => {
+      if (document.pointerLockElement !== canvas) return;
+      worker.postMessage({ type: "mouse-delta", dx: ev.movementX, dy: ev.movementY });
+    };
+    /** @param {MouseEvent} ev */
+    const onDown = (ev) => {
+      canvas.focus();
+      // First click captures the pointer (VirtualBox-style); Esc releases it.
+      if (document.pointerLockElement !== canvas) {
+        canvas.requestPointerLock?.();
+        return;
+      }
+      if (ev.button < 3) buttons[ev.button] = true;
+      worker.postMessage({ type: "mouse-button", buttons: [...buttons] });
+    };
+    /** @param {MouseEvent} ev */
+    const onUp = (ev) => {
+      if (document.pointerLockElement !== canvas) return;
+      if (ev.button < 3) buttons[ev.button] = false;
+      worker.postMessage({ type: "mouse-button", buttons: [...buttons] });
+    };
+    /** @param {WheelEvent} ev */
+    const onWheel = (ev) => {
+      if (document.pointerLockElement !== canvas) return;
+      ev.preventDefault();
+      worker.postMessage({ type: "mouse-wheel", delta: ev.deltaY < 0 ? 1 : -1 });
+    };
+    const onFocus = () => {
+      focused = true;
+    };
+    const onBlur = () => {
+      focused = false;
+      releaseHeldKeys();
+    };
+    const onPointerLockChange = () => {
+      if (document.pointerLockElement !== canvas) releaseHeldKeys();
+    };
+
+    canvas.addEventListener("mousemove", onMove);
+    canvas.addEventListener("mousedown", onDown);
+    window.addEventListener("mouseup", onUp);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("focus", onFocus);
+    canvas.addEventListener("blur", onBlur);
+    window.addEventListener("keydown", kd);
+    window.addEventListener("keyup", ku);
+    document.addEventListener("pointerlockchange", onPointerLockChange);
 
     /** @type {VmHandle} */
     return {
       pause() {
-        emulator.stop();
+        worker.postMessage({ type: "pause" });
       },
       resume() {
-        emulator.run();
+        worker.postMessage({ type: "resume" });
       },
       reset() {
-        emulator.restart();
+        worker.postMessage({ type: "reset" });
       },
       async saveState() {
-        const buf = await emulator.save_state();
-        return new Blob([buf]);
+        const id = ++saveSeq;
+        const result = await new Promise((resolve) => {
+          pendingSaves.set(id, resolve);
+          worker.postMessage({ type: "save", id });
+        });
+        if (result.error) throw new Error(result.error);
+        return new Blob([result.buf]);
       },
       async destroy() {
         try {
-          if (document.pointerLockElement) document.exitPointerLock();
+          if (document.pointerLockElement === canvas) document.exitPointerLock();
         } catch {}
-        try {
-          emulator.stop();
-        } catch {}
-        try {
-          emulator.destroy?.();
-        } catch {}
+        canvas.removeEventListener("mousemove", onMove);
+        canvas.removeEventListener("mousedown", onDown);
+        window.removeEventListener("mouseup", onUp);
+        canvas.removeEventListener("wheel", onWheel);
+        canvas.removeEventListener("focus", onFocus);
+        canvas.removeEventListener("blur", onBlur);
+        window.removeEventListener("keydown", kd);
+        window.removeEventListener("keyup", ku);
+        document.removeEventListener("pointerlockchange", onPointerLockChange);
+        // Ask the worker to power down, then terminate it.
+        await new Promise((resolve) => {
+          const onDestroyed = (e) => {
+            if (e.data?.type === "destroyed") {
+              worker.removeEventListener("message", onDestroyed);
+              resolve();
+            }
+          };
+          worker.addEventListener("message", onDestroyed);
+          worker.postMessage({ type: "destroy" });
+          setTimeout(resolve, 1000); // don't hang teardown if the worker is wedged
+        });
+        worker.terminate();
         screen.remove();
       },
     };

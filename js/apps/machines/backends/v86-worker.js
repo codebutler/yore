@@ -1,0 +1,281 @@
+// v86-worker.js — runs the whole V86 (x86) emulator OFF the main thread.
+//
+// This is a CLASSIC worker (no `type:"module"`) because vendored
+// `vendor/v86/libv86.js` is a classic script that registers `self.V86` under
+// `importScripts` (it sniffs `typeof importScripts`). The host
+// (`backends/v86.js`) keeps the real <canvas>, pointer lock and input capture;
+// this worker owns the emulator core and renders into an OffscreenCanvas, then
+// ships each frame to the host as an ImageBitmap. The heavy x86 emulation +
+// VGA compositing therefore never touch the main thread — dragging desktop
+// windows stays smooth while a guest is busy (the point of issue #280).
+//
+// v86's own KeyboardAdapter/MouseAdapter bind DOM listeners we can't deliver
+// into a worker, so they're disabled (`disable_keyboard`/`disable_mouse`); the
+// host translates input and we forward it straight to the emulator bus /
+// `keyboard_send_scancodes`. The SpeakerAdapter needs an AudioContext (absent
+// in workers) so audio is disabled for now — a documented v1 limitation.
+//
+// v86's ScreenAdapter expects a DOM container + canvas. We satisfy it with a
+// tiny fake-DOM shim wrapping a real OffscreenCanvas (which supports the 2D
+// context + getImageData/putImageData the adapter actually uses). Passing
+// `use_graphical_text:true` makes VGA *text* mode render onto the canvas (mode
+// 2, font-blitted) instead of a DOM <div>, so boot/DOS text shows too.
+//
+// @ts-nocheck — classic worker with intentional fake-DOM globals (self.window,
+// self.document, importScripts, self.V86) that don't typecheck against the DOM
+// lib; same pattern as js/kernel/wasi/wasi-worker.js.
+
+"use strict";
+
+// Surface worker-side errors (v86 internals, async rejections) to the host so
+// they aren't swallowed silently in the worker scope.
+self.addEventListener("error", (ev) => {
+  self.postMessage({ type: "worker-log", message: "error: " + (ev.message || ev) });
+});
+self.addEventListener("unhandledrejection", (ev) => {
+  self.postMessage({
+    type: "worker-log",
+    message: "unhandledrejection: " + (ev.reason?.message || ev.reason),
+  });
+});
+
+// ── Fake-DOM shims the v86 ScreenAdapter touches in a worker ────────────────
+// Only the surface v86 actually reads is provided; everything visual goes to
+// the OffscreenCanvas, and layout/scaling is swallowed (the host does CSS fit).
+const noop = () => {};
+const rectFor = (el) => () => ({
+  width: el.width || 0,
+  height: el.height || 0,
+  left: 0,
+  top: 0,
+  right: el.width || 0,
+  bottom: el.height || 0,
+});
+
+/** A fake DOM element (used for the cursor div + text container, never shown). */
+function fakeEl() {
+  const el = {
+    style: {},
+    classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+    childNodes: [],
+    get firstChild() {
+      return this.childNodes[0] || null;
+    },
+    appendChild: noop,
+    removeChild: noop,
+    replaceChild: noop,
+    parentNode: null,
+    textContent: "",
+    width: 0,
+    height: 0,
+    addEventListener: noop,
+    removeEventListener: noop,
+  };
+  el.getBoundingClientRect = rectFor(el);
+  el.parentNode = { replaceChild: noop };
+  return el;
+}
+
+/** Wraps a real OffscreenCanvas so v86's adapter can treat it like a DOM canvas. */
+function wrapCanvas(offscreen) {
+  const style = {};
+  const wrap = {
+    get width() {
+      return offscreen.width;
+    },
+    set width(v) {
+      offscreen.width = v;
+    },
+    get height() {
+      return offscreen.height;
+    },
+    set height(v) {
+      offscreen.height = v;
+    },
+    style,
+    classList: { add: noop, remove: noop },
+    getContext: (type, attrs) => offscreen.getContext(type, attrs),
+    toDataURL: () => "",
+    addEventListener: noop,
+    removeEventListener: noop,
+    _offscreen: offscreen,
+  };
+  wrap.getBoundingClientRect = rectFor(wrap);
+  return wrap;
+}
+
+let canvasWrap = null;
+function installShims(offscreen) {
+  canvasWrap = wrapCanvas(offscreen);
+  const textDiv = fakeEl();
+  const container = {
+    style: {},
+    offsetLeft: 0,
+    offsetTop: 0,
+    offsetWidth: offscreen.width,
+    offsetHeight: offscreen.height,
+    appendChild: noop,
+    addEventListener: noop,
+    removeEventListener: noop,
+    getElementsByTagName: (tag) =>
+      tag === "canvas" ? [canvasWrap] : tag === "div" ? [textDiv] : [],
+  };
+
+  // requestAnimationFrame drives the adapter's redraw loop; workers lack it.
+  let rafId = 1;
+  const rafCbs = new Map();
+  self.requestAnimationFrame = (cb) => {
+    const id = rafId++;
+    rafCbs.set(
+      id,
+      setTimeout(() => {
+        rafCbs.delete(id);
+        cb(performance.now());
+      }, 16),
+    );
+    return id;
+  };
+  self.cancelAnimationFrame = (id) => {
+    clearTimeout(rafCbs.get(id));
+    rafCbs.delete(id);
+  };
+
+  // window/document the adapter pokes at (devicePixelRatio, innerWidth/Height,
+  // getComputedStyle, pointer lock, createElement for the cursor div, …).
+  self.window = self;
+  self.devicePixelRatio = 1;
+  self.innerWidth = 1024;
+  self.innerHeight = 768;
+  self.getComputedStyle = () => ({ font: "16px monospace" });
+  self.document = {
+    pointerLockElement: null,
+    body: fakeEl(),
+    createElement: (tag) => (tag === "canvas" ? wrapCanvas(new OffscreenCanvas(8, 8)) : fakeEl()),
+    getElementById: () => null,
+    getElementsByClassName: () => [],
+    addEventListener: noop,
+    removeEventListener: noop,
+    exitPointerLock: noop,
+  };
+
+  return container;
+}
+
+// ── Emulator lifecycle ──────────────────────────────────────────────────────
+let emulator = null;
+let offscreen = null;
+let shipTimer = 0;
+let shipping = false;
+let lastW = 0;
+let lastH = 0;
+
+function startShipping() {
+  const tick = () => {
+    shipTimer = 0;
+    if (!emulator || !offscreen) return;
+    if (!shipping && offscreen.width > 0 && offscreen.height > 0) {
+      shipping = true;
+      // createImageBitmap COPIES (unlike transferToImageBitmap, which would
+      // clear the canvas and break v86's incremental dirty-rect drawing).
+      createImageBitmap(offscreen)
+        .then((bitmap) => {
+          const resized = bitmap.width !== lastW || bitmap.height !== lastH;
+          lastW = bitmap.width;
+          lastH = bitmap.height;
+          self.postMessage({ type: "frame", bitmap, resized }, [bitmap]);
+        })
+        .catch(() => {})
+        .finally(() => {
+          shipping = false;
+        });
+    }
+    shipTimer = setTimeout(tick, 1000 / 60);
+  };
+  if (!shipTimer) shipTimer = setTimeout(tick, 1000 / 60);
+}
+
+self.onmessage = async (e) => {
+  const m = e.data;
+  switch (m.type) {
+    case "init": {
+      try {
+        // Force no-referrer on v86's image fetches. The OS images stream from
+        // i.copy.sh, whose CDN hotlink-guard 403s any request that carries a
+        // Referer. On the main thread index.html's <meta name="referrer"
+        // content="no-referrer"> handled this, but a worker's fetches don't
+        // inherit it — so wrap fetch (before importScripts, so v86 picks it up).
+        const _fetch = self.fetch.bind(self);
+        self.fetch = (input, opts = {}) =>
+          _fetch(input, { referrerPolicy: "no-referrer", ...opts });
+        importScripts(m.libv86Url);
+        offscreen = new OffscreenCanvas(m.width || 720, m.height || 400);
+        const container = installShims(offscreen);
+        emulator = new self.V86({
+          wasm_path: m.wasmPath,
+          bios: { url: m.biosUrl },
+          vga_bios: { url: m.vgaBiosUrl },
+          screen: { container, use_graphical_text: true },
+          disable_keyboard: true,
+          disable_mouse: true,
+          disable_speaker: true,
+          autostart: !m.savedState,
+          ...m.config,
+        });
+        if (m.savedState) {
+          await emulator.restore_state(m.savedState);
+          emulator.run();
+        }
+        startShipping();
+        self.postMessage({ type: "ready" });
+      } catch (err) {
+        self.postMessage({ type: "error", message: String(err?.message || err) });
+      }
+      break;
+    }
+    case "scancodes":
+      emulator?.keyboard_send_scancodes(m.codes);
+      break;
+    case "mouse-delta":
+      // v86 expects [dx, -dy] (screen-y is inverted relative to movementY).
+      emulator?.bus?.send("mouse-delta", [m.dx, -m.dy]);
+      break;
+    case "mouse-button":
+      emulator?.bus?.send("mouse-click", m.buttons);
+      break;
+    case "mouse-wheel":
+      emulator?.bus?.send("mouse-wheel", [m.delta, 0]);
+      break;
+    case "pause":
+      emulator?.stop();
+      break;
+    case "resume":
+      emulator?.run();
+      break;
+    case "reset":
+      emulator?.restart();
+      break;
+    case "save": {
+      try {
+        const buf = await emulator.save_state();
+        self.postMessage({ type: "save-result", id: m.id, buf }, [buf]);
+      } catch (err) {
+        self.postMessage({
+          type: "save-result",
+          id: m.id,
+          error: String(err?.message || err),
+        });
+      }
+      break;
+    }
+    case "destroy":
+      if (shipTimer) clearTimeout(shipTimer);
+      shipTimer = 0;
+      try {
+        emulator?.stop();
+        emulator?.destroy?.();
+      } catch {}
+      emulator = null;
+      self.postMessage({ type: "destroyed" });
+      break;
+  }
+};

@@ -552,6 +552,31 @@ export function create() {
     el("omnia-reader").scrollTop = 0;
     recordView({ type: "entry", sectionKey: active.key, entry });
     hydrateFigures(article, token);
+    hydrateNationMedia(article, token);
+  }
+
+  // World Nations profiles (#291) carry a flag + locator map that live on the
+  // MAIN Omnia disc at /nations-media/. Resolve each <img data-omnia-nation>
+  // off the mounted volume; hide any asset that isn't on this disc (e.g. a map
+  // when the disc was built flags-only) so the header stays tidy.
+  async function hydrateNationMedia(article, token) {
+    const imgs = [...article.querySelectorAll("img[data-omnia-nation]")];
+    if (!imgs.length) return;
+    let base;
+    try {
+      base = await corpusBase();
+    } catch {
+      return; // install cancelled mid-flight
+    }
+    if (token !== reqToken) return;
+    for (const img of imgs) {
+      readURL(`${base}/nations-media/${img.dataset.omniaNation}`)
+        .then((url) => {
+          if (token === reqToken && url) img.src = url;
+          else img.remove();
+        })
+        .catch(() => img.remove());
+    }
   }
 
   // Resolve a rendered article's <figure>/<img data-omnia-img> plates against

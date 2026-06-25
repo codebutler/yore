@@ -237,6 +237,31 @@
   color: rgb(var(--c-fg) / 0.8);
 }
 
+/* World Nations flag + locator map (#291) — a small media header floated
+   beside the country profile, resolved off the main Omnia disc. */
+.omnia-nation-media {
+  float: right;
+  width: 200px;
+  margin: 0 0 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.omnia-nation-media img {
+  width: 100%;
+  height: auto;
+  border: 1px solid rgb(var(--c-fg) / 0.25);
+  background: rgb(var(--c-fg) / 0.04);
+}
+
+.omnia-nation-media .omnia-flag {
+  /* Flags have their own aspect ratio; cap the height so tall ones (e.g. Nepal)
+     don't dominate the column. */
+  max-height: 134px;
+  object-fit: contain;
+}
+
 .omnia-defn {
   margin: 0 0 12px;
   line-height: 1.5;

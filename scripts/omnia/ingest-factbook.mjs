@@ -17,6 +17,13 @@ import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 
 
 const SRC = "data/omnia/_sources/factbook";
 const OUT = "data/omnia/nations";
+// Per-country media packed onto the MAIN Omnia disc: flag SVGs
+// (fetch-nation-flags.mjs) and locator-map GIFs (fetch-nation-maps.mjs), both
+// fetched at build time, gitignored, and keyed by FIPS code (the factbook.json
+// filename). We emit an <img> only when the asset exists, so a disc built
+// without one of them (e.g. offline) simply omits it.
+const FLAGS_DIR = "data/omnia/nations-flags";
+const MAPS_DIR = "data/omnia/nations-maps";
 mkdirSync(OUT, { recursive: true });
 
 if (!existsSync(SRC)) {
@@ -76,6 +83,24 @@ function profileHtml(d) {
   return html;
 }
 
+// Media header: flag + locator map, resolved off the mounted disc by the reader
+// (data-omnia-nation = path under /nations-media/). Only assets present at build
+// time are referenced.
+function mediaHtml(fips, name) {
+  const parts = [];
+  if (existsSync(`${FLAGS_DIR}/${fips}.svg`)) {
+    parts.push(
+      `<img class="omnia-flag" data-omnia-nation="flags/${fips}.svg" alt="Flag of ${esc(name)}">`,
+    );
+  }
+  if (existsSync(`${MAPS_DIR}/${fips}.gif`)) {
+    parts.push(
+      `<img class="omnia-locator" data-omnia-nation="maps/${fips}.gif" alt="Locator map of ${esc(name)}">`,
+    );
+  }
+  return parts.length ? `<div class="omnia-nation-media">${parts.join("")}</div>` : "";
+}
+
 function slug(t) {
   return t
     .toLowerCase()
@@ -101,7 +126,8 @@ for (const region of REGIONS) {
     }
     const title = countryName(d);
     if (!title) continue; // oceans / World / unnamed entities — skip
-    const html = profileHtml(d);
+    const fips = file.replace(/\.json$/, "");
+    const html = mediaHtml(fips, title) + profileHtml(d);
     if (!html) continue;
     let id = slug(title);
     if (!id || seen.has(id)) {

@@ -2170,6 +2170,12 @@
           ]
         },
         {
+          "path": "js/packages/linux-channel.js",
+          "title": "linux-channel",
+          "blurb": "resolve + install the single versioned `linux` guest image (pc#315).",
+          "exports": ["EngineTooOldError", "resolveLinuxChannel", "ensureLinuxImage"]
+        },
+        {
           "path": "js/packages/registry.js",
           "title": "registry",
           "blurb": "In-repo catalog of installable disc packages (issue #288).",

@@ -13,17 +13,13 @@ import { withCtlDevice } from "./ctl-mount.js";
 import { getWaylandCompositor } from "./wayland-compositor.js";
 import * as vfs from "../vfs/index.js";
 import * as vnet from "../vnet/index.js";
-import { ensurePackageBytes } from "../packages/install.js";
+import { ensureLinuxImage } from "../packages/linux-channel.js";
 
-// The vendored engine + its small build artifacts (vmlinux.wasm,
-// initramfs.cpio.gz, nix-cache/) live under vendor/linux-wasm/; bootNixSystem
-// resolves vmlinux/initramfs/nix-cache under this baseUrl. The large base /nix
-// image (base.squashfs, ~53MB) is NOT vendored — it's downloaded on demand from
-// R2 via the disc-package installer and passed in as `squashfs` (see ensureBooted
-// below); the guest mounts it off a virtio-blk device as the /nix overlay
-// lowerdir. The engine is synced from nix-wasm — pc never builds or hand-edits it
+// The vendored engine lives under vendor/linux-wasm/; the guest image
+// (vmlinux + initramfs + squashfs + nix-cache URL) comes from the versioned
+// `linux` channel resolved by ensureLinuxImage() (pc#315). The engine is
+// synced from nix-wasm — pc never builds or hand-edits it
 // (see vendor/linux-wasm/SOURCE.md).
-const ARTIFACTS_BASE = new URL("../../vendor/linux-wasm/", import.meta.url).href;
 
 /**
  * @param {{ vfs?: any, ctl?: object }} [opts]
@@ -78,21 +74,6 @@ export function createKernelService(opts = {}) {
     cb(activity);
     return () => activityListeners.delete(cb);
   }
-  // closure-store lazy-blob download progress → activity.
-  const onDownload = (ev) => {
-    if (ev.error) {
-      if (activity && activity.tool === ev.tool) {
-        activity = null;
-        emitActivity();
-      }
-    } else if (ev.done) {
-      activity = { tool: ev.tool, loaded: ev.total, total: ev.total, phase: "preparing" };
-      emitActivity();
-    } else {
-      activity = { tool: ev.tool, loaded: ev.loaded, total: ev.total, phase: "download" };
-      emitActivity();
-    }
-  };
   // A streamed binary finished compiling+caching → close the indicator (only if
   // we're in the post-download 'preparing' tail; mid-build module caches, which
   // have no pending download, are a no-op here).
@@ -138,48 +119,27 @@ export function createKernelService(opts = {}) {
       })
       .catch((e) => console.error("[linux] Greenfield pre-warm failed", e));
     bootPromise = (async () => {
-      // The base /nix system image (squashfs) is downloaded once from R2 via the
-      // disc-package installer (Setup wizard + sha256 verify + version/update +
-      // offline persistence), then handed to the guest kernel's virtio-blk device,
-      // which mounts the raw squashfs as the /nix overlay lowerdir. It is NOT
-      // vendored in git and NOT mounted as a pc /Discs volume — ensurePackageBytes
-      // runs the same flow as ensureDisc but returns bytes (identity mount). (#43)
-      const squashfs = await ensurePackageBytes("linux-base");
+      // The single versioned `linux` image (vmlinux+initramfs+squashfs) is
+      // downloaded once via the disc installer, verified, and persisted; we
+      // mount it and read the three members out. The compiler toolchain is a
+      // separate lazy R2 cache (nixCacheBaseUrl). An incompatible (stale-cached)
+      // pc throws EngineTooOldError here instead of crashing mid-boot. (#315)
+      const img = await ensureLinuxImage();
       return bootNixSystem({
-        squashfs,
+        vmlinux: img.vmlinux,
+        initramfs: img.initramfs,
+        squashfs: img.squashfs,
+        nixCacheBaseUrl: img.nixCacheBaseUrl,
         vfs: wrappedVfs,
-        baseUrl: ARTIFACTS_BASE,
-        // Forward kernel/device diagnostic logs to the console only when explicitly
-        // enabled (Wayland shm/surface debugging) — gated so normal sessions stay
-        // quiet. Set `window.__linuxWlDebug = true` before boot to surface the
-        // [virtio-wl] / [wayland] instrumentation.
         onLog:
           typeof window !== "undefined" && /** @type {any} */ (window).__linuxWlDebug
             ? (t) => console.debug(t)
             : undefined,
-        onDownload, // closure-store lazy-blob progress → tray activity
-        onModuleCached: onCompiled, // a streamed tool finished compiling → close the indicator
-        // Wayland: bridge the guest virtio_wl device (kernel worker) to the
-        // main-thread Greenfield compositor. A guest VFD_SEND's wayland bytes arrive
-        // here; we feed them into a Greenfield client. The compositor's responses
-        // flow back over the IN queue via the `pushIn` sink wired below.
-        //
-        // Phase 4f: `sendOut` is FIRE-AND-FORGET. The guest's VFD_SEND already
-        // completed on its synchronous OUT ack; here we just feed the bytes into
-        // Greenfield. Everything Greenfield emits in response — replies,
-        // xdg_surface.configure, pointer/keyboard, frame callbacks, the keymap fd —
-        // flows back ASYNCHRONOUSLY over the IN queue via the compositor's `pushIn`
-        // sink (installed below). No SAB round-trip, no synchronous reply window, no
-        // deferred-flush drain: Wayland events are async by nature, and forcing a
-        // bounded synchronous window dropped steady-state frame callbacks (the
-        // animation stall). The first OUT only arrives once the user starts
-        // waylandproxyd in the guest, long after Greenfield (~12MB) pre-warms.
+        onModuleCached: onCompiled,
         wayland: {
           sendOut: (clientId, buffer, fds) => {
             const c = compositorReady;
             if (!c) {
-              // Greenfield not loaded yet — drop this SEND. The pre-warm (started at
-              // boot) makes this practically unreachable; log a genuine race.
               console.warn("[linux] wayland OUT before compositor ready; dropping");
               return;
             }
@@ -189,11 +149,6 @@ export function createKernelService(opts = {}) {
               console.error("[linux] wayland feedFromGuest failed", e);
             }
           },
-          // The guest closed a ctx vfd — its Wayland client exited (window ×, or the
-          // app quit on its own). Tear down the matching Greenfield client now so
-          // its window closes immediately and the compositor stops pumping events to
-          // a dead ctx (otherwise it lingered until a 2s safety timeout, flooding the
-          // guest with "recv for unknown vfd_id" until then).
           onClose: (clientId) => {
             try {
               compositorReady?.destroyGuestClient(clientId);

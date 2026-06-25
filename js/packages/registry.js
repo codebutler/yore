@@ -2,6 +2,8 @@
 // is the static truth about one package; ensureDisc(pkgId) consumes it.
 // Republishing a rebuilt .iso means bumping `version` + `sha256` here and
 // uploading the new object to R2 (see scripts/build-sample-iso-package.mjs).
+// The `linux` guest image is NOT listed here — it is a versioned channel
+// resolved dynamically by js/packages/linux-channel.js (pc#315).
 //
 // `url` points at the CORP-stamped preview Worker's packages/ route:
 //   https://pc-previews.eric-c6b.workers.dev/packages/<id>/<version>.iso
@@ -59,21 +61,6 @@ const PACKAGES = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "Omnia Images",
-  },
-  // The Linux app's base /nix system image (squashfs). Unlike the other entries
-  // this is NOT mounted as a /Discs disc — the Linux app pulls it via
-  // ensurePackageBytes() and feeds the raw bytes to the guest kernel's virtio-blk
-  // device (it mounts the squashfs itself). Hosted on R2; built by nix-wasm's
-  // `.#wasm-base-squashfs`. Bump version + sha256 when republishing a new image.
-  "linux-base": {
-    pkgId: "linux-base",
-    title: "Linux Base System",
-    isoName: "linux-base.squashfs",
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/linux-base/1",
-    bytes: 53485568,
-    sha256: "49f7ec58c66ddb0e4c9e6b29782e87b47ed391352c5d29d194a61650211a1935",
-    version: 1,
-    volumeName: "Linux Base System",
   },
 };
 

@@ -36,6 +36,30 @@ for (const section of SECTIONS) {
   }
 }
 
+// World Nations media (#291): flag SVGs (vendored under _sources/flags/) and
+// locator-map GIFs (fetched to nations-maps/, gitignored) ride the main disc at
+// /nations-media/{flags,maps}/<fips>.{svg,gif}. The reader resolves each
+// profile's <img data-omnia-nation> off the mounted volume. Both dirs are
+// optional — a disc built without the maps just ships flags.
+let media = 0;
+for (const [kind, srcDir, ext] of [
+  ["flags", `${dataDir}_sources/flags`, ".svg"],
+  ["maps", `${dataDir}nations-maps`, ".gif"],
+]) {
+  let names;
+  try {
+    names = readdirSync(srcDir)
+      .filter((n) => n.endsWith(ext))
+      .sort();
+  } catch {
+    continue; // dir absent (e.g. maps not fetched) — skip
+  }
+  for (const name of names) {
+    files[`/nations-media/${kind}/${name}`] = new Uint8Array(readFileSync(`${srcDir}/${name}`));
+    media++;
+  }
+}
+
 const image = buildIso({
   volumeLabel: "Omnia Reference",
   files,
@@ -50,6 +74,6 @@ writeFileSync(out, image);
 const sha256 = await sha256Hex(image);
 // Sidecar with the values the registry/CI need (bytes + digest).
 writeFileSync(`${out}.json`, JSON.stringify({ bytes: image.length, sha256 }, null, 2) + "\n");
-console.log(`packed ${count} files`);
+console.log(`packed ${count} files + ${media} nation media`);
 console.log("wrote", out, image.length, "bytes");
 console.log("sha256", sha256);

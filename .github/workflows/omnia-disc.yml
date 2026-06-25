@@ -61,6 +61,11 @@ jobs:
           bun scripts/omnia/ingest-webster.mjs
           bun scripts/omnia/ingest-roget.mjs
           bun scripts/omnia/ingest-bartlett.mjs
+          # World Nations media (#291): top up flags (committed; fills any gaps)
+          # and fetch locator maps from the Wayback Machine BEFORE the factbook
+          # ingest, so it emits <img> refs only for assets that exist.
+          bun scripts/omnia/fetch-nation-flags.mjs
+          bun scripts/omnia/fetch-nation-maps.mjs
           bun scripts/omnia/ingest-factbook.mjs
           bun scripts/omnia/ingest-gray.mjs
 

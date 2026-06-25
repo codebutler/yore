@@ -1,0 +1,85 @@
+// Offline fetch: country flag SVGs for the World Nations section (#291).
+//
+// Source: flagcdn.com (public-domain flag SVGs, keyed by ISO 3166-1 alpha-2).
+// We map each Factbook country (keyed by its FIPS code = the factbook.json
+// filename) to an ISO code via its ccTLD ("Internet country code"), with a few
+// documented exceptions, and vendor the tiny SVG under
+// data/omnia/_sources/flags/<fips>.svg. The flags are small (~1 MB for the set)
+// so — unlike the heavy EB1911 plates — they're committed as a source and ride
+// the MAIN Omnia disc (packed by build-omnia-iso-package.mjs).
+//
+//   bun scripts/omnia/fetch-nation-flags.mjs
+
+import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+
+const SRC = "data/omnia/_sources/factbook";
+const OUT = "data/omnia/_sources/flags";
+mkdirSync(OUT, { recursive: true });
+
+// ccTLD → ISO alpha-2 exceptions (where the country-code TLD differs from the
+// ISO 3166-1 alpha-2 that flagcdn keys on).
+const TLD_TO_ISO = { uk: "gb" };
+// FIPS → ISO for inhabited entities whose Factbook record has no usable ccTLD
+// but do have a distinct flag on flagcdn.
+const FIPS_TO_ISO = {
+  ks: "xk", // Kosovo (.xk informal)
+};
+
+function isoFor(fipsCode, d) {
+  if (FIPS_TO_ISO[fipsCode]) return FIPS_TO_ISO[fipsCode];
+  const raw = d?.Communications?.["Internet country code"]?.text || "";
+  const m = raw.match(/\.([a-z]{2})\b/i); // first ".xx" token (France lists many)
+  if (!m) return null;
+  const tld = m[1].toLowerCase();
+  return TLD_TO_ISO[tld] || tld;
+}
+
+const regions = readdirSync(SRC).filter((r) => {
+  try {
+    return readdirSync(`${SRC}/${r}`).some((f) => f.endsWith(".json"));
+  } catch {
+    return false;
+  }
+});
+
+let ok = 0;
+let skip = 0;
+const missing = [];
+for (const region of regions) {
+  for (const file of readdirSync(`${SRC}/${region}`).filter((f) => f.endsWith(".json"))) {
+    const fips = file.replace(/\.json$/, "");
+    const dest = `${OUT}/${fips}.svg`;
+    if (existsSync(dest)) {
+      ok++;
+      continue;
+    }
+    let d;
+    try {
+      d = JSON.parse(readFileSync(`${SRC}/${region}/${file}`, "utf8"));
+    } catch {
+      continue;
+    }
+    const iso = isoFor(fips, d);
+    if (!iso) {
+      skip++;
+      continue;
+    }
+    const url = `https://flagcdn.com/${iso}.svg`;
+    let res;
+    try {
+      res = await fetch(url);
+    } catch (err) {
+      missing.push(`${fips}/${iso} (${String(err)})`);
+      continue;
+    }
+    if (!res.ok) {
+      missing.push(`${fips}/${iso} (HTTP ${res.status})`);
+      continue;
+    }
+    const svg = await res.text();
+    writeFileSync(dest, svg);
+    ok++;
+  }
+}
+console.log(`flags: ${ok} written/present, ${skip} skipped (no ccTLD)`);
+if (missing.length) console.log(`missing (${missing.length}):`, missing.join(", "));

@@ -1,18 +1,34 @@
 // js/chirp/store.js
-// Chirp's durable storage. Own IndexedDB DB `cb-chirp` with two stores:
-//   `mine` — events YOU authored, keyed by event id. Served on feedReq so
-//            followers can backfill your timeline.
-//   `seen` — a bounded cache of every event you've received (yours +
-//            others'), keyed by id, so the Firehose/Following feeds
-//            survive reload and render instantly offline. Capped at
-//            SEEN_CAP, evicting the oldest by ts when full.
+// Chirp's durable storage. Own IndexedDB DB `cb-chirp` with these stores:
+//   `mine`  — events YOU authored, keyed by event id. Served on feedReq so
+//             followers can backfill your timeline.
+//   `seen`  — a bounded cache of every event you've received (yours +
+//             others'), keyed by id, so the Firehose/Following feeds
+//             survive reload and render instantly offline. Capped at
+//             SEEN_CAP, evicting the oldest by ts when full.
+//   `relay` — when "be a relay" mode is on, the aggregated store of EVERY
+//             verified event seen in cb-feed (everyone's, not just yours),
+//             keyed by id, so the relay can re-serve a followed author's
+//             posts even while that author is offline. Capped at RELAY_CAP,
+//             evicting the oldest by ts. Unlike `seen` (a personal view
+//             cache) the relay store holds others' content as a service —
+//             the operator's blocklist does NOT censor it (signatures
+//             already prevent forgery).
+//   `rmedia`— relay-cached media blobs keyed by content hash (capped).
+//   `meta`  — small key/value flags (notifications watermark, relay toggle).
 // Independent of the net-web DB; nothing shared.
 
 const DB_NAME = "cb-chirp";
-const DB_VERSION = 3;
-const STORES = ["mine", "seen", "media", "meta"];
+const DB_VERSION = 4;
+const STORES = ["mine", "seen", "media", "meta", "relay", "rmedia"];
 
 export const SEEN_CAP = 1000;
+// A relay aggregates everyone's events, so its caps are larger than the
+// per-user seen cache. Eviction is oldest-first (by ts for events, by
+// cachedAt for media) and the dropped count is returned to the caller so
+// net.js can log() it — never a silent truncation.
+export const RELAY_CAP = 5000;
+export const RELAY_MEDIA_CAP = 500;
 
 let dbPromise = null;
 function openDB() {
@@ -95,6 +111,91 @@ export async function getMedia(hash) {
 
 export async function hasMedia(hash) {
   return (await getMedia(hash)) != null;
+}
+
+// --- Relay aggregated store -------------------------------------------------
+// Persist a verified event into the relay aggregate. Returns the number of
+// events evicted to stay under RELAY_CAP (so the caller can log it).
+export async function putRelayEvent(event) {
+  await tx("relay", "readwrite", (os) => os.put(event, event.id));
+  const all = await allValues("relay");
+  if (all.length <= RELAY_CAP) return 0;
+  const oldest = all.sort((a, b) => a.ts - b.ts).slice(0, all.length - RELAY_CAP);
+  await tx("relay", "readwrite", (os) => {
+    for (const e of oldest) os.delete(e.id);
+  });
+  return oldest.length;
+}
+
+// Events authored by `author` newer than `sinceTs`, oldest-first — the relay
+// answer to a follower's feedReq for an offline author.
+export async function getRelayEventsByAuthorSince(author, sinceTs, { limit = 500 } = {}) {
+  const all = await allValues("relay");
+  return all
+    .filter((e) => e.author === author && e.ts > sinceTs)
+    .sort((a, b) => a.ts - b.ts)
+    .slice(0, limit);
+}
+
+// Every relay event (for targeted re-push computation). Newest-first.
+export async function getAllRelayEvents() {
+  const all = await allValues("relay");
+  return all.sort((a, b) => b.ts - a.ts);
+}
+
+export async function getRelayStats() {
+  const all = await allValues("relay");
+  const authors = new Set(all.map((e) => e.author));
+  const media = await allValues("rmedia");
+  return { events: all.length, authors: authors.size, media: media.length };
+}
+
+export async function clearRelay() {
+  await tx("relay", "readwrite", (os) => os.clear());
+  await tx("rmedia", "readwrite", (os) => os.clear());
+}
+
+// Relay media cache, keyed by content hash. `rec` carries { blob, mime, w, h,
+// cachedAt } — cachedAt drives oldest-first eviction (the store stays pure of
+// the wall-clock; net.js stamps it via time.js now()).
+export async function putRelayMedia(hash, rec) {
+  await tx("rmedia", "readwrite", (os) => os.put(rec, hash));
+  // Collect (key, cachedAt) pairs so eviction can delete by key.
+  const entries = await openDB().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const out = [];
+        const r = db.transaction("rmedia", "readonly").objectStore("rmedia").openCursor();
+        r.onsuccess = () => {
+          const c = r.result;
+          if (!c) return resolve(out);
+          out.push({ key: c.key, cachedAt: (c.value && c.value.cachedAt) || 0 });
+          c.continue();
+        };
+        r.onerror = () => reject(r.error);
+      }),
+  );
+  if (entries.length <= RELAY_MEDIA_CAP) return 0;
+  const oldest = entries
+    .sort((a, b) => a.cachedAt - b.cachedAt)
+    .slice(0, entries.length - RELAY_MEDIA_CAP);
+  await tx("rmedia", "readwrite", (os) => {
+    for (const e of oldest) os.delete(e.key);
+  });
+  return oldest.length;
+}
+
+export async function getRelayMedia(hash) {
+  return (await tx("rmedia", "readonly", (os) => os.get(hash))) || null;
+}
+
+// Relay mode toggle, persisted so a relay resumes serving after reload.
+export async function getRelayEnabled() {
+  return (await tx("meta", "readonly", (os) => os.get("relayEnabled"))) === true;
+}
+
+export async function setRelayEnabled(on) {
+  await tx("meta", "readwrite", (os) => os.put(on === true, "relayEnabled"));
 }
 
 // Small key/value meta (e.g. the notifications last-read watermark).

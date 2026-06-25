@@ -20,6 +20,10 @@ import {
   resolveMention,
   getRoster,
   requestMedia as netRequestMedia,
+  isRelayMode,
+  setRelayMode,
+  findRelay,
+  backfillAuthorVia as netBackfillAuthorVia,
 } from "../../chirp/net.js";
 import { prepareImage } from "../../chirp/media.js";
 import { promptDialog } from "../../dialog.js";
@@ -38,6 +42,7 @@ import {
   getMedia,
   getLastReadTs,
   setLastReadTs,
+  getRelayStats,
 } from "../../chirp/store.js";
 import { notificationsFor, unreadCount } from "../../chirp/notifications.js";
 import {
@@ -321,11 +326,24 @@ export function create() {
   }
 
   async function maybeBackfill(roster) {
+    const online = new Set(roster.map((r) => r.pubkey));
+    // Followed authors who ARE online: backfill straight from them.
     for (const r of roster) {
       if (!followSet.has(r.pubkey)) continue;
       if (backfilled.has(r.pubkey)) continue;
       backfilled.add(r.pubkey);
       await netBackfillFrom(r.pubkey, lastTsForAuthor(r.pubkey));
+    }
+    // Followed authors who are OFFLINE: ask a reachable relay for their posts
+    // (the Phase 4 offline-catch-up path). Only fires when a serving relay is
+    // present in the roster.
+    const relay = findRelay(current()?.signingPubkey);
+    if (!relay) return;
+    for (const pk of followSet) {
+      if (online.has(pk)) continue;
+      if (backfilled.has(pk)) continue;
+      backfilled.add(pk);
+      await netBackfillAuthorVia(relay.pubkey, pk, lastTsForAuthor(pk));
     }
   }
 
@@ -521,7 +539,23 @@ export function create() {
   function updateStatus() {
     if (!root) return;
     const status = root.querySelector(".chirp-status");
-    if (status) status.textContent = networkState.get();
+    if (!status) return;
+    const base = networkState.get();
+    status.textContent = isRelayMode() ? `${base} · relaying` : base;
+  }
+
+  async function renderRelay() {
+    if (!root) return;
+    const check = root.querySelector(".chirp-relay-check");
+    if (check) check.checked = isRelayMode();
+    const stats = await getRelayStats();
+    const set = (sel, n) => {
+      const el = root.querySelector(sel);
+      if (el) el.textContent = String(n);
+    };
+    set(".chirp-relay-events", stats.events);
+    set(".chirp-relay-authors", stats.authors);
+    set(".chirp-relay-media", stats.media);
   }
 
   async function refreshFollows() {
@@ -1033,7 +1067,16 @@ export function create() {
         const me = current();
         if (me) openProfile(me.signingPubkey, me.screenName || "");
       }
+      if (value === "relay") renderRelay();
     });
+    const check = r.querySelector(".chirp-relay-check");
+    if (check) {
+      check.addEventListener("change", async () => {
+        await setRelayMode(check.checked, () => renderRelay());
+        updateStatus();
+        renderRelay();
+      });
+    }
   }
 
   const instance = {

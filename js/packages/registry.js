@@ -45,6 +45,21 @@ const PACKAGES = {
     version: 1,
     volumeName: "Omnia Reference",
   },
+  // Optional companion to "omnia": the EB1911 plate scans (#291). Image-heavy,
+  // so it's a separate disc the user opts into (the Omnia manifest lists it as
+  // an optional component); the base reference disc stays lean without it.
+  // bytes + sha256 are placeholders until the "Rebuild Omnia disc" workflow
+  // (with images) builds + uploads the .iso and writes the real digest back.
+  "omnia-images": {
+    pkgId: "omnia-images",
+    title: "Omnia Images",
+    isoName: "omnia-images.iso",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/omnia-images/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Omnia Images",
+  },
   // The Linux app's base /nix system image (squashfs). Unlike the other entries
   // this is NOT mounted as a /Discs disc — the Linux app pulls it via
   // ensurePackageBytes() and feeds the raw bytes to the guest kernel's virtio-blk

@@ -69,8 +69,14 @@ test("ensureLinuxImage throws EngineTooOldError when minEngine > ENGINE_ABI", as
   );
   // vfs is now loaded before resolve() is called, so inject a minimal fake to
   // avoid triggering the real vfs's browser imports in this headless test env.
-  const fakeVfs = { stat: async () => null, readBlob: async () => new Blob([]), write: async () => {} };
-  await expect(ensureLinuxImage({ _resolve: resolve, vfs: fakeVfs })).rejects.toBeInstanceOf(EngineTooOldError);
+  const fakeVfs = {
+    stat: async () => null,
+    readBlob: async () => new Blob([]),
+    write: async () => {},
+  };
+  await expect(ensureLinuxImage({ _resolve: resolve, vfs: fakeVfs })).rejects.toBeInstanceOf(
+    EngineTooOldError,
+  );
 });
 
 // Regression test: offline boot via ensureLinuxImage (not _resolve bypass).
@@ -82,23 +88,27 @@ test("ensureLinuxImage (offline, iso installed) boots without hitting fetch", as
   const INSTALLED = { id: "x", pkgVersion: 3, size: 10 };
 
   const fakeVfs = {
-    stat: /** @type {(p:string)=>Promise<any>} */ (async (p) => {
-      // Return the installed record for the .iso; return truthy for parent dirs
-      // so mkdirp's stat checks skip mkdir calls.
-      if (p.endsWith("linux.iso")) return INSTALLED;
-      if (p === "/Home/Library/Discs" || p === "/Home" || p === "/Home/Library") return {};
-      if (p === "/Home/Library/Discs/linux.channel.json") return { id: "sc" };
-      return null;
-    }),
-    readBlob: /** @type {(p:string)=>Promise<Blob>} */ (async (p) => {
-      if (p.endsWith("linux.channel.json")) {
-        return new Blob([JSON.stringify({ nixCacheBaseUrl: "https://h/nc" })], {
-          type: "application/json",
-        });
+    stat: /** @type {(p:string)=>Promise<any>} */ (
+      async (p) => {
+        // Return the installed record for the .iso; return truthy for parent dirs
+        // so mkdirp's stat checks skip mkdir calls.
+        if (p.endsWith("linux.iso")) return INSTALLED;
+        if (p === "/Home/Library/Discs" || p === "/Home" || p === "/Home/Library") return {};
+        if (p === "/Home/Library/Discs/linux.channel.json") return { id: "sc" };
+        return null;
       }
-      // All three guest members: vmlinux.wasm, initramfs.cpio.gz, base.squashfs
-      return new Blob([new Uint8Array([1, 2, 3])]);
-    }),
+    ),
+    readBlob: /** @type {(p:string)=>Promise<Blob>} */ (
+      async (p) => {
+        if (p.endsWith("linux.channel.json")) {
+          return new Blob([JSON.stringify({ nixCacheBaseUrl: "https://h/nc" })], {
+            type: "application/json",
+          });
+        }
+        // All three guest members: vmlinux.wasm, initramfs.cpio.gz, base.squashfs
+        return new Blob([new Uint8Array([1, 2, 3])]);
+      }
+    ),
     write: async () => {},
   };
 

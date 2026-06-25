@@ -41,6 +41,7 @@ bunx playwright install chromium              # if not already present
 PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun close-crash.mjs
 PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun survives-close.mjs
 PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun shoot-newtab-menu.mjs
+PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun disc-boot-cc.mjs
 ```
 
 The server (`python3 dev-server.py <port>`) must be running (or the

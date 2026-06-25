@@ -244,11 +244,12 @@ await page.evaluate(() => { import("/js/app-registry.js").then((r) => r.openApp(
 let rebooted = false;
 for (let i = 0; i < 120; i++) {
   if (await panicked()) { console.log("[disc-boot-cc] INCONCLUSIVE — panic on re-boot; re-run"); await finish(2); }
-  rebooted = await page.evaluate(() => !!document.querySelector('cb-tray-icon[data-id="linux"]'));
+  rebooted = await page.evaluate(() => window.__reg.listActiveServices().some((s) => s.id === "linux"));
   if (rebooted) break;
   await new Promise((r) => setTimeout(r, 1000));
 }
 fail(rebooted, "Linux re-booted after shutdown");
+if (!rebooted) { console.log("[disc-boot-cc] FAIL — kernel did not re-boot; skipping cache check"); await finish(1); }
 fail(routeHits.n === hitsBeforeReboot, `re-boot used cached squashfs, no re-fetch (hits ${routeHits.n})`);
 
 // --- No unexpected page errors / BSOD across the whole run. ---

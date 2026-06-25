@@ -1,0 +1,28 @@
+js/apps/scummvm/index.js
+  s_b859bf901ad836::t_f146226274490f 80-84
+  s_b859bf901ad836::t_dcef58ae4f5e79 101-104,119-122
+js/apps/scummvm/scummvm-worker.js
+  s_b859bf901ad836::t_8ce65df95756a3 2-4
+  s_b859bf901ad836::t_c00b01f4b11e95 138-142,145
+  s_b859bf901ad836::t_5176b779260f89 1,5-137,143-144,146-293
+js/apps/scummvm/engine.js
+  s_b859bf901ad836::t_2953b1f8bc837d 112
+  s_b859bf901ad836::t_1185c3f4ede9c4 1,3-20,23,27-29,31-32,34-41,44-45,65,72-73,81-84,90-91,93-99,101-111,113-142,144-146,151-161,164-176,178-259,261-262,268
+  s_b859bf901ad836::t_f1d50a71c5b057 100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "d32abbba4f1eef6da438cc1156f013faa752c458",
+  "prompts": {},
+  "sessions": {
+    "s_b859bf901ad836": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e610330-6ea2-42d9-b86f-3689ad1929c3",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

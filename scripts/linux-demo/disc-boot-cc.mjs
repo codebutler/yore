@@ -141,5 +141,90 @@ fail(persisted, "squashfs persisted to /Home/Library/Discs");
 
 console.log(`[disc-boot-cc] install-path checks done (${failed} failures so far)`);
 
+// --- In-guest console driver. Accumulate raw bytes into a buffer; send ONE
+//     command per prompt and poll the buffer for its sentinel before the next. ---
+await page.evaluate(async () => {
+  const r = await import("/js/app-registry.js");
+  const mod = await r.loadAppModule("linux");
+  const session = await mod.openConsole();
+  const dec = new TextDecoder();
+  const out = { text: "" };
+  session.onData((b) => { out.text += typeof b === "string" ? b : dec.decode(b); });
+  window.__cc = {
+    out,
+    send: (cmd) => session.write(cmd + "\n"),
+    seen: (marker) => out.text.includes(marker),
+  };
+});
+
+// Send a command, then poll until its trailing sentinel marker appears (or time out).
+// Captures the buffer length before sending, then searches ONLY the new output —
+// crucially, skipping past the first line of new output (the shell's command echo),
+// since the echo may contain the sentinel prefix (e.g. `printf "NIXRC=%d\n" $?`
+// contains "NIXRC="). Skipping the first \r\n-terminated line avoids that race.
+const runGuest = async (cmd, marker, timeoutMs = 120000) => {
+  const prevLen = await page.evaluate(() => window.__cc.out.text.length);
+  await page.evaluate((c) => window.__cc.send(c), cmd);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = await page.evaluate(([m, pl]) => {
+      const newOut = window.__cc.out.text.slice(pl);
+      // Skip the first line (the echoed command) to avoid false-positive matches.
+      const nl = newOut.indexOf("\n");
+      return nl >= 0 && newOut.slice(nl).includes(m);
+    }, [marker, prevLen]);
+    if (found) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`timed out waiting for "${marker}" after: ${cmd}`);
+};
+const readOut = () => page.evaluate(() => window.__cc.out.text);
+
+// Wake the console with a bare newline and wait for the shell prompt ("# ").
+// openConsole() attaches to the autologin shell, but the first byte received
+// from the terminal is what triggers the initial BusyBox welcome + prompt
+// to appear — without this, the first real command races with the shell wakeup
+// and is dropped.
+await page.evaluate(() => window.__cc.send(""));
+{
+  const d = Date.now() + 30000;
+  while (Date.now() < d) {
+    if (await page.evaluate(() => window.__cc.out.text.includes("# "))) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+console.log("[disc-boot-cc] shell prompt ready");
+
+// Use printf-based sentinels (printf "VARNAME=%d\n" $?) so the marker only
+// appears in the actual command output, not in the shell's command echo.
+// "echo VARNAME=$?" would make the echoed command text itself contain "VARNAME="
+// and match prematurely — printf avoids this because the echo shows
+// `printf "VARNAME=%d\n" $?` which never contains "VARNAME=".
+try {
+  // 1. cc must NOT be pre-baked in the squashfs — it's installed on demand.
+  await runGuest('which cc; printf "CCWHICH=%d\\n" $?', "CCWHICH=", 20000);
+  // 2. Install the compiler. The staged squashfs ships none, and the only
+  //    substituter is the same-origin vendored /nix-cache (9P) — so success here
+  //    plus cc resolving afterwards proves the nix-cache path.
+  await runGuest('nix-env -iA guest-clang-wasm32 guest-cc; printf "NIXRC=%d\\n" $?', "NIXRC=", 180000);
+  // 3. Write a 42-returning program (single printf — no embedded newlines).
+  await runGuest("printf 'int main(){return 42;}' > /tmp/h.c; printf 'WROTE=%d\\n' $?", "WROTE=", 20000);
+  // 4. Compile, then 5. run and capture the exit code.
+  await runGuest('cc /tmp/h.c -o /tmp/h; printf "CCRC=%d\\n" $?', "CCRC=", 120000);
+  await runGuest('/tmp/h; printf "RC=%d\\n" $?', "RC=", 20000);
+} catch (e) {
+  console.log("[disc-boot-cc] FAIL — guest command timed out:", e.message);
+  console.log((await readOut()).slice(-600));
+  await finish(1);
+}
+
+const ccText = await readOut();
+fail(/CCWHICH=1\b/.test(ccText), "cc not pre-baked (which cc fails before install)");
+fail(/NIXRC=0\b/.test(ccText), "guest-cc installed from vendored nix-cache (nix-env rc 0)");
+fail(/CCRC=0\b/.test(ccText), "cc compiled the program (rc 0)");
+fail(/RC=42\b/.test(ccText), "compiled program returned 42");
+
+console.log(`[disc-boot-cc] cc checks done (${failed} failures so far)`);
+
 // (subsequent tasks append below)
 await finish(failed ? 1 : 0);

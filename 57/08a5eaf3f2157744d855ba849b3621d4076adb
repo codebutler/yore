@@ -1,0 +1,23 @@
+scripts/linux-demo/disc-boot-cc.mjs
+  s_57801c40f480a9::t_ad24460b470829 166,176
+  s_57801c40f480a9::t_eac4510822dcde 183-197
+  s_57801c40f480a9::t_3e883a9ba9815a 198-202,205,209,211,213-214
+  s_57801c40f480a9::t_5595c67b58a550 144-160,165,167-169,177-182,203-204,206-208,210,212,215-228
+  s_57801c40f480a9::t_8e991d173e1841 161-164,170-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "5708a5eaf3f2157744d855ba849b3621d4076adb",
+  "prompts": {},
+  "sessions": {
+    "s_57801c40f480a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "595819fc-3faa-4b95-ae8f-6ad4537e2b82",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+js/apps/scummvm/engine.js
+  s_b859bf901ad836::t_5291e6101dac5d 317
+  s_b859bf901ad836::t_e02e8b09613091 145-176,178-181,186-192,208-216,231
+  s_b859bf901ad836::t_29aace3646fce0 385-398,403,409,413,416
+  s_b859bf901ad836::t_d13df3628e7995 25-39
+  s_b859bf901ad836::t_fc7aa06d6fe750 96
+  s_b859bf901ad836::t_231e17709bde9d 307-316
+  s_b859bf901ad836::t_6ad548da48240b 436-442,445,447-452
+  s_b859bf901ad836::t_824f0f7a020848 400-402
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "5698dc3bb8cd68d9cc7f63d227ff3673edcca07e",
+  "prompts": {},
+  "sessions": {
+    "s_b859bf901ad836": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e610330-6ea2-42d9-b86f-3689ad1929c3",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

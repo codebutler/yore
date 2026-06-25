@@ -1,0 +1,59 @@
+// Bridge between a worker-resident v86 guest NIC and the host-side vnet, tested
+// against a REAL createV86NetworkStream — no browser, no guest, no emulator.
+// Verifies both directions of the postMessage plumbing the off-main-thread
+// merge introduced (PR #314 × main's vnet feature):
+//   guest→host  worker "net-send"  → deliver() → stream.readable
+//   host→guest  stream.writable    → bus.send  → worker "net-recv"
+import { expect, test } from "bun:test";
+import { createNetBridge } from "./v86-net-bridge.js";
+import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
+
+function fakeWorker() {
+  const posted = [];
+  return { posted, postMessage: (m) => posted.push(m) };
+}
+
+test("guest→host: a worker net-send frame surfaces on the network stream's readable", async () => {
+  const worker = fakeWorker();
+  const bridge = createNetBridge(worker);
+  // createV86NetworkStream wires its readable to add_listener("net0-send").
+  const stream = createV86NetworkStream(/** @type {any} */ (bridge.netShim));
+  const reader = stream.readable.getReader();
+
+  const frame = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
+  bridge.deliver(frame);
+
+  const { value, done } = await reader.read();
+  expect(done).toBe(false);
+  expect(Array.from(value)).toEqual([0xde, 0xad, 0xbe, 0xef]);
+});
+
+test("host→guest: writing to the stream posts a net-recv message to the worker", async () => {
+  const worker = fakeWorker();
+  const bridge = createNetBridge(worker);
+  const stream = createV86NetworkStream(/** @type {any} */ (bridge.netShim));
+
+  const frame = new Uint8Array([1, 2, 3]);
+  const writer = stream.writable.getWriter();
+  await writer.write(frame);
+
+  expect(worker.posted).toHaveLength(1);
+  expect(worker.posted[0].type).toBe("net-recv");
+  expect(Array.from(worker.posted[0].frame)).toEqual([1, 2, 3]);
+});
+
+test("deliver() before the stream is attached is a no-op (no crash, no listener yet)", () => {
+  const worker = fakeWorker();
+  const bridge = createNetBridge(worker);
+  // No createV86NetworkStream call → add_listener never ran → onNetSend null.
+  expect(() => bridge.deliver(new Uint8Array([0]))).not.toThrow();
+  expect(worker.posted).toHaveLength(0);
+});
+
+test("the shim only reacts to the two bus channels it bridges", () => {
+  const worker = fakeWorker();
+  const bridge = createNetBridge(worker);
+  // Unrelated bus traffic (e.g. a stray channel) must not post to the worker.
+  bridge.netShim.bus.send("some-other-channel", new Uint8Array([9]));
+  expect(worker.posted).toHaveLength(0);
+});

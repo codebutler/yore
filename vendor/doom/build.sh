@@ -113,6 +113,16 @@ SRC="$BUILD_DIR/src"
 
 cp "$SRC/websockets-doom.js"   "$VENDOR_DIR/doom.js"
 cp "$SRC/websockets-doom.wasm" "$VENDOR_DIR/doom.wasm"
+
+# Off-thread (PROXY_TO_PTHREAD + MODULARIZE) build: bake the glue fixes that
+# can't be applied at runtime under MODULARIZE (the glue internals live inside
+# the factory closure, not on window) — fake desktop size, shadow-DOM canvas
+# lookup, and teardown-safety. Idempotent; aborts the build if a pattern drifts.
+if grep -q "createDoomModule" "$VENDOR_DIR/doom.js"; then
+  log "applying off-thread glue codemods (patch-offthread-glue.mjs)"
+  node "$VENDOR_DIR/patch-offthread-glue.mjs" "$VENDOR_DIR/doom.js" \
+    || die "patch-offthread-glue.mjs failed — a glue pattern drifted; update the codemod"
+fi
 # Some emscripten builds emit a separate .data file for preloaded FS
 # contents. Copy it if it exists; engine.js loads the WAD itself, so
 # this is informational.

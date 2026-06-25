@@ -1,18 +1,73 @@
-# Vendored binaries — provenance
+# Vendored binaries — provenance (OFF-THREAD build)
 
-Built by `vendor/doom/build.sh` on 2026-05-17T18:07:20Z.
+`doom.js` + `doom.wasm` are an **off-the-main-thread** build of
+chocolate-doom-via-cloudflare/doom-wasm: the game simulation runs on a worker
+pthread (emscripten `-sPROXY_TO_PTHREAD`) so a busy guest never janks the
+desktop (issue #280). Built with `vendor/doom/build.sh`.
 
 - Upstream: https://github.com/cloudflare/doom-wasm.git
-- Commit:   65e0d3ae2ffa604155eebd96ed40da6567bd08f4
-- Ref:      main
-- Builder:  emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 3.1.74 (1092ec30a3fb1d46b1782ff1b4db5094d3d06ae5)
+- Builder:  emcc 3.1.69
+- Engine flags: `-sUSE_PTHREADS=1 -sPROXY_TO_PTHREAD=1 -sPTHREAD_POOL_SIZE=4
+  -sMODULARIZE=1 -sEXPORT_NAME=createDoomModule -sSAFE_HEAP=0`,
+  `EXPORTED_RUNTIME_METHODS` includes `PThread` (for teardown).
+
+## Why these patches (vendor/doom/offthread-proxy.patch)
+
+Applied to the doom-wasm source tree before building:
+
+- **`configure.ac`** — the engine flags above (replaces the old single-thread
+  `USE_PTHREADS=0`/`PROXY_TO_PTHREAD=0`, `SAFE_HEAP=1`), plus
+  `--shell-file ../emshell.html` (MODULARIZE needs a custom HTML shell; we only
+  consume the `.js`/`.wasm`, so `emshell.html` is a throwaway).
+- **`src/i_video.c`** — `force_software_renderer` defaults to `true`. SDL2's
+  *accelerated* renderer creates its GL context via EGL, whose emscripten
+  `_eglCreateContext` unconditionally proxies to the main thread (can't use an
+  OffscreenCanvas) — and we deliberately DON'T transfer the canvas. The software
+  renderer instead blits via a 2D `putImageData` proxied to the main thread,
+  where the (untransferred) canvas is valid; it reads the framebuffer from the
+  shared (SAB) wasm heap the pthread wrote. (This config var is a chocolate-doom
+  *extra*, stored in `websockets-doom.cfg`, not `default.cfg`, so a runtime cfg
+  write wouldn't take — hence the source default.)
+- **`src/doomtype.h`** — `typedef int boolean` (the enum form triggers an
+  alignment fault under pthreads/SharedArrayBuffer + SAFE_HEAP).
+
+## Why the codemods (vendor/doom/patch-offthread-glue.mjs)
+
+`build.sh` runs this on `doom.js` after emcc. Under MODULARIZE the glue
+internals live inside the factory closure (not on `window`), so the fixes the
+old main-thread build applied at runtime have to be baked in:
+
+- Fake desktop size (`emscripten_get_screen_size`, the `innerWidth`/`innerHeight`
+  EM_ASM thunks) → 1920×1080, and no-op the resize callback. A small/headless
+  browser otherwise scales the game viewport to a quarter of the canvas.
+- `findEventTarget("#canvas")` → return `Module.canvas`. SDL looks the canvas up
+  by selector via `document.querySelector`, which can't see into the cb-window's
+  shadow root; without this SDL can't size the canvas and renders in a corner.
+- Teardown safety: a safe `__emscripten_thread_crashed` stub + don't re-throw
+  worker teardown stragglers (they'd trip the desktop BSOD).
+
+## Runtime notes
+
+- The app runs DOOM with `-nosound` (SDL audio EM_ASM needs a main-thread
+  `Module.SDL2`); off-thread audio is a follow-up.
+- The canvas id must be `"canvas"` (app template) so the offscreen/GL/selector
+  paths align.
+
+## Reproduce
+
+```
+# one-time: the build needs a writable emscripten cache (the system one is
+# FROZEN_CACHE + root-owned):
+cp -a /usr/share/emscripten/cache /tmp/emcache
+export EM_CACHE=/tmp/emcache EM_FROZEN_CACHE=0
+
+# apply the source patches to a doom-wasm checkout, copy the shell, build:
+git -C <doom-wasm> apply vendor/doom/offthread-proxy.patch
+cp vendor/doom/emshell.html <doom-wasm>/emshell.html
+DOOM_WASM_SRC=<doom-wasm> vendor/doom/build.sh   # runs the codemod automatically
+```
 
 Artifacts:
-- doom.js      (359235 bytes)
-- doom.wasm    (7592397 bytes)
-- doom1.wad    (4196020 bytes)
-
-Reproduce:
-```
-DOOM_WASM_REF=65e0d3ae2ffa604155eebd96ed40da6567bd08f4 vendor/doom/build.sh
-```
+- doom.js   (MODULARIZE factory `createDoomModule`, codemods applied)
+- doom.wasm (pthread-enabled)
+- doom1.wad (shareware Episode 1 — id Software freely redistributable)

@@ -109,9 +109,10 @@ export async function ensureLinuxImage(deps = {}) {
   // ABI guard (online only; offline minEngine is 0 — see resolveLinuxChannel).
   if (ch.minEngine > ENGINE_ABI) throw new EngineTooOldError(ENGINE_ABI, ch.minEngine);
 
-  const isoMount = deps.mountIso
-    ? null
-    : await import("../vfs/iso-mount.js");
+  // Load iso-mount unless BOTH are injected (tests pass both/neither) — guarding
+  // on only mountIso would null `isoMount` yet still deref it for ejectBySourceId.
+  const isoMount =
+    deps.mountIso && deps.ejectBySourceId ? null : await import("../vfs/iso-mount.js");
   const mountIso = deps.mountIso || isoMount.mountIso;
   const ejectBySourceId = deps.ejectBySourceId || isoMount.ejectBySourceId;
   const verify = deps.verify || (await import("./verify.js")).verifyBytes;

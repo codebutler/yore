@@ -62,6 +62,7 @@ jobs:
           bun scripts/omnia/ingest-roget.mjs
           bun scripts/omnia/ingest-bartlett.mjs
           bun scripts/omnia/ingest-factbook.mjs
+          bun scripts/omnia/ingest-gray.mjs
 
       - name: Install xorriso (the ISO builder shells out to it)
         run: sudo apt-get update && sudo apt-get install -y xorriso

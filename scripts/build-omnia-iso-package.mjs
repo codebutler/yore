@@ -19,7 +19,7 @@ import { sha256Hex } from "../js/packages/verify.js";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const SECTIONS = ["encyclopedia", "dictionary", "thesaurus", "quotations", "nations"];
+const SECTIONS = ["encyclopedia", "dictionary", "thesaurus", "quotations", "nations", "anatomy"];
 const dataDir = fileURLToPath(new URL("../data/omnia/", import.meta.url));
 
 // Build the files map in sorted order (determinism): /<section>/<file>.

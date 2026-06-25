@@ -108,26 +108,30 @@ await page.evaluate(() => {
 try {
   await page.click(".setup-next", { timeout: 30000 }); // Welcome/Components → Install
   console.log("[disc-boot-cc] wizard: clicked Install (squashfs from route)…");
-  await page.waitForFunction(
-    () => { const b = document.querySelector(".nsis-finish-title"); return b && b.offsetParent !== null; },
-    { timeout: 180000 },
-  );
+  await page.locator(".nsis-finish-title").waitFor({ state: "visible", timeout: 180000 });
   await page.click(".setup-next", { timeout: 10000 }); // Finish → boot
   console.log("[disc-boot-cc] wizard: clicked Finish, booting…");
 } catch (e) {
   console.log("[disc-boot-cc] wizard not shown / already installed:", e.message.split("\n")[0]);
 }
 
-// Wait for the guest to boot (tray icon + no panic). Poll instead of a fixed sleep.
+// Wait for the guest to boot. Poll the kernel-service isActive() signal (registered
+// via registerService("linux", { isActive: kernel.isBooted }) in the Linux app) —
+// this returns true only after bootNixSystem() resolves and handle is set, making
+// it a truthful boot check rather than the tray-icon proxy (tray is added at app
+// launch, before the kernel finishes booting).
 let booted = false;
 for (let i = 0; i < 120; i++) {
   if (await panicked()) { console.log("[disc-boot-cc] INCONCLUSIVE — boot panic; re-run"); await finish(2); }
   if (await bsodUp()) { console.log("[disc-boot-cc] FAIL — BSOD during boot"); await finish(1); }
-  booted = await page.evaluate(() => !!document.querySelector('cb-tray-icon[data-id="linux"]'));
+  booted = await page.evaluate(async () => {
+    const { listActiveServices } = await import("/js/app-registry.js");
+    return listActiveServices().some((s) => s.id === "linux");
+  });
   if (booted) break;
   await new Promise((r) => setTimeout(r, 1000));
 }
-fail(booted, "Linux kernel booted (tray icon present)");
+fail(booted, "Linux kernel booted (kernel service isActive)");
 
 // --- Install-path assertions ---
 fail(routeHits.n === 1, `squashfs fetched exactly once (got ${routeHits.n})`);

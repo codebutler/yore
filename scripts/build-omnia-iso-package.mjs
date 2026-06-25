@@ -22,18 +22,26 @@ import { fileURLToPath } from "node:url";
 const SECTIONS = ["encyclopedia", "dictionary", "thesaurus", "quotations", "nations", "anatomy"];
 const dataDir = fileURLToPath(new URL("../data/omnia/", import.meta.url));
 
-// Build the files map in sorted order (determinism): /<section>/<file>.
+// Build the files map in sorted order (determinism): /<section>/<…>/<file>.
+// Recurses subdirectories so the encyclopedia's full-text index (issue #287,
+// encyclopedia/fts/*.json) ships alongside the article shards.
 const files = {};
 let count = 0;
-for (const section of SECTIONS) {
-  const dir = `${dataDir}${section}`;
-  const names = readdirSync(dir)
-    .filter((n) => n.endsWith(".json"))
-    .sort();
-  for (const name of names) {
-    files[`/${section}/${name}`] = new Uint8Array(readFileSync(`${dir}/${name}`));
-    count++;
+function addDir(absDir, relBase) {
+  for (const ent of readdirSync(absDir, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  )) {
+    const rel = `${relBase}/${ent.name}`;
+    if (ent.isDirectory()) {
+      addDir(`${absDir}/${ent.name}`, rel);
+    } else if (ent.name.endsWith(".json")) {
+      files[rel] = new Uint8Array(readFileSync(`${absDir}/${ent.name}`));
+      count++;
+    }
   }
+}
+for (const section of SECTIONS) {
+  addDir(`${dataDir}${section}`, `/${section}`);
 }
 
 // World Nations media (#291): flag SVGs and locator-map GIFs (both fetched at

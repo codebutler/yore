@@ -1,8 +1,0 @@
-StorePath: /nix/store/jks6gb9y8jabg9rq19iisa5i0mlcsv78-make-wasm32-pdpmake-699cde9
-URL: nar/18zrgwclz298hycc0hsz38hb6z5jwf81xrlg50s5yhha01cai83g.nar.zst
-Compression: zstd
-FileHash: sha256:18zrgwclz298hycc0hsz38hb6z5jwf81xrlg50s5yhha01cai83g
-FileSize: 61833
-NarHash: sha256:0nrf1cik7pzcn96hi4df2k133yybxqs0m7awyfp3bjvs5idgyg9i
-NarSize: 147704
-References: 

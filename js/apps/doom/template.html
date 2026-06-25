@@ -2,7 +2,13 @@
   <!-- Single window — everything is in here. Mode picker overlays the
        canvas as a placeholder until the engine boots, then hides. -->
   <div class="doom-stage">
-    <canvas class="doom-canvas" id="doom-canvas" width="640" height="480"
+    <!-- id MUST be "canvas": the off-thread build (PROXY_TO_PTHREAD) transfers
+         this canvas to the worker pthread as an OffscreenCanvas keyed by its
+         id, and SDL2 requests its GL context for target "#canvas". The id has
+         to match or emscripten can't find the pthread-owned offscreen and
+         proxies GL creation back to the main thread (where the canvas is gone).
+         Scoped to this shadow root, so no global #canvas collision. -->
+    <canvas class="doom-canvas" id="canvas" width="640" height="480"
             tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 
     <!-- Shown when the wasm artifacts aren't vendored at all. -->

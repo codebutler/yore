@@ -24,6 +24,15 @@ others are sharing across the network.
   your own.
 - Tap a hashtag to see other cached posts carrying that tag.
 
+## Muting & blocking
+
+- **Mute** hides someone from your feeds and notifications while still
+  letting their posts through — you'll see nothing from them unless you
+  visit their profile directly, and you can unmute any time.
+- **Block** is stronger: it hides them _and_ refuses their incoming posts
+  to you.
+- Both are private to you and reachable from a person's profile.
+
 ## Being online
 
 Chirp is peer-to-peer, so it pulls posts from peers who are connected at

@@ -23,6 +23,15 @@ registry, and exercise app-lifecycle and desktop-integration behaviour.
 - **`shoot-newtab-menu.mjs`** — screenshot the Terminal's "New Tab" context
   menu (visual regression test).
 
+- **`disc-boot-cc.mjs`** — full disc→boot→cc integration (#303): drives the
+  Setup wizard, installs `linux-base.squashfs` (served same-origin via a
+  `page.route()` intercept of the R2 URL — staged once into the gitignored
+  `.cache/` on first run), boots the guest, and asserts `cc` compiles a
+  program returning 42 in-guest, that the squashfs is fetched exactly once
+  and persists, and that a re-boot reuses the cache. **First run needs
+  network** (downloads ~53 MB to `.cache/`); later runs are offline.
+  Exit 0 pass · 1 fail · 2 inconclusive (boot panic — re-run).
+
 ## Run
 
 ```sh
@@ -32,6 +41,7 @@ bunx playwright install chromium              # if not already present
 PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun close-crash.mjs
 PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun survives-close.mjs
 PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun shoot-newtab-menu.mjs
+PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers bun disc-boot-cc.mjs
 ```
 
 The server (`python3 dev-server.py <port>`) must be running (or the

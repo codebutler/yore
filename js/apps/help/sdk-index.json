@@ -1282,7 +1282,13 @@
             "getBlocks",
             "isBlocked",
             "block",
-            "unblock"
+            "unblock",
+            "MUTES_PATH",
+            "TOPIC_MUTES_CHANGED",
+            "getMutes",
+            "isMuted",
+            "mute",
+            "unmute"
           ]
         },
         {
@@ -2124,6 +2130,27 @@
       ]
     },
     {
+      "id": "js/omnia",
+      "label": "js/omnia",
+      "modules": [
+        {
+          "path": "js/omnia/fts.js",
+          "title": "fts",
+          "blurb": "Omnia full-text search — the shared, pure tokenizer + ranking primitives behind the encyclopedia's \"Full text\" mode (…",
+          "exports": [
+            "STOPWORDS",
+            "MIN_TOKEN_LEN",
+            "MAX_TOKEN_LEN",
+            "tokenize",
+            "queryTerms",
+            "shardKey",
+            "shardsForTerms",
+            "rankDocs"
+          ]
+        }
+      ]
+    },
+    {
       "id": "js/packages",
       "label": "js/packages",
       "modules": [
@@ -2141,6 +2168,12 @@
             "ensureApp",
             "ensurePackageBytes"
           ]
+        },
+        {
+          "path": "js/packages/linux-channel.js",
+          "title": "linux-channel",
+          "blurb": "resolve + install the single versioned `linux` guest image (pc#315).",
+          "exports": ["EngineTooOldError", "resolveLinuxChannel", "ensureLinuxImage"]
         },
         {
           "path": "js/packages/registry.js",

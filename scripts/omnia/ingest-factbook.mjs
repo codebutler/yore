@@ -17,12 +17,12 @@ import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 
 
 const SRC = "data/omnia/_sources/factbook";
 const OUT = "data/omnia/nations";
-// Per-country media packed onto the MAIN Omnia disc: flag SVGs vendored under
-// _sources/flags/ (fetch-nation-flags.mjs) and locator-map GIFs fetched at
-// build time (fetch-nation-maps.mjs, gitignored). Both keyed by FIPS code (the
-// factbook.json filename). We emit an <img> only when the asset exists, so a
-// disc built without the maps (e.g. locally) simply omits them.
-const FLAGS_DIR = "data/omnia/_sources/flags";
+// Per-country media packed onto the MAIN Omnia disc: flag SVGs
+// (fetch-nation-flags.mjs) and locator-map GIFs (fetch-nation-maps.mjs), both
+// fetched at build time, gitignored, and keyed by FIPS code (the factbook.json
+// filename). We emit an <img> only when the asset exists, so a disc built
+// without one of them (e.g. offline) simply omits it.
+const FLAGS_DIR = "data/omnia/nations-flags";
 const MAPS_DIR = "data/omnia/nations-maps";
 mkdirSync(OUT, { recursive: true });
 

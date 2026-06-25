@@ -36,14 +36,14 @@ for (const section of SECTIONS) {
   }
 }
 
-// World Nations media (#291): flag SVGs (vendored under _sources/flags/) and
-// locator-map GIFs (fetched to nations-maps/, gitignored) ride the main disc at
+// World Nations media (#291): flag SVGs and locator-map GIFs (both fetched at
+// build time to gitignored dirs) ride the main disc at
 // /nations-media/{flags,maps}/<fips>.{svg,gif}. The reader resolves each
 // profile's <img data-omnia-nation> off the mounted volume. Both dirs are
-// optional — a disc built without the maps just ships flags.
+// optional — a disc built without one just omits it.
 let media = 0;
 for (const [kind, srcDir, ext] of [
-  ["flags", `${dataDir}_sources/flags`, ".svg"],
+  ["flags", `${dataDir}nations-flags`, ".svg"],
   ["maps", `${dataDir}nations-maps`, ".gif"],
 ]) {
   let names;

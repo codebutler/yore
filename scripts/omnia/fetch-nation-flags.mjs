@@ -3,17 +3,18 @@
 // Source: flagcdn.com (public-domain flag SVGs, keyed by ISO 3166-1 alpha-2).
 // We map each Factbook country (keyed by its FIPS code = the factbook.json
 // filename) to an ISO code via its ccTLD ("Internet country code"), with a few
-// documented exceptions, and vendor the tiny SVG under
-// data/omnia/_sources/flags/<fips>.svg. The flags are small (~1 MB for the set)
-// so — unlike the heavy EB1911 plates — they're committed as a source and ride
-// the MAIN Omnia disc (packed by build-omnia-iso-package.mjs).
+// documented exceptions, and write the SVG to data/omnia/nations-flags/
+// <fips>.svg. This is a BUILD-TIME script (the app never reaches the network);
+// the output is gitignored and packed onto the MAIN Omnia disc by
+// build-omnia-iso-package.mjs — derived content kept out of the repo, like the
+// EB1911 plates and the Wayback maps.
 //
 //   bun scripts/omnia/fetch-nation-flags.mjs
 
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 
 const SRC = "data/omnia/_sources/factbook";
-const OUT = "data/omnia/_sources/flags";
+const OUT = "data/omnia/nations-flags";
 mkdirSync(OUT, { recursive: true });
 
 // ccTLD → ISO alpha-2 exceptions (where the country-code TLD differs from the

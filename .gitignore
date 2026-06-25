@@ -48,9 +48,10 @@ data/omnia/quotations/
 data/omnia/nations/
 data/omnia/anatomy/
 
-# Omnia: World Nations locator maps fetched from the Wayback Machine at build
-# time (#291). Large-ish GIFs, rebuilt by the workflow; flags ARE committed
-# (small, under _sources/flags/) but maps are not.
+# Omnia: World Nations media fetched at build time (#291) — flag SVGs (flagcdn)
+# and locator-map GIFs (Wayback). Derived content, rebuilt by the workflow and
+# packed onto the disc; never committed (like the EB1911 plates).
+data/omnia/nations-flags/
 data/omnia/nations-maps/
 
 # Omnia images (#291): the fetched EB1911 plate scans + their .iso. Large and

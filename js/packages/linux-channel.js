@@ -94,22 +94,27 @@ export async function resolveLinuxChannel({ fetchImpl = fetch, stat } = {}) {
  * @param {any} [deps.ejectBySourceId]
  * @param {any} [deps.verify]
  * @param {typeof fetch} [deps.fetchImpl]
- * @param {(p:string)=>Promise<any>} [deps.stat]
  * @returns {Promise<{vmlinux: Blob, initramfs: Blob, squashfs: ArrayBuffer, nixCacheBaseUrl: string|null}>}
  */
 export async function ensureLinuxImage(deps = {}) {
+  // Load vfs first so its stat is available for the offline fallback in
+  // resolveLinuxChannel. Without this, production calls (no args) have
+  // deps.stat === undefined and offline boot can never recover.
+  const vfs = deps.vfs || (await import("../vfs/index.js"));
   const resolve = deps._resolve || resolveLinuxChannel;
+  const fetchImpl = deps.fetchImpl || fetch;
 
-  const ch = await resolve({ fetchImpl: deps.fetchImpl || fetch, stat: deps.stat });
+  const ch = await resolve({ fetchImpl, stat: vfs.stat });
 
   // ABI guard (online only; offline minEngine is 0 — see resolveLinuxChannel).
   if (ch.minEngine > ENGINE_ABI) throw new EngineTooOldError(ENGINE_ABI, ch.minEngine);
 
-  const vfs = deps.vfs || (await import("../vfs/index.js"));
-  const { mountIso = (await import("../vfs/iso-mount.js")).mountIso } = deps;
-  const { ejectBySourceId = (await import("../vfs/iso-mount.js")).ejectBySourceId } = deps;
+  const isoMount = deps.mountIso
+    ? null
+    : await import("../vfs/iso-mount.js");
+  const mountIso = deps.mountIso || isoMount.mountIso;
+  const ejectBySourceId = deps.ejectBySourceId || isoMount.ejectBySourceId;
   const verify = deps.verify || (await import("./verify.js")).verifyBytes;
-  const fetchImpl = deps.fetchImpl || fetch;
 
   // Install (or instant re-mount) via the existing disc wizard machinery, then
   // mount the .iso as a real volume so we can read its three members.

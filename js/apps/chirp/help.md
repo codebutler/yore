@@ -24,8 +24,27 @@ others are sharing across the network.
   your own.
 - Tap a hashtag to see other cached posts carrying that tag.
 
+## Muting & blocking
+
+- **Mute** hides someone from your feeds and notifications while still
+  letting their posts through — you'll see nothing from them unless you
+  visit their profile directly, and you can unmute any time.
+- **Block** is stronger: it hides them _and_ refuses their incoming posts
+  to you.
+- Both are private to you and reachable from a person's profile.
+
 ## Being online
 
 Chirp is peer-to-peer, so it pulls posts from peers who are connected at
 the same time as you. The status line at the bottom shows whether you're
 online or offline.
+
+## Being a relay
+
+Because a post is only reachable while its author (or someone who cached
+it) is online, Chirp lets you volunteer as a **relay**. Turn on **Be a
+relay** in the **Relay** tab and, while your computer stays online, Chirp
+aggregates and re-serves everyone's posts — so people can catch up on a
+person's posts even when that person is offline. Every post is signed, so
+a relay can store and re-serve content but can never forge or alter it.
+The tab shows how many events, authors, and images your relay is holding.

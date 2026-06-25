@@ -32,6 +32,14 @@ on:
         description: "Commit the new bytes/sha/version back to js/packages/registry.js"
         type: boolean
         default: true
+      build_images:
+        description: "Also fetch EB1911 plates from Commons and (re)build the Omnia Images disc (#291)"
+        type: boolean
+        default: false
+      images_version:
+        description: "Omnia Images package version (when build_images is set)"
+        required: false
+        default: "1"
 
 concurrency: omnia-disc
 
@@ -54,6 +62,7 @@ jobs:
           bun scripts/omnia/ingest-roget.mjs
           bun scripts/omnia/ingest-bartlett.mjs
           bun scripts/omnia/ingest-factbook.mjs
+          bun scripts/omnia/ingest-gray.mjs
 
       - name: Install xorriso (the ISO builder shells out to it)
         run: sudo apt-get update && sudo apt-get install -y xorriso
@@ -109,4 +118,65 @@ jobs:
           # corrected registry digest ships to production (otherwise prod
           # serves a stale sha and installs fail checksum verification).
           git commit -m "chore(omnia): publish disc v${VERSION} — update registry digest"
+          git push
+
+      # ── Optional second disc: EB1911 plate scans (#291) ──────────────
+      # The encyclopedia ingest above already wrote data/omnia/encyclopedia/
+      # _images.json (the referenced plates). Fetch them from Commons, pack the
+      # "Omnia Images" disc, upload, and record its digest.
+      - name: Fetch EB1911 plates from Commons
+        if: ${{ inputs.build_images }}
+        run: bun scripts/omnia/fetch-eb1911-images.mjs
+
+      - name: Build Omnia Images disc
+        if: ${{ inputs.build_images }}
+        run: bun scripts/build-omnia-images-iso-package.mjs
+
+      - name: Report Images digest
+        if: ${{ inputs.build_images }}
+        run: |
+          echo "### Omnia Images disc built" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat data/omnia-images/_dist/omnia-images.iso.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Images disc to R2
+        if: ${{ inputs.build_images }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          IMAGES_VERSION: ${{ inputs.images_version }}
+        run: |
+          bunx wrangler r2 object put \
+            "pc-previews/packages/omnia-images/${IMAGES_VERSION}.iso" \
+            --file data/omnia-images/_dist/omnia-images.iso \
+            --content-type application/x-iso9660-image --remote
+          echo "Verifying live URL…"
+          curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/omnia-images/${IMAGES_VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
+
+      - name: Update registry (omnia-images) + commit
+        if: ${{ inputs.build_images && inputs.commit_registry }}
+        env:
+          IMAGES_VERSION: ${{ inputs.images_version }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const { bytes, sha256 } = require("./data/omnia-images/_dist/omnia-images.iso.json");
+            const version = Number(process.env.IMAGES_VERSION);
+            const p = "js/packages/registry.js";
+            let s = fs.readFileSync(p, "utf8");
+            // Rewrite the "omnia-images" entry fields in place.
+            s = s.replace(/("omnia-images":\s*\{[\s\S]*?url:\s*")[^"]*(")/, `$1https://pc-previews.eric-c6b.workers.dev/packages/omnia-images/${version}.iso$2`);
+            s = s.replace(/("omnia-images":\s*\{[\s\S]*?bytes:\s*)\d+/, `$1${bytes}`);
+            s = s.replace(/("omnia-images":\s*\{[\s\S]*?sha256:\s*")[0-9a-f]{64}(")/, `$1${sha256}$2`);
+            s = s.replace(/("omnia-images":\s*\{[\s\S]*?version:\s*)\d+/, `$1${version}`);
+            fs.writeFileSync(p, s);
+          '
+          if git diff --quiet js/packages/registry.js; then
+            echo "registry unchanged"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add js/packages/registry.js
+          git commit -m "chore(omnia): publish images disc v${IMAGES_VERSION} — update registry digest"
           git push

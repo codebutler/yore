@@ -37,3 +37,17 @@ scripts/linux-demo/spike-symlink/
 data/omnia/_sources/enwikisource-pages-articles.xml.bz2
 
 data/omnia/_dist/
+
+# Omnia: ingest output (the sharded section JSON) is a build artifact — the
+# ingest scripts regenerate it from data/omnia/_sources/ during the "Rebuild
+# Omnia disc" workflow and pack it into the .iso; only the sources are tracked.
+data/omnia/encyclopedia/
+data/omnia/dictionary/
+data/omnia/thesaurus/
+data/omnia/quotations/
+data/omnia/nations/
+data/omnia/anatomy/
+
+# Omnia images (#291): the fetched EB1911 plate scans + their .iso. Large and
+# rebuilt from Commons by the "Rebuild Omnia disc" workflow, never committed.
+data/omnia-images/

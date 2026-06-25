@@ -5,6 +5,7 @@
       <cb-tab value="following">Following</cb-tab>
       <cb-tab value="notifications">Notifications</cb-tab>
       <cb-tab value="profile">Profile</cb-tab>
+      <cb-tab value="relay">Relay</cb-tab>
     </cb-tabs>
     <div class="chirp-view" data-view="firehose">
       <div class="chirp-composer">
@@ -39,6 +40,29 @@
     <div class="chirp-view" data-view="profile" hidden>
       <div class="chirp-profile"></div>
       <div class="chirp-feed" data-feed="profile"></div>
+    </div>
+    <div class="chirp-view" data-view="relay" hidden>
+      <div class="chirp-relay">
+        <label class="chirp-relay-toggle">
+          <input class="chirp-relay-check" type="checkbox" />
+          <span>Be a relay</span>
+        </label>
+        <p class="chirp-relay-desc">
+          A relay aggregates and re-serves everyone's <em>signed</em> posts in
+          the feed, so followers can catch up on a person's posts even while
+          that person is offline. Because every post is signed, a relay can't
+          forge or alter content — it only stores and re-serves. Leave this on
+          while your computer stays online to help the network.
+        </p>
+        <dl class="chirp-relay-stats">
+          <dt>Events cached</dt>
+          <dd class="chirp-relay-events">0</dd>
+          <dt>Authors</dt>
+          <dd class="chirp-relay-authors">0</dd>
+          <dt>Images cached</dt>
+          <dd class="chirp-relay-media">0</dd>
+        </dl>
+      </div>
     </div>
     <div class="chirp-view" data-view="hashtag" hidden>
       <button class="chirp-hashtag-back"><span class="px-icon px-arrow-left"></span>Back</button>

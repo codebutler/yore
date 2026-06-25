@@ -15,6 +15,18 @@
 // emscripten-slot: exclusive = false (multiple VMs may run at once).
 import { V86_PROFILES } from "./v86-catalog.js";
 import { createKeyTranslator } from "./v86-keymap.js";
+import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
+import * as vnet from "../../../vnet/index.js";
+
+// Distinct tap-port MAC per booted v86 guest, in the project's
+// 52:54:00:cb:00:NN range (the Linux guest owns :02). Incremented per boot so
+// two running VMs never collide on the bridge. Module-level on purpose: it's a
+// shared allocation counter for the backend, like vnet's own nextPortId.
+let nextMacByte = 0x10;
+function nextPortMac() {
+  const n = nextMacByte++ & 0xff;
+  return `52:54:00:cb:00:${n.toString(16).padStart(2, "0")}`;
+}
 /** @typedef {import("./backend-types.js").Backend} Backend */
 /** @typedef {import("./backend-types.js").VmHandle} VmHandle */
 
@@ -71,6 +83,10 @@ export const v86Backend = {
     /** @type {Map<number, (v: any) => void>} pending save-state round-trips */
     const pendingSaves = new Map();
     let saveSeq = 0;
+    // vnet: the emulator's NIC lives in the worker, so guest→host frames arrive
+    // as "net-send" messages and are handed to this listener (wired below).
+    /** @type {((frame: Uint8Array) => void) | null} */
+    let onNetSend = null;
 
     worker.onmessage = (e) => {
       const m = e.data;
@@ -96,6 +112,9 @@ export const v86Backend = {
           bmp.close();
           break;
         }
+        case "net-send":
+          if (onNetSend) onNetSend(m.frame);
+          break;
         case "save-result": {
           const resolve = pendingSaves.get(m.id);
           if (resolve) {
@@ -131,6 +150,35 @@ export const v86Backend = {
     );
 
     await booted;
+
+    // ── vnet: bridge the guest NIC (in the worker) onto the virtual LAN ──────
+    // The emulator runs in the worker, so we hand createV86NetworkStream a tiny
+    // host-side shim that proxies its two hooks over postMessage: guest→host
+    // frames arrive as "net-send" (delivered through onNetSend), host→guest
+    // frames go back as "net-recv". The guest leases an IP via DHCP and can
+    // ping/be-pinged on 10.0.2.0/24. Bring the LAN up transiently
+    // (persist:false) so a VM boot never clobbers the user's saved TCP/IP
+    // enabled-preference (owned by the control panel). Best-effort: a vnet
+    // failure degrades to "no network", it must never fail the boot.
+    /** @type {{ id: string, detach(): void } | null} */
+    let netPort = null;
+    const netShim = {
+      add_listener(name, cb) {
+        if (name === "net0-send") onNetSend = cb;
+      },
+      bus: {
+        send(name, frame) {
+          if (name === "net0-receive") worker.postMessage({ type: "net-recv", frame });
+        },
+      },
+    };
+    try {
+      const stream = createV86NetworkStream(/** @type {any} */ (netShim));
+      if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+      netPort = vnet.addPort(stream, { mac: nextPortMac() });
+    } catch (e) {
+      console.warn("[machines] vnet attach failed — guest will have no network:", e);
+    }
 
     // ── Input capture (host-side; forwarded to the worker) ──────────────────
     const translator = createKeyTranslator();
@@ -227,6 +275,9 @@ export const v86Backend = {
         return new Blob([result.buf]);
       },
       async destroy() {
+        try {
+          netPort?.detach();
+        } catch {}
         try {
           if (document.pointerLockElement === canvas) document.exitPointerLock();
         } catch {}

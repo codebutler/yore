@@ -19,7 +19,8 @@ import { now } from "../../time.js";
 import { tooltip } from "../../tooltip.js";
 import { createVirtualList } from "../../components/virtual-list.js";
 import { ensureDisc, CancelError } from "../../packages/install.js";
-import { readBlob, stat as vfsStat } from "../../vfs/index.js";
+import { readBlob, readURL, stat as vfsStat } from "../../vfs/index.js";
+import { queryTerms, shardsForTerms, rankDocs } from "../../omnia/fts.js";
 
 const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
 
@@ -45,6 +46,25 @@ function corpusBase() {
 // only when it won't trigger the Setup wizard on launch.
 async function corpusInstalled() {
   return !!(await vfsStat(ISO_PATH));
+}
+
+// The EB1911 plate scans ship as a SECOND, optional disc (#291) — image-heavy,
+// so the user opts into it. The reader resolves a figure's <img> only when this
+// disc is already installed; otherwise it offers a one-click install. Mirrors
+// corpusBase/corpusInstalled but for "omnia-images".
+const IMAGES_ISO_PATH = "/Home/Library/Discs/omnia-images.iso";
+let imagesBasePromise = null;
+function imagesBase() {
+  if (!imagesBasePromise) {
+    imagesBasePromise = ensureDisc("omnia-images").catch((err) => {
+      imagesBasePromise = null;
+      throw err;
+    });
+  }
+  return imagesBasePromise;
+}
+async function imagesInstalled() {
+  return !!(await vfsStat(IMAGES_ISO_PATH));
 }
 
 // Entries whose title starts with `letter` ("#" = non-alphabetic). The
@@ -75,6 +95,37 @@ async function fetchJson(relPath) {
 function makeEncyclopedia() {
   let index = null; // [{ id, title, bucket }]
   const shards = new Map(); // bucket → Promise<[{id,title,html}]>
+
+  // ── Full-text search (issue #287) ───────────────────────────────────
+  // The inverted index ships on the disc under encyclopedia/fts/ (built by
+  // scripts/omnia/build-fts-index.mjs). It's optional: older discs predate it,
+  // so everything here degrades to "unavailable" rather than throwing.
+  let ftsMeta; // undefined = unprobed; null = absent; object = present
+  let docIds = null; // docNum → slug id (from fts/docs.json)
+  let idToEntry = null; // slug id → index entry (built lazily for title lookup)
+  const ftsShards = new Map(); // shardKey → Promise<{ token: [[docNum,tf],…] }>
+
+  async function ftsReady() {
+    if (ftsMeta === undefined) {
+      try {
+        ftsMeta = await fetchJson("encyclopedia/fts/meta.json");
+        docIds = await fetchJson("encyclopedia/fts/docs.json");
+      } catch {
+        ftsMeta = null; // no full-text index on this disc
+      }
+    }
+    return !!ftsMeta;
+  }
+  function loadShard(key) {
+    if (!ftsShards.has(key)) {
+      ftsShards.set(
+        key,
+        fetchJson(`encyclopedia/fts/${key}.json`).catch(() => ({})),
+      );
+    }
+    return ftsShards.get(key);
+  }
+
   return {
     key: "encyclopedia",
     label: "Encyclopedia",
@@ -97,6 +148,34 @@ function makeEncyclopedia() {
       if (!q) return index;
       const needle = q.toLowerCase();
       return index.filter((e) => e.title.toLowerCase().includes(needle));
+    },
+    // Full-text search over article bodies. Returns ranked index entries, or
+    // null if the disc has no full-text index. `q` empty → no results (the
+    // caller falls back to browse).
+    async searchFull(q) {
+      if (!(await ftsReady())) return null;
+      await this.ensureIndex();
+      if (!idToEntry) idToEntry = new Map(index.map((e) => [e.id, e]));
+      const terms = queryTerms(q);
+      if (!terms.length) return [];
+      // Fetch exactly the shards the query terms live in, once each.
+      const need = shardsForTerms(terms);
+      const loaded = new Map();
+      await Promise.all([...need.keys()].map(async (k) => loaded.set(k, await loadShard(k))));
+      const postingsFor = (term) => {
+        const shard = loaded.get(term[0] >= "a" && term[0] <= "z" ? term[0] : "0");
+        const arr = shard && shard[term];
+        if (!arr) return undefined;
+        return new Map(arr); // [docNum, tf] pairs
+      };
+      const titleOf = (docNum) => idToEntry.get(docIds[docNum])?.title;
+      const ranked = rankDocs(terms, postingsFor, titleOf);
+      const out = [];
+      for (const docNum of ranked) {
+        const e = idToEntry.get(docIds[docNum]);
+        if (e) out.push(e);
+      }
+      return out;
     },
     browse(letter) {
       return browseByLetter(index, letter);
@@ -258,6 +337,12 @@ export function create() {
       hint: "CIA World Factbook — browse country profiles.",
       dir: "nations",
     }),
+    makeBucketedSection({
+      key: "anatomy",
+      label: "Human Body",
+      hint: "Gray's Anatomy of the Human Body (1918) — browse anatomical sections.",
+      dir: "anatomy",
+    }),
   ];
   const byKey = new Map(SECTIONS.map((s) => [s.key, s]));
 
@@ -272,6 +357,8 @@ export function create() {
   let reqToken = 0; // guards against out-of-order async renders
   let activeLetter = "A"; // which letter the browse list is showing
   let vlist = null; // virtualized results list
+  let searchMode = "titles"; // "titles" | "fulltext" (encyclopedia only)
+  let listToken = 0; // guards async (full-text) list renders
 
   // Browser-style navigation history. A view is { type:"home" },
   // { type:"section", key } or { type:"entry", sectionKey, entry }. User
@@ -382,19 +469,69 @@ export function create() {
     return row;
   }
 
-  function renderList() {
+  // Whether the active section supports the full-text toggle (encyclopedia
+  // only for now — issue #287 lands it on the Encyclopedia first).
+  function supportsFullText() {
+    return active === encyclopedia;
+  }
+
+  // Show/sync the Titles ↔ Full text scope toggle for the active section.
+  function updateScope() {
+    const scope = el("omnia-scope");
+    if (!scope) return;
+    scope.hidden = !supportsFullText();
+    for (const b of scope.querySelectorAll(".omnia-scope-btn")) {
+      b.classList.toggle("is-selected", b.dataset.scope === searchMode);
+    }
+  }
+
+  async function renderList() {
     const q = el("omnia-search").value.trim();
-    const results = q ? active.search(q) : active.browse(activeLetter);
+    updateScope();
     updateLetters(!!q);
-    vlist.setItems(results);
+    const fullText = !!q && supportsFullText() && searchMode === "fulltext";
     const hint = el("omnia-list-hint");
+    const token = ++listToken;
+
+    let results;
+    if (fullText) {
+      setStatus(`Searching full text for “${q}”…`);
+      const r = await active.searchFull(q);
+      if (token !== listToken) return; // superseded by a newer keystroke
+      if (r === null) {
+        // This disc predates the full-text index — fall back to titles and
+        // tell the user why.
+        searchMode = "titles";
+        updateScope();
+        results = active.search(q);
+        hint.hidden = results.length > 0;
+        hint.textContent = "Full-text index isn’t on this disc — searching titles.";
+        vlist.setItems(results);
+        setStatus(`${results.length.toLocaleString()} title matches for “${q}”`);
+        return;
+      }
+      results = r;
+    } else {
+      results = q ? active.search(q) : active.browse(activeLetter);
+    }
+    if (token !== listToken) return;
+
+    vlist.setItems(results);
     hint.hidden = results.length > 0;
-    hint.textContent = q ? `No results for “${q}”.` : active.hint;
+    hint.textContent = q
+      ? fullText
+        ? `No articles mention “${q}”.`
+        : `No results for “${q}”.`
+      : active.hint;
     setStatus(
       results.length
-        ? `${results.length.toLocaleString()} ${q ? "result" : "article"}${
-            results.length === 1 ? "" : "s"
-          }${q ? ` for “${q}”` : ` under ${activeLetter}`}`
+        ? fullText
+          ? `${results.length.toLocaleString()} article${
+              results.length === 1 ? "" : "s"
+            } mention “${q}”`
+          : `${results.length.toLocaleString()} ${q ? "result" : "article"}${
+              results.length === 1 ? "" : "s"
+            }${q ? ` for “${q}”` : ` under ${activeLetter}`}`
         : `${active.label}: ready`,
     );
   }
@@ -414,6 +551,61 @@ export function create() {
     empty.hidden = true;
     el("omnia-reader").scrollTop = 0;
     recordView({ type: "entry", sectionKey: active.key, entry });
+    hydrateFigures(article, token);
+  }
+
+  // Resolve a rendered article's <figure>/<img data-omnia-img> plates against
+  // the optional "Omnia Images" disc (#291). When the disc is installed, each
+  // img gets an object URL off the mounted volume; otherwise the figures show
+  // their captions only and a one-click banner offers to install the disc.
+  async function hydrateFigures(article, token) {
+    const imgs = [...article.querySelectorAll("img[data-omnia-img]")];
+    if (!imgs.length) return;
+    if (await imagesInstalled()) {
+      let base;
+      try {
+        base = await imagesBase();
+      } catch {
+        return; // install cancelled mid-flight
+      }
+      if (token !== reqToken) return;
+      for (const img of imgs) {
+        const name = img.dataset.omniaImg;
+        readURL(`${base}/encyclopedia/${name}`)
+          .then((url) => {
+            if (token === reqToken && url) img.src = url;
+            else img.closest(".omnia-fig")?.classList.add("omnia-fig-missing");
+          })
+          .catch(() => img.closest(".omnia-fig")?.classList.add("omnia-fig-missing"));
+      }
+      return;
+    }
+    // Not installed: collapse the broken <img>s and offer to install.
+    for (const img of imgs) img.closest(".omnia-fig")?.classList.add("omnia-fig-missing");
+    const banner = document.createElement("div");
+    banner.className = "omnia-fig-cta";
+    const n = imgs.length;
+    banner.innerHTML = `<span>${n} figure${n === 1 ? "" : "s"} available on the Omnia Images disc.</span>`;
+    const btn = document.createElement("button");
+    btn.textContent = "Install figures";
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      btn.textContent = "Installing…";
+      try {
+        await imagesBase();
+      } catch (err) {
+        if (err instanceof CancelError) {
+          btn.disabled = false;
+          btn.textContent = "Install figures";
+          return;
+        }
+        btn.textContent = "Install failed";
+        return;
+      }
+      if (token === reqToken) hydrateFigures(article, token);
+    });
+    banner.appendChild(btn);
+    article.insertBefore(banner, article.querySelector(".omnia-fig") ?? null);
   }
 
   // Reader-pane clicks: Home tiles/random, and in-article cross-references.
@@ -554,6 +746,7 @@ export function create() {
     el("omnia-main").classList.remove("is-home");
     active = byKey.get(key) ?? SECTIONS[0];
     selectedId = null;
+    searchMode = "titles";
     el("omnia-search").value = "";
     el("omnia-article").hidden = true;
     el("omnia-empty").hidden = false;
@@ -657,6 +850,12 @@ export function create() {
         el("omnia-empty").hidden = false;
         buildSidebar();
       }
+      renderList();
+    });
+    el("omnia-scope").addEventListener("click", (e) => {
+      const btn = e.target.closest(".omnia-scope-btn");
+      if (!btn || btn.dataset.scope === searchMode) return;
+      searchMode = btn.dataset.scope;
       renderList();
     });
     el("omnia-reader").addEventListener("click", onReaderClick);

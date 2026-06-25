@@ -210,6 +210,12 @@ self.onmessage = async (e) => {
         importScripts(m.libv86Url);
         offscreen = new OffscreenCanvas(m.width || 720, m.height || 400);
         const container = installShims(offscreen);
+        // Give every guest a NIC so it can attach to the vnet virtual LAN. The
+        // catalog carries a per-profile hint as `net_device_type` (e.g.
+        // "virtio"); default to a ne2k otherwise. We omit any `relay_url`, so
+        // v86 builds the NIC but no built-in relay — frames flow over the
+        // net0-send/net0-receive bus to the host, which bridges them onto vnet.
+        const { net_device_type, ...restConfig } = m.config || {};
         emulator = new self.V86({
           wasm_path: m.wasmPath,
           bios: { url: m.biosUrl },
@@ -218,8 +224,13 @@ self.onmessage = async (e) => {
           disable_keyboard: true,
           disable_mouse: true,
           disable_speaker: true,
+          net_device: { type: net_device_type || "ne2k" },
           autostart: !m.savedState,
-          ...m.config,
+          ...restConfig,
+        });
+        // Forward guest NIC frames to the host (which bridges them onto vnet).
+        emulator.add_listener("net0-send", (frame) => {
+          self.postMessage({ type: "net-send", frame }, [frame.buffer]);
         });
         if (m.savedState) {
           await emulator.restore_state(m.savedState);
@@ -244,6 +255,10 @@ self.onmessage = async (e) => {
       break;
     case "mouse-wheel":
       emulator?.bus?.send("mouse-wheel", [m.delta, 0]);
+      break;
+    case "net-recv":
+      // Host-bridged frame from vnet → feed the guest NIC.
+      emulator?.bus?.send("net0-receive", m.frame);
       break;
     case "pause":
       emulator?.stop();

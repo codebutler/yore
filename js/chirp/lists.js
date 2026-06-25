@@ -106,3 +106,52 @@ export async function unblock(pubkey) {
   if (list.length === prev.length) return;
   await saveBlocks(list);
 }
+
+// Mutes are the soft counterpart to blocks: a muted author is hidden from
+// your aggregated feeds (Firehose / Following / Notifications / hashtag) but
+// their events are STILL accepted, cached, and — if you run a relay —
+// re-served. (A block additionally refuses their pushes; a mute does not.)
+// Like follows/blocks, the mute list is local and never broadcast.
+export const MUTES_PATH = "/Home/Library/Chirp/mutes.json";
+export const TOPIC_MUTES_CHANGED = "cb.chirp.mutes-changed";
+
+export async function getMutes() {
+  try {
+    const blob = await readBlob(MUTES_PATH);
+    const arr = JSON.parse(await blob.text());
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+async function saveMutes(list) {
+  await ensureDir();
+  const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
+  await write(MUTES_PATH, {
+    type: "file",
+    blob,
+    mime: "application/json",
+    size: blob.size,
+    origName: "mutes.json",
+  });
+  busEmit(TOPIC_MUTES_CHANGED, null);
+}
+
+export async function isMuted(pubkey) {
+  return (await getMutes()).some((m) => m.pubkey === pubkey);
+}
+
+export async function mute(pubkey, screenName) {
+  const list = await getMutes();
+  if (list.some((m) => m.pubkey === pubkey)) return;
+  list.push({ pubkey, screenName: screenName || "" });
+  await saveMutes(list);
+}
+
+export async function unmute(pubkey) {
+  const prev = await getMutes();
+  const list = prev.filter((m) => m.pubkey !== pubkey);
+  if (list.length === prev.length) return;
+  await saveMutes(list);
+}

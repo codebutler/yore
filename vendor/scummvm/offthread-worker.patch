@@ -1,0 +1,81 @@
+diff --git a/backends/graphics/surfacesdl/surfacesdl-graphics.cpp b/backends/graphics/surfacesdl/surfacesdl-graphics.cpp
+index 9a63088c..8bab11c8 100644
+--- a/backends/graphics/surfacesdl/surfacesdl-graphics.cpp
++++ b/backends/graphics/surfacesdl/surfacesdl-graphics.cpp
+@@ -2871,6 +2871,15 @@ SDL_Surface *SurfaceSdlGraphicsManager::SDL_SetVideoMode(int width, int height,
+ 	SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
+ #endif
+ 
++#ifdef EMSCRIPTEN
++	// pc off-thread (#280): force the SDL software renderer. The accelerated
++	// renderer creates a WebGL/EGL context, which off the main thread (worker /
++	// pthread) either can't be created or proxies/deadlocks. The software
++	// renderer blits via a 2D putImageData on the (off-main-thread)
++	// OffscreenCanvas, so all rendering stays valid. Same strategy as DOOM.
++	SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
++#endif
++
+ 	if (_videoMode.vsync) {
+ 		rendererFlags |= SDL_RENDERER_PRESENTVSYNC;
+ 	}
+diff --git a/backends/platform/sdl/emscripten/emscripten.cpp b/backends/platform/sdl/emscripten/emscripten.cpp
+index 705ce128..c803c39a 100644
+--- a/backends/platform/sdl/emscripten/emscripten.cpp
++++ b/backends/platform/sdl/emscripten/emscripten.cpp
+@@ -115,7 +115,13 @@ bool OSystem_Emscripten::displayLogFile() {
+ 
+ #ifdef USE_OPENGL
+ OSystem_SDL::GraphicsManagerType OSystem_Emscripten::getDefaultGraphicsManager() const {
+-	return GraphicsManagerOpenGL;
++	// pc off-thread (#280): default to the SurfaceSDL software graphics manager
++	// instead of OpenGL. The OpenGL manager creates a WebGL/EGL context; off the
++	// main thread (in a worker / on a pthread) that path is unavailable or
++	// deadlocks. SurfaceSDL renders through SDL_Renderer forced to the software
++	// driver (see surfacesdl-graphics.cpp), whose 2D putImageData blit works on
++	// the (off-main-thread) OffscreenCanvas.
++	return GraphicsManagerSurfaceSDL;
+ }
+ #endif
+ 
+diff --git a/backends/platform/sdl/sdl.cpp b/backends/platform/sdl/sdl.cpp
+index f694923f..846a1df3 100644
+--- a/backends/platform/sdl/sdl.cpp
++++ b/backends/platform/sdl/sdl.cpp
+@@ -262,7 +262,14 @@ void OSystem_SDL::initBackend() {
+ #endif
+ 	debug(1, "Using SDL Video Driver \"%s\"", sdlDriverName);
+ 
+-#if defined(USE_OPENGL_GAME) || defined(USE_OPENGL_SHADERS)
++#if (defined(USE_OPENGL_GAME) || defined(USE_OPENGL_SHADERS)) && !defined(EMSCRIPTEN)
++	// pc off-thread (#280): these probes each spawn a hidden 32x32
++	// SDL_WINDOW_OPENGL window + SDL_GL_CreateContext to query GL caps. In our
++	// off-main-thread builds there is no spare WebGL/OffscreenCanvas context to
++	// create (and on a pthread the context creation deadlocks), so the probe
++	// stalls init before the launcher paints. We render purely through the
++	// SurfaceSDL software path (getDefaultGraphicsManager → SurfaceSDL), so the
++	// GL feature probe is unnecessary. Skip it.
+ 	detectOpenGLFeaturesSupport();
+ 	detectAntiAliasingSupport();
+ #endif
+diff --git a/dists/emscripten/custom_shell-pre.js b/dists/emscripten/custom_shell-pre.js
+index 4423f028..1061ff90 100644
+--- a/dists/emscripten/custom_shell-pre.js
++++ b/dists/emscripten/custom_shell-pre.js
+@@ -1,10 +1,8 @@
+ /*global Module*/
+-Module["arguments"] = [];
+-
+-// Add all parameters passed via the fragment identifier
+-if (window.location.hash.length > 0) {
+-    params = decodeURI(window.location.hash.substring(1)).split(" ")
+-    params.forEach((param) => {
+-        Module["arguments"].push(param);
+-    })
+-}
++// pc off-thread (#280): intentionally a no-op. The host provides ScummVM's argv
++// via Module.arguments in the config it passes to the factory (see the worker
++// host in js/apps/scummvm/), and the runtime auto-runs main() with them. The
++// upstream version did `Module["arguments"] = []` then parsed location.hash —
++// both wrong here: it would CLOBBER the args we set, and `window` does not exist
++// in the Web Worker this --pre-js runs in (a `window.location.hash` read throws
++// "window is not defined" and the engine never boots). So we do nothing.

@@ -61,7 +61,13 @@ jobs:
           bun scripts/omnia/ingest-webster.mjs
           bun scripts/omnia/ingest-roget.mjs
           bun scripts/omnia/ingest-bartlett.mjs
-          bun scripts/omnia/fetch-factbook.mjs   # download the factbook.json tree
+          # World Nations (#291): fetch the factbook.json tree, then the flags
+          # (flagcdn) and locator maps (Wayback) — all BEFORE the factbook
+          # ingest, so it emits <img> refs only for assets that exist. The tree
+          # and media are gitignored; the media is packed onto the disc.
+          bun scripts/omnia/fetch-factbook.mjs
+          bun scripts/omnia/fetch-nation-flags.mjs
+          bun scripts/omnia/fetch-nation-maps.mjs
           bun scripts/omnia/ingest-factbook.mjs
           bun scripts/omnia/ingest-gray.mjs
 

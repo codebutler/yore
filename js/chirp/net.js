@@ -16,7 +16,20 @@ import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
 import { loadOrCreate, current, bytesToHex } from "../identity.js";
 import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS, parseMentions } from "./protocol.js";
 import { now } from "../time.js";
-import { putSeen, putMyEvent, getMyEventsSince, getMedia, putMedia } from "./store.js";
+import {
+  putSeen,
+  putMyEvent,
+  getMyEventsSince,
+  getMedia,
+  putMedia,
+  putRelayEvent,
+  getRelayEventsByAuthorSince,
+  getAllRelayEvents,
+  getRelayMedia,
+  putRelayMedia,
+  getRelayEnabled,
+  setRelayEnabled,
+} from "./store.js";
 import { getBlocks, TOPIC_BLOCKS_CHANGED } from "./lists.js";
 import { on as busOn } from "../bus.js";
 
@@ -34,6 +47,13 @@ async function refreshBlocks() {
 let room = null;
 let actions = null;
 let started = false;
+// "Be a relay" mode: when on, ingest persists EVERY verified event into the
+// aggregated relay store and the host answers feedReq for any author (not
+// just its own posts), giving followers offline catch-up. Persisted so a
+// relay resumes serving after reload. onRelayChange notifies the UI for stats.
+let relayMode = false;
+/** @type {(() => void) | null} */
+let onRelayChange = null;
 /** @type {{ onEvent: ((e: object) => void) | null | undefined, onRoster: ((r: object[]) => void) | null | undefined }} */
 let handlers = { onEvent: null, onRoster: null };
 const roster = new Map(); // peerId -> { peerId, pubkey, screenName }
@@ -59,6 +79,7 @@ export async function start(
   await ensureOnline();
   await loadOrCreate();
   await refreshBlocks();
+  relayMode = await getRelayEnabled();
   blocksOff = busOn(TOPIC_BLOCKS_CHANGED, () => refreshBlocks());
   const trystero = getTrystero();
   room = trystero.joinRoom({ appId: APP_ID }, ROOM);
@@ -100,15 +121,31 @@ function setupActions(r) {
 
   recvHello((hello, peerId) => {
     if (!hello || typeof hello.pubkey !== "string" || !/^[0-9a-f]{64}$/.test(hello.pubkey)) return;
-    const rec = { peerId, pubkey: hello.pubkey, screenName: hello.screenName || "" };
+    const rec = {
+      peerId,
+      pubkey: hello.pubkey,
+      screenName: hello.screenName || "",
+      serving: hello.serving === true,
+    };
     roster.set(peerId, rec);
     pubkeyToPeer.set(hello.pubkey, peerId);
     handlers.onRoster?.(getRoster());
+    // If we're a relay and this peer just announced, push any cached events
+    // that target them (replies/likes/reposts of their posts) they missed
+    // while offline.
+    if (relayMode) reserveTargetedTo(hello.pubkey, peerId);
   });
 
   recvFreq(async (/** @type {any} */ payload, peerId) => {
-    const { reqId, sinceTs } = payload || {};
-    const events = await getMyEventsSince(typeof sinceTs === "number" ? sinceTs : 0);
+    const { reqId, sinceTs, author } = payload || {};
+    const since = typeof sinceTs === "number" ? sinceTs : 0;
+    let events;
+    if (author && author !== MY_PUBKEY()) {
+      // A backfill request for some OTHER author — only a relay can answer it.
+      events = relayMode ? await getRelayEventsByAuthorSince(author, since) : [];
+    } else {
+      events = await getMyEventsSince(since);
+    }
     sendFresp({ reqId, events }, peerId);
   });
 
@@ -139,7 +176,9 @@ function setupActions(r) {
   recvMreq(async (payload, peerId) => {
     const hash = payload && payload.hash;
     if (typeof hash !== "string") return;
-    const rec = await getMedia(hash);
+    // Serve from our own cache, or — when relaying — from the relay cache so
+    // an author's images survive them going offline.
+    const rec = (await getMedia(hash)) || (relayMode ? await getRelayMedia(hash) : null);
     if (!rec || !rec.blob) return; // we don't have it; stay silent
     const bytes = new Uint8Array(await rec.blob.arrayBuffer());
     sendMresp(bytes, peerId, { hash, mime: rec.mime, w: rec.w, h: rec.h });
@@ -156,6 +195,7 @@ function setupActions(r) {
     if (got !== m.hash) return; // reject mismatched / forged media
     const rec = { blob, mime: m.mime || "image/jpeg", w: m.w, h: m.h };
     await putMedia(m.hash, rec);
+    if (relayMode) await putRelayMedia(m.hash, { ...rec, cachedAt: now().getTime() });
     const pend = pendingMedia.get(m.hash);
     if (pend) {
       pend.resolve?.(rec);
@@ -168,16 +208,94 @@ function setupActions(r) {
 
 async function ingest(event) {
   if (!(await verifyEvent(event))) return;
+  // Relay aggregate stores EVERY verified event — even from authors the
+  // operator personally blocks (the relay is a public service; signatures
+  // prevent forgery, and the operator's mute is a local-view concern, not
+  // censorship of what the relay re-serves).
+  if (relayMode) {
+    const dropped = await putRelayEvent(event);
+    if (dropped) console.info(`[chirp relay] evicted ${dropped} oldest event(s) at cap`);
+    if (event.media && event.media.hash) relayCacheMedia(event);
+  }
   if (blockSet.has(event.author)) return; // refuse-their-pushes (and broadcasts)
   noteActivity();
   await putSeen(event);
   handlers.onEvent?.(event);
+  onRelayChange?.();
+}
+
+// Background-fetch an event's image so the relay can re-serve it later, even
+// once the author is offline. requestMedia caches into the relay store too.
+function relayCacheMedia(event) {
+  getRelayMedia(event.media.hash).then((have) => {
+    if (!have) requestMedia(event.author, event.media.hash).catch(() => {});
+  });
+}
+
+// When relaying, re-deliver any cached events that target `pubkey` (replies
+// to / likes / reposts of their posts) which they may have missed offline.
+async function reserveTargetedTo(pubkey, peerId) {
+  try {
+    const all = await getAllRelayEvents();
+    const byId = new Map(all.map((e) => [e.id, e]));
+    for (const ev of all) {
+      if (ev.author === pubkey) continue; // they authored it; not a notification
+      const targetId = ev.replyTo || ev.target;
+      if (!targetId) continue;
+      const parent = byId.get(targetId);
+      if (parent && parent.author === pubkey) actions?.sendPush(ev, peerId);
+    }
+  } catch {}
 }
 
 function broadcastHello() {
   if (!actions) return;
   const c = current();
-  actions.sendHello({ pubkey: c?.signingPubkey, screenName: c?.screenName || "" });
+  actions.sendHello({
+    pubkey: c?.signingPubkey,
+    screenName: c?.screenName || "",
+    serving: relayMode,
+  });
+}
+
+export function isRelayMode() {
+  return relayMode;
+}
+
+// Toggle relay mode. Persists, re-advertises presence so clients can discover
+// the relay, and notifies the UI. `cb` (optional) is registered as the
+// stats-change listener.
+export async function setRelayMode(on, cb) {
+  if (cb !== undefined) onRelayChange = cb;
+  relayMode = on === true;
+  await setRelayEnabled(relayMode);
+  broadcastHello();
+  onRelayChange?.();
+}
+
+// Find a reachable relay (serving peer) in the roster, other than `exclude`.
+export function findRelay(exclude) {
+  for (const r of roster.values()) {
+    if (r.serving && r.pubkey !== exclude) return r;
+  }
+  return null;
+}
+
+// Backfill `author`'s timeline THROUGH a relay peer (used when the author
+// themself is offline). Same fresp path as backfillFrom.
+export async function backfillAuthorVia(relayPubkey, author, sinceTs) {
+  if (!actions) return 0;
+  const peerId = pubkeyToPeer.get(relayPubkey);
+  if (!peerId) return 0;
+  const reqId = Math.random().toString(36).slice(2, 10);
+  const done = new Promise((resolve) => pendingReq.set(reqId, { resolve, events: [] }));
+  actions.sendFreq({ reqId, sinceTs: sinceTs || 0, author }, peerId);
+  const result = await Promise.race([
+    done,
+    new Promise((resolve) => setTimeout(() => resolve(0), 8000)),
+  ]);
+  pendingReq.delete(reqId);
+  return result;
 }
 
 // Store locally, broadcast to the room, and best-effort push to specific

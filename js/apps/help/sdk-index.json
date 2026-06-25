@@ -1282,7 +1282,13 @@
             "getBlocks",
             "isBlocked",
             "block",
-            "unblock"
+            "unblock",
+            "MUTES_PATH",
+            "TOPIC_MUTES_CHANGED",
+            "getMutes",
+            "isMuted",
+            "mute",
+            "unmute"
           ]
         },
         {
@@ -1300,6 +1306,10 @@
             "getRoster",
             "start",
             "stop",
+            "isRelayMode",
+            "setRelayMode",
+            "findRelay",
+            "backfillAuthorVia",
             "eventPush",
             "resolveMention",
             "post",
@@ -1339,6 +1349,8 @@
           "blurb": "js/chirp/store.js Chirp's durable storage.",
           "exports": [
             "SEEN_CAP",
+            "RELAY_CAP",
+            "RELAY_MEDIA_CAP",
             "putMyEvent",
             "getMyEventsSince",
             "putSeen",
@@ -1346,6 +1358,15 @@
             "putMedia",
             "getMedia",
             "hasMedia",
+            "putRelayEvent",
+            "getRelayEventsByAuthorSince",
+            "getAllRelayEvents",
+            "getRelayStats",
+            "clearRelay",
+            "putRelayMedia",
+            "getRelayMedia",
+            "getRelayEnabled",
+            "setRelayEnabled",
             "getLastReadTs",
             "setLastReadTs"
           ]
@@ -2104,6 +2125,27 @@
             "splitPath",
             "MemVfs",
             "toAsyncVfs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/omnia",
+      "label": "js/omnia",
+      "modules": [
+        {
+          "path": "js/omnia/fts.js",
+          "title": "fts",
+          "blurb": "Omnia full-text search — the shared, pure tokenizer + ranking primitives behind the encyclopedia's \"Full text\" mode (…",
+          "exports": [
+            "STOPWORDS",
+            "MIN_TOKEN_LEN",
+            "MAX_TOKEN_LEN",
+            "tokenize",
+            "queryTerms",
+            "shardKey",
+            "shardsForTerms",
+            "rankDocs"
           ]
         }
       ]

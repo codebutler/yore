@@ -231,5 +231,30 @@ fail(/RC=42\b/.test(ccText), "compiled program returned 42");
 
 console.log(`[disc-boot-cc] cc checks done (${failed} failures so far)`);
 
-// (subsequent tasks append below)
+// --- Re-boot cache check: shut the kernel down, relaunch, and confirm the
+//     squashfs is read from the persisted VFS record (route NOT hit again). ---
+const hitsBeforeReboot = routeHits.n;
+await page.evaluate(async () => {
+  const r = await import("/js/app-registry.js");
+  await r.quitApp("linux"); // onQuit → kernel.shutdown() + tray removed
+});
+await new Promise((r) => setTimeout(r, 2000));
+await page.evaluate(() => { import("/js/app-registry.js").then((r) => r.openApp("linux")); });
+
+let rebooted = false;
+for (let i = 0; i < 120; i++) {
+  if (await panicked()) { console.log("[disc-boot-cc] INCONCLUSIVE — panic on re-boot; re-run"); await finish(2); }
+  rebooted = await page.evaluate(() => !!document.querySelector('cb-tray-icon[data-id="linux"]'));
+  if (rebooted) break;
+  await new Promise((r) => setTimeout(r, 1000));
+}
+fail(rebooted, "Linux re-booted after shutdown");
+fail(routeHits.n === hitsBeforeReboot, `re-boot used cached squashfs, no re-fetch (hits ${routeHits.n})`);
+
+// --- No unexpected page errors / BSOD across the whole run. ---
+fail(!(await bsodUp()), "no BSOD");
+fail(pageErrors.length === 0, `no page errors (${pageErrors.length})`);
+for (const m of pageErrors) console.log("  pageerror →", m);
+
+console.log(failed ? `[disc-boot-cc] FAIL — ${failed} assertion(s) failed` : "[disc-boot-cc] PASS");
 await finish(failed ? 1 : 0);

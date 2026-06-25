@@ -1,8 +1,0 @@
-StorePath: /nix/store/clc40yk03jgkvqdb643gscqcm4vraxxr-guest-cxx
-URL: nar/0c3d1wnzk4bzf6mzld6slcnzdmfnzwlb80rz0nqhpdypr52kcw8h.nar.zst
-Compression: zstd
-FileHash: sha256:0c3d1wnzk4bzf6mzld6slcnzdmfnzwlb80rz0nqhpdypr52kcw8h
-FileSize: 2148
-NarHash: sha256:19jqp47z3a83xbvmiwnlkfp0fabl1mzx0shq5lmp1c2lqfac9drz
-NarSize: 4280
-References: 9a96wq11rh303x5dabddpprlpqf7qd4b-guest-clang-wasm32-21.1.8 xkv11lihiakpayk8jhl4s70pwgrfvjqy-cc-sysroot

@@ -15,6 +15,7 @@
 // emscripten-slot: exclusive = false (multiple VMs may run at once).
 import { V86_PROFILES } from "./v86-catalog.js";
 import { createKeyTranslator } from "./v86-keymap.js";
+import { createNetBridge } from "./v86-net-bridge.js";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.js";
 
@@ -83,10 +84,10 @@ export const v86Backend = {
     /** @type {Map<number, (v: any) => void>} pending save-state round-trips */
     const pendingSaves = new Map();
     let saveSeq = 0;
-    // vnet: the emulator's NIC lives in the worker, so guest→host frames arrive
-    // as "net-send" messages and are handed to this listener (wired below).
-    /** @type {((frame: Uint8Array) => void) | null} */
-    let onNetSend = null;
+    // vnet bridge: the emulator's NIC lives in the worker, so guest→host frames
+    // arrive as "net-send" messages and are fed in via netBridge.deliver(); the
+    // shim it exposes is handed to createV86NetworkStream below.
+    const netBridge = createNetBridge(worker);
 
     worker.onmessage = (e) => {
       const m = e.data;
@@ -113,7 +114,7 @@ export const v86Backend = {
           break;
         }
         case "net-send":
-          if (onNetSend) onNetSend(m.frame);
+          netBridge.deliver(m.frame);
           break;
         case "save-result": {
           const resolve = pendingSaves.get(m.id);
@@ -162,18 +163,8 @@ export const v86Backend = {
     // failure degrades to "no network", it must never fail the boot.
     /** @type {{ id: string, detach(): void } | null} */
     let netPort = null;
-    const netShim = {
-      add_listener(name, cb) {
-        if (name === "net0-send") onNetSend = cb;
-      },
-      bus: {
-        send(name, frame) {
-          if (name === "net0-receive") worker.postMessage({ type: "net-recv", frame });
-        },
-      },
-    };
     try {
-      const stream = createV86NetworkStream(/** @type {any} */ (netShim));
+      const stream = createV86NetworkStream(/** @type {any} */ (netBridge.netShim));
       if (!vnet.isEnabled()) await vnet.enable({ persist: false });
       netPort = vnet.addPort(stream, { mac: nextPortMac() });
     } catch (e) {

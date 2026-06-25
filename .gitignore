@@ -37,3 +37,6 @@ scripts/linux-demo/spike-symlink/
 data/omnia/_sources/enwikisource-pages-articles.xml.bz2
 
 data/omnia/_dist/
+
+# disc-boot-cc e2e: staged squashfs (downloaded once from R2, ~53 MB).
+scripts/linux-demo/.cache/

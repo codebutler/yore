@@ -7,19 +7,34 @@
 #   ./build.sh                       # default build (tag $SCUMMVM_REF)
 #   SCUMMVM_REF=<tag-or-sha> ./build.sh
 #
-# Upstream's dists/emscripten/build.sh manages its own pinned emsdk
-# (3.1.51) inside the source tree, so no system emscripten is needed —
-# just bash, git, curl, unzip, python3, and a C++-build-capable host.
+# OFF-THE-MAIN-THREAD build (issue #280). ScummVM's emscripten port is a stock
+# single-threaded ASYNCIFY build; we run it inside ONE Web Worker
+# (js/apps/scummvm/scummvm-worker.js) rather than PROXY_TO_PTHREAD (which
+# promotes its cooperative audio/timer into real pthreads that deadlock on
+# mutexes the port treats as no-ops). So this build stays single-threaded but
+# adds MODULARIZE (a factory we instantiate in the worker) + a few source
+# patches + a glue codemod. See the worker host engine.js + memory.
 #
-# Two deviations from a stock upstream build, both required:
-#   - --disable-seq-midi --disable-timidity --disable-alsa
-#     --disable-sndio: upstream configure auto-enables the Unix MIDI
-#     drivers for the emscripten host (configure bug); seq.cpp then
-#     fails on the missing <sys/soundcard.h>.
-#   - LDFLAGS="-lidbfs.js -sEXPORTED_RUNTIME_METHODS=FS,callMain":
-#     IDBFS for persistent saves (the app mounts it at /saves) and
-#     callMain because the upstream --pre-js clobbers Module.arguments,
-#     so the app boots with noInitialRun + callMain(args).
+# Upstream's dists/emscripten/build.sh manages its own pinned emsdk (3.1.51).
+# NOTE: that emsdk has NO arm64 prebuilt binaries (404). On arm64, stub
+# dists/emscripten/emsdk-3.1.51/ to route to a system emcc (≥3.1.69 works) and
+# build with EM_CACHE=<writable copy> EM_FROZEN_CACHE=0 — see
+# vendor/scummvm/SOURCE.md. On x86_64 the pinned emsdk just works.
+#
+# Deviations from a stock upstream build, all required:
+#   - --disable-seq-midi --disable-timidity --disable-alsa --disable-sndio:
+#     upstream configure auto-enables the Unix MIDI drivers for the emscripten
+#     host (configure bug); seq.cpp then fails on missing <sys/soundcard.h>.
+#   - LDFLAGS: -lidbfs.js (persistent saves at /saves) + MODULARIZE +
+#     EXPORT_NAME=createScummVMModule (per-launch worker instance) + -gsource-map
+#     (unminified glue + full export names → stable codemod patterns).
+#   - EXEEXT .html → .js: Debian emscripten's html-minifier-terser is broken, so
+#     any .html link fails. MODULARIZE emits .js anyway.
+#   - offthread-worker.patch: skip ScummVM's GL feature probe on emscripten (it
+#     spawns a hidden GL window that can't exist off the main thread), force the
+#     SurfaceSDL software renderer, and no-op the args-clobbering --pre-js.
+#   - patch-worker-glue.mjs: redirect SDL's canvas lookup to Module.canvas and
+#     fake the screen/window size reads (a worker has no document/window/screen).
 
 set -euo pipefail
 
@@ -41,24 +56,45 @@ fi
 BUILD_SHA=$(git -C "$BUILD_DIR" rev-parse HEAD)
 log "building from $BUILD_SHA"
 
-# ── Step 2: build (engine-slimmed, static, IDBFS-linked) ────────────────
+# ── Step 2: apply the off-thread worker source patches ──────────────────
 cd "$BUILD_DIR"
+git checkout -- backends base dists 2>/dev/null || true   # pristine before re-apply
+log "applying offthread-worker.patch"
+git apply "$VENDOR_DIR/offthread-worker.patch" \
+  || die "offthread-worker.patch failed to apply — rebase it on $SCUMMVM_REF"
+
+# ── Step 3: build (single-threaded ASYNCIFY + MODULARIZE, .js output) ────
 export MAKEFLAGS="-j$(nproc)"
-export LDFLAGS="-lidbfs.js -sEXPORTED_RUNTIME_METHODS=FS,callMain"
-./dists/emscripten/build.sh configure make dist \
+# MODULARIZE/EXPORT_NAME + -gsource-map ride on top of configure's own
+# emscripten LDFLAGS (which already include ASYNCIFY + memory growth).
+export LDFLAGS="-lidbfs.js -sEXPORTED_RUNTIME_METHODS=FS,callMain -s MODULARIZE=1 -s EXPORT_NAME=createScummVMModule -gsource-map"
+./dists/emscripten/build.sh configure \
+  --disable-all-engines --enable-engine=sky,queen,lure \
+  --disable-seq-midi --disable-timidity --disable-alsa --disable-sndio
+# Emit .js, not .html (broken html-minifier-terser; MODULARIZE outputs .js).
+sed -i 's/^EXEEXT := .*/EXEEXT := .js/' config.mk
+./dists/emscripten/build.sh make \
   --disable-all-engines --enable-engine=sky,queen,lure \
   --disable-seq-midi --disable-timidity --disable-alsa --disable-sndio
 
-# ── Step 3: vendor the artifacts ────────────────────────────────────────
-# The dist serves /data over a custom HTTP filesystem; we skip that
-# machinery (the app preloads into MEMFS) and vendor only the files the
-# three engines + the GUI theme need. engine.js's DATA_FILES list (with
-# baked byte counts for the progress bar) must match this set.
-DIST="$BUILD_DIR/build-emscripten"
+# ── Step 4: glue codemod (worker-safe canvas/screen lookups) ────────────
+log "applying patch-worker-glue.mjs"
+node "$VENDOR_DIR/patch-worker-glue.mjs" "$BUILD_DIR/scummvm.js" \
+  || die "patch-worker-glue.mjs failed — a glue pattern drifted; update the codemod"
+
+# ── Step 5: vendor the artifacts ────────────────────────────────────────
+# MODULARIZE emits scummvm.{js,wasm} in the build root (we skip the dist's
+# HTTP-filesystem machinery; the worker preloads /data into MEMFS). engine.js's
+# DATA_FILES list must match the data set copied below.
 for f in scummvm.js scummvm.wasm; do
-  [[ -f "$DIST/$f" ]] || die "build produced no $f — check the build log"
-  cp "$DIST/$f" "$VENDOR_DIR/$f"
+  [[ -f "$BUILD_DIR/$f" ]] || die "build produced no $f — check the build log"
+  cp "$BUILD_DIR/$f" "$VENDOR_DIR/$f"
 done
+# build-emscripten/data is produced by the dist step; produce it on its own.
+./dists/emscripten/build.sh dist \
+  --disable-all-engines --enable-engine=sky,queen,lure \
+  --disable-seq-midi --disable-timidity --disable-alsa --disable-sndio || true
+DIST="$BUILD_DIR/build-emscripten"
 mkdir -p "$VENDOR_DIR/data"
 for f in scummclassic.zip scummmodern.zip scummremastered.zip helpdialog.zip gui-icons.dat sky.cpt queen.tbl lure.dat; do
   [[ -f "$DIST/data/$f" ]] || die "dist data missing $f"
@@ -98,9 +134,16 @@ Built by \`vendor/scummvm/build.sh\` on $(date -u +"%Y-%m-%dT%H:%M:%SZ").
 
 - Upstream: $SCUMMVM_REPO
 - Ref:      $SCUMMVM_REF ($BUILD_SHA)
-- Builder:  upstream-pinned emsdk 3.1.51 (dists/emscripten/build.sh)
+- Builder:  upstream-pinned emsdk 3.1.51 (dists/emscripten/build.sh); on arm64
+            stub it to a system emcc ≥3.1.69 (see build.sh header).
+- Model:    OFF the main thread — stock single-threaded ASYNCIFY build run in a
+            Web Worker (NOT PROXY_TO_PTHREAD). See js/apps/scummvm/.
 - Engines:  sky, queen, lure (all others disabled; static, no plugins)
-- Extra LDFLAGS: \`-lidbfs.js -sEXPORTED_RUNTIME_METHODS=FS,callMain\`
+- Patches:  offthread-worker.patch (GL-probe skip + software renderer +
+            SurfaceSDL default + pre-js no-op) · patch-worker-glue.mjs
+            (worker-safe canvas/screen lookups)
+- Extra LDFLAGS: \`-lidbfs.js -sEXPORTED_RUNTIME_METHODS=FS,callMain
+                   -s MODULARIZE=1 -s EXPORT_NAME=createScummVMModule -gsource-map\`
 
 Artifacts:
 - scummvm.js    ($(wc -c <"$VENDOR_DIR/scummvm.js"   | tr -d ' ') bytes)

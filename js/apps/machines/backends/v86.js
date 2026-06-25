@@ -6,6 +6,18 @@
 // for the same pattern. v86 is plain JS+wasm, so it does NOT use
 // emscripten-slot: exclusive = false (multiple VMs may run at once).
 import { V86_PROFILES } from "./v86-catalog.js";
+import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
+import * as vnet from "../../../vnet/index.js";
+
+// Distinct tap-port MAC per booted v86 guest, in the project's
+// 52:54:00:cb:00:NN range (the Linux guest owns :02). Incremented per boot so
+// two running VMs never collide on the bridge. Module-level on purpose: it's a
+// shared allocation counter for the backend, like vnet's own nextPortId.
+let nextMacByte = 0x10;
+function nextPortMac() {
+  const n = nextMacByte++ & 0xff;
+  return `52:54:00:cb:00:${n.toString(16).padStart(2, "0")}`;
+}
 /** @typedef {import("./backend-types.js").Backend} Backend */
 /** @typedef {import("./backend-types.js").VmHandle} VmHandle */
 
@@ -45,19 +57,41 @@ export const v86Backend = {
     // fda/cdrom/hda/state/filesystem/bzimage/initrd/cmdline/acpi/…) — spread it
     // straight into the V86 constructor. A user snapshot (savedState) overrides
     // any pre-booted `state` in the profile, restored after construction below.
+    // Give every guest a NIC so it can attach to the vnet virtual LAN. The
+    // catalog carries a per-profile hint as `net_device_type` (e.g. "virtio");
+    // default to a ne2k otherwise. We deliberately omit any `relay_url`, so
+    // v86 builds the NIC but no built-in relay — frames flow over the
+    // createV86NetworkStream bus seam to our gateway instead.
+    const { net_device_type, ...restConfig } = /** @type {any} */ (profile.config);
     const emulator = new /** @type {any} */ (window).V86({
       wasm_path: "vendor/v86/v86.wasm",
       bios: { url: "vendor/v86/bios/seabios.bin" },
       vga_bios: { url: "vendor/v86/bios/vgabios.bin" },
       screen_container: screen,
       autostart: !savedState, // restoring? start manually after restore_state (below)
-      ...profile.config,
+      net_device: { type: net_device_type || "ne2k" },
+      ...restConfig,
     });
 
     if (savedState) {
       const buf = await savedState.arrayBuffer();
       await emulator.restore_state(buf);
       emulator.run();
+    }
+
+    // vnet: bridge the guest NIC onto the self-contained virtual LAN, so it
+    // leases an IP via DHCP and can ping/be-pinged on 10.0.2.0/24. Bring the
+    // LAN up transiently (persist:false) so a VM boot never clobbers the user's
+    // saved TCP/IP enabled-preference (owned by the control panel). Best-effort:
+    // a vnet failure degrades to "no network", it must never fail the boot.
+    /** @type {{ id: string, detach(): void } | null} */
+    let netPort = null;
+    try {
+      const stream = createV86NetworkStream(emulator);
+      if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+      netPort = vnet.addPort(stream, { mac: nextPortMac() });
+    } catch (e) {
+      console.warn("[machines] vnet attach failed — guest will have no network:", e);
     }
 
     // Mouse capture. v86 binds its mouse listeners to `window` and filters them
@@ -89,6 +123,9 @@ export const v86Backend = {
         return new Blob([buf]);
       },
       async destroy() {
+        try {
+          netPort?.detach();
+        } catch {}
         try {
           if (document.pointerLockElement) document.exitPointerLock();
         } catch {}

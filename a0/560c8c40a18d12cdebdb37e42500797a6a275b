@@ -1,0 +1,23 @@
+js/packages/registry.js
+  s_21419a5db8af1c::t_f57157dae81aff 5-6
+js/linux/kernel-service.js
+  s_21419a5db8af1c::t_85f7b8493205b2 16
+  s_21419a5db8af1c::t_09889acfbbb707 18-21
+  s_21419a5db8af1c::t_4ef75f3ce2243b 122-127,129-132,138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "a0560c8c40a18d12cdebdb37e42500797a6a275b",
+  "prompts": {},
+  "sessions": {
+    "s_21419a5db8af1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "959963a1-433c-4e2b-9aea-1b890ee5c25e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

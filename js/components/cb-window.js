@@ -216,8 +216,13 @@ function isDescendantOf(candidate, ancestor) {
 
 // Subtree walk: node + every cluster member whose dock-to chain
 // transitively roots at node. Replaces collectDragChain — for the lead
-// this returns the whole cluster, for a non-lead member it returns the
+// this returns the whole cluster, for a subordinate it's just this
 // member + anything that hangs off it.
+//
+// Detached members (pulled out of the cluster by a prior drag) are
+// skipped even when their stale dock-to still names a node in the walk:
+// they no longer move with their former parent. The seed node is always
+// included, so dragging a detached window still moves that window.
 function collectDockSubtree(node) {
   const group = node.getAttribute("group");
   if (!group) return [node];
@@ -230,6 +235,7 @@ function collectDockSubtree(node) {
     const curTitle = dockTitle(cur);
     for (const m of all) {
       if (out.includes(m)) continue;
+      if (m.dataset.detached) continue;
       if (m.dataset.dockTo === curTitle) out.push(m);
     }
   }
@@ -294,7 +300,12 @@ function placeDocked(child, parent) {
   if (side === "top" || side === "bottom") {
     if (align === "start") {
       child.style.left = pL + "px";
-      child.style.width = p.w + "px";
+      // Width inheritance is opt-out: a start-aligned child normally
+      // matches the parent's width so the stack reads as one column, but
+      // a child marked dock-fit-width="false" (e.g. Amp's horizontally
+      // resizable Sequencer) keeps its own user-set width while still
+      // snapping its left edge to the column.
+      if (child.getAttribute("dock-fit-width") !== "false") child.style.width = p.w + "px";
     } else if (align === "center") {
       child.style.left = pL + (p.w - c.w) / 2 + "px";
     } else {
@@ -311,6 +322,105 @@ function placeDocked(child, parent) {
     }
     child.style.left = (side === "left" ? pL - c.w : pL + p.w) + "px";
   }
+}
+
+// The shared-edge border is hidden (CSS, keyed off data-edge-covered) only
+// when a neighbour window's facing border fully spans the child's docked
+// edge — otherwise the uncovered stretch would have no border at all and
+// the window reads as open on that side. Coverage is a UNION over all
+// cluster members, not just the dock parent: a tall right-docked Playlist
+// has its left edge covered by the Amp + Viz column stacked together, even
+// though neither alone spans it. A child wider than its parent (the
+// horizontally-resized Sequencer) is only partly covered, so it keeps its
+// full box. Run as a second pass once every member has been placed.
+function markEdgeCoverage(child, members) {
+  const side = child.dataset.dockSide || "bottom";
+  const cL = parseFloat(child.style.left) || 0;
+  const cT = parseFloat(child.style.top) || 0;
+  const c = dockSize(child);
+  const EPS = 2;
+  // The shared edge is a line segment; `edge` is its perpendicular
+  // coordinate, [segStart, segEnd] its extent. A neighbour covers part of
+  // it when its facing border sits on `edge` and its span overlaps.
+  const horiz = side === "top" || side === "bottom";
+  const segStart = horiz ? cL : cT;
+  const segEnd = horiz ? cL + c.w : cT + c.h;
+  const edge =
+    side === "bottom" ? cT : side === "top" ? cT + c.h : side === "right" ? cL : cL + c.w;
+  const intervals = [];
+  for (const n of members) {
+    if (n === child || n.classList.contains("minimized")) continue;
+    const nL = parseFloat(n.style.left) || 0;
+    const nT = parseFloat(n.style.top) || 0;
+    const ns = dockSize(n);
+    // Facing border of the neighbour + its span along the edge axis.
+    const nEdge =
+      side === "bottom" ? nT + ns.h : side === "top" ? nT : side === "right" ? nL + ns.w : nL;
+    const a = horiz ? nL : nT;
+    const b = horiz ? nL + ns.w : nT + ns.h;
+    if (Math.abs(nEdge - edge) > EPS) continue;
+    const s = Math.max(segStart, a);
+    const e = Math.min(segEnd, b);
+    if (e > s) intervals.push([s, e]);
+  }
+  intervals.sort((x, y) => x[0] - y[0]);
+  let cursor = segStart;
+  for (const [s, e] of intervals) {
+    if (s > cursor + EPS) break; // gap before this interval — edge not fully covered
+    if (e > cursor) cursor = e;
+  }
+  if (cursor >= segEnd - EPS) child.dataset.edgeCovered = "1";
+  else delete child.dataset.edgeCovered;
+}
+
+// A left/right-docked panel that opts in via `dock-fit-height` pins its
+// BOTTOM to the bottom of the adjacent column — its dock parent plus the
+// parent's bottom-dock chain — so collapsing or resizing a column member
+// resizes the panel in lockstep (Amp's Playlist tracks the Amp+Viz column).
+// The walk stops at the first chain member that UNDERLAPS the panel (extends
+// past the panel's near edge, e.g. the wider Sequencer that sits below the
+// column), leaving the panel's bottom above it. Hidden members end the
+// column too. Mirrors how a start-aligned bottom dock inherits its parent's
+// width — the cross-axis equivalent for a side dock.
+// The ordered column a dock-fit-height panel's bottom tracks: its dock
+// parent plus the parent's contiguous bottom-dock chain, stopping above the
+// first member that UNDERLAPS the panel (crosses its near edge, like the
+// wider Sequencer) or is hidden. Empty when the child doesn't opt in or
+// isn't side-docked.
+function columnMembersFor(child, members) {
+  if (child.getAttribute("dock-fit-height") == null) return [];
+  const side = child.dataset.dockSide;
+  if (side !== "left" && side !== "right") return [];
+  const parent = members.find((m) => dockTitle(m) === child.dataset.dockTo);
+  if (!parent) return [];
+  const cL = parseFloat(child.style.left) || 0;
+  // `boundary` is the panel's near edge (left of a right-dock, right of a
+  // left-dock); a chain member underlaps when it crosses it toward the panel.
+  const boundary = side === "right" ? cL : cL + dockSize(child).w;
+  const col = [parent];
+  let node = parent;
+  for (;;) {
+    const next = members.find(
+      (m) => m.dataset.dockSide === "bottom" && m.dataset.dockTo === dockTitle(node),
+    );
+    if (!next || next.classList.contains("minimized") || next.dataset.closed) break;
+    const nL = parseFloat(next.style.left) || 0;
+    const nR = nL + dockSize(next).w;
+    const underlaps = side === "right" ? nR > boundary + 2 : nL < boundary - 2;
+    if (underlaps) break;
+    col.push(next);
+    node = next;
+  }
+  return col;
+}
+
+function fitColumnHeight(child, members) {
+  const col = columnMembersFor(child, members);
+  if (!col.length) return;
+  const last = col[col.length - 1];
+  const bottom = (parseFloat(last.style.top) || 0) + dockSize(last).h;
+  const cT = parseFloat(child.style.top) || 0;
+  child.style.height = Math.max(0, Math.round(bottom - cT)) + "px";
 }
 
 // BFS the dock tree from the lead and re-place every member relative
@@ -337,6 +447,16 @@ function reflowCluster(groupName) {
       placed.add(m);
       queue.push(m);
     }
+  }
+  // Second pass: now that every member sits at its final position, decide
+  // which shared edges are fully covered by a neighbour (so the border can
+  // collapse) vs. left exposed (so it must stay drawn).
+  for (const m of members) {
+    if (m === lead) continue;
+    // Pin column-tracking panels before measuring coverage, so the edge
+    // coverage uses the panel's final (column-matched) height.
+    fitColumnHeight(m, members);
+    markEdgeCoverage(m, members);
   }
 }
 
@@ -911,7 +1031,14 @@ class CbWindow extends HTMLElement {
         this.classList.add("settling");
         if (!yOnly) this.style.width = pendingW + "px";
         setHeight(pendingH);
-        if (groupName) reflowCluster(groupName);
+        if (groupName) {
+          reflowCluster(groupName);
+          // Resizing can change which members overlap (a widened panel now
+          // sitting under a sibling), so re-run the group's shadow-aware
+          // z-ordering — otherwise a stale stack bleeds a neighbour's drop
+          // shadow over the resized window until the next click.
+          bringToFront(this);
+        }
         setTimeout(() => this.classList.remove("settling"), SETTLE_MS);
         setResizingWindow(null);
         document.removeEventListener("pointermove", onMove);
@@ -965,10 +1092,17 @@ class CbWindow extends HTMLElement {
 
     const group = this.getAttribute("group");
     const myBottom = this.offsetTop + this.offsetHeight;
+    // Only shift this window's own dock DESCENDANTS that sit stacked below
+    // it — not every cluster window that happens to be lower on screen.
+    // A geometric `offsetTop >= myBottom` over the whole group would drag
+    // an unrelated sibling column (e.g. collapsing the right-docked
+    // Playlist must not yank the left column's Sequencer up onto Viz). The
+    // offsetTop filter still excludes right-docked descendants that are
+    // top-aligned rather than stacked underneath.
     const below = group
-      ? /** @type {HTMLElement[]} */ ([
-          ...document.querySelectorAll(`cb-window[group="${group}"]:not([data-detached])`),
-        ]).filter((m) => m !== this && m.offsetTop >= myBottom - 1)
+      ? collectDockSubtree(this).filter(
+          (m) => m !== this && !m.dataset.detached && m.offsetTop >= myBottom - 1,
+        )
       : /** @type {HTMLElement[]} */ ([]);
     const shiftMembers = (dy) => {
       below.forEach((m) => {
@@ -977,8 +1111,31 @@ class CbWindow extends HTMLElement {
         m.style.top = top0 + dy + "px";
       });
     };
+    // Side-docked panels whose height tracks THIS window's column (e.g. the
+    // Playlist pinned to the Amp+Viz column) shrink/grow with the same delta,
+    // animated alongside the member shift, so their bottom stays glued to the
+    // column bottom that's moving. Only panels whose column actually contains
+    // this window are affected.
+    const groupMembers = group
+      ? /** @type {HTMLElement[]} */ ([
+          ...document.querySelectorAll(`cb-window[group="${group}"]:not([data-detached])`),
+        ])
+      : [];
+    const colPanels = groupMembers.filter(
+      (m) => m !== this && columnMembersFor(m, groupMembers).includes(this),
+    );
+    const shiftPanelHeights = (dy) => {
+      colPanels.forEach((m) => {
+        const h0 = parseFloat(m.style.height) || m.offsetHeight;
+        m.style.transition = "height 0.15s ease";
+        m.style.height = Math.max(0, h0 + dy) + "px";
+      });
+    };
     const clearMemberTransition = () => {
       below.forEach((m) => {
+        m.style.transition = "";
+      });
+      colPanels.forEach((m) => {
         m.style.transition = "";
       });
     };
@@ -1009,6 +1166,7 @@ class CbWindow extends HTMLElement {
       void body.offsetHeight;
       body.style.height = target + "px";
       shiftMembers(target);
+      shiftPanelHeights(target);
       if (hadHeight) {
         this.style.transition = "height 0.15s ease";
         this.style.height = (stored || collapsedH + target) + "px";
@@ -1034,6 +1192,7 @@ class CbWindow extends HTMLElement {
       this.classList.add("collapsed");
       body.style.height = "0px";
       shiftMembers(-delta);
+      shiftPanelHeights(-delta);
       if (hadHeight) {
         this.dataset.collapsedFromHeight = fullOuterH + "";
         this.style.transition = "height 0.15s ease";

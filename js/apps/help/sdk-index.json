@@ -27,6 +27,12 @@
           ]
         },
         {
+          "path": "js/anim-speed.js",
+          "title": "anim-speed",
+          "blurb": "Animation speed control — a global multiplier for the html-canvas effects (genie minimize/restore, the desktop cube).",
+          "exports": ["animScale", "setAnimScale", "shiftSlow", "animDuration"]
+        },
+        {
           "path": "js/app-mount.js",
           "title": "app-mount",
           "blurb": "mountWindow(manifest) — creates a <cb-window> from JS and inserts it into the desktop.",
@@ -322,6 +328,12 @@
           "exports": ["createHostCommands", "installHostCommands"]
         },
         {
+          "path": "js/html-canvas.js",
+          "title": "html-canvas",
+          "blurb": "html-in-canvas — live-DOM rasterization primitive.",
+          "exports": ["isSupported", "captureElement", "captureWindow"]
+        },
+        {
           "path": "js/icon-glyph.js",
           "title": "icon-glyph",
           "blurb": "Icon glyph resolution + painting.",
@@ -587,6 +599,21 @@
           "exports": ["openVersionHistory"]
         },
         {
+          "path": "js/virtual-desktops.js",
+          "title": "virtual-desktops",
+          "blurb": "Virtual desktops (workspaces) + the Compiz cube transition.",
+          "exports": [
+            "NUM_DESKTOPS",
+            "isOnCurrentWorkspace",
+            "currentDesktop",
+            "moveWindowToDesktop",
+            "switchToDesktop",
+            "nextDesktop",
+            "prevDesktop",
+            "initVirtualDesktops"
+          ]
+        },
+        {
           "path": "js/wasm-canvas.js",
           "title": "wasm-canvas",
           "blurb": "Shadow-DOM canvas adapter for SDL2/Emscripten apps (#201, diagnosed in PR #196).",
@@ -827,6 +854,12 @@
           "title": "task-buttons",
           "blurb": "Task buttons.",
           "exports": ["initTaskButtons"]
+        },
+        {
+          "path": "js/taskbar/task-preview.js",
+          "title": "task-preview",
+          "blurb": "Taskbar hover previews — a live thumbnail of the window above its task button, the way Windows 7+ does it.",
+          "exports": ["attachPreview"]
         },
         {
           "path": "js/taskbar/tray.js",
@@ -2240,6 +2273,24 @@
           "title": "iso-fs",
           "blurb": "isoFS — read-only VFS backend serving the contents of a mounted ISO 9660 image (parsed by vfs/iso9660.js).",
           "exports": ["createIsoFs"]
+        }
+      ]
+    },
+    {
+      "id": "js/window-effects",
+      "label": "js/window-effects",
+      "modules": [
+        {
+          "path": "js/window-effects/cube.js",
+          "title": "cube",
+          "blurb": "Compiz desktop cube — the 3D rotating-cube workspace switch.",
+          "exports": ["warmCube", "primeCube", "runCube"]
+        },
+        {
+          "path": "js/window-effects/genie.js",
+          "title": "genie",
+          "blurb": "Genie minimize/restore — the macOS \"suck into the dock\" warp.",
+          "exports": ["runGenie"]
         }
       ]
     }

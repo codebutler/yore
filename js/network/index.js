@@ -29,15 +29,7 @@ import { mountWindow } from "../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.js";
 import { loadTemplate } from "../template-loader.js";
 import { openContextMenu } from "../context-menu.js";
-import {
-  dialTones,
-  modemScreech,
-  connectChime,
-  hangupTone,
-  DIAL_DURATION_MS,
-  DIAL_BEAT_MS,
-  HANDSHAKE_DURATION_MS,
-} from "./sounds.js";
+import { dialTones, modemScreech, connectChime, hangupTone, DIAL_BEAT_MS } from "./sounds.js";
 import { property as busProperty, emit as busEmit } from "../bus.js";
 import * as trystero from "../../vendor/trystero/trystero.mjs";
 
@@ -636,9 +628,9 @@ let cancelRequested = false;
 
 // "Connected!" is held this long after the chime so the user has time
 // to see success before the modal auto-closes. Per-phase floors are no
-// longer needed — the connect sequence is now paced by the audio
-// timeline in runConnect (see DIAL_DURATION_MS / DIAL_BEAT_MS /
-// HANDSHAKE_DURATION_MS in ./sounds.js).
+// longer needed — the dial/connect phases are paced by the real audio
+// durations returned by dialTones()/modemScreech() (the rendered modem
+// buffer lengths), with DIAL_BEAT_MS between them.
 const PHASE_FLOOR_MS = {
   connected: 1100,
 };
@@ -677,8 +669,11 @@ async function runConnect() {
   // off ICE candidate gathering (running in parallel above).
   setStatus("Dialing…");
   setProgress(0.1);
-  dialTones();
-  await sleep(DIAL_DURATION_MS);
+  // dialTones() resolves to the real DTMF duration (and warms the handshake
+  // render in the background); pace the phase to the audio it just started.
+  const dialMs = await dialTones();
+  if (cancelRequested) return cancelledConnect();
+  await sleep(dialMs);
   if (cancelRequested) return cancelledConnect();
 
   // Beat of silence between dialing and the handshake screech.
@@ -692,8 +687,9 @@ async function runConnect() {
   // status until it does (no truncation of real work).
   setStatus("Connecting…");
   setProgress(0.4);
-  modemScreech();
-  await sleep(HANDSHAKE_DURATION_MS);
+  const handshakeMs = await modemScreech();
+  if (cancelRequested) return cancelledConnect();
+  await sleep(handshakeMs);
   if (cancelRequested) return cancelledConnect();
 
   const webrtcOk = await webrtcPromise;

@@ -127,13 +127,17 @@ jobs:
           git commit -m "chore(omnia): publish disc v${VERSION} — update registry digest"
           git push
 
-      # ── Optional second disc: EB1911 plate scans (#291) ──────────────
-      # The encyclopedia ingest above already wrote data/omnia/encyclopedia/
-      # _images.json (the referenced plates). Fetch them from Commons, pack the
-      # "Omnia Images" disc, upload, and record its digest.
+      # ── Optional second disc: plate scans (#291 EB1911, #323 Gray) ───
+      # The ingests above already wrote data/omnia/encyclopedia/_images.json and
+      # data/omnia/anatomy/_images.json (the referenced plates). Fetch both sets
+      # from Commons, pack the "Omnia Images" disc, upload, and record its digest.
       - name: Fetch EB1911 plates from Commons
         if: ${{ inputs.build_images }}
         run: bun scripts/omnia/fetch-eb1911-images.mjs
+
+      - name: Fetch Gray's Anatomy plates from Commons
+        if: ${{ inputs.build_images }}
+        run: bun scripts/omnia/fetch-gray-images.mjs
 
       - name: Build Omnia Images disc
         if: ${{ inputs.build_images }}

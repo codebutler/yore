@@ -807,6 +807,12 @@
           "exports": ["initTaskbarContextMenu"]
         },
         {
+          "path": "js/taskbar/drag-reorder.js",
+          "title": "drag-reorder",
+          "blurb": "Shared HTML5 drag-to-reorder for taskbar strips (task buttons + Quick Launch).",
+          "exports": ["clearDropIndicators", "wireDragReorder"]
+        },
+        {
           "path": "js/taskbar/edge.js",
           "title": "edge",
           "blurb": "Taskbar docking edge — which side of the screen the bar lives on.",

@@ -20,6 +20,11 @@
  * @property {string} sha256     Lowercase hex digest of the .iso bytes.
  * @property {number} version    Bumped on every rebuild; staleness check.
  * @property {string} volumeName Mounted disc name under /Discs/.
+ * @property {boolean} [channel] When true, the live version + digest are
+ *   resolved at runtime from `packages/<id>/latest.json` on R2 (see
+ *   js/packages/channel.js); the version/bytes/sha256/url here are only the
+ *   seed/offline fallback. Republishing such a disc is pure R2 writes — no
+ *   commit-back to this file, no redeploy (issue #297).
  */
 
 /** @type {Record<string, PackageEntry>} */
@@ -38,10 +43,12 @@ const PACKAGES = {
     pkgId: "omnia",
     title: "Omnia Reference",
     isoName: "omnia.iso",
+    // CHANNEL package (issue #297): the live version + digest come from
+    // packages/omnia/latest.json on R2; the fields below are only the seed /
+    // offline fallback. The "Rebuild Omnia disc" workflow publishes latest.json
+    // instead of committing digests back here.
+    channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/omnia/1.iso",
-    // bytes + sha256 are set by the build (scripts/build-omnia-iso-package.mjs)
-    // and kept in sync by the manual "Rebuild Omnia disc" workflow, which
-    // uploads the .iso to R2 and writes these values back here.
     bytes: 273141760,
     sha256: "2bd5085f7fbffba41eb67a71f2b091c1313381762d12fa54ff10658f0528d4a3",
     version: 1,
@@ -50,12 +57,12 @@ const PACKAGES = {
   // Optional companion to "omnia": the EB1911 plate scans (#291). Image-heavy,
   // so it's a separate disc the user opts into (the Omnia manifest lists it as
   // an optional component); the base reference disc stays lean without it.
-  // bytes + sha256 are placeholders until the "Rebuild Omnia disc" workflow
-  // (with images) builds + uploads the .iso and writes the real digest back.
+  // Also a channel package — latest.json published by the workflow.
   "omnia-images": {
     pkgId: "omnia-images",
     title: "Omnia Images",
     isoName: "omnia-images.iso",
+    channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/omnia-images/1.iso",
     bytes: 0,
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",

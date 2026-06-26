@@ -25,6 +25,7 @@ import {
   findRelay,
   backfillAuthorVia as netBackfillAuthorVia,
   publishProfile as netPublishProfile,
+  search as netSearch,
 } from "../../chirp/net.js";
 import { prepareMedia, mediaKind, MediaTooLargeError, MAX_MEDIA_BYTES } from "../../chirp/media.js";
 import { promptDialog, alertDialog, customDialog, confirmDialog } from "../../dialog.js";
@@ -38,7 +39,7 @@ import {
   repliesTo,
   topLevelPosts,
 } from "../../chirp/interactions.js";
-import { parseHashtags } from "../../chirp/protocol.js";
+import { parseHashtags, matchesQuery } from "../../chirp/protocol.js";
 import {
   getSeen,
   putMedia,
@@ -141,6 +142,7 @@ export function create() {
   let hashtagReturnTab = "firehose"; // tab to return to when hashtag Back is clicked
   let listFeedId = null; // id of the list whose timeline is open, or null
   let listFeedMembers = new Set(); // member pubkeys of the open list (live prepend)
+  let searchToken = 0; // bumped per search so a stale relay response can't append
 
   const cleanups = [];
 
@@ -1071,6 +1073,57 @@ export function create() {
     }
   }
 
+  // ---- Search: local seen-cache + global relay fan-out --------------------
+
+  async function doSearch(query) {
+    if (!root) return;
+    const q = String(query || "").trim();
+    const feed = root.querySelector('.chirp-feed[data-feed="search"]');
+    const status = root.querySelector(".chirp-search-status");
+    const empty = root.querySelector('.chirp-view[data-view="search"] cb-empty');
+    if (!feed) return;
+    const token = ++searchToken;
+    feed.textContent = "";
+    if (empty) empty.hidden = true;
+    if (!q) {
+      if (status) status.hidden = true;
+      return;
+    }
+    const shown = new Set();
+    // Local results from the in-memory seen-cache render instantly.
+    const local = [...knownEvents.values()]
+      .filter((e) => matchesQuery(e, q))
+      .filter((e) => !feedHidden(e.author))
+      .sort((a, b) => b.ts - a.ts);
+    for (const ev of local) {
+      shown.add(ev.id);
+      feed.append(renderPost(ev, nameForAuthor(ev.author)));
+    }
+    if (empty) empty.hidden = local.length > 0;
+    // Then fan out to serving relays for cross-author discovery.
+    if (status) {
+      status.hidden = false;
+      status.textContent = "Searching the network…";
+    }
+    await netSearch(q, {
+      onResult: (ev) => {
+        if (token !== searchToken) return; // a newer search superseded this one
+        if (shown.has(ev.id) || feedHidden(ev.author)) return;
+        shown.add(ev.id);
+        feed.append(renderPost(ev, nameForAuthor(ev.author)));
+        if (empty) empty.hidden = true;
+      },
+    });
+    if (token !== searchToken) return;
+    if (status) {
+      status.hidden = false;
+      status.textContent = shown.size
+        ? `${shown.size} ${shown.size === 1 ? "result" : "results"}`
+        : "No matching posts found.";
+    }
+    if (empty) empty.hidden = shown.size > 0;
+  }
+
   // ---- Lists: curated author lists + filtered timelines -------------------
 
   async function renderListsOverview() {
@@ -1644,6 +1697,16 @@ export function create() {
           const r = e.currentTarget.getBoundingClientRect();
           openListMenu(r.left, r.bottom);
         });
+        const searchInput = root.querySelector(".chirp-search-input");
+        const searchBtn = root.querySelector(".chirp-search-btn");
+        const runSearch = () => doSearch(searchInput.value);
+        searchBtn.addEventListener("click", runSearch);
+        searchInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            runSearch();
+          }
+        });
         const off = busOn(TOPIC_FOLLOWS_CHANGED, () => refreshFollows());
         cleanups.push(off);
         const offBlocks = busOn(TOPIC_BLOCKS_CHANGED, () => refreshBlocks());
@@ -1678,6 +1741,10 @@ export function create() {
       if (value === "lists") {
         listFeedId = null; // leaving any open list timeline
         renderListsOverview();
+      }
+      if (value === "search") {
+        const input = r.querySelector(".chirp-search-input");
+        if (input) input.focus();
       }
       if (value === "relay") renderRelay();
     });

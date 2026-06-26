@@ -39,6 +39,7 @@ import {
   setRelayEnabled,
   putProfile,
   getProfile,
+  searchRelay,
 } from "./store.js";
 import { getBlocks, TOPIC_BLOCKS_CHANGED } from "./lists.js";
 import { on as busOn } from "../bus.js";
@@ -73,6 +74,7 @@ const roster = new Map(); // peerId -> { peerId, pubkey, screenName }
 const pubkeyToPeer = new Map(); // pubkey -> peerId
 const pendingReq = new Map(); // reqId -> { resolve, events: [] }
 const pendingMedia = new Map(); // hash -> { resolve, waiters: [] }
+const pendingSearch = new Map(); // reqId -> { collected, seenIds, onResult } (global search)
 
 export function MY_PUBKEY() {
   const c = current();
@@ -125,6 +127,7 @@ export async function stop() {
   pubkeyToPeer.clear();
   pendingReq.clear();
   pendingMedia.clear();
+  pendingSearch.clear();
   myProfileEvent = null;
 }
 
@@ -229,7 +232,47 @@ function setupActions(r) {
     }
   });
 
-  return { sendEvt, sendHello, sendFreq, sendFresp, sendPush, sendMreq, sendMresp };
+  const [sendSreq, recvSreq] = r.makeAction("sreq");
+  const [sendSresp, recvSresp] = r.makeAction("sresp");
+
+  // A peer is searching. Only a relay can answer (it holds the cross-author
+  // aggregate); a non-relay stays silent. Results are signed events, so the
+  // asker re-verifies — a relay can't forge or inject a match.
+  recvSreq(async (payload, peerId) => {
+    if (!relayMode) return;
+    const { reqId, q } = payload || {};
+    if (typeof q !== "string" || !q.trim()) return;
+    const events = await searchRelay(q, { limit: 100 });
+    if (events.length) sendSresp({ reqId, events }, peerId);
+  });
+
+  recvSresp(async (/** @type {any} */ payload) => {
+    noteActivity();
+    const { reqId, events } = payload || {};
+    const pend = pendingSearch.get(reqId);
+    if (!pend) return;
+    for (const ev of /** @type {any[]} */ (events || [])) {
+      if (!ev || pend.seenIds.has(ev.id)) continue;
+      if (!(await verifyEvent(ev))) continue;
+      if (blockSet.has(ev.author)) continue;
+      pend.seenIds.add(ev.id);
+      pend.collected.push(ev);
+      await putSeen(ev); // cache discovered posts so they persist + render richly
+      pend.onResult?.(ev);
+    }
+  });
+
+  return {
+    sendEvt,
+    sendHello,
+    sendFreq,
+    sendFresp,
+    sendPush,
+    sendMreq,
+    sendMresp,
+    sendSreq,
+    sendSresp,
+  };
 }
 
 async function ingest(event) {
@@ -434,6 +477,33 @@ export async function repost(target, targetAuthor, comment) {
   if (comment) fields.comment = comment;
   const event = await makeEvent(fields, c.signingPrivateKey);
   return publish(event, [targetAuthor]);
+}
+
+// Global search: fan a query out to every serving relay in the roster and
+// merge their verified, deduped results. `onResult(event)` fires per hit as it
+// arrives (the UI appends live); the returned promise resolves with the full
+// collected list after a short window. Returns [] immediately if no relay is
+// reachable — callers still show their own local seen-cache matches. Every hit
+// is signature-checked in recvSresp, so a relay can't forge or poison results.
+/**
+ * @param {string} query
+ * @param {{ onResult?: (event: any) => void, timeoutMs?: number }} [opts]
+ */
+export async function search(query, { onResult, timeoutMs = 6000 } = {}) {
+  const q = String(query || "").trim();
+  if (!q || !actions) return [];
+  const serving = [...roster.values()].filter((r) => r.serving);
+  if (!serving.length) return [];
+  const reqId = Math.random().toString(36).slice(2, 10);
+  const entry = { collected: [], seenIds: new Set(), onResult };
+  pendingSearch.set(reqId, entry);
+  for (const r of serving) {
+    const peerId = pubkeyToPeer.get(r.pubkey);
+    if (peerId) actions.sendSreq({ reqId, q }, peerId);
+  }
+  await new Promise((resolve) => setTimeout(resolve, timeoutMs));
+  pendingSearch.delete(reqId);
+  return entry.collected;
 }
 
 // Fetch an image's bytes from its author's host (or any peer that has it

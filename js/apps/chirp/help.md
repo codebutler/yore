@@ -36,6 +36,14 @@ others are sharing across the network.
   your own.
 - Tap a hashtag to see other cached posts carrying that tag.
 
+## Search
+
+- The **Search** tab finds posts by text or by `#hashtag`. Matches from
+  what Chirp has already cached appear instantly.
+- If any **relay** is online, Chirp also asks it for matching posts from
+  across the network — so you can discover posts from people you haven't
+  seen yet. Every result is signed, so a relay can't fake a match.
+
 ## Lists
 
 - Group authors into named **lists** and read a timeline filtered to just

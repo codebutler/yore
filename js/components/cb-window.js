@@ -1039,10 +1039,17 @@ class CbWindow extends HTMLElement {
 
     const group = this.getAttribute("group");
     const myBottom = this.offsetTop + this.offsetHeight;
+    // Only shift this window's own dock DESCENDANTS that sit stacked below
+    // it — not every cluster window that happens to be lower on screen.
+    // A geometric `offsetTop >= myBottom` over the whole group would drag
+    // an unrelated sibling column (e.g. collapsing the right-docked
+    // Playlist must not yank the left column's Sequencer up onto Viz). The
+    // offsetTop filter still excludes right-docked descendants that are
+    // top-aligned rather than stacked underneath.
     const below = group
-      ? /** @type {HTMLElement[]} */ ([
-          ...document.querySelectorAll(`cb-window[group="${group}"]:not([data-detached])`),
-        ]).filter((m) => m !== this && m.offsetTop >= myBottom - 1)
+      ? collectDockSubtree(this).filter(
+          (m) => m !== this && !m.dataset.detached && m.offsetTop >= myBottom - 1,
+        )
       : /** @type {HTMLElement[]} */ ([]);
     const shiftMembers = (dy) => {
       below.forEach((m) => {

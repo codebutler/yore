@@ -254,7 +254,10 @@ cb-window[group]:not([group-lead])
     ::-webkit-scrollbar-button:horizontal:end:increment {
     width: 10px;
 }
-cb-window[group]:not([group-lead]) cb-resize {
+/* y-axis-only subordinates (Viz, Playlist) get the vertical cursor;
+   full both-axis ones (the resizable Sequencer) keep the default
+   diagonal nwse cursor from the base cb-resize rule. */
+cb-window[group]:not([group-lead])[resize-y] cb-resize {
     cursor: var(--cursor-ns-resize);
 }
 

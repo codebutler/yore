@@ -1294,7 +1294,15 @@
             "getMutes",
             "isMuted",
             "mute",
-            "unmute"
+            "unmute",
+            "LISTS_PATH",
+            "TOPIC_LISTS_CHANGED",
+            "getLists",
+            "createList",
+            "renameList",
+            "deleteList",
+            "addToList",
+            "removeFromList"
           ]
         },
         {

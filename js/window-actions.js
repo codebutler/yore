@@ -220,6 +220,13 @@ export function showWindowGroup(lead, { bringToFront: doBringToFront = true } = 
     if (!m.dataset.userClosed) m.classList.add("visible");
   }
   if (doBringToFront) bringToFront(lead);
+  // Reflow once members are visible and measurable: a boot-time reflow runs
+  // while the cluster is still minimized (zero-size), so shared-edge border
+  // coverage was computed against stale sizes. Recompute now.
+  const groupName = lead?.getAttribute("group");
+  if (groupName) {
+    import("./components/cb-window.js").then((m) => m.reflowCluster && m.reflowCluster(groupName));
+  }
 }
 
 // Mark a window as requesting attention. The taskbar button pulses

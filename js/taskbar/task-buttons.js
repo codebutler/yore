@@ -28,6 +28,7 @@ import {
 import { isSupported as canPreview } from "../html-canvas.js";
 import { attachPreview } from "./task-preview.js";
 import { isOnCurrentWorkspace } from "../virtual-desktops.js";
+import { wireDragReorder as installDragReorder } from "./drag-reorder.js";
 
 let stripEl = null;
 
@@ -188,55 +189,16 @@ function syncUserOrder(byId) {
   }
 }
 
-function clearDropIndicators() {
-  if (!stripEl) return;
-  for (const el of stripEl.querySelectorAll(
-    "cb-task-button.drop-before, cb-task-button.drop-after",
-  )) {
-    el.classList.remove("drop-before", "drop-after");
-  }
-}
-
-// HTML5 DnD wiring. Mirrors quick-launch.js with a custom MIME type so
-// drags don't collide with the desktop / VFS drop targets. Drop position
-// is decided by which half of the target the pointer is over: left half =
-// before, right half = after. That makes the strip's far end reachable
-// (drop on the right half of the rightmost button = move to end).
+// HTML5 drag-to-reorder via the shared taskbar helper (js/taskbar/
+// drag-reorder.js) — same vertical drop-indicator + half-of-target
+// after-semantics used by the Quick Launch strip.
 function wireDragReorder(btn) {
-  btn.draggable = true;
-  btn.addEventListener("dragstart", (ev) => {
-    ev.dataTransfer.setData(REORDER_MIME, btn.dataset.target);
-    ev.dataTransfer.effectAllowed = "move";
-    btn.classList.add("dragging");
-  });
-  btn.addEventListener("dragend", () => {
-    btn.classList.remove("dragging");
-    clearDropIndicators();
-  });
-  btn.addEventListener("dragover", (ev) => {
-    if (!ev.dataTransfer.types.includes(REORDER_MIME)) return;
-    ev.preventDefault();
-    ev.dataTransfer.dropEffect = "move";
-    const rect = btn.getBoundingClientRect();
-    const after = ev.clientX - rect.left > rect.width / 2;
-    clearDropIndicators();
-    btn.classList.toggle("drop-after", after);
-    btn.classList.toggle("drop-before", !after);
-  });
-  btn.addEventListener("dragleave", (ev) => {
-    // Only clear if leaving the button entirely, not entering a child.
-    if (btn.contains(ev.relatedTarget)) return;
-    btn.classList.remove("drop-before", "drop-after");
-  });
-  btn.addEventListener("drop", (ev) => {
-    if (!ev.dataTransfer.types.includes(REORDER_MIME)) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    const srcId = ev.dataTransfer.getData(REORDER_MIME);
-    const after = btn.classList.contains("drop-after");
-    clearDropIndicators();
-    if (!srcId || srcId === btn.dataset.target) return;
-    reorderTask(srcId, btn.dataset.target, after);
+  installDragReorder(btn, {
+    strip: () => stripEl,
+    mime: REORDER_MIME,
+    itemSelector: "cb-task-button",
+    getId: (el) => el.dataset.target,
+    onReorder: reorderTask,
   });
 }
 

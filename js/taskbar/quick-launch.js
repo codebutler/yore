@@ -18,6 +18,7 @@ import { APPS, loadAppModule, openApp } from "../app-registry.js";
 import { openEntry } from "../file-opener.js";
 import { paintGlyph, glyphForEntry, glyphForApp } from "../icon-glyph.js";
 import { openContextMenu } from "../context-menu.js";
+import { wireDragReorder } from "./drag-reorder.js";
 
 const PIN_DIR = "/Home/Library/Launcher";
 const REORDER_MIME = "application/x-cb-ql-reorder";
@@ -161,53 +162,50 @@ function wireIcon(el) {
     openContextMenu(ev.clientX, ev.clientY, items);
   });
 
-  // Drag-reorder within the strip.
-  el.draggable = true;
-  el.addEventListener("dragstart", (ev) => {
-    ev.dataTransfer.setData(REORDER_MIME, el.dataset.pinPath);
-    ev.dataTransfer.effectAllowed = "move";
-    el.classList.add("dragging");
-  });
-  el.addEventListener("dragend", () => el.classList.remove("dragging"));
-  el.addEventListener("dragover", (ev) => {
-    if (!ev.dataTransfer.types.includes(REORDER_MIME)) return;
-    ev.preventDefault();
-    ev.dataTransfer.dropEffect = "move";
-  });
-  el.addEventListener("drop", async (ev) => {
-    if (!ev.dataTransfer.types.includes(REORDER_MIME)) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    const srcPath = ev.dataTransfer.getData(REORDER_MIME);
-    if (!srcPath || srcPath === el.dataset.pinPath) return;
-    await reorder(srcPath, el.dataset.pinPath);
+  // Drag-reorder within the strip — shared taskbar helper (js/taskbar/
+  // drag-reorder.js), the same vertical drop-indicator + half-of-target
+  // after-semantics the task-button strip uses.
+  wireDragReorder(el, {
+    strip: () => stripEl,
+    mime: REORDER_MIME,
+    itemSelector: "cb-quick-launch-icon",
+    getId: (node) => node.dataset.pinPath,
+    onReorder: (srcPath, refPath, after) => {
+      reorder(srcPath, refPath, after);
+    },
   });
 }
 
-// Compute a new ordinal for the dragged pin so it lands just before the
-// drop-target pin. Renumber neighbors to keep gaps >= 1.
-async function reorder(srcPath, beforePath) {
+// Move `srcPath` so it lands before (or after) `refPath`, then give it an
+// ordinal between its new neighbors. The `after` flag (from which half of
+// `refPath` the pointer was over) is what lets a pin move rightward or to
+// the very end — the old before-only logic couldn't. Renumbers the whole
+// strip with a 100-gap when neighbors are too close to fit a fresh value.
+async function reorder(srcPath, refPath, after) {
+  if (srcPath === refPath) return;
   const entries = await vfsList(PIN_DIR);
   entries.sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
-  const targetIdx = entries.findIndex((e) => e.path === beforePath);
-  if (targetIdx < 0) return;
-  const prev = entries[targetIdx - 1];
-  const target = entries[targetIdx];
-  // Skip if dragging onto an adjacent neighbor that's already to the left
-  // of the target.
-  if (prev && prev.path === srcPath) return;
-  const prevOrd = prev ? (prev.ordinal ?? 0) : 0;
-  const targetOrd = target.ordinal ?? prevOrd + 200;
-  let newOrd = (prevOrd + targetOrd) / 2;
-  if (Math.abs(newOrd - prevOrd) < 1 || Math.abs(newOrd - targetOrd) < 1) {
-    // Collision — renumber everything with a 100-gap.
+  const srcIdx = entries.findIndex((e) => e.path === srcPath);
+  if (srcIdx < 0) return;
+  // Index space excluding the dragged pin — `insertIdx` is where it lands.
+  const others = entries.filter((e) => e.path !== srcPath);
+  const refIdx = others.findIndex((e) => e.path === refPath);
+  if (refIdx < 0) return;
+  const insertIdx = after ? refIdx + 1 : refIdx;
+  // No-op: the pin already occupies that slot (its gap index in the
+  // src-excluded list equals its current index in the full list).
+  if (insertIdx === srcIdx) return;
+  const leftN = others[insertIdx - 1];
+  const rightN = others[insertIdx];
+  const leftOrd = leftN ? (leftN.ordinal ?? 0) : 0;
+  const rightOrd = rightN ? (rightN.ordinal ?? leftOrd + 200) : leftOrd + 200;
+  const newOrd = (leftOrd + rightOrd) / 2;
+  if (newOrd - leftOrd < 1 || rightOrd - newOrd < 1) {
+    // Collision — renumber the whole strip with a 100-gap, in target order.
+    const order = others.slice();
+    order.splice(insertIdx, 0, entries[srcIdx]);
     let n = 100;
-    for (const e of entries) {
-      if (e.path === srcPath) continue;
-      if (e.path === beforePath) {
-        await vfsPatch(srcPath, { ordinal: n });
-        n += 100;
-      }
+    for (const e of order) {
       await vfsPatch(e.path, { ordinal: n });
       n += 100;
     }

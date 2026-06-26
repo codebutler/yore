@@ -40,5 +40,7 @@ export async function initPreviewStamp() {
     line.textContent = text;
     el.appendChild(line);
   }
-  document.body.appendChild(el);
+  // Live inside the virtual-desktop container so it's captured onto the cube
+  // faces with the rest of the desktop (falls back to body if absent).
+  (document.getElementById("cb-screen") || document.body).appendChild(el);
 }

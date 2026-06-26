@@ -58,31 +58,30 @@ export function moveWindowToDesktop(win, index) {
   busEmit(TOPIC_WINDOWS_CHANGED);
 }
 
-// Composite the live desktop into one canvas for a cube face. The desktop is
-// layered across sibling elements: the wallpaper canvas#grid at the back,
-// desktop icons in cb-desktop, the windows in #content, and the taskbar
-// (cb-taskbar) on top.
+// Composite the live desktop into one canvas for a cube face.
 //
-// All three element layers — icons, windows, AND the taskbar — are momentarily
-// wrapped in ONE container and captured in a SINGLE pass, in stacking order, so
-// the snapshot looks exactly like the live screen and the taskbar travels with
-// the cube face (rather than vanishing during the spin). The wallpaper is
-// composited in afterward. Returns null on failure.
+// The desktop's layers all live inside the #cb-screen container (see
+// index.html) — wallpaper, icons, windows, taskbar, and anything added later
+// (e.g. the PR-preview stamp). We enumerate that container's children, wrap
+// them in ONE container, and capture in a SINGLE pass so the snapshot matches
+// the live screen and every layer (taskbar included) travels with the cube
+// face — with nothing to remember per-layer. Pinned below the taskbar's z so
+// the live bar stays put. Returns null on failure.
 async function captureDesktopFace() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const desktop = document.querySelector("cb-desktop");
-  const content = document.getElementById("content");
-  const taskbar = document.querySelector("cb-taskbar");
-  if (!desktop || !content) return null;
+  const screen = document.getElementById("cb-screen");
+  if (!screen) return null;
+  const layers = [...screen.children];
+  if (!layers.length) return null;
 
   const wrapper = document.createElement("div");
   wrapper.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;margin:0";
-  // Placeholders preserve each layer's exact position for restore.
-  const layers = [desktop, content, taskbar].filter(Boolean);
+  // Placeholders preserve each layer's exact slot for restore; the wrapper
+  // keeps their existing back-to-front order.
   const phs = layers.map(() => document.createComment("cb-layer"));
   layers.forEach((el, i) => el.replaceWith(phs[i]));
-  wrapper.append(...layers); // icons → windows → taskbar (back to front)
+  wrapper.append(...layers);
   document.body.appendChild(wrapper);
 
   let cap;
@@ -99,10 +98,14 @@ async function captureDesktopFace() {
   }
   if (!cap) return null;
 
-  const dpr = window.devicePixelRatio || 1;
+  // Composite at the SAME resolution as the capture (CSS px). The capture is
+  // already 1× (drawElementImage lays the subtree out to the canvas backing, so
+  // a dpr-scaled backing would zoom — see html-canvas.js). Sizing the face to
+  // dpr here would only upscale-blur it before WebGL upscales it again; one GL
+  // upscale (like the genie) stays crisp.
   const face = document.createElement("canvas");
-  face.width = Math.ceil(vw * dpr);
-  face.height = Math.ceil(vh * dpr);
+  face.width = cap.width;
+  face.height = cap.height;
   const ctx = face.getContext("2d");
   ctx.fillStyle = getComputedStyle(document.body).backgroundColor || "#222";
   ctx.fillRect(0, 0, face.width, face.height);
@@ -257,4 +260,12 @@ export function initVirtualDesktops() {
     }
     return false;
   });
+
+  // Pre-warm the cube (load the module + compile its WebGL shaders) once the
+  // desktop is idle, so the first desktop switch doesn't stall on that cost.
+  if (isSupported()) {
+    setTimeout(() => {
+      import("./window-effects/cube.js").then((m) => m.warmCube?.()).catch(() => {});
+    }, 2000);
+  }
 }

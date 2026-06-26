@@ -29,6 +29,14 @@ html, body {
   color: rgb(var(--c-fg) / 0.9);
 }
 
+/* The virtual-desktop container groups the on-screen desktop layers (see
+   index.html). `display: contents` means it generates no box and no stacking
+   context, so its children lay out and stack exactly as if they were direct
+   <body> children — it only exists so the cube can enumerate the layers. */
+#cb-screen {
+  display: contents;
+}
+
 /* Desktop-OS selection model: chrome is unselectable by default so
    click-drag on buttons / titlebars / icons doesn't paint a text
    selection. Form controls + contenteditable opt back in so typing

@@ -17,12 +17,15 @@ import { animDuration } from "../anim-speed.js";
 const BASE_DURATION = 820;
 
 const VERT_SRC = `
-  attribute vec2 a_clip;
+  attribute vec3 a_clip;
   attribute vec2 a_uv;
   varying vec2 v_uv;
   void main() {
     v_uv = a_uv;
-    gl_Position = vec4(a_clip, 0.0, 1.0);
+    // a_clip is (ndcX*w, ndcY*w, w): GL divides xy by w, restoring the NDC
+    // position AND interpolating the texture perspective-correctly (no affine
+    // texture "swim" on the angled faces).
+    gl_Position = vec4(a_clip.xy, 0.0, a_clip.z);
   }
 `;
 
@@ -109,13 +112,17 @@ function faceClip(phi, A, vw, vh) {
     [W / 2, -H / 2],
     [-W / 2, -H / 2],
   ];
+  // Each corner → (ndcX*w, ndcY*w, w) so the GPU does the perspective divide
+  // and interpolates the texture perspective-correctly across the quad.
   const proj = corners.map(([lx, ly]) => {
     const x = lx * cb + d * sb;
     const z = -lx * sb + d * cb;
-    const denom = camZ - z;
-    const sx = vw / 2 + (x * focal) / denom;
-    const sy = vh / 2 - (ly * focal) / denom;
-    return [(sx / vw) * 2 - 1, 1 - (sy / vh) * 2];
+    const w = camZ - z;
+    const sx = vw / 2 + (x * focal) / w;
+    const sy = vh / 2 - (ly * focal) / w;
+    const ndcX = (sx / vw) * 2 - 1;
+    const ndcY = 1 - (sy / vh) * 2;
+    return [ndcX * w, ndcY * w, w];
   });
   // two triangles: 0,1,2  0,2,3
   const p = proj;
@@ -127,10 +134,16 @@ function drawFaceWith(st, phi, A, tex, shade, vw, vh) {
   gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
   gl.bufferData(gl.ARRAY_BUFFER, faceClip(phi, A, vw, vh), gl.DYNAMIC_DRAW);
   gl.enableVertexAttribArray(loc.clip);
-  gl.vertexAttribPointer(loc.clip, 2, gl.FLOAT, false, 0, 0);
+  gl.vertexAttribPointer(loc.clip, 3, gl.FLOAT, false, 0, 0);
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.uniform1f(loc.shade, shade);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
+}
+
+// Pre-build the WebGL stage (context + shader compile/link) so the FIRST real
+// spin doesn't stall a frame paying that cost — call once, ahead of time.
+export function warmCube() {
+  stage();
 }
 
 // Put the cube stage up immediately with the outgoing desktop drawn square-on,

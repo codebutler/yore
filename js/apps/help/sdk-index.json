@@ -2255,7 +2255,7 @@
           "path": "js/window-effects/cube.js",
           "title": "cube",
           "blurb": "Compiz desktop cube — the 3D rotating-cube workspace switch.",
-          "exports": ["primeCube", "runCube"]
+          "exports": ["warmCube", "primeCube", "runCube"]
         },
         {
           "path": "js/window-effects/genie.js",

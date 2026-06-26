@@ -225,7 +225,73 @@ function stopObservingWindowState(win) {
 
 let activeStack = [];
 
+// Reveal hook — registered by js/virtual-desktops.js. When a window that lives
+// on another virtual desktop is explicitly activated (app re-launch, taskbar,
+// etc.), this switches to that desktop. Kept as a hook so window-manager
+// doesn't depend on the virtual-desktops module. Only consulted for windows
+// flagged `.cb-ws-hidden` (i.e. parked on a non-current desktop), so ordinary
+// same-desktop focus changes never touch it.
+let revealHook = null;
+export function setWindowRevealHook(fn) {
+  revealHook = fn;
+}
+
+// Drop-shadow offset in px — keep in sync with cb-window's box-shadow.
+const SHADOW_PX = 2;
+
+// Does `a`'s drop shadow fall onto `b`? The shadow is `a`'s box shifted
+// by (SHADOW_PX, SHADOW_PX); only the strip sticking out past a's right /
+// bottom edge is visible over a neighbour. True ⇒ a must render below b.
+function shadowFallsOn(a, b) {
+  const aR = a.offsetLeft + a.offsetWidth;
+  const aB = a.offsetTop + a.offsetHeight;
+  const bL = b.offsetLeft;
+  const bT = b.offsetTop;
+  const bR = bL + b.offsetWidth;
+  const bB = bT + b.offsetHeight;
+  const S = SHADOW_PX;
+  // Right strip: [aR, aR+S] × [aT+S, aB+S]
+  const rightHit = bL < aR + S && bR > aR && bT < aB + S && bB > a.offsetTop + S;
+  // Bottom strip: [aL+S, aR+S] × [aB, aB+S]
+  const bottomHit = bL < aR + S && bR > a.offsetLeft + S && bT < aB + S && bB > aB;
+  return rightHit || bottomHit;
+}
+
+// Topologically sort cluster members so a window whose shadow lands on
+// another is ordered before (= painted below) it. `members` is assumed
+// pre-sorted by a stable tie-break (left+top); Kahn's algorithm preserves
+// that order among independent nodes. Falls back to input order if a cycle
+// appears (tiled cluster windows don't overlap, so it shouldn't).
+function orderByShadowDependency(members) {
+  if (members.length < 2) return members;
+  const indeg = new Map(members.map((m) => [m, 0]));
+  const edges = new Map(members.map((m) => [m, []]));
+  for (const a of members) {
+    for (const b of members) {
+      if (a !== b && shadowFallsOn(a, b)) {
+        edges.get(a).push(b);
+        indeg.set(b, indeg.get(b) + 1);
+      }
+    }
+  }
+  const ready = members.filter((m) => indeg.get(m) === 0);
+  const out = [];
+  while (ready.length) {
+    const m = ready.shift();
+    out.push(m);
+    for (const b of edges.get(m)) {
+      indeg.set(b, indeg.get(b) - 1);
+      if (indeg.get(b) === 0) ready.push(b);
+    }
+  }
+  return out.length === members.length ? out : members;
+}
+
 export function bringToFront(win) {
+  // If this window is parked on another virtual desktop, switch there first.
+  // We still fall through to mark it active so it's focused on arrival.
+  if (revealHook && win.classList.contains("cb-ws-hidden")) revealHook(win);
+
   // Group windows share focus: clicking any member raises the whole group
   // and marks them all .active so the active styling reads as one cluster.
   const group = win.getAttribute("group");
@@ -243,15 +309,16 @@ export function bringToFront(win) {
   });
 
   // Assign sequential z-indices within the group so any group click brings
-  // them all up. Order ascending by (offsetLeft + offsetTop) so windows
-  // further down OR further right end up on top — box-shadows fall down
-  // and to the right, so the downstream window has to paint over the
-  // upstream member's shadow strip. Sorting by offsetTop alone breaks the
-  // mixed case (e.g. Amp's Playlist docked to the right of a Player+Viz
-  // column: Playlist shares Player's top, so Viz would land above it and
-  // bleed its bottom shadow across Playlist's left edge).
+  // them all up. Stacking order has to honour drop shadows: box-shadows
+  // fall down and to the right, so whenever member A's shadow strip lands
+  // on member B, A must paint BELOW B. That's a partial order, not a
+  // single scalar — a left+top sum gets it wrong once members differ in
+  // size (Amp's wide Sequencer sits below the Playlist but starts further
+  // left, so a sum sort floats the Playlist on top and bleeds its shadow
+  // onto the Sequencer). Topologically sort on the shadow-overlap graph
+  // instead; tie-break by left+top so independent members stay stable.
   groupMembers.sort((a, b) => a.offsetLeft + a.offsetTop - (b.offsetLeft + b.offsetTop));
-  for (const m of groupMembers) {
+  for (const m of orderByShadowDependency(groupMembers)) {
     m.style.zIndex = m.hasAttribute("sticky")
       ? nextStickyZ()
       : m.hasAttribute("always-on-top")
@@ -274,13 +341,16 @@ export function focusPrevious() {
   for (let i = activeStack.length - 1; i >= 0; i--) {
     const w = activeStack[i];
     if (w.hasAttribute("sticky")) continue;
+    // Skip windows parked on another virtual desktop — focusing one would
+    // yank the user across desktops just for closing a window here.
+    if (w.classList.contains("cb-ws-hidden")) continue;
     if (!w.classList.contains("minimized") && document.body.contains(w)) {
       bringToFront(w);
       return;
     }
   }
   const visible = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll("cb-window:not(.minimized):not([sticky])"),
+    ...document.querySelectorAll("cb-window:not(.minimized):not([sticky]):not(.cb-ws-hidden)"),
   ]);
   if (visible.length) {
     visible.sort((a, b) => (parseInt(b.style.zIndex) || 0) - (parseInt(a.style.zIndex) || 0));

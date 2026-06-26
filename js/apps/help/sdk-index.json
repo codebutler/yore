@@ -964,6 +964,7 @@
             "registerWindow",
             "unregisterWindow",
             "listWindows",
+            "setWindowRevealHook",
             "bringToFront",
             "focusPrevious",
             "removeFromActiveStack",
@@ -2217,6 +2218,18 @@
       "id": "js/packages",
       "label": "js/packages",
       "modules": [
+        {
+          "path": "js/packages/channel.js",
+          "title": "channel",
+          "blurb": "resolve a disc package's CURRENT version + digest from a remote `latest.json` pointer instead of a baked-in registry …",
+          "exports": ["resolvePackageEntry"]
+        },
+        {
+          "path": "js/packages/gz.js",
+          "title": "gz",
+          "blurb": "Transparent gzip for disc-package payloads (issue #297).",
+          "exports": ["isGzip", "gunzipBlob", "readMaybeGzText"]
+        },
         {
           "path": "js/packages/install.js",
           "title": "install",

@@ -1,0 +1,82 @@
+// channel.js — resolve a disc package's CURRENT version + digest from a remote
+// `latest.json` pointer instead of a baked-in registry row (issue #297).
+//
+// Standard disc packages historically pinned {version,bytes,sha256,url} in
+// js/packages/registry.js, and the "Rebuild Omnia disc" workflow committed new
+// digests back to the repo. That commit-back is racy (it push-contends with
+// every other merge to main during the ~25-min build — issue #297's failure)
+// and couples a republish to a gh-pages redeploy.
+//
+// A "channel" package instead keeps only STATIC metadata in the registry
+// (pkgId / title / isoName / volumeName + a seed url/digest) and resolves the
+// live version + digest at runtime from `packages/<id>/latest.json` on R2,
+// served no-cache by the preview Worker. Republishing becomes pure R2 writes
+// (upload the versioned .iso, overwrite latest.json) — no commit, no deploy,
+// no race. This is the generic form of the `linux` channel
+// (js/packages/linux-channel.js) for registry-listed discs.
+//
+// latest.json shape (matches linux's `image` sub-object for future unification):
+//   { "version": <number>, "image": { "url": <string>, "bytes": <number>, "sha256": <hex> } }
+//
+// Pure leaf module: deps (getPackage / fetch / stat) are injected, so it loads
+// clean and unit-tests headless under `bun test`.
+
+const CHANNEL_BASE = "https://pc-previews.eric-c6b.workers.dev/packages";
+const DISCS_DIR = "/Home/Library/Discs";
+
+/**
+ * Resolve a package id to the installer entry installCore consumes.
+ *
+ * Non-channel packages return their static registry row unchanged. Channel
+ * packages overlay the live {version,url,bytes,sha256} from latest.json, with a
+ * graceful fallback chain:
+ *   - online + latest.json present → the channel values;
+ *   - offline but the disc is installed → the installed disc's recorded
+ *     version/sha, so it still mounts;
+ *   - latest.json missing/unreachable and nothing installed → the static row,
+ *     so a freshly-listed channel still installs its seed version before the
+ *     first latest.json is published.
+ *
+ * @param {string} pkgId
+ * @param {Object} [deps]
+ * @param {(id:string)=>any} [deps.getPackage] defaults to registry.getPackage
+ * @param {typeof fetch} [deps.fetchImpl]      defaults to global fetch
+ * @param {(p:string)=>Promise<any>} [deps.stat] VFS stat for the offline path
+ * @returns {Promise<any>}
+ */
+export async function resolvePackageEntry(pkgId, deps = {}) {
+  const getPackage = deps.getPackage || (await import("./registry.js")).getPackage;
+  const row = getPackage(pkgId);
+  if (!row.channel) return row;
+
+  const fetchImpl = deps.fetchImpl || fetch;
+  try {
+    const resp = await fetchImpl(`${CHANNEL_BASE}/${pkgId}/latest.json`, { cache: "no-store" });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const m = await resp.json();
+    if (!m || !m.image || typeof m.version !== "number") {
+      throw new Error("malformed latest.json");
+    }
+    return {
+      ...row,
+      version: m.version,
+      url: m.image.url,
+      bytes: m.image.bytes,
+      sha256: m.image.sha256,
+    };
+  } catch {
+    // Offline (or no pointer yet): reuse the installed disc if present so it
+    // still mounts without a network round-trip.
+    const installed = deps.stat ? await deps.stat(`${DISCS_DIR}/${row.isoName}`) : null;
+    if (installed && installed.pkgVersion) {
+      return {
+        ...row,
+        version: installed.pkgVersion,
+        bytes: installed.size || row.bytes,
+        sha256: installed.sha256 || row.sha256,
+      };
+    }
+    // Nothing published, nothing installed → seed from the static row.
+    return row;
+  }
+}

@@ -8,25 +8,36 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-26 (**console → stock MULTIPORT virtio-console**,
-> nix-wasm#83 — the bespoke `hvc_wasm` console backend is **retired**; the guest's
-> consoles (hvc0..hvc7) now ride the stock mainline virtio-console driver via the
-> multiport host device (`vendor/linux-wasm/runtime/virtio/console-device.js`),
-> completing the "everything is a stock virtio device" set (fs→9p, /Ctl→vsock,
-> console→virtio-console). Re-vendored the engine from nix-wasm@220089c,
-> **`ENGINE_ABI` 4→5**. pc itself is **unchanged**: the `console(vtermno)` handle
-> shape (write/onData/resize/reset + `consoleCount`) and the `HVC_CONSOLES` export
-> are preserved, so `kernel-service.js` / the Terminal app / the wayland control
-> console bind the new path without edits. ⚠️ **Gated:** must NOT republish the
-> `master` linux channel (minEngine 5) until this engine is deployed to pc, else pc
-> correctly shows "reload pc" (same ABI-ordering rule as the vsock + 9p migrations).
+> **Last updated:** 2026-06-26 (**console → stock virtio-console, 8 single-port
+> devices**, nix-wasm#83 — the bespoke `hvc_wasm` console backend is **retired**;
+> the guest's consoles (hvc0..hvc7) now ride the stock mainline virtio-console
+> driver via **8 single-port** host devices
+> (`vendor/linux-wasm/runtime/virtio/console-device.js`), completing the "everything
+> is a stock virtio device" set (fs→9p, /Ctl→vsock, console→virtio-console).
+> **Single-port, not multiport:** a multiport device adds its ports asynchronously
+> via a control vq, which races init to death on the single-CPU wasm boot, so each
+> of the 8 featureless devices takes the synchronous probe path and registers its
+> hvc line before PID 1 opens /dev/console. Re-vendored the engine from
+> nix-wasm@137fe37, **`ENGINE_ABI` 5→6**. pc itself is **unchanged**: the
+> `console(vtermno)` handle shape (write/onData/resize/reset + `consoleCount`) and
+> the `HVC_CONSOLES` export are preserved, so `kernel-service.js` / the Terminal app
+> / the wayland control console bind the new path without edits. Terminal **resize
+> is deferred** — single-port resize needs `VIRTIO_CONSOLE_F_SIZE` + a transport
+> config-change interrupt the wasm transport lacks, so `console(vtermno).resize()`
+> is a host-side no-op for now. ⚠️ **Gated:** must NOT republish the `master` linux
+> channel (minEngine 6) until this engine is deployed to pc, else pc correctly shows
+> "reload pc" (same ABI-ordering rule as the vsock + 9p migrations).
 > _Earlier, 2026-06-26: **/Ctl → vsock migration complete** (nix-wasm#60 Phase 2) —
-> the bespoke 9P `aname` `/Ctl` mount retired; the desktop-control bridge rides
-> **AF_VSOCK** exclusively (`js/linux/ctl-vsock.js`), guest-driven via the `pcctl`
-> agent. Deleted `js/linux/ctl-mount.js`, `js/vfs/backends/ctl-device.js` + tests._
-> _Earlier, 2026-06-26: **#10 engine adoption** (pc#325) — **`ENGINE_ABI` 1→4**:
-> `trans_cb` 9P retired for **stock virtio-9p** (#59), **virtio-console** (#65) +
-> **virtio-vsock** (#66) host devices added._
+> the bespoke 9P `aname` `/Ctl` mount is **retired**; the desktop-control bridge now
+> rides **AF_VSOCK** exclusively (`js/linux/ctl-vsock.js`), with the guest driving it
+> via the `pcctl` agent (`pcctl open calc` / `notify` / `clipget` / `clipset`, shipped
+> in the nix-wasm channel image). Deleted: `js/linux/ctl-mount.js`,
+> `js/vfs/backends/ctl-device.js`, and their tests. (ABI 5 also carried nix-wasm#85's
+> virtwl keymap-FILL keyboard protocol.)_
+> _Earlier, 2026-06-26: **#10 engine adoption** (pc#325) — re-vendored the JS engine
+> from nix-wasm@07f16bd, **`ENGINE_ABI` 1→4**: the bespoke `trans_cb` 9P transport
+> retired in favour of **stock virtio-9p** (nix-wasm #59), and **virtio-console**
+> (#65) + **virtio-vsock** (#66) host devices added._
 > ⚠️ The `trans_cb` / `ring.js` / `host-call.js` / `transport.js` descriptions in
 > **Component reference → JS 9P stack** and the **data-flow diagram** below are now
 > **SUPERSEDED** by the virtio transport (the 9P payload is unchanged; only the
@@ -34,9 +45,11 @@
 > `docs/2026-06-25-virtio-9p-migration.md`; a full reconcile of those sections is
 > pending. Likewise the **`hvc_wasm` / `__hvc_resize` / `patches/0003-hvc-wasm-winsize`**
 > descriptions (§13.1, Component reference, the kernel-patch list) are **SUPERSEDED**
-> by the multiport virtio-console (nix-wasm `docs/2026-06-25-virtio-console.md`):
-> `console(vtermno)` now drives `console-device.js`, and resize is a virtio-console
-> RESIZE control message → `hvc_resize`, not the retired hvc_wasm winsize poll.
+> by the stock virtio-console (nix-wasm#83): `console(vtermno)` now drives the 8
+> single-port `console-device.js` host devices. Terminal **resize is not yet wired**
+> on this path — single-port virtio-console resize needs `VIRTIO_CONSOLE_F_SIZE` +
+> a transport config-change interrupt the wasm transport lacks, so the retired
+> hvc_wasm winsize poll has no replacement yet and `resize()` is a no-op.
 > _Earlier, 2026-06-20: re-vendored `store.json` from nix-wasm@27fdd56
 > so the interactive `/bin/sh` ash has busybox lineedit — tab completion,
 > arrow-key editing, history, reverse-search — which the prior store closure was

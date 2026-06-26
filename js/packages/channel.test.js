@@ -1,0 +1,79 @@
+import { test, expect } from "bun:test";
+import { resolvePackageEntry } from "./channel.js";
+
+const ROW = {
+  pkgId: "omnia",
+  title: "Omnia Reference",
+  isoName: "omnia.iso",
+  url: "https://host/packages/omnia/1.iso",
+  bytes: 100,
+  sha256: "a".repeat(64),
+  version: 1,
+  volumeName: "Omnia Reference",
+  channel: true,
+};
+
+const STATIC = { ...ROW, pkgId: "sample", channel: false };
+
+function jsonResp(body, ok = true, status = 200) {
+  return /** @type {any} */ ({ ok, status, json: async () => body });
+}
+
+test("non-channel package returns the static row unchanged", async () => {
+  const entry = await resolvePackageEntry("sample", {
+    getPackage: () => STATIC,
+    fetchImpl: () => {
+      throw new Error("should not fetch");
+    },
+  });
+  expect(entry).toEqual(STATIC);
+});
+
+test("channel package overlays live version/url/bytes/sha256 from latest.json", async () => {
+  const latest = {
+    version: 3,
+    image: { url: "https://host/packages/omnia/3.iso", bytes: 999, sha256: "b".repeat(64) },
+  };
+  const entry = await resolvePackageEntry("omnia", {
+    getPackage: () => ROW,
+    fetchImpl: async () => jsonResp(latest),
+  });
+  expect(entry.version).toBe(3);
+  expect(entry.url).toBe("https://host/packages/omnia/3.iso");
+  expect(entry.bytes).toBe(999);
+  expect(entry.sha256).toBe("b".repeat(64));
+  // static metadata preserved
+  expect(entry.isoName).toBe("omnia.iso");
+  expect(entry.volumeName).toBe("Omnia Reference");
+});
+
+test("offline with an installed disc reuses the installed version/sha", async () => {
+  const entry = await resolvePackageEntry("omnia", {
+    getPackage: () => ROW,
+    fetchImpl: async () => {
+      throw new Error("offline");
+    },
+    stat: async () => ({ pkgVersion: 2, size: 555, sha256: "c".repeat(64) }),
+  });
+  expect(entry.version).toBe(2);
+  expect(entry.bytes).toBe(555);
+  expect(entry.sha256).toBe("c".repeat(64));
+});
+
+test("no pointer and nothing installed → seed from the static row", async () => {
+  const entry = await resolvePackageEntry("omnia", {
+    getPackage: () => ROW,
+    fetchImpl: async () => jsonResp(null, false, 404),
+    stat: async () => null,
+  });
+  expect(entry).toEqual(ROW);
+});
+
+test("malformed latest.json falls back (does not crash)", async () => {
+  const entry = await resolvePackageEntry("omnia", {
+    getPackage: () => ROW,
+    fetchImpl: async () => jsonResp({ nope: true }),
+    stat: async () => null,
+  });
+  expect(entry).toEqual(ROW);
+});

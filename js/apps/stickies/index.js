@@ -61,6 +61,7 @@ import { openMenu } from "../../menu.js";
 import { openApp, quitApp } from "../../app-registry.js";
 import { confirmDialog, customDialog } from "../../dialog.js";
 import { CELL } from "../../state.js";
+import { isMobile } from "../../mobile.js";
 
 const STICKIES_DIR = "/Home/Library/Stickies";
 const STICKIES_DIR_ICON = appFolderIcon("px-sticker");
@@ -419,7 +420,19 @@ function buildInstance() {
         // mounted windows start inactive, so apply the titlebar
         // offset immediately: top moves down by TITLEBAR_H and height
         // shrinks by the same amount. Bottom edge stays at y + h.
-        mountedWin.style.left = initialX + "px";
+        // On mobile a note can't be dragged back into view, and the desktop
+        // seed geometry (a fixed x + a desktop-sized width) hangs off the
+        // right edge of a phone. Clamp the DISPLAY to the viewport; geometry
+        // is not persisted on mobile (scheduleGeomSave bails) so this never
+        // rewrites the note's desktop pose.
+        let dispX = initialX;
+        if (isMobile()) {
+          const m = 8;
+          const dispW = Math.min(initialW, window.innerWidth - m * 2);
+          dispX = Math.max(m, Math.min(window.innerWidth - dispW - m, initialX));
+          mountedWin.style.width = dispW + "px";
+        }
+        mountedWin.style.left = dispX + "px";
         mountedWin.style.top = initialY + TITLEBAR_H + "px";
         mountedWin.style.height = initialH - TITLEBAR_H + "px";
         applyColor(mountedWin, rec?.color);
@@ -892,6 +905,9 @@ function buildInstance() {
   }
 
   function scheduleGeomSave(entry) {
+    // Mobile clamps the note's display geometry to fit the viewport; never
+    // persist that back over the note's real (desktop) pose.
+    if (isMobile()) return;
     if (!isWritablePath(entry.path)) return;
     if (entry.geomTimer) clearTimeout(entry.geomTimer);
     entry.geomTimer = setTimeout(() => flushGeomSave(entry), SAVE_DEBOUNCE_MS);

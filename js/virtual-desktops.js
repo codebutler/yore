@@ -14,7 +14,7 @@
 // Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar pager (its own group
 // next to Show Desktop).
 
-import { listWindows, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.js";
+import { listWindows, setWindowRevealHook, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.js";
 import { emit as busEmit } from "./bus.js";
 import { pushHandler, isTextInput } from "./keyboard.js";
 import { isSupported, captureElement } from "./html-canvas.js";
@@ -98,11 +98,8 @@ async function captureDesktopFace() {
   }
   if (!cap) return null;
 
-  // Composite at the SAME resolution as the capture (CSS px). The capture is
-  // already 1× (drawElementImage lays the subtree out to the canvas backing, so
-  // a dpr-scaled backing would zoom — see html-canvas.js). Sizing the face to
-  // dpr here would only upscale-blur it before WebGL upscales it again; one GL
-  // upscale (like the genie) stays crisp.
+  // Composite at the capture's own (dpr-supersampled) resolution so the cube
+  // face texture stays crisp on HiDPI — cap.width/height are already × dpr.
   const face = document.createElement("canvas");
   face.width = cap.width;
   face.height = cap.height;
@@ -223,6 +220,16 @@ function updatePager() {
 }
 
 export function initVirtualDesktops() {
+  // Activating a window that's parked on another desktop (app re-launch,
+  // taskbar, etc.) spins the cube back to that desktop instead of doing
+  // nothing. Returns true when a switch was kicked off.
+  setWindowRevealHook((win) => {
+    const ws = workspaceOf(win);
+    if (ws === current) return false;
+    switchToDesktop(ws);
+    return true;
+  });
+
   const el = pagerEl();
   if (el) {
     renderPager();
@@ -262,9 +269,9 @@ export function initVirtualDesktops() {
   });
 
   // Pre-warm the cube (load the module + compile its WebGL shaders + run one
-  // throwaway draw) so the first desktop switch doesn't stall on that cost.
-  // Once when the desktop goes idle, and again on first hover of the pager as
-  // insurance against an early click.
+  // throwaway draw) so the first desktop switch never stalls. Kick it off as
+  // soon as the browser is idle after boot — earlier than a fixed timer — and
+  // also on first pager hover as a backstop against a very early click.
   if (isSupported()) {
     let warmed = false;
     const warm = () => {
@@ -272,7 +279,9 @@ export function initVirtualDesktops() {
       warmed = true;
       import("./window-effects/cube.js").then((m) => m.warmCube?.()).catch(() => {});
     };
-    setTimeout(warm, 2000);
+    const ric = window.requestIdleCallback;
+    if (ric) ric(warm, { timeout: 1500 });
+    else setTimeout(warm, 800);
     if (el) el.addEventListener("pointerenter", warm, { once: true });
   }
 }

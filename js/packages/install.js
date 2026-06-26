@@ -247,9 +247,12 @@ function makeMkdirp(vfs) {
 export function ensureDisc(pkgId) {
   if (inflight.has(pkgId)) return /** @type {Promise<string>} */ (inflight.get(pkgId));
   const work = (async () => {
-    const { getPackage } = await import("./registry.js");
+    const { resolvePackageEntry } = await import("./channel.js");
     const { deps } = await wireDeps();
-    return installCore(getPackage(pkgId), deps);
+    // Channel packages (omnia) resolve their live version/digest from
+    // latest.json on R2; non-channel rows pass through unchanged (#297).
+    const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
+    return installCore(entry, deps);
   })();
   inflight.set(pkgId, work);
   return work.finally(() => inflight.delete(pkgId));
@@ -293,7 +296,7 @@ export function ensureApp(appId) {
     return /** @type {Promise<Record<string, string>>} */ (inflightApps.get(appId));
   }
   const work = (async () => {
-    const { getPackage } = await import("./registry.js");
+    const { resolvePackageEntry } = await import("./channel.js");
     const { appPackages, APPS } = await import("../app-registry.js");
     const specs = appPackages(appId);
     if (!specs.length) return {};
@@ -306,7 +309,9 @@ export function ensureApp(appId) {
     }
 
     const { deps } = await wireDeps();
-    const entries = specs.map((s) => getPackage(s.id));
+    const entries = await Promise.all(
+      specs.map((s) => resolvePackageEntry(s.id, { stat: deps.stat })),
+    );
     const components = await planComponents(entries, specs, deps.stat);
     return installAppCore({ appTitle: APPS[appId]?.label || appId, appId, components }, deps);
   })();
@@ -335,11 +340,11 @@ export function ensurePackageBytes(pkgId) {
   if (inflightBytes.has(pkgId))
     return /** @type {Promise<ArrayBuffer>} */ (inflightBytes.get(pkgId));
   const work = (async () => {
-    const { getPackage } = await import("./registry.js");
+    const { resolvePackageEntry } = await import("./channel.js");
     const vfs = await import("../vfs/index.js");
-    const entry = getPackage(pkgId);
-    const path = `${DISCS_DIR}/${entry.isoName}`;
     const { deps } = await wireDeps();
+    const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
+    const path = `${DISCS_DIR}/${entry.isoName}`;
     // Identity "mount": no /Discs volume — return the persisted path so
     // installCore resolves; we then read the bytes for the guest's virtio-blk.
     await installCore(entry, { ...deps, mountIso: async () => path });

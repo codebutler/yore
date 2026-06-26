@@ -160,7 +160,9 @@ export function create() {
     const splitterH = mainRoot.querySelector(".mail-splitter-h");
     const foldersEl = mainRoot.querySelector(".mail-folders");
     const listWrap = /** @type {HTMLElement | null} */ (mainRoot.querySelector(".mail-list-wrap"));
-    if (splitterV && foldersEl) {
+    // Splitters are a desktop drag affordance; on mobile the panes stack and
+    // applying a persisted flex-basis here would override the stacked layout.
+    if (splitterV && foldersEl && !isMobile()) {
       wireSplitter(splitterV, {
         axis: "x",
         getSize: () => foldersEl.getBoundingClientRect().width,
@@ -172,7 +174,7 @@ export function create() {
         persistKey: "mail.folders.w",
       });
     }
-    if (splitterH && listWrap) {
+    if (splitterH && listWrap && !isMobile()) {
       wireSplitter(splitterH, {
         axis: "y",
         getSize: () => listWrap.getBoundingClientRect().height,

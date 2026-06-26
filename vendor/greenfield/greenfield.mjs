@@ -13107,6 +13107,13 @@ function createUserShellApi(session) {
           session.flush();
         }
       },
+      pointerButton: (compositorSurface, buttonCode, released) => {
+        const view = lookupSurface(session, compositorSurface)?.role?.view;
+        if (view) {
+          session.globals.seat.pointer.forwardLocalButton(view, Date.now(), buttonCode, released);
+          session.flush();
+        }
+      },
       notifyKey: (keyboardEvent, pressed) => {
         const keyEvent = createKeyEventFromKeyboardEvent(keyboardEvent, pressed);
         if (keyEvent) {
@@ -19627,6 +19634,34 @@ var Pointer = class _Pointer {
     this.sx = sx;
     this.sy = sy;
     this.motion(time, sx, sy);
+    this.sendFrame();
+  }
+  forwardLocalButton(view, time, buttonCode, released) {
+    if (this.focus?.surface !== view.surface) {
+      return;
+    }
+    if (released) {
+      if (this.buttonCount === 0) {
+        return;
+      }
+      this.buttonCount--;
+    } else {
+      if (this.buttonCount === 0) {
+        this.grabButton = buttonCode;
+        this.grabTime = time;
+      }
+      this.buttonCount++;
+    }
+    const event = {
+      x: this.sx,
+      y: this.sy,
+      timestamp: time,
+      buttonCode,
+      released,
+      buttons: 0,
+      sceneId: ""
+    };
+    this.sendButton(event);
     this.sendFrame();
   }
   forwardLocalLeave(view) {

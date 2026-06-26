@@ -10,6 +10,7 @@
 
 import { bootNixSystem, makeConsoleSession } from "../../vendor/linux-wasm/runtime/index.js";
 import { withCtlDevice } from "./ctl-mount.js";
+import { serveCtlVsock } from "./ctl-vsock.js";
 import { getWaylandCompositor } from "./wayland-compositor.js";
 import * as vfs from "../vfs/index.js";
 import * as vnet from "../vnet/index.js";
@@ -22,11 +23,23 @@ import { ensureLinuxImage } from "../packages/linux-channel.js";
 // (see vendor/linux-wasm/SOURCE.md).
 
 /**
- * @param {{ vfs?: any, ctl?: object }} [opts]
+ * @param {{ vfs?: any, ctl?: any, vsockCtl?: boolean }} [opts]
  */
 export function createKernelService(opts = {}) {
   /** @type {any} */
   let handle = null;
+  // nix-wasm#10 option 3 (#66): A/B the /Ctl bridge over AF_VSOCK alongside the
+  // 9P `aname` mount. OFF by default — the 9P /Ctl path is the proven one and
+  // stays the default during the transition (the vsock path also needs a guest
+  // /Ctl agent + a republished channel image before it carries traffic). Opt in
+  // per-instance via opts.vsockCtl, else the global `window.__linuxVsockCtl`
+  // flag. When on, BOTH transports are wired (the guest chooses); when the guest
+  // agent + image ship, the 9P path is retired in a follow-up.
+  const vsockCtl =
+    opts.vsockCtl ??
+    (typeof window !== "undefined" && !!(/** @type {any} */ (window).__linuxVsockCtl));
+  /** @type {(() => void) | null} teardown for the vsock /Ctl listener */
+  let ctlVsockStop = null;
   /** @type {Promise<any> | null} */
   let bootPromise = null;
   /** @type {{ id: string, detach(): void } | null} active vnet tap port for the guest NIC */
@@ -157,6 +170,22 @@ export function createKernelService(opts = {}) {
             }
           },
         },
+        // nix-wasm#10 option 3: the AF_VSOCK /Ctl bridge. When enabled, listen on
+        // CTL_PORT for the guest's /Ctl stream (open/clipboard/notify) — the same
+        // seams the 9P device drives, just over a standard socket. Guarded so the
+        // device exists either way but only carries /Ctl traffic when opted in.
+        vsock:
+          vsockCtl && opts.ctl
+            ? {
+                onReady: (device) => {
+                  try {
+                    ctlVsockStop = serveCtlVsock(device, opts.ctl);
+                  } catch (e) {
+                    console.error("[linux] vsock /Ctl serve failed", e);
+                  }
+                },
+              }
+            : undefined,
       }).then(async (h) => {
         handle = h;
         // Wayland Phase 4f: wire the SINGLE async server→guest IN sink. EVERY event
@@ -315,6 +344,10 @@ export function createKernelService(opts = {}) {
     // during Set iteration is safe per spec)
     for (const s of sessions) s.hangup();
     sessions.clear();
+    try {
+      ctlVsockStop?.();
+    } catch {}
+    ctlVsockStop = null;
     netPort?.detach();
     netPort = null;
     handle?.kill();

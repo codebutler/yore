@@ -2,14 +2,14 @@
 //
 // Wiring:
 //   - compile vmlinux.wasm + load the initramfs (BusyBox + pc-init),
-//   - create the SAB 9P ring and run the 9P server ON THIS THREAD via
-//     transport.run() (an Atomics.waitAsync loop — non-blocking), so it can use
-//     the real VFS (which may be window-bound or Node-side). The kernel's
-//     task-workers are the ones that block (on the ring's reply word), not the
-//     host thread,
-//   - hand the ring into the kernel host, which spawns a Web Worker per
-//     CPU/task over a shared WebAssembly.Memory. Each task worker's
-//     wasm_driver_9p_request drives the ring → our 9P server.
+//   - create the 9P server (createNinePServer) bound to the real VFS (which may
+//     be window-bound or Node-side) and hand it to the kernel host as
+//     `ninep_server`. The guest mounts it over the stock virtio-9p transport
+//     (issue #10): the main-thread virtio-9p host devices run server.handle()
+//     and raise the completion IRQ; the kernel's task-workers park in
+//     p9_client_rpc until woken. No SAB ring / no synchronous host import.
+//   - the kernel host spawns a Web Worker per CPU/task over a shared
+//     WebAssembly.Memory; a worker forwards each 9P vq kick to the main thread.
 //
 // Multi-tty: the kernel registers HVC_CONSOLES hvc lines (hvc0..hvc{N-1});
 // pc-init respawns a shell on each. `bootLinux()` returns a handle exposing
@@ -20,9 +20,7 @@
 
 import { linux } from "./kernel-host.js";
 import { makeSharedQueues } from "./virtio/shared-queues.js";
-import { Ring } from "./ninep/ring.js";
 import { createNinePServer } from "./ninep/server.js";
-import { createNinePTransport } from "./ninep/transport.js";
 
 // Number of hvc consoles the kernel registers (hvc0..hvc{N-1}) — one per Linux
 // terminal window; hvc0 also carries the kernel boot log. MUST match the
@@ -64,12 +62,15 @@ const dec = new TextDecoder();
  *   nixCache?: any,                   // a read-only Nix binary cache VFS (createNixCacheExport); registered as the `nixcache` 9P export, mounted at /nix-cache so in-guest nix substitutes from it (#141)
  *   onModuleCached?: () => void,      // fires when a streamed user binary finishes compiling + caching host-side — lets the UI close a "loading <tool>…" indicator (#141)
  *   wayland?: { sendOut: (clientId: number, buffer: Uint8Array, fds: Uint8Array[]) => void, onClose?: (clientId: number) => void },  // Phase 4f: worker→main Greenfield bridge (fire-and-forget); onClose = guest closed a ctx
+ *   onVirtioConsole?: (bytes: Uint8Array) => void,  // #10 option 2: sink for the stock virtio-console's guest output (the A/B counterpart of the hvc console). Absent → logged.
+ *   vsock?: { onReady: (device: import("./virtio/vsock-device.js").VsockVirtioDevice) => void },  // issue #10 option 3: called once with the main-thread virtio-vsock device so a caller (the future pc /Ctl consumer) can device.listen(port, conn => …) over a standard AF_VSOCK channel
  * }} opts
  * @returns {Promise<{
  *   consoleCount: number,
  *   console(vtermno: number): { write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, reset(): void },
  *   pushIn(clientId: number, bytes: Uint8Array, fds?: Uint8Array[]): void,
  *   net: { readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array>, setLinkUp(up: boolean): void },
+ *   virtioConsoleInput(data: Uint8Array|string): void,
  *   kill(): void,
  * }>}
  */
@@ -110,25 +111,18 @@ export async function bootLinux(opts) {
     for (const cb of set) cb(bytes);
   }
 
-  // 9P transport: ring + server, serviced on this thread (real VFS lives here).
-  // msize is the max bytes per 9P request/reply. Each round-trip pays cooperative
-  // guest↔host Atomics-scheduling latency, so big file I/O is round-trip-bound:
-  // exec'ing the 25 MB nix.wasm at the old 64 KB took ~390 round-trips (~6 s);
-  // 512 KB cuts that to ~50 (~2.5 s). 512 KB is the kernel transport's cap
-  // (P9_CB_MAXSIZE, patches/0001-9p-trans_cb.patch) — the practical max here,
-  // and the remaining cost is the tool's own startup, not the read. The ring
-  // and the negotiated server msize must agree; pc-init mounts request it too.
+  // 9P server, driven by the virtio-9p host devices (kernel-host.js) over the
+  // virtio_wasm transport. msize is the max bytes per 9P request/reply; 512 KB
+  // matches what 9pnet_virtio negotiates (PAGE_SIZE*(VIRTQUEUE_NUM-3) ≈ 500 KB),
+  // so big reads (e.g. a nix-env NAR fetch) aren't round-trip-bound on tiny
+  // chunks. The server is transport-agnostic — it speaks bytes-in/bytes-out via
+  // handle(frame, cid); the per-mount cid keeps each connection's state isolated.
   const NINEP_MSIZE = 512 * 1024;
-  const ring = Ring.create(8, NINEP_MSIZE);
   // Register the user VFS at the root aname; the /nix-cache binary cache is
   // a second export when provided (#141).
   const exports = { "/": vfs };
   if (opts.nixCache) exports.nixcache = opts.nixCache; // read-only Nix binary cache, pc-init mounts at /nix-cache + substituters=file:///nix-cache (#141)
-  const transport = createNinePTransport({
-    ring,
-    server: createNinePServer({ exports, msize: NINEP_MSIZE }),
-  });
-  transport.run(); // Atomics.waitAsync server loop; self-driving, resolves on stop()
+  const ninepServer = createNinePServer({ exports, msize: NINEP_MSIZE });
 
   // Wayland Phase 1 (1b): cross-worker virtio queue-layout store (SAB), threaded
   // into every task worker so a queue set up on the boot worker is serviceable
@@ -157,7 +151,14 @@ export async function bootLinux(opts) {
     initrd,
     log: onLog,
     console_write: emit,
-    ninep_ring: ring.buffer,
+    // Issue #10 (option 2): the virtio-console output sink — guest bytes drained
+    // from the stock virtio_console transmitq. This is the A/B counterpart to the
+    // hvc_wasm console (console_write/emit above), NOT a replacement: both probe
+    // and run. Funnel it to the caller's onVirtioConsole hook if provided, else
+    // the host log so the path is observable rather than silently dropped.
+    console_sink:
+      opts.onVirtioConsole || ((bytes) => onLog("[virtio-console] " + dec.decode(bytes))),
+    ninep_server: ninepServer, // #10: main-thread virtio-9p host devices service this
     virtio_queues: virtioQueues,
     // #43: the read-only base-system squashfs served as /dev/vdX (virtio-blk).
     // An ArrayBuffer; kernel-host copies it once into a SharedArrayBuffer so
@@ -165,6 +166,10 @@ export async function bootLinux(opts) {
     // Absent on a --no-nix / busybox-only boot (the blk device mounts empty).
     squashfs: opts.squashfs,
     wayland,
+    // Issue #10 option 3: the virtio-vsock /Ctl bridge hook (passed straight
+    // through). The host VsockVirtioDevice runs the vsock protocol; `vsock.onReady`
+    // hands it to the caller so it can listen()/connect() over AF_VSOCK.
+    vsock: opts.vsock,
     on_module_cached: opts.onModuleCached, // fires when a streamed binary finishes compiling+caching
   });
 
@@ -233,11 +238,24 @@ export async function bootLinux(opts) {
      */
     net: os.net,
 
-    /** Stop the 9P server loop. (Worker teardown is the caller's concern.) */
+    /**
+     * Issue #10 (option 2): feed host input bytes to the guest over the stock
+     * virtio-console (the A/B counterpart of console(vt).write's hvc path). Bytes
+     * posted before the guest sets up the receiveq stay pending and are delivered
+     * on the next refill. No-op until a virtio-console device exists (a
+     * console_sink was wired AND the self-wake address is published post-boot).
+     * @param {Uint8Array|string} data
+     */
+    virtioConsoleInput(data) {
+      os.virtio_console_input(typeof data === "string" ? enc.encode(data) : data);
+    },
+
+    /** Mark this boot handle dead. The 9P server is passive (driven by the
+     *  guest's virtio-9p kicks — no background loop to stop); worker teardown is
+     *  the caller's concern. */
     kill() {
       if (!alive) return;
       alive = false;
-      transport.stop();
     },
   };
 }

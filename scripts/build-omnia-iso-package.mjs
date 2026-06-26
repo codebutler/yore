@@ -28,6 +28,8 @@ const dataDir = fileURLToPath(new URL("../data/omnia/", import.meta.url));
 // encyclopedia/fts/*.json) ships alongside the article shards.
 const files = {};
 let count = 0;
+let rawJsonBytes = 0; // uncompressed shard total (before, #297)
+let gzJsonBytes = 0; // gzipped shard total (after, #297)
 function addDir(absDir, relBase) {
   for (const ent of readdirSync(absDir, { withFileTypes: true }).sort((a, b) =>
     a.name.localeCompare(b.name),
@@ -42,7 +44,10 @@ function addDir(absDir, relBase) {
       // byte-reproducible. Media (svg/gif) is added below uncompressed — it's
       // already compressed and the reader streams it raw via readURL.
       const raw = readFileSync(`${absDir}/${ent.name}`);
-      files[rel] = new Uint8Array(gzipSync(raw, { level: 9 }));
+      const gz = gzipSync(raw, { level: 9 });
+      files[rel] = new Uint8Array(gz);
+      rawJsonBytes += raw.length;
+      gzJsonBytes += gz.length;
       count++;
     }
   }
@@ -87,8 +92,21 @@ mkdirSync(outDir, { recursive: true });
 const out = `${outDir}omnia.iso`;
 writeFileSync(out, image);
 const sha256 = await sha256Hex(image);
-// Sidecar with the values the registry/CI need (bytes + digest).
-writeFileSync(`${out}.json`, JSON.stringify({ bytes: image.length, sha256 }, null, 2) + "\n");
+// Sidecar with the values the registry/CI need (bytes + digest), plus the
+// shard compression totals (#297) so the workflow summary can report
+// before/after.
+const ratio = gzJsonBytes ? rawJsonBytes / gzJsonBytes : 1;
+writeFileSync(
+  `${out}.json`,
+  JSON.stringify(
+    { bytes: image.length, sha256, jsonRaw: rawJsonBytes, jsonGz: gzJsonBytes },
+    null,
+    2,
+  ) + "\n",
+);
 console.log(`packed ${count} files + ${media} nation media`);
+console.log(
+  `json shards: ${rawJsonBytes} → ${gzJsonBytes} bytes gzipped (${ratio.toFixed(1)}× smaller)`,
+);
 console.log("wrote", out, image.length, "bytes");
 console.log("sha256", sha256);

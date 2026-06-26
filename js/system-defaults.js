@@ -35,7 +35,7 @@ const SITE_SEED_VERSION = 3;
 const SITE_SEED_VERSION_KEY = "cb.site-seed-version";
 const STARTUP_SEED_VERSION = 4;
 const STARTUP_SEED_VERSION_KEY = "cb.startup-seed-version";
-const STICKIES_SEED_VERSION = 2;
+const STICKIES_SEED_VERSION = 3;
 const STICKIES_SEED_VERSION_KEY = "cb.stickies-seed-version";
 const MUSIC_SEED_VERSION = 2;
 const MUSIC_SEED_VERSION_KEY = "cb.music-seed-version";
@@ -195,17 +195,15 @@ async function seedStickies() {
     await write("/Home/Library/Stickies/Welcome", {
       type: "note",
       creator: "stickies",
-      body: `welcome to pc.
+      body: `welcome to my pc.
 
-poke around. start menu's
-down there ↓
+make yourself at home.
 
-vibe-coded with claude code
-by @codebutler`,
+- @codebutler`,
       x: 80,
       y: 80,
       w: 260,
-      h: 220,
+      h: 180,
     });
   } catch (err) {
     console.warn("[system-defaults] stickies seed failed:", err);

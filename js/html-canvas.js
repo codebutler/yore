@@ -51,17 +51,23 @@ export async function captureElement(el, opts = {}) {
   const rect = opts.rect || el.getBoundingClientRect();
   const w = Math.max(1, Math.ceil(rect.width));
   const h = Math.max(1, Math.ceil(rect.height));
-  const dpr = opts.dpr || window.devicePixelRatio || 1;
 
   const canvas = document.createElement("canvas");
   canvas.setAttribute("layoutsubtree", "");
-  canvas.width = Math.ceil(w * dpr);
-  canvas.height = Math.ceil(h * dpr);
+  // Backing store is CSS-pixel sized (NOT × devicePixelRatio). With
+  // `layoutsubtree`, the reparented child lays out to the canvas's BACKING
+  // resolution, so a dpr-scaled backing makes the child lay out at dpr× and
+  // overflow its CSS box — visible as the window briefly "zooming in" before
+  // the effect on HiDPI displays. Matching backing to CSS px keeps the
+  // on-screen capture pixel-identical to the original (no flicker); 1× is
+  // plenty for a warp/thumbnail texture.
+  canvas.width = w;
+  canvas.height = h;
   // The capture canvas must actually paint for drawElementImage to have a
-  // cached paint record (an opacity:0 canvas yields a transparent draw), so
-  // we lay it exactly over the element — same size, same place — and pull it
-  // out of the DOM the moment we're done. Two frames of an identical-looking
-  // overlay reads as no change at all.
+  // cached paint record (an opacity:0 / off-screen / visibility:hidden canvas
+  // all yield no record), so we lay it exactly over the element — same size,
+  // same place — and pull it out of the DOM the moment we're done. Two frames
+  // of a pixel-identical overlay read as no change at all.
   canvas.style.cssText =
     `position:fixed;left:${rect.left}px;top:${rect.top}px;` +
     `width:${w}px;height:${h}px;margin:0;pointer-events:none;z-index:2147483647`;
@@ -95,7 +101,6 @@ export async function captureElement(el, opts = {}) {
     await nextFrame();
 
     const ctx = canvas.getContext("2d");
-    ctx.scale(dpr, dpr);
     // drawElementImage is experimental (flag-gated) — not in lib.dom yet.
     /** @type {any} */ (ctx).drawElementImage(el, 0, 0);
     return canvas;

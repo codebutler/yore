@@ -1,0 +1,62 @@
+// scripts/e2e/atlas-editions-shot.mjs — capture the edition menu + a vintage
+// edition rendering through the real menu flow.
+// node scripts/e2e/atlas-editions-shot.mjs http://localhost:8127 <outdir>
+import { chromium } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const BASE = process.argv[2] || "http://localhost:8127";
+const OUT = process.argv[3] || "/tmp/atlas-shots";
+mkdirSync(OUT, { recursive: true });
+
+const browser = await chromium.launch({ args: ["--no-sandbox"] });
+const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
+await page.evaluate(() => {
+  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+  const o = window.fetch.bind(window);
+  window.fetch = (u, x) =>
+    String(u).includes("pc-previews.eric-c6b.workers.dev") ? Promise.reject(new Error("offline")) : o(u, x);
+});
+await page.evaluate(async () => {
+  const reg = await import("/js/app-registry.js");
+  await reg.openApp("atlas");
+});
+const win = page.locator('cb-window[app="atlas"]');
+await page.locator('cb-window[app="atlas"] .atlas-canvas').waitFor({ state: "visible" });
+await page.waitForTimeout(900);
+
+// Pre-install the CT 1992 sample as the atlas-1992 edition so the menu's
+// "1992 Edition" entry mounts it offline (channel fetch fails fast via shim).
+await page.evaluate(async (base) => {
+  const { installCore } = await import("/js/packages/install.js");
+  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.js");
+  const vfs = await import("/js/vfs/index.js");
+  const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.js");
+  const buf = new Uint8Array(await (await fetch(base + "/test-fixtures/atlas-1992-ct.iso")).arrayBuffer());
+  const entry = {
+    pkgId: "atlas-1992", title: "Atlas USA 1992", isoName: "atlas-1992.iso",
+    url: base + "/test-fixtures/atlas-1992-ct.iso", bytes: buf.length,
+    sha256: await sha256Hex(buf), version: 1, volumeName: "Atlas Data 1992",
+  };
+  const mkdirp = async (d) => { const ps = d.split("/").filter(Boolean); let c = ""; for (const x of ps) { c += "/" + x; if (!(await vfs.stat(c))) await vfs.mkdir(c); } };
+  const ui = { begin: () => ({ signal: new AbortController().signal }), progress() {}, async fail() { return "cancel"; }, async confirmUpdate() { return "update"; }, async finish() {} };
+  const mp = await installCore(entry, { stat: vfs.stat, mkdirp, write: vfs.write, mountIso, verify: verifyBytes, ui });
+  ejectIso(mp);
+}, BASE);
+
+// 1. Open the edition menu and screenshot it (body-mounted .cb-context-menu).
+await win.locator(".atlas-detail").click();
+await page.locator(".cb-context-menu").waitFor({ state: "visible", timeout: 5000 });
+await page.waitForTimeout(200);
+await page.screenshot({ path: `${OUT}/atlas-editions-menu.png` });
+
+// 2. Pick "1992 Edition" → it mounts + renders.
+await page.locator(".cb-context-menu").getByText("1992 Edition").click();
+await page.locator('cb-window[app="atlas"] .atlas-msg').filter({ hasText: "1992 Edition loaded" }).waitFor({ timeout: 20000 });
+await page.waitForTimeout(500);
+await win.screenshot({ path: `${OUT}/atlas-1992-edition.png` });
+
+console.log("done | errors:", errors.length, errors.slice(0, 3));
+await browser.close();

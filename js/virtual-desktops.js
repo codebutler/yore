@@ -14,7 +14,7 @@
 // Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar pager (its own group
 // next to Show Desktop).
 
-import { listWindows, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.js";
+import { listWindows, setWindowRevealHook, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.js";
 import { emit as busEmit } from "./bus.js";
 import { pushHandler, isTextInput } from "./keyboard.js";
 import { isSupported, captureElement } from "./html-canvas.js";
@@ -223,6 +223,16 @@ function updatePager() {
 }
 
 export function initVirtualDesktops() {
+  // Activating a window that's parked on another desktop (app re-launch,
+  // taskbar, etc.) spins the cube back to that desktop instead of doing
+  // nothing. Returns true when a switch was kicked off.
+  setWindowRevealHook((win) => {
+    const ws = workspaceOf(win);
+    if (ws === current) return false;
+    switchToDesktop(ws);
+    return true;
+  });
+
   const el = pagerEl();
   if (el) {
     renderPager();

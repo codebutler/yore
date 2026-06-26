@@ -10,6 +10,7 @@ import { importCss } from "../../css-import.js";
 const styleSheet = importCss(import.meta.url, "./style.css");
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { listPackages } from "../../packages/registry.js";
+import { resolvePackageEntry } from "../../packages/channel.js";
 import { ensureDisc, CancelError } from "../../packages/install.js";
 import { ownerOfPackage, APPS } from "../../app-registry.js";
 import { stat, moveToTrash } from "../../vfs/index.js";
@@ -103,7 +104,12 @@ export function create() {
     const list = root.querySelector("#pkg-list");
     if (!list) return;
 
-    const pkgs = listPackages();
+    // Resolve channel packages (omnia) to their live version/size from
+    // latest.json so "Update available" + the size are accurate (#297);
+    // non-channel rows pass through. Offline falls back to the installed/seed.
+    const pkgs = await Promise.all(
+      listPackages().map((p) => (p.channel ? resolvePackageEntry(p.pkgId, { stat }) : p)),
+    );
     const statuses = await Promise.all(pkgs.map(pkgStatus));
 
     list.textContent = "";

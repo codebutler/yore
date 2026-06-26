@@ -3,6 +3,7 @@
     <cb-tabs class="chirp-tabs">
       <cb-tab value="firehose" active>Firehose</cb-tab>
       <cb-tab value="following">Following</cb-tab>
+      <cb-tab value="lists">Lists</cb-tab>
       <cb-tab value="notifications">Notifications</cb-tab>
       <cb-tab value="profile">Profile</cb-tab>
       <cb-tab value="relay">Relay</cb-tab>
@@ -63,6 +64,25 @@
           <dd class="chirp-relay-media">0</dd>
         </dl>
       </div>
+    </div>
+    <div class="chirp-view" data-view="lists" hidden>
+      <div class="chirp-lists-bar">
+        <button class="chirp-new-list-btn"><span class="px-icon px-plus"></span>New List</button>
+      </div>
+      <div class="chirp-lists"></div>
+      <cb-empty data-overlay hidden>No lists yet. Create one to group authors into a timeline.</cb-empty>
+    </div>
+    <div class="chirp-view" data-view="listfeed" hidden>
+      <button class="chirp-listfeed-back"><span class="px-icon px-arrow-left"></span>Back</button>
+      <div class="chirp-listfeed-head">
+        <div class="chirp-listfeed-title"></div>
+        <button class="chirp-listfeed-menu" data-tooltip="List options">
+          <span class="px-icon px-more-h"></span>
+        </button>
+      </div>
+      <div class="chirp-listfeed-members"></div>
+      <div class="chirp-feed" data-feed="listfeed"></div>
+      <cb-empty data-overlay hidden>No posts from this list's members yet.</cb-empty>
     </div>
     <div class="chirp-view" data-view="hashtag" hidden>
       <button class="chirp-hashtag-back"><span class="px-icon px-arrow-left"></span>Back</button>

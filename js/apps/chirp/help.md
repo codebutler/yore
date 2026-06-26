@@ -36,6 +36,16 @@ others are sharing across the network.
   your own.
 - Tap a hashtag to see other cached posts carrying that tag.
 
+## Lists
+
+- Group authors into named **lists** and read a timeline filtered to just
+  that group. Open the **Lists** tab and click **New List**.
+- Add someone to a list from their profile with **Add to List** (the menu
+  also lets you create a new list on the spot). Open a list to see its
+  members and remove anyone with the **×** on their chip.
+- A list's menu (⋯) lets you rename or delete it. Lists are private to you
+  and never broadcast; deleting a list doesn't unfollow its members.
+
 ## Muting & blocking
 
 - **Mute** hides someone from your feeds and notifications while still

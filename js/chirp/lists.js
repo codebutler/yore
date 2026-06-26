@@ -155,3 +155,97 @@ export async function unmute(pubkey) {
   if (list.length === prev.length) return;
   await saveMutes(list);
 }
+
+// Named author lists: curated groups of authors you can read as a filtered
+// timeline. Stored locally like the other lists (never broadcast — your
+// curation is private). Shape: [{ id, name, members: [{ pubkey, screenName }] }].
+export const LISTS_PATH = "/Home/Library/Chirp/lists.json";
+export const TOPIC_LISTS_CHANGED = "cb.chirp.lists-changed";
+const NAME_MAX = 60;
+
+export async function getLists() {
+  try {
+    const blob = await readBlob(LISTS_PATH);
+    const arr = JSON.parse(await blob.text());
+    if (!Array.isArray(arr)) return [];
+    // Defend against hand-edited / partial files: every list needs an id and a
+    // members array so the UI can render without guards.
+    return arr
+      .filter((l) => l && typeof l.id === "string")
+      .map((l) => ({
+        id: l.id,
+        name: typeof l.name === "string" ? l.name : "Untitled",
+        members: Array.isArray(l.members) ? l.members : [],
+      }));
+  } catch {
+    return [];
+  }
+}
+
+async function saveLists(list) {
+  await ensureDir();
+  const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
+  await write(LISTS_PATH, {
+    type: "file",
+    blob,
+    mime: "application/json",
+    size: blob.size,
+    origName: "lists.json",
+  });
+  busEmit(TOPIC_LISTS_CHANGED, null);
+}
+
+function cleanName(name) {
+  return String(name || "")
+    .trim()
+    .slice(0, NAME_MAX);
+}
+
+function newListId(lists) {
+  let id;
+  do {
+    id = "l" + Math.random().toString(36).slice(2, 10);
+  } while (lists.some((l) => l.id === id));
+  return id;
+}
+
+export async function createList(name) {
+  const lists = await getLists();
+  const rec = { id: newListId(lists), name: cleanName(name) || "Untitled", members: [] };
+  lists.push(rec);
+  await saveLists(lists);
+  return rec;
+}
+
+export async function renameList(id, name) {
+  const lists = await getLists();
+  const target = lists.find((l) => l.id === id);
+  if (!target) return;
+  target.name = cleanName(name) || target.name;
+  await saveLists(lists);
+}
+
+export async function deleteList(id) {
+  const lists = await getLists();
+  const next = lists.filter((l) => l.id !== id);
+  if (next.length === lists.length) return;
+  await saveLists(next);
+}
+
+export async function addToList(id, pubkey, screenName) {
+  const lists = await getLists();
+  const target = lists.find((l) => l.id === id);
+  if (!target || target.members.some((m) => m.pubkey === pubkey)) return;
+  target.members.push({ pubkey, screenName: screenName || "" });
+  await saveLists(lists);
+}
+
+export async function removeFromList(id, pubkey) {
+  const lists = await getLists();
+  const target = lists.find((l) => l.id === id);
+  if (!target) return;
+  const before = target.members.length;
+  target.members = target.members.filter((m) => m.pubkey !== pubkey);
+  if (target.members.length === before) return;
+  await saveLists(lists);
+}

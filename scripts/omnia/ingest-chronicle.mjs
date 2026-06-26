@@ -49,11 +49,43 @@ while ((m = HEADER.exec(text)) !== null) {
 function esc(t) {
   return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
+// Some days open with a saint's-day "calendar table": lines grouped by a
+// typographic brace in the source, e.g.
+//        { A close holiday at all public
+//   _X._ { offices except the Excise, Customs,
+//        { and Stamps.
+// Flattening leaves stray "{" inline. Reflow each brace-run into one line:
+// lift any left-column italic label, then join the right-column note text.
+function reflowBraceTables(text) {
+  const lines = text.split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; ) {
+    if (!lines[i].includes("{")) {
+      out.push(lines[i]);
+      i++;
+      continue;
+    }
+    const lefts = [];
+    const rights = [];
+    let j = i;
+    for (; j < lines.length && lines[j].includes("{"); j++) {
+      const k = lines[j].indexOf("{");
+      const left = lines[j].slice(0, k).trim();
+      const right = lines[j].slice(k + 1).trim();
+      if (left) lefts.push(left);
+      if (right) rights.push(right);
+    }
+    out.push(`${lefts.join(" ")} ${rights.join(" ")}`.trim());
+    i = j;
+  }
+  return out.join("\n");
+}
+
 // Turn a day's raw text into simple HTML: drop illustrations, lift ~…~
 // sub-headings to <strong>, _italics_ to <em>, paragraphs on blank lines, and
 // drop the "* * *" thematic-break rows.
 function toHtml(raw) {
-  let t = raw.replace(/\[Illustration:[\s\S]*?\]/g, "");
+  let t = reflowBraceTables(raw.replace(/\[Illustration:[\s\S]*?\]/g, ""));
   const paras = t.split(/\n{2,}/);
   const out = [];
   for (let p of paras) {
@@ -67,6 +99,11 @@ function toHtml(raw) {
       continue;
     }
     let html = esc(p)
+      // PG superscript notation in quoted manuscript text: 10^{d} → 10<sup>d</sup>;
+      // then strip any residual caret/brace remnants (never literal in prose).
+      .replace(/\^\{([^}]+)\}/g, "<sup>$1</sup>")
+      .replace(/\^(\w)/g, "<sup>$1</sup>")
+      .replace(/[\^{}]/g, "")
       .replace(/~([^~]+)~/g, "<strong>$1</strong>")
       .replace(/_([^_]+)_/g, "<em>$1</em>");
     out.push(`<p>${html}</p>`);

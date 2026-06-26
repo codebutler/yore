@@ -964,6 +964,7 @@
             "registerWindow",
             "unregisterWindow",
             "listWindows",
+            "setWindowRevealHook",
             "bringToFront",
             "focusPrevious",
             "removeFromActiveStack",

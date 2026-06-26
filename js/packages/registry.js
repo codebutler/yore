@@ -56,6 +56,24 @@ const PACKAGES = {
     version: 1,
     volumeName: "Omnia Reference",
   },
+  // Optional detail disc for the Atlas app: a sharded, higher-resolution US
+  // map (states/territories, counties, primary + secondary roads, more places)
+  // that upgrades the tiny vendored base map (js/apps/atlas/us.json). Built by
+  // scripts/build-atlas-data-iso.mjs; the seed below is the --from-base
+  // bootstrap fixture (test-fixtures/atlas-data.iso). Channel package — the
+  // live version + digest come from packages/atlas-data/latest.json on R2; keep
+  // the seed in sync with whatever object currently sits at the seed url (1.iso).
+  "atlas-data": {
+    pkgId: "atlas-data",
+    title: "Atlas Data",
+    isoName: "atlas-data.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-data/1.iso",
+    bytes: 1507328,
+    sha256: "63613765e4403363f3751bc3d09d7e841fde8ea966670ccb7aa1579f40df06cb",
+    version: 1,
+    volumeName: "Atlas Data",
+  },
   // Optional companion to "omnia": the EB1911 plate scans (#291). Image-heavy,
   // so it's a separate disc the user opts into (the Omnia manifest lists it as
   // an optional component); the base reference disc stays lean without it.

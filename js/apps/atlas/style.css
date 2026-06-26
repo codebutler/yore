@@ -26,6 +26,12 @@
   border-color: rgb(var(--c-accent) / 0.6);
 }
 
+/* Detailed-map button: lit once the Atlas Data disc is installed. */
+.atlas-detail.is-active {
+  background: rgb(var(--c-accent) / 0.25);
+  border-color: rgb(var(--c-accent) / 0.6);
+}
+
 .atlas-search {
   display: flex;
   align-items: center;

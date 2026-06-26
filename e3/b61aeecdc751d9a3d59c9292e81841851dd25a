@@ -1,0 +1,21 @@
+js/linux/wayland-compositor.js
+  s_cd1a77be509bb9::t_29e7fe5995b685 262-265,268-293
+vendor/greenfield/greenfield.mjs
+  s_cd1a77be509bb9::t_fe4ee95a37018b 13110-13116,19639-19666
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.2",
+  "base_commit_sha": "e3b61aeecdc751d9a3d59c9292e81841851dd25a",
+  "prompts": {},
+  "sessions": {
+    "s_cd1a77be509bb9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0c5a43f4-e9f7-42ad-a7e0-5192593fabfb",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

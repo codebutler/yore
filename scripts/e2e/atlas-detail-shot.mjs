@@ -1,0 +1,90 @@
+// scripts/e2e/atlas-detail-shot.mjs
+// Drives Atlas base → install the Atlas Data fixture → relaunch detailed, and
+// screenshots before/after to prove the disc render path. Same-origin fixture
+// (test-fixtures/atlas-data.iso), no R2 needed.
+//   node scripts/e2e/atlas-detail-shot.mjs http://localhost:8126 <outdir>
+import { chromium } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const BASE = process.argv[2] || "http://localhost:8126";
+const OUT = process.argv[3] || "/tmp/atlas-shots";
+mkdirSync(OUT, { recursive: true });
+
+const browser = await chromium.launch({ args: ["--no-sandbox"] });
+const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+
+await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
+await page.evaluate(() => localStorage.setItem("cb.boot.mobileWarningDismissed", "1"));
+// The R2 channel pointer (latest.json) HANGS through the sandbox proxy rather
+// than failing fast; a real offline browser rejects it immediately, so the
+// channel resolver falls back to the installed disc. Emulate that fast failure.
+await page.evaluate(() => {
+  const orig = window.fetch.bind(window);
+  window.fetch = (u, o) =>
+    String(u).includes("pc-previews.eric-c6b.workers.dev")
+      ? Promise.reject(new Error("offline (sandbox)"))
+      : orig(u, o);
+});
+
+// 1. Base map.
+await page.evaluate(async () => {
+  const reg = await import("/js/app-registry.js");
+  await reg.openApp("atlas");
+});
+const win = page.locator('cb-window[app="atlas"]');
+const canvas = page.locator('cb-window[app="atlas"] .atlas-canvas');
+await canvas.waitFor({ state: "visible" });
+await page.waitForTimeout(1200);
+await win.screenshot({ path: `${OUT}/atlas-base.png` });
+
+// 2. Pre-install the fixture so ensureDisc mounts it OFFLINE (no R2): the
+//    channel resolver falls back to the installed disc when latest.json is
+//    unreachable, which is exactly the sandbox case.
+const installed = await page.evaluate(async (base) => {
+  const { installCore } = await import("/js/packages/install.js");
+  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.js");
+  const vfs = await import("/js/vfs/index.js");
+  const { mountIso } = await import("/js/vfs/iso-mount.js");
+  const buf = new Uint8Array(await (await fetch(base + "/test-fixtures/atlas-data.iso")).arrayBuffer());
+  const entry = {
+    pkgId: "atlas-data", title: "Atlas Data", isoName: "atlas-data.iso",
+    url: base + "/test-fixtures/atlas-data.iso", bytes: buf.length,
+    sha256: await sha256Hex(buf), version: 1, volumeName: "Atlas Data",
+  };
+  const mkdirp = async (dir) => {
+    const parts = dir.split("/").filter(Boolean); let cur = "";
+    for (const p of parts) { cur += "/" + p; if (!(await vfs.stat(cur))) await vfs.mkdir(cur); }
+  };
+  const ui = { begin: () => ({ signal: new AbortController().signal }), progress() {}, async fail() { return "cancel"; }, async confirmUpdate() { return "update"; }, async finish() {} };
+  const deps = { stat: vfs.stat, mkdirp, write: vfs.write, mountIso, verify: verifyBytes, ui };
+  const mountPath = await installCore(entry, deps);
+  // Eject the session mount so the app's own ensureDisc re-mounts it (the real path).
+  const { ejectIso } = await import("/js/vfs/iso-mount.js");
+  ejectIso(mountPath);
+  return { mountPath };
+}, BASE);
+
+// 3. Click the toolbar's detail button — the genuine user flow: ensureDetail()
+//    installs/mounts the disc and reloads the detailed dataset.
+await win.locator(".atlas-detail").click();
+await page.locator('cb-window[app="atlas"] .atlas-msg').filter({ hasText: "Detailed map installed" }).waitFor({ timeout: 20000 });
+await page.waitForTimeout(400);
+const isDetailed = await page.evaluate(() => import("/js/apps/atlas/data-source.js").then((m) => m.detailInstalled()));
+await win.screenshot({ path: `${OUT}/atlas-detailed.png` });
+
+// 4. Zoomed-in detail (Northeast corridor) to show the denser road network.
+//    Real mouse wheel over the canvas (synthetic WheelEvents carry no offsetX).
+const box = await canvas.boundingBox();
+await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.3);
+for (let i = 0; i < 8; i++) {
+  await page.mouse.wheel(0, -120);
+  await page.waitForTimeout(60);
+}
+await page.waitForTimeout(400);
+await win.screenshot({ path: `${OUT}/atlas-detailed-zoom.png` });
+
+console.log("installed mountPath:", installed.mountPath, "| detailInstalled:", isDetailed);
+console.log("page errors:", errors.length, errors.slice(0, 3));
+await browser.close();

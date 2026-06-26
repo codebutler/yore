@@ -1,7 +1,12 @@
-// Atlas — a road atlas of the continental US rendered to a 2D canvas from a
-// single vendored data file (us.json, built from public-domain Natural Earth
-// data by scripts/build-mapdata.mjs). No tiles, no network: the whole map is
-// ~330KB of simplified vector geometry fetched once.
+// Atlas — a road atlas of the continental US rendered to a 2D canvas. The base
+// map is a single vendored data file (us.json, built from public-domain Natural
+// Earth data by scripts/build-mapdata.mjs): ~330KB of simplified vector geometry
+// fetched once, no tiles, no network.
+//
+// The dataset is resolved by ./data-source.js, which transparently upgrades to
+// the optional, higher-resolution "Atlas Data" disc (issue #288) when the user
+// installs it — every US state + territory, far more lakes/roads/places, read
+// off the mounted volume. The renderer is agnostic to which backing is active.
 //
 // Four features: pan/zoom with decluttered city labels, pushpins (saved to the
 // VFS), a highway route planner (Dijkstra over the road network, with mileage),
@@ -16,6 +21,7 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { tooltip } from "../../tooltip.js";
 import { promptDialog } from "../../dialog.js";
 import * as vfs from "../../vfs/index.js";
+import { loadAtlasData, ensureDetail, CancelError } from "./data-source.js";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 
@@ -34,21 +40,6 @@ function haversine(aLon, aLat, bLon, bLat) {
     Math.sin(dLat / 2) ** 2 +
     Math.cos(aLat * toRad) * Math.cos(bLat * toRad) * Math.sin(dLon / 2) ** 2;
   return EARTH_MI * 2 * Math.asin(Math.min(1, Math.sqrt(s)));
-}
-
-// The map data is immutable once loaded, so caching the fetch at module scope
-// is safe (and means a relaunch is instant). Not app state — a shared constant.
-let dataPromise = null;
-function loadData() {
-  if (!dataPromise) {
-    dataPromise = fetch(new URL("./us.json", import.meta.url))
-      .then((r) => r.json())
-      .catch((err) => {
-        dataPromise = null; // allow retry on next launch
-        throw err;
-      });
-  }
-  return dataPromise;
 }
 
 export function create() {
@@ -146,6 +137,14 @@ export function create() {
     ctx.strokeStyle = border;
     ctx.lineWidth = 1;
     for (const st of data.states) drawRings(st.rings, true);
+
+    // county lines (only on the detailed disc, and only once zoomed in enough
+    // to be legible) — thin hairlines under the road network.
+    if (data.counties && view.scale > 80) {
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 0.4;
+      for (const co of data.counties) drawRings(co.rings, false);
+    }
 
     // lakes punch water back through the land
     ctx.fillStyle = water;
@@ -504,20 +503,61 @@ export function create() {
     });
     wireSearch();
     wirePointer();
+    wireDetail();
 
     ro = new ResizeObserver(() => resize());
     ro.observe(root.querySelector(".atlas-stage"));
 
-    loadData()
+    loadAtlasData()
       .then(async (d) => {
         data = d;
         await loadPins();
         resize();
         fitView();
         draw();
+        updateDetailButton();
       })
       .catch(() => setMsg("Failed to load map data."));
     void win;
+  }
+
+  // ---- detail disc (optional "Atlas Data" package) --------------------------
+  // Reflect install state on the toolbar button: a download glyph + "install"
+  // tooltip when the base map is active, marked active once the detailed disc
+  // is loaded.
+  function updateDetailButton() {
+    const btn = root && root.querySelector(".atlas-detail");
+    if (!btn) return;
+    const detailed = !!(data && data.detailed);
+    btn.classList.toggle("is-active", detailed);
+    tooltip(btn, detailed ? "Detailed map installed" : "Install detailed map (Atlas Data)");
+  }
+
+  function wireDetail() {
+    const btn = root.querySelector(".atlas-detail");
+    if (!btn) return;
+    btn.addEventListener("click", async () => {
+      if (data && data.detailed) {
+        setMsg("Detailed map (Atlas Data) is installed.");
+        return;
+      }
+      try {
+        setMsg("Installing detailed map…");
+        const detailed = await ensureDetail();
+        data = detailed;
+        fitView();
+        draw();
+        updateDetailButton();
+        setMsg("Detailed map installed — full-resolution states, lakes & roads.");
+      } catch (err) {
+        if (err instanceof CancelError) {
+          setMsg("");
+          return;
+        }
+        console.warn("atlas: detail install failed", err);
+        setMsg("Could not install the detailed map.");
+      }
+    });
   }
 
   function resize() {

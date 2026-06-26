@@ -64,3 +64,6 @@ data/omnia/nations-maps/
 # Omnia images (#291): the fetched EB1911 plate scans + their .iso. Large and
 # rebuilt from Commons by the "Rebuild Omnia disc" workflow, never committed.
 data/omnia-images/
+
+# Atlas Data disc (#288): built artifacts (the committed seed lives in test-fixtures/)
+data/atlas/_dist/

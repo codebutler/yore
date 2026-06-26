@@ -81,14 +81,19 @@
    empty preview's broken-image placeholder visible. Keep hidden honored. */
 .chirp-media-preview[hidden] { display: none; }
 .chirp-media-thumb { max-width: 120px; max-height: 120px; border: 1px solid rgb(var(--c-fg) / 0.2); display: block; }
+/* Audio has no visual frame, so let its control bar size itself. */
+audio.chirp-media-thumb { width: 200px; max-width: 200px; height: 32px; border: none; }
 .chirp-media-remove {
   position: absolute; top: 2px; right: 2px; background: rgb(var(--bg-window-rgb, 0 0 0) / 0.6);
 }
 .chirp-media-remove .px-icon { width: 14px; height: 14px; }
-.chirp-post-media {
+img.chirp-post-media,
+video.chirp-post-media {
   max-width: 100%; max-height: 320px; margin-top: 6px; border-radius: 4px;
-  border: 1px solid rgb(var(--c-fg) / 0.15); display: block; cursor: var(--cursor-zoom-in);
+  border: 1px solid rgb(var(--c-fg) / 0.15); display: block;
 }
+img.chirp-post-media { cursor: var(--cursor-zoom-in); }
+audio.chirp-post-media { width: 100%; max-width: 360px; margin-top: 6px; display: block; }
 .chirp-notif {
   padding: 8px; border-bottom: 1px solid rgb(var(--c-fg) / 0.1);
   display: flex; gap: 8px; align-items: flex-start; cursor: var(--cursor-pointer);

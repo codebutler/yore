@@ -1,12 +1,11 @@
 // ctl-vsock.js — the /Ctl desktop-control bridge over AF_VSOCK (nix-wasm#10
-// option 3, #66). This is the SECOND transport for /Ctl, running alongside the
-// 9P `aname` mount (js/linux/ctl-mount.js + js/vfs/backends/ctl-device.js) during
-// the transition. Both drive the SAME seams (open / clipboard / notify); the
-// guest picks a transport. Once the vsock path is proven in the browser the 9P
-// /Ctl path is retired (mirroring how trans_cb was retired only after virtio-9p
-// booted).
+// option 3, #66, nix-wasm#60 Phase 2). This is the SOLE /Ctl transport: it
+// replaced the bespoke 9P `aname` mount, which was retired once the guest agent
+// (`pcctl`) shipped in a republished channel image (mirroring how trans_cb was
+// retired only after virtio-9p booted). The guest drives the desktop with
+// `pcctl open <app>` / `notify <text>` / `clipget` / `clipset <text>`.
 //
-// vsock is a byte STREAM (unlike the 9P file-per-command model), so /Ctl needs
+// vsock is a byte STREAM (unlike the old 9P file-per-command model), so /Ctl needs
 // its own framing. The wire protocol — defined here, on the pc side, since pc
 // owns the /Ctl consumer + protocol (the nix-wasm transport substrate imposes no
 // port or message format) — is a simple length-prefixed request/response:
@@ -58,8 +57,8 @@ function frameResponse(status, payloadStr) {
 }
 
 /**
- * The /Ctl seams the desktop injects (same shape ctl-mount.js / ctl-device.js
- * use): read generates, write acts.
+ * The /Ctl seams the desktop injects (open/clipboard/notify): read generates,
+ * write acts. Provided by the Linux app (js/apps/linux/index.js).
  * @typedef {{
  *   openApp: (id: string) => any, openPath: (p: string) => any,
  *   isAppId: (s: string) => boolean,

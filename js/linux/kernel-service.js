@@ -9,7 +9,6 @@
 // alive across window closes. A fresh create() builds a fresh service.
 
 import { bootNixSystem, makeConsoleSession } from "../../vendor/linux-wasm/runtime/index.js";
-import { withCtlDevice } from "./ctl-mount.js";
 import { serveCtlVsock } from "./ctl-vsock.js";
 import { getWaylandCompositor } from "./wayland-compositor.js";
 import * as vfs from "../vfs/index.js";
@@ -23,21 +22,17 @@ import { ensureLinuxImage } from "../packages/linux-channel.js";
 // (see vendor/linux-wasm/SOURCE.md).
 
 /**
- * @param {{ vfs?: any, ctl?: any, vsockCtl?: boolean }} [opts]
+ * @param {{ vfs?: any, ctl?: any }} [opts]
  */
 export function createKernelService(opts = {}) {
   /** @type {any} */
   let handle = null;
-  // nix-wasm#10 option 3 (#66): A/B the /Ctl bridge over AF_VSOCK alongside the
-  // 9P `aname` mount. OFF by default — the 9P /Ctl path is the proven one and
-  // stays the default during the transition (the vsock path also needs a guest
-  // /Ctl agent + a republished channel image before it carries traffic). Opt in
-  // per-instance via opts.vsockCtl, else the global `window.__linuxVsockCtl`
-  // flag. When on, BOTH transports are wired (the guest chooses); when the guest
-  // agent + image ship, the 9P path is retired in a follow-up.
-  const vsockCtl =
-    opts.vsockCtl ??
-    (typeof window !== "undefined" && !!(/** @type {any} */ (window).__linuxVsockCtl));
+  // nix-wasm#10 option 3 (#66, nix-wasm#60 Phase 2): the /Ctl desktop-control
+  // bridge rides AF_VSOCK (virtio-vsock) — the standard host↔guest socket. The
+  // guest agent is `pcctl` (`pcctl open calc` / `notify` / `clipget` / `clipset`);
+  // the host half is serveCtlVsock below. The bespoke 9P `aname` /Ctl mount it
+  // replaced was retired once the guest agent shipped in a republished channel
+  // image (mirroring how trans_cb was retired only after virtio-9p booted).
   /** @type {(() => void) | null} teardown for the vsock /Ctl listener */
   let ctlVsockStop = null;
   /** @type {Promise<any> | null} */
@@ -119,11 +114,10 @@ export function createKernelService(opts = {}) {
 
   function ensureBooted() {
     if (bootPromise) return bootPromise;
-    // Wrap the real VFS with the /Ctl desktop-control device when the app injects
-    // its seams (open/clipboard/notify), then hand it to the vendored engine. The
-    // engine's boot.js no longer wraps ctl itself — pc owns ctl-mount.
+    // The guest mounts the real pc VFS over 9P; the /Ctl desktop-control bridge
+    // is a SEPARATE channel over vsock (see the vsock hook below), not a synthetic
+    // mount on this VFS anymore. So the engine gets the VFS unwrapped.
     const baseVfs = opts.vfs || vfs;
-    const wrappedVfs = opts.ctl ? withCtlDevice(baseVfs, opts.ctl) : baseVfs;
     // Pre-warm Greenfield so the synchronous wayland bridge (below) has a
     // resolved compositor by the time the guest first speaks Wayland.
     getWaylandCompositor()
@@ -143,7 +137,7 @@ export function createKernelService(opts = {}) {
         initramfs: img.initramfs,
         squashfs: img.squashfs,
         nixCacheBaseUrl: img.nixCacheBaseUrl,
-        vfs: wrappedVfs,
+        vfs: baseVfs,
         onLog:
           typeof window !== "undefined" && /** @type {any} */ (window).__linuxWlDebug
             ? (t) => console.debug(t)
@@ -170,22 +164,22 @@ export function createKernelService(opts = {}) {
             }
           },
         },
-        // nix-wasm#10 option 3: the AF_VSOCK /Ctl bridge. When enabled, listen on
-        // CTL_PORT for the guest's /Ctl stream (open/clipboard/notify) — the same
-        // seams the 9P device drives, just over a standard socket. Guarded so the
-        // device exists either way but only carries /Ctl traffic when opted in.
-        vsock:
-          vsockCtl && opts.ctl
-            ? {
-                onReady: (device) => {
-                  try {
-                    ctlVsockStop = serveCtlVsock(device, opts.ctl);
-                  } catch (e) {
-                    console.error("[linux] vsock /Ctl serve failed", e);
-                  }
-                },
-              }
-            : undefined,
+        // nix-wasm#10 option 3: the AF_VSOCK /Ctl bridge — the sole /Ctl transport.
+        // Listen on CTL_PORT for the guest agent's (`pcctl`) stream and run the
+        // desktop seams (open/clipboard/notify) over it. Wired whenever the app
+        // injects its seams; the guest connects via `pcctl` when it wants to drive
+        // the desktop.
+        vsock: opts.ctl
+          ? {
+              onReady: (device) => {
+                try {
+                  ctlVsockStop = serveCtlVsock(device, opts.ctl);
+                } catch (e) {
+                  console.error("[linux] vsock /Ctl serve failed", e);
+                }
+              },
+            }
+          : undefined,
       }).then(async (h) => {
         handle = h;
         // Wayland Phase 4f: wire the SINGLE async server→guest IN sink. EVERY event

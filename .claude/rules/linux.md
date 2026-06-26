@@ -16,7 +16,7 @@ drifts from reality:
 - **Architecture / code changes** (the 9P request path, the vendored JS engine in
   `vendor/linux-wasm/runtime/` — synced from the nix-wasm repo, never hand-edited —
   the `trans_cb` kernel patch, pc's thin `js/linux/` glue (`kernel-service.js` +
-  `ctl-mount.js`), the vendored artifacts) → update the matching **Architecture** /
+  `ctl-vsock.js`), the vendored artifacts) → update the matching **Architecture** /
   **Component reference** section.
 - **A phase moves (A–E)** → update the **Status at a glance** table *and* the
   **Remaining work** section together. Don't leave one stale.

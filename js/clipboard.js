@@ -10,8 +10,8 @@ import { isInternalUrl, toExternalLink, fromExternalLink } from "./url-schemes.j
 // Mirror of the last text pc copied (programmatically via copyText or via a
 // selection copy). The system clipboard can't be read synchronously (it's
 // permission-gated + async), so this mirror is what surfaces want for a
-// best-effort "current clipboard" read — e.g. Linux's /Ctl/clipboard
-// (js/vfs/backends/ctl-device.js). It reflects pc-side copies, not arbitrary
+// best-effort "current clipboard" read — e.g. Linux's /Ctl clipget seam
+// (js/linux/ctl-vsock.js). It reflects pc-side copies, not arbitrary
 // OS copies made outside the page.
 let lastCopied = "";
 

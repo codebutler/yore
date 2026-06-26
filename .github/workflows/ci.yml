@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-default
     strategy:
       # Run every gate even if one fails, so a PR shows all problems at once.
       fail-fast: false

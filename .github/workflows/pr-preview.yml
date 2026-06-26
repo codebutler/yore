@@ -42,7 +42,7 @@ jobs:
   # ---- PR closed: tear the overlay down -------------------------------------
   teardown:
     if: github.event.action == 'closed'
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-default
     steps:
       - name: Check provisioning
         id: cfg
@@ -82,7 +82,7 @@ jobs:
   # ---- PR opened/updated: sync the diff overlay -----------------------------
   deploy:
     if: github.event.action != 'closed'
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-default
     steps:
       - name: Check provisioning
         id: cfg

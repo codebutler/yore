@@ -301,14 +301,6 @@ cb-window[app="stickies"][data-color="gray"]    { --sticky-thumb: #8a8a8a; }
   background-attachment: local;
 }
 .sticky-area:focus { outline: 0; }
-/* Faint hint for a brand-new, empty note — guides first-time use without
-   polluting the saved body (the record stays empty, so closing an
-   untouched sticky still hard-deletes without the Trash prompt). */
-.sticky-area::placeholder {
-  color: inherit;
-  opacity: 0.4;
-  font-style: italic;
-}
 .sticky-area::selection { background: rgb(0 0 0 / 0.2); }
 
 @media (prefers-color-scheme: dark) {

@@ -60,27 +60,29 @@ export function moveWindowToDesktop(win, index) {
 
 // Composite the live desktop into one canvas for a cube face. The desktop is
 // layered across sibling elements: the wallpaper canvas#grid at the back,
-// desktop icons in cb-desktop, and the windows in #content.
+// desktop icons in cb-desktop, the windows in #content, and the taskbar
+// (cb-taskbar) on top.
 //
-// To capture without a visible flash, the two element layers are momentarily
-// wrapped in ONE container and captured in a SINGLE pass — so the icons-under-
-// windows order is preserved and the snapshot looks like the live screen —
-// with the capture canvas pinned BELOW the taskbar (z 999) so the taskbar
-// stays put. The wallpaper is composited in afterward. Returns null on failure.
+// All three element layers — icons, windows, AND the taskbar — are momentarily
+// wrapped in ONE container and captured in a SINGLE pass, in stacking order, so
+// the snapshot looks exactly like the live screen and the taskbar travels with
+// the cube face (rather than vanishing during the spin). The wallpaper is
+// composited in afterward. Returns null on failure.
 async function captureDesktopFace() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const desktop = document.querySelector("cb-desktop");
   const content = document.getElementById("content");
+  const taskbar = document.querySelector("cb-taskbar");
   if (!desktop || !content) return null;
 
   const wrapper = document.createElement("div");
   wrapper.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;margin:0";
-  const dPh = document.createComment("cb-desktop");
-  const cPh = document.createComment("cb-content");
-  desktop.replaceWith(dPh);
-  content.replaceWith(cPh);
-  wrapper.append(desktop, content);
+  // Placeholders preserve each layer's exact position for restore.
+  const layers = [desktop, content, taskbar].filter(Boolean);
+  const phs = layers.map(() => document.createComment("cb-layer"));
+  layers.forEach((el, i) => el.replaceWith(phs[i]));
+  wrapper.append(...layers); // icons → windows → taskbar (back to front)
   document.body.appendChild(wrapper);
 
   let cap;
@@ -88,12 +90,11 @@ async function captureDesktopFace() {
     cap = await captureElement(wrapper, {
       rect: { left: 0, top: 0, width: vw, height: vh },
       asContainer: true,
-      zIndex: 999, // below the taskbar (z 1000) so it stays visible
+      zIndex: 999,
     });
   } finally {
-    // Unwrap: return both layers to exactly where they were.
-    dPh.replaceWith(desktop);
-    cPh.replaceWith(content);
+    // Unwrap: return every layer to exactly where it was.
+    layers.forEach((el, i) => phs[i].replaceWith(el));
     wrapper.remove();
   }
   if (!cap) return null;
@@ -111,13 +112,27 @@ async function captureDesktopFace() {
   return face;
 }
 
-// Switch to desktop `target`. Plays the cube when supported + idle.
-export async function switchToDesktop(target) {
+// Signed quarter turns from `current` to `target` around the ring. The cube
+// always spins the SAME way (forward / increasing index, wrapping last→first)
+// so navigation never reverses direction — only an explicit "previous" gesture
+// (dir = −1) turns the other way. Forward 0→3 is +3 (through 1,2); wrapping
+// 3→0 is +1.
+function ringSteps(target, dir) {
+  const fwd = (((target - current) % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS; // 1..N-1
+  return dir === -1 ? fwd - NUM_DESKTOPS : fwd;
+}
+
+// Switch to desktop `target`. Plays the cube when supported + idle. When the
+// target is more than one step away, the cube rotates THROUGH the desktops in
+// between (each rendered on its own face as it passes). `dir` forces the
+// rotation direction (−1 = previous); omitted means spin forward.
+export async function switchToDesktop(target, dir) {
   if (animating) return;
   target = ((target % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
   if (target === current) return;
   stampUnassigned();
-  const direction = target > current ? 1 : -1;
+  const steps = ringSteps(target, dir);
+  const sign = steps > 0 ? 1 : -1;
 
   if (!isSupported()) {
     current = target;
@@ -138,25 +153,32 @@ export async function switchToDesktop(target) {
       busEmit(TOPIC_WINDOWS_CHANGED);
       return;
     }
-    // Cover the screen with the outgoing desktop, THEN flip visibility and
-    // capture the incoming face behind the cover (no flash).
+    // Cover the screen with the outgoing desktop; every subsequent capture
+    // happens behind that cover (no flash).
     primeCube(fromFace);
-    current = target;
-    applyVisibility();
-    const toFace = await captureDesktopFace();
+    const faces = [{ canvas: fromFace, phi: 0 }];
+    // Capture each desktop along the path (intermediates + target). Advancing
+    // `current` makes applyVisibility/captureDesktopFace reflect that desktop.
+    for (let j = sign; Math.abs(j) <= Math.abs(steps); j += sign) {
+      current = (((current + sign) % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
+      applyVisibility();
+      const face = await captureDesktopFace();
+      faces.push({ canvas: face || fromFace, phi: (j * Math.PI) / 2 });
+    }
+    // `current` is now the target. Update the rest of the UI, then spin.
     updatePager();
     busEmit(TOPIC_WINDOWS_CHANGED);
-    await runCube(toFace || fromFace, direction);
+    await runCube(faces, steps);
   } finally {
     animating = false;
   }
 }
 
 export function nextDesktop() {
-  switchToDesktop(current + 1);
+  switchToDesktop(current + 1); // forward
 }
 export function prevDesktop() {
-  switchToDesktop(current - 1);
+  switchToDesktop(current - 1, -1); // explicit backward
 }
 
 // ── Taskbar pager ────────────────────────────────────────────────────
@@ -173,8 +195,17 @@ function renderPager() {
   const grid = document.createElement("span");
   grid.className = "cb-pager";
   for (let i = 0; i < NUM_DESKTOPS; i++) {
-    const cell = document.createElement("span");
+    const cell = document.createElement("button");
+    cell.type = "button";
     cell.className = "cb-pager-cell" + (i === current ? " is-active" : "");
+    cell.title = "";
+    cell.setAttribute("aria-label", `Desktop ${i + 1}`);
+    // Click a square → spin straight to that desktop (rotating through any in
+    // between). stopPropagation so the pager's own click doesn't also fire.
+    cell.addEventListener("click", (e) => {
+      e.stopPropagation();
+      switchToDesktop(i);
+    });
     grid.appendChild(cell);
   }
   el.appendChild(grid);
@@ -189,6 +220,7 @@ export function initVirtualDesktops() {
   const el = pagerEl();
   if (el) {
     renderPager();
+    // Clicking the gaps between squares still advances one desktop.
     el.addEventListener("click", () => nextDesktop());
     el.addEventListener("contextmenu", async (ev) => {
       const e = /** @type {MouseEvent} */ (ev);

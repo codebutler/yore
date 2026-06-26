@@ -156,55 +156,56 @@ export function primeCube(fromCanvas) {
   st._primed = { fromTex, vw, vh };
 }
 
-// Run the cube spin. Must follow primeCube(fromCanvas). `toCanvas` is the
-// incoming desktop face; direction +1 next, −1 previous. Resolves when done.
-export function runCube(toCanvas, direction = 1) {
+// Run the cube spin. Must follow primeCube(fromCanvas).
+//
+// `faces` is the ordered list of desktops swept through, each
+// `{ canvas, phi }` — the outgoing desktop at φ=0, then one entry per quarter
+// turn along the path (φ = ±90°, ±180°, …). `steps` is the signed number of
+// quarter turns (±1 single, ±2 passes one desktop in the middle, …). Compiz
+// convention: next desktop (steps +1) turns the cube by −90° so the current
+// face exits left and the next enters from the right.
+export function runCube(faces, steps = 1) {
   const st = stage();
-  const { gl } = st;
+  const { gl, loc } = st;
   const { fromTex, vw, vh } = st._primed;
-  const toTex = texFromCanvas(gl, toCanvas);
 
-  // Outgoing face at φ=0; incoming face one quarter-turn away. Compiz
-  // convention: going to the NEXT desktop (direction +1) rotates the cube so
-  // the current face exits LEFT and the next enters from the RIGHT — i.e. the
-  // incoming face starts on the +x (right) side (φ=+90°) and the cube turns by
-  // −90°. direction −1 mirrors it (incoming from the left).
-  const fromPhi = 0;
-  const toPhi = (Math.PI / 2) * direction;
-  const endA = (-Math.PI / 2) * direction;
+  // Upload every face texture. (The prime's fromTex was just the cover.)
+  const items = faces.map((f) => ({ phi: f.phi, tex: texFromCanvas(gl, f.canvas) }));
+  const endA = (-Math.PI / 2) * steps;
 
-  const duration = animDuration(BASE_DURATION);
+  // Keep the angular speed constant: a 2-turn sweep takes ~twice as long.
+  const duration = animDuration(BASE_DURATION) * Math.max(1, Math.abs(steps));
   const start = performance.now();
+
+  // Make sure the static UV attribute is bound for this run.
+  gl.bindBuffer(gl.ARRAY_BUFFER, st.uvBuf);
+  gl.enableVertexAttribArray(loc.uv);
+  gl.vertexAttribPointer(loc.uv, 2, gl.FLOAT, false, 0, 0);
+
   return new Promise((resolve) => {
-    const drawFace = (phi, A, tex, shade) => drawFaceWith(st, phi, A, tex, shade, vw, vh);
     function frame(now) {
       const raw = Math.min(1, (now - start) / duration);
       const A = easeInOut(raw) * endA;
 
       gl.clearColor(0.05, 0.06, 0.09, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      // Shade each face by how square-on it is, so the turning cube reads as
-      // 3D (faces angled away from the camera dim).
-      const fromFront = Math.cos(A + fromPhi);
-      const toFront = Math.cos(A + toPhi);
-      const fromShade = 0.55 + 0.45 * Math.max(0, fromFront);
-      const toShade = 0.55 + 0.45 * Math.max(0, toFront);
-      // Painter's order: draw the face that is further from the camera (smaller
-      // front-facing cosine) FIRST so the nearer face overlaps it correctly.
-      if (toFront <= fromFront) {
-        drawFace(toPhi, A, toTex, toShade);
-        drawFace(fromPhi, A, fromTex, fromShade);
-      } else {
-        drawFace(fromPhi, A, fromTex, fromShade);
-        drawFace(toPhi, A, toTex, toShade);
+      // Draw only the camera-facing faces, back-to-front (painter's order), so
+      // the nearer face overlaps the one behind it at the convex edge.
+      const visible = items
+        .map((it) => ({ ...it, front: Math.cos(A + it.phi) }))
+        .filter((it) => it.front > 0.001)
+        .sort((a, b) => a.front - b.front);
+      for (const it of visible) {
+        const shade = 0.55 + 0.45 * it.front;
+        drawFaceWith(st, it.phi, A, it.tex, shade, vw, vh);
       }
 
       if (raw < 1) {
         requestAnimationFrame(frame);
       } else {
         st.canvas.style.display = "none";
+        for (const it of items) gl.deleteTexture(it.tex);
         gl.deleteTexture(fromTex);
-        gl.deleteTexture(toTex);
         st._primed = null;
         resolve();
       }

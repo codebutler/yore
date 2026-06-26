@@ -936,16 +936,25 @@ html[data-taskbar-edge="right"] cb-show-desktop {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 2px;
-    width: 16px;
-    height: 16px;
-    pointer-events: none;
+    width: 22px;
+    height: 22px;
 }
 .cb-pager-cell {
-    background: rgb(var(--c-fg) / 0.25);
+    margin: 0;
+    padding: 0;
+    border: 0;
     border-radius: 1px;
+    background: rgb(var(--c-fg) / 0.25);
+    cursor: var(--cursor-pointer);
+}
+.cb-pager-cell:hover {
+    background: rgb(var(--c-fg) / 0.45);
 }
 .cb-pager-cell.is-active {
     background: rgb(var(--c-accent) / 0.95);
+}
+.cb-pager-cell.is-active:hover {
+    background: rgb(var(--c-accent) / 1);
 }
 html.mobile .cb-desktop-pager {
     display: none;

@@ -41,6 +41,17 @@ export async function initPreviewStamp() {
     el.appendChild(line);
   }
   // Live inside the virtual-desktop container so it's captured onto the cube
-  // faces with the rest of the desktop (falls back to body if absent).
-  (document.getElementById("cb-screen") || document.body).appendChild(el);
+  // faces with the rest of the desktop. Insert it BEFORE #content (the window
+  // layer) rather than appending: the stamp shares the window layer's
+  // --z-desktop z-index, so DOM order is the tie-break — placing it ahead of
+  // #content makes every window paint above the stamp, the same trick that
+  // keeps windows above cb-desktop icons. Appending last would draw it OVER
+  // the windows. Falls back to body if the container is absent.
+  const screen = document.getElementById("cb-screen");
+  const content = document.getElementById("content");
+  if (screen && content && content.parentNode === screen) {
+    screen.insertBefore(el, content);
+  } else {
+    (screen || document.body).appendChild(el);
+  }
 }

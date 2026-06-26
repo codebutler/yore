@@ -38,6 +38,10 @@ export function initTaskbar() {
   trayToggle.setAttribute("role", "button");
   trayToggle.setAttribute("aria-label", "System tray");
   const clock = document.createElement("cb-clock");
+  // Virtual-desktop pager — its own group between the clock and Show Desktop,
+  // with a divider on each side. virtual-desktops.js fills + wires it.
+  const pager = document.createElement("div");
+  pager.className = "cb-desktop-pager";
   const showDesktop = document.createElement("cb-show-desktop");
   bar.appendChild(start);
   bar.appendChild(quickLaunch);
@@ -45,6 +49,7 @@ export function initTaskbar() {
   bar.appendChild(trayToggle);
   bar.appendChild(tray);
   bar.appendChild(clock);
+  bar.appendChild(pager);
   bar.appendChild(showDesktop);
 
   // Tray-toggle behavior: open/close the tray popover on mobile only.
@@ -111,7 +116,7 @@ function initTaskbarDrag(bar) {
     // Only start from empty bar space — never from an interactive child.
     if (
       t.closest(
-        "cb-start-button, cb-task-button, cb-tray-icon, cb-tray, cb-show-desktop, cb-clock, .cb-tray-toggle, .cb-quick-launch-icon",
+        "cb-start-button, cb-task-button, cb-tray-icon, cb-tray, cb-show-desktop, cb-clock, .cb-tray-toggle, .cb-quick-launch-icon, .cb-desktop-pager",
       )
     ) {
       return;

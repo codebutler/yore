@@ -595,7 +595,16 @@ class CbWindow extends HTMLElement {
   }
 
   disconnectedCallback() {
-    unregisterWindow(this);
+    // Defer the unregister: a transient reparent (html-canvas capture moving
+    // the window — or its #content ancestor — into a capture canvas and back)
+    // fires disconnect then reconnect in the same tick. Unregistering
+    // synchronously would drop the window from the manager and yank its
+    // taskbar button for a frame. By the microtask, a reconnected window is
+    // back in the document, so we only unregister windows that are genuinely
+    // gone. registerWindow on reconnect is idempotent, so nothing re-fires.
+    queueMicrotask(() => {
+      if (!this.isConnected) unregisterWindow(this);
+    });
   }
 
   // Activation ----------------------------------------------------------

@@ -24,16 +24,26 @@
 <link rel="stylesheet" href="css/main.css">
 </head>
 <body>
-<div id="vignette"></div>
-<canvas id="grid"></canvas>
-<!-- cb-desktop must precede #content so windows (which live inside
-     #content at the same z-layer) render above desktop icons. -->
-<cb-desktop></cb-desktop>
-<div id="content">
-  <!-- Every cb-window is mounted from JS now (see js/main.js → mountApp).
-       Apps own their markup top-to-bottom; nothing app-specific lives here. -->
+<!-- The "virtual desktop" container groups every layer that makes up the
+     on-screen desktop (wallpaper, icons, windows, taskbar — plus anything
+     added later, e.g. the PR-preview stamp). It uses `display: contents` so it
+     generates no box and no stacking context: layout and z-order are exactly
+     as if these were direct <body> children. Its purpose is to give the cube
+     transition (js/virtual-desktops.js) ONE place to enumerate the capturable
+     layers, so nothing has to be remembered per-layer. Transient overlays
+     (menus, dialogs, the cube/genie stages) stay outside it on <body>. -->
+<div id="cb-screen">
+  <div id="vignette"></div>
+  <canvas id="grid"></canvas>
+  <!-- cb-desktop must precede #content so windows (which live inside
+       #content at the same z-layer) render above desktop icons. -->
+  <cb-desktop></cb-desktop>
+  <div id="content">
+    <!-- Every cb-window is mounted from JS now (see js/main.js → mountApp).
+         Apps own their markup top-to-bottom; nothing app-specific lives here. -->
+  </div>
+  <cb-taskbar></cb-taskbar>
 </div>
-<cb-taskbar></cb-taskbar>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

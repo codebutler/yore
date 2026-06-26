@@ -36,6 +36,8 @@ import { saveClusterOpenState } from "./components/cb-window.js";
 import { confirmDialog } from "./dialog.js";
 import { isMobile } from "./mobile.js";
 import { emit as busEmit } from "./bus.js";
+import { isSupported as canHtmlCanvas } from "./html-canvas.js";
+import { animDuration } from "./anim-speed.js";
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
@@ -87,10 +89,11 @@ function flipTransform(winRect, targetRect) {
 
 function animateToTarget(win, targetRect, opts = {}) {
   const transform = flipTransform(win.getBoundingClientRect(), targetRect);
+  const ms = animDuration(SHRINK_MS);
 
   win.dataset.animating = "1";
   win.style.transformOrigin = "center";
-  win.style.transition = `transform ${SHRINK_MS}ms ease`;
+  win.style.transition = `transform ${ms}ms ease`;
   void win.offsetHeight;
   win.style.transform = transform;
 
@@ -104,16 +107,17 @@ function animateToTarget(win, targetRect, opts = {}) {
     removeFromActiveStack(win);
     notifyWindowDeactivated(win);
     if (opts.onComplete) opts.onComplete();
-  }, SHRINK_MS);
+  }, ms);
 }
 
 function animateFromTarget(win, targetRect, opts = {}) {
+  const ms = animDuration(SHRINK_MS);
   win.style.transformOrigin = "center";
   win.style.transition = "none";
   win.style.transform = flipTransform(win.getBoundingClientRect(), targetRect);
   void win.offsetHeight;
 
-  win.style.transition = `transform ${SHRINK_MS}ms ease`;
+  win.style.transition = `transform ${ms}ms ease`;
   win.style.transform = "";
 
   setTimeout(() => {
@@ -122,7 +126,68 @@ function animateFromTarget(win, targetRect, opts = {}) {
     win.style.transformOrigin = "";
     delete win.dataset.animating;
     if (opts.onComplete) opts.onComplete();
-  }, SHRINK_MS);
+  }, ms);
+}
+
+// ── Genie warp (html-in-canvas) ──────────────────────────────────────
+// When drawElementImage is available we replace the affine FLIP with a true
+// genie: snapshot the window to a texture, hide the live window, and pour the
+// texture into the task button on a deforming WebGL mesh. Cluster non-leads
+// just hide/show without their own warp (one snapshot per minimize is plenty;
+// overlapping warps would only muddy the effect). Returns false if the
+// snapshot couldn't be taken, so callers fall back to the FLIP.
+
+async function genieMinimize(win, targetRect, members, onComplete) {
+  const { runGenie } = await import("./window-effects/genie.js");
+  const rect = win.getBoundingClientRect();
+  const snapshot = await import("./html-canvas.js").then((m) => m.captureWindow(win, { rect }));
+  if (!snapshot) return false;
+  // Stash the snapshot so restore can pour the SAME pixels back out of the dock
+  // without re-capturing (a re-capture would flash the full window first).
+  win._genieSnapshot = snapshot;
+  await runGenie(win, targetRect, "minimize", {
+    snapshot,
+    // Hide the live window only once the overlay's opening frame is up, so it
+    // never blinks at full size before the warp.
+    onPrimed: () => {
+      for (const m of members) m.style.visibility = "hidden";
+    },
+  });
+  for (const m of members) {
+    m.classList.add("minimized");
+    m.style.visibility = "";
+    m.classList.remove("active");
+    removeFromActiveStack(m);
+    notifyWindowDeactivated(m);
+  }
+  if (onComplete) onComplete();
+  return true;
+}
+
+async function genieRestore(win, targetRect, members, onComplete) {
+  // Reuse the snapshot captured at minimize — the window is display:none now,
+  // and capturing it requires it to be on-screen-visible (which would flash).
+  const snapshot = win._genieSnapshot;
+  if (!snapshot) return false; // FLIP-minimized or reloaded → caller falls back
+  const { runGenie } = await import("./window-effects/genie.js");
+  // Un-minimize but keep the live window invisible (laid out, not painted)
+  // until the genie finishes; the overlay shows the warp meanwhile.
+  for (const m of members) {
+    m.classList.remove("minimized");
+    m.style.visibility = "hidden";
+  }
+  await runGenie(win, targetRect, "restore", {
+    snapshot,
+    rect: snapshot.rect,
+    // Reveal the live window while the overlay still shows the final (full)
+    // frame, then the overlay tears down — no gap.
+    onFinish: () => {
+      for (const m of members) m.style.visibility = "";
+    },
+  });
+  win._genieSnapshot = null;
+  if (onComplete) onComplete();
+  return true;
 }
 
 // ── Show / hide (no animation, just fade via .visible class) ─────────
@@ -459,18 +524,35 @@ export function minimizeWindow(winOrChild) {
   // Skip subordinate panels the user already individually closed —
   // they're already display:none, so animating them is wasted work.
   const animMembers = cluster.filter((m) => !m.dataset.userClosed);
-  let pending = animMembers.length || 1;
   if (!animMembers.length) {
     button.removeAttribute("morphing");
     focusPrevious();
+    return;
   }
+
+  const finishMinimize = () => {
+    button.removeAttribute("morphing");
+    focusPrevious();
+  };
+
+  // Genie warp when html-in-canvas is available; FLIP otherwise.
+  if (canHtmlCanvas()) {
+    win.dataset.animating = "1";
+    genieMinimize(win, targetRect, animMembers, finishMinimize).then((ok) => {
+      delete win.dataset.animating;
+      if (!ok) flipMinimize(animMembers, targetRect, finishMinimize);
+    });
+    return;
+  }
+  flipMinimize(animMembers, targetRect, finishMinimize);
+}
+
+function flipMinimize(animMembers, targetRect, onDone) {
+  let pending = animMembers.length || 1;
   for (const member of animMembers) {
     animateToTarget(member, targetRect, {
       onComplete: () => {
-        if (--pending === 0) {
-          button.removeAttribute("morphing");
-          focusPrevious();
-        }
+        if (--pending === 0) onDone();
       },
     });
   }
@@ -510,12 +592,38 @@ export function restoreWindow(winOrId) {
   button.setAttribute("morphing", "");
 
   const animMembers = cluster.filter((m) => !m.dataset.userClosed);
+  if (!animMembers.length) {
+    button.removeAttribute("morphing");
+    return;
+  }
+  const finishRestore = () => {
+    for (const m of animMembers) delete m.dataset.animating;
+    button.removeAttribute("morphing");
+  };
+
+  // Genie only when we still hold the snapshot from this window's minimize.
+  // The cluster loop above already removed .minimized (window now visible), so
+  // hide it SYNCHRONOUSLY here — before genieRestore's async import resolves —
+  // or it flashes at full size for a frame before the warp.
+  if (canHtmlCanvas() && win._genieSnapshot) {
+    for (const m of animMembers) m.style.visibility = "hidden";
+    genieRestore(win, targetRect, animMembers, finishRestore).then((ok) => {
+      if (!ok) {
+        for (const m of animMembers) m.style.visibility = "";
+        flipRestore(animMembers, targetRect, finishRestore);
+      }
+    });
+    return;
+  }
+  flipRestore(animMembers, targetRect, finishRestore);
+}
+
+function flipRestore(animMembers, targetRect, onDone) {
   let pending = animMembers.length || 1;
-  if (!animMembers.length) button.removeAttribute("morphing");
   for (const member of animMembers) {
     animateFromTarget(member, targetRect, {
       onComplete: () => {
-        if (--pending === 0) button.removeAttribute("morphing");
+        if (--pending === 0) onDone();
       },
     });
   }

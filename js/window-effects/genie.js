@@ -145,8 +145,13 @@ function buildPositions(out, winRect, targetRect, p, vw, vh) {
 }
 
 // Run the genie. `direction` is "minimize" (window→dock) or "restore"
-// (dock→window). Resolves when the animation completes. The caller owns
-// hiding/showing the real window around this.
+// (dock→window). Resolves when the animation completes.
+//
+// To avoid any flicker, the FIRST frame is drawn synchronously and the
+// overlay is up before this returns control via `opts.onPrimed()` — the caller
+// hides the live window there, so the overlay covers it with no gap. At the
+// end `opts.onFinish()` fires while the overlay still shows the final frame, so
+// the caller can reveal the live window before the overlay is torn down.
 export async function runGenie(win, targetRect, direction = "minimize", opts = {}) {
   const winRect = opts.rect || win.getBoundingClientRect();
   const cap = opts.snapshot || (await captureWindow(win, { rect: winRect }));
@@ -183,29 +188,39 @@ export async function runGenie(win, targetRect, direction = "minimize", opts = {
   gl.vertexAttribPointer(loc.uv, 2, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, st.idxBuf);
 
+  // Draw a single frame at progress `raw` (0→1 through the animation).
+  function drawAt(raw) {
+    const p = direction === "restore" ? 1 - raw : raw;
+    buildPositions(positions, winRect, targetRect, p, vw, vh);
+    gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(loc.clip);
+    gl.vertexAttribPointer(loc.clip, 2, gl.FLOAT, false, 0, 0);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform1f(loc.alpha, 1.0);
+    gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
+  }
+
+  // Paint the opening frame NOW (synchronously) so the overlay is already
+  // covering before the caller hides the live window — no blink either way.
+  drawAt(0);
+  opts.onPrimed?.();
+
   // Scale the duration at start time (so Shift-held / cbAnim.set apply to this
   // run); the in-flight animation keeps the same duration throughout.
   const duration = animDuration(BASE_DURATION);
   const start = performance.now();
   return new Promise((resolve) => {
     function frame(now) {
-      let raw = Math.min(1, (now - start) / duration);
-      const p = direction === "restore" ? 1 - raw : raw;
-      buildPositions(positions, winRect, targetRect, p, vw, vh);
-
-      gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
-      gl.enableVertexAttribArray(loc.clip);
-      gl.vertexAttribPointer(loc.clip, 2, gl.FLOAT, false, 0, 0);
-
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform1f(loc.alpha, 1.0);
-      gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
-
+      const raw = Math.min(1, (now - start) / duration);
+      drawAt(raw);
       if (raw < 1) {
         requestAnimationFrame(frame);
       } else {
+        // Let the caller reveal the live window while the overlay still shows
+        // the final frame, then tear the overlay down — avoids an end gap.
+        opts.onFinish?.();
         st.canvas.style.display = "none";
         gl.deleteTexture(tex);
         resolve(true);

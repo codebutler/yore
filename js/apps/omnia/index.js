@@ -19,6 +19,7 @@ import { now } from "../../time.js";
 import { tooltip } from "../../tooltip.js";
 import { createVirtualList } from "../../components/virtual-list.js";
 import { ensureDisc, CancelError } from "../../packages/install.js";
+import { readMaybeGzText } from "../../packages/gz.js";
 import { readBlob, readURL, stat as vfsStat } from "../../vfs/index.js";
 import { queryTerms, shardsForTerms, rankDocs } from "../../omnia/fts.js";
 
@@ -81,10 +82,13 @@ function browseByLetter(index, letter) {
 }
 
 // Read a JSON file off the mounted disc (relPath like "encyclopedia/index.json").
+// Shards are gzip-compressed on the disc (issue #297) to shrink download +
+// at-rest size; readMaybeGzText sniffs the gzip magic and inflates transparently,
+// so this also reads an older uncompressed (v1) disc unchanged.
 async function fetchJson(relPath) {
   const base = await corpusBase();
   const blob = await readBlob(`${base}/${relPath}`);
-  return JSON.parse(await blob.text());
+  return JSON.parse(await readMaybeGzText(blob));
 }
 
 // ── Section modules ──────────────────────────────────────────────────

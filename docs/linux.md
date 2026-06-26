@@ -8,27 +8,31 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-26 (**#10 engine adoption**, pc#325 — re-vendored the
-> JS engine from nix-wasm@07f16bd, **`ENGINE_ABI` 1→4**: the bespoke `trans_cb` 9P
-> transport is **retired** in favour of **stock virtio-9p** (nix-wasm #59), and
-> **virtio-console** (#65) + **virtio-vsock** (#66) host devices were added.
+> **Last updated:** 2026-06-26 (**/Ctl → vsock migration complete**, nix-wasm#60
+> Phase 2 — the bespoke 9P `aname` `/Ctl` mount is **retired**; the desktop-control
+> bridge now rides **AF_VSOCK** exclusively (`js/linux/ctl-vsock.js`), with the
+> guest driving it via the `pcctl` agent (`pcctl open calc` / `notify` / `clipget`
+> / `clipset`, shipped in the nix-wasm channel image). Deleted: `js/linux/ctl-mount.js`,
+> `js/vfs/backends/ctl-device.js`, and their tests. ⚠️ **Gated:** must NOT deploy
+> until the republished channel image carrying `/bin/pcctl` is boot-validated and
+> browser-proven (mirroring how `trans_cb` was retired only after virtio-9p booted).
+> _Earlier, 2026-06-26: **#10 engine adoption** (pc#325) — re-vendored the JS engine
+> from nix-wasm@07f16bd, **`ENGINE_ABI` 1→4**: the bespoke `trans_cb` 9P transport
+> retired in favour of **stock virtio-9p** (nix-wasm #59), and **virtio-console**
+> (#65) + **virtio-vsock** (#66) host devices added._
 > ⚠️ The `trans_cb` / `ring.js` / `host-call.js` / `transport.js` descriptions in
 > **Component reference → JS 9P stack** and the **data-flow diagram** below are now
 > **SUPERSEDED** by the virtio transport (the 9P payload is unchanged; only the
 > carrier moved to `virtio/ninep-device.js`) — see nix-wasm
 > `docs/2026-06-25-virtio-9p-migration.md`; a full reconcile of those sections is
-> pending. Also added the **`/Ctl` desktop-control bridge over AF_VSOCK** behind a
-> flag — `js/linux/ctl-vsock.js` (nix-wasm#10 option 3), A/B alongside the 9P
-> `/Ctl` mount which stays the default; not yet carrying traffic (needs a guest
-> `/Ctl` agent + a republished channel image). **NOT deployable until the ABI-4
-> channel image is boot-validated + republished.**)
+> pending.
 > _Earlier, 2026-06-20: re-vendored `store.json` from nix-wasm@27fdd56
 > so the interactive `/bin/sh` ash has busybox lineedit — tab completion,
 > arrow-key editing, history, reverse-search — which the prior store closure was
 > built without; see `vendor/linux-wasm/SOURCE.md` `<!-- store-sync -->`._
 > Earlier, 2026-06-18: the JS runtime engine extracted to nix-wasm's
 > `runtime/` package and vendored into pc at `vendor/linux-wasm/runtime/`; pc's
-> own `js/linux/` is now thin glue — `kernel-service.js` + `ctl-mount.js` only.
+> own `js/linux/` is now thin glue — `kernel-service.js` + `ctl-vsock.js` only.
 > The linux-wasm build moved to the separate
 > [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo; the in-tree
 > `build.sh` + `patches/` and the `linux-wasm-*` rebuild workflows were removed,
@@ -261,16 +265,21 @@ VFS inodes** so they're stable across rename.
 | `host-call.js` | `wasm_driver_9p_request(cid, …)` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest(frame, cid)` (blocking the task-worker), copies the reply back (grow-safe). `cid` is the per-mount id `trans_cb` assigns. |
 | `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. Registered as `boot.js`'s `nix` 9P export (`opts.nixStore`) and **verified e2e** (nix-wasm `runtime/node/smoke.mjs`: mount at `/nix`, run `cbhello` from its store path, concurrent with `/mnt/pc`). The `pc-init` boot-time `/nix` mount is the remaining polish; OPFS persistence is an N2.5 concern, once substitution writes store paths. |
 
-### Desktop bridge — `js/vfs/backends/ctl-device.js`
-A synthetic "device" VFS backend (Plan 9 control-file style): **read generates,
-write acts.** `installDefaults(seams)` wires `open`/`clipboard`/`notify` from
-injected desktop seams; `js/vfs/index.js` `readBlob()` delegates to
-`backend.fs.readBlob(sub)` so device reads compute fresh. The 9P server stays a
-pure bridge — side effects live in the node handler. **Wired into the live app**
-(Phase D): `js/linux/ctl-mount.js` (`withCtlDevice`) composes it onto the real
-`js/vfs` for the Linux 9P bridge (routing `/Ctl/*` to the device, surfacing it in
-the root listing), and the Linux app injects the desktop seams — `openApp`,
-`openEntry`, the `js/clipboard.js` mirror, and the `js/notify.js` toast.
+### Desktop bridge — `js/linux/ctl-vsock.js` (over AF_VSOCK)
+The `/Ctl` desktop-control bridge (launch app / clipboard / notify) rides
+**AF_VSOCK** — a standard host↔guest socket on the virtio-vsock device (nix-wasm
+#66) — as its **sole transport** (nix-wasm#60 Phase 2). `serveCtlVsock(device,
+seams)` listens on `CTL_PORT` (1024) and binds each guest connection to a tiny
+length-prefixed protocol (`<VERB> <len>\n` + payload; OPEN/NOTIFY/CLIPGET/CLIPSET)
+that runs the injected desktop seams — `openApp`, `openEntry`, the
+`js/clipboard.js` mirror, the `js/notify.js` toast. The guest drives it with the
+**`pcctl`** agent (built in nix-wasm, in the channel image): `pcctl open calc`,
+`pcctl clipget`, etc.
+
+> **Retired (nix-wasm#60 Phase 2):** the bespoke 9P `aname` `/Ctl` mount — the
+> synthetic `ctl-device.js` backend + `ctl-mount.js` (`withCtlDevice`) composite,
+> driven by `echo … > /mnt/pc/Ctl/open` — is gone, replaced by the vsock path
+> above (mirroring how `trans_cb` was retired only after virtio-9p booted).
 
 ### Boot + session — `js/linux/` (thin glue) and `vendor/linux-wasm/runtime/` (engine)
 
@@ -282,8 +291,8 @@ the root listing), and the Linux app injects the desktop seams — `openApp`,
 
 | File | Role |
 |---|---|
-| `js/linux/kernel-service.js` | Thin boot orchestrator for the pc app. Calls `bootNixSystem({ vfs, baseUrl })` from the vendored engine entry (`vendor/linux-wasm/runtime/index.js`), wrapping the VFS with `withCtlDevice` first. Holds the singleton kernel service + tray, publishes `openConsole()`. |
-| `js/linux/ctl-mount.js` | pc's `/Ctl` desktop-control device — composes the ctl-device backend onto the real `js/vfs` for the 9P bridge. Owned by pc (not by the engine). |
+| `js/linux/kernel-service.js` | Thin boot orchestrator for the pc app. Calls `bootNixSystem({ vfs, baseUrl, vsock })` from the vendored engine entry (`vendor/linux-wasm/runtime/index.js`); the `vsock.onReady` hook wires `serveCtlVsock` for the /Ctl bridge. Holds the singleton kernel service + tray, publishes `openConsole()`. |
+| `js/linux/ctl-vsock.js` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `pcctl`). Owned by pc (not by the engine). |
 
 The engine files (previously `js/linux/boot.js`, `js/linux/session.js`, and the
 whole `js/linux/ninep/` tree) now live in `vendor/linux-wasm/runtime/`:
@@ -459,12 +468,12 @@ once nix-wasm took over the build.)
 
 - **Headless `bun test`** covers the JS↔kernel contract: the 9P codec, the
   VFS-backed server, the ring + transport loop (incl. a real cross-thread futex
-  round-trip in a Worker), `host-call` marshalling, the `/Ctl` device + an
-  end-to-end run through the real 9P server. The engine's unit tests
-  (`ninep/*.test.js` etc.) now live in the nix-wasm repo's `runtime/` package;
-  pc keeps `js/linux/ctl-bridge.test.js` (the ctl-device↔9P-server bridge test)
-  and `js/linux/ctl-mount.test.js` + `js/vfs/backends/ctl-device.test.js`.
-  (Whole suite: 694 pass / 0 fail.)
+  round-trip in a Worker), `host-call` marshalling, and the `/Ctl` bridge protocol.
+  The engine's unit tests (`ninep/*.test.js` etc.) now live in the nix-wasm repo's
+  `runtime/` package; pc keeps `js/linux/ctl-vsock.test.js` (the /Ctl-over-vsock
+  framing + seam dispatch — guest→host→guest round-trip with a fake VsockConnection).
+  (The retired 9P `/Ctl` tests — `ctl-bridge.test.js`, `ctl-mount.test.js`,
+  `ctl-device.test.js` — were deleted with the device.)
 - **Booting the kernel needs a browser** — SMP bringup deadlocks under Bun but
   works in headless **Chromium** (pc's real target). The nix-wasm repo's
   `runtime/node/smoke.mjs` boots `vmlinux.wasm`, runs `ls`/`cat` against
@@ -498,9 +507,12 @@ once nix-wasm took over the build.)
   `wall` on console 0 asserts the broadcast lands on consoles 1 AND 2. (The
   message goes through a file — `wall /tmp/m` — because `echo … | wall` is a
   pipe-of-a-builtin, which the NOMMU fork wall forbids.)
-- **/Ctl verified** — `js/linux/ctl-mount.test.js` (6 tests) locks the composite
-  routing headless; in the live desktop, `echo calc > /mnt/pc/Ctl/open` opens Calc
-  and `echo … > /mnt/pc/Ctl/notify` pops a toast (PR #105 screenshots).
+- **/Ctl verified** — `js/linux/ctl-vsock.test.js` locks the framing + seam
+  dispatch headless; nix-wasm's `vsock-ctl-smoke.mjs` proves the guest→host→guest
+  round-trip end to end (guest `pcctl` → host listener). In the live desktop,
+  `pcctl open calc` opens Calc and `pcctl notify …` pops a toast. (The 9P-era
+  `echo calc > /mnt/pc/Ctl/open` ergonomics + PR #105 screenshots are historical,
+  pre-vsock-migration.)
 - **The committed artifacts are real builds** — the single-console kernel
   (2026-06-09), the **multi-console rebuild** (2026-06-10: 8 hvc lines +
   devtmpfs, PR #105), and the **utmp userspace rebuild** (2026-06-11:
@@ -608,9 +620,9 @@ the toolchain.
 
 ### Polish & smaller follow-ups
 **Done** (all verified headless):
-- [x] **Clipboard end-to-end** — `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard
-  and `echo > /Ctl/clipboard` sets it, both via the real `js/clipboard.js`
-  `getClipboardText` mirror (nix-wasm `runtime/`). The mirror reflects
+- [x] **Clipboard end-to-end** — `pcctl clipget` reads pc's clipboard and
+  `pcctl clipset <text>` sets it, both via the real `js/clipboard.js`
+  `getClipboardText` mirror. The mirror reflects
   pc-side copies (`copyText` + selection), **not** arbitrary OS-clipboard content
   (browsers can't read it synchronously) — that bound is by design.
 - [x] **Console reuse reset** — closing a window sends Ctrl-D to the freed console
@@ -621,7 +633,7 @@ the toolchain.
   opening a dead window (`hasFreeConsole()` gate).
 - [x] **Shut Down / survives-close test** — `scripts/linux-demo/survives-close.mjs`
   (pc app-level Playwright harness): close → kernel stays (tray) → relaunch resumes → Shut Down tears down.
-- [x] **`/Ctl/open` path mapping** — strips a `/mnt/pc` prefix (so the in-guest path
+- [x] **`pcctl open` path mapping** — strips a `/mnt/pc` prefix (so the in-guest path
   works) and notifies on a missing target instead of silently no-op'ing.
 
 Deferred:
@@ -743,7 +755,7 @@ The `docs/linux.md §N` references scattered through the code resolve to:
 | Legacy § | Here |
 |---|---|
 | §9 / §9.2 / §9.3 | Architecture — the request path; JS 9P stack; the kernel patch |
-| §10 | Desktop bridge (`/Ctl` control files) |
+| §10 | Desktop bridge (`/Ctl` over AF_VSOCK; `pcctl` agent) |
 | §11 / §11.6 | Remaining work → Phase E (Nix ladder; prebuilt cache) |
 | §13 / §13.1 | The app; Remaining work → app lifecycle |
 | §16 | Status at a glance (phasing) |

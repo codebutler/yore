@@ -2036,15 +2036,9 @@
       "label": "Linux runtime",
       "modules": [
         {
-          "path": "js/linux/ctl-mount.js",
-          "title": "ctl-mount",
-          "blurb": "compose the /Ctl device backend onto a base VFS for the Linux 9P bridge (ticket #74 §10).",
-          "exports": ["withCtlDevice"]
-        },
-        {
           "path": "js/linux/ctl-vsock.js",
           "title": "ctl-vsock",
-          "blurb": "the /Ctl desktop-control bridge over AF_VSOCK (nix-wasm#10 option 3, #66).",
+          "blurb": "the /Ctl desktop-control bridge over AF_VSOCK (nix-wasm#10 option 3, #66, nix-wasm#60 Phase 2).",
           "exports": ["CTL_PORT", "handleCtlConnection", "serveCtlVsock"]
         },
         {
@@ -2263,12 +2257,6 @@
       "id": "js/vfs/backends",
       "label": "js/vfs/backends",
       "modules": [
-        {
-          "path": "js/vfs/backends/ctl-device.js",
-          "title": "ctl-device",
-          "blurb": "a synthetic \"device\" VFS backend (docs/linux.md §10).",
-          "exports": ["createCtlDevice"]
-        },
         {
           "path": "js/vfs/backends/iso-fs.js",
           "title": "iso-fs",

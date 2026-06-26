@@ -25,8 +25,9 @@ const TRAY_ID = "linux";
 
 export function create() {
   // /Ctl desktop-control seams (ticket #74 §10): read generates, write acts.
-  // `echo calc > /mnt/pc/Ctl/open` launches an app, `cat /mnt/pc/Ctl/clipboard`
-  // reads pc's clipboard, `echo hi > /mnt/pc/Ctl/notify` posts a toast.
+  // The guest drives these over AF_VSOCK via the `pcctl` agent: `pcctl open calc`
+  // launches an app, `pcctl clipget` reads pc's clipboard, `pcctl notify hi`
+  // posts a toast (see js/linux/ctl-vsock.js).
   const ctl = {
     openApp: (id) => openApp(id),
     openPath: async (p) => {

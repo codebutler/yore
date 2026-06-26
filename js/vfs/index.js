@@ -698,8 +698,8 @@ async function tryHandleRead(handle) {
 // stores them. Throws ENOENT if the path doesn't resolve.
 //
 // A backend may own byte materialization by implementing `fs.readBlob(sub)` —
-// used by *device* backends (js/vfs/backends/ctl-device.js) where "read"
-// computes a value fresh rather than returning stored bytes. The default path
+// used by synthetic *device* backends where "read" computes a value fresh
+// rather than returning stored bytes. The default path
 // below (record → blob/file/body) is unchanged for storage backends, none of
 // which implement fs.readBlob.
 export async function readBlob(path) {

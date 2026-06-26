@@ -9,6 +9,7 @@ import {
   parseHashtags,
   sanitizeProfile,
   PROFILE_LIMITS,
+  matchesQuery,
 } from "./protocol.js";
 
 // Generate a throwaway Ed25519 keypair + its raw-hex public key.
@@ -196,6 +197,29 @@ test("sanitizeProfile passes a well-formed avatar ref and rejects a malformed on
   });
   expect(sanitizeProfile({ avatar: { hash: "short", mime: "image/png" } }).avatar).toBeUndefined();
   expect(sanitizeProfile({ avatar: { hash } }).avatar).toBeUndefined();
+});
+
+test("matchesQuery does case-insensitive text substring on top-level posts", () => {
+  const post = { kind: "post", text: "Weaving Algebraic Patterns" };
+  expect(matchesQuery(post, "algebraic")).toBe(true);
+  expect(matchesQuery(post, "ALGEBRAIC")).toBe(true);
+  expect(matchesQuery(post, "loom")).toBe(false);
+  expect(matchesQuery(post, "  ")).toBe(false);
+});
+
+test("matchesQuery matches #hashtags exactly, not as substrings", () => {
+  const post = { kind: "post", text: "shipping #golang today" };
+  expect(matchesQuery(post, "#golang")).toBe(true);
+  expect(matchesQuery(post, "#GoLang")).toBe(true);
+  expect(matchesQuery(post, "#go")).toBe(false); // not a prefix/substring of a tag
+  expect(matchesQuery(post, "#")).toBe(false);
+});
+
+test("matchesQuery ignores replies and non-post kinds", () => {
+  expect(matchesQuery({ kind: "post", text: "hi", replyTo: "x" }, "hi")).toBe(false);
+  expect(matchesQuery({ kind: "repost", text: "hi", target: "x" }, "hi")).toBe(false);
+  expect(matchesQuery({ kind: "like", target: "x" }, "hi")).toBe(false);
+  expect(matchesQuery(null, "hi")).toBe(false);
 });
 
 test("a profile event signs and verifies; tampering breaks it", async () => {

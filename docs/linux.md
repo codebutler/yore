@@ -8,7 +8,22 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-26 (**console → stock virtio-console, 8 single-port
+> **Last updated:** 2026-06-26 (**terminal resize wired**, nix-wasm#83 follow-up —
+> the guest tty now honours window-size changes). A single-port virtio-console has
+> no control vq, so resize rides the stock driver's `VIRTIO_CONSOLE_F_SIZE` config
+> space + a **config-change interrupt** the `virtio_wasm` transport gained: a second
+> per-console irq (`VW_CONSOLE_CONFIG_IRQ_BASE + idx`, 24..31) that the host raises
+> on a winsize change → kernel `virtio_config_changed()` → `hvc_resize()` → SIGWINCH.
+> The host console device (`vendor/linux-wasm/runtime/virtio/console-device.js`) now
+> offers `F_SIZE` and serves cols/rows (crossing the worker/main inversion via a
+> per-device word in the shared-queues SAB). Re-vendored the engine from
+> nix-wasm@7270130, **`ENGINE_ABI` 6→7**. pc itself is **unchanged**: the resize path
+> (Terminal xterm FitAddon → `session.resize` → `console(vtermno).resize()` →
+> `console_resize`) was already wired — it was simply hitting the host-side no-op,
+> which now propagates. ⚠️ **Gated (same ABI rule):** deploy this engine to pc, THEN
+> republish the `master` linux channel at minEngine 7; channel-first would break
+> already-loaded ABI-6 engines (they'd correctly show "reload pc").
+> _Earlier, 2026-06-26: **console → stock virtio-console, 8 single-port
 > devices**, nix-wasm#83 — the bespoke `hvc_wasm` console backend is **retired**;
 > the guest's consoles (hvc0..hvc7) now ride the stock mainline virtio-console
 > driver via **8 single-port** host devices
@@ -26,7 +41,7 @@
 > config-change interrupt the wasm transport lacks, so `console(vtermno).resize()`
 > is a host-side no-op for now. ⚠️ **Gated:** must NOT republish the `master` linux
 > channel (minEngine 6) until this engine is deployed to pc, else pc correctly shows
-> "reload pc" (same ABI-ordering rule as the vsock + 9p migrations).
+> "reload pc" (same ABI-ordering rule as the vsock + 9p migrations)._
 > _Earlier, 2026-06-26: **/Ctl → vsock migration complete** (nix-wasm#60 Phase 2) —
 > the bespoke 9P `aname` `/Ctl` mount is **retired**; the desktop-control bridge now
 > rides **AF_VSOCK** exclusively (`js/linux/ctl-vsock.js`), with the guest driving it
@@ -325,7 +340,7 @@ whole `js/linux/ninep/` tree) now live in `vendor/linux-wasm/runtime/`:
 |---|---|
 | `vendor/linux-wasm/runtime/index.js` | Engine entry — exports `bootNixSystem({ vfs, baseUrl })`. |
 | `vendor/linux-wasm/runtime/boot.js` | `bootLinux({ vfs, onData })` — compiles `vmlinux.wasm`, loads the initramfs, creates the ring, runs the 9P server on this thread, and spawns the kernel host with the ring wired in. Returns `{ write, onData (via opts), kill }`. |
-| `vendor/linux-wasm/runtime/session.js` | `makeConsoleSession(con, { onKill })` — adapts one `boot.js` console to the V1 `TerminalSession` seam (`{ write, onData, resize, kill, hangup }`). `kill()` detaches every `onData` subscription **before** running `onKill`. `hangup(text?)` is the server-side close. `resize()` propagates TIOCSWINSZ via `__hvc_resize`. |
+| `vendor/linux-wasm/runtime/session.js` | `makeConsoleSession(con, { onKill })` — adapts one `boot.js` console to the V1 `TerminalSession` seam (`{ write, onData, resize, kill, hangup }`). `kill()` detaches every `onData` subscription **before** running `onKill`. `hangup(text?)` is the server-side close. `resize()` propagates the winsize to the guest tty via the virtio-console `VIRTIO_CONSOLE_F_SIZE` config-change interrupt (nix-wasm#83 follow-up; `__hvc_resize` was retired with `hvc_wasm`). |
 
 ### The app — `js/apps/linux/`
 `manifest.js` registers **Linux** (`px-terminal`, category `tool`). `index.js`

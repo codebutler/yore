@@ -2008,6 +2008,12 @@
           "exports": ["withCtlDevice"]
         },
         {
+          "path": "js/linux/ctl-vsock.js",
+          "title": "ctl-vsock",
+          "blurb": "the /Ctl desktop-control bridge over AF_VSOCK (nix-wasm#10 option 3, #66).",
+          "exports": ["CTL_PORT", "handleCtlConnection", "serveCtlVsock"]
+        },
+        {
           "path": "js/linux/kernel-service.js",
           "title": "kernel-service",
           "blurb": "the singleton linux-wasm kernel behind the Linux app (ticket #74, docs/linux.md §13.1).",

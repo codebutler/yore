@@ -29,6 +29,7 @@ import { appWindows } from "../../app-registry.js";
 import { loadTemplate } from "../../template-loader.js";
 import { wireSplitter } from "../../splitter.js";
 import { tooltip } from "../../tooltip.js";
+import { isMobile } from "../../mobile.js";
 import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.js";
 import { escapeHtml, wrapPageDoc, isHtmlPath } from "../../markdown.js";
 import {
@@ -119,10 +120,12 @@ function wireUpInstance(win, root) {
   let activeValue = null; // sidebar selection: <pubkey>
   let sidebarVisible = (() => {
     try {
-      return localStorage.getItem(SIDEBAR_SHOWN_KEY) !== "0";
-    } catch {
-      return true;
-    }
+      const stored = localStorage.getItem(SIDEBAR_SHOWN_KEY);
+      if (stored !== null) return stored !== "0";
+    } catch {}
+    // No stored preference: shown on desktop, hidden on mobile. The 168px
+    // rail crowds out the address bar on a phone; the toggle reveals it.
+    return !isMobile();
   })();
 
   function setLoading(isLoading) {

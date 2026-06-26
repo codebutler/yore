@@ -16,6 +16,12 @@
   background: var(--bg-window);
   box-sizing: border-box;
 }
+/* Mobile: drop the desktop min-width so the transport/seek chrome fits the
+   viewport. The ASCII frame is intrinsically wide (fixed column count) and
+   stays centered+clipped in the overflow-hidden stage. */
+:host([mobile]) .flick-body {
+  min-width: 0;
+}
 
 .flick-stage {
   background: #000;

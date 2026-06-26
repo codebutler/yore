@@ -20,6 +20,11 @@
     background: var(--bg-window);
     box-sizing: border-box;
   }
+  /* Mobile windows are fullscreen, so the desktop shrink-to-fit min-width
+     only clips the chrome off the right edge. Let the body fit the viewport. */
+  :host([mobile]) .cam-body {
+    min-width: 0;
+  }
 
   /* Cam-specific toolbar accents — chrome color overrides on top of
      the shared cb-toolbar / cb-toolbar-btn baseline. */

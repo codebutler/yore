@@ -15,12 +15,15 @@
 //             the operator's blocklist does NOT censor it (signatures
 //             already prevent forgery).
 //   `rmedia`— relay-cached media blobs keyed by content hash (capped).
+//   `profiles`— the latest signed "profile" metadata event per author, keyed
+//             by author pubkey (latest-wins by ts). Drives avatars/bio/links;
+//             survives reload so a profile renders instantly offline.
 //   `meta`  — small key/value flags (notifications watermark, relay toggle).
 // Independent of the net-web DB; nothing shared.
 
 const DB_NAME = "cb-chirp";
-const DB_VERSION = 4;
-const STORES = ["mine", "seen", "media", "meta", "relay", "rmedia"];
+const DB_VERSION = 5;
+const STORES = ["mine", "seen", "media", "meta", "relay", "rmedia", "profiles"];
 
 export const SEEN_CAP = 1000;
 // A relay aggregates everyone's events, so its caps are larger than the
@@ -187,6 +190,27 @@ export async function putRelayMedia(hash, rec) {
 
 export async function getRelayMedia(hash) {
   return (await tx("rmedia", "readonly", (os) => os.get(hash))) || null;
+}
+
+// --- Profiles ---------------------------------------------------------------
+// Persist a verified "profile" event as the author's current metadata, but
+// only if it's newer than what we already hold (latest-wins by ts — an old
+// profile arriving late on backfill must not clobber a fresher one). Returns
+// true if it was stored. Keyed by author pubkey so there's one row per author.
+export async function putProfile(event) {
+  if (!event || typeof event.author !== "string") return false;
+  const existing = await tx("profiles", "readonly", (os) => os.get(event.author));
+  if (existing && typeof existing.ts === "number" && existing.ts >= event.ts) return false;
+  await tx("profiles", "readwrite", (os) => os.put(event, event.author));
+  return true;
+}
+
+export async function getProfile(pubkey) {
+  return (await tx("profiles", "readonly", (os) => os.get(pubkey))) || null;
+}
+
+export async function getAllProfiles() {
+  return await allValues("profiles");
 }
 
 // Relay mode toggle, persisted so a relay resumes serving after reload.

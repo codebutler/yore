@@ -936,8 +936,8 @@ html[data-taskbar-edge="right"] cb-show-desktop {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 2px;
-    width: 22px;
-    height: 22px;
+    width: 16px;
+    height: 16px;
 }
 .cb-pager-cell {
     margin: 0;

@@ -112,26 +112,29 @@ async function captureDesktopFace() {
   return face;
 }
 
-// Signed quarter turns from `current` to `target` around the ring. The cube
-// always spins the SAME way (forward / increasing index, wrapping last→first)
-// so navigation never reverses direction — only an explicit "previous" gesture
-// (dir = −1) turns the other way. Forward 0→3 is +3 (through 1,2); wrapping
-// 3→0 is +1.
-function ringSteps(target, dir) {
-  const fwd = (((target - current) % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS; // 1..N-1
-  return dir === -1 ? fwd - NUM_DESKTOPS : fwd;
+// Signed quarter turns from `current` to `target` — the SHORTEST way around
+// the ring, so the cube spins whichever direction reaches the target fastest
+// (3→0 is +1 forward, 0→3 is −1 backward). A diametric tie (0↔2 on a 4-ring)
+// resolves forward.
+function ringSteps(target) {
+  let s = target - current;
+  const half = NUM_DESKTOPS / 2;
+  while (s > half) s -= NUM_DESKTOPS;
+  while (s < -half) s += NUM_DESKTOPS;
+  if (s === -half) s += NUM_DESKTOPS; // tie → forward
+  return s;
 }
 
 // Switch to desktop `target`. Plays the cube when supported + idle. When the
 // target is more than one step away, the cube rotates THROUGH the desktops in
-// between (each rendered on its own face as it passes). `dir` forces the
-// rotation direction (−1 = previous); omitted means spin forward.
-export async function switchToDesktop(target, dir) {
+// between (each rendered on its own face as it passes), taking the shortest
+// path around the ring.
+export async function switchToDesktop(target) {
   if (animating) return;
   target = ((target % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
   if (target === current) return;
   stampUnassigned();
-  const steps = ringSteps(target, dir);
+  const steps = ringSteps(target);
   const sign = steps > 0 ? 1 : -1;
 
   if (!isSupported()) {
@@ -175,10 +178,10 @@ export async function switchToDesktop(target, dir) {
 }
 
 export function nextDesktop() {
-  switchToDesktop(current + 1); // forward
+  switchToDesktop(current + 1);
 }
 export function prevDesktop() {
-  switchToDesktop(current - 1, -1); // explicit backward
+  switchToDesktop(current - 1);
 }
 
 // ── Taskbar pager ────────────────────────────────────────────────────

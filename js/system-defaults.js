@@ -35,7 +35,7 @@ const SITE_SEED_VERSION = 3;
 const SITE_SEED_VERSION_KEY = "cb.site-seed-version";
 const STARTUP_SEED_VERSION = 4;
 const STARTUP_SEED_VERSION_KEY = "cb.startup-seed-version";
-const STICKIES_SEED_VERSION = 2;
+const STICKIES_SEED_VERSION = 3;
 const STICKIES_SEED_VERSION_KEY = "cb.stickies-seed-version";
 const MUSIC_SEED_VERSION = 2;
 const MUSIC_SEED_VERSION_KEY = "cb.music-seed-version";
@@ -197,15 +197,18 @@ async function seedStickies() {
       creator: "stickies",
       body: `welcome to pc.
 
-poke around. start menu's
-down there ↓
+make yourself at home.
+the start menu's down
+there ↓
 
-vibe-coded with claude code
-by @codebutler`,
+double-click around to
+explore.
+
+— @codebutler`,
       x: 80,
       y: 80,
       w: 260,
-      h: 220,
+      h: 280,
     });
   } catch (err) {
     console.warn("[system-defaults] stickies seed failed:", err);

@@ -103,6 +103,8 @@ jobs:
           bun scripts/omnia/fetch-nation-maps.mjs
           bun scripts/omnia/ingest-factbook.mjs
           bun scripts/omnia/ingest-gray.mjs
+          bun scripts/omnia/ingest-cookbook.mjs    # Boston Cooking-School Cook Book (1896)
+          bun scripts/omnia/ingest-chronicle.mjs   # Hone's Every-Day Book (1826)
 
       - name: Install xorriso (the ISO builder shells out to it)
         run: sudo apt-get update && sudo apt-get install -y xorriso

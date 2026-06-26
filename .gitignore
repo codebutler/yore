@@ -54,6 +54,8 @@ data/omnia/thesaurus/
 data/omnia/quotations/
 data/omnia/nations/
 data/omnia/anatomy/
+data/omnia/cookbook/
+data/omnia/chronicle/
 
 # Omnia: World Nations media fetched at build time (#291) — flag SVGs (flagcdn)
 # and locator-map GIFs (Wayback). Derived content, rebuilt by the workflow and

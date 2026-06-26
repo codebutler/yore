@@ -322,28 +322,54 @@ function placeDocked(child, parent) {
     }
     child.style.left = (side === "left" ? pL - c.w : pL + p.w) + "px";
   }
-  markEdgeCoverage(child, parent, side);
 }
 
 // The shared-edge border is hidden (CSS, keyed off data-edge-covered) only
-// when the PARENT fully spans the child's docked edge — otherwise the
-// uncovered stretch would have no border at all and the window reads as
-// open on that side. Equal-width column stacks are fully covered; a child
-// that keeps its own (wider, or cross-aligned) size may not be, so it
-// keeps its full box instead of losing part of an edge.
-function markEdgeCoverage(child, parent, side) {
-  const pL = parseFloat(parent.style.left) || 0;
-  const pT = parseFloat(parent.style.top) || 0;
+// when a neighbour window's facing border fully spans the child's docked
+// edge — otherwise the uncovered stretch would have no border at all and
+// the window reads as open on that side. Coverage is a UNION over all
+// cluster members, not just the dock parent: a tall right-docked Playlist
+// has its left edge covered by the Amp + Viz column stacked together, even
+// though neither alone spans it. A child wider than its parent (the
+// horizontally-resized Sequencer) is only partly covered, so it keeps its
+// full box. Run as a second pass once every member has been placed.
+function markEdgeCoverage(child, members) {
+  const side = child.dataset.dockSide || "bottom";
   const cL = parseFloat(child.style.left) || 0;
   const cT = parseFloat(child.style.top) || 0;
-  const p = dockSize(parent);
   const c = dockSize(child);
-  const EPS = 1;
-  const covered =
-    side === "top" || side === "bottom"
-      ? cL >= pL - EPS && cL + c.w <= pL + p.w + EPS
-      : cT >= pT - EPS && cT + c.h <= pT + p.h + EPS;
-  if (covered) child.dataset.edgeCovered = "1";
+  const EPS = 2;
+  // The shared edge is a line segment; `edge` is its perpendicular
+  // coordinate, [segStart, segEnd] its extent. A neighbour covers part of
+  // it when its facing border sits on `edge` and its span overlaps.
+  const horiz = side === "top" || side === "bottom";
+  const segStart = horiz ? cL : cT;
+  const segEnd = horiz ? cL + c.w : cT + c.h;
+  const edge =
+    side === "bottom" ? cT : side === "top" ? cT + c.h : side === "right" ? cL : cL + c.w;
+  const intervals = [];
+  for (const n of members) {
+    if (n === child || n.classList.contains("minimized")) continue;
+    const nL = parseFloat(n.style.left) || 0;
+    const nT = parseFloat(n.style.top) || 0;
+    const ns = dockSize(n);
+    // Facing border of the neighbour + its span along the edge axis.
+    const nEdge =
+      side === "bottom" ? nT + ns.h : side === "top" ? nT : side === "right" ? nL + ns.w : nL;
+    const a = horiz ? nL : nT;
+    const b = horiz ? nL + ns.w : nT + ns.h;
+    if (Math.abs(nEdge - edge) > EPS) continue;
+    const s = Math.max(segStart, a);
+    const e = Math.min(segEnd, b);
+    if (e > s) intervals.push([s, e]);
+  }
+  intervals.sort((x, y) => x[0] - y[0]);
+  let cursor = segStart;
+  for (const [s, e] of intervals) {
+    if (s > cursor + EPS) break; // gap before this interval — edge not fully covered
+    if (e > cursor) cursor = e;
+  }
+  if (cursor >= segEnd - EPS) child.dataset.edgeCovered = "1";
   else delete child.dataset.edgeCovered;
 }
 
@@ -371,6 +397,13 @@ function reflowCluster(groupName) {
       placed.add(m);
       queue.push(m);
     }
+  }
+  // Second pass: now that every member sits at its final position, decide
+  // which shared edges are fully covered by a neighbour (so the border can
+  // collapse) vs. left exposed (so it must stay drawn).
+  for (const m of members) {
+    if (m === lead) continue;
+    markEdgeCoverage(m, members);
   }
 }
 

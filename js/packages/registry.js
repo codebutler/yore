@@ -46,11 +46,13 @@ const PACKAGES = {
     // CHANNEL package (issue #297): the live version + digest come from
     // packages/omnia/latest.json on R2; the fields below are only the seed /
     // offline fallback. The "Rebuild Omnia disc" workflow publishes latest.json
-    // instead of committing digests back here.
+    // instead of committing digests back here. The seed below MUST match the
+    // object currently at the seed url (1.iso) — keep it in sync if 1.iso is
+    // ever republished. Current 1.iso = the gzipped v1 disc (#297).
     channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/omnia/1.iso",
-    bytes: 273141760,
-    sha256: "2bd5085f7fbffba41eb67a71f2b091c1313381762d12fa54ff10658f0528d4a3",
+    bytes: 103612416,
+    sha256: "ba59672e9cc4181dcb867ddb1f4b53a01217af9acf9a5c5d0ac879e2e7336b01",
     version: 1,
     volumeName: "Omnia Reference",
   },

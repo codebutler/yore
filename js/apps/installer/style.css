@@ -9,6 +9,11 @@
   min-width: 400px;
   background: var(--bg-window);
 }
+/* Mobile windows are fullscreen; the desktop min-width only clips the
+   wizard banner off the right edge. Let it fit the viewport. */
+:host([mobile]) .setup {
+  min-width: 0;
+}
 
 .nsis-pages {
   flex: 1;

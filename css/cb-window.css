@@ -494,7 +494,15 @@ cb-toolbar {
      overflow-x: auto via their per-app stylesheet. */
     overflow: hidden;
 }
-html.mobile cb-toolbar {
+/* On mobile, toolbars wrap instead of clipping their overflow off the right
+   edge. App toolbars live inside the window's shadow root, where the light-DOM
+   `html.mobile` selector can't reach — so the `:host([mobile])` variant (this
+   sheet is adopted into every app root) is what actually applies in-app. The
+   `html.mobile` form is kept for any light-DOM/system toolbars. Without the
+   :host form, apps that don't hardcode their own flex-wrap (Slide, Viewer, …)
+   kept nowrap toolbars on mobile and clipped buttons off-screen. */
+html.mobile cb-toolbar,
+:host([mobile]) cb-toolbar {
     flex-wrap: wrap;
     row-gap: 6px;
 }

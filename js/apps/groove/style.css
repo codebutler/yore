@@ -20,6 +20,12 @@
     background: var(--bg-window);
     box-sizing: border-box;
   }
+  /* Mobile: the 16-step grid is wider than a phone. Drop the body min-width
+     so the body fits the viewport; the grid (overflow:auto) then scrolls
+     horizontally, keeping every step reachable instead of clipped. */
+  :host([mobile]) .groove-body {
+    min-width: 0;
+  }
 
   /* Groove-specific accents on top of the shared cb-toolbar baseline. */
   .groove-toolbar {

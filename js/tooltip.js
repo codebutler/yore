@@ -9,12 +9,26 @@
 //
 // Imported eagerly from index.js so the listeners are live before any
 // app windows mount.
+//
+// Tooltips are a pointer-HOVER affordance: there is no hover on a touch
+// device, and worse, a tap fires pointerover with no matching pointerout,
+// so a tooltip triggered during a touch interaction sticks open and
+// overlaps app content (toolbars, etc.). So they are suppressed entirely
+// on mobile/touch — see shouldShow().
+
+import { isMobile } from "./mobile.js";
 
 let tooltipEl = null;
 let tooltipShowTimer = 0;
 let currentTarget = null;
 const SHOW_DELAY_MS = 350;
 const GAP_PX = 6;
+
+// Tooltips are hover chrome — only meaningful with a fine (mouse) pointer.
+// On touch/mobile they never show (and would otherwise get stuck open).
+function shouldShow() {
+  return !isMobile();
+}
 
 function ensureEl() {
   if (tooltipEl) return tooltipEl;
@@ -93,6 +107,7 @@ export function tooltip(el, text) {
   if (el.__cbTooltipWired) return el.__cbTooltipDispose;
   el.__cbTooltipWired = true;
   const onEnter = () => {
+    if (!shouldShow()) return;
     if (el.__cbTooltip == null) return;
     hideNow();
     currentTarget = el;
@@ -123,6 +138,7 @@ export function installTooltipManager() {
   if (installed) return;
   installed = true;
   document.addEventListener("pointerover", (e) => {
+    if (!shouldShow()) return;
     const tgt = /** @type {HTMLElement | null} */ (e.target);
     const t = tgt && tgt.closest ? tgt.closest("[data-tooltip]") : null;
     if (!t) return;

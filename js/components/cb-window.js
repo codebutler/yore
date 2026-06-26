@@ -373,6 +373,56 @@ function markEdgeCoverage(child, members) {
   else delete child.dataset.edgeCovered;
 }
 
+// A left/right-docked panel that opts in via `dock-fit-height` pins its
+// BOTTOM to the bottom of the adjacent column — its dock parent plus the
+// parent's bottom-dock chain — so collapsing or resizing a column member
+// resizes the panel in lockstep (Amp's Playlist tracks the Amp+Viz column).
+// The walk stops at the first chain member that UNDERLAPS the panel (extends
+// past the panel's near edge, e.g. the wider Sequencer that sits below the
+// column), leaving the panel's bottom above it. Hidden members end the
+// column too. Mirrors how a start-aligned bottom dock inherits its parent's
+// width — the cross-axis equivalent for a side dock.
+// The ordered column a dock-fit-height panel's bottom tracks: its dock
+// parent plus the parent's contiguous bottom-dock chain, stopping above the
+// first member that UNDERLAPS the panel (crosses its near edge, like the
+// wider Sequencer) or is hidden. Empty when the child doesn't opt in or
+// isn't side-docked.
+function columnMembersFor(child, members) {
+  if (child.getAttribute("dock-fit-height") == null) return [];
+  const side = child.dataset.dockSide;
+  if (side !== "left" && side !== "right") return [];
+  const parent = members.find((m) => dockTitle(m) === child.dataset.dockTo);
+  if (!parent) return [];
+  const cL = parseFloat(child.style.left) || 0;
+  // `boundary` is the panel's near edge (left of a right-dock, right of a
+  // left-dock); a chain member underlaps when it crosses it toward the panel.
+  const boundary = side === "right" ? cL : cL + dockSize(child).w;
+  const col = [parent];
+  let node = parent;
+  for (;;) {
+    const next = members.find(
+      (m) => m.dataset.dockSide === "bottom" && m.dataset.dockTo === dockTitle(node),
+    );
+    if (!next || next.classList.contains("minimized") || next.dataset.closed) break;
+    const nL = parseFloat(next.style.left) || 0;
+    const nR = nL + dockSize(next).w;
+    const underlaps = side === "right" ? nR > boundary + 2 : nL < boundary - 2;
+    if (underlaps) break;
+    col.push(next);
+    node = next;
+  }
+  return col;
+}
+
+function fitColumnHeight(child, members) {
+  const col = columnMembersFor(child, members);
+  if (!col.length) return;
+  const last = col[col.length - 1];
+  const bottom = (parseFloat(last.style.top) || 0) + dockSize(last).h;
+  const cT = parseFloat(child.style.top) || 0;
+  child.style.height = Math.max(0, Math.round(bottom - cT)) + "px";
+}
+
 // BFS the dock tree from the lead and re-place every member relative
 // to its parent. Detached members (currently being dragged) are skipped
 // so the in-flight subtree doesn't get yanked underneath the pointer.
@@ -403,6 +453,9 @@ function reflowCluster(groupName) {
   // collapse) vs. left exposed (so it must stay drawn).
   for (const m of members) {
     if (m === lead) continue;
+    // Pin column-tracking panels before measuring coverage, so the edge
+    // coverage uses the panel's final (column-matched) height.
+    fitColumnHeight(m, members);
     markEdgeCoverage(m, members);
   }
 }
@@ -1058,8 +1111,31 @@ class CbWindow extends HTMLElement {
         m.style.top = top0 + dy + "px";
       });
     };
+    // Side-docked panels whose height tracks THIS window's column (e.g. the
+    // Playlist pinned to the Amp+Viz column) shrink/grow with the same delta,
+    // animated alongside the member shift, so their bottom stays glued to the
+    // column bottom that's moving. Only panels whose column actually contains
+    // this window are affected.
+    const groupMembers = group
+      ? /** @type {HTMLElement[]} */ ([
+          ...document.querySelectorAll(`cb-window[group="${group}"]:not([data-detached])`),
+        ])
+      : [];
+    const colPanels = groupMembers.filter(
+      (m) => m !== this && columnMembersFor(m, groupMembers).includes(this),
+    );
+    const shiftPanelHeights = (dy) => {
+      colPanels.forEach((m) => {
+        const h0 = parseFloat(m.style.height) || m.offsetHeight;
+        m.style.transition = "height 0.15s ease";
+        m.style.height = Math.max(0, h0 + dy) + "px";
+      });
+    };
     const clearMemberTransition = () => {
       below.forEach((m) => {
+        m.style.transition = "";
+      });
+      colPanels.forEach((m) => {
         m.style.transition = "";
       });
     };
@@ -1090,6 +1166,7 @@ class CbWindow extends HTMLElement {
       void body.offsetHeight;
       body.style.height = target + "px";
       shiftMembers(target);
+      shiftPanelHeights(target);
       if (hadHeight) {
         this.style.transition = "height 0.15s ease";
         this.style.height = (stored || collapsedH + target) + "px";
@@ -1115,6 +1192,7 @@ class CbWindow extends HTMLElement {
       this.classList.add("collapsed");
       body.style.height = "0px";
       shiftMembers(-delta);
+      shiftPanelHeights(-delta);
       if (hadHeight) {
         this.dataset.collapsedFromHeight = fullOuterH + "";
         this.style.transition = "height 0.15s ease";

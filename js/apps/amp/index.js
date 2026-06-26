@@ -1363,7 +1363,11 @@ export async function mountPlayerWindows() {
       minId: "dock-playlist",
       minimized: true,
       startClosed: true,
-      resizeY: true,
+      // Height is derived: dock-fit-height (set in setup) pins the Playlist's
+      // bottom to the bottom of the Amp+Viz column, so collapsing/resizing a
+      // column member resizes it. With the height column-driven there's
+      // nothing left to hand-resize (width is fixed), so no resize handle.
+      noResize: true,
       noMaximize: true,
       group: "amp",
       width: PLAYLIST_W,
@@ -1375,6 +1379,7 @@ export async function mountPlayerWindows() {
       body: () => loadTemplate("js/apps/amp/template.html", "tpl-amp-playlist"),
       setup: (win, root) => {
         roots.playlist = root;
+        win.setAttribute("dock-fit-height", "column");
       },
     }),
     mountWindow({

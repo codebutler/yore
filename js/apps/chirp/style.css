@@ -11,7 +11,7 @@
 .chirp-post {
   padding: 8px; border-bottom: 1px solid rgb(var(--c-fg) / 0.1); cursor: var(--cursor-default);
 }
-.chirp-post-head { display: flex; gap: 6px; align-items: baseline; }
+.chirp-post-head { display: flex; gap: 6px; align-items: center; }
 .chirp-post-name { font-weight: bold; }
 .chirp-post-handle { opacity: 0.55; }
 .chirp-post-time { opacity: 0.55; margin-left: auto; }
@@ -19,8 +19,47 @@
 .chirp-post-btn:disabled { opacity: 0.5; cursor: var(--cursor-not-allowed); }
 :host([mobile]) .chirp-composer { padding: 6px; }
 .chirp-profile { padding: 10px; border-bottom: 1px solid rgb(var(--c-fg) / 0.15); }
+.chirp-profile-top { display: flex; gap: 12px; align-items: center; }
+.chirp-profile-id { min-width: 0; }
 .chirp-profile-name { font-weight: bold; font-size: 1.2em; }
-.chirp-profile-handle { opacity: 0.55; margin-bottom: 6px; }
+.chirp-profile-handle { opacity: 0.55; }
+.chirp-profile-bio { margin-top: 8px; white-space: pre-wrap; word-break: break-word; }
+.chirp-profile-links { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 8px; }
+.chirp-profile-link {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  background: none; border: none; padding: 1px 0; cursor: var(--cursor-pointer);
+  color: rgb(var(--c-accent) / 1);
+}
+.chirp-profile-link:hover { text-decoration: underline; }
+.chirp-profile-link .px-icon { width: 14px; height: 14px; flex: 0 0 auto; }
+.chirp-profile-link span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chirp-profile-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.chirp-profile-actions button { margin-left: 0; }
+.chirp-edit-profile-btn { cursor: var(--cursor-pointer); }
+
+/* Avatars — round identicon/photo, used in feed heads, quote cards, and the
+   profile header. object-fit keeps non-square uploads from distorting. */
+.chirp-avatar {
+  border-radius: 50%; flex: 0 0 auto; object-fit: cover;
+  background: rgb(var(--c-fg) / 0.08);
+}
+.chirp-avatar-post { width: 36px; height: 36px; }
+.chirp-avatar-large { width: 64px; height: 64px; }
+
+/* Edit Profile dialog body */
+.chirp-edit-form { display: flex; flex-direction: column; gap: 10px; min-width: 280px; }
+.chirp-edit-field { display: flex; flex-direction: column; gap: 4px; }
+.chirp-edit-label { opacity: 0.7; }
+.chirp-edit-form input[type="text"],
+.chirp-edit-form textarea {
+  width: 100%; box-sizing: border-box; padding: 4px 6px;
+  background: var(--bg-input); color: rgb(var(--c-fg) / 1);
+  border: 1px solid rgb(var(--c-fg) / 0.25);
+}
+.chirp-edit-form textarea { resize: vertical; }
+.chirp-edit-avatar-row { display: flex; align-items: center; gap: 12px; }
+.chirp-edit-avatar-controls { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.chirp-edit-avatar-btn { cursor: var(--cursor-pointer); }
 .chirp-follow-btn { cursor: var(--cursor-pointer); }
 .chirp-actions { display: flex; gap: 16px; margin-top: 6px; }
 .chirp-action {

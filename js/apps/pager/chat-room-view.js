@@ -28,7 +28,7 @@ import {
   isOwnerOrOpOf,
 } from "./rooms.js";
 import { smileyize } from "./smileys.js";
-import { identiconImg } from "./identicon.js";
+import { identiconImg } from "../../identicon.js";
 import { wireComposer } from "./composer.js";
 import { openPopover, closePopover } from "./popover.js";
 import { renderMentions, containsMentionOf, getMentionContext, commitMention } from "./mentions.js";

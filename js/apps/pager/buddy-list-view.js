@@ -11,7 +11,7 @@ import { current as currentIdentity } from "../../identity.js";
 import { getRoster, getStatus, setStatus, TOPIC_PRESENCE_CHANGED } from "../../pager/presence.js";
 import { on as busOn } from "../../bus.js";
 import { activityProp } from "../../activity.js";
-import { identiconImg, identiconSvg } from "./identicon.js";
+import { identiconImg, identiconSvg } from "../../identicon.js";
 import { allBuddies, getBuddy, setBuddy, removeBuddy } from "./storage.js";
 import { CURATED_ROOMS } from "./curated-rooms.js";
 import { warningsFor } from "./storage.js";

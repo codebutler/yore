@@ -14,7 +14,15 @@
 
 import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
 import { loadOrCreate, current, bytesToHex } from "../identity.js";
-import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS, parseMentions } from "./protocol.js";
+import {
+  makeEvent,
+  verifyEvent,
+  ROOM,
+  APP_ID,
+  EVENT_KINDS,
+  parseMentions,
+  sanitizeProfile,
+} from "./protocol.js";
 import { now } from "../time.js";
 import {
   putSeen,
@@ -29,6 +37,8 @@ import {
   putRelayMedia,
   getRelayEnabled,
   setRelayEnabled,
+  putProfile,
+  getProfile,
 } from "./store.js";
 import { getBlocks, TOPIC_BLOCKS_CHANGED } from "./lists.js";
 import { on as busOn } from "../bus.js";
@@ -54,8 +64,11 @@ let started = false;
 let relayMode = false;
 /** @type {(() => void) | null} */
 let onRelayChange = null;
-/** @type {{ onEvent: ((e: object) => void) | null | undefined, onRoster: ((r: object[]) => void) | null | undefined }} */
-let handlers = { onEvent: null, onRoster: null };
+/** @type {{ onEvent: ((e: object) => void) | null | undefined, onRoster: ((r: object[]) => void) | null | undefined, onProfile: ((e: object) => void) | null | undefined }} */
+let handlers = { onEvent: null, onRoster: null, onProfile: null };
+// My own latest signed profile event, rebroadcast to peers as they join so a
+// newcomer learns my avatar/bio without waiting for me to edit it again.
+let myProfileEvent = null;
 const roster = new Map(); // peerId -> { peerId, pubkey, screenName }
 const pubkeyToPeer = new Map(); // pubkey -> peerId
 const pendingReq = new Map(); // reqId -> { resolve, events: [] }
@@ -71,13 +84,14 @@ export function getRoster() {
 }
 
 export async function start(
-  /** @type {{ onEvent?: (e: object) => void, onRoster?: (r: object[]) => void }} */ opts = {},
+  /** @type {{ onEvent?: (e: object) => void, onRoster?: (r: object[]) => void, onProfile?: (e: object) => void }} */ opts = {},
 ) {
-  const { onEvent, onRoster } = opts;
-  handlers = { onEvent, onRoster };
+  const { onEvent, onRoster, onProfile } = opts;
+  handlers = { onEvent, onRoster, onProfile };
   if (started) return;
   await ensureOnline();
   await loadOrCreate();
+  myProfileEvent = await getProfile(MY_PUBKEY());
   await refreshBlocks();
   relayMode = await getRelayEnabled();
   blocksOff = busOn(TOPIC_BLOCKS_CHANGED, () => refreshBlocks());
@@ -86,7 +100,12 @@ export async function start(
   actions = setupActions(room);
   started = true;
   broadcastHello();
-  room.onPeerJoin(() => broadcastHello());
+  room.onPeerJoin((peerId) => {
+    broadcastHello();
+    // Hand the newcomer my current profile (avatar/bio/links) so they can
+    // render me richly straight away, not only after my next edit.
+    if (myProfileEvent) actions?.sendEvt(myProfileEvent, peerId);
+  });
 }
 
 export async function stop() {
@@ -106,6 +125,7 @@ export async function stop() {
   pubkeyToPeer.clear();
   pendingReq.clear();
   pendingMedia.clear();
+  myProfileEvent = null;
 }
 
 function setupActions(r) {
@@ -155,12 +175,18 @@ function setupActions(r) {
     const pend = pendingReq.get(reqId);
     if (!pend) return;
     for (const ev of /** @type {any[]} */ (events || [])) {
-      if (await verifyEvent(ev)) {
-        if (blockSet.has(ev.author)) continue;
-        await putSeen(ev);
-        handlers.onEvent?.(ev);
-        pend.events.push(ev);
+      if (!(await verifyEvent(ev))) continue;
+      // Backfilled timelines carry the author's profile event too — route it
+      // to the profiles store, not the post feed.
+      if (ev.kind === EVENT_KINDS.PROFILE) {
+        const clean = { ...ev, ...sanitizeProfile(ev) };
+        if (await putProfile(clean)) handlers.onProfile?.(clean);
+        continue;
       }
+      if (blockSet.has(ev.author)) continue;
+      await putSeen(ev);
+      handlers.onEvent?.(ev);
+      pend.events.push(ev);
     }
     pend.resolve(pend.events.length);
     pendingReq.delete(reqId);
@@ -208,6 +234,21 @@ function setupActions(r) {
 
 async function ingest(event) {
   if (!(await verifyEvent(event))) return;
+  // Profile metadata rides the same evt channel but takes a separate path:
+  // latest-wins per author, no feed/relay-event bookkeeping. A relay still
+  // caches it (so it can re-serve an offline author's profile) and we fetch
+  // the avatar bytes eagerly when relaying, mirroring post media.
+  if (event.kind === EVENT_KINDS.PROFILE) {
+    const clean = { ...event, ...sanitizeProfile(event) };
+    const stored = await putProfile(clean);
+    if (!stored) return;
+    if (relayMode && clean.avatar && clean.avatar.hash)
+      relayCacheMedia(clean.avatar.hash, event.author);
+    if (blockSet.has(event.author)) return;
+    noteActivity();
+    handlers.onProfile?.(clean);
+    return;
+  }
   // Relay aggregate stores EVERY verified event — even from authors the
   // operator personally blocks (the relay is a public service; signatures
   // prevent forgery, and the operator's mute is a local-view concern, not
@@ -215,7 +256,7 @@ async function ingest(event) {
   if (relayMode) {
     const dropped = await putRelayEvent(event);
     if (dropped) console.info(`[chirp relay] evicted ${dropped} oldest event(s) at cap`);
-    if (event.media && event.media.hash) relayCacheMedia(event);
+    if (event.media && event.media.hash) relayCacheMedia(event.media.hash, event.author);
   }
   if (blockSet.has(event.author)) return; // refuse-their-pushes (and broadcasts)
   noteActivity();
@@ -224,11 +265,12 @@ async function ingest(event) {
   onRelayChange?.();
 }
 
-// Background-fetch an event's image so the relay can re-serve it later, even
-// once the author is offline. requestMedia caches into the relay store too.
-function relayCacheMedia(event) {
-  getRelayMedia(event.media.hash).then((have) => {
-    if (!have) requestMedia(event.author, event.media.hash).catch(() => {});
+// Background-fetch a media blob (post image/video/audio, or an avatar) so the
+// relay can re-serve it later, even once the author is offline. requestMedia
+// caches into the relay store too.
+function relayCacheMedia(hash, author) {
+  getRelayMedia(hash).then((have) => {
+    if (!have) requestMedia(author, hash).catch(() => {});
   });
 }
 
@@ -340,6 +382,26 @@ export async function post(text, media) {
   if (media) fields.media = media;
   const event = await makeEvent(fields, c.signingPrivateKey);
   return publish(event, mentionTargets(text));
+}
+
+// Publish (or update) my profile metadata: sign a "profile" event over the
+// sanitized fields, persist it, broadcast it, and remember it so peers who
+// join later also get it. `fields` is { name?, bio?, links?, avatar? }; the
+// avatar bytes must already be in our media store (the caller stages them
+// like a post image) so peers can fetch them by hash.
+export async function publishProfile(fields) {
+  const c = current();
+  const body = sanitizeProfile(fields);
+  const event = await makeEvent(
+    { kind: EVENT_KINDS.PROFILE, author: c.signingPubkey, ts: now().getTime(), ...body },
+    c.signingPrivateKey,
+  );
+  await putProfile(event);
+  await putMyEvent(event); // so a follower backfilling my timeline also learns my profile
+  myProfileEvent = event;
+  actions?.sendEvt(event);
+  handlers.onProfile?.(event); // loopback so my own UI updates immediately
+  return event;
 }
 
 export async function reply(text, parentId, parentAuthor) {

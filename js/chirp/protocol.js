@@ -19,7 +19,18 @@ export const PROTOCOL_VERSION = 1;
 //   bytes are NOT in the event (Trystero size limits); only this content-
 //   addressed reference is signed. Recipients fetch bytes via
 //   net.requestMedia(author, hash).
-export const EVENT_KINDS = { POST: "post", REPOST: "repost", LIKE: "like" };
+//
+// kind "profile" body: { name?, bio?, links?, avatar? } — an author's
+//   self-published metadata (Nostr kind-0 style). `avatar` is the same
+//   content-addressed media ref as a post's image; its bytes ride the same
+//   net.requestMedia path. Latest-wins by `ts` per author; flows through the
+//   ordinary evt/ingest/relay/backfill plumbing so profiles propagate and
+//   survive their author going offline. Run sanitizeProfile() before signing
+//   AND on receipt — the caps below bound what a peer can make us store/render.
+export const EVENT_KINDS = { POST: "post", REPOST: "repost", LIKE: "like", PROFILE: "profile" };
+
+// Profile field caps (applied by sanitizeProfile, both on publish and ingest).
+export const PROFILE_LIMITS = { name: 40, bio: 200, link: 200, links: 4 };
 
 const enc = new TextEncoder();
 
@@ -123,4 +134,40 @@ export function parseMentions(text) {
 
 export function parseHashtags(text) {
   return parseTokens(text, "#");
+}
+
+// Clamp a raw profile object to the signed-and-stored shape. Pure: same input
+// → same output, no DOM/network. Drops empties so an absent field isn't an
+// empty string in the canonical JSON. `links` keeps only http(s) URLs (the
+// only schemes we'll render as clickable), trimmed, deduped, capped. `avatar`
+// is passed through only when it's a well-formed media ref ({ hash, mime }).
+export function sanitizeProfile(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  const name = typeof raw.name === "string" ? raw.name.trim().slice(0, PROFILE_LIMITS.name) : "";
+  if (name) out.name = name;
+  const bio = typeof raw.bio === "string" ? raw.bio.trim().slice(0, PROFILE_LIMITS.bio) : "";
+  if (bio) out.bio = bio;
+  if (Array.isArray(raw.links)) {
+    const seen = new Set();
+    const links = [];
+    for (const l of raw.links) {
+      if (typeof l !== "string") continue;
+      const url = l.trim().slice(0, PROFILE_LIMITS.link);
+      if (!/^https?:\/\/\S+$/i.test(url)) continue;
+      const key = url.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      links.push(url);
+      if (links.length >= PROFILE_LIMITS.links) break;
+    }
+    if (links.length) out.links = links;
+  }
+  const a = raw.avatar;
+  if (a && typeof a === "object" && /^[0-9a-f]{64}$/.test(a.hash) && typeof a.mime === "string") {
+    out.avatar = { hash: a.hash, mime: a.mime };
+    if (typeof a.w === "number") out.avatar.w = a.w;
+    if (typeof a.h === "number") out.avatar.h = a.h;
+  }
+  return out;
 }

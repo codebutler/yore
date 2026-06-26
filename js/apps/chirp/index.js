@@ -24,9 +24,12 @@ import {
   setRelayMode,
   findRelay,
   backfillAuthorVia as netBackfillAuthorVia,
+  publishProfile as netPublishProfile,
 } from "../../chirp/net.js";
 import { prepareMedia, mediaKind, MediaTooLargeError, MAX_MEDIA_BYTES } from "../../chirp/media.js";
-import { promptDialog, alertDialog } from "../../dialog.js";
+import { promptDialog, alertDialog, customDialog } from "../../dialog.js";
+import { identiconSvg } from "../../identicon.js";
+import { loadAppModule } from "../../app-registry.js";
 import {
   likesFor,
   likedBy,
@@ -43,6 +46,7 @@ import {
   getLastReadTs,
   setLastReadTs,
   getRelayStats,
+  getAllProfiles,
 } from "../../chirp/store.js";
 import { notificationsFor, unreadCount } from "../../chirp/notifications.js";
 import {
@@ -63,7 +67,7 @@ import {
   TOPIC_MUTES_CHANGED,
 } from "../../chirp/lists.js";
 import { on as busOn } from "../../bus.js";
-import { current } from "../../identity.js";
+import { current, setScreenName } from "../../identity.js";
 import { now } from "../../time.js";
 import { networkState } from "../../network/index.js";
 import * as tray from "../../taskbar/tray.js";
@@ -117,6 +121,8 @@ export function create() {
 
   const knownEvents = new Map(); // id -> event (dedupe + re-filter for Following/Profile)
   const backfilled = new Set(); // pubkeys already backfilled this session
+  const profiles = new Map(); // pubkey -> latest sanitized profile event (name/bio/links/avatar)
+  const avatarUrlCache = new Map(); // avatar media hash -> object URL (deduped; revoked on quit)
 
   let followSet = new Set(); // pubkeys I follow
   let blockSet = new Set(); // pubkeys I block (cached for filtering)
@@ -375,8 +381,58 @@ export function create() {
     if (me && me.signingPubkey === pubkey) {
       return me.screenName || shortPubkey(pubkey);
     }
+    // Live roster (reflects screen-name changes immediately) wins; fall back to
+    // the author's cached profile event name so a name resolves while offline.
     const r = getRosterRef().find((x) => x.pubkey === pubkey);
-    return r ? r.screenName : "";
+    if (r && r.screenName) return r.screenName;
+    const p = profiles.get(pubkey);
+    return p && p.name ? p.name : "";
+  }
+
+  // An <img> avatar for an author: deterministic identicon by default (instant,
+  // offline), upgraded to their uploaded avatar if their profile carries one.
+  function makeAvatar(pubkey, size) {
+    const img = document.createElement("img");
+    img.className = "chirp-avatar";
+    img.dataset.pubkey = pubkey;
+    img.width = size;
+    img.height = size;
+    img.alt = "";
+    identiconSvg(pubkey, size).then((svg) => {
+      if (!img.dataset.custom) img.src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+    });
+    const prof = profiles.get(pubkey);
+    if (prof && prof.avatar && prof.avatar.hash) loadCustomAvatar(img, pubkey, prof.avatar);
+    return img;
+  }
+
+  async function loadCustomAvatar(img, pubkey, ref) {
+    let url = avatarUrlCache.get(ref.hash);
+    if (!url) {
+      let rec = (await hasMedia(ref.hash)) ? await getMedia(ref.hash) : null;
+      if (!rec) rec = await netRequestMedia(pubkey, ref.hash);
+      if (!rec || !rec.blob) return;
+      url = avatarUrlCache.get(ref.hash); // a concurrent caller may have won the race
+      if (!url) {
+        url = URL.createObjectURL(rec.blob);
+        avatarUrlCache.set(ref.hash, url);
+      }
+    }
+    if (!img.isConnected) return;
+    img.dataset.custom = "1";
+    img.src = url;
+  }
+
+  // Re-skin every avatar in the DOM for `pubkey` once a fresher profile (with a
+  // new uploaded avatar) arrives — cheap, runs only on profile updates.
+  function refreshAvatarsFor(pubkey) {
+    if (!root) return;
+    const prof = profiles.get(pubkey);
+    if (!prof || !prof.avatar || !prof.avatar.hash) return;
+    for (const img of root.querySelectorAll(`img.chirp-avatar[data-pubkey="${pubkey}"]`)) {
+      if (img.dataset.custom) continue;
+      loadCustomAvatar(img, pubkey, prof.avatar);
+    }
   }
 
   function renderQuoteCard(targetEvent) {
@@ -390,6 +446,7 @@ export function create() {
     const authorName = nameForAuthor(targetEvent.author) || shortPubkey(targetEvent.author);
     const qHead = document.createElement("div");
     qHead.className = "chirp-post-head";
+    const qAvatar = makeAvatar(targetEvent.author, 24);
     const qName = document.createElement("span");
     qName.className = "chirp-post-name";
     qName.textContent = authorName;
@@ -399,7 +456,7 @@ export function create() {
     const qTime = document.createElement("span");
     qTime.className = "chirp-post-time";
     qTime.textContent = relTime(targetEvent.ts);
-    qHead.append(qName, qHandle, qTime);
+    qHead.append(qAvatar, qName, qHandle, qTime);
     const qText = document.createElement("div");
     qText.className = "chirp-post-text";
     linkifyInto(qText, targetEvent.text || "");
@@ -437,6 +494,10 @@ export function create() {
     } else {
       const head = document.createElement("div");
       head.className = "chirp-post-head";
+      const avatar = makeAvatar(event.author, 36);
+      avatar.classList.add("chirp-avatar-post");
+      avatar.style.cursor = "var(--cursor-pointer)";
+      avatar.addEventListener("click", () => openProfile(event.author, displayName));
       const nameEl = document.createElement("span");
       nameEl.className = "chirp-post-name";
       nameEl.textContent = displayName;
@@ -448,7 +509,7 @@ export function create() {
       const time = document.createElement("span");
       time.className = "chirp-post-time";
       time.textContent = relTime(event.ts);
-      head.append(nameEl, handle, time);
+      head.append(avatar, nameEl, handle, time);
       const text = document.createElement("div");
       text.className = "chirp-post-text";
       linkifyInto(text, event.text || "");
@@ -547,6 +608,17 @@ export function create() {
     }
     recomputeUnread();
     updateStatus();
+  }
+
+  // A peer's (or my own) profile metadata arrived. Latest-wins: keep it only if
+  // newer, then re-skin live UI — the open profile header and any feed avatars.
+  function onProfile(event) {
+    if (!event || typeof event.author !== "string") return;
+    const existing = profiles.get(event.author);
+    if (existing && typeof existing.ts === "number" && existing.ts >= event.ts) return;
+    profiles.set(event.author, event);
+    if (profilePubkey === event.author) renderProfileHeader(event.author);
+    refreshAvatarsFor(event.author);
   }
 
   function updateStatus() {
@@ -659,15 +731,58 @@ export function create() {
     box.textContent = "";
     const me = current();
     const isMe = me && me.signingPubkey === pubkey;
+    const prof = profiles.get(pubkey);
     const name = screenName || nameForAuthor(pubkey) || shortPubkey(pubkey);
+
+    // Identity row: large avatar + name/handle column.
+    const top = document.createElement("div");
+    top.className = "chirp-profile-top";
+    const avatar = makeAvatar(pubkey, 64);
+    avatar.classList.add("chirp-avatar-large");
+    const idCol = document.createElement("div");
+    idCol.className = "chirp-profile-id";
     const h = document.createElement("div");
     h.className = "chirp-profile-name";
     h.textContent = name;
     const handle = document.createElement("div");
     handle.className = "chirp-profile-handle";
     handle.textContent = "@" + shortPubkey(pubkey);
-    box.append(h, handle);
-    if (!isMe) {
+    idCol.append(h, handle);
+    top.append(avatar, idCol);
+    box.append(top);
+
+    if (prof && prof.bio) {
+      const bio = document.createElement("div");
+      bio.className = "chirp-profile-bio";
+      bio.textContent = prof.bio;
+      box.append(bio);
+    }
+    if (prof && Array.isArray(prof.links) && prof.links.length) {
+      const links = document.createElement("div");
+      links.className = "chirp-profile-links";
+      for (const url of prof.links) {
+        const a = document.createElement("button");
+        a.className = "chirp-profile-link";
+        const ic = document.createElement("span");
+        ic.className = "px-icon px-link";
+        const label = document.createElement("span");
+        label.textContent = url.replace(/^https?:\/\//i, "");
+        a.append(ic, label);
+        a.addEventListener("click", () => openExternal(url));
+        links.append(a);
+      }
+      box.append(links);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "chirp-profile-actions";
+    if (isMe) {
+      const editBtn = document.createElement("button");
+      editBtn.className = "chirp-edit-profile-btn";
+      editBtn.textContent = "Edit Profile";
+      editBtn.addEventListener("click", () => openEditProfile());
+      actions.append(editBtn);
+    } else {
       const btn = document.createElement("button");
       const following = await isFollowing(pubkey);
       btn.className = "chirp-follow-btn";
@@ -676,7 +791,6 @@ export function create() {
         if (await isFollowing(pubkey)) await doUnfollow(pubkey);
         else await doFollow(pubkey, name);
       });
-      box.append(btn);
       const muteBtn = document.createElement("button");
       const muted = await isMuted(pubkey);
       muteBtn.className = "chirp-mute-btn";
@@ -685,7 +799,6 @@ export function create() {
         if (await isMuted(pubkey)) await doUnmute(pubkey);
         else await doMute(pubkey, name);
       });
-      box.append(muteBtn);
       const blockBtn = document.createElement("button");
       const blocked = await isBlocked(pubkey);
       blockBtn.className = "chirp-block-btn";
@@ -694,8 +807,157 @@ export function create() {
         if (await isBlocked(pubkey)) await doUnblock(pubkey);
         else await doBlock(pubkey, name);
       });
-      box.append(blockBtn);
+      actions.append(btn, muteBtn, blockBtn);
     }
+    box.append(actions);
+  }
+
+  // Open an external profile link in the Surf browser app (cross-app handoff
+  // via the registry — never an import). http(s) only; sanitizeProfile already
+  // guaranteed the scheme, so this is belt-and-suspenders.
+  async function openExternal(url) {
+    if (!/^https?:\/\//i.test(url)) return;
+    const surf = await loadAppModule("surf");
+    if (surf && surf.openUrl) await surf.openUrl(url);
+    else if (surf && surf.show) await surf.show();
+  }
+
+  function labeledField(labelText, control) {
+    const wrap = document.createElement("label");
+    wrap.className = "chirp-edit-field";
+    const span = document.createElement("span");
+    span.className = "chirp-edit-label";
+    span.textContent = labelText;
+    wrap.append(span, control);
+    return wrap;
+  }
+
+  // Self-service profile editor: name, bio, links, and avatar upload. Saving
+  // updates the cross-app screen name (what posts/mentions already key off) and
+  // publishes a signed profile event carrying the richer fields.
+  async function openEditProfile() {
+    const me = current();
+    if (!me) return;
+    const myPk = me.signingPubkey;
+    const prof = profiles.get(myPk);
+
+    const form = document.createElement("div");
+    form.className = "chirp-edit-form";
+
+    // Avatar row: live preview + change/reset, file input feeds prepareMedia.
+    const preview = makeAvatar(myPk, 64);
+    preview.classList.add("chirp-avatar-large");
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = "image/*";
+    fileInput.hidden = true;
+    const changeBtn = document.createElement("button");
+    changeBtn.type = "button";
+    changeBtn.className = "chirp-edit-avatar-btn";
+    changeBtn.textContent = "Change…";
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "chirp-edit-avatar-btn";
+    clearBtn.textContent = "Use identicon";
+    const avControls = document.createElement("div");
+    avControls.className = "chirp-edit-avatar-controls";
+    avControls.append(changeBtn, clearBtn, fileInput);
+    const avatarRow = document.createElement("div");
+    avatarRow.className = "chirp-edit-avatar-row";
+    avatarRow.append(preview, avControls);
+
+    // undefined = unchanged, null = reset to identicon, object = new ref.
+    let stagedAvatar;
+    let stagedUrl = null;
+    const showIdenticon = () => {
+      delete preview.dataset.custom;
+      identiconSvg(myPk, 64).then((svg) => {
+        if (!preview.dataset.custom)
+          preview.src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+      });
+    };
+    changeBtn.addEventListener("click", () => fileInput.click());
+    clearBtn.addEventListener("click", () => {
+      stagedAvatar = null;
+      if (stagedUrl) {
+        URL.revokeObjectURL(stagedUrl);
+        stagedUrl = null;
+      }
+      showIdenticon();
+    });
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = "";
+      if (!file) return;
+      try {
+        const media = await prepareMedia(file);
+        await putMedia(media.hash, { blob: media.blob, mime: media.mime, w: media.w, h: media.h });
+        stagedAvatar = { hash: media.hash, mime: media.mime, w: media.w, h: media.h };
+        if (stagedUrl) URL.revokeObjectURL(stagedUrl);
+        stagedUrl = URL.createObjectURL(media.blob);
+        preview.dataset.custom = "1";
+        preview.src = stagedUrl;
+      } catch (err) {
+        if (err instanceof MediaTooLargeError) {
+          await alertDialog(
+            `That image is too large. The limit is ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
+          );
+        } else {
+          await alertDialog("That file isn't a supported image.");
+        }
+      }
+    });
+
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.maxLength = 40;
+    nameInput.value = me.screenName || "";
+    nameInput.placeholder = "Display name";
+    const bioInput = document.createElement("textarea");
+    bioInput.maxLength = 200;
+    bioInput.rows = 3;
+    bioInput.value = (prof && prof.bio) || "";
+    bioInput.placeholder = "A short bio";
+    const linksInput = document.createElement("textarea");
+    linksInput.rows = 3;
+    linksInput.value = (prof && prof.links ? prof.links : []).join("\n");
+    linksInput.placeholder = "https://example.com\n(one link per line)";
+
+    form.append(
+      labeledField("Avatar", avatarRow),
+      labeledField("Name", nameInput),
+      labeledField("Bio", bioInput),
+      labeledField("Links", linksInput),
+    );
+
+    const ok = await customDialog({
+      title: "Edit Profile",
+      body: form,
+      okLabel: "Save",
+      cancelLabel: "Cancel",
+      parent: win,
+      styles: [styleSheet],
+    });
+    if (stagedUrl) URL.revokeObjectURL(stagedUrl);
+    if (!ok) return;
+
+    const newName = nameInput.value.trim();
+    if (newName && newName !== (me.screenName || "")) await setScreenName(newName);
+
+    const links = linksInput.value
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const fields = { name: newName || me.screenName || "", bio: bioInput.value, links };
+    if (stagedAvatar === undefined) {
+      if (prof && prof.avatar) fields.avatar = prof.avatar; // keep existing
+    } else if (stagedAvatar) {
+      fields.avatar = stagedAvatar;
+    }
+    await netPublishProfile(fields);
+    // My own name change should show in already-rendered feeds immediately.
+    rebuildFirehose();
+    rebuildFollowing();
   }
 
   function actionButton(glyph, kind) {
@@ -1091,6 +1353,8 @@ export function create() {
 
   let netStarted = false;
   async function startNetwork() {
+    // hydrate profiles first so avatars/names resolve as the feed renders
+    for (const p of await getAllProfiles()) profiles.set(p.author, p);
     // hydrate from cache first so the feed isn't empty pre-connect
     const cached = await getSeen({ limit: 200 });
     for (const ev of cached.slice().reverse()) onEvent(ev);
@@ -1103,6 +1367,7 @@ export function create() {
     netStarted = true;
     await netStart({
       onEvent,
+      onProfile,
       onRoster: (r) => {
         rosterRef = r;
         maybeBackfill(r);
@@ -1223,6 +1488,9 @@ export function create() {
       netStarted = false;
       for (const u of mediaUrls) URL.revokeObjectURL(u);
       mediaUrls.clear();
+      for (const u of avatarUrlCache.values()) URL.revokeObjectURL(u);
+      avatarUrlCache.clear();
+      profiles.clear();
       pendingMedia = null;
       lastReadTs = 0;
       unread = 0;

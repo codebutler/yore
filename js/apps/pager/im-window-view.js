@@ -27,7 +27,7 @@ import {
 } from "./storage.js";
 import { smileyize } from "./smileys.js";
 import { messageDing } from "../../pager/sounds.js";
-import { identiconSvg } from "./identicon.js";
+import { identiconSvg } from "../../identicon.js";
 import { wireComposer } from "./composer.js";
 import * as buddyList from "./buddy-list-view.js";
 // Shared per-window stylesheet, adopted into each IM window's shadow root.

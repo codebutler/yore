@@ -17,6 +17,17 @@ others are sharing across the network.
 - **Notifications** collects replies and mentions directed at you.
 - **Profile** is your own posts and details.
 
+## Your profile
+
+- Every author gets a unique **identicon** avatar derived from their key —
+  no setup needed. Open the **Profile** tab and click **Edit Profile** to
+  set a display name, a short bio, links, and upload your own avatar image.
+- Your name, bio, links, and avatar travel with your posts (signed, so no
+  one can forge them) and are cached by relays, so people can see your
+  profile even when you're offline.
+- Open someone else's profile from a post to see their avatar, bio, and
+  links — click a link to open it in the browser.
+
 ## Following & replying
 
 - Open someone's profile from a post and follow them to keep their posts

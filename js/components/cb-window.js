@@ -978,7 +978,14 @@ class CbWindow extends HTMLElement {
         this.classList.add("settling");
         if (!yOnly) this.style.width = pendingW + "px";
         setHeight(pendingH);
-        if (groupName) reflowCluster(groupName);
+        if (groupName) {
+          reflowCluster(groupName);
+          // Resizing can change which members overlap (a widened panel now
+          // sitting under a sibling), so re-run the group's shadow-aware
+          // z-ordering — otherwise a stale stack bleeds a neighbour's drop
+          // shadow over the resized window until the next click.
+          bringToFront(this);
+        }
         setTimeout(() => this.classList.remove("settling"), SETTLE_MS);
         setResizingWindow(null);
         document.removeEventListener("pointermove", onMove);

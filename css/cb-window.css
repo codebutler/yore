@@ -196,19 +196,22 @@ cb-window[group]:not([group-lead]) cb-maximize {
 }
 /* Hide the border on whichever edge is shared with the dock parent so
    adjacent windows don't draw a double line. `data-dock-side` is set
-   by the docking system on attach. Legacy fallback below covers
-   clusters that haven't been laid out by reflowCluster yet (which
-   would be bottom-docked by default). */
-cb-window[data-dock-side="bottom"]:not([data-detached]) {
+   by the docking system on attach. `data-edge-covered` is set by
+   placeDocked only when the parent fully spans that shared edge — a
+   child wider (or cross-aligned) than its parent keeps its full box so
+   the un-covered stretch isn't left borderless. Legacy fallback below
+   covers clusters that haven't been laid out by reflowCluster yet
+   (which would be bottom-docked, equal-width by default). */
+cb-window[data-dock-side="bottom"][data-edge-covered]:not([data-detached]) {
     border-top-width: 0;
 }
-cb-window[data-dock-side="top"]:not([data-detached]) {
+cb-window[data-dock-side="top"][data-edge-covered]:not([data-detached]) {
     border-bottom-width: 0;
 }
-cb-window[data-dock-side="right"]:not([data-detached]) {
+cb-window[data-dock-side="right"][data-edge-covered]:not([data-detached]) {
     border-left-width: 0;
 }
-cb-window[data-dock-side="left"]:not([data-detached]) {
+cb-window[data-dock-side="left"][data-edge-covered]:not([data-detached]) {
     border-right-width: 0;
 }
 cb-window[group]:not([group-lead]):not([data-detached]):not([data-dock-side]) {

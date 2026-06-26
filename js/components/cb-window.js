@@ -216,8 +216,13 @@ function isDescendantOf(candidate, ancestor) {
 
 // Subtree walk: node + every cluster member whose dock-to chain
 // transitively roots at node. Replaces collectDragChain — for the lead
-// this returns the whole cluster, for a non-lead member it returns the
+// this returns the whole cluster, for a subordinate it's just this
 // member + anything that hangs off it.
+//
+// Detached members (pulled out of the cluster by a prior drag) are
+// skipped even when their stale dock-to still names a node in the walk:
+// they no longer move with their former parent. The seed node is always
+// included, so dragging a detached window still moves that window.
 function collectDockSubtree(node) {
   const group = node.getAttribute("group");
   if (!group) return [node];
@@ -230,6 +235,7 @@ function collectDockSubtree(node) {
     const curTitle = dockTitle(cur);
     for (const m of all) {
       if (out.includes(m)) continue;
+      if (m.dataset.detached) continue;
       if (m.dataset.dockTo === curTitle) out.push(m);
     }
   }
@@ -316,6 +322,29 @@ function placeDocked(child, parent) {
     }
     child.style.left = (side === "left" ? pL - c.w : pL + p.w) + "px";
   }
+  markEdgeCoverage(child, parent, side);
+}
+
+// The shared-edge border is hidden (CSS, keyed off data-edge-covered) only
+// when the PARENT fully spans the child's docked edge — otherwise the
+// uncovered stretch would have no border at all and the window reads as
+// open on that side. Equal-width column stacks are fully covered; a child
+// that keeps its own (wider, or cross-aligned) size may not be, so it
+// keeps its full box instead of losing part of an edge.
+function markEdgeCoverage(child, parent, side) {
+  const pL = parseFloat(parent.style.left) || 0;
+  const pT = parseFloat(parent.style.top) || 0;
+  const cL = parseFloat(child.style.left) || 0;
+  const cT = parseFloat(child.style.top) || 0;
+  const p = dockSize(parent);
+  const c = dockSize(child);
+  const EPS = 1;
+  const covered =
+    side === "top" || side === "bottom"
+      ? cL >= pL - EPS && cL + c.w <= pL + p.w + EPS
+      : cT >= pT - EPS && cT + c.h <= pT + p.h + EPS;
+  if (covered) child.dataset.edgeCovered = "1";
+  else delete child.dataset.edgeCovered;
 }
 
 // BFS the dock tree from the lead and re-place every member relative

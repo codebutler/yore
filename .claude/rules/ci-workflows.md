@@ -56,6 +56,7 @@ Pinned to Node 22 (have ambient-node `run:` steps):
 - `ci.yml` — `check:help-index` runs `node scripts/build-help-index.mjs`
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
 - `omnia-disc.yml` — `bunx wrangler r2 object put` + several `node -e` steps
+- `atlas-data-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
 
 No pin needed (no ambient-node step):
 - `deploy.yml` (JS action), `pr-preview.yml` (rclone + JS action),

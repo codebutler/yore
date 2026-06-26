@@ -21,3 +21,11 @@ planner.
 ## Clearing
 
 - The **trash** button removes all pushpins and the current route.
+
+## Detailed map (optional)
+
+- The **database** button installs the optional **Atlas Data** disc — a
+  higher-resolution map with every US state and territory, far more lakes,
+  a denser road network, and many more towns. It downloads once and then
+  works offline; the button lights up once it's installed. You can remove it
+  later from Add/Remove Programs in Settings.

@@ -19,17 +19,20 @@
 
 import { ensureAudio, getAudioCtx, getMasterGain } from "../audio.js";
 
-// V.34 handshake shape (passed to the wasm renderer): two training passes
-// (one real renegotiation → two probe ladders) with a 5s carrier each.
-const HANDSHAKE_ROUNDS = 2;
-const HANDSHAKE_SEG_MS = 5000;
+// V.34 handshake shape (passed to the wasm renderer): a single training
+// pass with a 2.5s data carrier — the snappy version. The ~4s of V.8 + V.34
+// probe/training before the carrier is the real protocol and can't shrink.
+// (Bump HANDSHAKE_ROUNDS to 2 for a v34_restart renegotiation — the longer
+// "back-and-forth" with a second probe ladder.)
+const HANDSHAKE_ROUNDS = 1;
+const HANDSHAKE_SEG_MS = 2500;
 
 // Fallback pacing constants (ms) — used only when audio can't render, so the
 // connect state machine still advances at a believable rhythm. When audio
 // does render, dialTones()/modemScreech() resolve to the true buffer length.
 export const DIAL_DURATION_MS = 800;
 export const DIAL_BEAT_MS = 450;
-export const HANDSHAKE_DURATION_MS = 14000;
+export const HANDSHAKE_DURATION_MS = 6600;
 
 // ── render worker ──────────────────────────────────────────────────────
 let worker = null;

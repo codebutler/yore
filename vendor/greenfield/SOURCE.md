@@ -8,8 +8,15 @@ in cb-windows.
 
 - **Upstream:** Greenfield (https://github.com/udevbe/greenfield), extended fork.
 - **Source tree:** `~/Code/greenfield` (outside pc).
-- **Commit:** `5217f3b` ("UserShellApi: add requestSurfaceClose action"), on top
+- **Commit:** `fc4966f` ("compositor: add pointerButton / forwardLocalButton
+  (DOM-windows click injection)", codebutler/greenfield#1), on top
   of `5bf2e35` ("wayland-wasm: in-browser Wayland apps on Greenfield (extended fork)").
+- **Local patch (input):** `src/Pointer.ts` + `src/UserShellApi.ts` add
+  `forwardLocalButton` / `pointerButton` — the DOM-windows-mode button-injection
+  entry point (the upstream local-input API had motion+leave but no button), with
+  `wl_pointer.frame` after the button (required by GTK on wl_pointer v5+) and
+  `grabSerial` (for popup/combobox grabs). Lets the compositor forward clicks, not
+  just motion.
 - **Local patch (log noise):** `src/compositor/Session.ts` — the two
   decoder-selection lines ("Will use H.264 WebCodecs/WASM Decoder.") are
   `logger.debug` instead of `logger.info`. The decoder factory is created

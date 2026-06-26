@@ -346,6 +346,12 @@
           ]
         },
         {
+          "path": "js/identicon.js",
+          "title": "identicon",
+          "blurb": "Deterministic identicon avatars derived from a user's pubkey.",
+          "exports": ["identiconSvg", "identiconImg"]
+        },
+        {
           "path": "js/identity.js",
           "title": "identity",
           "blurb": "Identity: Ed25519 signing keypair + X25519 ECDH keypair, both held in IndexedDB across sessions.",
@@ -1320,6 +1326,7 @@
             "eventPush",
             "resolveMention",
             "post",
+            "publishProfile",
             "reply",
             "like",
             "repost",
@@ -1342,12 +1349,14 @@
             "APP_ID",
             "PROTOCOL_VERSION",
             "EVENT_KINDS",
+            "PROFILE_LIMITS",
             "canonicalize",
             "eventId",
             "makeEvent",
             "verifyEvent",
             "parseMentions",
-            "parseHashtags"
+            "parseHashtags",
+            "sanitizeProfile"
           ]
         },
         {
@@ -1372,6 +1381,9 @@
             "clearRelay",
             "putRelayMedia",
             "getRelayMedia",
+            "putProfile",
+            "getProfile",
+            "getAllProfiles",
             "getRelayEnabled",
             "setRelayEnabled",
             "getLastReadTs",

@@ -7,6 +7,8 @@ import {
   EVENT_KINDS,
   parseMentions,
   parseHashtags,
+  sanitizeProfile,
+  PROFILE_LIMITS,
 } from "./protocol.js";
 
 // Generate a throwaway Ed25519 keypair + its raw-hex public key.
@@ -145,4 +147,64 @@ test("a media post signs and verifies (nested ref is covered by the signature)",
   // Tampering with a nested media field must break verification.
   const tampered = { ...ev, media: { ...ev.media, hash: "00000000" } };
   expect(await verifyEvent(tampered)).toBe(false);
+});
+
+test("sanitizeProfile keeps valid fields and trims/caps them", () => {
+  const out = sanitizeProfile({
+    name: "  Ada Lovelace  ",
+    bio: "  first programmer  ",
+    links: ["https://example.com/ada"],
+  });
+  expect(out).toEqual({
+    name: "Ada Lovelace",
+    bio: "first programmer",
+    links: ["https://example.com/ada"],
+  });
+});
+
+test("sanitizeProfile drops empty fields rather than storing empty strings", () => {
+  expect(sanitizeProfile({ name: "   ", bio: "" })).toEqual({});
+  expect(sanitizeProfile(null)).toEqual({});
+  expect(sanitizeProfile("nope")).toEqual({});
+});
+
+test("sanitizeProfile enforces the length and count caps", () => {
+  const out = sanitizeProfile({
+    name: "x".repeat(100),
+    bio: "y".repeat(500),
+    links: Array.from({ length: 10 }, (_, i) => `https://e.com/${i}`),
+  });
+  expect(out.name.length).toBe(PROFILE_LIMITS.name);
+  expect(out.bio.length).toBe(PROFILE_LIMITS.bio);
+  expect(out.links.length).toBe(PROFILE_LIMITS.links);
+});
+
+test("sanitizeProfile rejects non-http links and dedupes case-insensitively", () => {
+  const out = sanitizeProfile({
+    links: ["javascript:alert(1)", "ftp://x", "HTTPS://Example.com/A", "https://example.com/a"],
+  });
+  expect(out.links).toEqual(["HTTPS://Example.com/A"]);
+});
+
+test("sanitizeProfile passes a well-formed avatar ref and rejects a malformed one", () => {
+  const hash = "a".repeat(64);
+  expect(sanitizeProfile({ avatar: { hash, mime: "image/png", w: 64, h: 64 } }).avatar).toEqual({
+    hash,
+    mime: "image/png",
+    w: 64,
+    h: 64,
+  });
+  expect(sanitizeProfile({ avatar: { hash: "short", mime: "image/png" } }).avatar).toBeUndefined();
+  expect(sanitizeProfile({ avatar: { hash } }).avatar).toBeUndefined();
+});
+
+test("a profile event signs and verifies; tampering breaks it", async () => {
+  const { kp, pubHex } = await makeKeypair();
+  const body = sanitizeProfile({ name: "Grace", bio: "hopper", links: ["https://navy.mil/x"] });
+  const ev = await makeEvent(
+    { kind: EVENT_KINDS.PROFILE, author: pubHex, ts: 7, ...body },
+    kp.privateKey,
+  );
+  expect(await verifyEvent(ev)).toBe(true);
+  expect(await verifyEvent({ ...ev, bio: "tampered" })).toBe(false);
 });

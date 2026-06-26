@@ -1,6 +1,8 @@
 // Deterministic identicon avatars derived from a user's pubkey. Renders
 // a 5x5 symmetric grid (jdenticon-style) as inline SVG. The same pubkey
-// always produces the same icon — your icon is your identity.
+// always produces the same icon — your icon is your identity. Shared helper
+// (Pager buddy/IM/get-info avatars + Chirp's profile/feed avatar fallback);
+// callers that want their own class use identiconSvg() and build the <img>.
 //
 // Algorithm: SHA-256 the pubkey, use first 15 bits to fill the LEFT half
 // of a 5-column grid (3 columns × 5 rows), mirror to the right. Use the

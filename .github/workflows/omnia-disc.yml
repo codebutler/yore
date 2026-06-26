@@ -8,14 +8,18 @@
 #      from the committed data/omnia/_sources/ snapshots),
 #   2. pack the sharded JSON into data/omnia/_dist/omnia.iso (deterministic),
 #   3. upload it to R2 at packages/omnia/<version>.iso, and
-#   4. write the new bytes + sha256 (+ version) back into
-#      js/packages/registry.js and commit, so the registry always matches the
-#      published object.
+#   4. publish the channel pointer packages/omnia/latest.json (version + digest)
+#      to R2 — served no-cache by the Worker. omnia is a CHANNEL package
+#      (js/packages/channel.js): the app resolves the live version/digest from
+#      latest.json at runtime, so a republish is PURE R2 writes — no commit back
+#      to js/packages/registry.js, no gh-pages redeploy, no push race (#297; the
+#      old commit-back step lost a race to main mid-build and dropped the digest).
 #
 # Because the encyclopedia is re-ingested from the *latest* Wikisource dump,
-# successive rebuilds can differ — that's why step 4 re-records the digest.
-# Bump `version` when you want existing installs to see the "Update available"
-# prompt; reusing a version overwrites the same R2 object in place.
+# successive rebuilds can differ — that's why latest.json carries the digest.
+# The version auto-bumps (latest.json + 1) on the push trigger; a manual dispatch
+# may pin an explicit version (blank = auto). Flipping latest.json gives existing
+# installs the "Update available" prompt.
 #
 # Required repo secrets: CLOUDFLARE_API_TOKEN (R2 read/write), CLOUDFLARE_ACCOUNT_ID.
 
@@ -23,10 +27,10 @@ name: Rebuild Omnia disc
 
 on:
   # Auto-republish when the disc build pipeline or its sources change on main
-  # (#297). The version is auto-derived (current registry version + 1) so a
-  # merge that changes how the disc is built ships a new disc with an "Update
-  # available" prompt — no manual dispatch. The registry writeback commit only
-  # touches js/packages/registry.js (not these paths), so it doesn't re-trigger.
+  # (#297). The version auto-derives from the live channel pointer (latest.json
+  # + 1), so a merge that changes how the disc is built ships a new disc with an
+  # "Update available" prompt — no manual dispatch, no commit-back (the publish
+  # is an R2 write to latest.json, which doesn't touch the repo or re-trigger).
   push:
     branches: [main]
     paths:
@@ -37,21 +41,17 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Package version (path segment + registry version); blank/auto = registry + 1"
-        required: true
-        default: "1"
-      commit_registry:
-        description: "Commit the new bytes/sha/version back to js/packages/registry.js"
-        type: boolean
-        default: true
+        description: "omnia version (path segment); blank = auto (latest.json + 1)"
+        required: false
+        default: ""
       build_images:
         description: "Also fetch EB1911 plates from Commons and (re)build the Omnia Images disc (#291)"
         type: boolean
         default: false
       images_version:
-        description: "Omnia Images package version (when build_images is set)"
+        description: "omnia-images version; blank = auto (latest.json + 1)"
         required: false
-        default: "1"
+        default: ""
 
 concurrency: omnia-disc
 
@@ -59,7 +59,7 @@ jobs:
   rebuild:
     runs-on: namespace-profile-default
     permissions:
-      contents: write
+      contents: read # publishes to R2 only — no commit-back to the repo (#297)
     steps:
       - uses: actions/checkout@v4.2.2
       # wrangler (R2 upload) requires Node >=22 and the build steps run `node`;
@@ -76,26 +76,30 @@ jobs:
       - name: Resolve build params
         id: params
         env:
-          EVENT: ${{ github.event_name }}
           IN_VERSION: ${{ inputs.version }}
-          IN_COMMIT: ${{ inputs.commit_registry }}
+          IN_IMAGES_VERSION: ${{ inputs.images_version }}
         run: |
-          node -e '
-            const fs = require("node:fs");
-            const s = fs.readFileSync("js/packages/registry.js", "utf8");
-            const m = s.match(/omnia:\s*\{[\s\S]*?version:\s*(\d+)/);
-            const cur = m ? Number(m[1]) : 0;
-            let version, commit;
-            if (process.env.EVENT === "workflow_dispatch") {
-              version = process.env.IN_VERSION;        // explicit on manual run
-              commit = process.env.IN_COMMIT;
-            } else {
-              version = String(cur + 1);               // auto-bump on a push trigger
-              commit = "true";
-            }
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ncommit=${commit}\n`);
-            console.log(`event=${process.env.EVENT} registry-version=${cur} -> publishing v${version} (commit=${commit})`);
-          '
+          # Current published version comes from the live channel pointer on R2
+          # (the source of truth now — registry.js only holds the seed). Missing
+          # pointer (never published) → 0, so the first publish is v1.
+          channel_version() {
+            curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/$1/latest.json" 2>/dev/null \
+              | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).version' 2>/dev/null \
+              || echo 0
+          }
+          if [ -n "$IN_VERSION" ]; then
+            VERSION="$IN_VERSION"                       # explicit pin on dispatch
+          else
+            VERSION=$(( $(channel_version omnia) + 1 )) # auto-bump
+          fi
+          if [ -n "$IN_IMAGES_VERSION" ]; then
+            IMAGES_VERSION="$IN_IMAGES_VERSION"
+          else
+            IMAGES_VERSION=$(( $(channel_version omnia-images) + 1 ))
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "images_version=$IMAGES_VERSION" >> "$GITHUB_OUTPUT"
+          echo "publishing omnia v$VERSION ; omnia-images v$IMAGES_VERSION (event=${{ github.event_name }})"
 
       - name: Ingest corpus (downloads the ~3.4GB enwikisource dump)
         run: |
@@ -157,35 +161,33 @@ jobs:
           echo "Verifying live URL…"
           curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/omnia/${VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
 
-      - name: Update registry + commit
-        if: ${{ steps.params.outputs.commit == 'true' }}
+      - name: Publish channel pointer (omnia/latest.json)
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           VERSION: ${{ steps.params.outputs.version }}
         run: |
+          # Write latest.json { version, image:{url,bytes,sha256} } from the
+          # build's digest sidecar and overwrite it on R2 (served no-cache). This
+          # single atomic write flips the channel to the new version — no commit,
+          # no redeploy, no push race (#297).
           node -e '
             const fs = require("node:fs");
             const { bytes, sha256 } = require("./data/omnia/_dist/omnia.iso.json");
             const version = Number(process.env.VERSION);
-            const p = "js/packages/registry.js";
-            let s = fs.readFileSync(p, "utf8");
-            // Rewrite the omnia entry fields in place.
-            s = s.replace(/(omnia:\s*\{[\s\S]*?url:\s*")[^"]*(")/, `$1https://pc-previews.eric-c6b.workers.dev/packages/omnia/${version}.iso$2`);
-            s = s.replace(/(omnia:\s*\{[\s\S]*?bytes:\s*)\d+/, `$1${bytes}`);
-            s = s.replace(/(omnia:\s*\{[\s\S]*?sha256:\s*")[0-9a-f]{64}(")/, `$1${sha256}$2`);
-            s = s.replace(/(omnia:\s*\{[\s\S]*?version:\s*)\d+/, `$1${version}`);
-            fs.writeFileSync(p, s);
+            const url = `https://pc-previews.eric-c6b.workers.dev/packages/omnia/${version}.iso`;
+            fs.writeFileSync(
+              "data/omnia/_dist/latest.json",
+              JSON.stringify({ version, image: { url, bytes, sha256 } }, null, 2) + "\n",
+            );
           '
-          if git diff --quiet js/packages/registry.js; then
-            echo "registry unchanged"; exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add js/packages/registry.js
-          # No [skip ci]: this push must trigger the gh-pages deploy so the
-          # corrected registry digest ships to production (otherwise prod
-          # serves a stale sha and installs fail checksum verification).
-          git commit -m "chore(omnia): publish disc v${VERSION} — update registry digest"
-          git push
+          cat data/omnia/_dist/latest.json
+          bunx wrangler r2 object put \
+            "pc-previews/packages/omnia/latest.json" \
+            --file data/omnia/_dist/latest.json \
+            --content-type application/json --remote
+          echo "Verifying pointer…"
+          curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/omnia/latest.json"
 
       # ── Optional second disc: plate scans (#291 EB1911, #323 Gray) ───
       # The ingests above already wrote data/omnia/encyclopedia/_images.json and
@@ -216,7 +218,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          IMAGES_VERSION: ${{ inputs.images_version }}
+          IMAGES_VERSION: ${{ steps.params.outputs.images_version }}
         run: |
           bunx wrangler r2 object put \
             "pc-previews/packages/omnia-images/${IMAGES_VERSION}.iso" \
@@ -225,29 +227,27 @@ jobs:
           echo "Verifying live URL…"
           curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/omnia-images/${IMAGES_VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
 
-      - name: Update registry (omnia-images) + commit
-        if: ${{ inputs.build_images && inputs.commit_registry }}
+      - name: Publish channel pointer (omnia-images/latest.json)
+        if: ${{ inputs.build_images }}
         env:
-          IMAGES_VERSION: ${{ inputs.images_version }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          IMAGES_VERSION: ${{ steps.params.outputs.images_version }}
         run: |
           node -e '
             const fs = require("node:fs");
             const { bytes, sha256 } = require("./data/omnia-images/_dist/omnia-images.iso.json");
             const version = Number(process.env.IMAGES_VERSION);
-            const p = "js/packages/registry.js";
-            let s = fs.readFileSync(p, "utf8");
-            // Rewrite the "omnia-images" entry fields in place.
-            s = s.replace(/("omnia-images":\s*\{[\s\S]*?url:\s*")[^"]*(")/, `$1https://pc-previews.eric-c6b.workers.dev/packages/omnia-images/${version}.iso$2`);
-            s = s.replace(/("omnia-images":\s*\{[\s\S]*?bytes:\s*)\d+/, `$1${bytes}`);
-            s = s.replace(/("omnia-images":\s*\{[\s\S]*?sha256:\s*")[0-9a-f]{64}(")/, `$1${sha256}$2`);
-            s = s.replace(/("omnia-images":\s*\{[\s\S]*?version:\s*)\d+/, `$1${version}`);
-            fs.writeFileSync(p, s);
+            const url = `https://pc-previews.eric-c6b.workers.dev/packages/omnia-images/${version}.iso`;
+            fs.writeFileSync(
+              "data/omnia-images/_dist/latest.json",
+              JSON.stringify({ version, image: { url, bytes, sha256 } }, null, 2) + "\n",
+            );
           '
-          if git diff --quiet js/packages/registry.js; then
-            echo "registry unchanged"; exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add js/packages/registry.js
-          git commit -m "chore(omnia): publish images disc v${IMAGES_VERSION} — update registry digest"
-          git push
+          cat data/omnia-images/_dist/latest.json
+          bunx wrangler r2 object put \
+            "pc-previews/packages/omnia-images/latest.json" \
+            --file data/omnia-images/_dist/latest.json \
+            --content-type application/json --remote
+          echo "Verifying pointer…"
+          curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/omnia-images/latest.json"

@@ -66,7 +66,18 @@ Install / Update / Remove. Remove = `ejectBySourceId(rec.id)` then
 ## Where things live
 
 - **Catalog:** `js/packages/registry.js` — in-repo, type-checked. One entry
-  per package: `{ pkgId, title, isoName, url, bytes, sha256, version, volumeName }`.
+  per package: `{ pkgId, title, isoName, url, bytes, sha256, version, volumeName }`,
+  plus optional `channel: true`.
+- **Channel resolver:** `js/packages/channel.js` — `resolvePackageEntry(pkgId)`.
+  For a `channel: true` package (`omnia`, `omnia-images`) it overlays the LIVE
+  `{version, image:{url,bytes,sha256}}` from `packages/<id>/latest.json` on R2
+  (served no-cache) onto the static row; non-channel rows pass through. Fallback
+  chain: online → installed disc (offline) → static row (no pointer yet). The
+  install seams (`ensureDisc`/`ensureApp`/`ensurePackageBytes`) and the Add/Remove
+  panel resolve through it. This is the generic form of `linux-channel.js` (#297)
+  — a republish is pure R2 writes (versioned `.iso` + overwrite `latest.json`),
+  with NO commit-back to `registry.js` and NO redeploy (the old commit-back lost
+  a push race to `main` mid-build).
 - **Orchestrator:** `js/packages/install.js` — pure, bun-tested state machine
   (injected deps): `runInstall` (the fetch→verify→write→mount loop, no
   Welcome/Finish chrome), `installCore` (one package, full wizard),
@@ -136,9 +147,15 @@ versioned in the path so the immutable cache is safe.
    `cross-origin-resource-policy: cross-origin`.
 4. **Have the app call `ensureDisc("<id>")`** where it needs the content.
 
-**Republishing a rebuilt disc:** bump `version` + `sha256` in the registry,
-upload the new versioned object, ship the registry change. Installed clients on
-the old version get the "Update Available" prompt on next `ensureDisc`.
+**Republishing a rebuilt disc:**
+- **Channel package** (`omnia`/`omnia-images`): build → upload the new
+  `packages/<id>/<version>.iso` → overwrite `packages/<id>/latest.json`
+  (`{version, image:{url,bytes,sha256}}`). All R2 writes — no repo commit, no
+  redeploy. The "Rebuild Omnia disc" workflow does this automatically (version
+  auto-bumps from the live `latest.json`). Installed clients see "Update
+  Available" on next `ensureDisc` once `latest.json` flips.
+- **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
+  `registry.js`, upload the new versioned object, ship the registry change.
 
 ## Deploy gotchas (learned the hard way)
 

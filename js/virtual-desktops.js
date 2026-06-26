@@ -11,16 +11,15 @@
 // drawElementImage capture of cb-desktop) and hand the pair to
 // js/window-effects/cube.js. With the flag off it's an instant cut.
 //
-// Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar tray pager.
+// Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar pager (its own group
+// next to Show Desktop).
 
 import { listWindows, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.js";
 import { emit as busEmit } from "./bus.js";
 import { pushHandler, isTextInput } from "./keyboard.js";
 import { isSupported, captureElement } from "./html-canvas.js";
-import * as tray from "./taskbar/tray.js";
 
 export const NUM_DESKTOPS = 4;
-const TRAY_ID = "virtual-desktops";
 
 let current = 0;
 let animating = false;
@@ -160,31 +159,41 @@ export function prevDesktop() {
   switchToDesktop(current - 1);
 }
 
-// ── Tray pager ───────────────────────────────────────────────────────
-function pagerGlyph() {
-  const wrap = document.createElement("span");
-  wrap.className = "cb-pager";
+// ── Taskbar pager ────────────────────────────────────────────────────
+// A 2×2 cell grid in its own taskbar group (next to Show Desktop). Click
+// advances to the next desktop; right-click picks one directly.
+function pagerEl() {
+  return /** @type {HTMLElement | null} */ (document.querySelector("cb-taskbar .cb-desktop-pager"));
+}
+
+function renderPager() {
+  const el = pagerEl();
+  if (!el) return;
+  el.textContent = "";
+  const grid = document.createElement("span");
+  grid.className = "cb-pager";
   for (let i = 0; i < NUM_DESKTOPS; i++) {
     const cell = document.createElement("span");
     cell.className = "cb-pager-cell" + (i === current ? " is-active" : "");
-    wrap.appendChild(cell);
+    grid.appendChild(cell);
   }
-  return wrap;
+  el.appendChild(grid);
+  el.dataset.tooltip = `Desktop ${current + 1} of ${NUM_DESKTOPS}`;
 }
 
 function updatePager() {
-  if (tray.has(TRAY_ID)) {
-    tray.update(TRAY_ID, { icon: pagerGlyph(), label: `Desktop ${current + 1}` });
-  }
+  renderPager();
 }
 
 export function initVirtualDesktops() {
-  tray.add({
-    id: TRAY_ID,
-    label: `Desktop ${current + 1}`,
-    icon: pagerGlyph(),
-    onClick: () => nextDesktop(),
-    onContextMenu: async (e) => {
+  const el = pagerEl();
+  if (el) {
+    renderPager();
+    el.addEventListener("click", () => nextDesktop());
+    el.addEventListener("contextmenu", async (ev) => {
+      const e = /** @type {MouseEvent} */ (ev);
+      e.preventDefault();
+      e.stopPropagation();
       const { openContextMenu } = await import("./context-menu.js");
       const items = [];
       for (let i = 0; i < NUM_DESKTOPS; i++) {
@@ -197,8 +206,8 @@ export function initVirtualDesktops() {
         });
       }
       openContextMenu(e.clientX, e.clientY, items);
-    },
-  });
+    });
+  }
 
   pushHandler("virtual-desktops", (e) => {
     if (!e.ctrlKey || !e.altKey || e.metaKey) return false;

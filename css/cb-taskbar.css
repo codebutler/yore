@@ -916,14 +916,29 @@ html[data-taskbar-edge="right"] cb-show-desktop {
     background: var(--bg-window);
 }
 
-/* Virtual-desktop tray pager (js/virtual-desktops.js) — a 2×2 grid of cells,
-   the current desktop highlighted. */
+/* Virtual-desktop pager (js/virtual-desktops.js) — its own taskbar group next
+   to Show Desktop, a 2×2 grid of cells with the current desktop highlighted.
+   The border-left is its left divider; Show Desktop's own border-left forms the
+   divider on its right, so the pager reads as a self-contained group. */
+.cb-desktop-pager {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 9px;
+    height: 100%;
+    cursor: var(--cursor-pointer);
+    border-left: 1px solid rgb(var(--c-accent) / 0.35);
+}
+.cb-desktop-pager:hover {
+    background: rgb(var(--c-fg) / 0.08);
+}
 .cb-pager {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 2px;
     width: 16px;
     height: 16px;
+    pointer-events: none;
 }
 .cb-pager-cell {
     background: rgb(var(--c-fg) / 0.25);
@@ -931,4 +946,14 @@ html[data-taskbar-edge="right"] cb-show-desktop {
 }
 .cb-pager-cell.is-active {
     background: rgb(var(--c-accent) / 0.95);
+}
+html.mobile .cb-desktop-pager {
+    display: none;
+}
+/* Vertical docks: the divider flips to a top border (matches Show Desktop). */
+html[data-taskbar-edge="left"] .cb-desktop-pager,
+html[data-taskbar-edge="right"] .cb-desktop-pager {
+    border-left: 0;
+    border-top: 1px solid rgb(var(--c-accent) / 0.35);
+    padding: 9px 0;
 }

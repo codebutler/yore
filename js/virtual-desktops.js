@@ -188,8 +188,8 @@ export function prevDesktop() {
 }
 
 // ── Taskbar pager ────────────────────────────────────────────────────
-// A 2×2 cell grid in its own taskbar group (next to Show Desktop). Click
-// advances to the next desktop; right-click picks one directly.
+// A 2×2 cell grid in its own taskbar group (next to Show Desktop). Clicking a
+// square switches to that desktop; right-click picks one from a menu.
 function pagerEl() {
   return /** @type {HTMLElement | null} */ (document.querySelector("cb-taskbar .cb-desktop-pager"));
 }
@@ -226,8 +226,8 @@ export function initVirtualDesktops() {
   const el = pagerEl();
   if (el) {
     renderPager();
-    // Clicking the gaps between squares still advances one desktop.
-    el.addEventListener("click", () => nextDesktop());
+    // Only the squares themselves switch desktops (wired per-cell in
+    // renderPager); the gaps/background are inert.
     el.addEventListener("contextmenu", async (ev) => {
       const e = /** @type {MouseEvent} */ (ev);
       e.preventDefault();
@@ -261,11 +261,18 @@ export function initVirtualDesktops() {
     return false;
   });
 
-  // Pre-warm the cube (load the module + compile its WebGL shaders) once the
-  // desktop is idle, so the first desktop switch doesn't stall on that cost.
+  // Pre-warm the cube (load the module + compile its WebGL shaders + run one
+  // throwaway draw) so the first desktop switch doesn't stall on that cost.
+  // Once when the desktop goes idle, and again on first hover of the pager as
+  // insurance against an early click.
   if (isSupported()) {
-    setTimeout(() => {
+    let warmed = false;
+    const warm = () => {
+      if (warmed) return;
+      warmed = true;
       import("./window-effects/cube.js").then((m) => m.warmCube?.()).catch(() => {});
-    }, 2000);
+    };
+    setTimeout(warm, 2000);
+    if (el) el.addEventListener("pointerenter", warm, { once: true });
   }
 }

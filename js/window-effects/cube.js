@@ -140,10 +140,30 @@ function drawFaceWith(st, phi, A, tex, shade, vw, vh) {
   gl.drawArrays(gl.TRIANGLES, 0, 6);
 }
 
-// Pre-build the WebGL stage (context + shader compile/link) so the FIRST real
-// spin doesn't stall a frame paying that cost — call once, ahead of time.
+// Pre-build the WebGL stage AND run one throwaway draw so the first real spin
+// doesn't stall a frame paying the context-create / shader-compile / first-draw
+// JIT cost. Call once, ahead of time (off-screen, instantly hidden).
 export function warmCube() {
-  stage();
+  const st = stage();
+  const { gl, loc } = st;
+  const prev = st.canvas.style.display;
+  // Tiny off-screen draw exercising the whole path (texture upload + buffers +
+  // shader) without flashing anything: keep the stage hidden the whole time.
+  st.canvas.width = 4;
+  st.canvas.height = 4;
+  gl.viewport(0, 0, 4, 4);
+  const tmp = document.createElement("canvas");
+  tmp.width = 2;
+  tmp.height = 2;
+  const tex = texFromCanvas(gl, tmp);
+  gl.bindBuffer(gl.ARRAY_BUFFER, st.uvBuf);
+  gl.enableVertexAttribArray(loc.uv);
+  gl.vertexAttribPointer(loc.uv, 2, gl.FLOAT, false, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  drawFaceWith(st, 0, 0, tex, 1, 4, 4);
+  gl.finish();
+  gl.deleteTexture(tex);
+  st.canvas.style.display = prev || "none";
 }
 
 // Put the cube stage up immediately with the outgoing desktop drawn square-on,

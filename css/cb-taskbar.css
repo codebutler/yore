@@ -926,11 +926,7 @@ html[data-taskbar-edge="right"] cb-show-desktop {
     justify-content: center;
     padding: 0 9px;
     height: 100%;
-    cursor: var(--cursor-pointer);
     border-left: 1px solid rgb(var(--c-accent) / 0.35);
-}
-.cb-desktop-pager:hover {
-    background: rgb(var(--c-fg) / 0.08);
 }
 .cb-pager {
     display: grid;

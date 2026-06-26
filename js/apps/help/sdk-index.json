@@ -2225,6 +2225,12 @@
       "label": "js/packages",
       "modules": [
         {
+          "path": "js/packages/gz.js",
+          "title": "gz",
+          "blurb": "Transparent gzip for disc-package payloads (issue #297).",
+          "exports": ["isGzip", "gunzipBlob", "readMaybeGzText"]
+        },
+        {
           "path": "js/packages/install.js",
           "title": "install",
           "blurb": "Disc package installer.",

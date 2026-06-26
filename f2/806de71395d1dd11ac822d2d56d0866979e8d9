@@ -1,0 +1,23 @@
+vendor/linux-wasm/SOURCE.md
+  s_87beb36af69e4a::t_3e84c89b86a019 116
+vendor/linux-wasm/runtime/abi.js
+  s_87beb36af69e4a::t_eb075b926650b9 12-17
+vendor/linux-wasm/runtime/virtio/wl-device.js
+  s_87beb36af69e4a::t_5b40d0842dda72 66-73,402-408,421-425,439-442
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.2",
+  "base_commit_sha": "f2806de71395d1dd11ac822d2d56d0866979e8d9",
+  "prompts": {},
+  "sessions": {
+    "s_87beb36af69e4a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "64aa9160-382a-422f-a053-68269e1a6fec",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

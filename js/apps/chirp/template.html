@@ -4,6 +4,7 @@
       <cb-tab value="firehose" active>Firehose</cb-tab>
       <cb-tab value="following">Following</cb-tab>
       <cb-tab value="lists">Lists</cb-tab>
+      <cb-tab value="search">Search</cb-tab>
       <cb-tab value="notifications">Notifications</cb-tab>
       <cb-tab value="profile">Profile</cb-tab>
       <cb-tab value="relay">Relay</cb-tab>
@@ -83,6 +84,22 @@
       <div class="chirp-listfeed-members"></div>
       <div class="chirp-feed" data-feed="listfeed"></div>
       <cb-empty data-overlay hidden>No posts from this list's members yet.</cb-empty>
+    </div>
+    <div class="chirp-view" data-view="search" hidden>
+      <div class="chirp-search-bar">
+        <input
+          class="chirp-search-input"
+          type="search"
+          maxlength="80"
+          placeholder="Search posts or #hashtags"
+        />
+        <button class="chirp-search-btn" data-tooltip="Search">
+          <span class="px-icon px-search"></span>
+        </button>
+      </div>
+      <div class="chirp-search-status" hidden></div>
+      <div class="chirp-feed" data-feed="search"></div>
+      <cb-empty data-overlay hidden>No matching posts found.</cb-empty>
     </div>
     <div class="chirp-view" data-view="hashtag" hidden>
       <button class="chirp-hashtag-back"><span class="px-icon px-arrow-left"></span>Back</button>

@@ -21,6 +21,8 @@
 //   `meta`  — small key/value flags (notifications watermark, relay toggle).
 // Independent of the net-web DB; nothing shared.
 
+import { matchesQuery } from "./protocol.js";
+
 const DB_NAME = "cb-chirp";
 const DB_VERSION = 5;
 const STORES = ["mine", "seen", "media", "meta", "relay", "rmedia", "profiles"];
@@ -144,6 +146,18 @@ export async function getRelayEventsByAuthorSince(author, sinceTs, { limit = 500
 export async function getAllRelayEvents() {
   const all = await allValues("relay");
   return all.sort((a, b) => b.ts - a.ts);
+}
+
+// Global search: top-level relay-cached posts matching `query` (text substring
+// or exact #hashtag, via the shared matchesQuery), newest-first and capped.
+// Only meaningful when relay mode is on (the aggregate store is otherwise
+// empty) — this is what a serving relay answers a peer's search with.
+export async function searchRelay(query, { limit = 100 } = {}) {
+  const all = await allValues("relay");
+  return all
+    .filter((e) => matchesQuery(e, query))
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, limit);
 }
 
 export async function getRelayStats() {

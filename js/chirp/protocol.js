@@ -136,6 +136,27 @@ export function parseHashtags(text) {
   return parseTokens(text, "#");
 }
 
+// True iff `event` is a top-level post that matches the search `query`. A query
+// beginning with `#` matches the post's hashtags exactly (so `#go` does NOT
+// match `#golang`); any other query is a case-insensitive substring match
+// against the post text. Replies and non-post kinds never match (search is for
+// discovering posts, not threads). Pure → bun-testable, reused by the relay
+// store query and the in-app local search.
+export function matchesQuery(event, query) {
+  if (!event || event.kind !== EVENT_KINDS.POST || event.replyTo) return false;
+  const q = String(query || "")
+    .trim()
+    .toLowerCase();
+  if (!q) return false;
+  if (q.startsWith("#")) {
+    const tag = q.slice(1);
+    return tag.length > 0 && parseHashtags(event.text || "").includes(tag);
+  }
+  return String(event.text || "")
+    .toLowerCase()
+    .includes(q);
+}
+
 // Clamp a raw profile object to the signed-and-stored shape. Pure: same input
 // → same output, no DOM/network. Drops empties so an absent field isn't an
 // empty string in the canonical JSON. `links` keeps only http(s) URLs (the

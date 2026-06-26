@@ -1338,6 +1338,7 @@
             "reply",
             "like",
             "repost",
+            "search",
             "requestMedia",
             "backfillFrom"
           ]
@@ -1364,6 +1365,7 @@
             "verifyEvent",
             "parseMentions",
             "parseHashtags",
+            "matchesQuery",
             "sanitizeProfile"
           ]
         },
@@ -1385,6 +1387,7 @@
             "putRelayEvent",
             "getRelayEventsByAuthorSince",
             "getAllRelayEvents",
+            "searchRelay",
             "getRelayStats",
             "clearRelay",
             "putRelayMedia",

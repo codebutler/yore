@@ -14,9 +14,11 @@ export const APP_ID = "cb-chirp";
 export const PROTOCOL_VERSION = 1;
 
 // kind "post" body: { text, replyTo?, media? }
-//   media?: { hash, mime, w, h } — an attached image. The bytes are NOT in
-//   the event (Trystero size limits); only this content-addressed reference
-//   is signed. Recipients fetch bytes via net.requestMedia(author, hash).
+//   media?: { hash, mime, w?, h? } — an attached image, video, or audio clip
+//   (discriminated by `mime`; w/h carried for images, omitted for A/V). The
+//   bytes are NOT in the event (Trystero size limits); only this content-
+//   addressed reference is signed. Recipients fetch bytes via
+//   net.requestMedia(author, hash).
 export const EVENT_KINDS = { POST: "post", REPOST: "repost", LIKE: "like" };
 
 const enc = new TextEncoder();

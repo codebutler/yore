@@ -6,8 +6,9 @@ others are sharing across the network.
 ## Posting
 
 - Type into the box at the top (up to 280 characters) and click **Chirp**.
-- Attach an image with the image button. Use `#hashtags` to make a post
-  findable, and `@names` to mention people.
+- Attach an image, video, or audio clip with the attach button (up to 8 MB
+  for video and audio). Use `#hashtags` to make a post findable, and
+  `@names` to mention people.
 
 ## Reading
 
@@ -47,4 +48,4 @@ relay** in the **Relay** tab and, while your computer stays online, Chirp
 aggregates and re-serves everyone's posts — so people can catch up on a
 person's posts even when that person is offline. Every post is signed, so
 a relay can store and re-serve content but can never forge or alter it.
-The tab shows how many events, authors, and images your relay is holding.
+The tab shows how many events, authors, and media your relay is holding.

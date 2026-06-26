@@ -1294,8 +1294,15 @@
         {
           "path": "js/chirp/media.js",
           "title": "media",
-          "blurb": "js/chirp/media.js Image preparation for Chirp posts: downscale + recompress to a bounded JPEG, and content-hash the r…",
-          "exports": ["hashBlob", "prepareImage"]
+          "blurb": "js/chirp/media.js Media preparation for Chirp posts.",
+          "exports": [
+            "MAX_MEDIA_BYTES",
+            "mediaKind",
+            "MediaTooLargeError",
+            "hashBlob",
+            "prepareMedia",
+            "prepareImage"
+          ]
         },
         {
           "path": "js/chirp/net.js",

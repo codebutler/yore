@@ -25,8 +25,8 @@ import {
   findRelay,
   backfillAuthorVia as netBackfillAuthorVia,
 } from "../../chirp/net.js";
-import { prepareImage } from "../../chirp/media.js";
-import { promptDialog } from "../../dialog.js";
+import { prepareMedia, mediaKind, MediaTooLargeError, MAX_MEDIA_BYTES } from "../../chirp/media.js";
+import { promptDialog, alertDialog } from "../../dialog.js";
 import {
   likesFor,
   likedBy,
@@ -128,7 +128,11 @@ export function create() {
 
   const cleanups = [];
 
-  let pendingMedia = null; // { blob, mime, w, h, hash } staged for the next post
+  let pendingMedia = null; // { hash, mime, w?, h? } staged for the next post
+  // Object URLs for rendered <video>/<audio> in posts. Unlike <img> (revoked
+  // once decoded on load), media elements stream from the URL on demand
+  // (seek/replay), so the URL must outlive `load` — revoked together on quit.
+  const mediaUrls = new Set();
   let lastReadTs = 0; // notifications watermark (loaded on start)
   let unread = 0; // current unread notification count
 
@@ -449,7 +453,7 @@ export function create() {
       text.className = "chirp-post-text";
       linkifyInto(text, event.text || "");
       el.append(head, text);
-      if (event.media) attachMediaImg(el, event);
+      if (event.media) attachMedia(el, event);
     }
 
     // For a repost card the action row engages the original post, not the repost event.
@@ -812,23 +816,69 @@ export function create() {
     return window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, "\\$&");
   }
 
-  // Append an <img> for a post's media ref, fetching bytes on demand.
-  async function attachMediaImg(container, event) {
-    if (!event.media || !event.media.hash) return;
+  // The composer preview element for a staged attachment, by mime kind.
+  function buildPreviewEl(mime, url) {
+    const kind = mediaKind(mime);
+    if (kind === "video") {
+      const v = document.createElement("video");
+      v.className = "chirp-media-thumb";
+      v.muted = true;
+      v.preload = "metadata";
+      v.playsInline = true;
+      v.src = url;
+      return v;
+    }
+    if (kind === "audio") {
+      const a = document.createElement("audio");
+      a.className = "chirp-media-thumb";
+      a.controls = true;
+      a.preload = "metadata";
+      a.src = url;
+      return a;
+    }
     const img = document.createElement("img");
-    img.className = "chirp-post-media";
-    img.alt = "attached image";
-    container.appendChild(img);
+    img.className = "chirp-media-thumb";
+    img.alt = "attachment preview";
+    img.src = url;
+    return img;
+  }
+
+  // Append the right element for a post's media ref (image/video/audio,
+  // discriminated by mime), fetching bytes on demand.
+  async function attachMedia(container, event) {
+    if (!event.media || !event.media.hash) return;
+    const kind = mediaKind(event.media.mime) || "image";
+    let el;
+    if (kind === "video") {
+      el = document.createElement("video");
+      el.controls = true;
+      el.preload = "metadata";
+      el.playsInline = true;
+    } else if (kind === "audio") {
+      el = document.createElement("audio");
+      el.controls = true;
+      el.preload = "metadata";
+    } else {
+      el = document.createElement("img");
+      el.alt = "attached image";
+    }
+    el.className = "chirp-post-media";
+    container.appendChild(el);
     let rec = (await hasMedia(event.media.hash)) ? await getMedia(event.media.hash) : null;
     if (!rec) rec = await netRequestMedia(event.author, event.media.hash);
     if (!rec || !rec.blob) {
-      img.remove();
+      el.remove();
       return;
     }
     const url = URL.createObjectURL(rec.blob);
-    img.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
-    img.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
-    img.src = url;
+    if (kind === "image") {
+      // An <img> decodes once; the URL can be reclaimed as soon as it loads.
+      el.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
+      el.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
+    } else {
+      mediaUrls.add(url); // <video>/<audio> need the URL alive; revoked on quit
+    }
+    el.src = url;
   }
 
   const NOTIF_GLYPH = {
@@ -963,16 +1013,20 @@ export function create() {
     const attachBtn = r.querySelector(".chirp-attach-btn");
     const attachInput = r.querySelector(".chirp-attach-input");
     const preview = r.querySelector(".chirp-media-preview");
-    const thumb = r.querySelector(".chirp-media-thumb");
+    const thumbWrap = r.querySelector(".chirp-media-thumb-wrap");
     const removeBtn = r.querySelector(".chirp-media-remove");
+    let previewUrl = null; // object URL backing the current composer preview
 
     function syncPostEnabled() {
       btn.disabled = ta.value.trim().length === 0 && !pendingMedia;
     }
     function clearAttachment() {
-      if (thumb.src) URL.revokeObjectURL(thumb.src);
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+      }
       pendingMedia = null;
-      thumb.removeAttribute("src");
+      thumbWrap.textContent = "";
       preview.hidden = true;
       attachInput.value = "";
       syncPostEnabled();
@@ -989,7 +1043,7 @@ export function create() {
       const file = attachInput.files && attachInput.files[0];
       if (!file) return;
       try {
-        const prepared = await prepareImage(file, 1600);
+        const prepared = await prepareMedia(file);
         await putMedia(prepared.hash, {
           blob: prepared.blob,
           mime: prepared.mime,
@@ -997,12 +1051,24 @@ export function create() {
           h: prepared.h,
         });
         pendingMedia = { hash: prepared.hash, mime: prepared.mime, w: prepared.w, h: prepared.h };
-        if (thumb.src) URL.revokeObjectURL(thumb.src);
-        thumb.src = URL.createObjectURL(prepared.blob);
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = URL.createObjectURL(prepared.blob);
+        thumbWrap.textContent = "";
+        thumbWrap.appendChild(buildPreviewEl(prepared.mime, previewUrl));
         preview.hidden = false;
         syncPostEnabled();
       } catch (e) {
-        console.error("[Chirp] image attach failed", e);
+        if (e instanceof MediaTooLargeError) {
+          await alertDialog(
+            `That file is too large to attach. The limit is ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
+            { title: "Attachment too large" },
+          );
+        } else {
+          console.error("[Chirp] media attach failed", e);
+          await alertDialog("Sorry, that file couldn't be attached.", { title: "Attach failed" });
+        }
+      } finally {
+        attachInput.value = ""; // allow re-picking the same file after an error
       }
     });
     removeBtn.addEventListener("click", clearAttachment);
@@ -1155,6 +1221,8 @@ export function create() {
       cleanups.length = 0;
       netStop();
       netStarted = false;
+      for (const u of mediaUrls) URL.revokeObjectURL(u);
+      mediaUrls.clear();
       pendingMedia = null;
       lastReadTs = 0;
       unread = 0;

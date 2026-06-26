@@ -116,7 +116,7 @@ function initTaskbarDrag(bar) {
     // Only start from empty bar space — never from an interactive child.
     if (
       t.closest(
-        "cb-start-button, cb-task-button, cb-tray-icon, cb-tray, cb-show-desktop, cb-clock, .cb-tray-toggle, .cb-quick-launch-icon, .cb-desktop-pager",
+        "cb-start-button, cb-task-button, cb-tray-icon, cb-tray, cb-show-desktop, cb-clock, .cb-tray-toggle, cb-quick-launch-icon, .cb-desktop-pager",
       )
     ) {
       return;

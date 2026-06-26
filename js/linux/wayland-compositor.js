@@ -259,9 +259,38 @@ async function boot() {
       }
     };
     canvas.addEventListener("pointerenter", focus);
-    canvas.addEventListener("pointerdown", () => {
+    // Map browser MouseEvent.button (0 left / 1 middle / 2 right) to Greenfield's
+    // ButtonCode enum (MAIN/AUX/SECONDARY = 0/1/2). Ignore other buttons.
+    const toButtonCode = (b) => (b === 0 || b === 1 || b === 2 ? b : null);
+    canvas.addEventListener("pointerdown", (ev) => {
       focus();
       canvas.focus();
+      const code = toButtonCode(ev.button);
+      if (code === null) return;
+      try {
+        canvas.setPointerCapture(ev.pointerId);
+      } catch (e) {
+        console.debug("[wayland] setPointerCapture failed", String(e));
+      }
+      try {
+        actions.pointerButton(cs, code, false);
+      } catch (e) {
+        console.debug("[wayland] pointerButton failed", String(e));
+      }
+    });
+    canvas.addEventListener("pointerup", (ev) => {
+      const code = toButtonCode(ev.button);
+      if (code === null) return;
+      try {
+        canvas.releasePointerCapture(ev.pointerId);
+      } catch (e) {
+        console.debug("[wayland] releasePointerCapture failed", String(e));
+      }
+      try {
+        actions.pointerButton(cs, code, true);
+      } catch (e) {
+        console.debug("[wayland] pointerButton failed", String(e));
+      }
     });
     canvas.addEventListener("pointerleave", () => {
       try {

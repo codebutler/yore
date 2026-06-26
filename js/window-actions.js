@@ -631,6 +631,54 @@ function flipRestore(animMembers, targetRect, onDone) {
 
 // ── Maximize / restore-size ──────────────────────────────────────────
 
+const MAXIMIZE_MS = 230;
+
+// Smoothly morph a window between two geometries (maximize ↔ unmaximize) by
+// scaling a captured snapshot on a transform, so the window's content doesn't
+// reflow-jank mid-resize. `applyGeometry` performs the real style/class change
+// (run while the live window is hidden, so it reflows to its final size
+// off-screen). Falls back to an instant apply when html-in-canvas is
+// unavailable or the snapshot can't be taken. Fire-and-forget.
+async function morphResize(win, applyGeometry) {
+  const { captureWindow } = await import("./html-canvas.js");
+  const fromRect = win.getBoundingClientRect();
+  const snap = await captureWindow(win, { rect: fromRect });
+  if (!snap) {
+    applyGeometry();
+    bringToFront(win);
+    return;
+  }
+  win.dataset.animating = "1";
+  win.style.visibility = "hidden";
+  applyGeometry();
+  const toRect = win.getBoundingClientRect();
+
+  const canvas = snap.canvas;
+  canvas.style.cssText =
+    `position:fixed;left:${fromRect.left}px;top:${fromRect.top}px;` +
+    `width:${fromRect.width}px;height:${fromRect.height}px;` +
+    `transform-origin:top left;pointer-events:none;z-index:90000;margin:0`;
+  document.body.appendChild(canvas);
+
+  const sx = toRect.width / fromRect.width;
+  const sy = toRect.height / fromRect.height;
+  const dx = toRect.left - fromRect.left;
+  const dy = toRect.top - fromRect.top;
+  const ms = animDuration(MAXIMIZE_MS);
+  await new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      canvas.style.transition = `transform ${ms}ms ease`;
+      canvas.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+      setTimeout(resolve, ms);
+    });
+  });
+
+  win.style.visibility = "";
+  delete win.dataset.animating;
+  bringToFront(win);
+  canvas.remove();
+}
+
 export function toggleMaximize(winOrChild) {
   const win = winOrChild.tagName === "CB-WINDOW" ? winOrChild : winOrChild.closest("cb-window");
   if (!win || win.dataset.animating) return;
@@ -655,25 +703,37 @@ export function maximizeWindow(win) {
   win.classList.remove("snapped");
   delete win.dataset.snapRegion;
   const wa = workingArea();
-  win.classList.add("maximized");
-  win.style.left = wa.left + "px";
-  win.style.top = wa.top + "px";
-  win.style.width = wa.width + "px";
-  win.style.height = wa.height + "px";
-  // On mobile we hide chrome and rely on cb-body's flex: 1 1 auto to fill
-  // the window. applyHeight forces explicit pixel heights on inner
-  // scroll/grid elements based on chrome offsets — but the cb-toolbar /
-  // cb-statusbar selectors don't match per-app toolbars (e.g.
-  // .cb-filer-toolbar), so the math undershoots and the grid renders
-  // half-size. Skip it; flex layout sizes correctly without help.
-  if (!isMobile() && typeof win.applyHeight === "function") win.applyHeight(wa.height);
-  bringToFront(win);
+  const apply = () => {
+    win.classList.add("maximized");
+    win.style.left = wa.left + "px";
+    win.style.top = wa.top + "px";
+    win.style.width = wa.width + "px";
+    win.style.height = wa.height + "px";
+    // On mobile we hide chrome and rely on cb-body's flex: 1 1 auto to fill
+    // the window. applyHeight forces explicit pixel heights on inner
+    // scroll/grid elements based on chrome offsets — but the cb-toolbar /
+    // cb-statusbar selectors don't match per-app toolbars (e.g.
+    // .cb-filer-toolbar), so the math undershoots and the grid renders
+    // half-size. Skip it; flex layout sizes correctly without help.
+    if (!isMobile() && typeof win.applyHeight === "function") win.applyHeight(wa.height);
+  };
+  // Genie-style morph when html-in-canvas is available (desktop only); instant
+  // otherwise.
+  if (canHtmlCanvas() && !isMobile()) morphResize(win, apply);
+  else {
+    apply();
+    bringToFront(win);
+  }
 }
 
 export function unmaximizeWindow(win) {
   if (!win.classList.contains("maximized")) return;
-  restoreWindowRect(win);
-  win.classList.remove("maximized");
+  const apply = () => {
+    restoreWindowRect(win);
+    win.classList.remove("maximized");
+  };
+  if (canHtmlCanvas() && !isMobile()) morphResize(win, apply);
+  else apply();
 }
 
 // ── Snap / split-screen tiling ───────────────────────────────────────

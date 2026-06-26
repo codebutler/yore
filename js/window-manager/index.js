@@ -225,7 +225,22 @@ function stopObservingWindowState(win) {
 
 let activeStack = [];
 
+// Reveal hook — registered by js/virtual-desktops.js. When a window that lives
+// on another virtual desktop is explicitly activated (app re-launch, taskbar,
+// etc.), this switches to that desktop. Kept as a hook so window-manager
+// doesn't depend on the virtual-desktops module. Only consulted for windows
+// flagged `.cb-ws-hidden` (i.e. parked on a non-current desktop), so ordinary
+// same-desktop focus changes never touch it.
+let revealHook = null;
+export function setWindowRevealHook(fn) {
+  revealHook = fn;
+}
+
 export function bringToFront(win) {
+  // If this window is parked on another virtual desktop, switch there first.
+  // We still fall through to mark it active so it's focused on arrival.
+  if (revealHook && win.classList.contains("cb-ws-hidden")) revealHook(win);
+
   // Group windows share focus: clicking any member raises the whole group
   // and marks them all .active so the active styling reads as one cluster.
   const group = win.getAttribute("group");
@@ -274,13 +289,16 @@ export function focusPrevious() {
   for (let i = activeStack.length - 1; i >= 0; i--) {
     const w = activeStack[i];
     if (w.hasAttribute("sticky")) continue;
+    // Skip windows parked on another virtual desktop — focusing one would
+    // yank the user across desktops just for closing a window here.
+    if (w.classList.contains("cb-ws-hidden")) continue;
     if (!w.classList.contains("minimized") && document.body.contains(w)) {
       bringToFront(w);
       return;
     }
   }
   const visible = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll("cb-window:not(.minimized):not([sticky])"),
+    ...document.querySelectorAll("cb-window:not(.minimized):not([sticky]):not(.cb-ws-hidden)"),
   ]);
   if (visible.length) {
     visible.sort((a, b) => (parseInt(b.style.zIndex) || 0) - (parseInt(a.style.zIndex) || 0));

@@ -51,18 +51,19 @@ export async function captureElement(el, opts = {}) {
   const rect = opts.rect || el.getBoundingClientRect();
   const w = Math.max(1, Math.ceil(rect.width));
   const h = Math.max(1, Math.ceil(rect.height));
+  const dpr = opts.dpr ?? window.devicePixelRatio ?? 1;
 
   const canvas = document.createElement("canvas");
   canvas.setAttribute("layoutsubtree", "");
-  // Backing store is CSS-pixel sized (NOT × devicePixelRatio). With
-  // `layoutsubtree`, the reparented child lays out to the canvas's BACKING
-  // resolution, so a dpr-scaled backing makes the child lay out at dpr× and
-  // overflow its CSS box — visible as the window briefly "zooming in" before
-  // the effect on HiDPI displays. Matching backing to CSS px keeps the
-  // on-screen capture pixel-identical to the original (no flicker); 1× is
-  // plenty for a warp/thumbnail texture.
-  canvas.width = w;
-  canvas.height = h;
+  // The backing store is dpr-scaled for a crisp HiDPI capture, but the canvas's
+  // CSS box stays at the element's CSS size (below) and we do NOT ctx.scale.
+  // With `layoutsubtree`, the reparented element lays out to its own CSS size
+  // and drawElementImage renders it SUPERSAMPLED into the larger backing — so
+  // the texture is 2× sharp while the on-screen capture still shows at 1× (no
+  // zoom). (ctx.scale(dpr) here was the old bug that double-applied dpr and
+  // made the capture "zoom in".)
+  canvas.width = Math.ceil(w * dpr);
+  canvas.height = Math.ceil(h * dpr);
   // The capture canvas must actually paint for drawElementImage to have a
   // cached paint record (an opacity:0 / off-screen / visibility:hidden canvas
   // all yield no record), so we lay it exactly over the element — same size,

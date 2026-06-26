@@ -14,11 +14,12 @@
 // screen pixels into clip space against a full-viewport overlay canvas.
 
 import { captureWindow } from "../html-canvas.js";
+import { animDuration } from "../anim-speed.js";
 
 const COLS = 16;
 const ROWS = 48;
 const SPREAD = 0.65; // how much the bottom leads the top (the neck length)
-const DURATION = 480;
+const BASE_DURATION = 480;
 
 const VERT_SRC = `
   attribute vec2 a_clip;
@@ -182,10 +183,13 @@ export async function runGenie(win, targetRect, direction = "minimize", opts = {
   gl.vertexAttribPointer(loc.uv, 2, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, st.idxBuf);
 
+  // Scale the duration at start time (so Shift-held / cbAnim.set apply to this
+  // run); the in-flight animation keeps the same duration throughout.
+  const duration = animDuration(BASE_DURATION);
   const start = performance.now();
   return new Promise((resolve) => {
     function frame(now) {
-      let raw = Math.min(1, (now - start) / DURATION);
+      let raw = Math.min(1, (now - start) / duration);
       const p = direction === "restore" ? 1 - raw : raw;
       buildPositions(positions, winRect, targetRect, p, vw, vh);
 

@@ -19,6 +19,7 @@ import "./meta-tracker.js";
 import { installCursorPaths } from "./cursor-paths.js";
 import "./canvas-grid.js";
 import "./keyboard.js";
+import "./anim-speed.js";
 import "./components/cb-window.js";
 import "./components/cb-tabs.js";
 import "./components/cb-table.js";

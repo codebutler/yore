@@ -37,6 +37,7 @@ import { confirmDialog } from "./dialog.js";
 import { isMobile } from "./mobile.js";
 import { emit as busEmit } from "./bus.js";
 import { isSupported as canHtmlCanvas } from "./html-canvas.js";
+import { animDuration } from "./anim-speed.js";
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
@@ -88,10 +89,11 @@ function flipTransform(winRect, targetRect) {
 
 function animateToTarget(win, targetRect, opts = {}) {
   const transform = flipTransform(win.getBoundingClientRect(), targetRect);
+  const ms = animDuration(SHRINK_MS);
 
   win.dataset.animating = "1";
   win.style.transformOrigin = "center";
-  win.style.transition = `transform ${SHRINK_MS}ms ease`;
+  win.style.transition = `transform ${ms}ms ease`;
   void win.offsetHeight;
   win.style.transform = transform;
 
@@ -105,16 +107,17 @@ function animateToTarget(win, targetRect, opts = {}) {
     removeFromActiveStack(win);
     notifyWindowDeactivated(win);
     if (opts.onComplete) opts.onComplete();
-  }, SHRINK_MS);
+  }, ms);
 }
 
 function animateFromTarget(win, targetRect, opts = {}) {
+  const ms = animDuration(SHRINK_MS);
   win.style.transformOrigin = "center";
   win.style.transition = "none";
   win.style.transform = flipTransform(win.getBoundingClientRect(), targetRect);
   void win.offsetHeight;
 
-  win.style.transition = `transform ${SHRINK_MS}ms ease`;
+  win.style.transition = `transform ${ms}ms ease`;
   win.style.transform = "";
 
   setTimeout(() => {
@@ -123,7 +126,7 @@ function animateFromTarget(win, targetRect, opts = {}) {
     win.style.transformOrigin = "";
     delete win.dataset.animating;
     if (opts.onComplete) opts.onComplete();
-  }, SHRINK_MS);
+  }, ms);
 }
 
 // ── Genie warp (html-in-canvas) ──────────────────────────────────────

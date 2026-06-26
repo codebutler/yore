@@ -12,7 +12,9 @@
 // pinhole projection maps it to the overlay. direction +1 spins toward the
 // next desktop, −1 toward the previous.
 
-const DURATION = 620;
+import { animDuration } from "../anim-speed.js";
+
+const BASE_DURATION = 620;
 
 const VERT_SRC = `
   attribute vec2 a_clip;
@@ -168,11 +170,12 @@ export function runCube(toCanvas, direction = 1) {
   const toPhi = (-Math.PI / 2) * direction;
   const endA = (Math.PI / 2) * direction;
 
+  const duration = animDuration(BASE_DURATION);
   const start = performance.now();
   return new Promise((resolve) => {
     const drawFace = (phi, A, tex, shade) => drawFaceWith(st, phi, A, tex, shade, vw, vh);
     function frame(now) {
-      const raw = Math.min(1, (now - start) / DURATION);
+      const raw = Math.min(1, (now - start) / duration);
       const A = easeInOut(raw) * endA;
 
       gl.clearColor(0.05, 0.06, 0.09, 1);

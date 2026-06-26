@@ -27,6 +27,12 @@
           ]
         },
         {
+          "path": "js/anim-speed.js",
+          "title": "anim-speed",
+          "blurb": "Animation speed control — a global multiplier for the html-canvas effects (genie minimize/restore, the desktop cube).",
+          "exports": ["animScale", "setAnimScale", "shiftSlow", "animDuration"]
+        },
+        {
           "path": "js/app-mount.js",
           "title": "app-mount",
           "blurb": "mountWindow(manifest) — creates a <cb-window> from JS and inserts it into the desktop.",

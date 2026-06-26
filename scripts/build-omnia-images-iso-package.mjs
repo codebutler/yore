@@ -1,5 +1,6 @@
 // scripts/build-omnia-images-iso-package.mjs
-// Packs the fetched EB1911 plate scans (data/omnia-images/) into a second,
+// Packs the fetched plate scans (data/omnia-images/) — the EB1911 encyclopedia
+// plates (#291) and the Gray's Anatomy figures (#323) — into a second,
 // optional read-only disc image, "Omnia Images" — installed on demand via
 // ensureDisc("omnia-images") (issue #291). Kept separate from the base
 // "Omnia Reference" disc so the text reference stays lean (CD-sized) while the
@@ -21,8 +22,11 @@ import { sha256Hex } from "../js/packages/verify.js";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-// Each entry is a section dir holding the section's image files (flat).
-const SECTIONS = ["encyclopedia"];
+// Each entry is a section dir holding the section's image files (flat): the
+// EB1911 plates (#291) and the Gray's Anatomy figure plates (#323). The reader
+// resolves a figure off "<base>/<section>/<name>" using the active section's
+// key, so the dir name must match the Omnia section key.
+const SECTIONS = ["encyclopedia", "anatomy"];
 const dataDir = fileURLToPath(new URL("../data/omnia-images/", import.meta.url));
 
 const files = {};
@@ -40,7 +44,10 @@ for (const section of SECTIONS) {
 }
 
 if (count === 0) {
-  console.error("no images under data/omnia-images/ — run scripts/omnia/fetch-eb1911-images.mjs first");
+  console.error(
+    "no images under data/omnia-images/ — run scripts/omnia/fetch-eb1911-images.mjs " +
+      "and/or scripts/omnia/fetch-gray-images.mjs first",
+  );
   process.exit(1);
 }
 

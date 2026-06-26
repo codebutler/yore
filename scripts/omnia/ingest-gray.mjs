@@ -15,9 +15,17 @@
 // <bucket>.json shards = [{ id, title, html }], bucketed by the title's first
 // letter (leading "The " stripped so browse distributes across A–Z).
 //
+// Figure-caption blocks ("Fig. 5. — …") become <figure data-omnia-img> markup
+// keyed by figure number (see gray-figures.js) and every referenced plate is
+// recorded in anatomy/_images.json — mirroring how the EB1911 ingest emits
+// figures + encyclopedia/_images.json for the optional "Omnia Images" disc
+// (#291/#323). The scans themselves are fetched at build time by
+// scripts/omnia/fetch-gray-images.mjs.
+//
 //   bun scripts/omnia/ingest-gray.mjs
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { parseFigureCaption, figureMarkup, commonsFile, onDiscName } from "./gray-figures.js";
 
 const SRC = "data/omnia/_sources/gray-anatomy-1918.txt";
 const OUT = "data/omnia/anatomy";
@@ -159,7 +167,10 @@ function bucketOf(t) {
 
 // Walk blocks, accumulating prose under the most recent heading. A heading
 // reprinted across a page break (same text as the open entry) is ignored.
+// A para is either a prose string or a figure object { fig: <html> }; figures
+// are emitted in flow where their caption block appeared.
 const entries = [];
+const images = new Map(); // figure number → { name, file }
 let cur = null;
 for (const raw of rawBlocks) {
   const s = collapse(raw);
@@ -177,11 +188,23 @@ for (const raw of rawBlocks) {
     entries.push(cur);
     continue;
   }
+  // A figure-caption block → <figure> markup + a recorded plate ref. (Pull it
+  // out before treating the block as prose so captions don't pollute the body.)
+  const fig = parseFigureCaption(s);
+  if (fig) {
+    if (cur) {
+      images.set(fig.num, { name: onDiscName(fig.num), file: commonsFile(fig.num) });
+      cur.paras.push({ fig: figureMarkup(fig.num, fig.caption) });
+    }
+    continue;
+  }
   if (cur) cur.paras.push(mend(s));
 }
 
-// Drop headings that gathered too little text (stray captions / artifacts).
-const kept = entries.filter((e) => e.paras.join(" ").length >= 200);
+// Drop headings that gathered too little prose (stray captions / artifacts);
+// figures don't count toward the body-length threshold.
+const proseLen = (e) => e.paras.reduce((n, p) => n + (typeof p === "string" ? p.length + 1 : 0), 0);
+const kept = entries.filter((e) => proseLen(e) >= 200);
 
 const buckets = new Map();
 const index = [];
@@ -192,7 +215,7 @@ for (const e of kept) {
   if (seen.has(id)) id = `${id}-${n}`;
   seen.add(id);
   n++;
-  const html = e.paras.map((p) => `<p>${esc(p)}</p>`).join("\n");
+  const html = e.paras.map((p) => (typeof p === "string" ? `<p>${esc(p)}</p>` : p.fig)).join("\n");
   const bucket = bucketOf(e.title);
   if (!buckets.has(bucket)) buckets.set(bucket, []);
   buckets.get(bucket).push({ id, title: e.title, html });
@@ -205,4 +228,13 @@ for (const [bucket, arr] of buckets) {
 }
 index.sort((a, b) => a.title.localeCompare(b.title));
 writeFileSync(`${OUT}/index.json`, JSON.stringify(index));
-console.log(`Gray's Anatomy: ${index.length} sections across ${buckets.size} buckets → ${OUT}`);
+
+// Manifest of every referenced plate, for the Commons fetcher + the optional
+// "Omnia Images" disc (#323). Sorted by figure number for determinism.
+const imageList = [...images.entries()].sort((a, b) => a[0] - b[0]).map(([, ref]) => ref);
+writeFileSync(`${OUT}/_images.json`, JSON.stringify(imageList));
+
+console.log(
+  `Gray's Anatomy: ${index.length} sections across ${buckets.size} buckets, ` +
+    `${imageList.length} figure plates → ${OUT}`,
+);

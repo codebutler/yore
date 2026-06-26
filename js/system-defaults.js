@@ -195,20 +195,15 @@ async function seedStickies() {
     await write("/Home/Library/Stickies/Welcome", {
       type: "note",
       creator: "stickies",
-      body: `welcome to pc.
+      body: `welcome to my pc.
 
 make yourself at home.
-the start menu's down
-there ↓
 
-double-click around to
-explore.
-
-— @codebutler`,
+- @codebutler`,
       x: 80,
       y: 80,
       w: 260,
-      h: 280,
+      h: 180,
     });
   } catch (err) {
     console.warn("[system-defaults] stickies seed failed:", err);

@@ -376,7 +376,14 @@ function buildRow(it) {
     e.preventDefault();
     e.stopPropagation();
     cancelPending();
-    if (it.activate) {
+    // On mobile a folder row drills INTO its submenu on tap. Desktop opens
+    // the submenu on hover and runs `activate` (open-in-Filer) on click, but
+    // touch has no hover — so without this the tap falls through to
+    // `activate` and a category like "Games" launches Filer instead of
+    // navigating into the menu. Navigating in is the expectation.
+    if (isFolder && isMobile()) {
+      showSubmenu(row, it, { x: e.clientX, y: e.clientY });
+    } else if (it.activate) {
       closeMenu();
       it.activate();
     } else if (isFolder) {

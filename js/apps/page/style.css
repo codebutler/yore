@@ -363,6 +363,13 @@ img.clipart.selected {
   background: rgb(var(--c-accent) / 0.1);
 }
 
+/* Mobile: the window is forced fullscreen, so the desktop min-width (which
+   doubles as the shrink-to-fit size) only clips the toolbars off the right
+   edge. Drop it so the body fits the viewport and the cb-toolbars wrap. */
+:host([mobile]) .write-body {
+  min-width: 0;
+}
+
 /* Print stylesheet — shadow-internal half. This sheet is adopted into the
    window's shadow root, so it can only reach nodes INSIDE the shadow (the
    editor body + chrome). The light-DOM half — hiding other windows, the

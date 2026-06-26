@@ -17,9 +17,11 @@
 #
 # Because the encyclopedia is re-ingested from the *latest* Wikisource dump,
 # successive rebuilds can differ — that's why latest.json carries the digest.
-# The version auto-bumps (latest.json + 1) on the push trigger; a manual dispatch
-# may pin an explicit version (blank = auto). Flipping latest.json gives existing
-# installs the "Update available" prompt.
+# The version is ALWAYS auto-bumped (live latest.json + 1), on both the push
+# trigger AND a manual "Run workflow" — there is no version input, so a run can
+# never overwrite an existing version. Flipping latest.json gives existing
+# installs the "Update available" prompt. (The only dispatch knob is whether to
+# also rebuild the heavy optional Images disc.)
 #
 # Required repo secrets: CLOUDFLARE_API_TOKEN (R2 read/write), CLOUDFLARE_ACCOUNT_ID.
 
@@ -38,20 +40,16 @@ on:
       - "scripts/omnia/**"
       - "js/vfs/iso-builder.js"
       - "data/omnia/_sources/**"
+  # Just "Run workflow" — the version is ALWAYS auto-derived (live latest.json
+  # + 1), so there is no version to get wrong (a pinned/blank version is what
+  # let an earlier run overwrite v1). The only knob is whether to also rebuild
+  # the heavy optional Images disc (#291); the common case is the default (off).
   workflow_dispatch:
     inputs:
-      version:
-        description: "omnia version (path segment); blank = auto (latest.json + 1)"
-        required: false
-        default: ""
       build_images:
-        description: "Also fetch EB1911 plates from Commons and (re)build the Omnia Images disc (#291)"
+        description: "Also (re)build the optional Omnia Images plate-scan disc (#291) — heavy"
         type: boolean
         default: false
-      images_version:
-        description: "omnia-images version; blank = auto (latest.json + 1)"
-        required: false
-        default: ""
 
 concurrency: omnia-disc
 
@@ -75,28 +73,17 @@ jobs:
 
       - name: Resolve build params
         id: params
-        env:
-          IN_VERSION: ${{ inputs.version }}
-          IN_IMAGES_VERSION: ${{ inputs.images_version }}
         run: |
-          # Current published version comes from the live channel pointer on R2
-          # (the source of truth now — registry.js only holds the seed). Missing
-          # pointer (never published) → 0, so the first publish is v1.
+          # Version is ALWAYS the live channel pointer + 1 — monotonic, never
+          # overwrites an existing object, no input to get wrong. A missing
+          # pointer (never published) reads as 0, so the first publish is v1.
           channel_version() {
             curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/$1/latest.json" 2>/dev/null \
               | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).version' 2>/dev/null \
               || echo 0
           }
-          if [ -n "$IN_VERSION" ]; then
-            VERSION="$IN_VERSION"                       # explicit pin on dispatch
-          else
-            VERSION=$(( $(channel_version omnia) + 1 )) # auto-bump
-          fi
-          if [ -n "$IN_IMAGES_VERSION" ]; then
-            IMAGES_VERSION="$IN_IMAGES_VERSION"
-          else
-            IMAGES_VERSION=$(( $(channel_version omnia-images) + 1 ))
-          fi
+          VERSION=$(( $(channel_version omnia) + 1 ))
+          IMAGES_VERSION=$(( $(channel_version omnia-images) + 1 ))
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "images_version=$IMAGES_VERSION" >> "$GITHUB_OUTPUT"
           echo "publishing omnia v$VERSION ; omnia-images v$IMAGES_VERSION (event=${{ github.event_name }})"

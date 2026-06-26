@@ -27,7 +27,8 @@ import {
   publishProfile as netPublishProfile,
 } from "../../chirp/net.js";
 import { prepareMedia, mediaKind, MediaTooLargeError, MAX_MEDIA_BYTES } from "../../chirp/media.js";
-import { promptDialog, alertDialog, customDialog } from "../../dialog.js";
+import { promptDialog, alertDialog, customDialog, confirmDialog } from "../../dialog.js";
+import { openMenu } from "../../menu.js";
 import { identiconSvg } from "../../identicon.js";
 import { loadAppModule } from "../../app-registry.js";
 import {
@@ -65,6 +66,13 @@ import {
   mute as doMute,
   unmute as doUnmute,
   TOPIC_MUTES_CHANGED,
+  getLists,
+  createList,
+  renameList,
+  deleteList,
+  addToList,
+  removeFromList,
+  TOPIC_LISTS_CHANGED,
 } from "../../chirp/lists.js";
 import { on as busOn } from "../../bus.js";
 import { current, setScreenName } from "../../identity.js";
@@ -131,6 +139,8 @@ export function create() {
   let threadPostId = null; // id of the post whose thread is open, or null
   let threadReturnTab = "firehose"; // tab to return to when Back is clicked
   let hashtagReturnTab = "firehose"; // tab to return to when hashtag Back is clicked
+  let listFeedId = null; // id of the list whose timeline is open, or null
+  let listFeedMembers = new Set(); // member pubkeys of the open list (live prepend)
 
   const cleanups = [];
 
@@ -584,6 +594,14 @@ export function create() {
         const feed = root && root.querySelector('.chirp-feed[data-feed="profile"]');
         if (feed) feed.prepend(renderPost(event, nameForAuthor(event.author)));
       }
+      if (!muted && listFeedId && listFeedMembers.has(event.author)) {
+        const feed = root && root.querySelector('.chirp-feed[data-feed="listfeed"]');
+        if (feed) {
+          feed.prepend(renderPost(event, nameForAuthor(event.author)));
+          const empty = root.querySelector('.chirp-view[data-view="listfeed"] cb-empty');
+          if (empty) empty.hidden = true;
+        }
+      }
     } else if (event.kind === "like") {
       refreshCounts(event.target);
     } else if (event.kind === "repost") {
@@ -669,6 +687,35 @@ export function create() {
     renderNotifications();
     recomputeUnread();
     if (profilePubkey) await renderProfileHeader(profilePubkey);
+  }
+
+  // A list changed (created/renamed/deleted, or members added/removed). Refresh
+  // whichever lists view is showing; re-render the open profile so the "Add to
+  // List" membership ticks stay current.
+  async function refreshLists() {
+    if (!root) return;
+    const listsViewOpen = root.querySelector('.chirp-view[data-view="lists"]')?.hidden === false;
+    if (listsViewOpen) renderListsOverview();
+    const feedViewOpen = root.querySelector('.chirp-view[data-view="listfeed"]')?.hidden === false;
+    if (feedViewOpen && listFeedId) {
+      const list = (await getLists()).find((l) => l.id === listFeedId);
+      if (!list) {
+        // The open list was deleted elsewhere — fall back to the overview.
+        listFeedId = null;
+        const tabs = root.querySelector("cb-tabs.chirp-tabs");
+        if (tabs) tabs.value = "lists";
+        for (const v of root.querySelectorAll(".chirp-view")) {
+          v.hidden = v.getAttribute("data-view") !== "lists";
+        }
+        renderListsOverview();
+        return;
+      }
+      listFeedMembers = new Set(list.members.map((m) => m.pubkey));
+      const title = root.querySelector(".chirp-listfeed-title");
+      if (title) title.textContent = list.name;
+      renderListMembers(list);
+      renderListFeed();
+    }
   }
 
   // Hidden from the AGGREGATED feeds (Firehose/Following/Notifications/
@@ -807,7 +854,14 @@ export function create() {
         if (await isBlocked(pubkey)) await doUnblock(pubkey);
         else await doBlock(pubkey, name);
       });
-      actions.append(btn, muteBtn, blockBtn);
+      const listBtn = document.createElement("button");
+      listBtn.className = "chirp-addlist-btn";
+      listBtn.textContent = "Add to List";
+      listBtn.addEventListener("click", () => {
+        const r = listBtn.getBoundingClientRect();
+        openAddToListMenu(r.left, r.bottom, pubkey, name);
+      });
+      actions.append(btn, muteBtn, blockBtn, listBtn);
     }
     box.append(actions);
   }
@@ -1015,6 +1069,172 @@ export function create() {
       empty.textContent = `No cached posts with #${tag} yet.`;
       empty.hidden = posts.length > 0;
     }
+  }
+
+  // ---- Lists: curated author lists + filtered timelines -------------------
+
+  async function renderListsOverview() {
+    if (!root) return;
+    const box = root.querySelector(".chirp-lists");
+    if (!box) return;
+    box.textContent = "";
+    const lists = await getLists();
+    const empty = root.querySelector('.chirp-view[data-view="lists"] cb-empty');
+    if (empty) empty.hidden = lists.length > 0;
+    for (const list of lists) {
+      const row = document.createElement("div");
+      row.className = "chirp-list-row";
+      const name = document.createElement("span");
+      name.className = "chirp-list-row-name";
+      name.textContent = list.name;
+      const count = document.createElement("span");
+      count.className = "chirp-list-row-count";
+      const n = list.members.length;
+      count.textContent = `${n} ${n === 1 ? "member" : "members"}`;
+      row.append(name, count);
+      row.addEventListener("click", () => openListFeed(list.id));
+      box.append(row);
+    }
+  }
+
+  async function openListFeed(id) {
+    if (!root) return;
+    const list = (await getLists()).find((l) => l.id === id);
+    if (!list) return;
+    listFeedId = id;
+    listFeedMembers = new Set(list.members.map((m) => m.pubkey));
+    const tabs = root.querySelector("cb-tabs.chirp-tabs");
+    if (tabs) tabs.value = "lists"; // Back returns to the Lists overview
+    for (const v of root.querySelectorAll(".chirp-view")) {
+      v.hidden = v.getAttribute("data-view") !== "listfeed";
+    }
+    const title = root.querySelector(".chirp-listfeed-title");
+    if (title) title.textContent = list.name;
+    renderListMembers(list);
+    renderListFeed();
+  }
+
+  function renderListMembers(list) {
+    if (!root) return;
+    const box = root.querySelector(".chirp-listfeed-members");
+    if (!box) return;
+    box.textContent = "";
+    if (!list.members.length) {
+      const hint = document.createElement("span");
+      hint.className = "chirp-listfeed-hint";
+      hint.textContent = "No members yet — add people from their profile.";
+      box.append(hint);
+      return;
+    }
+    for (const m of list.members) {
+      const chip = document.createElement("span");
+      chip.className = "chirp-member-chip";
+      const av = makeAvatar(m.pubkey, 20);
+      const label = document.createElement("span");
+      label.textContent = nameForAuthor(m.pubkey) || m.screenName || shortPubkey(m.pubkey);
+      const rm = document.createElement("button");
+      rm.className = "chirp-member-remove";
+      rm.dataset.tooltip = "Remove from list";
+      rm.innerHTML = '<span class="px-icon px-close"></span>';
+      rm.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        await removeFromList(list.id, m.pubkey);
+      });
+      const open = document.createElement("span");
+      open.className = "chirp-member-open";
+      open.append(av, label);
+      open.addEventListener("click", () => openProfile(m.pubkey, m.screenName || ""));
+      chip.append(open, rm);
+      box.append(chip);
+    }
+  }
+
+  function renderListFeed() {
+    if (!root) return;
+    const feed = root.querySelector('.chirp-feed[data-feed="listfeed"]');
+    if (!feed) return;
+    feed.textContent = "";
+    const posts = topLevelPosts([...knownEvents.values()])
+      .filter((e) => listFeedMembers.has(e.author))
+      .filter((e) => !feedHidden(e.author));
+    for (const ev of posts) feed.append(renderPost(ev, nameForAuthor(ev.author)));
+    const empty = root.querySelector('.chirp-view[data-view="listfeed"] cb-empty');
+    if (empty) empty.hidden = posts.length > 0;
+  }
+
+  function openListMenu(x, y) {
+    if (!listFeedId) return;
+    const id = listFeedId;
+    openMenu({
+      x,
+      y,
+      items: [
+        {
+          label: "Rename list…",
+          icon: "px-edit",
+          action: async () => {
+            const list = (await getLists()).find((l) => l.id === id);
+            const name = await promptDialog("Rename list:", {
+              title: "Rename List",
+              defaultValue: list ? list.name : "",
+            });
+            if (name != null && name.trim()) await renameList(id, name);
+          },
+        },
+        {
+          label: "Delete list",
+          icon: "px-trash",
+          action: async () => {
+            const list = (await getLists()).find((l) => l.id === id);
+            const ok = await confirmDialog(
+              `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
+              { title: "Delete List", okLabel: "Delete" },
+            );
+            if (!ok) return;
+            await deleteList(id);
+            // Return to the Lists overview.
+            listFeedId = null;
+            const tabs = root && root.querySelector("cb-tabs.chirp-tabs");
+            if (tabs) tabs.value = "lists";
+            for (const v of root.querySelectorAll(".chirp-view")) {
+              v.hidden = v.getAttribute("data-view") !== "lists";
+            }
+            renderListsOverview();
+          },
+        },
+      ],
+    });
+  }
+
+  // "Add to List" menu for a profile: each list as a toggle (checked when the
+  // author is already a member), plus an inline New List… that creates and adds.
+  async function openAddToListMenu(x, y, pubkey, name) {
+    const lists = await getLists();
+    /** @type {any[]} */
+    const items = lists.map((l) => ({
+      label: l.name,
+      indicator: "check",
+      current: l.members.some((m) => m.pubkey === pubkey),
+      keepOpen: true,
+      action: async () => {
+        const fresh = (await getLists()).find((x2) => x2.id === l.id);
+        if (fresh && fresh.members.some((m) => m.pubkey === pubkey))
+          await removeFromList(l.id, pubkey);
+        else await addToList(l.id, pubkey, name);
+      },
+    }));
+    if (items.length) items.push({ separator: true });
+    items.push({
+      label: "New List…",
+      icon: "px-plus",
+      action: async () => {
+        const listName = await promptDialog("Name the new list:", { title: "New List" });
+        if (listName == null || !listName.trim()) return;
+        const rec = await createList(listName);
+        await addToList(rec.id, pubkey, name);
+      },
+    });
+    openMenu({ x, y, items });
   }
 
   async function openRepost(event) {
@@ -1406,12 +1626,32 @@ export function create() {
             v.hidden = v.getAttribute("data-view") !== hashtagReturnTab;
           }
         });
+        root.querySelector(".chirp-new-list-btn").addEventListener("click", async () => {
+          const name = await promptDialog("Name the new list:", { title: "New List" });
+          if (name == null || !name.trim()) return;
+          await createList(name);
+        });
+        root.querySelector(".chirp-listfeed-back").addEventListener("click", () => {
+          listFeedId = null;
+          const tabs = root.querySelector("cb-tabs.chirp-tabs");
+          if (tabs) tabs.value = "lists";
+          for (const v of root.querySelectorAll(".chirp-view")) {
+            v.hidden = v.getAttribute("data-view") !== "lists";
+          }
+          renderListsOverview();
+        });
+        root.querySelector(".chirp-listfeed-menu").addEventListener("click", (e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          openListMenu(r.left, r.bottom);
+        });
         const off = busOn(TOPIC_FOLLOWS_CHANGED, () => refreshFollows());
         cleanups.push(off);
         const offBlocks = busOn(TOPIC_BLOCKS_CHANGED, () => refreshBlocks());
         cleanups.push(offBlocks);
         const offMutes = busOn(TOPIC_MUTES_CHANGED, () => refreshMutes());
         cleanups.push(offMutes);
+        const offLists = busOn(TOPIC_LISTS_CHANGED, () => refreshLists());
+        cleanups.push(offLists);
       },
     });
     return win;
@@ -1434,6 +1674,10 @@ export function create() {
       if (value === "profile") {
         const me = current();
         if (me) openProfile(me.signingPubkey, me.screenName || "");
+      }
+      if (value === "lists") {
+        listFeedId = null; // leaving any open list timeline
+        renderListsOverview();
       }
       if (value === "relay") renderRelay();
     });
@@ -1505,6 +1749,8 @@ export function create() {
       threadPostId = null;
       threadReturnTab = "firehose";
       hashtagReturnTab = "firehose";
+      listFeedId = null;
+      listFeedMembers = new Set();
       win = null;
       root = null;
     },

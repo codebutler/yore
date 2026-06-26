@@ -14,7 +14,7 @@
 
 import { animDuration } from "../anim-speed.js";
 
-const BASE_DURATION = 620;
+const BASE_DURATION = 820;
 
 const VERT_SRC = `
   attribute vec2 a_clip;
@@ -164,11 +164,14 @@ export function runCube(toCanvas, direction = 1) {
   const { fromTex, vw, vh } = st._primed;
   const toTex = texFromCanvas(gl, toCanvas);
 
-  // Outgoing face at φ=0; incoming face one quarter-turn away on the side the
-  // cube is rotating toward.
+  // Outgoing face at φ=0; incoming face one quarter-turn away. Compiz
+  // convention: going to the NEXT desktop (direction +1) rotates the cube so
+  // the current face exits LEFT and the next enters from the RIGHT — i.e. the
+  // incoming face starts on the +x (right) side (φ=+90°) and the cube turns by
+  // −90°. direction −1 mirrors it (incoming from the left).
   const fromPhi = 0;
-  const toPhi = (-Math.PI / 2) * direction;
-  const endA = (Math.PI / 2) * direction;
+  const toPhi = (Math.PI / 2) * direction;
+  const endA = (-Math.PI / 2) * direction;
 
   const duration = animDuration(BASE_DURATION);
   const start = performance.now();
@@ -182,10 +185,13 @@ export function runCube(toCanvas, direction = 1) {
       gl.clear(gl.COLOR_BUFFER_BIT);
       // Shade each face by how square-on it is, so the turning cube reads as
       // 3D (faces angled away from the camera dim).
-      const fromShade = 0.55 + 0.45 * Math.max(0, Math.cos(A + fromPhi));
-      const toShade = 0.55 + 0.45 * Math.max(0, Math.cos(A + toPhi));
-      // Draw the face that's further away first (painter's order).
-      if (direction > 0) {
+      const fromFront = Math.cos(A + fromPhi);
+      const toFront = Math.cos(A + toPhi);
+      const fromShade = 0.55 + 0.45 * Math.max(0, fromFront);
+      const toShade = 0.55 + 0.45 * Math.max(0, toFront);
+      // Painter's order: draw the face that is further from the camera (smaller
+      // front-facing cosine) FIRST so the nearer face overlaps it correctly.
+      if (toFront <= fromFront) {
         drawFace(toPhi, A, toTex, toShade);
         drawFace(fromPhi, A, fromTex, fromShade);
       } else {

@@ -60,23 +60,44 @@ export function moveWindowToDesktop(win, index) {
 }
 
 // Composite the live desktop into one canvas for a cube face. The desktop is
-// layered across sibling elements (none of which wrap them all without the
-// taskbar): the wallpaper canvas#grid at the back, desktop icons in
-// cb-desktop, and the windows in #content. We rasterize the two element
-// layers and stack them over the wallpaper. Returns null if capture fails.
+// layered across sibling elements: the wallpaper canvas#grid at the back,
+// desktop icons in cb-desktop, and the windows in #content.
+//
+// To capture without a visible flash, the two element layers are momentarily
+// wrapped in ONE container and captured in a SINGLE pass — so the icons-under-
+// windows order is preserved and the snapshot looks like the live screen —
+// with the capture canvas pinned BELOW the taskbar (z 999) so the taskbar
+// stays put. The wallpaper is composited in afterward. Returns null on failure.
 async function captureDesktopFace() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const rect = { left: 0, top: 0, width: vw, height: vh };
-  const iconsCap = await captureElement(document.querySelector("cb-desktop"), {
-    rect,
-    asContainer: true,
-  });
-  const winsCap = await captureElement(document.getElementById("content"), {
-    rect,
-    asContainer: true,
-  });
-  if (!winsCap && !iconsCap) return null;
+  const desktop = document.querySelector("cb-desktop");
+  const content = document.getElementById("content");
+  if (!desktop || !content) return null;
+
+  const wrapper = document.createElement("div");
+  wrapper.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;margin:0";
+  const dPh = document.createComment("cb-desktop");
+  const cPh = document.createComment("cb-content");
+  desktop.replaceWith(dPh);
+  content.replaceWith(cPh);
+  wrapper.append(desktop, content);
+  document.body.appendChild(wrapper);
+
+  let cap;
+  try {
+    cap = await captureElement(wrapper, {
+      rect: { left: 0, top: 0, width: vw, height: vh },
+      asContainer: true,
+      zIndex: 999, // below the taskbar (z 1000) so it stays visible
+    });
+  } finally {
+    // Unwrap: return both layers to exactly where they were.
+    dPh.replaceWith(desktop);
+    cPh.replaceWith(content);
+    wrapper.remove();
+  }
+  if (!cap) return null;
 
   const dpr = window.devicePixelRatio || 1;
   const face = document.createElement("canvas");
@@ -87,8 +108,7 @@ async function captureDesktopFace() {
   ctx.fillRect(0, 0, face.width, face.height);
   const grid = /** @type {HTMLCanvasElement | null} */ (document.getElementById("grid"));
   if (grid && grid.width) ctx.drawImage(grid, 0, 0, face.width, face.height);
-  if (iconsCap) ctx.drawImage(iconsCap, 0, 0, face.width, face.height);
-  if (winsCap) ctx.drawImage(winsCap, 0, 0, face.width, face.height);
+  ctx.drawImage(cap, 0, 0, face.width, face.height);
   return face;
 }
 

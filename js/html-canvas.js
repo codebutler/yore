@@ -68,9 +68,13 @@ export async function captureElement(el, opts = {}) {
   // all yield no record), so we lay it exactly over the element — same size,
   // same place — and pull it out of the DOM the moment we're done. Two frames
   // of a pixel-identical overlay read as no change at all.
+  // z-index defaults to the top of the stack (fine for a small window capture).
+  // Callers capturing a full-screen layer pass a lower z (e.g. below the
+  // taskbar) so the brief on-screen capture doesn't cover other chrome.
+  const z = opts.zIndex ?? 2147483647;
   canvas.style.cssText =
     `position:fixed;left:${rect.left}px;top:${rect.top}px;` +
-    `width:${w}px;height:${h}px;margin:0;pointer-events:none;z-index:2147483647`;
+    `width:${w}px;height:${h}px;margin:0;pointer-events:none;z-index:${z}`;
 
   const parent = el.parentNode;
   const placeholder = document.createComment("cb-capture");

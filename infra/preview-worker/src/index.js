@@ -116,10 +116,21 @@ export default {
       // on every republish — so it must not be cached; the versioned .iso / nar
       // objects under it stay immutable. (#315)
       const isPointer = key.endsWith("/latest.json");
+      // Wire compression for the heavy payloads (issue #297). The .iso/.nar
+      // content-types aren't in Cloudflare's auto-compress whitelist, but
+      // setting Content-Encoding explicitly makes the Workers runtime gzip the
+      // body for us (encodeBody defaults to "automatic" — it compresses to MATCH
+      // the header; we hand it the RAW body, NOT pre-gzipped). The client's
+      // fetch() transparently decodes, so the sha256 still verifies over the
+      // decompressed bytes. Skip the tiny mutable pointer; Vary so the CDN keeps
+      // the encoded/identity variants separate.
+      const wantsGzip = /\bgzip\b/.test(request.headers.get("Accept-Encoding") || "");
+      const gzip = wantsGzip && !isPointer;
       return withHeaders(obj.body, { status: 200 }, key, {
         "Cache-Control": isPointer ? "no-cache" : "public, max-age=31536000, immutable",
         "Access-Control-Allow-Origin": "*",
         ETag: obj.httpEtag,
+        ...(gzip ? { "Content-Encoding": "gzip", Vary: "Accept-Encoding" } : {}),
       });
     }
 

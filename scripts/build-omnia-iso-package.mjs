@@ -17,6 +17,7 @@
 import { buildIso } from "../js/vfs/iso-builder.js";
 import { sha256Hex } from "../js/packages/verify.js";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 const SECTIONS = ["encyclopedia", "dictionary", "thesaurus", "quotations", "nations", "anatomy"];
@@ -35,7 +36,13 @@ function addDir(absDir, relBase) {
     if (ent.isDirectory()) {
       addDir(`${absDir}/${ent.name}`, rel);
     } else if (ent.name.endsWith(".json")) {
-      files[rel] = new Uint8Array(readFileSync(`${absDir}/${ent.name}`));
+      // Gzip the text shards on the disc (issue #297): the app's fetchJson
+      // chokepoint sniffs the gzip magic and inflates transparently. gzipSync
+      // is deterministic (mtime/name omitted from the header) so the build stays
+      // byte-reproducible. Media (svg/gif) is added below uncompressed — it's
+      // already compressed and the reader streams it raw via readURL.
+      const raw = readFileSync(`${absDir}/${ent.name}`);
+      files[rel] = new Uint8Array(gzipSync(raw, { level: 9 }));
       count++;
     }
   }

@@ -580,12 +580,16 @@ export function create() {
   }
 
   // Resolve a rendered article's <figure>/<img data-omnia-img> plates against
-  // the optional "Omnia Images" disc (#291). When the disc is installed, each
-  // img gets an object URL off the mounted volume; otherwise the figures show
-  // their captions only and a one-click banner offers to install the disc.
+  // the optional "Omnia Images" disc (#291/#323). When the disc is installed,
+  // each img gets an object URL off the mounted volume; otherwise the figures
+  // show their captions only and a one-click banner offers to install the disc.
+  // The plates live under "<section-key>/" on the disc (encyclopedia/, anatomy/
+  // …), so resolve against the active section's dir — snapshotted up front
+  // since the async resolves outlive the call.
   async function hydrateFigures(article, token) {
     const imgs = [...article.querySelectorAll("img[data-omnia-img]")];
     if (!imgs.length) return;
+    const dir = active.key;
     if (await imagesInstalled()) {
       let base;
       try {
@@ -594,12 +598,17 @@ export function create() {
         return; // install cancelled mid-flight
       }
       if (token !== reqToken) return;
+      article.querySelector(".omnia-fig-cta")?.remove(); // drop the install banner if present
       for (const img of imgs) {
         const name = img.dataset.omniaImg;
-        readURL(`${base}/encyclopedia/${name}`)
+        readURL(`${base}/${dir}/${name}`)
           .then((url) => {
-            if (token === reqToken && url) img.src = url;
-            else img.closest(".omnia-fig")?.classList.add("omnia-fig-missing");
+            if (token === reqToken && url) {
+              img.src = url;
+              // Clear a "missing" mark left by an earlier no-disc render (the
+              // Install-figures flow re-hydrates the same figures in place).
+              img.closest(".omnia-fig")?.classList.remove("omnia-fig-missing");
+            } else img.closest(".omnia-fig")?.classList.add("omnia-fig-missing");
           })
           .catch(() => img.closest(".omnia-fig")?.classList.add("omnia-fig-missing"));
       }

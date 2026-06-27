@@ -74,6 +74,46 @@ const PACKAGES = {
     version: 1,
     volumeName: "Atlas Data",
   },
+  // Vintage TIGER/Line annual editions for the Atlas app — the throwback "Atlas
+  // USA '92/'00/'06" shelf (built by scripts/atlas/build-tiger-edition.mjs from
+  // legacy Census TIGER/Line via GDAL, published nationally by the
+  // atlas-vintage-disc workflow). Channel packages: the live version + digest
+  // come from packages/<id>/latest.json on R2 once the workflow runs. Until the
+  // first publish there is no seed object, so bytes/sha256 are zeroed (the
+  // channel resolver treats this as "not yet published" — same as omnia-images).
+  "atlas-1992": {
+    pkgId: "atlas-1992",
+    title: "Atlas USA 1992",
+    isoName: "atlas-1992.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1992/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 1992",
+  },
+  "atlas-2000": {
+    pkgId: "atlas-2000",
+    title: "Atlas USA 2000",
+    isoName: "atlas-2000.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2000/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2000",
+  },
+  "atlas-2006": {
+    pkgId: "atlas-2006",
+    title: "Atlas USA 2006",
+    isoName: "atlas-2006.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2006/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2006",
+  },
   // Optional companion to "omnia": the EB1911 plate scans (#291). Image-heavy,
   // so it's a separate disc the user opts into (the Omnia manifest lists it as
   // an optional component); the base reference disc stays lean without it.

@@ -22,10 +22,15 @@ planner.
 
 - The **trash** button removes all pushpins and the current route.
 
-## Detailed map (optional)
+## Map editions (optional)
 
-- The **database** button installs the optional **Atlas Data** disc — a
-  higher-resolution map with every US state and territory, far more lakes,
-  a denser road network, and many more towns. It downloads once and then
-  works offline; the button lights up once it's installed. You can remove it
-  later from Add/Remove Programs in Settings.
+- The **database** button opens the **edition** menu. Beyond the built-in
+  base map you can install optional edition discs:
+  - **Detailed** (Natural Earth) — every US state and territory, far more
+    lakes, a denser road network, and many more towns.
+  - **Vintage TIGER/Line years — 1992, 2000, 2006** — a throwback to the
+    annual road-atlas CD-ROMs, built from that year's US Census road data.
+    Pick a year to see the road network as it was mapped then.
+- Each edition downloads once and then works offline. Switch editions any
+  time from the menu; remove ones you don't want from Add/Remove Programs
+  in Settings.

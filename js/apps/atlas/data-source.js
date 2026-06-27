@@ -1,23 +1,22 @@
-// Atlas data source — resolves the map dataset the renderer draws, from one of
-// two backings:
+// Atlas data source — resolves the map dataset the renderer draws, from one of:
 //
-//   • the optional "Atlas Data" disc (issue #288), when installed — a sharded,
-//     higher-resolution US map mounted read-only at /Discs/Atlas Data. Each
-//     layer is a gzipped JSON shard (built by scripts/build-atlas-data-iso.mjs);
-//     we read meta.json to learn which layers exist, then load them off the
-//     mounted volume via the VFS.
-//   • the tiny vendored base map (./us.json), otherwise — instant, offline, no
-//     disc required.
+//   • the vendored base map (./us.json) — instant, offline, always available.
+//   • an optional "edition" disc (issue #288), when installed — a sharded,
+//     higher-resolution US map mounted read-only at /Discs/Atlas Data <name>.
+//     Editions are the throwback shelf: the Natural Earth "Detailed" disc plus
+//     the vintage TIGER/Line annual editions (1992 / 2000 / 2006). Each layer is
+//     a gzipped JSON shard (built by scripts/build-atlas-data-iso.mjs and
+//     scripts/atlas/build-tiger-edition.mjs); meta.json lists which layers exist.
 //
-// Both return the SAME shape the renderer consumes, so the app is agnostic to
-// which is active (it only reads `.detailed` for UI):
-//   { bbox, states:[{rings}], lakes:[{rings}], roads:[{pts}],
+// Every backing returns the SAME shape the renderer consumes, so the app is
+// agnostic to which is active (it reads `.detailed` / `.edition` only for UI):
+//   { bbox, states:[{rings}], lakes:[{rings}], roads:[{pts,cls?}],
 //     cities:[{lon,lat,name,state?,pop?,cap?}],
-//     counties?:[{name?,state?,rings}], secondaryRoads?:[{pts,cls?}],
-//     detailed: boolean, source: "disc" | "base" }
+//     counties?:[{...}], secondaryRoads?:[{pts,cls?}],
+//     detailed: boolean, source: "disc" | "base", edition: string }
 //
-// The disc install is OPTIONAL and user-driven — ensureDetail() runs the Setup
-// wizard on demand (toolbar action); launching Atlas never forces it.
+// Edition installs are OPTIONAL and user-driven (the toolbar edition menu →
+// loadEdition runs the Setup wizard on demand); launching Atlas never forces one.
 
 import { ensureDisc, CancelError } from "../../packages/install.js";
 import { readMaybeGzText } from "../../packages/gz.js";
@@ -25,8 +24,47 @@ import { readBlob, stat as vfsStat } from "../../vfs/index.js";
 
 export { CancelError };
 
-const PKG_ID = "atlas-data";
-const ISO_PATH = "/Home/Library/Discs/atlas-data.iso";
+// The selectable editions, in menu order. `id` is the package id; the disc
+// mounts at /Discs/<volumeName> but loadFromDisc only needs the mount path
+// ensureDisc returns, so the volume name isn't duplicated here.
+export const EDITIONS = [
+  { id: "atlas-data", label: "Detailed", sub: "Natural Earth" },
+  { id: "atlas-2006", label: "2006 Edition", sub: "TIGER/Line" },
+  { id: "atlas-2000", label: "2000 Edition", sub: "TIGER/Line" },
+  { id: "atlas-1992", label: "1992 Edition", sub: "TIGER/Line" },
+];
+
+// Which edition is active, remembered across launches (restored only if the disc
+// is still installed). "base" = the vendored map.
+const ACTIVE_KEY = "cb.atlas.edition";
+export function getActiveEditionId() {
+  try {
+    return localStorage.getItem(ACTIVE_KEY) || "base";
+  } catch {
+    return "base";
+  }
+}
+function setActiveEditionId(id) {
+  try {
+    localStorage.setItem(ACTIVE_KEY, id);
+  } catch {
+    /* private mode / no storage — non-fatal */
+  }
+}
+
+const isoPathOf = (id) => `/Home/Library/Discs/${id}.iso`;
+
+/** Is a given edition's disc already installed? */
+export async function editionInstalled(id) {
+  return !!(await vfsStat(isoPathOf(id)));
+}
+
+/** The set of installed edition ids (drives the menu's checkmarks). */
+export async function installedEditionIds() {
+  const out = new Set();
+  for (const e of EDITIONS) if (await editionInstalled(e.id)) out.add(e.id);
+  return out;
+}
 
 // meta.layers key → shard path on the disc.
 const SHARD_PATHS = {
@@ -38,11 +76,6 @@ const SHARD_PATHS = {
   cities: "/places/cities.json",
 };
 
-/** Is the Atlas Data disc already installed? (lets the UI offer install vs. mark installed) */
-export async function detailInstalled() {
-  return !!(await vfsStat(ISO_PATH));
-}
-
 // Read + inflate a gzipped JSON shard off the mounted disc. `path` is rooted
 // ("/meta.json", "/geometry/states.json"), so it joins to `base` directly.
 async function readShard(base, path) {
@@ -50,13 +83,12 @@ async function readShard(base, path) {
   return JSON.parse(await readMaybeGzText(blob));
 }
 
-// Load the detailed dataset off the mounted disc. `base` is the mount path
-// (e.g. "/Discs/Atlas Data"). Only the layers meta declares are fetched.
-async function loadFromDisc(base) {
+// Load the dataset off a mounted disc. `base` is the mount path; only the layers
+// meta declares are fetched.
+async function loadFromDisc(base, editionId) {
   const meta = await readShard(base, "/meta.json");
   const layers = meta.layers || {};
-  const ds = { bbox: meta.bbox, detailed: true, source: "disc" };
-
+  const ds = { bbox: meta.bbox, detailed: true, source: "disc", edition: editionId };
   ds.states = layers.states ? await readShard(base, SHARD_PATHS.states) : [];
   ds.lakes = layers.lakes ? await readShard(base, SHARD_PATHS.lakes) : [];
   ds.roads = layers.roads ? await readShard(base, SHARD_PATHS.roads) : [];
@@ -68,7 +100,7 @@ async function loadFromDisc(base) {
 
 // The vendored base map. Immutable once loaded, so caching the fetch is safe.
 let basePromise = null;
-async function loadBase() {
+export async function loadBase() {
   if (!basePromise) {
     basePromise = fetch(new URL("./us.json", import.meta.url))
       .then((r) => r.json())
@@ -78,21 +110,21 @@ async function loadBase() {
       });
   }
   const b = await basePromise;
-  return { ...b, detailed: false, source: "base" };
+  return { ...b, detailed: false, source: "base", edition: "base" };
 }
 
 /**
- * Resolve the active dataset: the detailed disc if it's already installed
- * (mounts instantly + offline from the stored .iso), else the base map. Never
- * triggers the Setup wizard — that's ensureDetail()'s job.
+ * Load the dataset for the active edition on launch, WITHOUT triggering any
+ * install: the remembered edition if its disc is still installed (instant,
+ * offline mount), else the base map. A corrupt/unreadable disc also falls back.
  */
-export async function loadAtlasData() {
-  if (await detailInstalled()) {
+export async function loadActive() {
+  const id = getActiveEditionId();
+  if (id !== "base" && (await editionInstalled(id))) {
     try {
-      const base = await ensureDisc(PKG_ID); // already installed → instant mount
-      return await loadFromDisc(base);
+      const base = await ensureDisc(id); // already installed → instant mount
+      return await loadFromDisc(base, id);
     } catch {
-      // A corrupt/unreadable disc shouldn't strand the app — fall back to base.
       return loadBase();
     }
   }
@@ -100,10 +132,17 @@ export async function loadAtlasData() {
 }
 
 /**
- * Install + mount the Atlas Data disc on demand (runs the Setup wizard), then
- * return the detailed dataset. Rejects with CancelError if the user cancels.
+ * Switch to an edition from the menu: "base" loads the vendored map; any other
+ * id installs the disc on demand (Setup wizard) if needed, mounts it, loads it,
+ * and remembers the choice. Rejects with CancelError if the user cancels.
  */
-export async function ensureDetail() {
-  const base = await ensureDisc(PKG_ID);
-  return loadFromDisc(base);
+export async function loadEdition(id) {
+  if (id === "base") {
+    setActiveEditionId("base");
+    return loadBase();
+  }
+  const base = await ensureDisc(id);
+  const ds = await loadFromDisc(base, id);
+  setActiveEditionId(id); // only persisted once the install/mount succeeded
+  return ds;
 }

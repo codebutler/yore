@@ -21,7 +21,15 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { tooltip } from "../../tooltip.js";
 import { promptDialog } from "../../dialog.js";
 import * as vfs from "../../vfs/index.js";
-import { loadAtlasData, ensureDetail, CancelError } from "./data-source.js";
+import { openMenu } from "../../menu.js";
+import {
+  loadActive,
+  loadEdition,
+  EDITIONS,
+  getActiveEditionId,
+  installedEditionIds,
+  CancelError,
+} from "./data-source.js";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 
@@ -503,61 +511,81 @@ export function create() {
     });
     wireSearch();
     wirePointer();
-    wireDetail();
+    wireEditions();
 
     ro = new ResizeObserver(() => resize());
     ro.observe(root.querySelector(".atlas-stage"));
 
-    loadAtlasData()
+    loadActive()
       .then(async (d) => {
         data = d;
         await loadPins();
         resize();
         fitView();
         draw();
-        updateDetailButton();
+        updateEditionButton();
       })
       .catch(() => setMsg("Failed to load map data."));
     void win;
   }
 
-  // ---- detail disc (optional "Atlas Data" package) --------------------------
-  // Reflect install state on the toolbar button: a download glyph + "install"
-  // tooltip when the base map is active, marked active once the detailed disc
-  // is loaded.
-  function updateDetailButton() {
+  // ---- editions (the optional disc "shelf") ---------------------------------
+  // One toolbar button opens a menu: the vendored Base map plus each edition
+  // disc (Detailed/Natural Earth + the vintage TIGER years). Picking an edition
+  // installs its disc on demand, mounts it, and switches the map.
+  function updateEditionButton() {
     const btn = root && root.querySelector(".atlas-detail");
     if (!btn) return;
-    const detailed = !!(data && data.detailed);
-    btn.classList.toggle("is-active", detailed);
-    tooltip(btn, detailed ? "Detailed map installed" : "Install detailed map (Atlas Data)");
+    const active = data && data.detailed;
+    btn.classList.toggle("is-active", !!active);
+    tooltip(btn, "Map edition");
   }
 
-  function wireDetail() {
+  function wireEditions() {
     const btn = root.querySelector(".atlas-detail");
     if (!btn) return;
     btn.addEventListener("click", async () => {
-      if (data && data.detailed) {
-        setMsg("Detailed map (Atlas Data) is installed.");
+      const installed = await installedEditionIds();
+      const activeId = data?.edition || getActiveEditionId();
+      const items = [
+        {
+          label: "Base map",
+          current: activeId === "base",
+          action: () => selectEdition("base"),
+        },
+        { separator: true },
+        ...EDITIONS.map((e) => ({
+          label: installed.has(e.id) ? `${e.label} — ${e.sub}` : `${e.label} — ${e.sub} (install…)`,
+          current: activeId === e.id,
+          action: () => selectEdition(e.id),
+        })),
+      ];
+      const r = btn.getBoundingClientRect();
+      openMenu({ x: r.left, y: r.bottom, items });
+    });
+  }
+
+  async function selectEdition(id) {
+    if (id === (data?.edition || "base")) return;
+    try {
+      setMsg(id === "base" ? "Loading base map…" : "Loading edition…");
+      const ds = await loadEdition(id);
+      data = ds;
+      graph = null; // road network changed — rebuild lazily on next route
+      routePath = null;
+      fitView();
+      draw();
+      updateEditionButton();
+      const label = id === "base" ? "Base map" : EDITIONS.find((e) => e.id === id)?.label || id;
+      setMsg(`${label} loaded.`);
+    } catch (err) {
+      if (err instanceof CancelError) {
+        setMsg("");
         return;
       }
-      try {
-        setMsg("Installing detailed map…");
-        const detailed = await ensureDetail();
-        data = detailed;
-        fitView();
-        draw();
-        updateDetailButton();
-        setMsg("Detailed map installed — full-resolution states, lakes & roads.");
-      } catch (err) {
-        if (err instanceof CancelError) {
-          setMsg("");
-          return;
-        }
-        console.warn("atlas: detail install failed", err);
-        setMsg("Could not install the detailed map.");
-      }
-    });
+      console.warn("atlas: edition load failed", err);
+      setMsg("Could not load that edition.");
+    }
   }
 
   function resize() {

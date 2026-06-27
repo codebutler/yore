@@ -49,6 +49,10 @@ jobs:
     runs-on: namespace-profile-default
     strategy:
       fail-fast: false
+      # Serialized: three years hitting the Census FTP at once trips its
+      # per-source throttling (the runners share egress), which stalled the
+      # listing fetch to a timeout. One year at a time is slower but reliable.
+      max-parallel: 1
       matrix:
         year: ["1992", "2000", "2006"]
     steps:

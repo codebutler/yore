@@ -89,11 +89,7 @@ export default {
 
     // Root: a small index of nothing useful — point people at a PR.
     if (pathname === "/" || pathname === "") {
-      return withHeaders(
-        "pc PR previews are served at /pr-<number>/\n",
-        { status: 404 },
-        "x.txt",
-      );
+      return withHeaders("pc PR previews are served at /pr-<number>/\n", { status: 404 }, "x.txt");
     }
 
     // First segment is the layer: pr-<N> (or "base" for direct inspection).
@@ -131,6 +127,51 @@ export default {
         "Access-Control-Allow-Origin": "*",
         ETag: obj.httpEtag,
         ...(gzip ? { "Content-Encoding": "gzip", Vary: "Accept-Encoding" } : {}),
+      });
+    }
+
+    // Guest nix-cache (nix-wasm#78): serve the in-guest Nix binary cache as ONE
+    // unified store where the heavy nars + narinfos come straight from Cachix
+    // (nix-wasm.cachix.org — the host build cache; no second copy in R2), and only
+    // the small nix-wasm-specific index files (pkgs.nix / paths.nix) come from R2.
+    // The guest's nix-cache.js uses a SINGLE baseUrl, and a narinfo's `URL:` field
+    // is relative (nar/<hash>.nar.zst), so narinfo+nar MUST share one base — hence
+    // both are fronted through this route. Layout: /cachix/<v>/<rest> where <v>
+    // namespaces the per-channel mutable index files in R2 (packages/linux/<v>/
+    // nix-cache/) while the Cachix store is content-addressed (version-independent).
+    // The guest fetches cross-origin under COEP require-corp, so every response
+    // needs CORP (withHeaders) + CORS Access-Control-Allow-Origin (public,
+    // credential-free → `*`). require-sigs=false in the guest, so no key config.
+    if (layer === "cachix") {
+      const v = segs[1];
+      const rest = segs.slice(2).join("/");
+      if (!v || !rest) return withHeaders("Not found\n", { status: 404 }, "x.txt");
+      const isHead = request.method === "HEAD";
+
+      // pkgs.nix / paths.nix: nix-wasm artifacts (not in Cachix) → R2, versioned.
+      if (rest === "pkgs.nix" || rest === "paths.nix") {
+        const key = `packages/linux/${v}/nix-cache/${rest}`;
+        const obj = isHead ? await env.PREVIEWS.head(key) : await env.PREVIEWS.get(key);
+        if (!obj)
+          return withHeaders(isHead ? null : `Not found: ${key}\n`, { status: 404 }, "x.txt");
+        return withHeaders(isHead ? null : obj.body, { status: 200 }, rest, {
+          "Cache-Control": "public, max-age=31536000, immutable",
+          "Access-Control-Allow-Origin": "*",
+          ETag: obj.httpEtag,
+        });
+      }
+
+      // Everything else (nix-cache-info, <hash>.narinfo, nar/<hash>.nar.zst) →
+      // proxy Cachix, re-stamped. 404 is normal (nix HEAD-probes narinfo presence)
+      // and must NOT be cached (a path can be pushed later); 200 is immutable.
+      const res = await fetch(`https://nix-wasm.cachix.org/${rest}`, {
+        method: isHead ? "HEAD" : "GET",
+        cf: { cacheEverything: true, cacheTtl: 31536000 },
+      });
+      const ok = res.status === 200;
+      return withHeaders(isHead || !ok ? null : res.body, { status: res.status }, rest, {
+        "Cache-Control": ok ? "public, max-age=31536000, immutable" : "no-store",
+        "Access-Control-Allow-Origin": "*",
       });
     }
 

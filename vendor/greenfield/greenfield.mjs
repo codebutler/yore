@@ -19643,7 +19643,8 @@ var Pointer = class _Pointer {
     }
   }
   forwardLocalButton(view, time, buttonCode, released) {
-    if (this.focus?.surface !== view.surface) {
+    const grabbing = this.grab !== this.defaultGrab;
+    if (!grabbing && this.focus?.surface !== view.surface) {
       return;
     }
     {
@@ -19652,10 +19653,11 @@ var Pointer = class _Pointer {
       this.y = scene.y;
     }
     if (released) {
-      if (this.buttonCount === 0) {
+      this.buttonCount--;
+      if (this.buttonCount < 0) {
+        this.buttonCount = 0;
         return;
       }
-      this.buttonCount--;
     } else {
       if (this.buttonCount === 0) {
         this.grabButton = buttonCode;
@@ -19672,7 +19674,11 @@ var Pointer = class _Pointer {
       buttons: 0,
       sceneId: ""
     };
-    this.sendButton(event);
+    if (grabbing) {
+      this.grab.button(event);
+    } else {
+      this.sendButton(event);
+    }
     this.sendFrame();
     if (!released && this.buttonCount === 1) {
       this.grabSerial = this.seat.session.display.eventSerial;
@@ -21087,7 +21093,11 @@ var XdgPopup = class _XdgPopup {
     return ZERO_SIZE;
   }
   sendConfigure() {
-    this.resource.configure(this.geometry.position.x, this.geometry.position.y, this.geometry.size.width, this.geometry.size.height);
+    const anchor = this.positionerState.surfaceSpaceAnchorPoint(this.parent);
+    const parentGeo = this.parent.surface.geometry.position;
+    const x = anchor ? anchor.x - parentGeo.x : this.geometry.position.x;
+    const y = anchor ? anchor.y - parentGeo.y : this.geometry.position.y;
+    this.resource.configure(x, y, this.geometry.size.width, this.geometry.size.height);
     return {
       serial: this.xdgSurface.resource.client.display.nextEventSerial()
     };

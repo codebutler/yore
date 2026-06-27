@@ -282,6 +282,26 @@
   max-width: 62ch;
 }
 
+/* Cookbook recipe ingredient list — a tinted card above the method. */
+.omnia-ingredients {
+  margin: 0 0 14px;
+  padding: 10px 14px 10px 30px;
+  max-width: 62ch;
+  list-style: square;
+  background: rgb(var(--c-accent) / 0.07);
+  border-left: 3px solid rgb(var(--c-accent) / 0.5);
+}
+
+.omnia-ingredients li {
+  margin: 2px 0;
+  line-height: 1.4;
+}
+
+/* Chronicle sub-headings within a day's entry. */
+.omnia-chronicle-head {
+  margin: 16px 0 4px;
+}
+
 /* Home / Contents splash — Encarta-inspired. When active, the middle results
    column collapses so the splash fills the content area. */
 .omnia-main.is-home {

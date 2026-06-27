@@ -347,6 +347,18 @@ export function create() {
       hint: "Gray's Anatomy of the Human Body (1918) — browse anatomical sections.",
       dir: "anatomy",
     }),
+    makeBucketedSection({
+      key: "cookbook",
+      label: "Cookbook",
+      hint: "The Boston Cooking-School Cook Book (1896) — search ~1,900 recipes.",
+      dir: "cookbook",
+    }),
+    makeBucketedSection({
+      key: "chronicle",
+      label: "Chronicle",
+      hint: "Hone's Every-Day Book (1826) — an anecdote and history for every day of the year.",
+      dir: "chronicle",
+    }),
   ];
   const byKey = new Map(SECTIONS.map((s) => [s.key, s]));
 

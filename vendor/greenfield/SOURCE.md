@@ -8,9 +8,17 @@ in cb-windows.
 
 - **Upstream:** Greenfield (https://github.com/udevbe/greenfield), extended fork.
 - **Source tree:** `~/Code/greenfield` (outside pc).
-- **Commit:** `fc4966f` ("compositor: add pointerButton / forwardLocalButton
+- **Commit:** `b5d7a2f` (branch `fix/dom-windows-popups-90`, codebutler/greenfield#2)
+  on top of `fc4966f` ("compositor: add pointerButton / forwardLocalButton
   (DOM-windows click injection)", codebutler/greenfield#1), on top
   of `5bf2e35` ("wayland-wasm: in-browser Wayland apps on Greenfield (extended fork)").
+  codebutler/greenfield#2 makes xdg_popup grabs/positioning/rendering work for the
+  DOM-windows shell: fixes the popup grab serial/scene-coords/client-order, the
+  xdg_positioner anchor-center miscalc + the constraint-adjustment OR-vs-AND bug,
+  emits a child surface's parent/offset + surfaceDestroyed so popups can render as
+  positioned overlays, and folds in the wl_shm-cursor `updateCursor` fix (previously
+  a local patch here — now upstream in the pinned commit). Tracked in
+  codebutler/nix-wasm#98–101.
 - **Local patch (input):** `src/Pointer.ts` + `src/UserShellApi.ts` add
   `forwardLocalButton` / `pointerButton` — the DOM-windows-mode button-injection
   entry point (the upstream local-input API had motion+leave but no button), with

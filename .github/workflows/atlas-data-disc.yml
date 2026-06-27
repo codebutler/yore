@@ -35,7 +35,7 @@ on:
     branches: [main]
     paths:
       - "scripts/build-atlas-data-iso.mjs"
-      - "scripts/atlas/**"
+      - "scripts/atlas/fetch-sources.mjs"
       - "js/vfs/iso-builder.js"
   # Just "Run workflow" — the version is ALWAYS auto-derived (live latest.json
   # + 1), so there is nothing to get wrong.

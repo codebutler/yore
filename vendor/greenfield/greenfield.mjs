@@ -23426,10 +23426,18 @@ var Renderer = class _Renderer {
     if (view.surface.state.bufferContents) {
       const cursorBufferContents = view.surface.state.bufferContents;
       const cursorImage = cursorBufferContents.pixelContent;
-      if (cursorImage === void 0 || cursorImage.bitmap === void 0) {
+      // wl_shm / canvas buffers expose the decoded ImageBitmap DIRECTLY as
+      // pixelContent (see updateRenderStatesPixelContent, which passes
+      // `bitmap: bufferContents.pixelContent`); only decoded video frames wrap
+      // it in a `.bitmap` field. Accept both — otherwise a wl_shm cursor (every
+      // GTK app's cursor) has no `.bitmap`, updateCursor bails, and the pointer
+      // is left hidden (cursor: none) over every Wayland window.
+      const bitmap =
+        cursorImage && cursorImage.bitmap !== void 0 ? cursorImage.bitmap : cursorImage;
+      if (bitmap === void 0 || bitmap === null) {
         return;
       }
-      setBrowserCursor(cursorImage.bitmap, hotspot);
+      setBrowserCursor(bitmap, hotspot);
     } else {
       this.hideCursor();
     }

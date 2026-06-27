@@ -229,8 +229,16 @@ self.onmessage = async (e) => {
           ...restConfig,
         });
         // Forward guest NIC frames to the host (which bridges them onto vnet).
+        // COPY the frame instead of transferring its buffer: v86's ne2k hands
+        // the "net0-send" listener a Uint8Array that — on the path without
+        // `mac_address_in_state` — is `this.memory.subarray(...)`, i.e. a view
+        // directly into the emulator's wasm heap (libv86.js:409). Transferring
+        // `frame.buffer` would then detach the ENTIRE emulator memory, and the
+        // next packet throws "Cannot perform Construct on a detached
+        // ArrayBuffer" off that same line (and the VM is dead). Frames are tiny
+        // (≤ MTU), so a structured-clone copy is cheap and always safe.
         emulator.add_listener("net0-send", (frame) => {
-          self.postMessage({ type: "net-send", frame }, [frame.buffer]);
+          self.postMessage({ type: "net-send", frame: new Uint8Array(frame) });
         });
         if (m.savedState) {
           await emulator.restore_state(m.savedState);

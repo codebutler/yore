@@ -38,6 +38,15 @@ Put `setup-node` right after `checkout`, before `setup-bun`. Pin the **major**
 jump to 24 and re-break, while still taking 22.x security patches. Bump the major
 deliberately when a tool requires it.
 
+## Every workflow runs on `namespace-profile-default`
+
+pc has no GitHub-hosted runners — `runs-on: ubuntu-latest` does NOT resolve and
+the job **fails at startup** (~4s, no steps run, logs 404). Every pc workflow
+sets `runs-on: namespace-profile-default` (the Namespace runner profile; it's
+also where the v20.20.2 ambient node above comes from). A new workflow MUST use
+it too. (Cost of learning this the slow way: the first `sync-linux-engine.yml`
+dispatch died at startup on `ubuntu-latest`.)
+
 ## When you do NOT need it
 
 - **JS `uses:` actions** (e.g. `JamesIves/github-pages-deploy-action`,
@@ -61,7 +70,8 @@ Pinned to Node 22 (have ambient-node `run:` steps):
 
 No pin needed (no ambient-node step):
 - `deploy.yml` (JS action), `pr-preview.yml` (rclone + JS action),
-  `preview-base-sync.yml` (rclone), `busybox-rebuild.yml` (no node).
+  `preview-base-sync.yml` (rclone), `busybox-rebuild.yml` (no node),
+  `sync-linux-engine.yml` (git/grep + `peter-evans/create-pull-request` JS action).
 
 **When you add a new workflow or a new `run: node …` / `bunx wrangler …` step,
 add the `setup-node@v4` pin and update this audit list.**

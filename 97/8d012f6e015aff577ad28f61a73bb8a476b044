@@ -1,0 +1,22 @@
+infra/preview-worker/src/index.js
+  s_16a51fa7de9b99::t_8afb735c7869d6 92,155-156
+  s_16a51fa7de9b99::t_cfdbcb791da634 133-154,157-177
+vendor/linux-wasm/SOURCE.md
+  s_16a51fa7de9b99::t_32abd6f1f3ca5c 50-53,55-61,63-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.3",
+  "base_commit_sha": "978d012f6e015aff577ad28f61a73bb8a476b044",
+  "prompts": {},
+  "sessions": {
+    "s_16a51fa7de9b99": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc0d614c-fdad-451f-919e-3ba40aa27a5b",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

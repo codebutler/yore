@@ -20,6 +20,20 @@
 name: Rebuild Atlas vintage editions
 
 on:
+  # Auto-republish when the disc build pipeline changes on main (like the Omnia
+  # workflow). The version auto-derives from the live channel pointer, so a
+  # merge that changes how the discs are built ships new discs with an "Update
+  # available" prompt — no commit-back, no redeploy, no push race (#297). A push
+  # rebuilds ALL three years (a pipeline change affects every edition); the path
+  # filter keeps it from firing on unrelated merges. Heavy (~3,200 counties ×
+  # 3 years), but that matches Omnia's re-ingest-on-change model.
+  push:
+    branches: [main]
+    paths:
+      - "scripts/atlas/build-tiger-edition.mjs"
+      - "scripts/build-atlas-data-iso.mjs" # the shared buildAtlasDiscFiles core
+      - "js/vfs/iso-builder.js"
+  # Manual single-year (or all) rebuild.
   workflow_dispatch:
     inputs:
       year:
@@ -39,11 +53,14 @@ jobs:
         year: ["1992", "2000", "2006"]
     steps:
       - uses: actions/checkout@v4.2.2
-      # Skip years not selected (the choice input gates the matrix).
+      # On a push (auto-republish) there is no `year` input, so build every
+      # year; on manual dispatch the choice input gates which year(s) run.
       - name: Should this year run?
         id: gate
         run: |
-          if [ "${{ inputs.year }}" = "all" ] || [ "${{ inputs.year }}" = "${{ matrix.year }}" ]; then
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] \
+             || [ "${{ inputs.year }}" = "all" ] \
+             || [ "${{ inputs.year }}" = "${{ matrix.year }}" ]; then
             echo "run=yes" >> "$GITHUB_OUTPUT"
           else
             echo "run=no" >> "$GITHUB_OUTPUT"

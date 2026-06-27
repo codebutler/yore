@@ -38,6 +38,19 @@ in cb-windows.
   legitimate `wl_shm_pool.resize` tripped a spurious "Can't grow pool" protocol
   error that disconnected the client (the weston-flowers render blocker). Apply
   this same patch upstream-side before any rebuild.
+- **Local patch (cursor render):** `src/render/Renderer.ts` `updateCursor` read
+  the cursor image as `bufferContents.pixelContent.bitmap`, but a wl_shm / canvas
+  buffer (every GTK app's cursor) exposes the decoded `ImageBitmap` DIRECTLY as
+  `pixelContent` — the same value `updateRenderStatesPixelContent` hands the
+  `surfaceContentUpdated` userShell event as `bitmap:`; only decoded video frames
+  wrap it in a `.bitmap` field. So `pixelContent.bitmap` was `undefined`,
+  `updateCursor` bailed before `setBrowserCursor`, and the pointer was left hidden
+  (`cursor: none`) over every Wayland window (a GTK app's cursor vanished inside
+  its window). Fix: accept both shapes — `cursorImage.bitmap !== undefined ?
+  cursorImage.bitmap : cursorImage`. Apply upstream-side before any rebuild.
+  (Diagnosed + verified via codebutler/nix-wasm#94's demo, which vendors the same
+  greenfield: hovering a GTK window now sets `document.body.style.cursor` to a
+  `url(data:image/png…)` of the actual cursor instead of `none`.)
 - **Build note:** rebuild with greenfield's **pinned** TypeScript (5.5.2, in
   `packages/compositor/node_modules/typescript`) — `node
   packages/compositor/node_modules/typescript/bin/tsc` from the compositor dir,

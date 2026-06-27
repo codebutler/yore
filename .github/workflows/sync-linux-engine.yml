@@ -1,0 +1,135 @@
+# Re-vendor the linux-wasm JS engine from the nix-wasm repo into
+# vendor/linux-wasm/runtime/ and open (or update) a PR with the result.
+#
+# Manual trigger ONLY — a re-vendor is a deliberate step that must be ordered
+# with the linux channel republish whenever ENGINE_ABI changes (see the ⚠️ the
+# PR body raises). No schedule.
+#
+# nix-wasm is public, so its checkout is anonymous — no secrets, no PAT. The PR
+# is opened by the default GITHUB_TOKEN; the only repo setting this relies on is
+# Settings → Actions → General → "Allow GitHub Actions to create and approve
+# pull requests".
+name: Sync linux engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "nix-wasm ref to vendor (branch, tag, or SHA)"
+        required: false
+        default: master
+
+# No ambient-node `run:` steps (git/grep + a JS uses: action), so no
+# setup-node pin is needed — see .claude/rules/ci-workflows.md.
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pc
+        uses: actions/checkout@v4.2.2
+
+      - name: Checkout nix-wasm (public, anonymous)
+        uses: actions/checkout@v4.2.2
+        with:
+          repository: codebutler/nix-wasm
+          ref: ${{ github.event.inputs.ref || 'master' }}
+          path: _nix-wasm
+          # Engine subset is copied from runtime/; the sync script reads
+          # `git rev-parse --short HEAD` for the provenance stamp, so a shallow
+          # checkout is enough.
+          fetch-depth: 1
+
+      - name: Capture pre-sync state
+        id: pre
+        run: |
+          set -euo pipefail
+          # nix-wasm HEAD we're about to vendor.
+          NEW_SHA="$(git -C _nix-wasm rev-parse --short HEAD)"
+          # The SHA pc currently has vendored, from the SOURCE.md provenance line:
+          #   <!-- runtime-sync --> Engine synced from nix-wasm@<sha> on <date>.
+          OLD_SHA="$(sed -n 's/.*nix-wasm@\([0-9a-f]\{7,\}\).*/\1/p' \
+            vendor/linux-wasm/SOURCE.md | head -1 || true)"
+          # Current vendored ENGINE_ABI.
+          OLD_ABI="$(sed -n 's/.*ENGINE_ABI = \([0-9]\+\).*/\1/p' \
+            vendor/linux-wasm/runtime/abi.js | head -1)"
+          echo "new_sha=$NEW_SHA" >> "$GITHUB_OUTPUT"
+          echo "old_sha=$OLD_SHA" >> "$GITHUB_OUTPUT"
+          echo "old_abi=$OLD_ABI" >> "$GITHUB_OUTPUT"
+          echo "nix-wasm@$NEW_SHA  (pc has @${OLD_SHA:-none}, ENGINE_ABI=$OLD_ABI)"
+
+      - name: Run sync-to-pc.sh
+        if: steps.pre.outputs.new_sha != steps.pre.outputs.old_sha
+        run: |
+          set -euo pipefail
+          bash _nix-wasm/runtime/sync-to-pc.sh "$PWD"
+
+      - name: Capture post-sync state
+        if: steps.pre.outputs.new_sha != steps.pre.outputs.old_sha
+        id: post
+        run: |
+          set -euo pipefail
+          NEW_ABI="$(sed -n 's/.*ENGINE_ABI = \([0-9]\+\).*/\1/p' \
+            vendor/linux-wasm/runtime/abi.js | head -1)"
+          echo "new_abi=$NEW_ABI" >> "$GITHUB_OUTPUT"
+          if [ "$NEW_ABI" != "${{ steps.pre.outputs.old_abi }}" ]; then
+            echo "abi_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "abi_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compose PR body
+        if: steps.pre.outputs.new_sha != steps.pre.outputs.old_sha
+        id: body
+        run: |
+          set -euo pipefail
+          {
+            echo "Re-vendors the linux-wasm JS engine from"
+            echo "[\`codebutler/nix-wasm\`](https://github.com/codebutler/nix-wasm/commits/${{ github.event.inputs.ref || 'master' }})"
+            echo "into \`vendor/linux-wasm/runtime/\` via \`runtime/sync-to-pc.sh\`."
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| nix-wasm | \`${{ steps.pre.outputs.old_sha }}\` → \`${{ steps.pre.outputs.new_sha }}\` |"
+            echo "| ENGINE_ABI | \`${{ steps.pre.outputs.old_abi }}\` → \`${{ steps.post.outputs.new_abi }}\` |"
+            echo
+            if [ "${{ steps.post.outputs.abi_changed }}" = "true" ]; then
+              echo "> [!WARNING]"
+              echo "> **ENGINE_ABI changed (\`${{ steps.pre.outputs.old_abi }}\` → \`${{ steps.post.outputs.new_abi }}\`).**"
+              echo "> Merge and **deploy this pc change BEFORE republishing the \`linux\` channel**"
+              echo "> to an image whose \`minEngine\` matches the new ABI. pc refuses to boot an"
+              echo "> image whose \`minEngine\` exceeds the vendored engine's \`ENGINE_ABI\`, so a"
+              echo "> channel republish that lands first will surface \"reload pc to update\" for"
+              echo "> every user until this deploys. (Engine ≥ image boots fine; engine < image is"
+              echo "> blocked.) See \`vendor/linux-wasm/SOURCE.md\` § Republish the guest."
+            else
+              echo "ENGINE_ABI is unchanged — a normal guest update, no channel-ordering constraint."
+            fi
+            echo
+            echo "🤖 Generated by the \`Sync linux engine\` workflow."
+          } > /tmp/pr-body.md
+          # Stash for the create-pull-request step.
+          cp /tmp/pr-body.md "$RUNNER_TEMP/pr-body.md"
+
+      - name: Open / update PR
+        if: steps.pre.outputs.new_sha != steps.pre.outputs.old_sha
+        uses: peter-evans/create-pull-request@v6
+        with:
+          base: main
+          branch: auto/sync-linux-engine
+          # Only the vendored engine + its provenance stamp — never the
+          # _nix-wasm checkout dir.
+          add-paths: vendor/linux-wasm/**
+          commit-message: "chore(linux): sync engine from nix-wasm@${{ steps.pre.outputs.new_sha }}"
+          title: "chore(linux): sync engine from nix-wasm@${{ steps.pre.outputs.new_sha }}"
+          body-path: ${{ runner.temp }}/pr-body.md
+          delete-branch: true
+          labels: linux
+
+      - name: No-op summary
+        if: steps.pre.outputs.new_sha == steps.pre.outputs.old_sha
+        run: |
+          echo "Already vendored nix-wasm@${{ steps.pre.outputs.new_sha }} — nothing to sync." >> "$GITHUB_STEP_SUMMARY"

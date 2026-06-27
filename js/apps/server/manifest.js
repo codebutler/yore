@@ -12,7 +12,7 @@ export const manifest = {
   label: "Server",
   kind: "app",
   category: "system",
-  icon: "px-cloud-server",
+  icon: "px-server",
   description: "Inspect + control the live web server: KV, files, request log, on/off.",
   keywords: [
     "server",

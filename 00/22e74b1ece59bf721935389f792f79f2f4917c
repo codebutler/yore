@@ -1,0 +1,21 @@
+vendor/greenfield/SOURCE.md
+  s_d580a0e82f6259::t_2e9e11038f69ac 11
+vendor/greenfield/greenfield.mjs
+  s_d580a0e82f6259::t_5bd38ce5a7cf3c 19646-19647,19656-19658,19677-19681,21096-21100,22370
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.3",
+  "base_commit_sha": "0022e74b1ece59bf721935389f792f79f2f4917c",
+  "prompts": {},
+  "sessions": {
+    "s_d580a0e82f6259": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7838adf-a5d7-4f15-84a0-3e0baf17456b",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

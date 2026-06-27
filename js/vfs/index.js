@@ -85,7 +85,7 @@ const MOUNTS = [
         "/Reference": { icon: "px-library" },
         "/Personal": { icon: "px-avatar-square" },
         "/System": { icon: "px-cpu" },
-        "/Studio": { icon: "px-image" },
+        "/Studio": { icon: "px-easel" },
         "/Work": { icon: "px-briefcase" },
       },
     }),

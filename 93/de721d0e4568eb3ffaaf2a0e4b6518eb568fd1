@@ -1,0 +1,19 @@
+vendor/greenfield/greenfield.mjs
+  s_d580a0e82f6259::t_b8ed302cc873c0 19646-19647,19656-19658,19677-19681,21096-21100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.3",
+  "base_commit_sha": "93de721d0e4568eb3ffaaf2a0e4b6518eb568fd1",
+  "prompts": {},
+  "sessions": {
+    "s_d580a0e82f6259": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7838adf-a5d7-4f15-84a0-3e0baf17456b",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

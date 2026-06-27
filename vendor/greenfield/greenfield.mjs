@@ -22367,7 +22367,7 @@ var Output = class _Output {
   }
   emitMode(wlOutputResource) {
     const flags = WlOutputMode.current;
-    const refresh = 60;
+    const refresh = 6e4;
     wlOutputResource.mode(flags, this.canvas.width, this.canvas.height, refresh);
   }
   emitGeometry(wlOutputResource) {

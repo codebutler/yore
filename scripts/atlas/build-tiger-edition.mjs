@@ -104,10 +104,19 @@ function simplify(points, tol) {
   return out;
 }
 
+// Census FTP throttles when several parallel jobs hammer it at once (the matrix
+// is serialized for this reason), and individual listings/downloads occasionally
+// time out. Let curl retry transient failures (timeouts included) natively so a
+// single slow response doesn't abort the whole national build.
+const CURL_RETRY = ["--retry", "6", "--retry-delay", "5", "--retry-all-errors", "--retry-connrefused"];
+
 // FIPS state code → list of its county FIPS, scraped from the year's archive.
+// Throws (fails the build loudly) if the listing can't be fetched after retries
+// — never silently drop a whole state.
 function countiesOf(year, st) {
   const a = ARCHIVES[year];
-  const html = execFileSync("curl", ["-s", "--max-time", "60", `${a.base}/${a.stateDir(st)}/`], {
+  const url = `${a.base}/${a.stateDir(st)}/`;
+  const html = execFileSync("curl", ["-sS", "--max-time", "120", ...CURL_RETRY, url], {
     encoding: "utf8",
     maxBuffer: 1 << 24,
   });
@@ -117,7 +126,8 @@ function countiesOf(year, st) {
   return [...codes].sort();
 }
 
-// Download + unzip one county into a temp dir; return that dir (or null).
+// Download + unzip one county into a temp dir; return that dir, or null if the
+// county archive genuinely doesn't exist for this vintage (404 after retries).
 function fetchCounty(year, st, cty, workRoot) {
   const a = ARCHIVES[year];
   const url = a.countyUrl(a.base, st, cty);
@@ -125,11 +135,11 @@ function fetchCounty(year, st, cty, workRoot) {
   mkdirSync(dir, { recursive: true });
   const zip = join(dir, "c.zip");
   try {
-    execFileSync("curl", ["-fsS", "--max-time", "120", "-o", zip, url], { stdio: "ignore" });
+    execFileSync("curl", ["-fsS", "--max-time", "180", ...CURL_RETRY, "-o", zip, url], { stdio: "ignore" });
     execFileSync("unzip", ["-o", "-q", zip, "-d", dir], { stdio: "ignore" });
     return dir;
   } catch {
-    return null; // some counties are absent in a given vintage; skip
+    return null; // genuinely absent county (skip — bounded + asserted in main)
   }
 }
 
@@ -226,13 +236,19 @@ async function main() {
   const work = mkdtempSync(join(tmpdir(), `tiger-${year}-`));
   const roads = [];
   const cities = [];
+  let attempted = 0;
+  let skipped = 0;
   try {
     for (const st of states) {
       const counties = countiesOf(year, st);
       console.log(`state ${st}: ${counties.length} counties`);
       for (const cty of counties) {
+        attempted++;
         const dir = fetchCounty(year, st, cty, work);
-        if (!dir) continue;
+        if (!dir) {
+          skipped++;
+          continue;
+        }
         const r = ingestCounty(dir, { tol, streets });
         roads.push(...r.roads);
         cities.push(...r.cities);
@@ -242,6 +258,18 @@ async function main() {
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+
+  // Guard against a silently-incomplete disc: a handful of counties are
+  // legitimately absent in a given vintage, but a high skip rate means the
+  // Census FTP throttled the run — fail loudly rather than publish a map with
+  // whole regions missing. (Threshold is generous; real absences are rare.)
+  if (statesArg === "all" && (attempted === 0 || skipped / attempted > 0.02)) {
+    throw new Error(
+      `Too many county archives failed to download (${skipped}/${attempted}) — likely Census throttling. ` +
+        `Aborting rather than publish an incomplete ${year} disc.`,
+    );
+  }
+  console.log(`counties: ${attempted - skipped}/${attempted} ingested (${skipped} skipped)`);
 
   const land = landContext();
   const dataset = {

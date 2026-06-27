@@ -26,7 +26,14 @@ export interface UserShellApiEvents {
   surfaceActivationUpdated?: (compositorSurface: CompositorSurface, active: boolean) => void;
   surfaceContentUpdated?: (
     compositorSurface: CompositorSurface,
-    content: { bitmap: ImageBitmap; width: number; height: number },
+    content: {
+      bitmap: ImageBitmap;
+      width: number;
+      height: number;
+      // Present for a child surface (xdg_popup / subsurface): the parent surface
+      // id + the child's offset relative to the parent (scene pixels).
+      parent?: { id: number; client: string; dx: number; dy: number };
+    },
   ) => void;
   notify?: (variant: "warn" | "info" | "error", message: string) => void;
   sceneRefreshed?: (sceneId: string) => void;

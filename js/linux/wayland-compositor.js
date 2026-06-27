@@ -82,6 +82,9 @@ const wlDebug =
  * @property {any} [cs] the Greenfield CompositorSurface (for input forwarding).
  * @property {string|number} [clientId] the Greenfield client id (for closeClient).
  * @property {boolean} [destroying] set once we've initiated teardown (avoids loops).
+ * @property {boolean} [isPopup] true for an xdg_popup/subsurface overlay (no cb-window).
+ * @property {string} [parentKey] the parent surface key, for positioning the overlay.
+ * @property {{ sx: number, sy: number }} [_scale] parent CSS-px-per-buffer-px scale.
  */
 
 /**
@@ -377,12 +380,82 @@ async function boot() {
     };
   }
 
+  // --- popup overlays (xdg_popup / subsurface) -------------------------------
+  // Combobox dropdowns, menus, and tooltips are child surfaces positioned
+  // relative to their parent. They are not desktop surfaces (no titlebar, not a
+  // cb-window), so they get a bare fixed-position <canvas> overlay anchored to the
+  // parent window's body canvas + the popup's parent-relative offset.
+  /**
+   * @param {string} key
+   * @param {{ id: number, client: string, dx: number, dy: number }} parent
+   * @returns {SurfaceRecord}
+   */
+  function mountPopupOverlay(key, parent) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    Object.assign(canvas.style, {
+      position: "fixed",
+      zIndex: "9000",
+      boxShadow: "0 4px 24px #0008",
+      imageRendering: "pixelated",
+      pointerEvents: "none", // input is routed through Greenfield, not the DOM
+    });
+    document.body.appendChild(canvas);
+    /** @type {SurfaceRecord} */
+    const record = {
+      win: canvas, // surfaceDestroyed removes record.win for popups
+      canvas,
+      ctx: canvas.getContext("2d"),
+      pending: null,
+      cs: undefined,
+      isPopup: true,
+      parentKey: `${parent.client}:${parent.id}`,
+    };
+    surfaces.set(key, record);
+    return record;
+  }
+
+  /**
+   * @param {SurfaceRecord} record
+   * @param {{ dx: number, dy: number } | undefined} parent
+   */
+  function positionPopupOverlay(record, parent) {
+    const parentRec = record.parentKey ? surfaces.get(record.parentKey) : undefined;
+    const anchor = parentRec?.canvas;
+    if (!anchor || !record.canvas) return;
+    const r = anchor.getBoundingClientRect();
+    const sx = r.width / (anchor.width || 1); // CSS px per buffer px
+    const sy = r.height / (anchor.height || 1);
+    record.canvas.style.left = r.left + (parent?.dx ?? 0) * sx + "px";
+    record.canvas.style.top = r.top + (parent?.dy ?? 0) * sy + "px";
+    record._scale = { sx, sy };
+  }
+
   events.surfaceContentUpdated = (compositorSurface, content) => {
-    const record = surfaces.get(keyOf(compositorSurface));
+    const key = keyOf(compositorSurface);
+    let record = surfaces.get(key);
+    // A child surface (xdg_popup / subsurface — combobox dropdowns, menus,
+    // tooltips) carries `content.parent`. It is NOT a desktop surface, so
+    // surfaceCreated never fired; render it as a positioned overlay anchored to
+    // its parent window's body canvas instead of a cb-window.
+    if (!record && content.parent) {
+      record = mountPopupOverlay(key, content.parent);
+    }
     if (!record) return;
     if (!record.ctx) {
       // Window still mounting — queue the latest frame (coalesce to one).
       if (record.pending) record.pending = [content];
+      return;
+    }
+    if (record.isPopup) {
+      positionPopupOverlay(record, content.parent);
+      paintSurface(record, content);
+      const s = record._scale || { sx: 1, sy: 1 };
+      if (record.canvas) {
+        record.canvas.style.width = record.canvas.width * s.sx + "px";
+        record.canvas.style.height = record.canvas.height * s.sy + "px";
+      }
       return;
     }
     paintSurface(record, content);
@@ -433,6 +506,11 @@ async function boot() {
     surfaces.delete(key);
     titleMeta.delete(key);
     record.destroying = true;
+    if (record.isPopup) {
+      // A popup's "win" is its overlay canvas, not a cb-window — just remove it.
+      record.canvas?.remove();
+      return;
+    }
     if (record.win) {
       // Clear our close-action override first so closeWindow does its plain
       // destroy (the guest is already gone; don't re-route through closeClient).

@@ -42,11 +42,13 @@ static inline u32 rd8 (u32 a){ return a<RAM_SIZE?RAM[a]:0; }
 static inline u32 rd16(u32 a){ return (rd8(a)<<8)|rd8(a+1); }
 static inline u32 rd32(u32 a){ return (rd16(a)<<16)|rd16(a+2); }
 static u32 g_lastpc_x2=0; static int g_wOn=0;
+static u32 g_watchA=0;
+static void wlog2(u32 a,u32 v,int sz){ if(g_watchA && a>=g_watchA-1 && a<=g_watchA+3) printf("    {W%d @%06x=%x pc=%06x}\n",sz,a,v,g_lastpc_x2); }
 static inline void wr8 (u32 a,u32 v){ if(a<RAM_SIZE) RAM[a]=v&0xff;
     if(g_wOn && a>=0xeeffc8 && a<=0xeeffcf) printf("  [w8  @%06x=%02x i=%ld pc=%06x]\n",a,v&0xff,g_icount,g_lastpc_x2); }
-static inline void wr16(u32 a,u32 v){ wr8(a,v>>8); wr8(a+1,v);
+static inline void wr16(u32 a,u32 v){ wr8(a,v>>8); wr8(a+1,v); wlog2(a,v,16);
     if(g_wOn && a>=0xeeffc8 && a<=0xeeffce) printf("  [w16 @%06x=%04x i=%ld pc=%06x]\n",a,v&0xffff,g_icount,g_lastpc_x2); }
-static inline void wr32(u32 a,u32 v){ wr16(a,v>>16); wr16(a+2,v);
+static inline void wr32(u32 a,u32 v){ wr16(a,v>>16); wr16(a+2,v); wlog2(a,v,32);
     if(g_wOn && a>=0xeeffc4 && a<=0xeeffcc) printf("  [w32 @%06x=%08x i=%ld pc=%06x]\n",a,v,g_icount,g_lastpc_x2); }
 
 unsigned int m68k_read_memory_8 (unsigned int a){ return rd8(a); }
@@ -68,7 +70,7 @@ void m68k_write_memory_32(unsigned int a,unsigned int v){ watchlog(a,v,32); wr32
 /* ---- bump allocator + handle table ---- */
 static u32 bump(u32 size){ u32 p=(g_heap+3)&~3u; g_heap=p+((size+3)&~3u); if(g_heap>=HEAP_END){fprintf(stderr,"OUT OF HEAP\n");exit(2);} return p; }
 
-#define MAX_H 4096
+#define MAX_H 1000000
 static struct { u32 mp, data, size; } H[MAX_H];
 static int nH=0;
 static u32 new_handle(u32 size){
@@ -138,14 +140,28 @@ static void set_usp(u32 v){ m68k_set_reg(M68K_REG_USP,v); }
 
 static long g_trapcount=0; static int g_curSel=-99;
 /* ---- captured PCM ---- */
-static u8 g_pcm[8*1024*1024]; static u32 g_pcmLen=0; static u32 g_pcmRate=22254;
+static u8 g_pcm[8*1024*1024]; static u32 g_pcmLen=0; static u32 g_pcmRate=22254; static u32 g_pcmBPS=1;
 static void capture_sound_header(u32 hdr){
-    u32 samplePtr=rd32(hdr); u32 length=rd32(hdr+4); u32 rate=rd32(hdr+8);
     u8 encode=rd8(hdr+20);
-    u32 src = samplePtr? samplePtr : hdr+22;   /* inline samples at +22 if samplePtr==0 */
-    if(rate) g_pcmRate = rate>>16;             /* Fixed -> Hz */
-    printf("    [bufferCmd SoundHeader] length=%u rate=%u encode=%u -> capturing\n",length,g_pcmRate,encode);
-    for(u32 i=0;i<length && g_pcmLen<sizeof(g_pcm);i++) g_pcm[g_pcmLen++]=rd8(src+i);
+    u32 samplePtr=rd32(hdr);
+    u32 frames, rate, bytesPerSample=1, src;
+    if(encode==0xFF){ /* extended SoundHeader (extSH) */
+        rate=rd32(hdr+8);
+        frames=rd32(hdr+0x16);
+        u16 sampleSize=rd16(hdr+0x30);
+        bytesPerSample = sampleSize>8 ? 2 : 1;
+        src = samplePtr? samplePtr : hdr+0x40;
+    } else { /* standard */
+        rate=rd32(hdr+8);
+        frames=rd32(hdr+4);
+        src = samplePtr? samplePtr : hdr+22;
+    }
+    if(rate) g_pcmRate = rate>>16;
+    u32 nbytes = frames*bytesPerSample;
+    printf("    [SoundHeader enc=%u frames=%u bps=%u rate=%u src=%06x] +%u bytes\n",
+           encode,frames,bytesPerSample,g_pcmRate,src,nbytes);
+    g_pcmBPS = bytesPerSample;
+    for(u32 i=0;i<nbytes && g_pcmLen<sizeof(g_pcm);i++) g_pcm[g_pcmLen++]=rd8(src+i);
 }
 static void service_trap(u16 op){
     u32 base = op & 0xF9FF;     /* strip OS-trap flag bits 9,10 */
@@ -179,7 +195,7 @@ static void service_trap(u16 op){
         m68k_set_reg(M68K_REG_D0,0); printf("  SetHandleSize(%06x,%u)\n",h,sz); break; }
     case 0xA025: { /* GetHandleSize */
         u32 h=m68k_get_reg(NULL,M68K_REG_A0); int i=find_h(h);
-        m68k_set_reg(M68K_REG_D0,i>=0?H[i].size:0); break; }
+        { u32 sz2=i>=0?H[i].size:0; m68k_set_reg(M68K_REG_D0,sz2); printf("  GetHandleSize(%06x)->%u\n",h,sz2); } break; }
     case 0xA128: { /* RecoverHandle: A0=ptr -> A0=handle */
         u32 p=m68k_get_reg(NULL,M68K_REG_A0); u32 h=0; for(int i=0;i<nH;i++) if(H[i].data==p){h=H[i].mp;break;}
         m68k_set_reg(M68K_REG_A0,h); break; }
@@ -255,16 +271,18 @@ static void service_trap(u16 op){
         break; }
     case 0xA801: { /* SndDisposeChannel(chan, quietNow):OSErr [chan(4),quiet(2)] */
         u32 sp=usp(); wr16(sp+6,0); set_usp(sp+6); printf("  SndDisposeChannel\n"); break; }
-    case 0xA803: case 0xA804: { /* SndDoCommand/Immediate(chan, VAR cmd, noWait):OSErr */
-        u32 sp=usp(); u16 noWait=rd16(sp); u32 cmdPtr=rd32(sp+2); u32 chan=rd32(sp+6);
+    case 0xA804: { /* SndDoImmediate(chan, cmd*):OSErr  stack:[cmdPtr][chan][result] */
+        u32 sp=usp(); u32 cmdPtr=rd32(sp);
         u16 cmd=rd16(cmdPtr); u16 p1=rd16(cmdPtr+2); u32 p2=rd32(cmdPtr+4);
-        printf("  Snd%s cmd=%u p1=%u p2=%08x %s [sel %d]\n", base==0xA803?"DoCommand":"DoImmediate",
-               cmd,p1,p2, cmd==80?"(bufferCmd!)":cmd==81?"(soundCmd!)":cmd==60?"(waveTableCmd)":"",g_curSel);
-        if((cmd==80||cmd==81) && p2){ /* SoundHeader at p2: samplePtr,length,sampleRate,... */
-            capture_sound_header(p2);
-        }
-        (void)noWait;(void)chan;
-        wr16(sp+12,0); set_usp(sp+12); break; }
+        printf("  SndDoImmediate cmd=%u p1=%u p2=%08x %s [sel %d]\n",cmd,p1,p2,cmd==81?"(bufferCmd!)":"",g_curSel);
+        if(cmd==81 && p2) capture_sound_header(p2);   /* bufferCmd -> PCM */
+        wr16(sp+8,0); set_usp(sp+8); break; }
+    case 0xA803: { /* SndDoCommand(chan, cmd*, noWait):OSErr  stack:[noWait][cmdPtr][chan][result] */
+        u32 sp=usp(); u32 cmdPtr=rd32(sp+2);
+        u16 cmd=rd16(cmdPtr); u16 p1=rd16(cmdPtr+2); u32 p2=rd32(cmdPtr+4);
+        printf("  SndDoCommand cmd=%u p1=%u p2=%08x %s [sel %d]\n",cmd,p1,p2,cmd==81?"(bufferCmd!)":"",g_curSel);
+        if(cmd==81 && p2) capture_sound_header(p2);
+        wr16(sp+10,0); set_usp(sp+10); break; }
     case 0xA800: { /* SoundDispatch(selector in D0). Voice-file resolve = 0x0614000c */
         u32 d0=m68k_get_reg(NULL,M68K_REG_D0);
         if(d0==0x0614000c){ /* stack: [&spec][type'fref'][arg2][resultWord] */
@@ -357,9 +375,9 @@ void instr_hook(unsigned int pc){
           if(sa!=0 && (sa<0x100000 || sa>0xEF0000)){ done=1; g_watchAddr=fb;
             printf("  [CORRUPT FRAME] unlk@%06x frameBase=%06x savedA6=%08x i=%ld -> watch %06x\n",
                    pc,fb,sa,g_icount,fb); } } } }
-    if(g_trace && g_icount<200){
-        char buf[128]; m68k_disassemble(buf,pc,M68K_CPU_TYPE_68020);
-        printf("    %06x: %s\n",pc,buf);
+    if(g_trace){
+        char buf[160]; m68k_disassemble(buf,pc,M68K_CPU_TYPE_68040);
+        printf("T %06x %s\n",pc,buf);
     }
 }
 
@@ -527,23 +545,47 @@ int main(int argc,char**argv){
         printf("  channel=%06x vtable=%06x speakMethod=%06x — disasm:\n",chan,vt,speakM);
         { u32 a=speakM; char buf[160];
           for(int i=0;i<24;i++){ int k=m68k_disassemble(buf,a,M68K_CPU_TYPE_68040); printf("    %06x: %s\n",a,buf); a+=k; } }
-        u32 sp4[4]={sizeVar, th, n, 1};
+        if(getenv("DIS2")){ u32 a=strtoul(getenv("DIS2"),0,16); char buf[160];
+          printf("  --- disasm @%06x ---\n",a);
+          for(int i=0;i<44;i++){ int k=m68k_disassemble(buf,a,M68K_CPU_TYPE_68040); printf("    %06x: %s\n",a,buf); a+=k; } }
+        /* sel7 worker: params[1]=text Handle, params[2]=length, params[3]=text data ptr
+         * ($1026a0 uses params[3] as text start, params[2] as length). */
+        g_watchA=chan+0xf0; printf("  watching chan+0xf0=%06x\n",g_watchA);
+        u32 sp4[4]={sizeVar, th, n, td};
+        if(getenv("TRACE")) g_trace=1;
         call_component(CODE_BASE, 7, sp4, 4, chan);
+        g_trace=0;
         printf("  sizeVar now = %u\n", rd32(sizeVar));
-        /* ---- pump the Time Manager tasks + sound callback to drive synthesis ---- */
-        printf("\n=== pump: %d time tasks, sound userRoutine=%06x ===\n",g_nTM,g_sndUserRoutine);
-        for(int i=0;i<g_nTM;i++) printf("  task[%d] rec=%06x tmAddr=%06x\n",i,g_tmTask[i],g_tmAddr[i]);
-        u32 before=g_pcmLen;
-        for(int tick=0; tick<400; tick++){
-            for(int i=0;i<g_nTM;i++){ call_sub(g_tmAddr[i], g_tmTask[i], g_tmTask[i]);
-                if(tick==0) printf("  fire task[%d]: insns=%ld crashed=%d\n",i,g_icount,g_crashed); }
-            if(g_sndUserRoutine){ call_sub(g_sndUserRoutine, g_sndChan, g_sndChan);
-                if(tick==0) printf("  fire userRoutine: insns=%ld crashed=%d\n",g_icount,g_crashed); }
-            if(tick%50==0) printf("  tick %d: pcm=%u\n",tick,g_pcmLen);
+        printf("  textHandle=%06x  channel+0xf0=%04x  channel+0x5e46flag=%04x\n",th,rd16(chan+0xf0),rd16(chan+0x5e46));
+        /* ---- drive synthesis. argv[3]: probe a single selector once; else pump. ---- */
+        if(argc>3){
+            int ps=atoi(argv[3]);
+            printf("\n=== probe selector %d after Speak ===\n",ps);
+            u32 z[4]={0,0,0,0};
+            call_component(CODE_BASE, (s16)ps, z, 4, chan);
+            printf("  -> pcm=%u crashed=%d\n",g_pcmLen,g_crashed);
+        } else {
+            printf("\n=== task records (chan+0x102 array) after Speak ===\n");
+            for(int i=0;i<8;i++){ u32 tr=chan+0x102+i*0x24; printf("  task[%d]@%06x: qType=%04x tmAddr=%06x tmCount=%d\n",
+                i,tr,rd16(tr+4),rd32(tr+6),(s32)rd32(tr+10)); }
+            /* fire the live task callbacks (interrupt sim) */
+            printf("--- fire live task callbacks ---\n");
+            for(int i=0;i<8;i++){ u32 tr=chan+0x102+i*0x24; u32 ta=rd32(tr+6);
+                if(ta){ u32 p0=g_pcmLen; call_sub(ta,tr,tr); printf("  task[%d] tmAddr=%06x ran %ld insns crashed=%d pcm=%u\n",i,ta,g_icount,g_crashed,g_pcmLen); (void)p0; } }
+            printf("\n=== pump: force chan+0xf0 + sel 4 each tick ===\n");
+            u32 before=g_pcmLen; int quiet=0;
+            for(int tick=0; tick<400 && quiet<30; tick++){
+                u32 p0=g_pcmLen; u32 z[4]={0,0,0,0};
+                wr16(chan+0xf0,1);
+                printf("  [tick %d] f0before-call set; ",tick);
+                call_component(CODE_BASE, 4, z, 4, chan);
+                printf("    f0after=%04x pcm=%u\n",rd16(chan+0xf0),g_pcmLen);
+                if(g_pcmLen==p0) quiet++; else quiet=0;
+                if(g_crashed){ printf("  crashed\n"); break; }
+            }
+            printf("  pumped: captured %u PCM bytes (bps=%u rate=%u)\n",g_pcmLen,g_pcmBPS,g_pcmRate);
+            if(g_pcmLen>before) write_wav("zarvox_hello.wav");
         }
-        printf("  pumped: captured %u PCM bytes (was %u)\n",g_pcmLen,before);
-        if(g_pcmLen>before) write_wav("zarvox_hello.wav");
-        else printf("  (no PCM captured — synthesis trigger still elsewhere)\n");
     } else if(argc>1 && !strcmp(argv[1],"speak")){
         const char*txt = argc>2 ? argv[2] : "Hello.";
         u32 n=(u32)strlen(txt);

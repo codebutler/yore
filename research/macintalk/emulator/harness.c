@@ -126,7 +126,7 @@ static u32 g_sndUserRoutine = 0, g_sndChan = 0;
 static u32 g_lastpc = 0, g_crashfrom = 0;
 static u32 g_tmTask[16], g_tmAddr[16]; static int g_nTM=0;
 static u32 g_tmPrimed=0, g_tmCount=0;
-static u32 g_lastCodePC=0, g_trapSitePC=0, g_watchAddr=0;
+static u32 g_lastCodePC=0, g_trapSitePC=0, g_watchAddr=0, g_workarea=0;
 
 /* ---- trap servicing ---- */
 static u32 g_unhandled[64]; static int g_nu=0;
@@ -154,6 +154,7 @@ static void service_trap(u16 op){
         u32 p=bump(sz?sz:1);
         if(op&0x0200) for(u32 i=0;i<sz;i++) wr8(p+i,0);
         m68k_set_reg(M68K_REG_A0,p); m68k_set_reg(M68K_REG_D0,0);
+        if(sz==24700) g_workarea=p;
         printf("  NewPtr(%u) -> p=%06x\n",sz,p); break; }
     case 0xA023: printf("  DisposeHandle(%06x)\n",m68k_get_reg(NULL,M68K_REG_A0)); m68k_set_reg(M68K_REG_D0,0); break;
     case 0xA01F: printf("  DisposePtr(%06x)\n",m68k_get_reg(NULL,M68K_REG_A0)); m68k_set_reg(M68K_REG_D0,0); break;
@@ -413,7 +414,44 @@ int main(int argc,char**argv){
     u32 p[1]={INSTANCE};
     call_component(CODE_BASE, -1, p, 1, INSTANCE);
 
-    if(argc>1 && !strcmp(argv[1],"speak")){
+    if(argc>1 && !strcmp(argv[1],"dump")){
+        printf("\n=== finding channel: workarea=%06x ===\n",g_workarea);
+        u32 ch=0;
+        for(u32 X=HEAP_BASE; X<g_heap-0xb4; X+=2) if(rd32(X+0xac)==g_workarea){
+            u32 Y=rd32(X+0xb0);
+            printf("  candidate channel@%06x  +0xac=%06x +0xb0(vtable)=%06x\n",X,g_workarea,Y);
+            if(!ch) ch=X;
+        }
+        if(!ch){ printf("  channel not found\n"); ch=INSTANCE; }
+        printf("\n=== channel(INSTANCE)=%06x first 0xC0 bytes ===\n",ch);
+        for(u32 o=0;o<0xc0;o+=16){
+            printf("  +%02x:",o);
+            for(int k=0;k<16;k+=4) printf(" %08x",rd32(ch+o+k));
+            printf("\n");
+        }
+        u32 vt=rd32(ch+0xb0);
+        printf("  channel+0xac(workarea)=%06x  channel+0xb0(vtable)=%06x\n",rd32(ch+0xac),vt);
+        printf("  vtable+0x44=%06x +0x6c=%06x +0xac=%06x\n",rd32(vt+0x44),rd32(vt+0x6c),rd32(vt+0xac));
+    } else if(argc>1 && !strcmp(argv[1],"scan")){
+        /* ttvi code ranges (loaded resources) */
+        u32 lo[32],hi[32]; int nr=0;
+        for(int i=0;i<nR;i++) if(!strncmp(R[i].type,"ttvi",4) && R[i].handle){
+            int hi_=find_h(R[i].handle); lo[nr]=H[hi_].data; hi[nr]=H[hi_].data+H[hi_].size; nr++; }
+        #define INCODE(x) ({ u32 _x=(x); int _ok=0; for(int _i=0;_i<nr;_i++) if(_x>=lo[_i]&&_x<hi[_i]){_ok=1;break;} _ok; })
+        printf("\n=== scan: %d ttvi code ranges; searching heap for synth vtable ===\n",nr);
+        int found=0;
+        for(u32 v=HEAP_BASE; v<g_heap-0x100 && found<10; v+=2){
+            u32 m44=rd32(v+0x44), m6c=rd32(v+0x6c), mac=rd32(v+0xac);
+            if(INCODE(m44)&&INCODE(m6c)&&INCODE(mac)){
+                printf("  vtable@%06x: +44=%06x +6c=%06x +ac=%06x\n",v,m44,m6c,mac);
+                /* who points here (channel+0xb0 == v)? */
+                for(u32 c=HEAP_BASE;c<g_heap-0xb4;c+=2) if(rd32(c+0xb0)==v){
+                    printf("    -> channel@%06x (channel+0xb0 = vtable)\n",c); }
+                found++;
+            }
+        }
+        if(!found) printf("  (no vtable found — Open did not create a channel/backend)\n");
+    } else if(argc>1 && !strcmp(argv[1],"speak")){
         const char*txt = argc>2 ? argv[2] : "Hello.";
         u32 n=(u32)strlen(txt);
         u32 th=new_handle(n+1);                 /* text Handle */
@@ -423,8 +461,10 @@ int main(int argc,char**argv){
         printf("\n=== CALL: Speak(sel 7) text=\"%s\" handle=%06x len=%u ===\n",txt,th,n);
         /* params: [0]=&sizeVar, [1]=textHandle, [2]=len(nonzero), [3]=1(nonzero) */
         u32 sp4[4]={sizeVar, th, n, 1};
-        printf("  (storage handle g_storage=%06x)\n", g_storage);
-        call_component(CODE_BASE, 7, sp4, 4, g_storage);
+        u32 chan=0;
+        for(u32 X=HEAP_BASE; X<g_heap-0xb4; X+=2) if(rd32(X+0xac)==g_workarea && rd32(X)==0x12345678){ chan=X; break; }
+        printf("  channel=%06x (vtable=%06x)\n", chan, rd32(chan+0xb0));
+        call_component(CODE_BASE, 7, sp4, 4, chan);
         printf("  sizeVar now = %u\n", rd32(sizeVar));
     } else if(argc>1){
         int sel=atoi(argv[1]);

@@ -8,6 +8,53 @@ export const manifest = {
   help: "js/apps/text/help.md",
   keywords: ["editor", "text", "txt", "notepad", "plain text", "code", "edit"],
   opens: ["txt"],
+  // Default opener for plain-text `file` records. `opens` only matches the
+  // 'txt' *type code*; files written outside the New flow (terminal
+  // redirection, drag-in, etc.) land as generic `type: "file"` and route by
+  // mime/extension instead — so Text claims text/plain plus the common
+  // text/code/config extensions. The file-opener also content-sniffs an
+  // unrecognized file and re-resolves text/plain back here, so an
+  // extension-less text file still opens in Text.
+  openMimes: ["text/plain"],
+  openExts: [
+    "txt",
+    "text",
+    "log",
+    "md",
+    "markdown",
+    "csv",
+    "tsv",
+    "ini",
+    "cfg",
+    "conf",
+    "json",
+    "yaml",
+    "yml",
+    "toml",
+    "xml",
+    "sh",
+    "bash",
+    "js",
+    "mjs",
+    "cjs",
+    "ts",
+    "jsx",
+    "tsx",
+    "css",
+    "py",
+    "rb",
+    "lua",
+    "sql",
+    "c",
+    "h",
+    "cpp",
+    "hpp",
+    "java",
+    "go",
+    "rs",
+    "diff",
+    "patch",
+  ],
   creates: [
     {
       label: "Text",

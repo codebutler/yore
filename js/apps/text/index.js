@@ -22,6 +22,7 @@ import {
   writeById,
   write as vfsWrite,
   mkdir as vfsMkdir,
+  readBlob as vfsReadBlob,
   isWritablePath,
 } from "../../vfs/index.js";
 import { followById } from "../../follow-by-id.js";
@@ -528,7 +529,13 @@ export function create() {
   async function readFileBody(entry) {
     try {
       const rec = await readById(entry.id);
-      return rec?.body || "";
+      // Native text docs store their content inline as `body`. Files that
+      // arrived another way (terminal `>` redirect, drag-in) are generic
+      // `type: "file"` records whose bytes live in a blob — read those
+      // through the storage-agnostic readBlob and decode as UTF-8 text.
+      if (rec && typeof rec.body === "string") return rec.body;
+      const blob = await vfsReadBlob(entry.path);
+      return blob ? await blob.text() : "";
     } catch (e) {
       console.error("[text] load failed:", e);
       return "";

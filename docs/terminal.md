@@ -2029,8 +2029,18 @@ readline in front of ash:
   after command output, never mid-run.
 - Multi-line continuation uses the JS parser's `tryParse` completeness check
   (close enough to ash's grammar; ash re-parses the submitted text anyway).
-  Completion candidates = applets + host commands + job commands + a static
-  ash-builtin list.
+- Tab completion has two modes, matching the JS shell (§10.7): a bare first
+  word (no `/`) completes a **command name** (applets + host commands + job
+  commands + a static ash-builtin list); anything else — an argument, or a
+  first word containing `/` — completes a **file/folder path** via `vfs.list`,
+  resolved against ash's live cwd. The cwd is the last one the `cb_spawn`
+  bridge reported (#143; tracked in `lastCwd`, refreshed by every spawn op);
+  a `cd` with no following external command leaves it momentarily stale.
+  Directory candidates carry a trailing `/`, so `Readline._tab` skips the
+  word-ending space and the next Tab descends. `complete` is now **async**
+  (the VFS list is async); `Readline._tab` awaits it only when the completer
+  returns a thenable — the sync command-name path stays synchronous — and
+  discards a resolved result if the line moved while awaiting.
 - Input routing: raw mode (vi) and foreground applets/jobs keep the
   line-discipline path; at the prompt readline owns the bytes — `^C` is also
   delivered to ash's signal cell (traps, M7b) and `^Z` is dropped (no

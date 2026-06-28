@@ -655,7 +655,14 @@ export function create() {
       if (token === reqToken) hydrateFigures(article, token);
     });
     banner.appendChild(btn);
-    article.insertBefore(banner, article.querySelector(".omnia-fig") ?? null);
+    // Place the banner just before the first figure. insertBefore requires the
+    // reference node to be a DIRECT child of `article`, but a rendered figure is
+    // usually nested inside a block from the markdown — so walk up to its
+    // top-level ancestor (and fall back to appending if there isn't one).
+    const firstFig = article.querySelector(".omnia-fig");
+    let ref = firstFig;
+    while (ref && ref.parentNode !== article) ref = ref.parentNode;
+    article.insertBefore(banner, ref ?? null);
   }
 
   // Reader-pane clicks: Home tiles/random, and in-article cross-references.

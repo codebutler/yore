@@ -35,6 +35,15 @@ export interface UserShellApiEvents {
       parent?: { id: number; client: string; dx: number; dy: number };
     },
   ) => void;
+  // Negotiated decoration mode (xdg-decoration). 'client' = the client draws its
+  // own decorations (CSD); the shell should suppress its titlebar. 'server' = the
+  // shell decorates.
+  surfaceDecorationModeUpdated?: (
+    compositorSurface: CompositorSurface,
+    mode: "client" | "server",
+  ) => void;
+  // A client asked to interactively move its own toplevel (xdg_toplevel.move).
+  surfaceMoveRequested?: (compositorSurface: CompositorSurface) => void;
   notify?: (variant: "warn" | "info" | "error", message: string) => void;
   sceneRefreshed?: (sceneId: string) => void;
 }
@@ -115,7 +124,9 @@ export interface AppLauncher {
 }
 
 export declare function initWasm(): Promise<void>;
-export declare function createCompositorSession(sessionConfig: SessionConfig): Promise<CompositorSession>;
+export declare function createCompositorSession(
+  sessionConfig: SessionConfig,
+): Promise<CompositorSession>;
 export declare function createAppLauncher(
   session: CompositorSession,
   type: "web" | "remote",

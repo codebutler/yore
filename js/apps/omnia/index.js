@@ -602,6 +602,23 @@ export function create() {
   // The plates live under "<section-key>/" on the disc (encyclopedia/, anatomy/
   // …), so resolve against the active section's dir — snapshotted up front
   // since the async resolves outlive the call.
+  // Mark a figure as having no image bytes. When the disc IS installed, the
+  // plate is genuinely absent (a Commons 404 a fresh disc still won't carry, or
+  // disc/corpus drift) — say so inline, so an installed-but-empty figure reads
+  // as "not on this disc" rather than a silent blank. When the disc is NOT
+  // installed, the install CTA already explains it, so just collapse the <img>.
+  function markFigureMissing(img, installed) {
+    const fig = img.closest(".omnia-fig");
+    if (!fig) return;
+    fig.classList.add("omnia-fig-missing");
+    if (installed && !fig.querySelector(".omnia-fig-note")) {
+      const note = document.createElement("div");
+      note.className = "omnia-fig-note";
+      note.textContent = "Figure not available on this disc.";
+      fig.appendChild(note);
+    }
+  }
+
   async function hydrateFigures(article, token) {
     const imgs = [...article.querySelectorAll("img[data-omnia-img]")];
     if (!imgs.length) return;
@@ -621,17 +638,19 @@ export function create() {
           .then((url) => {
             if (token === reqToken && url) {
               img.src = url;
-              // Clear a "missing" mark left by an earlier no-disc render (the
-              // Install-figures flow re-hydrates the same figures in place).
-              img.closest(".omnia-fig")?.classList.remove("omnia-fig-missing");
-            } else img.closest(".omnia-fig")?.classList.add("omnia-fig-missing");
+              // Clear a "missing" mark/note left by an earlier no-disc render
+              // (the Install-figures flow re-hydrates the same figures in place).
+              const fig = img.closest(".omnia-fig");
+              fig?.classList.remove("omnia-fig-missing");
+              fig?.querySelector(".omnia-fig-note")?.remove();
+            } else markFigureMissing(img, true);
           })
-          .catch(() => img.closest(".omnia-fig")?.classList.add("omnia-fig-missing"));
+          .catch(() => markFigureMissing(img, true));
       }
       return;
     }
     // Not installed: collapse the broken <img>s and offer to install.
-    for (const img of imgs) img.closest(".omnia-fig")?.classList.add("omnia-fig-missing");
+    for (const img of imgs) markFigureMissing(img, false);
     const banner = document.createElement("div");
     banner.className = "omnia-fig-cta";
     const n = imgs.length;

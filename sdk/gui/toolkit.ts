@@ -6,7 +6,7 @@
 // Window/Label/Button/Grid and bind reactive state. Everything is
 // transport-agnostic: swap the Host, the app is unchanged.
 
-import type { Host, Handle, Dispose, EventName, EventHandler, EventPayloads } from "./host.js";
+import type { Host, Handle, Dispose, EventName, EventHandler, EventPayloads } from "./host.ts";
 
 // ── Reactive state ───────────────────────────────────────────────────
 /** A read-only reactive value: current value + change subscription. */

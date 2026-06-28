@@ -6,8 +6,8 @@
 // the view binds widgets to that state, so there's no hand-rolled render()
 // — updates flow declaratively.
 
-import type { Host } from "./host.js";
-import { Window, Label, Button, Grid, State, map, type Readable } from "./toolkit.js";
+import type { Host } from "./host.ts";
+import { Window, Label, Button, Grid, State, map, type Readable } from "./toolkit.ts";
 
 type Op = "+" | "-" | "*" | "/";
 

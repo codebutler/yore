@@ -10,28 +10,43 @@
 // plugin. A bare `apt install gdal-bin` on a current runner ships 3.12 → no
 // driver → every layer reads empty. ogrLayer() shells out to whatever `ogr2ogr`
 // is on PATH, so point PATH at a 3.10-or-older GDAL.
-// The data is per-county; this fetches each county's zip, converts the
-// CompleteChain (roads) + Landmarks (places) layers with ogr2ogr, classifies
-// roads by CFCC, simplifies, and packs the shard layout shared with the modern
-// build (buildAtlasDiscFiles). Land context (state outlines + lakes) is folded
-// in from the vendored base so the vintage roads render on a real map.
 //
-//   Sample (one or more states, runnable locally — needs `gdal-bin` + xorriso):
+// OUTPUT FORMAT — streaming PMTiles (NOT a whole-array JSON disc). The national
+// street networks are FAR too dense to load as one array (1992 ≈ 29.5M road
+// segments); loading them whole froze the app. Instead this fetches each
+// county's zip, converts the CompleteChain (roads) + Landmarks (places) layers
+// with ogr2ogr, classifies roads by CFCC, and streams them out as full-
+// resolution GeoJSON NDJSON. tippecanoe then tiles that into a `roads.pmtiles`
+// vector-tile archive with per-class level-of-detail (interstates nationwide,
+// local streets only once you zoom into a city), packed into the disc ISO with
+// a `format:"pmtiles"` meta.json. The app (tiled-source.js) range-reads only the
+// handful of tiles in the current viewport, so RAM + draw cost are bounded by
+// the screen, never the country. Land context (state outlines + lakes) is
+// borrowed at runtime from the vendored base map, so the disc carries only the
+// tile archive + meta — no whole-array land shards.
+//
+//   Sample (one or more states, runnable locally — needs `gdal-bin`, tippecanoe
+//   and xorriso):
 //     bun scripts/atlas/build-tiger-edition.mjs --year 1992 --states 09 \
 //       --out data/atlas/_dist/atlas-1992-sample.iso
 //
 //   National (CI): --states all  (≈3200 counties — the publish workflow path)
 //
+//   --ndjson <dir> keeps the intermediate NDJSON (roads-<year>.ndjson /
+//   places-<year>.ndjson + meta) in <dir> for inspection; otherwise it is
+//   written to a temp dir and removed after tippecanoe consumes it.
+//
 // CFCC road classes (legacy TIGER): A1=primary, A2=secondary, A3=arterial/
-// connecting, A4=local street. Tier 1 (this script's default) keeps A1–A3; the
-// heavy "all streets" tier-2 adds A4 (--streets).
+// connecting, A4=local street, A0/other. EVERY class is kept — tippecanoe's
+// per-feature minzoom is the level-of-detail lever, not a class filter.
 
-// @ts-nocheck — build-time Node script (GDAL + xorriso shell-outs; not browser SDK).
-import { buildAtlasDiscFiles, VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
+// @ts-nocheck — build-time Node script (GDAL + tippecanoe + xorriso shell-outs; not browser SDK).
+import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
 import { buildIso } from "../../js/vfs/iso-builder.js";
 import { sha256Hex } from "../../js/packages/verify.js";
 import { execFile } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, appendFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -119,47 +134,6 @@ const ARCHIVES = {
   },
 };
 
-const round = (n) => Math.round(n * 1000) / 1000;
-
-function simplify(points, tol) {
-  if (points.length < 3) return points;
-  const sqTol = tol * tol;
-  const keep = new Uint8Array(points.length);
-  keep[0] = keep[points.length - 1] = 1;
-  const stack = [[0, points.length - 1]];
-  while (stack.length) {
-    const [first, last] = stack.pop();
-    let maxSq = 0;
-    let idx = 0;
-    const [ax, ay] = points[first];
-    const [bx, by] = points[last];
-    const dx = bx - ax;
-    const dy = by - ay;
-    const len = dx * dx + dy * dy;
-    for (let i = first + 1; i < last; i++) {
-      const [px, py] = points[i];
-      let t = len ? ((px - ax) * dx + (py - ay) * dy) / len : 0;
-      t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const cx = ax + t * dx;
-      const cy = ay + t * dy;
-      const sq = (px - cx) ** 2 + (py - cy) ** 2;
-      if (sq > maxSq) {
-        maxSq = sq;
-        idx = i;
-      }
-    }
-    if (maxSq > sqTol) {
-      keep[idx] = 1;
-      stack.push([first, idx], [idx, last]);
-    }
-  }
-  const out = [];
-  for (let i = 0; i < points.length; i++) {
-    if (keep[i]) out.push([round(points[i][0]), round(points[i][1])]);
-  }
-  return out;
-}
-
 // Census FTP rate-limits a single IP on sustained volume (the NET semaphore caps
 // concurrency; this is the per-request resilience). Retry the THROTTLE symptoms
 // (timeouts, 5xx, 429, refused) but NOT 404 — a genuinely-absent vintage county
@@ -212,45 +186,11 @@ async function ogrLayer(dir, layer) {
   }
 }
 
-const linesOf = (geom, tol) => {
-  if (!geom) return [];
-  const lines = geom.type === "MultiLineString" ? geom.coordinates : [geom.coordinates];
-  return lines.map((l) => simplify(l, tol)).filter((l) => l.length > 1);
-};
-
-// Extract classified roads + place points from one county.
-async function ingestCounty(dir, { tol, streets }) {
-  const roads = [];
-  const cities = [];
-  const cc = await ogrLayer(dir, "CompleteChain");
-  if (cc) {
-    for (const f of cc.features) {
-      const cfcc = String(f.properties.CFCC || "");
-      // A1 primary, A2 secondary, A3 arterial/connecting, A4 local street.
-      const isMajor = /^A[123]/.test(cfcc);
-      const isLocal = /^A4/.test(cfcc);
-      if (!isMajor && !(streets && isLocal)) continue;
-      const cls = cfcc[1] === "1" ? "P" : cfcc[1] === "2" ? "S" : cfcc[1] === "3" ? "A" : "L";
-      for (const pts of linesOf(f.geometry, tol)) roads.push({ pts, cls });
-    }
-  }
-  const lm = await ogrLayer(dir, "Landmarks");
-  if (lm) {
-    for (const f of lm.features) {
-      if (!f.geometry || f.geometry.type !== "Point") continue;
-      const name = f.properties.LANAME || f.properties.FENAME;
-      if (!name) continue;
-      const [lon, lat] = f.geometry.coordinates;
-      cities.push({ lon: round(lon), lat: round(lat), name, pop: 0 });
-    }
-  }
-  return { roads, cities };
-}
-
 // ── Full-resolution NDJSON extraction (for the PMTiles pipeline) ──────────────
-// Unlike the iso path, this keeps the RAW ogr2ogr geometry (no simplify/round to
-// 3dp — tippecanoe does per-zoom simplification) so the tiles can show real
-// street detail at high zoom. Streamed per-county, never accumulated in RAM.
+// Keeps the RAW ogr2ogr geometry (only rounded to ~0.1m — lossless for TIGER, no
+// pre-simplification) so tippecanoe does the per-zoom generalization and tiles
+// can show real street detail at high zoom. Streamed per-county, never
+// accumulated in RAM.
 
 const r6 = (n) => Math.round(n * 1e6) / 1e6; // 6dp ≈ 0.1m — lossless for TIGER
 function roundGeom(g) {
@@ -260,23 +200,55 @@ function roundGeom(g) {
   return g;
 }
 
-// CFCC road class → {tile class, tippecanoe per-feature minzoom}. EVERY road
-// (CFCC "A*") is kept — the whole street network. minzoom is the level-of-detail
-// lever: interstates nationwide, local streets only once you zoom into a city.
+// Extend a [minLon,minLat,maxLon,maxLat] box in place by every coord of a geom.
+function extendBbox(box, g) {
+  const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
+  for (const line of lines)
+    for (const [lon, lat] of line) {
+      if (lon < box[0]) box[0] = lon;
+      if (lat < box[1]) box[1] = lat;
+      if (lon > box[2]) box[2] = lon;
+      if (lat > box[3]) box[3] = lat;
+    }
+}
+
+// CFCC road class → tile class letter. EVERY road (CFCC "A*") is kept — the
+// whole street network; the per-class level-of-detail (which classes appear at
+// which zoom) is applied at tiling time by ROAD_PLACE_FILTER below, NOT here.
 function roadClass(cfcc) {
   if (cfcc[0] !== "A") return null;
   switch (cfcc[1]) {
-    case "1": return { cls: "P", minzoom: 4 }; // primary / interstate
-    case "2": return { cls: "S", minzoom: 6 }; // secondary / US-state highway
-    case "3": return { cls: "A", minzoom: 8 }; // arterial / connecting
-    case "4": return { cls: "L", minzoom: 10 }; // local neighborhood street
-    default: return { cls: "O", minzoom: 11 }; // other (ramps, 4WD, trails…)
+    case "1": return "P"; // primary / interstate
+    case "2": return "S"; // secondary / US-state highway
+    case "3": return "A"; // arterial / connecting
+    case "4": return "L"; // local neighborhood street
+    default: return "O"; // other (ramps, 4WD, trails…)
   }
 }
 
+// Level-of-detail: the zoom each class first appears at — interstates
+// nationwide, local streets only once you zoom into a city. Applied as a
+// tippecanoe per-zoom feature-filter (-j), NOT as a per-feature
+// `tippecanoe.minzoom` member: that member silently collapses dense tiles to a
+// single feature (a tippecanoe quirk — verified at maxzoom, where nothing
+// should ever drop), whereas the filter is a pure per-zoom keep/drop predicate
+// that preserves every qualifying road. PLACE_MINZOOM gates the places layer.
+const ROAD_MINZOOM = { P: 4, S: 6, A: 8, L: 10, O: 11 };
+const PLACE_MINZOOM = 7;
+
+// tippecanoe `-j` filter: keep road `cls` at/above its ROAD_MINZOOM, places at
+// PLACE_MINZOOM. `$zoom` is tippecanoe's per-tile zoom variable.
+function roadPlaceFilter() {
+  return JSON.stringify({
+    roads: ["any", ...Object.entries(ROAD_MINZOOM).map(([c, z]) => ["all", ["==", "cls", c], [">=", "$zoom", z]])],
+    places: [">=", "$zoom", PLACE_MINZOOM],
+  });
+}
+
 // One county → NDJSON strings (one GeoJSON Feature per line) for roads + places,
-// plus the feature counts. Full geometry, all road classes.
-async function ingestCountyRaw(dir) {
+// plus the feature counts and a bbox covering its road geometry. Full geometry,
+// all road classes.
+async function ingestCountyRaw(dir, box) {
   let roads = "";
   let places = "";
   let nRoads = 0;
@@ -285,17 +257,13 @@ async function ingestCountyRaw(dir) {
   if (cc) {
     for (const f of cc.features) {
       if (!f.geometry) continue;
-      const rc = roadClass(String(f.properties.CFCC || ""));
-      if (!rc) continue;
-      roads +=
-        JSON.stringify({
-          type: "Feature",
-          // tippecanoe per-feature options MUST be a top-level key, not inside
-          // properties — otherwise the per-class minzoom LOD is silently ignored.
-          tippecanoe: { minzoom: rc.minzoom },
-          properties: { cls: rc.cls },
-          geometry: roundGeom(f.geometry),
-        }) + "\n";
+      const cls = roadClass(String(f.properties.CFCC || ""));
+      if (!cls) continue;
+      const geometry = roundGeom(f.geometry);
+      extendBbox(box, geometry);
+      // No per-feature `tippecanoe.minzoom` — LOD is the -j filter at tiling
+      // time (see ROAD_MINZOOM); the member collapses dense tiles to 1 feature.
+      roads += JSON.stringify({ type: "Feature", properties: { cls }, geometry }) + "\n";
       nRoads++;
     }
   }
@@ -309,7 +277,6 @@ async function ingestCountyRaw(dir) {
       places +=
         JSON.stringify({
           type: "Feature",
-          tippecanoe: { minzoom: 7 },
           properties: { name, cls: "place" },
           geometry: { type: "Point", coordinates: [r6(lon), r6(lat)] },
         }) + "\n";
@@ -319,30 +286,59 @@ async function ingestCountyRaw(dir) {
   return { roads, places, nRoads, nPlaces };
 }
 
-// Land context (state outlines + lakes) from the vendored detailed base so the
-// vintage roads draw on a real map rather than bare water.
-function landContext() {
-  const basePath = fileURLToPath(new URL("../../js/apps/atlas/us.json", import.meta.url));
-  const base = JSON.parse(readFileSync(basePath, "utf8"));
-  return {
-    states: base.states.map((s) => ({ rings: s.rings })),
-    lakes: base.lakes.map((l) => ({ rings: l.rings })),
-  };
+// ── tippecanoe → PMTiles + ISO packing (shared with the fixture builder) ──────
+
+// Tile the roads/places NDJSON into a PMTiles vector-tile archive. The roads
+// layer MUST be named "roads" and places "places" — tiled-source.js reads
+// tile.layers.roads / tile.layers.places by those exact names.
+//
+// Level-of-detail is the per-zoom `-j` feature-filter (ROAD_MINZOOM): primary
+// roads from z4, local streets only from z10, etc. Everything that passes the
+// filter at a given zoom MUST be kept (no thinning), so:
+//   -j <filter>     class-based LOD as a keep/drop predicate (see roadPlaceFilter).
+//   --drop-rate=1   never probabilistically drop features below maxzoom. The
+//                   default (2.5) deletes most of a dense network at low zooms.
+//   -pf / -pk       no feature-count / tile-size cap (don't drop to fit a tile).
+// -Z0 lets the archive's real minimum zoom fall out of where features first
+// appear (primary roads at z4). Per-zoom line simplification (vertex thinning)
+// stays on — that shrinks geometry without dropping whole roads.
+export async function tippecanoeToPmtiles({ roadsNdjson, placesNdjson, out, maxZoom = 14 }) {
+  const args = [
+    "-o", out,
+    "--force",
+    "-Z", "0",
+    "-z", String(maxZoom),
+    "-j", roadPlaceFilter(),
+    "--drop-rate=1",
+    "--no-feature-limit",
+    "--no-tile-size-limit",
+    "--hilbert",
+    "-L", `roads:${roadsNdjson}`,
+  ];
+  // Skip an empty places layer — tippecanoe errors on a zero-feature input file.
+  if (placesNdjson && existsSync(placesNdjson) && readFileSync(placesNdjson, "utf8").length > 0)
+    args.push("-L", `places:${placesNdjson}`);
+  await execFileP("tippecanoe", args, { maxBuffer: 1 << 28 });
 }
 
-function bboxOf(roads) {
-  let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
-  for (const r of roads)
-    for (const [lon, lat] of r.pts) {
-      if (lon < minLon) minLon = lon;
-      if (lat < minLat) minLat = lat;
-      if (lon > maxLon) maxLon = lon;
-      if (lat > maxLat) maxLat = lat;
-    }
-  // small margin
-  const mx = (maxLon - minLon) * 0.04 || 0.2;
-  const my = (maxLat - minLat) * 0.04 || 0.2;
-  return [minLon - mx, minLat - my, maxLon + mx, maxLat + my];
+// Pack a PMTiles archive + a streaming meta.json into a disc ISO. The disc
+// carries ONLY the tile archive and meta — the renderer borrows land context
+// (states/lakes) from the vendored base map at runtime, and reads the archive's
+// min/max zoom straight from the PMTiles header (so meta.bbox is informational).
+export function packPmtilesIso({ pmtilesBytes, bbox, builtFrom, volumeLabel = VOLUME_LABEL }) {
+  const meta = {
+    version: 1,
+    volumeLabel,
+    format: "pmtiles",
+    tiles: "/roads.pmtiles",
+    bbox,
+    builtFrom,
+  };
+  const files = {
+    "/roads.pmtiles": pmtilesBytes,
+    "/meta.json": new Uint8Array(gzipSync(Buffer.from(JSON.stringify(meta), "utf8"), { level: 9 })),
+  };
+  return buildIso({ volumeLabel, files, joliet: true, rockRidge: true });
 }
 
 async function main() {
@@ -352,30 +348,25 @@ async function main() {
     return i !== -1 && argv[i + 1] ? argv[i + 1] : d;
   };
   const year = Number(arg("--year"));
-  const streets = argv.includes("--streets");
   const statesArg = arg("--states", "");
   if (!ARCHIVES[year] || !statesArg) {
-    console.error("usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--streets] [--out <path>] [--ndjson <dir>]");
+    console.error("usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--out <path>] [--ndjson <dir>]");
     process.exit(2);
   }
-  // Finer tolerance for the dense legacy street geometry.
-  const tol = 0.0006;
   const states = statesArg === "all" ? allStateFips() : statesArg.split(",");
 
-  // --ndjson <dir>: emit FULL-RESOLUTION GeoJSON NDJSON (roads + places) for the
-  // PMTiles pipeline instead of building the whole-country-in-one-array .iso.
-  const ndjsonDir = arg("--ndjson", "");
-  const roadsPath = ndjsonDir ? join(ndjsonDir, `roads-${year}.ndjson`) : "";
-  const placesPath = ndjsonDir ? join(ndjsonDir, `places-${year}.ndjson`) : "";
-  if (ndjsonDir) {
-    mkdirSync(ndjsonDir, { recursive: true });
-    writeFileSync(roadsPath, "");
-    writeFileSync(placesPath, "");
-  }
+  // NDJSON intermediate: kept in --ndjson <dir> for inspection, else a temp dir
+  // removed after tippecanoe consumes it.
+  const keepNdjson = arg("--ndjson", "");
+  const ndjsonDir = keepNdjson || mkdtempSync(join(tmpdir(), `tiger-ndjson-${year}-`));
+  mkdirSync(ndjsonDir, { recursive: true });
+  const roadsPath = join(ndjsonDir, `roads-${year}.ndjson`);
+  const placesPath = join(ndjsonDir, `places-${year}.ndjson`);
+  writeFileSync(roadsPath, "");
+  writeFileSync(placesPath, "");
 
   const work = mkdtempSync(join(tmpdir(), `tiger-${year}-`));
-  const roads = [];
-  const cities = [];
+  const bbox = [Infinity, Infinity, -Infinity, -Infinity];
   let skipped = 0;
   let done = 0;
   let totalRoads = 0;
@@ -402,23 +393,17 @@ async function main() {
         return;
       }
       try {
-        if (ndjsonDir) {
-          const r = await ingestCountyRaw(dir);
-          if (r.roads) appendFileSync(roadsPath, r.roads);
-          if (r.places) appendFileSync(placesPath, r.places);
-          totalRoads += r.nRoads;
-          totalPlaces += r.nPlaces;
-        } else {
-          const r = await ingestCounty(dir, { tol, streets });
-          roads.push(...r.roads);
-          cities.push(...r.cities);
-        }
+        const r = await ingestCountyRaw(dir, bbox);
+        if (r.roads) appendFileSync(roadsPath, r.roads);
+        if (r.places) appendFileSync(placesPath, r.places);
+        totalRoads += r.nRoads;
+        totalPlaces += r.nPlaces;
       } finally {
         rmSync(dir, { recursive: true, force: true }); // keep disk bounded
       }
       done++;
       if (done % 150 === 0 || done === attempted)
-        logp(`[${year}]   …${done}/${attempted} counties (${ndjsonDir ? totalRoads : roads.length} roads, ${skipped} skipped)`);
+        logp(`[${year}]   …${done}/${attempted} counties (${totalRoads} roads, ${skipped} skipped)`);
     });
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -434,36 +419,29 @@ async function main() {
         `Aborting rather than publish an incomplete ${year} disc.`,
     );
   }
+  if (totalRoads === 0) throw new Error(`No roads ingested for ${year} — check the OGR TIGER driver (needs GDAL ≤3.10).`);
 
-  if (ndjsonDir) {
-    // Full-resolution NDJSON written; tippecanoe takes it from here.
-    writeFileSync(
-      join(ndjsonDir, `meta-${year}.json`),
-      JSON.stringify({ year, counties: attempted - skipped, skipped, roads: totalRoads, places: totalPlaces, roadsPath, placesPath }, null, 2) + "\n",
-    );
-    logp(`[${year}] NDJSON DONE — roads:${totalRoads} places:${totalPlaces} counties:${attempted - skipped}/${attempted} (${skipped} skipped)`);
-    return;
-  }
-  logp(`[${year}] counties: ${attempted - skipped}/${attempted} ingested (${skipped} skipped); packing ISO…`);
+  logp(`[${year}] counties: ${attempted - skipped}/${attempted} ingested (${skipped} skipped); tiling ${totalRoads} roads with tippecanoe…`);
 
-  const land = landContext();
-  const dataset = {
-    bbox: bboxOf(roads),
-    states: land.states,
-    lakes: land.lakes,
-    roads,
-    cities,
-    builtFrom: `TIGER/Line ${year} (CFCC ${streets ? "A1–A4" : "A1–A3"}; states ${statesArg})`,
-  };
+  const pmtilesOut = join(ndjsonDir, `roads-${year}.pmtiles`);
+  await tippecanoeToPmtiles({ roadsNdjson: roadsPath, placesNdjson: placesPath, out: pmtilesOut });
+  const pmtilesBytes = readFileSync(pmtilesOut);
 
-  const files = buildAtlasDiscFiles(dataset);
-  const image = buildIso({ volumeLabel: `${VOLUME_LABEL} ${year}`, files });
+  const image = packPmtilesIso({
+    pmtilesBytes,
+    bbox,
+    builtFrom: `TIGER/Line ${year} (CFCC A1–A4 + other; states ${statesArg})`,
+    volumeLabel: `${VOLUME_LABEL} ${year}`,
+  });
+
   const out = arg("--out", fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${year}.iso`, import.meta.url)));
   mkdirSync(join(out, ".."), { recursive: true });
   writeFileSync(out, image);
   const sha256 = await sha256Hex(image);
-  writeFileSync(`${out}.json`, JSON.stringify({ year, bytes: image.length, sha256, roads: roads.length, cities: cities.length }, null, 2) + "\n");
-  logp(`[${year}] WROTE ${out} ${(image.length / 1048576).toFixed(1)}MB — roads:${roads.length} cities:${cities.length} sha:${sha256.slice(0, 12)}`);
+  writeFileSync(`${out}.json`, JSON.stringify({ year, bytes: image.length, sha256, roads: totalRoads, places: totalPlaces, format: "pmtiles" }, null, 2) + "\n");
+  logp(`[${year}] WROTE ${out} ${(image.length / 1048576).toFixed(1)}MB — roads:${totalRoads} places:${totalPlaces} sha:${sha256.slice(0, 12)}`);
+
+  if (!keepNdjson) rmSync(ndjsonDir, { recursive: true, force: true });
 }
 
 // 50 states + DC (FIPS), skipping territories for the vintage tiers.

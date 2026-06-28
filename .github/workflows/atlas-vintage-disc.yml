@@ -123,18 +123,37 @@ jobs:
           cat data/atlas/_dist/atlas-${{ matrix.year }}.iso.json >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
+      # The national disc is multi-GB (1992 ≈ 2.2 GiB), which `wrangler r2 object
+      # put` CANNOT upload — it has a hard 300 MiB single-file cap and does no
+      # multipart. rclone talks R2's S3 API with multipart, so it carries any
+      # size; it's the same tool + secrets the repo already uses to push to this
+      # pc-previews bucket (preview-base-sync / pr-preview). The apt rclone is too
+      # old for R2 (501s), so install the upstream build.
+      - name: Install rclone (S3 multipart → R2)
+        if: steps.gate.outputs.run == 'yes'
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
+
       - name: Upload to R2 + publish channel pointer
         if: steps.gate.outputs.run == 'yes'
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
           VERSION: ${{ steps.params.outputs.version }}
           YEAR: ${{ matrix.year }}
         run: |
-          bunx wrangler r2 object put \
-            "pc-previews/packages/atlas-${YEAR}/${VERSION}.iso" \
-            --file "data/atlas/_dist/atlas-${YEAR}.iso" \
-            --content-type application/x-iso9660-image --remote
+          # Content-Type is set by the serving Worker from the path extension
+          # (.iso → application/x-iso9660-image, .json → application/json), so we
+          # don't set it on upload. --s3-no-check-bucket: the R2 token can't
+          # HeadBucket; larger chunks cut the part count on the multi-GB .iso.
+          rclone copyto "data/atlas/_dist/atlas-${YEAR}.iso" \
+            "r2:pc-previews/packages/atlas-${YEAR}/${VERSION}.iso" \
+            --s3-no-check-bucket --s3-chunk-size 100M -v
           curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/atlas-${YEAR}/${VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
           node -e '
             const fs = require("node:fs");
@@ -143,8 +162,7 @@ jobs:
             const url = `https://pc-previews.eric-c6b.workers.dev/packages/atlas-${process.env.YEAR}/${version}.iso`;
             fs.writeFileSync("data/atlas/_dist/latest.json", JSON.stringify({ version, image: { url, bytes, sha256 } }, null, 2) + "\n");
           '
-          bunx wrangler r2 object put \
-            "pc-previews/packages/atlas-${YEAR}/latest.json" \
-            --file data/atlas/_dist/latest.json \
-            --content-type application/json --remote
+          rclone copyto "data/atlas/_dist/latest.json" \
+            "r2:pc-previews/packages/atlas-${YEAR}/latest.json" \
+            --s3-no-check-bucket -v
           curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/atlas-${YEAR}/latest.json"

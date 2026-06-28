@@ -141,6 +141,7 @@ static void set_usp(u32 v){ m68k_set_reg(M68K_REG_USP,v); }
 static long g_trapcount=0; static int g_curSel=-99;
 /* ---- captured PCM ---- */
 static u8 g_pcm[8*1024*1024]; static u32 g_pcmLen=0; static u32 g_pcmRate=22254; static u32 g_pcmBPS=1;
+static u8 g_pendCmd[256][8]; static int g_nPend=0;
 static void capture_sound_header(u32 hdr){
     u8 encode=rd8(hdr+20);
     u32 samplePtr=rd32(hdr);
@@ -280,8 +281,11 @@ static void service_trap(u16 op){
     case 0xA803: { /* SndDoCommand(chan, cmd*, noWait):OSErr  stack:[noWait][cmdPtr][chan][result] */
         u32 sp=usp(); u32 cmdPtr=rd32(sp+2);
         u16 cmd=rd16(cmdPtr); u16 p1=rd16(cmdPtr+2); u32 p2=rd32(cmdPtr+4);
-        printf("  SndDoCommand cmd=%u p1=%u p2=%08x %s [sel %d]\n",cmd,p1,p2,cmd==81?"(bufferCmd!)":"",g_curSel);
+        printf("  SndDoCommand cmd=%u p1=%u p2=%08x %s [sel %d]\n",cmd,p1,p2,cmd==81?"(bufferCmd!)":cmd==13?"(callBackCmd)":"",g_curSel);
         if(cmd==81 && p2) capture_sound_header(p2);
+        if(cmd==13 && g_nPend<255){ /* callBackCmd: snapshot the 8-byte SndCommand for later replay */
+            for(int k=0;k<8;k++) g_pendCmd[g_nPend][k]=rd8(cmdPtr+k);
+            g_nPend++; }
         wr16(sp+10,0); set_usp(sp+10); break; }
     case 0xA800: { /* SoundDispatch(selector in D0). Voice-file resolve = 0x0614000c */
         u32 d0=m68k_get_reg(NULL,M68K_REG_D0);
@@ -412,6 +416,24 @@ static s32 call_component(u32 entry, s16 what, u32*params, int nparams, u32 stor
     return result;
 }
 
+/* call a Pascal proc with one pointer arg on the stack (e.g. the sound callback) */
+static u32 g_cbScratch = 0;
+static void call_pascal1(u32 addr, u32 arg){
+    if(!addr) return;
+    u32 sp=USP_TOP-0x6000;
+    /* userRoutine reads $8(a6) as the SndCommand ptr; push chan($c) then cmd($8) */
+    sp-=4; wr32(sp,g_sndChan);    /* $c(a6): chan */
+    sp-=4; wr32(sp,arg);          /* $8(a6): cmd ptr */
+    sp-=4; wr32(sp,DONE_ADDR);    /* return */
+    m68k_set_reg(M68K_REG_SR,0x0000);
+    m68k_set_reg(M68K_REG_ISP,SSP_TOP);
+    m68k_set_reg(M68K_REG_USP,sp);
+    m68k_set_reg(M68K_REG_SP,sp);
+    m68k_set_reg(M68K_REG_A1,arg);
+    m68k_set_reg(M68K_REG_PC,addr);
+    g_finished=g_crashed=0;
+    for(int g=0;g<6000 && !g_finished && !g_crashed;g++) m68k_execute(50000);
+}
 /* run a bare 68k subroutine (e.g. a Time Manager task or sound callback) */
 static void call_sub(u32 addr, u32 a0, u32 a1){
     if(!addr) return;
@@ -576,21 +598,24 @@ int main(int argc,char**argv){
             printf("--- fire live task callbacks ---\n");
             for(int i=0;i<8;i++){ u32 tr=chan+0x102+i*0x24; u32 ta=rd32(tr+6);
                 if(ta){ u32 p0=g_pcmLen; call_sub(ta,tr,tr); printf("  task[%d] tmAddr=%06x ran %ld insns crashed=%d pcm=%u\n",i,ta,g_icount,g_crashed,g_pcmLen); (void)p0; } }
-            int startSel = getenv("START")?atoi(getenv("START")):1;
-            int contSel  = getenv("CONT") ?atoi(getenv("CONT")) :0;
-            printf("\n=== pump: start=sel%d, continue=sel%d ===\n",startSel,contSel);
-            u32 sa[4]={0,0,0,0};
-            call_component(CODE_BASE,(s16)startSel,sa,4,chan);   /* start */
-            printf("  after start: pcm=%u crashed=%d\n",g_pcmLen,g_crashed);
-            u32 before=g_pcmLen; int quiet=0;
-            for(int tick=0; tick<400 && quiet<30; tick++){
-                u32 p0=g_pcmLen; u32 z[4]={0,0,0,0};
-                call_component(CODE_BASE,(s16)contSel,z,4,chan);
-                if(g_sndUserRoutine) call_sub(g_sndUserRoutine,g_sndChan,g_sndChan);
-                if(g_pcmLen==p0) quiet++; else quiet=0;
-                if(tick<5||tick%100==0) printf("  tick %d: pcm=%u crashed=%d\n",tick,g_pcmLen,g_crashed);
-                if(g_crashed){ printf("  crashed\n"); break; }
+            printf("\n=== pump: kickoff (force f0 + sel 4) then drain sound callbacks ===\n");
+            u32 cbScratch=PARAMS_BASE+0x200;
+            u32 before=g_pcmLen;
+            wr16(chan+0xf0,1);
+            { u32 z[4]={0,0,0,0}; call_component(CODE_BASE,4,z,4,chan); }
+            printf("  after kickoff: pcm=%u pending=%d crashed=%d\n",g_pcmLen,g_nPend,g_crashed);
+            int steps=0;
+            while(g_nPend>0 && steps<20000 && !g_crashed){
+                /* pop one pending callBackCmd, replay it through the userRoutine */
+                g_nPend--; int idx=g_nPend;
+                for(int k=0;k<8;k++) wr8(cbScratch+k, g_pendCmd[idx][k]);
+                u32 p0=g_pcmLen;
+                call_pascal1(g_sndUserRoutine, cbScratch);
+                steps++;
+                if(steps<=6 || steps%200==0) printf("  cb step %d: pcm=%u pending=%d crashed=%d\n",steps,g_pcmLen,g_nPend,g_crashed);
+                (void)p0;
             }
+            printf("  drained %d callbacks\n",steps);
             printf("  pumped: captured %u PCM bytes (bps=%u rate=%u)\n",g_pcmLen,g_pcmBPS,g_pcmRate);
             if(g_pcmLen>before) write_wav("zarvox_hello.wav");
         }

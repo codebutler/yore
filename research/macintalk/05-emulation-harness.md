@@ -217,3 +217,24 @@ See `emulator/README.md`. Summary: fetch Musashi (curl), generate opcode tables
 with `m68kmake`, extract the engine's resources to `res/` (via `resfork.py`),
 `gcc harness.c musashi/*.c -lm`, run. The harness logs every trap, the dispatch
 flow, and diagnostics for the frontier bug.
+
+### Drive paths tried (all reach emit, none produce non-empty buffers)
+- **sel 4** (generate `vtable+0x40` + emit `0x18a0`): runs the DSP but resets
+  per-chunk state (`$a2=1`) each call, re-emitting the first empty buffer.
+- **sel 0 / sel 1**: no emit, or reset+emit-empty.
+- **Time Manager tasks**: the engine installs them with `tmAddr=0` *on purpose*
+  (it uses the Time Manager for pacing/timing, not callbacks) — firing them is a
+  no-op.
+- **Sound callback chain** (`userRoutine 0x1a5e`): on each `callBackCmd` the
+  harness replays the callback (it calls emit `0x18a0`) — but the callback only
+  *emits*, it does not *generate*, so buffers stay empty.
+
+Conclusion: the frames→PCM formant synthesis only runs inside the engine's
+real-time loop, which expects a working Sound Manager that actually *plays*
+buffers (advances a play position, drains, and re-enters the engine at the right
+cadence). Stubbing `SndDoImmediate`/`SndDoCommand` as no-ops makes the engine
+believe nothing ever drains, so it never advances past the priming/empty-buffer
+state. **The remaining work is a faithful Sound Manager + Time Manager that model
+buffer playback timing** so the engine's real-time state machine runs the formant
+stage. The harness has all the seams (callback replay, bufferCmd capture, WAV
+writer) ready for that.

@@ -27,16 +27,20 @@ const STARTUP_PATH = STARTUP_DIR + "/" + STARTUP_NAME;
 const STARTUP_TARGET = "tips:startup";
 
 const TIPS = [
-  "Drag a window by its title bar to move it. Double-click the title bar to roll it up.",
-  "Right-click the desktop or any icon to open a context menu of things you can do.",
-  "Open the Start menu to launch any app — or press the Run command to type one by name.",
-  "Drop an alias into Library › Startup and it opens automatically every time you log on.",
-  "Stickies keeps little notes pinned to your desktop. Try jotting down a reminder.",
-  "Filer can show file Properties, Version History, and a Quick Look preview from its menus.",
-  "Most document apps autosave drafts, so you can close a window without losing your work.",
-  "Surf the web, send Mail, and chat with Buddies — all without leaving the desktop.",
-  "You can change the wallpaper and screensaver in the Settings control panels.",
-  "Uncheck “Show Tips on StartUp” below when you feel comfortable with the program.",
+  "Using Chrome? Turn on “HTML in canvas” in your browser flags to unlock richer, hardware-accelerated system animations.",
+  "There's a real Linux kernel running inside this computer — open the Linux app and your whole filesystem is waiting at /mnt/pc, shared over 9P.",
+  "The Terminal isn't a toy: it's a genuine shell running WebAssembly coreutils directly over your real files.",
+  "Mail, Chirp, Wire and the messengers are pure peer-to-peer — messages and files hop straight between machines, with no server in the middle.",
+  "Open a document in Text or Paint, share its link, and a friend can edit it live alongside you in real time.",
+  "DOOM, ScummVM, DOSBox, TIC-80 and a rack of retro consoles all run natively here — drop in a ROM and play.",
+  "The Machines app boots whole guest operating systems in a virtual x86 PC, right inside a window.",
+  "Butler is an AI assistant that runs entirely on your own machine — ask it a question, or just tell it to open an app for you.",
+  "Automate the whole system: write a Wren script in Scribe, or drop one into Library › Scripts to add your own commands.",
+  "Every file keeps its own version history automatically — right-click any document to travel back to an earlier draft.",
+  "Double-click an .iso to mount it like a real CD, then visit Add/Remove Programs to install extra software on demand.",
+  "Omnia is an offline time capsule: the complete 1911 Encyclopædia Britannica and Webster's 1913 dictionary, no connection needed.",
+  "Build a site in Weave and actually host it from this computer — the Server app even shows its live request log and storage.",
+  "Drop an alias into Library › Startup and it opens automatically every time you log on — exactly how this very window greeted you.",
 ];
 
 // ── Startup-folder backing for the checkbox ─────────────────────────────

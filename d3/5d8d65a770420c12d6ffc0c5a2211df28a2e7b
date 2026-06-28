@@ -1,0 +1,27 @@
+js/linux/wayland-compositor.js
+  s_d580a0e82f6259::t_012d31719dde2b 325
+  s_d580a0e82f6259::t_73e9cb90b858a5 551-554
+  s_d580a0e82f6259::t_abb291b4d26e46 438-442,448-449,451,459-460,466
+  s_d580a0e82f6259::t_bdd50a8713dfe1 97-98,103-104
+  s_d580a0e82f6259::t_08c8676ee7e2e2 377-381
+vendor/greenfield/greenfield.mjs
+  s_d580a0e82f6259::t_4a6fb3004f2799 13124,13126-13133
+vendor/greenfield/greenfield.d.mts
+  s_d580a0e82f6259::t_98b9db0c1b757f 72-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.3",
+  "base_commit_sha": "d35d8d65a770420c12d6ffc0c5a2211df28a2e7b",
+  "prompts": {},
+  "sessions": {
+    "s_d580a0e82f6259": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7838adf-a5d7-4f15-84a0-3e0baf17456b",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -8,19 +8,24 @@
 // that we can then warp (genie), texture onto cube faces, or downscale into a
 // taskbar thumbnail.
 //
-// API shape (verified against Chromium 148):
+// API shape (verified against Chromium 148–149):
 //   • the <canvas> must carry the `layoutsubtree` attribute,
 //   • the element passed to drawElementImage MUST be an immediate child of
-//     that canvas (the canvas "fallback content" model), and
-//   • the child needs a settled paint record — so we reparent, wait two
-//     animation frames, then draw.
+//     that canvas (the canvas "fallback content" model) — there is no way to
+//     capture an element in place, so we have to reparent it, and
+//   • the child needs a settled paint record: the API snapshots the canvas's
+//     children just before its `paint` event, so we requestPaint() and draw in
+//     onpaint (one frame), falling back to a two-frame wait on older builds.
 //
-// `captureWindow()` hides this dance: it momentarily reparents the LIVE
-// window under an on-screen capture canvas positioned exactly over the
-// window (so the 2-frame overlay is imperceptible), draws, then restores the
-// window to its original place. Heavy wasm/WebGL apps (DOOM, ScummVM) can
-// lose their GL context across the brief detach — capture is best-effort and
-// callers fall back to a non-genie path when `isSupported()` is false.
+// `captureWindow()` hides this dance: it momentarily reparents the LIVE window
+// under an on-screen capture canvas positioned exactly over the window, draws,
+// then restores it. IMPORTANT: while the element is a canvas child it is
+// fallback content — NOT painted at its real spot — so for that one frame the
+// source visibly blanks. Callers animating a fully-visible element must cover
+// the footprint first (genie's makeWindowCover, the cube's makeDesktopCover).
+// Heavy wasm/WebGL apps (DOOM, ScummVM) can lose their GL context across the
+// brief detach — capture is best-effort and callers fall back to a non-genie
+// path when `isSupported()` is false.
 
 let _supported = null;
 
@@ -106,12 +111,38 @@ export async function captureElement(el, opts = {}) {
     }
     canvas.appendChild(el);
 
-    await nextFrame();
-    await nextFrame();
-
     const ctx = canvas.getContext("2d");
-    // drawElementImage is experimental (flag-gated) — not in lib.dom yet.
-    /** @type {any} */ (ctx).drawElementImage(el, 0, 0);
+    // drawElementImage needs the element's paint-record snapshot, which the API
+    // records just before the canvas's `paint` event. When the event is
+    // available, drive it with requestPaint()/onpaint: it fires as soon as the
+    // snapshot is ready — one frame — so the element is detached (and its real
+    // spot blank) for half as long as blindly waiting two frames. Builds
+    // without the event fall back to the two-frame wait. (drawElementImage /
+    // requestPaint are experimental + flag-gated — not in lib.dom yet.)
+    const cap = /** @type {any} */ (canvas);
+    if (typeof cap.requestPaint === "function" && "onpaint" in cap) {
+      await new Promise((resolve, reject) => {
+        let settled = false;
+        const draw = () => {
+          if (settled) return;
+          settled = true;
+          try {
+            /** @type {any} */ (ctx).drawElementImage(el, 0, 0);
+            resolve(undefined);
+          } catch (e) {
+            reject(e);
+          }
+        };
+        cap.onpaint = draw;
+        cap.requestPaint();
+        // Safety net: if `paint` never fires, draw after two frames anyway.
+        nextFrame().then(nextFrame).then(draw);
+      });
+    } else {
+      await nextFrame();
+      await nextFrame();
+      /** @type {any} */ (ctx).drawElementImage(el, 0, 0);
+    }
     return canvas;
   } catch (err) {
     console.warn("[html-canvas] capture failed:", err.message);

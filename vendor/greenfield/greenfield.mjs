@@ -13121,10 +13121,16 @@ function createUserShellApi(session) {
           session.flush();
         }
       },
-      configureSurfaceSize: (compositorSurface, width, height) => {
+      configureSurfaceSize: (compositorSurface, width, height, resizing) => {
         const role = lookupSurface(session, compositorSurface)?.role?.desktopSurface?.role;
-        role?.configureSize?.({ width, height });
-        session.flush();
+        if (role === void 0) {
+          return;
+        }
+        if (typeof resizing === "boolean") {
+          role.configureResizing?.(resizing);
+        }
+        role.configureSize?.({ width, height });
+        queueMicrotask(() => session.flush());
       }
     }
   };

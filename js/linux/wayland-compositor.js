@@ -94,14 +94,14 @@ const wlDebug =
  * @property {boolean} [_csd] true when the client draws its own decorations (no pc titlebar).
  * @property {boolean} [_moving] true while an xdg_toplevel.move drag is in progress.
  * @property {{ x: number, y: number }} [_moveAnchor] pointer-to-window offset captured at move start.
- * @property {{ w: number, h: number } | null} [_lastCfg] last size sent to the guest via
- *   configureSurfaceSize (dedups idempotent repaints; cleared on restore).
+ * @property {{ w: number, h: number, resizing?: boolean } | null} [_lastCfg] last size+state
+ *   sent to the guest via configureSurfaceSize (dedups idempotent repaints; cleared on restore).
  * @property {boolean} [_resizing] true while an xdg_toplevel.resize drag is in progress.
  * @property {number} [_resizeEdges] xdg resize-edge bitmask for the active resize.
  * @property {{ px: number, py: number, left: number, top: number, w: number, h: number }} [_resizeStart]
  *   pointer + window rect captured at resize start.
- * @property {{ w: number, h: number } | null} [_pendingCfg] latest size queued for the
- *   rAF-throttled configure during a resize.
+ * @property {{ w: number, h: number, resizing?: boolean } | null} [_pendingCfg] latest size+state
+ *   queued for the rAF-throttled configure during a resize.
  * @property {number} [_cfgRaf] requestAnimationFrame handle for the throttled configure.
  */
 
@@ -322,7 +322,7 @@ async function boot() {
         win.style.height = g.h + "px";
         win.style.left = g.left + "px";
         win.style.top = g.top + "px";
-        scheduleConfigureGuestSize(record, g.w, g.h);
+        scheduleConfigureGuestSize(record, g.w, g.h, true);
         return;
       }
       const p = surfaceCoords(record, ev);
@@ -374,7 +374,11 @@ async function boot() {
           cancelAnimationFrame(record._cfgRaf);
           record._cfgRaf = 0;
         }
-        if (record.win) configureGuestSize(record, record.win.offsetWidth, record.win.offsetHeight);
+        // Final configure with resizing=false: ends the guest's resize interaction (so its
+        // resize cursor resets) and lands it exactly on the released window size.
+        if (record.win) {
+          configureGuestSize(record, record.win.offsetWidth, record.win.offsetHeight, false);
+        }
       }
       if (code === null) return;
       try {
@@ -431,16 +435,20 @@ async function boot() {
   // ping-pong.
   // Send an explicit size to the guest (deduped against the last size sent so an
   // idempotent repaint — paintSurface → setBodySize → same size — doesn't ping-pong).
-  function configureGuestSize(record, w, h) {
+  // `resizing` carries the interactive-resize state: true while dragging an edge, false
+  // on the final configure. It's part of the dedup key so the resize-end configure
+  // (resizing flips true→false, often at an unchanged size) is always sent — without it
+  // the guest stays in its resize state and the resize cursor sticks.
+  function configureGuestSize(record, w, h, resizing) {
     if (!record?.cs) return;
     w = Math.round(w);
     h = Math.round(h);
     if (w < 1 || h < 1) return;
     const last = record._lastCfg;
-    if (last && last.w === w && last.h === h) return;
-    record._lastCfg = { w, h };
+    if (last && last.w === w && last.h === h && last.resizing === resizing) return;
+    record._lastCfg = { w, h, resizing };
     try {
-      session.userShell.actions.configureSurfaceSize(record.cs, w, h);
+      session.userShell.actions.configureSurfaceSize(record.cs, w, h, resizing);
     } catch (e) {
       console.debug("[wayland] configureSurfaceSize failed", String(e));
     }
@@ -448,14 +456,14 @@ async function boot() {
 
   // rAF-throttled size config: an interactive resize fires pointermove far faster than
   // the guest can repaint, so coalesce to one configure per frame (the latest size).
-  function scheduleConfigureGuestSize(record, w, h) {
-    record._pendingCfg = { w, h };
+  function scheduleConfigureGuestSize(record, w, h, resizing) {
+    record._pendingCfg = { w, h, resizing };
     if (record._cfgRaf) return;
     record._cfgRaf = requestAnimationFrame(() => {
       record._cfgRaf = 0;
       const p = record._pendingCfg;
       record._pendingCfg = null;
-      if (p) configureGuestSize(record, p.w, p.h);
+      if (p) configureGuestSize(record, p.w, p.h, p.resizing);
     });
   }
 
@@ -540,7 +548,10 @@ async function boot() {
     Object.assign(canvas.style, {
       position: "fixed",
       zIndex: "9000",
-      boxShadow: "0 4px 24px #0008",
+      // No box-shadow: a GTK popup (menu / combo dropdown) draws its OWN shadow inside
+      // its buffer's transparent margins, so a shell shadow here is a double shadow —
+      // and it's what lingered after the popup closed (the "leftover shadow"). Same
+      // class of bug as the CSD window white-box: don't add chrome the guest already draws.
       imageRendering: "pixelated",
       pointerEvents: "none", // input is routed through Greenfield, not the DOM
     });

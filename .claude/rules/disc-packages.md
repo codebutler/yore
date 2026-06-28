@@ -93,11 +93,13 @@ Install / Update / Remove. Remove = `ejectBySourceId(rec.id)` then
   (Welcome/Finish banner pages + Choose Components & segmented progress interior
   pages). It is a **passive view**: `installCore`/`installAppCore` drive it via
   the `installerUI()` controller (`chooseComponents`/`begin`/`progress`/`fail`/
-  `confirmUpdate`/`finish`/`close`). `begin()` shows Welcome and *awaits Next*
+  `finish`/`close`). `begin()` shows Welcome and *awaits Next*
   (skipped after `chooseComponents` latches `welcomed`); `finish()` shows Finish
   and *awaits Finish*; `chooseComponents()` shows the checklist and *awaits
   Next* — so the install gates on the user's clicks. `begin`/`finish` take an
-  `isUpdate` flag that switches all wording Install→Update.
+  `isUpdate` flag that switches all wording Install→Update. An update reuses the
+  same Welcome→progress→Finish flow as a fresh install (update copy via the
+  `isUpdate` flag) — there is no separate Update/Keep confirmation screen.
 - **Stored discs:** `/Home/Library/Discs/<isoName>` — ordinary userFS `file`
   records (`kind:'disc'`, `versioning:false`). `/Home/Library/Discs` is a
   carve-out in `USER_WRITABLE_EXCEPTIONS` (`js/vfs/index.js`) so the user can

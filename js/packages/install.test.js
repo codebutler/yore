@@ -78,10 +78,6 @@ function fakeUi() {
       this.events.push(["fail", m]);
       return "cancel";
     },
-    async confirmUpdate() {
-      this.events.push(["confirmUpdate"]);
-      return "update";
-    },
     async finish() {
       this.events.push(["finish"]);
     },
@@ -123,25 +119,6 @@ test("already installed, same version: mounts without fetching", async () => {
   expect(deps.ui.events).toEqual([]);
 });
 
-test("stale version, user keeps current: mounts existing without fetching", async () => {
-  let fetched = false;
-  const deps = baseDeps({
-    stat: async () => ({ id: "id1", path: "/Home/Library/Discs/sample.iso", pkgVersion: 1 }),
-    fetchImpl: async () => {
-      fetched = true;
-      return bytesResponse([1, 2, 3]);
-    },
-    ui: {
-      ...fakeUi(),
-      async confirmUpdate() {
-        return "keep";
-      },
-    },
-  });
-  expect(await installCore(ENTRY, deps)).toBe("/Discs/Sample Disc");
-  expect(fetched).toBe(false);
-});
-
 test("checksum mismatch then cancel: rejects with CancelError, nothing written", async () => {
   let wrote = false;
   const deps = baseDeps({
@@ -155,7 +132,7 @@ test("checksum mismatch then cancel: rejects with CancelError, nothing written",
   expect(wrote).toBe(false);
 });
 
-test("stale version, user updates: unmountExisting called, fetch + write + mount performed", async () => {
+test("stale version: goes straight to update (no confirm screen), unmount + fetch + write + mount", async () => {
   let unmountCalledWith = null;
   let fetched = false;
   let wrote = false;
@@ -169,12 +146,6 @@ test("stale version, user updates: unmountExisting called, fetch + write + mount
       wrote = true;
       return { ...r, id: "id1", path: p };
     },
-    ui: {
-      ...fakeUi(),
-      async confirmUpdate() {
-        return "update";
-      },
-    },
     unmountExisting: (id) => {
       unmountCalledWith = id;
       return true;
@@ -185,6 +156,8 @@ test("stale version, user updates: unmountExisting called, fetch + write + mount
   expect(unmountCalledWith).toBe("id1");
   expect(fetched).toBe(true);
   expect(wrote).toBe(true);
+  // No confirmUpdate step — Welcome (begin) → progress → finish, same as fresh.
+  expect(deps.ui.events.map((e) => e[0])).toEqual(["begin", "progress", "finish"]);
 });
 
 // ── Multi-package component flow ─────────────────────────────────────────

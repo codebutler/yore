@@ -1,0 +1,52 @@
+js/vfs/backends/iso-fs.js
+  s_d89b0926b7b410::t_27339943aae503 139-143
+scripts/atlas/build-tiger-edition.mjs
+  s_d89b0926b7b410::t_fbec26d63a5ca4 312-313
+  s_d89b0926b7b410::t_cad09303a133b6 358
+  s_d89b0926b7b410::t_3fa0333a5d1a50 365-375,381-382
+  s_d89b0926b7b410::t_d5aa04f0235459 405-415,421
+  s_d89b0926b7b410::t_907d5ef1d08d0c 437-446
+  s_d89b0926b7b410::t_515427bcfbb85a 293-296
+  s_d89b0926b7b410::t_2090b6b9530c0a 250-292,297-311,314-321
+js/apps/atlas/data-source.js
+  s_d89b0926b7b410::t_886ef928185b8c 105-114,118-128
+  s_d89b0926b7b410::t_fd9e5655b16ed6 115-117
+  s_d89b0926b7b410::t_46cf7b35a7c980 91-93
+  s_d89b0926b7b410::t_979a9125dbf523 24
+js/apps/atlas/index.js
+  s_d89b0926b7b410::t_e3dc286fd0f14b 151-155
+  s_d89b0926b7b410::t_a4f2ccc2462003 186-189,192-209,212-220
+  s_d89b0926b7b410::t_97bb8ee1b9bc1e 127-144
+  s_d89b0926b7b410::t_e76a029e7e0cd7 221,258,560,612
+js/apps/atlas/tiled-source.js
+  s_d89b0926b7b410::t_2151b60bd1b17f 1-140,142-146
+  s_d89b0926b7b410::t_6705c4bca17335 141
+vendor/atlas-tiles/LICENSE
+  s_d89b0926b7b410::t_d2e2a21104d68a 1-61
+vendor/atlas-tiles/atlas-tiles.mjs
+  s_d89b0926b7b410::t_2a0294dd26c369 1-2261
+vendor/atlas-tiles/build.json
+  s_d89b0926b7b410::t_3bf8b7f986a96f 1-5
+vendor/atlas-tiles/entry.mjs
+  s_d89b0926b7b410::t_fd41a1fb771990 1-5
+vendor/package.json
+  s_d89b0926b7b410::t_fdb436940b9876 8-10
+vendor/atlas-tiles/SOURCE.md
+  s_d89b0926b7b410::t_317d7ce9948d2a 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.3",
+  "base_commit_sha": "9f947198e7921b3ad9629d5c3b1b6deaa2b70b4a",
+  "prompts": {},
+  "sessions": {
+    "s_d89b0926b7b410": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c117ada2-a4ef-413b-a80f-fdd4ec285945",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

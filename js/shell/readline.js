@@ -41,7 +41,8 @@ export class Readline {
    *   history?: string[],
    *   accept?: (text: string) => boolean,   // is the buffer a complete command?
    *   complete?: (text: string, cursor: number) =>
-   *     { start: number, end: number, candidates: string[] },
+   *     ({ start: number, end: number, candidates: string[] }
+   *      | Promise<{ start: number, end: number, candidates: string[] }>),
    * }} opts
    */
   constructor(opts) {
@@ -327,11 +328,33 @@ export class Readline {
   }
 
   _tab() {
-    const { start, end, candidates } = this._complete(this._line, this._cursor);
+    // `complete` may be sync (command names) or async (path completion lists
+    // the VFS). Keep the sync path fully synchronous; for the async one, snapshot
+    // the line and bail if it moved underneath us before the promise resolved.
+    const res = this._complete(this._line, this._cursor);
+    if (res && typeof (/** @type {any} */ (res).then) === "function") {
+      const lineAtCall = this._line;
+      const cursorAtCall = this._cursor;
+      void Promise.resolve(res).then((r) => {
+        if (this._line !== lineAtCall || this._cursor !== cursorAtCall) return;
+        this._applyCompletion(r);
+      });
+      return;
+    }
+    this._applyCompletion(/** @type {any} */ (res));
+  }
+
+  /** @param {{ start: number, end: number, candidates: string[] }} res */
+  _applyCompletion(res) {
+    if (!res) return;
+    const { start, end, candidates } = res;
     if (!candidates || candidates.length === 0) return;
     const fragment = this._line.slice(start, end);
     if (candidates.length === 1) {
-      this._replaceRange(start, end, candidates[0] + " ");
+      // A directory candidate ends in `/` — no trailing space, so the next Tab
+      // can descend into it; everything else gets the usual word-ending space.
+      const suffix = candidates[0].endsWith("/") ? "" : " ";
+      this._replaceRange(start, end, candidates[0] + suffix);
       return;
     }
     const lcp = commonPrefix(candidates);

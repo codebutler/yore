@@ -58,9 +58,10 @@ const DISCS_DIR = "/Home/Library/Discs";
  * }} InstallDeps
  */
 
-// The fetch → verify → write → mount loop for one package, with retry on
-// failure. No Welcome/Finish chrome — begin() shows Welcome only on its
-// first call (the controller's `welcomed` latch), and the caller owns the
+// The fetch → verify → write → mount sequence for one package. On failure it
+// shows the error page and cancels (no Retry). No Welcome/Finish chrome —
+// begin() shows Welcome only on its first call (the controller's `welcomed`
+// latch), and the caller owns the
 // single Finish, so this is reused for both a single install and each
 // component of a multi-package install.
 /**
@@ -72,33 +73,32 @@ const DISCS_DIR = "/Home/Library/Discs";
 async function runInstall(entry, deps, isUpdate) {
   const { mkdirp, write, mountIso, verify, ui, fetchImpl = fetch } = deps;
   const isoPath = `${DISCS_DIR}/${entry.isoName}`;
-  for (;;) {
-    const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
-    try {
-      const bytes = await downloadStream(fetchImpl, entry.url, {
-        signal,
-        onProgress: (loaded) => ui.progress(loaded),
-      });
-      if (!(await verify(bytes, entry.sha256))) throw new Error("Checksum mismatch");
-      await mkdirp(DISCS_DIR);
-      const rec = await write(isoPath, {
-        type: "file",
-        blob: new Blob([/** @type {any} */ (bytes)], { type: "application/x-iso9660-image" }),
-        mime: "application/x-iso9660-image",
-        size: bytes.length,
-        kind: "disc",
-        origName: entry.isoName,
-        icon: "px-cd",
-        pkgVersion: entry.version,
-        versioning: false,
-      });
-      return await mountIso(rec, { base: "/Discs" });
-    } catch (err) {
-      if (err && err.name === "AbortError") throw new CancelError(entry.pkgId);
-      const action = await ui.fail(String((err && err.message) || err));
-      if (action === "cancel") throw new CancelError(entry.pkgId);
-      // action === "retry": loop again.
-    }
+  const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
+  try {
+    const bytes = await downloadStream(fetchImpl, entry.url, {
+      signal,
+      onProgress: (loaded) => ui.progress(loaded),
+    });
+    if (!(await verify(bytes, entry.sha256))) throw new Error("Checksum mismatch");
+    await mkdirp(DISCS_DIR);
+    const rec = await write(isoPath, {
+      type: "file",
+      blob: new Blob([/** @type {any} */ (bytes)], { type: "application/x-iso9660-image" }),
+      mime: "application/x-iso9660-image",
+      size: bytes.length,
+      kind: "disc",
+      origName: entry.isoName,
+      icon: "px-cd",
+      pkgVersion: entry.version,
+      versioning: false,
+    });
+    return await mountIso(rec, { base: "/Discs" });
+  } catch (err) {
+    if (err && err.name === "AbortError") throw new CancelError(entry.pkgId);
+    // fail() shows the error page and resolves once the user dismisses it
+    // (Cancel) — there is no Retry, so a failure always ends the install.
+    await ui.fail(String((err && err.message) || err));
+    throw new CancelError(entry.pkgId);
   }
 }
 

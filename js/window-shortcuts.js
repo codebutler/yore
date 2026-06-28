@@ -8,7 +8,7 @@
 // Registered at app boot near the bottom of the broker stack: games and
 // menus push above this, so they only see the keys we don't claim.
 
-import { pushHandler } from "./keyboard.js";
+import { pushHandler, isTextInput } from "./keyboard.js";
 import { activateWindow } from "./components/cb-window.js";
 import { minimizeWindow } from "./window-actions.js";
 
@@ -39,16 +39,24 @@ export function initWindowShortcuts() {
 
     if (!mod) return false;
 
-    // Cmd+W / Ctrl+W → minimize active window. We don't actually close
-    // (the app doesn't have a "destroy" concept for windows), but minimize
-    // matches the muscle-memory expectation of "get this out of my way".
-    if (e.key === "w" || e.key === "W") {
+    // The letter shortcuts below collide with readline/editor control chars
+    // when Ctrl is the modifier (Ctrl+H = backspace, Ctrl+M = Return). On
+    // Linux/Win, yield to a focused text surface (terminal, editor, input)
+    // so those keys reach the app. Cmd (mac) never produces a control char,
+    // so Cmd+H / Cmd+M still minimize while typing — matching macOS.
+    const ctrlInText = e.ctrlKey && isTextInput(e);
+
+    // Cmd+H / Ctrl+H → minimize active window. Mirrors macOS "Hide"
+    // (Cmd+H), and unlike Cmd+W it doesn't fight the browser's native
+    // close-tab shortcut. The app has no "destroy" concept for windows,
+    // so "hide" maps to minimize.
+    if (!ctrlInText && (e.key === "h" || e.key === "H")) {
       const a = activeWindow();
       if (a) minimizeWindow(a);
       return true;
     }
     // Cmd+M / Ctrl+M → also minimize, matching standard macOS behaviour.
-    if (e.key === "m" || e.key === "M") {
+    if (!ctrlInText && (e.key === "m" || e.key === "M")) {
       const a = activeWindow();
       if (a) minimizeWindow(a);
       return true;
@@ -106,7 +114,7 @@ const HELP_SECTIONS = [
   [
     "WINDOWS",
     [
-      ["⌘ W", "Minimize active window"],
+      ["⌘ H", "Minimize active window"],
       ["⌘ M", "Minimize active window"],
       ["⌘ `", "Cycle visible windows"],
       ["?", "Toggle this help (from the desktop)"],

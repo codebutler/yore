@@ -54,13 +54,12 @@ function trackingSource(bytes) {
   const reads = [];
   return {
     reads,
-    slice(start, end) {
+    // Mirror real Blob.slice(start, end, contentType): record the range and
+    // return a real Blob (so callers can .text()/.arrayBuffer() it). iso-fs now
+    // returns the slice lazily, third arg = mime type.
+    slice(start, end, type) {
       reads.push([start, end ?? bytes.length]);
-      return {
-        async arrayBuffer() {
-          return bytes.slice(start, end ?? bytes.length).buffer;
-        },
-      };
+      return new Blob([bytes.slice(start, end ?? bytes.length)], { type });
     },
   };
 }

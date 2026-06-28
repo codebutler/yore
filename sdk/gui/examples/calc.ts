@@ -6,8 +6,8 @@
 // the view binds widgets to that state, so there's no hand-rolled render()
 // — updates flow declaratively.
 
-import type { Host } from "./host.ts";
-import { Window, Label, Button, Grid, State, map, type Readable } from "./toolkit.ts";
+import type { Host } from "../host.ts";
+import { Window, Label, Button, Grid, State, map, type Readable } from "../toolkit.ts";
 
 type Op = "+" | "-" | "*" | "/";
 
@@ -165,7 +165,11 @@ export function mountCalc(host: Host): Window {
   ];
 
   for (const k of layout) {
-    const base = k.op ? "calc-key calc-key--op" : k.label === "=" ? "calc-key calc-key--eq" : "calc-key";
+    const base = k.op
+      ? "calc-key calc-key--op"
+      : k.label === "="
+        ? "calc-key calc-key--eq"
+        : "calc-key";
     const button = new Button(host, k.label).cls(base).onClick(k.run);
     if (k.span) keys.span(button, k.span);
     if (k.op) {
@@ -179,13 +183,13 @@ export function mountCalc(host: Host): Window {
   win.onKey((e) => {
     if (e.ctrl || e.meta || e.alt) return false;
     const k = e.key;
-    if (k >= "0" && k <= "9") return eng.digit(k), true;
-    if (k === ".") return eng.dot(), true;
-    if (k === "+" || k === "-" || k === "*" || k === "/") return eng.setOp(k), true;
-    if (k === "x" || k === "X") return eng.setOp("*"), true;
-    if (k === "=" || k === "Enter") return eng.equals(), true;
-    if (k === "%") return eng.percent(), true;
-    if (k === "Escape" || k === "Delete" || k.toLowerCase() === "c") return eng.clear(), true;
+    if (k >= "0" && k <= "9") return (eng.digit(k), true);
+    if (k === ".") return (eng.dot(), true);
+    if (k === "+" || k === "-" || k === "*" || k === "/") return (eng.setOp(k), true);
+    if (k === "x" || k === "X") return (eng.setOp("*"), true);
+    if (k === "=" || k === "Enter") return (eng.equals(), true);
+    if (k === "%") return (eng.percent(), true);
+    if (k === "Escape" || k === "Delete" || k.toLowerCase() === "c") return (eng.clear(), true);
     return false;
   });
 

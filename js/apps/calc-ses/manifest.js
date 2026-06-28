@@ -1,4 +1,4 @@
-// "Calc (SES)" — the SAME TypeScript toolkit calculator (sdk/gui/calc.ts),
+// "Calc (SES)" — the SAME TypeScript toolkit calculator (sdk/gui/examples/calc.ts),
 // but run CONFINED inside an SES Compartment: a fresh globalThis with no
 // ambient DOM/network. The app can't reach `document`; it only ever receives
 // a host capability object (a DomHost, which lives in the trusted realm) and

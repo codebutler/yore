@@ -44,6 +44,12 @@ export interface UserShellApiEvents {
   ) => void;
   // A client asked to interactively move its own toplevel (xdg_toplevel.move).
   surfaceMoveRequested?: (compositorSurface: CompositorSurface) => void;
+  // A client asked to (un)maximize its own toplevel (xdg_toplevel.set_maximized /
+  // unset_maximized). In DOM-windows mode the shell owns geometry, so it resizes its
+  // window + calls configureSurfaceSize; the compositor sends only the maximized state.
+  surfaceMaximizeRequested?: (compositorSurface: CompositorSurface, maximized: boolean) => void;
+  // A client asked to minimize its own toplevel (xdg_toplevel.set_minimized).
+  surfaceMinimizeRequested?: (compositorSurface: CompositorSurface) => void;
   notify?: (variant: "warn" | "info" | "error", message: string) => void;
   sceneRefreshed?: (sceneId: string) => void;
 }
@@ -59,6 +65,7 @@ export interface UserShellApiActions {
   pointerLeave(compositorSurface: CompositorSurface): void;
   pointerButton(compositorSurface: CompositorSurface, buttonCode: number, released: boolean): void;
   notifyKey(keyboardEvent: KeyboardEvent, pressed: boolean): void;
+  configureSurfaceSize(compositorSurface: CompositorSurface, width: number, height: number): void;
 }
 
 export interface UserShellApi {

@@ -13120,6 +13120,11 @@ function createUserShellApi(session) {
           session.globals.seat.notifyKey(keyEvent);
           session.flush();
         }
+      },
+      configureSurfaceSize: (compositorSurface, width, height) => {
+        const role = lookupSurface(session, compositorSurface)?.role?.desktopSurface?.role;
+        role?.configureSize?.({ width, height });
+        session.flush();
       }
     }
   };
@@ -13492,6 +13497,9 @@ var FloatingDesktopSurface = class {
     }
   }
   resize(grabSerial, edges) {
+    if (this.surface.session.userShell.events.surfaceContentUpdated) {
+      return;
+    }
     const pointer2 = this.surface.session.globals.seat.pointer;
     if (pointer2.buttonCount === 0 || pointer2.grabSerial !== grabSerial || pointer2.focus === void 0 || pointer2.focus.surface.getMainSurface() !== this.surface) {
       return;
@@ -13525,6 +13533,11 @@ var FloatingDesktopSurface = class {
     this.role.configureFullscreen(fullscreen);
   }
   setMaximized(maximized) {
+    if (this.surface.session.userShell.events.surfaceContentUpdated) {
+      this.surface.session.userShell.events.surfaceMaximizeRequested?.(this.compositorSurface, maximized);
+      this.role.configureMaximized(maximized);
+      return;
+    }
     if (maximized) {
       const maximizedScene = this.role.view.relevantScene ?? Object.values(this.surface.session.renderer.scenes)[0];
       const { width, height } = maximizedScene.canvas;
@@ -13614,6 +13627,10 @@ var FloatingDesktopSurface = class {
     this.surface.session.renderer.raiseSurface(this.surface);
   }
   minimize() {
+    if (this.surface.session.userShell.events.surfaceContentUpdated) {
+      this.surface.session.userShell.events.surfaceMinimizeRequested?.(this.compositorSurface);
+      return;
+    }
     this.role.view.mapped = false;
     const seat = this.surface.session.globals.seat;
     if (this.surface === seat.keyboard.focus?.getMainSurface()) {

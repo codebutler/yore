@@ -12,6 +12,27 @@ import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { loadTemplate } from "../../template-loader.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 
+// Solid-block period of the chunky progress fill, in px. Keep in sync with the
+// repeating-linear-gradient in style.css (11px block + 2px gap).
+const CHUNK_PX = 13;
+
+/**
+ * Format a byte count in human-friendly SI units (matches the decimal MB the
+ * components page shows). e.g. 4_700_000 → "4.7 MB", 512 → "512 B".
+ * @param {number} n
+ */
+function fmtBytes(n) {
+  if (!Number.isFinite(n) || n < 0) return "";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  let v = n;
+  while (v >= 1000 && i < units.length - 1) {
+    v /= 1000;
+    i++;
+  }
+  return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
 export function create() {
   let bodyRoot = null;
 
@@ -131,6 +152,7 @@ export function create() {
         prog.removeAttribute("value"); // indeterminate until the first chunk
         if (totalBytes) prog.value = 0;
         $(".setup-pct").textContent = totalBytes ? "0%" : "";
+        $(".setup-bytes").textContent = totalBytes ? `0 B / ${fmtBytes(totalBytes)}` : "";
         progressTotal = totalBytes || 0;
         setFooter({
           back: { enabled: false },
@@ -144,9 +166,21 @@ export function create() {
       progress(loaded) {
         const prog = $(".setup-progress");
         if (progressTotal) {
-          const pct = Math.min(100, Math.round((loaded / progressTotal) * 100));
-          prog.value = pct;
-          $(".setup-pct").textContent = `${pct}%`;
+          const frac = Math.min(1, loaded / progressTotal);
+          // Snap the fill to whole blocks so the chunky bar grows one block at
+          // a time (no half-drawn trailing block). The bar's content width is
+          // clientWidth; complete `k` blocks occupy k*CHUNK_PX px.
+          const inner = prog.clientWidth;
+          let value = frac * 100;
+          if (frac >= 1) {
+            value = 100;
+          } else if (inner > 0) {
+            const blocks = Math.floor((frac * inner) / CHUNK_PX);
+            value = Math.min(100, ((blocks * CHUNK_PX) / inner) * 100);
+          }
+          prog.value = value;
+          $(".setup-pct").textContent = `${Math.round(frac * 100)}%`;
+          $(".setup-bytes").textContent = `${fmtBytes(loaded)} / ${fmtBytes(progressTotal)}`;
         }
       },
 
@@ -174,6 +208,7 @@ export function create() {
         $(".setup-message").textContent = `A newer version of ${title} is available${mb}.`;
         $(".setup-progress").value = 0;
         $(".setup-pct").textContent = "";
+        $(".setup-bytes").textContent = "";
         setFooter({
           back: { enabled: false },
           next: { enabled: false },

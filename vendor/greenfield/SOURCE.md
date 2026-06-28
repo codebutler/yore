@@ -8,17 +8,37 @@ in cb-windows.
 
 - **Upstream:** Greenfield (https://github.com/udevbe/greenfield), extended fork.
 - **Source tree:** `~/Code/greenfield` (outside pc).
-- **Commit:** `b5d7a2f` (branch `fix/dom-windows-popups-90`, codebutler/greenfield#2)
-  on top of `fc4966f` ("compositor: add pointerButton / forwardLocalButton
-  (DOM-windows click injection)", codebutler/greenfield#1), on top
-  of `5bf2e35` ("wayland-wasm: in-browser Wayland apps on Greenfield (extended fork)").
-  codebutler/greenfield#2 makes xdg_popup grabs/positioning/rendering work for the
-  DOM-windows shell: fixes the popup grab serial/scene-coords/client-order, the
-  xdg_positioner anchor-center miscalc + the constraint-adjustment OR-vs-AND bug,
-  emits a child surface's parent/offset + surfaceDestroyed so popups can render as
-  positioned overlays, and folds in the wl_shm-cursor `updateCursor` fix (previously
-  a local patch here — now upstream in the pinned commit). Tracked in
-  codebutler/nix-wasm#98–101.
+- **Commit:** `b409396` (codebutler/greenfield `master`). The DOM-windows-shell
+  chain on top of `5bf2e35` ("wayland-wasm: in-browser Wayland apps on Greenfield
+  (extended fork)"):
+  - **#1** `fc4966f` — `pointerButton` / `forwardLocalButton` (DOM-windows click injection).
+  - **#2** `5a1227f` — xdg_popup grabs/positioning/rendering for the DOM-windows shell:
+    fixes the popup grab serial/scene-coords/client-order, the xdg_positioner
+    anchor-center miscalc + the constraint-adjustment OR-vs-AND bug, emits a child
+    surface's parent/offset + surfaceDestroyed so popups render as positioned overlays,
+    and folds in the wl_shm-cursor `updateCursor` fix. (nix-wasm#98–101.)
+  - **#5** — `wl_output.mode` refresh is **milli-hertz** (`60` → `60000`); GTK's
+    GdkFrameClock computed a ~16.7s frame, freezing every frame-clock-driven repaint
+    (the nix-wasm#90 GtkStack page-switch freeze).
+  - **#6** — **CSD-by-default** + interactive move: XdgDecorationManager honors client
+    mode and emits `surfaceDecorationModeUpdated`; `FloatingDesktopSurface.move`
+    forwards `xdg_toplevel.move` → `surfaceMoveRequested`, so a DOM-windows shell draws
+    no titlebar for a CSD client and drags it via its own headerbar (#105).
+  - **#7** — **maximize/minimize/resize** for DOM-windows shells: new
+    `surfaceMaximizeRequested` / `surfaceMinimizeRequested` events + a
+    `configureSurfaceSize(cs, w, h)` action; `setMaximized`/`minimize` hand geometry to
+    the shell (the scene canvas is a hidden 1×1 driver) while still sending the maximized
+    STATE, and `resize` returns early in DOM-windows mode (the shell owns the affordance).
+    Fixes the white "double frame" (pc-side) + dead headerbar max/min buttons (#105).
+  - **#8** — **client-initiated resize** for DOM-windows shells: `resize` (an app's own
+    edge/corner handles → `xdg_toplevel.resize`) now emits `surfaceResizeRequested(cs, edges)`
+    instead of returning, so the shell follows the pointer to resize its window +
+    `configureSurfaceSize` the guest. `edges` = xdg resize-edge bitmask (top=1/bottom=2/left=4/right=8).
+  - **#9** — `configureSurfaceSize` now flushes on a **microtask** (the configure is emitted via
+    `XdgSurface.scheduleConfigure` → `queueCancellableMicrotask`, so the old synchronous flush ran
+    before the bytes existed and the guest never repainted — a resize/maximize "stretched" the
+    stale buffer). It also takes an optional `resizing` flag (carried into `configureResizing`) so a
+    shell-driven resize ends cleanly and the client's resize cursor resets (no "stuck cursor").
 - **Local patch (input):** `src/Pointer.ts` + `src/UserShellApi.ts` add
   `forwardLocalButton` / `pointerButton` — the DOM-windows-mode button-injection
   entry point (the upstream local-input API had motion+leave but no button), with

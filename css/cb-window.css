@@ -22,6 +22,26 @@ cb-window {
 cb-window > cb-titlebar {
     flex: 0 0 auto;
 }
+/* Client-side-decorated embedded surface (a guest Wayland CSD app — e.g. a GTK
+   headerbar window). The guest draws its OWN frame, rounded corners, and drop
+   shadow inside its buffer (which carries transparent margins), so the cb-window
+   must contribute no chrome of its own: the host background/border/box-shadow
+   would otherwise show through those transparent margins as a white "double
+   frame" around the guest window. The compositor shell tags these windows
+   (.wl-csd); a normal no-titlebar app (Stickies) is unaffected. */
+cb-window.wl-csd {
+    background: transparent;
+    border-width: 0;
+    box-shadow: none;
+}
+cb-window.wl-csd > cb-body {
+    padding: 0;
+}
+/* The 1px window bottom line is drawn as a cb-body::after pseudo — hide it too,
+   so no accent rule frames the guest's own decoration. */
+cb-window.wl-csd cb-body::after {
+    display: none;
+}
 /* The body content lives in a shadow root on cb-body. Lay it out as a flex
    column so a single height:100% / flex child fills the space between
    chrome — applyHeight then only sets the outer height, never reaching into

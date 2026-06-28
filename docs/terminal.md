@@ -277,6 +277,8 @@ js/apps/terminal/
 
 vendor/wasi/            decoupled @bjorn3/browser_wasi_shim (Phase 1)
 vendor/coreutils/       uutils wasm32-wasi multicall binary (Phase 1)
+vendor/busybox/         busybox.wasm (grep/sed/awk/vi) + sh.wasm (ash) (Phase 3)
+vendor/file/            file/libmagic wasm32-wasi + embedded magic db (§23.9)
 ```
 
 `js/tty/`, `js/kernel/`, `js/shell/` are **service dirs** (like `js/network/`,
@@ -1727,18 +1729,21 @@ The work spans these PRs off `main`:
 
 §14 mounts uutils as one multicall binary; Phase 3 needs a *second* toolbox
 (BusyBox). So the WASI runner was generalised from "the coreutils module" to a
-list of **packages**, each `{ argv0, module, applets }` with its own
+list of **packages**, each `{ argv0, module, applets, multicall }` with its own
 `applets.json` `/bin` list:
 
-- `loadCoreutils()` / `loadBusybox()` / `loadPackage(name, wasmURL, appletsURL)`
-  compile-and-cache each module once.
+- `loadCoreutils()` / `loadBusybox()` / `loadFile()` /
+  `loadPackage(name, wasmURL, appletsURL, multicall=true)` compile-and-cache
+  each module once.
 - `makeWorkerBinRunner({ packages, asyncVfs })` resolves an applet name across
-  every package's `/bin` list and runs it in the §15 worker+SAB host, rewriting
-  `argv` to `[argv0, applet, …]` for that package's multicall dispatch.
+  every package's `/bin` list and runs it in the §15 worker+SAB host. For a
+  **multicall** package it rewrites `argv` to `[argv0, applet, …]` for that
+  package's dispatch; for a **non-multicall** package (`file` — argv0 *is* the
+  program) it passes `ctx.argv` through unchanged (`packageArgv()`).
 
 This is the seam that makes "add another wasm toolbox" cheap; it's shared by the
 JS-shell backend (`js/apps/terminal/session.js`) **and** the ash backend
-(`sh-session.js`) — both load `[coreutils, busybox]`.
+(`sh-session.js`) — both load `[coreutils, busybox, file]`.
 
 ### 23.1 `grep`/`sed`/`awk` via BusyBox wasm — #94
 
@@ -2240,3 +2245,37 @@ What this does NOT cover (stays JS-shell-only by design): ash's own builtins
 and the `#!/bin/sh` droplet seam (§11–12) are wired to the JS shell's
 executor. Item 5 shrinks from "ash can't reach the desktop" to "ash's
 builtins are vanilla".
+
+### 23.9 `file` via real libmagic wasm — the embedded magic database
+
+`file` is the real `file`/libmagic **5.45** cross-compiled to `wasm32-wasi`
+(`vendor/file/`, built by `vendor/file/build.sh` with wasi-sdk 25), so its
+output matches a real Linux `file` byte-for-byte. It is **not** a BusyBox
+applet — mainline BusyBox has no `file` — and uutils doesn't ship one either,
+so neither existing toolbox covered it.
+
+It's the first **non-multicall** package on the §23.0 seam: `loadFile()`
+returns `{ argv0: "file", applets: ["file"], multicall: false }`, and
+`packageArgv()` passes `ctx.argv` through unchanged (a multicall package would
+get `[argv0, applet, …]`). Both backends load it (`[coreutils, busybox, file]`),
+so `file` works in the JS-shell tab and the ash tab, including inside pipelines
+and `$()`.
+
+The interesting part is the **magic database**. libmagic reloads the entire
+~8.5 MB compiled magic db (`magic.mgc`) at startup, and every `file` invocation
+is a fresh wasm instance (no state persists between terminal commands).
+Streaming 8.5 MB over the §15 VFS futex bridge on every call would be slow, and
+the guest has no `/usr/share/misc/magic`. So the db is **baked into the
+binary**: `build.sh` compiles `magic/Magdir` → `magic.mgc` with a throwaway
+*native* `file -C` (deterministic), `.incbin`s it (`file_magic_blob.S`), and a
+one-hunk patch (`wasi-compat/file-embedded-magic.patch`) makes `load()` call
+`magic_load_buffers()` on that in-memory blob when no `-m` is given. `file -m
+<path>` still reads a magic file from the VFS. WASI has no fork, so libmagic's
+"recurse into a compressed file" path is compiled out (`HAVE_FORK=0`); the dead
+helpers that still reference `pipe`/`dup2`/`mktemp` are satisfied by loud stubs
+in `wasi-compat/file_wasi_shim.c` and dropped by `--gc-sections`. That shim also
+carries the `chdir(getenv("PWD"))` startup constructor (the same trick as
+coreutils/busybox's `wasi-pwd-chdir.patch`) so `file relative/path` resolves
+against the shell cwd. Full provenance + the WASI gotchas: `vendor/file/SOURCE.md`.
+Headless coverage: `js/kernel/wasi/file-magic.test.js` runs the real `file.wasm`
+over a MemVfs and checks PNG/GIF/PDF/shell/JSON identification.

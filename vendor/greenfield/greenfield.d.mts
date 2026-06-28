@@ -35,6 +35,25 @@ export interface UserShellApiEvents {
       parent?: { id: number; client: string; dx: number; dy: number };
     },
   ) => void;
+  // Negotiated decoration mode (xdg-decoration). 'client' = the client draws its
+  // own decorations (CSD); the shell should suppress its titlebar. 'server' = the
+  // shell decorates.
+  surfaceDecorationModeUpdated?: (
+    compositorSurface: CompositorSurface,
+    mode: "client" | "server",
+  ) => void;
+  // A client asked to interactively move its own toplevel (xdg_toplevel.move).
+  surfaceMoveRequested?: (compositorSurface: CompositorSurface) => void;
+  // A client asked to (un)maximize its own toplevel (xdg_toplevel.set_maximized /
+  // unset_maximized). In DOM-windows mode the shell owns geometry, so it resizes its
+  // window + calls configureSurfaceSize; the compositor sends only the maximized state.
+  surfaceMaximizeRequested?: (compositorSurface: CompositorSurface, maximized: boolean) => void;
+  // A client asked to minimize its own toplevel (xdg_toplevel.set_minimized).
+  surfaceMinimizeRequested?: (compositorSurface: CompositorSurface) => void;
+  // A client started an interactive resize from its own edge/corner handles
+  // (xdg_toplevel.resize). `edges` is the xdg resize-edge bitmask (top=1, bottom=2,
+  // left=4, right=8); the shell follows the pointer + configureSurfaceSize.
+  surfaceResizeRequested?: (compositorSurface: CompositorSurface, edges: number) => void;
   notify?: (variant: "warn" | "info" | "error", message: string) => void;
   sceneRefreshed?: (sceneId: string) => void;
 }
@@ -50,6 +69,12 @@ export interface UserShellApiActions {
   pointerLeave(compositorSurface: CompositorSurface): void;
   pointerButton(compositorSurface: CompositorSurface, buttonCode: number, released: boolean): void;
   notifyKey(keyboardEvent: KeyboardEvent, pressed: boolean): void;
+  configureSurfaceSize(
+    compositorSurface: CompositorSurface,
+    width: number,
+    height: number,
+    resizing?: boolean,
+  ): void;
 }
 
 export interface UserShellApi {
@@ -115,7 +140,9 @@ export interface AppLauncher {
 }
 
 export declare function initWasm(): Promise<void>;
-export declare function createCompositorSession(sessionConfig: SessionConfig): Promise<CompositorSession>;
+export declare function createCompositorSession(
+  sessionConfig: SessionConfig,
+): Promise<CompositorSession>;
 export declare function createAppLauncher(
   session: CompositorSession,
   type: "web" | "remote",

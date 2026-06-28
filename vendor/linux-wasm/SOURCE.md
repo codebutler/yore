@@ -47,13 +47,28 @@ A guest change reaches the live site WITHOUT a pc deploy — it republishes the
 `linux` channel on R2:
 
 1. **Build** (nix-wasm): `nix build .#linux-image` and `nix build .#wasm-binary-cache`.
+   Make sure nix-wasm CI has pushed the wasm closure to Cachix
+   (`nix-wasm.cachix.org`) — the guest now substitutes the heavy nars FROM Cachix
+   (nix-wasm#78), so they must be present there (spot-check:
+   `curl -I https://nix-wasm.cachix.org/<storehash>.narinfo` → 200).
 2. **Upload** under a NEW immutable version `<v>` (bump from the current
-   `latest.json`): `packages/linux/<v>/linux.iso` and the `nix-cache/` tree
-   (`wrangler r2 object put … --remote`).
+   `latest.json`): `packages/linux/<v>/linux.iso`, and from the `.#wasm-binary-cache`
+   tree upload ONLY `pkgs.nix` + `paths.nix` to `packages/linux/<v>/nix-cache/`
+   (`wrangler r2 object put … --remote`). Do NOT upload the `nar/` tree, the
+   `*.narinfo`, or `nix-cache-info` — those are served from Cachix through the
+   worker's `/cachix/<v>` proxy (nix-wasm#78), so duplicating them to R2 is the
+   waste this removed. (`pkgs.nix`/`paths.nix` are nix-wasm-specific catalogs not
+   in Cachix, so they stay in R2.)
 3. **Flip** the pointer: overwrite `packages/linux/latest.json` with the new
-   `version`, image `url`/`bytes`/`sha256`, `nixCacheBaseUrl`, and `minEngine`
-   (from `runtime/abi.js` `ENGINE_ABI`). Served `no-cache`, so clients pick it up
-   immediately; installed clients see the Setup "Update" prompt on next open.
+   `version`, image `url`/`bytes`/`sha256`, `minEngine` (from `runtime/abi.js`
+   `ENGINE_ABI`), and `nixCacheBaseUrl` set to the **worker proxy** route
+   `https://pc-previews.eric-c6b.workers.dev/cachix/<v>` (NOT the old
+   `…/packages/linux/<v>/nix-cache`). That route serves `pkgs.nix`/`paths.nix` from
+   R2 and `nix-cache-info`/`*.narinfo`/`nar/*` from Cachix as one unified store, so
+   the guest's single-baseUrl `nix-cache.js` works unchanged. The proxy route must
+   be live first (deploy `infra/preview-worker` — `cd infra/preview-worker &&
+   bunx wrangler deploy`). Served `no-cache`, so clients pick it up immediately;
+   installed clients see the Setup "Update" prompt on next open.
 4. **Bump `ENGINE_ABI`** (nix-wasm `runtime/abi.js`) ONLY when
    the change is an incompatible engine↔guest ABI break — then the engine JS must
    also be synced (`runtime/sync-to-pc.sh`) and pc deployed, because `minEngine`

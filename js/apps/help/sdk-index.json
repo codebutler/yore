@@ -2058,6 +2058,18 @@
           "title": "wayland-compositor",
           "blurb": "host-side Greenfield Wayland compositor (Phase 2, sub-step 2a).",
           "exports": ["getWaylandCompositor"]
+        },
+        {
+          "path": "js/linux/wl-resize.js",
+          "title": "wl-resize",
+          "blurb": "pure geometry for a guest-initiated (CSD) interactive resize.",
+          "exports": [
+            "RESIZE_TOP",
+            "RESIZE_BOTTOM",
+            "RESIZE_LEFT",
+            "RESIZE_RIGHT",
+            "computeResizeGeometry"
+          ]
         }
       ]
     },
@@ -2138,6 +2150,7 @@
           "exports": [
             "loadCoreutils",
             "loadBusybox",
+            "loadFile",
             "makeWorkerBinRunner",
             "makeBinRunner",
             "makeWorkerCoreutilsRunner",
@@ -2297,7 +2310,7 @@
           "path": "js/window-effects/genie.js",
           "title": "genie",
           "blurb": "Genie minimize/restore — the macOS \"suck into the dock\" warp.",
-          "exports": ["runGenie"]
+          "exports": ["BASE_DURATION", "runGenie"]
         }
       ]
     }

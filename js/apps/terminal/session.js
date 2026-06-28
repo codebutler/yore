@@ -6,20 +6,26 @@
 
 import { createShell } from "../../shell/index.js";
 import { getKernel } from "../../kernel/bootstrap.js";
-import { loadCoreutils, loadBusybox, makeWorkerBinRunner } from "../../kernel/wasi/coreutils.js";
+import {
+  loadCoreutils,
+  loadBusybox,
+  loadFile,
+  makeWorkerBinRunner,
+} from "../../kernel/wasi/coreutils.js";
 import * as vfs from "../../vfs/index.js";
 import { installHostCommands } from "../../host-commands.js";
 import { desktop } from "./desktop.js";
 import { createVfsAdapter } from "./vfs-adapter.js";
 
-// The shared kernel runs ONE wasiRunner over the desktop VFS, backed by both
-// vendored multicall binaries (coreutils for ls/cat/… + busybox for
-// grep/sed/awk); install it once (each package's module compile + applet list
-// are cached by its loader). Returns the union of applet names for the shell.
+// The shared kernel runs ONE wasiRunner over the desktop VFS, backed by the
+// vendored wasm packages (coreutils for ls/cat/…, busybox for grep/sed/awk,
+// and file/libmagic for `file`); install it once (each package's module
+// compile + applet list are cached by its loader). Returns the union of applet
+// names for the shell.
 let installed = null;
 async function ensureBins(kernel, asyncVfs) {
   if (!installed) {
-    installed = Promise.all([loadCoreutils(), loadBusybox()]).then((packages) => {
+    installed = Promise.all([loadCoreutils(), loadBusybox(), loadFile()]).then((packages) => {
       kernel.setWasiRunner(makeWorkerBinRunner({ packages, asyncVfs }));
       // Desktop verbs (`open`, `quit`) are kernel JS builtins from the shared
       // host-command registry — resolved by exec.js's normal kernel.spawn

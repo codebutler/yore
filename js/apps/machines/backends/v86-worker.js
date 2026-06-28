@@ -216,6 +216,15 @@ self.onmessage = async (e) => {
         // v86 builds the NIC but no built-in relay — frames flow over the
         // net0-send/net0-receive bus to the host, which bridges them onto vnet.
         const { net_device_type, ...restConfig } = m.config || {};
+        // Restore a saved snapshot via the `initial_state` config option (not a
+        // manual `restore_state` after construction). The V86 constructor
+        // instantiates its wasm ASYNCHRONOUSLY — `emulator.v86` isn't set until
+        // the wasm finishes loading — so calling `emulator.restore_state()`
+        // right after `new V86()` hits `this.v86.restore_state` on an undefined
+        // `this.v86` ("Cannot read properties of undefined (reading
+        // 'restore_state')"), and every saved-state boot fails. Passing the
+        // snapshot as `initial_state` lets v86 restore it (and autostart) inside
+        // its own post-wasm-load init, race-free.
         emulator = new self.V86({
           wasm_path: m.wasmPath,
           bios: { url: m.biosUrl },
@@ -225,17 +234,22 @@ self.onmessage = async (e) => {
           disable_mouse: true,
           disable_speaker: true,
           net_device: { type: net_device_type || "ne2k" },
-          autostart: !m.savedState,
+          autostart: true,
+          ...(m.savedState ? { initial_state: { buffer: m.savedState } } : {}),
           ...restConfig,
         });
         // Forward guest NIC frames to the host (which bridges them onto vnet).
+        // COPY the frame instead of transferring its buffer: v86's ne2k hands
+        // the "net0-send" listener a Uint8Array that — on the path without
+        // `mac_address_in_state` — is `this.memory.subarray(...)`, i.e. a view
+        // directly into the emulator's wasm heap (libv86.js:409). Transferring
+        // `frame.buffer` would then detach the ENTIRE emulator memory, and the
+        // next packet throws "Cannot perform Construct on a detached
+        // ArrayBuffer" off that same line (and the VM is dead). Frames are tiny
+        // (≤ MTU), so a structured-clone copy is cheap and always safe.
         emulator.add_listener("net0-send", (frame) => {
-          self.postMessage({ type: "net-send", frame }, [frame.buffer]);
+          self.postMessage({ type: "net-send", frame: new Uint8Array(frame) });
         });
-        if (m.savedState) {
-          await emulator.restore_state(m.savedState);
-          emulator.run();
-        }
         startShipping();
         self.postMessage({ type: "ready" });
       } catch (err) {

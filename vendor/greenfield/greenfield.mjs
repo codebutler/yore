@@ -13498,6 +13498,7 @@ var FloatingDesktopSurface = class {
   }
   resize(grabSerial, edges) {
     if (this.surface.session.userShell.events.surfaceContentUpdated) {
+      this.surface.session.userShell.events.surfaceResizeRequested?.(this.compositorSurface, edges);
       return;
     }
     const pointer2 = this.surface.session.globals.seat.pointer;

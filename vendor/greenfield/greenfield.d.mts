@@ -50,6 +50,10 @@ export interface UserShellApiEvents {
   surfaceMaximizeRequested?: (compositorSurface: CompositorSurface, maximized: boolean) => void;
   // A client asked to minimize its own toplevel (xdg_toplevel.set_minimized).
   surfaceMinimizeRequested?: (compositorSurface: CompositorSurface) => void;
+  // A client started an interactive resize from its own edge/corner handles
+  // (xdg_toplevel.resize). `edges` is the xdg resize-edge bitmask (top=1, bottom=2,
+  // left=4, right=8); the shell follows the pointer + configureSurfaceSize.
+  surfaceResizeRequested?: (compositorSurface: CompositorSurface, edges: number) => void;
   notify?: (variant: "warn" | "info" | "error", message: string) => void;
   sceneRefreshed?: (sceneId: string) => void;
 }

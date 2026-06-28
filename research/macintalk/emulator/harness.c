@@ -577,7 +577,7 @@ int main(int argc,char**argv){
           for(int i=0;i<44;i++){ int k=m68k_disassemble(buf,a,M68K_CPU_TYPE_68040); printf("    %06x: %s\n",a,buf); a+=k; } }
         /* sel7 worker: params[1]=text Handle, params[2]=length, params[3]=text data ptr
          * ($1026a0 uses params[3] as text start, params[2] as length). */
-        g_watchA=chan+0xf0; printf("  watching chan+0xf0=%06x\n",g_watchA);
+        g_watchA=rd32(chan+0xac)+0x5746; printf("  watching formant-param $5746 @%06x\n",g_watchA);
         u32 sp4[4]={sizeVar, th, n, td};
         if(getenv("TRACE")) g_trace=1;
         call_component(CODE_BASE, 7, sp4, 4, chan);
@@ -585,6 +585,12 @@ int main(int argc,char**argv){
         printf("  sizeVar now = %u\n", rd32(sizeVar));
         printf("  textHandle=%06x  channel+0xf0=%04x\n",th,rd16(chan+0xf0));
         { u32 wa=rd32(chan+0xac);
+          u32 frArr=rd32(wa+0x26); u32 frCount=rd16(wa+0x5e4a);
+          printf("  [frames] array=%06x count=%u\n",frArr,frCount);
+          for(u32 fi=0; fi<frCount && fi<4; fi++){ u32 fr=frArr+fi*0xe8;
+            int nz=0; for(int k=0;k<0xe8;k++) if(rd8(fr+k))nz++;
+            printf("    frame[%u]@%06x: %d/%d nonzero bytes; first 32: ",fi,fr,nz,0xe8);
+            for(int k=0;k<32;k++) printf("%02x",rd8(fr+k)); printf("\n"); }
           printf("  [after speak] workarea=%06x  textStart($5de8)=%06x len($5dec)=%u end($5df0)=%06x\n",
                  wa,rd32(wa+0x5de8),rd32(wa+0x5dec),rd32(wa+0x5df0));
           printf("  phon/frame counters: $5e48=%u $5e4a=%u $5dfc=%u  text@start=%c%c%c\n",
@@ -611,9 +617,17 @@ int main(int argc,char**argv){
             u32 before=g_pcmLen;
             u32 wa=rd32(chan+0xac);
             if(getenv("GATE")){ /* force the formant-synth gate ($5c3c!=0, $5e4e==1) */
-                for(int t=0;t<8;t++){
+                for(int t=0;t<12;t++){
                     g_seqBest=0; g_seqLen=0;
-                    wr16(wa+0x5c3c,1); wr16(wa+0x5e4e,1);
+                    /* simulate "buffers drained": clear buffers-in-flight so word-proc sets the gate */
+                    wr16(chan+0xf2,0); wr16(wa+0xf2,0);
+                    wr16(chan+0xf0,1);
+                    { u32 zz[4]={0,0,0,0}; call_component(CODE_BASE,4,zz,4,chan); }
+                    printf("    [t%d after sel4 (f2=0): gate $5c3c=%u $5e4e=%u  params $5746=%04x%04x]\n",
+                           t,rd16(wa+0x5c3c),rd16(wa+0x5e4e),rd16(wa+0x5746),rd16(wa+0x5748));
+                    /* drain a callback to free a buffer */
+                    if(g_nPend>0){ g_nPend--; for(int k=0;k<8;k++) wr8(cbScratch+k,g_pendCmd[g_nPend][k]); call_pascal1(rd32(chan+0x74),cbScratch); }
+                    if(!getenv("NOFORCE")){ wr16(wa+0x5c3c,1); wr16(wa+0x5e4e,1); }
                     u32 z[4]={0,0,0,0};
                     /* call formant method vtable+0x40 directly with a4=workarea */
                     u32 vt=rd32(chan+0xb0), genM=rd32(vt+0x40);

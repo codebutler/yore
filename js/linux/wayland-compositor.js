@@ -85,6 +85,9 @@ const wlDebug =
  * @property {boolean} [isPopup] true for an xdg_popup/subsurface overlay (no cb-window).
  * @property {string} [parentKey] the parent surface key, for positioning the overlay.
  * @property {{ sx: number, sy: number }} [_scale] parent CSS-px-per-buffer-px scale.
+ * @property {boolean} [_csd] true when the client draws its own decorations (no pc titlebar).
+ * @property {boolean} [_moving] true while an xdg_toplevel.move drag is in progress.
+ * @property {{ x: number, y: number }} [_moveAnchor] pointer-to-window offset captured at move start.
  */
 
 /**
@@ -158,6 +161,26 @@ async function boot() {
     return (m && (m.title || m.appId)) || "Wayland";
   };
 
+  // key → 'client' | 'server'. Negotiated via xdg-decoration BEFORE the surface
+  // maps (surfaceDecorationModeUpdated). 'client' = the guest draws its own
+  // decorations (CSD, e.g. a GTK headerbar) → mount the cb-window with NO pc
+  // titlebar to avoid a double decoration (#105). Absent/'server' = the shell (pc
+  // chrome) decorates, as before. Mirrors a real Wayland desktop: clients are CSD
+  // by default; pc only decorates a client that explicitly asks for server-side.
+  /** @type {Map<string, 'client'|'server'>} */
+  const decoMode = new Map();
+  // Latest pointer position in viewport coords. A CSD window has no pc titlebar to
+  // drag, so xdg_toplevel.move (→ surfaceMoveRequested) drives the drag from here.
+  const lastPointer = { x: 0, y: 0 };
+  document.addEventListener(
+    "pointermove",
+    (ev) => {
+      lastPointer.x = ev.clientX;
+      lastPointer.y = ev.clientY;
+    },
+    { capture: true, passive: true },
+  );
+
   const events = session.userShell.events;
 
   events.surfaceCreated = (compositorSurface) => {
@@ -177,12 +200,20 @@ async function boot() {
     };
     surfaces.set(key, record);
 
+    // CSD by default (real-desktop behavior): a client that hasn't negotiated
+    // server-side decorations draws its own, so mount with NO pc titlebar — the
+    // guest's headerbar is the only decoration. Only an explicit 'server' client
+    // keeps pc chrome.
+    const csd = decoMode.get(key) !== "server";
+    record._csd = csd;
+
     mountWindow({
       app: "linux",
       instanceKey: key,
       title: bestTitle(key),
       width: 320,
       height: 240,
+      noTitlebar: csd,
       setup(win, root) {
         const canvas = document.createElement("canvas");
         canvas.width = 1;
@@ -195,10 +226,14 @@ async function boot() {
         canvas.style.width = "100%";
         canvas.style.height = "100%";
         // The surface canvas is the window BODY — keyboard input is pulled off
-        // it, so make it focusable. The cb-window TITLEBAR (pc chrome) keeps its
-        // own drag/move; we only listen on the body canvas, never the titlebar.
+        // it, so make it focusable. For a CSD window (noTitlebar), pc's auto
+        // drag-anywhere wiring would hijack every guest click as a window drag, so
+        // mark the canvas [data-no-drag]: pc never drags it, all pointer events go
+        // to the guest, and the window is moved only via xdg_toplevel.move
+        // (surfaceMoveRequested). A server-side window keeps its pc titlebar drag.
         canvas.tabIndex = -1;
         canvas.style.outline = "none";
+        if (csd) canvas.setAttribute("data-no-drag", "");
         root.appendChild(canvas);
         const ctx = canvas.getContext("2d");
         record.win = win;
@@ -241,6 +276,14 @@ async function boot() {
     const actions = session.userShell.actions;
 
     canvas.addEventListener("pointermove", (ev) => {
+      // Interactive move in progress (CSD window dragged via xdg_toplevel.move):
+      // reposition the cb-window from the pointer and don't forward motion — the
+      // compositor grab owns the pointer for the duration of the move.
+      if (record._moving && record.win) {
+        record.win.style.left = ev.clientX - record._moveAnchor.x + "px";
+        record.win.style.top = ev.clientY - record._moveAnchor.y + "px";
+        return;
+      }
       const p = surfaceCoords(record, ev);
       if (!p) return;
       try {
@@ -251,9 +294,7 @@ async function boot() {
     });
 
     // Pointer enter / button-down focus the surface (Wayland only delivers
-    // pointer/keyboard to the focused surface) and raise the pc window. The
-    // UserShell exposes no button-delivery action, so down/up are treated as
-    // focus gestures here (wl-eyes needs only motion; see report concerns).
+    // pointer/keyboard to the focused surface) and raise the pc window.
     const focus = () => {
       try {
         actions.activateSurface?.(cs);
@@ -283,6 +324,7 @@ async function boot() {
     });
     canvas.addEventListener("pointerup", (ev) => {
       const code = toButtonCode(ev.button);
+      record._moving = false; // end any interactive move on release
       if (code === null) return;
       try {
         canvas.releasePointerCapture(ev.pointerId);
@@ -496,6 +538,32 @@ async function boot() {
     }
   };
 
+  // xdg-decoration negotiation (#105). Arrives BEFORE surfaceCreated (decoration is
+  // negotiated before the first commit), so surfaceCreated reads decoMode at mount
+  // time to choose noTitlebar. Recorded here keyed by surface.
+  events.surfaceDecorationModeUpdated = (compositorSurface, mode) => {
+    decoMode.set(keyOf(compositorSurface), mode);
+  };
+
+  // A CSD client asked to interactively move its own toplevel (the user grabbed its
+  // headerbar → xdg_toplevel.move). The cb-window position is owned by pc, so start
+  // following the pointer here, anchored to the window's current offset under the
+  // cursor; wireInput's pointermove repositions until pointerup.
+  events.surfaceMoveRequested = (compositorSurface) => {
+    const record = surfaces.get(keyOf(compositorSurface));
+    if (!record?.win) return;
+    record._moving = true;
+    record._moveAnchor = {
+      x: lastPointer.x - record.win.offsetLeft,
+      y: lastPointer.y - record.win.offsetTop,
+    };
+    try {
+      activateWindow(record.win);
+    } catch {
+      /* raise is best-effort */
+    }
+  };
+
   // The guest surface went away (client exited, toplevel destroyed, or our own
   // closeClient took effect). Tear down the pc window + drop the map entry.
   // `destroying` is already set if this came from the × button's closeClient.
@@ -505,6 +573,7 @@ async function boot() {
     if (!record) return;
     surfaces.delete(key);
     titleMeta.delete(key);
+    decoMode.delete(key);
     record.destroying = true;
     if (record.isPopup) {
       // A popup's "win" is its overlay canvas, not a cb-window — just remove it.

@@ -2,7 +2,7 @@
 //
 // This file runs in the normal (trusted) realm: it sets up the cb-window,
 // builds a DomHost (which touches the DOM), and creates an SES Compartment
-// PER WINDOW. The app's own code — sdk/gui/examples/calc.ts + toolkit.ts — is loaded
+// PER WINDOW. The app's own code — ./calc.ts (on the sdk/gui toolkit) — is loaded
 // INTO that Compartment and can't see `document`/`window`/`fetch`; it only
 // receives a frozen, least-authority host facade and calls its methods.
 // Because SES is same-realm, the facade crosses in with identity intact — no
@@ -45,7 +45,7 @@ let cjsSourcesPromise = null;
 function loadCjsSources() {
   return (cjsSourcesPromise ||= (async () => {
     const toolkitUrl = new URL("../../../sdk/gui/toolkit.ts", import.meta.url).href;
-    const calcUrl = new URL("../../../sdk/gui/examples/calc.ts", import.meta.url).href;
+    const calcUrl = new URL("./calc.ts", import.meta.url).href;
     const [toolkitCjs, calcCjs] = await Promise.all([toCjs(toolkitUrl), toCjs(calcUrl)]);
     return { toolkitCjs, calcCjs };
   })());
@@ -76,8 +76,8 @@ function confineCalc({ toolkitCjs, calcCjs }) {
     throw new Error("toolkit has no runtime deps");
   });
   return evalModule(calcCjs, (spec) => {
-    // calc.ts lives in sdk/gui/examples/, so it requires "../toolkit.ts".
-    if (spec === "../toolkit.ts") return toolkit;
+    // calc.ts is same-dir; it requires the toolkit at sdk/gui/toolkit.ts.
+    if (spec === "../../../sdk/gui/toolkit.ts") return toolkit;
     throw new Error("unexpected require in confined app: " + spec);
   });
 }

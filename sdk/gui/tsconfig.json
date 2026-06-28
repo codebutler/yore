@@ -12,5 +12,5 @@
     "noFallthroughCasesInSwitch": true,
     "noEmit": true
   },
-  "include": ["*.ts", "examples/*.ts"]
+  "include": ["*.ts"]
 }

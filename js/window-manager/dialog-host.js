@@ -13,30 +13,33 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 const SLIDE_MS = 180;
 const SLIDE = `left ${SLIDE_MS}ms ease-out, top ${SLIDE_MS}ms ease-out`;
 
-// Genie sheet unfurl — reuse the window-minimize genie warp so a sheet pours
-// out of (and sucks back into) a thin slot at the parent's titlebar, the way
-// classic Mac OS X sheets did. The slot spans the sheet's full width at its top
-// edge, so the genie collapses only VERTICALLY (a pure unfurl, no horizontal
-// pinch). Gated on the same drawElementImage capability as the window genie;
-// callers fall back to the plain cb-window fade when it's unavailable.
-const SLOT_H = 8;
+// Genie sheet effect — reuse the window-minimize genie warp so a sheet warps
+// out of (and sucks back into) its PARENT window's box, the way classic Mac OS X
+// sheets grew out of the window that spawned them. The warp's narrow end is the
+// parent's footprint (e.g. the Run dialog) and its wide end is the open sheet
+// (e.g. the file picker), so the sheet appears to expand out of the parent — and
+// it plays CONCURRENTLY with the parent's slide-to-make-room. Gated on the same
+// drawElementImage capability as the window genie; callers fall back to the
+// plain cb-window fade when it's unavailable.
 
 function titlebarH(winEl) {
   const tb = /** @type {HTMLElement|null} */ (winEl.querySelector("cb-titlebar"));
   return tb ? tb.offsetHeight : 0;
 }
 
-// The thin slot a sheet warps out of / into: its own top edge (glued to the
-// parent's titlebar bottom), spanning its width.
-function slotRect(rect) {
-  return { left: rect.left, top: rect.top, width: rect.width, height: SLOT_H };
+// Restore the sheet to its normal (class-governed) painted state after a warp.
+function revealSheet(win) {
+  win.style.transform = "";
+  win.style.opacity = "";
+  win.style.visibility = "";
+  win.classList.add("visible");
 }
 
-// Snapshot the (already-positioned) sheet at full size and pour it out of the
-// titlebar slot. The sheet is kept unpainted (visibility:hidden) until the warp
-// reveals it, so there's no fade-in underneath. Best-effort: on capture failure
-// it just reveals the sheet normally.
-async function genieSheetIn(win) {
+// Snapshot the sheet at full size and expand it out of `targetRect` (the parent
+// box). `winRect` is the sheet's FINAL viewport rect (so the reveal lands where
+// the live sheet settles, with no jump). The sheet is kept unpainted until the
+// warp reveals it. Best-effort: on capture failure it just reveals normally.
+async function genieSheetIn(win, targetRect, winRect) {
   const [{ captureWindow }, { runGenie }] = await Promise.all([
     import("../html-canvas.js"),
     import("../window-effects/genie.js"),
@@ -47,30 +50,22 @@ async function genieSheetIn(win) {
   win.style.transform = "none";
   win.style.opacity = "1";
   win.style.visibility = "visible";
-  const rect = win.getBoundingClientRect();
-  const snapshot = await captureWindow(win, { rect });
+  const snapshot = await captureWindow(win, { rect: winRect });
   if (!snapshot) {
-    win.style.transform = "";
-    win.style.opacity = "";
-    win.style.visibility = "";
-    win.classList.add("visible");
+    revealSheet(win);
     return;
   }
   win.style.visibility = "hidden"; // overlay shows the warp; hide the live sheet
-  await runGenie(win, slotRect(rect), "restore", {
+  await runGenie(win, targetRect, "restore", {
     snapshot,
-    rect,
-    onFinish: () => {
-      win.style.transform = "";
-      win.style.opacity = "";
-      win.style.visibility = "";
-      win.classList.add("visible");
-    },
+    rect: winRect,
+    onFinish: () => revealSheet(win),
   });
 }
 
-// Reverse: suck the (visible) sheet back into the titlebar slot, then `done()`.
-async function genieSheetOut(win, done) {
+// Reverse: collapse the (visible) sheet back into `targetRect` (the parent box),
+// then `done()`.
+async function genieSheetOut(win, targetRect, done) {
   try {
     const [{ captureWindow }, { runGenie }] = await Promise.all([
       import("../html-canvas.js"),
@@ -81,7 +76,7 @@ async function genieSheetOut(win, done) {
     const snapshot = await captureWindow(win, { rect });
     if (snapshot) {
       win.style.visibility = "hidden";
-      await runGenie(win, slotRect(rect), "minimize", { snapshot, rect });
+      await runGenie(win, targetRect, "minimize", { snapshot, rect });
     }
   } finally {
     done();
@@ -195,11 +190,13 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
   // close.
   const origLeft = parentWin.offsetLeft;
   const origTop = parentWin.offsetTop;
+  // The parent's FINAL offset position (where place() slides it). The genie
+  // reads this to compute final viewport rects without waiting for the slide.
+  let finalLeft = origLeft;
+  let finalTop = origTop;
 
   // One-time placement: figure out where the sheet should sit and slide the
-  // PARENT there if needed. Returns true if the parent moved (so the genie can
-  // wait for the slide to settle before snapshotting). No-op until the sheet
-  // has a measured size.
+  // PARENT there if needed. No-op until the sheet has a measured size.
   let placed = false;
   function place() {
     const tbH = titlebarH(parentWin);
@@ -207,25 +204,25 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
     const h = parentWin.offsetHeight;
     const sw = win.offsetWidth;
     const sh = win.offsetHeight;
-    if (!sw || !sh) return false;
+    if (!sw || !sh) return;
     const wa = workingArea();
     const M = 12;
     const sheetCx = clamp(origLeft + w / 2, wa.left + M + sw / 2, wa.right - M - sw / 2);
     const sheetTop = clamp(origTop + tbH, wa.top + M, wa.bottom - M - sh);
-    const newLeft = Math.round(clamp(sheetCx - w / 2, wa.left + M, wa.right - M - w));
-    const newTop = Math.round(clamp(sheetTop - tbH, wa.top + M, wa.bottom - M - h));
+    finalLeft = Math.round(clamp(sheetCx - w / 2, wa.left + M, wa.right - M - w));
+    finalTop = Math.round(clamp(sheetTop - tbH, wa.top + M, wa.bottom - M - h));
     placed = true;
-    if (newLeft === origLeft && newTop === origTop) return false;
-    // Slide the parent into place (Mac sheet slide). The per-frame glue below
-    // reads the parent's interpolated position, so the sheet rides along. Clear
-    // the transition after so a later user drag isn't laggy.
+    if (finalLeft === origLeft && finalTop === origTop) return;
+    // Slide the parent into place (Mac sheet slide) — this runs CONCURRENTLY
+    // with the genie below. The per-frame glue reads the parent's interpolated
+    // position, so the sheet rides along; clear the transition after so a later
+    // user drag isn't laggy.
     parentWin.style.transition = SLIDE;
-    parentWin.style.left = newLeft + "px";
-    parentWin.style.top = newTop + "px";
+    parentWin.style.left = finalLeft + "px";
+    parentWin.style.top = finalTop + "px";
     setTimeout(() => {
       parentWin.style.transition = "";
     }, SLIDE_MS);
-    return true;
   }
 
   // Glue the sheet directly below the parent's titlebar (centered on it) and
@@ -252,34 +249,48 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
     raf = requestAnimationFrame(glue);
   }
 
-  const moved = place();
+  place();
   glue();
   requestAnimationFrame(() => dim.classList.add("open"));
 
-  // Once the sheet is positioned (and any parent slide has settled so its rect
-  // is final), play the genie unfurl. `entering` gates the dismiss path so a
-  // very-early close falls back to a plain remove rather than a half-warp.
+  // Play the genie immediately — CONCURRENTLY with the parent's slide — so the
+  // sheet expands out of the parent's box as the parent shifts to make room.
+  // The genie's narrow end is the parent's FINAL footprint and its wide end is
+  // the sheet's FINAL rect; both are computed analytically here (the
+  // offset→viewport delta is constant across the sliding parent), so neither
+  // has to wait for the slide. `entering` gates the dismiss path so a very-early
+  // close falls back to a plain remove rather than a half-warp.
   let cancelled = false;
   let entering = useGenie;
   if (useGenie) {
-    const begin = () => {
+    requestAnimationFrame(() => {
       if (cancelled) {
         entering = false;
         return;
       }
-      genieSheetIn(win)
-        .catch(() => {
-          win.style.transform = "";
-          win.style.opacity = "";
-          win.style.visibility = "";
-          win.classList.add("visible");
-        })
+      const tbH = titlebarH(parentWin);
+      const w = parentWin.offsetWidth;
+      const h = parentWin.offsetHeight;
+      const sw = win.offsetWidth;
+      const sh = win.offsetHeight;
+      // offset → viewport delta (constant for both siblings in #content, even
+      // while the parent is mid-slide).
+      const pr = parentWin.getBoundingClientRect();
+      const dx = pr.left - parentWin.offsetLeft;
+      const dy = pr.top - parentWin.offsetTop;
+      const parentRect = { left: finalLeft + dx, top: finalTop + dy, width: w, height: h };
+      const sheetRect = {
+        left: Math.round(finalLeft + w / 2 - sw / 2) + dx,
+        top: finalTop + tbH + dy,
+        width: sw,
+        height: sh,
+      };
+      genieSheetIn(win, parentRect, sheetRect)
+        .catch(() => revealSheet(win))
         .finally(() => {
           entering = false;
         });
-    };
-    if (moved) setTimeout(begin, SLIDE_MS);
-    else requestAnimationFrame(() => requestAnimationFrame(begin));
+    });
   }
 
   const obs = new MutationObserver(() => {
@@ -291,12 +302,6 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
     cancelled = true;
     obs.disconnect();
     if (cbBody) /** @type {any} */ (cbBody).inert = false;
-    // Slide the parent back to where it was; keep the rAF gluing the sheet to
-    // it so the pair slides together, then stop + remove once it's home.
-    parentWin.style.transition = SLIDE;
-    parentWin.style.left = origLeft + "px";
-    parentWin.style.top = origTop + "px";
-    dim.classList.add("closing");
 
     const finish = () => {
       if (raf) cancelAnimationFrame(raf);
@@ -305,11 +310,22 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
       win.remove();
     };
 
-    // Genie the sheet back into the titlebar slot, then remove — but only if
-    // the open warp already finished (else the snapshot/positions are unstable).
+    // Collapse the sheet back into the parent's box, CONCURRENTLY with the
+    // parent sliding home — but only if the open warp already finished (else
+    // the snapshot/positions are unstable). The collapse target is the parent's
+    // box where it sits now (the dismiss gesture's anchor).
     if (useGenie && !entering) {
-      genieSheetOut(win, finish);
+      const targetRect = parentWin.getBoundingClientRect();
+      parentWin.style.transition = SLIDE;
+      parentWin.style.left = origLeft + "px";
+      parentWin.style.top = origTop + "px";
+      dim.classList.add("closing");
+      genieSheetOut(win, targetRect, finish);
     } else {
+      parentWin.style.transition = SLIDE;
+      parentWin.style.left = origLeft + "px";
+      parentWin.style.top = origTop + "px";
+      dim.classList.add("closing");
       win.classList.remove("visible"); // cb-window fade-out
       win.style.opacity = "0";
       setTimeout(finish, SLIDE_MS);

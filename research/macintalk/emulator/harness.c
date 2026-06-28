@@ -132,6 +132,7 @@ static u32 g_lastpc = 0, g_crashfrom = 0;
 static u32 g_tmTask[16], g_tmAddr[16]; static int g_nTM=0;
 static u32 g_tmPrimed=0, g_tmCount=0;
 static u32 g_lastCodePC=0, g_trapSitePC=0, g_watchAddr=0, g_workarea=0, g_voiceTtvd=0;
+static unsigned long long g_micros=0; static unsigned long long g_microStep=10000;
 
 /* ---- trap servicing ---- */
 static u32 g_unhandled[64]; static int g_nu=0;
@@ -323,6 +324,10 @@ static void service_trap(u16 op){
         wr16(rec+12,0);       /* atDrvrVersNum */
         wr16(rec+14,0);       /* sysVRefNum — last field; SysEnvRec is 16 bytes (0..15) */
         m68k_set_reg(M68K_REG_D0,0); printf("  SysEnvirons -> sysVer=0x710 proc=68040\n"); break; }
+    case 0xA193: { /* Microseconds -> returns A0=hi32, D0=lo32 of an advancing us counter */
+        g_micros += g_microStep;
+        m68k_set_reg(M68K_REG_A0,(u32)(g_micros>>32));
+        m68k_set_reg(M68K_REG_D0,(u32)(g_micros&0xffffffffULL)); break; }
     case 0xA146: case 0xA346: case 0xA746: m68k_set_reg(M68K_REG_A0,0x00100); break; /* Get*TrapAddress */
     case 0xABFF: case 0xA9FF: printf("  [Debugger/DebugStr]\n"); break;
     case 0xA9C8: break; /* SysBeep */
@@ -622,9 +627,13 @@ int main(int argc,char**argv){
                     /* simulate "buffers drained": clear buffers-in-flight so word-proc sets the gate */
                     wr16(chan+0xf2,0); wr16(wa+0xf2,0);
                     wr16(chan+0xf0,1);
+                    if(getenv("RESETIDX")) wr16(wa+0x5e48, t);   /* point word index at a word */
                     { u32 zz[4]={0,0,0,0}; call_component(CODE_BASE,4,zz,4,chan); }
-                    printf("    [t%d after sel4 (f2=0): gate $5c3c=%u $5e4e=%u  params $5746=%04x%04x]\n",
-                           t,rd16(wa+0x5c3c),rd16(wa+0x5e4e),rd16(wa+0x5746),rd16(wa+0x5748));
+                    printf("    [t%d sel4: gate=%u/%u | F=%08x %08x %08x amp=%04x %04x %04x %04x | wordIdx $5e48=%u/%u\n",
+                           t,rd16(wa+0x5c3c),rd16(wa+0x5e4e),
+                           rd32(wa+0x5746),rd32(wa+0x574a),rd32(wa+0x574e),
+                           rd16(wa+0x5752),rd16(wa+0x5754),rd16(wa+0x5756),rd16(wa+0x5758),
+                           rd16(wa+0x5e48),rd16(wa+0x5e4a));
                     /* drain a callback to free a buffer */
                     if(g_nPend>0){ g_nPend--; for(int k=0;k<8;k++) wr8(cbScratch+k,g_pendCmd[g_nPend][k]); call_pascal1(rd32(chan+0x74),cbScratch); }
                     if(!getenv("NOFORCE")){ wr16(wa+0x5c3c,1); wr16(wa+0x5e4e,1); }

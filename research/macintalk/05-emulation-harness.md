@@ -238,3 +238,35 @@ state. **The remaining work is a faithful Sound Manager + Time Manager that mode
 buffer playback timing** so the engine's real-time state machine runs the formant
 stage. The harness has all the seams (callback replay, bufferCmd capture, WAV
 writer) ready for that.
+
+
+## SESSION UPDATE — formant synthesizer found and triggered; gap = the per-frame sequencer
+
+Big progress this pass:
+- **Found the formant synthesizer**: `vtable+0x40` (`0x107bc0`). Gated on
+  `workarea+$5c3c != 0 && $5e4e == 1`. When the gate is forced it runs ~50K
+  instructions/chunk and writes the 8192-byte output buffer; the emit then sends a
+  **non-empty bufferCmd (frames=112)** and the capture→WAV path produces a real
+  file. The synth core is proven working end-to-end.
+- **Front-end parses correctly**: "Hello world." → queued word records `HELLO`,
+  `WORLD` (length-prefixed, uppercased) at `workarea+$26`.
+- **Sound Manager handlers fixed**: `SndDoImmediate` has no `noWait` arg (only
+  `SndDoCommand` does) — that misparse hid the bufferCmd; and parse the extended
+  SoundHeader (extSH, encode 0xFF: numFrames@+0x16, sampleSize@+0x30).
+- **`Microseconds` (0xA193)** now advances (the engine paces synthesis by it).
+
+The exact remaining gap: the synth outputs **silence** because its per-frame
+formant parameters stay at defaults — `F=0x240`, **amplitudes = 0**, and the word
+index `$5e48` sits at `count` (all words consumed by Speak's conversion pass). The
+**per-frame sequencer** — the routine that reads the converted phoneme stream and
+loads `$5746`/amplitudes into the synth's target each chunk, setting the
+`$5c3c`/`$5e4e` gate — only runs inside the engine's real-time loop and never fires
+under external selector/callback driving. Forcing the gate, advancing time,
+resetting the word index, and clearing buffers-in-flight all fail to make it load
+real formant data. So:
+
+**Two real stages remain, both real-time-loop-bound:** (1) the per-frame sequencer
+feeding the formant synth, and (2) the Sound Manager buffer-playback handshake that
+clocks it. The synth core, front-end, voice load, and emit/capture all work — the
+missing piece is the real-time clocking that connects converted phonemes to the
+working synthesizer.

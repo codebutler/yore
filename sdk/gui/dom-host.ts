@@ -99,4 +99,11 @@ export class DomHost implements Host {
     if (el && el !== this.mount) el.remove();
     this.nodes.delete(handle);
   }
+
+  /** App-teardown hook: drop every handle→Element reference. The window DOM
+   *  is removed by the host's window manager; this releases the host's own
+   *  refs so nothing pins the elements after the app quits. */
+  destroy(): void {
+    this.nodes.clear();
+  }
 }

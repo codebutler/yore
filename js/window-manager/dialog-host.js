@@ -260,12 +260,16 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
   }
 
   // The genie's two endpoints, re-read LIVE every frame so the warp tracks the
-  // parent while it slides: the narrow end is the parent's current box, the wide
-  // end is the sheet's current (glued) rect. Both in viewport coords.
-  const parentBox = () => {
+  // parent while it slides. Both in viewport coords.
+  // Narrow end: a zero-height strip at the parent's titlebar BOTTOM, parent-wide.
+  // The genie collapses its top edge onto this strip's center — i.e. exactly the
+  // titlebar bottom, where the sheet's own top edge attaches — so the top of the
+  // warp stays glued to the titlebar instead of riding up into the parent body.
+  const neckTarget = () => {
     const r = parentWin.getBoundingClientRect();
-    return { left: r.left, top: r.top, width: r.width, height: r.height };
+    return { left: r.left, top: r.top + titlebarH(parentWin), width: r.width, height: 0 };
   };
+  // Wide end: the sheet's current (glued) rect.
   const sheetBox = () => {
     const r = parentWin.getBoundingClientRect();
     const sw = win.offsetWidth;
@@ -294,7 +298,7 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
         entering = false;
         return;
       }
-      genieSheetIn(win, parentBox, sheetBox, openDur)
+      genieSheetIn(win, neckTarget, sheetBox, openDur)
         .catch(() => revealSheet(win))
         .finally(() => {
           entering = false;
@@ -329,7 +333,7 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
       parentWin.style.left = origLeft + "px";
       parentWin.style.top = origTop + "px";
       dim.classList.add("closing");
-      genieSheetOut(win, parentBox, sheetBox, closeDur, finish);
+      genieSheetOut(win, neckTarget, sheetBox, closeDur, finish);
     } else {
       parentWin.style.transition = SLIDE;
       parentWin.style.left = origLeft + "px";

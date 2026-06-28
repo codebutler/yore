@@ -1,0 +1,40 @@
+js/linux/wl-resize.js
+  s_d580a0e82f6259::t_fc7c198a385d65 1-51
+js/linux/wayland-compositor.js
+  s_d580a0e82f6259::t_dcad9c92cc5bbb 99-105
+  s_d580a0e82f6259::t_dc72a2c9cef7b5 1061-1066,1069
+  s_d580a0e82f6259::t_813c9b898a42f7 432-437,449-466
+  s_d580a0e82f6259::t_d7c5779fce36d3 369-378
+  s_d580a0e82f6259::t_9ab26a31036590 314-319
+  s_d580a0e82f6259::t_1c3b46faf9d05b 309-313,320-327
+  s_d580a0e82f6259::t_02271d8b2a8a43 713-741
+  s_d580a0e82f6259::t_2be952142cad4f 38
+  s_d580a0e82f6259::t_fb5503f994c0df 467
+js/linux/wl-resize.test.js
+  s_d580a0e82f6259::t_b6d47cb8586e35 1-70
+scripts/linux-demo/resize-primitives.mjs
+  s_d580a0e82f6259::t_b2e20a1a033248 1-107,125-134
+  s_d580a0e82f6259::t_b1d2885bcad740 108-124
+vendor/greenfield/greenfield.mjs
+  s_d580a0e82f6259::t_c1e2944312a29a 13501
+vendor/greenfield/SOURCE.md
+  s_d580a0e82f6259::t_e1df92ec3fb323 11,33-36
+vendor/greenfield/greenfield.d.mts
+  s_d580a0e82f6259::t_f043749c0767be 53-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.3",
+  "base_commit_sha": "91ea31d1f6e2a924f71cff8620abe71b0863f42d",
+  "prompts": {},
+  "sessions": {
+    "s_d580a0e82f6259": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7838adf-a5d7-4f15-84a0-3e0baf17456b",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

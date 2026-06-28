@@ -2298,7 +2298,7 @@
           "path": "js/window-effects/genie.js",
           "title": "genie",
           "blurb": "Genie minimize/restore — the macOS \"suck into the dock\" warp.",
-          "exports": ["runGenie"]
+          "exports": ["BASE_DURATION", "runGenie"]
         }
       ]
     }

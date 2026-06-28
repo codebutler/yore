@@ -1,0 +1,156 @@
+// "Open With…" dialog — shown when the user opens a file the system has no
+// default handler for. Lists every app that can structurally open a file
+// (declares opens / openMimes / openExts / secondaryOpens), lets the user
+// pick one, and routes through openEntryWith → the app's openFile(). A
+// "Save to Disk" escape hatch downloads the bytes for genuinely binary
+// files. This replaces the old silent browser-download fallback in
+// file-opener.js — an unknown double-click now asks instead of downloading.
+
+import { APPS } from "./app-registry.js";
+import { customDialog } from "./dialog.js";
+import { openEntryWith, candidateAppsFor } from "./file-opener.js";
+import { paintGlyph } from "./icon-glyph.js";
+import { importCss } from "./css-import.js";
+
+const iconsSheet = importCss(import.meta.url, "../css/icons.css");
+
+const listSheet = new CSSStyleSheet();
+listSheet.replaceSync(`
+  .ow-intro { margin: 0 0 10px; max-width: 320px; line-height: 1.35; }
+  .ow-intro b { word-break: break-all; }
+  .ow-list {
+    max-height: 260px;
+    overflow-y: auto;
+    border: 1px solid rgb(var(--c-fg) / 0.25);
+    background: var(--bg-input);
+  }
+  .ow-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    cursor: var(--cursor-pointer);
+    user-select: none;
+  }
+  .ow-row:hover { background: rgb(var(--c-fg) / 0.08); }
+  .ow-row.is-selected { background: rgb(var(--c-accent) / 0.3); }
+  .ow-row .px-icon { width: 18px; height: 18px; flex: 0 0 18px; }
+  .ow-empty { padding: 8px; opacity: 0.7; font-style: italic; }
+`);
+
+// Apps that can structurally open a file — anything declaring a file-handler
+// binding. Self-opening kinds (wallpaper/saver) never open files.
+function fileCapableApps() {
+  return Object.entries(APPS)
+    .filter(
+      ([, app]) =>
+        app.kind === "app" &&
+        ((Array.isArray(app.opens) && app.opens.length) ||
+          (Array.isArray(app.openMimes) && app.openMimes.length) ||
+          (Array.isArray(app.openExts) && app.openExts.length) ||
+          (Array.isArray(app.secondaryOpens) && app.secondaryOpens.length)),
+    )
+    .map(([id, app]) => ({ id, label: app.label || id, icon: app.icon || null }));
+}
+
+function entryName(entry) {
+  return entry?.label || entry?.origName || entry?.name || "this file";
+}
+
+async function saveToDisk(entry) {
+  const { readURL } = await import("./vfs/index.js");
+  const url = await readURL(entry.path).catch(() => null);
+  if (!url) return;
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = entry.origName || entry.name || "file";
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+// Show the picker for `entry`. Candidate handlers (default + secondary) sort
+// to the top and the first is pre-selected; every other file-capable app
+// follows, alphabetically. OK opens with the selection; "Save to Disk"
+// downloads; Cancel/Escape does nothing.
+export async function openWithDialog(entry) {
+  if (!entry) return;
+
+  // Candidate handlers first (these actually claim the entry), then the rest
+  // of the file-capable apps so the user can still force-open with anything.
+  const candidates = candidateAppsFor(entry).filter((c) => APPS[c.id]);
+  const seen = new Set(candidates.map((c) => c.id));
+  const rest = fileCapableApps()
+    .filter((a) => !seen.has(a.id))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  const apps = [...candidates.map((c) => ({ id: c.id, label: c.label, icon: c.icon })), ...rest];
+
+  const body = document.createElement("div");
+
+  const intro = document.createElement("p");
+  intro.className = "ow-intro";
+  intro.append("There’s no app set to open ");
+  const strong = document.createElement("b");
+  strong.textContent = entryName(entry);
+  intro.append(strong, ". Choose an application to open it with:");
+  body.appendChild(intro);
+
+  const list = document.createElement("div");
+  list.className = "ow-list";
+  body.appendChild(list);
+
+  let selectedId = apps[0]?.id || null;
+
+  if (!apps.length) {
+    const empty = document.createElement("div");
+    empty.className = "ow-empty";
+    empty.textContent = "No applications can open this file.";
+    list.appendChild(empty);
+  }
+
+  for (const app of apps) {
+    const row = document.createElement("div");
+    row.className = "ow-row";
+    row.dataset.id = app.id;
+    if (app.id === selectedId) row.classList.add("is-selected");
+    const glyph = document.createElement("span");
+    paintGlyph(glyph, app.icon || "px-file");
+    row.appendChild(glyph.firstChild || glyph);
+    const label = document.createElement("span");
+    label.textContent = app.label;
+    row.appendChild(label);
+    row.addEventListener("click", () => {
+      selectedId = app.id;
+      for (const r of list.querySelectorAll(".ow-row")) r.classList.remove("is-selected");
+      row.classList.add("is-selected");
+    });
+    // Double-click opens immediately — click the dialog's real primary
+    // button (a sibling in the same shadow root) so customDialog settles
+    // through its own OK path; resolving a side promise would leave the
+    // dialog mounted.
+    row.addEventListener("dblclick", () => {
+      selectedId = app.id;
+      const root = /** @type {ShadowRoot | Document} */ (row.getRootNode());
+      const ok = /** @type {HTMLElement|null} */ (root.querySelector?.(".cb-dialog-btn.primary"));
+      ok?.click();
+    });
+    list.appendChild(row);
+  }
+
+  const result = await customDialog({
+    title: "Open With",
+    body,
+    okLabel: "Open",
+    extraButtons: [{ label: "Save to Disk", value: "__save" }],
+    styles: [iconsSheet, listSheet],
+    windowClass: "cb-open-with",
+    // Free-standing centered modal — this is a system "which app?" prompt,
+    // not a sheet "about" whatever window happens to be active (otherwise it
+    // attaches to an unrelated window, e.g. a text editor behind it).
+    parent: null,
+  });
+
+  if (result === "__save") return saveToDisk(entry);
+  if (result === true && selectedId) return openEntryWith(selectedId, entry);
+}

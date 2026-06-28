@@ -15,8 +15,9 @@
 #
 # Heavy: "--states all" downloads ~3,200 county archives per year, so this is a
 # manual, long-running job (not on push). EVERY road class (CFCC A1–A4 + other)
-# is kept — tippecanoe's per-feature minzoom is the level-of-detail lever
-# (interstates nationwide, local streets only once you zoom into a city).
+# is kept — tippecanoe's per-zoom feature-filter (-j on the road class) is the
+# level-of-detail lever (interstates nationwide, local streets only once you
+# zoom into a city).
 #
 # Required repo secrets: CLOUDFLARE_API_TOKEN (R2 read/write), CLOUDFLARE_ACCOUNT_ID.
 
@@ -85,9 +86,17 @@ jobs:
       - run: bun install --frozen-lockfile
         if: steps.gate.outputs.run == 'yes'
 
-      - name: Install GDAL + tippecanoe + xorriso (TIGER → GeoJSON → PMTiles → ISO)
+      # tippecanoe is NOT an apt package (no official deb/PPA — Mapbox/Felt ship
+      # it source-only), so build it from source. GDAL/xorriso/unzip come from apt.
+      - name: Install GDAL + xorriso + build tippecanoe (TIGER → GeoJSON → PMTiles → ISO)
         if: steps.gate.outputs.run == 'yes'
-        run: sudo apt-get update && sudo apt-get install -y gdal-bin tippecanoe xorriso unzip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin xorriso unzip build-essential libsqlite3-dev zlib1g-dev git
+          git clone --depth 1 https://github.com/felt/tippecanoe.git /tmp/tippecanoe
+          make -C /tmp/tippecanoe -j"$(nproc)"
+          sudo make -C /tmp/tippecanoe install
+          tippecanoe --version
 
       - name: Resolve channel version
         if: steps.gate.outputs.run == 'yes'

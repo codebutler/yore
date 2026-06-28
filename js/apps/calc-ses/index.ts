@@ -45,6 +45,14 @@ function loadConfinedCalc() {
     const [toolkitCjs, calcCjs] = await Promise.all([toCjs(toolkitUrl), toCjs(calcUrl)]);
 
     const compartment = new SesCompartment({});
+    // Confinement self-check, visible at runtime (not just in tests): the
+    // confined realm has no DOM / network / timers / storage.
+    console.log(
+      "[calc-ses] confined globals — document/fetch/setTimeout/localStorage:",
+      compartment.evaluate(
+        "[typeof document, typeof fetch, typeof setTimeout, typeof localStorage].join(' ')",
+      ),
+    );
     const evalModule = (src, require) => {
       const factory = compartment.evaluate(
         "(function(require, module, exports){" + src + "\nreturn module.exports;})",
@@ -87,8 +95,23 @@ export function create() {
         // DomHost lives in the TRUSTED realm (it touches the DOM). The confined
         // calc only receives it and calls its methods — it cannot reach the DOM.
         const host = new DomHost(mount, (title) => win.setTitle(title), win);
+        // Least authority: hand the confined app a FROZEN facade of ONLY the
+        // Host methods — not the raw DomHost, whose internal handle map would
+        // otherwise be reachable. Object.freeze is the no-lockdown increment;
+        // full tamper-proofing of the capability would use lockdown()+harden().
+        const capability = Object.freeze({
+          root: () => host.root(),
+          create: (kind) => host.create(kind),
+          setText: (h, t) => host.setText(h, t),
+          setClass: (h, c) => host.setClass(h, c),
+          setStyle: (h, p, v) => host.setStyle(h, p, v),
+          setTitle: (h, t) => host.setTitle(h, t),
+          append: (p, c) => host.append(p, c),
+          listen: (h, ev, fn) => host.listen(h, ev, fn),
+          dispose: (h) => host.dispose(h),
+        });
         const { mountCalc } = await loadConfinedCalc();
-        mountCalc(host);
+        mountCalc(capability);
         win.setTitle("Calc (SES)");
       },
     });

@@ -44,7 +44,10 @@ static inline u32 rd32(u32 a){ return (rd16(a)<<16)|rd16(a+2); }
 static u32 g_lastpc_x2=0; static int g_wOn=0;
 static u32 g_watchA=0;
 static void wlog2(u32 a,u32 v,int sz){ if(g_watchA && a>=g_watchA-1 && a<=g_watchA+3) printf("    {W%d @%06x=%x pc=%06x}\n",sz,a,v,g_lastpc_x2); }
+static u32 g_seqStart=0,g_seqLast=0; static int g_seqLen=0,g_seqOn=0; static u32 g_seqBestStart=0; static int g_seqBest=0;
 static inline void wr8 (u32 a,u32 v){ if(a<RAM_SIZE) RAM[a]=v&0xff;
+    if(g_seqOn){ if(a==g_seqLast+1){ g_seqLen++; if(g_seqLen>g_seqBest){g_seqBest=g_seqLen;g_seqBestStart=g_seqStart;} }
+                 else { g_seqStart=a; g_seqLen=1; } g_seqLast=a; }
     if(g_wOn && a>=0xeeffc8 && a<=0xeeffcf) printf("  [w8  @%06x=%02x i=%ld pc=%06x]\n",a,v&0xff,g_icount,g_lastpc_x2); }
 static inline void wr16(u32 a,u32 v){ wr8(a,v>>8); wr8(a+1,v); wlog2(a,v,16);
     if(g_wOn && a>=0xeeffc8 && a<=0xeeffce) printf("  [w16 @%06x=%04x i=%ld pc=%06x]\n",a,v&0xffff,g_icount,g_lastpc_x2); }
@@ -564,6 +567,8 @@ int main(int argc,char**argv){
         u32 sizeVar=bump(4);
         printf("\n=== CALL: Speak(sel 7) text=\"%s\" ===\n",txt);
         u32 vt=rd32(chan+0xb0), speakM=rd32(vt+0xac);
+        printf("  VTABLE methods: +0x40=%06x +0x44=%06x +0x6c=%06x +0x70=%06x +0xac=%06x\n",
+               rd32(vt+0x40),rd32(vt+0x44),rd32(vt+0x6c),rd32(vt+0x70),rd32(vt+0xac));
         printf("  channel=%06x vtable=%06x speakMethod=%06x — disasm:\n",chan,vt,speakM);
         { u32 a=speakM; char buf[160];
           for(int i=0;i<24;i++){ int k=m68k_disassemble(buf,a,M68K_CPU_TYPE_68040); printf("    %06x: %s\n",a,buf); a+=k; } }
@@ -579,10 +584,12 @@ int main(int argc,char**argv){
         g_trace=0;
         printf("  sizeVar now = %u\n", rd32(sizeVar));
         printf("  textHandle=%06x  channel+0xf0=%04x\n",th,rd16(chan+0xf0));
-        { u32 wa=rd32(chan+0xac); u32 s=rd32(wa+8); u32 m=rd32(s+0xd8);
-          printf("  workarea=%06x *(wa+8)=%06x beginMethod($d8)=%06x — disasm:\n",wa,s,m);
-          u32 a=m; char buf[160];
-          for(int i=0;i<36;i++){ int k=m68k_disassemble(buf,a,M68K_CPU_TYPE_68040); printf("    %06x: %s\n",a,buf); a+=k; } }
+        { u32 wa=rd32(chan+0xac);
+          printf("  [after speak] workarea=%06x  textStart($5de8)=%06x len($5dec)=%u end($5df0)=%06x\n",
+                 wa,rd32(wa+0x5de8),rd32(wa+0x5dec),rd32(wa+0x5df0));
+          printf("  phon/frame counters: $5e48=%u $5e4a=%u $5dfc=%u  text@start=%c%c%c\n",
+                 rd16(wa+0x5e48),rd16(wa+0x5e4a),rd16(wa+0x5dfc),
+                 rd8(rd32(wa+0x5de8)),rd8(rd32(wa+0x5de8)+1),rd8(rd32(wa+0x5de8)+2)); }
         /* ---- drive synthesis. argv[3]: probe a single selector once; else pump. ---- */
         if(argc>3){
             int ps=atoi(argv[3]);
@@ -598,24 +605,54 @@ int main(int argc,char**argv){
             printf("--- fire live task callbacks ---\n");
             for(int i=0;i<8;i++){ u32 tr=chan+0x102+i*0x24; u32 ta=rd32(tr+6);
                 if(ta){ u32 p0=g_pcmLen; call_sub(ta,tr,tr); printf("  task[%d] tmAddr=%06x ran %ld insns crashed=%d pcm=%u\n",i,ta,g_icount,g_crashed,g_pcmLen); (void)p0; } }
+            g_seqOn=1;
             printf("\n=== pump: kickoff (force f0 + sel 4) then drain sound callbacks ===\n");
             u32 cbScratch=PARAMS_BASE+0x200;
             u32 before=g_pcmLen;
+            u32 wa=rd32(chan+0xac);
+            if(getenv("GATE")){ /* force the formant-synth gate ($5c3c!=0, $5e4e==1) */
+                for(int t=0;t<8;t++){
+                    g_seqBest=0; g_seqLen=0;
+                    wr16(wa+0x5c3c,1); wr16(wa+0x5e4e,1);
+                    u32 z[4]={0,0,0,0};
+                    /* call formant method vtable+0x40 directly with a4=workarea */
+                    u32 vt=rd32(chan+0xb0), genM=rd32(vt+0x40);
+                    u32 sp=USP_TOP-0x8000; sp-=4; wr32(sp,wa); sp-=4; wr32(sp,DONE_ADDR);
+                    m68k_set_reg(M68K_REG_SR,0); m68k_set_reg(M68K_REG_ISP,SSP_TOP);
+                    m68k_set_reg(M68K_REG_USP,sp); m68k_set_reg(M68K_REG_SP,sp);
+                    m68k_set_reg(M68K_REG_A4,wa); m68k_set_reg(M68K_REG_PC,genM);
+                    g_finished=g_crashed=0;
+                    for(int g=0;g<4000&&!g_finished&&!g_crashed;g++) m68k_execute(50000);
+                    /* capture the freshly-written sample buffer */
+                    u32 nb = g_seqBest>0 ? (u32)g_seqBest : 0;
+                    for(u32 i=0;i<nb && g_pcmLen<sizeof(g_pcm);i++) g_pcm[g_pcmLen++]=rd8(g_seqBestStart+i);
+                    printf("  GATE t%d: formant ran insns=%ld crashed=%d wrote=%dB@%06x pcm=%u\n",
+                           t,g_icount,g_crashed,g_seqBest,g_seqBestStart,g_pcmLen);
+                    (void)z;
+                }
+                if(g_pcmLen>before){ g_pcmBPS=1; write_wav("zarvox_formant.wav"); }
+            }
             wr16(chan+0xf0,1);
             { u32 z[4]={0,0,0,0}; call_component(CODE_BASE,4,z,4,chan); }
             printf("  after kickoff: pcm=%u pending=%d crashed=%d\n",g_pcmLen,g_nPend,g_crashed);
-            int steps=0;
-            while(g_nPend>0 && steps<20000 && !g_crashed){
-                /* pop one pending callBackCmd, replay it through the userRoutine */
-                g_nPend--; int idx=g_nPend;
-                for(int k=0;k<8;k++) wr8(cbScratch+k, g_pendCmd[idx][k]);
+            u32 cb2=rd32(chan+0x70), cbUser=rd32(chan+0x74);
+            printf("  channel callbacks: +0x70=%06x (->vtable+0x70 synth?)  +0x74=%06x (emit)\n",cb2,cbUser);
+            int steps=0, quiet=0;
+            for(int round=0; round<4000 && quiet<80 && !g_crashed; round++){
                 u32 p0=g_pcmLen;
-                call_pascal1(g_sndUserRoutine, cbScratch);
-                steps++;
-                if(steps<=6 || steps%200==0) printf("  cb step %d: pcm=%u pending=%d crashed=%d\n",steps,g_pcmLen,g_nPend,g_crashed);
-                (void)p0;
+                wr16(chan+0xf0,1);
+                if(cb2) call_sub(cb2, chan, chan);   /* timer-driven generate (A1=channel) */
+                /* drain emit callbacks */
+                while(g_nPend>0 && !g_crashed){
+                    g_nPend--; int idx=g_nPend;
+                    for(int k=0;k<8;k++) wr8(cbScratch+k, g_pendCmd[idx][k]);
+                    call_pascal1(cbUser?cbUser:g_sndUserRoutine, cbScratch); steps++;
+                }
+                if(g_pcmLen==p0) quiet++; else quiet=0;
+                if(round<6 || round%400==0) printf("  round %d: pcm=%u cbsteps=%d crashed=%d\n",round,g_pcmLen,steps,g_crashed);
             }
-            printf("  drained %d callbacks\n",steps);
+            printf("  done: pcm=%u callbacks=%d\n",g_pcmLen,steps);
+            printf("  [longest sequential byte-write run: %d bytes @ %06x]\n",g_seqBest,g_seqBestStart);
             printf("  pumped: captured %u PCM bytes (bps=%u rate=%u)\n",g_pcmLen,g_pcmBPS,g_pcmRate);
             if(g_pcmLen>before) write_wav("zarvox_hello.wav");
         }

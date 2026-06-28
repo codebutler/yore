@@ -556,7 +556,11 @@ int main(int argc,char**argv){
         call_component(CODE_BASE, 7, sp4, 4, chan);
         g_trace=0;
         printf("  sizeVar now = %u\n", rd32(sizeVar));
-        printf("  textHandle=%06x  channel+0xf0=%04x  channel+0x5e46flag=%04x\n",th,rd16(chan+0xf0),rd16(chan+0x5e46));
+        printf("  textHandle=%06x  channel+0xf0=%04x\n",th,rd16(chan+0xf0));
+        { u32 wa=rd32(chan+0xac); u32 s=rd32(wa+8); u32 m=rd32(s+0xd8);
+          printf("  workarea=%06x *(wa+8)=%06x beginMethod($d8)=%06x — disasm:\n",wa,s,m);
+          u32 a=m; char buf[160];
+          for(int i=0;i<36;i++){ int k=m68k_disassemble(buf,a,M68K_CPU_TYPE_68040); printf("    %06x: %s\n",a,buf); a+=k; } }
         /* ---- drive synthesis. argv[3]: probe a single selector once; else pump. ---- */
         if(argc>3){
             int ps=atoi(argv[3]);
@@ -572,15 +576,19 @@ int main(int argc,char**argv){
             printf("--- fire live task callbacks ---\n");
             for(int i=0;i<8;i++){ u32 tr=chan+0x102+i*0x24; u32 ta=rd32(tr+6);
                 if(ta){ u32 p0=g_pcmLen; call_sub(ta,tr,tr); printf("  task[%d] tmAddr=%06x ran %ld insns crashed=%d pcm=%u\n",i,ta,g_icount,g_crashed,g_pcmLen); (void)p0; } }
-            printf("\n=== pump: force chan+0xf0 + sel 4 each tick ===\n");
+            int startSel = getenv("START")?atoi(getenv("START")):1;
+            int contSel  = getenv("CONT") ?atoi(getenv("CONT")) :0;
+            printf("\n=== pump: start=sel%d, continue=sel%d ===\n",startSel,contSel);
+            u32 sa[4]={0,0,0,0};
+            call_component(CODE_BASE,(s16)startSel,sa,4,chan);   /* start */
+            printf("  after start: pcm=%u crashed=%d\n",g_pcmLen,g_crashed);
             u32 before=g_pcmLen; int quiet=0;
             for(int tick=0; tick<400 && quiet<30; tick++){
                 u32 p0=g_pcmLen; u32 z[4]={0,0,0,0};
-                wr16(chan+0xf0,1);
-                printf("  [tick %d] f0before-call set; ",tick);
-                call_component(CODE_BASE, 4, z, 4, chan);
-                printf("    f0after=%04x pcm=%u\n",rd16(chan+0xf0),g_pcmLen);
+                call_component(CODE_BASE,(s16)contSel,z,4,chan);
+                if(g_sndUserRoutine) call_sub(g_sndUserRoutine,g_sndChan,g_sndChan);
                 if(g_pcmLen==p0) quiet++; else quiet=0;
+                if(tick<5||tick%100==0) printf("  tick %d: pcm=%u crashed=%d\n",tick,g_pcmLen,g_crashed);
                 if(g_crashed){ printf("  crashed\n"); break; }
             }
             printf("  pumped: captured %u PCM bytes (bps=%u rate=%u)\n",g_pcmLen,g_pcmBPS,g_pcmRate);

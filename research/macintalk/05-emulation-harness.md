@@ -159,6 +159,50 @@ The full text→queue pipeline works: **Set-Voice loads the real Zarvox `ttvd`**
 3. Once the first `bufferCmd` fires, the capture + WAV path is already wired;
    pump the cycle to completion and validate against Zarvox's demo phrase.
 
+## COMPLETE synthesis pipeline map (where audio gets stuck)
+
+The full MacinTalk 3 text→speech pipeline has been reverse-engineered and runs
+under the harness up to the final real-time stage. The chain (all confirmed by
+live trace):
+
+1. **Speak (sel 7)** — `params[1]`=text Handle, `params[2]`=length, **`params[3]`
+   =text data pointer** (the front-end reads text via `params[3]`, not the
+   Handle). Runs ~7000 instructions, returns noErr. (`./harness say "Hi."`)
+2. **Front-end `$1026a0`** (text→phonemes) — stores text start/length/end in the
+   workarea (`$5de8`/`$5dec`/`$5df0`), runs the letter-to-sound rules
+   (a bit-unpacking decompressor at `0x1014ca` that checks chars like `'A'`),
+   queues phoneme records. Returns 0 on success (reached repeatedly).
+3. **`$d8` begin-method `0x102760`** (phonemes→frames) — walks the phoneme records
+   (232 bytes each at `$26(a3)`, indexed by `$5e48`/`$5e4a`), converting them to
+   synthesis frames.
+4. **Frames→PCM formant synthesis** — the actual DSP that fills the output sound
+   buffers. **This is timer-interrupt-driven and never runs in the harness.**
+5. **Emit routine `0x18a0`/`0x192e`** — builds an **extended SoundHeader (extSH,
+   encode 0xFF)** at `channel+0x20` (samplePtr=`$9a`/`$92`, numFrames=`$9e`/`$96`,
+   double-buffered, selected by `$a2`), sends a **`bufferCmd` (cmd 81)** via
+   `SndDoImmediate`, then a `callBackCmd`. **PCM capture from this is wired and
+   working** — but every emitted buffer has `frames=0` because stage 4 never ran.
+
+### The exact blocker
+Audio generation (stage 4) is driven by **Time Manager tasks** the engine installs
+(`InsTime`, 8 tasks at `channel+0x102`) and a Sound Manager callback
+(`SndNewChannel userRoutine=0x11a5e`). In the harness those tasks have
+**`tmAddr == 0`** — the engine arms its real timer callback only inside the
+interrupt-driven "begin playback" path, which is gated on a working Time Manager.
+Driving generation by *forcing* `channel+0xf0` + calling sel 4 makes the emit
+routine fire, but sel 4 *resets* per-chunk state (`$a2=1`) so it re-emits the
+first empty buffer forever instead of advancing the double-buffer. The correct
+fix is to **faithfully emulate the Time Manager** (Ins/Rmv/PrimeTime registering
+real tasks the harness fires periodically) + the Sound Manager buffer-drain
+callback, so the engine's real-time state machine runs stage 4 and fills buffers.
+That is a self-contained but non-trivial subsystem — the documented next step.
+
+### What's proven working (harness `say` mode)
+Open → Set-Voice (real Zarvox `ttvd`, 715K-instruction table build) → Speak
+(7000-instruction text processing) → phoneme/frame stages → emit routine →
+`bufferCmd` capture → WAV writer. Everything except the interrupt-driven formant
+stage that fills the buffers.
+
 ## Implemented Toolbox traps (running total)
 Memory Mgr (NewPtr/NewHandle/+clear/sys variants, Dispose, HLock/HUnlock,
 Get/SetHandleSize, RecoverHandle, BlockMove, ReserveMem, HGetState/HSetState),

@@ -37,8 +37,8 @@
   display: none;
 }
 
-/* Header band (interior page) — bold heading + indented subtitle, installer
-   glyph at right, divider underneath. */
+/* Header band (interior page) — bold heading + subtitle, installer glyph at
+   right, divider underneath. */
 .nsis-header {
   display: flex;
   align-items: center;
@@ -59,7 +59,6 @@
   font-weight: bold;
 }
 .setup-message {
-  padding-left: 14px;
   color: rgb(var(--c-fg) / 0.7);
 }
 .nsis-header-icon {

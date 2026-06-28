@@ -123,7 +123,13 @@
           "path": "js/boot-session.js",
           "title": "boot-session",
           "blurb": "Boot session: the full-screen curtain shown during boot, plus the mobile-resolution warning and the Win2000-style log…",
-          "exports": ["mountBootCurtain", "showLogin", "showLogOffDialog", "runBootSession"]
+          "exports": [
+            "mountBootCurtain",
+            "showLogin",
+            "showLogOffDialog",
+            "runBootSession",
+            "revealDesktop"
+          ]
         },
         {
           "path": "js/bus.js",

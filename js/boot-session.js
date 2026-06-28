@@ -32,8 +32,27 @@ const bootSheets = [
 ];
 
 const MOBILE_WARN_KEY = "cb.boot.mobileWarningDismissed";
+// Set by logOff() right before reloading. On the next boot, runBootSession
+// forces the Log On panel (even though a screen name is already stored) and
+// gates the whole system bring-up on it — so "Log Off" genuinely returns to a
+// pristine, nothing-running login screen rather than a soft re-auth overlay.
+const LOGGED_OUT_KEY = "cb.session.loggedOut";
 
 let bootCurtain = null;
+
+function isLoggedOut() {
+  try {
+    return sessionStorage.getItem(LOGGED_OUT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function clearLoggedOut() {
+  try {
+    sessionStorage.removeItem(LOGGED_OUT_KEY);
+  } catch {}
+}
 
 // Synchronously mount the opaque boot curtain. Called at the very top of
 // the bootstrap so the desktop builds behind it with no flash.
@@ -101,7 +120,32 @@ export function showLogin({ required = true, curtain = null } = {}) {
   if (ownCurtain) logoutChime();
   return new Promise((resolve) => {
     const bodyEl = document.createElement("div");
-    bodyEl.className = "cb-dialog-body";
+    bodyEl.className = "cb-dialog-body boot-login";
+
+    // Branded banner — the period-correct "logon to <OS>" splash. A gradient
+    // strip with the wordmark + tagline, echoing the Win2000 logon panel.
+    const banner = document.createElement("div");
+    banner.className = "boot-login-banner";
+    const logo = document.createElement("div");
+    logo.className = "boot-login-logo";
+    logo.setAttribute("aria-hidden", "true");
+    logo.textContent = "pc";
+    const brand = document.createElement("div");
+    brand.className = "boot-login-brand";
+    const brandName = document.createElement("div");
+    brandName.className = "boot-login-name";
+    brandName.textContent = "Personal Computer";
+    const brandSub = document.createElement("div");
+    brandSub.className = "boot-login-sub";
+    brandSub.textContent = "Built on Web Technology";
+    brand.appendChild(brandName);
+    brand.appendChild(brandSub);
+    banner.appendChild(logo);
+    banner.appendChild(brand);
+    bodyEl.appendChild(banner);
+
+    const form = document.createElement("div");
+    form.className = "boot-login-form";
 
     const fieldId = "boot-login-name-" + Math.random().toString(36).slice(2, 8);
     const label = document.createElement("label");
@@ -112,11 +156,10 @@ export function showLogin({ required = true, curtain = null } = {}) {
     input.id = fieldId;
     input.type = "text";
     input.className = "cb-input-flat boot-field";
-    // Pre-populate: Log Off keeps the current name; first-run boot seeds a
-    // random one. Either way the field is non-empty (so Log On is enabled)
-    // and selected, so the user can accept or type over it.
-    const existing = !required ? current()?.screenName || "" : "";
-    input.value = existing || autogenScreenName();
+    // Pre-populate: an existing screen name (a re-login after Log Off) is kept;
+    // first-run boot seeds a random one. Either way the field is non-empty (so
+    // Log On is enabled) and selected, so the user can accept or type over it.
+    input.value = current()?.screenName || autogenScreenName();
 
     // Re-roll button: cycle through period-correct random screen names so the
     // user can shop for one by clicking instead of typing.
@@ -134,9 +177,9 @@ export function showLogin({ required = true, curtain = null } = {}) {
     fieldRow.appendChild(input);
     fieldRow.appendChild(shuffle);
 
-    label.htmlFor = fieldId;
-    bodyEl.appendChild(label);
-    bodyEl.appendChild(fieldRow);
+    form.appendChild(label);
+    form.appendChild(fieldRow);
+    bodyEl.appendChild(form);
 
     const btns = document.createElement("div");
     btns.className = "cb-actions cb-dialog-buttons";
@@ -257,7 +300,7 @@ export function showLogOffDialog() {
     logoff: {
       label: "Log off",
       desc: "End this session and return to the Log On screen.",
-      run: () => showLogin({ required: false }),
+      run: () => logOff(),
     },
     lock: {
       label: "Lock",
@@ -433,8 +476,11 @@ function showMobileWarning() {
   });
 }
 
-// Boot sequence: mobile warning (if applicable) → first-run login (if no
-// name yet) → lift the curtain to reveal the desktop.
+// Boot sequence: mobile warning (if applicable) → login (first-run, or a
+// forced re-login after Log Off). Resolves once the user is logged in, leaving
+// the boot curtain UP — main.js then brings the system up behind it and calls
+// revealDesktop() to lift it. Gating the system bring-up on this is what makes
+// first boot / post-logout truly start with nothing else running.
 export async function runBootSession() {
   const c = bootCurtain || mountBootCurtain();
   if (isMobile() && !mobileWarningDismissed()) {
@@ -461,9 +507,52 @@ export async function runBootSession() {
       }
     }
   }
-  if (id && !id.screenName) {
+  // Show Log On when there's no name yet (first run) OR when the previous
+  // session logged off (the flag survives the reload in sessionStorage).
+  if (id && (!id.screenName || isLoggedOut())) {
     await showLogin({ required: true, curtain: c });
   }
-  removeCurtain(c);
-  bootCurtain = null;
+  clearLoggedOut();
+}
+
+// Lift the boot curtain to reveal the now-fully-built desktop. Called by
+// main.js after the system is brought up post-login.
+export function revealDesktop() {
+  if (bootCurtain) {
+    removeCurtain(bootCurtain);
+    bootCurtain = null;
+  }
+}
+
+// Log off: end the session and return to the Log On screen with NOTHING
+// running. Two layers of teardown:
+//   1. Quit every running app first, so each gets its onQuit() flush (IDBFS
+//      sync, audio stop, document-draft save) and the registry sweeps its
+//      windows / tray icons / timers / listeners. killApp is forceful — no
+//      unsaved-changes prompt — so logoff can't stall on a dialog (user data
+//      is persisted continuously, not only at quit).
+//   2. A full reload, the honest final teardown — a fresh page has no live
+//      apps, sockets, timers, or RAF loops left at all. The LOGGED_OUT flag
+//      then makes the next boot stop at the Log On panel.
+// The curtain + delay lets onQuit's async flushes (and the chime) run a beat
+// before the reload cuts them.
+async function logOff() {
+  try {
+    sessionStorage.setItem(LOGGED_OUT_KEY, "1");
+  } catch {}
+  makeCurtain();
+  logoutChime();
+  try {
+    const reg = await import("./app-registry.js");
+    for (const proc of reg.listRunningProcesses()) {
+      try {
+        reg.killApp(proc.id);
+      } catch (e) {
+        console.error("logOff: killApp threw", proc.id, e);
+      }
+    }
+  } catch (e) {
+    console.error("logOff: quit-all failed", e);
+  }
+  setTimeout(() => location.reload(), 450);
 }

@@ -525,15 +525,34 @@ export function revealDesktop() {
 }
 
 // Log off: end the session and return to the Log On screen with NOTHING
-// running. A full reload is the honest teardown — a fresh page has no live
-// apps, tray icons, network sockets, timers, or RAF loops — and the
-// LOGGED_OUT flag makes the next boot stop at the Log On panel. The brief
-// curtain + delay lets the logoff chime play before the reload cuts it.
-function logOff() {
+// running. Two layers of teardown:
+//   1. Quit every running app first, so each gets its onQuit() flush (IDBFS
+//      sync, audio stop, document-draft save) and the registry sweeps its
+//      windows / tray icons / timers / listeners. killApp is forceful — no
+//      unsaved-changes prompt — so logoff can't stall on a dialog (user data
+//      is persisted continuously, not only at quit).
+//   2. A full reload, the honest final teardown — a fresh page has no live
+//      apps, sockets, timers, or RAF loops left at all. The LOGGED_OUT flag
+//      then makes the next boot stop at the Log On panel.
+// The curtain + delay lets onQuit's async flushes (and the chime) run a beat
+// before the reload cuts them.
+async function logOff() {
   try {
     sessionStorage.setItem(LOGGED_OUT_KEY, "1");
   } catch {}
   makeCurtain();
   logoutChime();
+  try {
+    const reg = await import("./app-registry.js");
+    for (const proc of reg.listRunningProcesses()) {
+      try {
+        reg.killApp(proc.id);
+      } catch (e) {
+        console.error("logOff: killApp threw", proc.id, e);
+      }
+    }
+  } catch (e) {
+    console.error("logOff: quit-all failed", e);
+  }
   setTimeout(() => location.reload(), 450);
 }

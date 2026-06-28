@@ -11,7 +11,12 @@
 // { write, onData, resize, kill } duplex as openSession() so the terminal
 // renderer is backend-agnostic.
 
-import { loadCoreutils, loadBusybox, makeWorkerBinRunner } from "../../kernel/wasi/coreutils.js";
+import {
+  loadCoreutils,
+  loadBusybox,
+  loadFile,
+  makeWorkerBinRunner,
+} from "../../kernel/wasi/coreutils.js";
 import { createSab, createServicer, raiseSignal } from "../../kernel/wasi/futex.js";
 import { createHostCommands } from "../../host-commands.js";
 import { createModuleWorker } from "../../make-worker.js";
@@ -97,11 +102,11 @@ function loadSh() {
   })());
 }
 
-/** Load coreutils+busybox packages once; used by the spawn callback. */
+/** Load coreutils+busybox+file packages once; used by the spawn callback. */
 let packagesPromise = null;
 
 function loadPackages() {
-  return (packagesPromise ??= Promise.all([loadCoreutils(), loadBusybox()]));
+  return (packagesPromise ??= Promise.all([loadCoreutils(), loadBusybox(), loadFile()]));
 }
 
 /**

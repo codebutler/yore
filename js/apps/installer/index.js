@@ -88,7 +88,6 @@ export function create() {
     apply(".setup-next", cfg.next, "Next ›");
     apply(".setup-update", cfg.update, "Update");
     apply(".setup-keep", cfg.keep, "Keep");
-    apply(".setup-retry", cfg.retry, "Retry");
     apply(".setup-cancel", cfg.cancel, "Cancel");
   }
 
@@ -190,13 +189,19 @@ export function create() {
         $(".setup").classList.add("is-error");
         $(".setup-heading").textContent = "Error";
         $(".setup-message").textContent = `Couldn't install: ${message}`;
+        // Freeze the bar — without a value attribute it stays indeterminate
+        // (the animation keeps sweeping on the error page); pin it to whatever
+        // progress was reached (0 if the download never started).
+        const prog = $(".setup-progress");
+        prog.value = prog.position < 0 ? 0 : prog.value;
         setFooter({
           back: { enabled: false },
           next: { enabled: false },
-          retry: { enabled: true },
           cancel: { enabled: true },
         });
-        return awaitClick({ ".setup-retry": "retry", ".setup-cancel": "cancel" });
+        await awaitClick({ ".setup-cancel": "cancel" });
+        hide();
+        return "cancel";
       },
 
       async confirmUpdate({ title, totalBytes }) {

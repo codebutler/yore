@@ -1,0 +1,384 @@
+/* MacinTalk 3 (68k Component) emulation harness — bring-up / trap logger.
+ *
+ * Loads the MacinTalk 3 synthesizer's component code resource (ttvi 10) into a
+ * Musashi 68000, sets up a minimal Mac runtime (Memory Manager, Resource
+ * Manager, Component Manager instance storage), and calls the component's
+ * standard selectors (Open / Version / ...), logging every Toolbox/OS A-trap so
+ * we can discover the exact runtime surface and the text->PCM seam.
+ *
+ * Trap mechanism: line-A (vector 10) -> TRAP_SENTINEL; an instruction hook
+ * detects PC==TRAP_SENTINEL, reads the offending opcode off the stacked frame,
+ * services the trap, advances the stacked PC past the A-word, and lets the RTE
+ * at TRAP_SENTINEL resume the guest.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include "m68k.h"
+
+typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int32_t s32; typedef int16_t s16;
+
+#define RAM_SIZE      0x01000000u   /* 16 MB */
+#define CODE_BASE     0x00010000u
+#define A5_BASE       0x00080000u
+#define HEAP_BASE     0x00100000u
+#define HEAP_END      0x00E00000u
+#define USP_TOP       0x00EF0000u
+#define SSP_TOP       0x00EFFF00u
+#define PARAMS_BASE   0x00F00000u
+#define TRAP_SENTINEL 0x00FF0000u
+#define DONE_ADDR     0x00FF0010u
+#define CRASH_ADDR    0x00FF0020u
+#define INSTANCE      0x00ABCDE0u   /* fake ComponentInstance value */
+
+static u8 RAM[RAM_SIZE];
+static int g_finished = 0, g_crashed = 0;
+static u32 g_heap = HEAP_BASE;
+static long g_icount = 0;
+
+/* ---- memory access ---- */
+static inline u32 rd8 (u32 a){ return a<RAM_SIZE?RAM[a]:0; }
+static inline u32 rd16(u32 a){ return (rd8(a)<<8)|rd8(a+1); }
+static inline u32 rd32(u32 a){ return (rd16(a)<<16)|rd16(a+2); }
+static inline void wr8 (u32 a,u32 v){ if(a<RAM_SIZE) RAM[a]=v&0xff; }
+static inline void wr16(u32 a,u32 v){ wr8(a,v>>8); wr8(a+1,v); }
+static inline void wr32(u32 a,u32 v){ wr16(a,v>>16); wr16(a+2,v); }
+
+unsigned int m68k_read_memory_8 (unsigned int a){ return rd8(a); }
+unsigned int m68k_read_memory_16(unsigned int a){ return rd16(a); }
+unsigned int m68k_read_memory_32(unsigned int a){ return rd32(a); }
+unsigned int m68k_read_disassembler_16(unsigned int a){ return rd16(a); }
+unsigned int m68k_read_disassembler_32(unsigned int a){ return rd32(a); }
+void m68k_write_memory_8 (unsigned int a,unsigned int v){ wr8(a,v); }
+void m68k_write_memory_16(unsigned int a,unsigned int v){ wr16(a,v); }
+void m68k_write_memory_32(unsigned int a,unsigned int v){ wr32(a,v); }
+
+/* ---- bump allocator + handle table ---- */
+static u32 bump(u32 size){ u32 p=(g_heap+3)&~3u; g_heap=p+((size+3)&~3u); if(g_heap>=HEAP_END){fprintf(stderr,"OUT OF HEAP\n");exit(2);} return p; }
+
+#define MAX_H 4096
+static struct { u32 mp, data, size; } H[MAX_H];
+static int nH=0;
+static u32 new_handle(u32 size){
+    u32 data=bump(size?size:1);
+    u32 mp=bump(4); wr32(mp,data);
+    H[nH].mp=mp; H[nH].data=data; H[nH].size=size; nH++;
+    return mp;
+}
+static int find_h(u32 mp){ for(int i=0;i<nH;i++) if(H[i].mp==mp) return i; return -1; }
+
+/* ---- resource table (MacinTalk 3's own fork) ---- */
+#define MAX_R 64
+static struct { char type[5]; s16 id; char file[128]; u32 handle; } R[MAX_R];
+static int nR=0;
+static void load_manifest(const char*path){
+    FILE*f=fopen(path,"r"); if(!f){perror(path);exit(1);}
+    char line[256];
+    while(fgets(line,sizeof line,f)){
+        char t[64],fn[128]; int id;
+        if(sscanf(line,"%63[^\t]\t%d\t%127s",t,&id,fn)==3){
+            strncpy(R[nR].type,t,4); R[nR].type[4]=0;
+            R[nR].id=(s16)id; strncpy(R[nR].file,fn,127); R[nR].handle=0; nR++;
+        }
+    }
+    fclose(f);
+    printf("[manifest] %d resources\n",nR);
+}
+/* load resource bytes into a handle (cached) */
+static u32 get_res_by_index(int idx){
+    if(idx<0) return 0;
+    if(R[idx].handle) return R[idx].handle;
+    FILE*f=fopen(R[idx].file,"rb"); if(!f){printf("  !! missing %s\n",R[idx].file);return 0;}
+    fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET);
+    u32 h=new_handle((u32)n);
+    u32 data=H[find_h(h)].data;
+    for(long i=0;i<n;i++){ int c=fgetc(f); wr8(data+i,(u32)c); }
+    fclose(f);
+    R[idx].handle=h;
+    return h;
+}
+static int find_res(const char*type,s16 id){
+    for(int i=0;i<nR;i++) if(!strncmp(R[i].type,type,4)&&R[i].id==id) return i;
+    return -1;
+}
+static int find_res_ind(const char*type,int oneBasedIndex){
+    int k=0;
+    for(int i=0;i<nR;i++) if(!strncmp(R[i].type,type,4)){ k++; if(k==oneBasedIndex) return i; }
+    return -1;
+}
+static void typestr(u32 t,char*out){ out[0]=t>>24;out[1]=t>>16;out[2]=t>>8;out[3]=t;out[4]=0; }
+
+/* ---- component instance storage + sound channel ---- */
+static u32 g_storage = 0;
+static u32 g_sndUserRoutine = 0, g_sndChan = 0;
+static u32 g_lastpc = 0, g_crashfrom = 0;
+static u32 g_tmTask[16], g_tmAddr[16]; static int g_nTM=0;
+static u32 g_tmPrimed=0, g_tmCount=0;
+static u32 g_lastCodePC=0, g_trapSitePC=0;
+
+/* ---- trap servicing ---- */
+static u32 g_unhandled[64]; static int g_nu=0;
+static void note_unhandled(u16 op){ for(int i=0;i<g_nu;i++) if(g_unhandled[i]==op) return; if(g_nu<64) g_unhandled[g_nu++]=op; }
+
+/* user-stack helpers (Pascal/stack-based Toolbox traps) */
+static u32 usp(void){ return m68k_get_reg(NULL,M68K_REG_USP); }
+static void set_usp(u32 v){ m68k_set_reg(M68K_REG_USP,v); }
+
+static long g_trapcount=0;
+static void service_trap(u16 op){
+    u32 base = op & 0xF9FF;     /* strip OS-trap flag bits 9,10 */
+    g_trapcount++;
+    if(g_trapcount<400) printf("  [t%ld op=%04x @%06x]\n",g_trapcount,op,g_trapSitePC);
+    switch(base){
+    /* ---- Memory Manager (register-based) ---- */
+    case 0xA122: { /* NewHandle (clear if bit9) */
+        u32 sz=m68k_get_reg(NULL,M68K_REG_D0);
+        u32 h=new_handle(sz);
+        if(op&0x0200){ u32 d=H[find_h(h)].data; for(u32 i=0;i<sz;i++) wr8(d+i,0); }
+        m68k_set_reg(M68K_REG_A0,h); m68k_set_reg(M68K_REG_D0,0);
+        printf("  NewHandle(%u) -> h=%06x\n",sz,h); break; }
+    case 0xA11E: { /* NewPtr (clear if bit9) */
+        u32 sz=m68k_get_reg(NULL,M68K_REG_D0);
+        u32 p=bump(sz?sz:1);
+        if(op&0x0200) for(u32 i=0;i<sz;i++) wr8(p+i,0);
+        m68k_set_reg(M68K_REG_A0,p); m68k_set_reg(M68K_REG_D0,0);
+        printf("  NewPtr(%u) -> p=%06x\n",sz,p); break; }
+    case 0xA023: printf("  DisposeHandle(%06x)\n",m68k_get_reg(NULL,M68K_REG_A0)); m68k_set_reg(M68K_REG_D0,0); break;
+    case 0xA01F: printf("  DisposePtr(%06x)\n",m68k_get_reg(NULL,M68K_REG_A0)); m68k_set_reg(M68K_REG_D0,0); break;
+    case 0xA029: m68k_set_reg(M68K_REG_D0,0); break; /* HLock */
+    case 0xA02A: m68k_set_reg(M68K_REG_D0,0); break; /* HUnlock */
+    case 0xA049: case 0xA04A: m68k_set_reg(M68K_REG_D0,0); break; /* HPurge/HNoPurge */
+    case 0xA024: { /* SetHandleSize */
+        u32 h=m68k_get_reg(NULL,M68K_REG_A0), sz=m68k_get_reg(NULL,M68K_REG_D0); int i=find_h(h);
+        if(i>=0){ u32 nd=bump(sz); u32 od=H[i].data,os=H[i].size; for(u32 k=0;k<(sz<os?sz:os);k++) wr8(nd+k,rd8(od+k)); H[i].data=nd; H[i].size=sz; wr32(h,nd);}
+        m68k_set_reg(M68K_REG_D0,0); printf("  SetHandleSize(%06x,%u)\n",h,sz); break; }
+    case 0xA025: { /* GetHandleSize */
+        u32 h=m68k_get_reg(NULL,M68K_REG_A0); int i=find_h(h);
+        m68k_set_reg(M68K_REG_D0,i>=0?H[i].size:0); break; }
+    case 0xA128: { /* RecoverHandle: A0=ptr -> A0=handle */
+        u32 p=m68k_get_reg(NULL,M68K_REG_A0); u32 h=0; for(int i=0;i<nH;i++) if(H[i].data==p){h=H[i].mp;break;}
+        m68k_set_reg(M68K_REG_A0,h); break; }
+    case 0xA02E: { /* BlockMove: A0=src A1=dst D0=count */
+        u32 s=m68k_get_reg(NULL,M68K_REG_A0),d=m68k_get_reg(NULL,M68K_REG_A1),n=m68k_get_reg(NULL,M68K_REG_D0);
+        for(u32 i=0;i<n;i++) wr8(d+i,rd8(s+i)); m68k_set_reg(M68K_REG_D0,0); break; }
+    case 0xA040: m68k_set_reg(M68K_REG_D0,0); break; /* ReserveMem */
+    case 0xA11D: m68k_set_reg(M68K_REG_D0,HEAP_END-g_heap); break; /* MaxMem-ish */
+    case 0xA162: m68k_set_reg(M68K_REG_D0,HEAP_END-g_heap); break; /* PurgeSpace */
+
+    /* ---- Resource Manager (stack-based, Pascal) ---- */
+    case 0xA9A0: case 0xA99C: { /* GetResource / Get1Resource(theType,theID):Handle */
+        u32 sp=usp(); s16 id=(s16)rd16(sp); u32 type=rd32(sp+2);
+        char ts[5]; typestr(type,ts); int idx=find_res(ts,id);
+        u32 h=get_res_by_index(idx);
+        wr32(sp+6,h); set_usp(sp+6);
+        printf("  %s('%s',%d) -> h=%06x\n",base==0xA9A0?"GetResource":"Get1Resource",ts,id,h); break; }
+    case 0xA81F: case 0xA80E: { /* Get1IndType? / Get1IndResource(theType,index):Handle (GUESS) */
+        u32 sp=usp(); s16 ix=(s16)rd16(sp); u32 type=rd32(sp+2);
+        char ts[5]; typestr(type,ts); int idx=find_res_ind(ts,ix);
+        u32 h=get_res_by_index(idx);
+        wr32(sp+6,h); set_usp(sp+6);
+        printf("  Get1Ind(%04x)('%s',%d) -> h=%06x\n",op,ts,ix,h); break; }
+    case 0xA9A3: { /* ReleaseResource(theHandle) - pop 4 */
+        u32 sp=usp(); set_usp(sp+4); break; }
+    case 0xA992: { /* DetachResource(theHandle) - pop 4 */
+        u32 sp=usp(); set_usp(sp+4); break; }
+    case 0xA99A: m68k_set_reg(M68K_REG_D0,0); break; /* CloseResFile (reg or stack? treat reg) */
+    case 0xA9AF: m68k_set_reg(M68K_REG_D0,0); break; /* ResError -> noErr (reg D0) */
+    case 0xA994: m68k_set_reg(M68K_REG_A0,0); break; /* CurResFile */
+
+    /* ---- Component Manager dispatch (selector in D0) ---- */
+    case 0xA82A: {
+        s16 sel=(s16)m68k_get_reg(NULL,M68K_REG_D0); u32 sp=usp();
+        switch(sel){
+        case 16: /* GetComponentInstanceStorage(self):Handle  [self,result] */
+            wr32(sp+4,g_storage); set_usp(sp+4);
+            printf("  GetComponentInstanceStorage -> %06x\n",g_storage); break;
+        case 17: /* SetComponentInstanceStorage(self, storage)  [storage,self] */
+            g_storage=rd32(sp); set_usp(sp+8);
+            printf("  SetComponentInstanceStorage(storage=%06x)\n",g_storage); break;
+        case 14: /* [self] -> long */ wr32(sp+4,0); set_usp(sp+4); break;
+        case 21: /* [self] -> word */ wr16(sp+4,0); set_usp(sp+4); break;
+        case 24: /* [word] -> word */ wr16(sp+2,0); set_usp(sp+2); break;
+        case 13: /* [long,long] -> void */ set_usp(sp+8); break;
+        default: printf("  _ComponentDispatch sel=%d (UNMODELED) @site=%06x\n",sel,g_trapSitePC); break;
+        }
+        m68k_set_reg(M68K_REG_D0,0); break; }
+
+    /* ---- Gestalt (register: D0=selector in, A0=response out, D0=err) ---- */
+    case 0xA1AD: {
+        u32 sel=m68k_get_reg(NULL,M68K_REG_D0); char ts[5]; typestr(sel,ts);
+        u32 resp=0;
+        if(sel==0x70726f63) resp=5;       /* 'proc' -> gestalt68040 (engine needs >=68030) */
+        else if(sel==0x66707520) resp=0;  /* 'fpu ' -> none */
+        m68k_set_reg(M68K_REG_A0,resp); m68k_set_reg(M68K_REG_D0,0);
+        printf("  Gestalt('%s') -> %u\n",ts,resp); break; }
+
+    /* ---- Sound Manager (stack-based) — the PCM seam ---- */
+    case 0xA807: { /* SndNewChannel(VAR chan, synth, init, userRoutine):OSErr [result word at top after 14 arg bytes] */
+        u32 sp=usp();
+        u32 userRoutine=rd32(sp);        /* last pushed */
+        u32 initL=rd32(sp+4);
+        u16 synth=rd16(sp+8);
+        u32 chanVar=rd32(sp+10);         /* &chan (pea) */
+        u32 chan=new_handle(0x100); chan=H[find_h(chan)].data; /* a SndChannel block */
+        wr32(chanVar,chan);
+        g_sndUserRoutine=userRoutine; g_sndChan=chan;
+        wr16(sp+14,0); set_usp(sp+14);   /* OSErr=noErr */
+        printf("  SndNewChannel(synth=%d, init=%08x, userRoutine=%06x) -> chan=%06x\n",synth,initL,userRoutine,chan);
+        break; }
+    case 0xA801: { /* SndDisposeChannel(chan, quietNow):OSErr [chan(4),quiet(2)] */
+        u32 sp=usp(); wr16(sp+6,0); set_usp(sp+6); printf("  SndDisposeChannel\n"); break; }
+    case 0xA803: case 0xA804: { /* SndDoCommand/Immediate(chan, VAR cmd, noWait):OSErr */
+        u32 sp=usp(); u16 noWait=rd16(sp); u32 cmdPtr=rd32(sp+2); u32 chan=rd32(sp+6);
+        u16 cmd=rd16(cmdPtr); u16 p1=rd16(cmdPtr+2); u32 p2=rd32(cmdPtr+4);
+        printf("  Snd%s cmd=%u p1=%u p2=%08x %s\n", base==0xA803?"DoCommand":"DoImmediate",
+               cmd,p1,p2, cmd==80?"(bufferCmd!)":cmd==81?"(soundCmd!)":cmd==60?"(waveTableCmd)":"");
+        (void)noWait;(void)chan;
+        wr16(sp+12,0); set_usp(sp+12); break; }
+    case 0xA800: { /* SoundDispatch — newer dispatch, selector in high word of D0 */
+        printf("  SoundDispatch (D0=%08x)\n",m68k_get_reg(NULL,M68K_REG_D0));
+        m68k_set_reg(M68K_REG_D0,0); break; }
+
+    /* ---- Time Manager (register: A0 = &TMTask; tmAddr at A0+6) ---- */
+    case 0xA058: case 0xA458: { /* InsTime / InsXTime */
+        u32 t=m68k_get_reg(NULL,M68K_REG_A0);
+        if(g_nTM<16){ g_tmTask[g_nTM]=t; g_tmAddr[g_nTM]=rd32(t+6); g_nTM++; }
+        m68k_set_reg(M68K_REG_D0,0); break; }
+    case 0xA059: m68k_set_reg(M68K_REG_D0,0); break; /* RmvTime */
+    case 0xA05A: { /* PrimeTime: A0=&TMTask, D0=count */
+        u32 t=m68k_get_reg(NULL,M68K_REG_A0), cnt=m68k_get_reg(NULL,M68K_REG_D0);
+        g_tmPrimed=t; g_tmCount=cnt; m68k_set_reg(M68K_REG_D0,0); break; }
+
+    /* ---- SysEnvirons (register: A0=&SysEnvRec, D0=versionReq in / err out) ---- */
+    case 0xA090: { u32 rec=m68k_get_reg(NULL,M68K_REG_A0);
+        wr16(rec+0,2);        /* environsVersion */
+        wr16(rec+2,0);        /* machineType (unknown ok) */
+        wr16(rec+4,0x0710);   /* systemVersion = 7.1 */
+        wr16(rec+6,5);        /* processor = cpu68040 */
+        wr8 (rec+8,0);        /* hasFPU */
+        wr8 (rec+9,1);        /* hasColorQD */
+        wr16(rec+10,5);       /* keyBoardType */
+        wr16(rec+12,0); wr16(rec+14,0); wr16(rec+16,-1);
+        m68k_set_reg(M68K_REG_D0,0); printf("  SysEnvirons -> sysVer=0x710 proc=68040\n"); break; }
+    case 0xA146: case 0xA346: case 0xA746: m68k_set_reg(M68K_REG_A0,0x00100); break; /* Get*TrapAddress */
+    case 0xABFF: case 0xA9FF: printf("  [Debugger/DebugStr]\n"); break;
+    case 0xA9C8: break; /* SysBeep */
+
+    default:
+        note_unhandled(op);
+        printf("  !! UNHANDLED trap %04x (base %04x) — returning noErr\n",op,base);
+        m68k_set_reg(M68K_REG_D0,0);
+        break;
+    }
+}
+
+/* ---- instruction hook: trap dispatch + completion/crash detection ---- */
+static int g_trace = 0;
+void instr_hook(unsigned int pc){
+    g_icount++;
+    if(pc==TRAP_SENTINEL){
+        u32 sp=m68k_get_reg(NULL,M68K_REG_SP);      /* supervisor A7 */
+        static int dbg=0;
+        if(dbg<3){ printf("  [TRAP@sentinel] sp=%06x isp=%06x usp=%06x | sr=%04x pc=%06x op@pc=%04x op@pc-2=%04x\n",
+            sp, m68k_get_reg(NULL,M68K_REG_ISP), m68k_get_reg(NULL,M68K_REG_USP),
+            rd16(sp), rd32(sp+2), rd16(rd32(sp+2)), rd16(rd32(sp+2)-2)); dbg++; }
+        u32 stackedPC=rd32(sp+2);                    /* frame: SR(2),PC(4) */
+        u16 op=rd16(stackedPC);
+        g_trapSitePC=stackedPC;
+        wr32(sp+2, stackedPC+2);                      /* resume past the A-word */
+        service_trap(op);
+        return;
+    }
+    if(pc==DONE_ADDR){ g_finished=1; m68k_end_timeslice(); return; }
+    if(pc==CRASH_ADDR){ g_crashed=1; g_crashfrom=g_lastpc; m68k_end_timeslice(); return; }
+    g_lastpc=pc;
+    if(pc>=CODE_BASE && pc<CODE_BASE+0x2600) g_lastCodePC=pc;
+    { static int done=0; u32 a6=m68k_get_reg(NULL,M68K_REG_A6);
+      if(!done && a6!=0 && (a6<0x100000 || a6>0xEF0000)){ done=1;
+        printf("  [A6 CORRUPT a6=%08x at pc=%06x i=%ld] last good code near here:\n",a6,pc,g_icount);
+        u32 a=pc-0x14; char buf[160];
+        for(int i=0;i<12;i++){ int k=m68k_disassemble(buf,a,M68K_CPU_TYPE_68040);
+          printf("    %06x: %s%s\n",a,buf,a==pc?"  <==":""); a+=k; } } }
+    if(g_trace && g_icount<200){
+        char buf[128]; m68k_disassemble(buf,pc,M68K_CPU_TYPE_68020);
+        printf("    %06x: %s\n",pc,buf);
+    }
+}
+
+/* ---- set up and call a component selector ---- */
+static u32 push32(u32 sp,u32 v){ sp-=4; wr32(sp,v); return sp; }
+static u32 push16(u32 sp,u32 v){ sp-=2; wr16(sp,v); return sp; }
+
+static s32 call_component(u32 entry, s16 what, u32*params, int nparams, u32 storage){
+    /* Build ComponentParameters at PARAMS_BASE: flags(1),paramSize(1),what(2),params[] */
+    wr8(PARAMS_BASE,0);
+    wr8(PARAMS_BASE+1,(u8)(nparams*4));
+    wr16(PARAMS_BASE+2,(u16)what);
+    for(int i=0;i<nparams;i++) wr32(PARAMS_BASE+4+i*4, params[i]);
+
+    u32 sp=USP_TOP;
+    sp=push32(sp,PARAMS_BASE);   /* arg2: ComponentParameters* -> [a6+12] */
+    sp=push32(sp,storage);       /* arg1: storage/self        -> [a6+8]  */
+    sp=push32(sp,DONE_ADDR);     /* return address */
+    m68k_set_reg(M68K_REG_SR,0x0000); /* ensure user mode */
+    m68k_set_reg(M68K_REG_ISP,SSP_TOP);/* supervisor stack for exception frames */
+    set_usp(sp);
+    m68k_set_reg(M68K_REG_SP,sp);     /* user mode A7 = USP */
+    m68k_set_reg(M68K_REG_PC,entry);
+    m68k_set_reg(M68K_REG_D0,0);
+
+    g_finished=g_crashed=0; g_icount=0;
+    for(int guard=0; guard<20000 && !g_finished && !g_crashed; guard++)
+        m68k_execute(100000);
+    s32 result=(s32)m68k_get_reg(NULL,M68K_REG_D0);
+    printf("[call what=%d] finished=%d crashed=%d insns=%ld result=%d (0x%x) crashfrom=%06x lastCodePC=%06x\n",what,g_finished,g_crashed,g_icount,result,(u32)result,g_crashfrom,g_lastCodePC);
+    return result;
+}
+
+int main(int argc,char**argv){
+    /* low memory + vectors */
+    memset(RAM,0,RAM_SIZE);
+    wr32(0x00, SSP_TOP);          /* initial SSP */
+    wr32(0x04, CODE_BASE);        /* initial PC (unused; we set manually) */
+    for(int v=2; v<256; v++) wr32(v*4, CRASH_ADDR);   /* default: crash sentinel */
+    wr32(10*4, TRAP_SENTINEL);    /* line-A emulator */
+    wr16(TRAP_SENTINEL, 0x4E73);  /* RTE */
+    wr16(DONE_ADDR, 0x4E71);      /* NOP (detected by hook) */
+    wr16(CRASH_ADDR,0x4E71);
+
+    load_manifest("res/manifest_mt3.txt");
+
+    /* load component code (ttvi 10) at CODE_BASE */
+    int ci=find_res("ttvi",10);
+    FILE*f=fopen(R[ci].file,"rb"); if(!f){perror("code");return 1;}
+    fseek(f,0,SEEK_END); long clen=ftell(f); fseek(f,0,SEEK_SET);
+    for(long i=0;i<clen;i++) wr8(CODE_BASE+i,(u32)fgetc(f)); fclose(f);
+    printf("[code] ttvi 10 loaded at %06x (%ld bytes)\n",CODE_BASE,clen);
+
+    m68k_init();
+    m68k_set_cpu_type(M68K_CPU_TYPE_68040);
+    m68k_set_instr_hook_callback(instr_hook);
+    m68k_pulse_reset();
+    /* user mode, our stacks */
+    m68k_set_reg(M68K_REG_ISP,SSP_TOP);
+    m68k_set_reg(M68K_REG_SR,0x0000);   /* user mode, ints enabled */
+    m68k_set_reg(M68K_REG_USP,USP_TOP);
+    m68k_set_reg(M68K_REG_A5,A5_BASE);
+
+    /* Allocate component globals storage up front and register it, so calls
+     * after open can GetComponentInstanceStorage. */
+    g_storage = 0;  /* component sets it during Open */
+
+    printf("\n=== CALL: Version (what=-4) ===\n");
+    call_component(CODE_BASE, -4, NULL, 0, INSTANCE);
+
+    printf("\n=== CALL: Open (what=-1) ===\n");
+    u32 p[1]={INSTANCE};
+    call_component(CODE_BASE, -1, p, 1, INSTANCE);
+
+    printf("\nUnhandled traps seen: ");
+    for(int i=0;i<g_nu;i++) printf("%04x ",g_unhandled[i]);
+    printf("\n");
+    return 0;
+}

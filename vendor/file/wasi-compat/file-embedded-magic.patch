@@ -1,0 +1,30 @@
+--- a/src/file.c
++++ b/src/file.c
+@@ -495,6 +495,27 @@
+ 		file_warn("Can't create magic");
+ 		return NULL;
+ 	}
++	/* WASI embedded-magic build (pc terminal): with no explicit -m magicfile,
++	 * load the compiled magic database baked into the binary via .incbin
++	 * (file_magic_blob.S) instead of reading it from the filesystem — the
++	 * guest has no /usr/share/misc/magic and reading 8.5MB over the VFS futex
++	 * bridge on every invocation would be slow. An explicit -m still reads a
++	 * file. See vendor/file/SOURCE.md. */
++#ifdef WASI_EMBEDDED_MAGIC
++	extern const unsigned char file_magic_mgc[];
++	extern const unsigned int file_magic_mgc_len;
++	if (magicfile == NULL) {
++		void *bufs[1];
++		size_t sizes[1];
++		bufs[0] = (void *)(uintptr_t)file_magic_mgc;
++		sizes[0] = (size_t)file_magic_mgc_len;
++		if (magic_load_buffers(magic, bufs, sizes, 1) == -1) {
++			file_warn("%s", magic_error(magic));
++			magic_close(magic);
++			return NULL;
++		}
++	} else
++#endif
+ 	if (magic_load(magic, magicfile) == -1) {
+ 		file_warn("%s", magic_error(magic));
+ 		magic_close(magic);

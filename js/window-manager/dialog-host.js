@@ -69,6 +69,7 @@ async function genieSheetIn(win, targetFn, winFn, duration) {
     snapshot,
     rect: winFn,
     duration,
+    neck: "top", // parent sits above the sheet — pour up into it, don't fold
     onFinish: () => revealSheet(win),
   });
 }
@@ -85,7 +86,7 @@ async function genieSheetOut(win, targetFn, winFn, duration, done) {
     const snapshot = await captureWindow(win, { rect: winFn() });
     if (snapshot) {
       win.style.visibility = "hidden";
-      await runGenie(win, targetFn, "minimize", { snapshot, rect: winFn, duration });
+      await runGenie(win, targetFn, "minimize", { snapshot, rect: winFn, duration, neck: "top" });
     }
   } finally {
     done();

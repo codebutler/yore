@@ -1,0 +1,86 @@
+/* Tip of the Day. Banner with a big lightbulb on the left, a bold
+   "Did You Know…" heading + the tip text on the right, and a footer
+   row with the Show-on-StartUp checkbox and the Next/Close buttons.
+   Colors come from the shared theme tokens so dark mode flips for free. */
+
+.tips-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.tips-main {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.tips-banner {
+  flex: 0 0 96px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 16px 0;
+  background: rgb(var(--c-accent) / 0.1);
+  border-right: 1px solid rgb(var(--c-fg) / 0.15);
+}
+
+.tips-bulb {
+  width: 44px;
+  height: 44px;
+  background: rgb(var(--c-accent) / 0.95);
+}
+
+.tips-content {
+  flex: 1 1 auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tips-heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: bold;
+}
+
+.tips-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: rgb(var(--c-fg) / 0.8);
+}
+
+.tips-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid rgb(var(--c-fg) / 0.15);
+}
+
+.tips-startup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: var(--cursor-pointer);
+  user-select: none;
+}
+
+.tips-startup input {
+  cursor: var(--cursor-pointer);
+}
+
+.tips-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.tips-btn {
+  min-width: 84px;
+}

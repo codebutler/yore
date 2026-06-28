@@ -161,6 +161,7 @@ import { manifest as tuxracerManifest } from "./apps/tuxracer/manifest.js";
 import { manifest as wasm4Manifest } from "./apps/wasm4/manifest.js";
 import { manifest as machinesManifest } from "./apps/machines/manifest.js";
 import { manifest as helpManifest } from "./apps/help/manifest.js";
+import { manifest as tipsManifest } from "./apps/tips/manifest.js";
 
 // ── Games (wallpaper twin + windowed twin live in the same dir) ──────
 import {
@@ -221,6 +222,7 @@ export const APPS = {
   calc: calcManifest,
   installer: installerManifest,
   help: helpManifest,
+  tips: tipsManifest,
   atlas: atlasManifest,
   omnia: omniaManifest,
   stickies: stickiesManifest,

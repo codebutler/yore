@@ -33,7 +33,7 @@ const SHARED_SEED_VERSION = 1;
 const SHARED_SEED_VERSION_KEY = "cb.shared-seed-version";
 const SITE_SEED_VERSION = 3;
 const SITE_SEED_VERSION_KEY = "cb.site-seed-version";
-const STARTUP_SEED_VERSION = 4;
+const STARTUP_SEED_VERSION = 5;
 const STARTUP_SEED_VERSION_KEY = "cb.startup-seed-version";
 const STICKIES_SEED_VERSION = 3;
 const STICKIES_SEED_VERSION_KEY = "cb.stickies-seed-version";
@@ -109,7 +109,10 @@ const QUICKLAUNCH_PINS = [
 // URL-scheme target lets the app distinguish a boot-time launch from
 // a normal user-driven launch (so it can self-quit when there are no
 // stickies to display, instead of sitting idle in the process list).
-const STARTUP_ITEMS = [{ name: "Stickies", target: "stickies:startup", icon: "px-sticker" }];
+const STARTUP_ITEMS = [
+  { name: "Stickies", target: "stickies:startup", icon: "px-sticker" },
+  { name: "Tips", target: "tips:startup", icon: "px-lightbulb" },
+];
 
 async function wipeFolder(folder) {
   const existing = await list(folder);

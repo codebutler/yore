@@ -2,8 +2,9 @@
 
 **Status (2026-06-27):** A from-scratch Musashi-based 68k harness loads the
 **real MacinTalk 3 SoftVoice component** and executes it. `Version` + `Open` complete
-cleanly; **Speak (selector 7) is identified and driven** to the synthesis-worker
-call. **`Open` completes cleanly** (`finished=1, result=noErr`): it loads all
+cleanly; the full pipeline runs: **Set-Voice loads the real Zarvox voice** and **Speak
+queues the utterance**. The remaining gap is triggering the timer/callback-driven
+audio-chunk emission (see "Audio output" below). **`Open` completes cleanly** (`finished=1, result=noErr`): it loads all
 synthesis tables, creates a Sound Manager channel with the audio callback, and
 schedules the Time Manager tasks — full engine init under emulation. (The late
 init fault was a harness bug: the `SysEnvirons` stub wrote an 18-byte record into
@@ -126,6 +127,37 @@ channel is created / a voice is loaded. Speak can't run until that exists.
    collect PCM as the timer-driven synthesis runs.
 4. WAV + validate against Zarvox's embedded *"That looks like a peaceful planet."*
 5. Port to **wasm**; wrap as a Butler voice engine.
+
+## Audio output — the final mechanism (the remaining gap)
+
+The full text→queue pipeline works: **Set-Voice loads the real Zarvox `ttvd`**
+(715K instructions building the voice's synthesis tables), and **Speak** sets the
+"speaking" flag (`ori.w #$20,(channel+0x5e46)`) and calls the synthesis front-end
+`$1026a0` (queues the utterance). What's left is driving the **chunk-emit cycle**:
+
+- The audio-output routine (ttvi 10, around 0x192e–0x19e0) calls **`PrimeTime`**
+  (arms the 8 Time Manager tasks) and builds a **`bufferCmd` (cmd 81)** with the
+  SoundHeader at `channel+0x20`, sending it via **`SndDoImmediate`**, then a
+  `callBackCmd`. So PCM comes out as Sound Manager `bufferCmd`s, one chunk per
+  timer tick, and the cycle re-arms itself.
+- This routine is **never reached** in the harness yet: Speak queues but doesn't
+  kick off the first chunk, and the installed Time Manager tasks have
+  **`tmAddr == 0`** when sampled (the engine sets the callback elsewhere / only
+  while actively speaking). The harness has the scaffolding ready — `call_sub`
+  (run a bare 68k subroutine), a 400-tick pump firing the time tasks + the sound
+  `userRoutine` (0x11a5e), `bufferCmd` SoundHeader capture, and an 8-bit WAV
+  writer (`./harness say "Hello."` → `zarvox_hello.wav`) — but captures 0 bytes
+  because the generation cycle isn't triggered.
+
+### To finish (next session)
+1. Find what kicks off the **first chunk emit** (the `PrimeTime`+`bufferCmd`
+   routine): trace `$1026a0` (Speak's front-end) and the routine's callers; the
+   trigger is likely a "begin synthesis" step between queue and emit, or the
+   Sound Manager buffer-drain callback re-entering the engine.
+2. Resolve the **`tmAddr==0`** puzzle — where the engine stores the live timer
+   callback (or whether generation is purely callback-driven off the sound channel).
+3. Once the first `bufferCmd` fires, the capture + WAV path is already wired;
+   pump the cycle to completion and validate against Zarvox's demo phrase.
 
 ## Implemented Toolbox traps (running total)
 Memory Mgr (NewPtr/NewHandle/+clear/sys variants, Dispose, HLock/HUnlock,

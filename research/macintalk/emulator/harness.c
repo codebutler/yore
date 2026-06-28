@@ -137,6 +137,16 @@ static u32 usp(void){ return m68k_get_reg(NULL,M68K_REG_USP); }
 static void set_usp(u32 v){ m68k_set_reg(M68K_REG_USP,v); }
 
 static long g_trapcount=0; static int g_curSel=-99;
+/* ---- captured PCM ---- */
+static u8 g_pcm[8*1024*1024]; static u32 g_pcmLen=0; static u32 g_pcmRate=22254;
+static void capture_sound_header(u32 hdr){
+    u32 samplePtr=rd32(hdr); u32 length=rd32(hdr+4); u32 rate=rd32(hdr+8);
+    u8 encode=rd8(hdr+20);
+    u32 src = samplePtr? samplePtr : hdr+22;   /* inline samples at +22 if samplePtr==0 */
+    if(rate) g_pcmRate = rate>>16;             /* Fixed -> Hz */
+    printf("    [bufferCmd SoundHeader] length=%u rate=%u encode=%u -> capturing\n",length,g_pcmRate,encode);
+    for(u32 i=0;i<length && g_pcmLen<sizeof(g_pcm);i++) g_pcm[g_pcmLen++]=rd8(src+i);
+}
 static void service_trap(u16 op){
     u32 base = op & 0xF9FF;     /* strip OS-trap flag bits 9,10 */
     g_trapcount++;
@@ -250,6 +260,9 @@ static void service_trap(u16 op){
         u16 cmd=rd16(cmdPtr); u16 p1=rd16(cmdPtr+2); u32 p2=rd32(cmdPtr+4);
         printf("  Snd%s cmd=%u p1=%u p2=%08x %s [sel %d]\n", base==0xA803?"DoCommand":"DoImmediate",
                cmd,p1,p2, cmd==80?"(bufferCmd!)":cmd==81?"(soundCmd!)":cmd==60?"(waveTableCmd)":"",g_curSel);
+        if((cmd==80||cmd==81) && p2){ /* SoundHeader at p2: samplePtr,length,sampleRate,... */
+            capture_sound_header(p2);
+        }
         (void)noWait;(void)chan;
         wr16(sp+12,0); set_usp(sp+12); break; }
     case 0xA800: { /* SoundDispatch(selector in D0). Voice-file resolve = 0x0614000c */
@@ -381,6 +394,35 @@ static s32 call_component(u32 entry, s16 what, u32*params, int nparams, u32 stor
     return result;
 }
 
+/* run a bare 68k subroutine (e.g. a Time Manager task or sound callback) */
+static void call_sub(u32 addr, u32 a0, u32 a1){
+    if(!addr) return;
+    u32 sp=USP_TOP-0x4000;
+    sp-=4; wr32(sp,DONE_ADDR);
+    m68k_set_reg(M68K_REG_SR,0x0000);
+    m68k_set_reg(M68K_REG_ISP,SSP_TOP);
+    m68k_set_reg(M68K_REG_USP,sp);
+    m68k_set_reg(M68K_REG_SP,sp);
+    m68k_set_reg(M68K_REG_A0,a0);
+    m68k_set_reg(M68K_REG_A1,a1);
+    m68k_set_reg(M68K_REG_PC,addr);
+    g_finished=g_crashed=0;
+    for(int g=0; g<4000 && !g_finished && !g_crashed; g++) m68k_execute(50000);
+}
+static void write_wav(const char*path){
+    u32 n=g_pcmLen; FILE*f=fopen(path,"wb"); if(!f){perror(path);return;}
+    u32 byteRate=g_pcmRate, dataLen=n;
+    u32 riff=36+dataLen;
+    fwrite("RIFF",1,4,f); fwrite(&riff,4,1,f); fwrite("WAVE",1,4,f);
+    fwrite("fmt ",1,4,f); u32 sixteen=16; fwrite(&sixteen,4,1,f);
+    u16 pcm=1,ch=1,bits=8; u32 sr=g_pcmRate; u16 ba=1;
+    fwrite(&pcm,2,1,f); fwrite(&ch,2,1,f); fwrite(&sr,4,1,f);
+    fwrite(&byteRate,4,1,f); fwrite(&ba,2,1,f); fwrite(&bits,2,1,f);
+    fwrite("data",1,4,f); fwrite(&dataLen,4,1,f);
+    fwrite(g_pcm,1,n,f); fclose(f);
+    printf("[wav] wrote %s: %u samples @ %u Hz, 8-bit mono\n",path,n,g_pcmRate);
+}
+
 int main(int argc,char**argv){
     /* low memory + vectors */
     memset(RAM,0,RAM_SIZE);
@@ -481,9 +523,27 @@ int main(int argc,char**argv){
         for(u32 i=0;i<n;i++) wr8(td+i,(u8)txt[i]); wr8(td+n,0);
         u32 sizeVar=bump(4);
         printf("\n=== CALL: Speak(sel 7) text=\"%s\" ===\n",txt);
+        u32 vt=rd32(chan+0xb0), speakM=rd32(vt+0xac);
+        printf("  channel=%06x vtable=%06x speakMethod=%06x — disasm:\n",chan,vt,speakM);
+        { u32 a=speakM; char buf[160];
+          for(int i=0;i<24;i++){ int k=m68k_disassemble(buf,a,M68K_CPU_TYPE_68040); printf("    %06x: %s\n",a,buf); a+=k; } }
         u32 sp4[4]={sizeVar, th, n, 1};
         call_component(CODE_BASE, 7, sp4, 4, chan);
         printf("  sizeVar now = %u\n", rd32(sizeVar));
+        /* ---- pump the Time Manager tasks + sound callback to drive synthesis ---- */
+        printf("\n=== pump: %d time tasks, sound userRoutine=%06x ===\n",g_nTM,g_sndUserRoutine);
+        for(int i=0;i<g_nTM;i++) printf("  task[%d] rec=%06x tmAddr=%06x\n",i,g_tmTask[i],g_tmAddr[i]);
+        u32 before=g_pcmLen;
+        for(int tick=0; tick<400; tick++){
+            for(int i=0;i<g_nTM;i++){ call_sub(g_tmAddr[i], g_tmTask[i], g_tmTask[i]);
+                if(tick==0) printf("  fire task[%d]: insns=%ld crashed=%d\n",i,g_icount,g_crashed); }
+            if(g_sndUserRoutine){ call_sub(g_sndUserRoutine, g_sndChan, g_sndChan);
+                if(tick==0) printf("  fire userRoutine: insns=%ld crashed=%d\n",g_icount,g_crashed); }
+            if(tick%50==0) printf("  tick %d: pcm=%u\n",tick,g_pcmLen);
+        }
+        printf("  pumped: captured %u PCM bytes (was %u)\n",g_pcmLen,before);
+        if(g_pcmLen>before) write_wav("zarvox_hello.wav");
+        else printf("  (no PCM captured — synthesis trigger still elsewhere)\n");
     } else if(argc>1 && !strcmp(argv[1],"speak")){
         const char*txt = argc>2 ? argv[2] : "Hello.";
         u32 n=(u32)strlen(txt);

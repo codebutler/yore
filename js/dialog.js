@@ -222,6 +222,14 @@ export function confirmDialog(message, opts = {}) {
 // `extraButtons` adds buttons between Cancel and OK; each `{ label, value }`
 // resolves the dialog with its value (e.g. the script-permission prompt's
 // three-way Always / Once / Never).
+//
+// `parent` defaults to a CENTERED MODAL (null), NOT the active window. A
+// custom dialog is usually a system-level surface (picker, Open With, form)
+// that isn't "about" whatever window happens to be focused — silently
+// sheeting it onto a random active window is a footgun. Callers that DO want
+// a sheet attached to a specific window opt in explicitly with
+// `parent: someWin`. (alert/confirm/prompt keep the activeWindow() default —
+// a yes/no prompt usually IS about the active window.)
 /**
  * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any,
  *           extraButtons?: { label: string, value: any }[],
@@ -234,7 +242,7 @@ export function customDialog({
   okLabel,
   cancelLabel,
   extraButtons,
-  parent,
+  parent = null,
   cancel,
   styles,
   windowClass,

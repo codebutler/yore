@@ -4,16 +4,19 @@
 # Each year is a separate channel disc package (atlas-1992 / atlas-2000 /
 # atlas-2006). This job, per year:
 #   1. fetch + convert the legacy Census TIGER/Line data (per-county RT/F5x
-#      format) with GDAL's OGR "TIGER" driver, classify roads by CFCC, simplify
-#      and shard (scripts/atlas/build-tiger-edition.mjs --states all),
-#   2. pack data/atlas/_dist/atlas-<year>.iso,
+#      format) with GDAL's OGR "TIGER" driver, classify roads by CFCC, and tile
+#      them into a streaming roads.pmtiles vector-tile archive with tippecanoe
+#      (scripts/atlas/build-tiger-edition.mjs --states all),
+#   2. pack data/atlas/_dist/atlas-<year>.iso (the PMTiles archive + a
+#      format:"pmtiles" meta.json — the app range-reads tiles per viewport),
 #   3. upload it to R2 at packages/atlas-<year>/<version>.iso, and
 #   4. publish the channel pointer packages/atlas-<year>/latest.json — so the
 #      app resolves the live version/digest at runtime (no commit-back, #297).
 #
 # Heavy: "--states all" downloads ~3,200 county archives per year, so this is a
-# manual, long-running job (not on push). Tier-1 roads only (CFCC A1–A3); the
-# all-streets tier (A4, --streets) is a separate future package.
+# manual, long-running job (not on push). EVERY road class (CFCC A1–A4 + other)
+# is kept — tippecanoe's per-feature minzoom is the level-of-detail lever
+# (interstates nationwide, local streets only once you zoom into a city).
 #
 # Required repo secrets: CLOUDFLARE_API_TOKEN (R2 read/write), CLOUDFLARE_ACCOUNT_ID.
 
@@ -82,9 +85,9 @@ jobs:
       - run: bun install --frozen-lockfile
         if: steps.gate.outputs.run == 'yes'
 
-      - name: Install GDAL + xorriso (legacy TIGER → GeoJSON, ISO builder)
+      - name: Install GDAL + tippecanoe + xorriso (TIGER → GeoJSON → PMTiles → ISO)
         if: steps.gate.outputs.run == 'yes'
-        run: sudo apt-get update && sudo apt-get install -y gdal-bin xorriso unzip
+        run: sudo apt-get update && sudo apt-get install -y gdal-bin tippecanoe xorriso unzip
 
       - name: Resolve channel version
         if: steps.gate.outputs.run == 'yes'

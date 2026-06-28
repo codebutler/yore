@@ -123,6 +123,12 @@ export async function openShSession(_opts = {}) {
   let winCols = _opts.winsize?.cols ?? 80;
   let winRows = _opts.winsize?.rows ?? 24;
 
+  // ash's last-known working directory, carried by the cb_spawn bridge (#143)
+  // on every external command. Tab completion resolves relative paths against
+  // it (see `complete` below). Seeded with the launch cwd; refreshed whenever a
+  // spawn op reports ash's live cwd.
+  let lastCwd = _opts.cwd || "/Home";
+
   // Load applet packages, sh.wasm, and the line parser (readline's PS2
   // completeness check) in parallel — all cached after first launch.
   const [packages, shModule] = await Promise.all([loadPackages(), loadSh(), initParser()]);
@@ -539,6 +545,7 @@ export async function openShSession(_opts = {}) {
     // bridge so `cd` propagates to spawned externals (relative paths, bare `ls`).
     async function spawnApplet(argv, cwd) {
       const pwd = cwd || DEFAULT_CWD;
+      if (cwd) lastCwd = cwd;
       // Full-screen TUIs (vi) need the tty in RAW mode — byte-for-byte keystrokes
       // (arrows, ESC, `:`) straight to the program, no echo/line-cooking. Restore
       // cooked mode on exit so the prompt + line editing come back. The window
@@ -600,6 +607,7 @@ export async function openShSession(_opts = {}) {
     // an infinite producer piped into a slow-but-never-exiting consumer).
     async function spawnPipeline(stages, cwd) {
       const pwd = cwd || DEFAULT_CWD;
+      if (cwd) lastCwd = cwd;
       return withStdin(async (q) => {
         // pipes[i] carries stage i's stdout → stage i+1's stdin.
         const pipes = stages.slice(0, -1).map(() => makeSinkQueue());
@@ -654,6 +662,7 @@ export async function openShSession(_opts = {}) {
     // We only handle fd 0/1/2.  Other fds fall back to plain spawnApplet.
     async function spawnRedirect(argv, redirs, cwd) {
       const pwd = cwd || DEFAULT_CWD;
+      if (cwd) lastCwd = cwd;
       return withStdin(async (q) => {
         // Build redirect streams for stdin (fd=0), stdout (fd=1), stderr (fd=2).
         // Unknown fds: ignore for now (fall back to terminal I/O).
@@ -790,6 +799,7 @@ export async function openShSession(_opts = {}) {
     // not an external applet (host can't run it).
     async function spawnCapture(argv, cwd) {
       const pwd = cwd || DEFAULT_CWD;
+      if (cwd) lastCwd = cwd;
       const chunks = /** @type {Uint8Array[]} */ ([]);
       const stdout = {
         write: (/** @type {Uint8Array} */ b) =>
@@ -1058,13 +1068,37 @@ export async function openShSession(_opts = {}) {
       ...ASH_BUILTINS,
     ]),
   ].sort();
-  const complete = (/** @type {string} */ line, /** @type {number} */ cursor) => {
+  const complete = async (/** @type {string} */ line, /** @type {number} */ cursor) => {
     const left = line.slice(0, cursor);
     const frag = /(\S*)$/.exec(left)?.[1] ?? "";
     const start = cursor - frag.length;
     const isFirstWord = left.slice(0, start).trim() === "";
-    if (!isFirstWord || frag.includes("/")) return { start, end: cursor, candidates: [] };
-    return { start, end: cursor, candidates: completionNames.filter((n) => n.startsWith(frag)) };
+    // A bare first word with no path separator completes a COMMAND name.
+    if (isFirstWord && !frag.includes("/")) {
+      return { start, end: cursor, candidates: completionNames.filter((n) => n.startsWith(frag)) };
+    }
+    // Otherwise complete a FILE/FOLDER path against ash's live cwd (#143). Split
+    // the fragment into the directory it points into and the basename being
+    // typed; only the basename gets replaced, so an existing `dir/` is kept.
+    const slash = frag.lastIndexOf("/");
+    const dirPart = slash >= 0 ? frag.slice(0, slash + 1) : "";
+    const base = slash >= 0 ? frag.slice(slash + 1) : frag;
+    const absDir = resolveAgainstCwd(lastCwd, dirPart || ".");
+    let entries;
+    try {
+      entries = await vfs.list(absDir);
+    } catch {
+      return { start: cursor, end: cursor, candidates: [] };
+    }
+    // Hide dotfiles unless the user has started typing a leading dot.
+    const showHidden = base.startsWith(".");
+    const candidates = entries
+      .filter((e) => e.name.startsWith(base) && (showHidden || !e.name.startsWith(".")))
+      // Mark directories with a trailing slash — readline then skips the
+      // word-ending space so the next Tab can descend (see Readline._tab).
+      .map((e) => (e.type === "folder" ? e.name + "/" : e.name))
+      .sort();
+    return { start: cursor - base.length, end: cursor, candidates };
   };
   const rl = createReadline({
     write: (b) => emitData(b),
@@ -1183,7 +1217,7 @@ export async function openShSession(_opts = {}) {
     },
   });
 
-  const startCwd = _opts.cwd || "/Home";
+  const startCwd = lastCwd;
   worker.postMessage({
     module: shModule,
     sab,

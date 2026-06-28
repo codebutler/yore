@@ -1,9 +1,11 @@
 // Setup wizard — an NSIS-style multi-page installer driven by
 // js/packages/install.js. ensureDisc() loads this app via the registry and
-// calls installerUI() to get the controller (begin/progress/fail/
-// confirmUpdate/finish). The flow is Welcome → install → Finish:
+// calls installerUI() to get the controller (begin/progress/fail/finish).
+// The flow is Welcome → install → Finish:
 //   - begin() shows the Welcome page first and WAITS for Next (or Cancel),
-//     then switches to the progress page and returns the abort signal.
+//     then switches to the progress page and returns the abort signal. An
+//     update reuses this same Welcome page (update copy via isUpdate) — there
+//     is no separate Update/Keep confirmation screen.
 //   - finish() shows the Finish page and WAITS for Finish, then closes.
 // Both are awaited by installCore, so the install gates on the user's clicks.
 import { importCss } from "../../css-import.js";
@@ -86,8 +88,6 @@ export function create() {
     };
     apply(".setup-back", cfg.back, "‹ Back");
     apply(".setup-next", cfg.next, "Next ›");
-    apply(".setup-update", cfg.update, "Update");
-    apply(".setup-keep", cfg.keep, "Keep");
     apply(".setup-retry", cfg.retry, "Retry");
     apply(".setup-cancel", cfg.cancel, "Cancel");
   }
@@ -197,25 +197,6 @@ export function create() {
           cancel: { enabled: true },
         });
         return awaitClick({ ".setup-retry": "retry", ".setup-cancel": "cancel" });
-      },
-
-      async confirmUpdate({ title, totalBytes }) {
-        await ensureWindow();
-        showPage("progress");
-        $(".setup").classList.remove("is-error");
-        const mb = totalBytes ? ` (${Math.round(totalBytes / 1e6)} MB)` : "";
-        $(".setup-heading").textContent = "Update Available";
-        $(".setup-message").textContent = `A newer version of ${title} is available${mb}.`;
-        $(".setup-progress").value = 0;
-        $(".setup-pct").textContent = "";
-        $(".setup-bytes").textContent = "";
-        setFooter({
-          back: { enabled: false },
-          next: { enabled: false },
-          update: { enabled: true },
-          keep: { enabled: true },
-        });
-        return awaitClick({ ".setup-update": "update", ".setup-keep": "keep" });
       },
 
       // NSIS-style "Choose Components" page. Required components are checked

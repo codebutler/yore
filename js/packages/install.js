@@ -123,13 +123,13 @@ export async function installCore(entry, deps) {
     if (existing.pkgVersion === entry.version) {
       return mountIso(existing, { base: "/Discs" });
     }
+    // Stale version: go straight to the update flow. begin() shows the same
+    // Welcome page as a fresh install (with update copy); Next starts the
+    // download — no separate Update/Keep confirmation screen.
     isUpdate = true;
-    const choice = await ui.confirmUpdate({ title: entry.title, totalBytes: entry.bytes });
-    if (choice === "keep") return mountIso(existing, { base: "/Discs" });
-    // User chose update: drop any stale session mount before re-downloading,
-    // since mountIso dedups by source id and would otherwise return the old blob.
+    // Drop any stale session mount before re-downloading, since mountIso dedups
+    // by source id and would otherwise return the old blob.
     await unmountExisting?.(existing.id);
-    // else: fall through and (re)download, overwriting the stale file.
   }
 
   // Mount happens inside runInstall before finish() so the Finish screen

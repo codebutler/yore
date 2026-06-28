@@ -12,9 +12,9 @@ frame.
 > Note: the warp is a WebGL overlay (`canvas.cb-genie-stage`) that does not
 > composite into headless SwiftShader screenshots, so a static capture only
 > shows the end state. The effect was verified by polling the live DOM each
-> frame: the genie overlay shows (`stage=block`) while the Run dialog is still
-> sliding (its `left` interpolating from 16→132) and the live sheet is hidden,
-> then the sheet is revealed at its final rect — i.e. the warp runs concurrently
-> with the parent's move and expands from the parent's footprint.
+> frame: the genie overlay is up (`stage=block`) WHILE the Run dialog is still
+> sliding (its `left` still changing) — the warp's origin tracks the dialog as
+> it moves — and the slide + genie are driven by one shared duration so they run
+> for exactly the same time and finish together.
 
 ![File picker genie-expanding out of the Run dialog](./sheet-genie.png)

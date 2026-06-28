@@ -19,7 +19,7 @@ import { animDuration } from "../anim-speed.js";
 const COLS = 16;
 const ROWS = 48;
 const SPREAD = 0.65; // how much the bottom leads the top (the neck length)
-const BASE_DURATION = 480;
+export const BASE_DURATION = 480;
 
 const VERT_SRC = `
   attribute vec2 a_clip;
@@ -147,13 +147,22 @@ function buildPositions(out, winRect, targetRect, p, vw, vh) {
 // Run the genie. `direction` is "minimize" (window→dock) or "restore"
 // (dock→window). Resolves when the animation completes.
 //
+// `targetRect` and `opts.rect` (the window rect) may each be either a plain
+// rect OR a zero-arg function returning one — pass functions when an endpoint
+// must TRACK a moving element across the animation (e.g. a sheet warping out of
+// a window that is sliding at the same time). `opts.duration` overrides the
+// default (animDuration(BASE_DURATION)) so a caller can match another
+// concurrent animation's duration exactly.
+//
 // To avoid any flicker, the FIRST frame is drawn synchronously and the
 // overlay is up before this returns control via `opts.onPrimed()` — the caller
 // hides the live window there, so the overlay covers it with no gap. At the
 // end `opts.onFinish()` fires while the overlay still shows the final frame, so
 // the caller can reveal the live window before the overlay is torn down.
 export async function runGenie(win, targetRect, direction = "minimize", opts = {}) {
-  const winRect = opts.rect || win.getBoundingClientRect();
+  const winRectFn = typeof opts.rect === "function" ? opts.rect : null;
+  const tgtFn = typeof targetRect === "function" ? targetRect : null;
+  const winRect = winRectFn ? winRectFn() : opts.rect || win.getBoundingClientRect();
   const cap = opts.snapshot || (await captureWindow(win, { rect: winRect }));
   if (!cap) return false;
 
@@ -188,10 +197,14 @@ export async function runGenie(win, targetRect, direction = "minimize", opts = {
   gl.vertexAttribPointer(loc.uv, 2, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, st.idxBuf);
 
-  // Draw a single frame at progress `raw` (0→1 through the animation).
+  // Draw a single frame at progress `raw` (0→1 through the animation). The
+  // window/target rects are re-read each frame when given as functions, so an
+  // endpoint can track a moving element.
   function drawAt(raw) {
     const p = direction === "restore" ? 1 - raw : raw;
-    buildPositions(positions, winRect, targetRect, p, vw, vh);
+    const wr = winRectFn ? winRectFn() : winRect;
+    const tr = tgtFn ? tgtFn() : targetRect;
+    buildPositions(positions, wr, tr, p, vw, vh);
     gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
     gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(loc.clip);
@@ -208,8 +221,9 @@ export async function runGenie(win, targetRect, direction = "minimize", opts = {
   opts.onPrimed?.();
 
   // Scale the duration at start time (so Shift-held / cbAnim.set apply to this
-  // run); the in-flight animation keeps the same duration throughout.
-  const duration = animDuration(BASE_DURATION);
+  // run); the in-flight animation keeps the same duration throughout. A caller
+  // can override (e.g. to match a concurrent slide) via opts.duration.
+  const duration = opts.duration ?? animDuration(BASE_DURATION);
   const start = performance.now();
   return new Promise((resolve) => {
     function frame(now) {

@@ -145,10 +145,8 @@ export async function openWithDialog(entry) {
     extraButtons: [{ label: "Save to Disk", value: "__save" }],
     styles: [iconsSheet, listSheet],
     windowClass: "cb-open-with",
-    // Free-standing centered modal — this is a system "which app?" prompt,
-    // not a sheet "about" whatever window happens to be active (otherwise it
-    // attaches to an unrelated window, e.g. a text editor behind it).
-    parent: null,
+    // customDialog defaults to a centered modal — correct here: this is a
+    // system "which app?" prompt, not a sheet about the active window.
   });
 
   if (result === "__save") return saveToDisk(entry);

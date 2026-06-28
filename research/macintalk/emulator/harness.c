@@ -136,11 +136,11 @@ static void note_unhandled(u16 op){ for(int i=0;i<g_nu;i++) if(g_unhandled[i]==o
 static u32 usp(void){ return m68k_get_reg(NULL,M68K_REG_USP); }
 static void set_usp(u32 v){ m68k_set_reg(M68K_REG_USP,v); }
 
-static long g_trapcount=0;
+static long g_trapcount=0; static int g_curSel=-99;
 static void service_trap(u16 op){
     u32 base = op & 0xF9FF;     /* strip OS-trap flag bits 9,10 */
     g_trapcount++;
-    if(g_trapcount<400) printf("  [t%ld op=%04x @%06x]\n",g_trapcount,op,g_trapSitePC);
+    if(0) printf("  [t%ld op=%04x @%06x]\n",g_trapcount,op,g_trapSitePC);
     switch(base){
     /* ---- Memory Manager (register-based) ---- */
     case 0xA122: { /* NewHandle (clear if bit9) */
@@ -160,6 +160,8 @@ static void service_trap(u16 op){
     case 0xA029: m68k_set_reg(M68K_REG_D0,0); break; /* HLock */
     case 0xA02A: m68k_set_reg(M68K_REG_D0,0); break; /* HUnlock */
     case 0xA049: case 0xA04A: m68k_set_reg(M68K_REG_D0,0); break; /* HPurge/HNoPurge */
+    case 0xA069: m68k_set_reg(M68K_REG_D0,0); break; /* HGetState -> state byte 0 */
+    case 0xA06A: m68k_set_reg(M68K_REG_D0,0); break; /* HSetState */
     case 0xA024: { /* SetHandleSize */
         u32 h=m68k_get_reg(NULL,M68K_REG_A0), sz=m68k_get_reg(NULL,M68K_REG_D0); int i=find_h(h);
         if(i>=0){ u32 nd=bump(sz); u32 od=H[i].data,os=H[i].size; for(u32 k=0;k<(sz<os?sz:os);k++) wr8(nd+k,rd8(od+k)); H[i].data=nd; H[i].size=sz; wr32(h,nd);}
@@ -243,8 +245,8 @@ static void service_trap(u16 op){
     case 0xA803: case 0xA804: { /* SndDoCommand/Immediate(chan, VAR cmd, noWait):OSErr */
         u32 sp=usp(); u16 noWait=rd16(sp); u32 cmdPtr=rd32(sp+2); u32 chan=rd32(sp+6);
         u16 cmd=rd16(cmdPtr); u16 p1=rd16(cmdPtr+2); u32 p2=rd32(cmdPtr+4);
-        printf("  Snd%s cmd=%u p1=%u p2=%08x %s\n", base==0xA803?"DoCommand":"DoImmediate",
-               cmd,p1,p2, cmd==80?"(bufferCmd!)":cmd==81?"(soundCmd!)":cmd==60?"(waveTableCmd)":"");
+        printf("  Snd%s cmd=%u p1=%u p2=%08x %s [sel %d]\n", base==0xA803?"DoCommand":"DoImmediate",
+               cmd,p1,p2, cmd==80?"(bufferCmd!)":cmd==81?"(soundCmd!)":cmd==60?"(waveTableCmd)":"",g_curSel);
         (void)noWait;(void)chan;
         wr16(sp+12,0); set_usp(sp+12); break; }
     case 0xA800: { /* SoundDispatch — newer dispatch, selector in high word of D0 */
@@ -259,7 +261,8 @@ static void service_trap(u16 op){
     case 0xA059: m68k_set_reg(M68K_REG_D0,0); break; /* RmvTime */
     case 0xA05A: { /* PrimeTime: A0=&TMTask, D0=count */
         u32 t=m68k_get_reg(NULL,M68K_REG_A0), cnt=m68k_get_reg(NULL,M68K_REG_D0);
-        g_tmPrimed=t; g_tmCount=cnt; m68k_set_reg(M68K_REG_D0,0); break; }
+        g_tmPrimed=t; g_tmCount=cnt; m68k_set_reg(M68K_REG_D0,0);
+        printf("  *** PrimeTime(task=%06x count=%d) during selector %d ***\n",t,(s32)cnt,g_curSel); break; }
 
     /* ---- SysEnvirons (register: A0=&SysEnvRec, D0=versionReq in / err out) ---- */
     case 0xA090: { u32 rec=m68k_get_reg(NULL,M68K_REG_A0);
@@ -360,6 +363,7 @@ static s32 call_component(u32 entry, s16 what, u32*params, int nparams, u32 stor
     m68k_set_reg(M68K_REG_PC,entry);
     m68k_set_reg(M68K_REG_D0,0);
 
+    g_curSel=what;
     g_finished=g_crashed=0; g_icount=0;
     for(int guard=0; guard<20000 && !g_finished && !g_crashed; guard++)
         m68k_execute(100000);
@@ -408,6 +412,26 @@ int main(int argc,char**argv){
     printf("\n=== CALL: Open (what=-1) ===\n");
     u32 p[1]={INSTANCE};
     call_component(CODE_BASE, -1, p, 1, INSTANCE);
+
+    if(argc>1 && !strcmp(argv[1],"speak")){
+        const char*txt = argc>2 ? argv[2] : "Hello.";
+        u32 n=(u32)strlen(txt);
+        u32 th=new_handle(n+1);                 /* text Handle */
+        u32 td=H[find_h(th)].data;
+        for(u32 i=0;i<n;i++) wr8(td+i,(u8)txt[i]); wr8(td+n,0);
+        u32 sizeVar=bump(4);                     /* param0: VAR for size out */
+        printf("\n=== CALL: Speak(sel 7) text=\"%s\" handle=%06x len=%u ===\n",txt,th,n);
+        /* params: [0]=&sizeVar, [1]=textHandle, [2]=len(nonzero), [3]=1(nonzero) */
+        u32 sp4[4]={sizeVar, th, n, 1};
+        printf("  (storage handle g_storage=%06x)\n", g_storage);
+        call_component(CODE_BASE, 7, sp4, 4, g_storage);
+        printf("  sizeVar now = %u\n", rd32(sizeVar));
+    } else if(argc>1){
+        int sel=atoi(argv[1]);
+        printf("\n=== CALL: synth selector %d (4 zero args), storage=%06x ===\n",sel,g_storage);
+        u32 z[4]={0,0,0,0};
+        call_component(CODE_BASE, (s16)sel, z, 4, g_storage);
+    }
 
     printf("\nUnhandled traps seen: ");
     for(int i=0;i<g_nu;i++) printf("%04x ",g_unhandled[i]);

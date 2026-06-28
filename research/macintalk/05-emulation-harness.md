@@ -1,8 +1,9 @@
 # 05 — Emulation harness: the real MacinTalk 3 engine runs (Path A proven)
 
 **Status (2026-06-27):** A from-scratch Musashi-based 68k harness loads the
-**real MacinTalk 3 SoftVoice component** and executes it. `Version` returns
-cleanly; **`Open` now completes cleanly** (`finished=1, result=noErr`): it loads all
+**real MacinTalk 3 SoftVoice component** and executes it. `Version` + `Open` complete
+cleanly; **Speak (selector 7) is identified and driven** to the synthesis-worker
+call. **`Open` completes cleanly** (`finished=1, result=noErr`): it loads all
 synthesis tables, creates a Sound Manager channel with the audio callback, and
 schedules the Time Manager tasks — full engine init under emulation. (The late
 init fault was a harness bug: the `SysEnvirons` stub wrote an 18-byte record into
@@ -92,30 +93,47 @@ main thread blocks waiting on tick-driven progress, invoke each scheduled task's
 chunk, and capture the bytes it hands the Sound channel (bufferCmd / the channel
 buffers the callback drains). Repeat until the utterance completes.
 
-## Current frontier (the one remaining bug)
+## Speak — identified and driven (current frontier: speech channel)
 
-`Open` executes ~740K instructions of real init (e.g. a peak-amplitude
-normalization pass over the waveform tables) and then **returns through a
-corrupted frame**: at the top-level epilogue `rtd #8` (offset 0x234), `a6` has
-become `0xfffffff0`, so the return jumps to ~0. `a6` is fine mid-init
-(`0xeeff10` at i=300000) and corrupt by the end; the corruption propagates up
-through nested frames. **All harness trap handlers are stack-balanced** (verified
-`GetResource` et al. against real call sites), so the bad value originates from
-the engine acting on something the harness stubs incorrectly — prime suspects:
-the **`_ComponentDispatch` selectors 14 / 24** (currently return 0; if one is
-e.g. `GetComponentInstanceA5` or a count/size used in pointer math, 0 produces
-`0x...fff0`-style addresses), or a structure the engine guards with the magic
-`0x12345678` (seen in two validation checks) that the harness hasn't initialized.
+Empirically mapped the synthesizer SPI (call each selector after Open, observe):
+- **Selector 7 = Speak.** Its worker (`@0x11da`) takes the text as a **Handle**
+  in `param1`, `HLock`s it, `GetHandleSize`s it, writes the size to `param0`
+  (a VAR-out ptr), and calls the synthesis worker via a function pointer:
+  `a1 = *(*(storage+0xb0) + 0xac); jsr (a1)` with `(ctx, param3, param2, textPtr,
+  &size)`. `param2`/`param3` must be non-zero. The harness drives this
+  (`./harness speak "Hello."`): the engine accepts the text handle, locks it,
+  reports size 7 — then the worker `jsr` faults because `storage+0xb0` is null.
+- **Selector 8 = Set Voice.** Opens the **voice file as a resource file**
+  (`_SoundDispatch(0x0614000c)` to resolve a `'fref'` → FSSpec, then an
+  `HOpenResFile`-style trap `0xA81A`), then reads `ttvd`/`ttvw`. Needs filesystem
+  emulation (or a shortcut that registers the voice's resources + fakes the open).
+
+**The blocker is the two-tier architecture.** Every selector dereferences
+`storage+0xb0` (the synthesis backend: a method table with entries at +0x44,
++0xac, …) and `storage+0xac` (a large work area). The 46-byte component-instance
+globals can't hold those — so the "storage" Speak operates on is a **speech
+channel**, a big per-utterance struct whose backend (+0xb0) is populated when a
+channel is created / a voice is loaded. Speak can't run until that exists.
 
 ### Next actions
-1. Pin the exact meaning of `_ComponentDispatch` selectors 14, 16, 17, 21, 24
-   against Apple's `Components.h` selector constants; return correct values.
-2. Re-run `Open` to completion (clean return, `result == noErr`).
-3. Implement the **Time Manager pump** + **Sound Manager bufferCmd capture**.
-4. Drive **Speak** (selector 7) with a text buffer + a voice's `ttvd`; pump;
-   write a WAV; validate against the voice's embedded demo phrase.
-5. Port the proven native harness to **wasm** (emcc is available) and wrap as a
-   Butler voice engine (`render(text) → {pcm, sampleRate}`).
+1. Find the **channel-creation** path: which selector (or the Set-Voice flow)
+   allocates the channel and populates `+0xb0` with the (default) voice backend.
+   Likely requires Set-Voice (sel 8) → emulate the voice-file open by registering
+   Zarvox's `ttvd`/`ttvw` in the Resource Manager and faking `HOpenResFile` +
+   `_SoundDispatch(0x0614000c)`.
+2. Create a channel, load Zarvox, then call **Speak (sel 7)** with the text handle.
+3. Implement the **Time Manager pump** + **Sound Manager bufferCmd capture** to
+   collect PCM as the timer-driven synthesis runs.
+4. WAV + validate against Zarvox's embedded *"That looks like a peaceful planet."*
+5. Port to **wasm**; wrap as a Butler voice engine.
+
+## Implemented Toolbox traps (running total)
+Memory Mgr (NewPtr/NewHandle/+clear/sys variants, Dispose, HLock/HUnlock,
+Get/SetHandleSize, RecoverHandle, BlockMove, ReserveMem, HGetState/HSetState),
+Resource Mgr (GetResource/Get1Resource/ReleaseResource/DetachResource),
+Component Mgr dispatch (Get/SetComponentInstanceStorage + sels 13/14/21/24),
+Gestalt (proc→68040, snd), SysEnvirons (Sys 7.1), Sound Mgr (SndNewChannel +
+stubs), Time Mgr (Ins/Rmv/PrimeTime). CPU: Musashi 68040.
 
 ## Build / run (native, on the dev box)
 

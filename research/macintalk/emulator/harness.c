@@ -41,18 +41,29 @@ static long g_icount = 0;
 static inline u32 rd8 (u32 a){ return a<RAM_SIZE?RAM[a]:0; }
 static inline u32 rd16(u32 a){ return (rd8(a)<<8)|rd8(a+1); }
 static inline u32 rd32(u32 a){ return (rd16(a)<<16)|rd16(a+2); }
-static inline void wr8 (u32 a,u32 v){ if(a<RAM_SIZE) RAM[a]=v&0xff; }
-static inline void wr16(u32 a,u32 v){ wr8(a,v>>8); wr8(a+1,v); }
-static inline void wr32(u32 a,u32 v){ wr16(a,v>>16); wr16(a+2,v); }
+static u32 g_lastpc_x2=0; static int g_wOn=0;
+static inline void wr8 (u32 a,u32 v){ if(a<RAM_SIZE) RAM[a]=v&0xff;
+    if(g_wOn && a>=0xeeffc8 && a<=0xeeffcf) printf("  [w8  @%06x=%02x i=%ld pc=%06x]\n",a,v&0xff,g_icount,g_lastpc_x2); }
+static inline void wr16(u32 a,u32 v){ wr8(a,v>>8); wr8(a+1,v);
+    if(g_wOn && a>=0xeeffc8 && a<=0xeeffce) printf("  [w16 @%06x=%04x i=%ld pc=%06x]\n",a,v&0xffff,g_icount,g_lastpc_x2); }
+static inline void wr32(u32 a,u32 v){ wr16(a,v>>16); wr16(a+2,v);
+    if(g_wOn && a>=0xeeffc4 && a<=0xeeffcc) printf("  [w32 @%06x=%08x i=%ld pc=%06x]\n",a,v,g_icount,g_lastpc_x2); }
 
 unsigned int m68k_read_memory_8 (unsigned int a){ return rd8(a); }
 unsigned int m68k_read_memory_16(unsigned int a){ return rd16(a); }
 unsigned int m68k_read_memory_32(unsigned int a){ return rd32(a); }
 unsigned int m68k_read_disassembler_16(unsigned int a){ return rd16(a); }
 unsigned int m68k_read_disassembler_32(unsigned int a){ return rd32(a); }
-void m68k_write_memory_8 (unsigned int a,unsigned int v){ wr8(a,v); }
-void m68k_write_memory_16(unsigned int a,unsigned int v){ wr16(a,v); }
-void m68k_write_memory_32(unsigned int a,unsigned int v){ wr32(a,v); }
+static u32 g_lastpc_x=0;
+#define WATCH 0xeeffccu
+static int g_watchOn=0;
+static void watchlog(u32 a,u32 v,int sz){
+    if(g_watchOn && a>=WATCH-2 && a<=WATCH+3)
+        printf("  [WRITE%d @%06x = %0*x  pc=%06x]\n",sz,a,sz/4,v,g_lastpc_x);
+}
+void m68k_write_memory_8 (unsigned int a,unsigned int v){ watchlog(a,v,8); wr8(a,v); }
+void m68k_write_memory_16(unsigned int a,unsigned int v){ watchlog(a,v,16); wr16(a,v); }
+void m68k_write_memory_32(unsigned int a,unsigned int v){ watchlog(a,v,32); wr32(a,v); }
 
 /* ---- bump allocator + handle table ---- */
 static u32 bump(u32 size){ u32 p=(g_heap+3)&~3u; g_heap=p+((size+3)&~3u); if(g_heap>=HEAP_END){fprintf(stderr,"OUT OF HEAP\n");exit(2);} return p; }
@@ -115,7 +126,7 @@ static u32 g_sndUserRoutine = 0, g_sndChan = 0;
 static u32 g_lastpc = 0, g_crashfrom = 0;
 static u32 g_tmTask[16], g_tmAddr[16]; static int g_nTM=0;
 static u32 g_tmPrimed=0, g_tmCount=0;
-static u32 g_lastCodePC=0, g_trapSitePC=0;
+static u32 g_lastCodePC=0, g_trapSitePC=0, g_watchAddr=0;
 
 /* ---- trap servicing ---- */
 static u32 g_unhandled[64]; static int g_nu=0;
@@ -259,7 +270,8 @@ static void service_trap(u16 op){
         wr8 (rec+8,0);        /* hasFPU */
         wr8 (rec+9,1);        /* hasColorQD */
         wr16(rec+10,5);       /* keyBoardType */
-        wr16(rec+12,0); wr16(rec+14,0); wr16(rec+16,-1);
+        wr16(rec+12,0);       /* atDrvrVersNum */
+        wr16(rec+14,0);       /* sysVRefNum — last field; SysEnvRec is 16 bytes (0..15) */
         m68k_set_reg(M68K_REG_D0,0); printf("  SysEnvirons -> sysVer=0x710 proc=68040\n"); break; }
     case 0xA146: case 0xA346: case 0xA746: m68k_set_reg(M68K_REG_A0,0x00100); break; /* Get*TrapAddress */
     case 0xABFF: case 0xA9FF: printf("  [Debugger/DebugStr]\n"); break;
@@ -292,14 +304,34 @@ void instr_hook(unsigned int pc){
     }
     if(pc==DONE_ADDR){ g_finished=1; m68k_end_timeslice(); return; }
     if(pc==CRASH_ADDR){ g_crashed=1; g_crashfrom=g_lastpc; m68k_end_timeslice(); return; }
-    g_lastpc=pc;
-    if(pc>=CODE_BASE && pc<CODE_BASE+0x2600) g_lastCodePC=pc;
-    { static int done=0; u32 a6=m68k_get_reg(NULL,M68K_REG_A6);
-      if(!done && a6!=0 && (a6<0x100000 || a6>0xEF0000)){ done=1;
-        printf("  [A6 CORRUPT a6=%08x at pc=%06x i=%ld] last good code near here:\n",a6,pc,g_icount);
-        u32 a=pc-0x14; char buf[160];
-        for(int i=0;i<12;i++){ int k=m68k_disassemble(buf,a,M68K_CPU_TYPE_68040);
-          printf("    %06x: %s%s\n",a,buf,a==pc?"  <==":""); a+=k; } } }
+    /* catch the instruction that first sets A6 to a garbage value */
+    { static u32 prevA6=0; static int done=0; u32 a6=m68k_get_reg(NULL,M68K_REG_A6);
+      if(!done && a6!=prevA6 && a6!=0 && (a6<0x100000||a6>0xEF0000)
+         && (prevA6==0||(prevA6>=0x100000&&prevA6<=0xEF0000))){ done=1;
+        printf("  [A6 SET BAD a6=%08x (was %08x) by instr @%06x i=%ld]\n",a6,prevA6,g_lastpc,g_icount);
+        u32 a=g_lastpc-0x10; char buf[160];
+        for(int i=0;i<10;i++){ int k=m68k_disassemble(buf,a,M68K_CPU_TYPE_68040);
+          printf("    %06x: %s%s\n",a,buf,a==g_lastpc?"  <==":""); a+=k; } }
+      prevA6=a6; }
+    /* catch the transition into bad/low memory: the instruction that jumps there */
+    if(pc<0x1000 && g_lastpc>=CODE_BASE && g_lastpc<HEAP_END){
+        static int n=0; if(n++<3){
+          printf("  [DERAIL -> pc=%06x from %06x i=%ld] disasm at source:\n",pc,g_lastpc,g_icount);
+          u32 a=g_lastpc-0x18; char buf[160];
+          for(int i=0;i<14;i++){ int k=m68k_disassemble(buf,a,M68K_CPU_TYPE_68040);
+            printf("    %06x: %s%s\n",a,buf,a==g_lastpc?"  <== last good":""); a+=k; } }
+    }
+    g_lastpc=pc; g_lastpc_x=pc; g_lastpc_x2=pc;
+    if(pc>=CODE_BASE && pc<HEAP_END) g_lastCodePC=pc;
+    /* At each unlk-style epilogue, check whether the saved-a6 about to be popped
+     * is garbage; the first such frame base is the corrupted address. */
+    { static int done=0;
+      if(!done){ u32 ir=rd16(pc);
+        if(ir==0x4E5E){ /* unlk a6 */
+          u32 fb=m68k_get_reg(NULL,M68K_REG_A6); u32 sa=rd32(fb);
+          if(sa!=0 && (sa<0x100000 || sa>0xEF0000)){ done=1; g_watchAddr=fb;
+            printf("  [CORRUPT FRAME] unlk@%06x frameBase=%06x savedA6=%08x i=%ld -> watch %06x\n",
+                   pc,fb,sa,g_icount,fb); } } } }
     if(g_trace && g_icount<200){
         char buf[128]; m68k_disassemble(buf,pc,M68K_CPU_TYPE_68020);
         printf("    %06x: %s\n",pc,buf);

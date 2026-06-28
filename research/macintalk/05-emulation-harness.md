@@ -2,10 +2,11 @@
 
 **Status (2026-06-27):** A from-scratch Musashi-based 68k harness loads the
 **real MacinTalk 3 SoftVoice component** and executes it. `Version` returns
-cleanly; `Open` runs the engine's full init (loads all synthesis tables, creates
-a Sound Manager channel with an audio callback, schedules Time Manager tasks)
-and currently faults late in init on one remaining data/dispatch issue (see
-"Current frontier"). This file is the authoritative record of what the engine
+cleanly; **`Open` now completes cleanly** (`finished=1, result=noErr`): it loads all
+synthesis tables, creates a Sound Manager channel with the audio callback, and
+schedules the Time Manager tasks — full engine init under emulation. (The late
+init fault was a harness bug: the `SysEnvirons` stub wrote an 18-byte record into
+the engine's 16-byte `SysEnvRec` buffer, clobbering a saved `a6` — fixed.) This file is the authoritative record of what the engine
 *is* and how it's driven, so the work can resume cold.
 
 The acquired binaries live in `~/Downloads/*.zip` (user-supplied; kept OUT of the

@@ -22,6 +22,8 @@ const COREUTILS_WASM = new URL("../../../vendor/coreutils/coreutils.wasm", impor
 const COREUTILS_APPLETS = new URL("../../../vendor/coreutils/applets.json", import.meta.url);
 const BUSYBOX_WASM = new URL("../../../vendor/busybox/busybox.wasm", import.meta.url);
 const BUSYBOX_APPLETS = new URL("../../../vendor/busybox/applets.json", import.meta.url);
+const FILE_WASM = new URL("../../../vendor/file/file.wasm", import.meta.url);
+const FILE_APPLETS = new URL("../../../vendor/file/applets.json", import.meta.url);
 
 /** Read bytes from a URL. Works in the browser (relative asset) and under Bun
  * (whose `fetch` handles the `file:` URL `import.meta.url` resolves to). */
@@ -30,20 +32,30 @@ async function loadBytes(url) {
 }
 
 /**
- * Compile a multicall `.wasm` + read its applet list, once.
- * @returns {Promise<{ argv0: string, module: WebAssembly.Module, applets: string[] }>}
+ * Compile a `.wasm` package + read its applet list, once.
+ * `multicall` (default true) means the binary dispatches on its first argv, so
+ * the runner rewrites argv to `[<argv0>, <applet>, …]` (coreutils/busybox). A
+ * non-multicall package (`file`) IS its sole applet — its argv0 already matches
+ * `ctx.argv[0]`, so the runner passes `ctx.argv` through unchanged.
+ * @returns {Promise<{ argv0: string, module: WebAssembly.Module, applets: string[], multicall: boolean }>}
  */
-function loadPackage(argv0, wasmUrl, appletsUrl) {
+function loadPackage(argv0, wasmUrl, appletsUrl, multicall = true) {
   return (async () => {
     const [wasmBytes, appletBytes] = await Promise.all([loadBytes(wasmUrl), loadBytes(appletsUrl)]);
     const module = await WebAssembly.compile(wasmBytes);
     const applets = JSON.parse(new TextDecoder().decode(appletBytes));
-    return { argv0, module, applets };
+    return { argv0, module, applets, multicall };
   })();
+}
+
+/** argv the worker runs for an applet of `pkg` invoked as `ctx.argv`. */
+function packageArgv(pkg, argv) {
+  return pkg.multicall === false ? argv : [pkg.argv0, ...argv];
 }
 
 let coreutilsPromise = null;
 let busyboxPromise = null;
+let filePromise = null;
 
 /** uutils coreutils package (the real ls/cat/cp/…). */
 export function loadCoreutils() {
@@ -53,6 +65,12 @@ export function loadCoreutils() {
 /** busybox package (grep/sed/awk — Phase 3, vendor/busybox/SOURCE.md). */
 export function loadBusybox() {
   return (busyboxPromise ??= loadPackage("busybox", BUSYBOX_WASM, BUSYBOX_APPLETS));
+}
+
+/** file package — real file/libmagic 5.45 with the embedded magic db
+ * (vendor/file/SOURCE.md). NOT multicall: its only applet is `file`. */
+export function loadFile() {
+  return (filePromise ??= loadPackage("file", FILE_WASM, FILE_APPLETS, false));
 }
 
 /** applet-name → package, first package wins on a clash. */
@@ -127,7 +145,7 @@ export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL
       worker.postMessage({
         module: pkg.module,
         sab,
-        argv: [pkg.argv0, ...ctx.argv],
+        argv: packageArgv(pkg, ctx.argv),
         env: ctx.env,
         cwd: ctx.cwd,
         // stdout tty-ness (#182 item 5): pipeline/capture stages pass
@@ -161,7 +179,7 @@ export function makeBinRunner({ packages, syncVfs }) {
     const stdin = await ctx.stdin.readAll();
     return runWasi({
       module: pkg.module,
-      argv: [pkg.argv0, ...ctx.argv],
+      argv: packageArgv(pkg, ctx.argv),
       env: ctx.env,
       cwd: ctx.cwd,
       syncVfs,

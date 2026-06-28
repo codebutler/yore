@@ -2138,6 +2138,7 @@
           "exports": [
             "loadCoreutils",
             "loadBusybox",
+            "loadFile",
             "makeWorkerBinRunner",
             "makeBinRunner",
             "makeWorkerCoreutilsRunner",

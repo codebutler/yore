@@ -136,7 +136,11 @@ export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }) {
         throw err;
       }
       const off = rec._lba * SECTOR;
-      return new Blob([await blob.slice(off, off + rec.size).arrayBuffer()], { type: rec.mime });
+      // Lazy typed slice — does NOT read the bytes up front (slice keeps a view
+      // on the source blob). Critical for big files like the vintage atlas
+      // PMTiles (~2GB): the tiled renderer range-reads a few KB per visible tile
+      // instead of materializing the whole archive into RAM at open.
+      return blob.slice(off, off + rec.size, rec.mime);
     },
   };
 }

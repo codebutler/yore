@@ -21,6 +21,7 @@
 import { ensureDisc, CancelError } from "../../packages/install.js";
 import { readMaybeGzText } from "../../packages/gz.js";
 import { readBlob, stat as vfsStat } from "../../vfs/index.js";
+import { openTiledSource } from "./tiled-source.js";
 
 export { CancelError };
 
@@ -87,6 +88,9 @@ async function readShard(base, path) {
 // meta declares are fetched.
 async function loadFromDisc(base, editionId) {
   const meta = await readShard(base, "/meta.json");
+  // Vintage editions ship a PMTiles vector-tile archive instead of whole-array
+  // JSON shards (the national street networks are far too dense to load whole).
+  if (meta.format === "pmtiles") return loadTiledDisc(base, meta, editionId);
   const layers = meta.layers || {};
   const ds = { bbox: meta.bbox, detailed: true, source: "disc", edition: editionId };
   ds.states = layers.states ? await readShard(base, SHARD_PATHS.states) : [];
@@ -96,6 +100,30 @@ async function loadFromDisc(base, editionId) {
   if (layers.counties) ds.counties = await readShard(base, SHARD_PATHS.counties);
   if (layers.secondaryRoads) ds.secondaryRoads = await readShard(base, SHARD_PATHS.secondaryRoads);
   return ds;
+}
+
+// Load a PMTiles vintage edition: the roads/places live in the tile archive
+// (range-read per viewport), and the state/lake land context is borrowed from
+// the vendored base map so the streets draw on a real coastline. The renderer
+// reads `.tiled` (a TiledSource) for roads/cities and falls back to .states/
+// .lakes for the static land. `onTileLoad` is wired by the app after load.
+async function loadTiledDisc(base, meta, editionId) {
+  const blob = await readBlob(`${base}${meta.tiles || "/roads.pmtiles"}`);
+  const tiled = await openTiledSource(blob);
+  const land = await loadBase();
+  return {
+    // Fit the initial view to the base map's CONUS bbox — the tile archive's own
+    // bbox spans the antimeridian (Alaska) and would zoom out to the whole globe.
+    bbox: land.bbox,
+    states: land.states,
+    lakes: land.lakes,
+    roads: [],
+    cities: [],
+    tiled,
+    detailed: true,
+    source: "disc",
+    edition: editionId,
+  };
 }
 
 // The vendored base map. Immutable once loaded, so caching the fetch is safe.

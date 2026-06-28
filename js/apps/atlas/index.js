@@ -124,11 +124,34 @@ export function create() {
     return getComputedStyle(canvas).getPropertyValue(name).trim();
   }
 
+  // rAF-coalesced redraw — tiled editions stream tiles in, each firing onLoad;
+  // coalesce so a viewport's worth of arrivals repaints once per frame.
+  let drawScheduled = false;
+  function scheduleDraw() {
+    if (drawScheduled) return;
+    drawScheduled = true;
+    requestAnimationFrame(() => {
+      drawScheduled = false;
+      draw();
+    });
+  }
+
+  // Adopt a freshly-loaded dataset and wire tile streaming → redraw.
+  function adoptData(ds) {
+    data = ds;
+    if (ds.tiled) ds.tiled.onLoad = scheduleDraw;
+  }
+
   function draw() {
     if (!ctx || !data) return;
     const W = canvas.clientWidth;
     const H = canvas.clientHeight;
     ctx.clearRect(0, 0, W, H);
+
+    // Tiled editions (PMTiles): refresh the visible-tile set for this view —
+    // collects loaded tiles into data.tiled.roads/.cities and lazy-loads the
+    // rest (which trigger a redraw as they arrive).
+    if (data.tiled) data.tiled.refresh(W, H, unproject);
 
     const land = css("--atlas-land") || "#dfe6cf";
     const water = css("--atlas-water") || "#bcd4e6";
@@ -160,27 +183,43 @@ export function create() {
     ctx.lineWidth = 0.6;
     for (const lk of data.lakes) drawRings(lk.rings, true);
 
-    // highways
+    // highways — tiled editions carry a CFCC class per road (P primary / S
+    // secondary / A arterial / L local / O other); draw the hierarchy minor-first
+    // so major roads sit on top. The base/JSON maps have no class → one weight.
+    const roadsToDraw = data.tiled ? data.tiled.roads : data.roads;
     ctx.strokeStyle = road;
-    ctx.lineWidth = Math.max(0.6, Math.min(2.2, view.scale / 60));
     ctx.lineJoin = "round";
-    ctx.beginPath();
-    for (const r of data.roads) {
-      const pts = r.pts;
-      let started = false;
-      for (let i = 0; i < pts.length; i++) {
-        const [sx, sy] = project(pts[i][0], pts[i][1]);
-        if (sx < -50 || sx > W + 50 || sy < -50 || sy > H + 50) {
-          started = false;
-          continue;
+    ctx.lineCap = "round";
+    const baseW = Math.max(0.5, Math.min(2.4, view.scale / 70));
+    const strokeRoads = (list, mul) => {
+      ctx.lineWidth = baseW * mul;
+      ctx.beginPath();
+      for (const r of list) {
+        const pts = r.pts;
+        let started = false;
+        for (let i = 0; i < pts.length; i++) {
+          const [sx, sy] = project(pts[i][0], pts[i][1]);
+          if (sx < -50 || sx > W + 50 || sy < -50 || sy > H + 50) {
+            started = false;
+            continue;
+          }
+          if (!started) {
+            ctx.moveTo(sx, sy);
+            started = true;
+          } else ctx.lineTo(sx, sy);
         }
-        if (!started) {
-          ctx.moveTo(sx, sy);
-          started = true;
-        } else ctx.lineTo(sx, sy);
       }
+      ctx.stroke();
+    };
+    if (data.tiled) {
+      const groups = { P: [], S: [], A: [], L: [], O: [], _: [] };
+      for (const r of roadsToDraw) (groups[r.cls] || groups._).push(r);
+      const WMUL = { O: 0.5, L: 0.65, A: 0.9, _: 1, S: 1.4, P: 2 };
+      for (const c of ["O", "L", "A", "_", "S", "P"])
+        if (groups[c].length) strokeRoads(groups[c], WMUL[c]);
+    } else {
+      strokeRoads(roadsToDraw, 1);
     }
-    ctx.stroke();
 
     drawRoute(road, ink);
     drawCities(ink);
@@ -216,7 +255,7 @@ export function create() {
     // label budget grows with zoom
     const budget = Math.round(8 + view.scale / 18);
     let labeled = 0;
-    for (const c of data.cities) {
+    for (const c of data.tiled ? data.tiled.cities : data.cities) {
       const [sx, sy] = project(c.lon, c.lat);
       if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
       // dot
@@ -518,7 +557,7 @@ export function create() {
 
     loadActive()
       .then(async (d) => {
-        data = d;
+        adoptData(d);
         await loadPins();
         resize();
         fitView();
@@ -570,7 +609,7 @@ export function create() {
     try {
       setMsg(id === "base" ? "Loading base map…" : "Loading edition…");
       const ds = await loadEdition(id);
-      data = ds;
+      adoptData(ds);
       graph = null; // road network changed — rebuild lazily on next route
       routePath = null;
       fitView();

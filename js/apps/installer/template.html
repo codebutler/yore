@@ -36,7 +36,9 @@
         <div class="nsis-body">
           <div class="nsis-stage">
             <progress class="setup-progress" max="100" value="0"></progress>
-            <div class="setup-stats"><span class="setup-pct">0%</span></div>
+            <div class="setup-stats">
+              <span class="setup-bytes"></span><span class="setup-pct">0%</span>
+            </div>
           </div>
         </div>
       </section>
@@ -52,9 +54,9 @@
     </div>
 
     <div class="nsis-footer">
+      <span class="nsis-footer-gap"></span>
       <button class="setup-back" disabled>&lsaquo; Back</button>
       <button class="setup-next">Next &rsaquo;</button>
-      <span class="nsis-footer-gap"></span>
       <button class="setup-update" hidden>Update</button>
       <button class="setup-keep" hidden>Keep</button>
       <button class="setup-retry" hidden>Retry</button>

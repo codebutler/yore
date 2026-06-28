@@ -108,6 +108,9 @@
   );
 }
 .setup-stats {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
   font-variant-numeric: tabular-nums;
   color: rgb(var(--c-fg) / 0.7);
 }
@@ -146,8 +149,9 @@
   white-space: pre-line;
 }
 
-/* Footer button bar — divider on top, [‹ Back] [Next ›] left, actions right
-   (the NSIS wizard control strip). Back stays disabled for the look. */
+/* Footer button bar — divider on top, all controls right-aligned
+   ([‹ Back] [Next ›] … [Cancel]) like the NSIS wizard control strip. The
+   leading flex gap pushes the buttons to the right. Back stays disabled. */
 .nsis-footer {
   display: flex;
   align-items: center;

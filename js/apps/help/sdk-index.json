@@ -442,6 +442,12 @@
           "exports": ["notify", "notifyProgress"]
         },
         {
+          "path": "js/open-with-dialog.js",
+          "title": "open-with-dialog",
+          "blurb": "\"Open With…\" dialog — shown when the user opens a file the system has no default handler for.",
+          "exports": ["openWithDialog"]
+        },
+        {
           "path": "js/path-bar.js",
           "title": "path-bar",
           "blurb": "Hybrid path bar — Back/Forward/Up nav buttons + a breadcrumb frame that toggles to a free-text path input.",

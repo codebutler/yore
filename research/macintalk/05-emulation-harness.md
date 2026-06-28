@@ -270,3 +270,30 @@ feeding the formant synth, and (2) the Sound Manager buffer-playback handshake t
 clocks it. The synth core, front-end, voice load, and emit/capture all work — the
 missing piece is the real-time clocking that connects converted phonemes to the
 working synthesizer.
+
+
+## UPDATE 2 — the real-time loop is a deferred-task chain; sequencer still buried
+
+Cracked more of the real-time structure:
+- The sound callback **`userRoutine` (`0x11a5e`)** ends with **`_DTInstall` (0xA082)**
+  — it schedules a **Deferred Task** whose `dtAddr` = `cb2` (`0x119ec`, at
+  `channel+0x70`) and `dtParam` = channel. Implementing `_DTInstall` + firing that
+  deferred task makes the cycle run: kickoff → bufferCmd+callBackCmd → userRoutine
+  (emit + DTInstall) → **deferred task fires `cb2`** → `cb2`→`vtable+0x70`
+  (formant-coefficient table lookups) → repeat. Confirmed `dtfires=1`/round with no
+  crash. Also added `Microseconds` (0xA193, the pacing clock).
+- But the cycle still emits **empty buffers**: `cb2`/`vtable+0x70` only does
+  coefficient prep; it does **not** set the synth gate (`$5c3c`/`$5e4e`), load the
+  formant params (`$5746` stays the default `0x240`), or reach the synth
+  (`vtable+0x40`). Every vtable method is now mapped — +0x40 synth, +0x44 status,
+  +0x6c voice-load, +0x70 coefficients, +0xac speak — and **none is the per-frame
+  sequencer** that converts the next queued phoneme into formant targets and arms
+  the gate. That routine is a deeper internal call inside the real-time loop; it
+  never fires under external driving because synthesis stays parked on the leading
+  silence frame and never advances to the queued word.
+
+**Net:** synth core ✓, deferred-task scheduler ✓, front-end/word-parse ✓, voice
+load ✓, emit/capture/WAV ✓ — the single missing component is the per-frame
+sequencer (phoneme → formant target + gate), which only runs when the engine's
+full interrupt/buffer state machine advances. Reproducing that faithfully (or
+running the engine in a real Mac OS) is the remaining work.

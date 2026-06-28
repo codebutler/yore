@@ -133,6 +133,7 @@ static u32 g_tmTask[16], g_tmAddr[16]; static int g_nTM=0;
 static u32 g_tmPrimed=0, g_tmCount=0;
 static u32 g_lastCodePC=0, g_trapSitePC=0, g_watchAddr=0, g_workarea=0, g_voiceTtvd=0;
 static unsigned long long g_micros=0; static unsigned long long g_microStep=10000;
+static u32 g_dtAddr=0,g_dtParam=0; static int g_dtPending=0; static int g_synthRuns=0;
 
 /* ---- trap servicing ---- */
 static u32 g_unhandled[64]; static int g_nu=0;
@@ -324,6 +325,10 @@ static void service_trap(u16 op){
         wr16(rec+12,0);       /* atDrvrVersNum */
         wr16(rec+14,0);       /* sysVRefNum — last field; SysEnvRec is 16 bytes (0..15) */
         m68k_set_reg(M68K_REG_D0,0); printf("  SysEnvirons -> sysVer=0x710 proc=68040\n"); break; }
+    case 0xA082: { /* _DTInstall(dtTaskPtr in A0): DeferredTask{qLink,qType,dtFlags,dtAddr@+8,dtParam@+0xc} */
+        u32 rec=m68k_get_reg(NULL,M68K_REG_A0);
+        g_dtAddr=rd32(rec+8); g_dtParam=rd32(rec+0xc); g_dtPending=1;
+        m68k_set_reg(M68K_REG_D0,0); break; }
     case 0xA193: { /* Microseconds -> returns A0=hi32, D0=lo32 of an advancing us counter */
         g_micros += g_microStep;
         m68k_set_reg(M68K_REG_A0,(u32)(g_micros>>32));
@@ -357,6 +362,7 @@ void instr_hook(unsigned int pc){
         service_trap(op);
         return;
     }
+    if(pc==0x107bc0) g_synthRuns++;
     if(pc==DONE_ADDR){ g_finished=1; m68k_end_timeslice(); return; }
     if(pc==CRASH_ADDR){ g_crashed=1; g_crashfrom=g_lastpc; m68k_end_timeslice(); return; }
     /* catch the instruction that first sets A6 to a garbage value */
@@ -660,20 +666,31 @@ int main(int argc,char**argv){
             printf("  after kickoff: pcm=%u pending=%d crashed=%d\n",g_pcmLen,g_nPend,g_crashed);
             u32 cb2=rd32(chan+0x70), cbUser=rd32(chan+0x74);
             printf("  channel callbacks: +0x70=%06x (->vtable+0x70 synth?)  +0x74=%06x (emit)\n",cb2,cbUser);
-            int steps=0, quiet=0;
-            for(int round=0; round<4000 && quiet<80 && !g_crashed; round++){
+            (void)cb2;
+            int steps=0, quiet=0, dts=0;
+            int maxr=getenv("ROUNDS")?atoi(getenv("ROUNDS")):40; for(int round=0; round<maxr && quiet<60 && !g_crashed; round++){
                 u32 p0=g_pcmLen;
-                wr16(chan+0xf0,1);
-                if(cb2) call_sub(cb2, chan, chan);   /* timer-driven generate (A1=channel) */
-                /* drain emit callbacks */
+                /* drain callBackCmds: userRoutine runs (emits + _DTInstall's the synth) */
                 while(g_nPend>0 && !g_crashed){
                     g_nPend--; int idx=g_nPend;
                     for(int k=0;k<8;k++) wr8(cbScratch+k, g_pendCmd[idx][k]);
-                    call_pascal1(cbUser?cbUser:g_sndUserRoutine, cbScratch); steps++;
+                    call_pascal1(cbUser, cbScratch); steps++;
                 }
+                /* fire the deferred task (the real synthesis): cb2 with A1=dtParam */
+                if(g_dtPending){ u32 dta=g_dtAddr,dtp=g_dtParam; g_dtPending=0; g_synthRuns=0;
+                    if(round<6) printf("    [before cb2: $8e=%u $90=%u $6e=%u $78=%u]\n",
+                        rd16(dtp+0x8e),rd16(dtp+0x90),rd16(dtp+0x6e),rd16(dtp+0x78));
+                    if(getenv("CLR8E")){ wr16(dtp+0x8e,0); wr16(dtp+0x90,0); }
+                    call_sub(dta, dtp, dtp); dts++;
+                    if(round<6) printf("    [dt fire cb2=%06x: synthRuns=%d gate=%u/%u F=%08x amp=%04x dtPendAfter=%d]\n",
+                        dta,g_synthRuns,rd16(wa+0x5c3c),rd16(wa+0x5e4e),rd32(wa+0x5746),rd16(wa+0x5752),g_dtPending);
+                }
+                else { /* nothing scheduled: nudge with a sel-4 to keep it going */
+                    wr16(chan+0xf0,1); u32 z[4]={0,0,0,0}; call_component(CODE_BASE,4,z,4,chan); }
                 if(g_pcmLen==p0) quiet++; else quiet=0;
-                if(round<6 || round%400==0) printf("  round %d: pcm=%u cbsteps=%d crashed=%d\n",round,g_pcmLen,steps,g_crashed);
+                if(round<8 || round%500==0) printf("  round %d: pcm=%u cbsteps=%d dtfires=%d crashed=%d\n",round,g_pcmLen,steps,dts,g_crashed);
             }
+            printf("  deferred-task fires: %d\n",dts);
             printf("  done: pcm=%u callbacks=%d\n",g_pcmLen,steps);
             printf("  [longest sequential byte-write run: %d bytes @ %06x]\n",g_seqBest,g_seqBestStart);
             printf("  pumped: captured %u PCM bytes (bps=%u rate=%u)\n",g_pcmLen,g_pcmBPS,g_pcmRate);

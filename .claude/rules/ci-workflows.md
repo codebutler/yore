@@ -66,7 +66,10 @@ Pinned to Node 22 (have ambient-node `run:` steps):
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
 - `omnia-disc.yml` — `bunx wrangler r2 object put` + several `node -e` steps
 - `atlas-data-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
-- `atlas-vintage-disc.yml` — `bunx wrangler r2 object put` + `node -e` (per-year matrix)
+- `atlas-vintage-disc.yml` — `node -e` pointer step (per-year matrix). Uploads via
+  rclone now, NOT wrangler — the national disc is multi-GB and `wrangler r2 object
+  put` caps single files at 300 MiB; rclone's S3 multipart carries any size (same
+  R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
 
 No pin needed (no ambient-node step):
 - `deploy.yml` (JS action), `pr-preview.yml` (rclone + JS action),

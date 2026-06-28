@@ -126,7 +126,7 @@ static u32 g_sndUserRoutine = 0, g_sndChan = 0;
 static u32 g_lastpc = 0, g_crashfrom = 0;
 static u32 g_tmTask[16], g_tmAddr[16]; static int g_nTM=0;
 static u32 g_tmPrimed=0, g_tmCount=0;
-static u32 g_lastCodePC=0, g_trapSitePC=0, g_watchAddr=0, g_workarea=0;
+static u32 g_lastCodePC=0, g_trapSitePC=0, g_watchAddr=0, g_workarea=0, g_voiceTtvd=0;
 
 /* ---- trap servicing ---- */
 static u32 g_unhandled[64]; static int g_nu=0;
@@ -180,26 +180,28 @@ static void service_trap(u16 op){
     case 0xA11D: m68k_set_reg(M68K_REG_D0,HEAP_END-g_heap); break; /* MaxMem-ish */
     case 0xA162: m68k_set_reg(M68K_REG_D0,HEAP_END-g_heap); break; /* PurgeSpace */
 
-    /* ---- Resource Manager (stack-based, Pascal) ---- */
-    case 0xA9A0: case 0xA99C: { /* GetResource / Get1Resource(theType,theID):Handle */
+    /* ---- Resource Manager (stack-based, Pascal): theType,theID -> Handle ---- */
+    case 0xA9A0: case 0xA99C: case 0xA81F: case 0xA80E: {
         u32 sp=usp(); s16 id=(s16)rd16(sp); u32 type=rd32(sp+2);
-        char ts[5]; typestr(type,ts); int idx=find_res(ts,id);
-        u32 h=get_res_by_index(idx);
+        char ts[5]; typestr(type,ts);
+        u32 h;
+        if(!strncmp(ts,"ttvd",4) && g_voiceTtvd){ h=g_voiceTtvd; }   /* serve loaded voice */
+        else { int idx=find_res(ts,id); if(idx<0) idx=find_res_ind(ts,id); h=get_res_by_index(idx); }
         wr32(sp+6,h); set_usp(sp+6);
-        printf("  %s('%s',%d) -> h=%06x\n",base==0xA9A0?"GetResource":"Get1Resource",ts,id,h); break; }
-    case 0xA81F: case 0xA80E: { /* Get1IndType? / Get1IndResource(theType,index):Handle (GUESS) */
-        u32 sp=usp(); s16 ix=(s16)rd16(sp); u32 type=rd32(sp+2);
-        char ts[5]; typestr(type,ts); int idx=find_res_ind(ts,ix);
-        u32 h=get_res_by_index(idx);
-        wr32(sp+6,h); set_usp(sp+6);
-        printf("  Get1Ind(%04x)('%s',%d) -> h=%06x\n",op,ts,ix,h); break; }
+        printf("  Get1Resource(%04x)('%s',%d) -> h=%06x\n",op,ts,id,h); break; }
     case 0xA9A3: { /* ReleaseResource(theHandle) - pop 4 */
         u32 sp=usp(); set_usp(sp+4); break; }
     case 0xA992: { /* DetachResource(theHandle) - pop 4 */
         u32 sp=usp(); set_usp(sp+4); break; }
-    case 0xA99A: m68k_set_reg(M68K_REG_D0,0); break; /* CloseResFile (reg or stack? treat reg) */
+    case 0xA99A: { /* CloseResFile(refNum) - pop 2 */
+        u32 sp=usp(); set_usp(sp+2); break; }
+    case 0xA998: { /* UseResFile(refNum) - pop 2 */
+        u32 sp=usp(); set_usp(sp+2); break; }
+    case 0xA81A: { /* HOpenResFile(vRefNum,dirID,name,perm):Integer -> fake refNum 2 */
+        u32 sp=usp(); wr16(sp+12,2); set_usp(sp+12);
+        printf("  HOpenResFile -> refNum 2\n"); break; }
     case 0xA9AF: m68k_set_reg(M68K_REG_D0,0); break; /* ResError -> noErr (reg D0) */
-    case 0xA994: m68k_set_reg(M68K_REG_A0,0); break; /* CurResFile */
+    case 0xA994: m68k_set_reg(M68K_REG_A0,2); break; /* CurResFile */
 
     /* ---- Component Manager dispatch (selector in D0) ---- */
     case 0xA82A: {
@@ -250,9 +252,15 @@ static void service_trap(u16 op){
                cmd,p1,p2, cmd==80?"(bufferCmd!)":cmd==81?"(soundCmd!)":cmd==60?"(waveTableCmd)":"",g_curSel);
         (void)noWait;(void)chan;
         wr16(sp+12,0); set_usp(sp+12); break; }
-    case 0xA800: { /* SoundDispatch — newer dispatch, selector in high word of D0 */
-        printf("  SoundDispatch (D0=%08x)\n",m68k_get_reg(NULL,M68K_REG_D0));
-        m68k_set_reg(M68K_REG_D0,0); break; }
+    case 0xA800: { /* SoundDispatch(selector in D0). Voice-file resolve = 0x0614000c */
+        u32 d0=m68k_get_reg(NULL,M68K_REG_D0);
+        if(d0==0x0614000c){ /* stack: [&spec][type'fref'][arg2][resultWord] */
+            u32 sp=usp(); u32 spec=rd32(sp);
+            wr16(spec,0); wr32(spec+2,0); wr8(spec+6,0);  /* dummy FSSpec: vRef0,dir0,name"" */
+            wr16(sp+12,0); set_usp(sp+12);                 /* OSErr=noErr */
+            printf("  SoundDispatch(voice-resolve) -> noErr, dummy FSSpec\n");
+        } else { printf("  SoundDispatch (D0=%08x) stub\n",d0); m68k_set_reg(M68K_REG_D0,0); }
+        break; }
 
     /* ---- Time Manager (register: A0 = &TMTask; tmAddr at A0+6) ---- */
     case 0xA058: case 0xA458: { /* InsTime / InsXTime */
@@ -451,6 +459,31 @@ int main(int argc,char**argv){
             }
         }
         if(!found) printf("  (no vtable found — Open did not create a channel/backend)\n");
+    } else if(argc>1 && !strcmp(argv[1],"say")){
+        /* load Zarvox ttvd into a handle for the Resource Manager to serve */
+        FILE*vf=fopen("res/zarvox_ttvd_8.bin","rb");
+        if(vf){ fseek(vf,0,SEEK_END); long vn=ftell(vf); fseek(vf,0,SEEK_SET);
+            g_voiceTtvd=new_handle((u32)vn); u32 vd=H[find_h(g_voiceTtvd)].data;
+            for(long i=0;i<vn;i++) wr8(vd+i,(u32)fgetc(vf)); fclose(vf);
+            printf("\n[voice] Zarvox ttvd loaded -> handle %06x (%ld bytes)\n",g_voiceTtvd,vn);
+        } else printf("\n[voice] zarvox_ttvd_8.bin MISSING\n");
+        /* find channel */
+        u32 chan=0;
+        for(u32 X=HEAP_BASE; X<g_heap-0xb4; X+=2) if(rd32(X+0xac)==g_workarea && rd32(X)==0x12345678){ chan=X; break; }
+        /* Set-Voice (sel 8): params[1]=voice spec (dummy non-null) */
+        u32 vspec=bump(64);
+        printf("\n=== CALL: Set-Voice(sel 8) channel=%06x ===\n",chan);
+        u32 sv[4]={0,vspec,0,0};
+        call_component(CODE_BASE, 8, sv, 4, chan);
+        /* Speak (sel 7) */
+        const char*txt = argc>2 ? argv[2] : "Hello.";
+        u32 n=(u32)strlen(txt); u32 th=new_handle(n+1); u32 td=H[find_h(th)].data;
+        for(u32 i=0;i<n;i++) wr8(td+i,(u8)txt[i]); wr8(td+n,0);
+        u32 sizeVar=bump(4);
+        printf("\n=== CALL: Speak(sel 7) text=\"%s\" ===\n",txt);
+        u32 sp4[4]={sizeVar, th, n, 1};
+        call_component(CODE_BASE, 7, sp4, 4, chan);
+        printf("  sizeVar now = %u\n", rd32(sizeVar));
     } else if(argc>1 && !strcmp(argv[1],"speak")){
         const char*txt = argc>2 ? argv[2] : "Hello.";
         u32 n=(u32)strlen(txt);

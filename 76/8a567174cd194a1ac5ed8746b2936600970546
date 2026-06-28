@@ -1,0 +1,29 @@
+research/macintalk/05-emulation-harness.md
+  s_d1cc044e620963::t_a12438ac5f1c2c 1-124
+research/macintalk/README.md
+  s_d1cc044e620963::t_00f7b5eb29ab00 15-22,26-28
+research/macintalk/emulator/README.md
+  s_d1cc044e620963::t_a5ec2a9e5d88fa 1-61
+research/macintalk/emulator/dump_resources.py
+  s_d1cc044e620963::t_1c04d8e6f1df29 1-16
+research/macintalk/emulator/harness.c
+  s_d1cc044e620963::t_d361ac30d71bd2 1-384
+research/macintalk/emulator/resfork.py
+  s_d1cc044e620963::t_3bdfdd982a5893 1-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.3",
+  "base_commit_sha": "768a567174cd194a1ac5ed8746b2936600970546",
+  "prompts": {},
+  "sessions": {
+    "s_d1cc044e620963": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7de9f7e7-ee50-4acb-9815-f99d7901a16d",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

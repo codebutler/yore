@@ -5,7 +5,11 @@
 // installs on demand; data-source.js picks the active edition.
 //
 // Pre-2007 TIGER/Line is the legacy record-type (ASCII RT/F5x) format, read via
-// GDAL's OGR "TIGER" driver (still in core; also a gdal-extra-drivers plugin).
+// GDAL's OGR "TIGER" driver. NOTE: that driver was REMOVED from GDAL core in
+// 3.11 — needs GDAL ≤3.10 (e.g. conda-forge `gdal=3.8`) or the gdal-extra-drivers
+// plugin. A bare `apt install gdal-bin` on a current runner ships 3.12 → no
+// driver → every layer reads empty. ogrLayer() shells out to whatever `ogr2ogr`
+// is on PATH, so point PATH at a 3.10-or-older GDAL.
 // The data is per-county; this fetches each county's zip, converts the
 // CompleteChain (roads) + Landmarks (places) layers with ogr2ogr, classifies
 // roads by CFCC, simplifies, and packs the shard layout shared with the modern
@@ -26,11 +30,63 @@
 import { buildAtlasDiscFiles, VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
 import { buildIso } from "../../js/vfs/iso-builder.js";
 import { sha256Hex } from "../../js/packages/verify.js";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const execFileP = promisify(execFile);
+
+// Task concurrency for per-county work. ogr2ogr conversion is CPU-bound and runs
+// LOCALLY, so it can fan out wide (uses the cores); the census downloads must
+// stay gentle — census rate-limits a single IP on sustained volume. So POOL
+// drives the conversion fan-out, and a separate NET semaphore caps how many
+// curls hit census at once (the difference between a ~6h sequential build and a
+// ~15min one, without tripping the throttle).
+const POOL = Number(process.env.ATLAS_POOL || 6);
+const NET = Number(process.env.ATLAS_NET || 3);
+
+// Run `worker` over `items` with at most `limit` in flight at a time.
+async function pool(items, limit, worker) {
+  let next = 0;
+  async function run() {
+    while (next < items.length) await worker(items[next++]);
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+}
+
+// Counting semaphore — caps concurrent census connections regardless of POOL.
+function semaphore(n) {
+  let active = 0;
+  const waiters = [];
+  return async function withSlot(fn) {
+    if (active >= n) await new Promise((r) => waiters.push(r));
+    active++;
+    try {
+      return await fn();
+    } finally {
+      active--;
+      waiters.shift()?.();
+    }
+  };
+}
+const net = semaphore(NET);
+
+// Progress written SYNCHRONOUSLY to ATLAS_PROGRESS — bun block-buffers stdout to
+// a pipe, so a file append is the only reliable live signal during a long build.
+const progressFile = process.env.ATLAS_PROGRESS;
+function logp(msg) {
+  console.log(msg);
+  if (progressFile) {
+    try {
+      appendFileSync(progressFile, msg + "\n");
+    } catch {
+      /* non-fatal */
+    }
+  }
+}
 
 // FIPS state code → USPS abbreviation (the 2000/2006 archives are keyed by it).
 const FIPS_ABBR = {
@@ -104,39 +160,40 @@ function simplify(points, tol) {
   return out;
 }
 
-// Census FTP throttles when several parallel jobs hammer it at once (the matrix
-// is serialized for this reason), and individual listings/downloads occasionally
-// time out. Let curl retry transient failures (timeouts included) natively so a
-// single slow response doesn't abort the whole national build.
-const CURL_RETRY = ["--retry", "6", "--retry-delay", "5", "--retry-all-errors", "--retry-connrefused"];
+// Census FTP rate-limits a single IP on sustained volume (the NET semaphore caps
+// concurrency; this is the per-request resilience). Retry the THROTTLE symptoms
+// (timeouts, 5xx, 429, refused) but NOT 404 — a genuinely-absent vintage county
+// must skip instantly, not retry for minutes. Short --max-time so a stalled
+// request fails fast and retries soon, riding out a throttle window within the
+// retry budget rather than hanging on one long attempt.
+const CURL_RETRY = ["--retry", "12", "--retry-delay", "4", "--retry-connrefused"];
 
 // FIPS state code → list of its county FIPS, scraped from the year's archive.
 // Throws (fails the build loudly) if the listing can't be fetched after retries
 // — never silently drop a whole state.
-function countiesOf(year, st) {
+async function countiesOf(year, st) {
   const a = ARCHIVES[year];
   const url = `${a.base}/${a.stateDir(st)}/`;
-  const html = execFileSync("curl", ["-sS", "--max-time", "120", ...CURL_RETRY, url], {
-    encoding: "utf8",
-    maxBuffer: 1 << 24,
-  });
+  const { stdout } = await net(() =>
+    execFileP("curl", ["-sS", "--max-time", "25", ...CURL_RETRY, url], { maxBuffer: 1 << 24 }),
+  );
   // county zips are 5-digit FIPS, optionally tgr-prefixed, any case (.zip/.ZIP)
   const codes = new Set();
-  for (const m of html.matchAll(/(?:tgr)?(\d{5})\.zip/gi)) codes.add(m[1]);
+  for (const m of stdout.matchAll(/(?:tgr)?(\d{5})\.zip/gi)) codes.add(m[1]);
   return [...codes].sort();
 }
 
 // Download + unzip one county into a temp dir; return that dir, or null if the
 // county archive genuinely doesn't exist for this vintage (404 after retries).
-function fetchCounty(year, st, cty, workRoot) {
+async function fetchCounty(year, st, cty, workRoot) {
   const a = ARCHIVES[year];
   const url = a.countyUrl(a.base, st, cty);
   const dir = join(workRoot, cty);
   mkdirSync(dir, { recursive: true });
   const zip = join(dir, "c.zip");
   try {
-    execFileSync("curl", ["-fsS", "--max-time", "180", ...CURL_RETRY, "-o", zip, url], { stdio: "ignore" });
-    execFileSync("unzip", ["-o", "-q", zip, "-d", dir], { stdio: "ignore" });
+    await net(() => execFileP("curl", ["-fsS", "--max-time", "25", ...CURL_RETRY, "-o", zip, url]));
+    await execFileP("unzip", ["-o", "-q", zip, "-d", dir]);
     return dir;
   } catch {
     return null; // genuinely absent county (skip — bounded + asserted in main)
@@ -144,10 +201,10 @@ function fetchCounty(year, st, cty, workRoot) {
 }
 
 // Convert one county dir's layer to GeoJSON via the OGR TIGER driver.
-function ogrLayer(dir, layer) {
+async function ogrLayer(dir, layer) {
   const out = join(dir, `${layer}.json`);
   try {
-    execFileSync("ogr2ogr", ["-f", "GeoJSON", "-skipfailures", out, dir, layer], { stdio: "ignore" });
+    await execFileP("ogr2ogr", ["-f", "GeoJSON", "-skipfailures", out, dir, layer]);
     if (!existsSync(out)) return null;
     return JSON.parse(readFileSync(out, "utf8"));
   } catch {
@@ -162,10 +219,10 @@ const linesOf = (geom, tol) => {
 };
 
 // Extract classified roads + place points from one county.
-function ingestCounty(dir, { tol, streets }) {
+async function ingestCounty(dir, { tol, streets }) {
   const roads = [];
   const cities = [];
-  const cc = ogrLayer(dir, "CompleteChain");
+  const cc = await ogrLayer(dir, "CompleteChain");
   if (cc) {
     for (const f of cc.features) {
       const cfcc = String(f.properties.CFCC || "");
@@ -177,7 +234,7 @@ function ingestCounty(dir, { tol, streets }) {
       for (const pts of linesOf(f.geometry, tol)) roads.push({ pts, cls });
     }
   }
-  const lm = ogrLayer(dir, "Landmarks");
+  const lm = await ogrLayer(dir, "Landmarks");
   if (lm) {
     for (const f of lm.features) {
       if (!f.geometry || f.geometry.type !== "Point") continue;
@@ -236,25 +293,40 @@ async function main() {
   const work = mkdtempSync(join(tmpdir(), `tiger-${year}-`));
   const roads = [];
   const cities = [];
-  let attempted = 0;
   let skipped = 0;
+  let done = 0;
+
+  // Enumerate every (state, county) up front — state listings via the NET
+  // semaphore (census-gentle) — then fetch+convert each county through the pool.
+  logp(`[${year}] listing ${states.length} states (net=${NET})…`);
+  const tasks = [];
+  let listed = 0;
+  await pool(states, POOL, async (st) => {
+    const counties = await countiesOf(year, st);
+    for (const cty of counties) tasks.push({ st, cty });
+    logp(`[${year}] state ${st}: ${counties.length} counties (${++listed}/${states.length} states)`);
+  });
+  const attempted = tasks.length;
+  logp(`[${year}] fetching ${attempted} counties (pool=${POOL}, net=${NET})…`);
+
   try {
-    for (const st of states) {
-      const counties = countiesOf(year, st);
-      console.log(`state ${st}: ${counties.length} counties`);
-      for (const cty of counties) {
-        attempted++;
-        const dir = fetchCounty(year, st, cty, work);
-        if (!dir) {
-          skipped++;
-          continue;
-        }
-        const r = ingestCounty(dir, { tol, streets });
+    await pool(tasks, POOL, async ({ st, cty }) => {
+      const dir = await fetchCounty(year, st, cty, work);
+      if (!dir) {
+        skipped++;
+        return;
+      }
+      try {
+        const r = await ingestCounty(dir, { tol, streets });
         roads.push(...r.roads);
         cities.push(...r.cities);
+      } finally {
         rmSync(dir, { recursive: true, force: true }); // keep disk bounded
       }
-    }
+      done++;
+      if (done % 150 === 0 || done === attempted)
+        logp(`[${year}]   …${done}/${attempted} counties (${roads.length} roads, ${skipped} skipped)`);
+    });
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -269,7 +341,7 @@ async function main() {
         `Aborting rather than publish an incomplete ${year} disc.`,
     );
   }
-  console.log(`counties: ${attempted - skipped}/${attempted} ingested (${skipped} skipped)`);
+  logp(`[${year}] counties: ${attempted - skipped}/${attempted} ingested (${skipped} skipped); packing ISO…`);
 
   const land = landContext();
   const dataset = {
@@ -288,8 +360,7 @@ async function main() {
   writeFileSync(out, image);
   const sha256 = await sha256Hex(image);
   writeFileSync(`${out}.json`, JSON.stringify({ year, bytes: image.length, sha256, roads: roads.length, cities: cities.length }, null, 2) + "\n");
-  console.log(`wrote ${out} ${image.length} bytes — roads:${roads.length} cities:${cities.length}`);
-  console.log("sha256", sha256);
+  logp(`[${year}] WROTE ${out} ${(image.length / 1048576).toFixed(1)}MB — roads:${roads.length} cities:${cities.length} sha:${sha256.slice(0, 12)}`);
 }
 
 // 50 states + DC (FIPS), skipping territories for the vintage tiers.

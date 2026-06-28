@@ -1,0 +1,5 @@
+{
+  "packages": ["pmtiles", "@mapbox/vector-tile", "pbf"],
+  "expects": ["PMTiles", "VectorTile", "Pbf"],
+  "tsNoCheck": true
+}

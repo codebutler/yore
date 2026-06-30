@@ -216,11 +216,13 @@ export function mountCalc(chrome: WindowChrome): Engine {
   ];
 
   for (const k of layout) {
-    const b = new Button(k.label).onClick(k.run);
-    if (k.op || k.label === "=") b.primary();
-    if (k.op) b.active(computed(() => eng.pending.get() === k.op));
-    if (k.span) b.colSpan(k.span);
-    keys.add(b);
+    keys.add(
+      new Button(k.label)
+        .onClick(k.run)
+        .when(k.op != null || k.label === "=", (b) => b.primary())
+        .whenSome(k.op, (b, op) => b.active(computed(() => eng.pending.get() === op)))
+        .whenSome(k.span, (b, span) => b.colSpan(span)),
+    );
   }
 
   win.onKey((e) => {

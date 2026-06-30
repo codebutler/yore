@@ -88,6 +88,18 @@ class Widget {
     return this;
   }
 
+  // ── conditional builder steps (GPUI's Styled::when / when_some) ──
+  // Keep declarative chains in one expression instead of breaking out into
+  // imperative `if (cond) widget.foo()` statements.
+  when(cond: boolean, fn: (w: this) => void): this {
+    if (cond) fn(this);
+    return this;
+  }
+  whenSome<T>(value: T | null | undefined, fn: (w: this, value: T) => void): this {
+    if (value != null) fn(this, value);
+    return this;
+  }
+
   // ── GPUI-style styling → inline ──
   private set(prop: string, value: string): this {
     this.el.style.setProperty(prop, value);

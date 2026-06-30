@@ -201,7 +201,7 @@
           "path": "js/dialog.js",
           "title": "dialog",
           "blurb": "System alert / confirm / custom dialogs.",
-          "exports": ["alertDialog", "confirmDialog", "customDialog", "promptDialog"]
+          "exports": ["alertDialog", "confirmDialog", "customDialog", "promptDialog", "promptDate"]
         },
         {
           "path": "js/diff-lines.js",

@@ -2292,7 +2292,7 @@
           "path": "js/packages/verify.js",
           "title": "verify",
           "blurb": "Pure sha256 verification for downloaded package bytes.",
-          "exports": ["sha256Hex", "verifyBytes"]
+          "exports": ["sha256Hex", "verifyBytes", "sha256HexOfBlob", "verifyBlob"]
         }
       ]
     },

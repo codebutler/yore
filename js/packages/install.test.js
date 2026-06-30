@@ -19,12 +19,15 @@ function fakeResponse(chunks, { ok = true, status = 200, total } = /** @type {an
   });
 }
 
-test("downloadStream concatenates chunks and reports progress", async () => {
+test("downloadStream concatenates chunks into a Blob and reports progress", async () => {
   const chunks = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5])];
   const progress = [];
   const fetchImpl = /** @type {any} */ (async () => fakeResponse(chunks, { total: 5 }));
   const out = await downloadStream(fetchImpl, "x", { onProgress: (l, t) => progress.push([l, t]) });
-  expect([...out]).toEqual([1, 2, 3, 4, 5]);
+  // Returns a Blob (disk-backed, no >2GB single-ArrayBuffer cap), not a Uint8Array.
+  expect(out).toBeInstanceOf(Blob);
+  expect(out.size).toBe(5);
+  expect([...new Uint8Array(await out.arrayBuffer())]).toEqual([1, 2, 3, 4, 5]);
   expect(progress).toEqual([
     [3, 5],
     [5, 5],

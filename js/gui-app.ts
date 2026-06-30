@@ -7,6 +7,7 @@
 import { mountWindow } from "./app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "./window-actions.js";
 import { appWindows } from "./app-registry.js";
+import { frontmostWindow } from "./window-manager/index.js";
 import type { WindowChrome } from "../sdk/gui/toolkit.ts";
 
 interface CbWindow {
@@ -33,12 +34,14 @@ function chromeFor(win: CbWindow, mount: HTMLElement): WindowChrome {
   };
 }
 
-// A windowed toolkit app. `build(chrome, win)` runs once per opened window with
-// a fresh mount; the return value is the standard show/hide/isVisible surface.
-export function toolkitApp(
-  opts: ToolkitWindowOpts,
-  build: (chrome: WindowChrome, win: Element) => void,
-) {
+// A windowed toolkit app. `build(chrome)` runs once per opened window with a
+// fresh mount and returns that window's per-instance value (e.g. an engine).
+// `active()` returns the value of the app's most-recently-focused window, so
+// callers (scripting) reach the right instance without touching the DOM.
+export function toolkitApp<T>(opts: ToolkitWindowOpts, build: (chrome: WindowChrome) => T) {
+  // Keyed by the cb-window element; weak so a closed window's value is GC'd.
+  const instances = new WeakMap<Element, T>();
+
   async function show() {
     const win = await mountWindow({
       ...opts,
@@ -49,7 +52,9 @@ export function toolkitApp(
       },
       setup(win: CbWindow, root: ParentNode) {
         const mount = root.querySelector(".tk-mount");
-        if (mount instanceof HTMLElement) build(chromeFor(win, mount), win as unknown as Element);
+        if (mount instanceof HTMLElement) {
+          instances.set(win as unknown as Element, build(chromeFor(win, mount)));
+        }
       },
     });
     showWindowGroup(win);
@@ -60,5 +65,9 @@ export function toolkitApp(
   function isVisible() {
     return appWindows(opts.app).some((w) => !w.classList.contains("minimized"));
   }
-  return { show, hide, isVisible };
+  function active(): T | undefined {
+    const w = frontmostWindow(opts.app);
+    return w ? instances.get(w) : undefined;
+  }
+  return { show, hide, isVisible, active };
 }

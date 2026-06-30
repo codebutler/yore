@@ -975,6 +975,7 @@
             "focusPrevious",
             "removeFromActiveStack",
             "activeWindow",
+            "frontmostWindow",
             "notifyWindowDeactivated",
             "syncWindowKeyHandler",
             "clampToViewport",

@@ -123,10 +123,6 @@ export class Engine {
   }
 }
 
-// A cb-window carries its per-window engine on `_calc` — the seam between the
-// app (which mounts it) and the scripting module (which reads it).
-export type CalcWindow = Element & { _calc?: Engine };
-
 interface Key {
   label: string;
   run: (e: Engine) => void;

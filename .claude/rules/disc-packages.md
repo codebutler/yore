@@ -201,17 +201,27 @@ benign idle state — a systemic "hidden app" menu filter is a possible follow-u
 
 ## `linux` — special case: cross-repo channel package
 
-`linux` is **NOT** built by `scripts/build-<pkg>-iso-package.mjs` + xorriso, and
-it does **NOT** have a static `registry.js` row. It is a **cross-repo channel**:
+`linux` is **NOT** built by `scripts/build-<pkg>-iso-package.mjs` + xorriso — it's
+a **cross-repo channel** built in nix-wasm. But it IS a normal `channel: true`
+`registry.js` row (PR #395): the Linux app declares `packages: ["linux"]` in its
+manifest, so Add/Remove Programs lists it and `ownerOfPackage("linux")` resolves
+like any other channel package — no special-casing in the control panel. Two
+resolvers read the SAME `packages/linux/latest.json`: `channel.js` for the registry
+row (discovery/install via `ensureDisc`), `linux-channel.js` for the boot path (the
+extra `minEngine` ABI guard + `nixCacheBaseUrl` + the 3-member boot bundle). Its
+`version` is an image **content-hash string** (the in-repo discs use ints — `channel.js`
+accepts both). What stays linux-specific:
 
 - **Built in nix-wasm** (`nix build .#linux-image`), not in pc. The image bundles
   the kernel (`vmlinux.wasm`), initramfs, and base wasm-system squashfs with a
   `manifest.json` stamped with `minEngine` (from nix-wasm `runtime/abi.js`
   `ENGINE_ABI`).
-- **Resolved at runtime** via `js/packages/linux-channel.js`
-  (`resolveLinuxChannel` fetches `packages/linux/latest.json` from R2). The
-  channel pointer is served `no-cache` so a republish is picked up without a pc
-  deploy.
+- **Boot resolution** goes through `js/packages/linux-channel.js`
+  (`resolveLinuxChannel` / `ensureLinuxImage`) — it runs the ABI guard and reads
+  `nixCacheBaseUrl` the generic registry row doesn't model. Installing from
+  Add/Remove uses the generic `ensureDisc` path (no ABI guard there — boot still
+  guards, surfacing `EngineTooOldError` → "reload pc"). The pointer is served
+  `no-cache` so a republish is picked up without a pc deploy.
 - **Republished** per the runbook in
   `vendor/linux-wasm/SOURCE.md` § "Republish the guest (end-to-end runbook)":
   build → upload under a new immutable `packages/linux/<v>/` → flip `latest.json`.

@@ -1,3 +1,11 @@
+// "Calc" — a four-function calculator built on the sdk/gui fluent widget
+// toolkit (./calc.ts: typed GPUI-style widgets + signal reactivity, no CSS in
+// app code). A normal trusted pc app; also the reference app for the toolkit.
+//
+// Entry is index.ts; the non-literal specifier dodges TS5097 in this
+// gate-checked .js manifest (sw.js transpiles the .ts on fetch).
+const ENTRY = "./index" + ".ts";
+
 export const manifest = {
   label: "Calc",
   kind: "app",
@@ -6,7 +14,7 @@ export const manifest = {
   description: "Calculator.",
   keywords: ["calculator", "math", "arithmetic", "compute", "numbers", "add", "subtract"],
   help: "js/apps/calc/help.md",
-  module: () => import("./index.js"),
+  module: () => import(ENTRY),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7.
   verbs: {

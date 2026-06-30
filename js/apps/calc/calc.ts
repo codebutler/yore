@@ -40,7 +40,7 @@ function applyOp(a: number, b: number, op: Op): number {
   }
 }
 
-class Engine {
+export class Engine {
   readonly display = signal("0");
   readonly pending = signal<Op | null>(null);
   private acc: number | null = null;
@@ -121,6 +121,48 @@ class Engine {
     this.display.set(fmt(this.cur() / 100));
     this.fresh = false;
   }
+
+  // Dispatch one key — the shared mapping behind both the keyboard handler and
+  // the scriptable `press` verb. Accepts the chars users would type, plus the
+  // English aliases ("enter"/"equals" → =, "clear" → C, "negate", "percent").
+  // Returns false for an unrecognised key (the keyboard handler lets it pass
+  // through; the verb turns false into a BAD_ARGS error).
+  pressKey(raw: string): boolean {
+    const k = raw.length === 1 ? raw : raw.toLowerCase();
+    if (k >= "0" && k <= "9") {
+      this.digit(k);
+      return true;
+    }
+    if (k === ".") {
+      this.dot();
+      return true;
+    }
+    if (k === "+" || k === "-" || k === "*" || k === "/") {
+      this.setOp(k);
+      return true;
+    }
+    if (k === "x" || k === "X") {
+      this.setOp("*");
+      return true;
+    }
+    if (k === "=" || k === "enter" || k === "equals") {
+      this.equals();
+      return true;
+    }
+    if (k === "C" || k === "c" || k === "clear" || k === "escape" || k === "delete") {
+      this.clear();
+      return true;
+    }
+    if (k === "±" || k === "negate") {
+      this.negate();
+      return true;
+    }
+    if (k === "%" || k === "percent") {
+      this.percent();
+      return true;
+    }
+    return false;
+  }
 }
 
 interface Key {
@@ -130,7 +172,7 @@ interface Key {
   span?: number;
 }
 
-export function mountCalc(chrome: WindowChrome): Window {
+export function mountCalc(chrome: WindowChrome): Engine {
   const eng = new Engine();
 
   const win = new Window(chrome).title("Calc").flexCol().gap(8).p(10).w(220).boxBorder();
@@ -183,37 +225,8 @@ export function mountCalc(chrome: WindowChrome): Window {
 
   win.onKey((e) => {
     if (e.ctrl || e.meta || e.alt) return false;
-    const k = e.key;
-    if (k >= "0" && k <= "9") {
-      eng.digit(k);
-      return true;
-    }
-    if (k === ".") {
-      eng.dot();
-      return true;
-    }
-    if (k === "+" || k === "-" || k === "*" || k === "/") {
-      eng.setOp(k);
-      return true;
-    }
-    if (k === "x" || k === "X") {
-      eng.setOp("*");
-      return true;
-    }
-    if (k === "=" || k === "Enter") {
-      eng.equals();
-      return true;
-    }
-    if (k === "%") {
-      eng.percent();
-      return true;
-    }
-    if (k === "Escape" || k === "Delete" || k.toLowerCase() === "c") {
-      eng.clear();
-      return true;
-    }
-    return false;
+    return eng.pressKey(e.key);
   });
 
-  return win;
+  return eng;
 }

@@ -126,6 +126,36 @@ retired once every app is migrated.
   snippets / Butler tool-list the `{name, type, optional}` they render, loading
   the scripting module on demand.
 
+### Typed clients for callers
+
+`tellApp("mail", "compose", {…})` is stringly-typed — nothing checks that the
+verb exists or that the args match. Callers get **typed wrappers** instead, so
+it reads `Mail.compose({ to })` with full inference — the JS/TS mirror of the
+Wren `Mail.compose({…})` classes `synthesizeAppClasses` already generates.
+
+The wrapper splits into two layers, both sandbox-safe:
+
+- **Runtime** = a thin `(args) => tellApp("mail", "compose", args)`. Pure
+  `tell()`; no link to Mail's implementation.
+- **Types** = `args: z.infer<typeof mailSchemas.compose>` via
+  `import type { schemas as mailSchemas } from "../mail/scripting.ts"`. A
+  type-only import is **erased at runtime**, so it adds a compile-time
+  dependency only — no runtime cross-app coupling. The Zod schema is the single
+  source for both the callee's validation and the caller's arg type.
+
+**Decision: code-gen the clients** (over a hand-written `client.ts` per app).
+The wrappers are mechanically derivable from the verb list + Zod schemas we
+already write, so hand-writing duplicates the schema and drifts. A
+`scripts/build-app-clients.mjs` emits a committed `js/apps/clients.ts` (typed
+per-app objects: `Mail.compose`, `Surf.openUrl`, …) with a `check:app-clients`
+CI gate — exactly the pattern of `synthesizeAppClasses` (Wren) and
+`build-help-index` (`sdk-index.json`).
+
+**Isolation guard:** the *only* permitted cross-app import is the generated
+client's `import type` of another app's schemas. A lint rule enforces "no
+cross-app **runtime** import; type-only is allowed" — the refined form of
+CLAUDE.md's "No cross-app imports" rule (which today bans all of them).
+
 ---
 
 ## 5. No-DOM tsconfig — the per-app sandbox-readiness gate

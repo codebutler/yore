@@ -57,7 +57,13 @@ export async function resolveBatch(files, width, fetchImpl = fetch) {
     const res = await fetchImpl(url, { headers: { "User-Agent": UA } });
     if (res.status === 429 || res.status === 503) throw new Error(`HTTP ${res.status} (throttled)`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json();
+    const json = await res.json();
+    // MediaWiki reports maxlag / ratelimited as an `error` object on an HTTP
+    // 200 — NOT a 4xx/5xx. Without this, a throttled batch would parse as zero
+    // pages and silently count every plate in it as "missing". Throw so the
+    // backoff/retry kicks in instead.
+    if (json?.error) throw new Error(`API error: ${json.error.code ?? "unknown"}`);
+    return json;
   }, 5);
   const q = data?.query ?? {};
   // Walk normalization → redirect chains back to the requested "File:<file>".

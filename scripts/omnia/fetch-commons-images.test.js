@@ -60,6 +60,22 @@ test("resolveBatch omits files Commons no longer hosts (missing pages)", async (
   expect(map.get("Here.png")).toBe("https://upload/.../Here.png");
 });
 
+test("resolveBatch retries when MediaWiki returns an error object on a 200 (maxlag)", async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    if (calls === 1) return { ok: true, status: 200, json: async () => ({ error: { code: "maxlag", info: "lag" } }) };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ query: { pages: { "1": { title: "File:A.png", imageinfo: [{ url: "u" }] } } } }),
+    };
+  };
+  const map = await resolveBatch(["A.png"], 1024, fetchImpl);
+  expect(calls).toBe(2);
+  expect(map.get("A.png")).toBe("u");
+}, 15000);
+
 test("resolveBatch retries on a transient throttle then succeeds", async () => {
   let calls = 0;
   const fetchImpl = async () => {

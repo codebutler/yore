@@ -15,8 +15,9 @@
 // no race. This is the generic form of the `linux` channel
 // (js/packages/linux-channel.js) for registry-listed discs.
 //
-// latest.json shape (matches linux's `image` sub-object for future unification):
-//   { "version": <number>, "image": { "url": <string>, "bytes": <number>, "sha256": <hex> } }
+// latest.json shape (the `linux` channel shares it — that unification is now done;
+// linux's extra minEngine/nixCacheBaseUrl fields are read at boot by linux-channel.js):
+//   { "version": <number|string>, "image": { "url": <string>, "bytes": <number>, "sha256": <hex> } }
 //
 // Pure leaf module: deps (getPackage / fetch / stat) are injected, so it loads
 // clean and unit-tests headless under `bun test`.
@@ -54,7 +55,10 @@ export async function resolvePackageEntry(pkgId, deps = {}) {
     const resp = await fetchImpl(`${CHANNEL_BASE}/${pkgId}/latest.json`, { cache: "no-store" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const m = await resp.json();
-    if (!m || !m.image || typeof m.version !== "number") {
+    // version is a number for the in-repo disc channels (omnia/atlas) and a
+    // content-hash string for the cross-repo `linux` channel — accept both.
+    const versionType = typeof m.version;
+    if (!m || !m.image || (versionType !== "number" && versionType !== "string")) {
       throw new Error("malformed latest.json");
     }
     return {

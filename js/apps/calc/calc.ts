@@ -165,8 +165,6 @@ export class Engine {
   }
 }
 
-// The keypad as static data — each key's action takes the engine, so the table
-// is plain data (not closures bound to one instance).
 interface Key {
   label: string;
   run: (e: Engine) => void;
@@ -195,8 +193,6 @@ const LAYOUT: Key[] = [
   { label: "=", run: (e) => e.equals() },
 ];
 
-// Named element pieces (GPUI factors a view into element-returning helpers, not
-// imperative mutation). Each returns a Widget composed inline below.
 function displayView(eng: Engine): Label {
   return new Label()
     .bg(accent(0.04))
@@ -230,9 +226,7 @@ function keypadView(eng: Engine): Grid {
 export function mountCalc(chrome: WindowChrome): Engine {
   const eng = new Engine();
 
-  // The view is one declarative expression: children compose inline and the key
-  // handler attaches inline — no `for` loop and no trailing `win.onKey(...)`.
-  // The Window mounts itself into chrome.root; we hand back the engine.
+  // The Window mounts itself into chrome.root; we return the engine.
   new Window(chrome)
     .title("Calc")
     .flexCol()

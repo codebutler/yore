@@ -78,9 +78,6 @@ class Widget {
     this.el.textContent = s;
     return this;
   }
-  // Append a child and KEEP THE CHAIN (returns the parent, GPUI-style) so a
-  // whole subtree is one declarative expression — no imperative `parent.add(x)`
-  // statements. `children` maps a list inline (the keypad is `.children(...)`).
   child(w: Widget): this {
     this.el.appendChild(w.el);
     this.disposers.push(() => w.dispose());
@@ -95,9 +92,6 @@ class Widget {
     return this;
   }
 
-  // ── conditional builder steps (GPUI's Styled::when / when_some) ──
-  // Keep declarative chains in one expression instead of breaking out into
-  // imperative `if (cond) widget.foo()` statements.
   when(cond: boolean, fn: (w: this) => void): this {
     if (cond) fn(this);
     return this;

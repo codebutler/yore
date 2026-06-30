@@ -332,6 +332,36 @@ test("tell resolves a verb from the manifest's scripting module, loaded once", a
   expect(loaded).toBe(1); // lazily loaded once, then cached
 });
 
+test("tell validates args against the scripting module's Zod schema", async () => {
+  // Duck-typed schema (a real zod schema exposes the same safeParse shape).
+  const pressSchema = {
+    safeParse: (a) =>
+      a && typeof a.key === "string" && a.key.length > 0
+        ? { success: true, data: { key: a.key } }
+        : {
+            success: false,
+            error: { issues: [{ path: ["key"], message: "expected a non-empty string" }] },
+          },
+  };
+  let received = null;
+  const { dispatch } = makeFixture({
+    apps: {
+      calc: {
+        label: "Calc",
+        kind: "app",
+        scripting: () =>
+          Promise.resolve({ schemas: { press: pressSchema }, press: (a) => (received = a) }),
+      },
+    },
+    instances: { calc: {} },
+  });
+  await dispatch.tell("calc", "press", { key: "2", extra: "dropped" });
+  expect(received).toEqual({ key: "2" }); // handler gets the PARSED args
+  await expect(dispatch.tell("calc", "press", { key: "" })).rejects.toMatchObject({
+    code: "BAD_ARGS",
+  });
+});
+
 test("tell falls back to the instance when the scripting module lacks the verb", async () => {
   const { dispatch } = makeFixture({
     apps: {

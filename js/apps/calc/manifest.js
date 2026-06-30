@@ -13,23 +13,19 @@ export const manifest = {
   help: "js/apps/calc/help.md",
   module: () => import("./index.ts"),
 
-  // Scriptable surface — verb SCHEMA here; verb HANDLERS in ./scripting.ts
-  // (loaded lazily by the dispatcher). See docs/cross-app-scripting.md §7.
+  // Scriptable surface — verb names/descriptions here; the Zod arg SCHEMAS and
+  // the HANDLERS live in ./scripting.ts (loaded lazily by the dispatcher, which
+  // validates against `schemas.<verb>`). See docs/cross-app-scripting.md §7.
   scripting: () => import("./scripting.ts"),
   verbs: {
     press: {
       description:
         "Press one key on the calculator. `key` is a digit 0-9, an operator (+ - * /), '=' or 'enter', '.', 'C' or 'clear', '±' or 'negate', or '%' or 'percent'.",
-      args: { key: { type: "string" } },
     },
     display: {
       description: "Return the calculator's current display as a string.",
-      args: {},
       returns: { type: "string" },
     },
-    clear: {
-      description: "Reset the calculator to 0.",
-      args: {},
-    },
+    clear: { description: "Reset the calculator to 0." },
   },
 };

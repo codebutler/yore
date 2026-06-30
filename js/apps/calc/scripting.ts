@@ -1,11 +1,12 @@
-// scripting.ts — calc's cross-app scripting verbs. The manifest declares the
-// `verbs:` schema and points `scripting:` here; the dispatcher loads this lazily
-// on the first `tell` and calls the matching export. Kept out of the create()
-// instance, which stays lifecycle-only.
+// scripting.ts — calc's cross-app scripting verbs: the Zod arg schemas AND the
+// handlers. The manifest declares the verb names/descriptions and points
+// `scripting:` here; the dispatcher loads this lazily on the first `tell`,
+// validates args against `schemas.<verb>`, then calls the matching export.
 //
 // Targets the most-recently-focused window's engine via the app instance's
 // active() (no DOM here), or a detached engine when no window is open.
 
+import { z } from "../../../vendor/zod/zod.mjs";
 import { loadAppModule } from "../../app-registry.js";
 import { Engine, dispatchKey } from "./calc.ts";
 
@@ -19,19 +20,19 @@ async function targetEngine(): Promise<Engine> {
   return calc.active() ?? (detached ||= new Engine());
 }
 
-function badArgs(message: string): Error {
-  const err = new Error(message);
-  (err as Error & { code?: string }).code = "BAD_ARGS";
-  return err;
-}
+// Verb arg schemas — the dispatcher validates against these before the handler
+// runs, so handlers receive parsed, typed args (z.infer).
+export const schemas = {
+  press: z.object({ key: z.string().min(1) }),
+  display: z.object({}),
+  clear: z.object({}),
+};
 
-export async function press(args?: { key?: unknown }): Promise<void> {
-  const raw = args?.key;
-  if (typeof raw !== "string" || raw.length === 0) {
-    throw badArgs('Calc.press: arg "key" must be a non-empty string');
-  }
-  if (!dispatchKey(await targetEngine(), raw)) {
-    throw badArgs(`Calc.press: unrecognised key "${raw}"`);
+export async function press(args: z.infer<typeof schemas.press>): Promise<void> {
+  if (!dispatchKey(await targetEngine(), args.key)) {
+    const err = new Error(`Calc.press: unrecognised key "${args.key}"`);
+    (err as Error & { code?: string }).code = "BAD_ARGS";
+    throw err;
   }
 }
 

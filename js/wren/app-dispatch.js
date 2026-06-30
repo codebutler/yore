@@ -37,6 +37,17 @@ const fail = (code, message) => {
   throw new DispatchError(code, message);
 };
 
+// Format a Zod parse error into a one-line BAD_ARGS message. Duck-typed on the
+// `.issues` shape so we don't import zod here (the scripting module owns it).
+function formatZodIssues(error) {
+  const issues = error?.issues || [];
+  return (
+    issues
+      .map((i) => (i.path?.length ? `${i.path.join(".")}: ${i.message}` : i.message))
+      .join("; ") || "invalid arguments"
+  );
+}
+
 function entryOrThrow(registry, id) {
   const entry = registry.APPS[id];
   if (!entry) fail("UNKNOWN_APP", `no app "${id}"`);
@@ -412,24 +423,27 @@ export function createAppDispatcher({
     const handlers = await loadScripting(id);
     const pick = (name) => (typeof handlers?.[name] === "function" ? handlers[name] : mod[name]);
     const decl = dictionary?.getVerbDecl ? dictionary.getVerbDecl(registry.APPS, id, verb) : null;
-    let fn;
+    const jsMethod = decl?.jsMethod || verb;
+    const fn = pick(jsMethod);
+    if (typeof fn !== "function") {
+      fail(
+        decl ? "VERB_NOT_IMPLEMENTED" : "UNKNOWN_VERB",
+        decl
+          ? `${id}'s manifest declares "${verb}" but neither its scripting module nor instance exports ${jsMethod}()`
+          : `${id} doesn't respond to "${verb}"`,
+      );
+    }
+    // Validate args: a Zod schema on the scripting module (`schemas.<verb>`)
+    // wins; else the manifest's verb declaration. Duck-typed so the dispatcher
+    // never imports zod (the scripting module owns it, lazily).
+    const schema = handlers?.schemas?.[verb];
     let validatedArgs = args;
-    if (decl) {
-      const jsMethod = decl.jsMethod || verb;
-      fn = pick(jsMethod);
-      if (typeof fn !== "function") {
-        fail(
-          "VERB_NOT_IMPLEMENTED",
-          `${id}'s manifest declares "${verb}" but neither its scripting module nor instance exports ${jsMethod}()`,
-        );
-      }
+    if (schema && typeof schema.safeParse === "function") {
+      const r = schema.safeParse(args ?? {});
+      if (!r.success) fail("BAD_ARGS", `${id}.${verb}: ${formatZodIssues(r.error)}`);
+      validatedArgs = r.data;
+    } else if (decl) {
       validatedArgs = dictionary.validateArgs(decl, args, `${id}.${verb}`);
-    } else {
-      // Back-compat path — preserves PR A behaviour.
-      fn = pick(verb);
-      if (typeof fn !== "function") {
-        fail("UNKNOWN_VERB", `${id} doesn't respond to "${verb}"`);
-      }
     }
     const result = await fn(validatedArgs);
     return serialize(result);

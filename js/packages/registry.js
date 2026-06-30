@@ -2,8 +2,13 @@
 // is the static truth about one package; ensureDisc(pkgId) consumes it.
 // Republishing a rebuilt .iso means bumping `version` + `sha256` here and
 // uploading the new object to R2 (see scripts/build-sample-iso-package.mjs).
-// The `linux` guest image is NOT listed here — it is a versioned channel
-// resolved dynamically by js/packages/linux-channel.js (pc#315).
+// The `linux` guest image IS listed here, as a channel row (pc#315 originally
+// kept it out; it's now unified so Add/Remove Programs + ownerOfPackage treat it
+// like any other channel package, and the Linux app declares it in its manifest
+// `packages`). Its boot-only extras (minEngine ABI guard, nixCacheBaseUrl, the
+// 3-member boot bundle) are still read from the same packages/linux/latest.json
+// by js/packages/linux-channel.js — the registry row drives discovery/install,
+// linux-channel.js drives the boot.
 //
 // `url` points at the CORP-stamped preview Worker's packages/ route:
 //   https://pc-previews.eric-c6b.workers.dev/packages/<id>/<version>.iso
@@ -18,8 +23,10 @@
  * @property {string} url        CORP-stamped absolute URL to the .iso.
  * @property {number} bytes      Expected size (drives the progress bar).
  * @property {string} sha256     Lowercase hex digest of the .iso bytes.
- * @property {number} version    Bumped on every rebuild; staleness check.
+ * @property {number|string} version  Bumped on every rebuild; staleness check.
+ *   A number for the in-repo disc channels; a content-hash string for `linux`.
  * @property {string} volumeName Mounted disc name under /Discs/.
+ * @property {string} [icon]     px- glyph for the Add/Remove row (default px-cd).
  * @property {boolean} [channel] When true, the live version + digest are
  *   resolved at runtime from `packages/<id>/latest.json` on R2 (see
  *   js/packages/channel.js); the version/bytes/sha256/url here are only the
@@ -29,6 +36,26 @@
 
 /** @type {Record<string, PackageEntry>} */
 const PACKAGES = {
+  // The Linux guest image — a CROSS-REPO channel published from nix-wasm
+  // (`nix build .#linux-image`), not a pc-committed disc. The live version (an
+  // image content hash) + digest come from packages/linux/latest.json on R2; the
+  // seed below is a placeholder (the channel pointer always exists, so the seed
+  // url is never fetched). js/packages/linux-channel.js reads the SAME latest.json
+  // for the boot-only minEngine ABI guard + nixCacheBaseUrl; this row drives
+  // discovery + install in Add/Remove Programs (the Linux app declares it in its
+  // manifest `packages`). See .claude/rules/disc-packages.md §"linux".
+  linux: {
+    pkgId: "linux",
+    title: "Linux System",
+    isoName: "linux.iso",
+    volumeName: "Linux System",
+    icon: "px-linux",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/linux/seed.iso",
+    bytes: 0,
+    sha256: "",
+    version: "0",
+  },
   sample: {
     pkgId: "sample",
     title: "Sample Disc",

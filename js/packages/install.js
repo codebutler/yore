@@ -340,26 +340,32 @@ export function ensureApp(appId) {
   return work.finally(() => inflightApps.delete(appId));
 }
 
-/** @type {Map<string, Promise<ArrayBuffer>>} */
-const inflightBytes = new Map();
+/** @type {Map<string, Promise<Blob>>} */
+const inflightBlob = new Map();
 
 /**
  * Like {@link ensureDisc}, but for a package an app consumes DIRECTLY rather than
  * mounting as a /Discs volume: it runs the same Setup-wizard flow (fetch → verify
  * → persist under /Home/Library/Discs, with the version/update check + offline
- * re-use), then returns the installed file's BYTES. The disc is never mounted —
- * an identity "mount" (overriding wireDeps' mountIso) hands back the persisted
- * path, which we read.
+ * re-use), then returns the installed file as a **Blob**. The disc is never
+ * mounted — an identity "mount" (overriding wireDeps' mountIso) hands back the
+ * persisted path, which we read.
+ *
+ * Returns the disk-backed Blob, NOT one contiguous ArrayBuffer: a package can be
+ * several GB, and `blob.arrayBuffer()` over ~2 GB throws "RangeError: Array
+ * buffer allocation failed" (it exceeds the engine's max ArrayBuffer length) —
+ * the same wall #396 eliminated for the mount path (#398). The caller reads
+ * slice-by-slice via `Blob.slice(...).arrayBuffer()`, mirroring how the iso-fs
+ * backend serves bytes lazily, so the whole file is never held in memory at once.
  *
  * Used by the Linux app for its base-system squashfs: the guest kernel mounts the
  * raw image off a virtio-blk device, so pc only needs the bytes, not a VFS mount.
  * Concurrent calls for the same pkgId share one in-flight promise.
  * @param {string} pkgId
- * @returns {Promise<ArrayBuffer>}
+ * @returns {Promise<Blob>}
  */
-export function ensurePackageBytes(pkgId) {
-  if (inflightBytes.has(pkgId))
-    return /** @type {Promise<ArrayBuffer>} */ (inflightBytes.get(pkgId));
+export function ensurePackageBlob(pkgId) {
+  if (inflightBlob.has(pkgId)) return /** @type {Promise<Blob>} */ (inflightBlob.get(pkgId));
   const work = (async () => {
     const { resolvePackageEntry } = await import("./channel.js");
     const vfs = await import("../vfs/index.js");
@@ -369,9 +375,8 @@ export function ensurePackageBytes(pkgId) {
     // Identity "mount": no /Discs volume — return the persisted path so
     // installCore resolves; we then read the bytes for the guest's virtio-blk.
     await installCore(entry, { ...deps, mountIso: async () => path });
-    const blob = await vfs.readBlob(path);
-    return await blob.arrayBuffer();
+    return await vfs.readBlob(path);
   })();
-  inflightBytes.set(pkgId, work);
-  return work.finally(() => inflightBytes.delete(pkgId));
+  inflightBlob.set(pkgId, work);
+  return work.finally(() => inflightBlob.delete(pkgId));
 }

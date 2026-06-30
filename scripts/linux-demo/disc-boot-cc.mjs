@@ -4,7 +4,7 @@
 // linux-base.squashfs install → guest boot from squashfs → `cc` in-guest → 42.
 // The 53 MB squashfs is staged once into a gitignored cache (downloaded from R2
 // on first run) and served via page.route() interception, so the real
-// ensurePackageBytes/installCore path runs unchanged with no live-Worker
+// ensurePackageBlob/installCore path runs unchanged with no live-Worker
 // dependency. Manual harness — run on demand, not CI-gated (cost, not flakiness).
 //
 // PASS (exit 0): all assertions hold. FAIL (exit 1): an assertion failed.

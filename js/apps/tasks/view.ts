@@ -32,8 +32,7 @@ import {
 } from "./store.js";
 import { toDateStr, addDays, formatDue, dueClass } from "./dates.js";
 import { openMenu } from "../../menu.js";
-import { tooltip } from "../../tooltip.js";
-import { customDialog } from "../../dialog.js";
+import { promptDate } from "../../dialog.js";
 import { now } from "../../time.js";
 import { isMobile } from "../../mobile.js";
 
@@ -47,8 +46,9 @@ interface Task {
 }
 type Filter = "all" | "active" | "done";
 
-interface CbWin {
-  setTitle(title: string): void;
+// A widget that can report where to anchor a popup — the toolkit's `.anchor()`.
+interface Anchored {
+  anchor(): { x: number; y: number };
 }
 
 function matches(filter: Filter, t: Task): boolean {
@@ -71,7 +71,7 @@ export interface TasksView {
   dispose(): void;
 }
 
-export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
+export function buildTasksView(chrome: WindowChrome): TasksView {
   // ── model → signals ──
   const items = signal<Task[]>([]);
   const filter = signal<Filter>("all");
@@ -115,7 +115,7 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
   function setDue(id: string, due: string | null): void {
     updateTask(id, { due }).catch(log("set due"));
   }
-  function openDueMenu(id: string, anchor: HTMLElement): void {
+  function openDueMenu(id: string, anchor: Anchored): void {
     const t = getTask(id) as Task | undefined;
     if (!t) return;
     const today = now();
@@ -128,23 +128,16 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
     if (t.due) {
       menu.push({ separator: true }, { label: "Clear Due Date", action: () => setDue(id, null) });
     }
-    const r = anchor.getBoundingClientRect();
-    openMenu({ x: r.left, y: r.bottom, items: menu });
+    openMenu({ ...anchor.anchor(), items: menu });
   }
   async function pickDate(id: string): Promise<void> {
     const t = getTask(id) as Task | undefined;
-    const body = document.createElement("div");
-    body.style.cssText = "display:flex;justify-content:center;padding:4px 0;";
-    const field = document.createElement("input");
-    field.type = "date";
-    field.style.cssText =
-      "background:var(--bg-input);color:rgb(var(--c-fg));border:1px solid rgb(var(--c-accent) / 0.5);" +
-      "font-family:'VT323', monospace;font-size:16px;padding:4px 8px;";
-    field.value = t?.due || toDateStr(now());
-    body.appendChild(field);
-    setTimeout(() => field.focus(), 0);
-    const ok = await customDialog({ title: "Due Date", body, okLabel: "Set", parent: win });
-    if (ok) setDue(id, field.value || null);
+    const picked = await promptDate({
+      title: "Due Date",
+      defaultValue: t?.due || toDateStr(now()),
+      okLabel: "Set",
+    });
+    if (picked != null) setDue(id, picked || null);
   }
 
   // ── widgets ──
@@ -163,7 +156,7 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
     .padX(6)
     .padY(0)
     .attr("aria-label", "Add task")
-    .tap((el) => tooltip(el, "Add task"))
+    .tooltip("Add task")
     .child(new Icon("plus"))
     .bindDisabled(computed(() => draft.get().trim() === ""))
     .onClick(addFromInput);
@@ -258,7 +251,7 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
         .color(t.done ? accent() : fg(0.7))
         .attr("role", "checkbox")
         .attr("aria-checked", String(!!t.done))
-        .tap((el) => tooltip(el, t.done ? "Mark as not done" : "Mark as done"))
+        .tooltip(t.done ? "Mark as not done" : "Mark as done")
         .child(new Icon(t.done ? "checkbox-on" : "checkbox"))
         .onClick(() => setDone(t.id, !t.done).catch(log("toggle"))),
     );
@@ -283,7 +276,7 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
         .wrapAnywhere()
         .cursor("text")
         .text(t.text)
-        .tap((el) => tooltip(el, "Double-click to edit"))
+        .tooltip("Double-click to edit")
         .on("dblclick", () => editing.set(t.id));
       if (t.done) label.strike().color(fg(0.45));
       row.child(label);
@@ -300,7 +293,7 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
         .size(16)
         .color(fg(0.5))
         .attr("aria-label", "Delete task")
-        .tap((el) => tooltip(el, "Delete task"))
+        .tooltip("Delete task")
         .child(new Icon("trash"))
         .onClick(() => deleteTask(t.id).catch(log("delete"))),
     );
@@ -324,13 +317,16 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
           : cls === "is-today"
             ? [accent(0.18), accent()]
             : [accent(0.12), fg(0.9)];
-      btn.bg(bgC).color(fgC).nowrap().text(formatDue(t.due, today));
-      tooltip(btn.el, `Due ${t.due} — click to change`);
+      btn
+        .bg(bgC)
+        .color(fgC)
+        .nowrap()
+        .text(formatDue(t.due, today))
+        .tooltip(`Due ${t.due} — click to change`);
     } else {
-      btn.reveal().size(16).color(fg(0.7)).child(new Icon("clock"));
-      tooltip(btn.el, "Set due date");
+      btn.reveal().size(16).color(fg(0.7)).tooltip("Set due date").child(new Icon("clock"));
     }
-    btn.onClick((e) => openDueMenu(t.id, (e.currentTarget as HTMLElement) || btn.el));
+    btn.onClick(() => openDueMenu(t.id, btn));
     return btn;
   }
 

@@ -1,30 +1,52 @@
 // gui-app.ts — mount an sdk/gui toolkit view inside a pc cb-window.
 //
 // Bridges the cb-window (app-mount / window-actions / app-registry) to the
-// toolkit's WindowChrome, so a toolkit app's index only wires its own view and
-// intents instead of repeating the mount/chrome/show/hide glue.
+// toolkit's WindowChrome, so a toolkit app only wires its own view and intents
+// instead of repeating the mount/chrome/show/hide glue. This file is the ONE
+// place the toolkit meets pc's DOM-bound window machinery; toolkit apps
+// themselves stay DOM-free (the no-DOM gate, tsconfig.nodom.json).
 
 import { mountWindow } from "./app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "./window-actions.js";
 import { appWindows } from "./app-registry.js";
 import { frontmostWindow } from "./window-manager/index.js";
-import type { WindowChrome } from "../sdk/gui/toolkit.ts";
+import { tooltip } from "./tooltip.js";
+import { setTooltipProvider, type WindowChrome } from "../sdk/gui/toolkit.ts";
+
+// Route the toolkit's `Widget.tooltip(text)` through pc's tooltip manager once.
+setTooltipProvider((el, text) => void tooltip(el, text));
 
 interface CbWindow {
   setTitle(title: string): void;
   setKeyHandler(fn: (e: KeyboardEvent) => boolean | void): void;
+  classList: DOMTokenList;
 }
 
 export interface ToolkitWindowOpts {
   app: string;
   title: string;
+  label?: string;
+  singleton?: boolean;
   minimized?: boolean;
   noResize?: boolean;
   noMaximize?: boolean;
+  width?: number;
+  height?: number;
+  minWidth?: number;
+  minHeight?: number;
+  // Tray-resident apps: the × hides the window (keeping services alive) rather
+  // than quitting. The toolkit app supplies no DOM — gui-app wires it.
+  hideOnClose?: boolean;
+}
+
+// Per-app lifecycle hooks, each receiving the per-window value `build` returned.
+export interface ToolkitAppHooks<T> {
+  onShow?: (value: T) => void | Promise<void>;
+  onQuit?: (value: T) => void;
 }
 
 // Build a WindowChrome from a cb-window + the toolkit mount element. Exported
-// so apps with custom lifecycle (Tasks) can mount a toolkit view themselves.
+// so apps with custom lifecycle can mount a toolkit view themselves.
 export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
   return {
     root: mount,
@@ -37,19 +59,27 @@ export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
 }
 
 // A windowed toolkit app. `build(chrome)` runs once per opened window with a
-// fresh mount and returns that window's per-instance value (e.g. an engine).
+// fresh mount and returns that window's per-instance value (engine, view, …).
 // `active()` returns the value of the app's most-recently-focused window, so
 // callers (scripting) reach the right instance without touching the DOM.
-export function toolkitApp<T>(opts: ToolkitWindowOpts, build: (chrome: WindowChrome) => T) {
+// `hooks.onShow` runs after each show (load data, focus); `hooks.onQuit` runs
+// per live window when the registry tears the app down.
+export function toolkitApp<T>(
+  opts: ToolkitWindowOpts,
+  build: (chrome: WindowChrome) => T,
+  hooks: ToolkitAppHooks<T> = {},
+) {
   // Keyed by the cb-window element; weak so a closed window's value is GC'd.
   const instances = new WeakMap<Element, T>();
 
   async function show() {
     const win = await mountWindow({
       ...opts,
+      onClose: opts.hideOnClose ? hide : undefined,
       body: () => {
         const mount = document.createElement("div");
         mount.className = "tk-mount";
+        mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
         return mount;
       },
       setup(win: CbWindow, root: ParentNode) {
@@ -60,6 +90,8 @@ export function toolkitApp<T>(opts: ToolkitWindowOpts, build: (chrome: WindowChr
       },
     });
     showWindowGroup(win);
+    const value = instances.get(win);
+    if (value !== undefined) await hooks.onShow?.(value);
   }
   function hide() {
     for (const w of appWindows(opts.app)) hideWindowGroup(w);
@@ -71,5 +103,12 @@ export function toolkitApp<T>(opts: ToolkitWindowOpts, build: (chrome: WindowChr
     const w = frontmostWindow(opts.app);
     return w ? instances.get(w) : undefined;
   }
-  return { show, hide, isVisible, active };
+  function onQuit() {
+    if (!hooks.onQuit) return;
+    for (const w of appWindows(opts.app)) {
+      const value = instances.get(w);
+      if (value !== undefined) hooks.onQuit(value);
+    }
+  }
+  return { show, hide, isVisible, active, onQuit };
 }

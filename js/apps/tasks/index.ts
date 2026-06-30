@@ -1,74 +1,40 @@
 // Tasks — a to-do list with optional due dates and a reminder tray badge.
 // The UI is built on the sdk/gui toolkit (./view.ts); the model (store.js /
-// dates.js) and the tray (tray.js) are unchanged. Single window (singleton);
-// tasks persist as one JSON record per task in the VFS (see store.js).
+// dates.js) and the tray (tray.js) are unchanged. Single window (singleton),
+// tray-resident (× hides so reminders keep firing). This file is DOM-free —
+// windowing goes through toolkitApp, the rest through the store (see the
+// no-DOM gate, tsconfig.nodom.json).
 
-import { mountWindow } from "../../app-mount.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { toggleAppVisibility, appWindows } from "../../app-registry.js";
-import { windowChrome } from "../../gui-app.ts";
+import { toolkitApp } from "../../gui-app.ts";
+import { toggleAppVisibility } from "../../app-registry.js";
 import { loadAll, getAllSync, getTask, createTask, setDone } from "./store.js";
 import { ensureTray } from "./tray.js";
 import { buildTasksView, type TasksView } from "./view.ts";
 
-interface CbWin {
-  setTitle(title: string): void;
-  setKeyHandler(fn: (e: KeyboardEvent) => boolean | void): void;
-  isConnected: boolean;
-  classList: DOMTokenList;
-  dataset: DOMStringMap;
-}
-
 export function create() {
-  let mainWin: CbWin | null = null;
-  let view: TasksView | null = null;
-
-  function isVisible(): boolean {
-    if (!mainWin || !mainWin.isConnected) return false;
-    return !mainWin.classList.contains("minimized") && !mainWin.dataset.closed;
-  }
-
-  async function show(): Promise<void> {
-    await mountWindow({
+  const win = toolkitApp<TasksView>(
+    {
       app: "tasks",
-      singleton: true,
       title: "Tasks",
       label: "Tasks",
+      singleton: true,
       minimized: true,
       width: 380,
       height: 480,
       minWidth: 300,
       minHeight: 260,
-      onClose: hide, // tray-resident: × hides so reminders keep firing
-      body: () => {
-        const mount = document.createElement("div");
-        mount.className = "tasks-mount";
-        mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
-        return mount;
+      hideOnClose: true, // tray-resident: × hides so reminders keep firing
+    },
+    (chrome) => buildTasksView(chrome),
+    {
+      async onShow(view) {
+        ensureTray({ onClick: () => toggleAppVisibility("tasks") });
+        await loadAll();
+        view.focusInput();
       },
-      setup(win: CbWin, root: ParentNode) {
-        mainWin = win;
-        const mount = root.querySelector(".tasks-mount");
-        if (!(mount instanceof HTMLElement)) return;
-        view?.dispose();
-        view = buildTasksView(windowChrome(win, mount), win);
-      },
-    });
-    ensureTray({ onClick: () => toggleAppVisibility("tasks") });
-    if (mainWin) showWindowGroup(mainWin);
-    await loadAll();
-    view?.focusInput();
-  }
-
-  function hide(): void {
-    for (const w of appWindows("tasks")) hideWindowGroup(w);
-  }
-
-  function onQuit(): void {
-    view?.dispose();
-    view = null;
-    mainWin = null;
-  }
+      onQuit: (view) => view.dispose(),
+    },
+  );
 
   // ── Scripting verbs (manifest `verbs:`) — store-backed, work headless. ──
   async function add(args: { title: string; due?: string }): Promise<string> {
@@ -96,5 +62,5 @@ export function create() {
       }));
   }
 
-  return { show, hide, isVisible, onQuit, add, complete, pending };
+  return { ...win, add, complete, pending };
 }

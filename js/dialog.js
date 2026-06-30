@@ -298,3 +298,40 @@ export async function promptDialog(message, opts = {}) {
   const value = opts.trim === false ? input.value : input.value.trim();
   return value;
 }
+
+// promptDate — single native <input type="date"> in a system dialog.
+// Resolves to the picked 'YYYY-MM-DD' string on OK (empty string if the
+// field was cleared), or null on Cancel/Escape. The native date control is
+// a documented primitive gap (CLAUDE.md); keeping its DOM here lets toolkit
+// apps request a date without touching the DOM themselves.
+//
+//   const due = await promptDate({ title: 'Due Date', defaultValue: '2003-06-30' });
+//   if (due == null) return; // cancelled
+//
+/**
+ * @param {{ title?: string, defaultValue?: string, okLabel?: string,
+ *           cancelLabel?: string, parent?: any }} [opts]
+ * @returns {Promise<string | null>}
+ */
+export async function promptDate(opts = {}) {
+  const body = document.createElement("div");
+  body.style.cssText = "display:flex;justify-content:center;padding:4px 0;";
+  const input = document.createElement("input");
+  input.type = "date";
+  input.style.cssText =
+    "background:var(--bg-input);color:rgb(var(--c-fg));" +
+    "border:1px solid rgb(var(--c-accent) / 0.5);" +
+    "font-family:'VT323', monospace;font-size:16px;padding:4px 8px;";
+  if (opts.defaultValue != null) input.value = String(opts.defaultValue);
+  body.appendChild(input);
+  setTimeout(() => input.focus(), 0);
+  const ok = await customDialog({
+    title: opts.title,
+    body,
+    okLabel: opts.okLabel,
+    cancelLabel: opts.cancelLabel,
+    parent: opts.parent,
+  });
+  if (!ok) return null;
+  return input.value;
+}

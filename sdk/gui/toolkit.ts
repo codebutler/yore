@@ -21,6 +21,14 @@ export type { Signal, ReadSignal } from "./reactive.ts";
 
 type Dispose = () => void;
 
+// Host-provided tooltip wiring. The toolkit can't import the host's tooltip
+// module without coupling sdk/gui to the js/ tree, so the host registers one
+// at boot (gui-app.ts) and `Widget.tooltip(text)` routes through it.
+let tooltipProvider: ((el: HTMLElement, text: string) => void) | null = null;
+export function setTooltipProvider(fn: (el: HTMLElement, text: string) => void): void {
+  tooltipProvider = fn;
+}
+
 // Typed token colors → CSS values. Theme-driven, so dark mode flips for free.
 export const accent = (a = 1): string => `rgb(var(--c-accent) / ${a})`;
 export const fg = (a = 1): string => `rgb(var(--c-fg) / ${a})`;
@@ -262,11 +270,18 @@ class Widget {
     this.el.setAttribute(name, value);
     return this;
   }
-  /** Escape hatch: run host-side setup on the element, staying in the chain
-   *  (e.g. wiring a pc tooltip the toolkit can't import without coupling). */
-  tap(fn: (el: HTMLElement) => void): this {
-    fn(this.el);
+  /** Attach a hover tooltip via the host-registered provider (see
+   *  `setTooltipProvider`). No-op until a provider is registered, so the
+   *  toolkit stays decoupled from any host tooltip implementation. */
+  tooltip(text: string): this {
+    tooltipProvider?.(this.el, text);
     return this;
+  }
+  /** Viewport coordinates to anchor a popup (menu/dialog) under this widget.
+   *  The toolkit owns the DOM read so apps stay DOM-free. */
+  anchor(): { x: number; y: number } {
+    const r = this.el.getBoundingClientRect();
+    return { x: r.left, y: r.bottom };
   }
 
   // ── pseudo-state behaviour (curated class — inline can't do :hover) ──

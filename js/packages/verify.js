@@ -153,10 +153,60 @@ export async function sha256HexOfBlob(blob, { onProgress, sliceBytes = 8 * 1024 
 }
 
 /**
+ * Streaming sha256 of a Blob, run in a Worker so the tens-of-seconds of pure-JS
+ * hashing for a multi-GB disc don't jank the desktop (#397). Falls back to the
+ * in-thread path on any environment without a usable module Worker (bun test /
+ * non-DOM callers) or if the worker fails — the fallback recomputes the same
+ * digest, so correctness is never at stake, only smoothness.
+ * @param {Blob} blob
+ * @param {{ onProgress?: (done:number, total:number)=>void, sliceBytes?: number }} [opts]
+ * @returns {Promise<string>}
+ */
+export async function sha256HexOfBlobOffThread(blob, opts = {}) {
+  // Only reach for a Worker on the browser main thread; bun test and other
+  // non-DOM hosts take the synchronous in-module path.
+  if (typeof Worker !== "undefined" && typeof document !== "undefined") {
+    try {
+      return await sha256HexInWorker(blob, opts);
+    } catch {
+      // fall through to the in-thread hash on any worker failure
+    }
+  }
+  return sha256HexOfBlob(blob, opts);
+}
+
+/**
+ * @param {Blob} blob
+ * @param {{ onProgress?: (done:number, total:number)=>void, sliceBytes?: number }} opts
+ * @returns {Promise<string>}
+ */
+function sha256HexInWorker(blob, { onProgress, sliceBytes } = {}) {
+  const worker = new Worker(new URL("./sha256-worker.js", import.meta.url), { type: "module" });
+  return new Promise((resolve, reject) => {
+    worker.onmessage = (e) => {
+      const msg = e.data || {};
+      if (msg.type === "progress") onProgress?.(msg.done, msg.total);
+      else if (msg.type === "done") {
+        worker.terminate();
+        resolve(msg.hex);
+      } else if (msg.type === "error") {
+        worker.terminate();
+        reject(new Error(msg.message));
+      }
+    };
+    worker.onerror = (e) => {
+      worker.terminate();
+      reject(new Error(e.message || "sha256 worker error"));
+    };
+    worker.postMessage({ blob, sliceBytes });
+  });
+}
+
+/**
  * @param {Blob} blob
  * @param {string} expectedHex
  * @param {{ onProgress?: (done:number, total:number)=>void }} [opts]
  */
 export async function verifyBlob(blob, expectedHex, opts) {
-  return (await sha256HexOfBlob(blob, opts)) === String(expectedHex).toLowerCase();
+  return (await sha256HexOfBlobOffThread(blob, opts)) === String(expectedHex).toLowerCase();
 }

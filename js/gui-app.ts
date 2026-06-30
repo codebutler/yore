@@ -23,7 +23,9 @@ export interface ToolkitWindowOpts {
   noMaximize?: boolean;
 }
 
-function chromeFor(win: CbWindow, mount: HTMLElement): WindowChrome {
+// Build a WindowChrome from a cb-window + the toolkit mount element. Exported
+// so apps with custom lifecycle (Tasks) can mount a toolkit view themselves.
+export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
   return {
     root: mount,
     setTitle: (title) => win.setTitle(title),
@@ -53,7 +55,7 @@ export function toolkitApp<T>(opts: ToolkitWindowOpts, build: (chrome: WindowChr
       setup(win: CbWindow, root: ParentNode) {
         const mount = root.querySelector(".tk-mount");
         if (mount instanceof HTMLElement) {
-          instances.set(win as unknown as Element, build(chromeFor(win, mount)));
+          instances.set(win as unknown as Element, build(windowChrome(win, mount)));
         }
       },
     });

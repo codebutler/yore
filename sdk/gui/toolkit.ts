@@ -24,7 +24,10 @@ type Dispose = () => void;
 // Typed token colors → CSS values. Theme-driven, so dark mode flips for free.
 export const accent = (a = 1): string => `rgb(var(--c-accent) / ${a})`;
 export const fg = (a = 1): string => `rgb(var(--c-fg) / ${a})`;
+export const warn = (a = 1): string => `rgb(var(--c-warn) / ${a})`;
 export const bgButton = (): string => "var(--bg-button)";
+export const bgInput = (): string => "var(--bg-input)";
+export const bgWindow = (): string => "var(--bg-window)";
 
 export interface KeyInfo {
   readonly key: string;
@@ -50,6 +53,14 @@ const TK_CSS = `
 .tk-interactive:active { background: rgb(var(--c-accent) / 0.22); }
 .tk-interactive:focus-visible { outline: 2px solid rgb(var(--c-accent)); outline-offset: -2px; }
 .tk-active { background: rgb(var(--c-accent) / 0.45) !important; }
+/* list row with a soft hover wash */
+.tk-row:hover { background: rgb(var(--c-accent) / 0.06); }
+/* an affordance that stays faint until its row is hovered (delete/due icons) */
+.tk-row .tk-reveal { opacity: 0.35; }
+.tk-row:hover .tk-reveal { opacity: 0.6; }
+.tk-reveal:hover, .tk-reveal:focus-visible { opacity: 1 !important; }
+/* text input focus ring (!important: the base border is set inline) */
+.tk-input:focus { outline: none; border-color: rgb(var(--c-accent) / 0.8) !important; }
 `;
 
 let tkSheet: CSSStyleSheet | null = null;
@@ -115,6 +126,12 @@ class Widget {
   border(v: string): this {
     return this.set("border", `1px solid ${v}`);
   }
+  borderTop(v: string): this {
+    return this.set("border-top", `1px solid ${v}`);
+  }
+  borderBottom(v: string): this {
+    return this.set("border-bottom", `1px solid ${v}`);
+  }
   rounded(px = 2): this {
     return this.set("border-radius", `${px}px`);
   }
@@ -166,10 +183,91 @@ class Widget {
     this.set("white-space", "nowrap");
     return this.set("overflow", "hidden");
   }
+  flexRow(): this {
+    this.set("display", "flex");
+    return this.set("align-items", "center");
+  }
+  grow(n = 1): this {
+    return this.set("flex", `${n} 1 0`);
+  }
+  h(px: number): this {
+    return this.set("height", `${px}px`);
+  }
+  minW(px: number): this {
+    return this.set("min-width", `${px}px`);
+  }
+  minH(px: number): this {
+    return this.set("min-height", `${px}px`);
+  }
+  items(v: "start" | "center" | "end" | "stretch"): this {
+    return this.set("align-items", v);
+  }
+  justify(v: "start" | "center" | "end" | "between"): this {
+    return this.set("justify-content", v === "between" ? "space-between" : v);
+  }
+  opacity(n: number): this {
+    return this.set("opacity", `${n}`);
+  }
+  scrollY(): this {
+    this.set("overflow-y", "auto");
+    return this.set("min-height", "0");
+  }
+  relative(): this {
+    return this.set("position", "relative");
+  }
+  absolute(): this {
+    return this.set("position", "absolute");
+  }
+  inset(px = 0): this {
+    return this.set("inset", `${px}px`);
+  }
+  fill(): this {
+    this.set("width", "100%");
+    return this.set("height", "100%");
+  }
+  strike(): this {
+    return this.set("text-decoration", "line-through");
+  }
+  italic(): this {
+    return this.set("font-style", "italic");
+  }
+  noPointer(): this {
+    return this.set("pointer-events", "none");
+  }
+  wrapAnywhere(): this {
+    return this.set("overflow-wrap", "anywhere");
+  }
+  lineHeight(n: number): this {
+    return this.set("line-height", `${n}`);
+  }
+
+  // ── events (auto-disposed) ──
+  on(event: string, handler: (e: Event) => void): this {
+    this.el.addEventListener(event, handler);
+    this.disposers.push(() => this.el.removeEventListener(event, handler));
+    return this;
+  }
+  onClick(fn: (e: MouseEvent) => void): this {
+    return this.on("click", (e) => fn(e as MouseEvent));
+  }
+  /** Tie an external disposer (an effect, a subscription) to this widget's
+   *  lifecycle — run when the widget is disposed. */
+  own(d: Dispose): this {
+    this.disposers.push(d);
+    return this;
+  }
 
   // ── pseudo-state behaviour (curated class — inline can't do :hover) ──
   interactive(): this {
     return this.cls("tk-interactive");
+  }
+  /** A list row: soft hover wash + the group for `.reveal()` children. */
+  row(): this {
+    return this.cls("tk-row");
+  }
+  /** An affordance that stays faint until its `.row()` ancestor is hovered. */
+  reveal(): this {
+    return this.cls("tk-reveal");
   }
 
   // ── reactivity (Solid model: fine-grained, retained) ──
@@ -185,6 +283,15 @@ class Widget {
     this.disposers.push(
       effect(() => {
         this.el.classList.toggle(name, src.get());
+      }),
+    );
+    return this;
+  }
+  /** Show/hide reactively (toggles `display: none`). */
+  bindVisible(src: ReadSignal<boolean>): this {
+    this.disposers.push(
+      effect(() => {
+        this.el.style.display = src.get() ? "" : "none";
       }),
     );
     return this;
@@ -210,6 +317,13 @@ export class Window extends Widget {
   onKey(handler: (e: KeyInfo) => boolean | void): this {
     this.chrome.onKey(handler);
     return this;
+  }
+}
+
+// A plain container (`<div>`) — layout via the fluent methods (flexRow/flexCol/…).
+export class Box extends Widget {
+  constructor() {
+    super("div");
   }
 }
 
@@ -243,14 +357,133 @@ export class Button extends Widget {
   primary(): this {
     return this.bg(accent(0.16)).weight(600);
   }
-  onClick(fn: () => void): this {
-    const handler = (): void => fn();
-    this.el.addEventListener("click", handler);
-    this.disposers.push(() => this.el.removeEventListener("click", handler));
-    return this;
-  }
   /** Reactive pressed highlight (e.g. the pending operator). */
   active(src: ReadSignal<boolean>): this {
     return this.bindClass("tk-active", src);
   }
+  disabled(on = true): this {
+    (this.el as HTMLButtonElement).disabled = on;
+    return this;
+  }
+  bindDisabled(src: ReadSignal<boolean>): this {
+    return this.own(
+      effect(() => {
+        (this.el as HTMLButtonElement).disabled = src.get();
+      }),
+    );
+  }
+}
+
+// A px-icon glyph (`<span class="px-icon px-NAME">`). icons.css is auto-adopted
+// into every cb-window shadow root, so the glyph resolves without the app
+// importing it.
+export class Icon extends Widget {
+  constructor(name: string) {
+    super("span");
+    this.el.classList.add("px-icon", `px-${name}`);
+  }
+  name(n: string): this {
+    for (const c of [...this.el.classList]) {
+      if (c.startsWith("px-") && c !== "px-icon") this.el.classList.remove(c);
+    }
+    this.el.classList.add(`px-${n}`);
+    return this;
+  }
+  bindName(src: ReadSignal<string>): this {
+    return this.own(effect(() => this.name(src.get())));
+  }
+}
+
+export class Input extends Widget {
+  constructor() {
+    super("input");
+    this.field.type = "text";
+    this.cls("tk-input")
+      .grow()
+      .minW(0)
+      .h(26)
+      .boxBorder()
+      .padX(8)
+      .bg("var(--bg-input)")
+      .color(fg())
+      .border(accent(0.4))
+      .size(16);
+  }
+  private get field(): HTMLInputElement {
+    return this.el as HTMLInputElement;
+  }
+  placeholder(s: string): this {
+    this.field.placeholder = s;
+    return this;
+  }
+  value(s: string): this {
+    this.field.value = s;
+    return this;
+  }
+  getValue(): string {
+    return this.field.value;
+  }
+  clear(): this {
+    this.field.value = "";
+    return this;
+  }
+  maxLen(n: number): this {
+    this.field.maxLength = n;
+    return this;
+  }
+  onInput(fn: (value: string) => void): this {
+    return this.on("input", () => fn(this.field.value));
+  }
+  onEnter(fn: () => void): this {
+    return this.on("keydown", (e) => {
+      if ((e as KeyboardEvent).key === "Enter") {
+        e.preventDefault();
+        fn();
+      }
+    });
+  }
+  onEscape(fn: () => void): this {
+    return this.on("keydown", (e) => {
+      if ((e as KeyboardEvent).key === "Escape") {
+        e.preventDefault();
+        fn();
+      }
+    });
+  }
+  onBlur(fn: () => void): this {
+    return this.on("blur", () => fn());
+  }
+  focus(): this {
+    this.field.focus();
+    return this;
+  }
+  /** Focus + caret-to-end on the next microtask (after the element mounts). */
+  autofocus(): this {
+    queueMicrotask(() => {
+      this.field.focus();
+      const v = this.field.value;
+      this.field.setSelectionRange(v.length, v.length);
+    });
+    return this;
+  }
+}
+
+// A reactive list: rebuilds its children whenever `items` changes. Simple
+// rebuild-all (dispose old → render new) — fine for retained trees where the
+// model is the source of truth; render() returns a fresh Widget per item.
+export function each<T>(items: ReadSignal<T[]>, render: (item: T) => Widget): Box {
+  const box = new Box();
+  let current: Widget[] = [];
+  box.own(
+    effect(() => {
+      const list = items.get();
+      for (const w of current) w.dispose();
+      current = list.map(render);
+      for (const w of current) box.el.appendChild(w.el);
+    }),
+  );
+  box.own(() => {
+    for (const w of current) w.dispose();
+  });
+  return box;
 }

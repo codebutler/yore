@@ -145,6 +145,19 @@ export function createAppDispatcher({
     if (!checkPermission) return;
     await checkPermission(id, verb, registry.APPS[id]?.label || id);
   }
+
+  // Verb handlers may live in a module the manifest points at via
+  // `scripting: () => import("./scripting.ts")` — loaded lazily on the first
+  // tell and cached, so a verb's implementation stays out of the create()
+  // instance. Intent methods that double as verbs (Mail.openCompose) keep
+  // resolving off the instance via the fallback in intentCall.
+  const scriptingModules = new Map();
+  function loadScripting(id) {
+    const thunk = registry.APPS[id]?.scripting;
+    if (!thunk) return Promise.resolve(null);
+    if (!scriptingModules.has(id)) scriptingModules.set(id, Promise.resolve(thunk()));
+    return scriptingModules.get(id);
+  }
   // ── Registry queries ───────────────────────────────────────────────
   function listApps() {
     const running = new Set();
@@ -396,22 +409,24 @@ export function createAppDispatcher({
     // the app module so a denied script doesn't even boot the target.
     await gate(id, verb);
     const mod = await registry.loadAppModule(id);
+    const handlers = await loadScripting(id);
+    const pick = (name) => (typeof handlers?.[name] === "function" ? handlers[name] : mod[name]);
     const decl = dictionary?.getVerbDecl ? dictionary.getVerbDecl(registry.APPS, id, verb) : null;
     let fn;
     let validatedArgs = args;
     if (decl) {
       const jsMethod = decl.jsMethod || verb;
-      fn = mod[jsMethod];
+      fn = pick(jsMethod);
       if (typeof fn !== "function") {
         fail(
           "VERB_NOT_IMPLEMENTED",
-          `${id}'s manifest declares "${verb}" but instance doesn't export ${jsMethod}()`,
+          `${id}'s manifest declares "${verb}" but neither its scripting module nor instance exports ${jsMethod}()`,
         );
       }
       validatedArgs = dictionary.validateArgs(decl, args, `${id}.${verb}`);
     } else {
       // Back-compat path — preserves PR A behaviour.
-      fn = mod[verb];
+      fn = pick(verb);
       if (typeof fn !== "function") {
         fail("UNKNOWN_VERB", `${id} doesn't respond to "${verb}"`);
       }

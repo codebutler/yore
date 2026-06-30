@@ -304,6 +304,48 @@ test("tell calls the named method on the app's instance", async () => {
   expect(result).toBe("draft-123");
 });
 
+test("tell resolves a verb from the manifest's scripting module, loaded once", async () => {
+  const calls = [];
+  const handlers = {
+    press: (args) => {
+      calls.push(args);
+      return "pressed";
+    },
+  };
+  let loaded = 0;
+  const { dispatch } = makeFixture({
+    apps: {
+      calc: {
+        label: "Calc",
+        kind: "app",
+        scripting: () => {
+          loaded++;
+          return Promise.resolve(handlers);
+        },
+      },
+    },
+    instances: { calc: {} }, // lifecycle-only instance, no press()
+  });
+  expect(await dispatch.tell("calc", "press", { key: "2" })).toBe("pressed");
+  await dispatch.tell("calc", "press", { key: "3" });
+  expect(calls).toEqual([{ key: "2" }, { key: "3" }]);
+  expect(loaded).toBe(1); // lazily loaded once, then cached
+});
+
+test("tell falls back to the instance when the scripting module lacks the verb", async () => {
+  const { dispatch } = makeFixture({
+    apps: {
+      mail: {
+        label: "Mail",
+        kind: "app",
+        scripting: () => Promise.resolve({ somethingElse() {} }),
+      },
+    },
+    instances: { mail: { openCompose: (args) => `to:${args?.to}` } },
+  });
+  expect(await dispatch.tell("mail", "openCompose", { to: "bob" })).toBe("to:bob");
+});
+
 test("tell with unknown verb throws UNKNOWN_VERB", async () => {
   const { dispatch } = makeFixture({
     apps: { mail: { label: "Mail", kind: "app" } },

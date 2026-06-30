@@ -556,6 +556,30 @@ under `bun test` constraints):
 `optional: true` defaults to `null` if omitted. `default: <value>` sets a
 non-null default.
 
+### Where verb handlers live
+
+By default the dispatcher resolves a verb to a method on the app's
+`create()` instance (`mod[jsMethod || verb]`) — this is right for verbs
+that double as cross-app **intent methods** (`Mail.openCompose`,
+`Pager.openIm`), which other apps call directly via `loadAppModule`.
+
+For verbs that are **only** ever invoked by scripts (e.g. Calc's
+`press` / `display` / `clear`), the manifest can point `scripting:` at a
+separate module that exports the handlers:
+
+```js
+// js/apps/calc/manifest.js
+scripting: () => import("./scripting" + ".ts"),  // non-literal dodges TS5097
+verbs: { press: { … }, display: { … }, clear: { … } },
+```
+
+The dispatcher loads that module lazily on the first `tell` (cached
+thereafter) and resolves the verb there **before** falling back to the
+instance. So `create()` stays lifecycle-only (`show`/`hide`/`isVisible`)
+and the scripting surface is its own file, fetched only when scripted.
+The handler module reaches live app state through the window (Calc stashes
+its engine on `win._calc`), not the instance.
+
 ### Standard verbs are NOT declared
 
 The Standard Suite (§8) is implicit on every app — apps don't list it in

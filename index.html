@@ -44,27 +44,6 @@
   </div>
   <cb-taskbar></cb-taskbar>
 </div>
-<!-- SES lockdown spike: when ?ses-lockdown is present, harden the realm's
-     intrinsics BEFORE the desktop boots. Top-level await orders module
-     evaluation, so the main.js module below waits for this to finish. The
-     default boot does NOT import ses — the import (and 500KB cost) only runs
-     when the flag is set, so production boot is untouched. -->
-<script type="module">
-  if (new URLSearchParams(location.search).has("ses-lockdown")) {
-    try {
-      await import("./vendor/ses/ses.mjs");
-      lockdown({
-        errorTaming: "unsafe",
-        overrideTaming: "moderate",
-        consoleTaming: "unsafe",
-        stackFiltering: "verbose",
-      });
-      console.log("[boot] SES lockdown engaged");
-    } catch (e) {
-      console.error("[boot] SES lockdown failed:", e);
-    }
-  }
-</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

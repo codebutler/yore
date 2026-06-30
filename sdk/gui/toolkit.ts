@@ -1,157 +1,249 @@
-// toolkit.ts — the proper retained-mode GUI toolkit.
+// toolkit.ts — a GPUI-style typed fluent widget toolkit that builds real DOM.
 //
-// A small, typed widget library on top of the Host capability (host.ts):
-// strongly-typed signals, a tiny reactive State for data binding, layout
-// containers, and lifecycle/disposal. Apps subclass nothing — they compose
-// Window/Label/Button/Grid and bind reactive state. Everything is
-// transport-agnostic: swap the Host, the app is unchanged.
+// There is NO CSS in app or widget code: styling is expressed as typed fluent
+// methods (`.bg(accent(.12))`, `.padX(12)`, `.rounded()`), GPUI-style. The
+// toolkit resolves them:
+//   • static props      → inline (el.style)
+//   • pseudo-state look  → a tiny curated class from TK_CSS, because inline
+//     styles can't express :hover/:active/:focus. TK_CSS is the ONLY CSS in the
+//     system, adopted once per window into its shadow root.
+// Reactivity is the TC39-shaped signal seam (reactive.ts), re-exported so apps
+// import only the toolkit. Model: Solid-style fine-grained + retained tree.
+//
+// The toolkit talks to the DOM directly — widgets own their element. The single
+// seam to the host window is `WindowChrome` (mount root + title + key routing),
+// which the app fills from its cb-window; the toolkit never imports app chrome.
 
-import type { Host, Handle, Dispose, EventName, EventHandler, EventPayloads } from "./host.ts";
+import { effect, type ReadSignal } from "./reactive.ts";
 
-// ── Reactive state ───────────────────────────────────────────────────
-/** A read-only reactive value: current value + change subscription. */
-export interface Readable<T> {
-  get(): T;
-  subscribe(listener: (value: T) => void): Dispose;
+export { signal, computed, effect } from "./reactive.ts";
+export type { Signal, ReadSignal } from "./reactive.ts";
+
+type Dispose = () => void;
+
+// Typed token colors → CSS values. Theme-driven, so dark mode flips for free.
+export const accent = (a = 1): string => `rgb(var(--c-accent) / ${a})`;
+export const fg = (a = 1): string => `rgb(var(--c-fg) / ${a})`;
+export const bgButton = (): string => "var(--bg-button)";
+
+export interface KeyInfo {
+  readonly key: string;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly alt: boolean;
 }
 
-/** A mutable reactive value. `subscribe` fires immediately with the
- *  current value, so bindings render once on attach. */
-export class State<T> implements Readable<T> {
-  private listeners = new Set<(value: T) => void>();
-  constructor(private value: T) {}
-  get(): T {
-    return this.value;
+// The seam between the toolkit and the host window. The app builds one from its
+// cb-window: `root` is where the widget tree mounts (a shadow-root element),
+// `setTitle` retitles the window, `onKey` registers a window-level key handler.
+export interface WindowChrome {
+  readonly root: HTMLElement;
+  setTitle(title: string): void;
+  onKey(handler: (e: KeyInfo) => boolean | void): void;
+}
+
+// The only CSS in the system: pseudo-state *behaviour* and the reactive active
+// flag — the things inline styles can't reach. Curated, token-based, adopted
+// once per window. Everything else is inline.
+const TK_CSS = `
+.tk-interactive:hover { background: rgb(var(--c-accent) / 0.12); }
+.tk-interactive:active { background: rgb(var(--c-accent) / 0.22); }
+.tk-interactive:focus-visible { outline: 2px solid rgb(var(--c-accent)); outline-offset: -2px; }
+.tk-active { background: rgb(var(--c-accent) / 0.45) !important; color: #fff; }
+`;
+
+let tkSheet: CSSStyleSheet | null = null;
+function installToolkitCss(root: HTMLElement): void {
+  if (!tkSheet) {
+    tkSheet = new CSSStyleSheet();
+    tkSheet.replaceSync(TK_CSS);
   }
-  set(value: T): void {
-    if (value === this.value) return;
-    this.value = value;
-    for (const fn of this.listeners) fn(value);
-  }
-  subscribe(listener: (value: T) => void): Dispose {
-    this.listeners.add(listener);
-    listener(this.value);
-    return () => this.listeners.delete(listener);
+  // adoptedStyleSheets lives on the ShadowRoot/Document, not the element.
+  const target = root.getRootNode() as ShadowRoot | Document;
+  if (!target.adoptedStyleSheets.includes(tkSheet)) {
+    target.adoptedStyleSheets = [...target.adoptedStyleSheets, tkSheet];
   }
 }
 
-/** Derive a read-only value from another (e.g. pendingOp → isThisOpActive). */
-export function map<T, U>(source: Readable<T>, fn: (value: T) => U): Readable<U> {
-  return {
-    get: () => fn(source.get()),
-    subscribe: (listener) => source.subscribe((value) => listener(fn(value))),
-  };
-}
-
-// ── Widgets ──────────────────────────────────────────────────────────
-export class Widget {
+class Widget {
+  readonly el: HTMLElement;
   protected disposers: Dispose[] = [];
-  private classes = new Set<string>();
-  constructor(
-    protected host: Host,
-    readonly handle: Handle,
-  ) {}
 
-  private flushClasses(): void {
-    this.host.setClass(this.handle, [...this.classes].join(" "));
+  constructor(tag: string) {
+    this.el = document.createElement(tag);
   }
 
-  /** Add one or more space-separated class names. */
-  cls(...names: string[]): this {
-    for (const group of names) {
-      for (const name of group.split(/\s+/)) if (name) this.classes.add(name);
-    }
-    this.flushClasses();
+  // ── structure ──
+  text(s: string): this {
+    this.el.textContent = s;
     return this;
   }
-
-  toggleClass(name: string, on: boolean): this {
-    if (on) this.classes.add(name);
-    else this.classes.delete(name);
-    this.flushClasses();
-    return this;
-  }
-
-  /** Reactive class: present iff the source is true. */
-  bindClass(name: string, source: Readable<boolean>): this {
-    this.disposers.push(source.subscribe((on) => this.toggleClass(name, on)));
-    return this;
-  }
-
-  style(prop: string, value: string): this {
-    this.host.setStyle(this.handle, prop, value);
-    return this;
-  }
-
-  on<K extends EventName>(event: K, handler: EventHandler<K>): this {
-    this.disposers.push(this.host.listen(this.handle, event, handler));
-    return this;
-  }
-
-  /** Pack a child widget; returns the CHILD for fluent construction. */
   add<W extends Widget>(child: W): W {
-    this.host.append(this.handle, child.handle);
+    this.el.appendChild(child.el);
     this.disposers.push(() => child.dispose());
     return child;
+  }
+  cls(name: string): this {
+    this.el.classList.add(name);
+    return this;
+  }
+
+  // ── GPUI-style styling → inline ──
+  private set(prop: string, value: string): this {
+    this.el.style.setProperty(prop, value);
+    return this;
+  }
+  bg(v: string): this {
+    return this.set("background", v);
+  }
+  color(v: string): this {
+    return this.set("color", v);
+  }
+  border(v: string): this {
+    return this.set("border", `1px solid ${v}`);
+  }
+  rounded(px = 2): this {
+    return this.set("border-radius", `${px}px`);
+  }
+  p(px: number): this {
+    return this.set("padding", `${px}px`);
+  }
+  padX(px: number): this {
+    return this.set("padding-inline", `${px}px`);
+  }
+  padY(px: number): this {
+    return this.set("padding-block", `${px}px`);
+  }
+  gap(px: number): this {
+    return this.set("gap", `${px}px`);
+  }
+  w(px: number): this {
+    return this.set("width", `${px}px`);
+  }
+  size(px: number): this {
+    return this.set("font-size", `${px}px`);
+  }
+  weight(n: number): this {
+    return this.set("font-weight", `${n}`);
+  }
+  align(a: "left" | "right" | "center"): this {
+    return this.set("text-align", a);
+  }
+  font(family: string): this {
+    return this.set("font-family", family);
+  }
+  cursor(name: string): this {
+    return this.set("cursor", `var(--cursor-${name})`);
+  }
+  flexCol(): this {
+    this.set("display", "flex");
+    return this.set("flex-direction", "column");
+  }
+  cols(n: number): this {
+    this.set("display", "grid");
+    return this.set("grid-template-columns", `repeat(${n}, 1fr)`);
+  }
+  colSpan(n: number): this {
+    return this.set("grid-column", `span ${n}`);
+  }
+  boxBorder(): this {
+    return this.set("box-sizing", "border-box");
+  }
+  nowrap(): this {
+    this.set("white-space", "nowrap");
+    return this.set("overflow", "hidden");
+  }
+
+  // ── pseudo-state behaviour (curated class — inline can't do :hover) ──
+  interactive(): this {
+    return this.cls("tk-interactive");
+  }
+
+  // ── reactivity (Solid model: fine-grained, retained) ──
+  bindText(src: ReadSignal<string>): this {
+    this.disposers.push(
+      effect(() => {
+        this.el.textContent = src.get();
+      }),
+    );
+    return this;
+  }
+  bindClass(name: string, src: ReadSignal<boolean>): this {
+    this.disposers.push(
+      effect(() => {
+        this.el.classList.toggle(name, src.get());
+      }),
+    );
+    return this;
   }
 
   dispose(): void {
     for (const d of this.disposers) d();
     this.disposers = [];
-    this.host.dispose(this.handle);
+    this.el.remove();
   }
 }
 
 export class Window extends Widget {
-  constructor(host: Host) {
-    super(host, host.create("window"));
+  constructor(private chrome: WindowChrome) {
+    super("div");
+    installToolkitCss(chrome.root); // TK_CSS once per window root
+    chrome.root.appendChild(this.el);
   }
-  title(text: string): this {
-    this.host.setTitle(this.handle, text);
+  title(t: string): this {
+    this.chrome.setTitle(t);
     return this;
   }
-  onKey(handler: EventHandler<"key">): this {
-    return this.on("key", handler);
+  onKey(handler: (e: KeyInfo) => boolean | void): this {
+    this.chrome.onKey(handler);
+    return this;
+  }
+}
+
+export class Box extends Widget {
+  constructor() {
+    super("div");
   }
 }
 
 export class Label extends Widget {
-  constructor(host: Host) {
-    super(host, host.create("label"));
-  }
-  text(value: string): this {
-    this.host.setText(this.handle, value);
-    return this;
-  }
-  /** Reactive text: re-renders whenever the source changes. */
-  bindText(source: Readable<string>): this {
-    this.disposers.push(source.subscribe((value) => this.host.setText(this.handle, value)));
-    return this;
-  }
-}
-
-export class Button extends Widget {
-  constructor(host: Host, label?: string) {
-    super(host, host.create("button"));
-    if (label !== undefined) this.host.setText(this.handle, label);
-  }
-  onClick(handler: () => void): this {
-    return this.on("click", handler);
+  constructor() {
+    super("div");
   }
 }
 
 export class Grid extends Widget {
-  constructor(host: Host, columns: number) {
-    super(host, host.create("grid"));
-    this.host.setStyle(this.handle, "display", "grid");
-    this.host.setStyle(this.handle, "grid-template-columns", `repeat(${columns}, 1fr)`);
-  }
-  /** Make a child span N columns; returns the child for chaining. */
-  span<W extends Widget>(child: W, columns: number): W {
-    this.host.setStyle(child.handle, "grid-column", `span ${columns}`);
-    return child;
+  constructor() {
+    super("div");
   }
 }
 
-/** Payload type re-exports so apps can name handler params. */
-export type { EventPayloads };
+export class Button extends Widget {
+  constructor(label?: string) {
+    super("button");
+    // Built-in look — typed methods only, no CSS in this widget.
+    this.font("inherit")
+      .bg(bgButton())
+      .color(fg(0.9))
+      .border(accent(0.4))
+      .rounded(2)
+      .padX(12)
+      .padY(8)
+      .cursor("pointer")
+      .interactive(); // hover / active / focus behaviour
+    if (label != null) this.text(label);
+  }
+  primary(): this {
+    return this.bg(accent(0.16)).weight(600);
+  }
+  onClick(fn: () => void): this {
+    const handler = (): void => fn();
+    this.el.addEventListener("click", handler);
+    this.disposers.push(() => this.el.removeEventListener("click", handler));
+    return this;
+  }
+  /** Reactive pressed highlight (e.g. the pending operator). */
+  active(src: ReadSignal<boolean>): this {
+    return this.bindClass("tk-active", src);
+  }
+}

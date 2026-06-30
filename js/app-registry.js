@@ -118,7 +118,7 @@ import { manifest as grooveManifest } from "./apps/groove/manifest.js";
 import { manifest as flickManifest } from "./apps/flick/manifest.js";
 import { manifest as viewerManifest } from "./apps/viewer/manifest.js";
 import { manifest as calcManifest } from "./apps/calc/manifest.js";
-import { manifest as calcSesManifest } from "./apps/calc-ses/manifest.js";
+import { manifest as calcTkManifest } from "./apps/calc-tk/manifest.js";
 import { manifest as installerManifest } from "./apps/installer/manifest.js";
 import { manifest as atlasManifest } from "./apps/atlas/manifest.js";
 import { manifest as omniaManifest } from "./apps/omnia/manifest.js";
@@ -220,7 +220,7 @@ export const APPS = {
   flick: flickManifest,
   viewer: viewerManifest,
   calc: calcManifest,
-  "calc-ses": calcSesManifest,
+  "calc-tk": calcTkManifest,
   installer: installerManifest,
   help: helpManifest,
   atlas: atlasManifest,

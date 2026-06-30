@@ -1,25 +1,22 @@
-// calc.ts — the calculator, rewritten on the typed GUI toolkit.
-//
-// Fully transport-agnostic: it imports the Host *interface* and the
-// toolkit, never a concrete host or the DOM. The engine is a small state
-// machine that publishes its display + pending-operator as reactive State;
-// the view binds widgets to that state, so there's no hand-rolled render()
-// — updates flow declaratively.
+// calc.ts — the calculator, on the GPUI-style toolkit. The engine publishes its
+// state as signals; the view is built with typed fluent widgets that bind to
+// those signals (Solid model — fine-grained, retained). No CSS anywhere; the
+// app talks to its window only through the WindowChrome seam.
 
-import type { Host } from "../../../sdk/gui/host.ts";
 import {
   Window,
   Label,
-  Button,
   Grid,
-  State,
-  map,
-  type Readable,
+  Button,
+  signal,
+  computed,
+  accent,
+  fg,
+  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 
 type Op = "+" | "-" | "*" | "/";
-
-const MAX_DIGITS = 12;
+const MAX = 12;
 
 function fmt(n: number): string {
   if (!Number.isFinite(n)) return "Error";
@@ -27,10 +24,9 @@ function fmt(n: number): string {
   const abs = Math.abs(n);
   if (abs >= 1e12 || abs < 1e-6) return n.toExponential(6).replace(/\.?0+e/, "e");
   let s = parseFloat(n.toPrecision(12)).toString();
-  if (s.length > MAX_DIGITS) s = parseFloat(n.toPrecision(MAX_DIGITS - 1)).toString();
+  if (s.length > MAX) s = parseFloat(n.toPrecision(MAX - 1)).toString();
   return s;
 }
-
 function applyOp(a: number, b: number, op: Op): number {
   switch (op) {
     case "+":
@@ -44,11 +40,9 @@ function applyOp(a: number, b: number, op: Op): number {
   }
 }
 
-/** Pocket-calculator state machine. Exposes reactive outputs only. */
-export class Engine {
-  readonly display = new State<string>("0");
-  readonly pending = new State<Op | null>(null);
-
+class Engine {
+  readonly display = signal("0");
+  readonly pending = signal<Op | null>(null);
   private acc: number | null = null;
   private op: Op | null = null;
   private fresh = true;
@@ -70,7 +64,7 @@ export class Engine {
       this.display.set(d);
     } else {
       const cur = this.display.get();
-      if (cur.replace("-", "").replace(".", "").length < MAX_DIGITS) {
+      if (cur.replace("-", "").replace(".", "").length < MAX) {
         this.display.set(cur === "0" ? d : cur + d);
       }
     }
@@ -78,7 +72,6 @@ export class Engine {
     this.evaluated = false;
     this.syncPending();
   }
-
   dot(): void {
     if (this.evaluated || this.fresh) {
       this.display.set("0.");
@@ -89,7 +82,6 @@ export class Engine {
     }
     this.syncPending();
   }
-
   setOp(op: Op): void {
     const cur = this.cur();
     if (this.acc === null) {
@@ -103,18 +95,16 @@ export class Engine {
     this.evaluated = false;
     this.syncPending();
   }
-
   equals(): void {
     if (this.op === null || this.acc === null) return;
-    const result = applyOp(this.acc, this.cur(), this.op);
-    this.display.set(fmt(result));
-    this.acc = result;
+    const r = applyOp(this.acc, this.cur(), this.op);
+    this.display.set(fmt(r));
+    this.acc = r;
     this.op = null;
     this.fresh = true;
     this.evaluated = true;
     this.syncPending();
   }
-
   clear(): void {
     this.acc = null;
     this.op = null;
@@ -123,12 +113,10 @@ export class Engine {
     this.display.set("0");
     this.syncPending();
   }
-
   negate(): void {
     const d = this.display.get();
     if (d !== "0") this.display.set(d.startsWith("-") ? d.slice(1) : "-" + d);
   }
-
   percent(): void {
     this.display.set(fmt(this.cur() / 100));
     this.fresh = false;
@@ -142,14 +130,27 @@ interface Key {
   span?: number;
 }
 
-/** Build the calculator UI against any Host; returns the window widget. */
-export function mountCalc(host: Host): Window {
+export function mountCalc(chrome: WindowChrome): Window {
   const eng = new Engine();
-  const win = new Window(host).title("Calc");
 
-  win.add(new Label(host).cls("calc-display").bindText(eng.display));
+  const win = new Window(chrome).title("Calc").flexCol().gap(8).p(10).w(220).boxBorder();
 
-  const keys = win.add(new Grid(host, 4).cls("calc-keys"));
+  win.add(
+    new Label()
+      .bg(accent(0.04))
+      .color(fg(0.9))
+      .border(accent(0.3))
+      .rounded(2)
+      .padX(10)
+      .padY(8)
+      .align("right")
+      .size(26)
+      .font("'Bitcount Single Ink','VT323',monospace")
+      .nowrap()
+      .bindText(eng.display),
+  );
+
+  const keys = win.add(new Grid().cols(4).gap(4));
   const layout: Key[] = [
     { label: "C", run: () => eng.clear() },
     { label: "±", run: () => eng.negate() },
@@ -173,19 +174,11 @@ export function mountCalc(host: Host): Window {
   ];
 
   for (const k of layout) {
-    const base = k.op
-      ? "calc-key calc-key--op"
-      : k.label === "="
-        ? "calc-key calc-key--eq"
-        : "calc-key";
-    const button = new Button(host, k.label).cls(base).onClick(k.run);
-    if (k.span) keys.span(button, k.span);
-    if (k.op) {
-      const op = k.op;
-      const isActive: Readable<boolean> = map(eng.pending, (p) => p === op);
-      button.bindClass("is-pending", isActive);
-    }
-    keys.add(button);
+    const b = new Button(k.label).onClick(k.run);
+    if (k.op || k.label === "=") b.primary();
+    if (k.op) b.active(computed(() => eng.pending.get() === k.op));
+    if (k.span) b.colSpan(k.span);
+    keys.add(b);
   }
 
   win.onKey((e) => {

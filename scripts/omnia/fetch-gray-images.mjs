@@ -29,5 +29,5 @@ await fetchCommonsImages({
   outDir: "data/omnia-images/anatomy",
   label: "Gray's Anatomy plates",
   width: Number(arg("--width", "1024")),
-  concurrency: Number(arg("--concurrency", "6")),
+  concurrency: Number(arg("--concurrency", "3")),
 });

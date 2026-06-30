@@ -28,15 +28,36 @@ export const UA =
 // imageinfo accepts up to 50 titles per query for anonymous clients.
 const BATCH = 50;
 
-// Retry with exponential backoff. Treats HTTP 429 + the API's maxlag (503) as
-// transient so a momentary throttle doesn't drop a plate.
-async function withRetry(fn, tries) {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Fetch a URL, mapping a throttle (HTTP 429 / 503) to a thrown error annotated
+// with `retryAfterMs` parsed from the Retry-After header — so the retry loop
+// waits exactly as long as Wikimedia tells us to, instead of guessing.
+async function fetchOrThrottle(url, fetchImpl) {
+  const res = await fetchImpl(url, { headers: { "User-Agent": UA } });
+  if (res.status === 429 || res.status === 503) {
+    const err = new Error(`HTTP ${res.status} (throttled)`);
+    const ra = Number(res.headers?.get?.("retry-after"));
+    if (Number.isFinite(ra) && ra > 0) err.retryAfterMs = Math.min(ra * 1000, 120000);
+    throw err;
+  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res;
+}
+
+// Retry with backoff. Honors an error's `retryAfterMs` (a server Retry-After)
+// when present; otherwise exponential 2,4,8,16,30s (capped). `tries` is large
+// because upload.wikimedia.org rate-limits a bulk download run hard — we wait
+// it out rather than dropping plates.
+async function retrying(fn, tries = 7) {
+  let wait = 2000;
   for (let attempt = 0; attempt < tries; attempt++) {
     try {
       return await fn();
     } catch (e) {
       if (attempt === tries - 1) throw e;
-      await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt)); // 1,2,4,8s
+      await sleep(e?.retryAfterMs ?? wait);
+      wait = Math.min(wait * 2, 30000);
     }
   }
 }
@@ -53,10 +74,8 @@ export async function resolveBatch(files, width, fetchImpl = fetch) {
   const url =
     `${API}?action=query&format=json&prop=imageinfo&iiprop=url&iiurlwidth=${width}` +
     `&redirects=1&maxlag=5&titles=${encodeURIComponent(titles)}`;
-  const data = await withRetry(async () => {
-    const res = await fetchImpl(url, { headers: { "User-Agent": UA } });
-    if (res.status === 429 || res.status === 503) throw new Error(`HTTP ${res.status} (throttled)`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await retrying(async () => {
+    const res = await fetchOrThrottle(url, fetchImpl);
     const json = await res.json();
     // MediaWiki reports maxlag / ratelimited as an `error` object on an HTTP
     // 200 — NOT a 4xx/5xx. Without this, a throttled batch would parse as zero
@@ -64,7 +83,7 @@ export async function resolveBatch(files, width, fetchImpl = fetch) {
     // backoff/retry kicks in instead.
     if (json?.error) throw new Error(`API error: ${json.error.code ?? "unknown"}`);
     return json;
-  }, 5);
+  });
   const q = data?.query ?? {};
   // Walk normalization → redirect chains back to the requested "File:<file>".
   const alias = new Map();
@@ -86,7 +105,7 @@ export async function resolveBatch(files, width, fetchImpl = fetch) {
  * `outDir`, skipping files already present. Returns a summary object.
  * @param {{ manifest: string, outDir: string, label: string, width?: number, concurrency?: number, fetchImpl?: typeof fetch }} opts
  */
-export async function fetchCommonsImages({ manifest, outDir, label, width = 1024, concurrency = 6, fetchImpl = fetch }) {
+export async function fetchCommonsImages({ manifest, outDir, label, width = 1024, concurrency = 3, fetchImpl = fetch }) {
   if (!existsSync(manifest)) {
     console.error(`no ${manifest} — run the matching ingest first`);
     process.exit(1);
@@ -100,12 +119,10 @@ export async function fetchCommonsImages({ manifest, outDir, label, width = 1024
   const cached = refs.length - pending.length;
 
   async function downloadOne(name, url) {
-    const bytes = await withRetry(async () => {
-      const res = await fetchImpl(url, { headers: { "User-Agent": UA } });
-      if (res.status === 429 || res.status === 503) throw new Error(`HTTP ${res.status} (throttled)`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const bytes = await retrying(async () => {
+      const res = await fetchOrThrottle(url, fetchImpl);
       return new Uint8Array(await res.arrayBuffer());
-    }, 4);
+    });
     writeFileSync(`${outDir}/${name}`, bytes);
     return bytes.length;
   }

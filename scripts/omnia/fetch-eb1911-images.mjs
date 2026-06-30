@@ -28,5 +28,5 @@ await fetchCommonsImages({
   outDir: "data/omnia-images/encyclopedia",
   label: "EB1911 plates",
   width: Number(arg("--width", "1024")),
-  concurrency: Number(arg("--concurrency", "6")),
+  concurrency: Number(arg("--concurrency", "3")),
 });

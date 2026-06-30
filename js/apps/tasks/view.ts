@@ -32,6 +32,7 @@ import {
 } from "./store.js";
 import { toDateStr, addDays, formatDue, dueClass } from "./dates.js";
 import { openMenu } from "../../menu.js";
+import { tooltip } from "../../tooltip.js";
 import { customDialog } from "../../dialog.js";
 import { now } from "../../time.js";
 import { isMobile } from "../../mobile.js";
@@ -150,6 +151,10 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
   const addInput = new Input()
     .placeholder("Add a task…")
     .maxLen(500)
+    .attr("aria-label", "New task")
+    .attr("autocomplete", "off")
+    .attr("autocapitalize", "sentences")
+    .attr("spellcheck", "false")
     .onInput((v) => draft.set(v))
     .onEnter(addFromInput);
   const addBtn = new Button()
@@ -157,6 +162,8 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
     .minW(30)
     .padX(6)
     .padY(0)
+    .attr("aria-label", "Add task")
+    .tap((el) => tooltip(el, "Add task"))
     .child(new Icon("plus"))
     .bindDisabled(computed(() => draft.get().trim() === ""))
     .onClick(addFromInput);
@@ -210,7 +217,11 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
     .bg(accent(0.04))
     .size(14)
     .color(fg(0.7))
-    .child(new Label().bindText(computed(() => countText(remaining.get(), items.get().length))))
+    .child(
+      new Label()
+        .cls("cb-selectable")
+        .bindText(computed(() => countText(remaining.get(), items.get().length))),
+    )
     .child(new Box().grow())
     .child(
       new Button()
@@ -245,6 +256,9 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
         .w(22)
         .h(22)
         .color(t.done ? accent() : fg(0.7))
+        .attr("role", "checkbox")
+        .attr("aria-checked", String(!!t.done))
+        .tap((el) => tooltip(el, t.done ? "Mark as not done" : "Mark as done"))
         .child(new Icon(t.done ? "checkbox-on" : "checkbox"))
         .onClick(() => setDone(t.id, !t.done).catch(log("toggle"))),
     );
@@ -254,6 +268,7 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
         .h(24)
         .value(t.text)
         .maxLen(500)
+        .attr("aria-label", "Edit task")
         .onEnter(() => commitEdit(t.id, edit.getValue()))
         .onEscape(() => editing.set(null))
         .onBlur(() => commitEdit(t.id, edit.getValue()))
@@ -268,6 +283,7 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
         .wrapAnywhere()
         .cursor("text")
         .text(t.text)
+        .tap((el) => tooltip(el, "Double-click to edit"))
         .on("dblclick", () => editing.set(t.id));
       if (t.done) label.strike().color(fg(0.45));
       row.child(label);
@@ -283,6 +299,8 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
         .padX(4)
         .size(16)
         .color(fg(0.5))
+        .attr("aria-label", "Delete task")
+        .tap((el) => tooltip(el, "Delete task"))
         .child(new Icon("trash"))
         .onClick(() => deleteTask(t.id).catch(log("delete"))),
     );
@@ -307,8 +325,10 @@ export function buildTasksView(chrome: WindowChrome, win: CbWin): TasksView {
             ? [accent(0.18), accent()]
             : [accent(0.12), fg(0.9)];
       btn.bg(bgC).color(fgC).nowrap().text(formatDue(t.due, today));
+      tooltip(btn.el, `Due ${t.due} — click to change`);
     } else {
       btn.reveal().size(16).color(fg(0.7)).child(new Icon("clock"));
+      tooltip(btn.el, "Set due date");
     }
     btn.onClick((e) => openDueMenu(t.id, (e.currentTarget as HTMLElement) || btn.el));
     return btn;

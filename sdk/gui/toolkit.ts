@@ -257,6 +257,18 @@ class Widget {
     return this;
   }
 
+  /** Set a DOM attribute (ARIA roles/labels, autocomplete, …). */
+  attr(name: string, value: string): this {
+    this.el.setAttribute(name, value);
+    return this;
+  }
+  /** Escape hatch: run host-side setup on the element, staying in the chain
+   *  (e.g. wiring a pc tooltip the toolkit can't import without coupling). */
+  tap(fn: (el: HTMLElement) => void): this {
+    fn(this.el);
+    return this;
+  }
+
   // ── pseudo-state behaviour (curated class — inline can't do :hover) ──
   interactive(): this {
     return this.cls("tk-interactive");

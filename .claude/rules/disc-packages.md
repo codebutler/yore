@@ -73,7 +73,7 @@ Install / Update / Remove. Remove = `ejectBySourceId(rec.id)` then
   `{version, image:{url,bytes,sha256}}` from `packages/<id>/latest.json` on R2
   (served no-cache) onto the static row; non-channel rows pass through. Fallback
   chain: online → installed disc (offline) → static row (no pointer yet). The
-  install seams (`ensureDisc`/`ensureApp`/`ensurePackageBytes`) and the Add/Remove
+  install seams (`ensureDisc`/`ensureApp`/`ensurePackageBlob`) and the Add/Remove
   panel resolve through it. This is the generic form of `linux-channel.js` (#297)
   — a republish is pure R2 writes (versioned `.iso` + overwrite `latest.json`),
   with NO commit-back to `registry.js` and NO redeploy (the old commit-back lost

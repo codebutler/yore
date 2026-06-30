@@ -14,33 +14,52 @@ export class CancelError extends Error {
   }
 }
 
+// Coalesce the streamed chunks into a Blob every ~64 MB so the pending JS-heap
+// buffer stays bounded; the Blob parts themselves are disk-backed.
+const COALESCE_BYTES = 64 * 1024 * 1024;
+
 /**
+ * Stream a download into a **Blob**, NOT a single Uint8Array. A disc package can
+ * be several GB, and a contiguous `new Uint8Array(total)` over ~2 GB throws
+ * "RangeError: Array buffer allocation failed" (it exceeds the engine's max
+ * ArrayBuffer length) — which broke installing/updating any disc > 2 GB. A Blob
+ * is disk-backed and has no such cap, and the rest of the pipeline (sha256
+ * verify, VFS store, iso mount) all work slice-by-slice off it, so the whole
+ * file is never held in memory at once.
  * @param {typeof fetch} fetchImpl
  * @param {string} url
  * @param {{ signal?: AbortSignal, onProgress?: (loaded:number, total:number)=>void }} [opts]
- * @returns {Promise<Uint8Array>}
+ * @returns {Promise<Blob>}
  */
 export async function downloadStream(fetchImpl, url, { signal, onProgress } = {}) {
   const resp = await fetchImpl(url, { signal });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const total = Number(resp.headers.get("content-length")) || 0;
   const reader = resp.body.getReader();
-  const chunks = [];
+  /** @type {Blob[]} */
+  const parts = []; // disk-backed Blob segments — cheap to hold
+  /** @type {Uint8Array[]} */
+  let pending = []; // chunks since the last coalesce
+  let pendingBytes = 0;
   let loaded = 0;
+  const flush = () => {
+    if (pending.length) {
+      parts.push(new Blob(/** @type {any} */ (pending)));
+      pending = [];
+      pendingBytes = 0;
+    }
+  };
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value);
+    pending.push(value);
+    pendingBytes += value.length;
     loaded += value.length;
+    if (pendingBytes >= COALESCE_BYTES) flush();
     onProgress?.(loaded, total);
   }
-  const out = new Uint8Array(loaded);
-  let off = 0;
-  for (const c of chunks) {
-    out.set(c, off);
-    off += c.length;
-  }
-  return out;
+  flush();
+  return new Blob(parts);
 }
 
 const DISCS_DIR = "/Home/Library/Discs";
@@ -51,7 +70,7 @@ const DISCS_DIR = "/Home/Library/Discs";
  *   mkdirp: (p:string)=>Promise<void>,
  *   write: (p:string, rec:any)=>Promise<any>,
  *   mountIso: (rec:any, opts:{base:string})=>Promise<string>,
- *   verify: (bytes:Uint8Array, sha:string)=>Promise<boolean>,
+ *   verify: (blob:Blob, sha:string)=>Promise<boolean>,
  *   ui: any,
  *   fetchImpl?: typeof fetch,
  *   unmountExisting?: (id:string)=>boolean,
@@ -75,17 +94,19 @@ async function runInstall(entry, deps, isUpdate) {
   const isoPath = `${DISCS_DIR}/${entry.isoName}`;
   const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
   try {
-    const bytes = await downloadStream(fetchImpl, entry.url, {
+    const blob = await downloadStream(fetchImpl, entry.url, {
       signal,
       onProgress: (loaded) => ui.progress(loaded),
     });
-    if (!(await verify(bytes, entry.sha256))) throw new Error("Checksum mismatch");
+    // verify() (and everything below) works slice-by-slice off the disk-backed
+    // Blob — the multi-GB disc is never materialized as one ArrayBuffer.
+    if (!(await verify(blob, entry.sha256))) throw new Error("Checksum mismatch");
     await mkdirp(DISCS_DIR);
     const rec = await write(isoPath, {
       type: "file",
-      blob: new Blob([/** @type {any} */ (bytes)], { type: "application/x-iso9660-image" }),
+      blob,
       mime: "application/x-iso9660-image",
-      size: bytes.length,
+      size: blob.size,
       kind: "disc",
       origName: entry.isoName,
       icon: "px-cd",
@@ -262,7 +283,7 @@ export function ensureDisc(pkgId) {
 // installAppCore. Kept lazy so install.js stays importable headless — the
 // unit tests inject fakes and never reach this.
 async function wireDeps() {
-  const { verifyBytes } = await import("./verify.js");
+  const { verifyBlob } = await import("./verify.js");
   const vfs = await import("../vfs/index.js");
   const { mountIso, ejectBySourceId } = await import("../vfs/iso-mount.js");
   const { loadAppModule } = await import("../app-registry.js");
@@ -273,7 +294,7 @@ async function wireDeps() {
     mkdirp: await makeMkdirp(vfs),
     write: vfs.write,
     mountIso,
-    verify: verifyBytes,
+    verify: verifyBlob,
     ui: installer.installerUI(),
     unmountExisting: ejectBySourceId,
   };

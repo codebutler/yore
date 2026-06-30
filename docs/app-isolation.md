@@ -110,21 +110,52 @@ verbs: { compose: { description: "Open a new compose window…" } },  // name + 
 hand-rolled `validateArgs`/`typeMatches` (`js/scripting/dictionary.js`) is
 retired once every app is migrated.
 
-- A scripting module exports `schemas: { <verb>: ZodSchema }`. The dispatcher
-  validates via `schema.safeParse(args)` (duck-typed — the dispatcher never
-  imports zod), maps a failed parse to `BAD_ARGS`, and passes the handler the
-  parsed, `z.infer`-typed data. (Shipped for calc.)
-- **Validation is shape only.** Domain checks ("is this a *recognised* key")
-  stay in the handler/app logic, so the schema never duplicates app data (e.g.
+### Verb shape: `verb(input, output, run)`
+
+A scripting module exports `verbs: { <name>: verb(input, output, run) }`, where
+`verb` is a thin record helper:
+
+```ts
+// sdk/scripting/verb.ts
+function verb<I extends z.ZodType, O extends z.ZodType>(
+  input: I, output: O, run: (args: z.infer<I>) => Promise<z.infer<O>>,
+) {
+  return { input, output, run };
+}
+
+// js/apps/calc/scripting.ts
+export const verbs = {
+  press: verb(z.object({ key: z.string().min(1) }), z.void(), async ({ key }) => { /* … */ }),
+  display: verb(z.object({}), z.string(), async () => (await targetEngine()).display.get()),
+  clear: verb(z.object({}), z.void(), async () => (await targetEngine()).clear()),
+};
+```
+
+This is deliberately **not** `z.function().implement()`. `z.function` would give
+the same input/output validation + a type-safe `run`, but in Zod 4 it's a
+*function factory, not a `ZodType`* — it buries `input`/`output` inside the
+factory, and everything below **introspects** the schema (typed clients,
+Dictionary, codegen, Butler). The `verb` record keeps `input`/`output` as
+first-class `ZodType`s while still typing `run` from them (the implementation
+can't drift from the schema), and avoids `z.function`'s positional-tuple input
+(our args are a single object). The dispatcher owns the parse, not a
+self-validating callable.
+
+- The dispatcher validates via `verbs.<name>.input.safeParse(args)` (duck-typed
+  — the dispatcher never imports zod), maps a failed parse to `BAD_ARGS`, calls
+  `run(parsed)`, and validates the result with `output.parse(...)` before
+  serializing. (Calc currently ships the simpler `schemas` + separate-handler
+  form; this `verb()` record is the target shape.)
+- **Input validation is shape only.** Domain checks ("is this a *recognised*
+  key") stay in `run`/app logic, so the schema never duplicates app data (e.g.
   calc's `LAYOUT`).
-- **Returns** are serializable per `js/scripting/safe-jsonable.js` (already the
-  contract). Optionally type returns with Zod too (`z.infer` on the handler's
-  return) — open question, §9.
+- **Returns** are both validated (`output`) and serializable per
+  `js/scripting/safe-jsonable.js` (already the contract).
 - The verb's **name + description** stay in the manifest (the Wren codegen
-  `synthesizeAppClasses` and the Scribe Dictionary read those at boot); only the
-  arg **schema** moves to Zod. A `zodToArgMeta` adapter feeds the Dictionary /
-  snippets / Butler tool-list the `{name, type, optional}` they render, loading
-  the scripting module on demand.
+  `synthesizeAppClasses` and the Scribe Dictionary read those at boot); the arg
+  + return **schemas** live in the `verb()` record. A `zodToArgMeta` adapter
+  reads `verbs.<name>.input` (a plain `z.object` → `.shape`) for the Dictionary /
+  snippets / Butler tool-list, loading the scripting module on demand.
 
 ### Typed clients for callers
 
@@ -137,11 +168,12 @@ The wrapper splits into two layers, both sandbox-safe:
 
 - **Runtime** = a thin `(args) => tellApp("mail", "compose", args)`. Pure
   `tell()`; no link to Mail's implementation.
-- **Types** = `args: z.infer<typeof mailSchemas.compose>` via
-  `import type { schemas as mailSchemas } from "../mail/scripting.ts"`. A
-  type-only import is **erased at runtime**, so it adds a compile-time
-  dependency only — no runtime cross-app coupling. The Zod schema is the single
-  source for both the callee's validation and the caller's arg type.
+- **Types** = `args: z.infer<typeof mailVerbs.compose.input>` via
+  `import type { verbs as mailVerbs } from "../mail/scripting.ts"`. A type-only
+  import is **erased at runtime**, so it adds a compile-time dependency only — no
+  runtime cross-app coupling. The same `verb()` record is the single source for
+  the callee's validation (`input`/`output`) and the caller's arg/return types
+  (`z.infer<… .input>` / `z.infer<… .output>`).
 
 **Decision: code-gen the clients** (over a hand-written `client.ts` per app).
 The wrappers are mechanically derivable from the verb list + Zod schemas we

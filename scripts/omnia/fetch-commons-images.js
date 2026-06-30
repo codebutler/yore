@@ -19,11 +19,10 @@
 import { mkdirSync, existsSync, writeFileSync, readFileSync, statSync } from "node:fs";
 
 const API = "https://commons.wikimedia.org/w/api.php";
-// A descriptive User-Agent with contact info is REQUIRED by Wikimedia policy —
-// a generic/empty UA now gets a hard 403 (foundation.wikimedia.org User-Agent
-// Policy).
-export const UA =
-  "pc-omnia-ingest/1.0";
+// A descriptive (non-generic) User-Agent — an empty/default one is 403'd by
+// Wikimedia. A product token like this is policy-acceptable; contact info is
+// requested but not required, and is intentionally omitted here.
+export const UA = "pc-omnia-ingest/1.0";
 
 // imageinfo accepts up to 50 titles per query for anonymous clients.
 const BATCH = 50;

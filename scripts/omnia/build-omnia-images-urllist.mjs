@@ -14,18 +14,17 @@
 // download URL via the API, naming each output file the SAME way the article
 // HTML references it (safeName) so the packed disc matches.
 //
-//   WIKIMEDIA_CONTACT="you@example.com" bun scripts/omnia/build-omnia-images-urllist.mjs
+//   bun scripts/omnia/build-omnia-images-urllist.mjs
 //   # then download (see the printed commands), e.g.:
-//   aria2c -i data/omnia-images/urls.txt -d data/omnia-images \
+//   aria2c -i data/omnia-images/urls.txt \
 //          -j4 -x1 -s1 --max-tries=5 --retry-wait=30 \
-//          --user-agent="$UA" --auto-file-renaming=false --continue=true
+//          --user-agent=pc-omnia-images/1.0 --auto-file-renaming=false --continue=true
 //
 // === DON'T GET BANNED ===
-// Wikimedia's etiquette + policy, enforced here:
-//   • A descriptive User-Agent with contact info is REQUIRED — a generic/empty
-//     UA gets a hard 403 and looks like abuse. This script refuses to run unless
-//     WIKIMEDIA_CONTACT is set, and bakes it into the UA for BOTH the API calls
-//     and the printed download command.
+// Wikimedia's etiquette + policy, observed here:
+//   • A descriptive (non-generic) User-Agent — an empty/default one is 403'd.
+//     A product token like "pc-omnia-images/1.0" is policy-acceptable; contact
+//     info is requested but not required, and is intentionally omitted.
 //   • The API enumeration is paginated (500/page), serial, and sends maxlag=5
 //     (back off when servers are busy) — a few dozen polite calls total.
 //   • The printed download command is gentle on purpose: low concurrency
@@ -40,16 +39,9 @@ import { safeName, canonicalFile } from "./wiki-images.js";
 const API = "https://commons.wikimedia.org/w/api.php";
 const OUT_DIR = "data/omnia-images";
 
-const contact = process.env.WIKIMEDIA_CONTACT;
-if (!contact) {
-  console.error(
-    "Set WIKIMEDIA_CONTACT to an email or URL first — Wikimedia REQUIRES a\n" +
-      "contact in the User-Agent (a generic UA is 403'd). Example:\n\n" +
-      '  WIKIMEDIA_CONTACT="you@example.com" bun scripts/omnia/build-omnia-images-urllist.mjs\n',
-  );
-  process.exit(1);
-}
-const UA = `pc-omnia-images/1.0 (Omnia reference disc build; ${contact})`;
+// Descriptive product token, no contact / identifying info (acceptable for a
+// polite read crawl; an empty/default UA would be 403'd).
+const UA = "pc-omnia-images/1.0";
 
 function arg(flag, dflt) {
   const i = process.argv.indexOf(flag);

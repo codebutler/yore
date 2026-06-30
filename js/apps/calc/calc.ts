@@ -165,70 +165,84 @@ export class Engine {
   }
 }
 
+// The keypad as static data — each key's action takes the engine, so the table
+// is plain data (not closures bound to one instance).
 interface Key {
   label: string;
-  run: () => void;
+  run: (e: Engine) => void;
   op?: Op;
   span?: number;
+}
+const LAYOUT: Key[] = [
+  { label: "C", run: (e) => e.clear() },
+  { label: "±", run: (e) => e.negate() },
+  { label: "%", run: (e) => e.percent() },
+  { label: "÷", run: (e) => e.setOp("/"), op: "/" },
+  { label: "7", run: (e) => e.digit("7") },
+  { label: "8", run: (e) => e.digit("8") },
+  { label: "9", run: (e) => e.digit("9") },
+  { label: "×", run: (e) => e.setOp("*"), op: "*" },
+  { label: "4", run: (e) => e.digit("4") },
+  { label: "5", run: (e) => e.digit("5") },
+  { label: "6", run: (e) => e.digit("6") },
+  { label: "−", run: (e) => e.setOp("-"), op: "-" },
+  { label: "1", run: (e) => e.digit("1") },
+  { label: "2", run: (e) => e.digit("2") },
+  { label: "3", run: (e) => e.digit("3") },
+  { label: "+", run: (e) => e.setOp("+"), op: "+" },
+  { label: "0", run: (e) => e.digit("0"), span: 2 },
+  { label: ".", run: (e) => e.dot() },
+  { label: "=", run: (e) => e.equals() },
+];
+
+// Named element pieces (GPUI factors a view into element-returning helpers, not
+// imperative mutation). Each returns a Widget composed inline below.
+function displayView(eng: Engine): Label {
+  return new Label()
+    .bg(accent(0.04))
+    .color(fg(0.9))
+    .border(accent(0.3))
+    .rounded(2)
+    .padX(10)
+    .padY(8)
+    .align("right")
+    .size(26)
+    .font("'Bitcount Single Ink','VT323',monospace")
+    .nowrap()
+    .bindText(eng.display);
+}
+
+function keypadView(eng: Engine): Grid {
+  return new Grid()
+    .cols(4)
+    .gap(4)
+    .children(
+      LAYOUT.map((k) =>
+        new Button(k.label)
+          .onClick(() => k.run(eng))
+          .when(k.op != null || k.label === "=", (b) => b.primary())
+          .whenSome(k.op, (b, op) => b.active(computed(() => eng.pending.get() === op)))
+          .whenSome(k.span, (b, span) => b.colSpan(span)),
+      ),
+    );
 }
 
 export function mountCalc(chrome: WindowChrome): Engine {
   const eng = new Engine();
 
-  const win = new Window(chrome).title("Calc").flexCol().gap(8).p(10).w(220).boxBorder();
-
-  win.add(
-    new Label()
-      .bg(accent(0.04))
-      .color(fg(0.9))
-      .border(accent(0.3))
-      .rounded(2)
-      .padX(10)
-      .padY(8)
-      .align("right")
-      .size(26)
-      .font("'Bitcount Single Ink','VT323',monospace")
-      .nowrap()
-      .bindText(eng.display),
-  );
-
-  const keys = win.add(new Grid().cols(4).gap(4));
-  const layout: Key[] = [
-    { label: "C", run: () => eng.clear() },
-    { label: "±", run: () => eng.negate() },
-    { label: "%", run: () => eng.percent() },
-    { label: "÷", run: () => eng.setOp("/"), op: "/" },
-    { label: "7", run: () => eng.digit("7") },
-    { label: "8", run: () => eng.digit("8") },
-    { label: "9", run: () => eng.digit("9") },
-    { label: "×", run: () => eng.setOp("*"), op: "*" },
-    { label: "4", run: () => eng.digit("4") },
-    { label: "5", run: () => eng.digit("5") },
-    { label: "6", run: () => eng.digit("6") },
-    { label: "−", run: () => eng.setOp("-"), op: "-" },
-    { label: "1", run: () => eng.digit("1") },
-    { label: "2", run: () => eng.digit("2") },
-    { label: "3", run: () => eng.digit("3") },
-    { label: "+", run: () => eng.setOp("+"), op: "+" },
-    { label: "0", run: () => eng.digit("0"), span: 2 },
-    { label: ".", run: () => eng.dot() },
-    { label: "=", run: () => eng.equals() },
-  ];
-
-  for (const k of layout) {
-    keys.add(
-      new Button(k.label)
-        .onClick(k.run)
-        .when(k.op != null || k.label === "=", (b) => b.primary())
-        .whenSome(k.op, (b, op) => b.active(computed(() => eng.pending.get() === op)))
-        .whenSome(k.span, (b, span) => b.colSpan(span)),
-    );
-  }
-
-  win.onKey((e) => {
-    if (e.ctrl || e.meta || e.alt) return false;
-    return eng.pressKey(e.key);
-  });
+  // The view is one declarative expression: children compose inline and the key
+  // handler attaches inline — no `for` loop and no trailing `win.onKey(...)`.
+  // The Window mounts itself into chrome.root; we hand back the engine.
+  new Window(chrome)
+    .title("Calc")
+    .flexCol()
+    .gap(8)
+    .p(10)
+    .w(220)
+    .boxBorder()
+    .child(displayView(eng))
+    .child(keypadView(eng))
+    .onKey((e) => (e.ctrl || e.meta || e.alt ? false : eng.pressKey(e.key)));
 
   return eng;
 }

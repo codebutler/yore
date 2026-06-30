@@ -78,10 +78,17 @@ class Widget {
     this.el.textContent = s;
     return this;
   }
-  add<W extends Widget>(child: W): W {
-    this.el.appendChild(child.el);
-    this.disposers.push(() => child.dispose());
-    return child;
+  // Append a child and KEEP THE CHAIN (returns the parent, GPUI-style) so a
+  // whole subtree is one declarative expression — no imperative `parent.add(x)`
+  // statements. `children` maps a list inline (the keypad is `.children(...)`).
+  child(w: Widget): this {
+    this.el.appendChild(w.el);
+    this.disposers.push(() => w.dispose());
+    return this;
+  }
+  children(ws: Widget[]): this {
+    for (const w of ws) this.child(w);
+    return this;
   }
   cls(name: string): this {
     this.el.classList.add(name);

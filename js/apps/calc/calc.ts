@@ -121,77 +121,48 @@ export class Engine {
     this.display.set(fmt(this.cur() / 100));
     this.fresh = false;
   }
-
-  // Dispatch one key — the shared mapping behind both the keyboard handler and
-  // the scriptable `press` verb. Accepts the chars users would type, plus the
-  // English aliases ("enter"/"equals" → =, "clear" → C, "negate", "percent").
-  // Returns false for an unrecognised key (the keyboard handler lets it pass
-  // through; the verb turns false into a BAD_ARGS error).
-  pressKey(raw: string): boolean {
-    const k = raw.length === 1 ? raw : raw.toLowerCase();
-    if (k >= "0" && k <= "9") {
-      this.digit(k);
-      return true;
-    }
-    if (k === ".") {
-      this.dot();
-      return true;
-    }
-    if (k === "+" || k === "-" || k === "*" || k === "/") {
-      this.setOp(k);
-      return true;
-    }
-    if (k === "x" || k === "X") {
-      this.setOp("*");
-      return true;
-    }
-    if (k === "=" || k === "enter" || k === "equals") {
-      this.equals();
-      return true;
-    }
-    if (k === "C" || k === "c" || k === "clear" || k === "escape" || k === "delete") {
-      this.clear();
-      return true;
-    }
-    if (k === "±" || k === "negate") {
-      this.negate();
-      return true;
-    }
-    if (k === "%" || k === "percent") {
-      this.percent();
-      return true;
-    }
-    return false;
-  }
 }
 
 interface Key {
   label: string;
   run: (e: Engine) => void;
+  // Keyboard inputs (lowercased e.key) and script-verb aliases that trigger
+  // this action, in addition to clicking the button.
+  keys?: string[];
   op?: Op;
   span?: number;
 }
 const LAYOUT: Key[] = [
-  { label: "C", run: (e) => e.clear() },
-  { label: "±", run: (e) => e.negate() },
-  { label: "%", run: (e) => e.percent() },
-  { label: "÷", run: (e) => e.setOp("/"), op: "/" },
-  { label: "7", run: (e) => e.digit("7") },
-  { label: "8", run: (e) => e.digit("8") },
-  { label: "9", run: (e) => e.digit("9") },
-  { label: "×", run: (e) => e.setOp("*"), op: "*" },
-  { label: "4", run: (e) => e.digit("4") },
-  { label: "5", run: (e) => e.digit("5") },
-  { label: "6", run: (e) => e.digit("6") },
-  { label: "−", run: (e) => e.setOp("-"), op: "-" },
-  { label: "1", run: (e) => e.digit("1") },
-  { label: "2", run: (e) => e.digit("2") },
-  { label: "3", run: (e) => e.digit("3") },
-  { label: "+", run: (e) => e.setOp("+"), op: "+" },
-  { label: "0", run: (e) => e.digit("0"), span: 2 },
-  { label: ".", run: (e) => e.dot() },
-  { label: "=", run: (e) => e.equals() },
+  { label: "C", keys: ["c", "clear", "escape", "delete"], run: (e) => e.clear() },
+  { label: "±", keys: ["±", "negate"], run: (e) => e.negate() },
+  { label: "%", keys: ["%", "percent"], run: (e) => e.percent() },
+  { label: "÷", keys: ["/"], op: "/", run: (e) => e.setOp("/") },
+  { label: "7", keys: ["7"], run: (e) => e.digit("7") },
+  { label: "8", keys: ["8"], run: (e) => e.digit("8") },
+  { label: "9", keys: ["9"], run: (e) => e.digit("9") },
+  { label: "×", keys: ["*", "x"], op: "*", run: (e) => e.setOp("*") },
+  { label: "4", keys: ["4"], run: (e) => e.digit("4") },
+  { label: "5", keys: ["5"], run: (e) => e.digit("5") },
+  { label: "6", keys: ["6"], run: (e) => e.digit("6") },
+  { label: "−", keys: ["-"], op: "-", run: (e) => e.setOp("-") },
+  { label: "1", keys: ["1"], run: (e) => e.digit("1") },
+  { label: "2", keys: ["2"], run: (e) => e.digit("2") },
+  { label: "3", keys: ["3"], run: (e) => e.digit("3") },
+  { label: "+", keys: ["+"], op: "+", run: (e) => e.setOp("+") },
+  { label: "0", keys: ["0"], span: 2, run: (e) => e.digit("0") },
+  { label: ".", keys: ["."], run: (e) => e.dot() },
+  { label: "=", keys: ["=", "enter", "equals"], run: (e) => e.equals() },
 ];
+
+// Run the LAYOUT action a key triggers. Returns false if no key matches (the
+// keyboard handler lets it pass through; the script verb turns it into BAD_ARGS).
+export function dispatchKey(eng: Engine, raw: string): boolean {
+  const k = raw.toLowerCase();
+  const entry = LAYOUT.find((key) => key.keys?.includes(k));
+  if (!entry) return false;
+  entry.run(eng);
+  return true;
+}
 
 function displayView(eng: Engine): Label {
   return new Label()
@@ -236,7 +207,7 @@ export function mountCalc(chrome: WindowChrome): Engine {
     .boxBorder()
     .child(displayView(eng))
     .child(keypadView(eng))
-    .onKey((e) => (e.ctrl || e.meta || e.alt ? false : eng.pressKey(e.key)));
+    .onKey((e) => (e.ctrl || e.meta || e.alt ? false : dispatchKey(eng, e.key)));
 
   return eng;
 }

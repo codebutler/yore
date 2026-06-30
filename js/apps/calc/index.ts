@@ -13,7 +13,7 @@
 import { mountWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { appWindows } from "../../app-registry.js";
-import { mountCalc, Engine } from "./calc.ts";
+import { mountCalc, Engine, dispatchKey } from "./calc.ts";
 import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
 
 interface CbWindow {
@@ -101,7 +101,7 @@ export function create() {
     if (typeof raw !== "string" || raw.length === 0) {
       throw badArgs('Calc.press: arg "key" must be a non-empty string');
     }
-    if (!targetEngine().pressKey(raw)) {
+    if (!dispatchKey(targetEngine(), raw)) {
       throw badArgs(`Calc.press: unrecognised key "${raw}"`);
     }
   }

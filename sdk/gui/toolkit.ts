@@ -49,7 +49,7 @@ const TK_CSS = `
 .tk-interactive:hover { background: rgb(var(--c-accent) / 0.12); }
 .tk-interactive:active { background: rgb(var(--c-accent) / 0.22); }
 .tk-interactive:focus-visible { outline: 2px solid rgb(var(--c-accent)); outline-offset: -2px; }
-.tk-active { background: rgb(var(--c-accent) / 0.45) !important; color: #fff; }
+.tk-active { background: rgb(var(--c-accent) / 0.45) !important; }
 `;
 
 let tkSheet: CSSStyleSheet | null = null;
@@ -197,12 +197,6 @@ export class Window extends Widget {
   onKey(handler: (e: KeyInfo) => boolean | void): this {
     this.chrome.onKey(handler);
     return this;
-  }
-}
-
-export class Box extends Widget {
-  constructor() {
-    super("div");
   }
 }
 

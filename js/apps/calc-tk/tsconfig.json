@@ -1,0 +1,18 @@
+{
+  "comment": "Typechecks this app's .ts source (calc.ts + index.ts). The main jsconfig.json covers only .js, and sdk/gui/tsconfig.json only sdk/gui — without this, the app's typed source is checked by no gate. allowJs+checkJs:false lets index.ts resolve its .js SDK imports (app-mount.js etc) as types without deep-checking the whole js/ tree; skipLibCheck silences node_modules .d.ts.",
+  "compilerOptions": {
+    "strict": true,
+    "target": "es2022",
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": false,
+    "skipLibCheck": true,
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noEmit": true
+  },
+  "include": ["*.ts"]
+}

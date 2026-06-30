@@ -184,13 +184,34 @@ export function mountCalc(chrome: WindowChrome): Window {
   win.onKey((e) => {
     if (e.ctrl || e.meta || e.alt) return false;
     const k = e.key;
-    if (k >= "0" && k <= "9") return (eng.digit(k), true);
-    if (k === ".") return (eng.dot(), true);
-    if (k === "+" || k === "-" || k === "*" || k === "/") return (eng.setOp(k), true);
-    if (k === "x" || k === "X") return (eng.setOp("*"), true);
-    if (k === "=" || k === "Enter") return (eng.equals(), true);
-    if (k === "%") return (eng.percent(), true);
-    if (k === "Escape" || k === "Delete" || k.toLowerCase() === "c") return (eng.clear(), true);
+    if (k >= "0" && k <= "9") {
+      eng.digit(k);
+      return true;
+    }
+    if (k === ".") {
+      eng.dot();
+      return true;
+    }
+    if (k === "+" || k === "-" || k === "*" || k === "/") {
+      eng.setOp(k);
+      return true;
+    }
+    if (k === "x" || k === "X") {
+      eng.setOp("*");
+      return true;
+    }
+    if (k === "=" || k === "Enter") {
+      eng.equals();
+      return true;
+    }
+    if (k === "%") {
+      eng.percent();
+      return true;
+    }
+    if (k === "Escape" || k === "Delete" || k.toLowerCase() === "c") {
+      eng.clear();
+      return true;
+    }
     return false;
   });
 

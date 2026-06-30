@@ -2,7 +2,7 @@
   "name": "pc",
   "private": true,
   "scripts": {
-    "typecheck": "tsc -p jsconfig.json && tsc -p sdk/gui/tsconfig.json",
+    "typecheck": "tsc -p jsconfig.json && tsc -p sdk/gui/tsconfig.json && tsc -p js/apps/calc-tk/tsconfig.json",
     "lint": "oxlint --max-warnings 0 js",
     "lint:fix": "oxlint --fix js",
     "format": "oxfmt --write --threads=1 js && oxfmt --write --threads=1 js",

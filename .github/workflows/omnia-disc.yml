@@ -242,6 +242,38 @@ jobs:
         if: ${{ steps.params.outputs.build_images == 'true' }}
         run: bun scripts/omnia/fetch-gray-images.mjs
 
+      # Gate: a partial fetch must NOT pass as success. The fetchers exit 0 even
+      # when downloads are throttled (so both run and the cache still saves their
+      # progress), but if any plates are still erroring (HTTP 429), the disc is
+      # incomplete — fail the job here so green ⟺ complete, and the disc below is
+      # NOT published. `missing` (genuinely not on Commons) is fine and does not
+      # block; only `errors` (transient/throttled) do. Re-run images_only to
+      # resume from cache until this passes.
+      - name: Verify image coverage
+        if: ${{ steps.params.outputs.build_images == 'true' }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const sets = [
+              ["EB1911", "data/omnia-images/encyclopedia/_manifest.json"],
+              ["Gray", "data/omnia-images/anatomy/_manifest.json"],
+            ];
+            let errors = 0;
+            for (const [label, p] of sets) {
+              if (!fs.existsSync(p)) continue;
+              const m = JSON.parse(fs.readFileSync(p, "utf8"));
+              const onDisc = (m.fetched ?? 0) + (m.cached ?? 0);
+              console.log(`${label}: ${onDisc}/${m.referenced} on disc, ${m.missing} missing, ${m.errors} errors`);
+              errors += m.errors ?? 0;
+            }
+            if (errors > 0) {
+              console.error(`\n${errors} plate(s) still failing (throttled) — disc INCOMPLETE, not publishing.`);
+              console.error("Re-run the workflow with images_only=true to resume the download from cache.");
+              process.exit(1);
+            }
+            console.log("\nAll referenced plates are downloaded or confirmed absent — disc is complete.");
+          '
+
       - name: Build Omnia Images disc
         if: ${{ steps.params.outputs.build_images == 'true' }}
         run: bun scripts/build-omnia-images-iso-package.mjs

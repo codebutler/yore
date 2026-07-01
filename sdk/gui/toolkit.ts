@@ -13,7 +13,16 @@
 // seam to the host window is `WindowChrome` (mount root + title + key routing),
 // which the app fills from its cb-window; the toolkit never imports app chrome.
 
-import { signal, effect, root, onCleanup, mapArray, type ReadSignal } from "./reactive.ts";
+import {
+  signal,
+  computed,
+  effect,
+  root,
+  onCleanup,
+  mapArray,
+  type ReadSignal,
+  type Signal,
+} from "./reactive.ts";
 import {
   Virtualizer,
   elementScroll,
@@ -411,6 +420,14 @@ export class Widget {
     this.el.setAttribute("data-tk-group-hover", "");
     return this;
   }
+  /** A faint affordance that brightens with context: rests at 0.35 opacity,
+   *  0.6 while its `.group()` ancestor (a list row) is hovered, 1 on its own
+   *  hover. The standard treatment for per-row secondary actions. */
+  reveal(): this {
+    return this.opacity(0.35)
+      .groupHover((s) => s.opacity(0.6))
+      .hover((s) => s.opacity(1));
+  }
   /** Highest-priority style, toggled by a signal (a selected/pending state).
    *  Beats hover/press — a selected item stays selected-styled while hovered. */
   selected(src: ReadSignal<boolean>, fn: (s: StyleRefinement) => void): this {
@@ -488,6 +505,8 @@ export class Widget {
 export class Window extends Widget {
   constructor(private chrome: WindowChrome) {
     super("div");
+    // Every app root wants these; override per app if a window truly differs.
+    this.flexCol().boxBorder();
     chrome.root.appendChild(this.el);
   }
   title(t: string): this {
@@ -522,10 +541,11 @@ export class Grid extends Widget {
 export class Button extends Widget {
   constructor(label?: string) {
     super("button");
-    // Built-in look + pseudo-state refinements (no CSS — composed in JS).
-    // Base look + a keyboard focus ring. Hover/press feedback is opt-in per
-    // app (`.hover()` / `.active()`) so it composes with each button's own
-    // background rather than the toolkit guessing one wash for all.
+    // Built-in look + pseudo-state refinements (no CSS — composed in JS):
+    // base face, keyboard focus ring, and the STANDARD hover/press wash
+    // (accent .1 / .18 — the feedback calc's plain keys established). A
+    // button with its own state colors overrides `.hover()`/`.active()`
+    // (calc's operator/equals keys); a chromeless one uses GhostButton.
     this.font("inherit")
       .bg(bgButton())
       .color(fg(0.9))
@@ -534,6 +554,8 @@ export class Button extends Widget {
       .padX(12)
       .padY(8)
       .cursor("pointer")
+      .hover((b) => b.bg(accent(0.1)))
+      .active((b) => b.bg(accent(0.18)))
       .focusStyle((b) => b.outline(`2px solid ${accent()}`).outlineOffset(-2), { visible: true });
     if (label != null) this.text(label);
   }
@@ -547,6 +569,84 @@ export class Button extends Widget {
         (this.el as HTMLButtonElement).disabled = src.get();
       }),
     );
+  }
+}
+
+// A chromeless button — transparent face and border, no hover wash. The shape
+// for inline icon affordances (a row's toggle/delete/due chip): pair with
+// `.reveal()` or a color change for feedback. Padding is the caller's business;
+// these are usually tightly-fitted glyph buttons.
+export class GhostButton extends Button {
+  constructor(label?: string) {
+    super(label);
+    this.bg("transparent")
+      .border("transparent")
+      .hover((b) => b.bg("transparent"))
+      .active((b) => b.bg("transparent"));
+  }
+}
+
+// A segmented control (filter tabs): one strip of flat buttons, exactly one
+// selected, driven by a Signal — the OS-standard look (centered, hairline
+// bottom border, selected segment washed in accent). Clicking a segment sets
+// the signal; the selected style tracks it reactively.
+export class Segmented<T> extends Box {
+  constructor(options: ReadonlyArray<{ value: T; label: string }>, current: Signal<T>) {
+    super();
+    this.flexRow()
+      .justify("center")
+      .borderBottom(accent(0.25))
+      .children(
+        options.map(({ value, label }) =>
+          new Button(label)
+            .bg("transparent")
+            .border("transparent")
+            .rounded(0)
+            .padX(14)
+            .padY(5)
+            .selected(
+              computed(() => current.get() === value),
+              (b) => b.bg(accent(0.45)),
+            )
+            .onClick(() => current.set(value)),
+        ),
+      );
+  }
+}
+
+// The OS-standard window footer — mirrors <cb-statusbar> (26px, hairline top
+// border, accent-tinted background, dim 14px text). Put counts/actions inside;
+// add `.cls("cb-selectable")` on a Label child if its text should be copyable.
+export class StatusBar extends Box {
+  constructor() {
+    super();
+    this.flexRow()
+      .gap(6)
+      .padX(10)
+      .h(26)
+      .borderTop(accent(0.2))
+      .bg(accent(0.04))
+      .size(14)
+      .color(fg(0.7));
+  }
+}
+
+// Centered dim italic placeholder — the toolkit's <cb-empty>. Overlay style:
+// absolutely fills a `position:relative` parent (a list wrap) and ignores the
+// pointer, so rows beneath stay clickable. Drive with bindText/bindVisible.
+export class EmptyState extends Label {
+  constructor() {
+    super();
+    this.absolute()
+      .inset(0)
+      .flexCol()
+      .items("center")
+      .justify("center")
+      .p(20)
+      .align("center")
+      .color(fg(0.5))
+      .italic()
+      .noPointer();
   }
 }
 

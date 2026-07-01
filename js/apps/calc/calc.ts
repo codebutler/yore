@@ -190,12 +190,12 @@ function keypadView(eng: Engine, cx: ViewCx): Grid {
     .children(LAYOUT.map((k) => keyView(eng, k, cx)));
 }
 
-// One keypad button, restoring the original calculator look and feel exactly:
-// square 18px keys with no rounding; digits wash to 0.1 on hover / 0.18 on
-// press; operators sit at dim 0.07 and wash to 0.16; "=" sits at 0.18 and
-// washes to 0.28; the pending operator is highlighted at 0.28 with bright text
-// (a selected state that outranks hover/press). Per-key refinements override
-// the shared Button defaults; the shared Button is left generic for other apps.
+// One keypad button, the original calculator look exactly: square 18px keys
+// with no rounding. Plain keys ride the shared Button default wash (accent .1
+// hover / .18 press — the default was taken FROM this design); operators sit at
+// dim 0.07 and wash to 0.16; "=" sits at 0.18 and washes to 0.28; the pending
+// operator is highlighted at 0.28 with bright text (a selected state that
+// outranks hover/press).
 // Each key is a stateful element (`.id`) whose click dispatches the key's named
 // action through the ViewContext (GPUI actions + cx.listener) — the same action
 // the keymap fires on keydown — instead of calling the engine directly.
@@ -225,9 +225,6 @@ function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
           (x) => x.bg(accent(0.28)).color(fg(1)),
         ),
     )
-    .when(k.op == null && k.label !== "=", (b) =>
-      b.hover((x) => x.bg(accent(0.1))).active((x) => x.bg(accent(0.18))),
-    )
     .whenSome(k.span, (b, span) => b.colSpan(span));
 }
 
@@ -251,11 +248,9 @@ function calcView(cx: ViewCx): { root: Window; engine: Engine } {
 
   const root = new Window(cx.chrome)
     .title("Calc")
-    .flexCol()
     .gap(8)
     .p(10)
     .w(200)
-    .boxBorder()
     .child(displayView(eng))
     .child(keypadView(eng, cx));
   return { root, engine: eng };

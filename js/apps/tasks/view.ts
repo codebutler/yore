@@ -7,6 +7,10 @@ import {
   Box,
   Label,
   Button,
+  GhostButton,
+  Segmented,
+  StatusBar,
+  EmptyState,
   Input,
   Icon,
   each,
@@ -169,26 +173,10 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .onClick(cx.listener(() => addFromInput()));
   const toolbar = new Box().flexRow().gap(6).p(6).child(addInput).child(addBtn);
 
-  const filterBar = new Box()
-    .flexRow()
-    .justify("center")
-    .borderBottom(accent(0.25))
-    .children(
-      FILTERS.map(({ id, label }) =>
-        new Button()
-          .text(label)
-          .bg("transparent")
-          .border("transparent")
-          .rounded(0)
-          .padX(14)
-          .padY(5)
-          .selected(
-            computed(() => filter.get() === id),
-            (b) => b.bg(accent(0.45)),
-          )
-          .onClick(cx.listener(() => filter.set(id))),
-      ),
-    );
+  const filterBar = new Segmented(
+    FILTERS.map(({ id, label }) => ({ value: id, label })),
+    filter,
+  );
 
   const listWrap = new Box()
     .relative()
@@ -196,30 +184,12 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .scrollY()
     .child(each(visible, (t) => renderRow(t)))
     .child(
-      new Label()
-        .absolute()
-        .inset(0)
-        .flexCol()
-        .items("center")
-        .justify("center")
-        .p(20)
-        .align("center")
-        .color(fg(0.5))
-        .italic()
-        .noPointer()
+      new EmptyState()
         .bindText(computed(() => emptyText(filter.get(), items.get().length)))
         .bindVisible(computed(() => visible.get().length === 0)),
     );
 
-  const status = new Box()
-    .flexRow()
-    .gap(6)
-    .padX(10)
-    .h(26)
-    .borderTop(accent(0.2))
-    .bg(accent(0.04))
-    .size(14)
-    .color(fg(0.7))
+  const status = new StatusBar()
     .child(
       new Label()
         .cls("cb-selectable")
@@ -237,9 +207,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     );
 
   const win = new Window(cx.chrome)
-    .flexCol()
     .fill()
-    .boxBorder()
     .bg(bgWindow())
     .color(fg())
     .child(toolbar)
@@ -268,19 +236,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .child(deleteView(t));
   }
 
-  // A faint affordance that sits at 0.35, brightens to 0.6 while its row (group)
-  // is hovered, and to 1 on its own hover — the old `.tk-reveal` cascade.
-  function reveal(w: Button): Button {
-    return w
-      .opacity(0.35)
-      .groupHover((x) => x.opacity(0.6))
-      .hover((x) => x.opacity(1));
-  }
-
   function toggleView(t: Task): Button {
-    return new Button()
-      .bg("transparent")
-      .border("transparent")
+    return new GhostButton()
       .p(0)
       .size(18)
       .w(22)
@@ -322,18 +279,15 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   }
 
   function deleteView(t: Task): Button {
-    return reveal(
-      new Button()
-        .bg("transparent")
-        .border("transparent")
-        .padX(4)
-        .size(16)
-        .color(fg(0.5))
-        .attr("aria-label", "Delete task")
-        .tooltip("Delete task")
-        .child(new Icon("trash"))
-        .onClick(() => deleteTask(t.id).catch(log("delete"))),
-    );
+    return new GhostButton()
+      .reveal()
+      .padX(4)
+      .size(16)
+      .color(fg(0.5))
+      .attr("aria-label", "Delete task")
+      .tooltip("Delete task")
+      .child(new Icon("trash"))
+      .onClick(() => deleteTask(t.id).catch(log("delete")));
   }
 
   function dueView(t: Task): Button {
@@ -341,8 +295,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     const [bgC, fgC] = t.due ? dueColors(dueClass(t.due, today)) : ["transparent", fg(0.7)];
     // The click carries its own bounds (GPUI-style), so the menu anchors from
     // the event — no held element reference.
-    return new Button()
-      .border("transparent")
+    return new GhostButton()
       .rounded(3)
       .padX(6)
       .padY(2)
@@ -352,7 +305,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .whenSome(t.due, (b, due) =>
         b.nowrap().text(formatDue(due, today)).tooltip(`Due ${due} — click to change`),
       )
-      .when(!t.due, (b) => reveal(b.size(16).tooltip("Set due date").child(new Icon("clock"))))
+      .when(!t.due, (b) => b.reveal().size(16).tooltip("Set due date").child(new Icon("clock")))
       .onClick((e) => openDueMenu(t.id, e));
   }
 

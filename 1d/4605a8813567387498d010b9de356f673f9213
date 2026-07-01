@@ -1,0 +1,21 @@
+scripts/omnia/wiki-images.test.js
+  s_f997fdd91696c6::t_0c077ecb028d3b 125-137
+scripts/omnia/wiki-images.js
+  s_f997fdd91696c6::t_00b1b2501e9c6b 193-203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.5",
+  "base_commit_sha": "1d4605a8813567387498d010b9de356f673f9213",
+  "prompts": {},
+  "sessions": {
+    "s_f997fdd91696c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "399adb5d-0684-4d3f-8352-b909fa3676a0",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

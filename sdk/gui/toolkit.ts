@@ -13,7 +13,7 @@
 // seam to the host window is `WindowChrome` (mount root + title + key routing),
 // which the app fills from its cb-window; the toolkit never imports app chrome.
 
-import { effect, root, onCleanup, mapArray, type ReadSignal } from "./reactive.ts";
+import { signal, effect, root, onCleanup, mapArray, type ReadSignal } from "./reactive.ts";
 import {
   Virtualizer,
   elementScroll,
@@ -193,7 +193,7 @@ export class Widget {
   }
 
   // ── GPUI-style styling → inline ──
-  private set(prop: string, value: string): this {
+  protected set(prop: string, value: string): this {
     (this._target ?? this._base)[prop] = value;
     this.flush();
     return this;
@@ -640,6 +640,97 @@ export class Input extends Widget {
       const v = this.field.value;
       this.field.setSelectionRange(v.length, v.length);
     });
+    return this;
+  }
+}
+
+// A 2D drawing surface — GPUI's `canvas()` element (a paint closure, not a
+// retained child tree). The imperative-handle problem is solved WITHOUT leaking
+// the DOM into app code: the toolkit owns the <canvas> element and immediately
+// `transferControlToOffscreen()`s it, so the context the app draws with is a
+// real OffscreenCanvasRenderingContext2D — a WebWorker-lib type, legal under
+// the app no-DOM gate (tsconfig.nodom.json compiles against es2022+webworker).
+//
+// Sizing: the widget's CSS box is the source of truth (size it with the normal
+// fluent methods — .w()/.h()/.grow()/.fill()). A ResizeObserver mirrors the CSS
+// size into the offscreen bitmap at devicePixelRatio and pre-scales the
+// transform, so paint callbacks draw in CSS pixels and stay crisp on HiDPI.
+//
+// Two callback styles, composable:
+//   .paint(fn)   — reactive: runs now and re-runs whenever a signal it reads
+//                  changes (and on resize). GPUI's canvas paint closure.
+//   .onFrame(fn) — a rAF loop (dt seconds) for continuous animation; starts
+//                  when the widget connects, stops on dispose.
+// The ctx handed to callbacks is stable for the widget's lifetime, so an app
+// that truly wants a held reference can capture it from the first paint.
+export interface CanvasSize {
+  readonly w: number;
+  readonly h: number;
+}
+export class Canvas extends Widget {
+  #off: OffscreenCanvas;
+  #ctx: OffscreenCanvasRenderingContext2D;
+  #size = signal<CanvasSize>({ w: 0, h: 0 });
+
+  constructor() {
+    super("canvas");
+    // Kill the inline-element baseline gap; ride the style layer so a later
+    // state flush can't clobber it.
+    this.set("display", "block");
+    this.#off = (this.el as HTMLCanvasElement).transferControlToOffscreen();
+    const ctx = this.#off.getContext("2d");
+    if (!ctx) throw new Error("Canvas: 2d context unavailable");
+    this.#ctx = ctx;
+    const ro = new ResizeObserver(() => this.#measure());
+    ro.observe(this.el);
+    this.disposers.push(() => ro.disconnect());
+  }
+
+  #measure(): void {
+    const dpr = globalThis.devicePixelRatio || 1;
+    const w = this.el.clientWidth;
+    const h = this.el.clientHeight;
+    if (!w || !h) return;
+    this.#off.width = Math.round(w * dpr);
+    this.#off.height = Math.round(h * dpr);
+    this.#size.set({ w, h });
+  }
+
+  /** Reactive paint: runs once the widget has a size, and again whenever a
+   *  signal read inside `fn` changes — or the widget resizes. Draw in CSS
+   *  pixels; the dpr transform is pre-applied. */
+  paint(fn: (ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void): this {
+    return this.own(
+      effect(() => {
+        const size = this.#size.get();
+        if (!size.w) return;
+        const dpr = globalThis.devicePixelRatio || 1;
+        this.#ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        fn(this.#ctx, size);
+      }),
+    );
+  }
+
+  /** Animation loop: `fn(dt, ctx, size)` per frame (dt in seconds) while the
+   *  widget lives; cancelled on dispose. Skips frames until sized. */
+  onFrame(
+    fn: (dt: number, ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void,
+  ): this {
+    let raf = 0;
+    let last = performance.now();
+    const loop = (t: number) => {
+      const dt = Math.min((t - last) / 1000, 0.1);
+      last = t;
+      const size = this.#size.get();
+      if (size.w) {
+        const dpr = globalThis.devicePixelRatio || 1;
+        this.#ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        fn(dt, this.#ctx, size);
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    this.disposers.push(() => cancelAnimationFrame(raf));
     return this;
   }
 }

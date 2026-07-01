@@ -71,7 +71,40 @@ export interface WindowChrome {
 // the result inline. This is why the toolkit ships zero global CSS.
 type StyleMap = Record<string, string>;
 
-class Widget {
+// What a pseudo-state callback (.hover/.active/.selected/.focusStyle/.groupHover)
+// receives — GPUI's `|style| style.bg(...)`: the visual setters ONLY, so a
+// refinement can't accidentally add a child, wire a handler, or nest a state.
+// Chaining stays within the refinement (each setter returns a StyleRefinement).
+type StyleKey =
+  | "bg"
+  | "color"
+  | "border"
+  | "borderTop"
+  | "borderBottom"
+  | "rounded"
+  | "opacity"
+  | "weight"
+  | "size"
+  | "outline"
+  | "outlineOffset"
+  | "p"
+  | "padX"
+  | "padY"
+  | "w"
+  | "h"
+  | "cursor"
+  | "align"
+  | "font"
+  | "italic"
+  | "strike"
+  | "nowrap"
+  | "wrapAnywhere"
+  | "lineHeight";
+export type StyleRefinement = {
+  [K in StyleKey]: (...args: Parameters<Widget[K]>) => StyleRefinement;
+};
+
+export class Widget {
   readonly el: HTMLElement;
   protected disposers: Dispose[] = [];
 
@@ -94,11 +127,12 @@ class Widget {
     (this.el as unknown as { __tk: Widget }).__tk = this;
   }
 
-  // Run `fn`'s style setters against an overlay layer instead of the base.
-  private capture(layer: StyleMap, fn: (w: this) => void): void {
+  // Run `fn`'s style setters against an overlay layer instead of the base. `fn`
+  // sees a StyleRefinement (setters only) — same object, narrowed type.
+  private capture(layer: StyleMap, fn: (s: StyleRefinement) => void): void {
     const prev = this._target;
     this._target = layer;
-    fn(this);
+    fn(this as unknown as StyleRefinement);
     this._target = prev;
   }
   // Compose the active layers (low → high priority) and apply inline.
@@ -329,14 +363,14 @@ class Widget {
   }
   // ── pseudo-state style refinements (GPUI model — JS-composed, no CSS) ──
   /** Style applied while the pointer is over the widget. */
-  hover(fn: (w: this) => void): this {
+  hover(fn: (s: StyleRefinement) => void): this {
     this._hover ??= {};
     this.capture(this._hover, fn);
     this.wirePointer();
     return this;
   }
   /** Style applied while the widget is pressed (pointer down). */
-  active(fn: (w: this) => void): this {
+  active(fn: (s: StyleRefinement) => void): this {
     this._press ??= {};
     this.capture(this._press, fn);
     this.wirePointer();
@@ -357,7 +391,7 @@ class Widget {
     return this;
   }
   /** Style applied while this widget's nearest `.group()` ancestor is hovered. */
-  groupHover(fn: (w: this) => void): this {
+  groupHover(fn: (s: StyleRefinement) => void): this {
     this._groupHover ??= {};
     this.capture(this._groupHover, fn);
     this.el.setAttribute("data-tk-group-hover", "");
@@ -365,7 +399,7 @@ class Widget {
   }
   /** Highest-priority style, toggled by a signal (a selected/pending state).
    *  Beats hover/press — a selected item stays selected-styled while hovered. */
-  selected(src: ReadSignal<boolean>, fn: (w: this) => void): this {
+  selected(src: ReadSignal<boolean>, fn: (s: StyleRefinement) => void): this {
     this._selected ??= {};
     this.capture(this._selected, fn);
     this.disposers.push(
@@ -379,7 +413,7 @@ class Widget {
   /** Style applied while the widget has focus. `visible: true` restricts it to
    *  `:focus-visible` (keyboard nav — the accessibility ring); default is any
    *  focus (e.g. an input border on click or tab). */
-  focusStyle(fn: (w: this) => void, opts: { visible?: boolean } = {}): this {
+  focusStyle(fn: (s: StyleRefinement) => void, opts: { visible?: boolean } = {}): this {
     this._focus ??= {};
     this.capture(this._focus, fn);
     const on = () => {
@@ -613,5 +647,23 @@ export function each<T>(items: ReadSignal<T[]>, render: (item: T) => Widget): Bo
   box.own(() => {
     for (const w of current) w.dispose();
   });
+  return box;
+}
+
+// A reactive single-child slot: re-runs `render` (and swaps the child) whenever
+// a signal it reads changes — the localized analog of GPUI re-rendering one
+// element. Use for a per-item conditional (editor↔label) so toggling it touches
+// only that slot, not the whole list.
+export function bindWidget(render: () => Widget): Box {
+  const box = new Box();
+  let current: Widget | null = null;
+  box.own(
+    effect(() => {
+      current?.dispose();
+      current = render();
+      box.el.appendChild(current.el);
+    }),
+  );
+  box.own(() => current?.dispose());
   return box;
 }

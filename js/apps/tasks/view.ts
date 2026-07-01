@@ -10,6 +10,7 @@ import {
   Input,
   Icon,
   each,
+  bindWidget,
   signal,
   computed,
   accent,
@@ -80,15 +81,15 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
   const draft = signal("");
   const refresh = (): void => items.set(getAllSync().slice());
 
-  // Reading `editing` makes the row list rebuild when edit mode toggles (the
-  // editing row swaps its text for an input).
-  const visible = computed(() => {
-    editing.get();
-    return items
+  // Filter/sort only depend on the items + filter — NOT on `editing`. Toggling
+  // edit mode swaps one row's cell locally (see renderRow's bindWidget), so the
+  // list itself doesn't rebuild.
+  const visible = computed(() =>
+    items
       .get()
       .filter((t) => matches(filter.get(), t))
-      .sort(compare);
-  });
+      .sort(compare),
+  );
   const remaining = computed(() => items.get().filter((t) => !t.done).length);
   const doneCount = computed(() => items.get().length - remaining.get());
 
@@ -244,8 +245,11 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
 
   // A row is one expression: toggle · (editor when editing, else label) · due ·
   // delete. `.group()` makes the row a hover group so the reveal affordances
-  // (delete / undated-due) brighten on row hover — no shared signal.
+  // brighten on row hover. The middle cell is a reactive slot keyed on this
+  // row's own `isEditing` — toggling edit mode swaps only that cell, and only
+  // for the affected row (the computed's value changes for no one else).
   function renderRow(t: Task): Box {
+    const isEditing = computed(() => editing.get() === t.id);
     return new Box()
       .group()
       .flexRow()
@@ -255,7 +259,7 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
       .borderBottom(accent(0.12))
       .hover((r) => r.bg(accent(0.06)))
       .child(toggleView(t))
-      .child(editing.get() === t.id ? editorView(t) : labelView(t))
+      .child(bindWidget(() => (isEditing.get() ? editorView(t) : labelView(t))))
       .child(dueView(t))
       .child(deleteView(t));
   }

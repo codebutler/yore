@@ -152,22 +152,84 @@ export async function loadBase() {
   return { ...b, world, detailed: false, source: "base", edition: "base" };
 }
 
+// ---- detailed terrain overlay (optional streaming disc addon) --------------
+// An ORTHOGONAL layer (not an edition): worldwide Natural Earth 10m land/water/
+// rivers streamed from the atlas-terrain disc. Once enabled it attaches to
+// whatever edition is active as ds.waterTiled (a TiledSource the renderer draws
+// in place of the simple world.json backdrop where its tiles have loaded).
+export const TERRAIN_ID = "atlas-terrain";
+const TERRAIN_KEY = "cb.atlas.terrain"; // remembers the opt-in across launches
+
+export function terrainEnabled() {
+  try {
+    return localStorage.getItem(TERRAIN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function setTerrainEnabled(on) {
+  try {
+    localStorage.setItem(TERRAIN_KEY, on ? "1" : "0");
+  } catch {
+    /* private mode / no storage — non-fatal */
+  }
+}
+export async function terrainInstalled() {
+  return editionInstalled(TERRAIN_ID);
+}
+
+// Open the installed terrain disc as a streaming TiledSource (instant mount when
+// already installed; ensureDisc runs the Setup wizard otherwise).
+async function openTerrainSource() {
+  const base = await ensureDisc(TERRAIN_ID);
+  const meta = await readShard(base, "/meta.json");
+  const blob = await readBlob(`${base}${meta.tiles || "/terrain.pmtiles"}`);
+  return openTiledSource(blob);
+}
+
+// Attach the terrain overlay to a dataset if the user enabled it and the disc is
+// installed — a silent no-op otherwise (never triggers an install/wizard).
+async function attachTerrain(ds) {
+  if (!terrainEnabled() || !(await terrainInstalled())) return ds;
+  try {
+    ds.waterTiled = await openTerrainSource();
+  } catch (err) {
+    console.warn("atlas: terrain overlay failed to load", err);
+  }
+  return ds;
+}
+
+// User-driven install+enable (Setup wizard if needed). Returns the streaming
+// source for the caller to attach to the live dataset. Rejects with CancelError.
+export async function installTerrain() {
+  const src = await openTerrainSource();
+  setTerrainEnabled(true);
+  return src;
+}
+export function disableTerrain() {
+  setTerrainEnabled(false);
+}
+
 /**
  * Load the dataset for the active edition on launch, WITHOUT triggering any
  * install: the remembered edition if its disc is still installed (instant,
  * offline mount), else the base map. A corrupt/unreadable disc also falls back.
+ * The terrain overlay is attached if the user previously enabled it.
  */
 export async function loadActive() {
   const id = getActiveEditionId();
+  let ds;
   if (id !== "base" && (await editionInstalled(id))) {
     try {
       const base = await ensureDisc(id); // already installed → instant mount
-      return await loadFromDisc(base, id);
+      ds = await loadFromDisc(base, id);
     } catch {
-      return loadBase();
+      ds = await loadBase();
     }
+  } else {
+    ds = await loadBase();
   }
-  return loadBase();
+  return attachTerrain(ds);
 }
 
 /**
@@ -178,10 +240,10 @@ export async function loadActive() {
 export async function loadEdition(id) {
   if (id === "base") {
     setActiveEditionId("base");
-    return loadBase();
+    return attachTerrain(await loadBase());
   }
   const base = await ensureDisc(id);
   const ds = await loadFromDisc(base, id);
   setActiveEditionId(id); // only persisted once the install/mount succeeded
-  return ds;
+  return attachTerrain(ds);
 }

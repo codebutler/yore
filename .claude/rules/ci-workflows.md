@@ -66,6 +66,8 @@ Pinned to Node 22 (have ambient-node `run:` steps):
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
 - `omnia-disc.yml` — `bunx wrangler r2 object put` + several `node -e` steps
 - `atlas-data-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
+- `atlas-terrain-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
+  (builds tippecanoe from source — not in apt; worldwide NE-10m terrain disc)
 - `atlas-vintage-disc.yml` — `node -e` pointer step (per-year matrix). Uploads via
   rclone now, NOT wrangler — the national disc is multi-GB and `wrangler r2 object
   put` caps single files at 300 MiB; rclone's S3 multipart carries any size (same

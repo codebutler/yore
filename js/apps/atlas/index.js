@@ -28,6 +28,10 @@ import {
   EDITIONS,
   getActiveEditionId,
   installedEditionIds,
+  terrainEnabled,
+  terrainInstalled,
+  installTerrain,
+  disableTerrain,
   CancelError,
 } from "./data-source.js";
 
@@ -140,6 +144,7 @@ export function create() {
   function adoptData(ds) {
     data = ds;
     if (ds.tiled) ds.tiled.onLoad = scheduleDraw;
+    if (ds.waterTiled) ds.waterTiled.onLoad = scheduleDraw;
   }
 
   function draw() {
@@ -152,6 +157,12 @@ export function create() {
     // collects loaded tiles into data.tiled.roads/.cities and lazy-loads the
     // rest (which trigger a redraw as they arrive).
     if (data.tiled) data.tiled.refresh(W, H, unproject);
+    // Detailed terrain disc (streaming land/water/rivers). Refresh per view; use
+    // its detailed geometry in place of the simple world.json backdrop wherever
+    // its tiles have loaded (`terr` is null until land is available, so we fall
+    // back to the coarse global layer rather than flashing empty ocean).
+    if (data.waterTiled) data.waterTiled.refresh(W, H, unproject);
+    const terr = data.waterTiled && data.waterTiled.land.length ? data.waterTiled : null;
 
     const land = css("--atlas-land") || "#dfe6cf";
     const water = css("--atlas-water") || "#bcd4e6";
@@ -163,14 +174,15 @@ export function create() {
     ctx.fillStyle = water;
     ctx.fillRect(0, 0, W, H);
 
-    // global backdrop: the simple whole-planet boundaries (world.json) — land
-    // fill + faint country borders — under the US states/roads detail. Gives
-    // real coastlines worldwide + context beyond the lower-48.
+    // global backdrop: land fill + faint country borders under the US detail.
+    // Land comes from the detailed terrain disc where it's loaded, else the
+    // simple whole-planet world.json layer.
+    ctx.fillStyle = land;
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 0.5;
+    if (terr) for (const f of terr.land) drawRings(f.rings, true);
+    else if (data.world) for (const f of data.world.land) drawRings(f.rings, true);
     if (data.world) {
-      ctx.fillStyle = land;
-      ctx.strokeStyle = border;
-      ctx.lineWidth = 0.5;
-      for (const f of data.world.land) drawRings(f.rings, true);
       ctx.lineWidth = 0.5;
       for (const f of data.world.countries) drawRings(f.rings, false);
     }
@@ -189,22 +201,25 @@ export function create() {
       for (const co of data.counties) drawRings(co.rings, false);
     }
 
-    // lakes punch water back through the land (world backdrop lakes first, then
-    // the finer US lakes on top)
+    // lakes punch water back through the land — detailed terrain water where
+    // loaded, plus the coarse world + finer US lakes underneath for context.
     ctx.fillStyle = water;
     ctx.strokeStyle = border;
     ctx.lineWidth = 0.6;
     if (data.world) for (const lk of data.world.lakes) drawRings(lk.rings, true);
     for (const lk of data.lakes) drawRings(lk.rings, true);
+    if (terr) for (const w of terr.water) drawRings(w.rings, true);
 
-    // rivers (world backdrop) — thin water-colored lines
-    if (data.world && data.world.rivers.length) {
+    // rivers — detailed terrain rivers where loaded, else the coarse world set
+    const riverList =
+      terr && terr.rivers.length ? terr.rivers : data.world ? data.world.rivers : null;
+    if (riverList && riverList.length) {
       ctx.strokeStyle = water;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       ctx.lineWidth = Math.max(0.6, Math.min(2, view.scale / 200));
       ctx.beginPath();
-      for (const r of data.world.rivers) {
+      for (const r of riverList) {
         const pts = r.pts;
         for (let i = 0; i < pts.length; i++) {
           const [sx, sy] = project(pts[i][0], pts[i][1]);
@@ -622,6 +637,7 @@ export function create() {
     btn.addEventListener("click", async () => {
       const installed = await installedEditionIds();
       const activeId = data?.edition || getActiveEditionId();
+      const terrOn = terrainEnabled() && (await terrainInstalled());
       const items = [
         {
           label: "Base map",
@@ -634,10 +650,48 @@ export function create() {
           current: activeId === e.id,
           action: () => selectEdition(e.id),
         })),
+        { separator: true },
+        {
+          // Orthogonal overlay (not an edition) — a checkable toggle.
+          label: terrOn
+            ? "Detailed terrain"
+            : (await terrainInstalled())
+              ? "Detailed terrain"
+              : "Detailed terrain (install…)",
+          current: terrOn,
+          action: () => toggleTerrain(),
+        },
       ];
       const r = btn.getBoundingClientRect();
       openMenu({ x: r.left, y: r.bottom, items });
     });
+  }
+
+  async function toggleTerrain() {
+    if (terrainEnabled()) {
+      disableTerrain();
+      if (data) data.waterTiled = null;
+      setMsg("Detailed terrain off.");
+      draw();
+      return;
+    }
+    try {
+      setMsg("Loading detailed terrain…");
+      const src = await installTerrain(); // Setup wizard if not yet installed
+      if (data) {
+        data.waterTiled = src;
+        src.onLoad = scheduleDraw;
+      }
+      draw();
+      setMsg("Detailed terrain on.");
+    } catch (err) {
+      if (err instanceof CancelError) {
+        setMsg("");
+        return;
+      }
+      console.warn("atlas: terrain load failed", err);
+      setMsg("Could not load detailed terrain.");
+    }
   }
 
   async function selectEdition(id) {

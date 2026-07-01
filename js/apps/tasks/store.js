@@ -61,6 +61,42 @@ function taskFromRecord(rec) {
   }
 }
 
+// Two tasks are content-equal iff their canonical JSON matches (fields are
+// written in a stable order, so this is order-safe). Used to PRESERVE object
+// identity across a VFS re-read: an unchanged task keeps its old reference so
+// the view's keyed list (Solid mapArray) retains that row's live DOM instead of
+// rebuilding it; only a genuinely-changed task gets a fresh reference (and thus
+// a rebuilt row that reflects the change).
+function sameTask(a, b) {
+  return !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+}
+
+// Reconcile the cache from the VFS folder in place, keyed by task id: reuse the
+// existing task object when its content is unchanged, swap in the fresh one when
+// it changed, add new ids, drop vanished ones. Replaces the old "clear + reload"
+// so self-writes (which already updated the cache) no longer churn every task's
+// identity and force a full row rebuild on every keystroke.
+async function syncFromVfs() {
+  await ensureRoot();
+  const entries = await vfsList(ROOT).catch(() => []);
+  const seen = new Set();
+  for (const entry of entries) {
+    if (entry.type === "folder") continue;
+    try {
+      const rec = await readById(entry.id);
+      const fresh = taskFromRecord(rec);
+      if (!fresh || !fresh.id) continue;
+      seen.add(fresh.id);
+      const prev = cache.get(fresh.id);
+      const task = prev && sameTask(prev.task, fresh) ? prev.task : fresh;
+      cache.set(fresh.id, { id: fresh.id, inodeId: entry.id, task });
+    } catch {
+      /* skip unreadable entries */
+    }
+  }
+  for (const id of cache.keys()) if (!seen.has(id)) cache.delete(id);
+}
+
 // Derive a tidy, filesystem-safe file name from the task text. Tasks can be
 // long free text; keep the inode name short and stripped of path-hostile
 // characters (the canonical text lives in the JSON body regardless).
@@ -90,19 +126,7 @@ export async function loadAll() {
   if (loaded) return getAllSync();
   if (loading) return loading;
   loading = (async () => {
-    await ensureRoot();
-    const items = await vfsList(ROOT).catch(() => []);
-    for (const entry of items) {
-      if (entry.type === "folder") continue;
-      try {
-        const rec = await readById(entry.id);
-        const task = taskFromRecord(rec);
-        if (!task || !task.id) continue;
-        cache.set(task.id, { id: task.id, inodeId: entry.id, task });
-      } catch {
-        /* skip unreadable entries */
-      }
-    }
+    await syncFromVfs();
     loaded = true;
     loading = null;
     return getAllSync();
@@ -195,9 +219,7 @@ export function watchVfs() {
   watchInstalled = true;
   vfsSubscribe(ROOT, async (evt) => {
     if (!evt?.path?.startsWith(ROOT)) return;
-    cache.clear();
-    loaded = false;
-    await loadAll();
+    await syncFromVfs();
     busEmit(TOPIC_TASKS_CHANGED, { kind: "reload" });
   });
 }

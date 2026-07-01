@@ -65,13 +65,18 @@ export function computed<T>(fn: () => T): ReadSignal<T> {
 
 /** Run a side effect now (synchronously) and again whenever the signals it
  *  reads change. Returns a disposer that stops it and runs any onCleanup it
- *  registered. */
+ *  registered. If created inside an ownership scope (a `root`/View), it ALSO
+ *  auto-disposes when that scope tears down — so callers can rely on the return
+ *  value, the owner, or both (disposal is idempotent). */
 export function effect(fn: () => void): Dispose {
   let dispose!: Dispose;
   createRoot((d) => {
     dispose = d;
     createRenderEffect(fn);
   });
+  // createRoot restores the caller's owner on return; attach there so an
+  // enclosing scope's disposal cascades into this (detached) effect root.
+  if (solidGetOwner()) solidOnCleanup(dispose);
   return dispose;
 }
 

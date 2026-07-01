@@ -13,7 +13,7 @@
 // seam to the host window is `WindowChrome` (mount root + title + key routing),
 // which the app fills from its cb-window; the toolkit never imports app chrome.
 
-import { effect, type ReadSignal } from "./reactive.ts";
+import { effect, root, onCleanup, mapArray, type ReadSignal } from "./reactive.ts";
 import {
   Virtualizer,
   elementScroll,
@@ -636,23 +636,35 @@ export class Input extends Widget {
   }
 }
 
-// A reactive list: rebuilds its children whenever `items` changes. Simple
-// rebuild-all (dispose old → render new) — fine for retained trees where the
-// model is the source of truth; render() returns a fresh Widget per item.
+// A reactive list backed by Solid's mapArray — GPUI's keyed list, retained.
+// Each item kept by REFERENCE across updates keeps its rendered Widget (and
+// thus its live DOM: hover, focus, caret, scroll); only new items render, only
+// removed items dispose. The model must return stable object references for the
+// same logical item (re-sort/re-filter the same objects, don't recreate them) —
+// which is the norm for a store-backed list. For huge lists use `virtualList`.
 export function each<T>(items: ReadSignal<T[]>, render: (item: T) => Widget): Box {
   const box = new Box();
-  let current: Widget[] = [];
   box.own(
-    effect(() => {
-      const list = items.get();
-      for (const w of current) w.dispose();
-      current = list.map(render);
-      for (const w of current) box.el.appendChild(w.el);
+    root((dispose) => {
+      // Retained per-item scope: onCleanup disposes that row's Widget when its
+      // item leaves the list (or the whole list tears down).
+      const rows = mapArray(
+        () => items.get(),
+        (item) => {
+          const w = render(item);
+          onCleanup(() => w.dispose());
+          return w;
+        },
+      );
+      // Re-assert child order on every change. appendChild MOVES an existing
+      // node (cheap, state-preserving) and inserts new ones in list order;
+      // removed rows already detached themselves via their onCleanup/dispose.
+      effect(() => {
+        for (const w of rows()) box.el.appendChild(w.el);
+      });
+      return dispose;
     }),
   );
-  box.own(() => {
-    for (const w of current) w.dispose();
-  });
   return box;
 }
 

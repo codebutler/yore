@@ -166,8 +166,14 @@ async function main() {
   console.log(`sources: ${srcDir}${sample ? " (CONUS sample)" : " (worldwide)"}`);
   const { iso, counts } = await buildTerrainIso({ srcDir, sample });
   writeFileSync(out, iso);
+  const sha256 = await sha256Hex(iso);
+  // Digest sidecar for the publish workflow (mirrors atlas-data.iso.json).
+  writeFileSync(
+    `${out}.json`,
+    JSON.stringify({ bytes: iso.length, sha256, format: "pmtiles", layers: counts }, null, 2) + "\n",
+  );
   console.log(`  layers: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ")}`);
-  console.log(`\n${out}\n  ${iso.length.toLocaleString()} bytes  sha256=${await sha256Hex(iso)}`);
+  console.log(`\n${out}\n  ${iso.length.toLocaleString()} bytes  sha256=${sha256}`);
 }
 
 // Only run main() when invoked directly (the test imports buildTerrainIso).

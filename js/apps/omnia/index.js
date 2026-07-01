@@ -342,12 +342,6 @@ export function create() {
       dir: "nations",
     }),
     makeBucketedSection({
-      key: "anatomy",
-      label: "Human Body",
-      hint: "Gray's Anatomy of the Human Body (1918) — browse anatomical sections.",
-      dir: "anatomy",
-    }),
-    makeBucketedSection({
       key: "cookbook",
       label: "Cookbook",
       hint: "The Boston Cooking-School Cook Book (1896) — search ~1,900 recipes.",
@@ -596,12 +590,12 @@ export function create() {
   }
 
   // Resolve a rendered article's <figure>/<img data-omnia-img> plates against
-  // the optional "Omnia Images" disc (#291/#323). When the disc is installed,
+  // the optional "Omnia Images" disc (#291). When the disc is installed,
   // each img gets an object URL off the mounted volume; otherwise the figures
   // show their captions only and a one-click banner offers to install the disc.
-  // The plates live under "<section-key>/" on the disc (encyclopedia/, anatomy/
-  // …), so resolve against the active section's dir — snapshotted up front
-  // since the async resolves outlive the call.
+  // The plates live under "<section-key>/" on the disc (encyclopedia/), so
+  // resolve against the active section's dir — snapshotted up front since the
+  // async resolves outlive the call.
   // Mark a figure as having no image bytes. When the disc IS installed, the
   // plate is genuinely absent (a Commons 404 a fresh disc still won't carry, or
   // disc/corpus drift) — say so inline, so an installed-but-empty figure reads

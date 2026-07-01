@@ -1,7 +1,7 @@
 // scripts/build-omnia-images-iso-package.mjs
 // Packs the fetched plate scans (data/omnia-images/) — the EB1911 encyclopedia
-// plates (#291) and the Gray's Anatomy figures (#323) — into a second,
-// optional read-only disc image, "Omnia Images" — installed on demand via
+// plates (#291) — into a second, optional read-only disc image, "Omnia Images"
+// — installed on demand via
 // ensureDisc("omnia-images") (issue #291). Kept separate from the base
 // "Omnia Reference" disc so the text reference stays lean (CD-sized) while the
 // image-heavy plates ride their own (DVD-sized) volume.
@@ -23,10 +23,12 @@ import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 
 import { fileURLToPath } from "node:url";
 
 // Each entry is a section dir holding the section's image files (flat): the
-// EB1911 plates (#291) and the Gray's Anatomy figure plates (#323). The reader
-// resolves a figure off "<base>/<section>/<name>" using the active section's
-// key, so the dir name must match the Omnia section key.
-const SECTIONS = ["encyclopedia", "anatomy"];
+// EB1911 plates (#291). The reader resolves a figure off "<base>/<section>/<name>"
+// using the active section's key, so the dir name must match the Omnia section
+// key. Anatomy (Gray's, #323) was dropped from the disc: the 1918 edition has no
+// clean image source (Wikisource is ~7% transcribed; the OCR text garbles figure
+// numbers), so its figures degrade to caption-only rather than ship wrong plates.
+const SECTIONS = ["encyclopedia"];
 const dataDir = fileURLToPath(new URL("../data/omnia-images/", import.meta.url));
 
 const files = {};
@@ -45,8 +47,7 @@ for (const section of SECTIONS) {
 
 if (count === 0) {
   console.error(
-    "no images under data/omnia-images/ — run scripts/omnia/fetch-eb1911-images.mjs " +
-      "and/or scripts/omnia/fetch-gray-images.mjs first",
+    "no images under data/omnia-images/ — run scripts/omnia/fetch-eb1911-images.mjs first",
   );
   process.exit(1);
 }

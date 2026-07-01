@@ -1,7 +1,6 @@
 // Shared build-time helper: download a set of Wikimedia Commons plates into a
-// vendored image tree for the optional "Omnia Images" disc (#291 EB1911, #323
-// Gray's Anatomy). Both fetch-eb1911-images.mjs and fetch-gray-images.mjs are
-// thin wrappers over fetchCommonsImages().
+// vendored image tree for the optional "Omnia Images" disc (#291 EB1911).
+// fetch-eb1911-images.mjs is a thin wrapper over fetchCommonsImages().
 //
 // Resolves each canonical filename to its real upload.wikimedia.org URL in
 // BATCHES via the MediaWiki `imageinfo` API (50 titles/request, redirects +

@@ -53,43 +53,60 @@ export interface WindowChrome {
   onKey(handler: (e: KeyInfo) => boolean | void): void;
 }
 
-// The only CSS in the system: pseudo-state *behaviour* and the reactive active
-// flag — the things inline styles can't reach. Curated, token-based, adopted
-// once per window. Everything else is inline.
-const TK_CSS = `
-.tk-interactive:hover { background: rgb(var(--c-accent) / 0.12); }
-.tk-interactive:active { background: rgb(var(--c-accent) / 0.22); }
-.tk-interactive:focus-visible { outline: 2px solid rgb(var(--c-accent)); outline-offset: -2px; }
-.tk-active { background: rgb(var(--c-accent) / 0.45) !important; }
-/* list row with a soft hover wash */
-.tk-row:hover { background: rgb(var(--c-accent) / 0.06); }
-/* an affordance that stays faint until its row is hovered (delete/due icons) */
-.tk-row .tk-reveal { opacity: 0.35; }
-.tk-row:hover .tk-reveal { opacity: 0.6; }
-.tk-reveal:hover, .tk-reveal:focus-visible { opacity: 1 !important; }
-/* text input focus ring (!important: the base border is set inline) */
-.tk-input:focus { outline: none; border-color: rgb(var(--c-accent) / 0.8) !important; }
-`;
-
-let tkSheet: CSSStyleSheet | null = null;
-function installToolkitCss(root: HTMLElement): void {
-  if (!tkSheet) {
-    tkSheet = new CSSStyleSheet();
-    tkSheet.replaceSync(TK_CSS);
-  }
-  // adoptedStyleSheets lives on the ShadowRoot/Document, not the element.
-  const target = root.getRootNode() as ShadowRoot | Document;
-  if (!target.adoptedStyleSheets.includes(tkSheet)) {
-    target.adoptedStyleSheets = [...target.adoptedStyleSheets, tkSheet];
-  }
-}
+// No stylesheet. Pseudo-states (hover / press / focus / selected) are style
+// REFINEMENTS composed in JS — GPUI's model — not CSS rules. A widget keeps a
+// base style plus optional overlay layers; on the matching pointer/focus state
+// it re-merges base → groupHover → hover → press → selected → focus and writes
+// the result inline. This is why the toolkit ships zero global CSS.
+type StyleMap = Record<string, string>;
 
 class Widget {
   readonly el: HTMLElement;
   protected disposers: Dispose[] = [];
 
+  // Style layers. `set()` writes to `_target` (the base, or an overlay while a
+  // .hover()/.active()/… callback is being captured). `_flush()` composes them.
+  private _base: StyleMap = {};
+  private _hover?: StyleMap;
+  private _press?: StyleMap;
+  private _selected?: StyleMap;
+  private _focus?: StyleMap;
+  private _target: StyleMap | null = null;
+  private _managed = new Set<string>();
+  private _st = { hover: false, press: false, selected: false, focus: false };
+  private _wired = false;
+
   constructor(tag: string) {
     this.el = document.createElement(tag);
+  }
+
+  // Run `fn`'s style setters against an overlay layer instead of the base.
+  private capture(layer: StyleMap, fn: (w: this) => void): void {
+    const prev = this._target;
+    this._target = layer;
+    fn(this);
+    this._target = prev;
+  }
+  // Compose the active layers (low → high priority) and apply inline.
+  private flush(): void {
+    const eff: StyleMap = { ...this._base };
+    if (this._st.hover && this._hover) Object.assign(eff, this._hover);
+    if (this._st.press && this._press) Object.assign(eff, this._press);
+    if (this._st.selected && this._selected) Object.assign(eff, this._selected);
+    if (this._st.focus && this._focus) Object.assign(eff, this._focus);
+    for (const k of this._managed) if (!(k in eff)) this.el.style.removeProperty(k);
+    for (const k in eff) {
+      this.el.style.setProperty(k, eff[k]);
+      this._managed.add(k);
+    }
+  }
+  private wirePointer(): void {
+    if (this._wired) return;
+    this._wired = true;
+    this.on("pointerenter", () => ((this._st.hover = true), this.flush()));
+    this.on("pointerleave", () => ((this._st.hover = this._st.press = false), this.flush()));
+    this.on("pointerdown", () => ((this._st.press = true), this.flush()));
+    this.on("pointerup", () => ((this._st.press = false), this.flush()));
   }
 
   // ── structure ──
@@ -122,7 +139,8 @@ class Widget {
 
   // ── GPUI-style styling → inline ──
   private set(prop: string, value: string): this {
-    this.el.style.setProperty(prop, value);
+    (this._target ?? this._base)[prop] = value;
+    this.flush();
     return this;
   }
   bg(v: string): this {
@@ -248,6 +266,12 @@ class Widget {
   lineHeight(n: number): this {
     return this.set("line-height", `${n}`);
   }
+  outline(v: string): this {
+    return this.set("outline", v);
+  }
+  outlineOffset(px: number): this {
+    return this.set("outline-offset", `${px}px`);
+  }
 
   // ── events (auto-disposed) ──
   on(event: string, handler: (e: Event) => void): this {
@@ -284,17 +308,47 @@ class Widget {
     return { x: r.left, y: r.bottom };
   }
 
-  // ── pseudo-state behaviour (curated class — inline can't do :hover) ──
-  interactive(): this {
-    return this.cls("tk-interactive");
+  // ── pseudo-state style refinements (GPUI model — JS-composed, no CSS) ──
+  /** Style applied while the pointer is over the widget. */
+  hover(fn: (w: this) => void): this {
+    this._hover ??= {};
+    this.capture(this._hover, fn);
+    this.wirePointer();
+    return this;
   }
-  /** A list row: soft hover wash + the group for `.reveal()` children. */
-  row(): this {
-    return this.cls("tk-row");
+  /** Style applied while the widget is pressed (pointer down). */
+  active(fn: (w: this) => void): this {
+    this._press ??= {};
+    this.capture(this._press, fn);
+    this.wirePointer();
+    return this;
   }
-  /** An affordance that stays faint until its `.row()` ancestor is hovered. */
-  reveal(): this {
-    return this.cls("tk-reveal");
+  /** Highest-priority style, toggled by a signal (a selected/pending state).
+   *  Beats hover/press — a selected item stays selected-styled while hovered. */
+  selected(src: ReadSignal<boolean>, fn: (w: this) => void): this {
+    this._selected ??= {};
+    this.capture(this._selected, fn);
+    this.disposers.push(
+      effect(() => {
+        this._st.selected = src.get();
+        this.flush();
+      }),
+    );
+    return this;
+  }
+  /** Style applied while the widget has focus. `visible: true` restricts it to
+   *  `:focus-visible` (keyboard nav — the accessibility ring); default is any
+   *  focus (e.g. an input border on click or tab). */
+  focusStyle(fn: (w: this) => void, opts: { visible?: boolean } = {}): this {
+    this._focus ??= {};
+    this.capture(this._focus, fn);
+    const on = () => {
+      this._st.focus = !opts.visible || this.el.matches(":focus-visible");
+      this.flush();
+    };
+    this.on("focus", on);
+    this.on("blur", () => ((this._st.focus = false), this.flush()));
+    return this;
   }
 
   // ── reactivity (Solid model: fine-grained, retained) ──
@@ -319,16 +373,18 @@ class Widget {
   bindStyle(prop: string, src: ReadSignal<string>): this {
     this.disposers.push(
       effect(() => {
-        this.el.style.setProperty(prop, src.get());
+        this.set(prop, src.get());
       }),
     );
     return this;
   }
-  /** Show/hide reactively (toggles `display: none`). */
+  /** Show/hide reactively (toggles `display: none`, restoring the base display).
+   *  Routes through the layer so a later state flush can't clobber it. */
   bindVisible(src: ReadSignal<boolean>): this {
+    const shown = this._base["display"] ?? "";
     this.disposers.push(
       effect(() => {
-        this.el.style.display = src.get() ? "" : "none";
+        this.set("display", src.get() ? shown : "none");
       }),
     );
     return this;
@@ -344,7 +400,6 @@ class Widget {
 export class Window extends Widget {
   constructor(private chrome: WindowChrome) {
     super("div");
-    installToolkitCss(chrome.root); // TK_CSS once per window root
     chrome.root.appendChild(this.el);
   }
   title(t: string): this {
@@ -379,7 +434,10 @@ export class Grid extends Widget {
 export class Button extends Widget {
   constructor(label?: string) {
     super("button");
-    // Built-in look — typed methods only, no CSS in this widget.
+    // Built-in look + pseudo-state refinements (no CSS — composed in JS).
+    // Base look + a keyboard focus ring. Hover/press feedback is opt-in per
+    // app (`.hover()` / `.active()`) so it composes with each button's own
+    // background rather than the toolkit guessing one wash for all.
     this.font("inherit")
       .bg(bgButton())
       .color(fg(0.9))
@@ -388,15 +446,8 @@ export class Button extends Widget {
       .padX(12)
       .padY(8)
       .cursor("pointer")
-      .interactive(); // hover / active / focus behaviour
+      .focusStyle((b) => b.outline(`2px solid ${accent()}`).outlineOffset(-2), { visible: true });
     if (label != null) this.text(label);
-  }
-  primary(): this {
-    return this.bg(accent(0.16)).weight(600);
-  }
-  /** Reactive pressed highlight (e.g. the pending operator). */
-  active(src: ReadSignal<boolean>): this {
-    return this.bindClass("tk-active", src);
   }
   disabled(on = true): this {
     (this.el as HTMLButtonElement).disabled = on;
@@ -435,8 +486,7 @@ export class Input extends Widget {
   constructor() {
     super("input");
     this.field.type = "text";
-    this.cls("tk-input")
-      .grow()
+    this.grow()
       .minW(0)
       .h(26)
       .boxBorder()
@@ -444,7 +494,8 @@ export class Input extends Widget {
       .bg("var(--bg-input)")
       .color(fg())
       .border(accent(0.4))
-      .size(16);
+      .size(16)
+      .focusStyle((i) => i.outline("none").border(accent(0.8)));
   }
   private get field(): HTMLInputElement {
     return this.el as HTMLInputElement;

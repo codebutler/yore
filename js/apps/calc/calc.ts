@@ -188,11 +188,12 @@ function keypadView(eng: Engine): Grid {
     .children(LAYOUT.map((k) => keyView(eng, k)));
 }
 
-// One keypad button, restoring the original calculator look exactly: square
-// 18px keys with no rounding, dim-accent operators, a brighter "=", and the
-// pending operator highlighted. The shared toolkit Button defaults (rounded /
-// padding / size / primary) are overridden here per key, not changed globally
-// (Tasks and future apps keep the generic look).
+// One keypad button, restoring the original calculator look and feel exactly:
+// square 18px keys with no rounding; digits wash to 0.1 on hover / 0.18 on
+// press; operators sit at dim 0.07 and wash to 0.16; "=" sits at 0.18 and
+// washes to 0.28; the pending operator is highlighted at 0.28 with bright text
+// (a selected state that outranks hover/press). Per-key refinements override
+// the shared Button defaults; the shared Button is left generic for other apps.
 function keyView(eng: Engine, k: Key): Button {
   return new Button(k.label)
     .size(18)
@@ -200,18 +201,26 @@ function keyView(eng: Engine, k: Key): Button {
     .padX(0)
     .padY(8)
     .onClick(() => k.run(eng))
-    .when(k.label === "=", (b) => b.bg(accent(0.18)).weight(600))
+    .when(k.label === "=", (b) =>
+      b
+        .bg(accent(0.18))
+        .weight(600)
+        .hover((x) => x.bg(accent(0.28)))
+        .active((x) => x.bg(accent(0.28))),
+    )
     .whenSome(k.op, (b, op) =>
       b
+        .bg(accent(0.07))
         .weight(600)
-        .bindStyle(
-          "background",
-          computed(() => (eng.pending.get() === op ? accent(0.28) : accent(0.07))),
-        )
-        .bindStyle(
-          "color",
-          computed(() => (eng.pending.get() === op ? fg(1) : fg(0.9))),
+        .hover((x) => x.bg(accent(0.16)))
+        .active((x) => x.bg(accent(0.16)))
+        .selected(
+          computed(() => eng.pending.get() === op),
+          (x) => x.bg(accent(0.28)).color(fg(1)),
         ),
+    )
+    .when(k.op == null && k.label !== "=", (b) =>
+      b.hover((x) => x.bg(accent(0.1))).active((x) => x.bg(accent(0.18))),
     )
     .whenSome(k.span, (b, span) => b.colSpan(span));
 }

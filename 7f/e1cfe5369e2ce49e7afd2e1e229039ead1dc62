@@ -1,0 +1,30 @@
+scripts/omnia/wiki-images.js
+  s_f997fdd91696c6::t_26eabd6a3dda48 82-97,100-105,107-112,119-150
+  s_f997fdd91696c6::t_62c963646ae682 79-81
+  s_f997fdd91696c6::t_980747af08f577 245-248,253
+  s_f997fdd91696c6::t_1b4db09aabdcd6 98-99
+  s_f997fdd91696c6::t_b0af7af58881c1 151,181-201,203,206-209
+  s_f997fdd91696c6::t_461c64e70cef8f 152
+scripts/omnia/audit-coverage.mjs
+  s_f997fdd91696c6::t_dbb0e257378bc8 78-80
+  s_f997fdd91696c6::t_799a886abf2ea6 15-16,32-34,39-41,46-47,70-72,74-77
+  s_f997fdd91696c6::t_73ef58a319ac97 1-14,17-31,35-38,42-45,48-69,73,81-119
+scripts/omnia/wiki-images.test.js
+  s_f997fdd91696c6::t_b30bd757d6cf4f 100-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.5",
+  "base_commit_sha": "7fe1cfe5369e2ce49e7afd2e1e229039ead1dc62",
+  "prompts": {},
+  "sessions": {
+    "s_f997fdd91696c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "399adb5d-0684-4d3f-8352-b909fa3676a0",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

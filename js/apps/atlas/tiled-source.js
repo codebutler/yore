@@ -35,32 +35,60 @@ const lat2ty = (lat, z) => {
 };
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
-// Decode one MVT tile → { roads:[{pts:[[lon,lat]…],cls}], places:[{lon,lat,name}] }.
-// feature.toGeoJSON(x,y,z) reprojects tile coords back to lon/lat for us.
+// Decode one MVT tile into per-layer feature buckets. feature.toGeoJSON(x,y,z)
+// reprojects tile coords back to lon/lat for us. Handles the two archive shapes
+// the app streams:
+//   • road discs (vintage TIGER): roads (lines, w/ cls) + places (points)
+//   • terrain disc (detailed water/land): land + water (polygons) + rivers (lines)
+// Any layer the tile lacks just yields an empty bucket, so one decoder serves
+// both archive types.
 function decodeTile(buf, z, x, y) {
   const tile = new VectorTile(new Pbf(buf));
   const roads = [];
   const places = [];
-  const rl = tile.layers.roads;
-  if (rl) {
-    for (let i = 0; i < rl.length; i++) {
-      const f = rl.feature(i);
-      const g = f.toGeoJSON(x, y, z).geometry;
-      const cls = f.properties.cls;
-      const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
-      for (const line of lines) if (line.length > 1) roads.push({ pts: line, cls });
-    }
-  }
-  const pl = tile.layers.places;
-  if (pl) {
-    for (let i = 0; i < pl.length; i++) {
-      const f = pl.feature(i);
-      const [lon, lat] = f.toGeoJSON(x, y, z).geometry.coordinates;
-      places.push({ lon, lat, name: f.properties.name, pop: 0 });
-    }
-  }
-  return { roads, places };
+  const land = [];
+  const water = [];
+  const rivers = [];
+
+  const eachFeature = (name, fn) => {
+    const layer = tile.layers[name];
+    if (!layer) return;
+    for (let i = 0; i < layer.length; i++) fn(layer.feature(i));
+  };
+
+  // line layers → { pts:[[lon,lat]…] } (roads also carry a CFCC class)
+  eachFeature("roads", (f) => {
+    const g = f.toGeoJSON(x, y, z).geometry;
+    const cls = f.properties.cls;
+    const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
+    for (const line of lines) if (line.length > 1) roads.push({ pts: line, cls });
+  });
+  eachFeature("rivers", (f) => {
+    const g = f.toGeoJSON(x, y, z).geometry;
+    const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
+    for (const line of lines) if (line.length > 1) rivers.push({ pts: line });
+  });
+
+  // point layer → { lon, lat, name }
+  eachFeature("places", (f) => {
+    const [lon, lat] = f.toGeoJSON(x, y, z).geometry.coordinates;
+    places.push({ lon, lat, name: f.properties.name, pop: 0 });
+  });
+
+  // polygon layers → { rings:[[[lon,lat]…]…] } (rings grouped per polygon so
+  // evenodd fill punches holes; matches world.json's shape for drawRings reuse)
+  const polys = (bucket) => (f) => {
+    const g = f.toGeoJSON(x, y, z).geometry;
+    const list = g.type === "MultiPolygon" ? g.coordinates : [g.coordinates];
+    for (const poly of list) if (poly.length) bucket.push({ rings: poly });
+  };
+  eachFeature("land", polys(land));
+  eachFeature("water", polys(water));
+
+  return { roads, places, land, water, rivers };
 }
+
+const EMPTY_TILE = () => ({ roads: [], places: [], land: [], water: [], rivers: [] });
 
 export class TiledSource {
   constructor(pm, { minZoom, maxZoom, onLoad }) {
@@ -71,6 +99,9 @@ export class TiledSource {
     this.cache = new Map(); // "z/x/y" -> { state, data }
     this.roads = []; // features for the current viewport (loaded tiles)
     this.cities = [];
+    this.land = []; // terrain-disc polygon/line buckets (empty for road discs)
+    this.water = [];
+    this.rivers = [];
     this.z = minZoom;
   }
 
@@ -104,6 +135,9 @@ export class TiledSource {
 
     const roads = [];
     const cities = [];
+    const land = [];
+    const water = [];
+    const rivers = [];
     for (let x = xmin; x <= xmax; x++) {
       for (let y = ymin; y <= ymax; y++) {
         const key = `${z}/${x}/${y}`;
@@ -116,22 +150,28 @@ export class TiledSource {
         if (e.state === "done" && e.data) {
           for (const r of e.data.roads) roads.push(r);
           for (const p of e.data.places) cities.push(p);
+          for (const f of e.data.land) land.push(f);
+          for (const f of e.data.water) water.push(f);
+          for (const r of e.data.rivers) rivers.push(r);
         }
       }
     }
     this.roads = roads;
     this.cities = cities;
+    this.land = land;
+    this.water = water;
+    this.rivers = rivers;
   }
 
   async _load(z, x, y, key) {
     const e = this.cache.get(key);
     try {
       const res = await this.pm.getZxy(z, x, y);
-      e.data = res ? decodeTile(res.data, z, x, y) : { roads: [], places: [] };
+      e.data = res ? decodeTile(res.data, z, x, y) : EMPTY_TILE();
       e.state = "done";
     } catch {
       e.state = "error";
-      e.data = { roads: [], places: [] };
+      e.data = EMPTY_TILE();
     }
     this.onLoad();
   }

@@ -25,13 +25,14 @@ import { openMenu } from "../../menu.js";
 import {
   loadActive,
   loadEdition,
-  EDITIONS,
+  ROAD_SOURCES,
+  OVERLAY_SOURCES,
   getActiveEditionId,
   installedEditionIds,
-  terrainEnabled,
-  terrainInstalled,
-  installTerrain,
-  disableTerrain,
+  overlayEnabled,
+  overlayInstalled,
+  installOverlay,
+  disableOverlay,
   CancelError,
 } from "./data-source.js";
 
@@ -144,7 +145,7 @@ export function create() {
   function adoptData(ds) {
     data = ds;
     if (ds.tiled) ds.tiled.onLoad = scheduleDraw;
-    if (ds.waterTiled) ds.waterTiled.onLoad = scheduleDraw;
+    for (const o of ds.overlays || []) o.src.onLoad = scheduleDraw;
   }
 
   function draw() {
@@ -157,12 +158,20 @@ export function create() {
     // collects loaded tiles into data.tiled.roads/.cities and lazy-loads the
     // rest (which trigger a redraw as they arrive).
     if (data.tiled) data.tiled.refresh(W, H, unproject);
-    // Detailed terrain disc (streaming land/water/rivers). Refresh per view; use
-    // its detailed geometry in place of the simple world.json backdrop wherever
-    // its tiles have loaded (`terr` is null until land is available, so we fall
-    // back to the coarse global layer rather than flashing empty ocean).
-    if (data.waterTiled) data.waterTiled.refresh(W, H, unproject);
-    const terr = data.waterTiled && data.waterTiled.land.length ? data.waterTiled : null;
+    // Streamed overlays (terrain, hydro, future datasets): refresh each for
+    // this view. `provider(layer)` picks the FINEST overlay (overlays are in
+    // catalog coarse→fine order) that provides the layer AND has tiles loaded —
+    // falling back to the coarse world.json backdrop otherwise, so streaming-in
+    // never flashes empty ocean.
+    const overlays = data.overlays || [];
+    for (const o of overlays) o.src.refresh(W, H, unproject);
+    const provider = (layer) => {
+      for (let i = overlays.length - 1; i >= 0; i--) {
+        const o = overlays[i];
+        if (o.provides.includes(layer) && o.src[layer].length) return o.src;
+      }
+      return null;
+    };
 
     const land = css("--atlas-land") || "#dfe6cf";
     const water = css("--atlas-water") || "#bcd4e6";
@@ -175,12 +184,13 @@ export function create() {
     ctx.fillRect(0, 0, W, H);
 
     // global backdrop: land fill + faint country borders under the US detail.
-    // Land comes from the detailed terrain disc where it's loaded, else the
-    // simple whole-planet world.json layer.
+    // Land comes from the finest overlay providing it, else the simple
+    // whole-planet world.json layer.
     ctx.fillStyle = land;
     ctx.strokeStyle = border;
     ctx.lineWidth = 0.5;
-    if (terr) for (const f of terr.land) drawRings(f.rings, true);
+    const landSrc = provider("land");
+    if (landSrc) for (const f of landSrc.land) drawRings(f.rings, true);
     else if (data.world) for (const f of data.world.land) drawRings(f.rings, true);
     if (data.world) {
       ctx.lineWidth = 0.5;
@@ -201,18 +211,22 @@ export function create() {
       for (const co of data.counties) drawRings(co.rings, false);
     }
 
-    // lakes punch water back through the land — detailed terrain water where
-    // loaded, plus the coarse world + finer US lakes underneath for context.
+    // lakes/waterbodies punch water back through the land — the coarse world +
+    // finer US lakes for context, then EVERY overlay's water polygons on top
+    // (polygon water composes: a worldwide terrain lake and a regional NHD
+    // waterbody are both correct; drawing both just refines the fill).
     ctx.fillStyle = water;
     ctx.strokeStyle = border;
     ctx.lineWidth = 0.6;
     if (data.world) for (const lk of data.world.lakes) drawRings(lk.rings, true);
     for (const lk of data.lakes) drawRings(lk.rings, true);
-    if (terr) for (const w of terr.water) drawRings(w.rings, true);
+    for (const o of overlays)
+      if (o.provides.includes("water")) for (const w of o.src.water) drawRings(w.rings, true);
 
-    // rivers — detailed terrain rivers where loaded, else the coarse world set
-    const riverList =
-      terr && terr.rivers.length ? terr.rivers : data.world ? data.world.rivers : null;
+    // rivers — line water does NOT compose (two sources double-stroke the same
+    // river), so the finest loaded provider wins, else the coarse world set.
+    const riverSrc = provider("rivers");
+    const riverList = riverSrc ? riverSrc.rivers : data.world ? data.world.rivers : null;
     if (riverList && riverList.length) {
       ctx.strokeStyle = water;
       ctx.lineJoin = "round";
@@ -628,76 +642,88 @@ export function create() {
     if (!btn) return;
     const active = data && data.detailed;
     btn.classList.toggle("is-active", !!active);
-    tooltip(btn, "Map edition");
+    tooltip(btn, "Map layers");
   }
 
+  // The layers menu is generated straight from the LAYER_SOURCES catalog: a
+  // "Roads" radio group (mutually exclusive network sources — the shared
+  // land/water base always stays underneath) and a checkable "Overlays" group.
+  // A future dataset (another country's roads or hydrography) shows up here by
+  // adding a catalog row — no menu code changes.
   function wireEditions() {
     const btn = root.querySelector(".atlas-detail");
     if (!btn) return;
     btn.addEventListener("click", async () => {
       const installed = await installedEditionIds();
       const activeId = data?.edition || getActiveEditionId();
-      const terrOn = terrainEnabled() && (await terrainInstalled());
+      // A not-yet-installed source shows a right-aligned download glyph
+      // (installing happens on first pick, via the Setup wizard).
+      const needsInstall = (has) => (has ? undefined : "px-download");
       const items = [
-        {
-          label: "Base map",
-          current: activeId === "base",
-          action: () => selectEdition("base"),
-        },
-        { separator: true },
-        ...EDITIONS.map((e) => ({
-          label: installed.has(e.id) ? `${e.label} — ${e.sub}` : `${e.label} — ${e.sub} (install…)`,
-          current: activeId === e.id,
-          action: () => selectEdition(e.id),
+        { header: "Roads" },
+        ...ROAD_SOURCES.map((s) => ({
+          label: s.builtin ? s.label : `${s.label} — ${s.sub}`,
+          indicator: "radio",
+          current: activeId === s.id,
+          trailingIcon: s.builtin ? undefined : needsInstall(installed.has(s.id)),
+          action: () => selectEdition(s.id),
         })),
-        { separator: true },
-        {
-          // Orthogonal overlay (not an edition) — a checkable toggle.
-          label: terrOn
-            ? "Detailed terrain"
-            : (await terrainInstalled())
-              ? "Detailed terrain"
-              : "Detailed terrain (install…)",
-          current: terrOn,
-          action: () => toggleTerrain(),
-        },
+        // No explicit separator here — a non-first .cb-context-menu-header
+        // draws its own top border (css/cb-menu.css), so adding one doubles it.
+        { header: "Overlays" },
+        ...(await Promise.all(
+          OVERLAY_SOURCES.map(async (s) => {
+            const has = await overlayInstalled(s.id);
+            return {
+              label: `${s.label} — ${s.sub}`,
+              indicator: "check",
+              current: overlayEnabled(s.id) && has,
+              trailingIcon: needsInstall(has),
+              action: () => toggleOverlay(s.id),
+            };
+          }),
+        )),
       ];
       const r = btn.getBoundingClientRect();
       openMenu({ x: r.left, y: r.bottom, items });
     });
   }
 
-  async function toggleTerrain() {
-    if (terrainEnabled()) {
-      disableTerrain();
-      if (data) data.waterTiled = null;
-      setMsg("Detailed terrain off.");
+  // Toggle a streamed overlay on/off by catalog id.
+  async function toggleOverlay(id) {
+    const meta = OVERLAY_SOURCES.find((s) => s.id === id);
+    if (overlayEnabled(id)) {
+      disableOverlay(id);
+      if (data && data.overlays) data.overlays = data.overlays.filter((o) => o.id !== id);
+      setMsg(`${meta.label} off.`);
       draw();
       return;
     }
     try {
-      setMsg("Loading detailed terrain…");
-      const src = await installTerrain(); // Setup wizard if not yet installed
+      setMsg(`Loading ${meta.label.toLowerCase()}…`);
+      const rec = await installOverlay(id); // Setup wizard if not yet installed
       if (data) {
-        data.waterTiled = src;
-        src.onLoad = scheduleDraw;
+        // Splice at the catalog position so coarse→fine provider order holds.
+        const order = (x) => OVERLAY_SOURCES.findIndex((s) => s.id === x.id);
+        data.overlays = [...(data.overlays || []), rec].sort((a, b) => order(a) - order(b));
+        rec.src.onLoad = scheduleDraw;
       }
       draw();
-      setMsg("Detailed terrain on.");
+      setMsg(`${meta.label} on.`);
     } catch (err) {
       if (err instanceof CancelError) {
         setMsg("");
         return;
       }
-      console.warn("atlas: terrain load failed", err);
-      setMsg("Could not load detailed terrain.");
+      console.warn(`atlas: ${id} overlay load failed`, err);
+      setMsg(`Could not load ${meta.label.toLowerCase()}.`);
     }
   }
 
   async function selectEdition(id) {
     if (id === (data?.edition || "base")) return;
     try {
-      setMsg(id === "base" ? "Loading base map…" : "Loading edition…");
+      setMsg("Loading roads…");
       const ds = await loadEdition(id);
       adoptData(ds);
       graph = null; // road network changed — rebuild lazily on next route
@@ -705,7 +731,7 @@ export function create() {
       fitView();
       draw();
       updateEditionButton();
-      const label = id === "base" ? "Base map" : EDITIONS.find((e) => e.id === id)?.label || id;
+      const label = ROAD_SOURCES.find((s) => s.id === id)?.label || id;
       setMsg(`${label} loaded.`);
     } catch (err) {
       if (err instanceof CancelError) {

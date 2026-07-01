@@ -106,6 +106,20 @@
   -webkit-mask: url(../img/icons/pixelarticons/checkbox-on.svg) center/contain no-repeat;
   opacity: 1;
 }
+/* Right-aligned trailing glyph (e.g. px-download for "needs install").
+   The label's flex:1 pushes it to the right edge; on rows that also carry
+   a radio/check indicator it sits just left of the ::after indicator. */
+.cb-context-menu-item.has-trailing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cb-context-menu-trailing {
+  width: 0.9em;
+  height: 0.9em;
+  flex: 0 0 auto;
+  opacity: 0.55;
+}
 .cb-context-menu-item.is-highlighted {
   background: rgb(var(--c-accent) / 0.32);
   outline: 1px solid rgb(var(--c-accent) / 0.7);

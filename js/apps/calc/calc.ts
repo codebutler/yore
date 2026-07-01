@@ -14,6 +14,7 @@ import {
   fg,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { View, mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 type Op = "+" | "-" | "*" | "/";
 const MAX = 12;
@@ -166,6 +167,7 @@ export function dispatchKey(eng: Engine, raw: string): boolean {
 
 function displayView(eng: Engine): Label {
   return new Label()
+    .id("display")
     .bg(accent(0.04))
     .color(fg(0.9))
     .border(accent(0.3))
@@ -181,11 +183,11 @@ function displayView(eng: Engine): Label {
     .bindText(eng.display);
 }
 
-function keypadView(eng: Engine): Grid {
+function keypadView(eng: Engine, cx: ViewCx): Grid {
   return new Grid()
     .cols(4)
     .gap(4)
-    .children(LAYOUT.map((k) => keyView(eng, k)));
+    .children(LAYOUT.map((k) => keyView(eng, k, cx)));
 }
 
 // One keypad button, restoring the original calculator look and feel exactly:
@@ -194,13 +196,17 @@ function keypadView(eng: Engine): Grid {
 // washes to 0.28; the pending operator is highlighted at 0.28 with bright text
 // (a selected state that outranks hover/press). Per-key refinements override
 // the shared Button defaults; the shared Button is left generic for other apps.
-function keyView(eng: Engine, k: Key): Button {
+// Each key is a stateful element (`.id`) whose click dispatches the key's named
+// action through the ViewContext (GPUI actions + cx.listener) — the same action
+// the keymap fires on keydown — instead of calling the engine directly.
+function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
   return new Button(k.label)
+    .id(k.label)
     .size(18)
     .rounded(0)
     .padX(0)
     .padY(8)
-    .onClick(() => k.run(eng))
+    .onClick(cx.listener(() => cx.dispatch(k.label)))
     .when(k.label === "=", (b) =>
       b
         .bg(accent(0.18))
@@ -225,20 +231,41 @@ function keyView(eng: Engine, k: Key): Button {
     .whenSome(k.span, (b, span) => b.colSpan(span));
 }
 
+// Calc as a GPUI-shaped View: the Engine is an owned model (cx.new); every
+// LAYOUT key is a named action; the keyboard keymap and the buttons both
+// dispatch those actions. render(cx) runs once under the View's ownership scope
+// and wires fine-grained bindings — the display/keypad views bind to the
+// engine's signals and update in place (no re-render).
+class CalcView extends View<Window> {
+  engine!: Engine;
+
+  render(cx: ViewCx): Window {
+    const model = cx.new(new Engine()); // GPUI cx.new — owned model
+    const eng = (this.engine = model.peek());
+
+    // Actions + keymap: each key label is an action running the engine method;
+    // the keymap binds keyboard keys (and passes modifier chords through).
+    const keymap: Record<string, string> = {};
+    for (const k of LAYOUT) {
+      cx.action(k.label, () => k.run(eng));
+      for (const key of k.keys ?? []) keymap[key] = k.label;
+    }
+    cx.bindKeys(keymap);
+
+    return new Window(cx.chrome)
+      .title("Calc")
+      .flexCol()
+      .gap(8)
+      .p(10)
+      .w(200)
+      .boxBorder()
+      .child(displayView(eng))
+      .child(keypadView(eng, cx));
+  }
+}
+
 export function mountCalc(chrome: WindowChrome): Engine {
-  const eng = new Engine();
-
-  // The Window mounts itself into chrome.root; we return the engine.
-  new Window(chrome)
-    .title("Calc")
-    .flexCol()
-    .gap(8)
-    .p(10)
-    .w(200)
-    .boxBorder()
-    .child(displayView(eng))
-    .child(keypadView(eng))
-    .onKey((e) => (e.ctrl || e.meta || e.alt ? false : dispatchKey(eng, e.key)));
-
-  return eng;
+  const view = new CalcView();
+  mountView(chrome, view);
+  return view.engine;
 }

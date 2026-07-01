@@ -360,6 +360,14 @@ export class Widget {
     this.el.setAttribute(name, value);
     return this;
   }
+  /** Give the element a stable identity — GPUI's stateful-element `.id()`.
+   *  Recorded as `data-id` (queryable, no CSS-escaping traps for labels like
+   *  "=" or "%"). In GPUI an id also persists interaction state across
+   *  re-renders; here the tree is retained so it's an identity/anchor hook. */
+  id(name: string): this {
+    this.el.setAttribute("data-id", name);
+    return this;
+  }
   /** Attach a hover tooltip via the host-registered provider (see
    *  `setTooltipProvider`). No-op until a provider is registered, so the
    *  toolkit stays decoupled from any host tooltip implementation. */

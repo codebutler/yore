@@ -1,0 +1,18 @@
+{
+  "packages": ["solid-js"],
+  "expects": [
+    "createSignal",
+    "createMemo",
+    "createComputed",
+    "createRenderEffect",
+    "createEffect",
+    "createRoot",
+    "onCleanup",
+    "getOwner",
+    "runWithOwner",
+    "batch",
+    "untrack",
+    "mapArray"
+  ],
+  "tsNoCheck": true
+}

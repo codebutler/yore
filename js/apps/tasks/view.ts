@@ -17,7 +17,6 @@ import {
   warn,
   bgWindow,
   type ClickInfo,
-  type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 
@@ -244,33 +243,29 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
     .child(status);
 
   // A row is one expression: toggle · (editor when editing, else label) · due ·
-  // delete. `hovered` drives the row's soft wash and the reveal affordances
-  // (delete / undated-due) that brighten when the row — or they — are hovered.
+  // delete. `.group()` makes the row a hover group so the reveal affordances
+  // (delete / undated-due) brighten on row hover — no shared signal.
   function renderRow(t: Task): Box {
-    const hovered = signal(false);
     return new Box()
+      .group()
       .flexRow()
       .gap(8)
       .padY(5)
       .padX(8)
       .borderBottom(accent(0.12))
-      .on("pointerenter", () => hovered.set(true))
-      .on("pointerleave", () => hovered.set(false))
       .hover((r) => r.bg(accent(0.06)))
       .child(toggleView(t))
       .child(editing.get() === t.id ? editorView(t) : labelView(t))
-      .child(dueView(t, hovered))
-      .child(deleteView(t, hovered));
+      .child(dueView(t))
+      .child(deleteView(t));
   }
 
-  // A faint affordance that sits at 0.35, brightens to 0.6 while its row is
-  // hovered, and to 1 on its own hover — the old `.tk-reveal` cascade.
-  function reveal(w: Button, hovered: ReadSignal<boolean>): Button {
+  // A faint affordance that sits at 0.35, brightens to 0.6 while its row (group)
+  // is hovered, and to 1 on its own hover — the old `.tk-reveal` cascade.
+  function reveal(w: Button): Button {
     return w
-      .bindStyle(
-        "opacity",
-        computed(() => (hovered.get() ? "0.6" : "0.35")),
-      )
+      .opacity(0.35)
+      .groupHover((x) => x.opacity(0.6))
       .hover((x) => x.opacity(1));
   }
 
@@ -318,7 +313,7 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
       .autofocus();
   }
 
-  function deleteView(t: Task, hovered: ReadSignal<boolean>): Button {
+  function deleteView(t: Task): Button {
     return reveal(
       new Button()
         .bg("transparent")
@@ -330,11 +325,10 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
         .tooltip("Delete task")
         .child(new Icon("trash"))
         .onClick(() => deleteTask(t.id).catch(log("delete"))),
-      hovered,
     );
   }
 
-  function dueView(t: Task, hovered: ReadSignal<boolean>): Button {
+  function dueView(t: Task): Button {
     const today = toDateStr(now());
     const [bgC, fgC] = t.due ? dueColors(dueClass(t.due, today)) : ["transparent", fg(0.7)];
     // The click carries its own bounds (GPUI-style), so the menu anchors from
@@ -350,9 +344,7 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
       .whenSome(t.due, (b, due) =>
         b.nowrap().text(formatDue(due, today)).tooltip(`Due ${due} — click to change`),
       )
-      .when(!t.due, (b) =>
-        reveal(b.size(16).tooltip("Set due date").child(new Icon("clock")), hovered),
-      )
+      .when(!t.due, (b) => reveal(b.size(16).tooltip("Set due date").child(new Icon("clock"))))
       .onClick((e) => openDueMenu(t.id, e));
   }
 

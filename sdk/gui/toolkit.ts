@@ -82,13 +82,16 @@ class Widget {
   private _press?: StyleMap;
   private _selected?: StyleMap;
   private _focus?: StyleMap;
+  private _groupHover?: StyleMap;
   private _target: StyleMap | null = null;
   private _managed = new Set<string>();
-  private _st = { hover: false, press: false, selected: false, focus: false };
+  private _st = { hover: false, press: false, selected: false, focus: false, group: false };
   private _wired = false;
 
   constructor(tag: string) {
     this.el = document.createElement(tag);
+    // Backref so a hover group can reach descendant widgets from their elements.
+    (this.el as unknown as { __tk: Widget }).__tk = this;
   }
 
   // Run `fn`'s style setters against an overlay layer instead of the base.
@@ -101,6 +104,7 @@ class Widget {
   // Compose the active layers (low → high priority) and apply inline.
   private flush(): void {
     const eff: StyleMap = { ...this._base };
+    if (this._st.group && this._groupHover) Object.assign(eff, this._groupHover);
     if (this._st.hover && this._hover) Object.assign(eff, this._hover);
     if (this._st.press && this._press) Object.assign(eff, this._press);
     if (this._st.selected && this._selected) Object.assign(eff, this._selected);
@@ -336,6 +340,27 @@ class Widget {
     this._press ??= {};
     this.capture(this._press, fn);
     this.wirePointer();
+    return this;
+  }
+  /** Mark this widget a hover group: while it's hovered, every descendant that
+   *  declared `.groupHover()` gets that refinement — GPUI's group()/group_hover.
+   *  Lets an app express "reveal on row hover" with no shared signal. */
+  group(): this {
+    const set = (on: boolean) => {
+      for (const el of this.el.querySelectorAll<HTMLElement>("[data-tk-group-hover]")) {
+        const w = (el as unknown as { __tk?: Widget }).__tk;
+        if (w) ((w._st.group = on), w.flush());
+      }
+    };
+    this.on("pointerenter", () => set(true));
+    this.on("pointerleave", () => set(false));
+    return this;
+  }
+  /** Style applied while this widget's nearest `.group()` ancestor is hovered. */
+  groupHover(fn: (w: this) => void): this {
+    this._groupHover ??= {};
+    this.capture(this._groupHover, fn);
+    this.el.setAttribute("data-tk-group-hover", "");
     return this;
   }
   /** Highest-priority style, toggled by a signal (a selected/pending state).

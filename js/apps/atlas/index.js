@@ -656,22 +656,29 @@ export function create() {
     btn.addEventListener("click", async () => {
       const installed = await installedEditionIds();
       const activeId = data?.edition || getActiveEditionId();
-      const suffix = (has) => (has ? "" : " (install…)");
+      // A not-yet-installed source shows a right-aligned download glyph
+      // (installing happens on first pick, via the Setup wizard).
+      const needsInstall = (has) => (has ? undefined : "px-download");
       const items = [
         { header: "Roads" },
         ...ROAD_SOURCES.map((s) => ({
-          label: s.builtin ? s.label : `${s.label} — ${s.sub}${suffix(installed.has(s.id))}`,
+          label: s.builtin ? s.label : `${s.label} — ${s.sub}`,
+          indicator: "radio",
           current: activeId === s.id,
+          trailingIcon: s.builtin ? undefined : needsInstall(installed.has(s.id)),
           action: () => selectEdition(s.id),
         })),
-        { separator: true },
+        // No explicit separator here — a non-first .cb-context-menu-header
+        // draws its own top border (css/cb-menu.css), so adding one doubles it.
         { header: "Overlays" },
         ...(await Promise.all(
           OVERLAY_SOURCES.map(async (s) => {
             const has = await overlayInstalled(s.id);
             return {
-              label: `${s.label} — ${s.sub}${suffix(has)}`,
+              label: `${s.label} — ${s.sub}`,
+              indicator: "check",
               current: overlayEnabled(s.id) && has,
+              trailingIcon: needsInstall(has),
               action: () => toggleOverlay(s.id),
             };
           }),

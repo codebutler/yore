@@ -17,6 +17,8 @@
 //       label, icon?, action?, items?,
 //       current?, disabled?, separator?, header?,
 //       indicator?: 'radio' | 'check',
+//       trailingIcon?,  // px- class rendered right-aligned (before the
+//                       // indicator), e.g. px-download for "needs install"
 //       keepOpen?,      // action runs but the menu STAYS open (settings rows)
 //       radioGroup?,    // with keepOpen: activating updates is-current across
 //                       // the group's rows in place, so the toggle is visible
@@ -120,6 +122,12 @@ function buildRow(it, ctrl) {
   // picker uses this so each option previews in its own typeface.
   if (it.labelStyle) labelEl.setAttribute("style", it.labelStyle);
   el.appendChild(labelEl);
+  if (it.trailingIcon) {
+    el.classList.add("has-trailing");
+    const t = document.createElement("span");
+    t.className = "cb-context-menu-trailing px-icon " + it.trailingIcon;
+    el.appendChild(t);
+  }
   if (hasSub) {
     const arrow = document.createElement("span");
     arrow.className = "cb-context-menu-arrow";

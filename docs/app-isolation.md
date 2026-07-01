@@ -22,9 +22,9 @@ This is the natural conclusion of two threads already in the codebase:
 - The **cross-app scripting layer** (`js/wren/app-dispatch.js`) — already a
   serializing, validating, gated message bus (`tell(id, verb, args)`), today
   used only by Wren scripts and Butler.
-- The **capability-style toolkit** (`sdk/gui/`, the `Host`/`WindowChrome` seam)
-  — app code expressed against an interface, with the DOM-touching
-  implementation on the host side.
+- The **capability-style toolkit** (`sdk/gui/`, the `WindowChrome` seam) — app
+  code expressed against a typed interface; the toolkit owns the DOM and app
+  code stays DOM-free (enforced by the no-DOM gate, `tsconfig.nodom.json`).
 
 Sandboxing makes the message bus the *only* way apps interact, and makes the
 capability boundary a *hard* runtime + compile-time wall rather than a
@@ -32,8 +32,9 @@ convention.
 
 ### Non-goals
 
-- Sandboxing the app from the **host/OS** capabilities it's granted (that's the
-  `Host` surface — a separate, additive concern).
+- Sandboxing the app from the **host/OS** capabilities it's granted (that would
+  be a host capability surface — a separate, additive concern; the earlier
+  `Host` handle was removed with the SES exploration).
 - Changing the in-app programming model (apps still use the fluent toolkit; what
   changes is what crosses *between* apps).
 

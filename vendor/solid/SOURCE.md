@@ -1,6 +1,6 @@
 # Vendored solid-js — provenance
 
-Vendored by `vendor/build.sh` on 2026-07-01T16:50:44.661Z.
+Vendored by `vendor/build.sh` on 2026-07-01T19:44:58.207Z.
 
 **Do not hand-edit `solid.mjs` — re-run `vendor/build.sh`.**
 

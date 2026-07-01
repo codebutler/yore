@@ -6,19 +6,16 @@
 // output would. Bundled --target=browser by vendor/build.sh, so the bundle
 // carries the real client reactive graph (the `node` export condition would
 // resolve to the SSR stub, whose reactivity is a no-op); the SSR serializer
-// (seroval) is never reached from here.
+// (seroval) is never reached from here. The surface is exactly what
+// reactive.ts imports — widen it there first, then here.
 
 export {
   createSignal,
   createMemo,
-  createComputed,
   createRenderEffect,
-  createEffect,
   createRoot,
   onCleanup,
   getOwner,
-  runWithOwner,
-  batch,
   untrack,
   mapArray,
 } from "solid-js";

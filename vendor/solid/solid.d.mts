@@ -3,7 +3,7 @@
 // installed node_modules (mirrors vendor/tanstack-virtual/tanstack-virtual.d.mts).
 // Signatures track solid-js 1.9's public reactive API.
 
-/** Opaque node in Solid's ownership tree (from getOwner; passed to runWithOwner). */
+/** Opaque node in Solid's ownership tree (from getOwner). */
 export interface Owner {
   readonly __solidOwner: unique symbol;
 }
@@ -21,16 +21,12 @@ export function createSignal<T>(
 ): [get: Accessor<T>, set: Setter<T>];
 
 export function createMemo<T>(fn: (prev: T | undefined) => T, value?: T): Accessor<T>;
-export function createComputed<T>(fn: (prev: T | undefined) => T, value?: T): void;
 export function createRenderEffect<T>(fn: (prev: T | undefined) => T, value?: T): void;
-export function createEffect<T>(fn: (prev: T | undefined) => T, value?: T): void;
 
 export function createRoot<T>(fn: (dispose: () => void) => T, detachedOwner?: Owner): T;
 export function onCleanup(fn: () => void): void;
 export function getOwner(): Owner | null;
-export function runWithOwner<T>(owner: Owner | null, fn: () => T): T | undefined;
 
-export function batch<T>(fn: () => T): T;
 export function untrack<T>(fn: () => T): T;
 
 /** Keyed list reconciler (what Solid's <For> compiles to). Reuses the mapped

@@ -11,10 +11,11 @@
 //
 // `effect` maps to Solid's createRenderEffect (synchronous first run + updates
 // flushed in the render phase before paint — the synchronous-flush semantics the
-// toolkit's DOM bindings rely on), wrapped in a createRoot so
-// it still returns a standalone disposer. The owner-tree primitives below
-// (root/getOwner/runWithOwner/onCleanup) are what the View layer uses to make a
-// whole subtree's effects auto-dispose without hand-threaded disposers.
+// toolkit's DOM bindings rely on), wrapped in a createRoot so it still returns a
+// standalone disposer. The owner-tree primitives below (root/onCleanup) are what
+// the View layer uses to make a whole subtree's effects auto-dispose without
+// hand-threaded disposers. The surface is deliberately minimal — only what the
+// toolkit and View layer consume today; widen it when a real caller appears.
 
 import {
   createSignal,
@@ -23,15 +24,11 @@ import {
   createRoot,
   onCleanup as solidOnCleanup,
   getOwner as solidGetOwner,
-  runWithOwner as solidRunWithOwner,
-  batch as solidBatch,
   untrack as solidUntrack,
   mapArray as solidMapArray,
-  type Owner,
 } from "../../vendor/solid/solid.mjs";
 
 export type Dispose = () => void;
-export type { Owner };
 
 /** A read-only reactive value. */
 export interface ReadSignal<T> {
@@ -89,25 +86,9 @@ export function root<T>(fn: (dispose: Dispose) => T): T {
   return createRoot(fn);
 }
 
-/** The current owner (capture it during build to re-enter later, e.g. from an
- *  event handler, so lazily-created effects still attach to the right scope). */
-export function getOwner(): Owner | null {
-  return solidGetOwner();
-}
-
-/** Run `fn` under `owner` so any effects it creates attach to that scope. */
-export function runWithOwner<T>(owner: Owner | null, fn: () => T): T | undefined {
-  return solidRunWithOwner(owner, fn);
-}
-
 /** Register a cleanup on the current owner scope (runs when it disposes). */
 export function onCleanup(fn: Dispose): void {
   solidOnCleanup(fn);
-}
-
-/** Coalesce multiple signal writes into one synchronous flush. */
-export function batch<T>(fn: () => T): T {
-  return solidBatch(fn);
 }
 
 /** Read signals inside `fn` WITHOUT subscribing the surrounding effect to them. */

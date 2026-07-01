@@ -122,6 +122,19 @@ test("{{multiple image}} with image1/image2 params yields both, with matched cap
   expect(html).not.toContain("ignored");
 });
 
+test("a positional-filename template ({{raw image|X.jpg}}) is extracted (real Weir fixture)", () => {
+  const refs = [];
+  const html = extractFigures("{{raw image|EB1911 Weir, Fig. 6.jpg}}", (r) => refs.push(r));
+  expect(refs).toEqual([{ file: "EB1911_Weir,_Fig._6.jpg", name: "EB1911_Weir_Fig._6.jpg" }]);
+  expect(html).toContain('data-omnia-img="EB1911_Weir_Fig._6.jpg"');
+});
+
+test("a non-image positional arg is NOT mistaken for a file", () => {
+  const refs = [];
+  extractFigures("{{convert|5|mi|km}} and {{val|3.4}}", (r) => refs.push(r));
+  expect(refs).toEqual([]);
+});
+
 test("a File ref commented out is NOT extracted", () => {
   const refs = [];
   const html = extractFigures("keep <!-- [[File:Hidden.png|x]] --> me", (r) => refs.push(r));

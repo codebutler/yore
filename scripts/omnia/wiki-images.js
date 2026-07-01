@@ -190,6 +190,17 @@ function templateFigures(node, collect) {
       out += figureMarkup(canonicalFile(v), captionText(captionForImageKey(params, key)), collect);
     }
   }
+  // Positional (unnamed) filename argument, e.g. {{raw image|EB1911 …Fig. 6.jpg}}.
+  // Guard on an image extension and no wiki markup so a real caption/param is
+  // never mistaken for a file. A [[File:…]] positional is handled by the
+  // node-tree recursion below instead (it contains "[[").
+  for (const arg of node.args) {
+    if (arg.includes("=")) continue;
+    const v = arg.trim();
+    if (IMG_EXT.test(v) && !v.includes("[[") && !v.includes("{{") && !v.includes("\n")) {
+      out += figureMarkup(canonicalFile(v), "", collect);
+    }
+  }
   out += figuresFromNodes(tokenize(node.raw), collect);
   return out;
 }

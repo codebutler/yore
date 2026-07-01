@@ -47,3 +47,59 @@ test("non-file wikilinks are left untouched", () => {
   const src = "see [[Aorta]] and [[Heart|the heart]]";
   expect(extractFigures(src)).toBe(src);
 });
+
+// ── the ~20% the old regex ingest dropped: plates nested in a container ──
+
+test("a plate wrapped in {{center|…}} is lifted out and recorded (real Reaping fixture)", () => {
+  const refs = [];
+  const src =
+    "{{center|[[File:EB1911 - Reaping - Fig 1.png|400px|Fig. 1.—The Hornsby String-binder.]]<br>\n" +
+    "{{Fs|92%|{{sc|Fig}}. 1.—The Hornsby String-binder.}}}}";
+  const html = extractFigures(src, (r) => refs.push(r));
+  expect(refs).toEqual([
+    { file: "EB1911_-_Reaping_-_Fig_1.png", name: "EB1911_-_Reaping_-_Fig_1.png" },
+  ]);
+  expect(html).toContain('data-omnia-img="EB1911_-_Reaping_-_Fig_1.png"');
+  expect(html).toContain("<figcaption>Fig. 1.—The Hornsby String-binder.</figcaption>");
+  // the template chrome is gone — no stray braces to survive into the HTML
+  expect(html).not.toContain("{{");
+});
+
+test("a plate inside a {| table |} is lifted out, not deleted with the table", () => {
+  const refs = [];
+  const src = "pre\n{|\n|-\n| [[File:Plate.png|A plate]] || some cell text\n|}\npost";
+  const html = extractFigures(src, (r) => refs.push(r));
+  expect(refs.map((r) => r.name)).toEqual(["Plate.png"]);
+  expect(html).toContain('data-omnia-img="Plate.png"');
+  expect(html.startsWith("pre")).toBe(true);
+  expect(html.endsWith("post")).toBe(true);
+});
+
+test("gallery entries each become a recorded figure", () => {
+  const refs = [];
+  const src =
+    "<gallery>\n" +
+    "EB1911 Iron and Steel - Fig. 32.jpg|Fig. 32\n" +
+    "File:EB1911 Iron and Steel - Fig. 33.jpg|Fig. 33\n" +
+    "</gallery>";
+  const html = extractFigures(src, (r) => refs.push(r));
+  expect(refs.map((r) => r.name)).toEqual([
+    "EB1911_Iron_and_Steel_-_Fig._32.jpg",
+    "EB1911_Iron_and_Steel_-_Fig._33.jpg",
+  ]);
+  expect(html).toContain("<figcaption>Fig. 32</figcaption>");
+});
+
+test("a plate-less template is preserved verbatim for the downstream stripper", () => {
+  const refs = [];
+  const html = extractFigures("text {{clear}} more {{sc|Small caps}}", (r) => refs.push(r));
+  expect(refs).toEqual([]);
+  expect(html).toBe("text {{clear}} more {{sc|Small caps}}");
+});
+
+test("a File ref commented out is NOT extracted", () => {
+  const refs = [];
+  const html = extractFigures("keep <!-- [[File:Hidden.png|x]] --> me", (r) => refs.push(r));
+  expect(refs).toEqual([]);
+  expect(html).not.toContain("data-omnia-img");
+});

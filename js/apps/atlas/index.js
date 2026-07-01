@@ -252,8 +252,9 @@ export function create() {
     const occupied = [];
     ctx.font = "13px VT323, monospace";
     ctx.textBaseline = "middle";
-    // label budget grows with zoom
-    const budget = Math.round(8 + view.scale / 18);
+    // label budget grows with zoom, capped so the O(n²) declutter stays cheap
+    // at the much higher zoom levels
+    const budget = Math.min(90, Math.round(8 + view.scale / 18));
     let labeled = 0;
     for (const c of data.tiled ? data.tiled.cities : data.cities) {
       const [sx, sy] = project(c.lon, c.lat);
@@ -512,7 +513,10 @@ export function create() {
   function zoomAt(sx, sy, factor) {
     const [lon, lat] = unproject(sx, sy);
     view.scale *= factor;
-    view.scale = Math.max(2, Math.min(4000, view.scale));
+    // Cap generous enough for street-level detail on the tiled/detailed discs —
+    // the tiled source clamps its tile zoom to maxZoom and just draws the
+    // finest tiles larger past that, so overzooming stays cheap.
+    view.scale = Math.max(2, Math.min(60000, view.scale));
     // keep the point under the cursor fixed
     const [nsx, nsy] = project(lon, lat);
     view.cx += (nsx - sx) / view.scale;

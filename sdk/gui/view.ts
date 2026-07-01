@@ -14,6 +14,10 @@
 import { type Widget, type WindowChrome, type KeyInfo } from "./toolkit.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "./reactive.ts";
 
+// Re-exported for apps building under a View's ownership scope: register a
+// cleanup (a store subscription, a timer) that runs when the View disposes.
+export { onCleanup } from "./reactive.ts";
+
 // ── Entity — GPUI's model (cx.new + entity.update) ──
 // Owned reactive state. `read()` subscribes the surrounding effect/computed;
 // `update(fn)` mutates the model IN PLACE (GPUI's style) then notifies, backed

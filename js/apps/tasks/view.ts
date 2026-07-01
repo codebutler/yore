@@ -20,6 +20,7 @@ import {
   type ClickInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { View, mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 
 import {
   getAllSync,
@@ -73,7 +74,10 @@ export interface TasksView {
   dispose(): void;
 }
 
-export function buildTasksView(chrome: WindowChrome): TasksView {
+// The full retained tree. Kept as a plain builder over the ViewContext so the
+// body stays flat (no per-method reindentation); TasksAppView wraps it in a
+// View so every binding/effect/subscription auto-disposes with one root.
+function renderTasks(cx: ViewCx): { win: Window; addInput: Input } {
   // ── model → signals ──
   const items = signal<Task[]>([]);
   const filter = signal<Filter>("all");
@@ -152,7 +156,7 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
     .attr("autocapitalize", "sentences")
     .attr("spellcheck", "false")
     .onInput((v) => draft.set(v))
-    .onEnter(addFromInput);
+    .onEnter(cx.listener(() => addFromInput()));
   const addBtn = new Button()
     .h(26)
     .minW(30)
@@ -162,7 +166,7 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
     .tooltip("Add task")
     .child(new Icon("plus"))
     .bindDisabled(computed(() => draft.get().trim() === ""))
-    .onClick(addFromInput);
+    .onClick(cx.listener(() => addFromInput()));
   const toolbar = new Box().flexRow().gap(6).p(6).child(addInput).child(addBtn);
 
   const filterBar = new Box()
@@ -182,7 +186,7 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
             computed(() => filter.get() === id),
             (b) => b.bg(accent(0.45)),
           )
-          .onClick(() => filter.set(id)),
+          .onClick(cx.listener(() => filter.set(id))),
       ),
     );
 
@@ -229,10 +233,10 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
         .padX(8)
         .size(13)
         .bindVisible(computed(() => doneCount.get() > 0))
-        .onClick(() => clearCompleted().catch(log("clear"))),
+        .onClick(cx.listener(() => clearCompleted().catch(log("clear")))),
     );
 
-  new Window(chrome)
+  const win = new Window(cx.chrome)
     .flexCol()
     .fill()
     .boxBorder()
@@ -352,22 +356,39 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
       .onClick((e) => openDueMenu(t.id, e));
   }
 
-  // ── wire the store ──
-  const unsub = onChange(refresh);
+  // ── wire the store (auto-disposed with the View's ownership scope) ──
+  onCleanup(onChange(refresh));
   watchVfs();
   refresh();
 
-  return {
-    focusInput() {
+  return { win, addInput };
+}
+
+// The View: owns the retained tree from renderTasks. mountView runs render()
+// under a single Solid ownership root, so `dispose` tears down every binding,
+// effect, each()-row scope, and the store subscription in one call — no
+// hand-tracked disposer list.
+class TasksAppView extends View<Window> {
+  #focus: (() => void) | null = null;
+  focusInput(): void {
+    this.#focus?.();
+  }
+  render(cx: ViewCx): Window {
+    const { win, addInput } = renderTasks(cx);
+    this.#focus = () => {
       if (!isMobile()) addInput.focus();
-    },
-    dispose() {
-      try {
-        unsub?.();
-      } catch {
-        /* already gone */
-      }
-    },
+    };
+    return win;
+  }
+}
+
+// Public contract stays { focusInput, dispose }; index.ts is unchanged.
+export function buildTasksView(chrome: WindowChrome): TasksView {
+  const view = new TasksAppView();
+  const { dispose } = mountView(chrome, view);
+  return {
+    focusInput: () => view.focusInput(),
+    dispose,
   };
 }
 

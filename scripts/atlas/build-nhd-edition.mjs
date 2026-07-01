@@ -27,7 +27,8 @@
 
 // @ts-nocheck — build-time Node script (ogr2ogr + tippecanoe + xorriso; not SDK).
 import { execFile } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync, rmSync, readdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, statSync, createReadStream, createWriteStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -95,11 +96,16 @@ async function ogrLayer(gdb, nhdLayer, outPath) {
       ],
       { maxBuffer: 1 << 30 },
     );
-    return existsSync(outPath) && readFileSync(outPath, "utf8").length > 0;
+    // Size check only — a state's NDJSON can be multi-GB (Alaska's flowlines),
+    // so reading it just to test emptiness OOM-aborts the process.
+    return existsSync(outPath) && statSync(outPath).size > 0;
   } catch {
     return false;
   }
 }
+
+// The size of a file, 0 when absent.
+const sizeOf = (p) => (existsSync(p) ? statSync(p).size : 0);
 
 // tippecanoe → PMTiles. NHD is DENSE, so unlike the roads/terrain discs we let
 // tippecanoe drop by density at low zoom (default drop-rate + drop/coalesce-
@@ -135,6 +141,10 @@ export function packHydroIso(pmtilesBytes, bbox, builtFrom) {
 }
 
 // Convert one state's GDB into the per-layer NDJSON files (appending).
+// Appends STREAM (never readFileSync): a single state's NDJSON can be multi-GB
+// — Alaska's flowlines OOM-aborted the national CI build when buffered whole.
+// The state's zip/GDB are dropped once converted so 51 states don't accumulate
+// on the runner disk.
 async function ingestState(state, cacheDir, ndjson) {
   const zip = join(cacheDir, `${state}.zip`);
   const gdbDir = join(cacheDir, state);
@@ -142,16 +152,18 @@ async function ingestState(state, cacheDir, ndjson) {
     if (!existsSync(zip)) await download(`${NHD_BASE}/NHD_H_${state}_State_GDB.zip`, zip);
     mkdirSync(gdbDir, { recursive: true });
     await execFileP("unzip", ["-oq", zip, "-d", gdbDir], { maxBuffer: 1 << 28 });
+    rmSync(zip, { force: true });
   }
   const gdb = findGdb(gdbDir);
   for (const { nhd, out } of LAYER_MAP) {
     const tmp = join(cacheDir, `${state}.${nhd}.ndjson`);
     if (await ogrLayer(gdb, nhd, tmp)) {
-      // append to the combined per-out-layer NDJSON
-      appendFileSync(ndjson[out], readFileSync(tmp));
+      // stream-append to the combined per-out-layer NDJSON
+      await pipeline(createReadStream(tmp), createWriteStream(ndjson[out], { flags: "a" }));
       rmSync(tmp, { force: true });
     }
   }
+  rmSync(gdbDir, { recursive: true, force: true });
 }
 
 export async function buildHydroIso({ states, cacheDir }) {
@@ -166,7 +178,7 @@ export async function buildHydroIso({ states, cacheDir }) {
   }
   const layerArgs = [];
   for (const [out, path] of Object.entries(ndjson))
-    if (readFileSync(path, "utf8").length > 0) layerArgs.push("-L", `${out}:${path}`);
+    if (sizeOf(path) > 0) layerArgs.push("-L", `${out}:${path}`);
   const maxZoom = states.length <= 1 ? 10 : 12;
   const pmtiles = await tileHydro(work, layerArgs, maxZoom);
   const iso = packHydroIso(pmtiles, [-125, 24, -66.5, 49.5], `NHD (${states.length} states)`);

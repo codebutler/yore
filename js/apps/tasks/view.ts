@@ -16,6 +16,7 @@ import {
   fg,
   warn,
   bgWindow,
+  type ClickInfo,
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -51,11 +52,6 @@ const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
   { id: "active", label: "Active" },
   { id: "done", label: "Completed" },
 ];
-
-// A widget that can report where to anchor a popup — the toolkit's `.anchor()`.
-interface Anchored {
-  anchor(): { x: number; y: number };
-}
 
 function matches(filter: Filter, t: Task): boolean {
   if (filter === "active") return !t.done;
@@ -121,7 +117,7 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
   function setDue(id: string, due: string | null): void {
     updateTask(id, { due }).catch(log("set due"));
   }
-  function openDueMenu(id: string, anchor: Anchored): void {
+  function openDueMenu(id: string, at: ClickInfo): void {
     const t = getTask(id) as Task | undefined;
     if (!t) return;
     const today = now();
@@ -134,7 +130,8 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
         ? [{ separator: true }, { label: "Clear Due Date", action: () => setDue(id, null) }]
         : []),
     ];
-    openMenu({ ...anchor.anchor(), items: menu });
+    // Anchor under the due chip: its bottom-left, from the click's bounds.
+    openMenu({ x: at.left, y: at.bottom, items: menu });
   }
   async function pickDate(id: string): Promise<void> {
     const t = getTask(id) as Task | undefined;
@@ -308,17 +305,17 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
   }
 
   function editorView(t: Task): Input {
-    // Self-reference: the commit handlers read the input's own live value.
-    const edit: Input = new Input()
+    // The commit handlers get the input's value from the event (GPUI-style),
+    // so the view stays a single expression with no element self-reference.
+    return new Input()
       .h(24)
       .value(t.text)
       .maxLen(500)
       .attr("aria-label", "Edit task")
-      .onEnter(() => commitEdit(t.id, edit.getValue()))
+      .onEnter((v) => commitEdit(t.id, v))
       .onEscape(() => editing.set(null))
-      .onBlur(() => commitEdit(t.id, edit.getValue()))
+      .onBlur((v) => commitEdit(t.id, v))
       .autofocus();
-    return edit;
   }
 
   function deleteView(t: Task, hovered: ReadSignal<boolean>): Button {
@@ -340,8 +337,9 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
   function dueView(t: Task, hovered: ReadSignal<boolean>): Button {
     const today = toDateStr(now());
     const [bgC, fgC] = t.due ? dueColors(dueClass(t.due, today)) : ["transparent", fg(0.7)];
-    // Self-reference: the click anchors its own popup menu (btn.anchor()).
-    const btn: Button = new Button()
+    // The click carries its own bounds (GPUI-style), so the menu anchors from
+    // the event — no held element reference.
+    return new Button()
       .border("transparent")
       .rounded(3)
       .padX(6)
@@ -355,8 +353,7 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
       .when(!t.due, (b) =>
         reveal(b.size(16).tooltip("Set due date").child(new Icon("clock")), hovered),
       )
-      .onClick(() => openDueMenu(t.id, btn));
-    return btn;
+      .onClick((e) => openDueMenu(t.id, e));
   }
 
   // ── wire the store ──

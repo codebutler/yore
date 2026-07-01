@@ -1,12 +1,11 @@
 // toolkit.ts — a GPUI-style typed fluent widget toolkit that builds real DOM.
 //
-// There is NO CSS in app or widget code: styling is expressed as typed fluent
-// methods (`.bg(accent(.12))`, `.padX(12)`, `.rounded()`), GPUI-style. The
-// toolkit resolves them:
-//   • static props      → inline (el.style)
-//   • pseudo-state look  → a tiny curated class from TK_CSS, because inline
-//     styles can't express :hover/:active/:focus. TK_CSS is the ONLY CSS in the
-//     system, adopted once per window into its shadow root.
+// There is ZERO CSS — in the toolkit, apps, or a stylesheet. Styling is typed
+// fluent methods (`.bg(accent(.12))`, `.padX(12)`, `.rounded()`), GPUI-style.
+// Static props resolve to inline `el.style`. Pseudo-states (hover / press /
+// focus / selected) are style REFINEMENTS composed in JS — GPUI's model: a
+// widget keeps a base style plus overlay layers and re-merges them inline on
+// the matching pointer/focus state (see the layer machinery on Widget below).
 // Reactivity is the TC39-shaped signal seam (reactive.ts), re-exported so apps
 // import only the toolkit. Model: Solid-style fine-grained + retained tree.
 //
@@ -42,6 +41,18 @@ export interface KeyInfo {
   readonly ctrl: boolean;
   readonly meta: boolean;
   readonly alt: boolean;
+}
+
+// What a click handler receives — GPUI's ClickEvent analog. Carries the pointer
+// position and the clicked element's viewport bounds, so an app can anchor a
+// popup (menu/dialog) from the event instead of holding an element reference.
+export interface ClickInfo {
+  readonly x: number;
+  readonly y: number;
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
 }
 
 // The seam between the toolkit and the host window. The app builds one from its
@@ -279,8 +290,19 @@ class Widget {
     this.disposers.push(() => this.el.removeEventListener(event, handler));
     return this;
   }
-  onClick(fn: (e: MouseEvent) => void): this {
-    return this.on("click", (e) => fn(e as MouseEvent));
+  onClick(fn: (e: ClickInfo) => void): this {
+    return this.on("click", (ev) => {
+      const me = ev as MouseEvent;
+      const r = this.el.getBoundingClientRect();
+      fn({
+        x: me.clientX,
+        y: me.clientY,
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+      });
+    });
   }
   /** Tie an external disposer (an effect, a subscription) to this widget's
    *  lifecycle — run when the widget is disposed. */
@@ -301,13 +323,6 @@ class Widget {
     tooltipProvider?.(this.el, text);
     return this;
   }
-  /** Viewport coordinates to anchor a popup (menu/dialog) under this widget.
-   *  The toolkit owns the DOM read so apps stay DOM-free. */
-  anchor(): { x: number; y: number } {
-    const r = this.el.getBoundingClientRect();
-    return { x: r.left, y: r.bottom };
-  }
-
   // ── pseudo-state style refinements (GPUI model — JS-composed, no CSS) ──
   /** Style applied while the pointer is over the widget. */
   hover(fn: (w: this) => void): this {
@@ -522,11 +537,11 @@ export class Input extends Widget {
   onInput(fn: (value: string) => void): this {
     return this.on("input", () => fn(this.field.value));
   }
-  onEnter(fn: () => void): this {
+  onEnter(fn: (value: string) => void): this {
     return this.on("keydown", (e) => {
       if ((e as KeyboardEvent).key === "Enter") {
         e.preventDefault();
-        fn();
+        fn(this.field.value);
       }
     });
   }
@@ -538,8 +553,8 @@ export class Input extends Widget {
       }
     });
   }
-  onBlur(fn: () => void): this {
-    return this.on("blur", () => fn());
+  onBlur(fn: (value: string) => void): this {
+    return this.on("blur", () => fn(this.field.value));
   }
   focus(): this {
     this.field.focus();

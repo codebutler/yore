@@ -1,15 +1,16 @@
 // view.ts — a GPUI-shaped View layer over the fine-grained fluent toolkit.
 //
-// GPUI shape kept intact: a View owns state and builds its tree in render(cx),
-// with a ViewContext (cx) carrying entities (cx.new / entity.update), named
-// actions + a keymap, and cx.listener handlers. What differs is the redraw
+// GPUI shape kept intact: a View owns state and builds its tree with a
+// ViewContext (cx) carrying entities (cx.new / entity.update), named actions +
+// a keymap, and cx.listener handlers. What differs from GPUI is the redraw
 // model: GPUI re-runs render() on cx.notify(); here the widget tree is RETAINED
 // and Solid signals update it in place — so hover, focus, caret, and scroll
-// survive an update. render(cx) therefore runs ONCE, under the View's ownership
-// scope (a Solid root), and wires fine-grained bindings; there is no notify()
-// redraw. This is the deliberate DOM adaptation — GPUI's authoring structure
-// (state + render + cx + actions + entities + cx.listener + .id) without the
-// immediate-mode redraw that would blow away live DOM state.
+// survive an update. A View is therefore a SETUP FUNCTION `(cx) => { root, … }`
+// (like a Solid component: a function that runs once and wires reactivity),
+// NOT a class with a render() method — mountView runs it once under a Solid
+// ownership root, so every binding/effect/entity it creates auto-disposes
+// together. This is the deliberate DOM adaptation: GPUI's authoring structure
+// without the immediate-mode redraw that would blow away live DOM state.
 
 import { type Widget, type WindowChrome, type KeyInfo } from "./toolkit.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "./reactive.ts";
@@ -20,44 +21,50 @@ export { onCleanup } from "./reactive.ts";
 
 // ── Entity — GPUI's model (cx.new + entity.update) ──
 // Owned reactive state. `read()` subscribes the surrounding effect/computed;
-// `update(fn)` mutates the model IN PLACE (GPUI's style) then notifies, backed
-// by a version tick so in-place mutation still wakes dependents; `set` replaces
-// the value. `peek()` reads without subscribing (for event handlers).
-export class Entity<T> {
-  #value: T;
-  #tick = signal(0);
-  #n = 0;
-  constructor(value: T) {
-    this.#value = value;
-  }
+// `update(fn)` mutates the model IN PLACE (GPUI's style) then notifies;
+// `set` replaces the value; `peek()` reads without subscribing (event handlers).
+export interface Entity<T> {
   /** Reactive read — subscribes the caller to this model's changes. */
-  read(): T {
-    this.#tick.get();
-    return this.#value;
-  }
+  read(): T;
   /** Non-reactive peek — read without subscribing (event handlers, methods). */
-  peek(): T {
-    return this.#value;
-  }
+  peek(): T;
   /** Mutate the model in place and notify observers (GPUI `model.update`). */
-  update(fn: (value: T) => void): void {
-    fn(this.#value);
-    this.#tick.set(++this.#n);
-  }
+  update(fn: (value: T) => void): void;
   /** Replace the model value and notify. */
-  set(value: T): void {
-    this.#value = value;
-    this.#tick.set(++this.#n);
-  }
+  set(value: T): void;
+}
+
+// Create an owned entity. Notification rides a version tick so in-place mutation
+// (GPUI's style) still wakes dependents even though the value reference is kept.
+export function entity<T>(value: T): Entity<T> {
+  let current = value;
+  const tick = signal(0);
+  let n = 0;
+  return {
+    read() {
+      tick.get();
+      return current;
+    },
+    peek() {
+      return current;
+    },
+    update(fn) {
+      fn(current);
+      tick.set(++n);
+    },
+    set(next) {
+      current = next;
+      tick.set(++n);
+    },
+  };
 }
 
 // ── ViewContext (cx) ──
-// The seam handed to render() and, via cx.listener, to handlers.
+// The seam handed to a view setup and, via cx.listener, to handlers.
 export interface ViewCx {
   /** The host window seam (title + key routing). */
   readonly chrome: WindowChrome;
-  /** Create an owned model/entity — GPUI's `cx.new(...)`. (Property form, not a
-   *  construct signature — `new<T>(...)` in an interface would mean the latter.) */
+  /** Create an owned model/entity — GPUI's `cx.new(...)`. */
   new: <T>(value: T) => Entity<T>;
   /** Register a named action handler — GPUI's `on_action`. */
   action(name: string, run: () => void): void;
@@ -69,35 +76,30 @@ export interface ViewCx {
    *  (ctrl/meta/alt) pass through untouched. */
   bindKeys(map: Record<string, string>): void;
   /** Wrap a handler as a view listener — GPUI's `cx.listener(|this, e, cx|)`.
-   *  `this` is the View via the method closure; the handler additionally gets
+   *  `this` is the view via the enclosing closure; the handler additionally gets
    *  the event and cx. A single seam for cross-cutting handler behavior. */
   listener<E = void>(fn: (event: E, cx: ViewCx) => void): (event: E) => void;
 }
 
-// ── View base ──
-// Subclass, hold state as fields (plain signals or cx.new entities), and build
-// the retained tree in render(cx). The returned widget is the view's root.
-export abstract class View<Root extends Widget = Widget> {
-  abstract render(cx: ViewCx): Root;
-}
+// A view setup: runs once, wires the retained tree, and returns its root widget
+// plus any app-facing handle (an engine, a focusInput, …). Mirrors a Solid
+// component — a function, not a class with render().
+export type ViewSetup<H extends { root: Widget }> = (cx: ViewCx) => H;
 
-// A mounted view: its root widget + a disposer that tears down the whole
-// ownership scope (every binding, effect, and entity render created) at once.
-export interface MountedView<R extends Widget> {
-  readonly root: R;
-  dispose: Dispose;
-}
-
-// Build `view` against `chrome` under a Solid ownership root, so all of render's
+// Build `setup` against `chrome` under a Solid ownership root, so all of its
 // bindings/effects/entities auto-dispose together when `dispose` is called.
-export function mountView<R extends Widget>(chrome: WindowChrome, view: View<R>): MountedView<R> {
+// Returns the setup's handle plus that disposer.
+export function mountView<H extends { root: Widget }>(
+  chrome: WindowChrome,
+  setup: ViewSetup<H>,
+): H & { dispose: Dispose } {
   const actions = new Map<string, () => void>();
   let keymap: Record<string, string> = {};
   let keysBound = false;
 
   const cx: ViewCx = {
     chrome,
-    new: <T>(value: T) => new Entity<T>(value),
+    new: <T>(value: T) => entity<T>(value),
     action: (name, run) => void actions.set(name, run),
     dispatch: (name) => {
       const run = actions.get(name);
@@ -123,11 +125,11 @@ export function mountView<R extends Widget>(chrome: WindowChrome, view: View<R>)
         fn(event, cx),
   };
 
-  let mounted!: R;
+  let handle!: H;
   let dispose!: Dispose;
   ownerRoot((d) => {
     dispose = d;
-    mounted = view.render(cx);
+    handle = setup(cx);
   });
-  return { root: mounted, dispose };
+  return { ...handle, dispose };
 }

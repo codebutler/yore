@@ -20,7 +20,7 @@ import {
   type ClickInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import { View, mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
+import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 
 import {
   getAllSync,
@@ -74,10 +74,10 @@ export interface TasksView {
   dispose(): void;
 }
 
-// The full retained tree. Kept as a plain builder over the ViewContext so the
-// body stays flat (no per-method reindentation); TasksAppView wraps it in a
-// View so every binding/effect/subscription auto-disposes with one root.
-function renderTasks(cx: ViewCx): { win: Window; addInput: Input } {
+// The tasks View: a setup function run once under one Solid ownership root, so
+// every binding/effect/each()-row scope and the store subscription auto-dispose
+// together via `dispose`. Returns the root window + a focusInput handle.
+function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   // ── model → signals ──
   const items = signal<Task[]>([]);
   const filter = signal<Filter>("all");
@@ -361,35 +361,20 @@ function renderTasks(cx: ViewCx): { win: Window; addInput: Input } {
   watchVfs();
   refresh();
 
-  return { win, addInput };
-}
-
-// The View: owns the retained tree from renderTasks. mountView runs render()
-// under a single Solid ownership root, so `dispose` tears down every binding,
-// effect, each()-row scope, and the store subscription in one call — no
-// hand-tracked disposer list.
-class TasksAppView extends View<Window> {
-  #focus: (() => void) | null = null;
-  focusInput(): void {
-    this.#focus?.();
-  }
-  render(cx: ViewCx): Window {
-    const { win, addInput } = renderTasks(cx);
-    this.#focus = () => {
-      if (!isMobile()) addInput.focus();
-    };
-    return win;
-  }
-}
-
-// Public contract stays { focusInput, dispose }; index.ts is unchanged.
-export function buildTasksView(chrome: WindowChrome): TasksView {
-  const view = new TasksAppView();
-  const { dispose } = mountView(chrome, view);
   return {
-    focusInput: () => view.focusInput(),
-    dispose,
+    root: win,
+    focusInput: () => {
+      if (!isMobile()) addInput.focus();
+    },
   };
+}
+
+// Public contract stays { focusInput, dispose }; index.ts is unchanged. mountView
+// runs tasksView under one ownership root, so `dispose` tears down every binding,
+// effect, each()-row scope, and the store subscription at once.
+export function buildTasksView(chrome: WindowChrome): TasksView {
+  const { focusInput, dispose } = mountView(chrome, tasksView);
+  return { focusInput, dispose };
 }
 
 function emptyText(filter: Filter, total: number): string {

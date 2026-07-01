@@ -14,7 +14,7 @@ import {
   fg,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import { View, mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 type Op = "+" | "-" | "*" | "/";
 const MAX = 12;
@@ -231,41 +231,36 @@ function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
     .whenSome(k.span, (b, span) => b.colSpan(span));
 }
 
-// Calc as a GPUI-shaped View: the Engine is an owned model (cx.new); every
-// LAYOUT key is a named action; the keyboard keymap and the buttons both
-// dispatch those actions. render(cx) runs once under the View's ownership scope
-// and wires fine-grained bindings — the display/keypad views bind to the
-// engine's signals and update in place (no re-render).
-class CalcView extends View<Window> {
-  engine!: Engine;
+// Calc as a GPUI-shaped View (a setup function, run once under the View's
+// ownership scope): the Engine is an owned model (cx.new); every LAYOUT key is a
+// named action; the keyboard keymap and the buttons both dispatch those actions.
+// The display/keypad views bind to the engine's signals and update in place (no
+// re-render). Returns the root window + the engine (the app-facing handle).
+function calcView(cx: ViewCx): { root: Window; engine: Engine } {
+  const model = cx.new(new Engine()); // GPUI cx.new — owned model
+  const eng = model.peek();
 
-  render(cx: ViewCx): Window {
-    const model = cx.new(new Engine()); // GPUI cx.new — owned model
-    const eng = (this.engine = model.peek());
-
-    // Actions + keymap: each key label is an action running the engine method;
-    // the keymap binds keyboard keys (and passes modifier chords through).
-    const keymap: Record<string, string> = {};
-    for (const k of LAYOUT) {
-      cx.action(k.label, () => k.run(eng));
-      for (const key of k.keys ?? []) keymap[key] = k.label;
-    }
-    cx.bindKeys(keymap);
-
-    return new Window(cx.chrome)
-      .title("Calc")
-      .flexCol()
-      .gap(8)
-      .p(10)
-      .w(200)
-      .boxBorder()
-      .child(displayView(eng))
-      .child(keypadView(eng, cx));
+  // Actions + keymap: each key label is an action running the engine method;
+  // the keymap binds keyboard keys (and passes modifier chords through).
+  const keymap: Record<string, string> = {};
+  for (const k of LAYOUT) {
+    cx.action(k.label, () => k.run(eng));
+    for (const key of k.keys ?? []) keymap[key] = k.label;
   }
+  cx.bindKeys(keymap);
+
+  const root = new Window(cx.chrome)
+    .title("Calc")
+    .flexCol()
+    .gap(8)
+    .p(10)
+    .w(200)
+    .boxBorder()
+    .child(displayView(eng))
+    .child(keypadView(eng, cx));
+  return { root, engine: eng };
 }
 
 export function mountCalc(chrome: WindowChrome): Engine {
-  const view = new CalcView();
-  mountView(chrome, view);
-  return view.engine;
+  return mountView(chrome, calcView).engine;
 }

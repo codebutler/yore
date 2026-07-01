@@ -169,11 +169,13 @@ function displayView(eng: Engine): Label {
     .bg(accent(0.04))
     .color(fg(0.9))
     .border(accent(0.3))
-    .rounded(2)
+    .rounded(0)
     .padX(10)
     .padY(8)
+    .minW(0)
     .align("right")
     .size(26)
+    .lineHeight(1.05)
     .font("'Bitcount Single Ink','VT323',monospace")
     .nowrap()
     .bindText(eng.display);
@@ -183,15 +185,35 @@ function keypadView(eng: Engine): Grid {
   return new Grid()
     .cols(4)
     .gap(4)
-    .children(
-      LAYOUT.map((k) =>
-        new Button(k.label)
-          .onClick(() => k.run(eng))
-          .when(k.op != null || k.label === "=", (b) => b.primary())
-          .whenSome(k.op, (b, op) => b.active(computed(() => eng.pending.get() === op)))
-          .whenSome(k.span, (b, span) => b.colSpan(span)),
-      ),
-    );
+    .children(LAYOUT.map((k) => keyView(eng, k)));
+}
+
+// One keypad button, restoring the original calculator look exactly: square
+// 18px keys with no rounding, dim-accent operators, a brighter "=", and the
+// pending operator highlighted. The shared toolkit Button defaults (rounded /
+// padding / size / primary) are overridden here per key, not changed globally
+// (Tasks and future apps keep the generic look).
+function keyView(eng: Engine, k: Key): Button {
+  return new Button(k.label)
+    .size(18)
+    .rounded(0)
+    .padX(0)
+    .padY(8)
+    .onClick(() => k.run(eng))
+    .when(k.label === "=", (b) => b.bg(accent(0.18)).weight(600))
+    .whenSome(k.op, (b, op) =>
+      b
+        .weight(600)
+        .bindStyle(
+          "background",
+          computed(() => (eng.pending.get() === op ? accent(0.28) : accent(0.07))),
+        )
+        .bindStyle(
+          "color",
+          computed(() => (eng.pending.get() === op ? fg(1) : fg(0.9))),
+        ),
+    )
+    .whenSome(k.span, (b, span) => b.colSpan(span));
 }
 
 export function mountCalc(chrome: WindowChrome): Engine {
@@ -203,7 +225,7 @@ export function mountCalc(chrome: WindowChrome): Engine {
     .flexCol()
     .gap(8)
     .p(10)
-    .w(220)
+    .w(200)
     .boxBorder()
     .child(displayView(eng))
     .child(keypadView(eng))

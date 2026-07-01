@@ -314,6 +314,16 @@ class Widget {
     );
     return this;
   }
+  /** Reactively drive one inline style property (e.g. a bespoke highlight the
+   *  shared pseudo-state classes don't cover). */
+  bindStyle(prop: string, src: ReadSignal<string>): this {
+    this.disposers.push(
+      effect(() => {
+        this.el.style.setProperty(prop, src.get());
+      }),
+    );
+    return this;
+  }
   /** Show/hide reactively (toggles `display: none`). */
   bindVisible(src: ReadSignal<boolean>): this {
     this.disposers.push(

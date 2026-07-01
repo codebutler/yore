@@ -152,63 +152,81 @@ export async function loadBase() {
   return { ...b, world, detailed: false, source: "base", edition: "base" };
 }
 
-// ---- detailed terrain overlay (optional streaming disc addon) --------------
-// An ORTHOGONAL layer (not an edition): worldwide Natural Earth 10m land/water/
-// rivers streamed from the atlas-terrain disc. Once enabled it attaches to
-// whatever edition is active as ds.waterTiled (a TiledSource the renderer draws
-// in place of the simple world.json backdrop where its tiles have loaded).
+// ---- detailed water overlays (optional streaming disc addons) --------------
+// ORTHOGONAL layers (not editions) streamed from a disc and attached to whatever
+// edition is active, drawn in place of the simple world.json backdrop where
+// their tiles have loaded. Two independent, composable overlays:
+//   • terrain (atlas-terrain) → ds.waterTiled — worldwide NE-10m land/water/rivers
+//   • hydro   (atlas-hydro)   → ds.hydroTiled — US NHD waterbodies + every creek
+// A disc's meta.tiles names its PMTiles; the decoder handles whichever layers
+// (land/water/rivers) each archive carries.
+function makeOverlay(id, storageKey, slot) {
+  const enabled = () => {
+    try {
+      return localStorage.getItem(storageKey) === "1";
+    } catch {
+      return false;
+    }
+  };
+  const setEnabled = (on) => {
+    try {
+      localStorage.setItem(storageKey, on ? "1" : "0");
+    } catch {
+      /* private mode / no storage — non-fatal */
+    }
+  };
+  const installed = () => editionInstalled(id);
+  // Open the installed disc as a streaming TiledSource (instant when already
+  // installed; ensureDisc runs the Setup wizard otherwise).
+  const open = async () => {
+    const base = await ensureDisc(id);
+    const meta = await readShard(base, "/meta.json");
+    const blob = await readBlob(`${base}${meta.tiles || "/terrain.pmtiles"}`);
+    return openTiledSource(blob);
+  };
+  return { id, slot, enabled, setEnabled, installed, open };
+}
+
+const OVERLAYS = [
+  makeOverlay("atlas-terrain", "cb.atlas.terrain", "waterTiled"),
+  makeOverlay("atlas-hydro", "cb.atlas.hydro", "hydroTiled"),
+];
+const overlayOf = (id) => OVERLAYS.find((o) => o.id === id);
+
 export const TERRAIN_ID = "atlas-terrain";
-const TERRAIN_KEY = "cb.atlas.terrain"; // remembers the opt-in across launches
+export const HYDRO_ID = "atlas-hydro";
+export const terrainEnabled = () => overlayOf(TERRAIN_ID).enabled();
+export const hydroEnabled = () => overlayOf(HYDRO_ID).enabled();
+export const terrainInstalled = () => overlayOf(TERRAIN_ID).installed();
+export const hydroInstalled = () => overlayOf(HYDRO_ID).installed();
 
-export function terrainEnabled() {
-  try {
-    return localStorage.getItem(TERRAIN_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-function setTerrainEnabled(on) {
-  try {
-    localStorage.setItem(TERRAIN_KEY, on ? "1" : "0");
-  } catch {
-    /* private mode / no storage — non-fatal */
-  }
-}
-export async function terrainInstalled() {
-  return editionInstalled(TERRAIN_ID);
-}
-
-// Open the installed terrain disc as a streaming TiledSource (instant mount when
-// already installed; ensureDisc runs the Setup wizard otherwise).
-async function openTerrainSource() {
-  const base = await ensureDisc(TERRAIN_ID);
-  const meta = await readShard(base, "/meta.json");
-  const blob = await readBlob(`${base}${meta.tiles || "/terrain.pmtiles"}`);
-  return openTiledSource(blob);
-}
-
-// Attach the terrain overlay to a dataset if the user enabled it and the disc is
-// installed — a silent no-op otherwise (never triggers an install/wizard).
-async function attachTerrain(ds) {
-  if (!terrainEnabled() || !(await terrainInstalled())) return ds;
-  try {
-    ds.waterTiled = await openTerrainSource();
-  } catch (err) {
-    console.warn("atlas: terrain overlay failed to load", err);
+// Attach every enabled+installed overlay to a dataset — silent no-op for ones
+// that aren't (never triggers an install/wizard).
+async function attachOverlays(ds) {
+  for (const o of OVERLAYS) {
+    if (!o.enabled()) continue;
+    if (!(await o.installed())) continue;
+    try {
+      ds[o.slot] = await o.open();
+    } catch (err) {
+      console.warn(`atlas: ${o.id} overlay failed to load`, err);
+    }
   }
   return ds;
 }
 
-// User-driven install+enable (Setup wizard if needed). Returns the streaming
-// source for the caller to attach to the live dataset. Rejects with CancelError.
-export async function installTerrain() {
-  const src = await openTerrainSource();
-  setTerrainEnabled(true);
-  return src;
+// User-driven install+enable (Setup wizard if needed) → { slot, src } for the
+// caller to attach to the live dataset. Rejects with CancelError on cancel.
+async function installOverlay(id) {
+  const o = overlayOf(id);
+  const src = await o.open();
+  o.setEnabled(true);
+  return { slot: o.slot, src };
 }
-export function disableTerrain() {
-  setTerrainEnabled(false);
-}
+export const installTerrain = () => installOverlay(TERRAIN_ID);
+export const installHydro = () => installOverlay(HYDRO_ID);
+export const disableTerrain = () => overlayOf(TERRAIN_ID).setEnabled(false);
+export const disableHydro = () => overlayOf(HYDRO_ID).setEnabled(false);
 
 /**
  * Load the dataset for the active edition on launch, WITHOUT triggering any
@@ -229,7 +247,7 @@ export async function loadActive() {
   } else {
     ds = await loadBase();
   }
-  return attachTerrain(ds);
+  return attachOverlays(ds);
 }
 
 /**
@@ -240,10 +258,10 @@ export async function loadActive() {
 export async function loadEdition(id) {
   if (id === "base") {
     setActiveEditionId("base");
-    return attachTerrain(await loadBase());
+    return attachOverlays(await loadBase());
   }
   const base = await ensureDisc(id);
   const ds = await loadFromDisc(base, id);
   setActiveEditionId(id); // only persisted once the install/mount succeeded
-  return attachTerrain(ds);
+  return attachOverlays(ds);
 }

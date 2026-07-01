@@ -32,6 +32,10 @@ import {
   terrainInstalled,
   installTerrain,
   disableTerrain,
+  hydroEnabled,
+  hydroInstalled,
+  installHydro,
+  disableHydro,
   CancelError,
 } from "./data-source.js";
 
@@ -145,6 +149,7 @@ export function create() {
     data = ds;
     if (ds.tiled) ds.tiled.onLoad = scheduleDraw;
     if (ds.waterTiled) ds.waterTiled.onLoad = scheduleDraw;
+    if (ds.hydroTiled) ds.hydroTiled.onLoad = scheduleDraw;
   }
 
   function draw() {
@@ -162,7 +167,10 @@ export function create() {
     // its tiles have loaded (`terr` is null until land is available, so we fall
     // back to the coarse global layer rather than flashing empty ocean).
     if (data.waterTiled) data.waterTiled.refresh(W, H, unproject);
-    const terr = data.waterTiled && data.waterTiled.land.length ? data.waterTiled : null;
+    if (data.hydroTiled) data.hydroTiled.refresh(W, H, unproject);
+    // Detailed land only comes from the terrain disc (worldwide); use it for the
+    // land fill wherever its tiles have loaded, else the coarse world.json.
+    const terrLand = data.waterTiled && data.waterTiled.land.length ? data.waterTiled : null;
 
     const land = css("--atlas-land") || "#dfe6cf";
     const water = css("--atlas-water") || "#bcd4e6";
@@ -180,7 +188,7 @@ export function create() {
     ctx.fillStyle = land;
     ctx.strokeStyle = border;
     ctx.lineWidth = 0.5;
-    if (terr) for (const f of terr.land) drawRings(f.rings, true);
+    if (terrLand) for (const f of terrLand.land) drawRings(f.rings, true);
     else if (data.world) for (const f of data.world.land) drawRings(f.rings, true);
     if (data.world) {
       ctx.lineWidth = 0.5;
@@ -201,18 +209,26 @@ export function create() {
       for (const co of data.counties) drawRings(co.rings, false);
     }
 
-    // lakes punch water back through the land — detailed terrain water where
-    // loaded, plus the coarse world + finer US lakes underneath for context.
+    // lakes/waterbodies punch water back through the land — the coarse world +
+    // finer US lakes for context, then the streamed overlays' detailed water
+    // (terrain worldwide, hydro US NHD) on top.
     ctx.fillStyle = water;
     ctx.strokeStyle = border;
     ctx.lineWidth = 0.6;
     if (data.world) for (const lk of data.world.lakes) drawRings(lk.rings, true);
     for (const lk of data.lakes) drawRings(lk.rings, true);
-    if (terr) for (const w of terr.water) drawRings(w.rings, true);
+    if (data.waterTiled) for (const w of data.waterTiled.water) drawRings(w.rings, true);
+    if (data.hydroTiled) for (const w of data.hydroTiled.water) drawRings(w.rings, true);
 
-    // rivers — detailed terrain rivers where loaded, else the coarse world set
-    const riverList =
-      terr && terr.rivers.length ? terr.rivers : data.world ? data.world.rivers : null;
+    // rivers — the US NHD hydro overlay (finest) wins where loaded, else the
+    // terrain overlay, else the coarse world set.
+    const overlayRivers =
+      data.hydroTiled && data.hydroTiled.rivers.length
+        ? data.hydroTiled.rivers
+        : data.waterTiled && data.waterTiled.rivers.length
+          ? data.waterTiled.rivers
+          : null;
+    const riverList = overlayRivers || (data.world ? data.world.rivers : null);
     if (riverList && riverList.length) {
       ctx.strokeStyle = water;
       ctx.lineJoin = "round";
@@ -638,6 +654,7 @@ export function create() {
       const installed = await installedEditionIds();
       const activeId = data?.edition || getActiveEditionId();
       const terrOn = terrainEnabled() && (await terrainInstalled());
+      const hydroOn = hydroEnabled() && (await hydroInstalled());
       const items = [
         {
           label: "Base map",
@@ -651,15 +668,16 @@ export function create() {
           action: () => selectEdition(e.id),
         })),
         { separator: true },
+        // Orthogonal overlays (not editions) — checkable, compose with any edition.
         {
-          // Orthogonal overlay (not an edition) — a checkable toggle.
-          label: terrOn
-            ? "Detailed terrain"
-            : (await terrainInstalled())
-              ? "Detailed terrain"
-              : "Detailed terrain (install…)",
+          label: (await terrainInstalled()) ? "Detailed terrain" : "Detailed terrain (install…)",
           current: terrOn,
-          action: () => toggleTerrain(),
+          action: () => toggleOverlay("terrain"),
+        },
+        {
+          label: (await hydroInstalled()) ? "US hydrography" : "US hydrography (install…)",
+          current: hydroOn,
+          action: () => toggleOverlay("hydro"),
         },
       ];
       const r = btn.getBoundingClientRect();
@@ -667,30 +685,48 @@ export function create() {
     });
   }
 
-  async function toggleTerrain() {
-    if (terrainEnabled()) {
-      disableTerrain();
-      if (data) data.waterTiled = null;
-      setMsg("Detailed terrain off.");
+  // Toggle one of the streaming water overlays (terrain / hydro) on/off.
+  const OVERLAY_UI = {
+    terrain: {
+      slot: "waterTiled",
+      label: "Detailed terrain",
+      enabled: terrainEnabled,
+      install: installTerrain,
+      disable: disableTerrain,
+    },
+    hydro: {
+      slot: "hydroTiled",
+      label: "US hydrography",
+      enabled: hydroEnabled,
+      install: installHydro,
+      disable: disableHydro,
+    },
+  };
+  async function toggleOverlay(kind) {
+    const o = OVERLAY_UI[kind];
+    if (o.enabled()) {
+      o.disable();
+      if (data) data[o.slot] = null;
+      setMsg(`${o.label} off.`);
       draw();
       return;
     }
     try {
-      setMsg("Loading detailed terrain…");
-      const src = await installTerrain(); // Setup wizard if not yet installed
+      setMsg(`Loading ${o.label.toLowerCase()}…`);
+      const { slot, src } = await o.install(); // Setup wizard if not yet installed
       if (data) {
-        data.waterTiled = src;
+        data[slot] = src;
         src.onLoad = scheduleDraw;
       }
       draw();
-      setMsg("Detailed terrain on.");
+      setMsg(`${o.label} on.`);
     } catch (err) {
       if (err instanceof CancelError) {
         setMsg("");
         return;
       }
-      console.warn("atlas: terrain load failed", err);
-      setMsg("Could not load detailed terrain.");
+      console.warn(`atlas: ${kind} load failed`, err);
+      setMsg(`Could not load ${o.label.toLowerCase()}.`);
     }
   }
 

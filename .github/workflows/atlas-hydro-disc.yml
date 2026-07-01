@@ -1,0 +1,114 @@
+# Manually-triggered build of the "Atlas US Hydrography" disc (atlas-hydro) —
+# the ultra-detailed "zoom to the creek" water overlay from USGS NHD.
+#
+# NOT in the repo — it ships as an on-demand .iso served from R2 (the app
+# installs it via ensureDisc("atlas-hydro")). This job downloads the per-state
+# NHD GeoDatabases, converts NHDWaterbody/NHDArea (polygons) + NHDFlowline (every
+# stream) with ogr2ogr, tiles them into a streaming terrain.pmtiles with
+# tippecanoe, packs the .iso, uploads it to R2, and flips the channel pointer
+# packages/atlas-hydro/latest.json (served no-cache). Channel package
+# (js/packages/channel.js) — a republish is PURE R2 writes, no commit / redeploy.
+#
+# Dispatch-only: the national NHD build is very heavy (51 states, GB-scale
+# downloads + tiling), so it never auto-runs. The committed seed
+# (test-fixtures/atlas-hydro-sample.iso) is a DC-only sample for tests/e2e.
+#
+# Required repo secrets: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
+# CLOUDFLARE_ACCOUNT_ID (rclone → R2, same as the vintage disc workflow).
+
+name: Build Atlas Hydrography disc
+
+on:
+  workflow_dispatch:
+    inputs:
+      states:
+        description: 'States (USGS names, comma-separated) or "all"'
+        default: "all"
+
+concurrency: atlas-hydro-disc
+
+jobs:
+  build:
+    runs-on: namespace-profile-default
+    permissions:
+      contents: read # publishes to R2 only — no commit-back to the repo (#297)
+    steps:
+      - uses: actions/checkout@v4.2.2
+      # wrangler/rclone + the build steps run `node`; the runner's ambient node is
+      # v20, so pin 22. See .claude/rules/ci-workflows.md.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: bun install --frozen-lockfile
+
+      # tippecanoe is NOT an apt package (source-only); GDAL/xorriso/unzip are apt.
+      - name: Install GDAL + xorriso + build tippecanoe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin xorriso unzip build-essential libsqlite3-dev zlib1g-dev git
+          git clone --depth 1 https://github.com/felt/tippecanoe.git /tmp/tippecanoe
+          make -C /tmp/tippecanoe -j"$(nproc)"
+          sudo make -C /tmp/tippecanoe install
+          tippecanoe --version
+
+      - name: Resolve channel version
+        id: params
+        run: |
+          channel_version() {
+            curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/$1/latest.json" 2>/dev/null \
+              | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).version' 2>/dev/null \
+              || echo 0
+          }
+          VERSION=$(( $(channel_version atlas-hydro) + 1 ))
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "publishing atlas-hydro v$VERSION"
+
+      - name: Build hydrography disc (per-state NHD → PMTiles → ISO)
+        run: bun scripts/atlas/build-nhd-edition.mjs --states "${{ inputs.states }}"
+
+      - name: Report digest
+        run: |
+          echo "### Atlas Hydrography disc built — v${{ steps.params.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat data/atlas/_dist/atlas-hydro.iso.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      # The national disc can exceed wrangler's 300 MiB single-file cap, so upload
+      # via rclone's S3 multipart (same tool + secrets as the vintage disc / base
+      # sync). The apt rclone is too old for R2; install the upstream build.
+      - name: Install rclone (S3 multipart → R2)
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
+
+      - name: Upload to R2 + publish channel pointer
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+          VERSION: ${{ steps.params.outputs.version }}
+        run: |
+          # Content-Type is set by the serving Worker from the path extension, so
+          # we don't set it on upload. --s3-no-check-bucket: the R2 token can't
+          # HeadBucket; larger chunks cut the part count on a big .iso.
+          rclone copyto "data/atlas/_dist/atlas-hydro.iso" \
+            "r2:pc-previews/packages/atlas-hydro/${VERSION}.iso" \
+            --s3-no-check-bucket --s3-chunk-size 100M -v
+          curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/atlas-hydro/${VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
+          node -e '
+            const fs = require("node:fs");
+            const { bytes, sha256 } = require("./data/atlas/_dist/atlas-hydro.iso.json");
+            const version = Number(process.env.VERSION);
+            const url = `https://pc-previews.eric-c6b.workers.dev/packages/atlas-hydro/${version}.iso`;
+            fs.writeFileSync("data/atlas/_dist/latest.json", JSON.stringify({ version, image: { url, bytes, sha256 } }, null, 2) + "\n");
+          '
+          rclone copyto "data/atlas/_dist/latest.json" \
+            "r2:pc-previews/packages/atlas-hydro/latest.json" \
+            --s3-no-check-bucket -v
+          curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/atlas-hydro/latest.json"

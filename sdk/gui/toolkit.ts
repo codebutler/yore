@@ -14,6 +14,12 @@
 // which the app fills from its cb-window; the toolkit never imports app chrome.
 
 import { effect, type ReadSignal } from "./reactive.ts";
+import {
+  Virtualizer,
+  elementScroll,
+  observeElementRect,
+  observeElementOffset,
+} from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
 
 export { signal, computed, effect } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
@@ -648,6 +654,77 @@ export function each<T>(items: ReadSignal<T[]>, render: (item: T) => Widget): Bo
     for (const w of current) w.dispose();
   });
   return box;
+}
+
+// A virtualized reactive list — GPUI's `uniform_list`, on @tanstack/virtual-core.
+// Only the visible index window is rendered (fixed row height), so a huge list
+// stays a few dozen DOM nodes. Returns the scroll container; `items` drives the
+// count, and scrolling re-derives the window. `scrollToIndex` jumps to a row.
+export function virtualList<T>(
+  items: ReadSignal<T[]>,
+  opts: { estimateSize: number; overscan?: number },
+  render: (item: T, index: number) => Widget,
+): Box & { scrollToIndex(i: number): void } {
+  const scroll = new Box().scrollY().relative();
+  const spacer = new Box().relative();
+  spacer.el.style.width = "100%";
+  scroll.child(spacer);
+
+  let data: T[] = [];
+  let rows: Widget[] = [];
+  let virt: Virtualizer | null = null;
+  let cleanup: Dispose | null = null;
+  const clearRows = () => {
+    for (const w of rows) w.dispose();
+    rows = [];
+  };
+  const paint = () => {
+    if (!virt) return;
+    spacer.el.style.height = `${virt.getTotalSize()}px`;
+    clearRows();
+    for (const vi of virt.getVirtualItems()) {
+      const w = render(data[vi.index], vi.index);
+      Object.assign(w.el.style, {
+        position: "absolute",
+        top: "0",
+        left: "0",
+        right: "0",
+        transform: `translateY(${vi.start}px)`,
+      });
+      spacer.el.appendChild(w.el);
+      rows.push(w);
+    }
+  };
+  const rebuild = () => {
+    cleanup?.();
+    clearRows();
+    virt = new Virtualizer({
+      count: data.length,
+      getScrollElement: () => scroll.el,
+      estimateSize: () => opts.estimateSize,
+      scrollToFn: elementScroll,
+      observeElementRect,
+      observeElementOffset,
+      overscan: opts.overscan ?? 8,
+      onChange: paint,
+    });
+    cleanup = virt._didMount();
+    virt._willUpdate();
+    paint();
+  };
+  scroll.own(
+    effect(() => {
+      data = items.get();
+      rebuild();
+    }),
+  );
+  scroll.own(() => {
+    cleanup?.();
+    clearRows();
+  });
+  return Object.assign(scroll, {
+    scrollToIndex: (i: number) => virt?.scrollToIndex(i, { align: "start" }),
+  });
 }
 
 // A reactive single-child slot: re-runs `render` (and swaps the child) whenever

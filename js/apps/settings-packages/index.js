@@ -3,7 +3,9 @@
 // owning app, and offers Install / Update / Uninstall. Install + Update run
 // the shared Setup wizard via ensureDisc(); Uninstall ejects the mounted
 // volume and moves the .iso to the Trash (the same effect as deleting it in
-// Filer — /Home/Library/Discs is a user-writable carve-out).
+// Filer — /Home/Library/Discs is a user-writable carve-out). The `linux` guest
+// image is an ordinary channel row here (registry.js `linux`), owned by the
+// Linux app — no special-casing.
 
 import { mountWindow } from "../../app-mount.js";
 import { importCss } from "../../css-import.js";
@@ -23,6 +25,15 @@ const DISCS_DIR = "/Home/Library/Discs";
 function fmtSize(bytes) {
   if (!bytes) return "";
   return bytes < 1e6 ? `${Math.round(bytes / 1e3)} KB` : `${Math.round(bytes / 1e6)} MB`;
+}
+
+// Channel versions are small ints for the in-repo discs and a 64-hex content
+// hash for the linux guest image; truncate the long hashes so the row stays
+// readable.
+function fmtVersion(v) {
+  if (v === undefined || v === null || v === "") return "";
+  const s = String(v);
+  return s.length > 16 ? `${s.slice(0, 12)}…` : s;
 }
 
 // Resolve a package's install state by stat-ing its .iso record.
@@ -104,7 +115,7 @@ export function create() {
     const list = root.querySelector("#pkg-list");
     if (!list) return;
 
-    // Resolve channel packages (omnia) to their live version/size from
+    // Resolve channel packages (omnia, linux) to their live version/size from
     // latest.json so "Update available" + the size are accurate (#297);
     // non-channel rows pass through. Offline falls back to the installed/seed.
     const pkgs = await Promise.all(
@@ -141,7 +152,12 @@ export function create() {
     meta.className = "pkg-meta";
     const statusText =
       state === "current" ? "Installed" : state === "stale" ? "Update available" : "Not installed";
-    meta.textContent = `${ownerLabel(pkg.pkgId)} · ${fmtSize(pkg.bytes)} · ${statusText}`;
+    // Surface the INSTALLED version when present (the recorded pkgVersion) so the
+    // currently-downloaded build is visible — the linux channel especially, whose
+    // version is the image content hash.
+    const installedVer =
+      state !== "missing" && rec?.pkgVersion ? ` · v${fmtVersion(rec.pkgVersion)}` : "";
+    meta.textContent = `${ownerLabel(pkg.pkgId)} · ${fmtSize(pkg.bytes)} · ${statusText}${installedVer}`;
     info.append(title, meta);
     row.appendChild(info);
 

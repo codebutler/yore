@@ -5,6 +5,9 @@
   "type": "module",
   "dependencies": {
     "sucrase": "3.35.0",
+    "pmtiles": "3.2.1",
+    "@mapbox/vector-tile": "2.0.3",
+    "pbf": "4.0.1",
     "@mlc-ai/web-llm": "0.2.83",
     "@browser-ai/web-llm": "2.1.7",
     "ai": "6.0.0",

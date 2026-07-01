@@ -123,7 +123,13 @@
           "path": "js/boot-session.js",
           "title": "boot-session",
           "blurb": "Boot session: the full-screen curtain shown during boot, plus the mobile-resolution warning and the Win2000-style log…",
-          "exports": ["mountBootCurtain", "showLogin", "showLogOffDialog", "runBootSession"]
+          "exports": [
+            "mountBootCurtain",
+            "showLogin",
+            "showLogOffDialog",
+            "runBootSession",
+            "revealDesktop"
+          ]
         },
         {
           "path": "js/bus.js",
@@ -440,6 +446,12 @@
           "title": "notify",
           "blurb": "minimal transient desktop notifications (toasts).",
           "exports": ["notify", "notifyProgress"]
+        },
+        {
+          "path": "js/open-with-dialog.js",
+          "title": "open-with-dialog",
+          "blurb": "\"Open With…\" dialog — shown when the user opens a file the system has no default handler for.",
+          "exports": ["openWithDialog"]
         },
         {
           "path": "js/path-bar.js",
@@ -2059,6 +2071,18 @@
           "title": "wayland-compositor",
           "blurb": "host-side Greenfield Wayland compositor (Phase 2, sub-step 2a).",
           "exports": ["getWaylandCompositor"]
+        },
+        {
+          "path": "js/linux/wl-resize.js",
+          "title": "wl-resize",
+          "blurb": "pure geometry for a guest-initiated (CSD) interactive resize.",
+          "exports": [
+            "RESIZE_TOP",
+            "RESIZE_BOTTOM",
+            "RESIZE_LEFT",
+            "RESIZE_RIGHT",
+            "computeResizeGeometry"
+          ]
         }
       ]
     },
@@ -2250,7 +2274,7 @@
             "installAppCore",
             "ensureDisc",
             "ensureApp",
-            "ensurePackageBytes"
+            "ensurePackageBlob"
           ]
         },
         {
@@ -2269,7 +2293,13 @@
           "path": "js/packages/verify.js",
           "title": "verify",
           "blurb": "Pure sha256 verification for downloaded package bytes.",
-          "exports": ["sha256Hex", "verifyBytes"]
+          "exports": [
+            "sha256Hex",
+            "verifyBytes",
+            "sha256HexOfBlob",
+            "sha256HexOfBlobOffThread",
+            "verifyBlob"
+          ]
         }
       ]
     },
@@ -2299,7 +2329,7 @@
           "path": "js/window-effects/genie.js",
           "title": "genie",
           "blurb": "Genie minimize/restore — the macOS \"suck into the dock\" warp.",
-          "exports": ["runGenie"]
+          "exports": ["BASE_DURATION", "runGenie"]
         }
       ]
     }

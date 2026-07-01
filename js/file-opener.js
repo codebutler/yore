@@ -13,7 +13,8 @@
 //   3. wallpaper    → setWallpaper(entry.appId)
 //   4. saver        → activateSaver(entry.appId) — full takeover
 //   5. shortcut     → URL → new tab; VFS path → stat + recurse
-//   6. file         → open via object URL (browser picks inline or DL)
+//   6. file         → creator/mime/ext handler; else content-sniff the
+//                     bytes for a real mime; else "Open With…" dialog
 //   7. creator      → APPS[entry.creator].openFile()  (overrides type)
 //   8. opens lookup → first app whose `opens` includes entry.type
 //   9. else         → console warn (no handler)
@@ -60,6 +61,25 @@ function appForExt(fileName) {
     }
   }
   return null;
+}
+
+// Content-sniff a `file` entry whose stored mime/extension didn't resolve a
+// handler. The stored mime is often missing or useless — the terminal writes
+// `application/octet-stream` for every `>` redirect — so peek at the real
+// bytes (magic.js, authoritative over extension) to recover a true mime. A
+// plain-text file then re-resolves to Text via its openMimes. Returns the
+// sniffed mime or null (unreadable / no signature).
+async function sniffEntryMime(entry) {
+  try {
+    const { readBlob } = await import("./vfs/index.js");
+    const blob = await readBlob(entry.path);
+    if (!blob) return null;
+    const head = new Uint8Array(await blob.slice(0, 4096).arrayBuffer());
+    const { sniffMagic } = await import("./magic.js");
+    return sniffMagic(head)?.mime || null;
+  } catch {
+    return null;
+  }
 }
 
 // The DEFAULT opener for a file-like entry — the same resolution
@@ -212,39 +232,30 @@ export async function openEntry(entry) {
     return;
   }
 
-  // 6. Generic file (catch-all for OS-dragged PDFs / archives /
-  // unknown). No app handles them structurally — go through vfs.readURL
-  // and hand the browser an object URL in a new tab. Audio/video have
-  // their own types (`music`/`movie`) and route through the regular
-  // creator/opens lookup below.
+  // 6. Generic file (catch-all for OS-dragged blobs, terminal-written
+  // files, unknown content). Resolve a handler from creator / mime /
+  // extension, then — if that misses — content-sniff the bytes to recover
+  // a real mime (the stored one is often `application/octet-stream`). When
+  // we know the type, open it in the right app; when we don't, ask the user
+  // with an "Open With…" dialog rather than silently downloading. Audio/
+  // video have their own types (`music`/`movie`) and route through the
+  // regular creator/opens lookup below.
   if (entry.type === "file") {
     // Disc images: mount as a removable volume at /<Volume Name> and
     // open the volume's folder. Eject lives in the icon context menu.
     if (isIsoEntry(entry)) return mountAndOpenIso(entry);
     // An app may claim catch-all `file` records via creator (set at
-    // import time — e.g. Viewer for PDFs). mime/extension is the fallback
-    // for PDFs written before that binding existed.
-    const fileApp = defaultAppFor(entry);
+    // import time — e.g. Viewer for PDFs), mime, or extension.
+    let fileApp = defaultAppFor(entry);
+    if (!fileApp) {
+      const sniffed = await sniffEntryMime(entry);
+      if (sniffed) fileApp = appForMime(sniffed);
+    }
     if (fileApp) return openViaApp(fileApp, entry);
 
-    const { readURL } = await import("./vfs/index.js");
-    const url = await readURL(entry.path).catch((err) => {
-      showOpenError(`Can’t open “${entryName(entry)}” — ${err?.message || "read failed"}.`, entry);
-      return null;
-    });
-    if (!url) return;
-    const w = window.open(url, "_blank", "noopener");
-    if (!w) {
-      // Popup blocked — fall back to a synthetic download link click.
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = entry.origName || entry.name || "file";
-      a.rel = "noopener";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    }
-    return;
+    // Nothing handles it — let the user choose (or save to disk).
+    const { openWithDialog } = await import("./open-with-dialog.js");
+    return openWithDialog(entry);
   }
 
   // 7-8. Creator first, then type-based lookup.

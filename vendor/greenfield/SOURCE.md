@@ -8,7 +8,7 @@ in cb-windows.
 
 - **Upstream:** Greenfield (https://github.com/udevbe/greenfield), extended fork.
 - **Source tree:** `~/Code/greenfield` (outside pc).
-- **Commit:** `09f2758` (codebutler/greenfield `master`). The DOM-windows-shell
+- **Commit:** `b409396` (codebutler/greenfield `master`). The DOM-windows-shell
   chain on top of `5bf2e35` ("wayland-wasm: in-browser Wayland apps on Greenfield
   (extended fork)"):
   - **#1** `fc4966f` — `pointerButton` / `forwardLocalButton` (DOM-windows click injection).
@@ -30,6 +30,15 @@ in cb-windows.
     the shell (the scene canvas is a hidden 1×1 driver) while still sending the maximized
     STATE, and `resize` returns early in DOM-windows mode (the shell owns the affordance).
     Fixes the white "double frame" (pc-side) + dead headerbar max/min buttons (#105).
+  - **#8** — **client-initiated resize** for DOM-windows shells: `resize` (an app's own
+    edge/corner handles → `xdg_toplevel.resize`) now emits `surfaceResizeRequested(cs, edges)`
+    instead of returning, so the shell follows the pointer to resize its window +
+    `configureSurfaceSize` the guest. `edges` = xdg resize-edge bitmask (top=1/bottom=2/left=4/right=8).
+  - **#9** — `configureSurfaceSize` now flushes on a **microtask** (the configure is emitted via
+    `XdgSurface.scheduleConfigure` → `queueCancellableMicrotask`, so the old synchronous flush ran
+    before the bytes existed and the guest never repainted — a resize/maximize "stretched" the
+    stale buffer). It also takes an optional `resizing` flag (carried into `configureResizing`) so a
+    shell-driven resize ends cleanly and the client's resize cursor resets (no "stuck cursor").
 - **Local patch (input):** `src/Pointer.ts` + `src/UserShellApi.ts` add
   `forwardLocalButton` / `pointerButton` — the DOM-windows-mode button-injection
   entry point (the upstream local-input API had motion+leave but no button), with

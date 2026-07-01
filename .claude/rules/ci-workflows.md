@@ -66,12 +66,26 @@ Pinned to Node 22 (have ambient-node `run:` steps):
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
 - `omnia-disc.yml` — `bunx wrangler r2 object put` + several `node -e` steps
 - `atlas-data-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
-- `atlas-vintage-disc.yml` — `bunx wrangler r2 object put` + `node -e` (per-year matrix)
+- `atlas-vintage-disc.yml` — `node -e` pointer step (per-year matrix). Uploads via
+  rclone now, NOT wrangler — the national disc is multi-GB and `wrangler r2 object
+  put` caps single files at 300 MiB; rclone's S3 multipart carries any size (same
+  R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
 
 No pin needed (no ambient-node step):
 - `deploy.yml` (JS action), `pr-preview.yml` (rclone + JS action),
   `preview-base-sync.yml` (rclone), `busybox-rebuild.yml` (no node),
   `sync-linux-engine.yml` (git/grep + `peter-evans/create-pull-request` JS action).
+
+## apt-package availability — don't assume; the runner is Ubuntu 22.04 (jammy)
+
+The `namespace-profile-default` runner is **Ubuntu 22.04 (jammy)**. Before adding
+a tool to an `apt-get install` line, confirm jammy actually ships it — a newer
+local Ubuntu having the package proves nothing. **`tippecanoe` is NOT in apt at
+all** (no official deb/PPA; Mapbox/Felt ship it source-only), so `apt-get install
+tippecanoe` fails with `E: Unable to locate package tippecanoe`. `atlas-vintage-disc.yml`
+builds it from source instead (`git clone felt/tippecanoe && make && make install`,
+deps `build-essential libsqlite3-dev zlib1g-dev`). Apt-shipped tools used elsewhere
+(`gdal-bin`, `xorriso`, `unzip`) are fine on jammy.
 
 **When you add a new workflow or a new `run: node …` / `bunx wrangler …` step,
 add the `setup-node@v4` pin and update this audit list.**

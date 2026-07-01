@@ -203,6 +203,41 @@ describe("tab completion", () => {
     CR(rl);
     expect(await p).toBe("echo");
   });
+
+  test("a directory candidate is inserted with a trailing slash, no space", async () => {
+    const complete = (line) => ({ start: 0, end: line.length, candidates: ["Documents/"] });
+    const { rl } = mk({ complete });
+    const p = rl.read();
+    type(rl, "Doc");
+    ctrl(rl, 0x09); // Tab
+    CR(rl);
+    expect(await p).toBe("Documents/");
+  });
+
+  test("an async completer resolves before the next read delivers the line", async () => {
+    const complete = (line) =>
+      Promise.resolve({ start: 0, end: line.length, candidates: ["readme.txt"] });
+    const { rl } = mk({ complete });
+    const p = rl.read();
+    type(rl, "read");
+    ctrl(rl, 0x09); // Tab — completion resolves on a microtask
+    await Promise.resolve(); // let the completer's promise settle
+    CR(rl);
+    expect(await p).toBe("readme.txt ");
+  });
+
+  test("a stale async completion is discarded when the line moved", async () => {
+    const complete = (line) =>
+      Promise.resolve({ start: 0, end: line.length, candidates: ["readme.txt"] });
+    const { rl } = mk({ complete });
+    const p = rl.read();
+    type(rl, "read");
+    ctrl(rl, 0x09); // Tab snapshots "read"
+    type(rl, "x"); // line moves to "readx" before the promise resolves
+    await Promise.resolve();
+    CR(rl);
+    expect(await p).toBe("readx");
+  });
 });
 
 describe("reverse search (^R)", () => {

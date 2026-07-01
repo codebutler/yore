@@ -14,33 +14,52 @@ export class CancelError extends Error {
   }
 }
 
+// Coalesce the streamed chunks into a Blob every ~64 MB so the pending JS-heap
+// buffer stays bounded; the Blob parts themselves are disk-backed.
+const COALESCE_BYTES = 64 * 1024 * 1024;
+
 /**
+ * Stream a download into a **Blob**, NOT a single Uint8Array. A disc package can
+ * be several GB, and a contiguous `new Uint8Array(total)` over ~2 GB throws
+ * "RangeError: Array buffer allocation failed" (it exceeds the engine's max
+ * ArrayBuffer length) — which broke installing/updating any disc > 2 GB. A Blob
+ * is disk-backed and has no such cap, and the rest of the pipeline (sha256
+ * verify, VFS store, iso mount) all work slice-by-slice off it, so the whole
+ * file is never held in memory at once.
  * @param {typeof fetch} fetchImpl
  * @param {string} url
  * @param {{ signal?: AbortSignal, onProgress?: (loaded:number, total:number)=>void }} [opts]
- * @returns {Promise<Uint8Array>}
+ * @returns {Promise<Blob>}
  */
 export async function downloadStream(fetchImpl, url, { signal, onProgress } = {}) {
   const resp = await fetchImpl(url, { signal });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const total = Number(resp.headers.get("content-length")) || 0;
   const reader = resp.body.getReader();
-  const chunks = [];
+  /** @type {Blob[]} */
+  const parts = []; // disk-backed Blob segments — cheap to hold
+  /** @type {Uint8Array[]} */
+  let pending = []; // chunks since the last coalesce
+  let pendingBytes = 0;
   let loaded = 0;
+  const flush = () => {
+    if (pending.length) {
+      parts.push(new Blob(/** @type {any} */ (pending)));
+      pending = [];
+      pendingBytes = 0;
+    }
+  };
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value);
+    pending.push(value);
+    pendingBytes += value.length;
     loaded += value.length;
+    if (pendingBytes >= COALESCE_BYTES) flush();
     onProgress?.(loaded, total);
   }
-  const out = new Uint8Array(loaded);
-  let off = 0;
-  for (const c of chunks) {
-    out.set(c, off);
-    off += c.length;
-  }
-  return out;
+  flush();
+  return new Blob(parts);
 }
 
 const DISCS_DIR = "/Home/Library/Discs";
@@ -51,16 +70,17 @@ const DISCS_DIR = "/Home/Library/Discs";
  *   mkdirp: (p:string)=>Promise<void>,
  *   write: (p:string, rec:any)=>Promise<any>,
  *   mountIso: (rec:any, opts:{base:string})=>Promise<string>,
- *   verify: (bytes:Uint8Array, sha:string)=>Promise<boolean>,
+ *   verify: (blob:Blob, sha:string)=>Promise<boolean>,
  *   ui: any,
  *   fetchImpl?: typeof fetch,
  *   unmountExisting?: (id:string)=>boolean,
  * }} InstallDeps
  */
 
-// The fetch → verify → write → mount loop for one package, with retry on
-// failure. No Welcome/Finish chrome — begin() shows Welcome only on its
-// first call (the controller's `welcomed` latch), and the caller owns the
+// The fetch → verify → write → mount sequence for one package. On failure it
+// shows the error page and cancels (no Retry). No Welcome/Finish chrome —
+// begin() shows Welcome only on its first call (the controller's `welcomed`
+// latch), and the caller owns the
 // single Finish, so this is reused for both a single install and each
 // component of a multi-package install.
 /**
@@ -72,33 +92,34 @@ const DISCS_DIR = "/Home/Library/Discs";
 async function runInstall(entry, deps, isUpdate) {
   const { mkdirp, write, mountIso, verify, ui, fetchImpl = fetch } = deps;
   const isoPath = `${DISCS_DIR}/${entry.isoName}`;
-  for (;;) {
-    const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
-    try {
-      const bytes = await downloadStream(fetchImpl, entry.url, {
-        signal,
-        onProgress: (loaded) => ui.progress(loaded),
-      });
-      if (!(await verify(bytes, entry.sha256))) throw new Error("Checksum mismatch");
-      await mkdirp(DISCS_DIR);
-      const rec = await write(isoPath, {
-        type: "file",
-        blob: new Blob([/** @type {any} */ (bytes)], { type: "application/x-iso9660-image" }),
-        mime: "application/x-iso9660-image",
-        size: bytes.length,
-        kind: "disc",
-        origName: entry.isoName,
-        icon: "px-cd",
-        pkgVersion: entry.version,
-        versioning: false,
-      });
-      return await mountIso(rec, { base: "/Discs" });
-    } catch (err) {
-      if (err && err.name === "AbortError") throw new CancelError(entry.pkgId);
-      const action = await ui.fail(String((err && err.message) || err));
-      if (action === "cancel") throw new CancelError(entry.pkgId);
-      // action === "retry": loop again.
-    }
+  const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
+  try {
+    const blob = await downloadStream(fetchImpl, entry.url, {
+      signal,
+      onProgress: (loaded) => ui.progress(loaded),
+    });
+    // verify() (and everything below) works slice-by-slice off the disk-backed
+    // Blob — the multi-GB disc is never materialized as one ArrayBuffer.
+    if (!(await verify(blob, entry.sha256))) throw new Error("Checksum mismatch");
+    await mkdirp(DISCS_DIR);
+    const rec = await write(isoPath, {
+      type: "file",
+      blob,
+      mime: "application/x-iso9660-image",
+      size: blob.size,
+      kind: "disc",
+      origName: entry.isoName,
+      icon: "px-cd",
+      pkgVersion: entry.version,
+      versioning: false,
+    });
+    return await mountIso(rec, { base: "/Discs" });
+  } catch (err) {
+    if (err && err.name === "AbortError") throw new CancelError(entry.pkgId);
+    // fail() shows the error page and resolves once the user dismisses it
+    // (Cancel) — there is no Retry, so a failure always ends the install.
+    await ui.fail(String((err && err.message) || err));
+    throw new CancelError(entry.pkgId);
   }
 }
 
@@ -123,13 +144,13 @@ export async function installCore(entry, deps) {
     if (existing.pkgVersion === entry.version) {
       return mountIso(existing, { base: "/Discs" });
     }
+    // Stale version: go straight to the update flow. begin() shows the same
+    // Welcome page as a fresh install (with update copy); Next starts the
+    // download — no separate Update/Keep confirmation screen.
     isUpdate = true;
-    const choice = await ui.confirmUpdate({ title: entry.title, totalBytes: entry.bytes });
-    if (choice === "keep") return mountIso(existing, { base: "/Discs" });
-    // User chose update: drop any stale session mount before re-downloading,
-    // since mountIso dedups by source id and would otherwise return the old blob.
+    // Drop any stale session mount before re-downloading, since mountIso dedups
+    // by source id and would otherwise return the old blob.
     await unmountExisting?.(existing.id);
-    // else: fall through and (re)download, overwriting the stale file.
   }
 
   // Mount happens inside runInstall before finish() so the Finish screen
@@ -262,7 +283,7 @@ export function ensureDisc(pkgId) {
 // installAppCore. Kept lazy so install.js stays importable headless — the
 // unit tests inject fakes and never reach this.
 async function wireDeps() {
-  const { verifyBytes } = await import("./verify.js");
+  const { verifyBlob } = await import("./verify.js");
   const vfs = await import("../vfs/index.js");
   const { mountIso, ejectBySourceId } = await import("../vfs/iso-mount.js");
   const { loadAppModule } = await import("../app-registry.js");
@@ -273,7 +294,7 @@ async function wireDeps() {
     mkdirp: await makeMkdirp(vfs),
     write: vfs.write,
     mountIso,
-    verify: verifyBytes,
+    verify: verifyBlob,
     ui: installer.installerUI(),
     unmountExisting: ejectBySourceId,
   };
@@ -319,26 +340,32 @@ export function ensureApp(appId) {
   return work.finally(() => inflightApps.delete(appId));
 }
 
-/** @type {Map<string, Promise<ArrayBuffer>>} */
-const inflightBytes = new Map();
+/** @type {Map<string, Promise<Blob>>} */
+const inflightBlob = new Map();
 
 /**
  * Like {@link ensureDisc}, but for a package an app consumes DIRECTLY rather than
  * mounting as a /Discs volume: it runs the same Setup-wizard flow (fetch → verify
  * → persist under /Home/Library/Discs, with the version/update check + offline
- * re-use), then returns the installed file's BYTES. The disc is never mounted —
- * an identity "mount" (overriding wireDeps' mountIso) hands back the persisted
- * path, which we read.
+ * re-use), then returns the installed file as a **Blob**. The disc is never
+ * mounted — an identity "mount" (overriding wireDeps' mountIso) hands back the
+ * persisted path, which we read.
+ *
+ * Returns the disk-backed Blob, NOT one contiguous ArrayBuffer: a package can be
+ * several GB, and `blob.arrayBuffer()` over ~2 GB throws "RangeError: Array
+ * buffer allocation failed" (it exceeds the engine's max ArrayBuffer length) —
+ * the same wall #396 eliminated for the mount path (#398). The caller reads
+ * slice-by-slice via `Blob.slice(...).arrayBuffer()`, mirroring how the iso-fs
+ * backend serves bytes lazily, so the whole file is never held in memory at once.
  *
  * Used by the Linux app for its base-system squashfs: the guest kernel mounts the
  * raw image off a virtio-blk device, so pc only needs the bytes, not a VFS mount.
  * Concurrent calls for the same pkgId share one in-flight promise.
  * @param {string} pkgId
- * @returns {Promise<ArrayBuffer>}
+ * @returns {Promise<Blob>}
  */
-export function ensurePackageBytes(pkgId) {
-  if (inflightBytes.has(pkgId))
-    return /** @type {Promise<ArrayBuffer>} */ (inflightBytes.get(pkgId));
+export function ensurePackageBlob(pkgId) {
+  if (inflightBlob.has(pkgId)) return /** @type {Promise<Blob>} */ (inflightBlob.get(pkgId));
   const work = (async () => {
     const { resolvePackageEntry } = await import("./channel.js");
     const vfs = await import("../vfs/index.js");
@@ -348,9 +375,8 @@ export function ensurePackageBytes(pkgId) {
     // Identity "mount": no /Discs volume — return the persisted path so
     // installCore resolves; we then read the bytes for the guest's virtio-blk.
     await installCore(entry, { ...deps, mountIso: async () => path });
-    const blob = await vfs.readBlob(path);
-    return await blob.arrayBuffer();
+    return await vfs.readBlob(path);
   })();
-  inflightBytes.set(pkgId, work);
-  return work.finally(() => inflightBytes.delete(pkgId));
+  inflightBlob.set(pkgId, work);
+  return work.finally(() => inflightBlob.delete(pkgId));
 }

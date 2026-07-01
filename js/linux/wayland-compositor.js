@@ -35,6 +35,7 @@ import {
   unmaximizeWindow,
 } from "../window-actions.js";
 import { activateWindow, workingArea } from "../window-manager/index.js";
+import { computeResizeGeometry } from "./wl-resize.js";
 
 // Module-level guard: a Greenfield session owns process-global state (the single
 // window `message` listener for web-app frames, the wasm libs). Only one
@@ -93,8 +94,15 @@ const wlDebug =
  * @property {boolean} [_csd] true when the client draws its own decorations (no pc titlebar).
  * @property {boolean} [_moving] true while an xdg_toplevel.move drag is in progress.
  * @property {{ x: number, y: number }} [_moveAnchor] pointer-to-window offset captured at move start.
- * @property {{ w: number, h: number } | null} [_lastCfg] last size sent to the guest via
- *   configureSurfaceSize (dedups idempotent repaints; cleared on restore).
+ * @property {{ w: number, h: number, resizing?: boolean } | null} [_lastCfg] last size+state
+ *   sent to the guest via configureSurfaceSize (dedups idempotent repaints; cleared on restore).
+ * @property {boolean} [_resizing] true while an xdg_toplevel.resize drag is in progress.
+ * @property {number} [_resizeEdges] xdg resize-edge bitmask for the active resize.
+ * @property {{ px: number, py: number, left: number, top: number, w: number, h: number }} [_resizeStart]
+ *   pointer + window rect captured at resize start.
+ * @property {{ w: number, h: number, resizing?: boolean } | null} [_pendingCfg] latest size+state
+ *   queued for the rAF-throttled configure during a resize.
+ * @property {number} [_cfgRaf] requestAnimationFrame handle for the throttled configure.
  */
 
 /**
@@ -298,6 +306,25 @@ async function boot() {
         record.win.style.top = ev.clientY - record._moveAnchor.y + "px";
         return;
       }
+      // Interactive resize in progress (CSD window's own edge/corner handle via
+      // xdg_toplevel.resize): drive the cb-window geometry from the pointer and tell
+      // the guest to repaint at the new size. Don't forward motion during the resize.
+      if (record._resizing && record.win) {
+        const s = record._resizeStart;
+        const g = computeResizeGeometry(
+          s,
+          record._resizeEdges,
+          ev.clientX - s.px,
+          ev.clientY - s.py,
+        );
+        const win = record.win;
+        win.style.width = g.w + "px";
+        win.style.height = g.h + "px";
+        win.style.left = g.left + "px";
+        win.style.top = g.top + "px";
+        scheduleConfigureGuestSize(record, g.w, g.h, true);
+        return;
+      }
       const p = surfaceCoords(record, ev);
       if (!p) return;
       try {
@@ -339,6 +366,20 @@ async function boot() {
     canvas.addEventListener("pointerup", (ev) => {
       const code = toButtonCode(ev.button);
       record._moving = false; // end any interactive move on release
+      if (record._resizing) {
+        // End the interactive resize and send a final, un-throttled configure at the
+        // settled size so the guest lands exactly on the released window size.
+        record._resizing = false;
+        if (record._cfgRaf) {
+          cancelAnimationFrame(record._cfgRaf);
+          record._cfgRaf = 0;
+        }
+        // Final configure with resizing=false: ends the guest's resize interaction (so its
+        // resize cursor resets) and lands it exactly on the released window size.
+        if (record.win) {
+          configureGuestSize(record, record.win.offsetWidth, record.win.offsetHeight, false);
+        }
+      }
       if (code === null) return;
       try {
         canvas.releasePointerCapture(ev.pointerId);
@@ -392,20 +433,44 @@ async function boot() {
   // crisply instead of pc CSS-scaling a stale buffer. Deduped against the last size
   // sent so an idempotent repaint (paintSurface → setBodySize → same size) doesn't
   // ping-pong.
-  function configureGuestToBody(record) {
-    if (!record?.cs || !record.canvas) return;
-    const rect = record.canvas.getBoundingClientRect();
-    const w = Math.round(rect.width);
-    const h = Math.round(rect.height);
+  // Send an explicit size to the guest (deduped against the last size sent so an
+  // idempotent repaint — paintSurface → setBodySize → same size — doesn't ping-pong).
+  // `resizing` carries the interactive-resize state: true while dragging an edge, false
+  // on the final configure. It's part of the dedup key so the resize-end configure
+  // (resizing flips true→false, often at an unchanged size) is always sent — without it
+  // the guest stays in its resize state and the resize cursor sticks.
+  function configureGuestSize(record, w, h, resizing) {
+    if (!record?.cs) return;
+    w = Math.round(w);
+    h = Math.round(h);
     if (w < 1 || h < 1) return;
     const last = record._lastCfg;
-    if (last && last.w === w && last.h === h) return;
-    record._lastCfg = { w, h };
+    if (last && last.w === w && last.h === h && last.resizing === resizing) return;
+    record._lastCfg = { w, h, resizing };
     try {
-      session.userShell.actions.configureSurfaceSize(record.cs, w, h);
+      session.userShell.actions.configureSurfaceSize(record.cs, w, h, resizing);
     } catch (e) {
       console.debug("[wayland] configureSurfaceSize failed", String(e));
     }
+  }
+
+  // rAF-throttled size config: an interactive resize fires pointermove far faster than
+  // the guest can repaint, so coalesce to one configure per frame (the latest size).
+  function scheduleConfigureGuestSize(record, w, h, resizing) {
+    record._pendingCfg = { w, h, resizing };
+    if (record._cfgRaf) return;
+    record._cfgRaf = requestAnimationFrame(() => {
+      record._cfgRaf = 0;
+      const p = record._pendingCfg;
+      record._pendingCfg = null;
+      if (p) configureGuestSize(record, p.w, p.h, p.resizing);
+    });
+  }
+
+  function configureGuestToBody(record) {
+    if (!record?.canvas) return;
+    const rect = record.canvas.getBoundingClientRect();
+    configureGuestSize(record, rect.width, rect.height);
   }
 
   function wireLifecycle(record) {
@@ -483,7 +548,10 @@ async function boot() {
     Object.assign(canvas.style, {
       position: "fixed",
       zIndex: "9000",
-      boxShadow: "0 4px 24px #0008",
+      // No box-shadow: a GTK popup (menu / combo dropdown) draws its OWN shadow inside
+      // its buffer's transparent margins, so a shell shadow here is a double shadow —
+      // and it's what lingered after the popup closed (the "leftover shadow"). Same
+      // class of bug as the CSD window white-box: don't add chrome the guest already draws.
       imageRendering: "pixelated",
       pointerEvents: "none", // input is routed through Greenfield, not the DOM
     });
@@ -650,6 +718,35 @@ async function boot() {
       minimizeWindow(record.win);
     } catch (e) {
       console.debug("[wayland] minimizeWindow failed", String(e));
+    }
+  };
+
+  // A CSD client started an interactive resize from its OWN edge/corner handle
+  // (xdg_toplevel.resize). pc owns the cb-window geometry, so capture the start rect +
+  // edges and let wireInput's pointermove follow the pointer (computeResizeGeometry) and
+  // repaint the guest via configureSurfaceSize; pointerup ends it. A maximized window
+  // ignores the resize (restore first). The pointer is already captured on the canvas
+  // from the pointerdown that started the grab, so the moves arrive here.
+  events.surfaceResizeRequested = (compositorSurface, edges) => {
+    const record = surfaces.get(keyOf(compositorSurface));
+    if (!record?.win || record.win.classList.contains("maximized")) return;
+    const win = record.win;
+    record._resizing = true;
+    record._resizeEdges = edges;
+    record._resizeStart = {
+      px: lastPointer.x,
+      py: lastPointer.y,
+      // CSD windows are borderless (no titlebar/frame/padding), so the window outer box
+      // equals the guest buffer size — resize it directly.
+      left: win.offsetLeft,
+      top: win.offsetTop,
+      w: win.offsetWidth,
+      h: win.offsetHeight,
+    };
+    try {
+      activateWindow(win);
+    } catch {
+      /* raise is best-effort */
     }
   };
 
@@ -972,13 +1069,15 @@ function paintSurface(record, content) {
     // idempotent, so a post-paint re-call converges it exactly.
     // A maximized window's size is owned by the maximize state (it fills the working
     // area), not the committed buffer — calling setBodySize here would shrink the
-    // window back to the buffer size and fight the maximize. The guest was already
-    // told to repaint at the working-area size (surfaceMaximizeRequested), so the
-    // buffer matches; just paint it.
-    if (win && typeof win.setBodySize === "function" && !win.classList.contains("maximized")) {
+    // window back to the buffer size and fight the maximize. Same during an interactive
+    // resize (record._resizing): the pointer owns the window size, and the guest was
+    // already told to repaint at it (configureSurfaceSize), so the buffer matches —
+    // just paint it. In both cases skip the reframe.
+    const shellOwnsSize = win && (win.classList.contains("maximized") || record._resizing);
+    if (win && typeof win.setBodySize === "function" && !shellOwnsSize) {
       win.setBodySize(w, h);
       requestAnimationFrame(() => {
-        if (!win.classList.contains("maximized")) win.setBodySize?.(w, h);
+        if (!win.classList.contains("maximized") && !record._resizing) win.setBodySize?.(w, h);
       });
     }
   }

@@ -163,6 +163,18 @@ export function create() {
     ctx.fillStyle = water;
     ctx.fillRect(0, 0, W, H);
 
+    // global backdrop: the simple whole-planet boundaries (world.json) — land
+    // fill + faint country borders — under the US states/roads detail. Gives
+    // real coastlines worldwide + context beyond the lower-48.
+    if (data.world) {
+      ctx.fillStyle = land;
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 0.5;
+      for (const f of data.world.land) drawRings(f.rings, true);
+      ctx.lineWidth = 0.5;
+      for (const f of data.world.countries) drawRings(f.rings, false);
+    }
+
     // states (land fill + borders)
     ctx.fillStyle = land;
     ctx.strokeStyle = border;
@@ -177,11 +189,31 @@ export function create() {
       for (const co of data.counties) drawRings(co.rings, false);
     }
 
-    // lakes punch water back through the land
+    // lakes punch water back through the land (world backdrop lakes first, then
+    // the finer US lakes on top)
     ctx.fillStyle = water;
     ctx.strokeStyle = border;
     ctx.lineWidth = 0.6;
+    if (data.world) for (const lk of data.world.lakes) drawRings(lk.rings, true);
     for (const lk of data.lakes) drawRings(lk.rings, true);
+
+    // rivers (world backdrop) — thin water-colored lines
+    if (data.world && data.world.rivers.length) {
+      ctx.strokeStyle = water;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.lineWidth = Math.max(0.6, Math.min(2, view.scale / 200));
+      ctx.beginPath();
+      for (const r of data.world.rivers) {
+        const pts = r.pts;
+        for (let i = 0; i < pts.length; i++) {
+          const [sx, sy] = project(pts[i][0], pts[i][1]);
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+      }
+      ctx.stroke();
+    }
 
     // highways — tiled editions carry a CFCC class per road (P primary / S
     // secondary / A arterial / L local / O other); draw the hierarchy minor-first

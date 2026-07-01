@@ -76,21 +76,78 @@ function escapeHtml(t) {
     .replace(/"/g, "&quot;");
 }
 
-// Reduce caption wikitext to plain text: links → their label, drop bold/italic
-// markers, and strip any residual markup characters.
+// Templates that contribute NOTHING to a caption (soft hyphen, spacers). Every
+// other template in a caption ({{sc|Fig.}}, {{small-caps|x}}, {{asc|B.C.}},
+// {{Fs|92%|caption}}) renders as its LAST argument — the visible text.
+const DROP_TEMPLATES = /^(shy|--|spaces?|nbsp|clear|break|-)$/i;
+
+// Reduce caption wikitext to plain display text via the tokenizer (no regex
+// parsing): wikilinks → their label, formatting templates → their text, bold/
+// italic markers dropped. Used for both [[File:]] captions and template cap=.
+function renderCaptionNodes(nodes) {
+  let s = "";
+  for (const n of nodes) {
+    if (n.type === "text" || n.type === "nowiki") {
+      s += n.value;
+    } else if (n.type === "link") {
+      if (isFileTarget(n.target)) continue; // a nested image in a caption: skip
+      s += n.args.length ? n.args[n.args.length - 1] : n.target;
+    } else if (n.type === "template") {
+      const name = n.name.toLowerCase();
+      if (DROP_TEMPLATES.test(name)) continue;
+      // The visible text of a formatting template is its last argument.
+      if (n.args.length) s += renderCaptionNodes(tokenize(n.args[n.args.length - 1]));
+    }
+    // table / gallery / comment / ref contribute nothing to a caption
+  }
+  return s;
+}
+
 function captionText(raw) {
-  let s = raw;
-  s = s.replace(/\[\[[^\]|]*\|([^\]]+)\]\]/g, "$1");
-  s = s.replace(/\[\[([^\]]+)\]\]/g, "$1");
-  s = s.replace(/'''([^']+)'''/g, "$1");
-  s = s.replace(/''([^']+)''/g, "$1");
-  s = s.replace(/<\/?[a-z][^>]*>/gi, "");
-  s = s.replace(/[{}[\]]/g, "");
-  return s.replace(/\s+/g, " ").trim();
+  return renderCaptionNodes(tokenize(raw))
+    .replace(/'''?/g, "")
+    .replace(/<\/?[a-z][^>]*>/gi, "")
+    .replace(/[{}[\]]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function isFileTarget(target) {
   return /^\s*(file|image)\s*:/i.test(target);
+}
+
+// A template parameter whose value is a filename references a plate — e.g.
+// {{Img float|file=…}}, {{multiple image|image1=…|image2=…}}. Key on the
+// parameter NAME (so a link=/alt= value is never mistaken for the image) plus
+// an image file extension on the value.
+const IMAGE_PARAM = /^(file|image|img|photo|picture)\d*$/i;
+const IMG_EXT = /\.(jpe?g|png|gif|svg|tiff?|webp|bmp)$/i;
+
+// Parse a template's already-top-level-split args into an ordered Map of named
+// parameters (key=value; the first "=" separates, so values may contain "=").
+// Positional args (no "=") are skipped — image templates name their file param.
+function parseParams(args) {
+  const params = new Map();
+  for (const arg of args) {
+    const eq = arg.indexOf("=");
+    if (eq === -1) continue;
+    const key = arg.slice(0, eq).trim().toLowerCase();
+    if (key && !params.has(key)) params.set(key, arg.slice(eq + 1));
+  }
+  return params;
+}
+
+// Caption for an image param: prefer a same-indexed cap/caption (image1 →
+// caption1), then a bare cap/caption/alt/title.
+function captionForImageKey(params, key) {
+  const idx = key.match(/\d+$/)?.[0] ?? "";
+  for (const base of ["caption", "cap", "alt", "title"]) {
+    if (idx && params.has(base + idx)) return params.get(base + idx);
+  }
+  for (const base of ["cap", "caption", "alt", "title"]) {
+    if (params.has(base)) return params.get(base);
+  }
+  return "";
 }
 
 // Build <figure> markup for a canonical file + caption, and record the ref.
@@ -121,18 +178,35 @@ function figureFromGallery(entry, collect) {
   return figureMarkup(canonicalFile(entry.file), captionText(entry.caption), collect);
 }
 
-// Emit figure markup for EVERY plate found anywhere inside a container's raw
-// inner wikitext (template body or table body), recursing through further
-// nesting. Drops all non-image content — the container is chrome we discard
-// once its figures are lifted out. Returns "" (and collects nothing) when the
-// container holds no plate, so the caller can keep it for downstream handling.
-function figuresFromRaw(raw, collect) {
+// Emit figure markup for every plate reachable from a template — both its
+// image PARAMETERS ({{Img float|file=…}}, {{multiple image|image1=…}}) and any
+// [[File:…]] / nested template / gallery in its body. Recurses through nesting.
+function templateFigures(node, collect) {
   let out = "";
-  for (const n of tokenize(raw)) {
+  const params = parseParams(node.args);
+  for (const [key, value] of params) {
+    const v = value.trim();
+    if (IMAGE_PARAM.test(key) && IMG_EXT.test(v)) {
+      out += figureMarkup(canonicalFile(v), captionText(captionForImageKey(params, key)), collect);
+    }
+  }
+  out += figuresFromNodes(tokenize(node.raw), collect);
+  return out;
+}
+
+// Emit figure markup for every plate found in a node list, recursing into
+// templates (param + body), tables, and galleries. Drops all non-image content
+// — the container is chrome we discard once its figures are lifted out. Returns
+// "" when nothing is found, so a caller can keep the container for downstream.
+function figuresFromNodes(nodes, collect) {
+  let out = "";
+  for (const n of nodes) {
     if (n.type === "link") {
       if (isFileTarget(n.target)) out += figureFromLink(n, collect);
-    } else if (n.type === "template" || n.type === "table") {
-      out += figuresFromRaw(n.raw, collect);
+    } else if (n.type === "template") {
+      out += templateFigures(n, collect);
+    } else if (n.type === "table") {
+      out += figuresFromNodes(tokenize(n.raw), collect);
     } else if (n.type === "gallery") {
       for (const e of n.entries) out += figureFromGallery(e, collect);
     }
@@ -168,14 +242,15 @@ export function extractFigures(wikitext, collect) {
         out += isFileTarget(n.target) ? figureFromLink(n, collect) : `[[${n.raw}]]`;
         break;
       case "template": {
-        // Lift any plate(s) inside the template out; if it holds none, keep the
-        // template verbatim for the downstream template stripper.
-        const figs = figuresFromRaw(n.raw, collect);
+        // Lift any plate(s) inside the template out — image params AND nested
+        // File links; if it holds none, keep the template verbatim for the
+        // downstream template stripper.
+        const figs = templateFigures(n, collect);
         out += figs || `{{${n.raw}}}`;
         break;
       }
       case "table": {
-        const figs = figuresFromRaw(n.raw, collect);
+        const figs = figuresFromNodes(tokenize(n.raw), collect);
         out += figs || `{|${n.raw}|}`;
         break;
       }

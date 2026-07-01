@@ -97,6 +97,31 @@ test("a plate-less template is preserved verbatim for the downstream stripper", 
   expect(html).toBe("text {{clear}} more {{sc|Small caps}}");
 });
 
+test("a param-based image template ({{Img float|file=…}}) is extracted (real Steam Engine fixture)", () => {
+  const refs = [];
+  const src =
+    "{{Img float\n | file     = EB1911 Steam Engine - Fig. 1.jpg\n" +
+    " | cap      = {{sc|Fig.}} 1.—Hero’s Apparatus, 130 {{asc|B.C.}}\n | width = 200px\n}}";
+  const html = extractFigures(src, (r) => refs.push(r));
+  expect(refs).toEqual([
+    { file: "EB1911_Steam_Engine_-_Fig._1.jpg", name: "EB1911_Steam_Engine_-_Fig._1.jpg" },
+  ]);
+  // caption templates ({{sc}}, {{asc}}) reduce to their visible text
+  expect(html).toContain("<figcaption>Fig. 1.—Hero’s Apparatus, 130 B.C.</figcaption>");
+});
+
+test("{{multiple image}} with image1/image2 params yields both, with matched captions", () => {
+  const refs = [];
+  const src =
+    "{{multiple image|image1=A.png|caption1=First|image2=B.jpg|caption2=Second|link=ignored.png}}";
+  const html = extractFigures(src, (r) => refs.push(r));
+  expect(refs.map((r) => r.name)).toEqual(["A.png", "B.jpg"]);
+  expect(html).toContain("<figcaption>First</figcaption>");
+  expect(html).toContain("<figcaption>Second</figcaption>");
+  // a link= param that happens to look like a file is NOT treated as an image
+  expect(html).not.toContain("ignored");
+});
+
 test("a File ref commented out is NOT extracted", () => {
   const refs = [];
   const html = extractFigures("keep <!-- [[File:Hidden.png|x]] --> me", (r) => refs.push(r));

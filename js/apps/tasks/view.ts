@@ -45,6 +45,11 @@ interface Task {
   completedAt?: number;
 }
 type Filter = "all" | "active" | "done";
+const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "active", label: "Active" },
+  { id: "done", label: "Completed" },
+];
 
 // A widget that can report where to anchor a popup — the toolkit's `.anchor()`.
 interface Anchored {
@@ -124,10 +129,10 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
       { label: "Tomorrow", action: () => setDue(id, toDateStr(addDays(today, 1))) },
       { label: "Next Week", action: () => setDue(id, toDateStr(addDays(today, 7))) },
       { label: "Pick a Date…", action: () => void pickDate(id) },
+      ...(t.due
+        ? [{ separator: true }, { label: "Clear Due Date", action: () => setDue(id, null) }]
+        : []),
     ];
-    if (t.due) {
-      menu.push({ separator: true }, { label: "Clear Due Date", action: () => setDue(id, null) });
-    }
     openMenu({ ...anchor.anchor(), items: menu });
   }
   async function pickDate(id: string): Promise<void> {
@@ -167,16 +172,16 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
     .justify("center")
     .borderBottom(accent(0.25))
     .children(
-      (["all", "active", "done"] as Filter[]).map((f) =>
+      FILTERS.map(({ id, label }) =>
         new Button()
-          .text(f === "all" ? "All" : f === "active" ? "Active" : "Completed")
+          .text(label)
           .bg("transparent")
           .border("transparent")
           .rounded(0)
           .padX(14)
           .padY(5)
-          .active(computed(() => filter.get() === f))
-          .onClick(() => filter.set(f)),
+          .active(computed(() => filter.get() === id))
+          .onClick(() => filter.set(id)),
       ),
     );
 
@@ -237,96 +242,96 @@ export function buildTasksView(chrome: WindowChrome): TasksView {
     .child(listWrap)
     .child(status);
 
+  // A row is one expression: toggle · (editor when editing, else label) · due · delete.
   function renderRow(t: Task): Box {
-    const row = new Box().row().flexRow().gap(8).padY(5).padX(8).borderBottom(accent(0.12));
-
-    row.child(
-      new Button()
-        .bg("transparent")
-        .border("transparent")
-        .p(0)
-        .size(18)
-        .w(22)
-        .h(22)
-        .color(t.done ? accent() : fg(0.7))
-        .attr("role", "checkbox")
-        .attr("aria-checked", String(!!t.done))
-        .tooltip(t.done ? "Mark as not done" : "Mark as done")
-        .child(new Icon(t.done ? "checkbox-on" : "checkbox"))
-        .onClick(() => setDone(t.id, !t.done).catch(log("toggle"))),
-    );
-
-    if (editing.get() === t.id) {
-      const edit = new Input()
-        .h(24)
-        .value(t.text)
-        .maxLen(500)
-        .attr("aria-label", "Edit task")
-        .onEnter(() => commitEdit(t.id, edit.getValue()))
-        .onEscape(() => editing.set(null))
-        .onBlur(() => commitEdit(t.id, edit.getValue()))
-        .autofocus();
-      row.child(edit);
-    } else {
-      const label = new Label()
-        .grow()
-        .minW(0)
-        .size(16)
-        .lineHeight(1.3)
-        .wrapAnywhere()
-        .cursor("text")
-        .text(t.text)
-        .tooltip("Double-click to edit")
-        .on("dblclick", () => editing.set(t.id));
-      if (t.done) label.strike().color(fg(0.45));
-      row.child(label);
-    }
-
-    row.child(renderDue(t));
-
-    row.child(
-      new Button()
-        .reveal()
-        .bg("transparent")
-        .border("transparent")
-        .padX(4)
-        .size(16)
-        .color(fg(0.5))
-        .attr("aria-label", "Delete task")
-        .tooltip("Delete task")
-        .child(new Icon("trash"))
-        .onClick(() => deleteTask(t.id).catch(log("delete"))),
-    );
-    return row;
+    return new Box()
+      .row()
+      .flexRow()
+      .gap(8)
+      .padY(5)
+      .padX(8)
+      .borderBottom(accent(0.12))
+      .child(toggleView(t))
+      .child(editing.get() === t.id ? editorView(t) : labelView(t))
+      .child(dueView(t))
+      .child(deleteView(t));
   }
 
-  function renderDue(t: Task): Button {
-    const today = toDateStr(now());
-    const btn = new Button()
+  function toggleView(t: Task): Button {
+    return new Button()
       .bg("transparent")
+      .border("transparent")
+      .p(0)
+      .size(18)
+      .w(22)
+      .h(22)
+      .color(t.done ? accent() : fg(0.7))
+      .attr("role", "checkbox")
+      .attr("aria-checked", String(!!t.done))
+      .tooltip(t.done ? "Mark as not done" : "Mark as done")
+      .child(new Icon(t.done ? "checkbox-on" : "checkbox"))
+      .onClick(() => setDone(t.id, !t.done).catch(log("toggle")));
+  }
+
+  function labelView(t: Task): Label {
+    return new Label()
+      .grow()
+      .minW(0)
+      .size(16)
+      .lineHeight(1.3)
+      .wrapAnywhere()
+      .cursor("text")
+      .text(t.text)
+      .tooltip("Double-click to edit")
+      .when(!!t.done, (l) => l.strike().color(fg(0.45)))
+      .on("dblclick", () => editing.set(t.id));
+  }
+
+  function editorView(t: Task): Input {
+    // Self-reference: the commit handlers read the input's own live value.
+    const edit: Input = new Input()
+      .h(24)
+      .value(t.text)
+      .maxLen(500)
+      .attr("aria-label", "Edit task")
+      .onEnter(() => commitEdit(t.id, edit.getValue()))
+      .onEscape(() => editing.set(null))
+      .onBlur(() => commitEdit(t.id, edit.getValue()))
+      .autofocus();
+    return edit;
+  }
+
+  function deleteView(t: Task): Button {
+    return new Button()
+      .reveal()
+      .bg("transparent")
+      .border("transparent")
+      .padX(4)
+      .size(16)
+      .color(fg(0.5))
+      .attr("aria-label", "Delete task")
+      .tooltip("Delete task")
+      .child(new Icon("trash"))
+      .onClick(() => deleteTask(t.id).catch(log("delete")));
+  }
+
+  function dueView(t: Task): Button {
+    const today = toDateStr(now());
+    const [bgC, fgC] = t.due ? dueColors(dueClass(t.due, today)) : ["transparent", fg(0.7)];
+    // Self-reference: the click anchors its own popup menu (btn.anchor()).
+    const btn: Button = new Button()
       .border("transparent")
       .rounded(3)
       .padX(6)
       .padY(2)
-      .size(14);
-    if (t.due) {
-      const cls = dueClass(t.due, today);
-      const [bgC, fgC] =
-        cls === "is-overdue"
-          ? [warn(0.16), warn()]
-          : cls === "is-today"
-            ? [accent(0.18), accent()]
-            : [accent(0.12), fg(0.9)];
-      btn
-        .bg(bgC)
-        .color(fgC)
-        .nowrap()
-        .text(formatDue(t.due, today))
-        .tooltip(`Due ${t.due} — click to change`);
-    } else {
-      btn.reveal().size(16).color(fg(0.7)).tooltip("Set due date").child(new Icon("clock"));
-    }
-    btn.onClick(() => openDueMenu(t.id, btn));
+      .size(14)
+      .bg(bgC)
+      .color(fgC)
+      .whenSome(t.due, (b, due) =>
+        b.nowrap().text(formatDue(due, today)).tooltip(`Due ${due} — click to change`),
+      )
+      .when(!t.due, (b) => b.reveal().size(16).tooltip("Set due date").child(new Icon("clock")))
+      .onClick(() => openDueMenu(t.id, btn));
     return btn;
   }
 
@@ -358,4 +363,10 @@ function emptyText(filter: Filter, total: number): string {
 function countText(remaining: number, total: number): string {
   if (remaining === 0) return total === 0 ? "No tasks" : "All done";
   return `${remaining} ${remaining === 1 ? "item" : "items"} left`;
+}
+// Due-chip [background, foreground] by relative-date class.
+function dueColors(cls: string): [string, string] {
+  if (cls === "is-overdue") return [warn(0.16), warn()];
+  if (cls === "is-today") return [accent(0.18), accent()];
+  return [accent(0.12), fg(0.9)];
 }

@@ -27,6 +27,7 @@ export const manifest = {
   packages: [
     { id: "atlas-data", optional: true },
     { id: "atlas-terrain", optional: true },
+    { id: "atlas-hydro", optional: true },
     { id: "atlas-1992", optional: true },
     { id: "atlas-2000", optional: true },
     { id: "atlas-2006", optional: true },

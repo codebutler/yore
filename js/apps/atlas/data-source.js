@@ -127,7 +127,11 @@ async function loadTiledDisc(base, meta, editionId) {
 }
 
 // The vendored base map. Immutable once loaded, so caching the fetch is safe.
+// world.json is the simple global boundaries layer (land/borders/lakes/rivers,
+// whole planet, ~255KB); us.json is the US states/roads/cities detail. Both are
+// bundled, always loaded, and merged into one dataset the renderer draws.
 let basePromise = null;
+let worldPromise = null;
 export async function loadBase() {
   if (!basePromise) {
     basePromise = fetch(new URL("./us.json", import.meta.url))
@@ -137,8 +141,15 @@ export async function loadBase() {
         throw err;
       });
   }
-  const b = await basePromise;
-  return { ...b, detailed: false, source: "base", edition: "base" };
+  if (!worldPromise) {
+    // The global backdrop is nice-to-have — if it fails to load the US base map
+    // still renders, so swallow the error rather than failing the whole app.
+    worldPromise = fetch(new URL("./world.json", import.meta.url))
+      .then((r) => r.json())
+      .catch(() => null);
+  }
+  const [b, world] = await Promise.all([basePromise, worldPromise]);
+  return { ...b, world, detailed: false, source: "base", edition: "base" };
 }
 
 /**

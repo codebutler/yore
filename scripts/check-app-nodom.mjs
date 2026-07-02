@@ -26,4 +26,4 @@ if (appErrors.length) {
   );
   process.exit(1);
 }
-console.log("✓ no-DOM gate: toolkit apps (calc, tasks) are DOM-free.");
+console.log("✓ no-DOM gate: toolkit apps (tsconfig.nodom.json files) are DOM-free.");

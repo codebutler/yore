@@ -10,8 +10,13 @@ import { mountWindow } from "./app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "./window-actions.js";
 import { appWindows } from "./app-registry.js";
 import { frontmostWindow } from "./window-manager/index.js";
+import { activateWindow } from "./windows.js";
+import { isTextInput } from "./keyboard.js";
 import { tooltip } from "./tooltip.js";
 import { setTooltipProvider, type WindowChrome } from "../sdk/gui/toolkit.ts";
+// Register the OS chrome custom elements toolkit widgets wrap (Sidebar →
+// cb-sidebar): the toolkit constructs the tags but can't import js/.
+import "./components/cb-sidebar.js";
 
 // Route the toolkit's `Widget.tooltip(text)` through pc's tooltip manager once.
 setTooltipProvider((el, text) => void tooltip(el, text));
@@ -42,6 +47,9 @@ export interface ToolkitWindowOpts {
 // Per-app lifecycle hooks, each receiving the per-window value `build` returned.
 export interface ToolkitAppHooks<T> {
   onShow?: (value: T) => void | Promise<void>;
+  /** Runs when the app's windows hide (minimize-style hide, not close) — for
+   *  memory strategies like parking a huge grid while invisible. */
+  onHide?: (value: T) => void;
   onQuit?: (value: T) => void;
 }
 
@@ -53,8 +61,16 @@ export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
     setTitle: (title) => win.setTitle(title),
     onKey: (handler) =>
       win.setKeyHandler((e) =>
-        handler({ key: e.key, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey }),
+        handler({
+          key: e.key,
+          ctrl: e.ctrlKey,
+          meta: e.metaKey,
+          alt: e.altKey,
+          shift: e.shiftKey,
+          inText: isTextInput(e),
+        }),
       ),
+    activate: () => activateWindow(win as unknown as Element),
   };
 }
 
@@ -94,7 +110,11 @@ export function toolkitApp<T>(
     if (value !== undefined) await hooks.onShow?.(value);
   }
   function hide() {
-    for (const w of appWindows(opts.app)) hideWindowGroup(w);
+    for (const w of appWindows(opts.app)) {
+      const value = instances.get(w);
+      if (value !== undefined) hooks.onHide?.(value);
+      hideWindowGroup(w);
+    }
   }
   function isVisible() {
     return appWindows(opts.app).some((w) => !w.classList.contains("minimized"));

@@ -1,5 +1,5 @@
 {
-  "//": "No-DOM gate for toolkit apps — run via scripts/check-app-nodom.mjs (it asserts zero errors under js/apps/). Standalone (not extends) so `files` is the exact compilation root, never the parent's broad include. lib omits 'dom': console/setTimeout exist (webworker) but document/HTMLElement/Element do not, so any DOM use in app source is a compile error. The toolkit + gui-app bridge (the DOM boundary) are pulled in by imports and error as expected — those are ignored by the gate; only js/apps/** diagnostics count.",
+  "//": "No-DOM gate for toolkit apps \u2014 run via scripts/check-app-nodom.mjs (it asserts zero errors under js/apps/). Standalone (not extends) so `files` is the exact compilation root, never the parent's broad include. lib omits 'dom': console/setTimeout exist (webworker) but document/HTMLElement/Element do not, so any DOM use in app source is a compile error. The toolkit + gui-app bridge (the DOM boundary) are pulled in by imports and error as expected \u2014 those are ignored by the gate; only js/apps/** diagnostics count.",
   "compilerOptions": {
     "lib": ["es2022", "webworker"],
     "types": [],
@@ -18,6 +18,8 @@
     "js/apps/tasks/index.ts",
     "js/apps/calc/calc.ts",
     "js/apps/calc/index.ts",
-    "js/apps/calc/scripting.ts"
+    "js/apps/calc/scripting.ts",
+    "js/apps/glyphs/view.ts",
+    "js/apps/glyphs/index.ts"
   ]
 }

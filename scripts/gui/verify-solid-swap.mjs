@@ -4,7 +4,9 @@
 import { chromium } from "playwright";
 
 const PORT = process.env.PORT || "8111";
-const URL = `http://localhost:${PORT}/index.html?user=Tester`;
+// Fresh identity per run — a reused user accumulates persisted tasks across
+// runs, which eventually slows the add path past the fixed waits (flake).
+const URL = `http://localhost:${PORT}/index.html?user=V${Date.now().toString(36)}`;
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage();
@@ -76,7 +78,16 @@ async function addTask(text) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   }, text);
-  await page.waitForTimeout(60);
+  // The add persists through the async VFS (IndexedDB) before the row renders —
+  // wait for the row, don't sleep a fixed interval (the write can take >100ms
+  // when other windows share the IDB connection).
+  await page
+    .waitForFunction(
+      (t) => document.querySelector('cb-window[app="tasks"]').$root.textContent.includes(t),
+      text,
+      { timeout: 3000 },
+    )
+    .catch(() => {});
 }
 await addTask("Alpha task");
 await addTask("Beta task");

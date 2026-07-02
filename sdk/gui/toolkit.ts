@@ -56,6 +56,11 @@ export interface KeyInfo {
   readonly ctrl: boolean;
   readonly meta: boolean;
   readonly alt: boolean;
+  readonly shift: boolean;
+  /** True when a text-entry control has focus — so list/grid keyboard nav can
+   *  step aside while the user is typing (the host computes this; apps can't
+   *  read the DOM's activeElement). */
+  readonly inText: boolean;
 }
 
 // What a click handler receives — GPUI's ClickEvent analog. Carries the pointer
@@ -77,6 +82,9 @@ export interface WindowChrome {
   readonly root: HTMLElement;
   setTitle(title: string): void;
   onKey(handler: (e: KeyInfo) => boolean | void): void;
+  /** Bring the window to front (the host's activateWindow) — call from
+   *  interactions that should also claim focus, e.g. clicking app content. */
+  activate(): void;
 }
 
 // No stylesheet. Pseudo-states (hover / press / focus / selected) are style
@@ -280,6 +288,10 @@ export class Widget {
   grow(n = 1): this {
     return this.set("flex", `${n} 1 0`);
   }
+  /** Opt out of flex sizing — keep the widget's own width/height in a flex row. */
+  flexNone(): this {
+    return this.set("flex", "none");
+  }
   h(px: number): this {
     return this.set("height", `${px}px`);
   }
@@ -335,6 +347,60 @@ export class Widget {
   }
   outlineOffset(px: number): this {
     return this.set("outline-offset", `${px}px`);
+  }
+  /** Monochrome-icon rendering: paint the element currentColor through an SVG
+   *  mask (theme-aware glyphs). Pass null to drop the mask reference so the
+   *  browser can evict the decoded bitmap (lazy dehydration). */
+  mask(url: string | null): this {
+    this.set("background-color", url ? "currentColor" : "transparent");
+    this.set("-webkit-mask", url ? `url(${encodeURI(url)}) center/contain no-repeat` : "none");
+    return this.set("mask", url ? `url(${encodeURI(url)}) center/contain no-repeat` : "none");
+  }
+  aspectRatio(n: number): this {
+    return this.set("aspect-ratio", `${n}`);
+  }
+  /** Layout/style containment — stops outer reflows from walking a huge
+   *  subtree (a 2000-tile grid would otherwise join every page layout pass). */
+  containLayout(): this {
+    return this.set("contain", "layout style");
+  }
+  /** Skip layout/paint for the element while off-screen, reserving w×h so the
+   *  scrollbar stays accurate (content-visibility + contain-intrinsic-size). */
+  contentVisibility(w: number, h: number): this {
+    this.set("content-visibility", "auto");
+    return this.set("contain-intrinsic-size", `${w}px ${h}px`);
+  }
+  /** Grid with as many fixed-width tracks per row as fit (auto-fill). */
+  colsAutoFill(px: number): this {
+    this.set("display", "grid");
+    return this.set("grid-template-columns", `repeat(auto-fill, ${px}px)`);
+  }
+  alignContent(v: "start" | "center" | "end"): this {
+    return this.set("align-content", v);
+  }
+  /** Scroll container on both axes (overflow: auto). */
+  scroll(): this {
+    this.set("overflow", "auto");
+    return this.set("min-height", "0");
+  }
+  tabularNums(): this {
+    return this.set("font-variant-numeric", "tabular-nums");
+  }
+  pixelated(): this {
+    return this.set("image-rendering", "pixelated");
+  }
+  /** Scroll the nearest scrollable ancestor just enough to show this widget. */
+  scrollIntoView(): this {
+    this.el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return this;
+  }
+  /** Live grid column count — reads the RESOLVED tracks, so it stays correct
+   *  through window resizes/zoom (keyboard nav's ArrowUp/Down stride). 1 when
+   *  the widget isn't a grid. */
+  trackCount(): number {
+    const cols = getComputedStyle(this.el).gridTemplateColumns;
+    if (!cols || cols === "none") return 1;
+    return Math.max(1, cols.split(" ").filter(Boolean).length);
   }
 
   // ── events (auto-disposed) ──
@@ -538,6 +604,39 @@ export class Grid extends Widget {
   }
 }
 
+// An external hyperlink (new tab, noopener). Inherits the surrounding text
+// color by default so a link inside running text (a statusbar line) doesn't
+// jump out in accent — pass `accented: true` for the browser-y look.
+export class Link extends Widget {
+  constructor(href: string, text: string, opts: { accented?: boolean } = {}) {
+    super("a");
+    const a = this.el as HTMLAnchorElement;
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = text;
+    if (!opts.accented) this.color("inherit");
+  }
+}
+
+// An image. `src(null)` detaches the resource (removeAttribute — the
+// conventional way to let the browser evict the decoded bitmap) for lazy
+// grids; contain + pixelated by default (chunky pixel art scales crisply).
+export class Img extends Widget {
+  constructor() {
+    super("img");
+    (this.el as HTMLImageElement).alt = "";
+    (this.el as HTMLImageElement).loading = "lazy";
+    this.fill().pixelated();
+    this.set("object-fit", "contain");
+  }
+  src(url: string | null): this {
+    if (url == null) this.el.removeAttribute("src");
+    else (this.el as HTMLImageElement).src = url;
+    return this;
+  }
+}
+
 export class Button extends Widget {
   constructor(label?: string) {
     super("button");
@@ -611,6 +710,43 @@ export class Segmented<T> extends Box {
             .onClick(() => current.set(value)),
         ),
       );
+  }
+}
+
+// A left-rail category nav, wrapping the OS's self-contained <cb-sidebar>
+// chrome (sections with headers, items with optional count badges) and
+// adapting its event contract to a Signal: clicking an item sets the signal;
+// setting the signal programmatically updates the active row silently.
+// The host (gui-app) registers the cb-sidebar custom elements.
+export interface SidebarGroup {
+  readonly header?: string;
+  readonly items: ReadonlyArray<{ id: string; label: string; count?: number }>;
+}
+export class Sidebar extends Widget {
+  constructor(groups: ReadonlyArray<SidebarGroup>, current: Signal<string>) {
+    super("cb-sidebar");
+    for (const group of groups) {
+      const section = new Widget("cb-sidebar-section");
+      if (group.header) section.attr("header", group.header);
+      for (const item of group.items) {
+        const it = new Widget("cb-sidebar-item").attr("value", item.id);
+        it.child(new Label().text(item.label));
+        if (item.count != null) {
+          it.child(new Label().text(String(item.count)).opacity(0.55).tabularNums().size(11));
+        }
+        section.child(it);
+      }
+      this.child(section);
+    }
+    this.on("sidebar-change", (e) => {
+      const value = (e as CustomEvent<{ value: string }>).detail?.value;
+      if (value != null) current.set(value);
+    });
+    this.own(
+      effect(() => {
+        (this.el as HTMLElement & { value: string }).value = current.get();
+      }),
+    );
   }
 }
 
@@ -936,6 +1072,45 @@ export function virtualList<T>(
   return Object.assign(scroll, {
     scrollToIndex: (i: number) => virt?.scrollToIndex(i, { align: "start" }),
   });
+}
+
+// Lazy resource loading for big scrollable collections: ONE IntersectionObserver
+// (per hydrator, not per tile) tells each observed widget when it enters/leaves
+// the viewport (+margin), so tiles fetch their image/mask on demand and release
+// it when scrolled away — the browser's image cache stays bounded to roughly
+// "visible + buffer" instead of accumulating everything the user scrolled past.
+// A widget is auto-unobserved when it disposes; the whole hydrator dies with
+// `scrollRoot`.
+export interface ViewportHydrator {
+  observe(w: Widget, onShow: () => void, onHide: () => void): void;
+}
+export function viewportHydrator(scrollRoot: Widget, marginPx = 200): ViewportHydrator {
+  const handlers = new Map<Element, { onShow: () => void; onHide: () => void }>();
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const h = handlers.get(entry.target);
+        if (!h) continue;
+        if (entry.isIntersecting) h.onShow();
+        else h.onHide();
+      }
+    },
+    { root: scrollRoot.el, rootMargin: `${marginPx}px 0px` },
+  );
+  scrollRoot.own(() => {
+    io.disconnect();
+    handlers.clear();
+  });
+  return {
+    observe(w, onShow, onHide) {
+      handlers.set(w.el, { onShow, onHide });
+      io.observe(w.el);
+      w.own(() => {
+        io.unobserve(w.el);
+        handlers.delete(w.el);
+      });
+    },
+  };
 }
 
 // A reactive single-child slot: re-runs `render` (and swaps the child) whenever

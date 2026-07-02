@@ -394,6 +394,13 @@ export class Widget {
     this.el.scrollIntoView({ block: "nearest", inline: "nearest" });
     return this;
   }
+  /** Scroll the i-th child into view — index-based, so list/grid keyboard nav
+   *  doesn't need to hold references to child widgets (they're owned by the
+   *  container; the model index is the address). */
+  scrollChildIntoView(i: number): this {
+    this.el.children[i]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return this;
+  }
   /** Live grid column count — reads the RESOLVED tracks, so it stays correct
    *  through window resizes/zoom (keyboard nav's ArrowUp/Down stride). 1 when
    *  the widget isn't a grid. */

@@ -224,16 +224,17 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   // every tile disposes and its mask/img resource is released.
   const visible = computed<Pair[]>(() => (parked.get() ? [] : filtered.get()));
 
-  // Drop a selection that fell out of the rendered set (stale statusbar).
-  cx.action("prune-selection", () => {
+  // The selection everyone reads: the raw pick, pruned against the current
+  // filter. Derived, so a selection that falls out of the rendered set simply
+  // IS null — no imperative cleanup step to remember.
+  const activeSelection = computed<Selection | null>(() => {
     const sel = selection.get();
-    if (sel && !filtered.get().some((p) => p.set.id === sel.setId && p.file === sel.file)) {
-      selection.set(null);
-    }
+    if (!sel) return null;
+    return filtered.get().some((p) => p.set.id === sel.setId && p.file === sel.file) ? sel : null;
   });
 
   function toggleSelect(p: Pair): void {
-    const sel = selection.get();
+    const sel = activeSelection.get();
     const isSame = sel && sel.setId === p.set.id && sel.file === p.file;
     selection.set(isSame ? null : { setId: p.set.id, file: p.file });
     cx.chrome.activate();
@@ -253,7 +254,6 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     searchTimer = setTimeout(() => {
       searchTimer = null;
       search.set(v.trim().toLowerCase());
-      cx.dispatch("prune-selection");
     }, 120);
   });
   const toolbar = new Box()
@@ -291,8 +291,6 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   // tiles, so THEY become the grid items.
   const scrollPane = new Box().grow().scroll().p(8).relative();
   const hydrator = viewportHydrator(scrollPane, 200);
-  // Ordered access for keyboard nav: pair → its tile widget.
-  const tileFor = new Map<Pair, Widget>();
 
   function buildTile(p: Pair): Widget {
     const d = data.get();
@@ -314,7 +312,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       .hover((s) => s.bg(accent(0.14)).border(accent(0.5)))
       .selected(
         computed(() => {
-          const sel = selection.get();
+          const sel = activeSelection.get();
           return !!sel && sel.setId === p.set.id && sel.file === p.file;
         }),
         (s) => s.bg(accent(0.28)).border(accent()),
@@ -329,8 +327,6 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       () => (img ? img.src(url) : glyph.mask(url)),
       () => (img ? img.src(null) : glyph.mask(null)),
     );
-    tileFor.set(p, tile);
-    tile.own(() => tileFor.delete(p));
     return tile;
   }
 
@@ -382,7 +378,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     const line = new Widget("span");
     const d = data.get();
     if (!d) return line;
-    const sel = selection.get();
+    const sel = activeSelection.get();
     const parts: Widget[] = [];
     if (sel) {
       const set = SET_BY_ID[sel.setId];
@@ -414,50 +410,50 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   });
   const status = new StatusBar().tabularNums().child(statusLine);
 
-  // ── keyboard: `/` or Cmd/Ctrl-F focuses search; arrows/Home/End walk the grid ──
-  function navGrid(key: string): boolean {
+  // ── actions + keymap (GPUI style: named actions; chords dispatch them) ──
+  // Step the selection through the rendered grid; the model index is the
+  // address, so scrolling is by child index — no held tile references.
+  function navGrid(step: "left" | "right" | "up" | "down" | "home" | "end"): void {
     const list = visible.get();
-    if (!list.length) return false;
+    if (!list.length) return;
     const cols = grid.trackCount();
-    const sel = selection.get();
+    const sel = activeSelection.get();
     let idx = sel ? list.findIndex((p) => p.set.id === sel.setId && p.file === sel.file) : -1;
     if (idx < 0) {
-      idx = key === "ArrowUp" || key === "ArrowLeft" || key === "End" ? list.length - 1 : 0;
+      idx = step === "up" || step === "left" || step === "end" ? list.length - 1 : 0;
     } else {
-      if (key === "ArrowLeft") idx = Math.max(0, idx - 1);
-      else if (key === "ArrowRight") idx = Math.min(list.length - 1, idx + 1);
-      else if (key === "ArrowUp") idx = Math.max(0, idx - cols);
-      else if (key === "ArrowDown") idx = Math.min(list.length - 1, idx + cols);
-      else if (key === "Home") idx = 0;
-      else if (key === "End") idx = list.length - 1;
+      if (step === "left") idx = Math.max(0, idx - 1);
+      else if (step === "right") idx = Math.min(list.length - 1, idx + 1);
+      else if (step === "up") idx = Math.max(0, idx - cols);
+      else if (step === "down") idx = Math.min(list.length - 1, idx + cols);
+      else if (step === "home") idx = 0;
+      else idx = list.length - 1;
     }
     const p = list[idx];
     selection.set({ setId: p.set.id, file: p.file });
-    tileFor.get(p)?.scrollIntoView();
-    return true;
+    grid.scrollChildIntoView(idx);
   }
+  cx.action("focus-search", () => searchBox.focus());
+  for (const step of ["left", "right", "up", "down", "home", "end"] as const) {
+    cx.action(`select-${step}`, () => navGrid(step));
+  }
+  cx.bindKeys({
+    "/": "focus-search",
+    "mod+f": "focus-search",
+    arrowleft: "select-left",
+    arrowright: "select-right",
+    arrowup: "select-up",
+    arrowdown: "select-down",
+    home: "select-home",
+    end: "select-end",
+  });
+
   const root = new Window(cx.chrome)
     .title("Glyphs")
     .fill()
     .child(toolbar)
     .child(main)
-    .child(status)
-    .onKey((e) => {
-      if (e.key === "/" && !e.inText) {
-        searchBox.focus();
-        return true;
-      }
-      if ((e.meta || e.ctrl) && e.key === "f") {
-        searchBox.focus();
-        return true;
-      }
-      if (!e.inText && !e.meta && !e.ctrl && !e.alt && !e.shift) {
-        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
-          return navGrid(e.key);
-        }
-      }
-      return false;
-    });
+    .child(status);
 
   return {
     root,

@@ -2,7 +2,7 @@
 
 **Shows:** the desktop right-click menu gaining a "Mount Host Folder…" item (File System Access API entry point)
 **Area:** js/desktop/context-menu.js
-**Used in:** PR #TBD · commit TBD
+**Used in:** PR #409 · commit d5857db4
 **Captured:** 2026-07-07
 
 <table><tr><th>Before</th><th>After</th></tr>

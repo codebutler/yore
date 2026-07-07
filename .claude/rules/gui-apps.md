@@ -1,10 +1,15 @@
 # sdk/gui toolkit apps — how to write one correctly
 
-**ALL NEW APPS MUST BE BUILT ON THE `sdk/gui/` TOOLKIT.** The classic path
-(template.html + style.css + DOM code) is legacy: existing apps stay on it
-until they're ported, but no new app starts there. calc, tasks, and glyphs are
-the reference apps (PR #391 is the founding change). Read this BEFORE writing a
-new app or porting an existing one.
+**ALL NEW APPS MUST BE BUILT ON THE `sdk/gui/` TOOLKIT, IN TYPESCRIPT.** The
+classic path (template.html + style.css + DOM code) is legacy: existing apps
+stay on it until they're ported, but no new app starts there. Every file of a
+new app is `.ts` — stores, helpers, everything, not just the view (`manifest.js`
+is the one `.js`, a registry-loaded literal). The root `tsconfig.json` strictly
+checks all `.ts` under `js/` automatically, so a breaking change to the toolkit
+or any imported seam FAILS `bun run typecheck` instead of surfacing at runtime —
+`.js` app code is invisible to that safety net (jsconfig checks it loosely).
+calc, tasks, and glyphs are the reference apps (PR #391 is the founding change).
+Read this BEFORE writing a new app or porting an existing one.
 
 ## The mental model: Solid is the engine, GPUI is the steering wheel
 
@@ -39,8 +44,14 @@ js/apps/<name>/
   manifest.js   — module: () => import("./index.ts")   (no styles/template keys)
   index.ts      — lifecycle-only: create() → toolkitApp(opts, build, hooks)
   view.ts       — the UI: <name>View(cx) setup fn + build<Name>View(chrome)
+  store.ts, …   — any model/helper modules: ALSO .ts (the whole app is strict-
+                  checked; remember .ts↔.ts imports use explicit .ts extensions)
   help.md       — unchanged from the classic app model
 ```
+
+(tasks' `store.js`/`dates.js`/`tray.js` are `.js` because they predate this
+rule — they came with the ported app. Don't copy that; a new app's modules are
+all `.ts`, and those files should go `.ts` when tasks is next touched.)
 
 - NO `template.html`, NO `style.css`. The toolkit is zero-CSS: styling is
   fluent methods resolved to inline style; pseudo-states are JS-composed

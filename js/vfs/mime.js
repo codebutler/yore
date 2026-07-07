@@ -1,0 +1,33 @@
+// Extension → MIME lookup shared by the read-only/host volume backends
+// (iso-fs, host-fs), whose entries have no stored record to carry a
+// mime — the filename is all we have. Pure leaf module, bun-safe.
+
+const MIME_BY_EXT = {
+  txt: "text/plain",
+  md: "text/markdown",
+  html: "text/html",
+  htm: "text/html",
+  css: "text/css",
+  js: "text/javascript",
+  mjs: "text/javascript",
+  json: "application/json",
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  mid: "audio/midi",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  mp4: "video/mp4",
+  webm: "video/webm",
+};
+
+export function mimeForName(name) {
+  const dot = (name || "").lastIndexOf(".");
+  const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
+  return MIME_BY_EXT[ext] || "application/octet-stream";
+}

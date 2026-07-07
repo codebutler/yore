@@ -604,6 +604,12 @@ export async function copy(srcPath, dstPath) {
   for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
     delete payload[k];
   }
+  // Backends that materialize bytes on demand (mounted ISOs, host
+  // folders) carry no blob/body/file on the record — fetch the bytes so
+  // the copy actually has content.
+  if (!(payload.blob instanceof Blob) && payload.body == null && !payload.file) {
+    payload.blob = await readBlob(srcPath);
+  }
   return write(dstPath, payload);
 }
 
@@ -614,9 +620,14 @@ export async function move(srcPath, dstPath) {
   const dstBackend = writableBackend("move to", dstPath);
   if (srcBackend !== dstBackend) {
     // Cross-mount move would require copying the payload across backends.
-    // Not needed by anything in scope (Trash + Notes live in the same
-    // backend); failing loud is better than silently doing the wrong thing.
-    throw new Error("EXDEV: cross-mount move not supported (" + srcPath + " → " + dstPath + ")");
+    // Callers that want copy semantics catch the coded EXDEV and fall
+    // back to copy() (see drop-action.js); failing loud here is better
+    // than silently doing the wrong thing.
+    const err = new Error(
+      "EXDEV: cross-mount move not supported (" + srcPath + " → " + dstPath + ")",
+    );
+    err.code = "EXDEV";
+    throw err;
   }
   const srcSub = subPathFor(srcBackend, srcPath);
   const dstSub = subPathFor(dstBackend, dstPath);

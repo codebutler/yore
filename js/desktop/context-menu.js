@@ -75,7 +75,36 @@ function newItems() {
   }));
 }
 
+// "Mount Host Folder…" — pick a real folder on the host machine and
+// mount it into the VFS as a removable volume (File System Access API).
+// Chromium-only; hidden where the picker doesn't exist. On success,
+// open the new volume in Filer so the user sees where it landed.
+function mountHostItems() {
+  if (!("showDirectoryPicker" in window)) return null;
+  return {
+    label: "Mount Host Folder…",
+    icon: "px-monitor",
+    action: async () => {
+      const { mountHostFolder } = await import("../vfs/host-mount.js");
+      try {
+        const path = await mountHostFolder();
+        if (path) {
+          // Same seam mounted ISOs use: stat the volume root and route
+          // through the file-opener, which opens folders in Filer.
+          const { stat } = await import("../vfs/index.js");
+          const { openEntry } = await import("../file-opener.js");
+          const vol = await stat(path);
+          if (vol) await openEntry(vol);
+        }
+      } catch (err) {
+        console.error("[desktop] host mount failed:", err);
+      }
+    },
+  };
+}
+
 export function initDesktopContextMenu() {
+  const hostItem = mountHostItems();
   document.addEventListener("contextmenu", (e) => {
     const tgt = /** @type {HTMLElement} */ (e.target);
     if (tgt.closest && tgt.closest(DESKTOP_GUARD)) return;
@@ -86,6 +115,7 @@ export function initDesktopContextMenu() {
       items: [
         { label: "Toys", items: wallpaperItems },
         { label: "New", items: newItems },
+        ...(hostItem ? [{ separator: true }, hostItem] : []),
       ],
     });
   });

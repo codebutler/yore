@@ -1,0 +1,176 @@
+# sdk/gui toolkit apps — how to write one correctly
+
+Applies to any app built on the `sdk/gui/` toolkit (calc, tasks, glyphs are the
+reference apps; PR #391 is the founding change). Read this BEFORE writing a new
+toolkit app or converting an existing one. The classic path (template.html +
+style.css + DOM code) remains valid for apps not on the toolkit — this file is
+only the contract for toolkit apps.
+
+## The mental model: Solid is the engine, GPUI is the steering wheel
+
+You write GPUI-shaped code — fluent widget builders composed inside a view
+setup function — and SolidJS's reactive core updates the retained DOM in place
+underneath. There is **no re-render**: `render`/`notify` does not exist here.
+A view runs ONCE; signals surgically update the tree, so hover, focus, caret,
+and scroll always survive an update.
+
+```
+vendor/solid            ← reactive engine (nothing imports this directly)
+sdk/gui/reactive.ts     ← the seam: signal/computed/effect + owner tree
+sdk/gui/toolkit.ts      ← widget CLASSES + reactive bindings (owns all DOM)
+sdk/gui/view.ts         ← mountView + cx (views are FUNCTIONS)
+js/gui-app.ts           ← the one bridge to pc's cb-window machinery
+js/apps/<name>/         ← your app: index.ts (lifecycle) + view.ts (UI)
+```
+
+Three code kinds, one rule each:
+- **Widgets are classes** (`new Button("=")`, `new Box()`) — fluent builders;
+  `extends Widget` inherits ~50 styling methods. `new X()` = a thing on screen.
+- **Views are functions** (`calcView(cx)`) — run once under a Solid ownership
+  root, wire signals to widgets, return `{ root, ...handle }`. Never a class
+  with `render()` (we had that; it was deleted for a reason — the class only
+  existed to smuggle values out of render).
+- **Domain models** (calc's `Engine`) — plain classes/modules, orthogonal.
+
+## File layout & registration
+
+```
+js/apps/<name>/
+  manifest.js   — module: () => import("./index.ts")   (no styles/template keys)
+  index.ts      — lifecycle-only: create() → toolkitApp(opts, build, hooks)
+  view.ts       — the UI: <name>View(cx) setup fn + build<Name>View(chrome)
+  help.md       — unchanged from the classic app model
+```
+
+- NO `template.html`, NO `style.css`. The toolkit is zero-CSS: styling is
+  fluent methods resolved to inline style; pseudo-states are JS-composed
+  refinements (`.hover(s => s.bg(...))`), not CSS rules.
+- **MANDATORY: add the app's `.ts` files to `tsconfig.nodom.json`'s `files`
+  list.** That's the no-DOM gate (`scripts/check-app-nodom.mjs`, wired into
+  `bun run typecheck`) — it compiles app code with lib `es2022+webworker`
+  (no `dom`), so any DOM API use is a compile error. Forgetting this silently
+  exempts your app from the gate.
+- `index.ts` stays thin: window opts + hooks + scripting verbs. All UI in
+  view.ts.
+
+## Apps are DOM-free — the seams cover everything
+
+Apps must not touch `document`, `HTMLElement`, or a widget's `.el` (typed as
+HTMLElement — using it fails the gate). What you use instead:
+
+- **Body content** → widgets. Generic inline text/containers: `new Widget("span")`.
+- **Window title / keys / focus-raise** → `WindowChrome` (`cx.chrome`):
+  `setTitle`, `onKey` (KeyInfo carries `shift` + `inText` — the host computes
+  "is a text input focused" so apps never read activeElement), `activate()`.
+- **Popups/menus/dialogs** → `js/menu.js` / `js/dialog.js` as usual; anchor
+  from the `ClickInfo` bounds the event carries (`onClick((e) => openMenu({ x:
+  e.left, y: e.bottom, … }))`) — never from a held element.
+- **Canvas** → the `Canvas` widget: the imperative handle is a genuine
+  `OffscreenCanvasRenderingContext2D` (a webworker-lib type — legal under the
+  gate). `.paint(fn)` is reactive (re-runs on signal change + resize, draws in
+  CSS px, dpr pre-scaled); `.onFrame(fn)` is the rAF loop.
+- **OS chrome custom elements** (cb-sidebar etc.) → wrapped by toolkit widgets;
+  the custom-element *registration* import lives in `js/gui-app.ts` (the DOM
+  boundary), never in sdk/ or the app.
+- Network (`fetch`), timers, `js/` service modules (stores, bus, vfs) — fine,
+  they're not DOM. Keep stores importable headless per the bun-test rule.
+
+## State & reactivity
+
+- State = `signal`s in the view (or `cx.new(...)` entities for GPUI-style
+  owned models); derived state = `computed`. Prefer **deriving over pruning**:
+  if X must be null whenever it's not in Y, make X a computed — don't write an
+  imperative cleanup step (glyphs' `activeSelection` is the template; its
+  predecessor was an action misused as housekeeping).
+- `effect()` runs synchronously on creation and flushes synchronously on
+  `set()` — DOM bindings can rely on that. Effects auto-dispose with the
+  view's ownership root; `dispose` from `mountView` tears everything down.
+- **`each()` retention requires stable object identity.** `mapArray` keys by
+  reference: an item kept by reference keeps its row's live DOM; a recreated
+  object rebuilds the row. So stores must reconcile in place — reuse the same
+  object when content is unchanged (see tasks' `store.js` `syncFromVfs`; its
+  old clear+reload churned every identity and silently defeated retention).
+  Rebuild-all per change is acceptable when the list genuinely recomputes
+  (glyphs' filter), just don't do it by accident.
+- Huge lists: `virtualList` (row-based, tanstack-virtual) for long single-
+  column lists; for multi-column tile grids use `contentVisibility(w, h)` +
+  `containLayout()` + a `viewportHydrator` (one shared IntersectionObserver;
+  tiles attach their image/mask on viewport entry and release it on exit).
+
+## Widgets: use the defaults, grow the toolkit
+
+- **Don't re-declare what the defaults already do.** `Window` is flexCol +
+  border-box. `Button` ships the standard hover/press wash (accent .1/.18) and
+  focus ring — only override `.hover()`/`.active()` when the button has its
+  own state colors. Chromeless icon affordances are `GhostButton` (pair with
+  `.reveal()` — the 0.35 → row-hover 0.6 → self-hover 1 cascade — inside a
+  `.group()` row).
+- Components before hand-rolling: `Segmented` (filter tabs on a Signal),
+  `StatusBar` (the cb-statusbar recipe), `EmptyState` (overlay placeholder),
+  `Sidebar` (cb-sidebar on a Signal), `Link`, `Img`, `Icon`, `Input`,
+  `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`.
+- **If you're writing the same style-call recipe in a second app, STOP and
+  bake it into the toolkit** (a default on the widget, or a new component) —
+  that's how everything in the list above got there. Visual fidelity is
+  provable: take byte-identical screenshots before/after (see Verification).
+- Colors come from the token helpers (`accent(a)`, `fg(a)`, `warn(a)`,
+  `bgWindow()` …) — never hex; dark mode flips through the tokens.
+- Widening the toolkit/reactive surface: only when a real caller appears
+  (we deliberately trimmed unused exports once already).
+
+## The cx contract (GPUI patterns)
+
+- **Actions are user-invocable commands** — a name that a button click, a key
+  chord, and scripting can all dispatch (`cx.action("clear", …)`;
+  `cx.dispatch("clear")`). Internal housekeeping is NOT an action (derive it).
+- **Keymap**: `cx.bindKeys({ "7": "digit-7", "mod+f": "focus-search",
+  "arrowdown": "select-down" })`. Chords are `[modifier+]key` (lowercased
+  `e.key`; `mod` = ctrl-or-meta; a string with no modifier prefix is a literal
+  key, so `"+"`/`"-"` bind fine). Context defaults: plain bindings do NOT fire
+  while a text input has focus (typing wins); modifier chords fire anywhere;
+  special plain keys (arrows/home/end) require shift-free presses. Reach for
+  raw `Window.onKey` only when the keymap genuinely can't express it.
+- **No held references.** Events carry values/bounds (`ClickInfo`); handlers
+  close over data, not widgets; keyboard nav scrolls by model index
+  (`container.scrollChildIntoView(idx)`), not via a Map of tile widgets.
+- `cx.new` (entities) and `cx.listener` are available but optional — calc is
+  the reference use; don't force them where a plain signal/closure reads better.
+
+## Lifecycle
+
+`toolkitApp(opts, build, hooks)` in `js/gui-app.ts` is the only mount path:
+- opts: `app`, `title`, `singleton`, `width`/`height` (+ min), `minimized`,
+  `hideOnClose` (tray-resident apps), `noResize`/`noMaximize`.
+- hooks: `onShow` (load data, focus, unpark), `onHide` (park heavy UI),
+  `onQuit` (call the view's `dispose`). `active()` returns the frontmost
+  window's build value — scripting verbs reach the live instance through it,
+  never the DOM.
+- **Park pattern** for heavy windows: drive the rendered list from a
+  `parked` signal (`visible = computed(() => parked ? [] : filtered)`); hide
+  parks (all tiles dispose → resources released), show unparks and re-renders
+  from the same state (glyphs).
+
+## Verification (not optional)
+
+- Run all four gates; `bun run typecheck` includes the no-DOM gate.
+- Drive the app headless (Playwright, `--no-sandbox`, `?user=X`) and exercise
+  the real features — clicks, keyboard (dispatch keydown ON the focused
+  element, where real keys originate — dispatching on the root gives a wrong
+  `inText`), state changes.
+- **Conversions must prove visual fidelity**: serve the pre-change rev from a
+  `git worktree` on a second port and byte-compare window screenshots. Make
+  the harness deterministic: `await document.fonts.ready` (a late-loading
+  display font WILL flake the diff), freeze animations with an adopted no-op
+  sheet inside the shadow root, blur inputs (caret). Check hover/press states
+  via computed styles with a real `mouse.move`, not just the rest state.
+- Screenshots per CLAUDE.md workflow (committed under `.screenshots/<branch>/`
+  with sidecars).
+
+## Reference apps
+
+- **calc** — actions+keymap driving buttons/keyboard/scripting from one table;
+  `cx.new` entity; pixel-exact conversion discipline.
+- **tasks** — retained lists + the store identity contract; GhostButton +
+  reveal rows; Segmented/StatusBar/EmptyState; document-style editing row.
+- **glyphs** — Sidebar; lazy tile grid (hydrator + contentVisibility); derived
+  selection; keymap with modifier chords + inText context; park/unpark.

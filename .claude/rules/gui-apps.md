@@ -1,10 +1,10 @@
 # sdk/gui toolkit apps — how to write one correctly
 
-Applies to any app built on the `sdk/gui/` toolkit (calc, tasks, glyphs are the
-reference apps; PR #391 is the founding change). Read this BEFORE writing a new
-toolkit app or converting an existing one. The classic path (template.html +
-style.css + DOM code) remains valid for apps not on the toolkit — this file is
-only the contract for toolkit apps.
+**ALL NEW APPS MUST BE BUILT ON THE `sdk/gui/` TOOLKIT.** The classic path
+(template.html + style.css + DOM code) is legacy: existing apps stay on it
+until they're ported, but no new app starts there. calc, tasks, and glyphs are
+the reference apps (PR #391 is the founding change). Read this BEFORE writing a
+new app or porting an existing one.
 
 ## The mental model: Solid is the engine, GPUI is the steering wheel
 

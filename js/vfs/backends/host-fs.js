@@ -16,7 +16,7 @@
 // the permission gate are injected — so it stays bun-testable with a
 // fake handle tree (see host-fs.test.js).
 
-import { mimeForName } from "../mime.js";
+import { mimeForName, iconForMime } from "../mime.js";
 
 function errWithCode(code, message) {
   const err = new Error(code + ": " + message);
@@ -134,6 +134,8 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
   }
 
   async function fileRecord(handle, sub) {
+    const mime = mimeForName(handle.name);
+    const glyph = iconForMime(mime);
     /** @type {any} */
     const rec = {
       id: idPrefix + sub,
@@ -141,7 +143,8 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
       name: handle.name,
       origName: handle.name,
       path: sub,
-      mime: mimeForName(handle.name),
+      mime,
+      ...(glyph ? { icon: glyph } : {}),
     };
     // Size/mtime come from the File object — cheap metadata, bytes stay
     // lazy. A file that vanished host-side mid-listing still gets a row

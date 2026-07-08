@@ -64,13 +64,18 @@ async function retrying(fn, tries = 7) {
  * Resolve canonical filenames → Map(canonicalFile → renditionUrl) via one
  * imageinfo query. Exported for unit tests (inject `fetchImpl`).
  * @param {string[]} files canonical Commons filenames (no "File:" prefix)
- * @param {number} width iiurlwidth — downscales big plates, original if smaller
+ * @param {number} width iiurlwidth — a downscaled rendition at this width, or
+ *   the full-resolution ORIGINAL when width <= 0 (the default). The Omnia Images
+ *   disc ships originals — never downscale.
  * @param {typeof fetch} [fetchImpl]
  */
 export async function resolveBatch(files, width, fetchImpl = fetch) {
   const titles = files.map((f) => `File:${f}`).join("|");
+  // width>0 requests a thumbnail (iiurlwidth); width<=0 omits it so imageinfo
+  // returns only the original url — no reduced rendition is generated.
   const url =
-    `${API}?action=query&format=json&prop=imageinfo&iiprop=url&iiurlwidth=${width}` +
+    `${API}?action=query&format=json&prop=imageinfo&iiprop=url` +
+    (width > 0 ? `&iiurlwidth=${width}` : "") +
     `&redirects=1&maxlag=5&titles=${encodeURIComponent(titles)}`;
   const data = await retrying(async () => {
     const res = await fetchOrThrottle(url, fetchImpl);
@@ -102,8 +107,16 @@ export async function resolveBatch(files, width, fetchImpl = fetch) {
  * Fetch every referenced plate listed in `manifest` ([{ name, file }]) into
  * `outDir`, skipping files already present. Returns a summary object.
  * @param {{ manifest: string, outDir: string, label: string, width?: number, concurrency?: number, fetchImpl?: typeof fetch }} opts
+ *   width defaults to 0 → full-resolution originals (the disc never downscales).
  */
-export async function fetchCommonsImages({ manifest, outDir, label, width = 1024, concurrency = 3, fetchImpl = fetch }) {
+export async function fetchCommonsImages({
+  manifest,
+  outDir,
+  label,
+  width = 0,
+  concurrency = 3,
+  fetchImpl = fetch,
+}) {
   if (!existsSync(manifest)) {
     console.error(`no ${manifest} — run the matching ingest first`);
     process.exit(1);
@@ -131,7 +144,7 @@ export async function fetchCommonsImages({ manifest, outDir, label, width = 1024
 
   console.log(
     `${label}: ${refs.length} referenced, ${cached} already cached, ` +
-      `${pending.length} to fetch (width ${width}, ~${Math.ceil(pending.length / BATCH)} API calls)`,
+      `${pending.length} to fetch (${width > 0 ? `width ${width}` : "originals"}, ~${Math.ceil(pending.length / BATCH)} API calls)`,
   );
 
   for (let b = 0; b < pending.length; b += BATCH) {

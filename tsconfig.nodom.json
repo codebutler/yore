@@ -51,6 +51,8 @@
     "js/apps/beacon/index.ts",
     "js/apps/beacon/view.ts",
     "js/apps/help/index.ts",
-    "js/apps/help/view.ts"
+    "js/apps/help/view.ts",
+    "js/apps/surf/index.ts",
+    "js/apps/surf/view.ts"
   ]
 }

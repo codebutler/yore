@@ -35,6 +35,28 @@ export type { Signal, ReadSignal } from "./reactive.ts";
 
 type Dispose = () => void;
 
+// Per-root adopted micro-sheets (Widget.rootCss). Keyed by css text; each
+// sheet is constructed once and adopted at most once per shadow root (or the
+// document, for body-mounted floaters).
+const microSheets = new Map<string, CSSStyleSheet>();
+const microAdopted = new WeakMap<Node, Set<string>>();
+function adoptMicroSheet(el: Element, css: string): void {
+  const root = el.getRootNode();
+  if (!(root instanceof ShadowRoot) && root !== document) return;
+  let seen = microAdopted.get(root);
+  if (!seen) microAdopted.set(root, (seen = new Set()));
+  if (seen.has(css)) return;
+  seen.add(css);
+  let sheet = microSheets.get(css);
+  if (!sheet) {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    microSheets.set(css, sheet);
+  }
+  const target = root instanceof ShadowRoot ? root : document;
+  target.adoptedStyleSheets = [...target.adoptedStyleSheets, sheet];
+}
+
 // Host-provided tooltip wiring. The toolkit can't import the host's tooltip
 // module without coupling sdk/gui to the js/ tree, so the host registers one
 // at boot (gui-app.ts) and `Widget.tooltip(text)` routes through it.
@@ -266,6 +288,11 @@ export class Widget {
   border(v: string): this {
     return this.set("border", `1px solid ${v}`);
   }
+  /** Remove the element's border entirely (a UA/base.css face reset — a
+   *  chromeless statusbar button, a borderless iframe). */
+  noBorder(): this {
+    return this.set("border", "0");
+  }
   borderNone(): this {
     return this.set("border", "none");
   }
@@ -415,6 +442,22 @@ export class Widget {
     this.disposers.push(() => ro.disconnect());
     return this;
   }
+  /** ESCAPE HATCH: adopt a micro-sheet into the widget's containing shadow
+   *  root — for the few CSS-only features inline styles can't express:
+   *  `@keyframes`, pseudo-elements, and rules keyed on classes a DOM-owning
+   *  js module toggles (a splitter's `.is-dragging`). Pair with `.cls()`
+   *  class hooks. The containing root isn't known until the widget lands in
+   *  one, so adoption happens on first layout (Progress.chunky's trick);
+   *  sheets are deduped per css text and adopted once per root. */
+  rootCss(css: string): this {
+    const ro = new ResizeObserver(() => {
+      ro.disconnect();
+      adoptMicroSheet(this.el, css);
+    });
+    ro.observe(this.el);
+    this.disposers.push(() => ro.disconnect());
+    return this;
+  }
   /** display:inline-flex + centered items — a button/chip sitting in text
    *  flow (inside a table cell etc.), where block-level flex would inflate
    *  the line. Inside a flex/grid parent use flexRow (items blockify). */
@@ -464,8 +507,8 @@ export class Widget {
   maxH(px: number): this {
     return this.set("max-height", `${px}px`);
   }
-  maxW(px: number): this {
-    return this.set("max-width", `${px}px`);
+  maxW(v: number | string): this {
+    return this.set("max-width", typeof v === "number" ? `${v}px` : v);
   }
   upper(): this {
     return this.set("text-transform", "uppercase");
@@ -491,6 +534,12 @@ export class Widget {
   }
   relative(): this {
     return this.set("position", "relative");
+  }
+  z(n: number): this {
+    return this.set("z-index", `${n}`);
+  }
+  flexWrap(v: "wrap" | "nowrap"): this {
+    return this.set("flex-wrap", v);
   }
   absolute(): this {
     return this.set("position", "absolute");

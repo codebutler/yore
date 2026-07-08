@@ -391,3 +391,47 @@ Actual audio therefore requires EITHER the faithful async driver (model buffer
 playback→callback→deferred-task with correct flag invariants) OR running the real
 Speech Manager + MacinTalk 3 inside a 68k Mac emulator. RE of the engine itself is
 now complete.
+
+## UPDATE 4 — utterance-start pinned; faithful-driver spec (path chosen)
+
+Decision: **faithful async driver** (RE route, self-contained in the harness).
+
+Found the start via the stub's selector dispatch (`0x10000` → positive selectors
+jump at `0x100ca`, table at `0x100ea`). Selector map (synth component API):
+`sel 4 → 0x109a2` is the **begin-playback / utterance-start**:
+
+```
+0x109a2 (sel 4), arg = channel a4:
+  if $f0(a4)==0: return          ; GATED on $f0 = "start requested" (must set first)
+  clr $6e/$78/$8e/$90/$f0 ; $a2=1 ; clr.l $fe ; clr $228   ; reset flag machine
+  jsr 0x107ba                    ; clears the 8 Time-Mgr task records at $118 (NOT the gate)
+  call Synth vtable+0x40 (0x107bc0)   ; only runs 0x10e0f8 (phase=1) IF gate $5c3c/$5e4e open
+  Microseconds -> $f6            ; start timestamp
+  jsr 0x118a0                    ; emit first buffer + callBackCmd
+```
+
+Key flags (channel-relative): `$f0` start-request, `$f2` buffers-in-flight,
+`$6e` generating, `$78` pending-generate, `$8e`/`$90` phase, `$a2` double-buffer
+select. The synth gate `$5c3c/$5e4e` is opened by **TriggerSynth (vtable+0x38 =
+0x107b2c)**, called from the voice interpolation methods (voice-table +0x8/+0xc)
+inside the sequencer — a real-time handshake.
+
+### Driver build plan (next implementation step)
+1. Convert the Sound Mgr `SndDoCommand`/`SndDoImmediate` handlers into a proper
+   **FIFO command queue** (they currently execute/snapshot inline).
+2. Speak (queues text) → set `$f0=1` → call sel 4 (`0x109a2`) ONCE to start.
+3. **Playback pump** (no forcing): pop the FIFO in order; a `bufferCmd` (81) →
+   capture its extSH PCM; a `callBackCmd` (13) → invoke userRoutine `0x11a5e`
+   with (SndCmd*, chan) — this does `$f2--`, sets `$6e`, emits, and `_DTInstall`s
+   cb2; then run the scheduled deferred task cb2 `0x119ec` (→ generate `0x10ece2`
+   → 20× sequencer `0x10e022` → tokenize/letter-to-sound/frames → Synth → emit),
+   which appends the next bufferCmd+callBackCmd to the FIFO.
+4. Maintain the flag invariants exactly (`$f2/$6e/$78/$8e/$90/$f0`); stop when the
+   engine sets the done flag or the FIFO drains with no new commands.
+5. Debug the derail (earlier sel-4-in-a-loop ran away into low memory — a Toolbox
+   return-value bug surfaced only once the state machine advances; fix as it
+   appears). The gate/phase handshake should then close naturally instead of
+   being forced.
+
+The whole engine is now mapped and instrumented; this driver is the remaining
+work to first audio.

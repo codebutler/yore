@@ -1,13 +1,14 @@
 // js/apps/terminal/desktop.js — the terminal's desktop handoff: the `desktop`
 // dependency injected into the shared host-command registry
 // (js/host-commands.js). `open` / `quit` go through the app registry (never a
-// cross-app import); the `mount` / `umount` verbs go through the VFS mount
-// services (iso-mount / host-mount) — the same code paths the Filer
-// double-click and the icon menu's Eject use. v1 `open` handles app ids;
-// path-opening is a follow-up.
+// cross-app import); the `mount` / `umount` verbs go through the mounter
+// catalog (js/vfs/mounters.js) — the same dispatch the icon menu's Eject
+// uses, so the shell discovers volume types instead of hard-coding them.
+// v1 `open` handles app ids; path-opening is a follow-up.
 
 import { openApp, quitApp, APPS } from "../../app-registry.js";
 import { listMounts, isEjectable, stat } from "../../vfs/index.js";
+import { listMounters, mountByType, mountEntry, ejectVolume } from "../../vfs/mounters.js";
 
 export const desktop = {
   async open(target) {
@@ -20,37 +21,35 @@ export const desktop = {
   },
 
   // ── `mount` / `umount` handoffs ────────────────────────────────────
-  // The mount services load lazily — a terminal session that never
-  // touches volumes doesn't pull them in.
+  // Thin passthroughs to the mounter catalog; the individual mount
+  // services still load lazily (the catalog holds import thunks).
 
   async listMounts() {
     return listMounts().map((m) => ({ ...m, removable: isEjectable(m.path) }));
   },
 
-  // Mount a disc image by absolute VFS path → the volume's mount path.
-  async mountIso(absPath) {
+  // Available volume types (usage metadata for the mount command).
+  async listMounters() {
+    return listMounters();
+  },
+
+  // Picker-style mount by type name (`mount host`). Volume path, null
+  // on cancel, undefined when `type` isn't a device-style mounter.
+  async mountType(type) {
+    return mountByType(type);
+  },
+
+  // Mount a file entry by absolute VFS path with whichever mounter
+  // claims it → the volume's mount path.
+  async mountPath(absPath) {
     const entry = await stat(absPath);
     if (!entry) throw new Error(`${absPath}: no such file`);
     if (entry.type === "folder") throw new Error(`${absPath}: is a folder`);
-    const { mountIso } = await import("../../vfs/iso-mount.js");
-    return mountIso(entry);
+    return mountEntry(entry);
   },
 
-  // Pick a host folder (File System Access API) → the volume's mount
-  // path, or null when the user cancels the picker.
-  async mountHost() {
-    const { supportsHostMounts, mountHostFolder } = await import("../../vfs/host-mount.js");
-    if (!supportsHostMounts()) {
-      throw new Error("this browser can't mount host folders (Chromium only)");
-    }
-    return mountHostFolder();
-  },
-
-  // Eject a removable volume (disc image or host folder) by mount path.
+  // Eject a removable volume by mount path, whatever its type.
   async unmount(path) {
-    const { ejectIso } = await import("../../vfs/iso-mount.js");
-    if (ejectIso(path)) return true;
-    const { ejectHostMount } = await import("../../vfs/host-mount.js");
-    return ejectHostMount(path);
+    return ejectVolume(path);
   },
 };

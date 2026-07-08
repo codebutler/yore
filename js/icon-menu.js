@@ -235,18 +235,16 @@ export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
         }
       : null;
 
-  // "Eject" — mounted removable volumes (ISO images + host folders).
-  // The volume root folder is the ejectable thing; entries inside it
-  // are not. Route to whichever mount service owns the volume.
+  // "Eject" — mounted removable volumes. The volume root folder is the
+  // ejectable thing; entries inside it are not. The mounter catalog
+  // routes to whichever mount service owns the volume.
   const ejectItem = isVolumeRoot
     ? {
         label: "Eject",
         icon: "px-eject",
         action: async () => {
-          const { ejectIso } = await import("./vfs/iso-mount.js");
-          if (ejectIso(entry.path)) return;
-          const { ejectHostMount } = await import("./vfs/host-mount.js");
-          ejectHostMount(entry.path);
+          const { ejectVolume } = await import("./vfs/mounters.js");
+          await ejectVolume(entry.path);
         },
       }
     : null;

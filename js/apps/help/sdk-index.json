@@ -802,6 +802,12 @@
           "exports": ["mimeForName", "iconForMime"]
         },
         {
+          "path": "js/vfs/mounters.js",
+          "title": "mounters",
+          "blurb": "Mounter catalog — the registry of MOUNTABLE VOLUME TYPES, so generic surfaces (the terminal's `mount`/`umount`, the i…",
+          "exports": ["listMounters", "mountByType", "mountEntry", "ejectVolume"]
+        },
+        {
           "path": "js/vfs/static-fs.js",
           "title": "static-fs",
           "blurb": "Read-only static filesystem backend.",

@@ -30,10 +30,22 @@ function resolvePath(cwd, p) {
   return "/" + out.join("/");
 }
 
-const MOUNT_USAGE =
-  "usage: mount                  list mounted volumes\n" +
-  "       mount <file.iso>       mount a disc image as a volume\n" +
-  "       mount host             pick a folder on the host computer to mount\n";
+// Usage text is built from the desktop's mounter catalog, so every
+// available volume type documents itself — nothing here names one.
+async function mountUsage(desktop) {
+  const rows = [["mount", "list mounted volumes"]];
+  for (const mt of await desktop.listMounters()) {
+    rows.push([`mount ${mt.argForm}`, mt.summary]);
+  }
+  const width = Math.max(...rows.map(([form]) => form.length)) + 6;
+  return (
+    rows
+      .map(
+        ([form, summary], i) => `${i === 0 ? "usage: " : "       "}${form.padEnd(width)}${summary}`,
+      )
+      .join("\n") + "\n"
+  );
+}
 
 /**
  * Build the host-command map.
@@ -41,8 +53,10 @@ const MOUNT_USAGE =
  *           quit: (target: string) => Promise<void>,
  *           listMounts?: () => Promise<Array<{ path: string, backend: string,
  *             writable: string, removable: boolean }>>,
- *           mountIso?: (absPath: string) => Promise<string>,
- *           mountHost?: () => Promise<string | null>,
+ *           listMounters?: () => Promise<Array<{ type: string, argForm: string,
+ *             summary: string, isDevice: boolean }>>,
+ *           mountType?: (type: string) => Promise<string | null | undefined>,
+ *           mountPath?: (absPath: string) => Promise<string>,
  *           unmount?: (absPath: string) => Promise<boolean> }} desktop
  * @returns {Map<string, (ctx: {
  *   argv: string[], cwd?: string, stdout: { write: (b: Uint8Array) => void },
@@ -78,38 +92,39 @@ export function createHostCommands(desktop) {
     }
   });
 
-  // `mount` — the PC shell's volume verb (#409 follow-up). Three forms:
+  // `mount` — the PC shell's volume verb (#409 follow-up). Forms:
   //   mount               list every mount (backend, path, policy, removable)
-  //   mount <file.iso>    mount a disc image at /<Volume Name> (same as the
-  //                       Filer double-click; path resolves against cwd)
-  //   mount host          showDirectoryPicker → mount a real host folder
-  //                       (Chromium-only; the picker needs the user gesture
-  //                       still alive from the Enter keypress)
+  //   mount <arg>         dispatch over the mounter catalog: a device-style
+  //                       type name (`mount host`) mounts via its picker;
+  //                       anything else is a VFS path (resolved against cwd)
+  //                       handed to whichever mounter claims the entry.
+  // No volume type is named here — the catalog (js/vfs/mounters.js) is
+  // the source of truth, and the usage text is generated from it.
   m.set("mount", async (ctx) => {
     const arg = ctx.argv[1];
     if (arg === "-h" || arg === "--help" || ctx.argv.length > 2) {
-      err(ctx, MOUNT_USAGE);
+      err(ctx, await mountUsage(desktop));
       return 1;
     }
     try {
       if (!arg) {
-        const flag = { yes: "rw", no: "ro", partial: "rw, shared paths only" };
+        const flag = { yes: "rw", no: "ro", partial: "rw, partial" };
         for (const mnt of await desktop.listMounts()) {
           const opts = (flag[mnt.writable] || mnt.writable) + (mnt.removable ? ", removable" : "");
           out(ctx, `${mnt.backend} on ${mnt.path} (${opts})\n`);
         }
         return 0;
       }
-      if (arg === "host") {
-        const volPath = await desktop.mountHost();
-        if (volPath == null) {
-          err(ctx, "mount: cancelled\n");
-          return 1;
-        }
-        out(ctx, `mounted on ${volPath}\n`);
-        return 0;
+      // Device-style type names win over path interpretation; a picker
+      // resolving to null means the user cancelled it.
+      let volPath = await desktop.mountType(arg);
+      if (volPath === null) {
+        err(ctx, "mount: cancelled\n");
+        return 1;
       }
-      const volPath = await desktop.mountIso(resolvePath(ctx.cwd || "/", arg));
+      if (volPath === undefined) {
+        volPath = await desktop.mountPath(resolvePath(ctx.cwd || "/", arg));
+      }
       out(ctx, `mounted on ${volPath}\n`);
       return 0;
     } catch (e) {

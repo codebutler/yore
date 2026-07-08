@@ -87,16 +87,17 @@ describe("mount / umount", () => {
     expect(ctx.out()).toBe(
       "userFS on /Home (rw)\n" +
         "staticFS on /Apps (ro)\n" +
-        "netFS on /Network (rw, shared paths only)\n" +
+        "netFS on /Network (rw, partial)\n" +
         "hostFS on /Host Folder (rw, removable)\n",
     );
   });
 
-  test("mount <file.iso> resolves against cwd and prints the volume path", async () => {
+  test("mount <path> resolves against cwd and hands off to the mounter dispatch", async () => {
     const calls = [];
     const m = createHostCommands({
       ...noDesktop,
-      mountIso: async (p) => {
+      mountType: async () => undefined, // not a device type → path form
+      mountPath: async (p) => {
         calls.push(p);
         return "/Sample Disc";
       },
@@ -107,9 +108,15 @@ describe("mount / umount", () => {
     expect(ctx.out()).toBe("mounted on /Sample Disc\n");
   });
 
-  test("mount host prints the volume path, and reports a cancelled picker", async () => {
+  test("mount <type> dispatches device-style mounters by name, reports cancel", async () => {
     let result = "/Host Folder";
-    const m = createHostCommands({ ...noDesktop, mountHost: async () => result });
+    const m = createHostCommands({
+      ...noDesktop,
+      mountType: async (t) => (t === "host" ? result : undefined),
+      mountPath: async () => {
+        throw new Error("should not fall through to the path form");
+      },
+    });
     const ok = fakeCtx(["mount", "host"]);
     expect(await m.get("mount")(ok)).toBe(0);
     expect(ok.out()).toBe("mounted on /Host Folder\n");
@@ -119,19 +126,28 @@ describe("mount / umount", () => {
     expect(cancelled.err()).toContain("cancelled");
   });
 
-  test("mount surfaces service errors and prints usage on bad invocations", async () => {
+  test("mount surfaces dispatch errors and generates usage from the catalog", async () => {
     const m = createHostCommands({
       ...noDesktop,
-      mountIso: async () => {
+      listMounters: async () => [
+        { type: "iso", argForm: "<file.iso>", summary: "mount a disc image", isDevice: false },
+        { type: "zip", argForm: "<file.zip>", summary: "mount an archive", isDevice: false },
+      ],
+      mountType: async () => undefined,
+      mountPath: async () => {
         throw new Error("/Home/x.iso: no such file");
       },
     });
     const bad = fakeCtx(["mount", "x.iso"], "/Home");
     expect(await m.get("mount")(bad)).toBe(1);
     expect(bad.err()).toContain("no such file");
-    const usage = fakeCtx(["mount", "a", "b"]);
+    // Usage names every catalog entry — including ones this command has
+    // never heard of — because it's generated, not hard-coded.
+    const usage = fakeCtx(["mount", "-h"]);
     expect(await m.get("mount")(usage)).toBe(1);
-    expect(usage.err()).toContain("usage");
+    expect(usage.err()).toContain("list mounted volumes");
+    expect(usage.err()).toContain("mount <file.iso>");
+    expect(usage.err()).toContain("mount an archive");
   });
 
   test("umount ejects silently, errors on non-volumes, prints usage without an arg", async () => {

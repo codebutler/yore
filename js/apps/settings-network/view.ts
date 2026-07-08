@@ -214,18 +214,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   /** The classic sheet's button recipe (`font: inherit` reset the base
    *  control sizing back to the body's 13px/normal). */
   function snBtn(label: string, onClick: () => void): Button {
-    return new Button(label)
-      .size(13)
-      .lineHeight("normal")
-      .bg(accent(0.08))
-      .border(accent(0.35))
-      .rounded(0)
-      .padY(4)
-      .padX(14)
-      .nowrap()
-      .hover((s) => s.bg(accent(0.18)))
-      .active((s) => s.bg(accent(0.18)))
-      .onClick(onClick);
+    return new Button(label).tint().padX(14).nowrap().onClick(onClick);
   }
 
   // ── data ──

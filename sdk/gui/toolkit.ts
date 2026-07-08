@@ -257,6 +257,9 @@ export class Widget {
   borderLeft(v: string, px = 1): this {
     return this.set("border-left", `${px}px solid ${v}`);
   }
+  borderRight(v: string, px = 1): this {
+    return this.set("border-right", `${px}px solid ${v}`);
+  }
   rounded(px = 2): this {
     return this.set("border-radius", `${px}px`);
   }
@@ -757,18 +760,23 @@ export class Img extends Widget {
 export class Button extends Widget {
   constructor(label?: string) {
     super("button");
-    // Built-in look + pseudo-state refinements (no CSS — composed in JS):
-    // base face, keyboard focus ring, and the STANDARD hover/press wash
-    // (accent .1 / .18 — the feedback calc's plain keys established). A
-    // button with its own state colors overrides `.hover()`/`.active()`
-    // (calc's operator/equals keys); a chromeless one uses GhostButton.
+    // Built-in look + pseudo-state refinements (no CSS — composed in JS): the
+    // OS-STANDARD base.css button face (square, 3px/12px padding — what every
+    // classic app's bare <button> painted) plus the dialog-chrome minimum
+    // width (cb-dialog-btn's 72px — short labels like "OK"/"Close" shouldn't
+    // shrink to stamps, and paired footer buttons shouldn't be ragged),
+    // keyboard focus ring, and the standard hover/press wash (accent .1/.18 —
+    // identical to base.css's :hover/:active). A button with its own geometry
+    // or state colors overrides per property (calc's grid keys minW(0));
+    // a chromeless glyph affordance uses GhostButton (minW reset there).
     this.font("inherit")
       .bg(bgButton())
       .color(fg(0.9))
       .border(accent(0.4))
-      .rounded(2)
+      .rounded(0)
+      .minW(72)
       .padX(12)
-      .padY(8)
+      .padY(3)
       .cursor("pointer")
       .hover((b) => b.bg(accent(0.1)))
       .active((b) => b.bg(accent(0.18)))
@@ -786,6 +794,19 @@ export class Button extends Widget {
       }),
     );
   }
+  /** The tinted secondary face (the settings panels' in-form buttons):
+   *  accent-tinted fill + border, 13px body sizing, content-sized (no
+   *  command-button minimum), stronger hover/press wash. */
+  tint(): this {
+    return this.size(13)
+      .lineHeight("normal")
+      .bg(accent(0.08))
+      .border(accent(0.35))
+      .minW(0)
+      .padY(4)
+      .hover((b) => b.bg(accent(0.18)))
+      .active((b) => b.bg(accent(0.18)));
+  }
 }
 
 // A chromeless button — transparent face and border, no hover wash. The shape
@@ -797,6 +818,7 @@ export class GhostButton extends Button {
     super(label);
     this.bg("transparent")
       .border("transparent")
+      .minW(0) // tightly-fitted glyph buttons — no dialog minimum
       .hover((b) => b.bg("transparent"))
       .active((b) => b.bg("transparent"));
   }
@@ -818,6 +840,7 @@ export class Segmented<T> extends Box {
             .bg("transparent")
             .border("transparent")
             .rounded(0)
+            .minW(0) // segments are tabs, not command buttons
             .padX(14)
             .padY(5)
             .selected(
@@ -939,30 +962,42 @@ export class Glyph extends Widget {
 }
 
 // A checkbox (<input type=checkbox> — styled by the adopted base sheet).
-// Inside a clickable row, add `.on("click", (e) => e.stopPropagation())` so
-// toggling doesn't double as a row click.
+// With a label, it renders the OS-standard clickable
+// <label><input><span>…</span></label> row (clicking the text toggles the
+// box); without one it's the bare input. Inside a clickable row, add
+// `.on("click", (e) => e.stopPropagation())` so toggling doesn't double as
+// a row click.
 export class Checkbox extends Widget {
-  constructor() {
-    super("input");
-    (this.el as HTMLInputElement).type = "checkbox";
+  private input: HTMLInputElement;
+  constructor(label?: string) {
+    super(label == null ? "input" : "label");
+    if (label == null) {
+      this.input = this.el as HTMLInputElement;
+    } else {
+      this.flexRow().gap(6);
+      this.input = document.createElement("input");
+      this.el.appendChild(this.input);
+      this.child(new Widget("span").text(label));
+    }
+    this.input.type = "checkbox";
     this.cursor("pointer");
   }
   checked(on: boolean): this {
-    (this.el as HTMLInputElement).checked = on;
+    this.input.checked = on;
     return this;
   }
   isChecked(): boolean {
-    return (this.el as HTMLInputElement).checked;
+    return this.input.checked;
   }
   bindChecked(src: ReadSignal<boolean>): this {
     return this.own(
       effect(() => {
-        (this.el as HTMLInputElement).checked = src.get();
+        this.input.checked = src.get();
       }),
     );
   }
   onChange(fn: (checked: boolean) => void): this {
-    return this.on("change", () => fn((this.el as HTMLInputElement).checked));
+    return this.on("change", () => fn(this.input.checked));
   }
 }
 

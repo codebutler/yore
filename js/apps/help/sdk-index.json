@@ -2394,7 +2394,7 @@
           "path": "js/tts/voices/index.js",
           "title": "index",
           "blurb": "Registry of the system's selectable voice engines.",
-          "exports": ["VOICE_ENGINES", "DEFAULT_ENGINE", "engineEntry"]
+          "exports": ["VOICE_ENGINES", "DEFAULT_ENGINE", "engineEntry", "groupedEngines"]
         },
         {
           "path": "js/tts/voices/macintalk.js",

@@ -18,7 +18,7 @@ entire point of the off-thread emulator epics (#280).
 synchronous wasm export) still blocks the main thread. Only a Worker actually
 moves the compute.
 
-## The pattern (reference: `js/apps/butler/voices/macintalk{,-worker}.js`)
+## The pattern (reference: `js/tts/voices/macintalk{,-worker}.js`)
 
 Split into a **thin async client** (main thread) + a **module worker** that
 owns the heavy state:
@@ -38,7 +38,7 @@ owns the heavy state:
 
 ## Existing off-thread homes (reuse, don't reinvent)
 
-- `js/apps/butler/voices/macintalk-worker.js` — wasm speech synthesis.
+- `js/tts/voices/macintalk-worker.js` — wasm speech synthesis.
 - `js/wasm-worker/` — the Machines emulator harness (worker + SAB frames).
 - TIC-80 (`js/apps/tic80/`) — prebuilt engine in a Worker with
   OffscreenCanvas + AudioContext bridges.

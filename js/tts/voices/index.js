@@ -1,15 +1,16 @@
-// Registry of Butler's selectable voice engines. Each entry is metadata +
-// a lazy import thunk, so an engine's bundle only loads when it's picked.
-// A loaded engine module's default export is the engine object:
-// { id, label, render(text) → {pcm, sampleRate}, load?() }. render is
-// async; load() (optional) warms the engine on selection.
+// Registry of the system's selectable voice engines. Each entry is
+// metadata + a lazy import thunk, so an engine's bundle only loads when
+// it's picked. A loaded engine module's default export is the engine
+// object: { id, label, render(text) → {pcm, sampleRate}, load?() }.
+// render is async; load() (optional) warms the engine on selection.
 //
-// tts.js drives this; the Settings voice picker is populated straight from
-// VOICE_ENGINES, so adding an engine here surfaces it in the menu.
+// js/tts/index.js drives this; voice pickers (Butler Settings, Text's
+// Voice submenu) are populated straight from VOICE_ENGINES, so adding an
+// engine here surfaces it everywhere.
 //
-// All three are formant synths — instant and offline. The neural engines
-// (Piper, Kokoro) were removed: in-browser ONNX inference made every reply
-// take seconds to synthesize, which isn't worth it for a chat companion.
+// All are formant/diphone synths — instant and offline. The neural
+// engines (Piper, Kokoro) were removed: in-browser ONNX inference made
+// every utterance take seconds to synthesize.
 
 const sam = () => import("./sam.js");
 const espeak = () => import("./espeak.js");

@@ -35,6 +35,13 @@ import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
 import { wireSplitter } from "../../splitter.js";
 import { createCodeEditor } from "../../code-editor.js";
 import * as share from "./share.js";
+import {
+  createVoice,
+  VOICE_ENGINES,
+  preferredEngine,
+  setPreferredEngine,
+} from "../../tts/index.js";
+import { splitSpeechChunks } from "../../tts/chunk.js";
 import { makeShareInfo } from "../../collab/share-dialogs.js";
 import { buildJoinUrl } from "../../collab/invite.js";
 
@@ -128,11 +135,63 @@ export function create() {
     extraMenuItems: (win) => [
       { type: "separator" },
       {
+        label: speakingEntry === win._instance ? "Stop Speaking" : "Speak",
+        action: () =>
+          speakingEntry === win._instance ? stopSpeaking() : speakDocument(win._instance),
+      },
+      {
+        label: "Voice",
+        items: VOICE_ENGINES.map((e) => ({
+          label: e.label,
+          indicator: "radio",
+          current: e.id === preferredEngine(),
+          action: () => setPreferredEngine(e.id),
+        })),
+      },
+      { type: "separator" },
+      {
         label: isSharing(win._instance) ? "Stop Collab" : "Collab…",
         action: () => onShareClick(win._instance),
       },
     ],
   };
+
+  // ── Speak (js/tts system service) ─────────────────────────────────
+  // One voice per app instance, created lazily on the first Speak and
+  // disposed in onQuit. The document is spoken as sentence-grouped chunks
+  // (splitSpeechChunks) rendered just-in-time, so a long file starts
+  // talking immediately instead of blocking on one huge synth call — and
+  // Stop takes effect at the next chunk boundary at the latest.
+  let voice = null;
+  let speakingEntry = null; // the entry currently being spoken, else null
+  let speakToken = 0; // bumped to cancel an in-flight chunk loop
+
+  async function speakDocument(entry) {
+    stopSpeaking();
+    const chunks = splitSpeechChunks(entry.editor?.getValue() ?? "");
+    if (!chunks.length) return;
+    if (!voice) voice = createVoice();
+    voice.setEngine(preferredEngine());
+    // Menu click = user gesture; prime the AudioContext so the first
+    // utterance isn't muted by autoplay policy.
+    voice.unlock();
+    const token = ++speakToken;
+    speakingEntry = entry;
+    try {
+      for (const chunk of chunks) {
+        if (token !== speakToken) return;
+        await voice.speak(chunk);
+      }
+    } finally {
+      if (token === speakToken) speakingEntry = null;
+    }
+  }
+
+  function stopSpeaking() {
+    speakToken++;
+    speakingEntry = null;
+    voice?.stop();
+  }
 
   let beforeCloseUnsub = null;
   const onPageHide = () => {
@@ -148,6 +207,7 @@ export function create() {
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win) => {
       const entry = win._instance;
       if (!entry || win.getAttribute("app") !== "text") return;
+      if (entry === speakingEntry) stopSpeaking();
       flushSave(entry);
       entry.unfollow?.();
       if (entry.saveTimer) {
@@ -260,6 +320,9 @@ export function create() {
   }
 
   function onQuit() {
+    stopSpeaking();
+    voice?.dispose();
+    voice = null;
     try {
       share.stopActiveSession();
     } catch {}

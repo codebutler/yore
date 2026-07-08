@@ -1,18 +1,41 @@
-// Butler's voice. The browser's speechSynthesis plays straight to the
-// audio device and can't be routed into an AudioContext, so there's no way
-// to read a real waveform from it. Instead each voice engine renders text
-// to a PCM buffer we play through Web Audio (source → analyser → gain →
-// destination), which lets the robot's mouth draw the actual waveform.
+// System text-to-speech service — any app can speak. The browser's
+// speechSynthesis plays straight to the audio device and can't be routed
+// into an AudioContext, so there's no way to read a real waveform from it.
+// Instead each voice engine renders text to a PCM buffer played through
+// Web Audio (source → lowpass → analyser → gain → destination), which
+// exposes the live waveform (Butler's mouth) and real progress pacing.
 //
 // The engine is pluggable — see voices/index.js for the registry (SAM,
-// eSpeak, DECtalk). createButlerVoice() owns the audio graph + the
-// currently-selected engine; setEngine() lazily loads a different one. The
-// app holds the returned object in its closure state (built in setup,
-// dropped in onQuit). No module-level mutable state here.
+// eSpeak, DECtalk, MacinTalk, …). createVoice() owns the audio graph + the
+// currently-selected engine; setEngine() lazily loads a different one.
+// Apps hold the returned object in their closure state (built on first
+// use, dispose()d in onQuit) — no module-level mutable state here, so
+// several apps can speak independently (hoisted from js/apps/butler/).
 
-import { engineEntry, DEFAULT_ENGINE } from "./voices/index.js";
+import { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES } from "./voices/index.js";
 
-export function createButlerVoice() {
+export { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES };
+
+// System-wide default voice, shared by apps that don't keep their own
+// per-app engine preference (Butler does; Text uses this). localStorage —
+// same persistence class as other lightweight UI prefs.
+const PREF_KEY = "cb.tts.engine";
+
+export function preferredEngine() {
+  try {
+    const id = localStorage.getItem(PREF_KEY);
+    if (id) return engineEntry(id).id; // normalizes unknown ids
+  } catch {}
+  return DEFAULT_ENGINE;
+}
+
+export function setPreferredEngine(id) {
+  try {
+    localStorage.setItem(PREF_KEY, engineEntry(id).id);
+  } catch {}
+}
+
+export function createVoice() {
   let ctx = /** @type {AudioContext | null} */ (null);
   let analyser = /** @type {AnalyserNode | null} */ (null);
   let lowpass = /** @type {BiquadFilterNode | null} */ (null);
@@ -131,7 +154,7 @@ export function createButlerVoice() {
       const engine = await enginePromise;
       result = await engine.render(text);
     } catch (e) {
-      console.warn("[butler] voice render failed", e);
+      console.warn("[tts] voice render failed", e);
     }
     if (!result || !result.pcm || !result.pcm.length) {
       onEnd?.();

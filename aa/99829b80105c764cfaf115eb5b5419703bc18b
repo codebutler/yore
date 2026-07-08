@@ -1,0 +1,23 @@
+.claude/rules/disc-packages.md
+  s_f997fdd91696c6::t_3987ee9f2b7dd1 166-178
+.github/workflows/omnia-disc.yml
+  s_f997fdd91696c6::t_76e0b214965e24 285-291,295-301,303-307
+  s_f997fdd91696c6::t_6bcf66e5570380 233-237
+  s_f997fdd91696c6::t_ca84896f4aa8b3 34-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "aa99829b80105c764cfaf115eb5b5419703bc18b",
+  "prompts": {},
+  "sessions": {
+    "s_f997fdd91696c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "399adb5d-0684-4d3f-8352-b909fa3676a0",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

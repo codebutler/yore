@@ -1120,6 +1120,9 @@ export class TextArea extends Widget {
 export interface SelectOption {
   value: string;
   label: string;
+  /** px- class rendered right-aligned in the option's menu row (e.g. a
+   *  star marking the factory default). */
+  trailingIcon?: string;
 }
 export interface SelectHeader {
   header: string;

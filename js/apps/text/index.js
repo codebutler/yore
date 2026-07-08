@@ -41,7 +41,7 @@ import {
   setPreferredEngine,
   preferredRate,
 } from "../../tts/index.js";
-import { groupedEngines } from "../../tts/voices/index.js";
+import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.js";
 import { splitSpeechChunks } from "../../tts/chunk.js";
 import { makeShareInfo } from "../../collab/share-dialogs.js";
 import { buildJoinUrl } from "../../collab/invite.js";
@@ -147,6 +147,8 @@ export function create() {
           ...engines.map((e) => ({
             label: e.short,
             indicator: "radio",
+            // Star the factory default so it's findable among 28 voices.
+            trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
             current: e.id === preferredEngine(),
             action: () => setPreferredEngine(e.id),
           })),

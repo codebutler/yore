@@ -31,7 +31,7 @@ import {
   RATE_MIN,
   RATE_MAX,
 } from "../../tts/index.js";
-import { groupedEngines } from "../../tts/voices/index.js";
+import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.js";
 import { ALERT_PHRASES, alertPrefs, setAlertPrefs } from "../../tts/alerts.js";
 
 const SAMPLE_SENTENCE = "This is the system voice. The quick brown fox jumps over the lazy dog.";
@@ -111,11 +111,16 @@ function speechView(
     .child(labelCol("Voice:"))
     .child(
       // Grouped by family, rows show the short label — the header already
-      // names the family, so no "MacinTalk — " prefix per row.
+      // names the family, so no "MacinTalk — " prefix per row. The factory
+      // default carries a right-aligned star.
       new Select(
         ENGINE_GROUPS.flatMap(({ group, engines }) => [
           { header: group },
-          ...engines.map((e) => ({ value: e.id, label: e.short })),
+          ...engines.map((e) => ({
+            value: e.id,
+            label: e.short,
+            trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+          })),
         ]),
       )
         .grow()

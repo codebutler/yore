@@ -28,6 +28,9 @@
 // the closed-state label when that option is the current value — so a
 // font-family picker previews each font in its own typeface.
 //
+// A `trailingIcon` (px- class) on an option renders right-aligned in its
+// menu row — e.g. the Speech panel stars the factory-default voice.
+//
 // Group headers: `{ header: 'Section' }` entries render as openMenu
 // header rows between options (declaratively, an <optgroup label="…">
 // wrapper contributes a header before its <option> children). Headers
@@ -45,7 +48,7 @@
 import { openMenu, closeAllMenus } from "../menu.js";
 
 class CbSelect extends HTMLElement {
-  /** @type {Array<{value: string, label: string, style?: string} | {header: string}>} */
+  /** @type {Array<{value: string, label: string, style?: string, trailingIcon?: string} | {header: string}>} */
   _options = [];
   _value = "";
   _connected = false;
@@ -141,6 +144,7 @@ class CbSelect extends HTMLElement {
           : {
               label: o.label,
               labelStyle: o.style,
+              trailingIcon: o.trailingIcon,
               current: o.value === this._value,
               action: () => this._select(o.value),
             },
@@ -191,6 +195,7 @@ class CbSelect extends HTMLElement {
                 value: ("value" in o && o.value) || "",
                 label: ("label" in o && o.label) || "",
                 style: "style" in o ? o.style : undefined,
+                trailingIcon: "trailingIcon" in o ? o.trailingIcon : undefined,
               },
         )
       : [];

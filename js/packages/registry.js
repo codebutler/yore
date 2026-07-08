@@ -232,6 +232,15 @@ const PACKAGES = {
     version: 1,
     manifest: () => import("./manifests/butler-llama-3.2-3b.js"),
   },
+  "butler-qwen2.5-3b": {
+    pkgId: "butler-qwen2.5-3b",
+    title: "Butler Model — Qwen 2.5 3B",
+    kind: "files",
+    icon: "px-robot",
+    bytes: 1753679109,
+    version: 1,
+    manifest: () => import("./manifests/butler-qwen2.5-3b.js"),
+  },
 };
 
 /** @param {string} pkgId */

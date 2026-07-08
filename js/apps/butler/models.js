@@ -28,6 +28,15 @@ export const MODELS = [
     pkgId: "butler-llama-3.2-1b",
   },
   {
+    // Qwen 2.5 3B is a markedly better tool-caller than Llama 3.2 3B at the
+    // same ~1.8 GB tier (Qwen's small models top the sub-7B function-calling
+    // benchmarks), so it's the recommended pick when tool calling is on.
+    id: "Qwen2.5-3B-Instruct-q4f16_1-MLC",
+    label: "Qwen 2.5 3B",
+    sizeMb: 1750,
+    pkgId: "butler-qwen2.5-3b",
+  },
+  {
     id: "Llama-3.2-3B-Instruct-q4f16_1-MLC",
     label: "Llama 3.2 3B",
     sizeMb: 2200,

@@ -67,3 +67,5 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 - [Resurrecting MacinTalk](./2026-07-08-resurrecting-macintalk.md) — bringing
   the real 1994 Mac voices into Butler by emulating the 68k synthesizer.
+- [Ten apps, zero pixels](./2026-07-08-ten-apps-zero-pixels.md) — Wave A of the
+  toolkit migration, and everything the byte-diff caught that eyes missed.

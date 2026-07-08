@@ -8,7 +8,7 @@
 // for the neural engines this caching is what avoids re-downloading the
 // model on every relaunch.
 
-import { SamJs } from "../../../../vendor/sam/sam.mjs";
+import { SamJs } from "../../../vendor/sam/sam.mjs";
 import { stripMarkup } from "./text.js";
 
 const DEFAULT_VOICE = { speed: 72, pitch: 64, throat: 128, mouth: 128 };

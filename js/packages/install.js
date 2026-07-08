@@ -279,6 +279,43 @@ export function ensureDisc(pkgId) {
   return work.finally(() => inflight.delete(pkgId));
 }
 
+/** @type {Map<string, Promise<void>>} */
+const inflightFiles = new Map();
+
+/**
+ * Ensure a package of ANY kind is installed. Dispatches on the registry
+ * row's `kind`: iso packages go through {@link ensureDisc} (install +
+ * mount, resolving to the /Discs path); "files" packages (Butler's LLM
+ * models) run the per-file installer into the Cache API and resolve to
+ * nothing — after it resolves, the consumer's own loader (WebLLM) finds
+ * every artifact already cached. Concurrent calls per pkgId share one
+ * in-flight promise.
+ * @param {string} pkgId
+ * @returns {Promise<string|void>}
+ */
+export function ensurePackage(pkgId) {
+  if (inflightFiles.has(pkgId)) return /** @type {Promise<void>} */ (inflightFiles.get(pkgId));
+  const work = (async () => {
+    const { getPackage } = await import("./registry.js");
+    const entry = getPackage(pkgId);
+    if (entry.kind !== "files") return ensureDisc(pkgId);
+    if (!entry.manifest) throw new Error(`files package without manifest: ${pkgId}`);
+    const manifest = (await entry.manifest()).default;
+    const { installFilesCore } = await import("./files-install.js");
+    const { verifyBlob } = await import("./verify.js");
+    const { cacheFileStore } = await import("./file-store.js");
+    const { loadAppModule } = await import("../app-registry.js");
+    const installer = await loadAppModule("installer");
+    await installFilesCore(entry, manifest, {
+      store: cacheFileStore(),
+      verify: verifyBlob,
+      ui: installer.installerUI(),
+    });
+  })();
+  inflightFiles.set(pkgId, /** @type {any} */ (work));
+  return work.finally(() => inflightFiles.delete(pkgId));
+}
+
 // Build the real (VFS / iso-mount / installer-app) deps for installCore /
 // installAppCore. Kept lazy so install.js stays importable headless — the
 // unit tests inject fakes and never reach this.

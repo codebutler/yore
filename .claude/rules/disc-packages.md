@@ -34,6 +34,47 @@ path). Two-or-more components, or any optional one, show an NSIS-style **Choose
 Components** checklist first, then install each selected disc sequentially with
 one shared Finish. Returns a `{ pkgId → mountPath }` map; `CancelError` on
 cancel. Its own `inflightApps` Map dedups concurrent calls per appId.
+Iso-only: files-kind components (below) install via `ensurePackage` per
+package, not through the checklist.
+
+`ensurePackage(pkgId)` — kind-dispatching seam: iso rows delegate to
+`ensureDisc`; **"files"-kind rows** (see the section below) run the per-file
+installer and resolve to nothing — after it resolves, the consumer's own
+loader finds every artifact already present. Butler calls this per model.
+
+## "files" packages — upstream multi-file, Cache API-backed (Butler's LLM models)
+
+A second package kind for content we deliberately do NOT mirror: a
+**manifest of individual files fetched straight from their upstream host**
+(Butler: the `mlc-ai/*` Hugging Face repos + the binary-mlc-llm-libs wasm
+host — both send CORS + are loadable under COEP), each sha256-verified, and
+stored in the **browser Cache API**, not the VFS.
+
+- **Why the Cache API:** WebLLM's loader always reads through its own
+  Cache API scopes (`webllm/model|wasm|config`, cache-first) and copies any
+  network fetch into them — a VFS copy would permanently double multi-GB
+  weights. The installer populates WebLLM's own scopes keyed by the EXACT
+  URLs it requests at runtime, so a post-install model load is 100% cache
+  hits, fully offline. A pre-package cache (same keys, no receipt) is
+  adopted silently — no re-download for users who loaded a model before
+  the package system existed.
+- **Registry row:** `kind: "files"` + a lazy `manifest` thunk to a GENERATED
+  module under `js/packages/manifests/` (no isoName/url/sha256/volumeName).
+  Regenerate manifests with `node scripts/build-butler-model-manifests.mjs`
+  (pins each HF file to a commit + records per-file sha256; extracts the
+  model_lib wasm URL from the vendored web-llm bundle so the cache key can't
+  desync); re-check the row's `bytes` (= manifest totalBytes, test-enforced)
+  and bump `version` when upstream content changes. Re-vendoring web-llm
+  changes the model_lib version → regenerate the manifests.
+- **Install state** = a receipt (installed version) in the pc-owned
+  `pc/package-receipts` cache scope + every manifest key present.
+  `filesStatus` / `removeFiles` live in `js/packages/files-install.js`
+  (pure, bun-tested; the real Cache API store is `file-store.js`); the
+  Add/Remove panel uses them for status + Remove (no eject/trash here).
+- **No R2, no workflow, no wrangler** — nothing to upload. The trade-off:
+  availability rides on the upstream host, and CI can't prove the production
+  URLs — smoke-test a real first install on a deploy/preview when touching
+  this path (`scripts/e2e/butler-model-install.mjs` drives the full flow).
 
 Apps never import `iso-mount.js` or the Worker directly — `ensureDisc` /
 `ensureApp` are the seams. (The Add/Remove control panel is the one exception

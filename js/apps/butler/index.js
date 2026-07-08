@@ -4,7 +4,7 @@
 // is rendered (history persists invisibly for model context).
 //
 // When voice is on, replies are spoken with SAM (a retro 1982 software
-// speech synth, see ./tts.js) routed through Web Audio, so the robot's
+// speech synth, see js/tts/) routed through Web Audio, so the robot's
 // mouth can draw the real waveform while it talks. Text is revealed in
 // sync with playback.
 //
@@ -41,9 +41,9 @@ import { makeFreshChat } from "./storage.js";
 import { streamText, stepCountIs } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
 import * as llm from "./llm.js";
-import { createButlerVoice } from "./tts.js";
+import { createVoice } from "../../tts/index.js";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.js";
-import { VOICE_ENGINES } from "./voices/index.js";
+import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.js";
 import { now } from "../../time.js";
 
 const TRAY_ID = "butler";
@@ -165,7 +165,7 @@ export function create() {
       chat: /** @type {import('./storage.js').Chat|null} */ (null),
       generating: false,
       loading: false,
-      voice: createButlerVoice(),
+      voice: createVoice(),
       mouthRaf: 0,
       synth: false,
       els: {
@@ -665,6 +665,26 @@ export function create() {
     state.loadProgress = null;
     updateStatus();
     console.log("[butler] waking up:", entry.id);
+    // The model's weights are a "files"-kind package: first use runs the
+    // Setup wizard (per-file download from the pinned upstream manifest,
+    // sha256-verified, into WebLLM's own Cache API scopes); once installed
+    // this resolves instantly and the loadModel below is 100% cache hits —
+    // no network. See js/packages/files-install.js.
+    if (entry.pkgId) {
+      try {
+        const { ensurePackage } = await import("../../packages/install.js");
+        await ensurePackage(entry.pkgId);
+      } catch (e) {
+        const cancelled = e?.name === "CancelError";
+        console.warn("[butler] model install did not complete:", e);
+        state.loading = false;
+        state.loadProgress = null;
+        updateStatus(
+          cancelled ? "Model install cancelled." : `Couldn't install model: ${e?.message ?? e}`,
+        );
+        return;
+      }
+    }
     try {
       // WebLLM's initProgressCallback fires with { progress: 0..1, text,
       // timeElapsed }. We use it just to drive the UI label — the
@@ -892,10 +912,14 @@ export function create() {
     const engineLabelText = document.createElement("span");
     engineLabelText.textContent = "Voice";
     const engineSel = /** @type {any} */ (document.createElement("cb-select"));
-    engineSel.options = VOICE_ENGINES.map((e) => ({
-      value: e.id,
-      label: e.label,
-    }));
+    engineSel.options = groupedEngines().flatMap(({ group, engines }) => [
+      { header: group },
+      ...engines.map((e) => ({
+        value: e.id,
+        label: e.short,
+        trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+      })),
+    ]);
     engineSel.value = state.voice.currentEngineId();
     engineSel.addEventListener("change", () => applyEngine(engineSel.value));
     engineLabel.append(engineLabelText, engineSel);

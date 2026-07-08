@@ -1,0 +1,267 @@
+// machines-guest-services.mjs — end-to-end proof of Machines guest/host
+// integration over the virtual LAN (js/guest-services.js).
+//
+// Boots the REAL Buildroot Linux profile in the v86 backend (image streams
+// from i.copy.sh), then types commands into the guest console to exercise the
+// gateway services from inside the guest:
+//   1. static-IP the NIC (also proves the vnet bridge path)
+//   2. /Ctl CLIPSET via busybox nc → host clipboard must change
+//   3. mount -t 9p trans=tcp → write a file → host VFS must see it
+//   4. /Ctl OPEN calc via nc → the Calculator window must open
+//
+// Usage: node scripts/e2e/machines-guest-services.mjs [port]
+// (expects dev-server.py already running on the port; default 8931)
+//
+// The guest kernel image is served SAME-ORIGIN from scripts/e2e/.cache/
+// (download once: curl -o scripts/e2e/.cache/buildroot-bzimage68.bin
+// https://i.copy.sh/buildroot-bzimage68.bin) — sandboxed/CI Chromium can't
+// reach i.copy.sh through the egress proxy (TLS reset), and same-origin also
+// sidesteps COEP. Falls back to the remote URL when the cache file is absent.
+
+import { chromium } from "playwright";
+import { existsSync } from "fs";
+
+const PORT = process.argv[2] || "8931";
+const BASE = `http://localhost:${PORT}`;
+const SHOT_DIR = process.env.SHOT_DIR || "/tmp";
+
+const GUEST_IP = "10.0.2.15";
+const GATEWAY = "10.0.2.1";
+const CLIP_TOKEN = `guest-${Math.random().toString(36).slice(2, 8)}`;
+const FILE_TOKEN = `hello-from-guest-${Math.random().toString(36).slice(2, 8)}`;
+
+function fail(msg) {
+  console.error(`E2E FAIL: ${msg}`);
+  process.exit(1);
+}
+
+// In sandboxed/CI environments outbound HTTPS rides an egress proxy (env
+// HTTPS_PROXY) that Chromium won't pick up from the environment on its own —
+// without it the i.copy.sh image download dies with a bare ProgressEvent.
+const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+const browser = await chromium.launch({
+  args: ["--no-sandbox"],
+  ...(proxy ? { proxy: { server: proxy, bypass: "localhost,127.0.0.1" } } : {}),
+});
+const page = await browser.newPage({
+  viewport: { width: 1280, height: 900 },
+  ignoreHTTPSErrors: true, // the egress proxy re-signs TLS with its own CA
+});
+page.on("console", (m) => {
+  const t = m.text();
+  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
+});
+await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(3000);
+
+// ── 1. vnet up + services listening ─────────────────────────────────────────
+const status = await page.evaluate(async () => {
+  const vnet = await import("/js/vnet/index.js");
+  await vnet.enable({ persist: false });
+  return vnet.getStatus();
+});
+console.log("vnet status:", JSON.stringify(status));
+if (!status.enabled) fail("vnet did not enable");
+const svc = Object.fromEntries((status.services || []).map((s) => [s.port, s.listening]));
+if (!svc[564]) fail("9P service not listening on 564");
+if (!svc[1024]) fail("/Ctl service not listening on 1024");
+console.log("OK: services listening on 564 (9P) + 1024 (/Ctl)");
+
+// ── 2. boot the Buildroot guest via the real v86 backend ────────────────────
+// Fully-qualified, not relative: the v86 worker runs from a Blob URL, so a
+// relative image URL can't resolve against it (see the v86.js ENGINE_URL note).
+const localImage = existsSync(new URL("./.cache/buildroot-bzimage68.bin", import.meta.url))
+  ? `${BASE}/scripts/e2e/.cache/buildroot-bzimage68.bin`
+  : null;
+if (!localImage) console.warn("no cached image — falling back to i.copy.sh (may fail behind a proxy)");
+// Boot through the REAL VM window (openVmWindow) rather than a bare div: a
+// focused cb-window is what makes the desktop's keyboard-broker handlers
+// (desktop-icons type-select etc.) yield — typing into a naked canvas gets
+// letters eaten by desktop shortcuts, exactly as a real user's VM does not.
+await page.evaluate(async (imageUrl) => {
+  const { v86Backend } = await import("/js/apps/machines/backends/v86.js");
+  const { openVmWindow } = await import("/js/apps/machines/vm-window.js");
+  const profile = v86Backend.catalog().find((p) => p.id === "buildroot6");
+  if (!profile) throw new Error("buildroot6 profile missing");
+  const boot = imageUrl
+    ? {
+        ...profile,
+        config: { ...profile.config, bzimage: { url: imageUrl, async: false } },
+      }
+    : profile;
+  const { win, handle } = await openVmWindow({
+    vm: { id: "e2e-buildroot", name: "E2E Buildroot" },
+    profile: boot,
+    backend: v86Backend,
+    savedState: null,
+    onClosed: () => {},
+  });
+  window.__vmWin = win;
+  window.__vmHandle = handle;
+  window.__vmCanvas = win.$root.querySelector("canvas");
+  if (!window.__vmCanvas) throw new Error("no canvas in VM window");
+}, localImage);
+console.log("v86 worker constructed; waiting for guest boot…");
+
+// Wait for the console to settle (buildroot boots to an autologin shell).
+// "Settled" = canvas pixels unchanged across a 4s window, after at least one
+// painted frame.
+async function canvasHash() {
+  return page.evaluate(() => {
+    const c = window.__vmCanvas;
+    const ctx = c.getContext("2d");
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let h = 0;
+    for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0;
+    return h;
+  });
+}
+let settled = false;
+let last = null;
+const bootDeadline = Date.now() + 180_000;
+while (Date.now() < bootDeadline) {
+  await page.waitForTimeout(4000);
+  const h = await canvasHash();
+  if (h !== 0 && h === last) {
+    settled = true;
+    break;
+  }
+  last = h;
+}
+if (!settled) fail("guest console never settled (boot timeout)");
+await page.waitForTimeout(2000);
+const canvas = page.locator("canvas").last();
+await canvas.screenshot({ path: `${SHOT_DIR}/guest-booted.png` });
+console.log("guest console settled; screenshot: guest-booted.png");
+
+// ── 3. type commands into the guest ─────────────────────────────────────────
+// Activate the VM window (cb-window.active makes desktop key handlers yield)
+// and focus the canvas so the backend's key capture is live.
+await page.evaluate(() => {
+  window.__vmWin.classList.add("active");
+  window.__vmCanvas.focus();
+});
+// keyboard.type() synthesizes characters WITHOUT physical Shift presses; the
+// scancode translator only sees .code, so uppercase and shifted symbols would
+// arrive unshifted in the guest. Type per-key with explicit Shift chords.
+const SHIFTED = {
+  "|": "Backslash",
+  "!": "Digit1",
+  ":": "Semicolon",
+  '"': "Quote",
+  ">": "Period",
+  "<": "Comma",
+  "?": "Slash",
+  _: "Minus",
+};
+async function guestType(s) {
+  for (const ch of s) {
+    if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
+    else if (SHIFTED[ch]) await page.keyboard.press(`Shift+${SHIFTED[ch]}`);
+    else await page.keyboard.press(ch === " " ? "Space" : ch);
+    await page.waitForTimeout(30);
+  }
+}
+async function guestRun(cmd, settleMs = 1500) {
+  await guestType(cmd);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(settleMs);
+}
+
+await guestRun(""); // wake the prompt
+await guestRun(`ifconfig eth0 ${GUEST_IP} netmask 255.255.255.0 up`, 2500);
+
+// /Ctl CLIPSET
+// This buildroot image ships socat (no nc) — same raw-TCP one-liner shape.
+await guestRun(
+  `printf 'CLIPSET ${CLIP_TOKEN.length}\\n${CLIP_TOKEN}' | socat - TCP:${GATEWAY}:1024`,
+  3000,
+);
+let clip = "";
+const clipDeadline = Date.now() + 30_000;
+while (Date.now() < clipDeadline) {
+  clip = await page.evaluate(async () => {
+    const { getClipboardText } = await import("/js/clipboard.js");
+    return getClipboardText();
+  });
+  if (clip === CLIP_TOKEN) break;
+  await page.waitForTimeout(1500);
+}
+if (clip !== CLIP_TOKEN) {
+  await canvas.screenshot({ path: `${SHOT_DIR}/guest-clip-fail.png` });
+  fail(`clipboard is ${JSON.stringify(clip)}, wanted ${CLIP_TOKEN} (see guest-clip-fail.png)`);
+}
+console.log(`OK: /Ctl CLIPSET from guest → host clipboard = ${JSON.stringify(clip)}`);
+
+// 9P mount + write
+await guestRun(`mkdir -p /mnt/pc`);
+await guestRun(
+  `mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=65536 ${GATEWAY} /mnt/pc`,
+  4000,
+);
+await guestRun(`echo ${FILE_TOKEN} > /mnt/pc/Home/from-guest.txt`, 3000);
+let fileText = null;
+const fileDeadline = Date.now() + 30_000;
+while (Date.now() < fileDeadline) {
+  fileText = await page.evaluate(async () => {
+    const vfs = await import("/js/vfs/index.js");
+    const entry = await vfs.stat("/Home/from-guest.txt");
+    if (!entry) return null;
+    return (await vfs.readBlob("/Home/from-guest.txt")).text();
+  });
+  if (fileText && fileText.includes(FILE_TOKEN)) break;
+  await page.waitForTimeout(1500);
+}
+if (!fileText || !fileText.includes(FILE_TOKEN)) {
+  await canvas.screenshot({ path: `${SHOT_DIR}/guest-9p-fail.png` });
+  fail(`/Home/from-guest.txt = ${JSON.stringify(fileText)} (see guest-9p-fail.png)`);
+}
+console.log(`OK: 9P write from guest → /Home/from-guest.txt = ${JSON.stringify(fileText.trim())}`);
+
+// guest reads a host-created file back
+await page.evaluate(async () => {
+  const vfs = await import("/js/vfs/index.js");
+  await vfs.write("/Home/for-guest.txt", { body: "host-says-hi" });
+});
+await guestRun(`cat /mnt/pc/Home/for-guest.txt > /mnt/pc/Home/roundtrip.txt`, 3000);
+const roundtrip = await page.evaluate(async () => {
+  const vfs = await import("/js/vfs/index.js");
+  const e = await vfs.stat("/Home/roundtrip.txt");
+  return e ? (await vfs.readBlob("/Home/roundtrip.txt")).text() : null;
+});
+if (!roundtrip || !roundtrip.includes("host-says-hi")) {
+  fail(`9P read-back roundtrip = ${JSON.stringify(roundtrip)}`);
+}
+console.log("OK: guest read a host file over 9P and wrote it back");
+
+// /Ctl OPEN calc
+await guestRun(`printf 'OPEN 4\\ncalc' | socat - TCP:${GATEWAY}:1024`, 3000);
+let calcOpen = false;
+const calcDeadline = Date.now() + 30_000;
+while (Date.now() < calcDeadline) {
+  calcOpen = await page.evaluate(async () => {
+    const reg = await import("/js/app-registry.js");
+    return reg.appWindows("calc").length > 0;
+  });
+  if (calcOpen) break;
+  await page.waitForTimeout(1500);
+}
+if (!calcOpen) fail("OPEN calc from guest did not open the Calculator");
+console.log("OK: /Ctl OPEN from guest launched the Calculator");
+
+await canvas.screenshot({ path: `${SHOT_DIR}/guest-done.png` });
+await page.screenshot({ path: `${SHOT_DIR}/desktop-done.png` });
+
+// cleanup guest file records
+await page.evaluate(async () => {
+  const vfs = await import("/js/vfs/index.js");
+  for (const p of ["/Home/from-guest.txt", "/Home/for-guest.txt", "/Home/roundtrip.txt"]) {
+    try {
+      await vfs.remove(p);
+    } catch {}
+  }
+});
+
+console.log("E2E PASS: Machines guest ↔ host integration (vnet + 9P + /Ctl) verified");
+await browser.close();
+process.exit(0);

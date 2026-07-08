@@ -154,6 +154,7 @@ import { manifest as settingsScreensaverManifest } from "./apps/settings-screens
 import { manifest as settingsPackagesManifest } from "./apps/settings-packages/manifest.js";
 import { manifest as settingsSharingManifest } from "./apps/settings-sharing/manifest.js";
 import { manifest as settingsNetworkManifest } from "./apps/settings-network/manifest.js";
+import { manifest as settingsSpeechManifest } from "./apps/settings-speech/manifest.js";
 import { manifest as filerManifest } from "./apps/filer/manifest.js";
 import { manifest as archiverManifest } from "./apps/archiver/manifest.js";
 import { manifest as eggManifest } from "./apps/egg/manifest.js";
@@ -258,6 +259,7 @@ export const APPS = {
   "settings-packages": settingsPackagesManifest,
   "settings-sharing": settingsSharingManifest,
   "settings-network": settingsNetworkManifest,
+  "settings-speech": settingsSpeechManifest,
   filer: filerManifest,
   archiver: archiverManifest,
   egg: eggManifest,

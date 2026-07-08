@@ -1,12 +1,13 @@
 // @ts-nocheck
-// Unit tests for the AF_VSOCK /Ctl consumer (js/linux/ctl-vsock.js, nix-wasm#10
+// Unit tests for the /Ctl protocol core + vsock binding (js/guest-ctl, nix-wasm#10
 // option 3). The consumer's contract is the VsockConnection surface
 // (onData/write/onClose/close) the host VsockVirtioDevice yields per connection,
 // so we drive it with a fake conn + fake seams — the device↔guest vring mechanics
 // are nix-wasm's (covered by runtime/virtio/vsock-device.test.js). One check below
 // asserts the real device exposes the listen/unlisten API the consumer assumes.
 import { test, expect, describe } from "bun:test";
-import { handleCtlConnection, serveCtlVsock, CTL_PORT } from "./ctl-vsock.js";
+import { handleCtlConnection, CTL_PORT } from "./protocol.js";
+import { serveCtlVsock } from "./vsock.js";
 import { VsockVirtioDevice } from "../../vendor/linux-wasm/runtime/virtio/vsock-device.js";
 
 const enc = new TextEncoder();
@@ -91,7 +92,7 @@ function req(verb, payload = "") {
   return enc.encode(`${verb} ${enc.encode(payload).length}\n${payload}`);
 }
 
-describe("ctl-vsock consumer", () => {
+describe("guest-ctl protocol", () => {
   test("OPEN app id → openApp; OPEN path → openPath", async () => {
     const { seams, calls } = makeSeams();
     const c = makeConn();

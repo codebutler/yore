@@ -7,8 +7,9 @@
 // "create" step. Pages live directly in /Home/Site as `webpage` records.
 // Edits auto-save. A live preview runs the page through the same renderer
 // the host uses, so scripts (e.g. the hit counter) execute as a visitor
-// sees. DOM-owning wiring (CodeMirror, splitters, iframe, the New Page
-// dialog body, cb-tree extras) lives in dom-host.js.
+// sees. DOM-owning wiring (CodeMirror, iframe, the New Page dialog body)
+// lives in dom-host.js; the pages/preview splitters and the tree's dnd are
+// the toolkit's SplitView + Tree widgets.
 
 import {
   Window,
@@ -19,6 +20,8 @@ import {
   TextArea,
   Select,
   StatusBar,
+  StatusToggle,
+  SplitView,
   Toolbar,
   ToolButton,
   Tree,
@@ -55,36 +58,25 @@ import { SITE_ROOT, PUBLIC_ROOT } from "../../net-web/config.js";
 import { renderPage } from "../../net-web/render.js";
 import { kvSnapshot } from "../../net-web/storage.js";
 import { wrapPageDoc, isHtmlPath } from "../../markdown.js";
-import {
-  storedSplit,
-  mountEditor,
-  applySplit,
-  clearSplit,
-  wireEditorSplitter,
-  wirePagesSplitter,
-  setFrameContent,
-  wireFrame,
-  enableTreeDnd,
-  setTreeValue,
-  promptNewPage,
-} from "./dom-host.js";
+import { mountEditor, setFrameContent, wireFrame, promptNewPage } from "./dom-host.js";
 
 const PREVIEW_DEBOUNCE_MS = 250;
 const TREE_SHOWN_KEY = "cb.weave.treeShown";
 
-// The classic per-app rules inline styles can't express: the splitters'
-// hit-area pseudo-element + js-toggled `.is-dragging` state (backgrounds
-// live here so the class rules can win), plus two one-off control tweaks.
+// The classic per-app rules inline styles can't express: two one-off control
+// tweaks, plus the preview pane's flex-column display — SplitView.bindShowB
+// toggles `style.display` directly between "" and "none" (not through the
+// widget's own `.set()`/`_base` bookkeeping bindVisible uses), so clearing
+// back to "" would drop an INLINE `display: flex` entirely and fall back to
+// the tag's default (block). Expressing it as a class means the clear falls
+// back to this CSS rule instead. (The splitters' hit-area/hover/drag styling
+// now lives once in the toolkit's SplitView component.)
 const WEAVE_CSS = `
-.weave-splitter { background: rgb(var(--c-fg) / 0.18); }
-.weave-splitter::before { content: ""; position: absolute; inset: 0 -4px; }
-.weave-splitter:hover,
-.weave-splitter.is-dragging { background: rgb(var(--c-accent) / 0.6); }
 .weave-dev-view { overflow: auto; }
 .weave-req-post { resize: vertical; }
 .weave-publish-label { font-size: 12px; letter-spacing: 0.02em; }
 .weave-text .cm-editor { height: 100%; }
-.weave-area-wrap { flex: 1 1 0; }`;
+.weave-preview-pane { display: flex; flex-direction: column; }`;
 
 // Map that fires a "change" event after every set/delete/clear. Backs
 // Weave's preview store so the Store tab + any future observer refresh
@@ -157,7 +149,6 @@ export interface WeaveView {
 function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(): void } {
   let pages: PageRef[] = [];
   let currentPath: string | null = null;
-  let previewing = false;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -192,17 +183,10 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // instead and the editor renders bare.
   let editor!: ReturnType<typeof mountEditor>;
 
-  // Base flex lives in the micro-sheet (.weave-area-wrap), NOT inline: the
-  // splitter writes the split ratio to style.flex and clearSplit resets it to
-  // "" — which must fall back to the sheet's `1 1 0` (the classic layering).
-  const areaWrap = new Box()
-    .cls("weave-area-wrap")
-    .flexRow()
-    .items("stretch")
-    .minW(0)
-    .child(editorHost);
-  let areaWrapEl: unknown = null;
-  areaWrap.hostEl((el) => (areaWrapEl = el));
+  // The SplitView's ratio mode gives pane A (this wrap) the sheet-backed
+  // resting `flex: 1 1 0` itself (its `tk-split-ratio-a` class) — no local
+  // micro-sheet needed here anymore.
+  const areaWrap = new Box().flexRow().items("stretch").minW(0).child(editorHost);
 
   // ── Preview pane (tabs + views) ─────────────────────────────────────
   const errorCount = computed(() => consoleEntries.get().filter((e) => e.kind === "error").length);
@@ -479,9 +463,9 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   consolePane.bindVisible(computed(() => devView.get() === "console"));
 
   const previewPane = new Box()
+    .cls("weave-preview-pane")
     .flex("1 1 0")
     .minW(0)
-    .flexCol()
     .child(devtabs)
     .child(
       new Box()
@@ -493,24 +477,10 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
         .child(storePane)
         .child(requestPane)
         .child(consolePane),
-    )
-    .bindVisible(previewingSig);
-
-  const splitter = new Box()
-    .cls("weave-splitter")
-    .flexNone()
-    .w(1)
-    .relative()
-    .cursor("col-resize")
-    .z(1)
-    .rootCss(WEAVE_CSS)
-    .bindVisible(previewingSig);
+    );
 
   // ── Pages tree ──────────────────────────────────────────────────────
-  const tree = new Tree().flexNone().w(168).minW(0).bindVisible(treeShown);
-  let treeEl: unknown = null;
-  tree.hostEl((el) => (treeEl = el));
-  enableTreeDnd(treeEl);
+  const tree = new Tree().flexNone().w(168).minW(0).dnd();
   tree.onSelect((id, kind) => {
     treeSel = id;
     if (kind === "leaf") {
@@ -524,29 +494,22 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     if (isOpen) expanded.add(id);
     else expanded.delete(id);
   });
-  tree.on("tree-context", (e) => {
-    const d = (e as CustomEvent<{ kind: string; id: string; x: number; y: number }>).detail;
-    if (d) openTreeMenu(d);
-  });
-  tree.on("tree-move", (e) => {
-    const d = (e as CustomEvent<{ sourceId: string; targetId: string | null }>).detail;
-    if (d) void moveItem(d.sourceId, d.targetId);
-  });
+  tree.onContext((d) => openTreeMenu(d));
+  tree.onMove((sourceId, targetId) => void moveItem(sourceId, targetId));
   // Keyboard on the focused tree: Delete → Trash, F2 → rename, Enter → open.
-  tree.on("keydown", (e) => {
-    const ke = e as Event & { key: string };
+  tree.onKeys((key, preventDefault) => {
     const sel = treeSel;
     if (!sel) return;
-    if (ke.key === "Delete" || ke.key === "Backspace") {
-      e.preventDefault();
+    if (key === "Delete" || key === "Backspace") {
+      preventDefault();
       vfsStat(sel)
         .then((rec: VfsEntry | null) => deleteItem(sel, rec?.type === "folder"))
         .catch(() => {});
-    } else if (ke.key === "F2") {
-      e.preventDefault();
+    } else if (key === "F2") {
+      preventDefault();
       void renameItem(sel);
-    } else if (ke.key === "Enter") {
-      e.preventDefault();
+    } else if (key === "Enter") {
+      preventDefault();
       vfsStat(sel)
         .then((rec: VfsEntry | null) => {
           if (rec && rec.type === "folder") {
@@ -557,20 +520,6 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
         .catch(() => {});
     }
   });
-
-  const pagesSplitter = new Box()
-    .cls("weave-splitter")
-    .flexNone()
-    .w(1)
-    .relative()
-    .cursor("col-resize")
-    .z(1)
-    .bindVisible(treeShown);
-  let pagesSplitterEl: unknown = null;
-  let editorSplitterEl: unknown = null;
-  pagesSplitter.hostEl((el) => (pagesSplitterEl = el));
-  splitter.hostEl((el) => (editorSplitterEl = el));
-  wirePagesSplitter(pagesSplitterEl, treeEl);
 
   // ── Toolbar ─────────────────────────────────────────────────────────
   const publishingSig = signal(false);
@@ -600,55 +549,21 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .child(toolBtn("external-link", "Open in Surf", () => void viewInSurf()));
 
   // ── Statusbar ───────────────────────────────────────────────────────
-  const footToggle = () =>
-    new Widget("button")
-      .attr("type", "button")
-      .inlineFlex()
-      .justify("center")
-      .flexNone()
-      .padY(1)
-      .padX(3)
-      .noBorder()
-      .bg("transparent")
-      .color("inherit")
-      .cursor("pointer")
-      .hover((s) => s.color(fg(0.85)));
-  const treeToggle = footToggle()
-    .mR(6)
-    .selected(
-      computed(() => treeShown.get()),
-      (s) => s.color(accent(1)),
-    )
-    .bindAttr(
-      "aria-pressed",
-      computed(() => (treeShown.get() ? "true" : "false")),
-    )
-    .child(new Icon("sidebar").w(15).h(15))
-    .onClick(() => {
-      const next = !treeShown.get();
-      treeShown.set(next);
-      storage.set(TREE_SHOWN_KEY, next ? "1" : "0");
-    });
-  treeToggle.own(effect(() => treeToggle.tooltip(treeShown.get() ? "Hide pages" : "Show pages")));
-  const previewToggle = footToggle()
-    .mL("auto")
-    .selected(
-      computed(() => previewingSig.get()),
-      (s) => s.color(accent(1)),
-    )
-    .bindAttr(
-      "aria-pressed",
-      computed(() => (previewingSig.get() ? "true" : "false")),
-    )
-    .child(
-      bindWidget(() => new Icon(previewingSig.get() ? "eye" : "eye-off").w(15).h(15)).inlineFlex(),
-    )
-    .onClick(() => {
-      previewing = !previewing;
-      syncPreview();
-    });
+  const treeToggle = new StatusToggle(treeShown, {
+    icon: "sidebar",
+    tipOn: "Hide pages",
+    tipOff: "Show pages",
+  }).mR(6);
+  treeToggle.own(effect(() => storage.set(TREE_SHOWN_KEY, treeShown.get() ? "1" : "0")));
+  const previewToggle = new StatusToggle(previewingSig, {
+    icon: (on) => (on ? "eye" : "eye-off"),
+    tipOn: "Hide preview",
+    tipOff: "Show preview",
+  }).mL("auto");
   previewToggle.own(
-    effect(() => previewToggle.tooltip(previewingSig.get() ? "Hide preview" : "Show preview")),
+    effect(() => {
+      if (previewingSig.get()) void doPreview();
+    }),
   );
   const status = new StatusBar()
     .cls("cb-selectable")
@@ -659,20 +574,26 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .child(previewToggle);
 
   // ── Assembly ────────────────────────────────────────────────────────
-  const edit = new Box().grow().minW(0).flexRow().items("stretch").cls("weave-edit");
-  let editEl: unknown = null;
-  edit.hostEl((el) => (editEl = el));
-  edit.child(areaWrap).child(splitter).child(previewPane);
-  wireEditorSplitter(editorSplitterEl, areaWrapEl, editEl);
+  const edit = new SplitView(areaWrap, previewPane, {
+    mode: "ratio",
+    persistKey: "cb.weave.previewSplit",
+    min: 0.2,
+    max: 0.8,
+  })
+    .grow()
+    .minW(0)
+    .cls("weave-edit")
+    .rootCss(WEAVE_CSS)
+    .bindShowB(previewingSig);
 
-  const main = new Box()
+  const main = new SplitView(tree, edit, {
+    persistKey: "weave.tree.w",
+    min: 120,
+    max: 360,
+  })
     .grow()
     .minH(0)
-    .flexRow()
-    .items("stretch")
-    .child(tree)
-    .child(pagesSplitter)
-    .child(edit);
+    .bindShowA(treeShown);
   const root = new Window(cx.chrome)
     .fill()
     .minW(360)
@@ -868,7 +789,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     // Page-specific simulator state doesn't apply to the new page — reset so
     // the preview starts as a plain GET of it.
     resetSimulator();
-    if (previewing) void doPreview();
+    if (previewingSig.get()) void doPreview();
     updateStatus();
   }
 
@@ -1054,7 +975,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       else {
         editor.setValue("");
         editor.setReadOnly(true);
-        setTreeValue(treeEl, null);
+        tree.value(null);
         treeSel = null;
       }
     }
@@ -1119,19 +1040,8 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     openMenu({ x: d.x, y: d.y, items });
   }
 
-  // Reconcile the preview chrome with the toggle state.
-  function syncPreview(): void {
-    previewingSig.set(previewing);
-    if (previewing) {
-      applySplit(areaWrapEl, storedSplit());
-      void doPreview();
-    } else {
-      clearSplit(areaWrapEl);
-    }
-  }
-
   function schedulePreview(): void {
-    if (!previewing) return;
+    if (!previewingSig.get()) return;
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => void doPreview(), PREVIEW_DEBOUNCE_MS);
   }
@@ -1140,7 +1050,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // always against the sandbox overlay. Errors and Console.log calls are
   // collected and shown in the Console tab.
   async function doPreview(): Promise<void> {
-    if (!previewing) return;
+    if (!previewingSig.get()) return;
     const rel = "/" + (currentPath ? currentPath.split("/").pop() : "");
     const sim = readSimulator(rel);
     await ensurePreviewStore();

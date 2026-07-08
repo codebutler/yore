@@ -628,6 +628,14 @@ int main(int argc,char**argv){
                    rd16(wa+0x5c36),rd16(wa+0x56b6),BANK(0x5746),rd16(wa+0x5752));
             printf("  pre-init flags: $569a=%u $56a2(framesPerSeg)=%u $56bc(subfPerFrame)=%u $5df4(textCursor)=%06x $5de8(textStart)=%06x $5dec(len)=%u\n",
                    rd16(wa+0x569a),rd16(wa+0x56a2),rd16(wa+0x56bc),rd32(wa+0x5df4),rd32(wa+0x5de8),rd32(wa+0x5dec));
+            if(getenv("RESETCUR")){ /* faithful utterance-reset: cursor->start, clear read state */
+                wr32(wa+0x5df4, rd32(wa+0x5de8));  /* text cursor = text start */
+                wr8(wa+0x5dfc,0);                  /* char accumulator = 0 */
+                wr16(wa+0x569a,0);                 /* not-done */
+                wr16(wa+0x569e,0);                 /* phoneme index = 0 */
+                wr16(wa+0x5e48,1); wr16(wa+0x5e4a,0); /* word idx=1, count=0 (force re-tokenize) */
+                printf("  [RESETCUR] cursor->start=%06x, $569a=0, wordIdx=1/0\n", rd32(wa+0x5df4));
+            }
             g_hitPhon=g_hitSeq=g_hitLoad=0;
             call_func1(INITPH,wa);
             printf("  after 0x10e0f8: phase$5c36=%u seq=%d load=%d phon=%d | $569a=%u $56a2=%u $56bc=%u  (want phon>0)\n",

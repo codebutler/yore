@@ -435,3 +435,15 @@ inside the sequencer — a real-time handshake.
 
 The whole engine is now mapped and instrumented; this driver is the remaining
 work to first audio.
+
+### RESETCUR probe — letter-to-sound reached but yields nothing
+Faithful utterance-reset (text cursor `$5df4`→start, `$569a=0`, wordIdx=1/count=0
+to force re-tokenize) then drive: get-next-phoneme `0x10d7e2` now runs the
+tokenizer (`0x102760`→`0x10258e`, since wordIdx>count), reads the text from the
+start, **but still produces 0 frames** (`$56a2` stays 0) and sets done `$569a=1`.
+So letter-to-sound is *reached* but converts nothing — it is missing its
+pronunciation-rules input (candidate: the `ttss` "Phoneme Symbols" resource, 2270B,
+not currently served to the engine; or a dictionary/rules table the voice expects)
+or a specific internal text format. Serving `ttss`/dictionary resources + the
+faithful driver is the continuation. (Confirms again: each hand-driven stage
+exposes the next real-time-context dependency.)

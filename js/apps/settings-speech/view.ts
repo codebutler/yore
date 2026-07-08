@@ -110,12 +110,12 @@ function speechView(
     .gap(8)
     .child(labelCol("Voice:"))
     .child(
-      // Grouped by family; full labels (not `short`) so the closed-state
-      // button stays unambiguous ("MacinTalk — Whisper" vs eSpeak's whisper).
+      // Grouped by family, rows show the short label — the header already
+      // names the family, so no "MacinTalk — " prefix per row.
       new Select(
         ENGINE_GROUPS.flatMap(({ group, engines }) => [
           { header: group },
-          ...engines.map((e) => ({ value: e.id, label: e.label })),
+          ...engines.map((e) => ({ value: e.id, label: e.short })),
         ]),
       )
         .grow()
@@ -285,9 +285,11 @@ function speechView(
     .padY(12)
     .padX(14)
     .size(13)
-    // Wide enough for the Talking Alerts page, so switching Options pages
-    // doesn't resize the (shrink-to-fit, noResize) window.
-    .minW(600)
+    // Wide enough for the Talking Alerts page (its intro copy wraps), so
+    // switching Options pages doesn't resize the (shrink-to-fit, noResize)
+    // window.
+    .minW(480)
+    .maxW(480)
     .color(fg(0.9))
     .child(optionsRow)
     .child(pages);

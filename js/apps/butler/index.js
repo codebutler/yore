@@ -894,7 +894,7 @@ export function create() {
     const engineSel = /** @type {any} */ (document.createElement("cb-select"));
     engineSel.options = groupedEngines().flatMap(({ group, engines }) => [
       { header: group },
-      ...engines.map((e) => ({ value: e.id, label: e.label })),
+      ...engines.map((e) => ({ value: e.id, label: e.short })),
     ]);
     engineSel.value = state.voice.currentEngineId();
     engineSel.addEventListener("change", () => applyEngine(engineSel.value));

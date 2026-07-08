@@ -365,6 +365,9 @@ export class Widget {
   minH(px: number): this {
     return this.set("min-height", `${px}px`);
   }
+  maxW(px: number): this {
+    return this.set("max-width", `${px}px`);
+  }
   maxH(px: number): this {
     return this.set("max-height", `${px}px`);
   }

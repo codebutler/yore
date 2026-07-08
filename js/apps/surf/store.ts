@@ -1,0 +1,395 @@
+// Surf store — the DOM-free data model behind the view: URL helpers, the
+// back/forward history stack, and the VFS / net-web page-loading operations
+// (loadLocal's VFS walk, loadSurf's authority/path/query resolution +
+// fetchPage/fetchPost calls). The view (view.ts) owns ONLY widget
+// construction, deciding which message screen a store result maps to, and
+// the actual iframe/urlbar/title DOM writes — see .claude/rules/gui-apps.md
+// "Views are UI-only" (issue #438 W3).
+//
+// Page-loading functions return discriminated results (or, where the
+// classic code painted mid-flight — loadSurf's canonicalization, loadLocal's
+// title-before-fetch — accept a small callback) so the view can reproduce
+// the exact original paint sequence without owning any of the decision
+// logic itself.
+
+import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.js";
+import { escapeHtml, isHtmlPath } from "../../markdown.js";
+import {
+  resolveHost,
+  hostnameFor,
+  fetchPage,
+  fetchPost,
+  ensureNetworkForBrowse,
+  isReady,
+  getServers,
+} from "../../net-web/index.js";
+
+// ── URL helpers ─────────────────────────────────────────────────────────
+
+export function vfsToFileUrl(path: string): string {
+  return "file://" + path;
+}
+
+export function fileUrlToVfs(url: string): string | null {
+  if (url.startsWith("file:///")) return "/" + url.slice("file:///".length);
+  if (url.startsWith("file://")) return url.slice("file://".length) || "/";
+  if (url.startsWith("/")) return url;
+  return null;
+}
+
+export function isSurf(url: string): boolean {
+  return /^surf:\/\//i.test(url);
+}
+export function isHttp(url: string): boolean {
+  return /^https?:\/\//i.test(url);
+}
+export function hasScheme(url: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:/i.test(url);
+}
+
+export function normalizeInput(url: string): string {
+  if (url.startsWith("/")) return vfsToFileUrl(url);
+  if (!hasScheme(url)) return "surf://" + url.replace(/^\/+/, "") + (url.includes("/") ? "" : "/");
+  return url;
+}
+
+// The URL bar shows a friendly form (surf://<hostname>/…) when blurred and
+// the real underlying address (surf://<pubkey>/…) when focused — like a
+// real browser. `current` carries {url, pubkey, hostname, path} for surf
+// pages; for local/blank pages just {url}.
+export interface Current {
+  url: string;
+  pubkey?: string | null;
+  hostname?: string | null;
+  path?: string | null;
+}
+
+export function displayUrl(cur: Current | null): string {
+  if (!cur || !cur.url) return "";
+  if (cur.pubkey && cur.hostname) return "surf://" + cur.hostname + (cur.path || "/");
+  return cur.url;
+}
+
+export interface ServerInfo {
+  pubkey: string;
+  hostname: string;
+  isSelf?: boolean;
+}
+export interface NetError {
+  code?: string;
+}
+interface PageResult {
+  body?: unknown;
+  path?: string;
+  hostname?: unknown;
+}
+
+// ── History (back/forward stacks + current) ─────────────────────────────
+
+export interface HistoryStore {
+  current(): Current | null;
+  canBack(): boolean;
+  canForward(): boolean;
+  /** Push the current page (if any) onto back, clear forward, and make
+   * `url` the new current page. Always proceeds (unlike goBack/goForward). */
+  navigate(url: string): Current;
+  /** Pop the back stack into current (pushing the old current onto
+   * forward). Returns null (no-op) if there's nothing to go back to. */
+  goBack(): Current | null;
+  /** Mirror of goBack for the forward stack. */
+  goForward(): Current | null;
+  /** Clear the current page without touching the back/forward stacks
+   * (matches the classic setBlank, which never touched the stacks). */
+  clear(): void;
+  /** Mutate the live current object in place (surf canonicalization). */
+  patchCurrent(patch: Partial<Current>): void;
+}
+
+export function createHistory(): HistoryStore {
+  const back: Current[] = [];
+  const forward: Current[] = [];
+  let current: Current | null = null;
+
+  return {
+    current: () => current,
+    canBack: () => back.length > 0,
+    canForward: () => forward.length > 0,
+    navigate(url: string): Current {
+      if (current && current.url !== url) {
+        back.push(current);
+        forward.length = 0;
+      }
+      current = { url };
+      return current;
+    },
+    goBack(): Current | null {
+      if (back.length === 0) return null;
+      if (current) forward.push(current);
+      current = back.pop()!;
+      return current;
+    },
+    goForward(): Current | null {
+      if (forward.length === 0) return null;
+      if (current) back.push(current);
+      current = forward.pop()!;
+      return current;
+    },
+    clear(): void {
+      current = null;
+    },
+    patchCurrent(patch: Partial<Current>): void {
+      if (current) Object.assign(current, patch);
+    },
+  };
+}
+
+// ── surf:// host resolution (sidebar selection sync) ────────────────────
+
+export function resolveSurfHost(url: string): string | null {
+  if (!isSurf(url)) return null;
+  try {
+    const host = decodeURIComponent(new URL(url).hostname || "");
+    return resolveHost(host);
+  } catch {
+    return null;
+  }
+}
+
+function isSelfPubkey(pubkey: string): boolean {
+  const self = (getServers() as ServerInfo[]).find((s) => s.isSelf);
+  return !!self && self.pubkey === pubkey;
+}
+
+// ── Local (file://) page loading ────────────────────────────────────────
+
+export interface VfsEntry {
+  type?: string;
+  title?: string;
+  name?: string;
+  path?: string;
+  body?: unknown;
+  file?: string;
+}
+
+export type LocalLoadResult =
+  | { kind: "not-found" }
+  | { kind: "markdown"; text: string; isHtml: boolean }
+  | { kind: "src"; url: string };
+
+// `onLabel` fires exactly where the classic loadLocal called setLabel — for
+// the .md-fetch branch that's BEFORE the network await, so a fetch that
+// resolves to "not found" still briefly painted the entry's title first.
+export async function loadLocalPage(
+  url: string,
+  vfsPathIn: string,
+  onLabel?: (label: string | null) => void,
+): Promise<LocalLoadResult> {
+  let vfsPath = vfsPathIn;
+  let entry: VfsEntry | null = null;
+  try {
+    entry = ((await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath))) as VfsEntry | null;
+  } catch {
+    /* fall through */
+  }
+
+  if (entry && entry.type === "folder") {
+    const home = await resolveLocalHome(vfsPath);
+    if (home) {
+      entry = home;
+      vfsPath = home.path || vfsPath;
+    }
+  }
+
+  if (entry && (entry.type === "webpage" || entry.type === "note")) {
+    // file:// is a raw VFS view — render the stored markdown as-is, never
+    // executing `<?wren ?>`. To run your own site's scripts, view it via
+    // its surf://<pubkey>/ address ("My Site"), which loops back through
+    // the host the same way a peer's request does.
+    onLabel?.(entry.title || entry.name || null);
+    if (typeof entry.body === "string") {
+      return {
+        kind: "markdown",
+        text: entry.body,
+        isHtml: isHtmlPath(entry.path || entry.name || vfsPath),
+      };
+    } else if (entry.file && entry.file.endsWith(".md")) {
+      const text = await fetchText(entry.file);
+      if (text == null) return { kind: "not-found" };
+      return { kind: "markdown", text, isHtml: false };
+    } else if (entry.file) {
+      return { kind: "src", url: entry.file };
+    }
+    return { kind: "markdown", text: "", isHtml: false };
+  }
+  return { kind: "not-found" };
+}
+
+async function resolveLocalHome(folderPath: string): Promise<VfsEntry | null> {
+  let entries: VfsEntry[] = [];
+  try {
+    entries = (await vfsList(folderPath)) as VfsEntry[];
+  } catch {
+    return null;
+  }
+  const pages = entries.filter((e) => e.type === "webpage" || e.type === "note");
+  const idx = pages.find((e) => /^index(\.\w+)?$/i.test(e.name || ""));
+  const pick = idx || pages[0];
+  if (!pick || !pick.path) return null;
+  try {
+    return (await vfsStat(pick.path)) as VfsEntry;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchText(fileUrl: string): Promise<string | null> {
+  try {
+    const res = await fetch(fileUrl);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.text();
+  } catch {
+    return null;
+  }
+}
+
+// ── surf:// page loading ─────────────────────────────────────────────────
+
+export interface ResolvedSurf {
+  kind: "resolved";
+  pubkey: string;
+  path: string; // pathname only (no query string)
+  query: Record<string, string>;
+  pathWithQuery: string;
+  canonicalUrl: string;
+  hostname: string | null;
+  authority: string;
+}
+export interface SurfConnecting {
+  kind: "connecting";
+  label: string;
+  pendingReload: string;
+}
+export interface SurfOffline {
+  kind: "offline";
+  label: string;
+}
+export interface SurfParseFailed {
+  kind: "not-found";
+}
+export type ResolveSurfResult = ResolvedSurf | SurfConnecting | SurfOffline | SurfParseFailed;
+
+// authority/path/query extraction + resolveHost — the synchronous half of
+// the classic loadSurf, before the canonicalization paint + fetchPage await.
+export function resolveSurfUrl(url: string): ResolveSurfResult {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return { kind: "not-found" };
+  }
+  const authority = decodeURIComponent(u.hostname || u.pathname || "");
+  const path = u.pathname && u.pathname !== "" ? u.pathname : "/";
+  const query: Record<string, string> = {};
+  for (const [k, v] of u.searchParams) query[k] = v;
+
+  ensureNetworkForBrowse();
+  const pubkey = resolveHost(authority);
+  if (!pubkey) {
+    // Can't resolve yet. While the web is still joining it's transient —
+    // show Connecting and retry on ready; once ready it's a real miss.
+    if (!isReady()) return { kind: "connecting", label: authority, pendingReload: url };
+    return { kind: "offline", label: authority };
+  }
+
+  // Canonicalize to the pubkey address; carry the hostname so the blurred
+  // bar + titlebar can show the friendly name.
+  const pathWithQuery = path + (u.search || "");
+  return {
+    kind: "resolved",
+    pubkey,
+    path,
+    query,
+    pathWithQuery,
+    canonicalUrl: "surf://" + pubkey + pathWithQuery,
+    hostname: hostnameFor(pubkey) || null,
+    authority,
+  };
+}
+
+export interface SurfPageSuccess {
+  kind: "success";
+  hostname: string | null; // server-reported hostname, if any
+  html: string;
+  isHtml: boolean;
+}
+export interface SurfPageError {
+  kind: "error";
+  code: string;
+  isSelf: boolean; // only meaningful for code === "EDISABLED"
+}
+export type SurfFetchResult = SurfPageSuccess | SurfPageError;
+
+export async function fetchSurfPage(
+  pubkey: string,
+  path: string,
+  query: Record<string, string>,
+): Promise<SurfFetchResult> {
+  try {
+    const page = (await fetchPage(pubkey, path, query)) as PageResult | null;
+    return {
+      kind: "success",
+      hostname: typeof page?.hostname === "string" ? page.hostname : null,
+      html: typeof page?.body === "string" ? page.body : "",
+      isHtml: isHtmlPath(page?.path || path),
+    };
+  } catch (e) {
+    const code = (e as NetError)?.code || "";
+    return { kind: "error", code, isSelf: code === "EDISABLED" ? isSelfPubkey(pubkey) : false };
+  }
+}
+
+// POST sends the fields in the request body and re-renders the same page in
+// place — the URL never changes and carries no data, so a reload is a plain
+// GET (no body) that can't repeat the mutation. The script reads the body
+// via Req.post("…").
+export async function submitSurfPost(
+  pubkey: string,
+  path: string,
+  fields: Record<string, string>,
+): Promise<SurfFetchResult> {
+  try {
+    const page = (await fetchPost(pubkey, path, fields)) as PageResult | null;
+    return {
+      kind: "success",
+      hostname: typeof page?.hostname === "string" ? page.hostname : null,
+      html: typeof page?.body === "string" ? page.body : "",
+      isHtml: isHtmlPath(page?.path || path),
+    };
+  } catch (e) {
+    const code = (e as NetError)?.code || "";
+    return { kind: "error", code, isSelf: code === "EDISABLED" ? isSelfPubkey(pubkey) : false };
+  }
+}
+
+// ── Message screen HTML templates ───────────────────────────────────────
+
+export function blankDoc(): string {
+  return messageDoc(
+    "The in-world web",
+    "Pick a server from the sidebar to visit it, type a computer name in the address bar, or open your own site under <b>My Site</b>.",
+  );
+}
+
+export function messageDoc(heading: string, html: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    body { font-family: 'Geist Mono', monospace; padding: 32px 40px; color: rgb(40 60 120 / 0.75); background: #f2f6fa; line-height: 1.5; max-width: 640px; }
+    h2 { font-weight: 600; margin: 0 0 12px; }
+    code { background: rgb(40 70 140 / 0.08); padding: 2px 6px; border-radius: 2px; }
+    @media (prefers-color-scheme: dark) {
+      body { color: rgb(180 215 255 / 0.85); background: #151e2c; }
+      code { background: rgb(120 180 255 / 0.12); }
+    }
+  </style></head><body><h2>${heading}</h2><p>${html}</p></body></html>`;
+}
+
+export { escapeHtml };

@@ -16,6 +16,9 @@
 // read side. Multi-instance: every launch is a fresh window with its own
 // history + sidebar (index.ts). DOM-owning wiring (iframe src/srcdoc,
 // splitter, cb-sidebar.value, connected-guarded subs) lives in dom-host.js.
+// The data model (URL helpers, history stack, VFS/net-web page loading)
+// lives in store.ts — this file is UI only: widget construction, mapping
+// store results to show* render calls, and iframe/urlbar/title writes.
 
 import {
   Window,
@@ -40,20 +43,26 @@ import {
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { isMobile } from "../../mobile.js";
 import { storage } from "../../app-state.js";
-import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.js";
-import { escapeHtml, wrapPageDoc, isHtmlPath } from "../../markdown.js";
-import {
-  getServers,
-  onServersChanged,
-  resolveHost,
-  hostnameFor,
-  fetchPage,
-  fetchPost,
-  ensureNetworkForBrowse,
-  isReady,
-  onReady,
-} from "../../net-web/index.js";
+import { escapeHtml, wrapPageDoc } from "../../markdown.js";
+import { getServers, onServersChanged, onReady } from "../../net-web/index.js";
 import { networkState } from "../../network/index.js";
+import {
+  fileUrlToVfs,
+  isSurf,
+  isHttp,
+  normalizeInput,
+  displayUrl,
+  createHistory,
+  resolveSurfHost,
+  loadLocalPage,
+  resolveSurfUrl,
+  fetchSurfPage,
+  submitSurfPost,
+  blankDoc,
+  messageDoc,
+  type ServerInfo,
+  type NetError,
+} from "./store.ts";
 import {
   setFrameSrc,
   setFrameDoc,
@@ -62,58 +71,10 @@ import {
   subscribeWhileConnected,
 } from "./dom-host.js";
 
-// ── URL helpers ─────────────────────────────────────────────────────────
-
-function vfsToFileUrl(path: string): string {
-  return "file://" + path;
-}
-
-function fileUrlToVfs(url: string): string | null {
-  if (url.startsWith("file:///")) return "/" + url.slice("file:///".length);
-  if (url.startsWith("file://")) return url.slice("file://".length) || "/";
-  if (url.startsWith("/")) return url;
-  return null;
-}
-
 // Sidebar visibility persists across windows (Surf is multi-instance, so this
 // is global rather than per-window). The drag width persists via the splitter's
 // own `persistKey`.
 const SIDEBAR_SHOWN_KEY = "cb.surf.sidebarShown";
-
-function isSurf(url: string): boolean {
-  return /^surf:\/\//i.test(url);
-}
-function isHttp(url: string): boolean {
-  return /^https?:\/\//i.test(url);
-}
-function hasScheme(url: string): boolean {
-  return /^[a-z][a-z0-9+.-]*:/i.test(url);
-}
-
-// The URL bar shows a friendly form (surf://<hostname>/…) when blurred and
-// the real underlying address (surf://<pubkey>/…) when focused — like a
-// real browser. `current` carries {url, pubkey, hostname, path} for surf
-// pages; for local/blank pages just {url}.
-interface Current {
-  url: string;
-  pubkey?: string | null;
-  hostname?: string | null;
-  path?: string | null;
-}
-
-interface ServerInfo {
-  pubkey: string;
-  hostname: string;
-  isSelf?: boolean;
-}
-interface NetError {
-  code?: string;
-}
-interface PageResult {
-  body?: unknown;
-  path?: string;
-  hostname?: unknown;
-}
 
 // The classic per-app rules inline styles can't express: the throbber's
 // spin keyframes and hover-driven animation.
@@ -147,9 +108,7 @@ function surfView(cx: ViewCx): {
   currentUrl(): string | null;
   raise(): void;
 } {
-  const back: Current[] = [];
-  const forward: Current[] = [];
-  let current: Current | null = null;
+  const history = createHistory();
   let pendingLoad = false;
   // A surf:// url awaiting connectivity — re-loaded automatically when the
   // web becomes reachable (see the onReady / networkState subscriptions).
@@ -175,12 +134,6 @@ function surfView(cx: ViewCx): {
 
   const servers = (): ServerInfo[] => getServers() as ServerInfo[];
 
-  function displayUrl(cur: Current | null): string {
-    if (!cur || !cur.url) return "";
-    if (cur.pubkey && cur.hostname) return "surf://" + cur.hostname + (cur.path || "/");
-    return cur.url;
-  }
-
   // ── URL bar ─────────────────────────────────────────────────────────
   // Bare Input + the base sheet's .cb-input-flat face — exactly the classic
   // control. The classic sheet ALSO declared Geist Mono 13px on .browser-url,
@@ -195,11 +148,11 @@ function surfView(cx: ViewCx): {
     .placeholder("Enter a server name or surf:// address");
 
   function paintUrlBar(): void {
-    if (!editing) urlInput.value(displayUrl(current));
+    if (!editing) urlInput.value(displayUrl(history.current()));
   }
   urlInput.on("focus", () => {
     editing = true;
-    urlInput.value(current?.url || "");
+    urlInput.value(history.current()?.url || "");
     urlInput.selectAll();
   });
   urlInput.on("blur", () => {
@@ -216,8 +169,8 @@ function surfView(cx: ViewCx): {
   }
 
   function updateNavButtons(): void {
-    canBack.set(back.length > 0);
-    canForward.set(forward.length > 0);
+    canBack.set(history.canBack());
+    canForward.set(history.canForward());
   }
 
   function setSrc(url: string): void {
@@ -332,153 +285,73 @@ function surfView(cx: ViewCx): {
   }
 
   async function loadSurf(url: string): Promise<void> {
-    let u: URL;
-    try {
-      u = new URL(url);
-    } catch {
+    const resolved = resolveSurfUrl(url);
+    if (resolved.kind === "not-found") {
       showNotFound(url);
       setLoading(false);
       return;
     }
-    const authority = decodeURIComponent(u.hostname || u.pathname || "");
-    const path = u.pathname && u.pathname !== "" ? u.pathname : "/";
-    const query: Record<string, string> = {};
-    for (const [k, v] of u.searchParams) query[k] = v;
-
-    ensureNetworkForBrowse();
-    const pubkey = resolveHost(authority);
-    if (!pubkey) {
-      // Can't resolve yet. While the web is still joining it's transient —
-      // show Connecting and retry on ready; once ready it's a real miss.
-      if (!isReady()) {
-        pendingReload = url;
-        showConnecting(authority);
-      } else {
-        pendingReload = null;
-        showServerOffline(authority);
-      }
+    if (resolved.kind === "connecting") {
+      pendingReload = resolved.pendingReload;
+      showConnecting(resolved.label);
+      setLoading(false);
+      return;
+    }
+    if (resolved.kind === "offline") {
+      pendingReload = null;
+      showServerOffline(resolved.label);
       setLoading(false);
       return;
     }
 
     // Canonicalize the bar to the pubkey address; carry the hostname so the
     // blurred bar + titlebar can show the friendly name.
-    const pathWithQuery = path + (u.search || "");
-    if (current) {
-      current.url = "surf://" + pubkey + pathWithQuery;
-      current.pubkey = pubkey;
-      current.path = pathWithQuery;
-      current.hostname = hostnameFor(pubkey) || null;
-    }
+    history.patchCurrent({
+      url: resolved.canonicalUrl,
+      pubkey: resolved.pubkey,
+      path: resolved.pathWithQuery,
+      hostname: resolved.hostname,
+    });
     paintUrlBar();
-    setLabel(current?.hostname || authority);
-    try {
-      const page = (await fetchPage(pubkey, path, query)) as PageResult | null;
+    setLabel(history.current()?.hostname || resolved.authority);
+
+    const outcome = await fetchSurfPage(resolved.pubkey, resolved.path, resolved.query);
+    if (outcome.kind === "success") {
       pendingReload = null;
-      if (current && page && typeof page.hostname === "string") {
-        current.hostname = page.hostname; // server tells us its hostname
+      if (outcome.hostname != null) {
+        // server tells us its hostname
+        history.patchCurrent({ hostname: outcome.hostname });
         paintUrlBar();
       }
-      setLabel(current?.hostname || authority);
-      renderMarkdown(
-        typeof page?.body === "string" ? page.body : "",
-        isHtmlPath(page?.path || path),
-      );
-    } catch (e) {
-      const code = (e as NetError)?.code || "";
-      const label = current?.hostname || authority;
-      if (code === "EOFFLINE" || code === "ESEND") {
+      setLabel(history.current()?.hostname || resolved.authority);
+      renderMarkdown(outcome.html, outcome.isHtml);
+    } else {
+      const label = history.current()?.hostname || resolved.authority;
+      if (outcome.code === "EOFFLINE" || outcome.code === "ESEND") {
         // Room still joining → Connecting + retry when ready.
         pendingReload = url;
         showConnecting(label);
-      } else if (code === "EDISABLED") {
-        const self = servers().find((s) => s.isSelf);
+      } else if (outcome.code === "EDISABLED") {
         pendingReload = null;
-        showDisabled(label, !!self && self.pubkey === pubkey);
+        showDisabled(label, outcome.isSelf);
       } else {
         pendingReload = null;
-        showError(label, e as NetError);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  interface VfsEntry {
-    type?: string;
-    title?: string;
-    name?: string;
-    path?: string;
-    body?: unknown;
-    file?: string;
-  }
-
-  async function loadLocal(url: string, vfsPath: string): Promise<void> {
-    let entry: VfsEntry | null = null;
-    try {
-      entry = ((await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath))) as VfsEntry | null;
-    } catch {
-      /* fall through */
-    }
-
-    if (entry && entry.type === "folder") {
-      const home = await resolveLocalHome(vfsPath);
-      if (home) {
-        entry = home;
-        vfsPath = home.path || vfsPath;
+        showError(label, { code: outcome.code });
       }
     }
-
-    if (entry && (entry.type === "webpage" || entry.type === "note")) {
-      // file:// is a raw VFS view — render the stored markdown as-is, never
-      // executing `<?wren ?>`. To run your own site's scripts, view it via
-      // its surf://<pubkey>/ address ("My Site"), which loops back through
-      // the host the same way a peer's request does.
-      setLabel(entry.title || entry.name || null);
-      if (typeof entry.body === "string") {
-        renderMarkdown(entry.body, isHtmlPath(entry.path || entry.name || vfsPath));
-      } else if (entry.file && entry.file.endsWith(".md")) {
-        const text = await fetchText(entry.file);
-        if (text == null) showNotFound(url);
-        else renderMarkdown(text);
-      } else if (entry.file) {
-        setSrc(entry.file);
-      } else {
-        renderMarkdown("");
-      }
-      setLoading(false);
-      return;
-    }
-    showNotFound(url);
     setLoading(false);
   }
 
-  async function resolveLocalHome(folderPath: string): Promise<VfsEntry | null> {
-    let entries: VfsEntry[] = [];
-    try {
-      entries = (await vfsList(folderPath)) as VfsEntry[];
-    } catch {
-      return null;
+  async function loadLocal(url: string, vfsPath: string): Promise<void> {
+    const result = await loadLocalPage(url, vfsPath, setLabel);
+    if (result.kind === "not-found") {
+      showNotFound(url);
+    } else if (result.kind === "markdown") {
+      renderMarkdown(result.text, result.isHtml);
+    } else {
+      setSrc(result.url);
     }
-    const pages = entries.filter((e) => e.type === "webpage" || e.type === "note");
-    const idx = pages.find((e) => /^index(\.\w+)?$/i.test(e.name || ""));
-    const pick = idx || pages[0];
-    if (!pick || !pick.path) return null;
-    try {
-      return (await vfsStat(pick.path)) as VfsEntry;
-    } catch {
-      return null;
-    }
-  }
-
-  async function fetchText(fileUrl: string): Promise<string | null> {
-    try {
-      const res = await fetch(fileUrl);
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      return await res.text();
-    } catch {
-      return null;
-    }
+    setLoading(false);
   }
 
   function showNotFound(url: string): void {
@@ -541,44 +414,31 @@ function surfView(cx: ViewCx): {
     setSrcdoc(blankDoc());
     urlInput.value("");
     setLabel(null);
-    current = null;
+    history.clear();
     activeValue = null;
     updateNavButtons();
   }
 
   // ── Navigation / history ────────────────────────────────────────────
 
-  function normalizeInput(url: string): string {
-    if (url.startsWith("/")) return vfsToFileUrl(url);
-    if (!hasScheme(url))
-      return "surf://" + url.replace(/^\/+/, "") + (url.includes("/") ? "" : "/");
-    return url;
-  }
-
   async function navigate(url: string): Promise<void> {
     url = normalizeInput(url);
-    if (current && current.url !== url) {
-      back.push(current);
-      forward.length = 0;
-    }
-    current = { url };
+    history.navigate(url);
     updateNavButtons();
     await load(url);
   }
 
   async function goBack(): Promise<void> {
-    if (back.length === 0) return;
-    if (current) forward.push(current);
-    current = back.pop()!;
+    const next = history.goBack();
+    if (!next) return;
     updateNavButtons();
-    await load(current.url);
+    await load(next.url);
   }
   async function goForward(): Promise<void> {
-    if (forward.length === 0) return;
-    if (current) back.push(current);
-    current = forward.pop()!;
+    const next = history.goForward();
+    if (!next) return;
     updateNavButtons();
-    await load(current.url);
+    await load(next.url);
   }
 
   function submit(): void {
@@ -590,16 +450,7 @@ function surfView(cx: ViewCx): {
   // Highlight the matching sidebar item for the current URL. (Like the
   // classic, a null selection is not cleared until the next rebuild.)
   function syncSidebarSelection(url: string): void {
-    if (isSurf(url)) {
-      try {
-        const host = decodeURIComponent(new URL(url).hostname || "");
-        activeValue = resolveHost(host);
-      } catch {
-        activeValue = null;
-      }
-    } else {
-      activeValue = null;
-    }
+    activeValue = resolveSurfHost(url);
     if (activeValue && railEl) setSidebarValue(railEl, activeValue);
   }
 
@@ -629,6 +480,7 @@ function surfView(cx: ViewCx): {
   // GET (no body) that can't repeat the mutation. The script reads the body
   // via Req.post("…").
   async function submitPost(fields: Record<string, string>): Promise<void> {
+    const current = history.current();
     if (!current || !current.pubkey) return;
     let path = "/";
     try {
@@ -637,28 +489,22 @@ function surfView(cx: ViewCx): {
       /* keep "/" */
     }
     setLoading(true);
-    try {
-      const page = (await fetchPost(current.pubkey, path, fields)) as PageResult | null;
-      if (page && typeof page.hostname === "string") {
-        current.hostname = page.hostname;
+    const outcome = await submitSurfPost(current.pubkey, path, fields);
+    if (outcome.kind === "success") {
+      if (outcome.hostname != null) {
+        history.patchCurrent({ hostname: outcome.hostname });
         paintUrlBar();
       }
-      renderMarkdown(
-        typeof page?.body === "string" ? page.body : "",
-        isHtmlPath(page?.path || path),
-      );
-    } catch (e) {
-      const code = (e as NetError)?.code || "";
-      const label = current?.hostname || path;
-      if (code === "EDISABLED") {
-        const self = servers().find((s) => s.isSelf);
-        showDisabled(label, !!self && self.pubkey === current.pubkey);
+      renderMarkdown(outcome.html, outcome.isHtml);
+    } else {
+      const label = history.current()?.hostname || path;
+      if (outcome.code === "EDISABLED") {
+        showDisabled(label, outcome.isSelf);
       } else {
-        showError(label, e as NetError);
+        showError(label, { code: outcome.code });
       }
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   }
 
   function onLinkClick(href: string): void {
@@ -668,7 +514,7 @@ function surfView(cx: ViewCx): {
     }
     let resolved = href;
     try {
-      resolved = new URL(href, current?.url || "").href;
+      resolved = new URL(href, history.current()?.url || "").href;
     } catch {
       /* keep raw */
     }
@@ -683,6 +529,7 @@ function surfView(cx: ViewCx): {
     onGet: (fields: Record<string, string>) => {
       // GET form: re-load the current page with the fields as the query string
       // (a safe, bookmarkable read — script sees them via Req.query("…")).
+      const current = history.current();
       if (!current || !current.url) return;
       let u: URL;
       try {
@@ -729,6 +576,7 @@ function surfView(cx: ViewCx): {
   const reloadBtn = navBtn("reload", "Reload")
     .attr("act", "reload")
     .onClick(() => {
+      const current = history.current();
       if (current) void load(current.url);
     });
   const goBtn = navBtn("enter-key", "Go")
@@ -843,31 +691,15 @@ function surfView(cx: ViewCx): {
     navigate,
     goBack,
     goForward,
-    reload: () => (current ? load(current.url) : Promise.resolve()),
-    currentUrl: () => current?.url || null,
+    reload: () => {
+      const current = history.current();
+      return current ? load(current.url) : Promise.resolve();
+    },
+    currentUrl: () => history.current()?.url || null,
     raise: () => cx.chrome.activate(),
   };
 }
 
 export function buildSurfView(chrome: WindowChrome): SurfView {
   return mountView(chrome, surfView);
-}
-
-function blankDoc(): string {
-  return messageDoc(
-    "The in-world web",
-    "Pick a server from the sidebar to visit it, type a computer name in the address bar, or open your own site under <b>My Site</b>.",
-  );
-}
-
-function messageDoc(heading: string, html: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
-    body { font-family: 'Geist Mono', monospace; padding: 32px 40px; color: rgb(40 60 120 / 0.75); background: #f2f6fa; line-height: 1.5; max-width: 640px; }
-    h2 { font-weight: 600; margin: 0 0 12px; }
-    code { background: rgb(40 70 140 / 0.08); padding: 2px 6px; border-radius: 2px; }
-    @media (prefers-color-scheme: dark) {
-      body { color: rgb(180 215 255 / 0.85); background: #151e2c; }
-      code { background: rgb(120 180 255 / 0.12); }
-    }
-  </style></head><body><h2>${heading}</h2><p>${html}</p></body></html>`;
 }

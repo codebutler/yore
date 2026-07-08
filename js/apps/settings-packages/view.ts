@@ -1,9 +1,12 @@
 // Add/Remove Programs view, on the sdk/gui toolkit (DOM-free). Lists every
 // catalog package with install status / size / version / owning app, and
 // offers Install / Update / Remove. Install + Update run the shared Setup
-// wizard via ensureDisc(); Remove ejects the mounted volume and moves the
+// wizard via ensurePackage(); Remove ejects the mounted volume and moves the
 // .iso to the Trash (the same effect as deleting it in Filer). The `linux`
-// guest image is an ordinary channel row — no special-casing.
+// guest image is an ordinary channel row — no special-casing. "files"-kind
+// packages (Butler's LLM models — js/packages/files-install.js) install into
+// the browser Cache API instead of an .iso: status comes from filesStatus()
+// and Remove drops the cached files rather than trashing a disc.
 
 import {
   Window,
@@ -24,7 +27,9 @@ import {
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { listPackages } from "../../packages/registry.js";
 import { resolvePackageEntry } from "../../packages/channel.js";
-import { ensureDisc, CancelError } from "../../packages/install.js";
+import { ensurePackage, CancelError } from "../../packages/install.js";
+import { filesStatus, removeFiles, readReceipt } from "../../packages/files-install.js";
+import { cacheFileStore } from "../../packages/file-store.js";
 import { ownerOfPackage, APPS } from "../../app-registry.js";
 import { stat, moveToTrash } from "../../vfs/index.js";
 import { ejectBySourceId } from "../../vfs/iso-mount.js";
@@ -36,12 +41,18 @@ const DISCS_DIR = "/Home/Library/Discs";
 interface Pkg {
   pkgId: string;
   title: string;
-  isoName: string;
+  isoName?: string;
   bytes?: number;
   version?: number | string;
   channel?: boolean;
   icon?: string;
+  kind?: "files";
+  manifest?: () => Promise<{ default: FilesManifest }>;
 }
+type FilesManifest = Parameters<typeof removeFiles>[1];
+// files-install's PackageEntry param is the registry's jsdoc type; Pkg is
+// its structural subset, so widen through it at the two call boundaries.
+type PkgEntry = Parameters<typeof filesStatus>[0];
 interface DiscRec {
   id?: string;
   pkgVersion?: number | string;
@@ -56,6 +67,7 @@ const APP_LABELS = APPS as Record<string, { label?: string } | undefined>;
 
 function fmtSize(bytes?: number): string {
   if (!bytes) return "";
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
   return bytes < 1e6 ? `${Math.round(bytes / 1e3)} KB` : `${Math.round(bytes / 1e6)} MB`;
 }
 
@@ -68,6 +80,14 @@ function fmtVersion(v: number | string | undefined | null): string {
 }
 
 async function pkgStatus(pkg: Pkg): Promise<{ state: PkgState; rec: DiscRec | null }> {
+  if (pkg.kind === "files" && pkg.manifest) {
+    const manifest = (await pkg.manifest()).default;
+    const store = cacheFileStore();
+    const st = await filesStatus(pkg as PkgEntry, manifest, store);
+    // Surface the installed version like an iso's recorded pkgVersion.
+    const receipt = st.state === "missing" ? null : await readReceipt(store, pkg.pkgId);
+    return { state: st.state, rec: receipt ? { pkgVersion: receipt.version } : null };
+  }
   const rec = (await stat(`${DISCS_DIR}/${pkg.isoName}`)) as DiscRec | null;
   if (!rec) return { state: "missing", rec: null };
   return { state: rec.pkgVersion === pkg.version ? "current" : "stale", rec };
@@ -107,7 +127,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     if (busy.get()) return;
     busy.set(true);
     try {
-      await ensureDisc(pkg.pkgId);
+      await ensurePackage(pkg.pkgId);
     } catch (err) {
       // A user cancel is expected; surface anything else.
       if (!(err instanceof CancelError)) {
@@ -122,14 +142,20 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   async function doUninstall(pkg: Pkg, rec: DiscRec | null): Promise<void> {
     if (busy.get()) return;
     const ok = await confirmDialog(
-      `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} disc image will be moved to the Trash.`,
+      pkg.kind === "files"
+        ? `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} of downloaded files will be deleted.`
+        : `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} disc image will be moved to the Trash.`,
       { title: "Remove Package", okLabel: "Remove", cancelLabel: "Cancel" },
     );
     if (!ok) return;
     busy.set(true);
     try {
-      if (rec?.id) ejectBySourceId(rec.id); // drop the mounted volume first
-      await moveToTrash(`${DISCS_DIR}/${pkg.isoName}`);
+      if (pkg.kind === "files" && pkg.manifest) {
+        await removeFiles(pkg as PkgEntry, (await pkg.manifest()).default, cacheFileStore());
+      } else {
+        if (rec?.id) ejectBySourceId(rec.id); // drop the mounted volume first
+        await moveToTrash(`${DISCS_DIR}/${pkg.isoName}`);
+      }
       status.set(`${pkg.title} removed.`);
     } catch (err) {
       status.set(`Couldn't remove ${pkg.title}: ${(err as Error).message}`);

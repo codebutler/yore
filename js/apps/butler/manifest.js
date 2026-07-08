@@ -8,6 +8,17 @@ export const manifest = {
   help: "js/apps/butler/help.md",
   module: () => import("./index.js"),
 
+  // The LLM model weights, as "files"-kind packages (one per picker entry —
+  // see js/apps/butler/models.js + js/packages/registry.js). All optional:
+  // Butler installs the ONE model the user picks via ensurePackage(pkgId)
+  // at load time, so nothing calls ensureApp("butler") — this field exists
+  // so Add/Remove Programs attributes the packages to Butler.
+  packages: [
+    { id: "butler-qwen3-0.6b", optional: true },
+    { id: "butler-llama-3.2-1b", optional: true },
+    { id: "butler-llama-3.2-3b", optional: true },
+  ],
+
   // Scriptable surface — see docs/cross-app-scripting.md §7. These verbs
   // recreate the classic Microsoft Agent Character object (the API behind
   // Clippy, Merlin, Genie, Peedy, …) on top of Butler's robot sprite, so

@@ -170,11 +170,18 @@ settings control panels (screensaver, packages, sharing, network) are the
 worked examples; every rule below cost a byte-diff to learn.
 
 - **Baseline FIRST, from the pre-port rev.** Screenshot the classic app
-  (worktree on a second dev-server port) before touching anything. **Pin
-  nondeterministic data before shooting** — anything seeded per browser
-  profile (the random `net-fs` hostname, RNG content) differs between fresh
-  Playwright launches and shows up as a false diff. Pin it identically on
-  both revs (`setHostname("Buttercup")` style) via `page.evaluate`.
+  (worktree on a second dev-server port) before touching anything — the
+  shared harness does it in one command (`scripts/visual/shoot-windows.mjs
+  --only <id>` against the served worktree; `scripts/visual/run.sh` for a
+  full before/after diff) and already carries the trap defenses below (paint
+  assertion, suspect-blank flagging, fonts.ready, shadow freeze, solo-hide).
+  The pre-migration eyeball reference for every app lives committed under
+  `.screenshots/baselines/<sha8>/` (`scripts/visual/baseline.sh`, epic #420
+  Phase 0). **Pin nondeterministic data before shooting** — anything seeded
+  per browser profile (the random `net-fs` hostname, RNG content) differs
+  between fresh Playwright launches and shows up as a false diff. Pin it
+  identically on both revs (`setHostname("Buttercup")` style) via
+  `page.evaluate`.
 - **Port what PAINTED, not what the stylesheet declares.** Classic app
   sheets are full of DEAD rules: base.css control selectors out-specify a
   single class — `input[type="text"]` (0-1-1) beats `.my-input` (0-1-0), so

@@ -24,6 +24,12 @@ export const NUM_DESKTOPS = 4;
 let current = 0;
 let animating = false;
 
+// Last captured face per desktop. Used ONLY as the brief opaque cover over the
+// outgoing-face capture (see switchToDesktop) — the cube spin itself always
+// uses freshly captured faces, so a slightly-stale cover is swapped to the
+// fresh face the instant the cube is primed.
+const faceCache = new Map();
+
 function workspaceOf(win) {
   const w = win.dataset.workspace;
   return w == null ? current : parseInt(w, 10) || 0;
@@ -112,6 +118,37 @@ async function captureDesktopFace() {
   return face;
 }
 
+// Build a full-screen opaque cover to lay over the live screen while the
+// outgoing desktop is captured. captureDesktopFace detaches every #cb-screen
+// layer into an off-DOM canvas for two frames — during which nothing is
+// painted at its place, so the whole screen would blink to the page void. The
+// cover hides that blank: it shows the last captured face of `forIndex` when we
+// have one (so the cover matches what's on screen), else the wallpaper (grid +
+// body bg) as a soft fallback for the first-ever switch. Sits just below the
+// cube stage (z 95000) so primeCube draws the fresh face on top before we drop
+// the cover.
+function makeDesktopCover(forIndex) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const dpr = window.devicePixelRatio || 1;
+  const c = document.createElement("canvas");
+  c.width = Math.ceil(vw * dpr);
+  c.height = Math.ceil(vh * dpr);
+  c.style.cssText =
+    "position:fixed;inset:0;width:100vw;height:100vh;margin:0;pointer-events:none;z-index:94999";
+  const ctx = c.getContext("2d");
+  const cached = faceCache.get(forIndex);
+  if (cached) {
+    ctx.drawImage(cached, 0, 0, c.width, c.height);
+  } else {
+    ctx.fillStyle = getComputedStyle(document.body).backgroundColor || "#222";
+    ctx.fillRect(0, 0, c.width, c.height);
+    const grid = /** @type {HTMLCanvasElement | null} */ (document.getElementById("grid"));
+    if (grid && grid.width) ctx.drawImage(grid, 0, 0, c.width, c.height);
+  }
+  return c;
+}
+
 // Signed quarter turns from `current` to `target` — the SHORTEST way around
 // the ring, so the cube spins whichever direction reaches the target fastest
 // (3→0 is +1 forward, 0→3 is −1 backward). A diametric tie (0↔2 on a 4-ring)
@@ -146,19 +183,38 @@ export async function switchToDesktop(target) {
   }
 
   animating = true;
+  const outgoing = current;
   try {
     const { primeCube, runCube } = await import("./window-effects/cube.js");
-    const fromFace = await captureDesktopFace();
+    // The first capture (the outgoing desktop) would otherwise flash the whole
+    // screen to the page void for the 2-frame capture-blank, since nothing has
+    // covered the screen yet. Lay an opaque cover (the last face of this desktop
+    // when we have it, else the wallpaper) over it; the capture blanks behind
+    // the cover, primeCube draws the FRESH face on top, then we drop the cover.
+    const cover = makeDesktopCover(outgoing);
+    document.body.appendChild(cover);
+    let fromFace;
+    try {
+      fromFace = await captureDesktopFace();
+    } catch (err) {
+      cover.remove();
+      throw err;
+    }
     if (!fromFace) {
+      cover.remove();
       current = target;
       applyVisibility();
       updatePager();
       busEmit(TOPIC_WINDOWS_CHANGED);
       return;
     }
+    faceCache.set(outgoing, fromFace);
     // Cover the screen with the outgoing desktop; every subsequent capture
-    // happens behind that cover (no flash).
+    // happens behind that cover (no flash). The cube stage (z 95000) sits above
+    // our cover (z 94999), so the live, fresh face replaces the cover with no
+    // gap, then the cover is dropped.
     primeCube(fromFace);
+    cover.remove();
     const faces = [{ canvas: fromFace, phi: 0 }];
     // Capture each desktop along the path (intermediates + target). Advancing
     // `current` makes applyVisibility/captureDesktopFace reflect that desktop.
@@ -166,6 +222,7 @@ export async function switchToDesktop(target) {
       current = (((current + sign) % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
       applyVisibility();
       const face = await captureDesktopFace();
+      if (face) faceCache.set(current, face);
       faces.push({ canvas: face || fromFace, phi: (j * Math.PI) / 2 });
     }
     // `current` is now the target. Update the rest of the UI, then spin.

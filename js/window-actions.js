@@ -137,22 +137,58 @@ function animateFromTarget(win, targetRect, opts = {}) {
 // overlapping warps would only muddy the effect). Returns false if the
 // snapshot couldn't be taken, so callers fall back to the FLIP.
 
+// An opaque stand-in laid over a window while it's being captured, so the
+// 2-frame capture-blank (the window detaches into an off-DOM canvas) is never
+// seen. Match the window's fill + corner radius so the cover reads as the
+// window itself momentarily losing its content, not a hole in the screen. Sits
+// just below the genie stage (z 90000) so the warp overlay draws on top of it.
+function makeWindowCover(win, rect) {
+  const cs = getComputedStyle(win);
+  let bg = cs.backgroundColor;
+  if (!bg || bg === "transparent" || bg === "rgba(0, 0, 0, 0)") {
+    bg = "var(--bg-window)";
+  }
+  const cover = document.createElement("div");
+  cover.style.cssText =
+    `position:fixed;left:${rect.left}px;top:${rect.top}px;` +
+    `width:${rect.width}px;height:${rect.height}px;margin:0;pointer-events:none;` +
+    `z-index:89999;background:${bg};border-radius:${cs.borderRadius};` +
+    `box-shadow:${cs.boxShadow}`;
+  return cover;
+}
+
 async function genieMinimize(win, targetRect, members, onComplete) {
   const { runGenie } = await import("./window-effects/genie.js");
   const rect = win.getBoundingClientRect();
-  const snapshot = await import("./html-canvas.js").then((m) => m.captureWindow(win, { rect }));
-  if (!snapshot) return false;
-  // Stash the snapshot so restore can pour the SAME pixels back out of the dock
-  // without re-capturing (a re-capture would flash the full window first).
-  win._genieSnapshot = snapshot;
-  await runGenie(win, targetRect, "minimize", {
-    snapshot,
-    // Hide the live window only once the overlay's opening frame is up, so it
-    // never blinks at full size before the warp.
-    onPrimed: () => {
-      for (const m of members) m.style.visibility = "hidden";
-    },
-  });
+  // captureWindow detaches the live window into an off-DOM canvas for two
+  // frames to settle a paint record — during which the window is NOT painted
+  // at its spot (the layoutsubtree canvas doesn't render its child), so the
+  // window would visibly blink out before the warp. Lay an opaque cover over
+  // the window's footprint first; the capture then blanks behind it, and the
+  // genie overlay (z 90000) is primed ON TOP of the cover before we drop it,
+  // so there's never a see-through gap.
+  const cover = makeWindowCover(win, rect);
+  document.body.appendChild(cover);
+  try {
+    const snapshot = await import("./html-canvas.js").then((m) => m.captureWindow(win, { rect }));
+    if (!snapshot) return false;
+    // Stash the snapshot so restore can pour the SAME pixels back out of the
+    // dock without re-capturing (a re-capture would flash the full window).
+    win._genieSnapshot = snapshot;
+    await runGenie(win, targetRect, "minimize", {
+      snapshot,
+      // Hide the live window only once the overlay's opening frame is up, so it
+      // never blinks at full size before the warp. The overlay is already drawn
+      // (drawAt(0)) by the time this fires, so dropping the cover here reveals
+      // the overlay's pixel-perfect window, not a gap.
+      onPrimed: () => {
+        for (const m of members) m.style.visibility = "hidden";
+        cover.remove();
+      },
+    });
+  } finally {
+    cover.remove(); // safety net if onPrimed never fired (capture failed / threw)
+  }
   for (const m of members) {
     m.classList.add("minimized");
     m.style.visibility = "";

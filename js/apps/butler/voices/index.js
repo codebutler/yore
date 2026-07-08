@@ -34,6 +34,36 @@ export const VOICE_ENGINES = [
   { id: "dectalk", label: "DECtalk — '90s (Paul)", load: () => import("./dectalk.js") },
   { id: "pico", label: "SVOX Pico — early Android", load: () => import("./pico.js") },
   { id: "flite", label: "Flite — diphone (SLT)", load: () => import("./flite.js") },
+  // MacinTalk 3 — the REAL classic-Mac voices (PlainTalk 1.2, 1994) run
+  // bit-exact through the original 68k synthesizer under an emulator
+  // (vendor/macintalk/). One shared engine module; `config.voice` picks the
+  // voice file. All 19 shipped voices:
+  ...[
+    ["fred", "Fred"],
+    ["kathy", "Kathy"],
+    ["junior", "Junior"],
+    ["ralph", "Ralph"],
+    ["princess", "Princess"],
+    ["zarvox", "Zarvox"],
+    ["trinoids", "Trinoids"],
+    ["whisper", "Whisper"],
+    ["deranged", "Deranged"],
+    ["albert", "Albert"],
+    ["bahh", "Bahh"],
+    ["boing", "Boing"],
+    ["bubbles", "Bubbles"],
+    ["cellos", "Cellos"],
+    ["pipe_organ", "Pipe Organ"],
+    ["bells", "Bells"],
+    ["good_news", "Good News"],
+    ["bad_news", "Bad News"],
+    ["hysterical", "Hysterical"],
+  ].map(([voice, name]) => ({
+    id: `macintalk-${voice}`,
+    label: `MacinTalk — ${name}`,
+    load: () => import("./macintalk.js"),
+    config: { voice },
+  })),
 ];
 
 export const DEFAULT_ENGINE = "espeak";

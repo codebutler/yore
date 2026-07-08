@@ -17,18 +17,42 @@
 
 const enc = new TextEncoder();
 
+// Resolve a possibly-relative path against `cwd`, collapsing `.`/`..` —
+// same normalization the shells use (exec.js resolvePath).
+function resolvePath(cwd, p) {
+  const abs = p.startsWith("/") ? p : (cwd === "/" ? "" : cwd) + "/" + p;
+  const out = [];
+  for (const seg of abs.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") out.pop();
+    else out.push(seg);
+  }
+  return "/" + out.join("/");
+}
+
+const MOUNT_USAGE =
+  "usage: mount                  list mounted volumes\n" +
+  "       mount <file.iso>       mount a disc image as a volume\n" +
+  "       mount host             pick a folder on the host computer to mount\n";
+
 /**
  * Build the host-command map.
  * @param {{ open: (target: string, args?: string[]) => Promise<void>,
- *           quit: (target: string) => Promise<void> }} desktop
+ *           quit: (target: string) => Promise<void>,
+ *           listMounts?: () => Promise<Array<{ path: string, backend: string,
+ *             writable: string, removable: boolean }>>,
+ *           mountIso?: (absPath: string) => Promise<string>,
+ *           mountHost?: () => Promise<string | null>,
+ *           unmount?: (absPath: string) => Promise<boolean> }} desktop
  * @returns {Map<string, (ctx: {
- *   argv: string[], stdout: { write: (b: Uint8Array) => void },
+ *   argv: string[], cwd?: string, stdout: { write: (b: Uint8Array) => void },
  *   stderr: { write: (b: Uint8Array) => void },
  * }) => Promise<number>>}
  */
 export function createHostCommands(desktop) {
   const m = new Map();
   const err = (ctx, s) => ctx.stderr.write(enc.encode(s));
+  const out = (ctx, s) => ctx.stdout.write(enc.encode(s));
 
   m.set("open", async (ctx) => {
     if (!ctx.argv[1]) {
@@ -50,6 +74,64 @@ export function createHostCommands(desktop) {
       return 0;
     } catch (e) {
       err(ctx, `quit: ${e?.message ?? e}\n`);
+      return 1;
+    }
+  });
+
+  // `mount` — the PC shell's volume verb (#409 follow-up). Three forms:
+  //   mount               list every mount (backend, path, policy, removable)
+  //   mount <file.iso>    mount a disc image at /<Volume Name> (same as the
+  //                       Filer double-click; path resolves against cwd)
+  //   mount host          showDirectoryPicker → mount a real host folder
+  //                       (Chromium-only; the picker needs the user gesture
+  //                       still alive from the Enter keypress)
+  m.set("mount", async (ctx) => {
+    const arg = ctx.argv[1];
+    if (arg === "-h" || arg === "--help" || ctx.argv.length > 2) {
+      err(ctx, MOUNT_USAGE);
+      return 1;
+    }
+    try {
+      if (!arg) {
+        const flag = { yes: "rw", no: "ro", partial: "rw, shared paths only" };
+        for (const mnt of await desktop.listMounts()) {
+          const opts = (flag[mnt.writable] || mnt.writable) + (mnt.removable ? ", removable" : "");
+          out(ctx, `${mnt.backend} on ${mnt.path} (${opts})\n`);
+        }
+        return 0;
+      }
+      if (arg === "host") {
+        const volPath = await desktop.mountHost();
+        if (volPath == null) {
+          err(ctx, "mount: cancelled\n");
+          return 1;
+        }
+        out(ctx, `mounted on ${volPath}\n`);
+        return 0;
+      }
+      const volPath = await desktop.mountIso(resolvePath(ctx.cwd || "/", arg));
+      out(ctx, `mounted on ${volPath}\n`);
+      return 0;
+    } catch (e) {
+      err(ctx, `mount: ${e?.message ?? e}\n`);
+      return 1;
+    }
+  });
+
+  // `umount <volume>` — eject a removable volume (mounted disc image or
+  // host folder). Silent on success, unix-style.
+  m.set("umount", async (ctx) => {
+    if (!ctx.argv[1] || ctx.argv.length > 2) {
+      err(ctx, "umount: usage: umount <volume-path>\n");
+      return 1;
+    }
+    const path = resolvePath(ctx.cwd || "/", ctx.argv[1]);
+    try {
+      if (await desktop.unmount(path)) return 0;
+      err(ctx, `umount: ${path}: not a removable volume\n`);
+      return 1;
+    } catch (e) {
+      err(ctx, `umount: ${e?.message ?? e}\n`);
       return 1;
     }
   });

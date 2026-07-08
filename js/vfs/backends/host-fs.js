@@ -188,11 +188,12 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
 
   const fs = {
     name: "hostFS",
-    // Everything under the mount is writable; the volume ROOT itself is
-    // guarded op-by-op below (it can't be renamed/removed — it's the
-    // host folder). The shell additionally treats ejectable mount roots
-    // as non-editable entries (icon-menu.js).
-    isWritablePath: () => true,
+    // No isWritablePath / readOnly flag: a backend without either is
+    // fully writable to the dispatcher (and listMounts reports it "rw"
+    // instead of "partial"). The volume ROOT itself is guarded op-by-op
+    // below (it can't be renamed/removed — it's the host folder), and
+    // the shell treats ejectable mount roots as non-editable entries
+    // (icon-menu.js).
     ownsId: (id) => typeof id === "string" && id.startsWith(idPrefix),
 
     async list(sub) {

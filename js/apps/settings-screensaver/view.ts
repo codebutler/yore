@@ -149,20 +149,10 @@ function screensaverView(
 
   // ── preview + timeout rows (original window button look, not the default) ──
   const previewBtn = new Button("Preview")
-    // The classic window set `font: inherit` (the SHORTHAND), which also reset
-    // font-size to the body's 13px and line-height to normal (≈1 for VT323) —
-    // without these the base sheet's 14px/18px control sizing makes the button
-    // 5px taller than the original.
-    .size(13)
+    .tint()
+    // classic parity: the original's `font: inherit` line-height computed to
+    // 1 (VT323), one px tighter than tint()'s "normal".
     .lineHeight(1)
-    .bg(accent(0.08))
-    .border(accent(0.35))
-    .rounded(0)
-    .minW(0) // classic parity — content-sized, no dialog minimum
-    .padX(12)
-    .padY(4)
-    .hover((s) => s.bg(accent(0.18)))
-    .active((s) => s.bg(accent(0.18)))
     .bindDisabled(computed(() => selected.get() == null))
     .bindStyle(
       "opacity",

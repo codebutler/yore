@@ -82,20 +82,9 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
   const perms = signal<Array<{ appId: string; value: PermValue }>>([]);
   const status = signal("");
 
-  // The classic sheet's shared button recipe (`font: inherit` resets the base
-  // sheet's 14px/18px control sizing back to the body's 13px/normal).
+  // The classic sheet's shared button recipe — the toolkit's tinted face.
   function sharingBtn(label?: string): Button {
-    return new Button(label)
-      .size(13)
-      .lineHeight("normal")
-      .bg(accent(0.08))
-      .border(accent(0.35))
-      .rounded(0)
-      .minW(0) // classic parity — content-sized, no dialog minimum
-      .padX(12)
-      .padY(4)
-      .hover((s) => s.bg(accent(0.18)))
-      .active((s) => s.bg(accent(0.18)));
+    return new Button(label).tint();
   }
 
   function sectionLabel(text: string): Widget {

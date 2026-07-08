@@ -794,6 +794,19 @@ export class Button extends Widget {
       }),
     );
   }
+  /** The tinted secondary face (the settings panels' in-form buttons):
+   *  accent-tinted fill + border, 13px body sizing, content-sized (no
+   *  command-button minimum), stronger hover/press wash. */
+  tint(): this {
+    return this.size(13)
+      .lineHeight("normal")
+      .bg(accent(0.08))
+      .border(accent(0.35))
+      .minW(0)
+      .padY(4)
+      .hover((b) => b.bg(accent(0.18)))
+      .active((b) => b.bg(accent(0.18)));
+  }
 }
 
 // A chromeless button — transparent face and border, no hover wash. The shape

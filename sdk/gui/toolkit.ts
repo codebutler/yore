@@ -314,8 +314,13 @@ export class Widget {
   w(v: number | string): this {
     return this.set("width", typeof v === "number" ? `${v}px` : v);
   }
-  size(px: number): this {
-    return this.set("font-size", `${px}px`);
+  /** Font size — number = px; string passes through (`"1.4em"`). */
+  size(v: number | string): this {
+    return this.set("font-size", typeof v === "number" ? `${v}px` : v);
+  }
+  /** Honor \n as line breaks in bound/plain text (white-space: pre-line). */
+  preLine(): this {
+    return this.set("white-space", "pre-line");
   }
   weight(n: number): this {
     return this.set("font-weight", `${n}`);
@@ -684,6 +689,16 @@ export class Widget {
     );
     return this;
   }
+  /** Reactive `hidden` attribute (UA display:none — works on widgets that
+   *  don't set their own display; a flex/grid widget needs bindWidget/when). */
+  bindHidden(src: ReadSignal<boolean>): this {
+    this.disposers.push(
+      effect(() => {
+        (this.el as HTMLElement).hidden = src.get();
+      }),
+    );
+    return this;
+  }
   bindClass(name: string, src: ReadSignal<boolean>): this {
     this.disposers.push(
       effect(() => {
@@ -1032,6 +1047,11 @@ export class Checkbox extends Widget {
   onChange(fn: (checked: boolean) => void): this {
     return this.on("change", () => fn(this.input.checked));
   }
+  disabled(on = true): this {
+    this.input.disabled = on;
+    if (on) this.cursor("default");
+    return this;
+  }
 }
 
 // A radio button (<input type=radio> — styled by the adopted base sheet).
@@ -1049,6 +1069,77 @@ export class Radio extends Widget {
   disabled(on = true): this {
     (this.el as HTMLInputElement).disabled = on;
     return this;
+  }
+}
+
+// Native <progress> — the OS-standard bar (flat retro track + the marching
+// indeterminate hatch come from the adopted base sheet). `chunky()` opts into
+// the Win9x/NSIS segmented block fill (solid accent blocks with thin gaps —
+// the Setup wizard's bar). The segment fill lives on ::-webkit-progress-value /
+// ::-moz-progress-bar, which inline styles can't reach, so chunky() adopts a
+// tiny shared sheet into the widget's containing shadow root on first layout.
+const CHUNK_PX = 13; // solid block period: 11px block + 2px gap
+let chunkySheet: CSSStyleSheet | null = null;
+const chunkyRoots = new WeakSet<Node>();
+function ensureChunkySheet(el: Element): void {
+  const root = el.getRootNode();
+  if (chunkyRoots.has(root)) return;
+  if (!(root instanceof ShadowRoot) && root !== document) return;
+  if (!chunkySheet) {
+    chunkySheet = new CSSStyleSheet();
+    chunkySheet.replaceSync(
+      `progress.tk-chunky::-webkit-progress-bar{background:var(--bg-input);}
+progress.tk-chunky::-webkit-progress-value{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);transition:width 0.2s linear;}
+progress.tk-chunky::-moz-progress-bar{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);}`,
+    );
+  }
+  chunkyRoots.add(root);
+  const target = root instanceof ShadowRoot ? root : document;
+  target.adoptedStyleSheets = [...target.adoptedStyleSheets, chunkySheet];
+}
+export class Progress extends Widget {
+  constructor() {
+    super("progress");
+    (this.el as HTMLProgressElement).max = 100;
+  }
+  /** Set the value (0..max); null → indeterminate (the marching hatch). */
+  value(v: number | null): this {
+    const el = this.el as HTMLProgressElement;
+    if (v == null) el.removeAttribute("value");
+    else el.value = v;
+    return this;
+  }
+  /** True while no determinate value is set. */
+  isIndeterminate(): boolean {
+    return (this.el as HTMLProgressElement).position < 0;
+  }
+  currentValue(): number {
+    return (this.el as HTMLProgressElement).value;
+  }
+  /** NSIS segmented block fill (18px tall, fg-.4 border, accent blocks). */
+  chunky(): this {
+    this.el.classList.add("tk-chunky");
+    this.h(18).border(fg(0.4));
+    // The containing root isn't known until the widget lands in one — adopt
+    // the pseudo-element sheet on first layout (same trick as Canvas sizing).
+    const ro = new ResizeObserver(() => {
+      ensureChunkySheet(this.el);
+      ro.disconnect();
+    });
+    ro.observe(this.el);
+    this.disposers.push(() => ro.disconnect());
+    return this;
+  }
+  /** Set the fill as a fraction 0..1, snapped DOWN to whole chunky blocks so
+   *  the bar grows one block at a time (no half-drawn trailing block). */
+  fraction(frac: number): this {
+    const inner = (this.el as HTMLElement).clientWidth;
+    let value = Math.min(1, frac) * 100;
+    if (frac < 1 && inner > 0) {
+      const blocks = Math.floor((Math.min(1, frac) * inner) / CHUNK_PX);
+      value = Math.min(100, ((blocks * CHUNK_PX) / inner) * 100);
+    }
+    return this.value(value);
   }
 }
 

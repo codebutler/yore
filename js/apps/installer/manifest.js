@@ -9,5 +9,5 @@ export const manifest = {
   // The Start menu only enumerates /Apps, so Setup stays out of it (it's a
   // driver for ensureDisc, not a user-launched app) while remaining
   // browsable in Filer. Add/Remove Programs is the user-facing entry point.
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

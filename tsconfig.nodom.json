@@ -47,6 +47,8 @@
     "js/apps/server/index.ts",
     "js/apps/server/view.ts",
     "js/apps/flick/index.ts",
-    "js/apps/flick/view.ts"
+    "js/apps/flick/view.ts",
+    "js/apps/beacon/index.ts",
+    "js/apps/beacon/view.ts"
   ]
 }

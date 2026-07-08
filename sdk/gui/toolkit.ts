@@ -436,8 +436,12 @@ export class Widget {
   h(v: number | string): this {
     return this.set("height", typeof v === "number" ? `${v}px` : v);
   }
-  m(px: number): this {
-    return this.set("margin", `${px}px`);
+  /** Margin — number = px; string passes through (`"12px 14px 4px"`). */
+  m(v: number | string): this {
+    return this.set("margin", typeof v === "number" ? `${v}px` : v);
+  }
+  mL(v: number | "auto"): this {
+    return this.set("margin-left", v === "auto" ? "auto" : `${v}px`);
   }
   mY(px: number): this {
     return this.set("margin-block", `${px}px`);
@@ -1330,6 +1334,10 @@ export class TextArea extends Widget {
   }
   onInput(fn: (value: string) => void): this {
     return this.on("input", () => fn(this.field.value));
+  }
+  focus(): this {
+    this.field.focus();
+    return this;
   }
 }
 

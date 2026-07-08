@@ -1,0 +1,21 @@
+research/macintalk/05-emulation-harness.md
+  s_d1cc044e620963::t_68c160d92fde66 450-490
+research/macintalk/emulator/harness.c
+  s_d1cc044e620963::t_655ae79df6ca69 137,150-153,298-300,376-382,605-608,610-614,660-670,702-769
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "486b751977477c468f3e0565d3c862c33259e5c6",
+  "prompts": {},
+  "sessions": {
+    "s_d1cc044e620963": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7de9f7e7-ee50-4acb-9815-f99d7901a16d",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -15,3 +15,10 @@ workers_dev = true
 [[r2_buckets]]
 binding = "PREVIEWS"
 bucket_name = "pc-previews"
+
+# Disc packages (#288) live in a dedicated bucket, flattened to the root:
+# pc-packages/<id>/<version>.iso (+ linux/<v>/nix-cache/{pkgs,paths}.nix). The
+# /packages/* and /cachix/* routes read from here.
+[[r2_buckets]]
+binding = "PACKAGES"
+bucket_name = "pc-packages"

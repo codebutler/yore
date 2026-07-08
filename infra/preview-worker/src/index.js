@@ -15,7 +15,8 @@
 // cross-origin isolated (SharedArrayBuffer → Terminal's WASI bridge), which a
 // plain R2 public bucket URL cannot do.
 //
-// Binding: env.PREVIEWS (R2 bucket). Configured in wrangler.toml.
+// Bindings: env.PREVIEWS (base/ + pr-<N>/ layers) and env.PACKAGES (disc
+// packages, flattened to <id>/<version>.iso). Configured in wrangler.toml.
 
 const WHITEOUT_SUFFIX = ".cb-whiteout";
 
@@ -105,8 +106,10 @@ export default {
     // credentials, so `*` is safe. A simple GET with no custom request headers
     // doesn't preflight, so no OPTIONS handler is needed.
     if (layer === "packages") {
-      const key = `packages/${segs.slice(1).join("/")}`;
-      const obj = await env.PREVIEWS.get(key);
+      // Flattened in the dedicated pc-packages bucket: drop the /packages
+      // URL segment → key is <id>/<version>.iso (env.PACKAGES).
+      const key = segs.slice(1).join("/");
+      const obj = await env.PACKAGES.get(key);
       if (!obj) return withHeaders(`Not found: ${key}\n`, { status: 404 }, "x.txt");
       // The channel pointer (packages/<id>/latest.json) is MUTABLE — overwritten
       // on every republish — so it must not be cached; the versioned .iso / nar
@@ -137,8 +140,9 @@ export default {
     // The guest's nix-cache.js uses a SINGLE baseUrl, and a narinfo's `URL:` field
     // is relative (nar/<hash>.nar.zst), so narinfo+nar MUST share one base — hence
     // both are fronted through this route. Layout: /cachix/<v>/<rest> where <v>
-    // namespaces the per-channel mutable index files in R2 (packages/linux/<v>/
-    // nix-cache/) while the Cachix store is content-addressed (version-independent).
+    // namespaces the per-channel mutable index files in R2 (pc-packages bucket,
+    // linux/<v>/nix-cache/) while the Cachix store is content-addressed
+    // (version-independent).
     // The guest fetches cross-origin under COEP require-corp, so every response
     // needs CORP (withHeaders) + CORS Access-Control-Allow-Origin (public,
     // credential-free → `*`). require-sigs=false in the guest, so no key config.
@@ -150,8 +154,9 @@ export default {
 
       // pkgs.nix / paths.nix: nix-wasm artifacts (not in Cachix) → R2, versioned.
       if (rest === "pkgs.nix" || rest === "paths.nix") {
-        const key = `packages/linux/${v}/nix-cache/${rest}`;
-        const obj = isHead ? await env.PREVIEWS.head(key) : await env.PREVIEWS.get(key);
+        // Flattened pc-packages bucket: linux/<v>/nix-cache/<file> (env.PACKAGES).
+        const key = `linux/${v}/nix-cache/${rest}`;
+        const obj = isHead ? await env.PACKAGES.head(key) : await env.PACKAGES.get(key);
         if (!obj)
           return withHeaders(isHead ? null : `Not found: ${key}\n`, { status: 404 }, "x.txt");
         return withHeaders(isHead ? null : obj.body, { status: 200 }, rest, {

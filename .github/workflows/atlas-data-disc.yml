@@ -8,8 +8,8 @@
 #      download from the nvkelso/natural-earth-vector mirror, like Omnia's
 #      factbook fetch),
 #   2. simplify + shard into data/atlas/_dist/atlas-data.iso (gzipped shards),
-#   3. upload it to R2 at packages/atlas-data/<version>.iso, and
-#   4. publish the channel pointer packages/atlas-data/latest.json (version +
+#   3. upload it to R2 at pc-packages/atlas-data/<version>.iso, and
+#   4. publish the channel pointer pc-packages/atlas-data/latest.json (version +
 #      digest) to R2 — served no-cache by the Worker. atlas-data is a CHANNEL
 #      package (js/packages/channel.js): the app resolves the live version/
 #      digest from latest.json at runtime, so a republish is PURE R2 writes —
@@ -98,7 +98,7 @@ jobs:
           VERSION: ${{ steps.params.outputs.version }}
         run: |
           bunx wrangler r2 object put \
-            "pc-previews/packages/atlas-data/${VERSION}.iso" \
+            "pc-packages/atlas-data/${VERSION}.iso" \
             --file data/atlas/_dist/atlas-data.iso \
             --content-type application/x-iso9660-image --remote
           echo "Verifying live URL…"
@@ -125,7 +125,7 @@ jobs:
           '
           cat data/atlas/_dist/latest.json
           bunx wrangler r2 object put \
-            "pc-previews/packages/atlas-data/latest.json" \
+            "pc-packages/atlas-data/latest.json" \
             --file data/atlas/_dist/latest.json \
             --content-type application/json --remote
           echo "Verifying pointer…"

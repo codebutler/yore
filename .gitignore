@@ -5,6 +5,7 @@ test-results/
 !.claude/settings.json
 !.claude/rules/
 !.claude/hooks/
+!.claude/skills/
 player-*.png
 smoke-*.png
 verify-*.png

@@ -141,6 +141,47 @@ window's shadow root yet, so the theme lands uselessly on the document.
 The editor now mounts on first show. Ten thousand pixels of unstyled
 monospace taught that one.
 
+## The quality pass: "a lot of this code looks absolutely terrible"
+
+Eric read the ported views and said so. He was right — ten pixel-faithful
+ports had accumulated hand-rolled splitters, statusbar toggle buttons
+built from nine chained style calls, three apps' worth of iframe
+src/srcdoc juggling, and view files where a publish/mirror engine lived
+next to a flexbox declaration. Pixel-perfect and structurally bad are
+fully compatible.
+
+So the PR stopped. Instead of merging and cleaning up later, the cleanup
+landed on the same branch (issue #438 is the ledger), with a new hard rule
+written into `.claude/rules/gui-apps.md`: **view.ts is UI-only** — if you
+could review a function without knowing widgets exist, it belongs in a
+headless `store.ts`.
+
+The execution model changed too: each wave went to a cheaper subagent in
+an isolated worktree, and every result came back through the same gate —
+code review, then an independent pixel A/B re-run before anything touched
+the branch. That gate earned its keep twice:
+
+- The weave-widgets agent hit a real toolkit bug (`SplitView.bindShowB`
+  cleared pane B's inline `display: flex`, collapsing the preview to the
+  iframe's 150px default) — and papered over it with an app-local CSS
+  class. Review caught the smell; the fix moved into the toolkit
+  (visibility routes through the widget's own `bindVisible` restore path)
+  and the workaround was reverted.
+- The omnia/help agent found its screenshots off by 1,724 pixels from the
+  session's stored baseline and *didn't* wave it through — the drift
+  turned out to be `pickOfTheDay` rotating with the calendar date, so it
+  rebuilt a same-day control baseline and proved the refactor itself was
+  zero-diff.
+
+Net result on the branch: `SplitView`, a full `Tree` surface,
+`StatusToggle`, `TabbedPane`, `ContentFrame`, `Badge`, `Notice`, and
+`FormRow` in the toolkit — each extracted from at least two real
+hand-rolled recipes, never invented — and surf/omnia/help/weave views
+shrunk to widget wiring over new stores (help went 603 → 276 lines). The
+remaining roadmap widgets (Table, Popover, SearchField…) were audited and
+deliberately *not* built: no second caller exists yet, and speculative
+widgets are how toolkits rot.
+
 ## Lessons
 
 1. **Byte-diffing is a truth serum for CSS.** Dead rules, specificity
@@ -155,6 +196,14 @@ monospace taught that one.
    time is cheap and settled in one run what crop-squinting couldn't.
 4. **Every screenshot needs a pinned world.** Clock, hostname, pubkey,
    site content, *and window position* — the wallpaper is out to get you.
+5. **Delegated work needs an independent gate.** Subagents did the waves
+   fine, but the two saves of the day — a toolkit bug hidden behind an
+   app-local workaround, a baseline drift that wasn't the refactor's
+   fault — both surfaced at the review/re-verify step, not in the
+   agents' own green reports.
+6. **Grow a toolkit from evidence, not a roadmap.** Every widget that
+   landed had two hand-rolled instances to extract from; every widget
+   that didn't have them stayed unbuilt, on purpose.
 
 Ten apps down. The registry's classic-app count keeps shrinking, and the
 toolkit keeps getting sharper edges filed off — which is the actual point

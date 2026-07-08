@@ -516,3 +516,13 @@ diverge properly: Cellos sings (4.4s for the test line vs Fred's 2.7s),
 Pipe Organ drones (4.7s), Boing/Deranged distinct. MacinTalk 2 voices
 (Boris/RoboVox/Xero/Marvin/Otis/Brenda/Mariel/Mr. Hughes — 20-byte param block,
 version word absent) are the MT2 engine's — out of scope for the mtk3 harness.
+
+### All 19 MT3 voices rendered ✓
+Full sweep, "That looks like a peaceful planet.", every UseVoice noErr, zero
+crashes. Durations show each voice's character applying: Good News 7.5s (jingle),
+Bells 6.5s, Hysterical 6.2s (laugh breaks), Bad News 5.0s (dirge), Pipe Organ
+4.7s, Cellos 4.4s (sings), Albert/Bahh 3.7s, Boing 3.3s, Deranged/Whisper 2.95s,
+Junior/Kathy/Princess/Ralph 2.8s, Fred/Trinoids/Zarvox/Bubbles 2.7s. The 8
+remaining files (Boris, RoboVox, Xero, Marvin, Otis, Brenda, Mariel, Mr. Hughes)
+are MacinTalk 2 voices (param ver < 0x102) — the MT2 engine is in the corpus but
+is a separate harness effort.

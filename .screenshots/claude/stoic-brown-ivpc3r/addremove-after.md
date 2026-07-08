@@ -2,7 +2,7 @@
 
 **Shows:** the Add/Remove Programs panel before and after this change. After: three "Butler Model" rows (files-kind packages) with sizes (357 MB / 710 MB / 1.8 GB), Butler attribution, and Qwen 3 0.6B in the "Installed · v1" state with a Remove button after a real install.
 **Area:** js/apps/settings-packages/ · js/packages/
-**Used in:** PR #TBD · commit bd95df7a
+**Used in:** PR #423 · commit bd95df7a
 **Captured:** 2026-07-08
 
 <table>

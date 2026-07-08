@@ -119,6 +119,8 @@ HTMLElement — using it fails the gate). What you use instead:
 - Components before hand-rolling: `Segmented` (filter tabs on a Signal),
   `StatusBar` (the cb-statusbar recipe), `EmptyState` (overlay placeholder),
   `Sidebar` (cb-sidebar on a Signal), `Link`, `Img`, `Icon`, `Input`,
+  `Checkbox(label?)` (labeled = the clickable label+input+span row),
+  `Button.tint()` (the settings panels' tinted secondary face),
   `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —

@@ -665,6 +665,26 @@ export function create() {
     state.loadProgress = null;
     updateStatus();
     console.log("[butler] waking up:", entry.id);
+    // The model's weights are a "files"-kind package: first use runs the
+    // Setup wizard (per-file download from the pinned upstream manifest,
+    // sha256-verified, into WebLLM's own Cache API scopes); once installed
+    // this resolves instantly and the loadModel below is 100% cache hits —
+    // no network. See js/packages/files-install.js.
+    if (entry.pkgId) {
+      try {
+        const { ensurePackage } = await import("../../packages/install.js");
+        await ensurePackage(entry.pkgId);
+      } catch (e) {
+        const cancelled = e?.name === "CancelError";
+        console.warn("[butler] model install did not complete:", e);
+        state.loading = false;
+        state.loadProgress = null;
+        updateStatus(
+          cancelled ? "Model install cancelled." : `Couldn't install model: ${e?.message ?? e}`,
+        );
+        return;
+      }
+    }
     try {
       // WebLLM's initProgressCallback fires with { progress: 0..1, text,
       // timeElapsed }. We use it just to drive the UI label — the

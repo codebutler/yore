@@ -4,6 +4,14 @@
 // it against its prebuiltAppConfig.model_list. Browse the catalog at:
 //   https://github.com/mlc-ai/web-llm/blob/main/src/config.ts
 // `sizeMb` is a rough first-download estimate.
+//
+// `pkgId` is the model's "files"-kind package in js/packages/registry.js:
+// index.js runs ensurePackage(pkgId) (the Setup wizard on first use)
+// before loadModel, which pre-fills WebLLM's Cache API scopes from the
+// pinned upstream manifest — so the load itself never touches the
+// network. Adding a model here means adding a registry row + regenerating
+// manifests (scripts/build-butler-model-manifests.mjs) + declaring the
+// package in manifest.js.
 
 // Ordered smallest → largest so the picker reads as a clear quality
 // ladder. Qwen3 0.6B is the phone-tier minimum; Llama 3.2 3B is the
@@ -12,9 +20,19 @@
 // the 3B); Phi never produced replies that felt as on-brand as Llama
 // at the same ~2 GB tier.
 export const MODELS = [
-  { id: "Qwen3-0.6B-q4f16_1-MLC", label: "Qwen 3 0.6B", sizeMb: 400 },
-  { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", label: "Llama 3.2 1B", sizeMb: 880 },
-  { id: "Llama-3.2-3B-Instruct-q4f16_1-MLC", label: "Llama 3.2 3B", sizeMb: 2200 },
+  { id: "Qwen3-0.6B-q4f16_1-MLC", label: "Qwen 3 0.6B", sizeMb: 400, pkgId: "butler-qwen3-0.6b" },
+  {
+    id: "Llama-3.2-1B-Instruct-q4f16_1-MLC",
+    label: "Llama 3.2 1B",
+    sizeMb: 880,
+    pkgId: "butler-llama-3.2-1b",
+  },
+  {
+    id: "Llama-3.2-3B-Instruct-q4f16_1-MLC",
+    label: "Llama 3.2 3B",
+    sizeMb: 2200,
+    pkgId: "butler-llama-3.2-3b",
+  },
 ];
 
 // Mobile Safari (and Android browsers) cap per-tab GPU memory tightly

@@ -107,11 +107,15 @@ HTMLElement — using it fails the gate). What you use instead:
 ## Widgets: use the defaults, grow the toolkit
 
 - **Don't re-declare what the defaults already do.** `Window` is flexCol +
-  border-box. `Button` ships the standard hover/press wash (accent .1/.18) and
-  focus ring — only override `.hover()`/`.active()` when the button has its
-  own state colors. Chromeless icon affordances are `GhostButton` (pair with
-  `.reveal()` — the 0.35 → row-hover 0.6 → self-hover 1 cascade — inside a
-  `.group()` row).
+  border-box. `Button` IS the OS-standard button: the base.css face (square,
+  3px/12px padding), the dialog-chrome `min-width: 72px` (cb-dialog-btn's —
+  "OK"/"Close" shouldn't shrink to stamps), the standard hover/press wash
+  (accent .1/.18), and the focus ring. Override per property only when the
+  button genuinely differs — grid-track keys and classic-parity port recipes
+  pin `.minW(0)` (calc, the settings ports); own state colors override
+  `.hover()`/`.active()`. Chromeless icon affordances are `GhostButton`
+  (minW already reset; pair with `.reveal()` — the 0.35 → row-hover 0.6 →
+  self-hover 1 cascade — inside a `.group()` row).
 - Components before hand-rolling: `Segmented` (filter tabs on a Signal),
   `StatusBar` (the cb-statusbar recipe), `EmptyState` (overlay placeholder),
   `Sidebar` (cb-sidebar on a Signal), `Link`, `Img`, `Icon`, `Input`,

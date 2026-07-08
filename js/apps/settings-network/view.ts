@@ -220,6 +220,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .bg(accent(0.08))
       .border(accent(0.35))
       .rounded(0)
+      .minW(0) // classic parity — content-sized, no dialog minimum
       .padY(4)
       .padX(14)
       .nowrap()

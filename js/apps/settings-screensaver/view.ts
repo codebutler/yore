@@ -158,6 +158,7 @@ function screensaverView(
     .bg(accent(0.08))
     .border(accent(0.35))
     .rounded(0)
+    .minW(0) // classic parity — content-sized, no dialog minimum
     .padX(12)
     .padY(4)
     .hover((s) => s.bg(accent(0.18)))

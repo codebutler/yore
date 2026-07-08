@@ -141,8 +141,8 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
       new Box()
         .flexRow()
         .gap(8)
-        .child(new Button("Next Tip").minW(84).onClick(nextTip))
-        .child(new Button("Close").minW(84).onClick(() => hooks.requestClose())),
+        .child(new Button("Next Tip").onClick(nextTip))
+        .child(new Button("Close").onClick(() => hooks.requestClose())),
     );
 
   // items("stretch") undoes flexRow()'s align-items:center so the banner

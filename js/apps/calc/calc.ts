@@ -204,6 +204,7 @@ function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
     .id(k.label)
     .size(18)
     .rounded(0)
+    .minW(0) // grid tracks own the width — no dialog minimum
     .padX(0)
     .padY(8)
     .onClick(cx.listener(() => cx.dispatch(k.label)))

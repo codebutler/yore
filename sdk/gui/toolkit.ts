@@ -762,15 +762,19 @@ export class Button extends Widget {
     super("button");
     // Built-in look + pseudo-state refinements (no CSS — composed in JS): the
     // OS-STANDARD base.css button face (square, 3px/12px padding — what every
-    // classic app's bare <button> painted), keyboard focus ring, and the
-    // standard hover/press wash (accent .1 / .18 — identical to base.css's
-    // :hover/:active). A button with its own geometry or state colors
-    // overrides per property (calc's keys); a chromeless one uses GhostButton.
+    // classic app's bare <button> painted) plus the dialog-chrome minimum
+    // width (cb-dialog-btn's 72px — short labels like "OK"/"Close" shouldn't
+    // shrink to stamps, and paired footer buttons shouldn't be ragged),
+    // keyboard focus ring, and the standard hover/press wash (accent .1/.18 —
+    // identical to base.css's :hover/:active). A button with its own geometry
+    // or state colors overrides per property (calc's grid keys minW(0));
+    // a chromeless glyph affordance uses GhostButton (minW reset there).
     this.font("inherit")
       .bg(bgButton())
       .color(fg(0.9))
       .border(accent(0.4))
       .rounded(0)
+      .minW(72)
       .padX(12)
       .padY(3)
       .cursor("pointer")
@@ -801,6 +805,7 @@ export class GhostButton extends Button {
     super(label);
     this.bg("transparent")
       .border("transparent")
+      .minW(0) // tightly-fitted glyph buttons — no dialog minimum
       .hover((b) => b.bg("transparent"))
       .active((b) => b.bg("transparent"));
   }
@@ -822,6 +827,7 @@ export class Segmented<T> extends Box {
             .bg("transparent")
             .border("transparent")
             .rounded(0)
+            .minW(0) // segments are tabs, not command buttons
             .padX(14)
             .padY(5)
             .selected(

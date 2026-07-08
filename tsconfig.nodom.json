@@ -30,6 +30,8 @@
     "js/apps/settings-screensaver/index.ts",
     "js/apps/settings-screensaver/view.ts",
     "js/apps/settings-packages/index.ts",
-    "js/apps/settings-packages/view.ts"
+    "js/apps/settings-packages/view.ts",
+    "js/apps/settings-sharing/index.ts",
+    "js/apps/settings-sharing/view.ts"
   ]
 }

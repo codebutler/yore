@@ -41,6 +41,9 @@ export interface ToolkitWindowOpts {
   minimized?: boolean;
   noResize?: boolean;
   noMaximize?: boolean;
+  noMinimize?: boolean;
+  /** Compact-titlebar utility window (settings panels etc.). */
+  utility?: boolean;
   width?: number;
   height?: number;
   minWidth?: number;

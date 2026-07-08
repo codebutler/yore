@@ -293,6 +293,11 @@ export class Widget {
     this.set("white-space", "nowrap");
     return this.set("overflow", "hidden");
   }
+  /** Single-line with an ellipsis when clipped (nowrap + text-overflow). */
+  ellipsis(): this {
+    this.set("text-overflow", "ellipsis");
+    return this.nowrap();
+  }
   flexRow(): this {
     this.set("display", "flex");
     return this.set("align-items", "center");
@@ -304,8 +309,14 @@ export class Widget {
   flexNone(): this {
     return this.set("flex", "none");
   }
-  h(px: number): this {
-    return this.set("height", `${px}px`);
+  h(px: number | "auto"): this {
+    return this.set("height", px === "auto" ? "auto" : `${px}px`);
+  }
+  m(px: number): this {
+    return this.set("margin", `${px}px`);
+  }
+  mY(px: number): this {
+    return this.set("margin-block", `${px}px`);
   }
   minW(px: number): this {
     return this.set("min-width", `${px}px`);
@@ -360,8 +371,12 @@ export class Widget {
   wrapAnywhere(): this {
     return this.set("overflow-wrap", "anywhere");
   }
-  lineHeight(n: number): this {
+  lineHeight(n: number | "normal"): this {
     return this.set("line-height", `${n}`);
+  }
+  /** CSS transition shorthand (e.g. "opacity 120ms ease"). */
+  transition(v: string): this {
+    return this.set("transition", v);
   }
   outline(v: string): this {
     return this.set("outline", v);
@@ -969,6 +984,12 @@ export class Input extends Widget {
   }
   focus(): this {
     this.field.focus();
+    return this;
+  }
+  /** Focus and select the whole value (the "rename this" affordance). */
+  selectAll(): this {
+    this.field.focus();
+    this.field.select();
     return this;
   }
   /** Focus + caret-to-end on the next microtask (after the element mounts). */

@@ -21,7 +21,8 @@
 // Output: <out>/<name>.png + manifest.json (what shot, what was skipped/failed).
 
 import { chromium } from 'playwright';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { PNG } from 'pngjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const BASE = arg('url', 'http://localhost:8000').replace(/\/$/, '');
@@ -64,6 +65,9 @@ try {
 } catch { /* no login panel — ?user= handled it */ }
 await ready();
 await page.addStyleTag({ content: FREEZE }).catch(() => {});
+// A late-loading display font (VT323) reflows text after the shot — wait for
+// the full font set before capturing anything.
+await page.evaluate(() => document.fonts.ready).catch(() => {});
 await page.waitForTimeout(300);
 
 // Freeze animations inside every window's shadow root (the document-level
@@ -106,39 +110,82 @@ const HIDE_CLUTTER = `(doSolo) => {
   if (doSolo) document.querySelectorAll('cb-window:not([data-shoot-target])').forEach(hide);
 }`;
 
+// A shot that is (nearly) one flat color is almost certainly NOT the window it
+// claims to be — the classic vacuous-diff trap: an unpainted/hidden target
+// screenshots bare wallpaper on BOTH revs and the diff reads a meaningless
+// "0 pixels changed" (.claude/rules/gui-apps.md "Screenshot-harness traps").
+// Decode the PNG and flag near-uniform captures so a human eyeballs them.
+const suspect = {};
+async function blankCheck(name) {
+  try {
+    const png = PNG.sync.read(await readFile(`${OUT}/${name}.png`));
+    const { width: w, height: h, data } = png;
+    const step = Math.max(1, Math.floor(Math.sqrt((w * h) / 4096))); // ~4k samples
+    const colors = new Set();
+    let n = 0, sum = 0, sumSq = 0;
+    for (let y = 0; y < h; y += step) {
+      for (let x = 0; x < w; x += step) {
+        const i = (y * w + x) * 4;
+        colors.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+        const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        n++; sum += luma; sumSq += luma * luma;
+      }
+    }
+    const stddev = Math.sqrt(Math.max(0, sumSq / n - (sum / n) ** 2));
+    if (colors.size < 8 || stddev < 2) suspect[name] = `near-blank (${colors.size} colors, luma σ=${stddev.toFixed(1)}) — eyeball the PNG`;
+  } catch { /* unreadable PNG → downstream diff will complain */ }
+}
+
 async function shootEl(handle, name, { solo = false } = {}) {
   if (!handle) { errors[name] = 'no element'; return; }
   await handle.evaluate((el) => el.setAttribute('data-shoot-target', '')).catch(() => {});
-  await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
-  // Blur any focused field + collapse its selection (recursing into shadow
-  // roots — document.activeElement only sees the host) so a native field
-  // selection highlight, which FREEZE's caret rule can't hide, doesn't show.
-  await page.evaluate(() => {
-    const clearSel = (s) => { try { s && s.removeAllRanges(); } catch {} };
-    const defocus = (root) => {
-      const ae = root.activeElement;
-      if (ae && ae !== document.body) {
-        try { if (typeof ae.setSelectionRange === 'function' && ae.value != null) ae.setSelectionRange(0, 0); } catch {}
-        if (ae.shadowRoot) defocus(ae.shadowRoot);
-        try { ae.blur(); } catch {}
-      }
-    };
-    defocus(document);
-    // Each shadow root keeps its own selection in Chromium; clear the
-    // document's and every shadow's so a stale range can't paint a band.
-    const walk = (root) => { if (root.getSelection) clearSel(root.getSelection()); root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) walk(el.shadowRoot); }); };
-    walk(document);
-  }).catch(() => {});
-  // Re-hide: the dial-up modal may have opened during the waits above.
-  await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
-  await handle.scrollIntoViewIfNeeded().catch(() => {});
-  await handle.screenshot({ path: `${OUT}/${name}.png` });
-  shot.push(name);
-  await page.evaluate(() => {
-    (window.__shootHidden || []).forEach(([el, v]) => { el.style.visibility = v; delete el.__shootHid; });
-    window.__shootHidden = null;
-    document.querySelectorAll('[data-shoot-target]').forEach((el) => el.removeAttribute('data-shoot-target'));
-  }).catch(() => {});
+  try {
+    await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
+    // Blur any focused field + collapse its selection (recursing into shadow
+    // roots — document.activeElement only sees the host) so a native field
+    // selection highlight, which FREEZE's caret rule can't hide, doesn't show.
+    await page.evaluate(() => {
+      const clearSel = (s) => { try { s && s.removeAllRanges(); } catch {} };
+      const defocus = (root) => {
+        const ae = root.activeElement;
+        if (ae && ae !== document.body) {
+          try { if (typeof ae.setSelectionRange === 'function' && ae.value != null) ae.setSelectionRange(0, 0); } catch {}
+          if (ae.shadowRoot) defocus(ae.shadowRoot);
+          try { ae.blur(); } catch {}
+        }
+      };
+      defocus(document);
+      // Each shadow root keeps its own selection in Chromium; clear the
+      // document's and every shadow's so a stale range can't paint a band.
+      const walk = (root) => { if (root.getSelection) clearSel(root.getSelection()); root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) walk(el.shadowRoot); }); };
+      walk(document);
+    }).catch(() => {});
+    // Re-hide: the dial-up modal may have opened during the waits above.
+    await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
+    await handle.scrollIntoViewIfNeeded().catch(() => {});
+    // The target must actually PAINT before we shoot. cb-window rests at
+    // opacity:0 until its .fade-in.visible class pair lands — never strip
+    // .fade-in to dodge the animation (FREEZE neutralizes it); an unpainted
+    // window screenshots as bare wallpaper (see blankCheck above).
+    const painted = await handle.evaluate((el) => {
+      const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
+      return { opacity: cs.opacity, display: cs.display, visibility: cs.visibility, w: Math.round(r.width), h: Math.round(r.height) };
+    }).catch(() => null);
+    if (!painted || painted.display === 'none' || painted.visibility === 'hidden'
+      || Number(painted.opacity) < 0.99 || painted.w < 8 || painted.h < 8) {
+      errors[name] = `target not painted (opacity=${painted?.opacity ?? '?'}, ${painted?.w ?? '?'}×${painted?.h ?? '?'}) — not shot`;
+      return;
+    }
+    await handle.screenshot({ path: `${OUT}/${name}.png` });
+    shot.push(name);
+    await blankCheck(name);
+  } finally {
+    await page.evaluate(() => {
+      (window.__shootHidden || []).forEach(([el, v]) => { el.style.visibility = v; delete el.__shootHid; });
+      window.__shootHidden = null;
+      document.querySelectorAll('[data-shoot-target]').forEach((el) => el.removeAttribute('data-shoot-target'));
+    }).catch(() => {});
+  }
 }
 
 // ── Phase 1: every windowed app ──────────────────────────────────────
@@ -234,7 +281,8 @@ for (const sc of SCENES) {
   }
 }
 
-await writeFile(`${OUT}/manifest.json`, JSON.stringify({ base: BASE, count: shot.length, shot, errors }, null, 2));
+await writeFile(`${OUT}/manifest.json`, JSON.stringify({ base: BASE, count: shot.length, shot, suspect, errors }, null, 2));
 await browser.close();
 const errCount = Object.keys(errors).length;
 console.log(`shot ${shot.length} window(s) → ${OUT}` + (errCount ? `  (${errCount} skipped/failed — see manifest.json)` : ''));
+for (const [name, why] of Object.entries(suspect)) console.warn(`  SUSPECT ${name}: ${why}`);

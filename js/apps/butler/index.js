@@ -43,7 +43,7 @@ import { TOOLS } from "./tools.js";
 import * as llm from "./llm.js";
 import { createVoice } from "../../tts/index.js";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.js";
-import { VOICE_ENGINES } from "../../tts/voices/index.js";
+import { groupedEngines } from "../../tts/voices/index.js";
 import { now } from "../../time.js";
 
 const TRAY_ID = "butler";
@@ -892,10 +892,10 @@ export function create() {
     const engineLabelText = document.createElement("span");
     engineLabelText.textContent = "Voice";
     const engineSel = /** @type {any} */ (document.createElement("cb-select"));
-    engineSel.options = VOICE_ENGINES.map((e) => ({
-      value: e.id,
-      label: e.label,
-    }));
+    engineSel.options = groupedEngines().flatMap(({ group, engines }) => [
+      { header: group },
+      ...engines.map((e) => ({ value: e.id, label: e.label })),
+    ]);
     engineSel.value = state.voice.currentEngineId();
     engineSel.addEventListener("change", () => applyEngine(engineSel.value));
     engineLabel.append(engineLabelText, engineSel);

@@ -1111,15 +1111,21 @@ export class TextArea extends Widget {
 
 // A dropdown, wrapping the OS's <cb-select> (renders as a styled button whose
 // popup goes through openMenu, matching system chrome). Value is a string;
-// `change` carries detail.value.
+// `change` carries detail.value. A `{ header: "Section" }` entry renders as a
+// display-only group header row between options (openMenu's header rows —
+// same look the terminal/mail menus use).
 export interface SelectOption {
   value: string;
   label: string;
 }
+export interface SelectHeader {
+  header: string;
+}
+export type SelectEntry = SelectOption | SelectHeader;
 export class Select extends Widget {
-  constructor(options: ReadonlyArray<SelectOption>) {
+  constructor(options: ReadonlyArray<SelectEntry>) {
     super("cb-select");
-    (this.el as HTMLElement & { options: ReadonlyArray<SelectOption> }).options = options;
+    (this.el as HTMLElement & { options: ReadonlyArray<SelectEntry> }).options = options;
   }
   value(v: string): this {
     (this.el as HTMLElement & { value: string }).value = v;

@@ -37,11 +37,11 @@ import { createCodeEditor } from "../../code-editor.js";
 import * as share from "./share.js";
 import {
   createVoice,
-  VOICE_ENGINES,
   preferredEngine,
   setPreferredEngine,
   preferredRate,
 } from "../../tts/index.js";
+import { groupedEngines } from "../../tts/voices/index.js";
 import { splitSpeechChunks } from "../../tts/chunk.js";
 import { makeShareInfo } from "../../collab/share-dialogs.js";
 import { buildJoinUrl } from "../../collab/invite.js";
@@ -142,12 +142,15 @@ export function create() {
       },
       {
         label: "Voice",
-        items: VOICE_ENGINES.map((e) => ({
-          label: e.label,
-          indicator: "radio",
-          current: e.id === preferredEngine(),
-          action: () => setPreferredEngine(e.id),
-        })),
+        items: groupedEngines().flatMap(({ group, engines }) => [
+          { header: group },
+          ...engines.map((e) => ({
+            label: e.short,
+            indicator: "radio",
+            current: e.id === preferredEngine(),
+            action: () => setPreferredEngine(e.id),
+          })),
+        ]),
       },
       { type: "separator" },
       {

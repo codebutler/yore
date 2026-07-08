@@ -28,6 +28,11 @@
 // the closed-state label when that option is the current value — so a
 // font-family picker previews each font in its own typeface.
 //
+// Group headers: `{ header: 'Section' }` entries render as openMenu
+// header rows between options (declaratively, an <optgroup label="…">
+// wrapper contributes a header before its <option> children). Headers
+// are display-only — not selectable, never a value.
+//
 // API:
 //   .value          — current value (getter/setter)
 //   .options        — current option list (getter/setter)
@@ -40,7 +45,7 @@
 import { openMenu, closeAllMenus } from "../menu.js";
 
 class CbSelect extends HTMLElement {
-  /** @type {Array<{value: string, label: string, style?: string}>} */
+  /** @type {Array<{value: string, label: string, style?: string} | {header: string}>} */
   _options = [];
   _value = "";
   _connected = false;
@@ -61,17 +66,23 @@ class CbSelect extends HTMLElement {
     });
   }
 
-  // Read <option> children from light DOM (matches native <select> markup).
+  // Read <option> children from light DOM (matches native <select> markup;
+  // <optgroup label="…"> contributes a header row before its options).
   _readLightDom() {
     const opts = [];
     let initialValue = null;
-    for (const child of this.children) {
-      if (child.tagName !== "OPTION") continue;
+    const readOption = (child) => {
       const value = child.getAttribute("value") ?? child.textContent.trim();
       const label = child.textContent.trim();
       const style = child.getAttribute("style") || undefined;
       opts.push({ value, label, style });
       if (child.hasAttribute("selected") && initialValue == null) initialValue = value;
+    };
+    for (const child of this.children) {
+      if (child.tagName === "OPTGROUP") {
+        opts.push({ header: child.getAttribute("label") || "" });
+        for (const opt of child.children) if (opt.tagName === "OPTION") readOption(opt);
+      } else if (child.tagName === "OPTION") readOption(child);
     }
     this._options = opts;
     // Hide the <option> light-DOM children — they're metadata only.
@@ -79,14 +90,23 @@ class CbSelect extends HTMLElement {
     // dataset-value wins over <option selected>, falls back to first.
     const ds = this.dataset.value;
     this._value =
-      ds != null && opts.some((o) => o.value === ds) ? ds : (initialValue ?? opts[0]?.value ?? "");
+      ds != null && this._selectable().some((o) => o.value === ds)
+        ? ds
+        : (initialValue ?? this._selectable()[0]?.value ?? "");
+  }
+
+  // Just the value rows — headers are display-only.
+  _selectable() {
+    return /** @type {Array<{value: string, label: string, style?: string}>} */ (
+      this._options.filter((o) => !("header" in o))
+    );
   }
 
   _render() {
     // Pluck the display label out — leave the <option>s in light DOM as
     // metadata (a hidden CSS rule keeps them invisible). Don't clobber
     // them so .options getter can re-read if needed.
-    const current = this._options.find((o) => o.value === this._value);
+    const current = this._selectable().find((o) => o.value === this._value);
     const labelText = current?.label ?? "";
     let label = this.querySelector(":scope > .cb-select-label");
     if (!label) {
@@ -109,18 +129,22 @@ class CbSelect extends HTMLElement {
       closeAllMenus();
       return;
     }
-    if (!this._options.length) return;
+    if (!this._selectable().length) return;
     const r = this.getBoundingClientRect();
     this.setAttribute("aria-expanded", "true");
     openMenu({
       x: r.left,
       y: r.bottom,
-      items: this._options.map((o) => ({
-        label: o.label,
-        labelStyle: o.style,
-        current: o.value === this._value,
-        action: () => this._select(o.value),
-      })),
+      items: this._options.map((o) =>
+        "header" in o
+          ? { header: o.header }
+          : {
+              label: o.label,
+              labelStyle: o.style,
+              current: o.value === this._value,
+              action: () => this._select(o.value),
+            },
+      ),
       onClose: () => this.removeAttribute("aria-expanded"),
     });
   }
@@ -160,10 +184,19 @@ class CbSelect extends HTMLElement {
   }
   set options(opts) {
     this._options = Array.isArray(opts)
-      ? opts.map((o) => ({ value: o.value ?? "", label: o.label ?? "", style: o.style }))
+      ? opts.map((o) =>
+          "header" in o && o.header != null
+            ? { header: String(o.header) }
+            : {
+                value: ("value" in o && o.value) || "",
+                label: ("label" in o && o.label) || "",
+                style: "style" in o ? o.style : undefined,
+              },
+        )
       : [];
-    if (this._options.length && !this._options.some((o) => o.value === this._value)) {
-      this._value = this._options[0].value;
+    const selectable = this._selectable();
+    if (selectable.length && !selectable.some((o) => o.value === this._value)) {
+      this._value = selectable[0].value;
     }
     if (this._connected) this._render();
   }

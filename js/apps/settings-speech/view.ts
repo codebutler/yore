@@ -24,7 +24,6 @@ import {
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   createVoice,
-  VOICE_ENGINES,
   preferredEngine,
   setPreferredEngine,
   preferredRate,
@@ -32,17 +31,27 @@ import {
   RATE_MIN,
   RATE_MAX,
 } from "../../tts/index.js";
+import { groupedEngines } from "../../tts/voices/index.js";
 import { ALERT_PHRASES, alertPrefs, setAlertPrefs } from "../../tts/alerts.js";
 
 const SAMPLE_SENTENCE = "This is the system voice. The quick brown fox jumps over the lazy dog.";
 // The classic panel's discrete delay stops, as slider indexes.
 const DELAY_STEPS = [0, 2, 5, 10, 30, 60];
 
-interface EngineRow {
-  id: string;
-  label: string;
+interface EngineGroup {
+  group: string;
+  engines: ReadonlyArray<{ id: string; label: string; short: string; demo?: string }>;
 }
-const ENGINES = VOICE_ENGINES as ReadonlyArray<EngineRow>;
+const ENGINE_GROUPS = groupedEngines() as ReadonlyArray<EngineGroup>;
+
+// A voice's ORIGINAL demo phrase (the MacinTalk voices carry the classic
+// Speech-panel texts in the registry); generic sample otherwise.
+function demoFor(id: string): string {
+  for (const g of ENGINE_GROUPS) {
+    for (const e of g.engines) if (e.id === id) return e.demo ?? SAMPLE_SENTENCE;
+  }
+  return SAMPLE_SENTENCE;
+}
 
 export interface SpeechView {
   refresh(): void;
@@ -76,7 +85,21 @@ function speechView(
   }
 
   function speakerButton(onClick: () => void): Widget {
-    return new Button("").minW(0).w(30).h(26).child(new Icon("volume-2")).onClick(onClick);
+    // Square glyph button: zero out the Button face's padding/minW and
+    // flex-center the icon (flexRow also centers vertically). size pins the
+    // 1em px-icon at 16px.
+    return new Button("")
+      .minW(0)
+      .w(26)
+      .h(26)
+      .padX(0)
+      .padY(0)
+      .flexRow()
+      .justify("center")
+      .size(16)
+      .flexNone()
+      .child(new Icon("volume-2"))
+      .onClick(onClick);
   }
 
   const labelCol = (text: string): Widget => new Label().w(64).flexNone().align("right").text(text);
@@ -87,7 +110,14 @@ function speechView(
     .gap(8)
     .child(labelCol("Voice:"))
     .child(
-      new Select(ENGINES.map((e) => ({ value: e.id, label: e.label })))
+      // Grouped by family; full labels (not `short`) so the closed-state
+      // button stays unambiguous ("MacinTalk — Whisper" vs eSpeak's whisper).
+      new Select(
+        ENGINE_GROUPS.flatMap(({ group, engines }) => [
+          { header: group },
+          ...engines.map((e) => ({ value: e.id, label: e.label })),
+        ]),
+      )
         .grow()
         .bindValue(engineId)
         .onChange((id) => {
@@ -95,14 +125,21 @@ function speechView(
           setPreferredEngine(id);
         }),
     )
-    .child(speakerButton(() => testSpeak(SAMPLE_SENTENCE)));
+    .child(speakerButton(() => testSpeak(demoFor(engineId.get()))));
 
-  const rateSlider = new Slider({ min: RATE_MIN * 100, max: RATE_MAX * 100, step: 5 })
+  // Log-scaled track so 1× sits exactly at the center, under the "Default"
+  // label: v ∈ [log2(min)·100, log2(max)·100] → rate = 2^(v/100).
+  const rateSlider = new Slider({
+    min: Math.log2(RATE_MIN) * 100,
+    max: Math.log2(RATE_MAX) * 100,
+    step: 5,
+  })
     .grow()
-    .bindValue(computed(() => rate.get() * 100))
+    .bindValue(computed(() => Math.log2(rate.get()) * 100))
     .onInput((v) => {
-      rate.set(v / 100);
-      setPreferredRate(v / 100);
+      const r = 2 ** (v / 100);
+      rate.set(r);
+      setPreferredRate(r);
     });
 
   const rateRow = new Box()
@@ -123,6 +160,7 @@ function speechView(
             .size(12)
             .opacity(0.65)
             .child(new Widget("span").text("Slower"))
+            .child(new Widget("span").text("Default"))
             .child(new Widget("span").text("Faster")),
         ),
     );

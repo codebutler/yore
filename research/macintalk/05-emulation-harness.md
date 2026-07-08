@@ -372,3 +372,22 @@ capture, WAV writer, phase/gate/bank offsets, all 0x40 vtable methods, the DSP a
 0x10e0f8, letter-to-sound 0x102760, get-next-phoneme 0x10d7e2) is now mapped and
 instrumented in `harness.c`. Disasm tooling: `emulator/disasm/` (capstone scripts
 + heap-dump via `DUMPRAM`).
+
+### Tokenizer chain mapped (final stage)
+`0x10258e` get-words → `0x1020a2` init word-record[$5e48] → `0x100d7a` fill record
+from text (reads cursor `$5df4`, accumulator `$5dfc`) → `0x10022e` advance cursor.
+Word records live at `wa+$26` array (0xe8 bytes each). Confirmed empty after Speak
+even though word-count `$5e48/$5e4a`=3 — Speak's scan pass counted words and left
+the cursor at end-of-text without filling records; the async utterance-start that
+resets the cursor and runs the tokenizer for real never fires under hand-driving.
+
+**Verdict:** the whole chain (tokenize → letter-to-sound `0x102760` → get-next-
+phoneme `0x10d7e2` → sequencer `0x10e022` → synth `0x107bc0`/`0x10e0f8` → emit
+`0x118a0`) is present, correct, and instrumented — but strictly clocked by real
+Sound-Manager buffer-playback. Hand-calling any stage hits an unfilled upstream
+buffer because the engine's own orchestration (which resets cursors and runs
+stages in order) only executes when driven by the interrupt/deferred cadence.
+Actual audio therefore requires EITHER the faithful async driver (model buffer
+playback→callback→deferred-task with correct flag invariants) OR running the real
+Speech Manager + MacinTalk 3 inside a 68k Mac emulator. RE of the engine itself is
+now complete.

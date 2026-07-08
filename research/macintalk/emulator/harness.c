@@ -626,9 +626,12 @@ int main(int argc,char**argv){
             printf("\n=== SEQTEST v2: init phase ($5c36=1) then drive generate (vtable+0x70) ===\n");
             printf("  pre-init: phase$5c36=%u frameIdx$56b6=%u target$5746=%08x amp$5752=%04x\n",
                    rd16(wa+0x5c36),rd16(wa+0x56b6),BANK(0x5746),rd16(wa+0x5752));
+            printf("  pre-init flags: $569a=%u $56a2(framesPerSeg)=%u $56bc(subfPerFrame)=%u $5df4(textCursor)=%06x $5de8(textStart)=%06x $5dec(len)=%u\n",
+                   rd16(wa+0x569a),rd16(wa+0x56a2),rd16(wa+0x56bc),rd32(wa+0x5df4),rd32(wa+0x5de8),rd32(wa+0x5dec));
             g_hitPhon=g_hitSeq=g_hitLoad=0;
             call_func1(INITPH,wa);
-            printf("  after 0x10e0f8: phase$5c36=%u  (want 1)\n",rd16(wa+0x5c36));
+            printf("  after 0x10e0f8: phase$5c36=%u seq=%d load=%d phon=%d | $569a=%u $56a2=%u $56bc=%u  (want phon>0)\n",
+                   rd16(wa+0x5c36),g_hitSeq,g_hitLoad,g_hitPhon,rd16(wa+0x569a),rd16(wa+0x56a2),rd16(wa+0x56bc));
             for(int t=0;t<24;t++){
                 u32 pcm0=g_pcmLen; int ph0=g_hitPhon,sq0=g_hitSeq,ld0=g_hitLoad;
                 call_func1(GENERATE,wa);

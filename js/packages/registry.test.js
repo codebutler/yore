@@ -14,6 +14,34 @@ test("getPackage throws on unknown id", () => {
   expect(() => getPackage("nope")).toThrow();
 });
 
+test("files-kind packages carry a manifest thunk and size, and no iso fields", () => {
+  const files = listPackages().filter((p) => p.kind === "files");
+  expect(files.length).toBeGreaterThan(0);
+  for (const p of files) {
+    expect(typeof p.manifest).toBe("function");
+    expect(p.bytes).toBeGreaterThan(0);
+    expect(p.version).toBeTruthy();
+    expect(p.isoName).toBeUndefined();
+  }
+});
+
+test("butler model manifests match their registry rows", async () => {
+  for (const p of listPackages().filter((x) => x.kind === "files")) {
+    const m = (await p.manifest()).default;
+    expect(m.pkgId).toBe(p.pkgId);
+    expect(m.totalBytes).toBe(p.bytes);
+    expect(m.files.length).toBeGreaterThan(0);
+    for (const f of m.files) {
+      expect(f.key).toMatch(/^https:\/\//);
+      expect(f.url).toMatch(/^https:\/\//);
+      expect(["webllm/model", "webllm/config", "webllm/wasm"]).toContain(f.scope);
+      expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(f.bytes).toBeGreaterThan(0);
+    }
+    expect(m.files.reduce((n, f) => n + f.bytes, 0)).toBe(m.totalBytes);
+  }
+});
+
 test("all package ids are unique", () => {
   const ids = listPackages().map((p) => p.pkgId);
   expect(new Set(ids).size).toBe(ids.length);

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { toDateStr, parseDateStr, addDays, dayDiff, formatDue, dueClass, isDue } from "./dates.js";
+import { toDateStr, parseDateStr, addDays, dayDiff, formatDue, dueClass, isDue } from "./dates.ts";
 
 const TODAY = "2003-05-26"; // a Monday
 

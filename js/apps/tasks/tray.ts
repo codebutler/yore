@@ -7,15 +7,14 @@
 // midnight day-rollover flips due-today → overdue.
 
 import { add as addTray, update as updateTray } from "../../taskbar/tray.js";
-import { onChange, getAllSync, loadAll } from "./store.js";
-import { isDue, toDateStr, addDays } from "./dates.js";
+import { onChange, getAllSync, loadAll } from "./store.ts";
+import { isDue, toDateStr, addDays } from "./dates.ts";
 import { now } from "../../time.js";
 
 let registered = false;
-let dailyTimer = null;
+let dailyTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** @param {{ onClick?: () => void }} [opts] */
-export function ensureTray({ onClick } = {}) {
+export function ensureTray({ onClick }: { onClick?: () => void } = {}): void {
   if (registered) return;
   registered = true;
   addTray({
@@ -29,7 +28,7 @@ export function ensureTray({ onClick } = {}) {
   scheduleDailyTick();
 }
 
-function refresh() {
+function refresh(): void {
   loadAll()
     .then(() => {
       const today = toDateStr(now());
@@ -47,7 +46,7 @@ function refresh() {
 
 // One-shot timer for the next local midnight so the badge flips at the
 // day rollover. Recursive so a single ~24h timer stays alive over time.
-function scheduleDailyTick() {
+function scheduleDailyTick(): void {
   if (dailyTimer) clearTimeout(dailyTimer);
   const next = addDays(new Date(), 1);
   next.setHours(0, 0, 0, 0);

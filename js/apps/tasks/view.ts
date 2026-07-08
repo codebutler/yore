@@ -1,5 +1,5 @@
 // Tasks view — the to-do UI built on the sdk/gui toolkit (no template.html, no
-// style.css). The model stays in store.js / dates.js; this file bridges the
+// style.css). The model stays in store.ts / dates.ts; this file bridges the
 // store's change callback to signals and renders fluent widgets against them.
 
 import {
@@ -36,21 +36,14 @@ import {
   clearCompleted,
   onChange,
   watchVfs,
-} from "./store.js";
-import { toDateStr, addDays, formatDue, dueClass } from "./dates.js";
+} from "./store.ts";
+import type { Task } from "./store.ts";
+import { toDateStr, addDays, formatDue, dueClass } from "./dates.ts";
 import { openMenu } from "../../menu.js";
 import { promptDate } from "../../dialog.js";
 import { now } from "../../time.js";
 import { isMobile } from "../../mobile.js";
 
-interface Task {
-  id: string;
-  text: string;
-  done?: boolean;
-  due?: string | null;
-  createdAt?: number;
-  completedAt?: number;
-}
 type Filter = "all" | "active" | "done";
 const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
   { id: "all", label: "All" },

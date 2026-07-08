@@ -7,8 +7,8 @@
 
 import { toolkitApp } from "../../gui-app.ts";
 import { toggleAppVisibility } from "../../app-registry.js";
-import { loadAll, getAllSync, getTask, createTask, setDone } from "./store.js";
-import { ensureTray } from "./tray.js";
+import { loadAll, getAllSync, getTask, createTask, setDone } from "./store.ts";
+import { ensureTray } from "./tray.ts";
 import { buildTasksView, type TasksView } from "./view.ts";
 
 export function create() {

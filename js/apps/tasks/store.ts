@@ -25,26 +25,43 @@ import {
 } from "../../vfs/index.js";
 import { emit as busEmit, on as busOn } from "../../bus.js";
 
+// The canonical task shape — the view imports this type.
+export interface Task {
+  id: string;
+  text: string;
+  done?: boolean;
+  due?: string | null;
+  createdAt?: number;
+  completedAt?: number | null;
+}
+
+interface Slot {
+  id: string;
+  inodeId: string;
+  task: Task;
+}
+
 const ROOT = "/Home/Library/Tasks";
 const ROOT_ICON = appFolderIcon("px-checklist");
 export const TOPIC_TASKS_CHANGED = "cb.tasks.changed";
 
 // id → { id, inodeId, task }
-const cache = new Map();
+const cache = new Map<string, Slot>();
 let loaded = false;
-let loading = null;
+let loading: Promise<Task[]> | null = null;
 
 async function ensureRoot() {
   try {
     await vfsMkdir(ROOT, { icon: ROOT_ICON });
   } catch (err) {
-    if (err?.code === "EEXIST" || err?.code === "EISDIR") return;
+    const code = (err as { code?: string } | null)?.code;
+    if (code === "EEXIST" || code === "EISDIR") return;
     const existing = await vfsStat(ROOT).catch(() => null);
     if (!existing) throw err;
   }
 }
 
-function recordFor(task) {
+function recordFor(task: Task) {
   return {
     type: "task",
     creator: "tasks",
@@ -53,7 +70,7 @@ function recordFor(task) {
   };
 }
 
-function taskFromRecord(rec) {
+function taskFromRecord(rec: { body?: string } | null | undefined): Task | null {
   try {
     return JSON.parse(rec?.body || "{}");
   } catch {
@@ -67,7 +84,7 @@ function taskFromRecord(rec) {
 // the view's keyed list (Solid mapArray) retains that row's live DOM instead of
 // rebuilding it; only a genuinely-changed task gets a fresh reference (and thus
 // a rebuilt row that reflects the change).
-function sameTask(a, b) {
+function sameTask(a: Task | null | undefined, b: Task | null | undefined): boolean {
   return !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
 }
 
@@ -100,7 +117,7 @@ async function syncFromVfs() {
 // Derive a tidy, filesystem-safe file name from the task text. Tasks can be
 // long free text; keep the inode name short and stripped of path-hostile
 // characters (the canonical text lives in the JSON body regardless).
-function fileName(text) {
+function fileName(text: string): string {
   const clean = String(text || "Task")
     .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
     .trim();
@@ -108,7 +125,7 @@ function fileName(text) {
   return short || "Task";
 }
 
-async function uniquePath(base) {
+async function uniquePath(base: string): Promise<string> {
   if (!(await vfsStat(base).catch(() => null))) return base;
   for (let i = 2; i < 1000; i++) {
     const candidate = `${base}-${i}`;
@@ -117,12 +134,12 @@ async function uniquePath(base) {
   return base;
 }
 
-export function newId() {
+export function newId(): string {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   return "task-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
 }
 
-export async function loadAll() {
+export async function loadAll(): Promise<Task[]> {
   if (loaded) return getAllSync();
   if (loading) return loading;
   loading = (async () => {
@@ -134,19 +151,18 @@ export async function loadAll() {
   return loading;
 }
 
-export function getAllSync() {
+export function getAllSync(): Task[] {
   return [...cache.values()].map((e) => e.task);
 }
 
-export function getTask(id) {
+export function getTask(id: string): Task | null {
   return cache.get(id)?.task || null;
 }
 
-export async function createTask(partial) {
+export async function createTask(partial: Partial<Task> & { text: string }): Promise<Task> {
   await ensureRoot();
   const id = partial.id || newId();
-  const task = {
-    text: "",
+  const task: Task = {
     done: false,
     due: null,
     completedAt: null,
@@ -161,7 +177,7 @@ export async function createTask(partial) {
   return task;
 }
 
-export async function updateTask(id, partial) {
+export async function updateTask(id: string, partial: Partial<Task>): Promise<Task> {
   const slot = cache.get(id);
   if (!slot) throw new Error("Unknown task: " + id);
   const next = { ...slot.task, ...partial, id };
@@ -173,11 +189,11 @@ export async function updateTask(id, partial) {
 
 // Toggle done, stamping/clearing completedAt so the view can sort and the
 // tray can ignore completed items.
-export async function setDone(id, done) {
+export async function setDone(id: string, done: boolean): Promise<Task> {
   return updateTask(id, { done, completedAt: done ? Date.now() : null });
 }
 
-export async function deleteTask(id) {
+export async function deleteTask(id: string): Promise<void> {
   const slot = cache.get(id);
   if (!slot) return;
   try {
@@ -192,7 +208,7 @@ export async function deleteTask(id) {
 
 // Remove every completed task in one sweep. Emits a single change event
 // after all the deletions so the view re-renders once.
-export async function clearCompleted() {
+export async function clearCompleted(): Promise<number> {
   const done = [...cache.values()].filter((e) => e.task.done);
   if (!done.length) return 0;
   for (const slot of done) {
@@ -207,7 +223,7 @@ export async function clearCompleted() {
   return done.length;
 }
 
-export function onChange(fn) {
+export function onChange(fn: () => void): () => void {
   return busOn(TOPIC_TASKS_CHANGED, fn);
 }
 
@@ -217,7 +233,7 @@ let watchInstalled = false;
 export function watchVfs() {
   if (watchInstalled) return;
   watchInstalled = true;
-  vfsSubscribe(ROOT, async (evt) => {
+  vfsSubscribe(ROOT, async (evt: { path?: string } | null) => {
     if (!evt?.path?.startsWith(ROOT)) return;
     await syncFromVfs();
     busEmit(TOPIC_TASKS_CHANGED, { kind: "reload" });

@@ -49,10 +49,6 @@ js/apps/<name>/
   help.md       — unchanged from the classic app model
 ```
 
-(tasks' `store.js`/`dates.js`/`tray.js` are `.js` because they predate this
-rule — they came with the ported app. Don't copy that; a new app's modules are
-all `.ts`, and those files should go `.ts` when tasks is next touched.)
-
 - NO `template.html`, NO `style.css`. The toolkit is zero-CSS: styling is
   fluent methods resolved to inline style; pseudo-states are JS-composed
   refinements (`.hover(s => s.bg(...))`), not CSS rules.
@@ -99,7 +95,7 @@ HTMLElement — using it fails the gate). What you use instead:
 - **`each()` retention requires stable object identity.** `mapArray` keys by
   reference: an item kept by reference keeps its row's live DOM; a recreated
   object rebuilds the row. So stores must reconcile in place — reuse the same
-  object when content is unchanged (see tasks' `store.js` `syncFromVfs`; its
+  object when content is unchanged (see tasks' `store.ts` `syncFromVfs`; its
   old clear+reload churned every identity and silently defeated retention).
   Rebuild-all per change is acceptable when the list genuinely recomputes
   (glyphs' filter), just don't do it by accident.

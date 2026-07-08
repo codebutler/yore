@@ -9,7 +9,7 @@
 // alive across window closes. A fresh create() builds a fresh service.
 
 import { bootNixSystem, makeConsoleSession } from "../../vendor/linux-wasm/runtime/index.js";
-import { serveCtlVsock } from "./ctl-vsock.js";
+import { serveCtlVsock } from "../guest-ctl/vsock.js";
 import { getWaylandCompositor } from "./wayland-compositor.js";
 import * as vfs from "../vfs/index.js";
 import * as vnet from "../vnet/index.js";

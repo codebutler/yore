@@ -328,6 +328,12 @@
           "exports": ["followById"]
         },
         {
+          "path": "js/guest-services.js",
+          "title": "guest-services",
+          "blurb": "the desktop's built-in host services on the virtual LAN.",
+          "exports": ["ensureGuestServices"]
+        },
+        {
           "path": "js/host-commands.js",
           "title": "host-commands",
           "blurb": "the shared desktop host-command registry (#106 item 5, §11–12 of docs/terminal.md).",
@@ -440,6 +446,12 @@
           "title": "mobile",
           "blurb": "Mobile gate.",
           "exports": ["isMobile"]
+        },
+        {
+          "path": "js/ninep-tcp.js",
+          "title": "ninep-tcp",
+          "blurb": "9P2000.L over TCP on the virtual LAN.",
+          "exports": ["NINEP_TCP_PORT", "createNinePFramer", "serveNinePTcp"]
         },
         {
           "path": "js/notify.js",
@@ -1969,6 +1981,12 @@
             "getStatus",
             "ping"
           ]
+        },
+        {
+          "path": "js/vnet/services.js",
+          "title": "services",
+          "blurb": "host services on the virtual LAN (js/vnet).",
+          "exports": ["registerService", "attachAll", "detachAll", "connSurface", "listServices"]
         }
       ]
     },
@@ -2080,12 +2098,6 @@
       "label": "Linux runtime",
       "modules": [
         {
-          "path": "js/linux/ctl-vsock.js",
-          "title": "ctl-vsock",
-          "blurb": "the /Ctl desktop-control bridge over AF_VSOCK (nix-wasm#10 option 3, #66, nix-wasm#60 Phase 2).",
-          "exports": ["CTL_PORT", "handleCtlConnection", "serveCtlVsock"]
-        },
-        {
           "path": "js/linux/kernel-service.js",
           "title": "kernel-service",
           "blurb": "the singleton linux-wasm kernel behind the Linux app (ticket #74, docs/linux.md §13.1).",
@@ -2174,6 +2186,30 @@
             "subscribe",
             "unsubscribe"
           ]
+        }
+      ]
+    },
+    {
+      "id": "js/guest-ctl",
+      "label": "js/guest-ctl",
+      "modules": [
+        {
+          "path": "js/guest-ctl/protocol.js",
+          "title": "protocol",
+          "blurb": "the /Ctl desktop-control protocol (js/guest-ctl), shared by every guest transport.",
+          "exports": ["CTL_PORT", "handleCtlConnection"]
+        },
+        {
+          "path": "js/guest-ctl/tcp.js",
+          "title": "tcp",
+          "blurb": "the /Ctl protocol over the virtual LAN (js/guest-ctl).",
+          "exports": ["serveCtlTcp"]
+        },
+        {
+          "path": "js/guest-ctl/vsock.js",
+          "title": "vsock",
+          "blurb": "the /Ctl protocol over AF_VSOCK (js/guest-ctl), the wasm Linux guest's transport (nix-wasm#10 option 3, #66, nix-wasm…",
+          "exports": ["serveCtlVsock"]
         }
       ]
     },

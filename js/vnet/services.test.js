@@ -1,0 +1,242 @@
+// @ts-nocheck
+// Tests for the vnet host-services seam (js/vnet/services.js) — the registry
+// mechanics against a fake stack, plus a REAL end-to-end pass over the
+// vendored tcpip.js lwIP stack: the /Ctl protocol (js/guest-ctl/tcp.js) and
+// the 9P-over-TCP export (js/ninep-tcp.js) answered on a loopback connection,
+// exactly the byte flow a Machines guest sees at the gateway.
+import { test, expect, describe, beforeAll } from "bun:test";
+import { registerService, attachAll, detachAll, listServices, connSurface } from "./services.js";
+import { serveCtlTcp } from "../guest-ctl/tcp.js";
+import { serveNinePTcp, NINEP_TCP_PORT } from "../ninep-tcp.js";
+import { CTL_PORT } from "../guest-ctl/protocol.js";
+import { createNinePServer } from "../../vendor/linux-wasm/runtime/ninep/server.js";
+import { MemVfs } from "../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+// ── real tcpip.js stack ─────────────────────────────────────────────────────
+// The vendored bundle's node-mode wasm loader is broken outside the browser
+// (its inlined readable-stream shim has a stub Readable.toWeb), so hide the
+// node version marker for the import: the bundle then takes its fetch() path,
+// and bun's fetch supports file:// URLs. Browser behavior is untouched.
+let createStack;
+beforeAll(async () => {
+  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
+  delete process.versions.node;
+  try {
+    ({ createStack } = await import("../../vendor/tcpip/tcpip.mjs"));
+  } finally {
+    if (desc) Object.defineProperty(process.versions, "node", desc);
+  }
+});
+
+/** Collect one reply (possibly chunked) from a reader until `pred` says done. */
+async function readUntil(reader, pred) {
+  let buf = new Uint8Array(0);
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const next = new Uint8Array(buf.length + value.length);
+    next.set(buf, 0);
+    next.set(value, buf.length);
+    buf = next;
+    if (pred(buf)) break;
+  }
+  return buf;
+}
+
+describe("vnet services registry", () => {
+  test("duplicate port registration throws; unregister frees it", () => {
+    const a = registerService({ port: 7777, label: "a", onConnection() {} });
+    expect(() => registerService({ port: 7777, label: "b", onConnection() {} })).toThrow(
+      /already registered/,
+    );
+    a.unregister();
+    const b = registerService({ port: 7777, label: "b", onConnection() {} });
+    b.unregister();
+  });
+
+  test("attachAll starts listeners; detachAll marks them down", async () => {
+    const stack = await createStack();
+    const seen = [];
+    const svc = registerService({
+      port: 7801,
+      label: "echo",
+      onConnection(conn) {
+        seen.push(conn);
+      },
+    });
+    await attachAll(stack);
+    expect(listServices().find((s) => s.port === 7801)?.listening).toBe(true);
+
+    const c = await stack.tcp.connect({ host: "127.0.0.1", port: 7801 });
+    // Give the accept loop a tick to dispatch.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(seen.length).toBe(1);
+
+    detachAll();
+    expect(listServices().find((s) => s.port === 7801)?.listening).toBe(false);
+    svc.unregister();
+    c.writable
+      .getWriter()
+      .close()
+      .catch(() => {});
+  });
+});
+
+describe("guest services over the real stack (loopback)", () => {
+  test("/Ctl round-trip: CLIPSET, CLIPGET, OPEN, bad verb", async () => {
+    const stack = await createStack();
+    let clip = "";
+    const opened = [];
+    const svc = serveCtlTcp({
+      openApp: (id) => opened.push(id),
+      openPath: () => {},
+      isAppId: () => true,
+      getClipboard: () => clip,
+      setClipboard: (s) => {
+        clip = s;
+      },
+      notify: () => {},
+    });
+    expect(svc.port).toBe(CTL_PORT);
+    await attachAll(stack);
+
+    const c = await stack.tcp.connect({ host: "127.0.0.1", port: CTL_PORT });
+    const w = c.writable.getWriter();
+    const r = c.readable.getReader();
+
+    // CLIPSET "hello\nguest" (binary-safe payload with a newline)
+    const payload = "hello\nguest";
+    await w.write(enc.encode(`CLIPSET ${payload.length}\n${payload}`));
+    let reply = dec.decode(await readUntil(r, (b) => dec.decode(b).startsWith("OK")));
+    expect(reply).toBe("OK 0\n");
+    expect(clip).toBe(payload);
+
+    // CLIPGET returns it
+    await w.write(enc.encode("CLIPGET 0\n"));
+    reply = dec.decode(await readUntil(r, (b) => dec.decode(b).includes("\n" + payload)));
+    expect(reply).toBe(`OK ${payload.length}\n${payload}`);
+
+    // OPEN calc
+    await w.write(enc.encode("OPEN 4\ncalc"));
+    reply = dec.decode(await readUntil(r, (b) => dec.decode(b).startsWith("OK")));
+    expect(reply).toBe("OK 0\n");
+    expect(opened).toEqual(["calc"]);
+
+    // Unknown verb → ERR, connection stays usable
+    await w.write(enc.encode("BOGUS 0\n"));
+    reply = dec.decode(await readUntil(r, (b) => dec.decode(b).startsWith("ERR")));
+    expect(reply).toContain("unknown verb");
+
+    detachAll();
+    svc.unregister();
+    w.close().catch(() => {});
+  });
+
+  test("9P over TCP: Tversion + Tattach + Twalk against a MemVfs export", async () => {
+    const stack = await createStack();
+    const vfs = new MemVfs();
+    await vfs.mkdir("/Docs");
+    await vfs.write("/Docs/hi.txt", { body: "hello 9p" });
+    const server = createNinePServer({ vfs, msize: 65536 });
+    const svc = serveNinePTcp(server);
+    expect(svc.port).toBe(NINEP_TCP_PORT);
+    await attachAll(stack);
+
+    const c = await stack.tcp.connect({ host: "127.0.0.1", port: NINEP_TCP_PORT });
+    const w = c.writable.getWriter();
+    const r = c.readable.getReader();
+
+    // Frame builder: size[4] type[1] tag[2] + body
+    const msg = (type, tag, body) => {
+      const f = new Uint8Array(7 + body.length);
+      const dv = new DataView(f.buffer);
+      dv.setUint32(0, f.length, true);
+      f[4] = type;
+      dv.setUint16(5, tag, true);
+      f.set(body, 7);
+      return f;
+    };
+    const str = (s) => {
+      const b = enc.encode(s);
+      const out = new Uint8Array(2 + b.length);
+      new DataView(out.buffer).setUint16(0, b.length, true);
+      out.set(b, 2);
+      return out;
+    };
+    const u32 = (n) => {
+      const b = new Uint8Array(4);
+      new DataView(b.buffer).setUint32(0, n >>> 0, true);
+      return b;
+    };
+    const cat = (...parts) => {
+      const len = parts.reduce((n, p) => n + p.length, 0);
+      const out = new Uint8Array(len);
+      let o = 0;
+      for (const p of parts) {
+        out.set(p, o);
+        o += p.length;
+      }
+      return out;
+    };
+    const wholeFrame = (b) =>
+      b.length >= 4 && b.length >= new DataView(b.buffer, b.byteOffset).getUint32(0, true);
+
+    // Tversion(100): msize[4] version[s] → Rversion(101)
+    await w.write(msg(100, 0xffff, cat(u32(65536), str("9P2000.L"))));
+    let reply = await readUntil(r, wholeFrame);
+    expect(reply[4]).toBe(101);
+
+    // Tattach(104): fid afid uname[s] aname[s] n_uname[4] → Rattach(105)
+    await w.write(msg(104, 1, cat(u32(1), u32(0xffffffff), str("root"), str("/"), u32(0))));
+    reply = await readUntil(r, wholeFrame);
+    expect(reply[4]).toBe(105);
+
+    // Twalk(110): fid newfid nwname[2] wname[s]... → Rwalk(111), 2 qids
+    const nw = new Uint8Array(2);
+    new DataView(nw.buffer).setUint16(0, 2, true);
+    await w.write(msg(110, 2, cat(u32(1), u32(2), nw, str("Docs"), str("hi.txt"))));
+    reply = await readUntil(r, wholeFrame);
+    expect(reply[4]).toBe(111);
+    expect(new DataView(reply.buffer, reply.byteOffset).getUint16(7, true)).toBe(2);
+
+    detachAll();
+    svc.unregister();
+    w.close().catch(() => {});
+  });
+});
+
+describe("connSurface", () => {
+  test("adapts web streams to onData/write/onClose", async () => {
+    const toGuest = [];
+    let pushIn;
+    const readable = new ReadableStream({
+      start(c) {
+        pushIn = c;
+      },
+    });
+    const writable = new WritableStream({
+      write(chunk) {
+        toGuest.push(chunk);
+      },
+    });
+    const surf = connSurface({ readable, writable });
+    const got = [];
+    let closed = false;
+    surf.onData((b) => got.push(dec.decode(b)));
+    surf.onClose(() => {
+      closed = true;
+    });
+    pushIn.enqueue(enc.encode("abc"));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(got).toEqual(["abc"]);
+    surf.write(enc.encode("xyz"));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(toGuest.length).toBe(1);
+    pushIn.close();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(closed).toBe(true);
+  });
+});

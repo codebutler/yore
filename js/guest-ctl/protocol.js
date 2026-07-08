@@ -1,14 +1,19 @@
-// ctl-vsock.js — the /Ctl desktop-control bridge over AF_VSOCK (nix-wasm#10
-// option 3, #66, nix-wasm#60 Phase 2). This is the SOLE /Ctl transport: it
-// replaced the bespoke 9P `aname` mount, which was retired once the guest agent
-// (`pcctl`) shipped in a republished channel image (mirroring how trans_cb was
-// retired only after virtio-9p booted). The guest drives the desktop with
-// `pcctl open <app>` / `notify <text>` / `clipget` / `clipset <text>`.
+// protocol.js — the /Ctl desktop-control protocol (js/guest-ctl), shared by
+// every guest transport. A guest drives the desktop with `pcctl open <app>` /
+// `notify <text>` / `clipget` / `clipset <text>` (or a hand-rolled client —
+// the protocol is nc-able). Two transports bind it:
+//   • vsock.js — AF_VSOCK, the wasm Linux guest (nix-wasm#10 option 3, #66).
+//     Replaced the bespoke 9P `aname` mount once the `pcctl` agent shipped.
+//   • tcp.js — a vnet TCP listener on the gateway, for Machines (v86) guests
+//     and anything else with a plain TCP stack.
+// This module is the transport-NEUTRAL core: framing + verb dispatch over a
+// generic connection surface (onData/write/onClose/close).
 //
-// vsock is a byte STREAM (unlike the old 9P file-per-command model), so /Ctl needs
-// its own framing. The wire protocol — defined here, on the pc side, since pc
-// owns the /Ctl consumer + protocol (the nix-wasm transport substrate imposes no
-// port or message format) — is a simple length-prefixed request/response:
+// Both transports are byte STREAMS (unlike the old 9P file-per-command model),
+// so /Ctl needs its own framing. The wire protocol — defined here, on the pc
+// side, since pc owns the /Ctl consumer + protocol (the transport substrates
+// impose no port or message format) — is a simple length-prefixed
+// request/response:
 //
 //   request : "<VERB> <payloadLen>\n" + <payloadLen> bytes of payload
 //   response: "<OK|ERR> <payloadLen>\n" + <payloadLen> bytes of payload
@@ -30,12 +35,13 @@
 // the message; the connection stays open for the next request.
 //
 // Pure + dependency-injected (the desktop seams are passed in, never imported),
-// so this module loads headless under `bun test`. The host transport device
-// (vendor/linux-wasm/runtime/virtio/vsock-device.js, VsockVirtioDevice) is
-// handed in via the `vsock.onReady(device)` boot hook in kernel-service.js.
+// so this module loads headless under `bun test`.
 
-// The fixed well-known vsock port the guest /Ctl agent connects to on the host
-// (VMADDR_CID_HOST = 2). The nix-wasm device accepts any port; pc pins this one.
+// The fixed well-known /Ctl port, shared by both transports: the vsock port the
+// wasm Linux guest's agent connects to (VMADDR_CID_HOST = 2; the nix-wasm
+// device accepts any port, pc pins this one) AND the TCP port on the vnet
+// gateway. One number so a future dual-transport pcctl needs no per-transport
+// config.
 export const CTL_PORT = 1024;
 
 const enc = new TextEncoder();
@@ -161,19 +167,4 @@ export function handleCtlConnection(conn, seams) {
       draining = false;
     }
   }
-}
-
-/**
- * Install the /Ctl vsock service on a host VsockVirtioDevice: listen on CTL_PORT
- * and bind each guest-initiated connection to the /Ctl protocol. Called from the
- * `vsock.onReady(device)` boot hook. Returns a teardown fn that stops listening.
- * @param {{ listen: (port: number, cb: (conn: any) => void) => any, unlisten?: (port: number) => any }} device
- * @param {CtlSeams} seams
- * @param {{ port?: number }} [opts]
- * @returns {() => void}
- */
-export function serveCtlVsock(device, seams, opts = {}) {
-  const port = opts.port ?? CTL_PORT;
-  device.listen(port, (conn) => handleCtlConnection(conn, seams));
-  return () => device.unlisten?.(port);
 }

@@ -103,6 +103,17 @@ Thirty-two pump rounds later it set its own done-flag and stopped, leaving 33,71
 
 I have listened to a lot of audio files. Few have felt like that one.
 
+![Waveforms of Zarvox, Cellos, and Trinoids each saying "That looks like a peaceful planet." — three visibly distinct envelopes at 8-bit / 22254 Hz](./assets/2026-07-08-resurrecting-macintalk/waveforms.png)
+
+Hear them for yourself — the actual bytes, straight from the emulated engine:
+[Zarvox](./assets/2026-07-08-resurrecting-macintalk/audio/zarvox.wav) ·
+[Cellos](./assets/2026-07-08-resurrecting-macintalk/audio/cellos.wav) ·
+[Trinoids](./assets/2026-07-08-resurrecting-macintalk/audio/trinoids.wav)
+
+<audio controls src="./assets/2026-07-08-resurrecting-macintalk/audio/zarvox.wav"></audio>
+<audio controls src="./assets/2026-07-08-resurrecting-macintalk/audio/cellos.wav"></audio>
+<audio controls src="./assets/2026-07-08-resurrecting-macintalk/audio/trinoids.wav"></audio>
+
 ## Nineteen voices, and the case of the missing cellos
 
 Rendering all the voices surfaced one last mystery: Cellos didn't sing. It came out sounding like Fred. So did the other "effect" voices.
@@ -122,6 +133,8 @@ The rest was engineering, and it went almost suspiciously smoothly — the payof
 - **A tiny C API** on the harness: `mt_boot()`, `mt_use_voice()`, `mt_speak()`, `mt_pcm()`.
 - **Compiled to WebAssembly** with emscripten: Musashi + harness came out to a 623KB wasm that boots in 110ms and synthesizes about 3× faster than realtime. The browser build's PCM is **byte-identical** to the native build's.
 - **Wired into Butler** as a voice engine: 19 new entries in the picker, lazy-loading ~1.3MB of wasm and resources on first selection.
+
+![Butler's Settings voice picker, now listing all 19 MacinTalk voices — Fred, Kathy, Junior, Ralph, Princess, Zarvox, Trinoids, Whisper, and more — alongside the existing SAM / eSpeak / DECtalk engines](./assets/2026-07-08-resurrecting-macintalk/voice-picker.png)
 - And one field bug worth admitting: the first integration ran synthesis on the main thread, and long replies visibly froze the desktop while the 68k churned. The emulator now lives in a Web Worker — a 9-second utterance renders with a worst-case main-thread hiccup of 20ms — and the project grew a new standing rule: *expensive compute never runs on the main thread, and `await` doesn't save you if the work is synchronous.*
 
 ## What I'd tell you if you're about to do something like this

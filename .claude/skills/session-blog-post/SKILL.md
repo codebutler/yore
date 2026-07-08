@@ -50,12 +50,29 @@ doesn't have a story, don't manufacture one — tell the user and stop.
    - Length: match the work. A hard multi-day investigation is ~1500–2500
      words; a neat single-bug fix is ~500–800. Don't pad.
 
-4. **Keep licensed/secret material out.** Same rule as the repo: no third-party
-   binaries, tokens, or private data in the post. Link to where they live.
+4. **Add media — show, don't just tell.** A post about UI wants a screenshot; a
+   post about audio wants a clip; a post about data wants a chart. Gather from
+   *any* source, not just this session's transcript:
+   - screenshots the PR committed under `.screenshots/<branch>/`;
+   - files the user shared or you produced during the session (Playwright
+     captures, generated figures, rendered output);
+   - images the user pasted into the conversation;
+   - **freshly generated** assets — render a chart, plot a waveform, capture a
+     new screenshot, export an audio/video clip *for the post*. This is
+     encouraged; the best illustration often doesn't exist yet.
 
-5. **Update `blog/README.md`'s Posts list** with the new entry.
+   Store as committed files under `blog/assets/<post-slug>/` and reference with
+   relative paths; embed per `blog/README.md` (images with real alt text; audio
+   as a link **plus** an `<audio controls>` element — GitHub strips the tag, so
+   the link is the fallback). Keep media reasonably small.
 
-6. **Show the user the draft** (send the file / summarize) before treating it as
+5. **Keep licensed/secret material out.** Same rule as the repo: no third-party
+   binaries, tokens, or private data in the post or its assets. Link to where
+   they live.
+
+6. **Update `blog/README.md`'s Posts list** with the new entry.
+
+7. **Show the user the draft** (send the file / summarize) before treating it as
    done — a blog post is outward-facing; let them steer tone before it ships.
 
 ## Reference

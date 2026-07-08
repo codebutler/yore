@@ -21,6 +21,7 @@ import {
   Tabs,
   StatusBar,
   Toolbar,
+  Badge,
   Widget,
   signal,
   computed,
@@ -423,13 +424,11 @@ function beaconView(
       item.child(new Widget("span").clip().ellipsis().nowrap().text(label));
       if (count > 0) {
         item.child(
-          new Widget("span")
+          new Badge()
             .mL("auto")
             .tabularNums()
             .bg(accent(0.2))
             .color(accent(1))
-            .rounded(8)
-            .padY(0)
             .padX(6)
             .size("0.85em")
             .text(String(count)),

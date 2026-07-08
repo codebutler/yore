@@ -30,6 +30,8 @@ import {
   TabbedPane,
   ContentFrame,
   Tree,
+  Badge,
+  Notice,
   Widget,
   signal,
   computed,
@@ -131,13 +133,8 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
   // ── Preview pane (tabs + views) ─────────────────────────────────────
   const errorCount = computed(() => consoleEntries.get().filter((e) => e.kind === "error").length);
-  const consoleBadge = new Label()
+  const consoleBadge = new Badge()
     .mL(5)
-    .padX(5)
-    .rounded(8)
-    .size(11)
-    .bg(accent(0.25))
-    .color(fg())
     .bindText(computed(() => (errorCount.get() ? String(errorCount.get()) : "")))
     .bindVisible(computed(() => errorCount.get() > 0));
 
@@ -187,12 +184,10 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     const snap = Object.fromEntries(previewStore);
 
     box.child(
-      new Box()
+      new Notice()
         .mB(6)
         .padY(4)
         .padX(8)
-        .borderLeft(accent(0.5), 3)
-        .bg(accent(0.06))
         .color(fg(0.75))
         .size(12)
         .text("Preview store — edits stay sandboxed. Inspect the live store in Server."),
@@ -350,24 +345,22 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
         return box;
       }
       for (const e of entries) {
-        const row = new Box()
+        const row: Box =
+          e.kind === "log"
+            ? new Box().padY(3).padX(6).mB(2).borderLeft(fg(0.25), 3).text(e.message)
+            : new Notice("error")
+                .padY(4)
+                .padX(6)
+                .mB(4)
+                .text(
+                  `${e.type === 0 ? "compile" : e.type === 1 ? "runtime" : "trace"} error · line ${e.line}\n${e.message}`,
+                );
+        row
           .font('"Geist Mono", monospace')
           .size(12)
           .lineHeight(1.5)
           .preWrap()
           .wordBreak("break-word");
-        if (e.kind === "log") {
-          row.padY(3).padX(6).mB(2).borderLeft(fg(0.25), 3).text(e.message);
-        } else {
-          const kind = e.type === 0 ? "compile" : e.type === 1 ? "runtime" : "trace";
-          row
-            .padY(4)
-            .padX(6)
-            .mB(4)
-            .borderLeft("rgb(220 60 60)", 3)
-            .bg("rgb(220 60 60 / 0.08)")
-            .text(`${kind} error · line ${e.line}\n${e.message}`);
-        }
         box.child(row);
       }
       return box;

@@ -1753,6 +1753,71 @@ export class ContentFrame extends Widget {
   }
 }
 
+// A small rounded pill for a count/status readout next to a label (a
+// sidebar unread count, a devtools error tally). Bakes in only the shared
+// pill shape (rounded, small text, a light accent tint) — extracted from
+// weave's console-error badge and beacon's sidebar unread pill, which agree
+// on the shape but differ on every color/spacing/text detail, so those stay
+// per-caller overrides (same "override what differs" contract as Button).
+export class Badge extends Label {
+  constructor() {
+    super();
+    this.rounded(8).padX(5).padY(0).size(11).bg(accent(0.25)).color(fg());
+  }
+}
+
+// The strong (non-token) error red used by console/log error rows — a
+// distinct color from the amber `warn()` token (--c-warn, "attention/
+// disconnected"), so it's kept as its own literal rather than reusing that
+// helper. Channels only (no alpha) so callers compose `rgb(${NOTICE_ERROR} /
+// a)` the same way the accent()/fg() token helpers do.
+const NOTICE_ERROR = "220 60 60";
+
+// An inline info/error banner — a bordered-left, tinted box for a persistent
+// hint or error line (server's KV/files/log panel banners, weave's preview-
+// store hint and console error rows). Bakes in only the tone-to-color
+// mapping every real caller agreed on (accent(.5) border / accent(.06) tint
+// for info; the error-red tint for error — both real error borders differ
+// in alpha, so that one stays a per-caller override same as Badge's colors).
+export class Notice extends Box {
+  constructor(tone: "info" | "error" = "info") {
+    super();
+    if (tone === "error") {
+      this.borderLeft(`rgb(${NOTICE_ERROR})`, 3).bg(`rgb(${NOTICE_ERROR} / 0.08)`);
+    } else {
+      this.borderLeft(accent(0.5), 3).bg(accent(0.06));
+    }
+  }
+}
+
+// A label+control row: a fixed-width, right-aligned label followed by one or
+// more control widgets in a flex row (`flexRow()`'s default center-alignment
+// applies unless `opts.align` overrides it — a row whose control is taller
+// than the label, e.g. a slider stack, wants `"start"`). Extracted from
+// settings-network's `alignedRows` (Grid-based: a `FormRow` per array entry
+// reproduces it — `flexRow()`'s centering + a flex-none fixed-width label
+// matches the Grid's `"Wpx 1fr"` + `items("center")` visually) and settings-
+// speech's `labelCol` rows (already flex-based, 2-3 children per row).
+export class FormRow extends Box {
+  /** The label cell — exposed for per-caller overrides (color/size/nowrap)
+   *  that differ between real callers, same "override what differs"
+   *  contract as Badge/Notice above. */
+  readonly labelWidget: Label;
+  constructor(
+    labelText: string,
+    control: Widget | Widget[],
+    opts: { labelWidth?: number; gap?: number; align?: "center" | "start" } = {},
+  ) {
+    super();
+    this.flexRow();
+    if (opts.align) this.items(opts.align);
+    this.gap(opts.gap ?? 8);
+    this.labelWidget = new Label().w(opts.labelWidth ?? 64).flexNone().align("right").text(labelText);
+    this.child(this.labelWidget);
+    for (const w of Array.isArray(control) ? control : [control]) this.child(w);
+  }
+}
+
 // A multi-line text field. Ships only the near-universal box defaults (full
 // width, border-box); face/behavior styling is the caller's (the adopted base
 // sheet already gives it the OS control look).

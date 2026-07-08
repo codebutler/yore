@@ -9,7 +9,7 @@ import {
   Box,
   Label,
   Widget,
-  Grid,
+  FormRow,
   Button,
   Checkbox,
   Radio,
@@ -199,14 +199,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     const grid = new Box().flexCol().gap(3);
     if (indented) grid.padL(14).mT(2);
     for (const [labelText, inputW] of rows) {
-      grid.child(
-        new Grid()
-          .gridCols("160px 1fr")
-          .items("center")
-          .gap(6)
-          .child(new Widget("span").align("right").size(12).color(fg(0.8)).nowrap().text(labelText))
-          .child(inputW),
-      );
+      // Grid's implicit column-stretch (the classic layout) has no flexbox
+      // equivalent by default — grow() reproduces it explicitly.
+      const row = new FormRow(labelText, inputW.grow(), { labelWidth: 160, gap: 6 });
+      row.labelWidget.size(12).color(fg(0.8)).nowrap();
+      grid.child(row);
     }
     return grid;
   }

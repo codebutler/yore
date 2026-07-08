@@ -16,6 +16,7 @@ import {
   Select,
   Slider,
   Icon,
+  FormRow,
   signal,
   computed,
   fg,
@@ -102,35 +103,29 @@ function speechView(
       .onClick(onClick);
   }
 
-  const labelCol = (text: string): Widget => new Label().w(64).flexNone().align("right").text(text);
-
   // ── Voice page ──
-  const voiceRow = new Box()
-    .flexRow()
-    .gap(8)
-    .child(labelCol("Voice:"))
-    .child(
-      // Grouped by family, rows show the short label — the header already
-      // names the family, so no "MacinTalk — " prefix per row. The factory
-      // default carries a right-aligned star.
-      new Select(
-        ENGINE_GROUPS.flatMap(({ group, engines }) => [
-          { header: group },
-          ...engines.map((e) => ({
-            value: e.id,
-            label: e.short,
-            trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
-          })),
-        ]),
-      )
-        .grow()
-        .bindValue(engineId)
-        .onChange((id) => {
-          engineId.set(id);
-          setPreferredEngine(id);
-        }),
+  const voiceRow = new FormRow("Voice:", [
+    // Grouped by family, rows show the short label — the header already
+    // names the family, so no "MacinTalk — " prefix per row. The factory
+    // default carries a right-aligned star.
+    new Select(
+      ENGINE_GROUPS.flatMap(({ group, engines }) => [
+        { header: group },
+        ...engines.map((e) => ({
+          value: e.id,
+          label: e.short,
+          trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+        })),
+      ]),
     )
-    .child(speakerButton(() => testSpeak(demoFor(engineId.get()))));
+      .grow()
+      .bindValue(engineId)
+      .onChange((id) => {
+        engineId.set(id);
+        setPreferredEngine(id);
+      }),
+    speakerButton(() => testSpeak(demoFor(engineId.get()))),
+  ]);
 
   // Log-scaled track so 1× sits exactly at the center, under the "Default"
   // label: v ∈ [log2(min)·100, log2(max)·100] → rate = 2^(v/100).
@@ -147,28 +142,25 @@ function speechView(
       setPreferredRate(r);
     });
 
-  const rateRow = new Box()
-    .flexRow()
-    .items("start")
-    .gap(8)
-    .child(labelCol("Rate:"))
-    .child(
-      new Box()
-        .grow()
-        .flexCol()
-        .gap(2)
-        .child(rateSlider)
-        .child(
-          new Box()
-            .flexRow()
-            .justify("between")
-            .size(12)
-            .opacity(0.65)
-            .child(new Widget("span").text("Slower"))
-            .child(new Widget("span").text("Default"))
-            .child(new Widget("span").text("Faster")),
-        ),
-    );
+  const rateRow = new FormRow(
+    "Rate:",
+    new Box()
+      .grow()
+      .flexCol()
+      .gap(2)
+      .child(rateSlider)
+      .child(
+        new Box()
+          .flexRow()
+          .justify("between")
+          .size(12)
+          .opacity(0.65)
+          .child(new Widget("span").text("Slower"))
+          .child(new Widget("span").text("Default"))
+          .child(new Widget("span").text("Faster")),
+      ),
+    { align: "start" },
+  );
 
   const voicePage = new Box().flexCol().gap(12).child(voiceRow).child(rateRow);
 

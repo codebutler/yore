@@ -21,6 +21,7 @@ import {
   Sidebar,
   StatusBar,
   Tree,
+  Notice,
   Widget,
   signal,
   computed,
@@ -232,14 +233,14 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
     new Widget("code").bg(accent(0.1)).padY(0).padX(4).rounded(2).text(text);
 
   function banner(parts: (string | Widget)[], warn = false): Widget {
-    const p = new Box()
+    const p = new Notice(warn ? "error" : "info")
       .padY(6)
       .padX(10)
-      .borderLeft(warn ? "rgb(220 60 60 / 0.7)" : accent(0.5), 3)
-      .bg(warn ? "rgb(220 60 60 / 0.08)" : accent(0.06))
       .color(fg(0.78))
       .size(13)
       .lineHeight(1.45);
+    // The real error border is a softer 0.7 alpha, not Notice's opaque default.
+    if (warn) p.borderLeft("rgb(220 60 60 / 0.7)", 3);
     for (const part of parts) {
       p.child(typeof part === "string" ? new Widget("span").text(part) : part);
     }

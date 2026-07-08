@@ -144,9 +144,21 @@ view.ts are the counter-examples being unwound.)
   `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Input`,
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
-  `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`. The
-  remaining missing-widget roadmap (Badge, Notice, FormRow, NavGroup,
-  SelectList, Table, Popover, SearchField) is issue #438.
+  `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`, `Badge`
+  (a small rounded count/status pill — weave's console-error tally and
+  beacon's sidebar unread pill share the shape, not the colors: only
+  rounded/padX/padY/size/bg/color defaults are baked in, everything else is
+  a per-caller override), `Notice` (an inline bordered-left, tinted info/
+  error banner — server's KV/files/log panel banners and weave's preview-
+  store hint + console error rows; the tone→color mapping is baked in,
+  padding/size/line-height stay overrides), `FormRow` (a fixed-width right-
+  aligned label + one-or-more control widgets in a flex row — settings-
+  network's `alignedRows` and settings-speech's `labelCol` rows; reproduces
+  a Grid `"Wpx 1fr"` layout via `flexRow()` + `.grow()` on a lone control —
+  Grid's implicit column-stretch has no flexbox default, so a caller
+  porting FROM a Grid-based row must add `.grow()` explicitly, proven by
+  settings-network's byte-diff). The remaining missing-widget roadmap
+  (NavGroup, SelectList, Table, Popover, SearchField) is issue #438.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is

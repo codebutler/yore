@@ -1,0 +1,8 @@
+# Baseline: calc
+
+**Shows:** the `calc` window as it painted at commit c11c16bb (pre-port baseline).
+**Area:** js/apps/calc/
+**Used in:** epic #420 Phase 0 baseline gallery · commit c11c16bb
+**Captured:** 2026-07-08
+
+![calc at c11c16bb](./calc.png)

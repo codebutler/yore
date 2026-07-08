@@ -28,15 +28,23 @@ const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 
 const BASE = arg('url', 'http://localhost:8000').replace(/\/$/, '');
 const OUT = arg('out', './shots/out');
 const ONLY = arg('only', '');
-// `doom` hangs loading WASM headless. snake/arkanoid/chomp/invaders/mines/
-// walls are wallpaper/visual registry entries with no window — their
-// windowed counterparts are registered as `<id>-app` and shoot normally.
-const SKIP = new Set((arg('skip', 'doom,snake,arkanoid,chomp,invaders,mines,walls') || '').split(',').filter(Boolean));
+// `doom` hangs loading WASM headless; `linux` boots the whole wasm guest
+// (needs channel artifacts + minutes — its own harness, not a window shot).
+// snake/arkanoid/chomp/invaders/mines/walls are wallpaper/visual registry
+// entries with no window — their windowed counterparts are registered as
+// `<id>-app` and shoot normally.
+const SKIP = new Set((arg('skip', 'doom,linux,snake,arkanoid,chomp,invaders,mines,walls') || '').split(',').filter(Boolean));
 const SCREEN_NAME = 'Screenshot Bot';
 const MOCK_PUBKEY = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'; // 64 hex
 const FREEZE = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}::selection{background:transparent!important;color:inherit!important}`;
 
 await mkdir(OUT, { recursive: true });
+// Keep --disable-gpu, do NOT swap in the SwiftShader flags from CLAUDE.md
+// (--use-angle=swiftshader --enable-unsafe-swiftshader): under software GL
+// the wallpaper's frame cadence makes Playwright's element-screenshot
+// "waiting for element to be stable" spin until timeout on EVERY window.
+// Nothing this harness shoots needs WebGL (`linux`, the one WebGL app, is
+// skipped — booting the wasm guest is its own harness).
 const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 });
 page.setDefaultTimeout(10000);
@@ -163,16 +171,27 @@ async function shootEl(handle, name, { solo = false } = {}) {
     // Re-hide: the dial-up modal may have opened during the waits above.
     await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
     await handle.scrollIntoViewIfNeeded().catch(() => {});
+    // Shoot cb-windows in their ACTIVE (focused) state — the async dial-up
+    // modal steals focus mid-run, which would leave a random subset of shots
+    // in the dimmed inactive look (opacity .92, no titlebar stripes).
+    await handle.evaluate(async (el) => {
+      if (el.tagName === 'CB-WINDOW' && !el.classList.contains('active')) {
+        const wm = await import('/js/window-manager/index.js');
+        wm.bringToFront(el);
+      }
+    }).catch(() => {});
     // The target must actually PAINT before we shoot. cb-window rests at
     // opacity:0 until its .fade-in.visible class pair lands — never strip
     // .fade-in to dodge the animation (FREEZE neutralizes it); an unpainted
-    // window screenshots as bare wallpaper (see blankCheck above).
+    // window screenshots as bare wallpaper (see blankCheck above). The 0.5
+    // cutoff tolerates deliberate translucency (inactive dim is 0.92) while
+    // still catching opacity-0 rest states and mid-fade captures.
     const painted = await handle.evaluate((el) => {
       const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
       return { opacity: cs.opacity, display: cs.display, visibility: cs.visibility, w: Math.round(r.width), h: Math.round(r.height) };
     }).catch(() => null);
     if (!painted || painted.display === 'none' || painted.visibility === 'hidden'
-      || Number(painted.opacity) < 0.99 || painted.w < 8 || painted.h < 8) {
+      || Number(painted.opacity) < 0.5 || painted.w < 8 || painted.h < 8) {
       errors[name] = `target not painted (opacity=${painted?.opacity ?? '?'}, ${painted?.w ?? '?'}×${painted?.h ?? '?'}) — not shot`;
       return;
     }
@@ -219,12 +238,17 @@ for (const { id } of apps) {
 // screenshot that floater selector. `open` runs in the page with mock args.
 const SCENES = [
   { name: 'sys-properties', win: true, open: async () => { const v = await import('/js/vfs/index.js'); const p = await import('/js/properties-window.js'); await p.showProperties(await v.stat('/Home/Documents')); } },
-  { name: 'sys-run', shoot: '.cb-run-dialog', open: async () => { (await import('/js/run-dialog.js')).openRunDialog('https://example.com'); } },
-  { name: 'sys-file-picker', shoot: '.cb-file-picker', open: async () => { (await import('/js/file-picker.js')).pickPath({ title: 'Choose a file', startPath: '/Home' }); } },
+  // Dialogs + the Run dialog are mountWindow windows now (cb-window.cb-dialog
+  // / cb-window.cb-run-dialog), not native <dialog> body floaters.
+  { name: 'sys-run', shoot: 'cb-window.cb-run-dialog', open: async () => { (await import('/js/run-dialog.js')).openRunDialog('https://example.com'); } },
+  // The picker is customDialog content — shoot its host cb-window (the inner
+  // .cb-file-picker wrap lives in the dialog's shadow; solo-hiding would hide
+  // its host and the paint gate correctly rejects the shot).
+  { name: 'sys-file-picker', shoot: 'cb-window.cb-file-picker-dialog', open: async () => { (await import('/js/file-picker.js')).pickPath({ title: 'Choose a file', startPath: '/Home' }); } },
   { name: 'sys-quick-look', shoot: '.cb-ql-backdrop', open: async () => { const v = await import('/js/vfs/index.js'); const q = await import('/js/quick-look.js'); await q.openQuickLook(await v.stat('/Home/Documents')); } },
-  { name: 'sys-dialog-alert', shoot: 'dialog.cb-dialog', open: async () => { (await import('/js/dialog.js')).alertDialog('Your changes have been saved.', { title: 'Saved' }); } },
-  { name: 'sys-dialog-confirm', shoot: 'dialog.cb-dialog', open: async () => { (await import('/js/dialog.js')).confirmDialog('Move this item to the Trash?', { title: 'Confirm' }); } },
-  { name: 'sys-dialog-prompt', shoot: 'dialog.cb-dialog', open: async () => { (await import('/js/dialog.js')).promptDialog('New name:', { title: 'Rename', defaultValue: 'untitled.txt' }); } },
+  { name: 'sys-dialog-alert', shoot: 'cb-window.cb-dialog', open: async () => { (await import('/js/dialog.js')).alertDialog('Your changes have been saved.', { title: 'Saved' }); } },
+  { name: 'sys-dialog-confirm', shoot: 'cb-window.cb-dialog', open: async () => { (await import('/js/dialog.js')).confirmDialog('Move this item to the Trash?', { title: 'Confirm' }); } },
+  { name: 'sys-dialog-prompt', shoot: 'cb-window.cb-dialog', open: async () => { (await import('/js/dialog.js')).promptDialog('New name:', { title: 'Rename', defaultValue: 'untitled.txt' }); } },
   { name: 'sys-context-menu', shoot: '.cb-context-menu', open: async () => { (await import('/js/context-menu.js')).openContextMenu(420, 320, [{ label: 'Open' }, { label: 'Get Info' }, { separator: true }, { label: 'Move to Trash' }]); } },
   { name: 'sys-start-menu', shoot: 'cb-start-menu, .cb-start-menu', open: async () => { (document.querySelector('cb-start-button') || document.querySelector('.cb-start-button'))?.click(); } },
   // The Network dial-up modal. ensureOnline() opens it; with no network it
@@ -249,11 +273,15 @@ const SCENES = [
   } },
   { name: 'mail-compose', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('mail'); const c = await import('/js/apps/mail/compose.js'); await c.openCompose({ to: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', toName: 'Ada Lovelace', subject: 'Lunch Thursday?', body: 'Are you free around noon?' }); } },
   { name: 'calendar-editor', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('calendar'); const e = await import('/js/apps/calendar/editor.js'); await e.open({}); } },
-  { name: 'buddies-im', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('buddies'); const im = await import('/js/apps/buddies/im-window-view.js'); await im.openFor('a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'); } },
-  { name: 'buddies-getinfo', win: true, open: async () => { const g = await import('/js/apps/buddies/getinfo-view.js'); await g.open('a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'); } },
-  { name: 'buddies-prefs', win: true, open: async () => { const p = await import('/js/apps/buddies/prefs-view.js'); await (p.open || p.show)?.(); } },
-  { name: 'buddies-away', win: true, open: async () => { await (await import('/js/apps/buddies/away-view.js')).open(); } },
-  { name: 'buddies-invite', win: true, open: async () => { const i = await import('/js/apps/buddies/invite-view.js'); await i.showInvite({ fromName: 'Ada Lovelace', fromPubkey: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', roomSlug: 'analytical-engine', password: null }); } },
+  // The IM app is `pager` (formerly buddies — same view modules). There is
+  // deliberately NO pager-im scene: an IM window needs a signed-on lobby
+  // session (real network — the sign-on ceremony joins Trystero rooms), so
+  // offline the flow only ever shows Sign On, which phase 1's `pager` shot
+  // already captures. Exercise IM windows on a preview deploy instead.
+  { name: 'pager-getinfo', win: true, open: async () => { const g = await import('/js/apps/pager/getinfo-view.js'); await g.open('a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'); } },
+  { name: 'pager-prefs', win: true, open: async () => { const p = await import('/js/apps/pager/prefs-view.js'); await (p.open || p.show)?.(); } },
+  { name: 'pager-away', win: true, open: async () => { await (await import('/js/apps/pager/away-view.js')).open(); } },
+  { name: 'pager-invite', win: true, open: async () => { const i = await import('/js/apps/pager/invite-view.js'); await i.showInvite({ fromName: 'Ada Lovelace', fromPubkey: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', roomSlug: 'analytical-engine', password: null }); } },
   { name: 'share-info', win: true, open: async () => { const s = await import('/js/collab/share-dialogs.js'); s.makeShareInfo({ app: 'text', role: 'host', link: 'cb://join?s=demo&k=demo', parentWin: null, onStop: () => {} }).open(); } },
 ];
 
@@ -273,7 +301,7 @@ for (const sc of SCENES) {
     await page.keyboard.press('Escape').catch(() => {});
     await page.evaluate(() => {
       document.querySelectorAll('dialog.cb-dialog').forEach((d) => d.remove());
-      document.querySelectorAll('.cb-context-menu,.cb-file-picker,.cb-ql-backdrop,cb-start-menu,.cb-start-menu').forEach((e) => e.remove());
+      document.querySelectorAll('.cb-context-menu,.cb-file-picker,.cb-ql-backdrop,cb-start-menu,.cb-start-menu,.cb-modal-host,.cb-dialog-sheet-dim').forEach((e) => e.remove());
       document.querySelectorAll('cb-window:not([data-pre-scene])').forEach((w) => w.remove());
       document.querySelectorAll('cb-window[data-pre-scene]').forEach((w) => w.removeAttribute('data-pre-scene'));
     }).catch(() => {});

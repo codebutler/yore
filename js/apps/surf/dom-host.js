@@ -1,32 +1,12 @@
 // surf/dom-host.js — DOM-side wiring for the Surf toolkit view. The view
 // hands elements over as opaque hostEl handles; this module (plain .js —
-// outside the no-DOM gate) owns the iframe src/srcdoc juggling, the sidebar
+// outside the no-DOM gate) owns the link/form interception, the sidebar
 // splitter, cb-sidebar's imperative `.value` setter, and the classic
-// "self-cleaning while connected" subscription guard.
+// "self-cleaning while connected" subscription guard. The iframe's own
+// src/srcdoc/sandbox juggling is the toolkit's ContentFrame widget (see
+// view.ts, which owns the SRCDOC_SANDBOX/ASSET_SANDBOX constants).
 
 import { wireIframeNav } from "../../net-web/iframe-nav.js";
-
-// srcdoc content gets allow-same-origin (but NOT allow-scripts) so the page
-// can't run JS yet we can still read its DOM to intercept in-page link
-// clicks and route them through our own navigation.
-const SRCDOC_SANDBOX = "allow-same-origin allow-forms";
-const ASSET_SANDBOX = "";
-
-/** @param {any} frameEl @param {string} url */
-export function setFrameSrc(frameEl, url) {
-  const frame = /** @type {HTMLIFrameElement} */ (frameEl);
-  frame.setAttribute("sandbox", ASSET_SANDBOX);
-  frame.removeAttribute("srcdoc");
-  frame.src = url;
-}
-
-/** @param {any} frameEl @param {string} html */
-export function setFrameDoc(frameEl, html) {
-  const frame = /** @type {HTMLIFrameElement} */ (frameEl);
-  frame.setAttribute("sandbox", SRCDOC_SANDBOX);
-  frame.removeAttribute("src");
-  frame.srcdoc = html;
-}
 
 /**
  * Route in-page navigation through Surf (link clicks, POST/GET forms).

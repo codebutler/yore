@@ -3,7 +3,8 @@
 // this module (plain .js — outside the no-DOM gate) owns the contentDocument
 // access. help:// links route back into the tree; http(s) links open in the
 // browser. The iframe is sandboxed without allow-scripts, so we read its DOM
-// (allow-same-origin) and delegate clicks.
+// (allow-same-origin) and delegate clicks. Setting the iframe's own content
+// (src/srcdoc/sandbox) is the toolkit's ContentFrame widget (see view.ts).
 
 /**
  * @param {any} frameEl  the <iframe> (opaque handle from the view)
@@ -28,10 +29,4 @@ export function wireFrameLinks(frameEl, handlers) {
       }
     });
   });
-}
-
-/** Set the iframe's srcdoc (property assignment — the view's attr() would
- *  also work, but the property is the classic app's exact mechanism). */
-export function setFrameContent(frameEl, html) {
-  /** @type {HTMLIFrameElement} */ (frameEl).srcdoc = html;
 }

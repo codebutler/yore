@@ -27,6 +27,8 @@ import {
   SplitView,
   Toolbar,
   ToolButton,
+  TabbedPane,
+  ContentFrame,
   Tree,
   Widget,
   signal,
@@ -45,7 +47,7 @@ import { openApp } from "../../app-registry.js";
 import { getIdentity } from "../../net-fs/identity.js";
 import { SITE_ROOT } from "../../net-web/config.js";
 import { wrapPageDoc, isHtmlPath } from "../../markdown.js";
-import { mountEditor, setFrameContent, wireFrame, promptNewPage } from "./dom-host.js";
+import { mountEditor, wireFrame, promptNewPage } from "./dom-host.js";
 import {
   EventMap,
   ensureSite,
@@ -129,36 +131,18 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
   // ── Preview pane (tabs + views) ─────────────────────────────────────
   const errorCount = computed(() => consoleEntries.get().filter((e) => e.kind === "error").length);
-  const devtabs = new Widget("cb-tabs")
-    .attr("variant", "subtle")
-    .flexNone()
-    .borderBottom(fg(0.15))
-    .child(new Widget("cb-tab").attr("value", "preview").attr("active", "").text("Preview"))
-    .child(new Widget("cb-tab").attr("value", "store").text("Store"))
-    .child(new Widget("cb-tab").attr("value", "request").text("Request"))
-    .child(
-      new Widget("cb-tab")
-        .attr("value", "console")
-        .text("Console")
-        .child(
-          new Label()
-            .mL(5)
-            .padX(5)
-            .rounded(8)
-            .size(11)
-            .bg(accent(0.25))
-            .color(fg())
-            .bindText(computed(() => (errorCount.get() ? String(errorCount.get()) : "")))
-            .bindVisible(computed(() => errorCount.get() > 0)),
-        ),
-    )
-    .on("tab-change", (e) => {
-      const value = (e as CustomEvent<{ value: string }>).detail?.value;
-      if (value) showDevView(value);
-    });
+  const consoleBadge = new Label()
+    .mL(5)
+    .padX(5)
+    .rounded(8)
+    .size(11)
+    .bg(accent(0.25))
+    .color(fg())
+    .bindText(computed(() => (errorCount.get() ? String(errorCount.get()) : "")))
+    .bindVisible(computed(() => errorCount.get() > 0));
 
-  const previewFrame = new Widget("iframe")
-    .attr("sandbox", "allow-same-origin allow-forms")
+  const previewFrame = new ContentFrame()
+    .sandbox("allow-same-origin allow-forms")
     .attr("aria-label", "Preview")
     .grow()
     .wFull()
@@ -390,16 +374,34 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     }),
   );
 
-  // Show one dev view, hide the rest. The iframe ("preview") keeps its
-  // content across switches; the Store view rebuilds each time it's shown.
-  function showDevView(value: string): void {
-    devView.set(value);
-    if (value === "store") storeTick.set(storeTick.get() + 1);
-  }
-  previewFrame.bindVisible(computed(() => devView.get() === "preview"));
-  storePane.bindVisible(computed(() => devView.get() === "store"));
-  requestPane.bindVisible(computed(() => devView.get() === "request"));
-  consolePane.bindVisible(computed(() => devView.get() === "console"));
+  // One dev view shows, the rest hide (TabbedPane.pane wires the
+  // bindVisible). The iframe ("preview") keeps its content across switches;
+  // the Store view rebuilds each time it's shown. Bumping storeTick from a
+  // plain "tab-change" listener (not a `devView`-observing effect) matters:
+  // firing the bump reactively re-entered Solid's update batch mid-flush
+  // (the store tab's rebuild touches other signals) and blew the call stack.
+  // A DOM event handler runs outside that batch, exactly like the classic
+  // `showDevView` it replaces.
+  const devtabs = new TabbedPane(
+    [
+      { value: "preview", label: "Preview" },
+      { value: "store", label: "Store" },
+      { value: "request", label: "Request" },
+      { value: "console", label: "Console", trailing: consoleBadge },
+    ],
+    devView,
+    { variant: "subtle" },
+  )
+    .flexNone()
+    .borderBottom(fg(0.15))
+    .pane("preview", previewFrame)
+    .pane("store", storePane)
+    .pane("request", requestPane)
+    .pane("console", consolePane)
+    .on("tab-change", (e) => {
+      const value = (e as CustomEvent<{ value: string }>).detail?.value;
+      if (value === "store") storeTick.set(storeTick.get() + 1);
+    });
 
   const previewPane = new Box()
     .flexCol()
@@ -818,7 +820,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     const sim = readSimulator(rel);
     await ensurePreviewStore(previewStore);
     const { html, entries } = await renderPreviewSource(editor.getValue(), sim, previewStore);
-    setFrameContent(frameEl, wrapPageDoc(html, { html: isHtmlPath(currentPath || "") }));
+    previewFrame.srcdoc(wrapPageDoc(html, { html: isHtmlPath(currentPath || "") }));
     consoleEntries.set(entries);
   }
 

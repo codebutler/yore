@@ -23,7 +23,8 @@ import {
   Box,
   Label,
   Icon,
-  Tabs,
+  TabbedPane,
+  ContentFrame,
   Toolbar,
   Tree,
   Widget,
@@ -39,7 +40,7 @@ import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../app-registry.js";
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
 import { linkifyInlineCode } from "./api-doc.js";
-import { wireFrameLinks, setFrameContent } from "./frame-links.js";
+import { wireFrameLinks } from "./frame-links.js";
 import {
   TITLE,
   ICON_PAGE,
@@ -96,8 +97,8 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     if (cur != null) tree.value(cur);
   }
 
-  const frame = new Widget("iframe")
-    .attr("sandbox", "allow-same-origin")
+  const frame = new ContentFrame()
+    .sandbox("allow-same-origin")
     .attr("title", "Help content")
     .grow()
     .wFull()
@@ -124,10 +125,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     }
     // Stale-guard: a faster click may have moved on while we awaited.
     if (helpHistory.current() !== value) return;
-    setFrameContent(
-      frameEl as never,
-      wrapMarkdownHtml(mdToHtml(linkifyInlineCode(md, helpIndex.linkMap()))),
-    );
+    frame.srcdoc(wrapMarkdownHtml(mdToHtml(linkifyInlineCode(md, helpIndex.linkMap()))));
   }
 
   // Reflect the active topic in the tree, the Index list, the window title,
@@ -223,8 +221,16 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
   // Inline display, not the hidden attribute: cb-tree's self-adopted :host
   // rule out-specifies the UA [hidden] rule (the classic style.css carried an
   // explicit `[hidden] { display: none }` override for the same reason).
-  tree.bindVisible(computed(() => pane.get() !== "index"));
-  indexList.bindVisible(computed(() => pane.get() === "index"));
+  const paneTabs = new TabbedPane(
+    [
+      { value: "contents", label: "Contents" },
+      { value: "index", label: "Index" },
+    ],
+    pane,
+  )
+    .flexNone()
+    .pane("contents", tree)
+    .pane("index", indexList);
 
   const leftPane = new Box()
     .flexNone()
@@ -233,15 +239,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .minH(0)
     .borderRight(fg(0.18))
     .bg(accent(0.04))
-    .child(
-      new Tabs(
-        [
-          { value: "contents", label: "Contents" },
-          { value: "index", label: "Index" },
-        ],
-        pane,
-      ).flexNone(),
-    )
+    .child(paneTabs)
     .child(new Box().grow().scrollY().child(tree).child(indexList));
 
   // ── Assembly ────────────────────────────────────────────────────────

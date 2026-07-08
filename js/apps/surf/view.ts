@@ -31,6 +31,7 @@ import {
   SplitView,
   Toolbar,
   ToolButton,
+  ContentFrame,
   Widget,
   signal,
   computed,
@@ -63,13 +64,13 @@ import {
   type ServerInfo,
   type NetError,
 } from "./store.ts";
-import {
-  setFrameSrc,
-  setFrameDoc,
-  wireFrame,
-  setSidebarValue,
-  subscribeWhileConnected,
-} from "./dom-host.js";
+import { wireFrame, setSidebarValue, subscribeWhileConnected } from "./dom-host.js";
+
+// srcdoc content gets allow-same-origin (but NOT allow-scripts) so the page
+// can't run JS yet we can still read its DOM to intercept in-page link
+// clicks and route them through our own navigation.
+const SRCDOC_SANDBOX = "allow-same-origin allow-forms";
+const ASSET_SANDBOX = "";
 
 // Sidebar visibility persists across windows (Surf is multi-instance, so this
 // is global rather than per-window). The drag width persists via the splitter's
@@ -174,10 +175,10 @@ function surfView(cx: ViewCx): {
   }
 
   function setSrc(url: string): void {
-    setFrameSrc(frameEl, url);
+    frame.sandbox(ASSET_SANDBOX).src(url);
   }
   function setSrcdoc(html: string): void {
-    setFrameDoc(frameEl, html);
+    frame.sandbox(SRCDOC_SANDBOX).srcdoc(html);
   }
 
   // Render a page body into the frame. `isHtml` pages (.html) skip the
@@ -456,9 +457,9 @@ function surfView(cx: ViewCx): {
 
   // ── Frame ───────────────────────────────────────────────────────────
 
-  const frame = new Widget("iframe")
+  const frame = new ContentFrame()
     .attr("referrerpolicy", "no-referrer")
-    .attr("sandbox", "")
+    .sandbox(ASSET_SANDBOX)
     .grow()
     .wFull()
     .minH(0)

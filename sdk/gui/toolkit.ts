@@ -1669,6 +1669,90 @@ export class Tabs extends Widget {
   }
 }
 
+// A tab strip that also owns pane visibility — the tabs+bound-panes pattern
+// weave (devtabs) and help (Contents/Index) hand-rolled: a cb-tabs strip
+// built from a spec array (STABLE tab count — like Tabs/Segmented, the
+// children are built once at construction, before the reactive `.value =`
+// effect runs, so cb-tabs' querySelector-based activation finds them; this
+// is why the strip is array-based rather than a fluent `.tab()` builder that
+// could run its effect before any tabs exist), each tab optionally carrying a
+// `trailing` widget (weave's Console error-count badge). `.pane(value, w)`
+// wires `w.bindVisible(computed(() => current.get() === value))` — the
+// widget itself is NOT attached here (panes commonly live in a sibling
+// container with their own flex layout, as in weave's devtabs-above/
+// panes-beside split), so callers place panes wherever the layout needs.
+export interface TabbedPaneTab {
+  value: string;
+  label: string;
+  /** Rendered after the label inside the tab (e.g. an error-count badge). */
+  trailing?: Widget;
+}
+export class TabbedPane extends Widget {
+  private readonly current: Signal<string>;
+  constructor(
+    tabs: ReadonlyArray<TabbedPaneTab>,
+    current: Signal<string>,
+    opts: { variant?: "subtle" } = {},
+  ) {
+    super("cb-tabs");
+    this.current = current;
+    if (opts.variant) this.attr("variant", opts.variant);
+    for (const t of tabs) {
+      const tab = new Widget("cb-tab").attr("value", t.value).text(t.label);
+      if (t.trailing) tab.child(t.trailing);
+      this.child(tab);
+    }
+    this.on("tab-change", (e) => {
+      const value = (e as CustomEvent<{ value: string }>).detail?.value;
+      if (value != null) current.set(value);
+    });
+    this.own(
+      effect(() => {
+        (this.el as HTMLElement & { value: string }).value = current.get();
+      }),
+    );
+  }
+  /** Bind a pane's visibility to this strip's value — register once per
+   *  tab value. Returns `this` (not the pane) so registrations chain. */
+  pane(value: string, widget: Widget): this {
+    widget.bindVisible(computed(() => this.current.get() === value));
+    return this;
+  }
+}
+
+// A sandboxed iframe — owns the src/srcdoc/sandbox juggling every app that
+// embeds untrusted or generated HTML (weave's live preview, help's article
+// pane, surf's page frame) hand-rolled as a pair of tiny dom-host.js setters.
+// `.src`/`.srcdoc` each clear the OTHER attribute first (an iframe can't hold
+// both — setting one while the other is stale is a classic footgun). Document
+// wiring that needs real DOM access (link/form interception reading
+// `contentDocument`, as in surf/weave's `wireFrame` and help's
+// `wireFrameLinks`) stays app-specific and OUT of this widget — hand the
+// element to that DOM-owning helper via the inherited `.hostEl(fn)` escape
+// hatch, same as before. This widget only owns the three iframe-level knobs
+// that are pure attribute/property sets, no contentDocument reach-in.
+export class ContentFrame extends Widget {
+  constructor() {
+    super("iframe");
+  }
+  /** Set the `sandbox` attribute (e.g. "allow-same-origin allow-forms"). */
+  sandbox(value: string): this {
+    return this.attr("sandbox", value);
+  }
+  /** Navigate to a real URL — clears any `srcdoc`. */
+  src(url: string): this {
+    this.el.removeAttribute("srcdoc");
+    (this.el as HTMLIFrameElement).src = url;
+    return this;
+  }
+  /** Load inline HTML (no real URL) — clears any `src`. */
+  srcdoc(html: string): this {
+    this.el.removeAttribute("src");
+    (this.el as HTMLIFrameElement).srcdoc = html;
+    return this;
+  }
+}
+
 // A multi-line text field. Ships only the near-universal box defaults (full
 // width, border-box); face/behavior styling is the caller's (the adopted base
 // sheet already gives it the OS control look).

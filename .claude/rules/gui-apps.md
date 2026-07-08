@@ -131,15 +131,22 @@ view.ts are the counter-examples being unwound.)
   divider, px/ratio modes, persisted, collapsible sides), `Tree` (the full
   TreeView surface: nodes/expanded/value, dnd, context menu, keyboard),
   `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
-  toggle), `Spacer`, `Tabs`, `Segmented` (filter tabs on a Signal),
+  toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
+  array — trailing per-tab widget for badges — plus `.pane(value, widget)`
+  to wire that pane's `bindVisible` to the strip's signal; weave's devtabs
+  and help's Contents/Index are the reference uses), `ContentFrame` (a
+  sandboxed iframe owning `.sandbox()`/`.src()`/`.srcdoc()` — link/form
+  interception that needs `contentDocument` stays app-specific, wired off
+  the inherited `.hostEl()` escape hatch; weave/help/surf's preview,
+  article, and page frames), `Segmented` (filter tabs on a Signal),
   `StatusBar` (the cb-statusbar recipe), `EmptyState` (overlay placeholder),
   `Sidebar` (cb-sidebar on a Signal), `Slider`, `Progress` (+ `.chunky()`),
   `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Input`,
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
   `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`. The
-  missing-widget roadmap (TabbedPane, ContentFrame, Badge, Notice, FormRow,
-  NavGroup, SelectList, Table, Popover, SearchField) is issue #438.
+  remaining missing-widget roadmap (Badge, Notice, FormRow, NavGroup,
+  SelectList, Table, Popover, SearchField) is issue #438.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is

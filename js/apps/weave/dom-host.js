@@ -1,9 +1,10 @@
 // weave/dom-host.js — DOM-side wiring for the Weave toolkit view. The view
 // hands elements over as opaque hostEl handles; this module (plain .js —
 // outside the no-DOM gate) owns the CodeMirror mount, the preview iframe's
-// srcdoc/nav, and the New Page dialog's custom body. The pages/preview
-// splitters and cb-tree's dnd/null-value bits are now the toolkit's
-// SplitView + Tree widgets (see view.ts).
+// form/link interception, and the New Page dialog's custom body. The
+// pages/preview splitters, cb-tree's dnd/null-value bits, and the preview
+// iframe's src/srcdoc/sandbox itself are the toolkit's SplitView + Tree +
+// ContentFrame widgets (see view.ts).
 
 import { createCodeEditor } from "../../code-editor.js";
 import { wireIframeNav } from "../../net-web/iframe-nav.js";
@@ -16,11 +17,6 @@ export function mountEditor(parentEl, onChange) {
     language: "markdown",
     onChange,
   });
-}
-
-/** Set the preview iframe's srcdoc. @param {any} frameEl */
-export function setFrameContent(frameEl, html) {
-  /** @type {HTMLIFrameElement} */ (frameEl).srcdoc = html;
 }
 
 /** Intercept the preview iframe's form submits (srcdoc has no real URL).

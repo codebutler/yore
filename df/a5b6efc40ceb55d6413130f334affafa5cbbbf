@@ -1,0 +1,42 @@
+js/apps/butler/voices/macintalk.js
+  s_d1cc044e620963::t_97fd38d25554a5 1-38,41-124
+  s_d1cc044e620963::t_eec7dc73d73de8 39-40
+js/apps/butler/voices/index.js
+  s_d1cc044e620963::t_2537772c6c05fb 37-66
+.screenshots/claude/butler-macintalk/voice-picker.md
+  s_d1cc044e620963::t_f0226264af7695 1-15
+vendor/macintalk/SOURCE.md
+  s_d1cc044e620963::t_7d84d1bf2f5634 1-47
+vendor/macintalk/macintalk.mjs
+  s_d1cc044e620963::t_ca4a0f4da728b7 1-17
+vendor/macintalk/res/manifest_mt3.txt
+  s_d1cc044e620963::t_5455916476050f 1-19
+vendor/macintalk/res/mt3_STR__-16396.bin
+  s_d1cc044e620963::t_642afc33456f61 1
+vendor/macintalk/res/mt3_STR__-16397.bin
+  s_d1cc044e620963::t_e4c2e9d111f629 1
+vendor/macintalk/res/mt3_STR__0.bin
+  s_d1cc044e620963::t_c1547fd006bd2c 1
+vendor/macintalk/res/mt3_STR__1.bin
+  s_d1cc044e620963::t_b22ce265b19138 1
+vendor/macintalk/res/mt3_STR__2.bin
+  s_d1cc044e620963::t_0c3f48e2f9c73e 1
+vendor/macintalk/voices/voices.json
+  s_d1cc044e620963::t_12901c30aac87f 1-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "dfa5b6efc40ceb55d6413130f334affafa5cbbbf",
+  "prompts": {},
+  "sessions": {
+    "s_d1cc044e620963": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7de9f7e7-ee50-4acb-9815-f99d7901a16d",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

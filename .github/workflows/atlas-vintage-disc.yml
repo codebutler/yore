@@ -9,8 +9,8 @@
 #      (scripts/atlas/build-tiger-edition.mjs --states all),
 #   2. pack data/atlas/_dist/atlas-<year>.iso (the PMTiles archive + a
 #      format:"pmtiles" meta.json — the app range-reads tiles per viewport),
-#   3. upload it to R2 at packages/atlas-<year>/<version>.iso, and
-#   4. publish the channel pointer packages/atlas-<year>/latest.json — so the
+#   3. upload it to R2 at pc-packages/atlas-<year>/<version>.iso, and
+#   4. publish the channel pointer pc-packages/atlas-<year>/latest.json — so the
 #      app resolves the live version/digest at runtime (no commit-back, #297).
 #
 # Heavy: "--states all" downloads ~3,200 county archives per year, so this is a
@@ -126,8 +126,9 @@ jobs:
       # The national disc is multi-GB (1992 ≈ 2.2 GiB), which `wrangler r2 object
       # put` CANNOT upload — it has a hard 300 MiB single-file cap and does no
       # multipart. rclone talks R2's S3 API with multipart, so it carries any
-      # size; it's the same tool + secrets the repo already uses to push to this
-      # pc-previews bucket (preview-base-sync / pr-preview). The apt rclone is too
+      # size; it's the same tool + secrets the repo already uses to push to R2
+      # (preview-base-sync / pr-preview push to pc-previews; discs go to the
+      # dedicated pc-packages bucket). The apt rclone is too
       # old for R2 (501s), so install the upstream build.
       - name: Install rclone (S3 multipart → R2)
         if: steps.gate.outputs.run == 'yes'
@@ -152,7 +153,7 @@ jobs:
           # don't set it on upload. --s3-no-check-bucket: the R2 token can't
           # HeadBucket; larger chunks cut the part count on the multi-GB .iso.
           rclone copyto "data/atlas/_dist/atlas-${YEAR}.iso" \
-            "r2:pc-previews/packages/atlas-${YEAR}/${VERSION}.iso" \
+            "r2:pc-packages/atlas-${YEAR}/${VERSION}.iso" \
             --s3-no-check-bucket --s3-chunk-size 100M -v
           curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/atlas-${YEAR}/${VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
           node -e '
@@ -163,6 +164,6 @@ jobs:
             fs.writeFileSync("data/atlas/_dist/latest.json", JSON.stringify({ version, image: { url, bytes, sha256 } }, null, 2) + "\n");
           '
           rclone copyto "data/atlas/_dist/latest.json" \
-            "r2:pc-previews/packages/atlas-${YEAR}/latest.json" \
+            "r2:pc-packages/atlas-${YEAR}/latest.json" \
             --s3-no-check-bucket -v
           curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/atlas-${YEAR}/latest.json"

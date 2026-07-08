@@ -8,8 +8,8 @@
 #      the nvkelso/natural-earth-vector mirror, tiles them into a streaming
 #      terrain.pmtiles with tippecanoe, and packs it into
 #      data/atlas/_dist/atlas-terrain.iso (+ a .json digest sidecar),
-#   2. upload it to R2 at packages/atlas-terrain/<version>.iso, and
-#   3. publish the channel pointer packages/atlas-terrain/latest.json (version +
+#   2. upload it to R2 at pc-packages/atlas-terrain/<version>.iso, and
+#   3. publish the channel pointer pc-packages/atlas-terrain/latest.json (version +
 #      digest) to R2 — served no-cache by the Worker. atlas-terrain is a CHANNEL
 #      package (js/packages/channel.js): the app resolves the live version/digest
 #      from latest.json at runtime, so a republish is PURE R2 writes — no commit
@@ -94,7 +94,7 @@ jobs:
           VERSION: ${{ steps.params.outputs.version }}
         run: |
           bunx wrangler r2 object put \
-            "pc-previews/packages/atlas-terrain/${VERSION}.iso" \
+            "pc-packages/atlas-terrain/${VERSION}.iso" \
             --file data/atlas/_dist/atlas-terrain.iso \
             --content-type application/x-iso9660-image --remote
           echo "Verifying live URL…"
@@ -121,7 +121,7 @@ jobs:
           '
           cat data/atlas/_dist/latest.json
           bunx wrangler r2 object put \
-            "pc-previews/packages/atlas-terrain/latest.json" \
+            "pc-packages/atlas-terrain/latest.json" \
             --file data/atlas/_dist/latest.json \
             --content-type application/json --remote
           echo "Verifying pointer…"

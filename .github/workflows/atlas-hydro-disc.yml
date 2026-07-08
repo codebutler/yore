@@ -6,7 +6,7 @@
 # NHD GeoDatabases, converts NHDWaterbody/NHDArea (polygons) + NHDFlowline (every
 # stream) with ogr2ogr, tiles them into a streaming terrain.pmtiles with
 # tippecanoe, packs the .iso, uploads it to R2, and flips the channel pointer
-# packages/atlas-hydro/latest.json (served no-cache). Channel package
+# pc-packages/atlas-hydro/latest.json (served no-cache). Channel package
 # (js/packages/channel.js) — a republish is PURE R2 writes, no commit / redeploy.
 #
 # Dispatch-only: the national NHD build is very heavy (51 states, GB-scale
@@ -98,7 +98,7 @@ jobs:
           # we don't set it on upload. --s3-no-check-bucket: the R2 token can't
           # HeadBucket; larger chunks cut the part count on a big .iso.
           rclone copyto "data/atlas/_dist/atlas-hydro.iso" \
-            "r2:pc-previews/packages/atlas-hydro/${VERSION}.iso" \
+            "r2:pc-packages/atlas-hydro/${VERSION}.iso" \
             --s3-no-check-bucket --s3-chunk-size 100M -v
           curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/atlas-hydro/${VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
           node -e '
@@ -109,6 +109,6 @@ jobs:
             fs.writeFileSync("data/atlas/_dist/latest.json", JSON.stringify({ version, image: { url, bytes, sha256 } }, null, 2) + "\n");
           '
           rclone copyto "data/atlas/_dist/latest.json" \
-            "r2:pc-previews/packages/atlas-hydro/latest.json" \
+            "r2:pc-packages/atlas-hydro/latest.json" \
             --s3-no-check-bucket -v
           curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/atlas-hydro/latest.json"

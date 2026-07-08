@@ -7,8 +7,8 @@
 #      dump; the World Factbook tree fetched from github.com/factbook; the rest
 #      from the committed data/omnia/_sources/ snapshots),
 #   2. pack the sharded JSON into data/omnia/_dist/omnia.iso (deterministic),
-#   3. upload it to R2 at packages/omnia/<version>.iso, and
-#   4. publish the channel pointer packages/omnia/latest.json (version + digest)
+#   3. upload it to R2 at pc-packages/omnia/<version>.iso, and
+#   4. publish the channel pointer pc-packages/omnia/latest.json (version + digest)
 #      to R2 — served no-cache by the Worker. omnia is a CHANNEL package
 #      (js/packages/channel.js): the app resolves the live version/digest from
 #      latest.json at runtime, so a republish is PURE R2 writes — no commit back
@@ -195,7 +195,7 @@ jobs:
           VERSION: ${{ steps.params.outputs.version }}
         run: |
           bunx wrangler r2 object put \
-            "pc-previews/packages/omnia/${VERSION}.iso" \
+            "pc-packages/omnia/${VERSION}.iso" \
             --file data/omnia/_dist/omnia.iso \
             --content-type application/x-iso9660-image --remote
           echo "Verifying live URL…"
@@ -224,7 +224,7 @@ jobs:
           '
           cat data/omnia/_dist/latest.json
           bunx wrangler r2 object put \
-            "pc-previews/packages/omnia/latest.json" \
+            "pc-packages/omnia/latest.json" \
             --file data/omnia/_dist/latest.json \
             --content-type application/json --remote
           echo "Verifying pointer…"
@@ -319,7 +319,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y rclone
           rclone copyto data/omnia-images/_dist/omnia-images.iso \
-            "r2:pc-previews/packages/omnia-images/${IMAGES_VERSION}.iso" \
+            "r2:pc-packages/omnia-images/${IMAGES_VERSION}.iso" \
             --header-upload "Content-Type: application/x-iso9660-image" \
             --s3-chunk-size 64M --s3-upload-concurrency 4 --stats-one-line
           echo "Verifying live URL…"
@@ -344,7 +344,7 @@ jobs:
           '
           cat data/omnia-images/_dist/latest.json
           bunx wrangler r2 object put \
-            "pc-previews/packages/omnia-images/latest.json" \
+            "pc-packages/omnia-images/latest.json" \
             --file data/omnia-images/_dist/latest.json \
             --content-type application/json --remote
           echo "Verifying pointer…"

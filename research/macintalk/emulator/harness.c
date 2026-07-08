@@ -48,15 +48,19 @@ static u32 g_seqStart=0,g_seqLast=0; static int g_seqLen=0,g_seqOn=0; static u32
 static inline void wr8 (u32 a,u32 v){ if(a<RAM_SIZE) RAM[a]=v&0xff;
     if(g_seqOn){ if(a==g_seqLast+1){ g_seqLen++; if(g_seqLen>g_seqBest){g_seqBest=g_seqLen;g_seqBestStart=g_seqStart;} }
                  else { g_seqStart=a; g_seqLen=1; } g_seqLast=a; }
-    if(g_wOn && a>=0xeeffc8 && a<=0xeeffcf) printf("  [w8  @%06x=%02x i=%ld pc=%06x]\n",a,v&0xff,g_icount,g_lastpc_x2); }
+    if(g_wOn && a>=0xeeffc8 && a<=0xeeffcf) printf("  [w8  @%06x=%02x i=%ld pc=%06x]\n",a,v&0xff,g_icount,g_lastpc_x2);
+    wlog2(a,v,8); }
 static inline void wr16(u32 a,u32 v){ wr8(a,v>>8); wr8(a+1,v); wlog2(a,v,16);
     if(g_wOn && a>=0xeeffc8 && a<=0xeeffce) printf("  [w16 @%06x=%04x i=%ld pc=%06x]\n",a,v&0xffff,g_icount,g_lastpc_x2); }
 static inline void wr32(u32 a,u32 v){ wr16(a,v>>16); wr16(a+2,v); wlog2(a,v,32);
     if(g_wOn && a>=0xeeffc4 && a<=0xeeffcc) printf("  [w32 @%06x=%08x i=%ld pc=%06x]\n",a,v,g_icount,g_lastpc_x2); }
 
-unsigned int m68k_read_memory_8 (unsigned int a){ return rd8(a); }
-unsigned int m68k_read_memory_16(unsigned int a){ return rd16(a); }
-unsigned int m68k_read_memory_32(unsigned int a){ return rd32(a); }
+static u32 g_readW=0; static int g_readWn=0;   /* READW: log engine reads of an addr */
+static void rlog(u32 a,int sz){ if(g_readW && a>=g_readW-3 && a<=g_readW+3 && g_readWn<60){
+    g_readWn++; printf("  {R%d @%06x pc=%06x}\n",sz,a,g_lastpc_x2); } }
+unsigned int m68k_read_memory_8 (unsigned int a){ rlog(a,8); return rd8(a); }
+unsigned int m68k_read_memory_16(unsigned int a){ rlog(a,16); return rd16(a); }
+unsigned int m68k_read_memory_32(unsigned int a){ rlog(a,32); return rd32(a); }
 unsigned int m68k_read_disassembler_16(unsigned int a){ return rd16(a); }
 unsigned int m68k_read_disassembler_32(unsigned int a){ return rd32(a); }
 static u32 g_lastpc_x=0;
@@ -377,6 +381,12 @@ void instr_hook(unsigned int pc){
     if(pc==0x10258e) g_hitTok++;       /* get-words (tokenizer) */
     if(pc==0x100d7a) g_hitFill++;      /* fill word record from text */
     if(pc==0x102760) g_hitL2S++;       /* letter-to-sound (vtable+0xd8) */
+    if(pc==0x10ed14 && getenv("PITCHLOG")){ /* pitch->period lookup: log inputs */
+        static int n=0; if(n++<40){
+            u32 wa=g_workarea;
+            printf("  [pitch] wa=%06x $5bca=%d $5bcc=%d ($5b8c=%d a1=%06x)\n",
+                   wa,(s16)rd16(wa+0x5bca),(s16)rd16(wa+0x5bcc),(s16)rd16(wa+0x5b8c),
+                   m68k_get_reg(NULL,M68K_REG_A1)); } }
     if(pc==0x112cc||pc==0x1130c){      /* ttvi-by-id loaders: log requested id */
         u32 sp=m68k_get_reg(NULL,M68K_REG_SP);
         printf("  [ttvi-loader %06x] id=%d (args: +4=%08x +8=%08x)\n",pc,(s16)rd16(sp+8+2),rd32(sp+4),rd32(sp+8));
@@ -635,7 +645,9 @@ int main(int argc,char**argv){
           for(int i=0;i<44;i++){ int k=m68k_disassemble(buf,a,M68K_CPU_TYPE_68040); printf("    %06x: %s\n",a,buf); a+=k; } }
         /* sel7 worker: params[1]=text Handle, params[2]=length, params[3]=text data ptr
          * ($1026a0 uses params[3] as text start, params[2] as length). */
-        g_watchA=rd32(chan+0xac)+0x5746; printf("  watching formant-param $5746 @%06x\n",g_watchA);
+        if(getenv("READW")) g_readW=rd32(chan+0xac)+(u32)strtoul(getenv("READW"),0,16);
+        g_watchA=rd32(chan+0xac)+(getenv("WATCH")?strtoul(getenv("WATCH"),0,16):0x5746);
+        printf("  watching wa+$%x @%06x\n",getenv("WATCH")?(u32)strtoul(getenv("WATCH"),0,16):0x5746,g_watchA);
         u32 sp4[4]={sizeVar, th, n, td};
         if(getenv("TRACE")) g_trace=1;
         g_seqOn=1; g_seqBest=0; g_seqLen=0;        /* find the largest buffer Speak writes (phoneme stream) */
@@ -732,8 +744,11 @@ int main(int argc,char**argv){
             { u32 sb[4]={2 /*flags*/, n /*len*/, tp /*textPtr*/, 0};
               /* worker args from ComponentParameters: $c=textPtr $10=len $14=flags
                * — mapping: params[2]=textPtr(low arg), params[1]=len, params[0]=flags */
-              printf("  calling SpeakBuffer(sel 1, text=%06x len=%u flags=2)\n",tp,n);
-              call_component(CODE_BASE,1,sb,4,chan); }
+              printf("  calling SpeakBuffer(sel 1, text=%06x len=%u flags=2)  [$5b8c=%d $5ba6=%d $5714=%04x]\n",
+                     tp,n,(s16)rd16(wa+0x5b8c),(s16)rd16(wa+0x5ba6+2),rd16(wa+0x5714));
+              call_component(CODE_BASE,1,sb,4,chan);
+              printf("  after SpeakBuffer worker: [$5b8c=%d $5ba6=%d $5714=%04x]\n",
+                     (s16)rd16(wa+0x5b8c),(s16)rd16(wa+0x5ba6+2),rd16(wa+0x5714)); }
             printf("  after SpeakBuffer: pcm=%u fifo=%d dtPend=%d crashed=%d | seq=%d load=%d phon=%d tok=%d fill=%d l2s=%d | $f2=%d $6e=%u phase=%u gate=%u/%u $569a=%u $56a2=%u\n",
                    g_pcmLen,fifo_count(),g_dtPending,g_crashed,
                    g_hitSeq,g_hitLoad,g_hitPhon,g_hitTok,g_hitFill,g_hitL2S,

@@ -526,3 +526,27 @@ Junior/Kathy/Princess/Ralph 2.8s, Fred/Trinoids/Zarvox/Bubbles 2.7s. The 8
 remaining files (Boris, RoboVox, Xero, Marvin, Otis, Brenda, Mariel, Mr. Hughes)
 are MacinTalk 2 voices (param ver < 0x102) — the MT2 engine is in the corpus but
 is a separate harness effort.
+
+### Voice-differentiation audit (Junior vs Kathy)
+All 19 voices rendered their name + original VoiceDescription demo phrase
+(comment Str255 at ttvd+0x50; name Str63 at +0x10). Deep audit of the two most
+similar voices (Junior 227Hz vs Kathy 225Hz, envelope corr 0.94):
+- ttvd param block scalars all apply: pitch offsets ($2e→$5b8c, applied at
+  synthesis into $5bca=$5b8c+frame pitch — verified via PITCHLOG hook at the
+  pitch→period lookup 0x10ed14), duration scalar (long $5712, 16.16 fixed,
+  consumed at 0x108c48 per phoneme), rate ($5eae via 0x10842c).
+- **Gender machinery mapped and WORKING**: applier 0x10e3ba sets $5698 from
+  param+0x8; 0x10e608 selects glottal/contour table pointers — male $5690=*($9e)
+  $5694=*($a6), female =*($a2)/*($aa) (engine ttvi tables, genuinely different
+  content), consumed at synthesis (0x1097ba indexed read, 0x1099f0/0x109a20
+  paired reads). Force-male A/B on Kathy: corr 0.89 → the female path
+  contributes, subtly.
+- Utterance-start reset (0x10e18c) clears phoneme tables + $5b84/$5b88 phase
+  accumulators; per-utterance re-apply happens at 0x108964 (pea $5c3e working
+  copy → 0x10e9b2) and voice-change events use the $e6(a4) array of 0x15e-byte
+  alternate param blocks (embedded-command voice switching).
+- The per-voice contour tables (working copy +0x60/+0xc0 = wa+$5c9e/$5cfe) show
+  ZERO reads during synthesis (read-watch READW env) — if real Junior/Kathy
+  differ more than ours, the consumer of those tables is the remaining suspect.
+Harness gained: READW (read-watch), WATCH (write-watch addr override), PITCHLOG,
+TTVW, VOICE/WAV envs; wr8 now feeds the write-watch (BlockMove visibility).

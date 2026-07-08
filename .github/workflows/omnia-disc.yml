@@ -20,10 +20,20 @@
 # The version is ALWAYS auto-bumped (live latest.json + 1), on both the push
 # trigger AND a manual "Run workflow" — there is no version input, so a run can
 # never overwrite an existing version. Flipping latest.json gives existing
-# installs the "Update available" prompt. (The only dispatch knob is whether to
-# also rebuild the heavy optional Images disc.)
+# installs the "Update available" prompt.
+#
+# The optional Images plate-scan disc (#291/#323) is rebuilt TOGETHER with the
+# corpus on the push trigger — its figures are keyed off the article HTML the
+# corpus ingest emits, so a corpus-only republish would leave the images disc
+# referencing plates it doesn't carry (the v1-vs-v3 drift that left ~94% of
+# encyclopedia figures unresolvable). The dispatch toggle only lets a MANUAL run
+# skip the (heavy) image crawl for a quick corpus-only rebuild; push always
+# rebuilds both so they can never drift apart again.
 #
 # Required repo secrets: CLOUDFLARE_API_TOKEN (R2 read/write), CLOUDFLARE_ACCOUNT_ID.
+# The Images disc is multi-GB (> wrangler's 300 MiB `object put` cap), so it
+# uploads via rclone → R2's S3 endpoint instead; that needs two more secrets:
+# R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (an R2 API token, Object Read&Write).
 
 name: Rebuild Omnia disc
 
@@ -42,12 +52,19 @@ on:
       - "data/omnia/_sources/**"
   # Just "Run workflow" — the version is ALWAYS auto-derived (live latest.json
   # + 1), so there is no version to get wrong (a pinned/blank version is what
-  # let an earlier run overwrite v1). The only knob is whether to also rebuild
-  # the heavy optional Images disc (#291); the common case is the default (off).
+  # let an earlier run overwrite v1). The only knob is whether to ALSO rebuild
+  # the heavy optional Images disc (#291). It defaults ON so a manual run keeps
+  # the two discs in sync (matching the push trigger); untick it only for a
+  # deliberate quick corpus-only rebuild. (On push, images always rebuild
+  # regardless of this input — see the build_images flag in Resolve build params.)
   workflow_dispatch:
     inputs:
       build_images:
         description: "Also (re)build the optional Omnia Images plate-scan disc (#291) — heavy"
+        type: boolean
+        default: true
+      images_only:
+        description: "Images disc ONLY — skip the 45-min corpus ingest; resume the plate download from cache and republish just omnia-images. Needs a prior full run to have cached the manifests."
         type: boolean
         default: false
 
@@ -71,6 +88,23 @@ jobs:
           bun-version: 1.3.11
       - run: bun install --frozen-lockfile
 
+      # Persist the downloaded plate tree + the ingest manifests across runs so
+      # the (rate-limited) Commons crawl is RESUMABLE: each run restores the most
+      # recent cache, the fetcher skips files already present, and we save a new
+      # entry at job end. upload.wikimedia.org throttles datacenter IPs hard
+      # (#omnia), so a single run may not finish — a couple of cheap images_only
+      # runs accumulate to full coverage. restore-keys grabs the newest prior
+      # cache; the run-id suffix makes each save a fresh (immutable) key.
+      - name: Cache plate downloads + manifests
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/omnia-images/encyclopedia
+            data/omnia/encyclopedia/_images.json
+          key: omnia-images-v1-${{ github.run_id }}
+          restore-keys: |
+            omnia-images-v1-
+
       - name: Resolve build params
         id: params
         run: |
@@ -86,9 +120,24 @@ jobs:
           IMAGES_VERSION=$(( $(channel_version omnia-images) + 1 ))
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "images_version=$IMAGES_VERSION" >> "$GITHUB_OUTPUT"
-          echo "publishing omnia v$VERSION ; omnia-images v$IMAGES_VERSION (event=${{ github.event_name }})"
+          # images_only: skip the corpus ingest/build/publish entirely and only
+          # (re)build the Images disc from cached manifests + plates.
+          IMAGES_ONLY="${{ inputs.images_only }}"
+          [ "$IMAGES_ONLY" = "true" ] || IMAGES_ONLY=false
+          echo "images_only=$IMAGES_ONLY" >> "$GITHUB_OUTPUT"
+          # Build the Images disc on every push (keep it in lockstep with the
+          # corpus), on a dispatch unless the operator unticked build_images, and
+          # always when images_only. On a push event the inputs are empty.
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.build_images }}" = "true" ] || [ "$IMAGES_ONLY" = "true" ]; then
+            BUILD_IMAGES=true
+          else
+            BUILD_IMAGES=false
+          fi
+          echo "build_images=$BUILD_IMAGES" >> "$GITHUB_OUTPUT"
+          echo "publishing omnia v$VERSION ; omnia-images v$IMAGES_VERSION (build_images=$BUILD_IMAGES, images_only=$IMAGES_ONLY, event=${{ github.event_name }})"
 
       - name: Ingest corpus (downloads the ~3.4GB enwikisource dump)
+        if: ${{ steps.params.outputs.images_only != 'true' }}
         run: |
           bun scripts/omnia/ingest-eb1911.mjs        # download + build encyclopedia
           bun scripts/omnia/ingest-webster.mjs
@@ -102,7 +151,6 @@ jobs:
           bun scripts/omnia/fetch-nation-flags.mjs
           bun scripts/omnia/fetch-nation-maps.mjs
           bun scripts/omnia/ingest-factbook.mjs
-          bun scripts/omnia/ingest-gray.mjs
           bun scripts/omnia/ingest-cookbook.mjs    # Boston Cooking-School Cook Book (1896)
           bun scripts/omnia/ingest-chronicle.mjs   # Hone's Every-Day Book (1826)
 
@@ -110,9 +158,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y xorriso
 
       - name: Build disc image
+        if: ${{ steps.params.outputs.images_only != 'true' }}
         run: bun scripts/build-omnia-iso-package.mjs
 
       - name: Report digest
+        if: ${{ steps.params.outputs.images_only != 'true' }}
         env:
           VERSION: ${{ steps.params.outputs.version }}
         run: |
@@ -138,6 +188,7 @@ jobs:
           '
 
       - name: Upload to R2
+        if: ${{ steps.params.outputs.images_only != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -151,6 +202,7 @@ jobs:
           curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/omnia/${VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
 
       - name: Publish channel pointer (omnia/latest.json)
+        if: ${{ steps.params.outputs.images_only != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -178,46 +230,86 @@ jobs:
           echo "Verifying pointer…"
           curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/omnia/latest.json"
 
-      # ── Optional second disc: plate scans (#291 EB1911, #323 Gray) ───
-      # The ingests above already wrote data/omnia/encyclopedia/_images.json and
-      # data/omnia/anatomy/_images.json (the referenced plates). Fetch both sets
-      # from Commons, pack the "Omnia Images" disc, upload, and record its digest.
+      # ── Optional second disc: plate scans (#291 EB1911) ───
+      # The ingest above already wrote data/omnia/encyclopedia/_images.json (the
+      # referenced plates). Fetch them from Commons, pack the "Omnia Images" disc,
+      # upload, and record its digest. (Gray's Anatomy #323 was dropped — no clean
+      # source; see build-omnia-images-iso-package.mjs.)
       - name: Fetch EB1911 plates from Commons
-        if: ${{ inputs.build_images }}
+        if: ${{ steps.params.outputs.build_images == 'true' }}
         run: bun scripts/omnia/fetch-eb1911-images.mjs
 
-      - name: Fetch Gray's Anatomy plates from Commons
-        if: ${{ inputs.build_images }}
-        run: bun scripts/omnia/fetch-gray-images.mjs
+      # Gate: a partial fetch must NOT pass as success. The fetchers exit 0 even
+      # when downloads are throttled (so both run and the cache still saves their
+      # progress), but if any plates are still erroring (HTTP 429), the disc is
+      # incomplete — fail the job here so green ⟺ complete, and the disc below is
+      # NOT published. `missing` (genuinely not on Commons) is fine and does not
+      # block; only `errors` (transient/throttled) do. Re-run images_only to
+      # resume from cache until this passes.
+      - name: Verify image coverage
+        if: ${{ steps.params.outputs.build_images == 'true' }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const sets = [
+              ["EB1911", "data/omnia-images/encyclopedia/_manifest.json"],
+            ];
+            let errors = 0;
+            for (const [label, p] of sets) {
+              if (!fs.existsSync(p)) continue;
+              const m = JSON.parse(fs.readFileSync(p, "utf8"));
+              const onDisc = (m.fetched ?? 0) + (m.cached ?? 0);
+              console.log(`${label}: ${onDisc}/${m.referenced} on disc, ${m.missing} missing, ${m.errors} errors`);
+              errors += m.errors ?? 0;
+            }
+            if (errors > 0) {
+              console.error(`\n${errors} plate(s) still failing (throttled) — disc INCOMPLETE, not publishing.`);
+              console.error("Re-run the workflow with images_only=true to resume the download from cache.");
+              process.exit(1);
+            }
+            console.log("\nAll referenced plates are downloaded or confirmed absent — disc is complete.");
+          '
 
       - name: Build Omnia Images disc
-        if: ${{ inputs.build_images }}
+        if: ${{ steps.params.outputs.build_images == 'true' }}
         run: bun scripts/build-omnia-images-iso-package.mjs
 
       - name: Report Images digest
-        if: ${{ inputs.build_images }}
+        if: ${{ steps.params.outputs.build_images == 'true' }}
         run: |
           echo "### Omnia Images disc built" >> "$GITHUB_STEP_SUMMARY"
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
           cat data/omnia-images/_dist/omnia-images.iso.json >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload Images disc to R2
-        if: ${{ inputs.build_images }}
+      # The Images disc is multi-gigabyte (the full EB1911 plate set at original
+      # resolution), which EXCEEDS wrangler's 300 MiB `r2 object put` cap — so it
+      # can't use the wrangler path the corpus disc does. Upload it via rclone
+      # against R2's S3 endpoint, which does multipart automatically. Needs the
+      # R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY repo secrets (an R2 API token with
+      # Object Read & Write) in addition to CLOUDFLARE_ACCOUNT_ID.
+      - name: Upload Images disc to R2 (multipart via rclone)
+        if: ${{ steps.params.outputs.build_images == 'true' }}
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           IMAGES_VERSION: ${{ steps.params.outputs.images_version }}
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
         run: |
-          bunx wrangler r2 object put \
-            "pc-previews/packages/omnia-images/${IMAGES_VERSION}.iso" \
-            --file data/omnia-images/_dist/omnia-images.iso \
-            --content-type application/x-iso9660-image --remote
+          sudo apt-get update && sudo apt-get install -y rclone
+          rclone copyto data/omnia-images/_dist/omnia-images.iso \
+            "r2:pc-previews/packages/omnia-images/${IMAGES_VERSION}.iso" \
+            --header-upload "Content-Type: application/x-iso9660-image" \
+            --s3-chunk-size 64M --s3-upload-concurrency 4 --stats-one-line
           echo "Verifying live URL…"
           curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/omnia-images/${IMAGES_VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
 
       - name: Publish channel pointer (omnia-images/latest.json)
-        if: ${{ inputs.build_images }}
+        if: ${{ steps.params.outputs.build_images == 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

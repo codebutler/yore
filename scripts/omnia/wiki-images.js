@@ -1,14 +1,18 @@
-// Pure helper: pull [[File:…]] / [[Image:…]] invocations out of EB1911
-// wikitext and turn them into <figure>/<img> markup keyed by a stable,
-// filesystem-safe name. Shared by the encyclopedia ingest (which embeds the
-// figures in article HTML and records the referenced files) and bun-tested in
-// isolation. No imports — must stay importable headless.
+// Pull [[File:…]] / [[Image:…]] plates out of EB1911 wikitext and turn them
+// into <figure>/<img> markup keyed by a stable, filesystem-safe name. Shared by
+// the encyclopedia ingest (which embeds the figures in article HTML and records
+// the referenced files) and bun-tested in isolation.
 //
-// EB1911 article wikitext (after ProofreadPage transclusion) carries the
-// original plate references, e.g.
-//   [[File:EB1911 Heart - human heart.jpg|thumb|right|300px|Fig. 1.—The human heart.]]
-// The base ingest dropped these (images weren't packaged); issue #291 keeps
-// them so the optional "Omnia Images" disc can supply the scans.
+// Parsing is done with a proper tokenizer (wikitext-tokenizer.js), NOT regex:
+// EB1911 plates are frequently nested inside {{center|…}} / other templates,
+// {| … |} tables, and <gallery> blocks. The old regex ingest stripped those
+// whole regions *before* looking for images, silently dropping ~10% of plates
+// (measured against live Wikisource). extractFigures now walks the token tree
+// and LIFTS every figure — however deeply nested — out to the top level, so the
+// downstream template/table strips can no longer delete it. Everything that is
+// NOT an image is passed through byte-for-byte, so prose rendering is unchanged.
+
+import { tokenize } from "./wikitext-tokenizer.js";
 
 // MediaWiki image option keywords (everything that is NOT the caption). The
 // caption is the last pipe-segment that matches none of these.
@@ -72,117 +76,196 @@ function escapeHtml(t) {
     .replace(/"/g, "&quot;");
 }
 
-// Reduce caption wikitext to plain text: links → their label, drop bold/italic
-// markers, and strip any residual markup characters.
+// Templates that contribute NOTHING to a caption (soft hyphen, spacers). Every
+// other template in a caption ({{sc|Fig.}}, {{small-caps|x}}, {{asc|B.C.}},
+// {{Fs|92%|caption}}) renders as its LAST argument — the visible text.
+const DROP_TEMPLATES = /^(shy|--|spaces?|nbsp|clear|break|-)$/i;
+
+// Reduce caption wikitext to plain display text via the tokenizer (no regex
+// parsing): wikilinks → their label, formatting templates → their text, bold/
+// italic markers dropped. Used for both [[File:]] captions and template cap=.
+function renderCaptionNodes(nodes) {
+  let s = "";
+  for (const n of nodes) {
+    if (n.type === "text" || n.type === "nowiki") {
+      s += n.value;
+    } else if (n.type === "link") {
+      if (isFileTarget(n.target)) continue; // a nested image in a caption: skip
+      s += n.args.length ? n.args[n.args.length - 1] : n.target;
+    } else if (n.type === "template") {
+      const name = n.name.toLowerCase();
+      if (DROP_TEMPLATES.test(name)) continue;
+      // The visible text of a formatting template is its last argument.
+      if (n.args.length) s += renderCaptionNodes(tokenize(n.args[n.args.length - 1]));
+    }
+    // table / gallery / comment / ref contribute nothing to a caption
+  }
+  return s;
+}
+
 function captionText(raw) {
-  let s = raw;
-  s = s.replace(/\[\[[^\]|]*\|([^\]]+)\]\]/g, "$1");
-  s = s.replace(/\[\[([^\]]+)\]\]/g, "$1");
-  s = s.replace(/'''([^']+)'''/g, "$1");
-  s = s.replace(/''([^']+)''/g, "$1");
-  s = s.replace(/<\/?[a-z][^>]*>/gi, "");
-  s = s.replace(/[{}[\]]/g, "");
-  return s.replace(/\s+/g, " ").trim();
+  return renderCaptionNodes(tokenize(raw))
+    .replace(/'''?/g, "")
+    .replace(/<\/?[a-z][^>]*>/gi, "")
+    .replace(/[{}[\]]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-// Split inner wikitext on top-level "|" only — respecting nested [[…]] and
-// {{…}} so a caption that itself contains a wikilink isn't shredded.
-function splitTopLevel(inner) {
-  const parts = [];
-  let depthB = 0;
-  let depthC = 0;
-  let cur = "";
-  for (let i = 0; i < inner.length; i++) {
-    const c = inner[i];
-    const n = inner[i + 1];
-    if (c === "[" && n === "[") {
-      depthB++;
-      cur += "[[";
-      i++;
-    } else if (c === "]" && n === "]") {
-      depthB--;
-      cur += "]]";
-      i++;
-    } else if (c === "{" && n === "{") {
-      depthC++;
-      cur += "{{";
-      i++;
-    } else if (c === "}" && n === "}") {
-      depthC--;
-      cur += "}}";
-      i++;
-    } else if (c === "|" && depthB === 0 && depthC === 0) {
-      parts.push(cur);
-      cur = "";
-    } else {
-      cur += c;
-    }
-  }
-  parts.push(cur);
-  return parts;
+function isFileTarget(target) {
+  return /^\s*(file|image)\s*:/i.test(target);
 }
 
-// Find the end index (exclusive) of a "[[" starting at `start`, honoring
-// nested "[[ ]]". Returns -1 if unbalanced.
-function matchBrackets(s, start) {
-  let depth = 0;
-  for (let i = start; i < s.length; i++) {
-    if (s[i] === "[" && s[i + 1] === "[") {
-      depth++;
-      i++;
-    } else if (s[i] === "]" && s[i + 1] === "]") {
-      depth--;
-      i++;
-      if (depth === 0) return i + 1;
+// A template parameter whose value is a filename references a plate — e.g.
+// {{Img float|file=…}}, {{multiple image|image1=…|image2=…}}. Key on the
+// parameter NAME (so a link=/alt= value is never mistaken for the image) plus
+// an image file extension on the value.
+const IMAGE_PARAM = /^(file|image|img|photo|picture)\d*$/i;
+const IMG_EXT = /\.(jpe?g|png|gif|svg|tiff?|webp|bmp)$/i;
+
+// Parse a template's already-top-level-split args into an ordered Map of named
+// parameters (key=value; the first "=" separates, so values may contain "=").
+// Positional args (no "=") are skipped — image templates name their file param.
+function parseParams(args) {
+  const params = new Map();
+  for (const arg of args) {
+    const eq = arg.indexOf("=");
+    if (eq === -1) continue;
+    const key = arg.slice(0, eq).trim().toLowerCase();
+    if (key && !params.has(key)) params.set(key, arg.slice(eq + 1));
+  }
+  return params;
+}
+
+// Caption for an image param: prefer a same-indexed cap/caption (image1 →
+// caption1), then a bare cap/caption/alt/title.
+function captionForImageKey(params, key) {
+  const idx = key.match(/\d+$/)?.[0] ?? "";
+  for (const base of ["caption", "cap", "alt", "title"]) {
+    if (idx && params.has(base + idx)) return params.get(base + idx);
+  }
+  for (const base of ["cap", "caption", "alt", "title"]) {
+    if (params.has(base)) return params.get(base);
+  }
+  return "";
+}
+
+// Build <figure> markup for a canonical file + caption, and record the ref.
+function figureMarkup(canonical, caption, collect) {
+  if (!canonical) return "";
+  const name = safeName(canonical);
+  if (collect) collect({ file: canonical, name });
+  const alt = caption ? ` alt="${escapeHtml(caption)}"` : "";
+  const cap = caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : "";
+  return `<figure class="omnia-fig"><img data-omnia-img="${escapeHtml(name)}"${alt}>${cap}</figure>`;
+}
+
+// A [[File:…]] link node → figure markup. Caption = last non-option arg.
+function figureFromLink(node, collect) {
+  const canonical = canonicalFile(node.target);
+  let caption = "";
+  for (let k = node.args.length - 1; k >= 0; k--) {
+    if (!isOption(node.args[k])) {
+      caption = captionText(node.args[k]);
+      break;
     }
   }
-  return -1;
+  return figureMarkup(canonical, caption, collect);
+}
+
+// A <gallery> entry → figure markup.
+function figureFromGallery(entry, collect) {
+  return figureMarkup(canonicalFile(entry.file), captionText(entry.caption), collect);
+}
+
+// Emit figure markup for every plate reachable from a template — both its
+// image PARAMETERS ({{Img float|file=…}}, {{multiple image|image1=…}}) and any
+// [[File:…]] / nested template / gallery in its body. Recurses through nesting.
+function templateFigures(node, collect) {
+  let out = "";
+  const params = parseParams(node.args);
+  for (const [key, value] of params) {
+    const v = value.trim();
+    if (IMAGE_PARAM.test(key) && IMG_EXT.test(v)) {
+      out += figureMarkup(canonicalFile(v), captionText(captionForImageKey(params, key)), collect);
+    }
+  }
+  // Positional (unnamed) filename argument, e.g. {{raw image|EB1911 …Fig. 6.jpg}}.
+  // Guard on an image extension and no wiki markup so a real caption/param is
+  // never mistaken for a file. A [[File:…]] positional is handled by the
+  // node-tree recursion below instead (it contains "[[").
+  for (const arg of node.args) {
+    if (arg.includes("=")) continue;
+    const v = arg.trim();
+    if (IMG_EXT.test(v) && !v.includes("[[") && !v.includes("{{") && !v.includes("\n")) {
+      out += figureMarkup(canonicalFile(v), "", collect);
+    }
+  }
+  out += figuresFromNodes(tokenize(node.raw), collect);
+  return out;
+}
+
+// Emit figure markup for every plate found in a node list, recursing into
+// templates (param + body), tables, and galleries. Drops all non-image content
+// — the container is chrome we discard once its figures are lifted out. Returns
+// "" when nothing is found, so a caller can keep the container for downstream.
+function figuresFromNodes(nodes, collect) {
+  let out = "";
+  for (const n of nodes) {
+    if (n.type === "link") {
+      if (isFileTarget(n.target)) out += figureFromLink(n, collect);
+    } else if (n.type === "template") {
+      out += templateFigures(n, collect);
+    } else if (n.type === "table") {
+      out += figuresFromNodes(tokenize(n.raw), collect);
+    } else if (n.type === "gallery") {
+      for (const e of n.entries) out += figureFromGallery(e, collect);
+    }
+  }
+  return out;
 }
 
 /**
- * Replace every [[File:…]] / [[Image:…]] in `wikitext` with figure markup and
- * collect the referenced files.
+ * Replace every plate reference — bare, or nested in a template / table /
+ * gallery — with figure markup lifted to the top level, and collect the
+ * referenced files. Non-image content passes through unchanged.
  * @param {string} wikitext
  * @param {(ref: {file: string, name: string}) => void} [collect]
  * @returns {string}
  */
 export function extractFigures(wikitext, collect) {
   let out = "";
-  let i = 0;
-  while (i < wikitext.length) {
-    if (wikitext[i] === "[" && wikitext[i + 1] === "[") {
-      const head = wikitext.slice(i + 2, i + 8).toLowerCase();
-      if (head.startsWith("file:") || head.startsWith("image:")) {
-        const end = matchBrackets(wikitext, i);
-        if (end !== -1) {
-          const inner = wikitext.slice(i + 2, end - 2);
-          out += figureFor(inner, collect);
-          i = end;
-          continue;
-        }
+  for (const n of tokenize(wikitext)) {
+    switch (n.type) {
+      case "text":
+      case "nowiki":
+        out += n.value;
+        break;
+      case "comment":
+      case "ref":
+        break; // dropped (the downstream pipeline drops these too)
+      case "gallery":
+        for (const e of n.entries) out += figureFromGallery(e, collect);
+        break;
+      case "link":
+        // File/Image → figure; any other wikilink is preserved verbatim so the
+        // downstream xref regex still turns it into an <a data-xref>.
+        out += isFileTarget(n.target) ? figureFromLink(n, collect) : `[[${n.raw}]]`;
+        break;
+      case "template": {
+        // Lift any plate(s) inside the template out — image params AND nested
+        // File links; if it holds none, keep the template verbatim for the
+        // downstream template stripper.
+        const figs = templateFigures(n, collect);
+        out += figs || `{{${n.raw}}}`;
+        break;
+      }
+      case "table": {
+        const figs = figuresFromNodes(tokenize(n.raw), collect);
+        out += figs || `{|${n.raw}|}`;
+        break;
       }
     }
-    out += wikitext[i];
-    i++;
   }
   return out;
-}
-
-function figureFor(inner, collect) {
-  const parts = splitTopLevel(inner);
-  const canonical = canonicalFile(parts[0]);
-  if (!canonical) return "";
-  const name = safeName(canonical);
-  // Caption = last non-option segment (after the filename).
-  let caption = "";
-  for (let k = parts.length - 1; k >= 1; k--) {
-    if (!isOption(parts[k])) {
-      caption = captionText(parts[k]);
-      break;
-    }
-  }
-  if (collect) collect({ file: canonical, name });
-  const alt = caption ? ` alt="${escapeHtml(caption)}"` : "";
-  const cap = caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : "";
-  return `<figure class="omnia-fig"><img data-omnia-img="${escapeHtml(name)}"${alt}>${cap}</figure>`;
 }

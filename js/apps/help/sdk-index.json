@@ -1987,6 +1987,12 @@
           "title": "services",
           "blurb": "host services on the virtual LAN (js/vnet).",
           "exports": ["registerService", "attachAll", "detachAll", "connSurface", "listServices"]
+        },
+        {
+          "path": "js/vnet/tap-pool.js",
+          "title": "tap-pool",
+          "blurb": "persistent tap-slot plumbing for the vnet bridge (js/vnet).",
+          "exports": ["makeSlot"]
         }
       ]
     },

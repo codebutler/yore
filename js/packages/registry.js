@@ -141,6 +141,41 @@ const PACKAGES = {
     version: 1,
     volumeName: "Atlas Data 2006",
   },
+  // Detailed terrain overlay for the Atlas app — worldwide Natural Earth 1:10m
+  // land / water / rivers as a streaming PMTiles archive (built by
+  // scripts/atlas/build-terrain-disc.mjs, published by the atlas-terrain-disc
+  // workflow). Unlike the mutually-exclusive road editions this is an ORTHOGONAL
+  // overlay: once installed it sharpens the coastline/lakes/rivers of whatever
+  // edition is active (base or vintage). Channel package — bytes/sha256 zeroed
+  // until the first publish (same "not yet published" state as the vintage discs).
+  "atlas-terrain": {
+    pkgId: "atlas-terrain",
+    title: "Atlas Detailed Terrain",
+    isoName: "atlas-terrain.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-terrain/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Terrain",
+  },
+  // US Hydrography overlay for the Atlas app — ultra-detailed "zoom to the creek"
+  // water from USGS NHD (every stream + waterbody), a streaming PMTiles archive
+  // (built per-state by scripts/atlas/build-nhd-edition.mjs, published by the
+  // atlas-hydro-disc workflow). A SECOND orthogonal overlay that composes on top
+  // of atlas-terrain (terrain draws the coastline/land; NHD the fine water).
+  // Channel package — bytes/sha256 zeroed until the first publish.
+  "atlas-hydro": {
+    pkgId: "atlas-hydro",
+    title: "Atlas US Hydrography",
+    isoName: "atlas-hydro.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-hydro/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Hydro",
+  },
   // Optional companion to "omnia": the EB1911 plate scans (#291). Image-heavy,
   // so it's a separate disc the user opts into (the Omnia manifest lists it as
   // an optional component); the base reference disc stays lean without it.

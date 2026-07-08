@@ -25,15 +25,50 @@ import { openTiledSource } from "./tiled-source.js";
 
 export { CancelError };
 
-// The selectable editions, in menu order. `id` is the package id; the disc
-// mounts at /Discs/<volumeName> but loadFromDisc only needs the mount path
-// ensureDisc returns, so the volume name isn't duplicated here.
-export const EDITIONS = [
-  { id: "atlas-data", label: "Detailed", sub: "Natural Earth" },
-  { id: "atlas-2006", label: "2006 Edition", sub: "TIGER/Line" },
-  { id: "atlas-2000", label: "2000 Edition", sub: "TIGER/Line" },
-  { id: "atlas-1992", label: "1992 Edition", sub: "TIGER/Line" },
+// ---- layer-source catalog ---------------------------------------------------
+// ONE declarative catalog of every map data source, in menu order. This is the
+// extension point for future datasets (another country's roads, another
+// region's hydrography): add a row here + a package in js/packages/registry.js
+// + a build script — no renderer or menu changes.
+//
+// Two kinds of row:
+//   • group:"roads" — the road+city network source. Mutually exclusive (a radio
+//     group): each supplies a complete network for its region, and drawing two
+//     at once would double-stroke the same roads. Land/water is NOT part of
+//     this choice — it's always the shared base/world/overlay layers. The
+//     `builtin:true` row is the vendored us.json highways (no disc).
+//   • overlay:true — composable, independently toggleable streamed layers. Each
+//     declares the layer types it `provides` (land / water / rivers); catalog
+//     order is coarse→fine, and per layer type the renderer lets the finest
+//     loaded provider win (see draw() in index.js). `region` is descriptive
+//     metadata (labels/menu), not a filter — geometry bounds itself.
+export const LAYER_SOURCES = [
+  { id: "base", group: "roads", label: "Built-in highways", sub: "Natural Earth", builtin: true },
+  { id: "atlas-data", group: "roads", label: "Detailed", sub: "Natural Earth" },
+  { id: "atlas-2006", group: "roads", label: "2006 Edition", sub: "TIGER/Line" },
+  { id: "atlas-2000", group: "roads", label: "2000 Edition", sub: "TIGER/Line" },
+  { id: "atlas-1992", group: "roads", label: "1992 Edition", sub: "TIGER/Line" },
+  {
+    id: "atlas-terrain",
+    overlay: true,
+    label: "Detailed terrain",
+    sub: "Natural Earth",
+    region: "Worldwide",
+    provides: ["land", "water", "rivers"],
+  },
+  {
+    id: "atlas-hydro",
+    overlay: true,
+    label: "US hydrography",
+    sub: "USGS NHD",
+    region: "United States",
+    provides: ["water", "rivers"],
+  },
 ];
+export const ROAD_SOURCES = LAYER_SOURCES.filter((s) => s.group === "roads");
+export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s) => s.overlay);
+// Disc-backed road editions (everything in the roads group except the builtin).
+export const EDITIONS = ROAD_SOURCES.filter((s) => !s.builtin);
 
 // Which edition is active, remembered across launches (restored only if the disc
 // is still installed). "base" = the vendored map.
@@ -127,7 +162,11 @@ async function loadTiledDisc(base, meta, editionId) {
 }
 
 // The vendored base map. Immutable once loaded, so caching the fetch is safe.
+// world.json is the simple global boundaries layer (land/borders/lakes/rivers,
+// whole planet, ~255KB); us.json is the US states/roads/cities detail. Both are
+// bundled, always loaded, and merged into one dataset the renderer draws.
 let basePromise = null;
+let worldPromise = null;
 export async function loadBase() {
   if (!basePromise) {
     basePromise = fetch(new URL("./us.json", import.meta.url))
@@ -137,26 +176,105 @@ export async function loadBase() {
         throw err;
       });
   }
-  const b = await basePromise;
-  return { ...b, detailed: false, source: "base", edition: "base" };
+  if (!worldPromise) {
+    // The global backdrop is nice-to-have — if it fails to load the US base map
+    // still renders, so swallow the error rather than failing the whole app.
+    worldPromise = fetch(new URL("./world.json", import.meta.url))
+      .then((r) => r.json())
+      .catch(() => null);
+  }
+  const [b, world] = await Promise.all([basePromise, worldPromise]);
+  return { ...b, world, detailed: false, source: "base", edition: "base" };
+}
+
+// ---- streamed overlays (optional disc addons) -------------------------------
+// Generic machinery for every OVERLAY_SOURCES row: composable layers streamed
+// from a disc and attached to whatever road edition is active, drawn in place
+// of the simple world.json backdrop where their tiles have loaded. A disc's
+// meta.tiles names its PMTiles; the decoder yields whichever layer buckets
+// (land/water/rivers) the archive carries, matching the row's `provides`.
+// Attached overlays live on ds.overlays: [{ id, provides, src }] in catalog
+// (coarse→fine) order. All state is keyed by catalog id — nothing per-overlay
+// is hardcoded, so a new overlay is only a catalog row.
+const overlayKey = (id) => `cb.atlas.overlay.${id}`;
+const overlayOf = (id) => OVERLAY_SOURCES.find((o) => o.id === id);
+
+export function overlayEnabled(id) {
+  try {
+    return localStorage.getItem(overlayKey(id)) === "1";
+  } catch {
+    return false;
+  }
+}
+function setOverlayEnabled(id, on) {
+  try {
+    localStorage.setItem(overlayKey(id), on ? "1" : "0");
+  } catch {
+    /* private mode / no storage — non-fatal */
+  }
+}
+export const overlayInstalled = (id) => editionInstalled(id);
+
+// Open an overlay's disc as a streaming TiledSource (instant when already
+// installed; ensureDisc runs the Setup wizard otherwise).
+async function openOverlaySource(id) {
+  const base = await ensureDisc(id);
+  const meta = await readShard(base, "/meta.json");
+  const blob = await readBlob(`${base}${meta.tiles || "/terrain.pmtiles"}`);
+  return openTiledSource(blob);
+}
+
+// Attach every enabled+installed overlay to a dataset — silent no-op for ones
+// that aren't (never triggers an install/wizard).
+async function attachOverlays(ds) {
+  ds.overlays = [];
+  for (const o of OVERLAY_SOURCES) {
+    if (!overlayEnabled(o.id)) continue;
+    if (!(await overlayInstalled(o.id))) continue;
+    try {
+      ds.overlays.push({ id: o.id, provides: o.provides, src: await openOverlaySource(o.id) });
+    } catch (err) {
+      console.warn(`atlas: ${o.id} overlay failed to load`, err);
+    }
+  }
+  return ds;
+}
+
+/**
+ * User-driven install+enable of an overlay (Setup wizard if needed) → the
+ * { id, provides, src } record for the caller to splice into the live
+ * dataset's overlays (catalog order). Rejects with CancelError on cancel.
+ */
+export async function installOverlay(id) {
+  const o = overlayOf(id);
+  const src = await openOverlaySource(id);
+  setOverlayEnabled(id, true);
+  return { id, provides: o.provides, src };
+}
+export function disableOverlay(id) {
+  setOverlayEnabled(id, false);
 }
 
 /**
  * Load the dataset for the active edition on launch, WITHOUT triggering any
  * install: the remembered edition if its disc is still installed (instant,
  * offline mount), else the base map. A corrupt/unreadable disc also falls back.
+ * The terrain overlay is attached if the user previously enabled it.
  */
 export async function loadActive() {
   const id = getActiveEditionId();
+  let ds;
   if (id !== "base" && (await editionInstalled(id))) {
     try {
       const base = await ensureDisc(id); // already installed → instant mount
-      return await loadFromDisc(base, id);
+      ds = await loadFromDisc(base, id);
     } catch {
-      return loadBase();
+      ds = await loadBase();
     }
+  } else {
+    ds = await loadBase();
   }
-  return loadBase();
+  return attachOverlays(ds);
 }
 
 /**
@@ -167,10 +285,10 @@ export async function loadActive() {
 export async function loadEdition(id) {
   if (id === "base") {
     setActiveEditionId("base");
-    return loadBase();
+    return attachOverlays(await loadBase());
   }
   const base = await ensureDisc(id);
   const ds = await loadFromDisc(base, id);
   setActiveEditionId(id); // only persisted once the install/mount succeeded
-  return ds;
+  return attachOverlays(ds);
 }

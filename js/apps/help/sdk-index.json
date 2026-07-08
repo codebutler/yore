@@ -716,6 +716,19 @@
           "exports": ["appEntry", "wpEntry", "saverEntry"]
         },
         {
+          "path": "js/vfs/host-mount.js",
+          "title": "host-mount",
+          "blurb": "Host-folder mounting service — \"mounts\" a folder from the real host computer into the VFS via the File System Access …",
+          "exports": [
+            "supportsHostMounts",
+            "mountHostFolder",
+            "remountRemembered",
+            "ejectHostMount",
+            "isHostMount",
+            "isHostEntryId"
+          ]
+        },
+        {
           "path": "js/vfs/index.js",
           "title": "index",
           "blurb": "VFS facade + mount table.",
@@ -781,6 +794,18 @@
           "title": "iso9660",
           "blurb": "ISO 9660 image parser — pure, browser-free leaf module (bun-tested).",
           "exports": ["parseIso"]
+        },
+        {
+          "path": "js/vfs/mime.js",
+          "title": "mime",
+          "blurb": "Extension → MIME lookup shared by the read-only/host volume backends (iso-fs, host-fs), whose entries have no stored …",
+          "exports": ["mimeForName", "iconForMime"]
+        },
+        {
+          "path": "js/vfs/mounters.js",
+          "title": "mounters",
+          "blurb": "Mounter catalog — the registry of MOUNTABLE VOLUME TYPES, so generic surfaces (the terminal's `mount`/`umount`, the i…",
+          "exports": ["listMounters", "mountByType", "mountEntry", "ejectVolume"]
         },
         {
           "path": "js/vfs/static-fs.js",
@@ -2307,6 +2332,12 @@
       "id": "js/vfs/backends",
       "label": "js/vfs/backends",
       "modules": [
+        {
+          "path": "js/vfs/backends/host-fs.js",
+          "title": "host-fs",
+          "blurb": "hostFS — read/write VFS backend serving a host-computer folder through a File System Access API directory handle (Chr…",
+          "exports": ["createHostFs"]
+        },
         {
           "path": "js/vfs/backends/iso-fs.js",
           "title": "iso-fs",

@@ -221,6 +221,15 @@
   display: none;
 }
 
+/* Disc installed but this specific plate isn't on it (Commons 404 / drift):
+   an explicit note so the figure doesn't read as a silent blank. */
+.omnia-fig-note {
+  margin-top: 4px;
+  font-size: 12px;
+  font-style: italic;
+  color: rgb(var(--c-fg) / 0.5);
+}
+
 .omnia-fig-cta {
   display: flex;
   align-items: center;

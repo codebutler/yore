@@ -10,10 +10,13 @@ import {
   renameById as vfsRenameById,
   mkAlias as vfsMkAlias,
   list as vfsList,
+  remove as vfsRemove,
   isWritablePath,
   isUserReadOnly,
   isEjectable,
 } from "./vfs/index.js";
+import { isHostEntryId } from "./vfs/host-mount.js";
+import { confirmDialog } from "./dialog.js";
 import { showProperties } from "./properties-window.js";
 import { creatableFiles } from "./app-registry.js";
 import { candidateAppsFor, openEntryWith } from "./file-opener.js";
@@ -76,7 +79,9 @@ async function uniqueName(parent, base) {
 // always somewhere the user can find it.
 async function makeAlias(entry) {
   const parent = dirname(entry.path);
-  const targetDir = isWritablePath(parent) ? parent : "/Home/Desktop";
+  // Host mounts are writable but alias RECORDS can't live on a real
+  // host filesystem — an alias to a host file lands on the desktop.
+  const targetDir = isWritablePath(parent) && !isHostEntryId(entry.id) ? parent : "/Home/Desktop";
   const baseName = (entry.label || entry.name || "Item") + " alias";
   const name = await uniqueName(targetDir, baseName);
   try {
@@ -152,7 +157,12 @@ function pinTargetFor(entry) {
  * @param {{ onOpen?: any, root?: any }} [opts]
  */
 export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
-  const writable = isWritableEntry(entry);
+  // Host-mount entries are plain host files/folders — writable whatever
+  // their `type`, except the volume root itself (an ejectable mount
+  // point is never renamed/trashed; Eject is its verb).
+  const isHost = isHostEntryId(entry.id);
+  const isVolumeRoot = isEjectable(entry.path);
+  const writable = isHost ? !isVolumeRoot : isWritableEntry(entry) && !isVolumeRoot;
   const inTrash = isInTrash(entry.path);
   // Items in the trash get Restore instead of Move to Trash.
   // Aliases / manifest shortcuts have nothing to alias themselves to —
@@ -225,15 +235,16 @@ export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
         }
       : null;
 
-  // "Eject" — mounted removable volumes (ISO images) only. The volume
-  // root folder is the ejectable thing; entries inside it are not.
-  const ejectItem = isEjectable(entry.path)
+  // "Eject" — mounted removable volumes. The volume root folder is the
+  // ejectable thing; entries inside it are not. The mounter catalog
+  // routes to whichever mount service owns the volume.
+  const ejectItem = isVolumeRoot
     ? {
         label: "Eject",
         icon: "px-eject",
         action: async () => {
-          const { ejectIso } = await import("./vfs/iso-mount.js");
-          ejectIso(entry.path);
+          const { ejectVolume } = await import("./vfs/mounters.js");
+          await ejectVolume(entry.path);
         },
       }
     : null;
@@ -245,12 +256,39 @@ export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
     ...(openWithItem ? [openWithItem] : []),
     { label: "Quick Look", action: () => openQuickLook(entry) },
     { separator: true },
-    { label: "Rename", action: () => renameEntry(entry, root), disabled: !writable || inTrash },
+    {
+      label: "Rename",
+      action: () => renameEntry(entry, root),
+      // Host folders can't be renamed — the File System Access API has
+      // no directory move(); files rename fine.
+      disabled: !writable || inTrash || (isHost && entry.type === "folder"),
+    },
     { label: "Make Alias", action: () => makeAlias(entry), disabled: !canMakeAlias },
     ...(pinItem ? [pinItem] : []),
     inTrash
       ? { label: "Restore", action: () => vfsRestoreFromTrash(entry.path) }
-      : { label: "Move to Trash", action: () => vfsMoveToTrash(entry.path), disabled: !writable },
+      : isHost
+        ? {
+            // Trash is a move into /Home/Trash — it can't cross the
+            // mount boundary. Host entries get a real delete instead,
+            // gated on a confirm since there's no undo.
+            label: "Delete",
+            action: async () => {
+              const name = entry.label || entry.name || "this item";
+              const ok = await confirmDialog(
+                `Delete “${name}” from the host folder? This deletes the real file and can’t be undone.`,
+                { title: "Delete", okLabel: "Delete" },
+              );
+              if (!ok) return;
+              try {
+                await vfsRemove(entry.path);
+              } catch (err) {
+                console.error("[icon-menu] host delete failed:", err);
+              }
+            },
+            disabled: !writable,
+          }
+        : { label: "Move to Trash", action: () => vfsMoveToTrash(entry.path), disabled: !writable },
     { separator: true },
     ...(canShowVersions
       ? [{ label: "Version History", action: () => openVersionHistory(entry) }]
@@ -269,6 +307,24 @@ export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
  */
 export function openFolderMenu(x, y, folderPath, { onRefresh } = {}) {
   const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
+  // Computer root only: mount a folder from the real host machine as a
+  // removable volume (File System Access API — Chromium-only, so the
+  // item hides where the picker doesn't exist).
+  const mountHostItem =
+    folderPath === "/" && typeof window !== "undefined" && "showDirectoryPicker" in window
+      ? {
+          label: "Mount Host Folder…",
+          icon: "px-monitor",
+          action: async () => {
+            const { mountHostFolder } = await import("./vfs/host-mount.js");
+            try {
+              await mountHostFolder();
+            } catch (err) {
+              console.error("[icon-menu] host mount failed:", err);
+            }
+          },
+        }
+      : null;
   const items = [
     {
       label: "New",
@@ -277,6 +333,7 @@ export function openFolderMenu(x, y, folderPath, { onRefresh } = {}) {
       // installed app's `creates:` without a menu rebuild here.
       items: () => newItemsFor(folderPath),
     },
+    ...(mountHostItem ? [{ separator: true }, mountHostItem] : []),
     { separator: true },
     { label: "Refresh", action: () => onRefresh?.() },
   ];

@@ -550,3 +550,9 @@ similar voices (Junior 227Hz vs Kathy 225Hz, envelope corr 0.94):
   differ more than ours, the consumer of those tables is the remaining suspect.
 Harness gained: READW (read-watch), WATCH (write-watch addr override), PITCHLOG,
 TTVW, VOICE/WAV envs; wr8 now feeds the write-watch (BlockMove visibility).
+
+**Ground-truth verified (2026-07-08):** Eric compared against a real Mac —
+Junior and Kathy sound very similar on real hardware too. The harness's
+rendering is authentic; the audit's "remaining suspect" (unread contour tables)
+is a non-issue for fidelity. Voice differentiation: CLOSED, all 19 voices
+correct.

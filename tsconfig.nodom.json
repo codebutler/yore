@@ -63,6 +63,7 @@
     "js/apps/omnia/store.ts",
     "js/apps/help/store.ts",
     "js/apps/weave/index.ts",
-    "js/apps/weave/view.ts"
+    "js/apps/weave/view.ts",
+    "js/apps/weave/store.ts"
   ]
 }

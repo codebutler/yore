@@ -543,6 +543,10 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .cls("omnia-list")
     .flexCol()
     .minH(0)
+    // DELIBERATE divergence from the classic: clip the column so the A–Z
+    // strip doesn't bleed over the Home splash when the middle column
+    // collapses to 0 width (a long-standing classic-app glitch).
+    .clip()
     // Bound (not static inline) so the classic `.is-home .omnia-list
     // { border-right: none }` collapse still applies on Home.
     .bindStyle(

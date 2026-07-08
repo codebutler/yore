@@ -488,3 +488,11 @@ trailing silence. RMS 17.9 (8-bit), samples span 36..219.
 **Path A is proven end-to-end.** Remaining engineering (not RE): try other
 voices/sentences, factor the pump into a reusable `speak(text, voice) -> PCM`
 API, port to wasm, wire into Butler.
+
+### Multi-voice proven
+`VOICE=<ttvd.bin> WAV=<out.wav> PUMP2=1 ./harness say "<text>"` — Trinoids,
+Cellos, and Fred each rendered "That looks like a peaceful planet." (2.7s,
+59,584 samples) through the same pump; outputs differ per voice (md5-distinct),
+same duration (same text/rate). The ttvd voice parameters are applied by the
+real Set-Voice path. The harness is now a working
+`speak(text, voice) → WAV` tool for all 27 voices.

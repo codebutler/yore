@@ -587,8 +587,10 @@ int main(int argc,char**argv){
         }
         if(!found) printf("  (no vtable found — Open did not create a channel/backend)\n");
     } else if(argc>1 && !strcmp(argv[1],"say")){
-        /* load Zarvox ttvd into a handle for the Resource Manager to serve */
-        FILE*vf=fopen("res/zarvox_ttvd_8.bin","rb");
+        /* load a voice ttvd into a handle for the Resource Manager to serve.
+         * VOICE env = path to a ttvd bin (default Zarvox). */
+        const char*vpath=getenv("VOICE")?getenv("VOICE"):"res/zarvox_ttvd_8.bin";
+        FILE*vf=fopen(vpath,"rb");
         if(vf){ fseek(vf,0,SEEK_END); long vn=ftell(vf); fseek(vf,0,SEEK_SET);
             g_voiceTtvd=new_handle((u32)vn); u32 vd=H[find_h(g_voiceTtvd)].data;
             for(long i=0;i<vn;i++) wr8(vd+i,(u32)fgetc(vf)); fclose(vf);
@@ -766,7 +768,9 @@ int main(int argc,char**argv){
             printf("  PUMP2 done: rounds=%d pcm=%u crashed=%d | phase=%u $569a=%u $56a2=%u wordIdx=%u/%u\n",
                    round,g_pcmLen,g_crashed,rd16(wa+0x5c36),rd16(wa+0x569a),rd16(wa+0x56a2),
                    rd16(wa+0x5e48),rd16(wa+0x5e4a));
-            if(g_pcmLen>0){ g_pcmBPS=1; write_wav("zarvox_pump2.wav"); printf("  -> zarvox_pump2.wav\n"); }
+            if(g_pcmLen>0){ g_pcmBPS=1;
+                const char*wp=getenv("WAV")?getenv("WAV"):"zarvox_pump2.wav";
+                write_wav(wp); printf("  -> %s\n",wp); }
         } else {
             printf("\n=== task records (chan+0x102 array) after Speak ===\n");
             for(int i=0;i<8;i++){ u32 tr=chan+0x102+i*0x24; printf("  task[%d]@%06x: qType=%04x tmAddr=%06x tmCount=%d\n",

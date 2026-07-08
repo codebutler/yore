@@ -1192,6 +1192,7 @@ export interface SplitViewOpts {
 }
 export class SplitView extends Box {
   private readonly paneA: Widget;
+  private readonly paneB: Widget;
   private readonly divider: Box;
   private readonly mode: "px" | "ratio";
   private readonly sizeOpts: SplitViewOpts;
@@ -1199,6 +1200,7 @@ export class SplitView extends Box {
   constructor(a: Widget, b: Widget, opts: SplitViewOpts = {}) {
     super();
     this.paneA = a;
+    this.paneB = b;
     this.mode = opts.mode ?? "px";
     this.sizeOpts = opts;
     this.flexRow().items("stretch");
@@ -1265,20 +1267,21 @@ export class SplitView extends Box {
     return this;
   }
   /** Collapse pane B (a toggleable preview). In ratio mode, showing re-applies
-   *  the stored fraction and hiding clears it so pane A retakes the row. */
+   *  the stored fraction and hiding clears it so pane A retakes the row.
+   *  Visibility goes through paneB.bindVisible so an inline base display
+   *  (e.g. flexCol's `flex`) is restored on show, not dropped to the tag
+   *  default. */
   bindShowB(src: ReadSignal<boolean>): this {
-    const b = this.el.children.length ? (this.el.lastElementChild as HTMLElement) : null;
+    this.paneB.bindVisible(src);
     this.divider.bindVisible(src);
-    this.disposers.push(
-      effect(() => {
-        const on = src.get();
-        if (b) b.style.display = on ? "" : "none";
-        if (this.mode === "ratio") {
-          if (on) this.applyRatio(this.storedRatio());
+    if (this.mode === "ratio") {
+      this.disposers.push(
+        effect(() => {
+          if (src.get()) this.applyRatio(this.storedRatio());
           else this.clearRatio();
-        }
-      }),
-    );
+        }),
+      );
+    }
     return this;
   }
 

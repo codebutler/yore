@@ -64,19 +64,13 @@ const PREVIEW_DEBOUNCE_MS = 250;
 const TREE_SHOWN_KEY = "cb.weave.treeShown";
 
 // The classic per-app rules inline styles can't express: two one-off control
-// tweaks, plus the preview pane's flex-column display — SplitView.bindShowB
-// toggles `style.display` directly between "" and "none" (not through the
-// widget's own `.set()`/`_base` bookkeeping bindVisible uses), so clearing
-// back to "" would drop an INLINE `display: flex` entirely and fall back to
-// the tag's default (block). Expressing it as a class means the clear falls
-// back to this CSS rule instead. (The splitters' hit-area/hover/drag styling
-// now lives once in the toolkit's SplitView component.)
+// tweaks. (The splitters' hit-area/hover/drag styling now lives once in the
+// toolkit's SplitView component.)
 const WEAVE_CSS = `
 .weave-dev-view { overflow: auto; }
 .weave-req-post { resize: vertical; }
 .weave-publish-label { font-size: 12px; letter-spacing: 0.02em; }
-.weave-text .cm-editor { height: 100%; }
-.weave-preview-pane { display: flex; flex-direction: column; }`;
+.weave-text .cm-editor { height: 100%; }`;
 
 // Map that fires a "change" event after every set/delete/clear. Backs
 // Weave's preview store so the Store tab + any future observer refresh
@@ -463,7 +457,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   consolePane.bindVisible(computed(() => devView.get() === "console"));
 
   const previewPane = new Box()
-    .cls("weave-preview-pane")
+    .flexCol()
     .flex("1 1 0")
     .minW(0)
     .child(devtabs)

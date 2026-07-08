@@ -4,83 +4,50 @@
 // emulator compiled to wasm (vendor/macintalk/ — our harness, see its
 // SOURCE.md; the synthesizer resources + 19 voice files ride along under
 // vendor/macintalk/res + /voices). Bit-exact output, fully offline once the
-// ~1.3MB of wasm+resources lazy-loads on first selection. Renders 8-bit
-// mono PCM at 22254 Hz (the Mac's classic 22kHz rate).
+// ~1.3MB of wasm+resources lazy-loads on first selection.
+//
+// Synthesis runs in a module Worker (macintalk-worker.js): the emulator
+// spends ~0.5s of compute per second of audio, which would visibly freeze
+// the desktop if run on the main thread. This module is just the async
+// client — post {voice, text}, await Float32 PCM (transferred back).
 
 import { stripMarkup } from "./text.js";
 
-const VENDOR = new URL("../../../../vendor/macintalk/", import.meta.url);
-const SAMPLE_RATE_FALLBACK = 22254;
-
-let modulePromise = /** @type {Promise<any> | null} */ (null);
-let voicesPromise = /** @type {Promise<any> | null} */ (null);
-let currentVoice = ""; // voice id currently applied via mt_use_voice
+let worker = /** @type {Worker | null} */ (null);
+let nextId = 1;
+const pending = /** @type {Map<number, {resolve: Function, reject: Function}>} */ (new Map());
 let opts = /** @type {{ voice?: string }} */ ({});
 
-function loadVoicesJson() {
-  if (!voicesPromise) {
-    voicesPromise = fetch(new URL("voices/voices.json", VENDOR)).then((r) => {
-      if (!r.ok) throw new Error(`voices.json ${r.status}`);
-      return r.json();
-    });
+function getWorker() {
+  if (!worker) {
+    worker = new Worker(new URL("./macintalk-worker.js", import.meta.url), { type: "module" });
+    worker.onmessage = (e) => {
+      const { id, pcm, rate, error } = e.data;
+      const p = pending.get(id);
+      if (!p) return;
+      pending.delete(id);
+      if (error) p.reject(new Error(error));
+      else p.resolve({ pcm: new Float32Array(pcm), sampleRate: rate });
+    };
+    worker.onerror = (e) => {
+      // A dead worker fails everything in flight; drop it so the next
+      // render spawns a fresh one.
+      for (const p of pending.values()) p.reject(new Error(e.message || "worker error"));
+      pending.clear();
+      worker?.terminate();
+      worker = null;
+    };
   }
-  return voicesPromise;
+  return worker;
 }
 
-async function fetchInto(m, url, memfsPath) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url} ${r.status}`);
-  m.FS.writeFile(memfsPath, new Uint8Array(await r.arrayBuffer()));
-}
-
-function loadModule() {
-  if (!modulePromise) {
-    modulePromise = (async () => {
-      const { default: createMacinTalk } =
-        await import("../../../../vendor/macintalk/macintalk.mjs");
-      const m = await createMacinTalk({
-        locateFile: (p) => (p.endsWith(".wasm") ? new URL(p, VENDOR).href : p),
-        print: () => {}, // the harness narrates every Toolbox trap; drop it
-        printErr: (t) => console.warn("[macintalk]", t),
-      });
-      // Seed MEMFS with the engine resources: the manifest is the
-      // authoritative file list (TYPE\tID\tres/<file> rows).
-      const manifest = await (await fetch(new URL("res/manifest_mt3.txt", VENDOR))).text();
-      m.FS.mkdir("/res");
-      m.FS.writeFile("/res/manifest_mt3.txt", new TextEncoder().encode(manifest));
-      const files = [
-        ...new Set(
-          manifest
-            .split("\n")
-            .map((l) => l.split("\t")[2])
-            .filter(Boolean),
-        ),
-      ];
-      await Promise.all(files.map((f) => fetchInto(m, new URL(f, VENDOR), "/" + f)));
-      const boot = m.cwrap("mt_boot", "number", []);
-      if (boot() !== 0) throw new Error("MacinTalk boot failed");
-      m.FS.mkdir("/voices");
-      return m;
-    })();
-  }
-  return modulePromise;
-}
-
-async function applyVoice(m) {
-  const want = opts.voice || "fred";
-  if (currentVoice === want) return;
-  const { voices } = await loadVoicesJson();
-  const v = voices.find((x) => x.id === want) || voices[0];
-  const ttvd = `/voices/${v.id}.ttvd`;
-  await fetchInto(m, new URL(v.ttvd, VENDOR), ttvd);
-  let ttvw = "";
-  if (v.ttvw) {
-    ttvw = `/voices/${v.id}.ttvw`;
-    await fetchInto(m, new URL(v.ttvw, VENDOR), ttvw);
-  }
-  const useVoice = m.cwrap("mt_use_voice", "number", ["string", "string"]);
-  if (useVoice(ttvd.slice(1), ttvw.slice(1)) !== 0) throw new Error(`UseVoice ${v.id} failed`);
-  currentVoice = v.id;
+function request(voice, text) {
+  const id = nextId++;
+  const w = getWorker();
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    w.postMessage({ id, voice, text });
+  });
 }
 
 export default {
@@ -89,33 +56,17 @@ export default {
   configure(cfg) {
     opts = cfg || {};
   },
+  // Warm the worker + wasm on selection (first message triggers the load;
+  // an empty text renders nothing but forces boot).
   async load() {
-    await loadModule();
+    getWorker();
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
   async render(text) {
     const clean = stripMarkup(text);
     if (!clean) return null;
-    let m;
     try {
-      m = await loadModule();
-      await applyVoice(m);
-    } catch (e) {
-      console.warn("[butler] MacinTalk load failed", e);
-      return null;
-    }
-    try {
-      const speak = m.cwrap("mt_speak", "number", ["string"]);
-      const n = speak(clean);
-      if (n <= 0) return null;
-      const ptr = m.ccall("mt_pcm", "number", [], []);
-      const rate = m.ccall("mt_rate", "number", [], []) || SAMPLE_RATE_FALLBACK;
-      // Copy out of the wasm heap (later calls reuse the buffer) and
-      // convert unsigned 8-bit → Float32.
-      const u8 = m.HEAPU8.subarray(ptr, ptr + n);
-      const pcm = new Float32Array(n);
-      for (let i = 0; i < n; i++) pcm[i] = (u8[i] - 128) / 128;
-      return { pcm, sampleRate: rate };
+      return await request(opts.voice || "fred", clean);
     } catch (e) {
       console.warn("[butler] MacinTalk render failed", e);
       return null;

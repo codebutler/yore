@@ -44,7 +44,7 @@
 > "reload pc" (same ABI-ordering rule as the vsock + 9p migrations)._
 > _Earlier, 2026-06-26: **/Ctl → vsock migration complete** (nix-wasm#60 Phase 2) —
 > the bespoke 9P `aname` `/Ctl` mount is **retired**; the desktop-control bridge now
-> rides **AF_VSOCK** exclusively (`js/linux/ctl-vsock.js`), with the guest driving it
+> rides **AF_VSOCK** exclusively (`js/guest-ctl (protocol.js + vsock.js)`), with the guest driving it
 > via the `pcctl` agent (`pcctl open calc` / `notify` / `clipget` / `clipset`, shipped
 > in the nix-wasm channel image). Deleted: `js/linux/ctl-mount.js`,
 > `js/vfs/backends/ctl-device.js`, and their tests. (ABI 5 also carried nix-wasm#85's
@@ -71,7 +71,7 @@
 > built without; see `vendor/linux-wasm/SOURCE.md` `<!-- store-sync -->`._
 > Earlier, 2026-06-18: the JS runtime engine extracted to nix-wasm's
 > `runtime/` package and vendored into pc at `vendor/linux-wasm/runtime/`; pc's
-> own `js/linux/` is now thin glue — `kernel-service.js` + `ctl-vsock.js` only.
+> own `js/linux/` is now thin glue — `kernel-service.js` only (the /Ctl protocol + vsock binding are hoisted to `js/guest-ctl/`).
 > The linux-wasm build moved to the separate
 > [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo; the in-tree
 > `build.sh` + `patches/` and the `linux-wasm-*` rebuild workflows were removed,
@@ -260,7 +260,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 | **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Each console boots a **getty → login (autologin root) chain that records the session in `/var/run/utmp`** (musl patched with a file-backed utmpx — `patches/musl/`), so `wall` broadcasts across terminals and `who`/`w`/`users`/`last` report real sessions (nix-wasm `runtime/`). Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU) with **16K kernel stacks + stack-end canary** (`patches/0005`), which **fully fixes the #108/#118 "Aiee" panic** — the residual was a 4K kernel shadow-stack overflow; 8 concurrently-hammering terminals now survive (nix-wasm `runtime/` stress test). |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/pc` shows pc's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/pc/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (nix-wasm `runtime/node/smoke.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ✅ | Done. `fs/binfmt_wasm.c` + the host bridge instantiate *any* PIC-wasm (dylink.0); the 9P server reports VFS files executable. Verified **end-to-end with a non-BusyBox program** — `cbhello`, built from C via the `wasm32-linux-musl` recipe (`cbhello/build.sh` in nix-wasm) and exec'd from the 9P VFS (nix-wasm `runtime/`). The reusable build recipe seeds Phase E's stdenv. |
-| **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). **pc#325** adds a second `/Ctl` transport over **AF_VSOCK** (`js/linux/ctl-vsock.js`, nix-wasm#10 option 3) behind a flag (`createKernelService({ vsockCtl })` / `window.__linuxVsockCtl`) — same seams, length-prefixed framing on `CTL_PORT`; the 9P mount stays the default until the vsock path is proven, then it's retired. |
+| **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/pc/Ctl/open` launches a pc app, `cat /mnt/pc/Ctl/clipboard` reads pc's clipboard, `echo … > /mnt/pc/Ctl/notify` posts a toast (`js/notify.js`). **pc#325** adds a second `/Ctl` transport over **AF_VSOCK** (`js/guest-ctl (protocol.js + vsock.js)`, nix-wasm#10 option 3) behind a flag (`createKernelService({ vsockCtl })` / `window.__linuxVsockCtl`) — same seams, length-prefixed framing on `CTL_PORT`; the 9P mount stays the default until the vsock path is proven, then it's retired. |
 | **E** | Nix ladder (N0→N4) | 🟡 → **#139** | **N0 ✅ N1 ✅** — a read-only content-addressed `/nix` store mounts beside `/mnt/pc` (multi-mount 9P by per-connection `cid`) and a program runs from its store path (nix-wasm `runtime/`). **N2 gates ✅** (nix-wasm `runtime/`): pthreads (musl clone-varargs fix) + POSIX file locking on ramfs/9P (`CONFIG_FILE_LOCKING` + `Tlock`) — both needed by Nix (sqlite store DB + clang). **The Nix port proper is #139** — port real Nix (C++) to run in-guest on `wasm32-linux-musl` and build packages from source; the first gate is a C++ toolchain (`libc++` + `clang`) running in-guest. (Do **not** reimplement Nix's internals in JS — that detour was reverted; see the header note.) |
 
 **Dependency:** #72 (cross-origin isolation → `SharedArrayBuffer`) — satisfied
@@ -304,7 +304,7 @@ VFS inodes** so they're stable across rename.
 | `host-call.js` | `wasm_driver_9p_request(cid, …)` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest(frame, cid)` (blocking the task-worker), copies the reply back (grow-safe). `cid` is the per-mount id `trans_cb` assigns. |
 | `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. Registered as `boot.js`'s `nix` 9P export (`opts.nixStore`) and **verified e2e** (nix-wasm `runtime/node/smoke.mjs`: mount at `/nix`, run `cbhello` from its store path, concurrent with `/mnt/pc`). The `pc-init` boot-time `/nix` mount is the remaining polish; OPFS persistence is an N2.5 concern, once substitution writes store paths. |
 
-### Desktop bridge — `js/linux/ctl-vsock.js` (over AF_VSOCK)
+### Desktop bridge — `js/guest-ctl (protocol.js + vsock.js)` (over AF_VSOCK)
 The `/Ctl` desktop-control bridge (launch app / clipboard / notify) rides
 **AF_VSOCK** — a standard host↔guest socket on the virtio-vsock device (nix-wasm
 #66) — as its **sole transport** (nix-wasm#60 Phase 2). `serveCtlVsock(device,
@@ -331,7 +331,7 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 | File | Role |
 |---|---|
 | `js/linux/kernel-service.js` | Thin boot orchestrator for the pc app. Calls `bootNixSystem({ vfs, baseUrl, vsock })` from the vendored engine entry (`vendor/linux-wasm/runtime/index.js`); the `vsock.onReady` hook wires `serveCtlVsock` for the /Ctl bridge. Holds the singleton kernel service + tray, publishes `openConsole()`. |
-| `js/linux/ctl-vsock.js` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `pcctl`). Owned by pc (not by the engine). |
+| `js/guest-ctl (protocol.js + vsock.js)` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `pcctl`). Owned by pc (not by the engine). |
 
 The engine files (previously `js/linux/boot.js`, `js/linux/session.js`, and the
 whole `js/linux/ninep/` tree) now live in `vendor/linux-wasm/runtime/`:
@@ -509,7 +509,7 @@ once nix-wasm took over the build.)
   VFS-backed server, the ring + transport loop (incl. a real cross-thread futex
   round-trip in a Worker), `host-call` marshalling, and the `/Ctl` bridge protocol.
   The engine's unit tests (`ninep/*.test.js` etc.) now live in the nix-wasm repo's
-  `runtime/` package; pc keeps `js/linux/ctl-vsock.test.js` (the /Ctl-over-vsock
+  `runtime/` package; pc keeps `js/guest-ctl/protocol.test.js` (the /Ctl-over-vsock
   framing + seam dispatch — guest→host→guest round-trip with a fake VsockConnection).
   (The retired 9P `/Ctl` tests — `ctl-bridge.test.js`, `ctl-mount.test.js`,
   `ctl-device.test.js` — were deleted with the device.)
@@ -546,7 +546,7 @@ once nix-wasm took over the build.)
   `wall` on console 0 asserts the broadcast lands on consoles 1 AND 2. (The
   message goes through a file — `wall /tmp/m` — because `echo … | wall` is a
   pipe-of-a-builtin, which the NOMMU fork wall forbids.)
-- **/Ctl verified** — `js/linux/ctl-vsock.test.js` locks the framing + seam
+- **/Ctl verified** — `js/guest-ctl/protocol.test.js` locks the framing + seam
   dispatch headless; nix-wasm's `vsock-ctl-smoke.mjs` proves the guest→host→guest
   round-trip end to end (guest `pcctl` → host listener). In the live desktop,
   `pcctl open calc` opens Calc and `pcctl notify …` pops a toast. (The 9P-era

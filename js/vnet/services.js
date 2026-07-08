@@ -148,7 +148,8 @@ export function connSurface(conn) {
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
-        if (value && value.length) onData?.(value instanceof Uint8Array ? value : new Uint8Array(value));
+        if (value && value.length)
+          onData?.(value instanceof Uint8Array ? value : new Uint8Array(value));
       }
     } catch {
       // peer reset — treated as close

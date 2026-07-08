@@ -1,10 +1,20 @@
 // index.js — the self-contained virtual network service (js/vnet).
 // Owns ONE tcpip.js lwIP node: an L2 bridge holding the gateway IP, with a tap
-// port per attached guest. DHCP + DNS run on the bridge. Shared by the Linux
-// app, the Machines (v86) app, and the settings-network control panel.
+// port per attached guest. DHCP + DNS run on the bridge; host TCP services
+// (services.js — the 9P VFS export, /Ctl) listen at the gateway. Shared by the
+// Linux app, the Machines (v86) app, and the settings-network control panel.
 // Do NOT import app code here, and do NOT import this from vendor/linux-wasm.
+//
+// TAP POOL — the bridge is created ONCE per enable, with a fixed pool of taps,
+// and NOTHING is ever removed from the live stack; each guest LEASES a slot
+// (./tap-pool.js). The old design rebuilt the bridge on every guest
+// attach/detach and shipped that way in #275 — latent, because DHCP/DNS/ICMP
+// never arm a new lwIP sys_timeout, so nothing broke until the gateway grew
+// TCP listeners; the full story + the corruption regression test live in
+// ./tap-pool.js + ./tap-pool.test.js.
 import { createStack, createDhcp, createDns } from "../../vendor/tcpip/tcpip.mjs";
 import { DEFAULT_CONFIG, parseCidr, dhcpServeOptions, validateConfig } from "./config.js";
+import { makeSlot } from "./tap-pool.js";
 import * as services from "./services.js";
 import { emit } from "../bus.js";
 
@@ -34,16 +44,12 @@ let enabled = false;
 const ports = new Map();
 let nextPortId = 1;
 
-// Serialize bridge-mutating operations (attach/detach both remove+recreate the
-// shared `bridge` across awaits; concurrent callers would race/double-remove).
-let bridgeMutex = Promise.resolve();
-/** @param {() => Promise<void>} fn */
-function withBridgeLock(fn) {
-  const run = bridgeMutex.then(fn, fn);
-  // Keep the chain alive even if fn rejects, so later ops still serialize.
-  bridgeMutex = run.catch(() => {});
-  return run;
-}
+// How many guests can be bridged at once. Each pool slot is an lwIP tap netif
+// created at enable; a guest leases one for its lifetime on the LAN. v86 VMs
+// are heavyweight — eight concurrent guests is generous headroom.
+const POOL_SIZE = 8;
+/** @type {Array<ReturnType<typeof makeSlot>>} */
+let tapPool = [];
 
 function loadConfig() {
   try {
@@ -122,9 +128,17 @@ export async function enable({ persist: persistPref = true } = {}) {
 
   stack = await createStack();
 
-  // Bridge with no ports yet; tap ports are attached via addPort.
+  // The tap pool + bridge, created ONCE for this stack's lifetime (see the
+  // TAP POOL note in the header — the live stack never removes an interface).
+  tapPool = [];
+  for (let i = 0; i < POOL_SIZE; i++) {
+    const tap = await stack.interfaces.createTap({
+      mac: `52:54:00:cb:02:${String(i + 1).padStart(2, "0")}`,
+    });
+    tapPool.push(makeSlot(tap));
+  }
   bridge = await stack.interfaces.createBridge({
-    ports: [],
+    ports: tapPool.map((s) => s.tap),
     mac: GW_MAC,
     ip: `${gw}/${prefix}`,
   });
@@ -144,7 +158,7 @@ export async function enable({ persist: persistPref = true } = {}) {
 
   // Re-attach any ports registered while disabled.
   for (const p of ports.values()) {
-    await attachPort(p);
+    attachPort(p);
   }
 
   // Host services (the 9P VFS export, the /Ctl desktop-control bridge, …):
@@ -172,10 +186,9 @@ export async function disable({ persist: persistPref = true } = {}) {
   if (!enabled) return;
 
   for (const p of ports.values()) {
-    p.abort?.abort();
-    p.tap = null;
-    p.abort = null;
+    detachFromSlot(p);
   }
+  tapPool = [];
 
   // Host-service listeners (like the DHCP/DNS servers below) have no close();
   // they die with the stack. Detach so status reflects it.
@@ -217,42 +230,23 @@ function buildDnsRequestHandler(cfg) {
 }
 
 /**
- * Re-create the bridge from the current tap set. BridgeInterfaceOptions.ports
- * is the only way to associate taps, so adding/removing a port means rebuilding
- * the bridge. Callers MUST hold the bridge lock (withBridgeLock).
+ * Lease a free pool slot for a port. No bridge mutation — every pool tap is
+ * already a bridge member; the slot's persistent pumps just start forwarding.
+ * @param {any} p port record from addPort
  */
-async function rebuildBridge() {
-  const { ip: gw, prefix } = parseCidr(config.gatewayCidr);
-  if (bridge) {
-    await stack.interfaces.remove(bridge);
-    bridge = null;
+function attachPort(p) {
+  const slot = tapPool.find((s) => !s.leased());
+  if (!slot) {
+    console.warn(`vnet: no free tap slot for ${p.id} (pool of ${POOL_SIZE} in use)`);
+    return;
   }
-  bridge = await stack.interfaces.createBridge({
-    ports: currentTaps(),
-    mac: GW_MAC,
-    ip: `${gw}/${prefix}`,
-  });
+  p.release = slot.lease(p.stream);
 }
 
-/**
- * Create a tap, pipe the stream, and bridge it in.
- * @param {{ id: string, stream: {readable: ReadableStream, writable: WritableStream}, mac: string, tap: object | null, abort: AbortController | null }} p
- */
-async function attachPort(p) {
-  const tap = await stack.interfaces.createTap({ mac: p.mac });
-  p.tap = tap;
-  p.abort = new AbortController();
-
-  // Pipe: guest stream → tap (inbound) and tap → guest stream (outbound).
-  p.stream.readable.pipeTo(tap.writable, { signal: p.abort.signal }).catch(() => {});
-  tap.readable.pipeTo(p.stream.writable, { signal: p.abort.signal }).catch(() => {});
-
-  // Re-create the bridge with all current taps so the new tap is bridged.
-  await withBridgeLock(rebuildBridge);
-}
-
-function currentTaps() {
-  return [...ports.values()].map((p) => p.tap).filter(/** @param {unknown} t */ (t) => t !== null);
+/** Release a port's slot lease (idempotent). @param {any} p */
+function detachFromSlot(p) {
+  p.release?.();
+  p.release = null;
 }
 
 /**
@@ -265,43 +259,21 @@ export function addPort(stream, opts = {}) {
   const n = nextPortId++;
   const id = `port${n}`;
   const mac = opts.mac || `52:54:00:cb:01:${String(n).padStart(2, "0")}`;
-  const p = { id, stream, mac, tap: null, abort: null };
+  const p = { id, stream, mac, release: null };
   ports.set(id, p);
   if (enabled) {
-    attachPort(p)
-      .then(announce)
-      .catch((err) => {
-        // Don't throw from the fire-and-forget path; surface + re-announce so
-        // getStatus reflects that this port failed to attach (tap stays null).
-        console.warn(`vnet: failed to attach ${id}:`, err);
-        announce();
-      });
+    attachPort(p);
   }
+  announce();
   return {
     id,
     detach() {
-      p.abort?.abort();
-      const tap = p.tap;
-      p.tap = null;
-      p.abort = null;
+      // Release the slot lease; the tap stays in the bridge (removing a live
+      // interface corrupts the stack — see the TAP POOL header note) and is
+      // reused by the next guest.
+      detachFromSlot(p);
       ports.delete(id);
-      // When enabled, the tap is still a bridge member + registered in the
-      // stack — remove it and rebuild the bridge so no dead member lingers.
-      if (enabled && tap) {
-        withBridgeLock(async () => {
-          try {
-            await stack.interfaces.remove(tap);
-          } catch {}
-          await rebuildBridge();
-        })
-          .then(announce)
-          .catch((err) => {
-            console.warn(`vnet: failed to detach ${id}:`, err);
-            announce();
-          });
-      } else {
-        announce();
-      }
+      announce();
     },
   };
 }

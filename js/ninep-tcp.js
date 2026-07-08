@@ -41,6 +41,7 @@ const MAX_FRAME = 2 * 1024 * 1024;
  * @returns {(chunk: Uint8Array) => void} feed
  */
 export function createNinePFramer(onFrame, onError) {
+  /** @type {Uint8Array} */
   let buf = new Uint8Array(0);
   let dead = false;
   return function feed(chunk) {

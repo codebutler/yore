@@ -78,7 +78,10 @@ describe("vnet services registry", () => {
     detachAll();
     expect(listServices().find((s) => s.port === 7801)?.listening).toBe(false);
     svc.unregister();
-    c.writable.getWriter().close().catch(() => {});
+    c.writable
+      .getWriter()
+      .close()
+      .catch(() => {});
   });
 });
 

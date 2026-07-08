@@ -21,3 +21,30 @@ desktop.
 
 Virtual machines are demanding to run, so performance depends on your
 computer.
+
+## Networking & desktop integration
+
+Machines join the desktop's virtual network automatically: each VM gets a
+NIC bridged onto the LAN, with an address from DHCP. The gateway (see the
+TCP/IP control panel for its IP) offers services any guest OS can use:
+
+- **Shared files (9P, port 564)** — mount the desktop's filesystem from a
+  Linux guest with the stock tcp transport:
+
+  ```
+  mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=65536 <gateway> /mnt/pc
+  ```
+
+- **Desktop control (port 1024)** — launch apps, post notifications, and
+  share the clipboard from inside a guest. The protocol is plain text over
+  TCP (`<VERB> <payload-length>\n<payload>`; verbs `OPEN`, `NOTIFY`,
+  `CLIPGET`, `CLIPSET`), so a shell one-liner works:
+
+  ```
+  printf 'OPEN 4\ncalc' | nc <gateway> 1024      # open the Calculator
+  printf 'NOTIFY 5\nhello' | nc <gateway> 1024   # post a toast
+  printf 'CLIPGET 0\n' | nc <gateway> 1024       # read the clipboard
+  ```
+
+Guests can also reach each other — every running machine (and the Linux
+app's guest) sits on the same LAN.

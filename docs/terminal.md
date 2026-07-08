@@ -956,8 +956,29 @@ path), and the ash tab's spawn callbacks check it before the wasm applet map
   `open <id>` via auto-generated builtins from `appsByKind('app')`.
 - `quit <app-id>` / `kill <app-id>` → `quitApp` / `killApp`.
 
-So the terminal can drive the desktop (`open paint`, `quit doom`) and the
-"commands (apps)" half of the brief is satisfied with zero new coupling.
+The registry also carries the **volume verbs** (PR #409 follow-up) — same
+contract, same dual-shell reach. The command names NO volume type: it
+dispatches over the **mounter catalog** (`js/vfs/mounters.js`, one entry
+per mountable volume kind with lazy import thunks — the app-registry
+idiom), which also routes the icon menu's Eject. Adding a new volume kind
+(zip archives, …) means one catalog entry; the shell's dispatch, usage
+text, and eject routing pick it up automatically.
+
+- `mount` → list every mount: `<backend> on <path> (<rw|ro|rw, partial>,
+  removable?)` (from `vfs.listMounts()` + `isEjectable`).
+- `mount <arg>` → if `arg` names an available device-style mounter, its
+  picker runs (today: `mount host` → `showDirectoryPicker`, Chromium-only;
+  relies on the Enter keypress's still-live user activation — if the
+  browser judges it expired, the command errors and the desktop/Filer menu
+  is the fallback). Otherwise `arg` is a VFS path (resolved against the
+  shell's cwd) handed to whichever mounter claims the entry (today:
+  `*.iso` → disc image mounted at `/<Volume Name>`).
+- `umount <volume-path>` → eject a removable volume, whatever its type;
+  silent on success, unix-style.
+
+So the terminal can drive the desktop (`open paint`, `quit doom`,
+`mount host`) and the "commands (apps)" half of the brief is satisfied with
+zero new coupling.
 
 ---
 

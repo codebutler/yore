@@ -98,6 +98,15 @@ async function startSession() {
     import("./vnet/index.js").then((vnet) => vnet.restore());
   }
 
+  // Host-folder mounts (File System Access API): re-mount every
+  // remembered directory handle so the volumes reappear at the computer
+  // root. Permission is NOT requested here (no user gesture at boot) —
+  // the first double-click into a volume re-authorizes. Chromium-only;
+  // the feature gate keeps the module out of other browsers' boot.
+  if ("showDirectoryPicker" in window) {
+    import("./vfs/host-mount.js").then((m) => m.remountRemembered());
+  }
+
   // Tray icons are now registered by each app the first time it boots
   // (Amp on first show, Pager on first show, Egg eagerly). The
   // tray icon IS the "this app is running" indicator — no pre-registering

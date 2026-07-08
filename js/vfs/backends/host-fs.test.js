@@ -1,0 +1,249 @@
+// hostFS backend unit tests — exercised against a fake FileSystemHandle
+// tree (the real File System Access API is Chromium-only; Playwright
+// covers the live path via an OPFS handle). The fakes mirror the pieces
+// of the spec the backend touches: getDirectoryHandle / getFileHandle
+// (NotFoundError on miss), values(), getFile(), createWritable(),
+// removeEntry(), and FileSystemFileHandle.move().
+
+import { describe, expect, test } from "bun:test";
+import { createHostFs } from "./host-fs.js";
+
+function notFound() {
+  const err = new Error("not found");
+  err.name = "NotFoundError";
+  return err;
+}
+
+class FakeFile {
+  constructor(name, content = "", type = "") {
+    this.kind = "file";
+    this.name = name;
+    this.type = type;
+    this.blob = new Blob([content], { type });
+    this.lastModified = 1234567890000;
+  }
+  async getFile() {
+    return new File([this.blob], this.name, { type: this.type, lastModified: this.lastModified });
+  }
+  async createWritable() {
+    const chunks = [];
+    return {
+      write: async (data) => void chunks.push(data),
+      close: async () => {
+        this.blob = new Blob(chunks, { type: this.type });
+      },
+      abort: async () => {},
+    };
+  }
+  async move(destDir, newName) {
+    this._parent.children.delete(this.name);
+    this.name = newName;
+    this._parent = destDir;
+    destDir.children.set(newName, this);
+  }
+}
+
+class FakeDir {
+  constructor(name) {
+    this.kind = "directory";
+    this.name = name;
+    this.children = new Map();
+  }
+  /** @param {string} name @param {{ create?: boolean }} [opts] */
+  async getDirectoryHandle(name, { create } = {}) {
+    const child = this.children.get(name);
+    if (child?.kind === "directory") return child;
+    if (child) throw Object.assign(new Error("is a file"), { name: "TypeMismatchError" });
+    if (!create) throw notFound();
+    const dir = new FakeDir(name);
+    this.children.set(name, dir);
+    return dir;
+  }
+  /** @param {string} name @param {{ create?: boolean }} [opts] */
+  async getFileHandle(name, { create } = {}) {
+    const child = this.children.get(name);
+    if (child?.kind === "file") return child;
+    if (child) throw Object.assign(new Error("is a dir"), { name: "TypeMismatchError" });
+    if (!create) throw notFound();
+    const file = new FakeFile(name);
+    file._parent = this;
+    this.children.set(name, file);
+    return file;
+  }
+  async removeEntry(name) {
+    if (!this.children.has(name)) throw notFound();
+    this.children.delete(name);
+  }
+  async *values() {
+    yield* this.children.values();
+  }
+  // Test convenience: seed a file with content.
+  addFile(name, content, type) {
+    const f = new FakeFile(name, content, type);
+    f._parent = this;
+    this.children.set(name, f);
+    return f;
+  }
+  addDir(name) {
+    const d = new FakeDir(name);
+    this.children.set(name, d);
+    return d;
+  }
+}
+
+/** @param {(root: FakeDir) => void} [build] @param {any} [opts] */
+function makeFs(build = () => {}, opts = {}) {
+  const root = new FakeDir("Stuff");
+  build(root);
+  const fs = createHostFs({ root, key: "t", rootName: "Stuff", ...opts });
+  return { root, fs };
+}
+
+describe("hostFS read side", () => {
+  test("stat / lists the volume root as a folder", async () => {
+    const { fs } = makeFs();
+    const rec = await fs.stat("/");
+    expect(rec.type).toBe("folder");
+    expect(rec.name).toBe("Stuff");
+    expect(rec.id).toBe("host:t:/");
+  });
+
+  test("list returns sorted records with mime/size, ENOENT on missing dirs", async () => {
+    const { fs } = makeFs((root) => {
+      root.addFile("notes.txt", "hello", "text/plain");
+      root.addDir("Photos").addFile("cat.png", "PNG!", "image/png");
+    });
+    const rows = /** @type {any[]} */ (await fs.list("/"));
+    expect(rows.map((r) => r.name)).toEqual(["notes.txt", "Photos"]);
+    const [txt] = rows;
+    expect(txt.type).toBe("file");
+    expect(txt.mime).toBe("text/plain");
+    expect(txt.size).toBe(5);
+    expect(txt.modifiedAt).toBe(1234567890000);
+    const inner = await fs.list("/Photos");
+    expect(inner[0].path).toBe("/Photos/cat.png");
+    expect(fs.list("/Nope")).rejects.toThrow("ENOENT");
+  });
+
+  test("readBlob returns file bytes; EISDIR on folders", async () => {
+    const { fs } = makeFs((root) => root.addFile("a.md", "# hi", "text/markdown"));
+    expect(await (await fs.readBlob("/a.md")).text()).toBe("# hi");
+    expect(fs.readBlob("/")).rejects.toThrow("EISDIR");
+  });
+
+  test("readBlob re-types by extension when the file has no type", async () => {
+    const { fs } = makeFs((root) => root.addFile("a.json", "{}", ""));
+    expect((await fs.readBlob("/a.json")).type).toStartWith("application/json");
+  });
+
+  test("stat misses return null; id round-trips through statById/pathFor", async () => {
+    const { fs } = makeFs((root) => root.addFile("x.txt", "x"));
+    expect(await fs.stat("/nope")).toBeNull();
+    const rec = await fs.stat("/x.txt");
+    expect((await fs.statById(rec.id)).path).toBe("/x.txt");
+    expect(await fs.pathFor(rec.id)).toBe("/x.txt");
+    expect(await fs.pathFor("host:t:/gone")).toBeNull();
+    expect(await fs.pathFor("other:id")).toBeNull();
+    expect(fs.ownsId(rec.id)).toBe(true);
+    expect(fs.ownsId("iso:1:/x")).toBe(false);
+  });
+});
+
+describe("hostFS write side", () => {
+  test("write serializes body text, restores stripped extensions from origName", async () => {
+    const { root, fs } = makeFs();
+    const rec = await fs.write("/song", { type: "music", body: "bytes", origName: "song.mp3" });
+    expect(rec.path).toBe("/song.mp3");
+    expect(root.children.has("song.mp3")).toBe(true);
+    const named = await fs.write("/read.me", { body: "keep name", origName: "other.txt" });
+    expect(named.path).toBe("/read.me");
+  });
+
+  test("write decodes data-URL bodies and passes Blobs through", async () => {
+    const { root, fs } = makeFs();
+    await fs.write("/pix.png", { body: "data:image/png;base64," + btoa("PNG!") });
+    expect(await root.children.get("pix.png").blob.text()).toBe("PNG!");
+    await fs.write("/raw.bin", { blob: new Blob(["RAW"]) });
+    expect(await root.children.get("raw.bin").blob.text()).toBe("RAW");
+  });
+
+  test("mkdir creates nested folders idempotently", async () => {
+    const { root, fs } = makeFs();
+    const rec = await fs.mkdir("/A/B");
+    expect(rec.type).toBe("folder");
+    expect(root.children.get("A").children.get("B").kind).toBe("directory");
+    await fs.mkdir("/A/B"); // no throw
+  });
+
+  test("patch rewrites content for body/blob, ignores cosmetic fields", async () => {
+    const { root, fs } = makeFs((r) => r.addFile("n.txt", "old", "text/plain"));
+    await fs.patch("/n.txt", { body: "new" });
+    expect(await root.children.get("n.txt").blob.text()).toBe("new");
+    const rec = await fs.patch("/n.txt", { icon: "px-foo", x: 3 });
+    expect(rec.path).toBe("/n.txt");
+    expect(await root.children.get("n.txt").blob.text()).toBe("new");
+  });
+
+  test("remove deletes files and folders; the volume root is protected", async () => {
+    const { root, fs } = makeFs((r) => {
+      r.addFile("f.txt", "f");
+      r.addDir("D");
+    });
+    await fs.remove("/f.txt");
+    await fs.remove("/D");
+    expect(root.children.size).toBe(0);
+    expect(fs.remove("/")).rejects.toThrow("EBUSY");
+    expect(fs.remove("/gone")).rejects.toThrow("ENOENT");
+  });
+
+  test("move renames files (also across folders); folders are ENOTSUP", async () => {
+    const { root, fs } = makeFs((r) => {
+      r.addFile("a.txt", "a");
+      r.addDir("Sub");
+    });
+    const rec = await fs.move("/a.txt", "/Sub/b.txt");
+    expect(rec.path).toBe("/Sub/b.txt");
+    expect(root.children.has("a.txt")).toBe(false);
+    expect(await root.children.get("Sub").children.get("b.txt").blob.text()).toBe("a");
+    expect(fs.move("/Sub", "/Sub2")).rejects.toThrow("ENOTSUP");
+    expect(fs.move("/", "/X")).rejects.toThrow("EBUSY");
+  });
+
+  test("renameById renames in place and honors parentId", async () => {
+    const { fs } = makeFs((r) => {
+      r.addFile("a.txt", "a");
+      r.addDir("Sub");
+    });
+    const rec = await fs.renameById("host:t:/a.txt", { name: "z.txt" });
+    expect(rec.path).toBe("/z.txt");
+    const moved = await fs.renameById("host:t:/z.txt", { name: "z.txt", parentId: "host:t:/Sub" });
+    expect(moved.path).toBe("/Sub/z.txt");
+  });
+});
+
+describe("hostFS permission gate", () => {
+  test("read ops gate on 'read', mutations on 'readwrite'; denial propagates", async () => {
+    const calls = [];
+    const { fs } = makeFs((r) => r.addFile("a.txt", "a"), {
+      ensurePermission: async (mode) => void calls.push(mode),
+    });
+    await fs.list("/");
+    await fs.readBlob("/a.txt");
+    await fs.write("/b.txt", { body: "b" });
+    await fs.remove("/b.txt");
+    expect(calls.slice(0, 2)).toEqual(["read", "read"]);
+    expect(calls).toContain("readwrite");
+
+    const denied = createHostFs({
+      root: new FakeDir("X"),
+      key: "d",
+      rootName: "X",
+      ensurePermission: async () => {
+        const err = new Error("EACCES: nope");
+        err.code = "EACCES";
+        throw err;
+      },
+    });
+    expect(denied.list("/")).rejects.toThrow("EACCES");
+  });
+});

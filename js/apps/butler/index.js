@@ -36,7 +36,7 @@ import { openMenu } from "../../menu.js";
 import { customDialog } from "../../dialog.js";
 import * as tray from "../../taskbar/tray.js";
 import { toggleAppVisibility, quitApp } from "../../app-registry.js";
-import { MODELS, DEFAULT_MODEL_ID, modelById } from "./models.js";
+import { MODELS, DEFAULT_MODEL_ID, TOOL_CONTEXT_WINDOW, modelById } from "./models.js";
 import { makeFreshChat } from "./storage.js";
 import { streamText, stepCountIs } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
@@ -690,12 +690,19 @@ export function create() {
       // timeElapsed }. We use it just to drive the UI label — the
       // per-file status text floods the console, so it's not logged.
       // The user-visible "Loading NN%" indicator is enough.
-      await llm.loadModel(entry.id, (data) => {
-        if (typeof data?.progress === "number") {
-          state.loadProgress = Math.round(data.progress * 100);
-          updateStatus();
-        }
-      });
+      // Tool calling injects the tool schemas into every prompt, overflowing
+      // the model's default 4096-token window — request a larger context
+      // when tools are on (costs extra KV-cache VRAM, so only then).
+      await llm.loadModel(
+        entry.id,
+        (data) => {
+          if (typeof data?.progress === "number") {
+            state.loadProgress = Math.round(data.progress * 100);
+            updateStatus();
+          }
+        },
+        { contextWindowSize: state.chat.tools ? TOOL_CONTEXT_WINDOW : undefined },
+      );
     } catch (e) {
       const msg = `Couldn't wake up: ${e?.message ?? e}. WebGPU required.`;
       console.error("[butler] load failed —", msg, e);
@@ -969,11 +976,20 @@ export function create() {
 
     function applyTools(newTools) {
       if (newTools === !!state.chat.tools) return;
-      // Tools changed but model didn't — reset the chat, keep the model
-      // loaded (no reload), just refresh the status line.
       resetChatTo(state.chat.model);
       persist();
-      updateStatus();
+      // The context window is chosen at load time from the tools flag (tools
+      // need a bigger KV cache — see loadActiveModel), so toggling tools must
+      // reload the engine, not just refresh the status line. If asleep, the
+      // next wake picks up the new flag on its own.
+      if (llm.isLoaded()) {
+        llm.unload();
+        loadActiveModel().catch((e) =>
+          console.error("[butler] reload after tools change failed", e),
+        );
+      } else {
+        updateStatus();
+      }
     }
 
     function applyEngine(id) {

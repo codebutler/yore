@@ -57,3 +57,10 @@ export const DEFAULT_MODEL_ID = isMobileDevice()
 export function modelById(id) {
   return MODELS.find((m) => m.id === id) || null;
 }
+
+// Context window (KV-cache tokens) to request when tool calling is on.
+// Every MLC prebuilt defaults to 4096, which the tool-schema-laden prompt
+// overflows (ContextWindowSizeExceededError). 8192 doubles the KV cache
+// (~0.45 GB extra on the 3B) but clears the tool path with headroom; plain
+// chat stays on the 4096 default. See llm.js appConfigWithContext.
+export const TOOL_CONTEXT_WINDOW = 8192;

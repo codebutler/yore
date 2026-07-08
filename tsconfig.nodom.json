@@ -37,6 +37,8 @@
     "js/apps/settings-network/view.ts",
     "js/apps/tips/index.ts",
     "js/apps/tips/view.ts",
-    "js/apps/tips/tips.ts"
+    "js/apps/tips/tips.ts",
+    "js/apps/clock/index.ts",
+    "js/apps/clock/view.ts"
   ]
 }

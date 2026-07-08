@@ -14,7 +14,12 @@ import { activateWindow } from "./windows.js";
 import { isTextInput } from "./keyboard.js";
 import { tooltip } from "./tooltip.js";
 import { paintGlyph } from "./icon-glyph.js";
-import { setTooltipProvider, setGlyphProvider, type WindowChrome } from "../sdk/gui/toolkit.ts";
+import {
+  setTooltipProvider,
+  setGlyphProvider,
+  signal,
+  type WindowChrome,
+} from "../sdk/gui/toolkit.ts";
 // Register the OS chrome custom elements toolkit widgets wrap (Sidebar →
 // cb-sidebar, Select → cb-select): the toolkit constructs the tags but can't
 // import js/. (cb-select is also registered by app-mount at boot; the explicit
@@ -66,6 +71,16 @@ export interface ToolkitAppHooks<T> {
 // Build a WindowChrome from a cb-window + the toolkit mount element. Exported
 // so apps with custom lifecycle can mount a toolkit view themselves.
 export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
+  // Reactive visibility for the view (chrome.visible): mirror the cb-window's
+  // minimized/closed state so a view can pause its tickers in an effect
+  // instead of a MutationObserver it isn't allowed to own (no-DOM gate).
+  const el = win as unknown as HTMLElement;
+  const isShown = () => el.isConnected && !el.classList.contains("minimized") && !el.dataset.closed;
+  const visible = signal(isShown());
+  new MutationObserver(() => visible.set(isShown())).observe(el, {
+    attributes: true,
+    attributeFilter: ["class", "data-closed"],
+  });
   return {
     root: mount,
     setTitle: (title) => win.setTitle(title),
@@ -81,6 +96,7 @@ export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
         }),
       ),
     activate: () => activateWindow(win as unknown as Element),
+    visible,
   };
 }
 

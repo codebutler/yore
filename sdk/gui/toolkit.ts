@@ -60,6 +60,22 @@ export const bgButton = (): string => "var(--bg-button)";
 export const bgInput = (): string => "var(--bg-input)";
 export const bgWindow = (): string => "var(--bg-window)";
 
+// Reactive dark-mode flag — for CANVAS paint closures, which need concrete
+// colors (a ctx fillStyle can't resolve `var(--c-fg)`). Style properties
+// should keep using the token helpers above; reach for this only when
+// painting pixels. Reading it inside `.paint(fn)` re-paints on theme flip.
+// The matchMedia wiring lives here because toolkit.ts IS the DOM boundary —
+// apps can't touch matchMedia under the no-DOM gate.
+let darkSignal: Signal<boolean> | null = null;
+export function prefersDark(): boolean {
+  if (!darkSignal) {
+    const mq = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+    darkSignal = signal(mq?.matches ?? false);
+    mq?.addEventListener("change", (e) => darkSignal?.set(e.matches));
+  }
+  return darkSignal.get();
+}
+
 export interface KeyInfo {
   readonly key: string;
   readonly ctrl: boolean;
@@ -94,6 +110,11 @@ export interface WindowChrome {
   /** Bring the window to front (the host's activateWindow) — call from
    *  interactions that should also claim focus, e.g. clicking app content. */
   activate(): void;
+  /** Reactive window visibility — false while minimized/hidden/closed. Read
+   *  it in an effect to pause tickers/animations without touching the DOM
+   *  (the host watches the cb-window's classes; clock's 1s tick is the
+   *  reference user). */
+  readonly visible: ReadSignal<boolean>;
 }
 
 // No stylesheet. Pseudo-states (hover / press / focus / selected) are style
@@ -275,7 +296,8 @@ export class Widget {
   padT(px: number): this {
     return this.set("padding-top", `${px}px`);
   }
-  padB(px: number): this {
+  padB(px: number | string): this {
+    if (typeof px === "string") return this.set("padding-bottom", px);
     return this.set("padding-bottom", `${px}px`);
   }
   padL(px: number): this {
@@ -287,8 +309,10 @@ export class Widget {
   gap(px: number): this {
     return this.set("gap", `${px}px`);
   }
-  w(px: number): this {
-    return this.set("width", `${px}px`);
+  /** Width — number = px; string passes through raw CSS (`"min(78vw, 320px)"`,
+   *  `"50%"`) for responsive values the numeric form can't express. */
+  w(v: number | string): this {
+    return this.set("width", typeof v === "number" ? `${v}px` : v);
   }
   size(px: number): this {
     return this.set("font-size", `${px}px`);
@@ -344,8 +368,8 @@ export class Widget {
   flexNone(): this {
     return this.set("flex", "none");
   }
-  h(px: number | "auto"): this {
-    return this.set("height", px === "auto" ? "auto" : `${px}px`);
+  h(v: number | string): this {
+    return this.set("height", typeof v === "number" ? `${v}px` : v);
   }
   m(px: number): this {
     return this.set("margin", `${px}px`);
@@ -355,6 +379,9 @@ export class Widget {
   }
   mT(px: number): this {
     return this.set("margin-top", `${px}px`);
+  }
+  mB(px: number): this {
+    return this.set("margin-bottom", `${px}px`);
   }
   mR(px: number): this {
     return this.set("margin-right", `${px}px`);
@@ -368,6 +395,9 @@ export class Widget {
   maxH(px: number): this {
     return this.set("max-height", `${px}px`);
   }
+  maxW(px: number): this {
+    return this.set("max-width", `${px}px`);
+  }
   upper(): this {
     return this.set("text-transform", "uppercase");
   }
@@ -377,8 +407,11 @@ export class Widget {
   items(v: "start" | "center" | "end" | "stretch"): this {
     return this.set("align-items", v);
   }
-  justify(v: "start" | "center" | "end" | "between"): this {
-    return this.set("justify-content", v === "between" ? "space-between" : v);
+  justify(v: "start" | "center" | "end" | "between" | "around"): this {
+    return this.set(
+      "justify-content",
+      v === "between" ? "space-between" : v === "around" ? "space-around" : v,
+    );
   }
   opacity(n: number): this {
     return this.set("opacity", `${n}`);
@@ -1226,6 +1259,7 @@ export class Canvas extends Widget {
   #off: OffscreenCanvas;
   #ctx: OffscreenCanvasRenderingContext2D;
   #size = signal<CanvasSize>({ w: 0, h: 0 });
+  #fixed: CanvasSize | null = null;
 
   constructor() {
     super("canvas");
@@ -1241,7 +1275,21 @@ export class Canvas extends Widget {
     this.disposers.push(() => ro.disconnect());
   }
 
+  /** Fixed-resolution backing store: the bitmap stays exactly w×h device
+   *  pixels regardless of CSS size or dpr, and paint callbacks draw in
+   *  BACKING pixels (identity transform). Pair with `.pixelated()` + a larger
+   *  CSS box for the deliberate low-res retro upscale (clock's analog face).
+   *  Without this, the bitmap tracks the CSS box at devicePixelRatio. */
+  backing(w: number, h: number): this {
+    this.#fixed = { w, h };
+    this.#off.width = w;
+    this.#off.height = h;
+    this.#size.set({ w, h });
+    return this;
+  }
+
   #measure(): void {
+    if (this.#fixed) return; // bitmap is pinned; the CSS box only scales it
     const dpr = globalThis.devicePixelRatio || 1;
     const w = this.el.clientWidth;
     const h = this.el.clientHeight;
@@ -1251,16 +1299,20 @@ export class Canvas extends Widget {
     this.#size.set({ w, h });
   }
 
+  #applyTransform(): void {
+    const dpr = this.#fixed ? 1 : globalThis.devicePixelRatio || 1;
+    this.#ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
   /** Reactive paint: runs once the widget has a size, and again whenever a
    *  signal read inside `fn` changes — or the widget resizes. Draw in CSS
-   *  pixels; the dpr transform is pre-applied. */
+   *  pixels (backing pixels under `.backing()`); the transform is pre-applied. */
   paint(fn: (ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void): this {
     return this.own(
       effect(() => {
         const size = this.#size.get();
         if (!size.w) return;
-        const dpr = globalThis.devicePixelRatio || 1;
-        this.#ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.#applyTransform();
         fn(this.#ctx, size);
       }),
     );
@@ -1278,8 +1330,7 @@ export class Canvas extends Widget {
       last = t;
       const size = this.#size.get();
       if (size.w) {
-        const dpr = globalThis.devicePixelRatio || 1;
-        this.#ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.#applyTransform();
         fn(dt, this.#ctx, size);
       }
       raf = requestAnimationFrame(loop);

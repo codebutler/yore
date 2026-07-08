@@ -477,6 +477,11 @@ export class Widget {
   growAuto(): this {
     return this.set("flex", "1 1 auto");
   }
+  /** Raw flex shorthand for the shapes the named helpers don't cover
+   *  (a fixed-basis rail: "0 0 168px"). */
+  flex(v: string): this {
+    return this.set("flex", v);
+  }
   /** Opt out of flex sizing — keep the widget's own width/height in a flex row. */
   flexNone(): this {
     return this.set("flex", "none");

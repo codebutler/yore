@@ -1,0 +1,8 @@
+# Baseline: clock
+
+**Shows:** the `clock` window as it painted at commit c11c16bb (pre-port baseline).
+**Area:** js/apps/clock/
+**Used in:** epic #420 Phase 0 baseline gallery · commit c11c16bb
+**Captured:** 2026-07-08
+
+![clock at c11c16bb](./clock.png)

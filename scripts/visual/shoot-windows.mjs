@@ -221,7 +221,9 @@ for (const { id } of apps) {
   if (SKIP.has(id)) { errors[id] = 'skipped'; continue; }
   try {
     await page.evaluate(async (i) => { const r = await import('/js/app-registry.js'); await r.openApp(i); }, id);
-    await page.waitForSelector(`cb-window[app="${id}"]:not(.minimized)`, { timeout: 7000 });
+    // 12s: a fresh worktree server means cold module/wasm fetches — tic80's
+    // engine takes >7s to first window on an uncached serve.
+    await page.waitForSelector(`cb-window[app="${id}"]:not(.minimized)`, { timeout: 12000 });
     await page.waitForTimeout(450); await freezeShadows(); await page.waitForTimeout(120);
     const handles = await page.$$(`cb-window[app="${id}"]:not(.minimized)`);
     if (!handles.length) errors[id] = 'no window';

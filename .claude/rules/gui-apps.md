@@ -82,6 +82,17 @@ HTMLElement — using it fails the gate). What you use instead:
 - Network (`fetch`), timers, `js/` service modules (stores, bus, vfs) — fine,
   they're not DOM. Keep stores importable headless per the bun-test rule.
 
+## Views are UI-only — NO data-model code in view.ts
+
+view.ts contains widget construction, signal wiring, and event → action
+dispatch. NOTHING else. Anything you could review without knowing a widget
+exists belongs in `store.ts` (per-app state + operations, headless-importable
+per the bun-test rule) or a shared `js/` service: history stacks, URL
+normalization, VFS walks, publish/mirror logic, corpus lookups, persistence.
+The store exposes plain functions/signals; the view consumes them. (Issue
+#438 is the cleanup ledger — weave's mirrorTree and omnia's history living in
+view.ts are the counter-examples being unwound.)
+
 ## State & reactivity
 
 - State = `signal`s in the view (or `cx.new(...)` entities for GPUI-style
@@ -116,12 +127,19 @@ HTMLElement — using it fails the gate). What you use instead:
   `.hover()`/`.active()`. Chromeless icon affordances are `GhostButton`
   (minW already reset; pair with `.reveal()` — the 0.35 → row-hover 0.6 →
   self-hover 1 cascade — inside a `.group()` row).
-- Components before hand-rolling: `Segmented` (filter tabs on a Signal),
+- Components before hand-rolling: `SplitView` (two panes + draggable
+  divider, px/ratio modes, persisted, collapsible sides), `Tree` (the full
+  TreeView surface: nodes/expanded/value, dnd, context menu, keyboard),
+  `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
+  toggle), `Spacer`, `Tabs`, `Segmented` (filter tabs on a Signal),
   `StatusBar` (the cb-statusbar recipe), `EmptyState` (overlay placeholder),
-  `Sidebar` (cb-sidebar on a Signal), `Link`, `Img`, `Icon`, `Input`,
+  `Sidebar` (cb-sidebar on a Signal), `Slider`, `Progress` (+ `.chunky()`),
+  `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Input`,
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
-  `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`.
+  `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`. The
+  missing-widget roadmap (TabbedPane, ContentFrame, Badge, Notice, FormRow,
+  NavGroup, SelectList, Table, Popover, SearchField) is issue #438.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is

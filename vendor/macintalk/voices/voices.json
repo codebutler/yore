@@ -1,0 +1,127 @@
+{
+ "voices": [
+  {
+   "id": "albert",
+   "name": "Albert",
+   "phrase": " I have a frog in my throat. No, I mean a real frog!",
+   "ttvd": "voices/albert.ttvd",
+   "ttvw": "voices/albert.ttvw"
+  },
+  {
+   "id": "bad_news",
+   "name": "Bad News",
+   "phrase": "The light you see at the end of the tunnel is the headlamp of a fast approaching train.",
+   "ttvd": "voices/bad_news.ttvd"
+  },
+  {
+   "id": "bahh",
+   "name": "Bahh",
+   "phrase": "Do not pull the wool over my eyes.",
+   "ttvd": "voices/bahh.ttvd",
+   "ttvw": "voices/bahh.ttvw"
+  },
+  {
+   "id": "bells",
+   "name": "Bells",
+   "phrase": "Time flies when you are having fun.",
+   "ttvd": "voices/bells.ttvd",
+   "ttvw": "voices/bells.ttvw"
+  },
+  {
+   "id": "boing",
+   "name": "Boing",
+   "phrase": "Spring has sprung, fall has fell, winter's here and it's colder than usual.",
+   "ttvd": "voices/boing.ttvd",
+   "ttvw": "voices/boing.ttvw"
+  },
+  {
+   "id": "bubbles",
+   "name": "Bubbles",
+   "phrase": "Pull the plug! I'm drowning!",
+   "ttvd": "voices/bubbles.ttvd",
+   "ttvw": "voices/bubbles.ttvw"
+  },
+  {
+   "id": "cellos",
+   "name": "Cellos",
+   "phrase": "Doo da doo da dum dee dee doodly doo dum dum dum doo da doo da doo da doo da doo da doo da doo",
+   "ttvd": "voices/cellos.ttvd",
+   "ttvw": "voices/cellos.ttvw"
+  },
+  {
+   "id": "deranged",
+   "name": "Deranged",
+   "phrase": "I need to go on a really long vacation.",
+   "ttvd": "voices/deranged.ttvd",
+   "ttvw": "voices/deranged.ttvw"
+  },
+  {
+   "id": "fred",
+   "name": "Fred",
+   "phrase": "I sure like being inside this fancy computer",
+   "ttvd": "voices/fred.ttvd"
+  },
+  {
+   "id": "good_news",
+   "name": "Good News",
+   "phrase": "Congratulations you just won the sweepstakes and you don't have to pay income tax again.",
+   "ttvd": "voices/good_news.ttvd"
+  },
+  {
+   "id": "hysterical",
+   "name": "Hysterical",
+   "phrase": "Please stop tickling me!",
+   "ttvd": "voices/hysterical.ttvd",
+   "ttvw": "voices/hysterical.ttvw"
+  },
+  {
+   "id": "junior",
+   "name": "Junior",
+   "phrase": "My favorite food is pizza.",
+   "ttvd": "voices/junior.ttvd"
+  },
+  {
+   "id": "kathy",
+   "name": "Kathy",
+   "phrase": "Isn't it nice to have a computer that will talk to you?",
+   "ttvd": "voices/kathy.ttvd"
+  },
+  {
+   "id": "pipe_organ",
+   "name": "Pipe Organ",
+   "phrase": "We must rejoice in this morbid voice.",
+   "ttvd": "voices/pipe_organ.ttvd",
+   "ttvw": "voices/pipe_organ.ttvw"
+  },
+  {
+   "id": "princess",
+   "name": "Princess",
+   "phrase": "When I grow up I'm going to be a scientist.",
+   "ttvd": "voices/princess.ttvd"
+  },
+  {
+   "id": "ralph",
+   "name": "Ralph",
+   "phrase": "The sum of the squares of the legs of a right triangle is equal to the square of the hypotenuse.",
+   "ttvd": "voices/ralph.ttvd"
+  },
+  {
+   "id": "trinoids",
+   "name": "Trinoids",
+   "phrase": "We cannot communicate with these carbon units.",
+   "ttvd": "voices/trinoids.ttvd"
+  },
+  {
+   "id": "whisper",
+   "name": "Whisper",
+   "phrase": "Pssssst, hey you, Yeah you, Who do ya think I'm talking to, the mouse?",
+   "ttvd": "voices/whisper.ttvd"
+  },
+  {
+   "id": "zarvox",
+   "name": "Zarvox",
+   "phrase": "That looks like a peaceful planet.",
+   "ttvd": "voices/zarvox.ttvd"
+  }
+ ]
+}

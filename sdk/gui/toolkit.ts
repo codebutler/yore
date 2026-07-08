@@ -347,6 +347,9 @@ export class Widget {
     this.set("display", "grid");
     return this.set("grid-template-columns", template);
   }
+  gridAutoRows(v: number | string): this {
+    return this.set("grid-auto-rows", typeof v === "number" ? `${v}px` : v);
+  }
   colSpan(n: number): this {
     return this.set("grid-column", `span ${n}`);
   }
@@ -1140,6 +1143,28 @@ export class Progress extends Widget {
       value = Math.min(100, ((blocks * CHUNK_PX) / inner) * 100);
     }
     return this.value(value);
+  }
+}
+
+// OS toolbar chrome — wraps <cb-toolbar>/<cb-tool-button> (the strip layout +
+// button face come from the adopted cb-window.css/base.css; cb-tool-button
+// self-classes as .cb-toolbar-btn on connect). The classic `toolbar-action`
+// act-delegation event is NOT carried over: toolkit buttons wire onClick →
+// cx.dispatch directly. The host (gui-app) registers the custom elements.
+export class Toolbar extends Widget {
+  constructor() {
+    super("cb-toolbar");
+  }
+}
+export class ToolButton extends Widget {
+  constructor(label?: string) {
+    super("cb-tool-button");
+    if (label != null) this.text(label);
+  }
+  disabled(on = true): this {
+    if (on) this.el.setAttribute("disabled", "");
+    else this.el.removeAttribute("disabled");
+    return this;
   }
 }
 

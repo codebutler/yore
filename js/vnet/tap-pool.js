@@ -1,0 +1,84 @@
+// tap-pool.js — persistent tap-slot plumbing for the vnet bridge (js/vnet).
+//
+// Why this exists: `stack.interfaces.remove()` on a live tcpip.js stack
+// corrupts lwIP's MEMP_SYS_TIMEOUT pool ("sys_timeout: timeout != NULL, pool
+// MEMP_SYS_TIMEOUT is empty" → wasm unreachable) — ONE bridge remove+recreate
+// permanently kills TCP on the stack (the SYN-ACK send traps), a second kills
+// the stack outright. So the bridge is created once with a fixed pool of taps
+// and nothing is ever removed; a guest LEASES a slot for its time on the LAN.
+//
+// A slot holds the tap's writer + reader for the tap's whole life and swaps
+// the guest side in and out — re-piping a web stream after an abort trips its
+// lock/cancel state, a persistent pump just switches sinks. Frames arriving
+// at an unleased tap are dropped.
+//
+// Leaf module (no storage/bus/DOM) so the lwIP-corruption regression test can
+// drive it headless under `bun test` against the real tcpip.js stack.
+
+/**
+ * @typedef {{ readable: ReadableStream, writable: WritableStream }} FrameStream
+ */
+
+/**
+ * Wrap one pool tap in a leasable slot.
+ * @param {{ readable: ReadableStream, writable: WritableStream }} tap
+ * @returns {{ tap: any, leased: () => boolean, lease: (stream: FrameStream) => () => void }}
+ */
+export function makeSlot(tap) {
+  const tapWriter = tap.writable.getWriter();
+  /** @type {{ guestWriter: WritableStreamDefaultWriter } | null} current lease */
+  let current = null;
+  let gen = 0;
+
+  // The tap's outbound pump: runs for the tap's whole life, forwarding frames
+  // to whichever guest holds the lease (dropped when unleased).
+  (async () => {
+    const reader = tap.readable.getReader();
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const c = current;
+      if (c && value) c.guestWriter.write(value).catch(() => {});
+    }
+  })();
+
+  return {
+    tap,
+    leased: () => current !== null,
+    /**
+     * Attach a guest frame stream. Returns the release fn (idempotent).
+     * @param {FrameStream} stream
+     */
+    lease(stream) {
+      if (current) throw new Error("tap slot already leased");
+      const myGen = ++gen;
+      const lease = { guestWriter: stream.writable.getWriter() };
+      current = lease;
+      // Guest → tap pump, generation-guarded so release stops it without
+      // touching the tap writer (which must survive for the next lease).
+      (async () => {
+        const reader = stream.readable.getReader();
+        try {
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done || gen !== myGen) break;
+            if (value) await tapWriter.write(value);
+          }
+        } catch {
+          // guest stream torn down — lease is released by the caller
+        } finally {
+          try {
+            reader.releaseLock();
+          } catch {}
+        }
+      })();
+      return function release() {
+        if (gen === myGen) gen++;
+        if (current === lease) current = null;
+        try {
+          lease.guestWriter.releaseLock();
+        } catch {}
+      };
+    },
+  };
+}

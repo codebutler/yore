@@ -52,6 +52,7 @@ data/omnia/_dist/
 
 # disc-boot-cc e2e: staged squashfs (downloaded once from R2, ~53 MB).
 scripts/linux-demo/.cache/
+scripts/e2e/.cache/
 
 # Omnia: ingest output (the sharded section JSON) is a build artifact — the
 # ingest scripts regenerate it from data/omnia/_sources/ during the "Rebuild

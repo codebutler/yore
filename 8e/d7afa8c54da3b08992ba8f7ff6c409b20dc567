@@ -1,0 +1,29 @@
+scripts/omnia/fetch-commons-images.test.js
+  s_f997fdd91696c6::t_393dd0541561cd 17,19-21,43,54-56,68,84,97-102,106-108,121-127
+  s_f997fdd91696c6::t_c90cbacc272678 31-42,44-53,57-58
+scripts/omnia/fetch-commons-images.js
+  s_f997fdd91696c6::t_393dd0541561cd 112-119
+  s_f997fdd91696c6::t_f80894ff28eabd 147
+  s_f997fdd91696c6::t_8c33dad7d73afc 110
+  s_f997fdd91696c6::t_c83415cc319e9d 67-69,74-75,77-78
+scripts/omnia/fetch-eb1911-images.mjs
+  s_f997fdd91696c6::t_1649ce48e3ebad 9
+  s_f997fdd91696c6::t_6b4dac7e2605d2 15-16
+  s_f997fdd91696c6::t_3217c90808d20e 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "8ed7afa8c54da3b08992ba8f7ff6c409b20dc567",
+  "prompts": {},
+  "sessions": {
+    "s_f997fdd91696c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "399adb5d-0684-4d3f-8352-b909fa3676a0",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -496,3 +496,23 @@ Cellos, and Fred each rendered "That looks like a peaceful planet." (2.7s,
 same duration (same text/rate). The ttvd voice parameters are applied by the
 real Set-Voice path. The harness is now a working
 `speak(text, voice) → WAV` tool for all 27 voices.
+
+### Effect voices fixed — the `ttvw` wavetable resource
+"Cellos sounds like Fred" root cause: **UseVoice was failing with -192
+(resNotFound)** for effect voices and silently falling back to default params.
+The ttvd param block (`ttvd+*(long*)ttvd`, usually +362; version word at +$3e ≥
+0x102) has `$5c` = voice type (0 = plain: Fred/Zarvox/Trinoids/Whisper; 1/2 =
+effect) and `$11e` = the id of a **`ttvw` wavetable resource in the voice's own
+file** that voice-load fetches via vtable+0x00 (`Get1Resource('ttvw', id)` —
+current res file = the voice file, which UseVoice HOpenResFile/UseResFile'd).
+Every effect voice carries its instrument: Cellos `ttvw 9 "BowedStr"` (11.9KB),
+Pipe Organ `"PipeOrgan"`, Boing `"Boing"`, Deranged `"Insane"`, Bells `"Clock"`,
+Hysterical `"Male Laugh"`, Bubbles/Bahh/Albert(Crow)… The engine-side `ttvi`
+musician names (Prokofieff etc.) are id-coincidences, not the source.
+
+Harness: `TTVW=<ttvw.bin>` env — the Resource Manager serves it for type 'ttvw'.
+With it, UseVoice returns noErr (676K insns of wavetable build) and the voices
+diverge properly: Cellos sings (4.4s for the test line vs Fred's 2.7s),
+Pipe Organ drones (4.7s), Boing/Deranged distinct. MacinTalk 2 voices
+(Boris/RoboVox/Xero/Marvin/Otis/Brenda/Mariel/Mr. Hughes — 20-byte param block,
+version word absent) are the MT2 engine's — out of scope for the mtk3 harness.

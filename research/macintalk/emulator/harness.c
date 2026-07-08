@@ -131,7 +131,7 @@ static u32 g_sndUserRoutine = 0, g_sndChan = 0;
 static u32 g_lastpc = 0, g_crashfrom = 0;
 static u32 g_tmTask[16], g_tmAddr[16]; static int g_nTM=0;
 static u32 g_tmPrimed=0, g_tmCount=0;
-static u32 g_lastCodePC=0, g_trapSitePC=0, g_watchAddr=0, g_workarea=0, g_voiceTtvd=0;
+static u32 g_lastCodePC=0, g_trapSitePC=0, g_watchAddr=0, g_workarea=0, g_voiceTtvd=0, g_voiceTtvw=0;
 static unsigned long long g_micros=0; static unsigned long long g_microStep=10000;
 static u32 g_dtAddr=0,g_dtParam=0; static int g_dtPending=0; static int g_synthRuns=0;
 static int g_hitPhon=0,g_hitSeq=0,g_hitLoad=0,g_hitTok=0,g_hitFill=0,g_hitL2S=0;
@@ -222,6 +222,7 @@ static void service_trap(u16 op){
         char ts[5]; typestr(type,ts);
         u32 h;
         if(!strncmp(ts,"ttvd",4) && g_voiceTtvd){ h=g_voiceTtvd; }   /* serve loaded voice */
+        else if(!strncmp(ts,"ttvw",4) && g_voiceTtvw){ h=g_voiceTtvw; } /* voice wavetable */
         else { int idx=find_res(ts,id); if(idx<0) idx=find_res_ind(ts,id); h=get_res_by_index(idx); }
         wr32(sp+6,h); set_usp(sp+6);
         printf("  Get1Resource(%04x)('%s',%d) -> h=%06x\n",op,ts,id,h); break; }
@@ -594,8 +595,15 @@ int main(int argc,char**argv){
         if(vf){ fseek(vf,0,SEEK_END); long vn=ftell(vf); fseek(vf,0,SEEK_SET);
             g_voiceTtvd=new_handle((u32)vn); u32 vd=H[find_h(g_voiceTtvd)].data;
             for(long i=0;i<vn;i++) wr8(vd+i,(u32)fgetc(vf)); fclose(vf);
-            printf("\n[voice] Zarvox ttvd loaded -> handle %06x (%ld bytes)\n",g_voiceTtvd,vn);
-        } else printf("\n[voice] zarvox_ttvd_8.bin MISSING\n");
+            printf("\n[voice] ttvd %s loaded -> handle %06x (%ld bytes)\n",vpath,g_voiceTtvd,vn);
+        } else printf("\n[voice] %s MISSING\n",vpath);
+        /* effect voices ($5c=1/2) also need their ttvw wavetable: TTVW env */
+        if(getenv("TTVW")){ FILE*wf=fopen(getenv("TTVW"),"rb");
+            if(wf){ fseek(wf,0,SEEK_END); long wn=ftell(wf); fseek(wf,0,SEEK_SET);
+                g_voiceTtvw=new_handle((u32)wn); u32 wd=H[find_h(g_voiceTtvw)].data;
+                for(long i=0;i<wn;i++) wr8(wd+i,(u32)fgetc(wf)); fclose(wf);
+                printf("[voice] ttvw %s loaded -> handle %06x (%ld bytes)\n",getenv("TTVW"),g_voiceTtvw,wn);
+            } else printf("[voice] ttvw %s MISSING\n",getenv("TTVW")); }
         /* find channel */
         u32 chan=0;
         for(u32 X=HEAP_BASE; X<g_heap-0xb4; X+=2) if(rd32(X+0xac)==g_workarea && rd32(X)==0x12345678){ chan=X; break; }

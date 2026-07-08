@@ -10,6 +10,12 @@ player-*.png
 smoke-*.png
 verify-*.png
 
+# Screenshots are uploaded to GitHub user-attachments via `gh image` (see the
+# screenshot rule in CLAUDE.md), not committed. The bytes already tracked under
+# .screenshots/ stay as a historical artifact; this stops NEW captures from
+# being committed. (Already-tracked files are unaffected by gitignore.)
+.screenshots/
+
 # Dev-tooling deps (oxlint/oxfmt/typescript) for `bun run lint|format|typecheck`.
 # Installed from the root package.json; the site itself still has no build step.
 /node_modules/

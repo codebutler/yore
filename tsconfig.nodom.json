@@ -26,6 +26,8 @@
     "js/apps/glyphs/index.ts",
     "js/apps/tasks/store.ts",
     "js/apps/tasks/dates.ts",
-    "js/apps/tasks/tray.ts"
+    "js/apps/tasks/tray.ts",
+    "js/apps/settings-screensaver/index.ts",
+    "js/apps/settings-screensaver/view.ts"
   ]
 }

@@ -13,13 +13,19 @@ import { frontmostWindow } from "./window-manager/index.js";
 import { activateWindow } from "./windows.js";
 import { isTextInput } from "./keyboard.js";
 import { tooltip } from "./tooltip.js";
-import { setTooltipProvider, type WindowChrome } from "../sdk/gui/toolkit.ts";
+import { paintGlyph } from "./icon-glyph.js";
+import { setTooltipProvider, setGlyphProvider, type WindowChrome } from "../sdk/gui/toolkit.ts";
 // Register the OS chrome custom elements toolkit widgets wrap (Sidebar →
-// cb-sidebar): the toolkit constructs the tags but can't import js/.
+// cb-sidebar, Select → cb-select): the toolkit constructs the tags but can't
+// import js/. (cb-select is also registered by app-mount at boot; the explicit
+// import keeps this bridge self-contained.)
 import "./components/cb-sidebar.js";
+import "./components/cb-select.js";
 
-// Route the toolkit's `Widget.tooltip(text)` through pc's tooltip manager once.
+// Route the toolkit's `Widget.tooltip(text)` through pc's tooltip manager once,
+// and its `Glyph` widget through the icon painter.
 setTooltipProvider((el, text) => void tooltip(el, text));
+setGlyphProvider((el, spec) => paintGlyph(el, spec as Parameters<typeof paintGlyph>[1]));
 
 interface CbWindow {
   setTitle(title: string): void;

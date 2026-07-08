@@ -43,6 +43,15 @@ export function setTooltipProvider(fn: (el: HTMLElement, text: string) => void):
   tooltipProvider = fn;
 }
 
+// Host-provided glyph painter (js/icon-glyph.js paintGlyph) — same seam shape
+// as tooltips. `spec` is whatever the host's glyph vocabulary accepts (a px-
+// class string, an app glyph spec from glyphForApp, …); the app treats it as
+// opaque data.
+let glyphProvider: ((el: HTMLElement, spec: unknown) => void) | null = null;
+export function setGlyphProvider(fn: (el: HTMLElement, spec: unknown) => void): void {
+  glyphProvider = fn;
+}
+
 // Typed token colors → CSS values. Theme-driven, so dark mode flips for free.
 export const accent = (a = 1): string => `rgb(var(--c-accent) / ${a})`;
 export const fg = (a = 1): string => `rgb(var(--c-fg) / ${a})`;
@@ -300,6 +309,15 @@ export class Widget {
   }
   minH(px: number): this {
     return this.set("min-height", `${px}px`);
+  }
+  maxH(px: number): this {
+    return this.set("max-height", `${px}px`);
+  }
+  upper(): this {
+    return this.set("text-transform", "uppercase");
+  }
+  letterSpacing(em: number): this {
+    return this.set("letter-spacing", `${em}em`);
   }
   items(v: "start" | "center" | "end" | "stretch"): this {
     return this.set("align-items", v);
@@ -810,6 +828,74 @@ export class Icon extends Widget {
   }
   bindName(src: ReadSignal<string>): this {
     return this.own(effect(() => this.name(src.get())));
+  }
+}
+
+// A host-painted icon glyph (paintGlyph specs — richer than the px-class-only
+// Icon): the app passes the spec opaquely; the registered provider draws it.
+export class Glyph extends Widget {
+  constructor(spec: unknown) {
+    super("span");
+    glyphProvider?.(this.el, spec);
+  }
+}
+
+// A checkbox (<input type=checkbox> — styled by the adopted base sheet).
+// Inside a clickable row, add `.on("click", (e) => e.stopPropagation())` so
+// toggling doesn't double as a row click.
+export class Checkbox extends Widget {
+  constructor() {
+    super("input");
+    (this.el as HTMLInputElement).type = "checkbox";
+    this.cursor("pointer");
+  }
+  checked(on: boolean): this {
+    (this.el as HTMLInputElement).checked = on;
+    return this;
+  }
+  isChecked(): boolean {
+    return (this.el as HTMLInputElement).checked;
+  }
+  bindChecked(src: ReadSignal<boolean>): this {
+    return this.own(
+      effect(() => {
+        (this.el as HTMLInputElement).checked = src.get();
+      }),
+    );
+  }
+  onChange(fn: (checked: boolean) => void): this {
+    return this.on("change", () => fn((this.el as HTMLInputElement).checked));
+  }
+}
+
+// A dropdown, wrapping the OS's <cb-select> (renders as a styled button whose
+// popup goes through openMenu, matching system chrome). Value is a string;
+// `change` carries detail.value.
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+export class Select extends Widget {
+  constructor(options: ReadonlyArray<SelectOption>) {
+    super("cb-select");
+    (this.el as HTMLElement & { options: ReadonlyArray<SelectOption> }).options = options;
+  }
+  value(v: string): this {
+    (this.el as HTMLElement & { value: string }).value = v;
+    return this;
+  }
+  bindValue(src: ReadSignal<string>): this {
+    return this.own(
+      effect(() => {
+        (this.el as HTMLElement & { value: string }).value = src.get();
+      }),
+    );
+  }
+  onChange(fn: (value: string) => void): this {
+    return this.on("change", (e) => {
+      const detail = (e as CustomEvent<{ value?: string }>).detail;
+      fn(detail?.value ?? (this.el as HTMLElement & { value: string }).value);
+    });
   }
 }
 

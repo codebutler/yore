@@ -104,6 +104,11 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     if (filter.get() === "done") filter.set("all");
     createTask({ text }).catch(log("create"));
   }
+  // User verbs are ACTIONS — one name the toolbar button, the input's Enter,
+  // and scripting all dispatch.
+  cx.action("add-task", addFromInput);
+  cx.action("clear-completed", () => void clearCompleted().catch(log("clear")));
+
   function commitEdit(id: string, value: string): void {
     if (editing.get() !== id) return; // already handled (e.g. blur after rebuild)
     editing.set(null);
@@ -153,7 +158,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .attr("autocapitalize", "sentences")
     .attr("spellcheck", "false")
     .onInput((v) => draft.set(v))
-    .onEnter(cx.listener(() => addFromInput()));
+    .onEnter(cx.listener(() => cx.dispatch("add-task")));
   const addBtn = new Button()
     .h(26)
     .minW(30)
@@ -163,7 +168,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .tooltip("Add task")
     .child(new Icon("plus"))
     .bindDisabled(computed(() => draft.get().trim() === ""))
-    .onClick(cx.listener(() => addFromInput()));
+    .onClick(cx.listener(() => cx.dispatch("add-task")));
   const toolbar = new Box().flexRow().gap(6).p(6).child(addInput).child(addBtn);
 
   const filterBar = new Segmented(
@@ -197,7 +202,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
         .padX(8)
         .size(13)
         .bindVisible(computed(() => doneCount.get() > 0))
-        .onClick(cx.listener(() => clearCompleted().catch(log("clear")))),
+        .onClick(cx.listener(() => cx.dispatch("clear-completed"))),
     );
 
   const win = new Window(cx.chrome)

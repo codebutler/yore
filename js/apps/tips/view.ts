@@ -82,6 +82,13 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
     tipIndex.set((tipIndex.get() + 1) % TIPS.length);
   }
 
+  // User verbs are ACTIONS — one name that the buttons, the keymap, and
+  // scripting all dispatch. (Keyboard is an addition over the classic app,
+  // which had none.)
+  cx.action("next-tip", nextTip);
+  cx.action("close", () => hooks.requestClose());
+  cx.bindKeys({ n: "next-tip", escape: "close" });
+
   async function refresh(): Promise<void> {
     startup.set(await isStartupEnabled());
   }
@@ -141,8 +148,8 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
       new Box()
         .flexRow()
         .gap(8)
-        .child(new Button("Next Tip").onClick(nextTip))
-        .child(new Button("Close").onClick(() => hooks.requestClose())),
+        .child(new Button("Next Tip").onClick(() => cx.dispatch("next-tip")))
+        .child(new Button("Close").onClick(() => cx.dispatch("close"))),
     );
 
   // items("stretch") undoes flexRow()'s align-items:center so the banner

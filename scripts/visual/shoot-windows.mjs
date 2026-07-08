@@ -50,6 +50,12 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, dev
 page.setDefaultTimeout(10000);
 const errors = {};
 const shot = [];
+// Unhandled page errors, attributed to whatever app/scene was active. These
+// are what raise the desktop's BSOD overlay (hidden at shot time — see
+// HIDE_CLUTTER) — surfaced here instead of silently poisoning captures.
+const pageErrors = [];
+let currentLabel = 'boot';
+page.on('pageerror', (e) => pageErrors.push({ during: currentLabel, error: String(e?.message || e).split('\n')[0] }));
 
 // ── Boot + skip the login ────────────────────────────────────────────
 // `?user=<name>` skips the first-run Log On panel on app versions that
@@ -108,10 +114,13 @@ async function freezeShadows() {
 const HIDE_CLUTTER = `(doSolo) => {
   window.__shootHidden = window.__shootHidden || [];
   const hide = (el) => { if (el.__shootHid) return; el.__shootHid = 1; window.__shootHidden.push([el, el.style.visibility]); el.style.visibility = 'hidden'; };
-  // Light-DOM floaters solo can't reach: a stale hover tooltip and the
-  // Network dial-up modal's full-width backdrop dim-sheet (the modal
-  // auto-opens when the harness has no network).
-  document.querySelectorAll('.cb-tooltip, .cb-dialog-sheet-dim').forEach(hide);
+  // Light-DOM floaters solo can't reach: a stale hover tooltip, the Network
+  // dial-up modal's full-width backdrop dim-sheet (the modal auto-opens when
+  // the harness has no network), and the desktop's BSOD error overlay — a
+  // fixed max-z div that an unhandled error (an app killed mid-boot, an
+  // offline fetch) raises over EVERYTHING, turning every later capture into
+  // a solid blue rectangle. The error itself is recorded via pageErrors.
+  document.querySelectorAll('.cb-tooltip, .cb-dialog-sheet-dim, #bsod').forEach(hide);
   // The dial-up modal window itself — unless it's the shoot target (the
   // sys-network-dialup scene captures it deliberately).
   document.querySelectorAll('cb-window[app="network"]:not([data-shoot-target])').forEach(hide);
@@ -219,6 +228,7 @@ const wanted = ONLY ? new Set(ONLY.split(',')) : null;
 for (const { id } of apps) {
   if (wanted && !wanted.has(id)) continue;
   if (SKIP.has(id)) { errors[id] = 'skipped'; continue; }
+  currentLabel = id;
   try {
     await page.evaluate(async (i) => { const r = await import('/js/app-registry.js'); await r.openApp(i); }, id);
     // 12s: a fresh worktree server means cold module/wasm fetches — tic80's
@@ -289,6 +299,7 @@ const SCENES = [
 
 for (const sc of SCENES) {
   if (wanted && !wanted.has(sc.name)) continue;
+  currentLabel = sc.name;
   try {
     await page.evaluate(() => document.querySelectorAll('cb-window').forEach((w) => w.setAttribute('data-pre-scene', '')));
     await page.evaluate(sc.open);
@@ -311,8 +322,9 @@ for (const sc of SCENES) {
   }
 }
 
-await writeFile(`${OUT}/manifest.json`, JSON.stringify({ base: BASE, count: shot.length, shot, suspect, errors }, null, 2));
+await writeFile(`${OUT}/manifest.json`, JSON.stringify({ base: BASE, count: shot.length, shot, suspect, errors, pageErrors }, null, 2));
 await browser.close();
 const errCount = Object.keys(errors).length;
 console.log(`shot ${shot.length} window(s) → ${OUT}` + (errCount ? `  (${errCount} skipped/failed — see manifest.json)` : ''));
 for (const [name, why] of Object.entries(suspect)) console.warn(`  SUSPECT ${name}: ${why}`);
+for (const pe of pageErrors) console.warn(`  PAGE ERROR during ${pe.during}: ${pe.error}`);

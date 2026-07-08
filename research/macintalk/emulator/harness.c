@@ -134,7 +134,7 @@ static u32 g_tmPrimed=0, g_tmCount=0;
 static u32 g_lastCodePC=0, g_trapSitePC=0, g_watchAddr=0, g_workarea=0, g_voiceTtvd=0;
 static unsigned long long g_micros=0; static unsigned long long g_microStep=10000;
 static u32 g_dtAddr=0,g_dtParam=0; static int g_dtPending=0; static int g_synthRuns=0;
-static int g_hitPhon=0,g_hitSeq=0,g_hitLoad=0;
+static int g_hitPhon=0,g_hitSeq=0,g_hitLoad=0,g_hitTok=0,g_hitFill=0,g_hitL2S=0;
 
 /* ---- trap servicing ---- */
 static u32 g_unhandled[64]; static int g_nu=0;
@@ -147,7 +147,10 @@ static void set_usp(u32 v){ m68k_set_reg(M68K_REG_USP,v); }
 static long g_trapcount=0; static int g_curSel=-99;
 /* ---- captured PCM ---- */
 static u8 g_pcm[8*1024*1024]; static u32 g_pcmLen=0; static u32 g_pcmRate=22254; static u32 g_pcmBPS=1;
-static u8 g_pendCmd[256][8]; static int g_nPend=0;
+static u8 g_pendCmd[256][8]; static int g_nPend=0;   /* legacy LIFO (old pump) */
+/* FIFO of queued SndDoCommand callBackCmds (faithful pump) */
+static u8 g_fifo[1024][8]; static int g_fifoHead=0, g_fifoTail=0;
+static int fifo_count(void){ return g_fifoTail-g_fifoHead; }
 static void capture_sound_header(u32 hdr){
     u8 encode=rd8(hdr+20);
     u32 samplePtr=rd32(hdr);
@@ -292,6 +295,9 @@ static void service_trap(u16 op){
         if(cmd==13 && g_nPend<255){ /* callBackCmd: snapshot the 8-byte SndCommand for later replay */
             for(int k=0;k<8;k++) g_pendCmd[g_nPend][k]=rd8(cmdPtr+k);
             g_nPend++; }
+        if(cmd==13 && g_fifoTail<1024){ /* faithful pump FIFO (in-order) */
+            for(int k=0;k<8;k++) g_fifo[g_fifoTail][k]=rd8(cmdPtr+k);
+            g_fifoTail++; }
         wr16(sp+10,0); set_usp(sp+10); break; }
     case 0xA800: { /* SoundDispatch(selector in D0). Voice-file resolve = 0x0614000c */
         u32 d0=m68k_get_reg(NULL,M68K_REG_D0);
@@ -367,6 +373,13 @@ void instr_hook(unsigned int pc){
     if(pc==0x10d7e2) g_hitPhon++;      /* get-next-phoneme (letter-to-sound consumer) */
     if(pc==0x10e022) g_hitSeq++;       /* per-frame sequencer */
     if(pc==0x10a928) g_hitLoad++;      /* LoadNextFrame */
+    if(pc==0x10258e) g_hitTok++;       /* get-words (tokenizer) */
+    if(pc==0x100d7a) g_hitFill++;      /* fill word record from text */
+    if(pc==0x102760) g_hitL2S++;       /* letter-to-sound (vtable+0xd8) */
+    if(pc==0x112cc||pc==0x1130c){      /* ttvi-by-id loaders: log requested id */
+        u32 sp=m68k_get_reg(NULL,M68K_REG_SP);
+        printf("  [ttvi-loader %06x] id=%d (args: +4=%08x +8=%08x)\n",pc,(s16)rd16(sp+8+2),rd32(sp+4),rd32(sp+8));
+    }
     if(pc==DONE_ADDR){ g_finished=1; m68k_end_timeslice(); return; }
     if(pc==CRASH_ADDR){ g_crashed=1; g_crashfrom=g_lastpc; m68k_end_timeslice(); return; }
     /* catch the instruction that first sets A6 to a garbage value */
@@ -589,10 +602,16 @@ int main(int argc,char**argv){
         printf("\n=== CALL: Set-Voice(sel 8) channel=%06x ===\n",chan);
         u32 sv[4]={0,vspec,0,0};
         call_component(CODE_BASE, 8, sv, 4, chan);
-        /* Speak (sel 7) */
+        /* Speak (sel 7). IMPORTANT: the handle param is a SEPARATE scratch buffer
+         * the engine preprocesses the text INTO (worker 0x111da passes *handle as
+         * $5df8); passing the text's own buffer makes the engine overwrite the
+         * text while reading it. */
         const char*txt = argc>2 ? argv[2] : "Hello.";
-        u32 n=(u32)strlen(txt); u32 th=new_handle(n+1); u32 td=H[find_h(th)].data;
-        for(u32 i=0;i<n;i++) wr8(td+i,(u8)txt[i]); wr8(td+n,0);
+        u32 n=(u32)strlen(txt);
+        u32 tp=bump(n+2);                          /* raw text (plain ptr) */
+        for(u32 i=0;i<n;i++) wr8(tp+i,(u8)txt[i]); wr8(tp+n,0);
+        u32 th=new_handle(n*4+256);                /* scratch handle (preprocess dest) */
+        u32 td=tp;                                 /* params[3] = text data ptr */
         u32 sizeVar=bump(4);
         printf("\n=== CALL: Speak(sel 7) text=\"%s\" ===\n",txt);
         u32 vt=rd32(chan+0xb0), speakM=rd32(vt+0xac);
@@ -638,8 +657,17 @@ int main(int argc,char**argv){
             }
             g_hitPhon=g_hitSeq=g_hitLoad=0;
             call_func1(INITPH,wa);
-            printf("  after 0x10e0f8: phase$5c36=%u seq=%d load=%d phon=%d | $569a=%u $56a2=%u $56bc=%u  (want phon>0)\n",
-                   rd16(wa+0x5c36),g_hitSeq,g_hitLoad,g_hitPhon,rd16(wa+0x569a),rd16(wa+0x56a2),rd16(wa+0x56bc));
+            printf("  after 0x10e0f8: phase$5c36=%u seq=%d load=%d phon=%d tok=%d fill=%d l2s=%d | $569a=%u $56a2=%u $56bc=%u\n",
+                   rd16(wa+0x5c36),g_hitSeq,g_hitLoad,g_hitPhon,g_hitTok,g_hitFill,g_hitL2S,
+                   rd16(wa+0x569a),rd16(wa+0x56a2),rd16(wa+0x56bc));
+            { /* dump word records 0..3 after the init drive */
+              u32 arr=rd32(wa+0x26);
+              for(int wi=0;wi<4;wi++){ u32 rec=arr+wi*0xe8;
+                printf("  wordRec[%d]@%06x: type$28=%04x text=\"",wi,rec,rd16(rec+0x28));
+                for(int k=0;k<12;k++){ u8 c=rd8(rec+0x2d+k); if(c>=32&&c<127) putchar(c); else break; }
+                printf("\" len$2c=%u dict$b4=%04x phonLen$69=%u phon=\"",rd8(rec+0x2c),rd16(rec+0xb4),rd8(rec+0x69));
+                for(int k=0;k<16;k++){ u8 c=rd8(rec+0x6a+k); if(c>=32&&c<127) putchar(c); else break; }
+                printf("\"\n"); } }
             for(int t=0;t<24;t++){
                 u32 pcm0=g_pcmLen; int ph0=g_hitPhon,sq0=g_hitSeq,ld0=g_hitLoad;
                 call_func1(GENERATE,wa);
@@ -671,6 +699,74 @@ int main(int argc,char**argv){
             u32 z[4]={0,0,0,0};
             call_component(CODE_BASE, (s16)ps, z, 4, chan);
             printf("  -> pcm=%u crashed=%d\n",g_pcmLen,g_crashed);
+        } else if(getenv("PUMP2")){
+            /* ===== FAITHFUL PUMP (per driver spec, UPDATE 4) =====
+             * Speak queued the text. Start: $f0=1 (start-request) + sel 4 ONCE.
+             * Then only: pop callBackCmd FIFO in order -> userRoutine (0x11a5e:
+             * $f2--, set $6e, emit, _DTInstall cb2) -> fire deferred task (cb2
+             * 0x119ec -> generate). Never call sel 4 again; never force flags. */
+            u32 wa=rd32(chan+0xac);
+            u32 cbUser=rd32(chan+0x74);
+            u32 cbScratch=PARAMS_BASE+0x200;
+            printf("\n=== PUMP2: faithful async driver ===\n");
+            printf("  pre: $f0=%u $f2=%d $6e=%u $78=%u $8e=%u $90=%u $a2=%u | phase$5c36=%u gate=%u/%u\n",
+                   rd16(chan+0xf0),(s16)rd16(chan+0xf2),rd16(chan+0x6e),rd16(chan+0x78),
+                   rd16(chan+0x8e),rd16(chan+0x90),rd16(chan+0xa2),
+                   rd16(wa+0x5c36),rd16(wa+0x5c3c),rd16(wa+0x5e4e));
+            /* SpeakBuffer (sel 1, worker 0x1085e): the REAL speak-start.
+             * (chan, textPtr, len, controlFlags). flags=2 (kNoSpeechInterrupt)
+             * skips the stop-current path. Resets flags, clears TM tasks, calls
+             * vtable+0x34 (engine utterance-start: queue text + start machine),
+             * then emits the first buffer. sel 7 was TextToPhonemes all along. */
+            g_hitSeq=g_hitLoad=g_hitPhon=g_hitTok=g_hitFill=g_hitL2S=0;
+            { u32 sb[4]={2 /*flags*/, n /*len*/, tp /*textPtr*/, 0};
+              /* worker args from ComponentParameters: $c=textPtr $10=len $14=flags
+               * — mapping: params[2]=textPtr(low arg), params[1]=len, params[0]=flags */
+              printf("  calling SpeakBuffer(sel 1, text=%06x len=%u flags=2)\n",tp,n);
+              call_component(CODE_BASE,1,sb,4,chan); }
+            printf("  after SpeakBuffer: pcm=%u fifo=%d dtPend=%d crashed=%d | seq=%d load=%d phon=%d tok=%d fill=%d l2s=%d | $f2=%d $6e=%u phase=%u gate=%u/%u $569a=%u $56a2=%u\n",
+                   g_pcmLen,fifo_count(),g_dtPending,g_crashed,
+                   g_hitSeq,g_hitLoad,g_hitPhon,g_hitTok,g_hitFill,g_hitL2S,
+                   (s16)rd16(chan+0xf2),rd16(chan+0x6e),rd16(wa+0x5c36),rd16(wa+0x5c3c),rd16(wa+0x5e4e),
+                   rd16(wa+0x569a),rd16(wa+0x56a2));
+            { /* word records after sel 4 */
+              u32 arr=rd32(wa+0x26);
+              for(int wi=0;wi<4;wi++){ u32 rec=arr+wi*0xe8;
+                printf("  wordRec[%d]: type$28=%04x text=\"",wi,rd16(rec+0x28));
+                for(int k=0;k<12;k++){ u8 c=rd8(rec+0x2d+k); if(c>=32&&c<127) putchar(c); else break; }
+                printf("\" phon$69=%u \"",rd8(rec+0x69));
+                for(int k=0;k<16;k++){ u8 c=rd8(rec+0x6a+k); if(c>=32&&c<127) putchar(c); else break; }
+                printf("\"\n"); } }
+            int maxr=getenv("ROUNDS")?atoi(getenv("ROUNDS")):200;
+            int round=0;
+            while(round<maxr && !g_crashed){
+                int did=0;
+                /* 1. fire pending deferred task (the generate) */
+                if(g_dtPending){ u32 dta=g_dtAddr,dtp=g_dtParam; g_dtPending=0;
+                    g_hitSeq=g_hitLoad=g_hitPhon=g_hitTok=g_hitFill=g_hitL2S=0;
+                    call_sub(dta,dtp,dtp); did=1;
+                    if(round<20||g_hitPhon) printf("  r%03d DT: seq=%d load=%d phon=%d tok=%d fill=%d l2s=%d | phase=%u gate=%u/%u tgt=%08x amp=%04x | $78=%u $8e=%u $90=%u\n",
+                        round,g_hitSeq,g_hitLoad,g_hitPhon,g_hitTok,g_hitFill,g_hitL2S,
+                        rd16(wa+0x5c36),rd16(wa+0x5c3c),rd16(wa+0x5e4e),rd32(wa+0x5746),rd16(wa+0x5752),
+                        rd16(chan+0x78),rd16(chan+0x8e),rd16(chan+0x90));
+                }
+                /* 2. complete one buffer: pop FIFO head callBackCmd -> userRoutine */
+                else if(fifo_count()>0){
+                    for(int k=0;k<8;k++) wr8(cbScratch+k,g_fifo[g_fifoHead][k]);
+                    g_fifoHead++;
+                    u32 p0=g_pcmLen;
+                    call_pascal1(cbUser,cbScratch); did=1;
+                    if(round<20||g_pcmLen>p0) printf("  r%03d CB: pcm=%u(+%u) fifo=%d dtPend=%d | $f2=%d $6e=%u $78=%u\n",
+                        round,g_pcmLen,g_pcmLen-p0,fifo_count(),g_dtPending,
+                        (s16)rd16(chan+0xf2),rd16(chan+0x6e),rd16(chan+0x78));
+                }
+                if(!did){ printf("  r%03d idle: fifo empty, no DT -> engine done or stalled\n",round); break; }
+                round++;
+            }
+            printf("  PUMP2 done: rounds=%d pcm=%u crashed=%d | phase=%u $569a=%u $56a2=%u wordIdx=%u/%u\n",
+                   round,g_pcmLen,g_crashed,rd16(wa+0x5c36),rd16(wa+0x569a),rd16(wa+0x56a2),
+                   rd16(wa+0x5e48),rd16(wa+0x5e4a));
+            if(g_pcmLen>0){ g_pcmBPS=1; write_wav("zarvox_pump2.wav"); printf("  -> zarvox_pump2.wav\n"); }
         } else {
             printf("\n=== task records (chan+0x102 array) after Speak ===\n");
             for(int i=0;i<8;i++){ u32 tr=chan+0x102+i*0x24; printf("  task[%d]@%06x: qType=%04x tmAddr=%06x tmCount=%d\n",

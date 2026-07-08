@@ -447,3 +447,44 @@ not currently served to the engine; or a dictionary/rules table the voice expect
 or a specific internal text format. Serving `ttss`/dictionary resources + the
 faithful driver is the continuation. (Confirms again: each hand-driven stage
 exposes the next real-time-context dependency.)
+
+## 🎉 UPDATE 5 — FIRST AUDIO. The real engine speaks.
+
+**`zarvox_pump2.wav`: 33,712 samples (1.51s @ 22254 Hz) of the real MacinTalk 3
+engine + Zarvox voice saying "Hello world."** — a clean two-word speech envelope,
+generated start-to-finish by the engine's own state machine (32 pump rounds,
+done-flags set, no crash, no forced state).
+
+Three discoveries unlocked it, in order:
+
+1. **Sel 7 is `TextToPhonemes`, not SpeakText.** Its handle param is a SEPARATE
+   scratch buffer the engine writes the phoneme string into (worker `0x111da`
+   passes `*handle` as the output). The harness had been passing the text's own
+   buffer for both — the engine overwrote the text while reading it. With a real
+   scratch handle: "Hello world." → `_hEHl1OW _w1AXrld.%` (18 bytes) — proving the
+   letter-to-sound works perfectly.
+2. **Sel 1 is `SpeakBuffer(chan, textPtr, len, controlFlags)`** (worker `0x1085e`)
+   — the REAL speak call. It resets the flag machine ($6e/$78/$8e/$90/$f0, $a2=1),
+   clears TM tasks, calls **vtable+0x34 (`0x107c72`) = engine utterance-start**
+   (queues text, opens the gate, runs the whole conversion), stamps Microseconds,
+   and emits the first buffer. Standard Speech Manager controlFlags apply
+   (kNoSpeechInterrupt=2 skips the stop-current path). Full selector map:
+   0=SpeechBusy-ish `0x10a0a`, 1=SpeakBuffer `0x1085e`, 2=Stop `0x10960`,
+   3=StopAt/flush `0x1091e` (sets $f0, TriggerSynth gate, spin-waits $f2 — the
+   spin relies on interrupts; source of the earlier 999M-insn runaway),
+   4=ContinueSpeech `0x109a2` (gated on $f0), 5=SetSpeechInfo `0x10a30` (OSType
+   switch), 6=GetSpeechInfo `0x10d0c`, 7=TextToPhonemes `0x111da`,
+   8=UseVoice `0x1111e`, 9=`0x11e9c`.
+3. **The faithful pump works exactly per the UPDATE-4 spec**: SpeakBuffer → then
+   alternate [pop callBackCmd FIFO → userRoutine `0x11a5e`] / [fire deferred task
+   cb2 `0x119ec`], never forcing flags, never re-calling selectors. The engine
+   streams 2240-frame buffers, phase cycles 1↔2, LoadNextFrame loads real formant
+   targets (watched `$5746` change 0x240 → 0xc0 → …), and it self-terminates
+   (phase=3, `$569a=1`).
+
+Envelope check: 50ms RMS profile shows silence → two energy humps → decay →
+trailing silence. RMS 17.9 (8-bit), samples span 36..219.
+
+**Path A is proven end-to-end.** Remaining engineering (not RE): try other
+voices/sentences, factor the pump into a reusable `speak(text, voice) -> PCM`
+API, port to wasm, wire into Butler.

@@ -1,0 +1,859 @@
+// Omnia view (sdk/gui toolkit, DOM-free) — a multimedia reference library:
+// a desktop-metaphor take on the 90s reference CD-ROM.
+//
+// Three-pane layout: a sections sidebar (Encyclopedia, Dictionary, …), a
+// results list filtered by the search box, and a reading pane. Section
+// logic (index/search/loadEntry over the disc volumes) lives in sections.ts
+// (pure); the reading pane's content DOM — article innerHTML, figure
+// hydration, click/dblclick delegation, the definition popover — lives in
+// reader-host.js (the DOM boundary). The article/splash/popover styling is
+// content-driven (rendered corpus HTML), so it rides a rootCss micro-sheet
+// rather than fluent methods.
+
+import {
+  Window,
+  Box,
+  Label,
+  Icon,
+  Input,
+  StatusBar,
+  Toolbar,
+  Widget,
+  signal,
+  computed,
+  bindWidget,
+  virtualList,
+  accent,
+  fg,
+  type WindowChrome,
+} from "../../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { now } from "../../time.js";
+import {
+  LETTERS,
+  buildSections,
+  corpusBase,
+  corpusInstalled,
+  escapeHtml,
+  type Entry,
+  type Section,
+} from "./sections.ts";
+import { CancelError } from "../../packages/install.js";
+import { createReaderHost } from "./reader-host.js";
+
+// Faint engraving-style backdrop for the Contents splash — a ringed planet
+// and a few line flourishes, à la the Encarta woodcut collage. Stroke-only
+// so it inherits the foreground token (adapts to light/dark) at low opacity.
+const SPLASH_ART = `
+  <svg class="omnia-splash-art" viewBox="0 0 400 400" aria-hidden="true" fill="none"
+       stroke="currentColor" stroke-width="2">
+    <circle cx="150" cy="220" r="92"/>
+    <ellipse cx="150" cy="220" rx="150" ry="34" transform="rotate(-20 150 220)"/>
+    <circle cx="150" cy="220" r="60" stroke-dasharray="3 7"/>
+    <path d="M120 150 q30 -40 60 0"/>
+    <path d="M40 330 h220" stroke-dasharray="2 10"/>
+    <circle cx="300" cy="90" r="5"/>
+    <circle cx="340" cy="150" r="3"/>
+    <circle cx="70" cy="110" r="3"/>
+  </svg>`;
+
+// Content-driven styling the fluent methods can't express: the main grid's
+// is-home / mobile states, :disabled nav buttons, and everything inside the
+// rendered article HTML (corpus markup, splash, figures, popover) — a
+// straight carry of the classic sheet's content rules.
+const OMNIA_CSS = `
+.omnia-main {
+  display: grid;
+  grid-template-columns: 170px 240px 1fr;
+  min-height: 0;
+}
+.omnia-main.is-home {
+  grid-template-columns: 170px 0 1fr;
+}
+.omnia-main.is-home .omnia-list {
+  border-right: none;
+}
+.omnia-navbtn:disabled {
+  opacity: 0.4;
+  cursor: var(--cursor-not-allowed);
+}
+.omnia-article,
+.omnia-article * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.omnia-article h1 {
+  font-size: 22px;
+  margin: 0 0 10px;
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.2);
+  padding-bottom: 6px;
+}
+.omnia-article p {
+  margin: 0 0 10px;
+  line-height: 1.5;
+  max-width: 62ch;
+}
+.omnia-article a[data-xref] {
+  color: rgb(var(--c-accent) / 1);
+  cursor: var(--cursor-pointer);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+}
+.omnia-fig {
+  margin: 0 0 14px;
+  max-width: 62ch;
+  text-align: center;
+}
+.omnia-fig img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid rgb(var(--c-fg) / 0.25);
+  background: rgb(var(--c-fg) / 0.04);
+}
+.omnia-fig figcaption {
+  margin-top: 4px;
+  font-size: 13px;
+  font-style: italic;
+  color: rgb(var(--c-fg) / 0.7);
+  text-align: center;
+}
+.omnia-fig-missing img {
+  display: none;
+}
+.omnia-fig-note {
+  margin-top: 4px;
+  font-size: 12px;
+  font-style: italic;
+  color: rgb(var(--c-fg) / 0.5);
+}
+.omnia-fig-cta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  max-width: 62ch;
+  border: 1px solid rgb(var(--c-accent) / 0.4);
+  background: rgb(var(--c-accent) / 0.08);
+}
+.omnia-fig-cta span {
+  color: rgb(var(--c-fg) / 0.8);
+}
+.omnia-nation-media {
+  float: right;
+  width: 200px;
+  margin: 0 0 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.omnia-nation-media img {
+  width: 100%;
+  height: auto;
+  border: 1px solid rgb(var(--c-fg) / 0.25);
+  background: rgb(var(--c-fg) / 0.04);
+}
+.omnia-nation-media .omnia-flag {
+  max-height: 134px;
+  object-fit: contain;
+}
+.omnia-defn {
+  margin: 0 0 12px;
+  line-height: 1.5;
+  max-width: 62ch;
+}
+.omnia-quote {
+  margin: 0 0 8px;
+  line-height: 1.5;
+  max-width: 62ch;
+  font-size: 17px;
+}
+.omnia-source {
+  margin: 0;
+  color: rgb(var(--c-fg) / 0.65);
+  font-style: italic;
+  max-width: 62ch;
+}
+.omnia-ingredients {
+  margin: 0 0 14px;
+  padding: 10px 14px 10px 30px;
+  max-width: 62ch;
+  list-style: square;
+  background: rgb(var(--c-accent) / 0.07);
+  border-left: 3px solid rgb(var(--c-accent) / 0.5);
+}
+.omnia-ingredients li {
+  margin: 2px 0;
+  line-height: 1.4;
+}
+.omnia-chronicle-head {
+  margin: 16px 0 4px;
+}
+.omnia-splash {
+  position: relative;
+  height: 100%;
+  padding: 40px 44px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.omnia-splash-art {
+  position: absolute;
+  right: -40px;
+  bottom: -30px;
+  width: min(58%, 420px);
+  height: auto;
+  color: rgb(var(--c-fg) / 1);
+  opacity: 0.1;
+  pointer-events: none;
+}
+.omnia-splash-head {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 34px;
+}
+.omnia-wordmark {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 64px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 4px;
+  color: rgb(var(--c-fg) / 0.92);
+}
+.omnia-edition {
+  font-size: 64px;
+  letter-spacing: 0;
+  margin-left: 10px;
+  color: rgb(var(--c-accent) / 1);
+}
+.omnia-subtitle {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: 26px;
+  letter-spacing: 6px;
+  color: rgb(var(--c-fg) / 0.6);
+  margin-top: 2px;
+}
+.omnia-contents {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 60ch;
+}
+.omnia-link {
+  display: block;
+  padding-left: 12px;
+  border-left: 3px solid rgb(var(--c-fg) / 0.35);
+  cursor: var(--cursor-pointer);
+  text-decoration: none;
+  color: inherit;
+}
+.omnia-link:hover {
+  border-left-color: rgb(var(--c-accent) / 1);
+}
+.omnia-link strong {
+  display: block;
+  font-size: 19px;
+  font-weight: 700;
+  color: rgb(var(--c-fg) / 0.92);
+}
+.omnia-link:hover strong {
+  color: rgb(var(--c-accent) / 1);
+}
+.omnia-link em {
+  font-style: italic;
+  font-size: 15px;
+  color: rgb(var(--c-fg) / 0.65);
+}
+:host([mobile]) .omnia-main.is-home {
+  grid-template-columns: 1fr;
+}
+:host([mobile]) .omnia-wordmark,
+:host([mobile]) .omnia-edition {
+  font-size: 44px;
+}
+.omnia-defn-pop {
+  position: fixed;
+  z-index: 50;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-fg) / 0.4);
+  box-shadow: 2px 2px 0 rgb(var(--c-fg) / 0.25);
+}
+.omnia-defn-pop-word {
+  font-weight: 700;
+  font-size: 16px;
+  margin-bottom: 4px;
+  color: rgb(var(--c-accent) / 1);
+}
+.omnia-defn-pop .omnia-defn {
+  margin: 0;
+  font-size: 14px;
+}
+:host([mobile]) .omnia-main {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto auto 1fr;
+}`;
+
+type HistoryView =
+  | { type: "home" }
+  | { type: "section"; key: string }
+  | { type: "entry"; sectionKey: string; entry: Entry };
+
+export interface OmniaView {
+  /** Post-show hook: install the corpus disc and refresh Home once mounted. */
+  onShown(): void;
+  dispose(): void;
+}
+
+function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
+  const SECTIONS = buildSections();
+  const byKey = new Map(SECTIONS.map((s) => [s.key, s]));
+  const encyclopedia = byKey.get("encyclopedia")!;
+
+  // The section the search box / results list act on. `mode` decides whether
+  // the reader shows the Home landing or a section entry.
+  let active: Section = encyclopedia;
+  const modeSig = signal<"home" | "section">("home");
+  const activeKeySig = signal(active.key); // mirrors `active` for the sidebar
+  const selectedId = signal<string | null>(null);
+  const activeLetter = signal("A"); // which letter the browse list is showing
+  const searchMode = signal<"titles" | "fulltext">("titles"); // encyclopedia only
+  const query = signal(""); // mirrors the search input for the letter strip
+  const status = signal("Loading…");
+  const items = signal<Entry[]>([]);
+  const hintText = signal("");
+  const hintShown = signal(false);
+  const canBack = signal(false);
+  const canForward = signal(false);
+  let reqToken = 0; // guards against out-of-order async renders
+  let listToken = 0; // guards async (full-text) list renders
+
+  // Browser-style navigation history. User actions record a view;
+  // Back/Forward replay one without re-recording (guarded by `restoring`).
+  const history: HistoryView[] = [];
+  let hIndex = -1;
+  let restoring = false;
+
+  // ── Search box ──────────────────────────────────────────────────────
+  const searchInput = new Input({ bare: true })
+    .grow()
+    .attr("autocomplete", "off")
+    .attr("spellcheck", "false")
+    .placeholder("Search…");
+  function setQuery(v: string): void {
+    searchInput.value(v);
+    query.set(v);
+  }
+  searchInput.onInput((v) => {
+    query.set(v);
+    // Typing from Home drops into the Encyclopedia search.
+    if (modeSig.get() === "home") {
+      if (!v.trim()) return;
+      modeSig.set("section");
+      active = encyclopedia;
+      activeKeySig.set(active.key);
+      host.showEmpty();
+    }
+    void renderList();
+  });
+
+  // ── Nav buttons ─────────────────────────────────────────────────────
+  const navBtn = (icon: string, tip: string) =>
+    new Widget("button")
+      .cls("omnia-navbtn")
+      .minW(28)
+      .h(24)
+      .inlineFlex()
+      .justify("center")
+      .tooltip(tip)
+      .child(new Icon(icon));
+  const backBtn = navBtn("chevron-left", "Back (Alt+←)")
+    .bindAttr(
+      "disabled",
+      computed(() => (canBack.get() ? null : "")),
+    )
+    .onClick(() => void go(-1));
+  const fwdBtn = navBtn("chevron-right", "Forward (Alt+→)")
+    .bindAttr(
+      "disabled",
+      computed(() => (canForward.get() ? null : "")),
+    )
+    .onClick(() => void go(1));
+  const homeBtn = navBtn("home", "Home (Alt+Home)").onClick(() => goHome());
+
+  const toolbar = new Box()
+    .flexRow()
+    .gap(8)
+    .padY(6)
+    .padX(8)
+    .borderBottom(fg(0.15))
+    .flexNone()
+    .child(new Toolbar().flexNone().child(backBtn).child(fwdBtn).child(homeBtn))
+    .child(searchInput);
+
+  // ── Sidebar ─────────────────────────────────────────────────────────
+  const sidebar = bindWidget(() => {
+    const mode = modeSig.get();
+    const ak = activeKeySig.get();
+    const sb = new Widget("cb-sidebar").wFull().h("100%").scrollY().borderRight(fg(0.15));
+    sb.on("sidebar-change", (e) => {
+      const value = (e as CustomEvent<{ value: string }>).detail?.value;
+      if (value) void selectSection(value);
+    });
+    const top = new Widget("cb-sidebar-section");
+    const home = new Widget("cb-sidebar-item").attr("value", "home").text("Home");
+    if (mode === "home") home.attr("active", "");
+    top.child(home);
+    sb.child(top);
+    const lib = new Widget("cb-sidebar-section").attr("header", "Library");
+    for (const s of SECTIONS) {
+      const item = new Widget("cb-sidebar-item").attr("value", s.key).text(s.label);
+      if (mode === "section" && s.key === ak) item.attr("active", "");
+      lib.child(item);
+    }
+    sb.child(lib);
+    return sb;
+  }).minH(0);
+
+  // ── List column: scope toggle, A–Z strip, virtual list ──────────────
+
+  // Titles ↔ Full text scope toggle (issue #287) — shown only for the
+  // Encyclopedia section.
+  // The VISIBLE scope selection updates only where the classic called
+  // updateScope (renderList) — switching sections resets `searchMode`
+  // immediately but the buttons keep their old face until the next render.
+  const scopeSel = signal<"titles" | "fulltext">("titles");
+  const scopeBtn = (label: string, key: "titles" | "fulltext", last: boolean) => {
+    const b = new Widget("button")
+      .text(label)
+      .grow()
+      .padY(2)
+      .padX(0)
+      .size(13)
+      .lineHeight(1.2)
+      .border(fg(0.2))
+      .bg("transparent")
+      .color(fg(0.7))
+      .cursor("pointer")
+      .rounded(last ? "0 3px 3px 0" : "3px 0 0 3px")
+      .hover((s) => s.bg(fg(0.1)))
+      .selected(
+        computed(() => scopeSel.get() === key),
+        (s) => s.bg(accent(0.85)).color("rgb(var(--bg-window))"),
+      )
+      // Border-color tracks selection separately from the shorthand so the
+      // last button's removed left border survives the selected state (the
+      // classic .is-selected rule set border-color only).
+      .bindStyle(
+        "border-color",
+        computed(() => (scopeSel.get() === key ? accent(0.85) : fg(0.2))),
+      )
+      .onClick(() => {
+        if (searchMode.get() === key) return;
+        searchMode.set(key);
+        void renderList();
+      });
+    if (last) b.borderLeft("transparent", 0);
+    return b;
+  };
+  // ALWAYS visible — bug-compatible with the classic: its updateScope toggled
+  // the `hidden` attribute, but `.omnia-scope { display: flex }` (an author
+  // rule) beats the UA [hidden] rule, so the toggle in fact never hid. On
+  // Home the collapsed 0-width middle column hides it anyway.
+  const scopeRow = new Box()
+    .flexRow()
+    .items("stretch") // classic row had no align-items → buttons stretch
+    .flexNone()
+    .gap(1)
+    .padX(4)
+    .padT(4)
+    .padB(0)
+    .child(scopeBtn("Titles", "titles", false))
+    .child(scopeBtn("Full text", "fulltext", true));
+
+  // The A–Z (+ '#') jump strip. Browsing a letter shows ALL of its entries
+  // (the list is virtualized, so size is a non-issue).
+  // Which letter shows the selected face — set from renderList only (the
+  // classic updateLetters ran there), so nothing is highlighted until the
+  // first list render. null = no selection (searching, or pre-render).
+  const selectedLetter = signal<string | null>(null);
+  const letters = new Box()
+    .flexRow()
+    .items("stretch") // classic default (no align-items on the strip)
+    .flexWrap("wrap")
+    .flexNone()
+    .gap(1)
+    .p(4)
+    .borderBottom(fg(0.15));
+  for (const L of LETTERS) {
+    letters.child(
+      new Widget("button")
+        .text(L)
+        .growAuto()
+        .minW(18)
+        .padY(1)
+        .padX(0)
+        .size(13)
+        .lineHeight(1.2)
+        .noBorder()
+        .bg("transparent")
+        .color(fg(0.7))
+        .cursor("pointer")
+        .hover((s) => s.bg(fg(0.1)))
+        .selected(
+          computed(() => selectedLetter.get() === L),
+          (s) => s.bg(accent(0.85)).color("rgb(var(--bg-window))"),
+        )
+        .onClick(() => {
+          setQuery("");
+          activeLetter.set(L);
+          void renderList();
+        }),
+    );
+  }
+
+  const vlist = virtualList(items, { estimateSize: 26 }, (entry) =>
+    new Widget("div")
+      .text(entry.label)
+      .h(26)
+      .boxBorder()
+      .lineHeight("17px")
+      .padY(4)
+      .padX(10)
+      .cursor("pointer")
+      .ellipsis()
+      .borderBottom(fg(0.06))
+      .hover((s) => s.bg(fg(0.06)))
+      .selected(
+        computed(() => selectedId.get() === (entry.id ?? entry.word)),
+        (s) => s.bg(accent(0.25)),
+      )
+      .onClick(() => void openEntry(entry)),
+  ).grow();
+  const hint = new Box().p(10).color(fg(0.6)).italic().bindText(hintText).bindVisible(hintShown);
+  vlist.child(hint);
+
+  const listCol = new Box()
+    .cls("omnia-list")
+    .flexCol()
+    .minH(0)
+    // Bound (not static inline) so the classic `.is-home .omnia-list
+    // { border-right: none }` collapse still applies on Home.
+    .bindStyle(
+      "border-right",
+      computed(() => (modeSig.get() === "home" ? "none" : `1px solid ${fg(0.15)}`)),
+    )
+    .child(scopeRow)
+    .child(letters)
+    .child(vlist);
+
+  // ── Reader pane ─────────────────────────────────────────────────────
+  const empty = new Widget("cb-empty").text("Select an entry to read.");
+  const article = new Widget("article").cls("omnia-article").attr("hidden", "");
+  const reader = new Box().relative().scrollY().padY(18).padX(24).child(empty).child(article);
+
+  const main = new Box()
+    .cls("omnia-main")
+    .grow()
+    .rootCss(OMNIA_CSS)
+    .bindClass(
+      "is-home",
+      computed(() => modeSig.get() === "home"),
+    )
+    .child(sidebar)
+    .child(listCol)
+    .child(reader);
+
+  const statusbar = new StatusBar().flexNone().child(new Label().bindText(status));
+
+  const root = new Window(cx.chrome)
+    .fill()
+    .bg("var(--bg-window)")
+    .child(toolbar)
+    .child(main)
+    .child(statusbar);
+
+  // The reader host owns the content DOM (innerHTML, hydration, delegation).
+  let readerEl: unknown = null;
+  let articleEl: unknown = null;
+  let emptyEl: unknown = null;
+  reader.hostEl((el) => (readerEl = el));
+  article.hostEl((el) => (articleEl = el));
+  empty.hostEl((el) => (emptyEl = el));
+  const host = createReaderHost(readerEl, articleEl, emptyEl, {
+    onSection: (key: string) => void selectSection(key),
+    onRandom: () => void openRandom(),
+    onXref: (title: string) => void openXref(title),
+    lookup: (word: string) => byKey.get("dictionary")!.lookup!(word),
+    isCurrent: (token: number) => token === reqToken,
+    activeKey: () => active.key,
+    isHome: () => modeSig.get() === "home",
+  });
+
+  // ── List rendering ──────────────────────────────────────────────────
+
+  function supportsFullText(): boolean {
+    return active === encyclopedia;
+  }
+
+  async function renderList(): Promise<void> {
+    const q = query.get().trim();
+    scopeSel.set(searchMode.get());
+    selectedLetter.set(q ? null : activeLetter.get());
+    const fullText = !!q && supportsFullText() && searchMode.get() === "fulltext";
+    const token = ++listToken;
+
+    let results: Entry[];
+    if (fullText) {
+      status.set(`Searching full text for “${q}”…`);
+      const r = await active.searchFull!(q);
+      if (token !== listToken) return; // superseded by a newer keystroke
+      if (r === null) {
+        // This disc predates the full-text index — fall back to titles and
+        // tell the user why.
+        searchMode.set("titles");
+        scopeSel.set("titles");
+        results = active.search(q);
+        hintShown.set(results.length === 0);
+        hintText.set("Full-text index isn’t on this disc — searching titles.");
+        items.set(results);
+        status.set(`${results.length.toLocaleString()} title matches for “${q}”`);
+        return;
+      }
+      results = r;
+    } else {
+      results = q ? active.search(q) : active.browse(activeLetter.get());
+    }
+    if (token !== listToken) return;
+
+    items.set(results);
+    hintShown.set(results.length === 0);
+    hintText.set(
+      q ? (fullText ? `No articles mention “${q}”.` : `No results for “${q}”.`) : active.hint,
+    );
+    status.set(
+      results.length
+        ? fullText
+          ? `${results.length.toLocaleString()} article${
+              results.length === 1 ? "" : "s"
+            } mention “${q}”`
+          : `${results.length.toLocaleString()} ${q ? "result" : "article"}${
+              results.length === 1 ? "" : "s"
+            }${q ? ` for “${q}”` : ` under ${activeLetter.get()}`}`
+        : `${active.label}: ready`,
+    );
+  }
+
+  async function openEntry(entry: Entry): Promise<void> {
+    modeSig.set("section");
+    selectedId.set(entry.id ?? entry.word ?? null);
+    const token = ++reqToken;
+    const { title, html } = await active.loadEntry(entry);
+    if (token !== reqToken) return; // superseded
+    host.renderEntry(title, html, token);
+    recordView({ type: "entry", sectionKey: active.key, entry });
+  }
+
+  async function openXref(title: string): Promise<void> {
+    await encyclopedia.ensureIndex();
+    const entry = encyclopedia.resolveXref!(title);
+    if (!entry) return;
+    modeSig.set("section");
+    active = encyclopedia;
+    activeKeySig.set(active.key);
+    setQuery("");
+    void renderList();
+    void openEntry(entry);
+  }
+
+  // ── Navigation history ──────────────────────────────────────────────
+  function recordView(view: HistoryView): void {
+    if (restoring) return;
+    // Collapse consecutive duplicates (e.g. Home → Home).
+    const top = history[hIndex];
+    if (top && top.type === view.type && top.type === "home") return;
+    history.length = hIndex + 1; // drop any forward entries
+    history.push(view);
+    hIndex = history.length - 1;
+    updateNavButtons();
+  }
+
+  function updateNavButtons(): void {
+    canBack.set(hIndex > 0);
+    canForward.set(hIndex < history.length - 1);
+  }
+
+  async function applyView(view: HistoryView): Promise<void> {
+    if (view.type === "home") {
+      await renderHome();
+    } else if (view.type === "section") {
+      await selectSection(view.key);
+    } else if (view.type === "entry") {
+      modeSig.set("section");
+      active = byKey.get(view.sectionKey) ?? encyclopedia;
+      activeKeySig.set(active.key);
+      setQuery("");
+      await active.ensureIndex();
+      void renderList();
+      await openEntry(view.entry);
+    }
+  }
+
+  async function go(delta: number): Promise<void> {
+    const next = hIndex + delta;
+    if (next < 0 || next >= history.length) return;
+    hIndex = next;
+    restoring = true;
+    try {
+      await applyView(history[hIndex]);
+    } finally {
+      restoring = false;
+    }
+    updateNavButtons();
+  }
+
+  async function selectSection(key: string): Promise<void> {
+    if (key === "home") {
+      modeSig.set("home");
+      selectedId.set(null);
+      setQuery("");
+      await renderHome();
+      return;
+    }
+    modeSig.set("section");
+    active = byKey.get(key) ?? SECTIONS[0];
+    activeKeySig.set(active.key);
+    selectedId.set(null);
+    searchMode.set("titles");
+    setQuery("");
+    host.showEmpty();
+    status.set(`Loading ${active.label}…`);
+    await active.ensureIndex();
+    void renderList();
+    recordView({ type: "section", key: active.key });
+  }
+
+  function goHome(): void {
+    if (modeSig.get() !== "home") void selectSection("home");
+  }
+
+  // Deterministic "Article of the Day": same article for everyone on a given
+  // calendar day, derived from the date so it rotates without storing state.
+  function pickOfTheDay(list: Entry[]): Entry {
+    const d = new Date(now());
+    const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    let h = 0;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    return list[h % list.length];
+  }
+
+  async function renderHome(): Promise<void> {
+    modeSig.set("home");
+
+    // Don't trigger the Setup wizard from the Contents splash — only surface
+    // the Article of the Day if the disc is already installed.
+    const idx = (await corpusInstalled()) ? await encyclopedia.ensureIndex() : [];
+    const aotd = idx.length ? pickOfTheDay(idx) : null;
+
+    // Encarta-style "Contents" splash: serif wordmark + edition mark, a faint
+    // engraving-style backdrop, and a column of bold-label / italic-descriptor
+    // links. The art is line-only and inherits the fg token so it adapts to
+    // light/dark instead of hard-coding the sepia parchment palette.
+    host.renderHome(`
+      <div class="omnia-splash">
+        ${SPLASH_ART}
+        <header class="omnia-splash-head">
+          <div class="omnia-wordmark">OMNIA<span class="omnia-edition">1911</span></div>
+          <div class="omnia-subtitle">encyclopedia</div>
+        </header>
+        <nav class="omnia-contents">
+          <a class="omnia-link" data-section="encyclopedia">
+            <strong>encyclopedia articles</strong>
+            <em>find and view ${idx.length.toLocaleString()} articles</em>
+          </a>
+          <a class="omnia-link" data-section="dictionary">
+            <strong>dictionary</strong>
+            <em>look up word definitions</em>
+          </a>
+          ${
+            aotd
+              ? `<a class="omnia-link" data-xref="${escapeHtml(aotd.title)}">
+                  <strong>article of the day</strong>
+                  <em>${escapeHtml(aotd.title)}</em>
+                </a>`
+              : ""
+          }
+          <a class="omnia-link" data-random>
+            <strong>surprise me</strong>
+            <em>jump to a random article</em>
+          </a>
+        </nav>
+      </div>`);
+    status.set("Contents");
+    recordView({ type: "home" });
+  }
+
+  async function openRandom(): Promise<void> {
+    const idx = await encyclopedia.ensureIndex();
+    if (!idx.length) return;
+    const pick = idx[Math.floor(Math.random() * idx.length)];
+    modeSig.set("section");
+    active = encyclopedia;
+    activeKeySig.set(active.key);
+    setQuery("");
+    void renderList();
+    void openEntry(pick);
+  }
+
+  // Keyboard navigation. Alt+←/→ walk history; Alt+Home returns to
+  // Contents; Escape dismisses the definition popover.
+  cx.chrome.onKey((e) => {
+    if (e.key === "Escape" && host.hasPopover()) {
+      host.closePopover();
+      return true;
+    }
+    if (!e.alt || e.ctrl || e.meta) return false;
+    if (e.key === "ArrowLeft") {
+      void go(-1);
+      return true;
+    }
+    if (e.key === "ArrowRight") {
+      void go(1);
+      return true;
+    }
+    if (e.key === "Home") {
+      goHome();
+      return true;
+    }
+    return false;
+  });
+
+  // Install the corpus disc on launch rather than deferring to the first
+  // click. Once it's mounted, re-render Home so the Article of the Day
+  // appears. A user cancel (CancelError) is expected — leave the splash as
+  // the offline "Contents" view; a later action retries via corpusBase().
+  function onShown(): void {
+    corpusBase().then(
+      () => {
+        if (cx.chrome.visible.get() && modeSig.get() === "home") void renderHome();
+      },
+      (err: unknown) => {
+        if (!(err instanceof CancelError)) console.error(err);
+      },
+    );
+  }
+
+  void renderHome();
+
+  return { root, onShown };
+}
+
+export function buildOmniaView(chrome: WindowChrome): OmniaView {
+  return mountView(chrome, omniaView);
+}

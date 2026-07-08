@@ -472,6 +472,11 @@ export class Widget {
   grow(n = 1): this {
     return this.set("flex", `${n} 1 0`);
   }
+  /** flex: 1 1 auto — grow from the CONTENT size (a wrapping strip of
+   *  intrinsic-width buttons), where grow()'s 0 basis would equalize them. */
+  growAuto(): this {
+    return this.set("flex", "1 1 auto");
+  }
   /** Opt out of flex sizing — keep the widget's own width/height in a flex row. */
   flexNone(): this {
     return this.set("flex", "none");
@@ -563,7 +568,8 @@ export class Widget {
   wrapAnywhere(): this {
     return this.set("overflow-wrap", "anywhere");
   }
-  lineHeight(n: number | "normal"): this {
+  /** Unitless number, or a raw string for px values ("17px") / "normal". */
+  lineHeight(n: number | string): this {
     return this.set("line-height", `${n}`);
   }
   /** CSS transition shorthand (e.g. "opacity 120ms ease"). */

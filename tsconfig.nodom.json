@@ -53,6 +53,9 @@
     "js/apps/help/index.ts",
     "js/apps/help/view.ts",
     "js/apps/surf/index.ts",
-    "js/apps/surf/view.ts"
+    "js/apps/surf/view.ts",
+    "js/apps/omnia/index.ts",
+    "js/apps/omnia/view.ts",
+    "js/apps/omnia/sections.ts"
   ]
 }

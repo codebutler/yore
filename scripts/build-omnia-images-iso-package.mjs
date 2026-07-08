@@ -11,8 +11,11 @@
 //
 //   bun scripts/build-omnia-images-iso-package.mjs
 //
-// The image tree is produced by scripts/omnia/fetch-eb1911-images.mjs and is
-// NOT committed (see .gitignore: data/omnia-images/). Upload the .iso to R2:
+// The image tree is produced by the paced fetch pipeline (#411:
+// scripts/omnia/urllist-from-manifest.mjs → fetch-images-paced.mjs →
+// fetch-missing-via-imageinfo.mjs; fetch-eb1911-images.mjs is the manual
+// alternative) and is NOT committed (see .gitignore: data/omnia-images/).
+// Upload the .iso to R2:
 //   bunx wrangler r2 object put pc-previews/packages/omnia-images/1.iso \
 //     --file data/omnia-images/_dist/omnia-images.iso \
 //     --content-type application/x-iso9660-image --remote
@@ -62,7 +65,7 @@ for (const section of SECTIONS) {
 
 if (count === 0) {
   console.error(
-    "no images under data/omnia-images/ — run scripts/omnia/fetch-eb1911-images.mjs first",
+    "no images under data/omnia-images/ — run the paced fetch pipeline first (see scripts/omnia/fetch-images-paced.mjs)",
   );
   process.exit(1);
 }

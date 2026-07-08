@@ -10,6 +10,10 @@ windows — screenshotting each, and diffing two git revs pixel-by-pixel.
 scripts/visual/run.sh                 # before=26e5fc5 (pre-isolation), after=HEAD
 scripts/visual/run.sh 26e5fc5 31d1282 # isolation-only (no main-merge noise)
 open  scripts/visual/shots/diff/report.html
+
+scripts/visual/baseline.sh [REF] [OUTDIR]  # one-rev COMMITTED gallery (no diff):
+# shoots REF (default HEAD) into .screenshots/baselines/<sha8>/ with an
+# index.md + per-shot sidecars — the pre-migration "spec" for epic #420 ports.
 ```
 
 First run does `bun install` here + `bunx playwright install chromium`.
@@ -39,7 +43,13 @@ either `win:true` (screenshot the newest `cb-window`) or `shoot:'<selector>'`
   `js/boot-session.js`); falls back to seeding `identity.setScreenName()` +
   reload on revs predating that param.
 - **Freezes** animations/transitions, including inside each window's shadow
-  root, for stable shots.
+  root, for stable shots — never by stripping `.fade-in` (a cb-window rests at
+  `opacity: 0`; without the class pair it never paints).
+- **Asserts the target paints** (computed opacity 1, real box) before every
+  shot, and **flags near-uniform captures** as `suspect` in the manifest — an
+  unpainted/covered target screenshots bare wallpaper on BOTH revs and the
+  diff reads a vacuous "0 pixels changed". Eyeball anything flagged.
+- Waits for `document.fonts.ready` (a late VT323 load reflows text mid-run).
 - Chromium launches with `--no-sandbox` (sandboxed container).
 
 ## Caveat — non-determinism

@@ -556,3 +556,12 @@ Junior and Kathy sound very similar on real hardware too. The harness's
 rendering is authentic; the audit's "remaining suspect" (unread contour tables)
 is a non-issue for fidelity. Voice differentiation: CLOSED, all 19 voices
 correct.
+
+## UPDATE 6 — wasm build: bit-exact, fast, API'd
+
+Added the public C API (`mt_boot`/`mt_use_voice`/`mt_speak`/`mt_pcm`/…, see
+harness.c) and compiled harness+Musashi with emcc 3.1.69 (`-DMT_NO_MAIN`,
+MODULARIZE): **623KB wasm**, boots in 110ms, renders ~3× realtime under node,
+and the PCM is **bit-exact identical to the native build**. Voice switching
+mid-session works. Build + host contract: `emulator/wasm/README.md`. Native
+`./harness api` runs the same API end-to-end as a regression test.

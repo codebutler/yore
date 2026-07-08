@@ -519,7 +519,142 @@ static void write_wav(const char*path){
     printf("[wav] wrote %s: %u samples @ %u Hz, 8-bit mono\n",path,n,g_pcmRate);
 }
 
+/* ================= public speak API (native + wasm) =================
+ * The productized seam Butler's wasm build exports:
+ *   mt_boot()                      -> 0 ok. Init 68k memory/CPU, load the engine
+ *                                    (res/manifest_mt3.txt + ttvi 10 code), run
+ *                                    the component's Version + Open.
+ *   mt_use_voice(ttvd, ttvw|NULL)  -> 0 ok. Load a voice ttvd (+ optional ttvw
+ *                                    wavetable for effect voices), run UseVoice.
+ *   mt_speak(text)                 -> PCM byte count (>0) or -err. SpeakBuffer +
+ *                                    the faithful pump (callBackCmd FIFO ->
+ *                                    userRoutine; deferred task cb2) to done.
+ *   mt_pcm()/mt_pcm_len()/mt_rate(): the rendered 8-bit mono PCM buffer.
+ * Files are read with fopen — under emscripten, JS seeds MEMFS first.
+ */
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#define MT_EXPORT EMSCRIPTEN_KEEPALIVE
+#else
+#define MT_EXPORT
+#endif
+
+static u32 api_chan=0;
+
+static void mt_cpu_init(void){
+    memset(RAM,0,RAM_SIZE);
+    wr32(0x00, SSP_TOP);
+    wr32(0x04, CODE_BASE);
+    for(int v=2; v<256; v++) wr32(v*4, CRASH_ADDR);
+    wr32(10*4, TRAP_SENTINEL);
+    wr16(TRAP_SENTINEL, 0x4E73);
+    wr16(DONE_ADDR, 0x4E71);
+    wr16(CRASH_ADDR,0x4E71);
+}
+
+MT_EXPORT int mt_boot(void){
+    mt_cpu_init();
+    load_manifest("res/manifest_mt3.txt");
+    int ci=find_res("ttvi",10);
+    if(ci<0){ printf("[api] engine code (ttvi 10) missing\n"); return -1; }
+    FILE*f=fopen(R[ci].file,"rb"); if(!f){ perror(R[ci].file); return -1; }
+    fseek(f,0,SEEK_END); long clen=ftell(f); fseek(f,0,SEEK_SET);
+    for(long i=0;i<clen;i++) wr8(CODE_BASE+i,(u32)fgetc(f)); fclose(f);
+    m68k_init();
+    m68k_set_cpu_type(M68K_CPU_TYPE_68040);
+    m68k_set_instr_hook_callback(instr_hook);
+    m68k_pulse_reset();
+    m68k_set_reg(M68K_REG_ISP,SSP_TOP);
+    m68k_set_reg(M68K_REG_SR,0x0000);
+    m68k_set_reg(M68K_REG_USP,USP_TOP);
+    m68k_set_reg(M68K_REG_A5,A5_BASE);
+    g_storage=0;
+    call_component(CODE_BASE, -4, NULL, 0, INSTANCE);           /* Version */
+    if(g_crashed) return -2;
+    u32 p[1]={INSTANCE};
+    call_component(CODE_BASE, -1, p, 1, INSTANCE);              /* Open */
+    if(g_crashed) return -3;
+    api_chan=0;
+    for(u32 X=HEAP_BASE; X<g_heap-0xb4; X+=2)
+        if(rd32(X+0xac)==g_workarea && rd32(X)==0x12345678){ api_chan=X; break; }
+    if(!api_chan){ printf("[api] channel not found after Open\n"); return -4; }
+    printf("[api] boot ok: channel=%06x workarea=%06x\n",api_chan,g_workarea);
+    return 0;
+}
+
+static u32 mt_load_file_handle(const char*path){
+    FILE*f=fopen(path,"rb"); if(!f) return 0;
+    fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET);
+    u32 h=new_handle((u32)n); u32 d=H[find_h(h)].data;
+    for(long i=0;i<n;i++) wr8(d+i,(u32)fgetc(f));
+    fclose(f); return h;
+}
+
+MT_EXPORT int mt_use_voice(const char*ttvd_path, const char*ttvw_path){
+    if(!api_chan) return -1;
+    g_voiceTtvd=mt_load_file_handle(ttvd_path);
+    if(!g_voiceTtvd){ printf("[api] ttvd %s missing\n",ttvd_path); return -2; }
+    g_voiceTtvw = (ttvw_path && *ttvw_path) ? mt_load_file_handle(ttvw_path) : 0;
+    u32 vspec=bump(64);
+    u32 sv[4]={0,vspec,0,0};
+    s32 r=call_component(CODE_BASE, 8, sv, 4, api_chan);        /* UseVoice */
+    if(g_crashed) return -3;
+    if((s16)r!=0){ printf("[api] UseVoice err %d\n",(s16)r); return -4; }
+    printf("[api] voice ok: %s%s%s\n",ttvd_path,ttvw_path?" + ":"",ttvw_path?ttvw_path:"");
+    return 0;
+}
+
+MT_EXPORT int mt_speak(const char*txt){
+    if(!api_chan) return -1;
+    u32 wa=rd32(api_chan+0xac);
+    u32 n=(u32)strlen(txt);
+    if(!n) return 0;
+    /* per-utterance reset of harness-side capture/queues */
+    g_pcmLen=0; g_fifoHead=g_fifoTail=0; g_nPend=0; g_dtPending=0;
+    u32 tp=bump(n+2);
+    for(u32 i=0;i<n;i++) wr8(tp+i,(u8)txt[i]); wr8(tp+n,0);
+    /* SpeakBuffer (sel 1): flags=2 kNoSpeechInterrupt */
+    u32 sb[4]={2, n, tp, 0};
+    call_component(CODE_BASE, 1, sb, 4, api_chan);
+    if(g_crashed) return -2;
+    /* faithful pump: pop callBackCmd FIFO -> userRoutine; fire deferred task */
+    u32 cbUser=rd32(api_chan+0x74);
+    u32 cbScratch=PARAMS_BASE+0x200;
+    int round=0, maxr=200000;
+    while(round<maxr && !g_crashed){
+        if(g_dtPending){ u32 dta=g_dtAddr,dtp=g_dtParam; g_dtPending=0; call_sub(dta,dtp,dtp); }
+        else if(fifo_count()>0){
+            for(int k=0;k<8;k++) wr8(cbScratch+k,g_fifo[g_fifoHead][k]);
+            g_fifoHead++;
+            call_pascal1(cbUser,cbScratch);
+        } else break;
+        round++;
+    }
+    (void)wa;
+    if(g_crashed) return -3;
+    printf("[api] speak ok: %u bytes (%d pump rounds)\n",g_pcmLen,round);
+    return (int)g_pcmLen;
+}
+
+MT_EXPORT unsigned char* mt_pcm(void){ return g_pcm; }
+MT_EXPORT unsigned int mt_pcm_len(void){ return g_pcmLen; }
+MT_EXPORT unsigned int mt_rate(void){ return g_pcmRate?g_pcmRate:22254; }
+
+#ifdef MT_NO_MAIN
+/* wasm build: no CLI main; the exports above are the whole surface. */
+#else
 int main(int argc,char**argv){
+    if(argc>1 && !strcmp(argv[1],"api")){ /* native test of the public API */
+        if(mt_boot()) return 1;
+        if(mt_use_voice("res/zarvox_ttvd_8.bin",NULL)) return 1;
+        if(mt_speak("Hello from the A P I.")<=0) return 1;
+        g_pcmBPS=1; write_wav("api_test1.wav");
+        if(mt_use_voice("res/cellos_ttvd_35.bin","res/cellos_ttvw_9.bin")) return 1;
+        if(mt_speak("Doo da doo da dum.")<=0) return 1;
+        g_pcmBPS=1; write_wav("api_test2.wav");
+        printf("[api] test done: api_test1.wav (zarvox) + api_test2.wav (cellos)\n");
+        return 0;
+    }
     /* low memory + vectors */
     memset(RAM,0,RAM_SIZE);
     wr32(0x00, SSP_TOP);          /* initial SSP */
@@ -903,3 +1038,4 @@ int main(int argc,char**argv){
     printf("\n");
     return 0;
 }
+#endif /* MT_NO_MAIN */

@@ -60,10 +60,32 @@ installCursorPaths();
 // URL relative to this module so it lands at the site root under both `/pc/` and
 // PR-preview subpaths; `updateViaCache: 'none'` keeps the SW script itself
 // fresh. `type: 'module'` because sw.js statically imports the vendored sucrase
-// bundle. Fire-and-forget — never block boot on it.
+// bundle.
+//
+// Registration itself is fire-and-forget — it must not block the boot curtain
+// or the login panel (neither imports .ts). But `swControlled` is awaited
+// below, right before startSession(), which is the earliest point a .ts app
+// can be dynamically imported (Startup items, then any app the user opens).
+// Without this wait, a returning user who skips the login prompt can reach
+// startSession() before the newly-registered SW has activated + claimed this
+// page (skipWaiting + clients.claim() in sw.js are async), so the first .ts
+// import goes straight to the network — GitHub Pages serves `.ts` files with
+// a `video/mp2t` (MPEG transport stream) Content-Type, and the browser's
+// strict module-script MIME check rejects it ("Failed to fetch dynamically
+// imported module"). Waiting for `controllerchange` (or an already-set
+// `controller`) guarantees the page is SW-controlled before that first import.
+let swControlled = Promise.resolve();
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker
+  swControlled = navigator.serviceWorker
     .register(new URL("../sw.js", import.meta.url), { type: "module", updateViaCache: "none" })
+    .then(() => {
+      if (navigator.serviceWorker.controller) return;
+      return new Promise((resolve) => {
+        navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), {
+          once: true,
+        });
+      });
+    })
     .catch(() => {});
 }
 // Open the VFS first — the login panel and every subsequent module assume the
@@ -166,6 +188,7 @@ document.fonts.ready.then(() => {
 // THEN build the desktop behind the still-up curtain, THEN reveal it. Invite-
 // link routing runs only after the user has logged in and the system is up.
 await runBootSession();
+await swControlled;
 await startSession();
 revealDesktop();
 consumeLinkOnBoot();

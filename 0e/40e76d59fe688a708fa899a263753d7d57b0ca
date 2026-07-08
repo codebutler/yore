@@ -1,0 +1,26 @@
+.claude/rules/disc-packages.md
+  s_9997096d90456d::t_8f2605b7981615 190
+  s_9997096d90456d::t_4c62db81b0dc8e 197-198
+  s_9997096d90456d::t_30437afac7b339 159
+  s_9997096d90456d::t_c64ffcc4f48049 126-143
+  s_9997096d90456d::t_a088b0e5a90e06 169
+infra/preview-worker/README.md
+  s_9997096d90456d::t_206a12f297cfdd 1,3-6,8,11,14-18,21-33
+  s_9997096d90456d::t_51612fe53e77e5 49-50,53-54,59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "0e40e76d59fe688a708fa899a263753d7d57b0ca",
+  "prompts": {},
+  "sessions": {
+    "s_9997096d90456d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97fe9a68-c473-4901-97f0-70ae484d7254",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}
